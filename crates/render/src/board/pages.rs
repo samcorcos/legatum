@@ -26,7 +26,9 @@ pub fn shown(density: f32) -> usize {
     ((14. * density) as usize).clamp(14, EACH)
 }
 
-/// How far ahead of a moving view its ground is painted, in CSS pixels at the aim, and in how many steps.
+/// How far ahead of a moving view its ground is painted: what it covers in this many pictures, at most so many CSS pixels at the
+/// aim, in so many steps.
+const PICTURES: f32 = 24.;
 const LEAD_PIXELS: f32 = 480.;
 const STEPS: usize = 8;
 
@@ -105,13 +107,12 @@ impl Ahead {
         while self.sets.front().is_some_and(|s| s.0 <= self.gone) {
             self.sets.pop_front();
         }
-        let (each, mut last) = (
-            lead / STEPS as f32,
-            self.sets.back().map_or(self.gone, |s| s.0),
-        );
+        // A slow view has the time to paint its ground later, and may turn back before it gets there.
+        let reach = lead.min(PICTURES * self.pace[0].hypot(self.pace[1]));
+        let each = reach / STEPS as f32;
+        let mut last = self.sets.back().map_or(self.gone, |s| s.0);
         let mut views = vec![];
-        // A few at a time, since each takes the processor about a millisecond to work out.
-        while last + each <= self.gone + lead && views.len() < 3 {
+        while last + each <= self.gone + reach && views.len() < 3 {
             last += each;
             let far = (last - self.gone) / long;
             let aim = [0, 1].map(|i| new.aim[i] + step[i] * far);
@@ -569,6 +570,33 @@ mod tests {
         assert!(
             painted.len() > 3 && painted[1..].iter().all(|&n| n <= shown(1.)),
             "{painted:?}"
+        );
+    }
+
+    #[test]
+    fn a_view_that_sways_paints_little_beyond_what_it_shows() {
+        let at = |n: usize| {
+            let (sin, cos) = (n as f32 / 40.).sin_cos();
+            View {
+                aim: [1200. + 48. * sin, 700. + 24. * cos],
+                ..view(0., 1.25, 50.)
+            }
+        };
+        let mut pages = Pages::default();
+        let mut one = |n: usize| pages.next(&at(n), 1., BOUNDS, |_| vec![], |_| false, EACH);
+        while !one(0).is_empty() {}
+        let painted: BTreeSet<Key> = (1..500).flat_map(&mut one).map(|p| p.0).collect();
+        let shown = |n| wanted(&at(n), 1., BOUNDS, std::iter::empty());
+        let first: BTreeSet<Key> = shown(0).into_iter().collect();
+        let needed: BTreeSet<Key> = (1..500)
+            .flat_map(shown)
+            .filter(|k| !first.contains(k))
+            .collect();
+        let beyond = painted.difference(&needed).count();
+        assert!(
+            beyond * 2 <= needed.len(),
+            "{beyond} beyond the {} needed",
+            needed.len()
         );
     }
 
