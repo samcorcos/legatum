@@ -1,1 +1,0 @@
-Limited wars is the only rule set (#4166). A captured city is occupied until a Peace settles who owns it, in every game. `RuleExperiments::limited_wars` is gone, and so is the older rule under which a captured city belonged to its captor at once.

@@ -1,3 +1,0 @@
-**Every level plays the Hard AI (#4324, 2026-12-30).**
-
-On screen the levels are now Normal (id `Hard`), Easy (`Normal`) and Very Easy (`Easy`). Easy and Normal empires now run the Hard AI with its live search. Their cities make less Production, Gold and Science and their units are weaker (`crates/core/src/handicap.rs`). All-Hard games no longer play as on master: Hard now trades at the world market and drops builds its own mission order closed, two passes it had been skipping (see [the learning](../../../learnings/2026-12/29-hard-plans-around-scripted-orders.md)). The pull request holds the human-games gate result. [Decision and measurements](../../../design/decisions/2026-12/30-easier-ai-handicaps.md).

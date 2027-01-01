@@ -1,4 +1,0 @@
-# Sixteen parallel unit art lanes: one shared file, and pictures of nothing (2026-12-28, #3707)
-
-- **Shared credit rows conflict on every merge.** Each lane first corrected the shared rows in `PROVENANCE.md`, so each merge put the other branches in conflict and cost them a new review. What worked: each lane adds one row of its own, at a place it is given, that says "read this row, not the shared rows"; one closing pull request then corrects the shared rows.
-- **"47 solid units" is not a picture of 47 units.** `Board::pose_units` counts a unit whose fade is 1, which has sunk out of sight. A made-up scene wrote 1 for "fully there" and drew bare grass for every unit, with the right count. In a row of `pose_units`, fade 0 means standing there. Check the picture for the unit itself, and look at the first one before drawing the rest.

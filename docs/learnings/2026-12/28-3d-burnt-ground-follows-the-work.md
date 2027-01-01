@@ -1,7 +1,0 @@
-## 2026-12-28: On the 3D map a raided work's burnt ground follows the work
-
-- **Seen:** the burn was a dark round patch on the hex's middle. Every work stands to one side of its hex, so the patch lay beside it: a pillaged Pasture's pen stayed green, and the flat dark colour hid the land.
-- **Changed:** `burnt` in `ground.wgsl` reads the same map of the work's ground as its trodden earth (`Feet::yards`), so the burn lies round what stands there, whichever way the work is turned. The land's own colour stays under the char.
-- **A Farm is its fields.** Its buildings fill one corner, so a burn round them alone says less than the old patch did. On the two farms a round, ragged burn covers most of the fields as well. Reaching further out from the buildings instead filled the whole hex, and a lone farm burnt in the shape of a tile.
-- **Fade a patch before the hex's side through its distance, not with a mask.** A mask 4 units wide cut the burn off in a straight line along the side. Adding to the distance near the side lets the same noise break up that edge as well.
-- **Browns come out redder on the board than in the shader.** A tint chosen as brown looked like rust. Start near grey and add little warmth. Then look at it in a real game: under a rival's red the same brown turned to mud, on a staged board with no tint it had looked right. The char now takes its light and dark from the ground, and hardly any of its hue.

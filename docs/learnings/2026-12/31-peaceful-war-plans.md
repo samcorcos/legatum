@@ -1,9 +1,0 @@
-## A planned War can include an attack this turn (#4623)
-
-The planner chooses a campaign before it orders troops to move. A late veto can remove the declaration after the campaign has already displaced other plans. In the other direction, rejecting every declaration a peaceful strategy would normally veto can discard a local attack that would have gone ahead.
-
-Use a copy of the current strategy memory to check the army comparison while scoring plans. Leave a planned strike, a campaign with no march and a Settler snipe for the final check. At that point the AI can see which attacks it actually ordered. Count declarations on both sides of that check and separately after units have been ordered out of rival territory.
-
-On the [12 reported seeds](../../status/ai-landings/2026-12/31-peaceful-war-plans.md), cancellations fell from 533 of 826 declarations to 322 of 607. For the same empire and target, runs of at least five consecutive cancelled declarations fell from 33 to 25. The longest fell from 29 turns to 15. Counting all repeated choices, including declarations that went through or waited for units to leave, the number of runs of at least five turns fell from 39 to 28.
-
-Of the 322 remaining cancellations, the peaceful strategy check accounted for 270 alone, overextension for 20 alone, and both for 32. For the 297 targets checked at both stages, posture, army gap and both army counts always matched. The remaining 25 had no matching early check. At declaration time, 259 of the 322 had a planned strike or a campaign with no march left. None received an attack order that would have let the declaration through. Removing that exception would also block real same-turn attacks. Predicting which attacks will go ahead would require repeating part of military planning or guessing again. We kept the final check.

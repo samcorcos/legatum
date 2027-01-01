@@ -1,8 +1,0 @@
-{
-  "note": "The end card of every video, following docs/design/brand-guide.md. art = the painting behind it, in app/src/assets/art; focus = the point of the painting pushed towards, [x, y] from 0 to 1; words = how far down the words sit, 0 to 1. wide and tall = the two shapes of video. zoom = the slow push over the card.",
-  "wide": { "art": "title-keyart-c-road-at-dawn-1600.jpg", "focus": [0.5, 0], "words": 0.185 },
-  "tall": { "art": "title-keyart-c-road-at-dawn-1600.jpg", "focus": [0.5, 0], "words": 0.17 },
-  "zoom": [1.0, 1.05],
-  "tagline": ["Empires rise and fall.", "Some are remembered."],
-  "foot": "PLAYLEGATUM.COM"
-}

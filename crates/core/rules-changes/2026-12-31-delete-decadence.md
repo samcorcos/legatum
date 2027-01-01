@@ -1,5 +1,0 @@
-# Decadence is deleted
-
-The cut to a leading empire's yields, growth and interest is gone (#4754). It has been off in every game since 2026-10-31, so a standard game plays as before. Removed: `RuleExperiments::decadence_slope` and its `decadence-slope` simulator option, `Player::decadence_percent`, `PlayerPublic::decadence_percent`, `scoring::decadence_percent` and `refresh_decadence`, `economy::decadence_growth` and `swiss_interest_cut`, and the AI genes `strain_percent`, `strain_priority` and `decadence_weight`, which read nothing else. Saved AI parameter files that name those three at their old stock values (20, 400 and 200) still load and play the same; any other value is refused. `economy::decadence_cut` is now `handicap_cut`, because an easier AI's handicap still uses it. Power and the lead over the average empire stay: the Hard AI reads them.
-
-Save shape: a player no longer stores `decadence_percent`. It was written only when it was not zero, so states from ordinary games keep their hashes. The 19 saved scenarios that still carried an old rate were rehashed; it was already ignored, and the first turn cleared it, so they play the same.
