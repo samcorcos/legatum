@@ -227,8 +227,12 @@ fn driven_off(c: Corner, s: Stand) -> bool { return (s.rows.x&7u) == PILLAGED &&
 // stays: of what is drawn here only a work at work and a wonder with boats have a second row.
 fn worked(v: vec4f, c: Corner, s: Stand) -> vec3f {
     let part = u32(c.extra.w*255.+.5)&127u;
-    if s.blend.x != 0u || s.blend.w == 0u || part == 0u { return v.xyz; }
-    return v*between(part,s.blend.zw,f32(s.blend.y)/255.);
+    var p = v.xyz;
+    if s.blend.x == 0u && s.blend.w != 0u && part != 0u {
+        p = v*between(part,s.blend.zw,f32(s.blend.y)/255.);
+    }
+    // Turn the moving skiff, its shadow and its normals with the loose pens.
+    return vec3(select(p.x,-p.x,s.tip.w < 0.),p.yz);
 }
 // How much of a corner's growth is done: of its place, then of its look. The look follows, so that what comes through the coarser surface
 // still looks like it.
@@ -277,7 +281,7 @@ fn shows_growth(v: Solid, g: Grown) -> Growing {
 // A copy below the one that grows goes in along its own directions, so far, and then down into the ground.
 const SINK: f32 = .2;
 const DROP: f32 = 10.;
-fn sunk(p: vec3f, n: vec3f, s: Stand) -> vec3f { return p-n*SINK*min(2.*s.tip.w,1.); }
+fn sunk(p: vec3f, n: vec3f, s: Stand) -> vec3f { return p-n*SINK*clamp(2.*s.tip.w,0.,1.); }
 fn dropped(p: vec3f, s: Stand) -> vec3f { return p-vec3(0.,0.,DROP*max(2.*s.tip.w-1.,0.)); }
 fn growing_corner(c: Corner, f: From, s: Stand) -> Grown {
     let late = unpack4x8unorm(f.look.z).w;

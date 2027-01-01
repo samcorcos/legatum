@@ -1034,6 +1034,9 @@ export function itemName(item: ProductionItem, faction?: Faction): string {
   return (item.kind === 'Unit' ? UNIT_NAME[item.unit] : BUILDING_NAME[item.building]) ?? String(item.kind === 'Unit' ? item.unit : item.building);
 }
 
+/** "Mongol Scout", but a faction's own piece already carries its name ("Spartan Hoplite"). */
+export const ownedName = (adjective: string, unit: string) => unit.startsWith(`${adjective} `) ? unit : `${adjective} ${unit}`;
+
 /** The viewer's own name for the Forge-slot building, plural ("Forges", "Ruhr Foundries"). */
 export function forgesName(faction?: Faction): string {
   const name = itemName({ kind: 'Building', building: 'Forge' }, faction);

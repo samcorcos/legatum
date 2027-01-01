@@ -207,7 +207,8 @@ fn what_comes_with_a_pack_that_is_still_loading_has_its_dust_once_it_is_here() {
         }
     };
     for k in ["wonder", "town"] {
-        for (comes, rises) in [(6.1, true), (9., false)] {
+        // The wonder's dust times out. A standing town only starts to change when the new pack comes.
+        for (comes, rises) in [(6.1, true), (9., k == "town")] {
             let mut board = land(&gpu, true);
             change(&mut board, k, false);
             let wanted = board.packs_wanted();
@@ -228,6 +229,41 @@ fn what_comes_with_a_pack_that_is_still_loading_has_its_dust_once_it_is_here() {
             assert!(!frame(&mut board, comes + 1.6), "{k} at {comes}");
         }
     }
+}
+
+/// A rewind can leave the same city packet in place. Its pack may arrive several frames later.
+#[test]
+fn a_town_waiting_at_a_rewind_stays_solid_and_changes_without_dust() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let mut board = land(&gpu, true);
+    let town = |board: &mut Board, tier| {
+        let rows = serde_json::json!([0, [[TOWN, 7, tier, 3, "Sparta", 0, 0]]]);
+        board.update_cities(&rows.to_string()).unwrap();
+    };
+    town(&mut board, 1);
+    gpu.packs(&mut board);
+    look(&gpu, &mut board, 1.25, 5.);
+    town(&mut board, 2);
+    board.look_away();
+    for now in [6., 7.] {
+        look(&gpu, &mut board, 1.25, now);
+        assert_eq!(board.towns(), [TOWN as u32]);
+        assert!(!board.rising());
+    }
+    let wanted = board.packs_wanted();
+    assert!(!wanted.is_empty());
+    gpu.install(&mut board, &wanted);
+    let after = look(&gpu, &mut board, 1.25, 8.);
+    assert!(!board.rising());
+    assert_eq!(board.towns(), [TOWN as u32]);
+    assert!(board.packs_wanted().is_empty());
+    // Sending the new town again must leave the same buildings on screen.
+    town(&mut board, 2);
+    let again = look(&gpu, &mut board, 1.25, 8.);
+    assert_eq!(differ(&after, &again), 0);
+    assert!(!board.rising());
 }
 
 /// Dust belongs to what it was for. What stands there instead before its pack comes does not take it over.
