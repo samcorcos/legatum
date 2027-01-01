@@ -14,8 +14,8 @@ Each checked-in painting has a 1920 × 1080 JPEG, a 1280 × 720 landscape JPEG, 
 | Renaissance | [renaissance-1920.jpg](../../../app/src/assets/eras/renaissance-1920.jpg) | [renaissance-1280.jpg](../../../app/src/assets/eras/renaissance-1280.jpg) | [renaissance.prompt.txt](../../../app/src/assets/eras/renaissance.prompt.txt) |
 | Industrial | [industrial-1920.jpg](../../../app/src/assets/eras/industrial-1920.jpg) | [industrial-1280.jpg](../../../app/src/assets/eras/industrial-1280.jpg) | [industrial.prompt.txt](../../../app/src/assets/eras/industrial.prompt.txt) |
 | Machine Age | [machine-1920.jpg](../../../app/src/assets/eras/machine-1920.jpg) | [machine-1280.jpg](../../../app/src/assets/eras/machine-1280.jpg) | [machine.prompt.txt](../../../app/src/assets/eras/machine.prompt.txt) |
-| Modern | [modern-1920.jpg](../../../app/src/assets/eras/modern-1920.jpg) | [modern-1280.jpg](../../../app/src/assets/eras/modern-1280.jpg) | [modern.prompt.txt](../../../app/src/assets/eras/modern.prompt.txt) |
-| Contemporary | [contemporary-1920.jpg](../../../app/src/assets/eras/contemporary-1920.jpg) | [contemporary-1280.jpg](../../../app/src/assets/eras/contemporary-1280.jpg) | [contemporary.prompt.txt](../../../app/src/assets/eras/contemporary.prompt.txt) |
+| World War (`modern`) | [modern-1920.jpg](../../../app/src/assets/eras/modern-1920.jpg) | [modern-1280.jpg](../../../app/src/assets/eras/modern-1280.jpg) | [modern.prompt.txt](../../../app/src/assets/eras/modern.prompt.txt) |
+| Modern (`contemporary`) | [contemporary-1920.jpg](../../../app/src/assets/eras/contemporary-1920.jpg) | [contemporary-1280.jpg](../../../app/src/assets/eras/contemporary-1280.jpg) | [contemporary.prompt.txt](../../../app/src/assets/eras/contemporary.prompt.txt) |
 | Future | [future-1920.jpg](../../../app/src/assets/eras/future-1920.jpg) | [future-1280.jpg](../../../app/src/assets/eras/future-1280.jpg) | [future.prompt.txt](../../../app/src/assets/eras/future.prompt.txt) |
 
 ## The set
@@ -29,7 +29,7 @@ A high terrace at the lower left, an old tree in the upper left corner, the city
 | Medieval | After rain | A castle and cathedral on the hill, town walls, timber-framed houses, a watermill and a procession |
 | Renaissance | Late afternoon | A red-ribbed dome and bell tower, arcades, sailing ships, and an architect at work on the terrace |
 | Industrial | Smoky sunset | An iron-and-glass hall, a steam train on a viaduct, chimneys, paddle steamers and horse-drawn cabs |
-| Machine Age | Warm morning | Steel-framed towers under cranes, a car factory, Model Ts, trams and a biplane |
+| Machine Age | Warm afternoon | Steel-framed towers under cranes, a car factory, Model Ts, trams and a biplane |
 | World War (`modern`) | Blue afternoon | Stone skyscrapers, a radio mast, an ocean liner, propeller airliners and 1940s cars |
 | Modern (`contemporary`) | Crisp day | Glass towers, a waterfront park, a cable-stayed bridge and container cranes |
 | Future | Clear and bright | White towers with planted terraces, roof gardens, a tram on grass and a train over the bay |
