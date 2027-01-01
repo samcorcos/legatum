@@ -140,6 +140,8 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
     await expect(trades).toContainText('Replaces your queued offer');
     await shot(page, `trade-queued-${width}x${height}`);
     await food.fill('3');
+    // For 0.4 seconds after an offer, a second press in the same place does nothing, so that a double click can't take it back.
+    await page.waitForTimeout(500);
     await sent.getByRole('button', { name: /^Cancel the offer/ }).click();
     await expect(sent).toHaveCount(0);
 

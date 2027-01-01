@@ -139,7 +139,7 @@ export function destinations(s: State, menu: (page: MenuPage) => void, sidebar: 
       row('Army', 'Your empire', 'military units upgrades aircraft', () => openPanel('Army')),
     ],
     research: [row('Research', 'Technology tree', 'tech technologies science', () => s.set({ techOpen: true }))],
-    // Treaties and their prices are in Diplomacy, materials in Trade. "Quick deals" finds both.
+    // Treaties and their prices are in Diplomacy, materials in Trade. The old windows' names still find them.
     diplomacy: [
       row('Diplomacy', 'Your empire', 'empires inbox offers peace allies declare war make peace treaty treaties alliance gift send give gold borders quick deals' + (trade ? '' : ' trade deals'), () => showEmpire(null)),
       ...(trade || market ? [
@@ -147,7 +147,7 @@ export function destinations(s: State, menu: (page: MenuPage) => void, sidebar: 
         row('Buy materials', 'Trade', 'buy resources trade imports', () => showTrade('buy')),
         row('Sell materials', 'Trade', 'sell resources trade exports', () => showTrade('sell')),
       ] : []),
-      row('Relations', 'Diplomacy', 'alliances wars', showRelations),
+      row('Wars and Alliances', 'Diplomacy', 'relations peace every empire', showRelations),
     ],
     victory: [row('Victory race', 'Missions', 'vp points goals', () => s.set({ vpExpanded: true }))],
     report: s.report ? [row('Turn report', 'Last turn', 'history events battles log', report(null))] : [],

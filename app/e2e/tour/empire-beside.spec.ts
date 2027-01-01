@@ -7,6 +7,7 @@ import { openSaveFile } from '../autosave';
 import { endPlanning } from '../turnActions';
 import { clearOverlays } from '../../e2e-hosted/clearOverlays';
 import type { PlayerView } from '../../src/types';
+import { everyday } from './empireEveryday';
 import { beginMedievalAge, changeView } from './empireMap';
 import { parkMouse, shot, SIZES, type GameWindow } from './helpers';
 
@@ -344,6 +345,11 @@ for (const size of SIZES) test.describe(`the sections beside the map ${size.name
     await stands(page);
     await shot(page, size, 'beside-buying-over-sale');
 
+  });
+
+  for (const age of ['Classical', 'Medieval'] as const) test(`an ordinary turn in the ${age} Age: Gold given, Iron bought, cities compared, a unit upgraded`, async ({ page }) => {
+    await open(page, LATE);
+    await everyday(page, age, (name) => shot(page, size, `${name}-${age.toLowerCase()}`));
   });
 
   test('in the Classical Age: an upgrade from the Army section', async ({ page }) => {

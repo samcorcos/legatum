@@ -1,3 +1,4 @@
+import { goTo, useEmpire } from '../map/empire';
 import { closePanel, openSection, useEmpirePanel } from '../map/empirePanelShown';
 import { AskIcon } from './ask/AskLink';
 import { AskRing } from './ask/AskRing';
@@ -123,15 +124,22 @@ function useActivePlayClock() {
 
 // The normal sidebar owns these disclosures. The alternate desktop frame mounts them in a rail first.
 function showSidebar(page: 'turn' | 'race', openRail?: (page: 'turn' | 'race') => void) {
-  openRail?.(page);
-  // The side panel takes the place of both. Beside a map it goes away, and in the Empire view its Overview has them.
+  // The side panel takes the place of both. Beside a map it goes away. In the Empire view its Overview has This Turn, and only the
+  // close map has the table of rivals.
   const { shown, beside } = useEmpirePanel.getState();
-  if (shown && beside) closePanel(); else if (shown) openSection('Overview');
+  let leaving = page === 'race' && useEmpire.getState().empire;
+  const wait = leaving ? 5000 : 1000;
+  if (leaving) goTo(false);
+  else {
+    openRail?.(page);
+    if (shown && beside) closePanel(); else if (shown) openSection('Overview');
+  }
   const id = page === 'turn' ? 'pending-orders' : 'leader-ribbon-drawer', asked = performance.now();
   const find = () => {
+    if (leaving && !useEmpire.getState().empire) { leaving = false; openRail?.(page); }
     const button = document.querySelector<HTMLButtonElement>(`button[aria-controls="${id}"]`);
-    // They come back once a panel that closes has slid out.
-    if (!button && performance.now() - asked < 1000) { requestAnimationFrame(find); return; }
+    // They come back once a panel that closes has slid out, or the map has zoomed in.
+    if (!button && performance.now() - asked < wait) { requestAnimationFrame(find); return; }
     const details = button?.closest('details');
     if (details) details.open = true;
     if (button?.getAttribute('aria-expanded') === 'false') button.click();
