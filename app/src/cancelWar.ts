@@ -57,15 +57,16 @@ const actor = (o: Order) => ('unit' in o ? o.unit : 'plane' in o ? o.plane : nul
 /**
  * Online only the host's engine can say what else a cancelled War carried. It answers every list it is sent, in turn. So an
  * order it took in one list and refuses in the next, where a War has gone, needed that War. It goes too, with an Undo that
- * keeps later edits. Any other order the host refuses stays, for the player to fix.
+ * keeps later edits. Any other order the host refuses stays, for the player to fix. So does every one when an answer between
+ * the two was lost (`next` is false): another edit may be why it is refused. Only the answer to the `latest` list lets Ready go.
  */
-export function hostAnswered(list: Order[], errors: OrderError[]): void {
+export function hostAnswered(list: Order[], errors: OrderError[], next: boolean, latest: boolean): void {
   const { views, seat, orders, hostVerdict: last } = useGame.getState(), view = views?.[seat], plan = orders[seat] ?? [];
   if (!view) return;
   const judged = list.filter((o) => o.type !== 'AirHeal'); // Resting Fighters come last, and are not in the player's list.
   const taken = judged.filter((_, i) => !refusedAt(errors, i)), refused = without(judged, keys(taken));
   useGame.setState({ hostVerdict: { turn: view.turn, orders: judged, taken } });
-  const was = last?.turn === view.turn ? last : null;
+  const was = next && last?.turn === view.turn ? last : null;
   const over = was ? warsIn(was.orders).filter((t) => !warsIn(judged).includes(t) && !warsIn(plan).includes(t)) : [];
   const took = keys(was?.taken ?? []), needed = refused.filter((o) => took.has(JSON.stringify(o)));
   const left = over.length ? without(plan, keys(needed)) : plan;
@@ -76,7 +77,7 @@ export function hostAnswered(list: Order[], errors: OrderError[]): void {
     const busy = left.map(actor), back = gone.filter((o) => actor(o) === null || !busy.includes(actor(o)));
     const again = keys([...left, ...back]), before = [...was.orders.filter((o) => again.has(JSON.stringify(o))), ...without(left, keys(was.orders))];
     useGame.setState((n) => ({ notice: n.notice && { ...n.notice, before } }));
-  } else if (JSON.stringify(judged) === JSON.stringify(plan)) useGame.setState({ warCancelled: null });
+  } else if (latest && JSON.stringify(judged) === JSON.stringify(plan)) useGame.setState({ warCancelled: null });
 }
 
 /** Whether a War was cancelled this turn and the host has yet to check the orders without it. */

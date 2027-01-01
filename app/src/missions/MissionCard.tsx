@@ -5,11 +5,11 @@ import { feel } from '../feel';
 import { useGame } from '../store';
 import type { Faction, Order, PlayerView } from '../types';
 import { ageName, itemName, sameItem } from '../data';
-import { effectiveProduction } from '../orders';
+import { effectiveProduction, productionQueue } from '../orders';
 import { upperFirst } from '../plural';
 import { cancelMission, stopMission } from './actions';
 import type { MissionTreeText, PrizeText } from './catalog';
-import { allDone, cannotBegin, cityOf, deedToStart, inTheWay, keepWords, LANDMARK_BUILD, projectHolds, standWords, WONDER_LIST, wonderToChoose, worldAge, type MissionNode, type Slot } from './model';
+import { allDone, cannotBegin, chosenMissionBuild, cityOf, deedToStart, inTheWay, keepWords, LANDMARK_BUILD, projectHolds, standWords, WONDER_LIST, wonderToChoose, worldAge, type MissionNode, type Slot } from './model';
 import { Deeds, MissionArt, PrizeArt, StateMark } from './parts';
 import { MissionDemandRow, MissionTargets } from './MissionTargets';
 import { pickCity } from './state';
@@ -55,7 +55,20 @@ function cityWork(view: PlayerView, node: MissionNode, orders: Order[]): string 
   if (wonder) return `Only you can start the wonder in ${city.name}.`;
   const deed = deedToStart(view, node, orders);
   if (deed) return `Open ${deed.city.name} and choose the ${itemName(deed.item, faction)} to start building it.`;
-  if (!next) return `Nothing for ${city.name} to build yet: the rest is up to you.`;
+  if (!next) {
+    const build = chosenMissionBuild(view, node, orders);
+    if (!build) return `Nothing for ${city.name} to build yet: the rest is up to you.`;
+    const { city: host, item, bought } = build, name = itemName(item, faction);
+    if (bought) return `You are buying the ${name} in ${host.name}.`;
+    const d = host.detail!, first = productionQueue(orders, host.id, d.producing, d.production_queue)[0];
+    if (first && !sameItem(first, item)) {
+      if (projectHolds(view, host.id, orders, first)) return `${host.name} runs ${itemName(first, faction)} until you change it. This mission waits.`;
+      return `${host.name} finishes ${itemName(first, faction)} first. Also in its queue: ${name}.`;
+    }
+    if (!sameItem(d.producing, item)) return `${host.name} starts the ${name} when the turn ends.`;
+    const turns = d.turns_to_complete;
+    return `${host.name} is building the ${name}${turns == null ? '' : `: ${turns} ${turns === 1 ? 'turn' : 'turns'} left`}.`;
+  }
   if (!now || sameItem(now, next)) return `${city.name} works on: ${itemName(next, faction)}.`;
   if (projectHolds(view, city.id, orders, now)) return `${city.name} runs ${itemName(now, faction)} until you change it. This mission waits.`;
   return `${city.name} finishes ${itemName(now, faction)} first, then ${itemName(next, faction)} for this mission.`;
@@ -95,7 +108,8 @@ export function MissionActions({ view, node, orders, onOpen }: { view: PlayerVie
     <p className="ms-why" role="status">Stopped. You keep your Gold and what you built, but the mission’s count starts over.</p>
     <button type="button" className="btn primary" onClick={() => cancelMission(node)} data-testid="mission-cancel">Keep going</button>
   </>;
-  const deed = deedToStart(view, node, orders);
+  const chosen = !node.view?.next && chosenMissionBuild(view, node, orders);
+  const deed = chosen && chosen.city.id !== node.view?.city ? chosen : deedToStart(view, node, orders);
   if (node.state === 'active') return <div className="ms-acts">
     {node.order ? <button type="button" className="btn" onClick={() => cancelMission(node)} data-testid="mission-cancel">{node.was === 'active' ? 'Cancel move' : 'Cancel mission'}</button>
       : <button type="button" className="btn" onClick={() => stopMission(node)} data-testid="mission-stop">Stop mission</button>}

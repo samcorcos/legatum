@@ -13130,7 +13130,7 @@
     },
     "techs": {
       "ArmouredWarfare": {
-        "cost": 720,
+        "cost": 660,
         "prerequisites": [
           "Automobile",
           "Steel"
@@ -13166,12 +13166,24 @@
           "Industrialization"
         ]
       },
+      "CodeOfLaws": {
+        "cost": 50,
+        "prerequisites": [
+          "Writing",
+          "Currency"
+        ]
+      },
       "Combustion": {
         "cost": 460,
         "prerequisites": [
           "Industrialization",
-          "MilitaryScience"
+          "MilitaryScience",
+          "SteamPower"
         ]
+      },
+      "Currency": {
+        "cost": 28,
+        "prerequisites": []
       },
       "Electricity": {
         "cost": 495,
@@ -13184,7 +13196,7 @@
       "Flight": {
         "cost": 488,
         "prerequisites": [
-          "Combustion",
+          "Automobile",
           "Engineering"
         ]
       },
@@ -13285,6 +13297,12 @@
         "prerequisites": [
           "JetEngines",
           "AutonomousSystems"
+        ]
+      },
+      "SteamPower": {
+        "cost": 340,
+        "prerequisites": [
+          "Industrialization"
         ]
       },
       "Steel": {

@@ -2,6 +2,7 @@
 // (`crates/core/src/missions/trees`), which returns them all from `mission_trees()`; no mission's words are typed in
 // TypeScript. This is the only module that asks for them, once, and it knows where each mission's painting is.
 import { useEffect, useState } from 'react';
+import { ageName } from '../data';
 import { RESOURCE_INFO } from '../resources';
 import type { Faction, MissionDemand, MissionDrop, MissionPrize } from '../types';
 import { loadedWasmModule, loadWasmModule } from '../wasmClient';
@@ -83,6 +84,13 @@ export function useMissionTree(faction: Faction | undefined): MissionTreeText | 
 }
 
 export const missionTree = (faction: Faction | undefined): MissionTreeText | null => (faction ? missionTrees()?.get(faction) ?? null : null);
+
+/** These buildings require a mission even after the technology is researched. */
+export function deedMission(faction: Faction): string {
+  const mission = missionTree(faction)?.missions.find((m) => m.great_deed !== undefined);
+  return mission ? `the ${ageName(mission.age_name)} mission “${mission.name}”` : 'the mission that asks for it';
+}
+
 export function missionText(faction: Faction | undefined, chapter: number, route: number): MissionText | null {
   return missionTree(faction)?.missions.find((m) => m.chapter === chapter && m.route === route) ?? null;
 }
