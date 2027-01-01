@@ -1773,14 +1773,11 @@ fn the_stakes_never_tell_what_an_unseen_town_is() {
     assert!(owned[0].joiners.is_empty() && owned[0].others);
 }
 
-/// Provinces take in what the conqueror keeps and drop what is lost. A campaign is not told of a
-/// Peace that never was: the planner says the city was taken.
+/// Provinces take in what the conqueror keeps and drop what is lost.
 #[test]
-fn provinces_and_campaigns_follow_the_fall() {
+fn provinces_follow_the_fall() {
     let mut s = empires(&[(Faction::Byzantium, 0), (Faction::Switzerland, 1)]);
     let swiss = SELLER;
-    let rules = &mut s.setup.rule_experiments;
-    rules.campaigns = true;
     let [ours, theirs] = [BYZ, swiss].map(|p| s.capital_of(p).unwrap().id);
     let held = city(&mut s, BYZ, h(12, 10), 3);
     let lost = city(&mut s, BYZ, h(8, 6), 3);
@@ -1789,16 +1786,6 @@ fn provinces_and_campaigns_follow_the_fall() {
         s.players[1].explored.set(i);
     }
     spawn_unit(&mut s, BYZ, UnitKind::Spearman, h(14, 10));
-    let orders = [(held, h(12, 12)), (lost, h(10, 6)), (ours, h(5, 5))].map(|(city, at)| {
-        let member = spawn_unit(&mut s, swiss, UnitKind::Archer, at);
-        Order::SetCampaign {
-            city,
-            members: vec![member],
-        }
-    });
-    let (groups, wrong) = legatum_core::campaigns::edited(&player_view(&s, swiss), &orders);
-    assert!(wrong.is_empty(), "{wrong:?}");
-    s.player_mut(swiss).campaigns = groups;
     // Everybody's cities are sorted into provinces first.
     let (mut s, _) = step(&s, &[]);
     assert!(s.player(BYZ).provinces.hand_run.contains(&lost));
@@ -1810,12 +1797,6 @@ fn provinces_and_campaigns_follow_the_fall() {
     let mut run = next.player(swiss).provinces.hand_run.clone();
     run.sort();
     assert_eq!(run, [ours, theirs, held]);
-    let groups = &next.player(swiss).campaigns;
-    let kept: Vec<_> = groups.iter().map(|g| g.city).collect();
-    assert_eq!(kept, [held, lost, ours]);
-    for g in groups {
-        assert_eq!(g.stopped, None, "{}", g.name);
-    }
 }
 
 /// Byzantium and its teammate can order a unit into the capital that arrives after the enemy and

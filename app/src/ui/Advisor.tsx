@@ -222,6 +222,34 @@ function tileInWindow(hex: Hex): boolean {
   return !!at && !!map && at.x >= map.left && at.x <= map.right && at.y >= map.top && at.y <= map.bottom;
 }
 
+/** The space between a control and its ring. */
+const RING_GAP = 6;
+
+/** How much the ring grows and shrinks as it pulses: `scale(1.12)` in `@keyframes advisor-ring` (Advisor.css). */
+const RING_SWELL = 0.12;
+
+/** The ring drawn round a control, at rest. */
+function controlRing(el: HTMLElement): { x: number; y: number; width: number; height: number; inset?: boolean } | null {
+  const r = el.getBoundingClientRect();
+  if (!r.width || !r.height) return null;
+  // Improve's rows (Upgrade, Siege) sit right under their heading in a small window: the ring lies on the button's edge.
+  // A build row's Buy stands close beside its turns.
+  if (el.closest('.improve-row') || el.matches('.btn-buy')) return { x: r.left - 2, y: r.top - 2, width: r.width + 4, height: r.height + 4, inset: true };
+  // The ring stays on screen: a control at the window's edge gets a thinner gap on that side.
+  const edge = 3, left = Math.max(edge, r.x - RING_GAP), top = Math.max(edge, r.y - RING_GAP);
+  const right = Math.min(innerWidth - edge, r.right + RING_GAP), bottom = Math.min(innerHeight - edge, r.bottom + RING_GAP);
+  return { x: left, y: top, width: Math.max(right - left, r.width), height: Math.max(bottom - top, r.height) };
+}
+
+/** The ring round a control at the widest point of its pulse. The advisor's words keep clear of this, not only of the
+ * control: on a build row the pulse adds 18 px to each side (#4937). */
+export function widestRing(el: HTMLElement): DOMRect | null {
+  const ring = controlRing(el);
+  if (!ring) return null;
+  const swell = ring.inset ? 0 : RING_SWELL;
+  return new DOMRect(ring.x - ring.width * swell / 2, ring.y - ring.height * swell / 2, ring.width * (1 + swell), ring.height * (1 + swell));
+}
+
 function targetRect(target: AdvisorTarget): { x: number; y: number; width: number; height: number; tile: boolean; points?: string; inset?: boolean; inTip?: boolean } | null {
   if (!target) return null;
   if (target.kind === 'tile') {
@@ -239,14 +267,7 @@ function targetRect(target: AdvisorTarget): { x: number; y: number; width: numbe
   if (!r || !r.width || !r.height || r.bottom < 0 || r.top > innerHeight || r.right < 0 || r.left > innerWidth) return null;
   const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
   if (!hit || !(el === hit || el?.contains(hit))) return null;
-  // Improve's rows (Upgrade, Siege) sit right under their heading in a small window: the ring lies on the button's edge.
-  // A build row's Buy stands close beside its turns.
-  if (el?.closest('.improve-row') || el?.matches('.btn-buy')) return { x: r.left - 2, y: r.top - 2, width: r.width + 4, height: r.height + 4, tile: false, inset: true };
-  // The ring stays on screen: a control at the window's edge gets a thinner gap on that side.
-  const pad = 6, edge = 3;
-  const left = Math.max(edge, r.x - pad), top = Math.max(edge, r.y - pad);
-  const right = Math.min(innerWidth - edge, r.right + pad), bottom = Math.min(innerHeight - edge, r.bottom + pad);
-  return { x: left, y: top, width: Math.max(right - left, r.width), height: Math.max(bottom - top, r.height), tile: false, inTip: !!el?.closest('.tip-bubble') };
+  return { ...controlRing(el!)!, tile: false, inTip: !!el!.closest('.tip-bubble') };
 }
 
 /** Controls in the city or unit panel. */
@@ -426,9 +447,9 @@ export function AdvisorRing({ target, still, placed, onTargetKind, onDockOverflo
           return;
         }
       }
-      // A tree node or a build row can sit cut off at the edge of its own scroll area while still inside the window.
+      // A tree node or a build row can sit cut off at the edge of its own scroll area while still inside the window. Its ring needs room below it too (#4903).
       const box = el?.closest('.tree-scroll, .city-panel')?.getBoundingClientRect();
-      const clipped = !!box && !!r && (r.top < box.top || r.bottom > box.bottom || r.left < box.left || r.right > box.right);
+      const clipped = !!box && !!r && (r.top < box.top || r.bottom + RING_GAP > box.bottom || r.left < box.left || r.right > box.right);
       if (el && r && (r.top < 0 || r.bottom > innerHeight || clipped || !targetRect(target))) el.scrollIntoView({ block: clipped ? 'nearest' : 'center', inline: 'nearest' });
     };
     const scroll = window.setTimeout(bringIntoView, 150);
@@ -686,8 +707,6 @@ export function Advisor() {
   // The step whose card has its place. Before that the card is not drawn: it never opens in one place and moves to another.
   const [settled, setSettled] = useState<string | null>(null);
   const arrived = useRef<{ key: string; at: number; done?: boolean } | null>(null);
-  /** The step whose card is still waiting for the map to rest. */
-  const [late, setLate] = useState<string | null>(null);
   const [placement, setPlacement] = useState<AdvisorPlacement>(() => initialPlacement(placementMode));
   // Measure the full card once per layout. Measuring the strip as a new candidate would
   // immediately make the collision disappear and alternate between the two layouts.
@@ -751,8 +770,13 @@ export function Advisor() {
         const curLeft = activeBaseline.kind === 'desktop' ? activeBaseline.left : null;
         const box = el.getBoundingClientRect();
         const step = suggestion.steps[suggestion.current];
-        let target: DOMRect | null = null;
-        if (step?.target?.kind === 'control') target = targetElement(step.target)?.getBoundingClientRect() ?? null;
+        // What the words keep clear of: for a control, its ring. His figure and the strip keep clear of the control itself.
+        let target: DOMRect | null = null, control: DOMRect | null = null;
+        if (step?.target?.kind === 'control') {
+          const el = targetElement(step.target);
+          control = el?.getBoundingClientRect() ?? null;
+          target = el && widestRing(el);
+        }
         else if (step?.target?.kind === 'tile') {
           const p = tileOnScreen(step.target.hex);
           if (p) target = tileCardBlocker(p.x, p.y, p.radius);
@@ -776,7 +800,7 @@ export function Advisor() {
           // A list control scrolls into the shortened panel once, as usual. A map target cannot.
           const inside = step?.target?.kind === 'control' && panel?.contains(targetElement(step.target));
           if (box.height > 64 || line.scrollWidth > line.clientWidth || text.offsetHeight > 2 * parseFloat(getComputedStyle(text).lineHeight) + 1
-              || (target && !inside && cardCovers([target], box))) {
+              || (target && !inside && cardCovers([control ?? target], box))) {
             setFoot(null);
             return;
           }
@@ -882,14 +906,14 @@ export function Advisor() {
             if (!panning && !arrived.current!.done) moved.current.at = -Infinity;
             arrived.current!.done = true;
             setSettled(stepKey);
-          } else if (age > 200) setLate(stepKey);
+          }
         };
         const inWindow = box.left >= 0 && box.right <= innerWidth && box.top >= 64 && box.top <= floor;
         const was: Partial<Extract<AdvisorPlacement, { kind: 'desktop' }>> = activeBaseline.kind === 'desktop' ? activeBaseline : {};
         const bubble = (loose?: boolean) => {
           if (compact || !el.getAnimations) return null;
           const clear = panning ? every.filter(isMust) : [...every, ...panels];
-          const spot = besideHim(el, box, [target, selectedTile, inspectedTile, heldTile, ...race].filter((r): r is DOMRect => !!r && r.width > 0), loose ? clear.filter((r) => !ownCities.includes(r)) : clear, was, panning);
+          const spot = besideHim(el, box, [control ?? target, selectedTile, inspectedTile, heldTile, ...race].filter((r): r is DOMRect => !!r && r.width > 0), loose ? clear.filter((r) => !ownCities.includes(r)) : clear, was, panning);
           return spot && { kind: 'desktop' as const, top: Math.round(spot.at.top), left: Math.round(spot.at.left + spot.at.width / 2), beside: spot.size, slim: spot.slim, loose };
         };
         const spot = bubble(was.beside && was.loose);
@@ -935,6 +959,8 @@ export function Advisor() {
             const tight = target ? [[target]] : [];
             if (target && step?.target?.kind === 'tile') tight.push([new DOMRect(target.x + target.width / 4, target.y + target.height / 4, target.width / 2, target.height / 2)]);
             else if (selectedTile) tight.unshift([...(target ? [target] : []), selectedTile]);
+            // The pulse may pass under the card before the control does.
+            if (control) tight.push([control]);
             last: for (const rects of [...tight.map((r) => [...r, ...press]), ...(missesTarget ? tight : target ? [] : [press])]) {
               for (const edgeTop of [...edgeTops, ...press.map((r) => Math.ceil(r.bottom + 8)).filter((top) => top >= 64 && top <= floor)]) {
                 const candidate = cardEdgePosition(rects, box.width, box.height, innerWidth, edgeTop);
@@ -1014,13 +1040,13 @@ export function Advisor() {
   // Below, `placement` may still be the last card's: it speaks only for a card on the screen.
   const beside = placementMode === 'desktop' && !compact && placement.kind === 'desktop' ? placement.beside : undefined;
   const over = carded && placementMode === 'desktop' && !compact && placement.kind === 'desktop' && placement.over;
-  // Until a new step has its place, he stands as he last did.
+  // Until a new step has its place, he stands as he last did, and is back at once when the card that stood over him goes.
   const settling = placementMode === 'desktop' && !compact && settled !== stepKey;
   const stood = useRef<{ beside?: 'large' | 'small'; over?: boolean }>({});
   if (!settling) stood.current = { beside: carded ? beside : undefined, over };
   const now = stood.current;
   const more = !!suggestion && askable(suggestion) && saysMore(suggestion);
-  const figure = !takenOver && !modal && !(now.over && !talking && !(settling && late === stepKey)) && <AdvisorFigure key="figure" stage={talking ?? (now.beside === 'large' ? 'speak' : 'rest')} speaking={!!now.beside || settling} said={hidden ? undefined : suggestion?.id} about={!hidden && more} />;
+  const figure = !takenOver && !modal && !(now.over && !talking && !settling) && <AdvisorFigure key="figure" stage={talking ?? (now.beside === 'large' ? 'speak' : 'rest')} speaking={!!now.beside || settling} said={hidden ? undefined : suggestion?.id} about={!hidden && more} />;
   if (hidden || !suggestion || !carded) return figure || null;
   const step = suggestion.steps[suggestion.current];
   const opensCity = step?.target?.kind === 'control' && step.target.name === 'openCity';

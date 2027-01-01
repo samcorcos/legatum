@@ -552,6 +552,10 @@
     },
     {
      "k": "p",
+     "t": "**Deposits run out.** A Small deposit holds 30, a Medium one 60, a Large one 120 and a Vast one 250. What a Mine gives comes out of the ground. In German hands only half of it does. On the map a bigger medallion is a bigger deposit. The ring around it shows what is left, and turns red near the end. Click a resource in the top bar to see how long each of your deposits will last. The turn report warns you when one has 10 turns left. When a deposit is empty, the tile is ordinary land again."
+    },
+    {
+     "k": "p",
      "t": "**Stockpiles.** Resources pile up in your stockpile, with no limit. Each thing you build costs its resources once, and uses no more after that. Units up to the Renaissance cost 10 of each resource or good they need. Industrial and Machine Age units cost 20, and later units 30. Units that burn Oil cost 10 Oil at any age. The buildings that make goods cost the most. Losing a deposit only stops its income. A build sets its resources aside when it starts and pays them when it finishes. Switch the city to something else and you get them back. You pay at once when you buy, upgrade or equip Siege. Removing Siege gives what it cost back at once. Disbanding a unit gives nothing back."
     },
     {
@@ -576,11 +580,11 @@
     },
     {
      "k": "p",
-     "t": "Every start has a Copper deposit two tiles away and an Iron deposit three to five tiles away, within reach of your borders or a nearby second city. Niter, Coal, Oil and Silicon each occur in a few rich fields. Your region may lack one entirely. Scout for a field, settle near it, trade for the resource or capture a city that controls it."
+     "t": "Every start has a Copper deposit two tiles away and a Medium Iron deposit three to five tiles away, within reach of your borders or a nearby second city. Niter, Coal, Oil and Silicon each occur in a few rich fields. One deposit of each is Vast. Small deposits lie outside the fields, and there may be none near you. Scout for a field, settle near it, trade for the resource or capture a city that controls it."
     },
     {
      "k": "p",
-     "t": "Known deposits have resource icons on the map. The map lens bar has Default and Settle; Yields (Y) can show tile yields over either. Borders grow toward known strategic deposits, and the Settle lens counts known resources (+12 for each known strategic deposit within 3 tiles that no rival owns). Pins (N) marks tiles for your next cities. Click a green tile to pin it, or a pin to remove it. A pinned site counts as taken, so the green tiles left are spots that still fit. A pin turns red if a city can no longer go there, and goes away once a city stands there. Only you see your pins."
+     "t": "Known deposits have resource icons on the map. The map lens bar has Default and Settle; Yields (Y) can show tile yields over either. Borders grow toward known strategic deposits, and the Settle lens counts known resources that no rival owns. A full Medium deposit within 3 tiles counts +12, and a bigger one counts more. Pins (N) marks tiles for your next cities. Click a green tile to pin it, or a pin to remove it. A pinned site counts as taken, so the green tiles left are spots that still fit. A pin turns red if a city can no longer go there, and goes away once a city stands there. Only you see your pins."
     },
     {
      "k": "h",
@@ -608,7 +612,7 @@
     },
     {
      "k": "row",
-     "t": "Chip Fab · 50 Silicon · 30 Machines · 2 Microchips, 1 more with Nuclear Fission"
+     "t": "Chip Fab · 50 Silicon · 30 Machines · 2 Microchips"
     },
     {
      "k": "p",
@@ -633,14 +637,6 @@
     {
      "k": "p",
      "t": "**Road corridors.** A working Factory city that is building nothing or running a project can send its Production along an open road. Each 10 Steel you have free lets one city do this, and none of it is spent. It speeds up a friendly city building a Workshop, Forge or Factory. An enemy military unit standing on the road cuts the link until cleared, unless another open road connects the two cities."
-    },
-    {
-     "k": "p",
-     "t": "**Campaigns (Beta).** Choose Campaigns under Optional rules when setting up a game. In Army, choose a city to take from an enemy you are fighting or one you hold to defend against enemies within three tiles. Assign up to ten combat units. Scouts, aircraft and locked guards cannot join. The army compares three turns of possible moves using your map. Its estimates cannot predict hidden reinforcements. It never starts a war or negotiates."
-    },
-    {
-     "k": "p",
-     "t": "Give any member a direct order and it rejoins when the order finishes. Use Edit units to remove it permanently. From the next turn, units the plan rests within three tiles of the city recover 5 extra health if they can heal normally. The campaign stops when the city changes hands, the war ends, no safe plan remains or the attack makes no progress for three turns. Defence ends after two turns without a visible enemy within three tiles. A campaign also stops when its city is destroyed, or when you order the city you are defending to be razed. Occupation still locks the guard."
     },
     {
      "k": "p",
@@ -772,7 +768,7 @@
     },
     {
      "k": "dd",
-     "t": "Rifling unlocks Riflemen. Military Science makes land units cost 10% less Production. Ballistics unlocks Field Cannons and gives ranged land units 1 more experience per shot at a unit. Industrialization unlocks Factories and Fertilizer Works. Steam Power unlocks the Suez Canal and adds 1 Production to resource Mines. Railways gives units starting on roads +2 moves and extends Roadworks links to 12 tiles. It raises the shared Food bonus from 10% to 20%. Machine Age: Replaceable Parts unlocks Trench Infantry. Assembly Line unlocks the Highland Park Ford Plant and adds 2 Production per Factory. Combustion reveals Oil and adds 1 Gold per Oil Well. Automobile unlocks Early Tanks. Indirect Fire unlocks Howitzers. Flight unlocks Biplanes and lets cities see 1 tile farther. Electricity unlocks Stock Exchanges and adds 1 Science for each University and Research Lab. World War: Mass Mobilisation unlocks Infantry and Artillery, and heals aircraft 10 more in their hangar. Penicillin helps resting land units heal 10 more in your territory and 5 more outside it. Armoured Warfare unlocks Tanks. Air Power unlocks Fighters and Bombers. Electronics unlocks Research Labs and Bletchley Park. Refrigeration raises the shared Food bonus to 30%. Modern: Mechanised Warfare unlocks Mechanised Infantry (3 moves) and Main Battle Tanks. Semiconductors reveals Silicon and unlocks the Chip Fab. Nuclear Fission adds 1 Microchips a turn from each Chip Fab. Guided Missiles unlocks Rocket Artillery (range 3), Air Defence and Kennedy Space Center. Jet Engines unlocks Jet Fighters and Jet Bombers, and Green Revolution unlocks Supermarkets and Aquaculture. Future: Autonomous Systems unlocks Combat Drones and Autonomous Armour. Robotics unlocks Hunter-Killers and Fab 18. Stealth Technology unlocks Stealth Fighters and Bombers and lets hangars hold 3 aircraft. Fusion Power adds 5 Production in every city. Recursive AI reveals the map to your team and adds 10% Production in every city, and can be researched again after the last technology. Egypt has no Production, so it gets none of these Production bonuses, except that Recursive AI makes Food that builds 10% more effective."
+     "t": "Rifling unlocks Riflemen. Military Science makes land units cost 10% less Production. Ballistics unlocks Field Cannons and gives ranged land units 1 more experience per shot at a unit. Industrialization unlocks Factories and Fertilizer Works. Steam Power unlocks the Suez Canal and adds 1 Production to resource Mines. Railways gives units starting on roads +2 moves and extends Roadworks links to 12 tiles. It raises the shared Food bonus from 10% to 20%. Machine Age: Replaceable Parts unlocks Trench Infantry. Assembly Line unlocks the Highland Park Ford Plant and adds 2 Production per Factory. Combustion reveals Oil and adds 1 Gold per Oil Well. Automobile unlocks Early Tanks. Indirect Fire unlocks Howitzers. Flight unlocks Biplanes and lets cities see 1 tile farther. Electricity unlocks Stock Exchanges and adds 1 Science for each University and Research Lab. World War: Mass Mobilisation unlocks Infantry and Artillery, and heals aircraft 10 more in their hangar. Penicillin helps resting land units heal 10 more in your territory and 5 more outside it. Armoured Warfare unlocks Tanks. Air Power unlocks Fighters and Bombers. Electronics unlocks Research Labs and Bletchley Park. Refrigeration raises the shared Food bonus to 30%. Modern: Mechanised Warfare unlocks Mechanised Infantry (3 moves) and Main Battle Tanks. Semiconductors reveals Silicon and unlocks the Chip Fab. Guided Missiles unlocks Rocket Artillery (range 3), Air Defence and Kennedy Space Center. Jet Engines unlocks Jet Fighters and Jet Bombers, and Green Revolution unlocks Supermarkets and Aquaculture. Future: Autonomous Systems unlocks Combat Drones and Autonomous Armour. Robotics unlocks Hunter-Killers and Fab 18. Stealth Technology unlocks Stealth Fighters and Bombers and lets hangars hold 3 aircraft. Fusion Power adds 5 Production in every city. Recursive AI reveals the map to your team and adds 10% Production in every city, and can be researched again after the last technology. Egypt has no Production, so it gets none of these Production bonuses, except that Recursive AI makes Food that builds 10% more effective."
     },
     {
      "k": "p",
@@ -1448,7 +1444,7 @@
     },
     {
      "k": "p",
-     "t": "**Fighting.** At least seven missions in every tree need a War: you take a rival city or destroy rival units. Without a War you can score nine at most, so no empire wins in peace."
+     "t": "**Fighting.** At least seven missions in every tree require combat. Some ask you to take a city, defeat rival units or win a payment in a peace agreement. Without a War you can score nine at most, so no empire wins in peace."
     },
     {
      "k": "p",
@@ -1631,6 +1627,10 @@
     {
      "k": "p",
      "t": "Every faction is playable, with a rule it bends and a weakness that pays for it."
+    },
+    {
+     "k": "p",
+     "t": "Every team must fight a rival to win. You can build your strategy around trade or banking, but you still have to defend what you earn or fight for what you need. Defending your city counts as soon as either side takes damage. You don’t have to declare War first."
     },
     {
      "k": "p",
@@ -2252,7 +2252,7 @@
    "blocks": [
     {
      "k": "p",
-     "t": "What the things in the game were in real history, and what each one does here. Resources and goods come first, then technologies, then buildings, earliest eras first."
+     "t": "What the things in the game were in real history, and what each one does here. Browse resources, technologies, buildings, units, peoples, cities and world wonders."
     },
     {
      "k": "h",
@@ -2324,7 +2324,7 @@
     },
     {
      "k": "p",
-     "t": "**In the game.** A Chip Fab costs 50 Silicon and 30 Machines to build, then makes 2 Microchips each turn. Nuclear Fission adds 1 more. Units that use Microchips cost 30 Microchips."
+     "t": "**In the game.** A Chip Fab costs 50 Silicon and 30 Machines to build, then makes 2 Microchips each turn. Units that use Microchips cost 30 Microchips."
     },
     {
      "k": "h",
@@ -2932,7 +2932,951 @@
     },
     {
      "k": "p",
-     "t": "**In the game.** Needs Semiconductors. Makes 2 Microchips each turn. Jets, stealth aircraft, Combat Drones, Autonomous Armour and Rocket Artillery each cost 30 Microchips. Nuclear Fission adds 1 more a turn."
+     "t": "**In the game.** Needs Semiconductors. Makes 2 Microchips each turn. Jets, stealth aircraft, Combat Drones, Autonomous Armour and Rocket Artillery each cost 30 Microchips. For jets, stealth aircraft, rocket artillery and drones."
+    },
+    {
+     "k": "h",
+     "t": "History of the Scout"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** 5 strength, 3 moves. Fast explorer. Finds ruins and rivals."
+    },
+    {
+     "k": "h",
+     "t": "History of the Settler"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** 2 moves. Founds a new city. A city needs 2 population to train one, and loses 1 population when it does."
+    },
+    {
+     "k": "h",
+     "t": "History of the Spearman"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** 20 strength, 2 moves. The spear line of the Ancient era. +40% strength against mounted units."
+    },
+    {
+     "k": "h",
+     "t": "History of the Archer"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** 8 strength, 15 ranged · range 2, 2 moves. Strikes from 2 tiles away, and the target can't hit back."
+    },
+    {
+     "k": "h",
+     "t": "History of the Horseman"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** 26 strength, 4 moves. Riders of the Ancient era: +40% strength charging ranged units, −33% charging a city. Harrying: charges overtake fleeing enemies."
+    },
+    {
+     "k": "h",
+     "t": "History of the Phalangite"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Mathematics. 24 strength, 2 moves. The pike phalanx of the Classical era. +40% strength against mounted units."
+    },
+    {
+     "k": "h",
+     "t": "History of the Composite Archer"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Engineering. 14 strength, 21 ranged · range 2, 2 moves. Classical composite bow. Strikes from 2 tiles away, and the target can't hit back."
+    },
+    {
+     "k": "h",
+     "t": "History of the Cataphract"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Horsemanship. 31 strength, 4 moves. Riders of the Classical era: +40% strength charging ranged units, −33% charging a city. Harrying: charges overtake fleeing enemies."
+    },
+    {
+     "k": "h",
+     "t": "History of the Pikeman"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Feudalism. 29 strength, 2 moves. The pike line of the Medieval era. +40% strength against mounted units."
+    },
+    {
+     "k": "h",
+     "t": "History of the Crossbowman"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Machinery. 20 strength, 28 ranged · range 2, 2 moves. Medieval crossbow line. Strikes from 2 tiles away, and the target can't hit back."
+    },
+    {
+     "k": "h",
+     "t": "History of the Knight"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Chivalry. 38 strength, 4 moves. Riders of the Medieval era: +40% strength charging ranged units, −33% charging a city. Harrying: charges overtake fleeing enemies."
+    },
+    {
+     "k": "h",
+     "t": "History of the Musketman"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Pike and Shot. 35 strength, 2 moves. The musket line of the Renaissance. +40% strength against mounted units."
+    },
+    {
+     "k": "h",
+     "t": "History of the Arquebusier"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Pike and Shot. 27 strength, 36 ranged · range 2, 2 moves. Renaissance gunpowder line. Strikes from 2 tiles away, and the target can't hit back."
+    },
+    {
+     "k": "h",
+     "t": "History of the Cuirassier"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Metallurgy. 45 strength, 4 moves. Riders of the Renaissance era: +40% strength charging ranged units, −33% charging a city. Harrying: charges overtake fleeing enemies."
+    },
+    {
+     "k": "h",
+     "t": "History of the Rifleman"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Rifling. 41 strength, 2 moves. The rifle line of the Industrial era. +40% strength against mounted units."
+    },
+    {
+     "k": "h",
+     "t": "History of the Field Cannon"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Ballistics. 34 strength, 44 ranged · range 2, 2 moves. Industrial gun line. Strikes from 2 tiles away, and the target can't hit back."
+    },
+    {
+     "k": "h",
+     "t": "History of Cavalry"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Military Science. 53 strength, 4 moves. Riders of the Industrial era: +40% strength charging ranged units, −33% charging a city. Harrying: charges overtake fleeing enemies."
+    },
+    {
+     "k": "h",
+     "t": "History of Trench Infantry"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Replaceable Parts. 50 strength, 2 moves. The trench line of the Machine Age. +40% strength against mounted units."
+    },
+    {
+     "k": "h",
+     "t": "History of the Howitzer"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Indirect Fire. 42 strength, 54 ranged · range 2, 2 moves. Machine Age gun line. Fires over terrain from 2 tiles away. Its built-in Siege does full damage to Walls up to level V."
+    },
+    {
+     "k": "h",
+     "t": "History of the Early Tank"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Automobile. 58 strength, 3 moves. The first armour, of the Machine Age. +40% strength charging ranged units, with no penalty charging a city."
+    },
+    {
+     "k": "h",
+     "t": "History of the Biplane"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Flight. 41 strength, 41 ranged · range 3. Its targets can't hit back, but it does 50% damage to city health. Stays in a city's hangar."
+    },
+    {
+     "k": "h",
+     "t": "History of Infantry"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Mass Mobilisation. 60 strength, 2 moves. Stronger than Trench Infantry."
+    },
+    {
+     "k": "h",
+     "t": "History of Artillery"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Mass Mobilisation. 52 strength, 66 ranged · range 2, 2 moves. World War gun line. Fires over terrain at visible targets. Its built-in Siege does full damage to Walls up to level VI."
+    },
+    {
+     "k": "h",
+     "t": "History of the Tank"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Armoured Warfare. 64 strength, 5 moves. Armour of the World War era."
+    },
+    {
+     "k": "h",
+     "t": "History of the Fighter"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Air Power. 70 strength, 70 ranged · range 5. Its targets can't hit back. Stays in a city's hangar."
+    },
+    {
+     "k": "h",
+     "t": "History of the Bomber"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Air Power. 43 strength, 73 ranged · range 8. Its targets can't hit back, and it gets +28 against city health. Stays in a city's hangar."
+    },
+    {
+     "k": "h",
+     "t": "History of Mechanised Infantry"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Mechanised Warfare. 72 strength, 3 moves. Modern infantry in armoured carriers."
+    },
+    {
+     "k": "h",
+     "t": "History of Rocket Artillery"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Guided Missiles. 62 strength, 79 ranged · range 3, 2 moves. Modern rocket launchers. Fire over terrain from 3 tiles away. Their built-in Siege does full damage to Walls up to level VII."
+    },
+    {
+     "k": "h",
+     "t": "History of the Main Battle Tank"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Mechanised Warfare. 76 strength, 5 moves. Armour of the Modern era, stronger than the Tank."
+    },
+    {
+     "k": "h",
+     "t": "History of the Jet Fighter"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Jet Engines. 84 strength, 75 ranged · range 6. Its targets can't hit back. Stays in a city's hangar."
+    },
+    {
+     "k": "h",
+     "t": "History of the Jet Bomber"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Jet Engines. 52 strength, 82 ranged · range 16. Its targets can't hit back, and it gets +39 against city health. Stays in a city's hangar."
+    },
+    {
+     "k": "h",
+     "t": "History of the Hunter-Killer"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Robotics. 86 strength, 2 moves. A four-legged armed autonomous robot."
+    },
+    {
+     "k": "h",
+     "t": "History of the Combat Drone"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Autonomous Systems. 77 strength, 97 ranged · range 2, 3 moves. Future strike drones. Quick, and fire over terrain at visible targets. Their built-in Siege does full damage to Walls up to level VIII."
+    },
+    {
+     "k": "h",
+     "t": "History of Autonomous Armour"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Autonomous Systems. 92 strength, 6 moves. Armour of the Future era, stronger than the Main Battle Tank."
+    },
+    {
+     "k": "h",
+     "t": "History of the Stealth Fighter"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Stealth Technology. 89 strength, 89 ranged · range 7. The only aircraft that stops a Stealth Bomber. Stays in a city's hangar."
+    },
+    {
+     "k": "h",
+     "t": "History of the Stealth Bomber"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Stealth Technology. 55 strength, 95 ranged · strikes anywhere on the map. Its targets can't hit back, and it gets +34 against city health. Stays in a city's hangar."
+    },
+    {
+     "k": "h",
+     "t": "History of Egypt"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Strength: Egyptian cities get +50% Food, and surplus Food builds what the city is working on. Price: You have no Production. A city that builds stops growing."
+    },
+    {
+     "k": "h",
+     "t": "History of Athens"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Strength: Every ruin also gives you 20 Science. Price: Your Markets give +1 Gold a turn instead of +3. A rival that captures one of your cities gets a free technology from you."
+    },
+    {
+     "k": "h",
+     "t": "History of the Celts"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Strength: Burning a city pays you 60 Gold per population and raises a warband camp. Price: Celts burn the cities they capture, except original capitals. Each barbarian camp within 3 tiles of your cities costs 6 Gold a turn."
+    },
+    {
+     "k": "h",
+     "t": "History of Sparta"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Strength: Your military units start at level 1, level up faster and can reach level 6. Price: Settlers and non-military buildings cost 50% more Production."
+    },
+    {
+     "k": "h",
+     "t": "History of Rome"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Strength: A melee veteran at full health can become a city. Price: Rome cannot train or buy Settlers. Barbarians spawn more camps on Rome’s frontier and prefer raiding Roman cities."
+    },
+    {
+     "k": "h",
+     "t": "History of Byzantium"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Strength: Buy a bordering rival city with Gold. The Gold goes to its owner. Price: Lose your capital and your empire falls. Armies keep the cities they hold; the rest become barbarian camps that raid the conqueror."
+    },
+    {
+     "k": "h",
+     "t": "History of Switzerland"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Strength: Each city earns +1 Gold for every 2 population. Price: Military unit upkeep is triple: 3 Gold a turn instead of 1. A rival that captures one of your cities takes part of your treasury."
+    },
+    {
+     "k": "h",
+     "t": "History of the Mongols"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Strength: Your military units, Scouts too, get +1 move. Price: Your units get no terrain defence. You never build or upgrade Walls."
+    },
+    {
+     "k": "h",
+     "t": "History of the Inca"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Strength: Unit upgrades are free, and your units and Alliances cost no Gold. Price: You have no Gold. Each military unit past two costs 3 Food a turn."
+    },
+    {
+     "k": "h",
+     "t": "History of the Aztecs"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Strength: Flower Wars: when your melee units kill an enemy military unit, your nearest city gains +1 population. Price: You can't train horse-mounted units."
+    },
+    {
+     "k": "h",
+     "t": "History of India"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Strength: A city gains 5% Food and Production for every other Indian city within 5 tiles. Price: Corruption: cities lose 10% of their Food, Production, Gold and Science for every tile beyond 4 from your capital."
+    },
+    {
+     "k": "h",
+     "t": "History of Germany"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Strength: Your strategic deposits give twice as much. Price: Each of your Production buildings eats 1 Food a turn."
+    },
+    {
+     "k": "h",
+     "t": "History of Russia"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Strength: Your land military units cost half as much. Price: Each land military unit costs 1 population. Your land military units fight at −10% combat strength."
+    },
+    {
+     "k": "h",
+     "t": "History of the Reisläufer"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Switzerland. Reisläufer replaces the Pikeman. +50% against mounted units, on top of the usual bonus."
+    },
+    {
+     "k": "h",
+     "t": "History of the Alpine Redoubt"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Switzerland. Alpine Redoubt replaces Walls: 120 Production, +15 city strength in the Ancient era, adjusted by era. Needs Masonry."
+    },
+    {
+     "k": "h",
+     "t": "History of the War Elephant"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** India. War Elephant replaces the Knight. +7 strength, 3 moves instead of 4, no penalty charging a city."
+    },
+    {
+     "k": "h",
+     "t": "History of the Revenue Office"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** India. Revenue Office replaces Market: 60 Production, +3 Gold. Needs Currency. Only India can build the Imperial Diwan after every owned city has one."
+    },
+    {
+     "k": "h",
+     "t": "History of the Tagmatic Soldier"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Byzantium. Tagmatic Soldier replaces the Pikeman. +4 strength, +10 Production."
+    },
+    {
+     "k": "h",
+     "t": "History of the Panzer"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Germany. Panzer replaces the Tank. +1 move."
+    },
+    {
+     "k": "h",
+     "t": "History of the Ruhr Foundry"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Germany. Makes 1 Steel each turn. Machinery unlocks Crossbowmen. Each costs 10 Steel. Ruhr Foundry replaces Forge: +6 Production. Needs Iron Working. Upgrades a Workshop in a city of 3 or more. Costs 50 Iron."
+    },
+    {
+     "k": "h",
+     "t": "History of the Gaesatae"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Celts. Gaesatae replaces the Phalangite. +7 strength attacking, −5 defending."
+    },
+    {
+     "k": "h",
+     "t": "History of the Keshig"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Mongols. Keshig replaces the Cataphract. 17 ranged · range 2: shoots or charges each turn."
+    },
+    {
+     "k": "h",
+     "t": "History of the Spartan Hoplite"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Sparta. Spartan Hoplite replaces the Spearman. +5 strength beside another Hoplite."
+    },
+    {
+     "k": "h",
+     "t": "History of the Peltast"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Athens. Peltast replaces the Composite Archer. 3 moves instead of 2, the same shot."
+    },
+    {
+     "k": "h",
+     "t": "History of the Lyceum"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Athens. Lyceum replaces Library: 70 Production, +5 Science. Needs Writing."
+    },
+    {
+     "k": "h",
+     "t": "History of the Eagle Warrior"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Aztecs. Eagle Warrior replaces the Spearman. +4 strength, +10 Production."
+    },
+    {
+     "k": "h",
+     "t": "History of the Chariot Archer"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Egypt. Chariot Archer replaces the Archer. 3 moves instead of 2, +40% when shooting melee units; entering Forest or Hills takes its whole turn."
+    },
+    {
+     "k": "h",
+     "t": "History of the Royal Granary"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Egypt. Royal Granary replaces Granary: 50 Food, +3 Food total."
+    },
+    {
+     "k": "h",
+     "t": "History of the Legionary"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Rome. Legionary replaces the Phalangite. A city it founds starts at population 2."
+    },
+    {
+     "k": "h",
+     "t": "History of the Castrum"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Rome. Castrum replaces Walls: 100 Production, +10 city strength. Needs Masonry. Upgrading a melee unit here restores 50 health."
+    },
+    {
+     "k": "h",
+     "t": "History of the Cossack"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Russia. Cossack replaces the Cavalry. +20% combat strength in or next to own territory."
+    },
+    {
+     "k": "h",
+     "t": "History of the Zemstvo"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Russia. Zemstvo replaces Mill: 200 Production, +4 Food, +1 Production. Needs Feudalism."
+    },
+    {
+     "k": "h",
+     "t": "History of the Warak'aq"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Inca. Warak'aq replaces the Archer. Ignores Hills & Forest movement penalties; +20% ranged strength when attacking from Hills."
+    },
+    {
+     "k": "h",
+     "t": "History of Tambos"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Inca. Tambos replaces Roadworks. +1 Food; links cities within 10 tiles (14 with Railways). Needs Engineering. Units resting here heal 10 more health."
+    },
+    {
+     "k": "h",
+     "t": "History of Karakorum"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Karakorum is one of the city names for Mongols."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Bern"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Bern is one of the city names for Switzerland."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Zürich"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Zürich is one of the city names for Switzerland."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Lucerne"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Lucerne is one of the city names for Switzerland."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Agra"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Agra is one of the city names for India."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Delhi"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Delhi is one of the city names for India."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Lahore"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Lahore is one of the city names for India."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Constantinople"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Constantinople is one of the city names for Byzantium."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Thessalonica"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Thessalonica is one of the city names for Byzantium."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Nicaea"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Nicaea is one of the city names for Byzantium."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Berlin"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Berlin is one of the city names for Germany."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Cologne"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Cologne is one of the city names for Germany."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Hamburg"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Hamburg is one of the city names for Germany."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Alesia"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Alesia is one of the city names for Celts."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Bibracte"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Bibracte is one of the city names for Celts."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Lugdunum"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Lugdunum is one of the city names for Celts."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Sarai"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Sarai is one of the city names for Mongols."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Khanbaliq"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Khanbaliq is one of the city names for Mongols."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Sparta"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Sparta is one of the city names for Sparta."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Amyclae"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Amyclae is one of the city names for Sparta."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Therapne"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Therapne is one of the city names for Sparta."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Athens"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Athens is one of the city names for Athens."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Piraeus"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Piraeus is one of the city names for Athens."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Eleusis"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Eleusis is one of the city names for Athens."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Tenochtitlan"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Tenochtitlan is one of the city names for Aztecs."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Texcoco"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Texcoco is one of the city names for Aztecs."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Tlacopan"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Tlacopan is one of the city names for Aztecs."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Memphis"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Memphis is one of the city names for Egypt."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Thebes"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Thebes is one of the city names for Egypt."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Heliopolis"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Heliopolis is one of the city names for Egypt."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Rome"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Rome is one of the city names for Rome."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Ostia"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Ostia is one of the city names for Rome."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Capua"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Capua is one of the city names for Rome."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Moscow"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Moscow is one of the city names for Russia."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Saint Petersburg"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Saint Petersburg is one of the city names for Russia."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Novgorod"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Novgorod is one of the city names for Russia."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Cusco"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Cusco is one of the city names for Inca."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Ollantaytambo"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Ollantaytambo is one of the city names for Inca."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Machu Picchu"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Machu Picchu is one of the city names for Inca."
+    },
+    {
+     "k": "h",
+     "t": "Marib Dam"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Masonry. Built for a mission. Its city gains +1 Food."
+    },
+    {
+     "k": "h",
+     "t": "Library of Alexandria"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Philosophy. Built for a mission. Its city gains +1 Science. Needs a Library in its city."
+    },
+    {
+     "k": "h",
+     "t": "Grand Canal"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Guilds. Built for a mission. Its city gains +2 Gold."
+    },
+    {
+     "k": "h",
+     "t": "Venetian Arsenal"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Metallurgy. Built for a mission. Its city gains +2 Production."
+    },
+    {
+     "k": "h",
+     "t": "Suez Canal"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Steam Power. Built for a mission. Its city gains +2 Gold. Needs a Bank in 2 cities, this one included."
+    },
+    {
+     "k": "h",
+     "t": "Highland Park Ford Plant"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Assembly Line. Built for a mission. Its city gains +3 Production. Needs a Factory in its city."
+    },
+    {
+     "k": "h",
+     "t": "Bletchley Park"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Electronics. Built for a mission. Its city gains +3 Science."
+    },
+    {
+     "k": "h",
+     "t": "Kennedy Space Center"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Guided Missiles. Built for a mission. Its city gains +3 Science."
+    },
+    {
+     "k": "h",
+     "t": "Fab 18"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Robotics. Built for a mission. Its city gains +4 Production."
     }
    ]
   },

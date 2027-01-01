@@ -3,7 +3,7 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 import { test as base, expect, type CDPSession, type Page } from '@playwright/test';
@@ -95,6 +95,16 @@ export interface Save { raw: string; turn: number }
 /** A committed save, by its path from the repository's root. `seat` hands the human another empire, in a copy in memory. */
 export function save(path: string, { seat }: { seat?: number } = {}): Save {
   const w = JSON.parse(currentSave(gunzipSync(readFileSync(fileURLToPath(new URL(`../../../${path}`, import.meta.url)))).toString('utf8'))), g = parse(w.game);
+  // These four attempts predate payment missions. Drop them only in the filming copy (#4905).
+  const oldAttempts: Record<string, [number, number][]> = {
+    'media-alesia-t142.current.legatum.gz': [[2, 4]],
+    'media-front-t178.current.legatum.gz': [[3, 4], [5, 9]],
+    'media-tenochtitlan-t282.current.legatum.gz': [[1, 11]],
+  };
+  for (const [player, slot] of oldAttempts[basename(path)] ?? []) {
+    delete g.players[player].missions[slot];
+    delete g.archive;
+  }
   if (seat !== undefined) {
     for (const players of [g.players, g.setup.players]) players.forEach((p: any, i: number) => {
       p.is_human = i === seat;

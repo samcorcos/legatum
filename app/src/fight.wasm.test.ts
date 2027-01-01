@@ -11,7 +11,7 @@ import { assaultFixture, lastPopulationFixture } from './test/assaultFixture';
 import { coreFixture } from './test/coreFixture';
 import { spawnUnit } from './test/fixtureEngine';
 import type { Order } from './types';
-import { cityFireOutcome, homecoming } from './ui/forecastWarnings';
+import { assaultShareLines, cityFireOutcome, homecoming } from './ui/forecastWarnings';
 import { WasmClient } from './wasmClient';
 import { Game } from './wasm-pkg/legatum.js';
 
@@ -38,6 +38,37 @@ describe('combat forecasts against the engine', () => {
     expect(choice([war])).toMatchObject({ declared: true, canAttack: true, canShoot: true });
     unit.pos = { ...target.pos, q: target.pos.q + Math.max(stats.range, stats.moves) + 1 };
     expect(choice([war])).toMatchObject({ inRange: false, canAttack: false, canShoot: false });
+  });
+
+  it.each([11, 60])('keeps the capture with the group in either attack order at %i health (#4954)', (hp) => {
+    const { fixture, open, garrison } = assaultFixture();
+    const city = fixture.cities.find((c) => c.id === open.city)!;
+    city.hp = 0;
+    fixture.units.find((u) => u.id === garrison)!.hp = 35;
+    fixture.units.find((u) => u.id === open.first)!.hp = hp;
+    for (const [queued, selected] of [[open.first, open.second], [open.second, open.first]]) {
+      client.load(coreFixture(fixture));
+      const view = client.view(0);
+      const unit = view.units.find((u) => u.id === selected)!;
+      const orders = [queued, selected].map((unit) => ({ type: 'MoveUnit' as const, unit, to: city.pos }));
+      const f = client.forecast(0, selected, city.pos, 'Melee')!;
+      const a = client.assault(0, selected, city.pos, 'Melee', assaultAlongside(view, selected, city.pos, orders))!;
+      const model = forecastModel(f, false, view, unit, city.pos, orders, a);
+      const lines = assaultShareLines(a, city.name, (x) => x.kind, (kind) => kind, selected);
+      expect(lines).toHaveLength(2);
+      for (const line of lines) expect(line).toMatch(/^Spearman: −\d+ health to the garrison$/);
+      expect(assaultText(model, view)?.capture).toBe(`${city.name} is captured this turn.`);
+      expect(model.lockWarning).toBe(`One unit stays as ${city.name}'s garrison until Peace.`);
+
+      client.endTurn({ 0: orders, 1: [], 2: [] });
+      const next = client.view(0);
+      expect(next.cities.find((c) => c.id === city.id)?.owner).toBe(0);
+      expect(next.units.find((u) => u.id === open.second)?.pos).toEqual(city.pos);
+      expect(next.units.some((u) => u.id === open.first)).toBe(hp === 60);
+      const survivor = next.units.find((u) => u.id === selected);
+      expect(model.loss === 100).toBe(!survivor);
+      if (!survivor) expect(model.headline.title).toBe('Your Spearman will be destroyed');
+    }
   });
 
   it('distinguishes shots alone, capture and a surviving garrison', () => {
@@ -67,6 +98,8 @@ describe('combat forecasts against the engine', () => {
         if (outcome === 'held') {
           expect(assaultText(model, view, homecoming(target, unit, ranged))?.capture).toContain('is not captured this turn');
         } else if (melee) {
+          expect(model.lockWarning).toBe(`${ranged ? 'One unit' : 'Your Spearman'} stays as ${city.name}'s garrison until Peace.`);
+          expect(assaultShareLines(a, city.name, (x) => x.kind, (kind) => kind, id)).toContain('Spearman: takes the city');
           expect(assaultText(model, view, homecoming(target, unit, ranged))?.capture).toBe(`${city.name} is captured this turn.`);
         } else {
           expect(a.can_capture).toBe(false);

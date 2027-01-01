@@ -52,11 +52,12 @@ export const BUILDING_HISTORY: Partial<Record<BuildingKind, HistoryReading>> = {
   },
   ImperialDiwan: {
     title: 'History of the Imperial Diwan', place: 'Fatehpur Sikri, India', period: '1571 to about 1585',
-    summary: 'In 1571 the Mughal emperor Akbar chose Fatehpur Sikri, near Agra in northern India, for his new capital. Its palace was built of red sandstone and had two halls where he met people. In the Diwan-i-Am, the hall of public audience, he sat on his throne, heard complaints and gave judgement. In the Diwan-i-Khas, the hall of private audience, he met officials and guests. A great pillar stands in the middle of that room, and walkways lead from it to a gallery along the sides. Akbar probably sat at the top. In the mid 1580s he left for Lahore, perhaps because water was short.',
+    summary: 'In 1571 the Mughal emperor Akbar chose Fatehpur Sikri, near Agra in northern India, for his new capital. Its red sandstone palace had two famous halls. In the Diwan-i-Am, the hall of public audience, he sat on his throne, heard complaints and gave judgement. The other is now called the Diwan-i-Khas, the hall of private audience. He may have met officials and guests there, but historians do not agree on how it was used. A great pillar stands in the middle of that room, and walkways lead from it to a gallery along the sides. Akbar probably sat at the top. In the mid 1580s he left for Lahore, perhaps because water was short.',
     sources: [
       { label: 'University of Washington: Fatehpur Sikri', url: 'https://depts.washington.edu/silkroad/cities/india/fatehpur/fatehpur.html' },
       { label: 'History Hit: Fatehpur Sikri', url: 'https://www.historyhit.com/locations/fatehpur-sikri/' },
       { label: 'Live History India: a city in red sandstone', url: 'https://www.livehistoryindia.com/story/amazing-india/fatehpur-sikri/' },
+      { label: 'Archnet: the Diwan-i Khass', url: 'https://www.archnet.org/sites/2643' },
     ],
   },
   Forge: {
@@ -78,7 +79,7 @@ export const BUILDING_HISTORY: Partial<Record<BuildingKind, HistoryReading>> = {
   },
   WallsOfConstantinople: {
     title: 'History of the Walls of Constantinople', place: 'Constantinople, now Istanbul', period: 'About 413 to 1453',
-    summary: 'Constantinople was the capital of the Byzantine Empire. While Theodosius II was a young emperor, a new wall was built across the land side of the city. It was finished about 413. In 447 an earthquake brought down parts of it, at a time when the Huns were raiding nearby. The people of the city helped with the repairs, and an inscription says that they took only sixty days. A second, lower wall and a wide moat were added in front, and the towers were doubled to about 190. These defences held for centuries. In 1453 an Ottoman army broke through with the help of cannon.',
+    summary: 'Constantinople was the capital of the Byzantine Empire. While Theodosius II was a young emperor, a new wall was built across the land side of the city. It was finished about 413. In 447 an earthquake brought down parts of it, at a time when the Huns were raiding nearby. The people of the city helped with the repairs, and an inscription says that they took only sixty days. The defences also had a second, lower wall and a wide moat in front, and about 190 towers in all. They held for centuries. In 1453 an Ottoman army broke through with the help of cannon.',
     sources: [
       { label: 'Livius: the Theodosian walls', url: 'https://livius.org/articles/place/constantinople-istanbul/constantinople-photos/constantinople-theodosian-walls' },
       { label: 'The Byzantine Legacy: the Theodosian walls', url: 'https://www.thebyzantinelegacy.com/theodosian-walls' },
@@ -103,9 +104,10 @@ export const BUILDING_HISTORY: Partial<Record<BuildingKind, HistoryReading>> = {
   },
   Agoge: {
     title: 'History of the Agoge', place: 'Sparta', period: 'Ancient Greece',
-    summary: 'In Sparta the city took boys from their families and brought them up. This training was called the agoge. A boy joined at seven and stayed in it until he was about thirty. The boys went barefoot, and by the age of twelve they had only one cloak a year. They made their beds from river reeds. They were kept a little hungry and were expected to steal. A boy who was caught was whipped, because he had done it badly. The training also taught them to obey, to keep silent and to say a lot in a few words. Only Sparta’s two royal families were excused.',
+    summary: 'In Sparta the city took boys from their families and brought them up. This training was called the agoge. A boy joined at seven and stayed in it until he was about thirty. The boys went barefoot, and by the age of twelve they had only one cloak a year. They made their beds from river reeds. They were kept a little hungry and were expected to steal. A boy who was caught was whipped, because he had done it badly. The training also taught them to obey, to keep silent and to say a lot in a few words. Only the heirs to Sparta’s two thrones were excused.',
     sources: [
       { label: 'The Collector: the Spartan agoge', url: 'https://www.thecollector.com/spartan-agoge/' },
+      { label: 'Plutarch: Life of Agesilaus, chapter 1', url: 'https://topostext.org/work/171' },
       { label: 'Xenophon: Constitution of the Lacedaemonians, chapter 2', url: 'https://www.perseus.tufts.edu/hopper/text?doc=Perseus%3Atext%3A1999.01.0210%3Atext%3DConst.%20Lac.%3Achapter%3D2' },
     ],
   },
@@ -146,7 +148,7 @@ export const BUILDING_HISTORY: Partial<Record<BuildingKind, HistoryReading>> = {
   },
   FertilizerWorks: {
     title: 'History of the Fertilizer Works', place: 'Deptford, London', period: '1840s and 1850s',
-    summary: 'Farmers used to spread crushed bones on their fields, but bones break down slowly. John Bennet Lawes owned an estate at Rothamsted in England and tried to find something better. He learned that bones treated with sulphuric acid helped plants much faster. Turnips grew far better with the result, which is called superphosphate. Lawes patented it in 1842 and soon had a factory at Deptford in London. By 1854 it was making 30,000 tons a year. In 1843 he began long field tests at Rothamsted with the chemist Joseph Henry Gilbert. They worked together for 57 years, and researchers still study crops there today.',
+    summary: 'Farmers used to spread crushed bones on their fields, but bones break down slowly. John Bennet Lawes owned an estate at Rothamsted in England and tried to find something better. He learned that bones treated with sulphuric acid helped plants much faster. Turnips grew far better with the result, which is called superphosphate. Lawes patented it in 1842 and soon had a factory at Deptford in London. In 1843 he began long field tests at Rothamsted with the chemist Joseph Henry Gilbert. They worked together for 57 years, and researchers still study crops there today.',
     sources: [
       { label: 'Rothamsted Research: history', url: 'https://www.rothamsted.ac.uk/node/363' },
       { label: 'The Garden History Blog: dinosaurs and superphosphates', url: 'https://thegardenhistory.blog/2015/08/29/dinosaurs-and-superphosphates' },
@@ -218,7 +220,7 @@ export function buildingInGame(building: BuildingKind, faction: Faction | undefi
   const replaces = text.indexOf(`${own} replaces `); // a people's own piece: its text may open with another piece
   const tech = buildingRequires(building, industry);
   return [
-    ...(own === itemName(item) || text.includes(own) ? [] : [`Your people build the ${own} instead`, itemSummary(item, faction, industry)]),
+    ...(own === itemName(item) || text.includes(own) ? [] : [`${own} replaces ${itemName(item)}`, itemSummary(item, faction, industry)]),
     ...(tech && !text.includes(`Needs ${techName(tech, industry)}`) ? [`Needs ${techName(tech, industry)}`] : []),
     ...(industry && industryBuildingRecipe(building) ? itemSummary(item, faction, industry).split(' · ').filter((line) => !text.includes(line)) : []),
     text.slice(Math.max(0, replaces)),

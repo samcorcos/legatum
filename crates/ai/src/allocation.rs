@@ -7,9 +7,53 @@
 //! or clobber `research_priority`.
 
 use legatum_core::types::ProductionItem;
-use legatum_core::{CityId, Order, PlayerView, TechId, UnitId, data};
+use legatum_core::view::UnitView;
+use legatum_core::{CityId, Hex, Order, PlayerId, PlayerView, TechId, UnitId, UnitKind, data};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
+
+/// Reason an own unit is unavailable for temporary allied military aid or voluntary
+/// Call-to-Arms readiness checks (pure read-only ownership view; never persisted into
+/// `OperationAllocation`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum AidExclusion {
+    NotOwnMilitaryFieldUnit,
+    AlreadyActed,
+    ProtectedByAllocation,
+    ActiveOperationRoster,
+    ActiveSiegeRoster,
+    CaptureHold,
+    OccupationLock,
+    SettlerEscort,
+    RomanFounder,
+    Wounded,
+    Withdrawing,
+    ThreatenedDefender,
+    LastUsefulGarrison,
+    InOwnCity,
+}
+
+/// Pure read-only snapshot of existing unit ownership and turn commitments passed to
+/// `OperationAllocation::aid_exclusion` / `unit_available_for_aid`.
+pub(crate) struct UnitOwnershipContext<'a> {
+    pub me: PlayerId,
+    pub min_hp: i32,
+    pub acted: &'a BTreeSet<UnitId>,
+    pub op_roster: Option<&'a [UnitId]>,
+    pub op_released: &'a BTreeSet<UnitId>,
+    pub siege_committed: Option<&'a [UnitId]>,
+    pub retreats: &'a BTreeSet<UnitId>,
+    pub campaign_withdraw: &'a [UnitId],
+    pub settler_escorts: &'a BTreeMap<UnitId, UnitId>,
+    pub rome_founders: &'a BTreeSet<UnitId>,
+    pub capture_hold_cities: &'a [Hex],
+    pub home_danger_cities: &'a [Hex],
+    pub defend_radius: i32,
+    pub own_city_positions: &'a [Hex],
+    pub threatened_own_cities_at_door: &'a [Hex],
+    pub allow_safe_rear_cities: bool,
+    pub unsafe_own_city_positions: &'a [Hex],
+}
 
 /// Constraint placed on a city's production queue by an active operational allocation.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -203,6 +247,82 @@ impl OperationAllocation {
         }
         dropped
     }
+
+    /// Pure read-only availability check over existing ownership for temporary allied aid and
+    /// Call-to-Arms force readiness. Never writes temporary aid into persisted
+    /// `OperationAllocation`, never claims a teammate's unit, and excludes protected units,
+    /// active operation and siege rosters, capture holds, occupation locks, settler escorts,
+    /// Roman founders, wounded or withdrawing units, threatened defenders, last garrisons, and
+    /// units standing in an own city.
+    pub(crate) fn aid_exclusion(
+        &self,
+        u: &UnitView,
+        ctx: &UnitOwnershipContext<'_>,
+    ) -> Option<AidExclusion> {
+        if u.owner != ctx.me
+            || !u.military
+            || u.kind == UnitKind::Scout
+            || data::is_aircraft(u.kind)
+        {
+            return Some(AidExclusion::NotOwnMilitaryFieldUnit);
+        }
+        if ctx.acted.contains(&u.id) {
+            return Some(AidExclusion::AlreadyActed);
+        }
+        if self.protected_units.contains(&u.id) {
+            return Some(AidExclusion::ProtectedByAllocation);
+        }
+        if ctx.op_roster.is_some_and(|r| r.contains(&u.id)) && !ctx.op_released.contains(&u.id) {
+            return Some(AidExclusion::ActiveOperationRoster);
+        }
+        if ctx.siege_committed.is_some_and(|c| c.contains(&u.id)) {
+            return Some(AidExclusion::ActiveSiegeRoster);
+        }
+        if u.occupation_lock.is_some() {
+            return Some(AidExclusion::OccupationLock);
+        }
+        if ctx.capture_hold_cities.contains(&u.pos) {
+            return Some(AidExclusion::CaptureHold);
+        }
+        if ctx.settler_escorts.values().any(|&id| id == u.id) {
+            return Some(AidExclusion::SettlerEscort);
+        }
+        if ctx.rome_founders.contains(&u.id) {
+            return Some(AidExclusion::RomanFounder);
+        }
+        if u.hp < ctx.min_hp {
+            return Some(AidExclusion::Wounded);
+        }
+        if ctx.retreats.contains(&u.id) || ctx.campaign_withdraw.contains(&u.id) {
+            return Some(AidExclusion::Withdrawing);
+        }
+        if ctx.threatened_own_cities_at_door.contains(&u.pos) {
+            return Some(AidExclusion::LastUsefulGarrison);
+        }
+        if ctx
+            .home_danger_cities
+            .iter()
+            .any(|h| h.distance(u.pos) <= ctx.defend_radius)
+        {
+            return Some(AidExclusion::ThreatenedDefender);
+        }
+        if ctx.own_city_positions.contains(&u.pos)
+            && (!ctx.allow_safe_rear_cities || ctx.unsafe_own_city_positions.contains(&u.pos))
+        {
+            return Some(AidExclusion::InOwnCity);
+        }
+        None
+    }
+
+    /// True when `u` is a free own field combat unit available for temporary allied relief or
+    /// voluntary Call-to-Arms force readiness.
+    pub(crate) fn unit_available_for_aid(
+        &self,
+        u: &UnitView,
+        ctx: &UnitOwnershipContext<'_>,
+    ) -> bool {
+        self.aid_exclusion(u, ctx).is_none()
+    }
 }
 
 #[cfg(test)]
@@ -314,8 +434,6 @@ pub(crate) mod tests {
             | Order::JoinProvince { .. }
             | Order::RunByHand { .. }
             | Order::DeclineForge { .. }
-            | Order::SetCampaign { .. }
-            | Order::CampaignReport { .. }
             | Order::PursueMission { .. } => false,
         }
     }

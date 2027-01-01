@@ -104,6 +104,30 @@ fn play(seed: u64, turns: u32, random_seats: &[u8]) -> Summary {
                 _ => None,
             })
             .collect();
+        // A looted city loses a citizen and gives up a tile before production runs, so an improvement
+        // planned on that tile fails once: nobody could know it when giving the order.
+        let mut lost_sites: std::collections::BTreeSet<(PlayerId, String)> = events
+            .iter()
+            .filter_map(|e| match e {
+                Event::TileReleased { city, owner, tile } => Some((*city, *owner, *tile)),
+                _ => None,
+            })
+            .filter_map(|(id, owner, released)| {
+                let item = all.get(&owner)?.iter().find_map(|o| match o {
+                    Order::SetProduction {
+                        city,
+                        item: item @ ProductionItem::Improvement { tile, .. },
+                    } if *city == id && *tile == released => Some(*item),
+                    _ => None,
+                })?;
+                let name = &state.cities[&id].name;
+                let item = rules::cities::item_name(item);
+                Some((
+                    owner,
+                    format!("{name} can no longer produce {item}: That tile isn't owned by {name}"),
+                ))
+            })
+            .collect();
         let shot_at_razed_city = |player: PlayerId, reason: &str| {
             let Some(unit) = reason
                 .strip_prefix("Ranged attack by unit ")
@@ -127,7 +151,9 @@ fn play(seed: u64, turns: u32, random_seats: &[u8]) -> Summary {
             }
             match e {
                 Event::OrderFailed { player, reason }
-                    if scripted(player) && shot_at_razed_city(player, &reason) => {}
+                    if scripted(player)
+                        && (shot_at_razed_city(player, &reason)
+                            || lost_sites.remove(&(player, reason.clone()))) => {}
                 Event::OrderFailed { player, reason } if scripted(player) => {
                     // A city the founder cannot see (exactly three hexes away, so its border is also out
                     // of sight) is fair play: a fogged Settler cannot know it is there. The failure

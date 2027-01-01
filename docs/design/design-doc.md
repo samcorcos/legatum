@@ -37,6 +37,10 @@ Maintainer-owned, enduring philosophy for each major vertical lives here. When t
 | [Principles of Victory](principles-of-victory.md) | Missions, scoring, victory conditions, pacing |
 | [Principles of Warfare](principles-of-warfare.md) | One-on-one combat, unit counters, terrain, defences, occupation |
 
+### The arc of history
+
+[The arc of history](arc-of-history.md) is the view of history the game plays: which inventions changed the most, when they arrived, what things are made from, and the departures we chose. Read it before changing a technology, material, building, unit or date.
+
 ### What makes the next era worth playing?
 
 Let the outputs of one era become the inputs to the next. Give players a reason to imagine what they could do with what they just built. Victory principles live in [Principles of Victory](principles-of-victory.md); see [the Russia playtest and two questions for evaluating a goal](decisions/2026-12/27-investment-and-victory.md).
@@ -135,7 +139,7 @@ Enduring philosophy for scaling decisions, automation, and advice lives in [Prin
 
 - **Auto-explore (`Automation::Explore`):** Scouts and land military units can explore automatically, routing around visible or remembered armies and barbarian camps and resting to heal when hurt.
 - **Provinces:** in every game you run your first five cities and governors develop the rest, in provinces of up to five cities (`crates/core/src/provinces.rs`, `governor.rs`). A governor never trains units, builds Walls or wonders, or spends Gold, and you can order anything in its cities. From your Industrial era you may give those five to provinces too, and take cities back ([31-first-five-may-join-provinces.md](decisions/2026-12/31-first-five-may-join-provinces.md)). Decisions: [29-provinces-after-five-cities.md](decisions/2026-12/29-provinces-after-five-cities.md), [31-provinces-standard.md](decisions/2026-12/31-provinces-standard.md).
-- **Player Campaigns removed (2026-12-28):** the previous player-campaign iteration was removed because it did not work in play ([decision](decisions/2026-12/28-player-campaigns-removed.md)), though military delegation remains open in principle under [Principles of Empire Management](principles-of-empire-management.md) ([decision](decisions/2026-12/29-principles-of-empire-management.md)). The optional [Campaigns (Beta)](decisions/2026-12/30-campaigns-beta.md) rule now lets players assign units to take or defend one named city ([#4171](https://github.com/samcorcos/legatum/issues/4171), [decision](decisions/2026-12/30-principles-follow-up.md)).
+- **Player Campaigns removed (2026-12-28):** the previous player-campaign iteration was removed because it did not work in play ([decision](decisions/2026-12/28-player-campaigns-removed.md)), though military delegation remains open in principle under [Principles of Empire Management](principles-of-empire-management.md) ([decision](decisions/2026-12/29-principles-of-empire-management.md)). A second attempt, Campaigns (Beta), was [removed on 2027-01-01](decisions/2027-01/01-campaigns-removed.md). A similar idea will probably return later inside the Empire view.
 
 **Success measure:** in playtests, the number of actions a human takes per turn at turn 150 is at most 1.5× the number at turn 20.
 
@@ -169,7 +173,7 @@ Enduring scoring philosophy lives in [Principles of Victory](principles-of-victo
 
 **No surprise endings.** The race is public and winning claims stand on the map where rivals can march on them ([Principles of Victory](principles-of-victory.md)).
 
-**Setup options:** map size, permanent teams, AI level, optional rule betas (Campaigns, Colonies).
+**Setup options:** map size, permanent teams, AI level, one optional rule beta (Colonies).
 
 A 40-turn mode, Blitz, was removed for now ([2026-12-29 decision](decisions/2026-12/29-remove-blitz.md)).
 
@@ -208,7 +212,7 @@ The heart of the game is a deterministic Rust simulation core (`crates/core`, in
 
 ## Open design tracks
 
-Live design decisions are recorded under `decisions/`, and active experimental work (such as the opt-in Campaigns and Colonies betas, faction balance toward the 1.5× target, and mission-tree polish) is tracked on GitHub issues rather than a static checklist here.
+Live design decisions are recorded under `decisions/`, and active experimental work (such as the opt-in Colonies beta, faction balance toward the 1.5× target, and mission-tree polish) is tracked on GitHub issues rather than a static checklist here.
 
 ## Economy, resources and eras
 

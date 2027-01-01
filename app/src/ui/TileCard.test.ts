@@ -10,6 +10,7 @@ import { unitDefenseStrength } from '../combat';
 import { terrainYields } from '../settlement';
 import { tileIndex } from '../hex';
 import { blockerText } from '../map/settleAdvice';
+import { useMapDisplay } from '../platform/mapDisplay';
 import { stockRow } from '../test/stockFixture';
 
 afterEach(() => { document.body.innerHTML = ''; vi.unstubAllGlobals(); });
@@ -158,6 +159,7 @@ it('a resource leads its tile with a big medallion, short benefit lines, then th
   const i = tileIndex({ q: 1, r: 1 }, v.width, v.height);
   (v.tiles[i] as { terrain: string }).terrain = 'Forest';
   (v.tiles[i] as { resource?: string }).resource = 'Iron';
+  v.tiles[i]!.ground = { size: 'Large', left: 84 };
   (v as unknown as { research: { known: string[] } }).research = { known: [] };
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   const host = document.createElement('div'); document.body.append(host);
@@ -168,6 +170,7 @@ it('a resource leads its tile with a big medallion, short benefit lines, then th
   expect(card.querySelector('.tilecard-lead img')?.getAttribute('width')).toBe('46');
   expect(card.querySelector('.tilecard-lead-name')!.textContent).toBe('Iron');
   expect(card.querySelector('.tilecard-lead-kind')!.textContent).toBe('Strategic resource');
+  expect(card.querySelector('[data-testid="tile-ground"]')!.textContent).toBe('Large deposit: 84 of 120 left');
   const benefits = [...card.querySelectorAll('.tilecard-benefits li')].map((li) => li.textContent);
   expect(benefits).toEqual(['+2 Production with a Mine', '+1 Iron a turn with a Mine', 'Used by your Classical and Medieval units, Forges and Universities']);
   expect(card.querySelector('[data-testid="tile-improvement"]')!.textContent).toBe('Unclaimed: bring it inside your borders');
@@ -604,4 +607,26 @@ it('shows a level 6 unit as level 5 until you have met Sparta, the only people w
   const stranger = await card(seat([], 6));
   expect(stranger).toContain('Rival Spearman');
   expect(stranger).toBe(await card(seat([], 5)));
+});
+
+it('says what a scholar on the road brings, on the 3D map alone', async () => {
+  const v = view('Athens'), here = tileIndex({ q: 1, r: 1 }, v.width, v.height);
+  v.players = ['Athens', 'Mongols', 'Rome', 'India'].map((faction, id) => ({ id, team: id, faction, name: faction, alive: true })) as unknown as PlayerView['players'];
+  const from = (ids: number[]) => { v.research = { known: [], current: 'Writing', catalog: [{ tech: 'Writing', cheaper_from: ids }] } as unknown as PlayerView['research']; };
+  const comes = (id: number, percent: number, path = [here, here + 1]) => ({ from: id, path, era: 0, percent });
+  from([1]);
+  v.scholars = [comes(1, 10)];
+  expect(await card(v)).not.toContain('Knowledge');
+  useMapDisplay.setState({ solid: true });
+  try {
+    expect(await card(v)).toContain('Knowledge of Writing from the Mongols: 10% cheaper.');
+    from([1, 2]);
+    v.scholars = [comes(1, 20), comes(2, 20)];
+    expect(await card(v)).toContain('Knowledge of Writing from the Mongols and Rome: 20% cheaper.');
+    from([1, 2, 3]);
+    v.scholars = [comes(1, 30), comes(2, 30, [0, 1]), comes(3, 30, [0, 1])];
+    expect(await card(v)).toContain('Knowledge of Writing from the Mongols. 3 empires together make it 30% cheaper.');
+    v.scholars = [comes(1, 30, [0, 1])];
+    expect(await card(v)).not.toContain('Knowledge');
+  } finally { useMapDisplay.setState({ solid: false }); }
 });

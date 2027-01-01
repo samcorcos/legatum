@@ -21,7 +21,7 @@ LEGACY = {
     "crates/sim/tests/fixtures": 17,
     "crates/sim/tests/fixtures-rules49": 1,
     "crates/sim/tests/fixtures-rules50": 1,
-    "crates/ai/tests/fixtures": 20,
+    "crates/ai/tests/fixtures": 19,
     "crates/ai/src/fixtures": 4,
     "crates/ai/src/search/fixtures": 5,
 }

@@ -10,7 +10,7 @@ name: CI
 #   pre-generated `THIRD_PARTY_LICENSES.txt` in `wasm-map` so downstream browser jobs skip `rustup` and
 #   crates.io downloads; production `deploy-web.yml` still ships full `wasm-release` + `wasm-opt`),
 #   5 snake-balanced arm64 Vitest shards, master-saved pruned WebP cache, and parallel Playwright workers
-#   (2 x `--workers=4` shards + `mode: 'parallel'` for `e2e-smoke`; `map-3d` in 2 macOS jobs with
+#   (3 x `--workers=4` shards + `mode: 'parallel'` for `e2e-smoke`; `map-3d` in 2 macOS jobs with
 #   `--trace off`, so two CI runs fit under the 5-macOS concurrency cap).
 on:
   push:
@@ -466,6 +466,8 @@ jobs:
   e2e-smoke:
     # Browser smoke tests on the built site with the real relay: play, autosave and Continue, Exit to title,
     # online host and join, turn flow, label contrast. The full Playwright suite runs nightly (e2e-nightly.yml).
+    # `deploy` runs the tests that deploy-web.yml runs before it publishes, because a failure there stops every deploy
+    # (issue 4895): all of e2e-hosted except mapSurface*, which `map-3d` runs. A new file there is included by itself.
     needs: [changes, wasm-engine, wasm-map]
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
@@ -475,14 +477,25 @@ jobs:
       matrix:
         include:
           - id: game
-            label: 1 of 2
+            label: 1 of 3
             relay: true
             specs: e2e/game.spec.ts e2e/exit-to-title.spec.ts
           - id: ui
-            label: 2 of 2
+            label: 2 of 3
             relay: false
             specs: e2e/contrast.spec.ts e2e/turn-flow.spec.ts
+          - id: deploy
+            label: 3 of 3
+            relay: false
+            specs: -c e2e-hosted/playwright.config.ts 'e2e-hosted/(?!mapSurface)'
     name: e2e-smoke (${{ matrix.label }})
+    env:
+      # The live site is built with these, and the tests behave differently without them: one break (issue 3632) did not show.
+      # The addresses lead nowhere, and the tests answer the game uploads themselves.
+      LEGATUM_GAMES_URL: ${{ matrix.id == 'deploy' && 'https://games.example' || '' }}
+      LEGATUM_ACCOUNTS_URL: ${{ matrix.id == 'deploy' && 'https://accounts.example' || '' }}
+      LEGATUM_ASK_URL: ${{ matrix.id == 'deploy' && 'https://ask.example' || '' }}
+      LEGATUM_FEEDBACK_URL: ${{ matrix.id == 'deploy' && 'https://feedback.example' || '' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -546,7 +559,7 @@ jobs:
           path: app/.webp-cache
           key: ${{ steps.webp-cache.outputs.cache-primary-key }}
       - name: Browser smoke tests (${{ matrix.label }})
-        # Only game.spec.ts uses the relay fixture on port 8787; the other three specs use ephemeral static servers.
+        # Only game.spec.ts uses the relay fixture on port 8787; the other specs use static servers.
         run: npx playwright test --workers=4 --trace off --reporter=list ${{ matrix.specs }}
         working-directory: app
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

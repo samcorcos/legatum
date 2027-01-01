@@ -5,7 +5,7 @@ import type { Faction, TechId, TechUnlock } from './types';
 import type { HistoryReading } from './wonderHistory';
 
 /** History articles for the technologies (#4839), earliest eras first. They hold history only: what each one does in the
- * game comes from `techInGame`. What each source supports is listed in docs/design/technology-history-sources.md. */
+ * game comes from `techInGame`. What each source supports is listed in docs/design/technology-history-sources.md and docs/design/technology-choices.md. */
 export const TECHNOLOGY_HISTORY: Partial<Record<TechId, HistoryReading>> = {
   Irrigation: {
     title: 'History of Irrigation', place: 'Mesopotamia', period: 'Before 5000 BC to after 1000 BC',
@@ -43,19 +43,21 @@ export const TECHNOLOGY_HISTORY: Partial<Record<TechId, HistoryReading>> = {
   },
   Currency: {
     title: 'History of Currency', place: 'Lydia, now in Turkey', period: 'From the late 600s BC',
-    summary: 'Before coins, traders often paid with pieces of precious metal and had to weigh them each time. In the late 600s BC the kingdom of Lydia began to make small lumps of metal to a fixed weight and stamp them with a mark. People could then count the money instead of weighing it. The first coins were electrum, a natural mix of two precious metals found in Lydia’s rivers. The mix varied, so nobody could be sure what a coin was worth. In the 500s BC King Croesus solved this with separate coins of pure metal.',
+    summary: 'Before coins, traders often paid with pieces of precious metal and had to weigh them each time. In the late 600s BC the kingdom of Lydia began to make small lumps of metal to a fixed weight and stamp them with a mark. People could then count the money instead of weighing it. The first coins were electrum, a natural mix of two precious metals found in Lydia’s rivers. The mix varied, so it was hard to tell how much of each metal a coin held. In the 500s BC King Croesus solved this with separate coins of pure metal.',
     sources: [
       { label: 'London Bullion Market Association: a Lydian electrum coin', url: 'https://www.lbma.org.uk/wonders-of-gold/items/lydian-electrum-coin' },
       { label: 'The Collector: the mint at Sardis', url: 'https://www.thecollector.com/ancient-city-sardis-gold-coinage/' },
+      { label: 'Archaeological Exploration of Sardis: the coins of Sardis', url: 'https://sardisexpedition.org/en/essays/latw-kroll-coins-of-sardis' },
     ],
   },
   Writing: {
     title: 'History of Writing', place: 'Mesopotamia', period: 'Before 3000 BC',
-    summary: 'The earliest known writing comes from southern Mesopotamia, now part of Iraq. Before 3000 BC, officials in the city of Uruk pressed signs into soft clay tablets with a pointed tool. Most of the tablets were accounts, not stories. One lists rations for workers, with a sign of a person’s head and a bowl. The clay dried hard, so thousands of tablets have survived. The signs later became the wedge-shaped script called cuneiform. People used it for laws, letters and poems.',
+    summary: 'Some of the earliest known writing comes from southern Mesopotamia, now part of Iraq. Before 3000 BC, officials in the city of Uruk pressed signs into soft clay tablets with a pointed tool. Most of the tablets were accounts, not stories. One lists rations for workers, with a sign of a person’s head and a bowl. The clay dried hard, so thousands of tablets have survived. The signs later became the wedge-shaped script called cuneiform. People used it for laws, letters and poems.',
     sources: [
       { label: 'Getty: where did writing come from?', url: 'https://www.getty.edu/news/where-did-writing-come-from/' },
       { label: 'Metropolitan Museum of Art: an early clay tablet', url: 'https://www.metmuseum.org/art/collection/search/327385' },
       { label: 'Cuneiform Digital Library Initiative: the first script', url: 'https://cdli.ox.ac.uk/wiki/doku.php?id=proto-cuneiform' },
+      { label: 'University of Chicago: Visible Language', url: 'https://isac-idb-static.uchicago.edu/multimedia/81/OIMP%2032%20-%20Woods%2C%20Chris%20-%20Visible%20Language.pdf' },
     ],
   },
   Mathematics: {
@@ -71,11 +73,12 @@ export const TECHNOLOGY_HISTORY: Partial<Record<TechId, HistoryReading>> = {
   },
   Engineering: {
     title: 'History of Engineering', place: 'Rome', period: 'From 312 BC',
-    summary: 'In 312 BC the Roman official Appius Claudius had the city’s first aqueduct built. It brought spring water about 16 kilometres to Rome, almost all of it underground. The Appian Way, one of the first great Roman roads, is named after him too. An aqueduct had no pumps. The channel sloped gently downhill all the way, so surveyors had to measure the land with care. The aqueduct of Nîmes in France is 50 kilometres long, yet it drops only about 17 metres. It crosses a river on the Pont du Gard. Rome itself came to have 11 aqueducts.',
+    summary: 'In 312 BC the Roman official Appius Claudius had the city’s first aqueduct built. It brought spring water about 16 kilometres to Rome, almost all of it underground. The Appian Way, one of the first great Roman roads, is named after him too. An aqueduct had no pumps. Gravity moved the water, so surveyors had to measure the land with care. The aqueduct of Nîmes in France is 50 kilometres long, yet it drops only about 12 metres. It crosses a river on the Pont du Gard. Rome itself came to have 11 aqueducts.',
     sources: [
       { label: 'Penn Museum: Roman aqueducts', url: 'https://www.penn.museum/sites/expedition/roman-aqueducts/' },
       { label: 'EBSCO: the first Roman aqueduct', url: 'https://ebsco.com/research-starters/anthropology/first-roman-aqueduct-built' },
       { label: 'National Geographic: aqueducts and Rome', url: 'https://www.nationalgeographic.com/history/history-magazine/article/roman-aqueducts-engineering-innovation' },
+      { label: 'Pont du Gard: the aqueduct of Nîmes', url: 'https://pontdugard.fr/sites/default/files/2025-06/Dossier%20de%20Presse%20Pont%20du%20Gard%20GB.pdf' },
     ],
   },
   IronWorking: {
@@ -99,7 +102,7 @@ export const TECHNOLOGY_HISTORY: Partial<Record<TechId, HistoryReading>> = {
   },
   CodeOfLaws: {
     title: 'History of Code of Laws', place: 'Mesopotamia', period: 'About 2100 to 1750 BC',
-    summary: 'The oldest law code we can still read is that of Ur-Nammu, king of Ur, from about 2100 BC. It made people pay fines for injuries. About three centuries later, King Hammurabi of Babylon had 282 judgements carved on a black stone more than 2 metres tall. They cover family, property, trade and work. They also bound the judges. One who changed a sealed verdict had to pay 12 times the sum in the case. An enemy king later carried the stone off to Susa, in Iran. It is now in the Louvre in Paris.',
+    summary: 'The oldest law code we can still read is named after Ur-Nammu, king of Ur, and dates from about 2100 BC. It made people pay fines for injuries. About three centuries later, King Hammurabi of Babylon had 282 judgements carved on a black stone more than 2 metres tall. They cover family, property, trade and work. They also bound the judges. One who changed a sealed verdict had to pay 12 times the sum in the case. An enemy king later carried the stone off to Susa, in Iran. It is now in the Louvre in Paris.',
     sources: [
       { label: 'Louvre: the Code of Hammurabi', url: 'https://www.louvre.fr/en/the-code-of-hammurabi' },
       { label: 'Live Science: the laws and the older codes', url: 'https://www.livescience.com/39393-code-of-hammurabi.html' },
@@ -119,7 +122,7 @@ export const TECHNOLOGY_HISTORY: Partial<Record<TechId, HistoryReading>> = {
   },
   Feudalism: {
     title: 'History of Feudalism', place: 'England', period: '1085 to 1086',
-    summary: 'Under feudalism, a lord let another man hold land and protected him. In return the man swore loyalty and owed service, often as a soldier. In England all land was held from the king in the end. William the Conqueror wanted to know exactly who held what. At Christmas 1085 he ordered a survey, and it was made in 1086. The result, Domesday Book, names more than 13,000 places. For each estate it says who held it before the Norman Conquest of 1066 and who held it now. It was later used to settle quarrels over land.',
+    summary: 'Under feudalism, a lord let another man hold land and protected him. In return the man swore loyalty and owed service, often as a soldier. In England all land was held from the king in the end. William the Conqueror wanted to know exactly who held what. At Christmas 1085 he ordered a survey, and it was made in 1086. The result, Domesday Book, names more than 13,000 places. For many estates it says who held the land before the Norman Conquest of 1066 and who held it in 1086. It was later used to settle quarrels over land.',
     sources: [
       { label: 'Lumen Learning: feudalism', url: 'https://courses.lumenlearning.com/atd-herkimer-westerncivilization/chapter/feudalism/' },
       { label: 'The National Archives: Domesday Book', url: 'https://www.nationalarchives.gov.uk/help-with-your-research/research-guides/domesday-book/' },
@@ -144,13 +147,14 @@ export const TECHNOLOGY_HISTORY: Partial<Record<TechId, HistoryReading>> = {
   },
   Chivalry: {
     title: 'History of Chivalry', place: 'Western Europe', period: '1000s to 1300s',
-    summary: 'Chivalry was the set of ideals that knights were meant to live by. In the 1000s the Church tried to limit private wars by forbidding fighting on certain days. It also asked warriors to swear to protect people who could not defend themselves. Boys of noble families learned to ride, fight and behave well at a lord’s court, and could become knights at about 21. In 1348 King Edward III of England founded the Order of the Garter, inspired by King Arthur’s Round Table. It still has the ruler, the heir and 24 companions.',
+    summary: 'Chivalry was the set of ideals that knights were meant to live by. In the 1000s the Church tried to limit private wars by forbidding fighting on certain days. It also asked warriors to swear to protect people who could not defend themselves. Boys of noble families learned to ride, fight and behave well at a lord’s court, and could become knights at about 21. In 1348 King Edward III of England founded the Order of the Garter, inspired by King Arthur’s Round Table. It still has the ruler, the heir and up to 24 companions.',
     sources: [
       { label: 'Catholic Encyclopedia: chivalry', url: 'https://www.newadvent.org/cathen/03691a.htm' },
       { label: 'Catholic Encyclopedia: the Truce of God', url: 'https://www.newadvent.org/cathen/15068a.htm' },
       { label: 'Fordham University: a Truce of God from 1063', url: 'https://sourcebooks.fordham.edu/source/t-of-god.asp' },
       { label: 'EBSCO: the Order of the Garter', url: 'https://www.ebsco.com/research-starters/history/royal-order-garter-founded' },
       { label: 'Encyclopedia.com: Order of the Garter', url: 'https://encyclopedia.com/history/encyclopedias-almanacs-transcripts-and-maps/garter-order' },
+      { label: 'The Royal Household: appointments to the Order of the Garter', url: 'https://www.royal.uk/new-appointments-order-garter-announced-0' },
     ],
   },
   Education: {
@@ -256,9 +260,10 @@ export const TECHNOLOGY_HISTORY: Partial<Record<TechId, HistoryReading>> = {
   },
   Railways: {
     title: 'History of Railways', place: 'Northern England', period: '27 September 1825',
-    summary: 'On 27 September 1825 a steam train ran on a public railway for the first time. George Stephenson drove his engine, Locomotion No. 1, on the new Stockton and Darlington Railway in northern England. A man on horseback rode ahead with warning flags. The train had one passenger carriage. Most people sat in goods wagons or simply climbed on, and as many as 600 may have been aboard. At Darlington some of the coal was given to the poor. For years afterwards, horses still pulled the line’s passenger coaches. In 1829 Stephenson’s Rocket won a contest for the best engine, and railways soon spread.',
+    summary: 'On 27 September 1825 a steam train carried passengers on a public railway for the first time. George Stephenson drove his engine, Locomotion No. 1, on the new Stockton and Darlington Railway in northern England. A man on horseback rode ahead with warning flags. The train had one passenger carriage. Most people sat in goods wagons or simply climbed on, and as many as 600 may have been aboard. At Darlington some of the coal was given to the poor. For years afterwards, horses still pulled the line’s passenger coaches. In 1829 Stephenson’s Rocket won a contest for the best engine, and railways soon spread.',
     sources: [
       { label: 'Heritage Stockton: where passenger railways began', url: 'https://heritage.stockton.gov.uk/articles/stories/stockton-where-passenger-railways-began' },
+      { label: 'National Railway Museum: Shildon and Locomotion No. 1', url: 'https://blog.railwaymuseum.org.uk/shildon-the-cradle-of-the-railways-and-locomotion-no-1/' },
       { label: 'EBSCO: the first passenger locomotive', url: 'https://www.ebsco.com/research-starters/history/first-passenger-locomotive-operated' },
       { label: 'BBC History: George Stephenson', url: 'https://www.bbc.co.uk/history/historic_figures/stephenson_george.shtml' },
       { label: 'Encyclopedia.com: George Stephenson', url: 'https://www.encyclopedia.com/history/encyclopedias-almanacs-transcripts-and-maps/stephenson-george' },
@@ -276,7 +281,13 @@ export const TECHNOLOGY_HISTORY: Partial<Record<TechId, HistoryReading>> = {
   SteamPower: {
     title: 'History of Steam Power', place: 'Britain', period: '1712 to 1769',
     summary: 'Deep mines fill with water, and pumping it out by hand or with horses was slow and costly. In 1712 Thomas Newcomen, an ironmonger from Devon, built a steam engine that did the work at a coal mine near Dudley. It lifted ten gallons of water with each stroke, twelve times a minute. But it wasted much of its heat, because the cylinder was heated and cooled again every time. James Watt, a Scottish instrument maker, was given a model of the engine to repair. He added a separate chamber to cool the steam, and patented it in 1769. His engines later drove mills and factories too.',
+    more: [
+      'An early steam engine made sense at a coal mine for two reasons. The mine needed a pump, and the pump needed cheap fuel. Newcomen’s engines turned less than one hundredth of the energy in their coal into useful work. Paying to carry that much coal a long way could make an engine too expensive to run.',
+      'Watt’s design saved enough fuel to change how engines were sold. Watt and Matthew Boulton let customers spread payments over several years, with charges tied to coal use. In Legatum, the benefit to mines recalls the work steam engines did before they drove factory machinery.',
+    ],
+    related: ['History of Coal', 'History of the Factory'],
     sources: [
+      { label: 'Science Museum: Watt, fuel costs and engine payments', url: 'https://blog.sciencemuseum.org.uk/james-watt-high-street-fashion/' },
       { label: 'BBC History: Thomas Newcomen', url: 'https://www.bbc.co.uk/history/historic_figures/newcomen_thomas.shtml' },
       { label: 'BBC History: James Watt', url: 'https://www.bbc.co.uk/history/historic_figures/watt_james.shtml' },
       { label: 'Encyclopedia.com: Thomas Newcomen', url: 'https://www.encyclopedia.com/people/science-and-technology/technology-biographies/thomas-newcomen' },
@@ -313,7 +324,7 @@ export const TECHNOLOGY_HISTORY: Partial<Record<TechId, HistoryReading>> = {
   },
   Electricity: {
     title: 'History of Electricity', place: 'London and New York', period: '1831 to 1882',
-    summary: 'In 1831 Michael Faraday, a bookbinder’s apprentice who had become a scientist, moved a magnet through a coil of wire in London. A current flowed. Almost all power stations still make electricity on this principle. On 4 September 1882 Thomas Edison opened a power station in Pearl Street, New York. Its six generators weighed 27 tons each, and its cables ran under the streets. About 400 lamps were lit on the first day. The station served only a small part of the city, around its business district.',
+    summary: 'In 1831 Michael Faraday, a bookbinder’s apprentice who had become a scientist, moved a magnet through a coil of wire in London. A current flowed. Most electricity is still made on this principle. On 4 September 1882 Thomas Edison opened a power station in Pearl Street, New York. Its six generators weighed 27 tons each, and its cables ran under the streets. About 400 lamps were lit on the first day. The station served only a small part of the city, around its business district.',
     sources: [
       { label: 'Royal Institution: Faraday’s generator', url: 'https://www.rigb.org/explore-science/explore/collection/michael-faradays-generator' },
       { label: 'BBC History: Michael Faraday', url: 'https://www.bbc.co.uk/history/historic_figures/faraday_michael.shtml' },
@@ -344,7 +355,7 @@ export const TECHNOLOGY_HISTORY: Partial<Record<TechId, HistoryReading>> = {
   // The Industry tree shows `Steel` as Indirect Fire (`techName`).
   Steel: {
     title: 'History of Indirect Fire', place: 'France and Belgium', period: 'First World War',
-    summary: 'Indirect fire means shooting at something the gunners cannot see. Before the First World War, armies expected to line up their guns beside the infantry. When war came, this made them easy targets, so the guns were moved back out of sight. Observers climbed trees, buildings and hills to report where the shells fell. Observers often had to use tourist maps. By the end of the war, printers in England had sent about 32 million maps to France. The British also found hidden guns by their sound, using microphones, to within about 25 metres.',
+    summary: 'Indirect fire means shooting at something the gunners cannot see. Before the First World War, many officers still expected to line up their guns beside the infantry. When war came, this made them easy targets, so the guns were moved back out of sight. Observers climbed trees, buildings and hills to report where the shells fell. Observers often had to use tourist maps. By the end of the war, printers in England had sent about 32 million maps to France. The British also found hidden guns by their sound, using microphones, to within about 25 metres.',
     sources: [
       { label: 'Australian War Memorial: finding the German guns', url: 'https://www.awm.gov.au/index.php/Wartime/84/article-three' },
       { label: 'HistoryNet: finding guns by sound', url: 'https://historynet.com/arms-men-returning-fire/' },
@@ -352,7 +363,7 @@ export const TECHNOLOGY_HISTORY: Partial<Record<TechId, HistoryReading>> = {
   },
   AirPower: {
     title: 'History of Air Power', place: 'Southern England', period: 'July to October 1940',
-    summary: 'Air power means using aircraft to control the sky. In the summer of 1940 Germany tried to defeat the Royal Air Force so that it could invade Britain. British radar stations along the south and east coasts gave warning of the raids. They could miss aircraft that flew low, so smaller stations and volunteer observers helped. Reports went to one headquarters. Fighters took off only when a raid was close, which spared pilots and aircraft. By one estimate Britain lost about 1,023 aircraft and Germany about 1,887. Germany did not win control of the sky, and the invasion never came.',
+    summary: 'Air power means using aircraft to control the sky. In the summer of 1940 Germany tried to defeat the Royal Air Force so that it could invade Britain. British radar stations along the south and east coasts gave warning of the raids. They could miss aircraft that flew low, so smaller stations and volunteer observers helped. Reports went to one headquarters. Fighters could often wait until a raid was close before they took off, which spared pilots and aircraft. By one estimate Britain lost about 1,023 aircraft and Germany about 1,887. Germany did not win control of the sky, and the invasion never came.',
     sources: [
       { label: 'BBC: the Battle of Britain', url: 'https://www.bbc.co.uk/history/worldwars/wwtwo/battle_of_britain_01.shtml' },
       { label: 'Imperial War Museums: Battle of Britain factsheet', url: 'https://www.iwm.org.uk/sites/default/files/press-release/Battle_of_Britain_and_Blitz_Factsheet.pdf' },
@@ -372,6 +383,7 @@ export const TECHNOLOGY_HISTORY: Partial<Record<TechId, HistoryReading>> = {
   Electronics: {
     title: 'History of Electronics', place: 'Bletchley Park, England', period: '1944',
     summary: 'Early calculating machines used switches with moving metal parts. Electronic valves worked much faster, but people thought they failed too often to use in large numbers. Tommy Flowers, an engineer at the British Post Office, had found that valves lasted if nobody switched them off. His team built Colossus, a machine with more than a thousand of them. It helped to break a German cipher from early 1944. It read the messages from a loop of paper tape and found the settings of the German cipher machine. By the end of the war Bletchley Park had ten. Colossus stayed secret for many years afterwards.',
+    related: ['Bletchley Park'],
     sources: [
       { label: 'IEEE Spectrum: Colossus', url: 'https://spectrum.ieee.org/colossus-computer-ieee-milestone' },
       { label: 'The National Museum of Computing: Colossus', url: 'https://www.tnmoc.org/colossus' },
@@ -447,8 +459,16 @@ export const TECHNOLOGY_HISTORY: Partial<Record<TechId, HistoryReading>> = {
   },
   Semiconductors: {
     title: 'History of Semiconductors', place: 'New Jersey, United States', period: 'December 1947',
-    summary: 'A semiconductor carries electricity less well than a metal, but better than glass. Telephone networks once needed glass valves, which were unreliable. At Bell Labs, John Bardeen and Walter Brattain looked for something better. In December 1947 they pressed two tiny metal contacts onto a small piece of germanium, a semiconductor. A weak signal went in and a stronger one came out. The new device was named the transistor. It was smaller and more reliable than a valve, and used less power. Bardeen, Brattain and William Shockley, who led their group, shared the Nobel Prize in Physics in 1956 for this work.',
+    summary: 'A semiconductor carries electricity less well than a metal, but better than glass. Telephone networks once needed glass valves, which were unreliable. At Bell Labs, John Bardeen and Walter Brattain looked for something better. In December 1947 they pressed two tiny metal contacts onto a small piece of germanium, a semiconductor. A weak signal went in and a stronger one came out. The new device was named the transistor. Later transistors were smaller and more reliable than valves, and used less power. Bardeen, Brattain and William Shockley, who led their group, shared the Nobel Prize in Physics in 1956 for this work.',
+    more: [
+      'A transistor can also act as a switch. Engineers learned to put many switches and their connections on one chip. In 1961 engineers at MIT began testing integrated circuits for the computer that would guide Apollo spacecraft. By 1969 a set of just four chips did the calculations in a portable calculator made by Sharp.',
+      'In Legatum, Semiconductors covers the rise of computers as well as the devices inside them. Researchers can learn to make chips before they know how to build a jet fighter. That gives you time to build a Chip Fab while your researchers are still working on the aircraft.',
+    ],
+    related: ['History of Silicon', 'History of Microchips', 'History of the Chip Fab'],
     sources: [
+      { label: 'Computer History Museum: logic circuits', url: 'https://www.computerhistory.org/siliconengine/glossary/' },
+      { label: 'MIT: choosing circuits for the Apollo guidance computer', url: 'https://archive.computerhistory.org/resources/access/text/2019/01/102649288-05-01-acc.pdf#page=24' },
+      { label: 'Computer History Museum: chips for calculators', url: 'https://www.computerhistory.org/siliconengine/first-commercial-mos-ic-introduced/' },
       { label: 'Computer History Museum: the transistor, 1947', url: 'https://www.computerhistory.org/siliconengine/invention-of-the-point-contact-transistor/' },
       { label: 'PBS: the invention of the first transistor', url: 'https://www.pbs.org/transistor/background1/events/miraclemo.html' },
       { label: 'Computer History Museum: 75 years of the transistor', url: 'https://computerhistory.org/blog/the-surface-state-job/' },

@@ -143,7 +143,6 @@ pub fn wgsl() -> String {
         include_str!("ground.wgsl"),
         include_str!("cover.wgsl"),
         include_str!("crag.wgsl"),
-        include_str!("lone.wgsl"),
         include_str!("water.wgsl"),
         include_str!("wind.wgsl"),
         include_str!("crops.wgsl"),

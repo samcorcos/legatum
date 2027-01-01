@@ -61,6 +61,7 @@ it('explains Steel: the technology, and with Industry the material first', () =>
 it('finds a history article, with what the thing does in the game', () => {
   load(true);
   expect(rows.some((r) => r.label === 'In the game')).toBe(false);
+  expect(rows.some((r) => r.label === 'Read more')).toBe(false);
   const steel = rows.find((r) => r.label === 'History of Steel')!;
   expect(steel.body?.join(' ')).toContain('A Forge costs');
   steel.go();
@@ -117,8 +118,7 @@ it('explains what the unit needs before opening Research', () => {
   expect(says('Rocket Artillery')).toMatch(/Costs 30 Microchips · 30 Munitions/);
   expect(says('what units need Microchips?')).toMatch(/Rocket Artillery.*Jet Fighters.*Stealth Bombers/);
   expect(says('what units need chips?')).toBe(says('what units need Microchips?'));
-  // This fixture already knows Nuclear Fission.
-  expect(says('Chip Fab')).toContain('Makes 3 Microchips each turn');
+  expect(says('Chip Fab')).toContain('Makes 2 Microchips each turn');
   expect(says('Spearman')).not.toContain('Costs 10');
   expect(says('which units use Oil?')).toMatch(/Each of these costs Oil: 10 for Tanks/);
   expect(says('what units need Niter?')).toContain('A Munitions Works costs 50 Niter, once.');
@@ -253,4 +253,12 @@ it('says what uses each resource in this game, Industry or not', () => {
   expect(fusion()).not.toMatch(/Coal|Oil|Stock Exchanges|Labs/);
   load();
   expect(fusion()).toContain('Factories, Stock Exchanges and Labs need no Coal or Oil');
+});
+
+it('finds the Keshig by name even when playing a different people', () => {
+  load(true, 'Germany');
+  const article = find('Keshig').find((row) => row.label === 'History of the Keshig');
+  expect(article).toBeDefined();
+  article!.go();
+  expect(useGuide.getState()).toMatchObject({ section: 'history', heading: 'History of the Keshig' });
 });

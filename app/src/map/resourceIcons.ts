@@ -8,9 +8,9 @@ import { MAP_STYLES } from './style';
 import { resourceArtSprite, resourceArtUrl } from '../icons';
 import { isDormant } from '../improvements';
 import { improvementDetail } from './improvementArt';
-import { isStrategic } from '../resources';
+import { digRate, groundShare, isStrategic, runningLow } from '../resources';
 import { hexCorner, tileIndex } from '../hex';
-import type { PlayerView } from '../types';
+import type { DepositSize, Ground, PlayerView } from '../types';
 import { CITY_UNIT_DROP, STACK_LIFT, centerX, centerY, HEX_SIZE, tokenHalf } from './grid';
 import { worldToScreen, type Camera } from './view';
 
@@ -223,6 +223,40 @@ function clearOfPieces(x: number, cy: number, r: number, p: Slot, covers: readon
   return best;
 }
 
+/** A bigger medallion is a bigger deposit (Sam, 2026-12-31, #4768). */
+const SIZE_SCALE: Record<DepositSize, number> = { Small: 0.8, Medium: 1, Large: 1.25, Vast: 1.55 };
+/** From this hex radius (screen px) a deposit's number shows under its medallion. */
+const NUMBER_FROM = 44;
+
+/** The slot for a deposit of this size: it grows outward, away from what stands in the middle of the tile. */
+export function deposited(slot: Slot, size: DepositSize): Slot {
+  const radius = slot.radius * SIZE_SCALE[size], away = Math.hypot(slot.dx, slot.dy);
+  const out = away ? (radius - slot.radius) / away : 0;
+  return { dx: slot.dx * (1 + out), dy: slot.dy * (1 + out), radius };
+}
+
+const overlaps = (a: Cover, b: Cover) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+const ringWidth = (radius: number) => Math.max(2, radius * 0.22);
+
+/** What is left, as a ring that shrinks clockwise from the top, red near the end. The number under it shows only where nothing on the map covers it. */
+function drawGround(ctx: CanvasRenderingContext2D, x: number, y: number, radius: number, ground: Ground, low: boolean, look: LookId, covered: ((at: Cover) => boolean) | null) {
+  const width = ringWidth(radius), rim = radius + width / 2, ink = INK[look];
+  ctx.lineWidth = width;
+  ctx.beginPath(); ctx.arc(x, y, rim, 0, Math.PI * 2); ctx.strokeStyle = ink.paper; ctx.stroke();
+  ctx.beginPath(); ctx.arc(x, y, rim, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * groundShare(ground)); ctx.strokeStyle = low ? ink.red : ink.edge; ctx.stroke();
+  if (covered) drawNumber(ctx, x, y + radius + width, String(ground.left), low, look, covered);
+}
+
+function drawNumber(ctx: CanvasRenderingContext2D, x: number, top: number, text: string, low: boolean, look: LookId, covered: (at: Cover) => boolean) {
+  const ink = INK[look];
+  ctx.font = '700 11px "Libre Franklin", Inter, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  const w = ctx.measureText(text).width + 8, h = 14;
+  if (covered({ x: x - w / 2, y: top - 2, w, h })) return;
+  ctx.fillStyle = low ? ink.red : ink.paper; ctx.fillRect(x - w / 2, top - 2, w, h);
+  ctx.lineWidth = 1; ctx.strokeStyle = ink.edge; ctx.strokeRect(x - w / 2, top - 2, w, h);
+  ctx.fillStyle = low ? ink.paper : ink.edge; ctx.fillText(text, x, top - 2 + h / 2 + 0.5);
+}
+
 /** Draw every known resource before units, banners and routes. */
 export function drawResourceIcons(ctx: CanvasRenderingContext2D, view: PlayerView, cam: Camera, width: number, height: number, dpr: number, look: LookId, covers: readonly Cover[] = [], towns: readonly (Cover & { tile: number })[] = [], improvements?: ReadonlySet<number>, pieces: readonly Cover[] = [], hold: Hold = afresh, medallions?: Cover[]) {
   const r = HEX_SIZE * cam.zoom;
@@ -239,8 +273,9 @@ export function drawResourceIcons(ctx: CanvasRenderingContext2D, view: PlayerVie
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   for (let i = 0; i < view.tiles.length; i++) {
     const t = view.tiles[i];
-    const res = t.resource;
-    if (!res || !t.explored) continue;
+    const empty = !t.resource && !!t.emptied;
+    const res = t.resource ?? t.emptied;
+    if (!res || !t.explored || (empty && detail === 'dots')) continue;
     const strategic = isStrategic(res);
     const { x, y: cy } = worldToScreen(cam, width, height, centerX(i, W), centerY(i, W));
     if (x < -r || x > width + r || cy < -r * 1.5 || cy > height + r) continue;
@@ -259,7 +294,7 @@ export function drawResourceIcons(ctx: CanvasRenderingContext2D, view: PlayerVie
     // A neighbouring town's art counts as a cover (its own tile keeps its town slots).
     const near = towns.length ? [...covers, ...towns.filter((c) => c.tile !== i)] : covers;
     // Held as chosen, then fitted to the tile as it stands now: it goes on shrinking while the view moves.
-    const p = onOwnTile(cam, width, height, i, W, hold(i, r, () => {
+    const base = onOwnTile(cam, width, height, i, W, hold(i, r, () => {
       let p = pickSlot(x, cy, (counts.get(i) ?? 0) > 1 ? { top: slots.stacked, side: slots.side } : slots, near);
       if (improvements?.has(i) && t.improvement) {
         const kind = t.improvement.kind;
@@ -270,6 +305,7 @@ export function drawResourceIcons(ctx: CanvasRenderingContext2D, view: PlayerVie
       }
       return pieces.length ? clearOfPieces(x, cy, r, p, [...near, ...pieces]) : p;
     }, (p, by) => ({ dx: p.dx * by, dy: p.dy * by, radius: p.radius * by })));
+    const p = t.ground ? deposited(base, t.ground.size) : base;
     medallions?.push({ x: x + p.dx - p.radius, y: cy + p.dy - p.radius, w: 2 * p.radius, h: 2 * p.radius });
     const s = resourceArtSprite(res, 2 * p.radius * dpr);
     if (!s) {
@@ -282,8 +318,16 @@ export function drawResourceIcons(ctx: CanvasRenderingContext2D, view: PlayerVie
     }
     const size = s.width / dpr;
     // Dormant: your own unimproved resource yields nothing yet, so its medallion is faded and ringed with a dashed pen.
-    if (dormant || pillaged) ctx.globalAlpha *= art ? 0.62 : FAR_DORMANT_FADE;
+    if (empty) ctx.globalAlpha *= 0.4;
+    else if (dormant || pillaged) ctx.globalAlpha *= art ? 0.62 : FAR_DORMANT_FADE;
     ctx.drawImage(s, x + p.dx - size / 2, cy + p.dy - size / 2, size, size);
+    if (empty) {
+      const rr = p.radius * 0.8;
+      ctx.globalAlpha = t.visible ? 0.9 : 0.6;
+      ctx.beginPath(); ctx.moveTo(x + p.dx - rr, cy + p.dy + rr); ctx.lineTo(x + p.dx + rr, cy + p.dy - rr);
+      ctx.strokeStyle = INK[look].edge; ctx.lineWidth = Math.max(1.5, p.radius * 0.14); ctx.lineCap = 'round'; ctx.stroke();
+      continue;
+    }
     // Keep the map's strategic-resource cue visible over the painted brass frame.
     if (strategic) {
       ctx.beginPath();
@@ -302,7 +346,13 @@ export function drawResourceIcons(ctx: CanvasRenderingContext2D, view: PlayerVie
       ctx.lineCap = 'round';
       ctx.stroke();
     }
-    markImprovement(ctx, x + p.dx, cy + p.dy, p.radius + 2, dormant || pillaged, ringed, t.visible, look);
+    if (t.ground) {
+      ctx.globalAlpha = t.visible ? 1 : 0.75;
+      // A unit or a town stands over the middle of its tile, right under the medallion.
+      const free = r >= NUMBER_FROM && !counts.has(i) && !cities.has(i);
+      drawGround(ctx, x + p.dx, cy + p.dy, p.radius, t.ground, runningLow(t.ground, digRate(view, res, t.owner)), look, free ? (at) => [...near, ...pieces].some((c) => overlaps(at, c)) : null);
+    }
+    markImprovement(ctx, x + p.dx, cy + p.dy, p.radius + 2 + (t.ground ? ringWidth(p.radius) : 0), dormant || pillaged, ringed, t.visible, look);
   }
   ctx.restore();
 }

@@ -18,6 +18,7 @@ Run Legatum Loop 4 (Game rules, economy, and victory) for samcorcos/legatum as <
 Run one campaign of Loop 4 (Game rules, economy, and victory) on samcorcos/legatum as <gemini|claude|chatgpt>. Follow AGENTS.md, CLAUDE.md, docs/ops/multi-agent.md, and docs/ops/loops/README.md.
 
 1. Pick one target problem (never bundle unrelated rule changes)
+- Use six players in total with every AI on Normal, including discovery games and saved-position experiments.
 - Read Loop 1 findings, recent `docs/design/decisions/`, open `lane:core` issues/PRs, and the latest 6-player random census and mission/diplomacy diagnostics.
 - Pick exactly one target metric for this campaign:
   - **Dead turns after the winner is decided:** measured by `tools/sim/diplomacy_metrics.py` on paired 6-player random games.
@@ -33,7 +34,7 @@ Run one campaign of Loop 4 (Game rules, economy, and victory) on samcorcos/legat
 
 3. Measure cleanly (simulation metrics vs. human workload)
 - Keep AI support in the same branch: every rule, unit, building, tech, or faction change ships with AI support so benchmark results reflect real play rather than a confused AI.
-- **Simulation targets (dead turns, stalled missions, structural faction balance):** run multi-game simulations on GitHub Actions via `.github/workflows/ai-bench.yml` (`players=6`, `random_all_factions=true`, exact 40-char `baseline_ref` and `candidate_ref`, zero pinned or fixed rosters). Require at least **2,048 paired 6-player random games** on untouched held-out seeds (plus **2,000 additional held-out games** when claiming a faction best/worst ratio change) and at least **10% relative improvement** on the pre-registered primary metric with a **95% confidence interval strictly excluding zero**.
+- **Simulation targets (dead turns, stalled missions, structural faction balance):** run multi-game simulations on GitHub Actions via `.github/workflows/ai-bench.yml` (`players=6`, `random_all_factions=true`, `difficulty=hard` for Normal, exact 40-char `baseline_ref` and `candidate_ref`, zero pinned or fixed rosters). Require at least **2,048 paired 6-player random games** on untouched held-out seeds (plus **2,000 additional held-out games** when claiming a faction best/worst ratio change) and at least **10% relative improvement** on the pre-registered primary metric with a **95% confidence interval strictly excluding zero**.
 - **Human workload target (separate from AI simulations):** AI simulations do not measure human clicks, taps, or active seconds. Before merging, prove workload reduction with paired desktop playtests on matched late-game positions (recording inputs per turn and total active seconds via `analyse_games.py workload`, plus any required orders eliminated); confirm post-merge on uploaded human cohorts (`>= 30` games or `500` turns per arm). If human workload data is missing or below sample size, report it as **unverified** rather than claiming a workload win.
 - **Guardrails (all must hold):**
   - Median game length stays within **250–300 turns**, and the share of games exceeding 300 turns does not rise.

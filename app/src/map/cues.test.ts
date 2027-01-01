@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { battleCues, cueSpot, cuesAt, replayCues, spreadCues, tableCueSpot, CUE_FADE_MS, CUE_HOLD_MS } from './cues';
+import { battleCues, cueSpot, cuesAt, replayCues, spreadCues, tableCueSpot, townCueSpot, CUE_FADE_MS, CUE_HOLD_MS } from './cues';
 import { buildCombatPlan } from './combatFx';
 import type { Event, PlayerView } from '../types';
 
@@ -269,4 +269,65 @@ it('keeps the injured winner and the fallen defender separate in 3D, even on the
     { text: '−6', unit: 7, hex: from },
   ]);
   expect(replayCues(replay, after)).toEqual([expect.objectContaining({ text: 'Destroyed', unit: null, hex: at })]);
+});
+
+it('holds a 3D number by the moving base when Occupied appears, independently for each playback', () => {
+  const events = [battle({})], cues = battleCues(events, view, '3d');
+  const at = (ms: number, x: number, y: number, occupied: boolean, list = cues) => {
+    const { placement } = cuesAt(list, ms, false)[0];
+    const piece = { x: x - 15, y: y - 70, w: 30, h: 70 };
+    return tableCueSpot({ x, y }, piece, 36, 18, 1000, 600,
+      occupied ? [{ x: x - 40, y, w: 80, h: 25 }] : [], { placement })!;
+  };
+  const first = at(500, 300, 240, false);
+  expect(at(900, 300, 240, true)).toEqual(first);
+  expect(at(4000, 450, 180, true)).toMatchObject({ x: first.x + 150, y: first.y - 60 });
+  expect(at(500, 300, 240, true, battleCues(events, view, '3d'))).not.toEqual(first);
+});
+
+it('keeps city damage inside the town, clear of the garrison and the attacker behind its sign', () => {
+  const [cue] = battleCues([battle({ defender: { kind: 'City', city: 3, owner: 2 } })], view, '3d');
+  const plate = { x: 400, y: 170, w: 200, h: 40 }, tank = { x: 466, y: 95, w: 68, h: 75 };
+  const garrison = { x: 475, y: 250, w: 50, h: 75 };
+  const first = townCueSpot(cue, { x: 500, y: 300 }, 90, 18, 48, [plate], [tank, garrison], 1000, 600, { front: 325, width: 35 });
+  expect(Math.abs(first.x - 500)).toBeGreaterThan(49);
+  expect(Math.hypot(first.x - 500, first.y - 300)).toBeLessThan(90);
+  const moved = townCueSpot(cue, { x: 420, y: 230 }, 45, 18, 48, [], [], 1000, 600, { front: 325, width: 35 });
+  expect(moved.x - 420).toBeCloseTo((first.x - 500) / 2);
+  expect(moved.y - 230).toBeCloseTo((first.y - 300) / 2);
+});
+
+it('keeps two numbers on a shared base apart as the view turns and zooms', () => {
+  const [first, second] = battleCues([battle({})], view, '3d');
+  for (const [x, y, w, h] of [[500, 300, 30, 70], [430, 250, 58, 126], [370, 290, 100, 236]]) {
+    const piece = { x: x - w / 2, y: y - h, w, h };
+    const banners = [{ ...piece, h: 24 }];
+    const a = tableCueSpot({ x, y }, piece, 36, 18, 1000, 600, banners, { placement: first.placement })!;
+    const b = tableCueSpot({ x, y }, piece, 36, 18, 1000, 600, [...banners, a.box], { placement: second.placement })!;
+    expect(a.y).toBe(y + 14);
+    expect(b.box.x).toBeGreaterThanOrEqual(piece.x + w);
+    expect(b.box.y + b.box.h).toBeLessThanOrEqual(a.box.y);
+  }
+});
+
+it('reserves separate rows for two fallen units and their badges on the same tile', () => {
+  const events = [7, 9].map((unit) => ({ type: 'UnitDestroyed', unit, owner: 2, unit_kind: 'Scout', at: { q: 4, r: 3 } } as Event));
+  const cues = battleCues(events, view, '3d');
+  expect(cues.map((c) => c.fallen?.unit)).toEqual([7, 9]);
+  const front = { x: 500, y: 300 }, piece = { x: 485, y: 230, w: 30, h: 70 };
+  const boxes = [piece];
+  for (const { placement } of cues) {
+    const at = tableCueSpot(front, piece, 116, 18, 1000, 600, boxes, { placement, loss: true })!;
+    expect(boxes.every((b) => b.y + b.h <= at.box.y || at.box.y + at.box.h <= b.y ||
+      b.x + b.w <= at.box.x || at.box.x + at.box.w <= b.x)).toBe(true);
+    boxes.push(at.box);
+  }
+});
+
+it('releases the viewport adjustment when a unit comes back from the edge', () => {
+  const placement = {};
+  const at = (x: number) => tableCueSpot({ x, y: 300 }, { x: x - 15, y: 230, w: 30, h: 70 },
+    36, 18, 1000, 600, [], { placement })!;
+  expect(at(3).x).toBe(21);
+  expect(at(500).x).toBe(500);
 });

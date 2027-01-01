@@ -48,6 +48,12 @@ pub struct TileView {
     /// fogged tiles show them like terrain.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub resource: Option<crate::resources::Resource>,
+    /// What is left of a strategic `resource`: public and current on explored land, like roads.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ground: Option<crate::resources::Ground>,
+    /// A strategic resource the viewer knows ran out here.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub emptied: Option<crate::resources::Resource>,
     /// An improvement on the tile's resource, last seen (`Tile::improved`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub improvement: Option<TileImprovement>,
@@ -84,6 +90,20 @@ impl TileView {
         self.terrain
             .and_then(Terrain::move_cost)
             .map(|c| if self.road != 0 { 1 } else { c })
+    }
+
+    /// The strategic resource here and what is left of it. A position recorded before deposits
+    /// ran out has no `ground`: its deposits count as full Medium ones.
+    pub fn deposit(&self) -> Option<(crate::resources::Resource, crate::resources::Ground)> {
+        let r = self
+            .resource
+            .filter(|r| crate::resources::is_strategic(*r))?;
+        let size = crate::resources::DepositSize::default();
+        let full = crate::resources::Ground {
+            size,
+            left: size.holds(),
+        };
+        Some((r, self.ground.unwrap_or(full)))
     }
 
     pub fn has_river(&self) -> bool {
@@ -556,6 +576,8 @@ fn shared_tiles_clone_copies_only_on_write_and_keeps_json_array() {
         wonder_found: false,
         owner: None,
         resource: None,
+        ground: None,
+        emptied: None,
         improvement: None,
         road: 0,
         river: 0,
@@ -1766,8 +1788,6 @@ pub struct GoalCityView {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PlayerView {
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub campaigns: Vec<crate::campaigns::Campaign>,
     #[serde(
         default,
         skip_serializing_if = "crate::experiments::RuleExperiments::is_default"
@@ -1864,6 +1884,9 @@ pub struct PlayerView {
     /// Own deliveries and passing traffic in sight, for the 3D map (`caravans`). Only in the `Full` view.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub caravans: Vec<crate::caravans::Caravan>,
+    /// Who brings the technology under research along the roads in sight, for the 3D map. Only in the `Full` view.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub scholars: Vec<crate::caravans::Scholar>,
     /// Your team's aircraft, each in one city's hangar (`rules::air`); nobody else's are visible.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub aircraft: Vec<AircraftView>,
@@ -2084,7 +2107,6 @@ impl PlayerView {
             .collect();
         let cities: Vec<CityView> = self.cities.iter().map(CityView::slim_for_combat).collect();
         Self {
-            campaigns: Vec::new(),
             rule_experiments: self.rule_experiments,
             ai_alliances: self.ai_alliances,
             diplomacy: self.diplomacy.clone(),
@@ -2121,6 +2143,7 @@ impl PlayerView {
             royal_tombs: Vec::new(),
             tomb_sites: Vec::new(),
             caravans: Vec::new(),
+            scholars: Vec::new(),
             aircraft: self.aircraft.clone(),
             air_sightings: Vec::new(),
             air_contacts: Vec::new(),
@@ -3453,6 +3476,7 @@ fn build_player_view(
             known_res_mask |= 1u32 << (r as u32);
         }
     }
+    let known_res = |r: crate::resources::Resource| known_res_mask & (1u32 << (r as u32)) != 0;
     let has_discovered_wonders = !state.wonders_discovered.is_empty();
 
     let prepack = !lightweight;
@@ -3489,9 +3513,12 @@ fn build_player_view(
                     && t.wonder.is_some()
                     && state.wonders_discovered.contains(&state.map.hex_at(i)),
                 owner: t.owner,
-                resource: t
+                resource: t.resource.filter(|&r| known_res(r)),
+                ground: t
                     .resource
-                    .filter(|&r| (known_res_mask & (1u32 << (r as u32))) != 0),
+                    .filter(|&r| known_res(r))
+                    .and_then(|_| crate::resources::ground(t)),
+                emptied: t.emptied.filter(|&r| known_res(r)),
                 improvement,
                 road: t.road,
                 river: t.river,
@@ -3520,6 +3547,8 @@ fn build_player_view(
                     wonder_found: false,
                     owner: if t.landmark.is_some() { t.owner } else { None },
                     resource: None,
+                    ground: None,
+                    emptied: None,
                     improvement: None,
                     road: 0,
                     river: 0,
@@ -3542,9 +3571,12 @@ fn build_player_view(
                         && t.wonder.is_some()
                         && state.wonders_discovered.contains(&state.map.hex_at(i)),
                     owner: t.owner,
-                    resource: t
+                    resource: t.resource.filter(|&r| known_res(r)),
+                    ground: t
                         .resource
-                        .filter(|&r| (known_res_mask & (1u32 << (r as u32))) != 0),
+                        .filter(|&r| known_res(r))
+                        .and_then(|_| crate::resources::ground(t)),
+                    emptied: t.emptied.filter(|&r| known_res(r)),
                     improvement,
                     road: t.road,
                     river: t.river,
@@ -3773,7 +3805,6 @@ fn build_player_view(
 
     let (Some(income), Some(forecasts)) = (income, forecasts) else {
         return PlayerView {
-            campaigns: state.player(me).campaigns.clone(),
             rule_experiments: state.setup.rule_experiments,
             ai_alliances: !state.setup.ai_alliance_pairs().is_empty(),
             diplomacy: crate::diplomacy::tactical_view(state).into(),
@@ -3824,6 +3855,7 @@ fn build_player_view(
             cities_bought: 0,
             byzantine_capitals,
             caravans: Vec::new(),
+            scholars: Vec::new(),
             great_works: Vec::new(),
             standings: Default::default(),
             winner: state.winner,
@@ -4051,8 +4083,49 @@ fn build_player_view(
     } else {
         Vec::new()
     };
+    let scholars = (player.researching.filter(|_| full && again.is_none()))
+        .map(|tech| {
+            let from = teachers_of(tech);
+            if from.is_empty() {
+                return Vec::new();
+            }
+            let percent = economy::diffusion_percent(from.len() as i32, has_education);
+            let sight = crate::roads::CommercialSight::with_visible(given, me, visible.clone());
+            let cities = (cities.iter())
+                .filter_map(|c| {
+                    let tile = given.map.index(c.pos)?;
+                    let works = if c.owner == me {
+                        (given.cities.get(&c.id)).is_some_and(|c| sight.endpoint(given, c, tile))
+                    } else {
+                        !c.razing
+                    };
+                    works.then_some(crate::caravans::KnownCity {
+                        owner: c.owner,
+                        tile,
+                        is_capital: c.is_capital,
+                    })
+                })
+                .collect();
+            // Nobody is told whom an unmet empire is at War with.
+            let unmet = |p: PlayerId| {
+                let other = given.team_of(p);
+                !p.is_barbarian() && other != team && !knows(given, team, other)
+            };
+            let theirs = (given.map.tiles.iter().enumerate())
+                .filter(|(_, t)| t.owner.is_some_and(unmet))
+                .map(|(i, _)| i);
+            let guarded = (given.units.values())
+                .filter(|u| crate::rules::is_military(u.kind) && unmet(u.owner))
+                .filter_map(|u| given.map.index(u.pos).filter(|&i| visible.get(i)));
+            let known = crate::caravans::Known {
+                cities,
+                unsure: theirs.chain(guarded).collect(),
+            };
+            let sees = |i| visible.get(i);
+            crate::caravans::scholars(given, me, &sight, &known, &from, percent, sees)
+        })
+        .unwrap_or_default();
     PlayerView {
-        campaigns: state.player(me).campaigns.clone(),
         rule_experiments: state.setup.rule_experiments,
         ai_alliances: !state.setup.ai_alliance_pairs().is_empty(),
         diplomacy: diplomacy.into(),
@@ -4109,6 +4182,7 @@ fn build_player_view(
         royal_tombs,
         tomb_sites,
         caravans,
+        scholars,
         aircraft: aircraft_views(state, team),
         air_sightings: state
             .aircraft
@@ -4227,6 +4301,18 @@ fn add_city_facts(
     }
 }
 
+/// What `target` sees, for someone who only watches: an eliminated player, or whoever watches AI empires.
+pub fn watched_view(state: &GameState, target: PlayerId) -> PlayerView {
+    watched_view_with(state, target, &public_view(state))
+}
+
+/// Every view for a watcher comes through here. Whoever only watches researches nothing, so no scholar comes.
+fn watched_view_with(state: &GameState, target: PlayerId, public: &PublicView) -> PlayerView {
+    let mut view = player_view_with(state, target, public);
+    view.scholars.clear();
+    view
+}
+
 /// Omniscient view for AI-vs-AI observer mode (anchored on seat 0).
 pub fn observer_view(state: &GameState) -> PlayerView {
     observer_view_for(state, PlayerId(0))
@@ -4238,7 +4324,7 @@ pub fn observer_view(state: &GameState) -> PlayerView {
 /// keeps its own identity instead of looking like seat 0.
 pub fn observer_view_for(state: &GameState, perspective: PlayerId) -> PlayerView {
     let public = public_view(state);
-    let mut view = player_view_with(state, perspective, &public);
+    let mut view = watched_view_with(state, perspective, &public);
     if let Some(traffic) = public.traffic.get() {
         view.caravans = traffic.visible(perspective, |_| true);
     }
@@ -4265,6 +4351,8 @@ pub fn observer_view_for(state: &GameState, perspective: PlayerId) -> PlayerView
                 wonder_found: t.wonder.is_some() && state.wonders_discovered.contains(&hex),
                 owner: t.owner,
                 resource: t.resource,
+                ground: crate::resources::ground(t),
+                emptied: t.emptied,
                 improvement: improvement_view(
                     state,
                     t.owner.unwrap_or(perspective),

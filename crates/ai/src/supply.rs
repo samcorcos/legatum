@@ -5,11 +5,12 @@
 use legatum_core::diplomacy::{PeaceProposal, ResourceTerm};
 use legatum_core::industry::{Cost, SMALL_COST};
 use legatum_core::kind_set::KindSet;
-use legatum_core::stockpile::{amount_of, bought_build};
+use legatum_core::stockpile::{amount_of, bought_build, turns_to};
 use legatum_core::view::ProductionOption;
 use legatum_core::{Order, PlayerView, ProductionItem, SupplyKind, TechId, industry};
 use std::borrow::Cow;
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 /// Turns of income a plan counts on: about what a city needs to train a unit. A use the income
 /// covers by then does not have to be saved for.
@@ -82,10 +83,13 @@ pub(crate) struct Stock {
     industry: bool,
 }
 
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Default)]
 struct Row {
     free: i32,
-    income: i32,
+    /// What comes in within [`PLAN_TURNS`].
+    soon: i32,
+    /// `StockpileView::coming`.
+    coming: Arc<[i32]>,
 }
 
 impl Stock {
@@ -97,7 +101,8 @@ impl Stock {
             .map(|s| {
                 let row = Row {
                     free: s.free(),
-                    income: s.income.total,
+                    soon: s.coming[PLAN_TURNS as usize - 1].max(0),
+                    coming: s.coming.as_slice().into(),
                 };
                 (s.kind, row)
             })
@@ -124,18 +129,15 @@ impl Stock {
         spend(view, orders).1
     }
 
-    fn row(&self, kind: SupplyKind) -> Row {
-        self.rows.as_ref().map_or(
-            Row {
-                free: i32::MAX / 2,
-                ..Row::default()
-            },
-            |rows| rows.get(&kind).copied().unwrap_or_default(),
-        )
+    fn row(&self, kind: SupplyKind) -> Option<&Row> {
+        self.rows.as_ref()?.get(&kind)
     }
 
     pub(crate) fn free(&self, kind: SupplyKind) -> i32 {
-        self.row(kind).free
+        match (&self.rows, self.row(kind)) {
+            (None, _) => i32::MAX / 2,
+            (_, row) => row.map_or(0, |row| row.free),
+        }
     }
 
     /// About how many more things that need `kind` the empire can pay for now ([`typical_cost`]).
@@ -155,8 +157,7 @@ impl Stock {
 
     /// What is free now and what comes in within [`PLAN_TURNS`].
     pub(crate) fn free_soon(&self, kind: SupplyKind) -> i32 {
-        let row = self.row(kind);
-        row.free + row.income.max(0) * PLAN_TURNS
+        self.free(kind) + self.row(kind).map_or(0, |row| row.soon)
     }
 
     /// How many times the empire can pay `cost` now.
@@ -164,14 +165,13 @@ impl Stock {
         (self.free(cost.kind) / cost.amount).max(0)
     }
 
-    /// Turns until income pays for `costs`. None when nothing comes in for one that is short.
+    /// Turns until income pays for `costs`. None when too little comes in for one that is short.
     pub(crate) fn turns_until(&self, costs: &[Cost]) -> Option<i32> {
         costs
             .iter()
-            .map(|cost| {
-                let row = self.row(cost.kind);
-                let short = (cost.amount - row.free).max(0);
-                (short == 0 || row.income > 0).then(|| (short + row.income - 1) / row.income.max(1))
+            .map(|cost| match cost.amount - self.free(cost.kind) {
+                short if short > 0 => turns_to(&self.row(cost.kind)?.coming, short),
+                _ => Some(0),
             })
             .try_fold(0, |most, turns| Some(most.max(turns?)))
     }

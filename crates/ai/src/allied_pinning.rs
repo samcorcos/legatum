@@ -17,18 +17,26 @@
 //!   superior enemy force arrives or home defense calls.
 //! - `3`: full coupled Part A + Part B.
 
+#[cfg(test)]
+use crate::allocation::AidExclusion;
+use crate::allocation::UnitOwnershipContext;
 use crate::military::DEFEND_RADIUS;
-use crate::plan::PlanKind;
-use crate::scripted::Planner;
+use crate::plan::{AlliedAidKind, PlanKind};
+use crate::scripted::{AlliedRouteKey, Planner};
 use legatum_core::data;
 use legatum_core::rules::movement::can_step;
 use legatum_core::view::UnitView;
-use legatum_core::{Hex, TeamId, UnitClass, UnitId, UnitKind};
+use legatum_core::{
+    AttackMode, Hex, Order, TeamId, Terrain, UnitClass, UnitId, UnitKind,
+    forecast_attack_mode_quiet,
+};
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Maximum hex distance from an eligible free unit to an enemy flank target.
 const PIN_MAX_DIST: i32 = 10;
+/// Maximum cheap hex distance from an eligible free unit to an allied relief objective.
+const RELIEF_MAX_DIST: i32 = 26;
 /// Minimum hex separation from an ally's threatened front so the pin opens a distinct approach.
 const DISTINCT_APPROACH_MIN_DIST: i32 = 4;
 /// Minimum squad size for general/city second-front pins (Probe A: 2–3 units doubled diversion).
@@ -95,6 +103,9 @@ impl Planner<'_> {
         }
 
         for (e_team, ally_fronts) in enemy_fronts {
+            if self.allied_aid_served == Some(e_team) {
+                continue;
+            }
             self.allied_pin_for_enemy(
                 army,
                 e_team,
@@ -105,10 +116,735 @@ impl Planner<'_> {
         }
     }
 
+    /// Capture-hold front cities (resistance > 0 or damaged + contested) used by the pure
+    /// read-only `allocation.rs` unit availability check.
+    fn aid_capture_hold_cities(&self) -> Vec<Hex> {
+        self.ctx
+            .own_cities
+            .iter()
+            .enumerate()
+            .filter(|(i, c)| {
+                let resistance = c.detail.as_ref().is_some_and(|d| d.resistance > 0);
+                let contested = self.ctx.threat[*i] > 0
+                    || self.ctx.enemy_units.iter().any(|e| {
+                        e.military && !e.owner.is_barbarian() && e.pos.distance(c.pos) <= 6
+                    })
+                    || self
+                        .ctx
+                        .remembered_threats
+                        .iter()
+                        .any(|o| !o.owner.is_barbarian() && o.pos.distance(c.pos) <= 6);
+                resistance || (c.hp < c.max_hp && contested)
+            })
+            .map(|(_, c)| c.pos)
+            .collect()
+    }
+
+    /// Own cities with an at-war enemy military unit at the door (distance <= 1), matching
+    /// `last_garrison_under_attack`.
+    fn aid_threatened_own_cities_at_door(&self) -> Vec<Hex> {
+        self.ctx
+            .own_cities
+            .iter()
+            .filter(|c| {
+                self.ctx.threat_units.iter().any(|e| {
+                    e.military
+                        && e.pos.distance(c.pos) <= 1
+                        && self.view().at_war(self.view().me, e.owner)
+                })
+            })
+            .map(|c| c.pos)
+            .collect()
+    }
+
+    /// Own cities that must keep their garrison during peacetime Call-to-Arms readiness checks:
+    /// any city with local threat from an enemy other than `exclude_target` (or lethal barbarian
+    /// raid threat), damaged HP, or resistance.
+    fn aid_unsafe_own_cities(&self, exclude_target: Option<TeamId>) -> Vec<Hex> {
+        let v = self.view();
+        self.ctx
+            .own_cities
+            .iter()
+            .enumerate()
+            .filter(|&(i, c)| {
+                let cap_radius = if c.is_capital {
+                    DEFEND_RADIUS + 2
+                } else {
+                    DEFEND_RADIUS
+                };
+                let active_non_target_threat = match exclude_target {
+                    None => {
+                        self.ctx.threat[i] > self.ctx.barbarian_threat[i]
+                            || self.ctx.raid_threat(c) > 0
+                    }
+                    Some(target) => {
+                        self.ctx.raid_threat(c) > 0
+                            || self.ctx.enemy_units.iter().any(|e| {
+                                e.military
+                                    && !e.owner.is_barbarian()
+                                    && v.at_war(v.me, e.owner)
+                                    && v.team_of(e.owner) != target
+                                    && e.pos.distance(c.pos) <= cap_radius
+                            })
+                            || self.ctx.remembered_threats.iter().any(|e| {
+                                !e.owner.is_barbarian()
+                                    && v.at_war(v.me, e.owner)
+                                    && v.team_of(e.owner) != target
+                                    && e.pos.distance(c.pos) <= cap_radius
+                            })
+                    }
+                };
+                active_non_target_threat
+                    || c.hp < c.max_hp
+                    || c.detail.as_ref().is_some_and(|d| d.resistance > 0)
+            })
+            .map(|(_, c)| c.pos)
+            .collect()
+    }
+
+    /// Own cities currently needing defense against active threats other than `exclude_target`
+    /// (used by `call_readiness_check` so peacetime border-watch threat from the prospective war
+    /// target itself never marks our border army as unavailable to fight that target).
+    fn aid_home_danger_cities_excluding(&self, target: TeamId) -> Vec<Hex> {
+        let v = self.view();
+        self.ctx
+            .own_cities
+            .iter()
+            .filter(|c| {
+                let other_war_threat: i32 = self
+                    .ctx
+                    .enemy_units
+                    .iter()
+                    .filter(|e| {
+                        e.military
+                            && !e.owner.is_barbarian()
+                            && v.at_war(v.me, e.owner)
+                            && v.team_of(e.owner) != target
+                            && e.pos.distance(c.pos) <= crate::analysis::THREAT_RADIUS
+                    })
+                    .map(|e| e.strength.max(e.ranged) * e.hp / 100)
+                    .sum();
+                let total_threat = other_war_threat + self.ctx.raid_threat(c);
+                total_threat > self.local_defense(c) || (c.hp < c.max_hp && total_threat > 0)
+            })
+            .map(|c| c.pos)
+            .collect()
+    }
+
+    /// Pure read-only availability check over existing ownership (`allocation.rs`) for `u`.
+    /// Never writes temporary aid into persisted `OperationAllocation`.
+    #[cfg(test)]
+    pub(crate) fn aid_unit_exclusion(&self, u: &UnitView) -> Option<AidExclusion> {
+        let capture_holds = self.aid_capture_hold_cities();
+        let home_danger = self.allied_pin_home_danger_cities();
+        let own_cities: Vec<Hex> = self.ctx.own_cities.iter().map(|c| c.pos).collect();
+        let at_door = self.aid_threatened_own_cities_at_door();
+        let op_roster = self
+            .operation()
+            .filter(|op| self.operation_registers_allocation(op))
+            .map(|op| op.roster.as_slice());
+        let siege_committed = self
+            .campaigns
+            .active
+            .as_ref()
+            .map(|c| c.committed.as_slice());
+        let ctx = UnitOwnershipContext {
+            me: self.view().me,
+            min_hp: self.march_min_hp(),
+            acted: self.acted_units(),
+            op_roster,
+            op_released: &self.operation_released_units,
+            siege_committed,
+            retreats: &self.retreats,
+            campaign_withdraw: &self.campaign_withdraw,
+            settler_escorts: &self.campaigns.settler_escorts,
+            rome_founders: &self.rome_founders_now,
+            capture_hold_cities: &capture_holds,
+            home_danger_cities: &home_danger,
+            defend_radius: DEFEND_RADIUS,
+            own_city_positions: &own_cities,
+            threatened_own_cities_at_door: &at_door,
+            allow_safe_rear_cities: false,
+            unsafe_own_city_positions: &[],
+        };
+        self.allocation.aid_exclusion(u, &ctx)
+    }
+
+    /// Free own field combat units available for temporary allied relief (`allow_safe_rear = false`,
+    /// preserving home-city garrisons) or voluntary Call-to-Arms force readiness
+    /// (`allow_safe_rear = true`, `exclude_home_target = Some(target)`, so peacetime units parked
+    /// in unthreatened cities or watching `target`'s own border count toward available war-fighting
+    /// force), computed via `allocation.rs::OperationAllocation::aid_exclusion`.
+    pub(crate) fn aid_available_units<'b>(
+        &self,
+        units: &[&'b UnitView],
+        allow_safe_rear: bool,
+    ) -> Vec<&'b UnitView> {
+        self.aid_available_units_for(units, allow_safe_rear, None)
+    }
+
+    pub(crate) fn aid_available_units_for<'b>(
+        &self,
+        units: &[&'b UnitView],
+        allow_safe_rear: bool,
+        exclude_home_target: Option<TeamId>,
+    ) -> Vec<&'b UnitView> {
+        let capture_holds = self.aid_capture_hold_cities();
+        let home_danger = match exclude_home_target {
+            Some(target) => self.aid_home_danger_cities_excluding(target),
+            None => self.allied_pin_home_danger_cities(),
+        };
+        let own_cities: Vec<Hex> = self.ctx.own_cities.iter().map(|c| c.pos).collect();
+        let at_door = self.aid_threatened_own_cities_at_door();
+        let unsafe_cities = if allow_safe_rear {
+            self.aid_unsafe_own_cities(exclude_home_target)
+        } else {
+            Vec::new()
+        };
+        let op_roster = self
+            .operation()
+            .filter(|op| self.operation_registers_allocation(op))
+            .map(|op| op.roster.as_slice());
+        let siege_committed = self
+            .campaigns
+            .active
+            .as_ref()
+            .map(|c| c.committed.as_slice());
+        let ctx = UnitOwnershipContext {
+            me: self.view().me,
+            min_hp: self.march_min_hp(),
+            acted: self.acted_units(),
+            op_roster,
+            op_released: &self.operation_released_units,
+            siege_committed,
+            retreats: &self.retreats,
+            campaign_withdraw: &self.campaign_withdraw,
+            settler_escorts: &self.campaigns.settler_escorts,
+            rome_founders: &self.rome_founders_now,
+            capture_hold_cities: &capture_holds,
+            home_danger_cities: &home_danger,
+            defend_radius: DEFEND_RADIUS,
+            own_city_positions: &own_cities,
+            threatened_own_cities_at_door: &at_door,
+            allow_safe_rear_cities: allow_safe_rear,
+            unsafe_own_city_positions: &unsafe_cities,
+        };
+        units
+            .iter()
+            .copied()
+            .filter(|u| self.allocation.unit_available_for_aid(u, &ctx))
+            .collect()
+    }
+
+    /// True if `h` is a city belonging to a direct ally (never our own team).
+    fn is_allied_city(&self, h: Hex) -> bool {
+        let v = self.view();
+        v.cities
+            .iter()
+            .any(|c| c.pos == h && !v.same_team(v.me, c.owner) && v.allied(v.me, c.owner))
+    }
+
+    /// R5 Part A: safe allied military relief dispatch (single supported ranged shot or a
+    /// preflighted 2-unit relief / recent-join staging pair). Runs before an unfunded neutral
+    /// `conquest_city()` muster or before `raid_enemy_resources`, overlapping the threatened
+    /// allied front (without the 4-hex flank separation) and dispatching at most once per turn.
+    pub(crate) fn allied_relief_dispatch(&mut self, army: &[&UnitView]) {
+        if !self.normal_defense()
+            || self.decisions.allied_pinning == 0
+            || self.allied_aid_served.is_some()
+        {
+            return;
+        }
+        // Fast early exit before scanning city/unit ownership on ordinary turns with no shared war.
+        let v = self.view();
+        if v.diplomacy.legacy || v.diplomacy.relations.is_empty() {
+            return;
+        }
+        let my_team = v.team;
+        let has_shared_war = v.diplomacy.relations.iter().any(|r| {
+            r.state == legatum_core::diplomacy::RelationState::Alliance
+                && (r.a == my_team || r.b == my_team)
+                && {
+                    let ally = if r.a == my_team { r.b } else { r.a };
+                    ally != my_team
+                        && v.players.iter().any(|p| p.alive && p.team == ally)
+                        && v.players.iter().any(|e| {
+                            e.alive
+                                && !e.id.is_barbarian()
+                                && e.team != my_team
+                                && e.team != ally
+                                && v.teams_at_war(my_team, e.team)
+                                && v.teams_at_war(ally, e.team)
+                        })
+                }
+        });
+        if !has_shared_war {
+            return;
+        }
+        let available = self.aid_available_units(army, false);
+        if available.is_empty() {
+            return;
+        }
+        let Some(obj) = self.allied_aid_objective_for(&available) else {
+            return;
+        };
+
+        // 1. Single-unit safe ranged attack from a supported position without requiring a second
+        //    marcher, preserving existing ranged attack valuation.
+        if self.try_single_allied_relief_shot(&available, obj.enemy, obj.anchor, Some(obj.ally)) {
+            self.allied_aid_served = Some(obj.enemy);
+            return;
+        }
+
+        let (is_relief, city_threatened) = match obj.kind {
+            AlliedAidKind::Relief {
+                city_threatened, ..
+            } => (true, city_threatened),
+            AlliedAidKind::RecentJoinStaging => (false, false),
+        };
+        let min_units = if available.len() < PIN_MIN_UNITS && is_relief {
+            1
+        } else {
+            PIN_MIN_UNITS
+        };
+        let goals = self.gather_relief_goals(
+            obj.enemy,
+            obj.anchor,
+            is_relief,
+            city_threatened,
+            &available,
+            min_units,
+        );
+        if goals.is_empty() {
+            return;
+        }
+
+        // If an own combat unit ALREADY acted near the relief front this turn (e.g., partner #1
+        // arrived and fired/attacked in an earlier pass), allow a single remaining relief unit to
+        // reinforce it safely instead of letting idle garrison passes march it back home.
+        if available.len() < PIN_MIN_UNITS {
+            if is_relief {
+                let u = available[0];
+                for goal in goals {
+                    let partner_at_front = self.ctx.own_units.iter().any(|o| {
+                        o.id != u.id
+                            && o.military
+                            && o.kind != UnitKind::Scout
+                            && !data::is_aircraft(o.kind)
+                            && self.has_acted(o.id)
+                            && !self.retreats.contains(&o.id)
+                            && o.pos.distance(goal) <= 4
+                    });
+                    if !partner_at_front
+                        || u.pos.distance(goal) > RELIEF_MAX_DIST
+                        || !self.ctx.reachable(u.pos, goal)
+                    {
+                        continue;
+                    }
+                    let empty = BTreeSet::new();
+                    if let Some(step) =
+                        self.pick_relief_step(u, goal, true, Some(obj.ally), &empty, &[])
+                    {
+                        if step == u.pos {
+                            self.hold_or_upgrade(u);
+                        } else {
+                            self.go_to(u, step);
+                        }
+                        self.allied_aid_served = Some(obj.enemy);
+                        return;
+                    }
+                }
+            }
+            return;
+        }
+
+        for goal in goals {
+            let mut near: Vec<&UnitView> = available
+                .iter()
+                .copied()
+                .filter(|u| {
+                    u.pos.distance(goal) <= RELIEF_MAX_DIST && self.ctx.reachable(u.pos, goal)
+                })
+                .collect();
+            if near.len() < PIN_MIN_UNITS {
+                continue;
+            }
+            // Prefer units already closest to the objective on subsequent turns, then ranged/HP.
+            near.sort_by_key(|u| {
+                let tier = if u.ranged > 0 {
+                    0
+                } else if data::unit_class(u.kind) == Some(UnitClass::Mounted) {
+                    1
+                } else {
+                    2
+                };
+                (u.pos.distance(goal), tier, Reverse(u.hp), u.id)
+            });
+            near.truncate(3);
+
+            // Evaluate candidate pairs from the shortlisted 3 units, preferring ranged support
+            // plus melee/cover and smaller remaining distance to the objective.
+            type BestReliefPair = (
+                i32,
+                Reverse<UnitId>,
+                Reverse<UnitId>,
+                (UnitId, Hex),
+                (UnitId, Hex),
+            );
+            let mut best_pair: Option<BestReliefPair> = None;
+            for i in 0..near.len() {
+                for j in (i + 1)..near.len() {
+                    let u1 = near[i];
+                    let u2 = near[j];
+                    let Some((s1, s2)) =
+                        self.preflight_relief_pair(u1, u2, goal, is_relief, Some(obj.ally))
+                    else {
+                        continue;
+                    };
+                    let has_ranged = u1.ranged > 0 || u2.ranged > 0;
+                    let has_cover_or_melee = u1.ranged == 0 || u2.ranged == 0;
+                    let mix_bonus = if has_ranged && has_cover_or_melee {
+                        25
+                    } else {
+                        0
+                    };
+                    let rem_dist = s1.distance(goal) + s2.distance(goal);
+                    let score = 200 + mix_bonus - rem_dist * 10 + (u1.hp + u2.hp) / 20;
+                    let key = (score, Reverse(u1.id), Reverse(u2.id));
+                    if best_pair
+                        .as_ref()
+                        .is_none_or(|(bs, bu1, bu2, _, _)| key > (*bs, *bu1, *bu2))
+                    {
+                        best_pair = Some((
+                            score,
+                            Reverse(u1.id),
+                            Reverse(u2.id),
+                            (u1.id, s1),
+                            (u2.id, s2),
+                        ));
+                    }
+                }
+            }
+
+            if let Some((_, _, _, (id1, s1), (id2, s2))) = best_pair {
+                if let Some(&u1) = army.iter().find(|u| u.id == id1) {
+                    if s1 == u1.pos {
+                        self.hold_or_upgrade(u1);
+                    } else {
+                        self.go_to(u1, s1);
+                    }
+                }
+                if let Some(&u2) = army.iter().find(|u| u.id == id2) {
+                    if s2 == u2.pos {
+                        self.hold_or_upgrade(u2);
+                    } else {
+                        self.go_to(u2, s2);
+                    }
+                }
+                self.allied_aid_served = Some(obj.enemy);
+                return;
+            }
+        }
+    }
+
+    /// Try a single-unit safe ranged attack against `enemy` near `anchor` from a supported
+    /// position, preserving existing ranged attack valuation.
+    fn try_single_allied_relief_shot(
+        &mut self,
+        available: &[&UnitView],
+        enemy: TeamId,
+        anchor: Hex,
+        ally: Option<TeamId>,
+    ) -> bool {
+        let v = self.view();
+        let committed = self.committed_fire();
+        let mut shooters: Vec<&UnitView> = available
+            .iter()
+            .copied()
+            .filter(|u| u.ranged > 0 && !self.is_allied_city(u.pos))
+            .collect();
+        shooters.sort_by_key(|u| (u.pos.distance(anchor), Reverse(u.ranged), u.id));
+
+        for u in shooters {
+            let Some(target) = self.best_shot(u, &committed) else {
+                continue;
+            };
+            let target_belongs_to_enemy = self
+                .ctx
+                .enemy_units
+                .iter()
+                .any(|e| e.pos == target && v.team_of(e.owner) == enemy)
+                || self
+                    .ctx
+                    .enemy_cities
+                    .iter()
+                    .any(|c| c.pos == target && v.team_of(c.owner) == enemy);
+            if !target_belongs_to_enemy || target.distance(anchor) > 7 {
+                continue;
+            }
+            if forecast_attack_mode_quiet(v, u.id, target, AttackMode::Ranged).is_none() {
+                continue;
+            }
+            if self.decisions.ranged_survival_weight > 0 {
+                let shot = self.ranged_action_value(u, target);
+                if shot <= 0
+                    || self.retreat_action_value(u) > shot
+                    || self.rest_action_value(u) > shot
+                {
+                    continue;
+                }
+            }
+            if !self.is_pin_step_safe_with_ally(u, u.pos, target, &[], ally) {
+                continue;
+            }
+            self.mil_dest.insert(u.pos);
+            self.unit_order(u.id, Order::RangedAttack { unit: u.id, target });
+            return true;
+        }
+        false
+    }
+
+    /// Construct up to 2 unoccupied legal firing/cover approach hexes on the friendly approach
+    /// toward `anchor` (overlapping the threatened allied front, never an allied city or occupied
+    /// enemy city). When `city_threatened` is true and an enemy combatant `focus` is distinct from
+    /// `anchor`, also considers friendly-side cover hexes in `ring(1..=2)` around `anchor`.
+    fn gather_relief_goals(
+        &self,
+        enemy: TeamId,
+        anchor: Hex,
+        is_relief: bool,
+        city_threatened: bool,
+        available: &[&UnitView],
+        min_units: usize,
+    ) -> Vec<Hex> {
+        let v = self.view();
+        let focus = if is_relief {
+            // Focus on the closest visible enemy combatant threatening `anchor`, else `anchor`.
+            self.ctx
+                .enemy_units
+                .iter()
+                .filter(|e| {
+                    e.military
+                        && e.kind != UnitKind::Scout
+                        && v.team_of(e.owner) == enemy
+                        && e.pos.distance(anchor) <= 7
+                })
+                .min_by_key(|e| (e.pos.distance(anchor), e.pos))
+                .map_or(anchor, |e| e.pos)
+        } else {
+            anchor
+        };
+
+        let mut cand_hexes: Vec<(Hex, i32)> = Vec::new();
+        let radii: &[i32] = if is_relief { &[2, 1, 3] } else { &[2, 3] };
+        for &r in radii {
+            for h in focus.ring(r) {
+                cand_hexes.push((h, r));
+            }
+        }
+        if is_relief && city_threatened && focus != anchor {
+            for &r in &[1, 2] {
+                for h in anchor.ring(r) {
+                    cand_hexes.push((h, r));
+                }
+            }
+        }
+        let mut seen = BTreeSet::new();
+        let mut scored: Vec<(i32, Hex)> = Vec::new();
+        for (h, r) in cand_hexes {
+            if !seen.insert(h) {
+                continue;
+            }
+            let Some(idx) = v.index(h) else { continue };
+            if self.ctx.move_costs[idx] == 0 || self.ctx.hostile_at[idx] || self.ctx.neutral_at[idx]
+            {
+                continue;
+            }
+            if self.is_allied_city(h) || v.cities.iter().any(|c| c.pos == h) {
+                continue;
+            }
+            if self.ctx.friendly_military_at[idx] && !available.iter().any(|u| u.pos == h) {
+                continue;
+            }
+            let mut dists: Vec<i32> = available
+                .iter()
+                .filter(|u| u.pos.distance(h) <= RELIEF_MAX_DIST && self.ctx.reachable(u.pos, h))
+                .map(|u| u.pos.distance(h))
+                .collect();
+            if dists.len() < min_units {
+                continue;
+            }
+            dists.sort_unstable();
+            let second_dist = dists[min_units - 1];
+            let cover_bonus = match v.tile(h).and_then(|t| t.terrain) {
+                Some(Terrain::Hills | Terrain::Forest) => 20,
+                _ => 0,
+            };
+            let standoff_bonus = if r == 2 { 15 } else { 0 };
+            let exp_pen = self.exposure_at(h) / 2;
+            let city_pen = if is_relief {
+                0
+            } else {
+                self.city_exposure_grid
+                    .get()
+                    .and_then(|g| g.get(idx))
+                    .map_or(0, |(d, _)| *d / 2)
+            };
+            let rank = cover_bonus + standoff_bonus - second_dist * 8 - exp_pen - city_pen;
+            scored.push((rank, h));
+        }
+        scored.sort_by_key(|&(rank, h)| (Reverse(rank), h));
+        scored.dedup_by_key(|(_, h)| *h);
+        scored.truncate(2);
+        scored.into_iter().map(|(_, h)| h).collect()
+    }
+
+    /// Preflight a two-unit relief or recent-join staging pair toward `goal`:
+    /// - Distinct destinations, neither an allied city, neither blocked or reserved.
+    /// - Real movement cost progress (`unit_step_cost_from` + `can_step`) or safe on-station relief.
+    /// - Exposure and city fire each strictly below half HP, legal retreat, local parity or safe
+    ///   ranged standoff.
+    /// - Rechecked with BOTH actual endpoints before returning `Some((step1, step2))`.
+    fn preflight_relief_pair(
+        &self,
+        u1: &UnitView,
+        u2: &UnitView,
+        goal: Hex,
+        is_relief: bool,
+        ally: Option<TeamId>,
+    ) -> Option<(Hex, Hex)> {
+        let mut local_reserved = BTreeSet::new();
+        // Estimate `u2`'s prospective position near `goal` so `u1`'s individual parity check does
+        // not reject a synchronized advance when `u2` is about to step beside `u1`; the exact
+        // final check below re-validates BOTH units against their actual `(s1, s2)` endpoints.
+        let est_u2 = u2
+            .pos
+            .within_iter(u2.max_moves.max(1))
+            .filter(|&h| h == u2.pos || self.free_tile_for(u2, h))
+            .min_by_key(|&h| (h.distance(goal), h))
+            .unwrap_or(u2.pos);
+        let prosp1 = [(u2.id, est_u2)];
+        let s1 = self.pick_relief_step(u1, goal, is_relief, ally, &local_reserved, &prosp1)?;
+        local_reserved.insert(s1);
+        let prosp2 = [(u1.id, s1)];
+        let s2 = self.pick_relief_step(u2, goal, is_relief, ally, &local_reserved, &prosp2)?;
+
+        if s1 == s2 || self.is_allied_city(s1) || self.is_allied_city(s2) {
+            return None;
+        }
+        // For recent-join staging (no visible fight), require strict forward movement from both.
+        if !is_relief && (s1 == u1.pos || s2 == u2.pos) {
+            return None;
+        }
+        if s1 != u1.pos && (!self.free_tile_for(u1, s1) || !self.reaches_this_turn(u1, s1)) {
+            return None;
+        }
+        if s2 != u2.pos && (!self.free_tile_for(u2, s2) || !self.reaches_this_turn(u2, s2)) {
+            return None;
+        }
+        let pair_steps = [(u1.id, s1), (u2.id, s2)];
+        if !self.is_pin_step_safe_with_ally(u1, s1, goal, &pair_steps, ally)
+            || !self.is_pin_step_safe_with_ally(u2, s2, goal, &pair_steps, ally)
+        {
+            return None;
+        }
+        Some((s1, s2))
+    }
+
+    /// Pick one safe step for `u` toward `goal`, consuming at most one memoized route query from
+    /// the 6-query per-seat-turn budget.
+    fn pick_relief_step(
+        &self,
+        u: &UnitView,
+        goal: Hex,
+        is_relief: bool,
+        ally: Option<TeamId>,
+        local_reserved: &BTreeSet<Hex>,
+        prospective_partners: &[(UnitId, Hex)],
+    ) -> Option<Hex> {
+        let v = self.view();
+        let cur_dist = u.pos.distance(goal);
+        let step_ok = |h: Hex| -> bool {
+            if local_reserved.contains(&h) || self.is_allied_city(h) {
+                return false;
+            }
+            if h != u.pos && (!self.free_tile_for(u, h) || !self.reaches_this_turn(u, h)) {
+                return false;
+            }
+            self.is_pin_step_safe_with_ally(u, h, goal, prospective_partners, ally)
+        };
+
+        // Already on-station at a safe relief cover/firing hex: allow hold only for live relief.
+        if is_relief && cur_dist == 0 && step_ok(u.pos) {
+            return Some(u.pos);
+        }
+
+        // Memoized path query under the 6-query per-seat-turn cap; fall back cleanly on exhaustion.
+        let key = AlliedRouteKey {
+            projected_enemy: None,
+            unit: u.id,
+            goal,
+        };
+        let path_res = self
+            .allied_route_budget
+            .borrow_mut()
+            .query(key, || v.movement_path(v.me, u.kind, u.pos, goal));
+        if let Ok(Some(path)) = path_res {
+            let turn_moves = v.next_turn_moves(u, u.pos).max(u.max_moves).max(1);
+            let mut moves = turn_moves;
+            let mut prev = u.pos;
+            let mut candidates: Vec<Hex> = Vec::new();
+            for &h in &path {
+                let Some(cost) = v
+                    .unit_step_cost_from(u, prev, h)
+                    .or_else(|| self.ctx.move_cost(h))
+                else {
+                    break;
+                };
+                if !can_step(moves, turn_moves, cost) {
+                    break;
+                }
+                moves = (moves - cost).max(0);
+                prev = h;
+                candidates.push(h);
+                if moves == 0 {
+                    break;
+                }
+            }
+            // Prefer the farthest legal safe step along this turn's leg (backing off if the
+            // farthest tile is an allied city or reserved by our partner).
+            for step in candidates.into_iter().rev() {
+                if step != u.pos && step_ok(step) {
+                    return Some(step);
+                }
+            }
+        } else if path_res.is_err() {
+            // Budget exhausted: fall back cleanly to baseline passes.
+            return None;
+        }
+
+        // Fallback: safe reachable tile this turn that strictly reduces hex distance to `goal`.
+        let max_r = v.next_turn_moves(u, u.pos).max(u.max_moves).max(1);
+        let mut advances: Vec<Hex> = u
+            .pos
+            .within_iter(max_r)
+            .filter(|&h| h != u.pos && h.distance(goal) < cur_dist && step_ok(h))
+            .collect();
+        advances.sort_by_key(|&h| (h.distance(goal), self.exposure_at(h), h));
+        if let Some(step) = advances.into_iter().next() {
+            return Some(step);
+        }
+
+        if is_relief && cur_dist <= 2 && step_ok(u.pos) {
+            return Some(u.pos);
+        }
+        None
+    }
+
     /// True if we already have an active `Campaign` plan or active city siege against `enemy_team`.
     /// Probe A caught self-siege interference (`-435 dCDmg`) when marginal pins pulled trailing
     /// units off our own siege of `enemy_team`.
-    fn has_active_campaign_against(&self, enemy_team: TeamId) -> bool {
+    pub(crate) fn has_active_campaign_against(&self, enemy_team: TeamId) -> bool {
         let plan_campaign = matches!(
             self.campaigns.plan.active.as_ref().map(|p| &p.kind),
             Some(PlanKind::Campaign { against, .. }) if *against == enemy_team
@@ -168,7 +904,7 @@ impl Planner<'_> {
 
     /// Visible front hexes of `ally_team` currently threatened by `e_team` in our legal `PlayerView`
     /// (shared Alliance vision only).
-    fn ally_visible_fronts(&self, ally_team: TeamId, e_team: TeamId) -> Vec<Hex> {
+    pub(crate) fn ally_visible_fronts(&self, ally_team: TeamId, e_team: TeamId) -> Vec<Hex> {
         let v = self.view();
         let e_combat: Vec<Hex> = self
             .ctx
@@ -201,15 +937,17 @@ impl Planner<'_> {
         fronts
     }
 
-    /// Own cities currently needing defense (`threat > local_defense` or damaged under threat).
+    /// Own cities currently needing defense (`threat > local_defense` or damaged under threat),
+    /// ignoring harmless lone-barbarian-only threat that cannot damage a healthy city.
     fn allied_pin_home_danger_cities(&self) -> Vec<Hex> {
         self.ctx
             .own_cities
             .iter()
             .enumerate()
             .filter(|&(i, c)| {
-                self.ctx.threat[i] > self.local_defense(c)
-                    || (c.hp < c.max_hp && self.ctx.threat[i] > 0)
+                let real_threat = (self.ctx.threat[i] - self.ctx.barbarian_threat[i]).max(0)
+                    + self.ctx.raid_threat(c);
+                real_threat > self.local_defense(c) || (c.hp < c.max_hp && real_threat > 0)
             })
             .map(|(_, c)| c.pos)
             .collect()
@@ -238,7 +976,7 @@ impl Planner<'_> {
     }
 
     /// Visible hostile non-barbarian combat units within 3 hexes of `pos`.
-    fn enemy_guards_near(&self, pos: Hex) -> usize {
+    pub(crate) fn enemy_guards_near(&self, pos: Hex) -> usize {
         self.ctx
             .threat_units
             .iter()
@@ -768,12 +1506,23 @@ impl Planner<'_> {
     /// - `exposure_at(step) * 2 < u.hp` and `max_city_damage_at(u, step) * 2 < u.hp`
     /// - legal retreat step from `step` whenever `exposure_at(step) > 0`
     /// - local force parity (`ours_near >= enemy_guards_near`) OR safe ranged standoff tile.
-    fn is_pin_step_safe(
+    pub(crate) fn is_pin_step_safe(
         &self,
         u: &UnitView,
         step: Hex,
         target_hex: Hex,
         squad_steps: &[(UnitId, Hex)],
+    ) -> bool {
+        self.is_pin_step_safe_with_ally(u, step, target_hex, squad_steps, None)
+    }
+
+    fn is_pin_step_safe_with_ally(
+        &self,
+        u: &UnitView,
+        step: Hex,
+        target_hex: Hex,
+        squad_steps: &[(UnitId, Hex)],
+        ally: Option<TeamId>,
     ) -> bool {
         let exp = self.exposure_at(step);
         if exp * 2 >= u.hp {
@@ -799,7 +1548,22 @@ impl Planner<'_> {
         }
         let enemy_near = self.enemy_guards_near(step);
         if enemy_near > 0 {
-            let ours_near = self.ours_near_with_squad(step, u.id, step, squad_steps);
+            let mut ours_near = self.ours_near_with_squad(step, u.id, step, squad_steps);
+            if let Some(ally_team) = ally {
+                // On direct relief overlapping the threatened allied front, count visible allied
+                // combat units fighting within 3 hexes of `step` toward local force parity.
+                ours_near += v
+                    .units
+                    .iter()
+                    .filter(|au| {
+                        au.military
+                            && au.kind != UnitKind::Scout
+                            && !data::is_aircraft(au.kind)
+                            && v.team_of(au.owner) == ally_team
+                            && au.pos.distance(step) <= 3
+                    })
+                    .count();
+            }
             let safe_ranged_standoff = u.ranged > 0 && !self.enemy_melee_threatens(step);
             if ours_near < enemy_near && !safe_ranged_standoff {
                 return false;
@@ -1745,6 +2509,416 @@ mod tests {
                 && moved_to(&p_rng.orders, UnitId(11)).is_some(),
             "2 Archers on safe ranged standoff tiles must advance: {:?}",
             p_rng.orders
+        );
+    }
+
+    // -----------------------------------------------------------------------
+    // R5 Lane 2 Mutation Family 1 & 2 tests
+    // -----------------------------------------------------------------------
+
+    /// Mutation Family 1: direct allied relief runs ahead of discretionary resource raids, does
+    /// NOT require a 4-hex distinct flank (overlaps the threatened allied city directly), and is
+    /// NOT canceled by an active `Peace` plan.
+    #[test]
+    fn r5_mut1_relief_runs_before_raids_overlaps_front_and_survives_peace_plan() {
+        // Ally A's city at off(4, 4) is threatened by E's Spearman at off(6, 4).
+        // Our two free healthy units (Archer + Spearman) stand at off(5, 8) and off(7, 8)
+        // (distance 4 from off(6, 4), with disjoint advance corridors), while an unguarded enemy
+        // Iron Mine sits right next to UnitId(11) at off(8, 8) (tempting `raid_enemy_resources`).
+        let mut vb = allied_flank_view()
+            .unit(10, B_ME, UnitKind::Archer, off(5, 8))
+            .unit(11, B_ME, UnitKind::Spearman, off(7, 8));
+        // Move Ally A's city to off(4, 4) and E's Spearman to off(6, 4); remove far flank city so
+        // only direct relief (overlapping Ally A's front < 4 hexes away) exists.
+        vb.view.cities.retain(|c| c.id != CityId(3));
+        vb.view
+            .cities
+            .iter_mut()
+            .find(|c| c.owner == A_ALLY)
+            .unwrap()
+            .pos = off(4, 4);
+        vb.view
+            .units
+            .iter_mut()
+            .find(|u| u.owner == E_ENEMY)
+            .unwrap()
+            .pos = off(6, 4);
+        let mut view = vb.build();
+        // Add an unguarded enemy Iron Mine right beside our units so `raid_enemy_resources` would
+        // steal them if relief were disabled or placed behind raids.
+        let raid_hex = off(8, 8);
+        let ridx = view.index(raid_hex).unwrap();
+        view.tiles[ridx].owner = Some(E_ENEMY);
+        view.tiles[ridx].resource = Some(Resource::Iron);
+        view.tiles[ridx].improvement = Some(TileImprovement {
+            fertilizer_food: 0,
+            kind: ImprovementKind::Mine,
+            upgraded: false,
+            railways: false,
+            pillaged: false,
+        });
+
+        let mut p = crate::fixture::planner(&view, 7);
+        p.difficulty = AiDifficulty::Normal;
+        p.decisions.allied_pinning = 3;
+        // Set an active `Peace` plan against E — relief must NOT be canceled by a Peace plan.
+        p.campaigns.plan.active = Some(Plan {
+            kind: PlanKind::Peace { with: TeamId(2) },
+            start_turn: 1,
+            review_turn: 10,
+            reserve: 0,
+            value: 50,
+            terms: Vec::new(),
+            breach: false,
+            misses: 0,
+        });
+        let alloc_before = p.allocation.clone();
+        p.plan_military();
+
+        let m10 = moved_to(&p.orders, UnitId(10));
+        let m11 = moved_to(&p.orders, UnitId(11));
+        assert!(
+            m10.is_some() && m11.is_some(),
+            "both relief units must execute under a Peace plan: {:?}",
+            p.orders
+        );
+        // Neither unit may be stolen by the adjacent discretionary raid tile at off(8, 8).
+        assert_ne!(
+            m10,
+            Some(raid_hex),
+            "relief must run ahead of discretionary raids"
+        );
+        assert_ne!(
+            m11,
+            Some(raid_hex),
+            "relief must run ahead of discretionary raids"
+        );
+        // Both must advance closer to the threatened allied front (off(6, 4)) — overlapping < 4 hexes.
+        assert!(
+            m10.unwrap().distance(off(6, 4)) < off(5, 8).distance(off(6, 4))
+                && m11.unwrap().distance(off(6, 4)) < off(7, 8).distance(off(6, 4)),
+            "relief pair must advance toward threatened allied front (overlapping <4 hexes): m10={m10:?} m11={m11:?}"
+        );
+        // Persisted OperationAllocation must stay untouched by temporary allied relief.
+        assert_eq!(p.allocation, alloc_before);
+
+        // Easy difficulty (non-Normal) must NOT run Normal-only relief.
+        let mut p_easy = crate::fixture::planner(&view, 7);
+        p_easy.difficulty = AiDifficulty::Easy;
+        p_easy.decisions.allied_pinning = 3;
+        let army_easy = p_easy.ctx.own_units.clone();
+        p_easy.allied_relief_dispatch(&army_easy);
+        assert!(
+            p_easy.orders.is_empty(),
+            "Easy must not run Normal-only relief"
+        );
+    }
+
+    /// Mutation Family 2: pure read-only `allocation.rs` ownership exclusions (occupation_lock,
+    /// protected_units, settler_escorts, last_garrison / InOwnCity, op_roster, siege_committed),
+    /// strict half-HP exposure/city-fire inequality (`* 2 == hp` rejected), retreat requirement,
+    /// and atomic pair commit (no partial dispatch when partner #2 fails preflight).
+    #[test]
+    fn r5_mut2_ownership_exclusions_half_hp_equality_and_no_partial_dispatch() {
+        use crate::allocation::AidExclusion;
+        let vb = allied_flank_view()
+            .unit(10, B_ME, UnitKind::Spearman, off(5, 6))
+            .unit(11, B_ME, UnitKind::Spearman, off(6, 6))
+            .unit(12, B_ME, UnitKind::Spearman, off(7, 6))
+            .unit(13, B_ME, UnitKind::Spearman, off(8, 12)) // in own city at off(8, 12)
+            .unit(14, B_ME, UnitKind::Spearman, off(9, 6))
+            .unit(15, B_ME, UnitKind::Spearman, off(10, 6))
+            .unit(20, B_ME, UnitKind::Settler, off(7, 7));
+        let mut view = vb.build();
+        // Set occupation_lock on unit 10.
+        view.units
+            .iter_mut()
+            .find(|u| u.id == UnitId(10))
+            .unwrap()
+            .occupation_lock = Some(E_ENEMY);
+
+        let mut p = crate::fixture::planner(&view, 7);
+        p.difficulty = AiDifficulty::Normal;
+        p.allocation.protected_units.insert(UnitId(11));
+        p.campaigns.settler_escorts.insert(UnitId(20), UnitId(12));
+        p.campaigns.active = Some(Campaign {
+            target: CityId(3),
+            target_owner: Some(E_ENEMY),
+            committed: vec![UnitId(14)],
+            start_turn: 1,
+            deadline: Some(20),
+            expected_value: 100,
+            target_was_unwalled: true,
+        });
+        let alloc_snapshot = p.allocation.clone();
+        let find_u = |id: u32| -> &legatum_core::view::UnitView {
+            p.ctx.own_units.iter().find(|u| u.id == UnitId(id)).unwrap()
+        };
+        assert_eq!(
+            p.aid_unit_exclusion(find_u(10)),
+            Some(AidExclusion::OccupationLock)
+        );
+        assert_eq!(
+            p.aid_unit_exclusion(find_u(11)),
+            Some(AidExclusion::ProtectedByAllocation)
+        );
+        assert_eq!(
+            p.aid_unit_exclusion(find_u(12)),
+            Some(AidExclusion::SettlerEscort)
+        );
+        assert_eq!(
+            p.aid_unit_exclusion(find_u(13)),
+            Some(AidExclusion::InOwnCity)
+        );
+        assert_eq!(
+            p.aid_unit_exclusion(find_u(14)),
+            Some(AidExclusion::ActiveSiegeRoster)
+        );
+        assert_eq!(p.aid_unit_exclusion(find_u(15)), None);
+        assert_eq!(
+            p.allocation, alloc_snapshot,
+            "aid check must be strictly read-only"
+        );
+
+        // Strict half-HP equality check: if exposure * 2 == hp, `is_pin_step_safe` MUST reject.
+        let mut eq_view = allied_flank_view()
+            .unit(10, B_ME, UnitKind::Spearman, off(5, 5))
+            .unit(11, B_ME, UnitKind::Spearman, off(6, 5))
+            .unit(102, E_ENEMY, UnitKind::Archer, off(5, 2))
+            .build();
+        let mut p_probe = crate::fixture::planner(&eq_view, 7);
+        p_probe.difficulty = AiDifficulty::Normal;
+        let step_hex = off(5, 4);
+        let exp = p_probe.exposure_at(step_hex);
+        assert!(
+            exp > 0,
+            "precondition: Archer at off(5,2) must expose off(5,4)"
+        );
+        eq_view
+            .units
+            .iter_mut()
+            .find(|u| u.id == UnitId(10))
+            .unwrap()
+            .hp = exp * 2;
+        let mut p_eq = crate::fixture::planner(&eq_view, 7);
+        p_eq.difficulty = AiDifficulty::Normal;
+        let u10 = p_eq
+            .ctx
+            .own_units
+            .iter()
+            .find(|u| u.id == UnitId(10))
+            .unwrap();
+        assert!(
+            !p_eq.is_pin_step_safe(u10, step_hex, off(5, 2), &[]),
+            "exact half-HP exposure (exp*2 == hp) must be rejected"
+        );
+
+        // Atomic pair commit (no partial dispatch): unit 10 (100 HP) has a safe advance step,
+        // while unit 11 (62 HP >= MARCH_MIN_HP) IS reachable and passes `gather_relief_goals`
+        // (`dists.len() == 2`), entering `preflight_relief_pair`, where every advance hex for
+        // unit 11 has enemy Archer exposure `exp * 2 >= 62` so unit 11 fails safety -> NEITHER
+        // unit may be dispatched!
+        let mut box_vb = allied_flank_view()
+            .unit(10, B_ME, UnitKind::Spearman, off(2, 6))
+            .unit(11, B_ME, UnitKind::Spearman, off(9, 7))
+            .unit(103, E_ENEMY, UnitKind::Archer, off(7, 6))
+            .unit(104, E_ENEMY, UnitKind::Archer, off(8, 6))
+            .unit(105, E_ENEMY, UnitKind::Archer, off(7, 7));
+        box_vb.view.cities.retain(|c| c.id != CityId(3));
+        box_vb
+            .view
+            .cities
+            .iter_mut()
+            .find(|c| c.owner == A_ALLY)
+            .unwrap()
+            .pos = off(4, 3);
+        box_vb
+            .view
+            .units
+            .iter_mut()
+            .find(|u| u.owner == E_ENEMY && u.id == UnitId(100))
+            .unwrap()
+            .pos = off(5, 3);
+        let mut box_view = box_vb.build();
+        box_view
+            .units
+            .iter_mut()
+            .find(|u| u.id == UnitId(11))
+            .unwrap()
+            .hp = 62;
+        let mut p_box = crate::fixture::planner(&box_view, 7);
+        p_box.difficulty = AiDifficulty::Normal;
+        p_box.decisions.allied_pinning = 3;
+        let army_box = p_box.ctx.own_units.clone();
+        let avail_box = p_box.aid_available_units(&army_box, false);
+        assert_eq!(
+            avail_box.len(),
+            2,
+            "precondition: both units must pass aid_available_units"
+        );
+        let obj_box = p_box
+            .allied_aid_objective_for(&avail_box)
+            .expect("precondition: allied aid objective must exist");
+        let goals_box = p_box.gather_relief_goals(
+            obj_box.enemy,
+            obj_box.anchor,
+            true,
+            true,
+            &avail_box,
+            super::PIN_MIN_UNITS,
+        );
+        assert!(
+            !goals_box.is_empty(),
+            "precondition: reachable pair must pass gather_relief_goals and enter preflight_relief_pair"
+        );
+        let u10_box = avail_box
+            .iter()
+            .copied()
+            .find(|u| u.id == UnitId(10))
+            .unwrap();
+        let empty_res = std::collections::BTreeSet::new();
+        assert!(
+            goals_box.iter().any(|&g| {
+                p_box
+                    .pick_relief_step(u10_box, g, true, Some(obj_box.ally), &empty_res, &[])
+                    .is_some()
+            }),
+            "precondition: unit 10 alone must have a valid relief step so partial dispatch would fire"
+        );
+        p_box.allied_relief_dispatch(&army_box);
+        assert!(
+            p_box.orders.is_empty(),
+            "when unit 2 fails preflight safety, unit 1 must NOT be partially dispatched: {:?}",
+            p_box.orders
+        );
+    }
+
+    /// Mutation #9 (`plan.rs:5646`) & Mutation #10 (`military.rs:326`):
+    /// - `allied_aid_objective_for` excludes a shared enemy when we already have an active
+    ///   `PlanKind::Campaign` against that same enemy.
+    /// - In `plan_military()`, early `allied_relief_dispatch` runs ahead of an unfunded neutral
+    ///   `conquest_city()` muster when no routed `Campaign`, active siege, `Contain`, or Sparta
+    ///   priority march owns the campaign slot.
+    #[test]
+    fn r5_mut9_mut10_same_enemy_campaign_exclusion_and_early_relief_before_neutral_muster() {
+        // 1. Mutation #9: active Campaign against E_ENEMY excludes E_ENEMY from allied aid.
+        let view_excl = allied_flank_view()
+            .unit(10, B_ME, UnitKind::Archer, off(5, 8))
+            .unit(11, B_ME, UnitKind::Spearman, off(7, 8))
+            .build();
+        let mut p_free = crate::fixture::planner(&view_excl, 7);
+        p_free.difficulty = AiDifficulty::Normal;
+        let army_free = p_free.ctx.own_units.clone();
+        let avail_free = p_free.aid_available_units(&army_free, false);
+        assert!(
+            p_free.allied_aid_objective_for(&avail_free).is_some(),
+            "precondition: without same-enemy Campaign, allied aid objective exists"
+        );
+
+        let mut p_camp = crate::fixture::planner(&view_excl, 7);
+        p_camp.difficulty = AiDifficulty::Normal;
+        p_camp.campaigns.plan.active = Some(Plan {
+            kind: PlanKind::Campaign {
+                against: TeamId(2),
+                target: CityId(3),
+            },
+            start_turn: 1,
+            review_turn: 10,
+            reserve: 0,
+            value: 500,
+            terms: Vec::new(),
+            breach: false,
+            misses: 0,
+        });
+        let army_camp = p_camp.ctx.own_units.clone();
+        let avail_camp = p_camp.aid_available_units(&army_camp, false);
+        assert!(
+            p_camp.allied_aid_objective_for(&avail_camp).is_none(),
+            "active Campaign against the same enemy must exclude it from allied_aid_objective_for"
+        );
+
+        // 2. Mutation #10: unfunded neutral `conquest_city()` muster (PlayerId(3) / TeamId(3) at
+        //    off(12, 10)) vs threatened allied city to the north (off(4, 4), E_ENEMY at off(6, 4)).
+        //    With early relief at `military.rs:326`, our two free units march north toward E_ENEMY
+        //    instead of letting `campaign(&army)` pull them southeast toward `conquest_city()`.
+        let mut vb = allied_flank_view()
+            .city(4, B_ME, off(2, 12), 4)
+            .unit(10, B_ME, UnitKind::Archer, off(5, 8))
+            .unit(11, B_ME, UnitKind::Spearman, off(7, 8));
+        vb.view.cities.retain(|c| c.id != CityId(3));
+        for t in &mut vb.view.tiles {
+            if t.owner == Some(E_ENEMY) {
+                t.owner = None;
+            }
+        }
+        vb.view.players[3].team = TeamId(3);
+        vb.view.diplomacy.relations.push(Relation {
+            a: TeamId(0),
+            b: TeamId(3),
+            state: RelationState::Peace,
+            effective_turn: 1,
+            guarantee_until: 0,
+            version: 1,
+            security: None,
+            war_id: None,
+            declarers: Vec::new(),
+        });
+        vb.view
+            .cities
+            .iter_mut()
+            .find(|c| c.owner == A_ALLY)
+            .unwrap()
+            .pos = off(4, 4);
+        vb.view
+            .units
+            .iter_mut()
+            .find(|u| u.owner == E_ENEMY)
+            .unwrap()
+            .pos = off(6, 4);
+        let mut view = vb.city(5, PlayerId(3), off(12, 10), 2).build();
+        view.diplomacy
+            .actions
+            .push(legatum_core::diplomacy::DiplomaticAction {
+                order: Order::DeclareWar {
+                    against: TeamId(3),
+                    breach: false,
+                },
+                effective_turn: 20,
+                cost: 0,
+                upkeep: 0,
+                blocked_reason: None,
+                betrayal: false,
+                betrayed_teams: Vec::new(),
+                new_wars: Vec::new(),
+                calls: Vec::new(),
+                also_agree: Vec::new(),
+            });
+
+        let mut p = crate::fixture::planner(&view, 7);
+        p.difficulty = AiDifficulty::Normal;
+        p.decisions.allied_pinning = 3;
+        p.campaigns.plan.active = Some(Plan {
+            kind: PlanKind::Economy,
+            start_turn: 1,
+            review_turn: 10,
+            reserve: 0,
+            value: 0,
+            terms: Vec::new(),
+            breach: false,
+            misses: 0,
+        });
+        let cc = p
+            .conquest_city()
+            .expect("precondition: unfunded neutral conquest_city() must be nominated");
+        assert_eq!(cc.id, CityId(5));
+        p.plan_military();
+
+        let m10 = moved_to(&p.orders, UnitId(10)).expect("unit 10 must move");
+        let m11 = moved_to(&p.orders, UnitId(11)).expect("unit 11 must move");
+        assert!(
+            m10.distance(off(6, 4)) < off(5, 8).distance(off(6, 4))
+                && m11.distance(off(6, 4)) < off(7, 8).distance(off(6, 4)),
+            "early allied relief must run before unfunded neutral conquest muster: m10={m10:?} m11={m11:?}"
         );
     }
 }

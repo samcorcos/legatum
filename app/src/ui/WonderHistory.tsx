@@ -6,10 +6,26 @@ import './wonderHistory.css';
 /** One history article: what it was, `children` for what it does in the game, then its sources. */
 export function HistoryArticle({ article, icon, heading = true, children }: { article: HistoryReading; icon?: ReactNode; heading?: boolean; children?: ReactNode }) {
   return <section className="wonder-history" aria-label={article.title.startsWith('History of ') ? article.title : `History of ${article.title}`}>
-    {heading && <h3>{icon}{article.title}</h3>}
+    {heading && <h3 tabIndex={-1}>{icon}{article.title}</h3>}
     <p className="wonder-history-place">{article.place} · {article.period}</p>
     <p>{article.summary}</p>
     {children}
+    {heading && (article.more || article.related) && <div data-history-extra>
+      {article.more && <details>
+        <summary>Read more</summary>
+        {article.more.map((paragraph) => <p key={paragraph}>{paragraph}</p>)}
+      </details>}
+      {article.related && <div className="history-related">
+        <span>See also</span>
+        {article.related.map((title) => <button key={title} className="ask-link" onClick={({ currentTarget }) => {
+          const page = currentTarget.closest('.guide-page');
+          const source = currentTarget.closest('section')?.querySelector('h3');
+          useGuide.getState().show('history', title, page && source ? {
+            heading: article.title, offset: source.getBoundingClientRect().top - page.getBoundingClientRect().top,
+          } : undefined);
+        }}>{title}</button>)}
+      </div>}
+    </div>}
     <details data-wonder-history>
       <summary>Historical sources</summary>
       <ul>{article.sources.map(source => <li key={source.url}><a href={source.url} target="_blank" rel="noreferrer">{source.label}</a></li>)}</ul>
