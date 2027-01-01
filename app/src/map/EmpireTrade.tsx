@@ -7,9 +7,9 @@ import { FOOD_DEAL_TURNS, freeGpt, GPT_DEAL_TURNS, MAX_DEAL_FOOD, MAX_DEAL_RESOU
 import { queueDiplomacy, sameDiplomaticAction, withoutOrdersTo } from '../diplomacy';
 import { empireTitle } from '../empires';
 import { goldNextTurn, materialRow, uncounted } from '../empireOverview';
-import { freeNow, handOrder, hasMarket, marketPrice, MOST_A_TURN, offered, sellAbove, withoutHandOrder } from '../market';
+import { freeNow, hasMarket, isHandOrder, marketPrice, MOST_A_TURN, offered, sellAbove, withoutHandOrder } from '../market';
 import { ASKING_FOR_PRICE, buildResourceTradeRows, knownResourceDeposits, nearestTeamCityHex, tradeStep, tradeTerms, type PaymentMode, type ResourceTradeRow, type TradeItem } from '../quickTrade';
-import { acceptedOrders, refusalOf } from '../orders';
+import { acceptedOrders, heldOrder, orderTitle, refusalOf } from '../orders';
 import { pluralName, verbFor } from '../plural';
 import { YIELD_COLORS } from '../theme';
 import { withThe } from '../resources';
@@ -31,7 +31,7 @@ import { Tip } from '../ui/Tip';
 import { TradeIcon } from '../ui/TradeIcon';
 import { handText, LOT, lotPrice, requestKey, Standing, Trade, wholeNumber, type Side } from '../ui/WorldMarket';
 import { loadedWasmModule, loadWasmModule } from '../wasmClient';
-import { imposedPeace, metEmpires, offerAtRisk, orderTitle, runningWith, sureTrades, tradedKinds, tradesFood, turnsLeft, waitingTrades, type WaitingTrade } from './empireDeals';
+import { imposedPeace, metEmpires, offerAtRisk, runningWith, sureTrades, tradedKinds, tradesFood, turnsLeft, waitingTrades, type WaitingTrade } from './empireDeals';
 import { showEmpire } from './empireOpen';
 import './empireDeals.css';
 
@@ -88,16 +88,16 @@ function Goods({ view, orders, errors, readOnly, kinds, back }: Turn & { kinds: 
       {kinds.filter((k) => !k.blocked).map(({ kind }) => {
         const row = view.market?.find((m) => m.kind === kind);
         const m = view.stockpiles?.some((s) => s.kind === kind) ? materialRow(view, orders, errors, kind) : { next: 0 };
-        const lacks = readOnly ? [] : shortFor(view, orders, errors, kind), order = handOrder(orders, kind), above = row ? sellAbove(row, live) : null, offer = best.get(kind);
+        const lacks = readOnly ? [] : shortFor(view, orders, errors, kind), hand = heldOrder(orders, errors, isHandOrder(kind)), above = row ? sellAbove(row, live) : null, offer = best.get(kind);
         const notes = [
           ...lacks.slice(0, 1).map((l) => ({ text: `${l.what.split(':')[0]} needs ${l.short} more`, tone: 'bad' })),
-          ...(order ? [{ text: handText(order, refusalOf(orders, errors, order)), tone: refusalOf(orders, errors, order) ? 'bad' : '' }] : []),
+          ...(hand ? [{ text: handText(hand.order, hand.refused), tone: hand.refused ? 'bad' : '' }] : []),
           ...(above !== null ? [{ text: `Sells above ${thousands(above)}`, tone: '' }] : []),
-          ...(offer && !order ? [{ text: `${offer.name} ${verbFor(offer.name, 'pay')} ${thousands(offer.gold)} Gold for ${LOT}`, tone: 'good' }] : []),
+          ...(offer && !hand ? [{ text: `${offer.name} ${verbFor(offer.name, 'pay')} ${thousands(offer.gold)} Gold for ${LOT}`, tone: 'good' }] : []),
         ];
         // For somebody who only watches, a page that says nothing more is no page.
-        const more = !readOnly || !!order || above !== null || knownResourceDeposits(view, kind).length > 0, name = <><SupplyIcon resource={kind} size={16} />{kind}</>;
-        return <tbody key={kind} data-good={kind} data-testid={`trade-good-${kind}`} className={more ? undefined : 'plain'} onClick={!more ? undefined : () => open(kind, offer && !order ? { amount: LOT } : above !== null && !order ? {} : undefined)}>
+        const more = !readOnly || !!hand || above !== null || knownResourceDeposits(view, kind).length > 0, name = <><SupplyIcon resource={kind} size={16} />{kind}</>;
+        return <tbody key={kind} data-good={kind} data-testid={`trade-good-${kind}`} className={more ? undefined : 'plain'} onClick={!more ? undefined : () => open(kind, offer && !hand ? { amount: LOT } : above !== null && !hand ? {} : undefined)}>
           <tr><th scope="row">{more ? <button type="button">{name}</button> : <span>{name}</span>}</th>
             <td>{thousands(freeNow(view, orders, errors, kind))}</td><td><b>{thousands(m.next)}</b></td>{market && row && <><td>{lotPrice(row, 'buy')}</td><td>{lotPrice(row, 'sell')}</td></>}<td className="ed-go" aria-hidden="true">{more && '›'}</td></tr>
           {notes.length > 0 && <tr className="ed-notes"><td colSpan={6}>{notes.map((n) => <span key={n.text} className={n.tone}><Amounts text={n.text} /></span>)}</td></tr>}
@@ -139,7 +139,7 @@ function ThisTurn({ view, orders, errors, readOnly }: Turn) {
   const sure = sureTrades(view, orders, errors), waiting = waitingTrades(view, orders, errors), imposed = imposedPeace(view, orders, errors);
   const offer = (t: WaitingTrade) => {
     const withdraw = t.proposal === undefined ? undefined : view.diplomacy.actions.find((a) => a.order.type === 'WithdrawProposal' && a.order.proposal === t.proposal)?.order;
-    const queued = withdraw && orders.find((o) => sameDiplomaticAction(o, withdraw)), leaving = !!queued, them = withThe(empireTitle(view, t.team)), why = t.refused ?? refusalOf(orders, errors, queued);
+    const queued = withdraw && heldOrder(orders, errors, (o) => sameDiplomaticAction(o, withdraw)), leaving = !!queued, them = withThe(empireTitle(view, t.team)), why = t.refused ?? queued?.refused;
     const act = (name: string, label: string, change: (all: Order[]) => Order[]) => <button type="button" className="link" aria-label={label} onClick={() => edit(change)}>{name}</button>;
     return <li key={t.key} className={`ed-offer${why ? ' refused' : ''}`}>
       <span className="ed-offer-top"><EmpireMark view={view} team={t.team} size={18} /><b>{t.title}</b>
@@ -202,9 +202,9 @@ function Good({ view, orders, errors, readOnly, good, side: side0, amount: amoun
   const deal = { view, orders, errors, good, side: now.side, amount: now.amount };
   // With no market to beat, the list below already has the best first.
   const lump = useEmpirePrices(deal, 'lump', trades), best = trades && row ? bestRow(lump, deal) : null;
-  const live = acceptedOrders(orders, errors), hand = row && handOrder(orders, row.kind), above = row ? sellAbove(row, live) : null;
+  const live = acceptedOrders(orders, errors), hand = row && heldOrder(orders, errors, isHandOrder(row.kind)), above = row ? sellAbove(row, live) : null;
   // A purchase that was refused takes no Gold.
-  const fails = !!hand && !!refusalOf(orders, errors, hand) && hand.amount === now.amount;
+  const fails = !!hand?.refused && hand.order.type === 'MarketBuy' && hand.order.amount === now.amount;
   // The whole price of what the form or the order buys, in place of the order it changes. Said once on the page, by the first price it is true of.
   const bestRisk = best && riskOf(deal, best.row), risk = bestRisk || readOnly || !row || fails || now.side !== 'buy' ? null : offerAtRisk(view, withoutHandOrder(live, row.kind), marketGold(deal) ?? 0, true);
   return <>

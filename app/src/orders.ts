@@ -246,11 +246,22 @@ export function effectiveResearchQueue(orders: Order[], research: ResearchView):
   return pendingResearchQueue(orders) ?? (research.queue?.length ? research.queue : research.current ? [research.current] : []);
 }
 
-/** The orders the core accepted: `errors` names the refused ones by their place in the list. */
+// A refused order stays in the list, so the list answers two questions. Ask each in its own way (#4798):
+// - What will happen, so what is spent, promised or planned: `acceptedOrders`.
+// - What holds this place, so what a new order replaces and Cancel takes back: `heldOrder`. It says with the order whether it was refused.
+
+/** What will happen: the orders the core accepted. `errors` names the refused ones by their place in the list. */
 export const acceptedOrders = (orders: readonly Order[], errors: readonly OrderError[] = []): Order[] => orders.filter((_, i) => !errors.some((e) => e.index === i));
 /** Why `order`, one of `orders`, is refused; undefined when it is not. */
 export const refusalOf = (orders: readonly Order[] | undefined, errors: readonly OrderError[] | undefined, order: Order | undefined): string | undefined =>
   (order && orders ? errors?.find((e) => orders[e.index] === order)?.message : undefined);
+/** What holds a place: the first queued order that `is` the one meant, accepted or not, with the reason if it is refused. */
+export function heldOrder<T extends Order>(orders: readonly Order[] | undefined, errors: readonly OrderError[] | undefined, is: (o: Order) => o is T): { order: T; refused?: string } | undefined;
+export function heldOrder(orders: readonly Order[] | undefined, errors: readonly OrderError[] | undefined, is: (o: Order) => boolean): { order: Order; refused?: string } | undefined;
+export function heldOrder(orders: readonly Order[] | undefined, errors: readonly OrderError[] | undefined, is: (o: Order) => boolean): { order: Order; refused?: string } | undefined {
+  const order = orders?.find(is);
+  return order && { order, refused: refusalOf(orders, errors, order) };
+}
 
 /** Recursive AI is chosen again this turn (core `recursive_ai`). */
 export const pendingRecursiveAi = (orders: readonly Order[]): boolean => orders.some((o) => o.type === 'SetResearch' && o.tech === 'RecursiveAi');
@@ -371,6 +382,9 @@ export function shortRefusal(message: string): string | null {
   const m = /cannot (?:start|produce) ([^:]+): ([^:.]+)/.exec(message);
   return m ? `${m[1]} can't start: ${m[2].trim()}` : null;
 }
+
+/** An order's name without its terms and dates: "Offer Trade to Rome". */
+export const orderTitle = (o: Order, view: PlayerView): string => describeOrder(o, view).split(o.type === 'ProposeSettlement' ? ': ' : ' · ')[0]!;
 
 /** Errors that belong to orders matching `pred`, with the order they refer to. */
 export function errorsWhere(orders: Order[], errors: OrderError[], pred: (o: Order) => boolean): string[] {

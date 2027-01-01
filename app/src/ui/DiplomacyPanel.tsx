@@ -173,7 +173,7 @@ export function DiplomacyPanel() {
             </div>
           </div>}
           <DiplomaticReplies view={view} />
-          {desk.errors.map((e, i) => <p className="order-error" key={i}>{e}</p>)}
+          {desk.errors.map((e, i) => <p className="order-error" key={i}>{e.text}</p>)}
         </div>
       </div>}
     </div>

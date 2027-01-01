@@ -24,8 +24,9 @@ export const tradeQuote = (row: Pick<MarketView, 'kind' | 'q'>, amount: number):
   clientCall<TradeQuote>({}, { m: 'market', ask: 'trade', kind: row.kind, q: row.q, amount });
 
 export type HandOrder = Extract<Order, { type: 'MarketBuy' | 'MarketSell' }>;
-export const handOrder = (orders: readonly Order[], kind: SupplyKind): HandOrder | undefined =>
-  orders.find((o): o is HandOrder => (o.type === 'MarketBuy' || o.type === 'MarketSell') && o.kind === kind);
+/** For `heldOrder`: an order by hand for `kind`. */
+export const isHandOrder = (kind: SupplyKind) => (o: Order): o is HandOrder => (o.type === 'MarketBuy' || o.type === 'MarketSell') && o.kind === kind;
+export const handOrder = (orders: readonly Order[], kind: SupplyKind): HandOrder | undefined => orders.find(isHandOrder(kind));
 export const withoutHandOrder = (orders: readonly Order[], kind: SupplyKind): Order[] =>
   orders.filter((o) => !((o.type === 'MarketBuy' || o.type === 'MarketSell') && o.kind === kind));
 /** One order by hand per material: a new one replaces it. */

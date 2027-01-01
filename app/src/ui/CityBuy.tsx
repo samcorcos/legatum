@@ -6,6 +6,7 @@
 import { useLayoutEffect, useRef } from 'react';
 import { possessiveName } from '../plural';
 import { useGame } from '../store';
+import { refusalLine } from '../orders';
 import { thousands } from '../score';
 import type { CityView, Order, PlayerView } from '../types';
 import { empireOfPlayer } from '../empires';
@@ -55,12 +56,13 @@ export function CityBuy({ view, city }: { view: PlayerView; city: CityView }) {
       {choice.reason && !choice.queued && <p className="city-buy-why" role="note" data-testid="buy-city-why">{choice.reason}.</p>}
       <div ref={button} className="foreign-city-buttons">
         <button className={`btn${choice.reason || choice.queued || quiet ? '' : ' primary'}`} data-testid="buy-city-offer"
-          aria-pressed={choice.queued} disabled={!!choice.reason && !choice.queued} onClick={choice.queued ? undo : buyNow}>
-          {choice.queued ? <><Icon name="ui-check" size={13} className="ui-mark" label="Queued" /> {label}</> : label}
+          aria-pressed={choice.queued && !choice.refused} disabled={!!choice.refused || (!!choice.reason && !choice.queued)} onClick={choice.queued ? undo : buyNow}>
+          {choice.queued && !choice.refused ? <><Icon name="ui-check" size={13} className="ui-mark" label="Queued" /> {label}</> : label}
         </button>
       </div>
-      {choice.queued && <p className="city-buy-queued" data-testid="buy-city-queued">Queued: {city.name} becomes yours when the turn ends. <button className="link" onClick={undo}>Undo</button></p>}
-      {!choice.reason && <p className="city-buy-rule">The Gold goes to {owner}. Each city you buy raises future prices by {PRIOR_PURCHASE_PERCENT}%.</p>}
+      {choice.refused && <p className="city-buy-refused" role="alert" data-testid="buy-city-refused"><Icon name="ui-alert" size={13} className="ui-mark" /> Can’t buy {city.name}. <Amounts text={refusalLine(choice.refused)} /> <button className="link" onClick={undo}>Undo</button></p>}
+      {choice.queued && !choice.refused && <p className="city-buy-queued" data-testid="buy-city-queued">Queued: {city.name} becomes yours when the turn ends. <button className="link" onClick={undo}>Undo</button></p>}
+      {!choice.reason && !choice.refused && <p className="city-buy-rule">The Gold goes to {owner}. Each city you buy raises future prices by {PRIOR_PURCHASE_PERCENT}%.</p>}
     </section>;
   }
   // The owner's own city that a Byzantium could buy now: its price, and how to raise it.

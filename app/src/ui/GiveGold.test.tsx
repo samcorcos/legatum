@@ -57,6 +57,15 @@ it('gives Gold to a teammate only, named as the empire rows name it, with the fo
   expect(container.querySelector('[data-testid=give-gold]')).toBeTruthy();
 });
 
+it('says why a gift is refused, and still takes it back', () => {
+  act(() => root.render(<TeamGifts view={view} />));
+  act(() => useGame.setState({ orders: [[{ type: 'GiveGold', to: 1, amount: 50 }]], errors: [[{ index: 0, message: 'you have 20 Gold to give' }]] }));
+  const line = container.querySelector('[data-testid=gift-queued]')!;
+  expect(line.textContent!.replace(/\u00a0/g, ' ').trim()).toBe('Gift: not possible. You have 20 Gold to give. Cancel');
+  act(() => line.querySelector('button')!.click());
+  expect(useGame.getState().orders[0]).toEqual([]);
+});
+
 it('an empty field stays empty and an amount out of range is an alert', () => {
   act(() => root.render(<TeamGifts view={view} />));
   type('');

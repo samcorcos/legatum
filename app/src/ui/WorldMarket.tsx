@@ -1,8 +1,8 @@
 // The world market tab of Diplomacy (#4202, #4641): every material's price on the left, and one ticket on the right to buy
 // or sell the chosen one. The price shown is the price paid, and every order is filled.
 import { useEffect, useState, type ReactNode } from 'react';
-import { freeNow, goldFor, handOrder, MAX_KEPT, MOST_A_TURN, ruleSale, sellAbove, sellable, setHandOrder, setSellAbove, standingQuote, tradeQuote, withoutHandOrder, type HandOrder } from '../market';
-import { acceptedOrders, refusalOf } from '../orders';
+import { freeNow, goldFor, handOrder, isHandOrder, MAX_KEPT, MOST_A_TURN, ruleSale, sellAbove, sellable, setHandOrder, setSellAbove, standingQuote, tradeQuote, withoutHandOrder, type HandOrder } from '../market';
+import { acceptedOrders, heldOrder } from '../orders';
 import { thousands } from '../score';
 import { SMALL_COST } from '../stockpile';
 import { isReadOnlyObserver, useGame } from '../store';
@@ -52,7 +52,7 @@ export function WorldMarket({ view, orders, errors }: { view: PlayerView; orders
           <th scope="row"><span className="market-name"><SupplyIcon resource={row.kind} size={24} />{row.kind}</span></th>
           <td colSpan={3}>{row.blocked}</td>
         </tr>;
-        const order = handOrder(orders, row.kind), refused = refusalOf(orders, errors, order);
+        const hand = heldOrder(orders, errors, isHandOrder(row.kind)), order = hand?.order, refused = hand?.refused;
         const rule = sellAbove(row, live);
         const mark = order ? handText(order, refused) : rule !== null ? `Sells above ${thousands(rule)}` : null;
         return <tr key={row.kind} className={row === chosen ? 'on' : undefined} data-testid={`market-row-${row.kind}`} onClick={() => pick(row.kind)}>
@@ -89,7 +89,7 @@ export function Trade({ view, row, orders, errors, readOnly, side: side0, amount
   /** In the Empire view: an offer that beats the market for this amount, shown before the market's own button, which is then quiet. Null while there is none. */ better?: ReactNode;
 }) {
   const { kind } = row, title = better !== undefined && <h4>World market</h4>;
-  const order = handOrder(orders, kind);
+  const hand = heldOrder(orders, errors, isHandOrder(kind)), order = hand?.order, refusal = hand?.refused;
   const placed: Side | null = !order ? null : order.type === 'MarketSell' ? 'sell' : 'buy';
   // Opened with an amount to trade, or to do the opposite of the order: the form, even over an order.
   const other = !!side0 && !!placed && side0 !== placed;
@@ -97,7 +97,7 @@ export function Trade({ view, row, orders, errors, readOnly, side: side0, amount
   const [side, setSide] = useState<Side>(side0 ?? placed ?? 'buy');
   const [amountText, setAmount] = useState(String(amount0 ?? (other ? 10 : order?.amount ?? 10)));
   const edit = (change: (orders: Order[]) => Order[]) => useGame.getState().editOrders(change);
-  const refusal = refusalOf(orders, errors, order), live = acceptedOrders(orders, errors);
+  const live = acceptedOrders(orders, errors);
   const shown = order && !editing ? order.amount : wholeNumber(amountText) ?? 0, shownSide = order && !editing ? placed! : side;
   useEffect(() => { onDraft?.(shownSide, shown); }, [shownSide, shown]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -182,7 +182,7 @@ export function Standing({ view, row, orders, errors, readOnly }: { view: Player
     const n = wholeNumber(value);
     if (above !== null && n !== null && n <= MAX_KEPT) set(n);
   };
-  const refusal = refusalOf(orders, errors, orders.find((o) => o.type === 'SetSellAbove' && o.kind === kind));
+  const refusal = heldOrder(orders, errors, (o) => o.type === 'SetSellAbove' && o.kind === kind)?.refused;
   const byHand = order?.type === 'MarketSell' ? order.amount : 0;
   const quote = ruleSale(view, orders, errors, row);
   const left = quote ? quote.offered - quote.sold : 0;

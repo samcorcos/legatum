@@ -6,9 +6,9 @@ import { incomingOffers, isOffer, offerLabel, otherTeam, relationWith, treatyLab
 import { imposes, offerAccepted, offersGoods } from '../empireOverview';
 import { empireTitle, isTeamAlive, upkeepWaiver } from '../empires';
 import { concessionTerm } from '../limitedWars';
-import { handOrder, hasMarket, ruleSale, sellAbove, tradeQuote } from '../market';
+import { hasMarket, isHandOrder, ruleSale, sellAbove, tradeQuote } from '../market';
 import { hiddenEmpire, pendingOfferReason } from '../offerStatus';
-import { acceptedOrders, describeOrder, refusalOf } from '../orders';
+import { acceptedOrders, heldOrder, orderTitle, refusalOf } from '../orders';
 import { runningPayments } from '../peacePayments';
 import { counted } from '../plural';
 import { proposeAction, type TradeRow } from '../quickTrade';
@@ -35,9 +35,9 @@ export interface SureTrade { key: string; text: string; note: string; refused?: 
 export function sureTrades(view: PlayerView, orders: readonly Order[], errors: readonly OrderError[]): SureTrade[] {
   const out: SureTrade[] = [], live = acceptedOrders(orders, errors), drop = (o: Order) => (all: Order[]) => all.filter((x) => x !== o);
   for (const row of hasMarket(view) ? view.market! : []) {
-    const order = handOrder(orders, row.kind), sale = ruleSale(view, orders, errors, row);
-    if (order) {
-      const refused = refusalOf(orders, errors, order), quote = tradeQuote(row, order.amount), buying = order.type === 'MarketBuy', gold = quote && (buying ? quote.cost : quote.receipt);
+    const hand = heldOrder(orders, errors, isHandOrder(row.kind)), sale = ruleSale(view, orders, errors, row);
+    if (hand) {
+      const { order, refused } = hand, quote = tradeQuote(row, order.amount), buying = order.type === 'MarketBuy', gold = quote && (buying ? quote.cost : quote.receipt);
       out.push({
         key: row.kind, kind: row.kind, cancel: drop(order), refused,
         text: `${buying ? (refused ? 'Can’t buy' : 'Buying') : refused ? 'Can’t sell' : 'Selling'} ${order.amount} ${row.kind}${gold === null ? '' : ` for ${thousands(gold)} Gold`}`, note: buying ? 'Arrives next turn.' : 'The Gold arrives next turn.',
@@ -63,8 +63,6 @@ const theirTerms = (view: PlayerView, p: PeaceProposal): string => {
   return [(mine ?? '').replace(' if they accept.', '.').replace('You ask them for', 'You get'), peaceTerms(view, p.settlement?.concession)].filter(Boolean).join(' ');
 };
 
-/** An order's name without its terms and dates: "Offer Trade to Rome". */
-export const orderTitle = (o: Order, view: PlayerView): string => describeOrder(o, view).split(o.type === 'ProposeSettlement' ? ': ' : ' · ')[0]!;
 
 export interface WaitingTrade { key: string; team: TeamId; title: string; terms: string; when: string; refused?: string; imposed?: boolean; /** Not sent yet: this takes it back. */ cancel?: (orders: Order[]) => Order[]; /** Sent: its number, to withdraw it. */ proposal?: number }
 

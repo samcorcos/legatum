@@ -76,9 +76,14 @@ it.each([['MarketBuy', 'Can’t buy 10'], ['MarketSell', 'Can’t sell 10']] as 
   // Change and Cancel still act on the refused order.
   click(button('Change'));
   expect(host.querySelector<HTMLInputElement>(`input[aria-label="Iron to ${kind === 'MarketBuy' ? 'buy' : 'sell'}"]`)!.value).toBe('10');
-  act(() => useGame.setState({ orders: [[...orders()]] }));
-  const cancel = button(/^Cancel order/);
-  if (cancel) { click(cancel); expect(orders()).toEqual([rule]); }
+  // Reopened, the market shows the order again.
+  act(() => root.render(null));
+  act(() => root.render(<Screen />));
+  pick('Iron');
+  const cancel = button(/^Cancel order$/);
+  expect(cancel).toBeTruthy();
+  click(cancel!);
+  expect(orders()).toEqual([rule]);
 });
 
 describe('buying', () => {

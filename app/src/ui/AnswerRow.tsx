@@ -4,7 +4,7 @@ import { counterTo, incomingCalls, offerEnding, plannedByTeammate, proposalCount
 import { callHeadline, callOutlook, endingText, offerHeadline, queuedCallText, treatyName } from '../diplomacyTerms';
 import { empireMembers, empireTitle } from '../empires';
 import { demandName, queuedOffer } from '../limitedWars';
-import { refusalOf } from '../orders';
+import { heldOrder } from '../orders';
 import { useGame } from '../store';
 import { playerInk } from '../theme';
 import type { Order, PlayerView } from '../types';
@@ -23,7 +23,7 @@ export function AnswerRow({ id, view, forecastView, orders, current }: {
   const reply = view.diplomacy.actions.find((a) => a.order.type === 'RespondToProposal' && a.order.proposal === id && orders.some((o) => sameDiplomaticAction(o, a.order)))?.order;
   const counter = p && counterTo(view, orders.map((order) => ({ order })), p);
   const queued = reply ?? counter;
-  const errors = useGame((s) => s.errors[s.seat]), refused = !!refusalOf(orders, errors, counter && !reply ? counter : orders.find((o) => !!reply && sameDiplomaticAction(o, reply)));
+  const errors = useGame((s) => s.errors[s.seat]), refused = !!queued && !!heldOrder(orders, errors, (o) => sameDiplomaticAction(o, queued))?.refused;
   const just = useJustQueued(!!queued);
   if (!p && !call) return null;
   const team = call ? call.ally : proposalCounterparty(view, p!, view.team);

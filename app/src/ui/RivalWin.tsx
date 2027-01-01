@@ -5,7 +5,7 @@ import { openDeclareWar, openJoinCoalition, useCoalitionAllies } from '../warPro
 
 export { openDeclareWar, openJoinCoalition, useCoalitionAllies };
 import { queueDiplomacy } from '../diplomacy';
-import { refusalOf } from '../orders';
+import { heldOrder } from '../orders';
 import { headNameIfMet, headNamesIfMet, nameIfMet } from '../empires';
 import { counted } from '../plural';
 import { withThe } from '../resources';
@@ -40,7 +40,7 @@ export function PactBreakdown({ view, pact }: { view: PlayerView; pact: PactView
 /** Whether the Alliance you offer a team this turn is refused. */
 function useFailedOffer() {
   const orders = useGame((s) => s.orders[s.seat]), errors = useGame((s) => s.errors[s.seat]);
-  return (team: number) => !!refusalOf(orders, errors, orders?.find((o) => o.type === 'ProposeTreaty' && o.to === team && o.kind === 'Alliance'));
+  return (team: number) => !!heldOrder(orders, errors, (o) => o.type === 'ProposeTreaty' && o.to === team && o.kind === 'Alliance')?.refused;
 }
 
 /** Show a common waiver once, or put each exception beside its own offer. */

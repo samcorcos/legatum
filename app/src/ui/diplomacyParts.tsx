@@ -2,7 +2,7 @@
 // offers to answer, what stands between you and an empire, and what you can do with it.
 import { useId, useState, type ReactNode, type SyntheticEvent } from 'react';
 import { useGame } from '../store';
-import { acceptedOrders, describeOrder, errorsWhere, refusalOf } from '../orders';
+import { acceptedOrders, describeOrder, orderTitle, refusalOf } from '../orders';
 import { betrayalsBy, blockedByContact, endsCall, endsOffers, incomingCalls, incomingOffers, isOffer, joinLapse, notMetText, offerEnding, offerLabel, otherTeam, proposalCounterparty, queueDiplomacy, relationWith, teamName, treatyLabel, withLocalDiplomacy, withoutOrdersTo, sameDiplomaticAction, willJoin } from '../diplomacy';
 import { activeFoodLines, activeTradeLines, canGiftTo, clampDealGold, clampDealGpt, dealsOn, goldToOffer, freeGpt, giftRecipient, GPT_DEAL_TURNS, sentOfferGold, withDealTerms } from '../deals';
 import { tradeRoadLines } from '../undelivered';
@@ -288,7 +288,11 @@ export function diplomacyDesk(view: PlayerView, orders: Order[], errors: OrderEr
     ended: [...calls.filter(callEnded), ...incoming.filter(endingOf)],
     sent: view.diplomacy.proposals.filter((p) => !incoming.includes(p)),
     teammates: forecastView.diplomacy.queued.filter((q) => q.player !== view.me),
-    errors: errorsWhere(orders, errors, (o) => otherTeam(view, o) !== null && !saidInCell(view, o, page)),
+    /** Why this turn's orders to other empires are refused. Away from that empire's own page, the order is named first. */
+    errors: errors.flatMap(({ index, message }) => {
+      const o = orders[index], team = o ? otherTeam(view, o) : null;
+      return !o || team === null || saidInCell(view, o, page) ? [] : [{ team, text: team === page ? message : `${orderTitle(o, view).replace(/\.$/, '')}: ${message}` }];
+    }),
   };
 }
 export type DiplomacyDesk = ReturnType<typeof diplomacyDesk>;

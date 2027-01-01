@@ -717,6 +717,46 @@ it('says it may leave too little Gold once on a page', () => {
   expect(warnings()).toBe(1);
 });
 
+it('warns about a purchase that can be made after a sale of the same amount was refused', () => {
+  sent([{ type: 'ProposeTreaty', to: 1, kind: 'Trade', gold: 900, resources: [{ resource: 'Iron', amount: -5 }] }], { change: (s) => { s.players[0]!.gold = 1_000; s.players[0]!.stock = { ...s.players[0]!.stock, Machines: 4 }; } });
+  change((v) => { v.economy.gold = 1_000; });
+  const sale: Order = { type: 'MarketSell', kind: 'Machines', amount: 10 }, errors = client.validate(0, [sale]);
+  expect(errors).toMatchObject([{ index: 0 }]);
+  expect(client.validate(0, [{ ...sale, type: 'MarketBuy' }])).toEqual([]);
+  act(() => useGame.setState({ orders: [[sale]], errors: [errors], marketDraft: { kind: 'Machines', side: 'buy', amount: 10 } }));
+  expect(text()).toContain('This may leave too little Gold for an offer you made.');
+});
+
+it('keeps an offer waiting, and its answer to cancel, when accepting it is refused', () => {
+  open(EmpireDiplomacy);
+  change((v) => {
+    v.diplomacy.proposals = [{ ...OFFER, id: 901, from: 1, to: 0, needs: [0], gold: 40, resources: [{ resource: 'Coal', amount: -10 }] } as never];
+    for (const accept of [true, false]) v.diplomacy.actions.push({ order: { type: 'RespondToProposal', proposal: 901, accept }, effective_turn: 121, cost: 0, blocked_reason: null } as never);
+  });
+  act(() => useGame.setState({ orders: [[{ type: 'RespondToProposal', proposal: 901, accept: true }]], errors: [[{ index: 0, message: 'You have no Coal to give.' }]] }));
+  const line = at('diplomacy-queued')!;
+  expect(text(line)).toMatch(/Accept .*not possible\. Cancel$/);
+  expect(line.querySelector('.diplomacy-queued-check')).toBeNull();
+  click(button(/^Cancel$/, line));
+  expect(orders()).toEqual([]);
+  expect(at('diplomacy-queued')).toBeNull();
+  expect(text()).toContain('Needs your decision');
+  expect(at('answer-open')).not.toBeNull();
+});
+
+it('names the order a refusal is about, and keeps it off the page of another empire', () => {
+  open(EmpireDiplomacy);
+  const why = 'An offer can carry at most 999 Gold.', war: Order = { type: 'DeclareWar', against: 2 };
+  act(() => useGame.setState({ orders: [[{ type: 'ProposeTreaty', to: 2, kind: 'Trade', gold: 1_000 }, war]], errors: [[{ index: 0, message: why }, { index: 1, message: 'Not now.' }]] }));
+  const red = () => [...host.querySelectorAll('.order-error')].map((e) => text(e));
+  expect(red()).toEqual([`Offer Trade to Sparta: ${why}`, 'Declare War on Sparta: Not now.']);
+  act(() => useGame.setState({ diplomacyTeam: 1 }));
+  expect(red()).toEqual([]);
+  // On its own page the reasons need no name.
+  act(() => useGame.setState({ diplomacyTeam: 2 }));
+  expect(red()).toEqual([why, 'Not now.']);
+});
+
 it('lets a Peace carry the Food the engine takes, beside Food for another empire', () => {
   open(EmpireTrade);
   client.endTurn({ 0: [{ type: 'DeclareWar', against: 2 }], 1: [], 2: [] });
