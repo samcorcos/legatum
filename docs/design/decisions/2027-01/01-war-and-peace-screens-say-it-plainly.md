@@ -1,8 +1,8 @@
 # War and peace screens say plainly what happens
 
-2027-01-01, Sam, playing ([#5029](https://github.com/samcorcos/legatum/issues/5029)).
+2027-01-01, the user, playing ([#5029](https://github.com/samcorcos/legatum/issues/5029)).
 
-**Sam's words.**
+**The user's words.**
 
 - On the forecast for a city with a unit inside: "it doesn't neatly show me which one I'm doing damage to and how much... they're effectively combined so... we can have two bars that show how much damage I'm going to do to which one but we need some clearer way to make it clear what I'm attacking."
 - "the place to cancel a war declaration by the way is extremely non obvious."
