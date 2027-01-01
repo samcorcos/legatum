@@ -63,7 +63,12 @@ function give(orders: Order[], view: PlayerView, order: PursueMission): Order[] 
     const { queue } = production(view, orders, city), given = to(queue);
     return same(given, queue) ? [] : [{ type: 'SetProductionQueue', city, queue: given }];
   });
-  return [...orders.slice(0, at), order, ...work, ...orders.slice(at)];
+  if (buy < 0 || at <= buy) return [...orders.slice(0, at), order, ...work, ...orders.slice(at)];
+  // A move can depend on a source queue edited after the destination bought something. Bring the
+  // production and mission orders forward together, leaving all purchases in their original order.
+  const between = orders.slice(buy, at);
+  const first = (o: Order) => o.type === 'PursueMission' || o.type === 'SetProductionQueue' || o.type === 'SetProduction';
+  return [...orders.slice(0, buy), ...between.filter(first), order, ...work, ...between.filter((o) => !first(o)), ...orders.slice(at)];
 }
 
 const deedOpen = (orders: Order[], view: PlayerView): boolean => greatDeedOpen(missionsLaid(view, orders));

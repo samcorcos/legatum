@@ -356,6 +356,29 @@ describe('through real turns', () => {
     expect(after).toEqual(before);
   });
 
+  it('moves the Grand Canal before the destination buys a Scout, even after a source queue edit', () => {
+    const client = canalGame(), slot = { chapter: 3, route: 1 };
+    client.endTurn({ 0: beginIn([], client.view(0), slot, 14) });
+    const v = client.view(0), buys = toggleBuy(toggleBuy([], 28, scout), 1, scout);
+    const mine = edit(buys, v, 14, [...standingOf(v, 14), scout]);
+    const moved = beginIn(mine, v, slot, 28);
+    const city = cityAfterMission(v, v.cities.find((c) => c.id === 28)!, moved);
+    const canal = city.detail!.options.find((o) => o.item.kind === 'Wonder' && o.item.building === 'GrandCanal')!.item;
+    const orders = build(moved, v, 28, canal);
+    expect(orders.filter((o) => o.type === 'BuyItem')).toEqual(buys);
+    expect(client.validate(0, orders)).toEqual([]);
+    client.endTurn({ 0: orders });
+    expect(cityOf(client.view(0), 28).producing).toEqual(canal);
+  });
+
+  it('moves a mission before the destination buys its queued Market', () => {
+    const { client, slot } = both('Egypt'), market: ProductionItem = { kind: 'Building', building: 'Market' };
+    client.endTurn({ 0: beginIn(edit([], client.view(0), 35, [market]), client.view(0), slot, 28) });
+    const v = client.view(0), mine = edit(toggleBuy([], 35, market), v, 28, [...standingOf(v, 28), scout]);
+    expect(queueOf(v, 35, mine)).toContainEqual(market);
+    expect(client.validate(0, beginIn(mine, v, slot, 35))).toEqual([]);
+  });
+
   let stops = 0, landmarks = 0, pairs = 0, reordered = 0;
   it.each([['Mongols', 1], ['Mongols', 2], ['Mongols', 3], ['Mongols', 4], ['Egypt', 5], ['Egypt', 6], ['Russia', 7], ['Russia', 8]] as const)('begin, move, stop, edit and undo in any sequence: “Keep going” gives back the same orders and the same queues (%s, walk %i)', (faction, seed) => {
     let n = seed * 7919;
