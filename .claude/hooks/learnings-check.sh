@@ -22,8 +22,9 @@ else
   exit 0
 fi
 digest() { "$hasher" "$@" 2>/dev/null; }
-# Digest every file named on stdin with one process: one per file took over 30 s for 1,400 files.
-digest_list() { tr '\n' '\0' | xargs -0 "$hasher" 2>/dev/null || true; }
+# Digest every file named on stdin in batches: one process per file took over 30 s for 1,400 files.
+# A failure reaches the ERR trap, so no partial digest is saved.
+digest_list() { { tr '\n' '\0' | xargs -0 "$hasher"; } 2>/dev/null; }
 
 state_file=".claude/hooks/.last-learnings-check"
 non_code='^(docs/|plans/|CLAUDE\.md|AGENTS\.md|\.claude/|\.gitignore)'

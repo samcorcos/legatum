@@ -17,8 +17,9 @@ else
   exit 0
 fi
 digest() { "$hasher" "$@" 2>/dev/null; }
-# Digest every file named on stdin with one process: one per file took over 30 s for 1,800 files.
-digest_list() { tr '\n' '\0' | xargs -0 "$hasher" 2>/dev/null || true; }
+# Digest every file named on stdin in batches: one process per file took over 30 s for 1,800 files.
+# A failure reaches the ERR trap, so no partial digest is saved.
+digest_list() { { tr '\n' '\0' | xargs -0 "$hasher"; } 2>/dev/null; }
 
 input=$(cat)
 if [ "$(printf '%s' "$input" | jq -r '.stop_hook_active // false')" = "true" ]; then

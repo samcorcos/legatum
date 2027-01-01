@@ -78,8 +78,21 @@ if command -v jq >/dev/null 2>&1 && command -v python3 >/dev/null 2>&1; then
   ask two
   echo changed > "$repo/docs/learnings/many/a 800.md"
   check "many documents: a recorded decision does not block" "$(blocked "$(run_docs)")" "no"
+
+  # Without xargs there is no digest: stay quiet and leave the saved state alone.
+  for t in bash git cat cut sed grep find sort env dirname printf tr jq python3 shasum sha256sum; do
+    mkdir -p "$tmp/no-xargs"
+    p=$(command -v "$t" 2>/dev/null) && ln -sf "$p" "$tmp/no-xargs/$t"
+  done
+  state() { cat "$repo/.claude/hooks/.last-learnings-check" "$repo/.claude/hooks/.last-docs-check"; }
+  before=$(state)
+  echo "fn main() { 5; }" > "$repo/src/a.rs"
+  check "learnings-check without xargs: silent exit 0" "$(run_learn "$tmp/no-xargs" 2>&1)" "exit=0"
+  ask three
+  check "docs-check without xargs: silent exit 0" "$(PATH="$tmp/no-xargs" run_docs 2>&1)" "exit=0"
+  check "without xargs: the saved state is unchanged" "$(state)" "$before"
   [ $((SECONDS - start)) -lt 20 ] && q=quick || q="$((SECONDS - start)) s"
-  check "many documents: six hook runs take under 20 s" "$q" "quick"
+  check "many documents: the hook runs take under 20 s" "$q" "quick"
 fi
 
 # Tests for pr-merged-check.sh
