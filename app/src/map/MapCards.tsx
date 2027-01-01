@@ -84,7 +84,8 @@ export function useMapPreview({ view, ownSel, seat, mode, orders, orderErrors, c
   const shotTarget = activePreview?.target ?? touchInfo?.hex ?? hover?.hex ?? null;
   // A War declared this turn opens before the attacks resolve (#2099): hovering its target is an attack with a forecast, not a Peace hint,
   // and a unit that fights only at range shoots it (the shot is tested on the war view too).
-  const queuedWars = useMemo(() => (view ? queuedWarTeams(view, orders ?? []) : []), [view, orders]);
+  const accepted = useMemo(() => acceptedOrders(orders ?? [], orderErrors), [orders, orderErrors]);
+  const queuedWars = useMemo(() => (view ? queuedWarTeams(view, accepted) : []), [view, accepted]);
   const warView = useMemo(() => (view ? withQueuedWars(view, queuedWars) : view), [view, queuedWars]);
   const aim: typeof mode = warView && ownSel && shotTarget && shootsOnTap(warView, ownSel, shotTarget, mode) ? 'ranged' : mode;
   const intent = warView && hover && !pingMode ? pointerIntent(warView, ownSel, hover.hex, aim) : 'none';
@@ -115,7 +116,7 @@ export function useMapPreview({ view, ownSel, seat, mode, orders, orderErrors, c
     : null), [view, ownSel, waypointBase]);
   // Walled enemy cities destroy the selected unit before anyone moves: the move preview drops its path line
   // and every line about what the unit would do afterwards (arrival, detours, captures).
-  const fireView = useMemo(() => view && cityFireView(view, orders, queuedWars), [view, orders, queuedWars]);
+  const fireView = useMemo(() => view && cityFireView(view, accepted, queuedWars), [view, accepted, queuedWars]);
   const previewDoomed = !!fireView && !!ownSel && aim !== 'ranged' && cityFireIsLethal(fireView, ownSel);
   // Battle forecast when hovering/inspecting an enemy (with a military unit selected, or showing combined queued attacks).
   const forecastTarget = pingMode ? undefined : activePreview?.target ?? touchInfo?.hex ?? hover?.hex;
@@ -176,10 +177,10 @@ export function useMapPreview({ view, ownSel, seat, mode, orders, orderErrors, c
   const rangedPeaceAt = (v: PlayerView, h: Hex) => {
     if (!ownSel || distance(ownSel.pos, h) > ownSel.range || rangedEnemyAt(v, h)) return null;
     const peace = peacefulRangedAt(v, h);
-    return peace && !warQueuedNow(v, orders, peace.team) ? peace : null;
+    return peace && !warQueuedNow(v, accepted, peace.team) ? peace : null;
   };
   /** Your War on them waits for next turn: no attack now. A declaration the game refuses starts nothing. */
-  const warLater = (team: number) => !!view && warQueuedLater(view, acceptedOrders(orders ?? [], orderErrors), team);
+  const warLater = (team: number) => !!view && warQueuedLater(view, accepted, team);
   const previewPeace = warView && activePreview && ownSel?.military
     ? aim !== 'ranged' ? peacefulAt(warView, activePreview.target)
       : rangedPeaceAt(warView, activePreview.target)

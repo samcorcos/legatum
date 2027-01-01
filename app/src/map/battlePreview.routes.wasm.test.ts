@@ -535,3 +535,27 @@ it.each([
   expect(hp(garrison)).toBe(strict ? 73 : 46);
   expect(forecast.defAfter).toBe(hp(garrison));
 });
+
+it.each([false, true])('keeps the Horseman behind a blocked approach (charging friend: %s, #5194)', (charging) => {
+  const game = assaultFixture();
+  const { fixture, open, garrison } = game;
+  const target = { q: 9, r: 6 }, first = { q: 7, r: 8 }, second = { q: 8, r: 7 };
+  fixture.units.find((u) => u.id === garrison)!.pos = target;
+  fixture.units.find((u) => u.id === open.second)!.pos = { q: 8, r: 6 };
+  Object.assign(fixture.units.find((u) => u.id === open.first)!, { kind: 'Horseman', pos: { q: 7, r: 9 } });
+  const friend = spawnUnit(fixture, 0, 'Spearman', charging ? first : second, false);
+  const orders: Order[] = [
+    { type: 'MoveUnit', unit: open.second, to: target },
+    { type: 'MoveUnitPath', unit: open.first, to: target, path: charging ? [first, second, target] : [{ q: 6, r: 9 }, first, second, target] },
+  ];
+  if (charging) {
+    const other = spawnUnit(fixture, 1, 'Spearman', { q: 6, r: 8 }, false);
+    orders.push({ type: 'MoveUnit', unit: friend.id, to: other.pos });
+  }
+  const { card, play, client } = battle(game, target);
+  expect(client.validate(0, orders)).toEqual([]);
+  const forecast = card(open.second, orders);
+  const { hp } = play(orders);
+  expect(hp(garrison)).toBe(73);
+  expect(forecast.defAfter).toBe(hp(garrison));
+});

@@ -89,21 +89,25 @@ function chargeRoute(view: PlayerView, unitId: number, target: Hex, orders: read
   let crossable: ((h: Hex) => boolean) | undefined;
   if (order?.type === 'MoveUnitPath') {
     const departing = departingFriendlyUnits(view, orders);
-    crossable = (h) => view.units.some((u) => u.id !== unitId && u.military && u.hp > 0 && hexEq(u.pos, h)
+    const stationaryFriend = (h: Hex) => view.units.find((u) => u.id !== unitId && u.military && u.hp > 0 && hexEq(u.pos, h)
       && !departing.includes(u.id) && (u.owner === view.me || view.players.some((p) => p.id === u.owner && p.team === view.team)));
+    crossable = (h) => !!stationaryFriend(h);
     // A lower-id unit can claim the first step after this route was queued. Only a
     // persistent reservation blocks it. A friend passing through can clear the tile.
     const claimed = (risk: RouteRisk | null, first: Hex) => risk?.persistent && !risk.detour && hexEq(risk.hex, first);
     const risk = path.length > 1 ? previewRoute(view, raw.pos, target, [...orders], unitId, { exact: path }).risk : null;
     const crossing = blockedAttackCrossing(view, path, mover, crossable);
     const reserved = claimed(risk, path[0]);
-    // Movement keeps the confirmed steps up to a newly closed border.
+    // Keep confirmed steps until the first blocked crossing or closed border.
     const allowed = borderSteps(view, raw.kind, raw.pos);
-    const closed = path.findIndex((h, i, steps) => !allowed(i ? steps[i - 1] : raw.pos, h));
-    if (crossing || reserved || closed >= 0) {
+    const blocked = reserved ? 0 : path.findIndex((h, i, steps) =>
+      hexEq(h, crossing) || !allowed(i ? steps[i - 1] : raw.pos, h));
+    // A charge holds the first tile even if the mover could hop over an idle friend.
+    const friend = stationaryFriend(path[0]);
+    if (friend && !reserved && allowed(raw.pos, path[0]) && chargingFriend(view, orders, friend.id)) return null;
+    if (blocked >= 0) {
       if (order.stop_on_block) return null;
-      if (!reserved && closed !== 0 && risk?.stays && hexEq(risk.hex, path[0]) && chargingFriend(view, orders, risk.unit.id)) return null;
-      const prefix = crossing || reserved ? [] : path.slice(0, closed);
+      const prefix = path.slice(0, blocked);
       const replan = setUnitOrder([...orders], { type: 'MoveUnit', unit: unitId, to: target });
       const alternate = previewRoute(view, prefix.at(-1) ?? raw.pos, target, replan, unitId);
       if (!alternate.path?.length || (!prefix.length && claimed(alternate.risk, alternate.path[0]))) return null;
@@ -257,7 +261,8 @@ export function useBattlePreview(
   orderErrors?: readonly { index: number }[],
 ): BattlePreview {
   // A War declared this turn opens before the attacks resolve (a surprise war), so its target is an enemy now (#2099).
-  const wars = useMemo(() => (view ? queuedWarTeams(view, orders ?? []) : []), [view, orders]);
+  const plan = useMemo(() => view ? forecastOrders(view, orders ?? [], orderErrors) : [], [view, orders, orderErrors]);
+  const wars = useMemo(() => (view ? queuedWarTeams(view, plan) : []), [view, plan]);
   const warKey = wars.join(',');
   const rawView = view;
   view = useMemo(() => (rawView ? withQueuedWars(rawView, wars) : null), [rawView, warKey]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -270,7 +275,6 @@ export function useBattlePreview(
   }
   const queueRev = queueRevRef.current;
 
-  const plan = useMemo(() => view ? forecastOrders(view, orders ?? [], orderErrors) : [], [view, orders, orderErrors]);
   const pendingPromotions = useMemo(
     () => plan.flatMap((o) => (o.type === 'PromoteUnit' ? [{ unit: o.unit, perk: o.perk }] : [])),
     [plan],

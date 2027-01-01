@@ -71,7 +71,7 @@ export function promptWar(team: TeamId, unit: number | null = null, target: Hex 
   const view = seatView();
   if (!view) return;
   // War on them is already queued (on an ally it starts next turn): never ask to declare it a second time (#2099).
-  if (warQueuedLater(view, acceptedOrders(st().orders[st().seat] ?? [], st().errors[st().seat]), team)) {
+  if (warQueuedLater(view, acceptedSeatOrders(), team)) {
     st().set({ error: `War with ${withThe(nameIfMet(view, team))} starts next turn. You can attack then.` });
     feel.invalid();
     return;
@@ -191,6 +191,11 @@ function lockedRefusal(u: UnitView): boolean {
   return true;
 }
 
+function acceptedSeatOrders() {
+  const { orders, errors, seat } = st();
+  return acceptedOrders(orders[seat] ?? [], errors[seat]);
+}
+
 function liveUpgradeTarget(view: PlayerView, u: UnitView): UnitKind | null {
   const s = st();
   const orders = s.orders[s.seat] ?? [];
@@ -208,7 +213,7 @@ function liveUpgradeTarget(view: PlayerView, u: UnitView): UnitKind | null {
 function doomedRefusal(u: UnitView): boolean {
   const view = seatView();
   if (!view) return false;
-  const orders = st().orders[st().seat] ?? [];
+  const orders = acceptedSeatOrders();
   const fire = cityFireView(view, orders);
   if (!cityFireIsLethal(fire, u)) return false;
   // An upgrade resolves before the shot and can raise the unit's defense enough to survive it.
@@ -236,7 +241,7 @@ export function moveSelected(to: Hex, waypoint = false) {
   const view = seatView()!;
   // A unit that fights only at range shoots a target it can hit, as in Civ 6; it never walks in to melee by accident.
   // A War declared this turn opens before the shots land (#2099), so its targets count.
-  const planned = withQueuedWars(view, queuedWarTeams(view, st().orders[st().seat] ?? []));
+  const planned = withQueuedWars(view, queuedWarTeams(view, acceptedSeatOrders()));
   if (shootsOnTap(planned, u, to, st().mode)) {
     rangedSelected(to);
     return;
@@ -248,7 +253,7 @@ export function moveSelected(to: Hex, waypoint = false) {
   if (peace) {
     // An ally's city is a place to pass through, not a target: say so. War on an ally is declared in Diplomacy.
     const ally = allyCityRefusal(view, to);
-    if (ally && !warQueuedLater(view, acceptedOrders(st().orders[st().seat] ?? [], st().errors[st().seat]), peace.team)) return refuse(ally);
+    if (ally && !warQueuedLater(view, acceptedSeatOrders(), peace.team)) return refuse(ally);
     // Never a silent bounce: attacking a team at Peace is a decision, asked for explicitly.
     promptWar(peace.team, u.id, to);
     return;
@@ -385,7 +390,7 @@ export function rangedSelected(target: Hex) {
     return;
   }
   // Every War queued this turn counts, with the allies it draws in: they open before the shots land.
-  const planned = withQueuedWars(view, queuedWarTeams(view, st().orders[st().seat] ?? []));
+  const planned = withQueuedWars(view, queuedWarTeams(view, acceptedSeatOrders()));
   const enemy = rangedEnemyAt(planned, target);
   const peace = enemy ? null : peacefulRangedAt(planned, target);
   if (peace) {
@@ -516,7 +521,7 @@ export function upgradeSelected() {
   const errors = s.errors[s.seat] ?? [], balance = pendingSpend(v, orders, errors).available(order, at < 0 ? orders.length : at);
   const check = upgradeCheck(u, v, balance.gold, balance.stock);
   const liveTarget = check && (!check.blocker || at >= 0) && check.cost !== null ? check.to : null;
-  if (!upgradeSaves(cityFireView(v, orders), u, liveTarget) && doomedRefusal(u)) return;
+  if (!upgradeSaves(cityFireView(v, acceptedOrders(orders, errors)), u, liveTarget) && doomedRefusal(u)) return;
   if (!check) return;
   if (check.blocker && at < 0) { refuse(check.blocker); return; }
   if (check.cost === null && at < 0) return;
@@ -599,7 +604,7 @@ export function skipSelected() {
   if (!u) return;
   // A doomed unit has nothing to skip (it never asks for orders), so Space just moves on; a last shot can still be declined.
   const v = seatView();
-  const fire = v && cityFireView(v, st().orders[st().seat] ?? []);
+  const fire = v && cityFireView(v, acceptedSeatOrders());
   if (!fire || !cityFireIsLethal(fire, u) || hasRangedShot(fire, u)) issue({ type: 'SkipUnit', unit: u.id }, false);
   st().nextUnit();
 }

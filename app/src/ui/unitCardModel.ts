@@ -9,7 +9,7 @@ import { comingTurnMoves, moveBonusSource } from '../path';
 import { cityFireAdvice, cityFireView, cityFireIsLethal, unitCityFireText, upgradeSaves } from '../cityFire';
 import { hasRangedShot } from '../rangedTargets';
 import { isWaterTerrain, canAutoExplore, attacksInMelee, UNIT_STATS, itemName } from '../data';
-import { canUnitFortify, describeOrder, errorsWhere, orderUnit, pendingPromoteOrder, pendingRenameOrder, pendingUnitOrder, sleepOrderText } from '../orders';
+import { acceptedOrders, canUnitFortify, describeOrder, errorsWhere, orderUnit, pendingPromoteOrder, pendingRenameOrder, pendingUnitOrder, sleepOrderText } from '../orders';
 import { healBlocker, healForecast } from '../commands';
 import { playerInk } from '../theme';
 import { placeName, unmetSeats } from '../empires';
@@ -108,7 +108,8 @@ export function useUnitCard(unit: UnitView, view: PlayerView) {
   const laid = missionsLaid(view, orders), veteran = mine && greatDeedOpen(laid) ? retireEntry(laid, unit.id) : undefined;
   const retiring = !!pendingRetire(orders, unit.id);
   const locked = mine && unit.occupation_lock != null;
-  const warView = cityFireView(view, orders);
+  const accepted = acceptedOrders(orders, errors);
+  const warView = cityFireView(view, accepted);
   const cityFire = mine ? unitCityFireText(warView, unit) : null;
   const doomed = !!cityFire && cityFireIsLethal(warView, unit);
   // Except a last shot: ranged attacks land together with the city's fire, so a doomed unit with a target still gets it off.
@@ -153,7 +154,7 @@ export function useUnitCard(unit: UnitView, view: PlayerView) {
     : lastShot && (!upgradeSavesIt || pending?.type === 'RangedAttack' || !upgrade || !!upgrade.blocker) ? `${cityFire} This unit's shot still lands.`
     : upgradeSavesIt && lastShot && upgrade && !upgrade.blocker ? `${cityFire} Upgrade to save it, or take a last shot.`
     : upgradeSavesIt ? `${cityFire} Only an upgrade saves it.`
-    : `${cityFire} ${cityFireAdvice(view, unit, orders)}`;
+    : `${cityFire} ${cityFireAdvice(view, unit, accepted)}`;
   const siegeBlocked = siegeBlocker(unit, view, siegeGold, siegeBalance.stock);
   const roleAction = unit.kind === 'Scout' || unit.kind === 'Settler';
   const improvePrimary = doomed ? (upgradeSavesIt && upgrade && !upgrade.blocker ? 'upgrade' : null) : !roleAction && upgrade && !upgrade.blocker ? 'upgrade'
