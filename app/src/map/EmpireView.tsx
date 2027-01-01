@@ -66,7 +66,7 @@ export function EmpireView() {
   if (!ready || !view) return null;
   return (
     <>
-      <div className="empire-switch" role="group" aria-label="Map view">
+      <div className="empire-switch" role="group" aria-label="Map view" data-tip-avoid>
         <button type="button" aria-pressed={!empire} onClick={() => goTo(false)}>Tactical</button>
         {open ? <button type="button" aria-pressed={empire} data-new={fresh || introducing ? moves ? 'moves' : 'still' : undefined} onClick={() => goTo(true)}>Empire</button>
           : <Tip className="empire-locked" placement="top" content={empireLockText(view)}>

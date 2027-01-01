@@ -2,7 +2,7 @@
 // `empireUnlock.test.tsx` runs everywhere; this needs a graphics card.
 import { test, expect } from '../fixtures';
 import { beginMedievalAge, changeView, MAP_ARGS, needsTheMap, openMap, share, zoom } from './empireMap';
-import { parkMouse, shot, SIZES } from './helpers';
+import { parkMouse, shot, SIZES, type GameWindow } from './helpers';
 
 needsTheMap();
 test.use({ channel: 'chromium', launchOptions: { args: MAP_ARGS } });
@@ -21,13 +21,15 @@ for (const size of SIZES) test.describe(`the Empire view opens ${size.name}`, ()
     await shot(page, size, 'empire-locked');
     await parkMouse(page);
 
-    // All the way out is where it is without the view.
+    // All the way out is where it is without the view. A selected unit would hide the small map at this size.
+    await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select(null));
     await page.mouse.move(size.width / 2, size.height / 2);
     for (let i = 0; i < 30; i++) await page.mouse.wheel(0, 300);
     await page.waitForTimeout(1500);
     expect(await share(page)).toBe(0);
     await expect(page.locator('.minimap')).toBeVisible();
     const out = await zoom(page);
+    await parkMouse(page);
 
     // It opens under a player who is zoomed out, and the map stays as it is.
     await beginMedievalAge(page);
