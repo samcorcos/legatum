@@ -444,9 +444,12 @@ fn weariness_adds_turns_units_and_cities_and_cuts_gold() {
     assert_eq!((b.turns, b.units, b.cities, b.total), (30, 12, 15, 57));
     let a = limited_wars::weariness(&w.s, ta, tb).unwrap();
     assert_eq!((a.turns, a.units, a.cities, a.total), (30, 4, 0, 34));
-    assert_eq!(limited_wars::gold_cut(&w.s, B, 100), 28);
     assert_eq!(
-        limited_wars::gold_cut(&w.s, C, 100),
+        limited_wars::cut_at_weariness(100, limited_wars::highest_weariness(&w.s, B)),
+        28
+    );
+    assert_eq!(
+        limited_wars::cut_at_weariness(100, limited_wars::highest_weariness(&w.s, C)),
         0,
         "a bystander pays nothing"
     );
@@ -521,7 +524,11 @@ fn a_war_nobody_settles_goes_on_and_its_cities_stay_occupied() {
         }
         let (a, b) = (s.team_of(A), s.team_of(B));
         assert_eq!(limited_wars::weariness(&s, b, a).unwrap().total, 150);
-        assert_eq!(limited_wars::gold_cut(&s, B, 100), 75, "it stops there");
+        assert_eq!(
+            limited_wars::cut_at_weariness(100, limited_wars::highest_weariness(&s, B)),
+            75,
+            "it stops there"
+        );
     }
 }
 

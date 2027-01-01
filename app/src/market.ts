@@ -2,7 +2,7 @@
 // (`crates/client/src/market.rs`). They hold for the whole turn, whatever other empires trade.
 import { isNoGoldPlayer } from './data';
 import { dealsOn, freeGold, promisedGold, promisedGpt, promisedResources } from './deals';
-import { acceptedOrders, productionYields } from './orders';
+import { acceptedOrders, isProductionOrder, productionYields } from './orders';
 import { cityAfterOrders } from './tombForecast';
 import rules from './rules.generated.json' with { type: 'json' };
 import { freeStock, looseStock, peacePaidBy, pendingOutgoingResources } from './stockpile';
@@ -112,15 +112,17 @@ export function ruleSale(view: PlayerView, orders: readonly Order[], errors: rea
  * before standing trades, including weariness and Science paid as Gold. */
 function productionIncome(view: PlayerView, valid: Order[], builds?: PendingSpend['effectiveProducing']): Breakdown {
   const { gold_per_turn: current, gold_forecast: plan } = view.economy;
-  if (!plan || !valid.some((o) => o.type === 'SetProduction' || o.type === 'SetProductionQueue' || o.type === 'BuyItem')) return current;
-  const effective = builds ?? pendingSpend(view, valid).effectiveProducing;
+  if (!plan || !valid.length) return current;
   const changes: [number, [number, number]][] = [];
   for (const city of view.cities) {
-    const item = effective.get(city.id);
-    if (item === undefined || !city.detail) continue;
+    if (city.owner !== view.me || !city.detail) continue;
     const detail = cityAfterOrders(view, city, valid).detail!;
-    const { planned } = productionYields(detail, item);
-    const { gold, science } = planned.total;
+    // Taking over a governor's city can itself stop a project. Only a build or purchase
+    // in this city can replace that choice with the active item from the spending plan.
+    const ordered = valid.some(o => isProductionOrder(o, city.id) || (o.type === 'BuyItem' && o.city === city.id));
+    if (ordered) builds ??= pendingSpend(view, valid).effectiveProducing;
+    const item = ordered ? builds?.get(city.id) : undefined;
+    const { gold, science } = (item === undefined ? detail.yields : productionYields(detail, item).planned).total;
     if (gold !== city.detail.yields.total.gold || science !== city.detail.yields.total.science) changes.push([city.id, [gold, science]]);
   }
   return changes.length ? clientCall<Breakdown>({}, { m: 'gold', plan, changes }) ?? current : current;
