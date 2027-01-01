@@ -58,8 +58,8 @@ export const namedBuildingHistory: Record<string, HistoryReading> = {
     title: 'History of the Royal Granary', place: 'Egypt', period: 'Middle Kingdom, around 1980 BC',
     summary: 'An Egyptian granary was a place to keep accounts as well as to store grain. A model from the tomb of a man named Meketre shows how much work went into counting the harvest. Six little figures carry sacks of grain. Nine others measure it or record how much has arrived. The model even has a room set aside for the accounts. In the royal storehouses of Egypt, officials needed to know how much people owed in taxes and how much they had actually delivered.',
     more: [
-      'Grain could change hands several times before anyone ate it. An official collecting a tax had to record what came in. Someone issuing food from a storehouse had to know how much to give out and who was entitled to receive it.',
-      'Surviving accounts tell us how officials provided food for members of the royal family and the people who depended on them when they travelled. The model and the accounts answer different questions. One shows how work could be divided inside a granary. The other shows where some of those supplies went.',
+      'Grain could change hands several times before anyone ate it. An official collecting a tax had to record what came in. Someone issuing rations from a storehouse had to know how much to give out and who was entitled to receive it.',
+      'Surviving accounts tell us how officials supplied provisions for members of the royal family and the people who depended on them when they travelled. The model and the accounts answer different questions. One shows how work could be divided inside a granary. The other shows where some of those supplies went.',
     ],
     sources: [
       { label: 'Metropolitan Museum of Art: Meketre’s model granary', url: 'https://www.metmuseum.org/art/collection/search/545281' },
@@ -68,7 +68,7 @@ export const namedBuildingHistory: Record<string, HistoryReading> = {
   },
   Castrum: {
     title: 'History of the Castrum', place: 'Roman army and frontier forts in Britain', period: 'Roman Republic and Empire',
-    summary: 'How did a Roman army find room for thousands of men at the end of a march? The Greek historian Polybius describes how the Romans set out a camp. First they chose the spot for the commander’s tent and marked it with a flag. They measured out a square around it. Then they laid out the tents of the officers and the places for the troops. The gaps between the rows formed streets. Soldiers arriving on a new patch of ground would find a familiar plan.',
+    summary: 'How did a Roman army find room for thousands of men at the end of a march? The Greek historian Polybius describes how the Romans set out a camp. First they chose the spot for the commander’s tent and marked it with a flag. They measured out a square around it. Then they laid out the tents of the officers and the places for the soldiers. The gaps between the rows formed streets. Soldiers arriving on a new patch of ground would find a familiar plan.',
     more: [
       'A fort that held a garrison for years could attract a settlement outside its walls. At Housesteads on Hadrian’s Wall in Britain, civilians and traders lived close to the soldiers. The remains of the barracks still show where the soldiers slept.',
       'At Hardknott, another fort in Britain, three gates each had two passages. The north gate had only one, probably because the slope there was so steep. Even an army used to a regular plan had to adapt to the ground. In Legatum the Castrum serves as the defences of a Roman city.',
@@ -94,7 +94,7 @@ export const namedBuildingHistory: Record<string, HistoryReading> = {
   },
   Tambos: {
     title: 'History of Tambos', place: 'Andes and Pacific coast of South America', period: 'Inca Empire, 1400s',
-    summary: 'A traveller on an Inca road could spend the night at a lodging called a tampu, or tambo. Some travellers came alone. Others arrived with an army or a caravan of llamas. At a stop they could cook and eat in an open courtyard and sleep under cover in a room with a single door. The keeper’s household also lived at the tambo. A traveller arriving tired and hungry could find water and food waiting at the end of the day.',
+    summary: 'A traveller on an Inca road could spend the night at a lodging called a tampu, or tambo. Some travellers came alone. Others arrived with an army or a caravan of llamas. At a stop they could cook and eat in an open courtyard and sleep under cover in a room with a single door. The keeper’s household also lived at the tambo. A traveller arriving tired and hungry could find water and provisions waiting at the end of the day.',
     more: [
       'The roads leading out of Cusco crossed very different landscapes. Builders used stone they could gather in the mountains and bricks of sun-dried earth on the coast. A traveller could recognise much the same arrangement of rooms and open space in both places.',
       'The Inca built on roads that earlier communities had laid out. By the 1400s their network reached from high passes to the coast. Knowing where the next meal and shelter would come from made a long journey easier to plan. Legatum represents those stops by extending the reach of Inca roads.',

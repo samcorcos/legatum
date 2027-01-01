@@ -14,7 +14,7 @@ export const earlyUnitReading: Partial<Record<UnitKind, Pick<HistoryReading, 'mo
   Scout: {
     more: [
       'The Hittite king wanted to know where Ramesses was. According to the Egyptian account, that was the question the two captured scouts had set out to answer. The Egyptians had caught men who were looking for them, and in doing so had found out where to look for the Hittites.',
-      'A scout could learn a great deal without coming close enough to see an enemy soldier. In the British Army, men called light dragoons learnt to look for signs that troops had passed and to follow their tracks. They rode small, fast horses. A scout had to stay out of sight long enough to work out which way the enemy was going and get word back to his own officers.',
+      'A scout could learn a great deal without coming close enough to see an enemy soldier. In the British Army, men called light dragoons learnt to look for signs that soldiers had passed and to follow their tracks. They rode small, fast horses. A scout had to stay out of sight long enough to work out which way the enemy was going and get word back to his own officers.',
     ],
     sources: [roles],
   },
@@ -34,7 +34,7 @@ export const earlyUnitReading: Partial<Record<UnitKind, Pick<HistoryReading, 'mo
   },
   Archer: {
     more: [
-      'The bows in the hands of Mesehti’s archers are quite small. Centuries later, the Greek writer Herodotus described Nubian bows so long that a man would have had to stand on the ground to use one. We know the Egyptians had employed Nubians as foot soldiers for centuries, but we do not know when Nubian archers first took up the longbow.',
+      'The bows in the hands of Mesehti’s archers are quite small. Centuries later, the Greek writer Herodotus described Nubian bows so long that a man would have had to stand on the ground to use one. We know the Egyptians had employed Nubians as infantry for centuries, but we do not know when Nubian archers first took up the longbow.',
       'In medieval England and Wales, archers began practising as children and kept at it through their working lives. Trained men could shoot together in quick succession as an enemy advanced. Good armour could stop an arrow, but even a knight in fine armour could lose his horse.',
       'After English victories at Crécy and Poitiers, King Edward III took steps to make sure he would have enough archers in years to come. He required men from the age of 15 to 60 to own a bow and practise with it.',
     ],
@@ -86,7 +86,7 @@ export const earlyUnitReading: Partial<Record<UnitKind, Pick<HistoryReading, 'mo
   },
   Knight: {
     more: [
-      'A Norman knight could hold his lance under his arm as his horse charged. A high saddle and a pair of stirrups helped him stay in his seat when the lance struck. In 1066 the Normans used this kind of attack against the English foot soldiers at Hastings.',
+      'A Norman knight could hold his lance under his arm as his horse charged. A high saddle and a pair of stirrups helped him stay in his seat when the lance struck. In 1066 the Normans used this kind of attack against the English infantry at Hastings.',
       'A knight had to buy armour and keep a heavy horse fed and fit for war. In England after the conquest, the king gave men land in return for a promise of military service. Income from the land helped meet the cost of sending mounted men to fight.',
       'The horse gave a charge much of its force and also gave an enemy a large target. At Poitiers in 1356, French knights tried to ride through a gap in a hedge. English archers waited on the far side and shot the horses in the hindquarters as they passed.',
     ],
@@ -109,13 +109,13 @@ export const earlyUnitReading: Partial<Record<UnitKind, Pick<HistoryReading, 'mo
   Cuirassier: {
     more: [
       'A cuirass was a pair of metal plates, one over the chest and one over the back. As guns became more common, armourers made the plates thicker to resist a musket ball. A suit made for a cuirassier in the early 1600s and now in the Royal Armouries weighs over 25 kilograms. The dents left by musket balls are still visible on the breastplate.',
-      'Few horsemen wore as much armour as the Lobsters. Riders could give up the plates on their arms and legs and still keep a cuirass to protect the trunk. Heavy cavalry rode large horses and carried long swords. Their job was to break through a body of enemy troops. In Britain the Life Guards and the Royal Horse Guards trained for this work.',
+      'Few horsemen wore as much armour as the Lobsters. Riders could give up the plates on their arms and legs and still keep a cuirass to protect the trunk. Heavy cavalry rode large horses and carried long swords. Their job was to break through a body of enemy soldiers. In Britain the Life Guards and the Royal Horse Guards trained for this work.',
     ],
     sources: [roles, arms],
   },
   Rifleman: {
     more: [
-      'To load a Baker rifle, a man wrapped the lead ball in a greased patch of linen or leather. The patch made the ball fit snugly inside the barrel. Riflemen practised with live ammunition. Their officers let them load the gun in whatever way suited them, provided they could show that they could shoot straight.',
+      'To load a Baker rifle, a man wrapped the lead ball in a greased patch of linen or leather. The patch made the ball fit snugly inside the barrel. Riflemen practised with live ammunition. Their officers let them load the gun in whatever way suited them if they could shoot straight.',
       'Later in the 1800s, a Frenchman named Claude Minié helped solve the problem of getting a tight fit without making the rifle so hard to load. His bullet had a hollow base. When the powder went off, the base spread out and gripped the spiral grooves inside the barrel. By the American Civil War, soldiers on both sides used bullets of this kind in their rifled muskets.',
     ],
     sources: [valley],
@@ -123,7 +123,7 @@ export const earlyUnitReading: Partial<Record<UnitKind, Pick<HistoryReading, 'mo
   FieldCannon: {
     more: [
       'A field gun travelled with the army. Horses pulled it on a wheeled carriage, and the gunners needed a supply of ammunition wherever they stopped to fight. In the American Civil War, both sides used a bronze gun called the Napoleon. It usually took seven or eight men to serve one gun. Four or six guns together made up a battery.',
-      'The crew could load the same barrel with several kinds of ammunition. A solid iron ball was called round shot. A shell carried a charge of powder that burst it open. For troops coming close to the guns there was canister, a container of small balls that scattered as they left the muzzle.',
+      'The crew could load the same barrel with several kinds of ammunition. A solid iron ball was called round shot. A shell carried a charge of powder that burst it open. For soldiers coming close to the guns there was canister, a container of small balls that scattered as they left the muzzle.',
       'Even in the First World War, armies relied on animals to bring guns and ammunition to the front. In Britain some of the big horses that had once pulled buses went to war to haul artillery. Smaller horses and ponies carried shells.',
     ],
     sources: [valley, { label: 'Gettysburg National Military Park: artillery ammunition', url: 'https://www.nps.gov/gett/learn/education/classrooms/upload/Pickett-s_Charge_Guide-508.pdf#page=36' }, horses],

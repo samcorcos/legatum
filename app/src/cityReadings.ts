@@ -33,7 +33,7 @@ export const cityReadings: Record<string, HistoryReading & { people: Faction }> 
   'Agra': {
     title: 'History of the city of Agra', people: 'India',
     place: 'Agra, India', period: '16th and 17th centuries',
-    summary: 'On the Yamuna in northern India, the walls of Agra Fort run for more than two kilometres. The Mughal emperors enclosed a small city inside them. A visitor passing through the red sandstone defences could reach palaces, audience halls and mosques. Emperors held court here and received people who came to petition them. Among the buildings that survive are the Jahangir Palace and the Khas Mahal. A short distance away, the gardens of the Taj Mahal mark another part of Agra’s history under the Mughals.',
+    summary: 'On the Yamuna in northern India, Agra Fort’s walls run for more than two kilometres. The Mughal emperors enclosed a small city inside them. A visitor passing through the red sandstone defences could reach palaces, audience halls and mosques. Emperors held court here and received people who came to petition them. Among the buildings that survive are the Jahangir Palace and the Khas Mahal. A short distance away, the gardens of the Taj Mahal mark another part of Agra’s history under the Mughals.',
     sources: [
       { label: 'Agra district', url: 'https://agra.nic.in/about-district/' },
       { label: 'UNESCO', url: 'https://whc.unesco.org/en/list/251/' },
@@ -165,7 +165,7 @@ export const cityReadings: Record<string, HistoryReading & { people: Faction }> 
   'Sparta': {
     title: 'History of the city of Sparta', people: 'Sparta',
     place: 'Sparta, Greece', period: 'Fifth century BC',
-    summary: 'Mount Taygetus rises to the west of Sparta in southern Greece. Across the fertile valley of the Eurotas lies the Parnon range. The Spartans drew much of their food from land worked by people they held in bondage, known as helots. Their labour allowed male citizens to spend much of their time training and serving as soldiers. In the fifth century BC Sparta led an alliance against Athens in the Peloponnesian War. The Spartans eventually defeated Athens, which had long dominated the seas around Greece.',
+    summary: 'Mount Taygetus rises to the west of Sparta in southern Greece. Across the fertile valley of the Eurotas lies the Parnon range. The Spartans drew much of their grain from land worked by people they held in bondage, known as helots. Their labour allowed male citizens to spend much of their time training and serving as soldiers. In the fifth century BC Sparta led an alliance against Athens in the Peloponnesian War. The Spartans eventually defeated Athens, which had long dominated the seas around Greece.',
     sources: [
       { label: 'Visit Greece', url: 'https://www.visitgreece.gr/en/islands/Peloponneso/sparta' },
       { label: 'World History Encyclopedia', url: 'https://www.worldhistory.org/sparta/' },
@@ -203,7 +203,7 @@ export const cityReadings: Record<string, HistoryReading & { people: Faction }> 
   'Piraeus': {
     title: 'History of the city of Piraeus', people: 'Athens',
     place: 'Piraeus, Greece', period: 'Fifth century BC',
-    summary: 'Today the port of Piraeus in Greece has three harbours. One of them, Zea, once sheltered Athenian warships. Ancient Athens stood several kilometres inland, leaving a stretch of open country between the city and the ships that supplied it. In the fifth century BC the Athenians built the Long Walls across that gap. Even when an enemy army occupied the countryside, people could still travel between Athens and Piraeus under cover of the walls. As long as ships could reach the harbour, supplies could reach Athens.',
+    summary: 'Today the port of Piraeus in Greece has three harbours. One of them, Zea, once sheltered Athenian warships. Ancient Athens stood several kilometres inland, leaving a stretch of open country between the city and the ships that supplied it. In the fifth century BC the Athenians built the Long Walls across that gap. Even when an enemy army occupied the countryside, people could still travel between Athens and Piraeus behind those walls. As long as ships could reach the harbour, supplies could reach Athens.',
     sources: [
       { label: 'Visit Greece', url: 'https://www.visitgreece.gr/en/mainland/Attica/Piraeus' },
       { label: 'World History Encyclopedia’s map', url: 'https://www.worldhistory.org/image/1254/piraeus--the-long-walls/' },
@@ -335,7 +335,7 @@ export const cityReadings: Record<string, HistoryReading & { people: Faction }> 
   'Cusco': {
     title: 'History of the city of Cusco', people: 'Inca',
     place: 'Cusco, Peru', period: '15th and 16th centuries',
-    summary: 'High in the Andes of Peru, the Inca ruler Pachacuti reshaped Cusco into an imperial capital. The city had places for religious ceremonies and buildings where officials conducted the business of government. Skilled masons fitted large blocks of stone together to form the walls. When Spanish conquerors took Cusco, they built churches and palaces on the stone foundations of Inca buildings. In some streets you can still see the change from one kind of masonry to the other. Cusco remained an important city under Spanish rule.',
+    summary: 'High in the Andes of Peru, the Inca ruler Pachacuti reshaped Cusco into an imperial capital. The city had places for religious ceremonies and buildings where officials conducted the business of government. Skilled masons fitted large blocks of stone together to form these walls. When Spanish conquerors took Cusco, they built churches and palaces on the stone foundations of Inca buildings. In some streets you can still see the change from one kind of masonry to the other. Cusco remained an important city under Spanish rule.',
     sources: [
       { label: 'UNESCO', url: 'https://whc.unesco.org/en/list/273/' },
       { label: 'Smarthistory', url: 'https://smarthistory.org/reframing-art-history/colonial-andes-viceroyalty-of-peru/' },

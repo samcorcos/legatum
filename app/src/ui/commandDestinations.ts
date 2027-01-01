@@ -40,12 +40,22 @@ const normalize = (text: string) => text.toLowerCase().normalize('NFD').replace(
 /** The words of a question that don't say what it is about. "Works" is not one: it is in Munitions Works. */
 const FILLER = new Set("a an the of what whats what's is are does do how i my to can for use used good with why need get make work mean you".split(' '));
 const tokens = (text: string) => text.split(/[^\p{L}\p{N}'-]+/u).filter(Boolean);
+// Keep hyphenated words and their parts so “Bosch” finds “Haber-Bosch”.
+const wordStarts = (text: string) => tokens(text).flatMap(token => token.includes('-') ? [token, ...token.split('-')] : [token]);
 /** Each word starts a word of the text: "orders" is not "Borders". */
-const hasWords = (text: string, words: string[]) => {
-  // "Bosch" is in Haber-Bosch.
-  const starts = tokens(text).flatMap((token) => [token, ...token.split('-')]);
-  return !!words.length && words.every((word) => starts.some((start) => start.startsWith(word)));
-};
+const hasWords = (starts: string[], words: string[]) =>
+  !!words.length && words.every(word => starts.some(start => start.startsWith(word)));
+
+// The Guide keeps its paragraphs until the game view changes. Split them only once as the player types.
+const paragraphWords = new WeakMap<string[], string[][]>();
+function matchingParagraph(body: string[], words: string[]) {
+  let index = paragraphWords.get(body);
+  if (!index) {
+    index = body.map(paragraph => wordStarts(normalize(paragraph)));
+    paragraphWords.set(body, index);
+  }
+  return body[index.findIndex(starts => hasWords(starts, words))];
+}
 
 /** Keep "units" meaningful in other searches, and never turn a question into an order. */
 const supplyAsked = (q: string) => /^(?:what|which)\s+units?\s+(?:needs?|uses?|requires?)\s+(?:the\s+)?(.+?)\s*[?.!]*$/.exec(q)?.[1];
@@ -98,8 +108,8 @@ function ranked(rows: Destination[], q: string) {
     const aliases = normalize(entry.aliases);
     const text = name + ' ' + aliases + ' ' + normalize(entry.detail);
     // The name as shown always matches, even "?".
-    if (name !== q && !(entry.topic ? hasWords(text, looked) : words.every((word) => text.includes(word)))) {
-      const found = q.length < 3 ? undefined : entry.body?.find((paragraph) => hasWords(normalize(paragraph), looked));
+    if (name !== q && !(entry.topic ? hasWords(wordStarts(text), looked) : words.every((word) => text.includes(word)))) {
+      const found = q.length < 3 || !entry.body ? undefined : matchingParagraph(entry.body, looked);
       return found ? [{ entry: { ...entry, text: [found], mention: true }, rank: 5 }] : [];
     }
     const rank = name === q ? 0 : aliases.split(' ').includes(q) ? 1 : name.startsWith(q) ? 2 : name.includes(q) || aliases.includes(q) ? 3 : 4;

@@ -6,7 +6,7 @@ export const modernUnitReading: Partial<Record<UnitKind, Pick<HistoryReading, 'm
   Howitzer: {
     more: [
       'The German army had asked the gun maker Krupp for a way through the Belgian forts years before the war began. The shells Krupp designed could bury themselves deep in the ground before they burst. Even when the concrete held, the men inside felt the shock of the explosions.',
-      'At Verdun in France in 1916, the same enormous guns made little impression. Their barrels wore out quickly, and as they wore, the shells landed farther from the mark. Smaller howitzers had a place in battles all along the front. Their shells could clear a rise in the ground and fall among troops sheltered on the other side.',
+      'At Verdun in France in 1916, the same enormous guns made little impression. Their barrels wore out quickly, and as they wore, the shells landed farther from the mark. Smaller howitzers had a place in battles all along the front. Their shells could clear a rise in the ground and fall among soldiers sheltered on the other side.',
     ],
     sources: [
       { label: 'National WWI Museum and Memorial, artillery', url: 'https://www.theworldwar.org/learn/about-wwi/artillery' },
@@ -15,7 +15,7 @@ export const modernUnitReading: Partial<Record<UnitKind, Pick<HistoryReading, 'm
   EarlyTank: {
     more: [
       'The French army ordered two kinds of FT. Some carried a machine gun and others a small cannon. A French firm made a turret that would take either weapon. In both versions the man in the turret had to turn it by hand and work the weapon himself while the driver steered.',
-      'By the summer of 1918 the French could send large groups of these tanks into battle together. They helped the army advance across open country in the last hundred days of the war. American troops also drove FTs in France. Two years later the little tanks were fighting again, this time in the war between Poland and Soviet Russia.',
+      'By the summer of 1918 the French could send large groups of these tanks into battle together. They helped the army advance across open country in the last hundred days of the war. American soldiers also drove FTs in France. Two years later the little tanks were fighting again, this time in the war between Poland and Soviet Russia.',
     ],
     sources: [],
   },
@@ -39,7 +39,7 @@ export const modernUnitReading: Partial<Record<UnitKind, Pick<HistoryReading, 'm
   },
   Artillery: {
     more: [
-      'Among the guns at El Alamein was the British 25-pounder, named for the weight of its shell. A crew could send shells high over the heads of friendly troops or turn the gun on a tank coming towards them. Its shell was lighter than the one fired by the German 105-millimetre gun, but the British gun was easier for its crew to handle.',
+      'Among the guns at El Alamein was the British 25-pounder, named for the weight of its shell. A crew could send shells high over the heads of friendly soldiers or turn the gun on a tank coming towards them. Its shell was lighter than the one fired by the German 105-millimetre gun, but the British gun was easier for its crew to handle.',
       'The shelling left the Eighth Army with a difficult job. Its tanks needed two clear paths through the minefields. Infantry and engineers went in on foot to open them, and the tanks crowded into the narrow passages where enemy guns could hit them. The British used the same gun on other fronts. In 1944 they were firing near the Rapido River at Cassino in Italy.',
     ],
     sources: [
@@ -76,7 +76,7 @@ export const modernUnitReading: Partial<Record<UnitKind, Pick<HistoryReading, 'm
   MechanisedInfantry: {
     more: [
       'The soldiers in the back of an armoured carrier were infantry. The driver took them close to the fighting, they got out through the rear and they fought on foot. On the way back the carrier could take wounded men with it. Its aluminium armour kept out fragments of bursting shells and much rifle fire, but heavier weapons could pierce it.',
-      'The machine gun on the roof gave South Vietnamese crews a reason to stay in the fight after the infantry got out. They could drive alongside the men and fire in support. Even the ability to float had limits. At Ap Bac the carriers crossed streams and marshy ground only to get stuck at a deep canal.',
+      'The machine gun on the roof gave South Vietnamese crews a reason to stay in the fight after the infantry got out. They could drive alongside the men and fire in support. Even the ability to float had limits. At Ap Bac the carriers crossed streams and marshy ground but a canal slowed them down.',
       'In 2022 the United States began sending M113s to Ukraine. The old design still had two advantages for an army that needed to move large numbers of men. The carriers were cheap and easy to repair.',
     ],
     sources: [],

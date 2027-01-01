@@ -30,7 +30,7 @@ export const WORLD_WONDER_HISTORY = {
     summary: 'In the dry valleys of southern Arabia, the people of Saba built a dam and canals that brought water to extensive fields around Marib. Irrigation helped sustain settlements in an otherwise harsh landscape, alongside the kingdom’s wealth from the incense trade. This was more than a wall across a valley: it was a system for distributing water across farmland. Its remains show the close relationship between engineering, agriculture and organised government.',
     more: [
       'How could farmers on both sides of the valley share the water? At each end of the dam a structure called a sluice controlled the flow. Canals carried water away from the sluices to the two sides of the oasis. A farmer far from the dam depended on the entire length of the canal in between.',
-      'The remains of the northern sluice tell a much later story than the first building of the dam. King Abraha rebuilt it in AD 548. Archaeologists have studied the walls, the channel that carried away excess water and the basin that slowed the flow. Keeping water safely on its course took repeated repairs.',
+      'The remains of the northern sluice tell a much later story than the first building of the dam. King Abraha rebuilt it in AD 548. Archaeologists have studied its walls, the channel that carried away excess water and the basin that slowed the flow. Keeping water safely on its course took repeated repairs.',
     ],
     sources: [
       { label: 'UNESCO: Landmarks of the Ancient Kingdom of Saba', url: 'https://whc.unesco.org/en/list/1700/' },
