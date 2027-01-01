@@ -38,7 +38,7 @@ pub fn class_bonus_strength(base: i32) -> i32 {
     base * CLASS_BONUS_PERCENT / 100
 }
 
-/// The unit triangle ends at the World War era, the era first called Modern (user, 2026-10-20, replacing the open-ground rule of
+/// The unit triangle ends at the Electronic Age, the era first called Modern (user, 2026-10-20, replacing the open-ground rule of
 /// 2026-10-19): from this era tier (the Infantry's, the Tank's and the Artillery's) units have no
 /// class bonuses. A class bonus applies only when both units are from before it, so an Infantry
 /// meeting a Cavalry or a Tank gets nothing and neither does the Tank against an Artillery: from
@@ -46,7 +46,7 @@ pub fn class_bonus_strength(base: i32) -> i32 {
 /// sits before it, so its units still fight in the triangle; the Modern era (2026-11-14) is after it.
 pub const TRIANGLE_END_ERA_TIER: u8 = 6;
 
-/// Whether the triangle still applies between these two units: both from before the World War era.
+/// Whether the triangle still applies between these two units: both from before the Electronic Age.
 pub fn triangle_applies(own: UnitKind, other: UnitKind) -> bool {
     data::unit_era_tier(own) < TRIANGLE_END_ERA_TIER
         && data::unit_era_tier(other) < TRIANGLE_END_ERA_TIER

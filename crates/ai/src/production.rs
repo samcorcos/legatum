@@ -6469,7 +6469,7 @@ impl Planner<'_> {
             Melee => s[2] - s[1],
             Ranged => s[0] - s[2],
             _ if bow => s[1],
-            // Past the triangle (World War onward), armour is no longer countered by infantry
+            // Past the triangle (Electronic Age onward), armour is no longer countered by infantry
             // and outclasses it directly; do not penalize Tank+ builds against enemy melee.
             _ if post_triangle => s[1] + s[0] / 2,
             // A horse can ride away from a distant spear, while a stationary horse is

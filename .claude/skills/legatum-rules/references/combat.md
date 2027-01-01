@@ -79,7 +79,7 @@ function decides what an attack on a hostile city's tile damages:
   Melee retaliation uses the city's own strength:
   `combat::city_defense_for_rules` = 10 + 2 × population + Walls (10; Swiss Alpine Redoubt
   15; none once breached or when Siege covers level I), each line scaled to its owner's era by `data::era_scaled` (approximately x1.00 Ancient, 0.92 Classical,
-  0.91 Medieval, 0.92 Renaissance, 0.93 Industrial, 1.02 Machine Age, 1.20 World War, 1.44 Modern, 1.54 Future (`MELEE_LINE` over `DESIGN_MELEE_LINE`); the argument is the owner's 0-based era,
+  0.91 Medieval, 0.92 Renaissance, 0.93 Industrial, 1.02 Machine Age, 1.20 Electronic Age, 1.44 Modern, 1.54 Future (`MELEE_LINE` over `DESIGN_MELEE_LINE`); the argument is the owner's 0-based era,
   public in the view), − (200 − HP)/20, plus the opt-in `frontier-cities`/`wall-masonry` levers. **There
   is no garrison bonus:** the garrison adds nothing to city strength; it is a second layer. A stage
   that takes the city to 0 HP captures only if its overflow also kills the garrison (below).

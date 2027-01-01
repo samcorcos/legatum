@@ -441,7 +441,7 @@ pub struct Summary {
     pub vp_histogram: BTreeMap<u32, u32>,
     pub length: Option<Dist>,
     /// Games (non-panic) whose end state records an era, and how many had any empire in the
-    /// World War era or later. The share is over the games that recorded an era.
+    /// Electronic Age or later. The share is over the games that recorded an era.
     pub era_observed_games: usize,
     pub world_war_games: usize,
     pub world_war_share: f64,
@@ -464,12 +464,12 @@ pub struct Summary {
     pub openings: OpeningSummary,
 }
 
-/// The era index of "World War" in `legatum_core::eras::ERA_NAMES`.
+/// The era index of "Electronic Age" in `legatum_core::eras::ERA_NAMES`.
 pub fn world_war_era() -> u8 {
     legatum_core::eras::ERA_NAMES
         .iter()
-        .position(|n| *n == "World War")
-        .expect("the era table names a World War era") as u8
+        .position(|n| *n == "Electronic Age")
+        .expect("the era table names an Electronic Age") as u8
 }
 
 /// How non-panic games ended, as shares of those games (they sum to 1 when any game ended).
@@ -947,10 +947,10 @@ fn overview_markdown(s: &Summary) -> String {
         100.0 * e.other,
     );
     if s.era_observed_games == 0 {
-        o += "| Games reaching the World War era | not observed (no era in these records) |\n";
+        o += "| Games reaching the Electronic Age | not observed (no era in these records) |\n";
     } else {
         o += &format!(
-            "| Games reaching the World War era (any empire) | {} of {} ({:.1}%) |\n",
+            "| Games reaching the Electronic Age (any empire) | {} of {} ({:.1}%) |\n",
             s.world_war_games,
             s.era_observed_games,
             100.0 * s.world_war_share,
@@ -1701,7 +1701,7 @@ mod tests {
         let mix = md.find("| Win reason mix").unwrap();
         let median = md.find("| Median end turn | 100 |").unwrap();
         assert!(mix < median);
-        assert!(md.contains("| Games reaching the World War era (any empire) | 1 of 1 (100.0%) |"));
+        assert!(md.contains("| Games reaching the Electronic Age (any empire) | 1 of 1 (100.0%) |"));
         assert!(md.contains("100.0% / 0.0% / 0.0%") || md.contains("0.0% / 100.0% / 0.0% / 0.0%"));
         let legacy = overview_markdown(&summarize(&[game(0, Some(0), Outcome::Vp, 100)]));
         assert!(legacy.contains("not observed (no era in these records)"));

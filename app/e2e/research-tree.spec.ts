@@ -332,7 +332,7 @@ test.describe('branching research contract and non-selectable text', () => {
 });
 
 test.describe('benefit ledger across eras', () => {
-  const eras = ['ancient', 'classical', 'medieval', 'renaissance', 'industrial', 'machine-age', 'world-war', 'modern', 'future'];
+  const eras = ['ancient', 'classical', 'medieval', 'renaissance', 'industrial', 'machine-age', 'electronic-age', 'modern', 'future'];
   const ledgerShots = process.env.TECH_CARD_SHOTS ?? 'test-results/benefit-ledger';
 
   for (const size of SIZES) for (const [era, name] of eras.entries()) {

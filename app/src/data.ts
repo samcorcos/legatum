@@ -53,11 +53,11 @@ export const ignoresWounds = (faction: Faction | undefined, kind: UnitKind): boo
 
 /** Every unit kind in core `UnitKind::ALL` order (exported with the rules). */
 export const UNIT_KINDS: UnitKind[] = RULES.unitOrder as UnitKind[];
-/** The class rule on a unit from the World War era or later (core `combat::triangle_applies`: both units must be from before it). */
+/** The class rule on a unit from the Electronic Age or later (core `combat::triangle_applies`: both units must be from before it). */
 export const NO_CLASS_BONUS = 'No class bonuses for or against it.';
 /** The class bonus (core `combat::CLASS_BONUS_PERCENT`): the percent of its base strength a unit gains against the class it beats. */
 export const CLASS_BONUS_PERCENT: number = RULES.classBonusPercent;
-/** Core `combat::MOUNTED_CITY_PENALTY_PERCENT`: the percent of its base strength a pre-World War mounted unit loses charging a city. */
+/** Core `combat::MOUNTED_CITY_PENALTY_PERCENT`: the percent of its base strength a pre-Electronic Age mounted unit loses charging a city. */
 export const MOUNTED_CITY_PENALTY_PERCENT: number = RULES.mountedCityPenaltyPercent;
 /** Display names of every unit kind (core `data::unit_name`). An identifier is the PascalCase of its display name. */
 export const UNIT_NAME = RULES.unitNames as Record<UnitKind, string>;
@@ -225,7 +225,7 @@ const UNIT_COPY: Record<UnitKind, { summary: string; blurb: string }> = {
   Musketman: { summary: MELEE_SUMMARY, blurb: `The musket line of the Renaissance. ${MELEE_NOTE}` },
   Rifleman: { summary: MELEE_SUMMARY, blurb: `The rifle line of the Industrial era. ${MELEE_NOTE}` },
   TrenchInfantry: { summary: MELEE_SUMMARY, blurb: `The trench line of the Machine Age. ${MELEE_NOTE}` },
-  Infantry: { summary: 'World War infantry; takes cities', blurb: 'Stronger than Trench Infantry.' },
+  Infantry: { summary: 'Electronic Age infantry; takes cities', blurb: 'Stronger than Trench Infantry.' },
   MechanisedInfantry: { summary: `Infantry with ${RULES.mechanisedInfantryMoves} moves, keeping pace with armour; takes cities`, blurb: 'Modern infantry in armoured carriers.' },
   HunterKiller: { summary: 'Armed autonomous ground robot; takes cities', blurb: 'A four-legged armed autonomous robot.' },
   Archer: { summary: RANGED_SUMMARY, blurb: "Strikes from 2 tiles away, and the target can't hit back." },
@@ -234,7 +234,7 @@ const UNIT_COPY: Record<UnitKind, { summary: string; blurb: string }> = {
   Arquebusier: { summary: RANGED_SUMMARY, blurb: "Renaissance gunpowder line. Strikes from 2 tiles away, and the target can't hit back." },
   FieldCannon: { summary: RANGED_SUMMARY, blurb: "Industrial gun line. Strikes from 2 tiles away, and the target can't hit back." },
   Howitzer: { summary: 'Indirect fire and built-in Siege', blurb: 'Machine Age gun line. Fires over terrain from 2 tiles away. Its built-in Siege does full damage to Walls up to level V.' },
-  Artillery: { summary: 'Indirect fire and built-in Siege', blurb: 'World War gun line. Fires over terrain at visible targets. Its built-in Siege does full damage to Walls up to level VI.' },
+  Artillery: { summary: 'Indirect fire and built-in Siege', blurb: 'Electronic Age gun line. Fires over terrain at visible targets. Its built-in Siege does full damage to Walls up to level VI.' },
   RocketArtillery: { summary: `Indirect fire from ${RULES.rocketArtilleryRange} tiles away; built-in Siege`, blurb: `Modern rocket launchers. Fire over terrain from ${RULES.rocketArtilleryRange} tiles away. Their built-in Siege does full damage to Walls up to level VII.` },
   CombatDrone: { summary: 'Quick indirect fire and built-in Siege', blurb: 'Future strike drones. Quick, and fire over terrain at visible targets. Their built-in Siege does full damage to Walls up to level VIII.' },
   Horseman: { summary: FAST_RIDERS_SUMMARY, blurb: mountedNote('Ancient') },
@@ -243,7 +243,7 @@ const UNIT_COPY: Record<UnitKind, { summary: string; blurb: string }> = {
   Cuirassier: { summary: ARMOURED_RIDERS_SUMMARY, blurb: mountedNote('Renaissance') },
   Cavalry: { summary: FAST_RIDERS_SUMMARY, blurb: mountedNote('Industrial') },
   EarlyTank: { summary: `Slow first armour, ${EARLY_TANK_MOVES} moves; beats ranged units`, blurb: `The first armour, of the Machine Age. +${CLASS_BONUS_PERCENT}% strength charging ranged units, with no penalty charging a city.` },
-  Tank: { summary: `Heavy armour with ${TANK_MOVES} moves`, blurb: 'Armour of the World War era.' },
+  Tank: { summary: `Heavy armour with ${TANK_MOVES} moves`, blurb: 'Armour of the Electronic Age.' },
   MainBattleTank: { summary: `Modern armour with ${TANK_MOVES} moves`, blurb: 'Armour of the Modern era, stronger than the Tank.' },
   AutonomousArmour: { summary: `Unmanned armour with ${AUTONOMOUS_ARMOUR_MOVES} moves`, blurb: 'Armour of the Future era, stronger than the Main Battle Tank.' },
   Biplane: { summary: `Sees ${RULES.aircraftSight} tiles around its city, strikes ${RULES.biplaneStrikeRange} tiles away and guards as far`, blurb: `Its targets can't hit back, but it does ${RULES.biplaneCityDamagePercent}% damage to city health. Stays in a city's hangar.` },

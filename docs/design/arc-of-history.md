@@ -77,7 +77,7 @@ If one of these gives only a small bonus to one thing, the game understates it. 
 | Renaissance | 102 | 101 | 105 | 30 | 37, long |
 | Industrial | 132 | 139 | 135 | 30 | 20, short |
 | Machine Age | 161 | 158 | 165 | 28 | 44, long |
-| World War | 188 | 201 | 195 | 25 | 18, short |
+| Electronic Age | 188 | 201 | 195 | 25 | 18, short |
 | Modern | 210 | 218 | 225 | 23, short | 30 |
 | Future | 236 | 241 | 255 | | |
 

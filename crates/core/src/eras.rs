@@ -1,9 +1,9 @@
 //! Eras and the technology table (era overhaul, phase A1; prerequisite branches, #441).
 //!
 //! The rules in one place:
-//! - Nine eras: Ancient, Classical, Medieval, Renaissance, Industrial, Machine Age, World War,
+//! - Nine eras: Ancient, Classical, Medieval, Renaissance, Industrial, Machine Age, Electronic Age,
 //!   Modern, Future (the Machine Age added 2026-11-14 between Industrial and the era then called
-//!   Modern, which became World War when the new Modern, 1950 to 2010, was added after it). Each
+//!   Modern, which became Electronic Age when the new Modern, 1950 to 2010, was added after it). Each
 //!   empire is in the first era that still has a technology it does not know (`current_era`), and
 //!   enters the next era the turn it finishes the previous era's last technology (`learn` emits
 //!   `Event::EraEntered`).
@@ -50,7 +50,7 @@ pub const ERA_NAMES: [&str; ERA_COUNT] = [
     "Renaissance",
     "Industrial",
     "Machine Age",
-    "World War",
+    "Electronic Age",
     "Modern",
     "Future",
 ];
@@ -156,7 +156,7 @@ pub static TECHS: [TechDef; TechId::ALL.len()] = {
         t(AssemblyLine, "Assembly Line", 5, 510, &[ReplaceableParts]),
         t(Flight, "Flight", 5, 520, &[Combustion, Engineering]),
         t(Electricity, "Electricity", 5, 530, &[Industrialization, Education, Combustion]),
-        // World War (6 techs; ~1.42x per-tech step from Machine Age, rules 116, #1061).
+        // Electronic Age (6 techs; ~1.42x per-tech step from Machine Age, rules 116, #1061).
         t(MassMobilisation, "Mass Mobilisation", 6, 680, &[ReplaceableParts, MilitaryScience]),
         // Howitzer -> Artillery: heavy ordnance is cast in steel.
         t(Rocketry, "Heavy Ordnance", 6, 700, &[Combustion, Cannonry, Steel]),
@@ -165,7 +165,7 @@ pub static TECHS: [TechDef; TechId::ALL.len()] = {
         t(Electronics, "Electronics", 6, 760, &[Electricity]),
         industry(Penicillin, "Penicillin", 6, 700, &[ScientificMethod, Electricity]),
         t(Refrigeration, "Refrigeration", 6, 720, &[Electricity, Railways]),
-        // Modern (5 techs; ~1.40x per-tech step from World War, rules 116, #1061).
+        // Modern (5 techs; ~1.40x per-tech step from Electronic Age, rules 116, #1061).
         t(MechanisedWarfare, "Mechanised Warfare", 7, 960, &[ArmouredWarfare, MassMobilisation]),
         t(CompositeArmour, "Composite Armour", 7, 985, &[Steel, ArmouredWarfare]),
         t(GuidedMissiles, "Guided Missiles", 7, 1010, &[Rocketry, Electronics]),

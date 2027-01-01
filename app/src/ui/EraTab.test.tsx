@@ -6,7 +6,7 @@ import { EraTab } from './EraTab';
 
 const tab = (era: number) => renderToStaticMarkup(createElement(EraTab, { era }));
 
-it('numbers the Modern and Future eras, so a Main Battle Tank is not marked as a World War Tank', () => {
+it('numbers the Modern and Future eras, so a Main Battle Tank is not marked as an Electronic Age Tank', () => {
   expect(tab(unitEra('Tank'))).toContain('>VII<');
   expect(tab(unitEra('MainBattleTank'))).toContain('>VIII<');
   expect(tab(unitEra('MainBattleTank'))).toContain('Modern era');
