@@ -2403,8 +2403,12 @@ fn find_walk(
     let most = |h: Hex| view.next_turn_moves(u, h);
     let fresh = |h: Hex| (h, most(h), None);
     let start: At = fresh(u.pos);
-    let mut best: BTreeMap<At, ((i32, i32), At)> = BTreeMap::from([(start, ((0, 0), start))]);
-    let mut queue = BinaryHeap::from([Reverse(((0, 0), start))]);
+    // Among equally quick exits of equal length, prefer the walk that
+    // saves the fewest steps for later. Otherwise a five-step walk at two
+    // moves a turn can spend just one move on the first turn.
+    type Cost = (i32, i32, i32);
+    let mut best: BTreeMap<At, (Cost, At)> = BTreeMap::from([(start, ((0, 0, 0), start))]);
+    let mut queue = BinaryHeap::from([Reverse(((0, 0, 0), start))]);
     let mut landing = None;
     while let Some(Reverse((cost, here))) = queue.pop() {
         let (at, moves, crossing) = here;
@@ -2424,7 +2428,7 @@ fn find_walk(
         }
         let mut next = Vec::with_capacity(7);
         if crossing.is_none() && !matches!(walk, Walk::FirstLanding(_)) {
-            next.push(((cost.0 + 1, cost.1), fresh(at)));
+            next.push(((cost.0 + 1, cost.1, cost.2), fresh(at)));
         }
         for to in at.neighbors() {
             if let Walk::FirstLanding(path) = walk
@@ -2478,7 +2482,8 @@ fn find_walk(
                     (_, true) => (to, left, Some(held)),
                     _ => (to, left + held, None),
                 };
-                next.push(((cost.0, cost.1 + 1), there));
+                let later = i32::from(cost.0 > 0 && matches!(walk, Walk::Exit));
+                next.push(((cost.0, cost.1 + 1, cost.2 + later), there));
             }
         }
         for (cost, there) in next {
