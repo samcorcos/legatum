@@ -5,8 +5,8 @@ import type { Order, OrderError, PlayerView } from '../types';
 import { itemName } from '../data';
 import { effectiveProduction } from '../orders';
 import { PlayerBadge } from './PlayerBadge';
-import { queueHeadBlock } from './forecastWarnings';
-import { cityAtTurnEnd, pendingSpend } from './productionPurchases';
+import { waitingBuild } from './forecastWarnings';
+import { pendingSpend } from './productionPurchases';
 import { feel } from '../feel';
 import { isOccupied } from '../limitedWars';
 
@@ -38,10 +38,9 @@ export function CityList({ view }: { view: PlayerView }) {
                 if (isOccupied(city)) return <span className="muted city-list-production">Occupied</span>;
                 // Pending choices count. A queue with nothing in production starts next, waits, or holds an item the city can't build.
                 const current = effectiveProduction(orders, city.id, city.detail.producing);
-                const head = city.detail.production_queue?.[0];
-                const block = head && queueHeadBlock(cityAtTurnEnd(view, city, spend).detail!, head);
+                const next = waitingBuild(view, city, spend);
                 return <span className="muted city-list-production">{current ? itemName(current, owner?.faction)
-                  : head ? `${!block ? 'Next' : block.kind === 'gone' ? "Can't build" : 'Waiting'}: ${itemName(head, owner?.faction)}` : 'No production'}</span>;
+                  : next ? `${!next.block ? 'Next' : next.block.kind === 'gone' ? "Can't build" : 'Waiting'}: ${itemName(next.item, owner?.faction)}` : 'No production'}</span>;
               })()}
             </button>
           );

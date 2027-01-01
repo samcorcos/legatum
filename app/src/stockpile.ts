@@ -27,10 +27,10 @@ export function turnsUntil(s: Pick<StockpileView, 'coming'>, amount: number): nu
   return at < 0 ? null : at + 1;
 }
 
-/** The core's refusal (`stockpile::shortage_text`), for a shortage that only this turn's orders cause. */
-export function shortageText(s: StockpileView, amount: number): string {
+/** The core's refusal (`stockpile::shortage_text`), for a shortage that only this turn's orders cause. `after`: what took the rest, where that is known. */
+export function shortageText(s: StockpileView, amount: number, after = s.promised ? 'your queued orders' : null): string {
   const free = Math.max(0, freeStock(s));
-  const have = `Needs ${amount} ${s.kind}: you have ${s.promised ? `${free} left after your queued orders` : s.set_aside || peaceReserve(s) ? `${free} free` : s.held}. `;
+  const have = `Needs ${amount} ${s.kind}: you have ${after ? `${free} left after ${after}` : s.set_aside || peaceReserve(s) ? `${free} free` : s.held}. `;
   const income = s.coming[0] ?? 0;
   // A purchase comes once: only what the next turn brings again is "a turn".
   const steady = income > 0 && s.coming[1] === 2 * income;

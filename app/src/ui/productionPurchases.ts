@@ -8,9 +8,9 @@ import { tilePriceTags } from '../map/buyTilePrices';
 import { signedAmount } from './amountParts';
 import type { Breakdown, BuildingKind, CityView, Cost, Order, OrderError, PlanCity, PlayerView, ProductionItem, ProductionOption, QueuedBuild, StockpileView, SupplyKind, UnitKind, UnitView } from '../types';
 import { itemCosts, upgradeCosts } from '../resources';
-import { SMALL_COST, amountOf, freeStock, materialShortage, pendingOutgoingResources, shortKind, shortageNow } from '../stockpile';
+import { SMALL_COST, amountOf, freeStock, materialShortage, pendingOutgoingResources, shortKind, shortageNow, shortageText } from '../stockpile';
 import { isIndustryMode } from '../industry';
-import { promisedGold, promisedResources } from '../deals';
+import { freeGold, promisedGold, promisedResources } from '../deals';
 import { purchaseCost, ruleSale, sellingNow, stockForecast } from '../market';
 import { thousands } from '../score';
 
@@ -529,11 +529,10 @@ export function pendingSpend(view: PlayerView, orders: readonly Order[], errors:
   const keptFor = (rows: Stock, costs: readonly Cost[]): Stock => rows.map((s) => (amountOf(costs, s.kind) ? { ...s, set_aside: (s.set_aside ?? 0) + amountOf(costs, s.kind) } : s));
   /**
    * The cities at the end of the turn, in the order of their ids: each starts the first build in its queue that it can pay for. `seen`:
-   * what is left when each looks. `takes`: what each starts with.
+   * what is left when each looks. `takes`: what each starts with. `left`: what there is before the first.
    */
-  const startQueues = () => {
+  const startQueues = (left: Stock) => {
     const seen = new Map<number, Stock>(), takes: (Cost & { city: number })[] = [];
-    let left = afterSales();
     for (const c of planCities()) {
       seen.set(c.id, left = givenBack(left, c.returns ?? []));
       for (let queue: readonly QueuedBuild[] | null | undefined = c.next; queue;) {
@@ -547,10 +546,23 @@ export function pendingSpend(view: PlayerView, orders: readonly Order[], errors:
     }
     return { seen, takes };
   };
-  let started: ReturnType<typeof startQueues> | undefined;
-  const queues = () => (started ??= startQueues());
+  let started: ReturnType<typeof startQueues> | undefined, unsold: ReturnType<typeof startQueues> | undefined;
+  const queues = () => (started ??= startQueues(afterSales()));
   /** What is left when `city` looks at its queue. Material that is bought, mined or comes in a deal arrives later, and a deal we pay for is settled later. */
   const atQueue = (city: number): StockpileView[] => (queues().seen.get(city) ?? afterSales()).map(outlookFrom);
+  /**
+   * Why `city` can't pay `costs` when it looks at its queue, where this turn's sales or the cities that start before it took the
+   * material: the sales, if without them it could pay. Null when it can pay, or lacks it for another reason.
+   */
+  const takenAtQueue = (city: number, costs: readonly Cost[]): string | null => {
+    const rows = atQueue(city), cost = costs.find((c) => materialShortage(rows, [c])), row = cost && rows.find((s) => s.kind === cost.kind);
+    if (!row) return null;
+    // Without the sales another city may take it first, so the cities are gone through again.
+    if (!materialShortage((unsold ??= startQueues(withOutlook(stock))).seen.get(city) ?? stock, costs)) {
+      return `Needs ${cost.amount} ${cost.kind}: you have ${Math.max(0, freeStock(row))} left after this turn's sales. ${SELL_LESS}`;
+    }
+    return materialShortage(afterSales(), [cost]) ? null : shortageText(row, cost.amount, "your other cities' builds");
+  };
   /**
    * What advice may use: never what a sale, an offer or a deal of this turn is to pay with, nor what the queues of other cities start
    * with when the turn ends. `city`: the one whose queue the advice replaces.
@@ -560,16 +572,24 @@ export function pendingSpend(view: PlayerView, orders: readonly Order[], errors:
     const kept = promised(s.kind) + queues().takes.reduce((n, t) => (t.city !== city && t.kind === s.kind ? n + t.amount : n), 0);
     return kept ? { ...s, held: s.held - kept, promised: kept } : s;
   });
-  /** The first build of a city with nothing under way, as this turn's orders leave it. */
-  const waitingHead = (city: number): ProductionItem | null => (effectiveProducing.get(city) ? null : effectiveQueue.get(city)?.[0] ?? null);
-  return { gold, stock, forecast, entries, before, available, disbandedAircraft, effectiveProducing, atQueue, spare, waitingHead };
+  /** What waits in a city with nothing under way, without what this turn's orders buy. `city` may stand after a takeover, which ends its project. */
+  const waitingQueue = (city: CityView): ProductionItem[] => {
+    const under = effectiveProducing.get(city.id), ended = !city.detail?.producing && sameItem(under ?? null, cityById.get(city.id)?.detail?.producing ?? null);
+    return under && !ended ? [] : effectiveQueue.get(city.id) ?? [];
+  };
+  /** Whether a build waiting in `city` can start, its materials aside, where a building bought there this turn may have changed the view's own answer. */
+  const startAfterBuying = (city: CityView, item: ProductionItem): QueuedBuild['start'] | null => (boughtBuildingsInCity.has(city.id) ? queuedStart(cityById.get(city.id)!, item) : null);
+  return { gold, stock, forecast, entries, before, available, disbandedAircraft, effectiveProducing, atQueue, takenAtQueue, spare, waitingQueue, startAfterBuying };
 }
 export type PendingSpend = ReturnType<typeof pendingSpend>;
+/** How a shortage that only this turn's sales cause ends. */
+export const SELL_LESS = 'Sell less and it starts when the turn ends.';
 
 /** What Siege costs in materials (core `industry::siege_cost`). */
 export const siegeCosts = (view: Pick<PlayerView, 'industry' | 'rule_experiments'>): readonly Cost[] =>
   SIEGE_USES_IRON ? [{ kind: isIndustryMode(view) ? 'Steel' : 'Iron', amount: SMALL_COST }] : [];
 
+const costsOf = (view: PlayerView, option: ProductionOption): readonly Cost[] => (option.supply_needs?.length ? option.supply_needs : itemCosts(view, option.item));
 type Credit = { start: ProductionItem | null; now: ProductionItem | null };
 /**
  * Why `city` can't pay for `option` in materials once this turn's queued orders are counted. The core's own `base`
@@ -579,7 +599,7 @@ type Credit = { start: ProductionItem | null; now: ProductionItem | null };
 function liveShortage(view: PlayerView, option: ProductionOption, pending: PendingSpend, base: string | null, credit: Credit, rows?: Stock): string | null {
   // "Needs a working Factory" and other refusals about this city, not the stockpiles.
   if (base && !shortKind(base)) return base;
-  const costs = option.supply_needs?.length ? option.supply_needs : itemCosts(view, option.item);
+  const costs = costsOf(view, option);
   if (!costs.length) return base;
   const free = (stock: Stock, back: ProductionItem | null) => givenBack(stock.filter((s) => amountOf(costs, s.kind)), itemCosts(view, back));
   const before = free(view.stockpiles ?? [], credit.start), after = free(rows ?? pending.stock, credit.now);
@@ -604,13 +624,12 @@ export function liveResourceBlocker(view: PlayerView, city: CityView, option: Pr
   return liveShortage(view, option, pending, option.resource_blocker ?? null, replaced(city, pending));
 }
 
-/** `city` with what each of its builds lacks when it is paid from `rows`. */
-function cityPaying(view: PlayerView, city: CityView, pending: PendingSpend, rows: Stock | undefined): CityView {
+/** `city` with what each of its builds lacks, as `lacks` has it. */
+function cityLacking(view: PlayerView, city: CityView, lacks: (o: ProductionOption) => string | null): CityView {
   if (!city.detail || city.owner !== view.me) return city;
-  const credit = replaced(city, pending);
   let changed = false;
   const options = city.detail.options.map((o) => {
-    const blocker = liveShortage(view, o, pending, o.resource_blocker ?? null, credit, rows);
+    const blocker = lacks(o);
     if (blocker === (o.resource_blocker ?? null)) return o;
     changed = true;
     return { ...o, resource_blocker: blocker };
@@ -618,21 +637,40 @@ function cityPaying(view: PlayerView, city: CityView, pending: PendingSpend, row
   return changed ? { ...city, detail: { ...city.detail, options } } : city;
 }
 /** `city` with what each build lacks if it is ordered now, as on its build list. */
-export const cityNow = (view: PlayerView, city: CityView, pending: PendingSpend): CityView => cityPaying(view, city, pending, undefined);
+export const cityNow = (view: PlayerView, city: CityView, pending: PendingSpend): CityView => cityLacking(view, city, (o) => liveResourceBlocker(view, city, o, pending));
 /** `city` with what each build lacks when the turn ends and the city looks at its queue: what "waiting for Iron" and "starts when the turn ends" are about. */
-export const cityAtTurnEnd = (view: PlayerView, city: CityView, pending: PendingSpend): CityView => cityPaying(view, city, pending, city.owner === view.me ? pending.atQueue(city.id) : undefined);
+export const cityAtTurnEnd = (view: PlayerView, city: CityView, pending: PendingSpend): CityView => {
+  const rows = city.owner === view.me ? pending.atQueue(city.id) : undefined;
+  return cityLacking(view, city, (o) => {
+    const base = o.resource_blocker ?? null;
+    // "Needs a working Factory" is about this city, not the stockpiles.
+    return (base && !shortKind(base) ? null : pending.takenAtQueue(city.id, costsOf(view, o))) ?? liveShortage(view, o, pending, base, replaced(city, pending), rows);
+  });
+};
 /** `city` with what each build lacks when it may not take what this turn's sales, deals and other cities' queues need: for advice. */
-export const cityAdvised = (view: PlayerView, city: CityView, pending: PendingSpend): CityView => cityPaying(view, city, pending, city.owner === view.me ? pending.spare(city.id) : undefined);
+export const cityAdvised = (view: PlayerView, city: CityView, pending: PendingSpend): CityView => {
+  const rows = city.owner === view.me ? pending.spare(city.id) : undefined;
+  return cityLacking(view, city, (o) => liveShortage(view, o, pending, o.resource_blocker ?? null, replaced(city, pending), rows));
+};
 /** The view with every city of yours as `cityAdvised` has it. */
 export function viewAdvised(view: PlayerView, orders: readonly Order[]): PlayerView {
   const pending = pendingSpend(view, orders);
   return { ...view, cities: view.cities.map((c) => cityAdvised(view, c, pending)) };
 }
 
-/** Whether to advise buying `item` in `city` now: it can be bought, and nothing else this turn needs its materials. */
+/** `city` with nothing under way, its queue without what this turn's orders buy, which arrives by itself. Any other city stays as it is. */
+export function cityAfterPurchases(view: PlayerView, city: CityView, orders: readonly Order[], errors: readonly OrderError[] = []): CityView {
+  const d = city.detail;
+  if (!d || d.producing || !d.production_queue?.length || !orders.some((o) => o.type === 'BuyItem' && o.city === city.id)) return city;
+  return { ...city, detail: { ...d, production_queue: pendingSpend(view, orders, errors).waitingQueue(city) } };
+}
+
+/** Whether to advise buying `item` in `city` now: it can be bought, and nothing else this turn needs its materials or the Gold. */
 export function mayAdviseBuying(view: PlayerView, city: CityView, item: ProductionItem, orders: readonly Order[]): boolean {
   const option = city.detail?.options.find((o) => sameItem(o.item, item));
-  if (!option || option.no_room || purchasePreviews(null, city, view, [...orders], []).options.get(itemKey(item))?.reason) return false;
+  const quote = purchasePreviews(null, city, view, [...orders], []).options.get(itemKey(item));
+  // The engine lets a purchase spend the Gold a gift or a deal needs later this turn. Advice doesn't.
+  if (!option || option.no_room || !quote || quote.reason || (quote.cost ?? Infinity) > freeGold(view, [...orders])) return false;
   const pending = pendingSpend(view, orders);
   return !liveShortage(view, option, pending, null, finished(city, option, pending), pending.spare());
 }

@@ -141,6 +141,23 @@ it('stops calling an idle city idle once it joins a province this turn', async (
   expect(idle([{ type: 'JoinProvince', city: city.id }])).toBe(false);
 });
 
+it('names what waits in an empty city, and counts it as idle only while it can\'t start (#5098)', async () => {
+  const view = await citiesView(), city = view.cities.find((c) => c.owner === view.me)!;
+  const spearman = city.detail!.options.find((o) => o.item.kind === 'Unit' && o.item.unit === 'Spearman')!;
+  Object.assign(city.detail!, { producing: null, production_queue: [spearman.item] });
+  const shown = () => {
+    act(() => useGame.setState({ views: [{ ...view }], orders: [[]], errors: [[]], humans: [0], seat: 0, citiesOpen: true }));
+    act(() => root.render(<CitiesOverview />));
+    const row = host.querySelector<HTMLElement>(`[data-testid="city-row"][data-city="${city.id}"]`)!;
+    return { says: row.querySelector('.co-buildcell')!.textContent, idle: row.classList.contains('idle') };
+  };
+  expect(shown()).toEqual({ says: 'Spearmanstarts when the turn ends', idle: false });
+  spearman.resource_blocker = 'Needs 10 Iron: you have 4. +2 a turn, ready in 3 turns.';
+  expect(shown()).toEqual({ says: 'Spearmanwaiting for Iron', idle: true });
+  city.detail!.production_queue = [];
+  expect(shown()).toEqual({ says: '!Idlechoose what it builds', idle: true });
+});
+
 const rowIds = () => [...host.querySelectorAll<HTMLElement>('[data-testid="city-row"]')].map((row) => Number(row.dataset.city));
 
 it('sorts a column ascending and reverses it on the next click', async () => {

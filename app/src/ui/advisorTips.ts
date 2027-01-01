@@ -448,10 +448,10 @@ function foodTip(v: PlayerView, touch: boolean, selection: { kind: string; id: n
     if (help && foodComing(help)) continue;
     if (help?.status === 'running' || help?.status === 'nothing') return { key: `food:${city.id}`, kind: 'food', title: `${city.name} is starving`, why,
       steps: [{ instruction: foodHelpFull(help), target: null }] };
-    const option = help?.option ?? detail.options.find((o) => o.item.kind === 'Building' && faction && (buildingStatsFor(faction, o.item.building).yields.food ?? 0) > 0)
+    const option = help?.option ?? detail.options.find((o) => o.item.kind === 'Building' && canStart(o) && faction && (buildingStatsFor(faction, o.item.building).yields.food ?? 0) > 0)
       // A project never finishes, so a mission here would wait behind it.
       ?? detail.options.find((o) => o.item.kind === 'Project' && o.item.project === 'Food' && !missionAt(v, city.id, orders) && o.yields.total.food > yields.total.food)
-      ?? detail.options.find((o) => o.item.kind === 'Improvement' && (o.improvement?.gain.food ?? 0) > 0);
+      ?? detail.options.find((o) => o.item.kind === 'Improvement' && canStart(o) && (o.improvement?.gain.food ?? 0) > 0);
     if (!option) continue;
     const name = itemName(option.item, v.players.find((p) => p.id === v.me)?.faction);
     return { key: `food:${city.id}`, kind: 'food', title: `${city.name} is starving`, why,
@@ -645,7 +645,8 @@ function resourceTip(v: PlayerView, touch: boolean, selection: { kind: string; i
 }
 
 function goldTip(v: PlayerView, touch: boolean, selection: { kind: string; id: number } | null, orders: readonly Order[], plan: readonly Order[] | null): Tip | null {
-  const gold = v.economy.gold;
+  // What this turn's upgrades, gifts and deals leave.
+  const gold = freeGold(v, [...orders]), have = gold < v.economy.gold ? `You have ${thousands(gold)} Gold left after your queued orders.` : `You have ${thousands(gold)} Gold.`;
   // Swiss Gold earns interest in the treasury, so saving it is a real plan there; Inca has no Gold.
   if (v.turn < 10 || gold < 250 || isNoGoldPlayer(v) || v.players.find((p) => p.id === v.me)?.faction === 'Switzerland') return null;
   if (orders.some((o) => o.type === 'BuyItem' || o.type === 'BuyTile' || o.type === 'MarketBuy')) return null;
@@ -662,15 +663,17 @@ function goldTip(v: PlayerView, touch: boolean, selection: { kind: string; id: n
     const named = itemName(buy.item, faction);
     const name = buy.item.kind === 'Unit' || buy.item.kind === 'Building' ? withArticle(named) : named;
     return { key: 'gold', kind: 'gold', title: 'Spend your Gold',
-      why: `You have ${thousands(gold)} Gold. Buy ${name} in ${buy.city.name} instead of saving it.`,
+      why: `${have} Buy ${name} in ${buy.city.name} instead of saving it.`,
       ...cityBuildSteps(selection, buy.city, { instruction: `${click(touch)} ${buy.city.name}.`, target: tile(buy.city.pos) },
         { instruction: `${click(touch)} Buy beside ${named}.`, target: { kind: 'control', name: 'buyItem', value: itemKey(buy.item) } }) };
   }
-  // Point at your first city (usually the capital); what to buy there is the player's call.
-  const city = buildCities(v)[0];
+  // Point at your first city (usually the capital) where this Gold buys something: a tile, or a build whose materials are free too.
+  // What to buy there is the player's call.
+  const city = buildCities(v).find((c) => (!c.detail!.buy_tile_blocker && c.detail!.buyable_tiles.some((t) => t.price <= gold))
+    || c.detail!.options.some((o) => (o.buy_cost ?? Infinity) <= gold && mayAdviseBuying(v, c, o.item, orders)));
   if (!city) return null;
   return { key: 'gold', kind: 'gold', title: 'Spend your Gold',
-    why: `You have ${thousands(gold)} Gold. Spend it on a unit, building or tile instead of saving it.`,
+    why: `${have} Spend it on a unit, building or tile instead of saving it.`,
     ...cityBuildSteps(selection, city, { instruction: `${click(touch)} ${city.name}.`, target: tile(city.pos) },
       { instruction: 'Buy what the city needs most.', target: null }) };
 }

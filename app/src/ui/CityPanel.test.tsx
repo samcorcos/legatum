@@ -1092,7 +1092,7 @@ it('a queued build nothing blocks starts when the turn ends: the panel and the l
   const { city, view } = await renderCity();
   const spearman = city.detail!.options.find((o) => o.item.kind === 'Unit' && o.item.unit === 'Spearman')!;
   const listed = () => {
-    act(() => root.render(<CityList view={view} />));
+    act(() => root.render(<CityList view={{ ...view }} />));
     return [...container.querySelectorAll('.city-list-items button')].find((b) => b.textContent!.includes(city.name))!.querySelector('.city-list-production')!.textContent;
   };
   // Room beside the city and no resource needed: nothing blocks the unit.
@@ -1103,6 +1103,15 @@ it('a queued build nothing blocks starts when the turn ends: the panel and the l
   expect(container.querySelector('.cp-now-tag')!.className).toContain('starts');
   expect(container.querySelector('.production-warning')).toBeNull();
   expect(container.querySelector('.production-switch')!.textContent).toBe('Spearman starts by itself when the turn ends.');
+  // The map's card says it in the same neutral colour, and in red once something is missing.
+  const onCard = () => {
+    act(() => root.render(<TileCard view={{ ...view }} hex={city.pos} />));
+    return [...container.querySelectorAll('.tilecard-row')].find((row) => /^Spearman (starts by itself|is waiting)/.test(row.textContent!))!.classList.contains('production-warning');
+  };
+  expect(onCard()).toBe(false);
+  spearman.resource_blocker = 'Needs 10 Iron: you have 4. +2 a turn, ready in 3 turns.';
+  expect(onCard()).toBe(true);
+  spearman.resource_blocker = null;
   expect(listed()).toBe('Next: Spearman');
   // The other three states keep their own words in the list.
   spearman.no_room = true;
@@ -1112,6 +1121,28 @@ it('a queued build nothing blocks starts when the turn ends: the panel and the l
   expect(listed()).toBe('Waiting: Spearman');
   city.detail!.production_queue = [{ kind: 'Building', building: 'StockExchange' }];
   expect(listed()).toBe("Can't build: Stock Exchange");
+});
+
+it('a waiting build you buy gives way to the one behind it, or to the choice of another (#5098)', async () => {
+  const { city, view } = await renderCity('Switzerland', 5000, 4);
+  const d = city.detail!, find = (name: string) => d.options.find((o) => ('unit' in o.item ? o.item.unit : 'building' in o.item ? o.item.building : '') === name)!;
+  const granary = find('Granary'), spearman = find('Spearman'), scout = find('Scout');
+  granary.resource_blocker = spearman.resource_blocker = null;
+  const show = (queue: ProductionItem[], bought: boolean) => {
+    Object.assign(d, { producing: null, production_queue: queue, production_stored: 0, idle_production_waste: 3 });
+    act(() => useGame.setState({ orders: [bought ? [{ type: 'BuyItem', city: city.id, item: granary.item }] : []] }));
+    act(() => root.render(<><CityPanel city={{ ...city }} view={{ ...view }} /><CityList view={{ ...view }} /></>));
+    const row = [...container.querySelectorAll('.city-list-items button')].find((b) => b.textContent!.includes(city.name))!;
+    return { now: container.querySelector('.cp-now-name')?.textContent ?? null, listed: row.querySelector('.city-list-production')!.textContent, behind: [...container.querySelectorAll('.production-queue ol > li')].length,
+      warning: container.querySelector('.production-warning')?.textContent ?? null };
+  };
+  expect(show([granary.item, spearman.item], false)).toMatchObject({ now: 'Granary', listed: 'Next: Granary', behind: 1 });
+  expect(show([granary.item, spearman.item], true)).toEqual({ now: 'Spearman', listed: 'Next: Spearman', behind: 0, warning: null });
+  expect(show([granary.item, spearman.item, scout.item], true)).toMatchObject({ now: 'Spearman', behind: 1 });
+  spearman.no_room = true;
+  expect(show([granary.item, spearman.item], true)).toMatchObject({ now: 'Spearman', listed: 'Waiting: Spearman', warning: expect.stringMatching(/^Spearman is waiting: no free tile .* Start something else to build now\.$/) });
+  // Nothing behind it: the city asks for a build, and the bought one is no longer shown as under way.
+  expect(show([granary.item], true)).toEqual({ now: null, listed: 'No production', behind: 0, warning: null });
 });
 
 it('a queued build the city can no longer build asks for another choice', async () => {
@@ -1693,12 +1724,12 @@ it('says what an Egyptian build keeps and passes on in Food', async () => {
   const unit = d.options.find((o) => o.item.kind === 'Unit' && o.item.unit !== 'Settler')!;
   Object.assign(unit, { no_room: true });
   Object.assign(d, { producing: null, production_queue: [unit.item], production_stored: 28, idle_production_cap: unit.cost, idle_production_waste: 0 });
-  act(() => root.render(<CityPanel city={{ ...city }} view={view} />));
+  act(() => root.render(<CityPanel city={{ ...city }} view={{ ...view, cities: view.cities.map((c) => (c.id === city.id ? city : c)) }} />));
   expect(container.querySelector('.production-warning')!.textContent).toContain('28 Food is kept for it.');
   const newer = d.options.find((o) => o.item.kind === 'Unit' && o.item.unit !== 'Settler' && o !== unit)!;
   Object.assign(newer, { no_room: false, resource_blocker: null, production_banked: 0, production_stored: 28 });
   Object.assign(d, { producing: unit.item, production_cost: unit.cost, production_queue: [newer.item] });
-  act(() => root.render(<CityPanel city={{ ...city }} view={view} />));
+  act(() => root.render(<CityPanel city={{ ...city }} view={{ ...view, cities: view.cities.map((c) => (c.id === city.id ? city : c)) }} />));
   expect(document.body.textContent).toContain('starts with 28 Food from this build');
 });
 

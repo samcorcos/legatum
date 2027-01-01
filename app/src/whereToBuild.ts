@@ -9,8 +9,9 @@ import { effectiveProduction, isProductionOrder, productionQueue, queueAfterBuil
 import { tombOnAfterOrders } from './goalCities';
 import { vowelSound } from './plural';
 import { cityAfterOrders, unlockAfterTombOrder } from './tombForecast';
-import { cityAtTurnEnd, cityNow, pendingSpend } from './ui/productionPurchases';
-import type { CityView, Order, OrderError, PlayerView, ProductionItem } from './types';
+import { waitingBuild } from './ui/forecastWarnings';
+import { cityNow, pendingSpend } from './ui/productionPurchases';
+import type { CityView, Order, OrderError, PlayerView, ProductionItem, ProductionOption } from './types';
 
 /**
  * Buildings whose listed price is this much or more are worth comparing between
@@ -104,10 +105,12 @@ export const shortReason = (blocker: string): string => blocker.split(/[.:](?: |
 function ownCities(view: PlayerView, orders: Order[], errors: readonly OrderError[]): CityView[] {
   const spend = pendingSpend(view, orders, errors);
   return view.cities.filter((c) => c.owner === view.me && c.detail).map((c) => {
-    const city = cityAfterOrders(view, c, orders), now = cityNow(view, city, spend), head = spend.waitingHead(c.id);
-    if (!head) return now;
-    const waits = cityAtTurnEnd(view, city, spend).detail!.options;
-    return { ...now, detail: { ...now.detail!, options: now.detail!.options.map((o, i) => (sameItem(o.item, head) ? waits[i]! : o)) } };
+    const city = cityAfterOrders(view, c, orders), now = cityNow(view, city, spend), head = waitingBuild(view, city, spend);
+    // A build bought this turn is paid for, and lacks nothing.
+    const bought = spend.entries.flatMap(({ order }) => (order.type === 'BuyItem' && order.city === c.id ? [order.item] : []));
+    if (!head && !bought.length) return now;
+    const lacks = (o: ProductionOption) => (head && sameItem(o.item, head.item) ? (head.block?.kind === 'resource' ? head.block.why : null) : bought.some((b) => sameItem(b, o.item)) ? null : o.resource_blocker);
+    return { ...now, detail: { ...now.detail!, options: now.detail!.options.map((o) => ({ ...o, resource_blocker: lacks(o) })) } };
   });
 }
 

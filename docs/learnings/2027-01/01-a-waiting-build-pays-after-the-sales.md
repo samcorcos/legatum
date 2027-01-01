@@ -10,4 +10,9 @@
 - Leaving out the other cities' queues was wrong: a build advised in one city made the next city start something else, and a deal then lacked its material.
 - A figure clamped at 0 hides a debt. Once a build gave its material back, 0 became 10 free, though a deal still needed it. Let what advice may use go below 0.
 - The AI's plan is made before the player's orders, so a build or purchase it names has to be checked again with `cityAdvised` or `mayAdviseBuying`.
+- Which build waits first is also an answer after the orders. A building that is bought leaves the queue, so a city could still "wait for Iron" for a Forge already paid for. Every place asks `waitingBuild` (`forecastWarnings.ts`), and none reads `production_queue[0]` for this.
+- A building bought this turn stands before the city looks at its queue, so the view's "needs a Workshop" about the next build is out of date. `waitingBuild` asks again.
+- The engine lets a purchase spend the Gold that a gift or a deal needs later in the turn. Advice must not: `mayAdviseBuying` compares the price with `freeGold`.
+- The reason for a shortage names what took the material. "This turn's sales" is only said when the city would start without them. Adding the sold amount back is not enough, because an earlier city might take it, so the cities are gone through again without the sales.
+- The first version of the random test took the first build from the code it tested, and so could not see that other places named another. Work out what you expect from the orders alone.
 - `productionPurchases.test.ts` plays mixes of orders in the engine and compares all three. Set `SEED` to try others.

@@ -17,8 +17,8 @@ import { provinceOf } from '../provinces';
 import { provinceMarks } from '../map/provinceDots';
 import { RESOURCE_INFO, aWorks, bonusYieldName, DEPOSIT_HOLDS, digRate, empireHolds, improvedTerrainBonus, isStrategic, lackedResources, nileYields, resourceBenefitLines, runningLow, tileYields, withThe } from '../resources';
 import { playerColor, playerInk } from '../theme';
-import { pendingSpend } from './productionPurchases';
-import { celticSack, cityOccupiedLine, cityProductionWarning, occupationLockWarning, occupationTileLine } from './forecastWarnings';
+import { cityAfterPurchases, pendingSpend } from './productionPurchases';
+import { celticSack, cityOccupiedLine, cityProductionWarning, occupationLockWarning, occupationTileLine, startsItself } from './forecastWarnings';
 import { growThenText, productionProgress, projectRate, yieldsText } from '../cityProgress';
 import { Amount, Amounts } from './Amounts';
 import { cityFireStatus } from '../format';
@@ -306,7 +306,7 @@ export function TileCard({ view: shown, hex, anchor, routeWarning, blockedReason
       {/* Production is private (pillar 6): only your own city's banner meter gets this tooltip line. */}
       {city && city.visible && city.owner === view.me && (() => {
         // This turn's orders applied: a build a mission takes from the governor loses its bonus.
-        const planned = cityAfterOrders(view, city, orders);
+        const planned = cityAfterPurchases(view, cityAfterOrders(view, city, orders), orders, errors);
         const p = productionProgress(planned, faction);
         if (!p) return null;
         const name = p.item ? itemName(p.item, faction) : null;
@@ -329,7 +329,7 @@ export function TileCard({ view: shown, hex, anchor, routeWarning, blockedReason
         return <div className="tilecard-row" data-testid="tile-city-production">{text}</div>;
       })()}
       {lockWarning && <div className="tilecard-warn" role="alert" data-testid="occupation-lock-warning">{lockWarning}</div>}
-      {productionWarning && <div className="tilecard-row production-warning"><Amounts text={productionWarning} /></div>}
+      {productionWarning && <div className={`tilecard-row${startsItself(productionWarning) ? '' : ' production-warning'}`}><Amounts text={productionWarning} /></div>}
       {city?.constantinople_walls && <div className="tilecard-row tilecard-goal-city" data-testid="tile-constantinople-walls"><Icon name="building-wallsofconstantinople" size={14} /> <Amounts text={constantinopleWallsLine(reader, city)} /></div>}
       {units.map((u) => (
         <div className="tilecard-row tilecard-unit" key={u.id}>

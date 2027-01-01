@@ -1,10 +1,10 @@
 import { actHeadline } from './limitedWars';
-import type { CityView, Event, Faction, Hex, Order, OrderError, PeaceProposal, PlayerView, ProductionItem } from './types';
+import type { CityView, Event, Faction, Hex, Order, OrderError, PeaceProposal, PlayerView } from './types';
 import { goldForViewer } from './deals';
 import { pendingPromoteOrder, pendingUnitOrder, productionQueue, productionRefusal, researchChosen, shortRefusal, unitOrPlaneHex, unitsNeedingOrders } from './orders';
 import { nearest, sweepNext, sweepOrder } from './sweep';
 import type { ReleasedUnit } from './releasedGarrison';
-import { idleCitiesNeedingProduction, queueHeadBlock } from './ui/forecastWarnings';
+import { idleCitiesNeedingProduction, waitingBuild, type WaitingBuild } from './ui/forecastWarnings';
 import { incomingCalls, incomingOffers, joinLapse, offerSettledBy, proposalCounterparty, teamName, withLocalDiplomacy } from './diplomacy';
 import { peaceScope } from './peaceScope';
 import { itemName, sameItem } from './data';
@@ -20,7 +20,7 @@ import { lastCitiesOccupied, lastCityWarning, warFront } from './limitedWars';
 import { empireMembers } from './empires';
 import { foundCityUnitBlocker } from './settlement';
 import { newForgeAsks, type AskedForges } from './governorAsk';
-import { cityAtTurnEnd, pendingSpend, type PendingSpend } from './ui/productionPurchases';
+import { pendingSpend, type PendingSpend } from './ui/productionPurchases';
 import { FORGE } from './provinces';
 
 export type DecisionTarget = { kind: 'unit' | 'city' | 'siege' | 'promotion'; id: number } | { kind: 'air'; id: number; city?: number } | { kind: 'research' } | { kind: 'freeTechs' } | { kind: 'diplomacy'; id: number; team: number; /** A call to arms, not an offer. */ call?: true }
@@ -42,8 +42,7 @@ export type PendingDecision = DecisionTarget & { label: string; issue?: string; 
  * for room, and drops one the city can no longer build. Null when nothing blocks it: it starts by itself
  * when the turn ends (#2045).
  */
-function waitingReason(city: CityView, item: ProductionItem, faction?: Faction): string | null {
-  const block = city.detail ? queueHeadBlock(city.detail, item) : { kind: 'gone' as const };
+function waitingReason(city: CityView, { item, block }: WaitingBuild, faction?: Faction): string | null {
   const short = block?.kind === 'resource' ? block.why.match(/^[^:(.]+/)?.[0].trim() : undefined;
   const why = item.kind === 'Unit' && item.unit === 'Settler' && city.population < 2 ? 'it needs population 2'
     : !block ? null
@@ -60,11 +59,11 @@ export const WONDER_CHOICE = 'Start the wonder';
  * itself: nothing to decide.
  */
 function cityDecisionLabel(view: PlayerView, city: CityView, orders: Order[], spend: () => PendingSpend): string | null {
-  const waiting = productionQueue(orders, city.id, city.detail?.producing ?? null, city.detail?.production_queue)[0];
+  const waiting = city.detail?.production_queue?.length ? waitingBuild(view, city, spend()) : null;
   // Its mission gives it work by itself.
   if (!waiting && missionWork(view, city.id, orders)) return null;
   const faction = view.players.find((p) => p.id === city.owner)?.faction;
-  const blocked = waiting ? waitingReason(cityAtTurnEnd(view, city, spend()), waiting, faction) : null;
+  const blocked = waiting ? waitingReason(city, waiting, faction) : null;
   if (waiting && !blocked) return null;
   return blocked ?? (wonderWaits(view, city.id, orders) ? `${WONDER_CHOICE} in ${city.name}` : `Choose what ${city.name} builds`);
 }
