@@ -839,22 +839,29 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
     const mapHover = target ? { onPointerEnter: lightTiles, onPointerMove: lightTiles, onPointerLeave: () => setImproveHover(null), onFocus: lightTiles, onBlur: () => setImproveHover(null) } : {};
     const preview = o.improvement;
     const info = imp ? IMPROVEMENT_INFO[imp.improvement] : null;
-    // "+2 Production when built" (the number already includes a known upgrade), "+2 Production and +1 Iron a turn when built" on the improvement of a strategic deposit,
-    // or "+1 Food when built · Later: Irrigated Farm with Crop Rotation, +1 Food".
-    const impGain = imp && preview ? nileYields(owner?.faction, preview.gain) : null;
+    // The engine has already applied this people's rules to the city gain.
+    const tileGain = imp && preview ? nileYields(owner?.faction, preview.gain) : null;
+    const cityGain = tileGain && o.gain?.total;
     const terrainTile = terrainAuto && imp ? view.tiles[tileIndex(imp.tile, view.width, view.height)] : undefined;
     const terrainChange = terrainAuto && preview ? terrainYieldChange(owner?.faction, terrainTile?.terrain, preview.gain) : null;
     const supplyGain = imp && preview?.resource && isStrategic(preview.resource)
       ? `+${depositSupply(preview.resource, owner?.faction, view.research.known, industryMode, view.tiles[tileIndex(imp.tile, view.width, view.height)]?.ground?.left)} ${RESOURCE_INFO[preview.resource].name} a turn`
       : '';
-    const gainYields = impGain && YIELD_KEYS.some((k) => impGain[k]) ? yieldsText(impGain) : '';
-    const gains = [gainYields, supplyGain].filter(Boolean).join(' and ');
+    const tileProducts = tileGain ? YIELD_KEYS.filter((k) => tileGain[k]) : [];
+    const changes = cityGain ?? tileGain;
+    const hasGain = changes && YIELD_KEYS.some((k) => changes[k]);
+    const gainYields = hasGain ? yieldsText(changes)
+      : tileProducts.length ? `No extra ${tileProducts.map((k) => YIELD_LABEL[k]).join(' or ')} here` : '';
+    const shared = cityGain?.food && o.gain?.shares_food ? ' (before Food is shared)' : '';
+    const gains = [gainYields, supplyGain].filter(Boolean).join(hasGain ? ' and ' : ' · ') + shared;
+    const tileNote = tileGain && cityGain && !terrainChange && tileProducts.length > 0 && YIELD_KEYS.some((k) => tileGain[k] !== cityGain[k])
+      ? `The tile itself gives ${yieldsText(tileGain)}.` : null;
     const repair = !!preview?.repair;
     const upgradeGain = imp && preview?.upgrade ? nileYields(owner?.faction, preview.upgrade.gain) : null;
     // What the tile makes for this people (Egypt: Food, never Production).
     const wonderLost = o.wonder ? nileYields(owner?.faction, o.wonder.lost) : null;
     const effect = site && wonderLost && !unplaced ? `Replaces ${YIELD_KEYS.some((k) => wonderLost[k]) ? yieldsText(wonderLost) : 'nothing'} on this tile${view.tiles[tileIndex(site.tile, view.width, view.height)]?.improvement ? ' and removes its improvement' : ''}.` : imp && preview && info ? [
-      terrainChange ? `This tile: ${terrainChange}` : gains ? (repair ? `${gains} when repaired (half cost)` : `${gains} when built`) : null,
+      terrainChange ? `This tile: ${terrainChange}` : cityGain ? null : gains ? (repair ? `${gains} when repaired (half cost)` : `${gains} when built`) : null,
       ...(preview.upgrade && upgradeGain && YIELD_KEYS.some((k) => upgradeGain[k]) ? [`Later: ${preview.upgrade.name} with ${TECH_NAME[preview.upgrade.tech]}, ${yieldsText(upgradeGain)}`] : []),
     ].filter(Boolean).join(' · ') : null;
     const against = owner ? pieceAgainst(owner.faction, o.item) : null;
@@ -872,8 +879,9 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
       ? `With Fertilizer Works today, population ${city.population < 6 ? 6 : 8} in ${growthTurns} turn${growthTurns === 1 ? '' : 's'} at current yields.` : null;
     const text = textHere(o.item, o.gain, fertilizerFarms(o), o.fertilizer_food ?? undefined);
     const detail = text ? null : [o.item.kind === 'Building' && !isUpgradeWalls(o.item) ? null : fullCopy, effect, hallDetail, farmGrowth].filter(Boolean).join(' ');
+    const improvementLine = cityGain ? gains : terrainChange || gains;
     const base = site && isGreatWork(site.building) ? summaryOf(o.item, owner?.faction).replace(/^World wonder: /, '')
-      : [keeps, terrainChange || gains || summaryOf(o.item, owner?.faction)].filter(Boolean).join(' · ');
+      : [keeps, improvementLine || summaryOf(o.item, owner?.faction)].filter(Boolean).join(' · ');
     const listed = industryForecast(o, city.id, view.industry) ?? `${base}${industryFood(o.item) ? ' · −1 Food' : ''}`;
     const recipe = recipeOf(o.item);
     const cardLine = text ? [keeps, text.row].filter(Boolean).join(' · ') : recipe ? listed.replace(recipe, shortRecipe(recipe)) : listed;
@@ -914,7 +922,9 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
       </button>
     </>;
     // Everything the row leaves out, on hover, on keyboard focus, and behind its ⓘ for a click or a tap.
-    const details = <RowDetails lines={[...(text?.tip ?? listedLines(o.item, listed) ?? (isUpgradeWalls(o.item) || (o.item.kind === 'Unit' && rowLine === cardLine) ? [] : [cardLine])), detail, text && farmGrowth,
+    const detailLine = cityGain && !terrainChange && (hasGain || supplyGain)
+      ? `${cardLine} ${repair ? 'when repaired (half cost)' : 'when built'}.` : cardLine;
+    const details = <RowDetails lines={[...(text?.tip ?? listedLines(o.item, listed) ?? (isUpgradeWalls(o.item) || (o.item.kind === 'Unit' && rowLine === cardLine) ? [] : [detailLine])), tileNote, detail, text && farmGrowth,
       o.consumes_population && !(o.item.kind === 'Unit' && o.item.unit === 'Settler') ? 'Mass Conscription: requires population 2+ and consumes 1 population on completion or purchase.' : null,
       materialsTip, upkeepLine ?? (!noGold && (imp || o.item.kind === 'Unit') ? 'No upkeep.' : null)]}>
       {o.item.kind === 'Unit' && classSentence(o.item.unit) && <p className="class-sentence"><Amounts text={classSentence(o.item.unit)!} /></p>}

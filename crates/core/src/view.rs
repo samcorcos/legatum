@@ -845,7 +845,7 @@ pub struct ProductionOption {
     pub buy_quote: Option<economy::BuyQuote>,
     /// Income with this item's automatic tile priorities, at the current population.
     pub yields: CityYields,
-    /// What this building changes in this city. Full views only; None for other items, and where the
+    /// What this building or improvement changes in this city. Full views only; None for other items, and where the
     /// engine can't promise a number (`building_gains`), so the listed yields stand.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gain: Option<Box<economy::BuildingGain>>,
@@ -3748,6 +3748,7 @@ fn build_player_view(
             .any(|d| matches!(d, crate::missions::Deed::Wonder(_)))
     });
     let mut roads = None;
+    let mut improved = None;
     let mut cities: Vec<CityView> = state
         .cities
         .values()
@@ -3805,6 +3806,7 @@ fn build_player_view(
                         &stockpiles,
                         cache.as_deref_mut().expect("city detail needs cache"),
                         (mode == BuildMode::Full).then_some(&mut roads),
+                        &mut improved,
                     ))
                 } else if tactical {
                     Some(tactical_city_detail(state, c))
@@ -4446,6 +4448,7 @@ pub fn observer_view_for(state: &GameState, perspective: PlayerId) -> PlayerView
     }
     let snapshot = crate::rules::cities::city_snapshot(state);
     let mut owner_ctx = BTreeMap::new();
+    let mut improved = None;
     let mut cities: Vec<CityView> = state
         .cities
         .values()
@@ -4483,6 +4486,7 @@ pub fn observer_view_for(state: &GameState, perspective: PlayerId) -> PlayerView
                     stockpiles,
                     cache,
                     Some(roads),
+                    &mut improved,
                 )),
                 state.player(c.owner).faction,
                 state.setup.rule_experiments,
@@ -4759,7 +4763,7 @@ fn building_gains(
     corrupt: Option<&economy::CorruptCity>,
     road_food: crate::food::Flow,
     roads: &mut Option<crate::food::RoadForecast>,
-    pays: bool,
+    idle: Option<Yields>,
 ) -> Vec<(BuildingKind, economy::BuildingGain)> {
     let owner = state.player(c.owner);
     let mut gains = Vec::new();
@@ -4777,13 +4781,9 @@ fn building_gains(
         };
         gains.push((BuildingKind::UpgradeWalls, gain));
     }
-    let frozen = || crate::rules::occupation::city_freeze(state, c).is_some();
-    if !pays || c.razing || owner.tomb_work || frozen() {
-        return gains;
-    }
+    let Some(idle) = idle else { return gains };
     let rules = state.setup.rule_experiments;
     let own = |total| economy::before_conversion(owner, total);
-    let idle = own(cached.yields(state, c, None, true).total);
     for building in BuildingKind::ALL {
         let item = ProductionItem::Building { building };
         if matches!(building, BuildingKind::Walls | BuildingKind::UpgradeWalls)
@@ -4856,8 +4856,9 @@ fn city_detail(
     detail: ViewDetail,
     stockpiles: &[crate::stockpile::StockpileView],
     cache: &mut crate::yields_cache::ViewCache,
-    // None leaves out what each building would change.
+    // None leaves out what buildings and improvements would change.
     roads: Option<&mut Option<crate::food::RoadForecast>>,
+    improved: &mut Option<GameState>,
 ) -> CityDetail {
     let shared_food = road_food.net();
     let production_cost = if matches!(c.producing, Some(ProductionItem::Project { .. })) {
@@ -4901,11 +4902,41 @@ fn city_detail(
             economy::CorruptCity::new(state, c, inputs, corridor_out, &yields, idle, shares)
         })
         .flatten();
+    let owner = state.player(c.owner);
+    let idle = (full
+        && roads.is_some()
+        && pays
+        && !c.razing
+        && !owner.tomb_work
+        && crate::rules::occupation::city_freeze(state, c).is_none())
+    .then(|| economy::before_conversion(owner, cached.yields(state, c, None, true).total));
     let gains = if let Some(roads) = roads.filter(|_| full) {
         let corrupt = corrupt.as_ref();
-        building_gains(state, c, &mut cached, corrupt, road_food, roads, pays)
+        building_gains(state, c, &mut cached, corrupt, road_food, roads, idle)
     } else {
         Vec::new()
+    };
+    let mut wonders = None;
+    let mut improvement_gain = |tile, improvement| {
+        let before = idle?;
+        // One scratch state per view. Completing the actual tile accounts for repairs
+        // and for a resource improvement replacing an existing terrain improvement.
+        let built = improved.get_or_insert_with(|| state.clone());
+        crate::improvements::complete_kind(built, tile, improvement);
+        let after = economy::city_totals_squatted_with_wonders(
+            built,
+            c,
+            None,
+            None,
+            cached.squatted(),
+            Some(wonders.get_or_insert_with(|| cached.wonders(state))),
+        );
+        *built.map.get_mut(tile)? = state.map.get(tile)?.clone();
+        Some(Box::new(economy::BuildingGain {
+            total: economy::before_conversion(owner, after) - before,
+            shares_food: road_food.shares,
+            ..Default::default()
+        }))
     };
     let gain_of = |item: ProductionItem| match item {
         ProductionItem::Building { building } => {
@@ -4914,7 +4945,6 @@ fn city_detail(
         }
         _ => None,
     };
-    cache.put(c.id, cached);
     let apply_food = |y: &mut economy::CityYields, item: Option<ProductionItem>| {
         // A switch away from Grow must not turn imports into build progress.
         if item.is_some_and(|i| {
@@ -5179,7 +5209,12 @@ fn city_detail(
                 turns_needed(cost - stored, rate).unwrap_or(-1)
             },
             yields: preview,
-            gain: gain_of(item),
+            gain: match item {
+                ProductionItem::Improvement { tile, improvement } => {
+                    improvement_gain(tile, improvement)
+                }
+                _ => gain_of(item),
+            },
             supply_need,
             supply_needs,
             no_room: !buy_cache.has_spawn_room(state, c, item),
@@ -5369,6 +5404,7 @@ fn city_detail(
             });
         }
     }
+    cache.put(c.id, cached);
     let idle_yields = Some(yields_for(None));
     let building_rate = {
         let walls = ProductionItem::Building {

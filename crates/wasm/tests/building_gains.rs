@@ -907,3 +907,80 @@ fn roadworks_open_the_silk_road_and_share_the_food_their_row_promised() {
     });
     assert!(all.silk_roads > 0 && all.road_food > 0);
 }
+
+/// Compare every improvement offered to the same empire under each people's rules.
+/// Finish one tile per city each turn, including for the Inca who cannot buy it.
+#[test]
+fn improvement_promises_match_the_finished_tiles() {
+    for faction in Faction::ALL {
+        let (mut state, owner) = road_empire(faction);
+        state.player_mut(owner).science_conversion = ScienceConversion::Gold;
+        // road_empire changes population. Its saved Food could grow every city on this turn.
+        for city in state.cities.values_mut().filter(|c| c.owner == owner) {
+            city.food_stored = data::growth_threshold(city.population) / 2;
+            city.producing = Some(ProductionItem::Unit {
+                unit: UnitKind::Scout,
+            });
+            city.production_stored = 0;
+        }
+        for tile in &mut state.map.tiles {
+            if tile.owner == Some(owner) {
+                tile.improved = false;
+                tile.pillaged = false;
+                tile.terrain_improvement = None;
+            }
+        }
+        let view = player_view(&state, owner);
+        let ai = legatum_core::view::ai_view(&state, owner);
+        let decisions = cities(&ai);
+        let mut choices = BTreeMap::new();
+        for (id, d) in cities(&view) {
+            for o in &d.options {
+                let ProductionItem::Improvement { tile, improvement } = o.item else {
+                    continue;
+                };
+                let choice = decisions[&id]
+                    .options
+                    .iter()
+                    .find(|a| a.item == o.item)
+                    .unwrap();
+                assert!(choice.gain.is_none());
+                assert_eq!(
+                    choice.improvement.as_ref().unwrap().gain,
+                    o.improvement.as_ref().unwrap().gain
+                );
+                let gain = o.gain.as_ref().expect("city yield preview").total;
+                choices
+                    .entry(id)
+                    .or_insert_with(Vec::new)
+                    .push((tile, improvement, gain, idle(d)));
+            }
+        }
+        let baseline = resolve_turn(&state, &BTreeMap::new()).0;
+        let mut checked = 0;
+        for index in 0..choices.values().map(Vec::len).max().unwrap() {
+            let mut built = state.clone();
+            let mut promised = Vec::new();
+            for (&id, options) in &choices {
+                let Some(&(tile, kind, gain, before)) = options.get(index) else {
+                    continue;
+                };
+                legatum_core::improvements::complete_kind(&mut built, tile, kind);
+                let total =
+                    |s: &GameState| economy::city_yield_totals(s, &s.cities[&id], None, None);
+                assert_eq!(total(&built) - before, gain, "{faction:?} {id:?} {kind:?}");
+                // Growth or a change of territory can change what the same tile gives next turn.
+                if total(&baseline) == before {
+                    promised.push((id, kind, before + gain));
+                }
+            }
+            let after = resolve_turn(&built, &BTreeMap::new()).0;
+            for (id, kind, expected) in promised {
+                let actual = economy::city_yield_totals(&after, &after.cities[&id], None, None);
+                assert_eq!(actual, expected, "{faction:?} {id:?} {kind:?}");
+                checked += 1;
+            }
+        }
+        assert!(checked > 0, "{faction:?}");
+    }
+}

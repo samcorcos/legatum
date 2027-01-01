@@ -5,9 +5,10 @@ import { existsSync } from 'node:fs';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { BUILDING_KINDS, FACTIONS, RULES, TECHS, TECH_ERA, availableToPlayer, isGreatWork, isWorkshopLine, treeTechs } from '../data';
+import { BUILDING_KINDS, FACTIONS, RULES, TECHS, TECH_ERA, availableToPlayer, isGreatWork, isWorkshopLine, itemKey, treeTechs } from '../data';
 import { useGame } from '../store';
 import { coreFixture } from '../test/coreFixture';
+import { marketState } from '../test/marketState';
 import { eightCities } from '../test/revenueOfficeFixture';
 import type { BuildingKind, Faction, Order, PlayerView, TechId } from '../types';
 import { WasmClient } from '../wasmClient';
@@ -53,11 +54,15 @@ function tableOf(tip: ParentNode): Row['changes'] {
   return out;
 }
 
-/** Every building's row and its opened details, as the player reads them. */
-function read(v: PlayerView, id: number, orders: Order[] = []): Map<string, Row> {
+function showCity(v: PlayerView, id: number, orders: Order[] = []) {
   useGame.setState({ views: [v], humans: [0], orders: [orders], errors: [[]], seat: 0 });
   act(() => root.render(null)); // closes the details left open
   act(() => root.render(<CityPanel city={v.cities.find((c) => c.id === id)!} view={v} />));
+}
+
+/** Every building's row and its opened details, as the player reads them. */
+function read(v: PlayerView, id: number, orders: Order[] = []): Map<string, Row> {
+  showCity(v, id, orders);
   const out = new Map<string, Row>();
   for (const row of panel.querySelectorAll('.production-choice[data-item^="b:"]')) {
     act(() => row.querySelector<HTMLElement>('[data-tip-info]')!.click());
@@ -116,6 +121,95 @@ describe.skipIf(!available)('a build row says what the engine says', () => {
   });
   // React frees a closed panel only once the test pauses. Without that the 90 panels here fill the worker's memory.
   afterEach(async () => { act(() => root.unmount()); panel.remove(); await new Promise((done) => setTimeout(done, 50)); vi.unstubAllGlobals(); });
+
+  it('compares the Coal Mine and Workshop in Piraeus beside the Giant’s Causeway', () => {
+    const f = marketState({ faction: 'Athens', techs: ['Irrigation', 'BronzeWorking', 'Mining', 'Currency', 'Writing', 'IronWorking', 'MilitaryEngineering'] });
+    Object.assign(f.cities[0]!, { population: 1, buildings: [], isCapital: false });
+    const tiles = f.tileCity.flatMap((id, i) => id === 0 ? [i] : []);
+    f.wonder = f.terrain.map(() => null);
+    for (const [j, i] of tiles.entries()) {
+      f.terrain[i] = [0, 2, 5].includes(j) ? 'Hills' : 'Forest';
+      f.resource![i] = j === 4 ? 'Coal' : null;
+      if (j === 5) f.wonder[i] = 'GiantsCauseway';
+    }
+    const check = (production: number, mine: number | null, workshop: number | null) => {
+      core.load(coreFixture(f));
+      const v = core.view(0), d = v.cities.find((c) => c.id === 0)!.detail!;
+      expect(d.idle_yields!.total.production).toBe(production);
+      if (workshop) expect(d.options.find((o) => o.item.kind === 'Building' && o.item.building === 'Workshop')?.gain?.total.production).toBe(workshop);
+      if (!mine) return;
+      expect(d.options.find((o) => o.improvement?.resource === 'Coal')?.gain?.total.production).toBe(mine);
+      showCity(v, 0);
+      const row = panel.querySelector('.production-choice[data-item^="i:Mine:"]:not([data-terrain-place])')!;
+      const promise = `+${mine} Production and +1 Coal a turn`;
+      expect(row.querySelector('.prod-effect')!.textContent).toBe(promise);
+      act(() => row.querySelector<HTMLElement>('[data-tip-info]')!.click());
+      const details = document.querySelector('.tip-bubble:not([hidden])')!.textContent!;
+      expect(details).toContain(promise);
+      expect(details.includes('The tile itself gives +3 Production.')).toBe(mine !== 3);
+    };
+    check(19, 4, 3);
+    f.cities[0]!.buildings = ['Workshop'];
+    check(22, 3, null);
+    f.cities[0]!.buildings = [];
+    f.improved = f.terrain.map((_, i) => Number(i === tiles[4]));
+    check(23, null, 2);
+    f.improved = undefined;
+    f.wonder = undefined;
+    check(15, 3, 2);
+  });
+
+  it('counts a repair, a replaced Farm and Egypt’s Coal in the city’s own yields', () => {
+    const f = marketState({ faction: 'Athens', techs: ['Mining', 'IronWorking'] });
+    const tile = f.resource!.indexOf('Iron');
+    for (const [i, id] of f.tileCity.entries()) if (id === 0 && i !== tile) f.terrain[i] = 'Hills';
+    f.resource![tile] = 'Coal';
+    f.improved = f.terrain.map((_, i) => Number(i === tile));
+    f.land = f.terrain.map(() => ({}));
+    const mine = () => {
+      core.load(coreFixture(f));
+      const v = core.view(0), d = v.cities.find((c) => c.id === 0)!.detail!;
+      const option = d.options.find((o) => o.improvement?.resource === f.resource![tile])!;
+      return { v, option };
+    };
+    f.land[tile] = { pillaged: true };
+    const repair = mine().option;
+    expect(repair.improvement!.repair).toBe(true);
+    expect(repair.gain!.total.production).toBe(3);
+    f.land[tile] = { terrain_improvement: 'Farm' };
+    expect(mine().option.gain!.total).toMatchObject({ production: 3, food: -1 });
+    f.improved = undefined;
+    // The city's minimum Production absorbs an early Mine's whole gain.
+    f.terrain.fill('Grassland');
+    f.players[0]!.techs = ['Mining'];
+    f.resource![tile] = 'Iron';
+    const plain = mine();
+    expect(plain.option.gain!.total.production).toBe(0);
+    showCity(plain.v, 0);
+    expect(panel.querySelector('[data-item^="i:Mine:"] .prod-effect')!.textContent).toBe('No extra Production here · +1 Iron a turn');
+    f.resource![tile] = 'Coal';
+    f.players[0]!.techs = ['Mining', 'IronWorking'];
+    f.players[0]!.faction = f.setup.players[0]!.faction = 'Egypt';
+    const { v, option } = mine();
+    expect(option.gain!.total.production).toBe(0);
+    showCity(v, 0);
+    const row = panel.querySelector('.production-choice[data-item^="i:Mine:"]:not([data-terrain-place])')!;
+    expect(row.querySelector('.prod-effect')!.textContent).toBe('+1 Coal a turn');
+  });
+
+  it('uses the improvement row’s city gain before Food is shared, even far from the capital', () => {
+    for (const faction of ['Rome', 'India'] as const) {
+      const { view: v, id } = view(faction, true, [], true);
+      showCity(v, id);
+      const row = panel.querySelector('[data-terrain-place="Farm"]')!;
+      const option = v.cities.find((c) => c.id === id)!.detail!.options.find((o) => itemKey(o.item) === row.getAttribute('data-item'))!;
+      const gain = option.gain!;
+      expect(gain.shares_food).toBe(true);
+      expect(row.querySelector('.prod-effect')!.textContent).toBe(gain.total.food ? `+${gain.total.food} Food (before Food is shared)` : 'No extra Food here');
+      act(() => row.querySelector<HTMLElement>('[data-tip-info]')!.click());
+      expect(document.querySelector('.tip-bubble:not([hidden])')!.textContent).toContain('This tile: Food');
+    }
+  });
 
   // Before any technology, then with all of them at each step of the building lines, last in a city too small for the next one:
   // open, locked and Walls rows alike.
