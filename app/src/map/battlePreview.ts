@@ -88,9 +88,10 @@ function chargePath(view: PlayerView, unitId: number, target: Hex, orders: reado
     const claimed = (risk: RouteRisk | null, first: Hex) => risk?.persistent && !risk.detour && hexEq(risk.hex, first);
     const risk = path.length > 1 ? previewRoute(view, raw.pos, target, [...orders], unitId, { exact: path }).risk : null;
     const crossing = blockedAttackCrossing(view, path, mover, crossable);
-    if (crossing || claimed(risk, path[0])) {
+    const reserved = claimed(risk, path[0]);
+    if (crossing || reserved) {
       // Behind a field charge even an ordinary route waits. A reserved step is replanned.
-      if (order.stop_on_block || (crossing && !view.cities.some((c) => hexEq(c.pos, target) && atWar(view, c.owner)))) return null;
+      if (order.stop_on_block || (!reserved && crossing && !view.cities.some((c) => hexEq(c.pos, target) && atWar(view, c.owner)))) return null;
       const replan = setUnitOrder([...orders], { type: 'MoveUnit', unit: unitId, to: target });
       const alternate = previewRoute(view, raw.pos, target, replan, unitId);
       path = alternate.path;
@@ -110,19 +111,31 @@ export function combinedAttacksAt(
   const out: CombinedAttackInput[] = [];
   const { queued, projected } = hovered ? attackPlan(orders, hovered.unit, target, hovered.kind !== 'Melee')
     : { queued: false, projected: orders };
+  // Movement declares first steps in unit order. A later charge must reserve around
+  // the earlier unit's actual detour, even when both orders only name a destination.
+  const routes = new Map<number, Hex[]>();
+  const plan = [...projected];
+  const charges = plan.filter((o): o is Extract<Order, { type: 'MoveUnit' | 'MoveUnitPath' }> =>
+    (o.type === 'MoveUnit' || o.type === 'MoveUnitPath') && hexEq(o.to, target));
+  for (const o of charges.sort((a, b) => a.unit - b.unit)) {
+    const path = chargePath(view, o.unit, target, plan);
+    if (!path) continue;
+    routes.set(o.unit, path);
+    if (path.length > 1) plan[plan.indexOf(o)] = { ...o, type: 'MoveUnitPath', path };
+  }
   for (const o of orders) {
     if (o.type === 'AirStrike' && hexEq(o.target, target)) {
       out.push({ unit: o.plane, kind: 'Air' });
     } else if (o.type === 'RangedAttack' && hexEq(o.target, target)) {
       out.push({ unit: o.unit, kind: 'Ranged' });
     } else if ((o.type === 'MoveUnit' || o.type === 'MoveUnitPath') && hexEq(o.to, target) && o.unit !== hovered?.unit) {
-      const path = chargePath(view, o.unit, target, projected);
-      if (path) out.push(o.type === 'MoveUnitPath' ? { unit: o.unit, kind: 'Melee', path } : { unit: o.unit, kind: 'Melee' });
+      const path = routes.get(o.unit);
+      if (path) out.push({ unit: o.unit, kind: 'Melee', path });
     }
   }
   if (hovered?.kind === 'Melee' && !hovered.path?.length) {
     // Preview the same approach the click will queue, including a detour around a friend.
-    const path = chargePath(view, hovered.unit, target, projected);
+    const path = routes.get(hovered.unit);
     if (path && (queued || path.length > 1)) out.push({ ...hovered, path });
     else if (!queued) out.push(hovered);
   } else if (hovered) {

@@ -1,6 +1,7 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it } from 'vitest';
+import { distance, hexEq, neighbors } from '../hex';
 import { forecastModel } from '../forecastModel';
 import { plannedRoute } from '../movePreview';
 import { clearUnitOrder } from '../orders';
@@ -361,4 +362,63 @@ it.each(['field', 'city'])('excludes a late %s attack when lower IDs claim both 
     if (position === 'city') expect(model.assault).toMatchObject({ attacks: 2, garrison: { hp_after: hp(garrison) } });
     else expect(model.defAfter).toBe(hp(garrison));
   });
+});
+
+it('counts the second wave from two tiles away in the adjacent attacker’s forecast (#5138)', () => {
+  const game = assaultFixture();
+  const { fixture, open, garrison } = game;
+  const target = { q: 9, r: 6 };
+  fixture.units = fixture.units.filter((u) => u.id !== open.first);
+  Object.assign(fixture.units.find((u) => u.id === garrison)!, { pos: target, hp: 90 });
+  fixture.units.find((u) => u.id === open.second)!.pos = { q: 8, r: 6 };
+  const rear = spawnUnit(fixture, 0, 'Spearman', { q: 8, r: 5 }, false);
+  const orders: Order[] = [rear.id, open.second].map((unit) => ({ type: 'MoveUnit', unit, to: target }));
+  const { card, play } = battle(game, target);
+  const forecast = card(open.second, orders);
+  const { hp } = play(orders);
+  expect(hp(garrison)).toBe(32);
+  expect(forecast.defAfter).toBe(hp(garrison));
+});
+
+it.each(['MoveUnit', 'MoveUnitPath', 'saved'] as const)('checks field arrivals with %s (#5138)', (mode) => {
+  const target = { q: 9, r: 6 };
+  const ring = neighbors(target);
+  const base = assaultFixture();
+  // Replay three draws from seed 5138. They cover separate approaches, two routes
+  // through the front attacker, and a detour that claims the other unit's first step.
+  for (const start of [3627096990, 2274068714, 3614311422]) {
+    let seed = start;
+    const pick = <T>(items: T[]) => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return items[Math.floor(seed / 2 ** 32 * items.length)];
+    };
+    const game = structuredClone(base);
+    const { fixture, open, garrison } = game;
+    const free = (h: Hex) => !fixture.cities.some((c) => hexEq(h, c.pos))
+      && !fixture.units.some((u) => hexEq(h, u.pos));
+    const guard = fixture.units.find((u) => u.id === garrison)!;
+    guard.pos = target;
+    guard.hp = 90;
+    const front = fixture.units.find((u) => u.id === open.second)!;
+    const rear = fixture.units.find((u) => u.id === open.first)!;
+    front.pos = pick(ring.filter(free));
+    const orders: Order[] = [];
+    const others = [rear];
+    if (pick([false, true])) others.push(spawnUnit(fixture, 0, 'Spearman', { q: 1, r: 5 }, false));
+    for (const u of others) {
+      const via = pick(ring.filter((h) => !fixture.cities.some((c) => hexEq(h, c.pos))
+        && neighbors(h).some((n) => distance(n, target) === 2 && free(n))));
+      u.pos = pick(neighbors(via).filter((h) => distance(h, target) === 2 && free(h)));
+      const path = [via, target];
+      if (mode === 'saved') Object.assign(u, { goto: target, path });
+      else if (mode === 'MoveUnitPath') orders.push({ type: mode, unit: u.id, to: target, path });
+      else orders.push({ type: mode, unit: u.id, to: target });
+    }
+    orders.push({ type: 'MoveUnit', unit: front.id, to: target });
+    const { client, card, play } = battle(game, target);
+    expect(client.validate(0, orders)).toEqual([]);
+    const model = card(front.id, orders);
+    const { hp } = play(orders);
+    expect([model.defAfter, model.hpAfter], `seed ${start}`).toEqual([hp(garrison), hp(front.id)]);
+  }
 });
