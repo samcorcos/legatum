@@ -112,6 +112,24 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await shot(page, size, '95k-leave-closed-land');
   });
 
+  test('a Settler leaving closed land gets movement orders and no settlement markers', async ({ page }) => {
+    const f = hallFixture('rival');
+    f.fixture.units.find((u) => u.id === f.scout)!.kind = 'Settler';
+    await loadFixture(page, coreFixture(f.fixture), 12);
+    await frameHall(page, f.hallPos, 1.25);
+    await selectThing(page, 'unit', f.scout);
+    await expect(page.getByTestId('leave-land')).toHaveText('At Peace, leave the Mongols’ land.');
+    await expect(page.locator('.settle-legend')).toHaveCount(0);
+    await page.getByTestId('leave-land').hover();
+    await shot(page, size, '95l-settler-leaving');
+    await page.keyboard.press('Shift+Enter');
+    const dialog = page.getByRole('dialog', { name: 'End turn with decisions pending?' });
+    await expect(dialog).toContainText(`Settler #${f.scout}: must leave closed land`);
+    await expect(dialog).toContainText('Units in closed land walk toward an exit.');
+    await expect(dialog.getByRole('button', { name: 'Give the Settler orders' })).toBeVisible();
+    await shot(page, size, '95m-settler-end-turn');
+  });
+
   test('Yam Relay Station: captured by you, the moment and the report line', async ({ page }) => {
     test.setTimeout(150_000);
     const f = await openHall(page, 'captured');
