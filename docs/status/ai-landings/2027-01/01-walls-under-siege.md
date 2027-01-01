@@ -22,16 +22,18 @@ In each hold the defenders destroyed all three attackers. Four Horsemen or Roman
 
 ### Full games
 
-[Hosted benchmark](https://github.com/samcorcos/legatum/actions/runs/53179919952) compared d6b1be3f4e with 3c3ef0d3be on seeds 521301 through 521360. All 60 pairs had the same six Normal seats drawn from the full roster. Both builds finished every game without a panic.
+[Hosted benchmark](https://github.com/samcorcos/legatum/actions/runs/53183579464) compared d6b1be3f4e with e5a808a4a7 on seeds 521301 through 521360. All 60 pairs used the same six Normal seats drawn from the full roster. Both builds finished every game without a panic.
 
 | Measure | Previous | With siege construction |
 |---|---:|---:|
-| Games with a capture before turn 60 | 50 | 40 |
-| Captures before turn 60, including recaptures | 100 | 64 |
-| All captures | 1,048 | 880 |
-| Median length in turns | 264 | 282 |
+| Games with a capture before turn 60 | 50 | 41 |
+| Captures before turn 60, including recaptures | 100 | 67 |
+| All captures | 1,048 | 909 |
+| Median length in turns | 264 | 275 |
 
-Early captures decreased in 30 pairs, stayed the same in 26 and increased in four. The longer games are worth watching in human play. Factions appeared only 23 to 31 times each. The observed win rates ranged from 3.4% to 31.0% before and 6.7% to 28.6% after. The sample is too small to rank factions.
+Early captures decreased in 28 pairs, stayed the same in 27 and increased in five. A faction appeared only 23 to 31 times, too few to rank factions reliably. The Mongols won once in 26 appearances before and never after. Sparta went from nine to 11 wins in 29 appearances. The capture totals include wars between other factions. The fixed positions above isolate mounted rushes.
+
+Game length is worth watching in human play. The [first build](https://github.com/samcorcos/legatum/actions/runs/53179919952) raised the median from 264 to 282 turns. A [second build](https://github.com/samcorcos/legatum/actions/runs/53181826959) had a median of 267. Both used the same 60 seeds.
 
 ### Later sieges
 
@@ -39,6 +41,19 @@ In a separate test an Indian city without a garrison spent 60 Production each tu
 
 ### Separating rule changes from AI decisions
 
-The first paired human benchmark flagged fewer losses of a human city by turn 60 in the recorded openings. The AI took a city in 26.6% of replays before this change and 20.7% after. The previous AI with the new rules and only the new struct fields added reached 21.1%. The change mainly came from the rules.
+The first paired human benchmark flagged fewer losses of a human city by turn 60 in recorded openings. The AI took a city in 26.6% of replays before this change and 20.7% after. The previous AI with the new rules reached 21.1%.
 
-With the new rules on both sides, the first AI revision let the scripted rush capture a city more often on rome-2 (35 of 64 runs, up from 24). Walls alone lost in the fixed positions too. The revised AI prioritizes a defender when a siege reaches an empty city and leaves reinforcement to the defense plan.
+To separate the decisions from the rule change, we used the same new engine for both sides of the AI comparison. The control used d6b1be3f4e AI with only the new fields initialized in fixture, training and determinize. The candidate used e5a808a4a7. Each side played 16 proxy games, 224 checkpoint runs and four recorded games in three modes with 64 runs per mode.
+
+When multiple production routines could start Walls during a siege, the Roman rush in rome-2 took a city in 35 of 64 runs, up from 24. The defense plan now decides alone while the city is under attack. It keeps working on existing defenses behind a garrison and trains a defender first in an empty city. Rome succeeded in 25 of 64 runs.
+
+The full `tools/sim/human_bench.py report` comparison of the two AIs on the **same rules** returned `Gate: PASS`. Both stopped the proxy in 16 of 16 games. The recorded rush captured a city in 58.2% and 58.6% of runs, respectively. The AI took a human city in 21.1% and 19.9% of recorded openings. Comparing **both the new rules and the new AI** against the previous game still returned `Gate: FAIL` for that last measure alone (26.6% to 19.9%). Most of that drop was present with the previous AI on the new rules.
+
+The AI met 110 of 224 checkpoint objectives, down from 115 (paired p = 0.0625). All five losses came in attacks. The six defense positions had no changes in wins. These two starts are worth watching in play.
+
+| Attacking objective | Previous AI on new rules | 113c8c4 | e5a808a |
+|---|---:|---:|---:|
+| Sparta captures an Athenian city by turn 120 (`war-sparta-next-door-t101`) | 15/16 | 10/16 | 11/16 |
+| Switzerland captures a Mongol city by turn 95 (`war-hollow-swiss-t76`) | 4/16 | 2/16 | 3/16 |
+
+Of the seven runs lost on 113c8c4, Sparta recovered run 5 and still lost runs 2, 3, 6 and 15. Switzerland recovered runs 3 and 4 and lost run 12. Run numbers start at zero.
