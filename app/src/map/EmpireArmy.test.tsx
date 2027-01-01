@@ -88,7 +88,7 @@ it('upgrades a whole type at the price it showed, and takes it back', () => {
   expect(host.querySelector('.ea-up')!.textContent).toMatch(/340 Gold.*40 Munitions/);
   press(button('Upgrade all 4'));
   expect(orders().map((o) => o.type === 'UpgradeUnit' && o.unit).sort()).toEqual(units.map((u) => u.id));
-  expect(host.querySelector('.ea-up.done')!.textContent).toMatch(/4 upgrades to .*340 Gold.*40 Munitions/);
+  expect(host.querySelector('.ea-up.done')!.textContent).toMatch(/Upgrading 4 to .*340 Gold.*40 Munitions/);
   press(button('Undo'));
   expect(orders()).toEqual([]);
 });
@@ -97,7 +97,7 @@ it('upgrades as many as the materials reach, the highest level first, and says w
   const units = add('Musketman', 4, 'Rifleman');
   stock(25);
   draw();
-  expect(host.querySelector('.ea-up')!.textContent).toContain('2 need 15 more Munitions');
+  expect(host.querySelector('.ea-up')!.textContent).toContain('15 more Munitions needed for the other 2');
   press(button('Upgrade 2 of 4'));
   expect(orders().map((o) => o.type === 'UpgradeUnit' && o.unit)).toEqual([units[3]!.id, units[2]!.id]);
 });
@@ -110,7 +110,7 @@ it('counts what other orders spend, and leaves alone a unit with an order of its
   draw();
   const line = host.querySelector('[data-type="land-Musketman"]')!.parentElement!;
   expect(line.textContent).toContain('Upgrade 2 of 4');
-  expect(line.textContent).toMatch(/1 needs 40 more Gold/);
+  expect(line.textContent).toMatch(/40 more Gold needed for 1 of them/);
   expect(line.textContent).toContain('1 has other orders');
   press(button('Upgrade 2 of 4'));
   expect(orders().slice(0, 2)).toEqual(before);
@@ -178,4 +178,147 @@ it('sorts by any column, and by the same one the other way round', () => {
   expect(names('era', 1)).toEqual(['Archer', 'Tank']);
   expect(names('era', -1)).toEqual(['Tank', 'Archer']);
   expect(names('count', -1)).toEqual(['Tank', 'Archer']);
+});
+
+const strike: Order = { type: 'AirStrike', plane: 53, target: { q: 0, r: 0 } } as never;
+/** Four Biplanes at levels 0 to 3, each of which can become a Fighter or a Bomber. Only Gold runs short. */
+function biplanes(gold: number) {
+  const city = view.cities.find((c) => c.owner === view.me)!.id;
+  view.aircraft = [50, 51, 52, 53].map((id, level) => ({ id, owner: view.me, kind: 'Biplane', city, hp: 100, level, upgrade_options: [{ via: 'Fighter', to: 'Fighter', cost: 80 }, { via: 'Bomber', to: 'Bomber', cost: 140 }] })) as unknown as PlayerView['aircraft'];
+  view.economy.gold = gold;
+  view.stockpiles = ['Oil', 'Machines', 'Steel', 'Munitions', 'Aluminium', 'Iron', 'Coal'].map((kind) => ({ ...view.stockpiles![0]!, kind, held: 1000 })) as unknown as StockpileView[];
+}
+const typeText = (key: string) => host.querySelector(`[data-type="${key}"]`)!.parentElement!.textContent!;
+const planesOrdered = () => orders().flatMap((o) => (o.type === 'UpgradeAircraft' ? [o.plane] : []));
+
+it('upgrades several aircraft at once, the highest level first, and Undo gives each its posture back', () => {
+  biplanes(255);
+  const [land] = add('Musketman', 1, 'Rifleman'), before: Order[] = [{ type: 'UpgradeUnit', unit: land!.id }, strike];
+  useGame.setState({ orders: [before], airHeld: { [view.me]: { turn: view.turn, planes: [50], asleep: [52], healing: [51] } } });
+  const waiting = () => waitingUnits(pendingDecisions(view, orders(), [], { humans: [0], orders: [orders()], errors: [[]], airHeld: useGame.getState().airHeld }));
+  const was = waiting();
+  draw();
+  expect(typeText('air-Biplane')).toMatch(/To Fighter · [+−]\d+ air strike · [+−]\d+ against aircraft/);
+  expect(typeText('air-Biplane')).toContain('To Bomber');
+  expect(typeText('air-Biplane')).toContain('1 has other orders');
+  expect(typeText('air-Biplane')).toContain('70 more Gold needed for 1 of them');
+  press(button('Upgrade 2 of 4'));
+  expect(planesOrdered()).toEqual([52, 51]);
+  expect(orders().slice(0, 2)).toEqual(before);
+  expect(useGame.getState().airHeld[view.me]).toMatchObject({ planes: [50], asleep: [], healing: [] });
+  expect(typeText('air-Biplane')).toContain('Upgrading 2 to Fighter');
+  press(button('Undo'));
+  expect(orders()).toEqual(before);
+  expect(useGame.getState().airHeld[view.me]).toMatchObject({ planes: [50], asleep: [52], healing: [51] });
+  expect(waiting()).toBe(was);
+});
+
+it('names the target of an upgrade ordered from the hangar, and leaves it alone when it takes its own back', () => {
+  biplanes(1000);
+  for (const p of view.aircraft!) p.upgrade_options = p.upgrade_options!.slice(0, 1);
+  const byHand: Order = { type: 'UpgradeAircraft', plane: 50 };
+  useGame.setState({ orders: [[byHand]] });
+  draw();
+  expect(typeText('air-Biplane')).toContain('Upgrading 1 to Fighter');
+  expect(button('Undo')).toBeUndefined();
+  press(button('Upgrade all 3'));
+  expect(typeText('air-Biplane')).toContain('Upgrading 4 to Fighter');
+  press(button('Undo 3'));
+  expect(orders()).toEqual([byHand]);
+});
+
+it('shows an upgrade the engine refused as failed, with why and a way to take it back', () => {
+  const [a] = add('Musketman', 2, 'Rifleman');
+  useGame.setState({ orders: [[{ type: 'UpgradeUnit', unit: a!.id }]], errors: [[{ index: 0, message: 'needs 10 Munitions: you have 0' }]] });
+  draw();
+  expect(host.querySelector('.ea-up.done')).toBeNull();
+  expect(host.querySelector('.ea-up.refused')!.textContent).toContain('Can’t upgrade 1 to Rifleman. Needs 10 Munitions: you have 0.');
+  press(types()[0]!.querySelector('button')!);
+  expect(host.querySelector(`[data-unit="${a!.id}"]`)!.textContent).toContain('Order failed');
+  press(button('Cancel'));
+  expect(orders()).toEqual([]);
+});
+
+it.each<[string, Order, number, string]>([
+  ['a city purchase', { type: 'BuyCity', city: 77 } as Order, 0, '100 more Gold needed for the other 2'],
+  ['a gift', { type: 'GiveGold', to: 1, amount: 250 } as Order, 0, '100 more Gold needed for the other 2'],
+  ['an offer', { type: 'ProposeTreaty', to: 1, kind: 'Trade', gold: 250 } as Order, 0, '100 more Gold needed for the other 2'],
+  ['a deal you accept', { type: 'RespondToProposal', proposal: 9, accept: true } as Order, 0, '100 more Gold needed for the other 2'],
+  ['a sale by hand', { type: 'MarketSell', kind: 'Munitions', amount: 20 } as Order, 35, '15 more Munitions needed for the other 2'],
+])('never spends what %s already takes', (_, order, held, gap) => {
+  add('Musketman', 3, 'Rifleman');
+  view.economy.gold = held ? 1000 : 300;
+  stock(held || 1000);
+  if (!held) for (const u of view.units) if (u.upgrade_cost) Object.assign(u, { upgrade_cost: 50, upgrade_breakdown: { total: 50, parts: [['Base upgrade Gold', 50]] } });
+  view.city_buys = [{ city: 77, buyer: view.me, price: 250 }] as never;
+  view.diplomacy.proposals = [{ id: 9, kind: 'Trade', from: view.players.find((p) => p.team !== view.team)!.team, to: view.team, proposer: 1, gold: -250 }] as never;
+  useGame.setState({ orders: [[order]] });
+  draw();
+  press(button('Upgrade 1 of 3'));
+  expect(orders()[0]).toEqual(order);
+  expect(orders()).toHaveLength(2);
+  expect(host.textContent).toContain(gap);
+});
+
+it('gives no orders once ready online, or with the empire gone, and marks no rival red for someone who only watches', () => {
+  add('Musketman', 2, 'Rifleman');
+  useGame.setState({ ready: [true] });
+  draw();
+  expect(button('Upgrade all 2')).toBeUndefined();
+  useGame.setState({ ready: [false] });
+  draw();
+  expect(button('Upgrade all 2')).toBeDefined();
+  view = { ...view, players: view.players.map((p) => (p.id === view.me ? { ...p, alive: false } : p)) };
+  draw();
+  expect(button('Upgrade all 2')).toBeUndefined();
+  useGame.setState((s) => ({ observer: { ...s.observer, active: true, perspective: 0 } }));
+  draw();
+  expect(host.querySelector('.ea-rivals .neg')).toBeNull();
+  press(host.querySelector<HTMLElement>('.ea-rivals button, .ea-rivals [role="button"], .ea-rivals .tip-trigger')!);
+  expect(document.body.textContent).toContain('The fighting strength of all units.');
+  expect(document.body.textContent).not.toMatch(/\byours?\b/i);
+});
+
+it('upgrades a badly hurt unit with an enemy near last, whatever its level', () => {
+  const units = add('Musketman', 3, 'Rifleman'), rival = view.players.find((p) => p.team !== view.team)!;
+  units[2]!.hp = 20;
+  view.units.push({ ...structuredClone(like), id: 9999, owner: rival.id, kind: 'Musketman', hp: 100, pos: { q: like.pos.q + 1, r: like.pos.r } });
+  for (const r of view.diplomacy.relations) r.state = 'War';
+  stock(20);
+  expect(armyTypes(view, [], [], [])[0]!.units.filter((u) => u.danger).map((u) => u.id)).toEqual([units[2]!.id]);
+  draw();
+  press(button('Upgrade 2 of 3'));
+  expect(orders().map((o) => o.type === 'UpgradeUnit' && o.unit)).toEqual([units[1]!.id, units[0]!.id]);
+});
+
+it('says what nothing can pay for, for all of them or for the only one', () => {
+  add('Musketman', 5, 'Rifleman'); add('Spearman', 1, 'Rifleman');
+  stock(5);
+  draw();
+  const line = (kind: string) => host.querySelector(`[data-type="land-${kind}"]`)!.parentElement!.textContent!;
+  expect(line('Musketman')).toContain('45 more Munitions needed for all 5');
+  expect(line('Spearman')).toMatch(/5 more Munitions needed$/);
+});
+
+it('moves the keyboard to the button that takes the pressed one’s place', async () => {
+  add('Musketman', 2, 'Rifleman');
+  draw();
+  const settle = () => act(() => new Promise<void>((done) => requestAnimationFrame(() => done())));
+  button('Upgrade all 2').focus();
+  press(button('Upgrade all 2'));
+  await settle();
+  expect(document.activeElement).toBe(button('Undo'));
+  press(button('Undo'));
+  await settle();
+  expect(document.activeElement).toBe(button('Upgrade all 2'));
+});
+
+it('leaves out the Waiting column while watching, and gives a Scout no class', () => {
+  add('Scout', 1);
+  expect(armyTypes(view, [], [], [])[0]!.class).toBe('');
+  draw();
+  expect(host.querySelector('th.ea-waiting')).not.toBeNull();
+  useGame.setState((s) => ({ observer: { ...s.observer, active: true, perspective: 0 } }));
+  draw();
+  expect(host.querySelector('th.ea-waiting')).toBeNull();
 });

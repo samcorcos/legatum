@@ -19,6 +19,7 @@ import { headNameIfMet, nameIfMet } from './empires';
 import { withThe } from './resources';
 import { occupationRangedRefusal, occupationRefusal } from './ui/forecastWarnings';
 import { canRemoveSiege, siegeBlocker, upgradeCheck } from './ui/UnitImprovements';
+import { lessPromised } from './deals';
 import { pendingSpend } from './ui/productionPurchases';
 
 const st = () => useGame.getState();
@@ -180,7 +181,7 @@ function liveUpgradeTarget(view: PlayerView, u: UnitView): UnitKind | null {
   const orders = s.orders[s.seat] ?? [];
   const order: Order = { type: 'UpgradeUnit', unit: u.id };
   const at = orders.findIndex((o) => o.type === 'UpgradeUnit' && o.unit === u.id);
-  const balance = pendingSpend(view, orders, s.errors[s.seat] ?? []).available(order, at < 0 ? orders.length : at);
+  const errors = s.errors[s.seat] ?? [], balance = lessPromised(view, orders, errors, pendingSpend(view, orders, errors).available(order, at < 0 ? orders.length : at));
   const check = upgradeCheck(u, view, balance.gold, balance.stock);
   return check && (!check.blocker || at >= 0) && check.cost !== null ? check.to : null;
 }
@@ -503,7 +504,7 @@ export function upgradeSelected() {
   const orders = s.orders[s.seat] ?? [];
   const order: Order = { type: 'UpgradeUnit', unit: u.id };
   const at = orders.findIndex((o) => o.type === 'UpgradeUnit' && o.unit === u.id);
-  const balance = pendingSpend(v, orders, s.errors[s.seat] ?? []).available(order, at < 0 ? orders.length : at);
+  const errors = s.errors[s.seat] ?? [], balance = lessPromised(v, orders, errors, pendingSpend(v, orders, errors).available(order, at < 0 ? orders.length : at));
   const check = upgradeCheck(u, v, balance.gold, balance.stock);
   const liveTarget = check && (!check.blocker || at >= 0) && check.cost !== null ? check.to : null;
   if (!upgradeSaves(v, u, liveTarget) && doomedRefusal(u)) return;
@@ -522,7 +523,7 @@ export function siegeSelected() {
   const orders = s.orders[s.seat] ?? [];
   const order: Order = { type: 'UpgradeSiege', unit: u.id };
   const at = orders.findIndex((o) => o.type === 'UpgradeSiege' && o.unit === u.id);
-  const balance = pendingSpend(v, orders, s.errors[s.seat] ?? []).available(order, at < 0 ? orders.length : at);
+  const errors = s.errors[s.seat] ?? [], balance = lessPromised(v, orders, errors, pendingSpend(v, orders, errors).available(order, at < 0 ? orders.length : at));
   const blocked = siegeBlocker(u, v, balance.gold, balance.stock);
   if (blocked && at < 0) { refuse(blocked); return; }
   issue(order, false);

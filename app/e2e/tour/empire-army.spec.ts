@@ -46,7 +46,7 @@ for (const size of SIZES) test.describe(`the Empire view's Army ${size.name}`, (
     await shot(page, size, 'empire-army-12-types');
     await page.getByRole('button', { name: 'Upgrade 2 of 5' }).click();
     await page.mouse.move(300, size.height - 4);
-    await expect(page.locator('.ea-up.done')).toContainText('2 upgrades');
+    await expect(page.locator('.ea-up.done')).toContainText('Upgrading 2');
     await shot(page, size, 'empire-army-upgraded');
     await page.locator('.ea-up.done').getByRole('button', { name: 'Undo' }).click();
     await expect(page.locator('.ea-up.done')).toHaveCount(0);

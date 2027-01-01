@@ -2,7 +2,7 @@ import { battleCues } from './map/cues';
 import { empireOfPlayer } from './empires';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { addCity, addUnit, arenaView } from './test/arenaView';
-import { settleHealing, withAirHealing, aircraftNeedingOrders, airChoices, airUpgrades, upgradeEffect, airHeadline, airRestingHeal, airTurnsToHeal, airOverlayFor, airState, fightersOnGuard, noTargetReason, peaceStrikeText, peaceWord, pickerCandidates, rebaseOptions, readyNotice, reconBlocker, reconTargets, spotsIn, strikeRange, strikeTargets, guardRange, type Hold } from './airWing';
+import { holdAfterEdit, settleHealing, withAirHealing, aircraftNeedingOrders, airChoices, airUpgrades, upgradeEffect, airHeadline, airRestingHeal, airTurnsToHeal, airOverlayFor, airState, fightersOnGuard, noTargetReason, peaceStrikeText, peaceWord, pickerCandidates, rebaseOptions, readyNotice, reconBlocker, reconTargets, spotsIn, strikeRange, strikeTargets, guardRange, type Hold } from './airWing';
 import { nextDecision, pendingDecisions } from './turnFlow';
 import { momentsForTurn } from './celebrate/moments';
 import { contextFromViews, formatEvent } from './format';
@@ -683,7 +683,30 @@ describe('airRestingHeal', () => {
   });
 });
 
+it('gives a posture back when an upgrade is taken back, but not after another order (#4798)', () => {
+  const hold: Hold = { turn: 9, planes: [50], asleep: [51], healing: [52] };
+  const upgraded = holdAfterEdit(hold, 9, [50, 51, 52], [50, 51, 52], []);
+  expect(upgraded).toMatchObject({ planes: [], asleep: [], healing: [] });
+  expect(holdAfterEdit(upgraded, 9, [], [], [50, 51, 52])).toMatchObject(hold);
+  const struck = holdAfterEdit(upgraded, 9, [51], [], []);
+  expect(holdAfterEdit(struck, 9, [], [], [51])).toMatchObject({ asleep: [] });
+  expect(holdAfterEdit(upgraded, 10, [], [], [51])).toMatchObject({ asleep: [] });
+});
+
 describe('an aircraft upgrade (issue 2142)', () => {
+  it('leaves the Gold of a gift and the materials of a sale alone (#4798)', () => {
+    const { v, bomber } = wing();
+    const plane: AircraftView = { ...bomber, kind: 'Biplane', upgrade_options: [{ via: 'Bomber', to: 'Bomber', cost: 100 }] };
+    v.aircraft = [plane];
+    v.industry = { factory_cities: [], active_corridors: [] };
+    v.economy.gold = 150;
+    v.stockpiles = [stockRow('Munitions', 40), stockRow('Machines', 20)];
+    const why = (o: Order, errors: { index: number }[] = []) => airUpgrades(v, plane, ready, [o], errors).options[0]!.blocker;
+    const gift: Order = { type: 'GiveGold', to: 1, amount: 100 };
+    expect(why(gift)).toContain('50 left after your queued orders');
+    expect(why(gift, [{ index: 0 }])).toBeNull();
+    expect(why({ type: 'MarketSell', kind: 'Munitions', amount: 20 })).toMatch(/^Needs 30 Munitions: you have 20/);
+  });
   const ready = { kind: 'ready' } as Parameters<typeof airUpgrades>[2];
   it('only the bomber branch costs Munitions, and two aircraft cannot spend the same 30', () => {
     const { v, bomber } = wing();

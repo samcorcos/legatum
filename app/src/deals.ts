@@ -8,7 +8,7 @@ import { SMALL_COST, freeStock, lumpOf, peacePaidBy, pendingOutgoingResources } 
 import { goldAfterPurchases, pendingSpend } from './ui/productionPurchases';
 import { upperFirst, verbFor } from './plural';
 import type { ForYou } from './diplomacyTerms';
-import type { ActiveGptDeal, Order, PeaceProposal, PlayerId, PlayerView, ResourceTerm, TeamId, TreatyKind, StockpileView, SupplyKind } from './types';
+import type { ActiveGptDeal, Order, OrderError, PeaceProposal, PlayerId, PlayerView, ResourceTerm, TeamId, TreatyKind, StockpileView, SupplyKind } from './types';
 
 /** Core `diplomacy::MAX_DEAL_GOLD`: an offer carries at most this much Gold either way. */
 export const MAX_DEAL_GOLD = 999;
@@ -153,6 +153,18 @@ export function promisedGold(view: Pick<PlayerView, 'team' | 'diplomacy'> & Part
     }
     return n + (peacePaidBy(view, o)?.gold ?? 0);
   }, 0);
+}
+
+/**
+ * `left` (from `pendingSpend`) without what this turn's orders promise but pay later: a city purchase, gifts, deals, Peace
+ * payments and sales by hand. An upgrade that used it would break the earlier order.
+ */
+export function lessPromised(view: PlayerView, orders: readonly Order[], errors: readonly Pick<OrderError, 'index'>[], left: { gold: number; stock: readonly StockpileView[] }): { gold: number; stock: StockpileView[] } {
+  const kept = orders.filter((_, i) => !errors.some((e) => e.index === i));
+  return {
+    gold: left.gold - Math.min(Math.max(0, left.gold), promisedGold(view, kept)),
+    stock: left.stock.map((s) => { const given = Math.min(Math.max(0, freeStock(s)), promisedResources(view, kept, s.kind)); return given ? { ...s, held: s.held - given } : s; }),
+  };
 }
 
 /** Gold/turn already promised by queued orders (outgoing GPT offers or accepting incoming GPT demands). */
