@@ -89,7 +89,7 @@ for (const size of SIZES) test.describe(`the sections beside the map ${size.name
     await page.getByTestId('trade-good-Machines').click();
     await stands(page);
     await shot(page, size, 'beside-material-late');
-    // A sale for Gold each turn, with its total to compare, and every empire's relation beside the longest name: nothing is cut off.
+    // Two empires of the longest name.
     await changeView(page, (v) => { for (const p of v.players.slice(1, 3)) p.faction = 'Switzerland'; });
     await page.getByRole('button', { name: /All materials/ }).click();
     // The list says by how much an empire's price beats selling to the market: its own price is what buying costs.
@@ -98,18 +98,6 @@ for (const size of SIZES) test.describe(`the sections beside the map ${size.name
     await parkMouse(page);
     await shot(page, size, 'beside-trade-long-name');
     await page.getByTestId('trade-good-Steel').click();
-    const sides = page.getByRole('group', { name: 'Buy or sell' });
-    await sides.getByRole('button', { name: 'Sell', exact: true }).click();
-    await page.getByRole('button', { name: /^Gold a turn/ }).click();
-    const prices = page.getByTestId('trade-empires');
-    if (await prices.locator('summary').count()) await prices.locator('summary').click();
-    await expect(prices.getByText(/Gold over 30 turns/).first()).toBeVisible();
-    const cut = await page.getByTestId('empire-price').evaluateAll((all) => all.filter((li) => !li.querySelector('.empire-relation')
-      || [...li.querySelectorAll('*')].some((e) => e.getBoundingClientRect().right > li.getBoundingClientRect().right + 1)).map((li) => li.textContent));
-    expect(cut).toEqual([]);
-    await prices.scrollIntoViewIfNeeded();
-    await parkMouse(page);
-    await shot(page, size, 'beside-material-each-turn');
     // A build that waits in a city takes its Steel when the turn ends, and the page says so beside what is free.
     await changeView(page, (v) => {
       const city = v.cities.find((c) => c.owner === v.me && c.detail && !c.detail.resistance)!, knight = { kind: 'Unit', unit: 'Knight' } as const;
@@ -248,6 +236,33 @@ for (const size of SIZES) test.describe(`the sections beside the map ${size.name
     await expect(note.locator('.for-you-mark')).toBeHidden();
     await note.scrollIntoViewIfNeeded();
     await shot(page, size, 'beside-war-declared');
+  });
+
+  test('a price each turn has its total, beside the longest name and every relation', async ({ page }) => {
+    await open(page, LATE);
+    await beginMedievalAge(page);
+    // An income to promise from, and an empire that takes 5 Gold a turn: nobody in this save has Gold a turn to spare.
+    await changeView(page, (v) => {
+      for (const p of v.players) if (p.id !== v.me) p.faction = 'Switzerland';
+      v.economy.gold_per_turn.total = 40; v.diplomacy.offer_gpt_cap = 40;
+    });
+    await page.evaluate(() => { const { client } = (window as unknown as GameWindow).legatum.getState();
+      Object.assign(client as object, { suggestTradeGold: (_me: number, _to: number, _kind: string, gpt = 0) => ({ gold: 80 - 16 * gpt, acceptable: true, affordable: true }) }); });
+    await select(page, null);
+    await page.keyboard.press('c');
+    await tab(page, 'Trade');
+    await page.getByTestId('trade-good-Machines').click();
+    await page.getByRole('button', { name: /^Gold a turn/ }).click();
+    const prices = page.getByTestId('trade-empires');
+    await page.getByRole('group', { name: 'Buy or sell' }).getByRole('button', { name: 'Buy', exact: true }).click();
+    await expect(prices).toContainText(/Asks 5.*a turn, 150.*over 30 turns/);
+    await stands(page);
+    const cut = await page.getByTestId('empire-price').evaluateAll((all) => all.filter((li) => !li.querySelector('.empire-relation')
+      || [...li.querySelectorAll('*')].some((e) => e.getBoundingClientRect().right > li.getBoundingClientRect().right + 1)).map((li) => li.textContent));
+    expect(cut).toEqual([]);
+    await prices.scrollIntoViewIfNeeded();
+    await parkMouse(page);
+    await shot(page, size, 'beside-material-each-turn');
   });
 
   test('the old World market window marks a refused rule in red on the chosen row too', async ({ page }) => {
