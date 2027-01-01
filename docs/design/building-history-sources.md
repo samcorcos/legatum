@@ -65,7 +65,7 @@ An article holds history only. The line under it that starts "In the game" is bu
 | Fertilizer Works | 30,000 tons a year by 1854 | The Garden History Blog (the only source) |
 | Fertilizer Works | Field tests with Gilbert from 1843; 57 years | Rothamsted Research; Mary Mills (1843) |
 | Stock Exchange | The company, 1602, and its shares | Euronews; The Low Countries |
-| Stock Exchange | Neeltgen Cornelis; trading on the bridge; the first dividend, 1609, in mace | Euronews (the only source for 1609) |
+| Stock Exchange | Neeltgen Cornelis; trading on the bridge; early payments in mace | Euronews |
 | Stock Exchange | De Keyser's exchange, in use from 1611; the courtyard | The Low Countries; Harvard Business School |
 | Stock Exchange | The covered walk; open every day except Sunday; goods and shares | The Low Countries |
 | Haber–Bosch Plant | Saltpetre from Chile and the fear that it would run out | BASF |
@@ -74,21 +74,20 @@ An article holds history only. The line under it that starts "In the game" is bu
 | Haber–Bosch Plant | The explosion of 1921: blasting to loosen fertilizer, more than 500 dead | National Film Board of Canada (561); BASF (more than 500) |
 | Research Lab | Menlo Park, 1876 | Rutgers University; National Park Service; The Henry Ford |
 | Research Lab | The building, the staff and the promise | Rutgers University |
-| Research Lab | The phonograph, 1877; the White House; electric lighting; a model for Bell Laboratories | National Park Service |
+| Research Lab | The phonograph, 1877 | National Park Service (the only source for the year) |
+| Research Lab | The White House; electric lighting; a model for Bell Laboratories | National Park Service |
 | Supermarket | Piggly Wiggly, Memphis, September 1916; self-service | Tennessee Encyclopedia; Mental Floss; Supermarket News (1916) |
 | Supermarket | One path past the shelves; marked prices | Mental Floss; Supermarket News (the path); Tennessee Encyclopedia (the prices) |
 | Supermarket | Fewer clerks, lower prices, packets, the patent and the other grocers | Tennessee Encyclopedia |
 | Air Defence | Nike bases from 1954; about 300 | National Park Service (1954); NBC News (1954, close to 300); WBEZ (more than 300) |
-| Air Defence | Nineteen around New York; the three radars; lifts; the last batteries disarmed in 1974 | National Park Service |
+| Air Defence | Nineteen around New York; the three radars and the lifts there; Fort Hancock and Fort Tilden in use until 1974 | National Park Service |
 | Air Defence | 22 around Chicago; useless against long-range missiles; the last Chicago base closed in 1974 | WBEZ |
 | Air Defence | Underground stores, guard dogs, homes nearby | NBC News |
 | Chip Fab | TSMC, 1987, Morris Chang; chips only for other companies | Computer History Museum; Encyclopedia.com |
 | Chip Fab | Invited by the government; money from it and from Philips | Encyclopedia.com; TechInsights |
-| Chip Fab | 25 years at Texas Instruments (1958 to 1983) | Computer History Museum |
+| Chip Fab | 25 years at Texas Instruments | Computer History Museum (the only source) |
 | Chip Fab | The rented fab | TechInsights |
 
 Left out because the sources disagree or only one source gave it: the output of Barbegal as a fact (estimates run from about 4.5 to 25 tonnes a day), the year the mills stopped (the 200s or the 300s), the exact day of the 447 earthquake and which official led the repairs, the height of the wall at Jericho, the number of scholars hanged at Oxford, and the day in 1787 when the Crown bought the gunpowder mills.
-
-For the Factory to the Chip Fab, also left out: the day Piggly Wiggly opened (6 or 11 September); the strike at Lowell in 1834 and the years of Saunders's patent and of the Deptford factory, which had one readable source each; and a few Nike bases in Alaska that stayed open until 1979.
 
 The Rice Storehouse has no article because no people can build it, and Upgrade Walls has none because it is not a building of its own.
