@@ -7,6 +7,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AlarmScreen } from '../celebrate/AlarmScreen';
 import { MeetingTakeover } from '../celebrate/MeetingTakeover';
+import { empireTitle } from '../empires';
 import { EMPIRE_AGE } from '../empireUnlock';
 import { openShortPayment } from '../openPayment';
 import { useGame } from '../store';
@@ -44,11 +45,11 @@ const press = (name: string | RegExp) => {
 const command = (label: string) => () => act(() => { destinations(state(), () => {}, () => {}).find((d) => d.label === label)!.go(); });
 const line = (more: object) => act(() => useGame.setState({ reportOpen: true, report: { turn: 119, hash: '1', events: [[]], lines: [[{ icon: 'city', tone: 'neutral', text: 'News', details: [], players: [0, 1], weight: 9, category: 'diplomacy', ...more }]] } as never }));
 
-interface Way { from: string; section: SectionName; go(): void; /** Nobody who only watches is shown it. */ player?: true; /** The panel doesn’t have it. */ closeMap?: true }
+interface Way { from: string; section: SectionName; go(): void; /** The empire it opens. */ team?: number; /** Nobody who only watches is shown it. */ player?: true; /** The panel doesn’t have it. */ closeMap?: true }
 /** `file`: where it is. One that is missing here fails the last test. */
 const WAYS: Record<string, Way[]> = {
-  'openPayment.ts': [{ from: 'a payment that came short', section: 'Diplomacy', go: () => act(() => openShortPayment({ team: 1, paying: false, good: 'Gold' } as never)) }],
-  'undelivered.ts': [{ from: 'goods that don’t arrive', section: 'Diplomacy', go: () => act(() => openTrade(1)) }],
+  'openPayment.ts': [{ from: 'a payment that came short', section: 'Diplomacy', team: 1, go: () => act(() => openShortPayment({ team: 1, paying: false, good: 'Gold' } as never)) }],
+  'undelivered.ts': [{ from: 'goods that don’t arrive', section: 'Diplomacy', team: 1, go: () => act(() => openTrade(1)) }],
   'ui/SupplyChips.tsx': [{ from: 'a material in the top bar', section: 'Trade', player: true, go: () => {
     show(<SupplyChips view={view()} />);
     act(() => { [...host.querySelectorAll<HTMLElement>('.tip-trigger, button')].find((x) => /Iron/.test(x.getAttribute('aria-label') ?? x.textContent!))!.click(); });
@@ -57,25 +58,26 @@ const WAYS: Record<string, Way[]> = {
   'ui/ask/questions.ts': [{ from: 'an answer about War', section: 'Diplomacy', go: () => act(() => QUESTIONS.find((q) => q.id === 'war')!.answer({ view: view(), orders: [], errors: [], state: state() } as never).show!.go(state())) }],
   'ui/commandDestinations.ts': [
     { from: 'the command bar, Diplomacy', section: 'Diplomacy', go: command('Diplomacy') },
+    { from: 'the command bar, an empire chosen by name', section: 'Diplomacy', team: 1, go: () => command(empireTitle(view(), 1))() },
     { from: 'the command bar, Quick deals', section: 'Diplomacy', go: command('Quick deals') },
     { from: 'the command bar, World market', section: 'Trade', go: command('World market') },
     // The section says materials, and the old window says resources.
     ...['Buy', 'Sell'].map((side) => ({ from: `the command bar, ${side}`, section: 'Trade' as const, go: () => command(`${side} ${page.on ? 'materials' : 'resources'}`)() })),
   ],
   'ui/TurnReport.tsx': [
-    { from: 'an offer in the turn report', section: 'Diplomacy', go: () => { line({ openInboxTeam: 1 }); show(<TurnReport />); press('Open Diplomacy'); } },
+    { from: 'an offer in the turn report', section: 'Diplomacy', team: 1, go: () => { line({ openInboxTeam: 1 }); show(<TurnReport />); press('Open Diplomacy'); } },
     { from: 'a shortage in the turn report', section: 'Trade', go: () => { line({ findResource: 'Oil' }); show(<TurnReport />); press('Find Oil'); } },
   ],
   'ui/VpTrack.tsx': [
-    { from: 'a rival in the Victory race', section: 'Diplomacy', player: true, go: () => { race(); act(() => [...host.querySelectorAll<HTMLElement>(useEmpirePanel.getState().shown ? '.lr-medallion' : '.rv-row')].find((b) => /Rome/.test(b.getAttribute('aria-label') ?? b.textContent!))!.click()); } },
+    { from: 'a rival in the Victory race', section: 'Diplomacy', team: 1, player: true, go: () => { race(); act(() => [...host.querySelectorAll<HTMLElement>(useEmpirePanel.getState().shown ? '.lr-medallion' : '.rv-row')].find((b) => /Rome/.test(b.getAttribute('aria-label') ?? b.textContent!))!.click()); } },
     { from: 'the Victory race’s link', section: 'Diplomacy', player: true, closeMap: true, go: () => { race(); press(/^Diplomacy/); } },
   ],
-  'ui/ForeignCityActions.tsx': [{ from: 'a rival’s city', section: 'Diplomacy', player: true, go: () => { show(<ForeignCityActions city={view().cities.find((c) => c.owner === 1)!} view={view()} />); press(/^Diplomacy with/); } }],
-  'celebrate/MeetingTakeover.tsx': [{ from: 'an empire you meet', section: 'Diplomacy', player: true, go: () => {
+  'ui/ForeignCityActions.tsx': [{ from: 'a rival’s city', section: 'Diplomacy', team: 1, player: true, go: () => { show(<ForeignCityActions city={view().cities.find((c) => c.owner === 1)!} view={view()} />); press(/^Diplomacy with/); } }],
+  'celebrate/MeetingTakeover.tsx': [{ from: 'an empire you meet', section: 'Diplomacy', team: 1, player: true, go: () => {
     show(<MeetingTakeover dismiss={() => {}} moment={{ id: 'm', tier: 2, meeting: { team: 1, members: [{ id: 1, faction: 'Rome' }], where: null } } as never} />);
     press(/Diplomacy/);
   } }],
-  'celebrate/AlarmScreen.tsx': [{ from: 'a War declared on you', section: 'Diplomacy', player: true, go: () => {
+  'celebrate/AlarmScreen.tsx': [{ from: 'a War declared on you', section: 'Diplomacy', team: 1, player: true, go: () => {
     act(() => useGame.setState({ report: { turn: 119, hash: '', lines: [[]], events: [[]], moments: [[]], alarms: [[{ kind: 'war', team: 1, events: [], line: { icon: 'war', tone: 'bad', text: 'Rome declared War', details: [], players: [1], weight: 9, category: 'diplomacy' } }]] } as never }));
     show(<AlarmScreen />);
     press('Open diplomacy');
@@ -117,17 +119,20 @@ describe('before the view opens', () => {
   it.each(ALL)('%s opens its section beside the 2D map', (_, way) => {
     game(EMPIRE_AGE - 1, '2D');
     way.go();
+    if (way.team !== undefined) expect(state().diplomacyTeam).toBe(way.team);
     expect(where()).toEqual({ section: way.section, beside: true, zoomed: 0, window: false });
   });
   it.each(ALL)('%s opens its section beside the 3D map, and doesn’t zoom out', (_, way) => {
     game(EMPIRE_AGE - 1, '3D');
     way.go();
+    if (way.team !== undefined) expect(state().diplomacyTeam).toBe(way.team);
     expect(where()).toEqual({ section: way.section, beside: true, zoomed: 0, window: false });
   });
   // The map leaves the Empire view a moment after the game has gone back.
   it.each(IN_PANEL)('%s opens its section beside the map in a game just gone back to an earlier Age', (_, way) => {
     game(EMPIRE_AGE - 1, 'Empire view');
     way.go();
+    if (way.team !== undefined) expect(state().diplomacyTeam).toBe(way.team);
     expect(where()).toEqual({ section: way.section, beside: true, zoomed: 0, window: false });
   });
 });
@@ -135,6 +140,7 @@ describe('once it is open', () => {
   it.each(IN_PANEL)('%s opens its section in the Empire view', (_, way) => {
     game(EMPIRE_AGE, 'Empire view');
     way.go();
+    if (way.team !== undefined) expect(state().diplomacyTeam).toBe(way.team);
     expect(where()).toEqual({ section: way.section, beside: false, zoomed: 0, window: false });
   });
   it.each(ALL)('%s zooms out from the close 3D map to its section', (_, way) => {
@@ -146,6 +152,7 @@ describe('once it is open', () => {
   it.each(ALL)('%s opens its section beside the 2D map', (_, way) => {
     game(EMPIRE_AGE, '2D');
     way.go();
+    if (way.team !== undefined) expect(state().diplomacyTeam).toBe(way.team);
     expect(where()).toEqual({ section: way.section, beside: true, zoomed: 0, window: false });
   });
 });
@@ -153,11 +160,13 @@ describe('for someone who only watches, in any Age', () => {
   it.each(WATCHED)('%s opens its section', (_, way) => {
     game(1, 'Empire view', 0);
     way.go();
+    if (way.team !== undefined) expect(state().diplomacyTeam).toBe(way.team);
     expect(where()).toEqual({ section: way.section, beside: false, zoomed: 0, window: false });
   });
   it.each(WATCHED)('%s opens the window in God view', (_, way) => {
     game(1, 'Empire view', 'god');
     way.go();
+    if (way.team !== undefined) expect(state().diplomacyTeam).toBe(way.team);
     expect(where()).toEqual(OLD_WINDOW);
   });
 });
@@ -166,6 +175,7 @@ describe('in a page without the Empire view', () => {
     page.on = false;
     game(EMPIRE_AGE, '3D');
     way.go();
+    if (way.team !== undefined) expect(state().diplomacyTeam).toBe(way.team);
     expect(where()).toEqual(OLD_WINDOW);
   });
 });
