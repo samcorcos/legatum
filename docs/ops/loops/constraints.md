@@ -42,7 +42,7 @@ Be cheap. Most runs should measure, compare, and end in one or two lines. Do not
    - If the list is empty or older than a day, do [Finding the constraint](#finding-the-constraint) first.
    - Do not fix a cause you have only guessed: the first job of its agent is to find out. Add a missing measurement to the script in a small pull request.
    - If building has been inactive for 6 hours, make the stale-claim and live-work checks in [multi-agent.md](../multi-agent.md) before taking it over or dropping it. Leave alone fixes that are waiting for review, the maintainer or enough cases.
-5. **Nothing worth doing is a warning, not a result.** If no new cause worth building was found in the last 24 hours, do [Look wider](#look-wider) in this run. Otherwise, if nothing changed, say so in one line and stop.
+5. **Nothing worth doing is a warning, not a result.** If no new cause worth building was found in the last 24 hours, and the last wider look noted in #4392 is about 24 hours old or older, do [Look wider](#look-wider) in this run. Otherwise, if nothing changed, say so in one line and stop.
 
 ### Finding the constraint
 The stages show where work waits. They take today's process as given, so they cannot show that a step is in the wrong place, is done twice, or should not exist. Look at the whole process once a day, and whenever the list in #4392 runs out:
@@ -71,7 +71,7 @@ The maintainer, 2027-01-01: "There are always things we can improve about the pr
    - What would make the result better, not only faster?
    - Is the approach right? Which real alternative was never compared, and what is the cheapest test of it?
 4. **Bring back evidence:** numbers, links, and a test that takes less than a day. Read the decisions first, so that nothing settled is reopened without new evidence.
-5. **Act on it.** Put the findings in #4392 and rank them by what they would gain, in hours or in quality. Start the ones you may do yourself. Hand a finding about a running loop or research project to its lead. Bring questions of direction to the maintainer with a recommendation.
+5. **Act on it.** Claim #4392 again, and check again who owns what and what would conflict. Put the findings there, ranked by what they would gain, in hours or in quality. Open and claim an issue for each fix you start, as in [Starting a fix](#starting-a-fix), then release #4392. A finding about a running loop or research project goes to its lead, who decides on it and builds it. Bring questions of direction to the maintainer with a recommendation.
 6. **Write down the date, the areas and what came of it** in #4392. If a wider look finds nothing, say what was checked and take other areas the next day.
 
 ### Test every reason
@@ -92,8 +92,8 @@ That is a failure of this loop, not only a new task. In the same run, investigat
 4. Test the change on past work. It should find this problem and at least one other. If it finds only this one, it is too narrow.
 
 ### Starting a fix
-Search open issues and pull requests first. If someone already owns the work, help them finish it instead. Otherwise open one issue, `Constraint: <what is slow>`, labelled `lane:ops`, with:
-- the hours lost and the evidence for the cause;
+Search open issues and pull requests first. If someone already owns the work, help them finish it instead. Otherwise open one issue, `Constraint: <what is slow or goes wrong>`, labelled `lane:ops`, with:
+- the hours lost, or the quality problem and how it is measured, and the evidence for the cause;
 - the smallest change that removes the cause, not only the part that shows. Consider them in this order: question the step, delete it, simplify it, then speed it up;
 - the number you expect to move, by how much, and after how many cases you will check it. Pick the most direct effect, one that shows within hours (about 10 to 20 cases), and that would still fail if the fix did nothing. The 24-hour totals take a day to clear, so use them only to confirm it later.
 
@@ -124,4 +124,4 @@ Then make the change, following the current steps for implementation, review and
 - the parts of `.github/workflows/` that [multi-agent.md](../multi-agent.md) keeps for him.
 
 ### Report
-Plain words, one or two lines when nothing changed. Otherwise: the biggest constraint and its hours, what you did, whether the last fix worked, and what you need from him, if anything.
+Plain words, one or two lines when nothing changed. Otherwise: the biggest constraint and what it costs, in hours or in quality, what you did, whether the last fix worked, and what you need from him, if anything.
