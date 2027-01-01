@@ -3,7 +3,7 @@ import { wallsFixture } from '../../src/test/wallsFixture';
 import { coreFixture } from '../../src/test/coreFixture';
 import { loadFixture, type GameWindow } from './helpers';
 
-for (const viewport of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }, { width: 1440, height: 1200 }]) {
+for (const viewport of [{ width: 800, height: 600 }, { width: 1000, height: 600 }, { width: 1440, height: 900 }, { width: 1440, height: 1200 }]) {
   test.describe(`map options ${viewport.width}x${viewport.height}`, () => {
     test.use({ viewport });
     test('the lens strip works beside the minimap, and a selected unit short of a very tall window keeps only the lens that is on', async ({ page }, info) => {

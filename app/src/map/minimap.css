@@ -162,7 +162,7 @@
     max-width: min(24rem, calc(100vw - var(--dock-width, 352px) - var(--race-width, 320px) - 56px));
   }
 }
-/* On a tall touch screen the minimap stays below the unit panel. Its touch controls extend
+/* On a touch screen over 1120 px tall, and for a Scout, the minimap stays below the unit panel. Its touch controls extend
    past the compact panel, so leave the report the usual desktop inset on that side. */
 @media (min-width: 961px) and (max-width: 1280px) and (min-height: 701px) and (pointer: coarse) {
   .game:not(.desk-game):has(.unit-panel) .report { --story-left: 384px; }
