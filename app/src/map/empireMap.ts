@@ -54,12 +54,12 @@ interface Group { lead: UnitView; x: number; y: number; ids: number[] }
 /** Where a unit's standard would be by itself: `dx`, `dy` px from the middle of its hex. */
 interface Spread extends Stand { u: UnitView; dx: number; dy: number }
 interface Plan { factions: ReadonlyMap<number, Faction>; spread: Spread[]; groups: { key: string; of: Map<number, Group> } | null; towns: Map<string, number>; named: Map<number, Point>; empires: Named[] }
-const plans = new WeakMap<PlayerView, { zoom: number; turn: number; plan: Plan }>();
+const plans = new WeakMap<PlayerView, { zoom: number; turn: number; watching: boolean; plan: Plan }>();
 
 /** What does not change while the view moves, so that no name comes or goes under way: which cities have room for a name at the zoom `far` and on which side, and where each empire's own name lies on a map turned by `turn`. */
-function planOf(view: PlayerView, far: number, turn: number): Plan {
+function planOf(view: PlayerView, far: number, turn: number, watching: boolean): Plan {
   const known = plans.get(view);
-  if (known?.zoom === far && known.turn === turn) return known.plan;
+  if (known?.zoom === far && known.turn === turn && known.watching === watching) return known.plan;
   const factions = factionsOnMap(view), key = (h: Hex) => `${h.q},${h.r}`, rising = wallsRising(view), round = (c: CityView) => reach(c, c.owner === view.me, rising.has(c.id)), towns = new Map(view.cities.map((c) => [key(c.pos), round(c)]));
   const at = new Map<string, UnitView[]>();
   for (const u of view.units) { const k = key(u.pos); const list = at.get(k); if (list) list.push(u); else at.set(k, [u]); }
@@ -105,7 +105,7 @@ function planOf(view: PlayerView, far: number, turn: number): Plan {
   for (const [owner, land] of best) {
     const p = view.players.find((x) => x.id === owner);
     if (!p || !factions.has(owner) || p.unmet || land.length < 5) continue;
-    const text = (owner === view.me ? 'You' : empireNameOf([p], met)).toUpperCase();
+    const text = (owner === view.me && !watching ? 'You' : empireNameOf([p], met)).toUpperCase();
     const spots = land.map((i) => { const p = turned({ x: centerX(i, view.width), y: centerY(i, view.width) }, turn); return { x: p.x * far, y: p.y * far }; });
     const mid = { x: spots.reduce((sum, s) => sum + s.x, 0) / spots.length, y: spots.reduce((sum, s) => sum + s.y, 0) / spots.length };
     const own = (x: number, y: number) => { const p = turned({ x: x / far, y: y / far }, -turn), i = tileIndex(pixelToHex(p.x, p.y, HEX_SIZE), view.width, view.height); return i >= 0 && owners[i] === owner; };
@@ -130,7 +130,7 @@ function planOf(view: PlayerView, far: number, turn: number): Plan {
     }
   }
   const plan: Plan = { factions, spread, groups: null, towns, named, empires };
-  plans.set(view, { zoom: far, turn, plan });
+  plans.set(view, { zoom: far, turn, watching, plan });
   return plan;
 }
 
@@ -149,7 +149,7 @@ function groupsOf(plan: Plan, alone: (u: UnitView) => boolean): Map<number, Grou
 }
 
 /** Works that out ahead of the zoom, so that its first frame does not wait for it. */
-export const planAhead = (view: PlayerView, far: number, turn: number) => { planOf(view, far, turn); };
+export const planAhead = (view: PlayerView, far: number, turn: number, watching: boolean) => { planOf(view, far, turn, watching); };
 /** The heading of the last frame. While the map turns, the names and groups stay as they were, and fall into place once it stops. */
 let heading = 0, waits = false;
 /** Whether they still have to, so that one more frame is needed. */
@@ -199,7 +199,7 @@ export function drawEmpire(ctx: CanvasRenderingContext2D, inp: RenderInput, e: n
   const { turn } = cam.table!, known = plans.get(view);
   waits = !!known && turn !== heading && known.turn !== turn;
   heading = turn;
-  const plan = waits ? known!.plan : planOf(view, far, turn), { factions } = plan;
+  const plan = waits ? known!.plan : planOf(view, far, turn, !!inp.watching), { factions } = plan;
   const on = (p: Point) => worldToScreen(cam, w, h, p.x, p.y);
   const spot = (hex: Hex) => on(hexToPixel(hex, HEX_SIZE));
   const off = (p: Point, room: number) => p.x < -room || p.x > w + room || p.y < -room || p.y > h + room;

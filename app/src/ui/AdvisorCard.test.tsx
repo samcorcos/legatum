@@ -401,6 +401,26 @@ it('targets Diplomacy in the rivals footer, or the toggle that opens it, and sho
   open.unmount();
 });
 
+it('finds the race, Diplomacy and the missions in the Empire view’s panel, and names what is there', () => {
+  const pick = (name: string, value?: string) => targetElement({ kind: 'control', name, value } as never);
+  const says = (name: string, instruction: string, value?: string) => stepInstruction({ instruction, target: { kind: 'control', name, value } as never }, pick(name, value));
+  const shown = render(<div className="game"><section className="ep-race"><div className="leader-ribbon"><div className="lr-track"><button data-rival-team="1">India</button><button data-rival-team="2">Rome</button></div>
+    <button data-testid="leader-ribbon-ledger">Ledger</button></div><div data-testid="coalition-strip" /></section></div>);
+  expect(pick('race')?.className).toBe('leader-ribbon');
+  expect(pick('coalition')?.dataset.testid).toBe('coalition-strip');
+  expect(pick('rivalRow', '2')?.textContent).toBe('Rome');
+  expect(says('rivalRow', 'Click Rome in the rivals list, then click Make a deal.', '2')).toBe('Click Rome in the leader ribbon, then click Make a deal.');
+  expect(pick('diplomacy')?.textContent).toBe('India');
+  expect(pick('diplomacy', '2')?.textContent).toBe('Rome');
+  expect(says('diplomacy', 'Offer Peace to Rome in Diplomacy and choose who keeps Thun.', '2')).toBe('Select the highlighted empire to open Diplomacy, then offer Peace to Rome and choose who keeps Thun.');
+  expect(says('diplomacy', 'Click Diplomacy to see how tired each side is.')).toBe('Select the highlighted empire to open Diplomacy and see how tired each side is.');
+  expect(says('diplomacy', 'Open Rivals in the leader ribbon, tap Diplomacy, then tap Quick deals.')).toBe('Select the highlighted empire to open Diplomacy, then tap Quick deals.');
+  expect(pick('missionTree')?.textContent).toBe('Ledger');
+  expect(says('missionTree', 'Missions and rival capitals score VP. “See all” opens your mission tree.')).toBe('Missions and rival capitals score VP. “Ledger” opens the score ledger, with your missions on the tab beside it.');
+  expect(says('mission', 'Click the mission beside the map.', '1-0')).toBe('Click Ledger, then Missions.');
+  shown.unmount();
+});
+
 it('while a tile is being placed, shows only the tip that asked for it', () => {
   useAdvisor.setState({ seen: ['welcome', 'report', 'howToWin'], tips: {} });
   const city = view.cities.find((c) => c.owner === view.me)!;

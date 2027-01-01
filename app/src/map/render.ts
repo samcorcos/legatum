@@ -346,6 +346,8 @@ export interface RenderInput {
   pendingMarks: Map<number, PendingMark>;
   /** Own units that walled-city fire destroys before anyone moves (and no queued upgrade saves): shown with a red cue on the map (#1632 item 15). */
   doomedUnits?: ReadonlySet<number>;
+  /** Nobody here plays the empire whose view this is, so its land is never "you". */
+  watching?: boolean;
   /** Stops the player placed on the selected unit's exact route (Shift+right-click), marked where the drawn route passes them. */
   routeStops?: Hex[];
   rangedTiles: { valid: Hex[]; blocked: Hex[] } | null;

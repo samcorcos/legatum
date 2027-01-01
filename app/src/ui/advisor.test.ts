@@ -296,7 +296,7 @@ describe('one decision at a time', () => {
     expect(advisorSuggestion(ctx(), seen, [])).toEqual({
       id: 'garrisonLock', garrisonAt: city.pos, title: `Your ${name} is garrisoning ${city.name}`,
       why: `You occupy ${city.name}, but it isn’t yours until Peace with ${people} gives it to you. Until then your garrison can’t leave or shoot. If it dies, replace it by the end of movement or the city returns to ${people}.`,
-      steps: [{ instruction: `Offer Peace to ${people} in Diplomacy and choose who keeps ${city.name}.`, target: { kind: 'control', name: 'diplomacy', value: undefined } }],
+      steps: [{ instruction: `Offer Peace to ${people} in Diplomacy and choose who keeps ${city.name}.`, target: { kind: 'control', name: 'diplomacy', value: String(rival.team) } }],
       current: 0, acknowledge: true,
     });
     view.diplomacy.limited = { target: 3, memory: 20, gold_percent: 0 };
