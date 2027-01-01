@@ -215,11 +215,11 @@ export function TechTree({ view, faction, queue, schedule, goal, locked, complet
     const frame = requestAnimationFrame(() => showChoice(focus.tech));
     return () => cancelAnimationFrame(frame);
   }, [open, focus]);
-  // A name keeps one line beside its date: a long one steps down in size.
+  // A name keeps one line beside its date: a long one steps down in size, and then its date takes two lines.
   useLayoutEffect(() => {
     for (const name of canvas.current?.querySelectorAll<HTMLElement>('.tree-node[data-size="full"] .tn-head b') ?? []) {
       name.dataset.fit = '';
-      for (const step of ['long', 'longer', 'longest']) {
+      for (const step of ['long', 'longer', 'longest', 'tight']) {
         if (name.scrollWidth <= name.clientWidth) break;
         name.dataset.fit = step;
       }
