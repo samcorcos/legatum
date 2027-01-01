@@ -1421,4 +1421,139 @@ mod tests {
         );
         assert!(visible_events(&[event], &theirs, &theirs).is_empty());
     }
+
+    /// Every order of four units at the edge of one empire's sight. Its report may name a tile only
+    /// if its team sees that tile before or after the turn, and an enemy's move or block only for a
+    /// unit it sees then. What enemies do entirely out of sight must not change the report at all.
+    #[test]
+    fn no_order_near_the_edge_of_sight_leaks_into_the_report() {
+        use crate::rules::test_support::{city, hex, unit, war_game};
+        use std::collections::HashMap;
+        fn hexes(v: &serde_json::Value, out: &mut Vec<Hex>) {
+            match v {
+                serde_json::Value::Object(o) => {
+                    if let (Some(q), Some(r)) = (o.get("q"), o.get("r")) {
+                        out.push(Hex::new(
+                            q.as_i64().unwrap() as i32,
+                            r.as_i64().unwrap() as i32,
+                        ));
+                    }
+                    o.values().for_each(|v| hexes(v, out));
+                }
+                serde_json::Value::Array(a) => a.iter().for_each(|v| hexes(v, out)),
+                _ => {}
+            }
+        }
+        let me = PlayerId(0);
+        let mut unseen_turns = 0;
+        let mut seen_moves = 0;
+        use UnitKind::{Archer, Horseman, Spearman};
+        // Two enemies of one empire and one of another, by column, and the last one's health.
+        // Sight ends at column 9.
+        for (kinds, cols, hp) in [
+            ([Spearman, Horseman, Spearman], [10, 12, 13], 100),
+            ([Archer, Spearman, Horseman], [10, 12, 13], 100),
+            // The nearest starts in sight.
+            ([Horseman, Spearman, Horseman], [9, 12, 13], 100),
+            // It can be blocked by its friend out of sight, who can kill the other unseen.
+            ([Spearman, Spearman, Spearman], [9, 10, 11], 5),
+        ] {
+            let mut s = war_game(
+                7,
+                24,
+                16,
+                &[(Faction::India, 0), (Faction::Rome, 1), (Faction::Egypt, 2)],
+            );
+            for (p, h) in [(0, hex(1, 1)), (1, hex(22, 1)), (2, hex(22, 14))] {
+                city(&mut s, p, h, 2);
+            }
+            // A fallen city in the fog, for the other two to fight over.
+            let fallen = city(&mut s, 1, hex(12, 8), 2);
+            s.cities.get_mut(&fallen).unwrap().hp = 0;
+            let own = unit(&mut s, 0, UnitKind::Spearman, hex(7, 8));
+            let others = [
+                unit(&mut s, 1, kinds[0], hex(cols[0], 8)),
+                unit(&mut s, 1, kinds[1], hex(cols[1], 8)),
+                unit(&mut s, 2, kinds[2], hex(cols[2], 8)),
+            ];
+            s.units.get_mut(&others[2]).unwrap().hp = hp;
+            update_explored(&mut s);
+            let before = player_view(&s, me);
+            let in_view = |id| before.units.iter().any(|u| u.id == id);
+            assert_eq!(others.map(in_view), cols.map(|c| c <= 9));
+            let units = [own, others[0], others[1], others[2]];
+            let mut quiet: HashMap<usize, (usize, String)> = HashMap::new();
+            for code in 0..7usize.pow(4) {
+                let mut left = code;
+                let mut orders: BTreeMap<PlayerId, Vec<crate::Order>> = BTreeMap::new();
+                for id in units {
+                    let (dir, u) = (left % 7, &s.units[&id]);
+                    left /= 7;
+                    if dir < 6 {
+                        orders
+                            .entry(u.owner)
+                            .or_default()
+                            .push(crate::Order::MoveUnit {
+                                unit: id,
+                                to: u.pos.neighbor(dir),
+                            });
+                    }
+                }
+                let (mut next, events) = crate::rules::resolve_tactical_turn(&s, &orders);
+                update_explored(&mut next);
+                let after = player_view(&next, me);
+                let at = |h: Hex| {
+                    before.tile(h).is_some_and(|t| t.visible)
+                        || after.tile(h).is_some_and(|t| t.visible)
+                };
+                let seen: BTreeSet<UnitId> = before
+                    .units
+                    .iter()
+                    .chain(&after.units)
+                    .map(|u| u.id)
+                    .collect();
+                let report =
+                    serde_json::to_value(visible_events(&events, &before, &after)).unwrap();
+                for e in report.as_array().unwrap() {
+                    let mut named = Vec::new();
+                    hexes(e, &mut named);
+                    assert!(
+                        named.iter().all(|h| at(*h)),
+                        "orders {orders:?}: a tile out of sight is named: {e}"
+                    );
+                    if matches!(e["type"].as_str(), Some("UnitMoved" | "MoveBlocked")) {
+                        let id = UnitId(e["unit"].as_u64().unwrap() as _);
+                        assert!(seen.contains(&id), "orders {orders:?}: an unseen unit: {e}");
+                        seen_moves += usize::from(id != own);
+                    }
+                }
+                // Did everything the others did happen out of sight?
+                let mut touched = Vec::new();
+                for e in &events {
+                    let raw = serde_json::to_value(e).unwrap();
+                    if raw["owner"] != serde_json::json!(0) {
+                        hexes(&raw, &mut touched);
+                    }
+                }
+                let hidden = touched.iter().all(|h| !at(*h))
+                    && others.iter().all(|u| {
+                        !at(s.units[u].pos) && next.units.get(u).is_none_or(|u| !at(u.pos))
+                    });
+                if hidden {
+                    unseen_turns += 1;
+                    let now = report.to_string();
+                    let first = quiet.entry(code % 7).or_insert_with(|| (code, now.clone()));
+                    assert_eq!(
+                        first.1, now,
+                        "enemy orders out of sight changed the report (codes {} and {code}): {events:#?}",
+                        first.0
+                    );
+                }
+            }
+        }
+        assert!(
+            unseen_turns > 500 && seen_moves > 500,
+            "{unseen_turns} unseen turns, {seen_moves} seen moves"
+        );
+    }
 }

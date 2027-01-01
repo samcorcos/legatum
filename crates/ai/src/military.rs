@@ -5016,8 +5016,8 @@ impl Planner<'_> {
 #[cfg(test)]
 mod pillage_ai_tests {
     use super::*;
-    use legatum_core::view::{ImprovementPreview, PillagePreview, TileImprovement};
-    use legatum_core::{ImprovementKind, PlayerId, ProductionItem, Resource, UnitId, Yields};
+    use legatum_core::view::{PillagePreview, TileImprovement};
+    use legatum_core::{ImprovementKind, PlayerId, Resource, UnitId};
 
     fn off(col: i32, row: i32) -> Hex {
         Hex::from_offset(col, row)
@@ -5110,36 +5110,6 @@ mod pillage_ai_tests {
             p.orders
         );
         let _ = mine_hex;
-    }
-
-    #[test]
-    fn economic_automation_picks_up_half_cost_repair() {
-        let mut view = crate::fixture::ViewBuilder::new(10, 10)
-            .city(1, PlayerId(0), off(5, 5), 3)
-            .build();
-        let tile = off(6, 5);
-        let repair_item = ProductionItem::Improvement {
-            improvement: ImprovementKind::Mine,
-            tile,
-        };
-        let mut opt = view.cities[0].detail.as_ref().unwrap().options[0].clone();
-        opt.item = repair_item;
-        opt.cost = 20;
-        opt.turns = 2;
-        opt.improvement = Some(ImprovementPreview {
-            tile,
-            resource: Some(Resource::Iron),
-            gain: Yields::new(0, 2, 0, 0),
-            repair: true,
-            upgrade: None,
-        });
-        let detail = view.cities[0].detail.as_mut().unwrap();
-        detail.yields.total.production = 10;
-        detail.options = vec![opt];
-        assert_eq!(
-            crate::economic_automation::choose(&view, legatum_core::CityId(1)),
-            Some(repair_item)
-        );
     }
 }
 

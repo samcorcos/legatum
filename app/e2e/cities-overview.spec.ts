@@ -50,7 +50,7 @@ const zurichBuilds = (f: ReturnType<typeof citiesFixture>) => { f.cities.find((c
 
 const names = (page: Page) => page.locator('[data-testid="city-row"] .co-city').allTextContents().then((t) => t.map((x) => x.trim()));
 /** A numeric cell of every row, in order: td 1 is Food, 2 Production, 3 Gold, 4 Science (td 0 is population). */
-const column = (page: Page, nth: number) => page.locator('[data-testid="city-row"]').evaluateAll((rows, nth) => rows.map((r) => parseInt(r.querySelectorAll('td:not(.co-select)')[nth].firstChild?.textContent ?? '', 10)), nth);
+const column = (page: Page, nth: number) => page.locator('[data-testid="city-row"]').evaluateAll((rows, nth) => rows.map((r) => parseInt(r.querySelectorAll('td')[nth].firstChild?.textContent ?? '', 10)), nth);
 
 for (const size of SIZES) test.describe(`Cities overview ${size.width}x${size.height}`, () => {
   test.use({ viewport: size });

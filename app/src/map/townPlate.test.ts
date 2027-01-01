@@ -10,10 +10,10 @@ import { drawSiegeBadge, drawSiegeBar, drawSiegeRing, siegeRingBox } from './sie
 import { BANNER_FIGHT_ALPHA } from './signFade';
 import { tableStandIn } from './tableStandIn';
 import { Board, type Camera } from './view';
-import { drawBehindTowns, drawWonderBadges } from './wonderArt';
+import { drawWonderBadges } from './wonderArt';
 
 vi.mock('./sprites', async (original) => { const real = await original<typeof import('./sprites')>(); return { ...real, drawBanner: vi.fn(real.drawBanner), drawBannerMeters: vi.fn(real.drawBannerMeters) }; });
-vi.mock('./wonderArt', async (original) => { const real = await original<typeof import('./wonderArt')>(); return { ...real, drawBehindTowns: vi.fn(real.drawBehindTowns), drawWonderBadges: vi.fn(real.drawWonderBadges) }; });
+vi.mock('./wonderArt', async (original) => { const real = await original<typeof import('./wonderArt')>(); return { ...real, drawWonderBadges: vi.fn(real.drawWonderBadges) }; });
 vi.mock('./siegeMark', async (original) => ({ ...await original<object>(), drawSiegeBadge: vi.fn(), drawSiegeBar: vi.fn(), drawSiegeRing: vi.fn() }));
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
@@ -130,13 +130,6 @@ it('the Occupied sign has no progress bar (#4663)', () => {
   expect(bannerMetersSize(look, meters, dpr).w).toBeLessThan(bannerMetersSize(look, [{ ...meters[0]!, fraction: 0 }], dpr).w);
 });
 
-it('the 2D map draws the stripes only while occupied land is in view (#4663)', () => {
-  const o = rome({ occupied_from: 1 }), striped = (cam: Camera) => { vi.mocked(drawBehindTowns).mockClear(); shot({ ...o, cam }); return vi.mocked(drawBehindTowns).mock.calls.length; };
-  const { x, y } = o.cam;
-  expect(striped({ x, y, zoom: 1.2 })).toBe(1);
-  expect(striped({ x: x + 5000, y, zoom: 1.2 })).toBe(0);
-});
-
 it('fades the alarm badge over a unit under it, and only there', () => {
   const o = rome(), siege = new Map([[1, 'now']]), at = o.view.cities[0]!.pos;
   let alpha = 1;
@@ -162,7 +155,7 @@ it('fades the alarm badge over a unit under it, and only there', () => {
 it('measuring a zoomed-out city leaves the names on the 3D map as they are', () => {
   const o = rome(), city = o.view.cities[0]!, at = [[2, 2], [1, 2], [3, 2], [2, 1], [3, 1], [1, 3], [2, 3]];
   const view = { ...o.view, cities: at.map(([q, r], id) => ({ ...city, id, pos: { q, r }, name: 'Lucerne' })) } as PlayerView, cam = { ...o.cam, zoom: 0.3 };
-  const nameless = (moves: boolean) => cityBanners(view, cam, 1000, 600, 1, 'atlas', null, new Map(), () => null, undefined, undefined, undefined, null, [], moves).filter((i) => !i.far!.name).map((i) => i.c.id);
+  const nameless = (moves: boolean) => cityBanners(view, cam, 1000, 600, 1, 'atlas', null, new Map(), undefined, undefined, undefined, null, [], moves).filter((i) => !i.far!.name).map((i) => i.c.id);
   const before = nameless(false);
   expect(before.length).toBeGreaterThan(0);
   for (const id of before) bannerReach(view.cities[id]!, { view }, cam.zoom, { cam, w: 1000, h: 600 });

@@ -298,9 +298,12 @@ const OPEN_BORDERS_SCORE: i32 = 5;
 /// our passage refuses a free offer. Gold travels only by road, so the rest are asked for free.
 const PASSAGE_GOLD: i32 = 40;
 /// Slow retry cadence (turns) for outgoing 0-Gold Open Borders offers when `other` is likely to
-/// refuse under public/visible `borders_threat_veto(Threat::Open)` rules. Prime (> max 7 AI
-/// senders) so it never collides permanently with `offer_slot_open`'s human-slot modulus.
+/// refuse under public/visible `borders_threat_veto(Threat::Open)` rules, and for purchase offers
+/// that `sale_likely_refused` holds back. Prime (> max 7 AI senders) so it never collides
+/// permanently with `offer_slot_open`'s human-slot modulus.
 pub(crate) const OPEN_BORDERS_SLOW_RETRY_TURNS: u32 = 29;
+/// Turns before we repeat an Alliance offer that was refused, if nothing public has changed.
+const ALLIANCE_RETRY_TURNS: u32 = 15;
 /// Hexes from our nearest city within which a stronger empire is a neighbour to fear.
 const NEIGHBOUR_HEXES: i32 = 10;
 /// A useful partner's city lies between ours and a target no further than this.
@@ -397,17 +400,22 @@ impl Planner<'_> {
         }
     }
 
+    /// The Gold a turn our open offers promise.
+    pub(crate) fn gpt_pending(&self) -> i32 {
+        let v = self.view();
+        let open = v.diplomacy.proposals.iter().filter(|p| p.proposer == v.me);
+        open.map(|p| {
+            let peace = crate::payment::ours(p.settlement.as_ref(), v.me);
+            p.gold_per_turn.max(0) + peace.map_or(0, |c| c.gold_per_turn)
+        })
+        .sum()
+    }
+
     /// Positive net Gold per turn available for new GPT deal commitments (excluding open outgoing
     /// offers, suspended contracts that can resume and commitments made this turn).
     pub(crate) fn available_gpt(&self) -> i32 {
         let v = self.view();
-        let pending: i32 = v
-            .diplomacy
-            .proposals
-            .iter()
-            .filter(|p| p.proposer == v.me && p.gold_per_turn > 0)
-            .map(|p| p.gold_per_turn)
-            .sum();
+        let pending = self.gpt_pending();
         // The income forecast excludes payments on interrupted routes. Those
         // promises still count against our budget when the route reopens.
         let suspended = v
@@ -585,13 +593,14 @@ impl Planner<'_> {
     /// coalition pact target (`v.diplomacy.pact`) and none of our cities is about to fall to it.
     /// Intentionally applies even when `pact.members` is empty: the view shows an empty pact
     /// against any clear public leader, and we never want to feed Peace tribute to that leader.
+    /// Replies and quotes use `city_in_seen_danger` instead (`deal_response_with_veto`).
     pub(crate) fn refuses_pact_target_tribute(&self, other: TeamId) -> bool {
-        self.view()
-            .diplomacy
-            .pact
-            .as_ref()
-            .is_some_and(|p| p.target == other)
-            && !self.city_falling_to(other)
+        self.is_pact_target(other) && !self.city_falling_to(other)
+    }
+
+    fn is_pact_target(&self, other: TeamId) -> bool {
+        let pact = self.view().diplomacy.pact.as_ref();
+        pact.is_some_and(|p| p.target == other)
     }
 
     /// Whether `other` has visible, reachable non-Scout military units exerting real local
@@ -662,6 +671,11 @@ impl Planner<'_> {
     /// per-city pressure, attributable damaged own city, recent recorded combat, or a city
     /// falling to `other`), independent of `ours_seen_by_them` or broad `endangered_by`.
     pub(crate) fn credible_incoming_pressure(&self, other: TeamId) -> bool {
+        self.war_pressure(other) || self.city_falling_to(other)
+    }
+
+    /// `credible_incoming_pressure` without `city_falling_to`, which counts our own defenders.
+    fn war_pressure(&self, other: TeamId) -> bool {
         let v = self.view();
         let Some(war) = v
             .diplomacy
@@ -673,10 +687,52 @@ impl Planner<'_> {
         };
         let (damaged_own_city, recent_fight) =
             self.war_front_damage_or_fight(other, war.effective_turn);
-        damaged_own_city
-            || recent_fight
+        damaged_own_city || recent_fight || self.enemy_near_home_pressure(other)
+    }
+
+    /// Whether we would pay `other` for Peace, in a reply and in the price we quote: it presses us
+    /// and it is really beating us. An empire with the larger army doesn't pay, nor does one that
+    /// has just started this War, unless both sides can see one of its cities failing
+    /// (`city_in_seen_danger`: `other` must not learn of our defenders from the price). Equal
+    /// armies may pay to leave a second front (`pragmatic_two_front_tribute_ok`).
+    pub(crate) fn pays_for_peace(&self, other: TeamId) -> bool {
+        let v = self.view();
+        self.city_in_seen_danger(other)
+            || (self.war_pressure(other)
+                && strength(v, v.team) <= strength(v, other)
+                && !self.chose_fresh_war(other))
+    }
+
+    /// Whether our own Peace offer to `other` should carry Gold, beyond the army check: `other`
+    /// itself did the harm, and if we declared this War we have badly lost it.
+    fn owes_for_peace(&self, other: TeamId) -> bool {
+        let v = self.view();
+        let Some(war) = v
+            .diplomacy
+            .relations
+            .iter()
+            .find(|r| r.between(v.team, other) && r.state == RelationState::War)
+        else {
+            return false;
+        };
+        if war.declarers.contains(&v.team) && self.war_balance(other) > LOSING_PERCENT {
+            return false;
+        }
+        // `war_front_damage_or_fight` can blame `other` for damage an earlier enemy left behind,
+        // so damage counts here only with one of its units near that city.
+        let hurt_by_them = self.ctx.own_cities.iter().any(|c| {
+            (c.hp < c.max_hp || c.walls_hp < c.walls_max_hp)
+                && self.ctx.enemy_units.iter().any(|u| {
+                    u.military
+                        && u.kind != UnitKind::Scout
+                        && !u.owner.is_barbarian()
+                        && v.team_of(u.owner) == other
+                        && u.pos.distance(c.pos) <= 8
+                })
+        });
+        hurt_by_them
+            || self.war_front_damage_or_fight(other, war.effective_turn).1
             || self.enemy_near_home_pressure(other)
-            || self.city_falling_to(other)
     }
 
     /// Whether the war front with `other` is quiet from `PlayerView` (and our own combat log):
@@ -756,9 +812,12 @@ impl Planner<'_> {
             }
             let v = self.view();
             // Pay only to escape a War we are losing to this rival: its army must be the larger
-            // one, and we don't pay our way out of a War we have only just started.
+            // one, and we don't pay our way out of a War we have only just started. Without a
+            // reason to pay (`owes_for_peace`) the offer still goes out, with no Gold.
             if !self.city_falling_to(to)
-                && (strength(v, v.team) >= strength(v, to) || self.chose_fresh_war(to))
+                && (strength(v, v.team) >= strength(v, to)
+                    || self.chose_fresh_war(to)
+                    || !self.owes_for_peace(to))
             {
                 return (0, 0);
             }
@@ -1502,8 +1561,9 @@ impl Planner<'_> {
                 }
                 let asks_us = pays_us < 0 || lump_pays_us < 0 || gpt_pays_us < 0;
                 if asks_us {
-                    if (!self.credible_incoming_pressure(other) && !was_credible_at_quote)
-                        || self.refuses_pact_target_tribute(other)
+                    let seen_danger = self.city_in_seen_danger(other);
+                    if (!self.pays_for_peace(other) && !was_credible_at_quote)
+                        || (self.is_pact_target(other) && !seen_danger)
                     {
                         return Ok(-100);
                     }
@@ -1518,7 +1578,7 @@ impl Planner<'_> {
                     } else {
                         base_cap
                     };
-                    let losing_ok = self.losing_war(other)
+                    let losing_ok = (seen_danger || self.losing_war(other))
                         && lump_cost <= effective_cap
                         && gpt_cost <= self.truce_gpt_cap();
                     let two_front_ok =
@@ -1794,6 +1854,9 @@ impl Planner<'_> {
                 }
                 let mut sent_for_resource = false;
                 for &other in &sellers {
+                    if self.sale_likely_refused(other) && !self.slow_retry_turn(other) {
+                        continue;
+                    }
                     let lots = (self.for_sale_of(other, None, resource) / LOT).min(MAX_LOTS);
                     if lots < 1 {
                         continue;
@@ -1825,8 +1888,16 @@ impl Planner<'_> {
                             // Sellers give credit for one use at a time.
                             continue;
                         } else {
+                            // A seller at War gives no credit, and none takes less than its price.
+                            let at_war = v
+                                .standings
+                                .iter()
+                                .any(|s| s.team != other && v.teams_at_war(other, s.team));
                             let gpt = (bid / 30).clamp(1, MAX_DEAL_GPT);
-                            if gpt <= self.trade_gpt_cap() {
+                            if !at_war
+                                && trade_gpt_value(gpt) >= self.likely_ask(resource, qty)
+                                && gpt <= self.trade_gpt_cap()
+                            {
                                 (0, gpt)
                             } else {
                                 continue;
@@ -2027,6 +2098,54 @@ impl Planner<'_> {
         })
     }
 
+    /// Whether `seller` will sell us nothing on any terms, from the facts both sides can see: its
+    /// own `resource_sell_refused` test, read from our view. Used only for offers we send.
+    fn sale_likely_refused(&self, seller: TeamId) -> bool {
+        let v = self.view();
+        let allied = |a: TeamId, b: TeamId| {
+            v.diplomacy
+                .relations
+                .iter()
+                .any(|r| r.between(a, b) && r.state == RelationState::Alliance)
+        };
+        v.standings
+            .iter()
+            .any(|s| s.team == v.team && (s.victory_hold.is_some() || s.vp + 2 >= s.target))
+            || v.diplomacy
+                .pact
+                .as_ref()
+                .is_some_and(|p| p.target == v.team)
+            || self
+                .active_war_teams()
+                .iter()
+                .any(|&enemy| allied(seller, enemy))
+            || (!allied(v.team, seller) && self.open_borders_likely_refused(seller))
+    }
+
+    /// Whether an Alliance offer to `to` would be wasted: we are too near victory for anyone to
+    /// sign with us, or it refused the last one under `ALLIANCE_RETRY_TURNS` ago and no treaty or
+    /// War of either side has changed since. Used only for offers we send.
+    pub(crate) fn alliance_offer_throttled(&self, to: TeamId) -> bool {
+        let v = self.view();
+        let near_winner = crate::diplomacy::progress(v, v.team)
+            >= self.decisions.ally_offer_progress as u32
+            && self.shared_leader_war(to).is_none();
+        let last = v.diplomacy.replies.iter().rev().find(|r| {
+            r.proposal.kind == TreatyKind::Alliance
+                && r.proposal.from == v.team
+                && r.proposal.to == to
+        });
+        near_winner
+            || last.is_some_and(|reply| {
+                !reply.accepted
+                    && v.turn.saturating_sub(reply.effective_turn) < ALLIANCE_RETRY_TURNS
+                    && !v.diplomacy.relations.iter().any(|r| {
+                        r.effective_turn >= reply.effective_turn
+                            && [r.a, r.b].iter().any(|t| *t == v.team || *t == to)
+                    })
+            })
+    }
+
     /// Whether an outgoing 0-Gold Open Borders offer to `other` should be throttled this turn.
     /// Active `Deed::Friends` / `Deed::Abroad` missions (`wants_friends`) are never throttled;
     /// otherwise likely-refused offers retry only on `OPEN_BORDERS_SLOW_RETRY_TURNS` (staggered by
@@ -2035,8 +2154,14 @@ impl Planner<'_> {
         if self.wants_friends() || !self.open_borders_likely_refused(other) {
             return false;
         }
+        !self.slow_retry_turn(other)
+    }
+
+    /// The one turn in `OPEN_BORDERS_SLOW_RETRY_TURNS` on which we still ask `other` for what it
+    /// will likely refuse: we may be wrong about what it can see.
+    fn slow_retry_turn(&self, other: TeamId) -> bool {
         self.view().turn % OPEN_BORDERS_SLOW_RETRY_TURNS
-            != (other.0 as u32 % OPEN_BORDERS_SLOW_RETRY_TURNS)
+            == u32::from(other.0) % OPEN_BORDERS_SLOW_RETRY_TURNS
     }
 
     /// Whether `other` is a threat we keep out of our land (see `Threat`).
@@ -2319,6 +2444,39 @@ impl Planner<'_> {
         })
     }
 
+    /// The empires our coalition is about to put at War with us before this turn's gifts, by what
+    /// everyone can see: its target and the target's allies, once it has launched or will as this
+    /// turn resolves (core's `pact::launch_reason`).
+    fn coalition_wars_due(&self) -> Vec<TeamId> {
+        let v = self.view();
+        let Some(pact) = v.diplomacy.pact.as_ref() else {
+            return Vec::new();
+        };
+        let attacked = v.diplomacy.relations.iter().any(|r| {
+            let member = if r.a == pact.target { r.b } else { r.a };
+            r.state == RelationState::War
+                && r.between(member, pact.target)
+                && pact.members.contains(&member)
+                && legatum_core::diplomacy::defender_in(r, member)
+        });
+        let strong = pact.parts.iter().filter(|p| p.counted).count() >= 2
+            && i64::from(pact.strength) * 100
+                >= i64::from(pact.target_strength) * i64::from(pact.launch_percent);
+        let due = pact.launched.is_some()
+            || attacked
+            || strong
+            || crate::hold::rival_hold_of(v, pact.target).is_some();
+        let declare = Order::DeclareWar {
+            against: pact.target,
+            breach: false,
+        };
+        if due && pact.members.contains(&v.team) && self.diplomatic_action_legal(&declare) {
+            self.wars_started_now(&declare)
+        } else {
+            Vec::new()
+        }
+    }
+
     /// Coalition and mission Gold gifts:
     /// - Ordinary coalition Gold (Normal only, `gift == 0`, every `GIFT_EVERY_TURNS` turns): strict
     ///   public-Gold DAG comparing our start-of-turn `v.economy.gold` against the recipient
@@ -2328,7 +2486,7 @@ impl Planner<'_> {
     ///   mission progress from the turn after that mission begins.
     /// - Mission `Deed::Gift` Gold (every difficulty, `gift > 0`): keeps every legal met
     ///   Gold-using recipient eligible so a lone rival never blocks completion, ranking candidates
-    ///   by `(tier, subtier, ally_shirking, wealth, eff_army, vp_pct, max_gold, t)`:
+    ///   by `(tier, subtier, ally_shirking, eff_army + max_gold, vp_pct, max_gold, t)`:
     ///   - tier 0: the harmless non-contender team without an active `Deed::Gift`/`Deed::Subsidy`
     ///     that we already started gifting for this mission, kept only while
     ///     `max_gold <= v.economy.gold` and `!no_visible_front`;
@@ -2345,15 +2503,22 @@ impl Planner<'_> {
     ///
     ///   Within tiers 1 and 2, teams without an active `Deed::Gift`/`Deed::Subsidy` come first
     ///   (`subtier`, preventing swaps). Within a `(tier, subtier)`, shared-vision Allies with
-    ///   `no_visible_front` (`ally_shirking`) rank behind other partners, followed by `wealth`
-    ///   (`0` when `max_gold <= v.economy.gold`, else `max_gold`, so among equal `(tier, subtier,
-    ///   ally_shirking)` candidates poorer partners beat richer ones, and a chosen partner whose
-    ///   first gift pushed it slightly above us drops out of tier 0 but still beats even richer
-    ///   rivals).
+    ///   `no_visible_front` (`ally_shirking`) rank behind other partners, and then the least army
+    ///   plus Gold comes first: Gold buys army, so the two count together.
+    ///
+    ///   Never paid: an empire at War with one of our allies, and for a `Deed::Subsidy` one whose
+    ///   only useful enemies we go to War with this turn, as that payment would not count. If nobody
+    ///   else qualifies, the mission waits.
     ///
     /// `declaring` lists the teams our own declarations put at War with us before core resolves
-    /// gifts (`war_before_gifts`): a gift to one of them would fail.
-    pub(crate) fn plan_coalition_gift(&mut self, declaring: &[TeamId]) -> Option<Order> {
+    /// gifts (`war_before_gifts`): a gift to one of them would fail. `allying` lists the teams that
+    /// may become our allies this turn: we offer them an Alliance, have an offer waiting or accept
+    /// theirs.
+    pub(crate) fn plan_coalition_gift_with(
+        &mut self,
+        declaring: &[TeamId],
+        allying: &[TeamId],
+    ) -> Option<Order> {
         let active_gift = self.active_gift_mission();
         let (gift_slot, gift) = match active_gift {
             Some((slot_key, need)) => (Some(slot_key), need),
@@ -2411,6 +2576,23 @@ impl Planner<'_> {
                     .find(|s| s.team == team && s.target > 0)
                     .map_or(0, |s| s.vp.saturating_mul(100) / s.target)
             };
+            let allied = |t: TeamId| {
+                v.diplomacy
+                    .relations
+                    .iter()
+                    .any(|r| r.between(v.team, t) && r.state == RelationState::Alliance)
+            };
+            // Everyone at War with us before the Gold moves, by our orders or our coalition's.
+            let mut declaring = declaring.to_vec();
+            declaring.extend(self.coalition_wars_due());
+            // The living empires `t` is fighting.
+            let foes = |t: TeamId| {
+                v.standings.iter().map(|s| s.team).filter(move |&e| {
+                    e != t
+                        && v.teams_at_war(t, e)
+                        && v.players.iter().any(|p| p.team == e && p.alive)
+                })
+            };
             let chosen = v
                 .diplomacy
                 .met
@@ -2420,7 +2602,14 @@ impl Planner<'_> {
                     if t == v.team
                         || v.teams_at_war(v.team, t)
                         || declaring.contains(&t)
-                        || (subsidy > 0 && !self.subsidized(t))
+                        || foes(t).any(|e| allied(e) || allying.contains(&e))
+                        // As core's `fights_for_us` will see it once our declarations stand.
+                        || (subsidy > 0
+                            && !foes(t).any(|e| {
+                                e != v.team
+                                    && !v.teams_at_war(v.team, e)
+                                    && !declaring.contains(&e)
+                            }))
                     {
                         return None;
                     }
@@ -2441,11 +2630,7 @@ impl Planner<'_> {
                     let started_gifting = gift_slot
                         .is_some_and(|k| self.campaigns.plan.mission_gift_target == Some((k, t)));
                     let is_co_belligerent = self.shared_leader_war(t).is_some();
-                    let is_ally = v
-                        .diplomacy
-                        .relations
-                        .iter()
-                        .any(|r| r.between(v.team, t) && r.state == RelationState::Alliance);
+                    let is_ally = allied(t);
                     let shared_enemies: Vec<TeamId> = self
                         .active_war_teams()
                         .into_iter()
@@ -2501,25 +2686,18 @@ impl Planner<'_> {
                             let sub = (u8::from(vp_pct >= 60) << 1) | u8::from(rival_gift_mission);
                             (2u8, sub, army)
                         };
-                    // Among otherwise equal partners, don't make a richer rival richer still.
-                    let wealth = if max_gold > v.economy.gold {
-                        max_gold
-                    } else {
-                        0
-                    };
                     Some((
                         tier,
                         subtier,
                         ally_shirking,
-                        wealth,
-                        eff_army,
+                        eff_army + max_gold,
                         vp_pct,
                         max_gold,
                         t,
                     ))
                 })
                 .min()?;
-            (chosen.7, base_amount)
+            (chosen.6, base_amount)
         } else {
             let my_gold = v.economy.gold;
             let chosen =
@@ -2600,6 +2778,12 @@ impl Planner<'_> {
         }
         self.gold_left -= amount;
         Some(Order::GiveGold { to, amount })
+    }
+
+    /// [`Self::plan_coalition_gift_with`] on a turn that signs no Alliance.
+    #[cfg(test)]
+    pub(crate) fn plan_coalition_gift(&mut self, declaring: &[TeamId]) -> Option<Order> {
+        self.plan_coalition_gift_with(declaring, &[])
     }
 
     /// Whether an incoming `kind` proposal from `from_team` can legally receive an acceptance
@@ -2913,6 +3097,8 @@ mod tests {
         Faction, GameSetup, GameState, Hex, PlayerView, Resource, Terrain, player_view, rules,
         visibility,
     };
+
+    mod coherence;
 
     /// Two empires at War since turn 1, 500 Gold each, deals on; our army `ours`, theirs 100.
     /// Places a front-line Spearman when one side has a clear army advantage (`ours != 100`) so

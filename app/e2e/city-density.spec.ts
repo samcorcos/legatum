@@ -8,8 +8,6 @@ import type { useGame } from '../src/store';
 import type { Hex } from '../src/types';
 import { test, expect } from './fixtures';
 import { openGame, seedGame } from './autosave';
-import { endPlanning } from './turnActions';
-import { AUTOMATION_NO_CHOICE } from '../src/automation';
 import { beginWonder } from '../src/test/fixtureEngine';
 import { coreFixture } from '../src/test/coreFixture';
 import { citiesFixture } from '../src/test/citiesFixture';
@@ -87,7 +85,7 @@ for (const size of SIZES) test.describe(`city panel density ${size.width}x${size
     if (!busy) expect(first.complete).toBeGreaterThanOrEqual(size.width === 1280 ? 3 : need);
   });
 
-  test('a wealthy idle city keeps the spend and Automate controls on one row', async ({ page }) => {
+  test('a wealthy idle city’s Buy button holds its price', async ({ page }) => {
     const panel = await openCity(page, size, false, { wealthy: true });
     const economy = await page.evaluate(() => {
       const s = (window as unknown as GameWindow).legatum.getState();
@@ -96,16 +94,8 @@ for (const size of SIZES) test.describe(`city panel density ${size.width}x${size
     });
     expect(economy.gold).toBe(12_345);
     expect(economy.income).toBeGreaterThanOrEqual(10);
-    await panel.getByRole('button', { name: /^Automate / }).click();
-    await expect(panel.locator('.cp-choose-title')).toHaveText(/^Automate: .+ next$|^Automate picks at Ready$/);
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
     await showPicker(panel);
-    const sameRow = await panel.locator('.cp-buyline').evaluate((row) => {
-      const spend = row.querySelector('.purchase-status')!.getBoundingClientRect();
-      const automation = row.querySelector('.cp-automation-inline')!.getBoundingClientRect();
-      return automation.left >= spend.right && automation.top < spend.bottom && spend.top < automation.bottom;
-    });
-    expect(sameRow).toBe(true);
     expect((await completeChoices(panel)).complete).toBeGreaterThanOrEqual(MIN_COMPLETE_CHOICES[size.width as 1000 | 1280 | 1440]);
 
     const buy = panel.getByRole('button', { name: /^Buy Scout for / });
@@ -255,76 +245,6 @@ test.describe('city banner in view', () => {
       }
       expect(covered).toEqual([]);
     });
-  });
-});
-
-test.describe('city automation', () => {
-  for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }]) {
-    test(`two automated cities each pick an economic build at ${size.width}x${size.height}`, async ({ page }) => {
-      const { fixture, own, walled } = wallsFixture();
-      const second = fixture.cities.find((c) => c.id === walled)!;
-      second.owner = 0; second.founder = 0; second.isCapital = false;
-      second.producing = null; second.productionQueue = []; second.prod = 0;
-      for (let i = 0; i < fixture.tileCity.length; i++) if (fixture.tileCity[i] === walled) fixture.owner[i] = 0;
-      const first = fixture.cities.find((c) => c.id === own)!;
-      first.producing = null; first.productionQueue = []; first.prod = 0;
-      fixture.players[0].techs.push('Writing', 'Currency');
-      for (const player of fixture.players.slice(1)) { player.isHuman = false; fixture.setup.players[player.id].is_human = false; }
-      for (const relation of fixture.diplomacy!.relations) relation.state = 'Peace';
-      const startingTurn = fixture.turn;
-      await page.setViewportSize(size);
-      await openGame(page, coreFixture(fixture), { turn: startingTurn });
-      for (const id of [own, walled]) {
-        await page.evaluate((city) => (window as unknown as GameWindow).legatum.getState().select({ kind: 'city', id: city }, true), id);
-        const toggle = page.getByRole('button', { name: /^Automate / });
-        await toggle.click();
-        await expect(toggle).toHaveAttribute('aria-pressed', 'true');
-      }
-      await endPlanning(page);
-      await expect(page.getByTestId('turn-number')).toHaveText(String(startingTurn + 1));
-      const cities = await page.evaluate((ids) => {
-        const state = (window as unknown as GameWindow).legatum.getState();
-        return ids.map((id) => state.views![state.seat].cities.find((city) => city.id === id)?.detail);
-      }, [own, walled]);
-      expect(cities[0]?.build_automation).toBe('Economy');
-      expect(cities[1]?.build_automation).toBe('Economy');
-      expect(cities.every((city) => city?.producing)).toBe(true);
-      await endPlanning(page);
-      await expect(page.getByTestId('turn-number')).toHaveText(String(startingTurn + 2));
-      const queues = await page.evaluate((ids) => {
-        const state = (window as unknown as GameWindow).legatum.getState();
-        return ids.map((id) => state.views![state.seat].cities.find((city) => city.id === id)?.detail?.producing);
-      }, [own, walled]);
-      expect(queues.every(Boolean)).toBe(true);
-    });
-  }
-
-  test('Ready returns an unchosen delegated city to Choose production', async ({ page }) => {
-    const { fixture, own } = wallsFixture();
-    const city = fixture.cities.find((c) => c.id === own)!;
-    city.producing = null; city.productionQueue = []; city.prod = 0;
-    for (const player of fixture.players.slice(1)) { player.isHuman = false; fixture.setup.players[player.id].is_human = false; }
-    for (const relation of fixture.diplomacy!.relations) relation.state = 'Peace';
-    await page.setViewportSize({ width: 1000, height: 600 });
-    await openGame(page, coreFixture(fixture), { turn: fixture.turn, names: ['Explorer'] });
-    await page.evaluate((id) => (window as unknown as GameWindow).legatum.getState().select({ kind: 'city', id }, true), own);
-    await page.getByRole('button', { name: /^Automate / }).click();
-    await page.evaluate((id) => {
-      const store = (window as unknown as GameWindow).legatum;
-      const s = store.getState();
-      const view = s.views![s.seat];
-      store.setState({ views: [{ ...view, cities: view.cities.map((c) => c.id === id ? { ...c, detail: { ...c.detail!, options: c.detail!.options.filter((o) => o.item.kind === 'Unit' && o.item.unit === 'Spearman') } } : c) }] });
-    }, own);
-    await endPlanning(page);
-    await expect(page.getByTestId('turn-number')).toHaveText(String(fixture.turn));
-    await expect(page.locator('.seatbar .cta.todo')).toContainText('Choose production');
-    await expect(page.locator('.seatbar .cta.todo')).toContainText(AUTOMATION_NO_CHOICE);
-    await expect(page.locator('.city-panel .production-warning')).toContainText('Choose this turn');
-    const state = await page.evaluate((id) => {
-      const s = (window as unknown as GameWindow).legatum.getState();
-      return { ready: s.ready[0], focus: s.orders[0].flatMap((o) => o.type === 'SetCityAutomation' && o.city === id ? [o.focus] : [])[0] };
-    }, own);
-    expect(state).toEqual({ ready: false, focus: 'Economy' });
   });
 });
 

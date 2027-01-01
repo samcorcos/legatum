@@ -1,9 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { expect, type Page } from '@playwright/test';
 import { E2E_RELAY } from '../e2e/fixtures';
+import { withFront } from '../e2e/limitedWarSave';
 import { ChunkAssembler } from '../src/relaySocket';
 import type { ServerMsg } from '../src/remote';
-import type { PlayerView, TurnResult } from '../src/types';
+import type { useGame } from '../src/store';
+import type { PlayerView } from '../src/types';
 import { openRoom } from '../src/test/onlineGuest';
 import { Game, initSync } from '../src/wasm-pkg/legatum.js';
 
@@ -59,11 +61,13 @@ function guestView(save: string): PlayerView {
 /** The cities `player` owns by law, whether or not an enemy army holds them. */
 export const lawfulCities = (view: PlayerView, player: number) => view.cities.filter(c => (c.occupied_from ?? c.owner) === player);
 
-/** Play one seeded match up to the turn the guest falls: its last city is occupied, and the occupier then imposes a Peace
- *  that takes it. The saved position is never edited. */
-function lastStandOn(seed: number) {
-  const game = new Game(JSON.stringify({
-    seed: String(seed), width: 24, height: 16, turn_limit: null, barbarians: true, deals: true, industry: true,
+/**
+ * A match in which Ada's army holds Alice's only city. Alice falls on the turn Ada imposes a Peace that keeps
+ * it (`takeLastCity`), so nothing here waits for what an AI empire decides.
+ */
+function lastStand() {
+  const newGame = new Game(JSON.stringify({
+    seed: '1', width: 24, height: 16, turn_limit: null, barbarians: true, deals: true, industry: true,
     players: [
       { name: 'Ada', faction: 'Athens', team: 0, is_human: true },
       { name: 'Alice', faction: 'India', team: 1, is_human: true },
@@ -71,33 +75,26 @@ function lastStandOn(seed: number) {
       { name: 'AI 4', faction: 'Mongols', team: 3, is_human: false, difficulty: 'Hard' },
     ],
   }));
+  let start: string, view: PlayerView;
+  try { start = newGame.save(); view = JSON.parse(newGame.view(1)); } finally { newGame.free(); }
+  const held = lawfulCities(view, 1).map(c => c.id);
+  expect(held).toHaveLength(1);
+  const game = Game.load(withFront(start, { me: 0, enemy: 1, held, since: 1, unitsLost: { mine: 0, theirs: 0 },
+    edit: save => { delete (save as { archive?: unknown }).archive; } })); // The start's own record no longer matches.
   try {
-    const initial: PlayerView = JSON.parse(game.view(1));
-    const orders = initial.units.filter(u => u.owner === 1).map(u => ({ type: 'DisbandUnit', unit: u.id }));
+    // Alice sends her units away, and a turn passes, so that Ada sees the land around the city.
+    const orders = view.units.filter(u => u.owner === 1).map(u => ({ type: 'DisbandUnit', unit: u.id }));
     expect(JSON.parse(game.validate(1, JSON.stringify(orders)))).toEqual([]);
     game.end_turn(JSON.stringify({ 0: [], 1: orders }));
-    while (game.turn() < 60) {
-      const turn = game.turn(), save = game.save(), lawful = lawfulCities(JSON.parse(game.view(1)), 1);
-      const result: TurnResult = JSON.parse(game.end_turn('{"0":[],"1":[]}'));
-      const { players }: PlayerView = JSON.parse(game.observer_view_for(1));
-      // The test watches the other seats next, so they must still be playing.
-      if (result.finished || players.some(p => p.id !== 1 && !p.alive)) return;
-      if (!players[1].alive) {
-        const told = result.events.some(e => e.type === 'PlayerEliminated' && e.player === 1);
-        return told && lawful.length === 1 && lawful[0].owner !== 1 ? { game: save, turn } : undefined;
-      }
-    }
+    return { game: game.save(), turn: game.turn() };
   } finally { game.free(); }
 }
 
-/** The first seed whose match reaches that position. One fixed seed stops working whenever the AI plays differently. */
-function lastStand() {
-  for (let seed = 1; seed <= 20; seed++) {
-    const found = lastStandOn(seed);
-    if (found) return found;
-  }
-  throw new Error('No seeded match took the guest\'s last city');
-}
+/** Ada orders the Peace that takes Alice's last city when the turn ends. */
+export const takeLastCity = (host: Page, city: number) => host.evaluate(city => {
+  const s = (window as unknown as { legatum: typeof useGame }).legatum.getState();
+  s.editOrders(o => [...o, { type: 'ProposeSettlement', to: 1, cities: [city], impose: true }]);
+}, city);
 
 let position: ReturnType<typeof lastStand> | undefined;
 export async function hostLastStand(host: Page, guest: Page) {

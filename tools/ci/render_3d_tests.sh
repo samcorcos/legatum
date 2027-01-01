@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
-#   tools/ci/render_3d_tests.sh [all | build | hidden-land | growing | rest | nightly]
+#   tools/ci/render_3d_tests.sh [all | build | 1 | 2 | 3 | 4 | nightly]
 #
 # The 3D map's own Rust tests: crates/render with its `landscape` feature, which no group in rust_test_groups.py turns
-# on. Run by local-ci.sh (all) and by ci.yml's `render-3d`, which gives the long-running ones two runners of their own:
-# some by name (hidden-land), and the modules that draw many pictures of one thing (growing). The others are `rest`.
-# A new library or board test runs in `rest` unless it is named below or stands in one of those modules.
+# on. Run by local-ci.sh (all) and by ci.yml's `render-3d`, which shares them out over four runners (1 to 4).
+# `build` also checks that every test runs in exactly one part.
 #
 # The drawing tests need a graphics chip; on Linux a software one does (apt-get install mesa-vulkan-drivers). Without
 # one they print "skipped: ..." and pass, so any such line fails this script: green means every test really ran.
@@ -26,35 +25,98 @@ nightly=(
   remembered_land_is_not_mistaken_for_land_in_sight
   small_growth_goes_into_the_fog_with_its_ground
 )
-hidden_land=(
-  a_game_that_grew_looks_like_the_same_game_opened_afresh
-  a_gust_leaves_a_farms_river_and_beach_alone
-  a_lone_hill_reads_as_a_hill_from_every_side
-  a_work_is_worked_only_in_sight
-  unseen_land_changes_no_pixel
-  water_moves_at_the_wonders_somebody_built
-)
 
-# Whole modules, so that a new test in one of them lands here by itself.
-growing=(close_units:: settling::)
+# The four parts that ci.yml's `render-3d` runs. Each test goes to the part with the least work so far, longest first,
+# so new tests spread over all four. A test that is not listed here counts as `usual` seconds. The numbers are seconds
+# for one test alone (RUST_TEST_THREADS=1). A name that no longer exists does nothing.
+parts=(1 2 3 4)
+usual=3
+slowest="
+325 a_game_that_grew_looks_like_the_same_game_opened_afresh
+132 a_work_is_worked_only_in_sight
+123 land_just_found_comes_softly_out_of_the_fog
+112 close_units::nothing_strange_shows_while_a_unit_grows
+106 the_shadow_of_the_fallen_neither_jumps_nor_shows_through_him
+78 a_lone_hill_reads_as_a_hill_from_every_side
+74 skyline::towers_never_hide_a_piece
+74 unseen_land_changes_no_pixel
+65 new_land_repaints_as_far_as_the_woods_beside_it_colour
+64 no_hedge_stands_on_the_sand_of_a_beach
+61 close_units::a_finer_copy_starts_as_the_lighter_one_however_it_moves
+60 a_gust_leaves_a_farms_river_and_beach_alone
+59 close_units::no_frame_of_a_slow_zoom_changes_much_more_than_those_round_it
+53 close_units::he_stands_on_the_land_in_his_ring_as_he_grows
+50 a_lone_remembered_hex_is_washed_and_its_neighbours_are_painted_with_it
+47 two_of_a_kind_never_march_in_step
+42 caravans_go_only_where_the_seat_sees_the_road
+40 water_moves_at_the_wonders_somebody_built
+38 a_unit_stands_in_a_ring_of_its_owners_colour
+36 an_aircraft_and_the_fallen_fade_over_the_land
+35 unseen_dry_land_changes_no_pixel
+34 settling::a_work_that_something_else_hides_has_no_dust_once_it_is_bare
+31 farms_join_over_a_shared_edge
+30 a_wood_shows_the_marks_on_its_ground
+"
 
 cargo_test=(cargo test --profile ci-test -p legatum-render --features landscape --lib --test board --no-fail-fast)
+
+listed() { "${cargo_test[@]}" -- --list --format terse "$@"; }
+
+# Sets `filter`, the arguments that make the test binaries run one part.
+choose() {
+  local name names every
+  filter=(--exact)
+  case "$1" in
+    nightly) filter+=("${nightly[@]}") ;;
+    all) for name in "${nightly[@]}"; do filter+=(--skip "$name"); done ;;
+    [1-4])
+      every="$(listed)" || exit
+      names="$(awk -v usual="$usual" '
+        FILENAME == ARGV[1] { if (NF) seconds[$2] = $1; next }
+        FILENAME == ARGV[2] { nightly[$1] = 1; next }
+        sub(/: test$/, "") && !($0 in nightly) && !seen[$0]++ { print ($0 in seconds ? seconds[$0] : usual), $0 }
+      ' <(echo "$slowest") <(printf '%s\n' "${nightly[@]}") <(echo "$every") | LC_ALL=C sort -k1,1nr -k2 |
+        awk -v part="$1" -v parts="${#parts[@]}" '{
+          least = 1
+          for (i = 2; i <= parts; i++) if (work[i] < work[least]) least = i
+          work[least] += $1
+          if (least == part) print $2
+        }')" || exit
+      # Without a name the test binaries would run everything.
+      if [ -z "$names" ]; then echo "FAILED: part $1 has no tests" >&2; exit 1; fi
+      while IFS= read -r name; do filter+=("$name"); done <<<"$names"
+      ;;
+    *) echo "unknown part: $1" >&2; exit 2 ;;
+  esac
+}
+
 part="${1:-all}"
-filter=()
-case "$part" in
-  build) exec "${cargo_test[@]}" --no-run ;;
-  hidden-land) filter=(--exact "${hidden_land[@]}") ;;
-  growing) filter=("${growing[@]}") ;;
-  nightly) filter=(--exact "${nightly[@]}") ;;
-  rest|all)
-    for name in "${nightly[@]}"; do filter+=(--skip "$name"); done
-    if [ "$part" = rest ]; then
-      for name in "${hidden_land[@]}"; do filter+=(--skip "$name"); done
-      for module in "${growing[@]}"; do filter+=(--skip "$module"); done
-    fi
-    ;;
-  *) echo "unknown part: $part" >&2; exit 2 ;;
-esac
+if [ "$part" = build ]; then
+  "${cargo_test[@]}" --no-run
+  every="$(listed | sort)"
+  split="$(for p in "${parts[@]}" nightly; do
+    choose "$p"
+    listed "${filter[@]}" || exit
+  done | sort)"
+  if [ -z "$every" ] || ! diff <(echo "$every") <(echo "$split"); then
+    echo "FAILED: a test runs in no part (<) or in more than one (>)" >&2
+    exit 1
+  fi
+  choose nightly
+  found="$(listed "${filter[@]}" | LC_ALL=C sort)"
+  expected="$(printf '%s: test\n' "${nightly[@]}" | LC_ALL=C sort -u)"
+  if [ "$found" != "$expected" ]; then
+    echo "FAILED: a nightly name matches no test, or two" >&2
+    exit 1
+  fi
+  if ! grep -qxF "        part: [1, 2, 3, 4]" .github/workflows/ci.yml; then
+    echo "FAILED: render-3d in ci.yml does not run parts ${parts[*]}" >&2
+    exit 1
+  fi
+  echo "$(wc -l <<<"$every") tests, each in exactly one part"
+  exit
+fi
+choose "$part"
 
 log="$(mktemp)"
 trap 'rm -f "$log"' EXIT

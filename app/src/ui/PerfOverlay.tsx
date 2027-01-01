@@ -1,9 +1,8 @@
 // Opt-in frame-rate readout, for checking the renderer on a machine or browser without devtools
 // at hand (Safari, a tablet). On with ?perf=1 in the address. Reports display fps from requestAnimationFrame, frame-time average,
-// p95 and worst over the last second, the map's own draw cost, and which blur path is active.
+// p95 and worst over the last second, the map's own draw cost.
 import { useEffect, useRef, useState } from 'react';
 import { perf } from '../map/render';
-import { canvasFilterSupported } from '../map/noise';
 import { usePerfOverlay } from './perfOverlayState';
 
 export { usePerfOverlay };
@@ -16,7 +15,6 @@ export interface PerfSample {
   mapFrames: number;
   mapDrawMs: number;
   mapMaxMs: number;
-  blur: 'canvas filter' | 'JS fallback';
 }
 
 export function PerfOverlay() {
@@ -28,7 +26,6 @@ export function PerfOverlay() {
     let raf = 0;
     let last = performance.now();
     let windowStart = last;
-    const blur = canvasFilterSupported() ? 'canvas filter' : 'JS fallback';
     perf.reset();
     const tick = (t: number) => {
       raf = requestAnimationFrame(tick);
@@ -45,7 +42,6 @@ export function PerfOverlay() {
         mapFrames: perf.frames,
         mapDrawMs: perf.frames ? perf.drawMs / perf.frames : 0,
         mapMaxMs: perf.maxMs,
-        blur,
       };
       (window as unknown as { legatumPerf?: PerfSample }).legatumPerf = sample;
       setS(sample);
@@ -66,7 +62,6 @@ export function PerfOverlay() {
       <span>
         map {s.mapFrames} draws · {s.mapDrawMs.toFixed(1)} ms avg · {s.mapMaxMs.toFixed(0)} max
       </span>
-      <span>blur: {s.blur}</span>
     </div>
   );
 }

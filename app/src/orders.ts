@@ -183,6 +183,10 @@ export function productionQueue(orders: readonly Order[], city: CityId, current:
   return [...(current ? [current] : []), ...tail];
 }
 
+/** `item` is in the city's `queue`, or an accepted order buys it this turn. */
+export const onTheWay = (accepted: readonly Order[], city: CityId, queue: readonly ProductionItem[], item: ProductionItem): boolean =>
+  queue.some((q) => sameItem(q, item)) || accepted.some((o) => o.type === 'BuyItem' && o.city === city && sameItem(o.item, item));
+
 /**
  * The queue after "Build": the item goes first and replaces the current build (whose progress stays banked with it). A
  * waiting queue behind an idle city keeps its other items. A building is never queued twice.
@@ -523,8 +527,6 @@ export function describeOrder(o: Order, view: PlayerView, orders: readonly Order
     }
     case 'SetProduction':
       return `${city(o.city)}: build ${itemName(o.item, cityFaction(o.city))}`;
-    case 'SetCityAutomation':
-      return `${city(o.city)}: ${o.focus ? `automate${o.picked ? ` · chose ${itemName(o.picked, cityFaction(o.city))}` : ''}` : 'stop building automatically'}`;
     case 'PursueMission': {
       const text = missionText(view.players.find((p) => p.id === view.me)?.faction, o.chapter, o.route), name = text ? `the mission “${text.name}”` : 'a mission';
       const now = view.missions?.find((m) => m.player === view.me && m.chapter === o.chapter && m.route === o.route && m.status === 'active');
@@ -541,6 +543,8 @@ export function describeOrder(o: Order, view: PlayerView, orders: readonly Order
     }
     case 'SetProvinceFocus':
       return `${view.provinces?.provinces.find((p) => p.id === o.province)?.name ?? 'Province'}: focus on ${o.focus === 'Balanced' ? 'everything' : o.focus}`;
+    case 'JoinProvince':
+      return `${city(o.city)}: join a province`;
     case 'RunByHand':
       return o.city === null ? 'Leave every province city to its governor' : `${city(o.city)}: run by hand`;
     case 'DeclineForge':

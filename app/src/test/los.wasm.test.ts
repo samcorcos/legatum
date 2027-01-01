@@ -5,7 +5,7 @@ import type { Hex, Order, Terrain } from '../types';
 import { losBlocker } from '../los';
 import { WasmClient } from '../wasmClient';
 import { coreFixture } from '../test/coreFixture';
-import { FixtureClient } from './fixtureEngine';
+import { FixtureClient, blankMap } from './fixtureEngine';
 import { createState, makeStandardSetup, spawnUnit } from './fixtureEngine';
 import { idxOf, refreshVision } from './fixtureEngine';
 import type { MState } from './fixtureState';
@@ -27,7 +27,7 @@ function fixture(to: Hex, source: Terrain, barriers: [Hex, Terrain][], city = fa
   const s = createState(setup);
   for (const r of s.diplomacy!.relations) r.state = 'War';
   s.units = []; s.cities = []; s.nextUnitId = 0; s.nextCityId = 0;
-  s.terrain.fill('Grassland'); s.ruin.fill(0); s.owner.fill(-1); s.tileCity.fill(-1);
+  blankMap(s, 'Grassland'); s.ruin.fill(0); s.owner.fill(-1); s.tileCity.fill(-1);
   s.terrain[idxOf(s, from)] = source;
   for (const [h, terrain] of barriers) s.terrain[idxOf(s, h)] = terrain;
   for (const p of s.players) { p.explored.fill(0); spawnUnit(s, p.id, 'Settler', { q: 1 + 12 * p.id, r: 10 }, false); }

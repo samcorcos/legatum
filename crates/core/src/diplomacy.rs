@@ -1390,7 +1390,8 @@ fn check_terms(state: &GameState, player: PlayerId, order: &Order) -> Result<(),
                 if let Some(reason) = crate::concessions::no_room(state, &c) {
                     return Err(reason);
                 }
-                afford_concession(state, player, &c)?;
+                // The Gold each turn that others ask is collected as far as it goes.
+                afford_concession(state, player, p.from, &c, false)?;
             }
             if accept && p.gold < 0 {
                 afford(state, player, -p.gold, "Accepting this offer")?;
@@ -1619,9 +1620,9 @@ fn validate_treaty_orders(
                     };
                     return Err(message.into());
                 }
-                let (out_gold, for_cities) = gold_out(state, player, o);
+                let (out_gold, gives_for_cities) = gold_out(state, player, o);
                 // Two promises of the same Gold would leave one Peace unpaid.
-                if (pays_for_cities || for_cities) && out_gold > 0 {
+                if (pays_for_cities || gives_for_cities) && out_gold > 0 {
                     let total = gold_committed.saturating_add(out_gold);
                     let free = crate::concessions::uncommitted_gold(state, player);
                     if total > free {
@@ -1644,6 +1645,15 @@ fn validate_treaty_orders(
                         .and_then(|d| d.proposals.iter().find(|p| p.id == *proposal))
                         .map_or(0, |p| (-p.gold_per_turn).max(0)),
                     _ => 0,
+                };
+                // A Peace we offer also ends that War's weariness. One we accept is collected as far
+                // as it goes.
+                let (out_gpt, gpt_cap) = match (o, promise) {
+                    (Order::ProposeSettlement { to, .. }, Some(c)) if c.gold_per_turn > 0 => (
+                        c.gold_per_turn,
+                        crate::concessions::gold_rate_free(state, player, *to),
+                    ),
+                    _ => (out_gpt, gpt_cap),
                 };
                 if out_gpt > 0 {
                     let next_gpt = gpt_committed.saturating_add(out_gpt);
@@ -1695,7 +1705,7 @@ fn validate_treaty_orders(
                     _ => {}
                 }
                 gold_committed = gold_committed.saturating_add(out_gold);
-                pays_for_cities |= for_cities;
+                pays_for_cities |= gives_for_cities;
                 if let Some((false, term)) = term {
                     *rates_committed.entry(term.resource).or_default() += term.amount;
                 }
@@ -1826,10 +1836,12 @@ pub struct DiplomacyView {
     /// Public: every betrayal still refusing Alliances, for every team's row.
     #[serde(default)]
     pub betrayals: Vec<Betrayal>,
-    /// The teams an Alliance with this one would cost no upkeep this turn, each with the team close
-    /// to winning that waives it (`upkeep_waived_by`). `DiplomaticAction::upkeep` stays the ordinary price.
+    /// The known teams an Alliance with this one would cost no upkeep this turn, each with the team close
+    /// to winning that waives it (`upkeep_waived_by`), or `None` when this team has not met that one (#4775).
+    /// `None` is listed only where the screens show this empire the price: it says that the partner is at War.
+    /// `DiplomaticAction::upkeep` stays the ordinary price.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub upkeep_waivers: Vec<(TeamId, TeamId)>,
+    pub upkeep_waivers: Vec<(TeamId, Option<TeamId>)>,
     pub queued: Vec<QueuedDiplomaticOrder>,
     pub legacy: bool,
     pub relations: Vec<Relation>,
@@ -1984,17 +1996,18 @@ impl PublicDiplomacy {
         } else {
             None
         };
-        let near_victory_teams = state
-            .teams()
-            .into_iter()
-            .filter(|&t| crate::scoring::near_victory(state, t))
-            .collect();
         Self {
             coalition,
             pact_target,
-            near_victory_teams,
+            near_victory_teams: near_victory_teams(state),
         }
     }
+}
+
+fn near_victory_teams(state: &GameState) -> Vec<TeamId> {
+    (state.teams().into_iter())
+        .filter(|&t| crate::scoring::near_victory(state, t))
+        .collect()
 }
 
 /// Like [`view`], skipping `coalition::exploration` (a UI-only sight tally never read by AI
@@ -2257,26 +2270,40 @@ pub(crate) fn view_detail_with_public(
                 blocked_reason,
             }
         })
-        .collect();
-    let upkeep_waivers = match public {
-        Some(pub_dip) => state
-            .teams()
-            .into_iter()
-            .filter(|&t| t != team && state.team_alive(t))
-            .filter_map(|t| {
-                let waiver = pub_dip.near_victory_teams.iter().copied().find(|&n| {
-                    n != team && n != t && (state.teams_at_war(team, n) || state.teams_at_war(t, n))
-                })?;
-                Some((t, waiver))
-            })
-            .collect(),
-        None => state
-            .teams()
-            .into_iter()
-            .filter(|&t| t != team && state.team_alive(t))
-            .filter_map(|t| Some((t, upkeep_waived_by(state, team, t)?)))
-            .collect(),
+        .collect::<Vec<DiplomaticAction>>();
+    // Where the screens state what an Alliance with `t` costs: it is signed, an offer of one is on the table, or
+    // one can be offered now. An empire without Gold is shown no price.
+    let shows_price = |t: TeamId| {
+        !crate::data::no_gold_rules(
+            state.setup.rule_experiments.faction_rules_off,
+            state.player(me).faction,
+        ) && (d.relation(team, t).is_some_and(|r| r.security.is_some())
+            || (proposals.iter())
+                .any(|p| p.kind == TreatyKind::Alliance && (p.from == t || p.to == t))
+            || actions.iter().any(|a| {
+                a.blocked_reason.is_none()
+                    && signed_treaty(d, team, &a.order) == Some((TreatyKind::Alliance, t))
+            }))
     };
+    let close_to_winning = match public {
+        Some(facts) => facts.near_victory_teams.clone(),
+        None => near_victory_teams(state),
+    };
+    let upkeep_waivers = state
+        .teams()
+        .into_iter()
+        .filter(|&t| t != team && state.team_alive(t) && d.knows(team, t))
+        .filter_map(|t| {
+            let mut enemies = close_to_winning.iter().copied().filter(|&n| {
+                n != team && n != t && (state.teams_at_war(team, n) || state.teams_at_war(t, n))
+            });
+            // Name one the team knows if there is one, so the order of the seats says nothing of the others.
+            let named = enemies.clone().find(|&n| d.knows(team, n));
+            enemies.next()?;
+            // A War with an empire not met is known only from the price it waives.
+            (named.is_some() || shows_price(t)).then_some((t, named))
+        })
+        .collect();
     let spare_supply = state
         .players
         .iter()
@@ -4030,10 +4057,11 @@ fn begin_concession(
         imposed: s.imposed,
         gold_paid,
         paid,
-        ended: (terms.rate() == 0).then_some(turn),
+        gold_each: Vec::new(),
+        ended: (terms.rate() == 0 && terms.gold_per_turn == 0).then_some(turn),
     };
-    // A payment each turn is told with its first delivery (`concessions::record`).
-    if record.ended.is_some() {
+    // A payment each turn is told with its first delivery (`concessions::record`, `record_gold`).
+    if terms.gold > 0 && terms.rate() == 0 || terms.at_once {
         events.push(Event::ConcessionDelivered {
             proposal: p.id,
             from: terms.payer,
@@ -4074,9 +4102,15 @@ fn deal_gpt_payment(p: &PeaceProposal, accepter: PlayerId) -> Option<(PlayerId, 
 
 /// Available positive net Gold per turn an empire can commit to new GPT diplomatic deals.
 pub fn available_gpt(state: &GameState, player: PlayerId) -> i32 {
-    gpt_capacity(state, player, true)
+    gpt_capacity(state, player, true, |_| 0)
 }
-fn gpt_capacity(state: &GameState, player: PlayerId, visible: bool) -> i32 {
+/// The same with the `more` that something else would add to its income.
+pub(crate) fn gpt_capacity(
+    state: &GameState,
+    player: PlayerId,
+    visible: bool,
+    more: impl Fn(&crate::economy::PlayerIncome) -> i32,
+) -> i32 {
     // A temporary interruption frees cash this turn but does not release the promise.
     let suspended = state.diplomacy.as_ref().map_or(0, |d| {
         d.gpt_deals
@@ -4098,7 +4132,10 @@ fn gpt_capacity(state: &GameState, player: PlayerId, visible: bool) -> i32 {
     } else {
         crate::economy::player_income(state, player)
     };
-    income.gold.total.saturating_sub(suspended).max(0)
+    (income.gold.total)
+        .saturating_add(more(&income))
+        .saturating_sub(suspended)
+        .max(0)
 }
 
 /// Refuse a diplomatic GPT commitment exceeding the empire's positive net Gold per turn.
@@ -4152,7 +4189,7 @@ fn deal_short(
 fn deal_gpt_short(state: &GameState, deal: Option<(PlayerId, PlayerId, i32)>) -> Option<String> {
     let (payer, _, n) = deal?;
     let p = state.player(payer);
-    (!p.alive || gpt_capacity(state, payer, false) < n).then(|| {
+    (!p.alive || gpt_capacity(state, payer, false, |_| 0) < n).then(|| {
         format!(
             "{} could not commit {n} Gold/turn",
             crate::data::faction_name(p.faction)
@@ -4804,7 +4841,7 @@ pub fn check_payment(
     }
     // Treasuries and stocks are public. What the payer has promised elsewhere is not.
     if c.payer == player {
-        return afford_concession(state, player, c);
+        return afford_concession(state, player, to, c, true);
     }
     if let Some(reason) = lump_beyond(state, c) {
         return Err(reason);
@@ -4821,17 +4858,28 @@ pub fn check_payment(
 }
 
 /// Refuse Gold or a resource at once, in a Peace that returns cities, beyond what the empire has not
-/// promised already.
+/// promised already, and Gold each turn beyond its own income in an `offer` of its own.
 fn afford_concession(
     state: &GameState,
     player: PlayerId,
+    enemy: TeamId,
     c: &crate::concessions::Concession,
+    offer: bool,
 ) -> Result<(), String> {
     let (gold, free) = (c.gold, crate::concessions::uncommitted_gold(state, player));
     if gold > 0 && gold > free {
         return Err(format!(
             "This Peace costs you {gold} Gold; you have {free} free"
         ));
+    }
+    if offer && c.gold_per_turn > 0 {
+        let free = crate::concessions::gold_rate_free(state, player, enemy);
+        if c.gold_per_turn > free {
+            return Err(format!(
+                "This Peace costs you {} Gold a turn; you have {free} to spare",
+                c.gold_per_turn
+            ));
+        }
     }
     if let Some(t) = c.resource.filter(|_| c.at_once).and_then(|t| t.lump()) {
         let free = available_resource_for_new_deal(state, player, t.resource);

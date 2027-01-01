@@ -114,7 +114,7 @@ export function DealTable({ view, team: asTeam, asked, offer, chain = false, clo
   const bare = d.kinds.some((k) => k.kind === 'Trade' && !k.why);
   const sign = (i: 0 | 1) => {
     if (!kind || !signs) return undefined;
-    const inside = <><span className="nt-pic"><TreatyEmblem kind={kind} size={58} /></span><span className="nt-what"><b>{treatyLabel(kind)}{!i && upkeep > 0 && <em> {waiver ? 'No upkeep for now' : `${upkeep} Gold a turn`}</em>}</b><small>{signs[i]}</small></span></>;
+    const inside = <><span className="nt-pic"><TreatyEmblem kind={kind} size={58} /></span><span className="nt-what"><b>{treatyLabel(kind)}{!i && upkeep > 0 && <em className={waiver ? 'free' : undefined}> {waiver ? 'No upkeep for now' : `${upkeep} Gold a turn`}</em>}</b><small>{signs[i]}</small></span></>;
     const off = () => { d.setKind('Trade'); document.querySelector<HTMLElement>(`.nt [data-testid="deal-kind-${kind}"]`)?.focus({ preventScroll: true }); };
     return <li className="nt-sign">{bare && !unopened && kind !== 'Peace' ? <button type="button" className="nt-row" aria-label={`Remove ${treatyLabel(kind)}. ${signs[i]}`} onClick={off}>{inside}<i className="nt-mark" aria-hidden="true">×</i></button> : <div className="nt-row">{inside}</div>}</li>;
   };

@@ -37,14 +37,9 @@ function load(url: string): Promise<HTMLImageElement> {
   }));
 }
 
-let rock: HTMLImageElement | null = null;
-/** The painted rock surface (terrain/library/rock), laid over the shaded relief as detail. */
-export const rockTexture = () => rock;
-
-/** The painted terrain library: tree sprites at two sizes and the rock surface. */
+/** The painted terrain library: tree sprites at two sizes. */
 export async function loadTerrainLibrary(): Promise<void> {
   const jobs: Promise<void>[] = [];
-  jobs.push(load(`${base()}../rock/rock-512.webp`).then((img) => { rock = img; }));
   GROUPS.forEach((g, gi) => {
     small[gi] = [];
     large[gi] = [];

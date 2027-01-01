@@ -697,27 +697,6 @@ fn standing(p: vec2f) -> f32 {
     return (height_at(p)-round_/12.)/36.;
 }
 
-// The stone of a mountain: warm beds of it, one over another and all tipped the same way, with rubble where it runs out
-// into the grass. `desert` is how much of the land round it is.
-fn crag(p: vec2f, q: vec2f, lie: vec4f, shade: f32, desert: f32, scale: f32) -> vec3f {
-    // Planes that face away from the sun are little darker in paint: the board's light shades them, and twice was black.
-    var s = mix(vec3(128.,117.,103.),vec3(120.,109.,96.),smoothstep(.34,.42,shade));
-    s = mix(s,vec3(156.,143.,124.),smoothstep(.6,.92,shade));
-    s = mix(s,mix(vec3(134.,116.,97.),vec3(164.,145.,120.),smoothstep(.4,.9,shade)),.7*desert);
-    // Some beds are pale and some dark, and none is as thick as the next.
-    let bed = height_at(p)+.16*dot(p,vec2(.8,-.6))+5.*grain(p,.03,scale)+1.2*grain(p,.21,scale);
-    let steep = smoothstep(.5,1.3,length(lie.xy)/max(lie.z,.05));
-    let beds = grain(vec2(bed,7.3),.23,3.*scale)+.55*grain(vec2(bed,31.7),.71,scale);
-    s *= 1.+mix(.14,.34,steep)*beds;
-    s *= mix(vec3(1.),vec3(1.05,1.,.93),clamp(.4+3.*grain(q,.05,scale),0.,1.));
-    let rubble = (1.-smoothstep(.2,.46,lie.w))*(1.-.45*steep);
-    if rubble <= 0. { return s/255.; }
-    let stone = stones(p,scale);
-    var scree = mix(vec3(158.,150.,130.),vec3(184.,162.,128.),desert)*(1.+.25*grain(p,.5,scale)+.2*grain(p,1.4,scale));
-    scree *= 1.+stone.x*(.16*stone.y+.24*(stone.z-.5));
-    return mix(s,scree,.85*rubble)/255.;
-}
-
 // The same for whole hills and mountains: how far a place stands over the land round it, in map units.
 fn raised(p: vec2f) -> f32 {
     var round_ = 0.;
@@ -761,7 +740,11 @@ fn land(p: vec2f, hex: vec2i, info: vec4u, lie: vec4f, scale: f32) -> vec4f {
     let dir = half_turn(way);
     let b = here.biome;
     let bare = 1.-rock;
-    let size = mix(vec2(3.1,.85)*b.x+vec2(3.4,1.2)*b.y+vec2(4.0,1.35)*b.z+vec2(2.7,1.6)*b.w,vec2(3.1,.8),max(rock,.6*farm.cover));
+    var alone = 0.;
+    if rock > 0. { alone = alone_at(p,hex); }
+    let size = mix(vec2(3.1,.85)*b.x+vec2(3.4,1.2)*b.y+vec2(4.0,1.35)*b.z+vec2(2.7,1.6)*b.w,vec2(3.1,.8),max(rock,.6*farm.cover))
+        // Seen from above they are short on steep stone, or they would be long streaks from the side.
+        *mix(vec2(1.),vec2(.75,.8),rock*smoothstep(.5,1.3,steep)*(1.-alone));
     // On bare rock the strokes that lie under the others hardly show.
     var under: Stroke;
     if rock < 1. { under = brushed_on(p,dir,size*vec2(1.,1.35),.15,1u,scale); }
@@ -849,25 +832,22 @@ fn land(p: vec2f, hex: vec2i, info: vec4u, lie: vec4f, scale: f32) -> vec4f {
     }
     let shade = facing+.24*grain(q,.27,scale)+.12*grain(q,.8,scale);
     if rock > 0. {
-        let s = crag(p,q,lie,shade,b.z,scale);
-        // Only the highest peaks carry snow, but in cold country it lies low, and in a desert there is next to none.
-        let line = .79+.18*b.z-.23*b.w;
-        let snow = smoothstep(line-.03,line+.04,lie.w+.03*over.shade);
-        var w = mix(vec3(178.,179.,182.),vec3(207.,203.,192.),smoothstep(.40,.56,shade));
-        w = mix(w,vec3(236.,228.,212.),smoothstep(.60,.80,shade))/255.;
+        var s: vec3f;
+        if alone > 0. { s = lone_crag(p,q,lie,shade,over.shade,b,scale); }
+        else { s = crag(p,lie,facing,over.shade,b,scale); }
         // Rocks at a river's source on a Hill take the stone of its own ground, and carry no snow. That goes by the hex
         // itself, or the side of a mountain by a Hill turns grey.
         let stone = mat3x3f(vec3(99.,101.,94.),vec3(127.,129.,118.),vec3(151.,153.,139.))*(b.x+b.y)
             +mat3x3f(vec3(120.,96.,72.),vec3(160.,130.,98.),vec3(188.,158.,122.))*b.z
             +mat3x3f(vec3(132.,135.,133.),vec3(158.,161.,158.),vec3(182.,185.,181.))*b.w;
         let low = mix(mix(stone[0],stone[1],smoothstep(.34,.42,shade)),stone[2],smoothstep(.82,.92,shade))/255.;
-        c = mix(c,mix(mix(s,w,snow),low,f32((info.z&3u) == HILLS)),rock);
+        c = mix(c,mix(s,low,f32((info.z&3u) == HILLS)*(1.-smoothstep(0.,.3,here.peaks)*(1.-alone))),rock);
     }
     // Dark strokes under, then own colour and pale ones over them, each with a little of its own.
-    let bold = mix(.095*(b.x+b.y)+.03*b.z+.065*b.w,.13,rock)*(1.-.5*farm.cover);
+    let bold = mix(.095*(b.x+b.y)+.03*b.z+.065*b.w,mix(.07,.13,alone),rock)*(1.-.5*farm.cover);
     let deep = smoothstep(.35,.9,abs(over.shade))*sign(over.shade);
     c *= 1.-.09*under.cover*mix(1.,.3,b.z)*bare+.05*under.shade;
-    c *= 1.+over.cover*(bold*deep+.02*over.shade+.07*over.light);
+    c *= 1.+over.cover*(bold*deep+.02*over.shade+mix(.07,mix(.2,.07,alone),rock)*over.light);
     // The lumps of the ground catch the light, less under a crop.
     c *= 1.+clamp(lumps.light*mix(1.,.55,b.z),-.32,.30)*bare*(1.-.8*farm.cover);
     // Hollows go dark and warm, ridges catch the light.

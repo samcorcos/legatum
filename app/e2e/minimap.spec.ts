@@ -151,6 +151,37 @@ test('desktop minimap: the viewport frame follows panning and zooming of the mai
   }
 });
 
+for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }]) {
+  test(`${size.width}x${size.height}: Whole map shows all the explored land clear of the panels, and a second press goes back`, async ({ browser, baseURL, watchErrors }) => {
+    const { context, page } = await start(browser, baseURL, watchErrors, size);
+    try {
+      const button = page.getByRole('region', { name: 'Minimap' }).getByTestId('whole-map');
+      const settled = async () => { let last = ''; await expect.poll(async () => { const now = JSON.stringify(await camera(page)), same = now === last; last = now; return same; }, { intervals: [200] }).toBe(true); };
+      // A new game moves the map clear of the city's panel a moment after it loads (#4892). Moving it yourself ends that.
+      await page.locator('[data-game-map]').focus();
+      await page.keyboard.down('ArrowRight');
+      await page.waitForTimeout(250);
+      await page.keyboard.up('ArrowRight');
+      await settled();
+      const left = await camera(page), selected = await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().selection);
+      expect(selected).not.toBeNull();
+      await button.click();
+      await expect(button).toContainText('Go back');
+      await settled();
+      expect(await camera(page)).not.toEqual(left);
+      expect(await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().selection)).toEqual(selected);
+      expect(await overlaps(page)).toEqual([]);
+      // The key goes back, to the exact place and zoom.
+      await page.keyboard.press('m');
+      await expect(button).toContainText('Whole map');
+      await settled();
+      expect(await camera(page)).toEqual(left);
+    } finally {
+      await context.close();
+    }
+  });
+}
+
 for (const size of [{ width: 1024, height: 768 }, { width: 1366, height: 1024 }]) {
   test(`tablet ${size.width}×${size.height}: the minimap sits beside the turn dock without overlapping anything`, async ({ browser, baseURL, watchErrors }) => {
     const { context, page } = await start(browser, baseURL, watchErrors, size, true);

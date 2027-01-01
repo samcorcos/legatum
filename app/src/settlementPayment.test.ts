@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { choose, concessionOf, fitPayment, lockedPart, locksOf, NO_PAYMENT, payLimits, paymentOf, payPairs, sameConcession, type Payment } from './settlementPayment';
+import { choose, chooseGold, concessionOf, fitPayment, lockedPart, locksOf, NO_PAYMENT, payLimits, paymentOf, payPairs, sameConcession, type Payment } from './settlementPayment';
 import type { ClaimView, PaymentView, PlayerView, WarFront } from './types';
 
 // You (player 0) hold three cities of player 1's: Coal comes from 10 and from land elsewhere.
@@ -74,8 +74,8 @@ it('locks a resource by choosing it, in a form it can be paid in', () => {
 
 it('sends only the locked parts as locks, and an empty locked row as none', () => {
   expect(locksOf(NO_PAYMENT)).toEqual({});
-  expect(locksOf({ ...NO_PAYMENT, goldLock: true, resourceLock: true })).toEqual({ gold: 0, resource: 'none' });
-  expect(locksOf(coal)).toEqual({ gold: 200, resource: { term: { resource: 'Coal', amount: 6 } } });
+  expect(locksOf({ ...NO_PAYMENT, goldLock: true, resourceLock: true })).toEqual({ gold: { amount: 0 }, resource: 'none' });
+  expect(locksOf(coal)).toEqual({ gold: { amount: 200 }, resource: { term: { resource: 'Coal', amount: 6 } } });
   expect(lockedPart({ ...coal, goldLock: false })).toMatchObject({ gold: 0, resource: 'Coal', amount: 6 });
 });
 
@@ -88,4 +88,37 @@ it('writes a payment as the order carries it, and reads it back', () => {
   expect(sameConcession(sent, { ...sent })).toBe(true);
   expect(sameConcession(sent, { ...sent, at_once: false })).toBe(false);
   expect(sameConcession(null, undefined)).toBe(true);
+});
+
+it('limits Gold each turn by the cities handed back, and never by what a rival seems to earn', () => {
+  expect(limits([])).toMatchObject({ goldRate: 15 });
+  expect(limits([10, 11])).toMatchObject({ goldRate: 5 });
+  expect(limits([10, 11, 12]).goldRate).toBe(0);
+  // Imposed or signed, rich or broke: the same.
+  expect(limits([10], front({ impose: true }), view(0))).toMatchObject({ gold: 0, goldRate: 10 });
+});
+
+it('limits Gold each turn that you offer by your own income, less what your other orders promise', () => {
+  const mine = { payer: 0, recipient: 1 };
+  const rate = (gold_free: number | undefined, ...orders: object[]) => payLimits({ ...view(), economy: { gold: 500 }, diplomacy: { ...view().diplomacy, spare_supply: { 0: spare, 1: spare } } } as unknown as PlayerView,
+    front({ cities: [claim(10, 0, 1), claim(11, 0, 1)], payments: [row({ ...mine, gold_free })] as never }), mine, [], orders as never[]).goldRate;
+  expect([rate(40), rate(7), rate(0), rate(undefined)]).toEqual([10, 7, 0, 0]);
+  expect(rate(12, { type: 'ProposeTreaty', to: 3, gold_per_turn: 4 })).toBe(8);
+  expect(rate(12, { type: 'ProposeSettlement', to: 3, cities: [], concession: { payer: 0, recipient: 3, gold_per_turn: 5 } })).toBe(7);
+  expect(rate(12, { type: 'ProposeSettlement', to: 3, cities: [], concession: { payer: 3, recipient: 0, gold_per_turn: 5 } })).toBe(10);
+});
+
+it('pays Gold in one form at a time, and keeps the form in the order, the locks and back', () => {
+  const l = limits([10, 11]), once: Payment = { ...NO_PAYMENT, gold: 200 };
+  const each = chooseGold(once, l, true);
+  expect(each).toMatchObject({ gold: 5, goldEach: true, goldLock: true });
+  expect(chooseGold(each, l, false)).toMatchObject({ gold: 100, goldEach: false });
+  // Nothing is asked for just by looking at the other form.
+  expect(chooseGold(NO_PAYMENT, l, true)).toMatchObject({ gold: 0, goldEach: true, goldLock: false });
+  const sent = concessionOf(each, pair)!;
+  expect(sent).toEqual({ payer: 1, recipient: 0, gold_per_turn: 5 });
+  expect(concessionOf(paymentOf(sent, true), pair)).toEqual(sent);
+  expect(locksOf(each)).toEqual({ gold: { amount: 5, each_turn: true } });
+  expect(sameConcession(sent, { ...pair, gold: 5 })).toBe(false);
+  expect(fitPayment({ ...each, gold: 9 }, l)).toMatchObject({ gold: 5, goldEach: true });
 });

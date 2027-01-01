@@ -3,7 +3,7 @@
 The game is a web app. This folder wraps the web build (`app/dist`) in a desktop app for Windows, macOS and Linux
 (Steam Deck) with [Electron](https://www.electronjs.org), so it can be downloaded from a store such as Steam and played
 with no connection. Today it holds no game code of its own: the same files the website serves,
-with every cinematic packed in (`tools/release/app-dist.sh`), are copied into the app when it is built.
+the 3D map included, with every cinematic packed in (`tools/release/app-dist.sh`), are copied into the app when it is built.
 
 - `main.cjs`: the window, served from `legatum://app/` (one fixed origin, so saves in localStorage and IndexedDB stay
   put between launches). The page is sandboxed and context-isolated with no Node. It cannot navigate away or open
@@ -24,13 +24,17 @@ not published anywhere yet: Steam, signing and store uploads are later steps (`d
 Needs Node (the version in `.nvmrc`) and an app build:
 
 ```sh
-tools/release/app-dist.sh            # from the repository root: app/dist with the films packed in
+tools/release/app-dist.sh            # from the repository root: app/dist with the 3D map and the films packed in
 cd desktop && npm ci
 npm start                            # the app, on app/dist
 npm test                             # serve.cjs unit tests
 npm run e2e                          # the offline play test (on Linux without a display: xvfb-run -a npm run e2e)
 npx electron-builder --dir           # an unpacked app in release/; LEGATUM_DESKTOP_EXECUTABLE=<its binary> npm run e2e tests it
 ```
+
+The play test checks that every model of the 3D map is in the app, and that the game opens in 3D on a computer with a graphics chip
+and in 2D on one without. On a Mac it fails unless 3D starts. `LEGATUM_EXPECT_3D=1` asks the same of another computer, and 0 of none. On Linux, 3D needs a Wayland desktop for now;
+on X11 the app shows the 2D map (issue 4876), and so it does under `xvfb-run`.
 
 `LEGATUM_WEB_ROOT` points the app at another build, and `LEGATUM_USER_DATA` keeps its saves in another folder.
 

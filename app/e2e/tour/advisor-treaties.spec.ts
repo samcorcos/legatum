@@ -15,10 +15,10 @@ import { SIZES, expectGameTurn, shot, type GameWindow } from './helpers';
 
 const PLAYERS = 8;
 /** Every one-time lesson (the source lists import artwork, which the test runner cannot load). */
-const LESSONS = ['welcome', 'report', 'howToWin', 'researchQueue', 'garrisonLock', 'warWeariness', 'barbarianGuns', 'cityAutomation', 'autoExplore', 'tileImprovements',
+const LESSONS = ['welcome', 'report', 'howToWin', 'researchQueue', 'garrisonLock', 'warWeariness', 'barbarianGuns', 'autoExplore', 'tileImprovements',
   'productionQueue', 'heal', 'autoFire', 'modernize', 'airOperations', 'airHeal', 'teamPing', 'siege', 'projects', 'mapYields', 'cities', 'diplomacy',
   'deals', 'quickTrade', 'egyptGrow', 'pillage', 'promotion', 'renameVeteran', 'rivers', 'breachWalls', 'harrying', 'coalition', 'waypoints',
-  'campaigns', 'provinceFocus', 'tableView', 'foodTrade', 'foodSharing', 'alpinePasses', 'stockpiles', 'market', 'recursiveAiAgain', 'commandBar'];
+  'campaigns', 'provinceFocus', 'joinProvince', 'tableView', 'foodTrade', 'foodSharing', 'alpinePasses', 'stockpiles', 'market', 'recursiveAiAgain', 'commandBar'];
 /** The tips that could come before a treaty's, and the turns that must pass between two tips (ui/advisorTips.ts). */
 const OTHER_TIPS = ['mission', 'missionWonder', 'missionRest', 'army', 'war', 'airDefense', 'heal', 'food', 'resource', 'gold', 'buy', 'upgrade',
   'garrison', 'defender', 'siege', 'peace', 'ally', 'aid'];
@@ -45,14 +45,17 @@ function saveFor(name: string, seat: number, { later = 0, deals = false, wonderI
   return JSON.stringify({ ...file, game: game.save(), turn: file.turn + later });
 }
 
-/** The view and the AI's plan of `seat`, now and on each of the next 8 turns. */
+/** The view and the AI's plan of `seat`, now and on each of the next 8 turns.
+ * The advisor remembers its plans from turn to turn, but the browser opens the save with a new one, whose plan can differ.
+ * Asking for another seat first starts a new one here too (crates/wasm `ADVISOR`). */
 function* turnsAhead(name: string, seat: number) {
   initSync({ module: readFileSync(fileURLToPath(new URL('../../src/wasm-pkg/legatum_bg.wasm', import.meta.url))) });
   const game = Game.load((JSON.parse(saveFor(name, seat, { deals: true })) as { game: string }).game);
   for (let later = 0; later <= 8; later++) {
     if (later) game.end_turn(JSON.stringify({ [seat]: [] }));
-    const text = game.view(seat);
-    yield { game, later, view: JSON.parse(text) as PlayerView, plan: JSON.parse(advisor_orders(text)) as Order[] };
+    const text = game.view(seat), view = JSON.parse(text) as PlayerView;
+    advisor_orders(game.view(view.players.find((p) => p.alive && p.id !== seat)!.id));
+    yield { game, later, view, plan: JSON.parse(advisor_orders(text)) as Order[] };
   }
 }
 

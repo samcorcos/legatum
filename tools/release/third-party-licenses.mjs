@@ -131,7 +131,8 @@ function main() {
   lines.push('Legatum: licence and third-party notices', '');
   lines.push("Legatum's own code is public on GitHub under the PolyForm Noncommercial License 1.0.0 (full text and historical MIT notice below) and its original artwork, cinematics, writing and brand are All Rights Reserved: https://github.com/samcorcos/legatum");
   lines.push('Music and sound effects are third-party works under their own licences; their credits are in the game under How to Play, Credits.');
-  lines.push('This web build also includes the open-source components listed below, each under its own licence.', '');
+  if (roots.includes('legatum-map-web')) lines.push("Some of the 3D map's models and movements are adapted from third-party works under their own licences; their credits are in the same place.");
+  lines.push('This build also includes the open-source components listed below, each under its own licence.', '');
   lines.push(rule, 'Legatum — LICENSE (PolyForm-Noncommercial-1.0.0 + historical MIT notice)', rule, '', rootLicence, '');
   const mpl = list.filter((c) => c.kind === 'crate' && spdxIds(c.licence).includes('MPL-2.0') && !/\bOR\b/i.test(c.licence ?? ''));
   if (mpl.length) {

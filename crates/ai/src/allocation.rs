@@ -291,7 +291,6 @@ pub(crate) mod tests {
             | Order::DisbandUnit { .. }
             | Order::Raze { .. }
             | Order::SetProduction { .. }
-            | Order::SetCityAutomation { .. }
             | Order::SetProductionQueue { .. }
             | Order::BuyItem { .. }
             | Order::BuyTile { .. }
@@ -312,6 +311,7 @@ pub(crate) mod tests {
             | Order::GiveGold { .. }
             | Order::BuyCity { .. }
             | Order::SetProvinceFocus { .. }
+            | Order::JoinProvince { .. }
             | Order::RunByHand { .. }
             | Order::DeclineForge { .. }
             | Order::SetCampaign { .. }

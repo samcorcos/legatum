@@ -164,26 +164,8 @@ describe('bankruptcy warnings', () => {
 });
 
 describe('city production warnings', () => {
-  it('previews the exact no-choice warning for an empty or finishing delegated city', async () => {
-    await loadWasmModule();
-    city.detail!.build_automation = 'Science';
-    city.detail!.production_queue = [];
-    city.detail!.options = city.detail!.options.filter((o) => o.item.kind === 'Unit' && o.item.unit === 'Spearman');
-    expect(city.detail!.options).toHaveLength(1);
-    expect(cityProductionWarning(city, [], undefined, { ...view })).toBe("No economic build is available. Choose this turn's build.");
-    expect(idleCitiesNeedingProduction({ ...view }, [])).toContain(city);
-    city.detail!.producing = { kind: 'Unit', unit: 'Scout' };
-    city.detail!.turns_to_complete = 1;
-    expect(cityProductionWarning(city, [], undefined, { ...view })).toContain('No economic build is available');
-    expect(idleCitiesNeedingProduction({ ...view }, [])).toContain(city);
-    city.detail!.turns_to_complete = 2;
-    expect(cityProductionWarning(city, [], undefined, { ...view })).toBeNull();
-    expect(idleCitiesNeedingProduction({ ...view }, [])).not.toContain(city);
-  });
-
   it('skips Choose production only on a city’s final raze turn (8.9.29 turn-102 loop)', async () => {
     await loadWasmModule();
-    city.detail!.build_automation = null;
     city.detail!.producing = null;
     city.detail!.production_queue = [];
     city.population = 1;

@@ -1,4 +1,4 @@
-//! Provinces (Beta, #4107): who runs which city, what a governor picks, and its boost.
+//! Provinces (#4107): who runs which city, what a governor picks, and its boost.
 
 use crate::events::Event;
 use crate::game::blank_game;
@@ -18,7 +18,6 @@ fn world(faction: Faction) -> GameState {
     let mut setup = GameSetup::all_ai(7);
     (setup.width, setup.height) = (48, 30);
     setup.barbarians = false;
-    setup.rule_experiments.provinces = true;
     setup.rule_experiments.start_met = true;
     setup.players.truncate(2);
     setup.players[0].faction = faction;
@@ -215,11 +214,43 @@ fn a_mission_takes_over_what_the_governor_was_already_making() {
     }
     let c = s.cities.get_mut(&city).unwrap();
     (c.producing, c.governor_pick) = (Some(gold), Some(gold));
+    // The view says what the project makes with the governor's boost, and without it.
+    let detail = |s: &GameState| {
+        let v = player_view(s, ME);
+        v.cities
+            .into_iter()
+            .find(|c| c.id == city)
+            .unwrap()
+            .detail
+            .unwrap()
+    };
+    let mut plain = s.clone();
+    plain.cities.get_mut(&city).unwrap().governor_pick = None;
+    let (with, without) = (detail(&s), detail(&plain));
+    let normal = with.normal_speed.as_ref().unwrap();
+    assert!(with.governed && with.yields != normal.yields);
+    assert_eq!(
+        (&normal.yields, normal.turns),
+        (&without.yields, without.turns_to_complete)
+    );
+    assert_eq!(without.normal_speed, None);
     let begin = Order::PursueMission {
         chapter: slot.chapter,
         route: slot.route,
         city: Some(city),
     };
+    // Taken over by the player in the same turn, the city still keeps the mission's project.
+    let swap = vec![
+        Order::JoinProvince { city: ids[0] },
+        begin.clone(),
+        Order::RunByHand { city: Some(city) },
+    ];
+    assert!(validate_orders(&s, ME, &swap).is_empty());
+    let (taken, _) = play(&s, swap);
+    assert!(taken.player(ME).provinces.hand_run.contains(&city));
+    assert_eq!(taken.cities[&city].producing, Some(gold));
+    assert_eq!(taken.player(ME).missions[&slot.key()].counts[1], 1);
+
     let (mut s, _) = play(&s, vec![begin]);
     let c = &s.cities[&city];
     assert_eq!((c.producing, c.governor_pick), (Some(gold), None));
@@ -411,7 +442,7 @@ fn a_city_taken_in_war_keeps_its_place_until_peace() {
     assert_eq!(v.replacements, [rest[0]]);
 
     // A no ends the prompt, not the choice.
-    apply_order(&mut s, ME, &Order::RunByHand { city: None });
+    apply_order(&mut s, ME, &Order::RunByHand { city: None }, &mut vec![]);
     let v = player_view(&s, ME).provinces;
     assert!(!v.offer && v.replacements == [rest[0]]);
     apply_order(
@@ -420,6 +451,7 @@ fn a_city_taken_in_war_keeps_its_place_until_peace() {
         &Order::RunByHand {
             city: Some(rest[0]),
         },
+        &mut vec![],
     );
     let own = &s.player(ME).provinces;
     assert!(own.hand_run.contains(&rest[0]) && own.of(rest[0]).is_none());
@@ -488,25 +520,6 @@ fn the_forge_is_asked_for_once() {
         item: FORGE,
     };
     assert_eq!(validate_orders(&s, ME, &[order]), Vec::new());
-}
-
-#[test]
-fn a_standard_game_has_no_provinces() {
-    let (mut s, ..) = empire(&[(5, 9)]);
-    s.setup.rule_experiments.provinces = false;
-    for p in &mut s.players {
-        p.provinces = Provinces::default();
-    }
-    let (s, _) = resolve_turn(&s, &BTreeMap::new());
-    assert!(s.players.iter().all(|p| p.provinces.is_empty()));
-    assert!(s.cities.values().all(|c| c.producing.is_none()));
-    let view = serde_json::to_value(player_view(&s, ME)).unwrap();
-    assert!(view.get("provinces").is_none());
-    let focus = Order::SetProvinceFocus {
-        province: 0,
-        focus: ProvinceFocus::Gold,
-    };
-    assert_eq!(validate_orders(&s, ME, &[focus]).len(), 1);
 }
 
 #[test]
@@ -621,5 +634,91 @@ fn a_governor_counts_an_upgrades_own_gain_only() {
         let from_nothing = crate::governor::building_gain(&s, &plain, total(&plain), upper);
         let first = total(&city) - total(&plain);
         assert_eq!(first + gain, from_nothing, "{upper:?}");
+    }
+}
+
+fn industrial(s: &mut GameState) {
+    s.player_mut(ME).techs = TechId::ALL
+        .into_iter()
+        .filter(|t| crate::eras::era_of_tech(*t) < FREE_CHOICE_ERA)
+        .collect();
+}
+
+#[test]
+fn from_the_industrial_era_the_first_five_may_join_provinces_and_return() {
+    let (mut s, hand, rest) = empire(&[(5, 9), (40, 20)]);
+    let give = |c: CityId| Order::JoinProvince { city: c };
+    let take = |c: CityId| Order::RunByHand { city: Some(c) };
+    assert!(!player_view(&s, ME).provinces.free_choice);
+    assert_eq!(validate_orders(&s, ME, &[give(hand[0])]).len(), 1);
+
+    industrial(&mut s);
+    let v = player_view(&s, ME);
+    assert!(v.provinces.free_choice);
+    let near = s.cities[&hand[0]].pos;
+    assert!(matches!(joins(&v, near), Some(Joins::Province { .. })));
+    // The empire is full, and a province city is not the player's to give.
+    assert_eq!(validate_orders(&s, ME, &[take(rest[1])]).len(), 1);
+    assert_eq!(validate_orders(&s, ME, &[give(rest[0])]).len(), 1);
+
+    // A project would never end, so it stops for the governor. Other work goes on.
+    let gold = ProductionItem::Project {
+        project: IndustryProject::Gold,
+    };
+    s.cities.get_mut(&hand[0]).unwrap().producing = Some(gold);
+    s.cities.get_mut(&hand[1]).unwrap().producing = Some(LIBRARY);
+    let (s, _) = play(&s, vec![give(hand[0]), give(hand[1])]);
+    let own = &s.player(ME).provinces;
+    assert_eq!(own.hand_run, hand[2..]);
+    assert_eq!(own.of(hand[0]).map(|p| p.id), own.of(rest[0]).map(|p| p.id));
+    assert!(s.cities[&hand[0]].governor_pick.is_some());
+    let kept = &s.cities[&hand[1]];
+    assert!(kept.producing == Some(LIBRARY) || kept.buildings.contains(&BuildingKind::Library));
+    // Nothing is offered and nothing drifts back.
+    assert!(!own.offer);
+    let (s, _) = play(&s, vec![]);
+    assert_eq!(s.player(ME).provinces.hand_run, hand[2..]);
+
+    // Any province city may take a free place, bordering or not.
+    let (s, _) = play(&s, vec![take(rest[1]), take(hand[0])]);
+    assert_eq!(s.player(ME).provinces.hand_run.len(), HAND_RUN_CITIES);
+    assert_eq!(validate_orders(&s, ME, &[take(hand[1])]).len(), 1);
+}
+
+#[test]
+fn every_city_may_be_given_away_and_one_taken_back() {
+    let mut s = world(Faction::Rome);
+    let hand: Vec<CityId> = (0..3)
+        .map(|i| add_city(&mut s, ME, (3 + 3 * i, 3), 4))
+        .collect();
+    reconcile(&mut s, &mut vec![]);
+    industrial(&mut s);
+    // With no province yet, the preview still names the one it would start.
+    let v = player_view(&s, ME);
+    let at = s.cities[&hand[0]].pos;
+    assert!(matches!(joins(&v, at), Some(Joins::NewProvince { .. })));
+    let give = hand.iter().map(|c| Order::JoinProvince { city: *c });
+    let (s, _) = play(&s, give.collect());
+    let own = &s.player(ME).provinces;
+    assert!(own.hand_run.is_empty() && own.provinces.len() == 1);
+    let back = Order::RunByHand {
+        city: Some(hand[1]),
+    };
+    let (s, _) = play(&s, vec![back]);
+    assert_eq!(s.player(ME).provinces.hand_run, [hand[1]]);
+}
+
+#[test]
+fn a_loss_is_offered_a_replacement_only_while_the_player_runs_all_five() {
+    for given in [false, true] {
+        let (mut s, hand, _) = empire(&[(3, 6)]);
+        industrial(&mut s);
+        if given {
+            let city = hand[4];
+            apply_order(&mut s, ME, &Order::JoinProvince { city }, &mut vec![]);
+        }
+        s.cities.remove(&hand[3]);
+        reconcile(&mut s, &mut vec![]);
+        assert_eq!(s.player(ME).provinces.offer, !given);
     }
 }

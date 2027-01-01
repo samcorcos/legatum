@@ -23,13 +23,11 @@ export function markRaidFilmSeen(campaign: string, seat: number): void {
 }
 
 /**
- * How long the film waits for the turn's combat playback on the map (the loot itself) to finish: 0 to play now,
- * Infinity while the playback is held. Measured on the playback clock, so a playback held for its sprite sheets (or
- * sped up) is waited for exactly.
+ * How long the film waits for the turn's combat playback on the map (the loot itself) to finish: 0 to play now.
+ * Measured on the playback clock, so a playback that is sped up is waited for exactly.
  */
 export function raidFilmWaitMs(anim: State['anim'], now: number): number {
   if (!anim?.plan) return 0;
-  if (anim.hold) return Infinity;
   const left = Math.max(anim.duration, anim.plan.total) - observerAnimElapsedMs(anim, now);
   return left / Math.max(0.25, anim.rate ?? 1);
 }
@@ -61,7 +59,6 @@ export function useRaidFilm(dismiss: () => void, onFilmDone?: () => void): {
   useEffect(() => {
     if (!src || phase !== 'waiting-combat') return;
     const wait = raidFilmWaitMs(anim, performance.now());
-    if (wait === Infinity) return;
     if (wait <= 0) { setPhase('playing'); return; }
     const timer = setTimeout(() => setPhase('playing'), wait);
     return () => clearTimeout(timer);

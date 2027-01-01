@@ -4,7 +4,7 @@
 // Injected visual fixtures only; not imported by the app.
 import { fromOffset, hexEq, neighbors, tileIndex } from '../hex';
 import type { Faction, Hex, UnitKind } from '../types';
-import { FixtureClient } from './fixtureEngine';
+import { FixtureClient, blankMap } from './fixtureEngine';
 import { createState, makeStandardSetup, spawnUnit } from './fixtureEngine';
 import { refreshVision } from './fixtureEngine';
 
@@ -14,7 +14,7 @@ function base(factions: [Faction, Faction]) {
   setup.players = setup.players.slice(0, 2).map((p, i) => ({ ...p, team: i, is_human: true, faction: factions[i] }));
   const s = createState(setup);
   s.units = []; s.cities = []; s.nextUnitId = 0; s.nextCityId = 0;
-  s.terrain.fill('Ocean'); s.ruin.fill(0); s.wonder = undefined; s.owner.fill(-1); s.tileCity.fill(-1);
+  blankMap(s, 'Ocean'); s.ruin.fill(0); s.wonder = undefined; s.owner.fill(-1); s.tileCity.fill(-1);
   s.resource?.fill(null);
   for (let row = 1; row <= 10; row++) for (let col = 1; col <= 18; col++) s.terrain[row * s.width + col] = 'Plains';
   for (const p of s.players) { p.explored.fill(1); p.gold = 500; }

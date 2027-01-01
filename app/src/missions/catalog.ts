@@ -2,7 +2,8 @@
 // (`crates/core/src/missions/trees`), which returns them all from `mission_trees()`; no mission's words are typed in
 // TypeScript. This is the only module that asks for them, once, and it knows where each mission's painting is.
 import { useEffect, useState } from 'react';
-import type { Faction, MissionDrop, MissionPrize } from '../types';
+import { RESOURCE_INFO } from '../resources';
+import type { Faction, MissionDemand, MissionDrop, MissionPrize } from '../types';
 import { loadedWasmModule, loadWasmModule } from '../wasmClient';
 
 /** What a mission hands over, by name, with its rule in a few words. */
@@ -104,8 +105,9 @@ export function droppedWords(name: string, why: MissionDrop | 'found', watching 
 export const payerWords = (name: string, why: MissionDrop, watching = false): string =>
   why === 'allied' ? `${name} is ${watching ? 'their' : 'your'} ally now` : droppedWords(name, why, watching);
 
-/** What a mission asks for at once when it asks for no resource (core `missions::demand::GOLD`). */
-export const DEMAND_GOLD = 100;
+/** What a mission asks a rival to pay: "4 Iron a turn", "5 Gold a turn", "100 Gold, or 5 Gold a turn" (the words of `report/event.rs::mission_line`). */
+export const askWords = ({ resource, gold, gold_per_turn: each }: Pick<MissionDemand, 'resource' | 'gold' | 'gold_per_turn'>): string =>
+  [gold && `${gold} Gold`, each && `${each} Gold a turn`, resource && `${resource.amount} ${RESOURCE_INFO[resource.resource].name} a turn`].filter(Boolean).join(', or ');
 
 /** What a completed mission really gave: its prize, or the Gold (for the Inca, Food) paid when that could not be handed over. */
 export function prizeGiven(text: MissionText | null, prize: MissionPrize | undefined): string | null {

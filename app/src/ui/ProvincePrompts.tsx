@@ -1,43 +1,40 @@
-// Provinces (Beta): the two questions a governor's land asks, in one card over the map that never blocks the turn:
-// whether to build a Forge (each asking city has its own Build and No), and which city takes an empty hand-run place.
-// The card waits for a full-screen moment. Its × puts it away until next turn.
+// Provinces: after you lose a city you ran, which province city takes its place, in a card over the map that never
+// blocks the turn. It waits for a full-screen moment and for the governors' questions, which are stops in the turn's
+// queue (`governorAsk.ts`). Its × puts it away until next turn.
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useCelebration } from '../celebrate/MomentLane';
 import { heldMoment } from '../celebrate/moments';
 import { cityRows, replacementRows } from '../citiesOverview';
-import { itemName, sameItem } from '../data';
 import { feel } from '../feel';
+import { newForgeAsks, openForgeAsk } from '../governorAsk';
 import { answerDecision } from '../notice';
-import { counted } from '../plural';
-import { beforeRunByHand, FORGE, forgeAnswer, runByHandAnswer, withForge, withRunByHand } from '../provinces';
+import { runByHandAnswer, withRunByHand } from '../provinces';
 import { isReadOnlyObserver, useGame } from '../store';
-import type { CityId, CityView, PlayerView } from '../types';
+import type { PlayerView } from '../types';
 import { Icon } from './bits';
-import { itemCosts } from '../resources';
-import { costText } from '../stockpile';
-import { liveResourceBlocker, pendingSpend } from './productionPurchases';
 import { ReplacementChoice } from './ProvinceControls';
 
 export function ProvincePrompts() {
   const view = useGame((s) => (s.views ? s.views[s.seat] ?? null : null));
   const readOnly = useGame(isReadOnlyObserver);
-  if (!view?.provinces || view.finished || readOnly) return null;
-  return <Prompts key={`${view.me}:${view.turn}`} view={view} />;
+  if (!view?.provinces?.offer || view.finished || readOnly) return null;
+  return <Offer key={`${view.me}:${view.turn}`} view={view} />;
 }
 
-function Prompts({ view }: { view: PlayerView }) {
+function Offer({ view }: { view: PlayerView }) {
   const orders = useGame((s) => s.orders[s.seat]) ?? [];
   const errors = useGame((s) => s.errors[s.seat]) ?? [];
   const busy = useGame((s) => !!s.busy);
+  const asked = useGame((s) => s.forgeAsked);
+  const selection = useGame((s) => s.selection);
   const { active, holding } = useCelebration();
   const [closed, setClosed] = useState(false);
-  const asking = useMemo(() => view.cities.filter((c) => c.owner === view.me && c.detail?.asks_forge), [view]);
-  const forges = asking.some((c) => forgeAnswer(c, orders) === null);
-  // One question at a time: the place on offer waits for the Forges.
-  const offer = !forges && !!view.provinces?.offer && runByHandAnswer(orders) === undefined;
-  const shown = !closed && !busy && !holding && !heldMoment(active) && (forges || offer);
+  // One question at a time.
+  const asking = newForgeAsks(view, orders, errors, asked).length > 0 || !!openForgeAsk(view, orders, errors, selection);
+  const shown = !closed && !busy && !holding && !heldMoment(active) && !asking && runByHandAnswer(orders) === undefined;
+  const rows = useMemo(() => replacementRows(view, cityRows(view, orders)), [view, orders]);
   const card = useRef<HTMLElement>(null);
-  // The card stays still while its buttons are in use: the line about the last answer goes under it (ProvinceControls.css).
+  // The line about the last answer goes under the card (ProvinceControls.css).
   useLayoutEffect(() => {
     const el = card.current, game = el?.closest<HTMLElement>('.game');
     if (!el || !game) return;
@@ -46,43 +43,11 @@ function Prompts({ view }: { view: PlayerView }) {
     return () => observer.disconnect();
   }, [shown]);
   if (!shown) return null;
-  const answer = (city: CityView, text: string, build: boolean) => {
-    answerDecision(text, (list) => (build ? withForge(list, city) : beforeRunByHand(list, { type: 'DeclineForge', city: city.id })), undefined, 'commit');
-  };
-  const spend = forges ? pendingSpend(view, orders, errors) : null;
-  const forge = itemName(FORGE, view.players.find((p) => p.id === view.me)?.faction);
-  const nameOf = (id: CityId) => view.provinces!.provinces.find((p) => p.cities.includes(id))?.name;
-  return <section ref={card} className="pv-prompts paper-grain" role="region" aria-label="Your provinces ask" data-testid="province-prompts" data-tip-avoid>
+  return <section ref={card} className="pv-prompts paper-grain" role="region" aria-label="Run another city yourself?" data-testid="run-by-hand-offer" data-tip-avoid>
     <button type="button" className="icon-btn pv-prompts-x" aria-label="Close until next turn" onClick={() => { feel.select(); setClosed(true); }}><Icon name="ui-cross" size={12} /></button>
-    {forges && <div data-testid="forge-asks">
-      <h3>{asking.length === 1 ? `Build a ${forge}?` : `Build ${counted(asking.length, forge)}?`}</h3>
-      <p className="pv-note">Each costs {costText(itemCosts(view, FORGE))}, so the governor asks you first.</p>
-      {/* An answered city keeps its place, so no button moves under the pointer. */}
-      <ul className="pv-asks">{asking.map((city) => {
-        const given = forgeAnswer(city, orders);
-        const option = city.detail!.options.find((o) => sameItem(o.item, FORGE));
-        const blocked = given || !option ? null : liveResourceBlocker(view, city, option, spend!);
-        return <li key={city.id} data-testid="forge-ask" data-city={city.id}>
-          <span className="pv-ask-city"><b>{city.name}</b> <small>{nameOf(city.id)}{option ? ` · ${counted(option.turns, 'turn')}` : ''}</small>
-            {blocked && <small className="pv-ask-why">{blocked}</small>}</span>
-          {given ? <span className="pv-ask-given" role="status">{given === 'build' ? <><Icon name="ui-check" size={13} /> Building it</> : 'Not here'}</span> : <>
-            <button type="button" className="btn" disabled={!!blocked || !option} aria-label={`Build a ${forge} in ${city.name}`} onClick={() => answer(city, `${city.name} builds a ${forge}.`, true)}>Build</button>
-            <button type="button" className="btn" aria-label={`No ${forge} in ${city.name}`} onClick={() => answer(city, `No ${forge} in ${city.name}. You can still build one there yourself.`, false)}>No</button>
-          </>}
-        </li>;
-      })}</ul>
-    </div>}
-    {offer && <div data-testid="run-by-hand-offer">
-      <h3>Run another city yourself?</h3>
-      <p className="pv-note">You lost a city you ran. Choose one to take its place.</p>
-      <Replacements view={view} />
-      <button type="button" className="btn" onClick={() => answerDecision('Governors keep these cities. You can still choose one on the Cities screen.', (list) => withRunByHand(list, null), undefined, 'commit')}>No, leave them to governors</button>
-    </div>}
+    <h3>Run another city yourself?</h3>
+    <p className="pv-note">You lost a city you ran. Choose one to take its place.</p>
+    <ReplacementChoice view={view} rows={rows} orders={orders} disabled={false} />
+    <button type="button" className="btn" onClick={() => answerDecision(`Governors keep these cities. You can still choose one ${view.provinces?.free_choice ? 'in its city panel' : 'on the Cities screen'}.`, (list) => withRunByHand(list, null), undefined, 'commit')}>No, leave them to governors</button>
   </section>;
-}
-
-function Replacements({ view }: { view: PlayerView }) {
-  const orders = useGame((s) => s.orders[s.seat]) ?? [];
-  const rows = useMemo(() => replacementRows(view, cityRows(view, orders)), [view, orders]);
-  return <ReplacementChoice view={view} rows={rows} orders={orders} disabled={false} />;
 }

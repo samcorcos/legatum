@@ -160,19 +160,21 @@ for (const size of SIZES as readonly Size[]) test.describe(`the advisor is a per
     // One card, in one form: not a plain card that turns into the bubble.
     expect(await frames()).toEqual({ label: 0, tail: 0, card: 30, forms: [expect.any(String)] });
   });
-  test('his bubble makes way for a battle forecast', async ({ page }) => {
+  test('his words make way for a battle forecast', async ({ page }) => {
     const { fixture, open: rival } = assaultFixture();
     await openGame(page, coreFixture(fixture), { turn: 2, timeout: 60_000, hints: true, seenHints: ['welcome', 'report', 'howToWin'] });
     await selectThing(page, 'unit', rival.first);
     await centred(page, rival.first);
     const card = page.getByTestId('advisor'), forecast = page.locator('.forecast');
     await expect(card).toBeVisible();
-    await expect(card).toHaveClass(/beside/);
+    // At 1000x600 his bubble has no room, so his words are an ordinary card, standing where he would (#4780).
+    if (size.width > 1000) await expect(card).toHaveClass(/beside/);
     await aim(page, rival.pos, forecast);
     await expect(card).toBeHidden();
     await expect(page.locator('.advisor-tail')).toBeHidden();
     await expect(page.getByTestId('advisor-ring')).toBeHidden();
-    await expect(page.getByTestId('advisor-figure')).toBeVisible();
+    // In that ordinary card's place, nothing of him is behind the forecast.
+    if (size.width > 1000) await expect(page.getByTestId('advisor-figure')).toBeVisible();
     await shot(page, size, '04-forecast');
     await parkMouse(page);
     await expect(forecast).toHaveCount(0);

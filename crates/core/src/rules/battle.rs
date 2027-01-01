@@ -282,7 +282,8 @@ struct Member {
 /// `floor(direct × share / B)` (`combat::carried_share`; its defence on the city's terrain,
 /// class bonuses, no fortification for a supporter). Overkill on a defender is wasted; later
 /// hits are shared among those still alive. With no supporters this is the city-to-garrison
-/// overflow of 2026-10-04 unchanged. Planned from the stage snapshot.
+/// overflow of 2026-10-04 unchanged. A garrison meeting the enemy coming in (they attack each other)
+/// fights alone: nobody shares that fight's damage. Planned from the stage snapshot.
 pub fn carried_damage(
     state: &GameState,
     fights: &[Fight],
@@ -362,6 +363,10 @@ pub fn carried_damage(
             }
         }
         for (index, f) in fights.iter().enumerate() {
+            // A garrison and the enemy coming in that attack each other fight alone.
+            if f.kind == FightKind::Meeting {
+                continue;
+            }
             let at_front = match f.target {
                 Target::City(c) if c == id => !front_is_garrison,
                 Target::Unit(u) if garrison == Some(u) => front_is_garrison,
@@ -1665,9 +1670,6 @@ pub fn capture_city(
     c.razing = false;
     c.governor_pick = None;
     c.forge_declined = false;
-    c.build_automation = None;
-    c.last_auto_pick = None;
-    c.auto_queued = None;
     // A captured city loses half its population (rounded down, never below 1); one coming home
     // to its founder keeps it all, and only the first capture in a War costs it.
     if c.founder != captor && !occupied_before && !spared {

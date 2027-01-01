@@ -819,6 +819,10 @@ pub struct ProductionOption {
     pub buy_quote: Option<economy::BuyQuote>,
     /// Income with this item's automatic tile priorities, at the current population.
     pub yields: CityYields,
+    /// What this building changes in a city that loses yields to corruption. Full views only; None
+    /// for other items and everywhere else, where the listed yields stand.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gain: Option<economy::BuildingGain>,
     /// Turns at this item's production rate, including transferable stored progress and purchases of
     /// this item. Assumes sufficient population and space to spawn a completed unit.
     /// -1 during resistance or when more production is needed and none accumulates.
@@ -927,6 +931,14 @@ fn taken_on(state: &GameState, c: &City, turn: u32) -> bool {
     })
 }
 
+/// A governor's build at normal speed (`CityDetail::normal_speed`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NormalSpeed {
+    pub yields: CityYields,
+    /// Turns to finish; None for a project or with no output.
+    pub turns: Option<i32>,
+}
+
 /// Full detail, only for this player's own cities.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CityDetail {
@@ -951,6 +963,10 @@ pub struct CityDetail {
     pub yields: CityYields,
     #[serde(default)]
     pub idle_yields: Option<CityYields>,
+    /// What corruption takes from this Indian city. Full views only; None close to the
+    /// capital, where it takes nothing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub corruption: Option<economy::CityCorruption>,
     pub food_stored: i32,
     pub growth_threshold: i32,
     #[serde(default)]
@@ -960,12 +976,6 @@ pub struct CityDetail {
     pub producing: Option<ProductionItem>,
     #[serde(default)]
     pub production_queue: Vec<ProductionItem>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub build_automation: Option<crate::types::CityBuildFocus>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub last_auto_pick: Option<ProductionItem>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub auto_queued: Option<ProductionItem>,
     pub production_stored: i32,
     pub production_cost: Option<i32>,
     pub turns_to_complete: Option<i32>,
@@ -1071,6 +1081,10 @@ pub struct CityDetail {
     /// Provinces: the governor picked the active build, so it is built with the boost.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub governed: bool,
+    /// Provinces: the active build without the governor's boost, for a player or a mission that
+    /// takes it over. Only in a person's full view of a `governed` city.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub normal_speed: Option<NormalSpeed>,
     /// Provinces: what the governor builds after the active item if nobody orders anything. Only
     /// in a person's own full view.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1625,9 +1639,14 @@ pub struct TechOption {
     pub income_change: Vec<economy::YieldSource>,
     #[serde(default)]
     pub effects: crate::research::TechEffects,
-    /// Other living empires that know it (its diffusion discount). The AI reads this.
+    /// Other living empires that know it: a public count, whatever the roads.
     #[serde(default)]
     pub known_by: i32,
+    /// The empires whose knowledge makes it cheaper: they know it, and an open trade road joins
+    /// them to this one (`economy::tech_teachers`). All of them are met. Empty for a technology this
+    /// player knows or skips, whose `cost` then takes no discount either.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cheaper_from: Vec<PlayerId>,
 }
 
 /// One queued technology's arrival forecast (`ResearchView::schedule`).
@@ -1778,7 +1797,7 @@ pub struct PlayerView {
     /// Only this player's failed founding locations; no enemy city or rejection reason.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub failed_city_sites: BTreeSet<Hex>,
-    /// Provinces (Beta): the viewer's own hand-run cities and provinces.
+    /// The viewer's own hand-run cities and provinces.
     #[serde(
         default,
         skip_serializing_if = "crate::provinces::ProvincesView::is_empty"
@@ -1971,25 +1990,19 @@ impl PlayerView {
         )
     }
 
-    /// The team that would waive an Alliance's upkeep between `a` and `b` this turn, from public
-    /// information: a team either side is at War with that is alive and on a victory hold or
-    /// within `scoring::NEAR_VICTORY_VP` of its target. Mirrors `diplomacy::upkeep_waived_by`.
-    pub fn alliance_upkeep_waived_by(&self, a: TeamId, b: TeamId) -> Option<TeamId> {
-        self.standings
-            .iter()
-            .map(|s| (s.team, s))
-            .find_map(|(t, s)| {
-                (t != a
-                    && t != b
-                    && (self.teams_at_war(a, t) || self.teams_at_war(b, t))
-                    && self
-                        .players
-                        .iter()
-                        .any(|p| p.alive && s.members.contains(&p.id))
-                    && (s.victory_hold.is_some()
-                        || s.vp.saturating_add(crate::scoring::NEAR_VICTORY_VP) >= s.target))
-                    .then_some(t)
-            })
+    /// Whether an Alliance between our team and `partner` would cost no upkeep this turn, because either is at
+    /// War with a team close to winning. Mirrors `diplomacy::upkeep_waived_by`. An enemy we have not met is no
+    /// War in this view, so the engine says only that there is one (`DiplomacyView::upkeep_waivers`).
+    pub fn alliance_upkeep_waived(&self, partner: TeamId) -> bool {
+        let known = self.standings.iter().any(|s| {
+            s.team != self.team
+                && s.team != partner
+                && (self.teams_at_war(self.team, s.team) || self.teams_at_war(partner, s.team))
+                && (self.players.iter()).any(|p| p.alive && s.members.contains(&p.id))
+                && (s.victory_hold.is_some()
+                    || s.vp.saturating_add(crate::scoring::NEAR_VICTORY_VP) >= s.target)
+        });
+        known || self.diplomacy.upkeep_waivers.contains(&(partner, None))
     }
 
     #[inline(always)]
@@ -2919,6 +2932,8 @@ pub struct PublicView {
     player_incomes: Arc<Vec<Option<economy::PlayerIncome>>>,
     /// Map wonders computed once in `public_view` and reused by `ViewCache::begin_with_wonders`.
     wonders: Arc<Vec<(usize, Hex, crate::wonders::Wonder)>>,
+    /// Who is joined to whom by an open trade road, worked out once for every seat.
+    trade_roads: Arc<std::sync::OnceLock<crate::roads::TradeRoads>>,
     /// Per-city territory hexes gathered in one map pass and shared across all seats.
     city_territories: Arc<std::sync::OnceLock<crate::flat_map::FlatMap<CityId, Vec<Hex>>>>,
     /// Pre-sorted `(Hex, tile_idx)` tiles within the standard city gap of any city, shared across
@@ -3049,6 +3064,7 @@ pub fn public_view(state: &GameState) -> PublicView {
                 .map(|(i, w)| (i, state.map.hex_at(i), w))
                 .collect(),
         ),
+        trade_roads: Default::default(),
         city_territories: Default::default(),
         default_gap_tiles: Default::default(),
     }
@@ -3114,6 +3130,7 @@ pub fn tactical_public_view(state: &GameState) -> PublicView {
         diplomacy_shared: Default::default(),
         player_incomes: Default::default(),
         wonders: Default::default(),
+        trade_roads: Default::default(),
         city_territories: Default::default(),
         default_gap_tiles: Default::default(),
     }
@@ -3146,15 +3163,13 @@ fn tactical_city_detail(state: &GameState, c: &City) -> CityDetail {
         raze_blocker: None,
         yields: economy::CityYields::empty(),
         idle_yields: None,
+        corruption: None,
         food_stored: c.food_stored,
         growth_threshold: data::growth_threshold(c.population),
         growth_breakdown: Breakdown::default(),
         turns_to_grow: None,
         producing: c.producing,
         production_queue: Vec::new(),
-        build_automation: c.build_automation,
-        last_auto_pick: c.last_auto_pick,
-        auto_queued: c.auto_queued,
         production_stored: c.production_stored,
         production_cost: None,
         turns_to_complete: None,
@@ -3187,6 +3202,7 @@ fn tactical_city_detail(state: &GameState, c: &City) -> CityDetail {
         colony: state.overseas(c.pos) && !crate::limited_wars::is_occupied(state, c),
         province: crate::provinces::province_of(state, c).map(|p| p.id),
         governed: crate::provinces::boosted(c, c.producing),
+        normal_speed: None,
         governor_next: None,
         asks_forge: false,
     }
@@ -3247,8 +3263,7 @@ pub enum ViewDetail {
     ///   and `SiegeOffer::blocker`): set
     ///   exactly when a full view sets them, but empty, so nothing is formatted;
     /// - `CityDetail::next_claim`, `CityDetail::buyable_tiles`, and `buy_tile_blocker` (the AI
-    ///   never buys tiles; `economic_automation::choose` reads `next_claim`, which runs only on
-    ///   `Full` human views);
+    ///   never buys tiles);
     /// - `PlayerView::history`.
     ///
     /// Adding a field to this list needs proof that no brain reads it (`legatum_ai`, the
@@ -3836,6 +3851,7 @@ fn build_player_view(
         wonders: _,
         city_territories: _,
         default_gap_tiles: _,
+        trade_roads: _,
     } = public.clone();
     let science = income.science.total;
     let economy = EconomyView {
@@ -3866,29 +3882,48 @@ fn build_player_view(
     } else {
         player.researching
     };
+    // Prices follow the true roads of the state the turn starts from. The map-only views carry none.
+    let no_roads = crate::roads::TradeRoads::default();
+    let trade_roads = if lightweight {
+        &no_roads
+    } else {
+        (public.trade_roads).get_or_init(|| crate::roads::TradeRoads::of(given))
+    };
+    let skipped: Vec<TechId> =
+        crate::data::skipped_techs(state.setup.rule_experiments, player.faction).collect();
+    // A technology this player has or skips has no price to pay: naming who would make it cheaper
+    // would only tell what others learn and when a road closes. It keeps its undiscounted price.
+    let teachers_of = |tech: TechId| {
+        if player.techs.contains(&tech) || skipped.contains(&tech) {
+            Vec::new()
+        } else {
+            economy::tech_teachers(state, trade_roads, me, tech)
+        }
+    };
     let current_cost = again.or_else(|| {
         let t = player.researching?;
-        let known_by = economy::tech_known_by(state, me, t);
+        let teachers = teachers_of(t).len() as i32;
         Some(economy::tech_cost_total(
             state,
             me,
             t,
-            known_by,
+            teachers,
             has_education,
             extra_cities,
         ))
     });
     let option = |tech: TechId| {
-        let known_by = economy::tech_known_by(state, me, tech);
+        let cheaper_from = teachers_of(tech);
+        let teachers = cheaper_from.len() as i32;
         let cost = if full {
-            economy::tech_cost(state, me, tech)
+            economy::tech_cost_from(state, me, tech, teachers)
         } else {
             Breakdown {
                 total: economy::tech_cost_total(
                     state,
                     me,
                     tech,
-                    known_by,
+                    teachers,
                     has_education,
                     extra_cities,
                 ),
@@ -3897,7 +3932,8 @@ fn build_player_view(
         };
         TechOption {
             tech,
-            known_by,
+            known_by: economy::tech_known_by(state, me, tech),
+            cheaper_from,
             turns: turns_needed(cost.total - stored, science),
             cost,
             era: crate::eras::era_of_tech(tech),
@@ -3931,12 +3967,14 @@ fn build_player_view(
     } else {
         player.research_queue.clone()
     };
+    let catalog: Vec<TechOption> = TechId::ALL.into_iter().map(option).collect();
     let mut schedule = Vec::new();
     if full {
         let mut cumulative = 0;
         let mut previous: Option<i32> = None;
         for tech in &queue {
-            let cost = again.unwrap_or_else(|| economy::tech_cost(state, me, *tech).total);
+            let listed = catalog.iter().find(|o| o.tech == *tech);
+            let cost = again.unwrap_or_else(|| listed.map_or(0, |o| o.cost.total));
             cumulative += cost;
             // The engine completes one technology per turn, so each arrives at least a turn after
             // the one before it however much Science is stored.
@@ -3952,10 +3990,7 @@ fn build_player_view(
         }
     }
     let era = crate::eras::current_era(&player.techs);
-    let skipped: Vec<TechId> =
-        crate::data::skipped_techs(state.setup.rule_experiments, player.faction).collect();
     let era_techs = || crate::eras::era_techs(era).filter(|t| !skipped.contains(t));
-    let catalog: Vec<TechOption> = TechId::ALL.into_iter().map(option).collect();
     let available: Vec<TechOption> = catalog.iter().filter(|t| t.researchable).cloned().collect();
     let research = ResearchView {
         ocean_open: state.can_cross_ocean(me),
@@ -4599,7 +4634,6 @@ fn city_detail(
     let full = detail == ViewDetail::Full;
     let mut cached = cache.take(state, c);
     let base = cached.base(state, c, full);
-    cache.put(c.id, cached);
     // In decision views (`!full`), `city_yields_for_item` has no per-item label strings and
     // depends on `item` only through: None, Project variant (4), or non-Project auto_focus (3).
     // Only `CityDetail::yields.worked` is read by AI; cached preview slots omit `worked` when
@@ -4622,6 +4656,15 @@ fn city_detail(
     };
     let mut yields =
         economy::city_yields_for_item_with_export(state, c, c.producing, &base, full, corridor_out);
+    let pays = c.resistance == 0 && !crate::limited_wars::is_occupied(state, c);
+    let corrupt = (full && pays)
+        .then(|| {
+            let inputs = || (cached.wonders(state), cached.squatted().to_vec());
+            let shares = road_food.shares;
+            economy::CorruptCity::new(state, c, inputs, corridor_out, &yields, shares)
+        })
+        .flatten();
+    cache.put(c.id, cached);
     let apply_food = |y: &mut economy::CityYields, item: Option<ProductionItem>| {
         // A switch away from Grow must not turn imports into build progress.
         if item.is_some_and(|i| {
@@ -4695,7 +4738,7 @@ fn city_detail(
     } else {
         0
     };
-    let production_turns = |remaining| {
+    let turns_at = |surplus: i32, production: i32, remaining| {
         if c.resistance > 0 {
             None
         } else {
@@ -4711,6 +4754,28 @@ fn city_detail(
             turns_needed(remaining, rate)
         }
     };
+    let production_turns = |remaining| turns_at(surplus, production, remaining);
+    let normal_speed = (full && crate::provinces::boosted(c, c.producing)).then(|| {
+        let mut plain = c.clone();
+        plain.governor_pick = None;
+        let mut yields = economy::city_yields_for_item_with_export(
+            state,
+            &plain,
+            c.producing,
+            &base,
+            full,
+            corridor_out,
+        );
+        apply_food(&mut yields, c.producing);
+        let turns = production_cost.and_then(|cost| {
+            turns_at(
+                yields.total.food - FOOD_PER_POP * c.population,
+                yields.total.production,
+                cost - c.production_stored,
+            )
+        });
+        NormalSpeed { yields, turns }
+    });
     // Items whose only missing requirement is population: they could continue at their
     // minimum size (a Settler's population gate also applies while it is built).
     let population_unlocks: Vec<PopulationUnlock> = if full {
@@ -4860,6 +4925,12 @@ fn city_detail(
                 turns_needed(cost - stored, rate).unwrap_or(-1)
             },
             yields: preview,
+            gain: match item {
+                ProductionItem::Building { building } => {
+                    corrupt.as_ref().map(|city| city.building(building))
+                }
+                _ => None,
+            },
             supply_need,
             supply_needs,
             no_room: !buy_cache.has_spawn_room(state, c, item),
@@ -5037,6 +5108,7 @@ fn city_detail(
             .then(|| crate::rules::cities::raze_blocker(state, c.owner, c.id))
             .flatten(),
         idle_yields,
+        corruption: corrupt.map(|city| city.corruption),
         food_stored: c.food_stored,
         growth_threshold,
         growth_breakdown,
@@ -5058,9 +5130,6 @@ fn city_detail(
         },
         producing: c.producing,
         production_queue: c.production_queue.clone(),
-        build_automation: c.build_automation,
-        last_auto_pick: c.last_auto_pick,
-        auto_queued: c.auto_queued,
         production_stored: c.production_stored,
         production_cost,
         turns_to_complete: production_cost
@@ -5150,6 +5219,7 @@ fn city_detail(
         colony: state.overseas(c.pos) && !crate::limited_wars::is_occupied(state, c),
         province: crate::provinces::province_of(state, c).map(|p| p.id),
         governed: crate::provinces::boosted(c, c.producing),
+        normal_speed,
         governor_next: crate::provinces::province_of(state, c)
             .filter(|_| state.player(c.owner).is_human)
             .and_then(|p| crate::governor::choose(state, c, p.focus, c.producing)),
@@ -6061,7 +6131,7 @@ pub(crate) mod tests {
             );
             assert_eq!(player_view(&s, P0).research.turns_left, Some(1));
             crate::rules::cities::process_cities(&mut s, &mut Vec::new());
-            crate::rules::cities::process_research(&mut s, &mut Vec::new());
+            crate::rules::test_support::process_research(&mut s, &mut Vec::new());
             assert!(s.player(P0).techs.contains(&TechId::Irrigation));
             assert_eq!(s.player(P0).science_stored, stored - irrigation);
         }
@@ -6225,9 +6295,8 @@ pub(crate) mod tests {
 
         let r = &v.research;
         assert_eq!(r.current, Some(TechId::Irrigation));
-        // Base cost, -10% because one other empire knows it.
-        let irrigation =
-            data::tech_stats(s.setup.rule_experiments, TechId::Irrigation).cost * 90 / 100;
+        // The listed cost: another empire knows it, but no road joins you.
+        let irrigation = data::tech_stats(s.setup.rule_experiments, TechId::Irrigation).cost;
         assert_eq!(r.cost, Some(irrigation));
         assert_eq!(r.turns_left, Some((irrigation - 5 + 2) / 3));
         assert!(

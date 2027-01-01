@@ -9,7 +9,7 @@ import type { Event, Hex, Order } from '../types';
 import { distance, fromOffset, neighbors } from '../hex';
 import { WasmClient } from '../wasmClient';
 import { coreFixture } from '../test/coreFixture';
-import { spawnUnit } from './fixtureEngine';
+import { spawnUnit, blankMap } from './fixtureEngine';
 import { idxOf, refreshVision } from './fixtureEngine';
 import type { MCity, MState } from './fixtureState';
 import { swissWarFixture } from './swissWarFixture';
@@ -113,7 +113,7 @@ describe.skipIf(!available)('city strike core behavior', () => {
 
   it('a Settler escapes a pursuing Scout through the city firing ring, but is captured if held', () => {
     const s = fixture(), start = { q: 7, r: 8 }, escape = { q: 9, r: 8 };
-    s.terrain.fill('Mountains');
+    blankMap(s, 'Mountains');
     for (let q = 5; q <= 10; q++) s.terrain[idxOf(s, { q, r: 8 })] = 'Grassland';
     addCity(s, 1, { q: 10, r: 8 });
     const settler = unit(s, 0, 'Settler', start), scout = unit(s, 1, 'Scout', { q: 5, r: 8 });

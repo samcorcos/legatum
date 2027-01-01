@@ -6,7 +6,6 @@ import { FixtureClient } from '../test/fixtureEngine';
 import { turnFlowFixture } from '../test/turnFlowFixture';
 import { useGame } from '../store';
 import { CityPanel } from './CityPanel';
-import { loadWasmModule } from '../wasmClient';
 import { CityList } from './CityList';
 import type { Order } from '../types';
 
@@ -33,24 +32,6 @@ function choose(detail = 0, shiftKey = false) {
   const button = host.querySelector<HTMLButtonElement>('button.prod')!;
   act(() => { button.focus(); button.dispatchEvent(new MouseEvent('click', { bubbles: true, detail, shiftKey })); });
 }
-
-it('toggles economic automation without replacing the current production order', async () => {
-  await loadWasmModule();
-  const toggle = host.querySelector<HTMLButtonElement>('button[aria-label^="Automate "]')!;
-  act(() => toggle.click());
-  expect(toggle.getAttribute('aria-pressed')).toBe('true');
-  expect(host.querySelector('select[aria-label^="Automate "]')).toBeNull();
-  expect(useGame.getState().orders[0]).toContainEqual({ type: 'SetCityAutomation', city: useGame.getState().views![0].cities[0].id, focus: 'Economy' });
-  expect(useGame.getState().orders[0].some((o) => o.type === 'SetProduction' || o.type === 'SetProductionQueue')).toBe(false);
-  // An idle city has no queue: the heading names the focus, and no reason line repeats it.
-  expect(host.textContent).not.toContain('Your queue goes first');
-  // An automated idle city is not asking for a choice: the heading names its next pick (the reason is its hover), no
-  // separate note line takes room from the choices, and the control stays beside the gold line, in view.
-  const title = host.querySelector('.cp-choose-title')!;
-  expect(title.textContent).toMatch(/^Automate: .+ next$|^Automate picks at Ready$/);
-  expect(host.querySelector('.cp-auto-note')).toBeNull();
-  expect(host.querySelector('.cp-automation-inline button[aria-label^="Automate "]')).not.toBeNull();
-});
 
 for (const [input, detail] of [['keyboard', 0], ['mouse', 1]] as const) {
   it(`${input} production advances to research and restores map focus for closing the dialog`, () => {

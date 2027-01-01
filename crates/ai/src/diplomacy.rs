@@ -705,7 +705,7 @@ pub struct TreatyCost {
 
 /// Turn an Alliance's upkeep into a score penalty for `v.me`. An Alliance with `partner` costs
 /// nothing while the waiver applies (either side at War with a team close to winning,
-/// `PlayerView::alliance_upkeep_waived_by`), so it is priced at what it really costs now.
+/// `PlayerView::alliance_upkeep_waived`), so it is priced at what it really costs now.
 pub fn treaty_cost(v: &PlayerView, kind: TreatyKind, partner: TeamId) -> TreatyCost {
     let upkeep = treaty_upkeep(v, kind, partner);
     let treasury = v.economy.gold;
@@ -739,7 +739,7 @@ pub fn treaty_upkeep(v: &PlayerView, kind: TreatyKind, partner: TeamId) -> i32 {
     }) {
         return 0;
     }
-    if kind == TreatyKind::Alliance && v.alliance_upkeep_waived_by(v.team, partner).is_some() {
+    if kind == TreatyKind::Alliance && v.alliance_upkeep_waived(partner) {
         return 0;
     }
     v.treaty_upkeep(kind, partner)
@@ -864,7 +864,7 @@ fn coalition_target(view: &PlayerView) -> Option<TeamId> {
     legatum_core::diplomacy::coalition::target_view(view)
 }
 
-fn progress(v: &PlayerView, team: TeamId) -> u32 {
+pub(crate) fn progress(v: &PlayerView, team: TeamId) -> u32 {
     v.standings
         .iter()
         .find(|s| s.team == team)
@@ -1006,6 +1006,31 @@ impl Planner<'_> {
             .collect()
     }
 
+    /// The teams that `declare`, one `DeclareWar` of ours, puts at War with us before this turn's
+    /// gifts: the target and the allies core's preview says it draws in. See `war_before_gifts`.
+    pub(crate) fn wars_started_now(&self, declare: &Order) -> Vec<TeamId> {
+        let v = self.view();
+        let Order::DeclareWar { against, .. } = *declare else {
+            return Vec::new();
+        };
+        match v.diplomacy.actions.iter().find(|a| a.order == *declare) {
+            None => vec![against],
+            Some(a) if a.blocked_reason.is_none() && a.effective_turn == v.turn => a
+                .new_wars
+                .iter()
+                .filter_map(|w| {
+                    if w.enemy == v.team {
+                        Some(w.team)
+                    } else {
+                        (w.team == v.team).then_some(w.enemy)
+                    }
+                })
+                .chain([against])
+                .collect(),
+            Some(_) => Vec::new(),
+        }
+    }
+
     /// Teams our own `DeclareWar` orders (queued, or in `decisions`) put at War with us before
     /// core resolves this turn's gifts. Core's legal preview (`diplomacy.actions`) says when
     /// each declaration takes effect: a surprise war starts this turn, before `GiveGold`, and
@@ -1025,25 +1050,7 @@ impl Planner<'_> {
             {
                 continue;
             }
-            let Order::DeclareWar { against, .. } = *o else {
-                continue;
-            };
-            match v.diplomacy.actions.iter().find(|a| a.order == *o) {
-                None => {
-                    teams.insert(against);
-                }
-                Some(a) if a.blocked_reason.is_none() && a.effective_turn == v.turn => {
-                    teams.insert(against);
-                    for w in &a.new_wars {
-                        if w.enemy == v.team {
-                            teams.insert(w.team);
-                        } else if w.team == v.team {
-                            teams.insert(w.enemy);
-                        }
-                    }
-                }
-                Some(_) => {}
-            }
+            teams.extend(self.wars_started_now(o));
         }
         teams.into_iter().collect()
     }
@@ -1374,6 +1381,53 @@ impl Planner<'_> {
         })
     }
 
+    /// Whether a city of ours is failing (at <= 50% HP, or a Byzantine capital's walls at <= 60%)
+    /// with a combat unit of `enemy` in mutual native sight of it (distance <= 1, or within
+    /// `UNIT_SIGHT` with two-way terrain LOS). Both sides see the damage and the attacker, so an
+    /// answer may turn on this without telling `enemy` about our hidden units or defenders.
+    pub(crate) fn city_in_seen_danger(&self, enemy: TeamId) -> bool {
+        let v = self.view();
+        v.cities.iter().any(|c| {
+            !c.owner.is_barbarian()
+                && v.team_of(c.owner) == v.team
+                && c.occupied_from.is_none()
+                && {
+                    let low_hp = c.hp * 2 <= c.max_hp;
+                    let byz_walls = v.faction_of(c.owner) == legatum_core::Faction::Byzantium
+                        && !v
+                            .rule_experiments
+                            .rule_off(legatum_core::experiments::FactionRule::ByzantiumCollapse)
+                        && c.is_capital
+                        && c.walls_max_hp > 0
+                        && c.walls_hp * 5 <= c.walls_max_hp * 3
+                        && v.players
+                            .iter()
+                            .any(|p| p.id == c.owner && p.alive && p.cities >= 2);
+                    low_hp || byz_walls
+                }
+                && v.units.iter().any(|u| {
+                    if u.owner.is_barbarian()
+                        || !u.military
+                        || u.kind == UnitKind::Scout
+                        || legatum_core::data::is_aircraft(u.kind)
+                        || v.team_of(u.owner) != enemy
+                        || !v.tile(u.pos).is_some_and(|t| t.visible)
+                    {
+                        return false;
+                    }
+                    let dist = u.pos.distance(c.pos);
+                    dist <= 1
+                        || (dist <= legatum_core::data::UNIT_SIGHT
+                            && legatum_core::los::sees(u.pos, c.pos, |h| {
+                                v.tile(h).and_then(|t| t.terrain)
+                            })
+                            && legatum_core::los::sees(c.pos, u.pos, |h| {
+                                v.tile(h).and_then(|t| t.terrain)
+                            }))
+                })
+        })
+    }
+
     /// Strictly mutually-observable emergency waivers for `cap_recruiter_peace` (Pillar 5 safe:
     /// depends ONLY on public standings, shared front facts, public army totals, and cities at
     /// `<=50%` HP or Byzantine capital walls `<=60%` mutually visible with a visible `enemy`
@@ -1417,49 +1471,8 @@ impl Planner<'_> {
         if enemy_army > 0 && (strength(v, v.team) + strength(v, recruit)) * 100 <= enemy_army * 55 {
             return true;
         }
-        // 5. Own city at <= 50% HP or Byzantine capital walls <= 60% ONLY when a visible proposer
-        //    combat unit is within mutual native sight (distance <= 1, or distance <= UNIT_SIGHT
-        //    with two-way terrain LOS), so both sides observe the damaged city and the attacker
-        //    without relying on any hidden scouting or defenders.
-        v.cities.iter().any(|c| {
-            !c.owner.is_barbarian()
-                && v.team_of(c.owner) == v.team
-                && c.occupied_from.is_none()
-                && {
-                    let low_hp = c.hp * 2 <= c.max_hp;
-                    let byz_walls = v.faction_of(c.owner) == legatum_core::Faction::Byzantium
-                        && !v
-                            .rule_experiments
-                            .rule_off(legatum_core::experiments::FactionRule::ByzantiumCollapse)
-                        && c.is_capital
-                        && c.walls_max_hp > 0
-                        && c.walls_hp * 5 <= c.walls_max_hp * 3
-                        && v.players
-                            .iter()
-                            .any(|p| p.id == c.owner && p.alive && p.cities >= 2);
-                    low_hp || byz_walls
-                }
-                && v.units.iter().any(|u| {
-                    if u.owner.is_barbarian()
-                        || !u.military
-                        || u.kind == UnitKind::Scout
-                        || legatum_core::data::is_aircraft(u.kind)
-                        || v.team_of(u.owner) != enemy
-                        || !v.tile(u.pos).is_some_and(|t| t.visible)
-                    {
-                        return false;
-                    }
-                    let dist = u.pos.distance(c.pos);
-                    dist <= 1
-                        || (dist <= legatum_core::data::UNIT_SIGHT
-                            && legatum_core::los::sees(u.pos, c.pos, |h| {
-                                v.tile(h).and_then(|t| t.terrain)
-                            })
-                            && legatum_core::los::sees(c.pos, u.pos, |h| {
-                                v.tile(h).and_then(|t| t.terrain)
-                            }))
-                })
-        })
+        // 5. A failing city of ours that both sides can see `enemy` standing beside.
+        self.city_in_seen_danger(enemy)
     }
 
     /// Genuine emergency waivers for autonomous outgoing Peace suppression while an outgoing Call
@@ -2428,7 +2441,7 @@ impl Planner<'_> {
         Ok(())
     }
 
-    fn response_base_score(
+    pub(crate) fn response_base_score(
         &self,
         other: TeamId,
         kind: TreatyKind,
@@ -2666,6 +2679,35 @@ impl Planner<'_> {
             .then_some(pact.target)
     }
 
+    /// Whether our own open Peace offer `p` should be taken back: its recipient is on a Hold, or is
+    /// one VP from winning and the ordinary judgement no longer wants this Peace. An endangered
+    /// empire still wants it, and must be able to get it signed. Below a Hold, terms that settle
+    /// cities stand: they are judged by their cities. Never while a city of ours is about to fall,
+    /// and never a teammate's offer.
+    pub(crate) fn regrets_peace_offer(&self, p: &legatum_core::diplomacy::PeaceProposal) -> bool {
+        let v = self.view();
+        if p.kind != TreatyKind::Peace || p.from != v.team || p.proposer != v.me {
+            return false;
+        }
+        let holds = crate::hold::rival_hold_of(v, p.to).is_some();
+        let settles_cities = (p.settlement.as_ref()).is_some_and(|s| !s.claims.is_empty());
+        (holds || (self.one_vp_from_winning(p.to) && !settles_cities && !self.wants_peace(p.to)))
+            && !self.team_collapsing()
+    }
+
+    /// Whether the War with `enemy` should make way for a more urgent one: a third empire is on a
+    /// Hold or one VP from winning, and ending this War helps against a leader (`settle_pull`,
+    /// which leaves out the leader's allies and commitments of ours).
+    pub(crate) fn side_war_can_end(&self, enemy: TeamId) -> bool {
+        let v = self.view();
+        v.standings.iter().any(|s| {
+            s.team != enemy
+                && s.team != v.team
+                && (crate::hold::rival_hold_of(v, s.team).is_some()
+                    || self.one_vp_from_winning(s.team))
+        }) && self.settle_pull(enemy).is_some()
+    }
+
     pub fn plan_diplomacy(&mut self) {
         let v = self.view();
         if v.diplomacy.legacy {
@@ -2775,6 +2817,15 @@ impl Planner<'_> {
             })
             .map(|p| v.diplomacy.counterparty(p, v.team))
             .collect();
+        // An offer from last turn can still be signed after its recipient came within reach of
+        // winning. The core takes withdrawals before acceptances.
+        for p in &v.diplomacy.proposals {
+            let order = Order::WithdrawProposal { proposal: p.id };
+            if self.regrets_peace_offer(p) && legal(&order) {
+                decisions.push(order);
+                handled.insert(p.to);
+            }
+        }
         for &enemy in &wars {
             if handled.contains(&enemy) && !self.can_impose(enemy) {
                 continue;
@@ -2983,6 +3034,9 @@ impl Planner<'_> {
                         continue;
                     }
                     if kind == TreatyKind::OpenBorders && self.open_borders_offer_throttled(to) {
+                        continue;
+                    }
+                    if kind == TreatyKind::Alliance && self.alliance_offer_throttled(to) {
                         continue;
                     }
                     let score = self.treaty_score(to, kind, &a.order, &budget);
@@ -3405,7 +3459,38 @@ impl Planner<'_> {
         // Deals (rules 61): Gold a mission asks for, and Normal's aid to a partner fighting the
         // leader.
         let declaring = self.war_before_gifts(&decisions);
-        if deals && let Some(gift) = self.plan_coalition_gift(&declaring) {
+        let ours_pending = |p: &&legatum_core::diplomacy::PeaceProposal| {
+            p.kind == TreatyKind::Alliance && p.from == v.team
+        };
+        let allying: Vec<TeamId> = decisions
+            .iter()
+            .filter_map(|o| match o {
+                Order::ProposeTreaty {
+                    to,
+                    kind: TreatyKind::Alliance,
+                    ..
+                } => Some(*to),
+                Order::RespondToProposal {
+                    proposal,
+                    accept: true,
+                    ..
+                } => v
+                    .diplomacy
+                    .proposals
+                    .iter()
+                    .find(|p| p.id == *proposal && p.kind == TreatyKind::Alliance)
+                    .map(|p| v.diplomacy.counterparty(p, v.team)),
+                _ => None,
+            })
+            .chain(
+                v.diplomacy
+                    .proposals
+                    .iter()
+                    .filter(ours_pending)
+                    .map(|p| p.to),
+            )
+            .collect();
+        if deals && let Some(gift) = self.plan_coalition_gift_with(&declaring, &allying) {
             decisions.push(gift);
         }
         if let Some(pledge) = pledge {
@@ -3802,10 +3887,11 @@ impl Planner<'_> {
             && self.routed_plan().is_some_and(
                 |plan| matches!(plan.kind, crate::plan::PlanKind::Peace { with } if with == other),
             );
-        // A winning strike is not traded for a treaty with its target.
+        // A winning strike is not traded for a treaty with its target, unless a third empire is
+        // about to win: then the Peace is scored like any other.
         if !plan_peace
             && self.strike_against(other).is_some()
-            && (kind != TreatyKind::Peace || !self.endangered())
+            && (kind != TreatyKind::Peace || !(self.endangered() || self.side_war_can_end(other)))
         {
             return Err(TreatyVeto::Private);
         }

@@ -8,7 +8,7 @@ import { useCelebration } from '../celebrate/MomentLane';
 import { useLossesShown } from '../celebrate/LossesCard';
 import { useMissionsUi } from '../missions/state';
 import { useCombatFx } from '../feel';
-import { mapViewport, slideMap } from '../map/camera';
+import { mapPressed, mapTaken, mapViewport, slideMap } from '../map/camera';
 import { useMapTouch } from '../map/mapTouch';
 import { tileOnScreen } from '../map/screenPos';
 import { currentCampaign, hasHeldReportRequest, useGame } from '../store';
@@ -116,8 +116,8 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
     case 'airRecon': return action(/^Recon/i);
     case 'ping': return first('[data-testid="ping-button"]');
     case 'autoFire': return action(/^Auto-fire from city/i);
-    case 'automate': return first('.city-panel [data-advisor="automate"]');
     case 'provinceFocus': return first('.city-panel [data-advisor="provinceFocus"]');
+    case 'joinProvince': return first('.city-panel [data-advisor="joinProvince"]');
     case 'openCity': return first('[data-testid="unit-open-city"] button');
     // The sidebar's line for a mission that can begin.
     case 'missions': return first('[data-testid="mission-ready"]', '[data-testid="sidebar-missions"]');
@@ -250,7 +250,7 @@ function targetRect(target: AdvisorTarget): { x: number; y: number; width: numbe
 }
 
 /** Controls in the city or unit panel. */
-const PANEL_CONTROLS = new Set(['ranged', 'pillage', 'heal', 'upgrade', 'siege', 'airRecon', 'autoFire', 'promote', 'renameVeteran', 'automate', 'provinceFocus', 'buyCity', 'buyTile', 'egyptGrow']);
+const PANEL_CONTROLS = new Set(['ranged', 'pillage', 'heal', 'upgrade', 'siege', 'airRecon', 'autoFire', 'promote', 'renameVeteran', 'provinceFocus', 'joinProvince', 'buyCity', 'buyTile', 'egyptGrow']);
 
 /** Leave one hex radius beyond the target tile when placing the card. */
 export function tileCardBlocker(x: number, y: number, radius: number): DOMRect {
@@ -288,7 +288,7 @@ export type AdvisorPlacement =
   | { readonly kind: 'in-dialog'; readonly rect: DialogBox | null }
   | { readonly kind: 'in-placement'; readonly rect: PlacementBox | null }
   | { readonly kind: 'desktop'; readonly top: number | null; readonly left: number | null;
-    /** Speaking as a bubble from the figure, drawn large, or small where the large one would cover what he is talking about. */ readonly beside?: 'large' | 'small'; /** A narrower bubble, where a panel is open. */ readonly slim?: boolean; /** What it may cover, because the card would too: a city's banner, or the minimap where the card would cover a panel or him. */ readonly loose?: 'city' | 'map';
+    /** Speaking as a bubble from the figure, drawn large, or small where the large one would cover what he is talking about. */ readonly beside?: 'large' | 'small'; /** A narrower bubble, where a panel is open. */ readonly slim?: boolean; /** It may cover a city's banner, because the card would too. */ readonly loose?: boolean;
     /** The card had to stand where he does: his face on it speaks for him. */ readonly over?: boolean };
 
 export type AdvisorPlacementMode = AdvisorPlacement['kind'];
@@ -331,7 +331,7 @@ export function placementEqual(a: AdvisorPlacement, b: AdvisorPlacement): boolea
     }
     case 'desktop': {
       const bd = b as Extract<AdvisorPlacement, { kind: 'desktop' }>;
-      return a.top === bd.top && a.left === bd.left && a.beside === bd.beside && !!a.slim === !!bd.slim && a.loose === bd.loose && !!a.over === !!bd.over;
+      return a.top === bd.top && a.left === bd.left && a.beside === bd.beside && !!a.slim === !!bd.slim && !!a.loose === !!bd.loose && !!a.over === !!bd.over;
     }
   }
 }
@@ -394,7 +394,7 @@ export function AdvisorRing({ target, still, placed, onTargetKind, onDockOverflo
     if (!target) { setRect(null); onKindRef.current?.('default'); return; }
     // Null, not '': a new target whose first measure finds nothing (a tile under a panel) must still clear the old ring.
     let frame = 0, last: string | null = null, lastKind: TargetAnchorKind | null = null, marked: HTMLElement | null = null, jumped = false;
-    const askedAt = performance.now();
+    const askedAt = performance.now(), taken = mapTaken();
     const measure = () => {
       // A control that only shows on hover (a technology's +) stays shown while the advisor points at it.
       const el = target.kind === 'control' && target.name === 'queueTech' ? targetElement(target) : null;
@@ -402,7 +402,8 @@ export function AdvisorRing({ target, still, placed, onTargetKind, onDockOverflo
       const next = targetRect(target);
       const key = next ? `${next.x},${next.y},${next.width},${next.height},${next.inset},${next.inTip},${next.points}` : '';
       if (key !== last) { last = key; setRect(next); }
-      // A side panel can stand over the tile: bring it out once, as the step arrives, never against a later pan.
+      // A side panel can stand over the tile: bring it out once, as the step arrives, never once the player has pressed on the map or moved it.
+      if (mapTaken() !== taken || mapPressed()) jumped = true;
       const waited = performance.now() - askedAt;
       if (target.kind === 'tile' && !next && !jumped && waited > 800 && waited < 1500 && tileInWindow(target.hex)) {
         jumped = true;
@@ -595,8 +596,6 @@ export function Advisor() {
   const pickingMission = useMissionsUi((s) => !!s.picking);
   // Your fights playing one at a time (#2097): the card would cover the playback strip and its Skip.
   const fightsPlaying = useFightsPlaying();
-  // Before the fights start, while their sprite sheets load, it stands down too, so it never flashes up first.
-  const fightsLoading = useGame((s) => !!s.anim?.hold && !!s.anim.plan?.queue && !s.anim.plan.queue.replay);
   const { enabled, seen, turnSkipped, practice, tips, locks, discoveryTurn, gameKey: advisorGame, lastObservedTurn, markSeen, skip, setEnabled, noteTip, observeGame } = useAdvisor();
   // Establish game scope before practice/discovery effects run so switching with restored orders records into the new game.
   const gameKey = advisorGameKey(client);
@@ -616,7 +615,7 @@ export function Advisor() {
     void loadWasmModule().then(() => { if (active) refreshPlan((n) => n + 1); }).catch(() => { /* Basic guidance remains available. */ });
     return () => { active = false; };
   }, [view, enabled]);
-  const takenOver = blockingOverlay || guideOpen || holding || !!celebration || lossesShown || fightsPlaying || fightsLoading || pickingMission || !enabled || !view || view.finished;
+  const takenOver = blockingOverlay || guideOpen || holding || !!celebration || lossesShown || fightsPlaying || pickingMission || !enabled || !view || view.finished;
   const hidden = paused || takenOver || !view;
   const canAsk = useCanAsk();
   const turnLabel = document.querySelector<HTMLElement>('.seatbar .cta-label')?.textContent?.trim()
@@ -799,7 +798,6 @@ export function Advisor() {
         const heldAt = heldCity && tileOnScreen(heldCity.pos);
         const heldTile = heldAt ? tileCardBlocker(heldAt.x, heldAt.y, heldAt.radius) : null;
         // Also keep clear of the map tools and the player's own cities with their banners (drawn above the tile).
-        const selectedControl = selection?.kind === 'city' ? document.querySelector('.city-panel [data-advisor="automate"]')?.getBoundingClientRect() ?? null : null;
         const tools = document.querySelector('.map-lenses')?.getBoundingClientRect() ?? null;
         // The docked Settle legend floats above the bar and is outside the bar's measured box.
         const legendBox = document.querySelector('.map-lenses[data-docked="true"] .lens-legend')?.getBoundingClientRect();
@@ -821,10 +819,10 @@ export function Advisor() {
         // A step in the Victory race keeps the empires it is about in view: the strip of faces, and the open table.
         const inRace = step?.target?.kind === 'control' && (step.target.name === 'coalition' || step.target.name === 'rivalRow');
         const race = inRace ? [...document.querySelectorAll('.game .leader-ribbon, .game .lr-popover')].map((e) => e.getBoundingClientRect()) : [];
-        const every = [target, ...race, selectedTile, inspectedTile, selectedControl, heldTile, tools, legend, connection, feedback, ...ownCities, ...named].filter((r): r is DOMRect => !!r && r.width > 0);
+        const every = [target, ...race, selectedTile, inspectedTile, heldTile, tools, legend, connection, feedback, ...ownCities, ...named].filter((r): r is DOMRect => !!r && r.width > 0);
         const clearOf = (rects: DOMRect[]) => (top: number) => rects.every((r) => top + box.height + 8 <= r.top || top >= r.bottom + 8);
         // Keep the step target, the selection, and an open Settle legend and its controls visible.
-        const isMust = (r: DOMRect) => r === target || race.includes(r) || r === selectedTile || r === inspectedTile || r === selectedControl || r === heldTile || r === legend || r === feedback || (legend !== null && r === tools);
+        const isMust = (r: DOMRect) => r === target || race.includes(r) || r === selectedTile || r === inspectedTile || r === heldTile || r === legend || r === feedback || (legend !== null && r === tools);
         const home = 76;
         // The desktop frame's console runs along the foot: the card stays above it.
         const floor = innerHeight - box.height - 8 - (document.querySelector('.d-console')?.getBoundingClientRect().height ?? 0);
@@ -863,7 +861,6 @@ export function Advisor() {
         // The edges belong to the free map: never slide over the Victory race sidebar, This Turn, minimap, an open unit or city panel, or the connection banner.
         const panelElements = [...document.querySelectorAll('.game .leader-ribbon, .game .lr-popover, .game .sidebar-goal, .game .ms-side, .game .turn-action-dock, .game .turn-details, .d-rail, .minimap, .unit-panel, .city-panel, .game .conn-banner')];
         const panels = panelElements.map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0);
-        const minimap = panelElements.find((e) => e.matches('.minimap'))?.getBoundingClientRect();
         // The Victory race stays in view at every width; the other panels only have to in a narrow window.
         const kept = innerWidth <= 960 ? panels : [...document.querySelectorAll('.game .leader-ribbon')].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0);
         const coversPanel = cardCovers(kept, fallback);
@@ -889,11 +886,10 @@ export function Advisor() {
         };
         const inWindow = box.left >= 0 && box.right <= innerWidth && box.top >= 64 && box.top <= floor;
         const was: Partial<Extract<AdvisorPlacement, { kind: 'desktop' }>> = activeBaseline.kind === 'desktop' ? activeBaseline : {};
-        const bubble = (loose?: 'city' | 'map') => {
-          if (compact || !el.getAnimations || loose === 'map' && legend) return null;
+        const bubble = (loose?: boolean) => {
+          if (compact || !el.getAnimations) return null;
           const clear = panning ? every.filter(isMust) : [...every, ...panels];
-          const inMap = (r: DOMRect) => r === tools || !!minimap && r.left >= minimap.left - 1 && r.right <= minimap.right + 1 && r.top >= minimap.top - 1;
-          const spot = besideHim(el, box, [target, selectedTile, inspectedTile, heldTile, ...race].filter((r): r is DOMRect => !!r && r.width > 0), loose ? clear.filter((r) => loose === 'map' ? !inMap(r) : !ownCities.includes(r)) : clear, was, panning);
+          const spot = besideHim(el, box, [target, selectedTile, inspectedTile, heldTile, ...race].filter((r): r is DOMRect => !!r && r.width > 0), loose ? clear.filter((r) => !ownCities.includes(r)) : clear, was, panning);
           return spot && { kind: 'desktop' as const, top: Math.round(spot.at.top), left: Math.round(spot.at.left + spot.at.width / 2), beside: spot.size, slim: spot.slim, loose };
         };
         const spot = bubble(was.beside && was.loose);
@@ -930,14 +926,17 @@ export function Advisor() {
               }
             }
           }
-          // A narrow window has no place clear of the side panels too: the control the step rings still wins.
-          if (nextLeft === null && target && (step?.target?.kind === 'control' ? cardCovers([target], fallback) : !slotFits([target]))) {
+          // A narrow window has no place clear of the side panels too: the control the step rings still wins, and so does
+          // anything else the player must answer or press (#4822), though never by covering what the step is about.
+          const press = [feedback, connection, legend, legend && tools].filter((r): r is DOMRect => !!r && r.width > 0);
+          const missesTarget = !!target && (step?.target?.kind === 'control' ? cardCovers([target], fallback) : !slotFits([target]));
+          if (nextLeft === null && (missesTarget || cardCovers(press, fallback))) {
             // A tile gives up the clear ring around it before the tile itself is covered.
-            const tight = [[target]];
-            if (step?.target?.kind === 'tile') tight.push([new DOMRect(target.x + target.width / 4, target.y + target.height / 4, target.width / 2, target.height / 2)]);
-            else if (selectedTile) tight.unshift([target, selectedTile]);
-            last: for (const rects of tight) {
-              for (const edgeTop of edgeTops) {
+            const tight = target ? [[target]] : [];
+            if (target && step?.target?.kind === 'tile') tight.push([new DOMRect(target.x + target.width / 4, target.y + target.height / 4, target.width / 2, target.height / 2)]);
+            else if (selectedTile) tight.unshift([...(target ? [target] : []), selectedTile]);
+            last: for (const rects of [...tight.map((r) => [...r, ...press]), ...(missesTarget ? tight : target ? [] : [press])]) {
+              for (const edgeTop of [...edgeTops, ...press.map((r) => Math.ceil(r.bottom + 8)).filter((top) => top >= 64 && top <= floor)]) {
                 const candidate = cardEdgePosition(rects, box.width, box.height, innerWidth, edgeTop);
                 if (candidate !== null) {
                   nextLeft = candidate;
@@ -982,9 +981,8 @@ export function Advisor() {
         const full = new DOMRect((nextLeft ?? innerWidth / 2) - box.width / 2, next ?? home, box.width, box.height);
         const screen = readScreen(), man = screen && stageLayout('rest', screen).figure;
         const over = !!man && cardCovers([new DOMRect(man.left, man.top, man.width, man.height)], full);
-        // The bubble gives up a city's banner where the card does, and the minimap before a panel or, in a full-size window, before the man himself.
-        nextPlacement = (!was.beside && cardCovers(ownCities, full) ? bubble('city') : null)
-          ?? (!was.beside && (cardCovers(panels, full) || over && innerWidth > 960) ? bubble('map') : null)
+        // The bubble gives up a city's banner where the card does. Never the minimap: the map's buttons stand on it (#4780).
+        nextPlacement = (!was.beside && cardCovers(ownCities, full) ? bubble(true) : null)
           ?? { kind: 'desktop', top: next, left: nextLeft, ...(over && { over }) };
         settle(nextPlacement);
         // The map can start to move just after the choice and push the full card over the open panel. Choose again once it

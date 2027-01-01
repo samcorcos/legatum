@@ -64,7 +64,8 @@
 //!    not pinned, wins the surviving claims to T, no hostile military unit is left
 //!    alive on T, any hostile city on T is at 0 HP (capture), and a
 //!    friendly military unit on T advances out of it. The enemy it attacked counts as such a
-//!    unit when it was stepping away: it holds T only if its own step fails. The last rule makes friendly chains and
+//!    unit when it was stepping away, as does the garrison of a 0 HP city that attacks out
+//!    (`may_leave`): it holds T only if its own step fails. The last rule makes friendly chains and
 //!    cycles resolve together: every candidate starts as succeeding and failures propagate
 //!    along "depends on the unit leaving my target" links to a fixpoint, so a blocked link
 //!    blocks everything behind it while a closed cycle all moves. Two or more friendly
@@ -2456,7 +2457,7 @@ pub fn quickest_way(
 /// tile this round, in the order they take over as its garrison: the one that can soak the most
 /// of the attackers' hits first (`battle::soak`: HP weighed by its defence against them, not HP
 /// alone; designer, 2026-11-15), then the lowest unit id. Owner only: allies get no priority. A unit under attack where it
-/// stands takes the normal path. Order-independent: intents are keyed by unit id.
+/// stands takes the normal path. An enemy that meets the garrison coming out attacks the tile too. Order-independent: intents are keyed by unit id.
 fn reserves(
     state: &GameState,
     intents: &FlatMap<UnitId, Intent>,
@@ -2477,7 +2478,9 @@ fn reserves(
         }
         // A shot held for this fallen city besieges it too: whoever steps in is its target.
         let besieged = intents.values().any(|j| {
-            j.to == i.to && hostile(state, j.owner, i.owner) && matches!(j.step, Step::Attack(_))
+            j.to == i.to
+                && hostile(state, j.owner, i.owner)
+                && matches!(j.step, Step::Attack(_) | Step::Meet(_))
         }) || held.iter().any(|h| {
             // The city a shot was held for can be gone by now (a Celtic capture razes it).
             state.cities.get(&h.city).is_some_and(|c| c.pos == i.to)
@@ -2496,7 +2499,7 @@ fn reserves(
             .filter(|j| {
                 j.to == *tile
                     && hostile(state, j.owner, state.units[&queue[0]].owner)
-                    && matches!(j.step, Step::Attack(_))
+                    && matches!(j.step, Step::Attack(_) | Step::Meet(_))
             })
             .map(|j| j.unit)
             .collect();
@@ -2509,6 +2512,22 @@ fn reserves(
         });
     }
     out
+}
+
+/// Can this garrison be out of its city once the round's fights are over? It steps away, or it
+/// attacks out and nothing is left to keep it from advancing (Sam, 2026-12-31). Whether its step
+/// succeeds is settled later, so whoever enters behind it depends on it.
+fn may_leave(state: &GameState, intents: &FlatMap<UnitId, Intent>, garrison: UnitId) -> bool {
+    let Some(i) = intents.get(&garrison).filter(|i| !i.attack_only) else {
+        return false;
+    };
+    match i.step {
+        Step::Move => true,
+        Step::Attack(Target::Unit(v)) | Step::Meet(v) => {
+            !state.units.contains_key(&v) || intents.get(&v).is_some_and(|j| j.step == Step::Move)
+        }
+        Step::Attack(Target::City(c)) => state.cities.get(&c).is_some_and(|c| c.hp == 0),
+    }
 }
 
 /// Supporters cut off this round: units `reserves` would take, but that an enemy attacks where they
@@ -3764,13 +3783,18 @@ fn movement_round_cached(
     let mut holders: BTreeMap<Hex, (UnitId, Option<UnitId>)> = BTreeMap::new();
     for (tile, queue) in &relief {
         let garrison = at(*tile).military.filter(|g| alive(state, *g));
-        if garrison.is_some_and(|g| intents.get(&g).is_none_or(|j| j.step != Step::Move)) {
+        if garrison.is_some_and(|g| !may_leave(state, intents, g)) {
             continue;
         }
-        let assault: Vec<UnitId> = fights
-            .iter()
-            .filter(|f| f.at == *tile && f.kind != FightKind::Ranged)
-            .map(|f| f.attacker)
+        // Asked of the steps, not the fights: a meeting names its attacker by unit id.
+        let assault: Vec<UnitId> = intents
+            .values()
+            .filter(|j| {
+                j.to == *tile
+                    && hostile(state, j.owner, queue[0].owner)
+                    && matches!(j.step, Step::Attack(_) | Step::Meet(_))
+            })
+            .map(|j| j.unit)
             .collect();
         let terrain = state.map.get(*tile).map_or(Terrain::Plains, |t| t.terrain);
         let strongest = queue
@@ -3827,9 +3851,9 @@ fn movement_round_cached(
                 continue;
             }
             // A garrison that stands its ground keeps the city: nobody takes it this round.
-            let held_by_garrison = at(tile).military.is_some_and(|g| {
-                alive(state, g) && intents.get(&g).is_none_or(|j| j.step != Step::Move)
-            });
+            let held_by_garrison = at(tile)
+                .military
+                .is_some_and(|g| alive(state, g) && !may_leave(state, intents, g));
             if rivals
                 .iter()
                 .any(|r| !state.same_team(state.units[&rivals[0]].owner, state.units[r].owner))
@@ -3891,9 +3915,9 @@ fn movement_round_cached(
     // A cut-off supporter never keeps the captor out.
     for u in cut.iter().filter(|u| alive(state, **u)) {
         let to = intents[u].to;
-        let garrison_stays = at(to).military.is_some_and(|g| {
-            alive(state, g) && intents.get(&g).is_none_or(|j| j.step != Step::Move)
-        });
+        let garrison_stays = at(to)
+            .military
+            .is_some_and(|g| alive(state, g) && !may_leave(state, intents, g));
         if team_captors.contains_key(&to) {
             // Never a "blocked by" reason: the report reads that as a quiet turn beside the city.
             let why = if garrison_stays {
@@ -3958,20 +3982,18 @@ fn movement_round_cached(
         if !military && !has_civilian_intents {
             continue;
         }
-        // Final military positions, known once the military pass is done.
-        let military_final: BTreeMap<Hex, Vec<(UnitId, PlayerId)>> = if military {
-            BTreeMap::new()
-        } else {
-            let mut m: BTreeMap<Hex, Vec<(UnitId, PlayerId)>> = BTreeMap::new();
-            for u in state.units.values().filter(|u| is_military(u.kind)) {
-                let pos = if succeeded.binary_search(&u.id).is_ok() {
-                    intents[&u.id].to
-                } else {
-                    u.pos
-                };
-                m.entry(pos).or_default().push((u.id, u.owner));
-            }
-            m
+        // Whether another team's military unit ends on `to`; known once the military pass is done.
+        let blocked = |to: Hex, owner: PlayerId| {
+            state.units.values().any(|u| {
+                is_military(u.kind)
+                    && to
+                        == if succeeded.binary_search(&u.id).is_ok() {
+                            intents[&u.id].to
+                        } else {
+                            u.pos
+                        }
+                    && !state.same_team(owner, u.owner)
+            })
         };
         // Candidate -> the friendly unit it depends on leaving its target.
         ok.clear();
@@ -4089,7 +4111,7 @@ fn movement_round_cached(
                         state.cities[&c].hp == 0 && hostile(state, i.owner, state.cities[&c].owner)
                     })
                     && data::attacks_in_melee(state.units[&i.unit].kind)
-                    && intents.get(&h).is_some_and(|j| j.step == Step::Move);
+                    && may_leave(state, intents, h);
                 // A melee winner takes the tile (2026-12-04): an enemy stepping away from
                 // the attack, having survived its parting hit (G21), is a dependency like a
                 // departing friend. If its step succeeds, the attacker moves into the
@@ -4125,10 +4147,7 @@ fn movement_round_cached(
                     continue;
                 }
             }
-            if !military
-                && let Some(blockers) = military_final.get(&i.to)
-                && blockers.iter().any(|(_, o)| !state.same_team(i.owner, *o))
-            {
+            if !military && blocked(i.to, i.owner) {
                 reasons.insert(i.unit, "enemy in the way".into());
                 continue;
             }
@@ -4221,6 +4240,12 @@ fn movement_round_cached(
     if !captures_city.is_empty() {
         captures_city.retain(|c, _| has_succeeded(*c));
     }
+    // A garrison that could not leave after all was not relieved.
+    for (tile, (holder, garrison)) in &holders {
+        if garrison.is_some() && !has_succeeded(*holder) {
+            reasons.retain(|u, r| r != CITY_REINFORCED || intents[u].to != *tile);
+        }
+    }
 
     // 7. Apply: moves, captures, ruins, stops.
     let mut any_mil_succeeded = false;
@@ -4293,7 +4318,9 @@ fn movement_round_cached(
         let mut looted = BTreeSet::new();
         for (unit, city) in &loots {
             if state.units.contains_key(unit)
-                && state.cities.get(city).is_some_and(|c| c.hp == 0)
+                && state.cities.get(city).is_some_and(|c| {
+                    c.hp == 0 && !state.units_at(c.pos).any(|u| is_military(u.kind))
+                })
                 && looted.insert(*city)
             {
                 super::barbarians::loot_city(state, *city, *unit, events);

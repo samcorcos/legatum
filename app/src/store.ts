@@ -28,21 +28,19 @@ import type {
   TeamId,
   TechId,
   TurnResult,
-  UnitKind,
 } from './types';
-import { addAutomatedOrders, addCityAutomatedOrders, automatedUnits, hasAutomatedCities } from './automation';
+import { addAutomatedOrders, automatedUnits } from './automation';
 import { airOrderPlane, extendsQueue, nextUnitNeedingOrders } from './orders';
 import { peacefulRangedAt } from './diplomacy';
+import type { AskedForges } from './governorAsk';
 import { topDecision, nextDecision, pendingDecisions, type PendingDecision } from './turnFlow';
 import { aircraftNeedingOrders, effectiveRange, isFighter, settleHealing, withAirHealing, spotsIn, type Hold } from './airWing';
 import { releasedGarrison, type ReleasedUnit } from './releasedGarrison';
 import { movementPaths, turnLines, type HoldCard, type ReportLine, type EventCategory } from './format';
 import { crossingsOf, edgeWalks, type EdgeTimes } from './map/edgeOfSight';
-import { buildCombatPlan, captureTime, FLAT_PACE, plainMoves, planAttackers, replayPlan, skipQueue, SOLID_PACE, type CombatPlan, type FxBeat } from './map/combatFx';
+import { buildCombatPlan, captureTime, FLAT_PACE, plainMoves, replayPlan, skipQueue, SOLID_PACE, type CombatPlan, type FxBeat } from './map/combatFx';
 import { fightLabel } from './celebrate/losses';
 import { useMapDisplay } from './platform/mapDisplay';
-import { pendingAttackSheets, prepareUnitAnimSheets, unitSpriteMode } from './unitAnim';
-import { isBarbarian } from './barbarians';
 import { warmAirArt } from './unitArt';
 import { buildMomentPlan, movesEnd, type MomentPlan } from './map/momentFx';
 import { playedBoard, type PlayedBoard } from './map/playedBoard';
@@ -74,8 +72,8 @@ import { listAutosaves, newCampaignId, readPendingOrders, writeAutosave as keepA
 import { adoptCloudRevision, claimNewCampaignIfSignedIn, getTabLoadedRevision, restoreTabRevisionForRecord, unsentTurn, uploadCloudSave } from './platform/accounts';
 import { abandonGameHistory, recordGameHistory } from './platform/archive';
 import { ASTRA_PLAYTEST, historyToRecord, isAstraPlaytestPage, isHistoryCheckpoint } from './platform/gameUpload';
-import { currentActivePlaySeconds, currentPlaySessionId, resetActivePlayTurn } from './activePlayTime';
-import { workloadFor } from './turnWorkload';
+import { currentActivePlaySeconds, currentPlaySessionId, resetActivePlayTurn, takeOnlineTurnSeconds } from './activePlayTime';
+import { continueWorkload, workloadFor } from './turnWorkload';
 import { takeTurnFrameTime } from './frameTelemetry';
 import { addTurnIoMs, getPerfSummary, markGameReplaced, markGameStart, markGameStartEnded, perfNow, recordEndTurn, recordNewGameMs, recordStartToTurn1Ms, resetGamePerf } from './perfTelemetry';
 import { mapViewport } from './map/camera';
@@ -170,22 +168,6 @@ interface MoveAnim {
   board?: PlayedBoard | null;
   /** The seat's view before the turn: a unit's panel shows its health from then until its fights are over (`ui/beforeFight.ts`). */
   before?: PlayerView | null;
-  /** Held at its first frame while the attackers' sprite sheets decode; released with `start` on the first frame that can draw them. */
-  hold?: boolean;
-}
-
-/** The longest the playback waits for its attackers' sprite sheets before it plays with the static miniatures. */
-const SHEET_PREP_TIMEOUT_MS = 1500;
-
-/** Attack sheets the plan's attackers will draw that are not decoded yet, so the first volley never plays without them (#1312). */
-function combatSheetsToPrepare(plan: CombatPlan, before: PlayerView | null, after: PlayerView): string[] {
-  const mode = unitSpriteMode();
-  if (mode === 'off' || isMapMotionDisabled()) return [];
-  const factionOf = new Map(after.players.map((p) => [p.id, p.faction]));
-  return pendingAttackSheets(planAttackers(plan).flatMap(({ unit, attackKind }) => {
-    const u = after.units.find((x) => x.id === unit) ?? before?.units.find((x) => x.id === unit);
-    return u ? [{ kind: u.kind as UnitKind, faction: factionOf.get(u.owner), barbarian: isBarbarian(u.owner), attackKind }] : [];
-  }), mode);
 }
 
 export const AUTOSAVE_KEY = 'legatum.autosave.v1';
@@ -342,6 +324,8 @@ export interface State {
   alarmStep: Record<number, number>;
   /** Per player: the cities under attack the player has opened this turn. An opened alert stays in This Turn but stops being a pending decision. */
   siegeSeen: Record<number, { turn: number; cities: number[] }>;
+  /** Per player: the cities whose question about a Forge the player has been shown (`governorAsk.ts`). */
+  forgeAsked: AskedForges;
   /** A victory-hold card reopened from its turn-report line (shown over the game until closed). */
   holdReopen: HoldCard | null;
   techOpen: boolean;
@@ -558,8 +542,6 @@ export interface State {
   observer: ObserverState;
   observerPlay(): void;
   observerPause(): void;
-  /** Starts a playback held for its sprite sheets (`anim.hold`) at frame time `t`, if `plan` is still the one held. */
-  releaseHeldAnim(plan: CombatPlan, t: number): void;
   observerTogglePlay(): void;
   observerSetSpeed(speed: ObserverSpeed): void;
   observerStepForward(): void;
@@ -740,6 +722,7 @@ export function resetSessionUi(): Partial<State> {
     alarmSeen: [],
     alarmStep: {},
     siegeSeen: {},
+    forgeAsked: {},
     airHeld: {},
     freeTechsPrompted: {},
     promotionModalDismissed: {},
@@ -1008,6 +991,8 @@ export function introEnabled(): boolean {
 }
 
 export const useGame = create<State>((set, get) => {
+  /** Online the engine checks an edit a moment later: the edit the turn's counts still wait to hear about. */
+  let uncheckedEdit: { orders: Order[]; changed: number[] } | null = null;
   let pendingPurchase: { orders: string; changed: number[] } | null = null;
   /** Open one aircraft from the queue (Return or the move-on after an order): its card, and the strike picker when it has a target. */
   const openAircraft = (id: number) => {
@@ -1194,8 +1179,6 @@ export const useGame = create<State>((set, get) => {
       playbackTimer = null;
       const cur = get();
       if (!cur.observer.active || !cur.observer.playing || cur.screen !== 'game') return;
-      // A playback held for its sprite sheets has not started yet: its release reschedules the step from the real clock.
-      if (cur.anim?.hold) return;
       cur.observerStepForward();
       if (!observerStepping && get().observer.playing && !get().views?.[0]?.finished) scheduleObserverStep();
     }, observerStepDelayMs(observer.speed, anim));
@@ -1729,7 +1712,6 @@ export const useGame = create<State>((set, get) => {
     const { seat, obs, spec, isRemote, seatView, readOnly, paths, edge, plan, glide, duration, stepMs, moments, board, eliminationTurns, eliminationRanks, unitIntros, report } = turn;
     const specFor = (i: number) => seatSpectator(spec, i, next.length);
     if (plan) warmAirArt(plan.shots.flatMap((s) => s.kind === 'bombs' ? [s.craft ?? 'Bomber'] : s.kind === 'drone' ? ['drone' as const] : []));
-    const prepSheets = plan && !isTimelapseSpeed(obs) ? combatSheetsToPrepare(plan, prev[seat] ?? null, seatView) : [];
     if (isRemote && remote) onlineUnitIntros(remote.gameId, seatPlayerId(seatView, specFor(seat)), unitIntros);
     set({
       views: next,
@@ -1755,19 +1737,13 @@ export const useGame = create<State>((set, get) => {
       // A turn never opens the report (#4132): This Turn names what is urgent. Someone who only watches keeps their drawer as it was.
       reportOpen: readOnly && get().reportOpen,
       anim: !isTimelapseSpeed(obs) && (paths.size || edge || plan || moments)
-        ? { start: performance.now(), duration: glide, ...(stepMs ? { stepMs } : {}), ...(edge ? { edge, pathsMs: duration } : {}), rate: obs.active ? observerAnimRate(obs.speed) : 1, paths, plan, moments, board, before: prev[seat] ?? null, ...(prepSheets.length ? { hold: true } : {}) }
+        ? { start: performance.now(), duration: glide, ...(stepMs ? { stepMs } : {}), ...(edge ? { edge, pathsMs: duration } : {}), rate: obs.active ? observerAnimRate(obs.speed) : 1, paths, plan, moments, board, before: prev[seat] ?? null }
         : null,
       busy: null,
       // Order feedback describes the turn that just resolved; a new turn starts without it.
       error: null,
       lastHash: result.hash,
     });
-    if (plan && prepSheets.length) {
-      // The clock starts on the first frame after the sheets decode (or fail, or time out): the shots, the sprites'
-      // release frames and the battle sounds all run from that frame. A newer turn or a skip replaces the held anim.
-      void prepareUnitAnimSheets(prepSheets, unitSpriteMode(), SHEET_PREP_TIMEOUT_MS)
-        .then(() => requestAnimationFrame((t) => get().releaseHeldAnim(plan, t)));
-    }
     const client = get().client;
     if (!isTimelapseSpeed(obs)) {
       playTurnSounds(report, seat, seatView, prev[seat], () => {
@@ -1875,6 +1851,16 @@ export const useGame = create<State>((set, get) => {
     },
     refused: (r: RelayRefusal) => {
       set({ error: r.message, hostRefusal: r });
+    },
+    /** The view on screen is still the turn that just resolved: the new one reaches the host's own UI after this. */
+    turnTime: (turn: number) => {
+      const activeSeconds = takeOnlineTurnSeconds();
+      const s = get();
+      const view = s.views?.[0];
+      const workload = workloadFor(s);
+      if (s.client?.kind !== 'remote' || view?.turn !== turn || !workload) return null;
+      return { turn, endedAt: new Date().toISOString(), activeSeconds, era: view.players.find((p) => p.id === view.me)?.era ?? 1,
+        sessionId: currentPlaySessionId(), workloadJson: JSON.stringify(workload.summary(view, s.orders[0] ?? [])) };
     },
     error: (message: string) => set({ error: message }),
   });
@@ -1985,6 +1971,8 @@ export const useGame = create<State>((set, get) => {
         const view = s.views?.[0];
         const submitted = view ? withAirHealing(view, seatOrders, s.airHeld[view.me]) : seatOrders;
         if (validatedOrders && JSON.stringify(validatedOrders) !== JSON.stringify(submitted)) return;
+        if (uncheckedEdit?.orders === seatOrders && errs.some((e) => uncheckedEdit!.changed.includes(e.index))) workloadFor(s)?.refused();
+        uncheckedEdit = null;
         const prevErrors = lastValidatedErrors.length ? lastValidatedErrors : (s.errors[0] ?? []);
         lastValidatedErrors = errs;
         const dropNotice = !!s.notice && s.notice.seat === 0 && s.notice.declaredWarTeam !== undefined
@@ -2105,6 +2093,8 @@ export const useGame = create<State>((set, get) => {
             focus: hex ? { hex, seq: ++focusSeq } : null,
           });
           onlineUnitIntros(rc.gameId, seatPlayer, get().unitIntros);
+          // A reload rejoins in the middle of a turn, and cannot be told from joining a new game.
+          workloadFor(get())?.markPartial();
           if (!isSeatEliminated(view, nextSpectator)) {
             const first = nextUnitNeedingOrders(view, orders[0] ?? [], null, get().airHeld[view.me]);
             if (first) get().select({ kind: first.kind, id: first.id }, true);
@@ -2134,7 +2124,10 @@ export const useGame = create<State>((set, get) => {
             busy: null,
             ...(ended ? { reportOpen: false, outcomeStage: 'report' as const } : {}),
           });
+          workloadFor(get())?.markPartial();
         } else {
+          // Before the new view shows, so what listens to the store finds the counts with it.
+          if (prev[0]) continueWorkload(prev[0], view);
           // Same game and turn (a teammate's diplomacy or an observer perspective switch): keep
           // the host's last verdict on these orders, and leave Ready to the seats snapshot.
           const switchedEmpire = nextSpectator.unlocked
@@ -2414,6 +2407,7 @@ export const useGame = create<State>((set, get) => {
     alarmSeen: [],
     alarmStep: {},
     siegeSeen: {},
+    forgeAsked: {},
     holdReopen: null,
     techOpen: false,
     techFocus: null,
@@ -3113,10 +3107,12 @@ export const useGame = create<State>((set, get) => {
         asleep: oldHold.asleep?.filter((id) => !changedPlanes.includes(id)),
         healing: oldHold.healing?.filter((id) => !changedPlanes.includes(id)) } } : held;
       workloadFor(s)?.edit(
+        view,
         changed.map((i) => next[i]!),
         seatErrors.some((err) => changed.includes(err.index)),
         next.length < curOrders.length,
       );
+      uncheckedEdit = isRemote ? { orders: next, changed } : null;
       set({ orders: o, errors: e, error, ready: r, airHeld, endTurnConfirmation: null, notice: null });
       if (feedback) {
         if (feedback === 'purchase' && get().client?.kind === 'remote') {
@@ -3265,21 +3261,15 @@ export const useGame = create<State>((set, get) => {
       const client = get().client;
       let submitted = orders;
       const seatOrders = orders[s] ?? [];
-      if (!ready[s] && !observer && (automatedUnits(seatView, seatOrders).length || hasAutomatedCities(seatView, seatOrders))) {
+      if (!ready[s] && !observer && automatedUnits(seatView, seatOrders).length) {
         set({ busy: 'Planning automation…' });
         try {
-          const plan = await addCityAutomatedOrders(seatView, await addAutomatedOrders(seatView, seatOrders));
+          const planned = await addAutomatedOrders(seatView, seatOrders);
           // A load, disconnect, or order edit while WASM initializes invalidates this plan.
           if (get().client !== client || get().views !== views || get().orders !== orders || get().screen !== 'game') return;
-          workloadFor(get())?.planned(seatOrders, plan.orders);
-          submitted = orders.map((list, i) => i === s ? plan.orders : list);
+          workloadFor(get())?.planned(seatOrders, planned);
+          submitted = orders.map((list, i) => i === s ? planned : list);
           set({ orders: submitted });
-          const firstUnchosen = plan.unchosen_cities[0];
-          if (firstUnchosen !== undefined) {
-            // The same loaded WASM chooser now exposes these cities to pendingDecisions.
-            get().select({ kind: 'city', id: firstUnchosen });
-            return;
-          }
         } catch (error) {
           if (get().client === client) set({ error: `Could not plan automation: ${String(error)}` });
           return;
@@ -3413,7 +3403,7 @@ export const useGame = create<State>((set, get) => {
       const t = observerAnimElapsedMs(a, performance.now());
       if (t >= q.end) return;
       const plan = skipQueue(a.plan, t);
-      set({ anim: { ...a, plan, hold: undefined, ...(a.hold ? { start: performance.now() } : {}) } });
+      set({ anim: { ...a, plan } });
     },
 
     replayFight: (at) => {
@@ -3434,14 +3424,6 @@ export const useGame = create<State>((set, get) => {
       set({ observer: { ...observer, playing: true } });
       if (observer.cursor >= observer.history.length - 1) startPlanningAhead(true);
       scheduleObserverStep();
-    },
-
-    releaseHeldAnim: (plan, t) => {
-      const held = get().anim;
-      if (!held?.hold || held.plan !== plan) return;
-      set({ anim: { ...held, start: t, hold: undefined } });
-      // Observer autoplay budgets the next step from the released clock, not from when the turn resolved.
-      if (get().observer.playing && !observerStepping) scheduleObserverStep();
     },
 
     observerPause: () => {

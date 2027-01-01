@@ -1,5 +1,6 @@
 import { chooseMap, chooseQuality, gpuSupported, previewEnabled, useMapDisplay } from '../platform/mapDisplay';
 import { feel } from '../feel';
+import { inDesktopApp } from '../platform/app';
 import { fullscreenSupported, installApp, runningInstalled, setFullscreen, useDisplay } from '../platform/display';
 
 /**
@@ -22,7 +23,7 @@ export function DisplaySettings() {
           className={enabled === on ? 'on' : ''} disabled={on && !gpuSupported}
           onClick={() => { feel.select(); chooseMap(on ? '3d' : '2d'); }}>{on ? '3D' : '2D'}</button>)}
       </div>
-      {!gpuSupported ? <p id="map-view-support">This browser cannot show the 3D map.</p>
+      {!gpuSupported ? <p id="map-view-support">This {inDesktopApp() ? 'computer' : 'browser'} cannot show the 3D map.</p>
         : failed && <p role="status">{failed === 'start' ? "The 3D map couldn't start. Choose 3D to try again."
           : 'The 3D map stopped. Choose 3D to try again.'}</p>}
     </div>}

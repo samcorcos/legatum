@@ -318,6 +318,7 @@ mod tests {
         let flow = |n: i32| Flow {
             sent: 50,
             received: 50 + n,
+            shares: true,
         };
         // As in the forecast, a city that breaks even has none.
         (1..)

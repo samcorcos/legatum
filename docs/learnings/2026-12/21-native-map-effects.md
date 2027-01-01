@@ -2,9 +2,9 @@
 
 - **A player's report holds events that are not whole events.** `events_by_player` blanks `from` or `to` of a move that
   is half out of sight, so it no longer reads as an `Event`. A strict read of the list would drop the whole turn's
-  playback (or fail); `combat_fx::seen_events` reads event by event and leaves those out, as the web's plan does.
+  playback (or fail). Read event by event. The native map left such moves out; the web now keeps the seen end and
+  fades the unit in or out there (`app/src/map/edgeOfSight.ts`).
 - **Never build a playback from `events`, only from `events_by_player`.** `events` is the whole turn, fog included.
-  `the_map_plays_only_the_fights_the_player_saw` runs real turns and checks each fight was in sight.
 - **The order of calls at End turn decides what waits.** The session publishes the turn, then selects the next unit
   (which asks the map to go there) before the map has drawn a frame of the new turn. The map compares turn numbers:
   a focus asked for before the new turn is on screen waits for the fights; one asked during them is the player's.

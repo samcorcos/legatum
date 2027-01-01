@@ -1,4 +1,4 @@
-import { newDiplomacy, NOT_MET } from './fixtureEngine';
+import { newDiplomacy, NOT_MET, blankMap } from './fixtureEngine';
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -28,7 +28,7 @@ function fixture(cities = false, arrange?: (s: MState) => void, contact = true) 
   setup.players = setup.players.slice(0, 4).map((p, id) => ({ ...p, is_human: true, team: id === 3 ? 0 : id }));
   // Treaty accounting has a fixed roster, independent of the lobby's rotating AI choices.
   setup.players[2].faction = 'Byzantium'; setup.players[3].faction = 'Germany';
-  const s = createState(setup); s.terrain.fill('Grassland'); s.ruin.fill(0);
+  const s = createState(setup); blankMap(s, 'Grassland'); s.ruin.fill(0);
   const starts = s.players.map((p) => s.cities.find((c) => c.owner === p.id)!.pos);
   s.cities = []; s.nextCityId = 0; s.owner.fill(-1); s.tileCity.fill(-1);
   for (const p of s.players) p.gold = 300;

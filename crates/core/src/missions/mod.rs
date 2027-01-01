@@ -20,7 +20,7 @@ pub mod targets;
 pub mod text;
 pub mod trees;
 
-pub use demand::{Demand, DemandView};
+pub use demand::{Ask, Demand, DemandView};
 pub use grammar::*;
 pub use reach::{Reach, Way};
 pub use targets::{Retarget, Target, TargetView};
@@ -38,7 +38,7 @@ use std::collections::{BTreeMap, BTreeSet};
 /// record keeps its counts by the deed's place and its mission by the slot, so a game begun with
 /// other trees would be misread. **Raise it whenever a tree's deeds or slots change**; a test
 /// (`the_edition_changes_with_the_deeds`) fails until you do.
-pub const EDITION: u32 = 4;
+pub const EDITION: u32 = 5;
 
 /// Why a saved game's missions can't be read here: they are of other trees than these.
 pub fn check_edition(state: &GameState) -> Result<(), String> {
@@ -604,7 +604,7 @@ fn move_blocker(state: &GameState, seen: &Reach, slot: Slot, c: &City) -> Option
     let r = record(state, p, slot).filter(|r| r.active && r.city != c.id)?;
     let mission = slot.mission(state.player(p).faction);
     if let Some(Ok(quote)) = demand::preview(seen, mission) {
-        let terms = |d: &Demand| (d.payer, d.resource);
+        let terms = |d: &Demand| (d.payer, d.ask);
         let same = r.demand.as_ref().map(terms) == Some(terms(&quote.demand));
         return (!same).then(|| {
             "It would ask for another payment here. Stop the mission first, then begin it again"
@@ -776,7 +776,7 @@ pub(crate) fn apply_order(
         route,
         city,
         name: fresh.city_name.clone(),
-        asks: fresh.demand.as_ref().map(|d| (d.payer, d.resource)),
+        asks: fresh.demand.as_ref().map(|d| (d.payer, d.ask)),
     });
     let auto = fresh.auto;
     state.player_mut(p).missions.insert(slot.key(), fresh);
@@ -883,9 +883,6 @@ fn drop_wonders(
         reason: format!("{} skipped queued {list}: the mission is done", c.name),
     });
     c.production_queue.retain(|item| !gone(item));
-    if c.auto_queued.as_ref().is_some_and(gone) {
-        c.auto_queued = None;
-    }
     if c.producing.as_ref().is_some_and(gone) {
         c.forfeit_purchase();
         c.producing = None;

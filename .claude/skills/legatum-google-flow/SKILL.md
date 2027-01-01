@@ -13,7 +13,7 @@ Google Flow (`https://flow.google.com`) provides browser-based Veo video generat
 | --- | --- | --- |
 | Wonder, Era, First-Contact, Natural Wonder, or Unit intro cinematics (`app/src/assets/cinematics/`) | **Google Flow (Veo)** | Interactive browser workflow for single-take 16:9 clips with native ambient SFX; inspect previews before downloading. |
 | Replacing documented defects in `app/src/assets/cinematics/R2.md` | **Google Flow (Veo)** | Targeted drop-in media replacements; still verify real playback and loading via the live browser check in `R2.md`. |
-| Programmatic batch spritesheets or scripted API pipelines | **Gemini API / `tools/art/`** | Flow has no official public CLI/API; automated batch pipelines belong on an API. |
+| Scripted API pipelines | **Gemini API / `tools/art/`** | Flow has no official public CLI/API; automated batch pipelines belong on an API. |
 | Offline ML training, RL, or MIT-licensed music/stings (`ACE-Step v1.5`) | **Colab GPU (`legatum-colab-gpu`)** | Headless CUDA via `~/.local/bin/colab --auth=adc`. |
 
 > **Anti-bloat rule:** Never invent filler cinematics just because generation capacity is available. Every new film must earn its place in gameplay pacing, historical authenticity, or closing a real gap in the cinematic roster.

@@ -31,14 +31,16 @@ env:
 
 jobs:
   changes:
-    # Docs-only changes (Markdown outside crates/ and app/) skip the builds and tests. Everything else runs them all.
+    # Docs-only changes (Markdown outside crates/ and app/) skip the builds and tests. A pull request also skips the slow
+    # jobs below that its files are not likely to affect; a push to master runs them.
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 10
     outputs:
       code: ${{ steps.diff.outputs.code }}
       art: ${{ steps.diff.outputs.art }}
       map3d: ${{ steps.diff.outputs.map3d }}
-      map-3d-tests: ${{ steps.map-3d-tests.outputs.decision }}
+      map-3d-tests: ${{ steps.slow-tests.outputs.decision }}
+      rust-tests: ${{ steps.slow-tests.outputs.rust-tests }}
       rust-groups: ${{ steps.groups.outputs.names }}
     steps:
       - &checkout-for-diff
@@ -80,9 +82,9 @@ jobs:
           else
             echo "map3d=false" >> "$GITHUB_OUTPUT"
           fi
-      - name: Are the 3D map tests needed?
-        # "skip" only when a pull request changes nothing the built site or its 3D tests are made from.
-        id: map-3d-tests
+      - name: Are the 3D map tests and the Rust tests needed?
+        # "skip" only for a pull request whose every changed file is on the script's lists. A push to master runs both.
+        id: slow-tests
         if: steps.diff.outputs.code == 'true'
         run: python3 tools/ci/map_3d_decision.py
       - name: Rust test groups
@@ -147,7 +149,8 @@ jobs:
   rust-test:
     # Optimized tests (`ci-test` profile), one group of test targets per runner. Each group builds only what it needs.
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    # Skipped for a pull request that changes only the app's own code and notes (`changes` decides).
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.rust-tests != 'skip'
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 25
     env:
@@ -194,8 +197,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [hidden-land, rest, growing]
-    name: render-3d (${{ matrix.part }})
+        part: [1, 2, 3, 4]
+    name: render-3d (${{ matrix.part }} of 4)
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -212,7 +215,7 @@ jobs:
           pid_chip=$!
           tools/ci/render_3d_tests.sh build
           wait "$pid_chip"
-      - name: 3D map Rust tests (${{ matrix.part }})
+      - name: 3D map Rust tests (${{ matrix.part }} of 4)
         run: tools/ci/render_3d_tests.sh ${{ matrix.part }}
 
   # Request both WASM runners before the Rust matrix enters the queue (#3414).
@@ -654,7 +657,7 @@ jobs:
 
   ci-ok:
     # One check to require in branch protection: green when every job passed or was skipped for a docs-only change.
-    # `map-3d` may also be skipped when `changes` said so; skipped for any other reason, it fails this check.
+    # `map-3d` and `rust-test` may also be skipped when `changes` said so; skipped for any other reason, they fail this check.
     if: always()
     needs: [changes, gates, lint, rust-test, render-3d, wasm-engine, wasm-map, app-test, art-distinct, app-build, e2e-smoke, map-3d]
     runs-on: ubuntu-24.04-arm
@@ -664,10 +667,16 @@ jobs:
           MAP_3D: ${{ needs.map-3d.result }}
           CODE: ${{ needs.changes.outputs.code }}
           DECISION: ${{ needs.changes.outputs.map-3d-tests }}
+          RUST: ${{ needs.rust-test.result }}
+          RUST_DECISION: ${{ needs.changes.outputs.rust-tests }}
         run: |
           echo '${{ toJSON(needs) }}'
           case "$MAP_3D/$CODE/$DECISION" in
             success/* | skipped/false/* | skipped/true/skip) ;;
             *) echo "map-3d: result '$MAP_3D', and nothing said it could be skipped"; exit 1 ;;
+          esac
+          case "$RUST/$CODE/$RUST_DECISION" in
+            success/* | skipped/false/* | skipped/true/skip) ;;
+            *) echo "rust-test: result '$RUST', and nothing said it could be skipped"; exit 1 ;;
           esac
           ! echo '${{ toJSON(needs.*.result) }}' | grep -qE 'failure|cancelled'

@@ -24,7 +24,7 @@ async function fixture() {
   const city = view.cities.find((c) => c.owner === view.me)!;
   const scout = view.units.find((u) => u.owner === view.me)!;
   scout.kind = 'Scout'; scout.hp = 100; scout.goto = null; scout.standing_order = null; scout.automation = null;
-  city.population = 6; city.detail!.resistance = 0; city.detail!.build_automation = null;
+  city.population = 6; city.detail!.resistance = 0;
   // Feed the grown city so the starving-city tip stays out of these lessons.
   city.detail!.yields.total.food = 2 * city.population;
   view.turn = 100; view.research.era = 4;
@@ -59,33 +59,18 @@ describe('feature discovery', () => {
     expect(discoverySuggestion(ctx, seen, ['alpinePasses'], {})).toBeNull();
   });
 
-  it('offers mature city automation, follows the city, and respects completion and dismissal', async () => {
-    const { ctx, city } = await fixture();
-    const advice = discoverySuggestion(ctx, seen, [], {});
-    expect(advice).toMatchObject({ id: 'cityAutomation', current: 0, acknowledge: true, steps: [
-      { target: { kind: 'tile', hex: city.pos } }, { target: { kind: 'control', name: 'automate' }, key: 'I' },
-    ] });
-    expect(advice!.why).toContain('tile improvements');
-    expect(discoverySuggestion({ ...ctx, selection: { kind: 'city', id: city.id } }, seen, [], {})?.current).toBe(1);
-    expect(discoverySuggestion(ctx, [...seen, 'cityAutomation'], [], {})?.id).not.toBe('cityAutomation');
-    expect(discoverySuggestion(ctx, seen, ['cityAutomation'], {})?.id).not.toBe('cityAutomation');
-    ctx.orders = [{ type: 'SetCityAutomation', city: city.id, focus: 'Economy' }];
-    expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('cityAutomation');
-  });
-
   it('waits until management is repetitive and leaves threats and active choices alone', async () => {
     const { ctx, view, city } = await fixture();
-    view.research.era = 1; view.turn = 20;
-    expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('cityAutomation');
-    view.turn = 80;
+    view.turn = 19;
     view.cities.push({ ...city, id: 200 }, { ...city, id: 201 });
-    expect(discoverySuggestion(ctx, seen, [], {})?.id).toBe('cityAutomation');
-    expect(discoverySuggestion({ ...ctx, techOpen: true }, seen, [], {})).toBeNull();
-    expect(discoverySuggestion({ ...ctx, mode: 'move' }, seen, [], {})).toBeNull();
-    expect(discoverySuggestion({ ...ctx, selection: { kind: 'unit', id: 999 } }, seen, [], {})).toBeNull();
-    city.occupation_lock = 1;
-    ctx.selection = { kind: 'city', id: city.id };
-    expect(discoverySuggestion(ctx, seen, [], {})).toBeNull();
+    ctx.selection = null;
+    const learned = DISCOVERY_IDS.filter((id) => id !== 'cities');
+    expect(discoverySuggestion(ctx, learned, [], {})).toBeNull();
+    view.turn = 20;
+    expect(discoverySuggestion(ctx, learned, [], {})?.id).toBe('cities');
+    expect(discoverySuggestion({ ...ctx, techOpen: true }, learned, [], {})).toBeNull();
+    expect(discoverySuggestion({ ...ctx, mode: 'move' }, learned, [], {})).toBeNull();
+    expect(discoverySuggestion({ ...ctx, selection: { kind: 'unit', id: 999 } }, learned, [], {})).toBeNull();
   });
 
   it('teaches Auto-explore without relying on an AI order, but never to an injured or busy Scout', async () => {
@@ -108,14 +93,13 @@ describe('feature discovery', () => {
 
   it('recognizes using optional features and never records stopping one as learning it', () => {
     const orders: Order[] = [
-      { type: 'SetCityAutomation', city: 1, focus: 'Economy' },
       { type: 'SetAutomation', unit: 2, automation: 'Explore' },
       { type: 'SleepUnit', unit: 2, until_healed: true },
       { type: 'SetAutoFire', unit: 3, enabled: true },
       { type: 'SetProductionQueue', city: 1, queue: [{ kind: 'Building', building: 'Granary' }, { kind: 'Building', building: 'Workshop' }] },
     ];
-    expect(discoveriesUsed(orders)).toEqual(['cityAutomation', 'autoExplore', 'heal', 'autoFire', 'productionQueue']);
-    expect(discoveriesUsed([{ type: 'SetCityAutomation', city: 1, focus: null }, { type: 'SetAutomation', unit: 2, automation: null }])).toEqual([]);
+    expect(discoveriesUsed(orders)).toEqual(['autoExplore', 'heal', 'autoFire', 'productionQueue']);
+    expect(discoveriesUsed([{ type: 'SetAutomation', unit: 2, automation: null }])).toEqual([]);
   });
 
   it('keeps mandatory decisions ahead of discovery', async () => {
@@ -277,18 +261,18 @@ describe('feature discovery', () => {
     ctx.orders = [{ type: 'AirRecon', plane: 500, target: city.pos }];
     expect(discoverySuggestion(ctx, seen, [], {})).toBeNull();
     ctx.selection = null; ctx.orders = []; ctx.canPing = false;
-    expect(discoverySuggestion(ctx, [...seen, 'cityAutomation'], [], {})?.id).not.toBe('teamPing');
+    expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('teamPing');
     ctx.canPing = true;
-    expect(discoverySuggestion(ctx, [...seen, 'cityAutomation'], [], {})?.id).toBe('teamPing');
+    expect(discoverySuggestion(ctx, seen, [], {})?.id).toBe('teamPing');
     // Ping first rings its button; once armed (it reads Cancel ping) the ring leaves it and the step names the map tap.
-    expect(discoverySuggestion(ctx, [...seen, 'cityAutomation'], [], {})).toMatchObject({ current: 0, steps: [{ target: { name: 'ping' } }, { instruction: 'Click a tile on the map.', target: null }] });
-    expect(discoverySuggestion({ ...ctx, pingArmed: true }, [...seen, 'cityAutomation'], [], {})).toMatchObject({ id: 'teamPing', current: 1 });
-    expect(discoverySuggestion({ ...ctx, touch: true }, [...seen, 'cityAutomation'], [], {})?.steps).toMatchObject([{ instruction: 'Tap Ping, then a tile on the map.', key: undefined }, { instruction: 'Tap a tile on the map.' }]);
+    expect(discoverySuggestion(ctx, seen, [], {})).toMatchObject({ current: 0, steps: [{ target: { name: 'ping' } }, { instruction: 'Click a tile on the map.', target: null }] });
+    expect(discoverySuggestion({ ...ctx, pingArmed: true }, seen, [], {})).toMatchObject({ id: 'teamPing', current: 1 });
+    expect(discoverySuggestion({ ...ctx, touch: true }, seen, [], {})?.steps).toMatchObject([{ instruction: 'Tap Ping, then a tile on the map.', key: undefined }, { instruction: 'Tap a tile on the map.' }]);
   });
 
   it('explains stockpiles once, at the first shortage, on that material’s chip', async () => {
     const { ctx, view, city } = await fixture();
-    const others = [...seen, 'cityAutomation'];
+    const others = seen;
     const option = city.detail!.options[0]!;
     view.stockpiles = [stockRow('Iron', 4)];
     expect(discoverySuggestion(ctx, others, [], {})?.id).not.toBe('stockpiles');
@@ -308,7 +292,7 @@ describe('feature discovery', () => {
 
   it('says what the shortage is, and where to buy the material', async () => {
     const { ctx, view, city } = await fixture();
-    const others = [...seen, 'cityAutomation'];
+    const others = seen;
     const option = city.detail!.options[0]!;
     city.detail!.producing = null; city.detail!.production_queue = [option.item];
     delete view.market;
@@ -349,7 +333,7 @@ describe('feature discovery', () => {
     other.detail!.production_queue = [option.item];
     other.detail!.options = [{ ...option, resource_blocker: 'Needs 10 Steel: you have 4.' }];
     view.cities.push(other);
-    expect(discoverySuggestion(ctx, [...seen, 'cityAutomation'], [], {})?.title).toBe('You need more Steel');
+    expect(discoverySuggestion(ctx, seen, [], {})?.title).toBe('You need more Steel');
   });
 
   it('teaches selling what lies unused, once, and never what a build waits for', async () => {
@@ -437,7 +421,7 @@ describe('feature discovery', () => {
 
   it('discovers projects, map yields, batch cities and available siege equipment', async () => {
     const { ctx, view, city, scout } = await fixture();
-    const learned = [...seen, 'cityAutomation'];
+    const learned = seen;
     ctx.selection = { kind: 'city', id: city.id };
     const d = city.detail!;
     d.producing = null; d.options = [{ ...d.options[0], item: { kind: 'Project', project: 'Gold' }, turns: 0 }];
@@ -470,20 +454,7 @@ describe('feature discovery', () => {
     expect(discoverySuggestion(ctx, [...learned, 'modernize'], [], {})?.id).not.toBe('siege');
   });
 
-  it('does not teach manual city controls while the city is automated', async () => {
-    const { ctx, city } = await fixture();
-    ctx.selection = { kind: 'city', id: city.id };
-    city.detail!.producing = { kind: 'Building', building: 'Granary' };
-    city.detail!.production_queue = [];
-    const learned = [...seen, 'cityAutomation'];
-    expect(discoverySuggestion(ctx, learned, [], {})?.id).toBe('productionQueue');
-    ctx.orders = [{ type: 'SetCityAutomation', city: city.id, focus: 'Economy' }];
-    expect(discoverySuggestion(ctx, learned, [], {})).toBeNull();
-    ctx.orders = []; city.detail!.build_automation = 'Economy';
-    expect(discoverySuggestion(ctx, learned, [], {})).toBeNull();
-  });
-
-  it('preserves core unit and urgent teaching after learning Automate', async () => {
+  it('preserves core unit and urgent teaching after every optional lesson', async () => {
     const { ctx, view, city, scout } = await fixture();
     ctx.selection = { kind: 'city', id: city.id };
     city.detail!.producing = { kind: 'Building', building: 'Granary' };
@@ -491,13 +462,7 @@ describe('feature discovery', () => {
     view.cities = [city]; view.units = [scout];
     const learned = [...seen, ...DISCOVERY_IDS];
     expect(advisorSuggestion(ctx, learned, [])?.id).toBe(`unit:${scout.id}`);
-    ctx.orders = [{ type: 'SetCityAutomation', city: city.id, focus: 'Economy' }];
-    // The first render precedes the effect that remembers learning the control.
-    expect(advisorSuggestion(ctx, learned.filter((id) => id !== 'cityAutomation'), [])?.id).toBe(`unit:${scout.id}`);
     ctx.discoveryTurn = view.turn;
-    expect(advisorSuggestion(ctx, learned, [])?.id).toBe(`unit:${scout.id}`);
-    // Toggling it off still leaves the basic unit guidance available.
-    ctx.orders = [{ type: 'SetCityAutomation', city: city.id, focus: null }];
     expect(advisorSuggestion(ctx, learned, [])?.id).toBe(`unit:${scout.id}`);
     const previousActions = view.actions;
     view.actions = { ...view.actions, free_techs: { pending: 1, from: null, choices: [] } };
@@ -512,7 +477,7 @@ describe('feature discovery', () => {
     const old = useAdvisor.getState();
     try {
       useAdvisor.setState({ seen: [...seen], discoveryTurn: -1 });
-      useAdvisor.getState().markSeen('cityAutomation', view.turn);
+      useAdvisor.getState().markSeen('provinceFocus', view.turn);
       expect(useAdvisor.getState().discoveryTurn).toBe(view.turn);
       expect(discoverySuggestion({ ...ctx, discoveryTurn: view.turn }, useAdvisor.getState().seen, [], {})).toBeNull();
       view.turn += 1;
@@ -565,10 +530,10 @@ describe('feature discovery', () => {
       { order: { type: 'ProposeTreaty', to: 1, kind: 'OpenBorders' }, effective_turn: view.turn + 1, cost: 0, blocked_reason: null },
     ];
     const baseCtx = { ...ctx, selection: null, canSuggestDeal: true };
-    const dip = discoverySuggestion(baseCtx, [...seen, 'cityAutomation'], [], {})!;
+    const dip = discoverySuggestion(baseCtx, seen, [], {})!;
     expect(dip.id).toBe('diplomacy');
     expect(dip.why).not.toContain('Gold');
-    const deals = discoverySuggestion(baseCtx, [...seen, 'cityAutomation', 'diplomacy'], [], {})!;
+    const deals = discoverySuggestion(baseCtx, [...seen, 'diplomacy'], [], {})!;
     expect(deals.id).toBe('deals');
     expect(deals.why).not.toContain('Gold');
 
@@ -584,10 +549,10 @@ describe('feature discovery', () => {
     mixed.view.diplomacy.actions = [
       { order: { type: 'ProposeTreaty', to: 1, kind: 'OpenBorders' }, effective_turn: mixed.view.turn + 1, cost: 0, blocked_reason: null },
     ];
-    const mixedDip = discoverySuggestion({ ...mixed.ctx, selection: null, canSuggestDeal: true }, [...seen, 'cityAutomation'], [], {})!;
+    const mixedDip = discoverySuggestion({ ...mixed.ctx, selection: null, canSuggestDeal: true }, seen, [], {})!;
     expect(mixedDip.id).toBe('diplomacy');
     expect(mixedDip.why).not.toContain('Gold');
-    const mixedDeals = discoverySuggestion({ ...mixed.ctx, selection: null, canSuggestDeal: true }, [...seen, 'cityAutomation', 'diplomacy'], [], {})!;
+    const mixedDeals = discoverySuggestion({ ...mixed.ctx, selection: null, canSuggestDeal: true }, [...seen, 'diplomacy'], [], {})!;
     expect(mixedDeals.id).toBe('deals');
     expect(mixedDeals.why).not.toContain('Gold');
 
@@ -600,7 +565,7 @@ describe('feature discovery', () => {
     mod.scout.upgrade_cost = 0;
     mod.scout.upgrade_breakdown = null;
     mod.view.research.known.push('Feudalism');
-    const modTip = discoverySuggestion({ ...mod.ctx, selection: { kind: 'unit', id: mod.scout.id } }, [...seen, 'cityAutomation', 'diplomacy', 'deals', 'autoExplore'], [], {})!;
+    const modTip = discoverySuggestion({ ...mod.ctx, selection: { kind: 'unit', id: mod.scout.id } }, [...seen, 'diplomacy', 'deals', 'autoExplore'], [], {})!;
     expect(modTip.id).toBe('modernize');
     expect(modTip.why).toContain('for free');
     expect(modTip.why).not.toContain('0 Gold');
@@ -1042,7 +1007,10 @@ describe('feature discovery', () => {
     expect(lesson(at({}, null, [], rival.id), known.filter((id) => id !== 'deals'))?.why).toBe('Offer Peace and choose who keeps each city. You can pay to get one back.');
     const terms = { type: 'ProposeSettlement' as const, to: rival.team, cities: [] };
     expect(lesson({ ...at(), orders: [terms] })).toBeNull();
+    // With an empty treasury and no resource to give, it can still promise Gold each turn. The Inca use no Gold.
     rival.gold = 0;
+    expect(lesson(at())?.id).toBe('peacePayment');
+    rival.faction = 'Inca';
     expect(lesson(at())).toBeNull();
     expect(discoveriesUsed([terms])).not.toContain('peacePayment');
     expect(discoveriesUsed([{ ...terms, concession: { payer: rival.id, recipient: view.me, gold: 10 } }])).toContain('peacePayment');
@@ -1468,9 +1436,8 @@ describe('feature discovery', () => {
     expect(discoverySuggestion({ ...ctx, touch: true }, seen, [], {})?.steps[0].instruction).toBe('Press and hold the river tile to see its yields and crossing rules.');
   });
 
-  it('teaches what a province puts first once a governor has one, and offers Automate in no such game', async () => {
+  it('teaches what a province puts first once a governor has one', async () => {
     const { ctx, view, city } = await fixture();
-    view.rule_experiments = { ...view.rule_experiments, provinces: true };
     city.detail!.resistance = 0;
     city.occupation_lock = null;
     city.detail!.province = 0;
@@ -1481,9 +1448,29 @@ describe('feature discovery', () => {
       steps: [{ target: { kind: 'tile', hex: city.pos } }, { target: { kind: 'control', name: 'provinceFocus' } }] });
     ctx.selection = { kind: 'city', id: city.id };
     expect(discoverySuggestion(ctx, left, [], {})?.current).toBe(1);
+    // A city you take over this turn has no focus buttons to point at; Undo brings the lesson back.
+    ctx.orders = [{ type: 'RunByHand', city: city.id }];
+    expect(discoverySuggestion(ctx, left, [], {})?.id).not.toBe('provinceFocus');
+    ctx.orders = [];
+    expect(discoverySuggestion(ctx, left, [], {})?.id).toBe('provinceFocus');
+    // It names only what this people's governors can put first.
+    const me = view.players.find((p) => p.id === view.me)!, people = me.faction;
+    for (const [faction, list] of [['Rome', 'Food, Industry, Gold or Science'], ['Inca', 'Food, Industry or Science'], ['Egypt', 'Food, Gold or Science']] as const) {
+      me.faction = faction;
+      expect(JSON.stringify(discoverySuggestion(ctx, left, [], {}))).toContain(`Choose what comes first: ${list}.`);
+    }
+    me.faction = people;
     expect(discoveriesUsed([{ type: 'SetProvinceFocus', province: 0, focus: 'Industry' }])).toContain('provinceFocus');
     expect(discoverySuggestion(ctx, left, ['provinceFocus'], {})?.id).not.toBe('provinceFocus');
+    // The Industrial era: a city you run may join a province.
+    const later = seen.filter((id) => id !== 'joinProvince');
+    view.provinces = { ...view.provinces, hand_run: [city.id], provinces: [] };
+    expect(discoverySuggestion(ctx, later, [], {})?.id).not.toBe('joinProvince');
+    view.provinces.free_choice = true;
+    expect(discoverySuggestion(ctx, later, [], {})).toMatchObject({ id: 'joinProvince', current: 1,
+      steps: [{ target: { kind: 'tile', hex: city.pos } }, { target: { kind: 'control', name: 'joinProvince' } }] });
+    expect(discoveriesUsed([{ type: 'JoinProvince', city: city.id }])).toContain('joinProvince');
+    expect(discoverySuggestion(ctx, later, ['joinProvince'], {})?.id).not.toBe('joinProvince');
     view.turn = 120;
-    expect(discoverySuggestion(ctx, seen.filter((id) => id !== 'cityAutomation'), [], {})?.id).not.toBe('cityAutomation');
   });
 });

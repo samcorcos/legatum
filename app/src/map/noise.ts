@@ -1,5 +1,5 @@
-// Deterministic noise for the painterly map: integer hashes, periodic value-noise tiles (sampled
-// bilinearly, so the per-pixel cost is a few multiplies), and small texture canvases.
+// Deterministic noise for the map: integer hashes, periodic value-noise tiles (sampled bilinearly, so a sample costs a
+// few multiplies), and the blurred coast field.
 
 function hash3(i: number, j: number, s: number): number {
   let h = Math.imul(i, 374761393) + Math.imul(j, 668265263) + Math.imul(s, 982451653);
@@ -85,78 +85,7 @@ export function displacementTiles(): [NoiseTile, NoiseTile] {
   return [dispX, dispY];
 }
 
-/** Stretch an fbm tile's values to span roughly 0..1 around 0.5. */
-function stretch(t: NoiseTile) {
-  let lo = Infinity;
-  let hi = -Infinity;
-  for (const v of t.data) {
-    lo = Math.min(lo, v);
-    hi = Math.max(hi, v);
-  }
-  const k = 1 / Math.max(1e-6, hi - lo);
-  for (let i = 0; i < t.data.length; i++) t.data[i] = (t.data[i] - lo) * k;
-}
-
-function canvas(w: number, h: number): HTMLCanvasElement | OffscreenCanvas {
-  if (typeof OffscreenCanvas !== 'undefined') return new OffscreenCanvas(w, h);
-  const c = document.createElement('canvas');
-  c.width = w;
-  c.height = h;
-  return c;
-}
-export type AnyCanvas = HTMLCanvasElement | OffscreenCanvas;
 export type Ctx2D = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
-export function makeCanvas(w: number, h: number): AnyCanvas {
-  return canvas(Math.max(1, Math.ceil(w)), Math.max(1, Math.ceil(h)));
-}
-export function ctx2d(c: AnyCanvas): Ctx2D {
-  return c.getContext('2d') as Ctx2D;
-}
-
-let mottle: AnyCanvas | null = null;
-/** Low-frequency grayscale mottle (the paper/water "watercolor" variation). 256 texels, periodic. */
-export function mottleCanvas(): AnyCanvas {
-  if (mottle) return mottle;
-  const t = periodicFbm(256, [64, 32, 16, 8], 9);
-  stretch(t);
-  const c = makeCanvas(256, 256);
-  const g = ctx2d(c);
-  const img = g.createImageData(256, 256);
-  for (let i = 0; i < t.data.length; i++) {
-    const v = Math.round(t.data[i] * 255);
-    img.data[4 * i] = v;
-    img.data[4 * i + 1] = v;
-    img.data[4 * i + 2] = v;
-    img.data[4 * i + 3] = 255;
-  }
-  g.putImageData(img, 0, 0);
-  mottle = c;
-  return c;
-}
-
-let grain: AnyCanvas | null = null;
-/** Fine black-alpha grain, 256 px periodic, in device pixels. */
-export function grainCanvas(): AnyCanvas {
-  if (grain) return grain;
-  const n = 256;
-  const raw = new Float32Array(n * n);
-  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) raw[y * n + x] = hash3(x, y, 4);
-  const c = makeCanvas(n, n);
-  const g = ctx2d(c);
-  const img = g.createImageData(n, n);
-  for (let y = 0; y < n; y++)
-    for (let x = 0; x < n; x++) {
-      // A touch of smoothing (like turbulence at 0.9) so it reads as paper tooth, not TV static.
-      const v =
-        0.4 * raw[y * n + x] +
-        0.15 * (raw[y * n + ((x + 1) % n)] + raw[((y + 1) % n) * n + x] + raw[y * n + ((x + n - 1) % n)] + raw[((y + n - 1) % n) * n + x]);
-      const a = Math.max(0, Math.min(1, (v - 0.38) * 2.2));
-      img.data[4 * (y * n + x) + 3] = Math.round(a * 255);
-    }
-  g.putImageData(img, 0, 0);
-  grain = c;
-  return c;
-}
 
 /**
  * Inverse of the standard normal CDF (probit), via a lookup table. The blurred land field of a
@@ -262,7 +191,7 @@ export function coastGrid(w: number, h: number, tiles: number, tileAt: (x: numbe
  * inputs, so blurField only clamps at real map edges for outputs we keep.
  */
 export function updateCoastField(
-  field: Float32Array, edgeSum: Int32Array | null, grid: ReturnType<typeof coastGrid>,
+  field: Float32Array, grid: ReturnType<typeof coastGrid>,
   sigma: number, previous: Uint8Array | null, land: Uint8Array,
 ) {
   const { w, h, samples, bounds } = grid;
@@ -304,165 +233,6 @@ export function updateCoastField(
     for (let y = top; y < bottom; y++) {
       const start = (y - y0) * width + left - x0;
       field.set(patch.subarray(start, start + right - left), y * w + left);
-    }
-  }
-  if (!edgeSum) return;
-  // Prefix counts above the first affected row remain valid. Propagate all
-  // the way to the bottom because later chunks query cumulative counts.
-  const stride = w + 1;
-  for (let y = top; y < h; y++) {
-    // Columns before left cannot change. Recover this row's running count from their prefix.
-    let row = edgeSum[(y + 1) * stride + left] - edgeSum[y * stride + left];
-    for (let x = left; x < w; x++) {
-      const a = field[y * w + x];
-      row += a > 0.002 && a < 0.998 ? 1 : 0;
-      edgeSum[(y + 1) * stride + x + 1] = edgeSum[y * stride + x + 1] + row;
-    }
-  }
-}
-
-let filterOk: boolean | null = null;
-/** Whether canvas `filter = 'blur()'` works (older WebKit ignores it). `?blur=js` forces the fallback. */
-export function canvasFilterSupported(): boolean {
-  if (filterOk !== null) return filterOk;
-  if (globalThis.location?.search.includes('blur=js')) return (filterOk = false);
-  try {
-    const c = makeCanvas(9, 1);
-    const g = ctx2d(c);
-    g.filter = 'blur(2px)';
-    g.fillStyle = '#000';
-    g.fillRect(4, 0, 1, 1);
-    const d = g.getImageData(0, 0, 9, 1).data;
-    filterOk = d[3 * 4 + 3] > 0 || d[5 * 4 + 3] > 0;
-  } catch {
-    filterOk = false;
-  }
-  return filterOk;
-}
-
-const tmpCanvases = new Map<string, AnyCanvas>();
-
-/**
- * Blur a canvas in place by `sigma` px. Uses the canvas filter when available, else a
- * three-pass box blur on the pixels (close to a gaussian).
- */
-export function blurCanvas(c: AnyCanvas, sigma: number) {
-  if (sigma <= 0.3) return;
-  const g = ctx2d(c);
-  if (canvasFilterSupported()) {
-    const key = `${c.width}x${c.height}`;
-    let tmp = tmpCanvases.get(key);
-    if (!tmp) {
-      tmp = makeCanvas(c.width, c.height);
-      if (tmpCanvases.size > 6) tmpCanvases.clear();
-      tmpCanvases.set(key, tmp);
-    }
-    const t = ctx2d(tmp);
-    t.setTransform(1, 0, 0, 1, 0, 0);
-    t.clearRect(0, 0, tmp.width, tmp.height);
-    t.filter = `blur(${sigma}px)`;
-    t.drawImage(c, 0, 0);
-    t.filter = 'none';
-    g.save();
-    g.setTransform(1, 0, 0, 1, 0, 0);
-    g.globalCompositeOperation = 'copy';
-    g.drawImage(tmp, 0, 0);
-    g.restore();
-    return;
-  }
-  // No canvas filter (Safari): blur the pixels in JS. A blur of radius 4 or more runs on a copy scaled down
-  // by half the radius (at most a quarter) and is drawn back smoothed: the result is the same soft field at a fraction of
-  // the work (full-size blurs held the first map frame for up to 2.6 s).
-  const f = sigma >= 4 ? Math.min(4, Math.floor(sigma / 2)) : 1;
-  if (f > 1) {
-    const sw = Math.max(1, Math.ceil(c.width / f)), sh = Math.max(1, Math.ceil(c.height / f));
-    const key = `js:${sw}x${sh}`;
-    let tmp = tmpCanvases.get(key);
-    if (!tmp) {
-      tmp = makeCanvas(sw, sh);
-      if (tmpCanvases.size > 6) tmpCanvases.clear();
-      tmpCanvases.set(key, tmp);
-    }
-    const t = ctx2d(tmp);
-    t.setTransform(1, 0, 0, 1, 0, 0);
-    t.globalCompositeOperation = 'copy';
-    t.imageSmoothingEnabled = true;
-    t.imageSmoothingQuality = 'high';
-    t.drawImage(c, 0, 0, c.width, c.height, 0, 0, c.width / f, c.height / f);
-    t.globalCompositeOperation = 'source-over';
-    const small = t.getImageData(0, 0, sw, sh);
-    boxBlurRGBA(small.data, sw, sh, sigma / f);
-    t.putImageData(small, 0, 0);
-    g.save();
-    g.setTransform(1, 0, 0, 1, 0, 0);
-    g.globalCompositeOperation = 'copy';
-    g.imageSmoothingEnabled = true;
-    g.imageSmoothingQuality = 'high';
-    g.drawImage(tmp, 0, 0, c.width / f, c.height / f, 0, 0, c.width, c.height);
-    g.restore();
-    return;
-  }
-  const img = g.getImageData(0, 0, c.width, c.height);
-  boxBlurRGBA(img.data, c.width, c.height, sigma);
-  g.putImageData(img, 0, 0);
-}
-
-/** Three box passes (close to a gaussian) over RGBA pixels, in place. Exported for tests. */
-export function boxBlurRGBA(px: Uint8ClampedArray, w: number, h: number, sigma: number) {
-  // Three box passes with widths from the standard sigma-to-boxes formula.
-  const n = 3;
-  const wIdeal = Math.sqrt((12 * sigma * sigma) / n + 1);
-  let wl = Math.floor(wIdeal);
-  if (wl % 2 === 0) wl--;
-  const m = Math.round((12 * sigma * sigma - n * wl * wl - 4 * n * wl - 3 * n) / (-4 * wl - 4));
-  const sizes = Array.from({ length: n }, (_, i) => (i < m ? wl : wl + 2));
-  const a = Float32Array.from(px);
-  const b = new Float32Array(px.length);
-  const acc = new Float32Array(w * 4);
-  for (const size of sizes) {
-    const r = (size - 1) / 2;
-    if (r <= 0) continue;
-    boxH(a, b, w, h, r);
-    boxV(b, a, w, h, r, acc);
-  }
-  px.set(a);
-}
-/** Horizontal pass: one sliding sum per channel along each row, edges clamped. */
-function boxH(src: Float32Array, dst: Float32Array, w: number, h: number, r: number) {
-  const inv = 1 / (2 * r + 1);
-  const last = w - 1;
-  for (let y = 0; y < h; y++) {
-    const row = y * w * 4;
-    let a0 = (r + 1) * src[row]!, a1 = (r + 1) * src[row + 1]!, a2 = (r + 1) * src[row + 2]!, a3 = (r + 1) * src[row + 3]!;
-    for (let x = 1; x <= r; x++) {
-      const k = row + 4 * (x < last ? x : last);
-      a0 += src[k]!; a1 += src[k + 1]!; a2 += src[k + 2]!; a3 += src[k + 3]!;
-    }
-    for (let x = 0; x < w; x++) {
-      const o = row + 4 * x;
-      dst[o] = a0 * inv; dst[o + 1] = a1 * inv; dst[o + 2] = a2 * inv; dst[o + 3] = a3 * inv;
-      const xa = x + r + 1, xs = x - r;
-      const ka = row + 4 * (xa < last ? xa : last), ks = row + 4 * (xs > 0 ? xs : 0);
-      a0 += src[ka]! - src[ks]!; a1 += src[ka + 1]! - src[ks + 1]!; a2 += src[ka + 2]! - src[ks + 2]!; a3 += src[ka + 3]! - src[ks + 3]!;
-    }
-  }
-}
-/** Vertical pass, row by row over a running sum of whole rows, so memory is read in order. */
-function boxV(src: Float32Array, dst: Float32Array, w: number, h: number, r: number, acc: Float32Array) {
-  const inv = 1 / (2 * r + 1);
-  const n = w * 4, last = h - 1;
-  for (let i = 0; i < n; i++) acc[i] = (r + 1) * src[i]!;
-  for (let y = 1; y <= r; y++) {
-    const row = (y < last ? y : last) * n;
-    for (let i = 0; i < n; i++) acc[i]! += src[row + i]!;
-  }
-  for (let y = 0; y < h; y++) {
-    const out = y * n;
-    const ya = y + r + 1, ys = y - r;
-    const add = (ya < last ? ya : last) * n, sub = (ys > 0 ? ys : 0) * n;
-    for (let i = 0; i < n; i++) {
-      dst[out + i] = acc[i]! * inv;
-      acc[i]! += src[add + i]! - src[sub + i]!;
     }
   }
 }

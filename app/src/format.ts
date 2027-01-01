@@ -34,7 +34,7 @@ import { isAircraft, isDogfight, isFighter, readyNotice } from './airText';
 import { othersLost, renameSeats } from './buyCity';
 import { pluralName, pluralPeople, possessiveName, upperFirst, verbFor } from './plural';
 import { demanded, isOccupied, offerAct, type Demanded, type PeaceAct } from './limitedWars';
-import { DEMAND_GOLD, droppedWords, missionText, payerWords, prizeGiven } from './missions/catalog';
+import { askWords, droppedWords, missionText, payerWords, prizeGiven } from './missions/catalog';
 import { SMALL_COST } from './stockpile';
 import { endedNote, endedText, isShort, paidGoods, paymentNote, paymentText, type PaidGood } from './peacePayments';
 
@@ -860,7 +860,8 @@ function battleLine(e: Battle, ctx: ReportContext, mine: Mine): ReportLine {
       left = ` (${e.attacker_hp_after} health vs ${s!.wallsAfter} ${wallsWord} left)`;
     } else {
       const mineLeft = mine(e.attacker_owner) ? e.attacker_hp_after : e.defender_hp_after;
-      left = involved ? ` (${mineLeft} health left)` : ` (${e.attacker_hp_after} vs ${e.defender_hp_after} health left)`;
+      // The line has just named the health lost, so "left" is enough, unless Walls were hit too.
+      left = involved ? ` (${mineLeft}${wallsHit ? ' health' : ''} left)` : ` (${e.attacker_hp_after} vs ${e.defender_hp_after} health left)`;
     }
     return line(cat, `${fight}${losses}${left}.${next}`, { ...base, hp });
   }
@@ -1031,7 +1032,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
   const peaceDetails = (p: Pick<PeaceProposal, 'kind' | 'from' | 'to' | 'required_teams' | 'settlement'>, accepted = false) => {
     if ((p.kind ?? 'Peace') !== 'Peace') return [];
     const pay = p.settlement?.concession;
-    const paid = pay ? [`${pay.payer === ctx.me ? 'You' : cap(who(ctx, pay.payer))} ${accepted ? pay.payer === ctx.me ? 'pay' : verbFor(who(ctx, pay.payer), 'pay') : 'would pay'} ${whom(ctx, pay.recipient)} ${p.settlement?.imposed && (pay.gold || pay.at_once) ? 'up to ' : ''}${concessionText(pay)}.`] : [];
+    const paid = pay ? [`${pay.payer === ctx.me ? 'You' : cap(who(ctx, pay.payer))} ${accepted ? pay.payer === ctx.me ? 'pay' : verbFor(who(ctx, pay.payer), 'pay') : 'would pay'} ${whom(ctx, pay.recipient)} ${p.settlement?.imposed && (pay.gold || (pay.resource && pay.at_once)) ? 'up to ' : ''}${concessionText(pay)}.`] : [];
     if (!p.required_teams?.length) return paid;
     const continued = (ctx.peaceContinuing?.(p.from, p.to) ?? []).map(([a, b]) => {
       const owner = a === ctx.teamId || b === ctx.teamId ? ctx.teamId : [a, b].includes(p.from) ? p.from : p.to;
@@ -1844,8 +1845,8 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       });
     case 'MissionBegun': {
       const m = missionParts(e, ctx);
-      const [payer, term] = e.asks ?? [];
-      const asks = payer === undefined ? '' : `. It asks ${whom(ctx, payer)} for ${term ? `${term.amount} ${RESOURCE_INFO[term.resource].name} a turn` : `${DEMAND_GOLD} Gold`} in a Peace`;
+      const [payer, ask] = e.asks ?? [];
+      const asks = payer === undefined ? '' : `. It asks ${whom(ctx, payer)} for ${askWords(ask!)} in a Peace`;
       return line('victory', `${who(ctx, e.player)} began a mission${m.place}${m.title}${asks}`, { at: m.met ? ctx.cityPos(e.city) : undefined, players: payer === undefined ? [e.player] : [e.player, payer], openLedger: true,
         // The empire that is to pay is told too.
         ...(payer !== undefined && mine(payer) ? { weight: 2, tone: 'bad' as const } : {}) });

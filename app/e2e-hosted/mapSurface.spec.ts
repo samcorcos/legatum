@@ -23,7 +23,7 @@ import { refsIn, resolveRef } from '../../tools/release/check-dist-refs-lib.mjs'
 import { clearOverlays } from './clearOverlays';
 import { hasLinuxHardwareGpu, LINUX_HARDWARE_GPU_ARGS, mergeChromiumArgs } from '../e2e/chromiumGpu';
 import { planTurn } from './soloMatch';
-import { guestConnection, hostLastStand, lawfulCities } from './onlineViews';
+import { guestConnection, hostLastStand, lawfulCities, takeLastCity } from './onlineViews';
 import { takeTurns } from './firstFrameTurn';
 import { monitorSurface } from './surfaceMonitor';
 // @ts-expect-error plain .mjs helper without types
@@ -935,10 +935,10 @@ test.describe('optional Rust map surface', () => {
       const queue = anim?.plan?.queue;
       if (!anim || !queue) return null;
       return {
-        replay: !!queue.replay, skipped: !!queue.skipped, held: !!anim.hold,
+        replay: !!queue.replay, skipped: !!queue.skipped,
         rate: anim.rate, ended: queue.end > 0 && performance.now() - anim.start >= queue.end,
       };
-    }), { timeout: 30_000 }).toEqual({ replay, skipped: false, held: false, rate: 1, ended: true });
+    }), { timeout: 30_000 }).toEqual({ replay, skipped: false, rate: 1, ended: true });
     await expect(page.getByTestId('fight-strip')).toHaveCount(0);
   }
 
@@ -947,6 +947,13 @@ test.describe('optional Rust map surface', () => {
     // The test fixture normally has three human seats. Continue it as solo.
     fixture.players.forEach(p => { p.isHuman = p.id === 0; });
     fixture.setup.players.forEach((p, i) => { p.is_human = i === 0; });
+    // Both rivals' offers of Peace are already on the table. An empire can't make a second offer while one is open, so no
+    // new one can open over the fight's report, whatever the AI decides.
+    const rivals = [1, 2], diplomacy = fixture.diplomacy!;
+    diplomacy.proposals = rivals.map(from => ({
+      id: ++diplomacy.next_proposal_id, kind: 'Peace', from, to: 0, proposer: from, created_turn: 2, respond_by: 4,
+      relation_version: diplomacy.relations.find(r => r.a === 0 && r.b === from)!.version, consents: [from],
+    }));
     const game = coreFixture(fixture);
     async function attack(target: '2d' | '3d') {
       const page = await browser.newPage({ baseURL, viewport, reducedMotion: 'no-preference' });
@@ -957,6 +964,12 @@ test.describe('optional Rust map surface', () => {
         await page.getByRole('button', { name: /^Load Game/ }).click();
         await (await chooser).setFiles({ name: 'assault.legatum', mimeType: 'application/json', buffer: Buffer.from(saveFile(game, 2)) });
         await expect(page.getByTestId('turn-number')).toHaveText('2', { timeout: 60_000 });
+        const talks = page.getByTestId('peace-talks');
+        for (const rival of ['Byzantium', 'Switzerland']) {
+          await expect(talks).toHaveAttribute('aria-label', new RegExp(rival));
+          await talks.getByRole('button', { name: 'Close', exact: true }).click();
+        }
+        await expect(talks).toHaveCount(0);
         await clearOverlays(page);
         await requestMode(page, target);
         await mode(page, target);
@@ -1023,13 +1036,9 @@ test.describe('optional Rust map surface', () => {
         expect(hash).not.toBe(queued.hash);
         expect(errors).toEqual([]);
         await waitForFightEnd(page, false);
-        // The first meeting can appear a frame after the fights. Both meetings must close before Byzantium's offer.
+        // The first meeting can appear a frame after the fights.
         await expect(page.locator('[data-testid="moment-film"], [data-testid="meeting-takeover"]').first()).toBeVisible();
         await dismissInterstitials(page);
-        const talks = page.getByTestId('peace-talks');
-        await expect(talks).toBeVisible();
-        await talks.getByRole('button', { name: 'Close', exact: true }).click();
-        await expect(talks).toHaveCount(0);
         await clearOverlays(page);
         await page.keyboard.press('l');
         const panel = page.getByRole('complementary', { name: 'Turn report' });
@@ -1749,6 +1758,8 @@ test.describe('optional Rust map surface', () => {
         await guest.evaluate(() => (window as unknown as Host).legatum.getState().toggleReady());
         await expect(host.getByTestId('online-seat-1')).toContainText(/ready/i);
         const release = await busyGuest(guest, audit, freeze === 'elimination');
+        await takeLastCity(host, lawful[0].id);
+        expect(await host.evaluate(() => { const s = (window as unknown as Host).legatum.getState(); return s.errors[s.seat]; })).toEqual([]);
         await host.evaluate(() => (window as unknown as Host).legatum.getState().toggleReady());
         const perspective = guest.getByTestId('spectator-perspective');
         await expect(perspective).toHaveValue('god');
@@ -1758,7 +1769,10 @@ test.describe('optional Rust map surface', () => {
         expect(hostView.me).toBe(0);
         expect(hostView.fog).toContain(0);
         expect(god.turn).toBe(alive.turn + 1);
-        expect(god.players[1].alive).toBe(false);
+        // Only the guest has fallen, and it is told so.
+        expect(god.players.filter(p => !p.alive).map(p => p.id)).toEqual([1]);
+        expect(await guest.evaluate(() => { const s = (window as unknown as Host).legatum.getState(); return s.report?.events[s.seat]; }))
+          .toContainEqual(expect.objectContaining({ type: 'PlayerEliminated', player: 1 }));
         expect(lawfulCities(god, 1)).toEqual([]);
         expect(god.finished).toBe(false);
         await audit.verdict(freeze === 'elimination');

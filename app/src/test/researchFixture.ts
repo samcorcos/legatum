@@ -1,10 +1,28 @@
 // A research-panel state for one faction, at Peace with two rival empires that know more
 // technologies. Injected visual fixture only; not imported by the app.
-import { fromOffset } from '../hex';
-import { FixtureClient } from './fixtureEngine';
+import { directionTo, distance, fromOffset, neighbor, neighbors, tileIndex } from '../hex';
+import { FixtureClient, blankMap } from './fixtureEngine';
 import { createState, makeStandardSetup, spawnUnit } from './fixtureEngine';
 import { refreshVision } from './fixtureEngine';
 import type { Faction, TechId } from '../types';
+import type { MState } from './fixtureState';
+
+/** Two empires meet and a road joins their cities, so trade and technologies pass between them. */
+export function joinByRoad(s: MState, a: number, b: number): void {
+  const road = (s.road ??= Array(s.terrain.length).fill(0));
+  s.roaded = true;
+  const met = [s.cities[a].owner, s.cities[b].owner].map((p) => s.players[p].team).sort((x, y) => x - y) as [number, number];
+  s.diplomacy!.contacts = [...(s.diplomacy!.contacts ?? []), met];
+  let at = s.cities[a].pos;
+  const end = s.cities[b].pos;
+  while (distance(at, end)) {
+    const next = neighbors(at).reduce((x, h) => (distance(h, end) < distance(x, end) ? h : x), neighbor(at, 0));
+    // Bit d links direction d; 64 marks a road tile.
+    road[tileIndex(at, s.width, s.height)] |= 64 | (1 << directionTo(at, next));
+    road[tileIndex(next, s.width, s.height)] |= 64 | (1 << directionTo(next, at));
+    at = next;
+  }
+}
 
 export function researchFixture(faction: Faction) {
   const setup = makeStandardSetup('99124', faction, 'Mongols', 'Ada', 'Rival');
@@ -14,7 +32,7 @@ export function researchFixture(faction: Faction) {
   setup.players = setup.players.slice(0, 3).map((p, i) => ({ ...p, team: i, is_human: true, faction: ([faction, 'Mongols', 'India'] as const)[i], name: ['Ada', 'Epoch', 'Hive'][i] }));
   const s = createState(setup);
   s.units = []; s.cities = []; s.nextUnitId = 0; s.nextCityId = 0;
-  s.terrain.fill('Ocean'); s.ruin.fill(0); s.wonder = undefined; s.owner.fill(-1); s.tileCity.fill(-1);
+  blankMap(s, 'Ocean'); s.ruin.fill(0); s.wonder = undefined; s.owner.fill(-1); s.tileCity.fill(-1);
   for (let row = 2; row <= 9; row++) for (let col = 1; col <= 22; col++) s.terrain[row * s.width + col] = (col + row) % 5 === 0 ? 'Forest' : (col * row) % 7 === 0 ? 'Grassland' : 'Plains';
   for (const p of s.players) p.explored.fill(1);
   const sites: [number, number, number][] = [[0, 4, 5], [0, 4, 9], [1, 9, 4], [2, 16, 6]];

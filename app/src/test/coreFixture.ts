@@ -1,16 +1,26 @@
 import { hasBuilding, RULES } from '../data';
 import { hexAt, tileIndex } from '../hex';
-import type { MState } from './fixtureState';
+import type { MCity, MKnownCity, MState } from './fixtureState';
 
 // Translate fixture data only, including what each team has already observed.
 // Write bitset words as exact decimal u64s, never lossy JavaScript numbers. After
 // loading, WASM save strings stay opaque on every round trip.
 // Fixtures use the current core save version.
+// Each spread at the end of an object is what the fixture doesn't name (`stateFromCore` leaves the named fields out of it).
+type Land = NonNullable<MState['land']>[number];
+/** Only an improved tile has a kind of improvement, and only that can be pillaged. */
+const landOf = (rest: Land | null | undefined, improved: boolean): Land => improved ? { ...rest } : { ...rest, terrain_improvement: undefined, pillaged: undefined };
+/** A remembered city's fields the fixture doesn't name. A test may also put a whole city in memory. */
+const seenRest = (c: MKnownCity | MCity) => 'foundedTurn' in c ? {} : (({ buildings: _b, wallsLevel: _w, isCapital: _c, pos: _p, ...rest }) => rest)(c);
+/** A city without the fixture's own names for its fields. */
+const cityRest = ({ food: _a, prod: _b, productionQueue: _c, productionBanked: _d, productionQueueNotified: _e, lastPurchaseTurn: _f, lastAttackedTurn: _g, grownTiles: _h, tilesClaimed: _i, isCapital: _j, originalCapital: _k, foundedTurn: _l, wallsLevel: _m, ...rest }: MCity) => rest;
+
 export function coreFixture(s: MState): string {
   // Every empire starts knowing the technologies its game's tree leaves out (core `data::skipped_techs`).
   const leftOut = (s.setup as { rule_experiments?: { industry?: boolean } }).rule_experiments?.industry ? RULES.industry.techsLeftOut : RULES.techsLeftOut;
+  const orNone = <T>(v: T | null | undefined) => v ?? undefined;
   return JSON.stringify({
-    save_version: RULES.saveVersion, mission_edition: 4,
+    save_version: RULES.saveVersion, mission_edition: 5,
     world_age: s.world_age ?? 1,
     ...(s.barbarians ? { barbarians: s.barbarians } : {}),
     diplomacy: s.diplomacy,
@@ -24,7 +34,8 @@ export function coreFixture(s: MState): string {
       ...(s.resource?.[i] ? { resource: s.resource[i] } : {}),
       ...(s.improved?.[i] ? { improved: true } : {}),
       ...(s.road?.[i] ? { road: s.road[i] } : {}),
-    })), ...(s.roadHub ? { road_hub: s.roadHub } : {}), ...(s.roaded ? { roaded: true } : {}) },
+      ...landOf(s.land?.[i], !!s.improved?.[i]),
+    })), ...(s.roadHub ? { road_hub: s.roadHub } : {}), ...(s.roaded ? { roaded: true } : {}), ...s.mapRest },
     players: s.players.map((p) => {
       const words = Array<bigint>(Math.ceil(s.terrain.length / 64)).fill(0n);
       for (let i = 0; i < p.explored.length; i++) if (p.explored[i]) words[Math.floor(i / 64)] |= 1n << BigInt(i % 64);
@@ -36,52 +47,48 @@ export function coreFixture(s: MState): string {
           owner: owner < 0 ? null : owner, ruin: s.knownRuins?.[p.team]?.[i] === 1,
           ...(s.knownImproved?.[p.team]?.[i] === 1 ? { improved: true } : {}),
           city: c ? { id: c.id, owner: c.owner, name: c.name, population: c.population, hp: c.hp,
-            walls: hasBuilding(c.buildings, 'Walls'), walls_level: c.wallsLevel ?? (hasBuilding(c.buildings, 'Walls') ? 1 : 0), is_capital: c.isCapital } : null,
+            walls: hasBuilding(c.buildings, 'Walls'), walls_level: c.wallsLevel ?? (hasBuilding(c.buildings, 'Walls') ? 1 : 0), is_capital: c.isCapital, ...(seenRest(c) as object) } : null,
+          ...landOf(s.knownRest?.[p.team]?.[i], s.knownImproved?.[p.team]?.[i] === 1),
         };
       });
+      const { isHuman: _a, science: _b, research: _c, settlersTrained: _d, militaryPurchases: _e, factionGoalDone: _f, hallCity: _g, diwanCity: _h, coloniaCity: _i, tombWork: _j, tombTurns: _k,
+        tombCity: _l, freeTechsPending: _m, freeTechsFrom: _n, citiesBought: _o, veteransRetired: _p, scienceHistory: _q, aggressive: _r, start: _s, citiesNamed: _t, explored: _u, techs: _v, missions: _w, stock: _x, ...rest } = p;
       return {
         id: p.id, name: p.name, faction: p.faction, team: p.team, is_human: p.isHuman, alive: p.alive,
         gold: p.gold, science_stored: p.science, researching: p.research, research_queue: p.research_queue, techs: [...new Set([...p.techs, ...leftOut])],
         explored: { len: s.terrain.length, words }, tile_memory, ruins_explored: 0,
         settlers_trained: p.settlersTrained, military_purchases: p.militaryPurchases ?? 0, science_history: p.scienceHistory,
         faction_goal_done: p.factionGoalDone,
-        ...(p.hallCity !== undefined && p.hallCity !== null ? { hall_city: p.hallCity } : {}),
-        ...(p.diwanCity !== undefined && p.diwanCity !== null ? { diwan_city: p.diwanCity } : {}),
-        ...(p.coloniaCity !== undefined && p.coloniaCity !== null ? { colonia_city: p.coloniaCity } : {}),
-        ...(p.tombWork ? { tomb_work: true } : {}),
-        ...(p.tombTurns ? { tomb_turns: p.tombTurns } : {}),
-        ...(p.tombCity !== undefined && p.tombCity !== null ? { tomb_city: p.tombCity } : {}),
-        ...(p.citiesBought ? { cities_bought: p.citiesBought } : {}),
-        ...(p.freeTechsPending ? { free_techs_pending: p.freeTechsPending } : {}),
-        ...(p.veteransRetired ? { veterans_retired: p.veteransRetired } : {}),
-        ...(p.freeTechsFrom !== undefined && p.freeTechsFrom !== null ? { free_techs_from: p.freeTechsFrom } : {}),
-        ...(p.missions && Object.keys(p.missions).length ? { missions: p.missions } : {}),
+        hall_city: orNone(p.hallCity),
+        diwan_city: orNone(p.diwanCity),
+        colonia_city: orNone(p.coloniaCity),
+        tomb_work: p.tombWork || undefined,
+        tomb_turns: p.tombTurns || undefined,
+        tomb_city: orNone(p.tombCity),
+        cities_bought: p.citiesBought || undefined,
+        free_techs_pending: p.freeTechsPending || undefined,
+        veterans_retired: p.veteransRetired || undefined,
+        free_techs_from: orNone(p.freeTechsFrom),
+        missions: p.missions && Object.keys(p.missions).length ? p.missions : undefined,
         // Core leaves out a kind with none.
-        ...(p.stock ? { stock: Object.fromEntries(Object.entries(p.stock).filter(([, n]) => n)) } : {}),
+        stock: p.stock && Object.fromEntries(Object.entries(p.stock).filter(([, n]) => n)),
+        ...(rest as object),
       };
     }),
     cities: Object.fromEntries(s.cities.map((c) => [c.id, {
       id: c.id, owner: c.owner, founder: c.founder, name: c.name, pos: c.pos, population: c.population,
       food_stored: c.food, production_stored: c.prod, producing: c.producing, bought: c.bought,
       // Core omits an empty bank.
-      ...(c.productionBanked?.length ? { production_banked: c.productionBanked } : {}),
+      production_banked: c.productionBanked?.length ? c.productionBanked : undefined,
       production_queue: c.productionQueue ?? [], production_queue_notified: c.productionQueueNotified ?? [],
       last_purchase_turn: c.lastPurchaseTurn ?? null,
-      ...(c.lastAttackedTurn !== undefined ? { last_attacked_turn: c.lastAttackedTurn } : {}),
+      last_attacked_turn: c.lastAttackedTurn,
       buildings: c.buildings, walls_level: c.wallsLevel ?? (hasBuilding(c.buildings, 'Walls') ? 1 : 0), hp: c.hp, grown_tiles: c.grownTiles, tiles_claimed: c.tilesClaimed,
-      is_capital: c.isCapital, ...(c.originalCapital ? { original_capital: true } : {}), founded_turn: c.foundedTurn, resistance: c.resistance,
+      is_capital: c.isCapital, original_capital: c.originalCapital || undefined, founded_turn: c.foundedTurn, resistance: c.resistance, ...(cityRest(c) as object),
     }])),
-    units: Object.fromEntries(s.units.map((u) => [u.id, {
-      id: u.id, owner: u.owner, kind: u.kind, pos: u.pos, hp: u.hp, moves_left: u.moves,
-      goto: u.goto, path: u.path ?? [], fortify: u.fortify, acted: u.acted,
-      path_stop_on_block: u.path_stop_on_block ?? false,
-      automation: u.automation ?? null, needs_orders: u.needs_orders ?? false,
-      standing_order: u.standing_order ?? null, xp: u.xp ?? 0,
-      ...(u.promotions?.length ? { promotions: u.promotions } : {}),
-      ...(u.name ? { name: u.name } : {}),
-      ...(u.record ? { record: u.record } : {}),
-      ...(u.siege ? { siege: true } : {}),
-      ...(u.attack_target !== undefined ? { attack_target: u.attack_target } : {}),
+    units: Object.fromEntries(s.units.map(({ moves, fresh: _, ...u }) => [u.id, {
+      id: u.id, owner: u.owner, kind: u.kind, pos: u.pos, hp: u.hp, moves_left: moves,
+      path: [], path_stop_on_block: false, automation: null, needs_orders: false, standing_order: null, xp: 0, ...(u as object),
     }])),
     next_unit_id: s.nextUnitId, next_city_id: s.nextCityId,
     // Core omits the map while nobody holds a VP target.
@@ -89,6 +96,7 @@ export function coreFixture(s: MState): string {
     // Core omits the list until a team has fought.
     ...(s.fought?.length ? { fought: [...s.fought].sort((a, b) => a - b) } : {}),
     ...(s.eraFirsts && Object.keys(s.eraFirsts).length ? { era_firsts: s.eraFirsts } : {}),
+    ...s.rest,
   }, (_, value) => typeof value === 'bigint' ? { fixture_u64: value.toString() } : value)
-    .replace(/\{"fixture_u64":"(\d+)"\}/g, '$1');
+    .replace(/\{"fixture_u64":"(-?\d+)"\}/g, '$1');
 }

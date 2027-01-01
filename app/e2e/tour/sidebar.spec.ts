@@ -1,45 +1,15 @@
 // One set of states for both sides of the design review. Render staging never resolves a turn.
 import { expectSidebarGlance, expectSidebarReachable, expectSidebarScrollbarDrags, expectSlimRail } from '../sidebarAssertions';
-import { openGame, openSave, readSaveFile } from '../autosave';
+import { openSave, readSaveFile } from '../autosave';
 import { test, expect } from '../fixtures';
-import { SIZES, shot, type GameWindow } from './helpers';
+import { SIZES, type GameWindow } from './helpers';
 import type { ReportLine } from '../../src/format';
 import { withRace } from '../../src/test/raceFixture';
-import { wallsFixture } from '../../src/test/wallsFixture';
-import { coreFixture } from '../../src/test/coreFixture';
-import { endPlanning } from '../turnActions';
-import { AUTOMATION_NO_CHOICE } from '../../src/automation';
 
 // Headless Chromium normally hides scrollbars; review captures must show the real scroll affordance.
 test.use({ launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] } });
 
 const phase = process.env.SIDEBAR_PHASE ?? 'after';
-
-for (const size of SIZES) test(`delegated city cannot choose after Ready ${size.name}`, async ({ page }) => {
-  const { fixture, own } = wallsFixture();
-  const city = fixture.cities.find((c) => c.id === own)!;
-  city.producing = null;
-  city.productionQueue = [];
-  city.prod = 0;
-  for (const player of fixture.players.slice(1)) { player.isHuman = false; fixture.setup.players[player.id].is_human = false; }
-  for (const relation of fixture.diplomacy!.relations) relation.state = 'Peace';
-  await page.setViewportSize(size);
-  await openGame(page, coreFixture(fixture), { turn: fixture.turn, names: ['Explorer'], waitTurn: false });
-  await expect(page.getByTestId('turn-number')).toHaveText(String(fixture.turn));
-  await page.evaluate((id) => (window as unknown as GameWindow).legatum.getState().select({ kind: 'city', id }, true), own);
-  await page.getByRole('button', { name: /^Automate / }).click();
-  await page.evaluate((id) => {
-    const store = (window as unknown as GameWindow).legatum;
-    const s = store.getState();
-    const view = s.views![s.seat];
-    store.setState({ views: [{ ...view, cities: view.cities.map((c) => c.id === id ? { ...c, detail: { ...c.detail!, options: c.detail!.options.filter((o) => o.item.kind === 'Unit' && o.item.unit === 'Spearman') } } : c) }] });
-  }, own);
-  await endPlanning(page);
-  await expect(page.locator('.seatbar .cta.todo')).toContainText('Choose production');
-  await expect(page.locator('.seatbar .cta.todo')).toContainText(AUTOMATION_NO_CHOICE);
-  await page.mouse.move(size.width - 1, 1);
-  await shot(page, size, 'delegated-no-choice-ready');
-});
 
 for (const size of SIZES) for (const state of ['early', 'mid', 'holding', 'rival'] as const) {
   test(`sidebar ${state} ${size.name}`, async ({ page }) => {

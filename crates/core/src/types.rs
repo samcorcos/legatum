@@ -826,39 +826,17 @@ impl Breakdown {
             self.total = self.total.saturating_add(amount);
         }
     }
+
+    /// Adds a row that is shown even when it is 0.
+    pub fn add_shown(&mut self, label: impl Into<String>, amount: i32) {
+        self.parts.push((label.into(), amount));
+        self.total = self.total.saturating_add(amount);
+    }
 }
 /// Persisted intent; all exploration decisions are made from PlayerView by the client.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Automation {
     Explore,
-}
-
-/// A human city's saved production delegation (Sam, 2026-11-22). This does not change tile claims.
-/// Military and Economy pick builds; Gold, Science and Food run that project as a standing stream.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum CityBuildFocus {
-    /// The most advanced military units the empire can build with its strategic resources.
-    Military,
-    /// Buildings and tile improvements; a project once nothing is left (`#[serde]` alias: the
-    /// Balanced focus it replaced).
-    #[serde(alias = "Balanced")]
-    Economy,
-    Gold,
-    Science,
-    /// Nile Egypt's Food stream is Grow.
-    Food,
-}
-
-impl CityBuildFocus {
-    /// The project a stream focus runs, or `None` for Military and Economy.
-    pub fn stream(self) -> Option<IndustryProject> {
-        match self {
-            CityBuildFocus::Gold => Some(IndustryProject::Gold),
-            CityBuildFocus::Science => Some(IndustryProject::Science),
-            CityBuildFocus::Food => Some(IndustryProject::Food),
-            CityBuildFocus::Military | CityBuildFocus::Economy => None,
-        }
-    }
 }
 
 /// Explicit standing orders, separate from the defense earned by any resting unit.

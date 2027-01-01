@@ -10,11 +10,13 @@ import { iconUrl, resourceArtUrl } from '../icons';
 import { STRATEGIC_RESOURCES, eraResource } from '../resources';
 import { SMALL_COST, freeStock, peaceReserve, shortKind } from '../stockpile';
 import type { Order, OrderError, PlayerView, ProductionOption, Resource, StockpileView, SupplyKind } from '../types';
+import { RESOURCE_HISTORY } from '../resourceHistory';
 import { AskNudge } from './ask/AskLink';
 import { Icon, MaskIcon, signed } from './bits';
 import { Tip } from './index';
 import { pendingSpend } from './productionPurchases';
 import { coarsePointer, useCoarsePointer } from './useCoarsePointer';
+import { HistoryLink } from './WonderHistory';
 
 /** The shared painted resource art at both chip sizes; 32 px sources avoid needless downscaling on small chips. */
 export function SupplyIcon({ resource, size }: { resource: string; size: number }) {
@@ -110,7 +112,7 @@ export function SupplyChips({ view, orders, errors }: { view: PlayerView; orders
   if (!chips.length) return null;
   const era = eraResource(view.research.era);
   const many = chips.length > 5;
-  const content = (c: (typeof chips)[number]) => <Fragment>{c.tip}<AskNudge id="iron" when={c.kind === 'Iron' && c.free < SMALL_COST} /></Fragment>;
+  const content = (c: (typeof chips)[number]) => <Fragment>{c.tip}<HistoryLink article={RESOURCE_HISTORY[c.kind]} /><AskNudge id="iron" when={c.kind === 'Iron' && c.free < SMALL_COST} /></Fragment>;
   const figures = (c: (typeof chips)[number], testid?: string) => <>
     <SupplyIcon resource={c.kind} size={24} />
     <span className="supply-name">{c.kind}</span>

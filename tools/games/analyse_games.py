@@ -320,10 +320,12 @@ WORKLOAD_FIELDS = (
     "purchase_edits", "unit_edits", "skips", "cancellations", "invalid_edits",
     "end_turn_prompts", "automated_orders",
 )
+# Kinds of decision (the recording's TurnDecisions). Records before 2026-12-31 have none.
+DECISION_KINDS = ("builds", "purchases", "units", "attacks", "research", "diplomacy", "missions", "strategy")
 
 
 def workload_rows(record):
-    """Yield only fully measured solo turns. Missing data in an older save never means zero."""
+    """Yield only fully measured turns: solo, or the host's in an online game. Missing data in an older save never means zero."""
     if not isinstance(record, dict):
         return
     times = record.get("turn_times")
@@ -342,30 +344,51 @@ def workload_rows(record):
         if not turn or turn in seen or not era or seconds is None or any(whole(w.get(k), 10**6) is None for k in WORKLOAD_FIELDS):
             continue
         seen.add(turn)
+        d = w.get("decisions")
+        if not isinstance(d, dict) or any(whole(d.get(k), 10**6) is None for k in DECISION_KINDS):
+            d = None
         yield {"turn": turn, "era": era, "active_seconds": seconds,
+               "decisions": d and {k: d[k] for k in DECISION_KINDS},
                "inputs": w["clicks"] + w["taps"] + w["key_presses"], **{k: w[k] for k in WORKLOAD_FIELDS}}
+
+
+def spread(values):
+    """The median and 90th percentile, nearest rank."""
+    v = sorted(values)
+    return v[(len(v) - 1) // 2], v[(9 * len(v) - 1) // 10]
+
+
+def workload_group(turns):
+    inputs_p50, inputs_p90 = spread(t["inputs"] for t in turns)
+    clicks_p50, clicks_p90 = spread(t["clicks"] + t["taps"] for t in turns)
+    out = {"turns": len(turns), "inputs_p50": inputs_p50, "inputs_p90": inputs_p90,
+           "clicks_taps_p50": clicks_p50, "clicks_taps_p90": clicks_p90,
+           **{key: sum(t[key] for t in turns) for key in ("inputs", "active_seconds", *WORKLOAD_FIELDS)}}
+    if counted := [t["decisions"] for t in turns if t["decisions"]]:
+        def numbers(values):
+            p50, p90 = spread(values)
+            return {"total": sum(values), "p50": p50, "p90": p90}
+        out["decisions"] = {"turns": len(counted), **numbers([sum(d.values()) for d in counted]),
+                            "by_kind": {k: numbers([d[k] for d in counted]) for k in DECISION_KINDS}}
+    return out
 
 
 def workload_summary(rows):
     """Totals can be pooled across games without weighting a short game like a long one."""
-    def group(turns):
-        inputs = sorted(t["inputs"] for t in turns)
-        return {"turns": len(turns), "inputs_p50": inputs[(len(inputs) - 1) // 2],
-                "inputs_p90": inputs[(9 * len(inputs) - 1) // 10],
-                **{key: sum(t[key] for t in turns) for key in ("inputs", "active_seconds", *WORKLOAD_FIELDS)}}
-
     result = {}
     for name, match in (("under_10_cities", False), ("cities_10_plus", True)):
         subset = [t for t in rows if (t["cities"] >= 10) == match]
         if subset:
-            result[name] = group(subset)
+            result[name] = workload_group(subset)
     return result
 
 
 def workload_report(records):
     rows = [turn for record in records for turn in workload_rows(record)]
-    return {"measured_turns": len(rows), **workload_summary(rows),
-            "by_era": [{"era": era, **workload_summary([r for r in rows if r["era"] == era])}
+    def sizes(rows):
+        return {**({"all_cities": workload_group(rows)} if rows else {}), **workload_summary(rows)}
+    return {"measured_turns": len(rows), **sizes(rows),
+            "by_era": [{"era": era, **sizes([r for r in rows if r["era"] == era])}
                        for era in sorted({r["era"] for r in rows})]}
 
 
@@ -1076,7 +1099,7 @@ ADVICE_KINDS = frozenset((
     "barbarianGuns", "city", "closeResearch", "commandBar", "endTurn", "era", "garrisonLock", "howToWin", "promotion",
     "report", "research", "researchQueue", "unit", "warWeariness", "welcome",
     # Features it points out (DISCOVERY_IDS in advisorDiscovery.ts).
-    "campaigns", "cityAutomation", "provinceFocus", "autoExplore", "tileImprovements", "productionQueue",
+    "campaigns", "provinceFocus", "joinProvince", "autoExplore", "tileImprovements", "productionQueue",
     "heal", "autoFire", "modernize", "airOperations", "airHeal", "teamPing", "siege", "projects", "mapYields",
     "tableView", "cities", "diplomacy", "deals", "quickTrade", "foodTrade", "foodSharing", "egyptGrow",
     "pillage", "renameVeteran", "rivers", "alpinePasses", "breachWalls", "harrying", "coalition",

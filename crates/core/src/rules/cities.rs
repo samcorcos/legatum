@@ -110,7 +110,6 @@ fn is_city_order(order: &Order) -> bool {
     matches!(
         order,
         Order::SetProduction { .. }
-            | Order::SetCityAutomation { .. }
             | Order::Raze { .. }
             | Order::SetProductionQueue { .. }
             | Order::BuyItem { .. }
@@ -214,21 +213,6 @@ fn check_order(
         return crate::missions::check_order(state, seen, player, chapter, route, city);
     }
     match *order {
-        Order::SetCityAutomation { city, picked, .. } => {
-            owned_city(state, player, city)?;
-            if crate::provinces::enabled(state) {
-                return Err("Governors run your later cities; you run the first five".into());
-            }
-            // The pick is kept on the city as it is, so a tile off the map would make the next save
-            // unloadable (`validation::check_state`). In an online game the order comes from a guest.
-            if let Some(
-                ProductionItem::Wonder { tile, .. } | ProductionItem::Improvement { tile, .. },
-            ) = picked
-                && !state.map.contains(tile)
-            {
-                return Err("that tile is off the map".to_string());
-            }
-        }
         Order::Raze { city, razing } => {
             let c = owned_city(state, player, city)?;
             if razing {
@@ -410,7 +394,7 @@ fn apply_order(
     events: &mut Vec<Event>,
 ) {
     if crate::provinces::is_province_order(order) {
-        crate::provinces::apply_order(state, player, order);
+        crate::provinces::apply_order(state, player, order, events);
         return;
     }
     if let Order::PursueMission {
@@ -439,8 +423,6 @@ fn apply_order(
         Order::SetProduction { city, item } => {
             let egypt = egypt_building(state, &state.cities[&city], item);
             let c = state.cities.get_mut(&city).expect("checked");
-            c.auto_queued = None;
-            c.last_auto_pick = None;
             // The player's own choice, even of what the governor was building.
             c.governor_pick = None;
             c.production_queue.clear();
@@ -460,35 +442,11 @@ fn apply_order(
                 }
             }
         }
-        Order::SetCityAutomation {
-            city,
-            focus,
-            picked,
-        } => {
-            let c = state.cities.get_mut(&city).expect("checked");
-            if c.build_automation != focus {
-                if c.auto_queued.is_some() && c.production_queue.last().copied() == c.auto_queued {
-                    c.production_queue.pop();
-                }
-                c.auto_queued = None;
-                c.last_auto_pick = None;
-            }
-            c.build_automation = focus;
-            if focus.is_none() {
-                c.last_auto_pick = None;
-            }
-            if let Some(item) = picked.filter(|_| focus.is_some()) {
-                c.last_auto_pick = Some(item);
-                c.auto_queued = (c.production_queue.last() == Some(&item)).then_some(item);
-            }
-        }
         Order::SetProductionQueue { city, ref queue } => {
             let egypt = queue
                 .first()
                 .is_some_and(|item| egypt_building(state, &state.cities[&city], *item));
             let c = state.cities.get_mut(&city).expect("checked");
-            c.auto_queued = None;
-            c.last_auto_pick = None;
             let next = queue.first().copied();
             let started = c.producing != next;
             c.switch_production_for(next, egypt);
@@ -1381,9 +1339,6 @@ pub(crate) fn found_city_at(
             producing: None,
             bought: None,
             production_queue: Vec::new(),
-            build_automation: None,
-            last_auto_pick: None,
-            auto_queued: None,
             production_banked: Vec::new(),
             production_queue_notified: Default::default(),
             last_purchase_turn: None,
@@ -1731,22 +1686,29 @@ pub(crate) fn process_cities_recorded(state: &mut GameState, events: &mut Vec<Ev
             (*p, i64::from(income.gold.total) - new_upkeep)
         })
         .collect();
-    let transfers = economy::effective_gpt_transfers(state, |payer| {
+    let transfers = economy::gold_transfers(state, None, |payer| {
         i64::from(state.player(payer).gold) + pre_gpt_nets.get(&payer).copied().unwrap_or(0)
     });
     let mut gpt_net: BTreeMap<PlayerId, i64> = BTreeMap::new();
     let mut gpt_received: BTreeMap<PlayerId, i64> = BTreeMap::new();
     if let Some(d) = state.diplomacy.as_mut() {
-        for (deal, paid) in d.gpt_deals.iter_mut().zip(transfers) {
+        let mut pay = |from: PlayerId, to: PlayerId, paid: i32| {
             if paid > 0 {
-                *gpt_net.entry(deal.from).or_default() -= i64::from(paid);
-                *gpt_net.entry(deal.to).or_default() += i64::from(paid);
-                *gpt_received.entry(deal.to).or_default() += i64::from(paid);
+                *gpt_net.entry(from).or_default() -= i64::from(paid);
+                *gpt_net.entry(to).or_default() += i64::from(paid);
+                *gpt_received.entry(to).or_default() += i64::from(paid);
             }
+        };
+        for (r, paid) in d.concessions.iter().zip(&transfers.peace) {
+            pay(r.terms.payer, r.terms.recipient, *paid);
+        }
+        for (deal, paid) in d.gpt_deals.iter_mut().zip(&transfers.deals) {
+            pay(deal.from, deal.to, *paid);
             deal.turns_left = deal.turns_left.saturating_sub(1);
         }
         d.gpt_deals.retain(|deal| deal.turns_left > 0);
     }
+    crate::concessions::record_gold(state, &transfers.peace, events);
     for (p, income) in incomes {
         let base_net = pre_gpt_nets.get(&p).copied().unwrap_or(0);
         let deal_net = gpt_net.get(&p).copied().unwrap_or(0);
@@ -1996,7 +1958,6 @@ pub(crate) fn advance_queue_with_planning(
             .expect("city exists")
             .production_queue
             .remove(0);
-        let automated = state.cities[&id].auto_queued == Some(item);
         let c = &state.cities[&id];
         let invalid = economy::production_blocker(state, c, item, true);
         let temporary = economy::placement_blocker(state, c, item)
@@ -2026,15 +1987,10 @@ pub(crate) fn advance_queue_with_planning(
                     .expect("city exists")
                     .production_queue_notified
                     .insert(item);
-            } else if automated {
-                state.cities.get_mut(&id).expect("city exists").auto_queued = None;
             }
         } else {
             let egypt = egypt_building(state, c, item);
             announce_start(id, c.owner, Some(item), events);
-            if automated {
-                state.cities.get_mut(&id).expect("city exists").auto_queued = None;
-            }
             // Unassigned Production (overflow) joins the item's own banked progress.
             state
                 .cities
@@ -2403,20 +2359,22 @@ fn heal_cities(state: &mut GameState) {
 }
 
 /// Science accumulation and tech completion. This turn's science is the value `process_cities`
-/// recorded in `science_history`. Costs (with diffusion) are fixed before anyone completes a tech
-/// this turn, so the result doesn't depend on player order.
-pub fn process_research(state: &mut GameState, events: &mut Vec<Event>) {
+/// recorded in `science_history`. Costs (with diffusion) are those of `start`, the state the turn
+/// starts from: what every player was shown while planning, whatever happened to the roads since.
+pub fn process_research(state: &mut GameState, start: &GameState, events: &mut Vec<Event>) {
     // (player, science this turn, researching tech and its cost)
     type Plan = (PlayerId, i32, Option<(TechId, i32)>);
+    let roads = crate::roads::TradeRoads::of(start);
     let plans: Vec<Plan> = state
         .players
         .iter()
         .filter(|p| p.alive)
         .map(|p| {
             let science = p.science_history.last().copied().unwrap_or(0);
-            let target = p
-                .researching
-                .map(|t| (t, economy::tech_cost(state, p.id, t).total));
+            let target = p.researching.map(|t| {
+                let teachers = economy::tech_teachers(start, &roads, p.id, t).len() as i32;
+                (t, economy::tech_cost_from(start, p.id, t, teachers).total)
+            });
             (p.id, science, target)
         })
         .collect();

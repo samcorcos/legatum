@@ -77,8 +77,6 @@ export interface ObserverAnimTiming {
   /** Accumulated animation ms before `start` (preserved when playback speed changes mid-animation). */
   offset?: number;
   rate?: number;
-  /** Held at its first frame (`offset`) until the attackers' sprite sheets decode. */
-  hold?: boolean;
   plan?: { total: number } | null;
   moments?: { total: number } | null;
 }
@@ -92,10 +90,9 @@ export function observerAnimRate(speed: ObserverSpeed): number {
 
 /** Current position along an animation timeline in animation ms, continuous across mid-animation rate changes. */
 export function observerAnimElapsedMs(
-  anim: Pick<ObserverAnimTiming, 'start' | 'offset' | 'rate' | 'hold'>,
+  anim: Pick<ObserverAnimTiming, 'start' | 'offset' | 'rate'>,
   now: number,
 ): number {
-  if (anim.hold) return anim.offset ?? 0;
   const rate = Math.max(0.25, anim.rate ?? 1);
   return (anim.offset ?? 0) + Math.max(0, (now - anim.start) * rate);
 }
@@ -119,7 +116,7 @@ export function isMapMotionDisabled(): boolean {
 }
 
 /** Whether `anim` still has fights of yours to play one at a time, its strip up or not: what Esc skips (#2428). */
-export function fightsLeft(anim: (Pick<ObserverAnimTiming, 'start' | 'offset' | 'rate' | 'hold'> & { plan?: { queue?: { end: number; skipped?: boolean } } | null }) | null): boolean {
+export function fightsLeft(anim: (Pick<ObserverAnimTiming, 'start' | 'offset' | 'rate'> & { plan?: { queue?: { end: number; skipped?: boolean } } | null }) | null): boolean {
   const q = anim?.plan?.queue;
   return !!q && !q.skipped && !isMapMotionDisabled() && observerAnimElapsedMs(anim!, performance.now()) < q.end;
 }

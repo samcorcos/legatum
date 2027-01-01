@@ -328,14 +328,14 @@ test.describe('strike card height', () => {
 
   test.describe('touch', () => {
     test.use({ hasTouch: true });
-    // Move the real target above and below the map centre. The top card has 56px less room.
+    // Move the real target above and below the map centre, but above the minimap. The top card has 56px less room.
     async function tapCity(page: Page, target: { first: number; pos: Hex }, edge: 'top' | 'bottom') {
       await selectUnit(page, target.first);
       await tourHexPoint(page, target.pos);
       const at = await page.evaluate(({ pos, edge }) => {
         const { legatumMap: map } = window as unknown as GameWindow & { legatumMap: { camera: { y: number; zoom: number }; redraw(): void } };
         const b = document.querySelector('[data-game-map]')!.getBoundingClientRect();
-        map.camera.y += (map.toScreen(pos).y - b.height * (edge === 'top' ? 0.65 : 0.35)) / map.camera.zoom;
+        map.camera.y += (map.toScreen(pos).y - b.height * (edge === 'top' ? 0.55 : 0.35)) / map.camera.zoom;
         map.redraw();
         const p = map.toScreen(pos);
         return { x: p.x + b.left, y: p.y + b.top };

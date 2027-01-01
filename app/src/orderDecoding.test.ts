@@ -9,11 +9,6 @@ it('loads retired order kinds and drops unknown server orders with a warning', (
   warn.mockRestore();
 });
 
-it('keeps a city automation setting from a saved pending turn', () => {
-  expect(decodeOrders([{ type: 'SetCityAutomation', city: 4, focus: 'Science' }]))
-    .toEqual([{ type: 'SetCityAutomation', city: 4, focus: 'Science' }]);
-});
-
 it('keeps a Gold gift, so an online gift reaches the host', () => {
   expect(decodeOrders([{ type: 'GiveGold', to: 1, amount: 120 }])).toEqual([{ type: 'GiveGold', to: 1, amount: 120 }]);
 });
@@ -25,6 +20,7 @@ it('keeps a Raze order, so a guest who reconnects still sees the city it ordered
 it('keeps aircraft repairs and province orders together on reconnect', () => {
   const orders = [
     { type: 'SetProvinceFocus', province: 0, focus: 'Industry' },
+    { type: 'JoinProvince', city: 4 },
     { type: 'RunByHand', city: 4 },
     { type: 'RunByHand', city: null },
     { type: 'AirHeal', plane: 901 },

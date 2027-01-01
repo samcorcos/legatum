@@ -2,35 +2,24 @@
 
 Start here when you refresh the README, a video, the banner or any store or social image. This page lists every piece, where it is used, how it is made and what makes it out of date. Change the row in the same pull request as the piece.
 
-The look and the rules (what to show, tagline, music, what the maintainer has rejected) are in the `legatum-art` skill: "Front-door media looks like the game" in [SKILL.md](../../.claude/skills/legatum-art/SKILL.md) and [marketing-and-animation.md](../../.claude/skills/legatum-art/references/marketing-and-animation.md). They are not repeated here.
+The look (wordmark, type, colour, pictures, people) is in the [brand guide](../design/brand-guide.md). What to show, music and other rulings are in the `legatum-art` skill: "Front-door media looks like the game" in [SKILL.md](../../.claude/skills/legatum-art/SKILL.md) and [marketing-and-animation.md](../../.claude/skills/legatum-art/references/marketing-and-animation.md). They are not repeated here.
 
 ## Last full refresh
 
 | Date | Game commit | Issue | Notes |
 | --- | --- | --- | --- |
+| 2026-12-31 | none | #4819 | Banner, link card, store and social images only: the title painting replaces the painted commander. The published videos still end on the old painting until #4529 |
 | 2026-12-30 | `b06f4b53e7` | #4417 | Everything: key art, every clip, loop and video, README, repository description |
 
 ## The pieces
 
-### Key art
+### Images made from the title painting
 
-One painting is the source of every still image. Each master is archived outside git and listed in `tools/art/sources-manifest.json`; fetch it with `tools/art/fetch-sources.py`. The prompts, with every edit step, are in `app/src/assets/art/`.
-
-| Piece | Size | Prompt | Used for |
-| --- | --- | --- | --- |
-| `marketing-keyart-wide.png` | 3840x2160 | `marketing-keyart-wide.prompt.txt` | all wide images |
-| `marketing-keyart-tall.png` | 1600x2400 | `marketing-keyart-tall.prompt.txt` | the two tall Steam images |
-| `marketing-keyart-youtube.png` | 2560x1440 | `marketing-keyart-youtube.prompt.txt` | the YouTube banner (more sky) |
-
-Painted with Nano Banana in Google Antigravity (December 2026). Work by editing: ask for one change to the picture you have, look at it, then ask for the next. Leave space for the wordmark in the painting itself. Never let the model draw text, and never darken the picture with a gradient to make room.
-
-### Images made from the key art
-
-`node docs/media/src/banner.mjs <name>` makes one, `all` makes every one, and `--list` prints the names and sizes. The script adds the real wordmark and tagline. All of them are out of date when the key art, the wordmark (`app/src/assets/icons/logo-legatum.svg`) or the tagline changes.
+`node docs/media/src/banner.mjs <name>` makes one, `all` makes every one, and `--list` prints the names and sizes. The script crops the title painting (`app/src/assets/art/title-keyart-c-road-at-dawn-1600.jpg`) and adds the wordmark and tagline. All of them are out of date when that painting, the wordmark (`app/src/assets/icons/logo-legatum.svg`) or the tagline changes.
 
 | Name | Used in | Size | Where it is |
 | --- | --- | --- | --- |
-| `banner` | top of the README | 3200x1120 | `docs/media/banner.jpg` |
+| `banner` | top of the README | 1760x616 | `docs/media/banner.jpg` |
 | `og` | the preview of a link to the game (`app/index.html`) | 1200x630 | `app/public/og.jpg` |
 | `github-social` | the preview of a link to the repository | 1280x640 | store folder; uploaded by hand in GitHub's repository settings |
 | `steam-header`, `steam-library-header` | Steam | 920x430 | store folder |
@@ -43,7 +32,6 @@ Painted with Nano Banana in Google Antigravity (December 2026). Work by editing:
 | `youtube-banner` | YouTube channel | 2560x1440 | store folder |
 | `discord` | Discord server | 1920x1080 | store folder |
 | `avatar` | profile picture everywhere | 1024x1024 | store folder |
-| `endcard-bg` | a still end card for a video cut by hand; `video.mjs` draws its own | 2560x1440 | store folder |
 
 The store folder is `$LEGATUM_STORE_DIR`, or `~/LegatumData/media-masters/store` by default.
 
@@ -75,7 +63,7 @@ Recorded for the videos only: `air` (`media-tanks-t234`), `battle-ancient` (`med
 
 ### Videos
 
-Cut by `docs/media/src/video.mjs` from the recorded clips. Each has a storyboard in `docs/media/src/boards/` that lists its shots, captions and music. A video is out of date when a clip in it is, or when its end card is: the builder draws that from `marketing-keyart-wide.png` (`-tall` for the vertical short), the wordmark and `boards/end-card.json`.
+Cut by `docs/media/src/video.mjs` from the recorded clips. Each has a storyboard in `docs/media/src/boards/` that lists its shots, captions and music. A video is out of date when a clip in it is, or when its end card is: the builder draws that from the title painting, the wordmark and `boards/end-card.json`.
 
 | Video | Length | Shows | Recorded clips in it | Music | Used in |
 | --- | --- | --- | --- | --- | --- |
@@ -114,7 +102,7 @@ You need a machine with a graphics chip. A Mac takes about 75 ms to record each 
 1. **Read the tables above** and list what is out of date. After a change to the top bar, that is every clip with panels and every video that has one of them in it.
 2. **Record and cut:** `docs/media/src/refresh.sh` does every clip, README loop and video. For a few clips, `MEDIA_ONLY=race,city docs/media/src/refresh.sh`, then `node docs/media/src/video.mjs <name>` for each video that uses them. The top of each script lists its options.
 3. **Look at the result, frame by frame.** Check for a stutter, a half-loaded picture, a wrong number, a unit through a wall, and a jump where the loop restarts. `video.mjs <name> --sheet` prints the frames around every cut. Listen to the music joins.
-4. **Key art:** only when the look of the game has moved on. Edit the prompt files and the painting, archive the new master, then run `node docs/media/src/banner.mjs all` and cut every video again (`node docs/media/src/video.mjs all`), because each ends on the painting.
+4. **Still images:** if the title painting, wordmark or tagline changed, run `node docs/media/src/banner.mjs all` and cut every video again (`node docs/media/src/video.mjs all`), because each ends on the painting. Compare each one with the version it replaces.
 5. **Publish the videos.** Take the file's SHA-256 and upload it:
    ```
    npx wrangler r2 object put legatum-cinematics/marketing/<name>/<sha256>.mp4 --remote --file <file> \
@@ -132,7 +120,7 @@ You need a machine with a graphics chip. A Mac takes about 75 ms to record each 
 | --- | --- | --- |
 | README clips and stills | `docs/media/` in git | GitHub shows them only from the repository or through its image proxy |
 | Videos | the public R2 bucket `legatum-cinematics`, under `marketing/<name>/<sha256>.mp4` | too large for git; a new cut gets a new address, so old links keep working |
-| Recorded masters, full-size art, store images | outside git | large, and made again from the commands above |
+| Recorded masters, store images | outside git | large, and made again from the commands above |
 
 ## Choosing a format
 

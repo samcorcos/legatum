@@ -720,6 +720,8 @@ pub(crate) struct Host {
     save: Option<String>,
     /// Game histories (archive recordings, JSON) waiting for the browser to keep them.
     recordings: Vec<String>,
+    /// The turn that just resolved, until the browser takes it to add the host's play time (`take_resolved_turn`).
+    resolved_turn: Option<u32>,
     /// The host's join code, upper-cased. Lives only here: never in a status, summary, view, save,
     /// history or message, and never sent to the relay.
     join_code: Option<String>,
@@ -769,6 +771,7 @@ impl Host {
             checkpoint_turns,
             save: None,
             recordings: Vec::new(),
+            resolved_turn: None,
             join_code: None,
             code_guard: CodeGuard::default(),
             clock_ms: 0.0,
@@ -883,6 +886,7 @@ impl Host {
         // Validate before replacing the live game or disconnecting anyone.
         let game = Game::from_session(session)?;
         let previous = self.preserve_current_history();
+        self.resolved_turn = None;
         for (_, connection) in std::mem::take(&mut self.connections) {
             connection
                 .sender
@@ -970,6 +974,30 @@ impl Host {
     /// Game histories to keep in the browser's archive, oldest first.
     pub(crate) fn take_recordings(&mut self) -> Vec<String> {
         std::mem::take(&mut self.recordings)
+    }
+
+    /// The turn that resolved since the last call, once.
+    pub(crate) fn take_resolved_turn(&mut self) -> Option<u32> {
+        self.resolved_turn.take()
+    }
+
+    /// Adds the host's own play time and counts to the turn that just resolved. A history of that turn still
+    /// waiting for the browser gets them too, so the last turn of a game is not lost. The waiting save does
+    /// not (writing it twice a turn would slow the turn): the next turn's save has them.
+    pub(crate) fn record_turn_time(
+        &mut self,
+        time: crate::history::TurnPlayTime,
+    ) -> Result<(), String> {
+        let history = self
+            .game
+            .as_mut()
+            .and_then(|g| g.session.history.as_mut())
+            .ok_or("No recorded history")?;
+        history.record_turn_time(time)?;
+        if let Some(waiting) = self.recordings.last_mut() {
+            *waiting = serde_json::to_string(history).expect("recordings serialize");
+        }
+        Ok(())
     }
 
     fn checkpoint(&mut self) {
@@ -1762,6 +1790,7 @@ impl Host {
         if let Some(history) = &mut game.session.history {
             history.record_stand_ins(turn, stood_in);
         }
+        self.resolved_turn = Some(turn);
         let state = &game.session.state;
         self.save = Some(game.save_json());
         if let Some(history) = game.session.history.as_ref().filter(|h| {
@@ -1923,6 +1952,7 @@ impl Host {
             };
         }
         let previous = self.preserve_current_history();
+        self.resolved_turn = None;
         self.save = Some(game.save_json());
         let room = self.room.take().expect("room exists");
         let started: Vec<_> = room
@@ -2229,6 +2259,45 @@ mod tests {
     }
 
     #[test]
+    fn the_hosts_turn_time_reaches_the_checkpoint_and_the_last_turn() {
+        use crate::history::{Recording, TurnPlayTime};
+        let mut setup = GameSetup::standard(72, [Faction::India, Faction::Byzantium]);
+        setup.turn_limit = Some(3);
+        let mut host = Host::new(None, 2).unwrap();
+        host.new_game(setup).unwrap();
+        let (a, _a) = peer(&mut host);
+        let (b, _b) = peer(&mut host);
+        join(&mut host, a, 0);
+        join(&mut host, b, 1);
+        host.take_recordings();
+        let time = |turn| {
+            TurnPlayTime::from_client(turn, "2026-12-31T12:00:00Z", 9, 1, "s", Some("broken"))
+        };
+        assert_eq!(host.take_resolved_turn(), None);
+        assert!(
+            host.record_turn_time(time(1)).is_err(),
+            "turn 1 is not over"
+        );
+        for turn in 1..=3 {
+            host.message(a, ready(&host, true)).unwrap();
+            assert_eq!(host.take_resolved_turn(), None);
+            host.message(b, ready(&host, true)).unwrap();
+            assert_eq!(host.take_resolved_turn(), Some(turn));
+            assert_eq!(host.take_resolved_turn(), None);
+            host.record_turn_time(time(turn)).unwrap();
+            // A checkpoint after turn 2, and the finished game after turn 3.
+            let handed = host.take_recordings();
+            assert_eq!(handed.len(), usize::from(turn > 1));
+            for json in handed {
+                let recording: Recording = serde_json::from_str(&json).unwrap();
+                let expected: Vec<_> = (1..=turn).map(time).collect();
+                assert_eq!(recording.turn_times, expected);
+                recording.replay().unwrap();
+            }
+        }
+    }
+
+    #[test]
     fn replacing_an_unfinished_game_hands_over_its_history_as_abandoned() {
         let mut host = Host::new(None, 5).unwrap();
         host.new_game(GameSetup::standard(7, [Faction::India, Faction::Byzantium]))
@@ -2273,16 +2342,7 @@ mod tests {
             let config = serde_json::from_value(payload.clone()).unwrap();
             let setup = Room::new("legacy".into(), config).setup();
             assert!(setup.industry);
-            assert!(!setup.rule_experiments.provinces);
         }
-        let mut on = room_config();
-        on.provinces = true;
-        let room = Room::new("ind-on".into(), on);
-        let setup = room.setup();
-        assert!(setup.industry);
-        assert!(setup.rule_experiments.provinces);
-        let state = room.state(false);
-        assert!(state.config.provinces);
     }
 
     #[test]

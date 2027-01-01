@@ -23,7 +23,7 @@ import { FixtureClient } from '../test/fixtureEngine';
 import type { DeedProgress, Event, Faction, ProductionItem, MissionDemand, MissionStatus, MissionTarget, MissionView, Order, PlayerView } from '../types';
 import { stepInstruction, targetElement } from '../ui/Advisor';
 import { advisorSuggestion, howToWin } from '../ui/advisorModel';
-import { DISCOVERY_IDS, discoverySuggestion } from '../ui/advisorDiscovery';
+import { DISCOVERY_IDS } from '../ui/advisorDiscovery';
 import { strategyTip } from '../ui/advisorTips';
 import { CityPanel } from '../ui/CityPanel';
 import { QUESTIONS } from '../ui/ask/questions';
@@ -154,6 +154,12 @@ describe('named cities', () => {
     const gold: MissionDemand = { payer: payer.id, gold: 100, city: home, way: { cost: 6 } };
     const iron: MissionDemand = { ...gold, gold: undefined, resource: { resource: 'Iron', amount: 4 }, lacks: 7, output: 4 };
     expect(nameDemand(v, gold)).toBe(`It will ask ${name} for 100 Gold in a Peace.`);
+    const either = { ...gold, gold_per_turn: 5 }, each = { ...either, gold: undefined };
+    expect(nameDemand(v, either)).toBe(`It will ask ${name} for 100 Gold, or 5 Gold a turn in a Peace.`);
+    expect(nameDemand(v, each)).toBe(`It will ask ${name} for 5 Gold a turn for 30 turns in a Peace.`);
+    expect(demandNotes(v, either).join()).toContain('Gold a turn needs nothing in their treasury.');
+    // What they earn is not yours to know, and what they hold doesn't matter.
+    expect(demandNotes(v, each)).toEqual(['The mission is done when the Peace is made. Gold paid all at once does not count.']);
     expect(nameDemand(v, iron)).toBe(`It will ask ${name} for 4 Iron a turn in a Peace.`);
     expect(demandWords(v, gold)).toBe(`The nearest city is ${town.name}. By land`);
     expect(demandWords(v, { ...gold, city: undefined, way: undefined })).toBe(`No known way to a city of ${name} now`);
@@ -229,20 +235,20 @@ describe('the model', () => {
     expect(missionThen(v, home, orders, granary)).toBeNull();
     expect(missionThen(v, home, orders, warrior)).toEqual({ name: text(1, 1).name, next: granary });
     expect(cityMissionLines(v, home, orders)).toEqual([{ text: `Mission: ${text(1, 1).name}, 0 of 1 done`, slot: one }]);
-    // A project never finishes, so nothing promises to go back after one; Automate's own gives way when the turn ends.
+    // A project never finishes, so nothing promises to go back after one.
     const gold: ProductionItem = { kind: 'Project', project: 'Gold' }, name = text(1, 1).name;
     expect(handPickNote(v, home, orders, warrior)).toBe(` Then it goes back to “${name}”.`);
     expect(handPickNote(v, home, orders, gold)).toBe(` “${name}” waits until you change the project.`);
     const on = stand({ '1.1': ['active', { city: home, deeds: [deed(0, 1)], next: granary }] }, base);
-    const auto: PlayerView = { ...on, cities: on.cities.map((c) => (c.id === home ? { ...c, detail: { ...c.detail!, build_automation: 'Economy' as const, last_auto_pick: gold } } : c)) };
+    const governed: PlayerView = { ...on, cities: on.cities.map((c) => (c.id === home ? { ...c, detail: { ...c.detail!, governed: true } } : c)) };
     expect(missionTag(on, home, [], gold)).toBe(`Holds up “${name}” until you change it`);
-    expect(missionTag(auto, home, [], gold)).toBe(`Then back to “${name}”`);
-    expect(missionTag(auto, home, [{ type: 'SetProduction', city: home, item: gold }], gold)).toBe(`Holds up “${name}” until you change it`);
+    expect(missionTag(governed, home, [], gold)).toBe(`Then back to “${name}”`);
+    expect(missionTag(governed, home, [{ type: 'SetProduction', city: home, item: gold }], gold)).toBe(`Holds up “${name}” until you change it`);
     const running: PlayerView = { ...on, cities: on.cities.map((c) => (c.id === home ? { ...c, detail: { ...c.detail!, producing: gold } } : c)) };
     expect(renderToStaticMarkup(<MissionCardBody view={running} node={missionNode(running, 0, text(1, 1))} tree={missionTree('Russia')!} mine />)).toContain('until you change it. This mission waits.');
     // Nor is the mission's item next after such a project.
     expect(missionThen(on, home, [], gold)).toBeNull();
-    expect(missionThen(auto, home, [], gold)).toEqual({ name, next: granary });
+    expect(missionThen(governed, home, [], gold)).toEqual({ name, next: granary });
     // Taking it back, from the page or from the turn's list, leaves nothing behind.
     expect(withoutMission(orders, v, one)).toEqual([]);
     expect(withoutOrderAt(orders, v, 0)).toEqual([]);
@@ -660,14 +666,11 @@ describe('the advisor', () => {
     expect(strategyTip(buys(rich(90)), log)).toMatchObject({ id: 'tip:buy', detail: savingWarning(rich(90)) });
     expect(strategyTip(buys(rich(150)), log)).toMatchObject({ id: 'tip:buy', detail: undefined });
   });
-  it('leaves a mission’s city out of the lessons on Automate and of a new era’s builds', () => {
+  it('leaves a mission’s city out of a new era’s builds', () => {
     const base: PlayerView = { ...view, turn: 100, units: [], research: { ...view.research, era: 4 },
-      cities: view.cities.map((c) => (c.id === home ? { ...c, population: 6, detail: { ...c.detail!, producing: warrior, resistance: 0, build_automation: null } } : c)) };
+      cities: view.cities.map((c) => (c.id === home ? { ...c, population: 6, detail: { ...c.detail!, producing: warrior, resistance: 0 } } : c)) };
     const working = stand({ '1.1': ['active', { city: home, deeds: [deed(0, 1)], next: granary }] }, base);
     const ctx = (v: PlayerView, more: object = {}) => ({ view: v, orders: [], selection: null, humans: 1, touch: false, plan: [], ...more }) as Parameters<typeof advisorSuggestion>[0];
-    const offer = (v: PlayerView) => discoverySuggestion(ctx(v), DISCOVERY_IDS.filter((id) => id !== 'cityAutomation'), [], {})?.id;
-    expect(offer(base)).toBe('cityAutomation');
-    expect(offer(working)).toBeUndefined();
     const tech = view.research.catalog.find((t) => t.era === 4)!.tech;
     const era = (v: PlayerView) => { const r = { ...v.research, known: [...v.research.known, tech], unlocks: [{ tech, name: 'Granary', item: granary } as never] };
       return JSON.stringify(advisorSuggestion(ctx({ ...v, research: r }, { eraUp: { era: 5, hash: 'x' }, plan: [{ type: 'SetProduction', city: home, item: granary }] }), ['welcome', 'report', 'howToWin'], [], {})); };

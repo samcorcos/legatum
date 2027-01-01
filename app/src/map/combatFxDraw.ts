@@ -961,11 +961,6 @@ function stoneSprite(variant: number): HTMLCanvasElement | null {
   });
 }
 
-/** Room for rubble below the centre and for the rising smoke to swell and drift right. */
-export function siegeAmbientBox(at: Pt, hp: number): { x: number; y: number; w: number; h: number } {
-  return { x: at.x - hp * 1.2, y: at.y - hp * 2.8, w: hp * 3.2, h: hp * 3.7 };
-}
-
 export function drawSiegeAmbient(ctx: CanvasRenderingContext2D, at: Pt, damage: number, seed: number, t: number, hp: number) {
   if (damage <= 0) return;
   const breached = damage >= 1;

@@ -1,6 +1,7 @@
 use super::*;
 use crate::experiments::FactionRule;
 use crate::game::spawn_unit;
+use crate::rules::test_support::process_research;
 use crate::state::Map;
 
 /// A 20x20 grassland game with the given (faction, team) per player.
@@ -251,120 +252,6 @@ fn walls_sync_on_research_era_advance_and_ownership_change_before_next_combat() 
     let cv1 = v1.cities.iter().find(|c| c.id == c_sold).unwrap();
     assert_eq!(cv1.walls_level, 1);
     assert_eq!(cv1.walls_max_hp, 100);
-}
-
-/// An online guest's order: the pick is stored on the city unchecked, and a tile off the map there made
-/// every later save fail `check_state` (security review, 2026-11-22).
-#[test]
-fn an_automation_pick_off_the_map_is_refused_and_the_state_stays_loadable() {
-    let mut state = test_game(&[(Faction::Athens, 0)]);
-    let id = found(&mut state, P0, at(5, 5));
-    for picked in [
-        ProductionItem::Wonder {
-            building: BuildingKind::MaribDam,
-            tile: at(-9, 0),
-        },
-        ProductionItem::Improvement {
-            improvement: ImprovementKind::Farm,
-            tile: at(500, 500),
-        },
-    ] {
-        let order = Order::SetCityAutomation {
-            city: id,
-            focus: Some(CityBuildFocus::Military),
-            picked: Some(picked),
-        };
-        let errors = validate_city_orders(&state, P0, std::slice::from_ref(&order));
-        assert_eq!(errors.len(), 1, "{picked:?}");
-        let (next, _) = crate::resolve_turn(&state, &BTreeMap::from([(P0, vec![order])]));
-        assert_eq!(city(&next, id).last_auto_pick, None);
-        assert_eq!(crate::validation::check_state(&next), Ok(()));
-    }
-}
-
-#[test]
-fn stopping_city_automation_keeps_current_build_and_drops_its_future_pick() {
-    let mut state = test_game(&[(Faction::Athens, 0)]);
-    let id = found(&mut state, P0, at(5, 5));
-    let scout = ProductionItem::Unit {
-        unit: UnitKind::Scout,
-    };
-    let orders = [
-        Order::SetProductionQueue {
-            city: id,
-            queue: vec![spearman(), scout],
-        },
-        Order::SetCityAutomation {
-            city: id,
-            focus: Some(CityBuildFocus::Military),
-            picked: Some(scout),
-        },
-    ];
-    assert!(validate_city_orders(&state, P0, &orders).is_empty());
-    apply_city_orders(&mut state, P0, &orders, &mut Vec::new());
-    assert_eq!(city(&state, id).production_queue, vec![scout]);
-    assert_eq!(city(&state, id).auto_queued, Some(scout));
-    let mut changed = state.clone();
-    apply_city_orders(
-        &mut changed,
-        P0,
-        &[Order::SetCityAutomation {
-            city: id,
-            focus: Some(CityBuildFocus::Gold),
-            picked: None,
-        }],
-        &mut Vec::new(),
-    );
-    assert_eq!(city(&changed, id).producing, Some(spearman()));
-    assert!(
-        city(&changed, id).production_queue.is_empty(),
-        "a new focus replaces the old automatic tail"
-    );
-    apply_city_orders(
-        &mut state,
-        P0,
-        &[Order::SetCityAutomation {
-            city: id,
-            focus: None,
-            picked: None,
-        }],
-        &mut Vec::new(),
-    );
-    assert_eq!(city(&state, id).producing, Some(spearman()));
-    assert!(city(&state, id).production_queue.is_empty());
-    assert_eq!(city(&state, id).build_automation, None);
-    assert_eq!(city(&state, id).last_auto_pick, None);
-    apply_city_orders(
-        &mut state,
-        P0,
-        &[
-            Order::SetCityAutomation {
-                city: id,
-                focus: Some(CityBuildFocus::Economy),
-                picked: None,
-            },
-            Order::SetProductionQueue {
-                city: id,
-                queue: vec![spearman(), scout],
-            },
-        ],
-        &mut Vec::new(),
-    );
-    apply_city_orders(
-        &mut state,
-        P0,
-        &[Order::SetCityAutomation {
-            city: id,
-            focus: None,
-            picked: None,
-        }],
-        &mut Vec::new(),
-    );
-    assert_eq!(
-        city(&state, id).production_queue,
-        vec![scout],
-        "a player's queued item stays"
-    );
 }
 
 #[test]
@@ -2965,6 +2852,7 @@ fn tech_diffusion_lowers_cost() {
         (Faction::Byzantium, 5),
         (Faction::Byzantium, 6),
     ]);
+    crate::rules::test_support::join_by_road(&mut s);
     let tech = TechId::Currency;
     let base = crate::data::tech_stats(s.setup.rule_experiments, tech).cost;
     let at_percent_off = |percent: i32| base * (100 - percent) / 100;
@@ -3007,6 +2895,7 @@ fn research_costs_are_fixed_before_anyone_completes() {
         (Faction::Byzantium, 1),
         (Faction::Byzantium, 2),
     ]);
+    crate::rules::test_support::join_by_road(&mut s);
     // Both finish Bronze Working this turn; P1 must not get diffusion from P0 finishing first.
     let cost = economy::tech_cost(&s, P0, TechId::BronzeWorking).total;
     assert_eq!(
@@ -4086,6 +3975,7 @@ fn experimental_city_research_tracks_ownership_diffusion_and_resolution() {
         .map(|(x, y)| found(&mut s, P0, at(x, y)))
         .collect();
     s.player_mut(P1).techs.insert(TechId::BronzeWorking);
+    crate::rules::test_support::join_by_road(&mut s);
     // One other empire knows it: -10%. Each city beyond two adds 5% of that, rounded up.
     let diffused =
         crate::data::tech_stats(s.setup.rule_experiments, TechId::BronzeWorking).cost * 90 / 100;
@@ -5004,6 +4894,7 @@ fn horsemanship_adds_one_production_to_a_pasture() {
 #[test]
 fn education_takes_a_further_five_percent_off_a_technology_a_rival_knows() {
     let mut s = two_players();
+    crate::rules::test_support::join_by_road(&mut s);
     let tech = TechId::Banking;
     let listed = data::tech_stats(s.setup.rule_experiments, tech).cost;
     s.player_mut(P0).techs.insert(TechId::Education);

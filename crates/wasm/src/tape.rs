@@ -139,12 +139,12 @@ impl Tape {
                                     | "MarketBuy"
                                     | "MarketSell"
                                     | "SetSellAbove"
-                                    | "SetCityAutomation"
                                     | "GiveGold"
                                     | "BuyCity"
                                     | "Coalition"
                                     | "PursueMission"
                                     | "SetProvinceFocus"
+                                    | "JoinProvince"
                                     | "RunByHand"
                                     | "DeclineForge"
                             )
@@ -155,7 +155,7 @@ impl Tape {
                                 kind.as_deref().unwrap_or("<missing>")
                             );
                         }
-                        known && !removed_action(order) && !contains_removed_building_item(order)
+                        known && !removed_order(order) && !contains_removed_building_item(order)
                     });
                 }
             }
@@ -171,15 +171,18 @@ impl Tape {
     }
 }
 
-/// Whether an order takes an action that left the game: it cannot be decoded and has no equivalent
-/// in the current rules, so a reader of an older recording drops it.
-pub fn removed_action(order: &Value) -> bool {
+/// Whether an order left the game (Automate, or an action): it cannot be decoded and has no
+/// equivalent in the current rules, so a reader of an older recording drops it.
+pub fn removed_order(order: &Value) -> bool {
     let action = order.pointer("/action/action").and_then(Value::as_str);
-    order.get("type").and_then(Value::as_str) == Some("Action")
-        && matches!(
+    match order.get("type").and_then(Value::as_str) {
+        Some("SetCityAutomation") => true,
+        Some("Action") => matches!(
             action,
             Some("ClaimObjective" | "PayAgeCard" | "Swarm" | "ScorchedEarth" | "Sakoku")
-        )
+        ),
+        _ => false,
+    }
 }
 
 fn contains_removed_building_item(value: &Value) -> bool {
@@ -399,6 +402,12 @@ mod tests {
     /// save and load after every turn.
     #[test]
     fn a_payment_replays_to_the_same_hashes() {
+        for (gold, gold_per_turn) in [(30, 0), (0, 5)] {
+            a_payment_replays(gold, gold_per_turn);
+        }
+    }
+
+    fn a_payment_replays(gold: i32, gold_per_turn: i32) {
         let (game, _) = crate::tests::won_war(legatum_core::AiDifficulty::Normal);
         let start = game.session.state.clone();
         let (me, foe) = (PlayerId(0), PlayerId(1));
@@ -407,9 +416,10 @@ mod tests {
             cities: vec![],
             impose: false,
             concession: Some(Concession {
+                gold_per_turn,
                 payer: foe,
                 recipient: me,
-                gold: 30,
+                gold,
                 resource: Some(legatum_core::concessions::Term {
                     resource: legatum_core::Resource::Iron,
                     amount: 2,
@@ -441,7 +451,13 @@ mod tests {
         let record = &state.diplomacy.as_ref().unwrap().concessions[0];
         assert_eq!(
             (record.gold_paid, &record.paid[..]),
-            (30, &[2, 2, 2, 2][..])
+            (gold, &[2, 2, 2, 2][..])
+        );
+        // Gold is counted before a turn's treaties, so it starts a turn later.
+        let each = [gold_per_turn; 3];
+        assert_eq!(
+            record.gold_each,
+            each[..if gold_per_turn > 0 { 3 } else { 0 }]
         );
         let tape = Tape {
             version: TAPE_VERSION,
@@ -497,6 +513,7 @@ mod tests {
         json["turns"][0]["orders"]["0"] = serde_json::json!([
             { "type": "HealUnit", "unit": 3 },
             { "type": "HoldUnit", "unit": 4 },
+            { "type": "SetCityAutomation", "city": 1, "focus": "Economy" },
             { "type": "FutureOrder", "unit": 5 }
         ]);
         let tape = Tape::from_json(&json.to_string()).unwrap();
@@ -587,7 +604,7 @@ mod tests {
     fn one_order_of_every_kind() -> Vec<Order> {
         use legatum_core::diplomacy::{Agreement, ProposalId, TreatyKind};
         use legatum_core::orders::Action;
-        use legatum_core::{Automation, CityBuildFocus, ScienceConversion, TeamId, TechId};
+        use legatum_core::{Automation, ScienceConversion, TeamId, TechId};
         let settler = ProductionItem::Unit {
             unit: UnitKind::Settler,
         };
@@ -654,11 +671,6 @@ mod tests {
             Order::SetProduction {
                 city: CityId(15),
                 item: settler,
-            },
-            Order::SetCityAutomation {
-                city: CityId(16),
-                focus: Some(CityBuildFocus::Military),
-                picked: Some(settler),
             },
             Order::SetProductionQueue {
                 city: CityId(17),
@@ -750,6 +762,7 @@ mod tests {
                 province: 1,
                 focus: legatum_core::ProvinceFocus::Industry,
             },
+            Order::JoinProvince { city: CityId(35) },
             Order::RunByHand {
                 city: Some(CityId(35)),
             },
@@ -764,6 +777,7 @@ mod tests {
                 cities: vec![CityId(36)],
                 impose: false,
                 concession: Some(Concession {
+                    gold_per_turn: 0,
                     payer: PlayerId(1),
                     recipient: PlayerId(0),
                     gold: 200,
@@ -796,7 +810,6 @@ mod tests {
             Order::DisbandUnit { .. } => 12,
             Order::Raze { .. } => 13,
             Order::SetProduction { .. } => 14,
-            Order::SetCityAutomation { .. } => 15,
             Order::SetProductionQueue { .. } => 16,
             Order::BuyItem { .. } => 17,
             Order::SetResearch { .. } => 18,
@@ -820,6 +833,7 @@ mod tests {
             Order::PromoteUnit { .. } => 35,
             Order::RenameUnit { .. } => 36,
             Order::SetProvinceFocus { .. } => 37,
+            Order::JoinProvince { .. } => 48,
             Order::RunByHand { .. } => 38,
             Order::DeclineForge { .. } => 39,
             Order::PursueMission { .. } => 42,
@@ -827,14 +841,14 @@ mod tests {
             Order::ProposeSettlement { .. } => 40,
             Order::SetSellAbove { .. } => 46,
             Order::MarketBuy { .. } => 47,
-            Order::MarketSell { .. } => 48,
+            Order::MarketSell { .. } => 15,
             Order::SetCampaign { .. } => 44,
             Order::CampaignReport { .. } => 45,
         }
     }
 
-    /// 2026-11-02: `from_json` dropped `UpgradeAircraft`, `SetScienceConversion` and
-    /// `SetCityAutomation` as unknown, so late-game tapes replayed as a different game.
+    /// 2026-11-02: `from_json` dropped `UpgradeAircraft` and `SetScienceConversion` as unknown, so
+    /// late-game tapes replayed as a different game.
     #[test]
     fn every_order_kind_survives_a_tape_round_trip() {
         let orders = one_order_of_every_kind();

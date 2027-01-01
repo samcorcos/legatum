@@ -6,7 +6,7 @@ import { fromOffset, within } from '../hex';
 import { PROMOTION_XP } from '../promotion';
 import { WasmClient } from '../wasmClient';
 import { coreFixture } from './coreFixture';
-import { createState, makeStandardSetup, spawnUnit } from './fixtureEngine';
+import { createState, makeStandardSetup, spawnUnit, blankMap } from './fixtureEngine';
 import { idxOf, productionCost, refreshVision } from './fixtureEngine';
 import type { MCity, MState } from './fixtureState';
 
@@ -25,7 +25,7 @@ function fixture(): MState {
   setup.players = setup.players.slice(0, 2).map((p, id) => ({ ...p, faction: id === 0 ? 'Sparta' : 'Switzerland', team: id, is_human: true }));
   const s = createState(setup);
   s.units = []; s.cities = []; s.nextUnitId = 0; s.nextCityId = 0;
-  s.terrain.fill('Grassland'); s.ruin.fill(0); s.owner.fill(-1); s.tileCity.fill(-1);
+  blankMap(s, 'Grassland'); s.ruin.fill(0); s.owner.fill(-1); s.tileCity.fill(-1);
   for (const p of s.players) { p.explored.fill(1); p.gold = 100; }
   return s;
 }

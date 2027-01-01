@@ -11,7 +11,7 @@ import { test, expect } from './fixtures';
 import { openGame } from './autosave';
 import { coreFixture } from '../src/test/coreFixture';
 import { bombardFixture } from '../src/test/bombardFixture';
-import { createState, idxOf, makeStandardSetup, refreshVision, spawnUnit } from '../src/test/fixtureEngine';
+import { createState, idxOf, makeStandardSetup, refreshVision, spawnUnit, blankMap } from '../src/test/fixtureEngine';
 
 type GameWindow = Window & { legatum: typeof useGame; legatumMap: { toScreen(hex: Hex): { x: number; y: number }; camera: { x: number; y: number; zoom: number }; redraw(): void } };
 const fx = bombardFixture();
@@ -143,7 +143,7 @@ test.describe('ranged line of sight', () => {
     setup.players = setup.players.slice(0, 2).map((p, i) => ({ ...p, team: i, is_human: i === 0 }));
     const s = createState(setup);
     for (const r of s.diplomacy!.relations) r.state = 'War';
-    s.terrain.fill('Grassland'); s.terrain[idxOf(s, forest)] = 'Forest';
+    blankMap(s, 'Grassland'); s.terrain[idxOf(s, forest)] = 'Forest';
     s.owner.fill(-1); s.tileCity.fill(-1); s.ruin.fill(0);
     s.units = []; s.cities = []; s.nextUnitId = 0; s.nextCityId = 0;
     for (const p of s.players) spawnUnit(s, p.id, 'Settler', { q: 1 + 12 * p.id, r: 10 }, false);

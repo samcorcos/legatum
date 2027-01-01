@@ -5,7 +5,7 @@ import { fromOffset, hexAt, neighbors } from '../hex';
 import type { Order, Terrain } from '../types';
 import { WasmClient } from '../wasmClient';
 import { coreFixture } from './coreFixture';
-import { idxOf, loadFixturePair } from './fixtureEngine';
+import { idxOf, loadFixturePair, blankMap } from './fixtureEngine';
 import { ROAD_NODE } from './fixtureEngine';
 import { createState, makeStandardSetup, spawnUnit, stateFromCore } from './fixtureEngine';
 import type { MCity, MState } from './fixtureState';
@@ -20,7 +20,7 @@ function world(): MState {
   setup.players = setup.players.slice(0, 2).map((p, team) => ({ ...p, team, is_human: true }));
   const s = createState(setup);
   s.units = []; s.nextUnitId = 0; s.cities = []; s.nextCityId = 0;
-  s.terrain.fill('Grassland'); s.ruin.fill(0); s.owner.fill(-1); s.tileCity.fill(-1);
+  blankMap(s, 'Grassland'); s.ruin.fill(0); s.owner.fill(-1); s.tileCity.fill(-1);
   s.knownOwner = {}; s.knownCities = {}; s.knownRuins = {};
   for (const r of setup.height === 24 ? [...Array(24).keys()] : []) {
     const set = (c: number, t: Terrain) => { s.terrain[idxOf(s, fromOffset(c, r))] = t; };

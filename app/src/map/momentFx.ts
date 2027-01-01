@@ -93,8 +93,7 @@ const STAGGER_CAP = 2600;
 export const worldOf = (h: Hex): Pt => hexToPixel(h, HEX_SIZE);
 const TAIL = 200;
 /**
- * How long the overlay keeps drawing a finished town or walls after the cache takes them back: the cache repaints the
- * chunk within its frame budget, which can take a frame or two, and the town must never blink out meanwhile.
+ * How long the overlay keeps drawing a finished town or walls after the land takes them back, so the town never blinks out between the two.
  */
 export const LINGER = 250;
 
@@ -424,20 +423,6 @@ export function momentTime(plan: MomentPlan, hex: Hex): number | null {
 }
 
 // ---- marching ----
-
-/** A unit on the move: a lift (world px, negative is up) for its stride, and where its heels were a moment ago. */
-export interface March { lift: number; trail: Pt[] }
-/** One stride (ms): the cadence of the march. The lift scales with the speed, so a unit easing in or out steps lightly. */
-const STRIDE_MS = 240;
-/** A marching unit at `t` (ms), from where it stands over time (`at`): null while it stands still. */
-export function marchOf(at: (t: number) => Pt, t: number, moving: boolean): March | null {
-  if (!moving) return null;
-  const p = at(t);
-  const trail = [at(t - 70), at(t - 140), at(t - 210)];
-  const speed = Math.hypot(p.x - trail[0].x, p.y - trail[0].y);
-  if (speed < 0.3) return null;
-  return { lift: -Math.abs(Math.sin((t / STRIDE_MS) * Math.PI)) * 2.4 * Math.min(1, speed / 3), trail };
-}
 
 // ---- helpers ----
 

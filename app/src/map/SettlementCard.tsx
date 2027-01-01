@@ -19,7 +19,7 @@ function NearbyWonders({ site }: { site: SettlementSite }) {
   ))}</ul>;
 }
 
-/** Provinces (Beta): who will run a city founded here. */
+/** Provinces: who will run a city founded here. */
 const JoinsLine = ({ text }: { text?: string }) => (text ? <p className="settlement-joins" data-testid="settle-joins">{text}</p> : null);
 
 /** The hover: one plain sentence, the key numbers, then the relative half (top-three marker, travel). */

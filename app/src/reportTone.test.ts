@@ -81,6 +81,7 @@ const CASES: Record<Event['type'], [string, Event, Tone][]> = {
     ['they fall short', ev({ type: 'ConcessionDelivered', proposal: 4, from: 2, to: 0, resource: 'Iron', due: 3, paid: 1 }), 'bad'],
     ['you fall short', ev({ type: 'ConcessionDelivered', proposal: 4, from: 0, to: 2, resource: 'Iron', due: 3, paid: 1 }), 'bad'],
     ['you pay in full', ev({ type: 'ConcessionDelivered', proposal: 4, from: 0, to: 2, resource: 'Iron', due: 3, paid: 3, first: true }), 'neutral'],
+    ['Gold a turn falls short', ev({ type: 'ConcessionDelivered', proposal: 4, from: 2, to: 0, due: 5, paid: 1 }), 'bad'],
     ['a teammate falls short', ev({ type: 'ConcessionDelivered', proposal: 4, from: 1, to: 2, resource: 'Iron', due: 3, paid: 1 }), 'neutral'],
   ],
   ConcessionCancelled: [
@@ -402,7 +403,7 @@ describe('"from where?" on combat lines', () => {
 
   it('melee names both losses, each coloured for its side', () => {
     const [m] = formatEvents([battle({ ranged: false, attacker_at: { q: 4, r: 1 }, damage_to_attacker: 12, attacker_hp_after: 88 })], ctx);
-    expect(m.text).toBe("Your Archer attacked P2's Spearman at Beacon, from 1 tile E: the Spearman −35 health, your Archer −12 health (88 health left). Needs orders.");
+    expect(m.text).toBe("Your Archer attacked P2's Spearman at Beacon, from 1 tile E: the Spearman −35 health, your Archer −12 health (88 left). Needs orders.");
     expect(m.hp).toEqual([{ text: '−35 health', tone: 'good' }, { text: '−12 health', tone: 'bad' }]);
     expect(lineSegments(m).filter((s) => s.tone).map((s) => [s.text, s.tone])).toEqual([['−35 health', 'good'], ['−12 health', 'bad']]);
     expect(lineSegments(m).map((s) => s.text).join('')).toBe(m.text);

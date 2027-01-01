@@ -1,10 +1,8 @@
-// Screen tour, the train-1031 surfaces (UI review 2026-10-31): city automation (panel row, I hotkey, map tags, Cities
-// overview selection), nested upgrade rows, the German Ruhr Foundry and aircraft Oil cards, Artillery's indirect fire,
+// Screen tour, the train-1031 surfaces (UI review 2026-10-31): nested upgrade rows, the German Ruhr Foundry and aircraft Oil cards, Artillery's indirect fire,
 // the Mongol Siege reason, the relations tab and a viewer eliminated mid-game.
 // Run alone with `npx playwright test e2e/tour/train-1031`; shots land in test-results/screen-tour/<size>/train-1031/.
 import type { Page } from '@playwright/test';
 import { test, expect, soloContext } from '../fixtures';
-import { endPlanning } from '../turnActions';
 import { TECHS } from '../../src/data';
 import { fromOffset } from '../../src/hex';
 import { coreFixture } from '../../src/test/coreFixture';
@@ -12,7 +10,7 @@ import { citiesFixture } from '../../src/test/citiesFixture';
 import { spawnUnit, refreshVision } from '../../src/test/fixtureEngine';
 import { allianceCoreSave } from '../../src/test/allianceFixture';
 import { eliminatedState, ELIMINATED_TURN } from '../../src/test/eliminatedFixture';
-import { SIZES, loadFixture, selectThing, shot, frameHall, dismissCelebrations, closeReportIfOpen, type GameWindow } from './helpers';
+import { SIZES, loadFixture, selectThing, shot } from './helpers';
 
 test.describe.configure({ mode: 'parallel' });
 
@@ -20,56 +18,6 @@ const park = (page: Page) => page.mouse.move(2, page.viewportSize()!.height - 2)
 
 for (const size of SIZES) test.describe(`train-1031 ${size.name}`, () => {
   test.use({ viewport: { width: size.width, height: size.height } });
-
-  test('city automation: panel row, I hotkey, Cities overview selection, map tags, the pick after a turn', async ({ page }) => {
-    test.setTimeout(180_000);
-    const f = citiesFixture();
-    const mine = f.cities.filter((c) => c.owner === 0).sort((a, b) => a.id - b.id);
-    await loadFixture(page, coreFixture(f), 2);
-    await selectThing(page, 'city', mine[3].id); // Geneva, idle
-    await park(page);
-    const toggle = page.getByRole('button', { name: /^Automate / });
-    await expect(toggle).toHaveAttribute('aria-pressed', 'false');
-    await shot(page, size, '01-city-panel-automation-off');
-    await toggle.click();
-    await expect(toggle).toHaveAttribute('aria-pressed', 'true');
-    await park(page);
-    await shot(page, size, '02-city-panel-automation-on');
-    await selectThing(page, 'city', mine[0].id); // Bern, building a Market
-    await page.locator('[data-game-map]').focus();
-    await page.keyboard.press('i');
-    await park(page);
-    await shot(page, size, '03-city-panel-after-I-hotkey');
-    await page.keyboard.press('Escape');
-    await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().set({ citiesOpen: true }));
-    const sheet = page.getByTestId('cities-overview');
-    await expect(sheet).toBeVisible();
-    await park(page);
-    await shot(page, size, '04-cities-overview-automation');
-    await sheet.getByRole('checkbox', { name: /^Select (Basel|Lugano)$/ }).first().check();
-    await sheet.getByRole('checkbox', { name: 'Select Lugano' }).check();
-    await park(page);
-    await shot(page, size, '05-cities-overview-two-selected');
-    await sheet.getByRole('button', { name: 'Automate', exact: true }).click();
-    await park(page);
-    await shot(page, size, '06-cities-overview-automated');
-    const overflow = await sheet.evaluate((el) => { const s = el.querySelector('.co-scroll')!; return s.scrollWidth - s.clientWidth; });
-    expect.soft(overflow, 'cities table has no sideways scroll').toBeLessThanOrEqual(1);
-    await page.keyboard.press('Escape');
-    await frameHall(page, mine[0].pos, 1);
-    await park(page);
-    await shot(page, size, '07-map-automation-tags-near');
-    await frameHall(page, mine[0].pos, 0.45);
-    await park(page);
-    await shot(page, size, '08-map-automation-tags-far');
-    await endPlanning(page);
-    await expect(page.getByTestId('turn-number')).toHaveText('3', { timeout: 60_000 });
-    await dismissCelebrations(page);
-    await closeReportIfOpen(page);
-    await selectThing(page, 'city', mine[3].id);
-    await park(page);
-    await shot(page, size, '09-city-panel-auto-pick-after-turn');
-  });
 
   test('build list: nested upgrades early, then a German city with every technology (Ruhr Foundry, aircraft Oil, Artillery)', async ({ page, browser, baseURL }) => {
     test.setTimeout(180_000);

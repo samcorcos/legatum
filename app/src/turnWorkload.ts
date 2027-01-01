@@ -1,8 +1,42 @@
-// Single-player planning only. Save totals, never UI events, key values or pointer locations.
+// One person's planning at this browser: a solo player, or the host of an online game (a guest's counts have no way
+// into the record, which the host's tab writes). Save totals, never UI events, key values or pointer locations.
 import type { State } from './store';
 import type { Order, PlayerView } from './types';
+import { atWar, peacefulAt } from './diplomacy';
+import { hostingHere } from './remote';
 
 type Input = 'clicks' | 'taps' | 'key_presses';
+
+const NO_DECISIONS = { builds: 0, purchases: 0, units: 0, attacks: 0, research: 0, diplomacy: 0, missions: 0, strategy: 0 };
+type DecisionKind = keyof typeof NO_DECISIONS;
+
+/** Every order has a kind, so a new order does not compile until it has one. */
+const DECISION_KIND: Record<Order['type'], DecisionKind> = {
+  SetProduction: 'builds', SetProductionQueue: 'builds', Raze: 'builds',
+  BuyItem: 'purchases', BuyTile: 'purchases', BuyCity: 'purchases',
+  MoveUnit: 'units', MoveUnitPath: 'units', SetAutomation: 'units', SetAutoFire: 'units', SleepUnit: 'units',
+  SkipUnit: 'units', FoundCity: 'units', DisbandUnit: 'units', UpgradeUnit: 'units', UpgradeSiege: 'units',
+  RemoveSiege: 'units', PromoteUnit: 'units', RenameUnit: 'units', AirHeal: 'units', AirRecon: 'units',
+  Rebase: 'units', UpgradeAircraft: 'units',
+  RangedAttack: 'attacks', AirStrike: 'attacks', Pillage: 'attacks',
+  SetResearch: 'research', SetResearchQueue: 'research', SetResearchGoal: 'research', SetScienceConversion: 'research',
+  DeclareWar: 'diplomacy', BreakTreaty: 'diplomacy', ProposeTreaty: 'diplomacy', ProposeSettlement: 'diplomacy',
+  RespondToProposal: 'diplomacy', WithdrawProposal: 'diplomacy', Coalition: 'diplomacy', GiveGold: 'diplomacy',
+  MarketBuy: 'diplomacy', MarketSell: 'diplomacy', SetSellAbove: 'diplomacy',
+  PursueMission: 'missions', Action: 'missions',
+  SetCampaign: 'strategy', CampaignReport: 'strategy', SetProvinceFocus: 'strategy', JoinProvince: 'strategy', RunByHand: 'strategy', DeclineForge: 'strategy',
+};
+
+function decisionKind(order: Order, view: PlayerView): DecisionKind {
+  if (order.type === 'Action' && order.action.action === 'ChooseFreeTechs') return 'research';
+  // A move onto the unit or city of barbarians or another team is an attack.
+  if ((order.type === 'MoveUnit' || order.type === 'MoveUnitPath') && view.units.some((u) => u.id === order.unit && u.military)) {
+    const { q, r } = order.to;
+    const hostile = [...view.units, ...view.cities].some((x) => x.pos.q === q && x.pos.r === r && atWar(view, x.owner));
+    if (hostile || peacefulAt(view, order.to)) return 'attacks';
+  }
+  return DECISION_KIND[order.type];
+}
 
 export class TurnWorkload {
   private partial = false;
@@ -14,6 +48,7 @@ export class TurnWorkload {
     city_opens: 0, order_edits: 0, production_edits: 0, purchase_edits: 0, unit_edits: 0,
     skips: 0, cancellations: 0, invalid_edits: 0, end_turn_prompts: 0,
   };
+  private readonly decisions = { ...NO_DECISIONS };
   private readonly generated = new WeakSet<Order>();
 
   input(kind: Input, target: EventTarget | null) {
@@ -27,12 +62,15 @@ export class TurnWorkload {
   }
 
   cityOpened() { this.counts.city_opens++; }
+  /** An online edit the engine refused, heard after `edit`. */
+  refused() { this.counts.invalid_edits++; }
   prompted() { this.counts.end_turn_prompts++; }
 
   // Count an edit once even when a single action changes several orders. Keep
   // revisions, removals and rejected attempts that the final tape cannot show.
-  edit(changed: Order[], invalid: boolean, removed: boolean) {
+  edit(view: PlayerView, changed: Order[], invalid: boolean, removed: boolean) {
     const c = this.counts;
+    for (const kind of new Set(changed.map((o) => decisionKind(o, view)))) this.decisions[kind]++;
     c.order_edits++;
     if (invalid) c.invalid_edits++;
     if (removed && !changed.length) c.cancellations++;
@@ -56,21 +94,29 @@ export class TurnWorkload {
       cities: view.cities.filter((c) => c.owner === view.me).length,
       units: view.units.filter((u) => u.owner === view.me).length,
       automated_orders: submitted.filter((o) => this.generated.has(o)).length,
+      decisions: { ...this.decisions },
     };
   }
 }
 
-// A view lives for one planning turn. Failed resolutions keep it, while loading,
-// rewinding and advancing all replace it, even at the same turn number.
+// A local view lives for one planning turn. Failed resolutions keep it, while loading,
+// rewinding and advancing all replace it, even at the same turn number. An online host sends
+// new views within a turn: `continueWorkload` hands the counts on.
 const byView = new WeakMap<PlayerView, TurnWorkload>();
 export function workloadFor(s: State): TurnWorkload | undefined {
   const view = s.views?.[s.seat];
-  if (s.screen !== 'game' || s.client?.kind !== 'wasm' || s.observer.active || s.spectator.watching
+  if (s.screen !== 'game' || !s.client || (s.client.kind === 'remote' && !hostingHere()) || s.observer.active || s.spectator.watching
     || !view || view.finished || view.continued_after_victory || s.humans.length !== 1 || s.humans[0] !== view.me
     || !view.players.some((p) => p.id === view.me && p.alive && p.is_human)) return;
   let workload = byView.get(view);
   if (!workload) { workload = new TurnWorkload(); byView.set(view, workload); }
   return workload;
+}
+
+/** The same turn goes on in a newer view of it. */
+export function continueWorkload(from: PlayerView, to: PlayerView) {
+  const workload = byView.get(from);
+  if (workload) byView.set(to, workload);
 }
 
 export function listenForWorkload(getState: () => State) {
