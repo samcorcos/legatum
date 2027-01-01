@@ -4090,6 +4090,9 @@ fn build_player_view(
     let scholars = (player.researching.filter(|_| full && again.is_none()))
         .map(|tech| {
             let from = teachers_of(tech);
+            if from.is_empty() {
+                return Vec::new();
+            }
             let percent = economy::diffusion_percent(from.len() as i32, has_education);
             let sight = crate::roads::CommercialSight::with_visible(given, me, visible.clone());
             let cities = (cities.iter())

@@ -544,7 +544,7 @@ impl Caravans {
             // The same place on the new road.
             let Some(gone) = (!w.moved)
                 .then_some(w.gone)
-                .or(self.ways[w.route].near(w.at))
+                .or_else(|| self.ways[w.route].near(w.at))
             else {
                 return false;
             };
