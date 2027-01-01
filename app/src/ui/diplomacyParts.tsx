@@ -243,7 +243,7 @@ function DiplomaticReply({ view, reply }: { view: PlayerView; reply: NonNullable
 }
 
 export function RelationsView({ view, watching = false }: { view: PlayerView; watching?: boolean }) {
-  const model = publicRelationsModel(view);
+  const model = publicRelationsModel(view, watching);
   const mark = (team: number) => model.empires.find((e) => e.team === team)?.known
     ? <EmpireMark view={view} team={team} size={24} />
     : <span className="relations-unknown" aria-hidden="true">?</span>;

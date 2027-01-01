@@ -76,18 +76,22 @@ export function closePanel() {
 let quiet = false;
 /** Runs a camera move the game makes by itself, which leaves the panel open. */
 export function quietly(move: () => void) { quiet = true; move(); quiet = false; }
-/** What the player does on the map beside it closes the panel: choosing a unit, Show on map, and picking a tile or a mission's city. */
+/** What the player does on the map beside it closes the panel: choosing a unit, Show on map, and picking a tile or a mission's city.
+ *  A narrow window has no map left between it and a city's own panel, so there choosing a city closes it too. */
 export function watchTheMap(): () => void {
   const picks = (s: ReturnType<typeof useGame.getState>) => !!s.place || !!s.air.what || s.mode !== 'normal';
   const games = useGame.subscribe((s, was) => {
     if (!useEmpirePanel.getState().beside) return;
     const unit = s.selection !== was.selection && (s.selection?.kind === 'unit' || s.selection?.kind === 'air');
     const city = s.selection?.kind === 'city' ? s.views?.[s.seat]?.cities.find((c) => c.id === s.selection!.id)?.pos : undefined;
+    const noRoom = s.selection !== was.selection && s.selection?.kind === 'city' && window.innerWidth < 960;
     const shown = s.focus !== was.focus && !!s.focus?.clear && !quiet && !(city && hexEq(city, s.focus.hex));
-    if (unit || shown || (picks(s) && !picks(was))) closePanel();
+    if (unit || noRoom || shown || (picks(s) && !picks(was))) closePanel();
   });
   const missions = useMissionsUi.subscribe((s) => { if (s.picking) closePanel(); });
-  return () => { games(); missions(); };
+  // However the player leaves the Empire view, the next visit starts afresh.
+  const views = useEmpire.subscribe((s, was) => { if (was.empire && !s.empire) cameOut = false; });
+  return () => { games(); missions(); views(); };
 }
 /** The 3D map goes away under the Empire view, for the 2D map: what the player has open there stays, beside that map. */
 export function keepPanel() {
@@ -126,10 +130,16 @@ export function nextInCities(pending: readonly PendingDecision[]): boolean {
 export function showCities() {
   if (!openPanel('Cities')) useGame.getState().set({ citiesOpen: true });
 }
-/** Opens that list, or closes it. */
+/** That list was asked for on the close map, which zoomed out for it. */
+let cameOut = false;
+/** Opens that list, or closes it: back to the close map if it was asked for there. */
 export function toggleCities() {
   const s = useGame.getState();
-  if (!inCities()) { if (!openPanel('Cities')) s.set({ citiesOpen: !s.citiesOpen }); }
-  else if (useEmpirePanel.getState().beside) closePanel();
+  if (!inCities()) {
+    const close = !useEmpire.getState().empire;
+    if (openPanel('Cities')) cameOut = close;
+    else s.set({ citiesOpen: !s.citiesOpen });
+  } else if (useEmpirePanel.getState().beside) closePanel();
+  else if (cameOut) goTo(false);
   else openSection('Overview');
 }

@@ -63,6 +63,18 @@ for (const size of SIZES) test.describe(`the sections on the 3D map ${size.name}
     await parkMouse(page);
     await shot(page, size, 'empire-from-a-material');
 
+    // A second C goes back to the close map, and from elsewhere in the view it stays there.
+    await page.getByRole('button', { name: 'Tactical', exact: true }).click();
+    await expect.poll(() => share(page), { timeout: 20_000 }).toBe(0);
+    await page.keyboard.press('c');
+    await expect.poll(() => share(page), { timeout: 20_000 }).toBe(1);
+    await expect(open(page)).toHaveText(/^Cities/);
+    await page.keyboard.press('c');
+    await expect.poll(() => share(page), { timeout: 20_000 }).toBe(0);
+    await expect(panel(page)).toBeHidden();
+    await steel(page);
+    await expect.poll(() => share(page), { timeout: 20_000 }).toBe(1);
+
     // The 2D map keeps what is open, beside it. Back on the 3D map it stays there.
     await mapView(page, '2D');
     await expect(open(page)).toHaveText('Trade');
@@ -95,12 +107,23 @@ for (const size of SIZES) test.describe(`the sections on the 3D map ${size.name}
       await expect(talk).toBeVisible();
       await page.waitForTimeout(700);
       await shot(page, size, 'introduced-after-a-tap');
+      // The tile's card waits while he talks, and he ends short of the missions.
+      const clear = async () => {
+        await expect(card).toBeHidden();
+        const him = (await talk.boundingBox())!, side = (await page.locator('.game .ms-side').boundingBox())!;
+        expect(him.x + him.width <= side.x || him.y >= side.y + side.height).toBe(true);
+      };
+      await clear();
       await page.touchscreen.tap(size.width * 0.4, size.height * 0.3);
       await page.waitForTimeout(700);
       await shot(page, size, 'introduced-then-a-tap');
+      await clear();
       const close = talk.getByRole('option', { name: 'Go to the Empire view' });
       const at = (await close.boundingBox())!;
       expect(await page.evaluate(([x, y]) => !!document.elementFromPoint(x!, y!)?.closest('[data-testid="advisor-talk"]'), [at.x + at.width / 2, at.y + at.height / 2])).toBe(true);
+      await page.keyboard.press('Escape');
+      await expect(talk).toHaveCount(0);
+      await expect(card).toBeVisible();
     });
   });
 });

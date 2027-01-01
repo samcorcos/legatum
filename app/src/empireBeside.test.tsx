@@ -150,6 +150,36 @@ describe('how it closes', () => {
     expect(panel().beside).toBe(false);
     act(() => useMissionsUi.setState({ picking: null }));
   });
+  it('when a city is chosen in a window under 960 pixels wide, unless it was open before', () => {
+    const width = window.innerWidth, city = { kind: 'city' as const, id: view.cities.find((c) => c.owner === view.me)!.id };
+    start(2, false);
+    try {
+      for (const [w, stays] of [[959, false], [960, true]] as const) {
+        window.innerWidth = w;
+        act(() => state().select(null));
+        act(() => { openPanel('Cities'); });
+        act(() => state().select(city));
+        expect(panel().beside).toBe(stays);
+      }
+      window.innerWidth = 959;
+      act(closePanel);
+      act(() => { openPanel('Army'); });
+      expect(panel().beside).toBe(true);
+    } finally { window.innerWidth = width; }
+  });
+  it('C goes back to the close map it was pressed on, and to the Overview from a list reached in the Empire view', () => {
+    start(3, true);
+    act(toggleCities);
+    expect(went).toHaveBeenLastCalledWith(true);
+    act(() => useEmpire.setState({ empire: true }));
+    act(toggleCities);
+    expect(went).toHaveBeenLastCalledWith(false);
+    went.mockClear();
+    act(() => { openPanel('Army'); });
+    act(toggleCities);
+    act(toggleCities);
+    expect([panel().section, went.mock.calls]).toEqual(['Overview', []]);
+  });
   it('stays when a city is chosen, and when the game moves the map by itself', () => {
     start(2, false);
     act(toggleCities);

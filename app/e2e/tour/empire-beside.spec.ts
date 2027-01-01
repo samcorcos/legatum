@@ -228,6 +228,49 @@ for (const size of SIZES) test.describe(`the sections beside the map ${size.name
     }
   });
 
+  for (const hasTouch of [false, true]) test.describe(hasTouch ? 'by touch' : 'by mouse', () => {
+    test.use({ hasTouch });
+    test('the advisor says once that the panel has five sections', async ({ page }) => {
+      await open(page, EARLY);
+      await changeView(page, (v) => { v.world_age = 2; v.diplomacy.proposals = []; });
+      await select(page, null);
+      const talk = page.getByTestId('advisor-talk'), card = page.locator('.map-touch-card');
+      if (hasTouch) {
+        await page.touchscreen.tap(size.width * 0.4, size.height * 0.4);
+        await expect(card).toBeVisible();
+      }
+      await beginMedievalAge(page);
+      await expect(talk).toContainText('The side panel now has five sections');
+      await expect(talk).toContainText(hasTouch ? 'Tap Cities in the top bar' : 'or press C');
+      if (hasTouch) await expect(card).toBeHidden();
+      await page.waitForTimeout(700);
+      await parkMouse(page);
+      await shot(page, size, `beside-introduced-${hasTouch ? 'touch' : 'mouse'}`);
+      await talk.getByRole('option', { name: 'Open the panel' }).click();
+      await expect(talk).toHaveCount(0);
+      await expect(tabs(page)).toHaveCount(5);
+      await stands(page);
+      await page.keyboard.press('Escape');
+      await expect(panel(page)).toBeHidden();
+      await page.waitForTimeout(700);
+      await expect(talk).toHaveCount(0);
+    });
+  });
+
+  test('a narrow window: choosing a city closes the panel', async ({ page }) => {
+    await page.setViewportSize({ width: 900, height: 600 });
+    await open(page, LATE);
+    await select(page, null);
+    await page.getByTestId('cities-button').click();
+    await expect(panel(page)).toBeVisible();
+    await shot(page, size, 'beside-cities-900');
+    await page.getByTestId('empire-city').first().locator('button').first().click();
+    await expect(panel(page)).toBeHidden();
+    await expect(page.locator('.city-panel')).toBeVisible();
+    await parkMouse(page);
+    await shot(page, size, 'beside-city-900');
+  });
+
   test('the desktop frame shows the panel or its rail, never both', async ({ page }) => {
     await open(page, LATE, '&desk=1');
     await select(page, null);

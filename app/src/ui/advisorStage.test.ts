@@ -87,6 +87,12 @@ it('steps forward beside the minimap where there is room, else over it', () => {
   expect(panel.left).toBe(16);
   expect(figure!.top + figure!.height).toBe(panel.bottom);
 });
+it('steps forward short of a panel down the right side that reaches as low as his words', () => {
+  const missions = (bottom: number) => stageLayout('audience', { ...laptop, above: [new DOMRect(672, 132, 312, bottom - 132)] }).panel, top = stageLayout('audience', laptop).panel.bottom - stageLayout('audience', laptop).panel.maxHeight;
+  expect(missions(top + 40).left + missions(top + 40).width).toBeLessThanOrEqual(672 - 14);
+  expect(missions(top + 40).width).toBeGreaterThanOrEqual(520);
+  expect(missions(top - 1)).toEqual(stageLayout('audience', laptop).panel);
+});
 it('offers a bubble only to his left and never over This Turn', () => {
   const man = stageLayout('speak', laptop).figure!, spots = [...bubbleSpots(man, laptop.dock, 600, 386, 160)];
   expect(spots.length).toBeGreaterThan(0);

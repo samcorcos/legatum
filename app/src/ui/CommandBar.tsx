@@ -152,7 +152,7 @@ function BesideFrame({ close, input, stage, children }: FrameProps & { stage: 't
   }, []);
   const panel = layout?.panel;
   return createPortal(<>
-    <section ref={frame} role="dialog" aria-label="Your advisor" className={`command-bar beside ${stage}${introducing && layout?.overMap ? ' over-map' : ''}`} data-testid="advisor-talk" onKeyDown={(e) => e.stopPropagation()}
+    <section ref={frame} role="dialog" aria-label="Your advisor" className={`command-bar beside ${stage}${introducing ? ` introducing${layout?.overMap ? ' over-map' : ''}` : ''}`} data-testid="advisor-talk" onKeyDown={(e) => e.stopPropagation()}
       style={panel ? { left: panel.left, width: panel.width, bottom: innerHeight - panel.bottom, maxHeight: panel.maxHeight, paddingLeft: stage === 'audience' && layout.figure ? layout.figure.width + 14 : undefined } : { visibility: 'hidden' }}>{children}</section>
     {stage === 'talk' && <AdvisorTail of={frame} />}
   </>, document.body);

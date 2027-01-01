@@ -6,6 +6,8 @@ import { EMPIRE_AGE, empireLockText, empireOpen } from './empireUnlock';
 import { useCombatFx } from './feel';
 import { onGo, useEmpire } from './map/empire';
 import { EmpireView } from './map/EmpireView';
+import { closePanel, resetPanel, useEmpirePanel } from './map/empirePanelShown';
+import { useMapDisplay } from './platform/mapDisplay';
 import { useGame } from './store';
 import { citiesFixture } from './test/citiesFixture';
 import { viewFromFixture } from './test/fixtureEngine';
@@ -49,6 +51,8 @@ beforeEach(() => {
   useAsk.setState({ talking: null });
   useEmpireIntroduced.setState({ seen: [] });
   useEmpire.setState({ ready: true, empire: false, under: false });
+  useMapDisplay.setState({ enabled: false });
+  resetPanel();
   useCombatFx.setState({ enabled: true });
   useAdvisor.setState({ enabled: false, tips: {}, seen: [] });
   useGame.setState({ ...useGame.getInitialState(), seat: 0, humans: [0], orders: [[]], errors: [[]], ready: [false] });
@@ -187,13 +191,46 @@ describe('the introduction', () => {
     wait(900);
     expect(talk()).not.toBeNull();
   });
-  it.each(['watching', 'out of the game', 'after the end', 'on the flat map', 'found already'])('never comes to a player %s', (who) => {
+  it.each(['watching', 'out of the game', 'after the end', 'whose 3D map is still starting', 'found already'])('never comes to a player %s', (who) => {
     if (who === 'watching') useGame.setState({ observer: { ...useGame.getState().observer, active: true } });
-    if (who === 'on the flat map') useEmpire.setState({ ready: false });
+    if (who === 'whose 3D map is still starting') { useEmpire.setState({ ready: false }); useMapDisplay.setState({ enabled: true }); }
     if (who === 'found already') useEmpire.setState({ empire: true });
     start(who === 'out of the game' ? { players: view.players.map((p) => p.id === view.me ? { ...p, alive: false } : p) } : who === 'after the end' ? { finished: true } as never : {});
     expect(talk()).toBeNull();
     act(() => useEmpire.setState({ empire: false }));
+    wait(900);
+    expect(talk()).toBeNull();
+  });
+  it('on the 2D map tells of the five sections instead, once, and leaves the Empire view to be introduced', () => {
+    useEmpire.setState({ ready: false });
+    start({ world_age: 2 });
+    expect(talk()).toBeNull();
+    change({ world_age: 3, turn: view.turn + 1 });
+    wait(900);
+    expect(talk()!.textContent).toContain('The side panel now has five sections');
+    expect(talk()!.textContent).not.toContain('Empire view');
+    fireEvent.click(screen.getByRole('option', { name: 'Open the panel' }));
+    expect(useEmpirePanel.getState()).toMatchObject({ beside: true, section: 'Overview' });
+    expect(went).not.toHaveBeenCalled();
+    expect(talk()).toBeNull();
+    act(() => closePanel());
+    change({ turn: view.turn + 1 });
+    wait(900);
+    expect(talk()).toBeNull();
+    // They change to the 3D map.
+    act(() => useEmpire.setState({ ready: true }));
+    wait(900);
+    expect(talk()!.textContent).toContain('You can now use the Empire view');
+  });
+  it('says nothing of the sections to a player who has them open when they come, or knows the Empire view', () => {
+    useEmpire.setState({ ready: false });
+    useEmpirePanel.setState({ beside: true });
+    start();
+    act(() => closePanel());
+    wait(900);
+    expect(talk()).toBeNull();
+    expect(useEmpireIntroduced.getState().seen).toEqual([`${KEY}:2d`]);
+    act(() => useEmpireIntroduced.setState({ seen: [KEY] }));
     wait(900);
     expect(talk()).toBeNull();
   });
