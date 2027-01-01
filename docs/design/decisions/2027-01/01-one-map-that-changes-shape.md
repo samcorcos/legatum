@@ -21,4 +21,5 @@ Step 3 of #4798. It carries out [zoom out to run the empire](../2026-12/31-zoom-
 - **Soldiers are counted apart from Settlers and other civilians, and a garrison apart from the units round its city.** Your selected unit, units on the move or in a fight, and units you could attack always stand by themselves.
 - **Turning the map or changing the size of the window never starts the change**, though the land then fits at another zoom. The change begins from where the player is.
 - **Pressing the other button during the change** slows the map down and turns it back, without a stop.
+- **The bar and legend of a lens that is on stay on the Empire map**, because its colours do. The small map, where that bar usually sits, is hidden there. With the Default lens there is no bar.
 - **It stays behind a switch** (`?empirezoom=1`), off for everyone else, until the Empire view has its controls. The 2D map has no such switch, so its part of the look is on now.

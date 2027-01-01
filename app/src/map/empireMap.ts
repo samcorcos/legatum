@@ -213,6 +213,7 @@ export function drawEmpire(ctx: CanvasRenderingContext2D, inp: RenderInput, e: n
     return [{ u, p: { x: mix(badge.x, end.x, k), y: mix(badge.y, end.y, k) }, count, alpha }];
   });
   placed.sort((a, b) => Number(chosen(a.u)) - Number(chosen(b.u)) || Number(a.u.owner === view.me) - Number(b.u.owner === view.me) || a.p.y - b.p.y);
+  const counts: (Point & { count: number; alpha: number })[] = [];
   for (const { u, p, count, alpha } of placed) {
     const faction = factions.get(u.owner), mine = u.owner === view.me, mark = inp.pendingMarks.get(u.id), left = leftMark(view, u), doomed = mine && !!inp.doomedUnits?.has(u.id);
     const order = mark ? { icon: MARK_ICON[mark], alarm: mark === 'invalid' || mark === 'disband' }
@@ -224,10 +225,7 @@ export function drawEmpire(ctx: CanvasRenderingContext2D, inp: RenderInput, e: n
     ctx.globalAlpha = (1 - veil(u.id)) * alpha;
     if (chosen(u)) drawBadgePulse(ctx, p, r, pieceRank(u, faction), selectionBreath(inp.pulseTime ?? inp.time, !!inp.reducedMotion), !!left, !!order);
     drawPieceBadge(ctx, u, p, r, dpr, faction, { doomed, order, left });
-    if (count > 1 && joined) {
-      ctx.globalAlpha *= joined;
-      drawCount(ctx, count, p.x + r - 1, p.y - r - 3);
-    }
+    if (count > 1 && joined) counts.push({ count, x: p.x + r - 1, y: p.y - r - 3, alpha: ctx.globalAlpha * joined });
     ctx.restore();
     if (alpha === 1 && !edged?.get(u.id)?.gone && !veil(u.id)) hits.push({ id: u.id, hex: u.pos, rect: badgeRect(p, r, u, faction, !!order, !!left) });
   }
@@ -272,6 +270,8 @@ export function drawEmpire(ctx: CanvasRenderingContext2D, inp: RenderInput, e: n
       ctx.restore();
     }
   }
+  // Above the cities, so that none covers part of a number.
+  for (const { count, x, y, alpha } of counts) { ctx.globalAlpha = alpha; drawCount(ctx, count, x, y); }
   ctx.globalAlpha = 1;
   return hits;
 }

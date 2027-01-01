@@ -1,5 +1,5 @@
-// The Empire map: the 3D map, zoomed out far enough, turns
-// into a flat map of empires. One number drives all of it, how far the zoom has gone from `nearZoom` to `farZoom`, so that it follows the
+// The Empire map: the 3D map, zoomed out far enough, turns into a flat map of empires.
+// One number drives all of it, how far the zoom has gone from `nearZoom` to `farZoom`, so that it follows the
 // player's fingers, stops where they stop and looks the same both ways. Every stage is a part of that number, and all are here.
 import { create } from 'zustand';
 import { FIT_MIN_ZOOM } from './gestures';

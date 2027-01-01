@@ -12,8 +12,10 @@ import './lenses.css';
 
 /** `collapsed`: a unit or city is selected, so a standalone dock yields height to its panel and
  * shows only the "Lens: X" toggle until the selection is cleared.
+ * `flat`: on the Empire map, which has no yields or pins, so the bar offers only the lenses.
  * `docked`: integrated along the top edge of the bottom-left Minimap on desktop/tablet (#992 Stage 1). */
-export function LensSwitcher({ hasFighters, hasCoverage, lens, onChange, sites, onInspect, settlerId, players, me, collapsed = false, docked = false, coloniaFounder = false, ringKey = COLONIA_RING_KEY, founderName = 'Settler', founderInHand = true, pins }: {
+export function LensSwitcher({ hasFighters, hasCoverage, lens, onChange, sites, onInspect, settlerId, players, me, collapsed = false, docked = false, coloniaFounder = false, ringKey = COLONIA_RING_KEY, founderName = 'Settler', founderInHand = true, pins, flat = false }: {
+  flat?: boolean;
   /** City pins (mapPins.ts), where this map offers them. */
   pins?: { on: boolean; count: number; toggle(): void; clear(): void };
   hasFighters?: boolean;
@@ -30,7 +32,7 @@ export function LensSwitcher({ hasFighters, hasCoverage, lens, onChange, sites, 
 }) {
   const choices = LENSES.filter((id) => id !== 'air' || hasFighters || lens === 'air');
   const overlays = useOverlays();
-  const overlaysOn = OVERLAYS.filter((o) => overlays[o]);
+  const overlaysOn = OVERLAYS.filter((o) => overlays[o] && !flat);
   const panel = useRef<HTMLElement>(null);
   const toggle = useRef<HTMLButtonElement>(null);
   const touch = useCoarsePointer();
@@ -110,10 +112,10 @@ export function LensSwitcher({ hasFighters, hasCoverage, lens, onChange, sites, 
     }}>
       {choices.map((id) => <button key={id} type="button" title={id === 'air' ? 'Air superiority' : undefined} role="radio" aria-checked={id === lens} tabIndex={id === lens ? 0 : -1} onClick={() => { onChange(id); if (compact) close(); }}>{LENS_NAMES[id]}</button>)}
     </div>
-    <Tip className="overlay-tip" placement="top" content={yieldsTooltip}>{yieldsToggle}</Tip>
+    {!flat && <Tip className="overlay-tip" placement="top" content={yieldsTooltip}>{yieldsToggle}</Tip>}
     {pinsToggle}
     </div>
-    {!docked && overlays.yields && <Tip placement="right" content={OVERLAY_HINTS.yields}><small className="lens-yield-line"><span className="lens-yield-key">{(['food', 'production', 'gold', 'science'] as const).filter((k) => (k !== 'production' || players.find((p) => p.id === me)?.faction !== 'Egypt') && (k !== 'gold' || players.find((p) => p.id === me)?.faction !== 'Inca')).map((k) => <YieldIcon key={k} k={k} size={13} />)}</span> {OVERLAY_LEGENDS.yields}</small></Tip>}
+    {!docked && !flat && overlays.yields && <Tip placement="right" content={OVERLAY_HINTS.yields}><small className="lens-yield-line"><span className="lens-yield-key">{(['food', 'production', 'gold', 'science'] as const).filter((k) => (k !== 'production' || players.find((p) => p.id === me)?.faction !== 'Egypt') && (k !== 'gold' || players.find((p) => p.id === me)?.faction !== 'Inca')).map((k) => <YieldIcon key={k} k={k} size={13} />)}</span> {OVERLAY_LEGENDS.yields}</small></Tip>}
     {lens === 'air' && <div className="lens-legend" aria-live="polite">
       <p>{hasCoverage ? 'Blue shows your Fighter coverage. Deeper blue means more Fighters in reach. Each can fight once.' : 'No Fighters available for air superiority this turn.'}</p>
     </div>}
