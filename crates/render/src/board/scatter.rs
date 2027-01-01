@@ -200,8 +200,8 @@ fn look(group: usize, sprite: usize) -> (u8, f32, [f32; 3]) {
     }
 }
 
-/// A size at which a tree hides no more behind it than the pack's tallest fir does, so that towns, borders and units keep the
-/// room they had.
+/// Ordinary trees keep the original fir's clearance. Tall accents have a separate limit
+/// so their tops can stand out while still fitting beside towns and borders.
 fn fitted(model: u8, size: f32) -> f32 {
     let hides = |m: usize| NORMAL * HIGH[m] + 0.35 * REACH[m];
     size.min(hides(usize::from(FIR)) / hides(usize::from(model)))
@@ -277,7 +277,7 @@ pub fn trees(tiles: &[usize], land: &Land) -> Vec<Tree> {
         let crown = REACH[model as usize] * size;
         let [x, y] = middle(tile);
         let own = [at[0] - x, at[1] - y];
-        // A crown may lean over the verge, never over the road, the water or a building.
+        // Allow the outer crown over water and works, but keep its full radius off roads.
         let clear = 0.6 * crown;
         if (land.works)(tile, own) < clear {
             return None;
@@ -388,6 +388,7 @@ pub fn trees(tiles: &[usize], land: &Land) -> Vec<Tree> {
             };
             accent(fir, size * (0.92 + 0.16 * luck(928)))
         } else if !rim
+            && !t.cold
             && t.group == 1
             && latitude < 0.105
             && luck(925) < if deep < 9. { 0.04 } else { 0.16 }
@@ -508,12 +509,18 @@ impl Tree {
                 continue;
             }
             let low = (0.25 * s.high + LOWEST * d) / high;
-            // Leave the ring visible even when the treetop projects across it.
-            let beside = (d - s.base) / crown.max(NORMAL * high + 0.35 * crown);
-            // Below half its height a tree looks like a bush, so it goes.
-            let keep = low.min(beside);
+            let gap = d - s.base;
+            let keep = if s.base >= 15. {
+                // A wide base leaves only a narrow strip of wood. Let trees fill it
+                // down to shrub size, with the whole crown outside the base.
+                low.min(gap / crown)
+            } else {
+                // Keep even the projected treetop off a foot unit's ring.
+                let beside = gap / crown.max(NORMAL * high + 0.35 * crown);
+                (low.min(beside) - 0.5) * 2.
+            };
             if keep < 1. {
-                share = share.min(((keep - 0.5) * 2.).max(0.));
+                share = share.min(keep.max(0.));
                 if share == 0. {
                     return 0.;
                 }
@@ -584,6 +591,106 @@ mod tests {
             .collect();
         assert_eq!(one, trees(&[HERE], &bare(&wood)));
         assert!((30..80).contains(&one.len()), "{}", one.len());
+    }
+
+    #[test]
+    fn climate_keeps_palms_scarce_and_firs_together() {
+        let own = trees(&all(), &bare(&wood));
+        assert!(own.iter().any(|t| t.model == PALM));
+        for i in all() {
+            let on = |t: &&Tree| t.tile == i as u32;
+            let palms = own.iter().filter(on).filter(|t| t.model == PALM).count();
+            assert!(palms == 0 || (4..=6).contains(&(i / 14)));
+            assert!(palms * 2 < own.iter().filter(on).count());
+            let cold = |j| Some(if j == i { Forest } else { Tundra });
+            let stand = trees(&[i], &bare(&cold));
+            assert!(stand.iter().all(|t| t.model != PALM));
+            let tall = stand
+                .iter()
+                .filter(|t| matches!(t.model, FIR | BLUE_FIR | SPRUCE) && t.scale > 1.1)
+                .count();
+            assert!(tall > 0, "{i}");
+            assert!(
+                stand
+                    .iter()
+                    .filter(|t| matches!(t.model, FIR | BLUE_FIR | SPRUCE))
+                    .count()
+                    * 2
+                    > stand.len()
+            );
+        }
+    }
+
+    #[test]
+    fn temperate_wood_keeps_its_original_models_and_sizes() {
+        // Road-free tile on the third row south of the pole, recorded before #4468.
+        let stand = trees(&[46], &bare(&wood));
+        assert_eq!(
+            stand.iter().map(|t| t.model).collect::<Vec<_>>(),
+            [
+                3, 10, 1, 10, 1, 3, 1, 3, 3, 4, 2, 3, 2, 3, 3, 1, 1, 1, 3, 2, 11, 3, 2, 1, 3, 2, 3,
+                3, 6, 1, 2
+            ]
+        );
+        let sizes: Vec<_> = stand
+            .iter()
+            .map(|t| (1000. * t.scale).round() as u16)
+            .collect();
+        assert_eq!(
+            sizes,
+            [
+                1141, 1094, 1008, 953, 1131, 1173, 741, 936, 1147, 965, 1031, 773, 803, 711, 849,
+                883, 1243, 1025, 875, 1183, 1520, 773, 707, 795, 989, 736, 1136, 964, 835, 1227,
+                1215
+            ]
+        );
+    }
+
+    #[test]
+    fn a_unit_leaves_a_wood_on_its_own_hex() {
+        // Each row gives base radius, height, least and mean share of crown area.
+        // Sample leafy woods and isolated cold woods surrounded by tundra.
+        for cold in [false, true] {
+            for (base, high, floor, average) in if cold {
+                [
+                    (10.8, 27., 0.10, 0.22),
+                    (15.6, 33., 0.20, 0.40),
+                    (20., 22., 0.10, 0.25),
+                ]
+            } else {
+                [
+                    (10.8, 27., 0.30, 0.53),
+                    (15.6, 33., 0.34, 0.50),
+                    (20., 22., 0.19, 0.32),
+                ]
+            } {
+                let mut least = 1f32;
+                let mut total = 0.;
+                for i in 28..126 {
+                    let terrain = |j| Some(if cold && i != j { Tundra } else { Forest });
+                    let stand = Stand {
+                        at: middle(i),
+                        base,
+                        high,
+                    };
+                    let own = trees(&[i], &bare(&terrain));
+                    let area = |t: &Tree| (REACH[t.model as usize] * t.scale).powi(2);
+                    let left = own
+                        .iter()
+                        .map(|t| area(t) * t.room(&[stand]).powi(2))
+                        .sum::<f32>()
+                        / own.iter().map(area).sum::<f32>();
+                    least = least.min(left);
+                    total += left;
+                }
+                let mean = total / 98.;
+                println!("cover {cold} {base} min {least} mean {mean}");
+                assert!(
+                    least >= floor && mean >= average,
+                    "cold {cold}, base {base}, least {least}, mean {mean}"
+                );
+            }
+        }
     }
 
     #[test]
@@ -965,7 +1072,7 @@ mod tests {
         let own = trees(&all(), &bare(&wood));
         let (mut worst, mut buried) = (1f32, 1f32);
         for i in (0..154).step_by(9) {
-            for (base, high) in [(10.8, 27.), (15.6, 33.)] {
+            for (base, high) in [(10.8, 27.), (15.6, 33.), (20., 22.)] {
                 let s = Stand {
                     at: middle(i),
                     base,
@@ -981,7 +1088,12 @@ mod tests {
                 for t in near.iter().filter(|t| t.scale > 0.) {
                     let m = t.model as usize;
                     let distance = (t.at[0] - s.at[0]).hypot(t.at[1] - s.at[1]);
-                    assert!(distance >= base + t.scale * (NORMAL * HIGH[m] + 0.35 * REACH[m]));
+                    let reach = if base < 15. {
+                        NORMAL * HIGH[m] + 0.35 * REACH[m]
+                    } else {
+                        REACH[m]
+                    };
+                    assert!(distance - base >= t.scale * reach - 0.00001);
                 }
                 for angle in [20f32, 35., 50., 70.] {
                     for side in 0..12 {
