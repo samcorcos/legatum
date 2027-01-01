@@ -39,7 +39,8 @@ export const ADVISOR_KEY = 'legatum.first-game-hints.v2';
 const WEARY_PERCENT = 15;
 /** What a province puts first, which city you run by hand, a Forge and what you buy or sell at the world market are your choices: the advisor never makes them for you. */
 export const ADVISOR_SKIP_ORDERS: ReadonlySet<Order['type']> = new Set(['SetProvinceFocus', 'JoinProvince', 'RunByHand', 'DeclineForge', 'MarketBuy', 'MarketSell', 'SetSellAbove']);
-export type AdvisorTarget = { kind: 'tile'; hex: Hex } | { kind: 'control'; name: 'menu' | 'ask' | 'research' | 'turn' | 'race' | 'diplomacy' | 'rivalRow' | 'coalition' | 'found' | 'pillage' | 'promote' | 'renameVeteran' | 'fortify' | 'explore' | 'skip' | 'ranged' | 'build' | 'tech' | 'queueTech' | 'researchQueue' | 'closeResearch' | 'buyTile' | 'buyCity' | 'buyItem' | 'provinceFocus' | 'joinProvince' | 'queueBuild' | 'heal' | 'autoFire' | 'upgrade' | 'airRecon' | 'ping' | 'siege' | 'mapYields' | 'tableView' | 'cities' | 'egyptGrow' | 'openCity' | 'stockpile' | 'marketBuy' | 'marketSell' | 'missions' | 'missionTree' | 'mission' | 'wonders' | 'panelTrade'; value?: string } | null;
+export type AdvisorTarget = { kind: 'tile'; hex: Hex } | { kind: 'control'; name: 'menu' | 'ask' | 'research' | 'turn' | 'race' | 'diplomacy' | 'rivalRow' | 'coalition' | 'found' | 'pillage' | 'promote' | 'renameVeteran' | 'fortify' | 'explore' | 'skip' | 'ranged' | 'build' | 'tech' | 'queueTech' | 'researchQueue' | 'closeResearch' | 'buyTile' | 'buyCity' | 'buyItem' | 'provinceFocus' | 'joinProvince' | 'queueBuild' | 'heal' | 'autoFire' | 'upgrade' | 'airRecon' | 'ping' | 'siege' | 'mapYields' | 'tableView' | 'cities' | 'egyptGrow' | 'openCity' | 'stockpile' | 'marketBuy' | 'marketSell' | 'missions' | 'missionTree' | 'mission' | 'wonders' | 'panelTrade'; value?: string;
+  /** On that empire's page in the Empire view: the very button or line the step is about. */ part?: 'deal' | 'weariness' } | null;
 export interface AdvisorStep { instruction: string; key?: string; target: AdvisorTarget }
 export interface Suggestion { id: string; title: string; why: string; /** A second, quieter line: how a rule works, for the first showings. */ detail?: string; steps: AdvisorStep[]; current: number; acknowledge?: boolean; tip?: boolean;
   /** Map tiles the card names (an enemy army): its placement keeps them in view where it can. */
@@ -621,7 +622,7 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
     const worst = [...(limitedWars(v)?.wars ?? [])].sort((a, b) => b.mine.total - a.mine.total)[0];
     return { id: 'warWeariness', title: 'Your people are tired of War',
       why: `War weariness ${isNoGoldPlayer(v) ? `makes your army eat ${tired}% more Food` : `takes ${tired}% of your cities’ Gold`}. It rises with turns, lost units and lost cities, and stops at Peace.`,
-      steps: [{ instruction: `${ctx.touch ? 'Tap' : 'Click'} Diplomacy to see how tired each side is.`, target: control('diplomacy', worst && String(worst.enemy)) }],
+      steps: [{ instruction: `${ctx.touch ? 'Tap' : 'Click'} Diplomacy to see how tired each side is.`, target: { ...control('diplomacy', worst && String(worst.enemy))!, part: 'weariness' } as AdvisorTarget }],
       current: 0, acknowledge: true };
   }
   // Barbarian guns fire over terrain once half the empires know Steel (core `barbarians::knows_tech`): say it once,

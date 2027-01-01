@@ -4,7 +4,7 @@ import { useId, useState, type ReactNode, type SyntheticEvent } from 'react';
 import { useGame } from '../store';
 import { describeOrder, errorsWhere } from '../orders';
 import { betrayalsBy, blockedByContact, endsCall, endsOffers, incomingCalls, incomingOffers, joinLapse, notMetText, offerEnding, offerLabel, otherTeam, proposalCounterparty, queueDiplomacy, relationWith, teamName, treatyLabel, withLocalDiplomacy, withoutOrdersTo, sameDiplomaticAction, willJoin } from '../diplomacy';
-import { activeFoodLines, activeTradeLines, canGiftTo, clampDealGold, clampDealGpt, dealsOn, freeGold, freeGpt, giftRecipient, GPT_DEAL_TURNS, sentOfferGold, withDealTerms } from '../deals';
+import { activeFoodLines, activeTradeLines, canGiftTo, clampDealGold, clampDealGpt, dealsOn, goldToOffer, freeGpt, giftRecipient, GPT_DEAL_TURNS, sentOfferGold, withDealTerms } from '../deals';
 import { tradeRoadLines } from '../undelivered';
 import type { DiplomaticAction, Order, OrderError, PeaceProposal, PlayerView, TeamId, TreatyKind, WarCall } from '../types';
 import './DiplomacyPanel.css';
@@ -71,7 +71,7 @@ export function Action({ action, view, orders, compact = false, gold = 0, goldPe
   // Gold or GPT we would pay that exceeds treasury / net GPT: the offer can't be sent. It replaces any
   // queued order to the same team (`queueDiplomacy`), so that order's Gold is not counted.
   const rest = withoutOrdersTo(view, orders, otherTeam(view, action.order));
-  const short = (deal > 0 && deal > freeGold(view, rest)) || (dealGpt > 0 && dealGpt > freeGpt(view, rest));
+  const short = (deal > 0 && deal > goldToOffer(view, rest)) || (dealGpt > 0 && dealGpt > freeGpt(view, rest));
   // Alliance costs are itemised beneath the button, once.
   const allianceOffer = action.order.type === 'ProposeTreaty' && action.order.kind === 'Alliance';
   const spends = queued || action.blocked_reason || short ? []

@@ -1,9 +1,9 @@
 // The world market tab of Diplomacy (#4202, #4641): every material's price on the left, and one ticket on the right to buy
 // or sell the chosen one. The price shown is the price paid, and every order is filled.
 import { useEffect, useState, type ReactNode } from 'react';
-import { goldFor, handOrder, MAX_KEPT, MOST_A_TURN, sellAbove, sellable, sellingNow, setHandOrder, setSellAbove, standingQuote, tradeQuote, withoutHandOrder, type HandOrder } from '../market';
+import { freeNow, goldFor, handOrder, MAX_KEPT, MOST_A_TURN, sellAbove, sellable, setHandOrder, setSellAbove, standingQuote, tradeQuote, withoutHandOrder, type HandOrder } from '../market';
 import { thousands } from '../score';
-import { freeStock, SMALL_COST } from '../stockpile';
+import { SMALL_COST } from '../stockpile';
 import { isReadOnlyObserver, useGame } from '../store';
 import { YIELD_COLORS } from '../theme';
 import type { MarketView, Order, OrderError, PlayerView, SupplyKind } from '../types';
@@ -38,7 +38,7 @@ export function WorldMarket({ view, orders, errors }: { view: PlayerView; orders
   const open = rows.filter((r) => !r.blocked);
   const chosen = open.find((r) => r.kind === draft?.kind) ?? open[0];
   const stock = pendingSpend(view, orders, errors).stock;
-  const pick = (kind: SupplyKind) => useGame.getState().set({ marketDraft: { kind } });
+  const pick = (kind: SupplyKind) => kind !== chosen?.kind && useGame.getState().set({ marketDraft: { kind } });
   return <div className="market" data-testid="world-market">
     <table className="market-list">
       <caption className="sr-only">World market prices in Gold</caption>
@@ -48,7 +48,6 @@ export function WorldMarket({ view, orders, errors }: { view: PlayerView; orders
           <th scope="row"><span className="market-name"><SupplyIcon resource={row.kind} size={24} />{row.kind}</span></th>
           <td colSpan={3}>{row.blocked}</td>
         </tr>;
-        const held = stock.find((s) => s.kind === row.kind);
         const order = handOrder(orders, row.kind);
         const rule = sellAbove(row, orders);
         const mark = order ? order.type === 'MarketBuy' ? `Buying ${order.amount}` : `Selling ${order.amount}` : rule !== null ? `Sells above ${thousands(rule)}` : null;
@@ -56,7 +55,7 @@ export function WorldMarket({ view, orders, errors }: { view: PlayerView; orders
           <th scope="row"><button type="button" className="market-name" aria-pressed={row === chosen}>
             <SupplyIcon resource={row.kind} size={24} /><span>{row.kind}{mark && <small>{mark}</small>}</span>
           </button></th>
-          <td>{thousands(held ? Math.max(0, freeStock(held) - sellingNow(orders, errors, row.kind)) : 0)}</td>
+          <td>{thousands(freeNow(view, orders, errors, row.kind, stock))}</td>
           <td>{lotPrice(row, 'buy')}</td>
           <td>{lotPrice(row, 'sell')}</td>
         </tr>;
@@ -64,12 +63,21 @@ export function WorldMarket({ view, orders, errors }: { view: PlayerView; orders
     </table>
     {chosen ? <section className="market-ticket" aria-label={chosen.kind}>
       <h3><SupplyIcon resource={chosen.kind} size={32} />{chosen.kind}</h3>
-      <Trade key={`${view.turn}-${chosen.kind}-${draft?.side ?? ''}-${draft?.amount ?? ''}`} view={view} row={chosen} orders={orders} errors={errors} readOnly={readOnly}
+      <Trade key={`${view.turn}-${chosen.kind}-${requestKey(draft)}`} view={view} row={chosen} orders={orders} errors={errors} readOnly={readOnly}
         side={draft?.kind === chosen.kind ? draft.side : undefined} amount={draft?.kind === chosen.kind ? draft.amount : undefined} />
       <Standing key={chosen.kind} view={view} row={chosen} orders={orders} errors={errors} readOnly={readOnly} />
     </section> : <p className="market-none">You can trade a material here once you know the technology for it.</p>}
   </div>;
 }
+
+/** A number for each time something asks for the market's form: asked again, the form opens as asked, whatever the player chose in it since. */
+export const requestKey = (draft: object | null): number => {
+  if (!draft) return 0;
+  if (!requests.has(draft)) requests.set(draft, ++asked);
+  return requests.get(draft)!;
+};
+const requests = new WeakMap<object, number>();
+let asked = 0;
 
 /** Buy or sell the material by hand: the form, or the order once it is given. The Empire view's Trade section shows it too, with what the empires pay for the same trade (`onDraft`). */
 export function Trade({ view, row, orders, errors, readOnly, side: side0, amount: amount0, onDraft, better }: {

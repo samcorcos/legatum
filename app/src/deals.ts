@@ -176,6 +176,16 @@ export function freeGold(view: PlayerView, orders: Order[]): number {
   return goldAfterPurchases(view, orders) - promisedGold(view, orders);
 }
 
+/** The Gold your unanswered offers from earlier turns promise (core `concessions::uncommitted_gold`). */
+export const openOfferGold = (view: PlayerView): number => (view.diplomacy?.proposals ?? []).reduce((n, p) => (p.proposer === view.me ? n + Math.max(0, p.gold ?? 0) + (peacePaidBy(view, p)?.gold ?? 0) : n), 0);
+/** Whether an order of yours pays for cities coming back (core `diplomacy::gold_out`). */
+const paysForCities = (view: PlayerView, o: Order) => (o.type === 'ProposeSettlement' ? !!peacePaidBy(view, o) : (peacePaidBy(view, o)?.gold ?? 0) > 0);
+
+/** The Gold a new offer can promise. The engine counts Gold in earlier offers only for a Peace that pays for cities (`forCities`) and for
+ *  an offer beside one. It takes any other offer, and the earlier one lapses if the Gold is gone. */
+export const goldToOffer = (view: PlayerView, orders: Order[], forCities = false): number =>
+  freeGold(view, orders) - (forCities || orders.some((o) => paysForCities(view, o)) ? openOfferGold(view) : 0);
+
 /** Positive net Gold/turn available for new GPT commitments. */
 export function freeGpt(view: PlayerView, orders: Order[]): number {
   // Current income excludes interrupted transfers, but a road reopening restores the debt.
@@ -199,7 +209,7 @@ export type DealForecast = { tone: 'cost' | 'gain'; text: string; error?: string
 export function offerGoldForecast(view: PlayerView, gold: number, orders: Order[]): DealForecast | null {
   const g = clampDealGold(gold);
   if (g === 0) return null;
-  const have = freeGold(view, orders);
+  const have = goldToOffer(view, orders);
   if (g > 0) return {
     tone: 'cost', text: `You pay ${n(g)} Gold when they accept.`,
     ...(g > have ? { error: `You have ${n(Math.max(0, have))} Gold, so offer at most ${n(Math.max(0, have))}.` } : {}),

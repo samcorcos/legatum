@@ -4,7 +4,7 @@
 // from the core's `StockpileView`; the orders queued this turn are already taken off.
 import { Fragment, type ReactNode } from 'react';
 import { itemName, sameItem } from '../data';
-import { canTrade, ruleSale, sellable, sellingNow } from '../market';
+import { canTrade, freeNow, offered, ruleSale, sellable, sellingNow } from '../market';
 import { showGood } from '../map/empireOpen';
 import { isReadOnlyObserver, useGame } from '../store';
 import { iconUrl, resourceArtUrl } from '../icons';
@@ -72,12 +72,12 @@ function MarketLinks({ kind, sell }: { kind: SupplyKind; sell: boolean }) {
   return <div className="market-links">{link('buy')}{sell && link('sell')}</div>;
 }
 
-/** What you hold, and how much of it is free to spend when builds, a Peace payment or this turn's sale keep some (Rust `supply::stockpile_tips`, before any sale). The last figure is always the chip's own. */
-export function heldLines(s: StockpileView, selling = 0): [string, number][] {
+/** What you hold, and how much of it is free to spend when builds, a Peace payment, this turn's sale or an offer keep some (Rust `supply::stockpile_tips`, before any sale). The last figure is always the chip's own. */
+export function heldLines(s: StockpileView, selling = 0, promised = 0): [string, number][] {
   const have: [string, number] = ['You have', s.held], owed = peaceReserve(s);
   const kept: [string, number][] = [...(s.set_aside ? [['Set aside for builds', -s.set_aside] as [string, number]] : []), ...(owed ? [['Kept for Peace terms', -owed] as [string, number]] : []),
-    ...(selling ? [['Selling this turn', -selling] as [string, number]] : [])];
-  return kept.length ? [have, ...kept, ['Free to spend', Math.max(0, freeStock(s) - selling)]] : [have];
+    ...(selling ? [['Selling this turn', -selling] as [string, number]] : []), ...(promised ? [['Promised in offers', -promised] as [string, number]] : [])];
+  return kept.length ? [have, ...kept, ['Free to spend', Math.max(0, freeStock(s) - selling - promised)]] : [have];
 }
 
 const turnsText = (n: number) => `${n} ${n === 1 ? 'turn' : 'turns'}`;
@@ -109,13 +109,13 @@ function DepositRows({ deposits, kind, view }: { deposits: readonly DepositView[
 }
 
 /** What a chip opens: the same lines on every screen. `ruleSells` is said apart from the sum: builds can still use that stock first. */
-export function StockpileTip({ s, view, selling = 0, ruleSells = 0, children }: { s: StockpileView; view: PlayerView; selling?: number; ruleSells?: number; children?: ReactNode }) {
+export function StockpileTip({ s, view, selling = 0, promised = 0, ruleSells = 0, children }: { s: StockpileView; view: PlayerView; selling?: number; promised?: number; ruleSells?: number; children?: ReactNode }) {
   const { total } = s.income;
   // The core lists the deposits' lines first, one for each: their rows below say more.
   const deposits = s.deposits ?? [], parts = s.income.parts.slice(deposits.length);
   return <div className="bd supply-tip" data-testid={`stockpile-tip-${s.kind}`}>
     <div className="bd-title">{s.kind}</div>
-    {heldLines(s, selling).map(([label, n], i) => <Fragment key={label}>
+    {heldLines(s, selling, promised).map(([label, n], i) => <Fragment key={label}>
       <div className="bd-row"><span>{label}</span><span>{n < 0 ? signed(n) : n}</span></div>
       {i === 1 && !!s.set_aside && (s.set_aside_by ?? []).map(({ city, item }) => { const c = view.cities.find((x) => x.id === city);
         return c && <div className="bd-row stock-aside" key={city}><span>{c.name}: {itemName(item, view.players.find((p) => p.id === c.owner)?.faction ?? 'India')}</span></div>; })}
@@ -140,11 +140,11 @@ export function stockpileChips(view: PlayerView, orders: readonly Order[] = [], 
   const stock = pendingSpend(view, orders, errors).stock;
   return chipStockpiles(view, stock).map((s) => {
     const selling = sellingNow(orders, errors, s.kind);
-    const free = Math.max(0, freeStock(s) - selling);
+    const free = freeNow(view, orders, errors, s.kind, stock), promised = offered(view, orders, errors, s.kind);
     const market = canTrade(view, s.kind) && view.market?.find((m) => m.kind === s.kind);
     const income = s.income.total;
     return {
-      kind: s.kind, free, income, blocked: blocked.has(s.kind), tip: <StockpileTip s={s} view={view} selling={selling} ruleSells={market ? ruleSale(view, orders, errors, market)?.sold : 0}>{market && !idle && <MarketLinks kind={s.kind} sell={sellable(view, orders, errors, market) > 0} />}</StockpileTip>,
+      kind: s.kind, free, income, blocked: blocked.has(s.kind), tip: <StockpileTip s={s} view={view} selling={selling} promised={promised} ruleSells={market ? ruleSale(view, orders, errors, market)?.sold : 0}>{market && !idle && <MarketLinks kind={s.kind} sell={sellable(view, orders, errors, market) > 0} />}</StockpileTip>,
       label: `${s.kind}: ${free} free, ${signed(income)} a turn`,
       summary: `${s.kind}: ${free} free, ${signed(income)} a turn. ${coarsePointer() ? 'Tap' : 'Click'} to see where it comes from.`,
     };

@@ -758,7 +758,7 @@ const leads = (v: PlayerView, s: TeamStanding) => `Race leader: ${empireTitle(v,
 // `touch` chooses only the verb.
 const diplomacySteps = (touch: boolean, team: TeamId, name: string, then: string): AdvisorStep[] => [{
   instruction: `${click(touch)} ${name} in the rivals list, then ${then}${then.endsWith('?') ? '' : '.'}`,
-  target: { kind: 'control', name: 'rivalRow', value: String(team) },
+  target: { kind: 'control', name: 'rivalRow', value: String(team), ...(/Make a deal/.test(then) && { part: 'deal' as const }) },
 }];
 
 /** Skip pending or refused offers. An unavailable quote leaves the advice unpriced. */

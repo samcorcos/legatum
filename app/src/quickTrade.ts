@@ -3,7 +3,7 @@
 // Reuses core's `view.diplomacy.actions` and the AI's fogged valuation without duplicating rules.
 import type { GameClient } from './client';
 import { isNoGoldPlayer } from './data';
-import { ROAD_REQUIRED, roadTo, foodCapacity, giftRecipient, MAX_DEAL_FOOD, MAX_DEAL_RESOURCE, DEAL_RESOURCE_STEP, bordersOpen, clampDealGold, dealsOn, eligibleTeamRecipients, freeExportableResource, freeGold, freeGpt, MAX_DEAL_GPT, spareSupplyOf } from './deals';
+import { ROAD_REQUIRED, roadTo, foodCapacity, giftRecipient, MAX_DEAL_FOOD, MAX_DEAL_RESOURCE, DEAL_RESOURCE_STEP, bordersOpen, clampDealGold, dealsOn, eligibleTeamRecipients, freeExportableResource, freeGpt, goldToOffer, MAX_DEAL_GPT, spareSupplyOf } from './deals';
 import { pendingOutgoingResources } from './stockpile';
 import { relationWith, sameDiplomaticAction, withoutOrdersTo } from './diplomacy';
 import { distance, hexAt } from './hex';
@@ -12,7 +12,7 @@ import { hiddenEmpire, endsTheirOffer, OUTSTANDING, pendingOffer, pendingOfferRe
 import { actButton, canImpose, imposable, ourAct, settleButton, settlementFront } from './limitedWars';
 import { MATERIALS } from './resources';
 import { thousands } from './score';
-import type { DealSuggestion, DiplomaticAction, Hex, Order, PlayerView, Relation, ResourceTerm, SupplyKind, TeamId, TreatyKind } from './types';
+import type { DealSuggestion, DiplomaticAction, Hex, Order, PlayerId, PlayerView, Relation, ResourceTerm, SupplyKind, TeamId, TreatyKind } from './types';
 
 export type TradeSide = 'buy' | 'sell';
 export type PaymentMode = 'lump' | 'gpt';
@@ -112,7 +112,7 @@ export function dealPrice(client: Pick<GameClient, 'suggestDealGold'> | null | u
   if (quote.no_answer || !quote.acceptable) return 'refused';
   const gold = Math.max(0, clampDealGold(quote.gold));
   if (gold && kind !== 'Peace' && !roadTo(view, team)) return 'refused';
-  return gold > 0 && (!quote.affordable || gold > freeGold(view, withoutOrdersTo(view, orders, team))) ? 'refused' : gold;
+  return gold > 0 && (!quote.affordable || gold > goldToOffer(view, withoutOrdersTo(view, orders, team))) ? 'refused' : gold;
 }
 
 /**
@@ -354,7 +354,7 @@ export function buildQuickTradeRows(
 
     // Buy mode: any acceptable deal, flagging when treasury falls short.
     // `queueDiplomacy` replaces any queued diplomatic order to the same team, so exclude its Gold commitment.
-    const have = freeGold(view, withoutOrdersTo(view, orders, team));
+    const have = goldToOffer(view, withoutOrdersTo(view, orders, team));
     const affordable = gold <= 0 || (quote.affordable && gold <= have);
     if (!affordable) {
       return {
@@ -618,11 +618,30 @@ function describeReplacedTrade(o: Extract<Order, { type: 'ProposeTreaty' }>): st
   return 'Replaces your queued Trade offer';
 }
 
+/** The Food a turn you can still send `team` beside this turn's other offers and answers. Buyers on separate roads eat separate harvests, and only
+ *  the engine knows which share one, so it is asked. A guest in an online game can't ask it: the whole amount, until the host refuses the offer. */
+export function foodLeft(view: PlayerView, orders: readonly Order[], client: Partial<Pick<GameClient, 'validate'>> | null | undefined, team: TeamId, partners: readonly { id: PlayerId }[]): number {
+  const most = foodCapacity(view, partners), rest = withoutOrdersTo(view, orders, team);
+  const sends = (o: Order) => Math.max(0, o.type === 'ProposeTreaty' ? o.food_per_turn ?? 0
+    : o.type === 'RespondToProposal' && o.accept ? -(view.diplomacy.proposals.find((p) => p.id === o.proposal)?.food_per_turn ?? 0) : 0);
+  const sent = rest.reduce((n, o) => n + sends(o), 0);
+  if (!most || !sent || !client?.validate) return most;
+  const fits = (n: number) => !client.validate!(view.me, [...rest, { type: 'ProposeTreaty', to: team, kind: 'Trade', food_per_turn: n }]).some((e) => e.index === rest.length);
+  if (fits(most)) return most;
+  // Usually they share one harvest, and the difference is the answer at once.
+  let good = 0, bad = most, probe = Math.max(1, most - sent);
+  while (bad - good > 1) {
+    if (fits(probe)) good = probe; else bad = probe;
+    probe = probe === good && good === most - sent ? good + 1 : Math.floor((good + bad) / 2);
+  }
+  return good;
+}
+
 /** Compare the same quantity across empires, asking for the entire offer at every price. */
 export function buildResourceTradeRows(
   view: PlayerView,
   orders: readonly Order[],
-  client: Pick<GameClient, 'suggestTradeGold'> | null | undefined,
+  client: (Pick<GameClient, 'suggestTradeGold'> & Partial<Pick<GameClient, 'validate'>>) | null | undefined,
   side: TradeSide,
   resource: TradeItem,
   paymentMode: PaymentMode,
@@ -642,7 +661,7 @@ export function buildResourceTradeRows(
     const action = proposeAction(view, team, 'Trade');
     const supply = resource === 'Food' ? null : tradePartners(view, team, resource, side === 'sell' ? 1 : -1);
     const theirSpare = supply?.spare ?? 0;
-    const ourSpare = resource === 'Food' ? foodCapacity(view, eligibleTeamRecipients(view, team))
+    const ourSpare = resource === 'Food' ? foodLeft(view, orders, client, team, eligibleTeamRecipients(view, team))
       : freeExportableResource(view, rest, resource);
     const queued = orders.find((o): o is Extract<Order, { type: 'ProposeTreaty' }> =>
       o.type === 'ProposeTreaty' && o.to === team && o.kind === 'Trade');
@@ -668,7 +687,7 @@ export function buildResourceTradeRows(
       continue;
     }
     if (side === 'sell' && ourSpare < quantity) {
-      if (resource === 'Food') unavailable(ourSpare ? `You can supply up to ${ourSpare} Food a turn.` : 'You have no Food to send them.');
+      if (resource === 'Food') unavailable(ourSpare ? `You can supply up to ${ourSpare} Food a turn.` : foodCapacity(view, eligibleTeamRecipients(view, team)) ? 'This turn’s other deals already use this Food.' : 'You have no Food to send them.');
       else if (ourSpare > 0) unavailable(`You have only ${ourSpare} ${resource} free.`);
       else unavailable(pendingOutgoingResources(view, resource) > 0
         ? `Your free ${resource} is already promised in an open offer.`
@@ -771,7 +790,7 @@ export function buildResourceTradeRows(
       continue;
     }
 
-    const have = freeGold(view, rest);
+    const have = goldToOffer(view, rest);
     const affordable = gold <= 0 || (price.affordable && gold <= have);
     if (!affordable) {
       rows.push({

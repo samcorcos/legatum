@@ -68,7 +68,9 @@ const TO_OVERVIEW = '.ep-nav button[data-section="Overview"]:not([aria-current])
 /** The Diplomacy section of that panel: what you can do on the empire's own page, its row in the list, or the way back to the list. */
 const DIPLOMACY = '[data-testid="empire-diplomacy"]', TO_DIPLOMACY = '.ep-nav button[data-section="Diplomacy"]:not([aria-current])';
 /** A step that names no empire never points at the page of one. */
-const inDiplomacy = (team?: string) => (team ? [`${DIPLOMACY} .ed-do[data-team="${team}"]`, `${DIPLOMACY} .ed-met button[data-team="${team}"]`] : [`${DIPLOMACY} .ed-met button`]);
+/** What a step is about on an empire's page; the whole of what you can do there when it names nothing. */
+const PARTS = { deal: '[data-testid="make-deal"]:not(:disabled)', weariness: '.diplomacy-weariness' };
+const inDiplomacy = (team?: string, part?: keyof typeof PARTS) => (team ? [...(part ? [`${DIPLOMACY}:has(.ed-do[data-team="${team}"]) ${PARTS[part]}`] : []), `${DIPLOMACY} .ed-do[data-team="${team}"]`, `${DIPLOMACY} .ed-met button[data-team="${team}"]`] : [`${DIPLOMACY} .ed-met button`]);
 
 /** Look up mounted controls afresh: a panel can open or move without changing the suggestion. */
 export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind: 'tile' }>): HTMLElement | null {
@@ -88,7 +90,7 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
     case 'race': return first(`${RACE} .leader-ribbon`, `${RACE} .rivals`, '[data-advisor-target="race"]', TO_OVERVIEW);
     // In the Empire view's panel: the Diplomacy section, or the face of the empire it is about, which opens that empire there.
     case 'diplomacy': return first(`${RACE} .rivals-foot button`, `${RACE} [data-testid="leader-ribbon-toggle"]`,
-      ...inDiplomacy(target.value), ...(target.value ? [`.ep-race button[data-rival-team="${target.value}"]`] : []), TO_DIPLOMACY, `${DIPLOMACY} .ed-back`, '[data-advisor-target="race"]');
+      ...inDiplomacy(target.value, target.part), ...(target.value ? [`.ep-race button[data-rival-team="${target.value}"]`] : []), TO_DIPLOMACY, `${DIPLOMACY} .ed-back`, '[data-advisor-target="race"]');
     case 'coalition': return first(`${RACE} [data-testid="pledge-coalition"]`, `${RACE} [data-testid="join-coalition"]`, `${RACE} [data-testid="coalition-strip"]`, '[data-advisor-target="race"]', TO_OVERVIEW);
     case 'rivalRow': {
       const visibleInTrack = (e: HTMLElement) => {
@@ -104,7 +106,7 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
         ? [...document.querySelectorAll<HTMLElement>(`${RACE} .rivals button.rv-row, ${RACE} .leader-ribbon button[data-rival-team]`)]
           .find((e) => e.dataset.rivalTeam === target.value && visibleInTrack(e)) ?? null
         : null;
-      return exact ?? first(`${RACE} .rivals button.rv-row`, `${RACE} .rivals-foot button`, `${RACE} [data-testid="leader-ribbon-toggle"]`, ...inDiplomacy(target.value), TO_DIPLOMACY, `${DIPLOMACY} .ed-back`, '[data-advisor-target="race"]');
+      return exact ?? first(`${RACE} .rivals button.rv-row`, `${RACE} .rivals-foot button`, `${RACE} [data-testid="leader-ribbon-toggle"]`, ...inDiplomacy(target.value, target.part), TO_DIPLOMACY, `${DIPLOMACY} .ed-back`, '[data-advisor-target="race"]');
     }
     case 'panelTrade': return first('.ep-nav button[data-section="Trade"]:not([aria-current])', '.ed-goods', '.ed');
     case 'found': return action(/^Found City/i);
@@ -190,7 +192,7 @@ export function targetAnchorKind(el: HTMLElement | null): TargetAnchorKind {
   if (el.closest('.ep-race') && el.matches('[data-testid="leader-ribbon-ledger"]')) return 'panel-ledger';
   if (el.closest('.ep-race') && el.matches('.leader-ribbon [data-rival-team]')) return 'panel-face';
   if (el.closest('.ep-nav')) return el.dataset.section === 'Overview' ? 'panel-overview' : 'panel-section';
-  if (el.closest(DIPLOMACY)) return el.matches('.ed-back') ? 'panel-back' : el.matches('.ed-do') ? 'panel-page' : 'panel-empire';
+  if (el.closest(DIPLOMACY)) return el.matches('.ed-back') ? 'panel-back' : el.closest('.ed-do, .ed-stands') ? 'panel-page' : 'panel-empire';
   if (el.closest('.rivals')) return 'drawer-row';
   if (el.closest('.leader-ribbon')) return 'portrait';
   if (el.closest('.rivals-foot')) return 'rivals-diplomacy';
@@ -685,6 +687,11 @@ export function Advisor() {
       ? (advice?.id === `city:${placingBuild.city}` && placeStep(advice) ? advice : null)
       : advice;
   const activeStep = suggestion?.steps[suggestion.current];
+  // Its way to the market stood in the chip's tip. In the Empire view that opens the material in Trade, and the lesson has done its work.
+  const ticket = useGame((s) => s.marketDraft?.kind ?? null), ticketShown = useEmpirePanel((s) => s.shown && s.section === 'Trade');
+  const learned = suggestion && ticket && ticketShown && (suggestion.id === 'market' || suggestion.id === 'stockpiles')
+    && suggestion.steps.some((step) => step.target?.kind === 'control' && step.target.value === ticket) ? suggestion.id : null;
+  useEffect(() => { if (learned && view) markSeen(learned, view.turn); }, [learned]); // eslint-disable-line react-hooks/exhaustive-deps
   const stepTargetKey = activeStep?.target?.kind === 'control' ? `${activeStep.target.name}:${activeStep.target.value ?? ''}` : activeStep?.target?.kind === 'tile' ? `${activeStep.target.hex.q},${activeStep.target.hex.r}` : '';
   useEffect(() => { setLiveAnchorKind(null); }, [stepTargetKey]);
   const talking = useAsk((s) => s.talking);

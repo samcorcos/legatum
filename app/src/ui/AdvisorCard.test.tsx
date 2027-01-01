@@ -4,6 +4,8 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { FixtureClient } from '../test/fixtureEngine';
 import { itemKey } from '../data';
+import { stockRow } from '../test/stockFixture';
+import { DISCOVERY_IDS, discoverySuggestion } from './advisorDiscovery';
 import { useMissionsUi } from '../missions/state';
 import { useEmpirePanel } from '../map/empirePanelShown';
 import { useGame } from '../store';
@@ -368,6 +370,14 @@ it('finds the race, Diplomacy and the missions in the Empire view’s panel, and
   const page = render(<div className="game"><div data-testid="empire-diplomacy"><button className="ed-back">All empires</button><section className="ed-do" data-team="2">Rome</section></div></div>);
   expect(says('rivalRow', DEAL, '2')).toBe('Make a deal.');
   expect(says('rivalRow', 'Click Rome in the leader ribbon, then Make a deal, then click What would it take?', '2')).toBe('Make a deal, then click What would it take?');
+  // It rings the very button or line, where that is there.
+  const part = (name: string, what: string) => targetElement({ kind: 'control', name, value: '2', part: what } as never)?.className;
+  expect(part('rivalRow', 'deal')).toBe('ed-do');
+  const body = document.querySelector('[data-testid="empire-diplomacy"]')!;
+  body.querySelector('.ed-do')!.insertAdjacentHTML('beforeend', '<button class="btn" data-testid="make-deal">Make a deal</button>');
+  body.insertAdjacentHTML('beforeend', '<section class="ed-stands"><div class="diplomacy-weariness">War weariness</div></section>');
+  expect([part('rivalRow', 'deal'), part('diplomacy', 'weariness')]).toEqual(['btn', 'diplomacy-weariness']);
+  expect(stepInstruction({ instruction: DEAL, target: { kind: 'control', name: 'rivalRow', value: '2', part: 'deal' } }, body.querySelector<HTMLElement>('.btn'))).toBe('Make a deal.');
   // A step that names no empire never points at this one's page.
   expect(pick('diplomacy')?.textContent).toBe('All empires');
   expect(says('diplomacy', PEACE, '2')).toBe('Offer Peace to Rome and choose who keeps Thun.');
@@ -1206,4 +1216,23 @@ it('changes the end-turn reason when a player pauses the online game', () => {
   expect(document.body.textContent).toContain('The turn ends when everyone is ready');
   act(() => useGame.setState({ net: { ...net, pausedBy: 'Bo' } }));
   expect(document.body.textContent).toContain('the turn can’t end until someone chooses Resume.');
+});
+
+it('has taught the market once its material is open in the Empire view’s Trade section, and not for another one', () => {
+  const turn: PlayerView = { ...view, turn: 12, stockpiles: [stockRow('Iron', 90)], market: [{ kind: 'Iron', q: 0, buy_price: 480, sell_price: 320, can_sell: 90 }] } as PlayerView;
+  act(() => {
+    useAdvisor.setState({ seen: ['welcome', 'report', 'howToWin', ...DISCOVERY_IDS.filter((id) => id !== 'market')], tips: {}, discoveryTurn: -1 });
+    useGame.setState({ views: [turn], orders: [[]], errors: [[]], marketDraft: null });
+    useEmpirePanel.setState({ shown: true, section: 'Trade' });
+  });
+  const first = discoverySuggestion({ view: turn, orders: [], selection: null, humans: 1, touch: false } as never, useAdvisor.getState().seen, [], {});
+  expect(first?.id).toBe('market');
+  const shown = render(<div className="game"><Advisor /></div>);
+  const learned = () => useAdvisor.getState().seen.includes('market');
+  act(() => useGame.setState({ marketDraft: { kind: 'Coal' } }));
+  expect(learned()).toBe(false);
+  act(() => useGame.setState({ marketDraft: { kind: 'Iron', side: 'sell' } }));
+  expect(learned()).toBe(true);
+  shown.unmount();
+  act(() => useEmpirePanel.setState({ shown: false, section: 'Overview' }));
 });

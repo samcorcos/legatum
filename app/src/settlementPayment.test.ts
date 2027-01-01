@@ -122,3 +122,12 @@ it('pays Gold in one form at a time, and keeps the form in the order, the locks 
   expect(sameConcession(sent, { ...pair, gold: 5 })).toBe(false);
   expect(fitPayment({ ...each, gold: 9 }, l)).toMatchObject({ gold: 5, goldEach: true });
 });
+
+it('leaves Gold in an unanswered offer out of what you can pay for a city, as the engine does', () => {
+  const mine = { payer: 0, recipient: 1 }, f = front({ cities: [claim(20, 0, 1)], payments: [row(mine)] });
+  const at = (proposals: unknown[]) => { const v = { ...view(), economy: { gold: 340 } } as PlayerView; v.diplomacy = { ...v.diplomacy, proposals } as never; return payLimits(v, f, mine, [], []).gold; };
+  const all = at([]);
+  expect(all).toBeGreaterThan(200);
+  expect(at([{ id: 1, proposer: 0, from: 0, to: 2, gold: 200 }])).toBe(all - 200);
+  expect(at([{ id: 1, proposer: 2, from: 2, to: 0, gold: 200 }])).toBe(all);
+});

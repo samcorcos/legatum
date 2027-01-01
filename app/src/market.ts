@@ -4,7 +4,7 @@ import { isNoGoldPlayer } from './data';
 import { dealsOn, freeGold, promisedResources } from './deals';
 import { acceptedOrders } from './orders';
 import rules from './rules.generated.json' with { type: 'json' };
-import { freeStock } from './stockpile';
+import { freeStock, pendingOutgoingResources } from './stockpile';
 import type { Breakdown, MarketView, Order, OrderError, PlayerView, Resource, SupplyKind } from './types';
 import { pendingSpend } from './ui/productionPurchases';
 import { clientCall } from './wasmClient';
@@ -35,6 +35,16 @@ export const setHandOrder = (orders: readonly Order[], order: HandOrder): Order[
 export function sellingNow(orders: readonly Order[], errors: readonly OrderError[], kind: SupplyKind): number {
   const at = orders.findIndex((o) => o.type === 'MarketSell' && o.kind === kind), order = orders[at];
   return order?.type === 'MarketSell' && !errors.some((e) => e.index === at) ? order.amount : 0;
+}
+
+/** What offers keep of `kind`, sent and not answered or made this turn, and deals you accept this turn. Nothing stops a build from using it: the offer then lapses. */
+export const offered = (view: PlayerView, orders: readonly Order[], errors: readonly OrderError[], kind: SupplyKind): number =>
+  pendingOutgoingResources(view, kind) + promisedResources(view, withoutHandOrder(acceptedOrders(orders, errors), kind), kind);
+
+/** "Free", wherever the game says it: what you can still use of `kind` this turn, after its orders and what offers promise. `stock`: `pendingSpend`'s, where the caller has it. */
+export function freeNow(view: PlayerView, orders: readonly Order[], errors: readonly OrderError[], kind: SupplyKind, stock = pendingSpend(view, orders, errors).stock): number {
+  const s = stock.find((x) => x.kind === kind);
+  return s ? Math.max(0, freeStock(s) - sellingNow(orders, errors, kind) - offered(view, orders, errors, kind)) : 0;
 }
 
 /** What a purchase costs now. Null until the engine has loaded, or when nobody could pay it. */

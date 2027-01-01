@@ -71,6 +71,14 @@ export const offersGoods = (o: Order): o is Extract<Order, { type: 'ProposeTreat
 export const offersWaiting = (orders: readonly Order[], errors: readonly OrderError[]): boolean =>
   acceptedOrders(orders, errors).some(offersGoods);
 
+/** What the forecasts leave out this turn, in words; null when nothing. */
+export function uncounted(orders: readonly Order[], errors: readonly OrderError[]): string | null {
+  const offers = acceptedOrders(orders, errors).filter(offersGoods), imposed = offers.filter(imposes);
+  return [offers.length > imposed.length ? 'Offers you make this turn are not counted until they are answered.' : '', imposed.length ? 'What a Peace you impose brings or costs is not counted.' : ''].filter(Boolean).join(' ') || null;
+}
+/** A Peace the other side can't refuse. */
+export const imposes = (o: Order): boolean => o.type === 'ProposeSettlement' && !!o.impose;
+
 /** The treasury after this turn: what is in it, less what this turn's orders spend, and what comes in. */
 export function goldNextTurn(view: PlayerView, orders: readonly Order[], errors: readonly OrderError[]): Breakdown {
   const certain = sure(orders, errors), offers = signed(view, certain), ledger = goldLedger(view, orders, errors);
@@ -91,8 +99,9 @@ const peaceBrings = (view: PlayerView, p: { settlement?: Settlement | null }, ki
   return c?.recipient === view.me ? amount : c?.payer === view.me && !c.at_once ? -amount : 0;
 };
 
-/** One material: what you can spend before this turn's trades, what comes in, what trades add or take, and what you can spend next turn. */
-export interface MaterialRow { kind: SupplyKind; now: number; income: number; trades: number; next: number }
+/** One material: what you can spend before this turn's trades, what comes in, what trades add or take, and what you can spend next turn.
+ *  `later`: what trades still add to, or take from, what is free now (`market.ts::freeNow` has taken off a sale by hand and what you give in a deal you accept). */
+export interface MaterialRow { kind: SupplyKind; now: number; income: number; trades: number; later: number; next: number }
 export function materialRow(view: PlayerView, orders: readonly Order[], errors: readonly OrderError[], kind: SupplyKind): MaterialRow {
   const certain = sure(orders, errors), hand = handOrder(certain, kind), market = view.market?.find((m) => m.kind === kind);
   const stock = pendingSpend(view, orders, errors).stock.find((s) => s.kind === kind)!;
@@ -102,5 +111,5 @@ export function materialRow(view: PlayerView, orders: readonly Order[], errors: 
     + signedIn - promisedResources(view, answers, kind);
   const now = freeStock(stock), income = stock.income.total;
   // `coming` also knows what a Peace takes from stock.
-  return { kind, now, income, trades, next: Math.max(0, now + (stock.coming[0] ?? income) + trades) };
+  return { kind, now, income, trades, later: trades + promisedResources(view, certain, kind), next: Math.max(0, now + (stock.coming[0] ?? income) + trades) };
 }

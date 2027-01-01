@@ -2,9 +2,9 @@
 // strategic resources on either side, their live answer, the forecasts and why it cannot be sent. Drawn by
 // negotiation/DealTable.tsx. Pure apart from React state: no JSX.
 import { pursuingGift } from './missions/model';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
-  clampDealFood, foodCapacity, FOOD_DEAL_TURNS, MAX_DEAL_FOOD, roadTo, ROAD_REQUIRED, eligibleTeamRecipients, clampDealGold, clampDealGpt, clampDealResource, dealsOn, firstResourceAmount, freeExportableResource, freeGold, freeGpt, giftRecipient, MAX_DEAL_RESOURCE, mutuallyRevealedResources,
+  clampDealFood, FOOD_DEAL_TURNS, MAX_DEAL_FOOD, roadTo, ROAD_REQUIRED, eligibleTeamRecipients, clampDealGold, clampDealGpt, clampDealResource, dealsOn, firstResourceAmount, freeExportableResource, goldToOffer, freeGpt, giftRecipient, MAX_DEAL_RESOURCE, mutuallyRevealedResources,
   offerGoldForecast, offerGptForecast, offerResourcesForecast, theirExportableResource, withDealTerms, type DealForecast,
 } from './deals';
 import { actionLines, type ForYou } from './diplomacyTerms';
@@ -12,7 +12,7 @@ import { queueDiplomacy, relationWith, treatyLabel, withoutOrdersTo } from './di
 import { isNoGoldPlayer } from './data';
 import { empireHeadName } from './empires';
 import { replacesText } from './offerStatus';
-import { DEAL_KINDS, firstDealKind, joinWarText, proposeAction, unavailableReason } from './quickTrade';
+import { DEAL_KINDS, firstDealKind, joinWarText, proposeAction, unavailableReason, foodLeft } from './quickTrade';
 import { thousands } from './score';
 import { useGame } from './store';
 import type { DiplomaticAction, Order, PeaceProposal, PlayerView, ResourceTerm, SupplyKind, TeamId, TreatyKind } from './types';
@@ -167,9 +167,9 @@ export function useDealDraft(view: PlayerView, team: TeamId, init: { kind?: Trea
   const gptForecast = offerGptForecast(view, gpt, rest);
   const resForecasts = offerResourcesForecast(view, team, resources, rest);
   const partners = eligibleTeamRecipients(view, team, resources);
-  // This draft replaces the order for this team. Other buyers may use entirely
-  // separate harvests. Core checks competing orders against the actual roads.
-  const spareFood = foodCapacity(view, partners);
+  // This draft replaces the order for this team. Other buyers may use entirely separate harvests: the core says what their offers leave.
+  const client = useGame((s) => s.client);
+  const spareFood = useMemo(() => foodLeft(view, orders, client, team, partners), [view, orders, client, team, resources]); // eslint-disable-line react-hooks/exhaustive-deps
   const foodForecast: DealForecast | null = food === 0 ? null : {
     tone: food > 0 ? 'cost' : 'gain',
     text: `You ${food > 0 ? 'supply' : 'get'} ${Math.abs(food)} Food a turn for ${FOOD_DEAL_TURNS} turns.`,
@@ -256,7 +256,7 @@ export function useDealDraft(view: PlayerView, team: TeamId, init: { kind?: Trea
       setAmount: (n) => setFood(-clampDealFood(n)),
     } : undefined,
     kind, setKind, gold, setGold: (n) => setGold(clampDealGold(n)), gpt, setGpt: (n) => setGpt(clampDealGpt(n)), resources, setResource,
-    quote, retry, action, freeGold: freeGold(view, rest), freeGpt: freeGpt(view, rest),
+    quote, retry, action, freeGold: goldToOffer(view, rest), freeGpt: freeGpt(view, rest),
     forecasts: [goldForecast, gptForecast, foodForecast, ...resForecasts, ...(roadError ? [{ tone: 'cost' as const, text: roadError, error: roadError }] : [])].filter((f): f is DealForecast => !!f), goldForecast, gptForecast,
     engineBlocked, blocked, supplyError, deals, goldBoth, kinds, ours, theirs, ourAddable, theirAddable, consequences, joins, replaces, canAsk, price, answer, verdict,
     takeIt: () => { if (price !== null) setGold(clampDealGold(price)); },

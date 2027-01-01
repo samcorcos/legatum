@@ -1,9 +1,9 @@
 // What the Trade and Diplomacy sections of the Empire view say (issue 4798): the trades of this turn apart from the offers that
 // wait, what runs between you and each empire, and the next step with it. Prices, stock and forecasts come from the same
 // functions as the World market and Diplomacy windows.
-import { bordersOpen, dealsOn, ROAD_REQUIRED, sentOfferGold } from '../deals';
+import { bordersOpen, dealsOn, freeGold, openOfferGold, ROAD_REQUIRED, sentOfferGold } from '../deals';
 import { incomingOffers, offerLabel, otherTeam, relationWith, treatyLabel } from '../diplomacy';
-import { offerAccepted, offersGoods } from '../empireOverview';
+import { imposes, offerAccepted, offersGoods } from '../empireOverview';
 import { empireTitle, isTeamAlive, upkeepWaiver } from '../empires';
 import { concessionTerm } from '../limitedWars';
 import { handOrder, hasMarket, ruleSale, sellAbove, tradeQuote } from '../market';
@@ -65,20 +65,32 @@ const theirTerms = (view: PlayerView, p: PeaceProposal): string => {
 /** An order's name without its terms and dates: "Offer Trade to Rome". */
 export const orderTitle = (o: Order, view: PlayerView): string => describeOrder(o, view).split(o.type === 'ProposeSettlement' ? ': ' : ' · ')[0]!;
 
-export interface WaitingTrade { key: string; team: TeamId; title: string; terms: string; when: string; refused?: string; /** Not sent yet: this takes it back. */ cancel?: (orders: Order[]) => Order[]; /** Sent: its number, to withdraw it. */ proposal?: number }
+export interface WaitingTrade { key: string; team: TeamId; title: string; terms: string; when: string; refused?: string; imposed?: boolean; /** Not sent yet: this takes it back. */ cancel?: (orders: Order[]) => Order[]; /** Sent: its number, to withdraw it. */ proposal?: number }
+
+const madeNow = (view: PlayerView, orders: readonly Order[], errors: readonly OrderError[], imposed: boolean): WaitingTrade[] =>
+  orders.flatMap((o) => {
+    if (!offersGoods(o) || imposes(o) !== imposed) return [];
+    const terms = o.type === 'ProposeTreaty' ? sentOfferGold(o) : concessionTerm(view, o.concession!, imposed).text;
+    return terms ? [{ key: `to-${o.to}`, imposed, team: o.to, title: orderTitle(o, view), terms, when: imposed ? 'Happens when you end the turn.' : 'Sent when you end the turn.', cancel: (all) => all.filter((x) => x !== o), refused: errors.find((e) => orders[e.index] === o)?.message }] : [];
+  });
+/** A Peace you impose that brings or costs Gold or materials. Nobody can refuse it, and no forecast counts it. */
+export const imposedPeace = (view: PlayerView, orders: readonly Order[], errors: readonly OrderError[]): WaitingTrade[] => madeNow(view, orders, errors, true);
 
 /** Offers you made that carry Gold, Food or materials and need an answer. Nothing of them is in a forecast. */
 export function waitingTrades(view: PlayerView, orders: readonly Order[], errors: readonly OrderError[]): WaitingTrade[] {
-  const queued = orders.flatMap((o): WaitingTrade[] => {
-    if (!offersGoods(o)) return [];
-    const imposed = o.type === 'ProposeSettlement' && !!o.impose, terms = o.type === 'ProposeTreaty' ? sentOfferGold(o) : concessionTerm(view, o.concession!, imposed).text;
-    return terms ? [{ key: `to-${o.to}`, team: o.to, title: orderTitle(o, view), terms, when: imposed ? 'Happens when you end the turn.' : 'Sent when you end the turn.', cancel: (all) => all.filter((x) => x !== o), refused: errors.find((e) => orders[e.index] === o)?.message }] : [];
-  });
   const sent = view.diplomacy.proposals.flatMap((p): WaitingTrade[] => {
     const pay = p.settlement?.concession, terms = p.from === view.team ? [sentOfferGold(p), pay && concessionTerm(view, pay).text].filter(Boolean).join(' ') : '';
     return terms ? [{ key: `sent-${p.id}`, team: p.to, title: `${offerLabel(p)} offered to ${withThe(empireTitle(view, p.to))}`, terms, when: `Answer due by turn ${p.respond_by}.`, proposal: p.id }] : [];
   });
-  return [...sent, ...queued];
+  return [...sent, ...madeNow(view, orders, errors, false)];
+}
+
+/** Said beside a price that leaves too little Gold for an earlier offer of yours: the engine takes both, and the earlier one then lapses. */
+export function offerAtRisk(view: PlayerView, orders: readonly Order[], gold: number): string | null {
+  const open = openOfferGold(view);
+  if (gold <= 0 || !open || freeGold(view, [...orders]) - gold >= open) return null;
+  const to = [...new Set(view.diplomacy.proposals.filter((p) => p.proposer === view.me && ((p.gold ?? 0) > 0 || (p.settlement?.concession?.payer === view.me && (p.settlement.concession.gold ?? 0) > 0))).map((p) => p.to))];
+  return to.length === 1 ? `Too little Gold is then left for your offer to ${withThe(empireTitle(view, to[0]!))}.` : 'Too little Gold is then left for your earlier offers.';
 }
 
 export interface Running { key: string; text: string; /** For you: Gold, Food or materials in, or out. */ gain: boolean | null; turns?: number; goods?: boolean }

@@ -94,7 +94,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
   const available = (id: DiscoveryId) => !known.has(id);
   const faction = v.players.find((p) => p.id === v.me)?.faction;
   const click = ctx.touch ? 'Tap' : 'Click';
-  const control = (name: Extract<NonNullable<AdvisorStep['target']>, { kind: 'control' }>['name'], value?: string): AdvisorStep['target'] => ({ kind: 'control', name, value });
+  const control = (name: Extract<NonNullable<AdvisorStep['target']>, { kind: 'control' }>['name'], value?: string, part?: 'deal'): AdvisorStep['target'] => ({ kind: 'control', name, value, ...(part && { part }) });
   const lesson = (id: DiscoveryId, title: string, why: string, steps: AdvisorStep[], current: number): Suggestion =>
     ({ id, title, why, steps, current, acknowledge: true });
   const safe = (pos: { q: number; r: number }) => !v.units.some((u) => u.military && isThreat(v, u.owner) && distance(pos, u.pos) <= 6);
@@ -106,7 +106,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
     const name = withThe(empireTitle(v, payer));
     return lesson('peacePayment', `Ask ${name} to pay for a city`,
       `${canImpose(v, payer) ? 'When you impose Peace, you' : 'You'} can take Gold and a strategic resource for a city you give back. It brings far fewer conquest points than keeping the city.`,
-      [{ instruction: `${click} ${name} in the leader ribbon, then Make a deal, and set the amounts under Payment.`, target: control('rivalRow', String(payer)) }], 0);
+      [{ instruction: `${click} ${name} in the leader ribbon, then Make a deal, and set the amounts under Payment.`, target: control('rivalRow', String(payer), 'deal') }], 0);
   }
   // The 3D map, once its player has made a first move. Only while it is on screen, so its buttons are too.
   if (!ctx.selection && !ctx.placingBuild && ctx.tableView && v.turn >= 2 && available('tableView')) return lesson('tableView', 'Turn and tilt the map',
@@ -369,7 +369,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
       const instruction = ctx.touch
         ? `Tap ${rivalName} in the leader ribbon, then Make a deal.`
         : `Click ${rivalName} in the leader ribbon, then Make a deal.`;
-      const steps = [{ instruction, target: control('rivalRow', String(dealRival)) }];
+      const steps = [{ instruction, target: control('rivalRow', String(dealRival), 'deal') }];
       if (foodRival != null) return lesson('foodTrade', `Trade Food with ${rivalName}`,
         `Take any treaty off the table, then add Food a turn under You give to offer surplus Food for ${FOOD_DEAL_TURNS} turns. Deliveries pause if the road is cut.`, steps, 0);
       const why = !roadTo(v, dealRival) && !peaceOnly
