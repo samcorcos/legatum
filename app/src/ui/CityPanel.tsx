@@ -1302,7 +1302,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
         ))}
       </div>
       {/* Pinned with the yields it explains: an idle city opens scrolled to its build list (#4755). */}
-      {corruptionLine && <Tip as="div" className="cp-corruption" content={corruptionRule(d.corruption!, d.buildings.some((b) => buildingFamily(b) === 'Market'))}><span data-testid="city-corruption"><Amounts text={corruptionLine} /></span></Tip>}
+      {corruptionLine && <Tip as="div" className="cp-corruption" content={<RowDetails lines={corruptionRule(d.corruption!, d.buildings.some((b) => buildingFamily(b) === 'Market'))} />}><span data-testid="city-corruption"><Amounts text={corruptionLine} /></span></Tip>}
       </>)}
       {status}
       {!observerActive && city.owner === view.me && !held && !runsItself(view, city) && !effectiveRazing && !view.finished && <AskCity key={city.id}

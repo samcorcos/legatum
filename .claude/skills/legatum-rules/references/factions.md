@@ -128,6 +128,9 @@ India's distance penalty is linear corruption: scoring and AI building valuation
 `settlement.rs::analyze_sites_with_travel`, `crates/ai/src/production.rs::halved_corruption_value`).
 In a city that loses yields to corruption, the player's view shows what it takes, and what each building would really add
 and win back, from the same yield rules run with and without them (`economy.rs::CorruptCity`, #4755).
+The corruption line counts both the direct deduction and any reduction in later bonuses. Its tip names those bonuses and
+says how much less each gives. The yield breakdown still lists each bonus at the amount the city receives
+(`economy.rs::CorruptCity::new`, `app/src/buildingGain.ts::corruptionRule`, #5035).
 Before India founds a city, the Settle lens shows what corruption would take and the local network would add on its first turn, at 1 population
 (`crates/client/src/founding.rs::site_founding`, sent as `SettlementSite.founding`, #4879), with nothing being built and no governor's boost. Only the percentage shows when a tile that decides it is unexplored, an enemy stands on one, or another city founded this turn could change it.
 Swiss AI keeps its hoard once held (`victory.rs::hoard_held`: the ordinary Gold reserve is the reserve itself, so it does not spend below it), and rivals value knocking it down (`hoard_denial_value`: capturing a Swiss city drops the treasury through the public bounty and takes the VP away). It reserves Gold for its treasury goal, including any projected deficit before the

@@ -127,5 +127,15 @@ export const corruptionText = (city: string, corruption: CityCorruption | null |
   corruption ? `${city} is ${corruption.distance} tiles from the capital, so corruption takes ${andList(amounts(corruption.lost))} a turn.` : null;
 
 /** What corruption is, for the line's tip: the limits on it only where they change this city's loss. */
-export const corruptionRule = (corruption: CityCorruption, office: boolean): string =>
-  `Corruption takes ${RULES.indiaYieldPercentPerHex}% per tile beyond ${RULES.indiaCapitalRadius} from the capital${corruption.at_limit ? ', up to 100%' : ''}${corruption.at_minimum ? ', leaving at least 3 Production' : ''}. ${office ? 'The Revenue Office here' : 'A Revenue Office'} halves that rate.`;
+export function corruptionRule(corruption: CityCorruption, office: boolean): string[] {
+  const rule = `Corruption takes ${RULES.indiaYieldPercentPerHex}% per tile beyond ${RULES.indiaCapitalRadius} from the capital${corruption.at_limit ? ', up to 100%' : ''}${corruption.at_minimum ? ', leaving at least 3 Production' : ''}. ${office ? 'The Revenue Office here' : 'A Revenue Office'} halves that rate.`;
+  const lines = [rule];
+  for (const k of YIELD_KEYS) {
+    const less = (corruption.reduced ?? []).filter((s) => s.yields[k] > 0).map(({ label, yields }) => {
+      const name = label.split(' (')[0]!;
+      return `${yields[k]} less from ${name.endsWith(' project') ? 'the ' : ''}${name}`;
+    });
+    if (less.length) lines.push(`The ${corruption.lost[k]} ${YIELD_LABEL[k]} includes ${andList(less)}.`);
+  }
+  return lines;
+}
