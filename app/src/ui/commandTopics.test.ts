@@ -7,7 +7,7 @@ import { RESOURCES, RESOURCE_INFO } from '../resources';
 import { useGame } from '../store';
 import { citiesFixture } from '../test/citiesFixture';
 import { viewFromFixture } from '../test/fixtureEngine';
-import type { Faction, ProductionItem, VeteranPerk } from '../types';
+import type { Faction, Order, ProductionItem, VeteranPerk } from '../types';
 import { asksWhatIs, destinations, searchDestinations, type Destination } from './commandDestinations';
 import { CHAPTERS, ROUTES, missionTree } from '../missions/catalog';
 import { useMissionsUi } from '../missions/state';
@@ -207,6 +207,24 @@ it('finds each of your missions once the Classical Age opens them, and opens it'
     hit.go();
     expect(useMissionsUi.getState().slot).toEqual({ chapter: m.chapter, route: m.route });
   }
+});
+
+it('names the city of a mission under way, and the new one once you order a move', () => {
+  const seen = useGame.getState().views![0]!, faction = seen.players.find((p) => p.id === seen.me)!.faction;
+  const m = missionTree(faction)!.missions.find((x) => x.held && x.deeds.some((d) => /\bthe city\b/.test(d)))!;
+  const text = (status: string, orders: Order[] = []) => {
+    const at = status === 'active' ? { city: 999, city_name: 'Maragheh' } : {};
+    useGame.setState({ orders: [orders], views: [{ ...seen, world_age: 8, missions: [{ player: seen.me, chapter: m.chapter, route: m.route, status, deeds: [], cities: [], ...at }] } as never] });
+    rows = destinations(useGame.getState(), () => {}, () => {});
+    return find(m.name).find((r) => r.detail.startsWith('Mission'))!.text!.join(' ');
+  };
+  expect(text('available')).toContain('Scores only while you hold the city.');
+  expect(text('active')).toContain('Scores only while you hold Maragheh.');
+  expect(text('active')).not.toMatch(/\bthe city\b/);
+  const home = seen.cities.find((c) => c.owner === seen.me)!;
+  const moved = text('active', [{ type: 'PursueMission', chapter: m.chapter, route: m.route, city: home.id }]);
+  expect(moved).toContain(`Scores only while you hold ${home.name}.`);
+  expect(moved).not.toContain('Maragheh');
 });
 
 it('answers the words players bring from other games', () => {

@@ -837,3 +837,14 @@ Answers from `<app data>/training/answers/web-1795232768791-….jsonl`:
 - **T129, Hard would buy Cavalry for 595:** "yeah, i probably shoudl have bought cavalry. that would have been smart." (He bought two the next turn.)
 - **T131, refusing Athens's Peace:** "i didnt even notice. they're irrelevant to me." A rival with no army is ignored, peace or war.
 - **T144, five Athenian units near empty Bern:** "theyre warriors. im not worried about it." He reads unit quality, not count, and leaves cities empty against obsolete armies.
+
+## 2027-01-01, Mongols against Normal, online (stopped at T151, 6 VP to 3)
+
+Spoken during play, and answered afterwards:
+- **T25 to T29, pinning Egypt's Settlers:** he posted one Horseman beside Egypt's capital because Egypt would settle land he wanted, or he could take its Settlers. He expected Egypt to drive the Horseman off before building anything else. A human would see one unit holding down its whole future and answer that first.
+- **T32, holding a choke point:** one unit in the only land route kept Athens from settling toward him until it could cross water. He uses a unit's position to deny land, without a War.
+- **Empty cities were a trade he chose.** The Mongols can't build Walls, so he relied on a large mobile army and roads. An attacker might take a border city, and he would strike back quickly.
+- **Razing Therapne and Ajmer:** he wanted the Oil. Holding and defending the cities was more effort than they were worth, and he prefers cities he founds himself. He would have kept Delhi, which was bigger. The coalition was already fully against him, so razing cost him nothing more.
+- **Saving Gold:** it was for upgrading many Keshigs to Cavalry at once. He skips eras with the Keshig because it stays useful.
+- **T138, refusing India's Peace while winning:** he saw why India offered it and no reason to accept.
+- **Stopping at 6 VP:** he treats a game he can't lose as finished.

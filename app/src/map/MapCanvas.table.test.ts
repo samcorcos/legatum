@@ -5,6 +5,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useCombatFx } from '../feel';
 import { hexEq, hexToPixel, tileIndex } from '../hex';
+import { useMissionsUi } from '../missions/state';
 import { useMapDisplay } from '../platform/mapDisplay';
 import { useGame } from '../store';
 import { FixtureClient, keepAliveCity, refreshVision, blankMap } from '../test/fixtureEngine';
@@ -12,12 +13,15 @@ import type { Event, Hex, PlayerView } from '../types';
 import { centerOnWorld, toggleWholeMap } from './camera';
 import { CITY_SHIMMER_MS } from './cityShimmer';
 import { HEX_SIZE } from './grid';
+import { empireZoomOn } from './empire';
+import { drawEmpire } from './empireMap';
 import { IDLE_FPS } from './idleLife';
 import { classifySurfaceReason, MapCanvas, settlerFoundTile } from './MapCanvas';
 import { buildCombatPlan } from './combatFx';
 import { buildMomentPlan, movesEnd } from './momentFx';
 import { drawCityPins } from './pinDraw';
 import { createMapSurface, type MapSurface } from './mapSurface';
+import { useMapTouch } from './mapTouch';
 import { playedBoard } from './playedBoard';
 import { draw, perf } from './render';
 import { dragged, NORMAL, setStance, useStance } from './stance';
@@ -31,6 +35,8 @@ import { forgetWholeMap, useWholeMap } from './wholeMap';
 vi.hoisted(() => { vi.stubEnv('VITE_LEGATUM_MAP_PREVIEW', '1'); Object.defineProperty(navigator, 'gpu', { value: {} }); });
 vi.mock('./mapSurface', () => ({ createMapSurface: vi.fn() }));
 vi.mock('./terrainVariant', async (original) => ({ ...await original<typeof import('./terrainVariant')>(), terrainSpritesReady: vi.fn(async () => {}) }));
+vi.mock('./empire', async (original) => ({ ...await original<typeof import('./empire')>(), empireZoomOn: vi.fn(() => false) }));
+vi.mock('./empireMap', () => ({ drawEmpire: vi.fn(() => []), planAhead: vi.fn(), planWaits: () => false }));
 vi.mock('./render', async (original) => ({ ...await original<typeof import('./render')>(), draw: vi.fn() }));
 
 const W = 1200, H = 800;
@@ -41,8 +47,8 @@ let surface: MapSurface;
 let own: { id: number; pos: Hex }, other: { id: number; pos: Hex }, enemy: { id: number; pos: Hex }, town: Hex;
 const drawn = { pending: false, labelRects: [], bannerRects: [], bannerHits: [], liftedHits: [], unitHits: [] as unknown[], idle: false, spriteIdle: false, ring: null, ambient: [], ribbonIds: [] };
 const frame = () => act(() => { const due = [...frames.values()]; frames.clear(); now += 16; due.forEach((f) => f(now)); });
-const press = (type: string, x: number, y: number, more: PointerEventInit = {}) =>
-  act(() => { map.dispatchEvent(new PointerEvent(type, { clientX: x, clientY: y, pointerId: 1, pointerType: 'mouse', button: 0, bubbles: true, cancelable: true, ...more })); });
+const press = (type: string, x: number, y: number, more: PointerEventInit = {}, timeStamp = now) =>
+  act(() => { map.dispatchEvent(Object.defineProperty(new PointerEvent(type, { clientX: x, clientY: y, pointerId: 1, pointerType: 'mouse', button: 0, bubbles: true, cancelable: true, ...more }), 'timeStamp', { value: timeStamp })); });
 const click = (x: number, y: number) => { press('pointerdown', x, y); press('pointerup', x, y); };
 
 beforeEach(async () => {
@@ -316,6 +322,311 @@ it('a zoom turned back goes back at once', () => {
   const far = hook().camera.zoom;
   wheel(at, 240); frame();
   expect(hook().camera.zoom).toBeLessThan(far);
+});
+
+it('a notch of the wheel takes the map all the way to the Empire map, and back, with no frame that stands still and none that leaps', () => {
+  vi.mocked(empireZoomOn).mockReturnValue(true);
+  const at = { x: 600, y: 400 };
+  // To just outside the change.
+  for (let i = 0; i < 40 && hook().camera.zoom > 0.75; i++) { wheel(at, 20); rest(); }
+  for (const [way, end] of [[100, 1], [-100, 0], [100, 1]]) {
+    const moved: number[] = [];
+    let zoom = hook().camera.zoom;
+    wheel(at, way);
+    for (let i = 0; i < 150; i++) { frame(); const next = hook().camera.zoom; moved.push(Math.log(next / zoom) * -Math.sign(way)); zoom = next; }
+    const last = moved.findLastIndex((by) => by !== 0), top = Math.max(...moved);
+    expect(moved[0]).toBeGreaterThan(0);
+    expect(hook().camera.table!.empire ?? 0).toBe(end);
+    for (let i = 1; i < last; i++) { expect(moved[i]).toBeGreaterThan(0); expect(Math.abs(moved[i] - moved[i - 1])).toBeLessThan(top / 4); }
+  }
+  vi.mocked(empireZoomOn).mockReturnValue(false);
+});
+
+it('a turn just outside the change does not begin it', () => {
+  vi.mocked(empireZoomOn).mockReturnValue(true);
+  // A strip of known land, which fits closer in one way round than the other.
+  const s = useGame.getState(), view = s.views![0]!;
+  act(() => useGame.setState({ views: [{ ...view, tiles: view.tiles.map((t, i) => ({ ...t, explored: Math.abs(Math.floor(i / view.width) - 9) < 3 })) }] }));
+  act(() => setStance({ lean: 50, turn: 90 })); rest();
+  const from = { x: 600, y: 400 };
+  for (let i = 0; i < 80; i++) { const { zoom } = hook().camera; wheel(from, 10); rest(); if (hook().camera.table!.empire) { wheel(from, -200); rest(); break; } expect(hook().camera.zoom).toBeLessThan(zoom); }
+  const zoom = hook().camera.zoom;
+  expect(hook().camera.table!.empire ?? 0).toBe(0);
+  for (let turn = 90; turn >= -90; turn -= 15) { act(() => setStance({ lean: 50, turn })); rest(); expect([hook().camera.zoom, hook().camera.table!.empire ?? 0]).toEqual([zoom, 0]); }
+  vi.mocked(empireZoomOn).mockReturnValue(false);
+});
+
+describe('a double click on the Empire map', () => {
+  const at = { x: 600, y: 400 }, touch = { pointerType: 'touch' };
+  const pause = (ms: number) => act(() => { now += ms; vi.advanceTimersByTime(ms); });
+  const tap = (p: { x: number; y: number }, more: PointerEventInit = {}) => { press('pointerdown', p.x, p.y, more); press('pointerup', p.x, p.y, more); };
+  const twice = (p: { x: number; y: number }, more: PointerEventInit = {}) => { tap(p, more); pause(150); tap(p, more); };
+  const share = () => hook().camera.table!.empire ?? 0, chosen = () => useGame.getState().selection;
+  /** Down in the 3D map, with the tile in the middle of the screen. */
+  const downAt = (hex: Hex) => {
+    for (let i = 0; i < 200; i++) frame();
+    const p = hook().toScreen(hex);
+    expect(share()).toBe(0); expect(hook().camera.zoom).toBeCloseTo(1, 6);
+    expect(p.x).toBeCloseTo(W / 2, 0); expect(p.y).toBeCloseTo(H / 2, 0);
+    expect(useGame.getState().orders[0]).toEqual([]);
+  };
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    vi.mocked(empireZoomOn).mockReturnValue(true);
+    for (let i = 0; i < 40 && hook().camera.zoom > 0.75; i++) { wheel(at, 20); rest(); }
+    wheel(at, 100);
+    for (let i = 0; i < 150; i++) frame();
+    expect(share()).toBe(1);
+  });
+  afterEach(() => { vi.mocked(empireZoomOn).mockReturnValue(false); vi.useRealTimers(); useMissionsUi.setState({ live: false }); });
+
+  it.each(['mouse', 'touch'])('goes down to a city, a unit and empty land, and what the first click chose stays chosen (%s)', (pointerType) => {
+    act(() => useGame.setState({ selection: null }));
+    const city = useGame.getState().views![0].cities.find((c) => hexEq(c.pos, town))!;
+    for (const [hex, selection] of [[town, { kind: 'city', id: city.id }], [other.pos, { kind: 'unit', id: other.id }]] as const) {
+      act(() => useGame.setState({ selection: null }));
+      const p = hook().toScreen(hex);
+      tap(p, { pointerType });
+      expect(chosen()).toEqual(selection);
+      pause(150); tap(p, { pointerType });
+      expect(chosen()).toEqual(selection);
+      downAt(hex);
+      wheel(at, 100); for (let i = 0; i < 200; i++) frame();
+      wheel(at, 100); for (let i = 0; i < 200; i++) frame();
+      expect(share()).toBe(1);
+    }
+    act(() => useGame.setState({ selection: null }));
+    twice(hook().toScreen({ q: 6, r: 10 }), { pointerType });
+    downAt({ q: 6, r: 10 });
+  });
+
+  it('on empty land a single click lets go of the selection at once, and a double click keeps it, however late a busy page handles the second', () => {
+    const p = hook().toScreen({ q: 6, r: 10 }), before = chosen();
+    expect(before).not.toBeNull();
+    tap(p); expect(chosen()).toBeNull();
+    pause(400);
+    act(() => useGame.setState({ selection: before }));
+    const made = now + 150;
+    tap(p); pause(900);
+    for (const type of ['pointerdown', 'pointerup']) press(type, p.x, p.y, {}, made);
+    expect(chosen()).toEqual(before);
+    downAt({ q: 6, r: 10 });
+  });
+
+  it('what the player does right after a click on empty land stands', () => {
+    const p = hook().toScreen({ q: 6, r: 10 }), unit = { kind: 'unit' as const, id: own.id };
+    act(() => useGame.getState().select(unit));
+    tap(p); pause(100);
+    act(() => { useGame.getState().select(unit); useGame.getState().setMode('move'); });
+    pause(400);
+    expect(chosen()).toEqual(unit);
+    expect(useGame.getState().mode).toBe('move');
+  });
+
+  const pressPanel = () => act(() => { document.body.dispatchEvent(Object.defineProperty(new PointerEvent('pointerdown', { clientX: 40, clientY: 90, button: 0, bubbles: true }), 'timeStamp', { value: now })); });
+  const set = (to: Partial<ReturnType<typeof useGame.getState>>) => act(() => useGame.setState(to));
+  it.each<[string, () => void]>([
+    ['the turn ends', () => { const v = useGame.getState().views![0]; set({ views: [{ ...v, turn: v.turn + 1 }] }); }],
+    ['another seat takes over', () => { const v = useGame.getState().views![0]; set({ views: [v, { ...v }], orders: [[], []], seat: 1 }); }],
+    ['an order is given', () => set({ orders: [[{ type: 'Fortify', unit: own.id } as never]] })],
+    ['a right click', () => { press('pointerdown', 500, 90, { button: 2 }); press('contextmenu', 500, 90, { button: 2 }); press('pointerup', 500, 90, { button: 2 }); }],
+    ['Escape', () => key('keydown', 'Escape')],
+    ['another key', () => key('keydown', 'f')],
+    ['a press on a panel', pressPanel],
+    ['the wheel', () => wheel(at, 20)],
+    ['another unit is chosen and let go of', () => { key('keydown', '.'); act(() => useGame.getState().select({ kind: 'unit', id: other.id })); key('keydown', 'Escape'); act(() => useGame.getState().select(null)); }],
+    ['another unit is chosen', () => act(() => useGame.getState().select({ kind: 'unit', id: other.id }))],
+  ])('two quick clicks with something between them are two clicks: %s', (_, between) => {
+    for (const more of [{}, touch]) {
+      act(() => useGame.setState({ selection: null }));
+      // On empty land the first click lets go of a city, which no tap sends anywhere.
+      act(() => useGame.getState().select({ kind: 'city', id: useGame.getState().views![0].cities.find((c) => hexEq(c.pos, town))!.id }));
+      const p = hook().toScreen({ q: 6, r: 10 });
+      tap(p, more); expect(chosen()).toBeNull();
+      pause(50); between(); pause(50); tap(p, more);
+      for (let i = 0; i < 200; i++) frame();
+      // Another seat's map may still be opening.
+      expect(hook().camera.table?.empire ?? 1).toBe(1);
+      expect(chosen()?.kind).not.toBe('city');
+      pause(1000);
+      if (useGame.getState().seat) break;
+      set({ orders: [[]] });
+    }
+  });
+
+  it.each([
+    ['a move', () => useGame.getState().setMode('move')],
+    ['a shot', () => useGame.getState().setMode('ranged')],
+    ['a ping', () => useGame.setState({ pingMode: true })],
+    ['a mission', () => useMissionsUi.setState({ live: true })],
+  ])('a quick click that picks a place for %s is not the second of a double click', (_, arm) => {
+    act(() => useGame.setState({ selection: null }));
+    const to = { q: own.pos.q + 1, r: own.pos.r }, a = hook().toScreen(own.pos), b = hook().toScreen(to);
+    // Either side of the edge the two hexes share, as near as two clicks on one place may be.
+    const p = { x: a.x * 0.8 + b.x * 0.2, y: a.y }, next = { x: a.x * 0.2 + b.x * 0.8, y: b.y };
+    expect(Math.hypot(next.x - p.x, next.y - p.y)).toBeLessThan(24);
+    tap(p); expect(chosen()).toEqual({ kind: 'unit', id: own.id });
+    act(arm); pause(150); tap(next);
+    for (let i = 0; i < 200; i++) frame();
+    expect(share()).toBe(1);
+    if (_ === 'a move') expect(useGame.getState().orders[0]).toEqual([{ type: 'MoveUnit', unit: own.id, to }]);
+  });
+
+  it.each(['mouse', 'touch'])('goes by when the clicks were made, however late a busy page handles the second (%s)', (pointerType) => {
+    act(() => useGame.setState({ selection: null }));
+    const p = hook().toScreen(town), made = now + 150;
+    tap(p, { pointerType }); pause(900);
+    for (const type of ['pointerdown', 'pointerup']) press(type, p.x, p.y, { pointerType }, made);
+    downAt(town);
+  });
+
+  it('goes down to a city although its panel opened under the pointer, and presses nothing there', () => {
+    act(() => useGame.setState({ selection: null }));
+    const p = hook().toScreen(town), panel = document.body.appendChild(document.createElement('button')), pressed = vi.fn();
+    for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) panel.addEventListener(type, pressed);
+    const on = (gap: number) => {
+      tap(p); pause(gap);
+      act(() => { for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click'])
+        panel.dispatchEvent(Object.defineProperty(new (type.startsWith('p') ? PointerEvent : MouseEvent)(type, { clientX: p.x, clientY: p.y, button: 0, bubbles: true, cancelable: true }), 'timeStamp', { value: now })); });
+    };
+    on(450);
+    expect(pressed).toHaveBeenCalledTimes(5);
+    pause(500); pressed.mockClear();
+    on(150);
+    expect(pressed).not.toHaveBeenCalled();
+    downAt(town);
+    act(() => panel.click());
+    expect(pressed).toHaveBeenCalled();
+  });
+
+  it('two slow clicks, or two places, are two clicks', () => {
+    const p = hook().toScreen({ q: 6, r: 10 });
+    tap(p); pause(310); tap(p); pause(150);
+    tap({ x: p.x + 60, y: p.y }); pause(400); rest();
+    expect(share()).toBe(1);
+  });
+
+  it('a quick second tap never confirms the order a first one previews, and a slow one still does', () => {
+    const p = hook().toScreen({ q: 7, r: 9 });
+    twice(p, touch);
+    downAt({ q: 7, r: 9 });
+    wheel(at, 100); for (let i = 0; i < 200; i++) frame();
+    wheel(at, 100); for (let i = 0; i < 200; i++) frame();
+    expect(share()).toBe(1);
+    act(() => useGame.setState({ selection: null })); act(() => useGame.setState({ selection: { kind: 'unit', id: own.id } }));
+    const again = hook().toScreen({ q: 7, r: 9 });
+    tap(again, touch); pause(400); tap(again, touch);
+    expect(useGame.getState().orders[0]).toEqual([{ type: 'MoveUnit', unit: own.id, to: { q: 7, r: 9 } }]);
+    expect(share()).toBe(1);
+  });
+
+  it('a double tap leaves no order waiting for one more tap', () => {
+    act(() => useGame.getState().select({ kind: 'unit', id: own.id }));
+    const hex = { q: 7, r: 9 }, p = hook().toScreen(hex);
+    tap(p, touch);
+    expect(useMapTouch.getState().tapPreview).not.toBeNull();
+    pause(150); tap(p, touch);
+    downAt(hex);
+    expect(chosen()).toEqual({ kind: 'unit', id: own.id });
+    expect(useMapTouch.getState()).toMatchObject({ touchInfo: null, tapPreview: null });
+    pause(1000); tap(hook().toScreen(hex), touch);
+    expect(useGame.getState().orders[0]).toEqual([]);
+  });
+
+  it('during the change it goes to the tile under the first click, either way', () => {
+    wheel(at, -100);
+    for (let i = 0; i < 12; i++) frame();
+    expect(share()).toBeGreaterThan(0); expect(share()).toBeLessThan(1);
+    const hex = hook().hexAt(500, 300);
+    tap({ x: 500, y: 300 }); for (let i = 0; i < 8; i++) frame();
+    tap({ x: 500, y: 300 });
+    downAt(hex);
+  });
+
+  it('unknown land is gone to and stays unknown', () => {
+    const view = useGame.getState().views![0], hex = { q: 7, r: 9 }, i = tileIndex(hex, view.width, view.height);
+    act(() => useGame.setState({ selection: null, views: [{ ...view, tiles: view.tiles.map((t, k) => k === i ? { ...t, explored: false, visible: false } : t) }] }));
+    rest();
+    twice(hook().toScreen(hex));
+    downAt(hex);
+    expect(chosen()).toBeNull();
+    expect(useGame.getState().views![0].tiles[i].explored).toBe(false);
+  });
+});
+
+describe('the Empire map at rest', () => {
+  const at = { x: 600, y: 400 }, share = () => hook().camera.table!.empire ?? 0;
+  const go = (notch: number, count = 1) => { for (let i = 0; i < count; i++) wheel(at, notch); };
+  /** Known land: what lies this near the middle, so that more can be found. */
+  const know = (near: number) => {
+    const view = useGame.getState().views![0]!;
+    act(() => useGame.setState({ views: [{ ...view, tiles: view.tiles.map((t, i) => ({ ...t, explored: Math.abs(Math.floor(i / view.width) - 9) < near && Math.abs(i % view.width - 9) < near })) }] }));
+  };
+  const enter = () => {
+    for (let i = 0; i < 40 && hook().camera.zoom > 0.75; i++) { wheel(at, 20); rest(); }
+    for (let n = 0; n < 4 && share() < 1; n++) { go(100); for (let i = 0; i < 150; i++) frame(); }
+    expect(share()).toBe(1);
+  };
+  beforeEach(() => { vi.mocked(empireZoomOn).mockReturnValue(true); });
+  afterEach(() => { vi.mocked(empireZoomOn).mockReturnValue(false); });
+
+  it('stays the Empire map when land is found that needs more room', () => {
+    know(8); rest(); enter();
+    const before = hook().camera.zoom;
+    know(40);
+    for (let i = 0; i < 60; i++) { frame(); expect(share()).toBe(1); }
+    expect(hook().camera.zoom).toBeLessThan(before);
+  });
+
+  it('does not draw the 3D land again for a ring that breathes round a city under siege, or round the selected unit', () => {
+    const view = useGame.getState().views![0]!;
+    act(() => useGame.setState({ views: [{ ...view, cities: view.cities.map((c) => ({ ...c, detail: c.detail && { ...c.detail, attacked_last_turn: true } })) }] }));
+    const ctx = map.getContext('2d')!;
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (this: HTMLCanvasElement) { return this.parentElement === map.parentElement ? ctx : null; } as never);
+    enter(); rest();
+    for (const selection of [null, { kind: 'unit', id: own.id }] as const) {
+      act(() => useGame.setState({ selection })); rest();
+      const present = vi.spyOn(surface, 'draw');
+      present.mockClear(); vi.mocked(drawEmpire).mockClear();
+      for (let i = 0; i < 60; i++) frame();
+      expect(vi.mocked(drawEmpire).mock.calls.length).toBeGreaterThan(10);
+      expect(present).not.toHaveBeenCalled();
+    }
+  });
+
+  it('a press that stops the zoom of a wheel lets go to the nearer end, not to where the wheel was turned', () => {
+    for (let i = 0; i < 40 && hook().camera.zoom > 0.75; i++) { wheel(at, 20); rest(); }
+    go(100);
+    for (let i = 0; i < 150 && share() < 0.1; i++) frame();
+    expect(share()).toBeLessThan(0.45);
+    press('pointerdown', at.x, at.y); frame(); press('pointermove', at.x + 30, at.y); frame();
+    press('pointerup', at.x + 30, at.y);
+    for (let i = 0; i < 200; i++) frame();
+    expect(share()).toBe(0);
+  });
+
+  it('a hold after a deferred frame sets off from the view shown, with the lean it was shown with', () => {
+    for (let i = 0; i < 40 && hook().camera.zoom > 0.75; i++) { wheel(at, 20); rest(); }
+    go(100);
+    for (let i = 0; i < 150 && share() < 0.3; i++) frame();
+    const seen = { ...hook().camera, table: { ...hook().camera.table! } }, draws = vi.spyOn(surface, 'draw').mockReturnValue('defer');
+    for (let i = 0; i < 8; i++) frame();
+    expect(hook().camera.table!.empire).not.toBe(seen.table.empire);
+    press('pointerdown', at.x, at.y);
+    const { x, y, zoom, table } = hook().camera;
+    expect({ x, y, zoom, empire: table!.empire, lean: table!.lean }).toEqual({ x: seen.x, y: seen.y, zoom: seen.zoom, empire: seen.table.empire, lean: seen.table.lean });
+    draws.mockReturnValue(true);
+    press('pointerup', at.x, at.y);
+  });
+});
+
+it('with the Empire map off, two quick clicks are two clicks', () => {
+  const s = useGame.getState(), from = { ...hook().camera }, p = hook().toScreen({ q: 6, r: 10 });
+  expect(s.selection).not.toBeNull();
+  click(p.x, p.y);
+  expect(useGame.getState().selection).toBeNull();
+  click(p.x, p.y); rest();
+  expect(hook().camera).toMatchObject({ x: from.x, y: from.y, zoom: from.zoom });
 });
 
 it('a drag takes over from a zoom and a turn at once, and holds the ground', () => {

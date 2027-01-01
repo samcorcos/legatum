@@ -25,7 +25,7 @@ struct Fish {
 
 @fragment fn fish_color(v: Fish) -> @location(0) vec4f {
     // Borders, routes and rings on the water stay on top, and it goes into the fog of war with the water.
-    let clear = v.turned.y*(1.-smoothstep(.3,.8,marks_at(v.p).a))*(1.-fog_on(v.p,near(v.p)));
+    let clear = (1.-board.empire.z)*v.turned.y*(1.-smoothstep(.3,.8,marks_at(v.p).a))*(1.-fog_on(v.p,near(v.p)));
     let pixel = max(fwidth(v.at.x),fwidth(v.at.y));
     if v.own.w > .5 {
         // Two low rings that spread and die away. The side toward the sun is a little paler and the other a little darker.

@@ -219,7 +219,7 @@ export function ForecastCard({
         <div className="forecast-head even">
           <span className="forecast-kind">Attack</span>
           <div className="forecast-verdict" data-testid="forecast-headline">{laterAttackTitle(!!shotAlt)}</div>
-          {!doomed && <div className="forecast-outcome" data-testid="forecast-outcome">{laterAttackText(m.unitLabel, m.city ? m.city.name : `the enemy ${m.defName}`, reachTurns)}</div>}
+          {!doomed && <div className="forecast-outcome" data-testid="forecast-outcome">{laterAttackText(m.unitLabel, m.city ? { city: m.city.name, turns: reachTurns } : { unit: `the enemy ${m.defName}` })}</div>}
         </div>
         {shotAlt}
         {n.route && <div className={n.route.tone === 'plain' ? 'forecast-shield route-note' : 'forecast-risk bad'} role={n.route.tone === 'plain' ? undefined : 'alert'} data-testid="route-warning">{n.route.text}</div>}
@@ -348,7 +348,7 @@ export function ForecastSummary({ compact, forecast: f, ranged, view, unit, targ
     return (
       <div className="forecast-summary" data-testid="forecast-summary" data-verdict="later">
         <div className="forecast-summary-line"><b className="forecast-summary-verdict even">{laterAttackTitle(!!canShoot)}</b></div>
-        {!doomed && <div className="forecast-summary-line forecast-outcome">{laterAttackText(m.unitLabel, m.city ? m.city.name : `the enemy ${m.defName}`, reachTurns)}</div>}
+        {!doomed && <div className="forecast-summary-line forecast-outcome">{laterAttackText(m.unitLabel, m.city ? { city: m.city.name, turns: reachTurns } : { unit: `the enemy ${m.defName}` })}</div>}
       </div>
     );
   }

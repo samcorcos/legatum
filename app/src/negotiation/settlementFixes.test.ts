@@ -65,11 +65,13 @@ it('the loser is told what more would do', () => {
 });
 
 it('the buttons beside the list keep or give back every city you hold, and change no other', () => {
-  const at = (over: object) => quickTreaties({ held, lost: [], others: [], cities: [], impose: false, ...over }).map((t) => [t.label, t.cities, t.on]);
+  const at = (over: object) => quickTreaties({ held, lost: [], others: [], cities: [], undecided: [], impose: false, ...over }).map((t) => [t.label, t.cities, t.on]);
   expect(at({})).toEqual([['Keep all', [1, 2], false], ['Give all back', [], true]]);
   expect(at({ others, cities: [1, 4] })).toEqual([['Keep all 2 you hold', [1, 2, 4], false], ['Give all 2 back', [4], false]]);
   expect(at({ lost, cities: [1, 2, 3] })).toEqual([['Get yours back', [1, 2], false], ['Keep all 2', [1, 2, 3], true], ['Give all 2 back', [3], false]]);
   // Imposed, yours come home anyway.
   expect(at({ lost, others, impose: true }).map(([label]) => label)).toEqual(['Keep all', 'Give all back']);
+  // With cities still to choose, neither button is on yet.
+  expect(at({ impose: true, undecided: [1, 2] })).toEqual([['Keep all', [1, 2], false], ['Give all back', [], false]]);
   expect(at({ held: [held[0]] })).toEqual([]);
 });

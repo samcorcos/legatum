@@ -314,5 +314,8 @@ pub fn plan(lots: &[Lot], chosen: &[usize], site: &Site) -> Plan {
         lanes: Vec::new(),
         walls,
         parade: wide,
+        early: false,
+        village: None,
+        worn: Default::default(),
     }
 }

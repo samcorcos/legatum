@@ -3,7 +3,8 @@
 // non-ground shaders do not compile the procedural terrain-painting code.
 
 // A hex: 0 unknown, 1 remembered or 2 in sight, with `BURNT` where its work was pillaged, `EDGE` beside land the seat does
-// not know or the end of the map, and `BARE_SEA` on water where nothing stands. Its painted ground (`NONE` at sea). `WOOD`, `HILLS` or `PEAKS`, and four times its
+// not know or the end of the map, `BARE_SEA` on water where nothing stands, and `EARLY` under a town whose paths are worn by
+// feet. Its painted ground (`NONE` at sea). `WOOD`, `HILLS` or `PEAKS`, and four times its
 // field: 1 a farm, 2 a watered farm, 3 grazing. Sixteen times its natural wonder, from 1, and 512 times
 // how much of it has yet to come out of the fog (`LATE` in unveil.rs). Its roads, a bit for each edge
 // from the east clockwise, with `TOWN` and `WALLED`, and 256 times its yard: which way its land work is turned, from 1, and
@@ -26,6 +27,7 @@ const LEVELS = 5;
 const NONE = 255u;
 const EDGE = 8u;
 const BARE_SEA = 16u;
+const EARLY = 32u;
 
 // ---- where things are
 fn middle(t: vec2i) -> vec2f { return vec2((f32(t.x)+.5*f32(t.y&1))*ACROSS,f32(t.y)*DOWN); }
@@ -175,6 +177,26 @@ fn marks_at(p: vec2f) -> vec4f {
     let uv = (p-board.marks.xy)/board.marks.zw;
     let m = textureSample(marks,clamped,uv);
     return select(m,vec4(0.),any(uv < vec2(0.)) || any(uv > vec2(1.)));
+}
+
+// The Empire map: plain paper with a breath of the land's own paint in it, pale water, and the countries in their colours.
+// `paint` is the stored paint of the place and `mark` the page's marks over it. A country's thin tint on the painted land
+// becomes its colour here, and its border stays the line it is.
+// The look it shares with the flat 2D map, from `mapLook.json` (a test compares them): the paper, a sea between its coast and its ocean,
+// the pen along the coast, and how much of a country's colour lies on land and on sea.
+const PAPER = vec3f(.937,.902,.816);
+const PAPER_SEA = vec3f(.673,.778,.798);
+const PAPER_PEN = vec3f(.373,.455,.447);
+const PAPER_WASH = vec2f(.30,.18);
+fn paper_at(paint: vec4f, mark: vec4f) -> vec3f {
+    let water = smoothstep(.25,.75,paint.a);
+    let grey = dot(paint.rgb,vec3(.3,.59,.11));
+    let land = PAPER+.20*(mix(vec3(grey),paint.rgb,.8)-vec3(.52,.50,.38));
+    let base = mix(land,PAPER_SEA+.05*(grey-.4),water);
+    let thin = 1.-smoothstep(.5,.85,mark.a);
+    let full = mix(PAPER_WASH.x,PAPER_WASH.y,water)*smoothstep(0.,mix(.12,.063,water),mark.a);
+    let strong = max(mark.a,full*thin);
+    return mark.rgb*(strong/max(mark.a,.001))+base*(1.-strong);
 }
 
 // Where the stored paint of a place lies: at the right fineness, or the next that is painted here. `scale` is its

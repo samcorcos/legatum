@@ -58,7 +58,7 @@ def thatch():
     course = ((y + 3 * noise(rng, TILE, TILE, 18, 40)) % 21) / 21
     n = 0.84 + 0.2 * course + 0.13 * noise(rng, TILE, TILE, 2, 26) + 0.06 * noise(rng, TILE, TILE, 40, 40)
     grey = (noise(rng, TILE, TILE, 50, 60) > 0.7)[..., None] * np.array((-16, -12, 2.0))
-    return picture(tone((212, 182, 128), n) + grey)
+    return picture(tone((224, 190, 126), n) + grey)
 
 
 def trodden(colour, rough=0.07):
@@ -155,6 +155,8 @@ PAINT = Paint(
          bronze=plain((168, 122, 62)), dry=leaves((150, 142, 94), (134, 130, 82), (164, 152, 106), (122, 122, 76))),
     ('olive', 'green', 'bloom', 'palm', 'crop', 'dry'))
 COATS = ('mud', 'pale', 'warm', 'mud')
+# What each coat's roof is laid with, as `ROOFS` in ancient.py has it, and how dark its walls and its straw are.
+ROOFS, WALL, STRAW = ('roof', 'lime', 'warm', 'earth'), (1, 1, 1, 0.84), (1, 1, 0.78, 0.78)
 # Strong dyes are for the temple, the palace and the market. On every house they are specks all over the town, and it looks like noise.
 CLOTHS = ('rust', 'stripe', 'reed', 'bars', 'gold', 'cream', 'rust')
 
@@ -235,7 +237,7 @@ def shell(m, x, y, w, d, z0, z1, coat, taper=0.95, a=0.0):
     return out
 
 
-def clad(m, walls, coat, z0, z1, damp=True):
+def clad(m, walls, coat, z0, z1, damp=True, shade=1.0):
     for wall in walls:
         half = wall.long / 2
         shrink = np.hypot(*(wall.high - wall.low)) / wall.long
@@ -244,8 +246,8 @@ def clad(m, walls, coat, z0, z1, damp=True):
         stops = [z0, *([0.32] if damp and z0 < 0.3 < z1 - 0.6 else []), *([z1 - 0.6] if z1 - z0 > 1.3 else []), z1]
         for a, b in zip(stops, stops[1:]):
             c = [wall.on(-edge(a), a), wall.on(edge(a), a), wall.on(edge(b), b), wall.on(-edge(b), b)]
-            dark = [0.72, 0.72, 0.95, 0.95] if damp and b <= 0.33 else 1.0
-            m.face(c, (*wall.out, 0), coat, shade=dark)
+            dark = np.array((0.72, 0.72, 0.95, 0.95) if damp and b <= 0.33 else (1.0,) * 4)
+            m.face(c, (*wall.out, 0), coat, shade=shade * dark)
 
 
 def flat_roof(m, x, y, w, d, z, rim=0.17, sink=SINK, coat='roof', cap=None, horns=False, a=0.0):
@@ -265,11 +267,12 @@ def flat_roof(m, x, y, w, d, z, rim=0.17, sink=SINK, coat='roof', cap=None, horn
 
 def room(m, x, y, w, d, high, coat=0, door=DOOR, z=0.0, foot=None, roof='flat', rest=(WINDOWS, BLANK, SIDE), leaf=None, beams=True, horns=False):
     """As `room` in ancient.py, with everything that stands on its walls. Gives the floor of its roof."""
+    over, shade = (ROOFS[coat], WALL[coat]) if isinstance(coat, int) else ('roof', 1)
     coat = COATS[coat] if isinstance(coat, int) else coat
     z0, z1 = (z + DEEP if foot is None else z - foot), z + high
     walls = shell(m, x, y, w, d, z0, z1, coat)
     # Its top stays as wide as the lighter copy's, which leans from its own foot.
-    clad(m, walls, coat, z0, z1, z == 0)
+    clad(m, walls, coat, z0, z1, z == 0, shade)
     leaf = leaf or {'pale': 'reddoor', 'lime': 'reddoor', 'warm': 'dark'}.get(coat, 'door')
     for wall, face in zip(walls, (rest[0], rest[1], door, rest[2])):
         sill = z + min(1.12, high * 0.52)
@@ -290,11 +293,11 @@ def room(m, x, y, w, d, high, coat=0, door=DOOR, z=0.0, foot=None, roof='flat', 
             wall.window((m.dice.random() - 0.5) * 0.4 * wall.long, sill + 0.1, 0.24, 0.28)
     if roof == 'flat':
         cap = 'lime' if coat in ('pale', 'lime') else None
-        return flat_roof(m, x, y, w * 0.95, d * 0.95, z1, cap=cap, horns=horns)
+        return flat_roof(m, x, y, w * 0.95, d * 0.95, z1, coat=over, cap=cap, horns=horns)
     return z1
 
 
-def straw_roof(m, x, y, w, d, high, rise, hip=0.0, over=0.28, courses=4):
+def straw_roof(m, x, y, w, d, high, rise, hip=0.0, over=0.28, courses=4, shade=1.0):
     """A thatch laid in courses, each lying on the one below, with a roll along the ridge held down by crossed sticks."""
     W, D = w / 2 + over, d / 2 + over
     ridge, eave, thick = W - hip, high - 0.12, 0.2
@@ -311,10 +314,10 @@ def straw_roof(m, x, y, w, d, high, rise, hip=0.0, over=0.28, courses=4):
                 zz = eave + rise * t + off * lift[1] + 0.02
                 row.append(((x - half, y + side * yy, zz), (x + half, y + side * yy, zz)))
             (a, b), (c, e) = row
-            m.face([a, b, e, c], (0, side * lift[2], lift[1]), 'thatch')
+            m.face([a, b, e, c], (0, side * lift[2], lift[1]), 'thatch', shade=shade)
             drop = 0.17 if k else 0.24
             low = lambda p: (p[0], p[1] - side * 0.03, p[2] - drop)
-            m.face([a, b, low(b), low(a)], (0, side, -0.2), 'thatch', shade=0.72)
+            m.face([a, b, low(b), low(a)], (0, side, -0.2), 'thatch', shade=0.72 * shade)
     for side in (-1, 1):
         # The ends: a hip, or a gable of wattle set back under the straw.
         if hip > 0.05:
@@ -322,8 +325,8 @@ def straw_roof(m, x, y, w, d, high, rise, hip=0.0, over=0.28, courses=4):
                 f, g = k / courses, min(1, (k + 1.12) / courses)
                 row = [[(x + side * (W - hip * t + o), y + s * D * (1 - t), eave + rise * t + o * 0.5) for s in (-1, 1)] for t, o in ((f, 0.12), (g, 0.0))]
                 (a, b), (c, e) = row
-                m.face([a, b, e, c] if g < 1 else [a, b, c], (side * rise, 0, hip), 'thatch')
-                m.face([a, b, (b[0], b[1], b[2] - 0.17), (a[0], a[1], a[2] - 0.17)], (side, 0, -0.2), 'thatch', shade=0.72)
+                m.face([a, b, e, c] if g < 1 else [a, b, c], (side * rise, 0, hip), 'thatch', shade=shade)
+                m.face([a, b, (b[0], b[1], b[2] - 0.17), (a[0], a[1], a[2] - 0.17)], (side, 0, -0.2), 'thatch', shade=0.72 * shade)
         else:
             m.face([(x + side * (W - 0.24), y - D, eave), (x + side * (W - 0.24), y + D, eave), (x + side * (W - 0.24), y, eave + rise)], (side, 0, 0), 'warm', shade=0.8)
             for s in (-1, 1):
@@ -338,23 +341,23 @@ def straw_roof(m, x, y, w, d, high, rise, hip=0.0, over=0.28, courses=4):
 
 def thatched(m, x, y, w, d, high, rise, coat=0, door=DOOR, hip=0.0, over=0.28):
     room(m, x, y, w, d, high, coat, door, roof=None, beams=False)
-    straw_roof(m, x, y, w, d, high, rise, hip, over)
+    straw_roof(m, x, y, w, d, high, rise, hip, over, shade=STRAW[coat] if isinstance(coat, int) else 1)
     if rise > 1.3 and over > 0.25:
         for s in (-1, 1):
             m.beam((x + s * (w / 2 + 0.1), y + d / 2 + 0.16, DEEP), (x + s * (w / 2 + 0.1), y + d / 2 + 0.16, high), 0.07, 'wood')
 
 
-def hut(m, x, y, r, high, rise):
+def hut(m, x, y, r, high, rise, old=False):
     """A ring of clay under a cone of straw in courses, its smoke hole tied off on top."""
     m.lathe(x, y, [(DEEP, r), (high, r * 0.98)], 'warm', 16, cap=False)
-    out, courses = r + 0.34, 4
+    out, courses, dim = r + 0.34, 4, STRAW[3] if old else 1
     for k in range(courses):
         f, g = k / courses, min(1, (k + 1.15) / courses)
         r0, r1 = out * (1 - f) + (0.05 if k else 0), max(0.02, out * (1 - g))
         z0, z1 = high - 0.16 + rise * f, high - 0.16 + rise * g
-        m.lathe(x, y, [(z0 - 0.13, r0 - 0.03), (z0 + 0.06, r0)], 'thatch', 16, cap=False, wave=0.05)
-        m.lathe(x, y, [(z0 + 0.06, r0), (z1, r1)], 'thatch', 16, cap=False)
-    m.lathe(x, y, [(high + rise - 0.34, 0.15), (high + rise - 0.1, 0.07), (high + rise + 0.16, 0.12)], 'thatch', 7)
+        m.lathe(x, y, [(z0 - 0.13, r0 - 0.03), (z0 + 0.06, r0)], 'thatch', 16, cap=False, wave=0.05, shade=dim)
+        m.lathe(x, y, [(z0 + 0.06, r0), (z1, r1)], 'thatch', 16, cap=False, shade=dim)
+    m.lathe(x, y, [(high + rise - 0.34, 0.15), (high + rise - 0.1, 0.07), (high + rise + 0.16, 0.12)], 'thatch', 7, shade=dim)
     tall = min(1.0, high * 0.78)
     at = lambda c, z, o=0.05: (x + c, y + math.sqrt(max(0, r * r - c * c)) + o, z)
     m.face([at(-0.32, 0), at(0.32, 0), at(0.28, tall), at(-0.28, tall)], (0, 1, 0), 'dark', shade=0.6)
@@ -637,7 +640,7 @@ def straw(w, d, high, rise, coat, hip=0.0):
 def huts(*all_):
     def body(m):
         for x, y, r in all_:
-            hut(m, x, y, r, 1.0 + 0.25 * r, 0.75 + 0.75 * r)
+            hut(m, x, y, r, 1.0 + 0.25 * r, 0.75 + 0.75 * r, r < 0.9)
         if len(all_) > 1:
             jar(m, 0.2, 0.95, 0.15)
     return body, []

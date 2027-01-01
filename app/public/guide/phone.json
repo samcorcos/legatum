@@ -190,7 +190,7 @@
     },
     {
      "k": "p",
-     "t": "You cannot attack a rival you are at Peace with. Declaring War while at Peace is a surprise war. It takes effect at once, so an attack ordered with it resolves the same turn. Signing Peace after War starts a 10-turn truce between the two teams. Neither may declare War on the other or be pulled back into that war by an ally until the shown end turn has passed. Permanent teammates share vision and victory. You can give Gold to a teammate from the Your team section of the diplomacy panel. It arrives next turn, after this turn's purchases and fighting, and you can give at most the Gold you had at the start of the turn. Alliances with other teams do not combine victory scores."
+     "t": "You cannot attack a rival you are at Peace with. Declaring War while at Peace is a surprise war. It starts at once. Your units can attack this turn if they can reach the target. Signing Peace after War starts a 10-turn truce between the two teams. Neither may declare War on the other or be pulled back into that war by an ally until the shown end turn has passed. Permanent teammates share vision and victory. You can give Gold to a teammate from the Your team section of the diplomacy panel. It arrives next turn, after this turn's purchases and fighting, and you can give at most the Gold you had at the start of the turn. Alliances with other teams do not combine victory scores."
     },
     {
      "k": "p",
@@ -668,7 +668,7 @@
     },
     {
      "k": "p",
-     "t": "**The Peace table.** Every city you hold starts as given back. Switch the ones you want to Keep, then set a payment. Lock the parts you won’t change and select “What else can I get in payment?”. The game adds as much as they would agree to now, changes no city, and stops before 12 conquest points. You can still ask for more yourself."
+     "t": "**The Peace table.** Every city you hold starts as given back, except the one you open the table from. When you impose Peace, you choose for each city. Switch the ones you want to Keep, then set a payment. Lock the parts you won’t change and select “What else can I get in payment?”. The game adds as much as they would agree to now, changes no city, and stops before 12 conquest points. You can still ask for more yourself."
     },
     {
      "k": "p",
@@ -676,7 +676,7 @@
     },
     {
      "k": "p",
-     "t": "**Imposed Peace.** Once every city an enemy team owns is occupied, you can impose Peace. Your team needs a free city and must occupy at least one of theirs. You choose which cities to keep, only from those your team occupies. An empire that loses its last city is out of the game. The button says Annex if the whole enemy team is eliminated. Other cities occupied by either side in this War go home. Cities held by a third army stay occupied. They can’t refuse, and the War ends that turn. If the enemy team regains or founds a free city first, your terms fail. Nobody can impose Peace while either side is holding its victory target."
+     "t": "**Imposed Peace.** Once every city an enemy team owns is occupied, you can impose Peace. Your team needs a free city and must occupy at least one of theirs. You choose Keep or Give back for each city your team occupies. If you open the Peace table from an occupied city, that city starts as Keep. You can change it. An empire that loses its last city is out of the game. The button says Annex if the whole enemy team is eliminated. Other cities occupied by either side in this War go home. Cities held by a third army stay occupied. They can’t refuse, and the War ends that turn. If the enemy team regains or founds a free city first, your terms fail. Nobody can impose Peace while either side is holding its victory target."
     },
     {
      "k": "p",
@@ -736,7 +736,7 @@
     },
     {
      "k": "p",
-     "t": "A technology costs its listed Science, less tech diffusion. Each empire you have met takes 10% off its cost if it knows the technology and an open trade road joins you, up to 50% in all. An Alliance gives nothing without a road, and War closes the road. Once you know Education, a technology with this discount costs a further 5% less. Research names the empires that make a technology cheaper. A road that opens or closes changes prices from the next turn. The queue shows the turn each technology arrives, in the order you set. Reorder it and the forecast follows."
+     "t": "A technology costs its listed Science, less tech diffusion. Each empire you have met takes 20% off its cost if it knows the technology and an open trade road joins you, up to 50% in all. An Alliance gives nothing without a road, and War closes the road. Once you know Education, a technology with this discount costs a further 5% less. Research names the empires that make a technology cheaper. A road that opens or closes changes prices from the next turn. The queue shows the turn each technology arrives, in the order you set. Reorder it and the forecast follows."
     },
     {
      "k": "dt",
@@ -1500,7 +1500,7 @@
     },
     {
      "k": "p",
-     "t": "**Scoring.** A mission scores when all its deeds are done, but never on the turn it begins. Missions from before the Industrial Age are kept for good. From the Industrial Age on, a mission scores only while you hold its city. If you lose the city, retake it or do the mission again in another. If the mission built a Royal Tomb, an Imperial Diwan or a Yam Relay Station, the city to hold is the one it stands in."
+     "t": "**Scoring.** A mission scores when all its deeds are done, but never on the turn it begins. Missions from before the Industrial Age are kept for good. From the Industrial Age on, a mission scores only while you hold its city. If you lose the city, retake it or do the mission again in another."
     },
     {
      "k": "p",

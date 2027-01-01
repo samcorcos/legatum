@@ -17,7 +17,7 @@ describe('advisor on a melee attack that lands on a later turn', () => {
 
   it('explains the move toward the target, with no odds and no combined result', () => {
     for (const why of [advisorWhy(farMove, view, undefined, farUnit, stub(100), [nearMove]), advisorWhy(farMove, view, undefined, farUnit, stub(0))]) {
-      expect(why).toBe('Your Spearman moves toward the enemy Spearman this turn and attacks when it arrives.');
+      expect(why).toBe("Your Spearman can't reach the enemy Spearman this turn. It moves closer, then needs a new order.");
       expect(why).not.toMatch(/combined|destroys|survives/);
     }
   });

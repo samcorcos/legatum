@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { approach, Drifting, glideShare, Turning, Zooming } from './tableMotion';
+import { approach, Drifting, glideShare, NOTCH_RATE, Turning, Zooming } from './tableMotion';
 
 describe('the moves of the 3D table', () => {
   it('a number on its way never passes its goal, however its goal moves and however fast it goes', () => {
@@ -48,6 +48,24 @@ describe('the moves of the 3D table', () => {
     const zoom = a.step(40), b = new Zooming(zoom, ground, { x: 9, y: 0 }, 40, a);
     b.toward(2, false, zoom);
     expect(b.step(56)).toBeCloseTo(a.step(56), 9);
+  });
+  it('one notch of the wheel builds up evenly and runs on to the Empire map without a stop', () => {
+    const at = { x: 0, y: 0 }, ground = { x: 0, y: 0, z: 0 }, near = 0.48, far = 0.3, ms = 1000 / 60;
+    let way = new Zooming(near, ground, at, 0), zoom = near;
+    way.toward(near * 0.835, false, near, true);
+    const moved: number[] = [];
+    for (let i = 1; zoom !== far && i < 200; i++) {
+      if (i === 5) way = new Zooming(zoom, ground, at, i * ms, way).ease(far, NOTCH_RATE);
+      const next = way.step(i * ms);
+      moved.push(Math.log(zoom / next)); zoom = next;
+    }
+    const top = moved.indexOf(Math.max(...moved)), done = (share: number) => { let sum = 0; return moved.findIndex((by) => (sum += by) >= share * Math.log(near / far)) * ms; };
+    expect(moved[0]).toBeGreaterThan(0);
+    expect(top * ms).toBeGreaterThan(150); expect(top * ms).toBeLessThan(240);
+    for (let i = 1; i < moved.length - 1; i++) expect(i <= top ? moved[i] - moved[i - 1] : moved[i - 1] - moved[i]).toBeGreaterThan(0);
+    // No frame takes more than a fifth of the top speed on at once.
+    for (let i = 1; i <= top; i++) expect(moved[i] - moved[i - 1]).toBeLessThan(moved[top] / 5);
+    expect(done(0.95)).toBeGreaterThan(700); expect(done(0.95)).toBeLessThan(1000);
   });
   it('sets off from what the player sees when they turn back, and keeps going when they do not', () => {
     const zoom = () => { const way = new Zooming(1, { x: 0, y: 0, z: 0 }, { x: 0, y: 0 }, 0); way.toward(2, false, 1); const seen = way.step(16); way.step(96); return { way, seen }; };

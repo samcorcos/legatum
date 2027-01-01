@@ -7,10 +7,10 @@ import { useGame } from '../store';
 import type { Hex, Order, PlayerView, SettlementSite, UnitView } from '../types';
 import { distance, hexEq, tileIndex } from '../hex';
 import { cityFireIsLethal, routeCityFireText } from '../cityFire';
-import { shelterNotice, chariotTerrainNote, joinRoute, planTurns, previewPath, previewRoute, routeMovesLeft, roadBonusNote, routeTurnsText, routeRiskText, routeDangerText, isCalmRouteNote, type PathStep, type RouteRisk } from '../path';
+import { shelterNotice, chariotTerrainNote, joinRoute, previewPath, routeMovesLeft, roadBonusNote, routeTurnsText, routeRiskText, routeDangerText, isCalmRouteNote, type PathStep, type RouteRisk } from '../path';
 import { emptyCampAt, shootsOnTap } from '../rangedTargets';
 import { campClearLine } from '../campPrize';
-import { cancelSelected, enemyAt, peacefulAt, swapRefusal, peacefulRangedAt, rangedEnemyAt, warQueuedNow, foundCitySelected, sleepSelected, skipSelected, routeClears, toggleRangedMode, finishWaypoints, queuedAttack, waypointRoute } from '../commands';
+import { cancelSelected, enemyAt, peacefulAt, swapRefusal, peacefulRangedAt, rangedEnemyAt, warQueuedNow, foundCitySelected, sleepSelected, skipSelected, toggleRangedMode, finishWaypoints, queuedAttack, waypointRoute } from '../commands';
 import { pointerIntent, previewDestination } from './intent';
 import { foundCityBlocker, foundCityUnitBlocker, isFounderCandidate, isReadyFounder } from '../settlement';
 import { joinsNote } from '../provinces';
@@ -28,7 +28,8 @@ import { defenderAt } from '../combat';
 import { possessiveName } from '../plural';
 import { empireTitle, nameIfMet, placeName } from '../empires';
 import { TileCard } from '../ui/TileCard';
-import { turnMaxMoves, useBattlePreview } from './battlePreview';
+import { plannedRoute, routeClears } from '../movePreview';
+import { useBattlePreview } from './battlePreview';
 import { gameplayKeyAllowed } from '../gameplayKeys';
 import { allyCityRefusal, canEnter, queuedWarTeams, relationWith, warQueuedLater, withQueuedWars } from '../diplomacy';
 import { sameOrderContext, type TapOrder } from './tapOrders';
@@ -126,25 +127,18 @@ export function useMapPreview({ view, ownSel, seat, mode, orders, orderErrors, c
       const steps = path.map((hex, i) => ({ hex, turn: 1, endsTurn: i === path.length - 1 }));
       return { steps, unreachable: null, risk: null, warning: null };
     }
+    let exact: Hex[] | undefined;
     if (waypointBase?.length) {
       const end = waypointBase[waypointBase.length - 1];
       const others = (orders ?? []).filter((o) => !('unit' in o && o.unit === ownSel.id));
       const leg = hexEq(end, previewTarget) ? [] : previewPath(warView, end, previewTarget, others, ownSel.id, { clears: routeClears(warView, queuedWars) });
       if (leg) {
         const p = joinRoute(ownSel.pos, waypointBase, leg);
-        if (p.length) {
-          // The exact route keeps the normal route's warnings: a blocked unit waits, so they matter most here.
-          const to = p[p.length - 1];
-          const { risk, danger, crossed } = previewRoute(warView, ownSel.pos, to, orders, ownSel.id, { avoidEnemyReach: true, clears: routeClears(warView, queuedWars), exact: p });
-          const steps = planTurns(warView, p, ownSel.pos, turnMaxMoves(ownSel, orders ?? []), (h) => !!crossed?.some((c) => hexEq(c, h)), ownSel);
-          return { steps, unreachable: null, risk, warning: [routeCityFireText(warView, ownSel, steps, (steps.at(-1)?.turn ?? 1) <= 1 ? to : null), ...(previewDoomed ? [] : [civilianCaptureRace(warView, ownSel, to, steps.length), risk && routeRiskText(warView, risk), danger && routeDangerText(danger)])].filter(Boolean).join(' ') || null };
-        }
+        if (p.length) exact = p;
       }
     }
-    const { path: p, risk, danger, crossed } = previewRoute(warView, ownSel.pos, previewTarget, orders, ownSel.id, { avoidEnemyReach: true, clears: routeClears(warView, queuedWars) });
-    if (!p) return { steps: null as PathStep[] | null, unreachable: previewTarget, risk: null as RouteRisk | null, warning: null as string | null };
-    // Friends the route passes through are never where a turn ends (core `path::hop`).
-    const steps = planTurns(warView, p, ownSel.pos, turnMaxMoves(ownSel, orders ?? []), (h) => !!crossed?.some((c) => c.q === h.q && c.r === h.r), ownSel);
+    const { steps, risk, danger } = plannedRoute(warView, ownSel, previewTarget, orders, queuedWars, exact);
+    if (!steps) return { steps: null as PathStep[] | null, unreachable: previewTarget, risk: null as RouteRisk | null, warning: null as string | null };
     return { steps, unreachable: null, risk, warning: [routeCityFireText(warView, ownSel, steps, (steps.at(-1)?.turn ?? 1) <= 1 ? previewTarget : null), ...(previewDoomed ? [] : [civilianCaptureRace(warView, ownSel, previewTarget, steps.length), risk && routeRiskText(warView, risk), danger && routeDangerText(danger)])].filter(Boolean).join(' ') || null };
   }, [warView, queuedWars, ownSel, previewTarget, orders, waypointBase, previewDoomed, pingMode]);
   /** The turn the previewed route reaches `h` (1 = this turn): a melee attack that lands later shows no fight this turn (#1551). */
@@ -158,8 +152,8 @@ export function useMapPreview({ view, ownSel, seat, mode, orders, orderErrors, c
     if (!warView || !ownSel) return null;
     const key = `${h.q},${h.r}`;
     if (!reinforceTurns.has(key)) {
-      const { path: p, crossed } = previewRoute(warView, ownSel.pos, h, orders, ownSel.id, { avoidEnemyReach: true, clears: routeClears(warView, queuedWars) });
-      reinforceTurns.set(key, p ? (planTurns(warView, p, ownSel.pos, turnMaxMoves(ownSel, orders ?? []), (x) => !!crossed?.some((c) => hexEq(c, x)), ownSel).at(-1)?.turn ?? 1) : null);
+      const { steps } = plannedRoute(warView, ownSel, h, orders, queuedWars);
+      reinforceTurns.set(key, steps ? (steps.at(-1)?.turn ?? 1) : null);
     }
     return reinforceTurns.get(key)!;
   };

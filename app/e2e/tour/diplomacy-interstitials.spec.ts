@@ -132,7 +132,7 @@ for (const size of SIZES) test.describe(`diplomacy moments ${size.name}`, () => 
       if (kind === 'warByYou') {
         await expect(modal.locator('.alarm-primary')).toContainText('Continue');
         await expect(modal.locator('.alarm-diplomacy', { hasText: 'Show on map' })).not.toHaveClass(/primary/);
-        await expect(modal).toContainText('No treaty stood between you, so the war began at once and the attacks you ordered took place this turn.');
+        await expect(modal).toContainText('No treaty stood between you, so the war began at once.');
       }
       if (kind === 'alliance') {
         if (waived) {

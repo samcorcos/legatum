@@ -85,6 +85,16 @@ const mount = (props: Partial<Parameters<typeof LensSwitcher>[0]> = {}) => {
 const checkbox = (host: HTMLElement, name: string) => [...host.querySelectorAll<HTMLButtonElement>('[role="checkbox"]')].find((b) => b.textContent?.startsWith(name))!;
 const radio = (host: HTMLElement, name: string) => [...host.querySelectorAll<HTMLButtonElement>('[role="radio"]')].find((b) => b.textContent === name)!;
 
+it('over the Empire map the Settle legend is only the lenses, the scale and the sites', () => {
+  const sites: SettlementScore[] = [1, 2].map((rank) => ({ pos: { q: rank, r: 0 }, rank, score: 160 - rank, quality: 160 - rank, band: 'Good' as const, border_risk: false, travel_turns: rank }));
+  for (const [found, words] of [[sites, 'DefaultSettlePoorFairGoodGreatExceptionalBest spot#2'], [[], 'DefaultSettlePoorFairGoodGreatExceptional']] as const) {
+    const m = mount({ lens: 'settle', flat: true, sites: [...found] });
+    try { expect(m.host.textContent).toBe(words); } finally { m.done(); }
+  }
+  const m = mount({ lens: 'settle', flat: true, coloniaFounder: true });
+  try { expect(m.host.textContent).toContain('No site you know founds your Colonia Victrix.'); } finally { m.done(); }
+});
+
 it('shows one row with Default, Settle and Yields, and no group labels', () => {
   const m = mount();
   try {

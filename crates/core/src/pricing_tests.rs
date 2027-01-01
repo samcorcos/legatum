@@ -185,7 +185,7 @@ fn research_cost_is_the_discounted_listed_cost_and_the_breakdown_sums_to_it() {
     {
         let listed = data::tech_stats(s.setup.rule_experiments, tech).cost;
         let cost = economy::tech_cost(&s, P0, tech);
-        assert_eq!(cost.total, listed * 90 / 100, "{tech:?}");
+        assert_eq!(cost.total, listed * 80 / 100, "{tech:?}");
         assert_eq!(cost.parts[0], ("Listed cost".into(), listed));
         assert_eq!(
             cost.parts.iter().map(|part| part.1).sum::<i32>(),
@@ -204,7 +204,7 @@ fn experimental_research_percent_applies_after_diffusion() {
         .into_iter()
         .filter(|t| crate::eras::in_tree(Default::default(), *t))
     {
-        let diffused = data::tech_stats(s.setup.rule_experiments, tech).cost * 90 / 100;
+        let diffused = data::tech_stats(s.setup.rule_experiments, tech).cost * 80 / 100;
         s.setup.rule_experiments.tech_cost_percent = None;
         assert_eq!(economy::tech_cost(&s, P0, tech).total, diffused);
         s.setup.rule_experiments.tech_cost_percent = Some(100);

@@ -296,7 +296,7 @@ fn wanted(
     bounds: Rect,
     slopes: impl Iterator<Item = Slope>,
 ) -> Vec<Key> {
-    let eye = view.eye_at();
+    let eye = view.camera();
     let depth = view.depth() * density;
     // The fineness that gives a pixel its own texel, along the longer way unless the ground is seen very flat. It is a
     // little finer than the shader asks for, so rounding never finds a page missing.
