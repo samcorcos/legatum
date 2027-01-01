@@ -2,7 +2,7 @@
 // wait, what runs between you and each empire, and the next step with it. Prices, stock and forecasts come from the same
 // functions as the World market and Diplomacy windows.
 import { bordersOpen, dealsOn, ROAD_REQUIRED, sentOfferGold } from '../deals';
-import { incomingOffers, otherTeam, relationWith, treatyLabel } from '../diplomacy';
+import { incomingOffers, offerLabel, otherTeam, relationWith, treatyLabel } from '../diplomacy';
 import { empireTitle, isTeamAlive, upkeepWaiver } from '../empires';
 import { handOrder, hasMarket, ruleSale, sellAbove, tradeQuote } from '../market';
 import { hiddenEmpire, pendingOfferReason } from '../offerStatus';
@@ -55,20 +55,23 @@ export function sureTrades(view: PlayerView, orders: readonly Order[], errors: r
 const theirTerms = (p: Parameters<typeof sentOfferGold>[0]): string => {
   const flip = (n: number | undefined) => (n ? -n : undefined);
   const mine = sentOfferGold({ gold: flip(p.gold), gold_per_turn: flip(p.gold_per_turn), food_per_turn: flip(p.food_per_turn), resources: p.resources?.map((r) => ({ ...r, amount: -r.amount })) });
-  return (mine ?? '').replace(' if they accept.', '.').replace('You ask them for', 'You get').replace('ask them for', 'get');
+  return (mine ?? '').replace(' if they accept.', '.').replace('You ask them for', 'You get');
 };
 
-export interface WaitingTrade { key: string; team: TeamId; terms: string; when: string; refused?: string; /** Not sent yet: this takes it back. */ cancel?: (orders: Order[]) => Order[]; /** Sent: its number, to withdraw it. */ proposal?: number }
+/** An order's name without its terms and dates: "Offer Trade to Rome". */
+export const orderTitle = (o: Order, view: PlayerView): string => describeOrder(o, view).split(' · ')[0]!;
+
+export interface WaitingTrade { key: string; team: TeamId; title: string; terms: string; when: string; refused?: string; /** Not sent yet: this takes it back. */ cancel?: (orders: Order[]) => Order[]; /** Sent: its number, to withdraw it. */ proposal?: number }
 
 /** Offers you made that carry Gold, Food or materials and need an answer. Nothing of them is in a forecast. */
 export function waitingTrades(view: PlayerView, orders: readonly Order[], errors: readonly OrderError[]): WaitingTrade[] {
   const queued = orders.flatMap((o): WaitingTrade[] => {
     const terms = o.type === 'ProposeTreaty' ? sentOfferGold(o) : null;
-    return terms && o.type === 'ProposeTreaty' ? [{ key: `to-${o.to}`, team: o.to, terms, when: 'Sent when you end the turn.', cancel: (all) => all.filter((x) => x !== o), refused: errors.find((e) => orders[e.index] === o)?.message }] : [];
+    return terms && o.type === 'ProposeTreaty' ? [{ key: `to-${o.to}`, team: o.to, title: orderTitle(o, view), terms, when: 'Sent when you end the turn.', cancel: (all) => all.filter((x) => x !== o), refused: errors.find((e) => orders[e.index] === o)?.message }] : [];
   });
   const sent = view.diplomacy.proposals.flatMap((p): WaitingTrade[] => {
     const terms = p.from === view.team ? sentOfferGold(p) : null;
-    return terms ? [{ key: `sent-${p.id}`, team: p.to, terms, when: `Waiting for an answer until turn ${p.respond_by}.`, proposal: p.id }] : [];
+    return terms ? [{ key: `sent-${p.id}`, team: p.to, title: `${offerLabel(p)} offered to ${withThe(empireTitle(view, p.to))}`, terms, when: `Answer due by turn ${p.respond_by}.`, proposal: p.id }] : [];
   });
   return [...sent, ...queued];
 }
@@ -88,25 +91,29 @@ export function runningWith(view: PlayerView, team: TeamId): Running[] {
   };
   (view.diplomacy.gpt_deals ?? []).map((d) => ({ ...d, n: d.gold_per_turn })).forEach(deal('Gold'));
   (view.diplomacy.food_deals ?? []).map((d) => ({ ...d, n: d.food_per_turn })).forEach(deal('Food'));
-  for (const c of runningPayments(view, team)) out.push({ key: c.id, text: c.title, gain: !c.title.startsWith('You pay'), turns: c.turns - c.done, goods: true });
+  for (const c of runningPayments(view, team)) out.push({ key: c.id, text: `${sign(!c.paying)}${c.due} ${c.good} a turn for Peace`, gain: !c.paying, turns: c.turns - c.done, goods: true });
   return out;
 }
 export const turnsLeft = (n: number) => `${counted(n, 'turn')} left`;
 
-/** The next step with an empire, in one line: an answer that is due, an order of this turn, an answer you wait for, or what it would agree to. */
-export function nextStep(view: PlayerView, orders: readonly Order[], team: TeamId, pending: readonly number[], rows: ReadonlyMap<TreatyKind, TradeRow[]>): { text: string; due?: boolean } | null {
+/** The next step with an empire, in one line: an answer that is due, an order of this turn, an answer you wait for, or what it would agree to.
+ *  `onCard`: an offer between you already has its card above, so the line does not say it again. */
+export function nextStep(view: PlayerView, orders: readonly Order[], team: TeamId, pending: readonly number[], rows: ReadonlyMap<TreatyKind, TradeRow[]>, onCard = false): { text: string; due?: boolean } | null {
   const due = incomingOffers(view).find((p) => p.from === team && pending.includes(p.id)) ?? view.diplomacy.calls?.find((c) => c.ally === team && pending.includes(c.id));
-  if (due) return { text: `Needs your answer by turn ${due.respond_by}`, due: true };
+  if (due) return onCard ? null : { text: `Needs your answer by turn ${due.respond_by}`, due: true };
   const order = orders.find((o) => otherTeam(view, o) === team);
-  if (order) return { text: `This turn: ${describeOrder(order, view).split(' · ')[0]!}` };
+  if (order) return onCard ? null : { text: `This turn: ${orderTitle(order, view)}` };
   const waiting = pendingOfferReason(view, team);
-  if (waiting) return { text: waiting };
+  if (waiting) return onCard ? null : { text: waiting };
   const row = (k: TreatyKind) => rows.get(k)?.find((r) => r.team === team), willing = [...rows.keys()].filter((k) => row(k)?.status === 'willing');
   if (relationWith(view, team)?.state === 'War') return peaceStep(row('Peace'));
-  if (willing.length) return { text: `Would agree to ${willing.map(treatyLabel).join(' or ')}` };
+  if (willing.length) {
+    const gold = (k: TreatyKind) => row(k)?.gold ?? 0;
+    return { text: `Would agree to ${willing.map((k) => `${k === 'Alliance' ? 'an Alliance' : treatyLabel(k)}${gold(k) > 0 ? ` for ${thousands(gold(k))} Gold` : gold(k) < 0 ? ` and pay ${thousands(-gold(k))} Gold` : ''}`).join(', or ')}` };
+  }
   const trade = proposeAction(view, team, 'Trade');
   if (trade && !trade.blocked_reason) return { text: 'You can offer a deal' };
-  if (trade?.blocked_reason === ROAD_REQUIRED) return { text: 'No road to trade by' };
+  if (trade?.blocked_reason === ROAD_REQUIRED) return { text: 'No road for trade' };
   return row('Alliance')?.status === 'refused' ? { text: 'Refuses an Alliance' } : null;
 }
 

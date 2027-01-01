@@ -41,12 +41,12 @@ const change = (edit: (v: PlayerView) => void) => act(() => { const v = structur
 
 it('buys a material at the market, shows it as certain, and takes it back', () => {
   open(EmpireTrade);
-  click(at('trade-good-Iron')!);
+  click(at('trade-good-Coal')!);
   submit();
-  expect(orders()).toEqual([{ type: 'MarketBuy', kind: 'Iron', amount: 10 }]);
-  expect(text()).toContain(`Buying 10 Iron for ${marketPrice(view(), 'Iron', 10)!.buy} Gold`);
+  expect(orders()).toEqual([{ type: 'MarketBuy', kind: 'Coal', amount: 10 }]);
+  expect(text()).toContain(`Buying 10 Coal for ${marketPrice(view(), 'Coal', 10)!.buy} Gold`);
   click(button(/All materials/));
-  expect(document.activeElement?.textContent).toBe('Iron');
+  expect(document.activeElement?.textContent).toBe('Coal');
   expect(text(at('sure-trades'))).toContain('Arrives next turn.');
   expect(at('waiting-trades')).toBeNull();
   click(button(/^Cancel: Buying/));
@@ -70,7 +70,7 @@ it('offers a material to an empire at its price, apart from what is certain, or 
   open(EmpireTrade);
   act(() => useGame.setState({ marketDraft: { kind: 'Machines', side: 'buy' } }));
   // Rome beats the market, so its offer stands first with the filled button, and the market's is quiet.
-  const rome = at('best-offer')!, market = host.querySelector('form button[type="submit"]')!;
+  const rome = at('best-offer')!, market = at('market-order')!;
   expect(text(rome)).toMatch(/Rome asks \d+ Gold for 10 Machines.*Gold less than the market/);
   expect(rome.compareDocumentPosition(market) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect([...host.querySelectorAll('.btn.primary')].map((b) => b.getAttribute('aria-label'))).toEqual([expect.stringMatching(/^Offer Rome: buy 10 Machines/)]);
@@ -78,7 +78,7 @@ it('offers a material to an empire at its price, apart from what is certain, or 
   click(button(/^Change the terms/, rome));
   expect(state().diplomacyTakeover).toMatchObject({ mode: 'deal', team: 1, kind: 'Trade', resources: [{ resource: 'Machines', amount: -10 }] });
   click(button(/^Offer Rome/, rome));
-  expect(text(at('best-offer'))).toContain('Offer for 10 goes out when you end the turn.');
+  expect(text(at('best-offer'))).toContain('Offer Trade to Rome: sent when you end the turn.');
   expect(orders()).toMatchObject([{ type: 'ProposeTreaty', to: 1, kind: 'Trade', resources: [{ resource: 'Machines', amount: -10 }] }]);
   click(button(/All materials/));
   expect(at('sure-trades')).toBeNull();
@@ -91,7 +91,7 @@ it('leaves the market first and filled where no empire beats it', () => {
   open(EmpireTrade);
   act(() => useGame.setState({ marketDraft: { kind: 'Iron', side: 'sell' } }));
   expect(at('best-offer')).toBeNull();
-  expect(host.querySelector('form button[type="submit"]')!.className).toContain('primary');
+  expect(at('market-order')!.className).toContain('primary');
 });
 
 it('puts empires at War first and says what each would take', () => {
@@ -158,4 +158,121 @@ it('is opened from anywhere while the panel shows, and leaves the windows alone 
   act(() => useEmpirePanel.setState({ shown: false }));
   go('World market');
   expect([state().diplomacyOpen, state().diplomacyTab]).toEqual([true, 'market']);
+});
+
+it('gives no market order on Return while a better offer has the filled button, and still does on a click', () => {
+  open(EmpireTrade);
+  act(() => useGame.setState({ marketDraft: { kind: 'Machines', side: 'buy' } }));
+  expect(at('best-offer')).not.toBeNull();
+  expect(host.querySelector('form [type="submit"]')).toBeNull();
+  submit();
+  expect(orders()).toEqual([]);
+  click(at('market-order')!);
+  expect(orders()).toEqual([{ type: 'MarketBuy', kind: 'Machines', amount: 10 }]);
+});
+
+it('opens a row that names a buyer on that sale', () => {
+  open(EmpireTrade);
+  expect(text(at('trade-good-Steel'))).toMatch(/Rome pays \d+ Gold for 10/);
+  click(at('trade-good-Steel')!);
+  expect(state().marketDraft).toEqual({ kind: 'Steel', side: 'sell', amount: 10 });
+  expect(text(at('best-offer'))).toMatch(/Rome pays/);
+  expect(at('market-standing')).not.toBeNull();
+  click(button(/^Buy$/));
+  expect(at('market-standing')).toBeNull();
+});
+
+it('shows what an empire has free only while it can trade with you', () => {
+  open(EmpireDiplomacy);
+  act(() => useGame.setState({ diplomacyTeam: 1 }));
+  expect(text()).toContain('Free to sell');
+  change((v) => { v.diplomacy.relations.find((r) => r.a === 0 && r.b === 1)!.state = 'War'; });
+  expect(text()).not.toContain('Free to sell');
+});
+
+it('says once that a rival is a human player, and where its terms are set', () => {
+  open(EmpireDiplomacy, { rivalHuman: true });
+  act(() => useGame.setState({ diplomacyTeam: 1 }));
+  expect(text(at('human-rival'))).toBe('Rome is a human player. Make a deal to ask.');
+  expect(at('leader-agree')).toBeNull();
+  change((v) => { v.players[1]!.faction = 'Mongols'; });
+  expect(text(at('human-rival'))).toBe('The Mongols are a human player. Make a deal to ask.');
+  act(() => root.unmount()); root = createRoot(host);
+  open(EmpireTrade, { rivalHuman: true });
+  act(() => useGame.setState({ marketDraft: { kind: 'Iron', side: 'sell' } }));
+  expect(text(host.querySelector('[data-testid="empire-price"][data-team="1"]'))).toContain('Human player. Change the terms to make an offer.');
+});
+
+it('names the button that is there when one side uses no Gold', () => {
+  open(EmpireTrade, { faction: 'Inca' });
+  act(() => useGame.setState({ marketDraft: { kind: 'Iron', side: 'sell' } }));
+  expect(text(at('trade-empires'))).toContain('You use no Gold. Change the terms to trade goods instead.');
+  expect(button(/^Change the terms with Rome/)).toBeTruthy();
+  act(() => root.unmount()); root = createRoot(host);
+  open(EmpireTrade, { change: (s) => { s.players[1]!.faction = 'Inca'; } });
+  act(() => useGame.setState({ marketDraft: { kind: 'Iron', side: 'sell' } }));
+  expect(text(at('trade-empires'))).toContain('They use no Gold. Change the terms to trade goods instead.');
+  expect(text()).not.toContain('Customize');
+});
+
+const OFFER = { kind: 'Trade', gold_per_turn: 0, members: [0, 1], respond_by: 122 };
+it('moves an offer out of Needs your decision once it is answered, and counts an accepted trade as certain', () => {
+  const setup = (v: PlayerView) => {
+    v.diplomacy.proposals = [{ ...OFFER, id: 901, from: 1, to: 0, needs: [0], gold: 40, resources: [{ resource: 'Coal', amount: -10 }] } as never];
+    for (const accept of [true, false]) v.diplomacy.actions.push({ order: { type: 'RespondToProposal', proposal: 901, accept }, effective_turn: 121, cost: 0, blocked_reason: null } as never);
+  };
+  open(EmpireDiplomacy);
+  change(setup);
+  expect(text()).toContain('Needs your decision');
+  // The card says it, so the empire's row does not.
+  expect(text(host.querySelector('.ed-met'))).not.toContain('Needs your answer');
+  act(() => useGame.setState({ orders: [[{ type: 'RespondToProposal', proposal: 901, accept: true }]] }));
+  expect(text()).not.toContain('Needs your decision');
+  expect(text(host.querySelector('[aria-label="Your answer"]'))).toContain('Accept');
+  act(() => root.render(<Screen Body={EmpireTrade} />));
+  expect(at('answer-row')).toBeNull();
+  expect(text(at('sure-trades'))).toMatch(/Accepting the trade with Rome.*You give 10 Coal for 40 Gold\./);
+  click(button(/^Cancel: Accepting/));
+  expect(orders()).toEqual([]);
+});
+
+it('withdraws a sent offer from a small link, and takes that back', () => {
+  open(EmpireTrade);
+  change((v) => {
+    v.diplomacy.proposals = [{ ...OFFER, id: 902, from: 0, to: 1, needs: [1], gold: -60, resources: [{ resource: 'Iron', amount: 20 }] } as never];
+    v.diplomacy.actions.push({ order: { type: 'WithdrawProposal', proposal: 902 }, effective_turn: 121, cost: 0, blocked_reason: null } as never);
+  });
+  expect(text(at('waiting-trades'))).toContain('Trade offered to Rome');
+  expect(text(at('waiting-trades'))).toContain('You give 20 Iron for 60 Gold. Answer due by turn 122.');
+  click(button(/^Withdraw the offer to Rome/));
+  expect(orders()).toEqual([{ type: 'WithdrawProposal', proposal: 902 }]);
+  expect(text(at('waiting-trades'))).toContain('Withdrawn when you end the turn.');
+  click(button(/^Keep the offer to Rome/));
+  expect(orders()).toEqual([]);
+});
+
+it('opens every locked material’s reason when none can be traded', () => {
+  open(EmpireTrade, { techs: [] as never });
+  expect(host.querySelector('.ed-goods [data-good]:not([data-good="Food"])')).toBeNull();
+  expect(host.querySelector<HTMLDetailsElement>('.ed-closed')!.open).toBe(true);
+});
+
+it('never says "you" to somebody who only watches', () => {
+  const watch = (Body: typeof EmpireTrade) => {
+    open(Body);
+    change((v) => { v.diplomacy.gpt_deals = [{ from: 1, to: 0, gold_per_turn: 6, turns_left: 22 } as never]; });
+    act(() => useGame.setState({ observer: { ...state().observer, active: true } }));
+  };
+  const clean = () => expect(text()).not.toMatch(/\byou(r|rs)?\b/i);
+  watch(EmpireTrade);
+  clean();
+  act(() => useGame.setState({ marketDraft: { kind: 'Iron', side: 'sell' } }));
+  clean();
+  expect(at('market-standing')).toBeNull();
+  act(() => root.unmount()); root = createRoot(host);
+  watch(EmpireDiplomacy);
+  clean();
+  act(() => useGame.setState({ diplomacyTeam: 1 }));
+  clean();
+  expect(text()).toContain('+6 Gold a turn, 22 turns left');
 });

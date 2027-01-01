@@ -313,7 +313,7 @@ export function buildQuickTradeRows(
     const aiTarget = aiDealTargetForTerms(view, team);
 
     if (!aiTarget) {
-      return { ...row, status: 'human', reason: 'Human empire — negotiate directly.' };
+      return { ...row, status: 'human', reason: 'Human player. Make a deal to ask.' };
     }
 
     if (!canQuery) {
@@ -427,6 +427,8 @@ export interface ResourceTradeRow {
   canQuickOffer: boolean;
   canOpenDeal: boolean;
   replaces: string | null;
+  /** No price, because one of you uses no Gold: goods can still be traded. */
+  noGold?: 'you' | 'they';
 }
 
 /** Materials the viewer has some of to sell (in canonical era order). */
@@ -689,13 +691,13 @@ export function buildResourceTradeRows(
       : (replacesText(view, orders, action.order) ?? (queued ? describeReplacedTrade(queued) : endsTheirOffer(view, team)));
     const baseRow = { ...row, canOpenDeal: !view.finished, replaces };
     if (isNoGoldPlayer(view) || giftRecipient(view, team) === null) {
-      rows.push({ ...baseRow, status: 'unavailable', gold: null, gpt: null,
+      rows.push({ ...baseRow, status: 'unavailable', gold: null, gpt: null, noGold: isNoGoldPlayer(view) ? 'you' : 'they',
         reason: `${isNoGoldPlayer(view) ? 'You use' : 'They use'} no Gold. Customize to trade goods instead.` });
       continue;
     }
     const aiTarget = aiDealTargetForTerms(view, team, resources, food);
     if (!aiTarget) {
-      rows.push({ ...baseRow, status: 'human', gold: null, gpt: null, reason: 'Human empire — negotiate directly.' });
+      rows.push({ ...baseRow, status: 'human', gold: null, gpt: null, reason: 'Human player. Change the terms to make an offer.' });
       continue;
     }
     // Online the host prices only a team's first living seat.

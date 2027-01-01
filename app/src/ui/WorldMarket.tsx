@@ -121,14 +121,15 @@ export function Trade({ view, row, orders, errors, readOnly, side: side0, amount
   const why = amount === null || amount < 1 || amount > MOST_A_TURN ? `You can ${side} 1 to ${MOST_A_TURN} ${kind} a turn.`
     : side === 'sell' ? (amount > free ? `You have ${thousands(free)} ${kind} free to sell.` : null)
       : quote && (quote.cost === null || quote.cost > gold) ? `${amount} ${kind} costs ${quote.cost === null ? 'more Gold than anyone has' : `${thousands(quote.cost)} Gold`}. You have ${thousands(gold)} free.` : null;
-  return <form className="market-form" data-testid="market-form" onSubmit={(e) => {
-    e.preventDefault();
+  const send = () => {
     if (!next || why) return;
     edit((os) => setHandOrder(os, next));
     setEditing(false);
     // The amount it was opened with is ordered: next turn starts from a fresh ticket.
     if (amount0 !== undefined) useGame.getState().set({ marketDraft: { kind } });
-  }}>
+  };
+  // Return in the amount gives the order of the filled button. With a better offer above, that is not the market's.
+  return <form className="market-form" data-testid="market-form" onSubmit={(e) => { e.preventDefault(); if (!better) send(); }}>
     <div className="trade-subtabs" role="group" aria-label="Buy or sell">
       {(['buy', 'sell'] as const).map((s) => <button type="button" key={s} className={`trade-subtab${side === s ? ' on' : ''}`} aria-pressed={side === s}
         onClick={() => setSide(s)}>{s === 'buy' ? 'Buy' : 'Sell'}</button>)}
@@ -144,7 +145,7 @@ export function Trade({ view, row, orders, errors, readOnly, side: side0, amount
     {order && side !== placed && <p className="market-replaces" data-testid="market-replaces"><Amounts text={`This replaces your order to ${placed} ${order.amount} ${kind}.`} /></p>}
     {order && <Arrives side={side} />}
     <div className="market-actions">
-      <button type="submit" className={`btn${better ? '' : ' primary'}`} disabled={!next || !!why}>
+      <button type={better ? 'button' : 'submit'} className={`btn${better ? '' : ' primary'}`} onClick={better ? send : undefined} data-testid="market-order" disabled={!next || !!why}>
         <Amounts text={`${side === 'sell' ? 'Sell' : 'Buy'} ${next ? `${amount} ` : ''}${kind}${next && price !== null ? ` for ${thousands(price)} Gold` : ''}`} />
       </button>
       {order && <button type="button" className="btn quiet" onClick={() => setEditing(false)}>Keep the old order</button>}

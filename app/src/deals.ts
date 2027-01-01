@@ -353,13 +353,13 @@ export function incomingOfferHeadline(empire: string, p: Pick<PeaceProposal, 'go
   return `${who} ${offer} ${what}`;
 }
 
-/** A sent offer's Gold/GPT/resource line ("You pay 40 Gold if they accept."), or null without extra terms. */
+/** A sent offer's Gold/GPT/resource line ("You pay 40 Gold if they accept.", "You give 20 Iron for 60 Gold."), or null without extra terms. */
 export function sentOfferGold(p: Pick<PeaceProposal, 'gold' | 'gold_per_turn' | 'food_per_turn' | 'resources'>): string | null {
   const g = p.gold ?? 0, gpt = p.gold_per_turn ?? 0;
   const res = p.resources ?? [];
   const pays = formatTerms(Math.max(0, g), Math.max(0, gpt), p.food_per_turn ?? 0, res.filter((r) => r.amount > 0));
   const asks = formatTerms(Math.max(0, -g), Math.max(0, -gpt), -(p.food_per_turn ?? 0), res.filter((r) => r.amount < 0).map((r) => ({ resource: r.resource, amount: -r.amount })));
-  if (pays && asks) return `You pay ${pays} and ask them for ${asks} if they accept.`;
+  if (pays && asks) return `You give ${pays} for ${asks}.`;
   if (pays) return `You pay ${pays} if they accept.`;
   if (asks) return `You ask them for ${asks}.`;
   return null;

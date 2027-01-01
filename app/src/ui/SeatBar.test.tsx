@@ -13,6 +13,7 @@ import { wildState } from '../test/goalActionsFixture';
 import { empireTitle } from '../empires';
 import { withThe } from '../resources';
 import { teamName } from '../diplomacy';
+import { useEmpirePanel } from '../map/empirePanelShown';
 
 let root: Root;
 let host: HTMLDivElement;
@@ -78,6 +79,13 @@ it('the incoming-offer primary action and End Turn review open the offer', () =>
   act(() => useGame.setState({ views: [view], selection: { kind: 'unit', id: 0 } }));
   expect(host.querySelector('.cta-label')?.textContent).toBe('Answer offer');
   expect(host.querySelector('.cta-sub')?.textContent).toContain(`${teamName(view, 1)}\u00a0· by\u00a0turn\u00a0${view.turn + 2}`);
+  // On that empire's page in the Empire view's panel, its own Answer is the filled button.
+  const stepped = () => host.querySelector('.cta')!.classList.contains('stepped');
+  act(() => { useEmpirePanel.setState({ shown: true, section: 'Diplomacy' }); useGame.setState({ diplomacyTeam: null }); });
+  expect(stepped()).toBe(false);
+  act(() => useGame.setState({ diplomacyTeam: 1 }));
+  expect(stepped()).toBe(true);
+  act(() => { useEmpirePanel.setState({ shown: false, section: 'Overview' }); useGame.setState({ diplomacyTeam: null }); });
   act(() => host.querySelector<HTMLButtonElement>('.cta')!.click());
   expect(useGame.getState()).toMatchObject({ diplomacyTakeover: { mode: 'offer', id: 30 }, ready: [false] });
   act(() => { useGame.setState({ diplomacyTakeover: null }); readyAndPass(); });

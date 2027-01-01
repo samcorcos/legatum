@@ -36,7 +36,7 @@ for (const size of SIZES) test.describe(`the Empire view's Trade and Diplomacy $
     await page.getByRole('button', { name: /^Offer Rome/ }).click();
     await page.getByRole('button', { name: 'All materials' }).click();
     await page.getByTestId('trade-good-Steel').click();
-    await page.locator('.ed form button[type="submit"]').click();
+    await page.getByTestId('market-order').click();
     await page.getByRole('button', { name: 'All materials' }).click();
     await expect(page.getByTestId('sure-trades')).toContainText('Steel');
     await expect(page.getByTestId('waiting-trades')).toContainText('Rome');

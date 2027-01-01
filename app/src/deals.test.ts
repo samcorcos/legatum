@@ -77,8 +77,7 @@ it('describes both sides of queued shipments and recurring payments', () => {
   const line = describeOrder({ type: 'ProposeTreaty', to: 1, kind: 'Trade', food_per_turn: -3,
     gold_per_turn: 4, resources: [{ resource: 'Iron', amount: 1 }] }, v);
   expect(line).toContain('4 Gold a turn for 30 turns');
-  expect(line).toContain('1 Iron and 4 Gold a turn for 30 turns');
-  expect(line).toContain('ask them for 3 Food a turn for 30 turns');
+  expect(line).toContain('You give 1 Iron and 4 Gold a turn for 30 turns for 3 Food a turn for 30 turns.');
 });
 
 describe('deal Gold', () => {

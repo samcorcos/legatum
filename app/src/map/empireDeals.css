@@ -1,13 +1,17 @@
 /* The Trade and Diplomacy sections of the Empire view's side panel (EmpireTrade.tsx, EmpireDiplomacy.tsx): 320 px inside. */
 .ed { font-variant-numeric: lining-nums; }
-.ed > section, .ed > details, .ed > .market-form, .ed > .ed-goods { margin-top: 12px; }
+.ed > section, .ed > .market-form, .ed > .ed-goods { margin-top: 12px; }
+.ed > details { margin-top: 6px; }
+.ed > details + details { margin-top: 0; }
+/* While the turn button is the filled one, nothing in these sections is. */
+.game:has(.turn-action-dock .cta:is(.todo, .ready):not(.stepped, .cta-call, :disabled)) .ed .btn.primary { color: var(--btn-ink); background: var(--btn-bg); border-color: var(--btn-border); box-shadow: none; clip-path: none; filter: none; }
 .ed > :first-child { margin-top: 0; }
 .ed h4, .diplomacy-panel.ed h4 { margin: 0 0 6px; font: 700 14px/1.25 var(--display); }
 .ed .good { color: var(--good); }
 .ed .bad { color: var(--bad); }
 .ed .strong { color: var(--ink); font-weight: 600; }
 .ed button.link { min-height: 24px; white-space: nowrap; }
-.ed-gold { display: flex; justify-content: space-between; gap: 10px; white-space: nowrap; margin: 0 0 4px !important; }
+.ed-gold { margin: 0 0 4px !important; }
 .ed-goods { width: 100%; border-collapse: collapse; font-variant-numeric: lining-nums tabular-nums; }
 .ed-goods :is(td, thead th) { padding: 0 0 0 8px; text-align: right; white-space: nowrap; }
 .ed-goods thead th { padding-bottom: 2px; font: 500 11px var(--sans); color: var(--ink-2); vertical-align: bottom; }
@@ -43,6 +47,9 @@
 .ed-list > li > span:first-child { flex: 1; min-width: 0; }
 .ed-list small { display: block; font-size: 12px; line-height: 1.35; color: var(--ink-2); }
 .ed-list span > .empire-mark ~ small { padding-left: 27px; }
+.ed-list > .ed-offer { display: block; }
+.ed-offer-top { display: flex; align-items: center; gap: 8px; }
+.ed-offer-top > .link { margin-left: auto; }
 .ed-list small.good { color: var(--good); }
 .ed-list small.bad, .ed-list .refused small { color: var(--bad); }
 .ed-list .empire-mark { vertical-align: middle; margin-right: 6px; }
@@ -78,7 +85,8 @@
 .ed .market-actions .btn { min-height: 34px; }
 .ed .market-standing { padding-top: 10px; margin-top: 12px; font-size: 13px; }
 .ed .answer-row { gap: 14px; padding: 8px; }
-.ed .diplo-inbox-section > * + .answer-row, .ed .diplo-inbox-section + * { margin-top: 8px; }
+.ed .diplo-inbox-section { gap: 0; }
+.ed .diplo-inbox-section > .answer-row + .answer-row, .ed .diplo-inbox-section + * { margin-top: 8px; }
 .diplomacy-panel.ed .answer-row h4 { font-size: 15px; }
 .ed .sent-top > .pf-roundel, .ed .sent-top > .te { display: none; }
 .ed .leader-agree-list { grid-template-columns: max-content minmax(0, 1fr); gap: 6px 10px; }
