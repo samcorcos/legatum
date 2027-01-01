@@ -199,9 +199,9 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
   const bounty = captureBounty(view, city), bountyPays = bountyUnit(view, city);
   const col = playerInk(city.owner);
   const d = city.detail;
-  const ledger = useMemo(() => (d ? goldLedger(view, orders, errors) : { total: 0, sales: 0 }), [d, view, orders, errors]);
-  // This turn's sale may not repeat, so a forecast for later leaves it out and says so.
-  const beforeSales = ledger.sales > 0 ? ' before market sales' : '';
+  const ledger = useMemo(() => (d ? goldLedger(view, orders, errors) : { total: 0, sales: 0, purchases: 0 }), [d, view, orders, errors]);
+  // This turn's trades may not repeat, so a forecast for later leaves them out and says so.
+  const beforeTrades = ledger.sales > 0 || ledger.purchases > 0 ? ' before market trades' : '';
   const purchases = useMemo(() => purchasePreviews(client, city, view, orders, errors), [client, city, view, orders, errors]);
   // A refused build shows under Now producing, where the pick was made; other refusals stay at the foot.
   const productionErrs = errorsWhere(orders, errors, (o: Order) => isProductionOrder(o, city.id));
@@ -797,7 +797,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
     // G53: every build card shows its ongoing cost. Gold/turn after sits in the tooltip, not the
     // card, to keep the card's fixed set of rows from growing per item (legatum-ui: must fit at
     // 1000x600).
-    const upkeepLine = !noGold && o.upkeep ? `${upkeepText(o.upkeep)}. Gold/turn${beforeSales} ${signed(view.economy.gold_per_turn.total)} → ${signed(o.upkeep.gold_per_turn_after)} after building.` : null;
+    const upkeepLine = !noGold && o.upkeep ? `${upkeepText(o.upkeep)}. Gold/turn${beforeTrades} ${signed(view.economy.gold_per_turn.total)} → ${signed(o.upkeep.gold_per_turn_after)} after building.` : null;
     // A tile-chosen build (Yam Relay Station, world wonders) opens the map placement picker; terrain improvements auto-pick.
     const unplaced = !!site && !siteChosen(o);
     const placingHere = !!site && placing(site.building);
@@ -906,7 +906,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
         {' '}{costLine}</span>
         {(materialCost || (o.item.kind === 'Unit' && classWord(o.item.unit))) && <span className="prod-unit-facts">{o.item.kind === 'Unit' && <ClassLabel kind={o.item.unit} />}{materialCost}</span>}
         {rowLine && <span className="prod-effect"><Amounts text={rowLine} /></span>}
-        {o.item.kind === 'Unit' && ((!noGold && o.upkeep) || (o.consumes_population && o.item.unit !== 'Settler')) && <span className={`prod-upkeep ${!noGold && o.upkeep ? o.upkeep.free ? 'free' : 'paid' : 'none'}`}>{!noGold && o.upkeep && <Amounts text={upkeepText(o.upkeep)} />}{o.consumes_population && o.item.unit !== 'Settler' && <span className="prod-upkeep-after" data-testid="conscription-pop-cost">{noGold || !o.upkeep ? '−1 pop' : ' · −1 pop'}</span>}{!noGold && o.upkeep && o.upkeep.gold_per_turn_after < 0 && <span className="prod-upkeep-after" title="Your total Gold/turn once this unit exists"> → <Amounts text={`${signed(o.upkeep.gold_per_turn_after)} Gold/turn${beforeSales}`} /></span>}</span>}
+        {o.item.kind === 'Unit' && ((!noGold && o.upkeep) || (o.consumes_population && o.item.unit !== 'Settler')) && <span className={`prod-upkeep ${!noGold && o.upkeep ? o.upkeep.free ? 'free' : 'paid' : 'none'}`}>{!noGold && o.upkeep && <Amounts text={upkeepText(o.upkeep)} />}{o.consumes_population && o.item.unit !== 'Settler' && <span className="prod-upkeep-after" data-testid="conscription-pop-cost">{noGold || !o.upkeep ? '−1 pop' : ' · −1 pop'}</span>}{!noGold && o.upkeep && o.upkeep.gold_per_turn_after < 0 && <span className="prod-upkeep-after" title="Your total Gold/turn once this unit exists"> → <Amounts text={`${signed(o.upkeep.gold_per_turn_after)} Gold/turn${beforeTrades}`} /></span>}</span>}
         {repair && <span className="prod-upkeep none">Repair · half cost</span>}
         </span>
         <span className={`prod-go${!touch && flash?.key === key && flash.city === city.id && !flash.label.startsWith('Queued') ? ' refused' : ''}`} title={chosen ? 'Chosen: it starts when the turn ends' : undefined}>{!touch && flash?.key === key && flash.city === city.id ? <>{flash.label.startsWith('Queued') && <><Icon name="ui-check" size={11} className="ui-mark" /> </>}{flash.label}</> : placingHere ? 'Cancel' : resourceBlocked ? headOnly ? 'Blocked' : 'Queue →' : chosen && !terrainAuto ? active ? 'Chosen' : 'Queued' : tombStopped ? 'Queue' : repair ? 'Repair →' : asked ? <>Build{askLeads && !touch && <Kbd>Return</Kbd>}</> : 'Build →'}</span>

@@ -1052,12 +1052,16 @@ pub enum Event {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         food: Option<FoodReward>,
     },
-    /// An empire's purchase at the world market (`Order::MarketBuy`). Private to its team.
+    /// An empire's purchase at the world market, by hand or by its standing rule. Private to its
+    /// team; every empire reads the amounts in `market::MarketView::news`.
     MarketBought {
         player: PlayerId,
         kind: crate::industry::SupplyKind,
         amount: i32,
         gold: i32,
+        /// Bought by the standing rule (`Order::SetStandingBuy`).
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        standing: bool,
     },
     /// An empire's sale at the world market, by hand and by its standing rule together. Private to
     /// its team.

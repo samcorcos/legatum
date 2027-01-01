@@ -334,7 +334,7 @@ fn shortage<R: Reason>(
             return text(&row.coming, &row.hint);
         }
         let deposits = resources::deposits(state, p);
-        let forecast = StockPlan::of(state, p, &deposits, None).forecast();
+        let forecast = StockPlan::of(state, p, &deposits, None, None).forecast();
         let row = &forecast[&kind];
         text(
             &row.coming,
@@ -815,20 +815,22 @@ pub struct PlanPayment {
 /// What the world market takes of a material: `by_hand` this turn, and every turn what is free
 /// `above` an amount.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct PlanSale {
+pub struct PlanTrade {
     pub kind: SupplyKind,
-    /// The market's `q` now (`market::traded`). Only these sales move it here.
+    /// The market's `q` now (`market::traded`). Only this empire's trades move it here.
     pub q: i64,
+    /// Sold by hand this turn.
     #[serde(default)]
     pub by_hand: i32,
+    /// `Player::sell_above`.
     #[serde(default)]
     pub above: Option<i32>,
+    /// `Player::buy_rules`.
+    #[serde(default)]
+    pub buy: Option<crate::market::BuyRule>,
     /// What open offers promise: never sold.
     #[serde(default)]
     pub promised: i32,
-    /// Buying the material pauses its rule this turn.
-    #[serde(default)]
-    pub paused: bool,
 }
 
 /// What the stockpiles hold now and everything that will move them, as things stand
@@ -842,7 +844,7 @@ pub struct StockPlan {
     /// What the next build in each city's queue costs: works leave it alone. Not a city with `next`:
     /// its queue moves up this turn.
     pub saved: Stock,
-    /// Bought at the world market this turn: it arrives after the works have run.
+    /// Bought by hand at the world market this turn: it arrives after the works have run.
     #[serde(default)]
     pub arriving: Stock,
     /// What deposits and Peace payments bring this turn.
@@ -850,7 +852,10 @@ pub struct StockPlan {
     pub mines: Vec<PlanMine>,
     pub payments: Vec<PlanPayment>,
     pub cities: Vec<WorksCity>,
-    pub sales: Vec<PlanSale>,
+    pub trades: Vec<PlanTrade>,
+    /// What standing purchases can spend. None when the empire has none.
+    #[serde(default)]
+    pub gold: Option<crate::market::GoldPlan>,
 }
 
 /// One material in a [`StockPlan::forecast`].
@@ -877,6 +882,7 @@ impl StockPlan {
         p: PlayerId,
         deposits: &[Deposit],
         roads: Option<&crate::rules::cities::RoadFlows>,
+        gold: Option<crate::market::GoldPlan>,
     ) -> Self {
         let cities = plan_cities(state, p, roads);
         let starts = |id| cities.iter().any(|c| c.id == id && !c.next.is_empty());
@@ -911,16 +917,23 @@ impl StockPlan {
                 })
                 .collect(),
             cities,
-            sales: (player.sell_above.iter())
-                .map(|(&kind, &above)| PlanSale {
+            trades: (SupplyKind::ALL.into_iter())
+                .map(|kind| PlanTrade {
                     kind,
                     q: crate::market::traded(state, kind),
                     by_hand: 0,
-                    above: Some(above),
+                    above: player.sell_above.get(&kind).copied(),
+                    buy: player.buy_rules.get(&kind).copied(),
                     promised: crate::diplomacy::promised(state, p, kind),
-                    paused: false,
                 })
+                .filter(|trade| trade.above.is_some() || trade.buy.is_some())
                 .collect(),
+            gold: gold.or_else(|| {
+                (!player.buy_rules.is_empty()).then(|| {
+                    let income = crate::economy::player_income(state, p).gold.total;
+                    crate::market::GoldPlan::of(state, p, income)
+                })
+            }),
         }
     }
 
@@ -948,21 +961,41 @@ impl StockPlan {
         std::array::from_fn(|i| stock[i] - taken_from((owed[i] - mined[i]).max(0), stock[i]))
     }
 
-    /// Sell what the market takes on `turn`.
-    fn sell(&self, stock: &mut Amounts, prices: &mut [i64], turn: i32) {
+    /// The market on `turn`, as `market::trade` has it: what is sold leaves `stock`, and what is
+    /// bought is returned, because it arrives after the works have run.
+    fn trade(&self, stock: &mut Amounts, prices: &mut [i64], gold: &mut i32, turn: i32) -> Amounts {
+        use crate::market;
         let free = self.free(stock, turn);
-        for (sale, q) in self.sales.iter().zip(prices) {
-            let i = sale.kind as usize;
-            let by_hand = if turn == 1 { sale.by_hand } else { 0 };
-            let above = sale.above.filter(|_| turn > 1 || !sale.paused);
-            let offered = above.map_or(0, |above| free[i] - sale.promised - by_hand - above);
-            let sold = by_hand + crate::market::standing_sale(sale.kind, *q, by_hand, offered);
-            stock[i] -= sold;
-            *q -= i64::from(sold);
-            if turn == 1 {
-                *q += i64::from(self.arriving.get(&sale.kind).copied().unwrap_or(0));
-            }
+        let mut spare = 0;
+        if let Some(plan) = &self.gold {
+            spare = plan.spare(*gold);
+            *gold = gold.saturating_add(plan.income);
         }
+        let mut bought = Amounts::default();
+        if turn == 1 {
+            bought = amounts(&self.arriving);
+        }
+        for (trade, q) in self.trades.iter().zip(prices) {
+            let (kind, i) = (trade.kind, trade.kind as usize);
+            let by_hand = if turn == 1 { trade.by_hand } else { 0 };
+            let buying = bought[i] > 0;
+            let left = (free[i] - trade.promised).max(0) - by_hand;
+            let offered = (trade.above.filter(|_| !buying))
+                .map_or(0, |above| left - market::kept(above, trade.buy));
+            let sold = by_hand + market::standing_sale(kind, *q, by_hand, offered);
+            stock[i] -= sold;
+            *gold = gold.saturating_add(market::sell_total(kind, *q, sold));
+            if let Some(rule) = trade.buy.filter(|_| !buying && by_hand == 0) {
+                let missing = (rule.keep - left).min(crate::validation::MAX_STORED - stock[i]);
+                let (amount, cost) =
+                    market::standing_purchase(kind, *q, missing, rule.price, spare);
+                bought[i] = amount;
+                spare -= cost;
+                *gold -= cost;
+            }
+            *q += i64::from(bought[i] - sold);
+        }
+        bought
     }
 
     /// Each city that finishes a build, or has none, starts the next one it can pay for, as
@@ -1004,11 +1037,12 @@ impl StockPlan {
     }
 
     /// This turn's income, the works, and the next [`OUTLOOK_TURNS`] turns: deposits run out, the market
-    /// takes what a rule sells, and works stop when they run short. A Peace payment ends with its
+    /// takes what a rule sells and brings what one buys, and works stop when they run short. A Peace payment ends with its
     /// agreement, takes no more than there is, and is set aside the turn before it falls due, as [`free`]
     /// has it. One coming in counts at this turn's amount: what its payer has is private.
     pub fn forecast(&self) -> BTreeMap<SupplyKind, StockForecast> {
-        let mut prices: Vec<i64> = self.sales.iter().map(|sale| sale.q).collect();
+        let mut prices: Vec<i64> = self.trades.iter().map(|trade| trade.q).collect();
+        let mut gold = self.gold.as_ref().map_or(0, |plan| plan.start);
         let mut stock = amounts(&self.loose);
         let now = self.free(&stock, 1);
         let mut rows = self.rows.clone();
@@ -1018,7 +1052,7 @@ impl StockPlan {
         let mut views = Default::default();
         let mut works = Works::new(&[], Amounts::default(), self.faction);
         for turn in 1..=OUTLOOK_TURNS as i32 {
-            self.sell(&mut stock, &mut prices, turn);
+            let bought = self.trade(&mut stock, &mut prices, &mut gold, turn);
             if turn == 1 {
                 works = self.start_queued(&mut stock);
             }
@@ -1027,9 +1061,6 @@ impl StockPlan {
                     stock[*kind as usize] += row.total;
                 }
                 views = works.run_now(&mut stock, &mut rows);
-                for (&kind, &amount) in &self.arriving {
-                    stock[kind as usize] += amount;
-                }
                 views
             } else {
                 let (mined, owed) = (self.mined(turn), self.owed(turn));
@@ -1042,6 +1073,9 @@ impl StockPlan {
                 }
                 works.run(&mut stock)
             };
+            for (held, bought) in stock.iter_mut().zip(bought) {
+                *held += bought;
+            }
             for (made, view) in MADE.into_iter().zip(ran) {
                 for cost in industry::recipe(made).uses {
                     total[cost.kind as usize] += cost.amount * view.running;
@@ -1082,7 +1116,7 @@ impl StockPlan {
 
 /// What each stockpile gains or loses at the end of this turn as things stand, with the reasons.
 pub fn income(state: &GameState, p: PlayerId) -> BTreeMap<SupplyKind, Breakdown> {
-    let forecast = StockPlan::of(state, p, &resources::deposits(state, p), None).forecast();
+    let forecast = StockPlan::of(state, p, &resources::deposits(state, p), None, None).forecast();
     (forecast.into_iter())
         .map(|(kind, row)| (kind, row.income))
         .filter(|(_, income)| !income.parts.is_empty())
@@ -1314,20 +1348,21 @@ fn is_zero(n: &i32) -> bool {
 
 /// [`plan_and_views`], without the plan.
 pub fn views(state: &GameState, p: PlayerId) -> Vec<StockpileView> {
-    plan_and_views(state, p, None).1
+    plan_and_views(state, p, None, None).1
 }
 
 /// Every raw resource, then (with Industry) every good, in `SupplyKind` order, and the plan their
-/// forecasts come from.
+/// forecasts come from. `gold` is its Gold, if the caller has it.
 pub(crate) fn plan_and_views(
     state: &GameState,
     p: PlayerId,
     roads: Option<&crate::rules::cities::RoadFlows>,
+    gold: Option<crate::market::GoldPlan>,
 ) -> (StockPlan, Vec<StockpileView>) {
     let rules = state.setup.rule_experiments;
     let player = state.player(p);
     let deposits = resources::deposits(state, p);
-    let plan = StockPlan::of(state, p, &deposits, roads);
+    let plan = StockPlan::of(state, p, &deposits, roads, gold);
     let mut forecast = plan.forecast();
     let views = Resource::STRATEGIC
         .into_iter()

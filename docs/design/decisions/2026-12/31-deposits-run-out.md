@@ -1,6 +1,6 @@
 # 2026-12-31: Deposits run out, and nothing is endless
 
-Follows [resources cost once](31-resources-cost-once.md). The first part, deposits that run out, shipped with this file. The second, works that use materials, followed: see the last section. The trading screen and the technology dates are agreed and not built yet (#4768).
+Follows [resources cost once](31-resources-cost-once.md). The first part, deposits that run out, shipped with this file. The second, works that use materials, followed, and then [the trading screen](31-trading-screen.md). The technology dates are agreed and not built yet (#4768).
 
 **Decided by the maintainer:**
 

@@ -1678,7 +1678,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
     case 'CityBought': case 'CapitalFell':
       return buyCityLine(e, ctx, mine);
     case 'MarketBought':
-      return line('economy', `${who(ctx, e.player)} bought ${e.amount} ${e.kind} for ${e.gold} Gold`, { players: [e.player] });
+      return line('economy', `${e.standing ? `${possessive(ctx, e.player)} every-turn purchase` : who(ctx, e.player)} bought ${e.amount} ${e.kind} for ${e.gold} Gold`, { players: [e.player] });
     case 'MarketSold': {
       const standing = e.standing ?? 0;
       const seller = standing === e.amount ? `${possessive(ctx, e.player)} every-turn sale` : who(ctx, e.player);

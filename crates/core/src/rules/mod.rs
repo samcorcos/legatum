@@ -487,7 +487,7 @@ pub fn resolve_turn_with_upkeep(
         &evacuated,
         &mut events,
     );
-    let sales = crate::market::take_sales(state, &mut s, &orders, &mut events);
+    let sales = crate::market::trade(state, &mut s, &orders, &mut events);
     // 3-4. Movement rounds with combat (held shots at fallen cities fire at whoever enters).
     let initial_public_dirty = s.turn == 1
         || orders.values().any(|os| {

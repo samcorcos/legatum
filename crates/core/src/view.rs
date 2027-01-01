@@ -3495,7 +3495,9 @@ fn build_player_view(
     let (stock_plan, stockpiles) = if lightweight {
         (None, Vec::new())
     } else {
-        let (plan, views) = crate::stockpile::plan_and_views(state, me, Some(&roads));
+        // The app needs it for a rule the player is about to set.
+        let gold = full.then(|| crate::market::GoldPlan::of(state, me, gold_per_turn));
+        let (plan, views) = crate::stockpile::plan_and_views(state, me, Some(&roads), gold);
         (full.then(|| Box::new(plan)), views)
     };
     let mut own_city_count: usize = 0;

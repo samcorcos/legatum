@@ -715,8 +715,9 @@ impl Planner<'_> {
 #[test]
 fn no_gold_per_turn_for_a_seller_that_gives_no_credit() {
     let (mut v, _) = buyer();
-    // A good price: over time the seller counts 70% of what we pay.
-    v.market.iter_mut().for_each(|m| m.q += 80);
+    // A cheap material: over time the seller counts 70% of what we pay, which at a higher price is
+    // less than the market pays it.
+    v.market.iter_mut().for_each(|m| m.q -= 280);
     let price = normal(&v).likely_ask(SupplyKind::Iron, LOT);
     // Too poor to pay at once.
     let mut poor = v.clone();

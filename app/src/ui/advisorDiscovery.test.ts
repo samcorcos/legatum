@@ -14,7 +14,7 @@ import { FixtureClient } from '../test/fixtureEngine';
 import { advisorSuggestion, useAdvisor, type AdvisorContext } from './advisorModel';
 import { DISCOVERY_IDS, discoveriesUsed, discoverySuggestion } from './advisorDiscovery';
 import { distance, hexAt, hexEq, neighbors, tileIndex } from '../hex';
-import type { Order, ProductionItem, SupplyKind } from '../types';
+import type { MarketView, Order, ProductionItem, SupplyKind } from '../types';
 import { treeTechs } from '../data';
 import { ARCHER_WITHOUT_STEEL, CAVALRY_TO_ROBOTS, stockRow } from '../test/stockFixture';
 
@@ -381,6 +381,38 @@ describe('feature discovery', () => {
     other.detail!.options = [{ ...option, resource_blocker: 'Needs 10 Steel: you have 4.' }];
     view.cities.push(other);
     expect(discoverySuggestion(ctx, seen, [], {})?.title).toBe('You need more Steel');
+  });
+
+  it('teaches the rule that keeps a stock once a works is short again of what you bought', async () => {
+    const { ctx, view } = await fixture();
+    const others = [...seen, ...DISCOVERY_IDS.filter((id) => id !== 'keepStock')];
+    view.stockpiles = [stockRow('Coal', 0), stockRow('Steel', 0, { works: { standing: 1, running: 0, waits_for: 'Coal' } })];
+    const coal: MarketView = { kind: 'Coal', q: 0, buy_price: 690, sell_price: 510, can_sell: 0 };
+    const bought = { turn: view.turn - 6, from: 690, to: 700, trades: [[view.me, 10]] as [number, number][] };
+    view.market = [coal];
+    expect(discoverySuggestion(ctx, others, [], {})).toBeNull();
+    view.market = [{ ...coal, news: [bought] }];
+    expect(discoverySuggestion(ctx, others, [], {})).toMatchObject({ id: 'keepStock', title: 'Keep Coal in stock', current: 0, steps: [{ target: { name: 'stockpile', value: 'Coal' } }, { target: { name: 'marketBuy', value: 'Coal' } }] });
+    // A rule set this turn is enough.
+    expect(discoverySuggestion({ ...ctx, orders: [{ type: 'SetStandingBuy', kind: 'Coal', rule: { keep: 50, price: 8 } }] }, others, [], {})).toBeNull();
+    view.market = [{ ...coal, news: [bought], standing_buy: { keep: 50, price: 2 } }];
+    expect(discoverySuggestion(ctx, others, [], {})).toBeNull();
+    expect(discoveriesUsed([{ type: 'SetStandingBuy', kind: 'Coal', rule: { keep: 50, price: 8 } }])).toEqual(['keepStock']);
+  });
+
+  it('explains a price the first time another empire moves it', async () => {
+    const { ctx, view } = await fixture();
+    const others = [...seen, ...DISCOVERY_IDS.filter((id) => id !== 'marketNews')];
+    view.stockpiles = [stockRow('Iron', 0)];
+    const rival = view.players.find((p) => p.id !== view.me)!.id;
+    const show = (to: number, who: number | null, amount: number, turn = view.turn - 1) => {
+      view.market = [{ kind: 'Iron', q: 0, buy_price: to, sell_price: 340, can_sell: 0, news: [{ turn, from: 460, to, trades: [[who, amount]] }] }];
+      return discoverySuggestion(ctx, others, [], {});
+    };
+    expect(show(507, rival, 50)).toMatchObject({ id: 'marketNews', title: 'Why Iron got dearer', why: expect.stringMatching(/ bought 50 Iron\. Buying raises prices and selling lowers them\.$/), steps: [{ target: { name: 'diplomacy' } }] });
+    expect(show(417, rival, -50)?.title).toBe('Why Iron got cheaper');
+    // A small move, your own trade, an empire you have not met, or old news.
+    for (const quiet of [show(470, rival, 10), show(507, view.me, 50), show(507, null, 50), show(507, rival, 50, view.turn - 2)]) expect(quiet).toBeNull();
   });
 
   it('teaches selling what lies unused, once, and never what a build waits for', async () => {

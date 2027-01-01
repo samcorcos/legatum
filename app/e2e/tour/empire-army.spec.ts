@@ -42,7 +42,7 @@ for (const size of SIZES) test.describe(`the Empire view's Army ${size.name}`, (
     await expect(row).toContainText('Walks out automatically');
     await expect(row).not.toContainText(/Sleep|Skip|Fortify/);
     await expect(page.locator('.ea-rest')).toContainText('1 must leave closed land.');
-    await expect(page.locator('.ea-rest button')).toHaveCount(0);
+    await expect(page.locator('.ea-do')).toHaveCount(0);
     await expect(page.locator('.unit-panel')).toHaveCount(0);
     await shot(page, size, 'empire-withdrawal');
     await row.click();
@@ -122,9 +122,12 @@ for (const size of SIZES) test.describe(`the Empire view's Army ${size.name}`, (
       for (const u of v.units) if (u.owner === v.me) Object.assign(u, { standing_order: null, needs_orders: true, goto: null, automation: null });
     });
     const state = () => page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return { orders: s.orders[s.seat]!.length, errors: s.errors[s.seat]! }; });
-    const buttons = page.locator('.ea-rest:not(.done) .btn'), undo = page.locator('.ea-rest.done .btn');
+    const buttons = page.locator('.ea-do'), undo = page.locator('.ea-undo');
     await expect(buttons.first()).toBeVisible();
     await shot(page, size, 'empire-army-20-wait');
+    // Whole types on the screen, with all their lines (#5128).
+    const fit = () => page.evaluate(() => { const top = document.querySelector('.ea-table thead th')!.getBoundingClientRect().bottom - 1, end = document.querySelector('.ep-body')!.getBoundingClientRect().bottom + 1; return [...document.querySelectorAll('.ea-table tbody')].map((t) => t.getBoundingClientRect()).filter((r) => r.top >= top && r.bottom <= end).length; });
+    expect(await fit()).toBeGreaterThanOrEqual(7);
     const clicks = await buttons.count();
     for (let left = clicks - 1; left >= 0; left--) { await buttons.first().click(); await expect(buttons).toHaveCount(left); }
     const { orders, errors } = await state();
@@ -140,6 +143,7 @@ for (const size of SIZES) test.describe(`the Empire view's Army ${size.name}`, (
     expect(orders + near + leaving + blocked).toBe(20);
     await page.mouse.move(300, size.height - 4);
     await shot(page, size, 'empire-army-20-rest');
+    expect(await fit()).toBeGreaterThanOrEqual(7);
     expect(await page.locator('.ep-body').evaluate((b) => b.scrollWidth - b.clientWidth)).toBe(0);
     for (let left = clicks - 1; left >= 0; left--) { await undo.first().click(); await expect(undo).toHaveCount(left); }
     expect((await state()).orders).toBe(0);
