@@ -330,6 +330,32 @@ describe('through real turns', () => {
     return { client, deed, slot: { chapter: 3, route: 1 } };
   };
 
+  it('cancelling the Grand Canal restores the build it replaced and keeps later queue edits (#5095)', () => {
+    const client = canalGame(), v = client.view(0), slot = { chapter: 3, route: 1 };
+    const id = at(v, slot).cities!.find((c) => !c.blocker && c.wonders?.length)!.city;
+    const mine = edit([], v, id, [scout]), begun = beginIn(mine, v, slot, id);
+    const city = cityAfterMission(v, v.cities.find((c) => c.id === id)!, begun);
+    const canal = city.detail!.options.find((o) => o.item.kind === 'Wonder' && o.item.building === 'GrandCanal')!.item;
+    const ordered = build(begun, v, id, canal);
+    expect(queueOf(v, id, ordered)).toEqual([canal]);
+    expect(withoutMission(ordered, v, slot)).toEqual(mine);
+    const edited = edit(ordered, v, id, [canal, scout]);
+    expect(queueOf(v, id, withoutMission(JSON.parse(JSON.stringify(edited)), v, slot))).toEqual([scout, scout]);
+  });
+
+  it('taking back a mission leaves earlier purchases in order and gives each Scout the same unit number (#5125)', () => {
+    const { client, slot } = both('Egypt'), { client: twin } = both('Egypt'), v = client.view(0);
+    const buys = toggleBuy(toggleBuy([], 28, scout), 1, scout);
+    const before = beginIn(edit(buys, v, 31, [scout]), v, { chapter: 4, route: 2 }, 31);
+    const begun = beginIn(before, v, slot, 28);
+    expect(client.validate(0, begun)).toEqual([]);
+    const after = withoutMission(begun, v, slot);
+    client.endTurn({ 0: before });
+    twin.endTurn({ 0: after });
+    expect(twin.view(0).units).toEqual(client.view(0).units);
+    expect(after).toEqual(before);
+  });
+
   let stops = 0, landmarks = 0, pairs = 0, reordered = 0;
   it.each([['Mongols', 1], ['Mongols', 2], ['Mongols', 3], ['Mongols', 4], ['Egypt', 5], ['Egypt', 6], ['Russia', 7], ['Russia', 8]] as const)('begin, move, stop, edit and undo in any sequence: “Keep going” gives back the same orders and the same queues (%s, walk %i)', (faction, seed) => {
     let n = seed * 7919;
