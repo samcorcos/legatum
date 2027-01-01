@@ -79,6 +79,7 @@ export function FactionPicker({
   }, [signingUp]);
   const titleId = useId();
   const sheetId = useId();
+  const standardId = useId();
   const tiles = useRef<(HTMLButtonElement | null)[]>([]);
   const current = choices.indexOf(value);
 
@@ -113,8 +114,8 @@ export function FactionPicker({
           else { const step = e.key === 'ArrowDown' || e.key === 'ArrowRight' ? 1 : -1; move(current + step, step); }
           return true;
         }
-        // Return on a sign-up button presses that button.
-        if (e.key === 'Enter' && !(e.target as HTMLElement).closest('[data-sign-up]')) { e.preventDefault(); close(); return true; }
+        // Return on a sign-up button, or on the Close of what Advanced means, presses that button.
+        if (e.key === 'Enter' && !(e.target as HTMLElement).closest('[data-sign-up], .tip-close')) { e.preventDefault(); close(); return true; }
       },
     },
   });
@@ -202,17 +203,17 @@ export function FactionPicker({
         </header>
         <div className="fs-body">
           <div className="fs-gallery">
-            <div className="fs-group" role="listbox" aria-label={label}>{tile('Random')}</div>
-            <div className="fs-group-head">
-              <b>Standard</b>
-              <span>Easier to learn</span>
+            <div className="fs-group" role="listbox" aria-label={label}>
+              {tile('Random')}
+              <div className="fs-group" role="group" aria-labelledby={standardId}>
+                <div className="fs-group-head" role="presentation"><b id={standardId}>Standard</b></div>
+                {STANDARD.map(tile)}
+              </div>
             </div>
-            <div className="fs-group" role="listbox" aria-label={`${label}, Standard`}>{STANDARD.map(tile)}</div>
+            {/* Its own list: the explanation and the sign-up button can't stand inside one. */}
             <div className="fs-group-head" data-testid="fs-advanced">
-              <Tip content={ADVANCED_TIP} placement="top"><b>Advanced</b> <InfoMark /></Tip>
-              {someLocked
-                ? <button data-sign-up data-testid="fs-sign-up" onClick={() => setSigningUp(true)}>Create a free account</button>
-                : <span>For experienced players</span>}
+              <Tip content={ADVANCED_TIP} placement="top"><b>Advanced</b><span aria-hidden="true"><InfoMark /></span></Tip>
+              {someLocked && <button type="button" data-sign-up data-testid="fs-sign-up" onClick={() => setSigningUp(true)}>Create a free account</button>}
             </div>
             <div className="fs-group" role="listbox" aria-label={`${label}, Advanced${someLocked ? ', needs a free account' : ''}`}>{ADVANCED.map(tile)}</div>
           </div>

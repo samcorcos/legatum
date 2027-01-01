@@ -69,7 +69,7 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) test.describe
     await expect(stage.getByTestId('faction-confirm')).toContainText('Play as Rome');
     await expect(stage.getByTestId('faction-confirm')).toBeFocused();
     await expect(stage.locator('.fs-tile-lock')).toHaveCount(0);
-    await expect(head).toContainText('For experienced players');
+    await expect(head.getByTestId('fs-sign-up')).toHaveCount(0);
     expect(await gallery.evaluate((el) => el.scrollHeight - el.clientHeight), 'every faction still shows without scrolling').toBeLessThanOrEqual(0);
     await snap(page, `${at}-unlocked`);
     await page.keyboard.press('Enter');

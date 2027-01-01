@@ -348,7 +348,7 @@ it('clicking a faction tile picks it and the stage stays open; the button names 
   expect(onChange).not.toHaveBeenCalled();
   expect(document.activeElement).toBe(trigger);
   expect(trigger.getAttribute('aria-label')).toMatch(/Byzantium/);
-  // Tab only visits the button and the chosen tile, so the wrap keeps focus inside the dialog.
+  // Tab visits the button, what Advanced means and the chosen tile (the only buttons are the first and last), so the wrap keeps focus inside the dialog.
   click(trigger);
   const stops = [...dialog.querySelectorAll<HTMLElement>('button:not(:disabled):not([tabindex="-1"])')];
   expect(stops.map((b) => b.className.includes('fs-confirm') || b.getAttribute('aria-selected') === 'true')).toEqual([true, true]);

@@ -67,11 +67,25 @@ it('signs up from the faction being read, and then plays it', async () => {
 it('shows Random, then the six Standard empires, then the Advanced ones with what that means, account or not', () => {
   act(() => root.render(createElement(FactionPicker, { value: 'Athens', onChange: () => {}, label: 'Your faction' })));
   const names = (label: string) => [...host.querySelectorAll(`[aria-label="${label}"] [role=option]`)].map((o) => o.getAttribute('data-faction'));
-  expect(names('Your faction')).toEqual(['Random']);
-  expect(names('Your faction, Standard')).toEqual([...STARTER_FACTIONS]);
+  expect(names('Your faction')).toEqual(['Random', ...STARTER_FACTIONS]);
+  const standard = host.querySelector('[role=group][aria-labelledby]')!;
+  expect(document.getElementById(standard.getAttribute('aria-labelledby')!)?.textContent).toBe('Standard');
+  expect(standard.querySelectorAll('[role=option]')).toHaveLength(6);
   expect(names('Your faction, Advanced')).toEqual(FACTIONS.filter((f) => !STARTER_FACTIONS.includes(f)));
   const info = host.querySelector('[data-testid="fs-advanced"] .tip-trigger')!;
   expect(document.getElementById(info.getAttribute('aria-describedby')!)?.textContent).toBe(ADVANCED_TIP);
+});
+
+it('closes only the explanation when Return presses its Close', () => {
+  act(() => root.render(createElement(FactionPicker, { value: 'Athens', onChange: () => {}, label: 'Your faction' })));
+  act(() => host.querySelector<HTMLButtonElement>('.faction-current')!.click());
+  act(() => host.querySelector<HTMLElement>('[data-testid="fs-advanced"] .tip-trigger')!.click());
+  const close = host.querySelector<HTMLButtonElement>('.tip-close')!;
+  const enter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+  act(() => { close.dispatchEvent(enter); });
+  // Left to the browser, which then clicks the focused button.
+  expect(enter.defaultPrevented).toBe(false);
+  expect(host.querySelector<HTMLDialogElement>('[data-testid="faction-stage"]')!.open).toBe(true);
 });
 
 it('mentions no account when nothing is locked', () => {
