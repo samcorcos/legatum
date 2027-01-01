@@ -222,6 +222,9 @@ function tileInWindow(hex: Hex): boolean {
   return !!at && !!map && at.x >= map.left && at.x <= map.right && at.y >= map.top && at.y <= map.bottom;
 }
 
+/** The space between a control and its ring. */
+const RING_GAP = 6;
+
 function targetRect(target: AdvisorTarget): { x: number; y: number; width: number; height: number; tile: boolean; points?: string; inset?: boolean; inTip?: boolean } | null {
   if (!target) return null;
   if (target.kind === 'tile') {
@@ -243,7 +246,7 @@ function targetRect(target: AdvisorTarget): { x: number; y: number; width: numbe
   // A build row's Buy stands close beside its turns.
   if (el?.closest('.improve-row') || el?.matches('.btn-buy')) return { x: r.left - 2, y: r.top - 2, width: r.width + 4, height: r.height + 4, tile: false, inset: true };
   // The ring stays on screen: a control at the window's edge gets a thinner gap on that side.
-  const pad = 6, edge = 3;
+  const pad = RING_GAP, edge = 3;
   const left = Math.max(edge, r.x - pad), top = Math.max(edge, r.y - pad);
   const right = Math.min(innerWidth - edge, r.right + pad), bottom = Math.min(innerHeight - edge, r.bottom + pad);
   return { x: left, y: top, width: Math.max(right - left, r.width), height: Math.max(bottom - top, r.height), tile: false, inTip: !!el?.closest('.tip-bubble') };
@@ -426,9 +429,9 @@ export function AdvisorRing({ target, still, placed, onTargetKind, onDockOverflo
           return;
         }
       }
-      // A tree node or a build row can sit cut off at the edge of its own scroll area while still inside the window.
+      // A tree node or a build row can sit cut off at the edge of its own scroll area while still inside the window. Its ring needs room below it too (#4903).
       const box = el?.closest('.tree-scroll, .city-panel')?.getBoundingClientRect();
-      const clipped = !!box && !!r && (r.top < box.top || r.bottom > box.bottom || r.left < box.left || r.right > box.right);
+      const clipped = !!box && !!r && (r.top < box.top || r.bottom + RING_GAP > box.bottom || r.left < box.left || r.right > box.right);
       if (el && r && (r.top < 0 || r.bottom > innerHeight || clipped || !targetRect(target))) el.scrollIntoView({ block: clipped ? 'nearest' : 'center', inline: 'nearest' });
     };
     const scroll = window.setTimeout(bringIntoView, 150);
