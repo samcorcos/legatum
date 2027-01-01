@@ -7,6 +7,7 @@ import type { Hex } from '../src/types';
 import { test, expect } from './fixtures';
 import { openGame } from './autosave';
 import { endPlanning } from './turnActions';
+import { openReport } from './tour/helpers';
 import { coreFixture } from '../src/test/coreFixture';
 import { siegeFixture } from '../src/test/siegeFixture';
 import { TECHS, TECH_ERA } from '../src/data';
@@ -112,8 +113,8 @@ for (const size of SIZES) {
         expect(x.fighterHit).toBe(false);
         expect([x.striker, x.fighter, x.strikerDown]).toEqual(['JetBomber', 'Fighter', down]);
         // Centre the camera over the meeting, a little above it where the aircraft fly.
-        // The map only: the turn report opens over it after a costly turn, and the film is of the map.
-        await page.addStyleTag({ content: 'body *{visibility:hidden!important}[data-game-map],[data-game-map] *{visibility:visible!important}' });
+        // The map only: the film is of the map.
+        const mapOnly = await page.addStyleTag({ content: 'body *{visibility:hidden!important}[data-game-map],[data-game-map] *{visibility:visible!important}' });
         const cam = await page.evaluate((h) => {
           const m = (window as unknown as GameWindow).legatumMap, c = m.camera, p = m.toScreen(h);
           const box = document.querySelector('[data-game-map]')!.getBoundingClientRect();
@@ -146,7 +147,12 @@ for (const size of SIZES) {
         writeFileSync(path.join(dir, `${name}.plan.json`), JSON.stringify(plan, null, 1));
         // The report says it too, once the turn's other fights have played.
         await page.clock.runFor(Math.max(0, plan!.total - t) + 1000);
-        await expect(page.getByText(/was intercepted by/).first()).toBeAttached();
+        // No turn opens it by itself (#4132): ask for it, as a player does.
+        await mapOnly.evaluate((el) => (el as HTMLElement).remove());
+        await page.clock.resume();
+        const report = await openReport(page);
+        await expect(report.getByText(/was intercepted by/).first()).toBeVisible();
+        await frame(page, path.join(dir, `${name}-report.png`));
       });
     }
 
@@ -164,8 +170,8 @@ for (const size of SIZES) {
       expect(cue).toBe(true);
       const dir = path.join(SHOTS, size.name);
       mkdirSync(dir, { recursive: true });
-      // Close the turn report and look at where they met, while the cue is up.
-      await page.getByRole('button', { name: /^Close/ }).first().click().catch(() => page.keyboard.press('Escape'));
+      // Look at where they met, while the cue is up. The turn report stays closed until asked for (#4132).
+      await expect(page.getByRole('complementary', { name: 'Turn report' })).toHaveCount(0);
       await page.evaluate((h) => {
         const m = (window as unknown as GameWindow).legatumMap, c = m.camera, p = m.toScreen(h);
         const box = document.querySelector('[data-game-map]')!.getBoundingClientRect();

@@ -101,3 +101,9 @@ it("says each faction's own building yields on its build card, not the standard 
   }
   expect(wrong).toEqual([]);
 });
+
+it('a build row gives the moves of the people’s own unit', () => {
+  const moves = (unit: 'Tank' | 'MechanisedInfantry', faction?: 'Germany' | 'Mongols' | 'Rome') => itemSummary({ kind: 'Unit', unit }, faction).match(/\d+ moves/)?.[0];
+  expect([moves('Tank'), moves('Tank', 'Rome'), moves('Tank', 'Germany'), moves('Tank', 'Mongols')]).toEqual(['5 moves', '5 moves', '6 moves', '6 moves']);
+  expect([moves('MechanisedInfantry', 'Rome'), moves('MechanisedInfantry', 'Mongols')]).toEqual(['3 moves', '4 moves']);
+});

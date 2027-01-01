@@ -2,10 +2,11 @@ import type { Faction, UnitKind } from '../types';
 import { useMissionTree } from '../missions/catalog';
 import { altKeyName } from '../platform/altKey';
 import { previewEnabled } from '../platform/mapDisplay';
-import { HistoryArticle, WonderHistory } from './WonderHistory';
+import { HistoryArticle, HistoryLink, WonderHistory } from './WonderHistory';
 import { BUILDING_HISTORY, buildingInGame, buildingsWithHistory } from '../buildingHistory';
 import { RESOURCE_HISTORY, resourceInGame } from '../resourceHistory';
 import { TECHNOLOGY_HISTORY, techInGame } from '../technologyHistory';
+import { PEOPLE_HISTORY, peopleInGame } from '../peopleHistory';
 import { UNIT_HISTORY, unitInGame } from '../unitHistory';
 import { STRONG_ARMY_RATIO } from './RivalsTable';
 import { COALITION_LEAD } from '../rivalWin';
@@ -508,7 +509,7 @@ export function GuideContent({ section }: { section: GuideSection }) {
           return <section key={faction} className="guide-heir">
             <div className="guide-heir-head"><FactionSeal faction={faction} size={44} /><h3>{info.name}</h3></div>
             <blockquote>“{info.motto}”</blockquote>
-            <p>{FACTION_SHEETS[faction].lore}</p>
+            <p>{FACTION_SHEETS[faction].lore} <HistoryLink article={PEOPLE_HISTORY[faction]} /></p>
             {FACTION_SHEETS[faction].pairs.map((pair, i) => <Fragment key={i}>{pair.strength && <p><b>Strength:</b> <Amounts text={pair.strengthDetail ?? pair.strength} /></p>}{pair.price && <p><b>Price:</b> <Amounts text={pair.priceDetail ?? pair.price} /></p>}</Fragment>)}
             {/* A sheet whose pair lines already carry the piece's numbers and its comparison (Germany's Foundry) says them once. */}
             {info.unique && <p><Amounts text={FACTION_SHEETS[faction].piecePairs ? uniquePieceBare(faction, industry) : info.unique} /></p>}
@@ -522,7 +523,7 @@ export function GuideContent({ section }: { section: GuideSection }) {
       </div>
     </>;
     case 'history': return <>
-      <p>What the things in the game were in real history, and what each one does here. Resources and goods come first, then technologies, buildings and units, earliest eras first.</p>
+      <p>What the things in the game were in real history, and what each one does here. Resources and goods come first, then technologies, buildings, units and peoples, earliest first.</p>
       {MATERIALS.filter((kind) => industry || isStrategic(kind as Resource)).map((kind) => <HistoryArticle key={kind} article={RESOURCE_HISTORY[kind]!} icon={<Icon name={`resource-${kind.toLowerCase()}`} size={28} />}>
         <p><b>In the game.</b> {resourceInGame(kind, faction, industry, known)}</p>
       </HistoryArticle>)}
@@ -534,6 +535,9 @@ export function GuideContent({ section }: { section: GuideSection }) {
       </HistoryArticle>)}
       {(Object.keys(UNIT_HISTORY) as UnitKind[]).map((unit) => <HistoryArticle key={unit} article={UNIT_HISTORY[unit]!}>
         <p><b>In the game.</b> {unitInGame(unit, faction, industry)}</p>
+      </HistoryArticle>)}
+      {(Object.keys(PEOPLE_HISTORY) as Faction[]).map((people) => <HistoryArticle key={people} article={PEOPLE_HISTORY[people]} icon={<FactionSeal faction={people} size={28} />}>
+        <p><b>In the game.</b> {peopleInGame(people)}</p>
       </HistoryArticle>)}
     </>;
     case 'controls': return <>
