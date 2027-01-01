@@ -446,6 +446,7 @@ impl Collector {
                 Event::Battle {
                     attacker,
                     attacker_owner,
+                    ranged: false,
                     defender: Defender::Unit { unit, owner, .. },
                     ..
                 } if !owner.is_barbarian()
@@ -2626,6 +2627,71 @@ mod tests {
             },
         );
         assert_eq!(collector.finish(&state(), 0).great_works_bought[&0], 1);
+    }
+
+    #[test]
+    fn aztec_trace_distinguishes_shots_from_melee() {
+        use legatum_core::{UnitId, events::Attacker};
+        let shot = |city, unit, hp| Event::Battle {
+            attacker: legatum_core::events::Attacker::City {
+                city: legatum_core::CityId(city),
+            },
+            attacker_owner: PlayerId(0),
+            attacker_at: None,
+            defender: legatum_core::events::Defender::Unit {
+                unit: legatum_core::UnitId(unit),
+                owner: PlayerId(2),
+                unit_kind: UnitKind::Spearman,
+            },
+            at: legatum_core::Hex::new(0, 0),
+            attacker_strength: Default::default(),
+            defender_strength: Default::default(),
+            damage_to_attacker: 0,
+            damage_to_defender: 30,
+            attacker_roll: 100,
+            defender_roll: 0,
+            attacker_hp_after: 200,
+            defender_hp_after: hp,
+            ranged: true,
+            meeting: false,
+            air_strike: false,
+            defender_leaving: false,
+        };
+        let city = Attacker::City {
+            city: legatum_core::CityId(1),
+        };
+        let soldier = Attacker::Unit(UnitId(3));
+        for (source, shot_only, aztec, expected) in [
+            (city, true, 1, false),
+            (soldier, true, 1, false),
+            (soldier, false, 3, true),
+            (soldier, false, 1, true),
+        ] {
+            let mut event = shot(1, 1, 70);
+            if let Event::Battle {
+                attacker, ranged, ..
+            } = &mut event
+            {
+                *attacker = source;
+                *ranged = shot_only;
+            }
+            let mut collector = Collector::default();
+            let seat = PlayerId(if aztec == 1 { 2 } else { 0 });
+            collector.az_seat = Some(seat);
+            collector.az_melee.insert(UnitId(aztec));
+            let key = (seat, 1, 2);
+            collector
+                .missions
+                .entry(key)
+                .or_default()
+                .az_trace
+                .push(AzTurn {
+                    turn: 1,
+                    ..Default::default()
+                });
+            collector.observe_event(1, &event);
+            assert_eq!(collector.missions[&key].az_trace[0].fought, expected);
+        }
     }
 
     #[test]
