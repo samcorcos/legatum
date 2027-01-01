@@ -65,5 +65,60 @@ An article holds history only. The line under it that starts "In the game" is bu
 | Cavalry | 25 October 1854; the unclear order; guns on three sides | National Army Museum; Historic UK |
 | Cavalry | About 670 men; about 260 killed or wounded | National Army Museum (673); Historic UK (about 670, forty per cent) |
 | Cavalry | More than a mile; Tennyson's poem | Historic UK |
+| Trench Infantry | Christmas Eve 1914, the trees and carols, no weapons, presents, the burials | Oxford University Press; National Geographic |
+| Trench Infantry | Nobody planned it; the sergeant who was shot | Oxford University Press |
+| Trench Infantry | Small games with a ball (larger matches are doubtful) | National Geographic; Oxford University Press |
+| Howitzer | The two howitzers; 15 August 1914; 25 shells at Fort Loncin | History of War; HistoryNet |
+| Howitzer | Twelve forts; 810 kilograms; the ammunition store; the last two forts the next day | History of War |
+| Early Tank | 31 May 1918 near Soissons | The Tank Museum; History of War |
+| Early Tank | Two men, the turret, the engine at the back | The Tank Museum; Australian War Memorial; History of War |
+| Early Tank | More than 3,000 built | The Tank Museum (3,177 by the Armistice); History of War (3,532 built, 3,177 accepted) |
+| Biplane | Garros, April 1915, the metal wedges, the landing behind German lines | Air & Space Forces Magazine; EBSCO |
+| Biplane | Fokker's gear | Air & Space Forces Magazine; EBSCO |
+| Biplane | About a year in which only Germany had it | Air & Space Forces Magazine |
+| Biplane | The Camel: in action in 1917, two guns | Government of Canada; Spartacus Educational (which says they were synchronised) |
+| Biplane | The Camel: the most successful British fighter; the hump and the name | Government of Canada |
+| Infantry | 6 June 1944; the 1st and 29th divisions; 34,000 men; about 2,400 casualties | U.S. Army; History of War (2,374) |
+| Infantry | The strongpoints, the first wave, small groups led by sergeants and young officers | History of War |
+| Artillery | 23 October 1942 at 9.40 in the evening; fifteen minutes | The London Gazette; Australian War Memorial |
+| Artillery | About 900 guns | Australian War Memorial; National Army Museum (the London Gazette says almost a thousand) |
+| Artillery | The enemy's guns silenced | The London Gazette |
+| Artillery | The pause and ten o'clock | Australian War Memorial |
+| Artillery | 4 November | National Army Museum |
+| Tank | 12 July 1943; the old claim about the largest tank battle | The Tank Museum; HistoryNet; The Past |
+| Tank | Up to 2,000 tanks; the commander's 400; about 910 in the newer count; the losses | The Tank Museum |
+| Tank | A larger battle in 1941 | HistoryNet |
+| Fighter | The Mustang, the Merlin engine, Berlin and back | The National WWII Museum; History of War |
+| Fighter | 4 March 1944 | History of War (4 March 1944); Vintage Aviation News |
+| Fighter | Göring's remark, which he made later | History of War (both pages) |
+| Bomber | 16 to 17 May 1943; 19 aircraft; 133 men; 53 killed; eight lost | Durham University; History Hit; Royal Air Force Museum (eight lost) |
+| Bomber | More than 1,200 killed by the Möhne flood | Royal Air Force Museum |
+| Bomber | Repaired soon after | Durham University |
+| Mechanised Infantry | Production from 1960; two crew and eleven soldiers; aluminium; the green dragon; Vietnam from 1962 | HistoryNet (three pages) |
+| Mechanised Infantry | Ap Bac, 2 January 1963 | HistoryNet; U.S. Department of State |
+| Mechanised Infantry | The gunners who were shot; still in use in Ukraine | HistoryNet (from Vietnam to Ukraine) |
+| Rocket Artillery | February 1991; twelve rockets; "steel rain" | Lockheed Martin (13 February); War History (mid-February; the name is "allegedly" Iraqi) |
+| Rocket Artillery | The four countries; in service in 1983 | Lockheed Martin |
+| Rocket Artillery | Less than a minute; hundreds of small bombs in each rocket (8,256 in twelve) | War History |
+| Main Battle Tank | 26 February 1991, the sandstorm, the nine Abrams | HistoryNet (McMaster's own account); John D. Gresham |
+| Main Battle Tank | The heat sights; the Iraqis facing another way | John D. Gresham |
+| Main Battle Tank | About 50 tanks in 23 minutes and no losses, given as his own count | HistoryNet (McMaster) |
+| Jet Fighter | November 1950, the MiG-15, MiG Alley, the Sabre, the Russian pilots | Air & Space Forces Magazine; Forces News |
+| Jet Fighter | About 20 minutes of fuel; about 40 years of silence | Air & Space Forces Magazine |
+| Jet Bomber | 15 April 1952 | U.S. Air Force history office; HistoryLink; MiGFlug |
+| Jet Bomber | The hotel weekend of October 1948, and that the design built on earlier work | U.S. Air Force history office; MiGFlug |
+| Jet Bomber | The wooden model; some still flying | MiGFlug |
+| Jet Bomber | More than 740 built | HistoryLink; MiGFlug (744) |
+| Hunter-Killer | The load, the exercise in 2014, the noise, Spot, the end of 2015 | The Register; Stars and Stripes |
+| Combat Drone | Bosnia in 1995; number 3034 first to fire a missile in war; the museum | Air & Space Forces Magazine (both articles) |
+| Combat Drone | The test in flight, on 16 February 2001 | Air & Space Forces Magazine (how the Predator grew teeth) |
+| Autonomous Armour | 1942; the joystick and the cable; more than 7,500; Warsaw in 1944 | HistoryNet; Military History Matters (7,564) |
+| Autonomous Armour | About 30 centimetres high; slow | Military History Matters |
+| Stealth Fighter | 7 September 1997; 2005; 195 built; first combat in 2014 | Air & Space Forces Magazine; U.S. Air Force; Lockheed Martin |
+| Stealth Fighter | Hundreds planned; Syria in September 2014 and the command centre | U.S. Air Force |
+| Stealth Bomber | 17 July 1989; 21 built; the cost | Air & Space Forces Magazine (both pages) |
+| Stealth Bomber | October 2001, from Missouri | Air & Space Forces Magazine (facts and flights); USO (by one of the pilots, about the first days of the war) |
+| Stealth Bomber | More than 44 hours (44.3) | Air & Space Forces Magazine (facts and flights) |
+| Stealth Bomber | The Pacific route, the fuel in the air, the camp bed | USO |
 
-Left out because the sources disagree or none could be opened that confirms it: the five years that settlers from Thera had to stay, the number of guns at Nagashino as a fact (some historians think it was far lower), the number of horses lost at Balaklava, and the length of the Swiss pike.
+Left out because the sources disagree or none could be opened that confirms it: the five years that settlers from Thera had to stay, the number of guns at Nagashino as a fact (some historians think it was far lower), the number of horses lost at Balaklava, the length of the Swiss pike, the date of the first jet shot down by another jet, and the exact day the Predator first fired in war.
