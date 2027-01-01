@@ -53,11 +53,27 @@ export const withoutMove = (orders: readonly Order[], type: 'JoinProvince' | 'Ru
 export const mayJoinProvince = (view: Pick<PlayerView, 'provinces'>, city: CityId): boolean =>
   !!view.provinces?.free_choice && view.provinces.hand_run.includes(city);
 
-/** You may run this province city yourself: a place is free, and before your Industrial era the city borders one you run. */
+/** You may run this province city yourself: a place is free, or a city you give away this turn frees one, and before your Industrial era the city borders one you run. */
 export function mayRunByHand(view: Pick<PlayerView, 'provinces'>, orders: readonly Order[], city: CityId): boolean {
   const own = view.provinces;
   if (!own || !(own.free_choice || own.replacements.includes(city))) return false;
-  return own.hand_run.length + orders.filter((o) => o.type === 'RunByHand' && o.city !== null).length < HAND_RUN_CITIES;
+  const taken = orders.filter((o) => o.type === 'RunByHand' && o.city !== null).length, given = orders.filter((o) => o.type === 'JoinProvince').length;
+  return own.hand_run.length + taken - given < HAND_RUN_CITIES;
+}
+
+/**
+ * The orders once you keep a city you were giving to a province. If its place went to another city this turn, that
+ * order goes too: the engine takes these orders in turn and would refuse it (core `provinces::check_order`).
+ */
+export function withoutJoin(view: Pick<PlayerView, 'provinces'>, orders: readonly Order[], city: CityId): Order[] {
+  let run = view.provinces?.hand_run.length ?? 0;
+  return withoutMove(orders, 'JoinProvince', city).filter((o) => {
+    if (o.type === 'JoinProvince') run -= 1;
+    if (o.type !== 'RunByHand' || o.city === null) return true;
+    if (run >= HAND_RUN_CITIES) return false;
+    run += 1;
+    return true;
+  });
 }
 
 /** This turn's answer to the offer of a city to run by hand: a city, null for no, undefined while unanswered. */
