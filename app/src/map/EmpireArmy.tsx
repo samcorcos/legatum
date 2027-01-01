@@ -88,7 +88,7 @@ function TypeRows({ t, view, chips, noGold, locked, watching, touch, wide, span,
   const restable = !!t.rest?.units.length, alone = !!t.rested && !restable;
   /** The names of an aircraft's orders are too long for the type's row, so its button has a line. */
   const inRow = !t.air;
-  const undoRested = t.rested && <button type="button" className="btn ea-undo" aria-label={`Undo, ${t.name}`} onClick={once(() => wake(t.rested!.units))}>Undo</button>;
+  const undoRested = t.rested && <Tip placement="left" className="ea-tip" content={touch || !inRow || restable ? null : `${restedText(t.rested, null, t.air)}.`}><button type="button" className="btn ea-undo" aria-label={`Undo, ${t.name}`} onClick={once(() => wake(t.rested!.units))}>Undo</button></Tip>;
   // What no click here can change is said once the type is open.
   const shown = t.upgrades.filter((u) => !u.locked || open);
   return <tbody ref={body} className={open ? 'open' : undefined}>
@@ -99,16 +99,16 @@ function TypeRows({ t, view, chips, noGold, locked, watching, touch, wide, span,
       <td>{wide ? <Health hp={t.worst} best={Math.max(...t.units.map((u) => u.hp))} danger={t.danger && !watching} touch={touch} /> : <Hurt n={t.units.filter((u) => u.hp < HURT_BELOW).length} danger={t.danger && !watching} touch={touch} />}</td>
       {wide && <><td className="ea-class">{t.class}</td><td className="ea-era">{eraName(t.era)}</td></>}
       {!watching && <td className="ea-waiting"><div>
-        {t.waiting > 0 ? <b>{t.waiting}</b> : t.rested && <span><Icon name="ui-check" size={13} className="ui-mark" label={RESTING[t.rested.order].replace(':', '')} /> {t.rested.units.length}</span>}
+        {t.waiting > 0 ? <b>{t.waiting}</b> : t.rested && inRow && <span><Icon name="ui-check" size={13} className="ui-mark" label={RESTING[t.rested.order].replace(':', '')} /> {t.rested.units.length}</span>}
         {!locked && inRow && restable && t.rest && <RestButton r={t.rest} name={t.name} waiting={t.waiting} touch={touch} onRest={rest} />}
         {!locked && inRow && t.rested && !restable && undoRested}
       </div></td>}
     </tr>
     {t.rested && (open || !inRow || t.waiting > 0) && <tr className="ea-rest done"><td colSpan={span}><div>
-      <p><Icon name="ui-check" size={13} className="ui-mark" /> {restedText(t.rested, alone ? t.rest : null, t.air)}</p>
+      <p><Icon name="ui-check" size={13} className="ui-mark" /> {restedText(t.rested, alone ? t.rest : null, t.air, alone ? t.promote.all : 0)}</p>
       {!locked && (!inRow || restable) && undoRested}
     </div></td></tr>}
-    {t.rest && !alone && <RestLine r={t.rest} air={t.air} locked={locked} open={open} touch={touch} span={span}>{!locked && !inRow && restable && <RestButton r={t.rest} name={t.name} waiting={t.waiting} touch={touch} onRest={rest} />}</RestLine>}
+    {!alone && <RestLine r={t.rest} promote={t.promote.only} air={t.air} locked={locked} open={open} touch={touch} span={span}>{!locked && !inRow && restable && t.rest && <RestButton r={t.rest} name={t.name} waiting={t.waiting} touch={touch} onRest={rest} />}</RestLine>}
     {t.queued && <tr className="ea-up done"><td colSpan={span}><div>
       <p><Icon name="ui-check" size={13} className="ui-mark" /> Upgrading {t.queued.count}{t.queued.to.length > 0 && ` to ${t.queued.to.join(', ')}`} <Price gold={t.queued.gold} needs={t.queued.needs} noGold={noGold} /></p>
       {!locked && t.queued.undo.length > 0 && <button type="button" className="btn" aria-label={`Undo ${t.queued.count === 1 ? 'upgrade' : counted(t.queued.undo.length, 'upgrade')}, ${t.name}`} onClick={once(() => undo(t.queued!.undo, '.ea-up:not(.done) .btn'))}>{t.queued.undo.length < t.queued.count ? `Undo ${t.queued.undo.length}` : 'Undo'}</button>}
@@ -128,11 +128,12 @@ const noRepeat = (e: KeyboardEvent) => { if (e.repeat && (e.key === 'Enter' || e
 const seatErrors = (): OrderError[] => { const s = useGame.getState(); return s.errors[s.seat] ?? []; };
 
 const RESTING: Record<RestOrder, string> = { Rest: 'Resting', Fortify: 'Fortifying', Sleep: 'Sleeping:', Skip: 'Skipping this turn:', 'Air superiority': 'Air superiority:', 'Wait for target': 'Waiting for a target:' };
-/** "Fortifying 2 · 4 left near an enemy". */
-function restedText(d: TypeRested, left: TypeRest | null, air: boolean): string {
+const toPromote = (n: number) => n > 0 && `${n} ${n === 1 ? 'has' : 'have'} a promotion to choose`;
+/** "Fortifying 2 · 4 left near an enemy". `promote`: how many of the type have a promotion to choose. */
+function restedText(d: TypeRested, left: TypeRest | null, air: boolean, promote = 0): string {
   return [d.atSea ? `Fortifying ${d.units.length - d.atSea}, sleeping ${d.atSea} at sea` : `${RESTING[d.order]} ${d.units.length}`,
     left?.near && `${left.near} left ${air ? 'with a target' : 'near an enemy'}`, left?.failed && `${left.failed} left with a failed order`,
-    d.promote && `${d.promote} ${d.promote === 1 ? 'has' : 'have'} a promotion to choose`].filter(Boolean).join(' · ');
+    toPromote(promote)].filter(Boolean).join(' · ');
 }
 /** "2 heal while resting; 1 can’t, in closed foreign land." A Fighter that meets an enemy doesn't heal that turn. */
 function healText({ order, units, heal, noHeal }: TypeRest): string {
@@ -153,24 +154,27 @@ function RestButton({ r, name, waiting, touch, onRest }: { r: TypeRest; name: st
   return <Tip placement="left" className="ea-tip" content={touch ? null : [rule(r.order, n), healText(r)].filter(Boolean).join(' ')}><button type="button" className="btn ea-do" aria-label={`${label}, ${name}`} onClick={once(onRest)}>{some ? `${r.order}${long} ${n}` : r.order}</button></Tip>;
 }
 /** Under the type: how many units are left because they need a real decision, and, once it is open, what the order does. */
-function RestLine({ r, air, locked, open, touch, span, children }: { r: TypeRest; air: boolean; locked: boolean; open: boolean; touch: boolean; span: number; children: ReactNode }) {
-  const n = r.units.length, act = n > 0 && !locked;
-  const left = [r.near > 0 && (air ? `${r.near} with a target ${r.near === 1 ? 'needs' : 'need'} your orders.` : `${r.near} near an enemy ${r.near === 1 ? 'needs' : 'need'} your orders.`),
+function RestLine({ r, promote, air, locked, open, touch, span, children }: { r: TypeRest | null; promote: number; air: boolean; locked: boolean; open: boolean; touch: boolean; span: number; children: ReactNode }) {
+  const n = r?.units.length ?? 0, act = n > 0 && !locked;
+  const left = r && [r.near > 0 && (air ? `${r.near} with a target ${r.near === 1 ? 'needs' : 'need'} your orders.` : `${r.near} near an enemy ${r.near === 1 ? 'needs' : 'need'} your orders.`),
     r.failed > 0 && `${r.failed} ${r.failed === 1 ? 'has an order' : 'have orders'} that failed.`].filter(Boolean).join(' ');
   // A unit at sea can't fortify.
-  const split = act && r.atSea > 0 && `${n - r.atSea} ${n - r.atSea === 1 ? 'fortifies' : 'fortify'}, ${r.atSea} at sea ${r.atSea === 1 ? 'sleeps' : 'sleep'}.`;
-  const does = act && (open || !!children) && !(left && !open) ? DOES[r.order] + (left || split ? '.' : '') : '', heals = act && open && touch ? healText(r) : '';
-  const text = [left, split, does, heals].filter(Boolean).join(' ');
+  const split = act && !!r && r.atSea > 0 && `${n - r.atSea} ${n - r.atSea === 1 ? 'fortifies' : 'fortify'}, ${r.atSea} at sea ${r.atSea === 1 ? 'sleeps' : 'sleep'}.`;
+  const first = [left, split, promote > 0 && `${toPromote(promote)}.`].filter(Boolean).join(' ');
+  // After other words the order is named, or it reads as if it were about the units that are left.
+  const does = !act || !r || !(open || (children && !first)) ? '' : first ? `${r.order}: ${DOES[r.order].charAt(0).toLowerCase()}${DOES[r.order].slice(1)}.` : DOES[r.order];
+  const text = [first, does, act && r && open && touch && healText(r)].filter(Boolean).join(' ');
   return text || children ? <tr className="ea-rest"><td colSpan={span}><div><p>{text}</p>{children}</div></td></tr> : null;
 }
 
 function UpgradeLine({ u, name, open, chips, noGold, locked, touch, onUpgrade }: { touch: boolean; u: TypeUpgrade; name: string; open: boolean; chips: Chips; noGold: boolean; locked: boolean; onUpgrade: () => void }) {
   const n = u.offers.length, label = u.of === 1 ? 'Upgrade' : n < u.of ? `Upgrade ${n} of ${u.of}` : `Upgrade all ${n}`, priceOf = (o: ArmyOffer) => priceText(o.cost ?? 0, o.needs, noGold);
   // On the button's hover; a touch screen has none, so it is written out there.
-  const more = [u.of === 1 ? USES_TURN : 'Upgrading uses each unit’s turn.', u.waiting > 0 && n > 1 && `${u.waiting} of them ${u.waiting === 1 ? 'waits' : 'wait'} for you now.`, ...(open ? [] : u.gaps.filter((g) => g.quiet).map((g) => `${g.text}.`)), n < u.of && 'The highest levels go first.', u.danger && n > 1 && 'A badly hurt one near an enemy goes last.', n > 1 && u.offers.every((o) => priceOf(o) === priceOf(u.offers[0]!)) && `Each ${priceOf(u.offers[0]!)}.`].filter(Boolean).join(' ');
-  const shown = u.gaps.filter((g) => open || !g.quiet), thing = (g: UpgradeGap) => { const chip = g.kind && chips.find((c) => c.kind === g.kind); return !g.kind ? <Amounts text={g.text} /> : <>{g.text}{chip ? <Tip rich placement="left" className="ea-material" summary={chip.summary} content={chipDetails(chip)}>{g.kind}</Tip> : g.kind}</>; };
+  const more = [u.of === 1 ? USES_TURN : 'Upgrading uses each unit’s turn.', u.waiting > 0 && n > 1 && `${u.waiting} of them ${u.waiting === 1 ? 'waits' : 'wait'} for you now.`, n < u.of && 'The highest levels go first.', u.danger && n > 1 && 'A badly hurt one near an enemy goes last.', n > 1 && u.offers.every((o) => priceOf(o) === priceOf(u.offers[0]!)) && `Each ${priceOf(u.offers[0]!)}.`].filter(Boolean).join(' ');
+  // Beside a button that leaves some out, every reason is said.
+  const shown = u.gaps.filter((g) => open || n > 0 || !g.quiet), thing = (g: UpgradeGap) => { const chip = g.kind && chips.find((c) => c.kind === g.kind); return !g.kind ? <Amounts text={g.text} /> : <>{g.text}{chip ? <Tip rich placement="left" className="ea-material" summary={chip.summary} content={chipDetails(chip)}>{g.kind}</Tip> : g.kind}</>; };
   // Nothing to click: what it lacks is all there is to say, until the type is open.
-  if (!n && !open) return <div className="ea-lacks">To {u.to}: {shown.map((g, i) => <Fragment key={g.text}>{i > 0 && ', '}{g.lacks && 'needs '}{thing(g)}</Fragment>)}</div>;
+  if (!n && !open) return <div className="ea-lacks">To {u.to}: {shown.map((g, i) => <Fragment key={g.text}>{i > 0 && ', '}{g.lacks && (u.of === 1 ? 'needs ' : `${g.lacks} ${g.lacks === 1 ? 'needs' : 'need'} `)}{thing(g)}</Fragment>)}</div>;
   return <>
     <div><div>To {u.to}{u.gain && <> · {u.gain}</>}{n > 0 ? <Price gold={u.gold} needs={u.needs} noGold={noGold} /> : null}</div>
       {n > 0 && !locked && <Tip placement="left" className="ea-tip" content={touch ? null : more}><button type="button" className="btn" aria-label={`${label} to ${u.to}, ${name}`} onClick={once(onUpgrade)}>{label}</button></Tip>}</div>
@@ -213,7 +217,8 @@ function UnitRow({ u, type, locked, noGold, wide, watching, touch, then, onUndo 
     <th scope="row" className="ec-name"><div><button type="button" aria-label={`Show ${type.name} ${place} on the map`} onClick={(e) => { e.stopPropagation(); show(); }}><span>{u.own ?? cap(place)}</span>{under && <small><Amounts text={under} /></small>}</button>
       {!locked && (ordered ? <button type="button" className="link" onClick={once(onUndo)}>{failed ? 'Cancel' : 'Undo'}</button>
         : open.map((o) => <Tip key={o.name} placement="left" className="ea-tip" content={touch ? null : `Upgrade to ${o.name}: ${price(o)}. ${USES_TURN}`}><button type="button" className="link" onClick={once(() => upgrade(o))}>{u.offers.length > 1 ? o.name : 'Upgrade'}</button></Tip>))}</div></th>
-    <td />
+    {/* Someone who only watches has no Waiting column. */}
+    <td className="ea-status">{watching && status}</td>
     <td><Health hp={u.hp} danger={u.danger && !watching} touch={touch} /></td>
     {wide && <td colSpan={2} className="ea-why">{why}</td>}
     {!watching && <td className="ea-status">{u.waits || failed ? <b>{status}</b> : status}</td>}

@@ -140,11 +140,15 @@
 .ea-table thead .ea-count { width: 36px; }
 .ea-table thead .tip-trigger { display: block; }
 .game .empire-panel .ea-table thead th button { min-width: 0; }
-.ea-table thead .ea-waiting { width: 92px; }
+.ea-table thead .ea-waiting { width: 98px; }
+.ea-table thead .ea-waiting button { justify-content: flex-start; padding-left: 6px; }
 /* How many wait, and beside it the button that settles them. */
 .ea-table tbody .ea-waiting > div { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
+/* The numbers stand under each other, with a button beside them or not. */
+.ea-table .ea-waiting > div:not(:has(.btn)) { padding-right: 66px; }
 .ea-table .ea-waiting > div > span:not(.tip-trigger) { white-space: nowrap; }
-.ea-table thead .ea-worst { width: 46px; }
+.ea-table thead .ea-worst { width: 42px; }
+.ea-table.watching thead .ea-count { width: 92px; }
 .ea-table.all thead .ea-worst { width: 60px; }
 .ea-table tbody > tr > * { vertical-align: middle; }
 .ea-table .ec-name button { vertical-align: middle; }
@@ -155,7 +159,7 @@
 .ea-table :is(.ea-waiting, .ea-status) b { color: var(--accent); }
 .ea-table td .icon { margin-right: 3px; vertical-align: -1px; }
 .ea-table tbody :is(.ea-up, .ea-rest), .ec-table.ea-table tbody tr:is(.ea-up, .ea-rest):hover > * { cursor: default; background: none; }
-.game .empire-panel .ea-table .ea-waiting .btn { min-width: 66px; }
+.game .empire-panel .ea-table .ea-waiting .btn { min-width: 60px; padding-inline: 4px; }
 .ea-table :is(.ea-up, .ea-rest) .ea-lacks { display: block; color: var(--ink-2); }
 .ea-table td .ea-lacks .tip-trigger { vertical-align: baseline; }
 /* A type and the lines under it are one block. */

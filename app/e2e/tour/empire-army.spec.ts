@@ -92,7 +92,7 @@ for (const size of SIZES) test.describe(`the Empire view's Army ${size.name}`, (
     await expect(buttons.first()).toBeVisible();
     await shot(page, size, 'empire-army-20-wait');
     // Whole types on the screen, with all their lines (#5128).
-    const fit = () => page.evaluate(() => { const end = document.querySelector('.ep-body')!.getBoundingClientRect().bottom + 1; return [...document.querySelectorAll('.ea-table tbody')].filter((t) => t.getBoundingClientRect().bottom <= end).length; });
+    const fit = () => page.evaluate(() => { const top = document.querySelector('.ea-table thead th')!.getBoundingClientRect().bottom - 1, end = document.querySelector('.ep-body')!.getBoundingClientRect().bottom + 1; return [...document.querySelectorAll('.ea-table tbody')].map((t) => t.getBoundingClientRect()).filter((r) => r.top >= top && r.bottom <= end).length; });
     expect(await fit()).toBeGreaterThanOrEqual(7);
     const clicks = await buttons.count();
     for (let left = clicks - 1; left >= 0; left--) { await buttons.first().click(); await expect(buttons).toHaveCount(left); }
