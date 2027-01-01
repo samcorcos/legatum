@@ -138,6 +138,12 @@ for (const size of SIZES) test.describe(`the Empire view's Cities ${size.name}`,
     await set('ai');
     await clear('empire-watching');
     await set('out');
+    // A player who is out first sees the end of their game.
+    await page.getByRole('button', { name: 'Watch the rest of the game' }).click();
+    // The engine, where they still live, has just sent the view again.
+    await page.waitForTimeout(500);
+    await set('out');
+    await expect(page.locator('.ep-needs, .siege-alerts')).toHaveCount(0);
     await clear('empire-eliminated');
   });
 });

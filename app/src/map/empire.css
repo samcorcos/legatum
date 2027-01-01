@@ -60,7 +60,7 @@
 .ec-table thead .ec-name button { padding-left: 6px; }
 .ec-table tbody :is(td, .ec-name), .ec-table tfoot :is(td, th) { height: 25px; padding: 1px 0 1px 6px; border-bottom: 1px solid var(--rule); text-align: right; white-space: nowrap; font-weight: 500; }
 .ec-table tbody .ec-build, .ec-table thead .ec-build button { padding-left: 9px; text-align: left; justify-content: flex-start; }
-/* One line each: a name too long for it is whole in the hover and in the wide table. The turns have a place of their own. */
+/* One line each. A city's name too long for it is whole in the hover and in the wide table, a build's in the hover. The turns have a place of their own. */
 .ec-table tbody .ec-build { font-size: 12px; }
 .ec-build > .tip-trigger > :first-child, .ec-name > button > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ec-build > .tip-trigger > :first-child { min-width: 0; }
@@ -73,7 +73,7 @@
 .ec-table thead .ec-production { width: 37px; }
 .ec-table thead .ec-defence { width: 58px; }
 .ec-table thead .ec-build { width: 124px; }
-.ec-table.all thead .ec-build { width: 152px; }
+.ec-table.all thead .ec-build { width: 134px; }
 .ec-table.all thead .ec-population { width: 76px; }
 /* The turns to the next growth have a place of their own, so the numbers, their icon and their total stand in one line. */
 .ec-population small { display: inline-block; width: 50px; padding-left: 5px; box-sizing: border-box; text-align: left; color: var(--ink-2); font-size: 12px; }
@@ -105,6 +105,15 @@
 /* What someone who only watches controls stands over the two map buttons, clear of the panel. */
 .game:has(.empire-switch):has(.observer-bar:not(.clean)) { --obs-bar-room: 98px; }
 .game:has(.empire-switch) .observer-bar:not(.clean) { left: auto; right: calc(var(--ep-beside, 352px) + 16px); bottom: 62px; max-width: calc(100% - var(--ep-beside, 352px) - 32px); }
+/* In the Empire view the corner of the small map is free, so the bar stands there, beside the two buttons and off the land. An open panel ends above it. Beside the wide table there is no room for both. */
+@media (min-width: 1000px) {
+  .game:has(.empire-panel:not([aria-hidden='true'])):has(.observer-bar:not(.clean)):not(:has(.ec-table.all)) { --obs-bar-room: 52px; }
+  .game:has(.empire-panel:not([aria-hidden='true'])):not(:has(.ec-table.all)) .observer-bar:not(.clean) { left: 16px; right: auto; bottom: 16px; max-width: calc(100% - 586px); }
+  .game:has(.empire-panel:not([aria-hidden='true'])):has(.observer-bar:not(.clean)):not(:has(.ec-table.all)) .left-dock { bottom: calc(16px + var(--obs-bar-room)); }
+}
+@media (min-width: 1000px) and (pointer: coarse) {
+  .game:has(.empire-panel:not([aria-hidden='true'])):has(.observer-bar:not(.clean)):not(:has(.ec-table.all)) { --obs-bar-room: 68px; }
+}
 .game.observer-clean-hud :is(.empire-switch, .empire-panel) { display: none; }
 /* A finger's 44 px is the row's height: the columns keep their widths. */
 @media (pointer: coarse) {
