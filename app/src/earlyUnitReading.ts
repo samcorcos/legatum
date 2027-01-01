@@ -51,7 +51,7 @@ export const earlyUnitReading: Partial<Record<UnitKind, Pick<HistoryReading, 'mo
   Phalangite: {
     more: [
       'The men behind the first five ranks still had a part to play. Polybius says they held their long pikes at an angle above the heads of the men in front. The shafts helped to turn aside arrows and other missiles coming down on the formation. The men at the back also pressed the front ranks forward.',
-      'While the enemy faced the pikes, Macedonian horsemen looked for a way through to his rear. Philip and Alexander could change which side the horsemen attacked from. At Chaeronea the main body of cavalry fought on the left. At Issus, against the Persians three years later, Alexander led it on the right.',
+      'While the enemy faced the pikes, Macedonian horsemen looked for a way through to his rear. Philip and Alexander could change which side the horsemen attacked from. At Chaeronea the main body of cavalry fought on the left. At Issus, against the Persians five years later, Alexander led it on the right.',
       'Even a ditch could open a gap between groups of pikemen. An enemy who got into a gap could attack from the side, where few of those long spear points faced him.',
     ],
     sources: [],

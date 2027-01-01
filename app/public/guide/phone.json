@@ -3336,11 +3336,171 @@
     },
     {
      "k": "h",
+     "t": "History of the Reisläufer"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Switzerland. Reisläufer replaces the Pikeman. +50% against mounted units, on top of the usual bonus."
+    },
+    {
+     "k": "h",
+     "t": "History of the Alpine Redoubt"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Switzerland. Alpine Redoubt replaces Walls: 120 Production, +15 city strength in the Ancient era, adjusted by era. Needs Masonry."
+    },
+    {
+     "k": "h",
+     "t": "History of the War Elephant"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** India. War Elephant replaces the Knight. +7 strength, 3 moves instead of 4, no penalty charging a city."
+    },
+    {
+     "k": "h",
+     "t": "History of the Revenue Office"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** India. Revenue Office replaces Market: 60 Production, +3 Gold. Needs Currency. Only India can build the Imperial Diwan after every owned city has one."
+    },
+    {
+     "k": "h",
+     "t": "History of the Tagmatic Soldier"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Byzantium. Tagmatic Soldier replaces the Pikeman. +4 strength, +10 Production."
+    },
+    {
+     "k": "h",
+     "t": "History of the Panzer"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Germany. Panzer replaces the Tank. +1 move."
+    },
+    {
+     "k": "h",
+     "t": "History of the Ruhr Foundry"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Germany. Makes 1 Steel each turn. Machinery unlocks Crossbowmen. Each costs 10 Steel. Ruhr Foundry replaces Forge: +6 Production. Needs Iron Working. Upgrades a Workshop in a city of 3 or more. Costs 50 Iron."
+    },
+    {
+     "k": "h",
+     "t": "History of the Gaesatae"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Celts. Gaesatae replaces the Phalangite. +7 strength attacking, −5 defending."
+    },
+    {
+     "k": "h",
      "t": "History of the Keshig"
     },
     {
      "k": "p",
-     "t": "**In the game.** The Mongols train the Keshig in place of the Cataphract. 17 ranged · range 2: shoots or charges each turn."
+     "t": "**In the game.** Mongols. Keshig replaces the Cataphract. 17 ranged · range 2: shoots or charges each turn."
+    },
+    {
+     "k": "h",
+     "t": "History of the Spartan Hoplite"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Sparta. Spartan Hoplite replaces the Spearman. +5 strength beside another Hoplite."
+    },
+    {
+     "k": "h",
+     "t": "History of the Peltast"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Athens. Peltast replaces the Composite Archer. 3 moves instead of 2, the same shot."
+    },
+    {
+     "k": "h",
+     "t": "History of the Lyceum"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Athens. Lyceum replaces Library: 70 Production, +5 Science. Needs Writing."
+    },
+    {
+     "k": "h",
+     "t": "History of the Eagle Warrior"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Aztecs. Eagle Warrior replaces the Spearman. +4 strength, +10 Production."
+    },
+    {
+     "k": "h",
+     "t": "History of the Chariot Archer"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Egypt. Chariot Archer replaces the Archer. 3 moves instead of 2, +40% when shooting melee units; entering Forest or Hills takes its whole turn."
+    },
+    {
+     "k": "h",
+     "t": "History of the Royal Granary"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Egypt. Royal Granary replaces Granary: 50 Food, +3 Food total."
+    },
+    {
+     "k": "h",
+     "t": "History of the Legionary"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Rome. Legionary replaces the Phalangite. A city it founds starts at population 2."
+    },
+    {
+     "k": "h",
+     "t": "History of the Castrum"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Rome. Castrum replaces Walls: 100 Production, +10 city strength. Needs Masonry. Upgrading a melee unit here restores 50 health."
+    },
+    {
+     "k": "h",
+     "t": "History of the Cossack"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Russia. Cossack replaces the Cavalry. +20% combat strength in or next to own territory."
+    },
+    {
+     "k": "h",
+     "t": "History of the Zemstvo"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Russia. Zemstvo replaces Mill: 200 Production, +4 Food, +1 Production. Needs Feudalism."
+    },
+    {
+     "k": "h",
+     "t": "History of the Warak'aq"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Inca. Warak'aq replaces the Archer. Ignores Hills & Forest movement penalties; +20% ranged strength when attacking from Hills."
+    },
+    {
+     "k": "h",
+     "t": "History of Tambos"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Inca. Your people build the Tambos instead. +1 Food; links cities within 10 tiles (14 with Railways). Needs Engineering. Units resting here heal 10 more health."
     },
     {
      "k": "h",
@@ -3348,7 +3508,311 @@
     },
     {
      "k": "p",
-     "t": "**In the game.** The Mongols start with Karakorum as their capital."
+     "t": "**In the game.** Karakorum is one of the city names for Mongols."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Bern"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Bern is one of the city names for Switzerland."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Zürich"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Zürich is one of the city names for Switzerland."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Lucerne"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Lucerne is one of the city names for Switzerland."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Agra"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Agra is one of the city names for India."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Delhi"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Delhi is one of the city names for India."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Lahore"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Lahore is one of the city names for India."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Constantinople"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Constantinople is one of the city names for Byzantium."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Thessalonica"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Thessalonica is one of the city names for Byzantium."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Nicaea"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Nicaea is one of the city names for Byzantium."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Berlin"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Berlin is one of the city names for Germany."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Cologne"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Cologne is one of the city names for Germany."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Hamburg"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Hamburg is one of the city names for Germany."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Alesia"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Alesia is one of the city names for Celts."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Bibracte"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Bibracte is one of the city names for Celts."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Lugdunum"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Lugdunum is one of the city names for Celts."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Sarai"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Sarai is one of the city names for Mongols."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Khanbaliq"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Khanbaliq is one of the city names for Mongols."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Sparta"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Sparta is one of the city names for Sparta."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Amyclae"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Amyclae is one of the city names for Sparta."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Therapne"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Therapne is one of the city names for Sparta."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Athens"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Athens is one of the city names for Athens."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Piraeus"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Piraeus is one of the city names for Athens."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Eleusis"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Eleusis is one of the city names for Athens."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Tenochtitlan"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Tenochtitlan is one of the city names for Aztecs."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Texcoco"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Texcoco is one of the city names for Aztecs."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Tlacopan"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Tlacopan is one of the city names for Aztecs."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Memphis"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Memphis is one of the city names for Egypt."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Thebes"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Thebes is one of the city names for Egypt."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Heliopolis"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Heliopolis is one of the city names for Egypt."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Rome"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Rome is one of the city names for Rome."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Ostia"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Ostia is one of the city names for Rome."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Capua"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Capua is one of the city names for Rome."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Moscow"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Moscow is one of the city names for Russia."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Saint Petersburg"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Saint Petersburg is one of the city names for Russia."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Novgorod"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Novgorod is one of the city names for Russia."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Cusco"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Cusco is one of the city names for Inca."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Ollantaytambo"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Ollantaytambo is one of the city names for Inca."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Machu Picchu"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Machu Picchu is one of the city names for Inca."
     },
     {
      "k": "h",

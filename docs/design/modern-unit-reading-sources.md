@@ -68,7 +68,7 @@ Research notes for [#4945](https://github.com/samcorcos/legatum/issues/4945), in
 ## Jet Bomber
 
 - [HistoryLink, YB-52](https://www.historylink.org/file/3565) records the prototype’s first flight in Seattle in April 1952, eight jet engines and swept wings. The design could carry nuclear weapons and later versions carried heavy conventional loads.
-- [National Museum of the US Air Force, B-52D](https://www.nationalmuseum.af.mil/Visit/Museum-Exhibits/Fact-Sheets/Display/Article/195815/boeing-b-52d-stratofortress/) dates operational service to 1955. Three aerial refuellings made the 1957 nonstop flight around the world possible. [US Air Force, B-52H](https://www.af.mil/About-Us/Fact-Sheets/Display/Article/104465/b-52-stratofortress/source/b-52h-stratofortress/) documents a further change in use when bombers launched conventional cruise missiles against Iraq during the 1990s.
+- [National Museum of the US Air Force, B-52D](https://www.nationalmuseum.af.mil/Visit/Museum-Exhibits/Fact-Sheets/Display/Article/195815/boeing-b-52d-stratofortress/) dates operational service to 1955. [The operational history](https://www.maxwell.af.mil/News/Display/Article/3803294/june-doctrine-paragon-operation-power-flite/) describes three bombers finishing the 1957 flight. Accounts disagree about the number of refuellings. [US Air Force, B-52H](https://www.af.mil/About-Us/Fact-Sheets/Display/Article/104465/b-52-stratofortress/source/b-52h-stratofortress/) documents a further change in use when bombers launched conventional cruise missiles against Iraq during the 1990s.
 
 ## Hunter-Killer
 

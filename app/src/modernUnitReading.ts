@@ -112,10 +112,11 @@ export const modernUnitReading: Partial<Record<UnitKind, Pick<HistoryReading, 'm
   },
   JetBomber: {
     more: [
-      'The US Air Force put the B-52 into service in 1955 to carry nuclear weapons over long distances. Two years later three of the bombers took off on a flight around the world. They stayed in the air for more than 45 hours. Each met tanker aircraft three times to take on fuel without landing.',
+      'The US Air Force put the B-52 into service in 1955 to carry nuclear weapons over long distances. In 1957 three B-52s completed a nonstop flight around the world, taking fuel from tanker aircraft along the way.',
       'Later B-52s carried conventional bombs and cruise missiles. A cruise missile has its own engine and guidance system, so the bomber crew can launch it a long way from its destination. In September 1996 two B-52s flew a round trip of about 16,000 miles to launch thirteen such missiles at power and communications sites in Baghdad.',
     ],
     sources: [
+      { label: 'US Air Force: Operation Power Flite', url: 'https://www.maxwell.af.mil/News/Display/Article/3803294/june-doctrine-paragon-operation-power-flite/' },
       { label: 'National Museum of the US Air Force, B-52D', url: 'https://www.nationalmuseum.af.mil/Visit/Museum-Exhibits/Fact-Sheets/Display/Article/195815/boeing-b-52d-stratofortress/' },
       { label: 'US Air Force, B-52H', url: 'https://www.af.mil/About-Us/Fact-Sheets/Display/Article/104465/b-52-stratofortress/source/b-52h-stratofortress/' },
     ],

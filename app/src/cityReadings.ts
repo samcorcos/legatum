@@ -211,7 +211,7 @@ export const cityReadings: Record<string, HistoryReading & { people: Faction }> 
   'Eleusis': {
     title: 'History of the city of Eleusis', people: 'Athens',
     place: 'Elefsina, Greece', period: 'Classical Greece',
-    summary: 'At Elefsina in Greece the remains of a road lead into a sanctuary dedicated to Demeter and her daughter Persephone. The road was the Sacred Way, which linked ancient Eleusis with Athens. During a festival called the Eleusinian Mysteries, a procession carried sacred objects from Eleusis to the Agora in Athens. Participants later made the journey back to the sanctuary. The two goddesses were closely associated with the growth of crops. Those admitted to the rites promised to keep parts of the ceremony secret.',
+    summary: 'At Elefsina in Greece the remains of a road lead into a sanctuary dedicated to Demeter and Persephone. The road was the Sacred Way, which linked ancient Eleusis with Athens. During a festival called the Eleusinian Mysteries, a procession carried sacred objects from Eleusis to the Agora in Athens. Participants later made the journey back to the sanctuary. The two goddesses were closely associated with the growth of crops. Those admitted to the rites promised to keep parts of the ceremony secret.',
     sources: [
       { label: 'Visit Greece', url: 'https://www.visitgreece.gr/en/experiences/culture/archaeological-sites-monuments/archaeological-site-of-elefsina' },
       { label: 'World History Encyclopedia', url: 'https://www.worldhistory.org/Eleusis/' },
