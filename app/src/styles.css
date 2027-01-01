@@ -2527,6 +2527,15 @@ dialog.settings-modal {
 .bd-total > span:last-child {
   font: 600 15px/32px var(--num-font);
 }
+/* The building card fits a 1000x600 window with its longest list (#5015). */
+* + .yields-after { margin-top: 8px; }
+.yields-after > .bd-title { padding-bottom: 4px; margin-bottom: 2px; }
+.bd-part {
+  min-height: 20px;
+  padding-left: 20px;
+  line-height: 20px;
+  color: var(--ink-2);
+}
 .bd-note {
   margin-top: 4px;
   font: italic 400 14px/18px var(--display);

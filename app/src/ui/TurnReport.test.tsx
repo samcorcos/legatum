@@ -294,6 +294,15 @@ describe('urgent news in This Turn (#4132)', () => {
     expect($('.urgent-more')).toBeNull();
   });
 
+  it('See why shows how to retry a move in the report line itself', () => {
+    render();
+    const id = view.units.find((u) => u.owner === 0 && u.kind === 'Spearman')!.id;
+    news([{ type: 'OrderFailed', player: 0, reason: `Move of unit ${id} failed` }]);
+    expect($('.urgent-act')?.textContent).toBe('See why');
+    click('.urgent-first');
+    expect($('.rline.asked .rline-main')?.textContent).toContain("couldn't reach its destination. Try a nearer explored tile.");
+  });
+
   it('names a stopped unit and one lost to an empty treasury, but not one you disbanded', () => {
     render();
     const id = view.units.find((u) => u.owner === 0 && u.kind === 'Spearman')!.id;

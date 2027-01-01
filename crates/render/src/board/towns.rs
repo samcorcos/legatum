@@ -42,6 +42,17 @@ pub fn look(age: usize, population: u32) -> &'static str {
     LOOKS[age.min(LOOKS.len() - 1)][size(population)]
 }
 
+/// How large the houses of a look stand, against [`super::plan`]'s ordinary house. An Ancient town shows a few houses that tell its
+/// age, not a map of all it had (`docs/design/decisions/2026-12/31-3d-fewer-larger-houses.md`). One number for villages and
+/// cities, so that no house shrinks as its town grows.
+pub fn houses(look: &str) -> f32 {
+    if look.trim_start_matches("town-") == "ancient" {
+        1.5
+    } else {
+        1.
+    }
+}
+
 fn size(population: u32) -> usize {
     SIZES
         .iter()
@@ -70,8 +81,10 @@ const REACH: [[[f32; 2]; 4]; 5] = [
 /// The furthest any city goes.
 pub const MOST: f32 = 60.;
 
-/// How large the Walls of every city stand, against their models.
-pub const WALLS: f32 = 1.1;
+/// How large the Walls of a city stand against their models: they keep their proportion to its houses.
+pub fn walls(look: &str) -> f32 {
+    1.1 * houses(look)
+}
 
 /// Where that pack lies, under the board's own folder.
 pub fn pack(look: &str) -> String {
@@ -79,7 +92,7 @@ pub fn pack(look: &str) -> String {
 }
 
 /// The hex side of a walled town's one gate when no road reaches it: front right, nearest to the paintings' gates.
-const FRONT: usize = 1;
+pub(super) const FRONT: usize = 1;
 
 /// The sides where a ring is open: where a road comes in, or the front.
 fn gates(roads: u8) -> u8 {
@@ -133,7 +146,7 @@ pub fn ring(walls: u8, roads: u8) -> impl Iterator<Item = (&'static str, usize)>
 
 /// The beaten earth or paving under a town, for ground.wgsl's `worn`: lower is paler, and from 230 it is paved.
 pub fn ground(age: usize) -> u8 {
-    [105, 80, 100, 70, 150, 170, 236, 242, 248][age.min(8)]
+    [125, 80, 100, 70, 150, 170, 236, 242, 248][age.min(8)]
 }
 
 /// Pick separated houses on either flank and at the back, away from the gate where the garrison stands.
@@ -146,6 +159,7 @@ pub fn roofs(
 ) -> Vec<[f32; 3]> {
     let candidates = houses.iter().filter_map(|(_, p)| {
         let [a, b, z] = lots[p.lot].roof?;
+        let scale = scale * p.large;
         let [x, y] = p.over([a, b], scale);
         Some(([x, y, z * scale], p))
     });

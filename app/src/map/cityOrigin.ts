@@ -4,7 +4,7 @@ import type { CityView, Faction, PlayerView } from '../types';
 import { ownerColor } from './unitModel';
 import { CITY_TIERS, cityTier, ringEraOf, type CityTier } from './cityArt';
 
-export type CityRow = [tile: number, id: number, tier: number, era: number, faction: Faction | null, walls: number, approaches: number, burnt: number, color: [number, number, number]];
+export type CityRow = [tile: number, id: number, tier: number, era: number, faction: Faction | null, walls: number, approaches: number, burnt: number, color: [number, number, number], people: number];
 
 /**
  * One town as the renderer reads it (legatum_render::board::packets), in sight or remembered. The view holds the size last seen; the rules
@@ -18,6 +18,8 @@ export type CityRow = [tile: number, id: number, tier: number, era: number, fact
  * remembered town stays as black as it was left.
  *
  * Color: what the flags over the town wear, its owner's colour on the map.
+ *
+ * People: its population, also the one last seen. A village adds houses with each.
  */
 export function cityRow(view: PlayerView, c: CityView, i: number): CityRow | undefined {
   const tile = view.tiles[i];
@@ -34,7 +36,7 @@ export function cityRow(view: PlayerView, c: CityView, i: number): CityRow | und
   // Bit six marks a road node, not an entrance through the walls.
   const approaches = walls ? (tile.road ?? 0) & 63 : 0;
   const { age, size } = townLook(view, c);
-  return [i, c.id, CITY_TIERS.indexOf(size), age + 1, met ? owner.faction : null, walls, approaches, burntBy(c.hp, c.max_hp), ownerColor(view, c.owner)];
+  return [i, c.id, CITY_TIERS.indexOf(size), age + 1, met ? owner.faction : null, walls, approaches, burntBy(c.hp, c.max_hp), ownerColor(view, c.owner), Math.min(255, c.population)];
 }
 
 /** Whether a town has a ring round it, standing or being built. */

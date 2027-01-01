@@ -351,10 +351,11 @@ fn roaded(ground: vec3f, p: vec2f, at: vec2f, hex: vec4u, wonder: u32, scale: f3
 // Trodden earth under and round a land work, and a cart track from it to the road in the middle of the hex. Where no road
 // waits there, the track is lost in the grass.
 // The last value is how much of the ground it covers.
-fn worn(ground: vec3f, p: vec2f, at: vec2f, ways: u32, scale: f32) -> vec4f {
+fn worn(ground: vec3f, p: vec2f, at: vec2f, hex: vec4u, scale: f32) -> vec4f {
+    let ways = hex.w;
     let yard = ways>>8u;
     if yard == 0u { return vec4(ground,0.); }
-    if (ways&TOWN) != 0u { return vec4(settled(ground,p,at,yard,scale),1.); }
+    if (ways&TOWN) != 0u { return vec4(settled(ground,p,at,hex,scale),1.); }
     let turn = (f32(yard&7u)-1.)*1.0471976;
     let q = vec2(cos(turn)*at.x+sin(turn)*at.y,cos(turn)*at.y-sin(turn)*at.x);
     // Its margins are as much smaller than they are written here as the works are (`SIZE` in works.py).
@@ -412,8 +413,9 @@ fn burnt(ground: vec3f, p: vec2f, at: vec2f, hex: vec4u, scale: f32) -> vec3f {
 // edge of its own: it gives out in tongues, and grass grows through it wherever nobody walks. `near_` is 1 for its look from close
 // by, where the houses have yards and awnings between them (close.rs): it is trodden bare there, and shows more of its stones.
 // The last value is how far it covers the ground.
-fn beaten(ground: vec3f, p: vec2f, at: vec2f, yard: u32, scale: f32, near_: f32) -> vec4f {
-    let own = textureSampleLevel(yards,clamped,at/ROUND+.5,YARDS+yard-1u,0.);
+fn beaten(ground: vec3f, p: vec2f, at: vec2f, hex: vec4u, scale: f32, near_: f32) -> vec4f {
+    let town = hex.w;
+    let own = textureSampleLevel(yards,clamped,at/ROUND+.5,YARDS+(town>>8u)-1u,0.);
     // The kept paint is seen a little blurred, and this never is: its finest strokes need more pixels before they show.
     let calm = scale*mix(1.,.45,near_);
     let loose = 2.6*grain(p,.11,scale)+1.7*grain(p,.4,scale)+.8*grain(p,1.3,calm);
@@ -423,17 +425,20 @@ fn beaten(ground: vec3f, p: vec2f, at: vec2f, yard: u32, scale: f32, near_: f32)
     let grass = brushed_on(p,vec2(.33,.944),vec2(2.7,.5),.9,41u,scale);
     let rough = loose+.9*grass.shade*grass.cover;
     let trodden = 1.-smoothstep(-.6,3.4,far+mix(1.5,1.1,near_)*rough-1.5*near_);
-    var earth = mix(vec3(198.,186.,158.),vec3(150.,126.,94.),smoothstep(.2,.68,own.y))/255.;
+    // In an early town people walk on dry earth, a little lighter than the ground beside it (`worn::walked`).
+    let early = (hex.x&EARLY) != 0u;
+    let path = select(0.,1.-smoothstep(.22,.34,own.y+.03*grain(p,.8,calm)),early);
+    var earth = mix(vec3(198.,186.,158.),vec3(150.,126.,94.),smoothstep(.2,.68,select(own.y,max(own.y,.49),early)))/255.;
     earth = mix(earth,vec3(150.,147.,139.)/255.,smoothstep(.86,.95,own.y));
     // It takes on a little of the land it lies on, so that a town in the desert is sandy and one in the snow is pale.
-    earth = mix(earth,sqrt(ground),.22);
+    earth = mix(mix(earth,vec3(186.,157.,116.)/255.,path),sqrt(ground),.22-.16*path);
     let stone = stones(p,scale);
     earth *= 1.+.17*grain(p,.3,scale)+.15*grain(p,1.6,calm)+.07*grass.shade*grass.cover;
-    earth = mix(earth,mix(vec3(140.,135.,124.),vec3(196.,190.,176.),stone.z)/255.*(1.+.22*stone.y),mix(.6,.85,near_)*stone.x);
+    earth = mix(earth,mix(vec3(140.,135.,124.),vec3(196.,190.,176.),stone.z)/255.*(1.+.22*stone.y),mix(.6,.85,near_)*(1.-.6*path)*stone.x);
     if near_ > 0. {
         // The open ways are paved (`Plan::paved`), worn bare in places. It shows once a stone is a few pixels wide.
         let worn_ = smoothstep(-.35,.25,grain(p,.19,scale)+.5*grain(p,.7,scale)+.1);
-        let paved = own.w*worn_*smoothstep(4.,8.,scale);
+        let paved = select(own.w,0.,(town&WALLED) == 0u && own.z < .999)*worn_*smoothstep(4.,8.,scale);
         if paved > 0. {
             let slab = slabs(p,scale);
             earth *= mix(1.,mix(.88,mix(1.,1.08,slab.y),slab.x),paved);
@@ -444,9 +449,27 @@ fn beaten(ground: vec3f, p: vec2f, at: vec2f, yard: u32, scale: f32, near_: f32)
     }
     return vec4(pow(earth,vec3(2.2)),trodden);
 }
-fn settled(ground: vec3f, p: vec2f, at: vec2f, yard: u32, scale: f32) -> vec3f {
-    let own = beaten(ground,p,at,yard,scale,0.);
-    return mix(ground*(1.-.16*own.a*(1.-own.a)*4.),own.rgb,.9*own.a);
+// How deep a place lies in the nearest garden of a village (`Plan::village_ground`), less than 0 outside.
+fn in_garden(at: vec2f, town: u32) -> f32 {
+    // A walled town keeps its Walls there.
+    if (town&WALLED) != 0u { return -4.; }
+    return 4.-7.96875*textureSampleLevel(yards,clamped,at/ROUND+.5,YARDS+(town>>8u)-1u,0.).z;
+}
+// One bed of a crop, in rows, with an uneven edge.
+fn gardened(ground: vec3f, p: vec2f, at: vec2f, town: u32, scale: f32) -> vec3f {
+    let deep = in_garden(at+.6*vec2(grain(p,.2,scale),grain(p.yx,.2,scale)),town);
+    if deep < -1. { return ground; }
+    let spot = vec2i(floor((at/ROUND+.5)*vec2f(textureDimensions(yards))));
+    let kind = u32(round(255.*textureLoad(yards,spot,YARDS+(town>>8u)-1u,0).w));
+    let a = f32(kind>>3u)*.09817477;
+    let side = vec2(-sin(a),cos(a));
+    let inside = deep+.5*grain(p,.5,scale);
+    let bed = planted(p,dot(at,side),side,crop_at(2u+(kind&7u)),max(inside,0.)+.6,5.,false,scale);
+    return mix(ground,pow(max(bed,vec3(0.)),vec3(2.2)),.95*smoothstep(-.6,.3,inside));
+}
+fn settled(ground: vec3f, p: vec2f, at: vec2f, hex: vec4u, scale: f32) -> vec3f {
+    let own = beaten(ground,p,at,hex,scale,0.);
+    return gardened(mix(ground*(1.-.16*own.a*(1.-own.a)*4.),own.rgb,.9*own.a),p,at,hex.w,scale);
 }
 // How near a place is, as `close.rs` counts it for the houses, and between which two the ground of a town turns to its look from
 // close by. It is laid over the kept paint anew in every frame, since that is painted once for a whole range of zooms: the
@@ -465,9 +488,11 @@ fn lived_in(paint: vec4f, p: vec2f, at: vec2f, hex: vec4u, road: Course, edge: f
     share *= smoothstep(1.,4.,here.inland);
     if here.half_width > 0. { share *= smoothstep(1.,3.5,from_river(here,half_river(here))); }
     if share <= 0. { return paint.rgb; }
-    let own = beaten(paint.rgb*paint.rgb,p,at,hex.w>>8u,scale,1.);
+    let own = beaten(paint.rgb*paint.rgb,p,at,hex,scale,1.);
     // It goes out of sight with the land round it.
     let earth = remembered(own.rgb,p,in_sight(p),0.,scale);
+    // A garden keeps its own look.
+    share *= 1.-smoothstep(-.8,.1,in_garden(at,hex.w));
     return mix(paint.rgb,sqrt(earth),.97*share*own.a);
 }
 fn lay_at(p: vec2f, scale: f32) -> vec4f {
@@ -914,7 +939,7 @@ fn painted(p: vec2f, scale: f32) -> Painted {
         base = mix(base,own.rgb,own.a);
         held = own.a;
     }
-    let trodden = worn(base,p,p-middle(hex),n.hex.w,scale);
+    let trodden = worn(base,p,p-middle(hex),n.hex,scale);
     base = trodden.rgb;
     if (n.hex.x&BURNT) != 0u { base = burnt(base,p,p-middle(hex),n.hex,scale); }
     // A large town in a hex beside this one goes on into it.
@@ -927,7 +952,7 @@ fn painted(p: vec2f, scale: f32) -> Painted {
         let town = hex_at(beside);
         let yard = town.w>>8u;
         if (town.w&TOWN) == 0u || yard == 0u || all(beside == n.at) || any(abs(p-middle(beside)) > vec2(.5*ROUND)) { continue; }
-        base = settled(base,p,p-middle(beside),yard,scale);
+        base = settled(base,p,p-middle(beside),town,scale);
         gates = min(gates,from_walls(p-middle(beside),town));
     }
     let sight = in_sight(p);

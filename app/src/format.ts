@@ -1214,8 +1214,8 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         return diplomacyLine(`War: ${both(team(r.a), team(r.b))} · started this turn`, {
           weight: 2, tone: 'neutral', details: [`Declared by ${r.declarers.map(team).join(' and ')}.`,
             r.declarers.includes(ctx.teamId ?? -1)
-              ? 'No treaty stood between you, so the war began at once and the attacks you ordered took place this turn.'
-              : 'No treaty stood between them, so the war began at once and the attacks they ordered took place this turn.'],
+              ? 'No treaty stood between you, so the war began at once.'
+              : 'No treaty stood between them, so the war began at once.'],
         });
       }
       const onYou = ctx.teamId !== undefined && [r.a, r.b].includes(ctx.teamId) && !r.declarers.includes(ctx.teamId);
@@ -2053,9 +2053,12 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         return `${unitLabel(ctx, id, e.player)}${pos ? ` ${at(ctx, pos)}` : ''}`;
       };
       const named = (text: string) => rename(text.replace(/\b(?:Settler|[Uu]nit|aircraft) (\d+)\b/g, (_, id: string) => unit(Number(id)).replace(/^Your /, 'your ')));
+      // The cause may be hidden by fog. Suggest a retry without guessing what stopped the move.
+      const move = /^Move of unit (\d+) failed$/.exec(e.reason);
       // A reason that starts with the unit is the whole sentence: "Your Settler at Brasslock could not found a city: …".
       const lead = /^(?:Settler|Unit) (\d+)(:?) (.*)$/s.exec(e.reason);
-      const text = lead ? `${unit(Number(lead[1]))}${lead[2]} ${named(lead[3])}`
+      const text = move ? `${unit(Number(move[1]))} couldn't reach its destination.${e.player === ctx.me ? ' Try a nearer explored tile.' : ''}`
+        : lead ? `${unit(Number(lead[1]))}${lead[2]} ${named(lead[3])}`
         : e.player === ctx.me ? `Order failed: ${named(e.reason)}` : `${who(ctx, e.player)}: order failed: ${named(e.reason)}`;
       return line('orders', text, {
         players: [e.player],

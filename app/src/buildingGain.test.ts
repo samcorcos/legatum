@@ -46,8 +46,36 @@ describe('what a building gives a city that loses yields to corruption', () => {
   it('says what corruption takes, why, and which limits apply here', () => {
     expect(corruptionText('Agra', far)).toBe('Agra is 12 tiles from the capital, so corruption takes 2 Food, 1 Production and 4 Gold a turn.');
     expect(corruptionText('Agra', null)).toBeNull();
-    expect(corruptionRule(far, false)).toBe('Corruption takes 10% per tile beyond 4 from the capital. A Revenue Office halves that rate.');
-    expect(corruptionRule({ ...far, at_minimum: true, at_limit: true }, true)).toBe('Corruption takes 10% per tile beyond 4 from the capital, up to 100%, leaving at least 3 Production. The Revenue Office here halves that rate.');
+    expect(corruptionRule(far, false)).toEqual(['Corruption takes 10% per tile beyond 4 from the capital. A Revenue Office halves that rate.']);
+    expect(corruptionRule({ ...far, at_minimum: true, at_limit: true }, true)).toEqual(['Corruption takes 10% per tile beyond 4 from the capital, up to 100%, leaving at least 3 Production. The Revenue Office here halves that rate.']);
+  });
+
+  it('names the bonuses included in the loss without changing the pinned line', () => {
+    const uluru = { label: 'Uluru (+25%)', yields: y(0, 0, 1) };
+    const project = { label: 'Gold project (25% of Production)', yields: y(0, 0, 1) };
+    const delhi = { ...far, distance: 5, lost: y(1, 1, 2, 1), reduced: [uluru] };
+    expect(corruptionText('Delhi', delhi)).toBe(corruptionText('Delhi', { ...delhi, reduced: [] }));
+    expect(corruptionRule(delhi, true)).toEqual([
+      'Corruption takes 10% per tile beyond 4 from the capital. The Revenue Office here halves that rate.',
+      'The 2 Gold includes 1 less from Uluru.',
+    ]);
+    expect(corruptionRule({ ...far, reduced: [uluru, project], at_minimum: true, at_limit: true }, false)).toEqual([
+      'Corruption takes 10% per tile beyond 4 from the capital, up to 100%, leaving at least 3 Production. A Revenue Office halves that rate.',
+      'The 4 Gold includes 1 less from Uluru and 1 less from the Gold project.',
+    ]);
+  });
+
+  it('names the governor and the conversion without repeating the converted yield', () => {
+    const governor = { label: 'Governor (+10%)', yields: y(0, 1) };
+    const food = { label: 'Science conversion: Food (50%)', conversion: true, yields: y(1) };
+    const production = { label: 'Science conversion: Production (50%)', conversion: true, yields: y(0, 1) };
+    expect(corruptionRule({ ...far, lost: y(2, 3), reduced: [governor, food] }, false).slice(1)).toEqual([
+      'The 2 Food includes 1 less from converting Science.',
+      'The 3 Production includes 1 less from the governor.',
+    ]);
+    expect(corruptionRule({ ...far, lost: y(0, 3), reduced: [governor, production] }, false).slice(1)).toEqual([
+      'The 3 Production includes 1 less from the governor and 1 less from converting Science.',
+    ]);
   });
 });
 

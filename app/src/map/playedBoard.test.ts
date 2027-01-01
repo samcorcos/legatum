@@ -165,7 +165,7 @@ describe('the board as far as the turn has played', () => {
 
   it('passes the upload check only while it plays', () => {
     const before = view({ tiles: [[FIELD, { improvement: { kind: 'Farm' } }]] }), after = view({ town: null });
-    const farm = JSON.stringify([0, [{ tile: at(FIELD), kind: 'Farm', pillaged: false }]]), bern = JSON.stringify([0, [[at(TOWN), 4, 1, 1, 'Mongols', 1, 0]]]);
+    const farm = JSON.stringify([0, [{ tile: at(FIELD), kind: 'Farm', pillaged: false }]]), bern = JSON.stringify([0, [[at(TOWN), 4, 1, 1, 'Mongols', 1, 0, 0, [136, 136, 136], 5]]]);
     for (const [method, packet] of [['update_improvements', farm], ['update_cities', bern]] as const) {
       expect(leaks(after, method, [packet], before)).toEqual([]);
       expect(leaks(after, method, [packet])).toHaveLength(1);
