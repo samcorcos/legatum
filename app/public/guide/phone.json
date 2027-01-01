@@ -2629,6 +2629,134 @@
     {
      "k": "p",
      "t": "**In the game.** Unlocks Stock Exchange. +1 Science for each University and Research Lab."
+    },
+    {
+     "k": "h",
+     "t": "History of Mass Mobilisation"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Unlocks Haber–Bosch Plant, Infantry and Artillery. Trench Infantry can upgrade to Infantry. Howitzers can upgrade to Artillery. Aircraft heal 10 more in their hangar."
+    },
+    {
+     "k": "h",
+     "t": "History of Armoured Warfare"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Unlocks Tank. Early Tanks can upgrade to Tanks."
+    },
+    {
+     "k": "h",
+     "t": "History of Air Power"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Unlocks Fighter and Bomber. Each Biplane can upgrade to either one, your choice."
+    },
+    {
+     "k": "h",
+     "t": "History of Electronics"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Unlocks Research Lab and Bletchley Park."
+    },
+    {
+     "k": "h",
+     "t": "History of Penicillin"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Resting land units heal 10 more in your territory. Resting land units heal 5 more outside your territory."
+    },
+    {
+     "k": "h",
+     "t": "History of Refrigeration"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Shared Food bonus rises to +30%."
+    },
+    {
+     "k": "h",
+     "t": "History of Mechanised Warfare"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Unlocks Mechanised Infantry and Main Battle Tank. Infantry can upgrade to Mechanised Infantry: 3 moves. Tanks can upgrade to Main Battle Tanks."
+    },
+    {
+     "k": "h",
+     "t": "History of Guided Missiles"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Unlocks Air Defence, Kennedy Space Center and Rocket Artillery. Artillery can upgrade to Rocket Artillery: range 3."
+    },
+    {
+     "k": "h",
+     "t": "History of Jet Engines"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Unlocks Jet Fighter and Jet Bomber. Fighters can upgrade to Jet Fighters. Bombers can upgrade to Jet Bombers."
+    },
+    {
+     "k": "h",
+     "t": "History of the Green Revolution"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Unlocks Supermarket. Can build Aquaculture on Coast (+1 Food). Fishing Boats upgrade: Aquaculture (+1 Food)."
+    },
+    {
+     "k": "h",
+     "t": "History of Semiconductors"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Unlocks Chip Fab. Reveals Silicon on the map."
+    },
+    {
+     "k": "h",
+     "t": "History of Autonomous Systems"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Unlocks Autonomous Armour and Combat Drone. Rocket Artillery can upgrade to Combat Drones. Main Battle Tanks can upgrade to Autonomous Armour."
+    },
+    {
+     "k": "h",
+     "t": "History of Robotics"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Unlocks Fab 18 and Hunter-Killer. Mechanised Infantry can upgrade to Hunter-Killers."
+    },
+    {
+     "k": "h",
+     "t": "History of Fusion Power"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** +5 Production in every city."
+    },
+    {
+     "k": "h",
+     "t": "History of Stealth Technology"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Unlocks Stealth Fighter and Stealth Bomber. Jet Fighters can upgrade to Stealth Fighters: strike up to 7 tiles away; guard 7 tiles around their city. Jet Bombers can upgrade to Stealth Bombers: strike and scout anywhere on the map; only Stealth Fighters intercept them. Hangars hold 3 aircraft."
+    },
+    {
+     "k": "h",
+     "t": "History of Recursive AI"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Reveal the whole map to your team; units still need sight. +10% Production in every city. After the last technology, research it again: 10% more each time for 30 Microchips."
     }
    ]
   },

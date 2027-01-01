@@ -89,7 +89,68 @@ An article holds history only. The line under it that starts "In the game" is bu
 | Replaceable Parts | Sewing machines and reapers | Digital History |
 | Indirect Fire | First World War: guns pulled out of sight; observers; tourist maps; 32 million maps | Australian War Memorial (all); HistoryNet (the war) |
 | Indirect Fire | Hidden guns found by sound, to within 25 yards | HistoryNet; Australian War Memorial (the method) |
+| Air Power | July to October 1940 | BBC; Imperial War Museums |
+| Air Power | The losses (an estimate); no control of the sky; no invasion | BBC |
+| Air Power | Radar stations on the south and east coasts; low aircraft; smaller stations; observers; one headquarters; fighters sent late | RAF Benevolent Fund; The Battle of Britain (the stations) |
+| Armoured Warfare | 15 September 1916, first use of tanks; new crews; 2.3 km; Haig asks for more | The Tank Museum; National Army Museum (the date, the trenches, the tank kept secret); History of War (the date) |
+| Armoured Warfare | 49 tanks, not all in the battle; the main street of Flers | History of War |
+| Electronics | Relays and valves; Flowers's finding | IEEE Spectrum |
+| Electronics | Colossus in use in early 1944; paper tape; ten by the end of the war | IEEE Spectrum; National Museum of Computing; Stanford University |
+| Electronics | More than a thousand valves (about 2,400 in the second one, about 800 more than in the first); secret for many years | IEEE Spectrum (valves); National Museum of Computing (secrecy) |
+| Mass Mobilisation | 23 August 1793; what each group had to do | HistoryNet; Fordham University |
+| Mass Mobilisation | More than a million men | HistoryNet |
+| Mass Mobilisation | Britain calls men up in 1916 | The Gazette; Encyclopedia.com |
+| Mass Mobilisation | Britain relied on volunteers before that | The Gazette |
+| Penicillin | 1928; mould on a dish of bacteria | Nobel Prize; Science History Institute |
+| Penicillin | Florey in the United States, 1941; Peoria; the melon; ready by June 1944 | University of Wisconsin–Madison; HistoryNet |
+| Penicillin | Too little for one patient; millions of doses | University of Wisconsin–Madison |
+| Refrigeration | 15 February 1882; one carcass condemned | RNZ; New Zealand Herald |
+| Refrigeration | 98 days | New Zealand Herald |
+| Refrigeration | 4,311 sheep and 598 lambs | Lloyd's Register Foundation; New Zealand Herald |
+| Refrigeration | Cloth bags; three tons of coal a day; the breakdown | Lloyd's Register Foundation; New Zealand Herald (the breakdown) |
+| Refrigeration | Two million sheep a year, later | RNZ |
+| Green Revolution | Mexico from 1944; rust; the Japanese wheat | Nobel Prize, presentation speech; Scientific American |
+| Green Revolution | Mexico grows enough by 1956; India and Pakistan in the 1960s | Nobel Prize, facts; Nobel Prize, presentation speech |
+| Green Revolution | Thousands of kinds; wheat that fell over; yields doubled; the warning | Scientific American |
+| Green Revolution | Nobel Peace Prize, 1970 | Nobel Prize; Scientific American |
+| Guided Missiles | First success, 3 October 1942; about 320 km; one-ton warhead | National Air and Space Museum; Astronomy; Australian War Memorial (the date) |
+| Guided Missiles | 14 metres; gyroscopes; the London shop | Australian War Memorial |
+| Guided Missiles | September 1944 | Australian War Memorial; National Air and Space Museum |
+| Guided Missiles | Forced labour and deaths; later rockets | National Air and Space Museum; Australian War Memorial (forced labour and deaths) |
+| Jet Engines | Whittle's patent, 1930; the Air Ministry | Air & Space Forces Magazine; Stanford University (the patent); BBC (the Air Ministry) |
+| Jet Engines | 27 August 1939, the first aircraft under jet power alone | Air & Space Forces Magazine; History of War; Stanford University |
+| Jet Engines | 15 May 1941 | Air & Space Forces Magazine; BBC |
+| Jet Engines | Whittle knew nothing of the German work | Air & Space Forces Magazine |
+| Jet Engines | Jet fighters on both sides | BBC (the Meteor); Stanford University (the Me 262) |
+| Mechanised Warfare | Half-tracks and their armour | National WWII Museum |
+| Mechanised Warfare | BMP: production in 1966; eight soldiers; firing ports; crosses water | History of War; HistoryNet; US Army (gun, missile, water) |
+| Mechanised Warfare | American, German and British vehicles after it | History of War |
+| Semiconductors | December 1947; two contacts on germanium | Computer History Museum; PBS; Nobel Prize, information technology (the date) |
+| Semiconductors | New Jersey | Computer History Museum, 75 years |
+| Semiconductors | Unreliable valves; Shockley's group; the name | Computer History Museum |
+| Semiconductors | Smaller, more reliable, less power; between a conductor and an insulator | Nobel Prize, information technology |
+| Semiconductors | Nobel Prize, 1956 | Nobel Prize, physics 1956; Nobel Prize, information technology |
+| Autonomous Systems | 2004: 15 vehicles, $1 million, none finished | DARPA; IEEE Spectrum (2004, none finished) |
+| Autonomous Systems | About 12 km; no help once started; the museum | IEEE Spectrum (all); DARPA (7.5 miles) |
+| Autonomous Systems | 2005: five finished; 212 km; Stanley; under seven hours; $2 million | DARPA; IEEE Spectrum |
+| Fusion Power | 5 December 2022; 2.05 and 3.15 megajoules | US Department of Energy; Lawrence Livermore National Laboratory |
+| Fusion Power | 192 lasers; the target; the Sun | Lawrence Livermore National Laboratory |
+| Fusion Power | 60 years; more advances needed | US Department of Energy |
+| Recursive AI | Deep Blue beats Kasparov, May 1997, New York | IBM; Computer History Museum (the date) |
+| Recursive AI | Experts advised the builders | IBM |
+| Recursive AI | AlphaGo Zero, 2017: only the rules, three days, 100 games to 0 | Google DeepMind; University of Queensland |
+| Recursive AI | Millions of human moves; five million games | University of Queensland |
+| Robotics | Unimate at General Motors in New Jersey, 1961 | The Henry Ford; Assembly Magazine (both); Guinness World Records |
+| Robotics | Devol and Engelberger | Guinness World Records |
+| Robotics | The arm (4,000 pounds); hot metal; the drum; an hour to program | Assembly Magazine, 50 years |
+| Stealth Technology | Ufimtsev; the computer program; flat panels | Air & Space Forces Magazine |
+| Stealth Technology | Test aircraft, 1977; F-117, 1981; kept secret | Air & Space Forces Magazine; Lockheed Martin |
+| Stealth Technology | The coating | Lockheed Martin; PBS Frontline |
+| Stealth Technology | 42 aircraft; almost 1,300 missions | PBS Frontline |
+| Stealth Technology | The Gulf War, 1991 | Air & Space Forces Magazine, both articles |
 
 Left out because the sources disagree or only one source gave it: the first irrigation canals at Choga Mami, the year of the Han iron monopoly (117 or 119 BC), the first drawing of a sail, the date of Ramon Llull's book of chivalry, and three-field farming at St Gall in 763, bronze in Turkey by 3000 BC, and the end of cuneiform about AD 70. The claim that a third of the Uluburun tin came from Uzbekistan is disputed (*Frontiers in Earth Science*, 2023).
 
 In the second group, also left out: the date of the first Chinese army handbook with a gunpowder recipe, the Florentine order for cannon of 1326, the day of Benz's patent, the date of the test of Hall's rifles, and the first year sound ranging was accurate. Only one source we could open gave each of them. The game shows the `Steel` technology as Indirect Fire, so its article is about that.
+
+In the third group, also left out: how many of the 49 tanks fought (the museums give 15 to 32), the range of British radar in 1940, the day the Dunedin reached London (24 or 26 May 1882), the speed of Colossus, the month of the test flight in 1977 and the decade of Ufimtsev's paper (only one listed source gives each), the first use of a guided bomb (July or August 1943), and the name of the town where the first Unimate worked (Trenton or Ewing). Some sources say a trial Unimate ran in a factory in 1959. Nuclear Fission has no article because it is leaving the game for now (#4767).
