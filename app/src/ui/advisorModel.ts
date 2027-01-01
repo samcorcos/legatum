@@ -27,6 +27,7 @@ import { effectiveTipLog, missionWonderTip, peaceUnderWay, strategyTip, supportS
 import type { LockLog } from './advisorTips';
 import { celticSack, occupiedCityName } from './forecastWarnings';
 import { heldProgress, siteOption } from './productionChoices';
+import type { Show } from './ask/questions';
 import { perkName } from '../promotion';
 import { possessiveName } from '../plural';
 import { laterAttackText } from '../forecastModel';
@@ -50,6 +51,8 @@ export interface Suggestion { id: string; title: string; why: string; /** A seco
   garrisonAt?: Hex;
   /** Questions to offer after it, for a big moment (`ask/moments.ts`). */
   next?: string[];
+  /** The one thing to do about a moment, as a button that closes the conversation. */
+  show?: Show;
   /** What it recommends, so the player can ask why (`ask/advice.ts`). */
   about?: { site: { unit: number; pos: Hex } } | { item: ProductionItem; city: number; repair?: boolean } | { tech: TechId } }
 /** Whether the player can ask about it: a recommendation or a tip, not a lesson or the welcome. */

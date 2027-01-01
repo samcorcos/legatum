@@ -4,14 +4,14 @@
 import { create } from 'zustand';
 import { FIT_MIN_ZOOM } from './gestures';
 import { centerX, centerY, HEX_SIZE } from './grid';
+import { empireOpen } from '../empireUnlock';
 import type { PlayerView } from '../types';
 import { nearZoom, shareAt, stage } from './empireStages';
 import type { Point, Size } from './view';
 
-let asked: boolean | undefined;
-/** Whether zooming out turns the 3D map into the Empire map: off until the view has its controls (#4798), and on for a page opened with `?empirezoom=1`. Read once. */
+/** Whether zooming out turns the 3D map into the Empire map: the one rule for when the view is open (`empireUnlock.ts`). */
 export function empireZoomOn(): boolean {
-  return asked ??= typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('empirezoom') === '1';
+  return empireOpen();
 }
 
 /** How wide the side panel is, in px, and with every column of the Cities table. */
@@ -62,6 +62,8 @@ export function farZoom(view: PlayerView, { w, h }: Size, turn = 0): number {
 
 /** The zoom `far` at which the change is complete in use, which is not always the one that fits the land (`want`). */
 export interface Range { far: number; want: number; /** It may not be closer than this. */ cap: number; /** `want` changed on the way between the two maps. */ held?: boolean; /** The land outgrew the Empire map, which goes on out to show it all. */ grown?: boolean }
+/** The range while the view is locked. When it opens, a player who is zoomed out stays on the 3D map: only their own zoom takes them over. */
+export const SHUT: Range = { far: 1e-9, want: 0, cap: Infinity };
 /**
  * The range once the land is to fit at `want`, with the map at `zoom`. A turned map, another window or newly found land fits at another
  * zoom, but none of them is a zoom by the player: a 3D map stays one, and a map on its way goes on as it began.
