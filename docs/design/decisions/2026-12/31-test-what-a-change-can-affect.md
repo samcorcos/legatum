@@ -20,4 +20,4 @@ rule for other jobs yet.
   to rules, diplomacy or the interface still run it.
 - `rust-test` is skipped when every changed file is on its own list: notes, and most TypeScript and CSS under `app/src`, `app/e2e` and
   `app/e2e-hosted`. Rust tests read a number in `app/src/map/mapSurface.ts`, so a change there still runs them.
-- Every push to `master` that changes code runs both.
+- Every push to `master` that changes code runs `rust-test`. `map-3d` runs there every two hours (`31-3d-map-tests-on-master-every-two-hours.md`).

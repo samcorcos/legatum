@@ -5,6 +5,8 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { ChapterTakeover } from '../celebrate/ChapterTakeover';
+import { momentPrimary } from '../celebrate/momentActions';
 import { heldMoment, momentsForTurn } from '../celebrate/moments';
 import { ageName, FACTIONS, itemCardText, itemDescription, itemName, itemSummary, UNIT_STATS } from '../data';
 import { COLONIA_RING_KEY } from '../goalCities';
@@ -593,6 +595,59 @@ describe('moments', () => {
     expect(began(2)!.win).toBe(winRule(view));
     expect(began(9)!.missions.map((m) => [m.chapter, m.route])).toEqual([[8, 1], [8, 2]]);
     expect(began(9)!.win).toBeUndefined();
+  });
+  describe('an Age whose own two missions are locked (#5237)', () => {
+    const shut: [MissionStatus, Partial<MissionView>] = ['locked', { blocker: 'Finish “A” or “B”, or wait for the Renaissance Age' }];
+    const fits = (chapter: number, route: number): Partial<MissionView> => ({ cities: [{ city: home, deeds: text(chapter, route).deeds.map(() => deed(0, 4)) }] });
+    const card = (states: Parameters<typeof stand>[0], eras = [3]) => momentsForTurn(eras.map((era) => ({ type: 'AgeBegan', era, first: 1 }) as Event), 0, null, { ...stand(states), world_age: eras.at(-1)! }).at(-1)!;
+    const slots = (m: ReturnType<typeof card>) => m.chapter!.missions.map((x) => [x.chapter, x.route]);
+    const opened = (m: ReturnType<typeof card>) => { momentPrimary(m).act(); return useMissionsUi.getState().slot; };
+    afterEach(() => resetSessionUi());
+
+    it('shows the pair before when both can begin, and what opens the locked pair', () => {
+      const m = card({ '1.1': ['available', fits(1, 1)], '1.2': ['available', fits(1, 2)], '2.1': shut, '2.2': shut });
+      expect(slots(m)).toEqual([[1, 1], [1, 2]]);
+      expect(m).toMatchObject({ kicker: 'The Medieval Age begins', title: 'These two missions can begin' });
+      expect(m.chapter!.rule).toBe('Finish either mission above to unlock this Age’s missions, or wait for the Renaissance Age.');
+      expect(m.chapter!.earlier!.stands).toBeUndefined();
+      expect(momentPrimary(m).label).toBe('See these missions');
+      expect(opened(m)).toEqual({ chapter: 1, route: 1 });
+    });
+    it('never says to wait for the Future Age’s pair, which waiting does not open', () => {
+      const last: typeof shut = ['locked', { blocker: 'Finish “A” or “B” first' }];
+      const m = card({ '7.1': ['available', fits(7, 1)], '7.2': ['available', fits(7, 2)], '8.1': last, '8.2': last }, [9]);
+      expect(slots(m)).toEqual([[7, 1], [7, 2]]);
+      expect(m.chapter!.rule).toBe('Finish either mission above to unlock this Age’s missions.');
+    });
+    it('says where each stands when one is under way, and opens the other', () => {
+      const m = card({ '1.1': ['active', { city: home + 1 }], '1.2': ['available', fits(1, 2)], '2.1': shut, '2.2': shut });
+      expect(slots(m)).toEqual([[1, 1], [1, 2]]);
+      expect(m.title).toBe('One of these missions can begin');
+      expect(m.chapter!.earlier!.stands).toEqual(['Under way', 'Can begin']);
+      expect(opened(m)).toEqual({ chapter: 1, route: 2 });
+      const html = renderToStaticMarkup(<ChapterTakeover moment={m} dismiss={() => {}} />);
+      for (const words of [m.title, 'Under way', 'Can begin', 'See these missions']) expect(html).toContain(words);
+    });
+    it('shows the new pair once a mission of the pair before is done, as that opens it', () => {
+      const m = card({ '1.1': ['scored', { city: home + 1 }], '1.2': ['available', fits(1, 2)], '2.1': ['available', fits(2, 1)], '2.2': ['available', fits(2, 2)] });
+      expect(slots(m)).toEqual([[2, 1], [2, 2]]);
+      expect(m).toMatchObject({ title: 'Two new missions', effect: 'Two missions open to you' });
+      expect(momentPrimary(m).label).toBe('See your missions');
+      expect(opened(m)).toEqual({ chapter: 2, route: 1 });
+    });
+    it('keeps the locked pair when nothing can begin', () => {
+      const noCity: Partial<MissionView> = { cities: [{ city: home, blocker: 'Needs a river' }] };
+      for (const before of [['available', noCity], ['active', { city: home }]] as [MissionStatus, Partial<MissionView>][]) {
+        const m = card({ '1.1': before, '1.2': ['available', noCity], '2.1': shut, '2.2': shut });
+        expect(slots(m)).toEqual([[2, 1], [2, 2]]);
+        expect(m).toMatchObject({ title: 'Two new missions', effect: 'Two missions wait for you', chapter: { rule: `${shut[1].blocker}.` } });
+      }
+    });
+    it('never shows the same pair twice when two Ages begin in one turn', () => {
+      const states = { '2.1': ['available', fits(2, 1)], '2.2': ['available', fits(2, 2)], '3.1': shut, '3.2': shut } as Parameters<typeof stand>[0];
+      expect(slots(card(states, [4]))).toEqual([[2, 1], [2, 2]]);
+      expect(slots(card(states, [3, 4]))).toEqual([[3, 1], [3, 2]]);
+    });
   });
 });
 

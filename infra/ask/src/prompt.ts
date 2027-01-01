@@ -1,7 +1,7 @@
 /** One heading of the in-game Guide. An answer cites its id, made from the title: Claude mixes up numbered ones. */
 export interface Section { id: string; title: string; text: string }
 
-/** app/public/guide/phone.json (the whole Guide; the name is old), as much of it as is read here. */
+/** app/public/guide/phone.json (the Guide without the history articles; the name is old), as much of it as is read here. */
 export interface GuideFile { chapters: { id: string; label: string; blocks: { k: string; t: string }[] }[] }
 
 /** The Guide's rules, without the credits. */

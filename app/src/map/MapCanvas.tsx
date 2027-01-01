@@ -618,6 +618,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       if (disposed) return;
       renderer = await createMapSurface(layer, lost, activation.signal, {
         quality: useMapDisplay.getState().quality,
+        known: frame.current.view ?? undefined,
         redraw: () => { if (!disposed) { dirty.current = true; surfaceLoadDirty.current = true; } },
         slow: () => { if (!disposed) useMapDisplay.setState({ slow: true }); },
       });

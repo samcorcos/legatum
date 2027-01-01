@@ -44,6 +44,11 @@ interface AccountRow {
   id: string;
   email: string;
   created_at: string;
+  advisor_enabled: number;
+}
+
+function accountInfo(row: AccountRow) {
+  return { id: row.id, email: row.email, createdAt: row.created_at, advisorEnabled: row.advisor_enabled === 1 };
 }
 
 interface CloudSaveRow {
@@ -198,13 +203,13 @@ async function authenticate(request: Request, env: Env): Promise<{ account: Acco
   const tokenHash = await sha256Hex(token);
   const now = Date.now();
   const row = await env.DB.prepare(
-    `SELECT s.id AS session_id, s.expires_at, a.id, a.email, a.created_at
+    `SELECT s.id AS session_id, s.expires_at, a.id, a.email, a.created_at, a.advisor_enabled
      FROM sessions s
      JOIN accounts a ON a.id = s.account_id
      WHERE s.token_hash = ?`,
   )
     .bind(tokenHash)
-    .first<{ session_id: string; expires_at: number; id: string; email: string; created_at: string }>();
+    .first<AccountRow & { session_id: string; expires_at: number }>();
   if (!row) return null;
   if (row.expires_at <= now) {
     await env.DB.prepare("DELETE FROM sessions WHERE id = ?").bind(row.session_id).run();
@@ -214,7 +219,7 @@ async function authenticate(request: Request, env: Env): Promise<{ account: Acco
   await env.DB.prepare("UPDATE sessions SET last_used_at = ? WHERE id = ?").bind(now, row.session_id).run();
   return {
     sessionId: row.session_id,
-    account: { id: row.id, email: row.email, created_at: row.created_at },
+    account: { id: row.id, email: row.email, created_at: row.created_at, advisor_enabled: row.advisor_enabled },
   };
 }
 
@@ -343,14 +348,14 @@ async function handleVerifyCode(request: Request, env: Env): Promise<Response> {
   await env.DB.prepare("DELETE FROM auth_codes WHERE email = ?").bind(email).run();
 
   // Upsert the account.
-  let account = await env.DB.prepare("SELECT id, email, created_at FROM accounts WHERE email = ?")
+  let account = await env.DB.prepare("SELECT id, email, created_at, advisor_enabled FROM accounts WHERE email = ?")
     .bind(email)
     .first<AccountRow>();
   if (!account) {
     const newId = crypto.randomUUID();
     const createdAt = new Date(now).toISOString();
     await env.DB.prepare("INSERT INTO accounts (id, email, created_at) VALUES (?, ?, ?)").bind(newId, email, createdAt).run();
-    account = { id: newId, email, created_at: createdAt };
+    account = { id: newId, email, created_at: createdAt, advisor_enabled: 1 };
   }
 
   // Issue a fresh bearer session token.
@@ -363,10 +368,7 @@ async function handleVerifyCode(request: Request, env: Env): Promise<Response> {
     .bind(sessionId, account.id, tokenHash, now, now + SESSION_TTL_MS, now)
     .run();
 
-  return json({
-    token,
-    account: { id: account.id, email: account.email, createdAt: account.created_at },
-  });
+  return json({ token, account: accountInfo(account) });
 }
 
 async function handleGetAccount(auth: { account: AccountRow }, env: Env): Promise<Response> {
@@ -374,13 +376,19 @@ async function handleGetAccount(auth: { account: AccountRow }, env: Env): Promis
     .bind(auth.account.id)
     .first<{ count: number }>();
   return json({
-    account: {
-      id: auth.account.id,
-      email: auth.account.email,
-      createdAt: auth.account.created_at,
-    },
+    account: accountInfo(auth.account),
     cloudSavesCount: countRow?.count ?? 0,
   });
+}
+
+async function handlePutPreferences(request: Request, auth: { account: AccountRow }, env: Env): Promise<Response> {
+  const advisorEnabled = (await readJsonBody(request))?.advisorEnabled;
+  if (typeof advisorEnabled !== "boolean") return json({ error: "Choose whether to show the advisor." }, 400);
+  const result = await env.DB.prepare("UPDATE accounts SET advisor_enabled = ? WHERE id = ?")
+    .bind(Number(advisorEnabled), auth.account.id)
+    .run();
+  if (!result.meta.changes) return json({ error: "Account was deleted." }, 401);
+  return json({ advisorEnabled });
 }
 
 async function handleSignOut(auth: { sessionId: string }, env: Env): Promise<Response> {
@@ -824,6 +832,9 @@ export default {
 
     if (request.method === "GET" && url.pathname === "/v1/account") {
       return cors(origin, await handleGetAccount(auth, env));
+    }
+    if (request.method === "PUT" && url.pathname === "/v1/account/preferences") {
+      return cors(origin, await handlePutPreferences(request, auth, env));
     }
     if (request.method === "POST" && url.pathname === "/v1/auth/sign-out") {
       return cors(origin, await handleSignOut(auth, env));
