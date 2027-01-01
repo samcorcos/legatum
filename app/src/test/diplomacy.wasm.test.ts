@@ -237,7 +237,7 @@ describe.skipIf(!available)('WASM diplomacy behavior', () => {
       expect(pos).not.toEqual(blocked);
     }
   });
-  it('closed territory prevents healing and fortification while asleep', () => {
+  it('closed territory refuses sleep and walks the unit out without healing', () => {
     const p = fixture(true, (s) => {
       const unit = s.units.find((u) => u.owner === 0 && u.kind === 'Spearman')!;
       Object.assign(unit, { pos: fromOffset(15, 6), hp: 50, fortify: 6 });
@@ -246,9 +246,12 @@ describe.skipIf(!available)('WASM diplomacy behavior', () => {
     for (const client of [p.fixtureClient, p.core]) {
       expect(unit(client).resting_heal).toEqual({ total: 0, parts: [['Closed foreign territory', 0]] });
     }
-    step(p, { 0: [{ type: 'SleepUnit', unit: unit(p.core).id }] });
-    step(p, {});
-    for (const client of [p.fixtureClient, p.core]) expect(unit(client)).toMatchObject({ hp: 50, fortify: 0, standing_order: 'Sleep' });
+    const sleep: Order = { type: 'SleepUnit', unit: unit(p.core).id };
+    const end = unit(p.core).exit_path?.at(-1);
+    expect(end).toBeDefined();
+    for (const client of [p.fixtureClient, p.core]) expect(client.validate(0, [sleep])).toHaveLength(1);
+    step(p, { 0: [sleep] });
+    for (const client of [p.fixtureClient, p.core]) expect(unit(client)).toMatchObject({ hp: 50, fortify: 0, pos: end });
   });
   it('an Alliance opens borders: units heal and move inside the ally’s territory', () => {
     const p = fixture(true, (s) => {
@@ -283,7 +286,7 @@ describe.skipIf(!available)('WASM diplomacy behavior', () => {
         else expect(forecast?.expected_damage_to_defender).toBeGreaterThan(0);
       }
       expect(client.validate(0, [{ type: 'RangedAttack', unit: archer, target }])).toEqual(closed
-        ? [{ index: 0, message: 'Cannot attack from closed foreign territory' }] : []);
+        ? [{ index: 0, message: 'Move closer to an exit from closed foreign territory' }] : []);
     }
   });
   it('keeps pending offers and teammate conflicts identical; leaving after the protected window is free', () => {

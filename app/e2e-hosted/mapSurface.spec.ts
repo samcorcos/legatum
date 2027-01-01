@@ -68,6 +68,8 @@ const test = testWithFailingRequests.extend<{}, { site: string }>({
     await server.close();
   }, { scope: 'worker' }],
   baseURL: async ({ site }, use) => { await use(site); },
+  // Closed here, or its context would close it without a turn (firstFrameTurn.ts).
+  page: async ({ page }, use) => { await use(page); await page.close(); },
 });
 test.describe.configure({ mode: 'parallel' });
 // Headless Chromium offers no WebGPU adapter by itself, and its software one loses the device on the second frame shown.
@@ -110,7 +112,7 @@ const surface = (page: Page) => page.locator('canvas[data-map-surface="3d"]');
 const requestMode = (page: Page, mode: '2d' | '3d') =>
   page.evaluate((detail) => window.dispatchEvent(new CustomEvent('legatum-map-mode', { detail })), mode);
 
-/** Why each page's 3D map closed by itself, for the log of a test that waited for it. */
+/** Why and when (UTC) each page's 3D map closed by itself. A test that waited for it logs this only once it gives up. */
 const closed = new WeakMap<Page, string[]>();
 
 async function mode(page: Page, expected: '2d' | '3d') {
@@ -130,7 +132,7 @@ async function watch(page: Page, baseURL: string, chosen = true) {
   closed.set(page, reasons);
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', m => {
-    if (m.text().startsWith('3D map: back to 2D.')) reasons.push(m.text());
+    if (m.text().startsWith('3D map: back to 2D.')) reasons.push(`${new Date().toISOString().slice(11, 23)} ${m.text()}`);
     if (/GPUValidationError|Error while parsing WGSL|No available adapters|uncaptured WebGPU error/i.test(m.text())) errors.push(m.text());
   });
   page.on('request', (req) => {
@@ -141,7 +143,7 @@ async function watch(page: Page, baseURL: string, chosen = true) {
   await page.route('**/*', route => [new URL(baseURL).origin, E2E_RELAY].includes(new URL(route.request().url()).origin)
     ? route.continue() : route.abort('internetdisconnected'));
   await page.addInitScript(() => {
-    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
+    Object.assign(globalThis, { __legatumAdvisorEnabled: false });
     document.addEventListener('securitypolicyviolation', e => {
       if (/\/(legatum_map|map-gpu\/)/.test(e.blockedURI) || e.blockedURI.startsWith('blob')) throw Error(e.blockedURI);
     });
@@ -1004,7 +1006,6 @@ test.describe('optional Rust map surface', () => {
       document.body.append(canvas);
       const ctx = copy.getContext('2d', { willReadFrequently: true })!;
       const renderer = await module.open_map(canvas, () => {}, false);
-      await (window as unknown as { mapTurn(map: object): Promise<void> }).mapTurn(renderer);
       const draw = async () => {
         for (let attempt = 0; attempt < 120; attempt++) {
           await new Promise(requestAnimationFrame);
@@ -1507,7 +1508,9 @@ test.describe('optional Rust map surface', () => {
         const baseKey = `${d.vertex.entryPoint ?? ''}/${d.fragment?.entryPoint ?? ''}`;
         const targetFormats = d.fragment ? [...d.fragment.targets].map(t => t?.format ?? 'none').join(',') : '';
         // `whole/halve` is built for both `rgba8unorm` and `rgba8unorm-srgb`; keep both entries distinct.
-        const key = baseKey === 'whole/halve' ? `${baseKey}:${targetFormats}` : baseKey;
+        // `growing/growing_color` too, for its two steps: the depth alone, then the colour over it.
+        const step = [...(d.fragment?.targets ?? [])].some(t => t?.writeMask === 0) ? 'depth' : 'colour';
+        const key = baseKey === 'whole/halve' ? `${baseKey}:${targetFormats}` : baseKey === 'growing/growing_color' ? `${baseKey}:${step}` : baseKey;
         return {
           key,
           layout: d.layout === 'auto' ? 'auto' : (pls.get(d.layout as object) ?? 'unknown'),
@@ -1570,10 +1573,6 @@ test.describe('optional Rust map surface', () => {
     // Wait until turn-1 model packs finish installing and drawing so still + bending_simply are created.
     await expect(page.locator('.map-starting:not(.map-stopped)')).toHaveCount(0, { timeout: 30_000 });
 
-    const audit = await page.evaluate(() => (window as unknown as {
-      __pipeAudit: { asyncPipes: Record<string, Record<string, unknown>>; syncPipes: Record<string, Record<string, unknown>> };
-    }).__pipeAudit);
-
     const expectedAsync = [
       'page/paint_page',
       'page/paint_page_and_crops',
@@ -1596,6 +1595,23 @@ test.describe('optional Rust map surface', () => {
       'whole/laid',
       'stretch/plain',
     ];
+    // The finer copies' follow in the background, and the map asks for them once it is painted.
+    const closeUps = [
+      'growing_still/growing_color',
+      'growing_still_sun/',
+      'growing_simply/growing_color',
+      'growing/growing_color:depth',
+      'growing/growing_color:colour',
+    ];
+    const audited = () => page.evaluate(() => (window as unknown as {
+      __pipeAudit: { asyncPipes: Record<string, Record<string, unknown>>; syncPipes: Record<string, Record<string, unknown>> };
+    }).__pipeAudit);
+    await expect.poll(async () => {
+      const { asyncPipes, syncPipes } = await audited();
+      return closeUps.filter((k) => !asyncPipes[k] || !syncPipes[k]);
+    }, { timeout: 30_000 }).toEqual([]);
+    const audit = await audited();
+    expectedAsync.push(...closeUps);
     expect(Object.keys(audit.asyncPipes).sort()).toEqual([...expectedAsync].sort());
     for (const key of expectedAsync) {
       expect(audit.asyncPipes[key]!.layout, `${key} must use an explicit layout`).not.toBe('auto');

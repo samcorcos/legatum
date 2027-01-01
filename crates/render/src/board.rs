@@ -72,10 +72,10 @@ use wgpu::{
 
 /// The sides a hex's road leaves by, a bit for each, and how far it strays from the middle ([`scatter::strays`]).
 type Way = (u8, [f32; 2]);
-/// A work's model, whether its hex was sea, the roads it was turned for and the borders if it minds them ([`works::swings`]).
+/// A work's model, whether its hex was sea, its roads, the borders it minds ([`works::swings`]) and its river sides.
 /// Then the towns next door with their size then, and how it stands.
 type Turned = (
-    (&'static str, bool, Way, u8),
+    (&'static str, bool, Way, u8, u8),
     Vec<(u32, f32)>,
     works::Placed,
 );
@@ -201,6 +201,8 @@ pub struct Board {
     dust: Vec<dust::Cloud>,
     /// The towns that have changed and the works that were there before, which show until the dust hides them.
     outgrown: BTreeSet<u32>,
+    /// Streets under the old Medieval town until its buildings change under the dust.
+    old_yards: BTreeMap<u32, Vec<[u8; 4]>>,
     replaced: BTreeMap<u32, Option<(Work, f32)>>,
     rising: bool,
     /// What grows on each hex, and the hexes that have to be planted again.
@@ -764,6 +766,7 @@ impl Board {
             close_units: Default::default(),
             dust: Vec::new(),
             outgrown: BTreeSet::new(),
+            old_yards: BTreeMap::new(),
             replaced: BTreeMap::new(),
             rising: false,
             growth: vec![],
@@ -861,6 +864,7 @@ impl Board {
             self.work_z.clear();
             self.turns.clear();
             self.layouts.clear();
+            self.old_yards.clear();
             let gone = std::mem::take(&mut self.towns).into_keys();
             for tile in gone.chain(std::mem::take(&mut self.unbuilt)) {
                 self.models.raze(d, &built_town(tile));
@@ -1089,10 +1093,10 @@ impl Board {
         let improved = self.improvements.iter().filter_map(|i| {
             let (_, _, rivers) = sight.tile(i.tile)?;
             let model = works::model(i.kind, i.upgraded, rivers);
-            let model = if model == "aquaculture" {
-                works::pens(i.tile, sight.size[0] as u32)
-            } else {
-                model
+            let model = match model {
+                "aquaculture" => works::pens(i.tile, sight.size[0] as u32),
+                "fishing-boats" => works::boats(i.tile, sight.size[0] as u32),
+                _ => model,
             };
             Some((i.tile, (model, i.pillaged)))
         });
@@ -1128,7 +1132,7 @@ impl Board {
         let before = std::mem::take(&mut self.works);
         let stood = std::mem::take(&mut self.work_z);
         for (tile, (model, pillaged)) in works {
-            let (Some(feet), Some((terrain, ..))) = (&self.feet, sight.tile(tile)) else {
+            let (Some(feet), Some((terrain, _, rivers))) = (&self.feet, sight.tile(tile)) else {
                 continue;
             };
             let [x, y] = geom::center(tile as i32 % w, tile as i32 / w);
@@ -1143,7 +1147,7 @@ impl Board {
                 true => self.borders[tile as usize],
                 false => 0,
             };
-            let same = (model, afloat, way, edge);
+            let same = (model, afloat, way, edge, rivers);
             let placed = match self.turns.get(&tile) {
                 Some((of, near, placed)) if *of == same && *near == towns => *placed,
                 _ => {
@@ -1151,11 +1155,11 @@ impl Board {
                     let taken = |[a, b]: [f32; 2]| {
                         let [x, y] = [x + a, y + b];
                         // The sea is shallow for a little way out, and boulders lie in it. Nothing stands within 2.5 units of
-                        // the shore, and 4.2 is better.
+                        // the shore. Leave nine where possible for the surf and the skiff moving along the pens.
                         let water = match afloat {
                             true => {
                                 let out = -self.land.inland(x, y);
-                                [self.land.river_from(x, y).min(out + 0.7), out - 1.]
+                                [self.land.river_from(x, y).min(out + 0.7), out - 5.8]
                             }
                             false => [self.land.dry(x, y), f32::MAX],
                         };
@@ -1165,7 +1169,8 @@ impl Board {
                             [now.min(far - t.1), later.min(far - towns::MOST)]
                         })
                     };
-                    let placed = feet.place(model, (tile as usize, colour), way, edge, taken);
+                    let placed =
+                        feet.place(model, (tile as usize, colour), way, edge, rivers, taken);
                     self.turns.insert(tile, (same, towns, placed));
                     placed
                 }
@@ -1276,6 +1281,9 @@ impl Board {
                 if let (Some(people), Some(layout)) = (village(city), layout) {
                     return layout.show(lots, people, towns::ground(age(city)), &site);
                 }
+                if age(city) == towns::MEDIEVAL {
+                    return plan::medieval::plan(lots, &site, city.tier as usize);
+                }
                 let chosen = towns::chosen(lots, age(city), population(city));
                 plan::plan(lots, &chosen, &site)
             };
@@ -1307,7 +1315,15 @@ impl Board {
                     });
                     match old {
                         Some(old) if same => Town { of, ..old },
-                        _ => {
+                        previous => {
+                            // Further packets can change the destination while the first
+                            // town is still visible. Keep the original ground with it.
+                            if let Some(previous) = previous
+                                && age(city) == towns::MEDIEVAL
+                                && self.settling.town(city.tile).is_some()
+                            {
+                                self.old_yards.entry(city.tile).or_insert(previous.yard);
+                            }
                             anew.insert(city.tile);
                             let walls = plan.walls.as_ref();
                             let yard = match &plan.village {
@@ -1319,6 +1335,11 @@ impl Board {
                                         (plan.walls.as_ref(), towns::ground(age(city)));
                                     let at = |at| plan.walled_ground(walls.unwrap(), dark, at);
                                     works::map(works::TOWN, at)
+                                }
+                                None if age(city) == towns::MEDIEVAL => {
+                                    works::map(works::TOWN, |at| {
+                                        plan::medieval::ground(&plan, at, city.tier == 0)
+                                    })
                                 }
                                 None => works::yard(
                                     works::TOWN,
@@ -1460,7 +1481,7 @@ impl Board {
             let spots = flags::spots(tile, &from, &houses, ringed, (scale, many), &mesh);
             self.flags.set(tile, spots);
             own.roofs = towns::roofs(&houses, lots, scale, &ground);
-            let more: Vec<_> = towns::works(age, walled, roads).collect();
+            let more: Vec<_> = towns::works_at(tile, age, walled, roads).collect();
             if more.is_empty() {
                 self.models.raze(d, &rings);
             } else {
@@ -1574,8 +1595,8 @@ impl Board {
     /// The ground round each kind of land work, then under each town.
     fn send_yards(&mut self, d: &Device, q: &Queue) {
         let mut maps = self.trodden.clone();
-        let towns = self.towns.values().take(MOST_YARDS);
-        maps.extend(towns.flat_map(|t| &t.yard));
+        let towns = self.towns.iter().take(MOST_YARDS);
+        maps.extend(towns.flat_map(|(tile, t)| self.old_yards.get(tile).unwrap_or(&t.yard)));
         self.ground.yards(d, q, &maps);
     }
 
@@ -3029,6 +3050,20 @@ impl Board {
         let settling = &self.settling;
         (self.replaced).retain(|&tile, _| settling.came(Kind::Work, tile).is_some());
         let over = |t: &u32| !hidden(Kind::Town, *t);
+        // Use the buildings' clock, including when motion is off or the town
+        // has left sight. Replace only this layer of the ground texture.
+        for (tile, _) in self.old_yards.extract_if(.., |t, _| over(t)) {
+            if let Some((index, (_, town))) = self
+                .towns
+                .iter()
+                .take(MOST_YARDS)
+                .enumerate()
+                .find(|(_, (t, _))| **t == tile)
+            {
+                self.ground.write_yard(q, index, &town.yard);
+                self.pages.change(land::around(tile, w, TOWN));
+            }
+        }
         for tile in self.outgrown.extract_if(.., over) {
             self.models.raze(d, &old_town(tile));
             self.models.raze(d, &old_walls(tile));
@@ -5387,6 +5422,46 @@ mod tests {
         board.update(d, &land(1)).unwrap();
         assert!(board.waiting_towns.is_empty());
         assert!(board.towns().is_empty());
+        // The Medieval town uses one pack throughout. The old street map
+        // must change on exactly the frame that releases its old houses.
+        board.update(d, &land(0)).unwrap();
+        install(&mut board, "town-medieval-metropolis");
+        let medieval = |b: &mut Board, tier: u8, walls: u8| {
+            let cities = serde_json::json!([0, [[40, 1, tier, 3, "Rome", walls, 0]]]);
+            b.update_cities(&cities.to_string()).unwrap();
+        };
+        let together = |b: &Board, old: bool| {
+            assert_eq!(b.old_yards.contains_key(&40), old);
+            assert_eq!(bytes(b, old_town(40)) > 0, old);
+        };
+        medieval(&mut board, 1, 0);
+        draw(&mut board, 102.);
+        together(&board, false);
+        let first = board.towns[&40].yard.clone();
+        medieval(&mut board, 2, 0);
+        draw(&mut board, 103.);
+        together(&board, true);
+        assert!(board.old_yards[&40] == first);
+        let middle = board.towns[&40].yard.clone();
+        assert!(first != middle);
+        medieval(&mut board, 3, 2);
+        draw(&mut board, 103.05);
+        together(&board, true);
+        assert!(board.old_yards[&40] == first);
+        let newest = board.towns[&40].yard.clone();
+        assert!(newest != middle);
+        draw(&mut board, 103.3);
+        together(&board, false);
+        assert!(board.towns[&40].yard == newest);
+        board.look_away();
+        medieval(&mut board, 1, 0);
+        draw(&mut board, 105.);
+        together(&board, false);
+        assert!(board.towns[&40].yard == first);
+        medieval(&mut board, 3, 2);
+        draw(&mut board, 0.);
+        together(&board, false);
+        assert!(board.towns[&40].yard == newest);
     }
 
     /// A wonder keeps its hex to itself, whether its pack or the town's comes first. A garrison stands on its own hex from
@@ -7078,14 +7153,17 @@ mod tests {
                     if upgraded {
                         layouts.insert(work.model);
                         let preferred = works::pens(t, w as u32);
-                        assert!(work.model == preferred || work.model == "aquaculture");
+                        assert!(
+                            work.model == preferred
+                                || matches!(work.model, "aquaculture" | "fish-inlet")
+                        );
                         for other in (0..6).filter_map(|e| board.beside(t, e)) {
                             if board
                                 .works
                                 .get(&other)
                                 .is_some_and(|n| n.model == work.model)
                             {
-                                assert_eq!(work.model, "aquaculture");
+                                assert!(matches!(work.model, "aquaculture" | "fish-inlet"));
                                 assert!(
                                     preferred != work.model
                                         || works::pens(other, w as u32) != work.model
@@ -7112,7 +7190,7 @@ mod tests {
         }
         assert_eq!(
             layouts,
-            BTreeSet::from(["aquaculture", "fish-jetty", "fish-floats"])
+            BTreeSet::from(["aquaculture", "fish-inlet", "fish-jetty", "fish-floats"])
         );
         // Land on nearly every choice of its six sides.
         assert!(sides.len() > 50, "{}", sides.len());

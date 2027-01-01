@@ -417,7 +417,7 @@ pub struct DiplomacyState {
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub open_borders: BTreeSet<(TeamId, TeamId)>,
     /// Units that stood on open land as another empire claimed it, and the tile. They never walked
-    /// in, so they don't hold up their owner's War (`units_inside`) until they move.
+    /// in, so they don't hold up their owner's War (`units_inside`) while waiting or walking out.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub grown_over: BTreeMap<crate::UnitId, crate::Hex>,
     /// Active Gold-per-turn obligations from signed deals, in deterministic insertion order.
@@ -870,12 +870,7 @@ impl GameState {
         })
     }
 
-    /// Whether `mover`'s unit of `kind` may stand in land owned by `land_owner`: unowned land,
-    /// its own team's, an enemy's (War), an ally's, an Open Borders partner's (deals), or land
-    /// its faction crosses at Peace
-    /// or the
-    /// land of a Yam Relay Station's holder, which is open to every empire's units, military
-    /// included (`goals::holds_open_road`). This is the single passage rule.
+    /// Unclaimed land, our team, enemies, allies and Open Borders partners.
     pub fn passage_allowed(
         &self,
         mover: PlayerId,
@@ -885,10 +880,7 @@ impl GameState {
         land_owner.is_none_or(|o| {
             self.same_team(mover, o)
                 || self.at_war(mover, o)
-                || (!mover.is_barbarian()
-                    && (self.allied(mover, o)
-                        || self.borders_open(mover, o)
-                        || crate::goals::holds_open_road(self, o)))
+                || (!mover.is_barbarian() && (self.allied(mover, o) || self.borders_open(mover, o)))
         })
     }
 
@@ -1122,6 +1114,23 @@ pub(crate) fn grow_over(state: &mut GameState, tile: crate::Hex, owner: PlayerId
     state.diplomacy = Some(d);
 }
 
+/// Keep the border-growth exception only for steps out through the same
+/// team's closed land. A voluntary move or a different host ends it.
+pub(crate) fn follow_withdrawal(state: &mut GameState, id: crate::UnitId, to: crate::Hex) {
+    let Some(&at) = state.diplomacy.as_ref().and_then(|d| d.grown_over.get(&id)) else {
+        return;
+    };
+    let u = &state.units[&id];
+    let leaving =
+        at == u.pos && !state.unit_in_open_land(u) && land_team(state, at) == land_team(state, to);
+    let tracked = &mut state.diplomacy.as_mut().unwrap().grown_over;
+    if leaving {
+        tracked.insert(id, to);
+    } else {
+        tracked.remove(&id);
+    }
+}
+
 /// End of turn: forget the units in `DiplomacyState::grown_over` that are gone or have moved, and
 /// those whose land is no longer another team's.
 pub(crate) fn prune_grown_over(state: &mut GameState) {
@@ -1252,16 +1261,16 @@ fn check_terms(state: &GameState, player: PlayerId, order: &Order) -> Result<(),
                 return Err(crate::data::INCA_NO_GOLD_REASON.into());
             }
             if !(-MAX_DEAL_GOLD..=MAX_DEAL_GOLD).contains(gold) {
-                return Err(format!("An offer can carry at most {MAX_DEAL_GOLD} Gold"));
+                return Err(format!("An offer can carry at most {MAX_DEAL_GOLD} Gold."));
             }
             if !(-MAX_DEAL_GPT..=MAX_DEAL_GPT).contains(gold_per_turn) {
                 return Err(format!(
-                    "An offer can carry at most {MAX_DEAL_GPT} Gold/turn"
+                    "An offer can carry at most {MAX_DEAL_GPT} Gold a turn."
                 ));
             }
             if !(-MAX_DEAL_FOOD..=MAX_DEAL_FOOD).contains(food_per_turn) {
                 return Err(format!(
-                    "An offer can carry at most {MAX_DEAL_FOOD} Food/turn"
+                    "An offer can carry at most {MAX_DEAL_FOOD} Food a turn."
                 ));
             }
             if *kind == TreatyKind::Trade
@@ -1270,9 +1279,7 @@ fn check_terms(state: &GameState, player: PlayerId, order: &Order) -> Result<(),
                 && *gold_per_turn == 0
                 && resources.is_empty()
             {
-                return Err(
-                    "A trade offer needs Gold, Gold a turn, Food or a strategic resource".into(),
-                );
+                return Err("A trade offer needs Gold, Gold a turn, Food or a material".into());
             }
             check_kind_in(d, r, *kind)?;
             if *kind == TreatyKind::Peace
@@ -4185,13 +4192,13 @@ fn deal_short(
     })
 }
 
-/// Why a deal's GPT commitment can't be honoured now: "<Empire> could not commit N Gold/turn".
+/// Why a deal's GPT commitment can't be honoured now: "<Empire> could not commit N Gold a turn".
 fn deal_gpt_short(state: &GameState, deal: Option<(PlayerId, PlayerId, i32)>) -> Option<String> {
     let (payer, _, n) = deal?;
     let p = state.player(payer);
     (!p.alive || gpt_capacity(state, payer, false, |_| 0) < n).then(|| {
         format!(
-            "{} could not commit {n} Gold/turn",
+            "{} could not commit {n} Gold a turn",
             crate::data::faction_name(p.faction)
         )
     })
@@ -4470,7 +4477,7 @@ fn check_trade_route(
     Err(if matched {
         "Insufficient connected Food surplus to supply this offer"
     } else if connected {
-        "No single empire can give these resources over a connected road"
+        "No single empire can give these materials over a connected road"
     } else {
         NO_TRADE_ROUTE
     }
@@ -4519,7 +4526,7 @@ fn check_resource_terms_propose(
         }
         if !(-MAX_DEAL_RESOURCE..=MAX_DEAL_RESOURCE).contains(&term.amount) {
             return Err(format!(
-                "An offer can hold at most {MAX_DEAL_RESOURCE} of each resource"
+                "An offer can carry at most {MAX_DEAL_RESOURCE} of each material."
             ));
         }
         if !seen.insert(term.resource) {
@@ -4579,7 +4586,7 @@ fn check_resource_terms_propose(
         .collect();
     if eligible.is_empty() {
         return Err(format!(
-            "No single empire on {} can give all these resources: ask for fewer",
+            "No single empire on {} can give all these materials: ask for fewer",
             them()
         ));
     }

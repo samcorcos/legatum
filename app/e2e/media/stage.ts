@@ -72,7 +72,7 @@ export const test = base.extend<{}, { site: string }>({
     for (const script of [skipPeopleIntro, closeMeetingPlates, closePromotionCards, drawPointer]) await context.addInitScript(script);
     await context.addInitScript(() => {
       if (!location.protocol.startsWith('http')) return;
-      localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
+      Object.assign(globalThis, { __legatumAdvisorEnabled: false });
       localStorage.setItem('legatum.combat-fx', JSON.stringify({ enabled: true }));
       localStorage.setItem('legatum.map-view.v1', '3d');
     });

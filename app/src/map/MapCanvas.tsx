@@ -85,6 +85,7 @@ import { createCameraDriver, notifyMapCamera, onMapCamera, noteMapTaken, registe
 import { aimedAt, groundUnder, hexOnScreen, hexUnder, panned, screenToWorld, worldToScreen, type Stance, type Table } from './view';
 import { dragged, NORMAL, setStance, useStance } from './stance';
 import { Drifting, glidePlace, glideShare, type Pull, pulled, NOTCH_RATE, CROSS_MS, SETTLE_RATE, SHORT_PRESS_MS, Turning, Zooming } from './tableMotion';
+import { keepPanel } from './empirePanelShown';
 import { empireZoomOn, farZoom, kept, knownLand, nearZoom, onGo, onRefit, openMiddle, panelWidth, rangeFor, risen, shareAt, shareShown, SHUT, stage, STAGES, useEmpire, zoomOnItsWay, type Range } from './empire';
 import { drawEmpire, planAhead, planWaits } from './empireMap';
 import { setOneTier } from './grid';
@@ -140,7 +141,7 @@ export function settlerFoundTile(
   pendingMarks: ReadonlyMap<number, unknown> | undefined,
   path: readonly { hex: Hex }[] | null | undefined,
 ): number {
-  if (!view || !selUnit || selUnit.owner !== view.me || selUnit.kind !== 'Settler') return -1;
+  if (!view || !selUnit || selUnit.owner !== view.me || selUnit.exit_path || selUnit.kind !== 'Settler') return -1;
   const target = pendingMarks?.get(selUnit.id) === 'found' ? selUnit.pos : path?.at(-1)?.hex;
   return target ? tileIndex(target, view.width, view.height) : -1;
 }
@@ -493,6 +494,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   const failed = useMapDisplay(s => s.failed);
   // The Empire map is whole without the 3D land, so nothing there is waiting for it.
   const atEmpire = useEmpire(s => s.empire), starting = useMapDisplay(s => s.starting) && !atEmpire;
+  const slowStart = useMapDisplay(s => s.slow);
   const surface = useRef<((input: RenderInput) => boolean | 'defer') | null>(null);
   useEffect(() => {
     const toggle = (e: Event) => {
@@ -566,6 +568,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       leaning.current = null;
       turning = undefined;
       setOneTier(false);
+      keepPanel();
       shareShown(0);
       useEmpire.setState({ ready: false });
       if (canvas) canvas.style.opacity = '';
@@ -578,7 +581,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       activation.abort();
       stopWaiting();
       window.clearInterval(looking);
-      useMapDisplay.setState({ starting: false, solid: false });
+      useMapDisplay.setState({ starting: false, slow: false, solid: false });
       leaveInspection();
       leaveTable();
       surface.current = null;
@@ -616,6 +619,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       renderer = await createMapSurface(layer, lost, activation.signal, {
         quality: useMapDisplay.getState().quality,
         redraw: () => { if (!disposed) { dirty.current = true; surfaceLoadDirty.current = true; } },
+        slow: () => { if (!disposed) useMapDisplay.setState({ slow: true }); },
       });
       if (disposed) { renderer.dispose(); return; }
       const active = renderer, board = active.board;
@@ -683,7 +687,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
           looking = window.setInterval(() => {
             if (!active.complete()) return;
             window.clearInterval(looking);
-            useMapDisplay.setState({ starting: false });
+            useMapDisplay.setState({ starting: false, slow: false });
           }, 100);
           layer.dataset.mapSurface = '3d';
           canvas.before(layer);
@@ -2875,7 +2879,12 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       {empireSwitchOn() && <canvas ref={empireRef} className="empire-layer" aria-hidden="true" />}
       <canvas ref={flightRef} className="counter-flight-layer" data-overlay-slot="counter-flight" aria-hidden="true" />
       <CompassRose ref={compassRef} />
-      {starting && <p className="map-starting" role="status">Starting the 3D map</p>}
+      {starting && (
+        <p className="map-starting" role="status">
+          Starting the 3D map
+          {slowStart && <span>This takes longer the first time and after an update.</span>}
+        </p>
+      )}
       {previewEnabled && <MapStopped room={() => ({ w: wrapRef.current!.clientWidth, panels: panelFaces.current, plates: bannerHits.current.map((b) => b.cover) })} />}
       <MapLensBar view={view} ownSel={ownSel} lens={mapLens} desk={desk} onInspect={() => setHover(null)} />
       <MapCards preview={preview} view={view} ownSel={ownSel} seat={seat} mode={mode} hover={hover} anchor={cardAnchor}

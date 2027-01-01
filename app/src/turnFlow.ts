@@ -1,10 +1,10 @@
 import { actHeadline } from './limitedWars';
-import type { CityView, Event, Faction, Hex, Order, OrderError, PeaceProposal, PlayerView, ProductionItem } from './types';
+import type { CityView, Event, Faction, Hex, Order, OrderError, PeaceProposal, PlayerView } from './types';
 import { goldForViewer } from './deals';
 import { UNIT_ACTIONS, pendingPromoteOrder, pendingUnitOrder, productionQueue, productionRefusal, researchChosen, shortRefusal, unitOrPlaneHex, unitsNeedingOrders } from './orders';
 import { nearest, sweepNext, sweepOrder } from './sweep';
 import type { ReleasedUnit } from './releasedGarrison';
-import { idleCitiesNeedingProduction, queueHeadBlock } from './ui/forecastWarnings';
+import { idleCitiesNeedingProduction, waitingBuild, type WaitingBuild } from './ui/forecastWarnings';
 import { incomingCalls, incomingOffers, joinLapse, offerSettledBy, proposalCounterparty, teamName, withLocalDiplomacy } from './diplomacy';
 import { peaceScope } from './peaceScope';
 import { itemName, sameItem } from './data';
@@ -20,6 +20,7 @@ import { lastCitiesOccupied, lastCityWarning, warFront } from './limitedWars';
 import { empireMembers } from './empires';
 import { foundCityUnitBlocker } from './settlement';
 import { newForgeAsks, type AskedForges } from './governorAsk';
+import { pendingSpend, type PendingSpend } from './ui/productionPurchases';
 import { FORGE } from './provinces';
 
 export type DecisionTarget = { kind: 'unit' | 'city' | 'siege' | 'promotion'; id: number } | { kind: 'air'; id: number; city?: number } | { kind: 'research' } | { kind: 'freeTechs' } | { kind: 'diplomacy'; id: number; team: number; /** A call to arms, not an offer. */ call?: true }
@@ -27,6 +28,8 @@ export type DecisionTarget = { kind: 'unit' | 'city' | 'siege' | 'promotion'; id
 /** `issue`: why the unit's queued order fails; `fix`: that as one sentence naming the unit. */
 /** `healed`: a unit whose Heal order ended at full health in the turn that just resolved. */
 export type PendingDecision = DecisionTarget & { label: string; issue?: string; fix?: string; healed?: boolean;
+  /** The unit must make progress out of closed land this turn. */
+  leaving?: boolean;
   /** The city whose occupation lock just lifted: this unit was holding it and asks for orders once. */
   released?: string;
   /** `city`: its governor asks whether to build a Forge, which is not an idle city. */
@@ -41,8 +44,7 @@ export type PendingDecision = DecisionTarget & { label: string; issue?: string; 
  * for room, and drops one the city can no longer build. Null when nothing blocks it: it starts by itself
  * when the turn ends (#2045).
  */
-function waitingReason(city: CityView, item: ProductionItem, faction?: Faction): string | null {
-  const block = city.detail ? queueHeadBlock(city.detail, item) : { kind: 'gone' as const };
+function waitingReason(city: CityView, { item, block }: WaitingBuild, faction?: Faction): string | null {
   const short = block?.kind === 'resource' ? block.why.match(/^[^:(.]+/)?.[0].trim() : undefined;
   const why = item.kind === 'Unit' && item.unit === 'Settler' && city.population < 2 ? 'it needs population 2'
     : !block ? null
@@ -58,8 +60,8 @@ export const WONDER_CHOICE = 'Start the wonder';
  * An idle city chooses a build; a waiting queue says what it waits for. Null when its queue starts by
  * itself: nothing to decide.
  */
-function cityDecisionLabel(view: PlayerView, city: CityView, orders: Order[]): string | null {
-  const waiting = productionQueue(orders, city.id, city.detail?.producing ?? null, city.detail?.production_queue)[0];
+function cityDecisionLabel(view: PlayerView, city: CityView, orders: Order[], spend: () => PendingSpend): string | null {
+  const waiting = city.detail?.production_queue?.length ? waitingBuild(view, city, spend()) : null;
   // Its mission gives it work by itself.
   if (!waiting && missionWork(view, city.id, orders)) return null;
   const faction = view.players.find((p) => p.id === city.owner)?.faction;
@@ -96,7 +98,7 @@ function releasedUnits(view: PlayerView, orders: Order[], local?: { humans: numb
   const seat = local?.seat ?? local?.humans.indexOf(view.me) ?? -1;
   return (local?.report?.released?.[seat] ?? []).filter((r) => {
     const unit = view.units.find((u) => u.id === r.unit);
-    return unit?.owner === view.me && unit.occupation_lock == null && !pendingUnitOrder(orders, r.unit);
+    return unit?.owner === view.me && unit.exit_path?.length !== 0 && unit.occupation_lock == null && !pendingUnitOrder(orders, r.unit);
   });
 }
 
@@ -160,6 +162,8 @@ export function pendingDecisions(view: PlayerView, orders: Order[], errors: Orde
   const healed = healedUnits(view, local);
   if (view.finished || view.players.find((p) => p.id === view.me)?.alive === false) return [];
   const valid = orders.filter((_, i) => !errors.some((e) => e.index === i));
+  let spent: PendingSpend | undefined;
+  const spend = () => (spent ??= pendingSpend(view, valid));
   const failedActions = new Map<number, OrderError>();
   for (const error of errors) {
     const order = orders[error.index];
@@ -172,7 +176,7 @@ export function pendingDecisions(view: PlayerView, orders: Order[], errors: Orde
       // A build the engine refused leaves the city idle: say why, or the player sees their pick and a prompt that ignores it.
       const refusal = productionRefusal(orders, errors, c.id);
       const refused = (refusal && shortRefusal(refusal)) || undefined;
-      const label = refused ? `${c.name}: ${refused}` : cityDecisionLabel(view, c, valid);
+      const label = refused ? `${c.name}: ${refused}` : cityDecisionLabel(view, c, valid, spend);
       return label ? [{ kind: 'city', id: c.id, label, ...(refused ? { refused } : {}) }] : [];
     });
   const planned = view.diplomacy ? withLocalDiplomacy(view, local?.humans ?? [view.me], local?.orders ?? [valid], local?.errors) : view;
@@ -212,8 +216,8 @@ export function pendingDecisions(view: PlayerView, orders: Order[], errors: Orde
       const issue = failedActions.get(u.id);
       const name = `${itemName({ kind: 'Unit', unit: u.kind }, view.players.find((p) => p.id === u.owner)?.faction)} #${u.id}`;
       const fix = issue ? `${name}: ${issue.message}${/[.!?]$/.test(issue.message) ? '' : '.'}` : undefined;
-      return { kind: 'unit', id: u.id, issue: issue?.message, fix, ...(healed.has(u.id) && !fix ? { healed: true } : {}),
-        label: fix ? `${fix} Change or remove its order.` : `${name}: ${healed.has(u.id) ? 'healed to full, needs orders' : 'needs orders'}` };
+      return { kind: 'unit', id: u.id, issue: issue?.message, fix, ...(u.exit_path ? { leaving: true } : {}), ...(healed.has(u.id) && !fix ? { healed: true } : {}),
+        label: fix ? `${fix} Change or remove its order.` : u.exit_path ? `${name}: must leave closed land` : `${name}: ${healed.has(u.id) ? 'healed to full, needs orders' : 'needs orders'}` };
     }),
     // A garrison the occupation lock fortified for you asks for orders once when its city is secure.
     ...releasedUnits(view, valid, local)

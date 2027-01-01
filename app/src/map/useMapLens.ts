@@ -15,7 +15,7 @@ import { withProxySettler } from './settleAdvice';
 export function useMapLens(view: PlayerView | null, ownSel: UnitView | null, seat: number, orders: Order[]) {
   const [lensChoices, setLensChoices] = useState<Record<number, MapLens>>({});
   const [settlerLens, setSettlerLens] = useState<{ seat: number; unit: number; lens: MapLens } | null>(null);
-  const selectedSettler = view && ownSel && isReadyFounder(view, ownSel) ? ownSel : null;
+  const selectedSettler = view && ownSel && !ownSel.exit_path && isReadyFounder(view, ownSel) ? ownSel : null;
   // Auto-Settle is temporary; it never overwrites a player's chosen lens.
   const pinning = useGame((s) => s.pinMode);
   const lens = pinning ? 'settle' : resolveLens(seat, selectedSettler?.id ?? null, lensChoices, settlerLens);

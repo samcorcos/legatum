@@ -31,7 +31,7 @@ import { TileCard } from '../ui/TileCard';
 import { plannedRoute, routeClears } from '../movePreview';
 import { battleRouteRisk, useBattlePreview } from './battlePreview';
 import { gameplayKeyAllowed } from '../gameplayKeys';
-import { allyCityRefusal, queuedWarTeams, relationWith, warQueuedLater, withQueuedWars } from '../diplomacy';
+import { allyCityRefusal, automaticExit, queuedWarTeams, relationWith, warQueuedLater, withQueuedWars } from '../diplomacy';
 import { sameOrderContext, type TapOrder } from './tapOrders';
 import { clearTouch, setTapPreview, useMapTouch } from './mapTouch';
 import type { useMapLens } from './useMapLens';
@@ -58,7 +58,8 @@ export type MapPreviewInput = {
 };
 
 /** What the selected unit would do at the hovered, tapped or dragged-to tile: its route, the forecast, the Peace question. */
-export function useMapPreview({ view, ownSel, seat, mode, orders, orderErrors, client, forecastTick, pingMode, hover, dragTarget }: MapPreviewInput) {
+export function useMapPreview({ view, ownSel, seat, mode, orders: queued, orderErrors, client, forecastTick, pingMode, hover, dragTarget }: MapPreviewInput) {
+  const orders = useMemo(() => acceptedOrders(queued ?? [], orderErrors), [queued, orderErrors]);
   const tapPreview = useMapTouch((s) => s.tapPreview);
   const touchInfo = useMapTouch((s) => s.touchInfo);
   const selection = useGame((s) => s.selection);
@@ -84,8 +85,7 @@ export function useMapPreview({ view, ownSel, seat, mode, orders, orderErrors, c
   const shotTarget = activePreview?.target ?? touchInfo?.hex ?? hover?.hex ?? null;
   // A War declared this turn opens before the attacks resolve (#2099): hovering its target is an attack with a forecast, not a Peace hint,
   // and a unit that fights only at range shoots it (the shot is tested on the war view too).
-  const accepted = useMemo(() => acceptedOrders(orders ?? [], orderErrors), [orders, orderErrors]);
-  const queuedWars = useMemo(() => (view ? queuedWarTeams(view, accepted) : []), [view, accepted]);
+  const queuedWars = useMemo(() => (view ? queuedWarTeams(view, orders ?? []) : []), [view, orders]);
   const warView = useMemo(() => (view ? withQueuedWars(view, queuedWars) : view), [view, queuedWars]);
   const aim: typeof mode = warView && ownSel && shotTarget && shootsOnTap(warView, ownSel, shotTarget, mode) ? 'ranged' : mode;
   const intent = warView && hover && !pingMode ? pointerIntent(warView, ownSel, hover.hex, aim) : 'none';
@@ -116,14 +116,21 @@ export function useMapPreview({ view, ownSel, seat, mode, orders, orderErrors, c
     : null), [view, ownSel, waypointBase]);
   // Walled enemy cities destroy the selected unit before anyone moves: the move preview drops its path line
   // and every line about what the unit would do afterwards (arrival, detours, captures).
-  const fireView = useMemo(() => view && cityFireView(view, accepted, queuedWars), [view, accepted, queuedWars]);
+  const fireView = useMemo(() => view && cityFireView(view, orders, queuedWars), [view, orders, queuedWars]);
   const previewDoomed = !!fireView && !!ownSel && aim !== 'ranged' && cityFireIsLethal(fireView, ownSel);
   // Battle forecast when hovering/inspecting an enemy (with a military unit selected, or showing combined queued attacks).
   const forecastTarget = pingMode ? undefined : activePreview?.target ?? touchInfo?.hex ?? hover?.hex;
-  const { blockedShot, forecast, assault, combined, shotWhy, shotForecast, partners, attackView } = useBattlePreview(client, view, ownSel, forecastTarget, aim, orders, forecastTick, orderErrors);
+  const { blockedShot, forecast, assault, combined, shotWhy, shotForecast, partners, attackView } = useBattlePreview(client, view, ownSel, forecastTarget, aim, queued, forecastTick, orderErrors);
   // The route follows a War declared this turn too (#2099): its target's units are enemies to path to, not Peace blockers.
   const pathInfo = useMemo(() => {
-    if (!warView || !fireView || !ownSel || !previewTarget || hexEq(previewTarget, ownSel.pos)) return null;
+    if (!warView || !fireView || !ownSel) return null;
+    if (!previewTarget || hexEq(previewTarget, ownSel.pos)) {
+      if (previewDoomed) return null;
+      const path = automaticExit(warView, ownSel);
+      if (!path?.length || pingMode || orders.some((o) => orderUnit(o) === ownSel.id)) return null;
+      const steps = path.map((hex, i) => ({ hex, turn: 1, endsTurn: i === path.length - 1 }));
+      return { steps, unreachable: null, risk: null, warning: null };
+    }
     if (previewDoomed) return { steps: null, unreachable: null, risk: null, warning: unitCityFireText(fireView, ownSel) };
     let exact: Hex[] | undefined;
     if (waypointBase?.length) {
@@ -139,7 +146,7 @@ export function useMapPreview({ view, ownSel, seat, mode, orders, orderErrors, c
     const risk = hexEq(previewTarget, forecastTarget) ? battleRouteRisk(routeRisk, ownSel.id, combined, assault) : routeRisk;
     if (!steps) return { steps: null as PathStep[] | null, unreachable: previewTarget, risk: null as RouteRisk | null, warning: null as string | null };
     return { steps, unreachable: null, risk, warning: [routeCityFireText(fireView, ownSel, steps, (steps.at(-1)?.turn ?? 1) <= 1 ? previewTarget : null), civilianCaptureRace(warView, ownSel, previewTarget, steps.length), risk && routeRiskText(warView, risk), danger && routeDangerText(danger)].filter(Boolean).join(' ') || null };
-  }, [warView, fireView, queuedWars, ownSel, previewTarget, orders, waypointBase, previewDoomed, forecastTarget, combined, assault]);
+  }, [warView, fireView, queuedWars, ownSel, previewTarget, orders, waypointBase, previewDoomed, pingMode, forecastTarget, combined, assault]);
   /** The turn the previewed route reaches `h` (1 = this turn): a melee attack that lands later shows no fight this turn (#1551). */
   const reachTurnsAt = (h: Hex | null | undefined) => (h && previewTarget && hexEq(h, previewTarget) ? pathInfo?.steps?.at(-1)?.turn : undefined);
   /** Route turns to each hovered own city, for the reinforcement note: hovering your own city with a unit selected
@@ -177,10 +184,10 @@ export function useMapPreview({ view, ownSel, seat, mode, orders, orderErrors, c
   const rangedPeaceAt = (v: PlayerView, h: Hex) => {
     if (!ownSel || distance(ownSel.pos, h) > ownSel.range || rangedEnemyAt(v, h)) return null;
     const peace = peacefulRangedAt(v, h);
-    return peace && !warQueuedNow(v, accepted, peace.team) ? peace : null;
+    return peace && !warQueuedNow(v, orders, peace.team) ? peace : null;
   };
   /** Your War on them waits for next turn: no attack now. A declaration the game refuses starts nothing. */
-  const warLater = (team: number) => !!view && warQueuedLater(view, accepted, team);
+  const warLater = (team: number) => !!view && warQueuedLater(view, orders, team);
   const previewPeace = warView && activePreview && ownSel?.military
     ? aim !== 'ranged' ? peacefulAt(warView, activePreview.target)
       : rangedPeaceAt(warView, activePreview.target)

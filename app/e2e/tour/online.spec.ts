@@ -13,10 +13,7 @@ import { dismissInterstitials, endPlanning } from '../turnActions';
 import { chooseCapitalProduction } from '../opening';
 import { SIZES, shot, type GameWindow } from './helpers';
 import { setMapSeed } from '../mapSeed';
-
-const noHints = (p: Page) => p.addInitScript(() => {
-  if (location.protocol.startsWith('http')) localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-});
+import { disableHints as noHints } from '../autosave';
 
 /** The people's introduction opens on a new game's first turn (PR 135); Begin closes it. */
 async function begin(page: Page) {

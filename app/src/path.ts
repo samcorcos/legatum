@@ -2,7 +2,7 @@
 // only walks tiles this player has explored; the core pathfinds for real every turn.
 import type { BattleForecast, Hex, Order, PlayerView, UnitView } from './types';
 import { directionTo, distance, hexAt, hexEq, neighbors, tileIndex } from './hex';
-import { atWar, borderSteps, canEnter, guardGivesWay, neutralBlocker, relationWith } from './diplomacy';
+import { atWar, automaticExit, borderSteps, canEnter, guardGivesWay, neutralBlocker, relationWith } from './diplomacy';
 import { isWaterTerrain, COAST_MOVES, RAILWAY_MOVES, ROAD_MOVES, attacksInMelee, canEmbarkCoast, chariotStepCost, itemName, alpinePassesEnabled, canCrossMountains, tileMoveCost, unitTileMoveCost, UNIT_STATS } from './data';
 import type { MoveBonus } from './moveWords';
 import { empireOfPlayer } from './empires';
@@ -497,7 +497,7 @@ export function previewRoute(view: PlayerView, from: Hex, to: Hex, orders: Order
     // An ally's guard that gives way at the destination stops nobody.
     if (guardLeaves && hexEq(u.pos, to) && team(u.owner) !== view.team) continue;
     const order = pending(u.id);
-    const autoPath = order?.type === 'SetAutomation' ? order.path : undefined;
+    const autoPath = order?.type === 'SetAutomation' ? order.path : order ? undefined : automaticExit(view, u);
     const target = order?.type === 'MoveUnit' || order?.type === 'MoveUnitPath' ? order.to : autoPath?.at(-1) ?? (order ? null : u.goto);
     const friend = team(u.owner) === view.team || (team(u.owner) !== undefined && view.diplomacy?.relations?.some((r) => ((r.a === view.team && r.b === team(u.owner)) || (r.b === view.team && r.a === team(u.owner))) && r.state === 'Alliance'));
     if (u.owner !== view.me || !target) {

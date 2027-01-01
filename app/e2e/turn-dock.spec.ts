@@ -205,7 +205,7 @@ test.describe('celebration ribbon, sidebar drawer focus, and turn workload', () 
           localStorage.setItem('legatum.autosave.v1', JSON.stringify({
             format: 'legatum-save', version: 1, client: 'wasm', turn: 1, names: ['Explorer'], savedAt: new Date().toISOString(), game,
           }));
-          localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
+          Object.assign(globalThis, { __legatumAdvisorEnabled: false });
         }, { game: explorationCoreSave(), worker });
         await page.goto('/?client=wasm');
         await page.getByRole('button', { name: /^Continue/ }).click();

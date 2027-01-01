@@ -10,7 +10,7 @@ import { useGame } from './store';
 import { citiesFixture } from './test/citiesFixture';
 import { viewFromFixture } from './test/fixtureEngine';
 import type { PlayerView } from './types';
-import { Advisor } from './ui/Advisor';
+import { Advisor, advisorGameKey } from './ui/Advisor';
 import { useAdvisor } from './ui/advisorModel';
 import { NO_CHAT, useAsk, useChat } from './ui/ask/askState';
 import { CommandBar, useCommandBar } from './ui/CommandBar';
@@ -50,7 +50,7 @@ beforeEach(() => {
   useEmpireIntroduced.setState({ seen: [] });
   useEmpire.setState({ ready: true, empire: false, under: false });
   useCombatFx.setState({ enabled: true });
-  useAdvisor.setState({ enabled: false, tips: {}, seen: [] });
+  useAdvisor.setState({ enabled: false, tips: {}, seen: [], gameKey: advisorGameKey(null), lastObservedTurn: view.turn });
   useGame.setState({ ...useGame.getInitialState(), seat: 0, humans: [0], orders: [[]], errors: [[]], ready: [false] });
   went.mockClear(); onGo(went);
 });
@@ -107,7 +107,7 @@ describe('the introduction', () => {
     change({ world_age: 3, turn: view.turn + 1 });
     wait(900);
     expect(talk()!.textContent).toContain('You can now use the Empire view');
-    expect(talk()!.textContent).toContain('Manage your cities, army, trade and diplomacy in the panel beside it.');
+    expect(talk()!.textContent).toContain('The panel beside it has an overview of your empire, and your cities, army, trade and diplomacy.');
     // In a small window he stands over the small map, which hides.
     expect(talk()!.classList.contains('over-map')).toBe(true);
     expect(talk()!.textContent).toContain('click Empire');

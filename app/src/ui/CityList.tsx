@@ -1,18 +1,22 @@
+import { useMemo } from 'react';
 import { useGame } from '../store';
 import { empireOfPlayer } from '../empires';
-import type { PlayerView } from '../types';
+import type { Order, OrderError, PlayerView } from '../types';
 import { itemName } from '../data';
 import { effectiveProduction } from '../orders';
 import { PlayerBadge } from './PlayerBadge';
-import { queueHeadBlock } from './forecastWarnings';
+import { waitingBuild } from './forecastWarnings';
+import { pendingSpend } from './productionPurchases';
 import { feel } from '../feel';
 import { isOccupied } from '../limitedWars';
 
+const NO_ORDERS: Order[] = [], NO_ERRORS: OrderError[] = [];
 /** Every known city is reachable without the canvas, including cities already producing. */
 export function CityList({ view }: { view: PlayerView }) {
   const select = useGame((s) => s.select);
   const selection = useGame((s) => s.selection);
-  const orders = useGame((s) => s.orders[s.seat]) ?? [];
+  const orders = useGame((s) => s.orders[s.seat]) ?? NO_ORDERS, errors = useGame((s) => s.errors[s.seat]) ?? NO_ERRORS;
+  const spend = useMemo(() => pendingSpend(view, orders, errors), [view, orders, errors]);
   const cities = [...view.cities].sort((a, b) => Number(b.owner === view.me) - Number(a.owner === view.me) || a.name.localeCompare(b.name));
   // The count is yours; known foreign cities are listed too, and counted separately.
   const mine = cities.filter((c) => c.owner === view.me).length;
@@ -34,10 +38,9 @@ export function CityList({ view }: { view: PlayerView }) {
                 if (isOccupied(city)) return <span className="muted city-list-production">Occupied</span>;
                 // Pending choices count. A queue with nothing in production starts next, waits, or holds an item the city can't build.
                 const current = effectiveProduction(orders, city.id, city.detail.producing);
-                const head = city.detail.production_queue?.[0];
-                const block = head && queueHeadBlock(city.detail, head);
+                const next = waitingBuild(view, city, spend);
                 return <span className="muted city-list-production">{current ? itemName(current, owner?.faction)
-                  : head ? `${!block ? 'Next' : block.kind === 'gone' ? "Can't build" : 'Waiting'}: ${itemName(head, owner?.faction)}` : 'No production'}</span>;
+                  : next ? `${!next.block ? 'Next' : next.block.kind === 'gone' ? "Can't build" : 'Waiting'}: ${itemName(next.item, owner?.faction)}` : 'No production'}</span>;
               })()}
             </button>
           );

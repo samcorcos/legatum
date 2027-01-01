@@ -24,7 +24,7 @@ if (!savePath || !turn) { console.error('usage: battle-hover.cjs --save <save.js
   const game = fs.readFileSync(savePath, 'utf8');
   await page.addInitScript(({ game, turn }) => {
     localStorage.setItem('legatum.autosave.v1', JSON.stringify({ format: 'legatum-save', version: 1, client: 'wasm', turn, names: ['Me'], savedAt: new Date().toISOString(), game }));
-    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
+    Object.assign(globalThis, { __legatumAdvisorEnabled: false });
     const p = window.__probe = { tasks: [], frames: [], lat: [] };
     try { new PerformanceObserver((l) => { for (const e of l.getEntries()) p.tasks.push(e.duration); }).observe({ type: 'longtask' }); } catch { /* not Chromium */ }
     const tick = (t) => { p.frames.push(t); requestAnimationFrame(tick); };

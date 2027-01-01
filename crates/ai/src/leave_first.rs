@@ -417,6 +417,40 @@ mod tests {
         s
     }
 
+    #[test]
+    fn the_brain_orders_the_exit_even_when_it_is_not_planning_a_war() {
+        use crate::{Brain, ScriptedBrain};
+        let mut s = open_land();
+        s.diplomacy.as_mut().unwrap().open_borders.clear();
+        let id = spawn_unit(&mut s, ME, UnitKind::Spearman, h(8, 5));
+        let view = player_view(&s, ME);
+        let mut brain = ScriptedBrain::with_difficulty(
+            view.faction_of(ME),
+            7,
+            ME,
+            legatum_core::AiDifficulty::Normal,
+        );
+        let orders = brain.orders(&view);
+        let path = view
+            .units
+            .iter()
+            .find(|u| u.id == id)
+            .unwrap()
+            .exit_path
+            .clone()
+            .unwrap();
+        assert!(
+            orders.contains(&Order::MoveUnitPath {
+                unit: id,
+                to: *path.last().unwrap(),
+                path,
+                stop_on_block: true
+            }),
+            "{orders:?}"
+        );
+        assert!(validate_orders(&s, ME, &orders).is_empty(), "{orders:?}");
+    }
+
     /// Plays turns on which the planner wants the War, and returns the turns until it starts.
     fn turns_to_war(mut s: GameState) -> (u32, GameState) {
         for turn in 0..12 {
@@ -1319,8 +1353,11 @@ mod tests {
 
     fn orders_for(s: &GameState) -> Vec<Order> {
         let mut orders = vec![declare()];
-        leave_first(&player_view(s, ME), None, &mut orders);
-        assert!(validate_orders(s, ME, &orders).is_empty(), "{orders:?}");
+        let view = player_view(s, ME);
+        leave_first(&view, None, &mut orders);
+        crate::plan_exits(&view, &mut orders);
+        let errors = validate_orders(s, ME, &orders);
+        assert!(errors.is_empty(), "{errors:?} for {orders:?}");
         orders
     }
 
@@ -1525,6 +1562,22 @@ mod tests {
         }
     }
 
+    /// The route search assumes the other pieces stand still. Freeze their
+    /// automatic withdrawals too, then run the ordinary movement phase.
+    fn move_one(mut s: GameState, unit: UnitId, order: &[Order]) -> GameState {
+        use legatum_core::rules::{movement, units};
+        let mut events = vec![];
+        units::reset_turn(&mut s);
+        units::apply_unit_orders(&mut s, &BTreeMap::from([(ME, order)]), &mut events);
+        for other in s.units.values_mut().filter(|o| o.id != unit) {
+            other.goto = None;
+            other.path.clear();
+            other.path_stop_on_block = false;
+        }
+        movement::resolve_movement(&mut s, &mut events);
+        s
+    }
+
     /// The fewest turns after which the engine has `unit` outside the land of `enemies`, over every
     /// row of legal confirmed routes that attacks nobody, while everyone else stands still.
     fn engine_turns_out(s: &GameState, unit: UnitId, enemies: &[u8]) -> Option<usize> {
@@ -1571,7 +1624,7 @@ mod tests {
                     {
                         continue;
                     }
-                    let moved = resolve_turn(&at_from, &BTreeMap::from([(ME, order.to_vec())])).0;
+                    let moved = move_one(at_from.clone(), unit, &order);
                     let at = moved.units[&unit].pos;
                     if at != from && outside(s, at, enemies) {
                         return Some(turn);
@@ -1785,7 +1838,7 @@ mod tests {
                             stop_on_block: true,
                         }];
                         assert!(validate_orders(&walk, ME, &order).is_empty(), "{what}");
-                        walk = resolve_turn(&walk, &BTreeMap::from([(ME, order.to_vec())])).0;
+                        walk = move_one(walk, u.id, &order);
                         assert_eq!(walk.units[&u.id].pos, path[path.len() - 1], "{what}");
                     }
                     assert!(outside(&s, walk.units[&u.id].pos, enemies), "{what}");

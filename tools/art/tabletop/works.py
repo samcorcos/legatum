@@ -47,22 +47,27 @@ def boat(w, at, long, turn, rolls, heaves, drift=0., sail=False):
 
 def farm(w, irrigated, hay=True):
     if irrigated:
-        w.house((-11.5, -21, 0), (6.6, 5, 3.5, 2.8), 'rubble', 'tile', -.5, chimney=True)
-        with w.loose():
-            w.house((-3.8, -24, 0), (5.2, 4, 2.9, 2.3), 'board', 'tile', .1)
-        # The lifting wheel over its trough.
-        x, y = (-8.6, -14.6) if w.close else (9, -23.2)
-        hub = np.array([x, y, 4.7])
-        rim = [hub + [4 * np.cos(t), 0, 4 * np.sin(t)] for t in np.arange(12) * np.pi / 6]
-        with w.moving(lambda t: spin(hub, [0, 1, 0], 4 * np.pi * t), over=True):
-            for k, on in enumerate(rim):
-                w.beam(on, rim[(k + 1) % 12], (1, .6), tint=.8)
-                if k < 6:
-                    w.beam(on, rim[k + 6], .4, tint=.7, fine=k % 2 == 1)
-        w.box((x, y + 2, -1), (12, 1.6, 2), 'ashlar', 0, .9)
-        w.box((x, y + 2, 1), (11.4, 1, .12), 'iron', tint=[.35, .75, .85])
-        for k in (-2.5, 2.5):
-            w.beam((x + k, y - 1.2, -1), (x, y - 1.2, 5.1), .6)
+        w.laid = True
+        if not w.close:
+            with w.placed((-21., 0.), SIZE * 1.35, -.08):
+                w.house((0, 0, 0), (6.6, 5, 3.5, 2.8), 'rubble', 'thatch', chimney=True)
+        # One lifting wheel and its stone watercourse. Tight sites keep the wheel.
+        with w.placed((0., -22.), SIZE * 1.35, -.69):
+            hub = np.array([0., 0., 5.2])
+            rim = [hub + [4.5 * np.cos(t), 0, 4.5 * np.sin(t)] for t in np.arange(10) * np.pi / 5]
+            with w.moving(lambda t: spin(hub, [0, 1, 0], 4 * np.pi * t), over=True):
+                for k, on in enumerate(rim):
+                    w.beam(on, rim[(k + 1) % 10], (1.55, .95), 'cut', tint=.65)
+                    if k < 5:
+                        w.beam(on, rim[k + 5], .48, tint=1.15)
+            for k in (-2.5, 2.5):
+                w.beam((k, -1.2, -1), (0, -1.2, 5.4), .7)
+        with w.placed((0., -22.), SIZE * 1.35):
+            # The intake widens at the bank. A narrower tail runs down into the field.
+            for paint, rim, top in [('ashlar', .45, .52), ('channel', 0., .7)]:
+                w.hull([(side * (width + rim), y, z) for side in (-1, 1)
+                        for y, width, high in [(-4.4, 2., top), (5.5, .82, -.15)]
+                        for z in (-1. if paint == 'ashlar' else high - .14, high)], paint)
     else:
         with w.larger((-7, -21.5)):
             w.house((-7, -21.5, 0), (6.4, 4.9, 3., 3.), 'board', 'thatch', -.3)
@@ -209,13 +214,13 @@ def well_farm(w, _):
     """The same barn, with a well in the place of its hay. The bucket clears the stone rim on the way down."""
     farm(w, False, hay=False)
     well = np.array([2.5, -20.8, 0.])
-    with w.larger(well, 1.15):
-        w.round(well, [(-1., 2.8), (.7, 2.8)], 'drystone', 12)
-        w.round(well, [(.7, 2.), (.8, 2.)], 'iron', 12, [.25, .48, .55])
-        for angle in np.arange(10) * np.pi / 5:
+    with w.larger(well):
+        w.round(well, [(-1., 2.8), (.7, 2.8)], 'drystone', 8)
+        w.round(well, [(.7, 2.), (.8, 2.)], 'iron', 8, [.25, .48, .55])
+        for angle in np.arange(6) * np.pi / 3:
             at = well + [2.4 * np.cos(angle), 2.4 * np.sin(angle), .6]
-            w.box(at, (1.1, 1.5, 1.4), 'ashlar', angle, 1.12)
-        sweep(w, np.array([-3.6, -17., 0.]), well)
+            w.box(at, (1.1, 2.45, 1.4), 'ashlar', angle, 1.12)
+        sweep(w, np.array([-1.8, -16.8, 0.]), well)
 
 
 def leach(w, x, salt):
@@ -309,51 +314,88 @@ def screen(w):
             w.beam((0, y, -1), (0, .6 * y, 6.6), .6, 'iron')
 
 
-def fishing_boats(w, _):
-    boat(w, (-6, -19, 0), 17, .25, 4, 5, .8, sail=True)
-    boat(w, (12.5, -15.5, 0), 11.5, -.6, 6, 5, 1.2)
-    boat(w, (-20.5, -5, 0), 10, 1.3, 5, 7, 1.)
-    t = np.arange(11) * 2 * np.pi / 11
-    # The floats of the net, that the swell goes through.
-    with w.moving(afloat(np.array([20.5, -3.6, 0]), .8, 5, 4)):
-        for a in t:
-            w.round((20.5 + 3.4 * np.cos(a), -3.6 + 3.4 * np.sin(a), 0), [(-.3, .5), (.3, .62), (.7, .3)], 'board', 6, 1.5)
+def fishing_boats(w, group):
+    # The same safe side of a strait may have to serve several neighbours.
+    w.laid = True
+    if group == 'pair':
+        for x, y, turn in [(-10., -13., -.64), (7.5, -15., .45)]:
+            with w.placed((x, y), SIZE * 1.5, turn):
+                boat(w, (0, 0, 0), 13., 0., 4 if x < 0 else 6, 5, .8, sail=True)
+        return
+    alone = group == 'single'
+    with w.placed((1., -16.8) if alone else (-5.6, -16.7), SIZE * 1.5, .15 if alone else -.32):
+        boat(w, (0, 0, 0), 17, 0., 4, 5, .8, sail=True)
+    if not alone:
+        with w.placed((10.3, -13.1), SIZE * 1.5, .61):
+            boat(w, (0, 0, 0), 11.5, 0., 6, 5, 1.2)
+    # A short string of corks rides the swell alongside the sailboat.
+    with w.placed((-14.7, -10.5) if alone else (-15.7, -7.2), SIZE * 1.5, 1.03):
+        with w.moving(afloat(np.zeros(3), 0., 5, 4)):
+            for a in np.linspace(-1., 1., 7):
+                w.round((5.5 * a, 2.2 * (1. - a * a), 0), [(-.3, .5), (.3, .62), (.7, .3)], 'board', 6, 1.5)
 
 
-def pens(w, centres):
-    for x, y in centres:
-        t = np.arange(13) * 2 * np.pi / 12
-        p = np.c_[x + 5.4 * np.cos(t), y + 5.4 * np.sin(t)]
-        w.round((x, y, 0), [(-.4, 5.1), (.12, 5.1)], 'pool', 12, [2.8, 2.9, 3.3])
-        for a, b in zip(p, p[1:]):
-            w.beam((*a, .35), (*b, .35), .8, 'board')
-            w.beam((*a, 1.9), (*b, 1.9), .25, 'iron', .7, fine=True)
-            w.beam((*a, 0), (*a, 2.1), .4, 'iron', .7, fine=True)
+def pen(w, depth=5.4):
+    t = np.arange(13) * 2 * np.pi / 12
+    p = np.c_[5.4 * np.cos(t), depth * np.sin(t)]
+    w.face([(*at, .12) for at in p[:-1]], 'pool', [0, 0, -1], [2.8, 2.9, 3.3])
+    for a, b in zip(p, p[1:]):
+        w.beam((*a, .35), (*b, .35), .88, 'cut', 1.1)
+        w.beam((*a, 1.9), (*b, 1.9), .36, 'cut', 1.05, fine=True)
+        w.beam((*a, 0), (*a, 2.1), .4, 'iron', .7, fine=True)
+
+    # Two silver backs break the water inside the net.
+    for u, v, turn in [(-1., -1.5, .38), (1., 1.3, -.25)]:
+        c, sn = np.cos(turn), np.sin(turn)
+
+        def point(a, b, z):
+            return (u + c * a - sn * b, v * depth / 5.4 + sn * a + c * b, z)
+
+        w.hull([point(-1.6, 0, .2), point(1.65, 0, .2), point(.2, -.7, .2),
+                point(.2, .7, .2), point(.2, 0, .84)], 'salt', tint=[.9, 1., 1.12])
+        w.hull([point(-1.2, 0, .3), point(-2., -.68, .25), point(-2., .68, .25),
+                point(-2., 0, .6)], 'salt')
+
+
+def fish_farm(w, centres, skiff, turn):
+    w.laid = True
+    for at in centres:
+        with w.placed(at, SIZE * 1.5):
+            pen(w)
+    with w.placed(skiff, SIZE * 1.5, turn):
+        boat(w, (0, 0, 0), 8, 0., 6, 5, 2.6)
+
+
+def inlet(w, _):
+    # In a narrow inlet two long pens follow the strip between the ship and the surf.
+    w.laid = True
+    for t in (-24, 24):
+        with w.placed(ring(t, 14.8)[:2], SIZE * 1.5, np.radians(t)):
+            pen(w, 2.25)
+    w.beam((-2., -13., .6), (2., -13., .6), (1.3, .5), 'board', 1.2)
+    with w.placed((14.5, -2.), SIZE * 1.5, 1.43):
+        boat(w, (0, 0, 0), 8, 0., 6, 5, 2.6)
 
 
 def aquaculture(w, _):
-    pens(w, [ring(turn, far)[:2] for turn, far in ((-58, 23), (-18, 22.5), (22, 22.5), (62, 23))])
-    turns = np.linspace(-66, 70, 7)
-    for a, b in zip(turns, turns[1:]):
-        a, b = ring(a, 16.6), ring(b, 16.6)
-        w.beam((*a[:2], .6), (*b[:2], .6), (2.2, .5), 'board', 1.2)
-    # It goes along the pens and back.
-    boat(w, (25, 2.5, 0), 8, 1.4, 6, 5, 2.6)
+    fish_farm(w, [ring(t, 19.)[:2] for t in (-40, 0, 40)], (18., -4.), 1.36)
+    # The curved walk ends at the two outer pens.
+    path = [ring(t, 14.3) + [0, 0, .6] for t in (-40, -20, 0, 20, 40)]
+    for a, b in zip(path, path[1:]):
+        w.beam(a, b, (2., .5), 'board', 1.2)
 
 
 def jetty(w, _):
-    pens(w, [(x, y) for x in (-10, 5.5) for y in (-24.5, -11.5)])
-    for x in (-14, -8, -2, 4, 10):
-        w.beam((x, -18, .6), (x + 6, -18, .6), (2.2, .5), 'board', 1.2)
-    boat(w, (18, -18, 0), 8, 1.4, 6, 5, 2.6)
+    fish_farm(w, [(-15., -16.), (-3., -20.), (9., -20.)], (17., -10.), 1.05)
+    w.beam((-10., -14.5, .6), (11., -14.5, .6), (2., .5), 'board', 1.2)
+    w.beam((-10., -14.5, .6), (-10., -19., .6), (2., .5), 'board', 1.2)
 
 
 def loose_nets(w, _):
-    pens(w, [(-16, -20.5), (-10, -10), (6.5, -22), (16, -11.5)])
+    fish_farm(w, [(-10., -19.5), (-17., -10.), (14., -13.)], (1., -15.), .12)
     for t in np.linspace(0, 1, 5):
-        w.round((-9.3 + 8.9 * t, -22 - 2.5 * np.sin(t * np.pi), 0),
-                [(-.2, .85), (.7, .45)], 'board', 4, 1.5)
-    boat(w, (0, -11.5, 0), 8, 1.4, 6, 5, 2.6)
+        w.round((-3. + 13. * t, -21. - 2. * np.sin(t * np.pi), 0),
+                [(-.2, .8), (.7, .45)], 'board', 4, 1.5)
 
 
 def camp(w, _):
@@ -387,8 +429,9 @@ WORKS = {
     'lumber-mill': (lumber_mill, False), 'oil-well': (oil, False), 'deep-oil-well': (oil, True),
     'saltpetre-works': (saltpetre, False), 'deep-saltpetre-works': (saltpetre, True),
     'quartz-mine': (quartz, False), 'deep-quartz-mine': (quartz, True),
-    'fishing-boats': (fishing_boats, False), 'aquaculture': (aquaculture, False),
-    'fish-jetty': (jetty, False), 'fish-floats': (loose_nets, False),
+    'fishing-boats': (fishing_boats, 'skiff'), 'fishing-single': (fishing_boats, 'single'),
+    'fishing-pair': (fishing_boats, 'pair'), 'aquaculture': (aquaculture, False),
+    'fish-jetty': (jetty, False), 'fish-floats': (loose_nets, False), 'fish-inlet': (inlet, False),
     'camp': (camp, False), 'ruin': (ruins.ruin, False),
     **tomb.TOMBS,
     'well-farm': (well_farm, False), 'pasture-fence': (stock.fence, False), 'ranch-shed': (stock.shed, False),
@@ -402,8 +445,8 @@ SITES = ('camp', 'ruin', *tomb.TOMBS)
 # How far north the middle of a close layout lies: as far from the road on either side as from the sides of the hex.
 CLOSE = 24.9
 STEP = 2.
-# These need no close layout: a farm's few buildings and a byre fit anywhere, and no road runs over water.
-ALONE = ('farm', 'well-farm', 'pasture', 'ranch', 'pasture-fence', 'ranch-shed', *(f'cow-{kind}' for kind in stock.COWS), 'fishing-boats', 'aquaculture', 'fish-jetty', 'fish-floats')
+# The jetty and the loose group share the short arc of pens when the coast leaves too little room.
+ALONE = ('farm', 'well-farm', 'pasture', 'ranch', 'pasture-fence', 'ranch-shed', *(f'cow-{kind}' for kind in stock.COWS), 'fishing-boats', 'fishing-single', 'fishing-pair', 'aquaculture', 'fish-jetty', 'fish-floats', 'fish-inlet')
 
 
 def build(name):
@@ -416,7 +459,9 @@ def build(name):
     low, high = SIZE * on.min(0), SIZE * on.max(0)
     # What is narrow stands as a close layout does. What is wide lies round the unit in the middle.
     narrow = w.close or np.linalg.norm(high - low) < 2 * 7.8
-    w.resize(SIZE, -(low + high) / 2 - [0, CLOSE] if narrow else [-(low + high)[0] / 2, -9])
+    # Leave the road verge clear beside the bucket.
+    north = 11.55 if name == 'well-farm' else 9.
+    w.resize(SIZE, -(low + high) / 2 - [0, CLOSE] if narrow else [-(low + high)[0] / 2, -north])
     return w
 
 

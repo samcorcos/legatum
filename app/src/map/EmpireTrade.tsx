@@ -7,7 +7,7 @@ import { FOOD_DEAL_TURNS, freeGpt, GPT_DEAL_TURNS, MAX_DEAL_FOOD, MAX_DEAL_RESOU
 import { incomingOffers, queueDiplomacy, sameDiplomaticAction, withoutOrdersTo } from '../diplomacy';
 import { empireTitle } from '../empires';
 import { goldNextTurn, materialRow, uncounted } from '../empireOverview';
-import { buyRule, freeNow, hasMarket, isHandOrder, marketPrice, MOST_A_TURN, offered, sellAbove, tradeQuote, withoutHandOrder } from '../market';
+import { buyRule, freeNow, hasMarket, isHandOrder, marketPrice, MOST_A_TURN, offered, sellsAbove, tradeQuote, withoutHandOrder } from '../market';
 import { ASKING_FOR_PRICE, buildResourceTradeRows, knownResourceDeposits, nearestTeamCityHex, tradeStep, tradeTerms, type PaymentMode, type ResourceTradeRow, type TradeItem } from '../quickTrade';
 import { acceptedOrders, heldOrder, orderTitle, refusalOf } from '../orders';
 import { pluralName, verbFor } from '../plural';
@@ -26,7 +26,8 @@ import { AnswerRow } from '../ui/AnswerRow';
 import { EmpireMark } from '../ui/EmpireIdentity';
 import { FORECAST_ASSUMPTIONS } from '../ui/forecastWarnings';
 import { GoldStepper } from '../ui/GoldStepper';
-import { shortFor, SupplyIcon } from '../ui/SupplyChips';
+import { pendingSpend } from '../ui/productionPurchases';
+import { BUILDS_TAKE, shortFor, SupplyIcon } from '../ui/SupplyChips';
 import { guardOrderClick } from '../ui/swallowSecondClick';
 import { Tip } from '../ui/Tip';
 import { TradeIcon } from '../ui/TradeIcon';
@@ -34,6 +35,8 @@ import { handText, requestKey, ruleMarks, Standing, Trade, wholeNumber, type Sid
 import { loadedWasmModule, loadWasmModule } from '../wasmClient';
 import { imposedPeace, metEmpires, offerAtRisk, runningWith, sureTrades, tradedKinds, tradesFood, turnsLeft, waitingTrades, type WaitingTrade } from './empireDeals';
 import { showEmpire } from './empireOpen';
+import { useEmpirePanel } from './empirePanelShown';
+import { usingTab } from '../lastInput';
 import './empireDeals.css';
 
 const NO_ORDERS: Order[] = [], NO_ERRORS: OrderError[] = [];
@@ -70,19 +73,20 @@ export default function EmpireTrade({ view }: { view: PlayerView }) {
   </div>;
 }
 
-/** Back from a page to its list. It takes the keyboard, and the list gives it to the row the page was opened from. */
+/** Back from a page to its list. It takes the keyboard of a player who uses it, and the list gives it to the row the page was opened from. */
 export function Back({ children, onClick }: { children: string; onClick: () => void }) {
   const at = useRef<HTMLButtonElement>(null);
-  useEffect(() => { at.current?.focus({ preventScroll: true }); at.current?.closest('.ep-body')?.scrollTo?.(0, 0); }, []);
+  useEffect(() => { if (usingTab()) at.current?.focus({ preventScroll: true }); at.current?.closest('.ep-body')?.scrollTo?.(0, 0); }, []);
   return <button ref={at} type="button" className="link ed-back" onClick={onClick}>‹ {children}</button>;
 }
 
 function Goods({ view, orders, errors, readOnly, kinds, back }: Turn & { kinds: ReturnType<typeof tradedKinds>; back: TradeItem | null }) {
+  const side = useEmpirePanel((s) => s.side);
   const market = hasMarket(view), list = useRef<HTMLTableElement>(null), closed = kinds.filter((k) => k.blocked), food = tradesFood(view);
-  useEffect(() => { if (back) list.current?.querySelector<HTMLElement>(`[data-good="${back}"] button`)?.focus(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (back && usingTab()) list.current?.querySelector<HTMLElement>(`[data-good="${back}"] button`)?.focus(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const best = useBestOffers(view, orders, errors, kinds, !readOnly), live = acceptedOrders(orders, errors);
-  // A row that names a buyer opens on that sale, and one that sells every turn on selling.
-  const open = (kind: TradeItem, sells?: { amount?: number }) => useGame.getState().set({ marketDraft: { kind, ...(sells ? { side: 'sell' as const, ...sells } : {}) } });
+  // A row that names a buyer opens on that sale, and one that sells every turn on selling, unless the player asked to buy or to sell.
+  const open = (kind: TradeItem, sells?: { amount?: number }) => useGame.getState().set({ marketDraft: { kind, ...(sells && side !== 'buy' ? { side: 'sell' as const, ...sells } : side ? { side } : {}) } });
   const coin = <Icon name="yield-gold" size={11} color={YIELD_COLORS.gold} />;
   const next = goldNextTurn(view, orders, errors), foodName = <><TradeIcon item="Food" size={16} />Food</>;
   return <>
@@ -96,7 +100,7 @@ function Goods({ view, orders, errors, readOnly, kinds, back }: Turn & { kinds: 
       {kinds.filter((k) => !k.blocked).map(({ kind }) => {
         const row = view.market?.find((m) => m.kind === kind);
         const m = view.stockpiles?.some((s) => s.kind === kind) ? materialRow(view, orders, errors, kind) : { next: 0 };
-        const lacks = readOnly ? [] : shortFor(view, orders, errors, kind), hand = heldOrder(orders, errors, isHandOrder(kind)), above = row ? sellAbove(row, live) : null, rules = row ? ruleMarks(row, live) : [], offer = best.get(kind);
+        const lacks = readOnly ? [] : shortFor(view, orders, errors, kind), hand = heldOrder(orders, errors, isHandOrder(kind)), above = row ? sellsAbove(row, live) : null, rules = row ? ruleMarks(row, live) : [], offer = best.get(kind);
         const notes = [
           ...lacks.slice(0, 1).map((l) => ({ text: `${l.what.split(':')[0]} needs ${l.short} more`, tone: 'bad' })),
           ...(hand ? [{ text: handText(hand.order, hand.refused), tone: hand.refused ? 'bad' : '' }] : []),
@@ -209,10 +213,11 @@ function Good({ view, orders, errors, readOnly, good, side: side0, amount: amoun
   const [now, setNow] = useState<{ side: Side; amount: number }>({ side: side0 ?? 'buy', amount: amount0 ?? tradeStep(good) });
   const m = !food && view.stockpiles?.some((s) => s.kind === good) ? materialRow(view, orders, errors, good) : null;
   const promised = m ? offered(view, orders, errors, m.kind) : 0, lacks = food || readOnly ? [] : shortFor(view, orders, errors, good), trades = !readOnly && tradesFood(view);
+  const taken = m && !readOnly ? pendingSpend(view, orders, errors).buildsTake(m.kind) : 0;
   const deal = { view, orders, errors, good, side: now.side, amount: now.amount };
   // With no market to beat, the list below already has the best first.
   const lump = useEmpirePrices(deal, 'lump', trades), best = trades && row ? bestRow(lump, deal) : null;
-  const live = acceptedOrders(orders, errors), hand = row && heldOrder(orders, errors, isHandOrder(row.kind)), above = row ? sellAbove(row, live) : null, keep = row ? buyRule(row, live) : null;
+  const live = acceptedOrders(orders, errors), hand = row && heldOrder(orders, errors, isHandOrder(row.kind)), above = row ? sellsAbove(row, live) : null, keep = row ? buyRule(row, live) : null;
   // A purchase that was refused takes no Gold.
   const fails = !!hand?.refused && hand.order.type === 'MarketBuy' && hand.order.amount === now.amount;
   // The whole price of what the form or the order buys, in place of the order it changes. Said once on the page, by the first price it is true of.
@@ -221,12 +226,14 @@ function Good({ view, orders, errors, readOnly, good, side: side0, amount: amoun
     <Back onClick={() => useGame.getState().set({ marketDraft: null })}>All materials</Back>
     <header className="ed-title"><TradeIcon item={good} size={30} /><h3>{good}</h3>{m && <span>Free <b>{thousands(freeNow(view, orders, errors, m.kind))}</b> · next turn <b>{thousands(m.next)}</b></span>}</header>
     {promised > 0 && <p className="ed-hint">{thousands(promised)} promised in offers.</p>}
+    {taken > 0 && <p className="ed-hint" data-testid="builds-take">{BUILDS_TAKE} {thousands(taken)}.</p>}
     {lacks.map((l) => <p key={l.what} className="bad ed-lack">{l.what} · {l.short} {good} short</p>)}
     {row ? <section aria-label="Trade">
       <Trade key={view.turn} view={view} row={row} orders={orders} errors={errors} readOnly={readOnly} side={side0} amount={amount0} onDraft={(side, amount) => setNow({ side, amount })}
         better={best ? <Best {...deal} row={best.row} gain={best.gain} risk={bestRisk} /> : null} />
       {risk && <p className="ed-hint">{risk}</p>}
     </section> : !readOnly && <Amount good={good} side={now.side} start={now.amount} onChange={(side, amount) => setNow({ side, amount })} />}
+    {row && now.side === 'buy' && !readOnly && above !== null && <p className="ed-hint ed-sale" data-testid="buying-over-sale">You sell all {good} above {thousands(above)} every turn{hand?.order.type === 'MarketBuy' && !hand.refused ? ', but not this turn' : ''}. <button type="button" className="link" onClick={() => useGame.getState().set({ marketDraft: { kind: row.kind, side: 'sell' } })}>Change the sale</button></p>}
     {trades && <Empires {...deal} lump={lump} shown={best?.row.team ?? null} warned={!!(bestRisk || risk)} />}
     {row && !readOnly && <Standing key={now.side} side={now.side} view={view} row={row} orders={orders} errors={errors} readOnly={false} />}
     {row && readOnly && keep && <p>Every turn, {good} is bought to keep at least {thousands(keep.keep)}, for up to {thousands(keep.price)} Gold each.</p>}

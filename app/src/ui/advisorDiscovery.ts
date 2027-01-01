@@ -15,11 +15,12 @@ import { payLimits, payPairs } from '../settlementPayment';
 import { tombOnAfterOrders } from '../goalCities';
 import { airRestingHeal, airState, airTurnsToHeal, reconBlocker } from '../airWing';
 import { siegeBlocker, upgradeCheck, upgradePrice } from './UnitImprovements';
-import { chipStockpiles, waitingBuilds } from './SupplyChips';
+import { blockingKinds, chipStockpiles, waitingBuilds } from './SupplyChips';
 import { SMALL_COST, amountOf, materialShortage, shortKind } from '../stockpile';
-import { pendingSpend } from './productionPurchases';
+import { cityAdvised, cityNow, pendingSpend } from './productionPurchases';
 import { incomingOffers, isThreat, unqueuedTeams } from '../diplomacy';
-import { acceptedOrders } from '../orders';
+import { acceptedOrders, pendingAirOrder } from '../orders';
+import { refusedAmong, refusedBuild } from './advisorHeld';
 import { distance, hexEq, neighbors, tileIndex } from '../hex';
 import { altKeyName } from '../platform/altKey';
 import { reachTiles } from '../map/reach';
@@ -90,7 +91,13 @@ export function paymentFrom(v: PlayerView, orders: readonly Order[]): TeamId | u
 export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[], skipped: readonly string[], practice: Practice): Suggestion | null {
   const v = ctx.view;
   if (ctx.discoveryTurn === v.turn || v.finished || ctx.techOpen || ctx.placingTile != null || (ctx.mode && ctx.mode !== 'normal')) return null;
+  // A refused order stays queued until it is cancelled: nothing comes of it, but it still takes its place.
+  const held = ctx.orders;
+  ctx = { ...ctx, orders: acceptedOrders(held, ctx.errors), errors: [] };
+  const refused = refusedAmong(held, ctx.orders);
   const used = discoveriesUsed(ctx.orders);
+  /** This order is already given to the unit, accepted or refused: its button shows it as chosen. */
+  const given = (unit: number, type: Order['type']) => held.some((o) => o.type === type && 'unit' in o && o.unit === unit);
   // A newly used feature ends optional teaching for this turn, before the React persistence effect runs.
   if (used.some((id) => !seen.includes(id))) return null;
   const known = new Set([...seen, ...skipped, ...used, ...(ctx.yieldsVisible ? ['mapYields'] : [])]);
@@ -104,7 +111,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
   const cities = v.cities.filter((c) => c.owner === v.me);
   const cityOrder = (id: number) => ctx.orders.some((o) => 'city' in o && o.city === id && (o.type === 'SetProduction' || o.type === 'SetProductionQueue'));
   // A payment can be asked only while the city is still occupied, so this comes before lessons that can wait.
-  const payer = !ctx.selection && !ctx.placingBuild && available('peacePayment') ? paymentFrom(v, ctx.orders) : undefined;
+  const payer = !ctx.selection && !ctx.placingBuild && available('peacePayment') ? paymentFrom(v, held) : undefined;
   if (payer !== undefined) {
     const name = withThe(empireTitle(v, payer));
     return lesson('peacePayment', `Ask ${name} to pay for a city`,
@@ -122,9 +129,9 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
     // Only while the strip shows Declare War and join: no War on them queued yet, and some ally has no diplomacy order from
     // you. Only while that button reads so (`joinButtonLabel`): a member, one already pledged or blocked from joining sees
     // Declare War and offer an Alliance there instead, so this lesson waits.
-    const joinLabel = !!rival && joinButtonLabel(v, rival.team, unqueuedTeams(v, ctx.orders, rival.offers.map((o) => o.team)), ctx.orders) === DECLARE_AND_JOIN;
-    if (rival && joinLabel && rival.declare && 'action' in rival.declare && !ctx.orders.some((o) => o.type === 'DeclareWar' && o.against === rival.team)
-      && unqueuedTeams(v, ctx.orders, rival.offers.map((o) => o.team)).length > 0) {
+    const joinLabel = !!rival && joinButtonLabel(v, rival.team, unqueuedTeams(v, held, rival.offers.map((o) => o.team)), held) === DECLARE_AND_JOIN;
+    if (rival && joinLabel && rival.declare && 'action' in rival.declare && !held.some((o) => o.type === 'DeclareWar' && o.against === rival.team)
+      && unqueuedTeams(v, held, rival.offers.map((o) => o.team)).length > 0) {
       const people = headNameIfMet(v, rival.team).replace(/^the /, 'The ');
       return lesson('coalition', `Join the coalition against ${headNameIfMet(v, rival.team)}`,
         `${pactAgainst(v, rival.team)?.conquest != null ? coalitionLine(v, rival) : `${people} are pulling ahead.`} Declare War and join: it declares War on them, offers an Alliance to others already fighting them, and joins the coalition.`,
@@ -133,8 +140,8 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
     // Nobody to ally with yet: Join the coalition is a pledge to the pact (rules 97), shown while you may still join.
     const pact = rival ? pactAgainst(v, rival.team) : null;
     if (rival && pact && !pact.members.includes(v.team) && !pact.join_blocked && pact.launched === undefined
-      && !ctx.orders.some((o) => o.type === 'Coalition' || (o.type === 'DeclareWar' && o.against === rival.team))
-      && unqueuedTeams(v, ctx.orders, rival.offers.map((o) => o.team)).length === 0) {
+      && !held.some((o) => o.type === 'Coalition' || (o.type === 'DeclareWar' && o.against === rival.team))
+      && unqueuedTeams(v, held, rival.offers.map((o) => o.team)).length === 0) {
       const people = headNameIfMet(v, rival.team).replace(/^the /, 'The ');
       return lesson('coalition', `Join the coalition against ${headNameIfMet(v, rival.team)}`,
         `${pact.conquest != null ? coalitionLine(v, rival) : `${people} are pulling ahead.`} Joining is free. Members who can declare War do so together when the coalition’s nearby army points match theirs.`,
@@ -145,9 +152,9 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
     const promotable = ctx.selection?.kind === 'unit'
       ? v.units.find((u) => u.owner === v.me && u.id === ctx.selection!.id && u.promotion_choices != null)
       : !ctx.selection
-        ? v.units.find((u) => u.owner === v.me && u.promotion_choices != null && u.occupation_lock == null && !ctx.orders.some((o) => o.type === 'PromoteUnit' && o.unit === u.id))
+        ? v.units.find((u) => u.owner === v.me && u.promotion_choices != null && u.occupation_lock == null && !given(u.id, 'PromoteUnit'))
         : undefined;
-    if (promotable?.promotion_choices && !ctx.orders.some((o) => o.type === 'PromoteUnit' && o.unit === promotable.id)) {
+    if (promotable?.promotion_choices && !given(promotable.id, 'PromoteUnit')) {
       const selectedPromotable = ctx.selection?.kind === 'unit' && ctx.selection.id === promotable.id;
       const unitLabel = itemName({ kind: 'Unit', unit: promotable.kind }, faction);
       return lesson(
@@ -166,7 +173,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
   // yet (its third perk not taken) that is not being promoted this turn.
   if (!ctx.placingBuild && available('renameVeteran') && ctx.selection?.kind === 'unit') {
     const veteran = v.units.find((u) => u.owner === v.me && u.id === ctx.selection!.id && u.military && (u.level ?? 0) >= 3 && !u.name);
-    if (veteran && !ctx.orders.some((o) => (o.type === 'RenameUnit' || o.type === 'PromoteUnit') && o.unit === veteran.id)) {
+    if (veteran && !given(veteran.id, 'RenameUnit') && !given(veteran.id, 'PromoteUnit')) {
       const unitLabel = itemName({ kind: 'Unit', unit: veteran.kind }, faction);
       return lesson(
         'renameVeteran',
@@ -181,7 +188,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
     const { selection } = ctx;
     const pillager = v.units.find((u) => u.owner === v.me && u.pillage != null
       && (!selection || (selection.kind === 'unit' && selection.id === u.id))
-      && !ctx.orders.some((o) => 'unit' in o && o.unit === u.id)
+      && !ctx.orders.some((o) => 'unit' in o && o.unit === u.id) && !given(u.id, 'Pillage')
       && !cityFireIsLethal(cityFireView(v, ctx.orders), u));
     if (pillager?.pillage) {
       const p = pillager.pillage;
@@ -207,7 +214,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
   }
   // The first province: its governor builds alone, and what it puts first is the player's to say.
   const province = !ctx.placingBuild && available('provinceFocus') ? v.provinces?.provinces[0] : undefined;
-  const governed = province && cities.find((c) => province.cities.includes(c.id) && !movesThisTurn(ctx.orders, 'RunByHand', c.id) && safe(c.pos) && (!ctx.selection || (ctx.selection.kind === 'city' && ctx.selection.id === c.id)));
+  const governed = province && cities.find((c) => province.cities.includes(c.id) && !movesThisTurn(held, 'RunByHand', c.id) && safe(c.pos) && (!ctx.selection || (ctx.selection.kind === 'city' && ctx.selection.id === c.id)));
   if (governed) return lesson('provinceFocus', `Guide ${province.name}`,
     `A governor develops this province for you. Choose what comes first: ${orList(provinceFocuses(faction).filter((f) => f !== 'Balanced'))}.`,
     [
@@ -217,7 +224,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
     ctx.selection?.kind === 'city' && ctx.selection.id === governed.id ? 1 : 0);
   // The Industrial era: the cities the player has run since the start may join provinces too.
   const giving = !ctx.placingBuild && available('joinProvince') && cities.find((c) => mayJoinProvince(v, c.id) && c.detail?.resistance === 0 && c.occupation_lock == null && !isOccupied(c)
-    && !movesThisTurn(ctx.orders, 'JoinProvince', c.id) && safe(c.pos) && (!ctx.selection || (ctx.selection.kind === 'city' && ctx.selection.id === c.id)));
+    && !movesThisTurn(held, 'JoinProvince', c.id) && safe(c.pos) && (!ctx.selection || (ctx.selection.kind === 'city' && ctx.selection.id === c.id)));
   if (giving) return lesson('joinProvince', 'Your own cities can join provinces',
     'A governor then chooses what the city builds. You can take the city back later.',
     [
@@ -230,8 +237,9 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
   const openCity = ctx.selection?.kind === 'city' ? cities.find((c) => c.id === ctx.selection!.id) : undefined;
   const choosing = !!openCity?.detail && !openCity.detail.producing && !cityOrder(openCity.id);
   if (!ctx.placingBuild && !choosing && available('stockpiles')) {
-    const short = [...waitingBuilds(v), ...(openCity?.detail?.options ?? [])].filter((o) => o.resource_blocker);
-    const chip = chipStockpiles(v).find((s) => short.some((o) => shortKind(o.resource_blocker!) === s.kind));
+    const spend = pendingSpend(v, ctx.orders, ctx.errors ?? []);
+    const short = [...waitingBuilds(v, spend), ...(openCity ? cityNow(v, openCity, spend).detail?.options ?? [] : [])].filter((o) => o.resource_blocker);
+    const chip = chipStockpiles(v, spend.forecast(), blockingKinds(v, ctx.errors ?? [], spend)).find((s) => short.some((o) => shortKind(o.resource_blocker!) === s.kind));
     if (chip) {
       const amount = Math.min(...short.filter((o) => shortKind(o.resource_blocker!) === chip.kind).map((o) => amountOf(itemCosts(v, o.item), chip.kind)));
       const trade = canTrade(v, chip.kind);
@@ -265,8 +273,8 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
         { instruction: `${click} Buy ${short}. Check Keep a stock, then set your stock and price limits.`, target: control('marketBuy', short) }],
       ctx.openChip === short ? 1 : 0);
   }
-  // Another empire moved a price enough to notice: why prices change, and where to read it. The Empire view's panel has no News yet (#5068).
-  if (!ctx.placingBuild && !ctx.selection && !ctx.empirePanel && available('marketNews')) {
+  // Another empire moved a price enough to notice: why prices change, and where to read it. The side panel has no News yet (#5068).
+  if (!ctx.placingBuild && !ctx.selection && !ctx.panel && available('marketNews')) {
     const moved = (v.market ?? []).filter((m) => canTrade(v, m.kind)).flatMap((m) => {
       const n = m.news?.[0], most = n && [...n.trades].sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))[0];
       return n && most && most[0] !== v.me && most[0] !== null && n.turn === v.turn - 1 && Math.abs(n.to - n.from) * 100 >= n.from * NOTABLE_MOVE && most[1] > 0 === n.to > n.from
@@ -279,12 +287,13 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
   // A pile nothing waits for, so the world market pays Gold for it.
   if (!ctx.placingBuild && !ctx.selection && available('market')) {
     // Nor what any city's build is short of: the stockpiles lesson may have just said to get more.
-    const waits = [...waitingBuilds(v), ...cities.flatMap((c) => c.detail?.options ?? [])].flatMap((o) => (o.resource_blocker ? [shortKind(o.resource_blocker)] : []));
+    const spend = pendingSpend(v, ctx.orders, ctx.errors ?? []);
+    const waits = [...waitingBuilds(v, spend), ...cities.flatMap((c) => cityNow(v, c, spend).detail?.options ?? [])].flatMap((o) => (o.resource_blocker ? [shortKind(o.resource_blocker)] : []));
     // Nor what Recursive AI again takes.
     const chips = v.research.again?.gain ? v.research.again.microchips : 0;
     // Nor what a build on offer costs.
     const offered = cities.flatMap((c) => c.detail?.options ?? []).map((o) => itemCosts(v, o.item));
-    const spare = (v.market ?? []).filter((m) => canTrade(v, m.kind) && !m.standing && handOrder(acceptedOrders(ctx.orders, ctx.errors), m.kind)?.type !== 'MarketBuy' && m.sell_price >= 100 && !waits.includes(m.kind))
+    const spare = (v.market ?? []).filter((m) => canTrade(v, m.kind) && !m.standing && !handOrder(held, m.kind) && m.sell_price >= 100 && !waits.includes(m.kind))
       .map((m) => ({ kind: m.kind, n: sellable(v, ctx.orders, ctx.errors ?? [], m) - Math.max(m.kind === 'Microchips' ? chips : 0, ...offered.map((costs) => amountOf(costs, m.kind))) }))
       .filter((s) => s.n >= SPARE).sort((a, b) => b.n - a.n)[0];
     if (spare) return lesson('market', `Sell extra ${spare.kind}`,
@@ -296,7 +305,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
   // Every technology is known and there are chips to spare after this turn's orders: Science has one more use.
   const again = v.research.again;
   if (!ctx.placingBuild && !ctx.selection && available('recursiveAiAgain') && again && !again.under_way && again.gain > 0 && again.turns !== null
-    && !materialShortage(pendingSpend(v, ctx.orders, ctx.errors ?? []).stock, [{ kind: 'Microchips', amount: again.microchips }])) {
+    && !materialShortage(pendingSpend(v, ctx.orders, ctx.errors ?? []).spare(), [{ kind: 'Microchips', amount: again.microchips }])) {
     return lesson('recursiveAiAgain', 'Research Recursive AI again',
       `Each time adds ${RECURSIVE_AI_PERCENT}% ${faction === 'Egypt' ? 'to the progress Food makes on builds' : 'Production in every city'}. It costs ${again.microchips} Microchips and all your Science until it is done.`,
       [{ instruction: `${click} Research at the top to compare it with your other choices.`, target: control('research') }], 0);
@@ -306,7 +315,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
       const d = c.detail;
       if (!d || d.colony || c.population > 2 || d.resistance > 0 || c.occupation_lock != null || isOccupied(c)) return false;
       if (d.attacked_last_turn || d.heal_blocked || d.walls_blocked || !safe(c.pos)) return false;
-      if (cityOrder(c.id)) return false;
+      if (cityOrder(c.id) || isGrow(refusedBuild(refused, c.id))) return false;
       // A Grow project picked by hand would hold up the city's mission.
       if (missionAt(v, c.id, ctx.orders)) return false;
       if (!d.producing || isGrow(d.producing)) return false;
@@ -327,21 +336,24 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
   const city = ctx.selection?.kind === 'city' ? cities.find((c) => c.id === ctx.selection!.id) : undefined;
   if (ctx.placingBuild) return null;
   if (city?.detail && !city.detail.colony && city.detail.resistance === 0 && city.occupation_lock == null && !isOccupied(city) && !cityOrder(city.id) && safe(city.pos)) {
-    const d = city.detail;
-    const improvement = d.options.find((o) => o.item.kind === 'Improvement' && o.turns >= 0 && !o.resource_blocker);
+    // What this turn's orders leave enough for, without the build a refused order already holds.
+    const d = cityAdvised(v, city, pendingSpend(v, ctx.orders, ctx.errors ?? [])).detail!, chosen = refusedBuild(refused, city.id);
+    const options = d.options.filter((o) => !chosen || itemKey(o.item) !== itemKey(chosen));
+    const improvement = options.find((o) => o.item.kind === 'Improvement' && o.turns >= 0 && !o.resource_blocker);
     if (available('tileImprovements') && !d.producing && improvement) {
       const verb = improvement.improvement?.repair ? 'Repair' : 'Build';
       return lesson('tileImprovements', 'Improve your tiles',
         'Improving a tile adds +1 to its yields. A bonus resource gives more.',
         [{ instruction: `${click} ${verb} ${itemName(improvement.item, faction)}.`, target: control('build', itemKey(improvement.item)) }], 0);
     }
-    const goldProject = d.options.find((o) => o.item.kind === 'Project' && o.item.project === 'Gold');
-    const economicBuild = d.options.some((o) => (o.item.kind === 'Building' || o.item.kind === 'Wonder' || o.item.kind === 'Improvement') && !o.resource_blocker && o.turns >= 0);
+    const goldProject = options.find((o) => o.item.kind === 'Project' && o.item.project === 'Gold');
+    const economicBuild = options.some((o) => (o.item.kind === 'Building' || o.item.kind === 'Wonder' || o.item.kind === 'Improvement') && !o.resource_blocker && o.turns >= 0);
     if (available('projects') && !d.producing && !economicBuild && goldProject) return lesson('projects', 'Keep an idle city earning',
       'Projects earn a yield every turn instead of finishing a building. They keep running until you choose something else.',
       [{ instruction: `${click} Run ${itemName(goldProject.item, faction)}.`, target: control('build', itemKey(goldProject.item)) }], 0);
     // Shift+click on a Gold, Science or Food project runs it rather than queueing it, so the lesson names a build or Grow.
-    const next = d.options.find((o) => o.turns >= 0 && !o.resource_blocker && !(o.item.kind === 'Project' && !isGrow(o.item)) && itemKey(o.item) !== (d.producing ? itemKey(d.producing) : ''));
+    // Behind a refused build it would wait for nothing.
+    const next = !chosen && options.find((o) => o.turns >= 0 && !o.resource_blocker && !(o.item.kind === 'Project' && !isGrow(o.item)) && itemKey(o.item) !== (d.producing ? itemKey(d.producing) : ''));
     if (available('productionQueue') && d.producing && d.producing.kind !== 'Project' && (d.production_queue?.length ?? 0) <= 1 && next) return lesson('productionQueue', 'Plan the next build',
       'Queue a build to start it automatically after the current one finishes.',
       [{ instruction: ctx.touch ? `Tap + Queue beside ${itemName(next.item, faction)}.` : ctx.touchQueue ? `Click + Queue beside ${itemName(next.item, faction)}.` : `Hold Shift and click Build on ${itemName(next.item, faction)} to add it to the queue.`, target: control('queueBuild', itemKey(next.item)) }], 0);
@@ -381,7 +393,8 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
       .filter((k) => { const a = proposeAction(v, team, k); return !!a && !a.blocked_reason; });
     // The engine omits empty Trade actions. Ask the deal table about the same offer it would open.
     // An empire whose own offer waits is answered first: a new offer would end theirs.
-    const offering = new Set(incomingOffers(v).map((p) => p.from));
+    // An order to them, refused or not, takes the place of a new one.
+    const offering = new Set([...incomingOffers(v).map((p) => p.from), ...(v.diplomacy.met ?? []).filter((team) => !unqueuedTeams(v, held, [team]).length)]);
     const foodRival = available('foodTrade') && v.diplomacy.exportable_food?.length ? v.diplomacy.met?.find((team) => {
       const trade = proposeAction(v, team, 'Trade');
       return !offering.has(team) && trade && !trade.blocked_reason && eligibleTeamRecipients(v, team).some((p) =>
@@ -425,11 +438,11 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
       return (v.diplomacy?.actions ?? []).some((a) => !a.blocked_reason && a.order.type === 'ProposeTreaty' && a.order.to === team
         && (a.order.kind === 'OpenBorders' || a.order.kind === 'Peace' || a.order.kind === 'Alliance'));
     });
-    // The panel's lesson needs a market, and a material to open there.
-    if (aiDealRivals.length >= 2 && (!ctx.empirePanel || (hasMarket(v) && v.market!.some((m) => !m.blocked)))) {
-      // The Empire view's panel compares prices in its Trade section.
-      if (ctx.empirePanel) return lesson('quickTrade', 'Compare prices in Trade', 'Choose a material to compare the market’s price with what each empire pays or asks.',
-        [{ instruction: 'Open Trade in the panel, then choose a material.', target: control('panelTrade') }], 0);
+    // With the side panel, prices are compared in its Trade section. That needs a market, and a material to open there.
+    if (aiDealRivals.length >= 2 && (!ctx.panel || (hasMarket(v) && v.market!.some((m) => !m.blocked)))) {
+      const way = `Open Rivals in the leader ribbon, ${click.toLowerCase()} Diplomacy, then open Trade and choose a material.`;
+      if (ctx.panel) return lesson('quickTrade', 'Compare prices in Trade', 'Choose a material to compare the market’s price with what each empire pays or asks.',
+        [ctx.sections ? { instruction: 'Open Trade in the panel, then choose a material.', target: control('panelTrade') } : { instruction: way, target: control('diplomacy') }], 0);
       const instruction = ctx.touch
         ? 'Open Rivals in the leader ribbon, tap Diplomacy, then tap Quick deals.'
         : 'Open Rivals in the leader ribbon, click Diplomacy, then open Quick deals.';
@@ -443,7 +456,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
     }
   }
   // Its button is off the screen while a city is open, so it comes with nothing selected, after the lessons about rivals.
-  if (!ctx.selection && v.turn >= 12 && !ctx.empirePanel && available('mapYields') && cities.length && cities.every((c) => safe(c.pos))) return lesson('mapYields', 'See what each tile yields',
+  if (!ctx.selection && v.turn >= 12 && !ctx.sections && available('mapYields') && cities.length && cities.every((c) => safe(c.pos))) return lesson('mapYields', 'See what each tile yields',
     'The Yields overlay shows Food, Production, Gold and Science directly on explored tiles.',
     [{ instruction: ctx.touch ? 'Turn on Yields above the minimap.' : 'Turn on Yields above the minimap, or press Y.', target: control('mapYields') }], 0);
   // A damaged aircraft with nothing to strike: teach Heal before Recon, since any order (Recon too) stops that turn's healing.
@@ -454,7 +467,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
     const turns = plane ? airTurnsToHeal(plane, ctx.orders) : null;
     const state = plane && base ? airState(v, base, plane, ctx.orders, ctx.local?.airHeld?.[v.me]) : null;
     if (plane && turns && heal > 0 && state && (state.kind === 'guard' || state.kind === 'idle') && !state.healing && state.targets === 0
-      && !ctx.orders.some((o) => 'plane' in o && o.plane === plane.id)) {
+      && !pendingAirOrder(held, plane.id)) {
       return lesson('airHeal', 'Rest a damaged aircraft',
         `It heals ${heal} health a turn while it rests in its hangar: full in ${turns} ${turns === 1 ? 'turn' : 'turns'}.`,
         [{ instruction: `${click} Heal to rest it until full.`, key: ctx.touch ? undefined : 'H', target: control('heal') }], 0);
@@ -463,15 +476,15 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
   if (ctx.selection?.kind === 'air' && available('airOperations')) {
     const plane = v.aircraft?.find((p) => p.id === ctx.selection!.id && p.owner === v.me);
     const base = plane && cities.find((c) => c.id === plane.city);
-    if (plane && base && !ctx.orders.some((o) => 'plane' in o && o.plane === plane.id) && !reconBlocker(v, base, plane, ctx.orders)) {
+    if (plane && base && !pendingAirOrder(held, plane.id) && !reconBlocker(v, base, plane, ctx.orders)) {
       return lesson('airOperations', 'Use your aircraft',
         'Aircraft can scout, strike or move between city hangars. Each aircraft gets one order per turn.',
         [{ instruction: `${click} Recon… to choose a tile to scout.`, key: ctx.touch ? undefined : 'A', target: control('airRecon') }], 0);
     }
   }
   const unit = ctx.selection?.kind === 'unit' ? v.units.find((u) => u.owner === v.me && u.id === ctx.selection!.id)
-    : !ctx.selection ? v.units.find((u) => u.owner === v.me && u.kind === 'Scout' && !u.goto && !u.standing_order && !isExploring(u, ctx.orders)) : undefined;
-  if (!unit) return null;
+    : !ctx.selection ? v.units.find((u) => u.owner === v.me && u.kind === 'Scout' && !u.exit_path && !u.goto && !u.standing_order && !isExploring(u, ctx.orders)) : undefined;
+  if (!unit || unit.exit_path) return null;
   const selected = ctx.selection?.kind === 'unit' && ctx.selection.id === unit.id;
   const openingScout = v.turn === 1 && unit.kind === 'Scout';
   const riversAvailable = selected && available('rivers');
@@ -493,7 +506,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
   ];
   // A unit walled-city fire destroys before anyone moves is offered no Upgrade or Siege (its card has none, #1632),
   // unless the upgrade itself saves it (it lands before the shot).
-  if (selected && available('modernize')) {
+  if (selected && available('modernize') && !given(unit.id, 'UpgradeUnit')) {
     const balance = pendingSpend(v, ctx.orders, ctx.errors ?? []).available({ type: 'UpgradeUnit', unit: unit.id }, ctx.orders.length);
     const upgrade = upgradeCheck(unit, v, balance.gold, balance.stock);
     const liveTarget = upgrade && !upgrade.blocker && upgrade.cost != null ? upgrade.to : null;
@@ -504,7 +517,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
         [{ instruction: `${click} Upgrade to ${itemName({ kind: 'Unit', unit: upgrade.to }, faction)}.`, key: ctx.touch ? undefined : 'U', target: control('upgrade') }], 0);
     }
   }
-  if (selected && available('siege') && unit.siege_offer && !cityFireIsLethal(cityFireView(v, ctx.orders), unit)) {
+  if (selected && available('siege') && unit.siege_offer && !given(unit.id, 'UpgradeSiege') && !cityFireIsLethal(cityFireView(v, ctx.orders), unit)) {
     const balance = pendingSpend(v, ctx.orders, ctx.errors ?? []).available({ type: 'UpgradeSiege', unit: unit.id }, ctx.orders.length);
     if (!siegeBlocker(unit, v, balance.gold, balance.stock)) return lesson('siege', 'Equip Siege',
       siegeExplained(Math.max(1, siegeTier(v.research.known))),
@@ -543,12 +556,12 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
       );
     }
   }
-  if (selected && available('heal') && unit.hp < 100 && (unit.resting_heal?.total ?? 0) > 0 && unit.standing_order !== 'Heal' && !isExploring(unit, ctx.orders) && safe(unit.pos)
+  if (selected && available('heal') && !given(unit.id, 'SleepUnit') && unit.hp < 100 && (unit.resting_heal?.total ?? 0) > 0 && unit.standing_order !== 'Heal' && !isExploring(unit, ctx.orders) && safe(unit.pos)
     // Walled-city fire that destroys the unit before anyone moves: resting saves nothing.
     && !cityFireIsLethal(cityFireView(v, ctx.orders), unit)) {
     return lesson('heal', 'Rest until healed', 'This unit asks for orders at full health, when closed borders stop healing, or when a new enemy arrives.', unitSteps('Heal', 'heal', 'H'), 1);
   }
-  if (selected && available('autoFire') && unit.ranged > 0 && unit.occupation_lock == null && unit.standing_order !== 'AutoFire'
+  if (selected && available('autoFire') && !given(unit.id, 'SetAutoFire') && unit.ranged > 0 && unit.occupation_lock == null && unit.standing_order !== 'AutoFire'
     && cities.some((c) => hexEq(c.pos, unit.pos))) return lesson('autoFire', 'Let this unit guard its city',
     'Auto-fire holds this city and shoots enemies in range each turn. It never moves or declares War.', unitSteps('Auto-fire from city', 'autoFire', 'V'), 1);
   // Waypoints: a mouse player's military unit at the front, beside a friend, with an enemy in sight.
@@ -559,7 +572,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
       'With stops, a unit keeps to your exact route. If something blocks it, it waits rather than going round.',
       [{ instruction: 'Hold Shift and right-click tiles to add stops. On a trackpad, hold Shift and click with two fingers.', target: null }], 0);
   }
-  if (available('autoExplore') && !(practice.explore && practice.explore > 0) && v.turn >= 5 && unit.kind === 'Scout'
+  if (available('autoExplore') && !given(unit.id, 'SetAutomation') && !(practice.explore && practice.explore > 0) && v.turn >= 5 && unit.kind === 'Scout'
     && unit.hp >= 80 && unit.occupation_lock == null && !unit.goto && !unit.standing_order && !isExploring(unit, ctx.orders)
     && safe(unit.pos) && v.tiles.some((t) => !t.explored)) return lesson('autoExplore', 'Let your Scout explore',
     'Auto-explore finds reachable land and ruins while avoiding known threats. Give a manual order to take control.', unitSteps('Auto-explore', 'explore', 'E'), selected ? 1 : 0);

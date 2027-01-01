@@ -1210,15 +1210,17 @@ mod tests {
         session.state = legatum_core::resolve_turn(&session.state, &OrderMap::new()).0;
         let mut full = legatum_core::player_view(&session.state, me);
         assert!(full.history.take().is_some());
-        // The record is gone, and so is what the seat could not know about empires it has not
-        // met (`view::unmet`). A brain reads everything else as before.
+        assert!(full.economy.gold_forecast.take().is_some());
+        // Remove the other player-only details before comparing everything a brain sees.
         legatum_core::hide_unmet(&mut full);
         for d in full.cities.iter_mut().filter_map(|c| c.detail.as_mut()) {
             assert!(d.options.iter().any(|o| o.gain.is_some()));
             d.options.iter_mut().for_each(|o| o.gain = None);
             d.unavailable.iter_mut().for_each(|u| u.gain = None);
         }
-        assert_eq!(legatum_core::ai_view(&session.state, me), full);
+        let brain = legatum_core::ai_view(&session.state, me);
+        assert!(brain.economy.gold_forecast.is_none());
+        assert_eq!(brain, full);
 
         // An AI seat's turn, a deal it prices for a player, and an absent player's stand-in.
         session.brains.get_mut(&ai).unwrap().1 = spy();

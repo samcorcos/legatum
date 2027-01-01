@@ -127,23 +127,16 @@ impl TurnStart<'_> {
     }
 }
 
-/// `path::exit_distances` for `open` tiles on the real map, with every city centre a wall: a
-/// unit stranded in closed land never routes out through a foreign city, since it could not
-/// stop there (game-rules "Passage and closed borders").
-fn exits_from(state: &GameState, owner: PlayerId, open: impl Fn(Hex) -> bool) -> Vec<i32> {
-    let mut city_bits = crate::bitset::BitSet::new(state.map.len());
-    for c in state.cities.values() {
-        if let Some(ci) = state.map.index(c.pos) {
-            city_bits.set(ci);
-        }
-    }
-    path::exit_distances_on_grid(
-        state.map.width,
-        state.map.height,
-        |i| state.tile_move_cost_at_for(owner, i).is_some(),
-        |i| open(state.map.hex_at(i)),
-        |i| city_bits.get(i),
-    )
+/// A hidden border must not change the direction of a walk that starts in sight.
+/// Unknown ground is a possible exit, as in the route preview. Actual steps still
+/// check the real terrain and borders before spending movement.
+fn exits_from(state: &GameState, owner: PlayerId) -> Vec<i32> {
+    let view = crate::view::order_check_view(state, owner);
+    let map = view.tiles.terrain_map(view.width, view.height);
+    view.exit_distances_for(map, owner, |h| {
+        view.tile(h)
+            .is_some_and(|t| view.passage_allowed(owner, UnitKind::Scout, t.owner))
+    })
 }
 
 /// A unit may step if it can pay for it, or always when it still has full moves.
@@ -714,7 +707,7 @@ fn can_reach_at_turn_start(state: &GameState, occ: &Occupancy, id: UnitId, at: H
             .is_some_and(|t| state.passage_allowed(owner, u.kind, t.owner))
     };
     let in_closed = !open(u.pos);
-    let exits = in_closed.then(|| exits_from(state, owner, open));
+    let exits = in_closed.then(|| exits_from(state, owner));
     let avoid = |h: Hex| -> bool {
         if h == at {
             return false;
@@ -1684,14 +1677,9 @@ impl MovementBorderCache {
     }
 
     fn exits_for(&mut self, state: &GameState, owner: PlayerId) -> &[i32] {
-        self.exits.entry(owner).or_insert_with(|| {
-            exits_from(state, owner, |h| {
-                state
-                    .map
-                    .get(h)
-                    .is_some_and(|t| state.passage_allowed(owner, UnitKind::Scout, t.owner))
-            })
-        })
+        self.exits
+            .entry(owner)
+            .or_insert_with(|| exits_from(state, owner))
     }
 }
 
@@ -2306,6 +2294,85 @@ fn next_step(
     route.map(StepRoute::Multi)
 }
 
+pub struct ExitPlan {
+    pub path: Vec<Hex>,
+    pub keep_route: bool,
+}
+
+/// The front of a withdrawing column can still be marching home after
+/// crossing the border. An interrupted or finished route leaves a blocker.
+pub(super) fn continuing_outside(view: &PlayerView, u: &UnitView) -> bool {
+    u.owner == view.me
+        && !u.needs_orders
+        && u.goto.is_some_and(|to| to != u.pos)
+        && view
+            .tile(u.pos)
+            .is_some_and(|t| view.passage_allowed(u.owner, u.kind, t.owner))
+}
+
+/// Plan the front of a column first. A following unit can aim for a
+/// departing friend's tile. Ordinary simultaneous movement decides collisions.
+pub fn exit_plans(view: &PlayerView) -> BTreeMap<UnitId, ExitPlan> {
+    let mut plans: BTreeMap<UnitId, ExitPlan> = BTreeMap::new();
+    let open = |h| {
+        view.tile(h)
+            .is_some_and(|t| view.passage_allowed(view.me, UnitKind::Scout, t.owner))
+    };
+    let mut column: Vec<_> = view
+        .units
+        .iter()
+        .filter(|u| u.owner == view.me && !u.owner.is_barbarian() && !open(u.pos))
+        .collect();
+    if column.len() > 1 {
+        let map = view.tiles.terrain_map(view.width, view.height);
+        let dist = view.exit_distances(map, open);
+        column.sort_by_key(|u| (map.index(u.pos).map_or(i32::MAX, |i| dist[i]), u.id));
+    }
+    for u in column {
+        let gone = |o: &UnitView| {
+            plans.get(&o.id).is_some_and(|p| !p.path.is_empty()) || continuing_outside(view, o)
+        };
+        let saved = u
+            .goto
+            .and_then(|to| {
+                if u.path.is_empty() {
+                    view.movement_path(u.owner, u.kind, u.pos, to)
+                } else {
+                    Some(u.path.clone())
+                }
+            })
+            .and_then(|path| first_landing(view, u, &path, gone));
+        let keep_route = saved.is_some();
+        let path = saved.unwrap_or_else(|| {
+            let goal = |h| view.tile(h).is_some_and(|t| t.explored) && open(h);
+            find_walk(view, u, goal, gone, Walk::Exit)
+                .and_then(|ts| ts.into_iter().next())
+                .unwrap_or_default()
+        });
+        plans.insert(u.id, ExitPlan { path, keep_route });
+    }
+    plans
+}
+
+/// Can this exact route reach a legal stop this turn? Include as much
+/// of the route as fits before the next turn for the owner's preview.
+pub(super) fn first_landing(
+    view: &PlayerView,
+    u: &UnitView,
+    path: &[Hex],
+    gone: impl Fn(&UnitView) -> bool,
+) -> Option<Vec<Hex>> {
+    find_walk(view, u, |_| false, gone, Walk::FirstLanding(path))?
+        .into_iter()
+        .next()
+}
+
+enum Walk<'a> {
+    ToGoal,
+    Exit,
+    FirstLanding(&'a [Hex]),
+}
+
 /// The quickest way for `u` to end a move on a tile where `goal` holds, as the tiles it enters on
 /// each turn, or None if no row of legal moves gets there. Everyone else stands still, except
 /// `gone` units, which count as moved away. It plays the rules above over what `view` knows:
@@ -2317,6 +2384,16 @@ pub fn quickest_way(
     u: &UnitView,
     goal: impl Fn(Hex) -> bool,
     gone: impl Fn(&UnitView) -> bool,
+) -> Option<Vec<Vec<Hex>>> {
+    find_walk(view, u, goal, gone, Walk::ToGoal)
+}
+
+fn find_walk(
+    view: &PlayerView,
+    u: &UnitView,
+    goal: impl Fn(Hex) -> bool,
+    gone: impl Fn(&UnitView) -> bool,
+    walk: Walk<'_>,
 ) -> Option<Vec<Vec<Hex>>> {
     let map = view.tiles.terrain_map(view.width, view.height);
     let open = |h: Hex| {
@@ -2367,32 +2444,39 @@ pub fn quickest_way(
     let most = |h: Hex| view.next_turn_moves(u, h);
     let fresh = |h: Hex| (h, most(h), None);
     let start: At = fresh(u.pos);
-    let mut best: BTreeMap<At, ((i32, i32), At)> = BTreeMap::from([(start, ((0, 0), start))]);
-    let mut queue = BinaryHeap::from([Reverse(((0, 0), start))]);
+    // Among equally quick exits of equal length, prefer the walk that
+    // saves the fewest steps for later. Otherwise a five-step walk at two
+    // moves a turn can spend just one move on the first turn.
+    type Cost = (i32, i32, i32);
+    let mut best: BTreeMap<At, (Cost, At)> = BTreeMap::from([(start, ((0, 0, 0), start))]);
+    let mut queue = BinaryHeap::from([Reverse(((0, 0, 0), start))]);
+    let mut landing = None;
     while let Some(Reverse((cost, here))) = queue.pop() {
         let (at, moves, crossing) = here;
         if cost > best[&here].0 {
             continue;
         }
-        if at != u.pos && crossing.is_none() && goal(at) {
-            let mut row: Vec<At> =
-                std::iter::successors(Some(here), |s| (*s != start).then(|| best[s].1)).collect();
-            row.reverse();
-            let mut turns = vec![vec![]];
-            for step in row.windows(2) {
-                if step[0].0 == step[1].0 {
-                    turns.push(vec![]);
-                } else {
-                    turns.last_mut().expect("a turn").push(step[1].0);
-                }
+        if at != u.pos && crossing.is_none() {
+            if goal(at) {
+                landing = Some(here);
+                break;
             }
-            return Some(turns);
+            // An exit may settle for partial progress. At
+            // equal turn count the queue visits the longest walks last.
+            if cost.0 == 0 && !matches!(walk, Walk::ToGoal) {
+                landing = Some(here);
+            }
         }
         let mut next = Vec::with_capacity(7);
-        if crossing.is_none() {
-            next.push(((cost.0 + 1, cost.1), fresh(at)));
+        if crossing.is_none() && !matches!(walk, Walk::FirstLanding(_)) {
+            next.push(((cost.0 + 1, cost.1, cost.2), fresh(at)));
         }
         for to in at.neighbors() {
+            if let Walk::FirstLanding(path) = walk
+                && path.get(cost.1 as usize) != Some(&to)
+            {
+                continue;
+            }
             let price = match view.tile(to) {
                 Some(t) if t.terrain.is_none() => goal(to).then_some(1),
                 _ => view.unit_step_cost_from(u, at, to),
@@ -2439,7 +2523,8 @@ pub fn quickest_way(
                     (_, true) => (to, left, Some(held)),
                     _ => (to, left + held, None),
                 };
-                next.push(((cost.0, cost.1 + 1), there));
+                let later = i32::from(cost.0 > 0 && matches!(walk, Walk::Exit));
+                next.push(((cost.0, cost.1 + 1, cost.2 + later), there));
             }
         }
         for (cost, there) in next {
@@ -2449,7 +2534,18 @@ pub fn quickest_way(
             }
         }
     }
-    None
+    let mut row: Vec<At> =
+        std::iter::successors(Some(landing?), |s| (*s != start).then(|| best[s].1)).collect();
+    row.reverse();
+    let mut turns = vec![vec![]];
+    for step in row.windows(2) {
+        if step[0].0 == step[1].0 {
+            turns.push(vec![]);
+        } else {
+            turns.last_mut().expect("a turn").push(step[1].0);
+        }
+    }
+    Some(turns)
 }
 
 /// The relief of each city tile this round (user, 2026-10-04 and 2026-11-11): every
@@ -2984,7 +3080,7 @@ fn movement_round_cached(
                             .get(at)
                             .is_some_and(|t| state.passage_allowed(u.owner, u.kind, t.owner))
                     };
-                    let exits = (!open(u.pos)).then(|| exits_from(state, u.owner, open));
+                    let exits = (!open(u.pos)).then(|| exits_from(state, u.owner));
                     path::border_step(&state.map, u.pos, *h, open, exits.as_deref())
                 })
                 .map(StepRoute::Single)
@@ -4255,6 +4351,7 @@ fn movement_round_cached(
         if !pursuit.harrying.is_empty() && pursuit.harrying.contains(&id) {
             pursuit.harrying_visited.entry(id).or_default().insert(i.to);
         }
+        crate::diplomacy::follow_withdrawal(state, id, i.to);
         let u = state.units.get_mut(&id).expect("advancing unit is alive");
         u.pos = i.to;
         if let Some(k) = u.path.iter().position(|h| *h == i.to) {

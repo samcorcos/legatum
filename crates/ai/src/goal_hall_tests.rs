@@ -169,41 +169,13 @@ fn the_hall_waits_for_the_mission_that_asks_for_it() {
 }
 
 #[test]
-fn the_hall_is_started_only_where_the_land_can_be_defended() {
+fn a_mission_can_build_the_station_even_without_a_garrison() {
     let mut v = mongols(70, 12, 16);
-    assert!(planner(&v).hall_ready());
-    // The city that will hold it is not garrisoned: units first.
-    v.units
-        .retain(|u| u.owner != ME || u.pos.distance(off(4, 4)) > 1);
-    v.units
-        .retain(|u| u.owner != ME || u.pos.distance(off(12, 4)) > 1);
-    v.units
-        .retain(|u| u.owner != ME || u.pos.distance(off(4, 12)) > 1);
+    v.units.retain(|u| u.owner != ME);
     let p = planner(&v);
-    assert!(p.hall_wanted());
-    assert!(!p.hall_ready());
-    assert_eq!(p.hall_value(&v.cities[0], 16), 0);
     let site = p.hall_site().unwrap();
     assert!(p.hall_unguarded(site));
-    // A neighbour with a public army far larger than ours outmatches us.
-    let mut weak = mongols(70, 12, 16);
-    weak.cities[3].pos = off(24, 4);
-    crate::fixture::set_armies(&mut weak, &[(ME, 100), (ENEMY, 900)]);
-    assert!(planner(&weak).hall_wanted());
-    assert!(!planner(&weak).hall_ready());
-    // A city already under more fire than it answers: not now.
-    let mut siege = mongols(70, 12, 16);
-    siege.units.extend(
-        ViewBuilder::new(48, 28)
-            .unit(70, ENEMY, UnitKind::Pikeman, off(6, 4))
-            .unit(71, ENEMY, UnitKind::Pikeman, off(6, 5))
-            .unit(72, ENEMY, UnitKind::Pikeman, off(5, 3))
-            .build()
-            .units,
-    );
-    let p = planner(&siege);
-    assert!(p.hall_wanted());
-    assert!(!p.hall_ready());
+    assert!(p.hall_value(site, 16) > 0);
 }
 
 #[test]
@@ -245,7 +217,6 @@ fn one_hall_only_and_never_a_second_while_it_stands_in_a_rivals_hands() {
     set_hall(&mut v, ME, ENEMY, 9);
     let p = planner(&v);
     assert!(!p.hall_wanted());
-    assert!(!p.hall_ready());
     assert_eq!(p.hall_value(&v.cities[2], 8), 0);
 }
 
@@ -400,7 +371,7 @@ fn a_threatened_hall_city_is_answered_before_a_busier_one() {
     );
 }
 
-// ---------- rivals: staging against the holder's open land ----------
+// Rivals still stage outside the border.
 
 fn peace(v: &mut PlayerView) {
     use legatum_core::diplomacy::{DiplomaticAction, Relation, RelationState};
@@ -474,71 +445,18 @@ fn moves(p: &Planner) -> Vec<Hex> {
 }
 
 #[test]
-fn at_peace_rivals_stage_inside_the_holders_land_beside_the_hall_city() {
-    let hall_city = off(18, 8);
-    // Without a Station the holder's border is closed: the army can only stage outside it.
-    let closed = staging_view(false);
-    let p = normal(&closed);
-    assert!(!p.ctx.reachable(closed.units[0].pos, hall_city));
-    // With the Station every empire, military included, may cross all of the holder's land.
-    let open = staging_view(true);
-    let mut p = normal(&open);
-    assert!(p.ctx.reachable(open.units[0].pos, hall_city));
-    assert_eq!(p.conquest_city().map(|c| c.id), Some(CityId(4)));
-    p.plan_military();
-    let dests = moves(&p);
-    assert!(!dests.is_empty(), "{:?}", p.orders);
-    assert!(
-        dests
-            .iter()
-            .any(|to| to.distance(hall_city) <= 3 && open.tile(*to).unwrap().owner == Some(ENEMY)),
-        "the army stages inside the holder's land: {dests:?}"
-    );
-    assert!(
-        !p.orders
-            .iter()
-            .any(|o| matches!(o, Order::DeclareWar { .. }))
-    );
-    // The control: with the border closed, every staging tile is outside the holder's land.
-    let mut c = normal(&closed);
-    c.plan_military();
-    assert!(
-        moves(&c)
-            .iter()
-            .all(|to| closed.tile(*to).unwrap().owner != Some(ENEMY)),
-        "{:?}",
-        c.orders
-    );
-}
-
-#[test]
-fn an_army_staged_beside_the_hall_city_declares_war_and_strikes_the_same_turn() {
-    let hall_city = off(18, 8);
-    let mut v = staging_view(true);
-    // Assembled one tile from the Station city, inside the holder's land.
-    for (i, pos) in [off(17, 8), off(17, 9), off(16, 8), off(16, 9)]
-        .into_iter()
-        .enumerate()
-    {
-        v.units[i].pos = pos;
-        assert_eq!(v.tile(pos).unwrap().owner, Some(ENEMY));
-        assert!(v.units[i].pos.distance(hall_city) <= 2);
+fn at_peace_rivals_stage_outside_the_holders_land() {
+    for station in [false, true] {
+        let v = staging_view(station);
+        let mut p = normal(&v);
+        assert!(!p.ctx.reachable(v.units[0].pos, off(18, 8)));
+        p.plan_military();
+        assert!(
+            moves(&p)
+                .iter()
+                .all(|to| v.tile(*to).unwrap().owner != Some(ENEMY))
+        );
     }
-    let orders = brain(&v);
-    let declare = Order::DeclareWar {
-        against: v.team_of(ENEMY),
-        breach: false,
-    };
-    assert!(orders.contains(&declare), "{orders:?}");
-    // And the control: the same army without the Station cannot even be standing there.
-    let mut closed = staging_view(false);
-    for (i, pos) in [off(17, 8), off(17, 9), off(16, 8), off(16, 9)]
-        .into_iter()
-        .enumerate()
-    {
-        closed.units[i].pos = pos;
-    }
-    assert!(!closed.passage_allowed(ME, UnitKind::Spearman, Some(ENEMY)));
 }
 
 #[test]
@@ -580,27 +498,12 @@ fn a_game_with_no_limit_has_no_last_turn_to_miss() {
 }
 
 #[test]
-fn a_hall_that_wins_the_game_is_not_held_back_by_exposure() {
-    // 8 of 10 VP: the Station's 2 VP reach the target. The Station city is not garrisoned and an army
-    // far larger than ours stands near: the old rule waited for both to clear, which at war with
-    // half the map never happens.
-    let mut v = mongols(100, 8, 10);
-    v.units.retain(|u| u.owner != ME);
-    crate::fixture::set_armies(&mut v, &[(ME, 100), (ENEMY, 900)]);
-    v.cities[3].pos = off(14, 4);
-    let p = planner(&v);
-    assert!(p.hall_wanted());
-    assert!(p.hall_outmatched() && !p.hall_garrisoned(p.hall_site().unwrap()));
-    assert!(p.hall_ready(), "the points win the game");
-    assert_eq!(
-        p.hall_value(p.hall_site().unwrap(), 16),
-        8000,
-        "worth the game"
-    );
-    // Two VP short of the target after the Station: the check still holds.
-    let mut far = v.clone();
-    far.standings = standings(5, 10).into();
-    assert!(!planner(&far).hall_ready());
+fn a_decisive_station_is_worth_more() {
+    for (points, value) in [(8, 8000), (5, 3000)] {
+        let v = mongols(100, points, 10);
+        let p = planner(&v);
+        assert_eq!(p.hall_value(p.hall_site().unwrap(), 16), value);
+    }
 }
 
 #[test]

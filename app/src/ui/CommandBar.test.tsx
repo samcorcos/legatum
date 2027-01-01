@@ -71,7 +71,7 @@ it('changes an on/off setting in place, leaving the bar and the screen behind it
 it('lists Settings first, then its switches', async () => {
   await search('settings');
   expect(first().textContent).toContain('Settings');
-  expect(screen.queryByText('Turn off the advisor')).not.toBeNull();
+  expect(screen.queryByText('Turn off the advisor for this game')).not.toBeNull();
   await userEvent.keyboard('{Enter}');
   expect(menu).toHaveBeenCalledWith('settings');
 });

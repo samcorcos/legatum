@@ -235,6 +235,7 @@ export function ForecastCard({
         <div className={`forecast-outcome ${m.headline.tradeTone}`} data-testid="forecast-outcome">{tradeMark(m.headline.tradeTone)}{m.headline.detail}</div>
       </div>
       {shotAlt}
+      {m.flowerWars && <div className="forecast-vp" data-testid="forecast-flower-wars">{m.flowerWars}</div>}
       {n['capital-vp'] &&
         // The point a capture scores leads the card, in gilt under the header: it can decide the attack (8.9.23 review: it sat in the grey footnotes).
         <div className="forecast-vp" data-testid="forecast-capital-vp"><VpSeal vp={1} className="inline" /><span>{n['capital-vp'].text}</span></div>}
@@ -375,6 +376,7 @@ export function ForecastSummary({ compact, forecast: f, ranged, view, unit, targ
         {/* On the shortest card an unhurt garrison shares another line (`unhurt`). */}
         {garrison && !unhurt && <span>Garrison: {garrison.after === garrison.hp ? <b>no damage</b> : <>health <b>{garrison.hp} → {garrison.after}</b></>}</span>}
       </div>
+      {m.flowerWars && <div className="forecast-vp" data-testid="forecast-flower-wars">{m.flowerWars}</div>}
       {/* This turn's cost to your unit, before the capture and occupation lines (UI review of #2114: it fell below the fold). */}
       {m.fire && m.city && <div className="forecast-summary-fire bad">{brief ? 'City' : `City fire: ${m.city.name}`} {f.walls && f.walls.covered > 0 ? 'still ' : ''}fires first, −{m.fire.fire} health{unhurt && <span className="forecast-summary-unhurt"> · garrison unhurt</span>}</div>}
       {m.otherFire && <div className="forecast-summary-fire bad">{m.otherFire}</div>}

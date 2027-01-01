@@ -1,5 +1,6 @@
 // Screen tour, title and lobby. One of the domain slices of the old e2e/screen-tour.spec.ts; run it alone with
 // `npx playwright test e2e/tour/title-lobby`. Shots land in test-results/screen-tour/<size>/title-lobby/.
+import { disableHints } from '../autosave';
 import { test, expect } from '../fixtures';
 import { SIZES, shot } from './helpers';
 import { setMapSeed } from '../mapSeed';
@@ -85,9 +86,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
   });
 
   test('six empires: the default single-player race on turn one', async ({ page }) => {
-    await page.addInitScript(() => {
-      if (location.protocol.startsWith('http')) localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-    });
+    await disableHints(page);
     await page.goto('/?client=wasm');
     await page.getByRole('button', { name: /^Single Player/ }).click();
     await setMapSeed(page, '424242');

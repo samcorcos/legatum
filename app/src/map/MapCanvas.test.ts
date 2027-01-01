@@ -188,10 +188,12 @@ describe('starting the 3D map', () => {
     const sign = () => document.querySelector('.map-starting:not(.map-stopped)')?.textContent;
     const { ready } = await start();
     expect(sign()).toBe('Starting the 3D map');
+    act(() => vi.mocked(createMapSurface).mock.lastCall![3]!.slow!());
+    expect(sign()).toBe('Starting the 3D mapThis takes longer the first time and after an update.');
     gpu.complete.mockReturnValue(false);
     await ready();
     await pass(5);
-    expect([map.dataset.mapStatus, sign()]).toEqual(['active', 'Starting the 3D map']);
+    expect([map.dataset.mapStatus, sign()]).toEqual(['active', expect.stringContaining('Starting the 3D map')]);
     gpu.complete.mockReturnValue(true);
     await pass(0.2);
     expect(sign()).toBeUndefined();

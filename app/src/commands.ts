@@ -1,10 +1,10 @@
 // Player commands shared by the map, the action bar and keyboard shortcuts.
 import { coarsePointer } from './ui/useCoarsePointer';
 import { pledgesWithWar } from './rivalWin';
-import { allyCityRefusal, atWar, guardGivesWay, peacefulAt, peacefulRangedAt, queueDiplomacy, queuedWarTeams, relationKindOf, unqueuedTeams, warDeclaration, warQueuedLater, warQueuedNow, withQueuedWars } from './diplomacy';
+import { allyCityRefusal, atWar, canEnter, guardGivesWay, peacefulAt, peacefulRangedAt, queueDiplomacy, queuedWarTeams, relationKindOf, unqueuedTeams, warDeclaration, warQueuedLater, warQueuedNow, withQueuedWars } from './diplomacy';
 import { CHECKING_ORDERS, isReadOnlyObserver, useGame } from './store';
 import type { Hex, Order, PlayerView, TeamId, UnitKind, UnitView, VeteranPerk } from './types';
-import { acceptedOrders, clearAirOrder, clearUnitOrder, pendingUnitOrder, setAirOrder, setPromoteOrder, setRenameOrder, setUnitOrder, unitsNeedingOrders } from './orders';
+import { acceptedOrders, clearAirOrder, clearUnitOrder, orderUnit, pendingUnitOrder, setAirOrder, setPromoteOrder, setRenameOrder, setUnitOrder, unitsNeedingOrders } from './orders';
 import { distance, hexEq, tileIndex } from './hex';
 import { shotBlockReason } from './los';
 import { hasRangedShot, rangedEnemyAt, shootsOnTap } from './rangedTargets';
@@ -23,6 +23,11 @@ import { canRemoveSiege, siegeBlocker, upgradeCheck } from './ui/UnitImprovement
 import { pendingSpend } from './ui/productionPurchases';
 
 const st = () => useGame.getState();
+
+function acceptedSeatOrders() {
+  const { orders, errors, seat } = st();
+  return acceptedOrders(orders[seat] ?? [], errors[seat]);
+}
 
 function seatView(): PlayerView | null {
   const s = st();
@@ -170,8 +175,20 @@ export function swapRefusal(view: PlayerView, u: UnitView, to: Hex): string | nu
     ? orderProblem({ type: 'MoveUnit', unit: u.id, to }) : null;
 }
 
+function mustLeave(view: PlayerView, unit: UnitView) {
+  if (!unit.exit_path) return false;
+  const planned = withQueuedWars(view, queuedWarTeams(view, acceptedSeatOrders()));
+  return !canEnter(planned, unit.kind, view.tiles[tileIndex(unit.pos, view.width, view.height)].owner);
+}
+
 function issue(order: Order, advance = true) {
   const view = seatView();
+  const unit = view?.units.find((u) => u.id === orderUnit(order));
+  if (view && unit && mustLeave(view, unit) && order.type !== 'DisbandUnit') {
+    if (order.type !== 'MoveUnit' && order.type !== 'MoveUnitPath') return refuse('Move closer to an exit from closed land.');
+    const problem = orderProblem(order);
+    if (problem) return refuse(problem);
+  }
   const attack = order.type === 'RangedAttack' || ((order.type === 'MoveUnit' || order.type === 'MoveUnitPath') && view && enemyAt(view, order.to));
   st().editOrders((orders) => setUnitOrder(orders, order), attack ? 'commitAttack' : 'commit');
   if (st().mode === 'move') st().setMode('normal');
@@ -189,11 +206,6 @@ function lockedRefusal(u: UnitView): boolean {
   st().set({ error: `${why}.` });
   feel.invalid();
   return true;
-}
-
-function acceptedSeatOrders() {
-  const { orders, errors, seat } = st();
-  return acceptedOrders(orders[seat] ?? [], errors[seat]);
 }
 
 function liveUpgradeTarget(view: PlayerView, u: UnitView): UnitKind | null {
@@ -265,7 +277,7 @@ export function moveSelected(to: Hex, waypoint = false) {
   if (swap) return refuse(swap);
   // Reissuing an order recalculates its route. The map shows a confirmed path as submitted,
   // but feeding that old path back into previewPath would make a detour impossible to correct.
-  const otherOrders = (st().orders[st().seat] ?? []).filter((o) => !('unit' in o && o.unit === u.id));
+  const otherOrders = acceptedSeatOrders().filter((o) => !('unit' in o && o.unit === u.id));
   const path = previewPath(view, u.pos, to, otherOrders, u.id, { avoidEnemyReach: true, clears: routeClears(view) });
   if (waypoint && path?.length) {
     // The unit stays selected while Shift is held so more stops can be added (finishWaypoints advances on release).
@@ -316,7 +328,7 @@ export function addWaypointSelected(to: Hex) {
   }
   if (lockedRefusal(u)) return;
   const view = seatView()!;
-  const mine = st().orders[st().seat] ?? [];
+  const mine = acceptedSeatOrders();
   const base = waypointRoute(mine, u.id, u.pos);
   const end = base?.at(-1) ?? u.pos;
   // A queued attack takes no stop, a route or a move further off alike (`queuedAttack`), before a new route replaces it.
@@ -637,6 +649,8 @@ export function readySelected(seat = st().seat) {
 export function toggleAutoExploreSelected() {
   const u = selectedOwnUnit();
   if (!u || !canAutoExplore(u.kind) || st().busy) return;
+  const view = seatView();
+  if (view && mustLeave(view, u)) return refuse('Leave closed land before exploring.');
   const exploring = isExploring(u, st().orders[st().seat]);
   if (!exploring && (lockedRefusal(u) || doomedRefusal(u))) return;
   const automation = exploring ? null : 'Explore';

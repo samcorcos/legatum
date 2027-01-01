@@ -3,7 +3,7 @@
 The last step of the original build still works on the whole towns in #3238.
 Cutting them with `tools/art/town_lots.py` reproduces every mesh. The only later
 edit was to mark Classical city lots `town-04` and `town-23` as `late` (#3674).
-Run `python3 tools/art/tabletop/towns/packs.py --verify` to check all six.
+Run `python3 tools/art/tabletop/towns/packs.py --verify` to check all seven packs, including the wall works, after `ramparts.py` builds the Classical gates and construction models (#5060).
 
 Changing the size or number of models in these packs would not set the size
 or number of houses on the map. In `crates/render/src/board/plan.rs`, `scale`
