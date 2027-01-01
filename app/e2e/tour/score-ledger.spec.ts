@@ -325,6 +325,7 @@ for (const size of SIZES) test.describe(`score ledger ${size.name}`, () => {
       await expect(card.locator('.ms-side-row')).toHaveCount(cities.length);
       for (const row of await card.locator('.ms-side-row').all()) {
         await expect(row.locator('.ms-pips')).toBeInViewport({ ratio: 1 });
+        expect(await row.locator('small').evaluate((el) => el.scrollWidth - el.clientWidth), 'its city is whole').toBeLessThanOrEqual(0);
         const parts = await row.locator('.ms-pips > i').evaluateAll((all) => all.map((i) => i.getBoundingClientRect()).map((b) => [b.width, b.height]));
         expect(parts.length).toBeGreaterThan(0);
         for (const [width, height] of parts) { expect(width).toBeGreaterThan(20); expect(height).toBeGreaterThanOrEqual(4); }

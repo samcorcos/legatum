@@ -107,6 +107,8 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     await expect(page.locator('.city-panel')).toBeVisible();
     await expect(page.getByTestId('mission-picker')).toHaveCount(0);
     expect(await orders(page)).toEqual([]);
+    // An open city hides the missions card.
+    await page.keyboard.press('Escape');
     await page.getByTestId('open-missions').click();
     // A rival's tree has no button to act with.
     await page.getByTestId('mission-owner-2').click();
@@ -346,8 +348,8 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
   test.use({ viewport: size, reducedMotion: 'reduce' });
   const shot = async (page: Page, name: string) => { if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}-${size.width}.png` }); };
   const begin = async (page: Page, faction: string) => {
-    // One mission of every earlier Age is done, so the deed's is open whichever Age it is in.
-    await openMissionGame(page, { faction, missions: Object.fromEntries([1, 2, 3].map((chapter) => [key(chapter, 1), LATE[key(1, 1)]!])) });
+    // The second mission of every early Age is done: both peoples' deed is the first of its Age, so it is open.
+    await openMissionGame(page, { faction, missions: Object.fromEntries([1, 2, 3].map((chapter) => [key(chapter, 2), LATE[key(1, 1)]!])) });
     const slot = await page.evaluate(() => {
       const s = (window as unknown as { legatum: { getState(): { seat: number; views: PlayerView[] } } }).legatum.getState(), p = s.views[s.seat]!.deed_preview!;
       return `${p.chapter}-${p.route}`;

@@ -216,6 +216,7 @@ export const LONG_CORE_STRINGS: { text: string; why: string }[] = [
   { text: 'unknown or out-of-range experiment', why: 'a developer flag error, never shown in a game' },
   { text: 'mapgen: no valid', why: 'a map generator failure for developers' },
   { text: 'outer ring at half', why: 'the Settle lens breakdown, not a refusal' },
+  { text: 'Before the rival city falls', why: 'a mission deed, not a refusal' },
   { text: 'Bring another {r} deposit', why: 'how to earn a material, in its tip and after a refusal, not the refusal' },
 ];
 
