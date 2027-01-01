@@ -261,14 +261,14 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
   });
 
   test('the refusal and its Cancel show in the Empire view’s Overview', async ({ page }) => {
-    await openMissionGame(page, {}, '/?client=wasm&empirezoom=1');
+    await openMissionGame(page, { missions: { ...LATE, [key(3, 1)]: active(28, 'Bern', 2, [0, 0, 0]) } }, '/?client=wasm&empirezoom=1');
     await page.getByTestId('cities-button').click();
     await page.locator('.ep-nav > [data-section="Overview"]').click();
     // No mission can begin, so nothing but the refusal keeps the list there in a short window.
     await page.evaluate(() => {
       const g = (window as unknown as { legatum: { getState(): { views: PlayerView[]; seat: number; editOrders(f: (o: Order[]) => Order[]): void }; setState(x: object): void } }).legatum, s = g.getState();
       g.setState({ views: s.views.map((v, i) => (i !== s.seat ? v : { ...v, missions: v.missions!.map((m) => (m.status === 'available' ? { ...m, status: 'locked', cities: [] } : m)) })) });
-      s.editOrders((o) => [...o, { type: 'PursueMission', chapter: 3, route: 2, city: s.views[s.seat]!.cities.find((c) => c.owner === s.seat && c.id !== 35)!.id }]);
+      s.editOrders((o) => [...o, { type: 'PursueMission', chapter: 3, route: 2, city: s.views[s.seat]!.cities.find((c) => c.owner === s.seat && c.id !== 35 && c.id !== 28)!.id }]);
     });
     const row = page.locator('.ep-body').getByTestId('side-mission-refused-3-2');
     await expect(row).toContainText('Can’t begin in');
