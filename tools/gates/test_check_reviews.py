@@ -78,6 +78,26 @@ class Reviews(unittest.TestCase):
         self.assertEqual([r for _, r, _ in check.required_reviews(advisor)],
                          ["legatum-docs-reviewer", "legatum-advisor-reviewer"])
 
+    def test_what_the_game_says_about_history_needs_the_historian(self):
+        files = ["crates/core/src/eras.rs", "crates/core/src/resources.rs", "crates/core/src/calendar.json", "crates/core/src/missions/trees/rome.rs",
+                 "app/src/technologyHistory.ts", "app/src/ui/unlockLore.ts", "docs/design/arc-of-history.md"]
+        kinds = check.classify(".", "HEAD", "HEAD", files)
+        self.assertEqual(kinds["history"], files)
+        self.assertIn("legatum-historian-reviewer", [r for _, r, _ in check.required_reviews(kinds)])
+        # A game's own record of its turns is not history, nor is a test.
+        other = ["crates/core/src/history.rs", "app/src/ui/HistoryChart.tsx", "app/src/technologyHistory.test.ts",
+                 "crates/core/src/eras_tests.rs", "crates/core/src/missions/trees/tests.rs",
+                 "docs/design/technology-history-sources.md"]
+        self.assertEqual(check.classify(".", "HEAD", "HEAD", other)["history"], [])
+
+    def test_only_the_lore_of_a_faction_sheet_needs_the_historian(self):
+        sheets = ["app/src/factionSheets.ts"]
+        for lines, expected in ((["    lore: 'The Nile flood fed the builders of Egypt.',"], sheets),
+                                (["      { strength: 'Ruhr Foundry: +6 Production.' },"], []),
+                                (None, sheets)):
+            with mock.patch.object(check, "diff_changed_lines", return_value=lines):
+                self.assertEqual(check.classify(".", "HEAD", "HEAD", sheets)["history"], expected)
+
     def test_the_front_door_needs_the_docs_and_art_reviewers(self):
         kinds = check.classify(".", "HEAD", "HEAD", ["README.md", "docs/media/banner.jpg", "docs/learnings/2026-11.md"])
         self.assertEqual(kinds["code"], [])
