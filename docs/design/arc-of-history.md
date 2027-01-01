@@ -59,19 +59,26 @@ If one of these gives only a small bonus to one thing, the game understates it. 
 
 An average game, as the AI empires play it, should learn each technology near the year it really arrived. `crates/core/src/calendar.rs` holds the dates (`tech_real_year`). Costs are how we tune the pace. A player may rush about one era ahead by giving something up. Nobody should reach tanks in the Renaissance.
 
-Measured on 320 games between six Normal AI empires on 2026-12-31, by the year the median empire learned it:
+Measured on 2027-01-01 over 960 games between six Normal AI empires, by the year the median empire learned it, before and after [the change to costs and prerequisites](decisions/2026-12/31-technology-dates.md):
 
-| Technology | In the game | In history | |
-| --- | --- | --- | --- |
-| Iron Working | about 1000 BC | 1200 BC | Good |
-| Gunpowder | 1400 | 1300s | Good |
-| Steam Power | 1886 | 1712 to 1769 | Too late, and after Flight |
-| Combustion | 1780 | 1876 | Too early |
-| Flight | 1802 | 1903 | Too early |
-| Railways | 1890 | 1825 | Too late |
-| Semiconductors | 1917 | 1947 | Too early |
+| Technology | Before | Now | In history | |
+| --- | --- | --- | --- | --- |
+| Iron Working | 401 BC | 401 BC | 1200 BC | Late |
+| Code of Laws | 1100 | 770 | About 1750 BC | Very late |
+| Printing Press | 1620 | 1620 | 1440 | Late |
+| Steam Power | 1889 | 1820 | 1712 to 1769 | Late, but before Combustion |
+| Combustion | 1798 | 1839 | 1876 | A little early |
+| Automobile | 1880 | 1872 | 1886 | Good |
+| Flight | 1816 | 1882 | 1903 | A little early |
+| Railways | 1893 | 1892 | 1825 | Late |
+| Electricity | 1898 | 1898 | 1879 | A little late |
+| Assembly Line | 1910 | 1909 | 1913 | Good |
+| Semiconductors | 1922 | 1921 | 1947 | A little early |
+| Jet Engines | 1931 | 1931 | 1939 | Good |
+| Armoured Warfare | 1947 | 1942 | 1916 | A little late |
+| Penicillin | 1971 | 1966 | 1928 | Late |
 
-The fix is planned in [#4768](https://github.com/samcorcos/legatum/issues/4768).
+The late ones are technologies AI empires leave until they need them.
 
 ## Exceptions we chose
 

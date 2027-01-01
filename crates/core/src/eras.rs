@@ -190,23 +190,28 @@ pub static TECHS: [TechDef; TechId::ALL.len()] = {
 const INDUSTRY_CHANGES: &[(TechId, i32, &[TechId])] = {
     use TechId::*;
     &[
+        (Currency, 28, &[]),
         (IronWorking, 56, &[BronzeWorking, Mining]),
+        (CodeOfLaws, 50, &[Writing, Currency]),
         (Gunpowder, 200, &[Machinery, IronWorking, Feudalism]),
         (Metallurgy, 208, &[IronWorking, Machinery, Gunpowder, Chivalry]),
         (Banking, 212, &[Currency, CodeOfLaws, Gunpowder]),
         (PrintingPress, 216, &[Writing, Machinery, Education]),
         (Rifling, 344, &[PikeAndShot, Metallurgy, Industrialization]),
         (Cannonry, 356, &[PikeAndShot, Mathematics, Industrialization]),
+        // Steam came first, and the combustion engine after it.
+        (SteamPower, 340, &[Industrialization]),
         (Railways, 376, &[SteamPower]),
         (ReplaceableParts, 455, &[Industrialization, Rifling, Combustion]),
-        (Combustion, 460, &[Industrialization, MilitaryScience]),
+        (Combustion, 460, &[Industrialization, MilitaryScience, SteamPower]),
         (Steel, 474, &[Metallurgy, Industrialization, Combustion, Cannonry]),
         (AssemblyLine, 480, &[ReplaceableParts]),
-        (Flight, 488, &[Combustion, Engineering]),
+        // Stands for progress with light petrol engines. The Wrights built their own.
+        (Flight, 488, &[Automobile, Engineering]),
         (Electricity, 495, &[Industrialization, Education, Combustion]),
         // Howitzer (Indirect Fire) -> Artillery.
         (MassMobilisation, 680, &[ReplaceableParts, MilitaryScience, Steel]),
-        (ArmouredWarfare, 720, &[Automobile, Steel]),
+        (ArmouredWarfare, 660, &[Automobile, Steel]),
         (MechanisedWarfare, 940, &[ArmouredWarfare, MassMobilisation]),
         // Artillery -> Rocket Artillery.
         (GuidedMissiles, 880, &[MassMobilisation, Semiconductors]),
