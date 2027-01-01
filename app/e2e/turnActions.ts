@@ -97,12 +97,26 @@ export async function dismissInterstitials(page: Page) {
   await expect(cards).toHaveCount(0);
 }
 
+/** Start the mission offered by the turn review, as in a late game opened before its first choice. */
+export async function chooseMission(page: Page) {
+  const map = page.locator('[data-game-map]');
+  await map.focus();
+  await page.keyboard.press('Shift+Enter');
+  await page.locator('dialog.end-turn-confirmation').getByRole('button', { name: 'Choose a mission' }).click();
+  await page.getByTestId('mission-choose').click();
+  await page.locator('.ms-cities button[aria-disabled="false"]').first().click();
+  await expect(page.getByTestId('mission-picker')).toHaveCount(0);
+  await map.focus();
+}
+
 /** Explicitly accept any pending decisions through the same desktop/touch flow as a player. */
 export async function endPlanning(page: Page) {
   await expect(page.locator('[data-overlay-slot="turn-dock"]')).toBeVisible();
   // Wait for the turn dock: counting its CTA before the first render misses pending decisions.
   await expect(page.locator('.seatbar .cta').first()).toBeVisible();
-  const pending = await page.locator('.seatbar .cta.todo').count() > 0;
+  const todo = page.locator('.seatbar .cta.todo');
+  if (await todo.isVisible() && await page.locator('.seatbar .ready-anyway').count() === 0) await chooseMission(page);
+  const pending = await todo.isVisible();
   const touch = page.locator('.touch-turn-controls');
   if (await touch.isVisible()) await touch.getByRole('button', { name: /^(End turn|Ready)$/i }).click();
   else await page.locator('.seatbar').getByRole('button', { name: /^(Ready anyway|End turn|Ready\b)/ }).click();

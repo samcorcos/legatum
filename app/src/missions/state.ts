@@ -26,7 +26,7 @@ interface MissionsUi {
 const CLOSED = { tab: 'missions', player: null, slot: null, picking: null, city: null, tapped: null, keys: false } as const;
 export const useMissionsUi = create<MissionsUi>((set) => ({ ...CLOSED, live: false, set }));
 // Nothing chosen or half chosen carries into another game, or to the next player on a shared screen.
-useGame.subscribe((s, before) => { if (s.sessionResets !== before.sessionResets || s.seat !== before.seat) useMissionsUi.setState(CLOSED); });
+export const resetMissions = () => useMissionsUi.setState(CLOSED);
 
 /** Open the page on your own tree, or on `player`'s, with a mission selected when one is named. */
 export function openMissions({ player = null, slot = null }: { player?: PlayerId | null; slot?: Slot | null } = {}): void {

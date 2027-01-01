@@ -563,7 +563,7 @@ test.describe('the 8.9.2 save', () => {
         // Nothing to strike: it says it is on guard, and ending the turn asks about it like any idle unit.
         await expect(card).toContainText(/on guard over 5 tiles around/);
         await page.keyboard.press('Shift+Enter');
-        await expect(page.getByRole('dialog', { name: 'End turn with decisions pending?' })).toContainText(/Fighter in Lucerne: needs orders/);
+        await expect(page.getByRole('dialog', { name: 'Choose a mission before ending your turn' })).toContainText(/Fighter in Lucerne: needs orders/);
         await page.keyboard.press('Escape');
         await card.getByRole('button', { name: 'Air superiority' }).click();
         await expect(page.getByTestId('air-watch')).toContainText('Fighter · Air superiority');
@@ -571,7 +571,7 @@ test.describe('the 8.9.2 save', () => {
         // Enemies in reach: it asks, in the Return queue and when ending the turn.
         await expect(card).toContainText(/\d+ targets? within 5 tiles/);
         await page.keyboard.press('Shift+Enter');
-        await expect(page.getByRole('dialog', { name: 'End turn with decisions pending?' })).toContainText(/Fighter in Lucerne: \d+ targets? within 5 tiles, strike or establish air superiority/);
+        await expect(page.getByRole('dialog', { name: 'Choose a mission before ending your turn' })).toContainText(/Fighter in Lucerne: \d+ targets? within 5 tiles, strike or establish air superiority/);
         await page.keyboard.press('Escape');
       }
       await card.scrollIntoViewIfNeeded();
