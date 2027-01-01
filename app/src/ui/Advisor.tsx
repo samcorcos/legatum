@@ -1,3 +1,4 @@
+import { productionCard } from './cityPanelScroll';
 import { useAdvisorQuotes } from './dealQuotes';
 import { keepTurns } from '../format';
 import { warForecast } from '../map/warForecast';
@@ -34,24 +35,6 @@ import { useCoarsePointer } from './useCoarsePointer';
 import { useFightsPlaying } from '../celebrate/FightStrip';
 
 import './Advisor.css';
-
-/** The city panel's card for the build the step names: the exact item, else a free tile for its improvement or wonder. */
-function productionCard(value?: string): HTMLElement | null {
-  if (!value) return null;
-  const cards = [...document.querySelectorAll<HTMLElement>('.city-panel .production-choice')];
-  const exact = cards.find((e) => e.dataset.item === value);
-  if (exact) return exact;
-  const available = cards.filter((e) => !e.dataset.unavailable);
-  if (value.startsWith('i:')) {
-    const kind = value.split(':')[1];
-    if (kind) return available.find((e) => e.dataset.terrainPlace === kind) ?? available.find((e) => e.dataset.item?.startsWith(`i:${kind}:`)) ?? null;
-  }
-  if (value.startsWith('w:')) {
-    const building = value.split(':')[1];
-    if (building) return available.find((e) => e.dataset.item?.startsWith(`w:${building}:`)) ?? null;
-  }
-  return null;
-}
 
 /** In a row of the Materials list that isn't open: on the page, but not on screen. */
 const folded = (e: Element) => !e.matches('summary') && !!e.closest('details:not([open])');

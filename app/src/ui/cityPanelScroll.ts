@@ -46,3 +46,34 @@ export function revealBelowStickyHead(scroller: HTMLElement, el: HTMLElement | n
   return true;
 }
 
+/** The city panel's card for the build the player asked to see: the exact item, else a free tile for its improvement or wonder. */
+export function productionCard(value?: string): HTMLElement | null {
+  if (!value) return null;
+  const cards = [...document.querySelectorAll<HTMLElement>('.city-panel .production-choice')];
+  const exact = cards.find((e) => e.dataset.item === value);
+  if (exact) return exact;
+  const available = cards.filter((e) => !e.dataset.unavailable);
+  if (value.startsWith('i:')) {
+    const kind = value.split(':')[1];
+    if (kind) return available.find((e) => e.dataset.terrainPlace === kind) ?? available.find((e) => e.dataset.item?.startsWith(`i:${kind}:`)) ?? null;
+  }
+  if (value.startsWith('w:')) {
+    const building = value.split(':')[1];
+    if (building) return available.find((e) => e.dataset.item?.startsWith(`w:${building}:`)) ?? null;
+  }
+  return null;
+}
+
+// Show the row once, without focusing Build (Return would then place an order).
+export function revealUnlockedItem(key: string): void {
+  const row = productionCard(key);
+  const panel = row?.closest<HTMLElement>('.city-panel');
+  if (!row || !panel) return;
+  const older = row.closest<HTMLDetailsElement>('details.unit-line');
+  if (older) older.open = true;
+  // The panel's frame clips the bottom of the row inside its outer bounds.
+  const bottom = panel.getBoundingClientRect().top + panel.clientTop + panel.clientHeight;
+  const below = row.getBoundingClientRect().bottom - bottom;
+  if (below > 0) panel.scrollTop += Math.ceil(below);
+  revealBelowStickyHead(panel, row);
+}

@@ -784,6 +784,14 @@
     },
     {
      "k": "h",
+     "t": "Amounts shown before you choose"
+    },
+    {
+     "k": "p",
+     "t": "Before you found a city, claim a natural wonder or research a technology, the game can show what the choice would add or take each turn. It compares the city’s own yields with and without it, as if nothing were being built and before roads share or carry anything between cities. It leaves out projects, a governor’s boost, and Science turned into something else. “At first” means a new city’s first turn: the amount changes as the city grows and builds. When an amount isn’t certain, you see the percentage alone."
+    },
+    {
+     "k": "h",
      "t": "Natural wonders"
     },
     {
@@ -792,7 +800,7 @@
     },
     {
      "k": "p",
-     "t": "The first empire whose own unit or city sees a natural wonder earns a one-time reward. Aircraft and maps can reveal the wonder without earning the reward. Natural wonders award no VP. Hover one to see who holds it and what is still on offer. The Settle lens counts an unclaimed wonder near a site."
+     "t": "The first empire whose own unit or city sees a natural wonder earns a one-time reward. Aircraft and maps can reveal the wonder without earning the reward. Natural wonders award no VP. Hover one to see who holds it, what it would add to a city that can buy its tile and what is still on offer. The Settle lens counts an unclaimed wonder near a site."
     },
     {
      "k": "dt",

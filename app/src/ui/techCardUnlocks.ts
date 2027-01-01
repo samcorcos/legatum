@@ -51,6 +51,8 @@ export type TechCardUnlock = {
   unlock: TechUnlock | null;
   /** A world wonder: it leads the card. */
   wonder: boolean;
+  /** What a percentage would add with today's cities, in the engine's numbers; null once known and for every other row. */
+  today?: string | null;
   /** The technology that gives it (the effect paintings are per technology). */
   tech: TechId;
 };
@@ -58,6 +60,19 @@ export type TechCardUnlock = {
 /** Compact wording for places where an unlock is listed on one line. */
 export const techUnlockSummary = (entry: TechCardUnlock) =>
   `${entry.label}${entry.upgradeFrom ? ` (from ${entry.upgradeFrom})` : ''}`;
+
+/** The effects that are a share of what cities already make: "+10% Science in cities with a University". Egypt's Recursive AI
+ * is a share of what each city is building, which no amount here counts, so it keeps its percentage. */
+const PERCENT_EFFECT = /^\+\d+% (Science in cities with|Production in every city)/;
+
+/** `income_change` added up: "+6 Science a turn with today's cities". */
+export function todayText(research: ResearchView, tech: TechId): string | null {
+  const option = research.catalog?.find((t) => t.tech === tech);
+  if (!option || research.known.includes(tech)) return null;
+  const sum = YIELD_KEYS.map((k) => [k, (option.income_change ?? []).reduce((n, c) => n + c.yields[k], 0)] as const).filter(([, n]) => n);
+  if (!sum.length) return `No extra ${tech === 'ScientificMethod' ? 'Science' : 'Production'} with today’s cities`;
+  return `${sum.map(([k, n]) => `${n > 0 ? '+' : '−'}${Math.abs(n)} ${YIELD_LABEL[k]}`).join(', ')} a turn with today’s cities`;
+}
 
 /** What `tech` gives this faction. The view's unlocks are already faction-accurate (core
  * `research::tech_unlocks`: replacements under their own names, nothing the faction can't use),
@@ -115,7 +130,7 @@ export function techCardUnlocks(research: ResearchView, tech: TechId, faction: F
     // "Stealth aircraft cost Silicon instead of Oil": the material is on each Stealth unit's row.
     const supply = /^(\w+) .+? cost (Iron|Niter|Coal|Oil|Silicon)\b/.exec(label);
     if (supply && items.some((item) => item.unlock?.item.kind === 'Unit' && unitCosts(item.unlock.item.unit, false).some((c) => c.kind === supply[2]) && item.label.startsWith(`${supply[1]} `))) continue;
-    effects.push(effect(label));
+    effects.push(effect(label, PERCENT_EFFECT.test(label) ? { today: todayText(research, tech) } : {}));
   }
   const reveals = revealedByTech(tech, industry).map((resource): TechCardUnlock => ({
     label: `Reveals ${resource} on the map${faction === 'Germany' && resource === 'Iron' ? ' · your deposits give twice as much' : ''}`, key: null, icon: `resource-${resource.toLowerCase()}`, kind: 'Effect',

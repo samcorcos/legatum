@@ -5,7 +5,7 @@
 import { cityChangedHands, cityReturn } from '../cityChanges';
 import type { Event, Hex, PlayerId, PlayerView, UnitKind } from '../types';
 import { attackerUnit } from '../types';
-import { FACTION_ADJECTIVE, itemName, pluralUnit } from '../data';
+import { FACTION_ADJECTIVE, itemName, ownedName, pluralUnit } from '../data';
 import { empireOfPlayer, placeName, twinHeadName, unmetTeam, UNKNOWN_EMPIRE } from '../empires';
 import { isBarbarian } from '../barbarians';
 import { withThe } from '../resources';
@@ -60,7 +60,7 @@ function namer(viewer: PlayerId, before: PlayerView | null, after: PlayerView) {
       : { owner: b.attacker_owner, kind: unitKind(attackerUnit(b.attacker)), city: typeof b.attacker === 'object', air: !!b.air_strike };
     const adj = adjective(theirs.owner);
     const twin = met(theirs.owner) ? twinHeadName(after, theirs.owner) : null;
-    const of = (what: string) => (twin ? `${what} from ${twin}` : adj ? `${adj} ${what}` : what);
+    const of = (what: string) => (twin ? `${what} from ${twin}` : adj ? ownedName(adj, what) : what);
     if (theirs.air) {
       // An aircraft is never on the map: say whose strike it was, and nothing about an empire you have not met.
       return adj ? { key: `air:${theirs.owner}`, owner: theirs.owner, one: article(of('air strike')), many: of('air strikes') }

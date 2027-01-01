@@ -56,7 +56,7 @@ interface WasmGame {
   combined_forecast?(p: number, q: number, r: number, attacksJson: string, departingJson?: string, pendingPromotionsJson?: string, pendingWarsJson?: string): string | null | undefined;
   player_game_report?(player: number, neutral: boolean): string;
   player_settlement_sites?(player: number, unit: number, reserved: string): string;
-  player_settlement_site?(player: number, unit: number, q: number, r: number, reserved: string): string;
+  player_settlement_site?(player: number, unit: number, q: number, r: number, reserved: string, founding?: string): string;
   player_site_blocker?(player: number, q: number, r: number): string;
   player_site_blockers?(player: number): string;
   player_units_can_reach?(player: number, units: string, q: number, r: number): string;
@@ -92,7 +92,7 @@ interface WasmGameClass {
   client_call?(view: string, request: string): string;
   lobby_call?(request: string): string;
   settlement_sites(view: string, unit: number, reserved: string): string;
-  settlement_site(view: string, unit: number, q: number, r: number, reserved: string): string;
+  settlement_site(view: string, unit: number, q: number, r: number, reserved: string, founding?: string): string;
   site_blocker(view: string, q: number, r: number): string;
 }
 
@@ -408,8 +408,8 @@ export class WasmClient implements GameClient, TrainingEngine {
         this.g.player_settlement_sites!(player, unit, reserved);
     }
     if (typeof proto?.player_settlement_site === 'function') {
-      engine.player_settlement_site = (player, unit, q, r, reserved) =>
-        this.g.player_settlement_site!(player, unit, q, r, reserved);
+      engine.player_settlement_site = (player, unit, q, r, reserved, founding) =>
+        this.g.player_settlement_site!(player, unit, q, r, reserved, founding);
     }
     if (typeof proto?.player_site_blockers === 'function') {
       engine.player_site_blockers = (player) => this.g.player_site_blockers!(player);

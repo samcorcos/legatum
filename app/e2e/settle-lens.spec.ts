@@ -163,8 +163,8 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
       await page.waitForTimeout(500);
       await hoverHex(page, rich!);
       await expect(card).toContainText(/^Exceptional spot for a city( \(unconfirmed\))?: /);
-      await expect(card).toContainText(/Uluru 1 tile away: the city that owns it gets \+25% /);
-      await expect(card).toContainText(/Mount Fuji 2 tiles away: the city that owns it gets \+25% /);
+      await expect(card).toContainText(/Uluru 1 tile away: \+25% Gold \(\+1 at first\)/);
+      await expect(card).toContainText(/Mount Fuji 2 tiles away: the owning city gets \+25% /);
       await expectClearOfLegend(page);
       await page.screenshot({ path: `${out}/${size}/02b-hover-exceptional.png` });
       // The click-through keeps the same plain lead and puts every weight and point behind a Details toggle.
