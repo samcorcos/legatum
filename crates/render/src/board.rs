@@ -1460,7 +1460,7 @@ impl Board {
             let spots = flags::spots(tile, &from, &houses, ringed, (scale, many), &mesh);
             self.flags.set(tile, spots);
             own.roofs = towns::roofs(&houses, lots, scale, &ground);
-            let more: Vec<_> = towns::works(age, walled, roads).collect();
+            let more: Vec<_> = towns::works_at(tile, age, walled, roads).collect();
             if more.is_empty() {
                 self.models.raze(d, &rings);
             } else {
