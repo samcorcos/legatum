@@ -43,8 +43,8 @@ function otherUse(building: BuildingKind, faction: Faction): { row: string; sent
   return rest ? { row: rest, sentence: `it ${rest}` } : null;
 }
 
-/** What an industrial building makes, for a build row: its recipe without what the goods are for. */
-export const shortRecipe = (recipe: string) => recipe.split(/\. | · /)[0]!;
+/** What an industrial building makes, for a build row: its recipe without what the goods are for. Like a yield, it is for each turn. */
+export const shortRecipe = (recipe: string) => recipe.split(/\. | · /)[0]!.replace(/ each turn$/, '');
 
 export interface BuildingTextContext {
   /** The city loses yields to corruption. */

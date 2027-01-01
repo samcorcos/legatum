@@ -8,6 +8,8 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 
 **Campaigns (Beta) removed (2027-01-01, #4845).** The option, `Order::SetCampaign`, `Order::CampaignReport`, `Player::campaigns` and the recovery bonus from rules 204 are gone. A game without the option plays as before. Recordings load without the two orders.
 
+**Works use materials (2026-12-31, #4768).** Every works turns materials into goods each turn and waits when short. Building costs are combinations. Mining is a new Industry technology that reveals Iron; Iron Working reveals Coal. Electricity speeds up every deposit. An older position that knows Iron Working also knows Mining. `StockpileView` gains `coming`, `used`, `saved` and `works`, and `PlayerView` gains `stock_plan`. See `economy-and-purchases.md`.
+
 **Deposits run out (2026-12-31, #4768).** Strategic deposits hold a finite amount by size and empty as they are mined; Nuclear Fission leaves the tree and a Chip Fab always makes 2 Microchips. `Tile` gains `deposit_size`, `dug` and `emptied`, omitted at their defaults. See `economy-and-purchases.md`.
 
 **Technologies by trade road (2026-12-31, #4756).** Only an empire joined to you by an open trade road makes a technology it knows cheaper for you. The save format is unchanged. See `research-and-eras.md`.

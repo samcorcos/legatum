@@ -239,7 +239,10 @@ impl Planner<'_> {
                     && !(mongol_no_walls && o.tech == TechId::Masonry))
                     || matches!(
                         o.tech,
-                        TechId::BronzeWorking | TechId::IronWorking | TechId::Horsemanship
+                        TechId::BronzeWorking
+                            | TechId::Mining
+                            | TechId::IronWorking
+                            | TechId::Horsemanship
                     ) && self.mongol_iron_push();
                 let air_bonus = self.air_tech_bonus(o.tech, o.cost.total);
                 let mut value = self.tech_value_with(o.tech, &signals) + air_bonus;
@@ -402,6 +405,26 @@ impl Planner<'_> {
         self.tech_value_with(tech, &self.research_signals())
     }
 
+    /// What the works already on deposits would gain from `tech` ([`resources::faster_digging`]).
+    fn faster_digging_value(&self, tech: TechId) -> i32 {
+        use legatum_core::resources;
+        let v = self.view();
+        if !v.rule_experiments.industry {
+            return 0;
+        }
+        let double = self.faction == Faction::Germany
+            && self.rule_on(legatum_core::experiments::FactionRule::GermanyDoubleSupply);
+        let gain: i32 = (v.stockpiles.iter())
+            .filter_map(|s| Some((s, s.kind.as_resource()?)))
+            .filter(|(_, r)| resources::faster_digging(*r).contains(&tech))
+            .map(|(s, r)| {
+                let working = s.deposits.iter().filter(|d| d.supply > 0).count() as i32;
+                crate::supply_value::own_gain(v, r, working * if double { 2 } else { 1 })
+            })
+            .sum();
+        gain.min(140)
+    }
+
     fn mongol_iron_push(&self) -> bool {
         let known = &self.view().research.known;
         self.mongol_horde()
@@ -439,7 +462,7 @@ impl Planner<'_> {
     fn stable_jitter(&self, tech: TechId) -> i32 {
         // Keep existing jitter keys when inserting technologies into earlier eras: these take the
         // next free key, in the order they were added, and the rest count without them.
-        const INSERTED: [TechId; 7] = [
+        const INSERTED: [TechId; 8] = [
             TechId::Sailing,
             TechId::Refrigeration,
             TechId::PikeAndShot,
@@ -447,6 +470,7 @@ impl Planner<'_> {
             TechId::Automobile,
             TechId::Penicillin,
             TechId::Semiconductors,
+            TechId::Mining,
         ];
         let key = match INSERTED.iter().position(|t| *t == tech) {
             Some(i) => 49 + i as u64,
@@ -541,6 +565,7 @@ impl Planner<'_> {
                 self.decisions.research_science_percent
             }
             TechId::CropRotation
+            | TechId::Mining
             | TechId::IronWorking
             | TechId::Industrialization
             | TechId::Banking
@@ -619,18 +644,22 @@ impl Planner<'_> {
             {
                 300
             }
-            TechId::BronzeWorking => {
-                d.bronze_bias
-                    + if self.mongol_iron_push() {
-                        260
-                    } else if self.faction == Faction::Rome
-                        && self.normal_defense()
-                        && !self.view().research.known.contains(&TechId::IronWorking)
-                    {
-                        450
-                    } else {
-                        0
-                    }
+            // Iron Working needs both.
+            TechId::BronzeWorking | TechId::Mining => {
+                (if tech == TechId::BronzeWorking {
+                    d.bronze_bias
+                } else {
+                    0
+                }) + if self.mongol_iron_push() {
+                    260
+                } else if self.faction == Faction::Rome
+                    && self.normal_defense()
+                    && !self.view().research.known.contains(&TechId::IronWorking)
+                {
+                    450
+                } else {
+                    0
+                }
             }
             TechId::IronWorking if self.faction == Faction::Rome && self.normal_defense() => 450,
             TechId::IronWorking if self.faction == Faction::Germany && self.normal_defense() => 200,
@@ -804,9 +833,9 @@ impl Planner<'_> {
                             0
                         }
                 }
-                TechId::IronWorking => {
-                    // This technology is also the first chance to see Iron. Price that
-                    // information when our cities and army are ready to use Iron.
+                TechId::Mining | TechId::IronWorking => {
+                    // The first chance to see Iron, and the way to use it. Price that when our
+                    // cities and army are ready to use Iron.
                     let iron_users = self
                         .view()
                         .cities
@@ -883,47 +912,11 @@ impl Planner<'_> {
                 TechId::Industrialization => {
                     100 + k.economy + k.military / 2 + self.decisions.industry_tech_bonus
                 }
-                // The Suez Canal, +1 Production from Mines on a resource, and in Industry
-                // +2 Iron a turn (+4 Germany) from each improved Iron deposit.
+                // The Suez Canal, +1 Production from Mines on a resource, and faster digging.
                 TechId::SteamPower => {
-                    let steam_iron = if self.view().rule_experiments.industry {
-                        let mined_iron = self
-                            .view()
-                            .stockpiles
-                            .iter()
-                            .find(|s| s.kind == legatum_core::SupplyKind::Iron)
-                            .map_or(0, |s| {
-                                s.deposits
-                                    .iter()
-                                    .filter(|d| {
-                                        d.mined && !d.pillaged && !d.blocked && !d.unguarded_outpost
-                                    })
-                                    .count() as i32
-                            });
-                        if mined_iron > 0 {
-                            let mult = if self.faction == Faction::Germany
-                                && !self.view().rule_experiments.faction_rules_off.contains(
-                                    legatum_core::experiments::FactionRule::GermanyDoubleSupply,
-                                ) {
-                                2
-                            } else {
-                                1
-                            };
-                            crate::supply_value::own_gain(
-                                self.view(),
-                                legatum_core::Resource::Iron,
-                                mined_iron
-                                    * legatum_core::industry::STEAM_POWER_IRON_MINE_BONUS
-                                    * mult,
-                            )
-                            .min(140)
-                        } else {
-                            0
-                        }
-                    } else {
-                        0
-                    };
-                    35 + k.economy / 2 + self.ctx.own_cities.len() as i32 * 6 + steam_iron
+                    35 + k.economy / 2
+                        + self.ctx.own_cities.len() as i32 * 6
+                        + self.faster_digging_value(tech)
                 }
                 TechId::Railways => 35 + k.aggression / 2 + k.economy / 4,
                 TechId::MilitaryScience => {
@@ -946,8 +939,13 @@ impl Planner<'_> {
                 TechId::AssemblyLine => 45 + k.economy + self.ctx.own_cities.len() as i32 * 8,
                 TechId::Combustion => 45 + k.military / 2 + k.economy / 2,
                 // The Stock Exchange, the Gold line's third building.
-                // The Stock Exchange and +1 Science per University family.
-                TechId::Electricity => 80 + k.economy + k.science / 2 + if broke { 120 } else { 0 },
+                // The Stock Exchange, +1 Science per University family, and faster digging.
+                TechId::Electricity => {
+                    80 + k.economy
+                        + k.science / 2
+                        + if broke { 120 } else { 0 }
+                        + self.faster_digging_value(tech)
+                }
                 // The Research Lab.
                 TechId::Electronics => 100 + k.economy + k.science,
                 TechId::Refrigeration => 35 + k.economy / 2 + 20 * stalled_growth.min(3),
@@ -1133,11 +1131,13 @@ mod tests {
     }
 
     #[test]
-    fn industry_coal_reveal_priority_moves_to_machinery() {
+    fn industry_reveals_iron_with_mining_and_coal_with_iron_working() {
         let mut rules = legatum_core::experiments::RuleExperiments::default();
         for industry in [false, true] {
             rules.industry = industry;
-            assert_eq!(reveals_resource(rules, TechId::Machinery), industry);
+            assert_eq!(reveals_resource(rules, TechId::Mining), industry);
+            assert!(reveals_resource(rules, TechId::IronWorking));
+            assert!(!reveals_resource(rules, TechId::Machinery));
             assert!(reveals_resource(rules, TechId::Gunpowder));
             assert_eq!(
                 reveals_resource(rules, TechId::Industrialization),

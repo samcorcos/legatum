@@ -815,8 +815,8 @@ mod tests {
             check_state(&state).is_ok()
         };
         let (medium, small) = (DepositSize::Medium, DepositSize::Small);
-        assert!(with(Some(Iron), medium, 59, None));
-        assert!(!with(Some(Iron), medium, 60, None), "nothing left");
+        assert!(with(Some(Iron), medium, 99, None));
+        assert!(!with(Some(Iron), medium, 100, None), "nothing left");
         assert!(!with(Some(Iron), medium, -1, None), "more than it holds");
         assert!(
             !with(Some(Iron), medium, 0, Some(Iron)),

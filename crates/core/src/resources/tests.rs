@@ -1039,7 +1039,10 @@ fn an_unimproved_deposit_keeps_what_it_holds() {
     let (s, _) = next(&s);
     assert_eq!(s.map.get(iron).unwrap().dug, 0);
     let d = iron_view(&s).deposits[0];
-    assert_eq!((d.ground.left, d.turns_left), (60, None));
+    assert_eq!(
+        (d.ground.left, d.turns_left),
+        (DepositSize::Medium.holds(), None)
+    );
 }
 
 #[test]

@@ -8,7 +8,7 @@ import { siegeTier } from '../combat';
 import { dealsOn, eligibleTeamRecipients, FOOD_DEAL_TURNS, roadTo } from '../deals';
 import { proposeAction } from '../quickTrade';
 import { empireTitle, headNameIfMet } from '../empires';
-import { itemCosts, withThe } from '../resources';
+import { itemCosts, waitingWorks, withThe } from '../resources';
 import { coalitionLine, coalitionTarget, DECLARE_AND_JOIN, joinButtonLabel, pactAgainst } from '../rivalWin';
 import { canImpose, imposeButtons, isOccupied, ours, settlementFront } from '../limitedWars';
 import { payLimits, payPairs } from '../settlementPayment';
@@ -26,7 +26,7 @@ import type { Order, PlayerView, TeamId } from '../types';
 import type { AdvisorContext, AdvisorStep, Practice, Suggestion } from './advisorModel';
 import { cityFireIsLethal, upgradeSaves } from '../cityFire';
 
-export const DISCOVERY_IDS = ['provinceFocus', 'joinProvince', 'autoExplore', 'tileImprovements', 'productionQueue', 'heal', 'autoFire', 'modernize', 'airOperations', 'airHeal', 'teamPing', 'siege', 'projects', 'mapYields', 'tableView', 'cities', 'diplomacy', 'deals', 'quickTrade', 'foodTrade', 'foodSharing', 'egyptGrow', 'pillage', 'promotion', 'renameVeteran', 'rivers', 'alpinePasses', 'breachWalls', 'harrying', 'coalition', 'waypoints', 'stockpiles', 'recursiveAiAgain', 'market', 'peacePayment'] as const;
+export const DISCOVERY_IDS = ['provinceFocus', 'joinProvince', 'autoExplore', 'tileImprovements', 'productionQueue', 'heal', 'autoFire', 'modernize', 'airOperations', 'airHeal', 'teamPing', 'siege', 'projects', 'mapYields', 'tableView', 'cities', 'diplomacy', 'deals', 'quickTrade', 'foodTrade', 'foodSharing', 'egyptGrow', 'pillage', 'promotion', 'renameVeteran', 'rivers', 'alpinePasses', 'breachWalls', 'harrying', 'coalition', 'waypoints', 'stockpiles', 'works', 'recursiveAiAgain', 'market', 'peacePayment'] as const;
 /** How much of a resource or good lies unused before the advisor says it can be sold. */
 const SPARE = 3 * SMALL_COST;
 export type DiscoveryId = typeof DISCOVERY_IDS[number];
@@ -229,13 +229,26 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
     const short = [...waitingBuilds(v), ...(openCity?.detail?.options ?? [])].filter((o) => o.resource_blocker);
     const chip = chipStockpiles(v).find((s) => short.some((o) => shortKind(o.resource_blocker!) === s.kind));
     if (chip) {
-      const amount = Math.min(...short.flatMap((o) => itemCosts(v, o.item)).filter((c) => c.kind === chip.kind).map((c) => c.amount));
+      const amount = Math.min(...short.filter((o) => shortKind(o.resource_blocker!) === chip.kind).map((o) => amountOf(itemCosts(v, o.item), chip.kind)));
       const trade = canTrade(v, chip.kind);
       return lesson('stockpiles', `You need more ${chip.kind}`,
         `A build here costs ${amount} ${chip.kind}, once. Save up, ${howToGet(v, chip.kind) ? `or ${howToGet(v, chip.kind)}` : 'then build'}.`,
         [{ instruction: `${click} ${chip.kind} to see where it comes from${trade ? ', and to buy more' : ''}.`, target: control('stockpile', chip.kind) },
           ...(trade ? [{ instruction: `${click} Buy ${chip.kind}.`, target: control('marketBuy', chip.kind) }] : [])],
         trade && ctx.openChip === chip.kind ? 1 : 0);
+    }
+  }
+  // The first works that stop for want of a material: they use some every turn, not only when they are built.
+  if (!ctx.placingBuild && !ctx.selection && available('works') && v.stockpiles?.some((s) => s.works)) {
+    const stock = pendingSpend(v, ctx.orders, ctx.errors ?? []).forecast();
+    const stopped = stock.find((s) => s.works?.waits_for && waitingWorks(s, faction, stock)), kind = stopped?.works?.waits_for;
+    if (kind) {
+      const how = howToGet(v, kind), trade = canTrade(v, kind);
+      return lesson('works', `You need ${kind} to make ${stopped.kind}`,
+        `${waitingWorks(stopped, faction, stock)}. ${stopped.works!.standing - stopped.works!.running === 1 ? 'It starts' : 'They start'} again when there is enough.${how ? ` You can ${how}.` : ''}`,
+        [{ instruction: `${click} ${kind} to see where it comes from${trade ? ', and to buy more' : ''}.`, target: control('stockpile', kind) },
+          ...(trade ? [{ instruction: `${click} Buy ${kind}.`, target: control('marketBuy', kind) }] : [])],
+        trade && ctx.openChip === kind ? 1 : 0);
     }
   }
   // A pile nothing waits for, so the world market pays Gold for it.

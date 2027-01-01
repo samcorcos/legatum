@@ -4,15 +4,16 @@
 //! all new setup/save/view fields are omitted when off).
 //!
 //! Core mechanics when `industry` is enabled:
-//! - Four works cost materials once ([`building_costs`]), then make a good every turn from nothing
-//!   (`stockpile::made_by_one`; maintainer, 2026-12-31, #4641):
-//!   1. **Forge / Ruhr Foundry**: 1 Steel (kept when upgraded to a `Factory`).
-//!   2. **Munitions Works**: 2 Munitions.
-//!   3. **Factory**: 1 Machines.
-//!   4. **Chip Fab**: 2 Microchips.
-//!   - **Haber–Bosch Plant** (`MassMobilisation`, at a working Factory): that city makes `2` Niter
-//!     a turn instead of Steel, for good.
-//!   - **Steam Power**: improved Iron deposits pay `+1` extra Iron (`+2` for Germany).
+//! - Four works cost materials once ([`building_costs`]), then each turn turn three materials, two
+//!   of one and one of another, into three goods ([`recipe`]; maintainer, 2026-12-31, #4768):
+//!   1. **Forge / Ruhr Foundry**: Iron and Coal into Steel (kept when upgraded to a `Factory`).
+//!   2. **Munitions Works**: Niter and Iron into Munitions.
+//!   3. **Factory**: Steel and Coal into Machines.
+//!   4. **Chip Fab**: Silicon and Machines into Microchips.
+//!   - **Haber–Bosch Plant** (`MassMobilisation`, at a working Factory): that city makes Niter from
+//!     Coal instead of Steel, for good.
+//!   - A works with too little of either stops until there is enough.
+//!   - Steam Power and Electricity make Mines dig faster (`resources::faster_digging`).
 //! - What each era's units cost, [`unit_amount`] of each good:
 //!   - Ancient & Classical units are free; pre-Industrial `Siege` costs Steel.
 //!   - Medieval: `Pikeman` free; `Crossbowman` & `Knight` cost Steel.
@@ -27,8 +28,7 @@
 //!   with stripped 0 Production yield for their strategic industrial utility, and does not skip
 //!   `BronzeWorking` or `AssemblyLine`.
 //! - Contestable road corridors: an idle or project-running working `Factory` city projects its local Production along an unblocked road to
-//!   accelerate a connected friendly city building `Workshop`, `Forge`, or `Factory`, one road for
-//!   each unit's worth of free Steel in the stockpile.
+//!   accelerate a connected friendly city building `Workshop`, `Forge`, or `Factory`.
 
 use crate::economy;
 use crate::experiments::RuleExperiments;
@@ -47,33 +47,54 @@ use std::collections::{BTreeMap, BTreeSet};
 /// Steel arrives on time).
 pub const INDUSTRY_FORGE_COST: i32 = 180;
 
-/// Steel output of a working Forge (retained beneath a Factory unless diverted to ammonia).
-pub const STEEL_PER_FORGE: i32 = 1;
+/// What one works uses up and makes in a turn.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Recipe {
+    pub uses: &'static [Cost],
+    pub makes: i32,
+}
 
-/// Munitions a working Munitions Works makes a turn.
-pub const MUNITIONS_PER_WORKS: i32 = 2;
-
-/// Machines a working Factory makes a turn.
-pub const MACHINES_PER_FACTORY: i32 = 1;
-
-/// Microchips one Chip Fab makes a turn.
-pub const MICROCHIPS_PER_FAB: i32 = 2;
+/// The recipe for `made`: a good, or the Niter of a Haber–Bosch Plant. Every works turns three
+/// materials into three, two of the first and one of the second.
+pub const fn recipe(made: SupplyKind) -> Recipe {
+    use SupplyKind as S;
+    const fn cost(kind: SupplyKind, amount: i32) -> Cost {
+        Cost { kind, amount }
+    }
+    match made {
+        S::Steel => Recipe {
+            uses: const { &[cost(S::Iron, 2), cost(S::Coal, 1)] },
+            makes: 3,
+        },
+        S::Munitions => Recipe {
+            uses: const { &[cost(S::Niter, 2), cost(S::Iron, 1)] },
+            makes: 3,
+        },
+        S::Machines => Recipe {
+            uses: const { &[cost(S::Steel, 2), cost(S::Coal, 1)] },
+            makes: 3,
+        },
+        S::Microchips => Recipe {
+            uses: const { &[cost(S::Silicon, 2), cost(S::Machines, 1)] },
+            makes: 3,
+        },
+        S::Niter => Recipe {
+            uses: const { &[cost(S::Coal, 2), cost(S::Iron, 1)] },
+            makes: 3,
+        },
+        S::Iron | S::Coal | S::Oil | S::Silicon => Recipe {
+            uses: &[],
+            makes: 0,
+        },
+    }
+}
 
 /// The Oil a tank, motor vehicle or crewed aircraft costs beside its goods.
 pub const OIL_PER_ENGINE: i32 = 10;
 
-/// Free Steel for each road corridor. It is not spent.
-pub const STEEL_PER_CORRIDOR: i32 = 10;
-
 /// What a unit, Siege or a building costs of its one resource in the rules without Industry, and
 /// what the first units cost with it.
 pub const SMALL_COST: i32 = 10;
-
-/// Ammonia from one specialized Factory, in Niter a turn.
-pub const NITER_PER_PLANT: i32 = 2;
-
-/// Extra Iron a turn per improved Iron deposit once `SteamPower` is known in Industry mode.
-pub const STEAM_POWER_IRON_MINE_BONUS: i32 = 1;
 
 pub const PLANT: ProductionItem = ProductionItem::Building {
     building: BuildingKind::HaberBoschPlant,
@@ -376,11 +397,11 @@ pub fn unit_costs(rules: RuleExperiments, unit: UnitKind) -> Vec<Cost> {
 pub(crate) fn building_costs(building: BuildingKind) -> Vec<Cost> {
     use SupplyKind as S;
     let costs: &[(SupplyKind, i32)] = match building {
-        BuildingKind::Forge => &[(S::Iron, 50)],
-        BuildingKind::MunitionsWorks => &[(S::Niter, 50)],
+        BuildingKind::Forge => &[(S::Iron, 40), (S::Coal, 20)],
+        BuildingKind::MunitionsWorks => &[(S::Niter, 40), (S::Iron, 20)],
         BuildingKind::Factory => &[(S::Steel, 50), (S::Coal, 50)],
         BuildingKind::ChipFab => &[(S::Silicon, 50), (S::Machines, 30)],
-        BuildingKind::FertilizerWorks => &[(S::Niter, 30)],
+        BuildingKind::FertilizerWorks => &[(S::Niter, 20), (S::Coal, 10)],
         _ => &[],
     };
     costs
@@ -552,10 +573,6 @@ fn corridors_for_player_with(
     {
         return Vec::new();
     }
-    let max_donors = max_corridors(state, player);
-    if max_donors == 0 {
-        return Vec::new();
-    }
 
     let donors: Vec<(CityId, Hex, i32)> = state
         .cities_of(player)
@@ -604,37 +621,26 @@ fn corridors_for_player_with(
             (needed > 0).then_some((c.id, c.pos, building, needed))
         })
         .collect();
-    match_corridors(max_donors, donors, recipients, link_fn)
-}
-
-/// One road corridor for each [`STEEL_PER_CORRIDOR`] the empire has free. The Steel is not spent.
-fn max_corridors(state: &GameState, player: PlayerId) -> usize {
-    let free = stockpile::free(state, player, SupplyKind::Steel, None);
-    (free / STEEL_PER_CORRIDOR).max(0) as usize
+    match_corridors(donors, recipients, link_fn)
 }
 
 /// Pure Factory-to-Factory road-corridor matcher shared by [`corridors_for_player`],
 /// [`corridors_for_player_visible`], and client-side forecasts (`crates/client/src/plan.rs`).
 pub fn match_corridors(
-    max_donors: usize,
     mut donors: Vec<(CityId, Hex, i32)>,
     mut recipients: Vec<(CityId, Hex, BuildingKind, i32)>,
     link_fn: impl Fn(Hex, Hex) -> RoadLinkStatus,
 ) -> Vec<CorridorView> {
-    if max_donors == 0 || donors.is_empty() || recipients.is_empty() {
+    if donors.is_empty() || recipients.is_empty() {
         return Vec::new();
     }
     donors.sort_by_key(|&(cid, _, prod)| (Reverse(prod), cid));
     recipients.sort_by_key(|&(cid, _, b, _)| (corridor_building_priority(b), cid));
 
     let mut matched_recipients: BTreeSet<CityId> = BTreeSet::new();
-    let mut active_count = 0usize;
     let mut out = Vec::new();
 
     for (donor_id, donor_pos, donor_prod) in donors {
-        if active_count >= max_donors {
-            break;
-        }
         let mut best_connected: Option<(usize, u8, CityId, Vec<Hex>, i32)> = None;
         let mut best_blocked: Option<(i32, u8, CityId, Hex)> = None;
 
@@ -672,7 +678,6 @@ pub fn match_corridors(
         if let Some((_, _, recip_id, path, needed)) = best_connected {
             let transfer = donor_prod.min(needed);
             matched_recipients.insert(recip_id);
-            active_count += 1;
             out.push(CorridorView {
                 from: donor_id,
                 to: recip_id,
@@ -734,6 +739,18 @@ pub(crate) fn corridor_transfers(
     (incoming, outgoing)
 }
 
+/// What `player`'s cities get and lend by road, as its own view has it.
+pub(crate) fn seen_transfers(
+    state: &GameState,
+    player: PlayerId,
+) -> (BTreeMap<CityId, i32>, BTreeMap<CityId, i32>) {
+    if !state.setup.rule_experiments.industry {
+        return Default::default();
+    }
+    let visible = crate::visibility::visible_tiles(state, state.team_of(player));
+    transfers_from_corridors(&view_with_vision(state, player, &visible, None).active_corridors)
+}
+
 /// Fog-of-war-safe `IndustryView` reusing precomputed team visibility and map wonders.
 pub(crate) fn view_with_vision(
     state: &GameState,
@@ -741,7 +758,7 @@ pub(crate) fn view_with_vision(
     visible: &crate::bitset::BitSet,
     wonders: Option<&[(usize, crate::wonders::Wonder)]>,
 ) -> IndustryView {
-    let active_corridors = if state.map.has_roads() && max_corridors(state, player) > 0 {
+    let active_corridors = if state.map.has_roads() {
         let owned_wonders;
         let wonders = match wonders {
             Some(w) => w,

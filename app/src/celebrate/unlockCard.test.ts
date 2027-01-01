@@ -12,10 +12,10 @@ it('explains Egypt’s industrial buildings without promising Production', () =>
 it('shows where each works goes and what it makes', () => {
   for (const [building, site, recipe] of [
     ['FertilizerWorks', 'Mill and a working Farm', '+2 Food per working Farm'],
-    ['HaberBoschPlant', 'working Factory', 'Makes 2 Niter each turn instead of 1 Steel'],
-    ['MunitionsWorks', '4 or more', 'Makes 2 Munitions each turn'],
-    ['Factory', '6 or more', 'Makes 1 Machines each turn'],
-    ['Forge', '3 or more', 'Makes 1 Steel each turn'],
+    ['HaberBoschPlant', 'working Factory', 'Turns 2 Coal and 1 Iron into 3 Niter each turn. The city makes no Steel'],
+    ['MunitionsWorks', '4 or more', 'Turns 2 Niter and 1 Iron into 3 Munitions each turn'],
+    ['Factory', '6 or more', 'Turns 2 Steel and 1 Coal into 3 Machines each turn'],
+    ['Forge', '3 or more', 'Turns 2 Iron and 1 Coal into 3 Steel each turn'],
   ] as const) {
     for (const faction of ['India', 'Germany'] as const) {
       const line = unlockSentence({ kind: 'Building', building }, faction, true);
