@@ -1,10 +1,11 @@
 // Provinces: what a province puts first, the province card in one of its cities, and the choice of a city to run
 // by hand. The Cities screen, the city panel and the questions on the map share them, so each says and orders the same thing.
 import { feel } from '../feel';
-import { effectiveFocus, FOCUS_RULE, joinLabel, mayJoinProvince, mayRunByHand, movesThisTurn, provinceFocuses, provinceJoins, provinceOf, withoutMove, withProvinceFocus, withRunByHand } from '../provinces';
+import { answerDecision } from '../notice';
+import { effectiveFocus, FOCUS_RULE, joinLabel, mayJoinProvince, mayRunByHand, movesThisTurn, provinceFocuses, provinceJoins, provinceOf, withoutJoin, withoutMove, withProvinceFocus, withRunByHand } from '../provinces';
 import type { CityRow } from '../citiesOverview';
 import { useGame } from '../store';
-import type { CityView, Faction, Order, PlayerView, Province } from '../types';
+import type { CityId, CityView, Faction, Order, PlayerView, Province } from '../types';
 import { signed, YieldIcon } from './bits';
 import './ProvinceControls.css';
 
@@ -17,11 +18,19 @@ export function FocusPicker({ province, faction, orders, disabled }: { province:
   </div>;
 }
 
+/** Keep a city you were giving to a province. If another city was to take its place, a line over the map says it won't. */
+export function undoJoin(view: PlayerView, orders: readonly Order[], city: CityId): void {
+  const edit = (list: readonly Order[]) => withoutJoin(view, list, city), next = edit(orders);
+  const back = orders.find((o) => o.type === 'RunByHand' && !next.includes(o)), name = (id: CityId) => view.cities.find((c) => c.id === id)?.name;
+  if (back?.type === 'RunByHand' && back.city !== null) answerDecision(`You keep running ${name(city)}, so ${name(back.city)} stays in its province.`, edit);
+  else useGame.getState().editOrders(edit);
+}
+
 /** In a city's panel: give a city you run to a province, or run a province city yourself. Null when neither is allowed. */
 export function CityRunner({ view, city, orders, disabled }: { view: PlayerView; city: CityView; orders: readonly Order[]; disabled: boolean }) {
   const { editOrders } = useGame.getState();
   const type = provinceOf(view, city.id) ? 'RunByHand' : 'JoinProvince';
-  const undo = () => { editOrders((list) => withoutMove(list, type, city.id)); feel.select(); };
+  const undo = () => { if (type === 'JoinProvince') undoJoin(view, orders, city.id); else editOrders((list) => withoutMove(list, type, city.id)); feel.select(); };
   if (movesThisTurn(orders, type, city.id)) return <p className="pv-chosen" role="status" data-testid="city-runner-chosen">
     <span>{type === 'JoinProvince' ? 'A governor runs this city from next turn.' : 'You run this city from next turn.'}</span>
     <button type="button" className="btn" disabled={disabled} onClick={undo}>Undo</button>
