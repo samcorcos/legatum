@@ -254,8 +254,7 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
     : assault?.garrison && assault.garrison.unit === defUnit?.id ? assault.garrison.hp_after
     : Math.max(0, f.defender_hp - hpDealt);
   // The selected unit must contribute, even when other attacks finish the defender.
-  const share = assault?.shares?.find(a => a.unit === unit.id);
-  const contributed = city && assault?.shares ? share && share.walls + share.city_hp + (share.defenders ?? 0) > 0
+  const contributed = city && assault ? assault.shares?.some(a => a.unit === unit.id && a.garrison_kill)
     : dealt > 0 && (!combined || !!combinedRow);
   const killed = !city ? defAfter === 0
     : assault ? assault.garrison?.hp_after === 0

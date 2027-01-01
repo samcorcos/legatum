@@ -85,6 +85,9 @@ pub struct AssaultShare {
     /// Expected damage that gets past the city to the garrison and supporters.
     #[serde(default)]
     pub defenders: i32,
+    /// This hit counts toward the death of the visible garrison.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub garrison_kill: bool,
     /// Population lost to this hit: ranged fire always leaves the last one.
     #[serde(default, skip_serializing_if = "crate::state::is_zero_u32")]
     pub population: u32,
@@ -104,6 +107,7 @@ impl AssaultShare {
             walls: 0,
             city_hp: 0,
             defenders: 0,
+            garrison_kill: false,
             population: 0,
             intercepted: false,
         }
@@ -582,6 +586,17 @@ fn run(
             }
             shares[i].defenders += dealt_past;
         }
+        if garrison_alive_before {
+            let lethal = g.is_some_and(|hp| hp <= 0);
+            for &(i, _) in &stage {
+                let share = &mut shares[i];
+                share.garrison_kill = crate::rules::battle::counts_for_kill(
+                    share.walls + share.city_hp + share.defenders,
+                    city_at_front,
+                    lethal,
+                );
+            }
+        }
         if ranged {
             resnapshot = stage.len() > held.len();
             continue;
@@ -658,6 +673,11 @@ fn run(
             let hit = combat::city_hit(walls, 0, h.city_damage(), h.percent);
             walls -= hit.walls;
             shares[i].walls = hit.walls;
+        }
+    }
+    if g.is_some_and(|hp| hp > 0) {
+        for share in &mut shares {
+            share.garrison_kill = false;
         }
     }
     Outcome {

@@ -199,10 +199,10 @@ it('shows Flower Wars once per card only for a surviving participant in a kill',
   check(true, f, wave);
   check(false, f, { ...wave, killed_in_ranged: true, attacks: [{ ...attacks[0], skipped_after_lethal_volley: true, damage_to_defender: 0 }] });
   addCity(view, 2, 'Alesia', target);
-  const share = { unit: unit.id, kind: unit.kind, ranged: false, walls: 0, city_hp: 10, defenders: 10 };
+  const share = { unit: unit.id, kind: unit.kind, ranged: false, walls: 0, city_hp: 10, defenders: 10, garrison_kill: true };
   const assault = { shares: [share], attacks: 2, city_hp: 10, city_hp_after: 0, can_capture: true, capture_chance: 100,
     garrison: { unit: foe.id, owner: foe.owner, kind: foe.kind, hp: 40, hp_after: 0, destroyed_chance: 100, carried: 0 } };
   check(true, f, undefined, assault);
-  check(false, f, undefined, { ...assault, shares: [{ ...share, city_hp: 0, defenders: 0 }] });
+  check(false, f, undefined, { ...assault, shares: [{ ...share, garrison_kill: false }] });
   check(false, f, undefined, { ...assault, garrison: { ...assault.garrison, hp_after: 10, destroyed_chance: 0 } });
 });
