@@ -1601,9 +1601,9 @@ impl Board {
             let [x, y] = sum.map(|s| s / ground.len().max(1) as f32);
             let far = ground.iter().map(|g| (g[0] - x).hypot(g[1] - y));
             let far = far.fold(0., f32::max);
-            // A mine or a quarry bends round the free middle. A circle round all of it would take the far side of the hex too, so
+            // A work that faces the player bends round the free middle. A circle round all of it would take the far side of the hex too, so
             // this one ends at the middle.
-            let most = match works::dug(work.model) {
+            let most = match works::faces_player(work.model) {
                 true => x.hypot(y),
                 false => f32::MAX,
             };
@@ -1785,7 +1785,7 @@ impl Board {
         let old = std::mem::replace(&mut self.borders, sides.to_vec());
         for tile in (0..sides.len()).filter(|&i| sides[i] != old[i]) {
             self.replant(tile as u32, 1);
-            // A mine or a quarry may stand in the line's way.
+            // A work may stand in the line's way.
             let colour = works::colour(tile as u32, wide);
             let minds = |t: &Turned| works::swings(t.0.0, colour);
             self.unsettled |= self.turns.get(&(tile as u32)).is_some_and(minds);
@@ -3378,6 +3378,7 @@ impl Board {
             visible
         };
         let mut room = Vec::new();
+        let mut tanks = BTreeSet::new();
         let mut shown = Vec::new();
         for (p, ((name, piece), [x, y], gear_at)) in self.poses.iter().zip(pieces) {
             let unit = &self.units[p.unit];
@@ -3591,6 +3592,9 @@ impl Board {
                 );
                 let much = rings::shown(p.clip, p.share, p.fade);
                 if visible && much * small > 0. {
+                    if base >= 20. {
+                        tanks.insert(p.home);
+                    }
                     self.rings.list.push(rings::Ring {
                         at: [x, y],
                         // Wider round a machine that outgrows its stone, so that its hull never hides the colour.
@@ -3977,6 +3981,15 @@ impl Board {
                         None => continue,
                     },
                     false => (*work, model, z),
+                };
+                let model = if tanks.contains(&tile) {
+                    loaded
+                        .pack
+                        .models
+                        .get(works::beside_tank(work.model))
+                        .unwrap_or(model)
+                } else {
+                    model
                 };
                 let [a, b] = works::moved_by(work.placed());
                 let [x, y] = [x + a, y + b];

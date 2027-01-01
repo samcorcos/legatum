@@ -2,6 +2,8 @@
 
 **Since 2027-01-01** the size given here no longer holds for the Farm, Pasture, Mine and Quarry: [`01-3d-works-follow-the-small-house.md`](../2027-01/01-3d-works-follow-the-small-house.md).
 
+The [Lumber Mill, Oil Well, Saltpetre Works and Quartz Mine](../2027-01/01-3d-four-more-works.md) also changed size on 2027-01-01.
+
 **Decision (lead, #4540 and #4538, from principle 8 of the [Principles of Design](../../principles-of-design.md)).** On the 3D map
 every land work and every fishing place is drawn at 62% of its old size, by the same factor for all of them, wherever they stand. A
 work's sheds are now about as high as a town's houses. The fish are smaller by the same factor.

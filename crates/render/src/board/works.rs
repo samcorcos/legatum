@@ -41,7 +41,7 @@ pub fn fires(model: &str, pillaged: bool, ground: u16) -> u16 {
 /// What multiplies its paint there, 128 for no change: a mine or a quarry is cut into the sandstone of a desert.
 pub fn stone(model: &str, ground: u16) -> [u8; 3] {
     match ground {
-        DESERT if dug(model) => [152, 132, 99],
+        DESERT if matches!(floor(model), 2. | 3.) => [152, 132, 99],
         _ => [128; 3],
     }
 }
@@ -111,13 +111,26 @@ pub fn pens(tile: u32, width: u32) -> &'static str {
     ["aquaculture", "fish-jetty", "fish-floats"][colour(tile, width)]
 }
 
-/// Whether a model shows its cut or its mouth to the normal view, so that its neighbours cannot be turned another way. They are
-/// told apart by [`mirrored`] and [`SWING`].
-pub fn dug(model: &str) -> bool {
-    matches!(
-        model.trim_end_matches("-close"),
-        "quarry" | "deep-quarry" | "mine" | "deep-mine"
-    )
+/// Works that face the player when there is room. Their neighbours vary by reflection and a small turn.
+pub fn faces_player(model: &str) -> bool {
+    floor(model) >= 2.
+}
+
+/// The side tank, pump and exposed vein would stand on the ring of a heavy vehicle.
+/// Use the same narrow arrangement as between two roads, at the same scale.
+pub fn beside_tank(model: &'static str) -> &'static str {
+    match model {
+        "oil-well" | "deep-oil-well" | "quartz-mine" | "deep-quartz-mine" => close(model).unwrap(),
+        _ => model,
+    }
+}
+
+fn workshop(model: &str) -> bool {
+    floor(model) == 4.
+        || matches!(
+            model.trim_end_matches("-close"),
+            "quartz-mine" | "deep-quartz-mine"
+        )
 }
 
 /// Whether a model stands with its left and right exchanged, on a tile of this [`colour`]. A mine or a quarry that roads have
@@ -125,7 +138,7 @@ pub fn dug(model: &str) -> bool {
 pub fn mirrored(model: &str, tile: u32, colour: usize, turn: f32) -> bool {
     match model {
         "fish-floats" => hash3(tile as i32, 0, 234) < 0.5,
-        _ if !dug(model) => false,
+        _ if !faces_player(model) => false,
         _ => match ((turn / FRAC_PI_3).round() as i32).rem_euclid(6) {
             0 | 3 => colour == 1,
             aside => aside > 3,
@@ -133,12 +146,12 @@ pub fn mirrored(model: &str, tile: u32, colour: usize, turn: f32) -> bool {
     }
 }
 
-/// How far a mine or a quarry of the last [`colour`] swings round the middle of its hex.
+/// The largest extra turn about the middle of the hex.
 const SWING: f32 = 0.26;
 
-/// Whether it does on a tile of this [`colour`], so that it has to mind the borders of its hex.
+/// Whether the work can take an extra turn on this tile and must check for borders.
 pub fn swings(model: &str, colour: usize) -> bool {
-    dug(model) && colour == 2
+    faces_player(model) && (colour == 2 || (colour == 1 && workshop(model)))
 }
 
 /// The model for a site.
@@ -284,7 +297,12 @@ fn floor(model: &str) -> f32 {
     match model.trim_end_matches("-close") {
         "pasture" | "ranch" => 1.,
         "quarry" | "deep-quarry" => 2.,
-        "mine" | "deep-mine" => 3.,
+        "mine" | "deep-mine" | "quartz-mine" | "deep-quartz-mine" => 3.,
+        "lumber-mill"
+        | "oil-well"
+        | "deep-oil-well"
+        | "saltpetre-works"
+        | "deep-saltpetre-works" => 4.,
         _ => 0.,
     }
 }
@@ -310,7 +328,7 @@ impl Feet {
         let feet = pack.manifest.get("feet").ok_or("No feet")?;
         let mut feet = Self::deserialize(feet).map_err(|e| format!("feet: {e}"))?;
         // Either way round, so that a mirrored one needs no list of its own.
-        for (_, covers) in feet.covers.iter_mut().filter(|(n, _)| dug(n)) {
+        for (_, covers) in feet.covers.iter_mut().filter(|(n, _)| faces_player(n)) {
             let other: Vec<_> = covers.iter().map(|[x, y]| [-x, *y]).collect();
             covers.extend(
                 other
@@ -355,10 +373,7 @@ impl Feet {
     ) -> Placed {
         // Every hex differs, but some works have a front, and show it to the normal view if they can: a tomb, a ruin's lit door,
         // the cut of a quarry and the mouth of a mine. These next try a turn to either side, and their backs last.
-        let front = matches!(
-            model,
-            "ruin" | "quarry" | "deep-quarry" | "mine" | "deep-mine"
-        ) || model.starts_with("tomb");
+        let front = model == "ruin" || faces_player(model) || model.starts_with("tomb");
         let chance = rnd(tile as i64, 3, 930);
         let order = |k: usize| match front {
             true if chance < 0.5 => [0, 1, 5, 2, 4, 3][k],
@@ -392,7 +407,14 @@ impl Feet {
         // Its compact layout only where no turn of the whole one is clear.
         let whole = best(model);
         if swings(model, colour) {
-            let swung = [SWING, -SWING].map(|by| (model, whole.1.1 + by, [0.; 2]));
+            // Even a nearly symmetric saw shed should face a different way from its neighbour.
+            let turns = if workshop(model) {
+                let by = if colour == 1 { SWING } else { -SWING };
+                [by, by * 0.5]
+            } else {
+                [SWING, -SWING]
+            };
+            let swung = turns.map(|by| (model, whole.1.1 + by, [0.; 2]));
             // One end of it comes near a side of the hex so, where a border's line may run.
             let clear = |p: &Placed| {
                 let off_line = |at| from_border(at, border) > half;
@@ -709,7 +731,7 @@ mod tests {
     }
 
     #[test]
-    fn neighbouring_pastures_mines_and_quarries_are_no_copies() {
+    fn neighbouring_works_are_no_copies() {
         let pack = Pack::read(&crate::board::pack::files("works")).unwrap();
         let feet = Feet::read(&pack).unwrap();
         // Its own ground, without that of its mirror image.
@@ -731,6 +753,13 @@ mod tests {
             "deep-quarry",
             "mine",
             "deep-mine",
+            "lumber-mill",
+            "oil-well",
+            "deep-oil-well",
+            "saltpetre-works",
+            "deep-saltpetre-works",
+            "quartz-mine",
+            "deep-quartz-mine",
         ] {
             for tile in 0..40 {
                 let stood = [0, 1, 2].map(|colour| {
@@ -742,28 +771,46 @@ mod tests {
                     let turn = (placed.1 * 1e3) as i32;
                     (turn, mirrored(model, tile as u32, colour, placed.1))
                 });
+                if workshop(model) {
+                    assert!(stood[1].0 > 0 && stood[2].0 < 0, "{model} {stood:?}");
+                }
                 let apart = stood[0] != stood[1] && stood[1] != stood[2] && stood[2] != stood[0];
                 assert!(apart, "{model} {stood:?}");
             }
         }
     }
 
-    /// By the corners of the model itself, a mine or a quarry with all its parts stays off the line of a border on any sides.
+    /// Check every visible corner against the border lines, including a reflected layout.
     #[test]
     fn a_dug_work_clears_borders_and_a_horseman() {
         let pack = Pack::read(&crate::board::pack::files("works")).unwrap();
         let feet = Feet::read(&pack).unwrap();
-        for model in ["quarry", "deep-quarry", "mine", "deep-mine"] {
+        for model in [
+            "quarry",
+            "deep-quarry",
+            "mine",
+            "deep-mine",
+            "lumber-mill",
+            "oil-well",
+            "deep-oil-well",
+            "saltpetre-works",
+            "deep-saltpetre-works",
+            "quartz-mine",
+            "deep-quartz-mine",
+        ] {
             let level = pack.models[model].levels[0].corners.clone();
             let corners = &pack.corners[level.start as usize..level.end as usize];
             let mut swung = 0;
             for (border, tile) in (0..64u8).flat_map(|b| (0..6).map(move |t| (b, t))) {
-                let placed = feet.place(model, (tile, 2), NONE, border, |_| FREE);
+                let colour = if workshop(model) { 1 + tile % 2 } else { 2 };
+                let placed = feet.place(model, (tile, colour), NONE, border, |_| FREE);
+                let flip = mirrored(model, tile as u32, colour, placed.1);
                 let aside = placed.1.rem_euclid(FRAC_PI_3);
                 swung += usize::from(aside.min(FRAC_PI_3 - aside) > 0.1);
                 let (sin, cos) = placed.1.sin_cos();
                 for c in corners.iter().filter(|c| c.position[2] > 0.15) {
                     let [x, y, _] = c.position;
+                    let x = if flip { -x } else { x };
                     let at = [cos * x - sin * y, sin * x + cos * y];
                     let off = from_border(at, border);
                     assert!(off > -0.1, "{model} {tile} {border:06b}: {off}");
@@ -776,6 +823,25 @@ mod tests {
             assert!(near > 15.7, "{model}: {near}");
             println!("{model}: {swung} of 384 swing");
             assert!(swung >= 6, "{model}");
+        }
+    }
+
+    #[test]
+    fn a_tank_keeps_the_rig_and_crystals_in_a_narrow_strip_at_the_back() {
+        let pack = Pack::read(&crate::board::pack::files("works")).unwrap();
+        for name in [
+            "oil-well",
+            "deep-oil-well",
+            "quartz-mine",
+            "deep-quartz-mine",
+        ] {
+            let model = beside_tank(name);
+            assert_eq!(Some(model), close(name));
+            let level = pack.models[model].levels[0].corners.clone();
+            for c in &pack.corners[level.start as usize..level.end as usize] {
+                let [x, y, _] = c.position;
+                assert!(x.abs() < 7. && y < -18., "{model} {x} {y}");
+            }
         }
     }
 
@@ -846,9 +912,9 @@ mod tests {
         }
         let mut feet = feet;
         let covers = feet.covers["mine"].clone();
-        feet.covers.insert("oil-well".into(), covers);
+        feet.covers.insert("irrigated-farm".into(), covers);
         let turns: std::collections::BTreeSet<_> = (0..40)
-            .map(|t| feet.turn("oil-well", t, NONE, |_| FREE).to_bits())
+            .map(|t| feet.turn("irrigated-farm", t, NONE, |_| FREE).to_bits())
             .collect();
         assert_eq!(turns.len(), 6);
     }
