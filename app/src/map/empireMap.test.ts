@@ -78,8 +78,15 @@ it('two rival empires of one people have names that tell them apart', async () =
   view.diplomacy = { ...view.diplomacy, met: [1, 2] } as never;
   view.tiles.forEach((t, i) => { const q = i % view.width; t.owner = q < view.width / 2 ? 1 : 2; });
   shown(view, { width: 4000, height: 3000 }, { q: view.width / 2, r: view.height / 2 });
-  const names = [...new Set(written.filter((s) => s.startsWith('SWITZERLAND')))].sort();
-  expect(names).toHaveLength(2);
-  expect(names[0]).toContain('AI 2');
-  expect(names[1]).toContain('AI 3');
+  const all = written.join(' ');
+  expect(all).toContain('AI 2');
+  expect(all).toContain('AI 3');
+});
+
+it('puts the seat of such an empire under its name where the land is too narrow for one line', async () => {
+  const view = await arenaView('Rome');
+  for (const [id, name] of [[1, 'AI 2'], [2, 'AI 3']] as const) Object.assign(view.players.find((p) => p.id === id)!, { faction: 'Switzerland', name, team: id });
+  view.tiles.forEach((t, i) => { const q = i % view.width, r = Math.floor(i / view.width); t.owner = q > 6 && q < 14 && r > 6 && r < 13 ? 1 : null; });
+  shown(view);
+  expect([...new Set(written)]).toEqual(['SWITZERLAND', 'AI 2']);
 });

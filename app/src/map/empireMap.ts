@@ -39,7 +39,10 @@ const wallsRising = (view: PlayerView) => new Set(sitesOf(view).filter((s) => s.
 /** How far a city's mark goes from its middle, its Walls included. */
 const reach = (c: CityView, mine: boolean, rising: boolean) => { const r = discRadius(c, mine); return wallTierOf(c) || rising ? wallsRing(r, FAR_WALL, 1) + FAR_WALL : r; };
 
-interface Named { text: string; owner: number; x: number; y: number; px: number }
+/** An empire's name, in one line or two, around its place. */
+interface Named { lines: string[]; owner: number; x: number; y: number; px: number }
+/** From one line of it to the next, in its height. */
+const LINE = 1.1;
 /** The width of a letter of an empire's name with the space after it, in its height. */
 const WIDE = 0.74;
 /** That space: wide in a large name, and closer in a small one, which must fit a small land. */
@@ -101,22 +104,22 @@ function planOf(view: PlayerView, far: number, turn: number): Plan {
     const own = (x: number, y: number) => { const p = turned({ x: x / far, y: y / far }, -turn), i = tileIndex(pixelToHex(p.x, p.y, HEX_SIZE), view.width, view.height); return i >= 0 && owners[i] === owner; };
     // As large as fits on its own land, clear of the cities, their names and the units. Where nothing does it is left out: the card of a hex and the side panel name it too.
     let found = null as (Point & { cost: number }) | null;
-    for (const px of [30, 26, 23, 20, 17, 15, 13, 11, 10, 9]) {
-      const w = text.length * px * (WIDE + gap(px)), high = px * 0.8, steps = Math.ceil(w / (wide * 0.5));
+    // The seat that tells two empires of one people apart may go under the name.
+    for (const px of [30, 26, 23, 20, 17, 15, 13, 11, 10, 9]) for (const lines of new Set([text, text.replace(' · ', '\n')])) {
+      if (found) break;
+      const rows = lines.split('\n'), w = Math.max(...rows.map((l) => l.length)) * px * (WIDE + gap(px)), high = px * (0.8 + LINE * (rows.length - 1)), steps = Math.ceil(w / (wide * 0.5));
       for (const s of spots) for (const dy of [-0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75]) for (const dx of [0, wide / 2]) {
         const y = s.y + dy * HEX_SIZE * far, x = s.x + dx, cost = Math.hypot(x - mid.x, y - mid.y);
         if (found && cost >= found.cost) continue;
         let out = false;
-        for (let i = 0; i <= steps && !out; i++) out = !own(x - w / 2 + w * i / steps, y);
+        for (let i = 0; i <= steps && !out; i++) out = rows.some((_, n) => !own(x - w / 2 + w * i / steps, y + px * LINE * (n - (rows.length - 1) / 2)));
         if (out) continue;
         const box = { x: x - w / 2 - 3, y: y - high / 2 - 2, w: w + 6, h: high + 4 };
         if (taken.some((t) => t.x < box.x + box.w && t.x + t.w > box.x && t.y < box.y + box.h && t.y + t.h > box.y)) continue;
         if (marks.some((m) => Math.abs(m.x - x) < w / 2 + 10 && Math.abs(m.y - y) < high / 2 + 12)) continue;
         found = { x, y, cost };
       }
-      if (!found) continue;
-      empires.push({ text, owner, ...turned({ x: found.x / far, y: found.y / far }, -turn), px });
-      break;
+      if (found) empires.push({ lines: rows, owner, ...turned({ x: found.x / far, y: found.y / far }, -turn), px });
     }
   }
   const plan: Plan = { factions, spread, groups: null, towns, named, empires };
@@ -156,10 +159,11 @@ function drawEmpireName(ctx: CanvasRenderingContext2D, name: Named, p: Point, gr
   ctx.lineJoin = 'round';
   ctx.globalAlpha = alpha * 0.4;
   ctx.strokeStyle = T.light; ctx.lineWidth = 3;
-  ctx.strokeText(name.text, p.x + px * gap(name.px) / 2, p.y);
+  const write = (how: 'strokeText' | 'fillText') => name.lines.forEach((l, i) => ctx[how](l, p.x + px * gap(name.px) / 2, p.y + px * LINE * (i - (name.lines.length - 1) / 2)));
+  write('strokeText');
   ctx.globalAlpha = alpha * 0.72;
   ctx.fillStyle = `color-mix(in srgb, ${mapBorderColor(name.owner)} 50%, ${T.ink})`;
-  ctx.fillText(name.text, p.x + px * gap(name.px) / 2, p.y);
+  write('fillText');
   ctx.restore();
 }
 
