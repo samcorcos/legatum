@@ -2696,11 +2696,11 @@ fn staging_three_clients_start_in_human_order_and_resolve_native_first_turn() {
     assert_eq!(
         players.iter().map(|p| p.faction).collect::<Vec<_>>(),
         [
-            Faction::Germany,
+            Faction::Egypt,
             Faction::India,
-            Faction::Switzerland,
-            Faction::Rome,
-            Faction::Aztecs
+            Faction::Germany,
+            Faction::Athens,
+            Faction::Inca
         ]
     );
     assert_eq!(players[3].difficulty, legatum_core::AiDifficulty::VeryEasy);
