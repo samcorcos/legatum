@@ -21,6 +21,7 @@ import { stockRow } from '../test/stockFixture';
 import { liveResourceBlocker, pendingSpend, purchasePreviews, tilePurchasePreview } from './productionPurchases';
 import { siegeBlocker, upgradeCheck, upgradeStepBreakdown } from './UnitImprovements';
 
+const SELL_IRON: Order = { type: 'MarketSell', kind: 'Iron', amount: 10 }, ACCEPT: Order = { type: 'RespondToProposal', proposal: 2, accept: true };
 const spearman: ProductionItem = { kind: 'Unit', unit: 'Spearman' };
 const settler: ProductionItem = { kind: 'Unit', unit: 'Settler' };
 const relay: ProductionItem = { kind: 'Wonder', building: 'GreatLibrary', tile: fromOffset(5, 4) };
@@ -613,6 +614,43 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
       const { events } = core.endTurn({ 0: [remove, upgrade] });
       expect(events.find((e) => e.type === 'UnitUpgraded')).toMatchObject({ to: 'Crossbowman', gold: offer.cost });
     }
+  });
+
+  it.each<[string, { iron: number; orders?: Order[]; deal?: number; peace?: number; building?: boolean }, string]>([
+    ['a sale by hand', { iron: 10, orders: [SELL_IRON] }, '+6\u00a0a\u00a0turn, ready in 2 turns.'],
+    ['a deal you accept', { iron: 10, deal: 10, orders: [ACCEPT] }, '+6\u00a0a\u00a0turn, ready in 2 turns.'],
+    ['a sale and a deal', { iron: 20, deal: 10, orders: [SELL_IRON, ACCEPT] }, '+6\u00a0a\u00a0turn, ready in 2 turns.'],
+    ['a signed Peace that takes 4 a turn', { iron: 2, peace: 4 }, '+2\u00a0a\u00a0turn, ready in 4 turns.'],
+    ['a signed Peace and a sale', { iron: 12, peace: 4, orders: [SELL_IRON] }, '+2\u00a0a\u00a0turn, ready in 4 turns.'],
+    ['a signed Peace, a sale and a deal', { iron: 22, peace: 4, deal: 10, orders: [SELL_IRON, ACCEPT] }, '+2\u00a0a\u00a0turn, ready in 4 turns.'],
+    ['a sale of the last Iron, already too little', { iron: 4, orders: [{ type: 'MarketSell', kind: 'Iron', amount: 4 }] }, '+6\u00a0a\u00a0turn, ready in 2 turns.'],
+    ['a build given up, which frees its Iron after the unit orders', { iron: 10, building: true, orders: [{ type: 'SetProduction', city: 2, item: { kind: 'Building', building: 'Granary' } }] }, 'Ready in 1 turn.'],
+    ['the same and a sale', { iron: 10, building: true, orders: [{ type: 'SetProduction', city: 2, item: { kind: 'Building', building: 'Granary' } }, SELL_IRON] }, '+6\u00a0a\u00a0turn, ready in 2 turns.'],
+  ])('the wait for an upgrade or Siege takes each promise off once, and is what the next turns bring: %s', (_, { iron, orders = [], deal, peace, building: busy }, wait) => {
+    const { s, ids } = world({ Iron: iron }, { rivals: true, producing: [null, busy ? pikeman : null], units: [{ kind: 'Spearman', pos: fromOffset(4, 4) }] });
+    for (const h of neighbors(fromOffset(4, 4))) {
+      const i = idxOf(s, h);
+      s.resource![i] = 'Iron';
+      s.improved![i] = 1;
+      (s.land ??= [])[i] = { ...s.land![i], terrain_improvement: 'Mine' };
+    }
+    meetAll(s);
+    s.diplomacy.relations.forEach((r) => Object.assign(r, { state: 'Peace' }));
+    if (deal) s.diplomacy.proposals = [{ id: 2, from: 1, to: 0, proposer: 1, kind: 'Trade', created_turn: s.turn, respond_by: s.turn + 2, relation_version: 0, resources: [{ resource: 'Iron', amount: -deal }] }];
+    if (peace) Object.assign(s.diplomacy, { concessions: [{ proposal: 1, signed_turn: s.turn - 1, payer: 0, recipient: 2, resource: { resource: 'Iron', amount: peace }, returned: [2] }] });
+    s.diplomacy.next_proposal_id = 3;
+    const core = makeCore();
+    core.load(coreFixture(s));
+    const view = core.view(0), unit = view.units.find((u) => u.id === ids[0])!;
+    expect(core.validate(0, orders)).toEqual([]);
+    const rows = (['UpgradeUnit', 'UpgradeSiege'] as const).map((type) => pendingSpend(view, orders).available({ type, unit: unit.id }));
+    const ahead = rows.map(({ stock }) => { const r = stock.find((x) => x.kind === 'Iron')!; return [1, 2, 3, 4, 5].map((turn) => freeStock(r) + r.coming[turn - 1]!); });
+    expect(upgradeCheck(unit, view, rows[0]!.gold, rows[0]!.stock)!.blocker).toContain(wait);
+    expect(siegeBlocker(unit, view, rows[1]!.gold, rows[1]!.stock)).toContain(wait);
+    const real = [1, 2, 3, 4, 5].map((turn) => { core.endTurn({ 0: turn === 1 ? orders : [] }); return freeStock(core.view(0).stockpiles!.find((r) => r.kind === 'Iron')!); });
+    expect(ahead).toEqual([real, real]);
+    // The card's turns are the first at which the engine has the 10.
+    expect(Number(/ready in (\d)/i.exec(wait)![1])).toBe(1 + real.findIndex((n) => n >= SMALL_COST));
   });
 
   it('over many mixes of orders, offers an upgrade or Siege exactly when the engine carries it out and no promise breaks (#4798)', () => {

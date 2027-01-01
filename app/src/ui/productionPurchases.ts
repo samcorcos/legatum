@@ -8,10 +8,10 @@ import { tilePriceTags } from '../map/buyTilePrices';
 import { signedAmount } from './amountParts';
 import type { Breakdown, BuildingKind, CityView, Cost, Order, OrderError, PlanCity, PlayerView, ProductionItem, ProductionOption, QueuedBuild, StockpileView, SupplyKind, UnitKind, UnitView } from '../types';
 import { itemCosts, upgradeCosts } from '../resources';
-import { SMALL_COST, amountOf, freeStock, materialShortage, pendingOutgoingResources, shortKind } from '../stockpile';
+import { SMALL_COST, amountOf, freeStock, materialShortage, pendingOutgoingResources, shortKind, shortageNow } from '../stockpile';
 import { isIndustryMode } from '../industry';
 import { promisedGold, promisedResources } from '../deals';
-import { purchaseCost, stockForecast } from '../market';
+import { purchaseCost, sellingNow, stockForecast } from '../market';
 import { thousands } from '../score';
 
 /** The refusal every other row shares once this city has a purchase pending. */
@@ -110,10 +110,10 @@ export function resolveUpgradePlan(unit: UnitView, view: PlayerView, stock: Stoc
     return {
       to, steps: line.steps.slice(0, k), breakdown: line.breakdown, needs, blocker,
       cost: noGold ? cost : stepCosts.slice(0, k).reduce((sum, v) => sum + v, 0),
-      heldBack: k < line.steps.length && need ? { to: line.to, need: need.kind, amount: need.amount, reason: short(line.to)! } : null,
+      heldBack: k < line.steps.length && need ? { to: line.to, need: need.kind, amount: need.amount, reason: materialShortage(stock, [need])! } : null,
     };
   }
-  return { ...plan, blocker: (!plan.blocker || gained(newest) ? short(newest) : null) ?? plan.blocker };
+  return { ...plan, blocker: plan.blocker ? shortageNow(plan.blocker, view, stock, plan.needs) : materialShortage(stock, plan.needs) };
 }
 
 /** The Gold of each step, when the breakdown opens every step with its base part (core `rules::units::step_price`). */
@@ -480,7 +480,14 @@ export function pendingSpend(view: PlayerView, orders: readonly Order[], errors:
         const promised = promisedResources(view, accepted, s.kind) + (offered ? pendingOutgoingResources(view, s.kind) : 0);
         const free = Math.max(0, freeStock(s)), left = Math.max(0, Math.min(free, freeStock(end[i]!) - promised, ...later.map((rest) => freeStock(rest[i]!))));
         return left < free ? { ...s, held: s.held - (free - left), promised: free - left } : s;
-      })),
+      })).map((s, i) => {
+        // The outlook counts from what the turn's purchases and builds leave, and takes a sale by hand off itself. It knows no other
+        // promise. So the turns ahead start from there, less the other promises, and not from the lower figure this row shows.
+        if (forecast() === stock) return s;
+        const offers = promisedResources(view, accepted, s.kind) - sellingNow(orders, errors, s.kind);
+        const shift = freeStock(end[i]!) - offers - freeStock(s);
+        return shift ? { ...s, coming: s.coming.map((n) => n + shift) } : s;
+      }),
     };
   };
   /** Spendable if this action is added now; an already selected action gets its own Gold and materials back. */

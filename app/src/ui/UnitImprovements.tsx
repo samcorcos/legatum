@@ -11,7 +11,7 @@ import { isOccupied } from '../limitedWars';
 import { Amounts } from './Amounts';
 import { andList } from '../rivalWin';
 import { thousands } from '../score';
-import { costText, freeStock, materialShortage } from '../stockpile';
+import { costText, freeStock, materialShortage, shortageNow } from '../stockpile';
 import { goldOnHand, resolveUpgradePlan, siegeCosts, type ResolvedUpgradePlan, type Stock } from './productionPurchases';
 import { missingBefore } from './eraResearch';
 import { BreakdownTable, Icon, Kbd, Tip } from './index';
@@ -282,7 +282,7 @@ export function upgradePrice(view: PlayerView, { cost, supplies }: Pick<UpgradeC
 export function siegeBlocker(unit: UnitView, view: PlayerView, gold: number, stock: Stock = view.stockpiles ?? []): string | null {
   const offer = unit.siege_offer;
   if (!offer) return null;
-  if (offer.blocker) return offer.blocker;
+  if (offer.blocker) return shortageNow(offer.blocker, view, stock, siegeCosts(view));
   if (offer.price.total > 0 && gold < offer.price.total) return `Needs ${thousands(offer.price.total)} Gold (${goldOnHand(gold, view)})`;
   return materialShortage(stock, siegeCosts(view));
 }
