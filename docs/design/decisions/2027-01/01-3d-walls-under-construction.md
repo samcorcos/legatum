@@ -6,6 +6,12 @@ towns under construction with tall, pale timber scaffolds. Neither identified
 any of the four with the previous models. A low wall alone can look finished
 or damaged.
 
+For these two ages on the 3D map, this replaces the footings-only part of
+the [2026-11-22 ruling](../../../../.claude/skills/legatum-art/references/rulings-2026-11.md#walls-on-the-map-designer-2026-11-22).
+The original concern was that a continuous raised wall looked finished.
+Only short sections rise above the footing, and the timber above them
+shows where work is still under way.
+
 Show three or four scaffolds above short raised stretches, with a deck and a
 small stack of building material at each. Use the town's own mudbrick or
 stone on the low courses between them. The tile fixes where the scaffolds
