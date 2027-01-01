@@ -156,8 +156,10 @@
 
 .hint-settings { padding: 12px; border-top: 1px solid var(--rule); text-align: left; }
 .hint-settings label { display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 12px; }
+.hint-settings label + label { margin-top: 10px; }
 .hint-settings input { margin: 0; accent-color: var(--accent); }
 .hint-settings-foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px; padding-top: 8px; font-size: 10px; color: var(--ink-2); }
+.hint-settings-foot [role="alert"] { color: var(--bad); }
 .hint-settings-foot button, .menu-pop .hint-settings-foot button { padding: 4px 0; font-size: 11px; text-decoration: underline; text-underline-offset: 3px; color: var(--accent); }
 /* The Empire view hides the small map, so the card has the room under it too. */
 .game:has(.empire-panel:not([aria-hidden="true"])) .advisor-card { max-height: calc(100% - 88px); }
