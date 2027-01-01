@@ -9,7 +9,7 @@ import { RemoteClient } from '../remote';
 import { FakeSocket } from '../test/fakeSocket';
 import { FixtureClient } from '../test/fixtureEngine';
 import type { Order, PlayerView, ProductionItem } from '../types';
-import { tombOnAfterOrders } from '../goalCities';
+import { tombOnAfterOrders, tombSiteAt, tombStatus } from '../goalCities';
 import { cityAfterOrders } from '../tombForecast';
 import { strategyTip } from '../ui/advisorTips';
 import { goldAfterPurchases, pendingSpend } from '../ui/productionPurchases';
@@ -17,7 +17,11 @@ import { whereToBuild } from '../whereToBuild';
 import { yamRelayHint } from '../wonderLocks';
 import { goalDialogOrder, goalRow } from '../goalActionModel';
 import { missionTree } from './catalog';
-import { cityAfterMission, deedToStart, missionNode, missionsLaid } from './model';
+import { decodeOrders } from '../orderDecoding';
+import { tombReadout } from '../factionReadouts';
+import { coloniaView } from '../goalCities';
+import { settlementScores } from '../settlement';
+import { cityAfterMission, cityChoices, deedToStart, landmarkOrdered, missionNode, missionOrder, missionsLaid, standingView, type Slot } from './model';
 import { beginIn, isMissionRelease, stopIn, withoutMission, withoutOrderAt } from './plan';
 
 describe('through real turns', () => {
@@ -96,7 +100,7 @@ describe('through real turns', () => {
   });
 
   /** The people's great-deed mission, open in the late save. */
-  const deedGame = (faction: 'Mongols' | 'Egypt' | 'India' | 'Byzantium') => {
+  const deedGame = (faction: 'Mongols' | 'Egypt' | 'India' | 'Byzantium' | 'Rome') => {
     const text = missionTree(faction)!.missions.find((m) => m.great_deed !== undefined)!;
     const client = new FixtureClient();
     client.load((JSON.parse(missionSave({ faction, missions: { [key(text.chapter - 1, 1)]: LATE[key(2, 1)]! } })) as { game: string }).game);
@@ -243,12 +247,181 @@ describe('through real turns', () => {
     expect(queueOf(client.view(0), host, []).some(isDeedBuild)).toBe(false);
   });
 
+  /** As an order list comes back from a save. */
+  const reload = (orders: Order[]) => decodeOrders(JSON.parse(JSON.stringify(orders)));
+
+  it('“Keep going” gives back a landmark under construction after its queue was edited, in the turn that follows too (#5028)', () => {
+    for (const saved of [(o: Order[]) => o, reload]) {
+      const { client, text, v, begun, host, item } = yam();
+      client.endTurn({ 0: edit(begun, v, host, [item, scout]) });
+      const after = client.view(0), edited = edit([], after, host, [item, scout, scout]), stopped = stopIn(edited, after, text);
+      expect(queueOf(after, host, stopped)).toEqual([scout, scout]);
+      const back = withoutMission(saved(stopped), after, text);
+      expect(back).toEqual(edited);
+      // An edit made while it was stopped stays too.
+      expect(queueOf(after, host, withoutMission(edit(saved(stopped), after, host, [scout, scout, scout]), after, text))).toEqual([item, scout, scout, scout]);
+      // A list that came back from an online host has lost the app's own note.
+      const bare = stopped.map((o) => (o.type === 'PursueMission' ? { type: o.type, chapter: o.chapter, route: o.route, city: o.city } : o));
+      expect(queueOf(after, host, withoutMission(bare, after, text))).toEqual([item, scout, scout]);
+      expect(client.validate(0, stopped)).toEqual([]);
+      client.endTurn({ 0: back });
+      expect(standingOf(client.view(0), host)).toEqual([item, scout, scout]);
+      expect(at(client.view(0), text).status).toBe('active');
+    }
+  });
+
+  it('“Keep going” gives back a landmark ordered or bought that same turn, and the Royal Tomb’s work (#5028)', () => {
+    const { client, text, begun, host, item } = yam();
+    client.endTurn({ 0: begun });
+    const after = client.view(0);
+    for (const orders of [build([], after, host, item), edit([], after, host, [...standingOf(after, host), item]), toggleBuy([], host, item)]) {
+      const stopped = stopIn(orders, after, text);
+      expect(landmarkOrdered(after, stopped)).toBeNull();
+      expect(withoutMission(reload(stopped), after, text)).toEqual(orders);
+      // With that city's queue edited since, the landmark is back beside the edit.
+      const now = withoutMission(edit(reload(stopped), after, host, [...queueOf(after, host, stopped), scout]), after, text);
+      expect(landmarkOrdered(after, now)?.city.id).toBe(host);
+      expect(queueOf(after, host, now)).toEqual([...queueOf(after, host, orders), scout]);
+      expect(client.validate(0, now)).toEqual([]);
+    }
+    const egypt = deedGame('Egypt'), w = egypt.client.view(0);
+    egypt.client.endTurn({ 0: beginIn([], w, egypt.text, at(w, egypt.text).cities!.find((c) => !c.blocker)!.city) });
+    const next = egypt.client.view(0), tomb = goalDialogOrder(next, 'Tomb', null)!.edit([]);
+    expect(stopIn(tomb, next, egypt.text).some((o) => o.type === 'Action')).toBe(false);
+    expect(withoutMission(reload(stopIn(tomb, next, egypt.text)), next, egypt.text)).toEqual(tomb);
+  });
+
+  it('“Keep going” leaves another mission’s move and its release alone (#5028)', () => {
+    const { client, slot, deed } = both(), v = client.view(0), [a, b, c] = at(v, slot).cities!.filter((x) => !x.blocker && x.wonders?.length).map((x) => x.city);
+    const canal = (orders: Order[], x: PlayerView, id: number) => cityAfterMission(x, x.cities.find((y) => y.id === id)!, orders).detail!.options.find((o) => o.item.kind === 'Wonder' && o.item.building === 'GrandCanal')!.item;
+    const home = at(v, deed).cities!.find((x) => !x.blocker && x.city !== a && x.city !== (c ?? b))!.city;
+    let orders = beginIn(beginIn([], v, slot, a!), v, deed, home);
+    orders = edit(orders, v, a!, [canal(orders, v, a!)]);
+    const host = v.cities.find((x) => x.id !== a && landmark(v, x.id, orders))!.id, item = landmark(v, host, orders)!.item;
+    orders = edit(orders, v, host, [item]);
+    expect(client.validate(0, orders)).toEqual([]);
+    client.endTurn({ 0: orders });
+    const after = client.view(0), to = [b!, c].find((x) => x !== undefined && x !== home)!;
+    const moved = beginIn([], after, slot, to);
+    expect(moved.some((o) => isMissionRelease(moved, after, o))).toBe(true);
+    expect(withoutMission(reload(stopIn(moved, after, deed)), after, deed)).toEqual(moved);
+    // Given the other way round, the move and its release stay, and the landmark is back.
+    const last = withoutMission(beginIn(stopIn([], after, deed), after, slot, to), after, deed);
+    expect(last).toEqual(moved);
+    expect(client.validate(0, last)).toEqual([]);
+    // The move taken back after an edit gives the city its wonder again.
+    const undone = withoutMission(edit(moved, after, a!, [scout]), after, slot);
+    expect(queueOf(after, a!, undone)).toEqual([...standingOf(after, a!), scout]);
+  });
+
+  /** The Mongols with the Station's mission and the Grand Canal's both open, or another people alike. */
+  const both = (faction = 'Mongols') => {
+    const deed = missionTree(faction as 'Mongols')!.missions.find((m) => m.great_deed !== undefined)!, client = new FixtureClient();
+    client.load((JSON.parse(missionSave({ faction, missions: { [key(1, 1)]: LATE[key(2, 1)]!, [key(2, 2)]: LATE[key(2, 1)]! } })) as { game: string }).game);
+    return { client, deed, slot: { chapter: 3, route: 1 } };
+  };
+
+  it.each([['Mongols', 1], ['Mongols', 2], ['Mongols', 3], ['Mongols', 4], ['Egypt', 5], ['Egypt', 6], ['Russia', 7], ['Russia', 8]] as const)('begin, move, stop, edit and undo in any sequence: “Keep going” gives back the same orders and the same queues (%s, walk %i)', (faction, seed) => {
+    let n = seed * 7919;
+    const roll = (k: number) => { n = (n * 1103515245 + 12345) % 2147483648; return Math.floor((n / 2147483648) * k); };
+    const any = <T,>(list: readonly T[]): T | undefined => list[roll(list.length)];
+    // Two copies of one game: in the second, every mission is stopped and kept going before the turn ends.
+    const { client } = both(faction), { client: twin } = both(faction), tree = missionTree(faction)!.missions;
+    let stops = 0, landmarks = 0;
+    for (let turn = 0; turn < 4; turn++) {
+      const v = client.view(0), mine = v.cities.filter((c) => c.owner === 0 && c.detail && !c.detail.governed);
+      const own = v.missions!.filter((m) => m.player === 0);
+      const append = (o: Order[], id: number) => edit(o, v, id, [...queueOf(v, id, o), scout]);
+      const begin = (o: Order[], among: readonly Slot[]) => {
+        const m = any(among), c = m && any(cityChoices(v, missionNode(v, 0, tree.find((t) => t.chapter === m.chapter && t.route === m.route)!, o), o).filter((x) => !x.blocker && x.city !== (missionOrder(o, m)?.city ?? at(v, m).city)));
+        return c ? beginIn(o, v, m!, c.city) : o;
+      };
+      const acts: ((o: Order[]) => Order[])[] = [
+        (o) => begin(o, own.filter((m) => m.status === 'available' || m.status === 'active')),
+        (o) => begin(o, own.filter((m) => tree.some((t) => t.great_deed !== undefined && t.chapter === m.chapter && t.route === m.route))),
+        (o) => { const m = any(own.filter((x) => x.status === 'active')); return m ? stopIn(o, v, m) : o; },
+        (o) => { const m = any(own.filter((x) => missionOrder(o, x))); return m ? withoutMission(o, v, m) : o; },
+        (o) => { const c = any(mine.filter((x) => landmark(v, x.id, o))), item = c && landmark(v, c.id, o)!.item; return item ? build(o, v, c.id, item) : o; },
+        (o) => { const c = any(mine.filter((x) => landmark(v, x.id, o)?.buy_cost)), item = c && landmark(v, c.id, o)!.item; return item ? toggleBuy(o, c.id, item) : o; },
+        (o) => { const c = any(mine)!, w = any(cityAfterMission(v, c, o).detail!.options.filter((x) => x.item.kind === 'Wonder' && !isDeedBuild(x.item))); return w ? build(o, v, c.id, w.item) : o; },
+        (o) => { const row = goalRow(v, o); return row && 'dialog' in row && row.dialog && !row.why ? goalDialogOrder(missionsLaid(v, o), row.dialog, null)?.edit(o) ?? o : o; },
+        (o) => append(o, any(mine)!.id),
+        (o) => { const c = any(mine)!, q = queueOf(v, c.id, o), i = roll(q.length); return edit(o, v, c.id, q.filter((_, j) => j !== i)); },
+        (o) => (o.length ? withoutOrderAt(o, v, roll(o.length)) : o),
+      ];
+      let orders: Order[] = [];
+      for (let step = 0; step < 14; step++) {
+        const i = roll(acts.length), next = acts[i]!(orders), errors = client.validate(0, next);
+        // A choice the engine refuses is not the walk's subject, except where the app alone made the orders.
+        if (errors.length) { expect({ act: i, errors }).not.toMatchObject({ act: 2 }); expect(i).not.toBe(3); continue; }
+        orders = next;
+        const working = orders;
+        for (const m of own.filter((x) => x.status === 'active' && missionOrder(working, x)?.city !== null)) {
+          const stopped = stopIn(working, v, m);
+          stops += 1;
+          expect(withoutMission(stopped, v, m)).toEqual(working);
+          expect(withoutMission(reload(stopped), v, m)).toEqual(working);
+          // Edits made while it is stopped end where they do without the stop.
+          for (const c of mine) {
+            if (queueOf(v, c.id, working).some((x) => x.kind === 'Project')) continue;
+            const late = withoutMission(append(reload(stopped), c.id), v, m), plain = append(working, c.id);
+            if (!client.validate(0, plain).length) expect(client.validate(0, late)).toEqual([]);
+            for (const x of mine) expect(queueOf(v, x.id, late)).toEqual(queueOf(v, x.id, plain));
+            expect(late.filter((o) => o.type !== 'SetProductionQueue').map((o) => JSON.stringify(o)).sort()).toEqual(plain.filter((o) => o.type !== 'SetProductionQueue').map((o) => JSON.stringify(o)).sort());
+          }
+        }
+        // A mission begun or moved, then taken back, leaves no trace either.
+        for (const m of own.filter((x) => !missionOrder(working, x))) {
+          const begun = begin(working, [m]);
+          if (begun !== working) expect(withoutMission(reload(begun), v, m)).toEqual(working);
+        }
+        if (landmarkOrdered(v, orders)) landmarks += 1;
+      }
+      const again = own.filter((m) => m.status === 'active' && missionOrder(orders, m)?.city !== null).reduce((o, m) => withoutMission(reload(stopIn(o, v, m)), v, m), orders);
+      client.endTurn({ 0: orders });
+      twin.endTurn({ 0: again });
+      const [x, y] = [client.view(0), twin.view(0)];
+      for (const c of x.cities.filter((z) => z.owner === 0 && z.detail)) expect(standingOf(y, c.id)).toEqual(standingOf(x, c.id));
+      expect(y.missions).toEqual(x.missions);
+    }
+    expect(stops).toBeGreaterThan(10);
+    if (faction === 'Mongols') expect(landmarks).toBeGreaterThan(0);
+  }, 60_000);
+
+  it('a laid view read without the orders is the turn’s own again (#5028)', () => {
+    const { v, begun, host } = yam(), laid = missionsLaid(v, begun);
+    expect(missionsLaid(laid, [])).toBe(v);
+    expect(standingView(laid)).toBe(v);
+    expect(landmark(laid, host, [])).toBeUndefined();
+  });
+
+  it('Rome’s Colonia Victrix opens and closes with its mission (#5028)', () => {
+    const { client, text } = deedGame('Rome'), v = client.view(0), id = at(v, text).cities!.find((c) => !c.blocker)!.city, begun = beginIn([], v, text, id);
+    expect(coloniaView(v, [])).toBe(v);
+    expect(v.actions?.colonia ?? null).toBeNull();
+    expect(coloniaView(v, begun).actions?.colonia).toBeTruthy();
+    // The Settle lens asks the engine which sites count, for a veteran who can found it.
+    const veteran = { ...v.units.find((u) => u.owner === 0 && u.military)!, kind: 'Spearman' as const, level: 3, hp: 100 };
+    const scored = (x: PlayerView) => settlementScores({ ...x, units: [...x.units.filter((u) => u.id !== veteran.id), veteran] }, veteran, []).some((s) => s.colonia);
+    expect([scored(coloniaView(v, [])), scored(coloniaView(v, begun))]).toEqual([false, true]);
+    client.endTurn({ 0: begun });
+    const after = client.view(0);
+    expect(after.actions?.colonia).toBeTruthy();
+    expect(coloniaView(after, []).actions?.colonia).toBeTruthy();
+    expect(coloniaView(after, stopIn([], after, text)).actions?.colonia).toBeNull();
+  });
+
   it('stopping or moving Egypt’s mission ends the Royal Tomb’s work in every forecast (#5028)', () => {
     const { client, text } = deedGame('Egypt'), v = client.view(0), [id, next] = at(v, text).cities!.filter((c) => !c.blocker).map((c) => c.city), begun = beginIn([], v, text, id!);
     client.endTurn({ 0: goalDialogOrder(missionsLaid(v, begun), 'Tomb', null)!.edit(begun) });
     const after = client.view(0), stopped = stopIn([], after, text), city = after.cities.find((c) => c.id === id)!;
     expect(tombOnAfterOrders(after, [])).toBe(true);
     expect(tombOnAfterOrders(after, stopped)).toBe(false);
+    // The count beside the treasury, on the tile, the banner and the race row goes with it.
+    const now = missionsLaid(after, stopped);
+    expect([tombReadout(after), tombReadout(now)]).toEqual([expect.objectContaining({ title: 'Royal Tomb · 1 of 15 turns' }), null]);
+    expect([tombSiteAt(after, after.tomb_sites![0]!.city), tombSiteAt(now, after.tomb_sites![0]!.city)]).toEqual([expect.anything(), undefined]);
+    expect([after, now].map((x) => tombStatus(x.players[0]!)?.working ?? false)).toEqual([true, false]);
     // A pause ordered by hand gives the engine's own numbers (tombForecast.test.ts): a stop frees the city just the same.
     const paused: Order[] = [{ type: 'Action', action: { action: 'Tomb', build: false } }];
     expect(cityAfterOrders(after, city, stopped).detail!.yields).toEqual(cityAfterOrders(after, city, paused).detail!.yields);

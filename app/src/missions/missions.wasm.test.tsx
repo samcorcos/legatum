@@ -309,7 +309,7 @@ describe('the model', () => {
       expect(line(begun, v)).toEqual([warrior, granary, warrior]);
       expect(line(withoutMission(begun, v, one), v)).toEqual([granary, warrior, warrior]);
       const edited = setProductionQueue(begun, home, [...line(begun, v), walls], [granary]);
-      expect(line(withoutMission(edited, v, one), v)).toEqual([warrior, granary, warrior, walls]);
+      expect(line(withoutMission(edited, v, one), v)).toEqual([granary, warrior, warrior, walls]);
       // The item only the mission wanted goes with it.
       const plain = beginIn([], v, one, home), more = setProductionQueue(plain, home, [...line(plain, v), walls], [granary]);
       expect(line(withoutMission(more, v, one), v)).toEqual([granary, walls]);
@@ -327,7 +327,7 @@ describe('the model', () => {
       expect(line(begun, v)).toEqual([warrior, granary]);
       expect(withoutMission(saved(begun), v, one)).toEqual(mine);
       const edited = setProductionQueue(saved(begun), home, [...line(begun, v), walls], [granary]);
-      expect(line(withoutMission(saved(edited), v, one), v)).toEqual([warrior, granary, walls]);
+      expect(line(withoutMission(saved(edited), v, one), v)).toEqual([granary, warrior, walls]);
       expect(withoutMission(saved(edited), v, one)).toHaveLength(1);
       // Stopping one, with a queue ordered this turn, and beginning another in its place.
       const cities = [{ city: home, deeds: [deed(0, 2)], next: walls }];

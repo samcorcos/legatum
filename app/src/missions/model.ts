@@ -109,7 +109,7 @@ const makesLandmark = (o: Order): boolean => o.type === 'SetProductionQueue' ? o
  */
 export function missionsLaid(view: PlayerView, orders: readonly Order[]): PlayerView {
   const { missions } = standingView(view);
-  if (!missions || !orders.some((o) => o.type === 'PursueMission' || makesLandmark(o))) return view;
+  if (!missions || !orders.some((o) => o.type === 'PursueMission' || makesLandmark(o))) return standingView(view);
   const known = laidViews.get(view);
   if (known?.orders === orders) return known.laid;
   view = standingView(view);
@@ -122,7 +122,9 @@ export function missionsLaid(view: PlayerView, orders: readonly Order[]): Player
     next.actions = { ...next.actions, tomb: { ...next.actions.tomb, working: false, turns: 0 } };
     next.faction_goal = null;
     next.tomb_sites = view.tomb_sites?.filter((t) => t.of !== view.me);
+    next.players = view.players.map((p) => (p.id === view.me ? { ...p, tomb_work: false, tomb_turns: 0 } : p));
   }
+  if (next.actions?.colonia && !greatDeedOpen(next)) next.actions = { ...next.actions, colonia: null };
   next.cities = view.cities.map((c) => layCity(view, next, c, orders));
   laidViews.set(view, { orders, laid: next });
   laidViews.set(next, { orders, laid: next });

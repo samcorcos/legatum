@@ -2,7 +2,7 @@
 // with the mission's item first and the old build next, which is what the engine does itself when the mission begins
 // (core `missions/auto.rs::take_up`). Given as orders, every screen that reads a city's production agrees from the click.
 import { isDeedBuild, isGreatWork, sameItem } from '../data';
-import { effectiveProduction, isProductionOrder, isPurchase, productionQueue, removeOrderAt, sameQueue as same, setProductionQueue, withoutLandmarkOrders } from '../orders';
+import { effectiveProduction, isProductionOrder, isPurchase, pendingUnitOrder, productionQueue, removeOrderAt, sameQueue as same, setProductionQueue, withoutLandmarkOrders } from '../orders';
 import { playerQueue } from '../provinces';
 import type { CityId, Order, PlayerView, ProductionItem } from '../types';
 import { missionText } from './catalog';
@@ -61,6 +61,35 @@ function give(orders: Order[], view: PlayerView, order: PursueMission): Order[] 
 }
 
 const deedOpen = (orders: Order[], view: PlayerView): boolean => greatDeedOpen(missionsLaid(view, orders));
+/** What is in `a` and not in `b`, with its place in `a`. Each copy counts. */
+function less(a: Queue, b: Queue): { item: ProductionItem; at: number }[] {
+  const rest = [...b];
+  return a.flatMap((item, at) => { const i = rest.findIndex((x) => sameItem(x, item)); if (i < 0) return [{ item, at }]; rest.splice(i, 1); return []; });
+}
+/** A queue the player has edited since an order changed it `from` one `to` another, without that order's change: what it
+ * took out and moved is back in its place, and the edit stays. A project would hold up the edit, so it stays out. */
+function withoutChange(now: Queue, from: Queue, to: Queue): ProductionItem[] {
+  const without = (queue: Queue, gone: Queue) => { const rest = [...gone]; return queue.filter((x) => { const i = rest.findIndex((y) => sameItem(x, y)); if (i >= 0) rest.splice(i, 1); return i < 0; }); };
+  const added = less(now, to), dropped = less(to, now).map((x) => x.item), lost = less(from, to);
+  const projects = lost.flatMap(({ item }) => (item.kind === 'Project' ? [item] : []));
+  let out: ProductionItem[];
+  if (same(without(now, added.map((x) => x.item)), without(to, dropped))) {
+    // Builds added or taken out: the same edit on the queue as it was. One put first stands behind what comes back first.
+    out = without(without(from, projects), dropped);
+    const first = lost.filter((x, i) => x.at === i && x.item.kind !== 'Project').length;
+    for (const { item, at } of added) {
+      const atEnd = added.filter((x) => x.at >= at).length === now.length - at, before = now.slice(0, at).findLast((x) => out.some((y) => sameItem(x, y)));
+      out.splice(atEnd && at > 0 ? out.length : before ? out.findLastIndex((x) => sameItem(x, before)) + 1 : first, 0, item);
+    }
+  } else {
+    // Put in another order by hand: that order stands.
+    out = without(now, less(to, from).map((x) => x.item));
+    for (const { item, at } of lost) if (item.kind !== 'Project') out.splice(at, 0, item);
+  }
+  // The engine takes 50, or as many as the city began with: the newest edits give way.
+  return out.slice(0, Math.max(50, from.length));
+}
+
 /** The great deed's own orders go with its mission: its action, and its landmark in any city, which gives way to what it replaced. */
 function dropDeed(orders: Order[], view: PlayerView): Order[] {
   let out = orders.filter((o) => !(o.type === 'Action' && o.action.action !== 'ChooseFreeTechs') && !(o.type === 'BuyItem' && isDeedBuild(o.item)));
@@ -87,24 +116,23 @@ export function withoutMission(orders: Order[], view: PlayerView, slot: Slot): O
 function takeBack(orders: Order[], view: PlayerView, slot: Slot): Order[] {
   const order = missionOrder(orders, slot);
   if (!order) return orders;
-  // A stop taken back gives every city its landmark again.
-  if (stopsDeed(view, order)) orders = orders.filter((o) => !isMissionRelease(orders, view, o));
   let out = orders.filter((o) => o !== order);
   // A mission begun in the room this one had made goes too, and first: its queue was made from this one's.
-  const left = underWay(view, out), mine = left.find((m) => sameSlot(m, slot));
+  const moved = order.undo && missionOrder(order.undo, slot), left = underWay(view, moved ? [...out, moved] : out), mine = left.find((m) => sameSlot(m, slot));
   const clash = mine && (left.find((m) => !sameSlot(m, slot) && m.city === mine.city)
     ?? (left.length > MAX_UNDER_WAY ? out.findLast((o): o is PursueMission => o.type === 'PursueMission' && o.city !== null) : undefined));
-  if (clash) return takeBack(takeBack(orders, view, clash), view, slot);
+  if (clash && missionOrder(orders, clash)) return takeBack(takeBack(orders, view, clash), view, slot);
+  // The city it had been moved to has its own mission again: back to where the turn found it.
+  if (order.city === null) return clash ? takeBack(resume(orders, view, order), view, slot) : resume(orders, view, order);
   const at = orders.indexOf(order);
-  for (const { city, next, to } of changesOf(view, order)) {
+  for (const { city, to } of changesOf(view, order)) {
     const before = production(view, orders.slice(0, at), city), now = production(view, orders, city);
     if (!orders.some((o, i) => i > at && isProductionOrder(o, city))) continue;
     out = out.filter((o) => !isProductionOrder(o, city) || orders.indexOf(o) < at);
     if (same(now.queue, to(before.queue))) continue;
-    // Edited since: the player's edit stays, less the item only the mission wanted.
-    const extra = next && !before.queue.some((x) => sameItem(x, next)) ? now.queue.findIndex((x) => sameItem(x, next)) : -1;
+    // Edited since: the player's edit stays, less the item only the mission wanted, and a wonder a move took out is back.
     const dropWonder = city === order.city && asksWonder(view, order);
-    const back = now.queue.filter((x, i) => i !== extra && !(dropWonder && x.kind === 'Wonder' && isGreatWork(x.building)));
+    const back = withoutChange(now.queue, before.queue, to(before.queue)).filter((x) => !(dropWonder && x.kind === 'Wonder' && isGreatWork(x.building)));
     if (same(back, now.standing)) { out = out.filter((o) => !isProductionOrder(o, city)); continue; }
     // A landmark that stays brings along what it replaced.
     const under = back.some(isDeedBuild) && !now.standing.some(isDeedBuild) && withoutLandmarkOrders(setProductionQueue(orders, city, back, now.standing), city, now.standing).findLast((o) => isProductionOrder(o, city));
@@ -114,9 +142,44 @@ function takeBack(orders: Order[], view: PlayerView, slot: Slot): Order[] {
   return out;
 }
 
+const text = (o: Order | Order[]) => JSON.stringify(o);
+const ordersOf = (orders: Order[], city: CityId) => orders.filter((o) => isProductionOrder(o, city) || isPurchase(o, city));
+/**
+ * "Keep going": the orders the stop was given over, with every edit made since. Stopping them again says what the stop
+ * changed, so only that is undone: a city left alone since has its own orders back, and an edited one gets back what the
+ * stop took out of its queue. A stop that came back from an online host has lost `undo`, and only what the turn began with returns.
+ */
+function resume(orders: Order[], view: PlayerView, stop: PursueMission): Order[] {
+  const before = stop.undo ?? [], stopped = stopOver(before, view, stop);
+  if (text(orders) === text(stopped)) return before;
+  const changed = view.cities.flatMap((c) => (text(ordersOf(before, c.id)) !== text(ordersOf(stopped, c.id)) ? [c.id] : []));
+  const edited = changed.filter((c) => text(ordersOf(orders, c)) !== text(ordersOf(stopped, c)));
+  const inOneOf = (cities: CityId[], o: Order) => cities.some((c) => isProductionOrder(o, c) || isPurchase(o, c));
+  const alone = changed.filter((c) => !edited.includes(c)), kept = new Set(stopped.map(text));
+  let out = orders.filter((o) => o !== stop && !inOneOf(alone, o));
+  before.forEach((o, i) => {
+    if (inOneOf(edited, o) || (!inOneOf(alone, o) && kept.has(text(o)))) return;
+    // A veteran ordered elsewhere since does not retire.
+    if (o.type === 'Action' && 'unit' in o.action && pendingUnitOrder(out, o.action.unit)) return;
+    const after = before.slice(0, i).findLast((x) => out.some((y) => text(x) === text(y)));
+    out.splice(after ? out.findLastIndex((y) => text(y) === text(after)) + 1 : 0, 0, o);
+  });
+  for (const city of edited) {
+    const { standing, queue } = production(view, orders, city);
+    const back = withoutChange(queue, production(view, before, city).queue, production(view, stopped, city).queue);
+    if (!same(back, queue)) out = setProductionQueue(out, city, back, standing);
+    const buy = before.find((o) => o.type === 'BuyItem' && o.city === city && isDeedBuild(o.item));
+    if (buy && !out.some((o) => isPurchase(o, city))) out = [...out, buy];
+  }
+  return out;
+}
+
 /** Begin a mission in a city, or move it there: the city turns to it at once. */
 export function beginIn(orders: Order[], view: PlayerView, slot: Slot, city: CityId): Order[] {
-  const v = viewOf(view, view.me, slot), clean = takeBack(orders, view, slot);
+  const v = viewOf(view, view.me, slot);
+  let clean = orders;
+  // A stop given over a move goes back to the move, which goes too.
+  while (missionOrder(clean, slot)) clean = takeBack(clean, view, slot);
   // Back to the city it is already in: taking the order back is all it needs.
   if (v?.status === 'active' && v.city === city) return closeDeed(clean, view);
   return closeDeed(give(clean, view, { type: 'PursueMission', chapter: slot.chapter, route: slot.route, city }), view);
@@ -125,8 +188,10 @@ export function beginIn(orders: Order[], view: PlayerView, slot: Slot, city: Cit
 /** Stop a mission under way. Its city keeps an ordinary build, but not a project or wonder it only makes for the mission. */
 export function stopIn(orders: Order[], view: PlayerView, slot: Slot): Order[] {
   if (viewOf(view, view.me, slot)?.status !== 'active') return withoutMission(orders, view, slot);
-  return closeDeed(give(takeBack(orders, view, slot), view, { type: 'PursueMission', chapter: slot.chapter, route: slot.route, city: null }), view);
+  return missionOrder(orders, slot)?.city === null ? orders : stopOver(orders, view, slot);
 }
+const stopOver = (orders: Order[], view: PlayerView, slot: Slot): Order[] =>
+  closeDeed(give(takeBack(orders, view, slot), view, { type: 'PursueMission', chapter: slot.chapter, route: slot.route, city: null, ...(orders.length > 0 && { undo: orders }) }), view);
 
 /** Whether this order stops the great deed's mission, which ends its landmark in every city. */
 const stopsDeed = (view: PlayerView, o: PursueMission): boolean => o.city === null && textOf(view, o)?.great_deed !== undefined && viewOf(view, view.me, o)?.status === 'active';

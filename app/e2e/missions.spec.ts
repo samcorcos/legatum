@@ -386,7 +386,14 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     });
     await expect(station).toContainText(`is already being built in ${ordered}.`);
     await expect(page.locator('.city-panel [data-landmark]')).toHaveCount(0);
-    await station.scrollIntoViewIfNeeded();
+    // The reason stands where the Station was offered, clear of the panel's own header.
+    const reason = station.getByText(`is already being built in ${ordered}.`);
+    await reason.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    await expect.poll(() => reason.evaluate((el) => {
+      const r = el.getBoundingClientRect(), panel = el.closest('.city-panel')!.getBoundingClientRect();
+      const seen = [[r.left + 4, r.top + 2], [r.left + r.width / 2, r.top + r.height / 2], [r.left + 4, r.bottom - 2]].every(([x, y]) => { const at = document.elementFromPoint(x!, y!); return !!at && (at === el || el.contains(at)); });
+      return seen && r.top >= panel.top && r.bottom <= panel.bottom;
+    })).toBe(true);
     await shot(page, 'station-elsewhere');
   });
   test('the Royal Tomb', async ({ page }) => {

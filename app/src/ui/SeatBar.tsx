@@ -1,4 +1,5 @@
 import { demandName, lastCitiesOccupied, lastCityWarning } from '../limitedWars';
+import { missionsLaid } from '../missions/model';
 import { isMissionRelease, withoutOrderAt } from '../missions/plan';
 import { isPaused } from '../pause';
 import { keepTurns } from '../format';
@@ -116,7 +117,7 @@ export function TurnMore({ view, open, heading = true, skipEmpty = false, showOr
       {myErrors.length > 0 && <span className="err-count">{myErrors.length} issue{myErrors.length > 1 ? 's' : ''}</span>}
     </button>
     <div id="pending-orders" className="orders-list" hidden={!showOrders}>
-      <OrderListBoundary><PendingOrderList orders={seatOrders} errors={seatErrors} automated={automated} view={withLocalDiplomacy(view, humans, orders, errors)}
+      <OrderListBoundary><PendingOrderList orders={seatOrders} errors={seatErrors} automated={automated} view={missionsLaid(withLocalDiplomacy(view, humans, orders, errors), seatOrders)}
         busy={busy} eliminated={false} editOrders={editOrders} /></OrderListBoundary>
     </div>
   </div>}

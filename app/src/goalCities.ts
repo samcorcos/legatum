@@ -175,6 +175,12 @@ export function coloniaFounder(view: PlayerView, orders: readonly Order[]): Unit
   return free.find((u) => atFullHealth(view, u)) ?? free[0] ?? null;
 }
 
+/** The view to read the Colonia Victrix from: its mission begun or stopped this turn opens or closes it. The turn's own view while nothing changes, for that one has the running engine behind it. */
+export function coloniaView(view: PlayerView, orders: readonly Order[]): PlayerView {
+  const laid = missionsLaid(view, orders);
+  return !laid.actions?.colonia === !view.actions?.colonia ? view : laid;
+}
+
 /** Whether this unit of yours founds the Colonia Victrix on a site that counts (a melee veteran at the level, while none stands). */
 export function isColoniaFounder(view: Pick<PlayerView, 'actions'>, unit: UnitId): boolean {
   return !!view.actions?.colonia?.founders.includes(unit);
