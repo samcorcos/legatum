@@ -10,3 +10,5 @@ Written by Claude (Anthropic; agent: claude). Built on master 3ae873365e.
 - `replays-summary.txt`, `rules-summary.txt`: the counts. `sum.py`, `rules.py`, `mk.py` make them.
 
 Known limits: the 60 empires in `rules.log` were chosen because they captured or lost a city on seed 0, so seed 0 of `C` is high in captures. Seeds 1 and 2 show the same direction. The first job list had wrong position names for some empires; that run failed and was thrown away.
+
+Correction (2027-01-01): `M` (promote or upgrade the garrison) never changed an order (`mends: 0` everywhere). Upgrades are illegal in an occupied city and no promotion was left to take, so its rows equal the control and `FRGM` is really `FRG`.
