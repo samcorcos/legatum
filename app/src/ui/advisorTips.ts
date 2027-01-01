@@ -10,7 +10,7 @@ import { siteBlocker } from '../settlement';
 import { attacksInMelee, availableToPlayer, BUILDING_KINDS, UNIT_KINDS, buildingStatsFor, builtInSiege, isNoGoldPlayer, itemKey, itemName, sameItem, techName, UNIT_STATS, unitClass, wallLevelLabel } from '../data';
 import { siegeTier } from '../combat';
 import { airState, airUpgrades, guardRange } from '../airWing';
-import { cityFireIsLethal, upgradeSaves } from '../cityFire';
+import { cityFireView, cityFireIsLethal, upgradeSaves } from '../cityFire';
 import { LOW_DEPOSIT_TURNS, STRATEGIC_RESOURCES, itemCosts, withArticle, withThe } from '../resources';
 import { SMALL_COST, amountOf, freeStock, materialShortage } from '../stockpile';
 import { siegeBlocker, upgradeCheck, upgradePrice } from './UnitImprovements';
@@ -221,7 +221,7 @@ function healTip(v: PlayerView, touch: boolean, selection: { kind: string; id: n
     && !isExploring(u, [...orders])
     && enemies.some((enemy) => distance(u.pos, enemy.pos) <= 3)
     // City fire destroys it this turn whatever it does: no Heal to point at (the card offers none).
-    && !cityFireIsLethal(v, u)).sort((a, b) => a.hp - b.hp || a.id - b.id)[0];
+    && !cityFireIsLethal(cityFireView(v, orders), u)).sort((a, b) => a.hp - b.hp || a.id - b.id)[0];
   if (!unit) return null;
   const name = itemName({ kind: 'Unit', unit: unit.kind }, v.players.find((p) => p.id === v.me)?.faction);
   const city = nearest(ownCities(v), unit.pos);
@@ -382,7 +382,7 @@ function siegeTip(v: PlayerView, touch: boolean, selection: { kind: string; id: 
   const spend = pendingSpend(v, [...orders], []);
   const ready = byDistance.find((u) => {
     const { gold, stock } = spend.available({ type: 'UpgradeSiege', unit: u.id });
-    return u.siege_offer && !siegeBlocker(u, v, gold, stock) && !cityFireIsLethal(v, u);
+    return u.siege_offer && !siegeBlocker(u, v, gold, stock) && !cityFireIsLethal(cityFireView(v, orders), u);
   });
   if (ready) {
     const name = itemName({ kind: 'Unit', unit: ready.kind }, faction);
@@ -398,7 +398,7 @@ function siegeTip(v: PlayerView, touch: boolean, selection: { kind: string; id: 
     return siegeBlocker(u, v, gold, stock) ?? '';
   });
   // A unit that city fire destroys this turn never makes the trip.
-  const outside = byDistance.find((u) => u.siege_offer?.blocker?.includes('territory') && !cityFireIsLethal(v, u));
+  const outside = byDistance.find((u) => u.siege_offer?.blocker?.includes('territory') && !cityFireIsLethal(cityFireView(v, orders), u));
   // A unit outside your borders is told about the territory first (core `rules/siege.rs`), so its blocker never
   // names the material. Walking it home is no use without enough, so that is checked here as well.
   const material = siegeCosts(v)[0]?.kind;
@@ -490,7 +490,7 @@ export function supportMove(v: PlayerView, plan: readonly Order[] | null, orders
     const city = unit && v.cities.find((c) => c.owner === v.me && hexEq(c.pos, o.to) && c.occupation_lock == null);
     if (!unit || !city || hexEq(unit.pos, city.pos) || !garrisoned(v, city, unit.id)) continue;
     // Walled-city fire that destroys the unit before anyone moves: it never arrives to support (#1647).
-    if (cityFireIsLethal(v, unit)) continue;
+    if (cityFireIsLethal(cityFireView(v, orders), unit)) continue;
     const enemies = strikers(v, city);
     if (!enemies.length) continue;
     // Already ordered: nothing to teach this turn.
@@ -676,7 +676,7 @@ function upgradeTip(v: PlayerView, touch: boolean, selection: { kind: string; id
     const check = upgradeCheck(unit, v, gold, stock);
     const liveTarget = check && !check.blocker && check.cost != null ? check.to : null;
     // A doomed unit's card offers no Upgrade (#1632), unless the upgrade itself saves it.
-    if (cityFireIsLethal(v, unit) && !upgradeSaves(v, unit, liveTarget)) continue;
+    if (cityFireIsLethal(cityFireView(v, orders), unit) && !upgradeSaves(cityFireView(v, orders), unit, liveTarget)) continue;
     if (!check || check.blocker || check.cost == null) continue;
     const name = itemName({ kind: 'Unit', unit: unit.kind }, faction), to = itemName({ kind: 'Unit', unit: check.to }, faction);
     const priceText = upgradePrice(v, check);
