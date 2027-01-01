@@ -984,37 +984,85 @@ it('warmMapSurface waits for the film, pre-compiles explicit-layout startup shad
   resetMapSurfaceWarmForTest();
 });
 
-it('a map that starts while the title gets its shaders ready takes that work over, and says when it takes long', async () => {
-  const { load: renderer, open } = activation();
-  const canvas = { width: 1440, height: 900 } as HTMLCanvasElement;
-  resetMapSurfaceWarmForTest();
+/** A graphics chip whose shaders are ready once the test says so. */
+function slowChip() {
   const building: (() => void)[] = [];
-  const createRenderPipelineAsync = vi.fn(() => new Promise((done) => building.push(() => done({}))));
+  const createRenderPipelineAsync = vi.fn((_: { vertex: { entryPoint: string } }) => new Promise((done) => building.push(() => done({}))));
   const requestDevice = vi.fn(async () => ({
     createBindGroupLayout: vi.fn(), createPipelineLayout: vi.fn(), createShaderModule: vi.fn(), createRenderPipelineAsync,
     pushErrorScope: vi.fn(), popErrorScope: vi.fn(async () => null), destroy: vi.fn(),
   }));
   vi.stubGlobal('navigator', { gpu: { requestAdapter: vi.fn(async () => ({ requestDevice })) } });
+  const growing = () => createRenderPipelineAsync.mock.calls.filter(([d]) => d.vertex.entryPoint.startsWith('growing')).length;
+  return { createRenderPipelineAsync, growing, finish: () => building.splice(0).forEach((done) => done()) };
+}
+
+it.each(['low', 'high'] as const)('a High map that starts while the title gets its %s shaders ready takes that work over, and says when it takes long', async (quality) => {
+  const { load: renderer, open } = activation();
+  const canvas = { width: 1440, height: 900 } as HTMLCanvasElement;
+  resetMapSurfaceWarmForTest();
+  const { createRenderPipelineAsync, growing, finish } = slowChip();
   const load = async () => ({ ...await renderer(), shader_sources: () => ['', '', '', '', ''] });
-  const title = new AbortController(), shared = { load: load as never, wasm: './assets/legatum_map_bg-1.wasm' };
-  const warming = warmMapSurface(title.signal, { idleMs: 0, waitFilm: async () => true, quality: 'low', runtime: shared });
+  const runtime = { load: load as never, wasm: './assets/legatum_map_bg-1.wasm' };
+  const warming = warmMapSurface(undefined, { idleMs: 0, waitFilm: async () => true, quality, runtime });
   await vi.waitFor(() => expect(createRenderPipelineAsync).toHaveBeenCalledTimes(20));
-  title.abort();
   vi.useFakeTimers();
   const slow = vi.fn();
-  const starting = createMapSurface(canvas, vi.fn(), new AbortController().signal, { runtime: shared, slow });
+  const starting = createMapSurface(canvas, vi.fn(), new AbortController().signal, { runtime, slow });
   await vi.advanceTimersByTimeAsync(2900);
   expect(slow).not.toHaveBeenCalled();
   await vi.advanceTimersByTimeAsync(200);
   expect(slow).toHaveBeenCalledOnce();
   expect(open).not.toHaveBeenCalled();
   vi.useRealTimers();
-  building.forEach((done) => done());
+  finish();
   await warming;
   (await starting).dispose();
-  expect(requestDevice).toHaveBeenCalledOnce();
-  expect(createRenderPipelineAsync).toHaveBeenCalledTimes(20);
+  expect([createRenderPipelineAsync.mock.calls.length, growing()]).toEqual([25, 5]);
+  finish();
   resetMapSurfaceWarmForTest();
+});
+
+it('a High map after a Low warm-up builds only the shaders still missing, and does not wait for them', async () => {
+  const { load: renderer } = activation();
+  resetMapSurfaceWarmForTest();
+  const { createRenderPipelineAsync, growing, finish } = slowChip();
+  const load = async () => ({ ...await renderer(), shader_sources: () => ['', '', '', '', ''] });
+  const runtime = { load: load as never, wasm: './assets/legatum_map_bg-1.wasm' };
+  const warming = warmMapSurface(undefined, { idleMs: 0, waitFilm: async () => true, quality: 'low', runtime });
+  await vi.waitFor(() => expect(createRenderPipelineAsync).toHaveBeenCalledTimes(20));
+  finish();
+  await warming;
+  expect(growing()).toBe(0);
+  for (let map = 0; map < 2; map++) {
+    (await createMapSurface({ width: 1440, height: 900 } as HTMLCanvasElement, vi.fn(), new AbortController().signal, { runtime })).dispose();
+    await vi.waitFor(() => expect(growing()).toBe(5));
+  }
+  expect(createRenderPipelineAsync).toHaveBeenCalledTimes(25);
+  finish();
+  resetMapSurfaceWarmForTest();
+});
+
+it.each(['the module', 'the renderer'])('a warm-up called off while %s loads builds nothing', async (part) => {
+  const { load: renderer, init } = activation();
+  resetMapSurfaceWarmForTest();
+  const { createRenderPipelineAsync } = slowChip();
+  let arrive!: () => void;
+  const late = new Promise<void>((done) => { arrive = done; });
+  if (part === 'the renderer') init.mockImplementation(() => late);
+  const load = vi.fn(async () => {
+    if (part === 'the module') await late;
+    return { ...await renderer(), shader_sources: () => ['', '', '', '', ''] };
+  });
+  const left = new AbortController();
+  const warming = warmMapSurface(left.signal, { idleMs: 0, waitFilm: async () => true, runtime: { load: load as never, wasm: './assets/legatum_map_bg-1.wasm' } });
+  await vi.waitFor(() => expect(part === 'the module' ? load : init).toHaveBeenCalled());
+  left.abort();
+  arrive();
+  await warming;
+  expect(init).toHaveBeenCalledTimes(part === 'the module' ? 0 : 1);
+  if (part === 'the renderer') expect(init.mock.calls[0]![0].module_or_path.signal.aborted).toBe(true);
+  expect(createRenderPipelineAsync).not.toHaveBeenCalled();
 });
 
 it('asks for optional packs at the new quality without resizing or sending the seat again', async () => {

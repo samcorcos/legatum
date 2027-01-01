@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { warmMapSurface } from '../map/mapSurface';
 import { useMapDisplay } from '../platform/mapDisplay';
+import { useGame } from '../store';
 import { useMapWarmUp } from './mapWarmUp';
 
 vi.mock('../map/mapSurface', () => ({ warmMapSurface: vi.fn(async () => {}) }));
@@ -20,6 +21,7 @@ beforeEach(() => {
   idle = undefined;
   window.requestIdleCallback = (run) => { idle = run as () => void; return 1; };
   useMapDisplay.setState({ enabled: true });
+  useGame.setState(useGame.getInitialState(), true);
   root = createRoot(document.createElement('div'));
 });
 afterEach(() => {
@@ -47,8 +49,34 @@ it('does nothing once the player has left, without a saved game, or on the 2D ma
   show(false);
   idle!();
   await pass(5000);
-  useMapDisplay.setState({ enabled: false });
   show(true);
-  await pass(5000);
+  await pass(3100);
+  useMapDisplay.setState({ enabled: false });
+  idle!();
+  await pass(0);
   expect(warmMapSurface).not.toHaveBeenCalled();
+});
+
+it('does nothing where the browser asks pages to save data', async () => {
+  vi.stubGlobal('navigator', Object.create(navigator, { connection: { value: { saveData: true } } }));
+  show(true);
+  await pass(3100);
+  idle!();
+  await pass(0);
+  expect(warmMapSurface).not.toHaveBeenCalled();
+});
+
+it.each([
+  ['a saved game opens', { views: [] }, false],
+  ['a game opens on its film', { views: [], introSeats: [0] }, true],
+  ['the player goes to the setup screen', { views: null }, true],
+])('once begun, when %s', async (_, state, calledOff) => {
+  show(true);
+  await pass(3100);
+  idle!();
+  await pass(0);
+  const signal = vi.mocked(warmMapSurface).mock.lastCall![0]!;
+  useGame.setState(state);
+  act(() => root.render(null));
+  expect(signal.aborted).toBe(calledOff);
 });
