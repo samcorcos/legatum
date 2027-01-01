@@ -16,7 +16,8 @@
 .empire-panel > .ep-report { position: absolute; left: 8px; bottom: 12px; width: 80px; min-height: 44px; padding: 4px 2px 4px 8px; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: 3px; text-align: left; white-space: normal; font-size: 11px; line-height: 1.2; }
 .ep-report .last-turn-counts { gap: 3px; letter-spacing: 0; }
 .ep-report .last-turn-label { flex-basis: 100%; }
-.ep-report .kbd { margin: 0; }
+/* Beside "Turn", so the counts have their line to themselves and nothing nears the turn button. */
+.ep-report .kbd { position: absolute; top: 2px; left: 47px; margin: 0; }
 .ep-report .last-turn-of { display: none; }
 .ep-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 8px 16px 10px; border-bottom: 1px solid var(--rule); font-size: 13px; }
 .ep-body > section + section { margin-top: 12px; }
