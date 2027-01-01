@@ -7,9 +7,9 @@ import type { Page } from '@playwright/test';
 import { test, expect } from '../fixtures';
 import { openGame } from '../autosave';
 import { endPlanning } from '../turnActions';
-import { fromOffset, toOffset } from '../../src/hex';
+import { fromOffset, hexEq, toOffset } from '../../src/hex';
 import { coreFixture } from '../../src/test/coreFixture';
-import { refreshVision } from '../../src/test/fixtureEngine';
+import { refreshVision, spawnUnit } from '../../src/test/fixtureEngine';
 import { siegeFixture } from '../../src/test/siegeFixture';
 import { SIZES, loadFixture, shot, type GameWindow, type Size } from './helpers';
 
@@ -17,12 +17,18 @@ const out = fileURLToPath(new URL('../../test-results/air-defence-strikes/', imp
 const SPENT = 'Air Defence stops your other strike';
 
 /** Waypost Seven with two Bombers, and a rival city in reach with an Air Defence. */
-async function start(page: Page, kind = 'Bomber'): Promise<number> {
+async function start(page: Page, kind = 'Bomber', inside?: { hp: number; walls: boolean }): Promise<number> {
   const setup = siegeFixture({ approach: true });
   const f = setup.fixture;
   f.players[0].techs.push('Flight', 'AirPower', 'JetEngines');
   const foe = f.cities.find((c) => c.id === setup.walled)!;
   foe.buildings.push('AirDefence' as (typeof foe.buildings)[number]);
+  if (inside) {
+    f.units = f.units.filter((u) => !hexEq(u.pos, foe.pos));
+    spawnUnit(f, foe.owner, 'Spearman', foe.pos, false);
+    foe.hp = inside.hp;
+    if (!inside.walls) { foe.wallsLevel = 0; foe.buildings = foe.buildings.filter((b) => b !== 'Walls'); }
+  }
   refreshVision(f);
   const aircraft = JSON.stringify([900, 901].map((id) => ({ id, kind, city: setup.own, hp: 100 })));
   // The save holds u64 bitsets that JSON.parse would round, so the hangar is added as text.
@@ -47,6 +53,24 @@ const giveAway = (page: Page) => page.evaluate(() => {
   const views = s.views!.map((v, i) => i !== s.seat ? v : { ...v, aircraft: v.aircraft!.map((a) => a.id === 900 ? { ...a, owner: v.me + 1 } : a) });
   s.set({ views });
 });
+/** Chooses Strike for that Bomber and rests the mouse on the city. */
+async function aim(page: Page, plane: number, city: number) {
+  const card = page.getByTestId('air-wing');
+  await select(page, plane);
+  await card.getByRole('button', { name: /^Strike/ }).click();
+  await card.locator('.air-target', { hasText: 'Berea' }).scrollIntoViewIfNeeded();
+  const toCity = await page.evaluate((id) => {
+    const w = window as unknown as GameWindow, s = w.legatum.getState();
+    const at = s.views![s.seat].cities.find((c) => c.id === id)!.pos;
+    s.jumpTo(at);
+    return at;
+  }, city);
+  await page.waitForTimeout(800);
+  const p = await page.evaluate((h) => { const b = document.querySelector('[data-game-map]')!.getBoundingClientRect(), q = (window as unknown as GameWindow).legatumMap.toScreen(h); return { x: q.x + b.left, y: q.y + b.top }; }, toCity);
+  await page.mouse.move(p.x + 3, p.y + 3);
+  await page.mouse.move(p.x, p.y);
+  await expect(page.locator('.forecast')).toBeVisible();
+}
 async function snap(page: Page, name: string) {
   await mkdir(out, { recursive: true });
   await page.waitForTimeout(600);
@@ -60,29 +84,12 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     const name = await page.evaluate((id) => { const s = (window as unknown as GameWindow).legatum.getState(); return s.views![s.seat].cities.find((c) => c.id === id)!.name; }, city);
     const card = page.getByTestId('air-wing');
     const row = card.locator('.air-target', { hasText: name });
-    const hover = async (plane: number) => {
-      await select(page, plane);
-      await card.getByRole('button', { name: /^Strike/ }).click();
-      await row.scrollIntoViewIfNeeded();
-      const toCity = await page.evaluate((id) => {
-        const w = window as unknown as GameWindow, s = w.legatum.getState();
-        const at = s.views![s.seat].cities.find((c) => c.id === id)!.pos;
-        s.jumpTo(at);
-        return at;
-      }, city);
-      await page.waitForTimeout(800);
-      const p = await page.evaluate((h) => { const b = document.querySelector('[data-game-map]')!.getBoundingClientRect(), q = (window as unknown as GameWindow).legatumMap.toScreen(h); return { x: q.x + b.left, y: q.y + b.top }; }, toCity);
-      await page.mouse.move(p.x + 3, p.y + 3);
-      await page.mouse.move(p.x, p.y);
-      await expect(page.locator('.forecast')).toBeVisible();
-    };
-
     await strike(page, 901, city);
-    await hover(900);
+    await aim(page, 900, city);
     await expect(row).toContainText(/Air Defence stops it: your Bomber (is destroyed|loses \d+ health) · your strength \d+ against \d+/);
     // The hover card leaves the aircraft's card, with its Strike button and target list, in view (#2532).
-    const [aim, own] = await Promise.all([page.locator('.forecast').boundingBox(), card.boundingBox()]);
-    expect(aim!.x).toBeGreaterThanOrEqual(own!.x + own!.width);
+    const [over, own] = await Promise.all([page.locator('.forecast').boundingBox(), card.boundingBox()]);
+    expect(over!.x).toBeGreaterThanOrEqual(own!.x + own!.width);
     // The whole result is on the row, never cut.
     expect(await row.locator('.air-forecast').evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
     const said = (await row.innerText()).match(/your strength (\d+) against (\d+)/)!;
@@ -99,19 +106,34 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     await snap(page, '2-ordered');
 
     await card.getByRole('button', { name: 'Cancel order' }).click();
-    await hover(901);
+    await aim(page, 901, city);
     await expect(page.getByTestId('forecast-air-defence')).toHaveText(`${SPENT}, not this one.`);
     await snap(page, '3-lands');
 
     await giveAway(page);
     await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().editOrders(() => []));
-    await hover(901);
+    await aim(page, 901, city);
     // Both outcomes in the list too, as on the card (#2539).
     await expect(row).toContainText(/Air Defence may stop it: your Bomber (is destroyed|loses \d+ health) \(your strength \d+ against \d+\)\. If not: (−\d+|Drops|Destroys|No damage)/);
     await expect(page.locator('.forecast')).toContainText(/If Air Defence stops (it|the strike),.*If not, /);
     await expect(page.locator('.forecast details')).toHaveCount(0);
     expect(await row.locator('.air-forecast').evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
     await snap(page, '4-may');
+  });
+
+  for (const [what, inside] of [['a city about to fall', { hp: 5, walls: false }], ['a walled city', { hp: 200, walls: true }]] as const) test(`a stopped strike shows what the other one leaves of ${what} and its garrison (#5029)`, async ({ page }) => {
+    const city = await start(page, 'Bomber', inside);
+    await strike(page, 901, city);
+    await aim(page, 900, city);
+    const card = page.locator('.forecast');
+    await expect(page.getByTestId('forecast-outcome')).toContainText('Air Defence stops this strike. Your other attacks take');
+    await expect(page.getByTestId('forecast-defender-hp')).toHaveText(inside.walls ? /^City 200 → \d+$/ : 'City 5 → 0');
+    const garrison = page.getByTestId('forecast-assault-garrison');
+    if (inside.walls) await expect(garrison).toHaveText('Garrison no damage');
+    else await expect(garrison).toContainText(/^Garrison 100 → \d+/);
+    await expect(card).not.toContainText('takes no damage');
+    expect(await card.evaluate((el) => [el.scrollHeight - el.clientHeight, el.scrollWidth - el.clientWidth].every((px) => px <= 1))).toBe(true);
+    await snap(page, `5-stopped-${inside.walls ? 'walled' : 'falls'}`);
   });
 });
 
