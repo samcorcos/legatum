@@ -12,7 +12,8 @@ export interface PageHost {
   /** A page that comes in parts while another shows, and pages kept to show again. */
   begin_page?(w: number, h: number): void;
   page_part?(canvas: HTMLCanvasElement, x: number, y: number): void;
-  finish_page?(slot: number, left: number, top: number, width: number, height: number): void;
+  /** `show`: it takes the place of the one that shows. */
+  finish_page?(slot: number, left: number, top: number, width: number, height: number, show: boolean): void;
   keep_page?(slot: number): void;
   show_page?(slot: number): void;
 }
@@ -79,8 +80,8 @@ export class TablePage {
   private readonly part = document.createElement('canvas');
   private timer: ReturnType<typeof setTimeout> | undefined;
   private last = { zoom: 0, share: 0, marks: [] as unknown[], since: 0 };
-  /** `redraw`: a page painted between frames is ready to show. */
-  constructor(map: HTMLCanvasElement, private readonly redraw: () => void = () => {}) {
+  /** `redraw`: a page painted between frames is ready to show. `failed`: painting one threw an error, which no frame can catch. */
+  constructor(map: HTMLCanvasElement, private readonly redraw: () => void = () => {}, private readonly failed: (why: unknown) => void = () => {}) {
     // Chromium on Linux copies through main memory. On Linux Intel the hint cut first-zoom gaps
     // from 342–370 to 200 ms. On macOS it replaced a direct copy and raised gaps from 23–27 to 95–113 ms (#4904).
     this.frequentReads = /X11; Linux/.test(navigator.userAgent) &&
@@ -158,8 +159,12 @@ export class TablePage {
     this.timer = setTimeout(() => {
       this.timer = undefined;
       if (!this.job) return this.redraw();
-      this.step(host);
-      if (this.job) this.later(host); else this.redraw();
+      const { slot } = this.job;
+      try { this.step(host); }
+      catch (why) { this.job = null; return this.failed(why); }
+      if (this.job) this.later(host);
+      // The page for the change waits until it is needed: the view has its own.
+      else if (slot === NEAR || this.shown === slot) this.redraw();
     }, this.job ? 50 : CALM_MS);
   }
 
@@ -177,10 +182,18 @@ export class TablePage {
     host.page_part(this.part, x, y);
     if (++job.next < across * Math.ceil(h / PART)) return;
     this.job = null;
-    host.finish_page(job.slot, box.left, box.top, box.right - box.left, box.bottom - box.top);
+    host.finish_page(job.slot, box.left, box.top, box.right - box.left, box.bottom - box.top, this.shown === job.slot);
     this.kept[job.slot] = job.page;
-    this.shown = job.slot;
     this.painted++;
+  }
+
+  /** The board holds another seat or map from now on, and has let go of every page. */
+  forget() {
+    clearTimeout(this.timer);
+    this.timer = undefined;
+    this.job = this.page = null;
+    this.kept[NEAR] = this.kept[WHOLE] = null;
+    this.shown = -1;
   }
 
   /** The canvas can hold 64 MB, so it goes back at once, and does not wait for the browser to tidy up. */

@@ -13,6 +13,7 @@ import { centerOnWorld, toggleWholeMap } from './camera';
 import { CITY_SHIMMER_MS } from './cityShimmer';
 import { HEX_SIZE } from './grid';
 import { empireZoomOn } from './empire';
+import { drawEmpire } from './empireMap';
 import { IDLE_FPS } from './idleLife';
 import { classifySurfaceReason, MapCanvas, settlerFoundTile } from './MapCanvas';
 import { buildCombatPlan } from './combatFx';
@@ -33,7 +34,7 @@ vi.hoisted(() => { vi.stubEnv('VITE_LEGATUM_MAP_PREVIEW', '1'); Object.definePro
 vi.mock('./mapSurface', () => ({ createMapSurface: vi.fn() }));
 vi.mock('./terrainVariant', async (original) => ({ ...await original<typeof import('./terrainVariant')>(), terrainSpritesReady: vi.fn(async () => {}) }));
 vi.mock('./empire', async (original) => ({ ...await original<typeof import('./empire')>(), empireZoomOn: vi.fn(() => false) }));
-vi.mock('./empireMap', () => ({ drawEmpire: vi.fn(() => drawn), planAhead: vi.fn(), planWaits: () => false }));
+vi.mock('./empireMap', () => ({ drawEmpire: vi.fn(() => []), planAhead: vi.fn(), planWaits: () => false }));
 vi.mock('./render', async (original) => ({ ...await original<typeof import('./render')>(), draw: vi.fn() }));
 
 const W = 1200, H = 800;
@@ -416,6 +417,25 @@ describe('a double click on the Empire map', () => {
     downAt(town);
   });
 
+  it('goes down to a city although its panel opened under the pointer, and presses nothing there', () => {
+    act(() => useGame.setState({ selection: null }));
+    const p = hook().toScreen(town), panel = document.body.appendChild(document.createElement('button')), pressed = vi.fn();
+    for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) panel.addEventListener(type, pressed);
+    const on = (gap: number) => {
+      tap(p); pause(gap);
+      act(() => { for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click'])
+        panel.dispatchEvent(Object.defineProperty(new (type.startsWith('p') ? PointerEvent : MouseEvent)(type, { clientX: p.x, clientY: p.y, button: 0, bubbles: true, cancelable: true }), 'timeStamp', { value: now })); });
+    };
+    on(450);
+    expect(pressed).toHaveBeenCalledTimes(5);
+    pause(500); pressed.mockClear();
+    on(150);
+    expect(pressed).not.toHaveBeenCalled();
+    downAt(town);
+    act(() => panel.click());
+    expect(pressed).toHaveBeenCalled();
+  });
+
   it('two slow clicks, or two places, are two clicks', () => {
     const p = hook().toScreen({ q: 6, r: 10 });
     tap(p); pause(310); tap(p); pause(150);
@@ -455,6 +475,72 @@ describe('a double click on the Empire map', () => {
     downAt(hex);
     expect(chosen()).toBeNull();
     expect(useGame.getState().views![0].tiles[i].explored).toBe(false);
+  });
+});
+
+describe('the Empire map at rest', () => {
+  const at = { x: 600, y: 400 }, share = () => hook().camera.table!.empire ?? 0;
+  const go = (notch: number, count = 1) => { for (let i = 0; i < count; i++) wheel(at, notch); };
+  /** Known land: what lies this near the middle, so that more can be found. */
+  const know = (near: number) => {
+    const view = useGame.getState().views![0]!;
+    act(() => useGame.setState({ views: [{ ...view, tiles: view.tiles.map((t, i) => ({ ...t, explored: Math.abs(Math.floor(i / view.width) - 9) < near && Math.abs(i % view.width - 9) < near })) }] }));
+  };
+  const enter = () => {
+    for (let i = 0; i < 40 && hook().camera.zoom > 0.75; i++) { wheel(at, 20); rest(); }
+    for (let n = 0; n < 4 && share() < 1; n++) { go(100); for (let i = 0; i < 150; i++) frame(); }
+    expect(share()).toBe(1);
+  };
+  beforeEach(() => { vi.mocked(empireZoomOn).mockReturnValue(true); });
+  afterEach(() => { vi.mocked(empireZoomOn).mockReturnValue(false); });
+
+  it('stays the Empire map when land is found that needs more room', () => {
+    know(8); rest(); enter();
+    const before = hook().camera.zoom;
+    know(40);
+    for (let i = 0; i < 60; i++) { frame(); expect(share()).toBe(1); }
+    expect(hook().camera.zoom).toBeLessThan(before);
+  });
+
+  it('does not draw the 3D land again for a ring that breathes round a city under siege, or round the selected unit', () => {
+    const view = useGame.getState().views![0]!;
+    act(() => useGame.setState({ views: [{ ...view, cities: view.cities.map((c) => ({ ...c, detail: c.detail && { ...c.detail, attacked_last_turn: true } })) }] }));
+    const ctx = map.getContext('2d')!;
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (this: HTMLCanvasElement) { return this.parentElement === map.parentElement ? ctx : null; } as never);
+    enter(); rest();
+    for (const selection of [null, { kind: 'unit', id: own.id }] as const) {
+      act(() => useGame.setState({ selection })); rest();
+      const present = vi.spyOn(surface, 'draw');
+      present.mockClear(); vi.mocked(drawEmpire).mockClear();
+      for (let i = 0; i < 60; i++) frame();
+      expect(vi.mocked(drawEmpire).mock.calls.length).toBeGreaterThan(10);
+      expect(present).not.toHaveBeenCalled();
+    }
+  });
+
+  it('a press that stops the zoom of a wheel lets go to the nearer end, not to where the wheel was turned', () => {
+    for (let i = 0; i < 40 && hook().camera.zoom > 0.75; i++) { wheel(at, 20); rest(); }
+    go(100);
+    for (let i = 0; i < 150 && share() < 0.1; i++) frame();
+    expect(share()).toBeLessThan(0.45);
+    press('pointerdown', at.x, at.y); frame(); press('pointermove', at.x + 30, at.y); frame();
+    press('pointerup', at.x + 30, at.y);
+    for (let i = 0; i < 200; i++) frame();
+    expect(share()).toBe(0);
+  });
+
+  it('a hold after a deferred frame sets off from the view shown, with the lean it was shown with', () => {
+    for (let i = 0; i < 40 && hook().camera.zoom > 0.75; i++) { wheel(at, 20); rest(); }
+    go(100);
+    for (let i = 0; i < 150 && share() < 0.3; i++) frame();
+    const seen = { ...hook().camera, table: { ...hook().camera.table! } }, draws = vi.spyOn(surface, 'draw').mockReturnValue('defer');
+    for (let i = 0; i < 8; i++) frame();
+    expect(hook().camera.table!.empire).not.toBe(seen.table.empire);
+    press('pointerdown', at.x, at.y);
+    const { x, y, zoom, table } = hook().camera;
+    expect({ x, y, zoom, empire: table!.empire, lean: table!.lean }).toEqual({ x: seen.x, y: seen.y, zoom: seen.zoom, empire: seen.table.empire, lean: seen.table.lean });
+    draws.mockReturnValue(true);
+    press('pointerup', at.x, at.y);
   });
 });
 

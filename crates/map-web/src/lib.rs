@@ -15,8 +15,9 @@ mod wasm {
         sanitize_aim_for_input, sanitize_aim_output, sanitize_ground_output, sanitize_pick_output,
         sanitize_pose_rows, sanitize_screen_point, sanitize_stand_output, sanitize_world_point,
         validate_draw_frame, validate_ground_size, validate_pack_manifest, validate_pack_name,
-        validate_pack_picture_size, validate_packet_json, validate_page, validate_shores,
-        validate_tile_bytes, validate_view_matrices, validate_view_params,
+        validate_pack_picture_size, validate_packet_json, validate_page, validate_page_part,
+        validate_page_place, validate_page_size, validate_shores, validate_tile_bytes,
+        validate_view_matrices, validate_view_params,
     };
 
     /// RAII guard that closes every extracted `ImageBitmap` on normal and error returns
@@ -472,6 +473,8 @@ mod wasm {
 
         /// A page of marks that comes in parts (`tablePage.ts`), while another one shows.
         pub fn begin_page(&mut self, w: u32, h: u32) -> Result<(), JsValue> {
+            validate_page_size([w, h], self.device.limits().max_texture_dimension_2d)
+                .map_err(JsValue::from_str)?;
             (self.board.begin_page(&self.device, [w, h])).map_err(JsValue::from_str)
         }
 
@@ -482,6 +485,7 @@ mod wasm {
             y: u32,
         ) -> Result<(), JsValue> {
             let (source, size) = picture(canvas);
+            validate_page_part([x, y], [size.width, size.height]).map_err(JsValue::from_str)?;
             let copy = |to: wgpu::TexelCopyTextureInfo| {
                 let to = to.to_tagged(wgpu::PredefinedColorSpace::Srgb, true);
                 self.queue.copy_external_image_to_texture(&source, to, size);
@@ -498,9 +502,12 @@ mod wasm {
             top: f32,
             width: f32,
             height: f32,
+            show: bool,
         ) -> Result<(), JsValue> {
+            validate_page_place(left, top, width, height).map_err(JsValue::from_str)?;
+            let marks = [left, top, width, height];
             self.board
-                .finish_page(&self.device, &self.queue, slot, [left, top, width, height])
+                .finish_page(&self.device, &self.queue, slot, marks, show)
                 .map_err(JsValue::from_str)
         }
 

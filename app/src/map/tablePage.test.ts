@@ -116,4 +116,29 @@ describe('pages painted ahead for the way to the Empire map', () => {
     vi.advanceTimersByTime(300);
     expect(parts.finish_page).not.toHaveBeenCalled();
   });
+  it('keeps the page for the change in the background: the one for the view stays up and no frame is asked for', () => {
+    const redraw = rest();
+    expect(parts.finish_page.mock.lastCall).toEqual([WHOLE, ...parts.finish_page.mock.lastCall!.slice(1, 5), false]);
+    redraw.mockClear(); parts.show_page.mockClear();
+    vi.advanceTimersByTime(5000);
+    expect(redraw).not.toHaveBeenCalled();
+    page.update(input(), parts);
+    expect(parts.show_page).not.toHaveBeenCalled();
+  });
+  it('hands on an error from a part painted between frames, once', () => {
+    const failed = vi.fn(), why = new Error('No page');
+    parts.page_part.mockImplementation(() => { throw why; });
+    page = new TablePage(document.createElement('canvas'), () => {}, failed); page.update(input(), parts); vi.advanceTimersByTime(500); page.update(input(), parts);
+    expect(() => vi.advanceTimersByTime(5000)).not.toThrow();
+    expect(failed.mock.calls).toEqual([[why]]);
+  });
+  it('paints every page anew once the board has let go of them', () => {
+    rest();
+    parts.install_page.mockClear(); parts.show_page.mockClear();
+    page.forget();
+    vi.advanceTimersByTime(5000);
+    page.update(input(), parts);
+    expect(parts.install_page).toHaveBeenCalledTimes(1);
+    expect(parts.show_page).not.toHaveBeenCalled();
+  });
 });

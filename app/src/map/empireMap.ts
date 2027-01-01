@@ -2,13 +2,14 @@
 // the names. It starts from where the 3D map shows the same things, so that nothing is ever there twice or gone in between: the
 // standard comes down to the ground as the piece under it shrinks, and the number and name come off the city's sign.
 import { hexToPixel, pixelToHex, tileIndex } from '../hex';
-import { factionName, wallTierOf } from '../data';
+import { wallTierOf } from '../data';
+import { empireNameOf, knownPlayers } from '../empires';
 import { tintedIcon } from '../icons';
 import type { CityView, Faction, Hex, PlayerView, UnitView } from '../types';
 import { at as stageAt, STAGES, stage } from './empireStages';
 import { centerX, centerY, CORNERS, HEX_SIZE, neighborIndex } from './grid';
 import { turned } from './empire';
-import { drawBadgePulse, factionsOnMap, MARK_ICON, type draw, type RenderInput } from './render';
+import { drawBadgePulse, factionsOnMap, MARK_ICON, reachOf, type draw, type RenderInput } from './render';
 import { selectionBreath } from './selectionMark';
 import { drawSiegeSealRing } from './siegeMark';
 import LOOK from './mapLook.json' with { type: 'json' };
@@ -18,6 +19,8 @@ import { drawCount, gather, type Stand } from './unitGroups';
 import { drawSprite, FONTS, nameSprite } from './sprites';
 import { ATLAS, mapBorderColor, mapPlayerColor } from './style';
 import { badgeRadius, badgeRect, drawPieceBadge, leftMark, pieceRank, pieceShape, pieceSpot } from './tableMarks';
+import { fightsIn } from './signFade';
+import { attackableEnemies } from './unitEra';
 import { symbolInk } from './unitStandard';
 import { worldToScreen, type Point } from './view';
 
@@ -43,20 +46,22 @@ const WIDE = 0.74;
 const gap = (px: number) => px > 14 ? 0.24 : 0.1;
 /** Units of an empire that stand close together at the end share one standard: it stands at `x`, `y` px from the middle of the hex of `lead`, and counts them. */
 interface Group { lead: UnitView; x: number; y: number; ids: number[] }
-interface Plan { factions: ReadonlyMap<number, Faction>; groups: Map<number, Group>; towns: Map<string, number>; named: Set<number>; empires: Named[] }
+/** Where a unit's standard would be by itself: `dx`, `dy` px from the middle of its hex. */
+interface Spread extends Stand { u: UnitView; dx: number; dy: number }
+interface Plan { factions: ReadonlyMap<number, Faction>; spread: Spread[]; groups: { key: string; of: Map<number, Group> } | null; towns: Map<string, number>; named: Set<number>; empires: Named[] }
 const plans = new WeakMap<PlayerView, { zoom: number; turn: number; plan: Plan }>();
 
 /** What does not change while the view moves, so that no name comes or goes under way: which cities have room for a name at the zoom `far`, and where each empire's own name lies on a map turned by `turn`. */
 function planOf(view: PlayerView, far: number, turn: number): Plan {
   const known = plans.get(view);
   if (known?.zoom === far && known.turn === turn) return known.plan;
-  const factions = factionsOnMap(view), groups: Plan['groups'] = new Map(), key = (h: Hex) => `${h.q},${h.r}`, rising = wallsRising(view), round = (c: CityView) => reach(c, c.owner === view.me, rising.has(c.id)), towns = new Map(view.cities.map((c) => [key(c.pos), round(c)]));
+  const factions = factionsOnMap(view), key = (h: Hex) => `${h.q},${h.r}`, rising = wallsRising(view), round = (c: CityView) => reach(c, c.owner === view.me, rising.has(c.id)), towns = new Map(view.cities.map((c) => [key(c.pos), round(c)]));
   const at = new Map<string, UnitView[]>();
   for (const u of view.units) { const k = key(u.pos); const list = at.get(k); if (list) list.push(u); else at.set(k, [u]); }
   // The same places as at the zoom `far`, looking straight down.
   const taken: { x: number; y: number; w: number; h: number }[] = [], place = (h: Hex) => { const p = turned(hexToPixel(h, HEX_SIZE), turn); return { x: p.x * far, y: p.y * far }; };
   for (const c of view.cities) { const p = place(c.pos), r = round(c); taken.push({ x: p.x - r, y: p.y - r, w: 2 * r, h: 2 * r }); }
-  const spread: (Stand & { u: UnitView; dx: number; dy: number })[] = [];
+  const spread: Spread[] = [];
   for (const [hex, list] of at) {
     const town = towns.get(hex);
     list.sort((a, b) => Number(b.military) - Number(a.military) || a.id - b.id).forEach((u, i) => {
@@ -65,11 +70,8 @@ function planOf(view: PlayerView, far: number, turn: number): Plan {
       spread.push({ id: u.id, u, x: p.x + dx, y: p.y + dy, dx, dy, kind: `${u.owner} ${u.military} ${town !== undefined ? hex : ''}` });
     });
   }
-  const gathered = gather(spread), led = [...gathered.keys()];
-  for (const [most, of] of gathered) {
-    const g: Group = { lead: most.u, x: most.dx, y: most.dy, ids: of.map((o) => o.id) };
-    for (const o of of) groups.set(o.id, g);
-  }
+  // The empires' names keep clear of every group as it stands at rest, so that none moves when a unit is selected.
+  const led = [...gather(spread).keys()];
   const named: Plan['named'] = new Set();
   for (const c of [...view.cities].sort((a, b) => Number(b.owner === view.me) - Number(a.owner === view.me) || b.population - a.population)) {
     const p = place(c.pos), { w } = nameSprite('atlas', c.name, 1), box = { x: p.x - w / 2, y: p.y + round(c) + 0.5, w, h: 12 };
@@ -89,17 +91,17 @@ function planOf(view: PlayerView, far: number, turn: number): Plan {
     }
     if (land.length > (best.get(owner)?.length ?? 0)) best.set(owner, land);
   });
-  const empires: Named[] = [], marks = led, wide = HEX_SIZE * Math.sqrt(3) * far;
+  const empires: Named[] = [], met = knownPlayers(view), marks = led, wide = HEX_SIZE * Math.sqrt(3) * far;
   for (const [owner, land] of best) {
-    const p = view.players.find((x) => x.id === owner), faction = factions.get(owner);
-    if (!p || !faction || p.unmet || land.length < 5) continue;
-    const text = (owner === view.me ? 'You' : factionName(faction)).toUpperCase();
+    const p = view.players.find((x) => x.id === owner);
+    if (!p || !factions.has(owner) || p.unmet || land.length < 5) continue;
+    const text = (owner === view.me ? 'You' : empireNameOf([p], met)).toUpperCase();
     const spots = land.map((i) => { const p = turned({ x: centerX(i, view.width), y: centerY(i, view.width) }, turn); return { x: p.x * far, y: p.y * far }; });
     const mid = { x: spots.reduce((sum, s) => sum + s.x, 0) / spots.length, y: spots.reduce((sum, s) => sum + s.y, 0) / spots.length };
     const own = (x: number, y: number) => { const p = turned({ x: x / far, y: y / far }, -turn), i = tileIndex(pixelToHex(p.x, p.y, HEX_SIZE), view.width, view.height); return i >= 0 && owners[i] === owner; };
     // As large as fits on its own land, clear of the cities, their names and the units. Where nothing does it is left out: the card of a hex and the side panel name it too.
     let found = null as (Point & { cost: number }) | null;
-    for (const px of [30, 26, 23, 20, 17, 15, 13, 11]) {
+    for (const px of [30, 26, 23, 20, 17, 15, 13, 11, 10, 9]) {
       const w = text.length * px * (WIDE + gap(px)), high = px * 0.8, steps = Math.ceil(w / (wide * 0.5));
       for (const s of spots) for (const dy of [-0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75]) for (const dx of [0, wide / 2]) {
         const y = s.y + dy * HEX_SIZE * far, x = s.x + dx, cost = Math.hypot(x - mid.x, y - mid.y);
@@ -117,9 +119,23 @@ function planOf(view: PlayerView, far: number, turn: number): Plan {
       break;
     }
   }
-  const plan = { factions, groups, towns, named, empires };
+  const plan: Plan = { factions, spread, groups: null, towns, named, empires };
   plans.set(view, { zoom: far, turn, plan });
   return plan;
+}
+
+/** The groups without the units that stand `alone`, which keep their own places. A unit that leaves its group takes only itself out of it and its number. */
+function groupsOf(plan: Plan, alone: (u: UnitView) => boolean): Map<number, Group> {
+  const by = plan.spread.filter((s) => alone(s.u)), key = by.map((s) => s.id).join();
+  if (plan.groups?.key === key) return plan.groups.of;
+  const of = new Map<number, Group>();
+  for (const s of by) of.set(s.id, { lead: s.u, x: s.dx, y: s.dy, ids: [s.id] });
+  for (const [most, all] of gather(plan.spread.filter((s) => !of.has(s.id)))) {
+    const g: Group = { lead: most.u, x: most.dx, y: most.dy, ids: all.map((o) => o.id) };
+    for (const o of all) of.set(o.id, g);
+  }
+  plan.groups = { key, of };
+  return of;
 }
 
 /** Works that out ahead of the zoom, so that its first frame does not wait for it. */
@@ -202,12 +218,16 @@ export function drawEmpire(ctx: CanvasRenderingContext2D, inp: RenderInput, e: n
   const units = [...view.units.filter((u) => !edged?.has(u.id)), ...[...edged?.values() ?? []].filter((x) => x.veil < 1 && x.lit).map((x) => x.unit)];
   const chosen = (u: UnitView) => u.id === inp.selectedUnit;
   const joined = stage(k, 0.55, 1);
+  // The same ones as on the 2D map (`draw`).
+  const own = view.units.find((u) => u.id === inp.selectedUnit && u.owner === view.me && u.military), targets = new Set(own && !inp.unitPos.size ? attackableEnemies(view, own, () => reachOf(view, own)).map((u) => u.id) : []);
+  const groups = groupsOf(plan, (u) => chosen(u) || inp.unitPos.has(u.id) || !!inp.unitShift?.has(u.id) || !!edged?.has(u.id) || targets.has(u.id) || !!inp.doomedUnits?.has(u.id) || u.occupation_lock != null
+    || !!inp.fx && fightsIn(inp.fx.plan, u.id) || !!inp.cues?.some((c) => c.unit === u.id));
   const placed = units.flatMap((u) => {
-    const solid = inp.modeledUnits?.get(u.id), moving = inp.unitPos.get(u.id), g = moving || chosen(u) ? undefined : plan.groups.get(u.id), leads = !g || g.lead.id === u.id;
+    const solid = inp.modeledUnits?.get(u.id), moving = inp.unitPos.get(u.id), g = moving ? undefined : groups.get(u.id), leads = !g || g.lead.id === u.id;
     if (!leads && k >= 1) return [];
     const mid = on(moving ?? hexToPixel((g?.lead ?? u).pos, HEX_SIZE));
     if (off(mid, 120)) return [];
-    const end = { x: mid.x + (g?.x ?? 0), y: mid.y + (g?.y ?? 0) }, count = leads && g ? g.ids.filter((id) => id !== inp.selectedUnit).length : 1, alpha = leads ? 1 : 1 - joined;
+    const end = { x: mid.x + (g?.x ?? 0), y: mid.y + (g?.y ?? 0) }, count = leads && g ? g.ids.length : 1, alpha = leads ? 1 : 1 - joined;
     if (k >= 1) return [{ u, p: end, count, alpha }];
     const { badge } = pieceSpot(cam, w, h, solid ?? inp.paintedUnits?.get(u.id) ?? moving ?? hexToPixel(u.pos, HEX_SIZE), pieceShape(view, u, factions.get(u.owner), solid?.home, solid?.boarding));
     return [{ u, p: { x: mix(badge.x, end.x, k), y: mix(badge.y, end.y, k) }, count, alpha }];

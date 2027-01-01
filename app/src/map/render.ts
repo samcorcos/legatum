@@ -109,11 +109,23 @@ export function bannerLift(x: number, y: number, tw: number, hexPx: number, cove
   return Math.min(lift, hexPx * 0.8);
 }
 
-/** How far from the middle of its hex a counter rests: beside another one there, and zoomed out at the corner of a city's seal. */
+/** How far from the middle of its hex a counter rests: beside another one there, and zoomed out at the corner of a city's seal, clear of its number. */
 function restsAside(hexPx: number, stack: readonly Pick<UnitView, 'id'>[] | undefined, id: number, city: boolean) {
   const o = stack && stack.length > 1 ? stackOffset(stack.findIndex((s) => s.id === id), hexPx, stackSpacing(hexPx)) : { x: 0, y: 0 };
   if (!city) return o;
-  return isFar(hexPx) ? { x: o.x + sealRadius(hexPx) * 0.8, y: o.y + sealRadius(hexPx) * 0.7 } : { x: o.x, y: o.y + hexPx * CITY_UNIT_DROP };
+  const clear = (sealRadius(hexPx) + tokenHalf(hexPx)) * 0.75;
+  return isFar(hexPx) ? { x: o.x + clear, y: o.y + clear } : { x: o.x, y: o.y + hexPx * CITY_UNIT_DROP };
+}
+
+/** Where the counters in cities rest on the flat map, zoomed out, with their rank: a city's name goes to another side if it can. */
+function garrisonCounters(view: PlayerView, cam: Camera, w: number, h: number, { byTile, cityHexes, factionOf }: { byTile: ReadonlyMap<string, TileUnitStack>; cityHexes: ReadonlySet<string>; factionOf: ReadonlyMap<number, Faction> }): Rect[] {
+  return view.units.flatMap((u) => {
+    const key = `${u.pos.q},${u.pos.r}`, hex = hexToPixel(u.pos, HEX_SIZE);
+    const at = cityHexes.has(key) && tokenAnchor(worldToScreen(cam, w, h, hex.x, hex.y), w, h, HEX_SIZE * cam.zoom, byTile.get(key)?.sorted, u.id, true, [], false);
+    if (!at) return [];
+    const box = { x: at.x - PIP_HALF, y: at.y - PIP_HALF, w: 2 * PIP_HALF, h: 2 * PIP_HALF }, rank = farRankRect(PIP_HALF);
+    return u.military && rankLevel(u.level ?? 0, factionOf.get(u.owner)) ? [box, { ...rank, x: at.x + rank.x, y: at.y + rank.y }] : [box];
+  });
 }
 
 /** Shared 2D placement for the painted token and its resting footprint. */
@@ -483,7 +495,7 @@ export const perf = {
 // ---- movement reach for the selected unit ----
 
 let reachCache: { view: PlayerView; key: string; tiles: Set<number> } | null = null;
-function reachOf(view: PlayerView, u: UnitView, from?: { pos: Hex; moves: number } | null): Set<number> {
+export function reachOf(view: PlayerView, u: UnitView, from?: { pos: Hex; moves: number } | null): Set<number> {
   const at = from ? { ...u, pos: from.pos } : u;
   const key = `${u.id}|${at.pos.q},${at.pos.r}|${from?.moves ?? 'full'}|${view.turn}|${view.me}`;
   if (reachCache && reachCache.key === key && reachCache.view === view) return reachCache.tiles;
@@ -717,7 +729,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { labelRe
       && bc.cityBuilds === inp.cityBuilds && bc.cityPlans === inp.cityPlans && bc.tombOrder === inp.tombOrder && bc.solid === solidTowns && (!table || bc.moves === inp.viewMoves && bc.plane === plane?.id) && bc.epoch === spriteEpoch) {
       return { banners: bc.items, bannerCovers: bc.covers, liftCovers: bc.liftCovers };
     }
-    const flags = table && isFar(hexPx) ? restingBadges(view, cam, w, h, vc.factionOf, vc.byTile, plane, planeAlarm).map((p) => p.badge) : [];
+    const flags = !isFar(hexPx) ? [] : table ? restingBadges(view, cam, w, h, vc.factionOf, vc.byTile, plane, planeAlarm).map((p) => p.badge) : garrisonCounters(view, cam, w, h, vc);
     const banners = cityBanners(bannerView, cam, w, h, dpr, look, inp.selectedCity, siege, moments?.hold.unscored, inp.cityBuilds, inp.cityPlans, inp.tombOrder, flags, !!inp.viewMoves);
     if (table && !isFar(hexPx)) platesOnTable(banners, view, cam, w, h, dpr, looks, siege);
     // What labels, badges and medallions keep clear of: the banners as drawn this frame (screen px).
@@ -1170,7 +1182,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { labelRe
     if (p.x < -200 || p.x > w + 200 || p.y < -80 || p.y > h + 120) continue;
     const spec: BannerSpec = { owner: g.holder, name: g.name, pop: null, color: mapPlayerColor(g.holder), capital: null,
       goal: goalSeal({ kind: g.kind, of: g.of, dashed: false }), selected: false, glyph: null, wallTier: 0 };
-    if (isFar(hexPx)) drawSprite(ctx, sealSprite(look, spec, sealRadius(hexPx), dpr), p.x, p.y - hexPx * 0.1, 0.85);
+    if (isFar(hexPx)) drawSprite(ctx, sealSprite(look, spec, sealRadius(hexPx), dpr, !table), p.x, p.y - hexPx * 0.1, 0.85);
     else drawBanner(ctx, look, spec, p.x, p.y - hexPx * BANNER_BOTTOM, Math.round(Math.max(11, Math.min(16, hexPx * 0.42)) * 2) / 2, dpr, 0.85);
   }
 
@@ -1346,7 +1358,8 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { labelRe
           drawRankInsignia(ctx, rank, x + at.x, y + at.y, at.w);
         }
       }
-      if (u.hp < 100 || doomed) drawTokenHealth(ctx, look, u.hp, x, y, tw, 0, doomed);
+      // One unit's health would read as that of the whole group.
+      if (count === 1 && (u.hp < 100 || doomed)) drawTokenHealth(ctx, look, u.hp, x, y, tw, 0, doomed);
       if (u.occupation_lock != null) lockMarks.push({ x, y, w: tw });
       // Far zoom keeps only the strength cue's direction: a small rising or falling mark beside the roundel, in place of a rank badge,
       // deferred until after all unit roundels so a unit directly to the right never covers it.
@@ -2422,7 +2435,7 @@ export function cityBanners(view: PlayerView, cam: Camera, w: number, h: number,
     if (far) {
       const r = sealRadius(hexPx);
       // The flat map shows a city by its population at every zoom, as the Empire map does.
-      const seal = sealSprite(look, cam.table || spec.pop === null ? spec : { ...spec, glyph: null }, r, dpr);
+      const seal = sealSprite(look, cam.table || spec.pop === null ? spec : { ...spec, glyph: null }, r, dpr, !cam.table);
       const farCity: FarCity = { x: p.x, y: p.y - hexPx * 0.1, seal, name: null };
       const cover = { x: farCity.x - seal.ax, y: farCity.y - seal.ay, w: seal.w, h: seal.h + (siege.has(c.id) ? 10 : 0) };
       return [{ c, spec, x: p.x, y: p.y, fs, alpha, cover, meters: [] as BannerMeter[], far: farCity, off: null as Point | null }];

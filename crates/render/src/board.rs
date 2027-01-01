@@ -798,6 +798,11 @@ impl Board {
             self.ground.resize(d, &self.land, size);
             // The last seat's borders are not this one's to see, and the page lays its own anew.
             self.marks = [0.; 4];
+            let kept = std::mem::take(&mut self.kept_pages).into_iter().flatten();
+            let kept = kept
+                .flat_map(|(page, _)| page)
+                .chain(self.coming_page.take());
+            self.ground.let_go(kept);
             (self.cities, self.improvements, self.sites) = Default::default();
             (self.units, self.poses, self.growth) = Default::default();
             // Nor may a finer pack be asked for because of whom the last seat saw.
@@ -1735,13 +1740,15 @@ impl Board {
         Ok(())
     }
 
-    /// All its parts are in: it lies over this rectangle of the board from the next frame on, and is kept as `slot`.
+    /// All its parts are in: it is kept as `slot`, for this rectangle of the board. With `show` it lies there from the
+    /// next frame on; otherwise the one that shows stays.
     pub fn finish_page(
         &mut self,
         d: &Device,
         q: &Queue,
         slot: usize,
         marks: [f32; 4],
+        show: bool,
     ) -> Result<(), &'static str> {
         let sound = marks.iter().all(|v| v.is_finite()) && marks[2] > 0. && marks[3] > 0.;
         if !sound || slot >= self.kept_pages.len() {
@@ -1749,9 +1756,14 @@ impl Board {
         }
         let page = self.coming_page.take().ok_or("No page")?;
         let texel = marks[2] / page.width() as f32;
+        let shown = (!show).then(|| (self.ground.keep_marks(), self.marks));
         self.ground.take_marks(d, q, page, texel);
         self.marks = marks;
         self.keep_page(slot);
+        if let Some((page, marks)) = shown {
+            self.ground.lay_marks(page);
+            self.marks = marks;
+        }
         Ok(())
     }
 
