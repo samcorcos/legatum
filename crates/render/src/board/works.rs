@@ -248,7 +248,7 @@ impl Floor {
         if inside { -near } else { near }
     }
 
-    fn from_trodden(&self, [x, y]: [f32; 2]) -> f32 {
+    fn to_trodden(&self, [x, y]: [f32; 2]) -> f32 {
         let far = |[a, b]: &[f32; 2]| (x - a).hypot(y - b);
         self.trodden.iter().map(far).fold(f32::MAX, f32::min)
     }
@@ -432,7 +432,7 @@ impl Feet {
                 };
                 let worn = match own.trodden.len() {
                     0 => dark.into(),
-                    _ => (own.from_trodden(at) + 2.) * 14.,
+                    _ => (own.to_trodden(at) + 2.) * 14.,
                 };
                 [
                     far(at),
@@ -665,7 +665,8 @@ mod tests {
                 let stood = [0, 1, 2].map(|colour| {
                     let placed = feet.place(model, (tile, colour), NONE, |_| FREE);
                     assert_eq!(placed.0, model);
-                    // None comes up to the side of its hex.
+                    // The ground of these works is wider than the builder's own limit once it swings about its middle, so
+                    // what holds is the hex itself: none comes within a unit of its side.
                     assert!(far(placed) < 0.866 * HEX_SIZE - 1., "{model}");
                     let turn = (placed.1 * 1e3) as i32;
                     (turn, mirrored(model, tile as u32, colour, placed.1))
