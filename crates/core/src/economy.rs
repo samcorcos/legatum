@@ -586,12 +586,15 @@ pub(crate) fn walls_gain(city: &City) -> Option<WallsGain> {
 }
 
 /// What corruption costs an Indian city each turn, and why.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CityCorruption {
     /// Tiles from the capital.
     pub distance: i32,
     /// The city's yields without corruption, less its yields now.
     pub lost: Yields,
+    /// Bonuses paid after the direct deduction, and how much less each gives.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub reduced: Vec<YieldSource>,
     /// The minimum city Production gives some of it back.
     pub at_minimum: bool,
     /// The city is so far away that the loss would pass 100%.
@@ -628,8 +631,11 @@ impl<'a> CorruptCity<'a> {
         let distance = corrupt_distance(state, city)?;
         let beyond = distance - INDIA_CAPITAL_RADIUS;
         let (wonders, denials) = wonders_and_denials();
-        let mut after_corruption =
-            (now.sources.iter()).skip_while(|s| !s.label.starts_with(CORRUPTION_LABEL));
+        let row = now
+            .sources
+            .iter()
+            .position(|s| s.label.starts_with(CORRUPTION_LABEL))?;
+        let later = &now.sources[row + 1..];
         let mut this = Self {
             state,
             city,
@@ -640,20 +646,44 @@ impl<'a> CorruptCity<'a> {
             corruption: CityCorruption {
                 distance,
                 lost: Yields::ZERO,
-                at_minimum: after_corruption.any(|s| s.label == MIN_PRODUCTION_LABEL),
+                reduced: Vec::new(),
+                at_minimum: later.iter().any(|s| s.label == MIN_PRODUCTION_LABEL),
                 at_limit: data::india_distance_loss_percent(beyond)
                     < data::INDIA_YIELD_PERCENT_PER_HEX * beyond,
                 shares_food,
             },
         };
-        let base = this.base::<false>(city, false);
+        let base = this.base::<true>(city, false);
+        let idle_base = CityYields {
+            total: base.total,
+            ..CityYields::empty()
+        };
         this.idle_lost =
-            yields_for_item::<false>(state, city, None, base.clone(), 0, None).total - idle;
-        this.corruption.lost =
-            yields_for_item::<false>(state, city, city.producing, base, corridor_export, None)
-                .total
-                - now.total;
-        (this.corruption.lost != Yields::ZERO).then_some(this)
+            yields_for_item::<false>(state, city, None, idle_base, 0, None).total - idle;
+        let without =
+            yields_for_item::<true>(state, city, city.producing, base, corridor_export, None);
+        this.corruption.lost = without.total - now.total;
+        if this.corruption.lost == Yields::ZERO {
+            return None;
+        }
+        // The rows before corruption are identical. Later rows can vanish at zero, and a
+        // governor can have two rows with the same label, so compare totals by name.
+        let reduced = &mut this.corruption.reduced;
+        for source in without.sources.into_iter().skip(row) {
+            if let Some(first) = reduced.iter_mut().find(|s| s.label == source.label) {
+                first.yields += source.yields;
+            } else {
+                reduced.push(source);
+            }
+        }
+        reduced.retain_mut(|source| {
+            for actual in later.iter().filter(|s| s.label == source.label) {
+                source.yields = source.yields - actual.yields;
+            }
+            let y = source.yields;
+            y.food > 0 || y.production > 0 || y.gold > 0 || y.science > 0
+        });
+        Some(this)
     }
 
     fn base<const FULL: bool>(&self, city: &City, corrupt: bool) -> CityYields {
