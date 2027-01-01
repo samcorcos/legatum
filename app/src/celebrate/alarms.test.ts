@@ -697,7 +697,7 @@ describe('how a Peace came about (#4606)', () => {
       // Short: the imposed terms asked for 180 Gold, and there were 100.
       expect(read([signed, peace(1), settled, paid])).toContainEqual(expect.objectContaining({ tone: 'bad',
         text: expect.stringMatching(/^You paid .+ 100 of 180 Gold and the first 4 Coal\. You don’t owe the missing 80 Gold\. 4 Coal a turn through turn 148\.$/) }));
-      expect(read([signed, peace(1), settled]).map((f) => f.text)).toContain(`You pay ${taken ? 'up to ' : ''}180 Gold and 4 Coal a turn for 30 turns. War between the two sides ends it.`);
+      expect(read([signed, peace(1), settled]).map((f) => f.text)).toContain(`You pay ${taken ? 'up to ' : ''}180 Gold at once and 4 Coal a turn for 30 turns. War between the two sides ends it.`);
       // Another Peace's payment is not this one's.
       expect(read([signed, peace(1), settled, { ...paid, proposal: 6 } as Event]).map((f) => f.text).join()).not.toContain('You paid');
     }
