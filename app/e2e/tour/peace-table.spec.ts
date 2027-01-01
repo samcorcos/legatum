@@ -176,6 +176,7 @@ for (const size of SIZES) test.describe(`peace table ${size.name}`, () => {
     await expect(t.id('answer-accept')).toBeEnabled();
     await whole(page, true);
     await expect(t.at.locator('.pt-terms :is(button, input)')).toHaveCount(0);
+    await expect(t.id('offer-deal')).toHaveText('You pay 180 Gold at once and 4 Coal a turn for 30 turns to get 7 cities back.');
     await shot(page, size, '07-loser-reads-offer');
     await t.id('answer-change').click();
     await whole(page);
@@ -189,6 +190,33 @@ for (const size of SIZES) test.describe(`peace table ${size.name}`, () => {
     await t.id('answer-back').click();
     await expect(t.id('answer-accept')).toBeEnabled();
     expect(await t.orders()).toEqual([]);
+  });
+
+  // The offer the maintainer could not read (#5029): a payment for the one city they took.
+  test('a payment for one city, in one line', async ({ page }) => {
+    const t = await table(page, { seat: 'loser', held: 1, free: 2, gold: 700, edit: (s, held) => {
+      demands(s, held);
+      const offer = s.diplomacy.proposals[0] as { settlement: { cities: number[]; concession: object } };
+      offer.settlement.cities = [];
+      offer.settlement.concession = { payer: loser, recipient: winner, gold: 521, resource: { resource: 'Niter', amount: 10 }, at_once: true };
+    } }, { mode: 'offer', id: 901 });
+    await expect(t.id('offer-deal')).toHaveText('You pay 521 Gold and 10 Niter to get Dresden back.');
+    await expect(t.id('answer-accept')).toBeEnabled();
+    await whole(page, true);
+    await shot(page, size, '07c-a-payment-for-one-city');
+  });
+
+  test('an offer that pays you to hand a city back says what you get for it (#5029)', async ({ page }) => {
+    const t = await table(page, { seat: 'loser', held: 2, free: 2, lost: [9], gold: 700, edit: (s, held) => {
+      demands(s, held);
+      const offer = s.diplomacy.proposals[0] as { settlement: { claims: object[]; concession: object } };
+      offer.settlement.claims = [...offer.settlement.claims, { city: 9, legal: winner, holder: loser }].sort((a, b) => (a as { city: number }).city - (b as { city: number }).city);
+      offer.settlement.concession = { payer: winner, recipient: loser, gold: 180 };
+    } }, { mode: 'offer', id: 901 });
+    await expect(t.id('offer-deal')).toHaveText(/^You give back \w+ to get \w+ back and receive 180 Gold\.$/);
+    await expect(t.id('answer-accept')).toBeEnabled();
+    for (const part of ['.pt-pay', '.pt-risk', '.pt-foot']) await expect(t.at.locator(part)).toBeInViewport({ ratio: 1 });
+    await shot(page, size, '07d-a-city-back-and-a-payment');
   });
 
   test('eleven cities scroll, and nothing else does', async ({ page }) => {

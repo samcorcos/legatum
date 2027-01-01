@@ -66,7 +66,7 @@ export function EndTurnConfirmation({ onConfirm }: { onConfirm: () => void }) {
   const listed = pendingDecisions(review.view, review.orders, errors[review.seat], { humans, orders, errors, siegeSeen, forgeAsked, airHeld, seat: review.seat });
   // Listed in the order the queue visits them; the primary goes to one decision, chosen once, and is named after it.
   const pending = queueOrder(listed, review.view);
-  const leaving = pending.some((d) => d.kind === 'unit' && review.view.units.some((u) => u.id === d.id && u.exit_path));
+  const leaving = pending.some((d) => d.leaving);
   const first = reviewDecision(listed, selection, review.view);
   const who = namesList(away.map((a) => a.name));
   // Name the decision the primary button opens (pillar 9), not just "the first one".

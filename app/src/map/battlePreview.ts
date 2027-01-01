@@ -136,6 +136,11 @@ export function assaultAlongside(view: PlayerView, unitId: number, target: Hex, 
   return cityPlan(view, unitId, target, forecastOrders(view, orders, failed)).alongside;
 }
 
+/** The same beside an aircraft's strike, with the routes that tell core which charges reach the city, and when (#5091). */
+export function strikePlan(view: PlayerView, plane: number, target: Hex, orders: readonly Order[], failed: readonly { index: number }[] = []) {
+  return cityPlan(view, plane, target, forecastOrders(view, orders, failed), true);
+}
+
 // Preserve a confirmed approach to this target. A new attack replaces a march elsewhere.
 function attackPlan(plan: readonly Order[], unit: number, target: Hex, ranged: boolean) {
   const queued = !ranged && plan.some((o) => o.type === 'MoveUnitPath' && o.unit === unit && hexEq(o.to, target));

@@ -14,6 +14,9 @@
   line-height: 1.35;
 }
 .siege-card.approach { --siege: var(--y-production); }
+/* Peace can be imposed (#5029): good news, so green. */
+.siege-card.settle { --siege: var(--good); }
+.siege-card.settle .siege-foot { justify-content: flex-end; }
 .siege-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .siege-mark {
   flex: none;

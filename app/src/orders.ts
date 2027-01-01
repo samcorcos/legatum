@@ -340,7 +340,7 @@ export function removeOrderAt(orders: Order[], index: number): Order[] {
 export function unitsNeedingOrders(view: PlayerView, orders: Order[]): UnitView[] {
   const fire = cityFireView(view, orders);
   let spend: ReturnType<typeof pendingSpend> | null = null;
-  return view.units
+  return fire.units
     .filter((u) => {
       if (u.owner !== view.me) return false;
       const pending = pendingUnitOrder(orders, u.id);

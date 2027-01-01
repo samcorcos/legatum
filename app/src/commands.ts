@@ -2,7 +2,7 @@
 import { coarsePointer } from './ui/useCoarsePointer';
 import { pledgesWithWar } from './rivalWin';
 import { allyCityRefusal, atWar, canEnter, guardGivesWay, peacefulAt, peacefulRangedAt, queueDiplomacy, queuedWarTeams, relationKindOf, unqueuedTeams, warDeclaration, warQueuedLater, warQueuedNow, withQueuedWars } from './diplomacy';
-import { isReadOnlyObserver, useGame } from './store';
+import { CHECKING_ORDERS, isReadOnlyObserver, useGame } from './store';
 import type { Hex, Order, PlayerView, TeamId, UnitKind, UnitView, VeteranPerk } from './types';
 import { clearAirOrder, clearUnitOrder, orderUnit, pendingUnitOrder, setAirOrder, setPromoteOrder, setRenameOrder, setUnitOrder, unitsNeedingOrders } from './orders';
 import { distance, hexEq, tileIndex } from './hex';
@@ -635,8 +635,8 @@ export function readySelected(seat = st().seat) {
     const after = st().ready[seat];
     if (after !== before) feel.ready(after);
   };
-  // Normal readiness stays synchronous. Planning may first need to initialize WASM.
-  if (st().busy === 'Planning automation…') return result.then(feedback);
+  // Normal readiness stays synchronous. Planning may first need to initialize WASM, and a cancelled War the host's answer.
+  if (st().busy === 'Planning automation…' || st().busy === CHECKING_ORDERS) return result.then(feedback);
   feedback();
   return result;
 }

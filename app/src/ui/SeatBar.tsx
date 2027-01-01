@@ -1,4 +1,5 @@
 import { demandName, lastCitiesOccupied, lastCityWarning } from '../limitedWars';
+import { cancelWar } from '../cancelWar';
 import { missionsLaid } from '../missions/model';
 import { isMissionRelease, withoutOrderAt } from '../missions/plan';
 import { isPaused } from '../pause';
@@ -47,6 +48,7 @@ import { Amounts } from './Amounts';
 import { OrderText } from './OrderText';
 import { SiegeAlerts } from './SiegeAlerts';
 import { WearyAlerts } from './WearyAlerts';
+import { ImposeAlerts, QueuedWars } from './WarPeaceAlerts';
 import { TradeAlerts } from './TradeAlerts';
 import { PaymentAlerts } from './PeacePayments';
 import { useCityAlarms } from './useCityAlarms';
@@ -79,7 +81,7 @@ function PendingOrderList({ orders, errors, automated, view, busy, eliminated, e
       const description = describeOrder(o, laid, orders);
       return <div key={i} className={`order-item ${err ? 'bad' : ''}`}>
         <span><OrderText order={o} view={laid} text={description} /></span>
-        <button className="x" disabled={view.finished || eliminated} onClick={() => { if (o.type === 'JoinProvince') undoJoin(view, orders, o.city); else editOrders((ord, _, stops) => withoutOrderAt(ord, view, i, stops)); }} title="Cancel" aria-label={`Cancel ${description}`}>
+        <button className="x" disabled={view.finished || eliminated} onClick={() => { if (o.type === 'JoinProvince') undoJoin(view, orders, o.city); else if (o.type === 'DeclareWar') cancelWar(o.against); else editOrders((ord, _, stops) => withoutOrderAt(ord, view, i, stops)); }} title="Cancel" aria-label={`Cancel ${description}`}>
           <Icon name="ui-cross" size={11} />
         </button>
         {err && <div className="order-error">{err.message}</div>}
@@ -331,7 +333,7 @@ export function SeatBar({ railList = false, onDone, race }: { railList?: boolean
       {railList && <UrgentNews />}
       {/* A city under attack is the turn's first concern: its card leads the body, outside the collapsed details. */}
       <SiegeAlerts />
-      {!eliminated && <WearyAlerts />}
+      {!eliminated && <><ImposeAlerts view={view} /><WearyAlerts /><QueuedWars view={view} /></>}
       <TradeAlerts view={view} />
       <PaymentAlerts view={view} />
 

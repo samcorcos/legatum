@@ -3,10 +3,9 @@ import { awayPlayers } from './awayPlayers';
 import { readySelected } from './commands';
 import { feel } from './feel';
 import { freshPress } from './negotiation/guard';
-import { canResolveToEnd, isSeatEliminated, pendingAlarms, seatSpectator, useGame, type Seat } from './store';
+import { canResolveToEnd, isSeatEliminated, PLAN_CHANGED, pendingAlarms, seatSpectator, useGame, type Seat } from './store';
 import { pendingDecisions } from './turnFlow';
 
-const PLAN_CHANGED = 'The turn or orders changed. Review them before ending the turn.';
 const TOO_SOON = 'Turn didn’t end. You pressed too soon after negotiations. Try again.';
 
 /** Mark this browser's seat Ready. */

@@ -34,7 +34,7 @@ const bigSave = coreFixture(big.fixture).replace(/"next_unit_id":\d+/, '"next_un
 // The default city can itself be Thessalonica. Make the short case explicit.
 const short = assaultFixture();
 short.fixture.cities.find((c) => c.id === short.open.city)!.name = 'Rome';
-// A long city name (#2167) must stay whole at the head of its column, and so must the garrison's beside its "from the hit that emptied the city" note. The same city at 0 health
+// A long city name (#2167) must stay whole at the head of its column, and so must the garrison's line under it. The same city at 0 health
 // is the fight against its garrison alone.
 const long = assaultFixture();
 long.fixture.cities.find((c) => c.id === long.open.city)!.name = 'Thessalonica';
@@ -87,6 +87,18 @@ async function cityPoint(page: Page, c: Case) {
   return last;
 }
 
+/** Where to tap it: a tap can't follow the map as a hover does, so wait until the city has stood still for longer than the
+ * map takes to start its glide (420 ms after the panel settles). */
+async function steadyCityPoint(page: Page, c: Case) {
+  let last = await cityPoint(page, c), since = Date.now();
+  await expect.poll(async () => {
+    const now = await cityPoint(page, c);
+    if (now.x !== last.x || now.y !== last.y) { last = now; since = Date.now(); }
+    return Date.now() - since;
+  }, { intervals: [50], timeout: 20_000 }).toBeGreaterThan(900);
+  return last;
+}
+
 async function hoverAssault(page: Page, c: Case, expected = 'forecast-assault') {
   await expect.poll(async () => {
     const at = await cityPoint(page, c);
@@ -123,14 +135,13 @@ for (const [kind, c] of [['unwalled', fx.open], ['walled', fx.walled]] as const)
       const block = page.getByTestId('forecast-assault');
       // The city's health is on the card once, in its own column (#2539).
       // Walls that take the whole hit leave it one figure, never "200 → 200" (#2696).
-      if (kind === 'walled') await expect(page.getByTestId('forecast-defender-hp')).toHaveText(`Health ${c.hp}`);
+      if (kind === 'walled') await expect(page.getByTestId('forecast-defender-hp')).toHaveText(`City ${c.hp}, no damage`);
       else await expect(page.getByTestId('forecast-defender-hp')).toContainText(`${c.hp} →`);
-      await expect(page.getByTestId('forecast-assault-city')).toHaveCount(0);
-      await expect(page.getByTestId('forecast-assault-capture')).toContainText(kind === 'walled' ? 'garrison takes no damage' : 'garrison survives with');
-      // The garrison has a row only when its health changes; the capture line says what it keeps, or that nothing hit it (#2696).
+      await expect(page.getByTestId('forecast-assault-capture')).toContainText(kind === 'walled' ? /not captured this turn\.$/ : 'garrison survives with');
+      // The garrison has its own bar under the city's, hit or not (#5029).
       const garrison = page.getByTestId('forecast-assault-garrison');
       const keeps = async () => (await page.getByTestId('forecast-assault-capture').innerText()).match(/survives with (\d+) health/)?.[1] ?? '0';
-      await expect(garrison).toHaveCount(kind === 'walled' ? 0 : 1);
+      await expect(garrison).toHaveText(kind === 'walled' ? 'Garrison no damage' : /^Garrison 100 → \d+−\d+ health$/);
       await expect(page.getByTestId('forecast-attacker-hp')).toContainText('→');
       const alone = await keeps();
       const wallsAlone = kind === 'walled' ? (await page.getByTestId('forecast-defender-walls').innerText()).match(/→\s*(\d+)/)![1] : null;
@@ -324,8 +335,8 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
       s.select({ kind: 'unit', id: c.first }, true);
     }, { c });
     await hoverAssault(page, c);
-    await expect(page.getByTestId('forecast-assault-note')).toContainText('from the hit that emptied the city');
-    const city = page.locator('.fside.right .fside-name'), garrison = page.locator('[data-testid="forecast-assault-garrison"] .forecast-assault-name');
+    const city = page.locator('.fside.right .fside-name'), garrison = page.getByTestId('forecast-assault-garrison').locator('.fside-hp');
+    await expect(garrison).toContainText('→');
     await expect(city).toHaveText('Thessalonica');
     // A title on two lines breaks evenly, so "turn" is never alone on the second (#2696).
     const title = await page.locator('.forecast-assault-title').evaluate((el) => {
@@ -333,9 +344,8 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
       return [...r.getClientRects()].map((b) => b.width);
     });
     if (title.length > 1) expect(title.at(-1)! / title[0], 'last line of the title beside its first').toBeGreaterThan(0.5);
-    for (const name of [city, garrison]) {
-      expect(await name.evaluate((el) => { const r = document.createRange(); r.selectNodeContents(el); return new Set([...r.getClientRects()].map((b) => Math.round(b.top))).size; }), 'lines the name takes').toBe(1);
-    }
+    expect(await garrison.evaluate((el) => el.getBoundingClientRect().height), 'the garrison line takes one line').toBeLessThan(22);
+    expect(await city.evaluate((el) => { const r = document.createRange(); r.selectNodeContents(el); return new Set([...r.getClientRects()].map((b) => Math.round(b.top))).size; }), 'lines the name takes').toBe(1);
     const card = page.locator('.forecast');
     const box = (await card.boundingBox())!;
     expect(box.y + box.height).toBeLessThanOrEqual(height);
@@ -354,11 +364,10 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
       return page.getByTestId('forecast-outcome').isVisible();
     }, { intervals: [500, 1000, 1000, 2000], timeout: 40_000 }).toBe(true);
     await expect(page.getByTestId('forecast-outcome')).toContainText("Thessalonica's Spearman garrison");
-    // One name for the garrison down the card, and no "Health 0 → 0" row for the fallen city (#2180).
+    // One name for the garrison down the card (#2180).
     // The garrison is the right-hand column itself, so the block gives it no second row (#2682).
     await expect(page.getByTestId('forecast-assault-garrison')).toHaveCount(0);
     await expect(page.getByTestId('forecast-assault-capture')).toContainText('its Spearman garrison survives');
-    await expect(page.getByTestId('forecast-assault-city')).toHaveCount(0);
     await expect(page.getByTestId('forecast-outcome')).not.toContainText('Thessalonica loses');
     await page.waitForTimeout(200);
     const card = page.locator('.forecast');
@@ -503,7 +512,7 @@ test('the Siege line aligns with the attack list in a narrow walled forecast', a
   await page.screenshot({ path: path.join(shots, 'assault-siege-narrow.png') });
 });
 
-// A ranged aim with melee queued behind it on a city the Celts will burn: the longest garrison note, ending "destroyed".
+// A ranged aim with melee queued behind it on a city the Celts will burn: the garrison's bar empties.
 for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
   test(`a Celtic sack behind a shot says so and fits the card at ${width}x${height}`, async ({ page }) => {
     const c = sack.walled;
@@ -517,7 +526,7 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
     await hoverAssault(page, c);
     await expect(page.getByTestId('forecast-headline')).toHaveText('You will sack Berea');
     await expect(page.getByTestId('forecast-assault-capture')).toHaveText('Berea is sacked this turn.');
-    await expect(page.getByTestId('forecast-assault-note')).toContainText('destroyed');
+    await expect(page.getByTestId('forecast-assault-garrison')).toContainText('→ 0');
     await page.waitForTimeout(200);
     await expectNothingCut(page.locator('.forecast'));
     await page.screenshot({ path: path.join(shots, `assault-sack-${width}.png`) });
@@ -531,7 +540,7 @@ test.describe('touch', () => {
     const c = fx.walled;
     await page.setViewportSize({ width: 1024, height });
     await page.evaluate((id) => (window as unknown as GameWindow).legatum.getState().select({ kind: 'unit', id }, true), c.first);
-    const at = await cityPoint(page, c);
+    const at = await steadyCityPoint(page, c);
     await page.touchscreen.tap(at.x, at.y);
     const card = page.locator('.map-touch-card'), foot = card.locator('.touch-card-foot');
     await expect(foot.getByRole('button', { name: 'Confirm attack' })).toBeVisible();
@@ -560,7 +569,7 @@ test.describe('touch', () => {
     await page.screenshot({ path: path.join(shots, `assault-touch-1024x${height}-read.png`) });
   });
 
-  // The full card under Confirm holds the whole fight, garrison note and all.
+  // The full card under Confirm holds the whole fight, the garrison's bar and all.
   test('the whole fight fits the card at 1024x768', async ({ page }) => {
     const c = fx.open;
     await page.setViewportSize({ width: 1024, height: 768 });
@@ -569,10 +578,10 @@ test.describe('touch', () => {
       s.editOrders((o) => [...o, { type: 'MoveUnit', unit: c.second, to: c.pos }]);
       s.select({ kind: 'unit', id: c.first }, true);
     }, c);
-    const at = await cityPoint(page, c);
+    const at = await steadyCityPoint(page, c);
     await page.touchscreen.tap(at.x, at.y);
-    const card = page.locator('.map-touch-card'), note = card.getByTestId('forecast-assault-note');
-    await expect(note).toContainText('from the hit that emptied the city');
+    const card = page.locator('.map-touch-card'), note = card.getByTestId('forecast-assault-garrison');
+    await expect(note).toContainText('→');
     await note.scrollIntoViewIfNeeded();
     await page.screenshot({ path: path.join(shots, 'assault-touch-whole.png') });
     expect(await card.evaluate((el) => el.scrollWidth - el.clientWidth), 'px cut off at the side').toBeLessThanOrEqual(1);
@@ -587,7 +596,7 @@ test.describe('touch', () => {
       s.set({ views: s.views!.map((v) => ({ ...v, players: v.players.map((p) => (p.id === v.cities.find((x) => x.id === city)?.owner ? { ...p, faction: 'Switzerland' as const } : p)) })) });
       s.select({ kind: 'unit', id }, true);
     }, { id: c.first, city: c.city });
-    const at = await cityPoint(page, c);
+    const at = await steadyCityPoint(page, c);
     await page.touchscreen.tap(at.x, at.y);
     const card = page.locator('.map-touch-card'), walls = card.getByTestId('forecast-defender-walls');
     await expect(walls).toContainText('Alpine Redoubt');

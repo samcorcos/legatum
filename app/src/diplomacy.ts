@@ -431,6 +431,11 @@ export function withQueuedWars(v: PlayerView, teams: readonly TeamId[]): PlayerV
     return other !== null && teams.includes(other) && r.state === 'Peace' && v.turn >= r.guarantee_until ? { ...r, state: 'War' as const, queued: true as const } : r;
   });
   const projected = relations.every((r, i) => r === v.diplomacy.relations[i]) ? v : { ...v, diplomacy: { ...v.diplomacy, relations } };
+  // A declaration can open land that grew around a unit. Keep the original exit
+  // in the standing view so cancelling the declaration restores it.
+  if (projected !== v && v.units?.some((u) => u.exit_path)) {
+    projected.units = v.units.map((u) => u.exit_path && closedLandOwner(projected, u) == null ? { ...u, exit_path: undefined } : u);
+  }
   cache.set(key, projected);
   return projected;
 }

@@ -27,6 +27,8 @@ export type DecisionTarget = { kind: 'unit' | 'city' | 'siege' | 'promotion'; id
 /** `issue`: why the unit's queued order fails; `fix`: that as one sentence naming the unit. */
 /** `healed`: a unit whose Heal order ended at full health in the turn that just resolved. */
 export type PendingDecision = DecisionTarget & { label: string; issue?: string; fix?: string; healed?: boolean;
+  /** The unit must make progress out of closed land this turn. */
+  leaving?: boolean;
   /** The city whose occupation lock just lifted: this unit was holding it and asks for orders once. */
   released?: string;
   /** `city`: its governor asks whether to build a Forge, which is not an idle city. */
@@ -207,7 +209,7 @@ export function pendingDecisions(view: PlayerView, orders: Order[], errors: Orde
       const issue = invalid >= 0 ? errors.find((e) => e.index === invalid) : undefined;
       const name = `${itemName({ kind: 'Unit', unit: u.kind }, view.players.find((p) => p.id === u.owner)?.faction)} #${u.id}`;
       const fix = issue ? `${name}: ${issue.message}${/[.!?]$/.test(issue.message) ? '' : '.'}` : undefined;
-      return { kind: 'unit', id: u.id, issue: issue?.message, fix, ...(healed.has(u.id) && !fix ? { healed: true } : {}),
+      return { kind: 'unit', id: u.id, issue: issue?.message, fix, ...(u.exit_path ? { leaving: true } : {}), ...(healed.has(u.id) && !fix ? { healed: true } : {}),
         label: fix ? `${fix} Change or remove its order.` : u.exit_path ? `${name}: must leave closed land` : `${name}: ${healed.has(u.id) ? 'healed to full, needs orders' : 'needs orders'}` };
     }),
     // A garrison the occupation lock fortified for you asks for orders once when its city is secure.

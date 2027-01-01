@@ -2,6 +2,7 @@
 import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { key, LATE, missionSave } from '../../e2e/missionSave';
+import { cancelWar } from '../cancelWar';
 import { undoNotice } from '../notice';
 import { setProductionQueue, toggleBuy } from '../orders';
 import { autosavesSettled, listAutosaves, readPendingOrders, resetAutosaveStoreForTests } from '../platform/autosaveStore';
@@ -26,9 +27,9 @@ const node = (m: Slot) => missionNode(view(), 0, tree.find((t) => t.chapter === 
 const reload = () => useGame.setState(useGame.getInitialState(), true);
 
 /** The Mongols' save a turn on, with the Station's mission and the Grand Canal's under way. */
-const underWay = () => {
+const underWay = (edit = (game: string) => game) => {
   const client = new FixtureClient();
-  client.load((JSON.parse(missionSave({ faction: 'Mongols', missions: { [key(1, 1)]: LATE[key(2, 1)]!, [key(2, 2)]: LATE[key(2, 1)]! } })) as { game: string }).game);
+  client.load(edit((JSON.parse(missionSave({ faction: 'Mongols', missions: { [key(1, 1)]: LATE[key(2, 1)]!, [key(2, 2)]: LATE[key(2, 1)]! } })) as { game: string }).game));
   let list: Order[] = [];
   for (const m of [canal, deed]) {
     const v = client.view(0), text = tree.find((t) => t.chapter === m.chapter && t.route === m.route)!;
@@ -220,5 +221,43 @@ it('Gold a stop gives back can be spent, and “Keep going” then says so on an
   s().editOrders((o) => toggleBuy(o, host.id, station.item));
   expect(orders()).toEqual(bought);
   expect(s().errors[0]).toEqual([]);
+  await autosavesSettled();
+}, 60_000);
+
+it('a War cancelled while missions are stopped leaves their notes true, wherever its orders stand in the list (#5029)', async () => {
+  // Out of its Alliances, the empire may declare War.
+  const free = (game: string) => game.replace(/\{"a":0,[^{}]*"security":(\{[^}]*\}|null)[^{}]*\}/g, (r) => r.replace(/"security":\{[^}]*\}/, '"security":null').replace('"Alliance"', '"Peace"'));
+  const save = JSON.parse(missionSave({ faction: 'Mongols' })) as Parameters<ReturnType<typeof s>['loadSave']>[0];
+  await s().loadSave({ ...save, game: underWay(free).save() });
+  expect(s().error).toBeNull();
+  const base = plan(), v = view(), check = (list: Order[]) => s().client!.validate(0, list);
+  const wars = v.diplomacy.actions.flatMap((a) => (a.order.type === 'DeclareWar' && !a.blocked_reason ? [a.order] : []));
+  // An attack only that War allows.
+  const found = wars.flatMap((war) => v.units.filter((u) => u.owner === 0 && u.military).flatMap((u) => v.cities.filter((c) => v.players.find((p) => p.id === c.owner)!.team === war.against)
+    .map((c): Order[] => [war, { type: 'MoveUnit', unit: u.id, to: c.pos }]))).find((pair) => !check([...base, ...pair]).length && check([...base, pair[1]!]).length)!;
+  expect(found).toBeDefined();
+  const [war, attack] = found as [Extract<Order, { type: 'DeclareWar' }>, Order];
+  for (let at = 0; at <= base.length; at++) for (const later of [0, base.length]) {
+    // The War ahead of the attack, each among the cities' own orders.
+    const before = [...base.slice(0, at), war, ...base.slice(at, Math.max(at, later)), attack, ...base.slice(Math.max(at, later))];
+    useGame.setState({ orders: [before], missionStops: [[]], errors: [[]], notice: null });
+    stopMission(node(deed));
+    stopMission(node(canal));
+    const stopped = orders(), kept = notes();
+    cancelWar(war.against);
+    expect(orders()).toEqual(stopped.filter((o) => o !== war && o !== attack));
+    expect(notes()).toHaveLength(2);
+    // Undo brings back the War, its attack and the notes as they were.
+    undoNotice();
+    expect(orders()).toEqual(stopped);
+    expect(notes()).toEqual(kept);
+    cancelWar(war.against);
+    for (const m of at % 2 ? [deed, canal] : [canal, deed]) cancelMission(node(m));
+    // Every order is back, so every city has its queue. Two cities' orders may change places, which the engine doesn't mind.
+    const list = (o: Order[]) => o.map((x) => JSON.stringify(x)).sort();
+    expect(list(orders()), `War at ${at}, attack at ${later}`).toEqual(list(base));
+    expect(notes()).toEqual([]);
+    expect(check(orders())).toEqual([]);
+  }
   await autosavesSettled();
 }, 60_000);

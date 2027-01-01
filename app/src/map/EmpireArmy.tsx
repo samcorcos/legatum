@@ -1,7 +1,7 @@
 // The Army section of the Empire view's side panel (issue 4798): what waits for orders, then your units by type, with one button that
-// upgrades every unit of a type. A type opens to its units, and a unit opens on the close map, where it gets its orders.
+// upgrades every unit of a type and one that gives those that wait their resting order. A type opens to its units, and a unit opens on the close map, where it gets its orders.
 import { useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
-import { armyDecisions, armyTypes, compareArmies, DEFAULT_ARMY_SORT, HURT_BELOW, nextArmySort, sortTypes, undoUpgrades, upgradeType, type ArmySort, type ArmySortKey, type ArmyType, type ArmyUnit, type TypeUpgrade } from '../empireArmy';
+import { armyDecisions, armyTypes, compareArmies, DEFAULT_ARMY_SORT, HURT_BELOW, nextArmySort, restUnits, sortTypes, undoRest, undoUpgrades, upgradeType, type ArmySort, type ArmySortKey, type ArmyType, type ArmyUnit, type RestOrder, type TypeRest, type TypeRested, type TypeUpgrade } from '../empireArmy';
 import { withUpgrade, type ArmyOffer } from '../armyUpgrades';
 import { eraName, isNoGoldPlayer, unitIconName } from '../data';
 import { feel } from '../feel';
@@ -9,6 +9,7 @@ import { counted } from '../plural';
 import { shortKind } from '../stockpile';
 import { thousands } from '../score';
 import { isReadOnlyObserver, useGame } from '../store';
+import { pendingDecisions } from '../turnFlow';
 import type { Cost, Order, OrderError, PlayerView } from '../types';
 import { Amounts } from '../ui/Amounts';
 import { Icon } from '../ui/bits';
@@ -38,18 +39,18 @@ export function EmpireArmy({ view }: { view: PlayerView }) {
   const orders = useGame((s) => s.orders[s.seat]) ?? NO_ORDERS, errors = useGame((s) => s.errors[s.seat]) ?? NO_ERRORS;
   const watching = useGame(isReadOnlyObserver), locked = useGame((s) => !!s.busy || !!s.ready[s.seat]) || watching || !!view.finished;
   const cityOpen = useGame((s) => s.selection?.kind === 'city'), fits = useWideFits(cityOpen), wide = useEmpirePanel((s) => s.wide) && fits;
-  const decisions = useDecisions(view), [sort, setSort] = useState<ArmySort>(DEFAULT_ARMY_SORT), [open, setOpen] = useState<string | null>(null);
-  const types = useMemo(() => armyTypes(view, orders, errors, watching ? [] : decisions), [view, orders, errors, watching, decisions]);
+  const held = useGame((s) => s.airHeld[view.me]), decisions = useDecisions(view), [sort, setSort] = useState<ArmySort>(DEFAULT_ARMY_SORT), [open, setOpen] = useState<string | null>(null);
+  const types = useMemo(() => armyTypes(view, orders, errors, watching ? [] : decisions, held), [view, orders, errors, watching, decisions, held]);
   const idle = useIdle(view), chips = useMemo(() => stockpileChips(view, orders, errors, idle), [view, orders, errors, idle]);
   const total = types.reduce((n, t) => n + t.units.length, 0), columns = COLUMNS.filter((c) => (wide || !c.wide) && !(watching && c.key === 'waiting')), touch = useCoarsePointer();
   if (!total) return <><Rivals view={view} /><p className="ec-none">{watching ? 'No units.' : 'You have no units. Cities build them.'}</p></>;
-  const order = columns.some((c) => c.key === sort.key) ? '' : sort.key === 'need' ? (types.some((t) => t.waiting) ? ', waiting first' : types.some((t) => t.queued || t.upgrades.some((u) => u.offers.length)) ? ', upgrades first' : ', oldest first') : sort.key === 'class' ? ', by class' : sort.dir === 1 ? ', oldest first' : ', newest first';
+  const order = columns.some((c) => c.key === sort.key) ? '' : sort.key === 'need' ? (types.some((t) => t.waiting || t.rested) ? ', waiting first' : types.some((t) => t.queued || t.upgrades.some((u) => u.offers.length)) ? ', upgrades first' : ', oldest first') : sort.key === 'class' ? ', by class' : sort.dir === 1 ? ', oldest first' : ', newest first';
   const noGold = isNoGoldPlayer(view);
   return <>
     {!watching && <Needs view={view} only={(d) => armyDecisions([d]).length > 0} />}
     <Rivals view={view} />
     <p className="ec-count"><span>{counted(total, 'unit')}{order}</span>{fits && <button type="button" className="link" onClick={() => useEmpirePanel.setState({ wide: !wide })}>{wide ? 'Fewer columns' : 'All columns'}</button>}</p>
-    <table className={`ec-table ea-table${wide ? ' all' : ''}${watching ? ' watching' : ''}`} aria-label={watching ? 'Units' : 'Your units'} onKeyDown={noRepeat}>
+    <table data-tip-avoid className={`ec-table ea-table${wide ? ' all' : ''}${watching ? ' watching' : ''}`} aria-label={watching ? 'Units' : 'Your units'} onKeyDown={noRepeat}>
       <thead><tr>{columns.map((c) => <th key={c.key} scope="col" className={`ea-${c.key}`} aria-sort={sort.key === c.key ? (sort.dir === 1 ? 'ascending' : 'descending') : 'none'}>
         <Tip content={touch ? null : c.hint}><button type="button" onClick={() => setSort(nextArmySort(sort, c.key))}>{c.label}{sort.key === c.key && <Icon name={sort.dir === 1 ? 'ui-chevron-up' : 'ui-chevron-down'} size={9} />}</button></Tip>
       </th>)}</tr></thead>
@@ -69,7 +70,24 @@ function TypeRows({ t, view, chips, noGold, locked, watching, touch, wide, span,
   });
   const undo = (units: ArmyUnit[], next: string) => { useGame.getState().editOrders((list) => undoUpgrades(list, units)); then(next); };
   const all = (to: string) => { useGame.getState().editOrders((list, current) => (current.me === view.me ? upgradeType(current, list, seatErrors(), t.key, to) : list)); feel.select(); then('.ea-up.done .btn'); };
-  // What only a technology is missing for is said once the type is open.
+  const rest = () => {
+    const s = useGame.getState(), now = s.views?.[s.seat];
+    if (!now || now.me !== view.me) return;
+    // Worked out again from the plan as it is now, as Return does.
+    const list = s.orders[s.seat] ?? NO_ORDERS, fresh = armyTypes(now, list, seatErrors(), pendingDecisions(now, list, seatErrors(), s), s.airHeld[now.me]).find((x) => x.key === t.key)?.rest;
+    if (!fresh?.units.length) return;
+    const planes = fresh.units.filter((u) => u.air).map((u) => u.id);
+    if (planes.length) s.restAir(planes, true, true); else s.editOrders((l) => restUnits(l, fresh.units, fresh.order));
+    feel.select(); then('.ea-rest.done .btn');
+  };
+  const wake = (units: ArmyUnit[]) => {
+    const s = useGame.getState(), planes = units.filter((u) => u.air).map((u) => u.id);
+    if (planes.length) s.restAir(planes, false); else s.editOrders((l) => undoRest(l, units));
+    then('.ea-rest:not(.done) .btn');
+  };
+  /** Nothing more to rest: the line with Undo says what is left, too. */
+  const alone = !!t.rested && !t.rest?.units.length;
+  // What no click here can change is said once the type is open.
   const shown = t.upgrades.filter((u) => !u.locked || open);
   return <tbody ref={body} className={open ? 'open' : undefined}>
     <tr data-testid="empire-type" data-type={t.key} className={t.waiting ? 'needs' : undefined} onClick={onToggle}>
@@ -80,15 +98,20 @@ function TypeRows({ t, view, chips, noGold, locked, watching, touch, wide, span,
       <td>{wide ? <Health hp={t.worst} best={Math.max(...t.units.map((u) => u.hp))} danger={t.danger && !watching} touch={touch} /> : <Hurt n={t.units.filter((u) => u.hp < HURT_BELOW).length} danger={t.danger && !watching} touch={touch} />}</td>
       {wide && <><td className="ea-class">{t.class}</td><td className="ea-era">{eraName(t.era)}</td></>}
     </tr>
+    {t.rested && <tr className="ea-rest done"><td colSpan={span}><div>
+      <p><Icon name="ui-check" size={13} className="ui-mark" /> {restedText(t.rested, alone ? t.rest : null, t.air)}</p>
+      {!locked && <button type="button" className="btn" aria-label={`Undo, ${t.name}`} onClick={once(() => wake(t.rested!.units))}>Undo</button>}
+    </div></td></tr>}
+    {t.rest && !alone && <RestLine r={t.rest} name={t.name} air={t.air} locked={locked} touch={touch} span={span} onRest={rest} />}
     {t.queued && <tr className="ea-up done"><td colSpan={span}><div>
       <p><Icon name="ui-check" size={13} className="ui-mark" /> Upgrading {t.queued.count}{t.queued.to.length > 0 && ` to ${t.queued.to.join(', ')}`} <Price gold={t.queued.gold} needs={t.queued.needs} noGold={noGold} /></p>
-      {!locked && t.queued.undo.length > 0 && <button type="button" className="btn" onClick={once(() => undo(t.queued!.undo, '.ea-up:not(.done) .btn'))}>{t.queued.undo.length < t.queued.count ? `Undo ${t.queued.undo.length}` : 'Undo'}</button>}
+      {!locked && t.queued.undo.length > 0 && <button type="button" className="btn" aria-label={`${t.queued.undo.length < t.queued.count ? `Undo ${counted(t.queued.undo.length, 'upgrade')}` : 'Undo upgrade'}, ${t.name}`} onClick={once(() => undo(t.queued!.undo, '.ea-up:not(.done) .btn'))}>{t.queued.undo.length < t.queued.count ? `Undo ${t.queued.undo.length}` : 'Undo'}</button>}
     </div></td></tr>}
     {t.refused.map((r) => <tr key={r.why} className="ea-up refused"><td colSpan={span}><div>
       <p><Icon name="ui-alert" size={13} className="ui-mark" /> Can’t upgrade {r.units.length}{r.to.length > 0 && ` to ${r.to.join(', ')}`}. <Amounts text={r.why.charAt(0).toUpperCase() + r.why.slice(1) + (/[.!?]$/.test(r.why) ? '' : '.')} /></p>
-      {!locked && <button type="button" className="btn" onClick={once(() => undo(r.units, '.ea-up:not(.done) .btn'))}>Cancel</button>}
+      {!locked && <button type="button" className="btn" aria-label={`Cancel upgrade, ${t.name}`} onClick={once(() => undo(r.units, '.ea-up:not(.done) .btn'))}>Cancel</button>}
     </div></td></tr>)}
-    {shown.map((u) => <tr key={u.to} className="ea-up"><td colSpan={span}><UpgradeLine u={u} chips={chips} noGold={noGold} locked={locked} touch={touch} onUpgrade={() => all(u.to)} /></td></tr>)}
+    {shown.map((u) => <tr key={u.to} className="ea-up"><td colSpan={span}><UpgradeLine u={u} name={t.name} chips={chips} noGold={noGold} locked={locked} touch={touch} onUpgrade={() => all(u.to)} /></td></tr>)}
     {open && t.heldBack.map((text) => <tr key={text} className="ea-up"><td colSpan={span}><small><Amounts text={text} /></small></td></tr>)}
     {open && t.units.map((u) => <UnitRow key={u.id} u={u} type={t} locked={locked} noGold={noGold} wide={wide} watching={watching} touch={touch} then={then} onUndo={() => undo([u], `[data-unit="${u.id}"] .link`)} />)}
   </tbody>;
@@ -98,15 +121,49 @@ function TypeRows({ t, view, chips, noGold, locked, watching, touch, wide, span,
 const noRepeat = (e: KeyboardEvent) => { if (e.repeat && (e.key === 'Enter' || e.key === ' ')) e.preventDefault(); };
 const seatErrors = (): OrderError[] => { const s = useGame.getState(); return s.errors[s.seat] ?? []; };
 
-function UpgradeLine({ u, chips, noGold, locked, touch, onUpgrade }: { touch: boolean; u: TypeUpgrade; chips: Chips; noGold: boolean; locked: boolean; onUpgrade: () => void }) {
-  const n = u.offers.length, priceOf = (o: ArmyOffer) => priceText(o.cost ?? 0, o.needs, noGold);
+const RESTING: Record<RestOrder, string> = { Rest: 'Resting', Fortify: 'Fortifying', Sleep: 'Sleeping:', Skip: 'Skipping this turn:', 'Air superiority': 'Air superiority:', 'Wait for target': 'Waiting for a target:' };
+/** "Fortifying 2 · 4 left near an enemy". */
+function restedText(d: TypeRested, left: TypeRest | null, air: boolean): string {
+  return [d.atSea ? `Fortifying ${d.units.length - d.atSea}, sleeping ${d.atSea} at sea` : `${RESTING[d.order]} ${d.units.length}`,
+    left?.leaving && `${left.leaving} must leave closed land`, left?.near && `${left.near} left ${air ? 'with a target' : 'near an enemy'}`, left?.failed && `${left.failed} left with a failed order`,
+    d.promote && `${d.promote} ${d.promote === 1 ? 'has' : 'have'} a promotion to choose`].filter(Boolean).join(' · ');
+}
+/* A Fighter that meets an enemy doesn't heal that turn. */
+function healText({ order, units, heal }: TypeRest): string {
+  if (!heal) return '';
+  return `${units.length === 1 ? 'It heals' : `${heal} ${heal === 1 ? 'heals' : 'heal'}`} ${order !== 'Air superiority' ? 'while resting' : heal === 1 ? 'on turns it doesn’t fight' : 'on turns they don’t fight'}.`;
+}
+/** One click for every unit that waits, and how many it leaves because they need a real decision. */
+function RestLine({ r, name, air, locked, touch, span, onRest }: { r: TypeRest; name: string; air: boolean; locked: boolean; touch: boolean; span: number; onRest: () => void }) {
+  const n = r.units.length, one = n === 1, they = one ? 'It' : 'They', s = one ? 's' : '';
+  const left = [r.near > 0 && (air ? `${r.near} with a target ${r.near === 1 ? 'needs' : 'need'} your orders.` : `${r.near} near an enemy ${r.near === 1 ? 'needs' : 'need'} your orders.`),
+    r.leaving > 0 && `${r.leaving} must leave closed land.`, r.failed > 0 && `${r.failed} ${r.failed === 1 ? 'has an order' : 'have orders'} that failed.`].filter(Boolean).join(' ');
+  // A unit at sea can't fortify.
+  const split = r.atSea > 0 && `${n - r.atSea} ${n - r.atSea === 1 ? 'fortifies' : 'fortify'}, ${r.atSea} at sea ${r.atSea === 1 ? 'sleeps' : 'sleep'}.`;
+  const rule = r.order === 'Skip' ? `${they} do${one ? 'es' : ''} nothing this turn and ask${s} again next turn.` : r.order === 'Air superiority' ? `${they} guard${s} ${one ? 'its city' : 'their cities'} until damaged.`
+    : r.order === 'Wait for target' ? `${they} ask${s} for orders when an enemy is in reach.` : `${they} stay${s} until you give orders or a new enemy comes near.`;
+  const act = n > 0 && !locked;
+  if (!left && !act) return null;
+  const does = r.order === 'Skip' ? 'Do nothing this turn, then ask again' : r.order === 'Air superiority' ? 'Guard until damaged' : r.order === 'Wait for target' ? 'Wait for an enemy in reach' : 'Stay until an enemy comes near';
+  // The line itself says the rule, unless it has to say what is left. A finger reads the tip in the row, so there it is short.
+  const tip = [(left || split) && (touch ? `${does}.` : rule), healText(r)].filter(Boolean).join(' ');
+  return <tr className="ea-rest"><td colSpan={span}>
+    <div><p>{[left, act && split].filter(Boolean).join(' ') || does}</p>{act && <Tip placement="left" className="ea-tip" content={touch || !tip ? null : tip}><button type="button" className="btn" aria-label={`${restLabel(r.order, n, r.of)}, ${name}`} onClick={once(onRest)}>{restLabel(r.order, n, r.of)}</button></Tip>}</div>
+    {touch && act && tip && <small>{tip}</small>}
+  </td></tr>;
+}
+/** "Fortify all 5", "Fortify 3 of 5". An order that is a name takes a colon: "Air superiority: all 3". */
+const restLabel = (order: RestOrder, n: number, of: number) => (of === 1 ? order : `${order}${order.includes(' ') ? ':' : ''} ${n < of ? `${n} of ${of}` : `all ${n}`}`);
+
+function UpgradeLine({ u, name, chips, noGold, locked, touch, onUpgrade }: { touch: boolean; u: TypeUpgrade; name: string; chips: Chips; noGold: boolean; locked: boolean; onUpgrade: () => void }) {
+  const n = u.offers.length, label = u.of === 1 ? 'Upgrade' : n < u.of ? `Upgrade ${n} of ${u.of}` : `Upgrade all ${n}`, priceOf = (o: ArmyOffer) => priceText(o.cost ?? 0, o.needs, noGold);
   // On the button's hover; a touch screen has none, so it is written out there.
   const more = [u.of === 1 ? USES_TURN : 'Upgrading uses each unit’s turn.', u.waiting > 0 && n > 1 && `${u.waiting} of them ${u.waiting === 1 ? 'waits' : 'wait'} for you now.`, n < u.of && 'The highest levels go first.', u.danger && n > 1 && 'A badly hurt one near an enemy goes last.', n > 1 && u.offers.every((o) => priceOf(o) === priceOf(u.offers[0]!)) && `Each ${priceOf(u.offers[0]!)}.`].filter(Boolean).join(' ');
   const notes = <>{u.gaps.map((g) => { const chip = g.kind && chips.find((c) => c.kind === g.kind); return <small key={g.text}>{g.kind ? <>{g.text}{chip ? <Tip rich placement="left" className="ea-material" summary={chip.summary} content={chipDetails(chip)}>{g.kind}</Tip> : g.kind}{g.after}</> : <Amounts text={g.text} />}</small>; })}
     {touch && n > 0 && !locked && <small><Amounts text={more} /></small>}</>;
   return <>
     <div><div>To {u.to}{u.gain && <> · {u.gain}</>}{n > 0 ? <Price gold={u.gold} needs={u.needs} noGold={noGold} /> : null}</div>
-      {n > 0 && !locked && <Tip placement="left" className="ea-tip" content={touch ? null : more}><button type="button" className="btn" onClick={once(onUpgrade)}>{u.of === 1 ? 'Upgrade' : n < u.of ? `Upgrade ${n} of ${u.of}` : `Upgrade all ${n}`}</button></Tip>}</div>
+      {n > 0 && !locked && <Tip placement="left" className="ea-tip" content={touch ? null : more}><button type="button" className="btn" aria-label={`${label}, ${name}`} onClick={once(onUpgrade)}>{label}</button></Tip>}</div>
     <section className="ea-notes">{notes}</section>
   </>;
 }
