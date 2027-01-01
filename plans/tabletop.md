@@ -114,7 +114,8 @@ in the gaps (`plan/fill.rs`). Above 1.6 page pixels to a unit it grows out of th
 corner starts, and `close.rs` over which zoom each piece grows. `tools/art/tabletop/cities/ancient_close.py` makes it. **For another
 age**, write such a module, add it to `AGES` and, with the pack it grows out of, to `LIGHT` in `build.py`, and to `close::TOWNS`. The
 build refuses a house with another outline or height than its lighter copy, and the board refuses a pack that lacks a house, `wall`,
-`gate` or `fill` (`close::check`). On the page a town that comes near is laid out a step a frame, and shows once it is whole (`Board::spread`); one that changes in view keeps its old houses until the dust hides them, and is then laid out at once.
+`gate` or `fill` (`close::check`). Its houses, temple and Walls must have
+the colours of the lighter ones, which a test in `close.rs` compares for every pack in `TOWNS` (#5104). On the page a town that comes near is laid out a step a frame, and shows once it is whole (`Board::spread`); one that changes in view keeps its old houses until the dust hides them, and is then laid out at once.
 
 How near a town counts as is `close::nearness`: never more than the zoom in the middle of the view, so a view that leans at play zoom
 shows nothing of it. The ground between the houses goes by the same number (`lived_in` in `ground.wgsl`). That look is laid on in every
