@@ -65,12 +65,7 @@ function forecastOrders(view: PlayerView, orders: readonly Order[], errors: read
  * and any queued movement-perk promotion). `unit.moves_left` in `PlayerView` is what remained
  * after last turn's resolution (`reset_turn` refreshes it at the start of the coming turn). */
 export function reachesThisTurn(view: PlayerView, unitId: number, target: Hex, orders: readonly Order[]): boolean {
-  return chargePath(view, unitId, target, orders) !== null;
-}
-
-function chargePath(view: PlayerView, unitId: number, target: Hex, orders: readonly Order[]): Hex[] | null {
-  const route = chargeRoute(view, unitId, target, orders);
-  return route?.arrives ? route.path : null;
+  return chargeRoute(view, unitId, target, orders)?.arrives ?? false;
 }
 
 function chargeRoute(view: PlayerView, unitId: number, target: Hex, orders: readonly Order[]) {
@@ -107,16 +102,7 @@ function chargeRoute(view: PlayerView, unitId: number, target: Hex, orders: read
   return { path, arrives };
 }
 
-/** Collect all of the viewer's queued legal attacks targeting `target` this turn, plus an optional hovered candidate. */
-export function combinedAttacksAt(
-  view: PlayerView,
-  target: Hex,
-  orders: readonly Order[],
-  hovered?: CombinedAttackInput | null,
-): CombinedAttackInput[] {
-  const out: CombinedAttackInput[] = [];
-  const { queued, projected } = hovered ? attackPlan(orders, hovered.unit, target, hovered.kind !== 'Melee')
-    : { queued: false, projected: orders };
+function arrivingCharges(view: PlayerView, target: Hex, projected: readonly Order[]) {
   // Movement declares first steps in unit order. A later charge must reserve around
   // the earlier unit's actual detour, even when both orders only name a destination.
   const routes = new Map<number, Hex[]>();
@@ -131,6 +117,20 @@ export function combinedAttacksAt(
     // Even a late unit reserves its first step.
     if (path.length > 1) plan[plan.indexOf(o)] = { ...o, type: 'MoveUnitPath', path };
   }
+  return routes;
+}
+
+/** Collect all of the viewer's queued legal attacks targeting `target` this turn, plus an optional hovered candidate. */
+export function combinedAttacksAt(
+  view: PlayerView,
+  target: Hex,
+  orders: readonly Order[],
+  hovered?: CombinedAttackInput | null,
+): CombinedAttackInput[] {
+  const out: CombinedAttackInput[] = [];
+  const { queued, projected } = hovered ? attackPlan(orders, hovered.unit, target, hovered.kind !== 'Melee')
+    : { queued: false, projected: orders };
+  const routes = arrivingCharges(view, target, projected);
   for (const o of orders) {
     if (o.type === 'AirStrike' && hexEq(o.target, target)) {
       out.push({ unit: o.plane, kind: 'Air' });
@@ -170,23 +170,19 @@ function attackPlan(plan: readonly Order[], unit: number, target: Hex, ranged: b
 }
 
 function cityPlan(view: PlayerView, unitId: number, target: Hex, plan: readonly Order[], ranged = false) {
-  // At a city core treats an adjacent attacker as stationary when routing the other units,
-  // even if its own confirmed path takes a detour.
-  const { queued, projected } = attackPlan(plan, unitId, target, ranged);
+  const { projected } = attackPlan(plan, unitId, target, ranged);
+  const arrivals = arrivingCharges(view, target, projected);
   const routes: AssaultMovement['routes'] = [];
-  if (!ranged) {
-    const path = chargePath(view, unitId, target, plan);
-    if (path || queued) {
-      routes.push({ unit: unitId, path: path ?? [] });
-    }
-  }
+  // Core assumes immediate contact if the selected charge has no route entry.
+  // An empty path tells it to count only the other attackers this turn.
+  if (!ranged) routes.push({ unit: unitId, path: arrivals.get(unitId) ?? [] });
   const alongside = plan.flatMap((o): AlongsideAttack[] => {
     // A Bomber's strike on the city lands in the same ranged stage as a shot.
     if (o.type === 'AirStrike') return hexEq(o.target, target) ? [{ unit: o.plane, mode: 'Ranged' }] : [];
     // Keep the selected shot's queue position. Core counts it only once.
     if (o.type === 'RangedAttack') return hexEq(o.target, target) ? [{ unit: o.unit, mode: 'Ranged' }] : [];
     if ((o.type === 'MoveUnit' || o.type === 'MoveUnitPath') && o.unit !== unitId && hexEq(o.to, target)) {
-      const path = chargePath(view, o.unit, target, projected);
+      const path = arrivals.get(o.unit);
       if (path) {
         routes.push({ unit: o.unit, path });
         return [{ unit: o.unit, mode: 'Melee' }];
