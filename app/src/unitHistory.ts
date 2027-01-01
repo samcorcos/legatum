@@ -43,12 +43,13 @@ export const UNIT_HISTORY: Partial<Record<UnitKind, HistoryReading>> = {
   },
   Horseman: {
     title: 'History of the Horseman', place: 'Scythia, now mostly in Ukraine', period: 'About 513 BC',
-    summary: 'The Scythians lived on the grasslands north of the Black Sea. They had no towns to defend, they lived in wagons, and they could all shoot a bow from horseback. About 513 BC King Darius of Persia invaded their land. They would not stand and fight. They rode away, and the Persians followed and ran short of supplies. Herodotus says that the Scythians then sent Darius a bird, a mouse, a frog and five arrows. Darius thought that they were giving up. One of his men read it another way: unless you can fly, dig or swim away, these arrows will kill you. The Persians went home.',
+    summary: 'The Scythians lived on the grasslands north of the Black Sea. Many were nomads who lived in wagons and could shoot a bow from horseback. These nomads had no towns to defend. About 513 BC King Darius of Persia invaded their land. They would not stand and fight. They rode away, and the Persians followed and ran short of supplies. Herodotus says that the Scythians then sent Darius a bird, a mouse, a frog and five arrows. Darius thought that they were giving up. One of his men read it another way: unless you can fly, dig or swim away, these arrows will kill you. The Persians went home.',
     sources: [
       { label: 'Perseids: Herodotus on the gifts', url: 'https://cts.perseids.org/read/greekLit/tlg0016/tlg001/perseus-eng2/4.131.1-4.132.3' },
       { label: 'Fordham University: Herodotus, the Histories', url: 'https://sourcebooks.web.fordham.edu/ancient/herodotus-history.txt' },
       { label: 'Livius: the Scythians', url: 'https://www.livius.org/articles/people/scythians-sacae/' },
       { label: 'The Collector: who were the Scythians?', url: 'https://www.thecollector.com/who-were-the-scythians/' },
+      { label: 'Max Planck Institute: how the Scythians lived', url: 'https://www.shh.mpg.de/1968873/miller-scythian-people' },
     ],
   },
   Phalangite: {
@@ -62,12 +63,13 @@ export const UNIT_HISTORY: Partial<Record<UnitKind, HistoryReading>> = {
   },
   CompositeArcher: {
     title: 'History of the Composite Archer', place: 'Hadrian’s Wall, England', period: 'AD 130s to 160s',
-    summary: 'The Roman army took many of its archers from the east, where shooting a bow was a lifelong skill. The Hamian archers came from around Hama, in Syria. In the AD 130s their First Cohort was at Carvoran, a fort on Hadrian’s Wall in the north of England. Its men used composite bows, made from several materials instead of wood alone. These shot arrows faster and harder than other bows. Wet weather was bad for the glue, so in Britain the bows had leather cases. The archers kept their own gods. One of their altars, from the AD 160s, is to the Syrian Goddess.',
+    summary: 'The Roman army took many of its archers from the east, where shooting a bow was a lifelong skill. The Hamian archers came from around Hama, in Syria. In the AD 130s their First Cohort was at Carvoran, a fort just south of Hadrian’s Wall in the north of England. Its men used composite bows, made from several materials instead of wood alone. These shot arrows faster and harder than other bows. Wet weather was bad for the glue, so in Britain the bows had leather cases. The archers kept their own gods. One of their altars, from the AD 160s, is to the Syrian Goddess.',
     sources: [
       { label: 'Roman Army Museum: the Syrian archers on Hadrian’s Wall', url: 'https://romanarmymuseum.com/about/the-syrian-archers-on-hadrians-wall/' },
       { label: 'Roman Inscriptions of Britain: altar to Fortune', url: 'https://romaninscriptionsofbritain.org/inscriptions/1778' },
       { label: 'Roman Inscriptions of Britain: altar to the Syrian Goddess', url: 'https://romaninscriptionsofbritain.org/inscriptions/1792' },
       { label: 'Roman Britain: Carvoran', url: 'https://www.roman-britain.co.uk/places/magnis_carvetiorum' },
+      { label: 'Historic England: Carvoran Roman fort', url: 'https://historicengland.org.uk/listing/the-list/list-entry/1010991' },
     ],
   },
   Cataphract: {
@@ -119,7 +121,7 @@ export const UNIT_HISTORY: Partial<Record<UnitKind, HistoryReading>> = {
   },
   Arquebusier: {
     title: 'History of the Arquebusier', place: 'Nagashino, Japan', period: '1575',
-    summary: 'Portuguese traders brought matchlock guns to Japan a few decades before 1575. In that year Takeda Katsuyori, whose cavalry was famous, besieged the castle of Nagashino. Oda Nobunaga came to save it. He had a wooden fence built and put his gunners behind it. The popular account says that there were 3,000 of them, in three rows. One row fired while the others loaded, so the shooting hardly stopped. The Takeda army charged, and after about eight hours it broke and fled. For the next fifty years guns were the most important weapon for Japanese soldiers on foot.',
+    summary: 'Portuguese traders brought matchlock guns to Japan a few decades before 1575. In that year Takeda Katsuyori, whose cavalry was famous, besieged the castle of Nagashino. Oda Nobunaga came to save it. He had a wooden fence built and put his gunners behind it. The popular account says that 3,000 gunners stood in three rows, one firing while the others loaded, so that the shooting hardly stopped. The Takeda army charged, and after about eight hours it broke and fled. For the next fifty years guns were the most important weapon for Japanese soldiers on foot.',
     sources: [
       { label: 'Japan Tourism Agency: the Battle of Nagashino', url: 'https://www.mlit.go.jp/tagengo-db/common/001654005.pdf' },
       { label: 'HistoryNet: what we learned from Nagashino', url: 'https://www.historynet.com/learned-nagashino-1575' },
@@ -147,7 +149,7 @@ export const UNIT_HISTORY: Partial<Record<UnitKind, HistoryReading>> = {
   },
   FieldCannon: {
     title: 'History of the Field Cannon', place: 'Valmy, France', period: '20 September 1792',
-    summary: 'In September 1792 a Prussian army marched on Paris to crush the French Revolution. On the 20th the French blocked its way on a ridge at Valmy, beside a windmill. There was little close fighting. For hours the two sides fired cannon at each other. Many of the French were new volunteers, but the gunners were trained men from the old royal army. The Prussians came forward, stopped under the cannon fire and went back. About 500 men were killed or wounded. The next day France became a republic. The poet Goethe, who was with the Prussians, wrote that a new age of the world began there.',
+    summary: 'In September 1792 a Prussian army marched on Paris to crush the French Revolution. The Prussians got past the French. On the 20th, French soldiers on a ridge beside the windmill at Valmy threatened the Prussian supply lines. There was little close fighting. For hours the two sides fired cannon at each other. Many of the French were new volunteers, but the gunners were trained men from the old royal army. The Prussians came forward, stopped under the cannon fire and went back. About 500 men were killed or wounded. The next day France became a republic. The poet Goethe, who was with the Prussians, wrote that a new age of the world began there.',
     sources: [
       { label: 'EBSCO: the Battle of Valmy', url: 'https://ebsco.com/research-starters/military-history-and-science/battle-valmy' },
       { label: 'War History: the Battle of Valmy', url: 'https://warhistory.org/2018/04/10/battle-of-valmy-20-september-1792/' },
@@ -190,12 +192,13 @@ export const UNIT_HISTORY: Partial<Record<UnitKind, HistoryReading>> = {
   },
   Biplane: {
     title: 'History of the Biplane', place: 'The Western Front', period: '1915 to 1917',
-    summary: 'Pilots in the First World War wanted to fire a gun straight ahead, but the propeller was in the way. In April 1915 the French pilot Roland Garros flew into combat with metal wedges on his propeller to turn bullets aside. He shot down several aircraft, then came down behind German lines. His aircraft was captured. Anthony Fokker, a Dutch designer working for Germany, found a better way: a part turned by the engine fired the gun only when no blade was in front of it. For about a year only German pilots had such guns. The most successful British fighter of the war, the Sopwith Camel biplane of 1917, had two. The metal hump over them gave it the name.',
+    summary: 'Pilots in the First World War wanted to fire a gun straight ahead, but the propeller was in the way. In April 1915 the French pilot Roland Garros flew into combat with metal wedges on his propeller to turn bullets aside. He shot down several aircraft, then came down behind German lines. His aircraft was captured. Anthony Fokker, a Dutch designer working for Germany, found a better way: a part turned by the engine fired the gun only when no blade was in front of it. For months these guns gave German pilots a great advantage. The most successful British fighter of the war, the Sopwith Camel biplane of 1917, had two. The metal hump over them gave it the name.',
     sources: [
       { label: 'Air & Space Forces Magazine: bullets between the blades', url: 'https://www.airandspaceforces.com/article/0408blades/' },
       { label: 'EBSCO: Fokker aircraft are equipped with machine guns', url: 'https://www.ebsco.com/research-starters/history/fokker-aircraft-are-equipped-machine-guns' },
       { label: 'Spartacus Educational: the Sopwith Camel', url: 'https://spartacus-educational.com/FWWcamel.htm' },
       { label: 'Government of Canada: the Sopwith Camel', url: 'https://www.canada.ca/en/air-force/services/aircraft/sopwith-camel.html' },
+      { label: 'Osprey: Austro-Hungarian fighters in 1915', url: 'https://api.pageplace.de/preview/DT0400.9781849087483_A24195592/preview-9781849087483_A24195592.pdf' },
     ],
   },
   Infantry: {
@@ -259,6 +262,7 @@ export const UNIT_HISTORY: Partial<Record<UnitKind, HistoryReading>> = {
     sources: [
       { label: 'Lockheed Martin: thunder in the desert', url: 'https://lockheedmartin.com/en-us/news/features/history/mlrs.html' },
       { label: 'War History: the Multiple Launch Rocket System', url: 'https://warhistory.org/2015/08/30/multiple-launch-rocket-system-227-mm-mlrs-the-gridsmasher/' },
+      { label: 'US Army: MLRS chronology', url: 'https://history.redstone.army.mil/miss-mlrs.html' },
     ],
   },
   MainBattleTank: {
@@ -304,10 +308,11 @@ export const UNIT_HISTORY: Partial<Record<UnitKind, HistoryReading>> = {
   },
   AutonomousArmour: {
     title: 'History of Autonomous Armour', place: 'Germany and Poland', period: '1942 to 1944',
-    summary: 'Armies wanted tanks without crews long before computers could drive them. In 1942 Germany began to use the Goliath, a tracked vehicle only about 30 centimetres high and packed with explosives. It was steered from a distance with a joystick, through a cable about 650 metres long. It was meant to blow up tanks and strongpoints, and itself with them. More than 7,500 were built, but they were slow and easy to stop. In the Warsaw Uprising of 1944 Polish fighters cut the cables. The Goliath was an early remote-controlled military vehicle, but a soldier still had to steer it.',
+    summary: 'Armies wanted tanks without crews long before computers could drive them. In 1942 Germany began to use the Goliath, a tracked vehicle just over half a metre high and packed with explosives. It was steered from a distance with a joystick, through a cable about 650 metres long. It was meant to blow up tanks and strongpoints, and itself with them. More than 7,500 were built, but they were slow and easy to stop. In the Warsaw Uprising of 1944 Polish fighters cut the cables. The Goliath was an early remote-controlled military vehicle, but a soldier still had to steer it.',
     sources: [
       { label: 'HistoryNet: the Goliath tracked mine', url: 'https://historynet.com/goliath-tracked-mine-the-beetle-that-started-the-rov-craze/' },
       { label: 'Military History Matters: the Goliath tracked mine', url: 'https://military-history.org/articles/back-to-the-drawing-board.htm' },
+      { label: 'GRYF Museum: a Goliath', url: 'https://muzeumgryf.pl/en/eksponaty/sd-kfz-302-goliath-en/' },
     ],
   },
   StealthFighter: {
@@ -317,6 +322,7 @@ export const UNIT_HISTORY: Partial<Record<UnitKind, HistoryReading>> = {
       { label: 'Air & Space Forces Magazine: the F-22 Raptor', url: 'https://www.airandspaceforces.com/weapons-platforms/f-22/' },
       { label: 'U.S. Air Force: twenty years of the F-22', url: 'https://www.dvidshub.net/news/printable/562494' },
       { label: 'Lockheed Martin: the F-22', url: 'https://lockheedmartin.com/en-us/news/features/history/f-22.html' },
+      { label: 'Air & Space Forces Magazine: the F-22 in Syria', url: 'https://www.airandspaceforces.com/PDF/MagazineArchive/Magazine%20Documents/2015/November%202015/1115quarterback.pdf' },
     ],
   },
   StealthBomber: {

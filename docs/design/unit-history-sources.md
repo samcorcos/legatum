@@ -1,6 +1,6 @@
 # Sources for the unit history articles
 
-The articles are in `app/src/unitHistory.ts`, and each one shows its own sources to the player. This page says which source supports which claim. Checked 2027-01-01. Every date is in at least two sources, except where the table says that there is only one. The author opened every source and read the passages used.
+The articles are in `app/src/unitHistory.ts`, and each one shows its own sources to the player. This page says which source supports which claim. Checked 2027-01-01. Every date is in at least two sources, except where the table says that there is only one. The author opened every source and read the passages used. The historian reviewer checked every article again on 2027-01-01 (#4839), and six were corrected.
 
 An article holds history only. The line under it that starts "In the game" is built from the live rules (`unitInGame`), so it is not checked here. The [technology](technology-history-sources.md), [building](building-history-sources.md) and [resource](resource-history-sources.md) articles have their own pages.
 
@@ -20,13 +20,15 @@ An article holds history only. The line under it that starts "In the game" is bu
 | Archer | Ta-Seti, the Land of the Bow; Nubians in Egypt's army | American Society of Overseas Research |
 | Archer | Mesehti, governor at Asyut, 11th Dynasty | Egypt Museum; Ancient Egypt and Archaeology |
 | Archer | About 2000 BC; forty men in ten rows; barefoot; faces and heights; now in Cairo | Egypt Museum (the only source for the year) |
-| Horseman | No towns, wagons for homes, all shoot from horseback; the gifts and what they meant | Fordham University and Perseids (Herodotus, book 4) |
+| Horseman | No towns, wagons for homes, shooting from horseback; the gifts and what they meant | Fordham University and Perseids (Herodotus, book 4) |
+| Horseman | Herodotus says this of all Scythians, but many were settled, so the article says "many" | Max Planck Institute |
 | Horseman | About 513 BC; north of the Black Sea | Livius (514 or 513); The Collector |
 | Horseman | The retreat and the lack of supplies | The Collector; Fordham University |
 | Phalangite | The sarissa, about six metres, two hands, smaller shields | Livius; Fordham University (Polybius: fourteen to sixteen cubits, both hands) |
 | Phalangite | Five points past the front man | Fordham University (Polybius) |
 | Phalangite | Chaeronea, 338 BC, and the end of Greek independence | Livius (two articles; the only publisher for the year) |
 | Phalangite | Alexander in India; flat ground | Livius |
+| Composite Archer | Carvoran stands about 220 metres south of the Wall | Historic England |
 | Composite Archer | The First Cohort of Hamian Archers at Carvoran | Roman Inscriptions of Britain; Roman Army Museum; Roman Britain |
 | Composite Archer | AD 130s (136 to 138) and AD 160s (163 to 166) | Roman Inscriptions of Britain; Roman Britain |
 | Composite Archer | Hama in Syria; archers from the east; a lifelong skill; the bows, the glue and the leather cases | Roman Army Museum |
@@ -48,7 +50,7 @@ An article holds history only. The line under it that starts "In the game" is bu
 | Knight | Hundreds of pairs of spurs | EBSCO (500); War History (700) |
 | Musketman | The letter of 8 December 1594, the Roman manual, the plan, the dots, the laughing and the secret | Militaire Spectator (Geoffrey Parker, who prints the letter; the only source for the day) |
 | Musketman | Ranks that fire in turn and march to the back, an idea taken from the Romans | Militaire Spectator; The Collector |
-| Arquebusier | Nagashino, 1575; the fence; 3,000 gunners in three rows, called "the popular account" | Japan Tourism Agency; HistoryNet; Aichi Prefecture |
+| Arquebusier | Nagashino, 1575; the fence; 3,000 gunners in three rows who took turns to fire, called "the popular account" because historians doubt it (Andrade, Kang and Cooper, [*A Korean Military Revolution?*](https://www.academia.edu/8258942/_A_Korean_Military_Revolution_Parallel_Military_Innovations_in_East_Asia_and_Europe_)) | Japan Tourism Agency; HistoryNet; Aichi Prefecture |
 | Arquebusier | Guns brought by the Portuguese a few decades before; eight hours | HistoryNet; Aichi Prefecture |
 | Arquebusier | The most important weapon of foot soldiers for fifty years | Militaire Spectator (Geoffrey Parker) |
 | Cuirassier | 13 July 1643; the cannon that could not fire; driven off | British Battles; Newcastle University |
@@ -59,6 +61,7 @@ An article holds history only. The line under it that starts "In the game" is bu
 | Rifleman | 200 yards "with certainty" | American Rifleman (Baker's own words) |
 | Rifleman | In use until the late 1830s | Pitt Rivers Museum (1838); American Rifleman (about 1839) |
 | Field Cannon | 20 September 1792; the ridge and the windmill; two Prussian advances | EBSCO; War History |
+| Field Cannon | The Prussians were already closer to Paris than the French, who threatened their rear and supply lines | EBSCO; War History |
 | Field Cannon | Mostly cannon fire | War History |
 | Field Cannon | Volunteers and trained gunners; about 500 casualties; Goethe | War History (164 Prussian and about 300 French); New World Encyclopedia; EBSCO (484 dead) |
 | Field Cannon | The republic proclaimed the next day | EBSCO; New World Encyclopedia |
@@ -75,7 +78,7 @@ An article holds history only. The line under it that starts "In the game" is bu
 | Early Tank | More than 3,000 built | The Tank Museum (3,177 by the Armistice); History of War (3,532 built, 3,177 accepted) |
 | Biplane | Garros, April 1915, the metal wedges, the landing behind German lines | Air & Space Forces Magazine; EBSCO |
 | Biplane | Fokker's gear | Air & Space Forces Magazine; EBSCO |
-| Biplane | About a year in which only Germany had it | Air & Space Forces Magazine |
+| Biplane | The German advantage (the magazine says only Germany had such guns for about a year, but Austro-Hungarian pilots flew with them by November 1915) | Air & Space Forces Magazine; Varriale, *Austro-Hungarian Albatros Aces of World War 1* |
 | Biplane | The Camel: in action in 1917, two guns | Government of Canada; Spartacus Educational (which says they were synchronised) |
 | Biplane | The Camel: the most successful British fighter; the hump and the name | Government of Canada |
 | Infantry | 6 June 1944; the 1st and 29th divisions; 34,000 men; about 2,400 casualties | U.S. Army; History of War (2,374) |
@@ -98,7 +101,8 @@ An article holds history only. The line under it that starts "In the game" is bu
 | Mechanised Infantry | Ap Bac, 2 January 1963 | HistoryNet; U.S. Department of State |
 | Mechanised Infantry | The gunners who were shot; still in use in Ukraine | HistoryNet (from Vietnam to Ukraine) |
 | Rocket Artillery | February 1991; twelve rockets; "steel rain" | Lockheed Martin (13 February); War History (mid-February; the name is "allegedly" Iraqi) |
-| Rocket Artillery | The four countries; in service in 1983 | Lockheed Martin |
+| Rocket Artillery | The four countries | Lockheed Martin |
+| Rocket Artillery | In service in 1983 | Lockheed Martin; US Army |
 | Rocket Artillery | Less than a minute; hundreds of small bombs in each rocket (8,256 in twelve) | War History |
 | Main Battle Tank | 26 February 1991, the sandstorm, the nine Abrams | HistoryNet (McMaster's own account); John D. Gresham |
 | Main Battle Tank | The heat sights; the Iraqis facing another way | John D. Gresham |
@@ -114,11 +118,12 @@ An article holds history only. The line under it that starts "In the game" is bu
 | Combat Drone | Number 3034 the first Predator to fire a Hellfire missile in combat over Afghanistan | Air & Space Forces Magazine (elegy for the Predator: "also the first to fire a Hellfire in combat over Afghanistan"; the only source) |
 | Combat Drone | The test in flight, on 16 February 2001 | Air & Space Forces Magazine (how the Predator grew teeth) |
 | Autonomous Armour | 1942; the joystick and the cable; more than 7,500; Warsaw in 1944 | HistoryNet; Military History Matters (7,564) |
-| Autonomous Armour | About 30 centimetres high; slow | Military History Matters |
+| Autonomous Armour | 56 centimetres high (Military History Matters says one foot, which is wrong) | GRYF Military Technology Museum |
+| Autonomous Armour | Slow | Military History Matters |
 | Stealth Fighter | 7 September 1997 | Air & Space Forces Magazine; Lockheed Martin |
 | Stealth Fighter | In service in December 2005 | Air & Space Forces Magazine; U.S. Air Force (Lockheed Martin says 2005) |
 | Stealth Fighter | 195 built | Air & Space Forces Magazine; U.S. Air Force; Lockheed Martin |
-| Stealth Fighter | First combat in 2014 | Air & Space Forces Magazine; U.S. Air Force (September, over Syria, and the command centre) |
+| Stealth Fighter | First combat over Syria in September 2014 | Air & Space Forces Magazine; U.S. Air Force (also the command centre) |
 | Stealth Fighter | Why fewer were built | U.S. Air Force |
 | Stealth Bomber | 17 July 1989; 21 built; the cost | Air & Space Forces Magazine (both pages) |
 | Stealth Bomber | October 2001, from Missouri | Air & Space Forces Magazine (facts and flights); USO (by one of the pilots, about the first days of the war) |
