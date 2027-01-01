@@ -4,7 +4,7 @@ import { buildingFamily, itemName, sameItem } from '../data';
 import { missionAt } from '../missions/model';
 import { acceptedOrders, effectiveProduction, effectiveResearchQueue, onTheWay, productionQueue } from '../orders';
 import { withArticle } from '../resources';
-import type { CityView, CityYields, Order, OrderError, PlayerView, ProductionItem, ProductionOption } from '../types';
+import type { CityView, Order, OrderError, PlayerView, ProductionItem, ProductionOption } from '../types';
 import { liveResourceBlocker, pendingSpend } from './productionPurchases';
 
 export type FoodHelp =
@@ -19,7 +19,6 @@ export type FoodHelp =
 export type FoodLater = 'research' | 'researching' | 'road' | null;
 
 const isFoodProject = (item: ProductionItem | null | undefined) => item?.kind === 'Project' && item.project === 'Food';
-const projectFood = (y: CityYields) => y.sources.filter((s) => s.label.startsWith('Food project')).reduce((n, s) => n + s.yields.food, 0);
 
 /**
  * Null in a city that loses nothing to corruption. `food`: its Food with this turn's orders. An improvement is never named,
@@ -32,8 +31,8 @@ export function foodHelp(v: PlayerView, city: CityView, orders: readonly Order[]
   const office = d.buildings.some((b) => buildingFamily(b) === 'Market') || v.research.known.includes('Currency');
   const later = d.corruption.lost.food > 1 && !office ? effectiveResearchQueue(given, v.research).includes('Currency') ? 'researching' : 'research'
     : d.corruption.shares_food ? null : 'road';
-  // The Food a building adds by itself: what it adds through a running Food project goes when the build interrupts it.
-  const added = (o: ProductionOption) => o.gain ? o.gain.total.food - projectFood(o.gain.after) + projectFood(d.yields) : 0;
+  // The Food a building adds by itself: a running project, which the build would interrupt, is not in the engine's number.
+  const added = (o: ProductionOption) => o.gain?.total.food ?? 0;
   const helps = d.options.filter((o) => o.item.kind === 'Building' && added(o) > 0).sort((a, b) => added(b) - added(a));
   // A project never finishes, so nothing behind one is on its way.
   const project = queue.findIndex((q) => q.kind === 'Project'), coming = project < 0 ? queue : queue.slice(0, project);

@@ -343,6 +343,10 @@
      "t": "A city’s centre and worked tiles always give at least 3 Production in total, before buildings and faction penalties. Workshops add 2 more. Forges add 3 more. Factories add 5 more. Germany’s Ruhr Foundry replaces the Forge and gives +6 Production."
     },
     {
+     "k": "p",
+     "t": "In the build list, a building’s line says what it would add to that city each turn. Your people’s rules, your technologies and the city’s natural wonders are counted. What a running project would make from it is not. If the city shares Food by road, the line gives the Food before it is shared."
+    },
+    {
      "k": "h",
      "t": "Map key"
     },
@@ -1258,7 +1262,7 @@
     },
     {
      "k": "p",
-     "t": "Upgrade Walls adds +10% to this city’s era-scaled Walls bar (stacking up to +50%) and repairs damaged Walls right away. The first upgrade costs 240 Production, and each further stack costs 80 more. You can queue several upgrades at once."
+     "t": "Upgrade Walls adds +10% to this city’s era-scaled Walls bar (stacking up to +50%) and repairs damaged Walls right away. The first upgrade costs 240 Production, and each further stack costs 80 more. You can queue several upgrades at once. The build list shows the health the next one adds."
     },
     {
      "k": "p",

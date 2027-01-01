@@ -631,6 +631,7 @@ fn exposed_openings_reinforce_the_starting_spearman_for_every_faction() {
                 reason: "Settler needs population 2 (currently 1)".into(),
                 prerequisite_building: None,
                 queue_blocker: None,
+                gain: None,
                 production_banked: 0,
             });
             let orders = ScriptedBrain::new(faction, 7, ME).orders(&view);

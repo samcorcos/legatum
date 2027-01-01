@@ -518,13 +518,19 @@ export interface UpkeepPreview {
 /** Core `economy::BuyBlock`, serialized snake_case. */
 export type BuyBlock = 'already_bought' | 'resistance' | 'settler_population' | 'not_buyable' | 'walls_need_production' | 'no_spawn_tile' | 'resource' | 'not_enough_gold' | 'egypt_buildings_need_food' | 'under_threat';
 
-/** Core `economy::BuildingGain`: what a building changes in a city that loses yields to corruption. */
+/** Core `economy::BuildingGain`: what a building changes in its city, with nothing being built and before Food is shared by road. */
 export interface BuildingGain {
   total: Yields;
   /** The part of `total` that is corruption no longer taken; negative where corruption takes a share of what it makes. */
-  won_back: Yields;
-  /** The city's yields with the building, before Food is shared by road. */
-  after: CityYields;
+  won_back?: Yields;
+  /** The city's yields with the building, where a technology's city forecast (`yields_after`) doesn't say the same. */
+  after?: CityYields;
+  /** It adds Food, and the city shares Food by road, or would with this building. */
+  shares_food?: boolean;
+  /** Food a turn that sharing over the roads it lays adds across the empire at today's harvest. */
+  road_food?: number;
+  /** What Upgrade Walls adds to the full Walls bar, and the bar with every upgrade. */
+  walls?: { added: number; most: number };
 }
 /** Core `economy::CityCorruption`: what corruption takes from an Indian city each turn. */
 export interface CityCorruption {
@@ -555,7 +561,7 @@ export interface ProductionOption {
   buy_block?: BuyBlock;
   buy_quote?: { production: Breakdown; gold_percent: number; discount_percent?: number; additional_settler_production: number } | null;
   yields: CityYields;
-  /** What a building changes once it stands: only in a city with `corruption`, where the listed yields are wrong. */
+  /** What a building changes once it stands. Absent where the engine can't promise it: the listed yields stand. */
   gain?: BuildingGain;
   turns: number;
   /** The strategic resource the item costs. */
@@ -590,6 +596,8 @@ export interface UnavailableOption {
   /** Missing in-city building predecessor, provided by core when this is an upgrade path. */
   prerequisite_building?: BuildingKind | null;
   queue_blocker?: { item: ProductionItem; reason: string } | null;
+  /** As on `ProductionOption`. */
+  gain?: BuildingGain;
   production_banked: number;
 }
 

@@ -501,16 +501,56 @@ pub(crate) fn corrupt_distance(state: &GameState, city: &City) -> Option<i32> {
     (distance > INDIA_CAPITAL_RADIUS).then_some(distance)
 }
 
-/// What a finished building changes each turn in a city that loses yields to corruption.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+/// What a finished building changes in its city each turn. Every yield is for the city with nothing
+/// being built, so it never counts what a running project makes of the building's Production, and
+/// Egypt's Food is Food rather than build progress. Food is counted before roads share it.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BuildingGain {
-    /// The city's yields with it, less its yields now.
+    /// The city's yields with it, less its yields without it.
     pub total: Yields,
     /// The part of `total` that is corruption no longer taken. Negative where corruption takes a
     /// share of what the building makes.
+    #[serde(default, skip_serializing_if = "is_no_yield")]
     pub won_back: Yields,
-    /// The city's yields with it, before Food is shared by road.
-    pub after: CityYields,
+    /// The city's yields with it, where `research::UnlockCity::yields_after` doesn't say the same:
+    /// under corruption, and with the Silk Road that new Roadworks open.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after: Option<CityYields>,
+    /// It adds Food, and the city shares Food by road, or would with the roads this building lays.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub shares_food: bool,
+    /// Food a turn, rounded down, that sharing over the roads it lays adds across the empire at
+    /// today's harvest.
+    #[serde(default, skip_serializing_if = "is_zero_i32")]
+    pub road_food: i32,
+    /// What Upgrade Walls does to the full Walls bar.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub walls: Option<WallsGain>,
+}
+
+/// Health that one Upgrade Walls adds to the full Walls bar, at the city's Walls level now.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WallsGain {
+    pub added: i32,
+    /// The full bar with every upgrade.
+    pub most: i32,
+}
+
+fn is_no_yield(y: &Yields) -> bool {
+    *y == Yields::ZERO
+}
+
+/// The next Upgrade Walls in this city. None without Walls, and when only a repair is left.
+pub(crate) fn walls_gain(city: &City) -> Option<WallsGain> {
+    let bar = |upgrades| {
+        let citadel = city.has_constantinople_walls();
+        crate::combat::walls_max_hp_upgraded(city.wall_tier(), upgrades, citadel)
+    };
+    let now = city.walls_upgrades;
+    (city.wall_tier() > 0 && now < data::MAX_WALL_UPGRADES).then(|| WallsGain {
+        added: bar(now + 1) - bar(now),
+        most: bar(data::MAX_WALL_UPGRADES),
+    })
 }
 
 /// What corruption costs an Indian city each turn, and why.
@@ -535,20 +575,22 @@ pub(crate) struct CorruptCity<'a> {
     city: &'a City,
     wonders: Vec<(usize, crate::wonders::Wonder)>,
     denials: Vec<Hex>,
-    corridor_export: i32,
-    now: Yields,
+    /// Its yields with nothing being built, and what corruption takes from them.
+    idle: Yields,
+    idle_lost: Yields,
     pub corruption: CityCorruption,
 }
 
 impl<'a> CorruptCity<'a> {
-    /// `now`: the city's full yields for its build, before Food is shared. None where corruption
-    /// takes nothing.
+    /// `now`: the city's full yields for its build, before Food is shared; `idle`: with none. None
+    /// where corruption takes nothing.
     pub fn new(
         state: &'a GameState,
         city: &'a City,
         wonders_and_denials: impl FnOnce() -> (Vec<(usize, crate::wonders::Wonder)>, Vec<Hex>),
         corridor_export: i32,
         now: &CityYields,
+        idle: Yields,
         shares_food: bool,
     ) -> Option<Self> {
         let distance = corrupt_distance(state, city)?;
@@ -561,8 +603,8 @@ impl<'a> CorruptCity<'a> {
             city,
             wonders,
             denials,
-            corridor_export,
-            now: now.total,
+            idle,
+            idle_lost: Yields::ZERO,
             corruption: CityCorruption {
                 distance,
                 lost: Yields::ZERO,
@@ -572,15 +614,24 @@ impl<'a> CorruptCity<'a> {
                 shares_food,
             },
         };
-        this.corruption.lost = this.yields::<false>(city, false).total - now.total;
+        let base = this.base::<false>(city, false);
+        this.idle_lost =
+            yields_for_item::<false>(state, city, None, base.clone(), 0, None).total - idle;
+        this.corruption.lost =
+            yields_for_item::<false>(state, city, city.producing, base, corridor_export, None)
+                .total
+                - now.total;
         (this.corruption.lost != Yields::ZERO).then_some(this)
     }
 
+    fn base<const FULL: bool>(&self, city: &City, corrupt: bool) -> CityYields {
+        let wonders = Some(&self.wonders[..]);
+        yields_base::<FULL, FULL>(self.state, city, None, &self.denials, wonders, corrupt)
+    }
+
     fn yields<const FULL: bool>(&self, city: &City, corrupt: bool) -> CityYields {
-        let (state, wonders) = (self.state, Some(&self.wonders[..]));
-        let base = yields_base::<FULL, FULL>(state, city, None, &self.denials, wonders, corrupt);
-        let export = self.corridor_export;
-        yields_for_item::<FULL>(state, city, city.producing, base, export, None)
+        let base = self.base::<FULL>(city, corrupt);
+        yields_for_item::<FULL>(self.state, city, None, base, 0, None)
     }
 
     pub fn building(&self, building: BuildingKind) -> BuildingGain {
@@ -589,9 +640,10 @@ impl<'a> CorruptCity<'a> {
         let after = self.yields::<true>(&built, true);
         let lost = self.yields::<false>(&built, false).total - after.total;
         BuildingGain {
-            total: after.total - self.now,
-            won_back: self.corruption.lost - lost,
-            after,
+            total: after.total - self.idle,
+            won_back: self.idle_lost - lost,
+            after: Some(after),
+            ..BuildingGain::default()
         }
     }
 }

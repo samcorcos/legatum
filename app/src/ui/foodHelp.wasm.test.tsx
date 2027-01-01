@@ -97,7 +97,7 @@ describe.skipIf(!available)('Food advice where corruption takes a share', () => 
     if (food - 2 * city.population >= 0) expect(card).toBeNull();
 
     if (c.trap) {
-      expect(d.options.find((o) => itemKey(o.item) === 'b:Workshop')!.gain!.total.food).toBeGreaterThan(0);
+      expect(d.options.find((o) => itemKey(o.item) === 'b:Workshop')!.gain!.total.food).toBe(0);
       for (const text of [card, tooltip, answer]) expect(text ?? '').not.toContain('Workshop');
     }
     // What each status claims, checked by putting the building in the city with nothing being made.
