@@ -20,6 +20,7 @@ import { lastCitiesOccupied, lastCityWarning, warFront } from './limitedWars';
 import { empireMembers } from './empires';
 import { foundCityUnitBlocker } from './settlement';
 import { newForgeAsks, type AskedForges } from './governorAsk';
+import { cityAtTurnEnd, pendingSpend, type PendingSpend } from './ui/productionPurchases';
 import { FORGE } from './provinces';
 
 export type DecisionTarget = { kind: 'unit' | 'city' | 'siege' | 'promotion'; id: number } | { kind: 'air'; id: number; city?: number } | { kind: 'research' } | { kind: 'freeTechs' } | { kind: 'diplomacy'; id: number; team: number; /** A call to arms, not an offer. */ call?: true }
@@ -58,12 +59,12 @@ export const WONDER_CHOICE = 'Start the wonder';
  * An idle city chooses a build; a waiting queue says what it waits for. Null when its queue starts by
  * itself: nothing to decide.
  */
-function cityDecisionLabel(view: PlayerView, city: CityView, orders: Order[]): string | null {
+function cityDecisionLabel(view: PlayerView, city: CityView, orders: Order[], spend: () => PendingSpend): string | null {
   const waiting = productionQueue(orders, city.id, city.detail?.producing ?? null, city.detail?.production_queue)[0];
   // Its mission gives it work by itself.
   if (!waiting && missionWork(view, city.id, orders)) return null;
   const faction = view.players.find((p) => p.id === city.owner)?.faction;
-  const blocked = waiting ? waitingReason(city, waiting, faction) : null;
+  const blocked = waiting ? waitingReason(cityAtTurnEnd(view, city, spend()), waiting, faction) : null;
   if (waiting && !blocked) return null;
   return blocked ?? (wonderWaits(view, city.id, orders) ? `${WONDER_CHOICE} in ${city.name}` : `Choose what ${city.name} builds`);
 }
@@ -160,13 +161,15 @@ export function pendingDecisions(view: PlayerView, orders: Order[], errors: Orde
   const healed = healedUnits(view, local);
   if (view.finished || view.players.find((p) => p.id === view.me)?.alive === false) return [];
   const valid = orders.filter((_, i) => !errors.some((e) => e.index === i));
+  let spent: PendingSpend | undefined;
+  const spend = () => (spent ??= pendingSpend(view, valid));
   const idleCityDecisions: PendingDecision[] = idleCitiesNeedingProduction(view, valid)
     .sort((a, b) => a.id - b.id)
     .flatMap((c): PendingDecision[] => {
       // A build the engine refused leaves the city idle: say why, or the player sees their pick and a prompt that ignores it.
       const refusal = productionRefusal(orders, errors, c.id);
       const refused = (refusal && shortRefusal(refusal)) || undefined;
-      const label = refused ? `${c.name}: ${refused}` : cityDecisionLabel(view, c, valid);
+      const label = refused ? `${c.name}: ${refused}` : cityDecisionLabel(view, c, valid, spend);
       return label ? [{ kind: 'city', id: c.id, label, ...(refused ? { refused } : {}) }] : [];
     });
   const planned = view.diplomacy ? withLocalDiplomacy(view, local?.humans ?? [view.me], local?.orders ?? [valid], local?.errors) : view;

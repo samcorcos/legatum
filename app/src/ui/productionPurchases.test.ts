@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type { GameClient } from '../client';
-import { itemKey, sameItem, TECHS, treeTechs } from '../data';
+import { itemKey, itemName, sameItem, TECHS, treeTechs } from '../data';
 import { fromOffset, neighbors } from '../hex';
 import { FixtureClient, beginWonder, blankMap } from '../test/fixtureEngine';
 import { idxOf } from '../test/fixtureEngine';
@@ -16,10 +16,17 @@ import { cancelSelected, upgradeSelected } from '../commands';
 import { setUnitOrder } from '../orders';
 import { useGame } from '../store';
 import { WasmClient } from '../wasmClient';
-import { SMALL_COST, freeStock, materialShortage } from '../stockpile';
+import { SMALL_COST, freeStock, materialShortage, shortAmount, shortKind } from '../stockpile';
 import { itemCosts } from '../resources';
 import { stockRow } from '../test/stockFixture';
-import { liveResourceBlocker, pendingSpend, purchasePreviews, tilePurchasePreview } from './productionPurchases';
+import { cityProductionWarning, queueHeadBlock } from './forecastWarnings';
+import { cityAdvised, cityAtTurnEnd, cityNow, liveResourceBlocker, pendingSpend, purchasePreviews, tilePurchasePreview } from './productionPurchases';
+import { DEFAULT_CITY_SORT } from '../citiesOverview';
+import { sectionGroups } from '../empireCities';
+import { pendingDecisions } from '../turnFlow';
+import { whereToBuild } from '../whereToBuild';
+import { strategyTip } from './advisorTips';
+import { stockpileChips } from './SupplyChips';
 import { siegeBlocker, upgradeCheck, upgradeStepBreakdown } from './UnitImprovements';
 
 const SELL_IRON: Order = { type: 'MarketSell', kind: 'Iron', amount: 10 }, ACCEPT: Order = { type: 'RespondToProposal', proposal: 2, accept: true };
@@ -758,6 +765,154 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
     expect(seen.offered).toBeGreaterThan(20);
     expect(seen.refused).toBeGreaterThan(20);
     expect([...seen.kinds].sort()).toEqual(['BreakTreaty', 'BuyItem', 'GiveGold', 'MarketSell', 'ProposeTreaty', 'RemoveSiege', 'RespondToProposal', 'SetProduction', 'UpgradeUnit']);
+  }, 60_000);
+
+  /** What the interface says about a city's first queued build, in the words of the turn's list, and whether the engine then starts it. */
+  const waits = (core: WasmClient, orders: Order[], city = 1) => {
+    const view = core.view(0), named = pendingDecisions(view, orders).find((d) => d.kind === 'city' && d.id === city)?.label ?? 'starts';
+    expect(core.validate(0, orders)).toEqual([]);
+    const marked = stockpileChips(view, orders).filter((c) => c.blocked).map((c) => c.kind);
+    // The Empire view and the comparison of cities for a technology's unit say the same.
+    const row = sectionGroups(view, orders, pendingDecisions(view, orders), [], DEFAULT_CITY_SORT).flatMap((g) => g.rows).find((x) => x.id === city)!;
+    expect(row.need?.text ?? 'starts').toBe(named === 'starts' ? 'starts' : '10 Iron short');
+    expect(whereToBuild(view, pikeman, orders).sites.find((x) => x.cityId === city)!.reason).toBe(named === 'starts' ? null : 'Needs 10 Iron');
+    core.endTurn({ 0: orders });
+    return { named, marked, started: core.view(0).cities.find((c) => c.id === city)!.detail!.production_queue!.length === 0 };
+  };
+
+  it('a city whose Iron you sell this turn waits for it (#5098)', () => {
+    const core = makeCore(), { s } = world({ Iron: 10 }, { queues: [[pikeman], []] });
+    core.load(coreFixture(s));
+    expect(waits(core, [])).toEqual({ named: 'starts', marked: [], started: true });
+    core.load(coreFixture(s));
+    expect(waits(core, [SELL_IRON])).toEqual({ named: "City 1 can't start its Pikeman: needs 10 Iron", marked: ['Iron'], started: false });
+  });
+
+  it('no advice tells you to buy with Iron you sell this turn, or that a city is about to start with (#5098)', () => {
+    const core = makeCore(), { s } = world({ Iron: 10 }, { queues: [[pikeman], []] });
+    s.turn = 30;
+    // No city is short of Food, which would be the first advice.
+    for (const c of s.cities) c.population = 1;
+    const plan: Order[] = [{ type: 'BuyItem', city: 2, item: pikeman }];
+    const tip = (orders: Order[]) => { core.load(coreFixture(s)); return strategyTip(core.view(0), {}, false, null, orders, null, {}, [], plan)?.why ?? ''; };
+    // City 1 is about to start its own Pikeman with the last Iron.
+    expect(tip([])).not.toContain('Pikeman');
+    s.cities[0]!.productionQueue = [];
+    expect(tip([])).toContain('Buy a Pikeman in City 2');
+    expect(tip([SELL_IRON])).not.toContain('Pikeman');
+  });
+
+  it('a city that waits for Iron starts once you take Siege off a unit (#5098)', () => {
+    const { s, ids } = world({}, { queues: [[pikeman], []], units: [{ kind: 'Spearman', pos: fromOffset(4, 5) }] });
+    s.units[0]!.siege = true;
+    const core = makeCore();
+    core.load(coreFixture(s));
+    expect(waits(core, [])).toEqual({ named: "City 1 can't start its Pikeman: needs 10 Iron", marked: ['Iron'], started: false });
+    core.load(coreFixture(s));
+    expect(waits(core, [{ type: 'RemoveSiege', unit: ids[0]! }])).toEqual({ named: 'starts', marked: [], started: true });
+  });
+
+  it.each([false, true])('over many mixes of orders, says what each city build lacks exactly as the engine has it (#5098, Industry %s)', (industry) => {
+    let seed = Number(process.env.SEED ?? 5098) + Number(industry);
+    const roll = (n: number) => { seed = (Math.imul(seed, 1103515245) + 12345) >>> 0; return (seed >>> 8) % n; };
+    const pick = <T,>(list: readonly T[]): T => list[roll(list.length)]!;
+    const kinds: SupplyKind[] = industry ? ['Steel', 'Munitions'] : ['Iron', 'Niter'];
+    const metal: ProductionItem[] = industry ? [{ kind: 'Unit', unit: 'Crossbowman' }] : [pikeman, building('Forge')], costly = [...metal, musketman], builds = [...costly, building('Granary')];
+    const kindOf: Partial<Record<SupplyKind, ProductionItem[]>> = { [kinds[0]!]: metal, [kinds[1]!]: [musketman] };
+    const seen = { starts: 0, waits: 0, can: 0, cannot: 0, advised: 0, against: 0, kinds: new Set<string>() }, wrong: string[] = [];
+    const count = (list: readonly ProductionItem[], item: ProductionItem) => list.filter((q) => sameItem(q, item)).length;
+    for (let mix = 0; mix < 30; mix++) {
+      const queue = () => pick([[], [pick(builds)], [pick(costly)], [pick(costly), pick(builds)]]).filter((q, i, all) => count(all.slice(0, i), q) === 0);
+      const producing = [pick([null, null, pick(builds)]), pick([null, null, pick(builds)])];
+      // A build under way has its materials set aside.
+      const aside = (k: SupplyKind) => 10 * producing.filter((p) => kindOf[k]!.some((i) => sameItem(i, p))).length;
+      const { s, ids } = world(Object.fromEntries(kinds.map((k) => [k, aside(k) + pick([0, 5, 10, 10, 20, 30])])), { industry, rivals: true, buildings: [['Workshop'], ['Workshop']],
+        producing, queues: [queue(), queue()],
+        units: [{ kind: 'Spearman', pos: fromOffset(5, 4) }, { kind: 'Archer', pos: fromOffset(4, 5) }] });
+      s.units.find((u) => u.id === ids[0])!.siege = true;
+      if (!roll(3)) s.players[0]!.sell_above = { [pick(kinds)]: pick([0, 10]) };
+      s.players[1]!.stock = Object.fromEntries(kinds.map((k) => [k, 50]));
+      meetAll(s);
+      s.diplomacy.relations.forEach((r) => Object.assign(r, { state: 'Peace' }));
+      s.diplomacy.proposals = [{ id: 2, from: 1, to: 0, proposer: 1, kind: 'Trade', created_turn: s.turn, respond_by: s.turn + 2, relation_version: 0, resources: [{ resource: pick(kinds), amount: pick([10, -10, -10]) }] }];
+      s.diplomacy.next_proposal_id = 3;
+      const save = coreFixture(s), core = makeCore(), played = makeCore();
+      core.load(save);
+      const view = core.view(0);
+      for (const k of kinds) for (const i of kindOf[k]!) expect(itemCosts(view, i)).toEqual([{ kind: k, amount: 10 }]);
+      const draw = (): Order => pick<() => Order>([
+        () => ({ type: 'MarketSell', kind: pick(kinds), amount: pick([5, 10, 20]) }), () => ({ type: 'MarketBuy', kind: pick(kinds), amount: 10 }), () => ({ type: 'SetSellAbove', kind: pick(kinds), above: pick([null, 0, 10]) }),
+        () => ({ type: 'ProposeTreaty', to: 2, kind: 'Trade', resources: [{ resource: pick(kinds), amount: 10 }] }), () => ({ type: 'RespondToProposal', proposal: 2, accept: true }),
+        () => ({ type: 'BuyItem', city: pick([1, 2]), item: pick(builds) }), () => ({ type: 'SetProduction', city: pick([1, 2]), item: pick(builds) }),
+        () => ({ type: 'SetProductionQueue', city: pick([1, 2]), queue: [pick(builds), pick(costly)] }), () => ({ type: 'UpgradeUnit', unit: ids[1]! }), () => ({ type: 'RemoveSiege', unit: ids[0]! }),
+      ])();
+      let orders: Order[] = [];
+      const slot = (o: Order) => `${o.type === 'SetProductionQueue' ? 'SetProduction' : o.type === 'MarketBuy' ? 'MarketSell' : o.type}${'city' in o ? o.city : ''}${o.type === 'MarketSell' || o.type === 'MarketBuy' || o.type === 'SetSellAbove' ? o.kind : ''}`;
+      for (let i = 0, most = roll(7); i < most; i++) {
+        const next = [...orders, draw()];
+        if (new Set(next.map(slot)).size === next.length && !core.validate(0, next).length) orders = next;
+      }
+      for (const o of orders) seen.kinds.add(o.type);
+      const play = (list: Order[]) => {
+        played.load(save);
+        const { events } = played.endTurn({ 0: list }), after = played.view(0);
+        return { events, after, failed: events.flatMap((e) => ((e.type === 'OrderFailed' && e.player === 0 && !/skipped queued/.test(e.reason)) || (e.type === 'ProposalInvalidated' && e.proposal.id === 2) ? [e.reason] : [])) };
+      };
+      const offer = orders.find((o) => o.type === 'ProposeTreaty'), gives = offer?.type === 'ProposeTreaty' ? offer.resources! : [];
+      const covered = (t: Pick<ReturnType<typeof play>, 'after'>, kind: SupplyKind) => gives.every((r) => r.resource !== kind || freeStock(t.after.stockpiles!.find((x) => x.kind === r.resource)!) >= r.amount);
+      const plain = play(orders), spend = pendingSpend(view, orders), decisions = pendingDecisions(view, orders), chips = stockpileChips(view, orders);
+      const report = (what: string, more: object) => wrong.push(JSON.stringify({ mix, what, ...more, orders, offers: s.diplomacy.proposals, stock: s.players[0]!.stock, rule: s.players[0]!.sell_above, builds: s.cities.slice(0, 2).map((c) => [c.producing, c.productionQueue]) }));
+      for (const city of view.cities.filter((c) => c.owner === 0)) {
+        // The first of a waiting queue: it starts, or lacks exactly what the engine says it lacks.
+        const head = spend.waitingHead(city.id);
+        if (head) {
+          const order = orders.find((o) => o.type === 'SetProductionQueue' && o.city === city.id);
+          const queued = (order?.type === 'SetProductionQueue' ? order.queue : city.detail!.production_queue)!;
+          const end = cityAtTurnEnd(view, city, spend).detail!, block = queueHeadBlock(end, head), why = block?.kind === 'resource' ? block.why : null;
+          const then = plain.after.cities.find((c) => c.id === city.id)!.detail!, started = sameItem(then.producing, head) || count(then.production_queue!, head) < count(queued, head) - (order ? 1 : 0);
+          const skip = plain.events.flatMap((e) => (e.type === 'OrderFailed' && e.player === 0 && e.reason.startsWith(`${city.name} skipped queued ${itemName(head, 'India')}: `) ? [e.reason] : []))[0];
+          if (started !== !block || (skip && why && (shortKind(skip) !== shortKind(why) || shortAmount(skip) !== shortAmount(why)))) report('queue', { city: city.id, head, why, started, skip });
+          // Every place that names it agrees: the turn's list, the chips and the city's own warning.
+          const idle = !city.detail!.producing && !order;
+          if (idle && decisions.some((d) => d.kind === 'city' && d.id === city.id) !== !started) report('decision', { city: city.id, started });
+          if (idle && /is waiting: /.test(cityProductionWarning(city, orders, 'India', view) ?? '') !== !started) report('warning', { city: city.id, started });
+          if (!started && chips.find((c) => c.kind === shortKind(why!))?.blocked === false) report('chip', { city: city.id, why });
+          seen[started ? 'starts' : 'waits']++;
+        }
+        const listed = cityNow(view, city, spend).detail!.options, advice = cityAdvised(view, city, spend).detail!.options;
+        for (const item of builds) {
+          const now = listed.find((o) => sameItem(o.item, item)), list: Order[] = [...orders, { type: 'SetProduction', city: city.id, item }];
+          if (!now) continue;
+          const errors = core.validate(0, list), can = !errors.some((e) => e.index === orders.length);
+          // The build list: the material the engine lacks. It may refuse for another reason ("The Granary already stands in this city").
+          const lacks = errors.flatMap((e) => (e.index === orders.length ? [shortKind(e.message)] : []))[0] ?? null;
+          if ((can || lacks) && lacks !== (now.resource_blocker ? shortKind(now.resource_blocker) : null)) report('build', { city: city.id, item, app: now.resource_blocker, errors });
+          seen[lacks ? 'cannot' : 'can']++;
+          // Advice: it also leaves each sale and deal of this turn its materials, and what the other cities are about to start.
+          const kind = kinds.find((k) => kindOf[k]!.some((i) => sameItem(i, item))), advised = !advice.find((o) => sameItem(o.item, item))!.resource_blocker;
+          if (!kind || !can) {
+            // Refused for a reason that isn't a material, a build is no advice whatever it lacks.
+            if (can ? !advised : lacks && advised) report('advice', { city: city.id, item, advised, errors });
+            continue;
+          }
+          const t = play(list), broken = (x: ReturnType<typeof play>, k: SupplyKind) => x.failed.some((why) => why.includes(k)) || !covered(x, k);
+          // Another city keeps its build, or starts one from further up its queue.
+          const others = (x: ReturnType<typeof play>) => x.after.cities.filter((c) => c.owner === 0 && c.id !== city.id).map((c) => {
+            const set = orders.find((o) => o.type === 'SetProductionQueue' && o.city === c.id), from = set?.type === 'SetProductionQueue' ? set.queue : view.cities.find((v) => v.id === c.id)!.detail!.production_queue!;
+            return c.detail!.producing ? from.findIndex((q) => sameItem(q, c.detail!.producing)) : Infinity;
+          });
+          const fine = !errors.length && !broken(t, kind) && kinds.every((k) => !broken(t, k) || broken(plain, k)) && others(plain).every((p, i) => others(t)[i]! <= p);
+          // It is held back only for a material that is short, or that a sale, a deal or another city's queue takes this turn.
+          const pays = orders.some((o) => (o.type === 'MarketSell' && o.kind === kind) || (o.type === 'RespondToProposal' && view.diplomacy.proposals.find((p) => p.id === o.proposal)!.resources!.some((r) => r.resource === kind && r.amount < 0))) || gives.some((r) => r.resource === kind);
+          const taken = plain.after.cities.some((c) => c.owner === 0 && c.id !== city.id && !sameItem(c.detail!.producing, spend.effectiveProducing.get(c.id) ?? null) && kindOf[kind]!.some((i) => sameItem(i, c.detail!.producing)));
+          if (advised ? !fine : !pays && !taken) report('advice', { city: city.id, item, advised, errors, failed: t.failed, before: plain.failed, others: [others(plain), others(t)] });
+          seen[advised ? 'advised' : 'against']++;
+        }
+      }
+    }
+    expect(wrong).toEqual([]);
+    for (const n of [seen.starts, seen.waits, seen.can, seen.cannot, seen.advised, seen.against]) expect(n).toBeGreaterThan(3);
+    expect([...seen.kinds].sort()).toEqual(['BuyItem', 'MarketBuy', 'MarketSell', 'ProposeTreaty', 'RemoveSiege', 'RespondToProposal', 'SetProduction', 'SetProductionQueue', 'SetSellAbove', 'UpgradeUnit']);
   }, 60_000);
 
   it('Recursive AI again pays its Microchips once however often it is ordered', () => {

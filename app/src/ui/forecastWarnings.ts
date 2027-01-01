@@ -19,6 +19,7 @@ import { cityAfterTakeover, movesThisTurn, runsItself } from '../provinces';
 import { tombOnAfterOrders } from '../goalCities';
 import { isRazingFinalTurn } from '../razeLosses';
 import { shortKind } from '../stockpile';
+import { cityAtTurnEnd, pendingSpend, type PendingSpend } from './productionPurchases';
 
 export { productionStallText };
 
@@ -460,6 +461,7 @@ export function idleProductionWarning(detail: CityDetail | null): string | null 
  * What keeps a waiting queue's first item from starting, read from the view: the city can no longer
  * build it (core drops it when the turn ends), it is short of a strategic resource, or it is a unit
  * with no free tile (an aircraft: no hangar slot). Null when nothing does: core starts it by itself when the turn ends (#2045, #2051).
+ * The view's own answer is from the start of the turn: pass the `detail` of `cityAtTurnEnd` (#5098).
  */
 export function queueHeadBlock(detail: CityDetail, head: ProductionItem): { kind: 'gone' | 'room' } | { kind: 'resource'; why: string } | null {
   const option = detail.options.find((o) => sameItem(o.item, head));
@@ -486,7 +488,7 @@ function waitingQueueText(detail: CityDetail, cityName: string, faction?: Factio
   return `${name} is waiting: no free tile in or beside ${cityName} for the new unit. Move a unit off a neighbouring tile and it starts once there is room. ${held}`;
 }
 
-/** A short tag for the queue's first item ("starts when the turn ends", "waiting for Iron", "waiting for room to appear"). */
+/** A short tag for the queue's first item, from the `detail` of `cityAtTurnEnd` ("starts when the turn ends", "waiting for Iron", "waiting for room to appear"). */
 export function waitingTag(detail: CityDetail): string | null {
   const head = detail.producing ? null : detail.production_queue?.[0];
   if (!head) return null;
@@ -499,8 +501,8 @@ export function waitingTag(detail: CityDetail): string | null {
   return resource ? `waiting for ${resource}` : 'waiting';
 }
 
-/** A queued replacement should not inherit the old item's stall or an idle warning. */
-export function cityProductionWarning(standing: CityView, orders: Order[] = [], faction?: Faction, view?: PlayerView): string | null {
+/** A queued replacement should not inherit the old item's stall or an idle warning. `spend`: what this turn's orders leave, where the caller has it. */
+export function cityProductionWarning(standing: CityView, orders: Order[] = [], faction?: Faction, view?: PlayerView, spend?: PendingSpend): string | null {
   const city = view ? cityAfterTakeover(view, standing, orders) : standing;
   const detail = city.detail;
   if (!detail) return null;
@@ -509,7 +511,7 @@ export function cityProductionWarning(standing: CityView, orders: Order[] = [], 
   const producing = effectiveProduction(orders, city.id, detail.producing);
   if (!sameItem(producing, detail.producing) && (producing || detail.producing)) return null;
   if (!producing && detail.production_queue?.length && !orders.some((o) => o.type === 'SetProductionQueue' && o.city === city.id)) {
-    return waitingQueueText(detail, city.name, faction);
+    return waitingQueueText(view ? cityAtTurnEnd(view, city, spend ?? pendingSpend(view, orders)).detail! : detail, city.name, faction);
   }
   const stall = productionStallText(detail.production_stall, producing, faction);
   if (stall) return stall;

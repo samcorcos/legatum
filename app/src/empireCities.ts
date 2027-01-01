@@ -10,6 +10,7 @@ import type { CityAlarm } from './siege';
 import type { PendingDecision } from './turnFlow';
 import type { Order, PlayerView, ProductionItem } from './types';
 import { cityProductionWarning, queueHeadBlock } from './ui/forecastWarnings';
+import { cityAtTurnEnd, pendingSpend, type PendingSpend } from './ui/productionPurchases';
 
 /** What a city needs from the player, in a word or two, and the whole reason when there is more to say. */
 export interface CityNeed { text: string; why?: string; /** An enemy may take it: before every other need. */ siege?: boolean }
@@ -23,15 +24,15 @@ const nextUp = (view: PlayerView, row: CityRow, orders: Order[]): ProductionItem
 
 /** Null for a city that looks after itself. `waiting`: its own decision in the turn's queue (`pendingDecisions`), which alone says whether it needs
  *  a choice: this only puts it in a word or two. A city in danger is marked too, for as long as it lasts. */
-export function cityNeed(view: PlayerView, orders: Order[], row: CityRow, waiting: PendingDecision | undefined, asks: boolean, alarm?: CityAlarm): CityNeed | null {
+export function cityNeed(view: PlayerView, orders: Order[], row: CityRow, waiting: PendingDecision | undefined, asks: boolean, alarm?: CityAlarm, spend: PendingSpend = pendingSpend(view, orders)): CityNeed | null {
   if (alarm && (alarm.kind === 'approach' || alarm.forecast.level !== 'quiet')) return { text: alarm.kind === 'approach' ? 'Army near' : 'Under attack', why: alarm.forecast.text, siege: true };
   const city = view.cities.find((c) => c.id === row.id)!, faction = view.players.find((p) => p.id === view.me)?.faction;
   // A governor's question stands until it is answered, though it holds the turn only once.
   if (asks) return { text: `${itemName(FORGE, faction)}?`, why: `The governor asks to build a ${itemName(FORGE, faction)}.` };
   if (waiting?.kind !== 'city') return null;
   if (waiting.refused) return { text: 'Can’t build', why: waiting.refused };
-  const head = nextUp(view, row, orders), block = head && queueHeadBlock(city.detail!, head);
-  const why = cityProductionWarning(city, orders, faction, view) ?? undefined;
+  const head = nextUp(view, row, orders), block = head && queueHeadBlock(cityAtTurnEnd(view, city, spend).detail!, head);
+  const why = cityProductionWarning(city, orders, faction, view, spend) ?? undefined;
   if (!head) return { text: 'Choose a build', why };
   if (block?.kind === 'resource') { const kind = shortKind(block.why); return { text: kind ? `${shortAmount(block.why)} ${kind} short` : 'Waiting', why }; }
   return { text: block?.kind === 'room' ? 'No room' : 'Can’t build', why: why ?? waiting.label };
@@ -44,9 +45,9 @@ type Waiting = readonly PendingDecision[];
 /** What each city needs, for those that need something: nothing once the game is over, or for someone who only watches (`watching`). */
 const needsOf = (view: PlayerView, orders: Order[], rows: CityRow[], decisions: Waiting, alarms: readonly CityAlarm[], watching: boolean) => {
   if (watching || view.finished) return new Map<number, CityNeed>();
-  const asking = new Set(forgeAsks(view, orders).map((a) => a.city.id));
+  const spend = pendingSpend(view, orders), asking = new Set(forgeAsks(view, orders).map((a) => a.city.id));
   return new Map(rows.flatMap((r) => {
-    const n = cityNeed(view, orders, r, decisions.find((d) => d.kind === 'city' && d.id === r.id), asking.has(r.id), alarms.find((a) => a.cityId === r.id));
+    const n = cityNeed(view, orders, r, decisions.find((d) => d.kind === 'city' && d.id === r.id), asking.has(r.id), alarms.find((a) => a.cityId === r.id), spend);
     return n ? [[r.id, n] as const] : [];
   }));
 };
@@ -56,11 +57,11 @@ export const needyCities = (view: PlayerView, orders: Order[], decisions: Waitin
 /** The cities that need a choice, then the Cities window's own groups without them, each in the order the player sorts by. */
 export function sectionGroups(view: PlayerView, orders: Order[], decisions: Waiting, alarms: readonly CityAlarm[], sort: CitySort, watching = false): SectionGroup[] {
   const rows = sortRows(cityRows(view, orders), sort), needs = needsOf(view, orders, rows, decisions, alarms, watching);
-  const groups = cityGroups(view, rows), faction = view.players.find((p) => p.id === view.me)?.faction;
+  const spend = pendingSpend(view, orders), groups = cityGroups(view, rows), faction = view.players.find((p) => p.id === view.me)?.faction;
   // The city in most danger first, as on the turn button.
   const danger = (r: { id: number; need: CityNeed }) => (r.need.siege ? alarms.findIndex((a) => a.cityId === r.id) : alarms.length);
   const first = rows.filter((r) => needs.has(r.id)).map((r) => ({ ...r, need: needs.get(r.id)!, of: groups.find((g) => g.province && g.rows.some((x) => x.id === r.id))?.title ?? undefined })).sort((a, b) => danger(a) - danger(b));
-  const rest = groups.map((g) => ({ ...g, size: g.rows.length, rows: g.rows.filter((r) => !needs.has(r.id)).map((r) => { const item = nextUp(view, r, orders), starts = item && !queueHeadBlock(view.cities.find((c) => c.id === r.id)!.detail!, item); return { ...r, need: null, next: starts ? shortBuild(item, itemName(item, faction)) : undefined }; }) }));
+  const rest = groups.map((g) => ({ ...g, size: g.rows.length, rows: g.rows.filter((r) => !needs.has(r.id)).map((r) => { const item = nextUp(view, r, orders), starts = item && !queueHeadBlock(cityAtTurnEnd(view, view.cities.find((c) => c.id === r.id)!, spend).detail!, item); return { ...r, need: null, next: starts ? shortBuild(item, itemName(item, faction)) : undefined }; }) }));
   // A province stays listed even when all of its cities stand first: its focus is set there.
   return [...(first.length ? [{ key: 'first', title: null, province: null, size: first.length, rows: first }] : []), ...rest.filter((g) => g.rows.length || g.province)];
 }

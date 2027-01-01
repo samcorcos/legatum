@@ -26,11 +26,11 @@ import { FIGHT_RULE, FIGHT_TO_WIN, hasFought } from '../../vp';
 import { holdOf, holdRule, HOLD_TURNS } from '../../victoryHold';
 import type { AdvisorTarget, Suggestion } from '../advisorModel';
 import { adviceLines, adviceQuestion, framing, settlerErrand } from './advice';
-import { waitingTag } from '../forecastWarnings';
+import { queueHeadBlock, waitingTag } from '../forecastWarnings';
 import { foodHelp, foodHelpFull } from '../foodHelp';
 import { unitLines } from '../productionChoices';
 import { productionAdvice, type ProductionFacts } from '../productionAdvice';
-import { liveResourceBlocker, pendingSpend } from '../productionPurchases';
+import { cityAtTurnEnd, liveResourceBlocker, pendingSpend } from '../productionPurchases';
 import { siegeBlocker, upgradeCheck } from '../UnitImprovements';
 
 export interface AskContext {
@@ -160,8 +160,8 @@ function siege(c: AskContext): Answer {
     if (!start) {
       const queued = ownCities(v).filter((x) => !noBuilds(c, x)).flatMap((x) => x.detail!.options.filter((o) => soldier(o) && sameItem(o.item, queueOf(c, x)[0])).map((o) => ({ x, o })))[0];
       if (!queued) return { text: [...text, 'None of your cities can train a soldier now.'], next: ['production', ...next.slice(0, 2)] };
-      const { x, o } = queued, resource_blocker = liveResourceBlocker(v, x, o, pending);
-      const why = (resource_blocker || o.no_room) && waitingTag({ ...x.detail!, producing: null, production_queue: [o.item], options: [{ ...o, resource_blocker }] });
+      const { x, o } = queued, end = cityAtTurnEnd(v, x, pending).detail!;
+      const why = queueHeadBlock(end, o.item) && waitingTag({ ...end, producing: null, production_queue: [o.item] });
       return { text: [...text, `The ${itemName(o.item, factionOf(v))} in ${x.name} is ${why || 'first in its queue'}.`], next: ['iron', 'production', 'capture'] };
     }
     const unit = itemName(start.o.item, factionOf(v)), under = start === training[0];

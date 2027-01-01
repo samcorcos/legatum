@@ -3,6 +3,7 @@ import { nileBuildFood } from '../cityProgress';
 import { isGrow, itemKey, itemName, sameItem } from '../data';
 import { missionWork } from '../missions/model';
 import { nileYields } from '../resources';
+import { cityAtTurnEnd, pendingSpend } from './productionPurchases';
 import type { CityYields, Faction, Order, PlayerView, ProductionItem, ProductionOption } from '../types';
 
 export interface ProductionFacts {
@@ -34,8 +35,8 @@ export function productionAdvice({ view, cityId, orders, surplus, faction, yield
   // even when Build was just ordered. Only a fully funded build can finish.
   if (egypt && tombOnAfterOrders(view, orders)) {
     // The suggestion list omits some queued items, including units. Check the full forecast.
-    const waiting = !producing && next
-      ? view.cities.find(c => c.id === cityId)?.detail?.options.find(o => sameItem(o.item, next)) : null;
+    const city = !producing && next && view.cities.find(c => c.id === cityId);
+    const waiting = city ? cityAtTurnEnd(view, city, pendingSpend(view, orders)).detail?.options.find(o => sameItem(o.item, next)) : null;
     const funded = producing ? turns === 1 : waiting && !waiting.resource_blocker && !waiting.no_room
       && waiting.production_stored >= waiting.cost;
     const keep = purchase ?? (next && next.kind !== 'Project' && funded

@@ -6,7 +6,7 @@ import { openMissions } from '../missions/state';
 import { AskCity } from './ask/AskCity';
 import { bearing, empireOfPlayer, hideUnmetLandmarks, UNKNOWN_EMPIRE, unmetPlayer, withDeclaredWars } from '../empires';
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { liveResourceBlocker, pendingSpend, purchasePreviews, tilePurchasePreview } from './productionPurchases';
+import { cityAtTurnEnd, cityNow, pendingSpend, purchasePreviews, tilePurchasePreview } from './productionPurchases';
 import { isGodView, isReadOnlyObserver, useGame } from '../store';
 import type { BuildingGain, BuildingKind, CityView, Faction, Order, PlayerView, ProductionItem, ProductionOption, Resource, ImprovementKind, UnavailableOption } from '../types';
 import { pieceAgainst, pieceComparison } from '../pieceCompare';
@@ -483,9 +483,12 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
   // The Royal Tomb also takes it with nothing queued, or on Grow.
   const nileSurplus = (egyptBuilding ? nileBuildFood(yields) : 0) + (tombStopped ? tombFood(yields) : 0);
   const storedProduction = pendingItem ? option?.production_stored ?? 0 : d.production_stored;
-  const productionWarning = cityProductionWarning(city, orders, owner?.faction, view);
+  const spend = pendingSpend(view, orders, errors);
+  const productionWarning = cityProductionWarning(city, orders, owner?.faction, view, spend);
+  /** What its queue lacks when the turn ends, while nothing is in production. */
+  const atTurnEnd = waitingQueue ? cityAtTurnEnd(view, city, spend).detail! : d;
   // A queued build that nothing blocks is not a warning: it is drawn neutral, not red (#2051).
-  const headStarts = waitingQueue && !!d.production_queue?.[0] && !queueHeadBlock(d, d.production_queue[0]);
+  const headStarts = waitingQueue && !!d.production_queue?.[0] && !queueHeadBlock(atTurnEnd, d.production_queue[0]);
   const unlockItems = growth?.unlocks ?? [];
   const unlockNames = unlockItems.map((item) => itemName(item, owner?.faction)).join(', ');
   // One rule, one wording (legatum-ui): "Grows to N · unlocks X" everywhere this is shown
@@ -553,11 +556,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
   // The Mongols's Yam Relay Station in its own city: a greyed card too, so the Station reads as built where it is bought.
   const hallHere = city.owner === view.me && faction === 'Mongols' && d.buildings.includes('YamRelayStation');
   const unavailable: UnavailableOption[] = [...(d.unavailable ?? []), ...(hallHere && !(d.unavailable ?? []).some((u) => sameItem(u.item, { kind: 'Building', building: 'YamRelayStation' })) ? [{ item: { kind: 'Building' as const, building: 'YamRelayStation' as const }, cost: 0, reason: `The Yam Relay Station already stands in ${city.name}`, production_banked: 0 }] : [])];
-  const spend = pendingSpend(view, orders, errors);
-  const listOptions = d.options.map((o) => {
-    const blocker = liveResourceBlocker(view, city, o, spend);
-    return blocker === (o.resource_blocker ?? null) ? o : { ...o, resource_blocker: blocker };
-  });
+  const listOptions = cityNow(view, city, spend).detail!.options;
   const askedForge = asking ? listOptions.find((o) => sameItem(o.item, FORGE)) : undefined;
   const forgeName = itemName(FORGE, owner?.faction);
   const listUnavailable = unavailable;
@@ -1237,7 +1236,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
             <span className="cp-now-item"><ItemArt item={producing} faction={owner?.faction} size={16} /><span className="cp-now-name">{meterName(producing)}</span></span>
           </> : waitingQueue && queue[0] ? <>
             <span className="cp-now-item"><ItemArt item={queue[0]} faction={owner?.faction} size={16} /><span className="cp-now-name">{meterName(queue[0])}</span></span>
-            <span className={`cp-now-tag${headStarts ? ' starts' : ''}`}>{waitingTag(d) ?? 'waiting'}</span>
+            <span className={`cp-now-tag${headStarts ? ' starts' : ''}`}>{waitingTag(atTurnEnd) ?? 'waiting'}</span>
           </> : null}{!d.colony && stopBuild}</span>}
           turns={<span className={`cp-now-turns${tombStopped || egyptBuilding ? ' wrap' : ''}`}>
             {tombStopped ? (producing ? <>{storedProduction}/{buildChanged ? option?.cost ?? '—' : d.production_cost ?? option?.cost ?? '—'} so far · {tombFinishes ? '1 turn' : 'waits for the Royal\u00a0Tomb'}</> : 'Nothing queued') : <>
@@ -1445,7 +1444,8 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
                   : queued && (repeatUnit || storeUsed || carryTo(queued) > 0) && queued.turns > 0
                   ? remaining <= 0 ? 1 : queued.yields.total.production > 0 ? Math.ceil(remaining / queued.yields.total.production) : -1
                   : queued?.turns;
-                const blocker = queued?.resource_blocker;
+                // The first of a waiting queue says what the line above says.
+                const blocker = (i === 0 && waitingQueue ? atTurnEnd.options.find((o) => sameItem(o.item, item)) : queued)?.resource_blocker;
                 const blockerText = blocker ? lowerFirst(shortReason(blocker)) : null;
                 const blockerChipTarget = blocker ? shortKind(blocker) : null;
                 const note = !repeatUnit && bankOf(item) > 0 ? `${ofCost(bankOf(item), item)} kept` : null;

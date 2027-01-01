@@ -14,7 +14,7 @@ import { cityFireView, cityFireIsLethal, upgradeSaves } from '../cityFire';
 import { LOW_DEPOSIT_TURNS, STRATEGIC_RESOURCES, itemCosts, withArticle, withThe } from '../resources';
 import { SMALL_COST, amountOf, freeStock, materialShortage } from '../stockpile';
 import { siegeBlocker, upgradeCheck, upgradePrice } from './UnitImprovements';
-import { pendingSpend, siegeCosts } from './productionPurchases';
+import { mayAdviseBuying, pendingSpend, siegeCosts, viewAdvised } from './productionPurchases';
 import { effectiveProduction, productionQueue } from '../orders';
 import { isExploring } from '../automation';
 import { clicksTo, clicksToCity, tileCycle } from '../map/tileCycle';
@@ -37,9 +37,8 @@ import { canImpose, imposeButtons, isOccupied, settlementFront } from '../limite
 import { foodEaten } from '../provinces';
 import { allDone, cityOf, deedsLeft, demandWords, missionAt, missionSummary, orList, pursuingGift, savingFor, savingWarning, targetWords, wonderToChoose } from '../missions/model';
 
-/** A build a tip may name: one short of a material, or a unit with no room, can't start or be bought now. */
+/** A build a tip may name: one short of a material, or a unit with no room, can't start or be bought now. Ask it of `viewAdvised`, which counts this turn's orders. */
 const canStart = (o: ProductionOption) => !o.resource_blocker && !o.no_room;
-
 
 /**
  * Turns before a tip of the same kind may show again (and only if its situation still holds). Each repeat of a kind
@@ -533,10 +532,8 @@ function defenderTip(v: PlayerView, touch: boolean, selection: { kind: string; i
     const enemies = strikers(v, city, 3);
     if (enemies.length < 2) continue;
     if (v.units.some((u) => u.owner === v.me && u.military && distance(u.pos, city.pos) === 1)) continue;
-    const meleeOption = (item: ProductionItem | undefined) => item?.kind === 'Unit' && UNIT_STATS[item.unit].military && attacksInMelee(item.unit)
-      && city.detail?.options.some((o) => itemKey(o.item) === itemKey(item) && canStart(o));
     const bought = plan?.flatMap((o) => (o.type === 'BuyItem' && o.city === city.id ? [o.item] : []))[0];
-    if (bought && meleeOption(bought)) {
+    if (bought?.kind === 'Unit' && UNIT_STATS[bought.unit].military && attacksInMelee(bought.unit) && mayAdviseBuying(v, city, bought, orders.filter((o) => !(o.type === 'BuyItem' && o.city === city.id)))) {
       if (orders.some((o) => o.type === 'BuyItem' && o.city === city.id)) continue;
       const name = itemName(bought, v.players.find((p) => p.id === v.me)?.faction);
       return { key: `defender:${city.id}`, kind: 'defender', title: `Buy a defender for ${city.name}`,
@@ -594,14 +591,18 @@ function firstUser(v: PlayerView, cities: readonly CityView[], r: Resource): { n
 function resourceTip(v: PlayerView, touch: boolean, selection: { kind: string; id: number } | null, orders: readonly Order[], placingTile: number | null): Tip | null {
   const cities = buildCities(v);
   if (!cities.length) return null;
+  // What this turn's orders leave, and what they bring.
+  const spend = pendingSpend(v, orders), stock = spend.spare(), ahead = spend.forecast();
   for (const r of STRATEGIC_RESOURCES) {
-    const s = v.stockpiles?.find((row) => row.kind === r);
+    const s = stock.find((row) => row.kind === r);
     const user = s?.revealed ? firstUser(v, cities, r) : null;
     if (!s || !user) continue;
+    /** What a purchase or a deal of this turn brings. */
+    const arrives = Math.max(0, ahead.find((row) => row.kind === r)?.coming[0] ?? 0);
     // Its deposits are all about to run out: find the next one while there is time.
     const ending = s.deposits?.length && s.deposits.every((d) => d.turns_left && d.turns_left <= LOW_DEPOSIT_TURNS)
       ? Math.max(...s.deposits.map((d) => d.turns_left!)) : null;
-    if (!ending && (s.deposits?.length || s.income.total > 0 || freeStock(s) >= user.amount)) continue;
+    if (!ending && (s.deposits?.length || s.income.total > 0 || freeStock(s) + arrives >= user.amount)) continue;
     const reason = ending ? `Your last ${r} deposit runs out in ${ending} ${ending === 1 ? 'turn' : 'turns'}.` : `${upperFirst(withArticle(user.name))} costs ${user.amount} ${r}, and you don’t have enough${canTrade(v, r) ? '; the world market sells it' : ''}.`;
     const free = v.tiles.map((t, i) => ({ t, pos: hexAt(i, v.width) })).filter(({ t }) => t.explored && t.resource === r && t.owner === null);
     // Buying a tile beside a city is the quickest way; the cheapest offer wins.
@@ -655,8 +656,7 @@ function goldTip(v: PlayerView, touch: boolean, selection: { kind: string; id: n
   const buy = plan?.flatMap((o) => {
     if (o.type !== 'BuyItem') return [];
     const city = buildCities(v).find((c) => c.id === o.city && c.occupation_lock == null);
-    const option = city?.detail?.options.find((x) => itemKey(x.item) === itemKey(o.item) && canStart(x) && !x.buy_blocker);
-    return city && option ? [{ city, item: o.item }] : [];
+    return city && mayAdviseBuying(v, city, o.item, orders) ? [{ city, item: o.item }] : [];
   })[0];
   if (buy) {
     const named = itemName(buy.item, faction);
@@ -894,8 +894,8 @@ export function strategyTip(view: PlayerView, saved: TipLog, touch = false, sele
   const support = supportSuggestion(view, saved, touch, selection, orders, plan);
   if (support) return support;
   // An early War declared on you is shown the turn it arrives, past the rationing: it comes once per declaration.
-  const early = earlyWarTip(view, touch, selection, events, plan);
-  const tips = [missionTip(view, touch, orders, selection), missionWonderTip(view, touch, selection, orders), garrisonTip(view, locks, orders), armyTip(view), warTip(view, touch, selection, events, plan), airDefenseTip(view, touch, selection, orders, events), defenderTip(view, touch, selection, orders, plan), healTip(view, touch, selection, orders), siegeTip(view, touch, selection, orders), foodTip(view, touch, selection, orders), resourceTip(view, touch, selection, orders, placingTile), missionRestTip(view, touch, orders, selection), upgradeTip(view, touch, selection, orders, plan), peaceTip(view, touch, orders, plan, dealPrice), allyTip(view, touch, orders, plan, dealPrice), aidTip(view, touch, orders, plan), buyTip(view, touch, selection, orders), goldTip(view, touch, selection, orders, plan)].filter((t): t is Tip => !!t);
+  const live = viewAdvised(view, orders), early = earlyWarTip(live, touch, selection, events, plan);
+  const tips = [missionTip(view, touch, orders, selection), missionWonderTip(view, touch, selection, orders), garrisonTip(view, locks, orders), armyTip(view), warTip(live, touch, selection, events, plan), airDefenseTip(live, touch, selection, orders, events), defenderTip(live, touch, selection, orders, plan), healTip(view, touch, selection, orders), siegeTip(view, touch, selection, orders), foodTip(live, touch, selection, orders), resourceTip(view, touch, selection, orders, placingTile), missionRestTip(view, touch, orders, selection), upgradeTip(view, touch, selection, orders, plan), peaceTip(view, touch, orders, plan, dealPrice), allyTip(view, touch, orders, plan, dealPrice), aidTip(view, touch, orders, plan), buyTip(view, touch, selection, orders), goldTip(view, touch, selection, orders, plan)].filter((t): t is Tip => !!t);
   const tip = early
     ?? tips.find((t) => tipRationState(log, t.key, t.kind, view.turn).status === 'active-this-turn')
     ?? tips.find((t) => tipRationState(log, t.key, t.kind, view.turn).status === 'ready');
