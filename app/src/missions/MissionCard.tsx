@@ -73,7 +73,7 @@ export function MissionCardBody({ view, node, tree, mine, orders = [] }: { view:
       {mine && !view.finished && text.gift !== undefined && <MissionGift view={view} node={node} orders={orders} />}
       {home && <p className="ms-keep" data-testid="mission-home">{home} counts as your capital.</p>}
       {work && <p className="ms-keep" data-testid="mission-work">{work}</p>}
-      <p className="ms-keep">{text.held ? `Scores only while ${mine ? 'you hold' : 'they hold'} the city.` : 'Kept for good once scored.'}</p>
+      <p className="ms-keep">{text.held ? `Scores only while ${mine ? 'you hold' : 'they hold'} ${city ?? 'the city'}.` : 'Kept for good once scored.'}</p>
       <p className="ms-history">{text.history}</p>
     </div>
   </div>;
