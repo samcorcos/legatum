@@ -28,7 +28,7 @@ export function EmpireView() {
       part.style.visibility = less ? '' : 'hidden';
     }
     // `shown`: This Turn has just been drawn again beside the turn button.
-  }), [ready, shown]);
+  }), [ready, shown, !!view]);
   useEffect(() => () => useEmpirePanel.setState({ shown: false }), []);
   // Every column of the Cities table takes a wider panel. The map makes room as it grows, in the same frame.
   const cityOpen = useGame((s) => s.selection?.kind === 'city'), wide = useEmpirePanel((s) => s.wide && s.section === 'Cities') && wideFits(cityOpen);

@@ -12,7 +12,7 @@ import { FORGE } from '../provinces';
 import { EndTurnConfirmation } from './EndTurnConfirmation';
 import { decisionRowLabel } from '../decisionLabel';
 import { confirmEndTurn, readyAndPass, requestReady } from '../turnReady';
-import { seatRows } from '../onlineSeats';
+import { lostSeatToOpen, seatRows } from '../onlineSeats';
 import { useEmpirePanel } from '../map/empirePanelShown';
 import './vpParts.css';
 import { feel, useCombatFx } from '../feel';
@@ -180,8 +180,7 @@ export function SeatBar({ railList = false, onDone, race }: { railList?: boolean
   const disconnected = remote && net?.conn !== 'open';
   // The host's seat list opens by itself only while a lost player's seat can be opened. Remove is rare
   // and waits behind Turn details, so the race stays in view (UI review, 2026-11-22).
-  const hostCanOpenSeat = remote && net?.status.is_local && net.seats.some((st) =>
-    st.seat !== net.mySeat && !st.connected && st.reserved !== false);
+  const hostCanOpenSeat = remote && lostSeatToOpen(net);
   if (!views) return null;
   if (observerActive) {
     const obsView = views[seat];
@@ -380,7 +379,8 @@ export function SeatBar({ railList = false, onDone, race }: { railList?: boolean
               Ready anyway {!touch && !disconnected && <Kbd>Shift+Return</Kbd>}
             </button>
           )}
-          {!eliminated && (
+          {/* The Empire view's panel lists every decision above, so these only repeat the two buttons. */}
+          {!eliminated && !inPanel && (
             <div className="touch-turn-controls touch-only">
               <button className="btn" onClick={() => nextDecision()} disabled={!!busy || view.finished || eliminated || (disconnected && (!net || connectionOver(net)))}>Next decision</button>
               <button className="btn primary" onClick={readyAndPass} disabled={!!busy || view.finished || disconnected || (eliminated && !observerCanAdvance) || resolvingToEnd}>

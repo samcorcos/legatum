@@ -93,7 +93,7 @@ function Empire({ view, orders, errors, team }: Turn & { team: TeamId }) {
     <p className="ed-standing"><VpPips vp={s.vp} target={s.target} perRow={10} ink={playerInk(lead?.id ?? 0)} /> <span>{s.vp} of {s.target} VP</span></p>
     {!readOnly && <DiplomacyInbox view={{ ...view, diplomacy: { ...view.diplomacy, superseded: [] } }} orders={orders} desk={mine} />}
     <section className="ed-stands" aria-label={`Between you and ${name}`}><RelationLines view={view} team={team} /><EmpireNotes view={view} team={team} /></section>
-    {!readOnly && <section className="ed-do" aria-label={`What you can do with ${name}`}><EmpireActions view={view} team={team} orders={orders} desk={{ ...desk, current: asked ? desk.current! : undefined! }} /></section>}
+    {!readOnly && <section className="ed-do" data-team={team} aria-label={`What you can do with ${name}`}><EmpireActions view={view} team={team} orders={orders} desk={{ ...desk, current: asked ? desk.current! : undefined! }} /></section>}
     {desk.errors.map((e, i) => <p className="order-error" key={i}>{e}</p>)}
     {free.length > 0 && <section aria-label={`What ${name} has free to sell`}><h4>Free to sell</h4>
       <p className="ed-free">{free.map(([k, n]) => <button type="button" key={k} className="link" aria-label={`${n} ${k}. Buy ${k}`} onClick={() => showGood(k, 'buy')}><SupplyIcon resource={k} size={14} />{thousands(n)} {k}</button>)}</p></section>}

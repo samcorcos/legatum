@@ -329,6 +329,49 @@ it('targets Diplomacy in the rivals footer, or the toggle that opens it, and sho
   open.unmount();
 });
 
+it('finds the race, Diplomacy and the missions in the Empire view’s panel, and names what is there', () => {
+  const pick = (name: string, value?: string) => targetElement({ kind: 'control', name, value } as never);
+  const says = (name: string, instruction: string, value?: string) => stepInstruction({ instruction, target: { kind: 'control', name, value } as never }, pick(name, value));
+  const shown = render(<div className="game"><section className="ep-race"><div className="leader-ribbon"><div className="lr-track"><button data-rival-team="1">India</button><button data-rival-team="2">Rome</button></div>
+    <button data-testid="leader-ribbon-ledger">Ledger</button></div><div data-testid="coalition-strip" /></section></div>);
+  expect(pick('race')?.className).toBe('leader-ribbon');
+  expect(pick('coalition')?.dataset.testid).toBe('coalition-strip');
+  expect(pick('rivalRow', '2')?.textContent).toBe('Rome');
+  expect(says('rivalRow', 'Click Rome in the rivals list, then click Make a deal.', '2')).toBe('Click Rome in the leader ribbon, then click Make a deal.');
+  expect(pick('diplomacy', '2')?.textContent).toBe('Rome');
+  expect(says('diplomacy', 'Offer Peace to Rome in Diplomacy and choose who keeps Thun.', '2')).toBe('Select the highlighted empire to open Diplomacy, then offer Peace to Rome and choose who keeps Thun.');
+  expect(pick('missionTree')?.textContent).toBe('Ledger');
+  expect(says('missionTree', 'Missions and rival capitals score VP. “See all” opens your mission tree.')).toBe('Missions and rival capitals score VP. “Ledger” opens your missions.');
+  expect(says('mission', 'Click the mission beside the map.', '1-0')).toBe('Click Ledger to see your missions.');
+  shown.unmount();
+  // Another section covers them: first the way back.
+  const cities = render(<div className="game"><nav className="ep-nav"><button data-section="Overview">Overview</button><button data-section="Cities" aria-current="page">Cities</button><button data-section="Trade">Trade</button><button data-section="Diplomacy">Diplomacy</button></nav></div>);
+  const PEACE = 'Offer Peace to Rome in Diplomacy and choose who keeps Thun.', WEARY = 'Click Diplomacy to see how tired each side is.', DEAL = 'Click Rome in the leader ribbon, then Make a deal.';
+  expect(pick('diplomacy', '2')?.textContent).toBe('Diplomacy');
+  expect(says('diplomacy', PEACE, '2')).toBe('Open Diplomacy, then offer Peace to Rome and choose who keeps Thun.');
+  expect(says('diplomacy', WEARY)).toBe('Open Diplomacy, then see how tired each side is.');
+  expect(says('rivalRow', DEAL, '2')).toBe('Open Diplomacy, click Rome, then Make a deal.');
+  expect(says('rivalRow', 'Tap Rome in the leader ribbon to open Diplomacy.', '2')).toBe('Open Diplomacy, then tap Rome.');
+  expect(says('panelTrade', 'Open Trade in the panel, then choose a material.')).toBe('Open Trade in the panel, then choose a material.');
+  for (const name of ['race', 'coalition', 'missions', 'missionTree', 'mission']) {
+    expect(pick(name, '1')?.textContent).toBe('Overview');
+    expect(says(name, 'Click Diplomacy.', '1')).toBe('Open Overview in the panel to see this.');
+  }
+  cities.unmount();
+  // In the Diplomacy section: the empire's row, its page, or the way back from another empire's page.
+  const list = render(<div className="game"><div data-testid="empire-diplomacy"><ul className="ed-met"><li><button data-team="1">India</button></li><li><button data-team="2">Rome</button></li></ul></div></div>);
+  expect(pick('diplomacy', '2')?.textContent).toBe('Rome');
+  expect(says('diplomacy', PEACE, '2')).toBe('Click the highlighted empire, then offer Peace to Rome and choose who keeps Thun.');
+  expect(says('rivalRow', DEAL, '2')).toBe('Click Rome, then Make a deal.');
+  list.unmount();
+  const page = render(<div className="game"><div data-testid="empire-diplomacy"><button className="ed-back">All empires</button><section className="ed-do" data-team="2">Rome</section></div></div>);
+  expect(says('rivalRow', DEAL, '2')).toBe('Make a deal.');
+  expect(says('diplomacy', PEACE, '2')).toBe('Offer Peace to Rome and choose who keeps Thun.');
+  expect(pick('rivalRow', '1')?.textContent).toBe('All empires');
+  expect(says('rivalRow', 'Click India in the leader ribbon, then Make a deal.', '1')).toBe('Open All empires, click India, then Make a deal.');
+  page.unmount();
+});
+
 it('while a tile is being placed, shows only the tip that asked for it', () => {
   useAdvisor.setState({ seen: ['welcome', 'report', 'howToWin'], tips: {} });
   const city = view.cities.find((c) => c.owner === view.me)!;

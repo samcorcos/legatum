@@ -17,6 +17,7 @@ import type { GameClient } from '../client';
 import type { Hex, PlayerView } from '../types';
 import { loadWasmModule, loadedWasmModule } from '../wasmClient';
 import { AdvisorFace, AdvisorFigure, AdvisorTail } from './AdvisorFigure';
+import { useEmpirePanel } from '../map/empirePanelShown';
 import { bubbleSpots, readScreen, stageLayout } from './advisorStage';
 import { bigMoment } from './ask/moments';
 import { Kbd } from './index';
@@ -60,6 +61,14 @@ const folded = (e: Element) => !e.matches('summary') && !!e.closest('details:not
 export const openMarketChip = (): string | null => [...document.querySelectorAll<HTMLElement>('[data-testid^="stockpile-buy-"]')]
   .find((e) => !folded(e))?.dataset.testid?.slice('stockpile-buy-'.length) ?? null;
 
+/** The Victory race: its own panel, or the top of the Empire view's. */
+const RACE = '.game :is(.panel.vp, .ep-race)', PANEL_LEDGER = '.ep-race [data-testid="leader-ribbon-ledger"]';
+/** With another section of that panel open, the way to the race and the missions. */
+const TO_OVERVIEW = '.ep-nav button[data-section="Overview"]:not([aria-current])';
+/** The Diplomacy section of that panel: what you can do on the empire's own page, its row in the list, or the way back to the list. */
+const DIPLOMACY = '[data-testid="empire-diplomacy"]', TO_DIPLOMACY = '.ep-nav button[data-section="Diplomacy"]:not([aria-current])';
+const inDiplomacy = (team?: string) => [`${DIPLOMACY} .ed-do${team ? `[data-team="${team}"]` : ''}`, `${DIPLOMACY} .ed-met button${team ? `[data-team="${team}"]` : ''}`];
+
 /** Look up mounted controls afresh: a panel can open or move without changing the suggestion. */
 export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind: 'tile' }>): HTMLElement | null {
   const first = (...selectors: string[]) => selectors.map((s) => document.querySelector<HTMLElement>(s)).find((e) => e && e.getClientRects().length && !e.closest('[hidden]') && !folded(e)) ?? null;
@@ -75,9 +84,11 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
     case 'turn': return target.value === 'end'
       ? first('.seatbar .cta', '[data-advisor-target="turn-end"]')
       : first('.seatbar .cta', '[data-advisor-target="turn-next"]', '[data-advisor-target="turn-end"]');
-    case 'race': return first('.game .panel.vp .leader-ribbon', '.game .panel.vp .rivals', '[data-advisor-target="race"]');
-    case 'diplomacy': return first('.game .panel.vp .rivals-foot button', '.game .panel.vp [data-testid="leader-ribbon-toggle"]', '[data-advisor-target="race"]');
-    case 'coalition': return first('.game .panel.vp [data-testid="pledge-coalition"]', '.game .panel.vp [data-testid="join-coalition"]', '.game .panel.vp [data-testid="coalition-strip"]', '[data-advisor-target="race"]');
+    case 'race': return first(`${RACE} .leader-ribbon`, `${RACE} .rivals`, '[data-advisor-target="race"]', TO_OVERVIEW);
+    // In the Empire view's panel: the Diplomacy section, or the face of the empire it is about, which opens that empire there.
+    case 'diplomacy': return first(`${RACE} .rivals-foot button`, `${RACE} [data-testid="leader-ribbon-toggle"]`,
+      ...inDiplomacy(target.value), ...(target.value ? [`.ep-race button[data-rival-team="${target.value}"]`] : []), TO_DIPLOMACY, `${DIPLOMACY} .ed-back`, '[data-advisor-target="race"]');
+    case 'coalition': return first(`${RACE} [data-testid="pledge-coalition"]`, `${RACE} [data-testid="join-coalition"]`, `${RACE} [data-testid="coalition-strip"]`, '[data-advisor-target="race"]', TO_OVERVIEW);
     case 'rivalRow': {
       const visibleInTrack = (e: HTMLElement) => {
         if (!e.getClientRects().length) return false;
@@ -89,11 +100,12 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
         return r.left >= tr.left - 1 && r.right <= tr.right + 1;
       };
       const exact = target.value
-        ? [...document.querySelectorAll<HTMLElement>('.game .panel.vp .rivals button.rv-row, .game .panel.vp .leader-ribbon button[data-rival-team]')]
+        ? [...document.querySelectorAll<HTMLElement>(`${RACE} .rivals button.rv-row, ${RACE} .leader-ribbon button[data-rival-team]`)]
           .find((e) => e.dataset.rivalTeam === target.value && visibleInTrack(e)) ?? null
         : null;
-      return exact ?? first('.game .panel.vp .rivals button.rv-row', '.game .panel.vp .rivals-foot button', '.game .panel.vp [data-testid="leader-ribbon-toggle"]', '[data-advisor-target="race"]');
+      return exact ?? first(`${RACE} .rivals button.rv-row`, `${RACE} .rivals-foot button`, `${RACE} [data-testid="leader-ribbon-toggle"]`, ...inDiplomacy(target.value), TO_DIPLOMACY, `${DIPLOMACY} .ed-back`, '[data-advisor-target="race"]');
     }
+    case 'panelTrade': return first('.ep-nav button[data-section="Trade"]:not([aria-current])', '.ed-goods', '.ed');
     case 'found': return action(/^Found City/i);
     case 'pillage': return action(/^Pillage/i);
     case 'promote': return first('[data-testid="veteran-promotion-picker"]');
@@ -120,11 +132,12 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
     case 'joinProvince': return first('.city-panel [data-advisor="joinProvince"]');
     case 'openCity': return first('[data-testid="unit-open-city"] button');
     // The sidebar's line for a mission that can begin.
-    case 'missions': return first('[data-testid="mission-ready"]', '[data-testid="sidebar-missions"]');
+    case 'missions': return first('[data-testid="mission-ready"]', '[data-testid="sidebar-missions"]', PANEL_LEDGER, TO_OVERVIEW);
     // The first lesson names See all, so it rings that, not the line for a mission that can begin.
-    case 'missionTree': return first('[data-testid="open-missions"]', '[data-testid="sidebar-missions"]');
+    // A short window's Empire panel has no See all: Ledger opens the same page there.
+    case 'missionTree': return first('[data-testid="open-missions"]', '[data-testid="sidebar-missions"]:not(:has([data-testid="open-missions"]))', PANEL_LEDGER, '[data-testid="sidebar-missions"]', TO_OVERVIEW);
     // One mission under way: its line beside the map.
-    case 'mission': return first(`[data-testid="side-mission-${target.value}"]`, '[data-testid="sidebar-missions"]');
+    case 'mission': return first(`[data-testid="side-mission-${target.value}"]`, PANEL_LEDGER, '[data-testid="sidebar-missions"]', TO_OVERVIEW);
     // The world wonders a city can build, for the player to choose among (MissionCard.tsx::chooseWonder shows the same place).
     case 'wonders': return first(...WONDER_LIST);
     case 'egyptGrow': return first('.city-panel [data-testid="egypt-grow-instead"]', '.city-panel .production-choice[data-item="p:Grow"] button.prod');
@@ -163,7 +176,7 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
   }
 }
 
-export type TargetAnchorKind = 'production-row' | 'portrait' | 'drawer-row' | 'rivals-toggle' | 'rivals-diplomacy' | 'strip-faces' | 'materials-button' | 'default';
+export type TargetAnchorKind = 'production-row' | 'portrait' | 'drawer-row' | 'rivals-toggle' | 'rivals-diplomacy' | 'strip-faces' | 'materials-button' | 'panel-face' | 'panel-ledger' | 'panel-overview' | 'panel-section' | 'panel-empire' | 'panel-page' | 'panel-back' | 'default';
 
 /** Classify the live DOM anchor resolved by targetElement so the ring and card instruction stay in lockstep. */
 export function targetAnchorKind(el: HTMLElement | null): TargetAnchorKind {
@@ -173,10 +186,24 @@ export function targetAnchorKind(el: HTMLElement | null): TargetAnchorKind {
   if (el.matches('.d-faces')) return 'strip-faces';
   if (el.matches('.materials-button')) return 'materials-button';
   if (el.dataset.testid === 'leader-ribbon-toggle') return 'rivals-toggle';
+  if (el.closest('.ep-race') && el.matches('[data-testid="leader-ribbon-ledger"]')) return 'panel-ledger';
+  if (el.closest('.ep-race') && el.matches('.leader-ribbon [data-rival-team]')) return 'panel-face';
+  if (el.closest('.ep-nav')) return el.dataset.section === 'Overview' ? 'panel-overview' : 'panel-section';
+  if (el.closest(DIPLOMACY)) return el.matches('.ed-back') ? 'panel-back' : el.matches('.ed-do') ? 'panel-page' : 'panel-empire';
   if (el.closest('.rivals')) return 'drawer-row';
   if (el.closest('.leader-ribbon')) return 'portrait';
   if (el.closest('.rivals-foot')) return 'rivals-diplomacy';
   return 'default';
+}
+
+/** A step about Diplomacy, from where the player is in the Empire view's panel: another section, the list of empires, or an empire's page. */
+function diplomacyStep(instruction: string, kind: TargetAnchorKind): string {
+  const named = /^(?:Click|Tap) (.+?) in the (?:leader ribbon|rivals list)(?:, then | to open Diplomacy\.$)(.*)$/.exec(instruction), pick = /\btap\b/i.test(instruction) ? 'tap' : 'click';
+  const rest = named ? named[2]! : instruction.replace(/^(?:Click|Tap) Diplomacy to /, '').replace(' in Diplomacy', '').replace(/^./, (c) => c.toLowerCase());
+  const empire = named ? `${pick} ${named[1]}` : kind === 'panel-empire' ? `${pick} the highlighted empire` : '';
+  const way = [kind === 'panel-section' ? 'open Diplomacy' : kind === 'panel-back' ? 'open All empires' : '', kind === 'panel-page' ? '' : empire, rest.replace(/\.$/, '')].filter(Boolean);
+  const last = way.pop() ?? `see what you can do with ${named?.[1] ?? 'them'}`, text = way.length ? `${way.join(', ')}, then ${last}.` : `${last}.`;
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 /** Match the instruction to the control the player can currently reach. */
@@ -187,7 +214,20 @@ export function stepInstruction(
   const kind: TargetAnchorKind = typeof resolved === 'string' ? resolved : targetAnchorKind(resolved);
   if (kind === 'production-row') return 'Open the highlighted row to see the build options.';
   if (kind === 'strip-faces' && step.target?.kind === 'control' && step.target.name !== 'race') return `${/\b[Tt]ap\b/.test(step.instruction) ? 'Tap' : 'Click'} the faces at the top right. ${step.instruction}`;
+  if (kind === 'panel-overview') return 'Open Overview in the panel to see this.';
+  if (step.target?.kind === 'control' && step.target.name === 'panelTrade') return kind === 'panel-section' ? step.instruction : 'Choose a material.';
+  if (kind === 'panel-section' || kind === 'panel-empire' || kind === 'panel-page' || kind === 'panel-back') return diplomacyStep(step.instruction, kind);
   if (kind === 'materials-button') return step.instruction.replace(/^(Click|Tap) /, '$1 Materials, then ');
+  // The Empire view's panel has faces along its top, and Ledger beside them, where the close map has Rivals and See all.
+  if (kind === 'panel-ledger') {
+    if (/beside the map\.$/.test(step.instruction)) return step.instruction.replace(/the mission(?: line)? beside the map\.$/, 'Ledger to see your missions.');
+    return step.instruction.replace('“See all” opens your mission tree', '“Ledger” opens your missions');
+  }
+  if (kind === 'panel-face') {
+    if (step.target?.kind !== 'control' || step.target.name !== 'diplomacy') return step.instruction.replace(' in the rivals list', ' in the leader ribbon');
+    const then = step.instruction.replace(/^(?:Open Rivals in the leader ribbon, )?(?:click|tap) Diplomacy(?:, then| to) /i, (at) => (/ to $/.test(at) ? 'to ' : ''));
+    return `Select the highlighted empire to open Diplomacy${then.startsWith('to ') ? ` and ${then.slice(3)}` : `, then ${then.charAt(0).toLowerCase()}${then.slice(1).replace(' in Diplomacy', '')}`}`;
+  }
   if (step.target?.kind === 'control' && step.target.name === 'rivalRow') {
     if (kind === 'rivals-toggle' && / in the leader ribbon/.test(step.instruction)) {
       return step.instruction
@@ -482,6 +522,7 @@ function usePractice(gameKey: string | null) {
   const citiesOpen = useGame((s) => s.citiesOpen);
   const diplomacyOpen = useGame((s) => s.diplomacyOpen);
   const diplomacyTakeover = useGame((s) => s.diplomacyTakeover);
+  const section = useEmpirePanel((s) => (s.shown ? s.section : null)), comparing = useGame((s) => !!s.marketDraft) && section === 'Trade';
   const pings = useGame((s) => s.pings);
   const airHealing = useGame((s) => (view ? s.airHeld[view.me]?.healing?.length ?? 0 : 0));
   const overlays = useOverlays();
@@ -490,12 +531,13 @@ function usePractice(gameKey: string | null) {
   useEffect(() => {
     if (!view) return;
     if (citiesOpen) markSeen('cities', view.turn);
-    if (diplomacyOpen || diplomacyTakeover) markSeen('diplomacy', view.turn);
+    if (diplomacyOpen || diplomacyTakeover || section === 'Diplomacy') markSeen('diplomacy', view.turn);
+    if (comparing) markSeen('quickTrade', view.turn);
     if (overlays.yields) markSeen('mapYields', view.turn);
     if (pings.some((ping) => ping.from === view.me && ping.turn === view.turn)) markSeen('teamPing', view.turn);
     // Heal on an aircraft is a client hold, not an order, so discoveriesUsed cannot see it.
     if (airHealing > 0 && !useAdvisor.getState().seen.includes('airHeal')) markSeen('airHeal', view.turn);
-  }, [citiesOpen, diplomacyOpen, diplomacyTakeover, overlays.yields, pings, view, markSeen, airHealing]);
+  }, [citiesOpen, diplomacyOpen, diplomacyTakeover, section, comparing, overlays.yields, pings, view, markSeen, airHealing]);
   // Turning or tilting the 3D map and putting it back is all its lesson teaches. A player who does it unasked needs no lesson.
   useEffect(() => {
     const asked = useAdvisor.getState().showing === 'tableView';
@@ -606,7 +648,7 @@ export function Advisor() {
   useEffect(() => { if (view) observeGame(view, gameKey); }, [view, gameKey, awaitingGameSync, observeGame]);
   usePractice(gameKey);
   const overlays = useOverlays();
-  const tableView = useStance(tableViewOf);
+  const tableView = useStance(tableViewOf), empirePanel = useEmpirePanel((s) => s.shown);
   // Touch skips the welcome card; record it seen right away so later lessons and Return ownership stay in sync.
   useEffect(() => {
     if (touch && enabled && view?.turn === 1 && !seen.includes('welcome')) markSeen('welcome');
@@ -626,7 +668,7 @@ export function Advisor() {
   // Nothing to plan while the card is hidden (a takeover, the Guide, a paused game) or before observeGame resets a switched game's history.
   const hostQuote = useAdvisorQuotes(view);
   const advice = view && !hidden && !awaitingGameSync ? advisorSuggestion({ view, orders: orders[seat] ?? [], errors: errors[seat], selection,
-    humans: humans.length, remote: client?.kind === 'remote', paused: gamePaused, canPing: useGame.getState().canPing(), pingArmed, openChip, canSuggestDeal: canQuoteDeal(client), dealPrice: (team, kind) => dealPrice(client, view, orders[seat] ?? [], team, kind, hostQuote), discoveryTurn, yieldsVisible: overlays.yields, tableView, touch, touchQueue, techOpen, mode, turnLabel, placingTile, placingBuild, local: useGame.getState(),
+    humans: humans.length, remote: client?.kind === 'remote', paused: gamePaused, canPing: useGame.getState().canPing(), pingArmed, openChip, canSuggestDeal: canQuoteDeal(client), dealPrice: (team, kind) => dealPrice(client, view, orders[seat] ?? [], team, kind, hostQuote), discoveryTurn, yieldsVisible: overlays.yields, tableView: empirePanel ? undefined : tableView, empirePanel, touch, touchQueue, techOpen, mode, turnLabel, placingTile, placingBuild, local: useGame.getState(),
     researchQueueDrained: report?.events[seat]?.some((event) => event.type === 'ResearchQueueAdvanced' && event.player === view.me && event.next === null),
     events: report?.turn === view.turn - 1 ? report.events[seat] : [],
     eraUp: eraEntryFromReport(report, view, seat, reportHistory),

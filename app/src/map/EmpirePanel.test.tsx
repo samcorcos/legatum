@@ -43,9 +43,12 @@ it('has one section button, and a row for what Return opens next', () => {
 it('takes the place of This Turn while it shows, and the turn button stays', () => {
   act(() => root.render(<SeatBar />));
   expect(host.querySelector('#turn-details')).not.toBeNull();
+  expect(host.querySelector('.touch-turn-controls')).not.toBeNull();
   act(() => useEmpirePanel.setState({ shown: true }));
   expect(host.querySelector('#turn-details')).toBeNull();
   expect(host.querySelector('.turn-action-dock .cta')).not.toBeNull();
+  // On touch, the second pair of turn buttons only repeats these two.
+  expect(host.querySelector('.touch-turn-controls')).toBeNull();
 });
 
 it('moves the map for a unit’s orders, and not for a city’s production while the Empire view is open', () => {
@@ -58,4 +61,19 @@ it('moves the map for a unit’s orders, and not for a city’s production while
   act(() => useGame.getState().openDecision({ kind: 'unit', id: unit.id, label: '' }));
   expect(useGame.getState().selection).toEqual({ kind: 'unit', id: unit.id });
   expect(useGame.getState().focus?.hex).toEqual(unit.pos);
+});
+
+it('online: opens the seats when the host can let a lost player go, and keeps them for a player who is out', () => {
+  const s = useGame.getState(), seat = (n: number, name: string, connected: boolean) => ({ seat: n, name, player: n, connected, ready: false, orders: 0 });
+  const net = (connected: boolean) => ({ status: { is_local: true }, mySeat: 0, conn: 'open', seats: [seat(0, 'Ada', true), seat(1, 'Bo', connected)] });
+  useGame.setState({ client: Object.assign(Object.create(s.client), { kind: 'remote' }), humans: [0], net: net(true) } as never);
+  act(() => root.render(<EmpirePanel view={view()} />));
+  const details = () => host.querySelector<HTMLDetailsElement>('.sidebar-turn-more');
+  expect(details()!.open).toBe(false);
+  act(() => useGame.setState({ net: net(false) } as never));
+  expect(details()!.open).toBe(true);
+  const out = { ...view(), players: view().players.map((p) => (p.id === 0 ? { ...p, alive: false } : p)), cities: [], units: [] };
+  act(() => { useGame.setState({ views: [out, view()] }); root.render(<EmpirePanel view={out} />); });
+  expect(details()).toBeNull();
+  expect(host.querySelector('[aria-label="Room Progress"] [data-testid="online-seat-1"]')?.textContent).toContain('Bo');
 });
