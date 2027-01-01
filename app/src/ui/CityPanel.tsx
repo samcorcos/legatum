@@ -15,7 +15,7 @@ import { projectedPopulationForRaze, razeReward } from '../razeLosses';
 import { RazeConfirm, RazeForecast } from './RazeConfirm';
 import { useFocusBack } from '../useFocusBack';
 import { queuedRaze as queuedRazeOrder, withRaze, withoutRaze } from '../razeOrders';
-import { BUILDING_STATS, buildingUse, TERRAIN_NAME, FIRST_GROWTH, GROWTH_BASE, GROWTH_PER_POP, WORK_RADIUS, costInFactionYield, costYield, isGrow, isWallsWork, GREAT_WORKS, isGreatWork, isNoGoldPlayer, isProductionBuilding, TECH_NAME, CAPTURE_RESISTANCE_TURNS, industryBuildingLine, itemCardText, itemDescription, itemSummary, rowSummary, itemKey, itemName as baseItemName, unitIconName, IMPROVEMENT_INFO, sameItem, buildingFamily, RULES, HORSE_MOUNTED, MAX_WALL_UPGRADES, upgradeWallsCost, wallsUpgradeName, wallsRepairing, wallLevelLabel, theName } from '../data';
+import { BUILDING_STATS, buildingUse, TERRAIN_NAME, FIRST_GROWTH, GROWTH_BASE, GROWTH_PER_POP, WORK_RADIUS, costInFactionYield, costYield, isGrow, isWallsWork, GREAT_WORKS, isGreatWork, isDeedBuild, isNoGoldPlayer, isProductionBuilding, TECH_NAME, CAPTURE_RESISTANCE_TURNS, industryBuildingLine, itemCardText, itemDescription, itemSummary, rowSummary, itemKey, itemName as baseItemName, unitIconName, IMPROVEMENT_INFO, sameItem, buildingFamily, RULES, HORSE_MOUNTED, MAX_WALL_UPGRADES, upgradeWallsCost, wallsUpgradeName, wallsRepairing, wallLevelLabel, theName } from '../data';
 import { goldLedger } from '../market';
 import { effectiveProduction, errorsWhere, isProductionOrder, refusalLine, orderCity, productionQueue, queueAfterBuild, setProductionQueue, toggleBuy } from '../orders';
 import { distance, hexEq, tileIndex } from '../hex';
@@ -926,7 +926,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
     const before = o.gain ? (d.idle_yields ?? d.yields).sources.filter((s) => !s.conversion && !/^(Sent|Received) by road$/.test(s.label)) : d.yields.sources;
     const hasBuy = !noGold && (!site || !isGreatWork(site.building));
     const hasSecondary = asked || touch || hasBuy || !!queueAll;
-    const choice = <div className={`production-choice ${picked ? ' picked' : ''}${resourceBlocked ? ' supply-blocked' : ''}${site ? ' wonder-site' : ''}${hasSecondary ? '' : ' no-secondary'}`} key={terrainAuto ? `terrain-auto:${imp!.improvement}` : key} data-item={key} data-picked={picked || undefined} data-terrain-place={terrainAuto ? imp!.improvement : undefined}
+    const choice = <div className={`production-choice ${picked ? ' picked' : ''}${resourceBlocked ? ' supply-blocked' : ''}${site ? ' wonder-site' : ''}${hasSecondary ? '' : ' no-secondary'}`} key={terrainAuto ? `terrain-auto:${imp!.improvement}` : key} data-item={key} data-landmark={isDeedBuild(o.item) || undefined} data-picked={picked || undefined} data-terrain-place={terrainAuto ? imp!.improvement : undefined}
       ref={picked ? (el) => el?.scrollIntoView?.({ block: 'nearest' }) : undefined} {...mapHover}>
       <Tip as="div" placement="right" info={`Details of ${name}`} summary={details} rich={!!historyOf(o.item, faction) || undefined}
         content={<>{details}{o.item.kind === 'Building' && built && YIELD_KEYS.some((k) => built.total[k] !== now[k]) && <YieldsAfter now={now} before={before} after={built} leftOver={built.total.food - 2 * city.population} basis={o.gain ? `, with nothing being built${converted ? ', before Science is converted' : ''}` : ''} />}<HistoryLink article={historyOf(o.item, faction)} /></>}>{card}</Tip>

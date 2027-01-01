@@ -19,5 +19,7 @@ Two more changes from the same playtest:
   Constantinople and the Royal Tomb, as #3981 did for world wonders.
 - **Target cities are called targets, and the card says there is nothing to choose.**
   He looked for a button to set the target city. The cities are set when the mission
-  begins and taking any one counts, so a button would do nothing. The card now says so
-  and shows each one on the map.
+  begins. From the next turn, taking any one counts: every capture mission asks for one
+  city. A button would do nothing, so the card now says so and shows each target on the
+  map. A capture on the turn the mission begins does not count, and the card says that
+  too (the rule itself is unchanged).

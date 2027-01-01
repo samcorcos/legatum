@@ -1,5 +1,5 @@
 import { demandName, lastCitiesOccupied, lastCityWarning } from '../limitedWars';
-import { isWonderRelease, withoutOrderAt } from '../missions/plan';
+import { isMissionRelease, withoutOrderAt } from '../missions/plan';
 import { isPaused } from '../pause';
 import { keepTurns } from '../format';
 import { automatedUnits } from '../automation';
@@ -71,7 +71,7 @@ function PendingOrderList({ orders, errors, automated, view, busy, eliminated, e
     </div>)}
     {orders.map((o, i) => {
       const err = errors.find((e) => e.index === i);
-      if (!err && (isReplacedOrder(orders, i) || isWonderRelease(orders, view, o))) return null;
+      if (!err && (isReplacedOrder(orders, i) || isMissionRelease(orders, view, o))) return null;
       const description = describeOrder(o, view, orders);
       return <div key={i} className={`order-item ${err ? 'bad' : ''}`}>
         <span><OrderText order={o} view={view} text={description} /></span>
@@ -160,7 +160,7 @@ export function SeatBar({ railList = false, onDone, race }: { railList?: boolean
   const waitingOn = (net?.seats ?? []).filter((x) => x.seat !== net?.mySeat && !x.ready && view.players.find((p) => p.id === x.player)?.alive !== false).map((x) => x.name);
   const automated = eliminated ? [] : automatedUnits(view, seatOrders).filter((u) => !seatOrders.some((o) => orderUnit(o) === u.id));
   const orderCount = shownOrders(seatOrders) + automated.length - seatOrders.filter((o, i) =>
-    isWonderRelease(seatOrders, view, o) && !seatErrors.some((e) => e.index === i)).length;
+    isMissionRelease(seatOrders, view, o) && !seatErrors.some((e) => e.index === i)).length;
   const decisions = eliminated ? [] : pendingDecisions(view, seatOrders, seatErrors, { humans, orders, errors, siegeSeen, forgeAsked, airHeld, seat, report, selection });
   const needing = decisions.filter((d) => d.kind === 'unit' || d.kind === 'air');
   // Name all outstanding work, including the selection. Keep the CTA's navigation

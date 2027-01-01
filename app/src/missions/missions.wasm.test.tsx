@@ -128,18 +128,22 @@ describe('named cities', () => {
     expect(targetSeal(missionsLaid(v, orders), kiev.city)).toEqual({ of: 0 });
     expect(cityMissionLines(v, kiev.city, orders)).toEqual([{ text: `Target of your mission: ${m.name}`, slot: { chapter: m.chapter, route: m.route } }]);
   });
-  it('says the targets are set already, and how many to take (#5028)', () => {
+  it('says the targets are set already, and that one counts from next turn (#5028)', () => {
     const tree = missionTree('Russia')!.missions.find((x) => x.take !== undefined)!, at = `${tree.chapter}.${tree.route}`;
-    const rule = (need: number, targets: MissionTarget[], have = 0) => targetRule(missionNode(stand({ [at]: ['active', { city: home, targets, deeds: tree.deeds.map((_, i) => deed(i === tree.take ? have : 0, i === tree.take ? need : 1)) }] }), 0, tree));
-    const oslo = { ...kiev, city: 903, name: 'Oslo' };
-    expect(rule(1, [kiev])).toBe('This is your target. You don’t need to choose. Take it.');
-    expect(rule(1, [kiev, bern])).toBe('These are your targets. You don’t need to choose. Take any one of them.');
-    expect(rule(2, [kiev, bern, oslo])).toBe('These are your targets. You don’t need to choose. Take any 2 of them.');
-    expect(rule(2, [kiev, bern])).toBe('These are your targets. You don’t need to choose. Take all of them.');
-    expect(rule(2, [{ ...kiev, taken: 3 }, bern, oslo])).toBe('These are your targets. You don’t need to choose. Take any one of them.');
+    const v = (targets: MissionTarget[]) => stand({ [at]: ['active', { city: home, targets, deeds: tree.deeds.map(() => deed(0, 1)) }] });
+    const rule = (targets: MissionTarget[]) => targetRule(missionNode(v(targets), 0, tree));
+    expect(rule([kiev, bern])).toBe('Your targets are set. Take any one of them.');
+    expect(rule([kiev])).toBe('Your target is set. Take it.');
+    // A capture on the turn the mission begins doesn't count.
+    const begun = (targets: MissionTarget[]) => {
+      const open = stand({ [at]: ['available', { cities: [{ city: home, deeds: tree.deeds.map(() => deed(0, 1)), targets }] }] });
+      return targetRule(missionNode(open, 0, tree, beginIn([], open, tree, home)));
+    };
+    expect(begun([kiev, bern])).toBe('Your targets are set. From next turn, take any one of them.');
+    expect(begun([kiev])).toBe('Your target is set. From next turn, take it.');
     // One is taken and only its terms are left.
-    expect(rule(1, [{ ...kiev, taken: 3 }, bern])).toBeNull();
-    expect(rule(1, [{ ...kiev, done: true }, bern], 1)).toBeNull();
+    expect(rule([{ ...kiev, taken: 3 }, bern])).toBeNull();
+    expect(rule([{ ...kiev, done: true }, bern])).toBeNull();
   });
   it('shows the cities it would name before it begins, with the way to each', () => {
     const m = missionTree('Russia')!.missions.find((x) => x.take !== undefined)!, at = `${m.chapter}.${m.route}`, owner = view.players.find((p) => p.team !== view.team)!;
@@ -643,6 +647,12 @@ describe('the advisor', () => {
     expect(stepInstruction(step, targetElement(target))).toBe(step.instruction);
     document.body.innerHTML = '<div class="city-panel"><section><button class="wonder-site" id="yam"></button></section></div>';
     expect(targetElement(target)).toBeNull();
+    document.body.innerHTML = '';
+  });
+  it('rings a great deed’s landmark in its city, and its action beside the map (#5028)', () => {
+    document.body.innerHTML = '<div class="city-panel"><div class="production-choice"><button class="prod"></button></div><div class="production-choice" data-landmark="true"><button class="prod" id="yam"></button></div></div><section class="goal-action"><button class="goal-action-btn" id="tomb"></button></section>';
+    expect(targetElement({ kind: 'control', name: 'landmark' })?.id).toBe('yam');
+    expect(targetElement({ kind: 'control', name: 'greatDeed' })?.id).toBe('tomb');
     document.body.innerHTML = '';
   });
   it('says what is left while its city can’t build the wonder yet', () => {

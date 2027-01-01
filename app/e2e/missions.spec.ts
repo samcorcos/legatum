@@ -363,15 +363,31 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
   test('the Yam Relay Station', async ({ page }) => {
     const slot = await begin(page, 'Mongols');
     await page.getByTestId(`side-mission-${slot}`).click();
-    await expect(page.getByTestId('mission-work')).toContainText('Only you can start the Yam Relay Station in ');
+    await expect(page.getByTestId('mission-work')).toHaveText(/^Open .+ and choose the Yam Relay Station to start building it\.$/);
+    const words = (await page.getByTestId('mission-work').textContent())!, city = /^Open (.+) and choose/.exec(words)![1]!;
     await page.getByTestId('mission-work').scrollIntoViewIfNeeded();
     await shot(page, 'station-card');
-    await page.getByTestId('mission-show').click();
+    // The button opens the city the words name, which may not be the mission's own.
+    await expect(page.getByTestId('mission-landmark')).toHaveText(`Open ${city}`);
+    await page.getByTestId('mission-landmark').click();
     const station = page.getByRole('region', { name: 'Yam Relay Station' });
     await station.scrollIntoViewIfNeeded();
-    await expect(station.getByRole('button').first()).toBeVisible();
+    // The advisor rings this button (`case 'landmark'` in Advisor.tsx).
+    await expect(station.locator('[data-landmark] button.prod')).toBeVisible();
     await expect(station).not.toContainText('Begin the mission');
     await shot(page, 'station-city');
+    // Ordered here, it is offered in no other city, and they say where it is.
+    const ordered = await page.evaluate(() => {
+      const game = (window as unknown as { legatum: { getState(): { seat: number; views: PlayerView[]; selection: { id: number } | null; select(s: unknown): void; editOrders(edit: (o: unknown[]) => unknown[]): void } } }).legatum.getState();
+      const view = game.views[game.seat]!, here = view.cities.find((c) => c.id === game.selection!.id)!, item = view.deed_preview!.builds!.find((b) => b.city === here.id)!.options![0]!.option.item;
+      game.editOrders((o) => [...o.filter((x) => !(x as { type: string }).type.startsWith('SetProduction')), { type: 'SetProductionQueue', city: here.id, queue: [item] }]);
+      game.select({ kind: 'city', id: view.cities.find((c) => c.owner === view.me && c.detail && c.id !== here.id)!.id });
+      return here.name;
+    });
+    await expect(station).toContainText(`The Yam Relay Station is already being built in ${ordered}.`);
+    await expect(page.locator('.city-panel [data-landmark]')).toHaveCount(0);
+    await station.scrollIntoViewIfNeeded();
+    await shot(page, 'station-elsewhere');
   });
   test('the Royal Tomb', async ({ page }) => {
     await begin(page, 'Egypt');

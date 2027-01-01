@@ -1464,7 +1464,7 @@
     },
     {
      "k": "p",
-     "t": "**Named cities.** The card of a mission to take a city shows its target cities, up to three. You don’t choose between them: taking any one counts. A mission for two cities has up to four targets, and any two count. Select a target to see it on the map. They are the nearest that fit the card, counted by the moves your army needs from any of your cities. If no city fits, it names the nearest of any kind. You must have explored them and met their owners. They are never a teammate’s or an ally’s."
+     "t": "**Named cities.** The card of a mission to take a city shows its target cities, up to three. You don’t choose between them. From the turn after you begin, taking any one counts. A city you take on the turn you begin doesn’t. Select a target to see it on the map. They are the nearest that fit the card, counted by the moves your army needs from any of your cities. If no city fits, it names the nearest of any kind. You must have explored them and met their owners. They are never a teammate’s or an ally’s."
     },
     {
      "k": "p",
@@ -1488,7 +1488,7 @@
     },
     {
      "k": "p",
-     "t": "**What the city does.** It builds what the mission asks for first, and its old build waits next in the queue. If you pick another build yourself, the city finishes that first and then goes back to the mission. A project you pick yourself runs until you change it, and the mission waits. Marching, fighting, treaties, Gold and the choice of a world wonder are up to you. So are the Yam Relay Station, the Imperial Diwan, the Walls of Constantinople and the Royal Tomb. You can start any of these on the turn you begin its mission."
+     "t": "**What the city does.** It builds what the mission asks for first, and its old build waits next in the queue. If you pick another build yourself, the city finishes that first and then goes back to the mission. A project you pick yourself runs until you change it, and the mission waits. Marching, fighting, treaties, Gold and the choice of a world wonder are up to you. So are the Yam Relay Station, the Imperial Diwan, the Walls of Constantinople and the Royal Tomb. You can start any of these on the turn you begin its mission. If you then cancel the mission, the city goes back to the build it replaced."
     },
     {
      "k": "p",

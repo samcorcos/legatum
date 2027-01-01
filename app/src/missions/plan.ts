@@ -1,15 +1,14 @@
 // This turn's orders for a mission. Beginning one is two orders given together: the mission, and its city's production
 // with the mission's item first and the old build next, which is what the engine does itself when the mission begins
 // (core `missions/auto.rs::take_up`). Given as orders, every screen that reads a city's production agrees from the click.
-import { isGreatWork, sameItem } from '../data';
-import { effectiveProduction, isProductionOrder, isPurchase, productionQueue, removeOrderAt, setProductionQueue } from '../orders';
+import { isDeedBuild, isGreatWork, sameItem } from '../data';
+import { effectiveProduction, isProductionOrder, isPurchase, productionQueue, removeOrderAt, sameQueue as same, setProductionQueue, withoutLandmarkOrders } from '../orders';
 import { playerQueue } from '../provinces';
 import type { CityId, Order, PlayerView, ProductionItem } from '../types';
 import { missionText } from './catalog';
-import { greatDeedOpen, isDeedBuild, MAX_UNDER_WAY, missionOrder, missionsLaid, sameSlot, underWay, viewOf, type PursueMission, type Slot } from './model';
+import { greatDeedOpen, MAX_UNDER_WAY, missionOrder, missionsLaid, sameSlot, underWay, viewOf, type PursueMission, type Slot } from './model';
 
 type Queue = readonly ProductionItem[];
-const same = (a: Queue, b: Queue) => a.length === b.length && a.every((x, i) => sameItem(x, b[i]!));
 /**
  * The mission's item first, then what the city was making, then its queue: one queued copy of the item moves up and
  * every other build stays. A project the city was running never waits, for it would hold up everything after it, and the
@@ -24,8 +23,8 @@ const withNext = (queue: Queue, next: ProductionItem): ProductionItem[] => {
 const withoutWork = (queue: Queue, next: ProductionItem | undefined, wonder: boolean): ProductionItem[] =>
   queue.filter((x, i) => !(i === 0 && next?.kind === 'Project' && sameItem(x, next)) && !(wonder && x.kind === 'Wonder' && isGreatWork(x.building)));
 /** Whether the mission is the one that lets its city build a world wonder: a people has one such mission. */
-const asksWonder = (view: PlayerView, slot: Slot): boolean =>
-  missionText(view.players.find((p) => p.id === view.me)?.faction, slot.chapter, slot.route)?.wonder !== undefined;
+const textOf = (view: PlayerView, slot: Slot) => missionText(view.players.find((p) => p.id === view.me)?.faction, slot.chapter, slot.route);
+const asksWonder = (view: PlayerView, slot: Slot): boolean => textOf(view, slot)?.wonder !== undefined;
 
 /** What a city's production stands at, and what these orders make of it. */
 function production(view: PlayerView, orders: Order[], city: CityId) {
@@ -61,25 +60,35 @@ function give(orders: Order[], view: PlayerView, order: PursueMission): Order[] 
   return [...orders.slice(0, at).filter((o) => !buys.includes(o)), order, ...work, ...buys, ...orders.slice(at)];
 }
 
-/** The great deed's own orders go with its mission: its landmark in any city's queue, and its action. */
-function closeDeed(orders: Order[], view: PlayerView): Order[] {
-  if (greatDeedOpen(missionsLaid(view, orders))) return orders;
-  return orders.flatMap((o): Order[] => {
-    if (o.type === 'Action') return o.action.action === 'ChooseFreeTechs' ? [o] : [];
-    if (o.type === 'SetProduction' || o.type === 'BuyItem') return o.item && isDeedBuild(o.item) ? [] : [o];
-    if (o.type !== 'SetProductionQueue' || !o.queue.some(isDeedBuild)) return [o];
-    const queue = o.queue.filter((x) => !isDeedBuild(x));
-    return same(queue, production(view, [], o.city).standing) ? [] : [{ ...o, queue }];
-  });
+const deedOpen = (orders: Order[], view: PlayerView): boolean => greatDeedOpen(missionsLaid(view, orders));
+/** The great deed's own orders go with its mission: its action, and its landmark in any city, which gives way to what it replaced. */
+function dropDeed(orders: Order[], view: PlayerView): Order[] {
+  let out = orders.filter((o) => !(o.type === 'Action' && o.action.action !== 'ChooseFreeTechs') && !(o.type === 'BuyItem' && isDeedBuild(o.item)));
+  for (const c of view.cities) {
+    if (c.owner !== view.me || !c.detail) continue;
+    out = withoutLandmarkOrders(out, c.id, production(view, [], c.id).standing);
+    // A landmark begun on an earlier turn goes too: an order of its own says so, for every screen that reads the queue.
+    const release = out.some((o) => isProductionOrder(o, c.id)) ? null : missionRelease(out, view, c.id);
+    if (release) out = out.flatMap((o): Order[] => (o === release.away ? [o, { type: 'SetProductionQueue', city: c.id, queue: release.queue }] : [o]));
+  }
+  return out;
 }
 
+const closeDeed = (orders: Order[], view: PlayerView): Order[] => (deedOpen(orders, view) ? orders : dropDeed(orders, view));
+
 /** Take back this turn's order for a mission, with the production it gave its city and the work only it allowed. */
-export const withoutMission = (orders: Order[], view: PlayerView, slot: Slot): Order[] =>
-  missionOrder(orders, slot) ? closeDeed(takeBack(orders, view, slot), view) : orders;
+export function withoutMission(orders: Order[], view: PlayerView, slot: Slot): Order[] {
+  if (!missionOrder(orders, slot)) return orders;
+  const out = takeBack(orders, view, slot);
+  // The landmark goes first, so the city's queue is the one the mission left.
+  return deedOpen(out, view) ? out : takeBack(dropDeed(orders, view), view, slot);
+}
 
 function takeBack(orders: Order[], view: PlayerView, slot: Slot): Order[] {
   const order = missionOrder(orders, slot);
   if (!order) return orders;
+  // A stop taken back gives every city its landmark again.
+  if (stopsDeed(view, order)) orders = orders.filter((o) => !isMissionRelease(orders, view, o));
   let out = orders.filter((o) => o !== order);
   // A mission begun in the room this one had made goes too, and first: its queue was made from this one's.
   const left = underWay(view, out), mine = left.find((m) => sameSlot(m, slot));
@@ -96,7 +105,11 @@ function takeBack(orders: Order[], view: PlayerView, slot: Slot): Order[] {
     const extra = next && !before.queue.some((x) => sameItem(x, next)) ? now.queue.findIndex((x) => sameItem(x, next)) : -1;
     const dropWonder = city === order.city && asksWonder(view, order);
     const back = now.queue.filter((x, i) => i !== extra && !(dropWonder && x.kind === 'Wonder' && isGreatWork(x.building)));
-    out = same(back, now.standing) ? out.filter((o) => !isProductionOrder(o, city)) : setProductionQueue(out, city, back, now.standing);
+    if (same(back, now.standing)) { out = out.filter((o) => !isProductionOrder(o, city)); continue; }
+    // A landmark that stays brings along what it replaced.
+    const under = back.some(isDeedBuild) && !now.standing.some(isDeedBuild) && withoutLandmarkOrders(setProductionQueue(orders, city, back, now.standing), city, now.standing).findLast((o) => isProductionOrder(o, city));
+    if (under) out = setProductionQueue(out, city, productionQueue([under], city, null), now.standing);
+    out = setProductionQueue(out, city, back, now.standing);
   }
   return out;
 }
@@ -111,26 +124,30 @@ export function beginIn(orders: Order[], view: PlayerView, slot: Slot, city: Cit
 
 /** Stop a mission under way. Its city keeps an ordinary build, but not a project or wonder it only makes for the mission. */
 export function stopIn(orders: Order[], view: PlayerView, slot: Slot): Order[] {
-  const clean = takeBack(orders, view, slot);
-  return closeDeed(viewOf(view, view.me, slot)?.status === 'active' ? give(clean, view, { type: 'PursueMission', chapter: slot.chapter, route: slot.route, city: null }) : clean, view);
+  if (viewOf(view, view.me, slot)?.status !== 'active') return withoutMission(orders, view, slot);
+  return closeDeed(give(takeBack(orders, view, slot), view, { type: 'PursueMission', chapter: slot.chapter, route: slot.route, city: null }), view);
 }
 
-/** Moving or stopping a wonder mission must release the old city's build even when
+/** Whether this order stops the great deed's mission, which ends its landmark in every city. */
+const stopsDeed = (view: PlayerView, o: PursueMission): boolean => o.city === null && textOf(view, o)?.great_deed !== undefined && viewOf(view, view.me, o)?.status === 'active';
+/** Moving or stopping a wonder mission, or stopping the great deed's, must release the city's build even when
  * the player cancels every manual change to that queue. */
-function wonderRelease(orders: Order[], view: PlayerView, city: CityId) {
-  const mission = view.missions?.find((m) => m.player === view.me && m.status === 'active' && m.city === city);
-  if (!mission || !asksWonder(view, mission)) return null;
-  const away = missionOrder(orders, mission);
-  if (!away || away.city === city) return null;
+function missionRelease(orders: Order[], view: PlayerView, city: CityId) {
   const { standing } = production(view, [], city);
-  if (!standing.some((x) => x.kind === 'Wonder' && isGreatWork(x.building))) return null;
-  return { away, queue: withoutWork(standing, mission.next, true) };
+  const mission = view.missions?.find((m) => m.player === view.me && m.status === 'active' && m.city === city && asksWonder(view, m));
+  const moved = mission && standing.some((x) => x.kind === 'Wonder' && isGreatWork(x.building)) ? missionOrder(orders, mission) : undefined;
+  const left = moved && moved.city !== city ? moved : undefined;
+  const stopped = standing.some(isDeedBuild) ? orders.find((o): o is PursueMission => o.type === 'PursueMission' && stopsDeed(view, o)) : undefined;
+  const away = left ?? stopped;
+  if (!away) return null;
+  const queue = left ? withoutWork(standing, mission!.next, true) : standing;
+  return { away, queue: stopped ? queue.filter((x) => !isDeedBuild(x)) : queue };
 }
 
 /** The automatic release belongs to the mission row. Only later edits can be cancelled separately. */
-export function isWonderRelease(orders: Order[], view: PlayerView, order: Order): boolean {
+export function isMissionRelease(orders: Order[], view: PlayerView, order: Order): boolean {
   if (order.type !== 'SetProductionQueue') return false;
-  const release = wonderRelease(orders, view, order.city);
+  const release = missionRelease(orders, view, order.city);
   return !!release && same(order.queue, release.queue) && !orders.some((o) => o !== order && isProductionOrder(o, order.city));
 }
 
@@ -139,8 +156,8 @@ export function withoutOrderAt(orders: Order[], view: PlayerView | null, index: 
   const o = orders[index];
   // The player's order and the queue a mission made of it are one row in the turn's list.
   if (o?.type === 'SetProduction' || o?.type === 'SetProductionQueue') {
-    const rest = orders.filter((x) => !isProductionOrder(x, o.city));
-    const release = view && wonderRelease(orders, view, o.city);
+    const rest: Order[] = orders.filter((x) => !isProductionOrder(x, o.city));
+    const release = view && missionRelease(orders, view, o.city);
     if (release) rest.splice(rest.indexOf(release.away) + 1, 0, { type: 'SetProductionQueue', city: o.city, queue: release.queue });
     return rest;
   }

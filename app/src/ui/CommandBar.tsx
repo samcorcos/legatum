@@ -1,5 +1,6 @@
 import { useMemo, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
+import { missionsLaid } from '../missions/model';
 import { closeDismissibleOverlay, OVERLAY_DISMISS_ORDER } from '../gameplayKeys';
 import { noteAsked } from '../platform/askedQuestions';
 import { uploadsGames } from '../platform/gameUpload';
@@ -69,8 +70,9 @@ export function useCommandBar(openMenu: (page: MenuPage | 'none') => void) {
 
 /** The seat's own view, as the questions read it. */
 function useAskContext(began: Suggestion | null | undefined): AskContext | null {
-  const view = useGame((s) => s.views?.[s.seat]);
+  const standing = useGame((s) => s.views?.[s.seat]);
   const orders = useGame((s) => s.orders[s.seat]), errors = useGame((s) => s.errors[s.seat]);
+  const view = standing && missionsLaid(standing, orders ?? []);
   const selected = useGame((s) => s.selection?.kind === 'city' ? s.selection.id : null);
   const production = useAsk((s) => s.production);
   const advice = useAsk((s) => s.advice), advised = useAdvisor((s) => s.enabled);
