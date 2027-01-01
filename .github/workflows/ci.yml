@@ -241,8 +241,8 @@ jobs:
         run: tools/ci/render_3d_tests.sh ${{ matrix.part }}
 
   # Request both WASM runners before the Rust matrix enters the queue (#3414).
-  # All three jobs compare the same commits, even if master moves. Docs-only
-  # runs pay for the two checkouts but skip builds, uploads and artifact consumers.
+  # On pushes, pull requests and merge groups, all three jobs compare the same commits
+  # and skip builds for docs-only changes. Scheduled runs always prepare both WASM packages.
   wasm-engine:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 15
