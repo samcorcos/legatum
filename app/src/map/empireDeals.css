@@ -7,7 +7,7 @@
 .ed .bad { color: var(--bad); }
 .ed .strong { color: var(--ink); font-weight: 600; }
 .ed button.link { min-height: 24px; white-space: nowrap; }
-.ed-gold { display: flex; justify-content: space-between; margin: 0 0 4px !important; }
+.ed-gold { display: flex; justify-content: space-between; gap: 10px; white-space: nowrap; margin: 0 0 4px !important; }
 .ed-goods { width: 100%; border-collapse: collapse; font-variant-numeric: lining-nums tabular-nums; }
 .ed-goods :is(td, thead th) { padding: 0 0 0 8px; text-align: right; white-space: nowrap; }
 .ed-goods thead th { padding-bottom: 2px; font: 500 11px var(--sans); color: var(--ink-2); vertical-align: bottom; }
@@ -26,6 +26,15 @@
 .ed-goods .ed-notes .good { color: var(--good); }
 .ed-goods .ed-notes .bad { color: var(--bad); font-weight: 600; }
 .ed-go, .ed-row > i { padding-left: 6px; font: 700 15px/1 var(--display); }
+.ed-best { display: flex; flex-flow: row wrap; align-items: center; gap: 4px 14px; }
+.ed-best > span { flex: 1 1 100%; }
+.ed-best b { font-weight: 700; }
+.ed-best .empire-mark { vertical-align: middle; margin-right: 8px; }
+.ed-best small { display: block; font-size: 12px; line-height: 1.35; color: var(--ink-2); }
+.ed-best small.good { color: var(--good); font-weight: 600; }
+.ed-best .btn { min-height: 34px; }
+.ed-best + h4 { margin-top: 6px !important; }
+.diplomacy-panel.ed .diplo-inbox-section[aria-label='Needs your decision'] .diplomacy-section { color: var(--bad); }
 .ed-hint { margin: 0 !important; font-size: 12px; color: var(--ink-2); }
 .ed-list { margin: 2px 0 0; padding: 0; list-style: none; }
 .ed-list > li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 5px 0; border-bottom: 1px solid var(--rule); }
@@ -71,7 +80,10 @@
 .ed .sent-top > .roundel, .ed .sent-top > .te { display: none; }
 .ed .leader-agree-list { grid-template-columns: max-content minmax(0, 1fr); gap: 6px 10px; }
 .ed .trade-cell-btn { min-height: 34px; padding: 4px 8px; width: 100%; }
-.ed .leader-actions { gap: 6px; }
+.ed .leader-actions { flex-flow: row wrap; gap: 6px 8px; }
+.ed .leader-actions > * { order: 1; flex: 1 1 100%; }
+.ed .leader-actions > .btn { order: 0; flex: 1 1 0; justify-content: center; font-size: 13px; }
+.ed .trade-cell.cost.trade-cell-btn { border-color: var(--control-border); }
 .ed .leader-actions .btn { min-height: 34px; }
 .ed .leader-agree { padding-top: 0; border-top: 0; }
 .ed.diplomacy-panel .diplomacy-section { color: var(--ink); font: 700 15px/1.25 var(--display); letter-spacing: 0; text-transform: none; }

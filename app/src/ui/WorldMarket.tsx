@@ -1,6 +1,6 @@
 // The world market tab of Diplomacy (#4202, #4641): every material's price on the left, and one ticket on the right to buy
 // or sell the chosen one. The price shown is the price paid, and every order is filled.
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { goldFor, handOrder, MAX_KEPT, MOST_A_TURN, sellAbove, sellable, sellingNow, setHandOrder, setSellAbove, standingQuote, tradeQuote, withoutHandOrder, type HandOrder } from '../market';
 import { thousands } from '../score';
 import { freeStock, SMALL_COST } from '../stockpile';
@@ -72,10 +72,11 @@ export function WorldMarket({ view, orders, errors }: { view: PlayerView; orders
 }
 
 /** Buy or sell the material by hand: the form, or the order once it is given. The Empire view's Trade section shows it too, with what the empires pay for the same trade (`onDraft`). */
-export function Trade({ view, row, orders, errors, readOnly, side: side0, amount: amount0, onDraft }: {
+export function Trade({ view, row, orders, errors, readOnly, side: side0, amount: amount0, onDraft, better }: {
   view: PlayerView; row: MarketView; orders: Order[]; errors: OrderError[]; readOnly: boolean; side?: Side; amount?: number; onDraft?: (side: Side, amount: number) => void;
+  /** In the Empire view: an offer that beats the market for this amount, shown before the market's own button, which is then quiet. Null while there is none. */ better?: ReactNode;
 }) {
-  const { kind } = row;
+  const { kind } = row, title = better !== undefined && <h4>World market</h4>;
   const order = handOrder(orders, kind);
   const placed: Side | null = !order ? null : order.type === 'MarketSell' ? 'sell' : 'buy';
   // Opened with an amount to trade, or to do the opposite of the order: the form, even over an order.
@@ -91,6 +92,7 @@ export function Trade({ view, row, orders, errors, readOnly, side: side0, amount
   if (order && !editing) {
     const buying = order.type === 'MarketBuy', quote = tradeQuote(row, order.amount), gold = quote && (buying ? quote.cost : quote.receipt);
     return <div className={`market-ordered${refusal ? ' short' : ''}`} data-testid="market-ordered">
+      {better}{title}
       <p><Icon name={refusal ? 'ui-alert' : 'ui-check'} size={14} className="ui-mark" /> <strong><Amounts text={`${buying ? 'Buying' : 'Selling'} ${order.amount} ${kind}${gold === null ? '' : ` for ${thousands(gold)} Gold`}`} /></strong></p>
       {refusal && <p className="market-refused" role="alert"><Amounts text={refusal} /></p>}
       <Arrives side={buying ? 'buy' : 'sell'} />
@@ -136,12 +138,13 @@ export function Trade({ view, row, orders, errors, readOnly, side: side0, amount
       <GoldStepper value={amountText} onChange={setAmount} grouped max={Math.max(1, most)} label={`${kind} to ${side}`} resource={kind} />
       {most > 0 && amount !== most && <button type="button" className="link" onClick={() => setAmount(String(most))}>{side === 'sell' && free <= MOST_A_TURN ? `All ${free} free` : `${MOST_A_TURN}, the most a turn`}</button>}
     </div>
+    {better}{title}
     {why ? <p className="market-refused" role="alert"><Icon name="ui-alert" size={14} className="ui-mark" /> <Amounts text={why} /></p>
       : quote && <p className="market-move">Next turn {LOT} {side === 'buy' ? 'cost' : 'sell for'} {lotPrice({ kind, q: row.q + (side === 'buy' ? amount! : -amount! - byRule) }, side)} Gold, if nobody else trades {kind}.</p>}
     {order && side !== placed && <p className="market-replaces" data-testid="market-replaces"><Amounts text={`This replaces your order to ${placed} ${order.amount} ${kind}.`} /></p>}
     {order && <Arrives side={side} />}
     <div className="market-actions">
-      <button type="submit" className="btn primary" disabled={!next || !!why}>
+      <button type="submit" className={`btn${better ? '' : ' primary'}`} disabled={!next || !!why}>
         <Amounts text={`${side === 'sell' ? 'Sell' : 'Buy'} ${next ? `${amount} ` : ''}${kind}${next && price !== null ? ` for ${thousands(price)} Gold` : ''}`} />
       </button>
       {order && <button type="button" className="btn quiet" onClick={() => setEditing(false)}>Keep the old order</button>}

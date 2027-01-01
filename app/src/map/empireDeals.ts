@@ -1,25 +1,26 @@
 // What the Trade and Diplomacy sections of the Empire view say (issue 4798): the trades of this turn apart from the offers that
 // wait, what runs between you and each empire, and the next step with it. Prices, stock and forecasts come from the same
 // functions as the World market and Diplomacy windows.
-import { bordersOpen, dealsOn, sentOfferGold } from '../deals';
-import { incomingOffers, otherTeam, relationWith } from '../diplomacy';
+import { bordersOpen, dealsOn, ROAD_REQUIRED, sentOfferGold } from '../deals';
+import { incomingOffers, otherTeam, relationWith, treatyLabel } from '../diplomacy';
 import { empireTitle, isTeamAlive, upkeepWaiver } from '../empires';
 import { handOrder, hasMarket, ruleSale, sellAbove, tradeQuote } from '../market';
 import { hiddenEmpire, pendingOfferReason } from '../offerStatus';
 import { describeOrder } from '../orders';
 import { runningPayments } from '../peacePayments';
 import { counted } from '../plural';
-import type { TradeRow } from '../quickTrade';
+import { proposeAction, type TradeRow } from '../quickTrade';
 import { withThe } from '../resources';
 import { thousands } from '../score';
 import { allianceUpkeep } from '../treaties';
 import type { Order, OrderError, PlayerView, SupplyKind, TeamId, TreatyKind } from '../types';
 import { chipStockpiles } from '../ui/SupplyChips';
 
-/** Every empire you have met and can deal with, in the order of the race, and how many you have not met. */
+/** Every empire you have met and can deal with, those at War with you first and then in the order of the race, and how many you have not met. */
 export function metEmpires(view: PlayerView): { teams: TeamId[]; unmet: number } {
   const living = view.standings.filter((s) => s.team !== view.team && isTeamAlive(view, s.team)).map((s) => s.team);
-  const teams = living.filter((t) => !hiddenEmpire(view, t));
+  const met = living.filter((t) => !hiddenEmpire(view, t)), war = (t: TeamId) => relationWith(view, t)?.state === 'War';
+  const teams = [...met.filter(war), ...met.filter((t) => !war(t))];
   return { teams, unmet: living.length - teams.length };
 }
 
@@ -100,8 +101,24 @@ export function nextStep(view: PlayerView, orders: readonly Order[], team: TeamI
   if (order) return { text: `This turn: ${describeOrder(order, view).split(' · ')[0]!}` };
   const waiting = pendingOfferReason(view, team);
   if (waiting) return { text: waiting };
-  const willing = [...rows].filter(([, r]) => r.find((x) => x.team === team)?.status === 'willing').map(([k]) => (k === 'OpenBorders' ? 'Open Borders' : k));
-  return willing.length ? { text: `Would agree to ${willing.length > 1 ? `${willing.slice(0, -1).join(', ')} or ${willing.at(-1)}` : willing[0]}` } : null;
+  const row = (k: TreatyKind) => rows.get(k)?.find((r) => r.team === team), willing = [...rows.keys()].filter((k) => row(k)?.status === 'willing');
+  if (relationWith(view, team)?.state === 'War') return peaceStep(row('Peace'));
+  if (willing.length) return { text: `Would agree to ${willing.map(treatyLabel).join(' or ')}` };
+  const trade = proposeAction(view, team, 'Trade');
+  if (trade && !trade.blocked_reason) return { text: 'You can offer a deal' };
+  if (trade?.blocked_reason === ROAD_REQUIRED) return { text: 'No road to trade by' };
+  return row('Alliance')?.status === 'refused' ? { text: 'Refuses an Alliance' } : null;
+}
+
+/** What an empire at War with you says to Peace. */
+function peaceStep(peace: TradeRow | undefined): { text: string } | null {
+  if (!peace) return null;
+  const gold = thousands(Math.abs(peace.gold ?? 0));
+  if (peace.status === 'willing') return { text: !peace.gold ? 'Would agree to Peace' : peace.gold < 0 ? `Would pay ${gold} Gold for Peace` : `Wants ${gold} Gold for Peace` };
+  if (peace.status === 'unaffordable' && peace.gold) return { text: `Wants ${gold} Gold for Peace` };
+  if (peace.status === 'refused') return { text: 'Refuses Peace' };
+  if (peace.settlesCities) return { text: 'Peace settles who keeps each city' };
+  return peace.status === 'human' ? { text: 'You can offer Peace' } : peace.reason ? { text: peace.reason } : null;
 }
 
 /** Whether Food or Gold a turn can be agreed in this game. */

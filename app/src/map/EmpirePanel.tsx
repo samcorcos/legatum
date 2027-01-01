@@ -33,7 +33,7 @@ const SECTIONS: { name: SectionName; Body: (props: { view: PlayerView }) => Reac
   { name: 'Overview', Body: Overview },
   { name: 'Cities', Body: EmpireCities, count: (t) => needyCities(t.view, t.orders, t.decisions, t.alarms) },
   { name: 'Trade', Body: TradeSection },
-  { name: 'Diplomacy', Body: DiplomacySection },
+  { name: 'Diplomacy', Body: DiplomacySection, count: (t) => t.decisions.filter((d) => d.kind === 'diplomacy').length },
 ];
 const NO_ORDERS: Order[] = [], NO_ERRORS: OrderError[] = [];
 

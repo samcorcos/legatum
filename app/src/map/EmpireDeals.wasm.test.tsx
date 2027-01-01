@@ -10,6 +10,7 @@ import { coreFixture } from '../test/coreFixture';
 import { FixtureClient } from '../test/fixtureEngine';
 import { marketState } from '../test/marketState';
 import type { Order, PlayerView } from '../types';
+import { destinations } from '../ui/commandDestinations';
 import { sureTrades, waitingTrades } from './empireDeals';
 import EmpireDiplomacy from './EmpireDiplomacy';
 import { showEmpire, showGood } from './empireOpen';
@@ -68,19 +69,37 @@ it('counts a standing sale in the stock and Gold of next turn, and an offer in n
 it('offers a material to an empire at its price, apart from what is certain, or opens the table on those terms', () => {
   open(EmpireTrade);
   act(() => useGame.setState({ marketDraft: { kind: 'Machines', side: 'buy' } }));
-  const rome = host.querySelector('[data-testid="empire-price"][data-team="1"]')!;
-  expect(rome.getAttribute('data-status')).toBe('willing');
-  expect(text(rome)).toMatch(/Asks \d+ Gold/);
-  expect(text(rome)).toMatch(/than the market|same as the market/);
+  // Rome beats the market, so its offer stands first with the filled button, and the market's is quiet.
+  const rome = at('best-offer')!, market = host.querySelector('form button[type="submit"]')!;
+  expect(text(rome)).toMatch(/Rome asks \d+ Gold for 10 Machines.*Gold less than the market/);
+  expect(rome.compareDocumentPosition(market) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect([...host.querySelectorAll('.btn.primary')].map((b) => b.getAttribute('aria-label'))).toEqual([expect.stringMatching(/^Offer Rome: buy 10 Machines/)]);
+  expect(host.querySelector('[data-testid="empire-price"][data-team="1"]')).toBeNull();
   click(button(/^Change the terms/, rome));
   expect(state().diplomacyTakeover).toMatchObject({ mode: 'deal', team: 1, kind: 'Trade', resources: [{ resource: 'Machines', amount: -10 }] });
   click(button(/^Offer Rome/, rome));
+  expect(text(at('best-offer'))).toContain('Offer for 10 goes out when you end the turn.');
   expect(orders()).toMatchObject([{ type: 'ProposeTreaty', to: 1, kind: 'Trade', resources: [{ resource: 'Machines', amount: -10 }] }]);
   click(button(/All materials/));
   expect(at('sure-trades')).toBeNull();
   expect(text(at('waiting-trades'))).toContain('Rome');
   click(button(/^Cancel the offer/));
   expect(orders()).toEqual([]);
+});
+
+it('leaves the market first and filled where no empire beats it', () => {
+  open(EmpireTrade);
+  act(() => useGame.setState({ marketDraft: { kind: 'Iron', side: 'sell' } }));
+  expect(at('best-offer')).toBeNull();
+  expect(host.querySelector('form button[type="submit"]')!.className).toContain('primary');
+});
+
+it('puts empires at War first and says what each would take', () => {
+  open(EmpireDiplomacy);
+  change((v) => { v.diplomacy.relations = v.diplomacy.relations.map((r) => (r.a === 0 && r.b === 2 ? { ...r, state: 'War' } : r)); });
+  const rows = [...host.querySelectorAll('[data-testid="met-empire"]')];
+  expect(rows.map((r) => r.getAttribute('data-team'))).toEqual(['2', '1']);
+  for (const r of rows) expect(r.querySelector('small')).not.toBeNull();
 });
 
 it('says why a material is closed, and gives the Inca their deals without a market', () => {
@@ -131,4 +150,12 @@ it('is opened from anywhere while the panel shows, and leaves the windows alone 
   expect([useEmpirePanel.getState().section, state().marketDraft]).toEqual(['Trade', { kind: 'Iron', side: 'sell' }]);
   act(() => { showEmpire(1); });
   expect([useEmpirePanel.getState().section, state().diplomacyTeam]).toEqual(['Diplomacy', 1]);
+  const go = (label: string) => act(() => { destinations(state(), () => {}, () => {}).find((d) => d.label === label)!.go(); });
+  go('World market');
+  expect([useEmpirePanel.getState().section, state().marketDraft, state().diplomacyOpen]).toEqual(['Trade', null, false]);
+  go('Diplomacy');
+  expect([useEmpirePanel.getState().section, state().diplomacyTeam, state().diplomacyOpen]).toEqual(['Diplomacy', null, false]);
+  act(() => useEmpirePanel.setState({ shown: false }));
+  go('World market');
+  expect([state().diplomacyOpen, state().diplomacyTab]).toEqual([true, 'market']);
 });

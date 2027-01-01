@@ -1,3 +1,4 @@
+import { showEmpire, showTrade } from '../map/empireOpen';
 import { useEmpire } from '../map/empire';
 import { openSection } from '../map/empirePanelShown';
 import { isNoGoldPlayer, itemName } from '../data';
@@ -119,7 +120,10 @@ export function destinations(s: State, menu: (page: MenuPage) => void, sidebar: 
   const orders = s.orders[s.seat] ?? [], errors = s.errors[s.seat] ?? [];
   const overview = (citiesTab: State['citiesTab']) => () => s.set({ citiesOpen: true, citiesTab });
   const diplomacy = (diplomacyTab: State['diplomacyTab'], diplomacyTeam: number | null = null, dealsTab: State['dealsTab'] = 'treaties') =>
-    () => s.set({ diplomacyOpen: true, diplomacyTab, diplomacyTeam, dealsTab });
+    () => {
+      const inPanel = diplomacyTab === 'inbox' ? showEmpire(diplomacyTeam) : diplomacyTab !== 'relations' && showTrade();
+      if (!inPanel) s.set({ diplomacyOpen: true, diplomacyTab, diplomacyTeam, dealsTab });
+    };
   const report = (reportTurn: number | null) => () => s.set({ reportOpen: true, reportTurn, reportFocus: undefined, reportArrow: null });
   const trade = !view.diplomacy.legacy && dealsOn(view);
   const cityTabs = {

@@ -11,6 +11,13 @@ export function showGood(kind: TradeItem, side?: 'buy' | 'sell'): boolean {
   openSection('Trade');
   return true;
 }
+/** Opens the list of materials. False while the panel is not on the screen. */
+export function showTrade(): boolean {
+  if (!useEmpirePanel.getState().shown) return false;
+  useGame.getState().set({ marketDraft: null });
+  openSection('Trade');
+  return true;
+}
 /** Opens an empire in the Diplomacy section, or the list of them. False while the panel is not on the screen. */
 export function showEmpire(team: TeamId | null): boolean {
   if (!useEmpirePanel.getState().shown) return false;
