@@ -18,8 +18,10 @@ import { framing } from './ask/advice';
 import { useSettingRows } from './commandSettings';
 import { useModalDialog } from './useModalDialog';
 import { askClaude, canAskClaude, choiceNow, keep, MAX_QUESTION, unnamed, UNSAVED, useAskClaude, withoutNames, type Said } from './ask/askClaude';
+import { conversationClosed } from './empireIntro';
 import { ASK_EVENT, chatOf, NO_CHAT, show, turnOf, useAsk, useChat, type AskRequest, type Chat } from './ask/askState';
 import { isQuestion, matchQuestions, QUESTIONS, suggested, type Answer, type AskContext } from './ask/questions';
+import { useEmpire } from '../map/empire';
 import { useWholeMap } from '../map/wholeMap';
 import './commandBar.css';
 
@@ -38,7 +40,7 @@ export function useCommandBar(openMenu: (page: MenuPage | 'none') => void) {
     if (available === null || document.querySelector(blockers)) return;
     const { enabled, quiet, markSeen } = useAdvisor.getState();
     // He may be hidden behind his own card, but he needs room to step out and answer.
-    const screen = person && enabled && !quiet && !useGame.getState().techOpen ? readScreen() : null;
+    const screen = person && (enabled || moment) && !quiet && !useGame.getState().techOpen ? readScreen() : null;
     const here = !!screen && !!stageLayout(moment ? 'audience' : 'talk', screen).figure;
     // A big moment is his to bring up beside the map, never the bar's.
     if (moment && !here) return;
@@ -102,8 +104,8 @@ function ModalFrame({ close, input, children }: FrameProps) {
 
 /** Beside the advisor. The game stays in play round it, so it gives way to anything that opens over it. */
 function BesideFrame({ close, input, stage, children }: FrameProps & { stage: 'talk' | 'audience' }) {
-  const frame = useRef<HTMLElement>(null), layout = useStage(stage), started = useRef(useGame.getState().selection);
-  const quiet = useAdvisor((s) => s.quiet), covered = useGame((s) => s.techOpen || stage === 'audience' && s.selection !== started.current);
+  const frame = useRef<HTMLElement>(null), layout = useStage(stage), started = useRef(useGame.getState().selection), view = useRef(useEmpire.getState().empire);
+  const quiet = useAdvisor((s) => s.quiet), left = useEmpire((s) => s.empire !== view.current), covered = useGame((s) => s.techOpen || stage === 'audience' && (left || s.selection !== started.current));
   useEffect(() => {
     const from = document.activeElement;
     useAsk.setState({ talking: stage });
@@ -133,7 +135,7 @@ function BesideFrame({ close, input, stage, children }: FrameProps & { stage: 't
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing || document.querySelector('dialog[open]') || document.querySelector(blockers)) return;
-      e.preventDefault(); e.stopImmediatePropagation(); close();
+      e.preventDefault(); e.stopImmediatePropagation(); conversationClosed(); close();
     };
     const timer = window.setInterval(() => {
       if (document.querySelector(blockers)) return close();
@@ -290,7 +292,7 @@ export function CommandBar({ close, places, ask = null, beside = null }: { close
     })]
     : waits ? []
     : answer && !query.trim() ? [
-    ...(answer.show ? [{ label: answer.show.label, detail: '', aliases: '', stays: !!beside, go: () => { if (beside) clearMap(); show(answer.show!); } }] : []), ...followUps(answer.next)]
+    ...(answer.show ? [{ label: answer.show.label, detail: '', aliases: '', stays: !!beside && !beside.moment?.show, go: () => { if (beside) clearMap(); show(answer.show!); } }] : []), ...followUps(answer.next)]
     : !context ? found
     : !query.trim() || unanswered ? [...(!chatting && !unanswered && (chat.asked || chat.typed) ? [row('Back to your chat', '', () => { setTalking(true); setPicked(null); })] : []), ...questions(suggested(context)), ...(unanswered || beside && !query.trim() ? [] : found)]
     // A named thing asked for by name comes first; Claude comes before a Guide paragraph that only mentions the words.
@@ -382,7 +384,7 @@ export function CommandBar({ close, places, ask = null, beside = null }: { close
     {text && <div className="command-text" id="destination-text">{text.map((line, i) => <p key={i}><Amounts text={line} /></p>)}</div>}
   </>;
   if (beside) return <BesideFrame close={close} input={input} stage={beside.stage}>
-    <header>{title && <h2>{title}</h2>}<button type="button" onClick={close} aria-label="Close">Close <Kbd>Esc</Kbd></button></header>
+    <header>{title && <h2>{title}</h2>}<button type="button" onClick={() => { conversationClosed(); close(); }} aria-label="Close">Close <Kbd>Esc</Kbd></button></header>
     {replies}{results}{search}
   </BesideFrame>;
   return <ModalFrame close={close} input={input}>

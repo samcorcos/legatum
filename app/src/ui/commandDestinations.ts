@@ -1,4 +1,5 @@
-import { useEmpire } from '../map/empire';
+import { empireLockText, empireOpenIn, empireSwitchOn } from '../empireUnlock';
+import { goTo, useEmpire } from '../map/empire';
 import { openSection } from '../map/empirePanelShown';
 import { isNoGoldPlayer, itemName } from '../data';
 import { dealsOn } from '../deals';
@@ -155,6 +156,10 @@ export function destinations(s: State, menu: (page: MenuPage) => void, sidebar: 
   if (!s.observer.active) rows.push(useWholeMap.getState().on
     ? row('Go back on the map', 'Map', 'whole map return close', toggleWholeMap)
     : row('Whole map', 'Map', 'see all explored overview world fit', toggleWholeMap));
+  // Locked, it is still found, and says when it opens.
+  if (empireSwitchOn() && useEmpire.getState().ready) rows.push(empireOpenIn(s)
+    ? useEmpire.getState().empire ? row('Tactical view', 'Map', 'close map zoom in units', () => goTo(false)) : row('Empire view', 'Map', 'zoom out flat map strategy', () => goTo(true))
+    : { ...row('Empire view', 'Map', 'zoom out flat map strategy', () => {}), stays: true, text: [empireLockText(view)] });
   if (accountsEnabled()) rows.push(row('Account', 'Menu', 'sign in', () => menu('account')));
   if (s.client?.kind === 'wasm' && view.turn > 1) rows.push(row('Earlier turns', 'Menu', 'autosaves undo turn go back rewind retry replay', () => menu('earlier')));
   if (!s.ready[s.seat] && pendingDecisions(view, orders, errors, s).length)

@@ -4,7 +4,14 @@
 .empire-switch button { width: 92px; min-height: 36px; padding: 0 12px; border: 0; background: transparent; color: var(--ink); font: 600 14px var(--display); cursor: pointer; }
 .empire-switch button:hover { background: var(--panel-2); }
 .empire-switch button[aria-pressed='true'] { background: var(--ink); color: var(--tip-bg); }
-.empire-switch button:focus-visible { outline: 2px solid var(--focus-ring, var(--ink)); outline-offset: 2px; }
+/* Locked until its Age: no button yet, only the reason. */
+.empire-switch .empire-locked { display: flex; align-items: center; justify-content: center; gap: 5px; width: 92px; min-height: 36px; color: var(--muted); font: 600 14px var(--display); cursor: help; }
+/* Just opened: a ring that spreads from it, and stays still where movement is off. */
+.empire-switch button[data-new] { box-shadow: 0 0 0 3px var(--accent); }
+.empire-switch button[data-new='moves']::after { content: ''; position: absolute; top: 0; right: 0; bottom: 0; width: 92px; pointer-events: none; animation: empire-new 1.6s ease-out 4; }
+@keyframes empire-new { from { box-shadow: 0 0 0 3px var(--accent); opacity: 0.9; } to { box-shadow: 0 0 0 18px var(--accent); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .empire-switch button[data-new]::after { animation: none; } }
+.empire-switch :is(button, .empire-locked):focus-visible { outline: 2px solid var(--focus-ring, var(--ink)); outline-offset: 2px; }
 /* Under the turn dock, which stays where it is, and under the resource bar. */
 .game .empire-panel { position: absolute; top: 0; right: 0; bottom: 0; z-index: 3; width: var(--ep-w, 352px); box-sizing: border-box; display: flex; flex-direction: column; padding: calc(var(--hud-height) + 2px) 0 calc(var(--ep-dock, 84px) + 26px); overflow: hidden; visibility: hidden; transform: translate3d(368px, 0, 0); will-change: transform; color: var(--ink); background: var(--tip-bg); border-left: 1px solid var(--ink); box-shadow: -2px 0 14px #0002; }
 .ep-nav { flex: none; display: flex; padding: 0 4px 0 12px; border-bottom: 1px solid var(--ink); }

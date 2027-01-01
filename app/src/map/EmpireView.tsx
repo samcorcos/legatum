@@ -1,8 +1,12 @@
 // The page's part of the Empire map (`empire.ts`), an experiment: the two buttons, which never move, and the side panel, which
 // slides in last. The panel follows the zoom itself, so it is moved by the map's own frame and not by a clock.
 import { useEffect, useRef } from 'react';
+import { empireLockText, useEmpireOpen } from '../empireUnlock';
+import { useCombatFx } from '../feel';
 import { useGame } from '../store';
 import { decisionHex } from '../turnFlow';
+import { useEmpireNew, useIntroducing } from '../ui/empireIntro';
+import { Tip } from '../ui/Tip';
 import { followShare, goTo, PANEL_W, panelWidth, setPanelWidth, useEmpire, WIDE_W } from './empire';
 import { EmpirePanel } from './EmpirePanel';
 import { useEmpirePanel, wideFits } from './empirePanelShown';
@@ -58,12 +62,17 @@ export function EmpireView() {
     const s = useGame.getState(), at = decisionHex(s.views?.[s.seat], s.selection);
     if (picking && empire && at) s.jumpTo(at);
   }, [picking]); // eslint-disable-line react-hooks/exhaustive-deps
+  const open = useEmpireOpen(), fresh = useEmpireNew(), introducing = useIntroducing(), moves = useCombatFx((s) => s.enabled);
   if (!ready || !view) return null;
   return (
     <>
       <div className="empire-switch" role="group" aria-label="Map view">
         <button type="button" aria-pressed={!empire} onClick={() => goTo(false)}>Tactical</button>
-        <button type="button" aria-pressed={empire} onClick={() => goTo(true)}>Empire</button>
+        {open ? <button type="button" aria-pressed={empire} data-new={fresh || introducing ? moves ? 'moves' : 'still' : undefined} onClick={() => goTo(true)}>Empire</button>
+          : <Tip className="empire-locked" placement="top" content={empireLockText(view)}>
+            <svg width="11" height="11" viewBox="0 0 12 12" aria-hidden="true"><path d="M3.5 5V3.5a2.5 2.5 0 0 1 5 0V5" fill="none" stroke="currentColor" strokeWidth="1.3" /><rect x="2" y="5" width="8" height="6" rx="0.8" fill="currentColor" /></svg>
+            Empire<span className="sr-only">, locked</span>
+          </Tip>}
       </div>
       <aside ref={panel} className="empire-panel" aria-label="Your empire" aria-hidden={!empire}>
         {shown && <EmpirePanel view={view} />}

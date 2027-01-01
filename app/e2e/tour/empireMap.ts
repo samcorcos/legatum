@@ -24,12 +24,20 @@ export function needsTheMap() {
 export const share = (page: Page) => page.evaluate(() => (window as unknown as MapWindow).legatumMap.camera.table?.empire ?? 0);
 export const zoom = (page: Page) => page.evaluate(() => (window as unknown as MapWindow).legatumMap.camera.zoom);
 
-export async function openEmpire(page: Page, save: string, turn: number) {
+/** Opens a save on the 3D map, close in, with the Empire view switched on. */
+export async function openMap(page: Page, save: string, turn: number) {
   await page.addInitScript(() => localStorage.setItem('legatum.map-view.v1', '3d'));
   await openSaveFile(page, `${save}.current.legatum.gz`, { waitTurn: turn, timeout: 90_000, url: '/?client=wasm&empirezoom=1' });
   test.skip(!await page.evaluate(async () => !!await (navigator as unknown as { gpu?: { requestAdapter(): Promise<unknown> } }).gpu?.requestAdapter()), 'no graphics card');
   await clearOverlays(page);
   await expect(page.locator('canvas.map-canvas')).toHaveAttribute('data-map-mode', '3d', { timeout: 60_000 });
+}
+/** Before the Medieval Age the view is locked: this begins it. */
+export const beginMedievalAge = (page: Page) => changeView(page, (v) => { v.world_age = Math.max(v.world_age, 3); });
+
+export async function openEmpire(page: Page, save: string, turn: number) {
+  await openMap(page, save, turn);
+  await beginMedievalAge(page);
   await page.getByRole('button', { name: 'Empire', exact: true }).click();
   await expect.poll(() => share(page), { timeout: 20_000 }).toBe(1);
 }

@@ -16,6 +16,7 @@ import { pieceRise } from './tableMarks';
 import { visibleTimeout } from './visibleTimeout';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { exploredBounds, knownBounds } from './knownBounds';
+import { empireSwitchOn, useEmpireOpen } from '../empireUnlock';
 import { isReadOnlyObserver, useGame } from '../store';
 import type { Hex, PlayerView, UnitView } from '../types';
 import { hexEq, hexToPixel, tileIndex, within } from '../hex';
@@ -83,7 +84,7 @@ import { createCameraDriver, notifyMapCamera, onMapCamera, noteMapTaken, registe
 import { aimedAt, groundUnder, hexOnScreen, hexUnder, panned, screenToWorld, worldToScreen, type Stance, type Table } from './view';
 import { dragged, NORMAL, setStance, useStance } from './stance';
 import { Drifting, glidePlace, glideShare, type Pull, pulled, NOTCH_RATE, CROSS_MS, SETTLE_RATE, SHORT_PRESS_MS, Turning, Zooming } from './tableMotion';
-import { empireZoomOn, farZoom, kept, knownLand, nearZoom, onGo, onRefit, openMiddle, panelWidth, rangeFor, risen, shareAt, shareShown, stage, STAGES, useEmpire, zoomOnItsWay, type Range } from './empire';
+import { empireZoomOn, farZoom, kept, knownLand, nearZoom, onGo, onRefit, openMiddle, panelWidth, rangeFor, risen, shareAt, shareShown, SHUT, stage, STAGES, useEmpire, zoomOnItsWay, type Range } from './empire';
 import { drawEmpire, planAhead, planWaits } from './empireMap';
 import { setOneTier } from './grid';
 import { followQueue } from './queueCamera';
@@ -253,6 +254,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   };
   /** The table at a zoom: as the player keeps it, risen by how far it has gone over to the Empire map. */
   const tableAt = (zoom: number, board: Table['board']): Table => {
+    if (!empireZoomOn()) range.current = SHUT;
     const empire = empireZoomOn() ? shareAt(zoom, empireFar()) : 0, { lean, turn } = risen(tableBase.current, empire), last = lifted.current;
     if (last && last.board === board && last.lean === lean && last.turn === turn && (last.empire ?? 0) === empire) return last;
     return lifted.current = { lean, turn, board, ...empire && { empire } };
@@ -617,7 +619,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
         if (layer.width !== canvas.width) layer.width = canvas.width;
         if (layer.height !== canvas.height) layer.height = canvas.height;
         let presented: boolean | 'defer';
-        if (table) input.cam = { ...cam.current, table: table = empireZoomOn() ? tableAt(cam.current.zoom, board) : table };
+        if (table) input.cam = { ...cam.current, table: table = tableAt(cam.current.zoom, board) };
         try { presented = active.draw(input, useMapDisplay.getState().quality); }
         catch (error) { lost(error); presented = false; }
         if (presented === 'defer' && layer.isConnected) return 'defer';
@@ -652,7 +654,8 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
           recordingGround.current = composite;
           tableBase.current = stance.current;
           table = tableAt(cam.current.zoom, board);
-          if (empireZoomOn()) { setOneTier(true); useEmpire.setState({ ready: true }); }
+          if (empireSwitchOn()) useEmpire.setState({ ready: true });
+          setOneTier(empireZoomOn());
           turning = undefined;
           useStance.setState({ stance: stance.current });
           canvas.dataset.mapMode = '3d';
@@ -2217,7 +2220,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   // The two buttons. Empire goes to all the land the player knows, Tactical back to where they left, or to `at`, where the game sends them.
   const cross = (empire: boolean, at?: Point) => {
     const c = cam.current, s = useGame.getState(), v = s.views?.[s.seat];
-    if (!c.table || !v || (c.table.empire ?? 0) === (empire ? 1 : 0) && !(empire && !zooming.current)) return;
+    if (empire && !empireZoomOn() || !c.table || !v || (c.table.empire ?? 0) === (empire ? 1 : 0) && !(empire && !zooming.current)) return;
     const board = c.table.board, { w, h } = size.current, mid = { x: w / 2, y: h / 2 }, far = empireFar();
     zoomedAt.current = { at: -Infinity, point: null };
     const from = { ...groundUnder(c, size.current, mid), zoom: c.zoom };
@@ -2252,7 +2255,26 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   const refitNow = useRef(refit);
   refitNow.current = refit;
   useEffect(() => { onRefit((change) => { refitNow.current(change); dirty.current = true; }); return () => onRefit(null); }, []);
-  const empireReady = useEmpire((s) => s.ready), seen = useGame((s) => s.views?.[s.seat]);
+  // It opens under the player's hands, and a game gone back to an earlier turn locks it again, from wherever they were.
+  const empireIsOpen = useEmpireOpen();
+  useEffect(() => {
+    const c = cam.current, s = useGame.getState(), v = s.views?.[s.seat];
+    if (!c.table || !empireSwitchOn()) return;
+    setOneTier(empireIsOpen);
+    dirty.current = true;
+    if (empireIsOpen || !v || !c.table.empire && !useEmpire.getState().under && !useEmpire.getState().empire) return;
+    const { home, zoom } = useWholeMap.getState();
+    cameraDriver.cancel();
+    zooming.current = null;
+    Object.assign(c, home && { x: home.x, y: home.y }, { zoom: Math.max(nearZoom(farZoom(v, size.current, tableBase.current.turn)) * 1.05, zoom ?? 1) });
+    c.table = tableAt(c.zoom, c.table.board);
+    forgetWholeMap();
+    empireRef.current?.getContext('2d')?.clearRect(0, 0, empireRef.current.width, empireRef.current.height);
+    if (canvasRef.current) canvasRef.current.style.opacity = '';
+    shareShown(0);
+    useEmpire.setState({ under: false });
+  }, [empireIsOpen]); // eslint-disable-line react-hooks/exhaustive-deps
+  const empireReady = useEmpire((s) => s.ready) && empireIsOpen, seen = useGame((s) => s.views?.[s.seat]);
   useEffect(() => {
     if (!empireReady || !seen || !window.requestIdleCallback) return;
     const id = window.requestIdleCallback(() => planAhead(seen, empireFar(), stance.current.turn), { timeout: 2000 });
@@ -2708,7 +2730,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
         onContextMenu={onContextMenu}
         onWheel={onWheel}
       />
-      {empireZoomOn() && <canvas ref={empireRef} className="empire-layer" aria-hidden="true" />}
+      {empireSwitchOn() && <canvas ref={empireRef} className="empire-layer" aria-hidden="true" />}
       <canvas ref={flightRef} className="counter-flight-layer" data-overlay-slot="counter-flight" aria-hidden="true" />
       <CompassRose ref={compassRef} />
       {starting && <p className="map-starting" role="status">Starting the 3D map</p>}

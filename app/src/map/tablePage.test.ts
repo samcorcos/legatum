@@ -89,4 +89,13 @@ describe('pages painted ahead for the way to the Empire map', () => {
     vi.advanceTimersByTime(300);
     expect(parts.finish_page).not.toHaveBeenCalled();
   });
+  it('starts afresh when the view opens in the middle of a game', () => {
+    vi.mocked(empire.empireZoomOn).mockReturnValue(false);
+    page = new TablePage(); page.update(input(), parts);
+    vi.mocked(empire.empireZoomOn).mockReturnValue(true);
+    expect(page.update(input(), parts)).toBe(true);
+    expect(parts.keep_page.mock.lastCall![0]).toBe(NEAR);
+    vi.mocked(empire.empireZoomOn).mockReturnValue(false);
+    expect(page.update(input(), parts)).toBe(true);
+  });
 });

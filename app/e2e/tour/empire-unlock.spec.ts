@@ -1,0 +1,53 @@
+// The Empire view before and after the Medieval Age opens it (issue 4798): locked, just opened, and introduced with the advisor's tips off.
+// `empireUnlock.test.tsx` runs everywhere; this needs a graphics card.
+import { test, expect } from '../fixtures';
+import { beginMedievalAge, changeView, MAP_ARGS, needsTheMap, openMap, share, zoom } from './empireMap';
+import { parkMouse, shot, SIZES } from './helpers';
+
+needsTheMap();
+test.use({ channel: 'chromium', launchOptions: { args: MAP_ARGS } });
+
+for (const size of SIZES) test.describe(`the Empire view opens ${size.name}`, () => {
+  test.use({ viewport: { width: size.width, height: size.height } });
+  test.setTimeout(180_000);
+
+  test('locked, opened and introduced with tips off', async ({ page }) => {
+    await openMap(page, 'p892-alliance-loop-t20', 20);
+    // The offer this save waits with would come first.
+    await changeView(page, (v) => { v.world_age = 2; v.diplomacy.proposals = []; });
+    const locked = page.locator('.empire-locked'), empire = page.getByRole('button', { name: 'Empire', exact: true }), talk = page.getByTestId('advisor-talk');
+    await locked.hover();
+    await expect(page.getByText('Opens when the Medieval Age begins, for everyone.')).toBeVisible();
+    await shot(page, size, 'empire-locked');
+    await parkMouse(page);
+
+    // All the way out is where it is without the view.
+    await page.mouse.move(size.width / 2, size.height / 2);
+    for (let i = 0; i < 30; i++) await page.mouse.wheel(0, 300);
+    await page.waitForTimeout(1500);
+    expect(await share(page)).toBe(0);
+    await expect(page.locator('.minimap')).toBeVisible();
+    const out = await zoom(page);
+
+    // It opens under a player who is zoomed out, and the map stays as it is.
+    await beginMedievalAge(page);
+    await expect(empire).toBeVisible();
+    await shot(page, size, 'empire-just-opened');
+    await expect(talk).toBeVisible();
+    await expect(talk).toContainText('The Empire view is open');
+    expect([await zoom(page), await share(page)]).toEqual([out, 0]);
+    // He stands clear of the button he speaks of.
+    const [words, button] = [(await talk.boundingBox())!, (await empire.boundingBox())!];
+    expect(words.y + words.height <= button.y || words.x + words.width <= button.x).toBe(true);
+    await page.waitForTimeout(700);
+    await shot(page, size, 'empire-introduced');
+
+    await talk.getByRole('option', { name: 'Open the Empire view' }).click();
+    await expect.poll(() => share(page), { timeout: 20_000 }).toBe(1);
+    await expect(talk).toHaveCount(0);
+    await page.getByRole('button', { name: 'Tactical', exact: true }).click();
+    await expect.poll(() => share(page), { timeout: 20_000 }).toBe(0);
+    await page.waitForTimeout(1500);
+    await expect(talk).toHaveCount(0);
+  });
+});

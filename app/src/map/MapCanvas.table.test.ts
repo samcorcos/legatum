@@ -12,7 +12,8 @@ import type { Event, Hex, PlayerView } from '../types';
 import { centerOnWorld, toggleWholeMap } from './camera';
 import { CITY_SHIMMER_MS } from './cityShimmer';
 import { HEX_SIZE } from './grid';
-import { empireZoomOn } from './empire';
+import { EMPIRE_AGE, empireOpenIn, empireSwitchOn } from '../empireUnlock';
+import { empireZoomOn, goTo } from './empire';
 import { IDLE_FPS } from './idleLife';
 import { classifySurfaceReason, MapCanvas, settlerFoundTile } from './MapCanvas';
 import { buildCombatPlan } from './combatFx';
@@ -33,6 +34,10 @@ vi.hoisted(() => { vi.stubEnv('VITE_LEGATUM_MAP_PREVIEW', '1'); Object.definePro
 vi.mock('./mapSurface', () => ({ createMapSurface: vi.fn() }));
 vi.mock('./terrainVariant', async (original) => ({ ...await original<typeof import('./terrainVariant')>(), terrainSpritesReady: vi.fn(async () => {}) }));
 vi.mock('./empire', async (original) => ({ ...await original<typeof import('./empire')>(), empireZoomOn: vi.fn(() => false) }));
+vi.mock('../empireUnlock', async (original) => {
+  const m = await original<typeof import('../empireUnlock')>(), empireSwitchOn = vi.fn(() => false);
+  return { ...m, empireSwitchOn, useEmpireOpen: () => useGame(m.empireOpenIn) && empireSwitchOn() };
+});
 vi.mock('./empireMap', () => ({ drawEmpire: vi.fn(() => drawn), planAhead: vi.fn(), planWaits: () => false }));
 vi.mock('./render', async (original) => ({ ...await original<typeof import('./render')>(), draw: vi.fn() }));
 
@@ -368,6 +373,40 @@ it('a turn just outside the change does not begin it', () => {
   expect(hook().camera.table!.empire ?? 0).toBe(0);
   for (let turn = 90; turn >= -90; turn -= 15) { act(() => setStance({ lean: 50, turn })); rest(); expect([hook().camera.zoom, hook().camera.table!.empire ?? 0]).toEqual([zoom, 0]); }
   vi.mocked(empireZoomOn).mockReturnValue(false);
+});
+
+it('stays the 3D map until the Medieval Age, opens without starting the zoom itself, and locks again in an earlier turn', async () => {
+  const at = { x: W / 2, y: H / 2 }, share = () => hook().camera.table!.empire ?? 0;
+  const age = (world_age: number) => { act(() => useGame.setState((s) => ({ views: s.views!.map((v) => ({ ...v, world_age })) }))); rest(); };
+  const out = () => { for (let i = 0; i < 40; i++) { wheel(at, 100); rest(); } };
+  // How far out the map goes without the Empire view.
+  age(EMPIRE_AGE - 1);
+  out();
+  const stops = hook().camera.zoom;
+  for (let i = 0; i < 20; i++) { wheel(at, -100); rest(); }
+  vi.mocked(empireSwitchOn).mockReturnValue(true);
+  vi.mocked(empireZoomOn).mockImplementation(() => empireOpenIn(useGame.getState()));
+  age(EMPIRE_AGE - 1);
+  out();
+  expect([hook().camera.zoom, share()]).toEqual([stops, 0]);
+  act(() => goTo(true)); rest();
+  expect(share()).toBe(0);
+  document.body.firstElementChild!.className = 'game';
+  act(() => toggleWholeMap()); rest();
+  expect([useWholeMap.getState().on, share()]).toEqual([true, 0]);
+  const before = hook().camera.zoom;
+  age(EMPIRE_AGE);
+  expect([hook().camera.zoom, share()]).toEqual([before, 0]);
+  for (let i = 0; i < 40 && share() !== 1; i++) { wheel(at, 100); for (let j = 0; j < 20; j++) rest(); }
+  expect(share()).toBe(1);
+  const far = hook().camera.zoom;
+  age(EMPIRE_AGE - 1);
+  expect(share()).toBe(0);
+  expect(hook().camera.zoom).toBeGreaterThan(far);
+  act(() => goTo(true)); rest();
+  expect(share()).toBe(0);
+  vi.mocked(empireSwitchOn).mockReturnValue(false);
+  vi.mocked(empireZoomOn).mockReset().mockReturnValue(false);
 });
 
 it('a drag takes over from a zoom and a turn at once, and holds the ground', () => {

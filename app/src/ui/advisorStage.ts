@@ -18,6 +18,8 @@ interface Screen {
   open: number;
   /** Right edge of the minimap, else 0. */
   map: number;
+  /** The Tactical and Empire buttons, where they stand on the map's foot. */
+  views?: DOMRect;
 }
 
 const MARGIN = 10, TOP = 64;
@@ -36,7 +38,7 @@ export function readScreen(): Screen | null {
   const left = Math.min(...parts.map((r) => r.left)), top = Math.min(...parts.map((r) => r.top)), right = Math.min(width - MARGIN, Math.max(...parts.map((r) => r.right)));
   // The small map is hidden there, and keeps its box.
   return { width, height: innerHeight, dock: new DOMRect(left, top, right - left, innerHeight - top),
-    foot: boxes('.game .d-console')[0]?.top ?? innerHeight, above: boxes(ABOVE), open: Math.max(0, ...boxes('.game .left-dock > *').map((r) => r.right)), map: panel ? 0 : Math.max(0, ...boxes('.game .minimap').map((r) => r.right)) };
+    foot: boxes('.game .d-console')[0]?.top ?? innerHeight, above: boxes(ABOVE), open: Math.max(0, ...boxes('.game .left-dock > *').map((r) => r.right)), map: panel ? 0 : Math.max(0, ...boxes('.game .minimap').map((r) => r.right)), views: panel ? undefined : boxes('.game .empire-switch')[0] };
 }
 
 export function stageLayout(stage: Stage, s: Screen): StageLayout {
@@ -47,9 +49,11 @@ export function stageLayout(stage: Stage, s: Screen): StageLayout {
     // Beside the minimap where there is room, else over it.
     const from = s.dock.left - 14 - (s.map + 12) >= 620 ? s.map + 12 : 16, width = Math.min(860, s.dock.left - 14 - from);
     const left = Math.round(Math.max(from, from + (s.dock.left - 14 - from - width) / 2));
+    // He may be telling them about those two buttons.
+    const at = s.views && s.views.left < left + width + 8 && s.views.right > left - 8 ? Math.min(bottom, s.views.top - 12) : bottom;
     const w = Math.min(grow(212, 260), Math.round(width * 0.36));
-    const height = Math.min(Math.round(w * 1.48), bottom - TOP);
-    return { figure: { left: left + 10, top: bottom - height, width: w, height }, panel: { left, width, bottom, maxHeight: Math.min(grow(330, 420), bottom - TOP) } };
+    const height = Math.min(Math.round(w * 1.48), at - TOP);
+    return { figure: { left: left + 10, top: at - height, width: w, height }, panel: { left, width, bottom: at, maxHeight: Math.min(grow(330, 420), at - TOP) } };
   }
   /** Standing on the dock with his left side at `left`: as tall as the panels above allow. */
   const stand = (left: number, width: number, wanted: number, least: number): Box | null => {

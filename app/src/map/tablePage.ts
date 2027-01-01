@@ -77,13 +77,17 @@ export class TablePage {
   private job: Job | null = null;
   private readonly part = document.createElement('canvas');
   private timer: ReturnType<typeof setTimeout> | undefined;
+  private wasAhead = false;
   private last = { zoom: 0, share: 0, marks: [] as unknown[], since: 0 };
   /** `redraw`: a page painted between frames is ready to show. */
   constructor(private readonly redraw: () => void = () => {}) {}
 
   /** Paints and hands over the page if the last one no longer serves. Returns whether it did. */
   update(input: RenderInput, host: PageHost): boolean {
-    if (empireZoomOn() && host.begin_page) return this.ahead(input, host as Required<PageHost>);
+    const ahead = empireZoomOn() && !!host.begin_page;
+    // The view opened, or locked again: the other way of painting keeps its own pages.
+    if (ahead !== this.wasAhead) this.forget(ahead);
+    if (ahead) return this.ahead(input, host as Required<PageHost>);
     const marks = marksOf(input);
     if (serves(this.page, input, marks, STRETCH)) return false;
     return !!this.paint(laid(input, marks, false), input, host);
@@ -101,6 +105,14 @@ export class TablePage {
     host.install_page(this.canvas, box.left, box.top, box.right - box.left, box.bottom - box.top);
     this.painted++;
     return this.page = page;
+  }
+
+  private forget(ahead: boolean) {
+    clearTimeout(this.timer);
+    this.timer = undefined;
+    this.wasAhead = ahead;
+    this.page = this.job = this.kept[NEAR] = this.kept[WHOLE] = null;
+    this.shown = -1;
   }
 
   private ahead(input: RenderInput, host: Required<PageHost>): boolean {
