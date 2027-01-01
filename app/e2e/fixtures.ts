@@ -71,14 +71,11 @@ export const closePromotionCards = () => {
 };
 
 /**
- * From the Medieval Age the advisor says once in each game what has opened (ui/empireIntro.ts), and he stands over the map
- * until he is closed. A test about anything else closes him at once; one about him uses `test.use({ empireIntro: 'show' })`.
+ * From the Medieval Age the advisor says once in each game what has opened (ui/empireIntro.ts), stands over the map until he
+ * is closed, and gives no everyday advice for the rest of that turn. A test about anything else plays as someone who was shown
+ * it on an earlier turn; one about him uses `test.use({ empireIntro: 'show' })`.
  */
-export const closeEmpireIntro = () => {
-  const close = () => document.querySelector<HTMLButtonElement>('[data-testid="advisor-talk"].introducing > header > button')?.click();
-  const start = () => new MutationObserver(close).observe(document.documentElement, { childList: true, subtree: true });
-  if (document.documentElement) start(); else document.addEventListener('DOMContentLoaded', start);
-};
+export const empireIntroSeen = () => { (globalThis as { __legatumEmpireIntroSeen?: boolean }).__legatumEmpireIntroSeen = true; };
 
 /**
  * Fixture saves are built from two-human setups (the co-op target), but a save with more than one human player now
@@ -140,14 +137,14 @@ export async function soloContext(browser: Browser, options: BrowserContextOptio
   await context.addInitScript(soloAutosaves);
   await context.addInitScript(closeMeetingPlates);
   await context.addInitScript(closePromotionCards);
-  await context.addInitScript(closeEmpireIntro);
+  await context.addInitScript(empireIntroSeen);
   return context;
 }
 
 type Fixtures = {
   meetings: 'close' | 'show';
   promotions: 'close' | 'show';
-  empireIntro: 'close' | 'show';
+  empireIntro: 'seen' | 'show';
   saves: 'solo' | 'as-written';
   watchErrors: (context: BrowserContext) => void;
   guestPage: Page;
@@ -221,7 +218,7 @@ ${log}`);
 export const test = testWithFailingRequests.extend<Fixtures>({
   meetings: ['close', { option: true }],
   promotions: ['close', { option: true }],
-  empireIntro: ['close', { option: true }],
+  empireIntro: ['seen', { option: true }],
   saves: ['solo', { option: true }],
 
   // Installed before navigation, including on a second (guest) context. No error
@@ -255,7 +252,7 @@ export const test = testWithFailingRequests.extend<Fixtures>({
     if (saves === 'solo') await context.addInitScript(soloAutosaves);
     if (meetings === 'close') await context.addInitScript(closeMeetingPlates);
     if (promotions === 'close') await context.addInitScript(closePromotionCards);
-    if (empireIntro === 'close') await context.addInitScript(closeEmpireIntro);
+    if (empireIntro === 'seen') await context.addInitScript(empireIntroSeen);
     await use(watch);
     expect(errors, 'No browser console errors or uncaught exceptions').toEqual([]);
   }, { auto: true }],
@@ -265,7 +262,7 @@ export const test = testWithFailingRequests.extend<Fixtures>({
     watchErrors(context);
     await context.addInitScript(skipPeopleIntro);
     await context.addInitScript(flatMap);
-    await context.addInitScript(closeEmpireIntro);
+    await context.addInitScript(empireIntroSeen);
     try {
       await use(await context.newPage());
     } finally {

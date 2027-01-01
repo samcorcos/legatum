@@ -382,11 +382,14 @@ for (const size of SIZES) test.describe(`the sections beside the map ${size.name
     await page.getByRole('button', { name: 'Buy', exact: true }).click();
     await page.getByTestId('market-order').click();
     await expect.poll(() => orders(page)).toContain('MarketBuy');
-    await expect(page.getByTestId('buying-over-sale')).toContainText('but not this turn');
-    await page.getByTestId('buying-over-sale').scrollIntoViewIfNeeded();
+    // The sale's rule stands below the order and says why it waits, so no second line does.
+    const sale = page.getByTestId('market-sell');
+    await expect(sale.getByRole('checkbox', { name: 'Sell extra' })).toBeChecked();
+    await expect(sale).toContainText('Paused this turn, because you are buying Steel.');
+    await expect(page.getByTestId('buying-over-sale')).toHaveCount(0);
+    await sale.scrollIntoViewIfNeeded();
     await stands(page);
     await shot(page, size, 'beside-buying-over-sale');
-
   });
 
   for (const age of ['Classical', 'Medieval'] as const) test(`an ordinary turn in the ${age} Age: Gold given, Iron bought, cities compared, a unit upgraded`, async ({ page }) => {
