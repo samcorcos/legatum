@@ -219,7 +219,6 @@ impl ViewBuilder {
             .collect();
         let mut b = Self {
             view: PlayerView {
-                campaigns: Vec::new(),
                 army_breakdown: Vec::new(),
                 replay_terrain: Vec::new(),
                 provinces: Default::default(),
@@ -907,9 +906,6 @@ pub fn assert_valid(view: &PlayerView, orders: &[Order]) {
     let mut research = 0;
     for o in orders {
         match o {
-            Order::SetCampaign { .. } | Order::CampaignReport { .. } => {
-                panic!("AI seats do not submit player campaigns")
-            }
             Order::SetAutoFire { .. } => panic!("AI seats do not set human garrison automation"),
             Order::BuyTile { city, tile } => {
                 let c = own_city(*city);

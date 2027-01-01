@@ -1,6 +1,6 @@
 ## 2027-01-01: War goals take more cities than Campaigns, but don't keep them in a hard war
 
-Issue #4845, step 1: one goal ("take these cities") for the whole land army, planned by the AI empires' own army planner. Test A was written before the code. It failed items 3 and 7 after its one round of fixes, so nothing was merged. Campaigns (Beta) is unchanged.
+Issue #4845, step 1: one goal ("take these cities") for the whole land army, planned by the AI empires' own army planner. Test A was written before the code. It failed items 3 and 7 after its one round of fixes, so nothing was merged. Campaigns (Beta) was [removed the same day](../../design/decisions/2027-01/01-campaigns-removed.md).
 
 | Test A item | Result | |
 | --- | --- | --- |

@@ -76,7 +76,7 @@ In an online game:
 | `research` | Technologies, goals and what Science turns into |
 | `diplomacy` | War, treaties, offers, gifts and the world market |
 | `missions` | Missions and great deeds |
-| `strategy` | Campaigns and provinces |
+| `strategy` | Provinces (and Campaigns, in games before 2027-01-01) |
 
 The kinds are set in `DECISION_KIND` in `app/src/turnWorkload.ts`.
 
