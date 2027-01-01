@@ -4,9 +4,9 @@
 
 - **Two quick clicks or taps on one place** make the map go down to the Tactical view with that tile in the middle, by the same movement as the Tactical button. The tile is the one the first click hit, because that is what the player aimed at, even if the map moves between the clicks. The time between them counts from when they were made, so a page still busy with the first click doesn't turn them into two single ones.
 - **The first click still acts at once**, so a single click never waits. On a city or a unit it selects it, and it stays selected on the way down. Its panel opens once and does not shut again. Where it opens under the pointer, the second click still belongs to the map and presses nothing on the panel.
-- **Only letting go of a selection waits**, for 0.3 seconds. A click on empty land of the Empire map does nothing else. Without the wait, a double click there would lose the unit the player wants to send to that place.
-- **A double tap never gives an order.** With a unit selected, the first tap shows the route as always. A quick second tap zooms in, and a slower one gives the order.
-- **While the player picks a target, a tile or a city for an order, each click is a pick.** It is never the first half of a double click.
+- **A double click on empty land keeps what was selected.** The first click lets go of it at once, as everywhere else in the game, and the second takes it up again. So the player can send a selected unit to the place they zoom in to.
+- **A double tap never gives an order.** With a unit selected, the first tap shows the route as always. A quick second tap zooms in and takes the route away again, and a slower one gives the order.
+- **While the player picks a target, a tile or a city for an order, each click is a pick.** It is never half of a double click, not even right after a click that wasn't a pick.
 - **The sea and unknown land work the same way**, and nothing is revealed.
 
 It works only where the Empire map does, behind the same switch.

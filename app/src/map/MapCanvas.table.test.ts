@@ -5,6 +5,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useCombatFx } from '../feel';
 import { hexEq, hexToPixel, tileIndex } from '../hex';
+import { useMissionsUi } from '../missions/state';
 import { useMapDisplay } from '../platform/mapDisplay';
 import { useGame } from '../store';
 import { FixtureClient, keepAliveCity, refreshVision, blankMap } from '../test/fixtureEngine';
@@ -20,6 +21,7 @@ import { buildCombatPlan } from './combatFx';
 import { buildMomentPlan, movesEnd } from './momentFx';
 import { drawCityPins } from './pinDraw';
 import { createMapSurface, type MapSurface } from './mapSurface';
+import { useMapTouch } from './mapTouch';
 import { playedBoard } from './playedBoard';
 import { draw, perf } from './render';
 import { dragged, NORMAL, setStance, useStance } from './stance';
@@ -376,7 +378,7 @@ describe('a double click on the Empire map', () => {
     for (let i = 0; i < 150; i++) frame();
     expect(share()).toBe(1);
   });
-  afterEach(() => { vi.mocked(empireZoomOn).mockReturnValue(false); vi.useRealTimers(); });
+  afterEach(() => { vi.mocked(empireZoomOn).mockReturnValue(false); vi.useRealTimers(); useMissionsUi.setState({ live: false }); });
 
   it.each(['mouse', 'touch'])('goes down to a city, a unit and empty land, and what the first click chose stays chosen (%s)', (pointerType) => {
     act(() => useGame.setState({ selection: null }));
@@ -398,15 +400,51 @@ describe('a double click on the Empire map', () => {
     downAt({ q: 6, r: 10 });
   });
 
-  it('on empty land it keeps the selection, and a single click there lets go of it once no second can follow', () => {
+  it('on empty land a single click lets go of the selection at once, and a double click keeps it, however late a busy page handles the second', () => {
     const p = hook().toScreen({ q: 6, r: 10 }), before = chosen();
-    tap(p); expect(chosen()).toEqual(before);
-    pause(310); expect(chosen()).toBeNull();
-    act(() => useGame.setState({ selection: before }));
+    expect(before).not.toBeNull();
+    tap(p); expect(chosen()).toBeNull();
     pause(400);
-    twice(p); pause(400);
+    act(() => useGame.setState({ selection: before }));
+    const made = now + 150;
+    tap(p); pause(900);
+    for (const type of ['pointerdown', 'pointerup']) press(type, p.x, p.y, {}, made);
     expect(chosen()).toEqual(before);
     downAt({ q: 6, r: 10 });
+  });
+
+  it('what the player does right after a click on empty land stands', () => {
+    const p = hook().toScreen({ q: 6, r: 10 }), unit = { kind: 'unit' as const, id: own.id };
+    act(() => useGame.getState().select(unit));
+    tap(p); pause(100);
+    act(() => { useGame.getState().select(unit); useGame.getState().setMode('move'); });
+    pause(400);
+    expect(chosen()).toEqual(unit);
+    expect(useGame.getState().mode).toBe('move');
+    act(() => useGame.getState().select(null)); pause(400);
+    // Another unit chosen between the two clicks is not swapped for the first one.
+    act(() => useGame.getState().select(unit));
+    tap(p); act(() => useGame.getState().select({ kind: 'unit', id: other.id })); pause(150); tap(p);
+    expect(chosen()).toEqual({ kind: 'unit', id: other.id });
+    downAt({ q: 6, r: 10 });
+  });
+
+  it.each([
+    ['a move', () => useGame.getState().setMode('move')],
+    ['a shot', () => useGame.getState().setMode('ranged')],
+    ['a ping', () => useGame.setState({ pingMode: true })],
+    ['a mission', () => useMissionsUi.setState({ live: true })],
+  ])('a quick click that picks a place for %s is not the second of a double click', (_, arm) => {
+    act(() => useGame.setState({ selection: null }));
+    const to = { q: own.pos.q + 1, r: own.pos.r }, a = hook().toScreen(own.pos), b = hook().toScreen(to);
+    // Either side of the edge the two hexes share, as near as two clicks on one place may be.
+    const p = { x: a.x * 0.8 + b.x * 0.2, y: a.y }, next = { x: a.x * 0.2 + b.x * 0.8, y: b.y };
+    expect(Math.hypot(next.x - p.x, next.y - p.y)).toBeLessThan(24);
+    tap(p); expect(chosen()).toEqual({ kind: 'unit', id: own.id });
+    act(arm); pause(150); tap(next);
+    for (let i = 0; i < 200; i++) frame();
+    expect(share()).toBe(1);
+    if (_ === 'a move') expect(useGame.getState().orders[0]).toEqual([{ type: 'MoveUnit', unit: own.id, to }]);
   });
 
   it.each(['mouse', 'touch'])('goes by when the clicks were made, however late a busy page handles the second (%s)', (pointerType) => {
@@ -455,6 +493,19 @@ describe('a double click on the Empire map', () => {
     tap(again, touch); pause(400); tap(again, touch);
     expect(useGame.getState().orders[0]).toEqual([{ type: 'MoveUnit', unit: own.id, to: { q: 7, r: 9 } }]);
     expect(share()).toBe(1);
+  });
+
+  it('a double tap leaves no order waiting for one more tap', () => {
+    act(() => useGame.getState().select({ kind: 'unit', id: own.id }));
+    const hex = { q: 7, r: 9 }, p = hook().toScreen(hex);
+    tap(p, touch);
+    expect(useMapTouch.getState().tapPreview).not.toBeNull();
+    pause(150); tap(p, touch);
+    downAt(hex);
+    expect(chosen()).toEqual({ kind: 'unit', id: own.id });
+    expect(useMapTouch.getState()).toMatchObject({ touchInfo: null, tapPreview: null });
+    pause(1000); tap(hook().toScreen(hex), touch);
+    expect(useGame.getState().orders[0]).toEqual([]);
   });
 
   it('during the change it goes to the tile under the first click, either way', () => {
