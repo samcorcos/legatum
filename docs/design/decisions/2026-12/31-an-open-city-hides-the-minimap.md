@@ -10,6 +10,9 @@
   - This Turn stays while it holds a warning (a city under attack, a trade that doesn't arrive, urgent news) or a list the
     player opened. Those can change what a city should build.
   - While a lens with a legend is on (Settle, Pins, Air), its bar and legend stay, because the map still wears its colours.
+  - While a unit that can found a city is selected, the lens bar stays in the Default lens too (2027-01-01, #4928). Yields
+    and Settle are how its site is chosen, and choosing Default used to remove the bar with the way back. The minimap
+    still hides where it did.
   - The leader ribbon stays: the race is always visible (pillar 4).
   - It is the same for a rival's city and for someone who only watches.
   - A selected unit keeps the minimap where it fits under the unit's card, since sending a unit far away is when it is used.

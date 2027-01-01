@@ -118,13 +118,24 @@
 }
 /* The minimap never moves aside for a unit: in a very tall window the dossier stands above it, and in any other the
    minimap hides (the maintainer, 2026-12-31). The tallest dossier needs about 760 px. As beside a city, a lens that is on keeps its bar and legend (minimap.css). A Scout's
-   short dossier fits above the minimap at any height, unless one of these needs the corner. */
+   short dossier fits above the minimap at any height, unless one of these needs the corner.
+   A unit that can found a city keeps the bar in any lens: Yields and Settle are how its site is chosen (#4928). */
 @media (max-height: 1120px) {
   .game:not(.desk-game):has(.left-dock > .refined-unit-panel:not([data-unit-kind="Scout"])) {
-    .minimap:not(:has(.lens-legend)), .minimap > :not(.minimap-head), .minimap-toggle { display: none; }
+    .minimap:not(:has(.lens-legend, [data-founder])), .minimap > :not(.minimap-head), .minimap-toggle { display: none; }
     .minimap-head { border-bottom: 0; }
   }
-  .game:not(.desk-game, :has(.lens-legend)):has(.left-dock > .refined-unit-panel:not([data-unit-kind="Scout"])) .left-dock { bottom: var(--lens-bottom, 16px); }
+  .game:not(.desk-game, :has(.lens-legend, [data-founder])):has(.left-dock > .refined-unit-panel:not([data-unit-kind="Scout"])) .left-dock { bottom: var(--lens-bottom, 16px); }
+}
+/* Where a lens legend puts the bar, so it stays under the pointer when the lens changes. */
+@media (min-width: 961px) and (max-height: 1120px) {
+  .game:not(.desk-game):has(.left-dock > .refined-unit-panel):has([data-founder]) {
+    .minimap { left: calc(16px + var(--dock-width, 352px) + 12px); }
+    .left-dock { bottom: var(--lens-bottom, 16px); }
+  }
+  @media (max-width: 1411px) {
+    .game:not(.desk-game):has(.report):has(.left-dock > .refined-unit-panel) .minimap:has([data-founder]) { visibility: hidden; }
+  }
 }
 @media (min-width: 961px) and (max-height: 1120px) {
   .game:not(.desk-game):has(.left-dock > [data-unit-kind="Scout"]):has(.observer-bar, .lens-legend, .report) {

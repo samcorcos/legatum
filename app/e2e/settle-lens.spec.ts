@@ -364,6 +364,10 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
         await lensRadio(page, lens).click();
         await showMapOptions(page);
         await expect(overlayBox(page, 'Yields')).toBeChecked();
+        // The Settler is still selected: the bar stays in either lens, without the minimap (#4928).
+        await expect(page.locator('.unit-panel[data-unit-kind="Settler"]')).toBeVisible();
+        await expect(page.getByTestId('minimap-canvas')).toBeHidden();
+        await shot(page, `${size.width}x${size.height}`, `settler-selected-${lens.toLowerCase()}`);
       }
       await page.reload();
       await page.getByRole('button', { name: /^Continue/ }).click();
