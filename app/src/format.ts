@@ -682,13 +682,20 @@ function interceptionLine(e: Battle, ctx: ReportContext, mine: Mine): ReportLine
 function unitHpBeforeBattle(e: Battle, unitId: number, ctx: ReportContext): number | null {
   const events = ctx.events ?? [];
   if (events.some((x) => x.type === 'UnitUpgraded' && x.unit === unitId)) return null;
+  // Battles in one stage share final health. A unit cannot fight again after dying,
+  // so another damaging hit at zero makes the individual losses unknown.
+  if (events.some((x) => x !== e && x.type === 'Battle' && (
+    (x.attacker === unitId && x.damage_to_attacker > 0 && x.attacker_hp_after === 0) ||
+    (x.defender.kind === 'Unit' && x.defender.unit === unitId && x.damage_to_defender > 0 && x.defender_hp_after === 0)
+  ))) return null;
   const idx = events.indexOf(e);
   if (idx > 0) {
     for (let i = idx - 1; i >= 0; i--) {
       const prev = events[i];
       if (prev.type !== 'Battle') continue;
-      if (prev.defender.kind === 'Unit' && prev.defender.unit === unitId) return prev.defender_hp_after;
-      if (typeof prev.attacker === 'number' && prev.attacker === unitId) return prev.attacker_hp_after;
+      // A simultaneous event like the unit's own ranged shot also records its death.
+      if (prev.defender.kind === 'Unit' && prev.defender.unit === unitId && prev.defender_hp_after > 0) return prev.defender_hp_after;
+      if (prev.attacker === unitId && prev.attacker_hp_after > 0) return prev.attacker_hp_after;
     }
   }
   return ctx.unitHpBefore?.(unitId) ?? null;
