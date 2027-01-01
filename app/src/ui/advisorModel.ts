@@ -36,6 +36,7 @@ import { assaultAlongside, reachesThisTurn } from '../map/battlePreview';
 import { cityAdvised, pendingSpend } from './productionPurchases';
 import type { BattleForecast, BuildingKind, CityView, Event, Faction, Hex, Order, OrderError, PlayerView, ProductionItem, TeamId, TechId, TreatyKind, UnitView } from '../types';
 import type { TurnReport } from '../store';
+import type { SectionName } from '../map/empirePanelShown';
 
 /** Keep the old key: disabling first-game hints also disables the advisor. */
 export const ADVISOR_KEY = 'legatum.first-game-hints.v2';
@@ -84,8 +85,10 @@ export interface AdvisorContext {
   openChip?: string | null;
   /** The 3D map is on screen: in its normal view, or leaned or turned by the player. */
   tableView?: 'normal' | 'moved';
-  /** The Empire view's side panel is open: This Turn and the small map's buttons are away. */
-  empirePanel?: boolean;
+  /** Diplomacy and Trade open as sections of the side panel, in place of the old windows. */
+  panel?: boolean;
+  /** The sections of that panel while it is open. This Turn, the race, the missions and the small map's buttons are away then. */
+  sections?: readonly SectionName[];
   touch: boolean;
   /** A touch screen is present beside a mouse or trackpad, so the city panel's + Queue buttons show too. */
   touchQueue?: boolean;
@@ -570,7 +573,22 @@ export function eraEntryFromReport(report: Pick<TurnReport, 'turn' | 'events' | 
   return undefined;
 }
 
+/** The section of the side panel that has what a step points at. */
+const SECTION_OF: Partial<Record<string, SectionName>> = { race: 'Overview', coalition: 'Overview', missions: 'Overview', missionTree: 'Overview', mission: 'Overview', diplomacy: 'Diplomacy', rivalRow: 'Diplomacy', panelTrade: 'Trade' };
+
+/** What to suggest now. Before the Medieval Age the panel has two sections: what needs another one waits until the panel closes, and the next suggestion has its place. */
 export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], skipped: readonly string[], practice: Practice = {}, tips: TipLog = {}, locks: LockLog = {}): Suggestion | null {
+  const waiting: string[] = [];
+  for (;;) {
+    const s = suggest(ctx, [...seen, ...waiting], [...skipped, ...waiting], practice, tips, locks), target = s?.steps[s.current]?.target;
+    const needs = target?.kind === 'control' ? SECTION_OF[target.name] : undefined;
+    if (!s || !needs || !ctx.sections || ctx.sections.includes(needs)) return s;
+    if (waiting.includes(s.id)) return null;
+    waiting.push(s.id);
+  }
+}
+
+function suggest(ctx: AdvisorContext, seen: readonly string[], skipped: readonly string[], practice: Practice, tips: TipLog, locks: LockLog): Suggestion | null {
   const began = ctx.view, v = missionsLaid(began, validOrders(ctx));
   ctx = { ...ctx, view: v };
   if (v.finished || v.players.find((p) => p.id === v.me)?.alive === false) return null;
@@ -584,7 +602,7 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
   // It names the map's controls, so it waits while Research covers them.
   // This Turn and the missions stand down while a city is open, so a card that points at them waits for it to close.
   const cityOpen = ctx.selection?.kind === 'city';
-  if (v.turn > 1 && welcomeSeen && !seen.includes('report') && !ctx.techOpen && !(ctx.touch && cityOpen)) return { id: 'report', title: 'Read the Turn report', why: 'The Turn report lists battles, discoveries and failed orders.', steps: [{ instruction: ctx.touch ? ctx.empirePanel ? 'Tap Turn report.' : 'Tap This Turn, then Turn report.' : 'Press L to open the Turn report.', key: ctx.touch ? undefined : 'L', target: null }], current: 0, acknowledge: true };
+  if (v.turn > 1 && welcomeSeen && !seen.includes('report') && !ctx.techOpen && !(ctx.touch && cityOpen)) return { id: 'report', title: 'Read the Turn report', why: 'The Turn report lists battles, discoveries and failed orders.', steps: [{ instruction: ctx.touch ? ctx.sections ? 'Tap Turn report.' : 'Tap This Turn, then Turn report.' : 'Press L to open the Turn report.', key: ctx.touch ? undefined : 'L', target: null }], current: 0, acknowledge: true };
   // How to win, early, so a new player knows what VP are for.
   // It targets the Victory race on the map, so it waits while Research covers the screen.
   if (v.turn >= 3 && !v.continued_after_victory && seen.includes('report') && !seen.includes('howToWin') && !ctx.techOpen && !cityOpen) return howToWin(v);

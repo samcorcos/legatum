@@ -37,7 +37,7 @@ import { thousands } from '../score';
 import { canImpose, imposeButtons, isOccupied, settlementFront } from '../limitedWars';
 import { foodEaten } from '../provinces';
 import { goalRow } from '../goalActionModel';
-import { allDone, cityOf, deedToStart, deedsLeft, demandWords, landmarkOrdered, missionAt, missionSummary, orList, pursuingGift, savingFor, savingWarning, targetWords, wonderToChoose, type MissionNode } from '../missions/model';
+import { allDone, chosenMissionBuild, cityOf, deedToStart, deedsLeft, demandWords, missionAt, missionSummary, orList, pursuingGift, savingFor, savingWarning, targetWords, wonderToChoose, type MissionNode } from '../missions/model';
 
 /** A build a tip may name: one short of a material, or a unit with no room, can't start or be bought now. Ask it of `viewAdvised`, which counts this turn's orders. */
 const canStart = (o: ProductionOption) => !o.resource_blocker && !o.no_room;
@@ -758,11 +758,12 @@ function missionDeedTip(v: PlayerView, touch: boolean, selection: { kind: string
   return { ...tip(row.label), steps: [{ instruction: `${click(touch)} ${row.label}.`, target: { kind: 'control', name: 'greatDeed' } }] };
 }
 
-/** The mission still has work of its own to start or under way, so its city is not at rest: a landmark, or the great deed's action. */
+/** The mission still has work of its own to start or under way, so its city is not at rest: a wonder, a landmark or the great deed's action. */
 function deedWorks(v: PlayerView, node: MissionNode, orders: readonly Order[]): boolean {
+  if (chosenMissionBuild(v, node, orders)) return true;
   if (node.text.great_deed === undefined || node.view?.deeds?.[node.text.great_deed]?.done) return false;
   const row = goalRow(v, orders);
-  return !!landmarkOrdered(v, orders) || !!deedToStart(v, node, orders) || (row?.type === 'action' && (!row.why || row.dialog === 'TombPause'));
+  return !!deedToStart(v, node, orders) || (row?.type === 'action' && (!row.why || row.dialog === 'TombPause'));
 }
 
 /** Its city has done what it can: what is left of a mission is said once in a while, with the way to its card, where it is moved or stopped. */

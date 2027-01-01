@@ -23,6 +23,8 @@ import { VpPips } from '../ui/vpParts';
 import { Back, useDesk } from './EmpireTrade';
 import { metEmpires, nextStep, runningWith, turnsLeft } from './empireDeals';
 import { showGood } from './empireOpen';
+import { useEmpirePanel } from './empirePanelShown';
+import { usingTab } from '../lastInput';
 import './empireDeals.css';
 
 const NO_ORDERS: Order[] = [], NO_ERRORS: OrderError[] = [];
@@ -47,7 +49,15 @@ const levelOf = (view: PlayerView, team: TeamId) => {
 
 function Empires({ view, orders, errors, teams, unmet, back }: Turn & { teams: TeamId[]; unmet: number; back: TeamId | null }) {
   const desk = useDesk(view, orders, errors), rows = useTradeRows(view, orders), list = useRef<HTMLUListElement>(null), watching = useGame(isReadOnlyObserver), readOnly = watching || !!view.finished;
-  useEffect(() => { if (back !== null) list.current?.querySelector<HTMLElement>(`[data-team="${back}"]`)?.focus(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (back !== null && usingTab()) list.current?.querySelector<HTMLElement>(`[data-team="${back}"]`)?.focus(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // Asked for by name, in the command bar: open, and in sight.
+  const all = useRef<HTMLDetailsElement>(null), asked = useEmpirePanel((s) => s.relations);
+  useEffect(() => {
+    if (!asked || !all.current) return;
+    all.current.open = true;
+    all.current.scrollIntoView?.({ block: 'start' });
+    useEmpirePanel.setState({ relations: undefined });
+  }, [asked]);
   const carded = new Set([...desk.open, ...desk.sent].flatMap((p) => ('ally' in p ? [p.ally] : [p.from, p.to])));
   return <>
     {!readOnly && <DiplomacyInbox view={view} orders={orders} desk={desk} apart />}
@@ -68,7 +78,7 @@ function Empires({ view, orders, errors, teams, unmet, back }: Turn & { teams: T
       {unmet > 0 && teams.length > 0 && <p className="muted" data-testid="unmet-empires">{unmet === 1 ? '1 empire' : `${unmet} empires`} not met yet.</p>}
     </section>
     {!readOnly && <TeamGifts view={view} />}
-    <details className="ed-more"><summary>Wars and Alliances between all empires</summary><RelationsView view={view} watching={watching} /></details>
+    <details ref={all} className="ed-more" data-testid="empire-relations"><summary>Wars and Alliances between all empires</summary><RelationsView view={view} watching={watching} /></details>
     {!watching && <><DiplomaticReplies view={view} /><DiplomacyRules view={view} /></>}
   </>;
 }

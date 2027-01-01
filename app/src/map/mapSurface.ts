@@ -8,7 +8,7 @@ import { caravanPacket, fishPacket, improvementPacket, landmarkPacket, sitePacke
 import { airPacks } from './airFlights';
 import { shutTiles } from './shutRoads';
 import { unitPoser } from './unitPoses';
-import type { MapQuality } from '../platform/mapDisplay';
+import { useMapDisplay, type MapQuality } from '../platform/mapDisplay';
 import type { RenderInput } from './render';
 import type { WorkSide } from './resourceIcons';
 import { TablePage, type PageHost } from './tablePage';
@@ -215,7 +215,30 @@ export function tether(lost: (reason: string) => void) {
 // before retrying with a new owner's signal. Device acquisition stays independent.
 let wasmQueue = Promise.resolve();
 let shadersWarmed = false;
+/** Those of the finer copies, which only High shows. */
+let closeUpShaders: 'none' | 'wanted' | 'begun' = 'none';
 let precompileInFlight: Promise<void> | null = null;
+let hurryShaders = () => {};
+
+/** How many shaders build at once while nothing waits for them. Chrome has three threads for them, and while all three are taken it
+ * shows no new picture and passes on no press: the title stood still for 3 to 7 seconds (#5058). */
+const QUIETLY = 2;
+
+/** Builds shaders a few at a time, in order, until `hurry` starts all the rest. */
+function shaderLine() {
+  const waiting: (() => void)[] = [];
+  let building = 0, atOnce = QUIETLY;
+  const more = () => { while (building < atOnce && waiting.length) { building++; waiting.shift()!(); } };
+  return {
+    add: (start: () => Promise<unknown>) => new Promise<unknown>((done, failed) => {
+      waiting.push(() => { void (async () => start())().then(done, failed).finally(() => { building--; more(); }); });
+      more();
+    }),
+    hurry: () => { atOnce = Infinity; more(); },
+    /** Lets go of those not begun. */
+    stop: () => { waiting.length = 0; },
+  };
+}
 
 type GpuLike = {
   requestAdapter(opts?: { powerPreference?: string }): Promise<{
@@ -239,16 +262,27 @@ type GpuLike = {
  * VERTEX|FRAGMENT visibility) so Chrome/Dawn compiles Metal/DXIL/SPIR-V on its background worker
  * pool and reuses the compiled binaries when `wgpu` runs synchronous `create_render_pipeline` (#4086).
  * Errors are isolated in a validation scope and never affect the game device.
+ * With `closeUps`, those of the finer copies follow in the background, and nothing waits for them (#5058): the map asks for them
+ * once it is painted (`warm_close` in crates/render/src/board/close_units.rs), and would stand still while each one compiles.
+ * `waits` says that the map stands waiting for the 20, which then all build at once.
  */
-function precompileHeavyShaders(renderer: RendererModule): Promise<void> {
-  if (shadersWarmed || !renderer.shader_sources) return Promise.resolve();
-  if (precompileInFlight) return precompileInFlight;
+function precompileHeavyShaders(renderer: RendererModule, closeUps: boolean, waits: boolean): Promise<void> {
+  // Asked for while the 20 compile, they still follow them.
+  if (closeUps && closeUpShaders === 'none') closeUpShaders = 'wanted';
+  if (precompileInFlight) {
+    if (waits) hurryShaders();
+    return shadersWarmed ? Promise.resolve() : precompileInFlight;
+  }
+  if (!renderer.shader_sources || (shadersWarmed && closeUpShaders !== 'wanted')) return Promise.resolve();
   const gpu = (navigator as { gpu?: GpuLike }).gpu;
   if (!gpu?.requestAdapter) return Promise.resolve();
   const sources = renderer.shader_sources();
   if (sources.length < 5) return Promise.resolve();
   const [groundCode, modelsCode, castersCode, halveCode, finishCode] = sources;
   const screenFormat = (gpu.getPreferredCanvasFormat?.() ?? 'bgra8unorm').replace(/-srgb$/, '');
+  const line = shaderLine();
+  hurryShaders = line.hurry;
+  if (waits) line.hurry();
   const run = (async () => {
     const adapter = await gpu.requestAdapter({ powerPreference: 'high-performance' });
     if (!adapter?.requestDevice) return;
@@ -257,6 +291,7 @@ function precompileHeavyShaders(renderer: RendererModule): Promise<void> {
       device?.destroy?.();
       return;
     }
+    let following: Promise<void> | undefined;
     try {
       device.pushErrorScope('validation');
       // GPUShaderStage.VERTEX (1) | GPUShaderStage.FRAGMENT (2), matching `board/gpu.rs::layout`.
@@ -282,7 +317,7 @@ function precompileHeavyShaders(renderer: RendererModule): Promise<void> {
       const g0 = bgl([f2d, f2d, u2d, f2d, filtering, f2dArray, filtering, f2dArray, f2dArray]);
       const g1 = bgl([f2dArray, u2d, f2d, f2d]);
       // `rock` there: only the painting of pages reads it.
-      const rock = bgl([f2d]);
+      const rock = bgl([f2d, f2d]);
       // `board/crops.rs::Crops::new`, `board/models.rs::Models::new`, `light.rs::Casters::new`,
       // `gpu.rs::Halver::new`, and `finish.rs::Finish::new`.
       const crops = bgl([f2dArray]);
@@ -364,32 +399,47 @@ function precompileHeavyShaders(renderer: RendererModule): Promise<void> {
           { shaderLocation: 5, offset: 4, format: 'unorm8x4' },
         ],
       };
+      // The coarser copy that a finer one grows out of: the same two buffers again, read as whole numbers.
+      const fromBuf = {
+        arrayStride: 24,
+        stepMode: 'vertex',
+        attributes: [
+          { shaderLocation: 13, offset: 0, format: 'uint32x3' },
+          { shaderLocation: 14, offset: 12, format: 'uint32x3' },
+        ],
+      };
+      const fromHoldBuf = {
+        arrayStride: 8,
+        stepMode: 'vertex',
+        attributes: [{ shaderLocation: 15, offset: 0, format: 'uint32x2' }],
+      };
       // Match `board/gpu.rs::DEPTH` (`Depth24Plus`), `PICTURE` (`Rgba8Unorm`), `SAMPLES` (`4`).
       const pictureDepth = { format: 'depth24plus', depthWriteEnabled: true, depthCompare: 'less-equal' };
       const pictureMsaa = { count: 4 };
       const pictureTarget = [{ format: 'rgba8unorm' }];
+      const build = (d: unknown) => line.add(() => device.createRenderPipelineAsync(d));
       const flat = (layout: unknown, module: unknown, entryPoint: string, format: string, vertex = 'whole') =>
-        device.createRenderPipelineAsync({
+        build({
           layout,
           vertex: { module, entryPoint: vertex, buffers: [] },
           primitive: { topology: 'triangle-list' },
           multisample: { count: 1 },
           fragment: { module, entryPoint, targets: [{ format }] },
         });
-      await Promise.all([
-        device.createRenderPipelineAsync({
+      if (!shadersWarmed) await Promise.all([
+        build({
           layout: pageLayout,
           vertex: { module: ground, entryPoint: 'page', buffers: pageBufs },
           primitive: { topology: 'triangle-strip' },
           fragment: { module: ground, entryPoint: 'paint_page', targets: pictureTarget },
         }),
-        device.createRenderPipelineAsync({
+        build({
           layout: pageLayout,
           vertex: { module: ground, entryPoint: 'page', buffers: pageBufs },
           primitive: { topology: 'triangle-strip' },
           fragment: { module: ground, entryPoint: 'paint_page_and_crops', targets: [{ format: 'rgba8unorm' }, { format: 'r8unorm' }] },
         }),
-        device.createRenderPipelineAsync({
+        build({
           layout: groundLayout,
           vertex: { module: ground, entryPoint: 'ground', buffers: hexBufs },
           primitive: { topology: 'triangle-list', frontFace: 'ccw', cullMode: 'back' },
@@ -397,14 +447,14 @@ function precompileHeavyShaders(renderer: RendererModule): Promise<void> {
           multisample: pictureMsaa,
           fragment: { module: ground, entryPoint: 'ground_color', targets: pictureTarget },
         }),
-        device.createRenderPipelineAsync({
+        build({
           layout: groundSunLayout,
           vertex: { module: ground, entryPoint: 'ground_sun', buffers: hexBufs },
           primitive: { topology: 'triangle-list' },
           depthStencil: pictureDepth,
           multisample: { count: 1 },
         }),
-        device.createRenderPipelineAsync({
+        build({
           layout: groundLayout,
           vertex: { module: ground, entryPoint: 'skirt', buffers: edgeBufs },
           primitive: { topology: 'triangle-strip' },
@@ -412,7 +462,7 @@ function precompileHeavyShaders(renderer: RendererModule): Promise<void> {
           multisample: pictureMsaa,
           fragment: { module: ground, entryPoint: 'veil_color', targets: pictureTarget },
         }),
-        device.createRenderPipelineAsync({
+        build({
           layout: groundLayout,
           vertex: { module: ground, entryPoint: 'floor_of_fog', buffers: [] },
           primitive: { topology: 'triangle-strip' },
@@ -420,7 +470,7 @@ function precompileHeavyShaders(renderer: RendererModule): Promise<void> {
           multisample: pictureMsaa,
           fragment: { module: ground, entryPoint: 'veil_color', targets: pictureTarget },
         }),
-        device.createRenderPipelineAsync({
+        build({
           layout: modelsLayout,
           vertex: { module: models, entryPoint: 'still', buffers: [cornerBuf, standBuf] },
           primitive: { topology: 'triangle-list' },
@@ -428,14 +478,14 @@ function precompileHeavyShaders(renderer: RendererModule): Promise<void> {
           multisample: pictureMsaa,
           fragment: { module: models, entryPoint: 'solid_color', targets: pictureTarget },
         }),
-        device.createRenderPipelineAsync({
+        build({
           layout: modelsSunLayout,
           vertex: { module: models, entryPoint: 'still_sun', buffers: [cornerBuf, standBuf] },
           primitive: { topology: 'triangle-list' },
           depthStencil: pictureDepth,
           multisample: { count: 1 },
         }),
-        device.createRenderPipelineAsync({
+        build({
           layout: modelsLayout,
           vertex: { module: models, entryPoint: 'still', buffers: [cornerBuf, standBuf] },
           primitive: { topology: 'triangle-list' },
@@ -443,7 +493,7 @@ function precompileHeavyShaders(renderer: RendererModule): Promise<void> {
           multisample: pictureMsaa,
           fragment: { module: models, entryPoint: 'town_color', targets: pictureTarget },
         }),
-        device.createRenderPipelineAsync({
+        build({
           layout: modelsLayout,
           vertex: { module: models, entryPoint: 'bending_simply', buffers: [cornerBuf, standBuf, holdBuf] },
           primitive: { topology: 'triangle-list' },
@@ -451,7 +501,7 @@ function precompileHeavyShaders(renderer: RendererModule): Promise<void> {
           multisample: pictureMsaa,
           fragment: { module: models, entryPoint: 'solid_color', targets: pictureTarget },
         }),
-        device.createRenderPipelineAsync({
+        build({
           layout: modelsSunLayout,
           vertex: { module: models, entryPoint: 'bending_simply_sun', buffers: [cornerBuf, standBuf, holdBuf] },
           primitive: { topology: 'triangle-list' },
@@ -470,18 +520,55 @@ function precompileHeavyShaders(renderer: RendererModule): Promise<void> {
       ]);
       const err = await device.popErrorScope();
       if (!err) shadersWarmed = true;
+      if (!err && closeUpShaders === 'wanted') {
+        closeUpShaders = 'begun';
+        // The map may be on the screen by now, and these never hold it up.
+        const quiet = shaderLine(), build = (d: unknown) => quiet.add(() => device.createRenderPipelineAsync(d));
+        const growing = (vertex: string, buffers: unknown[], targets: unknown[]) =>
+          build({
+            layout: modelsLayout,
+            vertex: { module: models, entryPoint: vertex, buffers },
+            primitive: { topology: 'triangle-list' },
+            depthStencil: pictureDepth,
+            multisample: pictureMsaa,
+            fragment: { module: models, entryPoint: 'growing_color', targets },
+          });
+        const bending = [cornerBuf, standBuf, holdBuf, fromBuf, fromHoldBuf];
+        // `Into::Depth` and `Into::Fading` in `board/gpu.rs`.
+        const depthOnly = [{ format: 'rgba8unorm', writeMask: 0 }];
+        const over = { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha', operation: 'add' };
+        const fading = [{ format: 'rgba8unorm', blend: { color: over, alpha: over } }];
+        following = Promise.allSettled([
+          growing('growing_still', [cornerBuf, standBuf, fromBuf], pictureTarget),
+          build({
+            layout: modelsSunLayout,
+            vertex: { module: models, entryPoint: 'growing_still_sun', buffers: [cornerBuf, standBuf, fromBuf] },
+            primitive: { topology: 'triangle-list' },
+            depthStencil: pictureDepth,
+            multisample: { count: 1 },
+          }),
+          growing('growing_simply', bending, pictureTarget),
+          growing('growing', bending, depthOnly),
+          growing('growing', bending, fading),
+        ]).then((built) => {
+          // The next map asks again.
+          if (built.some((one) => one.status === 'rejected')) closeUpShaders = 'none';
+        });
+      }
     } catch {
+      line.stop();
       await device.popErrorScope().catch(() => {});
     } finally {
-      device.destroy();
+      if (following) void following.then(() => device.destroy());
+      else device.destroy();
     }
   })().catch(() => {}).finally(() => { precompileInFlight = null; });
   precompileInFlight = run;
-  return run;
+  return shadersWarmed ? Promise.resolve() : run;
 }
 
 /**
- * From the setup/staging screens when 3D is enabled: once any warming opening film has buffered
+ * From the title, setup and staging screens when 3D is enabled: once any warming opening film has buffered
  * and the player pauses briefly, fetch the 3D renderer WASM and asynchronously pre-compile the
  * heaviest WebGPU shaders off the compositor thread without touching any canvas or game state (#4086).
  */
@@ -490,9 +577,11 @@ export async function warmMapSurface(
   {
     idleMs = 350,
     waitFilm = openingFilmReady,
+    quality = useMapDisplay.getState().quality,
     runtime = { load, wasm },
   }: {
     idleMs?: number;
+    quality?: MapQuality;
     waitFilm?: (signal?: AbortSignal) => Promise<boolean>;
     runtime?: { load?: () => Promise<RendererModule>; wasm?: string };
   } = {},
@@ -526,7 +615,7 @@ export async function warmMapSurface(
     wasmQueue = init.catch(() => {});
     await init;
     if (signal?.aborted) return;
-    await precompileHeavyShaders(renderer);
+    await precompileHeavyShaders(renderer, quality === 'high', false);
   } catch {
     // Speculative warm-up must never surface errors or disable 3D.
   }
@@ -535,16 +624,22 @@ export async function warmMapSurface(
 /** Reset warm-up state between unit tests. */
 export function resetMapSurfaceWarmForTest(): void {
   shadersWarmed = false;
+  closeUpShaders = 'none';
   precompileInFlight = null;
 }
 
+/** A later start has the shaders in well under a second. */
+const SLOW_MS = 3000;
+
 export async function createMapSurface(
   canvas: HTMLCanvasElement, lost: (reason: string) => void, owner: AbortSignal,
-  { quality = 'high', pack = fetchPack, hold = holdPack, redraw = () => {}, runtime = { load, wasm } }: {
+  { quality = 'high', pack = fetchPack, hold = holdPack, redraw = () => {}, slow = () => {}, runtime = { load, wasm } }: {
     quality?: MapQuality;
     pack?: (name: string, owner: AbortSignal) => Promise<PackFiles>;
     hold?: (name: string, owner: AbortSignal) => Promise<void>;
     redraw?: () => void;
+    /** Called once if the shaders take longer than `SLOW_MS`, as they do where the browser has not kept them. */
+    slow?: () => void;
     runtime?: { load?: () => Promise<RendererModule>; wasm?: string };
   } = {},
 ): Promise<MapSurface> {
@@ -566,8 +661,9 @@ export async function createMapSurface(
   // On a cold shader cache (when Lobby pre-warming didn't run or is still in flight), compile the
   // heaviest ground + models pipelines via createRenderPipelineAsync() off the GPU compositor thread
   // before open_map runs synchronous wgpu pipeline creation (#4086).
-  if (!shadersWarmed && renderer.shader_sources) {
-    await precompileHeavyShaders(renderer);
+  if (renderer.shader_sources) {
+    const timer = setTimeout(() => { if (!owner.aborted) slow(); }, SLOW_MS);
+    await precompileHeavyShaders(renderer, quality === 'high', true).finally(() => clearTimeout(timer));
     owner.throwIfAborted();
   }
   let disposed = false;

@@ -11,6 +11,8 @@
 // The scanned rock of the high ranges (`scanned` in crag.wgsl), a single texel until it is here, and till then no range is high. Only the pages are painted with
 // it, in place of the stored ground: a shader may read 16 pictures, and the one that draws the ground reads that many.
 @group(2) @binding(0) var cliff: texture_2d<f32>;
+// The smaller scan built into the renderer is always available for hills.
+@group(2) @binding(1) var hill_stone: texture_2d<f32>;
 // Which blocks of the marks have a line in them or half a block away.
 @group(2) @binding(3) var lines: texture_2d<f32>;
 
@@ -988,6 +990,16 @@ fn land(p: vec2f, hex: vec2i, info: vec4u, lie: vec4f, scale: f32) -> vec4f {
     let hollow = .42*smoothstep(0.,.030,-stand)*mix(1.,.6,here.hills);
     c *= 1.-hollow*(1.-vec3(200.,215.,235.)/255.*.35);
     c = mix(c,c*1.25+vec3(26.,24.,16.)/255.,.26*smoothstep(0.,.030,stand)*(1.-rock*.5));
+    // Paint over the downhill strokes on the steep faces only. The foot can
+    // cross the hex edge, but the mountain's side keeps its own stone.
+    let dry = b.x+b.z;
+    if steep > .52 && dry > .08 && (info.z&3u) != PEAKS && here.hills > .12 {
+        let hill = smoothstep(.12,.56,here.hills)*(1.-smoothstep(.06,.38,here.peaks));
+        if hill > 0. {
+            let cover = hill*smoothstep(.08,.65,dry);
+            c = hill_face(c,p,lie.xyz,steep,b.z/dry,scale,cover,facing);
+        }
+    }
     // The board's light leaves open ground a little darker than the light these colours were mixed in.
     return vec4(c*mix(1.1,1.,rock),farm.sways);
 }

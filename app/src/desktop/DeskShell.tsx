@@ -1,6 +1,8 @@
 // The desktop-native frame: everything a desktop window draws on the map's edges. Three fixed places, the strip, the
 // console and (only when a list is asked for) the rail (docs/design/desktop-native/02-spec.md, laws 1 and 2).
 import { useCallback, useEffect, useState } from 'react';
+import { useEmpire } from '../map/empire';
+import { closePanel, openSection, useEmpirePanel } from '../map/empirePanelShown';
 import { useGame } from '../store';
 import { Kbd } from '../ui/index';
 import { Console } from './Console';
@@ -12,9 +14,17 @@ export default function DeskShell() {
   const selection = useGame((s) => s.selection);
   // The rail shows one list at a time, and only when it is asked for.
   const [rail, setRail] = useState<'turn' | 'race' | null>(null);
-  const openTurn = useCallback(() => { useGame.getState().select(null); setRail('turn'); }, []);
-  const openRace = useCallback(() => { useGame.getState().select(null); setRail((r) => (r === 'race' ? null : 'race')); }, []);
-  const showRace = useCallback(() => { useGame.getState().select(null); setRail('race'); }, []);
+  // It stands where the panel of sections does, so opening one closes the other. The Empire view keeps its panel: both lists are in its Overview.
+  const show = useCallback((list: 'turn' | 'race') => {
+    useGame.getState().select(null);
+    if (useEmpire.getState().empire) { openSection('Overview'); return; }
+    closePanel();
+    setRail(list);
+  }, []);
+  const openTurn = useCallback(() => show('turn'), [show]), showRace = useCallback(() => show('race'), [show]);
+  const openRace = useCallback(() => { if (rail === 'race') setRail(null); else show('race'); }, [rail, show]);
+  const inEmpire = useEmpire((s) => s.empire), panel = useEmpirePanel((s) => s.beside) || inEmpire;
+  useEffect(() => { if (panel) setRail(null); }, [panel]);
   const close = useCallback(() => setRail(null), []);
   // The rail closes when something is selected: a selection's own list takes its place.
   useEffect(() => { if (selection) setRail(null); }, [selection]);

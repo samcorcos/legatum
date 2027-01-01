@@ -22,6 +22,7 @@ import { growThenText } from '../cityProgress';
 import { tombCities, tombCityNote, tombOnAfterOrders } from '../goalCities';
 import { missionsLaid } from '../missions/model';
 import './citiesOverview.css';
+import { empireSwitchOn } from '../empireUnlock';
 import { useEmpire } from '../map/empire';
 import { toggleCities, useEmpirePanel } from '../map/empirePanelShown';
 import { ArmyOverview } from './ArmyOverview';
@@ -213,11 +214,11 @@ export function CitiesOverview() {
 
 /** The top bar's entry: opens the overview, or the Cities section in the Empire view. The shortcut is C, for someone who plays. */
 export function CitiesButton() {
-  const empire = useEmpire((s) => s.empire), section = useEmpirePanel((s) => s.section === 'Cities');
-  const windowOpen = useGame((s) => s.citiesOpen), open = empire ? section : windowOpen, watching = useGame(isReadOnlyObserver);
+  const empire = useEmpire((s) => s.empire), panel = useEmpirePanel((s) => s.beside && s.section === 'Cities'), section = useEmpirePanel((s) => s.section === 'Cities'), inPanel = empireSwitchOn();
+  const windowOpen = useGame((s) => s.citiesOpen), open = panel || (empire ? section : windowOpen), watching = useGame(isReadOnlyObserver);
   return (
-    <button className="tb-nav tb-nav-cities" data-testid="cities-button" aria-haspopup={empire ? undefined : 'dialog'} aria-expanded={open} aria-keyshortcuts={watching ? undefined : 'C'} aria-label="Cities"
-      title={watching ? `Every city of this empire${empire ? '' : ', plus its army and upgrades'}` : empire ? 'Every city of yours (C)' : 'Every city of yours, plus your army and upgrades (C)'} onClick={toggleCities}>
+    <button className="tb-nav tb-nav-cities" data-testid="cities-button" aria-haspopup={inPanel ? undefined : 'dialog'} aria-expanded={open} aria-keyshortcuts={watching ? undefined : 'C'} aria-label="Cities"
+      title={inPanel ? (watching ? 'This empire’s cities and army' : 'Your cities and army (C)') : watching ? 'Every city of this empire, plus its army and upgrades' : 'Every city of yours, plus your army and upgrades (C)'} onClick={toggleCities}>
       <Icon name="city" size={15} /><span className="tb-label">Cities</span>
     </button>
   );

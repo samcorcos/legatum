@@ -376,11 +376,24 @@ export function handPickNote(view: PlayerView, city: CityId, orders: readonly Or
   if (!work || sameItem(item, work.next)) return '';
   return item.kind === 'Project' ? ` “${work.name}” waits until you change the project.` : ` Then it goes back to “${work.name}”.`;
 }
+/** A landmark can be built anywhere the deed allows. A world wonder must be in the mission city. */
+export function chosenMissionBuild(view: PlayerView, node: MissionNode, orders: readonly Order[]) {
+  if (node.state !== 'active' || node.view?.player !== view.me) return null;
+  const { great_deed, wonder } = node.text;
+  if (great_deed !== undefined && !node.view.deeds?.[great_deed]?.done) return landmarkOrdered(view, orders);
+  if (wonder === undefined || node.view.deeds?.[wonder]?.done) return null;
+  const city = view.cities.find((c) => c.id === node.view?.city && c.owner === view.me);
+  if (!city?.detail) return null;
+  const item = productionQueue(orders, city.id, city.detail.producing, city.detail.production_queue)
+    .find((x) => x.kind === 'Wonder' && isGreatWork(x.building));
+  return item ? { city, item, bought: false } : null;
+}
+
 /** A mission of yours under way still waits for you to start its world wonder. `none`: the city can build none yet. */
 export function wonderToChoose(view: PlayerView, node: MissionNode, orders: readonly Order[]): 'now' | 'none' | null {
   const at = node.text.wonder, city = view.cities.find((c) => c.id === node.view?.city), d = city?.detail;
   if (at === undefined || node.state !== 'active' || node.view?.player !== view.me || !d || node.view.deeds?.[at]?.done) return null;
-  if (productionQueue([...orders], city!.id, d.producing, d.production_queue).some((x) => x.kind === 'Wonder' && isGreatWork(x.building))) return null;
+  if (chosenMissionBuild(view, node, orders)) return null;
   if (cityAfterMission(view, city!, orders).detail!.options.some((o) => o.item.kind === 'Wonder' && isGreatWork(o.item.building))) return 'now';
   return 'none';
 }

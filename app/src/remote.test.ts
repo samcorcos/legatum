@@ -96,7 +96,7 @@ describe('RemoteClient', () => {
     client.syncOrders(orders);
     client.setReady(true);
     expect(socket.sent.slice(-2)).toEqual([
-      { type: 'orders', game_id: 'g1', turn: 4, orders },
+      { type: 'orders', game_id: 'g1', turn: 4, revision: expect.any(Number), orders },
       { type: 'ready', game_id: 'g1', turn: 4, ready: true },
     ]);
     socket.push({ type: 'turn', turn: 5, events: [], hash: '123', finished: false, winner: null });
@@ -108,7 +108,7 @@ describe('RemoteClient', () => {
     client.syncOrders(orders);
     client.setReady(false);
     expect(socket.sent.slice(-2)).toEqual([
-      { type: 'orders', game_id: 'g1', turn: 5, orders },
+      { type: 'orders', game_id: 'g1', turn: 5, revision: expect.any(Number), orders },
       { type: 'ready', game_id: 'g1', turn: 5, ready: false },
     ]);
   });
@@ -362,6 +362,105 @@ describe('RemoteClient', () => {
     expect(replied).toEqual([next]);
   });
 
+  it('matches an answer to its list by revision, and by turn of sending when the host is older', () => {
+    const { client, sockets } = setup();
+    const judged: unknown[] = [], replied: unknown[] = [];
+    client.on({ judged: (_errors, orders, next) => judged.push([orders, next]), validation: (_errors, orders) => replied.push(orders) });
+    client.connect();
+    sockets[0].open();
+    sockets[0].push({ type: 'welcome', seat: 1, game_id: 'g1', orders: [] });
+    sockets[0].push({ type: 'view', view: view(1) });
+    const list = (unit: number) => [{ type: 'SleepUnit' as const, unit }];
+    const send = (unit: number) => { client.syncOrders(list(unit)); return sockets[0].sent.at(-1)!.revision as number; };
+    const answer = (revision?: number) => sockets[0].push({ type: 'validation', errors: [], ...(revision === undefined ? {} : { revision }) });
+    const [one, two, three] = [send(1), send(2), send(3)];
+    expect(new Set([one, two, three]).size).toBe(3);
+    answer(one); // a newer list is still on its way
+    answer(one); // repeated
+    answer(three); // the answer to the second is lost
+    answer(two); // and then comes late
+    expect(judged).toEqual([[list(1), true], [list(3), false]]);
+    expect(replied).toEqual([list(3)]);
+    send(4);
+    send(5);
+    answer();
+    answer();
+    expect(judged.slice(2)).toEqual([[list(4), true], [list(5), true]]);
+    expect(replied.slice(1)).toEqual([list(5)]);
+  });
+
+  const list = (unit: number) => [{ type: 'SleepUnit' as const, unit }];
+  /** Joined on turn 1, with every verdict recorded. */
+  const joined = () => {
+    const game = setup(), judged: unknown[] = [];
+    game.client.on({ judged: (errors, orders) => judged.push([errors.length, orders]) });
+    game.client.connect();
+    game.sockets[0].open();
+    game.sockets[0].push({ type: 'seat_token', seat: 1, token: 'seat', game_id: 'g1' });
+    const welcome = (orders: Order[] = [], turn = 1) => {
+      game.sockets.at(-1)!.push({ type: 'welcome', seat: 1, game_id: 'g1', orders });
+      game.sockets.at(-1)!.push({ type: 'view', view: view(turn) });
+    };
+    welcome();
+    return { ...game, judged, welcome };
+  };
+
+  it('an older host\'s answer after an error is never given to another list, and a new connection or turn clears the doubt', () => {
+    const { client, sockets, judged, welcome } = joined();
+    const answer = (errors: { index: number; message: string }[] = []) => sockets.at(-1)!.push({ type: 'validation', errors });
+    // With one list waiting there is no doubt.
+    client.syncOrders(list(1));
+    sockets[0].push({ type: 'error', message: 'unrelated' });
+    answer();
+    expect(judged).toEqual([[0, list(1)]]);
+    client.syncOrders(list(2));
+    sockets[0].push({ type: 'error', message: 'unrelated' });
+    client.syncOrders(list(3));
+    answer([{ index: 0, message: 'about the second' }]);
+    answer();
+    expect(judged).toHaveLength(1);
+    expect(client.validate(1, list(3))).toEqual([]);
+    client.rejoin();
+    sockets[1].open();
+    welcome(list(3));
+    client.syncOrders(list(4));
+    answer();
+    expect(judged.slice(1)).toEqual([[0, list(4)]]);
+    client.syncOrders(list(5));
+    sockets[1].push({ type: 'error', message: 'unrelated' });
+    client.syncOrders(list(6));
+    sockets[1].push({ type: 'view', view: view(2) });
+    client.syncOrders(list(7));
+    answer();
+    expect(judged.slice(2)).toEqual([[0, list(7)]]);
+  });
+
+  it('an error between numbered answers changes nothing', () => {
+    const { client, sockets, judged } = joined();
+    client.syncOrders(list(1));
+    const revision = sockets[0].sent.at(-1)!.revision as number;
+    sockets[0].push({ type: 'error', message: 'unrelated' });
+    client.syncOrders(list(2));
+    sockets[0].push({ type: 'validation', revision, errors: [{ index: 0, message: 'no' }] });
+    sockets[0].push({ type: 'validation', revision: revision + 1, errors: [] });
+    expect(judged).toEqual([[1, list(1)], [0, list(2)]]);
+  });
+
+  it.each([[false, [5]], [true, [9]]])('reconnecting to a silent host sends the unanswered orders again, unless another window takes the seat (taken: %s)', (taken, kept) => {
+    const { client, sockets, welcome } = joined();
+    client.syncOrders(list(5));
+    client.rejoin();
+    sockets[1].open();
+    if (taken) {
+      sockets[1].push({ type: 'error', code: 'seat_taken', message: 'taken' });
+      client.rejoin();
+      sockets[2].open();
+    }
+    welcome(list(9)); // What the host holds: its own copy never got ours.
+    expect(client.pendingOrders()).toEqual(list(kept[0]!));
+    expect(sockets.at(-1)!.types().includes('orders')).toBe(!taken);
+  });
+
   it('validation previews cannot overwrite orders, clear errors or send an online message', () => {
     const { client, sockets } = setup();
     client.connect(); sockets[0].open();
@@ -545,10 +644,10 @@ describe('RemoteClient', () => {
       if (when === 'before view') client.syncOrders([]);
       expect(sockets[1].types()).toEqual(['join']);
       sockets[1].push({ type: 'view', view: view(5) });
-      expect(sockets[1].sent.at(-1)).toEqual({ type: 'orders', game_id: 'g1', turn: 5, orders: [] });
+      expect(sockets[1].sent.at(-1)).toEqual({ type: 'orders', game_id: 'g1', turn: 5, revision: expect.any(Number), orders: [] });
       client.setReady(true);
       expect(sockets[1].sent.slice(1)).toEqual([
-        { type: 'orders', game_id: 'g1', turn: 5, orders: [] },
+        { type: 'orders', game_id: 'g1', turn: 5, revision: expect.any(Number), orders: [] },
         { type: 'ready', game_id: 'g1', turn: 5, ready: true },
       ]);
     },
@@ -567,7 +666,7 @@ describe('RemoteClient', () => {
     expect(() => client.syncOrders([])).toThrow('send failed');
     client.syncOrders([]);
     expect(send).toHaveBeenCalledTimes(2);
-    expect(sockets[0].sent.at(-1)).toEqual({ type: 'orders', game_id: 'g1', turn: 5, orders: [] });
+    expect(sockets[0].sent.at(-1)).toEqual({ type: 'orders', game_id: 'g1', turn: 5, revision: expect.any(Number), orders: [] });
   });
 
   it('does not deduplicate orders changed while the socket cannot send', () => {
@@ -579,10 +678,10 @@ describe('RemoteClient', () => {
     client.syncOrders([{ type: 'SleepUnit', unit: 4 }]);
     sockets[0].readyState = 3;
     client.syncOrders([]);
-    expect(sockets[0].sent.at(-1)).toEqual({ type: 'orders', game_id: 'g1', turn: 5, orders: [{ type: 'SleepUnit', unit: 4 }] });
+    expect(sockets[0].sent.at(-1)).toEqual({ type: 'orders', game_id: 'g1', turn: 5, revision: expect.any(Number), orders: [{ type: 'SleepUnit', unit: 4 }] });
     sockets[0].readyState = 1;
     client.syncOrders([]);
-    expect(sockets[0].sent.at(-1)).toEqual({ type: 'orders', game_id: 'g1', turn: 5, orders: [] });
+    expect(sockets[0].sent.at(-1)).toEqual({ type: 'orders', game_id: 'g1', turn: 5, revision: expect.any(Number), orders: [] });
   });
 
   it('stops reconnecting on explicit leave but keeps the credential for manual rejoin', () => {
@@ -610,7 +709,7 @@ describe('RemoteClient', () => {
     sockets[0].push({ type: 'view', view: view(5) });
     client.syncOrders([]);
     client.setReady(true);
-    expect(sockets[0].sent.slice(1)).toEqual([{ type: 'orders', game_id: 'g1', turn: 5, orders: [] }, { type: 'ready', game_id: 'g1', turn: 5, ready: true }]);
+    expect(sockets[0].sent.slice(1)).toEqual([{ type: 'orders', game_id: 'g1', turn: 5, revision: expect.any(Number), orders: [] }, { type: 'ready', game_id: 'g1', turn: 5, ready: true }]);
   });
 
   it.each([1000, 1006])('stops after a takeover instead of stealing the seat back (close %i)', (code) => {

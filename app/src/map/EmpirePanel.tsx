@@ -29,29 +29,31 @@ import { WearyAlerts } from '../ui/WearyAlerts';
 import { EmpireArmy } from './EmpireArmy';
 import { EmpireCities } from './EmpireCities';
 import { Needs } from './EmpireNeeds';
-import { openSection, useEmpirePanel, type SectionName } from './empirePanelShown';
+import { openSection, SECTION_NAMES, useEmpirePanel, type SectionName } from './empirePanelShown';
 import { DiplomacySection, TradeSection } from './EmpireSections';
 import { useDecisions } from './useDecisions';
 
 /** What a section's count is worked out from. */
 interface Told { view: PlayerView; orders: Order[]; decisions: ReturnType<typeof useDecisions>; alarms: ReturnType<typeof useCityAlarms>; watching: boolean }
 /** `count`: how many of the section's rows need the player. */
-const SECTIONS: { name: SectionName; Body: (props: { view: PlayerView }) => ReactNode; count?: (told: Told) => number }[] = [
-  { name: 'Overview', Body: Overview },
-  { name: 'Cities', Body: EmpireCities, count: (t) => needyCities(t.view, t.orders, t.decisions, t.alarms, t.watching) },
-  { name: 'Army', Body: EmpireArmy, count: (t) => (t.watching ? 0 : waitingUnits(t.decisions)) },
-  { name: 'Trade', Body: TradeSection },
-  { name: 'Diplomacy', Body: DiplomacySection, count: (t) => (t.watching || t.view.finished ? 0 : t.decisions.filter((d) => d.kind === 'diplomacy').length) },
-];
+const SECTION: Record<SectionName, { Body: (props: { view: PlayerView }) => ReactNode; count?: (told: Told) => number }> = {
+  Overview: { Body: Overview },
+  Cities: { Body: EmpireCities, count: (t) => needyCities(t.view, t.orders, t.decisions, t.alarms, t.watching) },
+  Army: { Body: EmpireArmy, count: (t) => (t.watching ? 0 : waitingUnits(t.decisions)) },
+  Trade: { Body: TradeSection },
+  Diplomacy: { Body: DiplomacySection, count: (t) => (t.watching || t.view.finished ? 0 : t.decisions.filter((d) => d.kind === 'diplomacy').length) },
+};
+const SECTIONS = SECTION_NAMES.map((name) => ({ name, ...SECTION[name] }));
 const NO_ORDERS: Order[] = [], NO_ERRORS: OrderError[] = [];
 
-export function EmpirePanel({ view }: { view: PlayerView }) {
+export function EmpirePanel({ view, only, onClose }: { view: PlayerView; /** The sections it has now, with this one open. */ only?: (section: SectionName) => readonly SectionName[]; /** Beside a map it can be closed. */ onClose?: () => void }) {
   const section = useEmpirePanel((s) => s.section), body = useRef<HTMLDivElement>(null);
   const orders = useGame((s) => s.orders[s.seat]) ?? NO_ORDERS, decisions = useDecisions(view), alarms = useCityAlarms();
   const errors = useGame((s) => s.errors[s.seat]) ?? NO_ERRORS, god = useGame(isGodView);
   const observing = useGame((s) => s.observer.active), watching = useGame(isReadOnlyObserver);
   // Nobody's cities, units, trade or treaties are open to someone who sees the whole map, as in the top bar.
-  const sections = god ? SECTIONS.filter((x) => x.name === 'Overview') : SECTIONS, { name: open, Body } = sections.find((x) => x.name === section) ?? sections[0]!;
+  const sections = god ? SECTIONS.filter((x) => x.name === 'Overview') : only ? only(section).map((name) => ({ name, ...SECTION[name] })) : SECTIONS, { name: open, Body } = sections.find((x) => x.name === section) ?? sections[0] ?? SECTIONS[0]!;
+  const touch = useCoarsePointer();
   useLayoutEffect(() => { body.current?.scrollTo?.(0, 0); }, [open]);
   const counts = useMemo(() => {
     const told = { view, orders: acceptedOrders(orders, errors), decisions, alarms, watching };
@@ -60,6 +62,7 @@ export function EmpirePanel({ view }: { view: PlayerView }) {
   return <>
     <nav className="ep-nav" aria-label="Sections">
       {sections.map(({ name }) => { const n = counts.get(name)!; return <button key={name} type="button" data-section={name} aria-current={name === open ? 'page' : undefined} onClick={() => openSection(name)}>{name}{n > 0 && <b className="ep-count" aria-label={`${n} ${n === 1 ? 'needs' : 'need'} you`}>{n}</b>}</button>; })}
+      {onClose && <button type="button" className="ep-close" aria-label="Close" title={touch ? undefined : 'Close (Esc)'} onClick={onClose}>×</button>}
     </nav>
     <div ref={body} className="ep-body"><Body view={view} /></div>
     {/* Someone who only watches has it in the turn button's place (`ui/SeatBar.tsx`). */}

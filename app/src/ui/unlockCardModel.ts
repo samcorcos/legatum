@@ -2,9 +2,10 @@
 // triangle and a comparison with the unit they replace, buildings with what they give and why you want them,
 // effects with a real icon (an upgrade shows both miniatures). Numbers come from the rules data and the view's
 // unlock forecast, never from prose here; the flavour lines live in unlockLore.ts.
+import { deedMission } from '../missions/catalog';
 import { unitSupplyLine } from '../resources';
 import {
-  BUILDING_STATS, CLASS_BONUS_PERCENT, MOUNTED_CITY_PENALTY_PERCENT, RULES, WALLS_FIRE_RULE, CLASS_NAME, KESHIG_KIND, KESHIG_SHOT_LIMIT, MOUNTED_MOVES, NO_CLASS_BONUS, hasUnlimitedAirRange, UNIT_NAME, UNIT_STATS, attacksInMelee, buildingBlurb, buildingCardStats, missionBuilding,
+  BUILDING_STATS, DEED_BUILDINGS, CLASS_BONUS_PERCENT, MOUNTED_CITY_PENALTY_PERCENT, RULES, WALLS_FIRE_RULE, CLASS_NAME, KESHIG_KIND, KESHIG_SHOT_LIMIT, MOUNTED_MOVES, NO_CLASS_BONUS, hasUnlimitedAirRange, UNIT_NAME, UNIT_STATS, attacksInMelee, buildingBlurb, buildingCardStats, missionBuilding,
   effectiveUnitCost, familyNames, itemName, pluralUnit, unitClass, unitEraTier, isGreatWork, unitStatsFor,
 } from '../data';
 import { pieceComparison, type PieceComparison } from '../pieceCompare';
@@ -163,6 +164,13 @@ function unitHover(entry: TechCardUnlock, unit: UnitKind, faction: Faction, indu
   };
 }
 
+function buildingWhy(building: BuildingKind, faction: Faction): string {
+  if (DEED_BUILDINGS.includes(building)) return `You need it for ${deedMission(faction)} and can build it only during that mission.`;
+  if (building === 'Agoge') return 'Units trained here start one level higher, and veterans retire here for a mission.';
+  if (isGreatWork(building)) return 'One of your missions may ask for it.';
+  return BUILDING_WHY[building];
+}
+
 function buildingHover(entry: TechCardUnlock, building: BuildingKind, faction: Faction): BuildingHover {
   const u = entry.unlock;
   const stats = buildingCardStats(faction, building);
@@ -172,7 +180,7 @@ function buildingHover(entry: TechCardUnlock, building: BuildingKind, faction: F
     type: 'building', kind: building, name: entry.label,
     tag: stats.warBuilding ? 'War building' : 'Building',
     flavour: PIECE_LORE[entry.label] ?? BUILDING_LORE[building],
-    why: entry.supply ?? (building === 'Agoge' ? 'Units trained here start one level higher, and veterans retire here for a mission.' : isGreatWork(building) ? 'One of your missions may ask for it.' : missionBuilding({ kind: 'Building', building })?.summary ?? BUILDING_WHY[building]),
+    why: entry.supply ?? buildingWhy(building, faction),
     yields,
     cityStrength: stats.cityStrength,
     upgradesFrom: family ? itemName({ kind: 'Building', building: family }, faction) : null,

@@ -24,7 +24,7 @@ export interface ProductionFacts {
 
 const duration = (n: number) => n === 1 ? '1 turn' : n + ' turns';
 
-// Use the same tile cards and completed-building previews as the picker. Option
+// Use the same completed yields as the build list. Option
 // yields describe the build in progress, not the income after it finishes.
 export function productionAdvice({ view, cityId, orders, errors, surplus, faction, yields, idle, options, queue, producing, turns, warning }: ProductionFacts) {
   const egypt = faction === 'Egypt';
@@ -70,15 +70,16 @@ export function productionAdvice({ view, cityId, orders, errors, surplus, factio
     if (!(o.turns > 0) || o.resource_blocker || o.no_room || sameItem(o.item, producing) || queue.some(item => sameItem(item, o.item))) return [];
     if (bought(o.item) || held(o.item)) return [];
     const tile = o.improvement;
-    const after = o.item.kind === 'Building' && view.research.unlocks.find(u => sameItem(u.item, o.item))?.cities?.find(c => c.city === cityId && !c.blocker);
-    const gain = tile ? nileYields(faction, tile.gain)[key] : after ? after.yields_after.total[key] - idle.total[key] : 0;
+    const after = !o.gain && o.item.kind === 'Building' && view.research.unlocks.find(u => sameItem(u.item, o.item))?.cities?.find(c => c.city === cityId && !c.blocker);
+    const tileOnly = !!tile && !o.gain;
+    const gain = o.gain?.total[key] ?? (tile ? nileYields(faction, tile.gain)[key] : after ? after.yields_after.total[key] - idle.total[key] : 0);
     if (gain <= 0) return [];
     const name = itemName(o.item, faction);
-    const effect = tile ? 'That tile gains ' + gain + ' ' + unit + '.' : 'With no build selected, the city would make ' + gain + ' more ' + unit + ' per turn.';
-    return [{ gain, tile: !!tile, value: itemKey(o.item), turns: o.turns, text: (tile?.repair ? 'Repair the ' : 'Consider the ') + name + ' (' + duration(o.turns) + '). ' + effect }];
+    const effect = tileOnly ? 'That tile gains ' + gain + ' ' + unit + '.' : 'With no build selected, the city would make ' + gain + ' more ' + unit + ' per turn.';
+    return [{ gain, tileOnly, value: itemKey(o.item), turns: o.turns, text: (tile?.repair ? 'Repair the ' : 'Consider the ') + name + ' (' + duration(o.turns) + '). ' + effect }];
   });
-  // Keep the first category on a tie. A tile gain and a city forecast have different baselines.
+  // For equally quick builds, compare city gains together and fallback tile gains separately.
   const pick = picks.reduce<typeof picks[number] | undefined>((best, p) =>
-    !best || p.turns < best.turns || (p.turns === best.turns && p.tile === best.tile && p.gain > best.gain) ? p : best, undefined);
+    !best || p.turns < best.turns || (p.turns === best.turns && p.tileOnly === best.tileOnly && p.gain > best.gain) ? p : best, undefined);
   return { tomb: false as const, why, keep, pick, warning: purchase ? null : warning };
 }

@@ -1455,7 +1455,9 @@ impl Host {
             .ok_or("Join a human seat first")?;
         let local = is_local(&self.connections, connection);
         match message {
-            ClientMessage::Orders { orders, .. } => {
+            ClientMessage::Orders {
+                revision, orders, ..
+            } => {
                 if game.session.state.finished {
                     return Err("The game is finished".into());
                 }
@@ -1464,7 +1466,7 @@ impl Host {
                         index: MAX_STAGED_ORDERS,
                         message: format!("Too many orders (at most {MAX_STAGED_ORDERS})"),
                     }];
-                    self.send(connection, &ServerMessage::Validation { errors });
+                    self.send(connection, &ServerMessage::Validation { revision, errors });
                     return Ok(());
                 }
                 let seat = &mut game.seats[seat_index];
@@ -1506,7 +1508,7 @@ impl Host {
                             .map(|c| (c, game.seat_view_message(s, is_local(&self.connections, c))))
                     })
                     .collect();
-                self.send(connection, &ServerMessage::Validation { errors });
+                self.send(connection, &ServerMessage::Validation { revision, errors });
                 if let Some(view) = own {
                     self.send(connection, &view);
                 }
@@ -4520,6 +4522,7 @@ mod tests {
             ClientMessage::Orders {
                 game_id,
                 turn: 1,
+                revision: None,
                 orders: vec![Order::DeclareWar {
                     against: legatum_core::TeamId(1),
                     breach: false,
@@ -4846,6 +4849,7 @@ mod tests {
                             ClientMessage::Orders {
                                 game_id: p_game_id,
                                 turn: cur_turn,
+                                revision: None,
                                 orders: vec![human_order.clone()],
                             },
                         )
@@ -4863,6 +4867,7 @@ mod tests {
                             ClientMessage::Orders {
                                 game_id: s_game_id,
                                 turn: cur_turn,
+                                revision: None,
                                 orders: vec![human_order],
                             },
                         )
@@ -4911,6 +4916,7 @@ mod tests {
                 ClientMessage::Orders {
                     game_id: p_game_id,
                     turn: cur_turn,
+                    revision: None,
                     orders: vec![fog_order.clone()],
                 },
             )
@@ -5271,6 +5277,7 @@ mod tests {
         ClientMessage::Orders {
             game_id: game.id.clone(),
             turn: game.session.state.turn,
+            revision: None,
             orders,
         }
     }
@@ -5371,5 +5378,30 @@ mod tests {
         // Orders that change no declaration send no view.
         host.message(b, orders(&host, Vec::new())).unwrap();
         assert!(!drain(&rb).iter().any(|m| m["type"] == "view"));
+    }
+
+    #[test]
+    fn an_answer_names_the_order_list_it_is_about() {
+        let (mut host, [_, b], [_ra, rb]) = guest_room(|_| {});
+        drain(&rb);
+        let game = host.game.as_ref().unwrap();
+        let (game_id, turn) = (game.id.clone(), game.session.state.turn);
+        let skip = Order::SkipUnit {
+            unit: legatum_core::UnitId(0),
+        };
+        let too_many = vec![skip; MAX_STAGED_ORDERS + 1];
+        // A client from before revisions sends none, and gets none back.
+        for (revision, orders) in [(Some(7), vec![]), (Some(8), too_many), (None, vec![])] {
+            let mut sent = serde_json::json!({
+                "type": "orders", "game_id": game_id, "turn": turn, "orders": orders,
+            });
+            if let Some(revision) = revision {
+                sent["revision"] = revision.into();
+            }
+            host.message(b, serde_json::from_value(sent).unwrap())
+                .unwrap();
+            let answer = last_of_type(&drain(&rb), "validation");
+            assert_eq!(answer.get("revision"), revision.map(Value::from).as_ref());
+        }
     }
 }
