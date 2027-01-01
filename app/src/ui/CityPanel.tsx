@@ -1420,22 +1420,23 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
                 const nthWalls = isUpgradeWalls(item) ? queue.slice(0, i + 1).filter(isUpgradeWalls).length : 0;
                 const name = nthWalls ? nthWallsUpgradeName(nthWalls) : itemName(item, owner?.faction);
                 const queued = listOptions.find((o) => sameItem(o.item, item));
-                // This row waits for earlier builds to finish: it cannot also spend their
-                // active progress, even when Build now would carry that progress into it.
-                const remaining = queued ? queued.cost - queued.production_banked : 0;
+                // Build now can resume or carry progress. In the queue only the first copy
+                // can use its bank, and earlier builds finish before this one starts.
+                const repeatUnit = item.kind === 'Unit' && queue.slice(0, i).some((q) => sameItem(q, item));
+                const remaining = queued ? queued.cost - (repeatUnit ? 0 : queued.production_banked) : 0;
                 // Each queued Upgrade Walls costs 80 more than the one before, and an unwalled city
                 // has no option to price it: time the row from its own stack's cost.
                 const wallsRate = d.building_rate ?? 0;
                 const wallsLeft = nthWalls ? upgradeWallsCost((city.walls_upgrades ?? 0) + nthWalls - 1) - (nthWalls === 1 ? bankOf(item) : 0) : 0;
                 const turns = nthWalls
                   ? wallsLeft <= 0 ? 1 : wallsRate > 0 ? Math.ceil(wallsLeft / wallsRate) : -1
-                  : queued && carryTo(queued) > 0 && queued.turns > 0
+                  : queued && (repeatUnit || carryTo(queued) > 0) && queued.turns > 0
                   ? remaining <= 0 ? 1 : queued.yields.total.production > 0 ? Math.ceil(remaining / queued.yields.total.production) : -1
                   : queued?.turns;
                 const blocker = queued?.resource_blocker;
                 const blockerText = blocker ? lowerFirst(shortReason(blocker)) : null;
                 const blockerChipTarget = blocker ? shortKind(blocker) : null;
-                const note = bankOf(item) > 0 ? `${ofCost(bankOf(item), item)} kept` : null;
+                const note = !repeatUnit && bankOf(item) > 0 ? `${ofCost(bankOf(item), item)} kept` : null;
                 const underAttack = !!d.walls_blocked && isWallsWork(item);
                 const growTail = isGrow(item) ? (i < queue.length - 1 ? 'Grow once (+1 pop)' : 'Keeps growing') : null;
                 const unavail = !queued && !nthWalls ? unavailable.find((u) => sameItem(u.item, item)) : undefined;
