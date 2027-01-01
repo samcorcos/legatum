@@ -163,21 +163,18 @@ fn quiet(save: &[u8]) -> GameState {
         }
     }
     for (i, c) in state.cities.values_mut().enumerate() {
-        // What a city makes must not change its number, so one in three trains a Scout, one in three runs a project
-        // and the rest build nothing. A city that buys what it is building can finish its governor's next pick the same turn.
-        match i % 3 {
-            0 => {
-                c.producing = Some(ProductionItem::Unit {
-                    unit: UnitKind::Scout,
-                })
+        // What a city makes must not change its number, so half train a Scout and half run a project. None is left idle:
+        // a governor would pick something for it, and the pick can be finished the same turn.
+        c.producing = Some(if i % 2 == 0 {
+            ProductionItem::Unit {
+                unit: UnitKind::Scout,
             }
-            1 => {
-                c.producing = Some(ProductionItem::Project {
-                    project: IndustryProject::Gold,
-                })
+        } else {
+            ProductionItem::Project {
+                project: IndustryProject::Gold,
             }
-            _ => c.producing = None,
-        }
+        });
+        c.governor_pick = None;
         c.production_queue.clear();
         c.food_stored = legatum_core::data::growth_threshold(c.population) / 2;
     }

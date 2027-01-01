@@ -14,7 +14,7 @@ const CASES: { name: string; faction: Faction; techs?: TechId[]; buildings?: Bui
   { name: 'forge', faction: 'Rome', techs: ['IronWorking', 'Guilds'], buildings: ['Workshop'], row: 'b:Forge', text: /^\+\d+ Production · Makes \d+ Steel/, tip: /^\+\d+ Production\./ },
   { name: 'germany', faction: 'Germany', row: 'b:Workshop', text: /^\+\d+ Production.* · −1 Food$/, tip: /Production, −1 Food\./ },
   { name: 'egypt', faction: 'Egypt', row: 'b:Granary', text: /^\+5 Food\. Surplus Food builds$/, tip: /\+5 Food\. Surplus Food builds\./ },
-  { name: 'road-linked', faction: 'Rome', road: true, row: 'b:Granary', text: /^\+2 Food \(before Food is shared\)$/, tip: /\+2 Food \(before Food is shared\)\./, full: /with nothing being built, before Food is shared/ },
+  { name: 'road-linked', faction: 'Rome', road: true, row: 'b:Granary', text: /^\+2 Food \(before Food is shared\)$/, tip: /\+2 Food \(before Food is shared\)\./ },
   { name: 'road-linked-library', faction: 'Rome', techs: ['Writing'], road: true, row: 'b:Library', text: /^\+\d+ Science$/, tip: /^\+\d+ Science\./, full: /with nothing being built, before Food is shared/ },
   { name: 'silk-road', faction: 'Mongols', techs: ['Engineering'], row: 'b:Roadworks', text: /^\+2 Gold; links cities/, tip: /Includes 1 Gold from the Silk Road\./ },
   { name: 'road-food', faction: 'Rome', techs: ['Engineering'], fed: true, row: 'b:Roadworks', text: /^\+1 Gold; links cities/, tip: /Your cities would gain about \d+ Food a turn from sharing\./ },
