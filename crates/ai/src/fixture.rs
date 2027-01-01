@@ -601,6 +601,8 @@ impl ViewBuilder {
             citadel: false,
             star_fort: false,
             has_workshop: false,
+            has_forge: false,
+            raze_progress: None,
             has_air_defence: false,
             occupation_lock: foreign_team.then_some(owner),
             occupied_from: None,

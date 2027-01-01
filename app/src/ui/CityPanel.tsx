@@ -301,6 +301,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
         {replacedLine ? <Tip content={replacedLine} placement="right"><span data-testid="city-replacement">{kickerLabel}</span></Tip> : kickerLabel}
         {capKicker('bottom')}
       </div>
+      {city.owner !== view.me && city.has_forge && <small>{city.visible ? 'Has a Forge or its upgrade' : 'Had a Forge or its upgrade when last seen'}</small>}
       <div className="cp-name">{cityArticle ? <button className="city-history" aria-label={cityArticle.title} onClick={() => useGuide.getState().show('history', cityArticle.title)}>{city.name}</button> : city.name}</div>
       {city.visible && (() => {
         const hasWallsBar = (city.walls_max_hp ?? 0) > 0;
@@ -450,6 +451,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
   // One compact block: the confirm replaces the idle row in place, so a captured city's build list sits no lower than it must.
   const razeControl = d.captured && city.owner === view.me && !city.original_capital && <section className="cp-block cp-raze" data-testid="city-raze">
     <div className="cp-sub">Raze</div>
+    {city.raze_progress && <p>{city.name} adds {city.raze_progress[1]} population to Avenge the envoys once it is gone. Keep your garrison here until then.</p>}
     {d.raze_blocker && !city.razing && <p role="note" className="prod-blocked">{d.raze_blocker}</p>}
     {razeConfirm && !effectiveRazing ? (
       <RazeConfirm

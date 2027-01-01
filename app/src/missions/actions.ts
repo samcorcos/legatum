@@ -8,11 +8,11 @@ import type { Faction } from '../types';
 import { allDone, type CityChoice, type MissionNode } from './model';
 import { beginIn, stopIn, withoutMission } from './plan';
 
-export function beginMission(node: MissionNode, city: CityChoice, faction: Faction | undefined): boolean {
+export function beginMission(node: MissionNode, city: CityChoice, faction: Faction | undefined, target?: number): boolean {
   const first = city.next ? `, starting with ${itemName(city.next, faction)}` : '';
   const said = allDone(city.deeds) ? `“${node.text.name}” is all done in ${city.name}. It scores next turn.` : node.text.wonder !== undefined && !city.deeds?.[node.text.wonder]?.done ? `${city.name} takes on “${node.text.name}”${first}.${city.wonders?.length ? ' Choose a wonder now.' : ''}`
     : `${city.name} works on “${node.text.name}”${first}.`;
-  const done = answerDecision(said, (orders, view, stops) => beginIn(orders, view, node, city.city, stops));
+  const done = answerDecision(said, (orders, view, stops) => beginIn(orders, view, node, city.city, stops, target));
   if (done) feel.queue();
   return done;
 }

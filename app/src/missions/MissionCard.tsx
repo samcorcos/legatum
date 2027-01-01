@@ -108,6 +108,11 @@ export function MissionCardBody({ view, node, tree, mine, orders = [] }: { view:
       <h4>What to do</h4>
       <Deeds words={mine ? node.words.mine : node.words.rival} deeds={node.view?.deeds} scored={node.state === 'scored'} saving={text.treasury} treasury={mine ? node.treasury : undefined} grow={text.grow} />
       {(node.state === 'active' || (mine && (node.state === 'available' || node.state === 'lost'))) && <><MissionTargets view={view} node={node} /><MissionDemandRow view={view} node={node} /></>}
+      {mine && text.raze && node.state !== 'scored' && <>
+        <p className="ms-keep">Keep a garrison until the city is gone. Peace or losing the city first costs you its progress. The usual conquest points apply.</p>
+        {node.state === 'active' && view.cities.filter((c) => c.raze_progress && (c.razing || c.raze_progress[0] > 0)).map((c) =>
+          <p key={c.id} className="ms-keep">{c.raze_progress![1]} more population when {c.name} is gone{c.razing ? '' : ' (paused)'}.</p>)}
+      </>}
       {mine && !view.finished && text.gift !== undefined && <MissionGift view={view} node={node} orders={orders} />}
       {home && <p className="ms-keep" data-testid="mission-home">{home} counts as your capital.</p>}
       {work && <p className={forecast.refused ? 'order-error' : 'ms-keep'} role={forecast.refused ? 'alert' : undefined} data-testid="mission-work">{work}</p>}
@@ -143,7 +148,7 @@ export function MissionActions({ view, node, orders, onOpen }: { view: PlayerVie
     if (busy.length) return <div className="ms-busy"><p className="ms-why">{why}.</p>
       {busy.map((n) => <button key={`${n.chapter}-${n.route}`} type="button" className="btn" data-testid={`mission-busy-${n.chapter}-${n.route}`} onClick={() => onOpen({ chapter: n.chapter, route: n.route })}>Open “{n.text.name}”</button>)}</div>;
     return <>{why && <p className="ms-why">{why}.</p>}
-      <button type="button" className={why ? 'btn' : 'btn primary'} onClick={(e) => { feel.select(); pickCity(slot, e.detail === 0); }} data-testid="mission-choose">{why ? 'See your cities' : 'Choose a city'}</button></>;
+      <button type="button" className={why ? 'btn' : 'btn primary'} onClick={(e) => { feel.select(); pickCity(slot, e.detail === 0); }} data-testid="mission-choose">{why ? 'See your cities' : node.text.choose_target ? 'Choose a Forge city' : 'Choose a city'}</button></>;
   }
   // Locked by the Age, or by the pair above it: then the way in is a click away.
   const before = worldAge(view) >= node.text.age ? node.chapter - 1 : 0;

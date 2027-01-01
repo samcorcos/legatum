@@ -23,6 +23,7 @@ fn named(f: Faction, name: &str) -> Slot {
 
 fn pursue(x: Slot, city: Option<CityId>) -> Vec<Order> {
     vec![Order::PursueMission {
+        target: None,
         chapter: x.chapter,
         route: x.route,
         city,
