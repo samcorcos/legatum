@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { armyTypes, compareArmies, sortTypes, waitingUnits } from '../empireArmy';
 import { unitStatsFor } from '../data';
+import { hexAt } from '../hex';
 import { useGame } from '../store';
 import { FixtureClient } from '../test/fixtureEngine';
 import { pendingDecisions } from '../turnFlow';
@@ -365,6 +366,7 @@ function enemy(tiles: number) {
   view.units.push({ ...structuredClone(like), id: nextId++, owner: rival.id, kind: 'Musketman', hp: 100, pos: { q: like.pos.q + tiles, r: like.pos.r } });
 }
 const waitingNow = () => pendingDecisions(view, orders(), [], useGame.getState()).filter((d) => d.kind === 'unit' || d.kind === 'air').map((d) => 'id' in d && d.id).sort();
+const hover = (label: string) => { const tip = button(label).closest('.tip-trigger')!; act(() => { tip.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })); tip.dispatchEvent(new PointerEvent('pointerover', { bubbles: true })); button(label).focus(); }); };
 const rest = (key: string) => host.querySelector(`[data-type="${key}"]`)!.parentElement!.querySelector<HTMLElement>('.ea-rest');
 
 it('settles twenty waiting units of four types in four clicks', () => {
@@ -400,6 +402,7 @@ it.each<[string, (unit: UnitView) => void, boolean]>([
   ['an enemy farther than that', (u) => { enemy(6); u.max_moves = 5; }, false],
   ['an enemy at Peace', () => { enemy(1); for (const r of view.diplomacy.relations) r.state = 'Peace'; }, false],
   ['a declaration of War this turn', () => { enemy(1); for (const r of view.diplomacy.relations) r.state = 'Peace'; useGame.setState({ orders: [[{ type: 'DeclareWar', against: view.players.find((p) => p.team !== view.team)!.team }]] }); }, true],
+  ['a declaration of War that was refused', () => { enemy(1); for (const r of view.diplomacy.relations) r.state = 'Peace'; useGame.setState({ orders: [[{ type: 'DeclareWar', against: view.players.find((p) => p.team !== view.team)!.team }]], errors: [[{ index: 0, message: 'no' }]] }); }, false],
   ['an enemy city', () => { enemy(9); const c = structuredClone(view.cities[0]!); view.cities.push({ ...c, id: 999, owner: view.units.at(-1)!.owner, pos: { q: like.pos.q + 3, r: like.pos.r } }); }, true],
 ])('asks about %s', (_, stage, near) => {
   const [unit] = ask(add('Musketman', 1));
@@ -458,6 +461,51 @@ it('rests aircraft as their card does, leaves those with a target, and takes it 
   expect(rest('air-Biplane')!.textContent).toBe('3 with a target need your orders.');
 });
 
+it('wakes only the aircraft the button rested: one changed by hand since is the player’s own', () => {
+  biplanes(0);
+  for (const p of view.aircraft!) Object.assign(p, { upgrade_options: [], hp: 60, resting_heal: { total: 20, parts: [] } });
+  draw();
+  const asleep = () => useGame.getState().airHeld[view.me]!.asleep;
+  hover('Air superiority: all 4');
+  expect(document.body.textContent).toContain('4 are hurt. They heal if they aren’t in a fight this turn.');
+  press(button('Air superiority: all 4'));
+  act(() => { useGame.getState().sleepAir(50); useGame.getState().sleepAir(50); });
+  act(() => { useGame.getState().healAir(51); useGame.getState().healAir(51); useGame.getState().sleepAir(51); });
+  act(() => { useGame.getState().holdAir(52); });
+  expect(asleep()).toEqual([52, 53, 50, 51]);
+  expect(typeText('air-Biplane')).toContain('Air superiority: 1');
+  press(button('Undo'));
+  expect(asleep()).toEqual([52, 50, 51]);
+  // Next turn the button's work is done: nothing is left to take back.
+  act(() => useGame.getState().restAir([53], true, true));
+  view = { ...view, turn: view.turn + 1 };
+  draw();
+  expect(host.querySelector('.ea-rest.done')).toBeNull();
+});
+
+it('leaves a released garrison’s refused order to the player', () => {
+  const [held, idle] = add('Musketman', 2), move: Order = { type: 'MoveUnit', unit: held!.id, to: { q: 0, r: 0 } };
+  ask([idle!]);
+  useGame.setState({ orders: [[move]], errors: [[{ index: 0, message: 'no path' }]], report: { ...useGame.getState().report, released: [[{ unit: held!.id, city: 'Agra' }]] } as never });
+  draw();
+  expect(rest('land-Musketman')!.textContent).toBe('1 has an order that failed.Fortify 1 of 2');
+  press(button('Fortify 1 of 2'));
+  expect(orders()).toEqual([move, { type: 'SleepUnit', unit: idle!.id }]);
+});
+
+it('says how a type on land and at sea splits, since a unit at sea can’t fortify', () => {
+  const units = ask(add('Musketman', 5));
+  view.tiles[0] = { ...view.tiles[0]!, terrain: 'Coast' };
+  for (const u of units.slice(3)) u.pos = hexAt(0, view.width);
+  draw();
+  expect(rest('land-Musketman')!.textContent).toBe('3 fortify, 2 at sea sleep.Rest all 5');
+  press(button('Rest all 5'));
+  expect(orders()).toHaveLength(5);
+  expect(host.querySelector('.ea-rest.done')!.textContent).toBe(' Fortifying 3, sleeping 2 at seaUndo');
+  press(button('Undo'));
+  expect(orders()).toEqual([]);
+});
+
 it('offers no rest once ready online, nor to someone who only watches, and keeps a rested type in its place', () => {
   ask([...add('Archer', 2), ...add('Tank', 2)]);
   draw();
@@ -477,10 +525,9 @@ it('says that hurt units heal, and what resting does when the line has to say wh
   const units = ask(add('Musketman', 3));
   Object.assign(units[0]!, { hp: 50, resting_heal: { total: 20, parts: [] } });
   Object.assign(units[1]!, { hp: 50, resting_heal: { total: 0, parts: [] } });
-  const hover = (label: string) => { const tip = button(label).closest('.tip-trigger')!; act(() => { tip.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })); tip.dispatchEvent(new PointerEvent('pointerover', { bubbles: true })); button(label).focus(); }); };
   draw();
   hover('Fortify all 3');
-  expect(document.body.textContent).toContain('1 is hurt and heals. 1 can’t heal in closed foreign land.');
+  expect(document.body.textContent).toContain('1 is hurt. It heals if it isn’t in a fight this turn. 1 can’t heal in closed foreign land.');
   enemy(3);
   units[2]!.pos = { q: like.pos.q - 3, r: like.pos.r };
   view = { ...view };
