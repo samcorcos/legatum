@@ -444,9 +444,12 @@ fn weariness_adds_turns_units_and_cities_and_cuts_gold() {
     assert_eq!((b.turns, b.units, b.cities, b.total), (30, 12, 15, 57));
     let a = limited_wars::weariness(&w.s, ta, tb).unwrap();
     assert_eq!((a.turns, a.units, a.cities, a.total), (30, 4, 0, 34));
-    assert_eq!(limited_wars::gold_cut(&w.s, B, 100), 28);
     assert_eq!(
-        limited_wars::gold_cut(&w.s, C, 100),
+        limited_wars::cut_at_weariness(100, limited_wars::highest_weariness(&w.s, B)),
+        28
+    );
+    assert_eq!(
+        limited_wars::cut_at_weariness(100, limited_wars::highest_weariness(&w.s, C)),
         0,
         "a bystander pays nothing"
     );
@@ -521,7 +524,11 @@ fn a_war_nobody_settles_goes_on_and_its_cities_stay_occupied() {
         }
         let (a, b) = (s.team_of(A), s.team_of(B));
         assert_eq!(limited_wars::weariness(&s, b, a).unwrap().total, 150);
-        assert_eq!(limited_wars::gold_cut(&s, B, 100), 75, "it stops there");
+        assert_eq!(
+            limited_wars::cut_at_weariness(100, limited_wars::highest_weariness(&s, B)),
+            75,
+            "it stops there"
+        );
     }
 }
 
@@ -2295,4 +2302,47 @@ fn units_by_constantinople_hold_up_a_war_on_its_captor_and_those_by_a_lost_town_
     assert!(s.units.contains_key(&near_camp));
     assert_eq!(s.map.get(by_town).unwrap().owner, None);
     assert_eq!(war_refused(&s, C, A), None);
+}
+
+#[test]
+fn project_gold_forecast_counts_weariness_once_for_the_empire() {
+    let mut w = world();
+    let s = &mut w.s;
+    s.setup.rule_experiments.industry = true;
+    s.turn = 50;
+    toll(s, A, B).since = 1;
+    s.player_mut(B).techs.extend(TechId::ALL);
+    let id = w.b[1];
+    for cid in &w.b {
+        s.cities.get_mut(cid).unwrap().name = "Berlin".into();
+    }
+    economy::install_building(s.cities.get_mut(&id).unwrap(), BuildingKind::Factory);
+    let v = player_view(s, B);
+    assert!(crate::view::ai_view(s, B).economy.gold_forecast.is_none());
+    let plan = v.economy.gold_forecast.as_ref().unwrap();
+    assert_eq!(plan.forecast(&BTreeMap::new()), v.economy.gold_per_turn);
+    let item = ProductionItem::Project {
+        project: IndustryProject::Gold,
+    };
+    let detail = v
+        .cities
+        .iter()
+        .find(|c| c.id == id)
+        .unwrap()
+        .detail
+        .as_ref()
+        .unwrap();
+    let y = detail
+        .options
+        .iter()
+        .find(|o| o.item == item)
+        .unwrap()
+        .yields
+        .total;
+    let forecast = plan.forecast(&BTreeMap::from([(id, (y.gold, y.science))]));
+    assert!(forecast.total - v.economy.gold_per_turn.total < y.gold - detail.yields.total.gold);
+    s.cities.get_mut(&id).unwrap().producing = Some(item);
+    assert_eq!(forecast, economy::player_income(s, B).gold);
+    let (after, _) = resolve_turn(s, &BTreeMap::new());
+    assert_eq!(forecast.total, after.player(B).gold - s.player(B).gold);
 }

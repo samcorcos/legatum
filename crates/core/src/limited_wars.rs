@@ -605,8 +605,8 @@ pub(crate) fn relief(
 }
 
 /// What weariness takes from `gross` city Gold a turn.
-pub fn gold_cut(state: &GameState, player: PlayerId, gross: i32) -> i32 {
-    gross.max(0) * highest_weariness(state, player) / WEARY_GOLD_DIVISOR
+pub(crate) fn cut_at_weariness(gross: i32, weariness: i32) -> i32 {
+    gross.max(0) * weariness / WEARY_GOLD_DIVISOR
 }
 
 /// `team`'s conquest points still remembered.

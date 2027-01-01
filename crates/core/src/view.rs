@@ -1637,6 +1637,8 @@ pub struct EconomyView {
     #[serde(default)]
     pub military_purchases: u32,
     pub gold_per_turn: Breakdown,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gold_forecast: Option<economy::GoldForecast>,
     pub science_per_turn: Breakdown,
     pub upkeep: i32,
     #[serde(default)]
@@ -3190,7 +3192,7 @@ pub fn tactical_view(state: &GameState, me: PlayerId, public: &PublicView) -> Pl
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum BuildMode {
     Full,
-    /// `Full` without what each building would change in its city (`ai_view`).
+    /// Omits player-only details such as building gains and the Gold forecast (`ai_view`).
     Brain,
     Decisions,
     Tactical,
@@ -3275,9 +3277,9 @@ pub fn player_view_with(state: &GameState, me: PlayerId, public: &PublicView) ->
 }
 
 /// `player_view` for a brain (a deal quote, a stand-in, a rollout): the same view without the charts'
-/// record, `PlayerView::history`, without `ProductionOption::gain`, which no brain reads, and without what
-/// no screen shows of an unmet empire (`unmet::hide_unmet`).
-/// An AI seat's own turn uses `ViewDetail::Decisions`, which has neither.
+/// record, `PlayerView::history`, without production gains or the Gold forecast, and without
+/// what no screen shows of an unmet empire (`unmet::hide_unmet`).
+/// An AI seat's own turn uses `ViewDetail::Decisions`, which omits these too.
 pub fn ai_view(state: &GameState, me: PlayerId) -> PlayerView {
     let (public, cache) = (public_view(state), &mut Default::default());
     let mut view = build_player_view(state, me, &public, BuildMode::Brain, Some(cache));
@@ -3933,6 +3935,11 @@ fn build_player_view(
     let economy = EconomyView {
         gold: player.gold,
         military_purchases: player.military_purchases,
+        gold_forecast: if mode == BuildMode::Full {
+            economy::GoldForecast::new(state, me, &cities, &income.gold)
+        } else {
+            None
+        },
         gold_per_turn: income.gold,
         science_per_turn: income.science,
         upkeep: income.upkeep,
@@ -4902,6 +4909,8 @@ fn city_detail(
             economy::CorruptCity::new(state, c, inputs, corridor_out, &yields, idle, shares)
         })
         .flatten();
+    // Only the player gets road forecasts. A brain also gets labels, but keeps its local option yields.
+    let preview_export = if roads.is_some() { corridor_out } else { 0 };
     let owner = state.player(c.owner);
     let idle = (full
         && roads.is_some()
@@ -4977,7 +4986,14 @@ fn city_detail(
     apply_food(&mut yields, c.producing);
     let mut yields_for = |item: Option<ProductionItem>| -> economy::CityYields {
         if full {
-            let mut y = economy::city_yields_for_item(state, c, item, &base, true);
+            let mut y = economy::city_yields_for_item_with_export(
+                state,
+                c,
+                item,
+                &base,
+                true,
+                preview_export,
+            );
             apply_food(&mut y, item);
             return y;
         }

@@ -15,7 +15,7 @@ import { LOW_DEPOSIT_TURNS, STRATEGIC_RESOURCES, itemCosts, withArticle, withThe
 import { SMALL_COST, amountOf, freeStock, materialShortage } from '../stockpile';
 import { siegeBlocker, upgradeCheck, upgradePrice } from './UnitImprovements';
 import { mayAdviseBuying, pendingSpend, siegeCosts, viewAdvised } from './productionPurchases';
-import { effectiveProduction, isPurchase, pendingAirOrder, productionQueue } from '../orders';
+import { effectiveProduction, isPurchase, pendingAirOrder, productionQueue, productionYields } from '../orders';
 import { refusedAmong, refusedBuild, refusedTechs, withoutRefusedBuilds } from './advisorHeld';
 import { isExploring } from '../automation';
 import { clicksTo, clicksToCity, tileCycle } from '../map/tileCycle';
@@ -436,11 +436,8 @@ function foodTip(v: PlayerView, touch: boolean, selection: { kind: string; id: n
     // A city being razed can't starve: razing itself takes its population (core `rules/cities.rs`).
     const raze = razeStep(city, orders);
     if (raze === 'starting' || raze === 'on') continue;
-    const pending = orders.some((o) => (o.type === 'SetProduction' || o.type === 'SetProductionQueue') && o.city === city.id);
-    const producing = effectiveProduction([...orders], city.id, detail.producing);
-    const changed = pending && !(sameItem(producing, detail.producing) || (!producing && !detail.producing));
-    const selected = producing ? detail.options.find((o) => sameItem(o.item, producing)) : null;
-    const yields = changed ? producing ? selected?.yields ?? detail.yields : detail.idle_yields ?? detail.yields : detail.yields;
+    const producing = effectiveProduction(orders, city.id, detail.producing);
+    const { changed, planned: yields } = productionYields(detail, producing);
     if (yields.total.food - foodEaten(city) >= 0) continue;
     const faction = v.players.find((p) => p.id === v.me)?.faction;
     const why = city.population > 1
