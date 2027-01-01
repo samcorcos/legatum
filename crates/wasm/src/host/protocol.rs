@@ -41,6 +41,9 @@ pub(crate) enum ClientMessage {
     Orders {
         game_id: String,
         turn: u32,
+        /// The sender's number for this list, given back in its `validation`. Older clients send none.
+        #[serde(default)]
+        revision: Option<u32>,
         orders: Vec<Order>,
     },
     Ready {
@@ -261,6 +264,9 @@ pub(crate) enum ServerMessage {
         paused_by: Option<String>,
     },
     Validation {
+        /// The `revision` of the `orders` this answers. Omitted when the sender gave none.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        revision: Option<u32>,
         errors: Vec<OrderError>,
     },
     Turn(TurnReport),
