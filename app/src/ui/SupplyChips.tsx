@@ -8,8 +8,9 @@ import { canTrade, ruleSale, sellable, sellingNow } from '../market';
 import { useGame } from '../store';
 import { iconUrl, resourceArtUrl } from '../icons';
 import { STRATEGIC_RESOURCES, aWorks, digRate, eraResource, groundShare, runningLow } from '../resources';
-import { SMALL_COST, freeStock, peaceReserve, shortAmount, shortKind } from '../stockpile';
-import type { DepositView, Order, OrderError, PlayerView, ProductionOption, Resource, StockpileView, SupplyKind } from '../types';
+import { SMALL_COST, freeStock, needAmount, peaceReserve, shortAmount, shortKind } from '../stockpile';
+import { describeOrder } from '../orders';
+import type { CityView, DepositView, Order, OrderError, PlayerView, ProductionOption, Resource, StockpileView, SupplyKind } from '../types';
 import { RESOURCE_HISTORY } from '../resourceHistory';
 import { AskNudge } from './ask/AskLink';
 import { Icon, MaskIcon, signed } from './bits';
@@ -43,18 +44,25 @@ export function chipStockpiles(view: PlayerView, stock: readonly StockpileView[]
 
 /** The materials that stop something the player chose: an order the engine refused, or the next build of a city with nothing under way. */
 export const blockingKinds = (view: PlayerView, errors: readonly OrderError[]): Set<SupplyKind> =>
-  new Set(shortReasons(view, errors).map(shortKind).filter((k) => k !== null));
-const shortReasons = (view: PlayerView, errors: readonly OrderError[]) => [...errors.map((e) => e.message), ...waitingBuilds(view).map((o) => o.resource_blocker!)];
-/** How much of a material the choice that lacks most of it is short of. */
-export const shortBy = (view: PlayerView, errors: readonly OrderError[], kind: SupplyKind): number =>
-  Math.max(0, ...shortReasons(view, errors).filter((r) => shortKind(r) === kind).map(shortAmount));
+  new Set([...errors.map((e) => e.message), ...waitingBuilds(view).map((o) => o.resource_blocker!)].map(shortKind).filter((k) => k !== null));
 
-/** The next build of each city with nothing under way, where a material it needs is short. */
-export const waitingBuilds = (view: PlayerView): ProductionOption[] => view.cities.flatMap((c) => {
+/** What the player chose that lacks this material, the one that lacks most first: how much it needs and how much is missing. */
+export function shortFor(view: PlayerView, orders: readonly Order[], errors: readonly OrderError[], kind: SupplyKind): { what: string; needs: number; short: number }[] {
+  const me = view.players.find((p) => p.id === view.me)?.faction;
+  const chosen = [
+    ...errors.flatMap((e) => (orders[e.index] ? [[describeOrder(orders[e.index]!, view, orders), e.message] as const] : [])),
+    ...view.cities.flatMap((c) => { const o = waitingBuild(view, c); return o ? [[`${c.name}: build ${itemName(o.item, me)}`, o.resource_blocker!] as const] : []; }),
+  ];
+  return chosen.filter(([, why]) => shortKind(why) === kind).map(([what, why]) => ({ what, needs: needAmount(why), short: shortAmount(why) })).sort((a, b) => b.short - a.short);
+}
+
+/** The next build of a city with nothing under way, where a material it needs is short. */
+function waitingBuild(view: PlayerView, c: CityView): ProductionOption | null {
   const next = c.owner === view.me && !c.detail?.producing ? c.detail?.production_queue?.[0] : undefined;
   const option = next && c.detail!.options.find((o) => sameItem(o.item, next));
-  return option?.resource_blocker ? [option] : [];
-});
+  return option?.resource_blocker ? option : null;
+}
+export const waitingBuilds = (view: PlayerView): ProductionOption[] => view.cities.flatMap((c) => waitingBuild(view, c) ?? []);
 
 /** One click from a material's chip to the form that buys it, or sells it while there is some to sell. */
 function MarketLinks({ kind, sell }: { kind: SupplyKind; sell: boolean }) {

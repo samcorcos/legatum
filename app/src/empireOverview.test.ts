@@ -4,6 +4,7 @@ import { FixtureClient } from './test/fixtureEngine';
 import { turnFlowFixture } from './test/turnFlowFixture';
 import { needsCloseMap, pendingDecisions, type PendingDecision } from './turnFlow';
 import type { Order, PlayerView, StockpileView } from './types';
+import { shortFor } from './ui/SupplyChips';
 
 const game = (): PlayerView => { const client = new FixtureClient(); client.load(JSON.stringify(turnFlowFixture())); return client.view(0); };
 const iron = (over: Partial<StockpileView> = {}): StockpileView => ({ kind: 'Iron', revealed: true, held: 40, set_aside: 10, income: { total: 1, parts: [['Iron near Thun, with a Mine', 1]] }, coming: [1, 2], hint: '', ...over });
@@ -56,4 +57,24 @@ it('leaves the Empire view only for what is done on the close map', () => {
   expect(needsCloseMap({ kind: 'city', id: 1 }) || needsCloseMap({ kind: 'research' }) || needsCloseMap({ kind: 'freeTechs' }) || needsCloseMap({ kind: 'diplomacy', id: 1, team: 2 })).toBe(false);
   expect(needsCloseMap({ kind: 'treasury', target: { kind: 'city', id: 1 } })).toBe(false);
   expect(needsCloseMap({ kind: 'treasury', target: { kind: 'unit', id: 1 } })).toBe(true);
+});
+
+it('keeps a unit’s place apart from its name, so a narrow row can drop the place alone', () => {
+  const view = game(), units = pendingDecisions(view, []).filter((d) => d.kind === 'unit');
+  const [row] = needRows(view, units, null);
+  expect(row!.detail).toMatch(/^First: \S/);
+  expect(row!.detail).not.toMatch(/ (?:in|near) /);
+  expect(row!.place).toMatch(/^(?:in|near) /);
+  expect(row!.spare).toBe(true);
+});
+
+it('says what each shortage is for, the worst first', () => {
+  const view = game(), city = view.cities.find((c) => c.owner === view.me)!;
+  const forge = { kind: 'Building', building: 'Forge' } as const;
+  city.detail = { ...city.detail!, producing: null, production_queue: [forge], options: [{ ...city.detail!.options[0]!, item: forge, resource_blocker: 'Needs 18 Steel: you have 10.' }] };
+  const orders: Order[] = [{ type: 'BuyItem', city: city.id, item: { kind: 'Unit', unit: 'Knight' } } as Order];
+  const errors = [{ index: 0, message: 'Needs 20 Steel: you have 10.' }];
+  expect(shortFor(view, orders, errors, 'Steel')).toEqual([
+    { what: `${city.name}: buy Knight`, needs: 20, short: 10 }, { what: `${city.name}: build Forge`, needs: 18, short: 8 }]);
+  expect(shortFor(view, orders, errors, 'Iron')).toEqual([]);
 });

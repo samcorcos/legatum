@@ -24,6 +24,7 @@
 .ep-body :is(.siege-alerts, .trade-alerts, .payment-alerts, .weary-alerts) { padding: 0; margin: 0 0 8px; }
 .ep-needs .ui-mark { color: var(--good); }
 .ep-needs small { display: block; color: var(--ink-2); font-size: 12px; }
+.ep-lacks { margin: 0 0 6px; padding: 0 0 6px; list-style: none; border-bottom: 1px solid var(--rule); color: var(--bad); font-weight: 600; }
 .ep-needs i { font: 700 18px/1 var(--display); }
 .ep-gold h3 { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
 .ep-gold .ep-next { font: 500 13px var(--sans); }
@@ -68,10 +69,12 @@
   /* One line for each thing that needs you, and lower rows once there are goods too: Gold and every material show without scrolling. */
   .ep-body { padding-top: 5px; }
   .ep-needs li button { min-height: 27px; padding: 2px 0; }
-  .ep-needs li span { display: flex; align-items: baseline; gap: 0 8px; min-width: 0; }
+  .ep-needs li button > span { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; min-width: 0; }
   .ep-needs li b { flex: none; max-width: 100%; }
-  .ep-needs .diplomacy span { flex-wrap: wrap; }
-  .ep-needs li:not(.diplomacy) small { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* What doesn't fit beside the title wraps out of sight: first the place, then the rest. */
+  .ep-needs .spare button > span { height: 18px; line-height: 18px; gap: 0 4px; overflow: hidden; }
+  .ep-needs .spare b { margin-right: 4px; }
+  .ep-needs .spare small { display: contents; white-space: nowrap; }
   .ep-materials tbody:has(> :nth-child(7)) :is(td, th) { height: 19px; }
   .ep-body:has(.ep-materials tbody > :nth-child(7)) .ep-parts { display: none; }
   .ep-race .leader-ribbon { top: -5px; margin-top: -5px; margin-bottom: 5px; padding-block: 2px; }

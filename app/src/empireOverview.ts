@@ -11,7 +11,8 @@ import { queueOrder, sameTier, topDecision, type DecisionTarget, type PendingDec
 import type { Breakdown, Order, OrderError, PlayerView, SupplyKind } from './types';
 import { goldAfterPurchases, pendingSpend } from './ui/productionPurchases';
 
-export interface NeedRow { key: string; title: string; detail?: string; decision: PendingDecision; count: number }
+/** `place` ends the detail, and goes first where there is no room for both. `spare`: the title says enough without the detail. */
+export interface NeedRow { key: string; title: string; detail?: string; place?: string; spare?: boolean; decision: PendingDecision; count: number }
 
 /** Every decision that waits, in the order Return visits them. Units share one row, and so do cities with nothing to build: this is the list for running an empire, not a unit. */
 export function needRows(view: PlayerView, decisions: PendingDecision[], selection: DecisionTarget | null): NeedRow[] {
@@ -20,13 +21,14 @@ export function needRows(view: PlayerView, decisions: PendingDecision[], selecti
     : d.kind === 'unit' || d.kind === 'air' ? 'unit' : d.kind === 'city' || d.kind === 'promotion' ? d.kind : null;
   for (const d of queueOrder(decisions, view)) {
     const kind = kindOf(d), same = kind ? decisions.filter((x) => kindOf(x) === kind) : [d];
-    if (!kind || same.length === 1) { rows.push({ key: `${d.kind}-${'id' in d ? d.id : ''}`, ...inTwo(decisionRowLabel(view, d)), decision: d, count: 1 }); continue; }
+    if (!kind || same.length === 1) { rows.push({ key: `${d.kind}-${'id' in d ? d.id : ''}`, ...inTwo(decisionRowLabel(view, d)), spare: d.kind === 'promotion', decision: d, count: 1 }); continue; }
     if (grouped.has(kind)) continue;
     grouped.add(kind);
     const first = topDecision(same, selection && sameTier(selection, d) ? selection : null, view) ?? d;
     const city = first.kind === 'city' ? view.cities.find((c) => c.id === first.id)?.name : undefined;
     const title = kind === 'unit' ? `${counted(same.length, 'unit')} need orders` : kind === 'city' ? `${same.length} cities need production` : `${counted(same.length, 'veteran')} to promote`;
-    rows.push({ key: kind, title, detail: `First: ${city ?? (first.kind === 'promotion' ? promotedName(view, first.id) : decisionRowLabel(view, first))}`, decision: first, count: same.length });
+    const name = city ?? (first.kind === 'promotion' ? promotedName(view, first.id) : decisionRowLabel(view, first)), at = kind === 'unit' ? / (?:in|near) /.exec(name)?.index ?? name.length : name.length;
+    rows.push({ key: kind, title, detail: `First: ${name.slice(0, at)}`, place: name.slice(at + 1) || undefined, spare: true, decision: first, count: same.length });
   }
   return rows;
 }
