@@ -102,10 +102,14 @@ export function handOver() {
   useEmpirePanel.setState({ beside: false });
 }
 
-/** Whether a window this wide has room for the wide panel beside the map, and beside a city's own panel when one is open. */
-export const wideFits = (cityOpen: boolean): boolean => window.innerWidth >= (cityOpen ? 1280 : 960);
+/** Whether a window this wide has room for the wide panel beside the map, and beside the open panel of a unit, an aircraft or a city. */
+const wideFits = (open: boolean): boolean => window.innerWidth >= (open ? 1280 : 960);
 const onResize = (change: () => void) => { window.addEventListener('resize', change); return () => window.removeEventListener('resize', change); };
-export const useWideFits = (cityOpen: boolean): boolean => useSyncExternalStore(onResize, () => wideFits(cityOpen));
+/** One answer for the tables and the panel around them. The player's choice of every column stays, and comes back when that panel closes. */
+export function useWideFits(): boolean {
+  const open = useGame((s) => !!s.selection);
+  return useSyncExternalStore(onResize, () => wideFits(open));
+}
 /** The panel as a new game finds it. */
 export const resetPanel = () => { slide.k = 0; opener = null; wantsKeys = false; useEmpirePanel.setState({ shown: false, beside: false, section: 'Overview', wide: false, side: undefined, relations: undefined }); };
 

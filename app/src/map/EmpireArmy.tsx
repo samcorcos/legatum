@@ -37,7 +37,7 @@ const once = (act: () => void) => (e: MouseEvent) => { e.stopPropagation(); if (
 export function EmpireArmy({ view }: { view: PlayerView }) {
   const orders = useGame((s) => s.orders[s.seat]) ?? NO_ORDERS, errors = useGame((s) => s.errors[s.seat]) ?? NO_ERRORS;
   const watching = useGame(isReadOnlyObserver), locked = useGame((s) => !!s.busy || !!s.ready[s.seat]) || watching || !!view.finished;
-  const cityOpen = useGame((s) => s.selection?.kind === 'city'), fits = useWideFits(cityOpen), wide = useEmpirePanel((s) => s.wide) && fits;
+  const fits = useWideFits(), wide = useEmpirePanel((s) => s.wide) && fits;
   const decisions = useDecisions(view), [sort, setSort] = useState<ArmySort>(DEFAULT_ARMY_SORT), [open, setOpen] = useState<string | null>(null);
   const types = useMemo(() => armyTypes(view, orders, errors, watching ? [] : decisions), [view, orders, errors, watching, decisions]);
   const idle = useIdle(view), chips = useMemo(() => stockpileChips(view, orders, errors, idle), [view, orders, errors, idle]);

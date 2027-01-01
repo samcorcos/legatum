@@ -915,8 +915,8 @@ export function Advisor() {
         // The edges belong to the free map: never slide over the Victory race sidebar, This Turn, minimap, an open unit or city panel, or the connection banner.
         const panelElements = [...document.querySelectorAll('.game .leader-ribbon, .game .lr-popover, .game .sidebar-goal, .game .ms-side, .game .turn-action-dock, .game .turn-details, .game .empire-panel:not([aria-hidden="true"]), .d-rail, .minimap, .game .empire-switch, .unit-panel, .city-panel, .game .conn-banner')];
         const panels = panelElements.map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0);
-        // The Victory race stays in view at every width; the other panels only have to in a narrow window.
-        const kept = innerWidth <= 960 ? panels : [...document.querySelectorAll('.game .leader-ribbon')].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0);
+        // The Victory race and the Empire view's panel stay in view at every width; the other panels only have to in a narrow window.
+        const kept = innerWidth <= 960 ? panels : [...document.querySelectorAll('.game .leader-ribbon, .game .empire-panel:not([aria-hidden="true"])')].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0);
         const coversPanel = cardCovers(kept, fallback);
         let relaxedCities = false;
         // Named units count when an edge can clear them too; otherwise the card places as if they were not named.
@@ -969,8 +969,9 @@ export function Advisor() {
           const musts = every.filter(isMust);
           if (!slotFits(musts)) passes.push(musts);
           // Out from under the banner, any free edge of the map comes before a place beside a panel, which is mid-map.
-          search: for (const rects of passes) for (const beside of underBanner ? [[], panels] : [panels]) {
-            for (const edgeTop of edgeTops) {
+          // Last, its usual height (below an open unit, say), moved sideways off the panel.
+          search: for (const tops of next === null ? [edgeTops] : [edgeTops, [next]]) for (const rects of passes) for (const beside of underBanner ? [[], panels] : [panels]) {
+            for (const edgeTop of tops) {
               const candidate = cardEdgePosition([...rects, ...panels], box.width, box.height, innerWidth, edgeTop, beside);
               if (candidate !== null) {
                 nextLeft = candidate;

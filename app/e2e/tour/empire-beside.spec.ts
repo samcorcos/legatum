@@ -11,8 +11,8 @@ import { parkMouse, shot, SIZES, type GameWindow } from './helpers';
 
 const url = '/?client=wasm&empirezoom=1';
 const EARLY = ['p892-alliance-loop-t20', 20] as const, LATE = ['trade-t120', 120] as const;
-async function open(page: Page, [save, turn]: readonly [string, number], more = '') {
-  await openSaveFile(page, `${save}.current.legatum.gz`, { waitTurn: turn, timeout: 90_000, url: url + more });
+async function open(page: Page, [save, turn]: readonly [string, number], more = '', hints = {}) {
+  await openSaveFile(page, `${save}.current.legatum.gz`, { waitTurn: turn, timeout: 90_000, url: url + more, ...hints });
   await clearOverlays(page);
 }
 const panel = (page: Page) => page.locator('.empire-panel');
@@ -97,6 +97,53 @@ for (const size of SIZES) test.describe(`the sections beside the map ${size.name
     await page.keyboard.press('Escape');
     await expect(panel(page)).toBeHidden();
     await expect(page.locator('.city-panel')).toBeVisible();
+  });
+
+  test('the advisor stands clear of every column of a table, with a unit open', async ({ page }) => {
+    await open(page, LATE, '', { hints: true, seenHints: ['welcome', 'report'] });
+    await beginMedievalAge(page);
+    const unit = await page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(), v = s.views![s.seat]!; return v.units.find((u) => u.owner === v.me && u.military && u.moves_left > 0)!.id; });
+    await select(page, { kind: 'unit', id: unit });
+    await page.keyboard.press('c');
+    await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select(null));
+    await page.getByRole('button', { name: 'All columns' }).click();
+    await page.getByRole('button', { name: 'Close', exact: true }).click();
+    await select(page, { kind: 'unit', id: unit });
+    await page.keyboard.press('c');
+    const card = page.getByTestId('advisor');
+    const names = '.empire-panel :is(.ep-nav > button, .ec-name button, .ea-name button)';
+    for (const width of size.width === 1000 ? [1000, 1279, 1280] : [1440]) {
+      await page.setViewportSize({ width, height: width === 1000 ? 600 : width === 1440 ? 900 : 720 });
+      for (const name of ['Cities', 'Army']) {
+        await tab(page, name);
+        await expect(panel(page)).toHaveCSS('width', width < 1280 ? '352px' : '560px');
+        await expect(page.locator('.unit-panel')).toBeVisible();
+        await expect(card).toBeVisible();
+        await page.waitForTimeout(1800);
+        await parkMouse(page);
+        await shot(page, size, `beside-advisor-${name.toLowerCase()}-${width}`);
+        const [a, p] = [(await card.boundingBox())!, (await panel(page).boundingBox())!];
+        expect(a.x + a.width, `${name} at ${width}`).toBeLessThanOrEqual(p.x);
+        expect(await page.locator(names).evaluateAll((all) => all.filter((b) => {
+          const r = b.getBoundingClientRect(), at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+          return at?.closest('[data-testid="advisor"], .advisor-figure');
+        }).length)).toBe(0);
+      }
+    }
+    // The unit closed, every column is back.
+    await page.setViewportSize({ width: size.width, height: size.height });
+    await select(page, null);
+    await expect(panel(page)).toHaveCSS('width', '560px');
+    // A city beside every column, and the advisor speaking.
+    if (size.width > 1280) return;
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await tab(page, 'Cities');
+    await page.getByTestId('empire-city').first().locator('button').first().click();
+    await expect(page.locator('.city-panel')).toBeVisible();
+    await expect(panel(page)).toHaveCSS('width', '560px');
+    await page.waitForTimeout(1800);
+    await shot(page, size, 'beside-advisor-city-1280');
+    if (await card.isVisible()) expect((await card.boundingBox())!.x + (await card.boundingBox())!.width).toBeLessThanOrEqual((await panel(page).boundingBox())!.x);
   });
 
   test.describe('on a touch screen', () => {
@@ -214,6 +261,16 @@ for (const size of SIZES) test.describe(`the sections beside the map ${size.name
     await expect(panel(page)).toHaveCSS('width', '560px');
     await clear();
     await shot(page, size, 'beside-desk-report-wide');
+    // With a unit open too, the panel is narrow where the window is, and the report keeps its width.
+    await page.keyboard.press('Escape');
+    await select(page, await page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(), v = s.views![s.seat]!; return { kind: 'unit' as const, id: v.units.find((u) => u.owner === v.me)!.id }; }));
+    await page.keyboard.press('c');
+    await expect(panel(page)).toHaveCSS('width', size.width < 1280 ? '352px' : '560px');
+    await page.keyboard.press('l');
+    await expect(report).toBeVisible();
+    await clear();
+    await shot(page, size, 'beside-desk-report-unit');
+    await select(page, null);
     await page.getByRole('button', { name: 'Fewer columns' }).click();
     await page.keyboard.press('Escape');
     await expect(report).toHaveCount(0);

@@ -881,6 +881,29 @@ it('models floating card placement explicitly and clears dialogRect when leaving
   }
 });
 
+it.each([['at the top', 180, null], ['below the unit, when it is too tall for the room above', 290, { x: 640, y: 360, radius: 30 }]])('stands between an open unit and the wide panel of the Empire view, not over the names in it: %s (#5111)', (_, height, at) => {
+  vi.stubGlobal('innerWidth', 1280);
+  vi.stubGlobal('innerHeight', 720);
+  const frames: FrameRequestCallback[] = [], unit = view.units.find((u) => u.owner === view.me)!, was = useGame.getState().selection;
+  vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => frames.push(cb));
+  setMapProjector(() => at);
+  const boxes = { '.unit-panel': new DOMRect(16, 76, 320, 500), '.empire-panel': new DOMRect(720, 0, 560, 720) };
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+    const box = Object.entries(boxes).find(([s]) => this.matches(s));
+    if (box) return box[1];
+    if (this.matches('.advisor-card')) return new DOMRect((parseFloat(this.style.left) || 640) - 170, parseFloat(this.style.top) || 76, 340, height);
+    return new DOMRect();
+  });
+  try {
+    useGame.setState({ selection: { kind: 'unit', id: unit.id } });
+    render(<div className="game"><div className="unit-panel" /><aside className="empire-panel" /><Advisor /></div>);
+    for (let i = 0; i < 5; i++) act(() => frames.splice(0).forEach((cb) => cb(performance.now())));
+    const card = screen.getByTestId('advisor').getBoundingClientRect();
+    if (at) expect(card.top).toBeGreaterThan(at.y + at.radius);
+    expect([card.left >= boxes['.unit-panel'].right, card.right <= boxes['.empire-panel'].left]).toEqual([true, true]);
+  } finally { setMapProjector(null); act(() => useGame.setState({ selection: was })); }
+});
+
 it('stays at the free edge when the centre would dodge a city into a panel (#3896)', () => {
   vi.stubGlobal('innerWidth', 720);
   vi.stubGlobal('innerHeight', 600);

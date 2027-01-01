@@ -69,7 +69,7 @@ export function EmpireView() {
   const client = useGame((s) => s.client);
   useEffect(() => () => { resetPanel(); setPanelWidth(PANEL_W); }, [client]);
   // Every column of the Cities or the Army table takes a wider panel. The map makes room as it grows, in the same frame.
-  const cityOpen = useGame((s) => s.selection?.kind === 'city'), god = useGame(isGodView), fits = useWideFits(cityOpen);
+  const god = useGame(isGodView), fits = useWideFits();
   const wide = useEmpirePanel((s) => s.wide && (s.section === 'Cities' || s.section === 'Army')) && fits && !god;
   useEffect(() => {
     const from = panelWidth(), to = wide ? WIDE_W : PANEL_W, began = performance.now(), still = !shown || matchMedia('(prefers-reduced-motion: reduce)').matches;

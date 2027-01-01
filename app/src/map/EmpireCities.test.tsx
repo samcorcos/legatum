@@ -211,16 +211,19 @@ it('stays in the list after a governor’s question is answered, though a unit w
   expect([useGame.getState().selection, useGame.getState().techOpen]).toEqual([null, false]);
 });
 
-it('goes back to the narrow panel in a window that became too narrow for both', () => {
+it.each(['city', 'unit', 'air'] as const)('goes back to the narrow panel in a window too narrow for it and an open %s panel, and comes back when that closes', (kind) => {
   act(() => useEmpirePanel.setState({ wide: true }));
   draw();
   const width = window.innerWidth, columns = () => host.querySelectorAll('thead th').length;
   const resize = (w: number) => act(() => { Object.assign(window, { innerWidth: w }); window.dispatchEvent(new Event('resize')); });
   resize(1300);
-  act(() => useGame.setState({ selection: { kind: 'city', id: mine()[0]!.id } }));
+  act(() => useGame.setState({ selection: { kind, id: mine()[0]!.id } }));
+  resize(1280);
   expect(columns()).toBe(8);
-  resize(1270);
+  resize(1279);
   expect(columns()).toBe(5);
+  act(() => useGame.setState({ selection: null }));
+  expect(columns()).toBe(8);
   resize(width);
 });
 
