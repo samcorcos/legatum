@@ -15,6 +15,7 @@ import { claimTip } from '../ui/Tip';
 import { runningWith, sureTrades, waitingTrades } from './empireDeals';
 import EmpireDiplomacy from './EmpireDiplomacy';
 import { showEmpire, showGood, showTrade } from './empireOpen';
+import { EmpirePanel } from './EmpirePanel';
 import { useEmpirePanel } from './empirePanelShown';
 import EmpireTrade from './EmpireTrade';
 
@@ -398,9 +399,12 @@ it('gives somebody who watches, and a finished game, nothing to press', () => {
   for (const end of ['watch', 'finish']) {
     for (const Body of [EmpireTrade, EmpireDiplomacy]) {
       open(Body);
-      change((v) => { offers(v); v.players[2]!.team = 0; v.standings = v.standings.filter((x) => x.team !== 2); if (end === 'finish') v.finished = { winner: 0 } as never; });
+      change((v) => { offers(v); v.players[2]!.team = 0; v.standings = v.standings.filter((x) => x.team !== 2);
+        // A build of the empire on the screen lacks Iron: a red mark for its player only.
+        const own = v.cities.find((c) => c.owner === 0)!.detail!; own.producing = null; own.production_queue = [own.options[0]!.item]; own.options[0]!.resource_blocker = 'Needs 500 Iron: you have 160.'; if (end === 'finish') v.finished = { winner: 0 } as never; });
       if (end === 'watch') act(() => useGame.setState({ observer: { ...state().observer, active: true } }));
       expect(at('answer-row')).toBeNull();
+      expect([...host.querySelectorAll('.bad:not(.te), .strong, .btn, [role="alert"]')].map((e) => e.outerHTML)).toEqual([]);
       expect(text()).not.toMatch(/Your team|You can offer|pays \d+ Gold for 10/);
       if (end === 'watch') expect(text()).not.toMatch(/\byou(r|rs)?\b/i);
       act(() => useGame.setState({ diplomacyTeam: 1 }));
@@ -422,4 +426,19 @@ it('clears windows and pinned breakdowns off the panel it opens, and finds treat
   expect(closed).toHaveBeenCalledTimes(3);
   const section = (label: string) => { act(() => { destinations(state(), () => {}, () => {}).find((d) => d.label === label)!.go(); }); return useEmpirePanel.getState().section; };
   expect(['Quick deals', 'Buy resources', 'Sell resources'].map(section)).toEqual(['Diplomacy', 'Trade', 'Trade']);
+});
+
+it('opens nobody’s Trade or Diplomacy in God view, and counts nothing for who only watches', () => {
+  open(EmpirePanel as never);
+  change((v) => { v.diplomacy.proposals = [{ ...OFFER, id: 901, from: 1, to: 0, needs: [0], gold: 40 }] as never; });
+  act(() => useEmpirePanel.setState({ shown: true, section: 'Trade' }));
+  const tabs = () => [...host.querySelectorAll('.ep-nav button')].map((b) => b.textContent);
+  expect(tabs()).toEqual(['Overview', expect.stringMatching(/^Cities/), 'Trade', 'Diplomacy1']);
+  act(() => useGame.setState({ observer: { ...state().observer, active: true, perspective: 0 } }));
+  expect(tabs()).toEqual(['Overview', 'Cities', 'Trade', 'Diplomacy']);
+  act(() => useGame.setState({ observer: { ...state().observer, perspective: 'god' } }));
+  expect(tabs()).toEqual(['Overview']);
+  expect(at('empire-trade')).toBeNull();
+  // A portrait or a link opens its window there, as without the panel.
+  expect([showEmpire(1), showTrade(), showGood('Iron')]).toEqual([false, false, false]);
 });

@@ -55,6 +55,30 @@ for (const size of SIZES) test.describe(`the Empire view's Trade and Diplomacy $
     await expect(page.getByRole('dialog')).toBeVisible();
   });
 
+  test('offers both ways with two empires of a long name', async ({ page }) => {
+    await openEmpire(page, 'trade-t120', 120);
+    await changeView(page, (v) => {
+      for (const p of v.players.slice(1, 3)) p.faction = 'Switzerland';
+      const offer = { kind: 'Trade', gold_per_turn: 0, respond_by: 122 };
+      v.diplomacy.proposals = [
+        { ...offer, id: 901, from: 1, to: 0, members: [0, 1], needs: [0], gold: 40, resources: [{ resource: 'Coal', amount: -10 }] },
+        { ...offer, id: 902, from: 0, to: 2, members: [0, 2], needs: [2], gold: -60, resources: [{ resource: 'Iron', amount: 20 }] },
+      ] as never;
+      for (const accept of [true, false]) v.diplomacy.actions.push({ order: { type: 'RespondToProposal', proposal: 901, accept }, effective_turn: 121, cost: 0, blocked_reason: null } as never);
+      v.diplomacy.actions.push({ order: { type: 'WithdrawProposal', proposal: 902 }, effective_turn: 121, cost: 0, blocked_reason: null } as never);
+    });
+    await section(page, 'Trade');
+    await expect(page.getByTestId('waiting-trades')).toContainText('Switzerland');
+    await fits(page);
+    await shot(page, size, 'empire-trade-offers');
+    await section(page, 'Diplomacy');
+    await fits(page);
+    await shot(page, size, 'empire-diplomacy-offers');
+    await page.getByTestId('met-empire').first().click();
+    await fits(page);
+    await shot(page, size, 'empire-diplomacy-offer');
+  });
+
   test('a late game with six empires met, two of one people', async ({ page }) => {
     await openEmpire(page, 'p892-race-panel-t203', 203);
     await section(page, 'Diplomacy');

@@ -6,6 +6,7 @@ import { goldNextTurn, goldParts, materialRow, needRows, offersWaiting } from '.
 import { needyCities } from '../empireCities';
 import { lastCitiesOccupied } from '../limitedWars';
 import { goldLedger } from '../market';
+import { acceptedOrders } from '../orders';
 import { lostSeatToOpen } from '../onlineSeats';
 import { thousands } from '../score';
 import { isGodView, isReadOnlyObserver, useGame } from '../store';
@@ -30,28 +31,35 @@ import { DiplomacySection, TradeSection } from './EmpireSections';
 import { useDecisions } from './useDecisions';
 
 /** What a section's count is worked out from. */
-interface Told { view: PlayerView; orders: Order[]; decisions: ReturnType<typeof useDecisions>; alarms: ReturnType<typeof useCityAlarms> }
+interface Told { view: PlayerView; orders: Order[]; decisions: ReturnType<typeof useDecisions>; alarms: ReturnType<typeof useCityAlarms>; watching: boolean }
 /** `count`: how many of the section's rows need the player. */
 const SECTIONS: { name: SectionName; Body: (props: { view: PlayerView }) => ReactNode; count?: (told: Told) => number }[] = [
   { name: 'Overview', Body: Overview },
-  { name: 'Cities', Body: EmpireCities, count: (t) => needyCities(t.view, t.orders, t.decisions, t.alarms) },
+  { name: 'Cities', Body: EmpireCities, count: (t) => needyCities(t.view, t.orders, t.decisions, t.alarms, t.watching) },
   { name: 'Trade', Body: TradeSection },
-  { name: 'Diplomacy', Body: DiplomacySection, count: (t) => t.decisions.filter((d) => d.kind === 'diplomacy').length },
+  { name: 'Diplomacy', Body: DiplomacySection, count: (t) => (t.watching || t.view.finished ? 0 : t.decisions.filter((d) => d.kind === 'diplomacy').length) },
 ];
 const NO_ORDERS: Order[] = [], NO_ERRORS: OrderError[] = [];
 
 export function EmpirePanel({ view }: { view: PlayerView }) {
   const section = useEmpirePanel((s) => s.section), body = useRef<HTMLDivElement>(null);
-  const { name: open, Body } = SECTIONS.find((x) => x.name === section) ?? SECTIONS[0]!;
-  useLayoutEffect(() => { body.current?.scrollTo?.(0, 0); }, [open]);
   const orders = useGame((s) => s.orders[s.seat]) ?? NO_ORDERS, decisions = useDecisions(view), alarms = useCityAlarms();
-  const counts = useMemo(() => SECTIONS.map((x) => x.count?.({ view, orders, decisions, alarms }) ?? 0), [view, orders, decisions, alarms]);
+  const errors = useGame((s) => s.errors[s.seat]) ?? NO_ERRORS, god = useGame(isGodView);
+  const observing = useGame((s) => s.observer.active), watching = useGame(isReadOnlyObserver);
+  // Nobody's cities, trade or treaties are open to someone who sees the whole map, as in the top bar.
+  const sections = god ? SECTIONS.filter((x) => x.name === 'Overview') : SECTIONS, { name: open, Body } = sections.find((x) => x.name === section) ?? sections[0]!;
+  useLayoutEffect(() => { body.current?.scrollTo?.(0, 0); }, [open]);
+  const counts = useMemo(() => {
+    const told = { view, orders: acceptedOrders(orders, errors), decisions, alarms, watching };
+    return new Map(SECTIONS.map((x) => [x.name, x.count?.(told) ?? 0]));
+  }, [view, orders, errors, decisions, alarms, watching]);
   return <>
     <nav className="ep-nav" aria-label="Sections">
-      {SECTIONS.map(({ name }, i) => <button key={name} type="button" data-section={name} aria-current={name === open ? 'page' : undefined} onClick={() => openSection(name)}>{name}{counts[i]! > 0 && <b className="ep-count" aria-label={`${counts[i]} ${counts[i] === 1 ? 'needs' : 'need'} you`}>{counts[i]}</b>}</button>)}
+      {sections.map(({ name }) => { const n = counts.get(name)!; return <button key={name} type="button" data-section={name} aria-current={name === open ? 'page' : undefined} onClick={() => openSection(name)}>{name}{n > 0 && <b className="ep-count" aria-label={`${n} ${n === 1 ? 'needs' : 'need'} you`}>{n}</b>}</button>; })}
     </nav>
     <div ref={body} className="ep-body"><Body view={view} /></div>
-    <LastTurnButton className="ep-report" />
+    {/* Someone who only watches has it in the turn button's place (`ui/SeatBar.tsx`). */}
+    {!observing && <LastTurnButton className="ep-report" />}
   </>;
 }
 

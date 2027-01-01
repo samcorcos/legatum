@@ -7,8 +7,14 @@ import type { CityAlarm } from '../siege';
 import { useGame } from '../store';
 import { FixtureClient } from '../test/fixtureEngine';
 import type { Order, PlayerView } from '../types';
-import { useEmpire } from './empire';
+import { answerForge } from '../governorAnswer';
+import * as missions from '../missions/model';
+import { pendingDecisions } from '../turnFlow';
+import { CitiesButton } from '../ui/CitiesOverview';
+import { panelWidth, shareShown, useEmpire } from './empire';
 import { EmpireCities } from './EmpireCities';
+import { EmpirePanel } from './EmpirePanel';
+import { EmpireView } from './EmpireView';
 import { inCities, showCities, toggleCities, useEmpirePanel } from './empirePanelShown';
 
 let root: Root, host: HTMLDivElement, view: PlayerView;
@@ -51,9 +57,9 @@ it('lists cities that build nothing or lack a material first, whatever the order
   draw();
   expect(ids()).toHaveLength(25);
   expect(ids().slice(0, 2).sort((a, b) => a - b)).toEqual([idle!.id, waits!.id]);
-  expect(row(idle!.id).textContent).toContain('Nothing');
+  expect(row(idle!.id).textContent).toContain('Choose a build');
   expect(row(waits!.id).textContent).toContain('8 Niter short');
-  expect(host.querySelectorAll('.needs')).toHaveLength(needyCities(view, [], []));
+  expect(host.querySelectorAll('.needs')).toHaveLength(needyCities(view, [], pendingDecisions(view, [])));
   act(() => button('City').click());
   expect(new Set(ids().slice(0, 2))).toEqual(new Set([idle!.id, waits!.id]));
   const rest = ids().slice(2).map((id) => view.cities.find((c) => c.id === id)!.name);
@@ -64,10 +70,10 @@ it('puts a city an enemy can take before those that build nothing, with its own 
   const [, idle, taken, calm] = mine(), d = (c: typeof idle) => c!;
   Object.assign(d(idle).detail!, { producing: null, production_queue: [] });
   const alarm = (cityId: number, level: string) => ({ kind: 'attack', cityId, forecast: { level, text: 'May fall in about 4 turns' } }) as unknown as CityAlarm;
-  const groups = sectionGroups(view, [], [], [alarm(taken!.id, 'holding'), alarm(calm!.id, 'quiet')], { key: 'name', dir: 'asc' });
-  expect(groups[0]!.rows.map((r) => [r.id, r.need!.text])).toEqual([[taken!.id, 'Under attack'], [idle!.id, 'Nothing']]);
+  const asked = pendingDecisions(view, []), groups = sectionGroups(view, [], asked, [alarm(taken!.id, 'holding'), alarm(calm!.id, 'quiet')], { key: 'name', dir: 'asc' });
+  expect(groups[0]!.rows.map((r) => [r.id, r.need!.text])).toEqual([[taken!.id, 'Under attack'], [idle!.id, 'Choose a build']]);
   // The most endangered city leads, whatever the table is sorted by.
-  for (const two of [[taken!, calm!], [calm!, taken!]]) expect(sectionGroups(view, [], [], two.map((c) => alarm(c.id, 'holding')), { key: 'name', dir: 'asc' })[0]!.rows.map((r) => r.id)).toEqual([...two.map((c) => c.id), idle!.id]);
+  for (const two of [[taken!, calm!], [calm!, taken!]]) expect(sectionGroups(view, [], asked, two.map((c) => alarm(c.id, 'holding')), { key: 'name', dir: 'asc' })[0]!.rows.map((r) => r.id)).toEqual([...two.map((c) => c.id), idle!.id]);
 });
 
 it('keeps a governor’s question about a Forge in the top group until it is answered', () => {
@@ -89,12 +95,153 @@ it('opens the city’s own panel beside the map, and keeps the list', () => {
   expect(row(id).className).toContain('open');
 });
 
+it('opens the city from any cell of its row, those with an explanation too, and the name says what it needs', () => {
+  const city = mine()[4]!, forge = { kind: 'Building', building: 'Forge' } as const;
+  Object.assign(city.detail!, { asks_forge: true, options: [{ ...city.detail!.options[0]!, item: forge, resource_blocker: null }] });
+  view.provinces = { hand_run: [], provinces: [{ id: 3, name: 'Bihar', focus: 'Food', cities: [city.id] }], next_name: null, replacements: [], offer: false } as PlayerView['provinces'];
+  city.detail!.province = 3;
+  act(() => useEmpirePanel.setState({ wide: true }));
+  draw();
+  for (const cell of ['build', 'population', 'defence']) {
+    act(() => useGame.setState({ selection: null }));
+    act(() => row(city.id).querySelector<HTMLElement>(`.ec-${cell} .tip-trigger`)!.click());
+    expect(useGame.getState().selection, cell).toEqual({ kind: 'city', id: city.id });
+  }
+  expect(row(city.id).querySelector('button')!.getAttribute('aria-label')).toBe(`Open ${city.name}. The governor asks to build a Forge.`);
+  expect(row(city.id).querySelectorAll('[tabindex="0"]')).toHaveLength(0);
+});
+
+it('asks someone who only watches for nothing', () => {
+  Object.assign(mine()[1]!.detail!, { producing: null, production_queue: [] });
+  const observer = useGame.getState().observer;
+  act(() => useGame.setState({ observer: { ...observer, active: true, perspective: view.me } }));
+  draw();
+  expect([ids().length, host.querySelectorAll('.needs').length]).toEqual([25, 0]);
+  const tabs = () => { act(() => root.render(<EmpirePanel view={view} />)); return [...host.querySelectorAll('.ep-nav button')].map((b) => b.textContent); };
+  act(() => useEmpirePanel.setState({ section: 'Cities' }));
+  expect([tabs(), host.querySelectorAll('.last-turn').length]).toEqual([['Overview', 'Cities', 'Trade', 'Diplomacy'], 0]);
+  // God view is nobody's, as in the top bar.
+  act(() => useGame.setState({ observer: { ...observer, active: true, perspective: 'god' } }));
+  expect([tabs(), ids()]).toEqual([['Overview'], []]);
+  // Nor does a finished game, or a player who is out.
+  act(() => useGame.setState({ observer }));
+  view = { ...view, finished: true } as PlayerView;
+  expect(tabs()).toEqual(['Overview', 'Cities', 'Trade', 'Diplomacy']);
+  view = { ...view, cities: [] };
+  tabs();
+  expect(host.querySelector('.ec-none')!.textContent).toBe('No cities.');
+});
+
+it('marks the cities the turn button asks for, once this turn’s orders apply', () => {
+  const [plain, emptied, cleared, joins, held, resists, razed, mission, refused] = mine(), granary = plain!.detail!.options[0]!;
+  const musket = { ...structuredClone(granary), item: { kind: 'Unit', unit: 'Musketman' } as const, resource_blocker: 'Needs 20 Niter: you have 12.' };
+  const queue = (c: typeof plain, item: typeof granary.item | null) => Object.assign(c!.detail!, { producing: null, production_queue: item ? [item] : [], options: [structuredClone(granary), musket] });
+  queue(emptied, granary.item);
+  for (const c of [cleared, joins, held, resists]) queue(c, musket.item);
+  for (const c of [razed, mission]) queue(c, null);
+  queue(refused, null);
+  held!.occupation_lock = 1;
+  resists!.detail!.resistance = 3;
+  Object.assign(razed!, { population: 1, is_capital: false, razing: true });
+  view.provinces = { hand_run: mine().map((c) => c.id), provinces: [], next_name: null, replacements: [], offer: false } as PlayerView['provinces'];
+  const none = (c: typeof plain): Order => ({ type: 'SetProductionQueue', city: c!.id, queue: [] });
+  const orders = [none(emptied), none(cleared), { type: 'JoinProvince', city: joins!.id }, { type: 'SetProduction', city: refused!.id, item: granary.item }] as Order[];
+  const errors = [{ index: 3, message: 'Hamburg cannot start Granary: Needs 10 Niter: you have 4.' }];
+  act(() => useGame.setState({ views: [view], orders: [orders], errors: [errors] }));
+  draw();
+  const asked = pendingDecisions(view, orders, errors).filter((d) => d.kind === 'city').map((d) => 'id' in d && d.id);
+  const marked = [...host.querySelectorAll<HTMLElement>('.needs')].map((r) => Number(r.dataset.city));
+  expect(new Set(marked)).toEqual(new Set(asked));
+  expect(marked).toEqual(expect.arrayContaining([emptied!.id, cleared!.id, refused!.id]));
+  // A city in resistance asks for a build on the turn button too.
+  expect(marked).toContain(resists!.id);
+  for (const c of [joins, held, razed]) expect(marked).not.toContain(c!.id);
+  for (const c of [emptied, cleared]) expect(row(c!.id).querySelector('.ec-build')!.textContent).toBe('Choose a build');
+  expect(row(joins!.id).textContent).toContain('Joins a province');
+  expect(row(refused!.id).textContent).toContain('Can’t build');
+});
+
+it('leaves a city alone that its mission gives work', () => {
+  const city = mine()[3]!, next = city.detail!.options[0]!.item;
+  Object.assign(city.detail!, { producing: null, production_queue: [] });
+  const work = vi.spyOn(missions, 'missionWork').mockImplementation((_, id) => (id === city.id ? { name: 'Nine Ways', next } : null));
+  draw();
+  expect(host.querySelectorAll('.needs')).toHaveLength(0);
+  expect(row(city.id).querySelector('small')?.textContent).toBe('next');
+  work.mockRestore();
+});
+
+it('stays in the list after a governor’s question is answered, though a unit waits', () => {
+  const [, city, idle] = mine(), forge = { kind: 'Building', building: 'Forge' } as const, option = city!.detail!.options[0]!;
+  Object.assign(city!.detail!, { province: 3, asks_forge: true, options: [{ ...option, item: forge, resource_blocker: null }] });
+  Object.assign(idle!.detail!, { producing: null, production_queue: [] });
+  view.turn = 5;
+  view.provinces = { hand_run: [], provinces: [{ id: 3, name: 'Bihar', focus: 'Food', cities: [city!.id] }], next_name: null, replacements: [], offer: false } as PlayerView['provinces'];
+  act(() => useGame.setState({ views: [view], selection: { kind: 'city', id: city!.id } }));
+  useEmpire.setState({ empire: true });
+  useEmpirePanel.setState({ section: 'Cities' });
+  expect(pendingDecisions(view, [])[0]!.kind).toBe('unit');
+  act(() => answerForge(city!, false));
+  expect(useGame.getState().selection).toEqual({ kind: 'city', id: idle!.id });
+  // With no city left to choose for, neither a unit nor the research that waits takes the player away.
+  act(() => useGame.setState({ orders: [[]], errors: [[]], selection: { kind: 'city', id: city!.id } }));
+  Object.assign(idle!.detail!, { producing: { ...spearman } });
+  act(() => answerForge(city!, false));
+  expect([useGame.getState().selection, useGame.getState().techOpen]).toEqual([null, false]);
+});
+
+it('goes back to the narrow panel in a window that became too narrow for both', () => {
+  act(() => useEmpirePanel.setState({ wide: true }));
+  draw();
+  const width = window.innerWidth, columns = () => host.querySelectorAll('thead th').length;
+  const resize = (w: number) => act(() => { Object.assign(window, { innerWidth: w }); window.dispatchEvent(new Event('resize')); });
+  resize(1300);
+  act(() => useGame.setState({ selection: { kind: 'city', id: mine()[0]!.id } }));
+  expect(columns()).toBe(8);
+  resize(1270);
+  expect(columns()).toBe(5);
+  resize(width);
+});
+
+it('puts the map buttons back on the close map, and the panel back for another game', () => {
+  useEmpire.setState({ ready: true });
+  act(() => root.render(<div className="game"><EmpireView /></div>));
+  const game = host.querySelector<HTMLElement>('.game')!, at = (name: string) => game.style.getPropertyValue(name);
+  Object.assign(window, { matchMedia: () => ({ matches: true, addEventListener() {}, removeEventListener() {} }) });
+  act(() => shareShown(1));
+  act(() => useEmpirePanel.setState({ section: 'Cities', wide: true }));
+  act(() => window.dispatchEvent(new Event('resize')));
+  expect([panelWidth(), at('--ep-beside')]).toEqual([560, '560px']);
+  act(() => shareShown(0));
+  expect(at('--ep-beside')).toBe('352px');
+  act(() => shareShown(1));
+  act(() => useGame.setState({ client: new FixtureClient() }));
+  expect([panelWidth(), at('--ep-beside'), at('--ep-w'), useEmpirePanel.getState().section]).toEqual([352, '352px', '352px', 'Overview']);
+  act(() => shareShown(0));
+  useEmpire.setState({ ready: false });
+});
+
+it('says how long the Royal Tomb stops every city', () => {
+  view.actions = { ...view.actions, tomb: { working: true, turns: 6, target: 15 } } as unknown as PlayerView['actions'];
+  draw();
+  expect(host.querySelector('[data-testid="empire-tomb"]')?.textContent).toMatch(/^Royal Tomb · 6 of 15 turns: no city builds/);
+});
+
+it('names the top bar’s button after what it opens', () => {
+  act(() => root.render(<CitiesButton />));
+  const b = () => host.querySelector('button')!;
+  expect([b().title, b().getAttribute('aria-haspopup')]).toEqual(['Every city of yours, plus your army and upgrades (C)', 'dialog']);
+  act(() => useEmpire.setState({ empire: true }));
+  expect([b().title, b().getAttribute('aria-haspopup'), b().getAttribute('aria-expanded')]).toEqual(['Every city of yours (C)', null, 'false']);
+  act(() => b().click());
+  expect(b().getAttribute('aria-expanded')).toBe('true');
+});
+
 it('groups a province’s cities, sets what it puts first, and marks a city on the move', () => {
   const [a, b, c] = mine(), rest = mine().slice(3).map((x) => x.id);
   for (const x of mine().slice(2)) x.detail!.province = 3;
   view.provinces = { hand_run: [a!.id, b!.id], provinces: [{ id: 3, name: 'Bihar', focus: 'Food', cities: [c!.id, ...rest] }], next_name: null, replacements: [], offer: false, free_choice: true } as PlayerView['provinces'];
-  Object.assign(c!.detail!, { producing: null, production_queue: [c!.detail!.options[0]!.item] });
-  c!.detail!.options[0]!.resource_blocker = 'Needs 20 Niter: you have 12.';
+  Object.assign(c!.detail!, { asks_forge: true, options: [{ ...c!.detail!.options[0]!, item: { kind: 'Building', building: 'Forge' }, resource_blocker: null }] });
   draw();
   // It stands first, and says which province it is in.
   expect(ids()[0]).toBe(c!.id);
@@ -103,7 +250,7 @@ it('groups a province’s cities, sets what it puts first, and marks a city on t
   act(() => button('Food first').click());
   act(() => button('Gold').click());
   expect(useGame.getState().orders[0]).toEqual([{ type: 'SetProvinceFocus', province: 3, focus: 'Gold' }]);
-  act(() => useGame.setState({ orders: [[{ type: 'JoinProvince', city: a!.id }, { type: 'RunByHand', city: rest[0]! }] as Order[]] }));
+  act(() => useGame.setState({ errors: [[]], orders: [[{ type: 'JoinProvince', city: a!.id }, { type: 'RunByHand', city: rest[0]! }] as Order[]] }));
   expect(row(a!.id).textContent).toContain('Joins a province');
   expect(row(rest[0]!).textContent).toContain('Yours next turn');
 });

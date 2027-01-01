@@ -3,8 +3,8 @@
 .ed > section, .ed > .market-form, .ed > .ed-goods { margin-top: 12px; }
 .ed > details { margin-top: 6px; }
 .ed > details + details { margin-top: 0; }
-/* While the turn button is the filled one, nothing in these sections is. */
-.game:has(.turn-action-dock .cta:is(.todo, .ready):not(.stepped, .cta-call, :disabled)) .ed .btn.primary { color: var(--btn-ink); background: var(--btn-bg); border-color: var(--btn-border); box-shadow: none; clip-path: none; filter: none; }
+/* While the turn button or the selected unit's card has the filled button, nothing in these sections does. */
+.game:is(:has(.unit-panel .act.primary:not(:disabled)), :has(.turn-action-dock .cta:is(.todo, .ready):not(.stepped, .cta-call, :disabled))) .ed .btn.primary { color: var(--btn-ink); background: var(--btn-bg); border-color: var(--btn-border); box-shadow: none; clip-path: none; filter: none; }
 .ed > :first-child { margin-top: 0; }
 .ed h4, .diplomacy-panel.ed h4 { margin: 0 0 6px; font: 700 14px/1.25 var(--display); }
 .ed .good { color: var(--good); }

@@ -1,8 +1,9 @@
 // The Cities section of the Empire view (`map/EmpireCities.tsx`): the rows of the Cities window, with those that need a choice first.
 import { cityGroups, cityRows, sortRows, type CityGroup, type CityRow, type CitySort, type CitySortKey } from './citiesOverview';
 import { itemName } from './data';
-import { tombOnAfterOrders } from './goalCities';
 import { forgeAsks } from './governorAsk';
+import { missionWork } from './missions/model';
+import { productionQueue } from './orders';
 import { FORGE } from './provinces';
 import { shortAmount, shortKind } from './stockpile';
 import type { CityAlarm } from './siege';
@@ -13,46 +14,53 @@ import { cityProductionWarning, queueHeadBlock } from './ui/forecastWarnings';
 /** What a city needs from the player, in a word or two, and the whole reason when there is more to say. */
 export interface CityNeed { text: string; why?: string; /** An enemy may take it: before every other need. */ siege?: boolean }
 
-/** The queue’s first build in a city with nothing under way. */
-const nextUp = (view: PlayerView, row: CityRow) => (!row.build || row.build.state === 'waiting' ? view.cities.find((c) => c.id === row.id)?.detail?.production_queue?.[0] : undefined);
+/** What an empty city starts by itself when the turn ends, once `orders` apply: the queue's first build, or its mission's. */
+const nextUp = (view: PlayerView, row: CityRow, orders: Order[]): ProductionItem | undefined => {
+  if (row.build && row.build.state !== 'waiting') return undefined;
+  const d = view.cities.find((c) => c.id === row.id)!.detail!;
+  return productionQueue(orders, row.id, d.producing, d.production_queue)[0] ?? missionWork(view, row.id, orders)?.next;
+};
 
-/** Null for a city that looks after itself. `waiting`: its decision in the turn's queue, if it has one. */
+/** Null for a city that looks after itself. `waiting`: its own decision in the turn's queue (`pendingDecisions`), which alone says whether it needs
+ *  a choice: this only puts it in a word or two. A city in danger is marked too, for as long as it lasts. */
 export function cityNeed(view: PlayerView, orders: Order[], row: CityRow, waiting: PendingDecision | undefined, asks: boolean, alarm?: CityAlarm): CityNeed | null {
-  if (alarm && (alarm.kind === 'approach' || alarm.forecast.level !== 'quiet')) return { text: alarm.kind === 'approach' ? 'Army closing' : 'Under attack', why: alarm.forecast.text, siege: true };
+  if (alarm && (alarm.kind === 'approach' || alarm.forecast.level !== 'quiet')) return { text: alarm.kind === 'approach' ? 'Army near' : 'Under attack', why: alarm.forecast.text, siege: true };
   const city = view.cities.find((c) => c.id === row.id)!, faction = view.players.find((p) => p.id === view.me)?.faction;
-  const why = cityProductionWarning(city, orders, faction, view) ?? undefined;
   // A governor's question stands until it is answered, though it holds the turn only once.
   if (asks) return { text: `${itemName(FORGE, faction)}?`, why: `The governor asks to build a ${itemName(FORGE, faction)}.` };
-  if (waiting?.kind === 'city' && waiting.refused) return { text: 'Can’t build', why: waiting.refused };
-  const head = nextUp(view, row), block = head && queueHeadBlock(city.detail!, head);
+  if (waiting?.kind !== 'city') return null;
+  if (waiting.refused) return { text: 'Can’t build', why: waiting.refused };
+  const head = nextUp(view, row, orders), block = head && queueHeadBlock(city.detail!, head);
+  const why = cityProductionWarning(city, orders, faction, view) ?? undefined;
+  if (!head) return { text: 'Choose a build', why };
   if (block?.kind === 'resource') { const kind = shortKind(block.why); return { text: kind ? `${shortAmount(block.why)} ${kind} short` : 'Waiting', why }; }
-  if (block) return { text: block.kind === 'room' ? 'No room' : 'Can’t build', why };
-  return row.idle && !head ? { text: 'Nothing', why } : null;
+  return { text: block?.kind === 'room' ? 'No room' : 'Can’t build', why: why ?? waiting.label };
 }
 
 export interface NeedyRow extends CityRow { need: CityNeed | null; /** What it starts by itself when the turn ends. */ next?: string; /** Its province, where the row stands outside it. */ of?: string }
 export interface SectionGroup extends Omit<CityGroup, 'rows'> { rows: NeedyRow[]; /** Every city of it, those listed first too. */ size: number }
 
 type Waiting = readonly PendingDecision[];
-/** What each city needs, for those that need something. While Egypt works on the Royal Tomb no city builds, so none needs a build. */
-const needsOf = (view: PlayerView, orders: Order[], rows: CityRow[], decisions: Waiting, alarms: readonly CityAlarm[]) => {
-  const tomb = tombOnAfterOrders(view, orders), asking = new Set(forgeAsks(view, orders).map((a) => a.city.id));
+/** What each city needs, for those that need something: nothing once the game is over, or for someone who only watches (`watching`). */
+const needsOf = (view: PlayerView, orders: Order[], rows: CityRow[], decisions: Waiting, alarms: readonly CityAlarm[], watching: boolean) => {
+  if (watching || view.finished) return new Map<number, CityNeed>();
+  const asking = new Set(forgeAsks(view, orders).map((a) => a.city.id));
   return new Map(rows.flatMap((r) => {
     const n = cityNeed(view, orders, r, decisions.find((d) => d.kind === 'city' && d.id === r.id), asking.has(r.id), alarms.find((a) => a.cityId === r.id));
-    return n && (n.siege || !tomb) ? [[r.id, n] as const] : [];
+    return n ? [[r.id, n] as const] : [];
   }));
 };
-/** How many rows of the section are marked. */
-export const needyCities = (view: PlayerView, orders: Order[], decisions: Waiting, alarms: readonly CityAlarm[] = []): number => needsOf(view, orders, cityRows(view, orders), decisions, alarms).size;
+/** How many rows of the section are marked. `orders` here and below: those the game accepted. */
+export const needyCities = (view: PlayerView, orders: Order[], decisions: Waiting, alarms: readonly CityAlarm[] = [], watching = false): number => needsOf(view, orders, cityRows(view, orders), decisions, alarms, watching).size;
 
 /** The cities that need a choice, then the Cities window's own groups without them, each in the order the player sorts by. */
-export function sectionGroups(view: PlayerView, orders: Order[], decisions: Waiting, alarms: readonly CityAlarm[], sort: CitySort): SectionGroup[] {
-  const rows = sortRows(cityRows(view, orders), sort), needs = needsOf(view, orders, rows, decisions, alarms);
+export function sectionGroups(view: PlayerView, orders: Order[], decisions: Waiting, alarms: readonly CityAlarm[], sort: CitySort, watching = false): SectionGroup[] {
+  const rows = sortRows(cityRows(view, orders), sort), needs = needsOf(view, orders, rows, decisions, alarms, watching);
   const groups = cityGroups(view, rows), faction = view.players.find((p) => p.id === view.me)?.faction;
   // The city in most danger first, as on the turn button.
   const danger = (r: { id: number; need: CityNeed }) => (r.need.siege ? alarms.findIndex((a) => a.cityId === r.id) : alarms.length);
   const first = rows.filter((r) => needs.has(r.id)).map((r) => ({ ...r, need: needs.get(r.id)!, of: groups.find((g) => g.province && g.rows.some((x) => x.id === r.id))?.title ?? undefined })).sort((a, b) => danger(a) - danger(b));
-  const rest = groups.map((g) => ({ ...g, size: g.rows.length, rows: g.rows.filter((r) => !needs.has(r.id)).map((r) => { const item = nextUp(view, r); return { ...r, need: null, next: item && shortBuild(item, itemName(item, faction)) }; }) }));
+  const rest = groups.map((g) => ({ ...g, size: g.rows.length, rows: g.rows.filter((r) => !needs.has(r.id)).map((r) => { const item = nextUp(view, r, orders), starts = item && !queueHeadBlock(view.cities.find((c) => c.id === r.id)!.detail!, item); return { ...r, need: null, next: starts ? shortBuild(item, itemName(item, faction)) : undefined }; }) }));
   // A province stays listed even when all of its cities stand first: its focus is set there.
   return [...(first.length ? [{ key: 'first', title: null, province: null, size: first.length, rows: first }] : []), ...rest.filter((g) => g.rows.length || g.province)];
 }

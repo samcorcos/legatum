@@ -90,7 +90,7 @@ function Goods({ view, orders, errors, readOnly, kinds, back }: Turn & { kinds: 
       {kinds.filter((k) => !k.blocked).map(({ kind }) => {
         const row = view.market?.find((m) => m.kind === kind);
         const m = view.stockpiles?.some((s) => s.kind === kind) ? materialRow(view, orders, errors, kind) : { next: 0 };
-        const lacks = shortFor(view, orders, errors, kind), order = handOrder(orders, kind), above = row ? sellAbove(row, orders) : null, offer = best.get(kind);
+        const lacks = readOnly ? [] : shortFor(view, orders, errors, kind), order = handOrder(orders, kind), above = row ? sellAbove(row, orders) : null, offer = best.get(kind);
         const notes = [
           ...lacks.slice(0, 1).map((l) => ({ text: `${l.what.split(':')[0]} needs ${l.short} more`, tone: 'bad' })),
           ...(order ? [{ text: order.type === 'MarketBuy' ? `Buying ${order.amount}` : `Selling ${order.amount}`, tone: '' }] : []),
@@ -194,7 +194,7 @@ function Good({ view, orders, errors, readOnly, good, side: side0, amount: amoun
   const food = good === 'Food', row = food || !hasMarket(view) ? undefined : view.market!.find((m) => m.kind === good);
   const [now, setNow] = useState<{ side: Side; amount: number }>({ side: side0 ?? 'buy', amount: amount0 ?? tradeStep(good) });
   const m = !food && view.stockpiles?.some((s) => s.kind === good) ? materialRow(view, orders, errors, good) : null;
-  const lacks = food ? [] : shortFor(view, orders, errors, good), trades = !readOnly && tradesFood(view);
+  const lacks = food || readOnly ? [] : shortFor(view, orders, errors, good), trades = !readOnly && tradesFood(view);
   const deal = { view, orders, errors, good, side: now.side, amount: now.amount };
   // With no market to beat, the list below already has the best first.
   const lump = useEmpirePrices(deal, 'lump', trades && !!row), best = trades && row ? bestRow(lump, deal) : null;
