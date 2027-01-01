@@ -7,6 +7,7 @@
 // in the system browser, and a page that cannot navigate away, open windows or reach Node.
 const path = require('node:path');
 const { app, BrowserWindow, Menu, protocol, session, shell } = require('electron');
+const { tryVulkan } = require('./graphics.cjs');
 const { serve, safeExternalUrl, isAppUrl, isAllowedPermissionOrigin } = require('./serve.cjs');
 
 const SCHEME = 'legatum';
@@ -68,6 +69,7 @@ function macMenu() {
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
+  const watchStart = tryVulkan(app);
   app.on('second-instance', () => {
     const [win] = BrowserWindow.getAllWindows();
     if (win) { if (win.isMinimized()) win.restore(); win.focus(); }
@@ -86,7 +88,7 @@ if (!app.requestSingleInstanceLock()) {
       return PERMISSIONS.has(permission) && isAllowedPermissionOrigin(requestingOrigin, wc?.getURL?.(), ORIGIN);
     });
     Menu.setApplicationMenu(process.platform === 'darwin' ? macMenu() : null);
-    createWindow();
+    watchStart(createWindow());
     app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
   });
   app.on('window-all-closed', () => app.quit());
