@@ -158,7 +158,7 @@ export function CoalitionStrip({ view, rival, onDetails }: { view: PlayerView; r
         {declareLabel}
       </button>}
       {offers && <AllianceOffers view={view} offers={rival.offers} />}
-      {folds && <button type="button" className="link rv-coalition-given" onClick={() => cancelWar(rival.team)}>Cancel War</button>}
+      {folds && <button type="button" className="link tall rv-coalition-given" onClick={() => cancelWar(rival.team)}>Cancel War</button>}
       {onDetails && <button ref={details} type="button" className="link rv-coalition-details" data-testid="coalition-details" onClick={onDetails}>{folds ? `See all ${given} orders` : offers ? 'Details and offers' : 'Full details'}</button>}
     </div>}
   </div>;

@@ -12,6 +12,6 @@ export function QueuedDiplomacyLine({ name, children, onCancel, action = 'Cancel
   return <p className="diplomacy-queued" data-testid={testId}>
     {lapses ? <Icon name="ui-alert" size={13} className="ui-mark" /> : <Icon name="ui-check" size={13} className="diplomacy-queued-check" fallback="✓" />}{' '}
     <strong>{name}:</strong> {children}{' '}
-    <button ref={cancel} className="link" onClick={onCancel}>{action}</button>
+    <button ref={cancel} className={action === 'Cancel' ? 'link' : 'link tall'} onClick={onCancel}>{action}</button>
   </p>;
 }

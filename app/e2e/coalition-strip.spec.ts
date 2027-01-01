@@ -81,6 +81,12 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     await page.getByTestId('leader-ribbon-toggle').first().click();
     await expect(page.locator('.lr-coalition-card').getByTestId('coalition-queued-war')).toBeVisible();
     await expect(page.locator('.lr-coalition-card').getByTestId('coalition-queued-war').getByRole('button', { name: 'Cancel War', exact: true })).toBeInViewport({ ratio: 1 });
+    // You can click it over at least 24 px of height, though it is one line of text.
+    const cancel = page.locator('.lr-coalition-card').getByTestId('coalition-queued-war').getByRole('button');
+    expect(await cancel.evaluate((el) => {
+      const r = el.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+      return [-12, 0, 11.9].every((dy) => document.elementFromPoint(x, y + dy) === el);
+    })).toBe(true);
     await expect(page.getByTestId('war-queued')).toHaveCount(0);
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/${size.width}x${size.height}-04-one-cancel.png` });
   });
