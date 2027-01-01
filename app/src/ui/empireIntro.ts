@@ -33,10 +33,10 @@ export function markIntroduced(key: string | null) {
 export const cantWait = (d: PendingDecision): boolean => d.kind === 'diplomacy' || d.kind === 'siege' || !!d.issue;
 
 export const empireIntro = (touch: boolean): Suggestion => ({
-  id: EMPIRE_INTRO, title: 'The Empire view is open', current: 0, steps: [], next: [],
-  why: `It shows all the land you know on a flat map. Manage your ${joinWords(managed())} beside it.`,
-  detail: `Zoom all the way out to open it, or ${touch ? 'tap' : 'click'} Empire. Zoom in or ${touch ? 'tap' : 'click'} Tactical to come back.`,
-  show: { label: 'Open the Empire view', go: () => goTo(true) },
+  id: EMPIRE_INTRO, title: 'You can now use the Empire view', current: 0, steps: [], next: [],
+  why: `It shows all the land you have explored on a flat map. Manage your ${joinWords(managed())} in the panel beside it.`,
+  detail: `Zoom all the way out to go there, or ${touch ? 'tap' : 'click'} Empire. Zoom in or ${touch ? 'tap' : 'click'} Tactical to come back.`,
+  show: { label: 'Go to the Empire view', go: () => goTo(true) },
 });
 
 /** Whether the view has opened for a player who has not been shown it yet. Its button glows until then. */

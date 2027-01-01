@@ -4,7 +4,8 @@ import { useEffect, useState } from 'react';
 export interface Box { left: number; top: number; width: number; height: number }
 /** `rest`: small, nothing to say. `speak`: large, a bubble beside him. `talk`: a conversation beside him. `audience`: forward, for a big moment. */
 export type Stage = 'rest' | 'speak' | 'talk' | 'audience';
-export interface StageLayout { figure: Box | null; panel: { left: number; width: number; bottom: number; maxHeight: number } }
+/** `overMap`: his words stand over the small map. */
+export interface StageLayout { figure: Box | null; panel: { left: number; width: number; bottom: number; maxHeight: number }; overMap?: boolean }
 interface Screen {
   /** Up to the Empire view's panel while it is open. */
   width: number; height: number;
@@ -50,7 +51,7 @@ export function stageLayout(stage: Stage, s: Screen): StageLayout {
     const left = Math.round(Math.max(from, from + (s.dock.left - 14 - from - width) / 2));
     const w = Math.min(grow(212, 260), Math.round(width * 0.36));
     const height = Math.min(Math.round(w * 1.48), bottom - TOP);
-    return { figure: { left: left + 10, top: bottom - height, width: w, height }, panel: { left, width, bottom, maxHeight: Math.min(grow(330, 420), bottom - TOP) } };
+    return { figure: { left: left + 10, top: bottom - height, width: w, height }, panel: { left, width, bottom, maxHeight: Math.min(grow(330, 420), bottom - TOP) }, overMap: left < s.map };
   }
   /** Standing on the dock with his left side at `left`: as tall as the panels above allow. */
   const stand = (left: number, width: number, wanted: number, least: number): Box | null => {

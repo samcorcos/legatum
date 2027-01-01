@@ -167,3 +167,5 @@
   .ep-body .ms-side > :is(header, .ms-side-row:not(.wonder)) { display: none; }
   .ep-body .ms-side > :is(.ms-side-ready, .ms-side-row) { margin: 0; padding: 3px 0; border: 0; border-bottom: 1px solid var(--rule); border-radius: 0; }
 }
+/* The introduction stands over the small map in a small window: no part of it looks out from under him. */
+body:has(.command-bar.over-map) .minimap { visibility: hidden; }

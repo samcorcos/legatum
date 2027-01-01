@@ -18,7 +18,7 @@ import { framing } from './ask/advice';
 import { useSettingRows } from './commandSettings';
 import { useModalDialog } from './useModalDialog';
 import { askClaude, canAskClaude, choiceNow, keep, MAX_QUESTION, unnamed, UNSAVED, useAskClaude, withoutNames, type Said } from './ask/askClaude';
-import { conversationClosed } from './empireIntro';
+import { conversationClosed, useIntroducing } from './empireIntro';
 import { ASK_EVENT, chatOf, NO_CHAT, show, turnOf, useAsk, useChat, type AskRequest, type Chat } from './ask/askState';
 import { isQuestion, matchQuestions, QUESTIONS, suggested, type Answer, type AskContext } from './ask/questions';
 import { useEmpire } from '../map/empire';
@@ -125,7 +125,7 @@ function BesideFrame({ close, input, stage, children }: FrameProps & { stage: 't
       if (stage === 'talk') back(20);
     };
   }, []);
-  const placed = !!layout;
+  const placed = !!layout, introducing = useIntroducing();
   // He steps forward by himself for a big moment, so he leaves the keys to the game, and brings what it is about into view.
   useEffect(() => {
     if (!placed) return;
@@ -150,7 +150,7 @@ function BesideFrame({ close, input, stage, children }: FrameProps & { stage: 't
   }, []);
   const panel = layout?.panel;
   return createPortal(<>
-    <section ref={frame} role="dialog" aria-label="Your advisor" className={`command-bar beside ${stage}`} data-testid="advisor-talk" onKeyDown={(e) => e.stopPropagation()}
+    <section ref={frame} role="dialog" aria-label="Your advisor" className={`command-bar beside ${stage}${introducing && layout?.overMap ? ' over-map' : ''}`} data-testid="advisor-talk" onKeyDown={(e) => e.stopPropagation()}
       style={panel ? { left: panel.left, width: panel.width, bottom: innerHeight - panel.bottom, maxHeight: panel.maxHeight, paddingLeft: stage === 'audience' && layout.figure ? layout.figure.width + 14 : undefined } : { visibility: 'hidden' }}>{children}</section>
     {stage === 'talk' && <AdvisorTail of={frame} />}
   </>, document.body);
@@ -176,8 +176,8 @@ export function CommandBar({ close, places, ask = null, beside = null }: { close
   const context = useAskContext(talking ? chat.advice : null);
   const advisor = useAdvisor((s) => s.enabled);
   const { menu, sidebar } = places;
-  const wholeMap = useWholeMap((w) => w.on);
-  const rows = useMemo(() => destinations(state, menu, sidebar), [state, menu, sidebar, wholeMap]);
+  const wholeMap = useWholeMap((w) => w.on), empire = useEmpire();
+  const rows = useMemo(() => destinations(state, menu, sidebar), [state, menu, sidebar, wholeMap, empire.ready, empire.empire]);
   const settings = useSettingRows(() => menu('settings'));
   // After the places, so Enter in a bar just opened never ends the turn. Read from the card on the screen, so after it is drawn.
   const [doing, setDoing] = useState<Destination[]>([]);

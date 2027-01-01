@@ -17,7 +17,7 @@ for (const size of SIZES) test.describe(`the Empire view opens ${size.name}`, ()
     await changeView(page, (v) => { v.world_age = 2; v.diplomacy.proposals = []; });
     const locked = page.locator('.empire-locked'), empire = page.getByRole('button', { name: 'Empire', exact: true }), talk = page.getByTestId('advisor-talk');
     await locked.hover();
-    await expect(page.getByText('Opens when the Medieval Age begins, for everyone.')).toBeVisible();
+    await expect(page.getByText('Opens for everyone when the Medieval Age begins.')).toBeVisible();
     await shot(page, size, 'empire-locked');
     await parkMouse(page);
 
@@ -35,17 +35,19 @@ for (const size of SIZES) test.describe(`the Empire view opens ${size.name}`, ()
     await expect(empire).toBeVisible();
     await shot(page, size, 'empire-just-opened');
     await expect(talk).toBeVisible();
-    await expect(talk).toContainText('The Empire view is open');
+    await expect(talk).toContainText('You can now use the Empire view');
     expect([await zoom(page), await share(page)]).toEqual([out, 0]);
     // He stands clear of the button he speaks of.
     const [words, button] = [(await talk.boundingBox())!, (await empire.boundingBox())!];
     expect(words.y + words.height <= button.y || words.x + words.width <= button.x).toBe(true);
+    // He covers the small map at 1000x600, so none of it shows.
+    await expect(page.locator('.minimap')).toBeVisible({ visible: size.width > 1000 });
     // The mouse still rests on the map. The card of the tile under it is gone.
     await expect(page.locator('.tilecard')).toHaveCount(0);
     await page.waitForTimeout(700);
     await shot(page, size, 'empire-introduced');
 
-    await talk.getByRole('option', { name: 'Open the Empire view' }).click();
+    await talk.getByRole('option', { name: 'Go to the Empire view' }).click();
     await expect.poll(() => share(page), { timeout: 20_000 }).toBe(1);
     await expect(talk).toHaveCount(0);
     await page.getByRole('button', { name: 'Tactical', exact: true }).click();
@@ -71,6 +73,6 @@ for (const size of SIZES) test.describe(`the Empire view opens ${size.name}`, ()
     await expect(panel).toBeVisible();
     await shot(page, size, 'empire-waits-for-city');
     await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select(null));
-    await expect(talk).toContainText('The Empire view is open');
+    await expect(talk).toContainText('You can now use the Empire view');
   });
 });

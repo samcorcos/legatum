@@ -22,4 +22,4 @@ export const useEmpireOpen = (): boolean => useGame(empireOpenIn) && empireSwitc
 
 /** Why the Empire button is locked. */
 export const empireLockText = (view: Pick<PlayerView, 'world_age'>): string =>
-  `Opens when the ${ageName(eraName(EMPIRE_AGE - 1))} begins, for everyone. It is now the ${ageName(eraName((view.world_age ?? 1) - 1))}.`;
+  `Opens for everyone when the ${ageName(eraName(EMPIRE_AGE - 1))} begins. The world is now in the ${ageName(eraName((view.world_age ?? 1) - 1))}.`;

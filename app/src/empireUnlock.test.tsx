@@ -78,11 +78,11 @@ describe('the locked button', () => {
     const locked = document.querySelector<HTMLElement>('.empire-locked')!;
     expect(locked.tabIndex).toBe(0);
     fireEvent.click(locked);
-    expect(document.body.textContent).toContain('Opens when the Medieval Age begins, for everyone. It is now the Classical Age.');
+    expect(document.body.textContent).toContain('Opens for everyone when the Medieval Age begins. The world is now in the Classical Age.');
     expect(went).not.toHaveBeenCalled();
     expect(talk()).toBeNull();
   });
-  it('names the first Age too', () => expect(empireLockText({ world_age: 1 })).toContain('now the Ancient Age'));
+  it('names the first Age too', () => expect(empireLockText({ world_age: 1 })).toContain('now in the Ancient Age'));
   it('unlocks where it stands, with a ring that keeps still when animations are off', () => {
     start({ world_age: 2 });
     change({ world_age: 3 });
@@ -106,12 +106,14 @@ describe('the introduction', () => {
     expect(talk()).toBeNull();
     change({ world_age: 3, turn: view.turn + 1 });
     wait(900);
-    expect(talk()!.textContent).toContain('The Empire view is open');
-    expect(talk()!.textContent).toMatch(/Manage your cities.* beside it\./);
+    expect(talk()!.textContent).toContain('You can now use the Empire view');
+    expect(talk()!.textContent).toMatch(/Manage your cities.* in the panel beside it\./);
+    // In a small window he stands over the small map, which hides.
+    expect(talk()!.classList.contains('over-map')).toBe(true);
     expect(talk()!.textContent).toContain('click Empire');
     expect(talk()!.textContent).toContain('click Tactical');
     expect(went).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('option', { name: 'Open the Empire view' }));
+    fireEvent.click(screen.getByRole('option', { name: 'Go to the Empire view' }));
     expect(went).toHaveBeenCalledWith(true);
     act(() => useEmpire.setState({ empire: true }));
     expect(talk()).toBeNull();

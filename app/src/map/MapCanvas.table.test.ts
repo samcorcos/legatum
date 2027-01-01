@@ -15,7 +15,7 @@ import { HEX_SIZE } from './grid';
 import { EMPIRE_AGE, empireOpenIn, empireSwitchOn } from '../empireUnlock';
 import { empireZoomOn, goTo, panelWidth, useEmpire } from './empire';
 import { NO_CHAT, useAsk, useChat } from '../ui/ask/askState';
-import { destinations } from '../ui/commandDestinations';
+import { destinations, searchDestinations } from '../ui/commandDestinations';
 import { EMPIRE_INTRO } from '../ui/empireIntro';
 import { useEmpirePanel } from './empirePanelShown';
 import { EmpireView } from './EmpireView';
@@ -525,9 +525,9 @@ describe('the lock of the Empire view', () => {
     vi.mocked(empireZoomOn).mockImplementation(() => empireOpenIn(useGame.getState()));
     act(() => root.render(createElement('div', { className: 'game' }, createElement(MapCanvas), createElement(MapControls))));
     map = document.querySelector('canvas.map-canvas')!;
-    act(() => forgetWholeMap());
+    act(() => { forgetWholeMap(); useEmpire.setState({ ready: true }); });
   });
-  afterEach(() => { vi.mocked(empireSwitchOn).mockReturnValue(false); vi.mocked(empireZoomOn).mockReset().mockReturnValue(false); act(() => useEmpire.setState({ empire: false, under: false })); });
+  afterEach(() => { vi.mocked(empireSwitchOn).mockReturnValue(false); vi.mocked(empireZoomOn).mockReset().mockReturnValue(false); act(() => useEmpire.setState({ ready: false, empire: false, under: false })); });
 
   it('leaves nothing of the later turn on the screen when an earlier one is loaded from the Empire view', async () => {
     const wiped = vi.fn(), paper = document.querySelector<HTMLCanvasElement>('canvas.empire-layer')!;
@@ -565,6 +565,27 @@ describe('the lock of the Empire view', () => {
     expect(share()).toBe(1);
     act(() => toggleWholeMap()); rest();
     expect(share()).toBe(0);
+  });
+  it('the command bar lists one way to each place, also when the wheel went there', () => {
+    const at = { x: W / 2, y: H / 2 }, names = ['Whole map', 'Go back on the map', 'Empire view', 'Tactical view'];
+    const rows = () => destinations(useGame.getState(), () => {}, () => {}), listed = () => rows().map((r) => r.label).filter((l) => names.includes(l));
+    const first = (words: string) => searchDestinations(rows(), words)[0]?.label;
+    age(EMPIRE_AGE - 1);
+    expect(listed()).toEqual(['Whole map', 'Empire view']);
+    age(EMPIRE_AGE);
+    expect(listed()).toEqual(['Empire view']);
+    expect([first('whole map'), first('explored')]).toEqual(['Empire view', 'Empire view']);
+    for (let i = 0; i < 40 && share() !== 1; i++) { wheel(at, 100); for (let j = 0; j < 20; j++) rest(); }
+    expect([share(), useWholeMap.getState().on]).toEqual([1, false]);
+    expect(listed()).toEqual(['Tactical view']);
+    expect([first('whole map'), first('go back')]).toEqual(['Tactical view', 'Tactical view']);
+    act(() => rows().find((r) => r.label === 'Tactical view')!.go()); rest();
+    expect(share()).toBe(0);
+    // The whole map of before the view opened still has its way back.
+    age(EMPIRE_AGE - 1);
+    act(() => toggleWholeMap()); rest();
+    age(EMPIRE_AGE);
+    expect(listed()).toEqual(['Go back on the map', 'Empire view']);
   });
   it('puts the card of the tile under the mouse away for the introduction, and for no other big moment', async () => {
     act(() => useGame.setState({ selection: null }));
