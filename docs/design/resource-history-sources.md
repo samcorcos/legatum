@@ -23,13 +23,13 @@ An article holds history only. The line under it that starts "In the game" is bu
 | Silicon | Second most common element in the crust | Royal Society of Chemistry |
 | Silicon | Silicon transistors on sale from Texas Instruments, 1954; germanium's limit with heat | Computer History Museum; IEEE Spectrum |
 | Silicon | Very pure quartz is rare; crucibles for chips; Spruce Pine | North Carolina Geological Survey; US Geological Survey |
-| Steel | Still used mainly for cutlery and edge tools in the early 1800s | Smithsonian Institution (until after 1850); Lumen Learning (costly, and used only for things such as cutting tools and springs in the 1700s) |
+| Steel | Still used mainly for cutlery and edge tools in the early 1800s | Smithsonian Institution (until after 1850); Lumen Learning (before about 1860, mostly for swords, tools and cutlery) |
 | Steel | Bessemer's paper, August 1856 | Smithsonian Institution; Linda Hall Library; Kiel University |
 | Munitions | Shell shortage and the Ministry of Munitions, 1915; Gretna; "devil's porridge" | Scotland's People; Historic UK; National Records of Scotland |
 | Munitions | Almost 12,000 women at Gretna | Scotland's People |
 | Machines | Maudslay's lathe, about 1797 in one source and about 1800 in the other | Linda Hall Library; Science Museum |
 | Machines | Portsmouth block machines complete by 1808 | Grace's Guide; Linda Hall Library |
-| Machines | Almost all blocks made by machine in 1808: 125,228 of 130,475 | University of Glasgow (the other 5,247 were oversized, with some machine-made parts) |
+| Machines | Almost all blocks made by machine in 1808: 125,228 of 130,475 | University of Glasgow (the other 5,247 were oversized and probably had some machine-made parts) |
 | Machines | Moving assembly line at Highland Park, 1913 | The Henry Ford; Ford Motor Company |
 | Microchips | Kilby 1958 | Computer History Museum; Nobel Prize |
 | Microchips | Noyce 1959 | Computer History Museum; IEEE Spectrum |

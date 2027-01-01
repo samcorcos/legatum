@@ -35,7 +35,7 @@ An article holds history only. The line under it that starts "In the game" is bu
 | Roadworks | Sardis to Susa; 111 stations; about 2,500 km; ninety days; older parts | Livius, quoting Herodotus (2,500 km); The Collector (1,677 miles, about 2,700 km; 111 stations; ninety days) |
 | Roadworks | Darius's work on the road about 500 BC; packed earth and gravel; about nine days by relay | The Collector (the only source; Livius names the relay system, but not its speed) |
 | Walls of Constantinople | New wall about 413 (Livius: 412–414); earthquake of 447; Huns; sixty days; 1453 | Livius; The Byzantine Legacy |
-| Walls of Constantinople | Second wall, moat, about 190 towers in all (192, or 96 and 92). Both sources date the second wall after 447, but some historians think it was part of the first plan, so the article gives no date for it | Livius; The Byzantine Legacy |
+| Walls of Constantinople | Second wall, moat, about 190 towers in all (192, or 96 and 92). Both sources date the second wall to the repairs after the earthquake of 447, but some historians think it was part of the first plan, so the article gives no date for it | Livius; The Byzantine Legacy |
 | Yam Relay Station | Ögedei's reforms about 1240; horses and supplies kept at stations; about twenty riders each | *Golden Horde Review*; Clemson University |
 | Yam Relay Station | Stations every 20 to 30 miles | Clemson University |
 | Yam Relay Station | Payza for authorised travellers; rules against taking horses and provisions from people, and riders who claimed an emergency | *Golden Horde Review* |

@@ -50,7 +50,7 @@ An article holds history only. The line under it that starts "In the game" is bu
 | Knight | Hundreds of pairs of spurs | EBSCO (500); War History (700) |
 | Musketman | The letter of 8 December 1594, the Roman manual, the plan, the dots, the laughing and the secret | Militaire Spectator (Geoffrey Parker, who prints the letter; the only source for the day) |
 | Musketman | Ranks that fire in turn and march to the back, an idea taken from the Romans | Militaire Spectator; The Collector |
-| Arquebusier | Nagashino, 1575; the fence; 3,000 gunners in three rows who took turns to fire, called "the popular account" because historians doubt it | Japan Tourism Agency; HistoryNet; Aichi Prefecture |
+| Arquebusier | Nagashino, 1575; the fence; 3,000 gunners in three rows who took turns to fire, called "the popular account" because historians doubt it (Andrade, Kang and Cooper, [*A Korean Military Revolution?*](https://www.academia.edu/8258942/_A_Korean_Military_Revolution_Parallel_Military_Innovations_in_East_Asia_and_Europe_)) | Japan Tourism Agency; HistoryNet; Aichi Prefecture |
 | Arquebusier | Guns brought by the Portuguese a few decades before; eight hours | HistoryNet; Aichi Prefecture |
 | Arquebusier | The most important weapon of foot soldiers for fifty years | Militaire Spectator (Geoffrey Parker) |
 | Cuirassier | 13 July 1643; the cannon that could not fire; driven off | British Battles; Newcastle University |
@@ -61,7 +61,7 @@ An article holds history only. The line under it that starts "In the game" is bu
 | Rifleman | 200 yards "with certainty" | American Rifleman (Baker's own words) |
 | Rifleman | In use until the late 1830s | Pitt Rivers Museum (1838); American Rifleman (about 1839) |
 | Field Cannon | 20 September 1792; the ridge and the windmill; two Prussian advances | EBSCO; War History |
-| Field Cannon | The Prussians were already closer to Paris than the French, who threatened their rear | EBSCO |
+| Field Cannon | The Prussians were already closer to Paris than the French, who threatened their rear and supply lines | EBSCO; War History |
 | Field Cannon | Mostly cannon fire | War History |
 | Field Cannon | Volunteers and trained gunners; about 500 casualties; Goethe | War History (164 Prussian and about 300 French); New World Encyclopedia; EBSCO (484 dead) |
 | Field Cannon | The republic proclaimed the next day | EBSCO; New World Encyclopedia |

@@ -43,7 +43,7 @@ export const UNIT_HISTORY: Partial<Record<UnitKind, HistoryReading>> = {
   },
   Horseman: {
     title: 'History of the Horseman', place: 'Scythia, now mostly in Ukraine', period: 'About 513 BC',
-    summary: 'The Scythians lived on the grasslands north of the Black Sea. Many were nomads who lived in wagons and could shoot a bow from horseback. They had no towns to defend. About 513 BC King Darius of Persia invaded their land. They would not stand and fight. They rode away, and the Persians followed and ran short of supplies. Herodotus says that the Scythians then sent Darius a bird, a mouse, a frog and five arrows. Darius thought that they were giving up. One of his men read it another way: unless you can fly, dig or swim away, these arrows will kill you. The Persians went home.',
+    summary: 'The Scythians lived on the grasslands north of the Black Sea. Many were nomads who lived in wagons and could shoot a bow from horseback. These nomads had no towns to defend. About 513 BC King Darius of Persia invaded their land. They would not stand and fight. They rode away, and the Persians followed and ran short of supplies. Herodotus says that the Scythians then sent Darius a bird, a mouse, a frog and five arrows. Darius thought that they were giving up. One of his men read it another way: unless you can fly, dig or swim away, these arrows will kill you. The Persians went home.',
     sources: [
       { label: 'Perseids: Herodotus on the gifts', url: 'https://cts.perseids.org/read/greekLit/tlg0016/tlg001/perseus-eng2/4.131.1-4.132.3' },
       { label: 'Fordham University: Herodotus, the Histories', url: 'https://sourcebooks.web.fordham.edu/ancient/herodotus-history.txt' },
@@ -149,7 +149,7 @@ export const UNIT_HISTORY: Partial<Record<UnitKind, HistoryReading>> = {
   },
   FieldCannon: {
     title: 'History of the Field Cannon', place: 'Valmy, France', period: '20 September 1792',
-    summary: 'In September 1792 a Prussian army marched on Paris to crush the French Revolution. It got past the French, but on the 20th they threatened it from behind, from a ridge at Valmy beside a windmill. There was little close fighting. For hours the two sides fired cannon at each other. Many of the French were new volunteers, but the gunners were trained men from the old royal army. The Prussians came forward, stopped under the cannon fire and went back. About 500 men were killed or wounded. The next day France became a republic. The poet Goethe, who was with the Prussians, wrote that a new age of the world began there.',
+    summary: 'In September 1792 a Prussian army marched on Paris to crush the French Revolution. The Prussians got past the French. On the 20th, French troops on a ridge beside the windmill at Valmy threatened the Prussian supply lines. There was little close fighting. For hours the two sides fired cannon at each other. Many of the French were new volunteers, but the gunners were trained men from the old royal army. The Prussians came forward, stopped under the cannon fire and went back. About 500 men were killed or wounded. The next day France became a republic. The poet Goethe, who was with the Prussians, wrote that a new age of the world began there.',
     sources: [
       { label: 'EBSCO: the Battle of Valmy', url: 'https://ebsco.com/research-starters/military-history-and-science/battle-valmy' },
       { label: 'War History: the Battle of Valmy', url: 'https://warhistory.org/2018/04/10/battle-of-valmy-20-september-1792/' },
