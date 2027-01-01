@@ -643,6 +643,111 @@ fn an_archer_supporting_after_a_quiet_turn_gets_only_the_support_report() {
 }
 
 #[test]
+fn opening_fire_leaves_only_the_survivor_to_meet_a_late_attacker() {
+    for kill_guard in [false, true] {
+        let siege = supported(100, &[100], 1);
+        let mut s = siege.s;
+        let (enemy, friend) = (siege.attackers[0], siege.supporters[0]);
+        let (victim, survivor) = if kill_guard {
+            (siege.garrison, friend)
+        } else {
+            (friend, siege.garrison)
+        };
+        s.units.get_mut(&victim).unwrap().hp = 1;
+        s.units.get_mut(&enemy).unwrap().pos = hex(3, 4);
+        let target = s.units[&victim].pos;
+        let archer = unit(&mut s, 0, UnitKind::Archer, target.neighbor(2));
+        let shot = Order::RangedAttack {
+            unit: archer,
+            target,
+        };
+        let (next, events) = resolve_units(&s, &orders(0, vec![shot]));
+        assert!(!next.units.contains_key(&victim));
+        assert_eq!(next.units[&survivor].pos, hex(5, 4));
+        assert_eq!(next.units[&survivor].hp, 70);
+        assert_eq!(damage_taken(&events, enemy), 30);
+        assert!(blocked_reasons(&events, friend).is_empty());
+    }
+}
+
+#[test]
+fn sharing_a_held_shot_does_not_spend_the_reply_to_a_later_assault() {
+    let siege = supported(100, &[100, 100], 1);
+    let mut s = siege.s;
+    s.units.remove(&siege.garrison);
+    let enemy = siege.attackers[0];
+    s.units.get_mut(&enemy).unwrap().pos = hex(3, 4);
+    let target = s.cities[&siege.city].pos;
+    let archer = unit(&mut s, 0, UnitKind::Archer, target.neighbor(2));
+    let shot = Order::RangedAttack {
+        unit: archer,
+        target,
+    };
+    let (next, events) = resolve_units(&s, &orders(0, vec![shot]));
+    assert_eq!(reinforced(&events), [(siege.supporters[0], siege.city)]);
+    assert!(
+        events
+            .iter()
+            .any(|e| matches!(e, Event::Battle { ranged: true, .. }))
+    );
+    assert!(
+        damage_taken(&events, enemy) > 30,
+        "both defenders still reply"
+    );
+    for id in siege.supporters {
+        assert!(next.units[&id].hp < 85);
+    }
+}
+
+#[test]
+fn relief_waits_behind_the_guard_left_by_a_successful_or_blocked_swap() {
+    for partner in [0, 1] {
+        let siege = supported(100, &[100, 100], 1);
+        let mut s = siege.s;
+        let (first, waiting) = (siege.supporters[0], siege.supporters[1]);
+        let dest = s.units[&siege.supporters[partner]].pos;
+        goto(&mut s, siege.garrison, dest);
+        s.units.get_mut(&siege.attackers[0]).unwrap().pos = hex(3, 4);
+        let (next, events) = resolve_units(&s, &no_orders());
+        // Only the first contender can swap. Otherwise all three stay and defend.
+        let guard = if partner == 0 { first } else { siege.garrison };
+        assert_eq!(next.units[&guard].pos, hex(5, 4));
+        assert_eq!(
+            next.units[&first].pos,
+            if partner == 0 { hex(5, 4) } else { hex(6, 4) }
+        );
+        assert_eq!(
+            next.units[&siege.garrison].hp,
+            if partner == 0 { 100 } else { 90 }
+        );
+        assert_eq!(next.units[&first].hp, if partner == 0 { 85 } else { 90 });
+        assert_eq!(next.units[&waiting].hp, next.units[&first].hp);
+        assert_eq!(blocked_reasons(&events, waiting), [CITY_HELD]);
+        assert!(reinforced(&events).is_empty());
+    }
+}
+
+#[test]
+fn delayed_relief_locks_one_replacement_by_soak_then_id() {
+    for stronger in [false, true] {
+        let siege = supported(1, &[100, 100], 1);
+        let mut s = siege.s;
+        s.cities.get_mut(&siege.city).unwrap().occupied_from = Some(PlayerId(0));
+        s.units.get_mut(&siege.attackers[0]).unwrap().pos = hex(3, 4);
+        if stronger {
+            let veteran = s.units.get_mut(&siege.supporters[1]).unwrap();
+            veteran.kind = UnitKind::Rifleman;
+            veteran.hp = 80;
+        }
+        let expected = siege.supporters[usize::from(stronger)];
+        let (next, events) = resolve_units(&s, &no_orders());
+        assert_eq!(reinforced(&events), [(expected, siege.city)]);
+        assert!(crate::rules::occupation::lock(&next, &next.units[&expected]).is_some());
+        assert_one_unit_per_tile(&next);
+    }
+}
+
+#[test]
 fn the_second_wave_still_hurts_the_supporter_but_gets_no_second_reply() {
     let siege = supported(25, &[100], 2);
     let mut s = siege.s;
@@ -1267,6 +1372,27 @@ fn cut_off(attackers: usize) -> (Supported, UnitId) {
     );
     goto(&mut f.s, cutter, sup_at);
     (f, cutter)
+}
+
+#[test]
+fn only_a_cut_in_the_assault_round_prevents_delayed_relief() {
+    for cutter_start in [8, 7] {
+        let (mut f, cutter) = cut_off(1);
+        f.s.units.get_mut(&f.attackers[0]).unwrap().pos = hex(3, 4);
+        f.s.units.get_mut(&cutter).unwrap().pos = hex(cutter_start, 4);
+        let friend = f.supporters[0];
+        let (next, events) = resolve_units(&f.s, &no_orders());
+        assert!(next.units[&friend].hp < 100);
+        assert!(damage_taken(&events, cutter) > 0);
+        if cutter_start == 8 {
+            assert_eq!(next.cities[&f.city].owner, PlayerId(0));
+            assert_eq!(blocked_reasons(&events, friend), [SUPPORT_CUT]);
+        } else {
+            assert_eq!(next.cities[&f.city].owner, PlayerId(1));
+            assert_eq!(reinforced(&events), [(friend, f.city)]);
+            assert!(blocked_reasons(&events, friend).is_empty());
+        }
+    }
 }
 
 #[test]

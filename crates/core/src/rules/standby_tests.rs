@@ -31,12 +31,10 @@ fn setup(garrison_hp: i32) -> Setup {
     }
 }
 
-fn buy_spearman(city: CityId) -> Order {
+fn buy(city: CityId, kind: UnitKind) -> Order {
     Order::BuyItem {
         city,
-        item: ProductionItem::Unit {
-            unit: UnitKind::Spearman,
-        },
+        item: ProductionItem::Unit { unit: kind },
     }
 }
 
@@ -70,7 +68,7 @@ fn a_bought_unit_takes_over_when_ranged_fire_kills_the_garrison() {
             },
         ],
     );
-    o.insert(PlayerId(1), vec![buy_spearman(city)]);
+    o.insert(PlayerId(1), vec![buy(city, UnitKind::Spearman)]);
     let (next, events) = resolve_turn(&s, &o);
     assert!(
         !next.units.contains_key(&garrison),
@@ -104,7 +102,7 @@ fn a_bought_unit_shares_the_damage_and_stays_beside_a_living_garrison() {
             to: hex(5, 4),
         }],
     );
-    o.insert(PlayerId(1), vec![buy_spearman(city)]);
+    o.insert(PlayerId(1), vec![buy(city, UnitKind::Spearman)]);
     let (next, events) = resolve_turn(&s, &o);
     let new = bought(&s, &next);
     assert_eq!(next.cities[&city].owner, PlayerId(1));
@@ -120,9 +118,47 @@ fn a_bought_unit_shares_the_damage_and_stays_beside_a_living_garrison() {
 }
 
 #[test]
+fn only_a_melee_purchase_shares_both_waves_and_replies_once() {
+    for kind in [UnitKind::Archer, UnitKind::Spearman] {
+        let Setup {
+            mut s,
+            city,
+            garrison,
+        } = setup(100);
+        let to = s.cities[&city].pos;
+        let first = unit(&mut s, 0, UnitKind::Spearman, hex(4, 4));
+        let second = unit(&mut s, 0, UnitKind::Spearman, to.neighbor(2).neighbor(2));
+        goto(&mut s, first, to);
+        goto(&mut s, second, to);
+        let (next, events) = resolve_turn(&s, &orders(1, vec![buy(city, kind)]));
+        let relief = bought(&s, &next);
+        assert!(next.units[&garrison].hp < 85);
+        let replies: Vec<_> = events
+            .iter()
+            .filter_map(|e| match e {
+                Event::Battle {
+                    damage_to_attacker, ..
+                } => Some(*damage_to_attacker),
+                _ => None,
+            })
+            .collect();
+        if kind == UnitKind::Archer {
+            assert_eq!(next.units[&relief].hp, 100);
+            assert_eq!(replies, [30, 0]);
+        } else {
+            assert!(
+                next.units[&relief].hp < 85,
+                "both attacks reached the supporter"
+            );
+            assert_eq!(replies, [60, 0]);
+        }
+    }
+}
+
+#[test]
 fn with_no_attack_a_bought_unit_just_stays_where_it_appeared() {
     let Setup { s, city, garrison } = setup(100);
-    let o = orders(1, vec![buy_spearman(city)]);
+    let o = orders(1, vec![buy(city, UnitKind::Spearman)]);
     let (next, events) = resolve_turn(&s, &o);
     let new = bought(&s, &next);
     assert_eq!(next.units[&garrison].pos, hex(5, 4));

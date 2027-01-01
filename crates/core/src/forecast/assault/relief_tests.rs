@@ -5,6 +5,54 @@ use crate::{Order, visibility};
 use UnitKind::*;
 
 #[test]
+fn round_two_contact_includes_only_explicitly_forecast_support() {
+    let mut s = game(&[0, 1]);
+    let to = hex(5, 4);
+    let c = city(&mut s, 1, to, 3);
+    s.cities.get_mut(&c).unwrap().hp = 0;
+    let guard = unit(&mut s, 1, Spearman, to);
+    let helper = unit(&mut s, 1, Spearman, to.neighbor(2));
+    let attacker = unit(&mut s, 0, Pikeman, hex(3, 4));
+    visibility::update_explored(&mut s);
+    let view = player_view(&s, P0);
+    let movement = AssaultMovement {
+        routes: vec![AssaultRoute {
+            unit: attacker,
+            path: vec![hex(4, 4), to],
+        }],
+        departing: vec![attacker],
+    };
+    let ordinary = forecast_city_assault_with_movement(
+        &view,
+        attacker,
+        to,
+        AttackMode::Melee,
+        &[],
+        Some(&movement),
+    )
+    .unwrap();
+    assert!(ordinary.supporters.is_empty());
+    let named =
+        forecast_city_assault_supported(&view, attacker, to, AttackMode::Melee, &[], &[helper])
+            .unwrap();
+    assert_eq!(named.supporters[0].unit, helper);
+    assert!(named.reply > ordinary.reply);
+
+    let step = |unit| Order::MoveUnit { unit, to };
+    for (prediction, defence) in [(ordinary, vec![]), (named, vec![step(helper)])] {
+        let orders = [(P0, vec![step(attacker)]), (PlayerId(1), defence)].into();
+        let (next, _) = resolve_units(&s, &orders);
+        assert_eq!(next.units[&attacker].pos, hex(4, 4));
+        assert_eq!(prediction.reply, 100 - next.units[&attacker].hp);
+        assert_eq!(prediction.garrison.unwrap().hp_after, next.units[&guard].hp);
+        assert_eq!(
+            prediction.supporters.first().map_or(100, |u| u.hp_after),
+            next.units[&helper].hp
+        );
+    }
+}
+
+#[test]
 fn entering_guards_share_melee_hits_like_resolution() {
     for (hp, attacks) in [
         (
