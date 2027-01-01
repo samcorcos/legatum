@@ -1,10 +1,11 @@
 // @vitest-environment happy-dom
 // The units' groups and the empires' names on the Empire map (empireMap.ts).
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { hexAt, hexToPixel, pixelToHex, tileIndex } from '../hex';
+import { hexAt, hexToPixel, pixelToHex } from '../hex';
 import { addCity, addUnit, arenaView } from '../test/arenaView';
 import type { PlayerView, UnitView } from '../types';
-import { drawEmpire } from './empireMap';
+import { drawEmpire, TALL, widthOf } from './empireMap';
+import { turned } from './empire';
 import { HEX_SIZE } from './grid';
 import type { RenderInput } from './render';
 import { tableStandIn } from './tableStandIn';
@@ -28,11 +29,11 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 /** What the map at rest shows: each badge, and each number beside one. */
-function shown(view: PlayerView, more: Partial<RenderInput> = {}, middle = mid) {
+function shown(view: PlayerView, more: Partial<RenderInput> = {}, middle = mid, far = FAR, turn = 0) {
   badges = []; counts = []; written = []; lands = [];
   const { x, y } = hexToPixel(middle, HEX_SIZE);
-  drawEmpire(paper(), { view, cam: { x, y, zoom: FAR, table: { lean: 90, turn: 0, empire: 1, board: new Board(tableStandIn(view.width, view.height)) } }, width: 800, height: 600, dpr: 1, time: 0,
-    selectedUnit: null, selectedCity: null, hover: null, path: null, unitPos: new Map(), pendingMarks: new Map(), ...more } as unknown as RenderInput, 1, FAR, []);
+  drawEmpire(paper(), { view, cam: { x, y, zoom: far, table: { lean: 90, turn, empire: 1, board: new Board(tableStandIn(view.width, view.height)) } }, width: 800, height: 600, dpr: 1, time: 0,
+    selectedUnit: null, selectedCity: null, hover: null, path: null, unitPos: new Map(), pendingMarks: new Map(), ...more } as unknown as RenderInput, 1, far, []);
   return { at: new Map(badges.map((b) => [b.id, { x: b.x, y: b.y }])), ids: badges.map((b) => b.id).sort((a, b) => a - b), counts };
 }
 /** Three units close together. The first drawn leads. */
@@ -136,20 +137,60 @@ const inca = async (on: (q: number, r: number) => boolean, more: (q: number, r: 
   view.tiles.forEach((t, i) => { const { q, r } = hexAt(i, view.width); t.owner = on(q, r) ? 1 : more(q, r); });
   return view;
 };
-/** Who owns the ground under each part of a country's name, its letters' whole height. */
-const under = (view: PlayerView, name: { x: number; y: number; px: number }) => {
-  const c = hexToPixel(mid, HEX_SIZE), wide = name.px * (name.px > 14 ? 3.17 : 2.75);
-  return [-0.35, 0, 0.35].flatMap((up) => [-0.5, -0.25, 0, 0.25, 0.5].map((k) => {
-    const h = pixelToHex(c.x + (name.x - name.px * (name.px > 14 ? 0.12 : 0.05) - 400 + k * wide) / FAR, c.y + (name.y - 300 + up * name.px) / FAR, HEX_SIZE);
-    return view.tiles[tileIndex(h, view.width, view.height)]!.owner;
-  }));
+/** How much of each owner's land, in px², lies under a line of a country's name: its box cut along the sides of every hex. */
+const under = (view: PlayerView, name: { text: string; x: number; y: number; px: number }, far = FAR, turn = 0, middle = mid) => {
+  const c = hexToPixel(middle, HEX_SIZE), wide = widthOf(name.text, name.px), x = name.x - 400 - name.px * (name.px > 14 ? 0.12 : 0.05), y = name.y - 300, high = name.px * TALL;
+  const box = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, v]) => { const p = turned({ x: (x + u! * wide / 2) / far, y: (y + v! * high / 2) / far }, -turn); return { x: c.x + p.x, y: c.y + p.y }; });
+  const centre = { x: (box[0]!.x + box[2]!.x) / 2, y: (box[0]!.y + box[2]!.y) / 2 }, sum = new Map<number | null, number>();
+  view.tiles.forEach((t, i) => {
+    const h = hexToPixel(hexAt(i, view.width), HEX_SIZE);
+    if (Math.hypot(h.x - centre.x, h.y - centre.y) > Math.hypot(wide, high) / 2 / far + HEX_SIZE) return;
+    let left = box;
+    for (let e = 0; e < 6 && left.length; e++) {
+      const nx = Math.cos(e * Math.PI / 3), ny = Math.sin(e * Math.PI / 3), past = (p: Point) => (p.x - h.x) * nx + (p.y - h.y) * ny - HEX_SIZE * Math.sqrt(3) / 2;
+      left = left.flatMap((p, k) => { const q = left[(k + 1) % left.length]!, a = past(p), b = past(q); return [...a <= 0 ? [p] : [], ...a < 0 !== b < 0 && a !== b ? [{ x: p.x + (q.x - p.x) * a / (a - b), y: p.y + (q.y - p.y) * a / (a - b) }] : []]; });
+    }
+    const area = Math.abs(left.reduce((all, p, k) => { const q = left[(k + 1) % left.length]!; return all + p.x * q.y - q.x * p.y; }, 0)) / 2 * far * far;
+    if (area > 0.05) sum.set(t.owner, (sum.get(t.owner) ?? 0) + area);
+  });
+  return sum;
 };
 
 it('a country’s name stays inside its land over the whole height of its letters', async () => {
-  const view = await inca((q, r) => r === 10 && q > 5 && q < 15);
-  shown(view);
-  expect(lands.map((l) => l.text)).toEqual(['INCA']);
-  expect(new Set(under(view, lands[0]!))).toEqual(new Set([1]));
+  // A rival's hex reaches up between two of the row, and its corner is all that a larger name would cross.
+  for (const rival of [false, true]) {
+    const view = await inca((q, r) => r === 10 && q > 5 && q < 15, (q, r) => rival && q === 10 && r === 11 ? 2 : null);
+    shown(view);
+    expect(lands.map((l) => l.text)).toEqual(['INCA']);
+    expect([...under(view, lands[0]!).keys()]).toEqual([1]);
+  }
+});
+
+it('no country’s name lies over any of a rival’s land, whatever the land, the zoom and the way the map is turned', async () => {
+  const view = await arenaView('Rome'), middle = { q: 8, r: 10 };
+  let seed = 7, seen = 0, crossing = 0;
+  const any = (n: number) => { seed = (seed * 1103515245 + 12345) % 2147483648; return Math.floor(seed / 65536) % n; };
+  const text = new Map(view.players.map((p) => [p.faction.toUpperCase(), p.id]));
+  for (let round = 0; round < 60; round++) {
+    const seats = Array.from({ length: 9 }, (_, k) => ({ owner: [0, 1, 2, null][k % 4]!, q: any(view.width), r: any(view.height) }));
+    view.tiles.forEach((t, i) => {
+      const q = i % view.width, r = Math.floor(i / view.width), near = seats.map((s) => ({ s, d: Math.hypot(q - s.q, r - s.r) + any(3) })).sort((a, b) => a.d - b.d)[0]!;
+      t.owner = near.s.owner;
+    });
+    view.cities = [];
+    for (const owner of [0, 1, 2]) { const at = any(view.tiles.length); view.tiles[at]!.owner = owner; addCity(view, owner, 'Cusco', hexAt(at, view.width)); }
+    const far = [0.2, 0.3, 0.45][round % 3]!, turn = [0, 17, 90, 211][round % 4]!;
+    // Looking on, so that everyone has a name and not “You”.
+    shown({ ...view }, { watching: true }, middle, far, turn);
+    for (const l of lands) {
+      const owner = text.get(l.text), ground = under(view, l, far, turn, middle);
+      expect(owner, l.text).toBeDefined();
+      seen++;
+      for (const [who, area] of ground) if (who !== null && who !== owner) { crossing++; expect(area, `round ${round}: ${l.text} over the land of ${who}`).toBe(0); }
+      expect(ground.get(owner!) ?? 0).toBeGreaterThan(widthOf(l.text, l.px) * l.px * TALL * 0.25);
+    }
+  }
+  expect([seen > 100, crossing]).toEqual([true, 0]);
 });
 
 it('a country too narrow for its name has it partly over open country, but never over a rival’s land', async () => {
@@ -157,7 +198,8 @@ it('a country too narrow for its name has it partly over open country, but never
   shown(open);
   expect(lands.map((l) => l.text)).toEqual(['INCA']);
   const ground = under(open, lands[0]!);
-  expect(ground.filter((o) => o === 1).length * 3).toBeGreaterThanOrEqual(ground.length);
+  expect([...ground.keys()].sort()).toEqual([1, null]);
+  expect(ground.get(1)!).toBeGreaterThan(ground.get(null)! * 0.4);
   shown(await inca(column, () => 0));
   expect(lands.map((l) => l.text)).not.toContain('INCA');
 });
