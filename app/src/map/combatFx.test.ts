@@ -625,6 +625,24 @@ describe('a tile that changes hands', () => {
     expect(plan.moves.get(9)!.flatMap((s) => s.path.slice(1))).toEqual([B, C, D].map(world));
   });
 
+  it.each([['3D', SOLID_PACE], ['2D', FLAT_PACE]] as const)('keeps each march whole when the fights are skipped, on the %s map', (_name, pace) => {
+    const plan = buildCombatPlan([moved(9, A, B), moved(64, { q: 1, r: 21 }, { q: 2, r: 21 }), moved(9, B, C), moved(64, { q: 2, r: 21 }, A), moved(9, C, D), moved(8, { q: 2, r: 23 }, C), ...fight], you, you, { queue: true, pace })!;
+    const first = plan.queue!.background.moves.get(9)!.at(-1)!, hex = Math.hypot(world(B).x - world(A).x, world(B).y - world(A).y);
+    for (const at of [0, first.t0 + 1, (first.t0 + first.t1) / 2, first.t1, plan.queue!.start, plan.queue!.start + 1]) {
+      const p = skipQueue(plan, at), steps = p.moves.get(9)!;
+      steps.slice(1).forEach((s, i) => expect(s.t0, `skipped at ${at}`).toBeGreaterThanOrEqual(steps[i]!.t1));
+      for (let t = at; t < p.total; t += 10) for (const id of [8, 9, 64]) {
+        const [was, now] = [t, t + 10].map((ms) => stepPos(p.moves.get(id)!, ms));
+        expect(Math.hypot(now!.x - was!.x, now!.y - was!.y) / hex, `skipped at ${at}, unit ${id} at ${t}`).toBeLessThan(0.15);
+      }
+      // The blow waits with them, and he falls after it.
+      const blow = p.clashes[0]!, ends = Math.max(...[8, 9].map((id) => p.moves.get(id)!.filter((s) => s.t0 < blow.t).at(-1)!.t1));
+      expect(blow.t, `skipped at ${at}`).toBeGreaterThanOrEqual(ends - 1);
+      expect(p.deaths[0]!.t).toBeGreaterThanOrEqual(blow.t);
+      expect(p.total).toBeLessThanOrEqual(plan.total + 0.1);
+    }
+  });
+
   it('is entered only after the fight, when he who stood there fell in it', () => {
     const E = { q: 5, r: 23 }, F = { q: 6, r: 23 };
     const there = { ...you, units: you.units.map((u) => u.id === 9 ? { ...u, pos: D } : u.id === 64 ? { ...u, pos: F } : { ...u, pos: C }) } as PlayerView;

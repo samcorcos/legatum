@@ -680,6 +680,8 @@ export interface FxBeat {
   at: Hex;
   center: Pt;
   hexes: string[];
+  /** Everyone who takes part. */
+  units: readonly number[];
   /** The viewer's team lost a unit or city in it. */
   loss: boolean;
   /** What is hitting you, for the playback strip (the store fills it: `celebrate/losses.ts::fightLabel`). */
@@ -929,7 +931,7 @@ function queuedPlan(events: Event[], before: PlayerView | null, after: PlayerVie
   const start = Math.max(movesEnd(background), fadesBefore(plans[0]!.plan) - plans[0]!.lead);
   let t = start;
   const beats: FxBeat[] = plans.map(({ g, part, plan, lead }, k) => {
-    const beat: FxBeat = { start: t, lead, early: BEAT_LEAD_MS - lead, gap: gaps[k], at: g.at, center: world(g.at), hexes: [...g.hexes], loss: g.loss, events: part, plan };
+    const beat: FxBeat = { start: t, lead, early: BEAT_LEAD_MS - lead, gap: gaps[k], at: g.at, center: world(g.at), hexes: [...g.hexes], units: [...g.units], loss: g.loss, events: part, plan };
     t += gaps[k];
     return beat;
   });
@@ -995,12 +997,18 @@ export function cueLeave(plan: CombatPlan, hex: Hex): number | undefined {
   return next != null && q.skipped && next >= q.end ? undefined : next;
 }
 
-/** Skipped at `t`: every beat whose fight has not begun starts it now, all together, with no more camera moves. */
+/** Skipped at `t`: every beat whose fight has not begun starts it now, or once its units are there, all together, with no more camera moves. */
 export function skipQueue(plan: CombatPlan, t: number): CombatPlan {
   const q = plan.queue;
   if (!q || q.skipped || q.replay) return plan;
   // A beat already on stage keeps its start (its fight begins now): the figures it sent off stay gone (`cueLeave`).
-  const beats = q.beats.map((b) => (b.start + b.lead > t ? { ...b, start: Math.min(b.start, t), lead: Math.max(0, t - b.start) } : b));
+  const beats = q.beats.map((b) => {
+    if (b.start + b.lead <= t) return b;
+    // Who marched with the others first finishes that march, and his whole fight waits for him.
+    const from = Math.max(t, ...b.units.flatMap((id) => q.background.moves.get(id)?.map((s) => overAt(s) - Math.min(0, b.plan.moves.get(id)?.[0]?.enters?.from ?? 0)) ?? []));
+    const start = Math.min(b.start, t);
+    return { ...b, start, lead: from - start };
+  });
   return { ...withQueue(q.background, beats, { start: q.start, end: t, skipped: true, jump: Math.max(0, q.end - t) }), crossings: plan.crossings };
 }
 
