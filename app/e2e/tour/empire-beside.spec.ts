@@ -221,7 +221,7 @@ for (const size of SIZES) test.describe(`the sections beside the map ${size.name
     await tab(page, 'Trade');
     await page.getByTestId('trade-good-Steel').click();
     await page.getByRole('button', { name: 'Sell', exact: true }).click();
-    await page.getByRole('checkbox', { name: /Every turn, sell Steel above/ }).check();
+    await page.getByRole('checkbox', { name: 'Sell extra' }).check();
     await expect.poll(() => orders(page)).toContain('SetSellAbove');
     await page.getByRole('button', { name: 'Buy', exact: true }).click();
     await page.getByTestId('market-order').click();
