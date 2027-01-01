@@ -1,3 +1,4 @@
+import { useEmpirePanel } from './map/empirePanelShown';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   INITIAL_LIVE_FEEDBACK_SNAPSHOT,
@@ -36,6 +37,7 @@ export function currentFocus(): LiveFeedbackFocus | undefined {
   else if (s.reportOpen) focus.panel = 'report';
   else if (s.citiesOpen) focus.panel = 'cities';
   else if (s.diplomacyOpen) focus.panel = s.diplomacyTeam !== null ? `diplomacy:${s.diplomacyTeam}` : 'diplomacy';
+  else if (useEmpirePanel.getState().shown && !s.selection) { const { section } = useEmpirePanel.getState(); focus.panel = section === 'Diplomacy' && s.diplomacyTeam !== null ? `diplomacy:${s.diplomacyTeam}` : section.toLowerCase(); }
   else if (s.selection?.kind === 'unit') {
     focus.selection = `unit:${s.selection.id}`;
     focus.panel = 'unit';
