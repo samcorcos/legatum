@@ -223,8 +223,9 @@
 }
 .right-sidebar .turn-details.quiet:not(:has(.siege-alerts, .trade-alerts, .air-watch)) { display: none; }
 /* An open city shows the race, its own panel and the turn button. The missions and This Turn wait for it to close, unless
-   This Turn holds a warning or a list the player opened (the maintainer, 2026-12-31). */
-.game:not(.desk-game):has(.city-panel) .right-sidebar :is(.ms-side, .turn-details:not(:has(.siege-alerts, .trade-alerts, .urgent-news, .sidebar-turn-more[open]))) { display: none; }
+   This Turn holds a warning or a list the player opened (the maintainer, 2026-12-31). A War you declared is no warning: its Cancel is on that empire's own cities (#5029). */
+.game:not(.desk-game):has(.city-panel) .right-sidebar .war-queued { display: none; }
+.game:not(.desk-game):has(.city-panel) .right-sidebar :is(.ms-side, .turn-details:not(:has(.siege-alerts, .trade-alerts:not(.war-queued), .urgent-news, .sidebar-turn-more[open]))) { display: none; }
 .right-sidebar .turn-details > .ph {
   text-align: left;
   padding: 6px 10px 4px;

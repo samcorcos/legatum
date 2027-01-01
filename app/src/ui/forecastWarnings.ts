@@ -257,42 +257,30 @@ export function liberationLine(view: PlayerView, city: string, to: PlayerId, fre
   return `${city} returns to ${who} unless a replacement arrives.`;
 }
 
-/** One line of the combined card: a thing that takes damage, its HP before and after (all numbers come from core's `CityAssaultForecast`). */
-export interface AssaultRow { key: 'city' | 'garrison'; label: string; hp: number; after: number; note?: string }
+/** A city or its garrison before and after the whole fight (core `CityAssaultForecast`). */
+export interface AssaultHealth { hp: number; after: number }
 
 /**
- * The whole fight at an enemy city, in words (user, 2026-10-19, T187 Lugano): the city, the garrison under it and whether the
- * city is captured this turn, all from core's pooled forecast. Your unit's own HP result (city fire and counterattack included)
- * is the left side of the same card. `cityShown`: the right side already has the city's health with these figures, so it gets no
- * row here (#2539: one card said it twice).
+ * The whole fight at an enemy city, in words (user, 2026-10-19, T187 Lugano): whether the city is captured this turn, from
+ * core's pooled forecast. The health of the city and of the garrison inside it stand in the card's right-hand column, a bar
+ * each (#5029). `cityShown`: that column has the city's health with these figures, so the block doesn't repeat it (#2539).
  */
-export function assaultSummary(a: CityAssaultForecast, cityName: string, garrisonName: string | null, homecoming = false, sacked = false, cityShown = false): { title: string; rows: AssaultRow[]; capture: string; captureTone: 'good' | 'bad' | 'plain' } {
+export function assaultSummary(a: CityAssaultForecast, cityName: string, garrisonName: string | null, homecoming = false, sacked = false, cityShown = false): { title: string; city: AssaultHealth | null; capture: string; captureTone: 'good' | 'bad' | 'plain' } {
   const g = a.garrison;
-  // A city already at 0 health has no row: "Health 0 → 0" says nothing, and the fight is with its garrison (#2180).
-  const rows: AssaultRow[] = a.city_hp > 0 && !cityShown ? [{ key: 'city', label: cityName, hp: a.city_hp, after: a.city_hp_after }] : [];
-  // One name for the garrison on the card: the row, this sentence and the note above all say "Spearman garrison" (#2180).
+  // "Health 200 → 200" and "Health 0 → 0" say nothing (#2180, #2696).
+  const city = a.city_hp !== a.city_hp_after && !cityShown ? { hp: a.city_hp, after: a.city_hp_after } : null;
   const garrison = garrisonName ? `${garrisonName} garrison` : null;
-  if (g) {
-    // The part of the hit that emptied the city and reached the garrison (core `AssaultGarrison::carried`); later hits are not in it.
-    // A number beside "before → after" reads as the whole loss, so a part of it says it is one.
-    const lost = g.hp - g.hp_after;
-    const notes = [
-      g.carried && g.carried > 0 ? g.carried < lost ? `−${lost} health, ${g.carried} of it from the hit that emptied the city` : `−${g.carried} health, from the hit that emptied the city` : null,
-      g.destroyed_chance >= 100 ? 'destroyed' : g.destroyed_chance > 0 ? `${g.destroyed_chance}% destroyed` : null,
-    ].filter((n) => n !== null);
-    rows.push({ key: 'garrison', label: garrison ?? 'Garrison', hp: g.hp, after: g.hp_after, ...(notes.length ? { note: notes.join('; ') } : {}) });
-  }
   // A Celtic capture burns the city: the block says "sacked", as the headline above it does (#2180).
   const taken = sacked ? 'sacked' : 'captured';
-  // "Survives with 100 health" read as if something had hit it (#2696).
-  const untouched = !!g && g.hp_after > 0 && g.hp_after === g.hp ? `${garrison ?? 'garrison'} takes no damage` : null;
-  const left = untouched ? `its ${untouched}` : g && g.hp_after > 0
+  // Nothing about a garrison that takes no damage: its bar says so, and "survives" read as if something had hit it (#2696).
+  const untouched = !!g && g.hp_after > 0 && g.hp_after === g.hp;
+  const left = untouched ? '' : g && g.hp_after > 0
     ? `its ${garrison ?? 'garrison'} survives with ${g.hp_after} health`
     : a.city_hp_after > 0 ? `${cityName} keeps ${a.city_hp_after} health` : '';
   let capture: string;
   let captureTone: 'good' | 'bad' | 'plain';
   if (!a.can_capture) {
-    capture = `A shot cannot ${sacked ? 'sack' : 'capture'} a city.${untouched ? ` ${cityName}'s ${untouched}.` : left ? ` After this turn ${left}.` : ''}`;
+    capture = `A shot cannot ${sacked ? 'sack' : 'capture'} a city.${left ? ` After this turn ${left}.` : ''}`;
     captureTone = 'plain';
   } else if (a.capture_chance >= 100) {
     capture = homecoming ? `${cityName} is captured this turn, with its full population.` : `${cityName} is ${taken} this turn.`;
@@ -302,7 +290,7 @@ export function assaultSummary(a: CityAssaultForecast, cityName: string, garriso
     captureTone = 'bad';
   }
   const title = a.attacks > 1 ? `The whole fight at ${cityName}: ${a.attacks} attacks this turn` : `The whole fight at ${cityName}`;
-  return { title, rows, capture, captureTone };
+  return { title, city, capture, captureTone };
 }
 
 /**

@@ -207,7 +207,10 @@ it('the loser reads the payment asked of them, and can offer less', async () => 
   expect(host.querySelector('#answer-headline')!.textContent).toMatch(/demands? payment$/);
   // Read first: only what they ask for, with nothing to press or choose (#4611).
   expect(host.querySelectorAll('.pt-terms :is(button, input)')).toHaveLength(0);
-  expect($('settle-12')!.textContent).toContain('Comes home');
+  expect($('settle-12')!.textContent).toContain('Returns to you');
+  // The first line says the whole deal (#5029).
+  expect($('offer-deal')!.textContent).toBe('You pay 4 Coal a turn for 30 turns. City 12 returns to you.');
+  expect($('settle-count')!.textContent).toBe('1 returns to you');
   expect($('pay-gold')).toBeNull();
   expect($('pay-resource')!.textContent).toMatch(/^Coal ?a turn for 30 turns\. You make 8 a turn4$/);
   click('answer-change');

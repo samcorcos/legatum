@@ -9,6 +9,7 @@ import { headNameIfMet, headNamesIfMet, nameIfMet } from '../empires';
 import { counted } from '../plural';
 import { withThe } from '../resources';
 import { allianceCost, andList, atWarLine, coalitionLine, DECLARE_AND_JOIN, declareBlockedLine, declareWithAlliesHint, joinButtonLabel, PACT_UNKNOWN_LEADER, PACT_UNKNOWN_MEMBER, pactAgainst, pactBetrayal, pactBreakdown, pactLine, pactReachRule, pactRule, waiverNote, type CoalitionTarget as Coalition, type RivalWin as Rival } from '../rivalWin';
+import { cancelWar } from '../cancelWar';
 import { QueuedDiplomacyLine, useJustQueued } from './QueuedDiplomacyLine';
 import { BreakdownTable, Icon } from './bits';
 import { Amounts } from './Amounts';
@@ -99,7 +100,7 @@ export function CoalitionStrip({ view, rival, onDetails }: { view: PlayerView; r
   const justJoined = useJustQueued(declared);
   const warTurn = rival.declare && 'action' in rival.declare ? rival.declare.action.effective_turn : null;
   const warStarts = warTurn === null || warTurn === view.turn ? 'starts this turn' : `starts turn ${warTurn}`;
-  const drop = (team: number, type: 'DeclareWar' | 'ProposeTreaty') => editOrders((list) => list.filter((o) => !(o.type === type && (o.type === 'DeclareWar' ? o.against === team : o.to === team && o.kind === 'Alliance'))));
+  const dropOffer = (team: number) => editOrders((list) => list.filter((o) => !(o.type === 'ProposeTreaty' && o.to === team && o.kind === 'Alliance')));
   // The coalition pact (rules 97): with nobody to ally with yet, Join the coalition is a pledge, and every member who
   // can declares War together once their army points near the leader match its own. Declaring War alone stays as a quieter link.
   // With allies, Declare War and join declares War, offers the Alliances and pledges too, so the label says War first.
@@ -140,10 +141,10 @@ export function CoalitionStrip({ view, rival, onDetails }: { view: PlayerView; r
     {!view.finished && joinBlocked && <p className="rv-coalition-line muted rv-coalition-blocked" data-testid="coalition-join-blocked">You cannot join the coalition now: <Amounts text={reason(joinBlocked)} /></p>}
     {blocked && !view.finished && <p className="rv-coalition-line muted rv-coalition-blocked" data-testid="rival-declare-blocked"><Amounts text={declareBlockedLine(people, blocked)} /></p>}
     {!view.finished && declared && <>
-      <QueuedDiplomacyLine name={`War on ${withThe(nameIfMet(view, rival.team))}`} testId="coalition-queued-war" focus={justJoined} onCancel={() => drop(rival.team, 'DeclareWar')}>
+      <QueuedDiplomacyLine name={`War on ${withThe(nameIfMet(view, rival.team))}`} testId="coalition-queued-war" focus={justJoined} onCancel={() => cancelWar(rival.team)}>
         {warStarts}
       </QueuedDiplomacyLine>
-      {rival.offers.map((o) => o.team).filter(offered).map((t) => <QueuedDiplomacyLine key={t} name={`Alliance offered to ${headNameIfMet(view, t)}`} testId="coalition-queued-alliance" onCancel={() => drop(t, 'ProposeTreaty')}>
+      {rival.offers.map((o) => o.team).filter(offered).map((t) => <QueuedDiplomacyLine key={t} name={`Alliance offered to ${headNameIfMet(view, t)}`} testId="coalition-queued-alliance" onCancel={() => dropOffer(t)}>
         they answer next turn
       </QueuedDiplomacyLine>)}
     </>}

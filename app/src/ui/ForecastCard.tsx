@@ -11,13 +11,13 @@ import { playerInk } from '../theme';
 import { useGame } from '../store';
 import { WALLS_STONE } from '../map/siegeMark';
 import { teammateMayMeetDefence } from '../airWing';
-import { assaultShareLines, bombardText, compassFrom, garrisonHeadline, homecoming, liberationLine } from './forecastWarnings';
+import { assaultShareLines, bombardText, compassFrom, garrisonHeadline, homecoming, liberationLine, type AssaultHealth } from './forecastWarnings';
 import { usePlacedCard, type CardAnchor } from './usePlacedCard';
 import { unitEra } from '../map/unitEra';
 import { EraTab } from './EraTab';
 import { RankMark } from './RankMark';
 import { forecastLines, fortifyText, type WhyNote, type WhyRule } from '../forecastWhy';
-import { assaultText, capturedNow, combinedSummary, forecastModel, healthSplit, laterAttackText, laterAttackTitle, tradeMark, type PartnerForecast } from '../forecastModel';
+import { assaultText, capturedNow, combinedSummary, forecastModel, garrisonHealth, healthSplit, laterAttackText, laterAttackTitle, tradeMark, type PartnerForecast } from '../forecastModel';
 
 // The forecast's words and numbers live in the shared pure module (forecastModel.ts); these names stay importable from here.
 export { assaultText, combinedSummary, forecastHeadline, forecastModel, forecastTargetName, laterAttackText, laterAttackTitle, tradeMark, winAction } from '../forecastModel';
@@ -39,9 +39,9 @@ export function AftermathLine({ m }: { m: ReturnType<typeof forecastModel> }) {
 const NARROW = [300, 320];
 
 /**
- * The whole fight at a city in one place (user, 2026-10-19, T187 Lugano): the city, the garrison under it, whether it is
+ * The whole fight at a city in one place (user, 2026-10-19, T187 Lugano): each queued attack, whether the city is
  * captured this turn and what your unit is left with. Every number is core's (`CityAssaultForecast`), pooled with the
- * attacks you have queued on the same city. The city's own health is in the right-hand column, so it gets a row here only when that column can't show it (#2539).
+ * attacks you have queued on the same city. The health of the city and its garrison is in the right-hand column (#5029); the city gets a row here only when that column can't show it (#2539).
  */
 function AssaultBlock({ m, view, unit, home }: { m: ReturnType<typeof forecastModel>; view: PlayerView; unit: UnitView; home: boolean }) {
   const t = assaultText(m, view, home);
@@ -54,13 +54,10 @@ function AssaultBlock({ m, view, unit, home }: { m: ReturnType<typeof forecastMo
   return (
     <div className="forecast-assault" data-testid="forecast-assault" data-capture={m.assault!.capture_chance} data-attacks={m.assault!.attacks}>
       <div className="forecast-assault-title">{t.title}</div>
-      {t.rows.map((r) => (
-        <div key={r.key} className={`forecast-assault-row ${r.key}`} data-testid={`forecast-assault-${r.key}`}>
-          <span className="forecast-assault-name">{r.label}</span>
-          <span className="forecast-assault-hp"><span className="fside-hp-word">Health</span> {r.hp} → <b>{r.after}</b></span>
-          {r.note && <em className={r.after > 0 ? 'forecast-assault-note carry' : 'forecast-assault-note'} data-testid="forecast-assault-note">{r.note}</em>}
-        </div>
-      ))}
+      {t.city && <div className="forecast-assault-row" data-testid="forecast-assault-city">
+        <span className="forecast-assault-name">{m.city!.name}</span>
+        <span className="forecast-assault-hp"><span className="fside-hp-word">Health</span> {t.city.hp} → <b>{t.city.after}</b></span>
+      </div>}
       {shares.length > 0 && <div className="forecast-assault-shares" data-testid="forecast-assault-shares">
         <b className="forecast-assault-name">Each attack</b>
         <ul>{shares.map((line, i) => <li key={i} className={line.startsWith('Not needed') ? 'idle' : undefined}>{line}</li>)}</ul>
@@ -196,7 +193,7 @@ export function ForecastCard({
   const m = forecastModel(f, ranged, view, unit, target, orders, assault, partners, combined);
   const shotM = shot ? forecastModel(shot, true, view, unit, target, orders) : null;
   const { city, fire, strike } = m;
-  const split = healthSplit(f, m);
+  const split = healthSplit(f, m), garrison = garrisonHealth(m);
   const faction = view.players.find((p) => p.id === unit.owner)?.faction;
   const defFaction = factionIfMet(view, m.defOwner);
   // Which lines show, and their words, come from forecastWhy.ts::forecastLines; the card only places them. The shot alternative keeps its own block here (it carries the key to press).
@@ -284,6 +281,7 @@ export function ForecastCard({
           omitEndingHealth={m.interceptedWithCombined || m.wallsTakeAll}
           walls={city && !(m.defUnit && m.defUnit.military) && f.walls && (f.walls.max_hp ?? 0) > 0
             ? { hp: f.walls.hp ?? 0, max: f.walls.max_hp ?? 0, loss: m.wallsLoss } : undefined}
+          garrison={garrison}
           right
         />
       </div>
@@ -344,6 +342,7 @@ export function ForecastSummary({ compact, forecast: f, ranged, view, unit, targ
     );
   }
   const m = forecastModel(f, ranged, view, unit, target, orders, assault, partners, combined);
+  const garrison = garrisonHealth(m);
   if (!ranged && reachTurns && reachTurns > 1) {
     return (
       <div className="forecast-summary" data-testid="forecast-summary" data-verdict="later">
@@ -370,6 +369,8 @@ export function ForecastSummary({ compact, forecast: f, ranged, view, unit, targ
         {!m.interceptedWithCombined && (
           <span>{brief ? (m.defUnit ? 'Garrison ' : 'City ') : <><RankMark level={m.defUnit?.level ?? 0} faction={factionIfMet(view, m.defOwner)} compact />{m.defName}: </>}health <b>{m.wallsTakeAll || m.defAfter === f.defender_hp ? f.defender_hp : `${f.defender_hp} → ${m.defAfter}`}</b></span>
         )}
+        {/* The shortest card has room for a garrison only when it is hurt. */}
+        {garrison && !(brief && garrison.after === garrison.hp) && <span>Garrison: {garrison.after === garrison.hp ? <b>no damage</b> : <>health <b>{garrison.hp} → {garrison.after}</b></>}</span>}
       </div>
       {/* This turn's cost to your unit, before the capture and occupation lines (UI review of #2114: it fell below the fold). */}
       {m.fire && m.city && <div className="forecast-summary-fire bad">{brief ? 'City' : `City fire: ${m.city.name}`} {f.walls && f.walls.covered > 0 ? 'still ' : ''}fires first, −{m.fire.fire} health</div>}
@@ -429,6 +430,7 @@ function Side({
   lost,
   era,
   walls,
+  garrison,
 }: {
   name: string;
   level?: number;
@@ -455,6 +457,8 @@ function Side({
   era?: number;
   /** A walled city's Walls bar, which takes the hit before its health (rules 62). */
   walls?: { hp: number; max: number; loss: number };
+  /** The unit inside a city: its own bar under the city's, so it is plain which of the two is hit (#5029). */
+  garrison?: AssaultHealth | null;
 }) {
   const shot = Math.min(fire ?? 0, hp);
   return (
@@ -482,9 +486,17 @@ function Side({
       </div>
       {/* Health in words, not colour alone (user, 2026-11-25: a new player read neither the bar colours nor "HP"). */}
       <div className="fside-hp" data-testid={right ? 'forecast-defender-hp' : 'forecast-attacker-hp'} data-after={omitEndingHealth ? undefined : after}>
-        <span className="fside-hp-word">Health</span> {omitEndingHealth || (!lost && after === hp) ? <b>{hp}</b> : <>{hp} → {lost ? <b className="fside-lost">lost</b> : <b>{after}</b>}</>}
+        <span className="fside-hp-word">{garrison ? 'City' : 'Health'}</span> {garrison && !deltaText && after === hp ? <b>{hp}, no damage</b> : omitEndingHealth || (!lost && after === hp) ? <b>{hp}</b> : <>{hp} → {lost ? <b className="fside-lost">lost</b> : <b>{after}</b>}</>}
       </div>
       {!omitEndingHealth && !lost && hp > after && <div className="fside-lost fside-delta">{deltaText ?? `−${hp - after} health`}</div>}
+      {garrison && <div className="fside-garrison" data-testid="forecast-assault-garrison">
+        <div className="hpbar">
+          <div className="hp-after" style={{ width: `${garrison.after}%` }} />
+          <div className="hp-lost" style={{ width: `${garrison.hp - garrison.after}%` }} />
+        </div>
+        <div className="fside-hp"><span className="fside-hp-word">Garrison</span> {garrison.after === garrison.hp ? <b>no damage</b> : <>{garrison.hp} → <b>{garrison.after}</b></>}</div>
+        {garrison.hp > garrison.after && <div className="fside-lost fside-delta">−{garrison.hp - garrison.after} health</div>}
+      </div>}
       {/* Only a real split: with no attack part the health line above already says it (UI review of #2114: "−27" three times). */}
       {fire !== undefined && !!attack && <div className="fside-split">−{fire} city fire, −{attack} attack</div>}
     </div>

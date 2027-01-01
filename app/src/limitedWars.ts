@@ -8,6 +8,7 @@ import { empireMembers, empireOfPlayer, empireTitle, headNameIfMet, headNamesIfM
 import { counted, pluralName, possessiveName, upperFirst, verbFor } from './plural';
 import { withThe } from './resources';
 import { RESOURCE_INFO } from './resources';
+import { thousands } from './score';
 import { pointsText, positionOf, positionParts, standingsAfter, weighed, weightReason } from './position';
 import type { CityId, CityView, ClaimView, Concession, DiplomaticAction, LimitedWarsView, Order, PeaceProposal, PlayerId, PlayerView, Position, TeamId, WarFront, Weariness } from './types';
 
@@ -15,6 +16,9 @@ export const limitedWars = (view: PlayerView): LimitedWarsView | undefined => vi
 export const warFront = (view: PlayerView, enemy: TeamId): WarFront | undefined => limitedWars(view)?.wars?.find((w) => w.enemy === enemy);
 /** You can end the War with `team` on your terms: they have no free city. */
 export const canImpose = (view: PlayerView, team: TeamId): boolean => !!warFront(view, team)?.impose;
+/** The enemies you could not impose Peace on before this turn and now can. A game loaded on that turn has no `before`, so it names none. */
+export const newlyImposable = (before: PlayerView | null, after: PlayerView): TeamId[] =>
+  (before ? (limitedWars(after)?.wars ?? []).filter((w) => w.impose && !canImpose(before, w.enemy)).map((w) => w.enemy) : []);
 /** The action as you may use it now: an open Peace offer doesn't stop an imposed Peace. */
 export const imposable = (view: PlayerView, a: DiplomaticAction): DiplomaticAction =>
   (a.blocked_reason && a.order.type === 'ProposeTreaty' && a.order.kind === 'Peace' && canImpose(view, a.order.to) ? { ...a, blocked_reason: null } : a);
@@ -308,6 +312,29 @@ export function concessionTerm(view: PlayerView, c: Concession, imposed = false)
   if (c.recipient === view.me) return { tone: 'gain', text: `They pay you ${text}.${cut}` };
   const name = (id: PlayerId) => withThe(empireOfPlayer(view, id));
   return { tone: ours(view, c.payer) ? 'cost' : ours(view, c.recipient) ? 'gain' : 'note', text: `${upperFirst(name(c.payer))} ${verbFor(empireOfPlayer(view, c.payer), 'pay')} ${name(c.recipient)} ${text}.${cut}` };
+}
+
+/** Their Peace offer in plain words, what you lose before what you get: "You pay 521 Gold and 20 Niter. Memphis returns to you." Empty when it only ends the War. */
+export function dealText(view: PlayerView, p: Pick<PeaceProposal, 'settlement' | 'from' | 'to'>): string {
+  const s = p.settlement, claims = offerClaims(view, p), pay = s?.concession, who = (id: PlayerId) => (id === view.me ? 'you' : withThe(empireOfPlayer(view, id)));
+  const named = (ids: CityId[]) => (ids.length > 3 ? `${ids.length} cities` : list(ids.map((id) => claims.find((c) => c.city === id)!.name)));
+  const cities = (test: (mine: boolean, held: boolean, taken: boolean) => boolean) => claims.filter((c) => test(ours(view, c.legal), c.holder !== c.legal, s!.cities.includes(c.city)));
+  const verb = (text: string, test: Parameters<typeof cities>[0]) => { const ids = cities(test).map((c) => c.city); return ids.length ? `${text} ${named(ids)}.` : ''; };
+  const home = cities((mine, held, taken) => mine && held && !taken), owners = [...new Set(home.map((c) => c.legal))];
+  const payment = pay && `${pay.payer === view.me ? 'You pay' : pay.recipient === view.me && !ours(view, pay.payer) ? 'They pay you' : `${upperFirst(who(pay.payer))} ${verbFor(empireOfPlayer(view, pay.payer), 'pay')} ${who(pay.recipient)}`} ${sumText(pay)}.`;
+  const cost = !!pay && ours(view, pay.payer);
+  return [
+    cost && payment, verb('You give up', (mine, held, taken) => mine && !held && taken), verb('They keep', (mine, held, taken) => mine && held && taken), verb('You give back', (mine, held, taken) => !mine && held && !taken),
+    !cost && payment,
+    ...owners.map((id) => { const ids = home.filter((c) => c.legal === id).map((c) => c.city); return `${upperFirst(named(ids))} ${ids.length === 1 ? 'returns' : 'return'} to ${who(id)}.`; }),
+    verb('You keep', (mine, held, taken) => !mine && held && taken), verb('You get', (mine, held, taken) => !mine && !held && taken),
+  ].filter(Boolean).join(' ');
+}
+/** "521 Gold and 20 Niter": "at once" only beside a part paid each turn. */
+function sumText(c: Concession): string {
+  const goods = c.resource ? `${thousands(c.resource.amount)} ${RESOURCE_INFO[c.resource.resource].name}` : '';
+  const once = [c.gold ? `${thousands(c.gold)} Gold` : '', c.at_once ? goods : ''].filter(Boolean).join(' and '), each = [c.gold_per_turn ? `${c.gold_per_turn} Gold` : '', c.at_once ? '' : goods].filter(Boolean).join(' and ');
+  return [once && each ? `${once} at once` : once, each && `${each} a turn for ${CONCESSION_TURNS} turns`].filter(Boolean).join(' and ');
 }
 
 /** A Peace offer's cities as the viewer's gains and costs. Nothing for an offer without occupied or asked-for cities. */

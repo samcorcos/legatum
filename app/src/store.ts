@@ -8,7 +8,7 @@ import { buildLabel } from './buildLabel';
 import { momentsForTurn, type Moment } from './celebrate/moments';
 import { alarmsForTurn, type Alarm } from './celebrate/alarms';
 import { hitsForTurn, type CityHit } from './siege';
-import { lastCitiesOccupied } from './limitedWars';
+import { lastCitiesOccupied, newlyImposable } from './limitedWars';
 // UI state: which seat is commanding, each seat's pending orders and Ready flag, selection,
 // the last turn report and the unit-slide animation. The game itself lives in the GameClient.
 import { create } from 'zustand';
@@ -144,6 +144,8 @@ export interface TurnReport {
   hits?: CityHit[][];
   /** Per seat: that seat's units the occupation lock released this turn; each asks for orders once. */
   released?: ReleasedUnit[][];
+  /** Per seat: the enemies whose last free city fell this turn, so Peace can be imposed on them (`limitedWars.ts`). */
+  imposable?: TeamId[][];
   hash: string;
 }
 
@@ -1609,6 +1611,7 @@ export const useGame = create<State>((set, get) => {
       moments: [[]],
       alarms: [[]],
       released: [releasedGarrison(before, next)],
+      imposable: [newlyImposable(before, next)],
       hits: [hitsForTurn(events, before, next)],
     };
   };
@@ -1693,6 +1696,7 @@ export const useGame = create<State>((set, get) => {
     const report: TurnReport = { turn: result.turn, lines, events, hash: result.hash, moments: next.map((v, i) => (obs.active || isSeatEliminated(v, specFor(i))) ? [] : [...momentsForTurn(events[i] ?? [], v.me, prev[i] ?? null, v), ...unitIntroMoments(events[i] ?? [], prev[i] ?? null, v, unitIntros), ...namingMoments(events[i] ?? [], v)]),
       alarms,
       released: next.map((v, i) => releasedGarrison(prev[i] ?? null, v)),
+      imposable: next.map((v, i) => newlyImposable(prev[i] ?? null, v)),
       hits: next.map((v, i) => hitsForTurn(events[i] ?? [], prev[i] ?? null, v)) };
     /** Whether what it read still stands: the same turn for the same seat, player's or observer's eyes and history. */
     const current = (p: PlayerView[], n: PlayerView[]) => {

@@ -365,7 +365,8 @@ test.describe('strike card height', () => {
           const hold = summary.getByTestId('forecast-hold');
           await expect(hold).toContainText(/1 VP.*9 of 10.*countdown resets unless they score this turn/);
           await expect(summary.locator('.forecast-summary-verdict')).toContainText('Thessalonica');
-          await expect(summary.locator('.forecast-summary-line > span > b')).toHaveCount(2);
+          // Yours, the city's and the garrison's; the shortest card leaves out a garrison the Walls keep safe (#5029).
+          await expect(summary.locator('.forecast-summary-line > span > b')).toHaveCount(height === 600 && edge === 'top' && key === 'walled' ? 2 : 3);
           if (key === 'walled') await expect(summary.locator('.forecast-summary-fire')).toContainText(/fires first, −\d+ health/);
           if (pooled) await expect(card.locator('.forecast-assault')).toHaveAttribute('data-attacks', key === 'walled' ? '4' : '2');
           const [line, foot] = [(await hold.boundingBox())!, (await card.locator('.touch-card-foot').boundingBox())!];

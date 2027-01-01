@@ -26,6 +26,7 @@ import { Amounts } from './Amounts';
 import { OrderText } from './OrderText';
 import { GIFT_RIVAL_RULE, GiftControl, TeamGifts } from './GiveGold';
 import { AnswerRow } from './AnswerRow';
+import { cancelWar } from '../cancelWar';
 import { QueuedDiplomacyLine, useJustQueued } from './QueuedDiplomacyLine';
 import { shownAiLevel } from '../aiLevel';
 import { publicRelationsModel } from '../relations';
@@ -88,7 +89,7 @@ function Action({ action, view, orders, compact = false, gold = 0, goldPerTurn =
   const asks = !queued && !action.blocked_reason && deal < 0 ? -deal : 0;
   const gptChip = !queued && !action.blocked_reason && !short ? dealGpt : 0;
   const describedBy = [spends.length ? chipId : null, gptChip !== 0 ? gptChipId : null].filter(Boolean).join(' ') || undefined;
-  const cancel = () => useGame.getState().editOrders((orders) => orders.filter((o) => !sameDiplomaticAction(o, action.order)));
+  const cancel = () => (action.order.type === 'DeclareWar' ? cancelWar(action.order.against) : useGame.getState().editOrders((orders) => orders.filter((o) => !sameDiplomaticAction(o, action.order))));
   // Offering Peace and declaring War open their full-screen plates (PeaceTalks.tsx), which show any refusal in place.
   const opensPlate = action.order.type === 'DeclareWar' || (action.order.type === 'ProposeTreaty' && action.order.kind === 'Peace');
   const button = <button className={`btn${spends.length || asks || gptChip !== 0 ? ' spends' : ''}`}

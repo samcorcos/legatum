@@ -3157,6 +3157,8 @@ dialog.settings-modal {
 .fside-hp-figures { display: inline-block; white-space: nowrap; }
 /* The forecast's health bar is tall enough to read, and its loss is named in words beside the numbers (user, 2026-11-25). */
 .fside .hpbar { height: 8px; border-radius: 2px; overflow: hidden; }
+/* The city's health, then its garrison's: a gap keeps each figure with its own bar (#5029). */
+.fside-garrison { margin-top: 7px; }
 .fside-hp-word { font: 600 10px/1 var(--sans); letter-spacing: 0.12em; text-transform: uppercase; color: var(--label-color); margin-right: 2px; }
 .fside-lost { color: var(--bad); font-weight: 600; }
 .fside-delta { margin-top: 1px; font-size: 12px; }
@@ -3215,18 +3217,14 @@ dialog.settings-modal {
    Each row is a label and its HP before and after; the capture sentence is coloured and also says it in words. */
 .forecast-assault { margin: 0 16px 8px; padding: 6px 8px; border-left: 3px solid var(--rule-2); background: var(--paper-2, transparent); }
 .forecast-assault-title { font: 600 12px/1.25 var(--sans); color: var(--ink-2); margin-bottom: 4px; text-wrap: balance; }
-/* A long name beside a long note ("Spearman garrison" and "−32 carried over") may not fit one line: the health drops to the
-   next line, right-aligned, and the name is never broken mid-word (#2167). */
+/* A long name may not fit beside its figures: they drop to the next line, right-aligned (#2167). */
 .forecast-assault-row { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 8px; font-size: 13px; line-height: 1.4; }
 .forecast-assault-name { font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
 .forecast-assault-hp { font: 400 13px/1.4 var(--num-font); white-space: nowrap; margin-left: auto; }
-/* A garrison's note ("−31 health, 4 of it from the hit that emptied the city") takes its own full-width line under the
-   name and figures: beside them it ran off the card at every width (#2539). */
-.forecast-assault-note { flex-basis: 100%; text-align: right; font: italic 400 12px/1.25 var(--display); color: var(--bad); }
+.forecast-assault-note { font: italic 400 12px/1.4 var(--display); }
 .forecast-assault-note.carry { color: var(--ink-2); }
-/* Several attacks on a unit have short notes ("(75 left)"): they stay beside their figures, and only a long one drops to its own line. */
+/* Several attacks on a unit: short notes ("(75 left)") beside their figures. */
 .forecast-combined .forecast-assault-row { justify-content: flex-end; }
-.forecast-combined .forecast-assault-note { flex-basis: auto; line-height: 1.4; }
 /* Each attack (#2106): every pooled attack that does something, its share of the Walls, health and defenders; the rest share one
    "Not needed" line. Always shown (a hover card cannot be clicked), so it runs as one paragraph to stay short (#2114 review). */
 .forecast-assault-shares { margin-top: 4px; font-size: 12px; line-height: 1.3; }
@@ -3305,6 +3303,9 @@ dialog.settings-modal {
   /* Standing caveats (visible positions, capture rules, pursuit) are in the Guide; at this height
      they would push the card past the window, so the numbers and risks keep the room. */
   .forecast .forecast-note { display: none; }
+  /* A garrison adds a third bar to the city's column: the lines close up so the card keeps its foot (#5029). */
+  .forecast .fside-garrison { margin-top: 2px; }
+  .forecast:has(.fside-garrison) .fside { & .hpbar { height: 6px; } & .fside-hp { margin-top: 1px; line-height: 14px; } & .fside-delta { margin-top: 0; line-height: 14px; } }
   .forecast-shield { margin-bottom: 4px; line-height: 1.2; }
   /* The whole-fight block keeps its rows; its heading shows only when it pools more than one attack, and the line of expected damage
      (the rows say it) gives way. Its capture sentence goes only when it repeats the headline under a list of attacks (below). */
@@ -3376,11 +3377,11 @@ dialog.settings-modal {
    "How city fire works" fold and the plain Walls line (the strength table shows Walls) yield at every height so it stays whole in the window.
    The whole fight at a walled city is as tall (a garrison and two queued attacks ran 46 px past a 1440x900 window), so it yields them too. */
 .forecast:is(:has([data-testid='forecast-occupation-lock']), :has(.forecast-assault):has(.fside-walls-bar)) :is(.forecast-note, details.forecast-strike, .forecast-walls:not(.good)) { display: none; }
-/* The fall of Constantinople adds two warnings to a list of attacks (#4123), so at every height they are set small and two repeats give
-   way: the garrison's note (its "10 → 0" says it) and the capture line when the headline says the same. */
+/* The fall of Constantinople adds two warnings to a list of attacks (#4123), so at every height they are set small and the capture
+   line gives way when the headline says the same. */
 .forecast:has(.forecast-assault-shares):has([data-testid='forecast-last-city']) {
   :is([data-testid='forecast-last-city'], [data-testid='forecast-conquests']) { font-size: 12px; line-height: 1.2; }
-  :is(.forecast-assault-note:not(.carry), .repeats-head) { display: none; }
+  .repeats-head { display: none; }
 }
 /* Between short and full-height windows, keep both notes on pooled unwalled hovers.
    Save space vertically so the card can still clear the unit panel at its usual width. */

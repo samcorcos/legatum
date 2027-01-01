@@ -33,7 +33,7 @@ function choices(kind: Kind, mixed: boolean, theirs: string): [string, string] {
   return kind === 'lost' && mixed ? ['Leave it', 'Take back'] : [theirs, 'Yours'];
 }
 /** What their terms do with a city, while they can only be read. */
-const FATE: Record<Kind, [string, string]> = { held: ['You keep it', 'Goes back'], lost: ['They keep it', 'Comes home'], free: ['You get it', 'They keep it'], asked: ['They get it', 'You keep it'] };
+const FATE: Record<Kind, [string, string]> = { held: ['You keep it', 'You give it back'], lost: ['They keep it', 'Returns to you'], free: ['You get it', 'They keep it'], asked: ['They get it', 'You keep it'] };
 const WHERE: Record<Kind, string> = { held: 'You hold it', lost: 'Your city', free: 'Not occupied', asked: 'Your city, not occupied' };
 
 function countText(kinds: readonly { kind: Kind; on: boolean; open: boolean }[], mixed: boolean): string {
@@ -41,8 +41,8 @@ function countText(kinds: readonly { kind: Kind; on: boolean; open: boolean }[],
   const open = kinds.filter((k) => k.open).length;
   const lost = n('lost', true) + n('asked', true), home = n('lost', false) + (mixed ? 0 : n('asked', false));
   const parts: [number, string][] = kinds.every((k) => k.kind === 'held') ? [[n('held', true), 'kept'], [n('held', false), n('held', false) === 1 ? 'goes back' : 'go back']]
-    : !mixed ? [[home, home === 1 ? 'comes home' : 'come home'], [lost, 'lost']]
-      : [[n('held', true), 'kept'], [n('held', false), n('held', false) === 1 ? 'goes back' : 'go back'], [home, home === 1 ? 'comes home' : 'come home'], [lost, 'lost'], [n('free', true), 'asked for']];
+    : !mixed ? ([[home, home === 1 ? 'returns to you' : 'return to you'], [lost, 'lost']] as [number, string][]).filter(([k]) => k > 0)
+      : [[n('held', true), 'kept'], [n('held', false), n('held', false) === 1 ? 'goes back' : 'go back'], [home, home === 1 ? 'returns to you' : 'return to you'], [lost, 'lost'], [n('free', true), 'asked for']];
   if (open) parts.unshift([open, 'to choose']);
   return parts.filter(([k]) => k > 0 || (!mixed && !open)).map(([k, text]) => `${k} ${text}`).join(', ');
 }
@@ -98,14 +98,14 @@ function Lock({ on, name, empty, testId, onClick }: { on: boolean; name: string;
 const Added = () => <em className="pt-added">Added for you</em>;
 
 /** "4 Coal a turn for 30 turns, up to 120 Coal.", "5 Gold and 4 Coal a turn for 30 turns." Both totals would take a second line from the cities. */
-function termsText(p: Payment, imposed: boolean): ReactNode {
+function termsText(p: Payment, imposed: boolean, /** An offer to read: nothing about payments it doesn't ask for (#5029). */ read: boolean): ReactNode {
   const rest = <> The truce lasts {TRUCE_TURNS} turns.</>;
   const parts: [number, string, boolean][] = [[p.gold, 'Gold', p.goldEach], [p.resource ? p.amount : 0, p.resource ?? '', !p.atOnce]];
   const sum = (each: boolean, times = 1) => parts.filter(([n, , a]) => n > 0 && a === each).map(([n, good]) => `${thousands(n * times)} ${good}`).join(' and ');
   const stream = sum(true), once = imposed ? sum(false) : '';
   // Beside a payment a turn the Gold row says "up to" by itself.
   const bold = [once && !stream && `Up to ${once} at once.`, stream && `${stream} a turn for ${PAYMENT_TURNS} turns${stream.includes(' and ') ? '' : `, up to ${sum(true, PAYMENT_TURNS)}`}.`].filter(Boolean).join(' ');
-  return <>{bold && <b>{bold}</b>} {stream ? 'It stops if War returns.' : `Payments per turn last ${PAYMENT_TURNS} turns and stop if War returns.`}{rest}</>;
+  return <>{bold && <b>{bold}</b>} {stream ? 'It stops if War returns.' : !read && `Payments per turn last ${PAYMENT_TURNS} turns and stop if War returns.`}{rest}</>;
 }
 
 /** Who pays whom, once a team of two is at the table: named, or chosen where more than one could. */
@@ -176,7 +176,7 @@ export function PaymentRows({ view, d, theirs, They, fixed: locked, sync, onInva
       {locks && <Lock on={p.resourceLock} name={p.resource ?? 'no resource'} testId="lock-resource" empty={p.resource ? undefined : 'Lock to ask for no resource'} onClick={() => set({ resourceLock: !p.resourceLock, resourceAdded: false })} />}
     </div>}
     {!locked && <div className={`pt-pick${goodsChanged ? ' changed' : ''}`} role="radiogroup" aria-label="Resource">{STRATEGIC_RESOURCES.map(pick)}</div>}
-    <p className="pt-note" data-testid="pay-terms">{none ? (pays ? 'You can pay only for a city that comes home.' : 'Give back at least one city to ask for payment.') : termsText(p, impose)}</p>
+    <p className="pt-note" data-testid="pay-terms">{none ? (pays ? 'You can pay only for a city that returns to you.' : 'Give back at least one city to ask for payment.') : termsText(p, impose, locked)}</p>
   </>;
 }
 

@@ -13,7 +13,7 @@ import { defenderAt, exactOdds, damage } from './combat';
 import { peakAttackCost, previewPath } from './path';
 import { attackAftermath } from './aftermath';
 import { backlashText, fallBacklash } from './limitedWars';
-import { liberationLine, assaultSummary, attackerRisk, lastCityWarning, occupationLockWarning, cityFireOutcome, cityShotTarget, cityStrikeWarning, celticSack, forecastWinLabel, homecoming, homecomingLine } from './ui/forecastWarnings';
+import { liberationLine, assaultSummary, attackerRisk, lastCityWarning, occupationLockWarning, cityFireOutcome, cityShotTarget, cityStrikeWarning, celticSack, forecastWinLabel, homecoming, homecomingLine, type AssaultHealth } from './ui/forecastWarnings';
 
 /** The target's name for titles ("Attack Sunken India"), never raw coordinates. */
 export function forecastTargetName(view: PlayerView, target: Hex): string | null {
@@ -467,10 +467,14 @@ export function assaultText(m: ReturnType<typeof forecastModel>, view: PlayerVie
     summary.capture = liberationLine(view, m.city.name, m.assault.liberated_to, freed);
     summary.captureTone = freed || m.assault.liberated_to === view.me ? 'good' : 'plain';
   }
-  // A fallen city's garrison is that column itself, so it gets no second row (#2682).
-  const own = !!g && m.defUnit?.id === g.unit && m.defAfter === g.hp_after;
-  // A row whose health does not change says nothing: the capture line already says what the garrison keeps (#2696).
-  return { ...summary, rows: summary.rows.filter((r) => r.hp !== r.after && !(own && r.key === 'garrison')) };
+  return summary;
+}
+
+/** The garrison inside a city that still stands, before and after all your attacks: the second bar under the city's own (#5029).
+ * A fallen city's garrison is the defender's column itself (#2682). */
+export function garrisonHealth(m: ReturnType<typeof forecastModel>): AssaultHealth | null {
+  const g = m.assault?.garrison;
+  return g && m.assault!.city_hp > 0 ? { hp: g.hp, after: g.hp_after } : null;
 }
 
 /** Whether core's pooled assault takes the city this turn: a homecoming then rides in the capture line (#2105 review). */
