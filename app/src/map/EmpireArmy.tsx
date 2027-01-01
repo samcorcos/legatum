@@ -12,7 +12,7 @@ import { isReadOnlyObserver, useGame } from '../store';
 import type { Cost, Order, OrderError, PlayerView } from '../types';
 import { Amounts } from '../ui/Amounts';
 import { Icon } from '../ui/bits';
-import { chipDetails, stockpileChips } from '../ui/SupplyChips';
+import { chipDetails, stockpileChips, useIdle } from '../ui/SupplyChips';
 import { RelationBadge } from '../ui/ringMedallion';
 import { Tip } from '../ui/Tip';
 import { useCoarsePointer } from '../ui/useCoarsePointer';
@@ -40,7 +40,7 @@ export function EmpireArmy({ view }: { view: PlayerView }) {
   const cityOpen = useGame((s) => s.selection?.kind === 'city'), fits = useWideFits(cityOpen), wide = useEmpirePanel((s) => s.wide) && fits;
   const decisions = useDecisions(view), [sort, setSort] = useState<ArmySort>(DEFAULT_ARMY_SORT), [open, setOpen] = useState<string | null>(null);
   const types = useMemo(() => armyTypes(view, orders, errors, watching ? [] : decisions), [view, orders, errors, watching, decisions]);
-  const chips = useMemo(() => stockpileChips(view, orders, errors), [view, orders, errors]);
+  const idle = useIdle(view), chips = useMemo(() => stockpileChips(view, orders, errors, idle), [view, orders, errors, idle]);
   const total = types.reduce((n, t) => n + t.units.length, 0), columns = COLUMNS.filter((c) => (wide || !c.wide) && !(watching && c.key === 'waiting')), touch = useCoarsePointer();
   if (!total) return <><Rivals view={view} /><p className="ec-none">{watching ? 'No units.' : 'You have no units. Cities build them.'}</p></>;
   const order = columns.some((c) => c.key === sort.key) ? '' : sort.key === 'need' ? (types.some((t) => t.waiting) ? ', waiting first' : types.some((t) => t.queued || t.upgrades.some((u) => u.offers.length)) ? ', upgrades first' : ', oldest first') : sort.key === 'class' ? ', by class' : sort.dir === 1 ? ', oldest first' : ', newest first';

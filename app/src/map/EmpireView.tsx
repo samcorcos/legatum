@@ -1,7 +1,7 @@
 // The page's part of the Empire map (`empire.ts`), an experiment: the two buttons, which never move, and the side panel, which
 // slides in last. The panel follows the zoom itself, so it is moved by the map's own frame and not by a clock.
 import { useEffect, useRef } from 'react';
-import { isGodView, useGame } from '../store';
+import { isGodView, isReadOnlyObserver, useGame } from '../store';
 import { decisionHex } from '../turnFlow';
 import { followShare, goTo, PANEL_W, panelWidth, setPanelWidth, useEmpire, WIDE_W } from './empire';
 import { EmpirePanel } from './EmpirePanel';
@@ -15,7 +15,7 @@ const placeButtons = (game: HTMLElement, k: number) => game.style.setProperty('-
 export function EmpireView() {
   const { ready, empire } = useEmpire();
   const shown = useEmpirePanel((s) => s.shown);
-  const view = useGame((s) => s.views?.[s.seat] ?? null);
+  const view = useGame((s) => s.views?.[s.seat] ?? null), watching = useGame(isReadOnlyObserver);
   const panel = useRef<HTMLElement>(null), drawn = useRef(0);
   useEffect(() => followShare((e) => {
     const node = panel.current, game = node?.closest<HTMLElement>('.game');
@@ -76,7 +76,7 @@ export function EmpireView() {
         <button type="button" aria-pressed={!empire} onClick={() => goTo(false)}>Tactical</button>
         <button type="button" aria-pressed={empire} onClick={() => goTo(true)}>Empire</button>
       </div>
-      <aside ref={panel} className="empire-panel" aria-label="Your empire" aria-hidden={!empire}>
+      <aside ref={panel} className="empire-panel" aria-label={watching ? 'Empire' : 'Your empire'} aria-hidden={!empire}>
         {shown && <EmpirePanel view={view} />}
       </aside>
     </>

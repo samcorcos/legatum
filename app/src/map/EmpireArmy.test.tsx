@@ -135,6 +135,16 @@ it('gives no orders while watching', () => {
   expect(host.querySelector('.ea-table')).toBeNull();
 });
 
+it('offers no trade in a missing material to someone who only watches', () => {
+  add('Musketman', 2, 'Rifleman');
+  stock(10);
+  view.market = [{ kind: 'Munitions', q: 0, buy_price: 480, sell_price: 320, can_sell: 10 }] as unknown as PlayerView['market'];
+  const trades = () => { draw(); press(host.querySelector<HTMLElement>('.ea-material')!); const n = document.querySelectorAll('.market-links button').length; press(host.querySelector<HTMLElement>('.ea-material')!); return n; };
+  expect(trades()).toBeGreaterThan(0);
+  useGame.setState((s) => ({ observer: { ...s.observer, active: true, perspective: 0 } }));
+  expect(trades()).toBe(0);
+});
+
 it('marks no unit for someone who only watches', () => {
   const unit = add('Musketman', 1)[0]!, rival = view.players.find((p) => p.team !== view.team)!;
   unit.hp = 20;
