@@ -974,6 +974,11 @@ impl Board {
         let improved = self.improvements.iter().filter_map(|i| {
             let (_, _, rivers) = sight.tile(i.tile)?;
             let model = works::model(i.kind, i.upgraded, rivers);
+            let model = if model == "aquaculture" {
+                works::pens(i.tile, sight.size[0] as u32)
+            } else {
+                model
+            };
             Some((i.tile, (model, i.pillaged)))
         });
         let sites = self.sites.iter();
@@ -3582,6 +3587,14 @@ impl Board {
                     .filter(|_| busy && works::busy(work.model));
                 let body = Stand {
                     rows: fire.map_or(marks, |f| f.rows()),
+                    grow: [
+                        models::GROWN,
+                        if works::mirrored(work.model, tile) {
+                            -models::GROWN
+                        } else {
+                            0
+                        },
+                    ],
                     blend: parts.map_or([0; 4], |r| works::moved(r, tile, self.drawn)),
                     ..Stand::new([x, y, z], work.turn, seen)
                 };
@@ -6062,6 +6075,7 @@ mod tests {
         let (d, q) = &pollster::block_on(adapter.request_device(&Default::default())).unwrap();
         let size = shoreline::tests::HEXES;
         let [w, h] = size;
+        let mut layouts = BTreeSet::new();
         let (mut sides, mut moved) = (BTreeSet::new(), 0);
         for (round, dry) in [0.3, 0.5, 0.9, 0.7, 0.85].into_iter().enumerate() {
             let land = |c: i32, r: i32| crate::noise::rnd(c as i64, r as i64, round as i64) < dry;
@@ -6092,6 +6106,24 @@ mod tests {
                 assert_eq!(board.works.len(), nets.len());
                 let feet = board.feet.as_ref().unwrap();
                 for (&t, work) in &board.works {
+                    if upgraded {
+                        layouts.insert(work.model);
+                        let preferred = works::pens(t, w as u32);
+                        assert!(work.model == preferred || work.model == "aquaculture");
+                        for other in (0..6).filter_map(|e| board.beside(t, e)) {
+                            if board
+                                .works
+                                .get(&other)
+                                .is_some_and(|n| n.model == work.model)
+                            {
+                                assert_eq!(work.model, "aquaculture");
+                                assert!(
+                                    preferred != work.model
+                                        || works::pens(other, w as u32) != work.model
+                                );
+                            }
+                        }
+                    }
                     let [x, y] = geom::center(t as i32 % w, t as i32 / w);
                     let off = (feet.turned(work.placed()))
                         .map(|[a, b]| -board.land.inland(x + a, y + b))
@@ -6109,6 +6141,10 @@ mod tests {
                 }
             }
         }
+        assert_eq!(
+            layouts,
+            BTreeSet::from(["aquaculture", "fish-jetty", "fish-floats"])
+        );
         // Land on nearly every choice of its six sides.
         assert!(sides.len() > 50, "{}", sides.len());
         assert!(moved > 0, "no strait here is too narrow to turn in");
