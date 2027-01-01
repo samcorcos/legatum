@@ -17,3 +17,9 @@
   sides of a hex, or two hexes disagree there.
 - **Rock on a Hill needs the hill's light, not a mountain's.** In turned views the light on soft slopes is turned round so that a hill does not
   look like a pit. Ledges kept their own light, and the far side of a desert hill came out too dark.
+- **Known fault: a sand hill with a mountain on its shaded side is hard to see.** Its shape is there, but all that is left in view is a gentle
+  lit slope as pale as the sand round it. Two blind judges both named it. Painting the whole hill darker shows a stain and not a hill, and
+  a stronger dark band round the foot of sand hills cannot be seen at normal zoom. A fix has to change its shape or which way its steep
+  side faces.
+- **The shape of the land can be measured without drawing.** A test can read a saved scene into `Land`, raise it and write out every height in
+  two seconds, with no wait for the graphics chip.
