@@ -623,7 +623,7 @@ impl Game {
             let perspective = seat.observer_perspective();
             let view = match perspective {
                 None => legatum_core::view::observer_view_for(&self.session.state, seat.player),
-                Some(target) => player_view(&self.session.state, target),
+                Some(target) => legatum_core::view::watched_view(&self.session.state, target),
             };
             (view, true, perspective)
         } else {
@@ -4327,6 +4327,28 @@ mod tests {
         game.session.state.player_mut(player).alive = false;
         game.session.state.units.retain(|_, u| u.owner != player);
         game.session.state.cities.retain(|_, c| c.owner != player);
+    }
+
+    #[test]
+    fn an_eliminated_player_sees_no_scholars_through_others() {
+        let mut host = ffa_two_human_host();
+        let (a, ra) = peer(&mut host);
+        let (b, rb) = peer(&mut host);
+        join(&mut host, a, 0);
+        join(&mut host, b, 1);
+        eliminate_player(&mut host, PlayerId(1));
+        for _ in 0..3 {
+            host.message(a, ready(&host, true)).unwrap();
+        }
+        let learner = crate::tests::teach(&mut host.game.as_mut().unwrap().session.state);
+        for perspective in [Some(learner), None] {
+            host.message(b, ClientMessage::ObserverPerspective { perspective })
+                .unwrap();
+            let view = last_of_type(&drain(&rb), "view");
+            assert_eq!(view["observer"], true);
+            assert!(view["view"].get("scholars").is_none());
+        }
+        drain(&ra);
     }
 
     #[test]

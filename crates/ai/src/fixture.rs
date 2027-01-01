@@ -327,6 +327,7 @@ impl ViewBuilder {
                 royal_tombs: Vec::new(),
                 tomb_sites: Vec::new(),
                 caravans: Vec::new(),
+                scholars: Vec::new(),
                 aircraft: Vec::new(),
                 air_sightings: Vec::new(),
                 air_contacts: Vec::new(),
