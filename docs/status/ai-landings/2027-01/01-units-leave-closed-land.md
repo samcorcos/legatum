@@ -2,7 +2,7 @@
 
 The planner keeps valid routes and orders the rest of the column out from the front, even when it has no plans for War. A blocked unit waits. A Station no longer gives rivals passage, so the Mongols no longer wait for a larger army or a garrison before starting one.
 
-[Paired six-player Normal games](https://github.com/samcorcos/legatum/actions/runs/53121628134) compared `b0de3dfc` and `573f1031` on seeds 731901 through 732220. The runs used identical random faction rosters, four threads per shard and no speed profile. All 320 pairs finished. Both the change to the Station and the movement rule were active. These games preceded the fix that lets a column follow a friend still marching on a saved route outside the border.
+[Paired six-player Normal games](https://github.com/samcorcos/legatum/actions/runs/53121628134) compared `b0de3dfc` and `573f1031` on seeds 731901 through 732220. The runs used identical random faction rosters, four threads per shard and no speed profile. All 320 pairs finished. Both runs took place before #5180 changed when technologies arrive. Both the change to the Station and the movement rule were active. These games preceded the fix that lets a column follow a friend still marching on a saved route outside the border.
 
 | Measure | Before | After | Paired change |
 | --- | --- | --- | --- |
