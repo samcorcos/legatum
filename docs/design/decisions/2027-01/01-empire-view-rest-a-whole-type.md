@@ -14,4 +14,4 @@
 - **An upgrade that lacks only a technology, a place or a free unit** ("outside your territory", "has other orders") shows once the type is open: no click in the section changes it. One that lacks a material stays, because it leads to the market.
 - **No single button for the whole army.** Each type is a small decision, and one button for everything would end the turn without a look at it.
 
-Checked on a real late game (turn 276, 20 units of 7 types, all set to wait): 6 clicks settle the 9 units with no enemy near, and the other 11 stay in the queue. With 20 units of four types away from the enemy it takes four clicks.
+Checked on a real late game (turn 276, 20 units of 7 types, all set to wait): 6 units rest, 8 wait near an enemy and 5 must leave closed land. Those 13 still need orders. One boxed-in unit waits on its own. With 20 units of four types away from the enemy it takes four clicks.

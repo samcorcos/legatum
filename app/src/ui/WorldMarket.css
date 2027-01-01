@@ -19,6 +19,7 @@
   border: 0; background: transparent; color: inherit; font: 600 14px/1.2 var(--sans); text-align: left; cursor: inherit;
 }
 .market-name small { display: block; margin-top: 1px; font: 500 12px/1.2 var(--sans); color: var(--ink-2); white-space: nowrap; }
+.market-name small.bad { color: var(--bad); }
 .market-list tr.on { background: var(--primary-bg); color: var(--primary-ink); }
 .market-list tr.on small { color: inherit; opacity: .88; }
 .market-name:focus-visible { outline: 2px solid var(--focus-ring, var(--ink)); outline-offset: -3px; }
@@ -38,7 +39,7 @@
 .market-field .gold-stepper { grid-template-columns: 34px 8ch 34px auto; }
 .market-field .gold-stepper .amt-icon, .market-field .gold-stepper > .icon { margin: 0 7px; }
 .market-move { color: var(--ink-2); font-variant-numeric: lining-nums tabular-nums; }
-.market-refused, .market-ordered.short > p:first-child { color: var(--bad); }
+.market-refused, .market-ordered.short > p { color: var(--bad); }
 .market-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
 .market-replaces { font-size: 14px; font-weight: 600; }
 .market-arrives { font: 600 14px/1.3 var(--sans); }

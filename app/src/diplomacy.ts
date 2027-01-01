@@ -346,6 +346,8 @@ export function joinLapse(forecastView: PlayerView, call: WarCall): string | nul
 
 /** Player-facing name of a proposal kind (a missing kind is a Peace offer). */
 export const offerLabel = (p: { kind?: TreatyKind | null }) => treatyLabel(p.kind);
+/** Whether an order is an offer, which the other side answers. A Peace you impose is none. */
+export const isOffer = (o: Order): boolean => o.type === 'ProposeTreaty' || (o.type === 'ProposeSettlement' && !o.impose);
 export const treatyLabel = (kind?: TreatyKind | null) => kind === 'OpenBorders' ? 'Open Borders' : kind ?? 'Peace';
 /** Betrayal records still refusing Alliances where `team` broke an alliance. */
 export function betrayalsBy(view: PlayerView, team: TeamId) {
@@ -392,7 +394,7 @@ export function warQueuedNow(v: PlayerView, orders: readonly Order[], team: Team
     && orders.some((o) => o.type === 'DeclareWar' && o.against === team);
 }
 
-/** War on `team` is queued but starts only next turn (a declaration on an ally): no attack on them this turn. */
+/** War on `team` is queued but starts only next turn (a declaration on an ally): no attack on them this turn. `orders`: the accepted ones, since leaving an Alliance early costs Gold you may lack. */
 export function warQueuedLater(v: PlayerView, orders: readonly Order[], team: TeamId): boolean {
   return orders.some((o) => o.type === 'DeclareWar' && o.against === team) && !warQueuedNow(v, orders, team);
 }

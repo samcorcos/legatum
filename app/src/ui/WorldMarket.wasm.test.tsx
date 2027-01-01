@@ -67,6 +67,32 @@ const report = (before: PlayerView, turn: Record<number, Order[]>) => {
   return { after, events, lines: formatEvents(events, contextFromViews(before, after)).filter((l) => /Machines|Iron/.test(l.text)) };
 };
 
+it.each([['MarketBuy', 'Can’t buy 10'], ['MarketSell', 'Can’t sell 10']] as const)('a refused %s is said to fail, and the standing sale runs', (kind, words) => {
+  open();
+  pick('Iron');
+  const rule: Order = { type: 'SetSellAbove', kind: 'Iron', above: 100 };
+  const forecast = () => host.querySelector('[data-testid=market-standing-forecast]')!.textContent!;
+  act(() => useGame.setState({ orders: [[rule]] }));
+  const alone = forecast();
+  expect(alone).toMatch(/^This turn: /);
+  act(() => useGame.setState({ orders: [[{ type: kind, kind: 'Iron', amount: 10 }, rule]], errors: [[{ index: 0, message: 'Not now.' }]] }));
+  expect(host.querySelector('[data-testid=market-row-Iron] small')!.textContent).toBe(words);
+  expect(text()).toContain(`${words} Iron`);
+  expect(text()).not.toMatch(/Buying|Selling 10|Paused this turn/);
+  expect(forecast()).toBe(alone);
+  // Change and Cancel still act on the refused order.
+  click(button('Change'));
+  expect(host.querySelector<HTMLInputElement>(`input[aria-label="Iron to ${kind === 'MarketBuy' ? 'buy' : 'sell'}"]`)!.value).toBe('10');
+  // Reopened, the market shows the order again.
+  act(() => root.render(null));
+  act(() => root.render(<Screen />));
+  pick('Iron');
+  const cancel = button(/^Cancel order$/);
+  expect(cancel).toBeTruthy();
+  click(cancel!);
+  expect(orders()).toEqual([rule]);
+});
+
 describe('buying', () => {
   it('the table shows three figures a material, and the ticket names next turn’s price', () => {
     const before = open(), row = before.market!.find((m) => m.kind === 'Machines')!;
@@ -89,7 +115,7 @@ describe('buying', () => {
     const cost = purchaseCost(before, 'Machines', 40)!;
     const name = `Buy 40 Machines for ${cost.toLocaleString('en-US')} Gold`;
     expect(button(name)).toBeTruthy();
-    expect(text()).toContain('Arrives next turn.');
+    expect(text()).toContain('Arrives next turn, even if no empire sells any.');
     expect(host.querySelectorAll('.btn.primary')).toHaveLength(1);
     submit();
     expect(orders()).toEqual([{ type: 'MarketBuy', kind: 'Machines', amount: 40 }]);
@@ -286,6 +312,27 @@ describe('keeping a stock', () => {
     show(after);
     expect(host.querySelector('[data-testid=market-standing-forecast]')!.textContent).toBe('Sells only above 60, the amount you keep.');
   });
+});
+
+it('Trade and News agree when Iron moves within the displayed tenth', () => {
+  open();
+  for (const [type, amount, direction] of [['MarketBuy', 3, 'Rose'], ['MarketSell', 2, 'Fell']] as const) {
+    client.endTurn({ 0: [{ type, kind: 'Iron', amount }] });
+    act(() => useGame.setState({ views: [client.view(0)] }));
+    expect(host.querySelector('[data-testid=market-row-Iron] .market-moved')?.getAttribute('aria-label')).toBe(`${direction} last turn`);
+    click(button('News'));
+    expect(host.querySelector('.market-news strong')?.textContent).toBe(`Iron ${direction.toLowerCase()} slightly, to 4.6 Gold.`);
+    click(button('Trade'));
+  }
+});
+
+it('equal purchases and sales leave Iron unchanged in Trade and News', () => {
+  open();
+  client.endTurn({ 0: [{ type: 'MarketBuy', kind: 'Iron', amount: 10 }], 1: [{ type: 'MarketSell', kind: 'Iron', amount: 10 }] });
+  act(() => useGame.setState({ views: [client.view(0)] }));
+  expect(host.querySelector('[data-testid=market-row-Iron] .market-moved')).toBeNull();
+  click(button('News'));
+  expect(host.querySelector('.market-news strong')?.textContent).toBe('Iron still costs 4.6 Gold.');
 });
 
 it('the news says who traded what, and what it did to the price', () => {

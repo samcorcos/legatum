@@ -352,7 +352,7 @@ export interface State {
   citiesTab: 'cities' | 'army';
   diplomacyTab: 'inbox' | 'trade' | 'market' | 'relations';
   /** What the world market opens on, or null for its first material. */
-  marketDraft: { kind: import('./types').SupplyKind; side?: 'buy' | 'sell'; amount?: number } | null;
+  marketDraft: { kind: import('./types').SupplyKind | 'Food'; side?: 'buy' | 'sell'; amount?: number } | null;
   dealsTab: 'treaties' | 'sell' | 'buy';
   /** Optional strategic resource pre-filtered in Quick deals (e.g. 'Oil' from Find Oil). */
   dealsResource: import('./types').Resource | null;

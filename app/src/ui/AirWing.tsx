@@ -1,7 +1,7 @@
 import { coarsePointer } from './useCoarsePointer';
 import { useLayoutEffect } from 'react';
 import { isReadOnlyObserver, useGame } from '../store';
-import { airOrderPlane, clearAirOrder, describeOrder, errorsWhere, pendingPromoteOrder, pendingRenameOrder, setAirOrder } from '../orders';
+import { acceptedOrders, airOrderPlane, clearAirOrder, describeOrder, errorsWhere, pendingPromoteOrder, pendingRenameOrder, setAirOrder } from '../orders';
 import { RULES, itemName, siegeBonusOf, unitStatsFor } from '../data';
 import { distance, hexEq } from '../hex';
 import { bearing } from '../empires';
@@ -31,7 +31,8 @@ import { useAdvisorCardOpen } from './advisorModel';
 import { useScrollHint } from './useScrollHint';
 import { Star } from '../brand/ornaments';
 import { PlayerBadge } from './PlayerBadge';
-import { needText } from '../resources';
+import { possessiveName } from '../plural';
+import { needText, withThe } from '../resources';
 
 /** Opening a picker scrolls it into view, so a long dock card never hides the list it just opened (8.9.25 UI review: the rebase list was clipped at 1000x600). */
 const revealPicker = (el: HTMLElement | null) => el?.scrollIntoView?.({ block: 'nearest' });
@@ -89,13 +90,14 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
   const restingHeal = airRestingHeal(plane, orders);
   const heal = restingHeal?.total ?? 0;
   const healRate = `Heals ${heal} health a turn.`;
-  // What a strike order is aimed at, in words: "the Byzantium Spearman 3 tiles W".
+  // What a strike order is aimed at, in words: "Byzantium’s Spearman 3 tiles W".
   const struck = (to: Hex) => {
     const spot = [...reach.hostile, ...reach.peaceful].find((s) => hexEq(s.at, to));
-    const [what, owner] = spot?.name.split(' · ') ?? [];
-    return `${!spot ? 'the target' : spot.city ? spot.name : `the ${owner} ${what}`} ${distance(to, city.pos)} tiles ${bearing(city.pos, to)}`;
+    // The owner's name can hold " · " too ("Sparta · AI 5").
+    const [what, ...owner] = spot?.name.split(' · ') ?? [];
+    return `${!spot ? 'the target' : spot.city ? spot.name : spot.camp ? 'the Barbarian camp' : `${possessiveName(withThe(owner.join(' · ')))} ${what}`} ${distance(to, city.pos)} tiles ${bearing(city.pos, to)}`;
   };
-  const noTarget = noTargetReason(view, city, plane.kind, orders);
+  const live = acceptedOrders(orders, errors), noTarget = noTargetReason(view, city, plane.kind, live);
   const superiority = 'Fighters duel one-on-one over raids. Free Fighters then intercept Bombers.';
   const hint = healing ? `${healRate} Asks for orders again at full health.${fighter ? ' Cannot fight while healing.' : ''}`
     : state.kind === 'ordered'
@@ -224,7 +226,7 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
           const targets = strikeTargets(reach.hostile, reach.peaceful, (at) => w.forecast(plane.id, at, 'Ranged', promote))
             .map((t) => ({ ...t, relation: t.peace ? relationKindOf(view, t.spot.owner) ?? 'Peace' : 'War' as const }));
           return targets.length === 0
-            ? <li className="hint">{noTargetReason(view, city, plane.kind, orders)}</li>
+            ? <li className="hint">{noTarget}</li>
             : targets.map((t) => <li key={`${t.at.q},${t.at.r}`}>
               <button className={`air-target ${t.peace ? 'at-peace' : 'at-war'}${air.hover && hexEq(air.hover, t.at) ? ' lit' : ''}`} data-relation={t.relation} onPointerEnter={() => ring(t.at)} onPointerLeave={() => ring(null)} onFocus={() => ring(t.at)} onBlur={() => ring(null)}
                 onClick={() => (t.peace ? promptWar(t.spot.team, plane.id, t.at, true, true) : order({ type: 'AirStrike', plane: plane.id, target: t.at }))}>
@@ -233,7 +235,7 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
                 <span className="air-forecast">{t.peace ? <RelationBadge kind={t.relation === 'Alliance' ? 'Alliance' : 'Peace'} quiet />
                   : <RelationBadge kind="War" text={t.forecast ? 'War' : 'War declared'} quiet />}
                   <span className="air-sep" aria-hidden="true">·</span>
-                  {t.peace ? peaceStrikeText(view, t.spot.team, orders)
+                  {t.peace ? peaceStrikeText(view, t.spot.team, live)
                   : !t.forecast ? 'The strike happens once the War starts'
                   : t.forecast.air_defence ? <>{t.forecast.air_defence_teammate ? 'Air Defence may stop it: your' : 'Air Defence stops it: your'} {name} {t.forecast.air_defence.loss_chance >= 100 ? 'is destroyed' : <>loses <Amounts text={`${t.forecast.air_defence.expected_damage_to_attacker} health`} /></>}{t.forecast.air_defence_teammate
                     // Both outcomes, as on the card (#2539): what this strike alone does if the Air Defence meets another first.

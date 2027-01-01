@@ -12,7 +12,9 @@ import { reachTiles } from './reach';
 import { fromOffset, hexAt, neighbors, tileIndex } from '../hex';
 import { useGame } from '../store';
 import { FixtureClient, idxOf, refreshVision, spawnUnit } from '../test/fixtureEngine';
-import { pendingDecisions } from '../turnFlow';
+import { nextStep, pendingDecisions } from '../turnFlow';
+import { advisorSuggestion } from '../ui/advisorModel';
+import { TurnMore } from '../ui/SeatBar';
 import type { Order, PlayerView, StockpileView, UnitKind, UnitView } from '../types';
 import { buildVpModel } from '../vpModel';
 import { useEmpire } from './empire';
@@ -127,6 +129,32 @@ it('asks only for a unit with a way out and offers neither stranded unit an upgr
   expect([...host.querySelectorAll('button')].some((b) => b.textContent!.includes('Upgrade'))).toBe(false);
   press(rows[0]!.querySelector('button')!);
   expect(useGame.getState().selection).toEqual({ kind: 'unit', id: walking!.id });
+});
+
+it.each([false, true])('a refused rest stays a failed order in closed land (boxed in: %s)', (boxed) => {
+  const { fixture, scout } = hallFixture('rival');
+  if (boxed) for (const h of neighbors(fixture.units.find((u) => u.id === scout)!.pos)) fixture.terrain[idxOf(fixture, h)] = 'Mountains';
+  const client = new FixtureClient();
+  client.load(JSON.stringify(fixture));
+  view = client.view(0);
+  const unit = view.units.find((u) => u.id === scout)!;
+  expect(unit.exit_path?.length === 0).toBe(boxed);
+  const plan: Order[] = [{ type: 'SleepUnit', unit: scout }], errors = client.validate(0, plan);
+  expect(errors).toHaveLength(1);
+  const selection = { kind: 'unit' as const, id: scout };
+  useGame.setState({ client, views: [view], orders: [plan], errors: [errors], selection });
+  act(() => root.render(<><EmpireArmy view={view} /><TurnMore view={view} open showOrders setShowOrders={() => {}} /></>));
+  press(types()[0]!.querySelector('button')!);
+  const row = host.querySelector(`[data-unit="${scout}"]`)!;
+  expect(row.textContent).toContain('Order failed');
+  expect(row.textContent).toContain('At Peace, leave the Mongols’ land.');
+  expect(host.querySelector('.ea-do')).toBeNull();
+  expect(host.querySelector('.order-item.bad .order-error')!.textContent).toBe(errors[0]!.message);
+  const decisions = pendingDecisions(view, plan, errors);
+  expect(nextStep(decisions, null, view).next).toMatchObject({ kind: 'unit', id: scout, issue: errors[0]!.message });
+  const tip = advisorSuggestion({ view, orders: plan, errors, humans: 1, selection, touch: false, plan: [] }, ['welcome', 'report', 'howToWin', 'researchQueue'], []);
+  if (boxed) expect(tip?.id).not.toBe(`unit:${scout}`);
+  else expect(tip?.title).toContain('out of closed land');
 });
 
 it('marks exactly the units Return goes through, and counts them on the section button', () => {

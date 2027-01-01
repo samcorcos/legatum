@@ -2,6 +2,10 @@
 import { cleanup, fireEvent, render, renderHook } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cancelWar } from './cancelWar';
+import { sleepSelected } from './commands';
+import { armyRows } from './armyUpgrades';
+import { acceptedOrders } from './orders';
+import { useUnitCard } from './ui/unitCardModel';
 import { warDeclaration } from './diplomacy';
 import { useMapPreview } from './map/MapCards';
 import { pendingDecisions } from './turnFlow';
@@ -102,6 +106,36 @@ it('cancelling War after a border grew over a unit restores its exit, advice and
   expect(route()).toEqual(exit);
   client.endTurn({ 0: [] });
   expect(client.view(0).units.find((u) => u.id === unit.id)!.pos).toEqual(exit.at(-1));
+});
+
+it('a refused War leaves the border closed on the card, in Army, on the map and when the turn plays', () => {
+  const s = stateFromCore(warPromptCoreSave());
+  const spear = s.units.find((u) => u.owner === 0)!;
+  spear.pos = theirs;
+  Object.assign(s.diplomacy!, { grown_over: { [spear.id]: theirs } });
+  refreshVision(s);
+  const client = new FixtureClient();
+  client.load(coreFixture(s));
+  const view = client.view(0), unit = view.units.find((u) => u.id === spear.id)!;
+  expect(client.validate(0, [war])).toEqual([]);
+  // Only one diplomatic order per empire. The Alliance offer takes the place first.
+  const orders: Order[] = [{ type: 'ProposeTreaty', to: 1, kind: 'Alliance' }, war];
+  const errors = client.validate(0, orders);
+  expect(errors).toMatchObject([{ index: 1 }]);
+  const selection = { kind: 'unit' as const, id: unit.id };
+  useGame.setState({ client, humans: [0], seat: 0, views: [view], orders: [orders], errors: [errors], ready: [false], selection });
+  expect(pendingDecisions(view, orders, errors).find((d) => d.kind === 'unit' && d.id === unit.id)?.label).toContain('must leave closed land');
+  expect(armyRows(view, orders, errors).find((u) => u.id === unit.id)?.status).toBe('Walks out automatically');
+  expect(renderHook(() => useUnitCard(unit, view)).result.current.closed).toBe(true);
+  const preview = renderHook(() => useMapPreview({ view, ownSel: unit, seat: 0, mode: 'normal', orders, orderErrors: errors, client,
+    forecastTick: 0, pingMode: false, hover: null, dragTarget: null })).result.current;
+  expect(preview.attackView?.diplomacy.relations[0]?.state).toBe('Peace');
+  expect(preview.pathInfo?.steps?.map((step) => step.hex)).toEqual(unit.exit_path);
+  sleepSelected();
+  expect(useGame.getState().error).toContain('Move closer to an exit');
+  expect(left()).toEqual(orders);
+  client.endTurn({ 0: acceptedOrders(left(), errors) });
+  expect(client.view(0).units.find((u) => u.id === unit.id)!.pos).toEqual(unit.exit_path!.at(-1));
 });
 
 it('keeps a move that has another way round', () => {

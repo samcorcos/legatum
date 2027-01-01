@@ -2,7 +2,7 @@
 // reservations as the unit cards, and the guarded order that queues one. No JSX.
 import { aircraftStatus, exitStatus, unitStatus } from './armyStatus';
 import { isNoGoldPlayer, itemName, unitClass, unitEraTier, unitStatsFor } from './data';
-import { clearAirOrder, clearUnitOrder, pendingAirOrder, pendingUnitOrder, setAirOrder, setUnitOrder } from './orders';
+import { acceptedOrders, refusalOf, clearAirOrder, clearUnitOrder, pendingAirOrder, pendingUnitOrder, setAirOrder, setUnitOrder } from './orders';
 import { closedLandOwner, queuedWarTeams, withQueuedWars } from './diplomacy';
 import { isIndustryMode } from './industry';
 import { upgradeCosts } from './resources';
@@ -63,15 +63,16 @@ export function armyRows(view: PlayerView, orders: Order[], errors: readonly Ord
   const noGold = isNoGoldPlayer(view);
   const faction = view.players.find((p) => p.id === view.me)?.faction;
   const name = (kind: Parameters<typeof unitClass>[0]) => itemName({ kind: 'Unit', unit: kind }, faction);
-  const warView = withQueuedWars(view, queuedWarTeams(view, orders));
+  const warView = withQueuedWars(view, queuedWarTeams(view, acceptedOrders(orders, errors)));
   const ground = view.units.filter((u) => u.owner === view.me && only(u.id, false)).map((u): ArmyUnitRow => {
     // An order from the button that rests a type is no choice made for this unit, so it never blocks an upgrade.
     const own = pendingUnitOrder(orders, u.id), pending = givenBy(own) === 'rest' ? undefined : own;
     const order = { type: 'UpgradeUnit' as const, unit: u.id };
     const balance = spend.available(order);
     const check = upgradeCheck(u, view, balance.gold, balance.stock);
-    const leavingOwner = pending ? undefined : closedLandOwner(warView, u) ?? undefined;
-    const status = leavingOwner == null ? unitStatus(u, orders) : exitStatus(u);
+    const refused = refusalOf(orders, errors, own);
+    const leavingOwner = pending && !refused ? undefined : closedLandOwner(warView, u) ?? undefined;
+    const status = refused ? 'Order failed' : leavingOwner == null ? unitStatus(u, orders) : exitStatus(u);
     const held = check?.heldBack;
     return { id: u.id, air: false, kind: u.kind, name: name(u.kind), class: unitClass(u.kind) ?? '', era: unitEraTier(u.kind), hp: u.hp, status, leavingOwner, heldBack: held ? `${name(held.to)} needs ${held.amount} ${held.need}` : undefined,
       offers: check ? [{ order, name: name(check.to), cost: check.cost, needs: check.supplies, gain: faction && upgradeGain({ ...u, level: 0 }, faction, check.to),

@@ -494,6 +494,9 @@ describe('one decision at a time', () => {
     mine.faction = 'Inca';
     view.diplomacy.limited = { target: 3, memory: 20, gold_percent: 0, wars: [{ enemy: rival.team, mine: { ...tired, total: 52 }, theirs: tired }] };
     expect(advisorSuggestion(ctx(), afterLock, [])?.why).toContain('makes your army eat 26% more Food');
+    // It points at the enemy whose War tires you most.
+    view.diplomacy.limited.wars!.unshift({ enemy: 77, mine: { ...tired, total: 4 }, theirs: tired });
+    expect(advisorSuggestion(ctx(), afterLock, [])?.steps[0]!.target).toMatchObject({ name: 'diplomacy', value: String(rival.team) });
     mine.faction = was;
     expect(advisorSuggestion(ctx(), [...afterLock, 'warWeariness'], [])?.id).not.toBe('warWeariness');
     delete view.diplomacy.limited;
@@ -1177,11 +1180,58 @@ describe('one decision at a time', () => {
     expect(why([other], 0)).toBe('The target survives this attack.');
     friend.pos = neighbors(to).find((p) => !hexEq(p, unit.pos))!;
     target.hp = 50;
-    expect(why([other], 0)).toBe('Piraeus keeps some health after this attack.');
+    expect(why([other], 0)).toBe('Piraeus keeps some health after this attack alone. Check the combined forecast for the full result.');
     expect(why([other])).toBe('This attacks Piraeus.');
     target.hp = 0;
     view.units.pop();
     expect(why([other], 100)).toBe('Walking in captures Piraeus.');
+  });
+
+  it.each([false, true])('qualifies a single hit only when another attack reaches the city this turn (garrison %s, #5143)', async (garrison) => {
+    const { view, city, unit, plan, ctx } = await opening();
+    const rival = view.players.find((p) => p.team !== view.team)!;
+    const to = neighbors(unit.pos).find((p) => !view.cities.some((c) => hexEq(c.pos, p)))!;
+    const target = { ...city, pos: to, owner: rival.id, id: 9000, name: 'Piraeus', hp: 50 };
+    const friend = { ...unit, id: 9001, military: true, pos: neighbors(to).find((p) => !hexEq(p, unit.pos))! };
+    view.cities.push(target);
+    view.units = [unit, friend];
+    if (garrison) view.units.push({ ...friend, id: 9002, pos: to, owner: rival.id });
+    const move: Order = { type: 'MoveUnit', unit: unit.id, to };
+    const other: Order = { ...move, unit: friend.id };
+    const shot: Order = { type: 'RangedAttack', unit: friend.id, target: to };
+    const why = (orders: Order[], order: Order = move, win = 0) => advisorWhy(order, view, undefined, unit, stub(win), orders);
+    const alone = 'Piraeus keeps some health after this attack.';
+    const combined = 'Piraeus keeps some health after this attack alone. Check the combined forecast for the full result.';
+    const declare: DiplomaticAction = { order: { type: 'DeclareWar', against: rival.team }, effective_turn: view.turn, cost: 0, blocked_reason: null };
+    view.diplomacy = { ...view.diplomacy!, actions: [declare] };
+    expect(why([declare.order, other])).toBe(combined);
+    view.diplomacy.legacy = true;
+    expect(why([other])).toBe(combined);
+    expect(why([shot])).toBe(combined);
+    expect(why([{ type: 'AirStrike', plane: 9003, target: to }])).toBe(combined);
+    expect(why([other], { ...shot, unit: unit.id })).toBe(combined);
+    expect(why([other], move, 100)).toBe('This attack drops Piraeus to 0 health.');
+    expect(why([])).toBe(alone);
+    expect(why([move])).toBe(alone);
+    expect(why([{ ...shot, unit: unit.id }])).toBe(alone);
+    expect(why([{ ...other, to: unit.pos }])).toBe(alone);
+    const refused = (order: Order) => advisorSuggestion({
+      ...ctx([plan[0], order, plan[2]], { kind: 'unit', id: unit.id }, [move]),
+      errors: [{ index: 1, message: 'Refused' }], forecast: stub(0),
+    }, ['welcome', ...DISCOVERY_IDS], [])?.why;
+    expect(refused(other)).toBe(alone);
+    friend.goto = to;
+    expect(why([])).toBe(combined);
+    expect(why([{ type: 'SleepUnit', unit: friend.id }])).toBe(alone);
+    expect(refused(shot)).toBe(alone);
+    expect(refused(other)).toBe(combined);
+    friend.pos = { q: to.q + 6, r: to.r };
+    expect(why([])).toBe(alone);
+    friend.pos = neighbors(to).find((p) => !hexEq(p, unit.pos))!;
+    target.hp = 0;
+    expect(why([])).toBe(garrison
+      ? 'The target survives this attack alone. Check the combined forecast with your other queued attack.'
+      : 'Walking in captures Piraeus.');
   });
 
   it('says the exact outcome of an attack, never a chance', async () => {

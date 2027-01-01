@@ -1,3 +1,4 @@
+import { showEmpire } from '../map/empireOpen';
 import { useGame } from '../store';
 import type { CityView, Order, OrderError, PlayerView } from '../types';
 import { empireTitle, unmetTeam, UNKNOWN_EMPIRE } from '../empires';
@@ -45,7 +46,7 @@ export function ForeignCityActions({ city, view }: { city: CityView; view: Playe
     if (ranged) rangedSelected(city.pos);
     else moveSelected(city.pos);
   };
-  const diplomacy = () => useGame.getState().set({ diplomacyOpen: true, diplomacyTeam: team, reportOpen: false, techOpen: false });
+  const diplomacy = () => useGame.getState().set({ ...(showEmpire(team) ? {} : { diplomacyOpen: true, diplomacyTeam: team }), reportOpen: false, techOpen: false });
   const standing = atWar ? `At War with ${them}${relation && relation.effective_turn ? ` since turn ${relation.effective_turn}` : ''}.`
     : declared ? `War declared on ${them} this turn; it starts ${starts}.`
     : unmet ? "You haven't met this empire yet."

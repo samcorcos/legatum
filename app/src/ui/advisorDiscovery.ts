@@ -1,5 +1,5 @@
 /** One-time lessons for useful optional controls, independent of the AI's chosen orders. */
-import { buyRule, canTrade, handOrder, howToGet, sellable } from '../market';
+import { buyRule, canTrade, handOrder, hasMarket, howToGet, sellable } from '../market';
 import { isExploring } from '../automation';
 import { missionAt, orList } from '../missions/model';
 import { mayJoinProvince, movesThisTurn, provinceFocuses } from '../provinces';
@@ -19,6 +19,7 @@ import { chipStockpiles, waitingBuilds } from './SupplyChips';
 import { SMALL_COST, amountOf, materialShortage, shortKind } from '../stockpile';
 import { pendingSpend } from './productionPurchases';
 import { incomingOffers, isThreat, unqueuedTeams } from '../diplomacy';
+import { acceptedOrders } from '../orders';
 import { distance, hexEq, neighbors, tileIndex } from '../hex';
 import { altKeyName } from '../platform/altKey';
 import { reachTiles } from '../map/reach';
@@ -96,7 +97,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
   const available = (id: DiscoveryId) => !known.has(id);
   const faction = v.players.find((p) => p.id === v.me)?.faction;
   const click = ctx.touch ? 'Tap' : 'Click';
-  const control = (name: Extract<NonNullable<AdvisorStep['target']>, { kind: 'control' }>['name'], value?: string): AdvisorStep['target'] => ({ kind: 'control', name, value });
+  const control = (name: Extract<NonNullable<AdvisorStep['target']>, { kind: 'control' }>['name'], value?: string, part?: 'deal'): AdvisorStep['target'] => ({ kind: 'control', name, value, ...(part && { part }) });
   const lesson = (id: DiscoveryId, title: string, why: string, steps: AdvisorStep[], current: number): Suggestion =>
     ({ id, title, why, steps, current, acknowledge: true });
   const safe = (pos: { q: number; r: number }) => !v.units.some((u) => u.military && isThreat(v, u.owner) && distance(pos, u.pos) <= 6);
@@ -108,7 +109,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
     const name = withThe(empireTitle(v, payer));
     return lesson('peacePayment', `Ask ${name} to pay for a city`,
       `${canImpose(v, payer) ? 'When you impose Peace, you' : 'You'} can take Gold and a strategic resource for a city you give back. It brings far fewer conquest points than keeping the city.`,
-      [{ instruction: `${click} ${name} in the leader ribbon, then Make a deal, and set the amounts under Payment.`, target: control('rivalRow', String(payer)) }], 0);
+      [{ instruction: `${click} ${name} in the leader ribbon, then Make a deal, and set the amounts under Payment.`, target: control('rivalRow', String(payer), 'deal') }], 0);
   }
   // The 3D map, once its player has made a first move. Only while it is on screen, so its buttons are too.
   if (!ctx.selection && !ctx.placingBuild && ctx.tableView && v.turn >= 2 && available('tableView')) return lesson('tableView', 'Turn and tilt the map',
@@ -257,15 +258,15 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
   // A works is short of what you have bought before: a rule can do the buying.
   if (!ctx.placingBuild && !ctx.selection && available('keepStock') && v.stockpiles) {
     const short = pendingSpend(v, ctx.orders, ctx.errors ?? []).forecast().map((s) => s.works?.waits_for).find((kind) => kind && canTrade(v, kind)
-      && v.market!.some((m) => m.kind === kind && !buyRule(m, ctx.orders) && m.news?.some((n) => n.trades.some(([who, amount]) => who === v.me && amount > 0))));
+      && v.market!.some((m) => m.kind === kind && !buyRule(m, acceptedOrders(ctx.orders, ctx.errors)) && m.news?.some((n) => n.trades.some(([who, amount]) => who === v.me && amount > 0))));
     if (short) return lesson('keepStock', `Keep ${short} in stock`,
       `You are short of ${short} again. The world market can buy it for you every turn, while the price is low enough.`,
       [{ instruction: `${click} ${short}.`, target: control('stockpile', short) },
         { instruction: `${click} Buy ${short}. Check Keep a stock, then set your stock and price limits.`, target: control('marketBuy', short) }],
       ctx.openChip === short ? 1 : 0);
   }
-  // Another empire moved a price enough to notice: why prices change, and where to read it.
-  if (!ctx.placingBuild && !ctx.selection && available('marketNews')) {
+  // Another empire moved a price enough to notice: why prices change, and where to read it. The Empire view's panel has no News yet (#5068).
+  if (!ctx.placingBuild && !ctx.selection && !ctx.empirePanel && available('marketNews')) {
     const moved = (v.market ?? []).filter((m) => canTrade(v, m.kind)).flatMap((m) => {
       const n = m.news?.[0], most = n && [...n.trades].sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))[0];
       return n && most && most[0] !== v.me && most[0] !== null && n.turn === v.turn - 1 && Math.abs(n.to - n.from) * 100 >= n.from * NOTABLE_MOVE && most[1] > 0 === n.to > n.from
@@ -283,7 +284,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
     const chips = v.research.again?.gain ? v.research.again.microchips : 0;
     // Nor what a build on offer costs.
     const offered = cities.flatMap((c) => c.detail?.options ?? []).map((o) => itemCosts(v, o.item));
-    const spare = (v.market ?? []).filter((m) => canTrade(v, m.kind) && !m.standing && handOrder(ctx.orders, m.kind)?.type !== 'MarketBuy' && m.sell_price >= 100 && !waits.includes(m.kind))
+    const spare = (v.market ?? []).filter((m) => canTrade(v, m.kind) && !m.standing && handOrder(acceptedOrders(ctx.orders, ctx.errors), m.kind)?.type !== 'MarketBuy' && m.sell_price >= 100 && !waits.includes(m.kind))
       .map((m) => ({ kind: m.kind, n: sellable(v, ctx.orders, ctx.errors ?? [], m) - Math.max(m.kind === 'Microchips' ? chips : 0, ...offered.map((costs) => amountOf(costs, m.kind))) }))
       .filter((s) => s.n >= SPARE).sort((a, b) => b.n - a.n)[0];
     if (spare) return lesson('market', `Sell extra ${spare.kind}`,
@@ -397,7 +398,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
       const instruction = ctx.touch
         ? `Tap ${rivalName} in the leader ribbon, then Make a deal.`
         : `Click ${rivalName} in the leader ribbon, then Make a deal.`;
-      const steps = [{ instruction, target: control('rivalRow', String(dealRival)) }];
+      const steps = [{ instruction, target: control('rivalRow', String(dealRival), 'deal') }];
       if (foodRival != null) return lesson('foodTrade', `Trade Food with ${rivalName}`,
         `Take any treaty off the table, then add Food a turn under You give to offer surplus Food for ${FOOD_DEAL_TURNS} turns. Deliveries pause if the road is cut.`, steps, 0);
       const why = !roadTo(v, dealRival) && !peaceOnly
@@ -424,7 +425,11 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
       return (v.diplomacy?.actions ?? []).some((a) => !a.blocked_reason && a.order.type === 'ProposeTreaty' && a.order.to === team
         && (a.order.kind === 'OpenBorders' || a.order.kind === 'Peace' || a.order.kind === 'Alliance'));
     });
-    if (aiDealRivals.length >= 2) {
+    // The panel's lesson needs a market, and a material to open there.
+    if (aiDealRivals.length >= 2 && (!ctx.empirePanel || (hasMarket(v) && v.market!.some((m) => !m.blocked)))) {
+      // The Empire view's panel compares prices in its Trade section.
+      if (ctx.empirePanel) return lesson('quickTrade', 'Compare prices in Trade', 'Choose a material to compare the market’s price with what each empire pays or asks.',
+        [{ instruction: 'Open Trade in the panel, then choose a material.', target: control('panelTrade') }], 0);
       const instruction = ctx.touch
         ? 'Open Rivals in the leader ribbon, tap Diplomacy, then tap Quick deals.'
         : 'Open Rivals in the leader ribbon, click Diplomacy, then open Quick deals.';

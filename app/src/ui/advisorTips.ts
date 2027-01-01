@@ -576,10 +576,10 @@ function garrisonTip(v: PlayerView, locks: LockLog, orders: readonly Order[]): T
   const rival = held.find((u) => (held.length >= 2
     || v.turn - (locks[`${u.id}:${u.occupation_lock}`] ?? v.turn) >= 10) && !peaceUnderWay(v, orders, u.occupation_lock!))?.occupation_lock;
   if (rival == null) return null;
-  const people = withThe(ownerName(v, rival));
+  const people = withThe(ownerName(v, rival)), team = v.players.find((p) => p.id === rival)!.team;
   return { key: `garrison:${rival}`, kind: 'garrison', title: 'Free your army',
     why: `A conquered city holds part of your army while you fight ${people}. Peace would free it.`,
-    steps: [{ instruction: `Consider Peace with ${people} in Diplomacy.`, target: { kind: 'control', name: 'diplomacy' } }] };
+    steps: [{ instruction: `Consider Peace with ${people} in Diplomacy.`, target: { kind: 'control', name: 'diplomacy', value: String(team) } }] };
 }
 
 /** The cheapest thing that takes `r`: one a city can start, else any this people builds. Null when nothing does. */
@@ -793,7 +793,7 @@ const leads = (v: PlayerView, s: TeamStanding) => `Race leader: ${empireTitle(v,
 // `touch` chooses only the verb.
 const diplomacySteps = (touch: boolean, team: TeamId, name: string, then: string): AdvisorStep[] => [{
   instruction: `${click(touch)} ${name} in the rivals list, then ${then}${then.endsWith('?') ? '' : '.'}`,
-  target: { kind: 'control', name: 'rivalRow', value: String(team) },
+  target: { kind: 'control', name: 'rivalRow', value: String(team), ...(/Make a deal/.test(then) && { part: 'deal' as const }) },
 }];
 
 /** Skip pending or refused offers. An unavailable quote leaves the advice unpriced. */

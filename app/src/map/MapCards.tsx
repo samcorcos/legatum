@@ -16,7 +16,7 @@ import { foundCityBlocker, foundCityUnitBlocker, isFounderCandidate, isReadyFoun
 import { joinsNote } from '../provinces';
 import { settleTileNote } from './settleAdvice';
 import { SettlementCard, SettlementDetails } from './SettlementCard';
-import { UNIT_ACTIONS, orderUnit } from '../orders';
+import { acceptedOrders, UNIT_ACTIONS, orderUnit } from '../orders';
 import { useMediaQuery } from '../ui/useCoarsePointer';
 import { CombinedForecastCard, ForecastCard, ForecastSummary, forecastTargetName } from '../ui/ForecastCard';
 import { civilianCaptureRace, reinforcementNote } from '../ui/forecastWarnings';
@@ -58,7 +58,8 @@ export type MapPreviewInput = {
 };
 
 /** What the selected unit would do at the hovered, tapped or dragged-to tile: its route, the forecast, the Peace question. */
-export function useMapPreview({ view, ownSel, seat, mode, orders, orderErrors, client, forecastTick, pingMode, hover, dragTarget }: MapPreviewInput) {
+export function useMapPreview({ view, ownSel, seat, mode, orders: queued, orderErrors, client, forecastTick, pingMode, hover, dragTarget }: MapPreviewInput) {
+  const orders = useMemo(() => acceptedOrders(queued ?? [], orderErrors), [queued, orderErrors]);
   const tapPreview = useMapTouch((s) => s.tapPreview);
   const touchInfo = useMapTouch((s) => s.touchInfo);
   const selection = useGame((s) => s.selection);
@@ -119,7 +120,7 @@ export function useMapPreview({ view, ownSel, seat, mode, orders, orderErrors, c
   const previewDoomed = !!fireView && !!ownSel && aim !== 'ranged' && cityFireIsLethal(fireView, ownSel);
   // Battle forecast when hovering/inspecting an enemy (with a military unit selected, or showing combined queued attacks).
   const forecastTarget = pingMode ? undefined : activePreview?.target ?? touchInfo?.hex ?? hover?.hex;
-  const { blockedShot, forecast, assault, combined, shotWhy, shotForecast, partners, attackView } = useBattlePreview(client, view, ownSel, forecastTarget, aim, orders, forecastTick, orderErrors);
+  const { blockedShot, forecast, assault, combined, shotWhy, shotForecast, partners, attackView } = useBattlePreview(client, view, ownSel, forecastTarget, aim, queued, forecastTick, orderErrors);
   // The route follows a War declared this turn too (#2099): its target's units are enemies to path to, not Peace blockers.
   const pathInfo = useMemo(() => {
     if (!warView || !fireView || !ownSel) return null;
@@ -185,6 +186,8 @@ export function useMapPreview({ view, ownSel, seat, mode, orders, orderErrors, c
     const peace = peacefulRangedAt(v, h);
     return peace && !warQueuedNow(v, orders, peace.team) ? peace : null;
   };
+  /** Your War on them waits for next turn: no attack now. A declaration the game refuses starts nothing. */
+  const warLater = (team: number) => !!view && warQueuedLater(view, orders, team);
   const previewPeace = warView && activePreview && ownSel?.military
     ? aim !== 'ranged' ? peacefulAt(warView, activePreview.target)
       : rangedPeaceAt(warView, activePreview.target)
@@ -201,7 +204,7 @@ export function useMapPreview({ view, ownSel, seat, mode, orders, orderErrors, c
   return {
     tapPreview, touchInfo, activePreview, pendingMove, queuedWars, warView, aim, intent, previewTarget, shiftHeld, waypointBase, reachFrom,
     previewDoomed, pathInfo, reachTurnsAt, reinforcementAt, routeWarningAt, settlePreviewBlocker, pathAttack, rangedPeaceAt, previewPeace,
-    refusal, forecast, assault, combined, shotWhy, shotForecast, partners, attackView, previewReinforcement, peaceHere,
+    refusal, forecast, assault, combined, shotWhy, shotForecast, partners, attackView, previewReinforcement, peaceHere, warLater,
   };
 }
 export type MapPreview = ReturnType<typeof useMapPreview>;
@@ -238,7 +241,6 @@ type Lens = ReturnType<typeof useMapLens>;
 export type MapCardsProps = {
   preview: MapPreview;
   view: PlayerView | null;
-  orders: Order[];
   ownSel: UnitView | null;
   seat: number;
   mode: State['mode'];
@@ -270,15 +272,15 @@ export type MapCardsProps = {
   confirmOrder: (order: TapOrder) => void;
 };
 
-export function MapCards({ preview, view, orders, ownSel, seat, mode, hover, anchor, mouse, gesturing, tileHoverReady, inspectorRef, lens, scoreUnit, siteAt, inspectedSite, pinClick, canPing, placeNote, placeRefusal, placeLost, airForecast, airShot, blockedSiteNote, clickHex, confirmOrder }: MapCardsProps) {
+export function MapCards({ preview, view, ownSel, seat, mode, hover, anchor, mouse, gesturing, tileHoverReady, inspectorRef, lens, scoreUnit, siteAt, inspectedSite, pinClick, canPing, placeNote, placeRefusal, placeLost, airForecast, airShot, blockedSiteNote, clickHex, confirmOrder }: MapCardsProps) {
   const { touchInfo, activePreview, aim, previewDoomed, pathInfo, previewTarget, reachTurnsAt, reinforcementAt, routeWarningAt, settlePreviewBlocker, pathAttack, previewPeace,
-    refusal, forecast, assault, combined, shotWhy, shotForecast, partners, attackView, previewReinforcement, peaceHere } = preview;
+    refusal, forecast, assault, combined, shotWhy, shotForecast, partners, attackView, previewReinforcement, peaceHere, warLater } = preview;
   const shortTablet = useMediaQuery('(pointer: coarse) and (max-height: 730px)');
   const hoverTile = view && hover ? view.tiles[tileIndex(hover.hex, view.width, view.height)] : null;
   // A later-turn attack only confirms an order; a unit city fire destroys before anyone moves gets no Confirm button (#1632 item 19).
   const confirmVerb = aim === 'ranged' ? 'attack' : pathAttack && activePreview ? ((reachTurnsAt(activePreview.target) ?? 1) > 1 ? 'order' : 'attack') : 'move';
   // A move that would end in an ally's city: the card says why it can't, and offers no War.
-  const allyRefusal = (hex: Hex, team: number) => view && aim !== 'ranged' && !warQueuedLater(view, orders ?? [], team) ? allyCityRefusal(view, hex) : null;
+  const allyRefusal = (hex: Hex, team: number) => view && aim !== 'ranged' && !warLater(team) ? allyCityRefusal(view, hex) : null;
   const previewAlly = activePreview && previewPeace ? allyRefusal(activePreview.target, previewPeace.team) : null;
   const confirmButton = activePreview && !previewPeace && !previewDoomed && (
     <div className="touch-card-foot"><button className="btn primary confirm-order" disabled={!!refusal} title={refusal ?? undefined} onClick={() => confirmOrder(activePreview)}>Confirm {confirmVerb}</button></div>
@@ -306,7 +308,7 @@ export function MapCards({ preview, view, orders, ownSel, seat, mode, hover, anc
             if (previewDoomed && !previewPeace) return target ?? place ?? 'Tile';
             if (pathAttack && !previewPeace && (reachTurnsAt(activePreview.target) ?? 1) > 1) return `Move toward ${target ?? place ?? 'here'}`;
             // A War that starts next turn (on an ally) allows no attack now: the title names the unit, not an attack.
-            if (previewPeace && warQueuedLater(view, orders ?? [], previewPeace.team)) {
+            if (previewPeace && warLater(previewPeace.team)) {
               const d = defenderAt(view, touchInfo.hex);
               return d.unit && (!d.city || d.unit.military) ? `${possessiveName(empireTitle(view, previewPeace.team))} ${d.name}` : d.name;
             }
@@ -323,8 +325,8 @@ export function MapCards({ preview, view, orders, ownSel, seat, mode, hover, anc
         }}>Preview move to this site</button></div>}
         {activePreview && previewPeace && previewAlly && <p className="peace-hint-text" data-testid="ally-city-refusal">{previewAlly}</p>}
         {activePreview && previewPeace && !previewAlly && <>
-          <p className="peace-hint-text">{peaceHintText(nameIfMet(view, previewPeace.team), relationWith(view, previewPeace.team)?.state === 'Alliance', warQueuedLater(view, orders ?? [], previewPeace.team))}</p>
-          {!warQueuedLater(view, orders ?? [], previewPeace.team) && <div className="touch-card-foot"><button className="btn primary confirm-order" onClick={() => confirmOrder(activePreview)}>Declare War…</button></div>}
+          <p className="peace-hint-text">{peaceHintText(nameIfMet(view, previewPeace.team), relationWith(view, previewPeace.team)?.state === 'Alliance', warLater(previewPeace.team))}</p>
+          {!warLater(previewPeace.team) && <div className="touch-card-foot"><button className="btn primary confirm-order" onClick={() => confirmOrder(activePreview)}>Declare War…</button></div>}
         </>}
         {activePreview && !previewPeace && <>
           {/* The forecast's headline sits where you confirm; its full breakdown follows below. */}
@@ -366,7 +368,7 @@ export function MapCards({ preview, view, orders, ownSel, seat, mode, hover, anc
         </div>
       </section>
     )}
-    {!touchInfo && peaceHere && <PeaceHint anchor={anchor!} team={nameIfMet(view!, peaceHere.team)} mouse={mouse} allied={relationWith(view!, peaceHere.team)?.state === 'Alliance'} later={warQueuedLater(view!, orders ?? [], peaceHere.team)} refusal={allyRefusal(hover!.hex, peaceHere.team)} />}
+    {!touchInfo && peaceHere && <PeaceHint anchor={anchor!} team={nameIfMet(view!, peaceHere.team)} mouse={mouse} allied={relationWith(view!, peaceHere.team)?.state === 'Alliance'} later={warLater(peaceHere.team)} refusal={allyRefusal(hover!.hex, peaceHere.team)} />}
     {!touchInfo && forecast && hover && ownSel && view && (
       <ForecastCard forecast={forecast} anchor={{ ...anchor!, hoverBattle: mouse }} ranged={forecast.ranged} view={attackView ?? view} unit={ownSel} target={hover.hex} routeWarning={forecast.ranged ? undefined : routeWarningAt(hover.hex)} bowNote={shotWhy ?? undefined} shot={shotForecast ?? undefined} assault={assault} combined={combined} partners={partners} reachTurns={reachTurnsAt(hover.hex)} doomed={previewDoomed} />
     )}

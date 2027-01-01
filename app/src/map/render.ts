@@ -2428,7 +2428,7 @@ function farGroups(view: PlayerView, hexPx: number, byTile: ReadonlyMap<string, 
 }
 
 /** Every on-screen city banner: its spec, anchor and the screen rect it covers (health bar included). Zoomed out, the banner is a seal and a name instead. */
-export function cityBanners(view: PlayerView, cam: Camera, w: number, h: number, dpr: number, look: LookId, selectedCity: number | null, siege: ReadonlyMap<number, SiegeLevel>, unscored?: ReadonlySet<number>, builds?: ReadonlyMap<number, ProductionItem>, plans?: ReadonlyMap<number, CityPlan>, tombOrder: boolean | null = null, flags: readonly Rect[] = [], moves = false) {
+export function cityBanners(view: PlayerView, cam: Camera, w: number, h: number, dpr: number, look: LookId, selectedCity: number | null, siege: ReadonlyMap<number, SiegeLevel>, unscored?: ReadonlySet<number>, builds?: ReadonlyMap<number, ProductionItem>, plans?: ReadonlyMap<number, CityPlan>, tombOrder: boolean | null = null, flags: readonly Rect[] = [], moves = false, kept = farNames[cam.table ? 'table' : 'flat']) {
   const hexPx = HEX_SIZE * cam.zoom;
   const far = isFar(hexPx);
   const fs = Math.round(Math.max(11, Math.min(16, hexPx * 0.42)) * 2) / 2;
@@ -2477,13 +2477,11 @@ export function cityBanners(view: PlayerView, cam: Camera, w: number, h: number,
     const b = stationBadgeAt(q, hexPx);
     return { x: b.x - b.r, y: b.y - b.r, w: b.r * 2, h: b.r * 2 };
   }) : [];
-  // A screen of no size only measures one city (`bannerReach`).
-  const kept = w ? farNames[cam.table ? 'table' : 'flat'] : undefined;
   // The whole map, which a watcher may see, and a later turn hold units that this view may not know of: no name may stand where it does because of them.
   const game = `${gameOf(view)},${!!view.observer}`;
-  if (kept && (kept.game !== game || view.turn < kept.turn)) kept.spots.clear();
-  if (kept) { kept.game = game; kept.turn = view.turn; }
-  if (far) placeFarNames(items, view.me, selectedCity, dpr, look, badges, flags, kept?.spots, moves);
+  if (kept.game !== game || view.turn < kept.turn) kept.spots.clear();
+  kept.game = game; kept.turn = view.turn;
+  if (far) placeFarNames(items, view.me, selectedCity, dpr, look, badges, flags, kept.spots, moves);
   return items;
 }
 
@@ -2531,9 +2529,10 @@ function platesOnTable(items: ReturnType<typeof cityBanners>, view: PlayerView, 
 export function bannerReach(c: CityView, inp: Pick<RenderInput, 'view' | 'siege' | 'cityBuilds' | 'cityPlans' | 'tombOrder' | 'modeledCities'>, zoom: number, on?: { cam: Camera; w: number; h: number }) {
   const { x, y } = hexToPixel(c.pos, HEX_SIZE), siege = inp.siege ?? NO_SIEGE;
   // The view centred on the city. On the flat map, and for a seal, a screen of no size does: its tile is at 0, 0.
-  // A zoomed-out table would also keep the name's side from here, where the city stands alone.
   const flat = !on?.cam.table || isFar(HEX_SIZE * zoom), cam = flat ? { x, y, zoom } : { ...on.cam, x, y, zoom }, w = flat ? 0 : on.w, h = flat ? 0 : on.h;
-  const items = cityBanners({ ...inp.view, cities: [c] }, cam, w, h, 1, 'atlas', null, siege, undefined, inp.cityBuilds, inp.cityPlans, inp.tombOrder);
+  // Its name is on the side where it stands. A copy: what is found here, where the city stands alone, must not move it.
+  const names = farNames[on?.cam.table ? 'table' : 'flat'];
+  const items = cityBanners({ ...inp.view, cities: [c] }, cam, w, h, 1, 'atlas', null, siege, undefined, inp.cityBuilds, inp.cityPlans, inp.tombOrder, [], false, { ...names, spots: new Map(names.spots) });
   // The 3D table sets the plate over the skyline, higher than the flat map's, and an alarm goes round it.
   if (!flat) platesOnTable(items, inp.view, cam, w, h, 1, inp.modeledCities?.has(tileIndex(c.pos, inp.view.width, inp.view.height)) ? new Map([[c.id, townLook(inp.view, c)]]) : new Map(), siege);
   const at = worldToScreen(cam, w, h, x, y), plate = items[0]!.cover;

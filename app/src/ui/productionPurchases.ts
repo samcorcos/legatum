@@ -469,6 +469,7 @@ export function pendingSpend(began: PlayerView, orders: readonly Order[], errors
    * what such offers leave (core `available_resource_for_new_deal`), so then they count. A deal we accept takes no notice of them.
    * City purchases keep their own rule: they may spend what a gift or a deal promised, as in the core.
    * It also says what it kept, so a card can explain the lower figures: `kept` Gold, and `promised` on each material.
+   * What an open offer promises and nothing above has counted is `in_offers`: still there to use, but not free.
    */
   const keepPromises = (has: number, p: number, at: number, counts: (m: Move) => boolean = () => true) => {
     const kept = Math.min(Math.max(0, has), promisedGold(view, accepted));
@@ -481,9 +482,11 @@ export function pendingSpend(began: PlayerView, orders: readonly Order[], errors
       kept,
       stock: withOutlook(then.map((s, i) => {
         const offered = accepted.some((o) => (o.type === 'MarketSell' && o.kind === s.kind) || (o.type === 'ProposeTreaty' && o.resources?.some((t) => t.resource === s.kind && t.amount > 0)));
-        const promised = promisedResources(view, accepted, s.kind) + (offered ? pendingOutgoingResources(view, s.kind) : 0);
-        const free = Math.max(0, freeStock(s)), left = Math.max(0, Math.min(free, freeStock(end[i]!) - promised, ...later.map((rest) => freeStock(rest[i]!))));
-        return left < free ? { ...s, held: s.held - (free - left), promised: free - left } : s;
+        const open = pendingOutgoingResources(view, s.kind), promised = promisedResources(view, accepted, s.kind) + (offered ? open : 0);
+        const free = Math.max(0, freeStock(s)), lows = [free, ...later.map((rest) => freeStock(rest[i]!))], spare = freeStock(end[i]!) - promised;
+        const left = Math.max(0, Math.min(...lows, spare)), in_offers = offered ? 0 : left - Math.max(0, Math.min(...lows, spare - open));
+        const row = in_offers ? { ...s, in_offers } : s;
+        return left < free ? { ...row, held: s.held - (free - left), promised: free - left } : row;
       })).map((s, i) => {
         // The outlook counts from what the turn's purchases and builds leave, and takes a sale by hand off itself. It knows no other
         // promise. So the turns ahead start from there, less the other promises, and not from the lower figure this row shows.

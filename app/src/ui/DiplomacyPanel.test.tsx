@@ -259,6 +259,11 @@ it('a second early exit this turn is refused with its price, and the first can s
   act(() => button('Cancel').click());
   expect(useGame.getState().orders[0]).toEqual([]);
   expect(labelled('Leave the Alliance')!.querySelector('.cost-chip')!.textContent).toMatch(/150.*30/);
+  // Refused while the other exit has the Gold, it keeps its row, in red, with its Cancel.
+  act(() => useGame.setState({ orders: [[other, { type: 'BreakTreaty', with: 1, agreement: 'Security' }]], errors: [[{ index: 1, message: 'Not enough Gold.' }]] }));
+  expect(container.querySelector('.empire-detail .diplomacy-queued.bad')).not.toBeNull();
+  act(() => button('Cancel').click());
+  expect(useGame.getState().orders[0]).toEqual([other]);
 });
 
 it('after the protected window, leaving is free and says so plainly', () => {

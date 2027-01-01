@@ -5,6 +5,7 @@ import { empireIfMet } from './empires';
 import { dealsOn, roadTo } from './deals';
 import { feel } from './feel';
 import { listEmpires } from './resources';
+import { showEmpire } from './map/empireOpen';
 import { useGame } from './store';
 import type { PlayerId, PlayerView, TeamId } from './types';
 
@@ -59,7 +60,7 @@ export function tradeRoadLines(view: PlayerView, team: TeamId): string[] {
 
 /** Opens the deal with that partner. */
 export const openTrade = (team: TeamId) => {
-  useGame.getState().set({ diplomacyOpen: true, diplomacyTeam: team, reportOpen: false, techOpen: false });
+  if (!showEmpire(team)) useGame.getState().set({ diplomacyOpen: true, diplomacyTeam: team, reportOpen: false, techOpen: false });
   feel.select();
 };
 

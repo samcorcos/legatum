@@ -429,10 +429,10 @@ impl Board {
             }
             false => k,
         };
-        // No two walls were plastered from one pit.
+        // No two walls were plastered from one pit. The lighter town has one shade for all, so this must stay slight.
         let tint = |k: usize| {
-            let pale = 128. + 26. * (dice(k, 0) - 0.5);
-            let warm = 9. * (dice(k, 1) - 0.5);
+            let pale = 128. + 13. * (dice(k, 0) - 0.5);
+            let warm = 5. * (dice(k, 1) - 0.5);
             [pale + warm, pale, pale - warm].map(|v| v as u8)
         };
         let old = self.closeups.get(&tile);
@@ -716,6 +716,87 @@ mod tests {
         let mut pack = read();
         pack.manifest.as_object_mut().unwrap().remove("fill");
         assert!(check(&pack, Some(&lots)).is_err());
+    }
+
+    /// What the eye sees of a model from above on all sides, as one colour of 0 to 255: the paint of whatever lies foremost, in the
+    /// light of a sun that nothing stands before. The ground is left out: under a lighter house the land itself shows.
+    fn seen(pack: &Pack, paint: &image::RgbImage, model: &str) -> [f32; 3] {
+        const CELL: f32 = 0.12;
+        let level = &pack.models[model].levels[0];
+        let corners = &pack.corners[level.corners.start as usize..level.corners.end as usize];
+        let own = level.indices.start as usize..(level.indices.end - level.under) as usize;
+        let light = glam::vec3(-0.73, 0.39, 0.56);
+        let (mut sum, mut count) = ([0.; 3], 0.);
+        for turn in 0..4 {
+            let (s, c) = (turn as f32 * 1.571 + 0.5).sin_cos();
+            let (across, eye) = (glam::vec3(-s, c, 0.), glam::vec3(0.64 * c, 0.64 * s, 0.77));
+            let up = eye.cross(across);
+            let mut front = BTreeMap::<[i32; 2], (f32, [f32; 3])>::new();
+            for t in pack.indices[own.clone()].chunks(3) {
+                let t = [t[0], t[1], t[2]].map(|i| &corners[i as usize]);
+                let at = t.map(|c| glam::Vec3::from(c.position));
+                let long = (0..3).map(|k| at[k].distance(at[(k + 1) % 3]));
+                let n = (long.fold(0., f32::max) / CELL * 1.5).ceil().max(1.) as i32;
+                for (i, j) in (0..=n).flat_map(|i| (0..=n - i).map(move |j| (i, j))) {
+                    let share = [n - i - j, i, j].map(|v| v as f32 / n as f32);
+                    let mix = |of: &dyn Fn(&pack::Corner) -> f32| -> f32 {
+                        (0..3).map(|k| share[k] * of(t[k])).sum()
+                    };
+                    let p: glam::Vec3 = (0..3).map(|k| share[k] * at[k]).sum();
+                    let cell = [p.dot(across), p.dot(up)].map(|v| (v / CELL).round() as i32);
+                    let near = p.dot(eye);
+                    if p.z < 0.3 || front.get(&cell).is_some_and(|f| f.0 >= near) {
+                        continue;
+                    }
+                    let n = glam::Vec3::from([0, 1, 2].map(|k| mix(&|c| c.normal[k].into())));
+                    let open = mix(&|c| f32::from(c.normal[3]) / 127.);
+                    let bright = 0.45 * open + n.normalize_or_zero().dot(light).max(0.);
+                    let [x, y] = [(0, paint.width()), (1, paint.height())].map(|(k, size)| {
+                        let at = mix(&|c| f32::from(c.uv[k]) / 65535.) * size as f32;
+                        (at as u32).min(size - 1)
+                    });
+                    let own = paint.get_pixel(x, y).0;
+                    let own = own.map(|v| (f32::from(v) / 255.).powf(2.2) * bright);
+                    front.insert(cell, (near, own));
+                }
+            }
+            count += front.len() as f32;
+            for (_, own) in front.values() {
+                (0..3).for_each(|k| sum[k] += own[k]);
+            }
+        }
+        sum.map(|v| 255. * (v / count).powf(1. / 2.2))
+    }
+
+    /// A town that grows finer shows more, and keeps its colour (#5104).
+    #[test]
+    fn a_finer_town_has_the_colour_of_the_lighter_one() {
+        for (look, name) in TOWNS {
+            let [light, fine] = [look, name].map(|name| {
+                let files = pack::files(name);
+                let paint = image::load_from_memory(&files["paint.webp"]).unwrap();
+                (Pack::read(&files).unwrap(), paint.to_rgb8())
+            });
+            let lots = plan::lots(&light.0).unwrap();
+            let off = |model: &str| {
+                let [a, b] = [&light, &fine].map(|(pack, paint)| seen(pack, paint, model));
+                glam::Vec3::from(b) - glam::Vec3::from(a)
+            };
+            let all = lots.iter().filter(|l| l.house).map(|l| &*l.model);
+            let all: Vec<_> = (all.chain(["wall", "gate"]))
+                .map(|model| (model, off(model)))
+                .collect();
+            let (large, houses): (Vec<_>, Vec<_>) = (all.into_iter())
+                .partition(|(model, _)| ["wall", "gate", "temple"].contains(model));
+            // Two houses may differ a little either way, but all of them together may not.
+            let middle = houses.iter().map(|h| h.1).sum::<glam::Vec3>() / houses.len() as f32;
+            for (model, off) in large.iter().chain([&("the houses", middle)]) {
+                assert!(off.abs().max_element() < 10., "{name}, {model}: {off:.0}");
+            }
+            for (model, off) in &houses {
+                assert!(off.abs().max_element() < 20., "{name}, {model}: {off:.0}");
+            }
+        }
     }
 
     #[test]

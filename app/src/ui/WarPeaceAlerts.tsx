@@ -5,6 +5,7 @@ import { declaredWarTeams, empireTitle, nameIfMet } from '../empires';
 import { canImpose } from '../limitedWars';
 import { pluralName, upperFirst } from '../plural';
 import { withThe } from '../resources';
+import { acceptedOrders } from '../orders';
 import { coalitionTarget } from '../rivalWin';
 import { useGame } from '../store';
 import type { Order, OrderError, PlayerView, TeamId } from '../types';
@@ -36,8 +37,9 @@ export function QueuedWars({ view }: { view: PlayerView }) {
 
 /** The last free city of an enemy fell this turn. Shown that turn only, so a player can leave it. */
 export function ImposeAlerts({ view }: { view: PlayerView }) {
-  const fell = useGame((s) => s.imposable[s.seat]) ?? NO_TEAMS, orders = useGame((s) => s.orders[s.seat]) ?? NO_ORDERS;
-  const settled = (team: TeamId) => [...orders, ...(view.diplomacy.queued ?? []).map((q) => q.order)].some((o) => o.type === 'ProposeSettlement' && o.to === team);
+  const fell = useGame((s) => s.imposable[s.seat]) ?? NO_TEAMS, orders = useGame((s) => s.orders[s.seat]) ?? NO_ORDERS, errors = useGame((s) => s.errors[s.seat]) ?? NO_ERRORS;
+  // A Peace the game refuses settles nothing.
+  const settled = (team: TeamId) => [...acceptedOrders(orders, errors), ...(view.diplomacy.queued ?? []).map((q) => q.order)].some((o) => o.type === 'ProposeSettlement' && o.to === team);
   const teams = view.finished ? [] : fell.filter((team) => canImpose(view, team) && !settled(team));
   if (!teams.length) return null;
   return <div className="siege-alerts" role="region" aria-label="Peace on your terms" data-testid="impose-alert">

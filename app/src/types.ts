@@ -424,6 +424,8 @@ export interface StockpileView {
   peace_reserve?: number;
   /** Never from the core: what the app took off `held` because other orders pay with it later this turn (`pendingSpend`'s `available`). */
   promised?: number;
+  /** Never from the core: the part of what is left that open offers promise, where `promised` has not counted it. An order may still use it; the offer then lapses. */
+  in_offers?: number;
   /** What it gains or loses at the end of this turn, one line per source ("Iron near Lugano, with a Mine": 3). */
   income: Breakdown;
   /** How much more than now can be spent after each of the next 60 turns, once the works have used theirs: add it to `freeStock`, never to `held`. */

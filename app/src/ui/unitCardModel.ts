@@ -10,7 +10,7 @@ import { comingTurnMoves, moveBonusSource } from '../path';
 import { cityFireAdvice, cityFireView, cityFireIsLethal, unitCityFireText, upgradeSaves } from '../cityFire';
 import { hasRangedShot } from '../rangedTargets';
 import { isWaterTerrain, canAutoExplore, attacksInMelee, UNIT_STATS, itemName } from '../data';
-import { canUnitFortify, describeOrder, errorsWhere, orderUnit, pendingPromoteOrder, pendingRenameOrder, pendingUnitOrder, sleepOrderText } from '../orders';
+import { acceptedOrders, canUnitFortify, describeOrder, errorsWhere, orderUnit, pendingPromoteOrder, pendingRenameOrder, pendingUnitOrder, sleepOrderText } from '../orders';
 import { healBlocker, healForecast } from '../commands';
 import { playerInk } from '../theme';
 import { placeName, unmetSeats } from '../empires';
@@ -70,7 +70,7 @@ export function useUnitCard(unit: UnitView, view: PlayerView) {
   const onWater = isWaterTerrain(unitTile?.terrain);
   const ground = unitTile?.terrain;
   const canFortify = canUnitFortify(view, unit);
-  const warView = cityFireView(view, orders);
+  const warView = cityFireView(view, acceptedOrders(orders, errors));
   const closed = mine && !canEnter(warView, unit.kind, unitTile?.owner ?? null);
   const owner = view.players.find((p) => p.id === unit.owner);
   // A teammate or an ally can show you a unit whose empire you have not met: the card says nothing that only its people have
