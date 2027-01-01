@@ -6,7 +6,7 @@ import { hallFixture } from '../src/test/hallFixture';
 import { setMapSeed } from './mapSeed';
 import { openGame } from './autosave';
 import { overlayBox } from './overlayHelpers';
-import { testWithFailingRequests as test, expect, skipPeopleIntro } from './fixtures';
+import { testWithFailingRequests as test, closeEmpireIntro, expect, skipPeopleIntro } from './fixtures';
 
 type GameWindow = Window & {
   legatum: typeof useGame;
@@ -205,6 +205,7 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
   test('washes the explored map and marks the best sites', async ({ page }, testInfo) => {
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
+    await page.addInitScript(closeEmpireIntro);
     // Mid-game fixture: the whole island explored, three cities of yours, no Settler anywhere.
     const game = coreFixture(hallFixture('buildable').fixture);
     await openGame(page, game, { turn: 12 });

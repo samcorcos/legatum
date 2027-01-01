@@ -2,6 +2,7 @@
 // `empire-beside.spec.ts` has the 2D map. This needs a graphics card.
 import type { Page } from '@playwright/test';
 import { test, expect } from '../fixtures';
+import { everyday } from './empireEveryday';
 import { beginMedievalAge, changeView, MAP_ARGS, needsTheMap, openMap, share, zoom } from './empireMap';
 import { parkMouse, shot, SIZES, type GameWindow } from './helpers';
 
@@ -110,12 +111,17 @@ for (const size of SIZES) test.describe(`the sections on the 3D map ${size.name}
       await page.keyboard.press('Enter');
       const table = page.getByTestId('leader-ribbon-popover');
       await expect(table).toBeVisible({ timeout: 10_000 });
-      expect(await share(page)).toBe(0);
+      await expect.poll(() => share(page), { timeout: 20_000 }).toBe(0);
       await expect(table.getByRole('button', { name: 'Charts' })).toBeVisible();
       if (from === 'Army') await shot(page, size, 'rivals-from-the-empire-view');
       await table.getByRole('button', { name: 'Close Rivals table' }).click();
       await expect(table).toBeHidden();
     }
+  });
+
+  for (const age of ['Classical', 'Medieval'] as const) test(`an ordinary turn in the ${age} Age: Gold given, Iron bought, cities compared, a unit upgraded`, async ({ page }) => {
+    await openMap(page, 'trade-t120', 120);
+    await everyday(page, age, (name) => shot(page, size, `${name}-${age.toLowerCase()}`));
   });
 
   test('M goes there and back for someone who watches a game between AI empires', async ({ page }) => {

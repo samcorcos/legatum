@@ -195,7 +195,8 @@ export function GuideContent({ section }: { section: GuideSection }) {
       </ul>
       <p>{tap} Cities in the top bar{key('C')} to open Cities. {tap} a rival in the leader ribbon to open Diplomacy, with Trade beside it. For one material, {tapLower} it in the top bar, then Buy or Sell. A number beside a section counts what needs you there. {touch ? 'Tap ×' : <>Press <kbd>Esc</kbd> or click ×</>} to close a panel beside the map.</p>
       {map3d && <p>On the 3D map, the Medieval Age also opens the Empire view: a flat map of all the land you have explored, with the five sections beside it. Zoom all the way out or {tapLower} Empire{key('M')} to go there. Opening a section takes you there too.</p>}
-      {map3d && <p>To come back, zoom in or {tapLower} Tactical, or {touch ? 'double-tap' : 'double-click'} a tile. The 2D map has no Empire view. Its panel opens beside the map.</p>}
+      {map3d && <p>To come back, zoom in or {tapLower} Tactical, or {touch ? 'double-tap' : 'double-click'} a tile.</p>}
+      {map3d && <p>The 2D map has no Empire view. Its panel opens beside the map.</p>}
       <h3>Diplomacy: Peace, Alliance or War</h3>
       <ol className="guide-ladder" aria-label="Relations between teams">
         {(['Peace', 'Alliance', 'War'] as const).map((kind) => <li key={kind}><b>{kind}</b> {TREATY_DEFINITION[kind]}</li>)}
