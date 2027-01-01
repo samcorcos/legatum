@@ -58,11 +58,12 @@ it('stays off the Empire view’s side panel, and above the two map buttons besi
     put('hud-bottom-right', new DOMRect(width - 264, height - 116, 248, 104));
     put('empire-switch', new DOMRect(width - 554, height - 54, 186, 38));
     const panel = put('empire-panel', new DOMRect(width - 352, 0, 352, height));
-    for (const stage of ['rest', 'speak', 'talk'] as const) expect(stageLayout(stage, readScreen()!).figure).toBeNull();
-    for (const stage of ['talk', 'audience'] as const) {
-      const at = stageLayout(stage, readScreen()!).panel;
-      expect(at.left + at.width).toBeLessThanOrEqual(width - 352);
-      expect(at.bottom).toBeLessThanOrEqual(height - 54);
+    for (const stage of ['rest', 'speak', 'talk', 'audience'] as const) {
+      const { figure, panel: words } = stageLayout(stage, readScreen()!);
+      expect(figure!.left + figure!.width).toBeLessThanOrEqual(width - 352);
+      if (stage !== 'audience') expect(figure!.top + figure!.height).toBeLessThanOrEqual(height - 54);
+      expect(words.left).toBeGreaterThanOrEqual(0);
+      expect(words.left + words.width).toBeLessThanOrEqual(width - 554);
     }
     // Put away, it takes no room.
     panel.setAttribute('aria-hidden', 'true');

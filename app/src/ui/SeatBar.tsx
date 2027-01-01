@@ -379,7 +379,8 @@ export function SeatBar({ railList = false, onDone, race }: { railList?: boolean
               Ready anyway {!touch && !disconnected && <Kbd>Shift+Return</Kbd>}
             </button>
           )}
-          {!eliminated && (
+          {/* The Empire view's panel lists every decision above, so these only repeat the two buttons, except while the connection is lost. */}
+          {!eliminated && !(inPanel && !held) && (
             <div className="touch-turn-controls touch-only">
               <button className="btn" onClick={() => nextDecision()} disabled={!!busy || view.finished || eliminated || (disconnected && (!net || connectionOver(net)))}>Next decision</button>
               <button className="btn primary" onClick={readyAndPass} disabled={!!busy || view.finished || disconnected || (eliminated && !observerCanAdvance) || resolvingToEnd}>

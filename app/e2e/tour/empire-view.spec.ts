@@ -73,7 +73,7 @@ for (const size of SIZES) test.describe(`the Empire view ${size.name}`, () => {
     expect(await share(page)).toBe(1);
     // A city's decision is made here too: one that builds nothing, with every unit already answered.
     await change(page, (v) => {
-      for (const u of v.units) if (u.owner === v.me) { u.standing_order = 'Sleep'; u.needs_orders = false; }
+      for (const u of v.units) if (u.owner === v.me) { u.standing_order = 'Sleep'; u.needs_orders = false; u.promotion_choices = null; }
       const city = v.cities.find((c) => c.owner === v.me && c.detail)!;
       city.detail!.producing = null; city.detail!.production_queue = [];
     });
@@ -87,7 +87,7 @@ for (const size of SIZES) test.describe(`the Empire view ${size.name}`, () => {
     // A unit's is made on the close map.
     await change(page, (v) => {
       for (const c of v.cities) if (c.owner === v.me && c.detail) c.detail.producing ??= c.detail.options.find((o) => !o.resource_blocker)!.item;
-      v.units.find((u) => u.owner === v.me)!.standing_order = null;
+      for (const u of v.units) if (u.owner === v.me) u.standing_order = null;
     });
     await page.keyboard.press('Enter');
     await expect.poll(now).toBe('unit');
@@ -101,16 +101,23 @@ for (const size of SIZES) test.describe(`the Empire view ${size.name}`, () => {
 
   test('the advisor stands beside the panel and points at the race in it', async ({ page }) => {
     await open(page, 'p892-alliance-loop-t20', 20, { hints: true, seenHints: ['welcome', 'report'] });
-    await expect(page.getByTestId('advisor-figure')).toBeVisible();
+    const box = (s: string) => page.locator(s).first().boundingBox().then((b) => b!);
+    const onPanel = async (s: string) => { const at = await box(s); return at.x + at.width > (await box('.empire-panel')).x + 1; };
     await expect(page.getByTestId('advisor')).toHaveAttribute('data-advisor-id', 'howToWin');
+    // The unit the turn opens with leaves him no room: then it is a card, between the unit's and the panel.
+    await expect(page.locator('.unit-panel')).toBeVisible();
     await expect(page.locator('.advisor-ring')).toBeVisible();
     await page.waitForTimeout(1500);
-    const box = (s: string) => page.locator(s).first().boundingBox().then((b) => b!);
-    const [panel, race, ring, man, card] = [await box('.empire-panel'), await box('.ep-race'), await box('.advisor-ring'), await box('.advisor-figure'), await box('[data-testid="advisor"]')];
+    await shot(page, size, 'advisor-and-a-unit');
+    expect(await onPanel('[data-testid="advisor"]')).toBe(false);
+    expect(await page.getByTestId('advisor').evaluate((c) => c.scrollHeight - c.clientHeight)).toBe(0);
+    await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select(null));
+    await expect(page.getByTestId('advisor-figure')).toBeVisible();
+    await page.waitForTimeout(1500);
     await shot(page, size, 'advisor');
-    expect(man.x + man.width).toBeLessThanOrEqual(panel.x + 1);
-    expect(card.x + card.width).toBeLessThanOrEqual(panel.x + 1);
-    expect(Math.abs(ring.y - race.y)).toBeLessThan(16);
+    expect([await onPanel('[data-testid="advisor-figure"]'), await onPanel('[data-testid="advisor"]')]).toEqual([false, false]);
+    const ring = await box('.advisor-ring'), race = await box('.ep-race .leader-ribbon');
+    expect(Math.abs(ring.y + ring.height / 2 - race.y - race.height / 2)).toBeLessThan(12);
   });
 
   test('a late turn with a city under attack', async ({ page }) => {
