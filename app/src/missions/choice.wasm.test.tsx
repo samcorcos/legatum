@@ -10,8 +10,13 @@ import { nextDecision, pendingDecisions, queueOrder } from '../turnFlow';
 import { confirmEndTurn, requestReady } from '../turnReady';
 import type { Order, OrderError, PlayerView } from '../types';
 import { advisorSuggestion } from '../ui/advisorModel';
+import { DecisionNotice } from '../ui/DecisionNotice';
 import { SeatBar } from '../ui/SeatBar';
+import { beginMission } from './actions';
 import { beginIn, stopIn, withoutMission } from './plan';
+import { missionNode } from './model';
+import { missionText } from './catalog';
+import { SidebarMissions } from './SidebarMissions';
 import { useMissionsUi } from './state';
 
 const road = { chapter: 1, route: 1 }, defence = { chapter: 1, route: 2 };
@@ -155,6 +160,33 @@ it('checks again after local validation, independently for each seat, and allows
   expect(game().ready).toEqual([false, false]);
 });
 
+it('a refused start is still asked about in the same words, beside a notice and a red row that agree', () => {
+  const { view, home } = position(), game = useGame.getState;
+  const text = missionText('Inca', road.chapter, road.route)!, city = view.cities.find((c) => c.id === home)!;
+  render(<><SeatBar /><DecisionNotice /><SidebarMissions view={view} /></>);
+  act(() => { beginMission(missionNode(view, 0, text, []), { city: home, name: city.name, population: city.population }, 'Inca'); });
+  expect(game().errors[0]).toMatchObject([{ index: 0 }]);
+  expect(choice(view, game().orders[0], game().errors[0])).toMatchObject({ label: choice(view)!.label, slot: defence });
+  const why = `in ${city.name}. ${game().errors[0]![0]!.message}`;
+  expect(screen.getByRole('status').textContent).toContain(`Can’t begin “${text.name}” ${why}`);
+  expect(screen.getByTestId('side-mission-refused-1-1').textContent).toContain(`Can’t begin ${why}`);
+  expect(screen.queryByTestId('side-mission-1-1')).toBeNull();
+  act(() => requestReady(0));
+  expect(screen.getByRole('dialog').textContent).toContain(choice(view)!.label);
+  expect(screen.queryByRole('button', { name: 'End turn anyway' })).toBeNull();
+});
+
+it('the review opens when only the last validation refuses the start', async () => {
+  const { view, home } = position(), game = useGame.getState;
+  render(<SeatBar />);
+  useGame.setState({ orders: [[{ type: 'PursueMission', ...road, city: home }], []] });
+  await act(() => game().toggleReady(0));
+  expect(game().endTurnConfirmation?.orders).toBe(game().orders[0]);
+  expect(screen.getByRole('dialog').textContent).toContain(choice(view)!.label);
+  fireEvent.click(screen.getByRole('button', { name: 'Choose a mission' }));
+  expect(useMissionsUi.getState()).toMatchObject({ tab: 'missions', slot: defence });
+});
+
 it('a guest sends Ready only after choosing', async () => {
   const { view, home } = position();
   const sockets: FakeSocket[] = [];
@@ -194,12 +226,18 @@ it('lets the Mongols end the turn with no provincial city or known Forge, includ
   const view = client.view(0);
   expect(view.mission_choice).toBe(3);
   expect(choice(view)).toBeUndefined();
-  const refused: Order[] = [{ type: 'PursueMission', chapter: 3, route: 2, city: home.id, target: s.cities.find((c) => c.owner === 1)!.id }];
-  const errors = client.validate(0, refused);
-  expect(errors).toHaveLength(1);
-  expect(choice(view, refused, errors)).toBeUndefined();
   useGame.setState({ screen: 'game', client, views: [view, client.view(1)], humans: [0, 1], seat: 0,
-    ready: [false, false], orders: [refused, []], errors: [errors, []] });
-  await useGame.getState().toggleReady(0);
+    ready: [false, false], orders: [[], []], errors: [[], []] });
+  const text = missionText('Mongols', 3, 2)!, target = s.cities.find((c) => c.owner === 1)!.id;
+  render(<><DecisionNotice /><SidebarMissions view={view} /></>);
+  act(() => { beginMission(missionNode(view, 0, text, []), { city: home.id, name: home.name, population: home.population }, 'Mongols', target); });
+  const { orders, errors } = useGame.getState();
+  expect(orders[0]).toMatchObject([{ type: 'PursueMission', chapter: 3, route: 2, city: home.id, target }]);
+  expect(errors[0]).toHaveLength(1);
+  expect(screen.getByRole('status').textContent).toContain(`Can’t begin “${text.name}”`);
+  expect(screen.getByTestId('side-mission-refused-3-2').textContent).toContain(errors[0]![0]!.message);
+  expect(screen.queryByTestId('side-mission-3-2')).toBeNull();
+  expect(choice(view, orders[0], errors[0])).toBeUndefined();
+  await act(() => useGame.getState().toggleReady(0));
   expect(useGame.getState().ready[0]).toBe(true);
 });

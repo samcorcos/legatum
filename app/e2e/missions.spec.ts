@@ -221,6 +221,66 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1000, height: 700 }, 
   });
 });
 
+for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }]) test.describe(`refused ${size.width}x${size.height}`, () => {
+  test.use({ viewport: size });
+  test('a third mission the game refuses fits beside two under way, in red with Cancel (#5197)', async ({ page }) => {
+    await openMissionGame(page, { missions: { ...LATE, [key(3, 1)]: active(28, 'Bern', 2, [0, 0, 0]) } });
+    await page.evaluate(() => {
+      const s = (window as unknown as { legatum: { getState(): { views: { cities: { id: number; owner: number }[] }[]; seat: number; editOrders(f: (o: Order[]) => Order[]): void } } }).legatum.getState();
+      const city = s.views[s.seat]!.cities.find((c) => c.owner === s.seat && c.id !== 35 && c.id !== 28)!.id;
+      s.editOrders((o) => [...o, { type: 'PursueMission', chapter: 3, route: 2, city }]);
+    });
+    const list = page.getByTestId('sidebar-missions'), row = page.getByTestId('side-mission-refused-3-2'), cancel = row.getByRole('button', { name: /^Cancel/ });
+    await expect(row).toContainText('Can’t begin in');
+    await expect(list.locator('.ms-side-row')).toHaveCount(3);
+    await expect(list.locator('.ms-pips')).toHaveCount(2);
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/refused-list-${size.width}.png` });
+    await expect(list).toBeInViewport({ ratio: 1 });
+    expect(await row.evaluate((el) => [...el.querySelectorAll('*'), el].every((x) => x.scrollWidth <= x.clientWidth + 1 || getComputedStyle(x).display === 'inline'))).toBe(true);
+    await row.locator('.ms-side-row').click();
+    await expect(page.getByTestId('mission-refused')).toBeInViewport({ ratio: 1 });
+    await expect(page.getByTestId('mission-3-2')).toContainText('Can’t begin');
+    expect((await page.getByTestId('mission-todo').boundingBox())!.height).toBeLessThan(60);
+    expect(await cut(page)).toEqual([]);
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/refused-card-${size.width}.png` });
+    // The city it was ordered in says so too, and is not shown as its host (#5240).
+    await page.keyboard.press('Escape');
+    await page.evaluate(() => {
+      const s = (window as unknown as { legatum: { getState(): { orders: Order[][]; seat: number; select(x: object): void } } }).legatum.getState();
+      s.select({ kind: 'city', id: (s.orders[s.seat]!.find((o) => o.type === 'PursueMission') as { city: number }).city });
+    });
+    const inCity = page.locator('.city-panel').getByTestId('side-mission-refused-3-2');
+    await expect(inCity).toContainText('Can’t begin in');
+    await expect(inCity.getByRole('button', { name: /^Cancel/ })).toBeInViewport({ ratio: 1 });
+    await expect(page.locator('.city-panel').getByTestId('city-mission')).toHaveCount(0);
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/refused-city-${size.width}.png` });
+    await page.keyboard.press('Escape');
+    await cancel.click();
+    expect(await orders(page)).toEqual([]);
+    await expect(row).toHaveCount(0);
+  });
+
+  test('the refusal and its Cancel show in the Empire view’s Overview', async ({ page }) => {
+    await openMissionGame(page, { missions: { ...LATE, [key(3, 1)]: active(28, 'Bern', 2, [0, 0, 0]) } }, '/?client=wasm&empirezoom=1');
+    await page.getByTestId('cities-button').click();
+    await page.locator('.ep-nav > [data-section="Overview"]').click();
+    // No mission can begin, so nothing but the refusal keeps the list there in a short window.
+    await page.evaluate(() => {
+      const g = (window as unknown as { legatum: { getState(): { views: PlayerView[]; seat: number; editOrders(f: (o: Order[]) => Order[]): void }; setState(x: object): void } }).legatum, s = g.getState();
+      g.setState({ views: s.views.map((v, i) => (i !== s.seat ? v : { ...v, missions: v.missions!.map((m) => (m.status === 'available' ? { ...m, status: 'locked', cities: [] } : m)) })) });
+      s.editOrders((o) => [...o, { type: 'PursueMission', chapter: 3, route: 2, city: s.views[s.seat]!.cities.find((c) => c.owner === s.seat && c.id !== 35 && c.id !== 28)!.id }]);
+    });
+    const row = page.locator('.ep-body').getByTestId('side-mission-refused-3-2');
+    await expect(row).toContainText('Can’t begin in');
+    await row.scrollIntoViewIfNeeded();
+    await expect(row.getByRole('button', { name: /^Cancel/ })).toBeInViewport({ ratio: 1 });
+    expect(await page.locator('.ep-body').evaluate((b) => b.scrollWidth - b.clientWidth)).toBe(0);
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/refused-overview-${size.width}.png` });
+    await row.getByRole('button', { name: /^Cancel/ }).click();
+    await expect(row).toHaveCount(0);
+  });
+});
+
 // An Age whose own pair is locked shows the pair before (#5237). The save stands in the sixth Age, so that pair is the fourth.
 for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }]) test.describe(`Age card ${size.width}x${size.height}`, () => {
   test.use({ viewport: size, reducedMotion: 'reduce' });
@@ -268,6 +328,15 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     await page.locator('.ms-cities button[aria-disabled="false"]').first().click();
     await expect(page.locator('.decision-notice')).toContainText(/ (takes|works) on “/);
     await clear();
+    // Online the host can refuse it a moment later: the same notice then says so, with Undo (#5240).
+    await page.evaluate(() => {
+      const s = (window as unknown as { legatum: { getState(): { orders: Order[][]; seat: number; set(x: object): void } } }).legatum.getState(), index = s.orders[s.seat]!.findIndex((o) => o.type === 'PursueMission');
+      s.set({ errors: s.orders.map((_, i) => (i === s.seat ? [{ index, message: 'Two missions are already under way. Stop one of them first' }] : [])) });
+    });
+    await expect(page.locator('.decision-notice.bad')).toContainText(/Can’t begin “.+” in .+\. Two missions/);
+    await expect(page.locator('.decision-notice').getByRole('button', { name: 'Undo' })).toBeInViewport({ ratio: 1 });
+    await clear();
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/refused-notice-${size.width}.png` });
     await page.evaluate(() => {
       const s = (window as unknown as { legatum: { getState(): { orders: Order[][]; seat: number; set(x: object): void } } }).legatum.getState();
       s.set({ notice: { id: 9001, text: 'Peace from Switzerland declined', seat: s.seat, before: s.orders[s.seat], after: s.orders[s.seat] } });

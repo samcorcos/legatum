@@ -67,9 +67,9 @@ export function missionSave({ faction = 'Russia', deals = false, missions = LATE
   return JSON.stringify({ ...file, game });
 }
 
-export async function openMissionGame(page: Page, save: Parameters<typeof missionSave>[0] = {}) {
+export async function openMissionGame(page: Page, save: Parameters<typeof missionSave>[0] = {}, url = '/?client=wasm') {
   await seedSave(page, missionSave(save));
-  await page.goto('/?client=wasm');
+  await page.goto(url);
   const go = page.getByRole('button', { name: /^Continue/ }).first();
   await go.click();
   await page.waitForFunction(() => !!(window as unknown as { legatum?: { getState(): { views: unknown[] | null } } }).legatum?.getState().views && !document.querySelector('.loading-screen'), undefined, { timeout: 60_000 });

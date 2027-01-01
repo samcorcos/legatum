@@ -69,7 +69,7 @@ def period(day: dt.date, by: str) -> dt.date:
     return day if by == "day" else day - dt.timedelta(days=day.weekday())
 
 
-def read_all(games: list[dict], kept: dict, read) -> dict:
+def read_all(games: list[dict], kept: dict, read, numbers=numbers) -> dict:
     """The numbers of every game, by key. Only uploads not seen before are fetched."""
     gate, slot = threading.Lock(), [0.0]
 

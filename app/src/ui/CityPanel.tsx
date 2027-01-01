@@ -2,7 +2,8 @@ import { useCityAlarms } from './useCityAlarms';
 import { cityHistory, historyOf } from '../historyLookup';
 import { useGuide } from './guideState';
 import { HistoryLink } from './WonderHistory';
-import { cityMissionLines, handPickNote, missionTag, missionThen, MISSION_ICON, projectHolds, savingWarning, wonderAskedIn } from '../missions/model';
+import { cityMissionLines, handPickNote, missionSummary, missionTag, missionThen, MISSION_ICON, projectHolds, savingWarning, wonderAskedIn } from '../missions/model';
+import { RefusedMission } from '../missions/SidebarMissions';
 import { openMissions } from '../missions/state';
 import { AskCity } from './ask/AskCity';
 import { bearing, empireOfPlayer, hideUnmetLandmarks, UNKNOWN_EMPIRE, unmetPlayer, withDeclaredWars } from '../empires';
@@ -206,7 +207,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
   const purchases = useMemo(() => purchasePreviews(client, city, view, orders, errors), [client, city, view, orders, errors]);
   // Build and purchase refusals appear beside the orders. Other refusals stay at the foot.
   const productionErrs = errorsWhere(orders, errors, (o: Order) => isProductionOrder(o, city.id));
-  const errs = errorsWhere(orders, errors, (o: Order) => orderCity(o) === city.id && !isProductionOrder(o, city.id) && o !== purchases.buying);
+  const errs = errorsWhere(orders, errors, (o: Order) => orderCity(o) === city.id && !isProductionOrder(o, city.id) && o.type !== 'PursueMission' && o !== purchases.buying);
   const panel = useRef<HTMLDivElement>(null);
   // The governor's question stands on the build list, in the Forge's own row, and takes Return while nothing more urgent does.
   const asking = !observerActive && !!openForgeAsk(view, orders, errors, { kind: 'city', id: city.id });
@@ -361,6 +362,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
         <span>Razing — loses 1 population/turn ({turnLabel}){city.owner === view.me && reward ? ` · +${RULES.razeGoldPerPopulation} ${reward}/turn` : ''}</span>
       </div>}
       {capMark && !(capMark.founder === reader.me && city.owner === reader.me) && <div className="cp-capital"><CapitalNote view={reader} mark={capMark} testId="city-capital" /></div>}
+      {city.owner === view.me && missionSummary(view, orders).refused.filter((n) => n.refused!.order.city === city.id).map((n) => <RefusedMission key={`refused-${n.chapter}-${n.route}`} view={view} node={n} />)}
       {/* Mission trees: the mission this city hosts, and any that score while it is held. */}
       {cityMissionLines(reader, city.id, orders).map(({ text, slot }) => {
         const line = <><Icon name={MISSION_ICON} size={16} /><span className="cp-mission-text">{text}</span></>;

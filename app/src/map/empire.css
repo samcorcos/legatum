@@ -262,7 +262,7 @@
   .ep-body:has(.ep-materials tbody > :nth-child(7)) .ep-parts { display: none; }
   .ep-race .leader-ribbon { top: -5px; margin-top: -5px; margin-bottom: 5px; padding-block: 2px; }
   /* Only what a mission needs from you; the ledger has the rest. */
-  .ep-body .ms-side:not(:has(.ms-side-row.wonder, .ms-side-ready, .goal-chip)) { display: none; }
+  .ep-body .ms-side:not(:has(.ms-side-row.wonder, .ms-side-ready, .goal-chip, .ms-side-refused)) { display: none; }
   .ep-body .ms-side > :is(header, .ms-side-row:not(.wonder)) { display: none; }
   .ep-body .ms-side > :is(.ms-side-ready, .ms-side-row) { margin: 0; padding: 3px 0; border: 0; border-bottom: 1px solid var(--rule); border-radius: 0; }
 }

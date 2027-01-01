@@ -3,7 +3,7 @@
 // which cities fit and why not, and how far each deed is all come in the view.
 import { isDeedBuild, isGreatWork, itemName, sameItem } from '../data';
 import type { CityId, CityView, DeedProgress, MissionCity, MissionDemand, MissionStatus, MissionTarget, MissionView, MissionWonderOption, Order, PlayerId, PlayerView, ProductionItem, ProductionOption, TeamId } from '../types';
-import { productionQueue } from '../orders';
+import { missionRefusal, productionQueue, refusalLine } from '../orders';
 import { HOLD_TURNS } from '../victoryHold';
 import { isOccupied } from '../limitedWars';
 import { isUnseated } from '../capitalMark';
@@ -62,9 +62,12 @@ export const beforeMissions = (view: Pick<PlayerView, 'standings' | 'team'>): st
 export const viewOf = (view: PlayerView, player: PlayerId, slot: Slot): MissionView | undefined =>
   view.missions?.find((m) => m.player === player && sameSlot(m, slot));
 
-/** This turn's order for a mission, if one is given. */
+/** This turn's order for a mission, if one is given, refused or not: what Cancel takes back. */
 export const missionOrder = (orders: readonly Order[], slot: Slot): PursueMission | undefined =>
   orders.find((o): o is PursueMission => o.type === 'PursueMission' && sameSlot(o, slot));
+
+/** The same once the game has accepted it. A refused start, move or stop changes nothing (#5197), so everything laid over the view reads this. */
+const acceptedMission = (orders: readonly Order[], slot: Slot): PursueMission | undefined => { const order = missionOrder(orders, slot); return missionRefusal(order) === undefined ? order : undefined; };
 
 export type NodeState = MissionStatus | 'unknown';
 export interface MissionNode extends Slot {
@@ -74,6 +77,8 @@ export interface MissionNode extends Slot {
   view?: MissionView;
   /** This turn's order for it, which can still be taken back. */
   order?: PursueMission;
+  /** This turn's order for it that the game refused, and why. The mission stands where the turn found it. */
+  refused?: { order: PursueMission; why: string };
   /** Where the turn found it. */
   was: NodeState;
   /** 0 to 100, for a mission under way whose deeds you can see. */
@@ -109,15 +114,15 @@ const makesLandmark = (o: Order): boolean => o.type === 'SetProductionQueue' ? o
  */
 export function missionsLaid(view: PlayerView, orders: readonly Order[]): PlayerView {
   const { missions } = standingView(view);
-  if (!missions || !orders.some((o) => o.type === 'PursueMission' || makesLandmark(o))) return standingView(view);
+  if (!missions || !orders.some((o) => (o.type === 'PursueMission' && missionRefusal(o) === undefined) || makesLandmark(o))) return standingView(view);
   const known = laidViews.get(view);
   if (known?.orders === orders) return known.laid;
   view = standingView(view);
-  const next: PlayerView = { ...view, missions: missions.map((m) => { const order = m.player === view.me ? missionOrder(orders, m) : undefined; return order ? laid(view, m, order) : m; }) };
-  const begun = view.deed_preview && missionOrder(orders, view.deed_preview);
+  const next: PlayerView = { ...view, missions: missions.map((m) => { const order = m.player === view.me ? acceptedMission(orders, m) : undefined; return order ? laid(view, m, order) : m; }) };
+  const begun = view.deed_preview && acceptedMission(orders, view.deed_preview);
   if (begun && begun.city !== null) next.actions = { ...view.deed_preview!.actions, free_techs: view.actions?.free_techs };
   // The Royal Tomb's turns start over when its mission moves, and its work ends when the mission stops.
-  const left = greatDeedOpen(view) && missions.some((m) => m.player === view.me && m.status === 'active' && missionOrder(orders, m) && deedOf(view, m) !== undefined);
+  const left = greatDeedOpen(view) && missions.some((m) => m.player === view.me && m.status === 'active' && acceptedMission(orders, m) && deedOf(view, m) !== undefined);
   if (left && next.actions?.tomb) {
     next.actions = { ...next.actions, tomb: { ...next.actions.tomb, working: false, turns: 0 } };
     next.faction_goal = null;
@@ -200,7 +205,7 @@ function cityAfterDeed(view: PlayerView, next: PlayerView, city: CityView): City
 function cityAfterWonder(view: PlayerView, city: CityView, orders: readonly Order[]): CityView {
   if (!city.detail) return city;
   for (const order of orders) {
-    if (order.type !== 'PursueMission') continue;
+    if (order.type !== 'PursueMission' || missionRefusal(order) !== undefined) continue;
     const mission = viewOf(view, view.me, order);
     if (!mission || (order.city !== city.id && mission.city !== city.id)) continue;
     const faction = view.players.find((p) => p.id === view.me)?.faction;
@@ -219,7 +224,8 @@ export const keepWords = (text: MissionText, city: string | null, mine: boolean)
   (text.held ? `Scores only while ${mine ? 'you hold' : 'they hold'} ${city ?? 'the city'}.` : 'Kept for good once scored.');
 
 export function missionNode(view: PlayerView, player: PlayerId, text: MissionText, orders: readonly Order[] = []): MissionNode {
-  const found = viewOf(standingView(view), player, text), order = player === view.me ? missionOrder(orders, text) : undefined;
+  const found = viewOf(standingView(view), player, text), given = player === view.me ? missionOrder(orders, text) : undefined;
+  const why = missionRefusal(given), order = why === undefined ? given : undefined;
   const v = found && order ? laid(view, found, order) : found;
   const d = player === view.me && v?.status === 'active' && text.treasury !== undefined ? v.deeds?.[text.treasury] : undefined, gold = view.economy.gold;
   const at = text.great_deed, tomb = at !== undefined && v?.status === 'active' && v.deeds?.[at]?.done === false ? view.royal_tombs?.find((t) => t.of === player) : undefined;
@@ -237,7 +243,7 @@ export function missionNode(view: PlayerView, player: PlayerId, text: MissionTex
     if (muster && i === muster[0] && !v?.deeds?.[i]?.done) return `${w} (${muster[1]})`;
     return w;
   }) : words;
-  return { chapter: text.chapter, route: text.route, text, words: { mine: say(text.deeds), rival: say(text.rival_deeds) }, state: v?.status ?? 'unknown', was: found?.status ?? 'unknown', view: v, order,
+  return { chapter: text.chapter, route: text.route, text, words: { mine: say(text.deeds), rival: say(text.rival_deeds) }, state: v?.status ?? 'unknown', was: found?.status ?? 'unknown', view: v, order, ...(given && why !== undefined ? { refused: { order: given, why } } : {}),
     percent: percentOf(v?.deeds), done: v?.deeds?.filter((d) => d.done).length ?? 0,
     // `have` keeps the best, so once some is spent the total comes from what is saved now.
     treasury: d && !d.done ? { gold, goal: gold - (d.saved ?? d.have) + d.need } : undefined };
@@ -262,6 +268,8 @@ export interface MissionSummary {
   /** Can be begun now in some city of yours, and no order is given: the prompt. */
   ready: MissionNode[];
   scored: MissionNode[];
+  /** The game refused this turn's order for it: it says why, and can be cancelled. One refused a move is under way as well. */
+  refused: MissionNode[];
 }
 const ownNodes = (view: PlayerView, orders: readonly Order[]): MissionNode[] => {
   const faction = view.players.find((p) => p.id === view.me)?.faction;
@@ -283,8 +291,9 @@ export function missionSummary(view: PlayerView, orders: readonly Order[] = [], 
   const nodes = ownNodes(view, orders), waits = (n: MissionNode) => Number(wonderToChoose(view, n, orders, live) === 'now');
   return {
     active: nodes.filter((n) => n.state === 'active').sort((a, b) => waits(b) - waits(a) || b.percent - a.percent || a.chapter - b.chapter || a.route - b.route),
-    ready: nodes.filter((n) => (n.state === 'available' || n.state === 'lost') && !n.order && cityChoices(view, n, orders).some((c) => !c.blocker)),
+    ready: nodes.filter((n) => (n.state === 'available' || n.state === 'lost') && !n.order && !n.refused && cityChoices(view, n, orders).some((c) => !c.blocker)),
     scored: nodes.filter((n) => n.state === 'scored'),
+    refused: nodes.filter((n) => n.refused),
   };
 }
 
@@ -294,8 +303,8 @@ export interface CityChoice extends MissionCity { name: string; population: numb
 
 /** Your missions under way and their cities, as this turn's orders leave them. */
 export const underWay = (view: PlayerView, orders: readonly Order[]): (Slot & { city: CityId })[] => [
-  ...(view.missions ?? []).flatMap((m) => m.player === view.me && m.status === 'active' && m.city !== undefined && !missionOrder(orders, m) ? [{ chapter: m.chapter, route: m.route, city: m.city }] : []),
-  ...orders.flatMap((o) => o.type === 'PursueMission' && o.city !== null ? [{ chapter: o.chapter, route: o.route, city: o.city }] : []),
+  ...(view.missions ?? []).flatMap((m) => m.player === view.me && m.status === 'active' && m.city !== undefined && !acceptedMission(orders, m) ? [{ chapter: m.chapter, route: m.route, city: m.city }] : []),
+  ...orders.flatMap((o) => o.type === 'PursueMission' && o.city !== null && missionRefusal(o) === undefined ? [{ chapter: o.chapter, route: o.route, city: o.city }] : []),
 ];
 
 /** Your cities for a mission: the engine's list. Which other missions stand in the way is read from this turn's orders. */
@@ -304,7 +313,7 @@ export function cityChoices(view: PlayerView, node: Slot & Partial<MissionNode>,
   const others = underWay(view, orders).filter((m) => !sameSlot(m, node));
   // One capture never pays for two missions, and the names are the ones shown now (core `targets::stale`).
   const taken = (view.missions ?? []).flatMap((m) => {
-    const order = m.player === view.me && !sameSlot(m, node) ? missionOrder(orders, m) : undefined;
+    const order = m.player === view.me && !sameSlot(m, node) ? acceptedMission(orders, m) : undefined;
     return order && order.city !== null ? laid(view, m, order).targets ?? [] : [];
   });
   const clash = (c: MissionCity) => c.targets?.find((t) => taken.some((x) => x.city === t.city));
@@ -315,7 +324,7 @@ export function cityChoices(view: PlayerView, node: Slot & Partial<MissionNode>,
     const inTheWay = busy ? `Already has a mission: ${missionText(faction, busy.chapter, busy.route)?.name ?? 'another mission'}`
       : others.length >= MAX_UNDER_WAY ? HANDS_FULL
       : clash(c) ? `${clash(c)!.name} is named by a mission you begin this turn. Begin this one next turn` : undefined;
-    return [{ ...c, name: city.name, population: city.population, blocker: c.deeds ? inTheWay : c.blocker }];
+    return [{ ...c, name: city.name, population: city.population, blocker: c.deeds ? inTheWay ?? (node.refused?.order.city === c.city ? node.refused.why : undefined) : c.blocker }];
   });
   // A mission being moved: the city it is in heads the list, not among the ones that can't take it.
   const here = (c: CityChoice) => node.state === 'active' && c.city === node.view?.city;
@@ -578,9 +587,21 @@ export function cityMissionLines(view: PlayerView, city: CityId, orders: readonl
 
 /** Everything it asks for is there: only the turn it scores is left to wait for. */
 export const allDone = (deeds: readonly DeedProgress[] | undefined): boolean => !!deeds?.length && deeds.every((d) => d.done);
+/** What the game refused and why, in full: the card and the sidebar say it beside Cancel. `it`: the mission's name, where nothing beside the line gives it. */
+export function refusedLine(view: PlayerView, node: MissionNode, it?: string): string | null {
+  if (!node.refused) return null;
+  const { order, why } = node.refused, city = view.cities.find((c) => c.id === order.city)?.name ?? 'that city';
+  return `${order.city === null ? `Can’t stop ${it ?? 'it'}` : node.was === 'active' ? `Can’t move ${it ?? 'it'} to ${city}` : `Can’t begin ${it ? `${it} ` : ''}in ${city}`}. ${refusalLine(upperFirst(why))}`;
+}
+/** That line for the notice over the map, which stands alone; null while the order is accepted or gone. */
+export function refusedNotice(view: PlayerView, orders: readonly Order[], slot: Slot): string | null {
+  const node = ownNodes(view, orders).find((n) => sameSlot(n, slot));
+  return node ? refusedLine(view, node, `“${node.text.name}”`) : null;
+}
 /** Where a mission stands, in a few words, for its node and its rows. */
 export function stateWords(node: MissionNode, mine: boolean): string {
   if (node.order?.city === null) return 'Stopped';
+  if (node.refused && node.state !== 'active') return node.refused.order.city === null ? 'Can’t stop' : 'Can’t begin';
   switch (node.state) {
     case 'active': return node.view?.deeds?.length ? `${node.done} of ${node.view.deeds.length} done` : 'Under way';
     case 'scored': return 'Done';
@@ -593,13 +614,13 @@ export function stateWords(node: MissionNode, mine: boolean): string {
 /** The same for the tree and the card, which must agree: one of yours that is open but cannot begin says why, and one that waits for its world wonder says so. */
 export function standWords(view: PlayerView, node: MissionNode, mine: boolean, orders: readonly Order[] = [], live = orders): string {
   if (mine && wonderToChoose(view, node, orders, live) === 'now') return 'Start the wonder';
-  const why = mine && !node.order && (node.state === 'available' || node.state === 'lost') ? cannotBegin(view, node, orders) : null;
+  const why = mine && !node.order && !node.refused && (node.state === 'available' || node.state === 'lost') ? cannotBegin(view, node, orders) : null;
   if (!why) return stateWords(node, mine);
   const short = why === HANDS_FULL ? `${MAX_UNDER_WAY} missions already under way` : node.view?.blocker ? node.text.concession !== undefined ? 'Nobody to ask yet' : 'No city to take yet' : 'No city fits yet';
   return node.state === 'lost' ? `Lost · ${short}` : short;
 }
-/** Yours to act on now: under way, or some city of yours can begin it. The tree lights these and nothing else. */
-export const isYourMove = (view: PlayerView, node: MissionNode, orders: readonly Order[] = []): boolean => node.state === 'active'
+/** Yours to act on now: under way, refused this turn, or some city of yours can begin it. The tree lights these and nothing else. */
+export const isYourMove = (view: PlayerView, node: MissionNode, orders: readonly Order[] = []): boolean => node.state === 'active' || !!node.refused
   || (node.order?.city !== null && (node.state === 'available' || node.state === 'lost') && !cannotBegin(view, node, orders));
 /** What is left of a mission under way: "Build a Bank, and 1 more". */
 export function deedsLeft(node: MissionNode, mine: boolean): string | null {

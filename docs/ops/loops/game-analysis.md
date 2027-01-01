@@ -91,6 +91,8 @@ The table describes players, so it goes only in the report to the maintainer, ne
 
 **When to drop this step:** if by 2027-01-16 the reports have not named at least two pieces of work chosen or dropped because of the table, remove this step and the command ([#5257](https://github.com/samcorcos/legatum/issues/5257)).
 
+On Mondays, also run `python3 tools/games/era_pace.py`. It measures the [pace target](../../design/arc-of-history.md#the-pace-of-a-game): about 30 turns for each era. An era marked `off` over 30 or more games played on the current rules (`--since <commit>`) is a reason to propose new technology costs in [Loop 4](game-rules.md). Check for an open ticket first.
+
 ### 6. Act on what you confirmed
 
 First check that the problem still exists on `origin/master`, and that no open or closed issue, pull request or decision covers it.
