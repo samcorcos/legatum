@@ -184,7 +184,7 @@ fn a_coastal_road_unit_harbour_and_nets_keep_their_places() {
 }
 
 /// Ocean and tundra must stay on their own sides of the short ice shelf.
-/// Compare bright ice with blue water at the protected centres for each row.
+/// Compare the bright lip with blue water along a stretch of snowy shore.
 #[test]
 fn ice_does_not_reach_the_open_water_or_hide_the_snow() {
     let Some(gpu) = gpu() else {
@@ -210,17 +210,15 @@ fn ice_does_not_reach_the_open_water_or_hide_the_snow() {
         t[3] = 0;
     }
     let mut board = bare_board(&gpu, &packet.to_string(), (size, field));
-    let img = see(&gpu, &mut board, [x + 31., y, 4.8, 90., 0.]);
+    let img = see(&gpu, &mut board, [x + 31., y, 2.4, 90., 0.]);
     let mut samples = 0;
-    for v in -36..36 {
+    for v in -75..75 {
         let b = y + v as f32;
         // The foot of the bank is where the terrain starts rising from sea level.
-        let Some(u) = (-26..26)
+        let u = (-40..40)
             .map(|k| x + 31. + k as f32)
             .find(|u| board.ground(*u, b) <= -1.39)
-        else {
-            continue;
-        };
+            .expect("water beside the bank");
         let color = |a: f32| {
             let [i, j] = board
                 .view()
@@ -229,8 +227,16 @@ fn ice_does_not_reach_the_open_water_or_hide_the_snow() {
                 .unwrap();
             img.get_pixel((2. * i) as u32, (2. * j) as u32).0
         };
-        let snow = color(u - 8.);
+        // Four units back from sea level is the lip. Farther up is mottled heath.
+        let snow = color(u - 4.);
         let sea = color(u + 5.);
+        assert!(
+            (5..=9).any(|k| {
+                let water = color(u + k as f32);
+                water[2] > water[0]
+            }),
+            "ice over water at {u},{b}"
+        );
         samples += usize::from(snow[0] > sea[0] && sea[2] > sea[0]);
     }
     assert!(samples >= 65, "only {samples} clear snow and water pairs");
