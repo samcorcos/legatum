@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { coopVsAiSetup } from '../gameSetup';
 import { useGame } from '../store';
 import { FixtureClient } from '../test/fixtureEngine';
+import type { Order } from '../types';
 import { SeatBar } from '../ui/SeatBar';
 import { useEmpire } from './empire';
 import { EmpirePanel } from './EmpirePanel';
@@ -76,4 +77,26 @@ it('online: opens the seats when the host can let a lost player go, and keeps th
   act(() => { useGame.setState({ views: [out, view()] }); root.render(<EmpirePanel view={out} />); });
   expect(details()).toBeNull();
   expect(host.querySelector('[aria-label="Room Progress"] [data-testid="online-seat-1"]')?.textContent).toContain('Bo');
+});
+
+it('shows a War you declared and an enemy’s last city falling, once each, and neither to someone who only watches (#5029)', () => {
+  const v = structuredClone(view()), [foe, other] = [...new Set(v.players.map((p) => p.team))].filter((t) => t !== v.team) as [number, number];
+  v.diplomacy.limited = { ...v.diplomacy.limited, wars: [{ enemy: other, impose: true, cities: [] }] } as never;
+  const plan: Order[] = [{ type: 'DeclareWar', against: foe }];
+  useGame.setState({ views: [v, v], orders: [plan, []], imposable: [[other]] });
+  useEmpirePanel.setState({ shown: true });
+  // This Turn is away while the panel shows, so each has one place.
+  act(() => root.render(<><SeatBar /><EmpirePanel view={v} /></>));
+  const cancels = () => [...host.querySelectorAll('button')].filter((b) => b.textContent === 'Cancel War');
+  expect(host.querySelectorAll('.ep-body [data-testid="impose-alert"]')).toHaveLength(1);
+  expect(host.querySelectorAll('[data-testid="impose-alert"]')).toHaveLength(1);
+  expect(cancels()).toHaveLength(1);
+  act(() => useGame.setState({ observer: { ...useGame.getState().observer, active: true } }));
+  expect(host.querySelector('[data-testid="impose-alert"], [data-testid="war-queued"]')).toBeNull();
+  act(() => useGame.setState({ observer: { ...useGame.getState().observer, active: false } }));
+  act(() => cancels()[0]!.click());
+  expect(useGame.getState().orders[0]).toEqual([]);
+  expect(host.querySelector('[data-testid="war-queued"]')).toBeNull();
+  act(() => host.querySelector<HTMLButtonElement>('.ep-body [data-testid="impose-alert"] button')!.click());
+  expect(useGame.getState().diplomacyTakeover).toEqual({ mode: 'deal', team: other, kind: 'Peace' });
 });
