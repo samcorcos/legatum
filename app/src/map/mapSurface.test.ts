@@ -945,11 +945,10 @@ it('warmMapSurface waits for the film, pre-compiles explicit-layout startup shad
   createRenderPipelineAsync.mockImplementation((d) =>
     (d.vertex.entryPoint.startsWith('growing') ? new Promise((done) => later.push(() => done({}))) : Promise.resolve({})));
   await warmMapSurface(undefined, { idleMs: 0, waitFilm: async () => true, runtime });
+  expect(destroy).not.toHaveBeenCalled();
+  await vi.waitFor(() => { later.splice(0).forEach((done) => done()); expect(destroy).toHaveBeenCalledOnce(); });
   expect(createRenderPipelineAsync.mock.calls.slice(20).map(([d]) => d.vertex.entryPoint))
     .toEqual(['growing_still', 'growing_still_sun', 'growing_simply', 'growing', 'growing']);
-  expect(destroy).not.toHaveBeenCalled();
-  later.forEach((done) => done());
-  await vi.waitFor(() => expect(destroy).toHaveBeenCalledOnce());
   createRenderPipelineAsync.mockImplementation(async () => ({}));
   await warmMapSurface(undefined, { idleMs: 0, waitFilm: async () => true, runtime });
   expect(load).toHaveBeenCalledTimes(1);
@@ -994,7 +993,9 @@ function slowChip() {
   }));
   vi.stubGlobal('navigator', { gpu: { requestAdapter: vi.fn(async () => ({ requestDevice })) } });
   const growing = () => createRenderPipelineAsync.mock.calls.filter(([d]) => d.vertex.entryPoint.startsWith('growing')).length;
-  return { createRenderPipelineAsync, growing, finish: () => building.splice(0).forEach((done) => done()) };
+  /** Until nothing more comes, since those that wait in line follow. */
+  const finish = async () => { while (building.length) { building.splice(0).forEach((done) => done()); await new Promise((next) => setTimeout(next)); } };
+  return { createRenderPipelineAsync, growing, finish };
 }
 
 it.each(['low', 'high'] as const)('a High map that starts while the title gets its %s shaders ready takes that work over, and says when it takes long', async (quality) => {
@@ -1005,17 +1006,20 @@ it.each(['low', 'high'] as const)('a High map that starts while the title gets i
   const load = async () => ({ ...await renderer(), shader_sources: () => ['', '', '', '', ''] });
   const runtime = { load: load as never, wasm: './assets/legatum_map_bg-1.wasm' };
   const warming = warmMapSurface(undefined, { idleMs: 0, waitFilm: async () => true, quality, runtime });
-  await vi.waitFor(() => expect(createRenderPipelineAsync).toHaveBeenCalledTimes(20));
+  // Two at a time while the title stands, and all the rest at once when a map waits for them.
+  await vi.waitFor(() => expect(createRenderPipelineAsync).toHaveBeenCalled());
+  expect(createRenderPipelineAsync).toHaveBeenCalledTimes(2);
   vi.useFakeTimers();
   const slow = vi.fn();
   const starting = createMapSurface(canvas, vi.fn(), new AbortController().signal, { runtime, slow });
   await vi.advanceTimersByTimeAsync(2900);
+  expect(createRenderPipelineAsync).toHaveBeenCalledTimes(20);
   expect(slow).not.toHaveBeenCalled();
   await vi.advanceTimersByTimeAsync(200);
   expect(slow).toHaveBeenCalledOnce();
   expect(open).not.toHaveBeenCalled();
   vi.useRealTimers();
-  finish();
+  await finish();
   await warming;
   (await starting).dispose();
   expect([createRenderPipelineAsync.mock.calls.length, growing()]).toEqual([25, 5]);
@@ -1030,16 +1034,16 @@ it('a High map after a Low warm-up builds only the shaders still missing, and do
   const load = async () => ({ ...await renderer(), shader_sources: () => ['', '', '', '', ''] });
   const runtime = { load: load as never, wasm: './assets/legatum_map_bg-1.wasm' };
   const warming = warmMapSurface(undefined, { idleMs: 0, waitFilm: async () => true, quality: 'low', runtime });
-  await vi.waitFor(() => expect(createRenderPipelineAsync).toHaveBeenCalledTimes(20));
-  finish();
+  await vi.waitFor(() => expect(createRenderPipelineAsync).toHaveBeenCalledTimes(2));
+  await finish();
   await warming;
   expect(growing()).toBe(0);
   for (let map = 0; map < 2; map++) {
     (await createMapSurface({ width: 1440, height: 900 } as HTMLCanvasElement, vi.fn(), new AbortController().signal, { runtime })).dispose();
-    await vi.waitFor(() => expect(growing()).toBe(5));
+    await finish();
+    expect(growing()).toBe(5);
   }
   expect(createRenderPipelineAsync).toHaveBeenCalledTimes(25);
-  finish();
   resetMapSurfaceWarmForTest();
 });
 
