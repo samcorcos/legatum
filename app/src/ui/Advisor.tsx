@@ -15,7 +15,7 @@ import { tileOnScreen } from '../map/screenPos';
 import { currentCampaign, hasHeldReportRequest, useGame } from '../store';
 import { isPaused } from '../pause';
 import type { GameClient } from '../client';
-import type { Hex, PlayerView } from '../types';
+import type { Hex } from '../types';
 import { loadWasmModule, loadedWasmModule } from '../wasmClient';
 import { AdvisorFace, AdvisorFigure, AdvisorTail } from './AdvisorFigure';
 import { useEmpirePanel } from '../map/empirePanelShown';
@@ -380,12 +380,6 @@ export function placementStyle(placement: AdvisorPlacement, viewportHeight: numb
   }
 }
 
-export function garrisonCardCity(suggestionId: string, view: PlayerView | undefined) {
-  if (suggestionId !== 'garrisonLock' || !view) return null;
-  const unit = view.units.find((u) => u.owner === view.me && u.occupation_lock != null);
-  return unit ? view.cities.find((c) => c.pos.q === unit.pos.q && c.pos.r === unit.pos.r) ?? null : null;
-}
-
 // The ring checks the centre. A promotion can pass that check while its effect is below the fold.
 // Reveal the whole control once, after the dock and its scroll hint have taken their space.
 function revealDockControl(el: HTMLElement, area: HTMLElement): boolean {
@@ -708,7 +702,8 @@ export function Advisor() {
   }, [techOpen]);
   const inPlacement = !!placingBuild && !modal;
   const placementMode = derivePlacementMode({ hidden, hasSuggestion: !!suggestion, hasModal: !!modal, inPlacement });
-  const stepKey = `${placementMode}:${suggestion?.id ?? ''}:${suggestion?.current ?? -1}`;
+  const held = suggestion?.garrisonAt;
+  const stepKey = `${placementMode}:${suggestion?.id ?? ''}:${suggestion?.current ?? -1}${held ? `:${held.q},${held.r}` : ''}`;
   // The step whose card has its place. Before that the card is not drawn: it never opens in one place and moves to another.
   const [settled, setSettled] = useState<string | null>(null);
   const arrived = useRef<{ key: string; at: number; done?: boolean } | null>(null);
@@ -823,8 +818,7 @@ export function Advisor() {
         const inspectedAt = inspected && tileOnScreen(inspected);
         const inspectedTile = inspectedAt ? new DOMRect(inspectedAt.x - inspectedAt.radius, inspectedAt.y - inspectedAt.radius, 2 * inspectedAt.radius, 2 * inspectedAt.radius) : null;
         // The garrison lesson points at Diplomacy, but its held city must remain visible too.
-        const heldCity = garrisonCardCity(suggestion.id, view);
-        const heldAt = heldCity && tileOnScreen(heldCity.pos);
+        const heldAt = suggestion.garrisonAt && tileOnScreen(suggestion.garrisonAt);
         const heldTile = heldAt ? tileCardBlocker(heldAt.x, heldAt.y, heldAt.radius) : null;
         // Also keep clear of the map tools and the player's own cities with their banners (drawn above the tile).
         const tools = document.querySelector('.map-lenses')?.getBoundingClientRect() ?? null;
@@ -1041,7 +1035,7 @@ export function Advisor() {
     };
     measure();
     return () => cancelAnimationFrame(frame);
-  }, [placementMode, suggestion?.id, suggestion?.current, modal, selection, view, foot, stepTargetKey, touch]);
+  }, [placementMode, stepKey, modal, selection, view, foot, stepTargetKey, touch]);
   // Below, `placement` may still be the last card's: it speaks only for a card on the screen.
   const beside = placementMode === 'desktop' && !compact && placement.kind === 'desktop' ? placement.beside : undefined;
   const over = carded && placementMode === 'desktop' && !compact && placement.kind === 'desktop' && placement.over;

@@ -23,7 +23,7 @@ import { tileCycle } from '../map/tileCycle';
 import { HOLD_TURNS } from '../victoryHold';
 import { techCardUnlocks, todayText } from './techCardUnlocks';
 import { YIELD_LABEL, type YieldKey } from './yieldKeys';
-import { effectiveTipLog, missionWonderTip, strategyTip, supportSuggestion, tipKind, type TipLog } from './advisorTips';
+import { effectiveTipLog, missionWonderTip, peaceUnderWay, strategyTip, supportSuggestion, tipKind, type TipLog } from './advisorTips';
 import type { LockLog } from './advisorTips';
 import { celticSack, occupiedCityName } from './forecastWarnings';
 import { heldProgress, siteOption } from './productionChoices';
@@ -46,6 +46,8 @@ export interface AdvisorStep { instruction: string; key?: string; target: Adviso
 export interface Suggestion { id: string; title: string; why: string; /** A second, quieter line: how a rule works, for the first showings. */ detail?: string; steps: AdvisorStep[]; current: number; acknowledge?: boolean; tip?: boolean;
   /** Map tiles the card names (an enemy army): its placement keeps them in view where it can. */
   keepClear?: Hex[];
+  /** Keep this occupied city clear while the lesson points at Diplomacy. */
+  garrisonAt?: Hex;
   /** Questions to offer after it, for a big moment (`ask/moments.ts`). */
   next?: string[];
   /** The one thing to do about a moment, as a button that closes the conversation. */
@@ -621,7 +623,7 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
         ? { instruction: `${ctx.touch ? 'Tap' : 'Click'} Close to leave Research.`, key: ctx.touch ? undefined : 'Esc', target: control('closeResearch') }
         : { instruction: `${ctx.touch ? 'Tap' : 'Click'} ${ctx.turnLabel ?? d.label}.`, target: control('turn') }] };
   }
-  const garrison = ownUnits(v).find((u) => u.occupation_lock != null);
+  const garrison = ownUnits(v).find((u) => u.occupation_lock != null && !peaceUnderWay(v, orders, u.occupation_lock));
   if (garrison && !seen.includes('garrisonLock') && !ctx.techOpen && !ctx.selection) {
     const city = occupiedCityName(v, garrison), people = withThe(ownerName(v, garrison.occupation_lock!));
     // The fall of Constantinople settles every occupied Byzantine city at once (core `limited_wars::annex_fallen`).
@@ -631,7 +633,7 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
     const held = v.cities.find((c) => c.pos.q === garrison.pos.q && c.pos.r === garrison.pos.r);
     const canRaze = held?.detail?.captured && !held.original_capital && !held.detail.raze_blocker;
     const enemy = v.players.find((p) => p.id === garrison.occupation_lock)?.team ?? -1;
-    return { id: 'garrisonLock', title: `Your ${unitName(v, garrison)} is garrisoning ${city}`,
+    return { id: 'garrisonLock', garrisonAt: garrison.pos, title: `Your ${unitName(v, garrison)} is garrisoning ${city}`,
       why: `You occupy ${city}, but it isn’t yours until Peace with ${people} gives it to you${capital ? ` or ${capital} falls` : ''}. Until then your garrison can’t leave or shoot. If it dies, replace it by the end of movement or the city returns to ${people}.${canRaze ? ` Or select ${city} and raze it: your army is free once the city is destroyed.` : ''}`,
       steps: [{ instruction: canImpose(v, enemy) ? `Impose Peace on ${people} in Diplomacy and choose whether to keep ${city}.` : `Offer Peace to ${people} in Diplomacy and choose who keeps ${city}.`, target: control('diplomacy', String(enemy)) }],
       current: 0, acknowledge: true };

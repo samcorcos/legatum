@@ -128,6 +128,11 @@ Universal Animation Library, carried over to Legatum's own figures. Some also st
 attribution is required; credit is given anyway. The source, its hash and the evidence are in
 `app/src/assets/PROVENANCE.md`.
 
+The stone of the 3D map's high mountain ranges is made from "Marble Cliff 06" by Amal Kumar, from Poly Haven
+(https://polyhaven.com/a/marble_cliff_06), **CC0 1.0** (https://polyhaven.com/license). `assets/tabletop/cliff/` and
+`crates/render/src/board/cliff.u8` hold its slopes, heights and shading as numbers. No attribution is required; credit is given
+anyway.
+
 The 3D map's War Elephant is adapted from "Elephant" by SDPM Esare (sdpm)
 (https://sketchfab.com/3d-models/elephant-e0755e38063b4de0b152be78c6da99b5), **CC BY 4.0**
 (https://creativecommons.org/licenses/by/4.0/). Legatum changed its stance, proportions, detail and colours, and added the

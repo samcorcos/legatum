@@ -9,7 +9,7 @@ import { useEmpirePanel } from '../map/empirePanelShown';
 import { useGame } from '../store';
 import type { Event, PlayerView, UnitView } from '../types';
 import { buildCombatPlan } from '../map/combatFx';
-import { Advisor, AdvisorRing, advisorGameKey, derivePlacementMode, cardEdgePosition, garrisonCardCity, initialPlacement, onMapSurface, placementEqual, placementStyle, stepInstruction, targetElement, tileCardBlocker, tileCardTops } from './Advisor';
+import { Advisor, AdvisorRing, advisorGameKey, derivePlacementMode, cardEdgePosition, initialPlacement, onMapSurface, placementEqual, placementStyle, stepInstruction, targetElement, tileCardBlocker, tileCardTops } from './Advisor';
 import { cardCovers } from './advisorStage';
 import { AdvisorTail } from './AdvisorFigure';
 import { EMPTY_TURN_SCOPE, itemsForTurn, readAdvisorPreferences, useAdvisor } from './advisorModel';
@@ -97,16 +97,40 @@ it('stands beside an open panel when both map edges are taken', () => {
   expect(cardEdgePosition([...panels, new DOMRect(400, 76, 700, 200)], 340, 204, 1440, 76, panels)).toBeNull();
 });
 
-it('protects a held city while the garrison card points at Diplomacy', () => {
+it('protects the city the lesson names when another garrison already has Peace queued', () => {
   const city = view.cities.find((c) => c.owner === view.me)!;
   const unit = view.units.find((u) => u.owner === view.me)!;
-  city.occupation_lock = view.players.find((p) => p.team !== view.team)!.id;
+  const rival = view.players.find((p) => p.team !== view.team)!;
+  const second = { ...rival, id: 92, team: 93 };
+  const held = { ...city, id: 94, name: 'Alesia', pos: neighbors(city.pos)[0], occupation_lock: second.id };
   unit.pos = city.pos;
-  unit.occupation_lock = city.occupation_lock;
-  expect(garrisonCardCity('garrisonLock', view)).toBe(city);
-  expect(garrisonCardCity('other', view)).toBeNull();
-  unit.occupation_lock = null;
-  expect(garrisonCardCity('garrisonLock', view)).toBeNull();
+  unit.occupation_lock = rival.id;
+  view.players.push(second);
+  view.cities.push(held);
+  view.units.push({ ...unit, id: 95, pos: held.pos, occupation_lock: second.id });
+  view.turn = 5;
+  useAdvisor.setState({ seen: ['welcome', 'report', 'howToWin'] });
+  vi.stubGlobal('innerWidth', 1000);
+  vi.stubGlobal('innerHeight', 600);
+  // Only the extra clearance for the named garrison reaches the card's column.
+  const point = (y: number) => ({ x: 720, y, radius: 32 });
+  setMapProjector((h) => h === city.pos ? point(150) : h === held.pos ? point(365) : null);
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+    return this.matches('.advisor-card') ? new DOMRect(330, parseFloat(this.style.top) || 76, 340, 160) : new DOMRect();
+  });
+  try {
+    render(<div className="game"><Advisor /></div>);
+    const check = (name: string, y: number) => {
+      const card = screen.getByTestId('advisor');
+      expect(card.textContent).toContain(name);
+      expect(cardCovers([tileCardBlocker(720, y, 32)], card.getBoundingClientRect())).toBe(false);
+    };
+    check(city.name, 150);
+    act(() => useGame.setState({ orders: [[{ type: 'ProposeSettlement', to: rival.team, cities: [city.id], impose: true }]] }));
+    check(held.name, 365);
+    act(() => useGame.setState({ orders: [[]] }));
+    check(city.name, 150);
+  } finally { setMapProjector(null); }
 });
 
 it.each([false, true])('rings the card itself: plain click replaces research, Shift+click queues next (touch: %s)', (touch) => {

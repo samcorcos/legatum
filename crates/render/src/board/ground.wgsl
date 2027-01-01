@@ -8,6 +8,9 @@
 // The ground round each kind of land work, facing north, and under each town: how far off the work or the nearest house
 // stands, and how dark the earth is.
 @group(1) @binding(8) var yards: texture_2d_array<f32>;
+// The scanned rock of the high ranges (`scanned` in crag.wgsl), a single texel until it is here, and till then no range is high. Only the pages are painted with
+// it, in place of the stored ground: a shader may read 16 pictures, and the one that draws the ground reads that many.
+@group(2) @binding(0) var cliff: texture_2d<f32>;
 // Which blocks of the marks have a line in them or half a block away.
 @group(2) @binding(3) var lines: texture_2d<f32>;
 
@@ -513,8 +516,9 @@ fn toss(cell: vec2i, salt: u32) -> vec4f {
     let k = vec4u(h,h*1597334677u,h*3812015801u,h*958282723u);
     return vec4f((k^(k>>vec4u(15u)))>>vec4u(8u))/16777216.;
 }
-// The ground by weight: plains, grassland, desert, tundra. Then how much is wood, how much hills and how much mountains.
-struct Grounds { biome: vec4f, wood: f32, hills: f32, peaks: f32 }
+// The ground by weight: plains, grassland, desert, tundra. Then how much is wood, how much hills and how much mountains, and
+// how much of those stands in high ranges.
+struct Grounds { biome: vec4f, wood: f32, hills: f32, peaks: f32, ranged: f32 }
 fn grounds_at(p0: vec2f, scale: f32) -> Grounds {
     // The borders between grounds wander, by 13 units at most, so that the middle of a hex always shows its own.
     let bend = 48.*vec2(grain(p0,.026,scale),grain(p0.yx+vec2(40.,7.),.026,scale))
@@ -541,7 +545,10 @@ fn grounds_at(p0: vec2f, scale: f32) -> Grounds {
             // like a pit.
             let own = exp(-.0038*d*d)+1e-9;
             out.hills += own*f32((hex.z&3u) == HILLS);
-            out.peaks += own*f32((hex.z&3u) == PEAKS);
+            if (hex.z&3u) == PEAKS {
+                out.peaks += own;
+                out.ranged += own*f32((hex.x&RANGE) != 0u);
+            }
             raised_ += own;
         }
     }
@@ -553,7 +560,10 @@ fn grounds_at(p0: vec2f, scale: f32) -> Grounds {
     out.biome = select(w/max(dot(w,vec4(1.)),1e-9),vec4(1.,0.,0.,0.),all_ == 0.);
     out.wood = smoothstep(.35,.75,out.wood/max(all_,1e-9));
     out.hills /= max(raised_,1e-9);
+    out.ranged /= max(out.peaks,1e-9);
     out.peaks /= max(raised_,1e-9);
+    // A Hill beside a high range keeps the stone of its own ledges (`hill` in `land`).
+    out.ranged *= smoothstep(0.,.3,out.peaks);
     return out;
 }
 fn double(a: vec2f) -> vec2f { return vec2(a.x*a.x-a.y*a.y,2.*a.x*a.y); }
@@ -834,7 +844,7 @@ fn land(p: vec2f, hex: vec2i, info: vec4u, lie: vec4f, scale: f32) -> vec4f {
     }
     let shade = facing+.24*grain(q,.27,scale)+.12*grain(q,.8,scale);
     if rock > 0. {
-        let s = crag(p,lie,facing,over.shade,b,scale);
+        let s = crag(p,lie,facing,over.shade,b,here.ranged,scale);
         // Rocks at a river's source on a Hill take the stone of its own ground, and carry no snow. That goes by the hex
         // itself, or the side of a mountain by a Hill turns grey.
         let stone = mat3x3f(vec3(99.,101.,94.),vec3(127.,129.,118.),vec3(151.,153.,139.))*(b.x+b.y)
@@ -961,7 +971,9 @@ fn painted(p: vec2f, scale: f32) -> Painted {
     var river = River(base,vec3(0.),1e3,0.);
     if here.half_width > 0. {
         // It ends where it meets the sea.
-        river = rivered(base,p,here,road.a,1.-smoothstep(.5,.9,wet),scale);
+        // Nor does sand or grass lie on a mountain's wall of stone that it cuts.
+        let wall = f32((n.hex.z&3u) == PEAKS)*bare*smoothstep(.7,1.3,length(lie.xy)/max(lie.z,.05))*smoothstep(7.5,11.,height_at(p));
+        river = rivered(base,p,here,road.a,(1.-smoothstep(.5,.9,wet))*(1.-wall),scale);
         base = river.color;
     }
     var water = sea;
