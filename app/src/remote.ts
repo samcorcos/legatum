@@ -242,9 +242,9 @@ export interface RemoteEvents {
   validation(errors: OrderError[], orders?: Order[]): void;
   /**
    * Every verdict with the list it is about, even one a newer list has already replaced. Comes before `validation`.
-   * `next`: no verdict on another list between this one and the last was lost.
+   * `next`: no verdict on another list between this one and the last was lost. `latest`: no newer list was sent.
    */
-  judged(errors: OrderError[], orders: Order[], next: boolean): void;
+  judged(errors: OrderError[], orders: Order[], next: boolean, latest: boolean): void;
   /** A forecast reply arrived (the cache changed). */
   forecast(): void;
   connection(state: ConnState): void;
@@ -412,10 +412,12 @@ export class RemoteClient implements GameClient {
   private sentOrders: string | null = null;
   /**
    * The lists sent since the last verdict, oldest first. Keeping each one stops feedback from celebrating
-   * a newer Buy on an older reply. `waiting` is false once its connection or an error has taken its answer.
+   * a newer Buy on an older reply. `waiting` is false once its connection is gone.
    */
   private unjudged: { revision: number; orders: Order[]; waiting: boolean }[] = [];
   private revision = 0;
+  /** An error came while lists waited. It may have been the answer to one of them: only a revision can tell. */
+  private unsure = false;
   /** How many times in a row Ready gave up waiting for the host's answer. */
   unanswered = 0;
   private unsentOrders: Order[] | null = null;
@@ -717,7 +719,8 @@ export class RemoteClient implements GameClient {
         this.send({ type: 'join', seat: this.seat, name: this.name, token: msg.token });
         break;
       case 'welcome': {
-        this.stopWaiting();
+        for (const list of this.unjudged) list.waiting = false;
+        this.unsure = false;
         this.unanswered = 0;
         this.seat = msg.seat;
         this.gameId = msg.game_id;
@@ -784,7 +787,7 @@ export class RemoteClient implements GameClient {
           this.heldOrders = [];
         }
         // Lists sent for the turn that resolved get no reply: the host drops a past turn's frame.
-        if (resetOrders || ended) { this.unjudged = []; this.unanswered = 0; }
+        if (resetOrders || ended) { this.unjudged = []; this.unsure = false; this.unanswered = 0; }
         if (resync || resetOrders || ended) this.errors = [];
         if (resetOrders && !turn) {
           const report = prev.kind === 'awaiting-view' ? prev.report : undefined;
@@ -824,6 +827,8 @@ export class RemoteClient implements GameClient {
         this.listeners.seats?.(msg.seats, msg.turn_seconds_left, msg.paused_by);
         break;
       case 'validation': {
+        // An older host's answer that could be about any of several lists. Reconnecting settles it.
+        if (msg.revision === undefined && this.unsure && this.unjudged.filter((l) => l.waiting).length > 1) break;
         const at = this.unjudged.findIndex((l) => (msg.revision === undefined ? l.waiting : l.revision === msg.revision));
         // A repeat, or older than an answer already here.
         if (at < 0 && msg.revision !== undefined) break;
@@ -832,8 +837,9 @@ export class RemoteClient implements GameClient {
           const json = JSON.stringify(validated);
           const next = this.unjudged.slice(0, at).every((l) => JSON.stringify(l.orders) === json);
           this.unjudged = this.unjudged.slice(at + 1);
+          this.unsure &&= this.unjudged.length > 0;
           this.unanswered = 0;
-          this.listeners.judged?.(msg.errors, validated, next);
+          this.listeners.judged?.(msg.errors, validated, next, this.unjudged.length === 0);
           // A newer order list was sent: drop the superseded reply even if its payload matches a
           // later resubmission (e.g. Declare -> Undo -> Redeclare).
           if (this.unjudged.length > 0) break;
@@ -887,8 +893,9 @@ export class RemoteClient implements GameClient {
         break;
       }
       case 'error': {
-        this.stopWaiting();
+        this.unsure ||= this.unjudged.some((l) => l.waiting);
         if (msg.code === 'seat_taken') {
+          this.unsentOrders = null; // The other window's orders stand.
           // Enter terminal taken immediately and cancel any pending turn-view watchdog so a
           // delayed socket close can never schedule a reconnect and steal the seat back.
           this.stopPing();
@@ -960,10 +967,6 @@ export class RemoteClient implements GameClient {
       this.heldOrders = [];
     }
     this.unsentOrders = null;
-  }
-
-  private stopWaiting() {
-    for (const list of this.unjudged) list.waiting = false;
   }
 
   /** Asks the host to judge the current orders again if no answer is on its way: one is lost with its connection. */

@@ -2033,9 +2033,9 @@ export const useGame = create<State>((set, get) => {
           orderFeedback('purchase', errs, pending.changed);
         }
       },
-      judged: (errors, orders, next) => {
+      judged: (errors, orders, next, latest) => {
         if (!active()) return;
-        hostAnswered(orders, errors, next);
+        hostAnswered(orders, errors, next, latest);
         if (!hostChecking(get()) && [HOST_SILENT, NOT_CHECKED].includes(get().error ?? '')) set({ error: null });
       },
       forecast: () => active() && set({ forecastTick: get().forecastTick + 1 }),

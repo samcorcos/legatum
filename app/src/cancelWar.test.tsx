@@ -383,6 +383,24 @@ describe('online', () => {
       expect(readied()).toBe(1);
     });
 
+    it('the answer to an earlier list with the same orders does not let Ready through', async () => {
+      const { answer, lose, readied, view } = online((_unit, other) => [goHome(other)]);
+      const plain = left();
+      edit((all) => [...all, war]);
+      cancelWar(1);
+      expect(left()).toEqual(plain);
+      const ready = now().toggleReady();
+      answer();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(now()).toMatchObject({ busy: 'Checking your orders…', warCancelled: view.turn });
+      // The host holds the War until the cancel reaches it.
+      answer();
+      lose();
+      await vi.advanceTimersByTimeAsync(5000);
+      await ready;
+      expect(readied()).toBe(0);
+    });
+
     it('a repeated answer does not let Ready through', async () => {
       const { answer, readied, repeat } = online((_unit, other) => [goHome(other), war]);
       answer();
