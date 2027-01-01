@@ -18,7 +18,7 @@ Read the campaign ledger first. Fetch origin master and read docs/ops/loops/dipl
 
 ## Lead prompt
 
-Improve Legatum's diplomacy until alliances deter and hold, allies help each other in ways that matter, reputation affects who will deal with you, deals clear at sensible market rates, and rivals check a runaway. Stop when the finish criteria below pass, when the five new directions tried after a plateau have failed too, or when the maintainer says to stop.
+Improve Legatum's diplomacy until alliances deter and hold, allies help each other in ways that matter, reputation affects who will deal with you, deals clear at sensible market rates, and rivals check a runaway. Stop when the finish criteria below pass, when shared rule 5 calls for a pause, or when the maintainer says to stop.
 
 Use six players in total with every AI on Normal for discovery, saved-position forks, mixed tables and confirmation. Apply the same setup to human calibration games. Two human allies face four Normal AIs. Check the [shared settings](README.md#shared-measurement-and-anti-waste-rules) before delegating or resuming a round.
 
@@ -99,7 +99,7 @@ After every round, and at least every four hours during active work, write five 
 4. Are we fooling ourselves (reused seeds, moved targets, refitted metrics, a revived closed idea, or an unseparated bundle)?
 5. What would we do differently starting today? Every third check, send the raw games *before* the ledger to a different model family (Opus or Astra) for an adversarial critique, and answer its strongest objection in writing.
 
-**When progress stops:** after **5 consecutive non-winning candidates**, **7 days without a confirmed gain**, or **two consecutive strategy checks finding nothing worth building**, [try five new directions](README.md#shared-measurement-and-anti-waste-rules) (shared rule 5 in `docs/ops/loops/README.md`). Pause only when those fail too. Then notify the maintainer, release claims, and wait until a new human multiplayer game, a Loop 1 diplomacy ticket, a merged Loop 4 rules batch, or an explicit maintainer request wakes the loop.
+**When progress stops:** after **5 consecutive non-winning candidates**, **7 days without a confirmed gain**, or **two consecutive strategy checks finding nothing worth building**, [try five new directions](README.md#shared-measurement-and-anti-waste-rules) (shared rule 5 in `docs/ops/loops/README.md`). Pause only when shared rule 5 calls for a pause. Then notify the maintainer, release claims, and wait until a new human multiplayer game, a Loop 1 diplomacy ticket, a merged Loop 4 rules batch, or an explicit maintainer request wakes the loop.
 
 Respect all repository rules (two-key peer review, human-only paths, deterministic integer core, readable breakdowns, `RULES_VERSION`). Parallelize across independent, non-overlapping lanes using isolated worktrees and `CARGO_TARGET_DIR`s, and clean up worktrees, build output, scratch files, and temporary remote sessions as you go.
 

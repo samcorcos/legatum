@@ -50,11 +50,11 @@ Run one campaign of Loop 4 (Game rules, economy, and victory) on samcorcos/legat
 
 5. Stop and pause rules
 - Drop a rule hypothesis after **2 failed versions** that do not hit the acceptance bar or violate a guardrail; record the result in `docs/learnings/YYYY-MM/`.
-- After **5 consecutive non-winning candidates** or **7 days without a confirmed gain**, [try five new directions](README.md#shared-measurement-and-anti-waste-rules) (shared rule 5 in `docs/ops/loops/README.md`). Pause the loop only when those fail too, waking only when Loop 1, Loop 2, or the maintainer raises a new verified rules gap.
+- After **5 consecutive non-winning candidates** or **7 days without a confirmed gain**, [try five new directions](README.md#shared-measurement-and-anti-waste-rules) (shared rule 5 in `docs/ops/loops/README.md`). Pause the loop only when shared rule 5 calls for a pause, waking only when Loop 1, Loop 2, or the maintainer raises a new verified rules gap.
 - Clean up extra worktrees, `target*` build output, and temporary files after every merge or handoff.
 ```
 
 ## Health and stopping
 
 - **Healthy:** One clearly scoped rules campaign is in RFC, paired confirmation, or batched merge, with zero unverified rules changes and clean handoff to Loops 2 and 3 after merges.
-- **Stop:** Pause the thread or scheduler when the maintainer asks, when the five new directions tried after a plateau have failed too, or when no verified rules bottleneck remains.
+- **Stop:** Pause the thread or scheduler when the maintainer asks, when shared rule 5 calls for a pause, or when no verified rules bottleneck remains.

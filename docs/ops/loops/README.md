@@ -43,8 +43,8 @@ Every improvement loop follows these rules:
 5. **Try five new directions before stopping.** After **5 consecutive non-winning candidates** or **7 days without a confirmed gain**, step back and keep working:
    - Write down why each attempt failed. Ask another model family for ideas when one is available.
    - Try five different ideas about the cause or the solution. Changing only a number, name or threshold does not count. Rules 1 to 4 apply to each.
-   - Replace an idea that the cheap ceiling check rules out, and record the evidence. Consider at most ten ideas in all.
-   - A confirmed gain ends this round and resets both counts. Otherwise, when five have been tried or ten considered, pause. Tell the maintainer what failed and what would justify restarting. The 7-day limit does not shorten or restart this round.
+   - Replace an idea that the cheap ceiling check rules out, and record the evidence. Check at most ten different ideas. Test every one that passes, until five have been tested.
+   - A confirmed gain ends this round and resets both counts. Otherwise, pause when five have failed, or when all ten are checked and every one that passed has failed. Tell the maintainer what failed, how many were tested and what would justify restarting. The 7-day limit does not shorten or restart this round.
 
    A loop that reaches its finish line (like Loop 6's budgets) still pauses at once. After a pause, resume only on a concrete wake event: a merged rules batch, a new human win or Loop 1 feeder ticket, a regression alarm, or an explicit maintainer request.
 

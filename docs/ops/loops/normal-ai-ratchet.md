@@ -60,7 +60,7 @@ Run Legatum Loop 2 (AI strength and faction balance, #1160 / #3894) on samcorcos
 - Drop any candidate whose effect size would require more than **8,000 paired games** to prove.
 - Close a hypothesis after **3 failed candidates** and log the dead end in `docs/learnings/YYYY-MM/`.
 - Move off a faction after **24 hours of active effort** without a confirmed gain; switch to the next lowest-win-rate faction or escalate a structural rules gap to Loop 4 (`game-rules.md`).
-- **When progress stops:** after **5 consecutive non-winning candidates** across tracks or **7 days without a confirmed gain** on `master`, [try five new directions](README.md#shared-measurement-and-anti-waste-rules) (shared rule 5 in `docs/ops/loops/README.md`). Pause the loop only when those fail too. Resume only after a Loop 4 rules batch, a new `held_out` human win or Loop 1 AI ticket, or an explicit maintainer request.
+- **When progress stops:** after **5 consecutive non-winning candidates** across tracks or **7 days without a confirmed gain** on `master`, [try five new directions](README.md#shared-measurement-and-anti-waste-rules) (shared rule 5 in `docs/ops/loops/README.md`). Pause the loop only when shared rule 5 calls for a pause. Resume only after a Loop 4 rules batch, a new `held_out` human win or Loop 1 AI ticket, or an explicit maintainer request.
 
 5. Cadence and plain-English updates
 - Watch GitHub Actions runs with `gh run watch <RUN_ID> -i 60 --exit-status` (never shell `sleep`).
@@ -79,4 +79,4 @@ Run Legatum Loop 2 (AI strength and faction balance, #1160 / #3894) on samcorcos
 ## Health and stopping
 
 - **Healthy:** While enabled, active non-overlapping AI tracks progress through diagnosis, paired 6-player random screens, untouched held-out verification, and peer review, with a fresh census after merges and no plateau churning.
-- **Stop:** Pause automatically when the five new directions tried after a plateau have failed too, or immediately when the maintainer tells the thread or scheduler to pause or stop.
+- **Stop:** Pause automatically when shared rule 5 calls for a pause, or immediately when the maintainer tells the thread or scheduler to pause or stop.
