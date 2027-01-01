@@ -32,6 +32,7 @@ import { allianceCost, coalitionLine, coalitionTarget, DECLARE_AND_JOIN, joinBut
 import { strongerRivalClose, teamArmy } from '../rivalArmies';
 import { razeStep } from '../razeOrders';
 import { missionDecision } from '../turnFlow';
+import { plannedGrowth } from '../citiesOverview';
 import { foodComing, foodHelp, foodHelpFull } from './foodHelp';
 import { isIndustryMode } from '../industry';
 import { thousands } from '../score';
@@ -470,26 +471,28 @@ function foodTip(v: PlayerView, touch: boolean, selection: { kind: string; id: n
 /** A city this many turns from its next population grows slowly enough to say so. */
 const SLOW_GROWTH_TURNS = 12;
 /**
- * A city that grows slowly and has no Food building on the way, though one it can start would clearly help. Only for
- * “Only important tips” (#5279): in full, the city's own build advice covers it.
+ * A city that grows slowly or not at all and has no Food building on the way, though one it can finish before it next
+ * grows would clearly help. Only for “Only important tips” (#5279): in full, the city's own build advice covers it.
  */
 function growthTip(v: PlayerView, touch: boolean, selection: { kind: string; id: number } | null, orders: readonly Order[]): Tip | null {
   const faction = v.players.find((p) => p.id === v.me)?.faction;
-  // A city with no Food to spare never grows. Egypt's pause while it builds with Food, and resistance, end by themselves.
-  const wait = ({ detail: d, ...c }: CityView) => d?.turns_to_grow
-    ?? (d && !d.food_construction_paused && !d.resistance && d.yields.total.food === 2 * c.population ? Infinity : 0);
-  const slow = buildCities(v).filter((c) => wait(c) >= SLOW_GROWTH_TURNS && razeStep(c, orders) === 'off').sort((a, b) => wait(b) > wait(a) ? 1 : wait(b) < wait(a) ? -1 : 0);
-  for (const city of slow) {
-    const detail = city.detail!, spare = detail.yields.total.food - foodEaten(city);
+  const cities = buildCities(v).filter((c) => c.detail).map((city) => {
+    // As the city panel forecasts it, with this turn's orders.
+    const { growth, taken, razing, surplus } = plannedGrowth(v, city, orders);
+    const wait = growth?.state === 'growing' ? growth.turns ?? 0 : growth?.state === 'stagnant' && !taken && !razing ? Infinity : 0;
+    return { city, wait, surplus };
+  }).filter(({ wait }) => wait >= SLOW_GROWTH_TURNS).sort((a, b) => (a.wait === b.wait ? 0 : b.wait - a.wait));
+  for (const { city, wait, surplus } of cities) {
+    const detail = city.detail!;
     const added = (item: ProductionItem) => item.kind !== 'Building' ? 0
       : detail.options.find((o) => sameItem(o.item, item))?.gain?.total.food ?? (faction ? buildingStatsFor(faction, item.building).yields.food ?? 0 : 0);
     if (productionQueue(orders, city.id, detail.producing, detail.production_queue).some((item) => added(item) > 0)) continue;
     if (orders.some((o) => o.type === 'BuyItem' && o.city === city.id && added(o.item) > 0)) continue;
-    const option = detail.options.find((o) => canStart(o) && added(o.item) * 4 >= spare && added(o.item) > 0);
+    const option = detail.options.find((o) => canStart(o) && o.turns > 0 && o.turns < wait && added(o.item) > 0 && added(o.item) * 4 >= surplus);
     if (!option) continue;
     const name = itemName(option.item, faction);
     return { key: `growth:${city.id}`, kind: 'growth', title: `Build ${name} in ${city.name}`,
-      why: `${city.name} ${detail.turns_to_grow ? `grows in ${detail.turns_to_grow} turns` : 'isn’t growing'}. ${name} adds ${added(option.item)} Food a turn.`,
+      why: `${city.name} ${wait === Infinity ? 'isn’t growing' : `grows in ${wait} turns`}. ${name} adds ${added(option.item)} Food a turn.`,
       ...cityBuildSteps(selection, city, openCityStep(v, touch, selection, city),
         { instruction: `Build ${name}.`, target: { kind: 'control', name: 'build', value: itemKey(option.item) } }) };
   }

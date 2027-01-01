@@ -47,16 +47,22 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
     await expect(current).toHaveCount(0);
     await expect(future).toHaveCount(0);
     await shot('guest');
-    await page.getByRole('button', { name: 'Sign in or create a free account' }).click();
+    // Nothing in Settings invites a guest to hide him in new games (#5279).
+    await expect(page.locator('.hint-settings')).not.toContainText(/sign in|account/i);
+    await page.keyboard.press('Escape');
+    await page.getByTestId('title-account-btn').click();
     const dialog = page.getByTestId('account-dialog');
     await dialog.getByLabel('Email address').fill('player@example.invalid');
     await page.keyboard.press('Enter');
     await dialog.getByLabel(/code/).fill('123456');
     await page.keyboard.press('Enter');
+    await expect(page.getByTestId('title-account-btn')).toContainText('player@example.invalid');
+    await page.keyboard.press('Escape');
     await expect(dialog).toHaveCount(0);
+    await settings.click();
     await expect(future).toBeChecked();
     await shot('signed-in');
-    await expect(future).toBeFocused();
+    await future.focus();
     await page.keyboard.press('Space');
     await expect(page.getByRole('alert')).toContainText('Couldn’t save');
     await expect(future).toBeChecked();

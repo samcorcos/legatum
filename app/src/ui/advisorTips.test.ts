@@ -311,6 +311,18 @@ describe('situational tips', () => {
     expect(say([], false)?.id).not.toMatch(/^tip:growth/);
     expect(say([{ type: 'SetProduction', city: city.id, item: granary.item }])).toBeNull();
     expect(say([{ type: 'BuyItem', city: city.id, item: granary.item }])).toBeNull();
+    // One finished only after the city has grown anyway is no help, nor is one with no forecast.
+    const turns = granary.turns;
+    for (const late of [14, 0]) {
+      granary.turns = late;
+      expect(say()).toBeNull();
+    }
+    granary.turns = turns;
+    // A build chosen this turn that already speeds growth answers it.
+    const other = detail.options.find((o) => o.item.kind === 'Unit')!, before = other.yields;
+    other.yields = { ...before, total: { ...before.total, food: 4 + detail.growth_threshold } };
+    expect(say([{ type: 'SetProduction', city: city.id, item: other.item }])).toBeNull();
+    other.yields = before;
     // With no Food to spare it never grows.
     detail.turns_to_grow = null;
     detail.yields.total.food = 4;

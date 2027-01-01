@@ -19,7 +19,6 @@ import type { GameClient } from '../client';
 import type { Hex } from '../types';
 import { loadWasmModule, loadedWasmModule } from '../wasmClient';
 import { accountsEnabled, saveAdvisorDefault, useAccount } from '../platform/accounts';
-import { AccountDialog } from './AccountDialog';
 import { AdvisorFace, AdvisorFigure, AdvisorTail } from './AdvisorFigure';
 import { quietly, sectionsNow, useEmpirePanel } from '../map/empirePanelShown';
 import { bubbleSpots, cardCovers, readScreen, stageLayout } from './advisorStage';
@@ -1149,13 +1148,6 @@ export function Advisor() {
 export function AdvisorSettings({ inGame }: { inGame: boolean }) {
   const { enabled, setEnabled, importantOnly, setImportantOnly, practice, resetPractice } = useAdvisor();
   const { session, advisorEnabled, savingAdvisor, advisorSaveFailed } = useAccount();
-  const [signingIn, setSigningIn] = useState(false);
-  const futureSwitch = useRef<HTMLInputElement>(null);
-  const closeSignIn = () => setSigningIn(false);
-  const signedIn = () => {
-    closeSignIn();
-    requestAnimationFrame(() => futureSwitch.current?.focus());
-  };
   const practised = Object.values(practice).some((n) => (n ?? 0) > 0);
   const [reset, setReset] = useState(false);
   useEffect(() => { if (!reset) return; const t = window.setTimeout(() => setReset(false), 2500); return () => window.clearTimeout(t); }, [reset]);
@@ -1163,12 +1155,8 @@ export function AdvisorSettings({ inGame }: { inGame: boolean }) {
     {inGame && <label><input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />Show the advisor in this game</label>}
     {inGame && enabled && <label><input type="checkbox" checked={importantOnly} onChange={(e) => setImportantOnly(e.target.checked)} />Only important tips in this game</label>}
     {accountsEnabled() && session && advisorEnabled !== undefined &&
-      <label><input type="checkbox" ref={futureSwitch} checked={advisorEnabled} aria-disabled={savingAdvisor}
+      <label><input type="checkbox" checked={advisorEnabled} aria-disabled={savingAdvisor}
         onChange={(e) => void saveAdvisorDefault(e.target.checked)} />Show the advisor in new games</label>}
-    {accountsEnabled() && !session && <div className="hint-settings-foot">
-      <span><button type="button" onClick={() => setSigningIn(true)}>Sign in or create a free account</button> to hide advice in new games.</span>
-    </div>}
-    {signingIn && createPortal(<AccountDialog onClose={closeSignIn} onSignedIn={signedIn} />, document.body)}
     <div className="hint-settings-foot">
       {savingAdvisor ? <span role="status">Saving…</span>
         : advisorSaveFailed ? <span role="alert">Couldn’t save your choice. Try again.</span>
