@@ -282,7 +282,7 @@ describe.skipIf(!available)('a build row says what the engine says', () => {
       expect(v.players.find((p) => p.id === 0)!.era).toBe(era + 1);
       checkNumbers(v, id, rows, false);
       const standing = load(era, true).city;
-      expect(walls.row).toBe(`+${standing.strength - city.strength} city strength and ${standing.walls_max_hp} Walls health. Fires at enemies`);
+      expect(walls.row).toBe(`Finished defenses give +${standing.strength - city.strength} city strength and ${standing.walls_max_hp} Walls health. Fires at enemies`);
       // The Alpine Redoubt's lead over standard Walls grows too.
       if (faction === 'Switzerland') expect(walls.details.join(' ')).toContain(`vs Walls: +${standing.strength - load(era, true, 'Athens').city.strength} city strength`);
     }

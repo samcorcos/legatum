@@ -616,8 +616,16 @@ fn replacements_use_base_ids_with_faction_costs_names_and_unlocks() {
             s.player_mut(P).techs.insert(tech);
         }
         assert!(economy::can_produce(&s, &s.cities[&c], building(b)));
-        s.cities.get_mut(&c).unwrap().buildings.insert(b);
-        assert!(!economy::can_produce(&s, &s.cities[&c], building(b)));
+        let town = s.cities.get_mut(&c).unwrap();
+        town.buildings.insert(b);
+        if b == BuildingKind::Walls {
+            town.walls_level = 1;
+        }
+        // Completed Walls can still receive production for reinforcement.
+        assert_eq!(
+            economy::can_produce(&s, &s.cities[&c], building(b)),
+            b == BuildingKind::Walls
+        );
     }
     for (f, u, cost, moves, melee, ranged, name) in [
         (

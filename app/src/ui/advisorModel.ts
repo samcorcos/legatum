@@ -247,9 +247,11 @@ export function advisorWhy(order: Order, view: PlayerView, city?: CityView, unit
     const walls = itemName({ kind: 'Building', building: 'Walls' }, factionOf(view));
     // What it gives this city: the number on its build row (#4755, #4777).
     const here = city.detail?.options.find((o) => itemKey(o.item) === itemKey(item))?.gain;
-    if (item.kind === 'Building' && item.building === 'Walls') return city.walls
-      ? `Reinforce ${walls} to repair damage after combat.`
-      : `Even unfinished defenses absorb hits. ${city.name} can fire once construction finishes.`;
+    if (item.kind === 'Building' && item.building === 'Walls') {
+      if (city.walls) return `Reinforce ${walls} to repair damage after combat.`;
+      const finished = buildingText(item.building, factionOf(view), here)?.sentence(city.name);
+      return `Even unfinished defenses absorb hits. ${finished ?? `${city.name} can fire once construction finishes.`}`;
+    }
     if (waitsUnderAttack(item) && city.detail?.walls_blocked) return `No ${item.kind === 'Building' && item.building === 'WallsOfConstantinople' ? itemName(item, factionOf(view)) : `${walls} upgrade`} work can finish while ${city.name} is under attack. The build waits.`;
     if (item.kind === 'Building' && item.building === 'UpgradeWalls') return (city.walls_hp ?? 0) < (city.walls_max_hp ?? 0) ? `This build repairs ${city.name}'s damaged ${walls} right away.` : `Upgrade ${walls} adds ${here?.walls?.added ?? '+10%'} health to ${city.name}'s ${walls}.`;
     if (item.kind === 'Building') {
