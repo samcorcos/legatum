@@ -1144,3 +1144,23 @@ it('tells who traded what: News beside the list, and a material’s last turns o
   act(() => { showTrade(); });
   expect(at('market-news')).toBeNull();
 });
+
+it('has the whole market in God view when the empire it is seen from uses no Gold', () => {
+  const news = [{ turn: 1, from: 460, to: 490, trades: [[1, 50], [2, -20]] as [number | null, number][] }];
+  const inca = () => { open(EmpireTrade, { faction: 'Inca' }); change((v) => { v.market!.find((m) => m.kind === 'Iron')!.news = news; }); };
+  inca();
+  // Playing the Inca, or watching through their eyes, there is none.
+  expect(button(/^News$/)).toBeUndefined();
+  act(() => useGame.setState({ observer: { ...state().observer, active: true, perspective: 0 } }));
+  expect(button(/^News$/)).toBeUndefined();
+  act(() => useGame.setState({ observer: { ...state().observer, perspective: 'god' } }));
+  expect(host.querySelectorAll('tbody')).toHaveLength(view().market!.length);
+  click(button(/^News$/));
+  expect(text(at('market-news')!.querySelector('li'))).toMatch(/Rome bought 50\. Sparta sold 20\.$/);
+  // Nothing to order: only the way back.
+  expect([...host.querySelectorAll('button, input')].map((b) => b.textContent)).toEqual(['‹ All materials']);
+  // A game without a market still says so.
+  click(button(/All materials/));
+  change((v) => { v.market = []; });
+  expect(text()).toBe('This game has no world market.');
+});

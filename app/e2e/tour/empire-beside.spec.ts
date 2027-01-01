@@ -314,6 +314,25 @@ for (const size of SIZES) test.describe(`the sections beside the map ${size.name
     });
   });
 
+  for (const way of ['C', 'the Cities button']) test(`the advisor stops speaking of the sections when ${way} opens them`, async ({ page }) => {
+    await open(page, EARLY);
+    await changeView(page, (v) => { v.world_age = 2; v.diplomacy.proposals = []; });
+    await select(page, null);
+    await beginMedievalAge(page);
+    const talk = page.getByTestId('advisor-talk');
+    await expect(talk).toContainText('The side panel now has five sections');
+    await expect(talk).toBeVisible();
+    if (way === 'C') await page.keyboard.press('c'); else await page.getByTestId('cities-button').click();
+    await expect(panel(page)).toBeVisible();
+    // Not only out of sight: open and unseen, he would take the next Escape.
+    await expect(talk).toHaveCount(0);
+    await stands(page);
+    await page.keyboard.press('Escape');
+    await expect(panel(page)).toBeHidden();
+    await expect(page.getByTestId('advisor')).toBeVisible();
+    await expect(talk).toHaveCount(0);
+  });
+
   test('a narrow window: choosing a city closes the panel', async ({ page }) => {
     await page.setViewportSize({ width: 900, height: 600 });
     await open(page, LATE);

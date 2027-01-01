@@ -66,7 +66,7 @@ export default function EmpireTrade({ view }: { view: PlayerView }) {
   const god = useGame(isGodView), kinds = tradedKinds(view), turn = { view, orders, errors, readOnly };
   const good = draft && (draft.kind === 'Food' ? tradesFood(view) : kinds.some((k) => k.kind === draft.kind && !k.blocked)) ? draft.kind : null;
   const last = useRef<Opened>(null);
-  const news = useEmpirePanel((s) => !!s.news) && hasMarket(view);
+  const news = useEmpirePanel((s) => !!s.news) && (god ? pricesShown(view) : hasMarket(view));
   const page = good && !god ? good : news ? 'news' : null;
   useEffect(() => { if (page) last.current = page; }, [page]);
   if (page === 'news') return <div className="ed diplomacy-panel" data-testid="empire-trade">
@@ -79,9 +79,12 @@ export default function EmpireTrade({ view }: { view: PlayerView }) {
   </div>;
 }
 
+/** Whether the game has a market to show somebody who sees the whole map. The empire it is seen from may use no Gold, which says nothing of the rest. */
+const pricesShown = (view: PlayerView) => !!view.market?.length;
+
 /** The world market for someone who sees the whole map: the prices, which are the same for everyone. */
 function Prices({ view, back }: { view: PlayerView; back: Opened }) {
-  if (!hasMarket(view)) return <p className="muted">This game has no world market.</p>;
+  if (!pricesShown(view)) return <p className="muted">This game has no world market.</p>;
   return <>
     <p className="ed-gold"><span /><NewsLink view={view} back={back} /></p>
     <table className="ed-goods">
