@@ -66,6 +66,6 @@ None of these differences is significant. Gathering first took Bukhara in all 30
 
 ## Next
 
-1. The blocked Settler: compare an escorted route, a longer one, waiting and driving the rider off (in progress).
+1. The blocked Settler: a first trial let the pair cross danger for one turn, and it changed none of the recorded Settler orders, because the rider's reach covered every second step too. It was removed ([why](../../learnings/2027-01/01-pinned-settler.md)). Next, plan several escorted turns at once.
 2. One list of units that can really arrive, used for planning a siege, fighting it and holding the city.
 3. Give each mission's next missing step a real order and a deadline.
