@@ -41,7 +41,7 @@ const NARROW = [300, 320];
 /**
  * The whole fight at a city in one place (user, 2026-10-19, T187 Lugano): each queued attack, whether the city is
  * captured this turn and what your unit is left with. Every number is core's (`CityAssaultForecast`), pooled with the
- * attacks you have queued on the same city. The health of the city and its garrison is in the right-hand column (#5029); the city gets a row here only when that column can't show it (#2539).
+ * attacks you have queued on the same city. The health of the city and its garrison is in the right-hand column (#5029).
  */
 function AssaultBlock({ m, view, unit, home }: { m: ReturnType<typeof forecastModel>; view: PlayerView; unit: UnitView; home: boolean }) {
   const t = assaultText(m, view, home);
@@ -54,10 +54,6 @@ function AssaultBlock({ m, view, unit, home }: { m: ReturnType<typeof forecastMo
   return (
     <div className="forecast-assault" data-testid="forecast-assault" data-capture={m.assault!.capture_chance} data-attacks={m.assault!.attacks}>
       <div className="forecast-assault-title">{t.title}</div>
-      {t.city && <div className="forecast-assault-row" data-testid="forecast-assault-city">
-        <span className="forecast-assault-name">{m.city!.name}</span>
-        <span className="forecast-assault-hp"><span className="fside-hp-word">Health</span> {t.city.hp} → <b>{t.city.after}</b></span>
-      </div>}
       {shares.length > 0 && <div className="forecast-assault-shares" data-testid="forecast-assault-shares">
         <b className="forecast-assault-name">Each attack</b>
         <ul>{shares.map((line, i) => <li key={i} className={line.startsWith('Not needed') ? 'idle' : undefined}>{line}</li>)}</ul>

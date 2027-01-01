@@ -300,6 +300,10 @@ export interface State {
   unlockReopen: TechId | null;
   /** Per seat: the enemies whose last free city fell this turn, so Peace can now be imposed on them (`limitedWars.ts`). */
   imposable: TeamId[][];
+  /** Online: the host's newest verdict, and the orders it is about. `last` is false when newer ones were already on their way. */
+  hostVerdict: { turn: number; orders: Order[]; errors: OrderError[]; last: boolean } | null;
+  /** Online: orders that may still change when the host answers (`cancelWar.ts`). Ready waits for it. */
+  hostCheck: Promise<void> | null;
   /** Counts reopen requests, so asking for the same card twice shows it twice. */
   unlockReopenSeq: number;
   /** Your own era-up whose takeover was reopened from its turn-report line (null: none). Shares `unlockReopenSeq`. */
@@ -711,6 +715,9 @@ export function resetTransientOverlays(): Partial<State> {
 }
 
 let sessionResets = 0;
+export const PLAN_CHANGED = 'The turn or orders changed. Review them before ending the turn.';
+/** `busy` while Ready waits for the host's answer. */
+export const CHECKING_ORDERS = 'Checking your orders…';
 /** Resets all game-scoped UI, overlays, map tools, reports, animations, and per-game tracking flags. */
 export function resetSessionUi(): Partial<State> {
   return {
@@ -718,6 +725,7 @@ export function resetSessionUi(): Partial<State> {
     ...resetTransientOverlays(),
     report: null,
     imposable: [],
+    hostVerdict: null,
     reportHistory: [],
     reportTurn: null,
     fights: null,
@@ -1994,6 +2002,7 @@ export const useGame = create<State>((set, get) => {
         const warError = dropNotice
           ? errs.find((e) => e.index < 0 || (seatOrders[e.index]?.type === 'DeclareWar' && (seatOrders[e.index] as { against: TeamId }).against === s.notice!.declaredWarTeam))
           : undefined;
+        if (view) set({ hostVerdict: { turn: view.turn, orders: validatedOrders ?? submitted, errors: errs, last: true } });
         set({
           errors: [errs],
           error: warError ? warError.message : reconcileValidationError(s.error, prevErrors, errs),
@@ -2005,6 +2014,10 @@ export const useGame = create<State>((set, get) => {
           pendingPurchase = null;
           orderFeedback('purchase', errs, pending.changed);
         }
+      },
+      superseded: (errors, orders) => {
+        const turn = active() && get().views?.[0]?.turn;
+        if (turn) set({ hostVerdict: { turn, orders, errors, last: false } });
       },
       forecast: () => active() && set({ forecastTick: get().forecastTick + 1 }),
       error: (message, code) => {
@@ -2413,6 +2426,8 @@ export const useGame = create<State>((set, get) => {
       eraReopen: null,
     unlockReopenSeq: 0,
     imposable: [],
+    hostVerdict: null,
+    hostCheck: null,
     report: null,
     reportHistory: [],
     reportTurn: null,
@@ -3267,6 +3282,16 @@ export const useGame = create<State>((set, get) => {
     },
 
     toggleReady: async (which) => {
+      const check = get().hostCheck;
+      if (check && !get().busy && !get().ready[which ?? get().seat]) {
+        const was = get();
+        set({ busy: CHECKING_ORDERS });
+        await check;
+        if (get().busy === CHECKING_ORDERS) set({ busy: null });
+        const now = get();
+        if (now.client !== was.client || now.views !== was.views) return;
+        if (now.orders !== was.orders) { set({ error: PLAN_CHANGED }); return; }
+      }
       const { seat, ready, errors, orders, busy, views, observer: obs } = get();
       if (obs.active || busy || !views || views[0]?.finished) return;
       const s = which ?? seat;

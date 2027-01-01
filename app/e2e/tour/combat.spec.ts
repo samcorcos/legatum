@@ -80,7 +80,6 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
       // One card shows the city, the garrison under it and whether the city is captured this turn (user, 2026-10-19, T187 Lugano).
       await expect(garrison).toHaveText('Garrison no damage');
       await expect(page.getByTestId('forecast-defender-hp')).toContainText('→');
-      await expect(page.getByTestId('forecast-assault-city')).toHaveCount(0);
       await expect(page.getByTestId('forecast-assault-capture')).toContainText(unit === setup.archer ? 'A shot cannot capture a city.' : 'not captured this turn');
       if (unit === setup.archer) await expect(forecast).toContainText('Ranged strike');
       await expectWhole(forecast);

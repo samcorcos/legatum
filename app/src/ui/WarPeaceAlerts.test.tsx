@@ -45,6 +45,21 @@ it('shows a War you declared with its Cancel, which takes its attacks back too, 
   expect(orders()).toEqual(plan);
 });
 
+it('leaves a War on the rival the coalition card names to that card', () => {
+  const rivals = [...new Set(view.players.map((p) => p.team))].filter((t) => t !== view.team).slice(0, 2), [leader, other] = rivals;
+  view.standings = view.standings.map((s) => ({ ...s, vp: s.team === leader ? 5 : 0, target: 10 }));
+  view.diplomacy.actions = rivals.map((against) => ({ order: { type: 'DeclareWar', against }, effective_turn: view.turn, blocked_reason: null })) as never;
+  const wars = [leader, other].map((against): Order => ({ type: 'DeclareWar', against: against! }));
+  play((v) => <QueuedWars view={v} />, { orders: [wars] });
+  expect(host.querySelectorAll('button')).toHaveLength(1);
+  act(() => button()!.click());
+  expect(orders()).toEqual([wars[0]]);
+  expect(host.textContent).toBe('');
+  // Playing on after a victory there is no such card.
+  play((v) => <QueuedWars view={{ ...v, continued_after_victory: true } as PlayerView} />, { orders: [wars] });
+  expect(host.querySelectorAll('button')).toHaveLength(2);
+});
+
 it('offers to impose Peace on the turn their last free city falls, and not again', () => {
   const war = (impose: boolean): PlayerView => ({ ...view, diplomacy: { ...view.diplomacy, limited: { wars: [{ enemy: 1, impose, cities: [] }] } } }) as never;
   expect(newlyImposable(war(false), war(true))).toEqual([1]);

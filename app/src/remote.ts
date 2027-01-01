@@ -237,6 +237,8 @@ export interface RemoteEvents {
   view(view: PlayerView, turn: TurnResult | null, resetOrders: boolean, meta?: RemoteViewMeta): void;
   seats(seats: SeatStatus[], secondsLeft?: number | null, pausedBy?: string | null): void;
   validation(errors: OrderError[], orders?: Order[]): void;
+  /** The verdict on a list a newer one has already replaced. */
+  superseded(errors: OrderError[], orders: Order[]): void;
   /** A forecast reply arrived (the cache changed). */
   forecast(): void;
   connection(state: ConnState): void;
@@ -805,7 +807,10 @@ export class RemoteClient implements GameClient {
         const validated = this.validatingOrders.shift();
         // A newer order list is still in flight on this ordered socket: drop the superseded reply
         // even if its payload matches a later resubmission (e.g. Declare -> Undo -> Redeclare).
-        if (this.validatingOrders.length > 0) break;
+        if (this.validatingOrders.length > 0) {
+          if (validated) this.listeners.superseded?.(msg.errors, validated);
+          break;
+        }
         this.errors = msg.errors;
         this.listeners.validation?.(msg.errors, validated);
         break;

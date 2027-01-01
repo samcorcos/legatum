@@ -14,18 +14,19 @@ import './tradeAlerts.css';
 
 const NO_ORDERS: Order[] = [], NO_ERRORS: OrderError[] = [], NO_TEAMS: TeamId[] = [];
 
-/** Each War your orders declare, with its Cancel, for as long as it can be cancelled. An open city of theirs has its own. */
+/** Each War your orders declare, with its Cancel, for as long as it can be cancelled. An open city of theirs has its own, and so
+ *  does the coalition card for the rival it names (`CoalitionStrip`). */
 export function QueuedWars({ view }: { view: PlayerView }) {
   const orders = useGame((s) => s.orders[s.seat]) ?? NO_ORDERS, errors = useGame((s) => s.errors[s.seat]) ?? NO_ERRORS;
   const open = useGame((s) => (s.selection?.kind === 'city' ? s.selection.id : null)), owner = view.cities.find((c) => c.id === open)?.owner;
   const here = view.players.find((p) => p.id === owner)?.team;
-  const teams = view.finished ? [] : declaredWarTeams(orders, errors).filter((team) => team !== here);
+  const rival = view.continued_after_victory ? undefined : coalitionTarget(view)?.team;
+  const teams = view.finished ? [] : declaredWarTeams(orders, errors).filter((team) => team !== here && team !== rival);
   if (!teams.length) return null;
-  const rival = coalitionTarget(view)?.team;
   return <div className="trade-alerts war-queued" role="region" aria-label="War declared this turn" data-testid="war-queued">
     {teams.map((team) => {
       const war = warDeclaration(view, team), now = 'action' in war && war.action.effective_turn === view.turn;
-      return <section key={team} className={`trade-alert${team === rival ? ' on-coalition-card' : ''}`}>
+      return <section key={team} className="trade-alert">
         <h4>War on {withThe(nameIfMet(view, team))} starts {now ? 'this' : 'next'} turn</h4>
         <button type="button" className="btn" onClick={() => cancelWar(team)}>Cancel War</button>
       </section>;

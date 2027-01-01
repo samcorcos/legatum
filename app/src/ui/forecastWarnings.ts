@@ -265,10 +265,8 @@ export interface AssaultHealth { hp: number; after: number }
  * core's pooled forecast. The health of the city and of the garrison inside it stand in the card's right-hand column, a bar
  * each (#5029). `cityShown`: that column has the city's health with these figures, so the block doesn't repeat it (#2539).
  */
-export function assaultSummary(a: CityAssaultForecast, cityName: string, garrisonName: string | null, homecoming = false, sacked = false, cityShown = false): { title: string; city: AssaultHealth | null; capture: string; captureTone: 'good' | 'bad' | 'plain' } {
+export function assaultSummary(a: CityAssaultForecast, cityName: string, garrisonName: string | null, homecoming = false, sacked = false): { title: string; capture: string; captureTone: 'good' | 'bad' | 'plain' } {
   const g = a.garrison;
-  // "Health 200 → 200" and "Health 0 → 0" say nothing (#2180, #2696).
-  const city = a.city_hp !== a.city_hp_after && !cityShown ? { hp: a.city_hp, after: a.city_hp_after } : null;
   const garrison = garrisonName ? `${garrisonName} garrison` : null;
   // A Celtic capture burns the city: the block says "sacked", as the headline above it does (#2180).
   const taken = sacked ? 'sacked' : 'captured';
@@ -290,7 +288,7 @@ export function assaultSummary(a: CityAssaultForecast, cityName: string, garriso
     captureTone = 'bad';
   }
   const title = a.attacks > 1 ? `The whole fight at ${cityName}: ${a.attacks} attacks this turn` : `The whole fight at ${cityName}`;
-  return { title, city, capture, captureTone };
+  return { title, capture, captureTone };
 }
 
 /**

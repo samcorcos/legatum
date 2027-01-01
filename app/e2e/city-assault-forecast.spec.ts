@@ -125,7 +125,6 @@ for (const [kind, c] of [['unwalled', fx.open], ['walled', fx.walled]] as const)
       // Walls that take the whole hit leave it one figure, never "200 → 200" (#2696).
       if (kind === 'walled') await expect(page.getByTestId('forecast-defender-hp')).toHaveText(`City ${c.hp}, no damage`);
       else await expect(page.getByTestId('forecast-defender-hp')).toContainText(`${c.hp} →`);
-      await expect(page.getByTestId('forecast-assault-city')).toHaveCount(0);
       await expect(page.getByTestId('forecast-assault-capture')).toContainText(kind === 'walled' ? /not captured this turn\.$/ : 'garrison survives with');
       // The garrison has its own bar under the city's, hit or not (#5029).
       const garrison = page.getByTestId('forecast-assault-garrison');
@@ -353,11 +352,10 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
       return page.getByTestId('forecast-outcome').isVisible();
     }, { intervals: [500, 1000, 1000, 2000], timeout: 40_000 }).toBe(true);
     await expect(page.getByTestId('forecast-outcome')).toContainText("Thessalonica's Spearman garrison");
-    // One name for the garrison down the card, and no "Health 0 → 0" row for the fallen city (#2180).
+    // One name for the garrison down the card (#2180).
     // The garrison is the right-hand column itself, so the block gives it no second row (#2682).
     await expect(page.getByTestId('forecast-assault-garrison')).toHaveCount(0);
     await expect(page.getByTestId('forecast-assault-capture')).toContainText('its Spearman garrison survives');
-    await expect(page.getByTestId('forecast-assault-city')).toHaveCount(0);
     await expect(page.getByTestId('forecast-outcome')).not.toContainText('Thessalonica loses');
     await page.waitForTimeout(200);
     const card = page.locator('.forecast');

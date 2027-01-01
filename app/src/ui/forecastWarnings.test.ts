@@ -543,7 +543,6 @@ it('words the whole fight at a city from core numbers: city, garrison, capture, 
     garrison: { unit: 7, owner: 1, kind: 'Spearman' as const, hp: 100, hp_after: 61, destroyed_chance: 0 } };
   const s = assaultSummary(a, 'Lugano', 'Spearman');
   expect(s.title).toBe('The whole fight at Lugano: 2 attacks this turn');
-  expect(s.city).toEqual({ hp: 40, after: 0 });
   expect(s.capture).toBe('Lugano is not captured this turn: its Spearman garrison survives with 61 health.');
   expect(s.captureTone).toBe('bad');
   const falls = assaultSummary({ ...a, capture_chance: 100, garrison: { ...a.garrison, hp_after: 0, destroyed_chance: 100 } }, 'Lugano', 'Spearman');
@@ -554,12 +553,8 @@ it('words the whole fight at a city from core numbers: city, garrison, capture, 
   // A Celtic capture burns the city: "sacked", as the headline says (#2180).
   expect(assaultSummary({ ...a, capture_chance: 100, garrison: null }, 'Lugano', null, false, true).capture).toBe('Lugano is sacked this turn.');
   expect(assaultSummary(a, 'Lugano', 'Spearman', false, true).capture).toBe('Lugano is not sacked this turn: its Spearman garrison survives with 61 health.');
-  // A city already at 0 health has no "0 → 0" row (#2180), nor one whose column above has its health (#2539).
-  expect(assaultSummary({ ...a, city_hp: 0 }, 'Lugano', 'Spearman').city).toBeNull();
-  expect(assaultSummary(a, 'Lugano', 'Spearman', false, false, true).city).toBeNull();
   const shot = assaultSummary({ ...a, can_capture: false, attacks: 1, garrison: null, city_hp_after: 12 }, 'Lugano', null);
   expect(shot.capture).toBe('A shot cannot capture a city. After this turn Lugano keeps 12 health.');
-  expect(shot.city).toEqual({ hp: 40, after: 12 });
   // A garrison nothing reaches is not said to "survive" (#2696).
   const safe = { ...a, garrison: { ...a.garrison, hp_after: 100 } };
   expect(assaultSummary(safe, 'Lugano', 'Spearman').capture).toBe('Lugano is not captured this turn.');

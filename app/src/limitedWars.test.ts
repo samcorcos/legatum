@@ -427,8 +427,10 @@ it('says in one line what signing their offer gives and gets (#5029)', () => {
   expect(read(1, [], { ...me, gold: 521, ...niter(20), at_once: true })).toBe('You pay 521 Gold and 20 Niter to get City 12 back.');
   expect(read(2, [], { ...me, gold_per_turn: 5, ...niter(4) })).toBe('You pay 5 Gold and 4 Niter a turn for 30 turns to get City 12 and City 14 back.');
   expect(read(1, [], { ...me, gold: 1200, ...niter(4) })).toBe('You pay 1,200 Gold at once and 4 Niter a turn for 30 turns to get City 12 back.');
-  // One cost and one benefit, however much is in the offer: the rows say what happens to each city.
-  expect(read(4, [14, 15], { ...them, gold: 90 })).toBe('You give up City 15 to get City 12 back.');
+  // One cost, one benefit and the payment, however much is in the offer: the rows say what happens to each city.
+  expect(read(4, [14, 15], { ...them, gold: 90 })).toBe('You give up City 15 to get City 12 back, plus 90 Gold.');
+  expect(read(1, [], { ...them, gold: 90, gold_per_turn: 5 })).toBe('You get City 12 back, plus 90 Gold at once and 5 Gold a turn for 30 turns.');
+  expect(read(3, [], { ...them, gold: 90 })).toBe('You give back City 10 to get City 12 and City 14 back, plus 90 Gold.');
   expect(read(4, [15], { ...me, gold: 90 })).toBe('You pay 90 Gold and give up City 15 to get City 12 and City 14 back.');
   expect(read(3, [10])).toBe('You get City 12 and City 14 back.');
   expect(read(2, [14])).toBe('You get City 12 back, and they keep City 14.');
@@ -446,5 +448,9 @@ it('counts the cities when there are many, and names whose they are on a team of
   expect(read(claims)).toBe('You get 4 cities back.');
   expect(read([{ city: 33, legal: 3, holder: 1 }], { payer: 3, recipient: 1, gold: 40 })).toBe('Sparta pays the Celts 40 Gold to get City 33 back.');
   expect(read([{ city: 33, legal: 3, holder: 1 }], { payer: 0, recipient: 1, gold: 40 })).toBe('You pay 40 Gold, and City 33 returns to Sparta.');
+  // A payment to the teammate, or to you for their city, is said too.
+  expect(read([{ city: 12, legal: 0, holder: 1 }], { payer: 1, recipient: 3, gold: 40 })).toBe('You get City 12 back, and the Celts pay Sparta 40 Gold.');
+  expect(read([{ city: 33, legal: 3, holder: 1 }], { payer: 1, recipient: 0, gold: 40 })).toBe('You get 40 Gold, and City 33 returns to Sparta.');
+  expect(read([{ city: 33, legal: 3, holder: 1 }], { payer: 1, recipient: 3, gold: 40 })).toBe('City 33 returns to Sparta, and the Celts pay Sparta 40 Gold.');
   expect(read([{ city: 33, legal: 3, holder: 1 }, { city: 12, legal: 0, holder: 1 }])).toBe('City 33 and City 12 return to your team.');
 });

@@ -15,7 +15,7 @@ import { useAirPicker } from './tilePickers';
 beforeAll(async () => { await loadWasmModule(); });
 afterEach(() => { cleanup(); useGame.setState(useGame.getInitialState(), true); });
 
-function hover(hp: number, { walls = false, airDefence = false, second = false } = {}) {
+function hover(hp: number, { walls = false, airDefence = false, second = false, plane = 901 } = {}) {
   const w = assaultFixture(), city = w.fixture.cities.find((c) => c.id === w.walled.city)!;
   Object.assign(city, { hp, wallsLevel: walls ? 3 : 0, buildings: walls ? ['Walls'] : airDefence ? ['AirDefence'] : [] });
   w.fixture.units.find((u) => u.owner === city.owner && hexEq(u.pos, city.pos))!.hp = 100;
@@ -24,9 +24,9 @@ function hover(hp: number, { walls = false, airDefence = false, second = false }
   client.load(coreFixture(w.fixture).replace(/^\{/, `{"aircraft":${JSON.stringify([900, 901].map((id) => ({ id, kind: 'Bomber', city: w.own, hp: 100 })))},`)
     .replace(/"next_unit_id":\d+/, '"next_unit_id":902'));
   const view = client.view(0), target = w.walled.pos;
-  const orders: Order[] = second ? [{ type: 'AirStrike', plane: 900, target }] : [];
-  useGame.setState({ client, humans: [0], seat: 0, views: [view], orders: [orders], errors: [[]], air: { plane: 901, what: 'strike', hover: null } });
-  const { airForecast, airShot } = renderHook(() => useAirPicker(client, view, { kind: 'air', id: 901 }, orders, undefined, target, 0, false)).result.current;
+  const orders: Order[] = second ? [{ type: 'AirStrike', plane: 1801 - plane, target }] : [];
+  useGame.setState({ client, humans: [0], seat: 0, views: [view], orders: [orders], errors: [[]], air: { plane, what: 'strike', hover: null } });
+  const { airForecast, airShot } = renderHook(() => useAirPicker(client, view, { kind: 'air', id: plane }, orders, undefined, target, 0, false)).result.current;
   const card = render(<ForecastCard forecast={airForecast!} assault={airForecast!.air_assault} ranged view={view} unit={airShot!.unit} target={target} />).container;
   return { garrison: card.querySelector('[data-testid="forecast-assault-garrison"]')?.textContent, text: card.textContent, assault: airForecast!.air_assault };
 }
@@ -52,4 +52,14 @@ it('a strike the Air Defence stops hurts neither, and the next one gets through'
   const { assault, garrison } = hover(5, { airDefence: true, second: true });
   expect(assault!.garrison!.hp_after).toBeLessThan(100);
   expect(garrison).toContain(String(assault!.garrison!.hp_after));
+});
+
+it('aiming the strike the Air Defence stops, the card shows what the one already queued does', () => {
+  const { assault, garrison, text } = hover(5, { airDefence: true, second: true, plane: 900 });
+  expect(assault!.shares!.find((x) => x.unit === 900)!.intercepted).toBe(true);
+  expect(text).toContain('Air Defence stops this strike');
+  expect(text).toContain('Your other attacks take 5 health from Berea.');
+  expect(text).toContain('City 5 → 0');
+  expect(garrison).toContain(String(assault!.garrison!.hp_after));
+  expect(text).not.toMatch(/no damage/);
 });

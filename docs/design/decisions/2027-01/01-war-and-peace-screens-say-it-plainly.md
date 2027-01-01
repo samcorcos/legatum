@@ -11,9 +11,14 @@
 
 **Decided.**
 
-- The forecast shows a bar for the city and another for its garrison, each with its name and its loss. The one the attack doesn't hurt says "no damage".
-- A War declared this turn stays in This Turn with a Cancel War button until the turn ends. Their cities have the same button. Cancelling also drops the attacks and moves that only the War allowed, and Undo brings them back. Every other way to cancel it does the same.
+- The forecast shows a bar for the city and another for its garrison, each with its name and its loss. The one the attack doesn't hurt says "no damage". When Air Defence stops a strike but your other attacks land, both bars show what the others do.
+- A War declared this turn stays in This Turn with a Cancel War button until the turn ends. Their cities have the same button, and so does the coalition card for the rival it names. Only one of them shows at a time. Cancelling also drops the attacks and moves that only the War allowed, and Undo brings them back. Every other way to cancel it does the same.
 - On the turn a rival's last free city falls, This Turn offers Impose Peace. It is a card, not a dialog. The player can ignore it, and it does not come back the next turn. Opening the saved game again on that turn still shows it. Diplomacy still has the button.
-- An offer that settles cities starts with one sentence, what it costs and what it brings: "You pay 521 Gold and 20 Niter to get Memphis back." The list below says what happens to each city. There a city "returns to you"; it no longer "comes home".
+- An offer that settles cities starts with one sentence, what it costs and what it brings: "You pay 521 Gold and 20 Niter to get Memphis back." A payment is always in it, with who pays. The list below says what happens to each city. There a city "returns to you"; it no longer "comes home".
+
+**Known gaps, online only.** This Turn doesn't offer Impose Peace in these two cases. Diplomacy still has it.
+
+- A guest whose page was closed while the turn resolved.
+- A host who opens an online game again from a saved file.
 
 The rules are unchanged.

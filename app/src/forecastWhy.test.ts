@@ -157,7 +157,6 @@ describe("the forecast's lines (issue 2142)", () => {
     const m = forecastModel(f, false, v, spear, city.pos, [], pooled);
     expect(m).toMatchObject({ hpAfter: 90, defAfter: 46 });
     expect(m.headline.detail).toContain("Your attacks take 54 health from Geneva's Archer garrison.");
-    expect(assaultText(m, v)!.city).toBeNull();
     expect(garrisonHealth(m)).toBeNull();
     expect(assaultText(m, v)!.capture).toContain('Archer garrison survives with 46 health');
   });
