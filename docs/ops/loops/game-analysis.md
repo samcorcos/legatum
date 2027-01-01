@@ -38,12 +38,14 @@ Work from a clean checkout of `origin/master`, and run:
 ~/.local/bin/legatum-run --local --cores 4 env CARGO_BUILD_JOBS=4 python3 tools/games/daily_games.py prepare
 ```
 
-It picks the games that are new since the last run: six seats, every AI at Normal, a person in at least one seat, 10 turns or more, and finished, abandoned or untouched for a day. It replays each with the engine it was played on. It prints one entry per game, with its `folder`, `turns`, `depth` and whether the `replay` was clean. It takes at most 30 games, newest first, and says how many it left out.
+It picks the games that are new since the last run: six seats, every AI at Normal, a person in at least one seat, 10 turns or more, and finished, abandoned or untouched for a day. It replays each with the engine it was played on and keeps only games whose replay matches the recording exactly. It takes at most 30 new games a night, newest first. Games left for later wait up to seven days.
 
-- **No new games:** say so in one line and stop.
+- **`ready`:** every game to review, with its `folder`, `turns`, `depth` and the path for its `review`. It includes games that an earlier run prepared and did not finish.
+- **Nothing in `ready`, `failed` or `rejected`:** say so in one line and stop.
 - **`previous_run` is more than 26 hours ago:** say in the report which nights were missed.
-- **`failed`, or a replay `mismatch`:** the replay does not match what the player saw. Don't send the game to a reviewer. Find out whether our engine is at fault, and file a bug if it is.
-- **`waiting_from_earlier`:** an earlier run prepared these and did not finish them. Review them tonight.
+- **`rejected`:** these can't be reviewed, and `why` says the reason. If a replay does not match its recording, find out whether our engine is at fault, and file a bug if it is.
+- **`failed`:** the next run tries again, three times in all. Report a game that failed three times.
+- **The command itself fails:** it needs `wrangler` installed and signed in to Cloudflare on this machine (`npx --no-install wrangler whoami`, run from `infra/games`). Report the error it printed and stop.
 
 ### 2. Give each game its own reviewer
 
@@ -51,7 +53,7 @@ Start one agent per game with `delegate_task`, all with the "Reviewer's brief" b
 
 - **Account:** run `agent-limits` before each start and use the account with the highest `pace` among all families. Never use one marked `avoid`. If all are, stop, report how many games are left, and leave them for the next run.
 - **Model:** the strongest one that account offers for everyday use: Opus for Claude, Astra for Codex, and the default for Gemini. Never Haiku, Sonnet, Luna or another small model, and never Fable. Use high effort for games of 100 turns or more, and medium effort below that.
-- Give each reviewer the game's folder, its `depth`, where to write the review, the path of any earlier review of the same game, and the open lines of `patterns.md` that it should check.
+- Give each reviewer the game's folder, its `depth`, the path for its `review`, the path of any `earlier_review` of the same game and the turn that one ended at, and the open lines of `patterns.md` that it should check.
 
 ### 3. Check the reviews
 
@@ -106,12 +108,12 @@ You review one game that a person played against the AI. Read the "Safety" secti
 | File | What it holds |
 | --- | --- |
 | `facts.md` | Standings, wars, expansion, losses and key events |
-| `orders.jsonl` | Every order of every seat, by turn. Orders under a person's seat are what that person chose |
+| `orders.jsonl` | Every order of every seat, by turn. Orders under a person's seat are that person's, except on the turns in `stand_ins` in `play.json`, when an AI played for them |
 | `events.jsonl` | Everything that happened, by turn. `OrderFailed` is an order the game refused |
-| `snaps.jsonl` | The full state after every turn: cities, units, Gold, research, treaties and the threats each empire noticed. It does not hold the AI's private plans, so work those out from its orders |
+| `snaps.jsonl` | The full state after every turn: cities, units, Gold, research, treaties and the threats each empire noticed. It does not hold the AI's private plans, so work those out from its orders. The map and what each empire could see of it are missing too |
 | `sites.jsonl` | How good each founded city's place was |
-| `incidents.json` | AI behaviour a detector found odd. Check each one you use |
-| `play.json` | The person's seconds, clicks and refused or undone orders by turn, questions they asked, and turns they went back from |
+| `incidents.json` | Turns where a detector found AI behaviour odd, without its reasons. Check each one you use |
+| `play.json` | The person's seconds, clicks and refused or undone orders by turn, questions they asked, and turns they went back from. In an online game this covers only the host |
 | `player-said.md` | A summary of what they said aloud, if they did |
 
 Before you judge, load the `legatum-rules` and `legatum-coach` skills, and read the charters for [AI empires](../../design/principles-of-ai-empires.md) and [design](../../design/principles-of-design.md). The coach agent's "The review" section (`.claude/agents/legatum-game-coach.md`) has methods you can use; its simulations and what-if runs are not part of this job. The game may be older than today's rules: check the code at the game's `engine` commit when it matters.
@@ -129,8 +131,8 @@ Before you judge, load the `legatum-rules` and `legatum-coach` skills, and read 
 
 1. **What happened, and why?** The turns that decided it, when the result became clear, and why it ended or the person left.
 2. **Did the AI decide well?** For each AI: its plan, whether it kept to it, expansion, army, choice of wars, its answer to threats and to the leader, and diplomacy. Name its worst decision, and what it could have done with what it knew. It must never need to cheat.
-3. **Which of the person's decisions were clearly bad, and did they know?** For each, compare it with the better choice they had that turn, and say what the screen showed them. Look for refused orders, undone orders, long pauses, turns they went back from, questions, idle cities and units, unused Gold, and features they never touched. Then say which it was: they did not know, the screen misled them, or they knew and took the risk. Check the screen's code in `app/src` before you blame it.
-4. **What could the advisor have said?** The turn, the hint in one sentence, and what it would have changed. Check `app/src/ui/advisor*` for whether it already says so, and whether it was shown.
+3. **Which of the person's decisions were clearly bad, and did they know?** For each, compare it with the better choice they had that turn, and say what the screen could have told them. Look for refused orders, undone orders, long pauses, turns they went back from, questions, idle cities and units, unused Gold, and features they never touched. The recording shows what they did, not what they knew or saw. Say which reading fits best (they did not know, the screen misled them, or they knew and took the risk), what supports it, and how sure you are. Check the screen's code in `app/src` before you blame it.
+4. **What could the advisor have said?** The turn, the hint in one sentence, and what it would have changed. Check `app/src/ui/advisor*` for whether it already has such a hint and when it appears. The recording does not say which hints this person saw.
 5. **What worked for the person** that the AI never does?
 6. **Where was the game slow or repetitive?** Turns with many clicks and little effect, or stretches where nothing they chose mattered.
 7. **Anything that looks like a bug?**

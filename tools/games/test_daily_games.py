@@ -5,6 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from unittest import mock
 
 from tools.games import analyse_games as ag
 from tools.games import daily_games as dg
@@ -43,6 +44,16 @@ class Choosing(unittest.TestCase):
         self.assertFalse(self.new(game(turns="120"), reviewed_turns=100))
         self.assertTrue(self.new(game(turns="125"), reviewed_turns=100))
 
+    def test_a_game_reviewed_while_going_returns_once_it_ends(self):
+        self.assertTrue(self.new(game(turns="111"), reviewed_turns=100, reviewed_outcome="in-progress"))
+        self.assertFalse(self.new(game(turns="100"), reviewed_turns=100, reviewed_outcome="in-progress"))
+        self.assertFalse(self.new(game(turns="111"), reviewed_turns=100, reviewed_outcome="abandoned"))
+
+    def test_a_pending_or_rejected_game_is_not_prepared_again(self):
+        self.assertFalse(self.new(game(), pending={}))
+        self.assertFalse(self.new(game(), rejected_etag="e1"))
+        self.assertTrue(self.new(game(), rejected_etag="older"))
+
     def test_a_game_that_keeps_failing_is_left_alone_until_it_changes(self):
         self.assertFalse(self.new(game(), failures=3, failed_etag="e1"))
         self.assertTrue(self.new(game(), failures=3, failed_etag="older"))
@@ -62,11 +73,17 @@ class NoStrangersText(unittest.TestCase):
             "turns": [{"turn": 3, "orders": {"0": [{"type": "RenameUnit", "unit": 4, "name": EVIL}],
                                              "1": [{"type": "RespondToProposal", "explanation": {"score": 1, "reasons": [EVIL]}}]}}]}
 
-    def test_the_record_keeps_only_words_and_numbers(self):
-        text = json.dumps(dg.clean({**self.TAPE, EVIL: 1, "at": "2027-01-01T10:00:00.000Z", "note": EVIL}))
-        self.assertNotIn("gnore", text)
-        self.assertIn("RenameUnit", text)
-        self.assertIn("2027-01-01T10", text)
+    WORDS = dg.Words("pub struct X { pub unit: u32, pub to: Id, kind: K } // secret: Hidden\nenum K { Peace, Archer }",
+                     "pub enum Order {\n    /// Rename\n    RenameUnit {\n        unit: UnitId,\n    },\n    SkipUnit { unit: UnitId },\n}\n")
+
+    def test_orders_hold_only_what_the_game_defines(self):
+        order = self.WORDS.order
+        self.assertEqual(order({"type": "RenameUnit", "unit": 4, "name": "Nickname"}), {"type": "RenameUnit", "unit": 4})
+        self.assertEqual(order({"type": "SkipUnit", "unit": 4, "secret": 1, "note": EVIL, "kind": "Hidden", "explanation": {"reasons": [EVIL]}}),
+                         {"type": "SkipUnit", "unit": 4, "kind": dg.REMOVED})
+        self.assertEqual(order({"type": "SkipUnit", "kind": "Peace", "to": 10**12})["kind"], "Peace")
+        for bad in ({"type": "RunThis", "unit": 1}, {"type": ["SkipUnit"]}, "SkipUnit", None):
+            self.assertIsNone(order(bad))
 
     def test_engine_output_keeps_its_own_names_but_not_typed_ones(self):
         typed = dg.typed_names(self.TAPE)
@@ -86,15 +103,35 @@ class NoStrangersText(unittest.TestCase):
             self.assertEqual(dg.clean_engine(row, typed), row)
         self.assertEqual(dg.clean_engine({"parts": [[EVIL, 8]]}, typed), {"parts": [[dg.REMOVED, 8]]})
 
-    def test_play_holds_no_words(self):
-        play = dg.how_it_was_played({
-            "turn_times": [{"turn": 1, "active_seconds": 9, "session_id": EVIL, "workload": {"clicks": 4, "x": EVIL}}],
-            "rewinds": [{"at": EVIL, "from_turn": 9, "to_turn": 4}], "live_feedback": [{"turn": 1, "text": EVIL}],
-            "questions": [{"turn": 2, "id": "war"}, {"turn": 3, "text": EVIL, "answer": "unknown", "reply": EVIL}]})
-        self.assertNotIn("gnore", json.dumps(play))
-        self.assertEqual(play["rewinds"], [{"from_turn": 9, "to_turn": 4}])
-        self.assertEqual(play["spoken_notes"], 1)
+    def record(self):
+        seats = [{"faction": f, "difficulty": "Hard", "human": f == "Rome", "team": i, "name": EVIL}
+                 for i, f in enumerate(("Rome", "Egypt", "Athens", "Inca", "Sparta", "India"))]
+        return {"metadata": {"seats": seats, "outcome": "turn-limit", "winner": EVIL, "turn_count": 40, "engine_commit": "a" * 40,
+                             "created_at": "2027-01-01T10:00:00.5Z " + EVIL, "map": {"x": EVIL}},
+                "telemetry": [{"turn": 1, EVIL: 1, "Sneaky": 2, "players": [{"player": 0, "vp": "Sneaky", "wars": [EVIL, 1], "alive": True, "Sneaky": 3}]}],
+                "turn_times": [{"turn": 1, "active_seconds": 9, "session_id": x, "workload": {"clicks": 4, "Sneaky": 1}} for x in (EVIL, "b", EVIL)],
+                "rewinds": [{"at": EVIL, "from_turn": 9, "to_turn": 4}], "live_feedback": [{"turn": 1, "text": EVIL}],
+                "questions": [{"turn": 2, "id": "war"}, {"turn": 3, "text": EVIL, "answer": "unknown", "reply": EVIL}]}
+
+    def test_facts_and_play_hold_no_words_from_the_record(self):
+        record = self.record()
+        safe = dg.safe_record(record, "web-1")
+        play = dg.how_it_was_played(record, safe)
+        text = json.dumps([safe, play]) + ag.build_facts(safe, [], None, "ok")
+        for bad in ("gnore", "neaky"):
+            self.assertNotIn(bad, text)
+        self.assertIn("turn-limit", text)
+        self.assertIn("2 session(s)", text)
+        self.assertEqual((play["rewinds"][0]["from_turn"], play["spoken_notes"]), (9, 1))
         self.assertEqual(play["questions"][1], {"turn": 3, "typed": True, "answer": "unknown"})
+
+    def test_the_record_itself_must_be_a_six_player_normal_game(self):
+        dg.check_record(self.record())
+        for change in ({"mode": "training"}, {"seats": self.record()["metadata"]["seats"][:5]}):
+            with self.assertRaises(dg.Rejected):
+                dg.check_record({"metadata": self.record()["metadata"] | change})
+        with self.assertRaises(dg.Rejected):
+            dg.check_record(self.record() | {"initial_state": {"turn": 9}})
 
     def test_the_model_that_reads_notes_has_no_tools_or_connectors(self):
         c = ag.claude_command("opus")
@@ -102,17 +139,62 @@ class NoStrangersText(unittest.TestCase):
         self.assertIn("--strict-mcp-config", c)
 
 
+class Preparing(unittest.TestCase):
+    """prepare_game with the two engine programs replaced by their output."""
+
+    def run_it(self, analyze=0, dump="initial hash matches: true\nturns 40 hash mismatches 0\n"):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        home, g = Path(tmp.name), game()
+        private = home / "private" / dg.game_id(g["key"])
+        private.mkdir(parents=True)
+        record = NoStrangersText().record() | {"tape": NoStrangersText.TAPE}
+        (private / "record.json.gz").write_bytes(json.dumps(record).encode())
+
+        def run(cmd, log, **kw):
+            if "analyze" in cmd[0]:
+                return SimpleNamespace(returncode=analyze, stdout="")
+            if "game_dump" in cmd[0]:
+                out = Path(cmd[2])
+                out.mkdir()
+                for name in ("events", "snaps", "sites"):
+                    (out / f"{name}.jsonl").write_text(json.dumps({"turn": 1, "event": {"type": "UnitRenamed", "name": EVIL}}) + "\n")
+                return SimpleNamespace(returncode=0, stdout=dump)
+            return SimpleNamespace(returncode=0, stdout="They were lost.")
+
+        with mock.patch.object(ag, "run", run), mock.patch.object(dg, "words_at", lambda *a: NoStrangersText.WORDS):
+            return home, dg.prepare_game(home, g, lambda m: None)
+
+    def test_nothing_a_reviewer_reads_holds_the_strangers_text(self):
+        home, info = self.run_it()
+        files = list(Path(info["folder"]).iterdir())
+        self.assertEqual(len(files), 7)
+        for f in files:
+            self.assertNotIn("gnore", f.read_text(), f.name)
+        self.assertEqual((info["turns"], info["depth"], info["outcome"]), (40, "short", "turn-limit"))
+        self.assertNotIn("gnore", json.dumps(info))
+
+    def test_a_recording_the_engine_refuses_is_rejected(self):
+        for bad in ({"analyze": 1}, {"dump": "initial hash matches: false\nturns 40 hash mismatches 0\n"},
+                    {"dump": "initial hash matches: true\nturns 40 hash mismatches 2\n"}, {"dump": ""}):
+            with self.assertRaises(dg.Rejected):
+                self.run_it(**bad)
+
+
 class Finish(unittest.TestCase):
-    def test_needs_a_review_then_marks_the_game_and_deletes_its_files(self):
+    def test_needs_this_uploads_review_then_marks_the_game_and_deletes_its_files(self):
         with tempfile.TemporaryDirectory() as tmp:
             home, g = Path(tmp), game()
             gid = dg.game_id(g["key"])
-            ag.save_ledger(home, {"version": 1, "games": {g["key"]: {"prepared_turns": 120}}})
+            review = home / "reviews" / f"{gid}-2.md"
+            pending = {"turns": 120, "outcome": "abandoned", "review": str(review)}
+            ag.save_ledger(home, {"version": 1, "games": {g["key"]: {"pending": pending}}})
             (home / "games" / gid).mkdir(parents=True)
             (home / "reviews").mkdir()
+            (home / "reviews" / f"{gid}-1.md").write_text("an older upload's review")
             args = SimpleNamespace(home=tmp, games=[gid])
             self.assertEqual(dg.finish(args), 1)
-            (home / "reviews" / f"{gid}.md").write_text("review")
+            review.write_text("review")
             self.assertEqual(dg.finish(args), 0)
             self.assertFalse((home / "games" / gid).exists())
             self.assertFalse(dg.is_new(g, ag.load_ledger(home)["games"][g["key"]], NOW))
