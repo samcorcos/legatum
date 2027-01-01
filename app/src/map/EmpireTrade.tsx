@@ -33,6 +33,7 @@ import { handText, LOT, lotPrice, requestKey, Standing, Trade, wholeNumber, type
 import { loadedWasmModule, loadWasmModule } from '../wasmClient';
 import { imposedPeace, metEmpires, offerAtRisk, runningWith, sureTrades, tradedKinds, tradesFood, turnsLeft, waitingTrades, type WaitingTrade } from './empireDeals';
 import { showEmpire } from './empireOpen';
+import { useEmpirePanel } from './empirePanelShown';
 import './empireDeals.css';
 
 const NO_ORDERS: Order[] = [], NO_ERRORS: OrderError[] = [];
@@ -70,11 +71,12 @@ export function Back({ children, onClick }: { children: string; onClick: () => v
 }
 
 function Goods({ view, orders, errors, readOnly, kinds, back }: Turn & { kinds: ReturnType<typeof tradedKinds>; back: TradeItem | null }) {
+  const side = useEmpirePanel((s) => s.side);
   const market = hasMarket(view), list = useRef<HTMLTableElement>(null), closed = kinds.filter((k) => k.blocked), food = tradesFood(view);
   useEffect(() => { if (back) list.current?.querySelector<HTMLElement>(`[data-good="${back}"] button`)?.focus(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const best = useBestOffers(view, orders, errors, kinds, !readOnly), live = acceptedOrders(orders, errors);
   // A row that names a buyer opens on that sale, and one that sells every turn on selling.
-  const open = (kind: TradeItem, sells?: { amount?: number }) => useGame.getState().set({ marketDraft: { kind, ...(sells ? { side: 'sell' as const, ...sells } : {}) } });
+  const open = (kind: TradeItem, sells?: { amount?: number }) => useGame.getState().set({ marketDraft: { kind, ...(sells ? { side: 'sell' as const, ...sells } : side ? { side } : {}) } });
   const coin = <Icon name="yield-gold" size={11} color={YIELD_COLORS.gold} />;
   const next = goldNextTurn(view, orders, errors), foodName = <><TradeIcon item="Food" size={16} />Food</>;
   return <>

@@ -26,9 +26,10 @@ import { imposedPeace, offerAtRisk, runningWith, sureTrades, waitingTrades } fro
 import EmpireDiplomacy from './EmpireDiplomacy';
 import { showEmpire, showGood, showTrade } from './empireOpen';
 import { EmpirePanel } from './EmpirePanel';
-import { useEmpirePanel } from './empirePanelShown';
+import { resetPanel, useEmpirePanel } from './empirePanelShown';
 import EmpireTrade from './EmpireTrade';
 
+vi.hoisted(() => { window.history.replaceState(null, '', '/?empirezoom=1'); });
 let host: HTMLDivElement, root: Root, client: FixtureClient;
 const state = () => useGame.getState(), view = (): PlayerView => state().views![0]!, orders = (): Order[] => state().orders[0]!;
 function Screen({ Body }: { Body: typeof EmpireTrade }) { return <Body view={useGame((s) => s.views![0]!)} />; }
@@ -43,7 +44,7 @@ beforeEach(() => {
   host = document.body.appendChild(document.createElement('div'));
   root = createRoot(host);
 });
-afterEach(() => { act(() => root.unmount()); host.remove(); useEmpirePanel.setState({ shown: false, section: 'Overview' }); vi.unstubAllGlobals(); });
+afterEach(() => { act(() => root.unmount()); host.remove(); resetPanel(); vi.unstubAllGlobals(); });
 const text = (at: Element | null = host) => at!.textContent!.replace(/\u00a0/g, ' ');
 const at = (id: string) => host.querySelector(`[data-testid="${id}"]`);
 const button = (name: RegExp, within: Element = host) => [...within.querySelectorAll('button')].find((b) => name.test(b.getAttribute('aria-label') ?? b.textContent!))!;
@@ -158,23 +159,22 @@ it('tells two empires of one people apart', () => {
   expect(new Set(names).size).toBe(2);
 });
 
-it('is opened from anywhere while the panel shows, and leaves the windows alone while it does not', () => {
+it('is opened from anywhere, and leaves the old windows closed', () => {
   open(EmpireTrade);
-  expect([showGood('Iron', 'buy'), showEmpire(1)]).toEqual([false, false]);
-  expect([state().marketDraft, state().diplomacyTeam]).toEqual([null, null]);
-  act(() => useEmpirePanel.setState({ shown: true }));
   act(() => { showGood('Iron', 'sell'); });
   expect([useEmpirePanel.getState().section, state().marketDraft]).toEqual(['Trade', { kind: 'Iron', side: 'sell' }]);
   act(() => { showEmpire(1); });
   expect([useEmpirePanel.getState().section, state().diplomacyTeam]).toEqual(['Diplomacy', 1]);
   const go = (label: string) => act(() => { destinations(state(), () => {}, () => {}).find((d) => d.label === label)!.go(); });
+  go('Sell resources');
+  expect([useEmpirePanel.getState().section, useEmpirePanel.getState().side]).toEqual(['Trade', 'sell']);
+  click(at('trade-good-Iron')!);
+  expect(text(host.querySelector('.trade-subtab[aria-pressed="true"]'))).toBe('Sell');
   go('World market');
+  expect(useEmpirePanel.getState().side).toBeUndefined();
   expect([useEmpirePanel.getState().section, state().marketDraft, state().diplomacyOpen]).toEqual(['Trade', null, false]);
   go('Diplomacy');
   expect([useEmpirePanel.getState().section, state().diplomacyTeam, state().diplomacyOpen]).toEqual(['Diplomacy', null, false]);
-  act(() => useEmpirePanel.setState({ shown: false }));
-  go('World market');
-  expect([state().diplomacyOpen, state().diplomacyTab]).toEqual([true, 'market']);
 });
 
 it('gives no market order on Return while a better offer has the filled button, and still does on a click', () => {
@@ -844,7 +844,6 @@ it('offers only the Food the engine lets go beside this turn’s other offers', 
 
 it('opens the side it is asked for, every time it is asked', () => {
   open(EmpireTrade);
-  act(() => useEmpirePanel.setState({ shown: true }));
   const side = () => [...host.querySelectorAll('.trade-subtab')].find((b) => b.getAttribute('aria-pressed') === 'true')!.textContent;
   for (const good of ['Iron', 'Food'] as const) {
     act(() => { showGood(good, 'buy'); });

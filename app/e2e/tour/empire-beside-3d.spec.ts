@@ -1,0 +1,80 @@
+// The sections on the 3D map (issue 5068): beside the close map before the Medieval Age, in the Empire view after it, and kept when the map changes.
+// `empire-beside.spec.ts` has the 2D map. This needs a graphics card.
+import type { Page } from '@playwright/test';
+import { test, expect } from '../fixtures';
+import { beginMedievalAge, changeView, MAP_ARGS, needsTheMap, openMap, share, zoom } from './empireMap';
+import { parkMouse, shot, SIZES, type GameWindow } from './helpers';
+
+needsTheMap();
+test.use({ channel: 'chromium', launchOptions: { args: MAP_ARGS } });
+const panel = (page: Page) => page.locator('.empire-panel'), tabs = (page: Page) => page.locator('.ep-nav > [data-section]');
+const open = (page: Page) => page.locator('.ep-nav > [aria-current]');
+const nothingSelected = (page: Page) => page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select(null));
+/** From the top bar: the material's chip, then Buy. */
+async function iron(page: Page) {
+  await page.getByTestId('supply-Iron').click();
+  await page.getByTestId('stockpile-buy-Iron').click();
+}
+async function mapView(page: Page, mode: '2D' | '3D') {
+  await page.getByRole('button', { name: 'Menu', exact: true }).click();
+  await page.getByRole('button', { name: /^Settings/ }).click();
+  await page.getByRole('group', { name: 'Map view' }).getByRole('button', { name: mode }).click();
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('canvas.map-canvas')).toHaveAttribute('data-map-mode', mode.toLowerCase(), { timeout: 60_000 });
+}
+
+for (const size of SIZES) test.describe(`the sections on the 3D map ${size.name}`, () => {
+  test.use({ viewport: { width: size.width, height: size.height } });
+  test.setTimeout(180_000);
+
+  test('beside the close map first, in the Empire view from the Medieval Age', async ({ page }) => {
+    await openMap(page, 'trade-t120', 120);
+    await changeView(page, (v) => { v.world_age = 2; });
+    await nothingSelected(page);
+    const near = await zoom(page);
+    await page.getByTestId('cities-button').click();
+    await expect(tabs(page)).toHaveText([/^Cities/, /^Army/]);
+    await expect(panel(page)).toHaveCSS('transform', 'matrix(1, 0, 0, 1, 0, 0)');
+    expect([await share(page), await zoom(page)]).toEqual([0, near]);
+    await expect(page.locator('.minimap')).toBeHidden();
+    await parkMouse(page);
+    await shot(page, size, 'beside-cities-3d');
+    await page.keyboard.press('Escape');
+    await expect(panel(page)).toBeHidden();
+    await expect(page.locator('.minimap')).toBeVisible();
+    await iron(page);
+    await expect(tabs(page)).toHaveText([/^Diplomacy/, /^Trade/]);
+    await parkMouse(page);
+    await shot(page, size, 'beside-material-3d');
+    await page.getByRole('button', { name: 'Close', exact: true }).click();
+
+    // From the Medieval Age the same button goes to the Empire view, and Tactical back to where the player was.
+    await beginMedievalAge(page);
+    await iron(page);
+    await expect.poll(() => share(page), { timeout: 20_000 }).toBe(1);
+    await expect(tabs(page)).toHaveCount(5);
+    await expect(open(page)).toHaveText('Trade');
+    await expect(page.locator('.ep-close')).toHaveCount(0);
+    await parkMouse(page);
+    await shot(page, size, 'empire-from-a-material');
+
+    // The 2D map keeps what is open, beside it. Back on the 3D map it stays there.
+    await mapView(page, '2D');
+    await expect(open(page)).toHaveText('Trade');
+    await expect(panel(page)).toContainText('Iron');
+    await expect(panel(page)).toHaveAttribute('data-beside', 'true');
+    await parkMouse(page);
+    await shot(page, size, 'beside-after-2d');
+    await mapView(page, '3D');
+    await expect(open(page)).toHaveText('Trade');
+    await expect(panel(page)).toContainText('Iron');
+    await page.getByRole('button', { name: 'Empire', exact: true }).click();
+    await expect.poll(() => share(page), { timeout: 20_000 }).toBe(1);
+    await expect(panel(page)).not.toHaveAttribute('data-beside');
+    await expect(panel(page)).toContainText('Iron');
+    await page.getByRole('button', { name: 'Tactical', exact: true }).click();
+    await expect.poll(() => share(page), { timeout: 20_000 }).toBe(0);
+    await expect(panel(page)).toBeHidden();
+  });
+});

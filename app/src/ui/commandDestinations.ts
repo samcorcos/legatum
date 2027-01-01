@@ -1,7 +1,7 @@
 import { empireLockText, empireOpenIn, empireSwitchOn } from '../empireUnlock';
-import { showEmpire, showTrade } from '../map/empireOpen';
+import { showEmpire, showRelations, showTrade } from '../map/empireOpen';
 import { goTo, useEmpire } from '../map/empire';
-import { openSection } from '../map/empirePanelShown';
+import { openPanel } from '../map/empirePanelShown';
 import { isNoGoldPlayer, itemName } from '../data';
 import { dealsOn } from '../deals';
 import { empireTitle, isTeamAlive } from '../empires';
@@ -129,18 +129,19 @@ export function destinations(s: State, menu: (page: MenuPage) => void, sidebar: 
   const view = s.views?.[s.seat];
   if (!view) return [];
   const orders = s.orders[s.seat] ?? [], errors = s.errors[s.seat] ?? [];
-  const overview = (citiesTab: State['citiesTab']) => () => s.set({ citiesOpen: true, citiesTab });
+  const overview = (citiesTab: State['citiesTab']) => () => { if (!openPanel(citiesTab === 'army' ? 'Army' : 'Cities')) s.set({ citiesOpen: true, citiesTab }); };
   const diplomacy = (diplomacyTab: State['diplomacyTab'], diplomacyTeam: number | null = null, dealsTab: State['dealsTab'] = 'treaties') =>
     () => {
-      // In the Empire view treaties and their prices are in Diplomacy, materials in Trade.
-      const inPanel = diplomacyTab === 'inbox' || (diplomacyTab === 'trade' && dealsTab === 'treaties') ? showEmpire(diplomacyTeam) : diplomacyTab !== 'relations' && showTrade();
+      // In the panel treaties and their prices are in Diplomacy, materials in Trade.
+      const inPanel = diplomacyTab === 'relations' ? showRelations() : diplomacyTab === 'inbox' || (diplomacyTab === 'trade' && dealsTab === 'treaties') ? showEmpire(diplomacyTeam)
+        : showTrade(diplomacyTab === 'market' || dealsTab === 'treaties' ? undefined : dealsTab);
       if (!inPanel) s.set({ diplomacyOpen: true, diplomacyTab, diplomacyTeam, dealsTab });
     };
   const report = (reportTurn: number | null) => () => s.set({ reportOpen: true, reportTurn, reportFocus: undefined, reportArrow: null });
   const trade = !view.diplomacy.legacy && dealsOn(view);
   const cityTabs = {
-    cities: row('Cities', 'Overview', 'production buildings population economy change production', () => (useEmpire.getState().empire ? openSection('Cities') : overview('cities')())),
-    army: row('Army', 'Overview', 'military units upgrades aircraft', () => (useEmpire.getState().empire ? openSection('Army') : overview('army')())),
+    cities: row('Cities', 'Overview', 'production buildings population economy change production', overview('cities')),
+    army: row('Army', 'Overview', 'military units upgrades aircraft', overview('army')),
   } satisfies Record<State['citiesTab'], Destination>;
   const deals = {
     treaties: row('Quick deals', 'Diplomacy', 'trade trading treaties gold', diplomacy('trade')),
