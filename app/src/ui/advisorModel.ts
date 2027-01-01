@@ -39,7 +39,7 @@ import type { BattleForecast, BuildingKind, CityView, Event, Faction, Hex, Order
 import type { TurnReport } from '../store';
 import type { SectionName } from '../map/empirePanelShown';
 
-/** Keep the old key: disabling first-game hints also disables the advisor. */
+/** Learned steps and tips. Ignore the old enabled field. */
 export const ADVISOR_KEY = 'legatum.first-game-hints.v2';
 /** The percent war weariness costs (`wearinessPercent`) that is worth a first explanation. */
 const WEARY_PERCENT = 15;
@@ -923,7 +923,7 @@ export function isNewGameScope(
   gameKey?: string | null,
 ): boolean {
   const normalizedKey = gameKey && gameKey.length > 0 ? gameKey : null;
-  const switchedGame = Boolean(normalizedKey && s.gameKey && s.gameKey !== normalizedKey);
+  const switchedGame = gameKey !== undefined && s.gameKey !== null && s.gameKey !== normalizedKey;
   const tipsAhead = effectiveTipLog(s.tips, turn) !== s.tips;
   const turnRegressed = (s.lastObservedTurn !== null && turn < s.lastObservedTurn) || s.discoveryTurn > turn || tipsAhead;
   return switchedGame || turnRegressed;
@@ -933,7 +933,7 @@ function observeGameState(s: AdvisorState, view: PlayerView, gameKey?: string | 
   const normalizedKey = gameKey && gameKey.length > 0 ? gameKey : null;
   // observeLocks omits the key. An online game waiting for its id explicitly passes null.
   const nextGameKey = gameKey === undefined ? s.gameKey : normalizedKey;
-  const switchedGame = Boolean(normalizedKey && s.gameKey && s.gameKey !== normalizedKey);
+  const switchedGame = gameKey !== undefined && s.gameKey !== null && s.gameKey !== normalizedKey;
   const newGame = isNewGameScope(s, view.turn, gameKey);
   const turnRegressed = newGame && !switchedGame;
   const locks: Record<string, number> = {};
@@ -954,7 +954,7 @@ function observeGameState(s: AdvisorState, view: PlayerView, gameKey?: string | 
   const gameKeyChanged = nextGameKey !== s.gameKey;
   let enabled = s.enabled;
   if (gameKey !== undefined && (gameKeyChanged || s.lastObservedTurn === null)) {
-    const waitingForId = s.gameKey === null && s.lastObservedTurn !== null;
+    const waitingForId = s.gameKey === null && s.lastObservedTurn !== null && nextGameKey?.startsWith('online:');
     const saved = nextGameKey ? gameAdvisors().get(nextGameKey) : undefined;
     enabled = saved ?? (waitingForId ? s.enabled : newGameAdvisor());
     if (nextGameKey && saved === undefined) rememberAdvisor(nextGameKey, enabled);

@@ -16,12 +16,13 @@ async function openGameSettings(page: Page) {
   return settings;
 }
 
-async function openSolo(page: Page) {
+async function openSolo(page: Page, replace = false) {
   await page.goto('/?client=wasm');
   await page.getByRole('button', { name: /^Single Player/ }).click();
   await setMapSeed(page, '424242');
   await page.getByRole('radiogroup', { name: 'Map size', exact: true }).getByRole('radio', { name: /^Small/ }).click();
   await page.getByRole('button', { name: /^Start game/ }).click();
+  if (replace) await page.getByTestId('replace-game').getByRole('button', { name: 'Start new game' }).click();
   await expect(page.getByTestId('turn-number')).toHaveText('1');
 }
 
@@ -92,7 +93,7 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
     const settings = await openGameSettings(page);
     await expect(settings.getByLabel('Show the advisor in this game')).not.toBeChecked();
     await page.keyboard.press('Escape');
-    await openSolo(page);
+    await openSolo(page, true);
     await expect(off).toBeVisible();
   });
 }

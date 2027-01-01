@@ -1866,11 +1866,16 @@ describe('turn-scoped advisor state & new-game resets', () => {
       reload();
       expect(observe('campaign:a')).toBe(false);
       useAdvisor.getState().setEnabled(true);
+      useAdvisor.setState({ tips: { gold: 1 }, locks: { old: 1 } });
       expect(observe(null)).toBe(true);
+      expect(useAdvisor.getState()).toMatchObject({ tips: {}, locks: {} });
       useAdvisor.getState().setEnabled(false);
       expect(observe('online:room')).toBe(false);
       expect(observe('campaign:a')).toBe(true);
       expect(observe('online:room')).toBe(false);
+      observe(null);
+      useAdvisor.getState().setEnabled(false);
+      expect(observe('campaign:c')).toBe(true);
     } finally {
       useAdvisor.setState(initial);
       vi.unstubAllGlobals();
