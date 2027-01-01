@@ -206,6 +206,18 @@ for (const size of SIZES) test.describe(`peace table ${size.name}`, () => {
     await shot(page, size, '07c-a-payment-for-one-city');
   });
 
+  test('an offer that returns a city, keeps one and pays you says all three', async ({ page }) => {
+    const t = await table(page, { seat: 'loser', held: 2, free: 2, gold: 700, edit: (s, held) => {
+      demands(s, held);
+      const offer = s.diplomacy.proposals[0] as { settlement: { cities: number[]; concession: object } };
+      offer.settlement.cities = [held[0]!];
+      offer.settlement.concession = { payer: winner, recipient: loser, gold: 180, resource: { resource: 'Coal', amount: 4 } };
+    } }, { mode: 'offer', id: 901 });
+    await expect(t.id('offer-deal')).toHaveText(/^You get \w+ back, plus 180 Gold at once and 4 Coal a turn for 30 turns, and they keep \w+\.$/);
+    await whole(page, true);
+    await shot(page, size, '07d-a-city-back-and-a-payment');
+  });
+
   test('eleven cities scroll, and nothing else does', async ({ page }) => {
     const t = await table(page, { held: 11 });
     await t.city(0);
