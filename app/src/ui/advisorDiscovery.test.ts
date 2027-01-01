@@ -17,6 +17,7 @@ import { distance, hexAt, hexEq, neighbors, tileIndex } from '../hex';
 import type { MarketView, Order, ProductionItem, SupplyKind } from '../types';
 import { treeTechs } from '../data';
 import { ARCHER_WITHOUT_STEEL, CAVALRY_TO_ROBOTS, stockRow } from '../test/stockFixture';
+import { stockpileChips } from './SupplyChips';
 
 async function fixture() {
   const client = new FixtureClient();
@@ -303,6 +304,14 @@ describe('feature discovery', () => {
     expect(discoverySuggestion(ctx, others, [], {})?.id).toBe('stockpiles');
     // With that city open, choosing its build comes first.
     ctx.selection = { kind: 'city', id: city.id };
+    expect(discoverySuggestion(ctx, others, [], {})?.id).not.toBe('stockpiles');
+    // A material you have none of and make nowhere has its chip only while that build waits for it (#5136).
+    ctx.selection = null; view.stockpiles = [stockRow('Munitions', 0)];
+    city.detail!.options = [{ ...option, resource_blocker: 'Needs 10 Munitions: you have 0.' }];
+    expect(stockpileChips(view).map((c) => c.kind)).toEqual(['Munitions']);
+    expect(discoverySuggestion(ctx, others, [], {})).toMatchObject({ id: 'stockpiles', title: 'You need more Munitions', steps: [{ target: { kind: 'control', name: 'stockpile', value: 'Munitions' } }] });
+    city.detail!.production_queue = [];
+    expect(stockpileChips(view)).toEqual([]);
     expect(discoverySuggestion(ctx, others, [], {})?.id).not.toBe('stockpiles');
   });
 

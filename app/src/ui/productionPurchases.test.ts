@@ -8,7 +8,7 @@ import { fromOffset, hexEq, neighbors } from '../hex';
 import { FixtureClient, beginWonder, blankMap } from '../test/fixtureEngine';
 import { idxOf } from '../test/fixtureEngine';
 import { connectForTrade, createState, makeStandardSetup, meetAll, spawnUnit } from '../test/fixtureEngine';
-import type { MCity } from '../test/fixtureState';
+import type { MCity, MState } from '../test/fixtureState';
 import { RemoteClient } from '../remote';
 import { coreFixture } from '../test/coreFixture';
 import { FakeSocket } from '../test/fakeSocket';
@@ -815,7 +815,7 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
     expect(one.stops(10)).toBeNull();
     expect(one.stops(11)).toBe('If you sell 11 Iron, City 1 can’t start its Pikeman this turn.');
     expect(two.stops(10)).toBe('If you sell 10 Iron, City 2 can’t start its Pikeman this turn.');
-    expect(two.stops(20)).toBe('If you sell 20 Iron, these cities can’t start their next build this turn: City 1 (Pikeman), City 2 (Pikeman).');
+    expect(two.stops(20)).toBe('If you sell 20 Iron, these builds can’t start this turn: Pikeman in City 1, Pikeman in City 2.');
     // A build that waits without the sale too is not the sale's doing.
     const short = at(10, [[pikeman], [pikeman]]);
     expect(short.take).toBe(10);
@@ -826,6 +826,27 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
     expect(changed.take).toBe(0);
     expect(changed.stops(10)).toBeNull();
     expect(changed.stops(15)).toContain('City 1');
+  });
+
+  it.each<[string, { stock: Partial<Record<SupplyKind, number>>; kind: 'Iron' | 'Niter'; queue: ProductionItem[]; orders?: Order[]; change?: (s: MState) => void; build: ProductionItem }]>([
+    ['that starts because the one before it lacks another material', { stock: { Niter: 10 }, kind: 'Niter', queue: [pikeman, musketman], build: musketman }],
+    ['in a city that finishes its build this turn', { stock: { Iron: 10 }, kind: 'Iron', queue: [pikeman], build: pikeman, change: (s) => { s.cities[0]!.producing = building('Granary'); s.cities[0]!.prod = 500; } }],
+    ['that a purchase keeps from the rule that sells', { stock: { Iron: 10 }, kind: 'Iron', queue: [pikeman], build: pikeman, orders: [{ type: 'MarketBuy', kind: 'Iron', amount: 10 }], change: (s) => { s.players[0]!.sell_above = { Iron: 0 }; } }],
+  ])('a sale says it stops a build %s (#5136)', (_, { stock, kind, queue, orders = [], change, build }) => {
+    const core = makeCore(), { s } = world(stock, { queues: [queue, []] });
+    change?.(s);
+    core.load(coreFixture(s));
+    const view = core.view(0), list = setHandOrder(orders, { type: 'MarketSell', kind, amount: 10 });
+    expect(pendingSpend(view, orders).buildsTake(kind)).toBe(10);
+    expect(saleStopsBuilds(view, orders, { type: 'MarketSell', kind, amount: 10 })).toBe(`If you sell 10 ${kind}, City 1 can’t start its ${itemName(build, 'India')} this turn.`);
+    const makes = (given: Order[]) => {
+      core.load(coreFixture(s));
+      expect(core.validate(0, given)).toEqual([]);
+      core.endTurn({ 0: given });
+      return core.view(0).cities.find((c) => c.id === 1)!.detail!.producing;
+    };
+    expect(makes(orders)).toEqual(build);
+    expect(makes(list)).toBeNull();
   });
 
   it('a city whose Iron you sell this turn waits for it (#5098)', () => {
@@ -1168,6 +1189,9 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
         const head = !finished ? (under ? null : left[0] ?? null) : told && left.some((q) => sameItem(q, told.item)) ? told.item : null;
         if (head ? !told || !sameItem(told.item, head) : told) report('first build', { city: city.id, head, told });
         if (finished && !told && !ends.producing && left.length) report('bought', { city: city.id, left });
+        // What is said to start is what the engine starts, in a city that finishes its build too.
+        const begins = spend.starts().filter((x) => x.city === city.id).at(-1)?.item ?? null, runs = spend.effectiveProducing.get(city.id) ?? null;
+        if (begins ? !sameItem(ends.producing, begins) : !runs && ends.producing) report('starts', { city: city.id, begins, ends: ends.producing });
         seen.bought += Number(!under && bought.some((b) => sameItem(b, queued[0] ?? null)));
         const idle = !city.detail!.producing && !order, decides = decisions.some((d) => d.kind === 'city' && d.id === city.id), warning = cityProductionWarning(city, orders, 'India', view) ?? '';
         // Nothing left to start: the city asks for a build, and nothing is said to wait or start.
