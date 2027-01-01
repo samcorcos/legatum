@@ -155,7 +155,7 @@
 .ea-up .btn { flex: none; min-height: 24px; padding: 2px 8px; font: 600 12px var(--sans); letter-spacing: 0; text-transform: none; }
 .ea-up .ui-mark { color: var(--good); }
 .ea-up.refused .ui-mark { color: var(--bad); }
-.ea-price { white-space: normal; }
+.ea-price { display: block; white-space: normal; }
 .ea-material { color: var(--ink-2); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 .ea-unit .ec-name > div { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; padding-left: 20px; }
 .ea-unit .ec-name > div > button:first-child { flex: 1; min-width: 0; padding: 0; border: 0; background: none; color: inherit; font: 500 12.5px var(--sans); text-align: left; white-space: normal; cursor: pointer; }

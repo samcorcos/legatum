@@ -105,7 +105,7 @@ function UpgradeLine({ u, chips, noGold, locked, touch, onUpgrade }: { touch: bo
   const notes = <>{u.gaps.map((g) => { const chip = g.kind && chips.find((c) => c.kind === g.kind); return <small key={g.text}>{g.kind ? <>{g.text}{chip ? <Tip rich placement="left" className="ea-material" summary={chip.summary} content={chipDetails(chip)}>{g.kind}</Tip> : g.kind}{g.after}</> : <Amounts text={g.text} />}</small>; })}
     {touch && n > 0 && !locked && <small><Amounts text={more} /></small>}</>;
   return <>
-    <div><div>To {u.to}{u.gain && <> · {u.gain}</>}{n > 0 ? <>{u.gain ? ' · ' : ' '}<Price gold={u.gold} needs={u.needs} noGold={noGold} /></> : null}</div>
+    <div><div>To {u.to}{u.gain && <> · {u.gain}</>}{n > 0 ? <Price gold={u.gold} needs={u.needs} noGold={noGold} /> : null}</div>
       {n > 0 && !locked && <Tip placement="left" className="ea-tip" content={touch ? null : more}><button type="button" className="btn" onClick={once(onUpgrade)}>{u.of === 1 ? 'Upgrade' : n < u.of ? `Upgrade ${n} of ${u.of}` : `Upgrade all ${n}`}</button></Tip>}</div>
     <section className="ea-notes">{notes}</section>
   </>;

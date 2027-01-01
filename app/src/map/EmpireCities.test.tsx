@@ -246,6 +246,11 @@ it('says how long the Royal Tomb stops every city', () => {
   view.actions = { ...view.actions, tomb: { working: true, turns: 6, target: 15 } } as unknown as PlayerView['actions'];
   draw();
   expect(host.querySelector('[data-testid="empire-tomb"]')?.textContent).toMatch(/^Royal Tomb · 6 of 15 turns: no city builds/);
+  // A mission that moves the work this turn starts its turns over.
+  const moved = { ...view, actions: { ...view.actions, tomb: { ...view.actions!.tomb!, turns: 0 } } }, laid = vi.spyOn(missions, 'missionsLaid').mockReturnValue(moved);
+  draw();
+  expect(host.querySelector('[data-testid="empire-tomb"]')?.textContent).toMatch(/^Royal Tomb · 0 of 15 turns/);
+  laid.mockRestore();
 });
 
 it('names the top bar’s button after what it opens', () => {

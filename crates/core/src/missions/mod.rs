@@ -1928,6 +1928,61 @@ pub struct MissionWonder {
     pub other_sites: Vec<crate::view::WonderPreview>,
 }
 
+/// What the people's own great deed would open if its mission began this turn, for a full view of a
+/// mission some city can begin. A screen lays it over the view once the mission is ordered, so the
+/// landmark or the action can be ordered with it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DeedPreview {
+    pub chapter: u8,
+    pub route: u8,
+    pub actions: crate::rules::actions::ActionsView,
+    /// Any city may build the landmark, not only the mission's own.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub builds: Vec<DeedBuild>,
+}
+
+/// A city's choices of the great deed's landmark, or what the landmark still needs there.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DeedBuild {
+    pub city: CityId,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub options: Vec<MissionWonder>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unavailable: Option<crate::view::UnavailableOption>,
+}
+
+/// The state with the great deed's mission begun, when a city of `p` can begin it now. Which city
+/// makes no difference to what it opens.
+pub(crate) fn with_great_deed(
+    state: &GameState,
+    p: PlayerId,
+    missions: &[MissionView],
+    visible: &BitSet,
+) -> Option<(Slot, GameState)> {
+    let (slot, city) = missions.iter().find_map(|m| {
+        let slot = Slot::new(m.chapter, m.route)?;
+        let opens = m.player == p
+            && matches!(m.status, Status::Available | Status::Lost)
+            && slot.has_great_deed(state.player(p).faction);
+        // `deeds` also marks a city that only another mission of yours keeps busy.
+        let city = opens.then(|| m.cities.iter().find(|c| !c.deeds.is_empty()))??;
+        Some((slot, city.city))
+    })?;
+    let mut begun = state.clone();
+    let (chapter, route, city) = (slot.chapter, slot.route, Some(city));
+    apply_order(
+        &mut begun,
+        state,
+        p,
+        chapter,
+        route,
+        city,
+        Some(visible),
+        &mut Vec::new(),
+    );
+    Some((slot, begun))
+}
+
 /// One of the viewer's cities as a place for a mission.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MissionCity {

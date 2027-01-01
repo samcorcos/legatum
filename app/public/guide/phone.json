@@ -680,7 +680,7 @@
     },
     {
      "k": "p",
-     "t": "**Provinces.** You run your first five cities. Later cities go to provinces, whose governors choose what they build. A new city joins the nearest province with room if one of its cities is within six tiles. Otherwise it starts a new province. Each province holds up to five cities. In one of its cities or on the Cities screen, choose what each governor puts first: Food, Industry, Gold, Science or a balance. The Inca can’t choose Gold, and Egypt can’t choose Industry. What a governor chooses gets +10% Production; Egypt gets +10% build progress, or +10% surplus Food on Grow. You can order anything in a province city at normal speed, and the governor carries on when your queue is empty. A governor builds a Factory when you have the Steel for it. Governors never build units, Walls or wonders, and they ask you before they build a Forge. The question opens on the city’s build list, like any choice of what to build."
+     "t": "**Provinces.** You run your first five cities. Later cities go to provinces, whose governors choose what they build. A new city joins the nearest province with room if one of its cities is within six tiles. Otherwise it starts a new province. Each province holds up to five cities. On the map, dots or dashes run just inside each province’s border. In one of its cities or on the Cities screen, choose what each governor puts first: Food, Industry, Gold, Science or a balance. The Inca can’t choose Gold, and Egypt can’t choose Industry. What a governor chooses gets +10% Production; Egypt gets +10% build progress, or +10% surplus Food on Grow. You can order anything in a province city at normal speed, and the governor carries on when your queue is empty. A governor builds a Factory when you have the Steel for it. Governors never build units, Walls or wonders, and they ask you before they build a Forge. The question opens on the city’s build list, like any choice of what to build."
     },
     {
      "k": "p",
@@ -1464,7 +1464,7 @@
     },
     {
      "k": "p",
-     "t": "**Named cities.** The card of a mission to take a city shows which rival cities it would name now: up to three, and you take any one of them. A mission for two cities names up to four. They are the nearest that fit the card, counted by the moves your army needs from any of your cities. If no city fits, it names the nearest of any kind. You must have explored them and met their owners. They are never a teammate’s or an ally’s."
+     "t": "**Named cities.** The card of a mission to take a city shows its target cities, up to three. You don’t choose between them. From the turn after you begin, taking any one counts. A city you take on the turn you begin doesn’t. Select a target to see it on the map. They are the nearest that fit the card, counted by the moves your army needs from any of your cities. If no city fits, it names the nearest of any kind. You must have explored them and met their owners. They are never a teammate’s or an ally’s."
     },
     {
      "k": "p",
@@ -1488,7 +1488,7 @@
     },
     {
      "k": "p",
-     "t": "**What the city does.** It builds what the mission asks for first, and its old build waits next in the queue. If you pick another build yourself, the city finishes that first and then goes back to the mission. A project you pick yourself runs until you change it, and the mission waits. Marching, fighting, treaties, Gold and the choice of a world wonder are up to you."
+     "t": "**What the city does.** It builds what the mission asks for first, and its old build waits next in the queue. If you pick another build yourself, the city finishes that first and then goes back to the mission. A project you pick yourself runs until you change it, and the mission waits. Marching, fighting, treaties, Gold and the choice of a world wonder are up to you. So are the Yam Relay Station, the Imperial Diwan, the Walls of Constantinople and the Royal Tomb. You can start any of these on the turn you begin its mission. If you then cancel the mission, the city goes back to the build it replaced."
     },
     {
      "k": "p",

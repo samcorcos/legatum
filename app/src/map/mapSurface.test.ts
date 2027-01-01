@@ -36,7 +36,7 @@ function activation(pack: Pack = async () => ({})) {
   const owner = new AbortController(), lost = vi.fn(), redraw = vi.fn();
   const map = {
     ...tableStandIn(6, 1), update: vi.fn(), update_shores: vi.fn(), update_cities: vi.fn(), update_improvements: vi.fn(), update_roads: vi.fn(), update_borders: vi.fn(), update_units: vi.fn(),
-    pose_units: vi.fn((_rows: Float32Array) => new Uint32Array()), install_ground: vi.fn(), packs_wanted: vi.fn((): string[] => []), packs_ahead: vi.fn((): string[] => []), packs_close: vi.fn((): string[] => []), towns: vi.fn(() => new Uint32Array()), works: vi.fn(() => new Uint32Array()), wonders: vi.fn(() => new Uint32Array()), get_ready: vi.fn(() => true), update_sites: vi.fn(), update_landmarks: vi.fn(), update_fish: vi.fn(), update_caravans: vi.fn(), landmarks: vi.fn(() => new Uint32Array()), install_pack: vi.fn(), install_page: vi.fn(),
+    pose_units: vi.fn((_rows: Float32Array) => new Uint32Array()), install_ground: vi.fn(), packs_wanted: vi.fn((): string[] => []), packs_ahead: vi.fn((): string[] => []), packs_close: vi.fn((): string[] => []), towns: vi.fn(() => new Uint32Array()), works: vi.fn(() => new Uint32Array()), work_sides: vi.fn(() => new Float32Array()), wonders: vi.fn(() => new Uint32Array()), get_ready: vi.fn(() => true), update_sites: vi.fn(), update_landmarks: vi.fn(), update_fish: vi.fn(), update_caravans: vi.fn(), landmarks: vi.fn(() => new Uint32Array()), install_pack: vi.fn(), install_page: vi.fn(),
     set_low_quality: vi.fn(), draw_view: vi.fn((_w: number, _h: number, _seconds: number) => true), painting: vi.fn(() => false), ambient: vi.fn(() => 0), rising: vi.fn(() => false), turn_range: vi.fn(() => false), look_away: vi.fn(), busy: vi.fn(() => false), has_pending_frame: vi.fn(() => true), free: vi.fn(),
   };
   const open = vi.fn(async (_canvas: HTMLCanvasElement, _lost: (reason: string) => void, _low: boolean) => map);
@@ -243,13 +243,20 @@ it('moves a clearing with the line when a claim is shown, not before', async () 
   const boot = activation(), surface = await boot.start();
   const view = land([tile({ owner: 1 }), tile({ owner: 1 })]);
   const held = { sig: 'claim', owner: new Map([[1, null]]), towns: new Set(), walls: new Set(), pop: new Map(), era: new Map(), cityOwner: new Map(), unscored: new Set(), resources: new Set() };
-  surface.draw(frame(surface, view, { moments: { hold: held } }));
+  // A mine may turn for the new line, so the page asks again where it stands, once the works are set out.
+  boot.map.work_sides.mockImplementation(() => new Float32Array(boot.map.update_borders.mock.calls.length > 1 ? [1, 0, 20, 17] : [1, 20, 0, 17]));
+  const show = (more?: object) => { const at = frame(surface, view, more); surface.draw(at); return at.workSides?.get(1); };
+  expect(show({ moments: { hold: held } })).toEqual({ x: 20, y: 0, reach: 17 });
   const last = () => [...boot.map.update_borders.mock.lastCall![0] as Uint8Array];
   expect(last()).toEqual([0b111111, 0]);
-  surface.draw(frame(surface, view));
+  expect(show()).toEqual({ x: 0, y: 20, reach: 17 });
   expect(last()).toEqual([0b111110, 0b110111]);
-  surface.draw(frame(surface, view));
+  const [ready, asked] = [boot.map.get_ready, boot.map.work_sides].map((f) => f.mock.invocationCallOrder.at(-1)!);
+  expect(asked).toBeGreaterThan(ready!);
+  const times = boot.map.work_sides.mock.calls.length;
+  show();
   expect(boot.map.update_borders).toHaveBeenCalledTimes(2);
+  expect(boot.map.work_sides).toHaveBeenCalledTimes(times);
   surface.dispose();
 });
 

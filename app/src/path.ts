@@ -706,6 +706,13 @@ export function pathTurns(path: Hex[], cost: CostFn, maxMoves: number, movesLeft
   return out;
 }
 
+// A charge needs a free landing before the target. It cannot attack from a friend's tile.
+export function blockedAttackCrossing(view: PlayerView, path: Hex[], mover: UnitView, crossable: (h: Hex) => boolean): boolean {
+  const target = path.at(-1)!;
+  return crossingFaults(path, viewCost(view, mover, target), (h) => hexEq(h, target), crossable,
+    mover.max_moves, mover.pos, viewRoads(view), roadMoves(view), viewCoast(view, mover.owner)).length > 0;
+}
+
 /** `pathTurns` for a unit planning the coming turn from `from`: full moves, plus the road/Coast start-of-turn bonus. */
 export function planTurns(view: PlayerView, path: Hex[], from: Hex, maxMoves: number, crossable?: (h: Hex) => boolean, mover?: Mover): PathStep[] {
   const roads = viewRoads(view);

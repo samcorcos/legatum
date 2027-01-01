@@ -20,6 +20,7 @@ import { FocusPicker, ReplacementChoice } from './ProvinceControls';
 import { cityGroups, cityRows, DEFAULT_CITY_SORT, nextSort, replacementRows, sortRows, type CityRow, type CitySort, type CitySortKey } from '../citiesOverview';
 import { growThenText } from '../cityProgress';
 import { tombCities, tombCityNote, tombOnAfterOrders } from '../goalCities';
+import { missionsLaid } from '../missions/model';
 import './citiesOverview.css';
 import { empireSwitchOn } from '../empireUnlock';
 import { useEmpire } from '../map/empire';
@@ -127,7 +128,7 @@ export function CitiesOverview() {
   const faction = view.players.find((p) => p.id === view.me)?.faction;
   const visibleColumns = noGold ? COLUMNS.filter((c) => c.key !== 'gold') : COLUMNS;
   const tomb = tombOnAfterOrders(view, orders ?? []);
-  const tombNow = view.actions?.tomb;
+  const tombNow = missionsLaid(view, orders ?? []).actions?.tomb;
   const idle = tomb ? 0 : rows.filter((r) => r.idle).length;
   const sortBy = (key: CitySortKey) => { const next = nextSort(effectiveSort, key); setSort(next); saveSort(next); };
   const go = (row: CityRow) => {

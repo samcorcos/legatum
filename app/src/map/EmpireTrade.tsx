@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { isNoGoldPlayer } from '../data';
 import { FOOD_DEAL_TURNS, freeGpt, GPT_DEAL_TURNS, MAX_DEAL_FOOD, MAX_DEAL_RESOURCE, ROAD_REQUIRED, withDealTerms } from '../deals';
-import { queueDiplomacy, sameDiplomaticAction, withoutOrdersTo } from '../diplomacy';
+import { incomingOffers, queueDiplomacy, sameDiplomaticAction, withoutOrdersTo } from '../diplomacy';
 import { empireTitle } from '../empires';
 import { goldNextTurn, materialRow, uncounted } from '../empireOverview';
 import { freeNow, hasMarket, isHandOrder, marketPrice, MOST_A_TURN, offered, sellAbove, withoutHandOrder } from '../market';
@@ -139,7 +139,9 @@ const watched = (terms: string) => terms.replace('You give', 'Gives').replace(',
 
 /** What is certain, and apart from it what still needs an answer. */
 function ThisTurn({ view, orders, errors, readOnly }: Turn) {
-  const sure = sureTrades(view, orders, errors), waiting = waitingTrades(view, orders, errors), imposed = imposedPeace(view, orders, errors);
+  // A refused answer to an offer has its reason and its Cancel beside that offer, above.
+  const above = new Set(readOnly ? [] : incomingOffers(view).filter((p) => p.kind === 'Trade').flatMap((p) => [`accept-${p.id}`, `to-${p.from}`])), here = (t: { key: string; refused?: string }) => !t.refused || !above.has(t.key);
+  const sure = sureTrades(view, orders, errors).filter(here), waiting = waitingTrades(view, orders, errors).filter(here), imposed = imposedPeace(view, orders, errors).filter(here);
   const offer = (t: WaitingTrade) => {
     const withdraw = t.proposal === undefined ? undefined : view.diplomacy.actions.find((a) => a.order.type === 'WithdrawProposal' && a.order.proposal === t.proposal)?.order;
     const queued = withdraw && heldOrder(orders, errors, (o) => sameDiplomaticAction(o, withdraw)), leaving = !!queued, them = withThe(empireTitle(view, t.team)), why = t.refused ?? queued?.refused;
@@ -161,10 +163,10 @@ function ThisTurn({ view, orders, errors, readOnly }: Turn) {
           : t.kind && <button type="button" className="link" aria-label={`Change the standing sale of ${t.kind}`} onClick={() => useGame.getState().set({ marketDraft: { kind: t.kind!, side: 'sell' } })}>Change</button>)}
       </li>)}</ul></section>}
     {imposed.length > 0 && <section aria-label={readOnly ? 'Peace imposed' : 'Peace you impose'} data-testid="imposed-peace"><h3>{readOnly ? 'Peace imposed' : 'Peace you impose'}</h3>
-      <p className="ed-hint">It can’t be refused. Not counted in next turn’s figures.</p>
+      {imposed.some((t) => !t.refused) && <p className="ed-hint">It can’t be refused. Not counted in next turn’s figures.</p>}
       <ul className="ed-list">{imposed.map(offer)}</ul></section>}
     {waiting.length > 0 && <section aria-label={readOnly ? 'Offers made' : 'Offers you made'} data-testid="waiting-trades"><h3>{readOnly ? 'Offers made' : 'Offers you made'}</h3>
-      <p className="ed-hint">Not counted in next turn’s figures.</p>
+      {waiting.some((t) => !t.refused) && <p className="ed-hint">Not counted in next turn’s figures.</p>}
       <ul className="ed-list">{waiting.map(offer)}</ul></section>}
   </>;
 }
@@ -343,6 +345,7 @@ function Empires({ shown, lump, warned, ...deal }: Deal & { lump: ResourceTradeR
         {refused && <small className="bad" role="alert">{r.status !== 'queued' && `${orderTitle(mine!, view)}: `}{refused}</small>}</span>
       <span className="ed-acts">
         <Acts deal={deal} row={r} />
+        {refused && r.status !== 'queued' && <button type="button" className="link" aria-label={`Cancel: ${orderTitle(mine!, view)}`} onClick={() => act(r.team, (os) => os.filter((o) => o !== mine))}>Cancel</button>}
         {road && <button type="button" className="link" aria-label={`Show ${withThe(name)} on the map`} onClick={() => useGame.getState().jumpTo(road, true)}>Show on map</button>}
       </span>
     </li>;

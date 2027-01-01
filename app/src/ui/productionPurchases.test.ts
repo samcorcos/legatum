@@ -13,6 +13,7 @@ import { coreFixture } from '../test/coreFixture';
 import { FakeSocket } from '../test/fakeSocket';
 import type { BuildingKind, CityView, Hex, Order, OrderError, PlayerView, ProductionItem, SupplyKind, UnitKind } from '../types';
 import { cancelSelected, upgradeSelected } from '../commands';
+import { setUnitOrder } from '../orders';
 import { useGame } from '../store';
 import { WasmClient } from '../wasmClient';
 import { SMALL_COST, freeStock, materialShortage } from '../stockpile';
@@ -653,6 +654,40 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
     expect(Number(/ready in (\d)/i.exec(wait)![1])).toBe(1 + real.findIndex((n) => n >= SMALL_COST));
   });
 
+  it('Siege taken off one unit pays for Siege on another, and only after it is off (#4798)', () => {
+    const { s, ids } = world({}, { units: [{ kind: 'Spearman', pos: fromOffset(4, 5) }, { kind: 'Spearman', pos: fromOffset(4, 3) }] });
+    s.units.find((u) => u.id === ids[0])!.siege = true;
+    const core = makeCore();
+    core.load(coreFixture(s));
+    const view = core.view(0), unit = view.units.find((u) => u.id === ids[1])!, remove: Order = { type: 'RemoveSiege', unit: ids[0]! }, equip = { type: 'UpgradeSiege' as const, unit: unit.id };
+    const why = (orders: Order[], index?: number) => { const left = pendingSpend(view, orders).available(equip, index); return siegeBlocker(unit, view, left.gold, left.stock); };
+    expect(why([])).toBe(unit.siege_offer!.blocker);
+    expect(why([])).toContain('needs 10 Iron: you have 0');
+    expect(why([remove])).toBeNull();
+    expect(why([remove, equip], 1)).toBeNull();
+    // Ordered too early it fails, and the card offers it again: a new order goes to the end of the list, after the Siege is off.
+    expect(why([equip, remove], 0)).toBeNull();
+    expect(setUnitOrder([equip, remove], equip)).toEqual([remove, equip]);
+    // A refusal that isn't about a material stands.
+    const away = { ...unit, siege_offer: { ...unit.siege_offer!, blocker: 'Siege is equipped only in your own territory' } };
+    expect(siegeBlocker(away, view, 0, pendingSpend(view, [remove]).available(equip).stock)).toBe(away.siege_offer.blocker);
+    expect(core.validate(0, [remove, equip])).toEqual([]);
+    expect(core.validate(0, [equip, remove]).map((e) => e.index)).toEqual([0]);
+    core.endTurn({ 0: [remove, equip] });
+    expect(ids.map((id) => !!core.view(0).units.find((u) => u.id === id)!.siege)).toEqual([false, true]);
+  });
+
+  it('the newer unit an upgrade stops short of is told with what this turn’s orders leave (#4798)', () => {
+    const { s, ids } = world({ Microchips: 20, Machines: 30, Oil: 20 }, { industry: true, units: [{ kind: 'Cavalry', pos: fromOffset(4, 5) }] });
+    const core = makeCore();
+    core.load(coreFixture(s));
+    const view = core.view(0), unit = view.units.find((u) => u.id === ids[0])!, sale: Order = { type: 'MarketSell', kind: 'Microchips', amount: 20 };
+    const held = (orders: Order[]) => { const left = pendingSpend(view, orders).available({ type: 'UpgradeUnit', unit: unit.id }); return upgradeCheck(unit, view, left.gold, left.stock)!.heldBack; };
+    expect(held([])).toMatchObject({ to: 'AutonomousArmour', reason: unit.upgrade_held_back!.reason });
+    expect(held([])!.reason).toContain('Needs 30 Microchips: you have 20');
+    expect(held([sale])).toMatchObject({ to: 'AutonomousArmour', reason: expect.stringContaining('Needs 30 Microchips: you have 0 left after your queued orders.') });
+  });
+
   it('over many mixes of orders, offers an upgrade or Siege exactly when the engine carries it out and no promise breaks (#4798)', () => {
     let seed = Number(process.env.SEED ?? 4798);
     const roll = (n: number) => { seed = (Math.imul(seed, 1103515245) + 12345) >>> 0; return (seed >>> 8) % n; };
@@ -708,7 +743,7 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
       const unit = view.units.find((u) => u.id === ids[0])!;
       for (const order of [{ type: 'UpgradeUnit', unit: unit.id }, { type: 'UpgradeSiege', unit: unit.id }] as const) {
         const left = pendingSpend(view, orders).available(order), check = upgradeCheck(unit, view, left.gold, left.stock);
-        if (order.type === 'UpgradeSiege' ? !unit.siege_offer || unit.siege_offer.blocker : !check) continue;
+        if (order.type === 'UpgradeSiege' ? !unit.siege_offer : !check) continue;
         const blocker = order.type === 'UpgradeUnit' ? check!.blocker : siegeBlocker(unit, view, left.gold, left.stock);
         const list = [...orders, order], valid = !core.validate(0, list).length, t = play(list);
         const fine = valid && !t.reasons.length && t.paid === plain.paid && covered(t);

@@ -35,7 +35,8 @@ import { isIndustryMode } from '../industry';
 import { thousands } from '../score';
 import { canImpose, imposeButtons, isOccupied, settlementFront } from '../limitedWars';
 import { foodEaten } from '../provinces';
-import { allDone, cityOf, deedsLeft, demandWords, missionAt, missionSummary, orList, pursuingGift, savingFor, savingWarning, targetWords, wonderToChoose } from '../missions/model';
+import { goalRow } from '../goalActionModel';
+import { allDone, cityOf, deedToStart, deedsLeft, demandWords, landmarkOrdered, missionAt, missionSummary, orList, pursuingGift, savingFor, savingWarning, targetWords, wonderToChoose, type MissionNode } from '../missions/model';
 
 /** A build a tip may name: one short of a material, or a unit with no room, can't start or be bought now. */
 const canStart = (o: ProductionOption) => !o.resource_blocker && !o.no_room;
@@ -45,7 +46,7 @@ const canStart = (o: ProductionOption) => !o.resource_blocker && !o.no_room;
  * Turns before a tip of the same kind may show again (and only if its situation still holds). Each repeat of a kind
  * doubles its wait, so advice the player chose not to follow fades instead of nagging.
  */
-export const TIP_COOLDOWN = { mission: 25, missionWonder: 10, missionRest: 25, army: 25, war: 30, airDefense: 25, heal: 15, food: 20, resource: 20, gold: 20, buy: 20, upgrade: 20, offer: 1, garrison: 25, defender: 20, siege: 25, peace: 25, ally: 25, aid: 20, support: 0 } as const;
+export const TIP_COOLDOWN = { mission: 25, missionWonder: 10, missionDeed: 10, missionRest: 25, army: 25, war: 30, airDefense: 25, heal: 15, food: 20, resource: 20, gold: 20, buy: 20, upgrade: 20, offer: 1, garrison: 25, defender: 20, siege: 25, peace: 25, ally: 25, aid: 20, support: 0 } as const;
 /** Turns between any two different tips, so advice never piles up. (An enemy army at a city is This Turn's alarm, not a tip.) */
 export const TIP_GAP = 4;
 /** Turn last shown, per tip key; `#<kind>` counts how often that kind has shown this game. */
@@ -731,11 +732,35 @@ export function missionWonderTip(v: PlayerView, touch: boolean, selection: { kin
       { instruction: 'Choose a world wonder to build.', target: { kind: 'control', name: 'wonders' } }) };
 }
 
+/** The same for a great deed, which no city starts by itself: its landmark, in the city the mission's card opens, or its own action beside the map. */
+function missionDeedTip(v: PlayerView, touch: boolean, selection: { kind: string; id: number } | null, orders: readonly Order[]): Tip | null {
+  if (v.finished) return null;
+  const node = missionSummary(v, orders).active.find((n) => n.text.great_deed !== undefined && !n.view?.deeds?.[n.text.great_deed]?.done);
+  if (!node) return null;
+  const tip = (act: string): Omit<Tip, 'steps'> => ({ key: `missionDeed:${node.chapter}-${node.route}`, kind: 'missionDeed', title: `${act} for “${node.text.name}”`, why: 'This mission needs it, and only you can start it.' });
+  const build = deedToStart(v, node, orders);
+  if (build) {
+    const name = `the ${itemName(build.item, v.players.find((p) => p.id === v.me)?.faction)}`;
+    return { ...tip(`Start ${name}`), ...cityBuildSteps(selection, build.city, openCityStep(v, touch, selection, build.city), { instruction: `Choose ${name}.`, target: { kind: 'control', name: 'landmark' } }) };
+  }
+  // The action's button is off the screen while a city is open.
+  const row = selection?.kind === 'city' ? null : goalRow(v, orders);
+  if (row?.type !== 'action' || row.ordered || row.why || row.dialog === 'TombPause') return null;
+  return { ...tip(row.label), steps: [{ instruction: `${click(touch)} ${row.label}.`, target: { kind: 'control', name: 'greatDeed' } }] };
+}
+
+/** The mission still has work of its own to start or under way, so its city is not at rest: a landmark, or the great deed's action. */
+function deedWorks(v: PlayerView, node: MissionNode, orders: readonly Order[]): boolean {
+  if (node.text.great_deed === undefined || node.view?.deeds?.[node.text.great_deed]?.done) return false;
+  const row = goalRow(v, orders);
+  return !!landmarkOrdered(v, orders) || !!deedToStart(v, node, orders) || (row?.type === 'action' && (!row.why || row.dialog === 'TombPause'));
+}
+
 /** Its city has done what it can: what is left of a mission is said once in a while, with the way to its card, where it is moved or stopped. */
 function missionRestTip(v: PlayerView, touch: boolean, orders: readonly Order[], selection: { kind: string } | null): Tip | null {
   // The missions it points at are off the screen while a city is open.
   if (v.finished || selection?.kind === 'city') return null;
-  const node = missionSummary(v, orders).active.find((n) => n.view?.deeds?.length && !allDone(n.view.deeds) && !n.view.next && !n.order && wonderToChoose(v, n, orders) !== 'now');
+  const node = missionSummary(v, orders).active.find((n) => n.view?.deeds?.length && !allDone(n.view.deeds) && !n.view.next && !n.order && wonderToChoose(v, n, orders) !== 'now' && !deedWorks(v, n, orders));
   const left = node && deedsLeft(node, true), city = node && cityOf(v, node.view);
   if (!left || !city) return null;
   // A city already taken comes first: its Peace or its hold is the next thing to do.
@@ -895,7 +920,7 @@ export function strategyTip(view: PlayerView, saved: TipLog, touch = false, sele
   if (support) return support;
   // An early War declared on you is shown the turn it arrives, past the rationing: it comes once per declaration.
   const early = earlyWarTip(view, touch, selection, events, plan);
-  const tips = [missionTip(view, touch, orders, selection), missionWonderTip(view, touch, selection, orders), garrisonTip(view, locks, orders), armyTip(view), warTip(view, touch, selection, events, plan), airDefenseTip(view, touch, selection, orders, events), defenderTip(view, touch, selection, orders, plan), healTip(view, touch, selection, orders), siegeTip(view, touch, selection, orders), foodTip(view, touch, selection, orders), resourceTip(view, touch, selection, orders, placingTile), missionRestTip(view, touch, orders, selection), upgradeTip(view, touch, selection, orders, plan), peaceTip(view, touch, orders, plan, dealPrice), allyTip(view, touch, orders, plan, dealPrice), aidTip(view, touch, orders, plan), buyTip(view, touch, selection, orders), goldTip(view, touch, selection, orders, plan)].filter((t): t is Tip => !!t);
+  const tips = [missionTip(view, touch, orders, selection), missionWonderTip(view, touch, selection, orders), missionDeedTip(view, touch, selection, orders), garrisonTip(view, locks, orders), armyTip(view), warTip(view, touch, selection, events, plan), airDefenseTip(view, touch, selection, orders, events), defenderTip(view, touch, selection, orders, plan), healTip(view, touch, selection, orders), siegeTip(view, touch, selection, orders), foodTip(view, touch, selection, orders), resourceTip(view, touch, selection, orders, placingTile), missionRestTip(view, touch, orders, selection), upgradeTip(view, touch, selection, orders, plan), peaceTip(view, touch, orders, plan, dealPrice), allyTip(view, touch, orders, plan, dealPrice), aidTip(view, touch, orders, plan), buyTip(view, touch, selection, orders), goldTip(view, touch, selection, orders, plan)].filter((t): t is Tip => !!t);
   const tip = early
     ?? tips.find((t) => tipRationState(log, t.key, t.kind, view.turn).status === 'active-this-turn')
     ?? tips.find((t) => tipRationState(log, t.key, t.kind, view.turn).status === 'ready');

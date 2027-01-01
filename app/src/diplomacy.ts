@@ -370,7 +370,7 @@ export function warQueuedNow(v: PlayerView, orders: readonly Order[], team: Team
     && orders.some((o) => o.type === 'DeclareWar' && o.against === team);
 }
 
-/** War on `team` is queued but starts only next turn (a declaration on an ally): no attack on them this turn. */
+/** War on `team` is queued but starts only next turn (a declaration on an ally): no attack on them this turn. `orders`: the accepted ones, since leaving an Alliance early costs Gold you may lack. */
 export function warQueuedLater(v: PlayerView, orders: readonly Order[], team: TeamId): boolean {
   return orders.some((o) => o.type === 'DeclareWar' && o.against === team) && !warQueuedNow(v, orders, team);
 }

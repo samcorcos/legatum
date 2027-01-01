@@ -622,8 +622,10 @@ it('counts a market trade, a signed Peace, an open offer and an upgrade once eac
     }
     const m = materialRow(view(), all, [], 'Oil');
     expect([m.trades, m.later]).toEqual([bought - sold, bought]);
+    const gold = goldNextTurn(view(), all, []).total;
     client.endTurn({ 0: all, 1: [], 2: [] });
     expect(freeStock(oil(client.view(0).stockpiles!))).toBe(m.next);
+    expect(client.view(0).economy.gold).toBe(gold);
     expect(m.next).toBe(60 - 4 - 4 - sold + bought - takes);
     // And over the next turns: what the top bar's stock, and the card's without the upgrade, say will be free then.
     const bar = oil(pendingSpend(view(), all).forecast()), card = oil(pendingSpend(view(), [...list]).available(upgrade).stock);
@@ -632,6 +634,23 @@ it('counts a market trade, a signed Peace, an open offer and an upgrade once eac
     // The older offer is kept back from what is free, but it has not gone: the stock to come still has it.
     expect(ahead([...list]).map((n, i) => n - gives - card.coming[i]!)).toEqual(Array(4).fill(freeStock(card)));
   }
+});
+
+it('frees what an open offer kept on the turn after its last one to be answered', () => {
+  sent([{ type: 'ProposeTreaty', to: 1, kind: 'Trade', gold: -60, resources: [{ resource: 'Oil', amount: 5 }] }]);
+  const last = view().diplomacy.proposals[0]!.respond_by, stock = () => freeStock(view().stockpiles!.find((s) => s.kind === 'Oil')!);
+  expect(last).toBeGreaterThan(view().turn);
+  const kept: number[] = [];
+  while (view().turn <= last + 1) {
+    kept.push(stock() - freeNow(view(), [], [], 'Oil'));
+    expect(view().diplomacy.proposals).toHaveLength(view().turn <= last ? 1 : 0);
+    const next = materialRow(view(), [], [], 'Oil').next;
+    client.endTurn({ 0: [], 1: [], 2: [] });
+    act(() => useGame.setState({ views: [client.view(0)], orders: [[]] }));
+    // The offer running out moves no stock.
+    expect(stock()).toBe(next);
+  }
+  expect(kept).toEqual([...Array(kept.length - 1).fill(5), 0]);
 });
 
 it('says the same number is free in Trade, the top bar, the Overview and the World market, and it adds up', () => {
@@ -831,7 +850,7 @@ it('keeps an offer waiting, and its answer to cancel, when accepting it is refus
   });
   act(() => useGame.setState({ orders: [[{ type: 'RespondToProposal', proposal: 901, accept: true }]], errors: [[{ index: 0, message: 'You have no Coal to give.' }]] }));
   const line = at('diplomacy-queued')!;
-  expect(text(line)).toMatch(/Accept .*not possible\. Cancel$/);
+  expect(text(line)).toBe(' Accept Trade: not possible. You have no Coal to give. Cancel');
   expect(line.querySelector('.diplomacy-queued-check')).toBeNull();
   expect(line.classList.contains('bad')).toBe(true);
   click(button(/^Cancel$/, line));
@@ -843,15 +862,16 @@ it('keeps an offer waiting, and its answer to cancel, when accepting it is refus
 
 it('names the order a refusal is about, and keeps it off the page of another empire', () => {
   open(EmpireDiplomacy);
-  const why = 'An offer can carry at most 999 Gold.', war: Order = { type: 'DeclareWar', against: 2 };
+  const why = 'An offer can carry at most 999 Gold.', war = view().diplomacy.actions.find((a) => a.order.type === 'DeclareWar' && a.order.against === 2)!.order;
   act(() => useGame.setState({ orders: [[{ type: 'ProposeTreaty', to: 2, kind: 'Trade', gold: 1_000 }, war]], errors: [[{ index: 0, message: why }, { index: 1, message: 'Not now.' }]] }));
   const red = () => [...host.querySelectorAll('.order-error')].map((e) => text(e));
-  expect(red()).toEqual([`Offer Trade to Sparta: ${why}`, 'Declare War on Sparta: Not now.']);
+  expect(red()).toEqual([`Offer Trade to Sparta: ${why} Cancel`, 'Declare War on Sparta: Not now. Cancel']);
   act(() => useGame.setState({ diplomacyTeam: 1 }));
   expect(red()).toEqual([]);
-  // On its own page the reasons need no name.
+  // On its own page the reason needs no name, and the War says its own beside its Cancel.
   act(() => useGame.setState({ diplomacyTeam: 2 }));
-  expect(red()).toEqual([why, 'Not now.']);
+  expect(red()).toEqual([`${why} Cancel`]);
+  expect(text(at('diplomacy-queued')).trim()).toBe('Declare War: not possible. Not now. Cancel');
 });
 
 it('lets a Peace carry the Food the engine takes, beside Food for another empire', () => {

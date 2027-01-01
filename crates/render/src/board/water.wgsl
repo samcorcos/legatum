@@ -1,8 +1,5 @@
-// The board's seas and shores, after ground.wgsl. What stays the same is painted with the ground (`beached`, `sea_at`). The
-// surf is worked out in every frame (`surf_at`), from the stored shores alone: a place in a known hex reads no more than
-// one texel past it.
-
-// How long a wave is from one crest to the next, in map units.
+// The board's seas and shores. The ground pages hold the beach, sea bed and broken foam.
+// On sand the surf runs up and back at the same pace as the boats.
 const WAVES = 7.5;
 // How often one comes in, each second.
 const OFTEN = .105;
@@ -10,33 +7,38 @@ const OFTEN = .105;
 fn pigment(r: f32, g: f32, b: f32) -> vec3f { return pow(vec3(r,g,b)/255.,vec3(2.2)); }
 // The way the shore runs at a place, turned to the side the wind blows to. The shore's own texels reach two units on, into
 // land the seat may not know, so it looks no further than this.
-fn along_shore(p: vec2f) -> vec2f {
-    let away = vec2(shore_at(p+vec2(1.,0.)).inland,shore_at(p+vec2(0.,1.)).inland)
-        -vec2(shore_at(p-vec2(1.,0.)).inland,shore_at(p-vec2(0.,1.)).inland);
+struct Coast { along: vec2f, point: f32 }
+fn coast_at(p: vec2f, inland: f32) -> Coast {
+    let a = vec2(shore_at(p+vec2(1.,0.)).inland,shore_at(p+vec2(0.,1.)).inland);
+    let b = vec2(shore_at(p-vec2(1.,0.)).inland,shore_at(p-vec2(0.,1.)).inland);
+    let away = a-b;
     let way = vec2(-away.y,away.x)/max(length(away),.14);
-    return way*select(-1.,1.,dot(way,vec2(.966,-.259)) >= 0.);
+    // On a point the ground to either side falls seaward. In a bay it rises.
+    let bend = 4.*inland-dot(a+b,vec2(1.));
+    return Coast(way*select(-1.,1.,dot(way,vec2(.966,-.259)) >= 0.),smoothstep(-.16,.16,bend));
 }
 // The beach: dry sand out of the grass, wide in one bay and narrow in the next, then wet sand down to the water. Hills and
-// mountains meet the sea in dark shingle and boulders.
-fn beached(ground: vec3f, p: vec2f, here: Shore, clear: f32, scale: f32) -> vec3f {
-    if here.inland > 13. || clear <= 0. { return ground; }
+// mountains meet the sea in dark shingle and low cliffs.
+fn beached(ground: vec3f, p: vec2f, here: Shore, clear: f32, ice: f32, scale: f32) -> vec3f {
+    if here.inland >= 15.75 || clear <= 0. { return ground; }
     let land = grounds_at(p,scale);
-    // Low land has rocky stretches too. The sand narrows into them slowly, or it would end as if cut off.
-    let rocky = smoothstep(.08,.34,grain(p.yx+vec2(3.,151.),.011,scale)+.08*grain(p,.06,scale))*(1.-land.biome.z);
-    let high = smoothstep(.3,.6,land.hills+land.peaks);
-    let crag = max(high,rocky);
+    let coast = coast_at(p,here.inland);
+    let crag = smoothstep(.16,.64,land.hills+land.peaks);
     let mid = grain(p,.21,scale);
     let fine = grain(p,.8,scale);
-    let stroke = brushed_on(p,normalize(along_shore(p)+vec2(.02,0.)),vec2(5.,.7),.16,67u,scale);
+    let stroke = brushed_on(p,normalize(coast.along+vec2(.02,0.)),vec2(5.,.7),.16,67u,scale);
     // Broad sand lies in some bays, and elsewhere the grass comes almost to the water.
-    let wide = mix(max(5.6+19.*grain(p+vec2(40.,9.),.013,scale),1.5),1.6,crag);
+    // Use the same reach as Land::off_sand, independent of nearby farms.
+    let rocky = smoothstep(.08,.34,grain(p.yx+vec2(3.,151.),.011,scale)+.08*grain(p,.06,scale))*(1.-land.biome.z);
+    let reach = max(5.6+19.*grain(p+vec2(40.,9.),.013,scale),1.5);
+    let beach = mix(reach,1.6,rocky);
+    let wide = mix(mix(beach,3.8+3.*mid,crag),2.+3.5*ice+2.*mid,ice);
     let far = here.inland+2.2*mid+1.1*fine+.7*stroke.shade*stroke.cover;
-    // As far as the wash runs up (`surf_at`), low land is sand or shingle, or waves would break over grass and fields. One texel
-    // more, for a page mixes neighbours.
-    let washed_ = (1.-smoothstep(3.6,4.7,here.inland-.9*max(mid,0.)-1./scale))*(1.-high);
-    let cover = max(1.-smoothstep(wide-1.,wide+.8,far),washed_)*clear;
+    // Leave sand under the whole wash and one extra page texel for filtering.
+    let washed_ = (1.-smoothstep(3.6,4.7,here.inland-.9*max(mid,0.)-1./scale))*(1.-max(crag,ice));
+    let cover = max(washed_,1.-smoothstep(wide-1.,wide+1.,far))*clear*(1.-smoothstep(14.,15.75,here.inland));
     let b = land.biome;
-    var sand = pigment(208.,194.,152.)*b.x+pigment(204.,193.,154.)*b.y+pigment(222.,203.,158.)*b.z+pigment(172.,172.,162.)*b.w;
+    var sand = pigment(208.,194.,152.)*b.x+pigment(204.,193.,154.)*b.y+pigment(222.,203.,158.)*b.z+pigment(200.,216.,220.)*b.w;
     sand *= 1.+.22*grain(p,.09,scale)+.14*fine+.13*stroke.shade*stroke.cover+.1*stroke.light;
     sand = mix(sand,pigment(128.,121.,108.)*(1.+.5*mid+.4*fine),crag);
     let stone = stones(p*.42,scale/.42);
@@ -46,40 +48,118 @@ fn beached(ground: vec3f, p: vec2f, here: Shore, clear: f32, scale: f32) -> vec3
     sand *= 1.-.3*weed;
     let wet = 1.-smoothstep(1.,2.1,here.inland+.8*mid);
     sand *= mix(vec3(1.),vec3(.52,.55,.58),wet);
+    if ice > 0. {
+        // A pale cap over a chipped blue-grey face. Short fissures run in from the lip.
+        let slab = grain(p+vec2(51.,7.),.094,scale);
+        let rim = here.inland+1.4*mid+.55*fine;
+        let face = 1.-smoothstep(.15,1.1,rim-1.6*slab);
+        let split = (1.-smoothstep(.01,.033+.018/scale,abs(slab+.16*mid)))
+            *smoothstep(-.04,.21,mid)*(1.-smoothstep(1.6,4.6,rim));
+        let frost = mix(pigment(249.,252.,255.),pigment(196.,216.,225.),max(face,.86*split));
+        sand = mix(sand,frost*(1.+.22*mid+.11*fine+.14*slab),ice);
+    }
     // The grass thins and pales before the sand begins.
-    let edge = (1.-smoothstep(wide,wide+3.,far))*clear;
+    let edge = (1.-smoothstep(wide,wide+2.,far))*clear*(1.-ice)*(1.-smoothstep(14.,15.75,here.inland));
     return mix(mix(ground,ground*vec3(1.12,1.06,.86),.6*edge),sand,cover);
 }
-// The sea: sand that shows through at the edge, clear green water over it, the shelf, then the deep.
-fn sea_at(p: vec2f, here: Shore, scale: f32) -> vec3f {
+// On a long spit the bent biome lookup can miss the land entirely and
+// default to plains. Use the same unbent bank for the ice and the shallows.
+// Three rows cover the two banks of a bay even beside a water hex centre.
+fn frozen_bank(p: vec2f) -> f32 {
+    let row = i32(round(p.y/DOWN));
+    var cold = 0.;
+    var warm = 0.;
+    for (var r = row-1; r <= row+1; r++) {
+        let col = i32(round(p.x/ACROSS-.5*f32(r&1)));
+        for (var c = col-1; c <= col+1; c++) {
+            let t = vec2(c,r);
+            let h = hex_at(t);
+            if (h.x&3u) == 0u || (h.y&255u) > 3u { continue; }
+            let weight = max(80.-distance(p,middle(t)),0.);
+            if (h.y&255u) == 3u { cold = max(cold,weight); }
+            else { warm = max(warm,weight); }
+        }
+    }
+    return smoothstep(-6.,6.,cold-warm)*smoothstep(0.,5.,cold);
+}
+struct Bank { crag: f32, ice: f32, sand: f32 }
+fn bank_at(p: vec2f) -> Bank {
+    // A ground's share on land is relative to the other grounds. At sea
+    // the last sliver can therefore count as a whole hill, then disappear.
+    // Fade each known neighbour to zero before it leaves the four samples.
+    var crag = 0.;
+    var ice = 0.;
+    var sand = 0.;
+    let row = i32(floor(p.y/DOWN));
+    for (var r = row; r <= row+1; r++) {
+        let col = i32(floor(p.x/ACROSS-.5*f32(r&1)));
+        for (var c = col; c <= col+1; c++) {
+            let t = vec2(c,r);
+            let hex = hex_at(t);
+            if (hex.x&3u) == 0u || (hex.y&255u) > 3u { continue; }
+            let weight = 1.-smoothstep(31.,53.,distance(p,middle(t)));
+            let high = (hex.z&3u) == HILLS || (hex.z&3u) == PEAKS;
+            let cold = (hex.y&255u) == 3u;
+            if high { crag = max(crag,weight); }
+            if cold { ice = max(ice,weight); }
+            if !high && !cold { sand = max(sand,weight); }
+        }
+    }
+    return Bank(crag,ice,sand);
+}
+// The sea bed and the broken foam at the foot of a cliff.
+fn sea_at(p: vec2f, here: Shore, frost: f32, scale: f32) -> vec3f {
     let large = grain(p,.065,scale);
     let mid = grain(p.yx+vec2(13.,9.),.26,scale);
     let far = grain(p+vec2(17.,53.),.011,scale);
     let broad = grain(p.yx+vec2(5.,91.),.027,scale);
-    let land = grounds_at(p,scale);
-    let crag = smoothstep(.3,.6,land.hills+land.peaks);
+    var bank: Bank;
+    if here.inland > -15.9 { bank = bank_at(p); }
+    let ice = max(frost,bank.ice);
+    let crag = bank.crag;
+    let coast = coast_at(p,here.inland);
     // The swell runs one way over the open sea and turns in along the shore.
     let wind = vec2(.966,-.259);
-    let way = normalize(wind+vec2(.259,.966)*1.3*broad+1.8*along_shore(p)*smoothstep(-15.,-6.,here.inland));
+    let way = normalize(wind+vec2(.259,.966)*1.3*broad+1.8*coast.along*smoothstep(-15.,-6.,here.inland));
     let long = brushed_on(p*.3,way,vec2(5.8,.8),.12,53u,scale/.3);
     let short = brushed_on(p*.8,way,vec2(4.6,.62),.2,59u,scale/.8);
     let out = -here.inland+2.4*large+1.1*mid+.5*short.shade;
     let shelf = smoothstep(.10,.80,here.shallow+.12*far+.10*broad+.04*long.shade);
     // Over the shelf the bottom falls away from the shore, so a pond of one hex is dark in the middle too.
-    let floor = mix(pigment(134.,174.,169.),pigment(118.,159.,161.),smoothstep(6.,15.5,out));
+    let floor = mix(pigment(147.,189.,178.),pigment(126.,168.,168.),smoothstep(3.,15.5,out-11.*broad));
     // The deep is one cold blue. It only pales a little here and there: patches of it would look like the shadows of clouds.
     let open_ = pigment(79.,112.,131.)*(1.+.16*far+.12*broad);
     var water = mix(open_,floor,shelf);
     // Weed and rock on the bottom, seen through the shallows.
     let q = vec2(.8*p.x-.6*p.y,.6*p.x+.8*p.y)+26.*vec2(grain(p,.037,scale),grain(p.yx+vec2(43.,7.),.041,scale));
-    let weed = smoothstep(.02,.3,grain(q+vec2(71.,23.),.05,scale)+.35*mid+.25*large);
-    water = mix(water,pigment(104.,146.,141.),.5*weed*shelf*smoothstep(4.,9.,out));
-    water = mix(water,pigment(156.,194.,179.),(1.-smoothstep(3.,12.,out))*mix(.9,.5,crag));
-    water = mix(water,pigment(188.,203.,172.),(1.-smoothstep(.2,4.4,out))*mix(.8,.15,crag));
+    let weed = smoothstep(.19,.42,grain(q+vec2(71.,23.),.09,scale)+.25*mid+.15*large);
+    water = mix(water,pigment(110.,151.,150.),.42*weed*shelf*smoothstep(3.,9.,out));
+    if here.inland > -15.9 {
+        let reach = smoothstep(-15.9,-11.,here.inland);
+        let edge = pigment(166.,199.,175.);
+        let pool = mix(edge,pigment(119.,172.,184.),ice);
+        let depth = out-14.*broad;
+        water = mix(water,pool,(1.-smoothstep(.2,11.,depth))*reach);
+        let melt = 1.-smoothstep(3.,15.8,out-2.*broad);
+        water = mix(water,pigment(89.,145.,166.),.69*ice*melt*reach);
+        // Sand under the water shows through in patches between deeper channels.
+        let bar = (1.-smoothstep(.4,2.9,abs(depth-8.)))*smoothstep(-.16,.14,large+.3*mid);
+        water = mix(water,pigment(172.,203.,175.),.5*bar*reach*(1.-ice));
+        let fine = grain(p,.68,scale);
+        let wash = -here.inland+1.8*mid+.95*fine;
+        // A breaker leaves gaps longer than the crest. Away from the rocks only
+        // exposed stretches get a second breaker.
+        let exposed = clamp(.45*coast.point+.55*crag+1.1*broad,0.,1.);
+        let gaps = smoothstep(.13,.33,large+.22*mid+.14*fine+.27*(exposed-.45));
+        let lip = 1.-smoothstep(.22,1.05+.35/scale,abs(wash-1.6-1.4*large));
+        let crest = 1.-smoothstep(.16,.88+.35/scale,abs(wash-5.3-5.*large-3.*broad));
+        let open = select(1.,smoothstep(1.,5.,from_river(here,half_river(here))),here.half_width > 0.);
+        let foam = max(lip,.74*crest*exposed)*gaps*open*crag;
+        water = mix(water,pigment(233.,242.,233.),.82*foam);
+    }
     water *= 1.+.16*broad+.10*min(long.cover,1.)*long.shade+.05*min(short.cover,1.)*short.shade+.3*(long.light+.5*short.light);
     return water;
 }
-// ---- in every frame
 // The surf at a place: how much foam lies there, how far the wash covers the sand, and the light on the swell that brings
 // it. Where `seconds` stands still each stretch of shore stays at its own moment, so a still map shows all of them.
 fn surf_at(p: vec2f, here: Shore, seconds: f32, zoom: f32) -> vec3f {

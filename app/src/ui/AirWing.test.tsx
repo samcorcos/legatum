@@ -130,7 +130,7 @@ describe.skipIf(!available)('the air wing of a city, on the Rust engine', () => 
     expect(orders[0]).toMatchObject({ type: 'AirStrike', plane: 900 });
     expect(client.validate(0, orders)).toEqual([]);
     // The pending order replaces the buttons and can be cancelled.
-    expect(container.textContent).toContain('Strikes the Byzantium Spearman');
+    expect(container.textContent).toContain('Strikes Byzantium’s Spearman');
     expect(card(900).textContent).toContain('Striking this turn');
     act(() => button(/Cancel order/).click());
     expect(useGame.getState().orders[0]).toEqual([]);

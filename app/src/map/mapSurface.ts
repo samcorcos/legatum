@@ -10,6 +10,7 @@ import { shutTiles } from './shutRoads';
 import { unitPoser } from './unitPoses';
 import type { MapQuality } from '../platform/mapDisplay';
 import type { RenderInput } from './render';
+import type { WorkSide } from './resourceIcons';
 import { TablePage, type PageHost } from './tablePage';
 import { Board, type TableRenderer } from './view';
 
@@ -40,6 +41,7 @@ interface WebMap extends TableRenderer, PageHost {
   landmarks(): Uint32Array;
   /** The tiles whose land work, camp or ruin stands solid. */
   works(): Uint32Array;
+  work_sides(): Float32Array;
   /** The tiles whose natural wonder has ground of its own. */
   wonders(): Uint32Array;
   update_roads(edges: Uint8Array): void;
@@ -661,7 +663,7 @@ export async function createMapSurface(
   let uploaded: RenderInput['view'] | undefined;
   let shores: { seat: string; tiles: RenderInput['view']['tiles']; bends: string; of: ShoreField } | undefined;
   let towns: ReadonlySet<number> = new Set();
-  let works: ReadonlySet<number> = new Set();
+  let works: ReadonlySet<number> = new Set(), workSides: ReadonlyMap<number, WorkSide> = new Map(), moved = false;
   let wonders: ReadonlySet<number> = new Set();
   let landmarks: ReadonlySet<number> = new Set();
   /** Whether the board has worked out the map it holds. A lot of new land takes it a few frames, and the last picture stays up meanwhile. */
@@ -744,8 +746,8 @@ export async function createMapSurface(
       const hold = input.moments?.hold.sig ?? '';
       if (fresh || hold !== claims) {
         const sides = borders(input), packet = String(sides);
-        // The marks page moves the line in this same frame.
-        if (sent.packets.get('update_borders') !== packet) { map.update_borders(sides); sent.packets.set('update_borders', packet); ready = false; }
+        // The marks page moves the line in this same frame. A mine or a quarry may turn to keep off it.
+        if (sent.packets.get('update_borders') !== packet) { map.update_borders(sides); sent.packets.set('update_borders', packet); ready = false; moved = true; }
         claims = hold;
       }
       const cast = poser.cast(input);
@@ -759,6 +761,7 @@ export async function createMapSurface(
         landmarks = new Set(map.landmarks());
         // A solid wonder has its hex to itself, also where the seat last saw a field.
         works = new Set([...map.works(), ...landmarks]);
+        moved = true;
         wonders = new Set(map.wonders());
       }
       layGrounds();
@@ -771,6 +774,8 @@ export async function createMapSurface(
         if (!ready || shown && performance.now() - began > APART_MS) return 'defer';
       }
       board.waiting = false;
+      // Only now have the works been set out.
+      if (moved) { const s = map.work_sides?.() ?? []; workSides = new Map(Array.from({ length: s.length / 4 }, (_, i) => [s[4 * i]!, { x: s[4 * i + 1]!, y: s[4 * i + 2]!, reach: s[4 * i + 3]! }])); moved = false; }
       const poses = poser.pose(input, performance.now()), { rows, places, dust, settling } = poses;
       const standing = new Set(map.pose_units(rows));
       input.flyers = poser.looks(poses, standing);
@@ -795,6 +800,7 @@ export async function createMapSurface(
       if (whole || !map.painting() && map.packs_wanted().every((name) => fails.has(name))) whole++;
       input.modeledCities = towns;
       input.modeledImprovements = works;
+      input.workSides = workSides;
       input.modeledLandmarks = landmarks;
       input.modeledUnits = places;
       input.dust = dust;

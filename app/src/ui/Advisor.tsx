@@ -30,7 +30,7 @@ import { isNormal, useStance } from '../map/stance';
 import type { Stance } from '../map/view';
 import { discoveriesUsed } from './advisorDiscovery';
 import { acceptedOrders, researchChosen } from '../orders';
-import { WONDER_LIST } from '../missions/model';
+import { LANDMARK_BUILD, WONDER_LIST } from '../missions/model';
 import { adviceQuestion, saysMore } from './ask/advice';
 import { openAsk, show, turnOf, useAsk, useCanAsk } from './ask/askState';
 import { askable, advisorSuggestion, eraEntryFromReport, isNewGameScope, itemsForTurn, practiceKind, useAdvisor, type AdvisorTarget, type PracticeKind } from './advisorModel';
@@ -128,6 +128,9 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
     case 'mission': return first(`[data-testid="side-mission-${target.value}"]`, PANEL_LEDGER, '[data-testid="sidebar-missions"]', TO_OVERVIEW);
     // The world wonders a city can build, for the player to choose among (MissionCard.tsx::chooseWonder shows the same place).
     case 'wonders': return first(...WONDER_LIST);
+    // The great deed's landmark, and its action beside the map (MissionCard.tsx::chooseLandmark, GoalActions.tsx).
+    case 'landmark': return first(LANDMARK_BUILD);
+    case 'greatDeed': return first('.goal-action .goal-action-btn:not(:disabled)');
     case 'egyptGrow': return first('.city-panel [data-testid="egypt-grow-instead"]', '.city-panel .production-choice[data-item="p:Grow"] button.prod');
     case 'ranged': return action(/^Ranged attack/i);
     case 'build':

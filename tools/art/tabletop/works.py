@@ -45,7 +45,7 @@ def boat(w, at, long, turn, rolls, heaves, drift=0., sail=False):
         w.boat(at, long, turn, sail)
 
 
-def farm(w, irrigated):
+def farm(w, irrigated, hay=True):
     if irrigated:
         w.house((-11.5, -21, 0), (6.6, 5, 3.5, 2.8), 'rubble', 'tile', -.5, chimney=True)
         with w.loose():
@@ -64,9 +64,12 @@ def farm(w, irrigated):
         for k in (-2.5, 2.5):
             w.beam((x + k, y - 1.2, -1), (x, y - 1.2, 5.1), .6)
     else:
-        w.house((-10, -21.5, 0), (6.4, 4.9, 3., 3.), 'board', 'thatch', -.4)
-        w.round((-1.5, -23, 0), [(-1, 2.), (1.1, 2.1), (2.8, 1.4), (4.2, .3)], 'straw')
-        w.round((3.4, -22.4, 0), [(-1, 1.5), (.8, 1.6), (2, 1.), (3., .2)], 'straw')
+        with w.larger((-7, -21.5)):
+            w.house((-7, -21.5, 0), (6.4, 4.9, 3., 3.), 'board', 'thatch', -.3)
+        if not hay:
+            return
+        with w.larger((3.4, -22.4)):
+            w.round((3.4, -22.4, 0), [(-1, 1.9), (1.1, 2.), (2.7, 1.3), (4., .3)], 'straw')
 
 
 def frame(w, at, foot, top, high, paint, girts, thick=.75, tint=.9):
@@ -190,15 +193,16 @@ def sweep(w, foot, tub):
 
 
 def well_farm(w, _):
-    """The same barn and hay, with a well in front of them. The bucket clears the stone rim on the way down."""
-    farm(w, False)
-    well = np.array([3., -15.6, 0.])
-    w.round(well, [(-1., 2.8), (.7, 2.8)], 'drystone', 12)
-    w.round(well, [(.7, 2.), (.8, 2.)], 'iron', 12, [.25, .48, .55])
-    for angle in np.arange(10) * np.pi / 5:
-        at = well + [2.4 * np.cos(angle), 2.4 * np.sin(angle), .6]
-        w.box(at, (1.1, 1.5, 1.4), 'ashlar', angle, 1.12)
-    sweep(w, np.array([-5.8, -15.6, 0.]), well)
+    """The same barn, with a well in the place of its hay. The bucket clears the stone rim on the way down."""
+    farm(w, False, hay=False)
+    well = np.array([2.5, -20.8, 0.])
+    with w.larger(well, 1.15):
+        w.round(well, [(-1., 2.8), (.7, 2.8)], 'drystone', 12)
+        w.round(well, [(.7, 2.), (.8, 2.)], 'iron', 12, [.25, .48, .55])
+        for angle in np.arange(10) * np.pi / 5:
+            at = well + [2.4 * np.cos(angle), 2.4 * np.sin(angle), .6]
+            w.box(at, (1.1, 1.5, 1.4), 'ashlar', angle, 1.12)
+        sweep(w, np.array([-3.6, -17., 0.]), well)
 
 
 def pan(w, at, turn, long, wide):
@@ -394,7 +398,8 @@ WORKS = {
     'fish-jetty': (jetty, False), 'fish-floats': (loose_nets, False),
     'camp': (camp, False), 'ruin': (ruins.ruin, False),
     **tomb.TOMBS,
-    'well-farm': (well_farm, False),
+    'well-farm': (well_farm, False), 'pasture-fence': (stock.fence, False), 'ranch-shed': (stock.shed, False),
+    **{f'cow-{kind}': (stock.cow, kind) for kind in stock.COWS},
 }
 
 # All of a land work or a fishing place is this much smaller than it is written above, so that its sheds are of a size with a
@@ -404,15 +409,15 @@ SITES = ('camp', 'ruin', *tomb.TOMBS)
 # How far north the middle of a close layout lies: as far from the road on either side as from the sides of the hex.
 CLOSE = 24.9
 STEP = 2.
-# These need no close layout: a farm's few buildings fit anywhere, and no road runs over water.
-ALONE = ('farm', 'well-farm', 'fishing-boats', 'aquaculture', 'fish-jetty', 'fish-floats')
+# These need no close layout: a farm's few buildings and a byre fit anywhere, and no road runs over water.
+ALONE = ('farm', 'well-farm', 'pasture', 'ranch', 'pasture-fence', 'ranch-shed', *(f'cow-{kind}' for kind in stock.COWS), 'fishing-boats', 'aquaculture', 'fish-jetty', 'fish-floats')
 
 
 def build(name):
     make, more = WORKS[name.removesuffix('-close')]
     w = Work(sum(map(ord, make.__name__)), name.endswith('-close'))
     make(w, more)
-    if name in SITES:
+    if name in SITES or w.laid:
         return w
     on = np.concatenate([on[:, :2] for on, *_ in w.faces])
     low, high = SIZE * on.min(0), SIZE * on.max(0)
@@ -460,4 +465,6 @@ if __name__ == '__main__':
     # Five texels a unit: the closest view shows 4.8 pixels of one.
     sheet = sheet.resize([v * 5 // 8 for v in sheet.size], Image.LANCZOS)
     pack(sys.argv[1], models, sheet, lossy=92, share_corners=True, poses=poses(works), round_=ROUND,
-         feet={'step': STEP, 'covers': {n: feet(n, w) for n, w in works.items()}})
+         feet={'step': STEP, 'covers': {n: feet(n, w) for n, w in works.items()},
+               'floors': {n: {k: [[round(float(v), 2) for v in p] for p in on] for k, on in (('outline', w.floor), ('trodden', w.trodden))}
+                          for n, w in works.items() if len(w.floor)}})

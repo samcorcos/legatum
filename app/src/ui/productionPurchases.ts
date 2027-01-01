@@ -1,4 +1,5 @@
 import { isOccupied } from '../limitedWars';
+import { missionsLaid } from '../missions/model';
 import type { GameClient } from '../client';
 import { BUILDING_STATS, buildingFamily, greatWorkRequirement, isNoGoldPlayer, industryProduct, isWallsWork, itemKey, RULES, sameItem, SIEGE_USES_IRON, UNIT_STATS, unitRequires } from '../data';
 import { isAircraft } from '../airText';
@@ -88,7 +89,8 @@ export function resolveUpgradePlan(unit: UnitView, view: PlayerView, stock: Stoc
   };
   if (held) {
     const need = held.supply_need ?? held.need;
-    plan.heldBack = { to: held.to, need, amount: amountOf(upgradeNeeds(unit, view, held.to), need), reason: held.reason };
+    const amount = amountOf(upgradeNeeds(unit, view, held.to), need);
+    plan.heldBack = { to: held.to, need, amount, reason: shortageNow(held.reason, view, stock, [{ kind: need, amount }]) ?? held.reason };
   }
   // The order names no target: the engine picks it from all it has at that step, also what later orders are to pay with.
   const has = stock.map((s) => (s.promised ? { ...s, held: s.held + s.promised, promised: undefined } : s));
@@ -165,7 +167,9 @@ export interface SpendEntry { order: SpendOrder; index: number; gold: number; su
  * list order, then `air::resolve_ranged_phase` upgrades by plane id. Purchases, upgrades and Siege pay their materials
  * at once, and removing Siege gives its own back; a build sets its own aside when it starts and gives them back when the city switches away.
  * Prices come only from the core view's quotes, never from copied game rules. */
-export function pendingSpend(view: PlayerView, orders: readonly Order[], errors: readonly OrderError[] = []) {
+export function pendingSpend(began: PlayerView, orders: readonly Order[], errors: readonly OrderError[] = []) {
+  // A mission begun this turn brings its landmark's quote with it. What each city makes now is still the turn's start.
+  const view = missionsLaid(began, orders), standing = new Map((began.cities ?? []).map((c) => [c.id, c.detail]));
   const rejected = new Set(errors.map((error) => error.index));
   const disbandedAircraft = queuedAircraftDisbands(view, orders, errors);
   const cities = view.cities ?? [];
@@ -266,8 +270,8 @@ export function pendingSpend(view: PlayerView, orders: readonly Order[], errors:
   for (const c of cities) {
     if (c.owner !== view.me || !c.detail) continue;
     cityById.set(c.id, c);
-    effectiveProducing.set(c.id, c.detail.producing ?? null);
-    effectiveQueue.set(c.id, [...(c.detail.production_queue ?? [])]);
+    effectiveProducing.set(c.id, standing.get(c.id)?.producing ?? null);
+    effectiveQueue.set(c.id, [...(standing.get(c.id)?.production_queue ?? [])]);
     runningBuildings.set(c.id, new Set(c.detail.buildings ?? []));
   }
   const buildingSatisfies = (built: BuildingKind, required: BuildingKind): boolean => {
@@ -400,9 +404,9 @@ export function pendingSpend(view: PlayerView, orders: readonly Order[], errors:
   /** The cities that matter to the forecast, as the orders leave them (core `stockpile::plan_cities`). The engine's own answer stands for every city whose builds no order changes. */
   const planCities = (): PlanCity[] => [...cityById.values()].filter((c) => !c.detail?.resistance && !isOccupied(c)).map((c): PlanCity => {
     const item = effectiveProducing.get(c.id) ?? null, queue = effectiveQueue.get(c.id) ?? [];
-    const before = c.detail!.production_queue ?? [];
+    const before = standing.get(c.id)!.production_queue ?? [];
     const buildings = () => (industry ? [...runningBuildings.get(c.id)!] : []);
-    if (!boughtBuildingsInCity.has(c.id) && sameItem(item, c.detail!.producing ?? null) && queue.length === before.length && queue.every((q, i) => sameItem(q, before[i]!))) {
+    if (!boughtBuildingsInCity.has(c.id) && sameItem(item, standing.get(c.id)!.producing ?? null) && queue.length === before.length && queue.every((q, i) => sameItem(q, before[i]!))) {
       return view.stock_plan?.cities.find((p) => p.id === c.id) ?? { id: c.id, buildings: buildings(), converting: sameItem(item, PLANT) };
     }
     const option = (q: ProductionItem) => c.detail!.options.find((o) => sameItem(o.item, q));

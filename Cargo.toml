@@ -61,6 +61,10 @@ opt-level = 3
 [profile.wasm-release.package.legatum-ai]
 opt-level = 3
 
+# A late game's 3D map opens about 1.1 s sooner for a 130 KB larger download (gzip).
+[profile.wasm-release.package.legatum-render]
+opt-level = 3
+
 # Opt-in faster WASM build for playtest builds (LEGATUM_PLAYTEST_PROFILE=1, see scripts/build-wasm.sh):
 # inherits `wasm-release` (opt-level, panic, package overrides) with thin LTO and 16 codegen units.
 # Same engine output and a few minutes less to build (historically ~12% slower turns than the prior
@@ -102,3 +106,6 @@ opt-level = 2
 
 [profile.wasm-ci.package.legatum-ai]
 opt-level = 2
+
+[profile.wasm-ci.package.legatum-render]
+opt-level = "s"
