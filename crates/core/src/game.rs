@@ -44,6 +44,7 @@ pub fn blank_game(setup: &GameSetup, map: Map) -> GameState {
             power_history: Vec::new(),
             provinces: Default::default(),
             missions: Default::default(),
+            stopped_mission_chapter: 0,
             mission_cities: Default::default(),
             faction_goal_done: false,
             hall_city: None,

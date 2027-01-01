@@ -34,6 +34,21 @@ fn people(f: Faction) -> (GameState, CityId, CityId) {
 }
 
 #[test]
+fn an_occupied_city_never_offers_a_mission_start_even_if_another_mission_moves() {
+    let (mut s, _, town) = game();
+    hold(&mut s, town, Hold::Occupied);
+    let view = crate::view::player_view(&s, P0);
+    for m in view
+        .missions
+        .iter()
+        .filter(|m| m.player == P0 && m.chapter == 1)
+    {
+        let city = m.cities.iter().find(|c| c.city == town).unwrap();
+        assert!(city.blocker.is_some() && city.deeds.is_empty());
+    }
+}
+
+#[test]
 fn a_road_to_an_occupied_city_links_nothing() {
     let (mut s, capital, town) = people(Faction::Switzerland);
     crate::roads::connect(&mut s.map, at(4, 4), &[at(12, 4)]);
