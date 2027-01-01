@@ -6,8 +6,8 @@ How to Play gets history articles, in the style of Civilization's Civilopedia. T
 
 Choices made while building it (Claude's):
 
-- The articles have their own chapter, History. A link in each resource's top-bar card, in each technology's card in the tree, and in the details of each building's row in a city, opens its article.
+- The articles have their own chapter, History. A link in each resource's top-bar card, in each technology's card in the tree, and in the details of each building's and unit's row in a city, opens its article.
 - An article is data: title, place, period, text and sources. Every group shares one reader (`HistoryArticle`).
 - What a thing does in the game is a separate line made from the live rules, so a rules change can't make an article wrong.
-- An article has at least two sources, shown to the player. `docs/design/resource-history-sources.md`, `technology-history-sources.md` and `building-history-sources.md` say which source supports which claim. A claim that can't be confirmed is left out.
+- An article has at least two sources, shown to the player. `docs/design/resource-history-sources.md`, `technology-history-sources.md`, `building-history-sources.md` and `unit-history-sources.md` say which source supports which claim. A claim that can't be confirmed is left out.
 - No new rules, narration or paintings.

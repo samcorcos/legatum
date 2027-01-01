@@ -320,24 +320,95 @@ fn guaranteed_coalition_launch_target<'a>(
     }
 }
 
-/// Final post-refinement Call-to-Arms reconciliation on the real `view` (Normal only).
+/// Tri-state readiness estimate for voluntary Call-to-Arms acceptance and outgoing AI Alliance
+/// previews (R5 Part B, Normal-only, private — NEVER read by incoming proposal scoring or quotes).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum CallReadiness {
+    /// Positive credible evidence: funded campaign, legal own strike aircraft in range, immediate
+    /// effective contact, safe lone supported shot / mounted raid, or a 2-unit pair arriving
+    /// within the decision budget.
+    Credible,
+    /// Demonstrated absence of usable force or route, or even the optimistic lower bound exceeds
+    /// the budget for every candidate option.
+    Unreachable,
+    /// Truncated shortlist with untested plausible candidates, exhausted 6-query route budget, or
+    /// uncertain fog steps that could still arrive within budget (keeps R4 answer).
+    Inconclusive,
+}
+
+/// True when leaving our Alliance with `with` is an emergency/required exit rather than a
+/// discretionary 70%-progress / coalition-rollover / opportunistic break:
+/// - `with` holds victory or is within 1 VP of winning,
+/// - an active coalition pact targets `with` or an ally of `with`, or
+/// - we are bankrupt and leaving actually saves positive treaty upkeep.
+fn is_required_security_exit(view: &PlayerView, with: TeamId) -> bool {
+    if crate::hold::rival_hold_of(view, with).is_some() {
+        return true;
+    }
+    let alive_with = view.players.iter().any(|p| p.alive && p.team == with);
+    if alive_with
+        && view
+            .standings
+            .iter()
+            .any(|s| s.team == with && s.vp.saturating_add(1) >= s.target)
+    {
+        return true;
+    }
+    if view.diplomacy.pact.as_ref().is_some_and(|p| {
+        p.target == with
+            || view
+                .diplomacy
+                .relations
+                .iter()
+                .any(|r| r.state == RelationState::Alliance && r.between(with, p.target))
+    }) {
+        return true;
+    }
+    view.economy.bankruptcy.is_some() && view.treaty_upkeep(TreatyKind::Alliance, with) > 0
+}
+
+/// Maximum decision-turn arrival budget for the slower unit of a voluntary Call-to-Arms pair
+/// under projected War borders (locked at 4 decisions via R5 discovery sensitivity 4/6/8 and
+/// confirmed on 240 matched games).
+const CALL_ARRIVAL_BUDGET_DECISIONS: u32 = 4;
+
+/// Final post-refinement Call-to-Arms & same-turn Alliance consistency reconciliation on the real
+/// `view` (Normal only).
 ///
-/// Runs after `win_plan::refine_turn`, tactical search, and `leave_first` so call replies are
-/// reconciled against the *actual* surviving declarations rather than a pre-search veto copy:
+/// Runs after `win_plan::refine_turn`, tactical search, and `leave_first` so call replies and
+/// discretionary Security breaks are reconciled against the *actual* surviving declarations:
 /// - Restores any call reply displaced in `reconcile_call_orders` whose `DeclareWar` (or
 ///   guaranteed standing coalition launch) did not survive, provided the restored reply is still
 ///   legal on `view`.
 /// - Strips any remaining call reply targeting a team with a surviving guaranteed declaration.
+/// - Runs even on an empty incoming call inbox if Security breaks are present: defers any
+///   discretionary `BreakTreaty(Security)` targeting a direct ally that a surviving declaration
+///   (or guaranteed/likely coalition launch) will call to arms, or that sent a voluntary call we
+///   are accepting in the same order vector, while leaving unrelated breaks, Open Borders, blocked
+///   declarations, and refinement-removed declarations untouched.
 pub(crate) fn reconcile_final_call_replies(
     view: &PlayerView,
     difficulty: legatum_core::AiDifficulty,
     displaced: &[(TeamId, Order)],
     orders: &mut Vec<Order>,
 ) {
-    if difficulty != legatum_core::AiDifficulty::Normal || view.diplomacy.calls.is_empty() {
+    if difficulty != legatum_core::AiDifficulty::Normal {
+        return;
+    }
+    let has_security_break = orders.iter().any(|o| {
+        matches!(
+            o,
+            Order::BreakTreaty {
+                agreement: legatum_core::diplomacy::Agreement::Security,
+                ..
+            }
+        )
+    });
+    if view.diplomacy.calls.is_empty() && !has_security_break {
         return;
     }
     let mut surviving_declared = BTreeSet::new();
+    let mut surviving_decl_orders: Vec<Order> = Vec::new();
     let mut slots = BTreeSet::new();
     for o in orders.iter() {
         if let Some(other) = order_counterparty(view, o)
@@ -358,44 +429,163 @@ pub(crate) fn reconcile_final_call_replies(
                 .is_none_or(|a| a.blocked_reason.is_none());
         if legal {
             surviving_declared.insert(against);
+            surviving_decl_orders.push(o.clone());
         }
     }
     if let Some(pact_target) =
         guaranteed_coalition_launch_target(view, orders.iter(), &slots, &surviving_declared)
+        && surviving_declared.insert(pact_target)
     {
-        surviving_declared.insert(pact_target);
-    }
-
-    for (target, reply) in displaced {
-        if surviving_declared.contains(target) {
-            continue;
-        }
-        let Order::RespondToProposal { proposal, .. } = *reply else {
-            continue;
-        };
-        let call_exists = view.diplomacy.calls.iter().any(|c| c.id == proposal);
-        let already_replied = orders
-            .iter()
-            .any(|o| matches!(o, Order::RespondToProposal { proposal: id, .. } if *id == proposal));
-        let reply_legal = view.diplomacy.actions.iter().any(|a| {
-            legatum_core::diplomacy::same_action(&a.order, reply) && a.blocked_reason.is_none()
+        surviving_decl_orders.push(Order::DeclareWar {
+            against: pact_target,
+            breach: false,
         });
-        if call_exists && !already_replied && reply_legal {
-            orders.push(reply.clone());
+    }
+
+    if !view.diplomacy.calls.is_empty() {
+        for (target, reply) in displaced {
+            if surviving_declared.contains(target) {
+                continue;
+            }
+            let Order::RespondToProposal { proposal, .. } = *reply else {
+                continue;
+            };
+            let call_exists = view.diplomacy.calls.iter().any(|c| c.id == proposal);
+            let already_replied = orders.iter().any(
+                |o| matches!(o, Order::RespondToProposal { proposal: id, .. } if *id == proposal),
+            );
+            let reply_legal = view.diplomacy.actions.iter().any(|a| {
+                legatum_core::diplomacy::same_action(&a.order, reply) && a.blocked_reason.is_none()
+            });
+            if call_exists && !already_replied && reply_legal {
+                orders.push(reply.clone());
+            }
+        }
+
+        if !surviving_declared.is_empty() {
+            let suppressed: BTreeSet<ProposalId> = view
+                .diplomacy
+                .calls
+                .iter()
+                .filter(|c| surviving_declared.contains(&c.target))
+                .map(|c| c.id)
+                .collect();
+            if !suppressed.is_empty() {
+                orders.retain(|o| {
+                    !matches!(o, Order::RespondToProposal { proposal, .. } if suppressed.contains(proposal))
+                });
+            }
         }
     }
 
-    if !surviving_declared.is_empty() {
-        let suppressed: BTreeSet<ProposalId> = view
-            .diplomacy
-            .calls
-            .iter()
-            .filter(|c| surviving_declared.contains(&c.target))
-            .map(|c| c.id)
-            .collect();
-        if !suppressed.is_empty() {
-            orders.retain(|o| {
-                !matches!(o, Order::RespondToProposal { proposal, .. } if suppressed.contains(proposal))
+    if has_security_break {
+        let mut called_allies = BTreeSet::new();
+        // 1. Allies called by any surviving legal DeclareWar or guaranteed coalition launch.
+        for decl in &surviving_decl_orders {
+            if let Some(action) = view.diplomacy.actions.iter().find(|a| a.order == *decl) {
+                for w in &action.calls {
+                    if w.team != view.team {
+                        called_allies.insert(w.team);
+                    }
+                }
+            }
+        }
+        // 1b. Also protect against same-turn Strength/Attacked coalition pact launches when we are
+        //     a standing member (deferring a discretionary Security break by 1 turn never strands
+        //     an incoming call reply and prevents a contingent pact launch from raising a call on
+        //     the exact turn we break with that ally).
+        if let Some(pact) = view.diplomacy.pact.as_ref()
+            && pact.members.contains(&view.team)
+            && !view.teams_at_war(view.team, pact.target)
+            && !surviving_declared.contains(&pact.target)
+        {
+            let leaving_pact = orders.iter().any(|o| {
+                matches!(
+                    o,
+                    Order::Coalition {
+                        against,
+                        join: false
+                    } if *against == pact.target
+                )
+            });
+            let pact_decl = Order::DeclareWar {
+                against: pact.target,
+                breach: false,
+            };
+            let held_up = view
+                .diplomacy
+                .units_inside
+                .iter()
+                .any(|u| u.order == pact_decl);
+            let decl_legal = !held_up
+                && view
+                    .diplomacy
+                    .actions
+                    .iter()
+                    .any(|a| a.order == pact_decl && a.blocked_reason.is_none());
+            let likely_launch = pact.launched.is_some()
+                || crate::hold::rival_hold_of(view, pact.target).is_some()
+                || (pact.target_strength > 0 && pact.strength >= pact.target_strength)
+                || pact.members.iter().any(|&m| {
+                    view.diplomacy.relations.iter().any(|r| {
+                        r.between(m, pact.target)
+                            && r.state == RelationState::War
+                            && !r.declarers.contains(&m)
+                    })
+                });
+            if !leaving_pact
+                && decl_legal
+                && likely_launch
+                && !slots.contains(&pact.target)
+                && let Some(action) = view.diplomacy.actions.iter().find(|a| a.order == pact_decl)
+            {
+                for w in &action.calls {
+                    if w.team != view.team {
+                        called_allies.insert(w.team);
+                    }
+                }
+            }
+        }
+        // 2. Callers whose voluntary incoming call we are accepting in the same order vector.
+        for o in orders.iter() {
+            let Order::RespondToProposal {
+                proposal,
+                accept: true,
+                ..
+            } = *o
+            else {
+                continue;
+            };
+            let Some(call) = view.diplomacy.calls.iter().find(|c| c.id == proposal) else {
+                continue;
+            };
+            let held_up = view
+                .diplomacy
+                .units_inside
+                .iter()
+                .any(|u| legatum_core::diplomacy::same_action(&u.order, o));
+            let legal = !held_up
+                && view.diplomacy.actions.iter().any(|a| {
+                    legatum_core::diplomacy::same_action(&a.order, o) && a.blocked_reason.is_none()
+                });
+            if legal {
+                called_allies.insert(call.ally);
+            }
+        }
+        if !called_allies.is_empty() {
+            let has_hold_declaration = surviving_declared
+                .iter()
+                .any(|&t| crate::hold::rival_hold_of(view, t).is_some());
+            orders.retain(|o| match *o {
+                Order::BreakTreaty {
+                    with,
+                    agreement: legatum_core::diplomacy::Agreement::Security,
+                } if called_allies.contains(&with) => {
+                    let req = is_required_security_exit(view, with);
+                    req && !(has_hold_declaration
+                        && crate::hold::rival_hold_of(view, with).is_none())
+                }
+                _ => true,
             });
         }
     }
@@ -1261,6 +1451,112 @@ impl Planner<'_> {
                 self.treaty_score(enemy, TreatyKind::Peace, &peace, budget)
                     .is_some_and(|s| s >= 0)
             })
+    }
+
+    /// Outgoing AI purely-offensive Alliance offer preview (R5 Part C.1, Normal-only, used
+    /// exclusively in `plan_diplomacy` for outgoing Alliance proposals — NEVER affects incoming
+    /// replies, `alliance_war_value`, or human quotes).
+    ///
+    /// Returns true if the offer has no immediate defensive join (`new_wars`), no call on `to`,
+    /// no common active war, and no existing emergency reason (`endangered` or rival Victory
+    /// Hold), AND every foreseeable incoming call `action.calls` targeting our team would fail
+    /// our own willingness and readiness checks at the earliest answer turn (`T + 2`).
+    fn all_foreseeable_alliance_calls_fail(
+        &self,
+        action: &legatum_core::diplomacy::DiplomaticAction,
+        to: TeamId,
+    ) -> bool {
+        if self.difficulty != legatum_core::AiDifficulty::Normal {
+            return false;
+        }
+        let v = self.view();
+        let our_calls: Vec<TeamId> = action
+            .calls
+            .iter()
+            .filter(|w| w.team == v.team)
+            .map(|w| w.enemy)
+            .collect();
+        if our_calls.is_empty() {
+            return false;
+        }
+        // Keep mixed-purpose or emergency offers.
+        if !action.new_wars.is_empty()
+            || action.calls.iter().any(|w| w.team == to)
+            || self.endangered()
+            || crate::hold::rival_hold(v).is_some()
+        {
+            return false;
+        }
+        let common_active_war = v.players.iter().any(|p| {
+            p.alive
+                && !p.id.is_barbarian()
+                && p.team != v.team
+                && p.team != to
+                && v.teams_at_war(v.team, p.team)
+                && v.teams_at_war(to, p.team)
+        });
+        if common_active_war {
+            return false;
+        }
+
+        // Earliest answer turn: offer T -> sign T+1 -> answer T+2 (effective T+3).
+        let earliest_answer = v.turn.saturating_add(2);
+        let earliest_effective = v.turn.saturating_add(3);
+        let my_side = v.diplomacy.side(v.team);
+
+        let call_would_pass = |enemy: TeamId| -> bool {
+            if my_side.contains(&enemy) {
+                return false;
+            }
+            if v.diplomacy
+                .relations
+                .iter()
+                .any(|r| r.between(v.team, enemy) && earliest_answer < r.guarantee_until)
+            {
+                return false;
+            }
+            // Target-specific betrayal exposure checked for expiry by `earliest_effective`.
+            let target_betrayal = v
+                .diplomacy
+                .actions
+                .iter()
+                .find(|a| {
+                    a.order
+                        == Order::DeclareWar {
+                            against: enemy,
+                            breach: false,
+                        }
+                })
+                .is_some_and(|a| {
+                    if !a.betrayal || !a.betrayed_teams.contains(&enemy) {
+                        return false;
+                    }
+                    let exit_expired = alliance_exit_turn(v, enemy).is_some_and(|e| {
+                        earliest_effective
+                            >= e.saturating_add(legatum_core::diplomacy::ALLIANCE_PROTECTED_TURNS)
+                    });
+                    let gpt_past_effective = v.diplomacy.gpt_deals.iter().any(|g| {
+                        g.turns_left > 3
+                            && ((v.team_of(g.from) == v.team && v.team_of(g.to) == enemy)
+                                || (v.team_of(g.from) == enemy && v.team_of(g.to) == v.team))
+                    });
+                    !exit_expired || gpt_past_effective
+                });
+            let betrayal_cost = if target_betrayal && betrayal_reputation_exposed(v, enemy) {
+                THIRD_PARTY_BETRAYAL_PENALTY
+            } else {
+                0
+            };
+            if self.call_value(enemy) - betrayal_cost < 0 || !self.can_strike_war_target(enemy) {
+                return false;
+            }
+            if self.call_readiness_check(enemy, Some(to)) == CallReadiness::Unreachable {
+                return false;
+            }
+            true
+        };
+
+        !our_calls.into_iter().any(call_would_pass)
     }
 
     /// Whether direct ally `ally` is visibly contributing against `enemy` in our acting view:
@@ -2758,11 +3054,15 @@ impl Planner<'_> {
             } else {
                 0
             };
+            let base_accept =
+                legal(&join) && can_reach && self.call_value(call.target) - call_betrayal_cost >= 0;
+            let accept = base_accept
+                && (self.difficulty != legatum_core::AiDifficulty::Normal
+                    || self.call_readiness_check(call.target, Some(call.ally))
+                        != CallReadiness::Unreachable);
             let order = Order::RespondToProposal {
                 proposal: call.id,
-                accept: legal(&join)
-                    && can_reach
-                    && self.call_value(call.target) - call_betrayal_cost >= 0,
+                accept,
                 explanation: None,
             };
             if legal(&order) {
@@ -3041,6 +3341,11 @@ impl Planner<'_> {
                     }
                     let score = self.treaty_score(to, kind, &a.order, &budget);
                     if let Some(score) = score.filter(|s| *s >= 0) {
+                        if kind == TreatyKind::Alliance
+                            && self.all_foreseeable_alliance_calls_fail(a, to)
+                        {
+                            continue;
+                        }
                         // Deals (rules 61): a losing AI pays for its truce, a winning one asks.
                         let (gold, gold_per_turn) = if deals {
                             self.offer_terms(to, kind)
@@ -3507,6 +3812,48 @@ impl Planner<'_> {
         }
         if let Some(clear_target) = coalition_clear_target {
             decisions.retain(|o| !non_war_names_target(v, o, clear_target));
+        }
+        // R5 Part C.2 (upstream): when a required Security exit collides with an optional
+        // DeclareWar whose `action.calls` would call that same partner, defer the optional
+        // declaration here before projected attacks and military passes run.
+        if self.difficulty == legatum_core::AiDifficulty::Normal {
+            let required_breaks: BTreeSet<TeamId> = decisions
+                .iter()
+                .filter_map(|o| match *o {
+                    Order::BreakTreaty {
+                        with,
+                        agreement: legatum_core::diplomacy::Agreement::Security,
+                    } if is_required_security_exit(v, with) => Some(with),
+                    _ => None,
+                })
+                .collect();
+            if !required_breaks.is_empty() {
+                decisions.retain(|o| {
+                    let Order::DeclareWar { against, .. } = *o else {
+                        return true;
+                    };
+                    let required_decl = crate::hold::rival_hold_of(v, against).is_some()
+                        || v.diplomacy
+                            .pact
+                            .as_ref()
+                            .is_some_and(|p| p.target == against && p.members.contains(&v.team))
+                        || self.defensive_war_necessity(against);
+                    if required_decl {
+                        return true;
+                    }
+                    let calls_broken_partner = v
+                        .diplomacy
+                        .actions
+                        .iter()
+                        .find(|a| a.order == *o)
+                        .is_some_and(|a| {
+                            a.calls
+                                .iter()
+                                .any(|w| w.team != v.team && required_breaks.contains(&w.team))
+                        });
+                    !calls_broken_partner
+                });
+            }
         }
         self.reconcile_call_orders(&mut decisions, coalition_clear_target);
         self.orders.extend(decisions);
@@ -4621,6 +4968,570 @@ impl Planner<'_> {
                             && in_range(u.pos)
                     })
             })
+    }
+
+    /// R5 Part B (Normal-only, private to voluntary Call-to-Arms acceptance and outgoing AI
+    /// Alliance previews — NEVER read by incoming proposal scoring or `suggest_deal_gold`):
+    /// verify whether we have a credible force that can actually reach `target` under projected
+    /// War borders within `CALL_ARRIVAL_BUDGET_DECISIONS` decisions.
+    pub(crate) fn call_readiness_check(
+        &self,
+        target: TeamId,
+        ally: Option<TeamId>,
+    ) -> CallReadiness {
+        let v = self.view();
+        if crate::hold::rival_hold_of(v, target).is_some() {
+            return CallReadiness::Credible;
+        }
+        if self.has_active_campaign_against(target) {
+            return CallReadiness::Credible;
+        }
+        let has_own_air_strike = v.aircraft.iter().filter(|a| a.owner == v.me).any(|a| {
+            let stats = legatum_core::data::unit_stats(a.kind);
+            if stats.ranged <= 0 {
+                return false;
+            }
+            let Some(base) = v
+                .cities
+                .iter()
+                .find(|c| c.id == a.city && c.owner == a.owner)
+            else {
+                return false;
+            };
+            let unlimited = legatum_core::data::has_unlimited_air_range(a.kind);
+            let in_range = |pos: Hex| {
+                let dist = base.pos.distance(pos);
+                dist >= 1 && (unlimited || dist <= stats.range)
+            };
+            v.cities
+                .iter()
+                .any(|c| c.visible && v.team_of(c.owner) == target && in_range(c.pos))
+                || v.units.iter().any(|u| {
+                    !u.owner.is_barbarian()
+                        && u.military
+                        && v.team_of(u.owner) == target
+                        && v.tile(u.pos).is_some_and(|t| t.visible)
+                        && in_range(u.pos)
+                })
+        });
+        if has_own_air_strike {
+            return CallReadiness::Credible;
+        }
+
+        let available = self.aid_available_units_for(&self.ctx.own_units, true, Some(target));
+        if available.is_empty() {
+            return CallReadiness::Unreachable;
+        }
+
+        let visible_targets: Vec<Hex> = v
+            .cities
+            .iter()
+            .filter(|c| c.visible && v.team_of(c.owner) == target)
+            .map(|c| c.pos)
+            .chain(
+                v.units
+                    .iter()
+                    .filter(|u| {
+                        !u.owner.is_barbarian()
+                            && u.military
+                            && v.team_of(u.owner) == target
+                            && v.tile(u.pos).is_some_and(|t| t.visible)
+                    })
+                    .map(|u| u.pos),
+            )
+            .collect();
+        let immediate_contact = available.iter().any(|u| {
+            visible_targets.iter().any(|&tpos| {
+                let d = u.pos.distance(tpos);
+                if d <= 1 {
+                    return true;
+                }
+                u.ranged > 0
+                    && d <= u.range
+                    && legatum_core::los::sees(u.pos, tpos, |h| v.tile(h).and_then(|t| t.terrain))
+                    && self.is_pin_step_safe(u, u.pos, tpos, &[])
+            })
+        });
+        if immediate_contact {
+            return CallReadiness::Credible;
+        }
+
+        let projected_owned: std::rc::Rc<PlayerView> = if let Some(pv) = self.war_view_with(target)
+        {
+            pv
+        } else {
+            let mut cloned = v.clone();
+            if !cloned.teams_at_war(cloned.team, target) {
+                cloned
+                    .diplomacy
+                    .relations
+                    .push(legatum_core::diplomacy::Relation {
+                        a: cloned.team,
+                        b: target,
+                        state: RelationState::War,
+                        effective_turn: cloned.turn,
+                        guarantee_until: 0,
+                        version: 1,
+                        security: None,
+                        war_id: None,
+                        declarers: vec![cloned.team],
+                    });
+            }
+            std::rc::Rc::new(cloned)
+        };
+        let projected: &PlayerView = &projected_owned;
+
+        let entry = projected.entry_table(v.me, UnitKind::Spearman);
+        let (_, region_rc) = self.movement_regions_for(projected, target, &entry);
+        let can_embark = projected.can_embark_coast(v.me);
+
+        let mut approaches: Vec<(Hex, bool)> = Vec::new();
+        if let Some(ally_team) = ally {
+            for f in self.ally_visible_fronts(ally_team, target) {
+                if !approaches.iter().any(|&(h, _)| h == f) {
+                    approaches.push((f, true));
+                }
+            }
+        }
+        for c in &projected.cities {
+            if projected.team_of(c.owner) != target {
+                continue;
+            }
+            if !c.visible && !projected.tile(c.pos).is_some_and(|t| t.explored) {
+                continue;
+            }
+            if !approaches.iter().any(|&(h, _)| h == c.pos) {
+                approaches.push((c.pos, false));
+            }
+        }
+        if approaches.is_empty() {
+            return CallReadiness::Inconclusive;
+        }
+
+        let is_allied_city = |h: Hex| {
+            projected.cities.iter().any(|c| {
+                c.pos == h
+                    && !projected.same_team(projected.me, c.owner)
+                    && projected.allied(projected.me, c.owner)
+            })
+        };
+        let is_occupied_dest = |h: Hex| {
+            projected.cities.iter().any(|c| c.pos == h)
+                || projected
+                    .units
+                    .iter()
+                    .any(|u| u.pos == h && u.owner != v.me)
+        };
+
+        let approach_tiles: Vec<(Hex, bool, Vec<Hex>)> = approaches
+            .into_iter()
+            .filter_map(|(anchor, is_front)| {
+                let mut tiles: Vec<Hex> = anchor
+                    .ring(1)
+                    .into_iter()
+                    .chain(anchor.ring(2))
+                    .filter(|&h| {
+                        !is_allied_city(h) && !is_occupied_dest(h) && projected.index(h).is_some()
+                    })
+                    .collect();
+                tiles.sort();
+                tiles.dedup();
+                (!tiles.is_empty()).then_some((anchor, is_front, tiles))
+            })
+            .collect();
+        if approach_tiles.is_empty() {
+            return CallReadiness::Unreachable;
+        }
+
+        let mut reg_borrow = region_rc.borrow_mut();
+        let unit_regions: Vec<u32> = available
+            .iter()
+            .map(|u| {
+                projected
+                    .index(u.pos)
+                    .map_or(0, |idx| reg_borrow.region_of(projected, idx))
+            })
+            .collect();
+        let approach_tile_regions: Vec<Vec<(Hex, u32)>> = approach_tiles
+            .iter()
+            .map(|(_, _, tiles)| {
+                tiles
+                    .iter()
+                    .filter_map(|&h| {
+                        let idx = projected.index(h)?;
+                        let rid = reg_borrow.region_of(projected, idx);
+                        (rid != 0).then_some((h, rid))
+                    })
+                    .collect()
+            })
+            .collect();
+        drop(reg_borrow);
+
+        let budget = CALL_ARRIVAL_BUDGET_DECISIONS;
+        let has_roads = projected.tiles.iter().any(|t| t.road != 0 || !t.explored);
+        let road_bonus = if !has_roads {
+            0
+        } else if projected
+            .research
+            .known
+            .contains(&legatum_core::TechId::Railways)
+        {
+            legatum_core::data::RAILWAY_MOVES
+        } else {
+            legatum_core::data::ROAD_MOVES
+        };
+        let coast_bonus = if can_embark {
+            legatum_core::data::COAST_MOVES
+        } else {
+            0
+        };
+        let max_bonus = road_bonus.max(coast_bonus);
+        let min_turns_for_steps = |u: &legatum_core::view::UnitView, min_steps: i32| -> u32 {
+            if min_steps <= 0 {
+                return 0;
+            }
+            let first = projected.next_turn_moves(u, u.pos).max(1);
+            if min_steps <= first {
+                return 1;
+            }
+            let rem = min_steps - first;
+            let later = (u.max_moves + max_bonus).max(1);
+            1 + ((rem + later - 1) / later) as u32
+        };
+        let optimistic_min_turns = |u: &legatum_core::view::UnitView, anchor: Hex| -> u32 {
+            let min_steps = (u.pos.distance(anchor) - 2).max(0);
+            min_turns_for_steps(u, min_steps)
+        };
+
+        let simulate_path_turns =
+            |u: &legatum_core::view::UnitView, path: &[Hex]| -> Option<(u32, usize)> {
+                if path.is_empty() {
+                    return Some((0, 0));
+                }
+                let mut turns = 0u32;
+                let mut moves = 0i32;
+                let mut turn_cap = u.max_moves.max(1);
+                let mut prev = u.pos;
+                let mut unknown_steps = 0usize;
+                for &next in path {
+                    let is_explored = projected.tile(next).is_some_and(|t| t.explored);
+                    let step_cost = if is_explored {
+                        projected.unit_step_cost_from(u, prev, next)?
+                    } else {
+                        unknown_steps += 1;
+                        1
+                    };
+                    if moves == 0
+                        || !legatum_core::rules::movement::can_step(moves, turn_cap, step_cost)
+                    {
+                        turns += 1;
+                        turn_cap = if projected.tile(prev).is_some_and(|t| t.explored) {
+                            projected.next_turn_moves(u, prev).max(1)
+                        } else {
+                            (u.max_moves + max_bonus).max(1)
+                        };
+                        moves = turn_cap;
+                    }
+                    moves = (moves - step_cost).max(0);
+                    prev = next;
+                }
+                Some((turns, unknown_steps))
+            };
+
+        let check_lone_mounted_raid =
+            |u: &legatum_core::view::UnitView, u_rid: u32| -> CallReadiness {
+                if legatum_core::data::unit_class(u.kind) != Some(legatum_core::UnitClass::Mounted)
+                    || u_rid == 0
+                {
+                    return CallReadiness::Unreachable;
+                }
+                let mut raid_tiles: Vec<(i32, Hex)> = projected
+                    .tiles
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(idx, t)| {
+                        if !t.explored {
+                            return None;
+                        }
+                        let owner = t.owner?;
+                        if projected.team_of(owner) != target {
+                            return None;
+                        }
+                        let strategic = t
+                            .resource
+                            .is_some_and(legatum_core::resources::is_strategic);
+                        let pillageable = t.improvement.is_some_and(|imp| !imp.pillaged);
+                        if !strategic && !pillageable {
+                            return None;
+                        }
+                        let h = self.ctx.hex_at(idx);
+                        if is_occupied_dest(h)
+                            || self.exposure_at(h) > 0
+                            || self.enemy_guards_near(h) > 0
+                        {
+                            return None;
+                        }
+                        let rid = region_rc.borrow_mut().region_of(projected, idx);
+                        if rid != u_rid {
+                            return None;
+                        }
+                        Some((u.pos.distance(h), h))
+                    })
+                    .collect();
+                raid_tiles.sort();
+                let mut any_inconclusive = false;
+                for (_, dest) in raid_tiles.into_iter().take(2) {
+                    let min_steps = u.pos.distance(dest);
+                    let max_per_turn = (u.max_moves + max_bonus).max(1);
+                    if ((min_steps + max_per_turn - 1) / max_per_turn) as u32 > budget {
+                        continue;
+                    }
+                    let key = crate::scripted::AlliedRouteKey {
+                        projected_enemy: Some(target),
+                        unit: u.id,
+                        goal: dest,
+                    };
+                    let res = self.allied_route_budget.borrow_mut().query(key, || {
+                        let regs = region_rc.borrow();
+                        projected.movement_path_with_region(
+                            regs.labels(),
+                            u_rid,
+                            can_embark,
+                            u.pos,
+                            dest,
+                        )
+                    });
+                    match res {
+                        Err(()) => return CallReadiness::Inconclusive,
+                        Ok(None) => {}
+                        Ok(Some(path)) => {
+                            if let Some((turns, unknown)) = simulate_path_turns(u, &path)
+                                && turns <= budget
+                            {
+                                if unknown == 0 {
+                                    return CallReadiness::Credible;
+                                }
+                                any_inconclusive = true;
+                            }
+                        }
+                    }
+                }
+                if any_inconclusive {
+                    CallReadiness::Inconclusive
+                } else {
+                    CallReadiness::Unreachable
+                }
+            };
+
+        let mut connected_unit_indices: BTreeSet<usize> = BTreeSet::new();
+        for tile_regs in &approach_tile_regions {
+            for (ui, &urid) in unit_regions.iter().enumerate() {
+                if urid != 0 && tile_regs.iter().any(|&(_, trid)| trid == urid) {
+                    connected_unit_indices.insert(ui);
+                }
+            }
+        }
+        if connected_unit_indices.is_empty() {
+            return CallReadiness::Unreachable;
+        }
+        if connected_unit_indices.len() == 1 {
+            let ui = *connected_unit_indices.iter().next().unwrap();
+            return check_lone_mounted_raid(available[ui], unit_regions[ui]);
+        }
+
+        let mut candidate_approaches: Vec<(usize, Hex, bool, Vec<usize>, u32, i32)> = Vec::new();
+        for (ai, ((anchor, is_front, _), tile_regs)) in approach_tiles
+            .iter()
+            .zip(&approach_tile_regions)
+            .enumerate()
+        {
+            let mut uis: Vec<usize> = (0..available.len())
+                .filter(|&ui| {
+                    let urid = unit_regions[ui];
+                    urid != 0 && tile_regs.iter().any(|&(_, trid)| trid == urid)
+                })
+                .collect();
+            if uis.len() < 2 {
+                continue;
+            }
+            uis.sort_by_key(|&ui| {
+                let u = available[ui];
+                (
+                    optimistic_min_turns(u, *anchor),
+                    u.pos.distance(*anchor),
+                    u.id,
+                )
+            });
+            let second_opt = optimistic_min_turns(available[uis[1]], *anchor);
+            let second_dist = available[uis[1]].pos.distance(*anchor);
+            candidate_approaches.push((ai, *anchor, *is_front, uis, second_opt, second_dist));
+        }
+
+        if candidate_approaches.is_empty() {
+            let mut any_inc = false;
+            for &ui in &connected_unit_indices {
+                match check_lone_mounted_raid(available[ui], unit_regions[ui]) {
+                    CallReadiness::Credible => return CallReadiness::Credible,
+                    CallReadiness::Inconclusive => any_inc = true,
+                    CallReadiness::Unreachable => {}
+                }
+            }
+            return if any_inc {
+                CallReadiness::Inconclusive
+            } else {
+                CallReadiness::Unreachable
+            };
+        }
+
+        candidate_approaches.sort_by_key(|&(_, anchor, is_front, _, second_opt, second_dist)| {
+            (!is_front, second_opt, second_dist, anchor)
+        });
+
+        let untested_approach_plausible = candidate_approaches
+            .iter()
+            .skip(2)
+            .any(|&(_, _, _, _, second_opt, _)| second_opt <= budget);
+
+        let mut any_inconclusive = false;
+        for (ai, anchor, _, uis, _, _) in candidate_approaches.into_iter().take(2) {
+            let tile_regs = &approach_tile_regions[ai];
+            let mut succeeded = 0usize;
+            let mut inconclusive_units = 0usize;
+            // Record `(tested_pos, tested_dest, tested_region, exact_steps)` from our <=3 tested
+            // units so untested units standing on explored passable ground nearby get a tighter
+            // triangle-inequality step lower bound against the tested approach tile (zero extra
+            // path queries).
+            let mut tested_bounds: Vec<(Hex, Hex, u32, i32)> = Vec::new();
+
+            for &ui in uis.iter().take(3) {
+                let u = available[ui];
+                let urid = unit_regions[ui];
+                if optimistic_min_turns(u, anchor) > budget {
+                    continue;
+                }
+                let Some(&(dest, _)) = tile_regs
+                    .iter()
+                    .filter(|&&(_, trid)| trid == urid)
+                    .min_by_key(|&&(h, _)| (u.pos.distance(h), h))
+                else {
+                    continue;
+                };
+                let key = crate::scripted::AlliedRouteKey {
+                    projected_enemy: Some(target),
+                    unit: u.id,
+                    goal: dest,
+                };
+                let res = self.allied_route_budget.borrow_mut().query(key, || {
+                    let regs = region_rc.borrow();
+                    projected.movement_path_with_region(
+                        regs.labels(),
+                        urid,
+                        can_embark,
+                        u.pos,
+                        dest,
+                    )
+                });
+                match res {
+                    Err(()) => {
+                        any_inconclusive = true;
+                        break;
+                    }
+                    Ok(None) => {}
+                    Ok(Some(path)) => {
+                        tested_bounds.push((u.pos, dest, urid, path.len() as i32));
+                        if let Some((turns, unknown)) = simulate_path_turns(u, &path)
+                            && turns <= budget
+                        {
+                            if unknown == 0 {
+                                succeeded += 1;
+                                if succeeded >= 2 {
+                                    return CallReadiness::Credible;
+                                }
+                            } else {
+                                inconclusive_units += 1;
+                            }
+                        }
+                    }
+                }
+            }
+            let regs_for_lb = region_rc.borrow();
+            let labels = regs_for_lb.labels();
+            let straight_line_passable = |from: Hex, to: Hex, rid: u32| -> bool {
+                let d = from.distance(to);
+                if d == 0 {
+                    return true;
+                }
+                if d > 8 {
+                    return false;
+                }
+                let mut cur = from;
+                for _ in 0..d {
+                    let next = cur
+                        .ring(1)
+                        .into_iter()
+                        .min_by_key(|&h| (h.distance(to), h))
+                        .unwrap();
+                    let Some(idx) = projected.index(next) else {
+                        return false;
+                    };
+                    if labels.get(idx).copied() != Some(rid) {
+                        return false;
+                    }
+                    let Some(t) = projected.tile(next) else {
+                        return false;
+                    };
+                    if !t.explored
+                        || t.terrain.is_some_and(|ter| {
+                            projected.rule_experiments.embarked_on(ter)
+                                || matches!(ter, legatum_core::Terrain::Mountains)
+                        })
+                    {
+                        return false;
+                    }
+                    cur = next;
+                }
+                cur == to
+            };
+            let untested_units_plausible = uis
+                .iter()
+                .skip(3)
+                .filter(|&&ui| {
+                    let u = available[ui];
+                    let urid = unit_regions[ui];
+                    let mut min_steps = (u.pos.distance(anchor) - 2).max(0);
+                    for &(tpos, _tdest, trid, tsteps) in &tested_bounds {
+                        if trid == urid && straight_line_passable(tpos, u.pos, urid) {
+                            // Estimate a step lower bound from the tested unit's route to its
+                            // chosen approach tile (`tdest`), with `dest_slack = 4` allowing for
+                            // different ring 1..=2 endpoints around `anchor`.
+                            let k = tpos.distance(u.pos);
+                            let dest_slack = 4;
+                            min_steps = min_steps.max(tsteps - k - dest_slack);
+                        }
+                    }
+                    min_turns_for_steps(u, min_steps) <= budget
+                })
+                .count();
+            drop(regs_for_lb);
+            if succeeded + inconclusive_units >= 2
+                || succeeded + inconclusive_units + untested_units_plausible >= 2
+            {
+                any_inconclusive = true;
+            }
+        }
+
+        if !any_inconclusive && !untested_approach_plausible {
+            for &ui in &connected_unit_indices {
+                match check_lone_mounted_raid(available[ui], unit_regions[ui]) {
+                    CallReadiness::Credible => return CallReadiness::Credible,
+                    CallReadiness::Inconclusive => return CallReadiness::Inconclusive,
+                    CallReadiness::Unreachable => {}
+                }
+            }
+            CallReadiness::Unreachable
+        } else {
+            CallReadiness::Inconclusive
+        }
     }
 
     /// Gene `peace_own_danger`: the danger a Peace with `team` would actually remove. Level 1:
@@ -12466,5 +13377,1154 @@ mod r4_joint_campaign_tests {
             "reconcile_call_orders must run AFTER Rome overrides and strip call #181: {:?}",
             p.orders
         );
+    }
+
+    // -----------------------------------------------------------------------
+    // R5 Lane 2 Mutation Families 3, 4, 5, 6, 7 tests
+    // -----------------------------------------------------------------------
+
+    /// Mutation Family 3: `call_readiness_check` rejects Scout, teammate unit, out-of-range/non-strike
+    /// aircraft, closed neutral border, unreachable city, and slower short rough route; accepts a
+    /// legal fast 13-step road Cavalry pair (no raw 10-hex cutoff), already-engaged campaign, and
+    /// treats an unknown fogged route as `Inconclusive`.
+    #[test]
+    fn r5_mut3_call_readiness_force_and_route_calibration() {
+        use crate::fixture::off;
+        use legatum_core::view::AircraftView;
+
+        let make_base = |w: i32, h: i32| -> PlayerView {
+            let mut vb = crate::fixture::ViewBuilder::new(w, h);
+            vb.view.diplomacy.legacy = false;
+            vb.view.ai_alliances = true;
+            vb.view.players[1].team = TeamId(1);
+            vb.view.players[2].team = TeamId(2);
+            vb.view.diplomacy.relations = vec![
+                Relation {
+                    a: TeamId(0),
+                    b: TeamId(1),
+                    state: RelationState::Alliance,
+                    effective_turn: 1,
+                    guarantee_until: 0,
+                    version: 1,
+                    security: None,
+                    war_id: None,
+                    declarers: Vec::new(),
+                },
+                Relation {
+                    a: TeamId(1),
+                    b: TeamId(2),
+                    state: RelationState::War,
+                    effective_turn: 10,
+                    guarantee_until: 0,
+                    version: 1,
+                    security: None,
+                    war_id: Some(5),
+                    declarers: vec![TeamId(1)],
+                },
+                Relation {
+                    a: TeamId(0),
+                    b: TeamId(2),
+                    state: RelationState::Peace,
+                    effective_turn: 1,
+                    guarantee_until: 0,
+                    version: 1,
+                    security: None,
+                    war_id: None,
+                    declarers: Vec::new(),
+                },
+            ];
+            vb.city(1, PlayerId(0), off(2, 6), 3)
+                .city(2, PlayerId(2), off(16, 6), 3)
+                .build()
+        };
+
+        // 1. Scout + teammate unit + out-of-range Biplane do NOT constitute usable force -> Unreachable.
+        let mut v_bad = make_base(22, 12);
+        v_bad.players[3].team = TeamId(0); // teammate of PlayerId(0)
+        v_bad = crate::fixture::ViewBuilder { view: v_bad }
+            .unit(10, PlayerId(0), UnitKind::Scout, off(14, 6))
+            .unit(11, PlayerId(3), UnitKind::Spearman, off(14, 7))
+            .build();
+        v_bad.aircraft.push(AircraftView {
+            id: legatum_core::UnitId(50),
+            owner: PlayerId(0),
+            kind: UnitKind::Biplane, // range 6, base at off(2,6), enemy city at off(16,6) -> dist 14 > 6
+            city: legatum_core::CityId(1),
+            hp: 100,
+            level: 0,
+            xp: 0,
+            xp_next: None,
+            promotions: Vec::new(),
+            promotion_choices: None,
+            name: None,
+            record: Default::default(),
+            upgrade_cost: None,
+            upgrade_options: Vec::new(),
+            resting_heal: Default::default(),
+        });
+        let mut p_bad = Planner::new(&v_bad, Knobs::for_faction(Faction::Rome), Faction::Rome, 1);
+        p_bad.difficulty = legatum_core::AiDifficulty::Normal;
+        assert_eq!(
+            p_bad.call_readiness_check(TeamId(2), Some(TeamId(1))),
+            CallReadiness::Unreachable,
+            "Scout + teammate + out-of-range air must be Unreachable"
+        );
+
+        // 2. Legal fast 13-step Cavalry pair on flat roads (dist 14 -> 13 steps to ring 1,
+        //    Cavalry max_moves=3 + road=1 -> 4 moves/turn -> 4 turns <= budget 4) MUST be Credible!
+        let mut v_fast = make_base(22, 12);
+        for x in 2..=16 {
+            let idx = v_fast.index(off(x, 6)).unwrap();
+            v_fast.tiles[idx].road = 1;
+            let idx2 = v_fast.index(off(x, 7)).unwrap();
+            v_fast.tiles[idx2].road = 1;
+        }
+        v_fast = crate::fixture::ViewBuilder { view: v_fast }
+            .unit(10, PlayerId(0), UnitKind::Cavalry, off(3, 6))
+            .unit(11, PlayerId(0), UnitKind::Cavalry, off(3, 7))
+            .build();
+        let mut p_fast = Planner::new(&v_fast, Knobs::for_faction(Faction::Rome), Faction::Rome, 1);
+        p_fast.difficulty = legatum_core::AiDifficulty::Normal;
+        assert_eq!(
+            p_fast.call_readiness_check(TeamId(2), Some(TeamId(1))),
+            CallReadiness::Credible,
+            "fast 13-step road Cavalry pair must NOT be rejected by a raw 10-hex cutoff"
+        );
+
+        // 3. Closed neutral border blocking the corridor -> Unreachable!
+        let mut v_closed = v_fast.clone();
+        v_closed.players[3].team = TeamId(3);
+        v_closed.diplomacy.relations.push(Relation {
+            a: TeamId(0),
+            b: TeamId(3),
+            state: RelationState::Peace,
+            effective_turn: 1,
+            guarantee_until: 0,
+            version: 1,
+            security: None,
+            war_id: None,
+            declarers: Vec::new(),
+        });
+        for y in 0..12 {
+            let idx = v_closed.index(off(10, y)).unwrap();
+            v_closed.tiles[idx].owner = Some(PlayerId(3));
+        }
+        let mut p_closed = Planner::new(
+            &v_closed,
+            Knobs::for_faction(Faction::Rome),
+            Faction::Rome,
+            1,
+        );
+        p_closed.difficulty = legatum_core::AiDifficulty::Normal;
+        assert_eq!(
+            p_closed.call_readiness_check(TeamId(2), Some(TeamId(1))),
+            CallReadiness::Unreachable,
+            "closed neutral border must yield Unreachable"
+        );
+
+        // 4. Slower short route (9 hexes of unroaded Hills/Forest for 2-move Spearmen -> >4 turns) -> Unreachable!
+        let mut v_slow = make_base(16, 10);
+        v_slow
+            .cities
+            .iter_mut()
+            .find(|c| c.owner == PlayerId(2))
+            .unwrap()
+            .pos = off(12, 5);
+        for x in 4..=11 {
+            for y in 0..10 {
+                let idx = v_slow.index(off(x, y)).unwrap();
+                v_slow.tiles[idx].terrain = Some(legatum_core::Terrain::Hills);
+            }
+        }
+        v_slow = crate::fixture::ViewBuilder { view: v_slow }
+            .unit(10, PlayerId(0), UnitKind::Spearman, off(3, 5))
+            .unit(11, PlayerId(0), UnitKind::Spearman, off(3, 6))
+            .build();
+        let mut p_slow = Planner::new(&v_slow, Knobs::for_faction(Faction::Rome), Faction::Rome, 1);
+        p_slow.difficulty = legatum_core::AiDifficulty::Normal;
+        assert_eq!(
+            p_slow.call_readiness_check(TeamId(2), Some(TeamId(1))),
+            CallReadiness::Unreachable,
+            "slow rough-terrain route exceeding decision budget must be Unreachable"
+        );
+
+        // 5. Unknown fogged tiles along an otherwise feasible corridor -> Inconclusive (keeps R4 answer).
+        let mut v_fog = make_base(16, 10);
+        v_fog
+            .cities
+            .iter_mut()
+            .find(|c| c.owner == PlayerId(2))
+            .unwrap()
+            .pos = off(10, 5);
+        for y in 0..10 {
+            let idx = v_fog.index(off(7, y)).unwrap();
+            v_fog.tiles[idx].explored = false;
+            v_fog.tiles[idx].visible = false;
+            v_fog.tiles[idx].terrain = None;
+        }
+        v_fog = crate::fixture::ViewBuilder { view: v_fog }
+            .unit(10, PlayerId(0), UnitKind::Spearman, off(4, 5))
+            .unit(11, PlayerId(0), UnitKind::Spearman, off(4, 6))
+            .build();
+        let mut p_fog = Planner::new(&v_fog, Knobs::for_faction(Faction::Rome), Faction::Rome, 1);
+        p_fog.difficulty = legatum_core::AiDifficulty::Normal;
+        assert_eq!(
+            p_fog.call_readiness_check(TeamId(2), Some(TeamId(1))),
+            CallReadiness::Inconclusive,
+            "fogged corridor within optimistic bound must return Inconclusive"
+        );
+
+        // 6. Already-funded active Campaign against target -> Credible even with no free spare pair.
+        let mut p_camp = Planner::new(&v_bad, Knobs::for_faction(Faction::Rome), Faction::Rome, 1);
+        p_camp.difficulty = legatum_core::AiDifficulty::Normal;
+        p_camp.campaigns.plan.active = Some(crate::plan::Plan {
+            kind: crate::plan::PlanKind::Campaign {
+                against: TeamId(2),
+                target: legatum_core::CityId(2),
+            },
+            start_turn: 1,
+            review_turn: 10,
+            reserve: 0,
+            value: 500,
+            terms: Vec::new(),
+            breach: false,
+            misses: 0,
+        });
+        assert_eq!(
+            p_camp.call_readiness_check(TeamId(2), Some(TeamId(1))),
+            CallReadiness::Credible,
+            "already-funded same-target Campaign must be Credible"
+        );
+
+        // 7. Exact CALL_ARRIVAL_BUDGET_DECISIONS (4) boundary on open Plains with 2-move Spearmen:
+        //    8 steps to ring-2 approach (off(13, 5)) = 4 decisions -> Credible;
+        //    10 steps to ring-2 approach (off(15, 5)) = 5 decisions -> Unreachable.
+        let mut v_b4 = make_base(24, 10);
+        v_b4.cities
+            .iter_mut()
+            .find(|c| c.owner == PlayerId(2))
+            .unwrap()
+            .pos = off(15, 5);
+        v_b4 = crate::fixture::ViewBuilder { view: v_b4 }
+            .unit(10, PlayerId(0), UnitKind::Spearman, off(5, 5))
+            .unit(11, PlayerId(0), UnitKind::Spearman, off(6, 6))
+            .build();
+        let mut p_b4 = Planner::new(&v_b4, Knobs::for_faction(Faction::Rome), Faction::Rome, 1);
+        p_b4.difficulty = legatum_core::AiDifficulty::Normal;
+        assert_eq!(
+            p_b4.call_readiness_check(TeamId(2), Some(TeamId(1))),
+            CallReadiness::Credible,
+            "exact 4-decision arrival (8 Plains steps for 2-move Spearmen) must be Credible"
+        );
+
+        let mut v_b5 = make_base(24, 10);
+        v_b5.cities
+            .iter_mut()
+            .find(|c| c.owner == PlayerId(2))
+            .unwrap()
+            .pos = off(17, 5);
+        v_b5 = crate::fixture::ViewBuilder { view: v_b5 }
+            .unit(10, PlayerId(0), UnitKind::Spearman, off(5, 5))
+            .unit(11, PlayerId(0), UnitKind::Spearman, off(6, 6))
+            .build();
+        let mut p_b5 = Planner::new(&v_b5, Knobs::for_faction(Faction::Rome), Faction::Rome, 1);
+        p_b5.difficulty = legatum_core::AiDifficulty::Normal;
+        assert_eq!(
+            p_b5.call_readiness_check(TeamId(2), Some(TeamId(1))),
+            CallReadiness::Unreachable,
+            "5-decision arrival (10 Plains steps for 2-move Spearmen) must be Unreachable"
+        );
+
+        // 8. End-to-end `plan_diplomacy` wiring for Part B: incoming voluntary WarCall where
+        //    `base_accept` is true (legal, `can_strike_war_target`, `call_value >= 0`) accepts on
+        //    the 4-decision view and declines on the 5-decision Unreachable view.
+        let run_call_wiring = |mut v_call: PlayerView| -> Vec<Order> {
+            use legatum_core::diplomacy::{DiplomaticAction, ProposalId, WarCall};
+            v_call.players[0].army = 600;
+            v_call.players[2].army = 50;
+            if !v_call.diplomacy.met.contains(&TeamId(2)) {
+                v_call.diplomacy.met.push(TeamId(2));
+            }
+            if !v_call
+                .diplomacy
+                .relations
+                .iter()
+                .any(|r| r.between(TeamId(0), TeamId(2)))
+            {
+                v_call.diplomacy.relations.push(Relation {
+                    a: TeamId(0),
+                    b: TeamId(2),
+                    state: RelationState::Peace,
+                    effective_turn: 1,
+                    guarantee_until: 0,
+                    version: 1,
+                    security: None,
+                    war_id: None,
+                    declarers: Vec::new(),
+                });
+            }
+            let call_id = ProposalId(701);
+            v_call.diplomacy.calls.push(WarCall {
+                id: call_id,
+                team: TeamId(0),
+                ally: TeamId(1),
+                target: TeamId(2),
+                created_turn: 60,
+                respond_by: 61,
+                alliance_version: 1,
+                war_version: 1,
+            });
+            for accept in [true, false] {
+                v_call.diplomacy.actions.push(DiplomaticAction {
+                    order: Order::RespondToProposal {
+                        proposal: call_id,
+                        accept,
+                        explanation: None,
+                    },
+                    effective_turn: 61,
+                    cost: 0,
+                    upkeep: 0,
+                    blocked_reason: None,
+                    betrayal: false,
+                    betrayed_teams: Vec::new(),
+                    new_wars: Vec::new(),
+                    calls: Vec::new(),
+                    also_agree: Vec::new(),
+                });
+            }
+            let mut p = Planner::new(&v_call, Knobs::for_faction(Faction::Rome), Faction::Rome, 1);
+            p.difficulty = legatum_core::AiDifficulty::Normal;
+            assert!(
+                p.can_strike_war_target(TeamId(2)) && p.call_value(TeamId(2)) >= 0,
+                "precondition: base_accept must hold before Part B readiness filter"
+            );
+            p.plan_diplomacy();
+            p.orders
+        };
+        let o_b4 = run_call_wiring(v_b4);
+        assert!(
+            o_b4.iter().any(|o| matches!(
+                o,
+                Order::RespondToProposal { proposal, accept: true, .. }
+                    if *proposal == legatum_core::diplomacy::ProposalId(701)
+            )),
+            "plan_diplomacy must accept voluntary call when readiness is Credible: {o_b4:?}"
+        );
+        let o_b5 = run_call_wiring(v_b5);
+        assert!(
+            o_b5.iter().any(|o| matches!(
+                o,
+                Order::RespondToProposal { proposal, accept: false, .. }
+                    if *proposal == legatum_core::diplomacy::ProposalId(701)
+            )),
+            "plan_diplomacy must decline voluntary call when Part B readiness is Unreachable: {o_b5:?}"
+        );
+    }
+
+    /// Mutation Family 4: outgoing Alliance offer preview (`all_foreseeable_alliance_calls_fail`)
+    /// distinguishes `w.team == v.team` vs `w.team == to`, keeps mandatory defense (`new_wars`) and
+    /// rival Victory Hold exemptions, and preserves mixed one-good + one-bad prospective calls
+    /// while skipping a purely offensive offer whose foreseeable calls all fail.
+    #[test]
+    fn r5_mut4_outgoing_alliance_preview_and_exemptions() {
+        use crate::fixture::off;
+        use legatum_core::diplomacy::{DiplomaticAction, NewWar};
+
+        let mut vb = crate::fixture::ViewBuilder::new(16, 10);
+        vb.view.diplomacy.legacy = false;
+        vb.view.ai_alliances = true;
+        vb.view.turn = 60;
+        vb.view.players[1].team = TeamId(1); // Ally candidate `to`
+        vb.view.players[2].team = TeamId(2); // Bad enemy (huge army -> call_value < 0)
+        vb.view.players[3].team = TeamId(3); // Good enemy (weak, reachable -> call_value >= 0)
+        vb.view.players[0].army = 400;
+        vb.view.players[1].army = 300;
+        vb.view.players[2].army = 4000;
+        vb.view.players[3].army = 80;
+        vb.view
+            .diplomacy
+            .met
+            .extend([TeamId(1), TeamId(2), TeamId(3)]);
+        vb.view.diplomacy.relations = vec![
+            Relation {
+                a: TeamId(0),
+                b: TeamId(1),
+                state: RelationState::Peace,
+                effective_turn: 1,
+                guarantee_until: 0,
+                version: 1,
+                security: None,
+                war_id: None,
+                declarers: Vec::new(),
+            },
+            Relation {
+                a: TeamId(0),
+                b: TeamId(2),
+                state: RelationState::Peace,
+                effective_turn: 1,
+                guarantee_until: 0,
+                version: 1,
+                security: None,
+                war_id: None,
+                declarers: Vec::new(),
+            },
+            Relation {
+                a: TeamId(0),
+                b: TeamId(3),
+                state: RelationState::Peace,
+                effective_turn: 1,
+                guarantee_until: 0,
+                version: 1,
+                security: None,
+                war_id: None,
+                declarers: Vec::new(),
+            },
+            Relation {
+                a: TeamId(1),
+                b: TeamId(2),
+                state: RelationState::War,
+                effective_turn: 50,
+                guarantee_until: 0,
+                version: 1,
+                security: None,
+                war_id: Some(1),
+                declarers: vec![TeamId(1)],
+            },
+            Relation {
+                a: TeamId(1),
+                b: TeamId(3),
+                state: RelationState::War,
+                effective_turn: 50,
+                guarantee_until: 0,
+                version: 1,
+                security: None,
+                war_id: Some(2),
+                declarers: vec![TeamId(1)],
+            },
+        ];
+        let v = vb
+            .city(1, PlayerId(0), off(2, 5), 3)
+            .city(2, PlayerId(2), off(12, 5), 3)
+            .city(3, PlayerId(3), off(6, 5), 3)
+            .unit(10, PlayerId(0), UnitKind::Spearman, off(3, 5))
+            .unit(11, PlayerId(0), UnitKind::Spearman, off(3, 6))
+            .build();
+        let mut p = Planner::new(&v, Knobs::for_faction(Faction::Rome), Faction::Rome, 1);
+        p.difficulty = legatum_core::AiDifficulty::Normal;
+        assert!(
+            p.call_value(TeamId(2)) < 0,
+            "precondition: huge T2 must fail call_value"
+        );
+        assert!(
+            p.call_value(TeamId(3)) >= 0,
+            "precondition: weak T3 must pass call_value"
+        );
+
+        let prop_order = Order::ProposeTreaty {
+            to: TeamId(1),
+            kind: TreatyKind::Alliance,
+            gold: 0,
+            gold_per_turn: 0,
+            food_per_turn: 0,
+            resources: Vec::new(),
+        };
+        let make_act = |calls: Vec<NewWar>, new_wars: Vec<NewWar>| DiplomaticAction {
+            order: prop_order.clone(),
+            effective_turn: 61,
+            cost: 0,
+            upkeep: 0,
+            blocked_reason: None,
+            betrayal: false,
+            betrayed_teams: Vec::new(),
+            new_wars,
+            calls,
+            also_agree: Vec::new(),
+        };
+
+        // 1. Purely offensive all-fail offer (calling us vs T2 only) -> MUST suppress!
+        let all_bad = make_act(
+            vec![NewWar {
+                team: TeamId(0),
+                enemy: TeamId(2),
+            }],
+            Vec::new(),
+        );
+        assert!(p.all_foreseeable_alliance_calls_fail(&all_bad, TeamId(1)));
+
+        // 2. Mixed offer (one bad call T2 + one good call T3) -> MUST keep!
+        let mixed = make_act(
+            vec![
+                NewWar {
+                    team: TeamId(0),
+                    enemy: TeamId(2),
+                },
+                NewWar {
+                    team: TeamId(0),
+                    enemy: TeamId(3),
+                },
+            ],
+            Vec::new(),
+        );
+        assert!(!p.all_foreseeable_alliance_calls_fail(&mixed, TeamId(1)));
+
+        // 3. Reversed caller/recipient (`team: TeamId(1)` instead of `TeamId(0)`) -> MUST keep!
+        let calls_to_partner = make_act(
+            vec![NewWar {
+                team: TeamId(1),
+                enemy: TeamId(2),
+            }],
+            Vec::new(),
+        );
+        assert!(!p.all_foreseeable_alliance_calls_fail(&calls_to_partner, TeamId(1)));
+
+        // 4. Mandatory defense (`new_wars` non-empty) -> MUST keep!
+        let has_def = make_act(
+            vec![NewWar {
+                team: TeamId(0),
+                enemy: TeamId(2),
+            }],
+            vec![NewWar {
+                team: TeamId(0),
+                enemy: TeamId(2),
+            }],
+        );
+        assert!(!p.all_foreseeable_alliance_calls_fail(&has_def, TeamId(1)));
+
+        // 5. Rival Victory Hold -> exempt (Part B returns Credible, C.1 keeps offer).
+        let mut v_hold = v.clone();
+        v_hold.standings = vec![legatum_core::view::TeamStanding {
+            team: TeamId(2),
+            members: vec![PlayerId(2)],
+            vp: 10,
+            target: 10,
+            victory_hold: Some(legatum_core::view::VictoryHold {
+                turns_held: 2,
+                turns_needed: 5,
+            }),
+            fought: true,
+        }]
+        .into();
+        let mut p_hold = Planner::new(&v_hold, Knobs::for_faction(Faction::Rome), Faction::Rome, 1);
+        p_hold.difficulty = legatum_core::AiDifficulty::Normal;
+        assert!(!p_hold.all_foreseeable_alliance_calls_fail(&all_bad, TeamId(1)));
+        assert_eq!(
+            p_hold.call_readiness_check(TeamId(2), Some(TeamId(1))),
+            CallReadiness::Credible
+        );
+
+        // 6. End-to-end `plan_diplomacy` wiring for Part C.1: when `treaty_score >= 0` for an
+        //    outgoing Alliance offer to TeamId(1) (modest distant TeamId(2) so `call_value >= 0`
+        //    and `alliance_war_value >= 0`, while `call_readiness_check(TeamId(2)) == Unreachable`),
+        //    `plan_diplomacy` suppresses the offer when its only foreseeable call on us fails
+        //    (`all_bad`), and emits it when a reachable good call is present (`mixed`).
+        let run_offer_wiring = |act: DiplomaticAction| -> Vec<Order> {
+            let mut wvb = crate::fixture::ViewBuilder::new(26, 10);
+            wvb.view.diplomacy.legacy = false;
+            wvb.view.ai_alliances = true;
+            wvb.view.turn = 60;
+            wvb.view.economy.gold = 1200;
+            wvb.view.economy.gold_per_turn.total = 40;
+            wvb.view.players[1].team = TeamId(1);
+            wvb.view.players[2].team = TeamId(2);
+            wvb.view.players[3].team = TeamId(3);
+            wvb.view.players[0].army = 400;
+            wvb.view.players[1].army = 1200;
+            wvb.view.players[2].army = 80;
+            wvb.view.players[3].army = 80;
+            wvb.view
+                .diplomacy
+                .met
+                .extend([TeamId(1), TeamId(2), TeamId(3)]);
+            wvb.view.diplomacy.relations = v.diplomacy.relations.clone();
+            wvb.view.standings = vec![
+                legatum_core::view::TeamStanding {
+                    team: TeamId(0),
+                    members: vec![PlayerId(0)],
+                    vp: 2,
+                    target: 10,
+                    victory_hold: None,
+                    fought: true,
+                },
+                legatum_core::view::TeamStanding {
+                    team: TeamId(1),
+                    members: vec![PlayerId(1)],
+                    vp: 2,
+                    target: 10,
+                    victory_hold: None,
+                    fought: true,
+                },
+                legatum_core::view::TeamStanding {
+                    team: TeamId(2),
+                    members: vec![PlayerId(2)],
+                    vp: 8,
+                    target: 10,
+                    victory_hold: None,
+                    fought: true,
+                },
+                legatum_core::view::TeamStanding {
+                    team: TeamId(3),
+                    members: vec![PlayerId(3)],
+                    vp: 1,
+                    target: 10,
+                    victory_hold: None,
+                    fought: true,
+                },
+            ]
+            .into();
+            let mut vw = wvb
+                .city(1, PlayerId(0), off(2, 5), 3)
+                .city(4, PlayerId(1), off(8, 5), 4)
+                .city(2, PlayerId(2), off(22, 5), 3) // far > 4 decisions -> Unreachable!
+                .city(3, PlayerId(3), off(6, 5), 3) // near -> Credible!
+                .unit(10, PlayerId(0), UnitKind::Spearman, off(3, 5))
+                .unit(11, PlayerId(0), UnitKind::Spearman, off(3, 6))
+                .build();
+            vw.diplomacy.actions.push(act.clone());
+            let mut pw = Planner::new(&vw, Knobs::for_faction(Faction::Rome), Faction::Rome, 1);
+            pw.difficulty = legatum_core::AiDifficulty::Normal;
+            pw.decisions.ally_passage_cost = 0;
+            pw.decisions.ally_vision_cost = 0;
+            let budget = TreatyBudget::of(&vw);
+            let score = pw.treaty_score(TeamId(1), TreatyKind::Alliance, &act.order, &budget);
+            assert!(
+                score.is_some_and(|s| s >= 0),
+                "precondition: Alliance treaty_score must be >= 0 before C.1 filter, got {score:?}"
+            );
+            pw.plan_diplomacy();
+            pw.orders
+        };
+        let o_suppressed = run_offer_wiring(all_bad.clone());
+        assert!(
+            !o_suppressed.iter().any(|o| matches!(
+                o,
+                Order::ProposeTreaty {
+                    to: TeamId(1),
+                    kind: TreatyKind::Alliance,
+                    ..
+                }
+            )),
+            "plan_diplomacy must suppress all-fail outgoing Alliance offer via C.1: {o_suppressed:?}"
+        );
+        let o_kept = run_offer_wiring(mixed.clone());
+        assert!(
+            o_kept.iter().any(|o| matches!(
+                o,
+                Order::ProposeTreaty {
+                    to: TeamId(1),
+                    kind: TreatyKind::Alliance,
+                    ..
+                }
+            )),
+            "plan_diplomacy must still send mixed outgoing Alliance offer: {o_kept:?}"
+        );
+    }
+
+    /// Mutation Family 5: `reconcile_final_call_replies` runs on an EMPTY incoming call inbox when
+    /// Security breaks are present, defers a colliding discretionary Security break for a surviving
+    /// legal declaration, likely coalition launch, or accepted voluntary call, keeps required
+    /// Security exits, keeps unrelated ally breaks and `OpenBorders` breaks, and ignores blocked,
+    /// displaced, or refinement-removed declarations. Also verifies upstream `plan_diplomacy`
+    /// defers an optional `DeclareWar` when a required Security exit targets a called ally.
+    #[test]
+    fn r5_mut5_reconcile_final_security_breaks_matrix() {
+        use legatum_core::diplomacy::{Agreement, DiplomaticAction, NewWar};
+
+        let mut vb = crate::fixture::ViewBuilder::new(10, 10);
+        vb.view.diplomacy.legacy = false;
+        vb.view.turn = 100;
+        vb.view.players[1].team = TeamId(1); // Called ally
+        vb.view.players[2].team = TeamId(2); // War target
+        vb.view.players[3].team = TeamId(3); // Unrelated ally
+        let mut v = vb.build();
+        v.diplomacy.relations = vec![
+            Relation {
+                a: TeamId(0),
+                b: TeamId(1),
+                state: RelationState::Alliance,
+                effective_turn: 20,
+                guarantee_until: 0,
+                version: 1,
+                security: None,
+                war_id: None,
+                declarers: Vec::new(),
+            },
+            Relation {
+                a: TeamId(0),
+                b: TeamId(3),
+                state: RelationState::Alliance,
+                effective_turn: 20,
+                guarantee_until: 0,
+                version: 1,
+                security: None,
+                war_id: None,
+                declarers: Vec::new(),
+            },
+            Relation {
+                a: TeamId(0),
+                b: TeamId(2),
+                state: RelationState::Peace,
+                effective_turn: 1,
+                guarantee_until: 0,
+                version: 1,
+                security: None,
+                war_id: None,
+                declarers: Vec::new(),
+            },
+        ];
+        // Empty incoming calls inbox!
+        assert!(v.diplomacy.calls.is_empty());
+
+        let decl = Order::DeclareWar {
+            against: TeamId(2),
+            breach: false,
+        };
+        v.diplomacy.actions.push(DiplomaticAction {
+            order: decl.clone(),
+            effective_turn: 100,
+            cost: 0,
+            upkeep: 0,
+            blocked_reason: None,
+            betrayal: false,
+            betrayed_teams: Vec::new(),
+            new_wars: Vec::new(),
+            calls: vec![NewWar {
+                team: TeamId(1),
+                enemy: TeamId(2),
+            }],
+            also_agree: Vec::new(),
+        });
+
+        let brk_called = Order::BreakTreaty {
+            with: TeamId(1),
+            agreement: Agreement::Security,
+        };
+        let brk_ob = Order::BreakTreaty {
+            with: TeamId(1),
+            agreement: Agreement::OpenBorders,
+        };
+        let brk_unrelated = Order::BreakTreaty {
+            with: TeamId(3),
+            agreement: Agreement::Security,
+        };
+
+        // Case 1: Empty inbox + surviving legal declaration -> drops ONLY `brk_called`,
+        // keeping `brk_ob` (OpenBorders) and `brk_unrelated` (unrelated ally).
+        let mut orders = vec![
+            decl.clone(),
+            brk_called.clone(),
+            brk_ob.clone(),
+            brk_unrelated.clone(),
+        ];
+        reconcile_final_call_replies(&v, legatum_core::AiDifficulty::Normal, &[], &mut orders);
+        assert!(orders.contains(&decl));
+        assert!(
+            !orders.contains(&brk_called),
+            "colliding Security break must be deferred even on empty inbox: {orders:?}"
+        );
+        assert!(
+            orders.contains(&brk_ob),
+            "OpenBorders break must NOT be confused with Security: {orders:?}"
+        );
+        assert!(
+            orders.contains(&brk_unrelated),
+            "unrelated ally Security break must NOT be suppressed: {orders:?}"
+        );
+
+        // Case 2: Declaration removed by refinement (absent from `orders`) -> keep `brk_called`!
+        let mut orders_no_decl = vec![brk_called.clone()];
+        reconcile_final_call_replies(
+            &v,
+            legatum_core::AiDifficulty::Normal,
+            &[],
+            &mut orders_no_decl,
+        );
+        assert!(
+            orders_no_decl.contains(&brk_called),
+            "when declaration did not survive refinement, Security break must stay"
+        );
+
+        // Case 3: First ordinary diplomatic slot against TeamId(2) is NOT DeclareWar (e.g.
+        // ProposeTreaty first) -> core will not execute DeclareWar -> keep `brk_called`!
+        let mut orders_slot = vec![
+            Order::ProposeTreaty {
+                to: TeamId(2),
+                kind: TreatyKind::OpenBorders,
+                gold: 0,
+                gold_per_turn: 0,
+                food_per_turn: 0,
+                resources: Vec::new(),
+            },
+            decl.clone(),
+            brk_called.clone(),
+        ];
+        reconcile_final_call_replies(
+            &v,
+            legatum_core::AiDifficulty::Normal,
+            &[],
+            &mut orders_slot,
+        );
+        assert!(
+            orders_slot.contains(&brk_called),
+            "displaced second-slot DeclareWar must not suppress Security break"
+        );
+
+        // Case 4: Blocked declaration (`blocked_reason: Some(...)`) -> keep `brk_called`!
+        let mut v_blocked = v.clone();
+        v_blocked.diplomacy.actions[0].blocked_reason = Some("truce".to_string());
+        let mut orders_blk = vec![decl.clone(), brk_called.clone()];
+        reconcile_final_call_replies(
+            &v_blocked,
+            legatum_core::AiDifficulty::Normal,
+            &[],
+            &mut orders_blk,
+        );
+        assert!(
+            orders_blk.contains(&brk_called),
+            "blocked declaration must not suppress Security break"
+        );
+
+        // Case 5: Surviving accepted voluntary incoming call from TeamId(1) (no DeclareWar) ->
+        // MUST defer discretionary Security break against the accepted caller TeamId(1), while a
+        // declined call does NOT defer it.
+        let mut v_call = v.clone();
+        let call_id = legatum_core::diplomacy::ProposalId(88);
+        v_call
+            .diplomacy
+            .calls
+            .push(legatum_core::diplomacy::WarCall {
+                id: call_id,
+                team: TeamId(0),
+                ally: TeamId(1),
+                target: TeamId(2),
+                created_turn: 100,
+                respond_by: 101,
+                alliance_version: 1,
+                war_version: 1,
+            });
+        let accept_call = Order::RespondToProposal {
+            proposal: call_id,
+            accept: true,
+            explanation: None,
+        };
+        v_call.diplomacy.actions.push(DiplomaticAction {
+            order: accept_call.clone(),
+            effective_turn: 101,
+            cost: 0,
+            upkeep: 0,
+            blocked_reason: None,
+            betrayal: false,
+            betrayed_teams: Vec::new(),
+            new_wars: Vec::new(),
+            calls: Vec::new(),
+            also_agree: Vec::new(),
+        });
+        let mut orders_acc = vec![accept_call.clone(), brk_called.clone()];
+        reconcile_final_call_replies(
+            &v_call,
+            legatum_core::AiDifficulty::Normal,
+            &[],
+            &mut orders_acc,
+        );
+        assert!(
+            !orders_acc.contains(&brk_called),
+            "surviving accepted voluntary call must protect caller TeamId(1) from discretionary Security break: {orders_acc:?}"
+        );
+        let decline_call = Order::RespondToProposal {
+            proposal: call_id,
+            accept: false,
+            explanation: None,
+        };
+        let mut orders_dec = vec![decline_call, brk_called.clone()];
+        reconcile_final_call_replies(
+            &v_call,
+            legatum_core::AiDifficulty::Normal,
+            &[],
+            &mut orders_dec,
+        );
+        assert!(
+            orders_dec.contains(&brk_called),
+            "declined call must not suppress Security break: {orders_dec:?}"
+        );
+
+        // Case 6: Likely coalition launch (unlaunched pact with `strength >= target_strength`,
+        // empty inbox, no explicit DeclareWar in orders) -> MUST protect called ally TeamId(1).
+        let mut v_pact = v.clone();
+        v_pact.diplomacy.pact = Some(legatum_core::diplomacy::pact::PactView {
+            betrayal_through: None,
+            target: TeamId(2),
+            members: vec![TeamId(0), TeamId(3)],
+            launched: None,
+            strength: 500,
+            target_strength: 400,
+            launch_percent: 100,
+            conquest: None,
+            neighbour: true,
+            join_blocked: None,
+            parts: Vec::new(),
+        });
+        let mut orders_pact = vec![brk_called.clone()];
+        reconcile_final_call_replies(
+            &v_pact,
+            legatum_core::AiDifficulty::Normal,
+            &[],
+            &mut orders_pact,
+        );
+        assert!(
+            !orders_pact.contains(&brk_called),
+            "likely coalition launch must protect called ally TeamId(1) from discretionary Security break: {orders_pact:?}"
+        );
+
+        // Case 7: Required Security exit (`is_required_security_exit` true: TeamId(1) is 1 VP
+        // short of victory, TeamId(2) has no Victory Hold) -> MUST keep `brk_called`!
+        let mut v_req = v.clone();
+        v_req.standings = vec![
+            legatum_core::view::TeamStanding {
+                team: TeamId(1),
+                members: vec![PlayerId(1)],
+                vp: 9,
+                target: 10,
+                victory_hold: None,
+                fought: true,
+            },
+            legatum_core::view::TeamStanding {
+                team: TeamId(2),
+                members: vec![PlayerId(2)],
+                vp: 3,
+                target: 10,
+                victory_hold: None,
+                fought: true,
+            },
+        ]
+        .into();
+        let mut orders_req = vec![decl.clone(), brk_called.clone()];
+        reconcile_final_call_replies(
+            &v_req,
+            legatum_core::AiDifficulty::Normal,
+            &[],
+            &mut orders_req,
+        );
+        assert!(
+            orders_req.contains(&brk_called),
+            "required Security exit (partner 1 VP from win) must NOT be treated as discretionary: {orders_req:?}"
+        );
+
+        // Case 8: Upstream `plan_diplomacy` deferral — when a required Security exit against
+        // TeamId(1) collides with an optional Campaign `DeclareWar` against TeamId(2) whose
+        // `action.calls` calls TeamId(1), `plan_diplomacy` defers the optional `DeclareWar`
+        // while keeping the required `BreakTreaty(Security)`.
+        let run_upstream = |partner_vp: u32| -> Vec<Order> {
+            use crate::fixture::off;
+            let mut uvb = crate::fixture::ViewBuilder::new(14, 10);
+            uvb.view.diplomacy.legacy = false;
+            uvb.view.ai_alliances = true;
+            uvb.view.turn = 80;
+            uvb.view.players[1].team = TeamId(1);
+            uvb.view.players[2].team = TeamId(2);
+            uvb.view.players[0].army = 800;
+            uvb.view.players[1].army = 300;
+            uvb.view.players[2].army = 100;
+            uvb.view.diplomacy.met.extend([TeamId(1), TeamId(2)]);
+            uvb.view.diplomacy.relations = vec![
+                Relation {
+                    a: TeamId(0),
+                    b: TeamId(1),
+                    state: RelationState::Alliance,
+                    effective_turn: 20,
+                    guarantee_until: 0,
+                    version: 1,
+                    security: Some(legatum_core::diplomacy::SecurityTreaty {
+                        id: 1,
+                        started_turn: 20,
+                        protected_until: 30,
+                        coalition_target: None,
+                    }),
+                    war_id: None,
+                    declarers: Vec::new(),
+                },
+                Relation {
+                    a: TeamId(0),
+                    b: TeamId(2),
+                    state: RelationState::Peace,
+                    effective_turn: 1,
+                    guarantee_until: 0,
+                    version: 1,
+                    security: None,
+                    war_id: None,
+                    declarers: Vec::new(),
+                },
+            ];
+            uvb.view.standings = vec![
+                legatum_core::view::TeamStanding {
+                    team: TeamId(0),
+                    members: vec![PlayerId(0)],
+                    vp: 3,
+                    target: 10,
+                    victory_hold: None,
+                    fought: true,
+                },
+                legatum_core::view::TeamStanding {
+                    team: TeamId(1),
+                    members: vec![PlayerId(1)],
+                    vp: partner_vp,
+                    target: 10,
+                    victory_hold: None,
+                    fought: true,
+                },
+                legatum_core::view::TeamStanding {
+                    team: TeamId(2),
+                    members: vec![PlayerId(2)],
+                    vp: 2,
+                    target: 10,
+                    victory_hold: None,
+                    fought: true,
+                },
+            ]
+            .into();
+            let mut uv = uvb
+                .city(1, PlayerId(0), off(2, 5), 4)
+                .city(2, PlayerId(2), off(8, 5), 3)
+                .unit(10, PlayerId(0), UnitKind::Spearman, off(5, 5))
+                .unit(11, PlayerId(0), UnitKind::Spearman, off(5, 6))
+                .unit(12, PlayerId(0), UnitKind::Archer, off(4, 5))
+                .build();
+            uv.diplomacy.actions.push(DiplomaticAction {
+                order: brk_called.clone(),
+                effective_turn: 80,
+                cost: 0,
+                upkeep: 0,
+                blocked_reason: None,
+                betrayal: false,
+                betrayed_teams: Vec::new(),
+                new_wars: Vec::new(),
+                calls: Vec::new(),
+                also_agree: Vec::new(),
+            });
+            uv.diplomacy.actions.push(DiplomaticAction {
+                order: decl.clone(),
+                effective_turn: 80,
+                cost: 0,
+                upkeep: 0,
+                blocked_reason: None,
+                betrayal: false,
+                betrayed_teams: Vec::new(),
+                new_wars: Vec::new(),
+                calls: vec![NewWar {
+                    team: TeamId(1),
+                    enemy: TeamId(2),
+                }],
+                also_agree: Vec::new(),
+            });
+            let mut pu = Planner::new(&uv, Knobs::for_faction(Faction::Rome), Faction::Rome, 1);
+            pu.difficulty = legatum_core::AiDifficulty::Normal;
+            pu.campaigns.plan.active = Some(crate::plan::Plan {
+                kind: crate::plan::PlanKind::Campaign {
+                    against: TeamId(2),
+                    target: legatum_core::CityId(2),
+                },
+                start_turn: 79,
+                review_turn: 90,
+                reserve: 0,
+                value: 500,
+                terms: Vec::new(),
+                breach: false,
+                misses: 0,
+            });
+            pu.plan_diplomacy();
+            pu.orders
+        };
+        let o_no_req = run_upstream(2);
+        assert!(
+            o_no_req.contains(&decl),
+            "precondition: without required Security exit, plan_diplomacy must emit optional DeclareWar: {o_no_req:?}"
+        );
+        let o_req = run_upstream(9);
+        assert!(
+            o_req.contains(&brk_called),
+            "plan_diplomacy must keep required Security exit against 9/10 VP ally: {o_req:?}"
+        );
+        assert!(
+            !o_req.contains(&decl),
+            "plan_diplomacy must defer optional DeclareWar calling the required-exit ally: {o_req:?}"
+        );
+    }
+
+    /// Mutation Family 6 (cost & cache hygiene): `AlliedRouteBudget` enforces the 6-query cap per
+    /// seat-turn, memoizes repeated queries on the same key, and separates cache keys by
+    /// `projected_enemy` so a projected-War route never pollutes current-border relief.
+    #[test]
+    fn r5_mut6_route_budget_cap_memoization_and_border_key_isolation() {
+        use crate::scripted::{AlliedRouteBudget, AlliedRouteKey};
+        let mut budget = AlliedRouteBudget::default();
+        let mut computed = 0usize;
+        let k_live = AlliedRouteKey {
+            projected_enemy: None,
+            unit: legatum_core::UnitId(1),
+            goal: Hex::new(5, 5),
+        };
+        let k_proj = AlliedRouteKey {
+            projected_enemy: Some(TeamId(2)),
+            unit: legatum_core::UnitId(1),
+            goal: Hex::new(5, 5),
+        };
+        // First query runs closure and caches under `None`.
+        assert_eq!(
+            budget.query(k_live, || {
+                computed += 1;
+                None
+            }),
+            Ok(None)
+        );
+        // Same key hits memo without running closure or spending another query.
+        assert_eq!(
+            budget.query(k_live, || {
+                computed += 1;
+                Some(vec![Hex::new(5, 5)])
+            }),
+            Ok(None)
+        );
+        assert_eq!(computed, 1);
+        assert_eq!(budget.queries_used, 1);
+        // Projected-war key MUST NOT hit the `None` cache (different border state!).
+        assert_eq!(
+            budget.query(k_proj, || {
+                computed += 1;
+                Some(vec![Hex::new(5, 5)])
+            }),
+            Ok(Some(vec![Hex::new(5, 5)]))
+        );
+        assert_eq!(computed, 2);
+        assert_eq!(budget.queries_used, 2);
+        // Spend remaining 4 queries (total = 6 = MAX_ALLIED_ROUTE_QUERIES).
+        for g in 1..=4 {
+            let k = AlliedRouteKey {
+                projected_enemy: Some(TeamId(2)),
+                unit: legatum_core::UnitId(g + 10),
+                goal: Hex::new(g as i32, 0),
+            };
+            assert!(
+                budget
+                    .query(k, || {
+                        computed += 1;
+                        Some(vec![Hex::new(g as i32, 0)])
+                    })
+                    .is_ok()
+            );
+        }
+        assert_eq!(budget.queries_used, 6);
+        // 7th distinct query MUST return Err(()) without running closure!
+        let k7 = AlliedRouteKey {
+            projected_enemy: Some(TeamId(2)),
+            unit: legatum_core::UnitId(99),
+            goal: Hex::new(9, 9),
+        };
+        assert_eq!(
+            budget.query(k7, || {
+                computed += 1;
+                Some(vec![Hex::new(9, 9)])
+            }),
+            Err(())
+        );
+        assert_eq!(computed, 6);
+        assert_eq!(budget.queries_used, 6);
     }
 }
