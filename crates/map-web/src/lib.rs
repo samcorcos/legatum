@@ -312,7 +312,7 @@ mod wasm {
             self.board.update_fish(json).map_err(JsValue::from)
         }
 
-        /// Where this seat's goods travel this turn: `[seat, [{path, load, era}, ...]]`. Loaded caravans go along each road.
+        /// Where this seat's goods travel this turn, and the hexes nobody goes to: `[seat, [{path, load, era}, ...], [tile, ...]]`.
         pub fn update_caravans(&mut self, json: &str) -> Result<(), JsValue> {
             validate_packet_json(json).map_err(JsValue::from_str)?;
             self.board.update_caravans(json).map_err(JsValue::from)
