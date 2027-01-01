@@ -508,8 +508,14 @@ function newEraSuggestion(ctx: AdvisorContext, plan: Order[] | null): Suggestion
   const otherNames = names.filter((name) => name !== buildName);
   const researchNames = tech ? techUnlocks.filter((name) => otherNames.includes(name)).slice(0, buildName ? 2 : 3) : [];
   const extraNames = otherNames.filter((name) => !researchNames.includes(name));
-  const queuedTech = v.research.queue?.[0] ?? v.research.current;
+  const queue = effectiveResearchQueue(validOrders(ctx), v.research);
+  const queuedTech = queue[0];
+  const researchTech = tech ?? queuedTech;
   const tName = (t: TechId) => techName(t, industry);
+  const verb = ctx.touch ? 'Tap' : 'Click';
+  const researchStep = !researchTech ? `${verb} Research to choose a technology.`
+    : queue.includes(researchTech) ? `${verb} Research to review ${tName(researchTech)}.`
+      : `${verb} Research, then choose ${tName(researchTech)}.`;
   const why = buildName && city
     ? researchNames.length && extraNames.length ? `This era brings ${joinNames(names)}.`
       : `You can now build ${buildName} in ${city.name}.${researchNames.length ? ` Research ${tName(tech!)} for ${joinNames(researchNames)}.` : tech && effect ? ` Research ${tName(tech)}: ${effect}.` : extraNames.length ? ` This era also brings ${joinNames(extraNames)}.` : ''}`
@@ -518,8 +524,8 @@ function newEraSuggestion(ctx: AdvisorContext, plan: Order[] | null): Suggestion
         : names.length ? `This era brings ${joinNames(names)}.`
           : queuedTech ? `Your next technology is ${tName(queuedTech)}.` : `Choose a ${v.research.era_name} era technology.`;
   return { id: `era:${v.me}:${eraUp.era}:${eraUp.hash}`, title: `${v.research.era_name} era: what's new`, why,
-    steps: [city && buildName ? { instruction: `${ctx.touch ? 'Tap' : 'Click'} ${city.name} to build ${buildName}.`, target: tile(city.pos) }
-      : { instruction: tech ? `${ctx.touch ? 'Tap' : 'Click'} Research, then choose ${tName(tech)}.` : queuedTech ? `${ctx.touch ? 'Tap' : 'Click'} Research to review ${tName(queuedTech)}.` : `${ctx.touch ? 'Tap' : 'Click'} Research to choose a technology.`, target: control('research') }],
+    steps: [city && buildName ? { instruction: `${verb} ${city.name} to build ${buildName}.`, target: tile(city.pos) }
+      : { instruction: researchStep, target: control('research') }],
     current: 0, acknowledge: true };
 }
 
