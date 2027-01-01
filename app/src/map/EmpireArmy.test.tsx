@@ -74,6 +74,19 @@ it('gives sixty units of twelve types twelve rows, and opens one type at a time'
   expect(host.textContent).toContain('60 units, oldest first');
 });
 
+it('keeps the Scout near Sarai until its move actually happens', () => {
+  const { fixture, scout } = hallFixture('rival');
+  const client = new FixtureClient();
+  client.load(JSON.stringify(fixture));
+  const v = client.view(0), route = v.units.find((u) => u.id === scout)!.exit_path!;
+  const row = (orders: Order[]) => armyTypes(v, orders, [], []).flatMap((g) => g.units).find((u) => u.id === scout)!;
+  expect(row([]).place).toBe('near Sarai');
+  const moving = row([{ type: 'MoveUnit', unit: scout, to: route.at(-1)! }]);
+  expect(moving.place).toBe('near Sarai');
+  expect(moving.status).toBe('Order queued');
+  expect(moving.withdrawal).toBeUndefined();
+});
+
 it('opens a withdrawing unit with the exit route and legal moves from the game', () => {
   const { fixture, scout } = hallFixture('rival');
   const client = new FixtureClient();

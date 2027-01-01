@@ -725,3 +725,201 @@ fn the_next_wonder_starts_while_the_mission_still_runs() {
     assert_eq!(c.producing, None);
     assert!(c.production_banked.is_empty() && c.production_stored >= stored);
 }
+
+/// A game where `f`'s great-deed mission can begin in the capital or the town, with every
+/// technology known.
+fn before_the_deed(f: Faction) -> (GameState, CityId, CityId, Slot) {
+    let (mut s, capital, town) = game();
+    let x = mission_with(f, |d| *d == Deed::GreatDeed);
+    s.player_mut(P0).faction = f;
+    s.player_mut(P0).is_human = true;
+    s.player_mut(P0).techs.extend(TechId::ALL);
+    open_age(&mut s, x.age());
+    for prior in x.needs() {
+        finish(&mut s, prior, capital);
+    }
+    for id in [capital, town] {
+        let c = s.cities.get_mut(&id).unwrap();
+        c.population = 8;
+        c.buildings
+            .extend([BuildingKind::Market, BuildingKind::Library]);
+        (c.walls_level, c.walls_upgrades) = (1, 1);
+    }
+    crate::visibility::update_explored(&mut s);
+    (s, capital, town, x)
+}
+
+fn pursue(x: Slot, city: Option<CityId>) -> Order {
+    Order::PursueMission {
+        chapter: x.chapter,
+        route: x.route,
+        city,
+    }
+}
+
+fn host_of(v: &crate::view::PlayerView, x: Slot) -> CityId {
+    let m = (v.missions.iter())
+        .find(|m| m.player == P0 && m.chapter == x.chapter && m.route == x.route)
+        .unwrap();
+    m.cities
+        .iter()
+        .find(|c| c.blocker.is_none())
+        .unwrap_or_else(|| panic!("no city can host: {:?}", m.cities))
+        .city
+}
+
+#[test]
+fn only_the_owner_sees_the_station_and_exit_previews() {
+    let (mut s, _, _, _) = before_the_deed(Faction::Mongols);
+    for r in &mut s.diplomacy.as_mut().unwrap().relations {
+        r.state = crate::diplomacy::RelationState::Peace;
+    }
+    let scout = crate::game::spawn_unit(&mut s, P0, UnitKind::Scout, at(4, 13));
+    crate::visibility::update_explored(&mut s);
+    let mine = crate::view::player_view(&s, P0);
+    assert!(mine.deed_preview.is_some());
+    let unit = mine.units.iter().find(|u| u.id == scout).unwrap();
+    assert!(!unit.exit_path.as_ref().unwrap().is_empty());
+    for view in [
+        crate::view::player_view(&s, P1),
+        crate::view::watched_view(&s, P0),
+        crate::view::observer_view_for(&s, P0),
+    ] {
+        assert!(view.deed_preview.is_none());
+        let unit = view.units.iter().find(|u| u.id == scout).unwrap();
+        assert!(unit.exit_path.is_none());
+    }
+}
+
+/// #5028: the Station, the Diwan and the Walls of Constantinople can be chosen the turn their
+/// mission begins, exactly as an active mission offers them.
+#[test]
+fn a_mission_offers_its_landmark_on_the_turn_it_begins() {
+    for (f, building) in [
+        (Faction::Mongols, BuildingKind::YamRelayStation),
+        (Faction::India, BuildingKind::ImperialDiwan),
+        (Faction::Byzantium, BuildingKind::WallsOfConstantinople),
+    ] {
+        let (mut s, _, _, x) = before_the_deed(f);
+        let is_it = |item: &ProductionItem| {
+            matches!(item, ProductionItem::Building { building: b }
+                | ProductionItem::Wonder { building: b, .. } if *b == building)
+        };
+        let v = crate::view::player_view(&s, P0);
+        let host = host_of(&v, x);
+        let preview = v
+            .deed_preview
+            .as_deref()
+            .unwrap_or_else(|| panic!("{f:?}: no preview"));
+        assert_eq!((preview.chapter, preview.route), (x.chapter, x.route));
+        let offered: Vec<(CityId, crate::view::ProductionOption)> = preview
+            .builds
+            .iter()
+            .flat_map(|b| b.options.iter().map(|w| (b.city, w)))
+            .flat_map(|(city, w)| {
+                let others = w.other_sites.iter().map(|site| {
+                    let mut o = w.option.clone();
+                    o.item = ProductionItem::Wonder {
+                        building,
+                        tile: site.tile,
+                    };
+                    o.wonder = Some(site.clone());
+                    o
+                });
+                std::iter::once(w.option.clone())
+                    .chain(others)
+                    .map(|o| (city, o))
+                    .collect::<Vec<_>>()
+            })
+            .collect();
+        assert!(!offered.is_empty(), "{f:?}");
+        let (city, item) = (offered[0].0, offered[0].1.item);
+        let orders = vec![
+            pursue(x, Some(host)),
+            Order::SetProductionQueue {
+                city,
+                queue: vec![item],
+            },
+        ];
+        assert_eq!(validate_orders(&s, P0, &orders), vec![], "{f:?}");
+        assert!(
+            !validate_orders(&s, P0, &orders[1..]).is_empty(),
+            "{f:?}: the landmark still needs its mission"
+        );
+        let (next, _) = resolve_turn(&s, &BTreeMap::from([(P0, orders)]));
+        assert_eq!(next.cities[&city].producing, Some(item), "{f:?}");
+        assert!(
+            next.cities[&city].production_stored > 0,
+            "{f:?}: work begins at once"
+        );
+
+        begin(&mut s, x, host);
+        let active = crate::view::player_view(&s, P0);
+        assert_eq!(active.deed_preview, None, "{f:?}: nothing left to preview");
+        let actual: Vec<_> = active
+            .cities
+            .iter()
+            .filter_map(|c| Some((c.id, c.detail.as_ref()?)))
+            .flat_map(|(id, d)| d.options.iter().map(move |o| (id, o.clone())))
+            .filter(|(_, o)| is_it(&o.item))
+            .collect();
+        assert_eq!(offered, actual, "{f:?}");
+    }
+}
+
+/// A landmark that still needs something says what, instead of asking for the mission.
+#[test]
+fn a_landmark_that_needs_more_says_so_on_the_turn_its_mission_begins() {
+    let (mut s, capital, town, x) = before_the_deed(Faction::India);
+    s.cities
+        .get_mut(&town)
+        .unwrap()
+        .buildings
+        .remove(&BuildingKind::Market);
+    let v = crate::view::player_view(&s, P0);
+    let preview = v.deed_preview.as_deref().unwrap();
+    assert_eq!((preview.chapter, preview.route), (x.chapter, x.route));
+    let at = preview.builds.iter().find(|b| b.city == capital).unwrap();
+    assert!(at.options.is_empty());
+    assert_eq!(
+        at.unavailable.as_ref().unwrap().reason,
+        format!("Build a Revenue Office in {} first", s.cities[&town].name)
+    );
+}
+
+/// Work on the Royal Tomb can be ordered with its mission, and resolves that turn.
+#[test]
+fn the_royal_tomb_starts_on_the_turn_its_mission_begins() {
+    let (s, _, _, x) = before_the_deed(Faction::Egypt);
+    let v = crate::view::player_view(&s, P0);
+    assert_eq!(v.actions.tomb, None);
+    let host = host_of(&v, x);
+    let tomb = v.deed_preview.as_deref().unwrap().actions.tomb.clone();
+    assert_eq!(tomb.expect("offered").blocker, None);
+    let work = Order::Action {
+        action: crate::orders::Action::Tomb { build: true },
+    };
+    assert!(!validate_orders(&s, P0, std::slice::from_ref(&work)).is_empty());
+    let orders = vec![pursue(x, Some(host)), work.clone()];
+    assert_eq!(validate_orders(&s, P0, &orders), vec![]);
+    let (next, _) = resolve_turn(&s, &BTreeMap::from([(P0, orders)]));
+    assert!(next.player(P0).tomb_work);
+    assert_eq!(next.player(P0).tomb_turns, 1);
+
+    // Stopping the mission stops the work, so the same turn cannot also order it.
+    let mut s = next;
+    s.player_mut(P0).tomb_work = false;
+    assert!(!validate_orders(&s, P0, &[pursue(x, None), work]).is_empty());
+}
+
+/// There is nothing to lay over the view for a mission that is still locked.
+#[test]
+fn a_locked_deed_has_no_preview() {
+    let (mut s, capital, _, x) = before_the_deed(Faction::Mongols);
+    s.player_mut(P0).missions.clear();
+    assert_eq!(crate::view::player_view(&s, P0).deed_preview, None);
+    for prior in x.needs() {
+        finish(&mut s, prior, capital);
+    }
+    assert!(crate::view::player_view(&s, P0).deed_preview.is_some());
+}

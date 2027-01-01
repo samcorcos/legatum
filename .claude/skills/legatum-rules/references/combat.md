@@ -417,6 +417,11 @@ first melee round draws a counterattack. Later attacks hit the city and garrison
 round left them.
 Against a field unit, only the selected unit's melee row in `CombinedUnitForecast.attacks` establishes its
 share. Without that row, including while a reply is pending, the card shows the full cost of attacking alone.
+If a visible enemy city fires at the selected melee unit before it fights, the card includes that shot
+even when the unit attacks alone. The row's `contact` gives both strengths and the kill chance after
+the shot, plus the full counterattack against this unit before sharing. Only two or more sources
+attacking the defender get a combined summary. Older hosts that omit `contact` still supply the health
+changes. The card omits the strengths and the comparison with the full reply in that case.
 When both units deal melee damage to the same field defender or city, the card no longer
 says the selected unit waits behind its friend. If the friend holds the first tile, the card
 explains that the selected unit takes another route.

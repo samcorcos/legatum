@@ -18,7 +18,7 @@ import type {
   VeteranPerk,
 } from './types';
 import { sentOfferGold } from './deals';
-import { isWaterTerrain, RULES, UNIT_NAME, itemName, sameItem, techName } from './data';
+import { isDeedBuild, isWaterTerrain, RULES, UNIT_NAME, itemName, sameItem, techName } from './data';
 import { isIndustryMode } from './industry';
 import { purchaseCost } from './market';
 import { hexEq, tileIndex, toOffset } from './hex';
@@ -148,6 +148,51 @@ export const isReplacedOrder = (orders: readonly Order[], index: number): boolea
 /** How many orders a list of the turn shows. */
 export const shownOrders = (orders: readonly Order[]): number => orders.filter((_, i) => !isReplacedOrder(orders, i)).length;
 
+const queueOf = (o: Extract<Order, { type: 'SetProduction' | 'SetProductionQueue' }>): ProductionItem[] => (o.type === 'SetProduction' ? [o.item] : o.queue);
+
+/** What a great deed's landmark took the place of when it was ordered this turn: `item` is absent when it only joined the
+ * queue. Null when the turn began with the landmark in the queue, or no order has one. */
+function landmarkReplaced(orders: readonly Order[], city: CityId, standing: readonly ProductionItem[]): { item?: ProductionItem } | null {
+  const queues = [standing, ...orders.flatMap((o) => (isProductionOrder(o, city) ? [queueOf(o)] : []))];
+  let at = queues.findLastIndex((q) => q.some(isDeedBuild));
+  while (at > 0 && queues[at - 1]!.some(isDeedBuild)) at -= 1;
+  if (at <= 0) return null;
+  const before = queues[at - 1]!, queue = queues[at]!;
+  return { item: before.length === queue.length ? before[queue.findIndex(isDeedBuild)] : undefined };
+}
+
+/** A queue without the great deed's landmark: what it replaced is back in its place, unless the player has queued that again. */
+function withoutLandmark(queue: readonly ProductionItem[], replaced: ProductionItem | undefined): ProductionItem[] {
+  const many = replaced?.kind === 'Unit' || (replaced?.kind === 'Building' && replaced.building === 'UpgradeWalls');
+  const back = replaced && (many || !queue.some((x) => sameItem(x, replaced))) ? [replaced] : [];
+  return queue.flatMap((x) => (isDeedBuild(x) ? back : [x]));
+}
+
+/** A city's production orders without the landmark, every other edit kept. */
+export function withoutLandmarkOrders(orders: Order[], city: CityId, standing: readonly ProductionItem[]): Order[] {
+  const replaced = landmarkReplaced(orders, city, standing)?.item;
+  let before = standing;
+  return orders.flatMap((o): Order[] => {
+    if (!isProductionOrder(o, city)) return [o];
+    const had = queueOf(o).some(isDeedBuild), queue = had ? withoutLandmark(queueOf(o), replaced) : queueOf(o);
+    if (had && sameQueue(queue, before)) return [];
+    before = queue;
+    return [had ? { type: 'SetProductionQueue', city, queue } : o];
+  });
+}
+
+export const sameQueue = (a: readonly ProductionItem[], b: readonly ProductionItem[]): boolean => a.length === b.length && a.every((x, i) => sameItem(x, b[i]!));
+
+/** The queue of a city that goes on without the landmark its new `queue` has. It stays in the list just before that
+ * queue's order, so that cancelling the landmark's mission brings back what the landmark replaced, also after a reload. */
+function underLandmark(orders: readonly Order[], city: CityId, queue: readonly ProductionItem[], standing: readonly ProductionItem[]): ProductionItem[] | null {
+  if (!queue.some(isDeedBuild)) return null;
+  const before = productionQueue(orders, city, null, [...standing]);
+  if (!before.some(isDeedBuild)) return before;
+  const replaced = landmarkReplaced(orders, city, standing);
+  return replaced && withoutLandmark(queue, replaced.item);
+}
+
 export function setProductionQueue(
   orders: Order[],
   city: CityId,
@@ -167,7 +212,9 @@ export function setProductionQueue(
   // Everything after the last replacement survives in rest.
   const position = replaced < 0 ? rest.length : rest.length - (orders.length - replaced - 1);
   const index = buy < 0 ? position : Math.min(position, buy);
-  return [...rest.slice(0, index), { type: 'SetProductionQueue', city, queue }, ...rest.slice(index)];
+  const under = underLandmark(orders, city, queue, standing ?? []);
+  const keep: Order[] = under && !sameQueue(under, productionQueue(rest, city, null, [...standing ?? []])) ? [{ type: 'SetProductionQueue', city, queue: under }] : [];
+  return [...rest.slice(0, index), ...keep, { type: 'SetProductionQueue', city, queue }, ...rest.slice(index)];
 }
 
 /** Whether `after` is the same city's queue as `before` with only builds added at the end. */
@@ -346,7 +393,7 @@ export function nextUnitNeedingOrders(
 }
 
 /** A city's own production order (Build or a queue edit). */
-export const isProductionOrder = (o: Order, city: CityId) => (o.type === 'SetProduction' || o.type === 'SetProductionQueue') && o.city === city;
+export const isProductionOrder = (o: Order, city: CityId): o is Extract<Order, { type: 'SetProduction' | 'SetProductionQueue' }> => (o.type === 'SetProduction' || o.type === 'SetProductionQueue') && o.city === city;
 
 /**
  * Why this turn's production order for `city` was refused, if it was. Orders are checked in list order, so a
@@ -431,8 +478,8 @@ export function describeOrder(o: Order, view: PlayerView, orders: readonly Order
   const target = (at: Hex) => {
     const c = view.cities.find((c) => hexEq(c.pos, at));
     if (c) return c.name;
-    const u = view.units.find((u) => hexEq(u.pos, at) && u.owner !== view.me);
-    if (u) return `${ownerName(view, u.owner)} ${itemName({ kind: 'Unit', unit: u.kind }, faction(u.owner))}`;
+    const u = defenderAt(view, at).unit;
+    if (u && u.owner !== view.me) return `${ownerName(view, u.owner)} ${itemName({ kind: 'Unit', unit: u.kind }, faction(u.owner))}`;
     return placeName(view, at) ?? coord(at);
   };
   const price = diplomaticCost(view, o);

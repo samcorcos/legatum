@@ -943,6 +943,38 @@ describe('one decision at a time', () => {
     expect(lastStep(shot, false)?.instruction).toBe('Click Karakorum.');
   });
 
+  it('points to the escort when a civilian shares the target tile (#5105)', async () => {
+    const { view, city, unit, plan, ctx } = await opening();
+    const owner = view.players.find((p) => p.team !== view.team)!.id;
+    const to = neighbors(unit.pos)[0];
+    const settler = { ...unit, id: 9001, owner, pos: to, kind: 'Settler' as const, military: false };
+    const archer = { ...unit, id: 9002, owner, pos: to, kind: 'Archer' as const, military: true };
+    const move: Order = { type: 'MoveUnit', unit: unit.id, to };
+    const shot: Order = { type: 'RangedAttack', unit: unit.id, target: to };
+    const last = (order: Order, touch = false) => {
+      const selected = ctx([plan[0], plan[2]], { kind: 'unit', id: unit.id }, [order]);
+      return advisorSuggestion({ ...selected, touch }, ['welcome', 'autoExplore'], [])?.steps.at(-1);
+    };
+    view.units = [unit, settler];
+    expect(last(move)?.instruction).toContain('Right-click the Settler.');
+    view.units = [unit, archer];
+    expect(last(move)?.instruction).toContain('Right-click the Archer.');
+    for (const pair of [[settler, archer], [archer, settler]]) {
+      view.units = [unit, ...pair];
+      expect(last(move)).toMatchObject({ instruction: expect.stringContaining('Right-click the Archer.'), target: { kind: 'tile', hex: to } });
+      expect(last(shot)?.instruction).toBe('Click the Archer.');
+      expect(last(move, true)?.instruction).toBe('Tap the Archer, then tap it again.');
+      view.units = [{ ...unit, max_moves: 0 }, ...pair];
+      expect(advisorWhy(move, view, undefined, unit)).toContain("can't reach the enemy Archer");
+    }
+    view.units = [unit, settler, archer];
+    const target = { ...city, id: 9003, owner, pos: to, name: 'Nara' };
+    view.cities.push(target);
+    expect(last(move)?.instruction).toContain('Right-click Nara.');
+    target.hp = 0;
+    expect(last(move)?.instruction).toContain('Right-click Nara.');
+  });
+
   it('keeps the ring on the planned tile when a soldier leaves its city (#4983)', async () => {
     const { view, city, unit, plan, ctx } = await opening();
     const soldier = { ...unit, kind: 'Spearman' as const, military: true, pos: city.pos };

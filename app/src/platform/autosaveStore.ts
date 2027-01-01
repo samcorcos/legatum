@@ -349,22 +349,25 @@ export const autosavesSettled = () => tail.then(() => undefined);
 
 // ---------- Orders in progress ----------
 
-interface PendingOrders { key: 'current'; campaign: string; turn: number; text: string }
+/** `stops`: the notes that undo this turn's stopped missions (`missions/stops.ts`), beside the orders. */
+interface PendingOrders { key: 'current'; campaign: string; turn: number; text: string; stops?: string }
+export type KeptOrders = Pick<PendingOrders, 'text' | 'stops'>;
+type PendingWrite = { campaign: string; turn: number; text: string | null; stops?: string };
 
 let ordersTail: Promise<unknown> = Promise.resolve();
 
-async function writeOrders(pending: { campaign: string; turn: number; text: string | null }) {
+async function writeOrders({ text, ...pending }: PendingWrite) {
   try {
     await transact('readwrite', (_saves, orders) => {
-      if (pending.text === null) orders.delete('current');
-      else orders.put({ key: 'current', campaign: pending.campaign, turn: pending.turn, text: pending.text } satisfies PendingOrders);
+      if (text === null) orders.delete('current');
+      else orders.put({ key: 'current', ...pending, text } satisfies PendingOrders);
       return () => undefined;
     });
     forgetLocal(ORDERS_FALLBACK_KEY);
   } catch (error) {
     try {
-      if (pending.text === null) localStorage.removeItem(ORDERS_FALLBACK_KEY);
-      else localStorage.setItem(ORDERS_FALLBACK_KEY, JSON.stringify({ campaign: pending.campaign, turn: pending.turn, text: pending.text }));
+      if (text === null) localStorage.removeItem(ORDERS_FALLBACK_KEY);
+      else localStorage.setItem(ORDERS_FALLBACK_KEY, JSON.stringify({ ...pending, text }));
     } catch {
       throw error;
     }
@@ -372,15 +375,15 @@ async function writeOrders(pending: { campaign: string; turn: number; text: stri
 }
 
 /** Keeps this turn's orders beside its autosave (null text: nothing pending). Rejects when they could not be kept. */
-export function writePendingOrders(pending: { campaign: string; turn: number; text: string | null }): Promise<void> {
+export function writePendingOrders(pending: PendingWrite): Promise<void> {
   const run = ordersTail.then(() => writeOrders(pending));
   ordersTail = run.catch(() => undefined);
   return run;
 }
 
-/** The orders kept for exactly this campaign and turn, or null. */
-export async function readPendingOrders(campaign: string, turn: number): Promise<string | null> {
-  const matches = (p: Partial<PendingOrders> | null | undefined) => !!p && p.campaign === campaign && p.turn === turn && typeof p.text === 'string' ? p.text : null;
+/** The orders kept for exactly this campaign and turn, with their notes, or null. */
+export async function readPendingOrders(campaign: string, turn: number): Promise<KeptOrders | null> {
+  const matches = (p: Partial<PendingOrders> | null | undefined) => !!p && p.campaign === campaign && p.turn === turn && typeof p.text === 'string' ? { text: p.text, ...(typeof p.stops === 'string' && { stops: p.stops }) } : null;
   try {
     const kept = await transact('readonly', (_saves, orders) => { const request = orders.get('current'); return () => request.result as PendingOrders | undefined; });
     const found = matches(kept);

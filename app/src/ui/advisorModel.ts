@@ -1,7 +1,7 @@
 /** The advisor explains one decision from an AI plan made from this seat's own view. */
 import { buildingText } from '../buildingGain';
 import { isIndustryMode, recipeMakes, recipeUses } from '../industry';
-import { missionsOpen, missionWork } from '../missions/model';
+import { missionsLaid, missionsOpen, missionWork } from '../missions/model';
 import { create } from 'zustand';
 import { settlerErrand, siteRank, suggestedSite } from './ask/advice';
 import { DISCOVERY_IDS, discoverySuggestion, paymentFrom } from './advisorDiscovery';
@@ -41,7 +41,7 @@ export const ADVISOR_KEY = 'legatum.first-game-hints.v2';
 const WEARY_PERCENT = 15;
 /** What a province puts first, which city you run by hand, a Forge and what you buy or sell at the world market are your choices: the advisor never makes them for you. */
 export const ADVISOR_SKIP_ORDERS: ReadonlySet<Order['type']> = new Set(['SetProvinceFocus', 'JoinProvince', 'RunByHand', 'DeclineForge', 'MarketBuy', 'MarketSell', 'SetSellAbove']);
-export type AdvisorTarget = { kind: 'tile'; hex: Hex } | { kind: 'control'; name: 'menu' | 'ask' | 'research' | 'turn' | 'race' | 'diplomacy' | 'rivalRow' | 'coalition' | 'found' | 'pillage' | 'promote' | 'renameVeteran' | 'fortify' | 'explore' | 'skip' | 'ranged' | 'build' | 'tech' | 'queueTech' | 'researchQueue' | 'closeResearch' | 'buyTile' | 'buyCity' | 'buyItem' | 'provinceFocus' | 'joinProvince' | 'queueBuild' | 'heal' | 'autoFire' | 'upgrade' | 'airRecon' | 'ping' | 'siege' | 'mapYields' | 'tableView' | 'cities' | 'egyptGrow' | 'openCity' | 'stockpile' | 'marketBuy' | 'marketSell' | 'missions' | 'missionTree' | 'mission' | 'wonders'; value?: string } | null;
+export type AdvisorTarget = { kind: 'tile'; hex: Hex } | { kind: 'control'; name: 'menu' | 'ask' | 'research' | 'turn' | 'race' | 'diplomacy' | 'rivalRow' | 'coalition' | 'found' | 'pillage' | 'promote' | 'renameVeteran' | 'fortify' | 'explore' | 'skip' | 'ranged' | 'build' | 'tech' | 'queueTech' | 'researchQueue' | 'closeResearch' | 'buyTile' | 'buyCity' | 'buyItem' | 'provinceFocus' | 'joinProvince' | 'queueBuild' | 'heal' | 'autoFire' | 'upgrade' | 'airRecon' | 'ping' | 'siege' | 'mapYields' | 'tableView' | 'cities' | 'egyptGrow' | 'openCity' | 'stockpile' | 'marketBuy' | 'marketSell' | 'missions' | 'missionTree' | 'mission' | 'wonders' | 'landmark' | 'greatDeed'; value?: string } | null;
 export interface AdvisorStep { instruction: string; key?: string; target: AdvisorTarget }
 export interface Suggestion { id: string; title: string; why: string; /** A second, quieter line: how a rule works, for the first showings. */ detail?: string; steps: AdvisorStep[]; current: number; acknowledge?: boolean; tip?: boolean;
   /** Map tiles the card names (an enemy army): its placement keeps them in view where it can. */
@@ -123,7 +123,10 @@ function opensWar(v: PlayerView, plan: Order[], o: Order): boolean {
 const factionOf = (v: PlayerView) => v.players.find((p) => p.id === v.me)?.faction ?? 'Switzerland';
 const otherSide = (v: PlayerView, owner: number) => owner !== v.me && v.players.find((p) => p.id === owner)?.team !== v.team;
 /** The unit an order to `at` attacks. An ally's never is: it may guard a city it freed for you. */
-const enemyAt = (v: PlayerView, at: Hex) => v.units.find((u) => hexEq(u.pos, at) && otherSide(v, u.owner) && relationKindOf(v, u.owner) !== 'Alliance');
+function enemyAt(v: PlayerView, at: Hex) {
+  const enemies = v.units.filter((u) => hexEq(u.pos, at) && otherSide(v, u.owner) && relationKindOf(v, u.owner) !== 'Alliance');
+  return enemies.find((u) => u.military) ?? enemies[0];
+}
 
 /** The plan predates the player's orders. Leave a destination to its first mover unless the units can share it or fight together. */
 function destinationTaken(ctx: AdvisorContext, unit: UnitView, move: Order, orders: Order[]): boolean {
@@ -551,7 +554,8 @@ export function eraEntryFromReport(report: Pick<TurnReport, 'turn' | 'events' | 
 }
 
 export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], skipped: readonly string[], practice: Practice = {}, tips: TipLog = {}, locks: LockLog = {}): Suggestion | null {
-  const v = ctx.view;
+  const began = ctx.view, v = missionsLaid(began, validOrders(ctx));
+  ctx = { ...ctx, view: v };
   if (v.finished || v.players.find((p) => p.id === v.me)?.alive === false) return null;
   // This Turn says what threatens your last city and what can save it: a card here would cover that city (#4448).
   if (lastCitiesOccupied(v).length) return null;
@@ -567,7 +571,7 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
   // How to win, early, so a new player knows what VP are for.
   // It targets the Victory race on the map, so it waits while Research covers the screen.
   if (v.turn >= 3 && !v.continued_after_victory && seen.includes('report') && !seen.includes('howToWin') && !ctx.techOpen && !cityOpen) return howToWin(v);
-  const rawPlan = ctx.plan === undefined ? advisorOrders(v) : ctx.plan;
+  const rawPlan = ctx.plan === undefined ? advisorOrders(began) : ctx.plan;
   const plan = rawPlan ? rawPlan.filter((o) => !ADVISOR_SKIP_ORDERS.has(o.type)) : rawPlan;
   const orders = validOrders(ctx);
   const decisions = pendingDecisions(v, orders, ctx.errors ?? [], ctx.local);

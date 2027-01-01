@@ -19,11 +19,11 @@ import { useConnectionOver, useUnitCardLeads } from './turnLead';
 import { useAdvisor } from './advisorModel';
 import { attackableEnemies } from '../map/unitEra';
 import { foundCityUnitBlocker, isFounderCandidate, isReadyFounder, settlementSite } from '../settlement';
-import { COLONIA_FOUND_LABEL, isColoniaFounder } from '../goalCities';
+import { COLONIA_FOUND_LABEL, coloniaView, isColoniaFounder } from '../goalCities';
 import { siegeBlocker, upgradeCheck } from './UnitImprovements';
 import { pendingSpend } from './productionPurchases';
 import { pendingRetire, retireEntry } from '../goalActions';
-import { greatDeedOpen } from '../missions/model';
+import { greatDeedOpen, missionsLaid } from '../missions/model';
 
 /** The unit card's one primary order. */
 export type UnitLead = 'upgrade' | 'siege' | 'explore' | 'found' | 'move' | 'ranged' | null;
@@ -104,7 +104,7 @@ export function useUnitCard(unit: UnitView, view: PlayerView) {
   const fromLabel = itemName({ kind: 'Unit', unit: unit.kind }, madeBy);
   const col = playerInk(unit.owner);
   // The Sparta's one-time unit action: a veteran (at RULES.spartaRetireLevel or higher) is offered retirement, valid only in a city with an Agoge.
-  const veteran = mine && greatDeedOpen(view) ? retireEntry(view, unit.id) : undefined;
+  const laid = missionsLaid(view, orders), veteran = mine && greatDeedOpen(laid) ? retireEntry(laid, unit.id) : undefined;
   const retiring = !!pendingRetire(orders, unit.id);
   const locked = mine && unit.occupation_lock != null;
   const cityFire = mine ? unitCityFireText(warView, unit) : null;
@@ -130,7 +130,7 @@ export function useUnitCard(unit: UnitView, view: PlayerView) {
   // Or an upgrade: it lands before the shot, and the new kind's defense can survive it (core `unit_phases_before_cities`).
   // Independent of the shot: a ranged unit can have both, and then chooses (one order a turn).
   const upgradeSavesIt = doomed && upgradeSaves(warView, unit, liveUpgradeTarget);
-  const pendingText = pending ? describeOrder(pending, view, orders).replace(`${fromLabel}: `, '') : '';
+  const pendingText = pending ? describeOrder(pending, laid, orders).replace(`${fromLabel}: `, '') : '';
   // Once an online connection is over no order can be sent, so the status asks for none.
   const status = doomed && (pending?.type === 'MoveUnit' || pending?.type === 'MoveUnitPath') ? ''
     : mode === 'move' && mine && !over ? (coarsePointer() ? 'Choose a tile' : 'Choose a tile · Esc to cancel') : retiring ? 'Retiring with honour this turn'
@@ -164,7 +164,8 @@ export function useUnitCard(unit: UnitView, view: PlayerView) {
   const readyToFound = mine && isReadyFounder(view, unit);
   const foundBlocked = canFound ? foundCityUnitBlocker(view, unit) : null;
   // Rome's Colonia Victrix: a level 3 melee veteran on a site that counts founds it, and the button says so.
-  const coloniaHere = canFound && !foundBlocked && coloniaSiteHere(view, unit);
+  const deedView = coloniaView(view, orders);
+  const coloniaHere = canFound && !foundBlocked && coloniaSiteHere(deedView, unit);
   const foundLabel = coloniaHere ? COLONIA_FOUND_LABEL : 'Found City';
   // Heal is offered to a damaged unit (or one already healing, to stop it); where nothing heals it says why, right under the row.
   const healBlocked = mine ? healBlocker(unit) : null;
@@ -176,5 +177,5 @@ export function useUnitCard(unit: UnitView, view: PlayerView) {
   const lead = closed ? (movePrimary && !pending ? 'move' : null) : unitLead({ leads: leads && !pending, scout: unit.kind === 'Scout', roleAction, canFound, coloniaHere, improvePrimary, movePrimary,
     preferShot, canExplore: canAutoExplore(unit.kind), locked, moveLessonTile });
   const primaryImprovement = lead === 'upgrade' || lead === 'siege' ? lead : null;
-  return { orders, leads, quiet, errors, mode, observerActive, mine, over, strengthTargets, strengthKey, barbarianStrengthKey, onlyBarbarianStrength, unitTile, onWater, ground, canFortify, closed, owner, unmet, shoots, range, cityHere, moves, moveBonus, level, teammate, exploring, pending, pendingPromote, pendingRename, veteranName, canRename, healedLastTurn, releasedFrom, released, standing, errs, stats, bow, madeBy, fromLabel, col, veteran, retiring, locked, cityFire, doomed, canShoot, lastShot, upgradeSavesIt, pendingText, status, broken, why, spend, upgradeOrder, siegeOrder, upgradeAt, siegeAt, upgradeBalance, siegeBalance, gold, siegeGold, upgrade, fireLine, siegeBlocked, roleAction, improvePrimary, movePrimary, canFound, readyToFound, foundBlocked, coloniaHere, foundLabel, healBlocked, healOffered, healForecastText, healReasonId, moveLessonTile, lead, primaryImprovement };
+  return { orders, leads, quiet, errors, mode, observerActive, mine, over, strengthTargets, strengthKey, barbarianStrengthKey, onlyBarbarianStrength, unitTile, onWater, ground, canFortify, closed, owner, unmet, shoots, range, cityHere, moves, moveBonus, level, teammate, exploring, pending, pendingPromote, pendingRename, veteranName, canRename, healedLastTurn, releasedFrom, released, standing, errs, stats, bow, madeBy, fromLabel, col, veteran, retiring, locked, cityFire, doomed, canShoot, lastShot, upgradeSavesIt, pendingText, status, broken, why, spend, upgradeOrder, siegeOrder, upgradeAt, siegeAt, upgradeBalance, siegeBalance, gold, siegeGold, upgrade, fireLine, siegeBlocked, roleAction, improvePrimary, movePrimary, canFound, readyToFound, foundBlocked, coloniaHere, deedView, foundLabel, healBlocked, healOffered, healForecastText, healReasonId, moveLessonTile, lead, primaryImprovement };
 }

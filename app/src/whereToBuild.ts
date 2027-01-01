@@ -4,7 +4,8 @@
 // the research preview (`TechUnlock.cities`) for an item not yet researched. This module only picks
 // the right figure per city, words the reasons plainly and chooses the fastest.
 import { playerQueue } from './provinces';
-import { isGreatWork, itemName, sameItem } from './data';
+import { isDeedBuild, isGreatWork, itemName, sameItem } from './data';
+import { landmarkOrdered, landmarkTaken } from './missions/model';
 import { effectiveProduction, isProductionOrder, productionQueue, queueAfterBuild, setProductionQueue } from './orders';
 import { tombOnAfterOrders } from './goalCities';
 import { vowelSound } from './plural';
@@ -124,14 +125,14 @@ function siteFor(view: PlayerView, city: CityView, item: ProductionItem, orders:
   };
   const cost = option?.cost ?? unavailable?.cost ?? unlock?.cost ?? 0;
   const known = !unlock || view.research.known.includes(unlock.tech);
-  // If another of your cities has the one Station, say where.
-  const elsewhere = isYamRelay(item) && position < 0
-    ? others.find((c) => c.id !== city.id && productionQueue(orders, c.id, c.detail!.producing, c.detail!.production_queue).some((q) => sameBuild(q, item)))
-    : undefined;
+  // If another of your cities has the one landmark, say where.
+  const at = position < 0 && isDeedBuild(item) ? landmarkOrdered(view, orders) : null;
+  const elsewhere = at && at.city.id !== city.id && sameBuild(at.item, item) ? others.find((c) => c.id === at.city.id) : undefined;
   if (elsewhere) {
     const active = sameBuild(productionQueue(orders, elsewhere.id, elsewhere.detail!.producing, elsewhere.detail!.production_queue)[0] ?? null, item);
     // A choice made this turn keeps the turns the core quoted, so the list holds its order when you click.
-    return { ...base, state: 'elsewhere', turns: option && option.turns > 0 ? option.turns : null, stored: option?.production_stored ?? 0, cost, reason: `${active && !tombOnAfterOrders(view, orders) ? 'Already building' : 'Already queued'} in ${elsewhere.name}; one per empire`, replaces: null, pending: false, position: null };
+    const was = option ?? view.cities.find((c) => c.id === city.id)?.detail?.options.find((o) => sameBuild(o.item, item));
+    return { ...base, state: 'elsewhere', turns: was && was.turns > 0 ? was.turns : null, stored: was?.production_stored ?? 0, cost, reason: at!.bought ? landmarkTaken(view, at!) : `${active && !tombOnAfterOrders(view, orders) ? 'Already building' : 'Already queued'} in ${elsewhere.name}; one per empire`, replaces: null, pending: false, position: null };
   }
   if (!known) {
     const blocker = quote?.blocker ? plainReason(quote.blocker) : null;
@@ -278,5 +279,5 @@ export function whereOrders(orders: Order[], view: PlayerView, cityId: number, i
   if (!d) return orders;
   const queue = productionQueue(orders, cityId, d.producing, d.production_queue);
   const next = mode === 'build' ? queueAfterBuild(queue, effectiveProduction(orders, cityId, d.producing), item) : [...queue, item];
-  return setProductionQueue(orders, cityId, playerQueue(city, queue, next));
+  return setProductionQueue(orders, cityId, playerQueue(city, queue, next), [...(d.producing ? [d.producing] : []), ...(d.production_queue ?? [])]);
 }

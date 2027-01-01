@@ -1493,6 +1493,33 @@ fn two_missions_never_begin_with_one_city_in_the_same_turn() {
     assert_eq!(begun(offer(1, 1, names), offer(3, 7, &[])), 2);
 }
 
+/// The engine lets a landmark start the turn its mission begins (#5028), and so does the AI's check.
+#[test]
+fn a_station_ordered_with_its_mission_is_kept() {
+    let mut v = ViewBuilder::new(12, 10)
+        .faction(Faction::Mongols)
+        .city_with_detail(1, ME, off(3, 3), 5)
+        .build();
+    crate::fixture::begin_great_deed(&mut v);
+    let (chapter, route) = (v.missions[0].chapter, v.missions[0].route);
+    v.missions.clear();
+    let begin = Order::PursueMission {
+        chapter,
+        route,
+        city: Some(CityId(1)),
+    };
+    let build = Order::SetProduction {
+        city: CityId(1),
+        item: Item::Wonder {
+            building: B::YamRelayStation,
+            tile: off(3, 4),
+        },
+    };
+    let mut orders = vec![begin.clone(), build.clone()];
+    drop_closed_mission_builds(&v, &mut orders);
+    assert_eq!(orders, [begin, build]);
+}
+
 #[test]
 fn sarai_cannot_start_or_buy_the_station_after_stopping_its_mission() {
     let mut v = ViewBuilder::new(12, 10)

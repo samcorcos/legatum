@@ -1,0 +1,1 @@
+The order for a great deed (the Royal Tomb, Share the Learning, Raise the Warbands, retiring a veteran) is now checked after the turn's mission orders, as it already resolved. It can be given on the turn its mission begins, and is refused on the turn the mission is stopped (#5028). The save format is unchanged.

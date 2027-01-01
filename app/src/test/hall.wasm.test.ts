@@ -2,7 +2,9 @@ import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { FACTIONS, UNIT_KINDS } from '../data';
-import { canEnter } from '../diplomacy';
+import { missionTree } from '../missions/catalog';
+import { missionsLaid } from '../missions/model';
+import { canEnter, automaticExit } from '../diplomacy';
 import { reachTiles } from '../map/reach';
 import { unitsNeedingOrders } from '../orders';
 import { damage } from '../combat';
@@ -10,7 +12,7 @@ import { distance, fromOffset, hexEq, neighbors, within } from '../hex';
 import type { CityView, Faction, Order, ProductionItem, UnitKind } from '../types';
 import { WasmClient } from '../wasmClient';
 import { idxOf, productionCost, loadFixturePair, blankMap } from './fixtureEngine';
-import { beginGreatDeed, createState, makeStandardSetup, spawnUnit } from './fixtureEngine';
+import { beginGreatDeed, scoreMissions, createState, makeStandardSetup, spawnUnit } from './fixtureEngine';
 import type { MCity, MState } from './fixtureState';
 
 const available = existsSync(fileURLToPath(new URL('../wasm-pkg/legatum.js', import.meta.url)));
@@ -279,6 +281,33 @@ describe.skipIf(!available)('Yam Relay Station and the Mongols goal: WASM behavi
   });
 
   describe('the Station leaves borders closed', () => {
+    it('starts the Station and walks out of foreign land on the same turn', () => {
+      const s = fixture('Mongols', 'India', 200);
+      city(s, 0, 4, 4);
+      const home = city(s, 0, 12, 4, { population: 8 });
+      const rival = city(s, 1, 16, 16);
+      const scout = spawnUnit(s, 0, 'Scout', neighbors(rival.pos)[0]!, false);
+      const { chapter, route } = missionTree('Mongols')!.missions.find((m) => m.great_deed !== undefined)!;
+      scoreMissions(s, 0, 2 * (chapter - 1));
+      s.world_age = chapter + 1;
+      const { core } = loadFixturePair(s, makeCore);
+      const view = core.view(0);
+      const begin: Order = { type: 'PursueMission', chapter, route, city: home.id };
+      const laid = missionsLaid(view, [begin]);
+      const item = listing(laid, home.id).options[0]!.item;
+      const orders: Order[] = [begin, { type: 'SetProduction', city: home.id, item }];
+      const unit = laid.units.find((u) => u.id === scout.id)!;
+      const exit = automaticExit(laid, unit)!;
+      expect(exit).toEqual(view.units.find((u) => u.id === scout.id)!.exit_path);
+      expect(exit).toHaveLength(1);
+      expect(core.validate(0, orders)).toEqual([]);
+      core.endTurn({ 0: orders, 1: [] });
+      const after = core.view(0);
+      expect(cityOf(after, home.id).detail!.producing).toEqual(item);
+      expect(after.units.find((u) => u.id === scout.id)!.pos).toEqual(exit[0]);
+      expect(canEnter(core.view(1), 'Scout', 0)).toBe(false);
+    });
+
     /** Player 0 holds a city with (or without) a Yam Relay Station of the Mongols empire; a unit of player 1 stands two hexes outside it and is told to step one hex in. */
     function crossing(holder: 'Mongols' | 'India', kind: UnitKind, hall: boolean) {
       const mover = holder === 'Mongols' ? 'India' : 'Mongols';

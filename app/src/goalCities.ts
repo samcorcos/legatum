@@ -5,6 +5,7 @@
 // hovers, the race row, the city panel and the report. Rules live in the core (`goals.rs`).
 import { isUnseated } from './capitalMark';
 import { RULES } from './data';
+import { missionsLaid } from './missions/model';
 import { empireIfMet, empireOfPlayer } from './empires';
 import type { CityId, Hex, Order, PlayerId, PlayerPublic, PlayerView, UnitId } from './types';
 
@@ -140,9 +141,9 @@ export function pendingTomb(orders: readonly Order[]): boolean | null {
   return o && o.type === 'Action' && o.action.action === 'Tomb' ? o.action.build : null;
 }
 
-/** Whether the tomb work will be on at this turn's end, counting a Build or Pause order queued now: no city needs a build then. */
-export function tombOnAfterOrders(view: Pick<PlayerView, 'actions'>, orders: readonly Order[]): boolean {
-  return pendingTomb(orders) ?? tombWorking(view);
+/** Whether the tomb work will be on at this turn's end, counting a Build or Pause order queued now and a mission stopped or moved: no city needs a build then. */
+export function tombOnAfterOrders(view: PlayerView, orders: readonly Order[]): boolean {
+  return pendingTomb(orders) ?? tombWorking(missionsLaid(view, orders));
 }
 
 /** The city panel's and the overview's note on a stopped city. The work takes its new Food and Production,
@@ -174,6 +175,12 @@ export function foodTakenBy(city: string, by: { tomb: boolean; build: boolean })
 export function coloniaFounder(view: PlayerView, orders: readonly Order[]): UnitId | null {
   const free = view.actions?.colonia?.founders.filter((u) => !orders.some((o) => o.type === 'FoundCity' && o.unit === u)) ?? [];
   return free.find((u) => atFullHealth(view, u)) ?? free[0] ?? null;
+}
+
+/** The view to read the Colonia Victrix from: its mission begun or stopped this turn opens or closes it. The turn's own view while nothing changes, for that one has the running engine behind it. */
+export function coloniaView(view: PlayerView, orders: readonly Order[]): PlayerView {
+  const laid = missionsLaid(view, orders);
+  return !laid.actions?.colonia === !view.actions?.colonia ? view : laid;
 }
 
 /** Whether this unit of yours founds the Colonia Victrix on a site that counts (a melee veteran at the level, while none stands). */

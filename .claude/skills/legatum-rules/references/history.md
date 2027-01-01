@@ -6,6 +6,8 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 
 **Closed land (2027-01-01).** The Yam Relay Station no longer opens borders. Units in closed territory must make progress toward an exit each turn they can. Missing orders trigger an ordinary walk out. This changes turn results and the rules version.
 
+**Great deeds start with their mission (2027-01-01, #5028).** The Royal Tomb and the other one-time deeds are checked after the turn's mission orders, as they already resolved. The save format is unchanged. See `missions.md`.
+
 **Keshigs at Chivalry (2027-01-01, #4988).** The Mongols now replace the Medieval Knight with the Keshig. Their Classical Cataphract no longer shoots. The save format is unchanged. See `factions.md`.
 
 **Campaigns (Beta) removed (2027-01-01, #4845).** The option, `Order::SetCampaign`, `Order::CampaignReport`, `Player::campaigns` and the recovery bonus from rules 204 are gone. A game without the option plays as before. Recordings load without the two orders.

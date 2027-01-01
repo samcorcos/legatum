@@ -3,7 +3,7 @@
 import { OTHER_ORDERS, armyRows, type ArmyOffer, type ArmyUnitRow } from './armyUpgrades';
 import { placeBy } from './decisionLabel';
 import { leaveLandText } from './armyStatus';
-import { relationWith } from './diplomacy';
+import { closedLandOwner, relationWith } from './diplomacy';
 import { clearAirOrder, clearUnitOrder, pendingAirOrder, pendingUnitOrder, setAirOrder, setUnitOrder } from './orders';
 import { amountOf, freeStock, shortKind } from './stockpile';
 import { STRONG_ARMY_RATIO, teamStats } from './raceView';
@@ -104,7 +104,7 @@ export function armyTypes(view: PlayerView, orders: Order[], errors: OrderError[
     const base = plane && view.cities.find((c) => c.id === plane.city)?.name, key = `${row.air ? 'air' : 'land'}-${row.kind}`;
     const owner = row.leavingOwner;
     const withdrawal = owner == null ? undefined : leaveLandText(view, owner);
-    groups.set(key, [...(groups.get(key) ?? []), { ...row, withdrawal, place: u ? placeBy(view, u.pos, owner ?? view.me) : base ? `in ${base}` : null, level: (u ?? plane)?.level ?? 0, own: (u ?? plane)?.name, waits: waits.get(row.id), danger: danger.has(row.id), refused: errors.find((e) => orders[e.index] && orders[e.index] === upgradeOf(orders, row))?.message }]);
+    groups.set(key, [...(groups.get(key) ?? []), { ...row, withdrawal, place: u ? placeBy(view, u.pos, closedLandOwner(view, u) ?? view.me) : base ? `in ${base}` : null, level: (u ?? plane)?.level ?? 0, own: (u ?? plane)?.name, waits: waits.get(row.id), danger: danger.has(row.id), refused: errors.find((e) => orders[e.index] && orders[e.index] === upgradeOf(orders, row))?.message }]);
   }
   return [...groups].map(([key, list]) => {
     const units = [...list].sort((a, b) => Number(!!b.waits) - Number(!!a.waits) || a.hp - b.hp || a.id - b.id), one = units[0]!;

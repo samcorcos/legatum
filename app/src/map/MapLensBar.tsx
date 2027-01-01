@@ -31,7 +31,7 @@ export function MapLensBar({ view, ownSel, lens, desk, onInspect }: { view: Play
     hasCoverage={lens.lens === 'air' && !!lens.lensTiles.length} players={view?.players ?? []} me={view?.me} lens={lens.lens} collapsed={!!selection || desk} docked={!desk && !flat} flat={flat}
     onChange={(next) => { clearTouch(); useGame.getState().setPinMode(false); lens.setLens(next); }}
     pins={canPin && key && !flat ? { on: lens.pinning, count: pins.length, toggle: () => { clearTouch(); useGame.getState().setPinMode(!lens.pinning); }, clear: () => editPins(key, () => []) } : undefined} sites={lens.sites} settlerId={settleUnit?.id ?? null}
-    founderInHand={!!settleUnit && ownSel?.id === settleUnit.id} coloniaFounder={!!view && !!settleUnit && isColoniaFounder(view, settleUnit.id)} ringKey={COLONIA_RING_KEY}
+    founderInHand={!!settleUnit && ownSel?.id === settleUnit.id} coloniaFounder={!!lens.scoreView && !!settleUnit && isColoniaFounder(lens.scoreView, settleUnit.id)} ringKey={COLONIA_RING_KEY}
     founderName={settleUnit ? itemName({ kind: 'Unit', unit: settleUnit.kind }, view?.players.find((p) => p.id === settleUnit.owner)?.faction) : undefined}
     onInspect={(hex) => {
       useGame.getState().jumpTo(hex);

@@ -8,6 +8,7 @@ import { buildOverlayTiles, useOverlays } from './overlays';
 import { pinKey, useGame } from '../store';
 import { editPins, openPins, pinTooClose, pinsOf, usePins } from '../mapPins';
 import { hexEq } from '../hex';
+import { coloniaView } from '../goalCities';
 import { airCoverage } from './airCoverage';
 import { withProxySettler } from './settleAdvice';
 
@@ -39,7 +40,7 @@ export function useMapLens(view: PlayerView | null, ownSel: UnitView | null, sea
   // No Settler on the map: the lens still marks the explored map, scored for a stand-in Settler at the capital.
   const proxy = useMemo(() => view && lens === 'settle' && !settleUnit ? withProxySettler(view) : null, [view, lens, settleUnit]);
   const scoreUnit = settleUnit ?? proxy?.unit ?? null;
-  const scoreView = proxy?.view ?? view;
+  const scoreView = useMemo(() => proxy?.view ?? (view && coloniaView(view, orders)), [proxy, view, orders]);
   // While pinning, a pinned site counts as taken: the top three skip it, and the tiles too close to it lose their shading.
   // A Settler on its way to a pin still sees that site scored as usual.
   const reserved = useMemo(() => view && scoreUnit ? [...reservedSettlements(view, scoreUnit.id, orders), ...(pinning ? pins : [])] : [], [view, scoreUnit, orders, pinning, pins]);

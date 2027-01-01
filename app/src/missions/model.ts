@@ -1,8 +1,8 @@
 // A mission tree as data, for the missions page, the sidebar and the city panels: each mission's words
 // joined to where it stands, with this turn's order laid over it. Pure. The rules are the engine's: what is locked,
 // which cities fit and why not, and how far each deed is all come in the view.
-import { isGreatWork, sameItem } from '../data';
-import type { CityId, CityView, DeedProgress, MissionCity, MissionDemand, MissionStatus, MissionTarget, MissionView, Order, PlayerId, PlayerView, ProductionItem, TeamId } from '../types';
+import { isDeedBuild, isGreatWork, itemName, sameItem } from '../data';
+import type { CityId, CityView, DeedProgress, MissionCity, MissionDemand, MissionStatus, MissionTarget, MissionView, MissionWonderOption, Order, PlayerId, PlayerView, ProductionItem, ProductionOption, TeamId } from '../types';
 import { productionQueue } from '../orders';
 import { HOLD_TURNS } from '../victoryHold';
 import { isOccupied } from '../limitedWars';
@@ -12,6 +12,7 @@ import { relationWith } from '../diplomacy';
 import { empireIfMet } from '../empires';
 import { RESOURCE_INFO } from '../resources';
 import { andList } from '../rivalWin';
+import { upperFirst } from '../plural';
 import { askWords, CHAPTERS, ROUTES, missionText, type MissionText, type MissionTreeText } from './catalog';
 
 /** The first chapter whose missions score only while their city is held (the tree's `held`, for the map, which draws before the words load). */
@@ -29,6 +30,7 @@ export const MISSION_ICON = 'mark-mission';
 export const TARGET_ICON = 'ui-tally-city';
 export const sameSlot = (a: Slot, b: Slot): boolean => a.chapter === b.chapter && a.route === b.route;
 
+const deedOf = (view: Pick<PlayerView, 'me' | 'players'>, slot: Slot) => missionText(view.players.find((p) => p.id === view.me)?.faction, slot.chapter, slot.route)?.great_deed;
 /** The mission under way that asks for the people's great deed. */
 const deedMission = (view: Pick<PlayerView, 'missions' | 'me' | 'players'>) => {
   const faction = view.players.find((p) => p.id === view.me)?.faction;
@@ -40,8 +42,15 @@ export function forMission(view: Pick<PlayerView, 'missions' | 'me' | 'players'>
   const name = deedMission(view)?.name;
   return `Counts toward your mission${name ? `: ${name}` : ''}`;
 }
-/** Whether the people's own act can be ordered at all: only while a mission under way asks for it. */
+/** Whether the people's own act can be ordered at all: only while a mission under way asks for it, one begun this turn included when the view is `missionsLaid`. */
 export const greatDeedOpen = (view: Pick<PlayerView, 'missions' | 'me' | 'players'>): boolean => !!deedMission(view);
+
+/** The name of the great deed's mission while it is not under way, or null once it is, begun this turn included. */
+export function deedLocked(view: PlayerView, orders: readonly Order[]): string | null {
+  if (greatDeedOpen(missionsLaid(view, orders))) return null;
+  const faction = view.players.find((p) => p.id === view.me)?.faction;
+  return view.missions?.filter((m) => m.player === view.me).map((m) => missionText(faction, m.chapter, m.route)).find((t) => t?.great_deed !== undefined)?.name ?? null;
+}
 
 /** The World Age now, 1-based: the newest one any empire has entered. The view holds back every later one. */
 export const worldAge = (view: Pick<PlayerView, 'world_age'>): number => view.world_age;
@@ -86,30 +95,119 @@ function laid(view: PlayerView, v: MissionView, order: PursueMission): MissionVi
     : { ...v, status: 'active', city: order.city, city_name: view.cities.find((c) => c.id === order.city)?.name, since: view.turn, deeds: at?.deeds, next: at?.next, targets: at?.targets, travellers: undefined };
 }
 
-/** The view with this turn's mission orders laid over it: a city begun this turn wears its seal on the map at once. */
+/** One answer for a view and its orders: what hangs on the laid view is remembered with it. A laid view answers for itself. */
+const laidViews = new WeakMap<PlayerView, { orders: readonly Order[]; laid: PlayerView }>();
+const standingViews = new WeakMap<PlayerView, PlayerView>();
+/** The view as the turn began, under a `missionsLaid` one. */
+export const standingView = (view: PlayerView): PlayerView => standingViews.get(view) ?? view;
+const makesLandmark = (o: Order): boolean => o.type === 'SetProductionQueue' ? o.queue.some(isDeedBuild) : (o.type === 'SetProduction' || o.type === 'BuyItem') && !!o.item && isDeedBuild(o.item);
+
+/**
+ * The view with this turn's mission orders laid over it, and the one place they are: the missions, what the people's own act
+ * can do, and what each city makes and may make. A reader of any of these starts here (or from `cityAfterMission`, for one
+ * city), so a mission begun, moved or stopped this turn reads the same everywhere.
+ */
 export function missionsLaid(view: PlayerView, orders: readonly Order[]): PlayerView {
-  if (!view.missions || !orders.some((o) => o.type === 'PursueMission')) return view;
-  return { ...view, missions: view.missions.map((m) => { const order = m.player === view.me ? missionOrder(orders, m) : undefined; return order ? laid(view, m, order) : m; }) };
+  const { missions } = standingView(view);
+  if (!missions || !orders.some((o) => o.type === 'PursueMission' || makesLandmark(o))) return standingView(view);
+  const known = laidViews.get(view);
+  if (known?.orders === orders) return known.laid;
+  view = standingView(view);
+  const next: PlayerView = { ...view, missions: missions.map((m) => { const order = m.player === view.me ? missionOrder(orders, m) : undefined; return order ? laid(view, m, order) : m; }) };
+  const begun = view.deed_preview && missionOrder(orders, view.deed_preview);
+  if (begun && begun.city !== null) next.actions = { ...view.deed_preview!.actions, free_techs: view.actions?.free_techs };
+  // The Royal Tomb's turns start over when its mission moves, and its work ends when the mission stops.
+  const left = greatDeedOpen(view) && missions.some((m) => m.player === view.me && m.status === 'active' && missionOrder(orders, m) && deedOf(view, m) !== undefined);
+  if (left && next.actions?.tomb) {
+    next.actions = { ...next.actions, tomb: { ...next.actions.tomb, working: false, turns: 0 } };
+    next.faction_goal = null;
+    next.tomb_sites = view.tomb_sites?.filter((t) => t.of !== view.me);
+    next.players = view.players.map((p) => (p.id === view.me ? { ...p, tomb_work: false, tomb_turns: 0 } : p));
+  }
+  if (next.actions?.colonia && !greatDeedOpen(next)) next.actions = { ...next.actions, colonia: null };
+  next.cities = view.cities.map((c) => layCity(view, next, c, orders));
+  laidViews.set(view, { orders, laid: next });
+  laidViews.set(next, { orders, laid: next });
+  standingViews.set(next, view);
+  return next;
 }
 
-/** The engine supplies the sites that become legal on starting a mission. A move also
- * withdraws the old city's options. Keep ordinary landmarks like the Yam Relay Station. */
+/** Every site of the engine's forecasts as an option of its own. */
+const siteOptions = (wonders: readonly MissionWonderOption[] = []): ProductionOption[] => wonders.flatMap(({ option, other_sites }) => {
+  const { item } = option;
+  return [option, ...(item.kind === 'Wonder' ? other_sites.map((wonder) => ({ ...option, item: { ...item, tile: wonder.tile }, wonder })) : [])];
+});
+/** Where this turn's orders leave the great deed's landmark: an empire has one, so no other city of yours can start it. */
+export function landmarkOrdered(view: PlayerView, orders: readonly Order[]): { city: CityView; item: ProductionItem; bought: boolean } | null {
+  for (const city of view.cities) {
+    if (city.owner !== view.me || !city.detail) continue;
+    const buy = orders.find((o) => o.type === 'BuyItem' && o.city === city.id && isDeedBuild(o.item));
+    const item = buy?.type === 'BuyItem' ? buy.item : productionQueue(orders, city.id, city.detail.producing, city.detail.production_queue).find(isDeedBuild);
+    if (item) return { city, item, bought: !!buy };
+  }
+  return null;
+}
+/** Said where the landmark can't start because another city of yours has it, as the engine says it. */
+export const landmarkTaken = (view: PlayerView, at: NonNullable<ReturnType<typeof landmarkOrdered>>): string => {
+  const name = itemName(at.item, view.players.find((p) => p.id === view.me)?.faction);
+  return at.bought ? `You are buying the ${name} in ${at.city.name}` : `The ${name} is already being built in ${at.city.name}`;
+};
+
+/** The city as this turn's mission orders leave it: a mission begun offers its landmark at once, and one stopped takes it away.
+ * The engine supplies what becomes legal. */
 export function cityAfterMission(view: PlayerView, city: CityView, orders: readonly Order[]): CityView {
-  if (!city.detail || city.owner !== view.me || !view.missions) return city;
+  return layCity(view, missionsLaid(view, orders), city, orders);
+}
+
+function layCity(view: PlayerView, next: PlayerView, city: CityView, orders: readonly Order[]): CityView {
+  if (!city.detail || city.owner !== view.me || next === view) return city;
+  return landmarkElsewhere(view, cityAfterDeed(view, next, cityAfterWonder(view, city, orders)), orders);
+}
+
+/** Without the landmark another city of yours has this turn. Its reason stands in the list, as for one begun earlier; the
+ * Yam Relay Station, placed on a tile, says it in its own section (`yamRelayHint`). */
+function landmarkElsewhere(view: PlayerView, city: CityView, orders: readonly Order[]): CityView {
+  const offered = city.detail!.options.find((o) => isDeedBuild(o.item)), at = offered && landmarkOrdered(view, orders);
+  if (!at || at.city.id === city.id) return city;
+  return { ...city, detail: { ...city.detail!, options: city.detail!.options.filter((o) => !isDeedBuild(o.item)),
+    unavailable: offered.item.kind === 'Wonder' ? city.detail!.unavailable : [...city.detail!.unavailable ?? [], { item: offered.item, cost: offered.cost, reason: landmarkTaken(view, at), production_banked: offered.production_banked }] } };
+}
+
+/** A city whose mission no longer lets it make some of what it makes: it goes on with the next build, at that build's own forecast. */
+function released(city: CityView, gone: (item: ProductionItem) => boolean): CityView {
+  const d = city.detail!, queue = (d.production_queue ?? []).filter((x) => !gone(x)), old = d.producing;
+  if (!old || !gone(old)) return queue.length === (d.production_queue?.length ?? 0) ? city : { ...city, detail: { ...d, production_queue: queue } };
+  const first = queue[0] && d.options.find((o) => sameItem(o.item, queue[0]!)), next = first && !first.resource_blocker && !first.no_room ? first : undefined;
+  const banked = [...(d.production_banked ?? []).filter((b) => !next || !sameItem(b.item, next.item)), ...(d.production_stored > 0 ? [{ item: old, progress: d.production_stored }] : [])];
+  return { ...city, detail: { ...d, producing: next?.item ?? null, production_queue: next ? queue.slice(1) : queue, production_banked: banked, production_stall: null,
+    production_stored: next?.production_stored ?? 0, production_cost: next?.cost ?? null, turns_to_complete: next && next.turns > 0 ? next.turns : null, buy_cost: next?.buy_cost ?? null,
+    yields: next?.yields ?? d.idle_yields ?? d.yields } };
+}
+
+/** Any city of yours may build the great deed's landmark, not only the mission's own. */
+function cityAfterDeed(view: PlayerView, next: PlayerView, city: CityView): CityView {
+  const open = greatDeedOpen(next);
+  if (!city.detail || open === greatDeedOpen(view)) return city;
+  if (!open) { const c = released(city, isDeedBuild); return { ...c, detail: { ...c.detail!, options: c.detail!.options.filter((o) => !isDeedBuild(o.item)) } }; }
+  const at = view.deed_preview?.builds?.find((b) => b.city === city.id);
+  const { options, unavailable = [] } = city.detail;
+  return { ...city, detail: { ...city.detail,
+    options: [...options, ...siteOptions(at?.options)],
+    unavailable: at ? [...unavailable.filter((u) => !isDeedBuild(u.item)), ...(at.unavailable ? [at.unavailable] : [])] : unavailable } };
+}
+
+/** A move also withdraws the old city's world wonders. */
+function cityAfterWonder(view: PlayerView, city: CityView, orders: readonly Order[]): CityView {
+  if (!city.detail) return city;
   for (const order of orders) {
     if (order.type !== 'PursueMission') continue;
     const mission = viewOf(view, view.me, order);
     if (!mission || (order.city !== city.id && mission.city !== city.id)) continue;
     const faction = view.players.find((p) => p.id === view.me)?.faction;
     if (missionText(faction, order.chapter, order.route)?.wonder === undefined) continue;
-    const options = city.detail.options.filter(({ item }) => item.kind !== 'Wonder' || !isGreatWork(item.building));
-    const host = order.city === city.id && mission.cities?.find((c) => c.city === city.id);
-    if (host) for (const { option, other_sites } of host.wonders ?? []) {
-      if (option.item.kind !== 'Wonder') continue;
-      options.push(option);
-      for (const wonder of other_sites) options.push({ ...option, item: { ...option.item, tile: wonder.tile }, wonder });
-    }
-    return { ...city, detail: { ...city.detail, options } };
+    const host = order.city === city.id ? mission.cities?.find((c) => c.city === city.id) : undefined;
+    const isWonder = (item: ProductionItem) => item.kind === 'Wonder' && isGreatWork(item.building), c = host ? city : released(city, isWonder);
+    return { ...c, detail: { ...c.detail!, options: [...c.detail!.options.filter((o) => !isWonder(o.item)), ...siteOptions(host?.wonders)] } };
   }
   return city;
 }
@@ -121,7 +219,7 @@ export const keepWords = (text: MissionText, city: string | null, mine: boolean)
   (text.held ? `Scores only while ${mine ? 'you hold' : 'they hold'} ${city ?? 'the city'}.` : 'Kept for good once scored.');
 
 export function missionNode(view: PlayerView, player: PlayerId, text: MissionText, orders: readonly Order[] = []): MissionNode {
-  const found = viewOf(view, player, text), order = player === view.me ? missionOrder(orders, text) : undefined;
+  const found = viewOf(standingView(view), player, text), order = player === view.me ? missionOrder(orders, text) : undefined;
   const v = found && order ? laid(view, found, order) : found;
   const d = player === view.me && v?.status === 'active' && text.treasury !== undefined ? v.deeds?.[text.treasury] : undefined, gold = view.economy.gold;
   const at = text.great_deed, tomb = at !== undefined && v?.status === 'active' && v.deeds?.[at]?.done === false ? view.royal_tombs?.find((t) => t.of === player) : undefined;
@@ -286,8 +384,22 @@ export function wonderToChoose(view: PlayerView, node: MissionNode, orders: read
   if (cityAfterMission(view, city!, orders).detail!.options.some((o) => o.item.kind === 'Wonder' && isGreatWork(o.item.building))) return 'now';
   return 'none';
 }
+/** The landmark a mission under way still waits for you to start, and a city that can: its own first. Null once it is in a queue or bought. */
+export function deedToStart(view: PlayerView, node: MissionNode, orders: readonly Order[]): { city: CityView; item: ProductionItem } | null {
+  const at = node.text.great_deed;
+  if (at === undefined || node.state !== 'active' || node.view?.player !== view.me || node.view.deeds?.[at]?.done) return null;
+  if (landmarkOrdered(view, orders)) return null;
+  const mine = missionsLaid(view, orders).cities.filter((c) => c.owner === view.me && c.detail).sort((a, b) => Number(b.id === node.view!.city) - Number(a.id === node.view!.city));
+  for (const city of mine) {
+    const option = city.detail!.options.find((o) => isDeedBuild(o.item));
+    if (option) return { city, item: option.item };
+  }
+  return null;
+}
 /** Where a city's world wonders are listed: the panel's section. */
 export const WONDER_LIST: readonly string[] = ['.city-panel .cp-great-works'];
+/** A landmark's own row there, when the city can start it. */
+export const LANDMARK_BUILD = '.city-panel [data-landmark] button.prod';
 /** Whether this city's mission waits, now, for you to start its world wonder. */
 export const wonderWaits = (view: PlayerView, city: CityId, orders: readonly Order[]): boolean => ownNodes(view, orders).some((n) => n.view?.city === city && wonderToChoose(view, n, orders) === 'now');
 /** Whether your mission under way in this city asks for a world wonder still to build. */
@@ -331,6 +443,15 @@ export function subsidyCounts(view: Pick<PlayerView, 'diplomacy' | 'players' | '
   const war = (a: TeamId, b: TeamId) => view.diplomacy.relations.some((r) => r.state === 'War' && ((r.a === a && r.b === b) || (r.a === b && r.b === a)));
   const mine = (t: TeamId) => t === view.team || wars.has(t) || war(view.team, t);
   return !mine(team) && view.players.some((p) => p.alive && p.team !== team && !mine(p.team) && war(team, p.team));
+}
+
+/** That the targets are set already and when one can be taken, so the player never looks for a way to choose one and never
+ * takes one too early: the turn a mission begins, a capture doesn't count (#5028). Null once one is taken. */
+export function targetRule(node: MissionNode): string | null {
+  const targets = node.view?.targets ?? [];
+  if (node.text.take === undefined || !targets.length || targets.some((t) => t.done || t.taken !== undefined)) return null;
+  const take = targets.length === 1 ? 'take it' : 'take any one of them';
+  return `${targets.length === 1 ? 'Your target is' : 'Your targets are'} set. ${node.order ? `From next turn, ${take}` : upperFirst(take)}.`;
 }
 
 /** What a named city still needs, in a few words. */
@@ -409,9 +530,9 @@ export const empireOf = (view: Pick<PlayerView, 'players'>, p: PlayerId): string
 /** "Kiev, Oslo or Bern". */
 export const orList = (names: readonly string[]): string => names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}`;
 
-/** What beginning now would ask for, whichever city hosts it: "It will name Sardis (Egypt) or Thebes (Egypt)." */
+/** What beginning now would ask for, whichever city hosts it: "Target: Sardis (Egypt) or Thebes (Egypt)." */
 export const nameTargets = (view: PlayerView, targets: readonly MissionTarget[]): string =>
-  `It will name ${orList(targets.map((t) => `${t.name} (${empireOf(view, t.owner)})`))}.`;
+  `Target: ${orList(targets.map((t) => `${t.name} (${empireOf(view, t.owner)})`))}.`;
 
 /** The same for a payment: "It will ask Rome for 100 Gold in a Peace." */
 export const nameDemand = (view: PlayerView, d: MissionDemand): string => `It will ask ${withThe(empireIfMet(view, d.payer))} for ${sumWords(d)} in a Peace.`;
@@ -431,7 +552,7 @@ export function cityMissionLines(view: PlayerView, city: CityId, orders: readonl
   const host = watching && at?.view ? `Mission of ${withThe(empireOf(view, at.view.player))}`
     : at?.view?.player === view.me ? 'Mission' : 'A rival mission';
   return [
-    ...namedBy(missionsLaid(view, orders), city).map((m) => ({ text: m.player === view.me ? `Your mission names this city: ${m.text.name}` : `A mission of ${withThe(empireOf(view, m.player))} names this city: ${m.text.name}`, slot: m.player === view.me ? { chapter: m.text.chapter, route: m.text.route } : null })),
+    ...namedBy(missionsLaid(view, orders), city).map((m) => ({ text: m.player === view.me ? `Target of your mission: ${m.text.name}` : `Target of a mission of ${withThe(empireOf(view, m.player))}: ${m.text.name}`, slot: m.player === view.me ? { chapter: m.text.chapter, route: m.text.route } : null })),
     ...(at ? [{ text: `${host}: ${at.text.name}${deeds?.length ? `, ${at.done} of ${deeds.length} done` : ''}`, slot: at.view?.player === view.me ? { chapter: at.chapter, route: at.route } : null }] : []),
     ...missionsHeldBy(view, city).map((m) => ({
       text: watching ? `Mission of ${withThe(empireOf(view, m.player))}: ${m.text.name}, ${m.text.vp} VP for holding this city`

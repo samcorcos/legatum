@@ -1,5 +1,6 @@
 import { demandName, lastCitiesOccupied, lastCityWarning } from '../limitedWars';
-import { isWonderRelease, withoutOrderAt } from '../missions/plan';
+import { missionsLaid } from '../missions/model';
+import { isMissionRelease, withoutOrderAt } from '../missions/plan';
 import { isPaused } from '../pause';
 import { keepTurns } from '../format';
 import { automatedUnits } from '../automation';
@@ -63,6 +64,8 @@ function PendingOrderList({ orders, errors, automated, view, busy, eliminated, e
   orders: Order[]; errors: OrderError[]; automated: UnitView[]; view: PlayerView;
   busy: string | null; eliminated: boolean; editOrders: ReturnType<typeof useGame.getState>['editOrders'];
 }) {
+  // An order is named as this turn's missions leave it. What can be taken back is worked out from the turn's own view.
+  const laid = missionsLaid(view, orders);
   return <>
     {orders.length === 0 && automated.length === 0 && <div className="muted">No orders yet. Units with a destination keep moving on their own.</div>}
     {automated.map((u) => <div key={`auto-${u.id}`} className="order-item">
@@ -72,11 +75,11 @@ function PendingOrderList({ orders, errors, automated, view, busy, eliminated, e
     </div>)}
     {orders.map((o, i) => {
       const err = errors.find((e) => e.index === i);
-      if (!err && (isReplacedOrder(orders, i) || isWonderRelease(orders, view, o))) return null;
-      const description = describeOrder(o, view, orders);
+      if (!err && (isReplacedOrder(orders, i) || isMissionRelease(orders, view, o))) return null;
+      const description = describeOrder(o, laid, orders);
       return <div key={i} className={`order-item ${err ? 'bad' : ''}`}>
-        <span><OrderText order={o} view={view} text={description} /></span>
-        <button className="x" disabled={view.finished || eliminated} onClick={() => { if (o.type === 'JoinProvince') undoJoin(view, orders, o.city); else editOrders((ord) => withoutOrderAt(ord, view, i)); }} title="Cancel" aria-label={`Cancel ${description}`}>
+        <span><OrderText order={o} view={laid} text={description} /></span>
+        <button className="x" disabled={view.finished || eliminated} onClick={() => { if (o.type === 'JoinProvince') undoJoin(view, orders, o.city); else editOrders((ord, _, stops) => withoutOrderAt(ord, view, i, stops)); }} title="Cancel" aria-label={`Cancel ${description}`}>
           <Icon name="ui-cross" size={11} />
         </button>
         {err && <div className="order-error">{err.message}</div>}
@@ -99,7 +102,7 @@ export function TurnMore({ view, open, heading = true, skipEmpty = false, showOr
   const seatOrders = orders[seat] ?? [], seatErrors = errors[seat] ?? [];
   const automated = automatedUnits(view, seatOrders).filter((u) => !seatOrders.some((o) => orderUnit(o) === u.id));
   const orderCount = shownOrders(seatOrders) + automated.length - seatOrders.filter((o, i) =>
-    isWonderRelease(seatOrders, view, o) && !seatErrors.some((e) => e.index === i)).length;
+    isMissionRelease(seatOrders, view, o) && !seatErrors.some((e) => e.index === i)).length;
   const myErrors = seatErrors.filter((e) => e.index >= 0);
   const bankruptcy = bankruptcyWarning(view);
   const wounded = woundedNearEnemies(view);
