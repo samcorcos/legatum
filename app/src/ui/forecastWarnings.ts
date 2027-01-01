@@ -41,13 +41,17 @@ export function civilianCaptureRace(view: PlayerView, mover: UnitView, target: H
   return `Reaches the ${civilian.kind} in ${steps} steps: ${labels.join(' and ')} ${rivals.length === 1 ? 'is' : 'are'} already next to it and may capture it first.`;
 }
 
+const isMeleeShare = (x: AssaultShare) => !x.ranged && !x.air;
+
 /**
  * Occupation lock: warns before a military unit enters a captured city (`entering`, the tile card), or captures one, that it will
  * stay as its garrison. Only the consequence for the unit you are ordering (UI review of #2114): the city's freeze has its own status
  * line, and who the Peace is with is in the Guide.
  */
-export function occupationLockWarning(view: PlayerView, mover: UnitView | undefined, city: CityView | undefined, entering = false): string | null {
+export function occupationLockWarning(view: PlayerView, mover: UnitView | undefined, city: CityView | undefined, entering = false, shares?: AssaultShare[]): string | null {
   if (!mover?.military || !city || city.occupation_lock == null || hexEq(mover.pos, city.pos)) return null;
+  const melee = shares?.filter(isMeleeShare);
+  if (melee && (melee.length !== 1 || melee[0].unit !== mover.id)) return `One unit stays as ${city.name}'s garrison until Peace.`;
   const name = itemName({ kind: 'Unit', unit: mover.kind }, view.players.find((p) => p.id === mover.owner)?.faction);
   return `${entering ? 'Ending here: your' : 'Your'} ${name} stays as ${city.name}'s garrison until Peace.`;
 }
@@ -305,8 +309,7 @@ export function assaultSummary(a: CityAssaultForecast, cityName: string, garriso
  * Each attack's share of a pooled assault (#2106), from core `CityAssaultForecast::shares`: what it takes off the Walls,
  * the city's health and the garrison, in resolution order (air and ranged before melee), so the attack that does the work
  * comes before the one that walks in. `label` names each attack ("This Spearman", "Bomber from Kyoto"); `name` is a unit's
- * plain name. When the capture happens this turn one melee line "takes the city" (a UI label: see `combat.md`). Attacks
- * that do nothing merge into one "Not needed" line, so the list stays two or three lines (#2114 review). Empty for a lone attack.
+ * plain name. Only a sole melee attacker is known to take the city. Even a unit that deals no damage can walk in. Empty for a lone attack.
  * `mayPass`: a teammate's strike could meet the Air Defence before this one.
  */
 export function assaultShareLines(a: CityAssaultForecast, cityName: string, label: (share: AssaultShare) => string, name: (kind: UnitKind) => string, selected?: number, walls = 'Walls', mayPass: (share: AssaultShare) => boolean = () => false): string[] {
@@ -314,16 +317,18 @@ export function assaultShareLines(a: CityAssaultForecast, cityName: string, labe
   if (shares.length < 2) return [];
   const behind = a.garrison ? 'the garrison' : 'the defenders';
   const captured = a.can_capture && a.capture_chance >= 100;
-  const melee = (x: AssaultShare) => !x.ranged && !x.air;
+  const melee = shares.filter(isMeleeShare);
   const dealt = (x: AssaultShare) => x.walls + x.city_hp + (x.defenders ?? 0) + (x.population ?? 0) > 0;
-  // The unit that walks in: the first melee attack left with nothing to hit, else the first melee attack.
-  const taker = !captured ? undefined : shares.find((x) => melee(x) && !dealt(x)) ?? shares.find(melee);
-  const ordered = [...shares.filter((x) => !melee(x)), ...shares.filter(melee)];
+  const taker = captured && melee.length === 1 ? melee[0] : undefined;
+  const ordered = [...shares.filter((x) => !isMeleeShare(x)), ...melee];
   const lines: string[] = [];
   const idle: AssaultShare[] = [];
   for (const x of ordered) {
     if (x.intercepted) { lines.push(`${label(x)}: ${mayPass(x) ? 'Air Defence may stop it' : 'stopped by Air Defence'}`); continue; }
-    if (!dealt(x) && x !== taker) { idle.push(x); continue; }
+    if (!dealt(x) && x !== taker) {
+      if (!captured || !isMeleeShare(x)) idle.push(x);
+      continue;
+    }
     const parts = [
       x.walls > 0 ? `−${x.walls} ${walls}` : null,
       x.city_hp > 0 ? `−${x.city_hp} city health` : null,
@@ -332,6 +337,9 @@ export function assaultShareLines(a: CityAssaultForecast, cityName: string, labe
       x === taker ? 'takes the city' : null,
     ].filter((p): p is string => p !== null);
     lines.push(`${label(x)}: ${parts.join(', ')}`);
+  }
+  if (captured && melee.length > 1 && melee.some((x) => !dealt(x))) {
+    lines.push(`One of your ${melee.length} melee units takes the city`);
   }
   if (idle.length) {
     const mine = idle.find((x) => x.unit === selected);
