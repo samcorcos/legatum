@@ -167,7 +167,9 @@
 .ea-table .ea-status { font-size: 12px; }
 .ea-table tbody .ea-why { color: var(--ink-2); font-size: 12px; white-space: normal; }
 /* On a touch screen a tap opens a card in the middle of the map: the part of it that the panel leaves free. */
-.game:has(.empire-panel:not([aria-hidden='true'])) .map-touch-card:not([data-settlement='true']) { left: calc((100% - var(--ep-beside, 352px)) / 2); }
+.game:has(.empire-panel:not([aria-hidden='true'])) .map-touch-card:not([data-settlement='true'][data-beside='true']) { left: calc((100% - var(--ep-beside, 352px)) / 2); }
+/* Over the two map buttons, which it would cover in a small window. */
+.game:has(.empire-switch) .map-touch-card.at-bottom:not([data-settlement='true']) { bottom: 76px; max-height: calc(50% - 92px); }
 /* What someone who only watches controls stands over the two map buttons, clear of the panel. */
 .game:has(.empire-switch):has(.observer-bar:not(.clean)) { --obs-bar-room: 98px; }
 .game:has(.empire-switch) .observer-bar:not(.clean) { left: auto; right: calc(var(--ep-beside, 352px) + 16px); bottom: 62px; max-width: calc(100% - var(--ep-beside, 352px) - 32px); }
