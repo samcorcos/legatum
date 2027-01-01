@@ -3,6 +3,7 @@
 use super::{
     geom,
     peaks::{Crest, Mountain, Rise, Set, joined, length, nearest, smooth, spur, stripes, swells},
+    relief::KINDS,
 };
 use crate::noise::rnd;
 use std::f32::consts::TAU;
@@ -23,7 +24,7 @@ struct Look {
 }
 
 /// The looks, for the same land as those of the hills (`LOOKS` in relief.rs).
-const LOOKS: [Look; 2] = [
+const LOOKS: [Look; KINDS] = [
     Look {
         tall: [0.81, 1.03],
         wide: 1.,
@@ -113,7 +114,7 @@ const FORMS: [&[Line]; 4] = [
     ],
 ];
 
-/// The crests of one. Any that lie side by side, or a hex apart, have different forms.
+/// The crests of one. Any two side by side have different forms.
 pub(super) fn crests(tile: usize, [x, y]: [f32; 2], look: u8) -> Vec<Crest> {
     let look = &LOOKS[usize::from(look)];
     let luck = |salt: i64| rnd(tile as i64, 17, salt) as f32;

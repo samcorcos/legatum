@@ -46,8 +46,10 @@ struct Look {
     foot: [f32; 2],
 }
 
+/// How many kinds of hills there are. Lone mountains have as many (`lone`).
+pub const KINDS: usize = 2;
 /// Rolling highland, then rocky ledges: grass climbs slowly to an edge, and under it the beds lie bare.
-const LOOKS: [Look; 2] = [
+const LOOKS: [Look; KINDS] = [
     Look {
         apart: 64.,
         turn: 3.4,
@@ -73,9 +75,8 @@ const LOOKS: [Look; 2] = [
         foot: [0.16, 0.6],
     },
 ];
-/// Which of them hills have on dry land, and which on any other.
-pub const LEDGES: u8 = 1;
-pub const ROLLING: u8 = 0;
+/// Which of them stands on Plains, Grassland, Desert and Tundra (`GROUNDS` in ground.rs).
+pub const ON: [u8; 4] = [1, 0, 1, 0];
 
 impl Look {
     /// How softly a crest runs into the ridges round it.
@@ -556,7 +557,7 @@ mod tests {
 
     #[test]
     fn a_hill_rises_and_is_level_where_a_piece_stands() {
-        let looks = [ROLLING, LEDGES].map(|look| hills(look, |t| t % 5 != 0));
+        let looks = [0, 1].map(|look| hills(look, |t| t % 5 != 0));
         for hill in looks.iter().flatten().filter(|h| h.own) {
             let mut top = 0f32;
             for x in -30..=30 {

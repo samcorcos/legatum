@@ -2,7 +2,7 @@
 //! rolls or is picked reads it. Nothing in it comes from a hex the seat has not explored.
 use super::packets::{Known, Sight};
 use super::peaks::{Mountain, Mountains, Rise};
-use super::relief::{Hill, LEDGES, ROLLING, from_units, smooth, swell};
+use super::relief::{Hill, KINDS, ON, from_units, smooth, swell};
 use super::shoreline;
 use super::wonders::{self, Shapes};
 use crate::{geom, noise};
@@ -1237,19 +1237,17 @@ fn clear_of(
     clear
 }
 
-/// The look of every Hill and Mountain the seat knows: ledges on dry land, and a rolling one on any other. Hills that lie together
-/// all have the one that suits most of them.
+/// The look of every Hill and Mountain the seat knows: the one that stands on its ground (`ON`). Hills that lie together all have
+/// the one that suits most of them, and of two that suit as many the first.
 fn looks(
     sight: &Sight,
     hill: &impl Fn(usize) -> bool,
     peak: &impl Fn(usize) -> bool,
 ) -> BTreeMap<u32, u8> {
-    // Plains and Desert.
-    let dry = |i: usize| matches!(open_ground(sight, i as u32), Some(0 | 2));
-    let look = |dry| if dry { LEDGES } else { ROLLING };
+    let look = |i: usize| open_ground(sight, i as u32).map_or(0, |ground| ON[ground]);
     let all = 0..sight.tiles.len();
     let mut looks: BTreeMap<u32, u8> = (all.clone().filter(|&i| peak(i)))
-        .map(|i| (i as u32, look(dry(i))))
+        .map(|i| (i as u32, look(i)))
         .collect();
     let [w, h] = sight.size;
     for first in all.filter(|&i| hill(i)) {
@@ -1257,19 +1255,25 @@ fn looks(
             continue;
         }
         let mut group = vec![first];
-        looks.insert(first as u32, ROLLING);
+        looks.insert(first as u32, 0);
         let mut k = 0;
         while k < group.len() {
             let here = group[k];
             for next in (0..6).filter_map(|e| noise::neighbor_index(here, e, w, h)) {
-                if hill(next) && looks.insert(next as u32, ROLLING).is_none() {
+                if hill(next) && looks.insert(next as u32, 0).is_none() {
                     group.push(next);
                 }
             }
             k += 1;
         }
-        let most = 2 * group.iter().filter(|&&i| dry(i)).count() > group.len();
-        looks.extend(group.into_iter().map(|i| (i as u32, look(most))));
+        let mut votes = [0; KINDS];
+        for &i in &group {
+            votes[usize::from(look(i))] += 1;
+        }
+        let most = (0..KINDS as u8)
+            .rev()
+            .max_by_key(|&k| votes[usize::from(k)]);
+        looks.extend(group.into_iter().map(|i| (i as u32, most.unwrap_or(0))));
     }
     looks
 }
