@@ -3,17 +3,18 @@ import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { key, LATE, missionSave } from '../../e2e/missionSave';
 import { undoNotice } from '../notice';
-import { setProductionQueue } from '../orders';
+import { setProductionQueue, toggleBuy } from '../orders';
 import { autosavesSettled, listAutosaves, readPendingOrders, resetAutosaveStoreForTests } from '../platform/autosaveStore';
 import { parseAutosave, saveFile, useGame } from '../store';
 import { FakeSocket } from '../test/fakeSocket';
 import { FixtureClient } from '../test/fixtureEngine';
+import { pendingSpend } from '../ui/productionPurchases';
 import type { Order, ProductionItem } from '../types';
 import { cancelMission, stopMission } from './actions';
 import { missionTree } from './catalog';
 import { cityAfterMission, cityChoices, missionNode, missionOrder, type Slot } from './model';
 import { beginIn, withoutMission } from './plan';
-import { onlineStops } from './stops';
+import { onlineStops, readStops, type MissionStop } from './stops';
 
 vi.mock('../client', async (orig) => ({ ...(await orig<typeof import('../client')>()), createClient: async () => new FixtureClient() }));
 
@@ -40,7 +41,7 @@ const underWay = () => {
 const plan = () => {
   const v = view(), mine = v.cities.filter((c) => c.owner === 0 && c.detail && !c.detail.governed);
   const station = mine.flatMap((c) => cityAfterMission(v, c, []).detail!.options.filter((o) => o.item.kind === 'Wonder' && o.item.building === 'YamRelayStation').map((o) => ({ id: c.id, item: o.item })))[0]!;
-  s().editOrders((o) => mine.slice(0, 4).reduce((list, c) => setProductionQueue(list, c.id, [scout, scout]), setProductionQueue(o, station.id, [station.item, scout])));
+  s().editOrders((o) => mine.filter((c) => c.id !== station.id).slice(0, 4).reduce((list, c) => setProductionQueue(list, c.id, [scout, scout]), setProductionQueue(o, station.id, [station.item, scout])));
   return orders();
 };
 const plain = (o: Order[]) => o.every((x) => x.type !== 'PursueMission' || Object.keys(x).sort().join() === 'chapter,city,route,type');
@@ -160,3 +161,64 @@ it('a guest who reloads in the same browser keeps the landmark it ordered that t
   expect(onlineStops('g2', 0, view().turn, list)).toEqual([]);
   expect(onlineStops('g1', 1, view().turn, list)).toEqual([]);
 });
+
+it('a damaged note is dropped by itself, and the pending orders stay (#5028)', async () => {
+  await load();
+  plan();
+  stopMission(node(deed));
+  stopMission(node(canal));
+  const list = orders(), kept = JSON.parse(JSON.stringify(notes())) as MissionStop[], file = JSON.parse(JSON.stringify(saveFile(s().client!, s().views!))) as ReturnType<typeof saveFile>;
+  expect(readStops(kept, list)).toEqual(kept);
+  const city = kept[0]!.cities[0]!.city, item = { kind: 'Wonder', building: 'YamRelayStation' };
+  const bad: unknown[] = [
+    ...[{ type: 'Action' }, { type: 'Action', action: { action: 'Tomb' } }, { type: 'Action', action: { action: 'RetireVeteran' } }, { type: 'Action', action: { action: 'Nothing' } },
+      { type: 'PursueMission', chapter: 1 }, { type: 'MoveUnit' }, null, 'Action'].map((order) => ({ ...kept[0]!, gone: [{ at: 0, order }] })),
+    ...[{ type: 'SetProductionQueue', city }, { type: 'SetProductionQueue', city, queue: [{ kind: 'Unit' }] }, { type: 'SetProductionQueue', city, queue: [{ kind: 'Unit', unit: 'Dragon' }] }, { type: 'SetProductionQueue', city, queue: [item] },
+      { type: 'SetProductionQueue', city: city + 1, queue: [] }, { type: 'SetProduction', city }, { type: 'BuyItem', city }, { type: 'BuyTile', city, tile: {} }].flatMap((order) => [
+      { ...kept[0]!, cities: [{ city, had: [{ at: 0, order }], left: [] }] }, { ...kept[0]!, cities: [{ city, had: [], left: [order] }] }]),
+    ...[-1, 1.5, null, '0'].map((at) => ({ ...kept[0]!, gone: [{ at, order: { type: 'Action', action: { action: 'CallTheWild' } } }] })),
+    { ...kept[0]!, cities: null }, { ...kept[0]!, gone: undefined }, { ...kept[0]!, chapter: 'x' }, null, 3,
+  ];
+  for (const note of bad) expect(readStops([note, kept[1]], list), JSON.stringify(note)).toEqual([kept[1]]);
+  for (const value of [null, {}, 'x', [[]]]) expect(readStops(value, list)).toEqual([]);
+  reload();
+  await s().loadSave({ ...file, missionStops: [[{ ...kept[0]!, gone: [{ at: 0, order: { type: 'Action' } }] }, kept[1]]] as never });
+  expect(orders()).toEqual(list);
+  expect(notes()).toEqual([kept[1]]);
+  cancelMission(node(deed));
+  expect(missionOrder(orders(), deed)).toBeUndefined();
+  expect(s().errors[0]).toEqual([]);
+  await autosavesSettled();
+}, 60_000);
+
+it('Gold a stop gives back can be spent, and “Keep going” then says so on an order and loses none (#5028)', async () => {
+  await load();
+  const v = view(), isStation = (o: { item: ProductionItem }) => o.item.kind === 'Wonder' && o.item.building === 'YamRelayStation';
+  const mine = v.cities.filter((c) => c.owner === 0 && c.detail), host = mine.find((c) => c.detail!.options.some(isStation))!, station = host.detail!.options.find(isStation)!;
+  const gold = v.economy!.gold, price = station.buy_cost!, left = () => pendingSpend(v, orders(), s().errors[0]).available({ type: 'UpgradeUnit', unit: -1 }).gold;
+  s().editOrders((o) => toggleBuy(o, host.id, station.item));
+  expect([s().errors[0], left()]).toEqual([[], gold - price]);
+  stopMission(node(deed));
+  expect(left()).toBe(gold);
+  // Spent in other cities: more than the landmark would leave.
+  let spent = 0;
+  for (const c of mine) {
+    const buy = c.id === host.id ? undefined : c.detail!.options.filter((o) => o.item.kind === 'Unit' && o.buy_cost && !o.resource_blocker && !o.no_room && spent + o.buy_cost <= gold).at(-1);
+    if (!buy) continue;
+    s().editOrders((o) => toggleBuy(o, c.id, buy.item));
+    if (s().errors[0]!.length) s().editOrders((o) => toggleBuy(o, c.id, buy.item)); else spent += buy.buy_cost!;
+  }
+  expect(spent).toBeGreaterThan(gold - price);
+  const bought = orders().filter((o) => o.type === 'BuyItem');
+  cancelMission(node(deed));
+  // Every purchase is still the same order, so a list that knows its own orders (the Empire view's Undo) still does.
+  expect(orders()).toHaveLength(bought.length + 1);
+  for (const o of bought) expect(orders()).toContain(o);
+  expect(s().errors[0]!.length).toBeGreaterThan(0);
+  for (const e of s().errors[0]!) expect(orders()[e.index]).toMatchObject({ type: 'BuyItem' });
+  // Cancelling the landmark's purchase makes the turn good again.
+  s().editOrders((o) => toggleBuy(o, host.id, station.item));
+  expect(orders()).toEqual(bought);
+  expect(s().errors[0]).toEqual([]);
+  await autosavesSettled();
+}, 60_000);

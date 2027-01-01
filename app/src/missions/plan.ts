@@ -64,33 +64,39 @@ function give(orders: Order[], view: PlayerView, order: PursueMission): Order[] 
 }
 
 const deedOpen = (orders: Order[], view: PlayerView): boolean => greatDeedOpen(missionsLaid(view, orders));
-/** What is in `a` and not in `b`, with its place in `a`. Each copy counts. */
-function less(a: Queue, b: Queue): { item: ProductionItem; at: number }[] {
-  const rest = [...b];
-  return a.flatMap((item, at) => { const i = rest.findIndex((x) => sameItem(x, item)); if (i < 0) return [{ item, at }]; rest.splice(i, 1); return []; });
-}
-/** A queue the player has edited since an order changed it `from` one `to` another, without that order's change: what it
- * took out and moved is back in its place, and the edit stays. A project would hold up the edit, so it stays out. */
-function withoutChange(now: Queue, from: Queue, to: Queue): ProductionItem[] {
-  const without = (queue: Queue, gone: Queue) => { const rest = [...gone]; return queue.filter((x) => { const i = rest.findIndex((y) => sameItem(x, y)); if (i >= 0) rest.splice(i, 1); return i < 0; }); };
-  const added = less(now, to), dropped = less(to, now).map((x) => x.item), lost = less(from, to);
-  const projects = lost.flatMap(({ item }) => (item.kind === 'Project' ? [item] : []));
-  let out: ProductionItem[];
-  if (same(without(now, added.map((x) => x.item)), without(to, dropped))) {
-    // Builds added or taken out: the same edit on the queue as it was. One put first stands behind what comes back first.
-    out = without(without(from, projects), dropped);
-    const first = lost.filter((x, i) => x.at === i && x.item.kind !== 'Project').length;
-    for (const { item, at } of added) {
-      const atEnd = added.filter((x) => x.at >= at).length === now.length - at, before = now.slice(0, at).findLast((x) => out.some((y) => sameItem(x, y)));
-      out.splice(atEnd && at > 0 ? out.length : before ? out.findLastIndex((x) => sameItem(x, before)) + 1 : first, 0, item);
-    }
-  } else {
-    // Put in another order by hand: that order stands.
-    out = without(now, less(to, from).map((x) => x.item));
-    for (const { item, at } of lost) if (item.kind !== 'Project') out.splice(at, 0, item);
+/** Which copy of `a` each item of `b` is, one for one: `kept` for those in the same order (the longest such run), `any` for one in another place too; -1 for none. */
+function match(a: Queue, b: Queue): { kept: number[]; any: number[] } {
+  const run = Array.from({ length: a.length + 1 }, () => new Array<number>(b.length + 1).fill(0));
+  for (let i = a.length - 1; i >= 0; i--) for (let j = b.length - 1; j >= 0; j--) run[i]![j] = sameItem(a[i]!, b[j]!) ? run[i + 1]![j + 1]! + 1 : Math.max(run[i + 1]![j]!, run[i]![j + 1]!);
+  const kept = b.map(() => -1);
+  for (let i = 0, j = 0; i < a.length && j < b.length;) {
+    if (sameItem(a[i]!, b[j]!)) kept[j++] = i++;
+    else if (run[i + 1]![j]! >= run[i]![j + 1]!) i += 1; else j += 1;
   }
+  const any = [...kept];
+  b.forEach((item, j) => { if (any[j]! < 0) any[j] = a.findIndex((x, i) => !any.includes(i) && sameItem(x, item)); });
+  return { kept, any };
+}
+/** A queue the player has edited since an order changed it `from` one `to` another, without that order's change. The player's
+ * builds stay in the player's order, each copy its own; what the order put in or moved up goes, unless the player has moved it since, and what it
+ * took out is back behind the build it followed. A project would hold up the edit, so it stays out. */
+function withoutChange(now: Queue, from: Queue, to: Queue): ProductionItem[] {
+  const ours = match(from, to), theirs = match(to, now);
+  const out = now.flatMap((item, i) => {
+    const j = theirs.any[i]!, was = j < 0 ? -1 : ours.any[j]!;
+    return j >= 0 && ours.kept[j]! < 0 && (was < 0 || theirs.kept[i]! >= 0) ? [] : [{ item, was }];
+  });
+  from.forEach((item, i) => {
+    const moved = ours.any.indexOf(i);
+    if (ours.kept.includes(i) || item.kind === 'Project' || (moved >= 0 && !theirs.kept.includes(moved))) return;
+    // A wonder is one build: queued again by hand, it is there already.
+    if (item.kind === 'Wonder' && out.some((x) => x.item.kind === 'Wonder' && x.item.building === item.building)) return;
+    let after = -1;
+    for (let k = i - 1; k >= 0 && after < 0; k--) after = out.findIndex((x) => x.was === k);
+    out.splice(after + 1, 0, { item, was: i });
+  });
   // The engine takes 50, or as many as the city began with: the newest edits give way.
-  return out.slice(0, Math.max(50, from.length));
+  return out.slice(0, Math.max(50, from.length)).map((x) => x.item);
 }
 
 /** The great deed's own orders go with its mission: its action, and its landmark in any city, which gives way to what it replaced. */
@@ -163,10 +169,14 @@ function noteOf(view: PlayerView, before: Order[], after: Order[], slot: Slot): 
   const changed = new Set(view.cities.flatMap(({ id }) => (ordersOf(before, id) === ordersOf(after, id) ? [] : [id])));
   // A city whose orders only moved in the list counts too, so that the list can be put back as it was.
   for (;;) {
-    const others = (orders: Order[]) => orders.flatMap((order) => { const city = view.cities.find((c) => inCity(order, c.id))?.id; return city === undefined || changed.has(city) ? [] : [{ order, city }]; });
-    const now = others(after), moved = others(before).find((x, i) => text(x.order) !== text(now[i]!.order));
-    if (!moved) break;
-    changed.add(moved.city);
+    const others = (orders: Order[], beside: Order[]) => orders.flatMap((order) => {
+      const city = view.cities.find((c) => inCity(order, c.id))?.id;
+      return (city === undefined ? beside.some((x) => text(x) === text(order)) : !changed.has(city)) ? [{ order, city }] : [];
+    });
+    const now = others(after, before), was = others(before, after), i = was.findIndex((x, k) => text(x.order) !== text(now[k]?.order ?? null));
+    const moved = was[i]?.city ?? now[i]?.city;
+    if (moved === undefined) break;
+    changed.add(moved);
   }
   const cities = [...changed].map((city) => ({ city, had: before.flatMap((order, at) => (inCity(order, city) ? [{ at, order }] : [])), left: after.filter((o) => inCity(o, city)) }));
   const rest = after.map(text);

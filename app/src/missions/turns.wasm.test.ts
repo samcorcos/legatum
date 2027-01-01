@@ -4,7 +4,7 @@ import { key, LATE, missionSave } from '../../e2e/missionSave';
 import { cityRows } from '../citiesOverview';
 import { cityPlansFor } from '../map/orderMarks';
 import { isDeedBuild, sameItem } from '../data';
-import { productionQueue, queueAfterBuild, setProductionQueue, toggleBuy } from '../orders';
+import { isReplacedOrder, productionQueue, queueAfterBuild, setProductionQueue, toggleBuy } from '../orders';
 import { RemoteClient } from '../remote';
 import { FakeSocket } from '../test/fakeSocket';
 import { FixtureClient } from '../test/fixtureEngine';
@@ -21,7 +21,7 @@ import { decodeOrders } from '../orderDecoding';
 import { tombReadout } from '../factionReadouts';
 import { coloniaView } from '../goalCities';
 import { settlementScores } from '../settlement';
-import { cityAfterMission, cityChoices, deedToStart, landmarkOrdered, missionNode, missionOrder, missionsLaid, standingView, type Slot } from './model';
+import { cityAfterMission, cityChoices, deedToStart, landmarkOrdered, missionNode, missionOrder, missionsLaid, sameSlot, standingView, type Slot } from './model';
 import { beginIn, isMissionRelease, stopIn, withoutMission, withoutOrderAt } from './plan';
 import { liveStops, readStops, type MissionStop } from './stops';
 
@@ -264,6 +264,10 @@ describe('through real turns', () => {
       expect(back).toEqual(edited);
       // An edit made while it was stopped stays too.
       expect(queueOf(after, host, withoutMission(edit(saved(stopped), after, host, [scout, scout, scout]), after, text, kept(notes, stopped)))).toEqual([item, scout, scout, scout]);
+      // Each copy of a build is its own: the player's order stands, with the landmark back in front.
+      const settler: ProductionItem = { kind: 'Unit', unit: 'Settler' };
+      for (const mine of [[scout, settler, scout], [settler, scout, scout], [scout, scout, settler], [settler, scout], [scout, settler, scout, settler], []])
+        expect(queueOf(after, host, withoutMission(edit(saved(stopped), after, host, mine), after, text, kept(notes, stopped)))).toEqual([item, ...mine]);
       // Without the notes (an online guest in another browser), what the turn began with is back.
       expect(queueOf(after, host, withoutMission(stopped, after, text))).toEqual([item, scout, scout]);
       expect(client.validate(0, stopped)).toEqual([]);
@@ -326,16 +330,22 @@ describe('through real turns', () => {
     return { client, deed, slot: { chapter: 3, route: 1 } };
   };
 
+  let stops = 0, landmarks = 0, pairs = 0, reordered = 0;
   it.each([['Mongols', 1], ['Mongols', 2], ['Mongols', 3], ['Mongols', 4], ['Egypt', 5], ['Egypt', 6], ['Russia', 7], ['Russia', 8]] as const)('begin, move, stop, edit and undo in any sequence: “Keep going” gives back the same orders and the same queues (%s, walk %i)', (faction, seed) => {
     let n = seed * 7919;
     const roll = (k: number) => { n = (n * 1103515245 + 12345) % 2147483648; return Math.floor((n / 2147483648) * k); };
     const any = <T,>(list: readonly T[]): T | undefined => list[roll(list.length)];
     // Two copies of one game: in the second, every mission is stopped and kept going before the turn ends.
     const { client } = both(faction), { client: twin } = both(faction), tree = missionTree(faction)!.missions;
-    let stops = 0, landmarks = 0, pairs = 0;
     for (let turn = 0; turn < 4; turn++) {
       const v = client.view(0), mine = v.cities.filter((c) => c.owner === 0 && c.detail && !c.detail.governed);
       const own = v.missions!.filter((m) => m.player === 0);
+      /** One build moved, added or taken out anywhere in a queue, as the city panel can. */
+      const shuffled = (queue: ProductionItem[]): ProductionItem[] => {
+        const q = [...queue], [x] = roll(3) ? q.splice(roll(q.length), 1) : [any([scout, { kind: 'Unit', unit: 'Settler' } as ProductionItem])];
+        if (x && roll(4)) q.splice(roll(q.length + 1), 0, x);
+        return q;
+      };
       const append = (o: Order[], id: number) => edit(o, v, id, [...queueOf(v, id, o), scout]);
       const begin = (o: Order[], among: readonly Slot[], s: MissionStop[] = []) => {
         const m = any(among), c = m && any(cityChoices(v, missionNode(v, 0, tree.find((t) => t.chapter === m.chapter && t.route === m.route)!, o), o).filter((x) => !x.blocker && x.city !== (missionOrder(o, m)?.city ?? at(v, m).city)));
@@ -354,6 +364,9 @@ describe('through real turns', () => {
         (o) => append(o, any(mine)!.id),
         (o) => { const c = any(mine)!, q = queueOf(v, c.id, o), i = roll(q.length); return edit(o, v, c.id, q.filter((_, j) => j !== i)); },
         (o, s) => (o.length ? withoutOrderAt(o, v, roll(o.length), s) : o),
+        // Cancel in This Turn, which hides what belongs to a mission's own row.
+        (o, s) => { const rows = o.flatMap((x, j) => (isReplacedOrder(o, j) || isMissionRelease(o, v, x) ? [] : [j])); return rows.length ? withoutOrderAt(o, v, any(rows)!, s) : o; },
+        (o) => { const c = any(mine)!; return edit(o, v, c.id, shuffled(queueOf(v, c.id, o))); },
       ];
       // Two missions begin as soon as they can, so that there are two to stop.
       let orders = own.filter((m) => m.status === 'available').reduce((o, m) => (own.filter((x) => x.status === 'active' || missionOrder(o, x)).length < 2 ? begin(o, [m]) : o), [] as Order[]);
@@ -369,6 +382,32 @@ describe('through real turns', () => {
           stops += 1;
           expect(withoutMission(stopped, v, m, [...held])).toEqual(working);
           expect(withoutMission(reload(stopped), v, m, again(held, stopped))).toEqual(working);
+          // Queues put in another order while it is stopped, with copies of one build: the player's order stands, what the stop took out is back once, and what it put in goes.
+          const list = (q: ProductionItem[]) => q.map((x) => JSON.stringify(x));
+          const minus = (a: string[], b: string[]) => { const rest = [...b]; return a.filter((x) => { const i = rest.indexOf(x); if (i >= 0) rest.splice(i, 1); return i < 0; }); };
+          for (const c of mine) {
+            const before = queueOf(v, c.id, working), after = queueOf(v, c.id, stopped), edited = shuffled(shuffled([...after, ...(roll(2) ? after.slice(0, 2) : [scout, scout])]));
+            if (before.some((x) => x.kind === 'Project')) continue;
+            const now = list(queueOf(v, c.id, withoutMission(edit(reload(stopped), v, c.id, edited), v, m, again(held, stopped))));
+            const had = list(before), left = list(after), lost = minus(had, left), put = minus(left, had);
+            expect([...now].sort()).toEqual([...minus(list(edited), put), ...lost].sort());
+            // Where the stop itself put the queue in another order, that order goes back too.
+            if (minus(had, lost).join() !== minus(left, put).join()) continue;
+            reordered += 1;
+            const own = list(edited).filter((x) => !put.includes(x));
+            let at = 0;
+            for (const x of now) if (x === own[at]) at += 1;
+            expect(at).toBe(own.length);
+          }
+          // Cancelling what This Turn shows of that city's queue ends where it began.
+          for (const c of mine) {
+            const kept = again(held, stopped), changed = append(reload(stopped), c.id), at = changed.findLastIndex((o) => o.type === 'SetProductionQueue' && o.city === c.id);
+            // An edit that ends at the mission's own release has no row: a Cancel would change nothing.
+            if (isMissionRelease(changed, v, changed[at]!)) { expect(queueOf(v, c.id, withoutOrderAt(changed, v, at, kept))).toEqual(queueOf(v, c.id, changed)); continue; }
+            const back = withoutOrderAt(changed, v, at, kept), q = queueOf(v, c.id, withoutMission(back, v, m, kept));
+            expect(q.filter(isDeedBuild).length).toBeLessThan(2);
+            if (!working.some((o) => 'city' in o && o.city === c.id) && !held.some((x) => !sameSlot(x, m))) expect(q).toEqual(standingOf(v, c.id));
+          }
           // Edits made while it is stopped end where they do without the stop.
           for (const c of mine) {
             if (queueOf(v, c.id, working).some((x) => x.kind === 'Project')) continue;
@@ -398,10 +437,11 @@ describe('through real turns', () => {
           for (const x of mine) expect(queueOf(v, x.id, now)).toEqual(queueOf(v, x.id, plain));
           expect(now.filter((o) => o.type !== 'SetProductionQueue').map((o) => JSON.stringify(o)).sort()).toEqual(plain.filter((o) => o.type !== 'SetProductionQueue').map((o) => JSON.stringify(o)).sort());
         }
-        // A mission begun or moved, then taken back, leaves no trace either.
+        // A mission begun or moved, then taken back, leaves no trace either. A city's queue may only stand elsewhere in the list, as after any edit to it.
+        const parts = (o: Order[]) => [o.filter((x) => x.type !== 'SetProductionQueue'), o.filter((x) => x.type === 'SetProductionQueue').map((x) => JSON.stringify(x)).sort()];
         for (const m of own.filter((x) => !missionOrder(working, x))) {
           const held = [...notes], begun = begin(working, [m], held);
-          if (begun !== working) expect(withoutMission(reload(begun), v, m, again(held, begun))).toEqual(working);
+          if (begun !== working) expect(parts(withoutMission(reload(begun), v, m, again(held, begun)))).toEqual(parts(working));
         }
         if (landmarkOrdered(v, orders)) landmarks += 1;
       }
@@ -413,10 +453,10 @@ describe('through real turns', () => {
       for (const c of x.cities.filter((z) => z.owner === 0 && z.detail)) expect(standingOf(y, c.id)).toEqual(standingOf(x, c.id));
       expect(y.missions).toEqual(x.missions);
     }
-    expect(stops).toBeGreaterThan(10);
-    expect(pairs).toBeGreaterThan(0);
-    if (faction === 'Mongols') expect(landmarks).toBeGreaterThan(0);
   }, 60_000);
+  it('the walks met what they are for: stops, two at a time, landmarks and queues put in another order', () => {
+    expect(Math.min(stops / 100, pairs / 20, landmarks / 10, reordered / 100), JSON.stringify({ stops, pairs, landmarks, reordered })).toBeGreaterThanOrEqual(1);
+  });
 
   it('two missions stopped and kept going many times leave orders no larger, which the engine and an online host take (#5028)', async () => {
     const { client, slot, deed } = both(), v = client.view(0), free = (m: Slot) => at(v, m).cities!.filter((c) => !c.blocker).map((c) => c.city);
