@@ -1,16 +1,17 @@
-// The page's part of the Empire map (`empire.ts`), an experiment: the two buttons, which never move, and a rough side panel that
+// The page's part of the Empire map (`empire.ts`), an experiment: the two buttons, which never move, and the side panel, which
 // slides in last. The panel follows the zoom itself, so it is moved by the map's own frame and not by a clock.
 import { useEffect, useRef } from 'react';
-import { itemName } from '../data';
-import { empireTitle, isTeamAlive, unmetTeam } from '../empires';
 import { useGame } from '../store';
+import { decisionHex } from '../turnFlow';
 import { followShare, goTo, PANEL_W, useEmpire } from './empire';
+import { EmpirePanel } from './EmpirePanel';
+import { useEmpirePanel } from './empirePanelShown';
 import { stage, STAGES } from './empireStages';
-import { mapPlayerColor } from './style';
 import './empire.css';
 
 export function EmpireView() {
   const { ready, empire } = useEmpire();
+  const shown = useEmpirePanel((s) => s.shown);
   const view = useGame((s) => s.views?.[s.seat] ?? null);
   const panel = useRef<HTMLElement>(null);
   useEffect(() => followShare((e) => {
@@ -19,16 +20,31 @@ export function EmpireView() {
     const k = stage(e, ...STAGES.panel);
     node.style.transform = `translate3d(${((1 - k) * (PANEL_W + 16)).toFixed(2)}px, 0, 0)`;
     node.style.visibility = k ? 'visible' : 'hidden';
-    // What only the 3D map needs makes room: the small map, and the race under which the panel comes in.
-    const less = 1 - stage(e, 0.55, 0.85);
-    for (const part of game.querySelectorAll<HTMLElement>('.minimap, .right-sidebar .vp')) {
+    if (useEmpirePanel.getState().shown !== k > 0) useEmpirePanel.setState({ shown: k > 0 });
+    // What only the 3D map needs makes room: the small map, the race under which the panel comes in, and This Turn, which is part of the panel.
+    const less = 1 - stage(e, 0.5, STAGES.panel[0]);
+    for (const part of game.querySelectorAll<HTMLElement>('.minimap, .right-sidebar .vp, .right-sidebar .turn-details')) {
       part.style.opacity = e ? String(less) : '';
       part.style.visibility = less ? '' : 'hidden';
     }
-  }), [ready]);
+    // `shown`: This Turn has just been drawn again beside the turn button.
+  }), [ready, shown, !!view]);
+  useEffect(() => () => useEmpirePanel.setState({ shown: false }), []);
+  // The turn button keeps its place over the panel's foot, however tall it is.
+  useEffect(() => {
+    const dock = panel.current?.closest('.game')?.querySelector<HTMLElement>('.turn-action-dock');
+    if (!shown || !dock) return;
+    const watch = new ResizeObserver(() => panel.current?.style.setProperty('--ep-dock', `${dock.offsetHeight}px`));
+    watch.observe(dock);
+    return () => watch.disconnect();
+  }, [shown]);
+  // A tile is picked on the close map: placing a wonder, buying a tile, aiming a unit or an aircraft.
+  const picking = useGame((s) => !!s.place || !!s.air.what || s.mode !== 'normal');
+  useEffect(() => {
+    const s = useGame.getState(), at = decisionHex(s.views?.[s.seat], s.selection);
+    if (picking && empire && at) s.jumpTo(at);
+  }, [picking]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!ready || !view) return null;
-  const mine = view.cities.filter((c) => c.owner === view.me).sort((a, b) => b.population - a.population);
-  const others = [...new Set(view.players.map((p) => p.team))].filter((team) => team !== view.team && isTeamAlive(view, team) && !unmetTeam(view, team));
   return (
     <>
       <div className="empire-switch" role="group" aria-label="Map view">
@@ -36,16 +52,7 @@ export function EmpireView() {
         <button type="button" aria-pressed={empire} onClick={() => goTo(true)}>Empire</button>
       </div>
       <aside ref={panel} className="empire-panel" aria-label="Your empire" style={{ width: PANEL_W }} aria-hidden={!empire}>
-        <h2>Your cities</h2>
-        <ul>{mine.map((c) => {
-          const next = c.detail?.production_queue?.[0];
-          return <li key={c.id}><b className="empire-pop">{c.population}</b><span>{c.name}</span><small>{next ? itemName(next, view.players.find((p) => p.id === c.owner)?.faction) : 'Choose production'}</small></li>;
-        })}</ul>
-        <h2 className="empire-others">Other empires</h2>
-        <ul className="empire-others">{others.map((team) => {
-          const seat = view.players.find((p) => p.team === team)!.id, cities = view.cities.filter((c) => view.players.find((p) => p.id === c.owner)?.team === team).length;
-          return <li key={team}><i style={{ background: mapPlayerColor(seat) }} /><span>{empireTitle(view, team)}</span><small>{cities === 1 ? '1 city seen' : `${cities} cities seen`}</small></li>;
-        })}</ul>
+        {shown && <EmpirePanel view={view} />}
       </aside>
     </>
   );

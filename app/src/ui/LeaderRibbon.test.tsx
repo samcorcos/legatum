@@ -9,6 +9,7 @@ import { discoverySuggestion } from './advisorDiscovery';
 import { EMPTY_TURN_SCOPE, useAdvisor } from './advisorModel';
 import { VpTrack } from './VpTrack';
 import { useGame } from '../store';
+import { useEmpirePanel } from '../map/empirePanelShown';
 import type { PlayerView } from '../types';
 
 let host: HTMLElement;
@@ -51,6 +52,22 @@ it('shows self and met leaders as medallions and folds unmet 0-VP empires into a
   if (unmetCount > 0) {
     expect(unmetChip?.textContent).toContain(`+${unmetCount}`);
   }
+});
+
+it('moves into the Empire view’s panel while that shows, with VP as numbers, the leader marked and the same way to Diplomacy', () => {
+  const rival = base.players.find((p) => p.team !== base.team && p.alive)!.team;
+  const view: PlayerView = { ...base, diplomacy: { ...base.diplomacy, met: [rival] }, standings: base.standings.map((t) => ({ ...t, vp: t.team === rival ? 4 : 1 })) };
+  act(() => {
+    useGame.setState({ views: [view] });
+    root.render(<div className="game"><VpTrack showGoal /><div className="body"><VpTrack inPanel /></div></div>);
+  });
+  expect(host.querySelector('.body')!.innerHTML).toBe('');
+  act(() => useEmpirePanel.setState({ shown: true }));
+  expect(host.querySelectorAll('[data-testid="leader-ribbon"]')).toHaveLength(1);
+  expect([...host.querySelectorAll('.body .lr-lead')].map((b) => b.textContent)).toEqual(['4']);
+  act(() => host.querySelector<HTMLButtonElement>(`.body [data-testid="leader-ribbon-team-${rival}"]`)!.click());
+  expect(useGame.getState().diplomacyTeam).toBe(rival);
+  act(() => useEmpirePanel.setState({ shown: false }));
 });
 
 it('opens Diplomacy when clicking a met rival medallion', () => {

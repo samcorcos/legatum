@@ -251,6 +251,15 @@ export function decisionHex(view: PlayerView | undefined, d: DecisionTarget | nu
   return null;
 }
 
+/**
+ * Whether a decision is made on the close map, so that it leaves the Empire view: orders for a unit or an aircraft, a
+ * promotion and a city under attack. Production, research, offers and the treasury open in the view the player is in.
+ */
+export function needsCloseMap(d: DecisionTarget): boolean {
+  if (d.kind === 'treasury') return d.target?.kind === 'unit';
+  return d.kind === 'unit' || d.kind === 'air' || d.kind === 'promotion' || d.kind === 'siege';
+}
+
 const sameDecision = (a: DecisionTarget, b: DecisionTarget) => a.kind === b.kind && (!('id' in a) || ('id' in b && a.id === b.id));
 const spots = (view: PlayerView | undefined, list: PendingDecision[]) => list.map((d) => ({ id: 'id' in d ? d.id : 0, at: decisionHex(view, d), kind: d.kind, d }));
 const tierOf = (view: PlayerView | undefined, list: PendingDecision[], rank: number) => spots(view, list.filter((d) => RANK[d.kind] === rank));

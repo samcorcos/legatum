@@ -33,7 +33,7 @@ import { addAutomatedOrders, automatedUnits } from './automation';
 import { airOrderPlane, extendsQueue, nextUnitNeedingOrders } from './orders';
 import { peacefulRangedAt } from './diplomacy';
 import type { AskedForges } from './governorAsk';
-import { topDecision, nextDecision, pendingDecisions, type PendingDecision } from './turnFlow';
+import { topDecision, needsCloseMap, nextDecision, pendingDecisions, type PendingDecision } from './turnFlow';
 import { aircraftNeedingOrders, effectiveRange, isFighter, settleHealing, withAirHealing, spotsIn, type Hold } from './airWing';
 import { releasedGarrison, type ReleasedUnit } from './releasedGarrison';
 import { movementPaths, turnLines, type HoldCard, type ReportLine, type EventCategory } from './format';
@@ -77,6 +77,7 @@ import { continueWorkload, workloadFor } from './turnWorkload';
 import { takeTurnFrameTime } from './frameTelemetry';
 import { addTurnIoMs, getPerfSummary, markGameReplaced, markGameStart, markGameStartEnded, perfNow, recordEndTurn, recordNewGameMs, recordStartToTurn1Ms, resetGamePerf } from './perfTelemetry';
 import { mapViewport } from './map/camera';
+import { useEmpire } from './map/empire';
 import { cancelTurnFeedback, feel } from './feel';
 import { MAX_LIVE_FEEDBACK, sanitizeLiveFeedback, speechRecognitionSupported, type LiveFeedbackEntry } from './liveFeedback';
 import { TrainingDriver, reportLine as trainingReportLine, trainingCapMs, writeTrainingLog, type TrainingEngine, type TrainingProgress, type TrainingUi } from './training';
@@ -3222,6 +3223,8 @@ export const useGame = create<State>((set, get) => {
       if (isReadOnlyObserver(s) || !view || s.busy || s.ready[s.seat]) return;
       const seatOrders = s.orders[s.seat] ?? [];
       const seatErrors = s.errors[s.seat] ?? [];
+      // In the Empire view, a city opens beside the map the player is looking at (issue 4798).
+      const jump = !useEmpire.getState().empire || needsCloseMap(decision);
       // An offer or a call to arms opens on its own table.
       if (decision.kind === 'diplomacy') set({ selection: null, ...mapToolFields({ kind: 'idle' }), diplomacyOpen: false, diplomacyTakeover: { mode: 'offer', id: decision.id }, reportOpen: false, techOpen: false });
       else if (decision.kind === 'research') set({ selection: null, ...mapToolFields({ kind: 'idle' }), techOpen: true });
@@ -3234,9 +3237,9 @@ export const useGame = create<State>((set, get) => {
       }
       else if (decision.kind === 'siege') get().select({ kind: 'city', id: decision.id }, true);
       else if (decision.kind === 'air') openAircraft(decision.id);
-      else if (decision.kind === 'treasury') { if (decision.target) get().select(decision.target, true); else get().select(null); }
+      else if (decision.kind === 'treasury') { if (decision.target) get().select(decision.target, jump); else get().select(null); }
       else {
-        get().select({ kind: decision.kind, id: decision.id }, true);
+        get().select({ kind: decision.kind, id: decision.id }, jump);
         if (decision.kind === 'unit') {
           const invalidRanged = seatOrders.find((o, i) => o.type === 'RangedAttack' && o.unit === decision.id
             && seatErrors.some((e) => e.index === i));

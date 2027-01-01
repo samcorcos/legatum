@@ -278,6 +278,10 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     return at;
   };
   const crossNow = useRef<(empire: boolean, at?: Point) => void>(() => {});
+  /** The Empire map was up when its 3D map closed for other eyes: where it shows all the land they know, once it starts again. */
+  const wasWhole = useRef<Camera | null>(null);
+  /** Where the game sent the map in that same step, such as to the other empire's capital: the Empire map doesn't go there. */
+  const notGone = useRef<typeof focus>(null);
   /** Where a zoom under way is going. */
   const zoomGoal = () => zooming.current && cameraDriver.is(zooming.current.token) ? zooming.current.way.goal : undefined;
   /** The zoom the player comes back to from the Empire map: where they played, or where they are on the way to, and never so far out that the change has begun. */
@@ -509,8 +513,14 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     } else {
       retired3d.current = false;
     }
+    const whole = wasWhole.current;
+    wasWhole.current = null;
     // Spelled out here so the bundler drops the import below from a build without 3D.
     if (import.meta.env.VITE_LEGATUM_MAP_PREVIEW !== '1' || !requested3d || viewer == null) return;
+    if (whole) {
+      jumpTo(whole);
+      notGone.current = focus;
+    }
 
     // A fresh canvas per request prevents a late device callback from painting
     // another seat. Only a synchronous draw of the current frame can reveal it.
@@ -692,6 +702,9 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     return () => {
       canvas.removeEventListener('legatum-map-recording', recordingChanged);
       offStance?.();
+      // Worked out now, from the view that has just come: the board goes with its renderer.
+      const { table: last } = cam.current, next = useGame.getState(), known = next.client === client && next.seat === seat && next.views?.[seat];
+      if (last?.empire === 1 && !zooming.current && known) { const zoom = empireFar(); wasWhole.current = { ...empireHome(known, last.board), zoom }; }
       retire('off');
     };
   }, [requested3d, client, seat, viewer, perspective, failed]);
@@ -971,6 +984,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     pendingMarks,
     wingMarks,
     doomedUnits,
+    readOnly,
     stops: [] as Hex[],
     cityBuilds, cityPlans, tombOrder,
     rangedTiles,
@@ -1000,7 +1014,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     celebration,
     siege,
   });
-  const nextFrame = { report, anchoringPreview: !!activePreview, lens, lensTiles, overlays, yieldTiles: overlayTiles.yields, sourceView: view, view: drawnView, withOrders, selUnit, selection, pathInfo, pathAttack, pathDoomed: previewDoomed, pendingLines, pendingMarks, wingMarks, doomedUnits, stops, cityBuilds, cityPlans, tombOrder, rangedTiles, reachFrom, goalPreview, territoryOverlay, tileBuys, improveOverlay, placeOverlay, airOverlay, hover, hoverSelect: intent === 'select', pingArmed: pingMode, cues, arrow, pings: livePings, focus, cityPins, anim, seat, reducedMotion, combatFx: { enabled: combatFx.enabled }, celebration, siege };
+  const nextFrame = { report, anchoringPreview: !!activePreview, lens, lensTiles, overlays, yieldTiles: overlayTiles.yields, sourceView: view, view: drawnView, withOrders, selUnit, selection, pathInfo, pathAttack, pathDoomed: previewDoomed, pendingLines, pendingMarks, wingMarks, doomedUnits, stops, cityBuilds, cityPlans, tombOrder, rangedTiles, reachFrom, goalPreview, territoryOverlay, tileBuys, improveOverlay, placeOverlay, airOverlay, hover, hoverSelect: intent === 'select', pingArmed: pingMode, cues, arrow, pings: livePings, focus, cityPins, anim, seat, readOnly, reducedMotion, combatFx: { enabled: combatFx.enabled }, celebration, siege };
   // Redraw only when something the map draws changed: a render for a card or a panel leaves the canvas alone.
   // A change of the tile under the pointer alone repaints only the hover mark and the route (hoverClipBoxes in 2D,
   // full 2D overlay over the unchanged 3D board unless a selected Settler's founding ring moved on TablePage).
@@ -1052,11 +1066,15 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   useEffect(() => {
     if (!focus || (cam.current.table && focused.current === focus)) return;
     focused.current = focus;
+    if (notGone.current === focus) return;
     manuallyFramed.current = false;
-    const start = startCamera();
+    // A second jump while the map still zooms in from the Empire view ends as close as the first would have.
+    const goal = empireZoomOn() ? zoomGoal() : undefined, start = startCamera();
+    // Out of the Empire view it goes the way the Tactical button does, to this place.
+    const risenFrom = start.table?.empire ? { ...start, table: tableAt(closeZoom(), start.table.board) } : null;
     // From the whole map, back to the zoom the player was playing at.
-    const zoom = useWholeMap.getState().zoom ?? start.zoom;
-    leaveWholeMap();
+    const zoom = risenFrom ? closeZoom() : useWholeMap.getState().zoom ?? goal ?? start.zoom;
+    if (!risenFrom) leaveWholeMap();
     let p = hexToPixel(focus.hex, HEX_SIZE);
     const canvas = canvasRef.current, game = canvas?.closest('.game');
     if ((focus.clear || selection) && canvas && game) {
@@ -1074,9 +1092,10 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
         const visible = withBanner(roomy) ?? withBanner(tight)
           ?? visibleTilePoint(origin, roomy, bounds, obstacles)
           ?? visibleTilePoint(origin, tight, bounds, obstacles);
-        if (visible) p = panned({ ...start, ...p, zoom }, { w: r.width, h: r.height }, origin, visible);
+        if (visible) p = panned({ ...risenFrom ?? start, ...p, zoom }, { w: r.width, h: r.height }, origin, visible);
       }
     }
+    if (risenFrom) { crossNow.current(false, p); return; }
     const t0 = performance.now();
     // First focus of a game snaps instead of flying across the planet.
     if (still || focus.seq <= 1 || (start.x === 0 && start.y === 0)) {
@@ -1493,7 +1512,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     const wrap = wrapRef.current;
     if (!wrap) return;
     // The seat bar by its two groups, as in `hudObstacles`. The open legend hangs outside the lens bar's own box.
-    const selector = '.game .panel:not(.seatbar), .game .seatbar > *, .game .vp, .game .report, .map-lenses, .lens-legend, .advisor-card, .topbar, .d-chrome, .conn-banner';
+    const selector = '.game .panel:not(.seatbar), .game .seatbar > *, .game .vp, .game .empire-panel, .game .report, .map-lenses, .lens-legend, .advisor-card, .topbar, .d-chrome, .conn-banner';
     const sample = () => {
       const o = wrap.getBoundingClientRect();
       const elements = [...document.querySelectorAll(selector)];
@@ -1797,6 +1816,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
         pendingMarks: f.pendingMarks,
         wingMarks: f.wingMarks,
         doomedUnits: f.doomedUnits,
+        watching: f.readOnly,
         routeStops: f.stops,
         cityBuilds: f.cityBuilds,
         cityPlans: f.cityPlans,
@@ -2265,9 +2285,9 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   const empireReady = useEmpire((s) => s.ready), seen = useGame((s) => s.views?.[s.seat]);
   useEffect(() => {
     if (!empireReady || !seen || !window.requestIdleCallback) return;
-    const id = window.requestIdleCallback(() => planAhead(seen, empireFar(), stance.current.turn), { timeout: 2000 });
+    const id = window.requestIdleCallback(() => planAhead(seen, empireFar(), stance.current.turn, readOnly), { timeout: 2000 });
     return () => window.cancelIdleCallback(id);
-  }, [empireReady, seen]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [empireReady, seen, readOnly]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const zoomAt = (sx: number, sy: number, factor: number, smooth = false, pinch = false) => {
     zoomedAt.current = { at: performance.now(), point: { x: sx, y: sy } };

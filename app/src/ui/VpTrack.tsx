@@ -19,9 +19,11 @@ import { LeaderRibbon } from './LeaderRibbon';
 import { useRowsBelow } from './useRowsBelow';
 import { SidebarMissions } from '../missions/SidebarMissions';
 import { openLedger } from '../missions/state';
+import { useEmpirePanel } from '../map/empirePanelShown';
 
 /** Always-visible victory race (pillar 4): Civ 6 horizontal leader ribbon at top-right with on-demand Rivals table popover and 1-click Score ledger. */
-export function VpTrack({ showGoal = false }: { showGoal?: boolean } = {}) {
+export function VpTrack({ showGoal = false, inPanel = false }: { showGoal?: boolean; /** In the Empire view's panel, which shows the race in place of the sidebar. */ inPanel?: boolean } = {}) {
+  const panelShown = useEmpirePanel((s) => s.shown);
   const sidebarScroll = useRef<HTMLDivElement>(null);
   const empiresBelow = useRowsBelow(sidebarScroll, '.rv-row');
   const view = useGame((s) => (s.views ? s.views[s.seat] : null));
@@ -89,7 +91,7 @@ export function VpTrack({ showGoal = false }: { showGoal?: boolean } = {}) {
     };
   }, [rivalsOpen]);
 
-  if (!view) return null;
+  if (!view || panelShown !== inPanel) return null;
   const finished = view.finished;
   const victoryClosed = view.finished || !!view.continued_after_victory;
   // Incoming offers still awaiting a valid response: the same list as "Answer offer".
@@ -154,6 +156,7 @@ export function VpTrack({ showGoal = false }: { showGoal?: boolean } = {}) {
     <LeaderRibbon
       view={view}
       model={raceModel!}
+      compact={inPanel}
       relationOf={relationOf}
       onOpen={onRowClick}
       observerPerspective={activePerspective}
@@ -229,7 +232,7 @@ export function VpTrack({ showGoal = false }: { showGoal?: boolean } = {}) {
   </>;
 
   return (
-    <section ref={panel} className="panel vp leader-ribbon-dock" aria-label="Victory race" data-overlay-slot="victory-race">
+    <section ref={panel} className={inPanel ? 'ep-race' : 'panel vp leader-ribbon-dock'} aria-label="Victory race" data-overlay-slot={inPanel ? undefined : 'victory-race'}>
       {raceDetails}
       {chartsOpen && !finished && <ChartsDialog view={view} neutral={fullMap} onClose={() => { setChartsOpen(false); restoreOpenerFocus(); }} />}
     </section>

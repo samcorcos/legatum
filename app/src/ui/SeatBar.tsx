@@ -12,7 +12,8 @@ import { FORGE } from '../provinces';
 import { EndTurnConfirmation } from './EndTurnConfirmation';
 import { decisionRowLabel } from '../decisionLabel';
 import { confirmEndTurn, readyAndPass, requestReady } from '../turnReady';
-import { seatRows } from '../onlineSeats';
+import { lostSeatToOpen, seatRows } from '../onlineSeats';
+import { useEmpirePanel } from '../map/empirePanelShown';
 import './vpParts.css';
 import { feel, useCombatFx } from '../feel';
 import { connectionOver, connectionWord, turnHeld } from '../connectionWords';
@@ -84,6 +85,55 @@ function PendingOrderList({ orders, errors, automated, view, busy, eliminated, e
   </>;
 }
 
+/** The rest of This Turn: aircraft on guard, the seats, the cities seen, this turn's orders and what to review. */
+export function TurnMore({ view, open, heading = true, skipEmpty = false, showOrders, setShowOrders }: {
+  view: PlayerView; open?: boolean; heading?: boolean; /** Leave out an empty list of orders. */ skipEmpty?: boolean; showOrders: boolean; setShowOrders: (show: boolean) => void;
+}) {
+  const humans = useGame((s) => s.humans);
+  const orders = useGame((s) => s.orders);
+  const errors = useGame((s) => s.errors);
+  const seat = useGame((s) => s.seat);
+  const busy = useGame((s) => s.busy);
+  const editOrders = useGame((s) => s.editOrders);
+  const online = useGame((s) => s.client?.kind === 'remote' && !!s.net);
+  const seatOrders = orders[seat] ?? [], seatErrors = errors[seat] ?? [];
+  const automated = automatedUnits(view, seatOrders).filter((u) => !seatOrders.some((o) => orderUnit(o) === u.id));
+  const orderCount = shownOrders(seatOrders) + automated.length - seatOrders.filter((o, i) =>
+    isWonderRelease(seatOrders, view, o) && !seatErrors.some((e) => e.index === i)).length;
+  const myErrors = seatErrors.filter((e) => e.index >= 0);
+  const bankruptcy = bankruptcyWarning(view);
+  const wounded = woundedNearEnemies(view);
+  return <details className="sidebar-turn-more" open={open || undefined}><summary hidden={!heading}>Turn details · {counted(orderCount, 'order')}</summary>
+  <AirWatch view={view} />
+  {online && <OnlineSeats />}
+  <CityList view={view} />
+  {/* The rail's list leaves out an empty orders list: "Pending orders 0" says nothing a player can act on. */}
+  {!(skipEmpty && seatOrders.length + automated.length === 0 && myErrors.length === 0) && <div className="orders-box">
+    <button className="orders-toggle" aria-expanded={showOrders} aria-controls="pending-orders" onClick={() => setShowOrders(!showOrders)}>
+      {/* The same disclosure mark as Cities above: a lone accent chevron read as a red dot. */}
+      <span className={`orders-disclosure${showOrders ? ' open' : ''}`} aria-hidden="true">▶</span>
+      Pending orders <b>{orderCount}</b>
+      {myErrors.length > 0 && <span className="err-count">{myErrors.length} issue{myErrors.length > 1 ? 's' : ''}</span>}
+    </button>
+    <div id="pending-orders" className="orders-list" hidden={!showOrders}>
+      <OrderListBoundary><PendingOrderList orders={seatOrders} errors={seatErrors} automated={automated} view={withLocalDiplomacy(view, humans, orders, errors)}
+        busy={busy} eliminated={false} editOrders={editOrders} /></OrderListBoundary>
+    </div>
+  </div>}
+  {(bankruptcy || wounded.length > 0) && (
+    <div className="turn-review">
+      <div className="lbl">Things to review</div>
+      <ul>
+        {bankruptcy && <li><Tip content={FORECAST_ASSUMPTIONS}><Amounts text={bankruptcy} /></Tip></li>}
+        {wounded.map(({ unit, text }) => <li key={unit.id} className="wounded-warning">
+          <button className="link" onClick={() => useGame.getState().select({ kind: 'unit', id: unit.id }, true)}>{text}</button>
+        </li>)}
+      </ul>
+    </div>
+  )}
+  </details>;
+}
+
 export { confirmEndTurn, readyAndPass, requestReady } from '../turnReady';
 
 /** `railList` draws This turn's list on its own, with its rows (the desktop console's rail). */
@@ -100,12 +150,13 @@ export function SeatBar({ railList = false, onDone, race }: { railList?: boolean
   const nextDecision = useGame((s) => s.nextDecision);
   const selection = useGame((s) => s.selection);
   const attacker = useGame((s) => s.attacker);
-  const editOrders = useGame((s) => s.editOrders);
   const busy = useGame((s) => s.busy);
   const resolvingToEnd = useGame((s) => s.resolvingToEnd);
   const resolveToEnd = useGame((s) => s.resolveToEnd);
   const stopResolving = useGame((s) => s.stopResolving);
   const [showOrders, setShowOrders] = useState(false);
+  // In the Empire view This Turn is part of the side panel (map/EmpirePanel.tsx).
+  const inPanel = useEmpirePanel((s) => s.shown);
   const { scroll: body, overflow: bodyScrolls } = useScrollHint();
   const ctaStill = motionStill(useReducedMotion(), useCombatFx().enabled);
   const touch = useCoarsePointer();
@@ -129,8 +180,7 @@ export function SeatBar({ railList = false, onDone, race }: { railList?: boolean
   const disconnected = remote && net?.conn !== 'open';
   // The host's seat list opens by itself only while a lost player's seat can be opened. Remove is rare
   // and waits behind Turn details, so the race stays in view (UI review, 2026-11-22).
-  const hostCanOpenSeat = remote && net?.status.is_local && net.seats.some((st) =>
-    st.seat !== net.mySeat && !st.connected && st.reserved !== false);
+  const hostCanOpenSeat = remote && lostSeatToOpen(net);
   if (!views) return null;
   if (observerActive) {
     const obsView = views[seat];
@@ -159,8 +209,6 @@ export function SeatBar({ railList = false, onDone, race }: { railList?: boolean
   const controller = remote && net && canResolveToEnd(view, null, spectator) ? observerController(net) : null;
   const waitingOn = (net?.seats ?? []).filter((x) => x.seat !== net?.mySeat && !x.ready && view.players.find((p) => p.id === x.player)?.alive !== false).map((x) => x.name);
   const automated = eliminated ? [] : automatedUnits(view, seatOrders).filter((u) => !seatOrders.some((o) => orderUnit(o) === u.id));
-  const orderCount = shownOrders(seatOrders) + automated.length - seatOrders.filter((o, i) =>
-    isWonderRelease(seatOrders, view, o) && !seatErrors.some((e) => e.index === i)).length;
   const decisions = eliminated ? [] : pendingDecisions(view, seatOrders, seatErrors, { humans, orders, errors, siegeSeen, forgeAsked, airHeld, seat, report, selection });
   const needing = decisions.filter((d) => d.kind === 'unit' || d.kind === 'air');
   // Name all outstanding work, including the selection. Keep the CTA's navigation
@@ -170,7 +218,6 @@ export function SeatBar({ railList = false, onDone, race }: { railList?: boolean
   const nextCity = next?.kind === 'city' ? view.cities.find((c) => c.id === next.id) : null;
   const bankruptcy = eliminated ? null : bankruptcyWarning(view);
   const wounded = eliminated ? [] : woundedNearEnemies(view);
-  const myErrors = seatErrors.filter((e) => e.index >= 0);
 
   const held = !!remote && !!net && turnHeld(net, !!next && !ready[seat]);
 
@@ -285,35 +332,7 @@ export function SeatBar({ railList = false, onDone, race }: { railList?: boolean
       <TradeAlerts view={view} />
       <PaymentAlerts view={view} />
 
-      <details className="sidebar-turn-more" open={!race || hostCanOpenSeat || undefined}><summary hidden={!race}>Turn details · {counted(orderCount, 'order')}</summary>
-      <AirWatch view={view} />
-      {remote && net && <OnlineSeats />}
-      <CityList view={view} />
-      {/* The rail's list leaves out an empty orders list: "Pending orders 0" says nothing a player can act on. */}
-      {!(railList && seatOrders.length + automated.length === 0 && myErrors.length === 0) && <div className="orders-box">
-        <button className="orders-toggle" aria-expanded={showOrders} aria-controls="pending-orders" onClick={() => setShowOrders(!showOrders)}>
-          {/* The same disclosure mark as Cities above: a lone accent chevron read as a red dot. */}
-          <span className={`orders-disclosure${showOrders ? ' open' : ''}`} aria-hidden="true">▶</span>
-          Pending orders <b>{orderCount}</b>
-          {myErrors.length > 0 && <span className="err-count">{myErrors.length} issue{myErrors.length > 1 ? 's' : ''}</span>}
-        </button>
-        <div id="pending-orders" className="orders-list" hidden={!showOrders}>
-          <OrderListBoundary><PendingOrderList orders={seatOrders} errors={seatErrors} automated={automated} view={withLocalDiplomacy(view, humans, orders, errors)}
-            busy={busy} eliminated={eliminated} editOrders={editOrders} /></OrderListBoundary>
-        </div>
-      </div>}
-      {(bankruptcy || wounded.length > 0) && (
-        <div className="turn-review">
-          <div className="lbl">Things to review</div>
-          <ul>
-            {bankruptcy && <li><Tip content={FORECAST_ASSUMPTIONS}><Amounts text={bankruptcy} /></Tip></li>}
-            {wounded.map(({ unit, text }) => <li key={unit.id} className="wounded-warning">
-              <button className="link" onClick={() => useGame.getState().select({ kind: 'unit', id: unit.id }, true)}>{text}</button>
-            </li>)}
-          </ul>
-        </div>
-      )}
-      </details>
+      <TurnMore view={view} open={!race || hostCanOpenSeat} heading={!!race} skipEmpty={railList} showOrders={showOrders} setShowOrders={setShowOrders} />
       </div>
   </div>;
   const observerControl = observerCanAdvance && (
@@ -339,7 +358,7 @@ export function SeatBar({ railList = false, onDone, race }: { railList?: boolean
     <div className="panel seatbar">
       <div className="hud-top-right">{race}</div>
       <div className="hud-bottom-right" data-overlay-slot="turn-dock">
-        {details}
+        {!inPanel && details}
         <div className="turn-action-dock" data-testid="turn-action-dock">
           <EndTurnConfirmation onConfirm={confirmEndTurn} />
           {countdown}
@@ -360,7 +379,8 @@ export function SeatBar({ railList = false, onDone, race }: { railList?: boolean
               Ready anyway {!touch && !disconnected && <Kbd>Shift+Return</Kbd>}
             </button>
           )}
-          {!eliminated && (
+          {/* The Empire view's panel lists every decision above, so these only repeat the two buttons. */}
+          {!eliminated && !inPanel && (
             <div className="touch-turn-controls touch-only">
               <button className="btn" onClick={() => nextDecision()} disabled={!!busy || view.finished || eliminated || (disconnected && (!net || connectionOver(net)))}>Next decision</button>
               <button className="btn primary" onClick={readyAndPass} disabled={!!busy || view.finished || disconnected || (eliminated && !observerCanAdvance) || resolvingToEnd}>
