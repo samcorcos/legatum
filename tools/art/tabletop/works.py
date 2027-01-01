@@ -353,8 +353,8 @@ def jetty(w, _):
 
 def loose_nets(w, _):
     pens(w, [(-16, -20.5), (-10, -10), (6.5, -22), (16, -11.5)])
-    for t in np.linspace(0, 1, 6):
-        w.round((-8.5 + 11 * t, -22 - 2.5 * np.sin(t * np.pi), 0),
+    for t in np.linspace(0, 1, 5):
+        w.round((-9.3 + 8.9 * t, -22 - 2.5 * np.sin(t * np.pi), 0),
                 [(-.2, .85), (.7, .45)], 'board', 4, 1.5)
     boat(w, (0, -11.5, 0), 8, 1.4, 6, 5, 2.6)
 
