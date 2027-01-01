@@ -69,8 +69,10 @@ export function SettlementDetails({ site, faction, joins }: { site: SettlementSi
     </details>
   </>;
 }
+/** The room under a 320 px unit panel, left of the Settle legend at 1000x600: a tall card takes this width before it goes under the minimap. */
+const NARROW = [328];
 export function SettlementCard({ site, anchor, faction, joins, pinClick }: { pinClick?: 'add' | 'remove'; site: SettlementSite; anchor: CardAnchor; faction?: string; joins?: string }) {
-  const placed = usePlacedCard<HTMLDivElement>(anchor);
+  const placed = usePlacedCard<HTMLDivElement>(anchor, NARROW);
   return <div className="tilecard settlement-card" ref={placed.ref} style={placed.style} aria-label="Settlement suitability">
     <SettlementSummary site={site} faction={faction} joins={joins} />
     <p className="muted">{pinClick === 'add' ? 'Click to pin a city here.' : pinClick ? 'Click to remove this pin.' : 'Click the tile for details.'}</p>

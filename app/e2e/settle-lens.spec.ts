@@ -292,6 +292,27 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) for (const ad
   });
 });
 
+// The tallest hover card: two natural wonders, and a province that takes the city (#4878).
+for (const [width, height] of [[1000, 600], [1440, 900]] as const) test.describe(`a sixth city's site at ${width}x${height}`, () => {
+  test.use({ viewport: { width, height } });
+  test('the site card with two wonders and its province clears the minimap and the legend', async ({ page }) => {
+    await open(page);
+    await page.evaluate(() => {
+      const s = (window as unknown as MapWindow).legatum.getState(), view = s.views![0];
+      s.set({ views: [{ ...view, provinces: { ...view.provinces!, hand_run: [900, 901, 902, 903, 904], next_name: 'Gallia Narbonensis' } }] });
+    });
+    await frameSettler(page, 0.9);
+    await hoverHex(page, rich!);
+    const card = page.locator('.settlement-card');
+    await expect(card.getByTestId('settle-wonders').locator('li')).toHaveCount(2);
+    await expect(card.getByTestId('settle-joins')).toHaveText('Starts a new province, Gallia Narbonensis. Its governor will choose what to build.');
+    await expectClearOfLegend(page);
+    expect(await card.evaluate((el) => el.scrollHeight <= el.clientHeight), 'the whole card shows').toBe(true);
+    await mkdir(`${out}/${width}x${height}`, { recursive: true });
+    await page.screenshot({ path: `${out}/${width}x${height}/02e-hover-joins-province.png` });
+  });
+});
+
 // A touch tablet has no room beside most tiles, so the card takes the centre slot or a clear band (#2462).
 test.describe('site inspector on a 1024x768 touch tablet', () => {
   test.use({ viewport: { width: 1024, height: 768 }, hasTouch: true });
