@@ -2517,26 +2517,6 @@ impl Planner<'_> {
             .count() as i32
     }
 
-    // Mounted reserves can cover two road-linked cities. Keep the full army target
-    // under threat, and always defend the city producing a Settler against local danger.
-    fn shared_mongol_guards(&self) -> i32 {
-        self.ctx
-            .own_cities
-            .iter()
-            .filter(|c| c.detail.as_ref().is_some_and(|d| d.silk_road))
-            .count() as i32
-            / 2
-    }
-
-    fn mongol_war_floor(&self) -> i32 {
-        let v = self.view();
-        if v.players.iter().any(|p| p.alive && v.at_war(v.me, p.id)) {
-            self.ctx.own_cities.len() as i32 + 2 - self.shared_mongol_guards()
-        } else {
-            0
-        }
-    }
-
     pub(crate) fn uncapped_army(&self) -> i32 {
         let k = self.knobs;
         let cities = self.ctx.own_cities.len() as i32;
@@ -2580,16 +2560,20 @@ impl Planner<'_> {
                     .max(legatum_core::data::FREE_MILITARY_UNITS)
                     + i32::from(pressure >= 80);
             }
-            let reserve = match (self.mongol_horde(), cities) {
-                (true, 5..) => 3 - self.shared_mongol_guards(),
-                (true, 3..=4) => 2 - self.shared_mongol_guards(),
-                (true, 2) => 1 - self.shared_mongol_guards(),
+            let mongol_unwalled_extra = match (self.mongol_horde(), cities) {
+                (true, 5..) => 3,
+                (true, 3..=4) => 2,
+                (true, 2) => 1,
                 _ => 0,
             };
             return cities
                 + self.decisions.army_hard_extra
-                + reserve
-                + i32::from(k.military >= 70) * self.decisions.army_military_bonus
+                + mongol_unwalled_extra
+                + if k.military >= 70 {
+                    self.decisions.army_military_bonus
+                } else {
+                    0
+                }
                 + (cities + 2) * pressure / 100;
         }
 
@@ -2739,13 +2723,17 @@ impl Planner<'_> {
                 .iter()
                 .position(|x| x.id == c.id)
                 .is_some_and(|i| self.ctx.threat[i] > self.local_defense(c))
-                || (self
+                || (self.view().players.iter().any(|p| {
+                    p.alive
+                        && !self.view().same_team(self.view().me, p.id)
+                        && self.view().at_war(self.view().me, p.id)
+                }) && (self
                     .ctx
                     .own_units
                     .iter()
                     .filter(|u| u.military && u.kind != UnitKind::Scout)
                     .count() as i32)
-                    < self.mongol_war_floor());
+                    < self.ctx.own_cities.len() as i32 + 2));
         self.normal_defense()
             && self.decisions.keep_settler > 0
             && !mongol_unwalled_war
@@ -4738,7 +4726,11 @@ impl Planner<'_> {
                         None if self.difficulty == legatum_core::AiDifficulty::VeryEasy => {
                             cities + t.settler_pipeline < k.target_cities()
                         }
-                        None => true,
+                        None => {
+                            !(self.mongol_horde()
+                                && cities + t.settler_pipeline >= 6
+                                && self.view().turn < 150)
+                        }
                     } && self.wild_allows_settling();
                     // Production, a short journey, founding, then a few turns to contribute.
                     // Do not consume population on a settler that cannot repay it this game.
@@ -4752,16 +4744,21 @@ impl Planner<'_> {
                             && self.view().rule_experiments.egypt_nile()
                             && has(BuildingKind::Granary));
                     let developed = if self.mongol_horde() && cities >= 4 {
-                        let ready = |building| {
-                            has(building)
-                                || !d
-                                    .options
-                                    .iter()
-                                    .any(|o| o.item == ProductionItem::Building { building })
-                        };
-                        ready(BuildingKind::Workshop)
-                            && ready(BuildingKind::Library)
-                            && c.population >= 3
+                        let needs_workshop = !has(BuildingKind::Workshop)
+                            && d.options.iter().any(|o| {
+                                o.item
+                                    == ProductionItem::Building {
+                                        building: BuildingKind::Workshop,
+                                    }
+                            });
+                        let needs_library = !has(BuildingKind::Library)
+                            && d.options.iter().any(|o| {
+                                o.item
+                                    == ProductionItem::Building {
+                                        building: BuildingKind::Library,
+                                    }
+                            });
+                        !needs_workshop && !needs_library && c.population >= 3
                     } else {
                         self.first_settler_pending(c)
                             || (has_prod_building
@@ -4794,6 +4791,11 @@ impl Planner<'_> {
                             && cities + t.settler_pipeline < self.decisions.settler_open_cities);
                     // With the colony priced (gene `colony_compound`), one defender is the
                     // floor and a second troop has to outbid the Settler on value.
+                    let at_war_rival = self.view().players.iter().any(|p| {
+                        p.alive
+                            && !self.view().same_team(self.view().me, p.id)
+                            && self.view().at_war(self.view().me, p.id)
+                    });
                     let mongol_unwalled = self.mongol_horde()
                         && !c.walls
                         && self.rule_on(legatum_core::experiments::FactionRule::MongolsNoWalls);
@@ -4805,7 +4807,7 @@ impl Planner<'_> {
                         2
                     };
                     let army_ok = (!early || t.army >= army_floor || self.first_settler_pending(c))
-                        && !(mongol_unwalled && t.army < self.mongol_war_floor());
+                        && !(mongol_unwalled && at_war_rival && t.army < cities + 2);
                     let pipeline_ok = t.settler_pipeline < pipeline_limit;
                     // When production tracing is off, skip expensive full-map settlement scoring
                     // (`LazySites` + `count_good_sites`) if any cheap Settler gate already fails.
