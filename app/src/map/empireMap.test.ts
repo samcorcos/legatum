@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // The units' groups and the empires' names on the Empire map (empireMap.ts).
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { hexToPixel, pixelToHex } from '../hex';
+import { hexAt, hexToPixel, pixelToHex, tileIndex } from '../hex';
 import { addCity, addUnit, arenaView } from '../test/arenaView';
 import type { PlayerView, UnitView } from '../types';
 import { drawEmpire } from './empireMap';
@@ -11,13 +11,13 @@ import { tableStandIn } from './tableStandIn';
 import { Board, type Point } from './view';
 
 const names: Point[] = [];
-let badges: { id: number; x: number; y: number }[], counts: number[], written: string[];
+let badges: { id: number; x: number; y: number }[], counts: number[], written: string[], lands: { text: string; x: number; y: number; px: number }[];
 vi.mock('./tableMarks', async (original) => ({ ...await original<object>(), drawPieceBadge: (_: unknown, u: UnitView, p: Point) => { badges.push({ id: u.id, x: p.x, y: p.y }); } }));
 vi.mock('./unitGroups', async (original) => ({ ...await original<object>(), drawCount: (_: unknown, count: number) => { counts.push(count); } }));
 
 const FAR = 0.3, mid = { q: 10, r: 10 };
 const paper = () => {
-  const own: Record<PropertyKey, unknown> = { canvas: { width: 800, height: 600 }, measureText: (s: string) => ({ width: s.length * 6 }), fillText: (s: string) => { written.push(s); }, translate: (x: number, y: number) => { names.push({ x, y }); } };
+  const own: Record<PropertyKey, unknown> = { canvas: { width: 800, height: 600 }, measureText: (s: string) => ({ width: s.length * 6 }), fillText: (s: string, x: number, y: number) => { written.push(s); if (/^[A-Z]{3}/.test(s)) lands.push({ text: s, x, y, px: parseFloat(String(own.font).split(' ')[1]!) }); }, translate: (x: number, y: number) => { names.push({ x, y }); } };
   return new Proxy(own, { get: (o, k) => k in o ? o[k] : () => {}, set: (o, k, v) => { o[k] = v; return true; } }) as unknown as CanvasRenderingContext2D;
 };
 beforeEach(() => {
@@ -29,7 +29,7 @@ afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 /** What the map at rest shows: each badge, and each number beside one. */
 function shown(view: PlayerView, more: Partial<RenderInput> = {}, middle = mid) {
-  badges = []; counts = []; written = [];
+  badges = []; counts = []; written = []; lands = [];
   const { x, y } = hexToPixel(middle, HEX_SIZE);
   drawEmpire(paper(), { view, cam: { x, y, zoom: FAR, table: { lean: 90, turn: 0, empire: 1, board: new Board(tableStandIn(view.width, view.height)) } }, width: 800, height: 600, dpr: 1, time: 0,
     selectedUnit: null, selectedCity: null, hover: null, path: null, unitPos: new Map(), pendingMarks: new Map(), ...more } as unknown as RenderInput, 1, FAR, []);
@@ -127,4 +127,54 @@ it('a name with no clear place straight over, under or beside its city goes over
   expect(shown(view).ids).toHaveLength(4);
   expect(names[0]!.x - 400).toBeGreaterThan(0);
   expect(Math.abs(names[0]!.y - 300)).toBeGreaterThan(5);
+});
+
+/** An arena whose only land is the Inca's, on these hexes. `more`: what other hexes belong to. */
+const inca = async (on: (q: number, r: number) => boolean, more: (q: number, r: number) => number | null = () => null) => {
+  const view = await arenaView('Rome');
+  Object.assign(view.players.find((p) => p.id === 1)!, { faction: 'Inca', name: 'AI 2' });
+  view.tiles.forEach((t, i) => { const { q, r } = hexAt(i, view.width); t.owner = on(q, r) ? 1 : more(q, r); });
+  return view;
+};
+/** Who owns the ground under each part of a country's name, its letters' whole height. */
+const under = (view: PlayerView, name: { x: number; y: number; px: number }) => {
+  const c = hexToPixel(mid, HEX_SIZE), wide = name.px * (name.px > 14 ? 3.17 : 2.75);
+  return [-0.35, 0, 0.35].flatMap((up) => [-0.5, -0.25, 0, 0.25, 0.5].map((k) => {
+    const h = pixelToHex(c.x + (name.x - name.px * (name.px > 14 ? 0.12 : 0.05) - 400 + k * wide) / FAR, c.y + (name.y - 300 + up * name.px) / FAR, HEX_SIZE);
+    return view.tiles[tileIndex(h, view.width, view.height)]!.owner;
+  }));
+};
+
+it('a country’s name stays inside its land over the whole height of its letters', async () => {
+  const view = await inca((q, r) => r === 10 && q > 5 && q < 15);
+  shown(view);
+  expect(lands.map((l) => l.text)).toEqual(['INCA']);
+  expect(new Set(under(view, lands[0]!))).toEqual(new Set([1]));
+});
+
+it('a country too narrow for its name has it partly over open country, but never over a rival’s land', async () => {
+  const column = (q: number, r: number) => q === 10 && r > 6 && r < 14, open = await inca(column);
+  shown(open);
+  expect(lands.map((l) => l.text)).toEqual(['INCA']);
+  const ground = under(open, lands[0]!);
+  expect(ground.filter((o) => o === 1).length * 3).toBeGreaterThanOrEqual(ground.length);
+  shown(await inca(column, () => 0));
+  expect(lands.map((l) => l.text)).not.toContain('INCA');
+});
+
+it('a small city’s name makes way for its country’s, and a capital’s or your own does not', async () => {
+  /** The Inca own the city and the row under it, where the city's name would stand. */
+  const row = (q: number, r: number) => r === 11 && q > 7 && q < 12 || q === 10 && r === 10;
+  const at = async (capital: boolean, owner: number) => {
+    const view = await inca(row, () => 2);
+    Object.assign(addCity(view, owner, 'Cusco', mid), { is_capital: capital });
+    names.length = 0;
+    shown(view);
+    return { country: lands.some((l) => l.text === 'INCA'), city: names.length ? Math.sign(Math.round(names[0]!.y - 300)) : null };
+  };
+  const small = await at(false, 1);
+  expect(small.country).toBe(true);
+  expect(small.city).not.toBe(1);
+  expect((await at(true, 1)).city).toBe(1);
+  expect((await at(false, 0)).city).toBe(1);
 });

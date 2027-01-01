@@ -136,6 +136,7 @@ for (const size of SIZES) test.describe(`the Empire view's Cities ${size.name}`,
         const card = (await tile.boundingBox())!;
         expect(card.x).toBeGreaterThan(0);
         expect(card.x + card.width).toBeLessThan(side.x);
+        expect(card.y + card.height).toBeLessThan((await page.locator('.empire-switch').boundingBox())!.y);
         await shot(page, size, name);
       };
       await tap('empire-touch-card');

@@ -137,7 +137,8 @@ for (const size of SIZES) test.describe(`the Empire view ${size.name}`, () => {
       // The 3D map starts again for other eyes.
       await expect(page.locator('canvas.map-canvas')).toHaveAttribute('data-map-mode', '3d', { timeout: 60_000 });
       await expect.poll(() => share(page), { timeout: 20_000 }).toBe(1);
-      await expect(page.getByText('Starting the 3D map')).toHaveCount(0, { timeout: 60_000 });
+      // This map is whole without the 3D land, so nothing says that one is still starting.
+      await expect(page.getByText('Starting the 3D map')).toHaveCount(0);
       // The engine, where they still live, has just sent this view, so they are put out of it again.
       await change(page, (v) => {
         const own = (window as unknown as GameWindow).legatum.getState().spectator.seatPlayer;

@@ -7,12 +7,14 @@ import { useSettleInspector } from './settleInspector';
 const rect = (x: number, y: number, w: number, h: number) => new DOMRect(x, y, w, h);
 /** Where each element stands, by class: happy-dom has no layout. */
 let boxes: Record<string, DOMRect>;
+/** Where the tile is. */
+let tile: { x: number; y: number };
 let frames: FrameRequestCallback[];
 const nextFrame = () => act(() => { const due = frames; frames = []; due.forEach((f) => f(0)); });
 
 function Map() {
   const wrapRef = useRef<HTMLDivElement>(null), inspectorRef = useRef<HTMLElement>(null);
-  useSettleInspector({ hex: { q: 0, r: 0 }, open: true, inspectorRef, wrapRef, toScreen: () => ({ x: 600, y: 450 }), zoom: () => 1 });
+  useSettleInspector({ hex: { q: 0, r: 0 }, open: true, inspectorRef, wrapRef, toScreen: () => tile, zoom: () => 1 });
   return <div className="wrap" ref={wrapRef}><section className="card" ref={inspectorRef} /></div>;
 }
 const card = () => {
@@ -24,6 +26,7 @@ const overlap = (a: DOMRect, b: DOMRect) => a.left < b.right && a.right > b.left
 
 beforeEach(() => {
   frames = [];
+  tile = { x: 600, y: 450 };
   boxes = { wrap: rect(0, 0, 1440, 900), card: rect(0, 0, 300, 240) };
   vi.stubGlobal('requestAnimationFrame', (f: FrameRequestCallback) => frames.push(f));
   vi.stubGlobal('cancelAnimationFrame', () => { frames = []; });
@@ -73,4 +76,13 @@ test('the site card stays off the Empire view’s side panel', () => {
   boxes = { ...boxes, 'empire-panel': rect(640, 0, 800, 900) };
   render(<><div className="game"><aside className="empire-panel" /></div><Map /></>);
   expect(card().right).toBeLessThanOrEqual(600);
+});
+
+test('with no room beside the tile, the site card still stays off the Empire view’s wide panel', () => {
+  // A 1000x600 window with All columns open. The middle of the window is under the panel.
+  tile = { x: 200, y: 300 };
+  boxes = { ...boxes, wrap: rect(0, 0, 1000, 600), 'empire-panel': rect(440, 0, 560, 600) };
+  render(<><div className="game"><aside className="empire-panel" /></div><Map /></>);
+  expect(document.querySelector<HTMLElement>('.card')!.dataset.beside).toBe('true');
+  expect(card().right).toBeLessThanOrEqual(440);
 });

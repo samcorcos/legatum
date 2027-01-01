@@ -48,10 +48,11 @@ export const COLUMNS: { key: CitySortKey; label: string; yield?: 'food' | 'produ
   { key: 'gold', label: 'Gold', yield: 'gold', hint: 'Sort by Gold' },
   { key: 'science', label: 'Science', yield: 'science', hint: 'Sort by Science' },
   { key: 'defence', label: 'Strength', hint: "Sort by city strength. Its Walls are named under it" },
-  { key: 'build', label: 'Building', hint: 'Sort by what needs you most: idle cities first, then the nearest to finishing' },
+  { key: 'build', label: 'Building', hint: 'Sort by what needs a choice: idle cities first, then the nearest to finishing' },
 ];
 
 export function BuildCell({ row, faction, tomb }: { row: CityRow; faction?: Faction; tomb?: boolean }) {
+  const watching = useGame(isReadOnlyObserver);
   // Egypt's Royal Tomb work stops every city: the row says so rather than "Idle".
   if (tomb) {
     const finishes = row.build?.turns === 1;
@@ -62,7 +63,7 @@ export function BuildCell({ row, faction, tomb }: { row: CityRow; faction?: Fact
     return <span className="co-building" data-testid="city-province-wait"><b>{row.colony ? 'Colony' : 'The governor'}</b><span className="co-sub">{row.colony ? 'Automatic development' : 'picks at turn end'}</span></span>;
   }
   if (row.idle || !row.build) {
-    return <span className="co-idle" data-testid="city-idle"><span className="co-idle-mark" aria-hidden="true">!</span><b>Idle</b><span className="co-sub">choose what it builds</span></span>;
+    return <span className="co-idle" data-testid="city-idle"><span className="co-idle-mark" aria-hidden="true">!</span><b>Idle</b>{!watching && <span className="co-sub">choose what it builds</span>}</span>;
   }
   const b = row.build;
   const governed = row.governed ? ` · governor, +${GOVERNOR_BOOST_PERCENT}%` : null;

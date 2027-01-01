@@ -254,11 +254,13 @@ it('names the top bar’s button after what it opens', () => {
 });
 
 it('calls no city yours to someone who watches through an empire’s eyes, and names no key that does nothing', () => {
+  Object.assign(mine()[1]!.detail!, { producing: null, production_queue: [] });
   act(() => useGame.setState({ observer: { ...useGame.getState().observer, active: true, perspective: view.me } }));
   act(() => root.render(<><CitiesButton /><CitiesOverview /></>));
   const b = () => host.querySelector('button')!;
   expect([b().title, b().getAttribute('aria-keyshortcuts')]).toEqual(['Every city of this empire, plus its army and upgrades', null]);
   act(() => useGame.setState({ citiesOpen: true }));
+  expect([...host.querySelectorAll('.co-idle')].map((c) => c.textContent)).toEqual(['!Idle']);
   expect(host.querySelector('.co-kick')!.textContent).toMatch(/^\s*Empire · turn/);
   view = { ...view, provinces: { hand_run: mine().slice(0, 5).map((c) => c.id), provinces: [{ id: 3, name: 'Bihar', focus: 'Food', cities: mine().slice(5).map((c) => c.id) }], next_name: null, replacements: [], offer: false } } as PlayerView;
   act(() => useGame.setState({ views: [view] }));
