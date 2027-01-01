@@ -34,7 +34,7 @@ import { BANNER_BOTTOM, CITY_UNIT_DROP, HEX_SIZE, K, PIP_HALF, sealRadius, bound
 import { computeLabels, type MapLabel } from './labels';
 import { reachTiles } from './reach';
 import { cueBox, cueSpot, lossAlpha, spreadCues, tableCueSpot, townCueSpot, type MapCue, type ReportArrow } from './cues';
-import { drawPopulationNotches, drawSiegeBadge, drawSiegeBar, drawSiegeRing, drawSiegeSealRing, SIEGE_BAR_GAP, SIEGE_BAR_H, siegeBadgeBox, siegeRingBox, siegeSealRingBox, WALLS_STONE, WALLS_TRACK } from './siegeMark';
+import { stripeWall, drawPopulationNotches, drawSiegeBadge, drawSiegeBar, drawSiegeRing, drawSiegeSealRing, SIEGE_BAR_GAP, SIEGE_BAR_H, siegeBadgeBox, siegeRingBox, siegeSealRingBox, WALLS_STONE, WALLS_TRACK } from './siegeMark';
 import { cityExposed } from '../bombard';
 import type { SiegeLevel } from '../siege';
 import { embarkHullImage } from '../unitArt';
@@ -1181,7 +1181,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { labelRe
     if (motion && motion.sx !== 1) ctx.restore();
     if (siege.has(c.id)) {
       const bar = cityBar(c);
-      drawSiegeBar(ctx, far.x, far.y - far.seal.ay + far.seal.h + 2, Math.max(30, far.seal.w), bar.value, bar.max, FONTS[look].sans, false, bar.walls, cityExposed(view, c) ? c.population : 0);
+      drawSiegeBar(ctx, far.x, far.y - far.seal.ay + far.seal.h + 2, Math.max(30, far.seal.w), bar.value, bar.max, FONTS[look].sans, false, bar.walls, cityExposed(view, c) ? c.population : 0, undefined, !c.walls);
     }
   }
 
@@ -1504,7 +1504,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { labelRe
         const barY = r.y + r.h + SIEGE_BAR_GAP;
         const bar = cityBar(c);
         ctx.globalAlpha = healthAlpha;
-        drawSiegeBar(ctx, x, barY, Math.min(Math.max(r.w - 8, 64), 128), bar.value, bar.max, FONTS[look].sans, true, bar.walls, cityExposed(view, c) ? c.population : 0, itemName({ kind: 'Building', building: 'Walls' }, view.players.find((p) => p.id === c.owner)?.faction));
+        drawSiegeBar(ctx, x, barY, Math.min(Math.max(r.w - 8, 64), 128), bar.value, bar.max, FONTS[look].sans, true, bar.walls, cityExposed(view, c) ? c.population : 0, itemName({ kind: 'Building', building: 'Walls' }, view.players.find((p) => p.id === c.owner)?.faction), !c.walls);
         if (meters.length) {
           ctx.globalAlpha = metersAlpha;
           drawBannerMeters(ctx, look, meters, x, barY + SIEGE_BAR_H + 4, dpr);
@@ -1531,6 +1531,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { labelRe
           // A Walls bar sits on a dark track with a small tower at its left end, so a rival's stone fill never reads as empty (UI review, PR 212).
           ctx.fillStyle = bar.walls ? WALLS_TRACK : TOKEN_INK.atlas.paper; ctx.fillRect(bx, by, bw, 4);
           ctx.fillStyle = bar.walls ? WALLS_STONE : healthColor(f); ctx.fillRect(bx, by, bw * f, 4);
+          if (bar.walls && !c.walls) stripeWall(ctx, bx, by, bw * f, 4);
           // Rules 141: at 0 health with nobody inside, the empty bar shows the population the next hits kill.
           if (!bar.walls && cityExposed(view, c)) drawPopulationNotches(ctx, bx, by, bw, 4, c.population);
           ctx.strokeStyle = TOKEN_INK.atlas.ink; ctx.lineWidth = 0.8; ctx.strokeRect(bx, by, bw, 4);

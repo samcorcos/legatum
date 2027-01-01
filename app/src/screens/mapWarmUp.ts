@@ -18,7 +18,7 @@ function wants3d(): boolean {
  */
 export function useMapWarmUp(wanted: boolean): void {
   useEffect(() => {
-    if (!wanted) return;
+    if (import.meta.env.VITE_LEGATUM_MAP_PREVIEW !== '1' || !wanted) return;
     const ctrl = new AbortController();
     let begun = false;
     const begin = () => {

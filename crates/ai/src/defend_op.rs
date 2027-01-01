@@ -10,9 +10,8 @@
 //!    (never locking the entire treasury like `Strike { buy: true }`), buys an era-legal
 //!    defender in the threatened city (or upgrades/repairs Walls while `!walls_blocked`, or
 //!    buys a nearby reinforcer when the threatened city's buy slot is blocked).
-//! 3. **Urgent Walls & defender production:** switches the defended city onto `Walls` whenever
-//!    unwalled, `!walls_blocked`, and Walls can finish before the rush blocks/breaches it;
-//!    switches off blocked Walls or non-military builds onto the fastest effective defender.
+//! 3. **Urgent production:** keep building or reinforcing Walls with a garrison.
+//!    Otherwise train the fastest effective defender.
 //! 4. **Capturer & siege counter-targeting + supported defence:** concentrates ranged fire and
 //!    safe ring counter-charges on enemy melee capturers (since ranged units cannot capture a
 //!    0-HP city) and wall-breaking siege units, holds or upgrades the garrison (swapping in a
@@ -1125,9 +1124,7 @@ impl<'a> Planner<'a> {
 
     /// Urgent production priority for `OperationKind::Defend` (runs early in `plan_cities`,
     /// before routine economic/Settler/Wonder builds):
-    /// - Switches an unwalled defended city to `Walls` whenever `!walls_blocked` and Walls can
-    ///   plausibly finish before the rush blocks/breaches it.
-    /// - Switches off blocked `Walls` or non-combat builds onto the fastest effective defender.
+    /// Keep partial protection under fire. Reinforce behind a garrison.
     pub(crate) fn defend_city_production(&mut self) {
         let Some((city_id, _, _)) = self.active_defend_operation() else {
             return;
@@ -1176,44 +1173,26 @@ impl<'a> Planner<'a> {
             return;
         }
 
-        // Case 1: Unwalled and Walls work is NOT blocked — prioritize Walls before the enemy
-        // reaches ring 1 or hits the city (`rules::cities::walls_work_blocked`).
+        // Each turn of Walls protects the city, even after the enemy arrives.
         let walls_item = ProductionItem::Building {
             building: BuildingKind::Walls,
         };
-        if !city.walls
-            && !d.walls_blocked
-            && let Some(walls_opt) = d
-                .options
-                .iter()
-                .find(|o| o.item == walls_item && o.turns > 0 && o.resource_blocker.is_none())
+        if let Some(opt) = d
+            .options
+            .iter()
+            .find(|o| o.item == walls_item && o.turns > 0 && o.resource_blocker.is_none())
         {
-            let min_block_turns = foes
+            let arrival = foes
                 .iter()
                 .map(|e| strike_turns(e, city.pos))
                 .min()
                 .unwrap_or(6);
-            let walls_in_progress = d.producing == Some(walls_item);
-            let walls_turns = if walls_in_progress {
-                d.turns_to_complete.unwrap_or(walls_opt.turns)
-            } else {
-                walls_opt.turns
-            };
-            // If an at-war enemy within 2 hexes will reach adjacent / strike THIS turn,
-            // `walls_work_blocked` pauses Walls at end of turn; multi-turn Walls cannot finish
-            // before the siege arrives, so switch to a fast defender unit immediately instead of
-            // wasting a turn on soon-blocked Walls.
-            let blocked_this_turn = foes.iter().any(|e| {
-                e.pos.distance(city.pos) <= 2
-                    && (self.threat_reaches_this_turn(e, city.pos)
-                        || strike_turns(e, city.pos) <= 1)
-            });
-            let walls_viable = !(blocked_this_turn && walls_turns >= 2)
-                && (walls_in_progress
-                    || walls_opt.turns <= min_block_turns.max(1) + 1
-                    || (!risk.falls && has_garrison_or_bought && walls_opt.turns <= 6));
-            if walls_viable {
-                if !walls_in_progress {
+            let committed = d.producing == Some(walls_item);
+            let build = !city.walls
+                && (committed || opt.turns <= arrival.max(1) + 1 || has_garrison_or_bought);
+            let reinforce = city.walls && d.walls_blocked && has_garrison_or_bought;
+            if build || reinforce {
+                if !committed {
                     self.orders.push(Order::SetProduction {
                         city: city.id,
                         item: walls_item,
@@ -1223,8 +1202,6 @@ impl<'a> Planner<'a> {
             }
         }
 
-        // Case 2: Already walled, Walls unavailable, or `walls_blocked` (must NOT sit on
-        // paused Walls while under attack!) -> train the fastest effective defender unit.
         let producing_fast_combat = d.producing.is_some_and(crate::production::is_military_unit)
             && d.turns_to_complete.is_some_and(|t| t <= 3);
         if producing_fast_combat {
@@ -2101,7 +2078,7 @@ mod tests {
     }
 
     #[test]
-    fn defend_switches_to_walls_when_unblocked_and_defender_when_blocked() {
+    fn defend_keeps_building_walls_under_attack() {
         let home = off(8, 6);
         let mut v = at_war_view(
             ViewBuilder::new(24, 16)
@@ -2146,8 +2123,7 @@ mod tests {
             p.orders
         );
 
-        // Once the enemy steps adjacent (`walls_blocked = true`), Walls progress is frozen by core:
-        // Defend must switch off paused Walls onto a fast combat unit instead.
+        // Adjacent enemies no longer stop construction.
         {
             let d = v.cities[0].detail.as_mut().unwrap();
             d.producing = Some(ProductionItem::Building {
@@ -2157,17 +2133,7 @@ mod tests {
         }
         let mut p2 = defend_planner(&v, CityId(1), 0, 6);
         p2.defend_city_production();
-        assert!(
-            p2.orders.iter().any(|o| matches!(
-                o,
-                Order::SetProduction {
-                    city: CityId(1),
-                    item: ProductionItem::Unit { unit }
-                } if composition::is_combat(*unit)
-            )),
-            "blocked Walls must switch to a combat defender unit: {:?}",
-            p2.orders
-        );
+        assert!(p2.orders.is_empty(), "keep building Walls");
     }
 
     #[test]
@@ -3381,7 +3347,7 @@ mod tests {
     }
 
     #[test]
-    fn defend_switches_off_soon_blocked_walls_when_foe_arrives_this_turn() {
+    fn defend_keeps_partial_walls_when_foe_arrives_this_turn() {
         let home = off(8, 6);
         let walls = ProductionItem::Building {
             building: BuildingKind::Walls,
@@ -3393,7 +3359,7 @@ mod tests {
                 .city(1, ME, home, 3)
                 .unit(1, ME, UnitKind::Spearman, home)
                 // Two Spearmen at distance 2 (max_moves=2) will step adjacent THIS turn and
-                // trigger `walls_work_blocked` before 3-turn Walls can finish.
+                // hit before the city can finish its Walls.
                 .unit(10, ENEMY, UnitKind::Spearman, off(10, 6))
                 .unit(11, ENEMY, UnitKind::Spearman, off(10, 7))
                 .build(),
@@ -3411,17 +3377,7 @@ mod tests {
         }
         let mut p = defend_planner(&v, CityId(1), 0, 6);
         p.defend_city_production();
-        assert!(
-            p.orders.iter().any(|o| matches!(
-                o,
-                Order::SetProduction {
-                    city: CityId(1),
-                    item: ProductionItem::Unit { unit }
-                } if composition::is_combat(*unit)
-            )),
-            "in-progress multi-turn Walls must switch to a defender when enemies at dist 2 will block Walls this turn: {:?}",
-            p.orders
-        );
+        assert!(p.orders.is_empty(), "keep building Walls");
     }
 
     #[test]

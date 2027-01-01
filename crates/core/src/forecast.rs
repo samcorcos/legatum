@@ -445,8 +445,6 @@ enum Defender<'a> {
     City {
         faction: Faction,
         population: i32,
-        walls: bool,
-        fort: u8,
         hp: i32,
         /// What is left of its Walls bar (`CityView::walls_hp`).
         walls_hp: i32,
@@ -834,8 +832,6 @@ fn forecast_attack_mode_inner<const PARTS: bool>(
         (None, Some(c)) => Defender::City {
             faction: view.faction_of(c.owner),
             population: c.population,
-            walls: c.walls,
-            fort: c.fort_tier(),
             hp: c.hp,
             walls_hp: c.walls_hp,
             era: view.era_of(c.owner),
@@ -879,7 +875,7 @@ fn forecast_attack_mode_inner<const PARTS: bool>(
 
     let defeated_city = matches!(defender, Defender::City { hp: 0, .. });
     let wall_tier = match defender {
-        Defender::City { walls, fort, .. } => u8::from(walls) + fort,
+        Defender::City { .. } => city.unwrap().wall_defense().tier,
         Defender::Unit(_) => 0,
     };
     let covered = siege_cover(view, att);
@@ -925,7 +921,7 @@ fn forecast_attack_mode_inner<const PARTS: bool>(
                     view.rule_experiments,
                     faction,
                     population,
-                    wall_tier,
+                    city.unwrap().wall_defense(),
                     covered,
                     hp,
                     era,
@@ -936,7 +932,7 @@ fn forecast_attack_mode_inner<const PARTS: bool>(
                         view.rule_experiments,
                         faction,
                         population,
-                        wall_tier,
+                        city.unwrap().wall_defense(),
                         covered,
                         hp,
                         era,

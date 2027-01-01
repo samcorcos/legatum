@@ -374,6 +374,30 @@ fn barbarians_have_the_turns_lines_on_an_easier_level() {
 }
 
 #[test]
+fn half_built_walls_absorb_hits_and_add_half_strength_without_firing() {
+    for (kind, mode) in [(Horseman, AttackMode::Melee), (Archer, AttackMode::Ranged)] {
+        let (mut d, id) = Duel::new(Faction::Mongols, kind, mode).at_city(200, 0);
+        d.s.player_mut(P2).faction = Faction::India;
+        let c = d.s.cities.get_mut(&id).unwrap();
+        c.walls_level = 1;
+        c.walls_damage = 50;
+        let v = d.view();
+        let town = v.cities.iter().find(|c| c.id == id).unwrap();
+        assert!(!city_fires(town));
+        assert_eq!(town.walls_hp, 50);
+        let fight = d.fight();
+        assert_eq!(fight.wall_percent, 50);
+        assert!(
+            fight
+                .defender_strength
+                .parts
+                .contains(&("Walls".to_string(), 5))
+        );
+        d.both("half-built Walls", &["Walls"]);
+    }
+}
+
+#[test]
 fn an_attack_on_a_city_has_the_turns_lines_and_damage_in_both_forecasts() {
     use AttackMode::{Melee, Ranged};
     use Faction::*;

@@ -6,7 +6,7 @@ import { create } from 'zustand';
 import { settlerErrand, siteRank, suggestedSite } from './ask/advice';
 import { DISCOVERY_IDS, discoverySuggestion, paymentFrom } from './advisorDiscovery';
 import { advisorOrders } from '../automation';
-import { attacksInMelee, buildingStatsFor, costYield, effectiveTurnLimit, EMBARK_TECH, improvementName, isNoGoldPlayer, isWallsWork, itemKey, itemName, itemSummary, techName, wallsRepairing, wallsUpgradeName } from '../data';
+import { attacksInMelee, buildingStatsFor, costYield, effectiveTurnLimit, EMBARK_TECH, improvementName, isNoGoldPlayer, waitsUnderAttack, itemKey, itemName, itemSummary, techName, wallsUpgradeName } from '../data';
 import { cityFireView, cityFireIsLethal } from '../cityFire';
 import { placeName, unmetPlayer } from '../empires';
 import { atWar, isThreat, peacefulAt, queuedWarTeams, relationKindOf, withQueuedWars } from '../diplomacy';
@@ -242,12 +242,15 @@ export function advisorWhy(order: Order, view: PlayerView, city?: CityView, unit
       if (!units) return `You have no military units guarding ${city.name}.`;
       return `You have ${units} military ${units === 1 ? 'unit' : 'units'} for ${cities} ${cities === 1 ? 'city' : 'cities'}.`;
     }
-    // No Walls work finishes while the city is under attack (core `walls_work_blocked`).
+    // Wall upgrades and the wonder wait while the city is under attack (core `walls_work_blocked`).
     // The faction's own Walls name, as on the build button ("Alpine Redoubt", "Castrum"; #2174), worded with no verb to agree.
     const walls = itemName({ kind: 'Building', building: 'Walls' }, factionOf(view));
     // What it gives this city: the number on its build row (#4755, #4777).
     const here = city.detail?.options.find((o) => itemKey(o.item) === itemKey(item))?.gain;
-    if (isWallsWork(item) && city.detail?.walls_blocked) return `No ${item.kind === 'Building' && item.building === 'WallsOfConstantinople' ? itemName(item, factionOf(view)) : walls} work can finish while ${city.name} is under attack. The build waits.`;
+    if (item.kind === 'Building' && item.building === 'Walls') return city.walls
+      ? `Reinforce ${walls} to repair damage after combat.`
+      : `Even unfinished defenses absorb hits. ${city.name} can fire once construction finishes.`;
+    if (waitsUnderAttack(item) && city.detail?.walls_blocked) return `No ${item.kind === 'Building' && item.building === 'WallsOfConstantinople' ? itemName(item, factionOf(view)) : `${walls} upgrade`} work can finish while ${city.name} is under attack. The build waits.`;
     if (item.kind === 'Building' && item.building === 'UpgradeWalls') return (city.walls_hp ?? 0) < (city.walls_max_hp ?? 0) ? `This build repairs ${city.name}'s damaged ${walls} right away.` : `Upgrade ${walls} adds ${here?.walls?.added ?? '+10%'} health to ${city.name}'s ${walls}.`;
     if (item.kind === 'Building') {
       const faction = factionOf(view);
@@ -408,15 +411,15 @@ function citySuggestion(ctx: AdvisorContext, city: CityView, order?: Extract<Ord
   const planned = order?.type === 'SetProduction' ? order.item : order?.queue[0];
   const item = planned && onHeldTile(city, planned);
   const upgradeWalls = item?.kind === 'Building' && item.building === 'UpgradeWalls';
-  const repairsWalls = upgradeWalls && wallsRepairing(city, ctx.view.players.find((p) => p.id === city.owner)?.era ?? 1);
-  const name = item && (upgradeWalls ? wallsUpgradeName(city.walls_upgrades ?? 0, itemName({ kind: 'Building', building: 'Walls' }, factionOf(ctx.view)), repairsWalls) : itemName(item, factionOf(ctx.view)));
+  const repairsWalls = city.walls && item?.kind === 'Building' && item.building === 'Walls';
+  const name = item && (upgradeWalls ? wallsUpgradeName(city.walls_upgrades ?? 0, itemName({ kind: 'Building', building: 'Walls' }, factionOf(ctx.view))) : itemName(item, factionOf(ctx.view)));
   const opt = item ? city.detail?.options.find((o) => itemKey(o.item) === itemKey(item)) : undefined;
   const isRepair = item?.kind === 'Improvement' && !!opt?.improvement?.repair;
   const wonder = item?.kind === 'Wonder' ? item : null;
   const soldier = item?.kind === 'Unit' && item.unit !== 'Settler' && item.unit !== 'Scout';
   const placing = !!wonder && ctx.placingBuild?.city === city.id && ctx.placingBuild.building === wonder.building;
   const grow = item?.kind === 'Project' && item.project === 'Grow';
-  const verb = isRepair ? 'Repair' : 'Build';
+  const verb = repairsWalls ? 'Reinforce' : isRepair ? 'Repair' : 'Build';
   const press = ctx.touch ? 'Tap' : 'Click';
   const action = grow ? 'Grow' : `${verb} on ${name}`;
   const steps: AdvisorStep[] = [

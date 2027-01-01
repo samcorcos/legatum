@@ -565,7 +565,7 @@ pub(crate) fn new_walls(state: &GameState, city: &City) -> Option<NewWalls> {
     let (owner, era) = (state.player(city.owner), state.era_of(city.owner));
     let off = state.setup.rule_experiments.faction_rules_off;
     let level = crate::rules::cities::era_walls_level(state, city.owner);
-    (city.wall_tier() == 0 && !data::never_walls(off, owner.faction)).then(|| NewWalls {
+    (!city.walls_complete() && !data::never_walls(off, owner.faction)).then(|| NewWalls {
         strength: crate::combat::walls_strength(off, owner.faction, era),
         health: crate::combat::walls_max_hp_upgraded(level, 0, city.has_constantinople_walls()),
         standard: data::era_scaled(data::building_stats(BuildingKind::Walls).city_strength, era),
@@ -579,7 +579,7 @@ pub(crate) fn walls_gain(city: &City) -> Option<WallsGain> {
         crate::combat::walls_max_hp_upgraded(city.wall_tier(), upgrades, citadel)
     };
     let now = city.walls_upgrades;
-    (city.wall_tier() > 0 && now < data::MAX_WALL_UPGRADES).then(|| WallsGain {
+    (city.walls_complete() && now < data::MAX_WALL_UPGRADES).then(|| WallsGain {
         added: bar(now + 1) - bar(now),
         most: bar(data::MAX_WALL_UPGRADES),
     })
@@ -2757,6 +2757,12 @@ pub fn sparta_nonmilitary_premium(
 
 /// A purchased item's quoted cost stays fixed until it completes or the purchase is forfeited.
 pub fn city_production_cost(state: &GameState, city: &City, item: ProductionItem) -> i32 {
+    if item == crate::rules::cities::WALLS && city.wall_tier() > 0 {
+        let full = production_cost(state, city.owner, item);
+        let max = city.walls_max_hp();
+        // A full wall can still be reinforced in anticipation of damage.
+        return ((city.walls_damage * full - city.walls_fraction + max - 1) / max).max(1);
+    }
     city.bought.as_ref().filter(|b| b.item == item).map_or_else(
         || {
             if item
@@ -3573,7 +3579,7 @@ pub fn building_item_check<R: Reason>(
     {
         return Some(reason);
     }
-    if env.has_building(building) {
+    if building != BuildingKind::Walls && env.has_building(building) {
         let standing = env.standing_satisfying_building(building);
         return Some(R::word(|| {
             format!(
@@ -3859,20 +3865,15 @@ pub fn production_item_check<R: Reason>(
         ProductionItem::Building {
             building: BuildingKind::UpgradeWalls,
         } => {
-            if env.wall_tier() == 0 {
+            if !env.has_building(BuildingKind::Walls) {
                 Some(R::word(|| "Build Walls first.".into()))
             } else if env.walls_upgrades() >= data::MAX_WALL_UPGRADES {
-                if env.walls_damage() > 0 {
-                    // At the cap, a damaged bar is repaired instead (Repair Walls).
-                    None
-                } else {
-                    Some(R::word(|| {
-                        format!(
-                            "Walls are at maximum fortification (+{}%).",
-                            data::WALL_UPGRADE_BONUS_PERCENT * i32::from(data::MAX_WALL_UPGRADES)
-                        )
-                    }))
-                }
+                Some(R::word(|| {
+                    format!(
+                        "Walls are at maximum fortification (+{}%).",
+                        data::WALL_UPGRADE_BONUS_PERCENT * i32::from(data::MAX_WALL_UPGRADES)
+                    )
+                }))
             } else {
                 None
             }

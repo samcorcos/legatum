@@ -27,6 +27,8 @@ export function revealIdleProductionPicker(scroller: HTMLElement, minVisibleCard
   // Nor the red production warning ("No economic build is available"): it is the reason for the choice.
   const warning = scroller.querySelector<HTMLElement>('.production-warning');
   if (warning) delta = Math.min(delta, warning.getBoundingClientRect().top - edge);
+  const defense = scroller.querySelector<HTMLElement>('[data-wall-recommendation]');
+  if (defense) delta = Math.min(delta, defense.getBoundingClientRect().top - edge);
   if (Math.abs(delta) < 1) return false;
   scroller.scrollTop += delta;
   return true;

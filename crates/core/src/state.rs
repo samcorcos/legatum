@@ -699,7 +699,10 @@ pub struct City {
     #[serde(default)]
     pub bought: Option<ProductionPurchase>,
     pub buildings: KindSet<BuildingKind>,
-    /// Completed Walls level, 0 when unwalled. Scales automatically with the owner's era.
+    /// Fraction of a point of wall health, in units of 1 / Walls cost.
+    #[serde(default, skip_serializing_if = "is_zero_i32")]
+    pub walls_fraction: i32,
+    /// Physical Walls level, including partial construction. The building unlocks fire. Scales automatically with the owner's era.
     #[serde(default, skip_serializing_if = "is_zero_u8")]
     pub walls_level: u8,
     /// Stackable `UpgradeWalls` fortification count (0..=`data::MAX_WALL_UPGRADES`); each adds
@@ -754,6 +757,19 @@ pub struct City {
 }
 
 impl City {
+    pub fn wall_defense(&self) -> crate::combat::WallDefense {
+        crate::combat::WallDefense {
+            tier: self.wall_tier(),
+            complete: self.walls_complete(),
+            hp: self.walls_hp(),
+            max: self.walls_max_hp(),
+        }
+    }
+
+    pub fn walls_complete(&self) -> bool {
+        crate::data::has_building(&self.buildings, BuildingKind::Walls)
+    }
+
     pub fn wall_tier(&self) -> u8 {
         crate::data::wall_tier(self)
     }
@@ -996,7 +1012,7 @@ impl From<&City> for CityMemory {
             name: city.name.clone(),
             population: city.population,
             hp: city.hp,
-            walls: city.wall_tier() > 0,
+            walls: city.walls_complete(),
             walls_level: city.wall_tier(),
             walls_upgrades: city.walls_upgrades,
             walls_damage: city.walls_damage,
@@ -1083,7 +1099,7 @@ impl CityMemory {
         }
         *population = city.population;
         *hp = city.hp;
-        *walls = wall_tier > 0;
+        *walls = city.walls_complete();
         *walls_level = wall_tier;
         *walls_upgrades = city.walls_upgrades;
         *walls_damage = city.walls_damage;

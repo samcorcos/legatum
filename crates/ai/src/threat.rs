@@ -1763,9 +1763,7 @@ impl<'a> Planner<'a> {
                 }
                 continue;
             }
-            // Core keeps Walls in the option list while the city is under attack but pauses
-            // the work (`rules::cities::walls_work_blocked`): don't start what can't finish.
-            if d.walls_blocked || !d.options.iter().any(|o| o.item == walls) {
+            if !d.options.iter().any(|o| o.item == walls) {
                 continue;
             }
             if d.producing != Some(walls) && (!defending || self.walls_beat_arrival(c)) {
@@ -2293,7 +2291,7 @@ mod tests {
                 }
             }]
         );
-        // Under attack, Walls work is paused, so no Walls order.
+        // An attack still allows wall construction.
         let mut blocked = walled.clone();
         blocked
             .cities
@@ -2305,7 +2303,7 @@ mod tests {
         let mut p = planner(&blocked, &model, Faction::India);
         p.plan_threat_defense();
         assert!(
-            !p.orders.iter().any(|o| matches!(
+            p.orders.iter().any(|o| matches!(
                 o,
                 Order::SetProduction {
                     item: ProductionItem::Building {

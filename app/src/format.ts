@@ -538,6 +538,7 @@ export function wallsBarRule(city?: CityView, walls = 'Walls'): string {
   // with the level line in front (#2103); the Guide and the Walls build card keep the rule.
   // It follows the level line, which names the bar ("Alpine Redoubt 100 of 120 (…). Hits land on it first."); `walls`
   // is the owner's name for them, so the pronoun agrees.
+  if (city && !city.walls && (city.walls_hp ?? 0) > 0) return 'Unfinished walls absorb hits. The city fires once construction finishes.';
   return wallsRepairStatus(city) ?? `Hits land on ${walls === 'Walls' ? 'them' : 'it'} first.`;
 }
 function wallsRepairStatus(city?: CityView): string | null {
@@ -546,7 +547,7 @@ function wallsRepairStatus(city?: CityView): string | null {
   const breachedConstantinople = constantinople && (city?.walls_max_hp ?? 0) === 0;
   const damaged = city && (city.walls_max_hp ?? 0) > 0 && (city.walls_hp ?? 0) < (city.walls_max_hp ?? 0);
   if (!city || !d || (!damaged && !breachedConstantinople)) return null;
-  if (d.walls_repair_blocked) return 'Repair paused: an enemy military unit is next to the city.';
+  if (d.walls_repair_blocked) return 'An adjacent enemy stops automatic repair.';
   if (d.walls_repair_in === 0) {
     if (breachedConstantinople) return `Rebuilding at ${CONSTANTINOPLE_WALLS_RECOVERY_PERCENT}% this turn.`;
     const rate = constantinople
@@ -555,7 +556,7 @@ function wallsRepairStatus(city?: CityView): string | null {
     return `${constantinople ? 'Mending' : 'Repairing'} +${rate} a turn.`;
   }
   if (typeof d.walls_repair_in === 'number' && d.walls_repair_in > 0) {
-    const verb = breachedConstantinople ? 'Rebuild' : 'Repair';
+    const verb = breachedConstantinople ? 'Rebuild' : 'Automatic repair';
     return `${verb} starts ${d.walls_repair_in === 1 ? 'next turn' : `in ${d.walls_repair_in} turns`}.`;
   }
   return null;
@@ -596,6 +597,7 @@ export function cityFireStatus(view: PlayerView, city: CityView): { fires: boole
   // Before you meet its owner, the city's Walls go by their plain name and its people's own rule stays unsaid.
   const faction = unmetPlayer(view, city.owner) ? undefined : view.players.find((p) => p.id === city.owner)?.faction;
   const wall = itemName({ kind: 'Building', building: 'Walls' }, faction);
+  if (!city.walls && (city.walls_hp ?? 0) > 0) return { fires: false, text: `Finish ${wall} to fire` };
   // Core `data::never_walls`: a Mongol city never has Walls, so the status names the rule, not a fix.
   if (!city.walls) return { fires: false, text: faction === 'Mongols' ? "Can't fire: the Mongols never build Walls" : `No ${wall}: can't fire` };
   if (!cityCanFire(city.walls, city.hp)) return { fires: false, text: "0 health: can't fire" };
@@ -1645,7 +1647,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
     case 'WallsBreached': {
       const by = e.by ?? null;
       const text = mine(e.owner)
-        ? `${ctx.cityName(e.city)}'s Walls fell. Build Walls again when the attack is over.`
+        ? `${ctx.cityName(e.city)}'s Walls fell. You can start rebuilding now.`
         : by != null && mine(by)
           ? `You broke ${ctx.cityName(e.city)}'s Walls. ${ctx.cityName(e.city)} can no longer fire.`
           : `${ctx.cityName(e.city)}'s Walls fell.`;

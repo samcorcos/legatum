@@ -893,7 +893,7 @@ fn prerequisite(c: &City, item: ProductionItem) -> Option<BuildingKind> {
     match item {
         ProductionItem::Building {
             building: BuildingKind::UpgradeWalls,
-        } if c.wall_tier() == 0 => Some(BuildingKind::Walls),
+        } if !c.walls_complete() => Some(BuildingKind::Walls),
         ProductionItem::Building {
             building: BuildingKind::FertilizerWorks,
         } if !c.buildings.has_building(BuildingKind::Mill) => Some(BuildingKind::Mill),
@@ -1075,10 +1075,12 @@ pub struct CityDetail {
     /// turn (it doesn't heal on a turn it takes damage either).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub heal_blocked: bool,
-    /// Walls work (Walls, Upgrade Walls, Repair) cannot finish or be bought now: the city is
-    /// under attack (`rules::cities::walls_work_blocked`). Its Production waits.
+    /// Under attack. Only upgrades and the wonder wait.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub walls_blocked: bool,
+    /// Wall health added after combat, before clamping to missing health.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wall_work: Option<i32>,
     /// Turns until passive Walls repair begins (`0` when quiet and repairing at the end of this
     /// turn, unless `walls_repair_blocked`). Set for damaged standing Walls and damaged or
     /// breached Walls of Constantinople; None otherwise.
@@ -1438,6 +1440,17 @@ impl CityView {
         }
     }
 
+    pub fn wall_defense(&self) -> combat::WallDefense {
+        combat::WallDefense {
+            tier: self
+                .walls_level
+                .max(u8::from(self.walls) + self.fort_tier()),
+            complete: self.walls,
+            hp: self.walls_hp,
+            max: self.walls_max_hp,
+        }
+    }
+
     /// Legacy helper: upgrades above plain Walls (the public level is `walls_level`).
     pub fn fort_tier(&self) -> u8 {
         self.walls_level
@@ -1465,12 +1478,19 @@ impl CityView {
             population: city.population,
             hp: city.hp,
             max_hp: CITY_HP,
-            strength: combat::city_defense_for_rules(
+            strength: combat::city_defense_vs(
                 rules,
                 faction,
                 city.population,
-                city.walls,
-                city.fort_tier(),
+                combat::WallDefense {
+                    tier: city
+                        .walls_level
+                        .max(u8::from(city.walls) + city.fort_tier()),
+                    complete: city.walls,
+                    hp: combat::walls_hp(city.walls_level, city.walls_damage),
+                    max: combat::walls_max_hp(city.walls_level),
+                },
+                0,
                 city.hp,
                 era,
             )
@@ -3244,6 +3264,7 @@ fn tactical_city_detail(state: &GameState, c: &City) -> CityDetail {
         turns_to_heal: None,
         heal_blocked: false,
         walls_blocked: false,
+        wall_work: None,
         walls_repair_in: None,
         walls_repair_blocked: false,
         attacked_last_turn: false,
@@ -3776,6 +3797,8 @@ fn build_player_view(
                 seen.star_fort = current.star_fort;
                 seen.constantinople_walls = current.constantinople_walls;
                 if !seen.walls {
+                    seen.walls_damage = current.walls_damage;
+                } else if memory.is_none_or(|old| !old.walls) {
                     seen.walls_damage = 0;
                 }
                 // Rebuilt Walls are public too: a remembered breach ends with them.
@@ -4318,12 +4341,13 @@ fn add_city_facts(
     observed.freed_for = crate::rules::occupation::freed_for(state, c, me);
     // Freeing a city takes no prize.
     observed.greece_captive_tech &= observed.freed_for.is_none();
-    observed.walls_building = matches!(
-        c.producing,
-        Some(ProductionItem::Building {
-            building: BuildingKind::Walls | BuildingKind::UpgradeWalls
-        })
-    );
+    observed.walls_building = (!observed.walls && observed.walls_hp > 0)
+        || matches!(
+            c.producing,
+            Some(ProductionItem::Building {
+                building: BuildingKind::Walls | BuildingKind::UpgradeWalls
+            })
+        );
     observed.constantinople_walls = c.has_constantinople_walls();
     observed.constantinople_walls_stage = constantinople_walls_stage(state, c);
     if let Some(ProductionItem::Wonder { building, tile }) = c.producing {
@@ -5343,7 +5367,7 @@ fn city_detail(
                 != (ProductionItem::Building {
                     building: BuildingKind::UpgradeWalls,
                 })
-                || ((c.walls_upgrades < data::MAX_WALL_UPGRADES || c.walls_damage > 0)
+                || ((c.walls_upgrades < data::MAX_WALL_UPGRADES)
                     && (c.wall_tier() > 0
                         || data::item_requires_for_rules(
                             state.setup.rule_experiments,
@@ -5421,7 +5445,27 @@ fn city_detail(
             yields_for(Some(walls)).total.production
         }
     };
+    let wall_work = options
+        .iter()
+        .find(|o| o.item == crate::rules::cities::WALLS && o.turns > 0)
+        .map(|o| {
+            let rate = building_rate
+                + if c.producing == Some(o.item) {
+                    corridor_in
+                } else {
+                    0
+                };
+            let max = if c.wall_tier() > 0 {
+                c.walls_max_hp()
+            } else {
+                combat::walls_max_hp(crate::rules::cities::era_walls_level(state, c.owner))
+            };
+            let price = economy::production_cost(state, c.owner, o.item);
+            let work = rate.saturating_add(o.production_stored);
+            (work.min(price) * max + c.walls_fraction) / price
+        });
     CityDetail {
+        wall_work,
         shared_food,
         silk_road: economy::silk_road(state, c),
         captured: c.founder != c.owner,
@@ -5527,14 +5571,14 @@ fn city_detail(
                 })
             })
         } else {
-            (c.wall_tier() > 0 && c.walls_damage > 0).then(|| {
+            (c.walls_complete() && c.walls_damage > 0).then(|| {
                 c.last_attacked_turn.map_or(0, |t| {
                     (t + crate::combat::WALLS_QUIET_TURNS).saturating_sub(state.turn)
                 })
             })
         },
         walls_repair_blocked: !c.has_constantinople_walls()
-            && c.wall_tier() > 0
+            && c.walls_complete()
             && c.walls_damage > 0
             && crate::rules::cities::heal_blocked_by_adjacent_enemy(state, c),
         population_unlocks,
