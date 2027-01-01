@@ -3,15 +3,52 @@
 // that city's shot where it stands. The move preview names that shot, and the walled enemy city
 // a multi-turn route stops in range of for the night.
 import { Game } from './wasm-pkg/legatum.js';
-import type { CityView, Hex, PlayerView, UnitKind, UnitView } from './types';
+import type { CityView, DiplomaticAction, Hex, Order, PlayerView, UnitKind, UnitView } from './types';
 import { cityCanFire } from './combat';
-import { isThreat } from './diplomacy';
+import { isThreat, queueDiplomacy, queuedWarTeams, withQueuedWars } from './diplomacy';
 import { distance, hexEq } from './hex';
 import { engineWork } from './frameTelemetry';
 import { liveEngineFor } from './settlement';
 import type { PathStep } from './path';
 import { roman } from './brand/roman';
 import { UNIT_STATS, itemName, unitClass } from './data';
+
+const promotedViews = new WeakMap<PlayerView, { key: string; view: PlayerView }>();
+
+/** Wars (including immediate defenders) and free promotions resolve before city fire.
+ * An attack replaces an upgrade. Only upgradeSaves models taking that order instead. */
+export function cityFireView(view: PlayerView, orders: readonly Order[], teams = queuedWarTeams(view, orders)): PlayerView {
+  const war = withQueuedWars(view, teams);
+  const promotions = orders.filter((o) => o.type === 'PromoteUnit');
+  if (!promotions.length) return war;
+  const key = promotions.map((o) => `${o.unit}:${o.perk}`).join(',');
+  const cached = promotedViews.get(war);
+  if (cached?.key === key) return cached.view;
+  const units = war.units.map((u) => {
+    if (u.owner !== war.me || !u.promotion_choices) return u;
+    const choice = promotions.find((o) => o.unit === u.id && u.promotion_choices?.includes(o.perk));
+    return choice ? { ...u, promotions: [...(u.promotions ?? []), choice.perk], promotion_choices: null } : u;
+  });
+  const projected = { ...war, units };
+  promotedViews.set(war, { key, view: projected });
+  return projected;
+}
+
+/** Only an immediate declaration can cause a shot this turn. Use the seat's last sight of each city. */
+export function declarationFire(view: PlayerView, unit: UnitView, war: DiplomaticAction, orders: Order[]) {
+  if (war.effective_turn !== view.turn) return null;
+  const planned = cityFireView(view, queueDiplomacy(orders, war.order, view));
+  const city = lethalCityName(planned, unit);
+  if (!city) return null;
+  const unseen = cityFireOnUnit(planned, unit).find((shot) => !shot.city.visible);
+  return { city, caveat: unseen ? ` ${unseen.city.name} is out of sight, so this uses what you last saw.` : '' };
+}
+
+/** For a lethal forecast, compare with the same promotions and no new Wars. */
+export function cityFireAdvice(view: PlayerView, unit: UnitView, orders: readonly Order[]): string {
+  return !orders.some((o) => o.type === 'DeclareWar') || cityFireIsLethal(cityFireView(view, orders, []), unit)
+    ? 'No order can save it.' : 'Cancel the War declaration to save it.';
+}
 
 /** One walled enemy city's shot at a unit this turn (core `forecast::city_strike_target` + `forecast_city_strike`). */
 export interface CityShot { city: CityView; damage: number }
@@ -78,10 +115,10 @@ export function upgradeSaves(view: PlayerView, unit: UnitView, liveTarget?: Unit
   if (hit !== undefined) return hit;
   const castrum = view.players.find((p) => p.id === unit.owner)?.faction === 'Rome' && unitClass(unit.kind) === 'Melee'
     && view.cities.some((c) => c.owner === unit.owner && hexEq(c.pos, unit.pos) && c.detail?.buildings.includes('Walls'));
-  const upgraded: UnitView = { ...unit, kind: to, hp: castrum ? Math.min(100, unit.hp + 50) : unit.hp };
-  const after = { ...view, units: view.units.map((u) => (u.id === unit.id ? upgraded : u)) };
+  const hp = castrum ? Math.min(100, unit.hp + 50) : unit.hp;
+  const after = { ...view, units: view.units.map((u) => u.id === unit.id ? { ...u, kind: to, hp } : u) };
   const raw = engineWork(() => JSON.parse(Game.city_fire_on_unit(JSON.stringify(after), unit.id))) as { damage: number }[];
-  const saves = raw.reduce((sum, shot) => sum + shot.damage, 0) < upgraded.hp;
+  const saves = raw.reduce((sum, shot) => sum + shot.damage, 0) < hp;
   cache.set(key, saves);
   return saves;
 }

@@ -71,6 +71,15 @@ for (const size of SIZES) test.describe(`the Empire view's Cities ${size.name}`,
     await shot(page, size, 'empire-cities-all-columns');
     await page.getByRole('button', { name: 'Fewer columns' }).click();
     await expect.poll(() => zoom(page)).toBeCloseTo(before, 5);
+
+    // Someone who watches through this empire's eyes: who runs what, with nothing to press.
+    await page.evaluate(() => {
+      const game = (window as unknown as GameWindow).legatum, s = game.getState();
+      game.setState({ observer: { ...s.observer, active: true, perspective: s.views![s.seat]!.me } });
+    });
+    await expect(page.getByText('Run by hand')).toBeVisible();
+    await expect(page.locator('.ec-group button')).toHaveCount(0);
+    await shot(page, size, 'empire-cities-watching');
   });
 
   test('an opened city stands between the two panels, and the map buttons go back with the close map', async ({ page }) => {
@@ -113,6 +122,29 @@ for (const size of SIZES) test.describe(`the Empire view's Cities ${size.name}`,
     await expect.poll(() => share(page), { timeout: 20_000 }).toBe(0);
     await expect.poll(buttons).toBe(place);
     await shot(page, size, 'empire-cities-back-on-the-close-map');
+  });
+
+  test.describe('on a touch screen', () => {
+    test.use({ hasTouch: true });
+    test('the card of a tapped tile stays off the panel, beside the wide table too', async ({ page }) => {
+      await openEmpire(page, 'p892-race-panel-t203', 203);
+      const tile = page.locator('.map-touch-card'), panel = page.locator('.empire-panel');
+      const tap = async (name: string) => {
+        const side = (await panel.boundingBox())!;
+        await page.touchscreen.tap(side.x / 2, size.height / 2);
+        await expect(tile).toBeVisible();
+        const card = (await tile.boundingBox())!;
+        expect(card.x).toBeGreaterThan(0);
+        expect(card.x + card.width).toBeLessThan(side.x);
+        await shot(page, size, name);
+      };
+      await tap('empire-touch-card');
+      await page.keyboard.press('Escape');
+      await page.keyboard.press('c');
+      await page.getByRole('button', { name: 'All columns' }).click();
+      await expect.poll(async () => (await panel.boundingBox())!.width).toBe(560);
+      await tap('empire-touch-card-wide');
+    });
   });
 
   test('someone who only watches: one Turn report, and the bar covers no button', async ({ page }) => {

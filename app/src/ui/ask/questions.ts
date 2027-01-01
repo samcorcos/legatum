@@ -8,7 +8,7 @@ import { builtInSiege, itemKey, itemName, isNoGoldPlayer, landMilitary, sameItem
 import { RECIPES, buildingIndustryCosts, isIndustryMode } from '../../industry';
 import { atWar } from '../../diplomacy';
 import { empireTitle } from '../../empires';
-import { cityFireIsLethal, upgradeSaves } from '../../cityFire';
+import { cityFireView, cityFireIsLethal, upgradeSaves } from '../../cityFire';
 import { cityOccupiedLine, occupationRefusal } from '../forecastWarnings';
 import { distance } from '../../hex';
 import { tombOnAfterOrders } from '../../goalCities';
@@ -72,10 +72,10 @@ function where(v: PlayerView, u: UnitView): string {
   return unitName(v, u) + (home ? (distance(home.pos, u.pos) ? ' near ' : ' in ') + home.name : '');
 }
 /** Why a unit's card offers no Siege, Heal or Upgrade, so no answer points at one. `saved`: an upgrade survives city fire. */
-function noOrders({ view: v }: AskContext, u: UnitView, saved = false): string | null {
+function noOrders({ view: v, orders }: AskContext, u: UnitView, saved = false): string | null {
   const held = occupationRefusal(v, u);
   if (held) return `${held}.`;
-  return !saved && cityFireIsLethal(v, u) ? `City fire will destroy your ${where(v, u)} this turn.` : null;
+  return !saved && cityFireIsLethal(cityFireView(v, orders), u) ? `City fire will destroy your ${where(v, u)} this turn.` : null;
 }
 /** Why this is no city to choose builds in, so no answer points at one. */
 function noBuilds({ view: v, orders }: AskContext, city: CityView): string | null {
@@ -273,7 +273,7 @@ function upgrade(c: AskContext): Answer {
       if (u.id === chosen) text.push(why); else blocked ??= why;
     }
     if (!check || check.blocker || check.cost == null) continue;
-    const why = noOrders(c, u, upgradeSaves(v, u, check.to));
+    const why = noOrders(c, u, upgradeSaves(cityFireView(v, orders), u, check.to));
     if (why) { if (u.id === chosen) text.push(why); else held ??= why; continue; }
     text.push(`Your ${where(v, u)} can become ${a(itemName({ kind: 'Unit', unit: check.to }, factionOf(v)))} now${inca ? '' : ` for ${thousands(check.cost)} Gold`}.`);
     const saving = !inca && check.cost > 0 ? savingWarning(v, orders) : null;
