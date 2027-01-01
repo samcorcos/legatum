@@ -3192,7 +3192,7 @@ pub fn tactical_view(state: &GameState, me: PlayerId, public: &PublicView) -> Pl
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum BuildMode {
     Full,
-    /// `Full` without what each building would change in its city (`ai_view`).
+    /// Omits player-only details such as building gains and the Gold forecast (`ai_view`).
     Brain,
     Decisions,
     Tactical,
@@ -3277,9 +3277,9 @@ pub fn player_view_with(state: &GameState, me: PlayerId, public: &PublicView) ->
 }
 
 /// `player_view` for a brain (a deal quote, a stand-in, a rollout): the same view without the charts'
-/// record, `PlayerView::history`, without `ProductionOption::gain`, which no brain reads, and without what
-/// no screen shows of an unmet empire (`unmet::hide_unmet`).
-/// An AI seat's own turn uses `ViewDetail::Decisions`, which has neither.
+/// record, `PlayerView::history`, without production gains or the Gold forecast, and without
+/// what no screen shows of an unmet empire (`unmet::hide_unmet`).
+/// An AI seat's own turn uses `ViewDetail::Decisions`, which omits these too.
 pub fn ai_view(state: &GameState, me: PlayerId) -> PlayerView {
     let (public, cache) = (public_view(state), &mut Default::default());
     let mut view = build_player_view(state, me, &public, BuildMode::Brain, Some(cache));
