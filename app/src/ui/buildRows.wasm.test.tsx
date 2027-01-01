@@ -15,6 +15,9 @@ import { advisorWhy } from './advisorModel';
 import { CityPanel } from './CityPanel';
 import { YIELD_KEYS, YIELD_LABEL } from './yieldKeys';
 
+// The city ranking under a building is not part of its row, and its work after each render would pile up here.
+vi.mock('./WhereToBuild', () => ({ WhereToBuild: () => null, WhereToBuildLine: () => null }));
+
 const available = existsSync('src/wasm-pkg/legatum.js');
 let core: WasmClient, eight: ReturnType<typeof eightCities> | undefined;
 let panel: HTMLDivElement, root: Root;
