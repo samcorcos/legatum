@@ -107,6 +107,7 @@ describe('the introduction', () => {
     change({ world_age: 3, turn: view.turn + 1 });
     wait(900);
     expect(talk()!.textContent).toContain('The Empire view is open');
+    expect(talk()!.textContent).toMatch(/Manage your cities.* beside it\./);
     expect(talk()!.textContent).toContain('click Empire');
     expect(talk()!.textContent).toContain('click Tactical');
     expect(went).not.toHaveBeenCalled();

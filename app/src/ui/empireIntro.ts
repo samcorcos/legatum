@@ -3,6 +3,8 @@ import { create } from 'zustand';
 import { useEffect } from 'react';
 import { empireSwitchOn, useEmpireOpen } from '../empireUnlock';
 import { goTo, useEmpire } from '../map/empire';
+import { managed } from '../map/EmpirePanel';
+import { joinWords } from '../map/settleAdvice';
 import { isReadOnlyObserver, pinKey, useGame } from '../store';
 import { pendingDecisions, type PendingDecision } from '../turnFlow';
 import type { PlayerView } from '../types';
@@ -32,7 +34,7 @@ export const cantWait = (d: PendingDecision): boolean => d.kind === 'diplomacy' 
 
 export const empireIntro = (touch: boolean): Suggestion => ({
   id: EMPIRE_INTRO, title: 'The Empire view is open', current: 0, steps: [], next: [],
-  why: 'It shows all the land you know on a flat map, with your cities, Gold and materials beside it.',
+  why: `It shows all the land you know on a flat map. Manage your ${joinWords(managed())} beside it.`,
   detail: `Zoom all the way out to open it, or ${touch ? 'tap' : 'click'} Empire. Zoom in or ${touch ? 'tap' : 'click'} Tactical to come back.`,
   show: { label: 'Open the Empire view', go: () => goTo(true) },
 });

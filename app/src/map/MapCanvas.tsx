@@ -16,6 +16,7 @@ import { pieceRise } from './tableMarks';
 import { visibleTimeout } from './visibleTimeout';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { exploredBounds, knownBounds } from './knownBounds';
+import { useAsk } from '../ui/ask/askState';
 import { empireSwitchOn, useEmpireOpen } from '../empireUnlock';
 import { isReadOnlyObserver, useGame } from '../store';
 import type { Hex, PlayerView, UnitView } from '../types';
@@ -2250,7 +2251,9 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     const change = Math.log(nearZoom(far) / far), took = Math.max(1000, Math.min(2200, CROSS_MS * Math.abs(Math.log(goal / from.zoom)) / change));
     easeZoom(goal, took, mid, (zoom) => { const k = done(zoom); return { x: from.x + (to.x - from.x) * k, y: from.y + (to.y - from.y) * k, z: from.z + (to.z - from.z) * k }; });
   };
-  const underEmpire = useEmpire((s) => s.under);
+  const underEmpire = useEmpire((s) => s.under), cameForward = useAsk((s) => s.talking === 'audience');
+  // The advisor steps forward over the card of a tile the mouse only rests on.
+  useEffect(() => { if (cameForward) setHover(null); }, [cameForward]);
   crossNow.current = cross;
   useEffect(() => { onGo((empire) => crossNow.current(empire)); return () => onGo(null); }, []);
   const refitNow = useRef(refit);

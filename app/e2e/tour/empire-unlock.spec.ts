@@ -29,7 +29,6 @@ for (const size of SIZES) test.describe(`the Empire view opens ${size.name}`, ()
     expect(await share(page)).toBe(0);
     await expect(page.locator('.minimap')).toBeVisible();
     const out = await zoom(page);
-    await parkMouse(page);
 
     // It opens under a player who is zoomed out, and the map stays as it is.
     await beginMedievalAge(page);
@@ -41,6 +40,8 @@ for (const size of SIZES) test.describe(`the Empire view opens ${size.name}`, ()
     // He stands clear of the button he speaks of.
     const [words, button] = [(await talk.boundingBox())!, (await empire.boundingBox())!];
     expect(words.y + words.height <= button.y || words.x + words.width <= button.x).toBe(true);
+    // The mouse still rests on the map. The card of the tile under it is gone.
+    await expect(page.locator('.tilecard')).toHaveCount(0);
     await page.waitForTimeout(700);
     await shot(page, size, 'empire-introduced');
 
