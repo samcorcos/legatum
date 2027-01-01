@@ -1507,7 +1507,9 @@ test.describe('optional Rust map surface', () => {
         const baseKey = `${d.vertex.entryPoint ?? ''}/${d.fragment?.entryPoint ?? ''}`;
         const targetFormats = d.fragment ? [...d.fragment.targets].map(t => t?.format ?? 'none').join(',') : '';
         // `whole/halve` is built for both `rgba8unorm` and `rgba8unorm-srgb`; keep both entries distinct.
-        const key = baseKey === 'whole/halve' ? `${baseKey}:${targetFormats}` : baseKey;
+        // `growing/growing_color` too, for its two steps: the depth alone, then the colour over it.
+        const step = [...(d.fragment?.targets ?? [])].some(t => t?.writeMask === 0) ? 'depth' : 'colour';
+        const key = baseKey === 'whole/halve' ? `${baseKey}:${targetFormats}` : baseKey === 'growing/growing_color' ? `${baseKey}:${step}` : baseKey;
         return {
           key,
           layout: d.layout === 'auto' ? 'auto' : (pls.get(d.layout as object) ?? 'unknown'),
@@ -1570,10 +1572,6 @@ test.describe('optional Rust map surface', () => {
     // Wait until turn-1 model packs finish installing and drawing so still + bending_simply are created.
     await expect(page.locator('.map-starting:not(.map-stopped)')).toHaveCount(0, { timeout: 30_000 });
 
-    const audit = await page.evaluate(() => (window as unknown as {
-      __pipeAudit: { asyncPipes: Record<string, Record<string, unknown>>; syncPipes: Record<string, Record<string, unknown>> };
-    }).__pipeAudit);
-
     const expectedAsync = [
       'page/paint_page',
       'page/paint_page_and_crops',
@@ -1596,6 +1594,23 @@ test.describe('optional Rust map surface', () => {
       'whole/laid',
       'stretch/plain',
     ];
+    // The finer copies' follow in the background, and the map asks for them once it is painted.
+    const closeUps = [
+      'growing_still/growing_color',
+      'growing_still_sun/',
+      'growing_simply/growing_color',
+      'growing/growing_color:depth',
+      'growing/growing_color:colour',
+    ];
+    const audited = () => page.evaluate(() => (window as unknown as {
+      __pipeAudit: { asyncPipes: Record<string, Record<string, unknown>>; syncPipes: Record<string, Record<string, unknown>> };
+    }).__pipeAudit);
+    await expect.poll(async () => {
+      const { asyncPipes, syncPipes } = await audited();
+      return closeUps.filter((k) => !asyncPipes[k] || !syncPipes[k]);
+    }, { timeout: 30_000 }).toEqual([]);
+    const audit = await audited();
+    expectedAsync.push(...closeUps);
     expect(Object.keys(audit.asyncPipes).sort()).toEqual([...expectedAsync].sort());
     for (const key of expectedAsync) {
       expect(audit.asyncPipes[key]!.layout, `${key} must use an explicit layout`).not.toBe('auto');

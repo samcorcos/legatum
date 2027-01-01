@@ -5,6 +5,7 @@ import type { CityView, Hex, Order, OrderError, PlayerView, ProductionItem } fro
 import { isExploring } from '../automation';
 import { UNIT_ACTIONS, airOrderPlane, orderUnit, pendingProduction } from '../orders';
 import { airState, isFighter, type Hold } from '../airWing';
+import { cityAfterPurchases } from '../ui/productionPurchases';
 import type { PendingMark } from './render';
 
 /** The badge each own unit wears for the order it was given this turn ('invalid' when the order will fail). */
@@ -33,14 +34,14 @@ export function cityBuildsFor(view: PlayerView | null, orders: readonly Order[])
   return m;
 }
 
-/** An own city as this turn's orders leave it (a Raze toggled, the Royal Tomb built or paused), and its growth then. */
+/** An own city as this turn's orders leave it (a Raze toggled, the Royal Tomb built or paused, a waiting build bought), and its growth then. */
 export interface CityPlan { city: CityView; growth: GrowthProgress }
-/** Own cities whose growth forecast this turn's orders change. */
+/** Own cities whose growth forecast or waiting queue this turn's orders change. */
 export function cityPlansFor(view: PlayerView | null, orders: readonly Order[]): Map<number, CityPlan> {
   const m = new Map<number, CityPlan>();
   for (const c of view?.cities ?? []) {
     if (c.owner !== view!.me || !c.detail) continue;
-    const { growth, changed, razing, city } = plannedGrowth(view!, c, orders);
+    const { growth, changed, razing, city: planned } = plannedGrowth(view!, c, orders), city = cityAfterPurchases(view!, planned, orders);
     if (growth && (changed || razing !== !!c.razing || city !== c)) m.set(c.id, { growth, city: { ...city, razing } });
   }
   return m;

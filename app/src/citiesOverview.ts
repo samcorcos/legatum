@@ -12,6 +12,8 @@ import { foodEaten, movesThisTurn, provinceOf, runsItself } from './provinces';
 import { razeStep } from './razeOrders';
 import { isOccupied } from './limitedWars';
 import { cityAfterOrders } from './tombForecast';
+import { waitingBuild, waitingTag } from './ui/forecastWarnings';
+import { pendingSpend, type PendingSpend } from './ui/productionPurchases';
 import type { Breakdown, CityView, Faction, Order, PlayerView, ProductionItem, Province, Yields } from './types';
 
 export type CitySortKey = 'name' | 'population' | 'food' | 'production' | 'gold' | 'science' | 'defence' | 'build';
@@ -63,6 +65,8 @@ export interface CityRow {
   /** What `strength` is made of (the city panel's own tooltip). */
   strengthParts: Breakdown;
   build: CityBuild | null;
+  /** What waits in its queue while nothing is in production, and for what: "starts when the turn ends", "waiting for Iron". `stuck`: it can't start when the turn ends. */
+  waits?: { item: ProductionItem; name: string; tag: string; stuck: boolean };
   /** Held in a limited war, not yours: it builds nothing. */
   occupied?: boolean;
   /** A governor or a colony picks its builds, so an empty city never waits for you. */
@@ -70,7 +74,7 @@ export interface CityRow {
   colony?: boolean;
   /** The governor picked what it builds now. */
   governed?: boolean;
-  /** Nothing chosen: the same test as the "Choose production" decision. */
+  /** It needs a choice: nothing is chosen, or what waits can't start. The same test as the "Choose production" decision. */
   idle: boolean;
 }
 
@@ -115,6 +119,7 @@ export function plannedGrowth(view: PlayerView, standing: CityView, orders: read
 
 /** One row per city of yours, with the pending orders applied the way the city panel applies them. */
 export function cityRows(view: PlayerView, orders: Order[]): CityRow[] {
+  let spend: PendingSpend | undefined;
   return view.cities.filter((c) => c.owner === view.me && c.detail).map((standing) => {
     const { producing, changed, option, planned, surplus, growth, taken, razing, turns, city } = plannedGrowth(view, standing, orders);
     const d = city.detail!;
@@ -125,6 +130,7 @@ export function cityRows(view: PlayerView, orders: Order[]): CityRow[] {
     const name = (item: ProductionItem) => item.kind === 'Improvement'
       ? improvementShortTitle(item, city.pos, view.tiles[tileIndex(item.tile, view.width, view.height)]?.resource)
       : itemName(item, faction);
+    const waiting = occupied || producing || !d.production_queue?.length ? null : waitingBuild(view, city, spend ??= pendingSpend(view, orders));
     let build: CityBuild | null = null;
     if (!occupied && producing) {
       const active = !!d.producing || changed;
@@ -152,8 +158,8 @@ export function cityRows(view: PlayerView, orders: Order[]): CityRow[] {
       gold: occupied ? 0 : yields.gold,
       science: occupied ? 0 : yields.science,
       strength: city.strength, hp: city.hp, maxHp: city.max_hp, fort: fortName(city, faction), strengthParts: cityStrengthParts(view, city),
-      build, occupied, runsItself: self, colony: d.colony, governed: !!d.governed && !changed,
-      idle: !occupied && !producing && !self && d.resistance === 0 && city.occupation_lock == null,
+      build, ...(waiting ? { waits: { item: waiting.item, name: name(waiting.item), tag: waitingTag(waiting), stuck: !!waiting.block } } : {}), occupied, runsItself: self, colony: d.colony, governed: !!d.governed && !changed,
+      idle: !occupied && !producing && (!waiting || !!waiting.block) && !self && d.resistance === 0 && city.occupation_lock == null,
     };
   });
 }

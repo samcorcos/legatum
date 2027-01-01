@@ -10,7 +10,7 @@ import { capitalFallOf, townsTurn, townsTurnBrief } from '../buyCity';
 import { distance, hexEq, hexToPixel } from '../hex';
 import { formatBreakdown } from '../format';
 import { ownerName } from '../barbarians';
-import { withThe } from '../resources';
+import { itemCosts, withThe } from '../resources';
 import { empireIfMet, factionIfMet, UNKNOWN_EMPIRE, unmetPlayer } from '../empires';
 import { returnsHome } from '../foreignCity';
 import { productionStallText } from '../cityProgress';
@@ -18,7 +18,8 @@ import { isOccupied } from '../limitedWars';
 import { cityAfterTakeover, movesThisTurn, runsItself } from '../provinces';
 import { tombOnAfterOrders } from '../goalCities';
 import { isRazingFinalTurn } from '../razeLosses';
-import { shortKind } from '../stockpile';
+import { materialShortage, shortKind } from '../stockpile';
+import { cityAtTurnEnd, pendingSpend, SELL_LESS, type PendingSpend } from './productionPurchases';
 
 export { productionStallText };
 
@@ -446,37 +447,55 @@ export function idleProductionWarning(detail: CityDetail | null): string | null 
  * What keeps a waiting queue's first item from starting, read from the view: the city can no longer
  * build it (core drops it when the turn ends), it is short of a strategic resource, or it is a unit
  * with no free tile (an aircraft: no hangar slot). Null when nothing does: core starts it by itself when the turn ends (#2045, #2051).
+ * The view's own answer is from the start of the turn: `waitingBuild` asks after this turn's orders (#5098).
  */
-export function queueHeadBlock(detail: CityDetail, head: ProductionItem): { kind: 'gone' | 'room' } | { kind: 'resource'; why: string } | null {
+export function queueHeadBlock(detail: CityDetail, head: ProductionItem): QueueBlock | null {
   const option = detail.options.find((o) => sameItem(o.item, head));
   if (!option) return { kind: 'gone' };
   if (option.resource_blocker) return { kind: 'resource', why: option.resource_blocker };
   return option.no_room ? { kind: 'room' } : null;
 }
+type QueueBlock = { kind: 'gone' | 'room' } | { kind: 'resource'; why: string };
+/** The first build of a city with nothing under way, and what keeps it from starting when the turn ends. */
+export interface WaitingBuild { item: ProductionItem; block: QueueBlock | null }
 
+/**
+ * The build that `city` looks at first when the turn ends, as this turn's orders leave it: a build that is bought has left the queue. Null
+ * when it has one under way, or nothing waits. Every place that names a waiting build asks here, so they all name the same one (#5098).
+ */
+export function waitingBuild(view: PlayerView, city: CityView, spend: PendingSpend): WaitingBuild | null {
+  const item = city.detail && city.owner === view.me ? spend.waitingQueue(city)[0] : undefined;
+  if (!item) return null;
+  const block = queueHeadBlock(cityAtTurnEnd(view, city, spend).detail!, item), start = spend.startAfterBuying(city, item);
+  // A building bought this turn stands before the city looks at its queue. The view's answer about what needs one is older.
+  if (!start || (block?.kind === 'resource' && (start === 'Never' || shortKind(block.why)))) return { item, block };
+  if (start !== 'Ready') return { item, block: { kind: start === 'Never' ? 'gone' : 'room' } };
+  const costs = itemCosts(view, item), why = spend.takenAtQueue(city.id, costs) ?? materialShortage(spend.atQueue(city.id), costs);
+  return { item, block: why ? { kind: 'resource', why } : null };
+}
+
+const STARTS_ITSELF = 'starts by itself when the turn ends.';
+/** A queued build that nothing blocks is not a warning: it is drawn neutral, not red (#2051). */
+export const startsItself = (warning: string): boolean => warning.endsWith(STARTS_ITSELF);
 /**
  * Whether a waiting queue's first item starts, waits or is dropped, and what happens next.
  * Production meanwhile is held, up to a waiting item's cost, and joins whatever starts next.
  */
-function waitingQueueText(detail: CityDetail, cityName: string, faction?: Faction): string | null {
-  const head = detail.producing ? null : detail.production_queue?.[0];
-  if (!head) return null;
+function waitingQueueText({ item: head, block }: WaitingBuild, detail: CityDetail, cityName: string, faction?: Faction): string {
   const name = itemName(head, faction);
-  const block = queueHeadBlock(detail, head);
-  if (!block) return `${name} starts by itself when the turn ends.`;
-  const wasted = detail.idle_production_waste > 0 ? `${detail.idle_production_waste} Production is wasted next turn.` : '';
+  if (!block) return `${name} ${STARTS_ITSELF}`;
+  // The view's figures are for the build that waited when the turn began. Once that is bought, nobody has worked them out for the next.
+  const first = sameItem(head, detail.production_queue?.[0] ?? null);
+  const wasted = first && detail.idle_production_waste > 0 ? `${detail.idle_production_waste} Production is wasted next turn.` : '';
   if (block.kind === 'gone') return `${cityName} can't build ${name}. Choose another build.${wasted && ` Otherwise ${wasted}`}`;
-  const held = `${detail.production_stored} ${costYield(faction ?? 'India')} is kept for it. Start something else to use it now.${wasted && ` Otherwise ${wasted}`}`;
-  if (block.kind === 'resource') return `${name} is waiting: ${block.why.replace(/\.$/, '')}. It starts by itself once the resource is there. ${held}`;
+  const held = first ? `${detail.production_stored} ${costYield(faction ?? 'India')} is kept for it. Start something else to use it now.${wasted && ` Otherwise ${wasted}`}` : 'Start something else to build now.';
+  if (block.kind === 'resource') return `${name} is waiting: ${block.why.replace(/\.$/, '')}. ${block.why.endsWith(SELL_LESS) ? '' : 'It starts by itself once the resource is there. '}${held}`;
   if (head.kind === 'Unit' && isAircraft(head.unit)) return `${name} is waiting: the hangar in ${cityName} is full. Move or disband an aircraft and it starts once there is room. ${held}`;
   return `${name} is waiting: no free tile in or beside ${cityName} for the new unit. Move a unit off a neighbouring tile and it starts once there is room. ${held}`;
 }
 
-/** A short tag for the queue's first item ("starts when the turn ends", "waiting for Iron", "waiting for room to appear"). */
-export function waitingTag(detail: CityDetail): string | null {
-  const head = detail.producing ? null : detail.production_queue?.[0];
-  if (!head) return null;
-  const block = queueHeadBlock(detail, head);
+/** A short tag for the first build of a waiting queue ("starts when the turn ends", "waiting for Iron", "waiting for room to appear"). */
+export function waitingTag({ item: head, block }: WaitingBuild): string {
   if (!block) return 'starts when the turn ends';
   if (block.kind !== 'resource') return block.kind === 'gone' ? "can't be built"
     : head.kind === 'Unit' && isAircraft(head.unit) ? 'waiting for a hangar slot' : 'waiting for room to appear';
@@ -485,8 +504,8 @@ export function waitingTag(detail: CityDetail): string | null {
   return resource ? `waiting for ${resource}` : 'waiting';
 }
 
-/** A queued replacement should not inherit the old item's stall or an idle warning. */
-export function cityProductionWarning(standing: CityView, orders: Order[] = [], faction?: Faction, view?: PlayerView): string | null {
+/** A queued replacement should not inherit the old item's stall or an idle warning. `spend`: what this turn's orders leave, where the caller has it. */
+export function cityProductionWarning(standing: CityView, orders: Order[] = [], faction?: Faction, view?: PlayerView, spend?: PendingSpend): string | null {
   const city = view ? cityAfterTakeover(view, standing, orders) : standing;
   const detail = city.detail;
   if (!detail) return null;
@@ -495,7 +514,9 @@ export function cityProductionWarning(standing: CityView, orders: Order[] = [], 
   const producing = effectiveProduction(orders, city.id, detail.producing);
   if (!sameItem(producing, detail.producing) && (producing || detail.producing)) return null;
   if (!producing && detail.production_queue?.length && !orders.some((o) => o.type === 'SetProductionQueue' && o.city === city.id)) {
-    return waitingQueueText(detail, city.name, faction);
+    const head = detail.production_queue[0]!, waiting = view ? waitingBuild(view, city, spend ?? pendingSpend(view, orders)) : { item: head, block: queueHeadBlock(detail, head) };
+    // All that waited is bought: the city needs a build, but the view's waste counts on one still waiting.
+    return waiting && waitingQueueText(waiting, detail, city.name, faction);
   }
   const stall = productionStallText(detail.production_stall, producing, faction);
   if (stall) return stall;

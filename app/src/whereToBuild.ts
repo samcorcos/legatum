@@ -10,7 +10,9 @@ import { effectiveProduction, isProductionOrder, productionQueue, queueAfterBuil
 import { tombOnAfterOrders } from './goalCities';
 import { vowelSound } from './plural';
 import { cityAfterOrders, unlockAfterTombOrder } from './tombForecast';
-import type { CityView, Order, PlayerView, ProductionItem } from './types';
+import { waitingBuild } from './ui/forecastWarnings';
+import { cityNow, pendingSpend } from './ui/productionPurchases';
+import type { CityView, Order, OrderError, PlayerView, ProductionItem, ProductionOption } from './types';
 
 /**
  * Buildings whose listed price is this much or more are worth comparing between
@@ -97,8 +99,21 @@ export function plainReason(reason: string): string {
 /** What a listed build lacks, without when it will be there: "Needs 10 Steel", "Needs a working Factory". */
 export const shortReason = (blocker: string): string => blocker.split(/[.:](?: |$)/)[0];
 
-/** Your own cities that have a city panel (own cities carry detail), as a Royal Tomb order given this turn leaves them. */
-const ownCities = (view: PlayerView, orders: Order[]): CityView[] => view.cities.filter((c) => c.owner === view.me && c.detail).map((c) => cityAfterOrders(view, c, orders));
+/**
+ * Your own cities that have a city panel (own cities carry detail), as a Royal Tomb order given this turn leaves them, each build with the
+ * material it lacks after this turn's orders: as on the city's build list, and for the first of a waiting queue as on the city's own line.
+ */
+function ownCities(view: PlayerView, orders: Order[], errors: readonly OrderError[]): CityView[] {
+  const spend = pendingSpend(view, orders, errors);
+  return view.cities.filter((c) => c.owner === view.me && c.detail).map((c) => {
+    const city = cityAfterOrders(view, c, orders), now = cityNow(view, city, spend), head = waitingBuild(view, city, spend);
+    // A build bought this turn is paid for, and lacks nothing.
+    const bought = spend.entries.flatMap(({ order }) => (order.type === 'BuyItem' && order.city === c.id ? [order.item] : []));
+    if (!head && !bought.length) return now;
+    const lacks = (o: ProductionOption) => (head && sameItem(o.item, head.item) ? (head.block?.kind === 'resource' ? head.block.why : null) : bought.some((b) => sameItem(b, o.item)) ? null : o.resource_blocker);
+    return { ...now, detail: { ...now.detail!, options: now.detail!.options.map((o) => ({ ...o, resource_blocker: lacks(o) })) } };
+  });
+}
 
 function siteFor(view: PlayerView, city: CityView, item: ProductionItem, orders: Order[], others: CityView[]): BuildSite {
   const d = city.detail!;
@@ -168,8 +183,8 @@ export function fastestSite(sites: BuildSite[]): BuildSite | null {
   return best && rank(best) === 0 ? best : null;
 }
 
-export function whereToBuild(view: PlayerView, item: ProductionItem, orders: Order[]): WhereToBuild {
-  const cities = ownCities(view, orders);
+export function whereToBuild(view: PlayerView, item: ProductionItem, orders: Order[], errors: readonly OrderError[] = []): WhereToBuild {
+  const cities = ownCities(view, orders, errors);
   const tomb = tombOnAfterOrders(view, orders);
   const sites = sortSites(cities.map((c) => siteFor(view, c, item, orders, cities))
     // What the city was making is waiting too, so choosing this one pauses nothing.

@@ -17,7 +17,7 @@ import { airRestingHeal, airState, airTurnsToHeal, reconBlocker } from '../airWi
 import { siegeBlocker, upgradeCheck, upgradePrice } from './UnitImprovements';
 import { chipStockpiles, waitingBuilds } from './SupplyChips';
 import { SMALL_COST, amountOf, materialShortage, shortKind } from '../stockpile';
-import { pendingSpend } from './productionPurchases';
+import { cityAdvised, cityNow, pendingSpend } from './productionPurchases';
 import { incomingOffers, isThreat, unqueuedTeams } from '../diplomacy';
 import { acceptedOrders } from '../orders';
 import { distance, hexEq, neighbors, tileIndex } from '../hex';
@@ -230,8 +230,9 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
   const openCity = ctx.selection?.kind === 'city' ? cities.find((c) => c.id === ctx.selection!.id) : undefined;
   const choosing = !!openCity?.detail && !openCity.detail.producing && !cityOrder(openCity.id);
   if (!ctx.placingBuild && !choosing && available('stockpiles')) {
-    const short = [...waitingBuilds(v), ...(openCity?.detail?.options ?? [])].filter((o) => o.resource_blocker);
-    const chip = chipStockpiles(v).find((s) => short.some((o) => shortKind(o.resource_blocker!) === s.kind));
+    const spend = pendingSpend(v, ctx.orders, ctx.errors ?? []);
+    const short = [...waitingBuilds(v, spend), ...(openCity ? cityNow(v, openCity, spend).detail?.options ?? [] : [])].filter((o) => o.resource_blocker);
+    const chip = chipStockpiles(v, spend.forecast()).find((s) => short.some((o) => shortKind(o.resource_blocker!) === s.kind));
     if (chip) {
       const amount = Math.min(...short.filter((o) => shortKind(o.resource_blocker!) === chip.kind).map((o) => amountOf(itemCosts(v, o.item), chip.kind)));
       const trade = canTrade(v, chip.kind);
@@ -265,8 +266,8 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
         { instruction: `${click} Buy ${short}. Check Keep a stock, then set your stock and price limits.`, target: control('marketBuy', short) }],
       ctx.openChip === short ? 1 : 0);
   }
-  // Another empire moved a price enough to notice: why prices change, and where to read it. The Empire view's panel has no News yet (#5068).
-  if (!ctx.placingBuild && !ctx.selection && !ctx.empirePanel && available('marketNews')) {
+  // Another empire moved a price enough to notice: why prices change, and where to read it. The side panel has no News yet (#5068).
+  if (!ctx.placingBuild && !ctx.selection && !ctx.panel && available('marketNews')) {
     const moved = (v.market ?? []).filter((m) => canTrade(v, m.kind)).flatMap((m) => {
       const n = m.news?.[0], most = n && [...n.trades].sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))[0];
       return n && most && most[0] !== v.me && most[0] !== null && n.turn === v.turn - 1 && Math.abs(n.to - n.from) * 100 >= n.from * NOTABLE_MOVE && most[1] > 0 === n.to > n.from
@@ -279,7 +280,8 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
   // A pile nothing waits for, so the world market pays Gold for it.
   if (!ctx.placingBuild && !ctx.selection && available('market')) {
     // Nor what any city's build is short of: the stockpiles lesson may have just said to get more.
-    const waits = [...waitingBuilds(v), ...cities.flatMap((c) => c.detail?.options ?? [])].flatMap((o) => (o.resource_blocker ? [shortKind(o.resource_blocker)] : []));
+    const spend = pendingSpend(v, ctx.orders, ctx.errors ?? []);
+    const waits = [...waitingBuilds(v, spend), ...cities.flatMap((c) => cityNow(v, c, spend).detail?.options ?? [])].flatMap((o) => (o.resource_blocker ? [shortKind(o.resource_blocker)] : []));
     // Nor what Recursive AI again takes.
     const chips = v.research.again?.gain ? v.research.again.microchips : 0;
     // Nor what a build on offer costs.
@@ -327,7 +329,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
   const city = ctx.selection?.kind === 'city' ? cities.find((c) => c.id === ctx.selection!.id) : undefined;
   if (ctx.placingBuild) return null;
   if (city?.detail && !city.detail.colony && city.detail.resistance === 0 && city.occupation_lock == null && !isOccupied(city) && !cityOrder(city.id) && safe(city.pos)) {
-    const d = city.detail;
+    const d = cityAdvised(v, city, pendingSpend(v, ctx.orders, ctx.errors ?? [])).detail!;
     const improvement = d.options.find((o) => o.item.kind === 'Improvement' && o.turns >= 0 && !o.resource_blocker);
     if (available('tileImprovements') && !d.producing && improvement) {
       const verb = improvement.improvement?.repair ? 'Repair' : 'Build';
@@ -425,11 +427,11 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
       return (v.diplomacy?.actions ?? []).some((a) => !a.blocked_reason && a.order.type === 'ProposeTreaty' && a.order.to === team
         && (a.order.kind === 'OpenBorders' || a.order.kind === 'Peace' || a.order.kind === 'Alliance'));
     });
-    // The panel's lesson needs a market, and a material to open there.
-    if (aiDealRivals.length >= 2 && (!ctx.empirePanel || (hasMarket(v) && v.market!.some((m) => !m.blocked)))) {
-      // The Empire view's panel compares prices in its Trade section.
-      if (ctx.empirePanel) return lesson('quickTrade', 'Compare prices in Trade', 'Choose a material to compare the market’s price with what each empire pays or asks.',
-        [{ instruction: 'Open Trade in the panel, then choose a material.', target: control('panelTrade') }], 0);
+    // With the side panel, prices are compared in its Trade section. That needs a market, and a material to open there.
+    if (aiDealRivals.length >= 2 && (!ctx.panel || (hasMarket(v) && v.market!.some((m) => !m.blocked)))) {
+      const way = `Open Rivals in the leader ribbon, ${click.toLowerCase()} Diplomacy, then open Trade and choose a material.`;
+      if (ctx.panel) return lesson('quickTrade', 'Compare prices in Trade', 'Choose a material to compare the market’s price with what each empire pays or asks.',
+        [ctx.sections ? { instruction: 'Open Trade in the panel, then choose a material.', target: control('panelTrade') } : { instruction: way, target: control('diplomacy') }], 0);
       const instruction = ctx.touch
         ? 'Open Rivals in the leader ribbon, tap Diplomacy, then tap Quick deals.'
         : 'Open Rivals in the leader ribbon, click Diplomacy, then open Quick deals.';
@@ -443,7 +445,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
     }
   }
   // Its button is off the screen while a city is open, so it comes with nothing selected, after the lessons about rivals.
-  if (!ctx.selection && v.turn >= 12 && !ctx.empirePanel && available('mapYields') && cities.length && cities.every((c) => safe(c.pos))) return lesson('mapYields', 'See what each tile yields',
+  if (!ctx.selection && v.turn >= 12 && !ctx.sections && available('mapYields') && cities.length && cities.every((c) => safe(c.pos))) return lesson('mapYields', 'See what each tile yields',
     'The Yields overlay shows Food, Production, Gold and Science directly on explored tiles.',
     [{ instruction: ctx.touch ? 'Turn on Yields above the minimap.' : 'Turn on Yields above the minimap, or press Y.', target: control('mapYields') }], 0);
   // A damaged aircraft with nothing to strike: teach Heal before Recon, since any order (Recon too) stops that turn's healing.
