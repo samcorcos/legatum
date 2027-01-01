@@ -257,14 +257,16 @@ clip('diplomacy', async (page) => {
     await nextTurn(page);
   }
   await page.evaluate(async () => { for (let i = 0; i < 300; i++) await (window as unknown as W).film.step(50); }); // the fights of the last turn play out
-  // The turns' cards and reports stay away, and the panel this clip is about comes back.
-  await page.addStyleTag({ content: 'dialog.diplomacy-panel[open] { display: flex !important } dialog.diplomacy-panel::backdrop { display: block !important }' });
   await setScene(page, over(CAPITAL, NORMAL));
   const film = await Film.start(page, 'diplomacy', false);
   await film.frames(32);
   await film.glide(await centre(page.getByTestId(`leader-ribbon-team-${team}`)), 34);
   await film.press();
   await film.frames(34);
+  // The portrait opens Egypt's page; the answers are in the list of empires.
+  await film.glide(await centre(page.getByRole('button', { name: /All empires/ })), 26);
+  await film.press();
+  await film.frames(12);
   const replies = page.locator('.diplomatic-replies'), why = replies.locator('article summary').first();
   await film.glide({ x: 640, y: 420 }, 24);
   await film.scroll(replies, 0.75, 44);

@@ -1,6 +1,5 @@
 // @vitest-environment happy-dom
 // Every way from the rest of the game into Trade and Diplomacy (#4798, #5068): in the Empire view, and beside the 2D map or the close 3D map.
-// The old window opens only in a page without the Empire view.
 import { readdirSync, readFileSync } from 'node:fs';
 import { act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -23,15 +22,8 @@ import { TurnReport } from '../ui/TurnReport';
 import { VpTrack } from '../ui/VpTrack';
 import { openTrade } from '../undelivered';
 import { onGo, useEmpire } from './empire';
-import { showEmpire, showGood, showRelations, showTrade } from './empireOpen';
 import { resetPanel, useEmpirePanel, type SectionName } from './empirePanelShown';
 
-/** Whether the page has the Empire view. The real switch is read once for each page. */
-const page = vi.hoisted(() => ({ on: true }));
-vi.mock('../empireUnlock', async (original) => {
-  const real = await original<typeof import('../empireUnlock')>();
-  return { ...real, empireSwitchOn: () => page.on, empireOpen: () => page.on && real.empireOpenIn(useGame.getState()), useEmpireOpen: () => useGame(real.empireOpenIn) && page.on };
-});
 const went = vi.fn();
 
 let host: HTMLDivElement, root: Root;
@@ -99,13 +91,11 @@ function game(world_age: number, map: Map, observer?: number) {
   useEmpire.setState({ ready: map !== '2D', empire: map === 'Empire view' });
   useEmpirePanel.setState({ shown: map === 'Empire view' });
 }
-/** The section that is open, whether it stands beside the map, whether the map was asked to zoom out, and whether the old window is open. */
-const where = () => ({ section: useEmpirePanel.getState().section, beside: useEmpirePanel.getState().beside, zoomed: went.mock.calls.length, window: state().diplomacyOpen });
-const OLD_WINDOW = { section: 'Overview', beside: false, zoomed: 0, window: true };
+/** The section that is open, whether it stands beside the map, and how often the map was asked to zoom out. */
+const where = () => ({ section: useEmpirePanel.getState().section, beside: useEmpirePanel.getState().beside, zoomed: went.mock.calls.length });
 
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-  page.on = true;
   resetPanel();
   went.mockClear(); onGo(went);
   host = document.body.appendChild(document.createElement('div'));
@@ -118,20 +108,20 @@ describe('before the view opens', () => {
     game(EMPIRE_AGE - 1, '2D');
     way.go();
     if (way.team !== undefined) expect(state().diplomacyTeam).toBe(way.team);
-    expect(where()).toEqual({ section: way.section, beside: true, zoomed: 0, window: false });
+    expect(where()).toEqual({ section: way.section, beside: true, zoomed: 0 });
   });
   it.each(ALL)('%s opens its section beside the 3D map, and doesn’t zoom out', (_, way) => {
     game(EMPIRE_AGE - 1, '3D');
     way.go();
     if (way.team !== undefined) expect(state().diplomacyTeam).toBe(way.team);
-    expect(where()).toEqual({ section: way.section, beside: true, zoomed: 0, window: false });
+    expect(where()).toEqual({ section: way.section, beside: true, zoomed: 0 });
   });
   // The map leaves the Empire view a moment after the game has gone back.
   it.each(IN_PANEL)('%s opens its section beside the map in a game just gone back to an earlier Age', (_, way) => {
     game(EMPIRE_AGE - 1, 'Empire view');
     way.go();
     if (way.team !== undefined) expect(state().diplomacyTeam).toBe(way.team);
-    expect(where()).toEqual({ section: way.section, beside: true, zoomed: 0, window: false });
+    expect(where()).toEqual({ section: way.section, beside: true, zoomed: 0 });
   });
 });
 describe('once it is open', () => {
@@ -139,19 +129,19 @@ describe('once it is open', () => {
     game(EMPIRE_AGE, 'Empire view');
     way.go();
     if (way.team !== undefined) expect(state().diplomacyTeam).toBe(way.team);
-    expect(where()).toEqual({ section: way.section, beside: false, zoomed: 0, window: false });
+    expect(where()).toEqual({ section: way.section, beside: false, zoomed: 0 });
   });
   it.each(ALL)('%s zooms out from the close 3D map to its section', (_, way) => {
     game(EMPIRE_AGE, '3D');
     way.go();
     expect(went).toHaveBeenCalledWith(true);
-    expect(where()).toEqual({ section: way.section, beside: false, zoomed: 1, window: false });
+    expect(where()).toEqual({ section: way.section, beside: false, zoomed: 1 });
   });
   it.each(ALL)('%s opens its section beside the 2D map', (_, way) => {
     game(EMPIRE_AGE, '2D');
     way.go();
     if (way.team !== undefined) expect(state().diplomacyTeam).toBe(way.team);
-    expect(where()).toEqual({ section: way.section, beside: true, zoomed: 0, window: false });
+    expect(where()).toEqual({ section: way.section, beside: true, zoomed: 0 });
   });
 });
 describe('for someone who only watches, in any Age', () => {
@@ -159,32 +149,13 @@ describe('for someone who only watches, in any Age', () => {
     game(1, 'Empire view', 0);
     way.go();
     if (way.team !== undefined) expect(state().diplomacyTeam).toBe(way.team);
-    expect(where()).toEqual({ section: way.section, beside: false, zoomed: 0, window: false });
+    expect(where()).toEqual({ section: way.section, beside: false, zoomed: 0 });
   });
-});
-describe('in a page without the Empire view', () => {
-  it.each(ALL)('%s opens the window', (_, way) => {
-    page.on = false;
-    game(EMPIRE_AGE, '3D');
-    way.go();
-    if (way.team !== undefined) expect(state().diplomacyTeam).toBe(way.team);
-    expect(where()).toEqual(OLD_WINDOW);
-  });
-});
-
-it('changes nothing while it says no, in a page without the Empire view', () => {
-  page.on = false;
-  game(EMPIRE_AGE, '3D');
-  const before = state(), panel = useEmpirePanel.getState();
-  expect([showGood('Iron', 'buy'), showTrade(), showEmpire(1), showEmpire(null), showRelations()]).toEqual([false, false, false, false, false]);
-  expect(state()).toBe(before);
-  expect(useEmpirePanel.getState()).toBe(panel);
-  expect(went).not.toHaveBeenCalled();
 });
 it('opens Relations at the foot of the list of empires', () => {
   game(EMPIRE_AGE, 'Empire view');
   command('Relations')();
-  expect(where()).toEqual({ section: 'Diplomacy', beside: false, zoomed: 0, window: false });
+  expect(where()).toEqual({ section: 'Diplomacy', beside: false, zoomed: 0 });
   expect([state().diplomacyTeam, useEmpirePanel.getState().relations]).toEqual([null, true]);
 });
 it('covers every file that leads there', () => {

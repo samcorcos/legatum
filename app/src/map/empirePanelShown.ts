@@ -1,7 +1,7 @@
 // The one side panel of sections: part of the Empire view, or beside the close 3D map or the 2D map, where the player opens and closes it.
 import { useSyncExternalStore } from 'react';
 import { create } from 'zustand';
-import { empireOpenIn, empireSwitchOn } from '../empireUnlock';
+import { empireOpenIn } from '../empireUnlock';
 import { usingTab } from '../lastInput';
 import { useMissionsUi } from '../missions/state';
 import { isGodView, useGame } from '../store';
@@ -43,22 +43,20 @@ export function takeKeys() {
   document.querySelector<HTMLElement>('.ep-nav [aria-current]')?.focus({ preventScroll: true });
 }
 /** Closes what would lie over the panel: the pinned breakdown the link stood in, and any window. */
-const CLEAR = { diplomacyOpen: false, citiesOpen: false, vpExpanded: false, reportOpen: false, techOpen: false };
+const CLEAR = { vpExpanded: false, reportOpen: false, techOpen: false };
 /**
  * Opens a section, asked for by the player's click or key. On the 3D map the Empire view has it once that is open: the map zooms out to
- * it. Everywhere else it stands beside the map. False where there is no such panel: the old windows open then.
- * In God view nothing opens for Cities and Army, neither a section nor a window.
+ * it. Everywhere else it stands beside the map. In God view nothing opens for Cities and Army.
  */
-export function openPanel(section: SectionName): boolean {
+export function openPanel(section: SectionName) {
   const s = useGame.getState(), { beside } = useEmpirePanel.getState(), { ready, empire } = useEmpire.getState();
-  if (!empireSwitchOn() || !s.views?.[s.seat]) return false;
-  if (isGodView(s) && !EVERYONE.includes(section)) return true;
+  if (!s.views?.[s.seat] || (isGodView(s) && !EVERYONE.includes(section))) return;
   closeTips();
   s.set(CLEAR);
   if (ready && empireOpenIn(s) && !beside) {
     openSection(section);
     if (!empire) goTo(true);
-    return true;
+    return;
   }
   if (!beside) {
     const from = document.activeElement;
@@ -67,7 +65,6 @@ export function openPanel(section: SectionName): boolean {
   }
   useEmpirePanel.setState({ beside: true });
   openSection(section);
-  return true;
 }
 /** Closes the panel beside the map. The keyboard goes back to what opened it, or to the map. */
 export function closePanel() {
@@ -131,19 +128,13 @@ export function nextInCities(pending: readonly PendingDecision[]): boolean {
   if (next) s.openDecision(next); else s.select(null);
   return true;
 }
-/** The list of your cities: the Cities section, or the Cities window in a page without it. */
-export function showCities() {
-  if (!openPanel('Cities')) useGame.getState().set({ citiesOpen: true });
-}
-/** That list was asked for on the close map, which zoomed out for it. */
+/** The Cities section was asked for on the close map, which zoomed out for it. */
 let cameOut = false;
-/** Opens that list, or closes it: back to the close map if it was asked for there. */
+/** Opens it, or closes it: back to the close map if it was asked for there. */
 export function toggleCities() {
-  const s = useGame.getState();
   if (!inCities()) {
-    const close = !useEmpire.getState().empire;
-    if (openPanel('Cities')) cameOut = close;
-    else s.set({ citiesOpen: !s.citiesOpen });
+    cameOut = !useEmpire.getState().empire;
+    openPanel('Cities');
   } else if (useEmpirePanel.getState().beside) closePanel();
   else if (cameOut) goTo(false);
   else openSection('Overview');

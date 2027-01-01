@@ -16,15 +16,12 @@ import { coreFixture } from './test/coreFixture';
 import { FixtureClient } from './test/fixtureEngine';
 import { marketState } from './test/marketState';
 import type { Order, PlayerView } from './types';
-import { DiplomacyPanel } from './ui/DiplomacyPanel';
 import { GiftControl } from './ui/GiveGold';
-import { QuickTradeView } from './ui/QuickTradeView';
 import { CoalitionStrip, RivalWin } from './ui/RivalWin';
 import { ForeignCityActions } from './ui/ForeignCityActions';
 import { TurnMore } from './ui/SeatBar';
 import { VpTrack } from './ui/VpTrack';
 import { ImposeAlerts, QueuedWars } from './ui/WarPeaceAlerts';
-import { WorldMarket } from './ui/WorldMarket';
 
 let host: HTMLDivElement, root: Root, client: FixtureClient;
 beforeEach(() => {
@@ -89,9 +86,6 @@ const SCREENS: Record<string, [() => ReactNode, Partial<ReturnType<typeof useGam
   'Empire view, a material to buy': [on(({ view }) => <EmpireTrade view={view} />), { marketDraft: { kind: 'Iron', side: 'buy' } }],
   'Empire view, Diplomacy': [on(({ view }) => <EmpireDiplomacy view={view} />)],
   'Empire view, an empire': [on(({ view }) => <EmpireDiplomacy view={view} />), { diplomacyTeam: TO }],
-  'Diplomacy window': [DiplomacyPanel, { diplomacyOpen: true, diplomacyTeam: TO }],
-  'World market': [on((t) => <WorldMarket {...t} />), { marketDraft: { kind: 'Iron' } }],
-  'Quick deals': [on(({ view, orders }) => <QuickTradeView view={view} orders={orders} unmetCount={0} onOpenDeal={() => {}} />)],
   'This Turn': [on(({ view }) => <TurnMore view={view} open showOrders setShowOrders={() => {}} />)],
   'Victory race': [on(({ view }) => coalitionTarget(view) && <CoalitionStrip view={view} rival={coalitionTarget(view)!} />)],
   'the alarm': [on(({ view }) => coalitionTarget(view) && <RivalWin view={view} rival={coalitionTarget(view)!} />)],
@@ -99,31 +93,31 @@ const SCREENS: Record<string, [() => ReactNode, Partial<ReturnType<typeof useGam
 };
 
 /** Where each one is worded. A new screen or order kind is added here on purpose. */
-const LIST = 'Empire view, Diplomacy', PAGE = 'Empire view, an empire', WINDOW = 'Diplomacy window', TRADE = 'Empire view, Trade', SELL = 'Empire view, a material', BUY = 'Empire view, a material to buy', TURN = 'This Turn';
+const LIST = 'Empire view, Diplomacy', PAGE = 'Empire view, an empire', TRADE = 'Empire view, Trade', SELL = 'Empire view, a material', BUY = 'Empire view, a material to buy', TURN = 'This Turn';
 const WHERE: Record<string, string[]> = {
-  'declare War': [LIST, PAGE, WINDOW, TURN, 'Victory race'],
-  'leave an Alliance': [LIST, PAGE, WINDOW, TURN],
-  'close borders': [LIST, PAGE, WINDOW, TURN],
-  'offer an Alliance': [LIST, PAGE, WINDOW, 'Quick deals', TURN],
-  'offer Open Borders': [TRADE, LIST, PAGE, WINDOW, 'Quick deals', TURN],
-  'offer a trade': [TRADE, SELL, BUY, LIST, PAGE, WINDOW, TURN],
-  'make a counter-offer': [TRADE, SELL, BUY, LIST, PAGE, WINDOW, TURN],
-  'answer with an Alliance': [TRADE, LIST, PAGE, WINDOW, 'Quick deals', TURN],
-  'answer with Open Borders': [TRADE, LIST, PAGE, WINDOW, 'Quick deals', TURN],
-  'answer by imposing a Peace': [TRADE, LIST, PAGE, WINDOW, 'Quick deals', TURN],
-  'impose a Peace': [TRADE, LIST, PAGE, WINDOW, 'Quick deals', TURN],
-  'accept a trade': [TRADE, LIST, PAGE, WINDOW, TURN],
-  'decline a trade': [TRADE, LIST, PAGE, WINDOW, TURN],
-  'join a War': [LIST, PAGE, WINDOW, TURN],
-  'decline a call to arms': [LIST, PAGE, WINDOW, TURN],
-  'withdraw an offer': [TRADE, LIST, PAGE, WINDOW, TURN],
+  'declare War': [LIST, PAGE, TURN, 'Victory race'],
+  'leave an Alliance': [LIST, PAGE, TURN],
+  'close borders': [LIST, PAGE, TURN],
+  'offer an Alliance': [LIST, PAGE, TURN],
+  'offer Open Borders': [TRADE, LIST, PAGE, TURN],
+  'offer a trade': [TRADE, SELL, BUY, LIST, PAGE, TURN],
+  'make a counter-offer': [TRADE, SELL, BUY, LIST, PAGE, TURN],
+  'answer with an Alliance': [TRADE, LIST, PAGE, TURN],
+  'answer with Open Borders': [TRADE, LIST, PAGE, TURN],
+  'answer by imposing a Peace': [TRADE, LIST, PAGE, TURN],
+  'impose a Peace': [TRADE, LIST, PAGE, TURN],
+  'accept a trade': [TRADE, LIST, PAGE, TURN],
+  'decline a trade': [TRADE, LIST, PAGE, TURN],
+  'join a War': [LIST, PAGE, TURN],
+  'decline a call to arms': [LIST, PAGE, TURN],
+  'withdraw an offer': [TRADE, LIST, PAGE, TURN],
   'join the coalition': [TURN, 'Victory race', 'the alarm'],
   'leave the coalition': [TURN, 'Victory race', 'the alarm'],
   'give Gold': [TURN, 'a gift'],
-  'buy at the market': [TRADE, BUY, 'World market', TURN],
-  'sell at the market': [TRADE, SELL, 'World market', TURN],
-  'sell every turn': [TRADE, SELL, 'World market', TURN],
-  'keep a stock': [TRADE, BUY, 'World market', TURN],
+  'buy at the market': [TRADE, BUY, TURN],
+  'sell at the market': [TRADE, SELL, TURN],
+  'sell every turn': [TRADE, SELL, TURN],
+  'keep a stock': [TRADE, BUY, TURN],
 };
 
 /** Every piece of text on the screen, and its check marks. */
@@ -132,7 +126,7 @@ function read(Screen: () => ReactNode, extra: object, view: PlayerView, list: Or
   act(() => { useGame.setState({ ...useGame.getInitialState(), client, views: [view], humans: [0], orders: [list], errors: [why ? [{ index: 0, message: why }] : []], ready: [false], seat: 0, ...extra }); });
   act(() => root.render(<Screen />));
   const said: string[] = [], walk = document.createTreeWalker(host, NodeFilter.SHOW_TEXT);
-  // The World market's own note and button about an order the form would replace: true of a refused one too.
+  // The form's own note and button about an order the form would replace: true of a refused one too.
   const replaces = (n: Node) => n.textContent === 'Keep the old order' || !!n.parentElement!.closest('[data-testid=market-replaces]');
   while (walk.nextNode()) { if (replaces(walk.currentNode)) continue; const t = walk.currentNode.textContent!.replace(/\u00a0/g, ' ').trim(); if (t) said.push(t); }
   return { said, checks: (host.textContent!.match(/✓/g) ?? []).length + host.querySelectorAll('.diplomacy-queued-check').length };

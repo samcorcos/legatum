@@ -10,7 +10,7 @@ import { deliberateClicks } from '../test/deliberateClicks';
 import { FixtureClient, meetAll, connectForTrade } from '../test/fixtureEngine';
 import { stockRow } from '../test/stockFixture';
 import { useGame } from '../store';
-import { DiplomacyPanel } from './DiplomacyPanel';
+import { DiplomacySection } from '../test/sections';
 import { canAskDealPrice, parseTermInput, termInputError } from '../negotiation/terms';
 import { PeaceTalks } from '../negotiation/PeaceTalks';
 import type { PeaceProposal, PlayerView } from '../types';
@@ -28,7 +28,7 @@ async function start({ roads = true, deals = true, proposals = [] as PeacePropos
   if (open) (s.diplomacy as unknown as { open_borders: [number, number][] }).open_borders = [[0, 1]];
   for (const p of s.players) p.gold = gold;
   const view = client.view(0);
-  useGame.setState({ client, views: [view], humans: [0], orders: [[]], errors: [[]], ready: [false], seat: 0, diplomacyOpen: true, diplomacyTeam: 1 });
+  useGame.setState({ client, views: [view], humans: [0], orders: [[]], errors: [[]], ready: [false], seat: 0, diplomacyTeam: 1 });
   return view;
 }
 beforeEach(() => {
@@ -41,7 +41,7 @@ afterEach(() => { act(() => root.unmount()); container.remove(); vi.unstubAllGlo
 const button = (prefix: string) => [...container.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.startsWith(prefix));
 const text = () => container.textContent ?? '';
 const orders = () => useGame.getState().orders[0];
-const render = () => act(() => root.render(<><DiplomacyPanel /><PeaceTalks /></>));
+const render = () => act(() => root.render(<><DiplomacySection /><PeaceTalks /></>));
 const table = () => document.querySelector<HTMLElement>('[data-testid=deal-table]');
 const inTable = (prefix: string) => [...(table()?.querySelectorAll<HTMLButtonElement>('button') ?? [])].find((b) => b.textContent?.startsWith(prefix));
 const side = (id: 'deal-you-give' | 'deal-they-give') => table()!.querySelector<HTMLElement>(`[data-testid=${id}]`)!;
@@ -183,13 +183,11 @@ it('Give Gold to a met empire at Peace queues a gift to its leader', async () =>
   expect(document.activeElement).toBe(gift.querySelector('[data-testid=gift-queued] button'));
 });
 
-it('Open Borders: the mark beside the treaty state, the passage line and Close borders', async () => {
+it('Open Borders: the passage line and Close borders', async () => {
   const view = await start({ open: true });
   expect(view.diplomacy.open_borders).toEqual([[0, 1]]);
   render();
-  expect(container.querySelector('.empire-relation.open-borders')?.textContent).toBe('Open Borders');
   expect(text()).toContain('borders open both ways');
-  expect(container.querySelector('.empire-relation.open-borders [role=img]')!.getAttribute('aria-label')).toBe('Open Borders emblem');
   act(() => button('Make a deal')!.click());
   expect(table()!.querySelector<HTMLButtonElement>('[data-testid=deal-kind-OpenBorders]')!.disabled).toBe(true);
   act(() => table()!.querySelector<HTMLButtonElement>('.nt-close')!.click());
@@ -200,7 +198,7 @@ it('Open Borders: the mark beside the treaty state, the passage line and Close b
 it('an incoming offer says its Gold in its row and on the answering table', async () => {
   const asks: PeaceProposal = { id: 1, kind: 'OpenBorders', from: 1, to: 0, proposer: 1, created_turn: 1, respond_by: 3, relation_version: 0, gold: -40 };
   let view: PlayerView = await start({ proposals: [asks] });
-  act(() => root.render(<><DiplomacyPanel /><PeaceTalks /></>));
+  act(() => root.render(<><DiplomacySection /><PeaceTalks /></>));
   const row = () => container.querySelector('.answer-row')!, card = () => container.querySelector('[data-testid=answer-table]')!;
   expect(row().querySelector('h4')!.textContent).toMatch(/asks 40 Gold for Open Borders$/);
   act(() => button('Answer')!.click());
@@ -210,7 +208,7 @@ it('an incoming offer says its Gold in its row and on the answering table', asyn
   act(() => root.unmount()); root = createRoot(container);
   view = await start({ proposals: [{ ...asks, kind: 'Peace', gold: 40 }] });
   void view;
-  act(() => root.render(<><DiplomacyPanel /><PeaceTalks /></>));
+  act(() => root.render(<><DiplomacySection /><PeaceTalks /></>));
   expect(row().querySelector('h4')!.textContent).toMatch(/offers Peace and 40 Gold$/);
   act(() => button('Answer')!.click());
   // Already at Peace, you have no Peace to offer: their terms are only read.
@@ -557,18 +555,9 @@ it('aligns DealTable canAsk with blocked forecast checks (engineBlocked, gptFore
   expect(propose()!.disabled).toBe(false);
 });
 
-it('DiplomacyPanel resets to Empires synchronously on reopen with a selected empire and closes Give Gold on turn advance', async () => {
+it('closes Give Gold when the turn advances', async () => {
   const view = await start();
   render();
-  // Switch to Quick deals, close, then reopen on empire 1 -> lands on Empires immediately.
-  act(() => [...container.querySelectorAll<HTMLButtonElement>('[role=tab]')].find((b) => b.textContent === 'Quick deals')!.click());
-  expect(container.querySelector('[data-testid=quick-trade]')).toBeTruthy();
-  act(() => useGame.setState({ diplomacyOpen: false }));
-  act(() => useGame.setState({ diplomacyOpen: true, diplomacyTeam: 1 }));
-  expect(container.querySelector('[data-testid=quick-trade]')).toBeNull();
-  expect(container.querySelector('#empire-detail')).toBeTruthy();
-
-  // Opening Give Gold and advancing the turn closes the gift drawer synchronously.
   act(() => container.querySelector<HTMLButtonElement>('[data-testid=give-gold-open]')!.click());
   expect(container.querySelector('[data-testid=rival-gift]')).toBeTruthy();
   act(() => useGame.setState({ views: [{ ...view, turn: view.turn + 1 }] }));

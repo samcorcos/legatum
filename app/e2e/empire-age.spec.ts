@@ -11,12 +11,11 @@ import type { PlayerView } from '../src/types';
 type Game = Window & { legatum: { getState(): { views: PlayerView[]; seat: number; select(s: null): void } } };
 const PAIR = [/^Cities/, /^Army/], FIVE = [/^Overview/, /^Cities/, /^Army/, /^Trade/, /^Diplomacy/];
 const age = (page: Page) => page.evaluate(() => { const s = (window as unknown as Game).legatum.getState(); return s.views[s.seat]!.world_age ?? 1; });
-/** C opens the sections, and no old window. */
+/** C opens the sections. */
 async function sections(page: Page, names: RegExp[]) {
   await page.evaluate(() => (window as unknown as Game).legatum.getState().select(null));
   await page.getByTestId('cities-button').click();
   await expect(page.locator('.ep-nav > [data-section]')).toHaveText(names);
-  await expect(page.getByTestId('cities-overview')).toHaveCount(0);
   await expect(page.getByTestId('empire-city').first()).toBeVisible();
 }
 test.use({ viewport: { width: 1000, height: 600 } });
@@ -54,19 +53,6 @@ test('a new game, and a game between AI empires to watch', async ({ page }) => {
   await page.keyboard.press('Escape');
   await openDiplomacy(page);
   await expect(page.locator('.ep-nav > [data-section]')).toHaveText([/^Diplomacy/, /^Trade/]);
-});
-
-// The way back, until the old windows are deleted (#4798, part 3).
-test('?empirezoom=0 still opens the old windows', async ({ page }) => {
-  await openSaveFile(page, 'p892-race-panel-t203.current.legatum.gz', { waitTurn: 203, timeout: 90_000, url: '/?client=wasm&empirezoom=0' });
-  await clearOverlays(page);
-  await page.evaluate(() => (window as unknown as Game).legatum.getState().select(null));
-  await page.getByTestId('cities-button').click();
-  await expect(page.getByTestId('cities-overview')).toBeVisible();
-  await page.keyboard.press('Escape');
-  await page.locator('.lr-medallion').nth(1).click();
-  await expect(page.getByTestId('diplomacy-takeover')).toBeVisible();
-  await expect(page.locator('.ep-nav')).toHaveCount(0);
 });
 
 test('the first turn of an online game, for the host and for the guest', async ({ page: host, guestPage: guest, relay }) => {

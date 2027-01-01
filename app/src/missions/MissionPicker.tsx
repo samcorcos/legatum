@@ -16,7 +16,7 @@ export function MissionPicker({ view }: { view: PlayerView }) {
   const { picking, city: pointed, tapped, keys, set } = useMissionsUi();
   const orders = useGame((s) => s.orders[s.seat]) ?? [];
   const selection = useGame((s) => s.selection);
-  const covered = useGame((s) => s.vpExpanded || s.diplomacyOpen || s.techOpen);
+  const covered = useGame((s) => s.vpExpanded || s.techOpen);
   const readOnly = useGame(isReadOnlyObserver);
   const faction = view.players.find((p) => p.id === view.me)?.faction;
   const text = picking ? missionText(faction, picking.chapter, picking.route) : null;

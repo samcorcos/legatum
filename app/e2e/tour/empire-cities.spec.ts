@@ -17,7 +17,6 @@ for (const size of SIZES) test.describe(`the Empire view's Cities ${size.name}`,
     await page.keyboard.press('c');
     const rows = page.getByTestId('empire-city'), panel = page.locator('.ep-body');
     await expect(rows.first()).toBeVisible();
-    await expect(page.getByTestId('cities-overview')).toHaveCount(0);
     await shot(page, size, 'empire-cities');
 
     // Two cities with nothing to build stand after the one under attack. A build in one opens the other, and the view stays.

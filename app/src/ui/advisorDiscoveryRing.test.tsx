@@ -13,7 +13,7 @@ import { SupplyChips } from './SupplyChips';
 import { stockRow } from '../test/stockFixture';
 import { AirWing } from './AirWing';
 import { PingControl } from './PingControl';
-import { CitiesButton } from './CitiesOverview';
+import { CitiesButton } from './CitiesButton';
 import { RivalsTable } from './RivalsTable';
 import { buildVpModel } from '../vpModel';
 import { empireTitle } from '../empires';

@@ -13,7 +13,7 @@ import type { Event, Hex, PlayerView } from '../types';
 import { centerOnWorld, toggleWholeMap } from './camera';
 import { CITY_SHIMMER_MS } from './cityShimmer';
 import { HEX_SIZE } from './grid';
-import { EMPIRE_AGE, empireOpenIn, empireSwitchOn } from '../empireUnlock';
+import { EMPIRE_AGE, empireOpenIn } from '../empireUnlock';
 import { empireZoomOn, goTo, knownLand, openMiddle, panelWidth, useEmpire } from './empire';
 import { NO_CHAT, useAsk, useChat } from '../ui/ask/askState';
 import { destinations, searchDestinations } from '../ui/commandDestinations';
@@ -42,10 +42,6 @@ vi.hoisted(() => { vi.stubEnv('VITE_LEGATUM_MAP_PREVIEW', '1'); Object.definePro
 vi.mock('./mapSurface', () => ({ createMapSurface: vi.fn() }));
 vi.mock('./terrainVariant', async (original) => ({ ...await original<typeof import('./terrainVariant')>(), terrainSpritesReady: vi.fn(async () => {}) }));
 vi.mock('./empire', async (original) => ({ ...await original<typeof import('./empire')>(), empireZoomOn: vi.fn(() => false) }));
-vi.mock('../empireUnlock', async (original) => {
-  const m = await original<typeof import('../empireUnlock')>(), empireSwitchOn = vi.fn(() => false);
-  return { ...m, empireSwitchOn, useEmpireOpen: () => useGame(m.empireOpenIn) && empireSwitchOn() };
-});
 vi.mock('./empireMap', () => ({ drawEmpire: vi.fn(() => []), planAhead: vi.fn(), planWaits: () => false }));
 vi.mock('./render', async (original) => ({ ...await original<typeof import('./render')>(), draw: vi.fn() }));
 
@@ -495,7 +491,6 @@ it('stays the 3D map until the Medieval Age, opens without starting the zoom its
   out();
   const stops = hook().camera.zoom;
   for (let i = 0; i < 20; i++) { wheel(at, -100); rest(); }
-  vi.mocked(empireSwitchOn).mockReturnValue(true);
   vi.mocked(empireZoomOn).mockImplementation(() => empireOpenIn(useGame.getState()));
   age(EMPIRE_AGE - 1);
   out();
@@ -516,7 +511,6 @@ it('stays the 3D map until the Medieval Age, opens without starting the zoom its
   expect(hook().camera.zoom).toBeGreaterThan(far);
   act(() => goTo(true)); rest();
   expect(share()).toBe(0);
-  vi.mocked(empireSwitchOn).mockReturnValue(false);
   vi.mocked(empireZoomOn).mockReset().mockReturnValue(false);
 });
 
@@ -524,13 +518,12 @@ describe('the lock of the Empire view', () => {
   const share = () => hook().camera.table?.empire ?? 0;
   const age = (world_age: number) => { act(() => useGame.setState((s) => ({ views: s.views!.map((v) => ({ ...v, world_age })) }))); rest(); };
   beforeEach(() => {
-    vi.mocked(empireSwitchOn).mockReturnValue(true);
     vi.mocked(empireZoomOn).mockImplementation(() => empireOpenIn(useGame.getState()));
     act(() => root.render(createElement('div', { className: 'game' }, createElement(MapCanvas), createElement(MapControls))));
     map = document.querySelector('canvas.map-canvas')!;
     act(() => { forgetWholeMap(); useEmpire.setState({ ready: true }); });
   });
-  afterEach(() => { vi.mocked(empireSwitchOn).mockReturnValue(false); vi.mocked(empireZoomOn).mockReset().mockReturnValue(false); act(() => useEmpire.setState({ ready: false, empire: false, under: false })); });
+  afterEach(() => { vi.mocked(empireZoomOn).mockReset().mockReturnValue(false); act(() => useEmpire.setState({ ready: false, empire: false, under: false })); });
 
   it('leaves nothing of the later turn on the screen when an earlier one is loaded from the Empire view', async () => {
     const wiped = vi.fn(), paper = document.querySelector<HTMLCanvasElement>('canvas.empire-layer')!;
@@ -607,7 +600,6 @@ describe('the lock of the Empire view', () => {
   });
   it('puts the card of the tile under the mouse away for the introduction, and for no other big moment', async () => {
     act(() => useGame.setState({ selection: null }));
-    vi.mocked(empireSwitchOn).mockReturnValue(false);
     vi.mocked(empireZoomOn).mockReturnValue(false);
     const p = hook().toScreen(own.pos);
     press('pointermove', p.x, p.y);
@@ -835,7 +827,7 @@ describe('the Empire map at rest', () => {
     expect(share()).toBe(1);
   };
   beforeEach(() => { vi.mocked(empireZoomOn).mockReturnValue(true); });
-  afterEach(() => { vi.mocked(empireSwitchOn).mockReturnValue(false); vi.mocked(empireZoomOn).mockReturnValue(false); });
+  afterEach(() => { vi.mocked(empireZoomOn).mockReturnValue(false); });
 
   it('stays the Empire map when land is found that needs more room', () => {
     know(8); rest(); enter();
@@ -878,7 +870,6 @@ describe('the Empire map at rest', () => {
   });
 
   it('does not draw the 3D land again for a ring that breathes round a city under siege, or round the selected unit', () => {
-    vi.mocked(empireSwitchOn).mockReturnValue(true);
     const view = useGame.getState().views![0]!;
     act(() => useGame.setState({ views: [{ ...view, world_age: EMPIRE_AGE, cities: view.cities.map((c) => ({ ...c, detail: c.detail && { ...c.detail, attacked_last_turn: true } })) }] }));
     const ctx = map.getContext('2d')!;

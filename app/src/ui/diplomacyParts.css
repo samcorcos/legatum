@@ -1,0 +1,273 @@
+/* What the Diplomacy and Trade sections, the negotiating table and the turn report share (diplomacyParts.tsx, TradeCell.tsx, WorldMarket.tsx). */
+/* High-contrast button hover overrides */
+@media (hover: hover) {
+  .diplomacy-panel .btn:not(.primary):not(.quiet):not([aria-pressed="true"]):hover:not(:disabled) {
+    background: var(--panel-2);
+    color: var(--ink);
+    border-color: var(--ink-2);
+  }
+  .diplomacy-panel .btn.primary:hover:not(:disabled) {
+    background: var(--primary-bg);
+    color: var(--primary-ink);
+    filter: brightness(1.08);
+  }
+  .diplomacy-panel .btn.quiet:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--ink) 8%, transparent);
+    color: var(--ink);
+  }
+}
+/* Wars and Alliances between all empires */
+.relations-view {
+  min-width: 0;
+  max-width: 1040px;
+  margin: 0 auto;
+}
+.relations-key { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; margin: 4px 0 12px !important; font-size: 12px; }
+.relations-sample { display: inline-flex; align-items: center; gap: 5px; }
+.relations-sample.war, .relations-cell.war { color: var(--bad); }
+.relations-sample.alliance, .relations-cell.alliance { color: var(--ink); }
+.relations-scroll {
+  overflow: auto;
+  max-width: 100%;
+  border: 1px solid color-mix(in srgb, var(--frame) 42%, var(--rule-2));
+  border-radius: 6px;
+  background: var(--tip-bg);
+  box-shadow: 0 2px 8px rgba(43, 36, 25, 0.06);
+}
+.relations-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 12px; }
+.relations-table thead th { background: color-mix(in srgb, var(--panel-2) 65%, var(--tip-bg)); }
+.relations-table th, .relations-table td { height: 42px; padding: 4px 8px; border-bottom: 1px solid color-mix(in srgb, var(--rule) 70%, transparent); text-align: center; }
+.relations-table tbody tr:last-child th,
+.relations-table tbody tr:last-child td { border-bottom: 0; }
+.relations-table th:first-child { width: 170px; text-align: left; padding-left: 14px; }
+.relations-table thead th:first-child { font: 600 10px/1.2 var(--sans); color: var(--label-color); text-transform: uppercase; letter-spacing: 0.08em; }
+.relations-table tbody th { font-weight: 600; white-space: nowrap; }
+.relations-table tbody th .empire-mark { display: inline-flex; margin-right: 8px; vertical-align: middle; }
+.relations-table tbody th > span:last-child { display: inline-block; max-width: 124px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; vertical-align: middle; }
+.relations-table thead th .empire-mark { display: inline-flex; }
+.relations-cell { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; min-height: 24px; }
+.relations-cell small { max-width: 64px; overflow: hidden; font: 600 8px/1.05 var(--sans); white-space: nowrap; text-overflow: ellipsis; }
+.relations-unknown { display: inline-grid; place-items: center; width: 18px; height: 18px; border: 1px dashed var(--rule-2); border-radius: 50%; color: var(--ink-muted); font: 600 11px/1 var(--sans); }
+.relations-table td.relations-self { background: color-mix(in srgb, var(--ink) 7%, transparent); }
+.relations-self > span { display: block; min-height: 20px; }
+.relations-note { margin-top: 10px !important; font-size: 12px; }
+
+.diplomacy-panel p { line-height: 1.5; margin: 6px 0; }
+.diplomacy-panel h4 { margin: 16px 0 8px; font-size: 16px; }
+.diplomacy-item { padding: 14px 0; border-top: 1px solid var(--rule); }
+.diplomacy-item .bd { max-width: 340px; margin-top: 4px; }
+.diplomacy-action { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 12px; }
+.diplomacy-action span { font-size: 13px; }
+
+/* Victory-track rows */
+.vp-foot { flex-wrap: wrap; gap: 8px; }
+.vp-foot .link + .link { margin-left: 12px; }
+
+/* ---- Decision-first inbox and empire identity ---- */
+.diplomacy-panel h4.diplomacy-section {
+  margin: 0 0 8px;
+  font: 600 10px/1.3 var(--sans);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--kicker-color);
+}
+
+/* The empire's mark: its crest in its map color with the seat number, as in the victory race. */
+.empire-mark { display: inline-flex; flex: none; gap: 10px; align-items: center; }
+.empire-mark-member { position: relative; display: inline-grid; }
+.empire-mark-member .player-badge { position: absolute; right: -7px; bottom: -4px; width: 15px; height: 15px; font-size: 9px; }
+.empire-line { display: inline-flex; align-items: center; gap: 10px; }
+
+.empire-where { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; font-size: 13px; line-height: 1.4; color: var(--ink-2); }
+/* Underlined text, not a bottom border: touch layouts give buttons a 44px box, which pushed the border off the words. */
+.empire-where .link.empire-show { min-height: 0; font-size: 13px; white-space: nowrap; border-bottom: 0; text-decoration: underline; text-decoration-color: var(--rule-2); text-underline-offset: 3px; }
+@media (hover: hover) {
+  .empire-where .link.empire-show:hover { color: var(--accent); text-decoration-color: var(--accent); }
+}
+
+/* An offer awaiting our reply is one row, edged in the offering empire's color. */
+.diplo-inbox-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.answer-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 16px;
+  border: 1px solid color-mix(in srgb, var(--empire, var(--primary-bg)) 38%, var(--rule-2));
+  border-left: 4px solid var(--empire, var(--primary-bg));
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--empire, transparent) 6%, var(--tip-bg));
+}
+.answer-row-text { flex: 1; min-width: 0; }
+.diplomacy-panel .answer-row h4 { display: flex; align-items: center; gap: 7px; margin: 0; font: 700 19px/1.2 var(--display); color: var(--ink); }
+.answer-row h4 > :first-child { flex: none; }
+.diplomacy-panel .answer-row p { margin: 3px 0 0; font-size: 13px; line-height: 1.4; color: var(--ink-2); }
+.answer-row .btn { flex: none; min-height: 36px; }
+
+/* Disclosures */
+.diplomacy-panel details > summary { display: flex; align-items: center; gap: 8px; min-height: 32px; list-style: none; cursor: pointer; font: 600 14px/1.3 var(--sans); color: var(--accent); }
+/* A disclosure inside another steps back, so the outer one still reads as the heading. */
+.diplomacy-panel details details > summary { font-size: 13px; font-weight: 500; }
+.diplomacy-panel details > summary::-webkit-details-marker { display: none; }
+.diplomacy-panel details > summary::before { content: ''; flex: none; border-left: 5px solid currentColor; border-block: 4px solid transparent; transition: transform 0.15s; }
+.diplomacy-panel details[open] > summary::before { transform: rotate(90deg); }
+@media (hover: hover) { .diplomacy-panel details > summary:hover { text-decoration: underline; text-underline-offset: 3px; } }
+.diplomacy-rules {
+  margin-top: auto;
+  padding: 6px 12px;
+  border: 1px solid color-mix(in srgb, var(--frame) 40%, var(--rule));
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--tip-bg) 74%, var(--panel));
+  box-shadow: 0 1px 2px rgba(43, 36, 25, 0.05);
+  font-size: 13px;
+}
+.diplomacy-rules[open] {
+  padding-bottom: 10px;
+}
+.diplomacy-unavailable { font-size: 13px; }
+/* Why this empire's offers are unavailable (e.g. not met yet): stated once per empire. */
+.diplomacy-blocked-reason { margin: 8px 0; padding: 8px 12px; font-size: 13px; color: var(--ink-2); border-left: 3px solid var(--rule-2); background: color-mix(in srgb, var(--rule) 18%, transparent); }
+.sent-offer {
+  padding: 13px 16px;
+  border: 1px solid color-mix(in srgb, var(--frame) 35%, var(--rule));
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--tip-bg) 80%, var(--panel));
+  box-shadow: 0 1px 4px rgba(43, 36, 25, 0.06);
+}
+.sent-offer .diplomacy-actions-row { display: flex; gap: 8px; margin-top: 8px; }
+/* Peace / Alliance / War: an action's consequences sit under its button, costs in red. */
+.diplomacy-action-lines { flex-basis: 100%; margin: 2px 0 0; font-size: 13px; }
+.diplomacy-action-lines .for-you-line { margin: 2px 0; line-height: 1.4; }
+.diplomacy-panel .diplomacy-protected { font-weight: 600; }
+/* What a War costs each turn: its own line, easy to find. */
+.diplomacy-panel .diplomacy-weariness { display: flex; align-items: center; gap: 6px; margin: 4px 0; color: var(--bad); }
+/* A public betrayal record on the betrayer's row. */
+.diplomacy-panel .betrayal-line { margin: 2px 0 0; padding-left: 38px; font-size: 12px; line-height: 1.35; color: var(--bad); }
+
+/* Your team, and Gold for a teammate */
+.empire-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 5px; }
+.gift-row {
+  border: 1px solid transparent;
+  border-left: 4px solid var(--empire, var(--rule-2));
+  border-radius: 5px;
+  padding: 7px 10px 8px;
+}
+.gift-who { display: flex; align-items: center; gap: 8px; }
+.gift-control { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; }
+/* Measured with the largest legal amount: four digits plus the spinner fit. */
+.gift-control .gift-forecast { flex-basis: 100%; margin: 0; }
+.empire-pick-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; font-size: 14px; }
+
+/* Turn report: a diplomacy line about another empire leads with its mark. */
+.rline-text:has(> .empire-mark) { justify-content: flex-start; align-items: center; }
+.rline-text:has(> .empire-mark) > .rline-more { margin-left: auto; }
+.rline-text > .empire-mark { margin-right: 4px; }
+.empire-where .link.empire-show { position: relative; }
+@media (pointer: coarse) {
+  /* A larger touch target without moving the link's underline away from its text. */
+  .empire-where .link.empire-show::after { content: ''; position: absolute; inset: -12px -8px; }
+}
+
+/* ---- Premium pass: leader portraits, quotes, treaty emblems and medallion terms ---- */
+.sent-top { display: flex; align-items: center; gap: 12px; margin: 0 0 6px; }
+.sent-top-text { flex: 1; min-width: 0; }
+.diplomacy-panel .sent-top-text p { margin: 2px 0 0; font-size: 13px; }
+.diplomacy-panel .for-you-line.term {
+  grid-template-columns: 28px minmax(0, 1fr);
+  align-items: center;
+  gap: 9px;
+  margin: 0;
+  padding: 4px 0 5px;
+  border-bottom: 1px solid color-mix(in srgb, var(--rule) 70%, transparent);
+}
+.diplomacy-panel .for-you-line.term.cost { border-bottom-color: color-mix(in srgb, var(--bad) 38%, transparent); }
+.diplomacy-panel .for-you-line.term.gain { border-bottom-color: color-mix(in srgb, var(--good) 38%, transparent); }
+.diplomacy-panel .for-you-line.term.note { grid-template-columns: 28px minmax(0, 1fr); border-bottom: 0; padding: 2px 0; color: var(--ink-2); }
+.diplomacy-panel .for-you-line.term.note .for-you-mark { margin: 0 auto; }
+.diplomacy-panel .for-you-line.term .term-md { display: inline-grid; }
+.diplomacy-panel .diplomacy-action-lines .for-you-line { margin: 0; }
+
+/* The war an Alliance joins you to sits right under its button. */
+.diplomacy-panel .diplomacy-join-war { margin: 4px 0 2px; font: 600 14px/1.35 var(--sans); color: var(--bad); }
+.offer-scope {
+  font-size: 13px;
+  line-height: 1.4;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.diplomacy-action .btn { white-space: normal; max-width: 100%; }
+
+/* Deals (rules 61): Gold a turn deals running, Give Gold, and the Open Borders mark. */
+.diplomacy-gpt-deal { margin: 4px 0 0; font-size: 13px; }
+.diplomacy-gpt-deal.gain .for-you-mark { background: var(--gain); }
+.deal-gift { margin-top: 14px; border-top: 1px solid var(--rule); padding-top: 10px; }
+.deal-gift-title { margin: 0; font-size: 13px; }
+.deal-gift .muted { margin: 4px 0 0; font-size: 12px; }
+/* Ready line for offers, answers and gifts. */
+.diplomacy-queued { flex-basis: 100%; margin: 0; font-size: 13px; }
+.diplomacy-queued.bad, .diplomacy-panel .answer-row .diplomacy-queued.bad { color: var(--bad); }
+.diplomacy-queued-check { color: var(--good); vertical-align: -2px; }
+.diplomacy-queued strong { font-weight: 700; }
+/* The hostile action comes last, below a rule. */
+.diplomacy-hostile { margin-top: 14px; border-top: 1px solid var(--rule); padding-top: 4px; }
+/* One diplomatic order per empire per turn: the note under a button that would replace a queued one. */
+.diplomacy-replaces { flex-basis: 100%; margin: 2px 0 0; font-size: 13px; color: var(--ink-2); display: flex; align-items: center; gap: 4px; }
+/* Our recent offer it turned down or let lapse, on the empire's row for a few turns. */
+.diplomacy-panel .offer-outcome { margin: 2px 0 0; padding-left: 38px; font-size: 12px; line-height: 1.35; color: var(--ink-2); }
+
+/* One agreement's price (TradeCell.tsx) */
+.trade-cell { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; text-align: left; }
+.trade-cell-btn { min-height: 44px; padding: 6px 12px; border: 1px solid var(--control-border); border-radius: 4px; background: var(--btn-bg); color: var(--ink); cursor: pointer; font: inherit; box-shadow: 0 1px 0 var(--rule-2); }
+.trade-cell-btn:hover { border-color: var(--ink); background: var(--panel-2); }
+.trade-cell-btn:focus-visible { outline: 3px solid var(--focus-ring, var(--ink)); outline-offset: 2px; }
+.trade-cell-value { font: 700 15px/1.2 var(--num-font, var(--sans)); color: var(--ink); }
+.trade-cell.gain .trade-cell-value, .trade-cell.free .trade-cell-value { color: var(--good); }
+.trade-cell.gain.trade-cell-btn { border-color: color-mix(in srgb, var(--good) 60%, var(--control-border)); }
+.trade-cell.cost .trade-cell-value { color: var(--spend, var(--ink)); }
+.trade-cell.cost.trade-cell-btn { border-color: color-mix(in srgb, var(--spend, var(--ink)) 50%, var(--control-border)); }
+.trade-cell.muted .trade-cell-value { font-size: 13px; font-weight: 600; color: var(--ink-2); }
+.trade-cell-detail { font-size: 12px; line-height: 1.3; color: var(--ink-2); max-width: 26ch; }
+.trade-cell-detail.upkeep { color: var(--spend, var(--ink)); }
+.trade-cell.queued { flex-direction: row; align-items: center; gap: 10px; }
+.trade-cell.queued .trade-cell-value { font-size: 13px; color: var(--good); }
+.trade-cell.queued.refused { flex-wrap: wrap; gap: 2px 10px; }
+.trade-cell.queued.refused .trade-cell-value { color: var(--bad); }
+.trade-cell.queued.refused .trade-cell-detail { flex-basis: 100%; max-width: none; }
+.trade-check { font-weight: 700; }
+.trade-cancel { min-height: 32px; padding: 4px 10px; border: 1px solid var(--control-border); border-radius: 4px; background: var(--btn-bg); color: var(--ink); font: 600 12px/1.2 var(--sans); cursor: pointer; }
+
+/* A choice of two or three, such as Buy or Sell */
+.trade-subtabs {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid color-mix(in srgb, var(--frame) 45%, var(--control-border));
+  border-radius: 5px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--panel-2) 55%, var(--panel));
+}
+.trade-subtab { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 6px 14px; border: 0; border-right: 1px solid var(--rule); background: transparent; color: var(--ink-2); font: 600 13px/1.2 var(--sans); cursor: pointer; }
+.trade-subtab:last-child { border-right: 0; }
+.trade-subtab:hover:not(.on) { background: var(--panel-2); color: var(--ink); }
+.trade-subtab.on { background: var(--primary-bg); color: var(--primary-ink); }
+.trade-subtab:focus-visible { outline: 3px solid var(--focus-ring, var(--ink)); outline-offset: 2px; }
+.trade-subtab.on { background: var(--primary-bg); border-color: var(--primary-bg); color: var(--primary-ink); outline: 1px solid var(--gilt); outline-offset: -4px; }
+.trade-subtab.on:focus-visible { outline: 3px solid var(--focus-ring, var(--ink)); outline-offset: 2px; }
+
+/* What an empire would agree to, then a few clear actions */
+.leader-agree { display: grid; gap: 8px; padding-top: 12px; border-top: 1px solid var(--rule); }
+.leader-agree h4 { margin: 0; }
+.leader-agree-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(120px, max-content) minmax(0, 1fr); gap: 8px 18px; align-items: center; }
+.leader-agree-kind { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
+.leader-actions { display: flex; flex-direction: column; align-items: stretch; gap: 10px; max-width: 420px; margin-top: 6px; }
+.leader-actions .btn { min-height: 44px; justify-content: flex-start; text-align: left; }
+.leader-actions .leader-deal { font-size: 15px; }
+.leader-actions .diplomacy-hostile { margin-top: 8px; padding-top: 12px; border-top: 1px solid var(--rule); }
+
+@media (max-width: 780px) {
+  .diplomacy-rules {
+    margin-top: 12px;
+  }
+}

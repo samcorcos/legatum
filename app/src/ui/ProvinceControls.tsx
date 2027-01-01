@@ -1,5 +1,5 @@
 // Provinces: what a province puts first, the province card in one of its cities, and the choice of a city to run
-// by hand. The Cities screen, the city panel and the questions on the map share them, so each says and orders the same thing.
+// by hand. The Cities section, the city panel and the questions on the map share them, so each says and orders the same thing.
 import { feel } from '../feel';
 import { answerDecision } from '../notice';
 import { effectiveFocus, FOCUS_RULE, joinLabel, mayJoinProvince, mayRunByHand, movesThisTurn, provinceFocuses, provinceJoins, provinceOf, withoutJoin, withoutMove, withProvinceFocus, withRunByHand } from '../provinces';

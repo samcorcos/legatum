@@ -18,7 +18,7 @@ import { bankruptcyWarning, FORECAST_ASSUMPTIONS } from './forecastWarnings';
 import { ScienceHoverSummary } from './ScienceHover';
 import { Amount, Amounts, Quantity } from './Amounts';
 import { AskNudge } from './ask/AskLink';
-import { CitiesButton } from './CitiesOverview';
+import { CitiesButton } from './CitiesButton';
 import { HoardReadout, TombReadout } from './FactionGoalProgress';
 import { pendingSpend } from './productionPurchases';
 import { TrainingLine, TrainingTip } from './Training';

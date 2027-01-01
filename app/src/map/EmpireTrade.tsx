@@ -1,6 +1,6 @@
 // The Trade section of the Empire view's side panel (issue 4798): every material with its market price, this turn's trades apart
 // from the offers that wait, and the deals that run. A material opens its own page: the market's form, what each empire
-// pays or asks for the same amount, the standing sale and the known deposits. Orders are the World market's and Quick deals' own.
+// pays or asks for the same amount, the standing sale and the known deposits. Orders are made in `market.ts` and `quickTrade.ts`.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { isNoGoldPlayer } from '../data';
 import { FOOD_DEAL_TURNS, freeGpt, GPT_DEAL_TURNS, gptTotal, MAX_DEAL_FOOD, MAX_DEAL_RESOURCE, ROAD_REQUIRED, withDealTerms } from '../deals';

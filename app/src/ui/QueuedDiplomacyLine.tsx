@@ -4,7 +4,7 @@ import { upperFirst } from '../plural';
 import { useJustQueued } from '../useJustQueued';
 import { Amounts } from './Amounts';
 import { Icon } from './bits';
-import './DiplomacyPanel.css';
+import './diplomacyParts.css';
 
 export { useJustQueued };
 

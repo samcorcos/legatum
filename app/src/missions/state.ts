@@ -31,13 +31,13 @@ useGame.subscribe((s, before) => { if (s.sessionResets !== before.sessionResets 
 /** Open the page on your own tree, or on `player`'s, with a mission selected when one is named. */
 export function openMissions({ player = null, slot = null }: { player?: PlayerId | null; slot?: Slot | null } = {}): void {
   useMissionsUi.setState({ tab: 'missions', player, slot, picking: null, city: null });
-  useGame.getState().set({ vpExpanded: true, diplomacyOpen: false, diplomacyTeam: null });
+  useGame.getState().set({ vpExpanded: true, diplomacyTeam: null });
 }
 /** Leave the page for the map, to choose the mission's city there. `keys`: a key pressed the button. */
 export function pickCity(slot: Slot, keys = false): void {
   useGame.getState().select(null);
   useMissionsUi.setState({ player: null, slot, picking: slot, city: null, tapped: null, keys });
-  useGame.getState().set({ vpExpanded: false, diplomacyOpen: false, diplomacyTeam: null, reportOpen: false });
+  useGame.getState().set({ vpExpanded: false, diplomacyTeam: null, reportOpen: false });
 }
 /** The score ledger itself: links that say "Score ledger" open that tab, not the tree. */
 export function openLedger(): void {

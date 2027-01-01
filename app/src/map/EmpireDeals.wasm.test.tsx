@@ -17,14 +17,12 @@ import { FixtureClient, spawnUnit } from '../test/fixtureEngine';
 import { marketState } from '../test/marketState';
 import type { Order, OrderError, PlayerView } from '../types';
 import { destinations, searchDestinations } from '../ui/commandDestinations';
-import { QuickTradeView } from '../ui/QuickTradeView';
 import { claimTip } from '../ui/Tip';
 import { stockpileChips } from '../ui/SupplyChips';
 import { pendingSpend } from '../ui/productionPurchases';
 import { freeStock } from '../stockpile';
 import { fromOffset } from '../hex';
 import { useAdvisor } from '../ui/advisorModel';
-import { WorldMarket } from '../ui/WorldMarket';
 import { imposedPeace, offerAtRisk, runningWith, sureTrades, waitingTrades } from './empireDeals';
 import EmpireDiplomacy from './EmpireDiplomacy';
 import { showEmpire, showGood, showTrade } from './empireOpen';
@@ -35,9 +33,6 @@ import EmpireTrade from './EmpireTrade';
 let host: HTMLDivElement, root: Root, client: FixtureClient;
 const state = () => useGame.getState(), view = (): PlayerView => state().views![0]!, orders = (): Order[] => state().orders[0]!;
 function Screen({ Body }: { Body: typeof EmpireTrade }) { return <Body view={useGame((s) => s.views![0]!)} />; }
-const NONE: never[] = [];
-/** The World market window, which stays until the switch is on for everyone. */
-const Old: typeof EmpireTrade = ({ view }) => <WorldMarket view={view} orders={useGame((s) => s.orders[0]) ?? NONE} errors={useGame((s) => s.errors[0]) ?? NONE} />;
 function open(Body: typeof EmpireTrade, options: Parameters<typeof marketState>[0] = {}) {
   client = new FixtureClient();
   client.load(coreFixture(marketState(options)));
@@ -122,26 +117,22 @@ it('counts a rule that keeps a stock wherever a standing sale counts, and every 
   act(() => useGame.setState({ orders: [[keep, sell]] }));
   const { bought, gold } = rulePurchases(view(), orders(), []).get('Coal')!, sold = goldNextTurn(view(), [sell], []).total - goldBefore;
   expect(bought).toBe(50);
-  // The list: the window's own mark, the trade among the certain ones, and a way to change the rule.
+  // The list: its mark, the trade among the certain ones, and a way to change the rule.
   expect(text(at('trade-good-Coal'))).toContain('Keeps at least 100');
   expect(text(at('sure-trades'))).toContain(`Buying 50 Coal for ${gold} GoldKeeps at least 100, for up to 9 Gold each.`);
   const row = materialRow(view(), orders(), [], 'Coal'), free = freeNow(view(), orders(), [], 'Coal'), next = goldNextTurn(view(), orders(), []);
   expect(row).toMatchObject({ now: was.now, trades: 50, later: 50, next: was.next + 50 });
   expect(next.total).toBe(goldBefore + sold - gold);
-  // What is bought arrives next turn: the same is free in the section, in the top bar and in the window.
+  // What is bought arrives next turn: the same is free in the section and in the top bar.
   const figures = [...at('trade-good-Coal')!.querySelectorAll('td')].map((d) => d.textContent);
   expect(figures.slice(0, 2)).toEqual([String(free), row.income ? `${row.income > 0 ? '+' : '−'}${Math.abs(row.income)}` : '0']);
   const chip = stockpileChips(view(), orders()).find((c) => c.kind === 'Coal')!;
   expect(chip.free).toBe(free);
   click(button(/^Change the rule that buys Coal/));
   expect(state().marketDraft).toEqual({ kind: 'Coal', side: 'buy' });
-  const forecast = text(at('market-keep-forecast'));
-  expect(forecast).toBe(`This turn: 50 Coal for ${gold} Gold.`);
+  expect(text(at('market-keep-forecast'))).toBe(`This turn: 50 Coal for ${gold} Gold.`);
   expect(at('market-sell')).toBeNull();
-  act(() => root.render(<><WorldMarket view={view()} orders={orders()} errors={[]} /><div id="chip">{chip.tip}</div></>));
-  expect(text(at('market-row-Coal'))).toContain('Keeps at least 100');
-  expect(at('market-row-Coal')!.querySelector('td')!.textContent).toBe(String(free));
-  expect(text(at('market-keep-forecast'))).toBe(forecast);
+  act(() => root.render(<div id="chip">{chip.tip}</div>));
   expect(text(at('stockpile-rule-purchase'))).toBe('Your market rule will buy50');
   // Refused, the rule buys nothing anywhere.
   const errors: OrderError[] = [{ index: 0, message: 'Not now.' }];
@@ -236,7 +227,7 @@ it('tells two empires of one people apart', () => {
   expect(new Set(names).size).toBe(2);
 });
 
-it('is opened from anywhere, and leaves the old windows closed', () => {
+it('is opened from anywhere', () => {
   open(EmpireTrade);
   act(() => { showGood('Iron', 'sell'); });
   expect([useEmpirePanel.getState().section, state().marketDraft]).toEqual(['Trade', { kind: 'Iron', side: 'sell' }]);
@@ -249,9 +240,9 @@ it('is opened from anywhere, and leaves the old windows closed', () => {
   expect(text(host.querySelector('.trade-subtab[aria-pressed="true"]'))).toBe('Sell');
   go('Trade');
   expect(useEmpirePanel.getState().side).toBeUndefined();
-  expect([useEmpirePanel.getState().section, state().marketDraft, state().diplomacyOpen]).toEqual(['Trade', null, false]);
+  expect([useEmpirePanel.getState().section, state().marketDraft]).toEqual(['Trade', null]);
   go('Diplomacy');
-  expect([useEmpirePanel.getState().section, state().diplomacyTeam, state().diplomacyOpen]).toEqual(['Diplomacy', null, false]);
+  expect([useEmpirePanel.getState().section, state().diplomacyTeam]).toEqual(['Diplomacy', null]);
 });
 
 it('gives no market order on Return while a better offer has the filled button, and still does on a click', () => {
@@ -642,11 +633,11 @@ it('gives somebody who watches, and a finished game, nothing to press', () => {
 it('clears windows and pinned breakdowns off the panel it opens, and finds treaties in Diplomacy', () => {
   open(EmpireTrade);
   act(() => useEmpirePanel.setState({ shown: true }));
-  const closed = vi.fn(), over = { diplomacyOpen: true, citiesOpen: true, vpExpanded: true, reportOpen: true, techOpen: true };
+  const closed = vi.fn(), over = { vpExpanded: true, reportOpen: true, techOpen: true };
   for (const go of [() => showGood('Iron', 'buy'), () => showTrade(), () => showEmpire(1)]) {
     claimTip({ close: closed, mode: () => 'pinned' } as never);
     act(() => { useGame.setState(over); go(); });
-    expect(state()).toMatchObject({ diplomacyOpen: false, citiesOpen: false, vpExpanded: false, reportOpen: false, techOpen: false });
+    expect(state()).toMatchObject({ vpExpanded: false, reportOpen: false, techOpen: false });
   }
   expect(closed).toHaveBeenCalledTimes(3);
   const section = (label: string) => { act(() => { destinations(state(), () => {}, () => {}).find((d) => d.label === label)!.go(); }); return useEmpirePanel.getState().section; };
@@ -755,7 +746,7 @@ it('frees what an open offer kept on the turn after its last one to be answered'
   expect(kept).toEqual([...Array(kept.length - 1).fill(5), 0]);
 });
 
-it('says the same number is free in Trade, the top bar, the Overview and the World market, and it adds up', () => {
+it('says the same number is free in Trade, the top bar and the Overview, and it adds up', () => {
   sent([{ type: 'ProposeTreaty', to: 1, kind: 'Trade', gold: -60, resources: [{ resource: 'Iron', amount: 30 }] }]);
   const held = view().stockpiles!.find((s) => s.kind === 'Iron')!.held, sale: Order[] = [{ type: 'MarketSell', kind: 'Iron', amount: 20 }];
   for (const [list, free] of [[[], held - 30], [sale, held - 50]] as const) {
@@ -764,14 +755,12 @@ it('says the same number is free in Trade, the top bar, the Overview and the Wor
     expect([chip.kind, chip.free, freeNow(view(), list, [], 'Iron')]).toEqual(['Iron', free, free]);
     expect(chip.label).toContain(`${free} free`);
     const trade = text(host.querySelector('[data-good="Iron"] td'));
-    act(() => root.render(<WorldMarket view={view()} orders={orders()} errors={[]} />));
-    const market = text(host.querySelector('[data-testid="market-row-Iron"] td'));
     act(() => { useEmpirePanel.setState({ shown: true, section: 'Overview' }); root.render(<Screen Body={EmpirePanel as never} />); });
     const row = [...host.querySelectorAll('[data-material="Iron"] td')].map((c) => text(c));
     act(() => root.render(<div>{chip.tip}</div>));
     const lines = [...host.querySelectorAll('.bd-row')].slice(0, list.length + 3).map((l) => text(l));
     act(() => root.render(<Screen Body={EmpireTrade} />));
-    expect([trade, market, row[0]]).toEqual([`${free}`, `${free}`, `${free}`]);
+    expect([trade, row[0]]).toEqual([`${free}`, `${free}`]);
     expect(lines).toEqual([`You have${held}`, ...(list.length ? ['Selling this turn−20'] : []), 'Promised in offers−30', `Free to spend${free}`]);
     // The forecast starts from the whole stock: an offer that waits takes nothing off, and a sale only once.
     const next = materialRow(view(), list, [], 'Iron');
@@ -837,7 +826,7 @@ it('warns about the whole price of a purchase made larger, or made of a sale, an
   expect(warned()).toBe(true);
 });
 
-it('says only why an offer is refused once the host’s answer arrives, here and in the old window', () => {
+it('says only why an offer is refused once the host’s answer arrives, in Trade and in Diplomacy', () => {
   open(EmpireTrade);
   priced({ 1: -9, 2: -9 });
   const food = (to: number, n: number): Order => ({ type: 'ProposeTreaty', to, kind: 'Trade', food_per_turn: n }), most = view().diplomacy.exportable_food!.find(([id]) => id === 2)![1];
@@ -856,11 +845,6 @@ it('says only why an offer is refused once the host’s answer arrives, here and
   expect(text(sparta())).not.toMatch(/sent when you end the turn|You can send up to/);
   act(() => root.render(<Screen Body={EmpireDiplomacy} />));
   expect(text(host.querySelector('[data-testid="met-empire"][data-team="2"]'))).toContain('Can’t be sent: Offer Trade to Sparta');
-  act(() => { useGame.setState({ dealsTab: 'sell' }); root.render(<QuickTradeView view={view()} orders={orders()} unmetCount={0} onOpenDeal={() => undefined} />); });
-  click(at('trade-res-food')!);
-  const old = () => text(host.querySelector('[data-testid="trade-res-row"][data-team="2"]'));
-  expect(old()).toContain(why[0]!.message);
-  expect(old()).not.toMatch(/✓|Queued|You can send up to/);
 });
 
 it('says nothing arrives of a purchase that is refused', () => {
@@ -1088,7 +1072,7 @@ it('gives somebody who only watches plain rows where a page would say nothing mo
   expect(text()).toContain('Every turn, all Iron above 150 is sold.');
 });
 
-it('marks a refused rule like a refused order, and every rule in force, in both lists', () => {
+it('marks a refused rule like a refused order, and every rule in force', () => {
   const keep = (n: number): Order => ({ type: 'SetStandingBuy', kind: 'Coal', rule: { keep: n, price: 9 } }), above = (n: number | null): Order => ({ type: 'SetSellAbove', kind: 'Coal', above: n });
   const cases: [Order[], number[], [string, boolean][]][] = [
     [[keep(100), above(150)], [], [['Keeps at least 100', false], ['Sells above 150', false]]],
@@ -1096,14 +1080,11 @@ it('marks a refused rule like a refused order, and every rule in force, in both 
     [[keep(100), above(150)], [1], [['Keeps at least 100', false], ['Can’t sell above 150', true]]],
     [[{ type: 'MarketBuy', kind: 'Coal', amount: 10 }, keep(100)], [0, 1], [['Can’t buy 10', true], ['Can’t keep at least 100', true]]],
   ];
-  for (const Body of [EmpireTrade, Old]) {
-    open(Body);
-    for (const [list, bad, marks] of cases) {
-      act(() => useGame.setState({ orders: [list], errors: [bad.map((index) => ({ index, message: 'Not now.' }))] }));
-      const seen = [...host.querySelectorAll(Body === Old ? '[data-testid="market-row-Coal"] small' : '[data-testid="trade-good-Coal"] .ed-notes td > span')].filter((e) => !e.classList.contains('good'));
-      expect(seen.map((e) => [text(e), e.classList.contains('bad')])).toEqual(marks);
-    }
-    act(() => root.unmount()); root = createRoot(host);
+  open(EmpireTrade);
+  for (const [list, bad, marks] of cases) {
+    act(() => useGame.setState({ orders: [list], errors: [bad.map((index) => ({ index, message: 'Not now.' }))] }));
+    const seen = [...host.querySelectorAll('[data-testid="trade-good-Coal"] .ed-notes td > span')].filter((e) => !e.classList.contains('good'));
+    expect(seen.map((e) => [text(e), e.classList.contains('bad')])).toEqual(marks);
   }
   // Its reason and its Cancel are in Trades this turn, and nothing is traded by it.
   open(EmpireTrade);

@@ -22,7 +22,6 @@ it('opens each section directly, including Trade after viewing an empire', () =>
   for (const [q, section, more] of [['trade', 'Trade', {}], ['buy materials', 'Trade', { side: 'buy' }], ['sell materials', 'Trade', { side: 'sell' }], ['relations', 'Diplomacy', { relations: true }], ['empires', 'Diplomacy', {}], ['army', 'Army', {}], ['cities', 'Cities', {}]] as const) {
     find(q)[0].go();
     expect(shown(), q).toMatchObject({ beside: true, section, ...more });
-    expect(useGame.getState()).toMatchObject({ diplomacyOpen: false, citiesOpen: false });
   }
 });
 

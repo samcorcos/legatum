@@ -70,7 +70,7 @@ class Reviews(unittest.TestCase):
 
     def test_controls_and_rules_the_advisor_teaches_need_the_advisor_reviewer(self):
         files = ["app/src/map/MapCanvas.tsx", "app/src/ui/Advisor.tsx", "crates/core/src/rules/cities.rs",
-                 "app/src/ui/advisor.test.ts", "app/src/ui/DiplomacyPanel.tsx", "crates/ai/src/scripted.rs"]
+                 "app/src/ui/advisor.test.ts", "app/src/map/EmpireDiplomacy.tsx", "crates/ai/src/scripted.rs"]
         kinds = check.classify(".", "HEAD", "HEAD", files)
         self.assertEqual(kinds["advisor"], ["app/src/map/MapCanvas.tsx", "app/src/ui/Advisor.tsx",
                                             "crates/core/src/rules/cities.rs"])

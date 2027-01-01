@@ -11,6 +11,7 @@ import { FixtureClient } from '../test/fixtureEngine';
 import { turnFlowFixture } from '../test/turnFlowFixture';
 import { getOverlays, reloadOverlays } from '../map/overlays';
 import { registerMapCamera } from '../map/camera';
+import { openPanel, resetPanel, useEmpirePanel } from '../map/empirePanelShown';
 
 vi.mock('../ui/SeatBar', () => ({ readyAndPass: vi.fn() }));
 vi.mock('../commands', () => ({
@@ -31,11 +32,13 @@ beforeEach(() => {
   const client = new FixtureClient(); client.load(JSON.stringify(turnFlowFixture()));
   useGame.setState({ client, views: [client.view(0)], humans: [0], orders: [[]], errors: [[]], ready: [false], nextDecision, select });
   useGuide.getState().close();
+  resetPanel();
   window.addEventListener('keydown', handleAircraftKey, true);
   window.addEventListener('keydown', handleGameKey);
 });
 afterEach(() => { window.removeEventListener('keydown', handleAircraftKey, true); window.removeEventListener('keydown', handleGameKey); });
 
+const beside = () => useEmpirePanel.getState().beside;
 function press(target: HTMLElement, key: string, options: KeyboardEventInit = {}) {
   const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...options });
   target.dispatchEvent(event);
@@ -174,13 +177,15 @@ describe('GameScreen keyboard scope', () => {
       return el;
     };
 
-    it('closes the top surface first: guide, research, diplomacy, victory, then the report', () => {
-      useGame.setState({ reportOpen: true, vpExpanded: true, diplomacyOpen: true, techOpen: true });
+    it('closes the top surface first: guide, research, victory, the report, then the panel beside the map', () => {
+      openPanel('Diplomacy');
+      useGame.setState({ reportOpen: true, vpExpanded: true, techOpen: true });
       useGuide.getState().show();
-      const els = [surface('report'), surface('victory', 'section'), surface('diplomacy'), surface('research', 'dialog'), surface('guide', 'dialog')];
-      const open = () => [useGuide.getState().open, useGame.getState().techOpen, useGame.getState().diplomacyOpen, useGame.getState().vpExpanded, useGame.getState().reportOpen];
+      const els = [surface('panel'), surface('report'), surface('victory', 'section'), surface('research', 'dialog'), surface('guide', 'dialog')];
+      const open = () => [useGuide.getState().open, useGame.getState().techOpen, useGame.getState().vpExpanded, useGame.getState().reportOpen, beside()];
       for (let i = 0; i < 5; i++) {
-        expect(press(map, i % 2 ? 'Escape' : 'Enter').defaultPrevented).toBe(true);
+        // The panel leaves Return to the decision that waits: Escape closes it.
+        expect(press(map, i % 2 || i === 4 ? 'Escape' : 'Enter').defaultPrevented).toBe(true);
         expect(open().filter(Boolean)).toHaveLength(4 - i);
         els.pop()!.remove();
       }
@@ -225,8 +230,8 @@ describe('GameScreen keyboard scope', () => {
     });
 
     it('Return keeps its native meaning in text entry and on a control reached with Tab', () => {
-      useGame.setState({ diplomacyOpen: true });
-      const panel = surface('diplomacy');
+      useGame.setState({ vpExpanded: true });
+      const panel = surface('victory');
       panel.innerHTML = '<input><button>Accept</button>';
       const input = panel.querySelector('input')!, button = panel.querySelector('button')!;
       input.focus();
@@ -234,11 +239,11 @@ describe('GameScreen keyboard scope', () => {
       press(input, 'Tab');
       button.focus();
       expect(press(button, 'Enter').defaultPrevented).toBe(false);
-      expect(useGame.getState().diplomacyOpen).toBe(true);
+      expect(useGame.getState().vpExpanded).toBe(true);
       // A button the pointer clicked last does not own Return: it closes the panel.
       notePointerDown();
       expect(press(button, 'Enter').defaultPrevented).toBe(true);
-      expect(useGame.getState().diplomacyOpen).toBe(false);
+      expect(useGame.getState().vpExpanded).toBe(false);
     });
 
     it('Escape waits for a playing celebration; modified Return is not a dismissal', () => {
@@ -452,10 +457,9 @@ it('W stays available for panning, F sleeps and H heals without moving the camer
 describe('Unified Escape dismissal order across active, observer, and spectator modes', () => {
   const report = { turn: 2, lines: [[]], events: [[]], hash: 'h2' } as never;
 
-  it('peels bubble-phase overlays in canonical order (cities -> diplomacy -> victory -> report -> tool -> selection)', () => {
+  it('peels bubble-phase overlays in canonical order (victory -> report -> panel -> tool -> selection)', () => {
+    openPanel('Cities');
     useGame.setState({
-      citiesOpen: true,
-      diplomacyOpen: true,
       vpExpanded: true,
       reportOpen: true,
       report,
@@ -464,16 +468,15 @@ describe('Unified Escape dismissal order across active, observer, and spectator 
     });
 
     press(map, 'Escape');
-    expect(useGame.getState()).toMatchObject({ citiesOpen: false, diplomacyOpen: true, vpExpanded: true, reportOpen: true, mode: 'ranged' });
-
-    press(map, 'Escape');
-    expect(useGame.getState()).toMatchObject({ diplomacyOpen: false, vpExpanded: true, reportOpen: true, mode: 'ranged' });
-
-    press(map, 'Escape');
     expect(useGame.getState()).toMatchObject({ vpExpanded: false, reportOpen: true, mode: 'ranged' });
 
     press(map, 'Escape');
     expect(useGame.getState()).toMatchObject({ reportOpen: false, mode: 'ranged' });
+    expect(beside()).toBe(true);
+
+    press(map, 'Escape');
+    expect(beside()).toBe(false);
+    expect(useGame.getState().mode).toBe('ranged');
     expect(select).not.toHaveBeenCalled();
 
     press(map, 'Escape');
@@ -484,11 +487,10 @@ describe('Unified Escape dismissal order across active, observer, and spectator 
     expect(select).toHaveBeenCalledWith(null);
   });
 
-  it('observer Escape restores cleanHud first, then closes diplomacyOpen and other overlays in canonical order', () => {
+  it('observer Escape restores cleanHud first, then closes the overlays in canonical order', () => {
+    openPanel('Cities');
     useGame.setState({
       observer: { active: true, playing: false, speed: 1, perspective: 'god', history: [], cursor: 0, cleanHud: true },
-      citiesOpen: true,
-      diplomacyOpen: true,
       vpExpanded: true,
       reportOpen: true,
       report,
@@ -498,20 +500,17 @@ describe('Unified Escape dismissal order across active, observer, and spectator 
     // Clean HUD restores chrome first without dismissing overlays underneath.
     press(map, 'Escape');
     expect(useGame.getState().observer.cleanHud).toBe(false);
-    expect(useGame.getState()).toMatchObject({ citiesOpen: true, diplomacyOpen: true, vpExpanded: true, reportOpen: true });
+    expect(useGame.getState()).toMatchObject({ vpExpanded: true, reportOpen: true });
 
-    // Canonical overlay order: cities -> diplomacy -> victory -> report -> selection.
-    press(map, 'Escape');
-    expect(useGame.getState()).toMatchObject({ citiesOpen: false, diplomacyOpen: true, vpExpanded: true, reportOpen: true });
-
-    press(map, 'Escape');
-    expect(useGame.getState()).toMatchObject({ diplomacyOpen: false, vpExpanded: true, reportOpen: true });
-
+    // Canonical overlay order: victory -> report -> panel -> selection.
     press(map, 'Escape');
     expect(useGame.getState()).toMatchObject({ vpExpanded: false, reportOpen: true });
 
     press(map, 'Escape');
-    expect(useGame.getState().reportOpen).toBe(false);
+    expect([useGame.getState().reportOpen, beside()]).toEqual([false, true]);
+
+    press(map, 'Escape');
+    expect(beside()).toBe(false);
     expect(select).not.toHaveBeenCalled();
 
     press(map, 'Escape');
@@ -519,12 +518,11 @@ describe('Unified Escape dismissal order across active, observer, and spectator 
   });
 
   it('eliminated spectator Escape follows the exact same canonical overlay order before clearing selection', () => {
+    openPanel('Cities');
     const view = useGame.getState().views![0];
     const deadView = { ...view, players: view.players.map((p) => (p.id === view.me ? { ...p, alive: false } : p)) };
     useGame.setState({
       views: [deadView],
-      citiesOpen: true,
-      diplomacyOpen: true,
       vpExpanded: true,
       reportOpen: true,
       report,
@@ -532,16 +530,13 @@ describe('Unified Escape dismissal order across active, observer, and spectator 
     });
 
     press(map, 'Escape');
-    expect(useGame.getState()).toMatchObject({ citiesOpen: false, diplomacyOpen: true, vpExpanded: true, reportOpen: true });
-
-    press(map, 'Escape');
-    expect(useGame.getState()).toMatchObject({ diplomacyOpen: false, vpExpanded: true, reportOpen: true });
-
-    press(map, 'Escape');
     expect(useGame.getState()).toMatchObject({ vpExpanded: false, reportOpen: true });
 
     press(map, 'Escape');
-    expect(useGame.getState().reportOpen).toBe(false);
+    expect([useGame.getState().reportOpen, beside()]).toEqual([false, true]);
+
+    press(map, 'Escape');
+    expect(beside()).toBe(false);
     expect(select).not.toHaveBeenCalled();
 
     press(map, 'Escape');

@@ -1,6 +1,6 @@
 // What the Trade and Diplomacy sections of the Empire view say (issue 4798): the trades of this turn apart from the offers that
 // wait, what runs between you and each empire, and the next step with it. Prices, stock and forecasts come from the same
-// functions as the World market and Diplomacy windows.
+// functions as the negotiating table.
 import { bordersOpen, dealsOn, freeGold, openGoldOffers, ROAD_REQUIRED, sentOfferGold } from '../deals';
 import { incomingOffers, isOffer, offerLabel, otherTeam, relationWith, treatyLabel } from '../diplomacy';
 import { imposes, offerAccepted, offersGoods } from '../empireOverview';

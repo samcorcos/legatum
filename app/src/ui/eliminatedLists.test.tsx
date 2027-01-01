@@ -7,7 +7,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { FixtureClient } from '../test/fixtureEngine';
 import { useGame } from '../store';
 import { useMissionsUi } from '../missions/state';
-import { DiplomacyPanel } from './DiplomacyPanel';
+import { DiplomacySection } from '../test/sections';
 import { VpTrack } from './VpTrack';
 import { ObjectiveSheet } from './ObjectiveSheet';
 import { alarmsForTurn } from '../celebrate/alarms';
@@ -24,7 +24,7 @@ beforeEach(() => {
   useGame.setState(useGame.getInitialState(), true);
   const client = new FixtureClient();
   client.load(JSON.stringify(eliminatedState()));
-  useGame.setState({ client, views: [client.view(0)], humans: [0], orders: [[]], errors: [[]], ready: [false], seat: 0, diplomacyOpen: true });
+  useGame.setState({ client, views: [client.view(0)], humans: [0], orders: [[]], errors: [[]], ready: [false], seat: 0 });
 });
 afterEach(() => { act(() => root.unmount()); container.remove(); vi.unstubAllGlobals(); });
 
@@ -74,10 +74,12 @@ it('the score ledger writes a people with "the" in its tooltips', () => {
 });
 
 it('diplomacy lists only living empires and still shows active betrayal records against an eliminated victim', () => {
-  act(() => root.render(<DiplomacyPanel />));
-  const list = container.querySelector('.empire-list')!;
-  expect(list.querySelectorAll('.empire-row')).toHaveLength(4);
-  expect([...list.querySelectorAll('.empire-pick-name')].map((el) => el.textContent)).not.toContain(dead);
+  act(() => root.render(<DiplomacySection />));
+  const list = [...container.querySelectorAll('[data-testid=met-empire]')];
+  expect(list).toHaveLength(4);
+  expect(list.map((el) => el.querySelector('b')!.textContent)).not.toContain(dead);
+  const betrayer = useGame.getState().views![0].diplomacy.betrayals!.find((b) => b.against === ELIMINATED.team)!.by;
+  act(() => useGame.setState({ diplomacyTeam: betrayer }));
   const betrayal = container.querySelector('.betrayal-line');
   expect(betrayal?.textContent?.trim()).toMatch(/^Betrayed .+ on turn 30\. Other AI empires remember until turn 50\.$/);
 });

@@ -524,9 +524,6 @@ function usePractice(gameKey: string | null) {
   const techOpen = useGame((s) => s.techOpen);
   const practise = useAdvisor((s) => s.practise);
   const markSeen = useAdvisor((s) => s.markSeen);
-  // The window, or the section that stands for it in the Empire view.
-  const inSection = useEmpirePanel((s) => s.shown && s.section === 'Cities'), citiesOpen = useGame((s) => s.citiesOpen) || inSection;
-  const diplomacyOpen = useGame((s) => s.diplomacyOpen);
   const diplomacyTakeover = useGame((s) => s.diplomacyTakeover);
   const section = useEmpirePanel((s) => (s.shown ? s.section : null)), comparing = useGame((s) => !!s.marketDraft) && section === 'Trade';
   const pings = useGame((s) => s.pings);
@@ -536,14 +533,14 @@ function usePractice(gameKey: string | null) {
   const turn = view?.turn;
   useEffect(() => {
     if (!view) return;
-    if (citiesOpen) markSeen('cities', view.turn);
-    if (diplomacyOpen || diplomacyTakeover || section === 'Diplomacy') markSeen('diplomacy', view.turn);
+    if (section === 'Cities') markSeen('cities', view.turn);
+    if (diplomacyTakeover || section === 'Diplomacy') markSeen('diplomacy', view.turn);
     if (comparing) markSeen('quickTrade', view.turn);
     if (overlays.yields) markSeen('mapYields', view.turn);
     if (pings.some((ping) => ping.from === view.me && ping.turn === view.turn)) markSeen('teamPing', view.turn);
     // Heal on an aircraft is a client hold, not an order, so discoveriesUsed cannot see it.
     if (airHealing > 0 && !useAdvisor.getState().seen.includes('airHeal')) markSeen('airHeal', view.turn);
-  }, [citiesOpen, diplomacyOpen, diplomacyTakeover, section, comparing, overlays.yields, pings, view, markSeen, airHealing]);
+  }, [diplomacyTakeover, section, comparing, overlays.yields, pings, view, markSeen, airHealing]);
   // Turning or tilting the 3D map and putting it back is all its lesson teaches. A player who does it unasked needs no lesson.
   useEffect(() => {
     const asked = useAdvisor.getState().showing === 'tableView';
@@ -621,7 +618,7 @@ export function Advisor() {
   const pointing = useAsk((s) => !!s.ring);
   const gamePaused = useGame((s) => isPaused(s.net));
   // While pinning, a map click pins a tile, so a lesson that asks for one would mislead.
-  const paused = useGame((s) => s.pinMode || !!s.busy || !!s.endTurnConfirmation || (s.reportOpen && !(s.techOpen && hasHeldReportRequest(s))) || s.diplomacyOpen || !!s.ready[s.seat] ||
+  const paused = useGame((s) => s.pinMode || !!s.busy || !!s.endTurnConfirmation || (s.reportOpen && !(s.techOpen && hasHeldReportRequest(s))) || !!s.ready[s.seat] ||
     (s.client?.kind === 'remote' && s.net?.conn !== 'open'));
   const [blockingOverlay, setBlockingOverlay] = useState(false);
   const [openChip, setOpenChip] = useState<string | null>(null);

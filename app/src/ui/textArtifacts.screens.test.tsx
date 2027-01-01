@@ -9,7 +9,7 @@ import { FixtureClient } from '../test/fixtureEngine';
 import { meetAll, spawnUnit } from '../test/fixtureEngine';
 import { fromOffset } from '../hex';
 import { useGame } from '../store';
-import { DiplomacyPanel } from './DiplomacyPanel';
+import { DiplomacySection } from '../test/sections';
 import { PeaceTalks } from '../negotiation/PeaceTalks';
 import { auditBlocks, auditCopy, htmlBlocks } from '../test/textArtifacts';
 import type { PlayerView } from '../types';
@@ -24,8 +24,8 @@ afterEach(() => { act(() => root.unmount()); container.remove(); vi.unstubAllGlo
 
 function show(view: PlayerView, extra: Partial<ReturnType<typeof useGame.getState>> = {}) {
   act(() => {
-    useGame.setState({ client, views: [view], humans: [0], orders: [[]], errors: [[]], ready: [false], seat: 0, diplomacyOpen: true, ...extra });
-    root.render(<><DiplomacyPanel /><PeaceTalks /></>);
+    useGame.setState({ client, views: [view], humans: [0], orders: [[]], errors: [[]], ready: [false], seat: 0, ...extra });
+    root.render(<><DiplomacySection /><PeaceTalks /></>);
   });
 }
 const audit = (label: string) => { const blocks = htmlBlocks(container.innerHTML); return [...auditBlocks(label, blocks), ...auditCopy(label, blocks)]; };
@@ -96,7 +96,7 @@ it('the diplomacy panel reads cleanly with offers pending, at war, and with an A
   d.next_treaty_id = 1; d.next_proposal_id = 7;
   const rel = (a: number, b: number) => d.relations.find((r) => r.a === a && r.b === b)!;
   d.calls = [{ id: 7, team: 0, ally: 1, target: 2, created_turn: client.view(0).turn, respond_by: client.view(0).turn + 1, alliance_version: rel(0, 1).version, war_version: rel(1, 2).version }];
-  show(client.view(0));
+  show(client.view(0), { diplomacyTeam: null });
   expect(container.textContent).toContain('calls you to war with');
   hits.push(...audit('diplomacy call to arms'));
 

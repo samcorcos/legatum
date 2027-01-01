@@ -80,8 +80,6 @@ afterEach(() => {
 const dirtyOverlayPatch = {
   reportOpen: true,
   techOpen: true,
-  citiesOpen: true,
-  diplomacyOpen: true,
   diplomacyTeam: 2,
   diplomacyTakeover: { mode: 'war' as const, team: 2 },
   vpExpanded: true,
@@ -243,8 +241,6 @@ describe('Centralized session & transient UI resets', () => {
     expect(useGame.getState()).toMatchObject({
       reportOpen: false,
       techOpen: false,
-      citiesOpen: false,
-      diplomacyOpen: false,
       diplomacyTeam: null,
       diplomacyTakeover: null,
       vpExpanded: false,
@@ -297,8 +293,6 @@ describe('Centralized session & transient UI resets', () => {
 
     expect(useGame.getState()).toMatchObject({
       techOpen: false,
-      citiesOpen: false,
-      diplomacyOpen: false,
       vpExpanded: false,
       goalDialog: null,
       freeTechsOpen: false,
@@ -315,16 +309,12 @@ describe('Centralized session & transient UI resets', () => {
     // Same-turn view update (no turn report, resetOrders=false) must preserve open overlays, selection, and armed tool.
     useGame.setState({
       techOpen: true,
-      citiesOpen: true,
-      diplomacyOpen: true,
       mode: 'ranged',
       selection: { kind: 'city', id: 1 },
     });
     sockets[0].push({ type: 'view', view: remoteView(1) });
     expect(useGame.getState()).toMatchObject({
       techOpen: true,
-      citiesOpen: true,
-      diplomacyOpen: true,
       mode: 'ranged',
       selection: { kind: 'city', id: 1 },
     });
@@ -334,8 +324,6 @@ describe('Centralized session & transient UI resets', () => {
     sockets[0].push({ type: 'view', view: remoteView(2) });
     expect(useGame.getState()).toMatchObject({
       techOpen: false,
-      citiesOpen: false,
-      diplomacyOpen: false,
       vpExpanded: false,
       goalDialog: null,
       freeTechsOpen: false,
@@ -358,8 +346,6 @@ describe('Centralized session & transient UI resets', () => {
       views: null,
       screen: 'title',
       techOpen: false,
-      citiesOpen: false,
-      diplomacyOpen: false,
       vpExpanded: false,
       goalDialog: null,
       freeTechsOpen: false,
@@ -451,8 +437,6 @@ describe('Centralized session & transient UI resets', () => {
       selection: null,
       reportOpen: false,
       techOpen: false,
-      citiesOpen: false,
-      diplomacyOpen: false,
       vpExpanded: false,
       goalDialog: null,
       freeTechsOpen: false,
@@ -471,8 +455,6 @@ describe('Centralized session & transient UI resets', () => {
       selection: null,
       reportOpen: false,
       techOpen: false,
-      citiesOpen: false,
-      diplomacyOpen: false,
       vpExpanded: false,
       goalDialog: null,
       freeTechsOpen: false,

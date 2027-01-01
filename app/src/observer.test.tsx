@@ -253,7 +253,6 @@ describe('AI-vs-AI Observer Mode', () => {
       observer: INACTIVE_OBSERVER,
       selection: null,
       techOpen: false,
-      citiesOpen: false,
       vpExpanded: false,
       report: null,
       reportHistory: [],

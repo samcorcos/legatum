@@ -351,7 +351,7 @@ export const RESOLUTION_RULE = 'Your choices take effect when the turn ends. The
 
 /**
  * G17: answering completes the decision. Queue the reply, confirm it over the map with Undo, then
- * open the next offer still awaiting a reply, or close the inbox so the map shows.
+ * open the next offer still awaiting a reply, if there is one.
  */
 export function respondToOffer(p: PeaceProposal, action: DiplomaticAction, forecastView: PlayerView, chain = true): void {
   const accepting = action.order.type === 'RespondToProposal' && action.order.accept;
@@ -364,12 +364,12 @@ export function respondToOffer(p: PeaceProposal, action: DiplomaticAction, forec
   if (done && chain) goToNextAnswer();
 }
 
-/** After an answer: open the next offer or call awaiting a reply, or close the inbox so the map shows. */
+/** After an answer: open the next offer or call awaiting a reply, if there is one. */
 export function goToNextAnswer() {
   const s = useGame.getState();
   const view = s.views?.[s.seat];
   const next = view && pendingDecisions(view, s.orders[s.seat] ?? [], s.errors[s.seat] ?? [], s).find((d) => d.kind === 'diplomacy');
-  s.set(next?.kind === 'diplomacy' ? { diplomacyTakeover: { mode: 'offer', id: next.id } } : { diplomacyOpen: false });
+  if (next?.kind === 'diplomacy') s.set({ diplomacyTakeover: { mode: 'offer', id: next.id } });
 }
 
 /** Your queued answer to a call to arms, as its line names it. */

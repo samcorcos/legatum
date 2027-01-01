@@ -16,7 +16,7 @@ import { visibleTimeout } from './visibleTimeout';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { exploredBounds, knownBounds } from './knownBounds';
 import { useIntroducing } from '../ui/empireIntro';
-import { empireSwitchOn, useEmpireOpen } from '../empireUnlock';
+import { useEmpireOpen } from '../empireUnlock';
 import { isReadOnlyObserver, useGame } from '../store';
 import type { Hex, PlayerView, UnitView } from '../types';
 import { hexEq, hexToPixel, tileIndex, within } from '../hex';
@@ -694,7 +694,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
           recordingGround.current = composite;
           tableBase.current = stance.current;
           table = tableAt(cam.current.zoom, board);
-          if (empireSwitchOn()) useEmpire.setState({ ready: true });
+          useEmpire.setState({ ready: true });
           setOneTier(empireZoomOn());
           turning = undefined;
           useStance.setState({ stance: stance.current });
@@ -1089,7 +1089,6 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   const empireIsOpen = useEmpireOpen();
   useEffect(() => {
     const c = cam.current, s = useGame.getState(), v = s.views?.[s.seat];
-    if (!empireSwitchOn()) return;
     setOneTier(empireIsOpen && !!c.table);
     dirty.current = true;
     // Loading an earlier turn has already taken the table away. `lifted` still knows where it stood.
@@ -2876,7 +2875,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
         onContextMenu={onContextMenu}
         onWheel={onWheel}
       />
-      {empireSwitchOn() && <canvas ref={empireRef} className="empire-layer" aria-hidden="true" />}
+      <canvas ref={empireRef} className="empire-layer" aria-hidden="true" />
       <canvas ref={flightRef} className="counter-flight-layer" data-overlay-slot="counter-flight" aria-hidden="true" />
       <CompassRose ref={compassRef} />
       {starting && (

@@ -118,7 +118,7 @@ export function occupationRangedRefusal(view: PlayerView, unit: UnitView): strin
   return `${name} is garrisoning ${occupiedCityName(view, unit)}: no shooting ${heldUntil(view, unit, withThe(ownerName(view, unit.occupation_lock)))}`;
 }
 
-/** Occupation lock: toast notice shown when clicking a non-selectable occupation-locked unit on the map or in the Army overview. */
+/** Occupation lock: toast notice shown when clicking a non-selectable occupation-locked unit on the map or in the Army section. */
 export function occupationSelectionNotice(view: PlayerView, unit: UnitView): string | null {
   if (unit.occupation_lock == null) return null;
   const name = itemName({ kind: 'Unit', unit: unit.kind }, view.players.find((p) => p.id === unit.owner)?.faction);

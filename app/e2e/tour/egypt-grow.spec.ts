@@ -60,7 +60,7 @@ for (const size of SIZES) test.describe(`egypt-grow ${size.name}`, () => {
   });
 });
 
-// A Royal Tomb order given this turn: the panel, the Cities overview and the map banner forecast growth with it.
+// A Royal Tomb order given this turn: the panel, the Cities section and the map banner forecast growth with it.
 for (const size of SIZES) test.describe(`egypt-grow tomb order ${size.name}`, () => {
   test.use({ viewport: { width: size.width, height: size.height } });
   test('e05-egypt-tomb-ordered', async ({ page }) => {
