@@ -44,6 +44,11 @@ These are the enduring principles behind how Legatum is won. They guide how goal
    - *Teaches:* time your bid for when you can survive the answer.
    - *Settles:* cut the mopping-up. Making a decided game longer never makes it closer.
 
+9. **Every era lasts about as long as the others.**
+   The target is about 30 turns: long enough to build or upgrade an army, attack, and be done with it within the era. The median technology of an era arrives around the time it did in real life.
+   - *Teaches:* plan a whole war for the era you are in.
+   - *Settles:* when eras run short or long, tune the cost of technologies. This is a nudge, not a rule the game enforces. A player can rush a technology by one era, not two.
+
 ## The retelling test
 
 *Would the winner tell this as the story of their empire, and would the losers agree they had a chance to stop it?*
