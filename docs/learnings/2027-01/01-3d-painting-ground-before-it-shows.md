@@ -9,11 +9,13 @@ Measured on High, 1440x900, Intel UHD 770, a late save, panning at 600 screen pi
   of date, still has the full 32.
 - **Look ahead by time, not by distance.** With a fixed distance, a view that only swayed by 48 units painted about 150 pages it never showed, where master
   painted 5. `PICTURES` bounds it: what the view covers in 24 pictures at its present pace.
-- **Neither part was enough alone.** Painting ahead saved 18%. The slow pictures that were left came from mountains, which need far more pages than flat land,
-  and from jumps.
+- **Neither part was enough alone.** Painting ahead saved 18% of the 95th percentile, and both together 35%. The slow pictures that were left after the first
+  came from mountains, which need far more pages than flat land, and from jumps.
 - **The places for pages are the limit, not how far ahead to look.** A view of mountains, or any view at twice the pixels, can want all 640 places, and then
   there is no room for what comes next. Looking twice as far ahead changed almost nothing. Each 64 more places cost about 22 MB.
 - **Try such a change outside the browser first.** `view.rs` and `pages.rs` need only `glam`. Compiled by themselves with the save's own mountains and hills, they
   gave master's page count to within 16% and showed in three seconds which limit would pass.
 - **The time between two calls from the page is not the time between two pictures.** The browser takes two pictures at once, so the page's own gaps alternate
   between 15 and 190 ms. Compare when the chip finishes each picture instead.
+- **Most of the long waits that are left are not painting.** In most gaps of more than 150 ms the chip did no work for the page for 110 to 200 ms. The server was
+  busy, so this is not explained yet.
