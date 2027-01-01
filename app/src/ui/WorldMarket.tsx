@@ -147,9 +147,12 @@ export function Trade({ view, row, orders, errors, readOnly, side: side0, amount
   const [editing, setEditing] = useState(amount0 !== undefined || other);
   const [side, setSide] = useState<Side>(side0 ?? placed ?? 'buy');
   const free = sellable(view, orders, errors, row);
-  // Until the player gives an amount: what the order has, or ten, or all there is to sell.
-  const [given, setAmount] = useState<string | null>(amount0 === undefined ? null : String(amount0));
-  const amountText = given ?? String(order && side === placed ? order.amount : side === 'sell' ? sellStart(free) : 10);
+  // Until the player gives an amount: what the order has, or ten, or all there is to sell. Chosen once, when the form opens or changes side: an offer takes from what is free, and must not change the amount it was made for.
+  const startAt = (s: Side) => String(order && s === placed ? order.amount : s === 'sell' ? sellStart(free) : 10);
+  const [amountText, setText] = useState(() => (amount0 === undefined ? startAt(side) : String(amount0)));
+  const [typed, setTyped] = useState(amount0 !== undefined);
+  const setAmount = (text: string) => { setText(text); setTyped(true); };
+  const turnTo = (s: Side) => { if (s !== side && !typed) setText(startAt(s)); setSide(s); };
   const edit = (change: (orders: Order[]) => Order[]) => useGame.getState().editOrders(change);
   const live = acceptedOrders(orders, errors);
   const shown = order && !editing ? order.amount : wholeNumber(amountText) ?? 0, shownSide = order && !editing ? placed! : side;
@@ -166,7 +169,7 @@ export function Trade({ view, row, orders, errors, readOnly, side: side0, amount
       {!readOnly && <div className="market-actions">
         <button type="button" className="btn" onClick={() => {
           setSide(placed!);
-          setAmount(String(order.amount));
+          setText(String(order.amount));
           setEditing(true);
         }}>Change</button>
         <button type="button" className="btn quiet" onClick={() => edit((os) => withoutHandOrder(os, kind))}>Cancel order</button>
@@ -199,7 +202,7 @@ export function Trade({ view, row, orders, errors, readOnly, side: side0, amount
   return <form className="market-form" data-testid="market-form" onSubmit={(e) => { e.preventDefault(); if (!better) send(); }}>
     <div className="trade-subtabs" role="group" aria-label="Buy or sell">
       {(['buy', 'sell'] as const).map((s) => <button type="button" key={s} className={`trade-subtab${side === s ? ' on' : ''}`} aria-pressed={side === s}
-        onClick={() => setSide(s)}>{s === 'buy' ? 'Buy' : 'Sell'}</button>)}
+        onClick={() => turnTo(s)}>{s === 'buy' ? 'Buy' : 'Sell'}</button>)}
     </div>
     <div className="market-field">
       <span className="market-label">Amount</span>
