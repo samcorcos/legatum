@@ -21,7 +21,7 @@ const RULES: [RegExp, (m: RegExpExecArray) => TechChip][] = [
   [/(\+\d+) moves/, (m) => ({ n: m[1]!, icon: 'mark-move' })],
   [/\bheal (\d+) more/, (m) => ({ n: `+${m[1]}`, icon: 'mark-heal' })],
   [/\bgives? (\d+) more a turn/, (m) => ({ n: `+${m[1]}`, icon: 'improvement-mine' })],
-  [/earn (\d+) more experience/, (m) => ({ n: `+${m[1]} XP` })],
+  [/earn (\d+) more experience/, (m) => ({ n: `+${m[1]}`, icon: 'ui-trend-up' })],
   [/within (\d+) tiles/, (m) => ({ n: `${m[1]} tiles` })],
   [/^Hangars hold (\d+) aircraft/, (m) => ({ n: m[1]!, icon: 'unit-fighter' })],
 ];

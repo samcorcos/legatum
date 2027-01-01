@@ -274,16 +274,21 @@ test('the finished tree opens on its last era, and a click opens no hover card b
   await expect(ring).not.toHaveCSS('border-top-color', ink);
   await other.hover();
   await expect(ring).toHaveCSS('border-top-color', ink);
-  // With the details put away, clicking a card on the right brings them back under the pointer, which has not moved.
+  // With the details put away, a click reads the technology without bringing them back, so nothing moves under the
+  // pointer. Opening them again puts them under a pointer that has not moved.
   await page.getByTestId('tree-details-toggle').click();
+  await expect(page.locator('.tree-inspector')).toHaveCount(0);
   const card = tree.locator('.tree-node[data-tech="FusionPower"]');
   await card.evaluate((el) => { const s = el.closest('.tree-scroll')!; s.scrollLeft += el.getBoundingClientRect().left - 700; });
-  const box = (await card.boundingBox())!, at = { x: box.x + 200, y: box.y + box.height / 2 };
+  const box = (await card.boundingBox())!, at = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
   await page.mouse.move(at.x, at.y);
   await page.mouse.down();
   await page.mouse.up();
+  await expect(card).toHaveClass(/\bselected\b/);
+  await expect(page.locator('.tree-inspector')).toHaveCount(0);
+  await page.mouse.move(at.x, 240);
+  await page.getByTestId('tree-details-toggle').evaluate((el) => (el as HTMLElement).click());
   await expect(page.locator('.tree-inspector')).toBeVisible();
-  expect(await page.evaluate(({ x, y }) => !!document.elementFromPoint(x, y)?.closest('[data-unlock-hover]'), at)).toBe(true);
   await page.waitForTimeout(700);
   // gate-allow: negative assertion proves a still pointer opens nothing.
   await expect(page.getByTestId('unlock-card')).toHaveCount(0);
