@@ -8,10 +8,10 @@ import { useMissionsUi } from '../missions/state';
 import { useGame } from '../store';
 import type { Event, PlayerView, UnitView } from '../types';
 import { buildCombatPlan } from '../map/combatFx';
-import { Advisor, AdvisorRing, advisorGameKey, derivePlacementMode, cardEdgePosition, garrisonCardCity, initialPlacement, onMapSurface, placementEqual, placementStyle, stepInstruction, targetElement, tileCardBlocker, tileCardTops } from './Advisor';
+import { Advisor, AdvisorRing, advisorGameKey, derivePlacementMode, cardEdgePosition, initialPlacement, onMapSurface, placementEqual, placementStyle, stepInstruction, targetElement, tileCardBlocker, tileCardTops } from './Advisor';
 import { cardCovers } from './advisorStage';
 import { AdvisorTail } from './AdvisorFigure';
-import { EMPTY_TURN_SCOPE, itemsForTurn, readAdvisorPreferences, useAdvisor } from './advisorModel';
+import { advisorSuggestion, EMPTY_TURN_SCOPE, itemsForTurn, readAdvisorPreferences, useAdvisor } from './advisorModel';
 import { neighbors } from '../hex';
 import { setTouchInfo } from '../map/mapTouch';
 import { setOverlay } from '../map/overlays';
@@ -96,16 +96,20 @@ it('stands beside an open panel when both map edges are taken', () => {
   expect(cardEdgePosition([...panels, new DOMRect(400, 76, 700, 200)], 340, 204, 1440, 76, panels)).toBeNull();
 });
 
-it('protects a held city while the garrison card points at Diplomacy', () => {
+it('protects the city the lesson names when another garrison already has Peace queued', () => {
   const city = view.cities.find((c) => c.owner === view.me)!;
   const unit = view.units.find((u) => u.owner === view.me)!;
-  city.occupation_lock = view.players.find((p) => p.team !== view.team)!.id;
+  const rival = view.players.find((p) => p.team !== view.team)!;
+  const second = { ...rival, id: 92, team: 93 };
+  const held = { ...city, id: 94, name: 'Alesia', pos: neighbors(city.pos)[0], occupation_lock: second.id };
   unit.pos = city.pos;
-  unit.occupation_lock = city.occupation_lock;
-  expect(garrisonCardCity('garrisonLock', view)).toBe(city);
-  expect(garrisonCardCity('other', view)).toBeNull();
-  unit.occupation_lock = null;
-  expect(garrisonCardCity('garrisonLock', view)).toBeNull();
+  unit.occupation_lock = rival.id;
+  view.players.push(second);
+  view.cities.push(held);
+  view.units.push({ ...unit, id: 95, pos: held.pos, occupation_lock: second.id });
+  const lesson = advisorSuggestion({ view, orders: [{ type: 'ProposeSettlement', to: rival.team, cities: [city.id], impose: true }],
+    humans: 1, selection: null, touch: false, plan: [] }, ['welcome', 'report', 'howToWin'], []);
+  expect(lesson).toMatchObject({ id: 'garrisonLock', title: expect.stringContaining(held.name), garrisonAt: held.pos });
 });
 
 it.each([false, true])('rings the card itself: plain click replaces research, Shift+click queues next (touch: %s)', (touch) => {

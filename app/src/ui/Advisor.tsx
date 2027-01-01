@@ -356,12 +356,6 @@ export function placementStyle(placement: AdvisorPlacement, viewportHeight: numb
   }
 }
 
-export function garrisonCardCity(suggestionId: string, view: PlayerView | undefined) {
-  if (suggestionId !== 'garrisonLock' || !view) return null;
-  const unit = view.units.find((u) => u.owner === view.me && u.occupation_lock != null);
-  return unit ? view.cities.find((c) => c.pos.q === unit.pos.q && c.pos.r === unit.pos.r) ?? null : null;
-}
-
 // The ring checks the centre. A promotion can pass that check while its effect is below the fold.
 // Reveal the whole control once, after the dock and its scroll hint have taken their space.
 function revealDockControl(el: HTMLElement, area: HTMLElement): boolean {
@@ -796,8 +790,7 @@ export function Advisor() {
         const inspectedAt = inspected && tileOnScreen(inspected);
         const inspectedTile = inspectedAt ? new DOMRect(inspectedAt.x - inspectedAt.radius, inspectedAt.y - inspectedAt.radius, 2 * inspectedAt.radius, 2 * inspectedAt.radius) : null;
         // The garrison lesson points at Diplomacy, but its held city must remain visible too.
-        const heldCity = garrisonCardCity(suggestion.id, view);
-        const heldAt = heldCity && tileOnScreen(heldCity.pos);
+        const heldAt = suggestion.garrisonAt && tileOnScreen(suggestion.garrisonAt);
         const heldTile = heldAt ? tileCardBlocker(heldAt.x, heldAt.y, heldAt.radius) : null;
         // Also keep clear of the map tools and the player's own cities with their banners (drawn above the tile).
         const tools = document.querySelector('.map-lenses')?.getBoundingClientRect() ?? null;
