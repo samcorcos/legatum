@@ -2681,8 +2681,8 @@ impl Board {
             geom::HEX_W * w as f32 + 8.,
             geom::ROW_H * h as f32 - 10.,
         ];
-        let (sees, sun) = (view.sees(), light::Sun::over(&view, bounds));
-        let list = self.wanted_pages(&view, density, bounds, &sees);
+        let sun = light::Sun::over(&view, bounds);
+        let list = self.wanted_pages(&view, density, bounds, pages::EACH);
         let all = self.pages.moved().then(|| self.pages.places());
         if !list.is_empty() || all.is_some() {
             let uniform = self.view_uniform(&view, &sun, density, seconds);
@@ -2767,7 +2767,7 @@ impl Board {
         q.write_buffer(&self.light.uniform, 0, bytemuck::bytes_of(&uniform));
         self.warm_close(d, q);
         let mut encoder = d.create_command_encoder(&Default::default());
-        let list = self.wanted_pages(&view, density, bounds, &sees);
+        let list = self.wanted_pages(&view, density, bounds, pages::shown(density));
         let all = self.pages.moved().then(|| self.pages.places());
         self.ground
             .paint(d, q, &mut encoder, &self.light.blind, &list, all);
@@ -2862,17 +2862,18 @@ impl Board {
         view: &View,
         density: f32,
         bounds: land::Rect,
-        sees: &impl Fn([f32; 3], f32) -> bool,
+        most: usize,
     ) -> Vec<(pages::Key, u32)> {
         let Some(sight) = &self.land.sight else {
             return vec![];
         };
         let [w, h] = sight.size;
         // A slope that faces the eye shows its paint larger than flat ground does.
-        let steep = self
-            .steep
-            .iter()
-            .filter_map(|&(at, more)| sees([at[0], at[1], 10.], 45.).then_some((at, more)));
+        let steep = |view: &View| {
+            let sees = view.sees();
+            let seen = |&&(at, _): &&pages::Slope| sees([at[0], at[1], 10.], 45.);
+            self.steep.iter().filter(seen).copied().collect()
+        };
         let bare = |[x0, y0, x1, y1]: land::Rect| {
             let row = |y: f32| (y / geom::ROW_H) as i32;
             let col = |x: f32| (x / geom::HEX_W) as i32;
@@ -2885,7 +2886,7 @@ impl Board {
             });
             !hexes.any(|(r, c)| near(r, c) && sight.tile((r * w + c) as u32).is_some())
         };
-        self.pages.next(view, density, bounds, steep, bare)
+        self.pages.next(view, density, bounds, steep, bare, most)
     }
 
     /// The hexes in sight, each as fine as its land and its size on the screen ask for, and their sides that face the unknown.
@@ -5885,7 +5886,8 @@ mod tests {
                     let mut keys = BTreeSet::new();
                     loop {
                         let bounds = [-60., -60., 620., 500.];
-                        let next = pages.next(&view, 1., bounds, std::iter::empty(), |_| false);
+                        let next =
+                            pages.next(&view, 1., bounds, |_| vec![], |_| false, pages::EACH);
                         keys.extend(next.iter().map(|n| n.0));
                         if next.is_empty() {
                             return keys;

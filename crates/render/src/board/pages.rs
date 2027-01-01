@@ -2,7 +2,7 @@
 //! until something on it changes or its place is needed. This module only decides. `ground` paints.
 use super::land::{MARGIN, Rect};
 use crate::view::View;
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 
 /// Texels along a page's side, with a rim all round that holds its neighbours' paint, so that filtering never sees an edge.
 pub const PAGE: u32 = 256;
@@ -16,8 +16,21 @@ pub const LEAD: f32 = MARGIN + 16.;
 /// A page's place is one of these across, down and deep.
 pub const GRID: [u32; 3] = [8, 8, 10];
 const PLACES: usize = (GRID[0] * GRID[1] * GRID[2]) as usize;
-/// Pages painted in one frame.
+/// Pages painted in one go, which is also how many the sheet they are painted on holds.
 pub const EACH: usize = 32;
+
+/// Pages painted in one picture while the map is shown, at this many screen pixels to a CSS pixel. A page takes an integrated
+/// chip about 3 ms, so a full sheet holds a picture up for a tenth of a second. A sharper screen needs more pages for the same
+/// ground, and with fewer it would stay soft for longer. Ground with no paint at all does not wait.
+pub fn shown(density: f32) -> usize {
+    ((14. * density) as usize).clamp(14, EACH)
+}
+
+/// How far ahead of a moving view its ground is painted: what it covers in this many pictures, at most so many CSS pixels at the
+/// aim, in so many steps.
+const PICTURES: f32 = 24.;
+const LEAD_PIXELS: f32 = 480.;
+const STEPS: usize = 8;
 
 /// Fineness, column and row.
 pub type Key = (usize, i32, i32);
@@ -48,10 +61,65 @@ pub struct Pages {
     /// Whether a page lies wholly on land the seat does not know.
     bare: BTreeMap<Key, bool>,
     now: u64,
-    /// The last frame painted something, so the next may have more.
+    /// The last frame painted something in sight, so the next may have more.
     busy: bool,
     /// The shader has yet to be told where the pages lie.
     moved: bool,
+    ahead: Ahead,
+}
+
+/// What a moving view will show next. Painted only once it is in sight, new ground comes in batches that hold a picture up for
+/// as long as four others take.
+#[derive(Default)]
+struct Ahead {
+    /// Map units the aim moved in the last picture, smoothed, across and down.
+    pace: [f32; 2],
+    /// How far the aim has come, and at how far each set of pages will be in sight.
+    gone: f32,
+    sets: VecDeque<(f32, Vec<Key>)>,
+}
+
+impl Ahead {
+    /// The view has moved. Gives back the views to look at ahead, and when each will be reached.
+    fn follow(&mut self, old: &View, new: &View) -> Vec<(f32, View)> {
+        let step = [0, 1].map(|i| new.aim[i] - old.aim[i]);
+        let (long, pace) = (step[0].hypot(step[1]), self.pace[0].hypot(self.pace[1]));
+        let lead = LEAD_PIXELS / new.zoom;
+        let same = View {
+            aim: new.aim,
+            ..*old
+        } == *new;
+        // A view that turns, zooms or jumps shows what nobody can tell beforehand.
+        if !same || long == 0. || long > lead {
+            *self = Self::default();
+            return vec![];
+        }
+        // Less than 45 degrees off still counts as straight on.
+        let along = (step[0] * self.pace[0] + step[1] * self.pace[1]) / (long * pace);
+        if pace == 0. || along < std::f32::consts::FRAC_1_SQRT_2 {
+            *self = Self {
+                pace: step,
+                ..Self::default()
+            };
+        }
+        self.pace = [0, 1].map(|i| self.pace[i] + (step[i] - self.pace[i]) / 4.);
+        self.gone += long;
+        while self.sets.front().is_some_and(|s| s.0 <= self.gone) {
+            self.sets.pop_front();
+        }
+        // A slow view has the time to paint its ground later, and may turn back before it gets there.
+        let reach = lead.min(PICTURES * self.pace[0].hypot(self.pace[1]));
+        let each = reach / STEPS as f32;
+        let mut last = self.sets.back().map_or(self.gone, |s| s.0);
+        let mut views = vec![];
+        while last + each <= self.gone + reach && views.len() < 3 {
+            last += each;
+            let far = (last - self.gone) / long;
+            let aim = [0, 1].map(|i| new.aim[i] + step[i] * far);
+            views.push((last, View { aim, ..*new }));
+        }
+        views
+    }
 }
 
 impl Pages {
@@ -63,6 +131,7 @@ impl Pages {
     /// This part of the map looks different now.
     pub fn change(&mut self, [x0, y0, x1, y1]: Rect) {
         self.asked = None;
+        self.ahead = Ahead::default();
         let touches = |k: &Key| {
             let ([x, y], side) = (corner(*k), side(k.0));
             let rim = RIM as f32 * side / INNER as f32;
@@ -74,24 +143,43 @@ impl Pages {
 
     /// The pages to paint for this view, and the place of each: coarse ones first, so there is always some paint. Paint that
     /// is out of date and not among them goes, or it would show land as it was. `density` is device pixels to a CSS pixel,
-    /// `bounds` the land's own rectangle, `slopes` the steep hexes in sight.
+    /// `bounds` the land's own rectangle, `slopes` the steep hexes a view has in sight. While the view moves steadily, pages it
+    /// will come to are among them.
     pub fn next(
         &mut self,
         view: &View,
         density: f32,
         bounds: Rect,
-        slopes: impl Iterator<Item = Slope>,
+        slopes: impl Fn(&View) -> Vec<Slope>,
         bare: impl Fn(Rect) -> bool,
+        most: usize,
     ) -> Vec<(Key, u32)> {
-        if self.asked != Some((*view, density)) {
-            self.want = wanted(view, density, bounds, slopes);
+        let moving = self.asked != Some((*view, density));
+        if moving {
             let known = &mut self.bare;
-            self.want.retain(|&k| {
-                !*known.entry(k).or_insert_with(|| {
-                    let ([x, y], side) = (corner(k), side(k.0));
-                    bare([x, y, x + side, y + side])
-                })
-            });
+            let mut seen_from = |view: &View| {
+                let mut want = wanted(view, density, bounds, slopes(view).into_iter());
+                want.retain(|&k| {
+                    !*known.entry(k).or_insert_with(|| {
+                        let ([x, y], side) = (corner(k), side(k.0));
+                        bare([x, y, x + side, y + side])
+                    })
+                });
+                want
+            };
+            self.want = seen_from(view);
+            match self.asked {
+                // What is in sight may take every place there is.
+                Some((old, sharp)) if sharp == density && self.want.len() < PLACES => {
+                    for (at, next) in self.ahead.follow(&old, view) {
+                        let mut set = seen_from(&next);
+                        // Coarse ones first here too.
+                        set.reverse();
+                        self.ahead.sets.push_back((at, set));
+                    }
+                }
+                _ => self.ahead = Ahead::default(),
+            }
             if self.want.len() > PLACES {
                 // Only as many as there is room for, or a fine page keeps a coarse one out and its ground stays bare. The
                 // finest farthest from the middle go: a coarser page shows there instead.
@@ -108,14 +196,43 @@ impl Pages {
         }
         self.now += 1;
         let now = self.now;
-        let mut list = Vec::new();
-        for k in self.want.iter().rev() {
-            let held = self.have.get_mut(k).map(|page| page.1 = now).is_some();
-            if !held || self.stale.contains(k) {
-                list.push(*k);
+        let mut list: Vec<Key> = Vec::new();
+        for &k in self.want.iter().rev() {
+            let held = self.have.get_mut(&k).map(|page| page.1 = now).is_some();
+            if held && !self.stale.contains(&k) {
+                continue;
+            }
+            // The coarsest come first and are never held back, so no ground is bare. Nor is a page that is out of date, or ground
+            // that stood there sharp would go soft for longer when it changes.
+            let full = k.0 + 1 == LEVELS || held;
+            if list.len() < if full { EACH } else { most } {
+                list.push(k);
             }
         }
-        list.truncate(EACH);
+        self.busy = !list.is_empty();
+        if moving {
+            // As far ahead as there is room for beside what is in sight, and so many a picture that each is ready in time.
+            let (pace, mut due, mut soon) = (self.ahead.pace, vec![], 0);
+            let pace = pace[0].hypot(pace[1]).max(1e-3);
+            let mut all: BTreeSet<Key> = self.want.iter().copied().collect();
+            let sets = self.ahead.sets.iter();
+            for (at, k) in sets.flat_map(|(at, set)| set.iter().map(move |k| (at, k))) {
+                if all.len() == PLACES {
+                    break;
+                }
+                if !all.insert(*k) {
+                    continue;
+                }
+                let held = self.have.get_mut(k).map(|page| page.1 = now).is_some();
+                if !held || self.stale.contains(k) {
+                    due.push(*k);
+                    let pictures = ((at - self.ahead.gone) / pace).floor().max(1.);
+                    soon = soon.max((due.len() as f32 / pictures).ceil() as usize);
+                }
+            }
+            due.truncate(soon.min(most).saturating_sub(list.len()));
+            list.extend(due);
+        }
         for k in std::mem::take(&mut self.stale) {
             if !list.contains(&k)
                 && let Some((place, _)) = self.have.remove(&k)
@@ -151,12 +268,11 @@ impl Pages {
             self.have.insert(k, (place, now));
             out.push((k, place));
         }
-        self.busy = !out.is_empty();
-        self.moved |= self.busy;
+        self.moved |= !out.is_empty();
         out
     }
 
-    /// Whether another frame may have pages to paint, seen from where the last one was. It ends though more is in
+    /// Whether another frame may have pages in sight to paint, seen from where the last one was. It ends though more is in
     /// sight than there is room for.
     pub fn waiting(&self) -> bool {
         self.busy
@@ -250,7 +366,7 @@ mod tests {
 
     fn settle(pages: &mut Pages, v: &View) -> usize {
         for frame in 0..200 {
-            let list = pages.next(v, 2., BOUNDS, std::iter::empty(), |_| false);
+            let list = pages.next(v, 2., BOUNDS, |_| vec![], |_| false, EACH);
             if list.is_empty() {
                 return frame;
             }
@@ -265,7 +381,7 @@ mod tests {
         assert!(settle(&mut pages, &v) > 1);
         assert!(
             pages
-                .next(&v, 2., BOUNDS, std::iter::empty(), |_| false)
+                .next(&v, 2., BOUNDS, |_| vec![], |_| false, EACH)
                 .is_empty()
         );
     }
@@ -292,7 +408,7 @@ mod tests {
         for lean in [90., 70., 50., 35.] {
             let v = view(1500., 0.62, lean);
             assert!(wanted(&v, 2., BOUNDS, hills()).len() > PLACES);
-            let mut next = || pages.next(&v, 2., BOUNDS, hills(), |_| false);
+            let mut next = || pages.next(&v, 2., BOUNDS, |_| hills().collect(), |_| false, EACH);
             assert!((0..200).any(|_| next().is_empty()), "never done");
             assert!(next().is_empty());
             let held = |&(l, x, y): &Key| {
@@ -312,12 +428,12 @@ mod tests {
         settle(&mut pages, &v);
         let before: BTreeMap<_, _> = pages.places().collect();
         pages.change([900., 700., 960., 760.]);
-        let list = pages.next(&v, 2., BOUNDS, std::iter::empty(), |_| false);
+        let list = pages.next(&v, 2., BOUNDS, |_| vec![], |_| false, EACH);
         assert!((4..40).contains(&list.len()), "{}", list.len());
         assert!(list.iter().all(|(k, place)| before[k] == *place));
         assert!(
             pages
-                .next(&v, 2., BOUNDS, std::iter::empty(), |_| false)
+                .next(&v, 2., BOUNDS, |_| vec![], |_| false, EACH)
                 .is_empty()
         );
         assert!(!pages.waiting());
@@ -332,7 +448,7 @@ mod tests {
             pages.change(BOUNDS);
             let mut fresh = BTreeSet::new();
             loop {
-                let list = pages.next(&v, 2., BOUNDS, std::iter::empty(), |_| false);
+                let list = pages.next(&v, 2., BOUNDS, |_| vec![], |_| false, EACH);
                 fresh.extend(list.iter().map(|p| p.0));
                 assert!(pages.places().all(|(k, _)| fresh.contains(&k)));
                 // Until its own paint comes, all the ground in sight has a coarser one.
@@ -370,14 +486,140 @@ mod tests {
         );
     }
 
+    /// The pages in sight that each picture of a steady pan over land with some hills paints, and all it paints.
+    fn pan(step: f32, pictures: usize) -> Vec<(usize, usize)> {
+        let hills = |v: &View| {
+            let sees = v.sees();
+            let all = (0..1200).filter(|n| n * 7 % 15 == 0);
+            let all = all.map(|n| ([(n % 50 * 62) as f32, (n / 50 * 54) as f32], 0.8));
+            all.filter(|h: &Slope| sees([h.0[0], h.0[1], 10.], 45.))
+                .collect::<Vec<_>>()
+        };
+        let mut pages = Pages::default();
+        let at = |n: usize| view(700. + step * n as f32, 1.25, 50.);
+        let mut one = |n: usize| pages.next(&at(n), 1., BOUNDS, hills, |_| false, shown(1.));
+        while !one(0).is_empty() {}
+        let painted = (1..=pictures).map(|n| {
+            let list = one(n);
+            let now = wanted(&at(n), 1., BOUNDS, hills(&at(n)).into_iter());
+            let seen = list.iter().filter(|p| now.binary_search(&p.0).is_ok());
+            (seen.count(), list.len())
+        });
+        painted.collect()
+    }
+
+    #[test]
+    fn a_steady_pan_paints_its_ground_before_it_is_in_sight_and_a_little_at_a_time() {
+        for step in [6., 14., 24.] {
+            let painted = pan(step, 80);
+            // Nothing tells the first pictures where the view is going.
+            let (early, rest) = painted.split_at(8);
+            let late: usize = rest.iter().map(|p| p.0).sum();
+            let most = rest.iter().map(|p| p.1).max().unwrap();
+            let all: usize = rest.iter().map(|p| p.1).sum();
+            assert!(
+                late * 5 <= all,
+                "{step}: {late} of {all} late, {early:?} {rest:?}"
+            );
+            assert!(most <= shown(1.), "{step}: {most} at once");
+        }
+    }
+
+    #[test]
+    fn a_jump_leaves_no_ground_bare_and_paints_the_rest_a_little_at_a_time() {
+        let mut pages = Pages::default();
+        while !pages
+            .next(
+                &view(400., 1.25, 50.),
+                1.,
+                BOUNDS,
+                |_| vec![],
+                |_| false,
+                shown(1.),
+            )
+            .is_empty()
+        {}
+        let v = view(2400., 1.25, 50.);
+        let hills = |_: &View| {
+            (0..60)
+                .map(|n| {
+                    (
+                        [2000. + (n % 10 * 62) as f32, 500. + (n / 10 * 54) as f32],
+                        2.2,
+                    )
+                })
+                .collect()
+        };
+        let mut painted = vec![];
+        loop {
+            let list = pages.next(&v, 1., BOUNDS, hills, |_| false, shown(1.));
+            if list.is_empty() {
+                break;
+            }
+            painted.push(list.len());
+            for &(l, x, y) in &pages.want {
+                let over = (l..LEVELS)
+                    .any(|up| pages.have.contains_key(&(up, x >> (up - l), y >> (up - l))));
+                assert!(over, "bare ground at {:?}", (l, x, y));
+            }
+        }
+        assert!(
+            painted.len() > 3 && painted[1..].iter().all(|&n| n <= shown(1.)),
+            "{painted:?}"
+        );
+    }
+
+    #[test]
+    fn a_view_that_sways_paints_little_beyond_what_it_shows() {
+        let at = |n: usize| {
+            let (sin, cos) = (n as f32 / 40.).sin_cos();
+            View {
+                aim: [1200. + 48. * sin, 700. + 24. * cos],
+                ..view(0., 1.25, 50.)
+            }
+        };
+        let mut pages = Pages::default();
+        let mut one = |n: usize| pages.next(&at(n), 1., BOUNDS, |_| vec![], |_| false, EACH);
+        while !one(0).is_empty() {}
+        let painted: BTreeSet<Key> = (1..500).flat_map(&mut one).map(|p| p.0).collect();
+        let shown = |n| wanted(&at(n), 1., BOUNDS, std::iter::empty());
+        let first: BTreeSet<Key> = shown(0).into_iter().collect();
+        let needed: BTreeSet<Key> = (1..500)
+            .flat_map(shown)
+            .filter(|k| !first.contains(k))
+            .collect();
+        let beyond = painted.difference(&needed).count();
+        assert!(
+            beyond * 2 <= needed.len(),
+            "{beyond} beyond the {} needed",
+            needed.len()
+        );
+    }
+
+    #[test]
+    fn a_view_that_stops_paints_no_more() {
+        let mut pages = Pages::default();
+        let at = |n: usize| view(700. + 14. * n as f32, 1.25, 50.);
+        let mut one = |n: usize| {
+            let list = pages.next(&at(n), 1., BOUNDS, |_| vec![], |_| false, EACH);
+            (list.len(), pages.waiting())
+        };
+        while one(0).1 {}
+        let ahead = (1..20).filter(|&n| matches!(one(n), (1.., false))).count();
+        assert!(
+            ahead > 0,
+            "pages ahead are painted without asking for another picture"
+        );
+        while one(19).1 {}
+        assert_eq!(one(19), (0, false));
+    }
+
     #[test]
     fn unknown_land_is_never_painted() {
         let mut pages = Pages::default();
         assert!(
             pages
-                .next(&view(900., 1., 50.), 2., BOUNDS, std::iter::empty(), |_| {
-                    true
-                })
+                .next(&view(900., 1., 50.), 2., BOUNDS, |_| vec![], |_| true, EACH)
                 .is_empty()
         );
     }
