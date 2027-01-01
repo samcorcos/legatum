@@ -4,7 +4,7 @@ import { WasmClient } from '../wasmClient';
 import { FACTIONS, FIRST_GROWTH, GROWTH_BASE, GROWTH_PER_POP, unitStatsFor } from '../data';
 import { hexAt, tileIndex } from '../hex';
 import { missionTree } from '../missions/catalog';
-import type { Faction, GameSetup, Hex, UnitKind, PlayerView, Order, TurnResult, OrderError, AttackMode, BattleForecast, CityAssaultForecast, AlongsideAttack, ProductionItem, CityYields, BuildingKind } from '../types';
+import type { Faction, GameSetup, Hex, UnitKind, PlayerView, Order, TurnResult, OrderError, AttackMode, BattleForecast, CityAssaultForecast, AlongsideAttack, AssaultMovement, ProductionItem, CityYields, BuildingKind } from '../types';
 import type { MCity, MPlayer, MState, MUnit } from './fixtureState';
 import { coreFixture } from './coreFixture';
 
@@ -321,7 +321,7 @@ export class FixtureClient extends WasmClient {
   override view(player: number): PlayerView { this.sync(); return { ...super.view(player) }; }
   override validate(player: number, orders: Order[]): OrderError[] { this.sync(); return super.validate(player, orders); }
   override forecast(player: number, unit: number, target: Hex, mode: AttackMode, pendingPromotions?: import('../types').PendingPromotion[], pendingWars?: number[]): BattleForecast | null { this.sync(); return super.forecast(player, unit, target, mode, pendingPromotions, pendingWars); }
-  override assault(player: number, unit: number, target: Hex, mode: AttackMode, alongside: AlongsideAttack[], pendingPromotions?: import('../types').PendingPromotion[], pendingWars?: number[]): CityAssaultForecast | null { this.sync(); return super.assault(player, unit, target, mode, alongside, pendingPromotions, pendingWars); }
+  override assault(player: number, unit: number, target: Hex, mode: AttackMode, alongside: AlongsideAttack[], pendingPromotions?: import('../types').PendingPromotion[], pendingWars?: number[], movement?: AssaultMovement): CityAssaultForecast | null { this.sync(); return super.assault(player, unit, target, mode, alongside, pendingPromotions, pendingWars, movement); }
   override combinedForecast(player: number, target: Hex, attacks: import('../types').CombinedAttackInput[], queueRevision?: number, departing?: number[], pendingPromotions?: import('../types').PendingPromotion[], pendingWars?: number[]): import('../types').CombinedUnitForecast | null { this.sync(); return super.combinedForecast(player, target, attacks, queueRevision, departing, pendingPromotions, pendingWars); }
   /** An AI seat given orders plays them this turn, as a human seat would, then is an AI again: its own plan would move a Settler to a better site. */
   override endTurn(orders: Record<number, Order[]>): TurnResult {

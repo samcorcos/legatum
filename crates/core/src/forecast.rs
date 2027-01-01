@@ -7,8 +7,9 @@ mod combined;
 mod parity_tests;
 
 pub use assault::{
-    AlongsideAttack, AssaultGarrison, AssaultShare, AssaultSupporter, CityAssaultForecast,
-    forecast_city_assault, forecast_city_assault_supported, visible_volley_kills,
+    AlongsideAttack, AssaultGarrison, AssaultMovement, AssaultRoute, AssaultShare,
+    AssaultSupporter, CityAssaultForecast, forecast_city_assault, forecast_city_assault_supported,
+    forecast_city_assault_with_movement, visible_volley_kills,
 };
 pub(crate) use cities::forecast_cities;
 pub use cities::{BankruptcyForecast, DisbandForecast, ProductionStall};
@@ -557,6 +558,7 @@ pub(crate) fn aircraft_strike_unit(
         max_moves: 1,
         goto: None,
         path: Vec::new(),
+        path_stop_on_block: false,
         automation: None,
         standing_order: None,
         needs_orders: false,
@@ -716,7 +718,7 @@ pub fn forecast_attack_mode(
     if view.cities.iter().any(|c| {
         c.pos == target
             && (c.occupation_lock.is_some() || c.freed_for.is_some() || forecast.garrison.is_some())
-    }) && let Some(a) = assault::project(view, attacker, target, &forecast, &[], &[])
+    }) && let Some(a) = assault::project(view, attacker, target, &forecast, &[], &[], None)
     {
         forecast.liberated_to = a.liberated_to;
         forecast.garrison_at_risk = a.garrison_at_risk;

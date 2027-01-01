@@ -4,18 +4,27 @@
 import { create } from 'zustand';
 import { FIT_MIN_ZOOM } from './gestures';
 import { centerX, centerY, HEX_SIZE } from './grid';
+import { empireOpen } from '../empireUnlock';
 import type { PlayerView } from '../types';
 import { nearZoom, shareAt, stage } from './empireStages';
 import type { Point, Size } from './view';
 
-let asked: boolean | undefined;
-/** Whether zooming out turns the 3D map into the Empire map: off until the view has its controls (#4798), and on for a page opened with `?empirezoom=1`. Read once. */
+/** Whether zooming out turns the 3D map into the Empire map: the one rule for when the view is open (`empireUnlock.ts`). */
 export function empireZoomOn(): boolean {
-  return asked ??= typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('empirezoom') === '1';
+  return empireOpen();
 }
 
-/** How wide the side panel is, in px. */
-export const PANEL_W = 352;
+/** How wide the side panel is, in px, and with every column of the Cities table. */
+export const PANEL_W = 352, WIDE_W = 560;
+let panelW = PANEL_W, refit: ((change: () => void) => void) | null = null;
+export const panelWidth = () => panelW;
+/** The map that fits its land beside the panel. */
+export function onRefit(fn: typeof refit) { refit = fn; }
+/** Makes the panel `w` wide, and the Empire map at rest stands in the middle of what is left open. */
+export function setPanelWidth(w: number) {
+  const change = () => { panelW = w; };
+  if (refit) refit(change); else change();
+}
 /** Room at the top for the resource bar, and round the land. */
 const TOP = 72, ROOM = 28;
 
@@ -44,15 +53,17 @@ export function knownLand(view: PlayerView, turn = 0) {
   return { ...turned({ x: (left + right) / 2, y: (top + bottom) / 2 }, -turn), w: right - left + 2 * HEX_SIZE, h: bottom - top + 2 * HEX_SIZE };
 }
 /** The middle of the map that the side panel and the resource bar leave open. */
-export const openMiddle = ({ w, h }: Size) => ({ x: (w - PANEL_W) / 2, y: (h + TOP) / 2 });
+export const openMiddle = ({ w, h }: Size) => ({ x: (w - panelW) / 2, y: (h + TOP) / 2 });
 /** The zoom at which the change is complete: all known land fits beside the panel. Never closer than its marks need to be small, and never past the smallest zoom of the map. */
 export function farZoom(view: PlayerView, { w, h }: Size, turn = 0): number {
   const land = knownLand(view, turn);
-  return Math.max(FIT_MIN_ZOOM, Math.min(0.45, (w - PANEL_W - 2 * ROOM) / land.w, (h - TOP - 2 * ROOM) / land.h));
+  return Math.max(FIT_MIN_ZOOM, Math.min(0.45, (w - panelW - 2 * ROOM) / land.w, (h - TOP - 2 * ROOM) / land.h));
 }
 
 /** The zoom `far` at which the change is complete in use, which is not always the one that fits the land (`want`). */
 export interface Range { far: number; want: number; /** It may not be closer than this. */ cap: number; /** `want` changed on the way between the two maps. */ held?: boolean; /** The land outgrew the Empire map, which goes on out to show it all. */ grown?: boolean }
+/** The range while the view is locked. When it opens, a player who is zoomed out stays on the 3D map: only their own zoom takes them over. */
+export const SHUT: Range = { far: 1e-9, want: 0, cap: Infinity };
 /**
  * The range once the land is to fit at `want`, with the map at `zoom`. A turned map, another window or newly found land fits at another
  * zoom, but none of them is a zoom by the player: a 3D map stays one, and a map on its way goes on as it began.
@@ -80,7 +91,7 @@ export function kept(p: Point, home: Point, view: PlayerView, { w, h }: Size, e:
   if (e <= began) return p;
   const land = knownLand(view, turn), left = 1 - stage(e, began, 1);
   // Land too large for the open map may stand off its middle, as long as it fills it.
-  const x = Math.max(0, land.w - (w - PANEL_W) / far) / 2, y = Math.max(0, land.h - (h - TOP) / far) / 2;
+  const x = Math.max(0, land.w - (w - panelW) / far) / 2, y = Math.max(0, land.h - (h - TOP) / far) / 2;
   const ease = (off: number, room: number) => { const end = Math.max(-room, Math.min(room, off)); return end + (off - end) * left; };
   const off = turned({ x: p.x - home.x, y: p.y - home.y }, turn), to = turned({ x: ease(off.x, x), y: ease(off.y, y) }, -turn);
   return { x: home.x + to.x, y: home.y + to.y };

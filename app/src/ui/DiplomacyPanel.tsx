@@ -1,9 +1,9 @@
 import { useEffect, useId, useRef, useState, type ReactNode, type SyntheticEvent } from 'react';
 import { endTurn } from '../gameOutcome';
 import { useGame } from '../store';
-import { describeOrder, errorsWhere } from '../orders';
+import { acceptedOrders, describeOrder, errorsWhere } from '../orders';
 import { betrayalsBy, blockedByContact, endsCall, endsOffers, incomingCalls, incomingOffers, joinLapse, notMetText, offerEnding, offerLabel, otherTeam, proposalCounterparty, queueDiplomacy, relationWith, teamName, treatyLabel, withLocalDiplomacy, withoutOrdersTo, sameDiplomaticAction, willJoin } from '../diplomacy';
-import { activeFoodLines, activeTradeLines, bordersOpen, canGiftTo, clampDealGold, clampDealGpt, dealsOn, freeGold, freeGpt, giftRecipient, GPT_DEAL_TURNS, sentOfferGold, withDealTerms, goldTerm } from '../deals';
+import { activeFoodLines, activeTradeLines, bordersOpen, canGiftTo, clampDealGold, clampDealGpt, dealsOn, freeGold, freeGpt, fundedExit, giftRecipient, GPT_DEAL_TURNS, sentOfferGold, withDealTerms, goldTerm } from '../deals';
 import { tradeRoadLines } from '../undelivered';
 import type { DiplomaticAction, Order, PeaceProposal, PlayerView, ResourceTerm, TeamId, TreatyKind, WarCall } from '../types';
 import './DiplomacyPanel.css';
@@ -78,7 +78,8 @@ function Action({ action, view, orders, compact = false, gold = 0, goldPerTurn =
   const dealGpt = offer ? clampDealGpt(goldPerTurn) : 0;
   // Gold or GPT we would pay that exceeds treasury / net GPT: the offer can't be sent. It replaces any
   // queued order to the same team (`queueDiplomacy`), so that order's Gold is not counted.
-  const rest = withoutOrdersTo(view, orders, otherTeam(view, action.order));
+  const errors = useGame((s) => s.errors[s.seat]);
+  const rest = withoutOrdersTo(view, acceptedOrders(orders, errors), otherTeam(view, action.order));
   const short = (deal > 0 && deal > freeGold(view, rest)) || (dealGpt > 0 && dealGpt > freeGpt(view, rest));
   // Alliance costs are itemised beneath the button, once.
   const allianceOffer = action.order.type === 'ProposeTreaty' && action.order.kind === 'Alliance';
@@ -287,7 +288,7 @@ export function DiplomacyPanel() {
   const inboxHeading = [...openCalls, ...openOffers].some(({ id }) => pendingOffers.includes(id)) ? 'Needs your decision' : 'Your answer';
   const row = ({ id }: { id: number }) => <AnswerRow key={id} id={id} view={view} forecastView={forecastView} orders={orders} current={id === currentOffer} />;
   const outgoing = d.proposals.filter((p) => !incoming.includes(p));
-  const teamActions = relation ? d.actions.filter((a) => otherTeam(view, a.order) === team && !('proposal' in a.order) && fitsRelation(a, relation, view)).map((a) => imposable(view, a)) : [];
+  const teamActions = relation ? d.actions.filter((a) => otherTeam(view, a.order) === team && !('proposal' in a.order) && fitsRelation(a, relation, view)).map((a) => fundedExit(view, acceptedOrders(orders, errors), imposable(view, a))) : [];
   const unmet = teamActions.find(blockedByContact);
   const showTrade = !d.legacy && dealsOn(view);
   const showMarket = !!view.market?.length && !isNoGoldPlayer(view);

@@ -17,11 +17,11 @@ import { unitEra } from '../map/unitEra';
 import { EraTab } from './EraTab';
 import { RankMark } from './RankMark';
 import { forecastLines, fortifyText, type WhyNote, type WhyRule } from '../forecastWhy';
-import { assaultText, capturedNow, combinedSummary, forecastModel, garrisonHealth, healthSplit, laterAttackText, laterAttackTitle, tradeMark, type PartnerForecast } from '../forecastModel';
+import { assaultText, capturedNow, combinedSummary, forecastModel, garrisonHealth, healthSplit, laterAttackText, laterAttackTitle, tradeMark } from '../forecastModel';
 
 // The forecast's words and numbers live in the shared pure module (forecastModel.ts); these names stay importable from here.
 export { assaultText, combinedSummary, forecastHeadline, forecastModel, forecastTargetName, laterAttackText, laterAttackTitle, tradeMark, winAction } from '../forecastModel';
-export type { ForecastHeadline, PartnerForecast } from '../forecastModel';
+export type { ForecastHeadline } from '../forecastModel';
 
 /** "If it destroys the Archer, your Horseman moves into its tile": the tile it advances into, with the risk word (p881 horseman). */
 export function AftermathLine({ m }: { m: ReturnType<typeof forecastModel> }) {
@@ -174,8 +174,8 @@ export function ForecastCard({
   assault?: CityAssaultForecast | null;
   /** Wave-based combined forecast against a visible hostile field unit when 2+ attacks/city fire target it. */
   combined?: CombinedUnitForecast | null;
-  /** Your other units queued to attack the same tile in melee, with their forecasts: the shared counterattack is then exact. */
-  partners?: readonly PartnerForecast[] | null;
+  /** Other melee attackers while the city forecast is pending. */
+  partners?: number | null;
   /** Turn the melee route reaches the target (1 = this turn). Later: the card says there is no attack this turn and shows no numbers. */
   reachTurns?: number;
   /** Walled-city fire destroys the unit before anyone moves (cityFire.ts): a later attack is never promised. */
@@ -326,7 +326,7 @@ export function ForecastCard({
  * Touch: the forecast's headline where you confirm (playtest-6 H2): verdict, both HP
  * results (city fire included) and the odds, in a few lines above Confirm. The full card follows.
  */
-export function ForecastSummary({ compact, forecast: f, ranged, view, unit, target, assault, combined, partners, reachTurns, canShoot, doomed }: { compact?: boolean; forecast: BattleForecast; ranged: boolean; view: PlayerView; unit: UnitView; target: Hex; assault?: CityAssaultForecast | null; combined?: CombinedUnitForecast | null; partners?: readonly PartnerForecast[] | null; reachTurns?: number; canShoot?: boolean; doomed?: boolean }) {
+export function ForecastSummary({ compact, forecast: f, ranged, view, unit, target, assault, combined, partners, reachTurns, canShoot, doomed }: { compact?: boolean; forecast: BattleForecast; ranged: boolean; view: PlayerView; unit: UnitView; target: Hex; assault?: CityAssaultForecast | null; combined?: CombinedUnitForecast | null; partners?: number | null; reachTurns?: number; canShoot?: boolean; doomed?: boolean }) {
   const orders = useGame((s) => s.orders[s.seat]) ?? [];
   const bombard = bombardText(f, view.cities.find((c) => hexEq(c.pos, target))?.name ?? null, unitClass(unit.kind as UnitKind) === 'Air');
   if (bombard && assault?.sack_gold == null) {

@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { FixtureClient } from '../test/fixtureEngine';
+import { FixtureClient, spawnUnit } from '../test/fixtureEngine';
+import { assaultFixture } from '../test/assaultFixture';
+import { coreFixture } from '../test/coreFixture';
 import type { CityView, Order, PlayerView } from '../types';
 import { withQueuedWars } from '../diplomacy';
 import { verbFor } from '../plural';
@@ -13,7 +15,7 @@ import { attacksInMelee, BUILT_IN_SIEGE_NOTE, builtInSiege, itemName, UNIT_KINDS
 import { forecastModel } from './ForecastCard';
 import { healthSplit } from '../forecastModel';
 import { Game } from '../wasm-pkg/legatum.js';
-import { loadWasmModule } from '../wasmClient';
+import { loadWasmModule, WasmClient } from '../wasmClient';
 
 let view: PlayerView;
 let city: CityView;
@@ -408,61 +410,55 @@ describe('garrisoned city forecasts (core combat::city_tile_defender)', () => {
   });
 });
 
+function fieldFight(attackers: 2 | 3, hp = 100, fortify = 0) {
+  const { fixture, open, garrison } = assaultFixture();
+  const target = { q: open.pos.q - 1, r: open.pos.r - 1 };
+  Object.assign(fixture.units.find((u) => u.id === garrison)!, { pos: target, fortify });
+  fixture.units.find((u) => u.id === open.first)!.hp = hp;
+  fixture.units.find((u) => u.id === open.second)!.pos = { ...target, q: target.q + 1 };
+  const ids = [open.first, open.second];
+  if (attackers === 3) ids.push(spawnUnit(fixture, 0, 'Spearman', { ...target, r: target.r - 1 }, false).id);
+  const client = new WasmClient(Game);
+  client.load(coreFixture(fixture));
+  const view = client.view(0);
+  const attacker = view.units.find((u) => u.id === open.first)!;
+  const orders = ids.slice(1).map((unit) => ({ type: 'MoveUnit' as const, unit, to: target }));
+  const f = client.forecast(0, attacker.id, target, 'Melee')!;
+  const combined = client.combinedForecast(0, target, ids.map((unit) => ({ unit, kind: 'Melee' })))!;
+  const shared = forecastModel(f, false, view, attacker, target, orders, null, null, combined);
+  return { client, view, attacker, target, orders, f, combined, shared };
+}
+
 it('shows a queued three-unit counterattack split and full cost when alone', () => {
-  const attacker = view.units.find((u) => u.owner === view.me && u.military)!;
-  const target = neighbors(attacker.pos)[0];
-  const second = { ...attacker, id: attacker.id + 100 };
-  const third = { ...attacker, id: attacker.id + 101 };
-  // Cases share the view: clear any city an earlier case put on this tile, so this is a field fight.
-  view.cities = view.cities.filter((c) => !(c.pos.q === target.q && c.pos.r === target.r));
-  view.units.push(second, third, { ...attacker, id: 999, owner: 1, pos: target });
-  // Equal strength: the reply is the base 30 damage (combat::damage, no roll since rules 103).
-  const f: BattleForecast = { attacker_strength: { total: 20, parts: [] }, defender_strength: { total: 20, parts: [] },
-    win_chance: 0, loss_chance: 0, expected_damage_to_attacker: 30, expected_damage_to_defender: 30,
-    attacker_hp: 100, defender_hp: 100, ranged: false };
-  const orders: Order[] = [{ type: 'MoveUnit', unit: second.id, to: target }, { type: 'MoveUnit', unit: third.id, to: target }];
-  const partners = [{ unit: second.id, forecast: f }, { unit: third.id, forecast: f }];
-  // With every partner's forecast the share is exact: 30 split 3 ways, and this unit (lowest id of three equals) is the strongest.
-  const shared = forecastModel(f, false, view, attacker, target, orders, null, partners);
-  expect(shared.counterText).toBe('2 other units also attack, so you share the counterattack: 10 health, not 30.');
+  const { client, view, attacker, target, orders, f, shared } = fieldFight(3);
+  expect(shared.counterText).toBe('2 other units also make contact in this round, so you share the counterattack: 10 health, not 30.');
   expect(shared.taken).toBe(10);
   expect(shared.hpAfter).toBe(90);
   const alone = forecastModel(f, false, view, attacker, target, []);
   expect(alone.counterText).toBeNull();
   expect(alone.taken).toBe(30);
-  // No partner forecasts (none reach the target this turn, or none were worked out): the lone fight, with no guessed split.
-  const none = forecastModel(f, false, view, attacker, target, orders, null, []);
-  expect(none.counterText).toBeNull();
-  expect(none.taken).toBe(30);
+  // While the combined reply is pending, individual forecasts cannot prove a shared loss.
+  const partners = orders.length;
+  const others = client.combinedForecast(0, target, orders.map(({ unit }) => ({ unit, kind: 'Melee' })))!;
+  expect(others.attacks).toHaveLength(2);
+  for (const result of [null, others]) {
+    const unconfirmed = forecastModel(f, false, view, attacker, target, orders, null, partners, result);
+    expect(unconfirmed.counterText).toBeNull();
+    expect(unconfirmed.taken).toBe(30);
+  }
 });
 
-it('a wounded attacker beside a stronger one takes its share of the reply the stronger one draws, never a guessed death', () => {
-  const attacker = view.units.find((u) => u.owner === view.me && u.military)!;
-  const target = neighbors(attacker.pos)[0];
-  const strong = { ...attacker, id: attacker.id + 300 };
-  view.cities = view.cities.filter((c) => !(c.pos.q === target.q && c.pos.r === target.r));
-  view.units.push(strong, { ...attacker, id: 998, owner: 1, pos: target });
-  const order: Order[] = [{ type: 'MoveUnit', unit: strong.id, to: target }];
-  // This unit is weak and on 20 health; the reply against it alone would kill it.
-  const weak: BattleForecast = { attacker_strength: { total: 10, parts: [] }, defender_strength: { total: 20, parts: [] },
-    win_chance: 0, loss_chance: 100, expected_damage_to_attacker: 20, expected_damage_to_defender: 20,
-    attacker_hp: 20, defender_hp: 100, ranged: false };
-  const strongF: BattleForecast = { ...weak, attacker_strength: { total: 22, parts: [] }, attacker_hp: 100, loss_chance: 0 };
-  const replyWeak = damage(20, 10, 100);
-  const replyStrong = damage(20, 22, 100);
-  expect(replyWeak).toBeGreaterThan(2 * 20);
-  expect(Math.trunc(replyStrong / 2)).toBeLessThan(20);
-  // Core aims the one reply at the stronger attacker and splits it: this unit takes half of that, not half of its own.
-  const m = forecastModel(weak, false, view, attacker, target, order, null, [{ unit: strong.id, forecast: strongF }]);
-  expect(m.taken).toBe(Math.trunc(replyStrong / 2));
-  expect(m.loss).toBe(0);
-  expect(m.headline.kind).not.toBe('loss');
-  expect(m.hpAfter).toBe(20 - Math.trunc(replyStrong / 2));
-  expect(m.risk).toBeNull();
-  // The odd remainder goes to the strongest only.
-  const odd = forecastModel({ ...weak, defender_strength: { total: 21, parts: [] } }, false, view, attacker, target, order, null,
-    [{ unit: strong.id, forecast: { ...strongF, defender_strength: { total: 21, parts: [] } } }]);
-  expect(odd.taken).toBe(Math.trunc(damage(21, 22, 100) / 2));
+it.each([0, 1])('a wounded attacker beside a stronger one survives its share of the reply (fortify %i)', (fortify) => {
+  const { combined, f, shared } = fieldFight(2, 20, fortify);
+  expect(f.loss_chance).toBe(100);
+  expect(combined.total_reply % 2).toBe(fortify);
+  // The stronger partner takes the odd remainder. The wounded unit survives.
+  const share = Math.trunc(combined.total_reply / 2);
+  expect(shared.taken).toBe(share);
+  expect(shared.loss).toBe(0);
+  expect(shared.headline.kind).not.toBe('loss');
+  expect(shared.hpAfter).toBe(20 - share);
+  expect(shared.risk).toBeNull();
 });
 
 it('a hit the Walls absorb leaves the city health whole, and an intercepted strike touches neither', () => {
@@ -843,7 +839,7 @@ it('at a city, the shared counterattack comes from the pooled assault, after the
     win_chance: 0, loss_chance: 0, expected_damage_to_attacker: damage(26, 20, 100), expected_damage_to_defender: damage(20, 26, 100),
     attacker_hp: 100, defender_hp: 200, city_strike: strike } as unknown as BattleForecast;
   const orders: Order[] = [{ type: 'MoveUnit', unit: partner.id, to: target }];
-  const partners = [{ unit: partner.id, forecast: f }];
+  const partners = 1;
   const assault = { attacks: 2, city_hp: 200, city_hp_after: 150, capture_chance: 0, can_capture: true, garrison: null, reply: 17 };
   const m = forecastModel(f, false, view, attacker, target, orders, assault, partners);
   // The city shoots this unit first, then it takes core's exact share of the pooled reply.

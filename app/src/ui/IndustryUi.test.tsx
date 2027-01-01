@@ -394,6 +394,7 @@ describe('Industry (Beta) Web UI', () => {
     const second = armyRows(army, [{ type: 'UpgradeUnit', unit: 51 }], []).find((r) => r.id === 52)!;
     expect(second.offers[0]?.blocker).toBe('Needs 10 Steel: you have 0. How to earn Steel.');
     expect(armyRows(army, [], []).find((r) => r.id === 52)!.offers[0]?.blocker).toBeFalsy();
+    expect(armyRows(army, [{ type: 'SleepUnit', unit: 52 }], []).find((r) => r.id === 52)!.offers[0]?.blocker).toBe('Has other orders');
   });
 
   it('names Steel and Indirect Fire in the rules text, the research order and the Siege card', () => {

@@ -8,6 +8,7 @@ import type { StagingState } from './staging';
 import type {
   AttackMode,
   AlongsideAttack,
+  AssaultMovement,
   BattleForecast,
   CityAssaultForecast,
   CombinedAttackInput,
@@ -62,7 +63,7 @@ export type ClientMsg =
   | { type: 'orders'; game_id: string; turn: number; orders: Order[] }
   | { type: 'ready'; game_id: string; turn: number; ready: boolean }
   | { type: 'forecast'; req_id: number; unit: number; target: Hex; mode: AttackMode }
-  | { type: 'assault'; req_id: number; unit: number; target: Hex; mode: AttackMode; alongside: AlongsideAttack[] }
+  | { type: 'assault'; req_id: number; unit: number; target: Hex; mode: AttackMode; alongside: AlongsideAttack[]; movement?: AssaultMovement }
   | { type: 'combined_forecast'; req_id: number; turn: number; queue_revision: number; target: Hex; attacks: CombinedAttackInput[]; departing?: number[] }
   /** Aircraft a raze would destroy; sent only when the host's welcome said `raze_aircraft`. */
   | { type: 'raze_aircraft'; req_id: number; city: number; orders: readonly Order[] }
@@ -1064,14 +1065,13 @@ export class RemoteClient implements GameClient {
     return null;
   }
 
-  assault(_player: number, unit: number, target: Hex, mode: AttackMode, alongside: AlongsideAttack[], pendingPromotions: import('./types').PendingPromotion[] = [], pendingWars: number[] = []): CityAssaultForecast | null {
-    const promoKey = pendingPromotions.map((p) => `${p.unit}=${p.perk}`).join(',');
-    const key = `${mode}:${unit}:${target.q},${target.r}:${alongside.map((a) => `${a.mode}${a.unit}`).join(',')}:${promoKey}:${pendingWars.join(',')}`;
+  assault(_player: number, unit: number, target: Hex, mode: AttackMode, alongside: AlongsideAttack[], pendingPromotions: import('./types').PendingPromotion[] = [], pendingWars: number[] = [], movement?: AssaultMovement): CityAssaultForecast | null {
+    const key = JSON.stringify([mode, unit, target, alongside, pendingPromotions, pendingWars, movement]);
     if (this.assaults.has(key)) return this.assaults.get(key) ?? null;
     if (![...this.assaultReq.values()].includes(key)) {
       const req_id = this.nextReq++;
       this.assaultReq.set(req_id, key);
-      this.send({ type: 'assault', req_id, unit, target, mode, alongside, ...(pendingPromotions.length > 0 ? { pending_promotions: pendingPromotions } : {}), ...(pendingWars.length > 0 ? { pending_wars: pendingWars } : {}) });
+      this.send({ type: 'assault', req_id, unit, target, mode, alongside, movement, ...(pendingPromotions.length > 0 ? { pending_promotions: pendingPromotions } : {}), ...(pendingWars.length > 0 ? { pending_wars: pendingWars } : {}) });
     }
     return null;
   }
