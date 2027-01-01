@@ -22,6 +22,16 @@ it('distinguishes a tile gain from total city production and respects the queue'
   expect(productionAdvice({ ...facts, options: [] }).pick).toBeUndefined();
 });
 
+it('uses the Piraeus city gain for equally quick builds and skips a Mine that adds nothing here', () => {
+  const workshop = { item: { kind: 'Building', building: 'Workshop' }, turns: 7, gain: { total } } as ProductionOption;
+  const coal = { ...mine, improvement: { ...mine.improvement!, gain: total }, gain: { total: { ...total, production: 4 } } };
+  const pick = productionAdvice({ ...facts, options: [workshop, coal] }).pick;
+  expect(pick?.text).toContain('Mine');
+  expect(pick?.text).toContain('the city would make 4 more Production');
+  coal.gain.total.production = 0;
+  expect(productionAdvice({ ...facts, options: [coal] }).pick).toBeUndefined();
+});
+
 it('reports a stall and skips options missing supplies', () => {
   const result = productionAdvice({ ...facts, warning: 'No room', options: [{ ...mine, resource_blocker: 'Needs Iron' }] });
   expect(!result.tomb && result.warning).toBe('No room');
