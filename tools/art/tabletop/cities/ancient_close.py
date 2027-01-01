@@ -6,11 +6,12 @@ nears (`crates/render/src/board/close.rs`). What stands out past that outline is
 
 A door is 1.05 high and a person would be about 0.9. Depth goes down to `DEEP`, because a house stands level on a slope."""
 import math
+from pathlib import Path
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
-from ancient import MUD, PALE, WARM
+from ancient import DUN, MUD, PALE, ROOFS as LIGHT_ROOFS, WARM
 from close_kit import SCALE, TILE, Mesh, Paint, noise
 
 rng = np.random.default_rng(47)
@@ -58,7 +59,7 @@ def thatch():
     course = ((y + 3 * noise(rng, TILE, TILE, 18, 40)) % 21) / 21
     n = 0.84 + 0.2 * course + 0.13 * noise(rng, TILE, TILE, 2, 26) + 0.06 * noise(rng, TILE, TILE, 40, 40)
     grey = (noise(rng, TILE, TILE, 50, 60) > 0.7)[..., None] * np.array((-16, -12, 2.0))
-    return picture(tone((224, 190, 126), n) + grey)
+    return picture(tone(NEW_STRAW, n) + grey)
 
 
 def trodden(colour, rough=0.07):
@@ -128,6 +129,27 @@ def frieze(ground, ink, second, kind):
     return picture(np.array(im.filter(ImageFilter.GaussianBlur(0.7)), float) * (1 + 0.06 * noise(rng, 128, 128, 9, 9))[..., None])
 
 
+def recast(im, old, new):
+    """The same paint in another colour."""
+    return picture(np.asarray(im, float) * (np.array(new, float) / old))
+
+
+def of_the_ring():
+    """The colours of the lighter town's Walls, each the average over all such faces: their sides, the walk for the watch, and
+    whatever lies higher. The finer Walls take them from there."""
+    here = Path(__file__).resolve().parent / 'rings'
+    kept, im = np.load(here / 'ancient.npz'), np.asarray(Image.open(here / 'ancient.webp').convert('RGB'), float)
+    pos, uv, tris = (kept[f'wall0-{k}'] for k in ('pos', 'uv', 'tris'))
+    a, b, c = (pos[tris[:, k]] for k in range(3))
+    way = np.cross(b - a, c - a)
+    size = np.linalg.norm(way, axis=1)
+    top, high = abs(way[:, 2]) > 0.7 * size, pos[tris].mean(1)[:, 2] > 1.9
+    shares = np.array([(i + 1 / 3, j + 1 / 3) for i in range(8) for j in range(8 - i)]) / 8
+    at = np.einsum('sk,tkx->tsx', np.c_[1 - shares.sum(1), shares], uv[tris]) * (im.shape[1], im.shape[0])
+    x, y = np.clip(at.astype(int), 0, (im.shape[1] - 1, im.shape[0] - 1)).transpose(2, 0, 1)
+    return [np.average(im[y, x].mean(1), axis=0, weights=size * own) for own in (~top, top & ~high, top & high)]
+
+
 def planks(colour, bars=5):
     a = np.array(plain(colour), float)
     for k in range(bars):
@@ -138,11 +160,22 @@ def planks(colour, bars=5):
 
 
 MADDER, INDIGO, OCHRE, CREAM = (144, 72, 56), (74, 90, 112), (196, 152, 82), (222, 208, 176)
-LIME, STONE, DARK = (224, 207, 174), (196, 180, 148), (44, 35, 30)
+LIME, STONE, DARK = (238, 223, 189), (196, 180, 148), (44, 35, 30)
+NEW_STRAW, OLD_STRAW = (234, 199, 132), (178, 150, 108)
+RING, WATCH, CROWN = of_the_ring()
+# The walk lies between more and deeper walls here than in the lighter town, so it takes less light and needs paler paint.
+WATCH = WATCH * 1.12
+ROOF, _, RED_ROOF, ASH_ROOF = LIGHT_ROOFS
+# Each of these has the colour that the same thing has in the lighter town, or all of it would change as the view nears.
+TILES = dict(mud=plaster(MUD, 0.25), pale=plaster(PALE, 0.0), warm=plaster(WARM, 0.55), lime=plaster(LIME, 0.0, 0.035),
+             roof=plaster(ROOF, 0.0, 0.0))
+STRAW = thatch()
+HALVES = dict(brick=bricks((180, 142, 102), 8, 16), stone=bricks(STONE, 13, 22, 0.66, 0.1), thatch=STRAW, old=recast(STRAW, NEW_STRAW, OLD_STRAW),
+              earth=trodden((170, 144, 108)), paving=flags((216, 188, 146)), wood=wood(), soil=trodden((122, 92, 64), 0.1),
+              dun=recast(TILES['mud'], MUD, DUN), ring=recast(TILES['mud'], MUD, RING), watch=recast(TILES['roof'], ROOF, WATCH), crown=recast(TILES['lime'], LIME, CROWN),
+              redroof=recast(TILES['roof'], ROOF, RED_ROOF), ash=recast(TILES['roof'], ROOF, ASH_ROOF))
 PAINT = Paint(
-    dict(mud=plaster(MUD, 0.25), pale=plaster(PALE, 0.0), warm=plaster(WARM, 0.55), lime=plaster(LIME, 0.0, 0.035),
-         roof=plaster((222, 196, 156), 0.0, 0.0), brick=bricks((180, 142, 102), 8, 16), stone=bricks(STONE, 13, 22, 0.66, 0.1), thatch=thatch(),
-         earth=trodden((170, 144, 108)), paving=flags((206, 176, 132)), wood=wood(), soil=trodden((122, 92, 64), 0.1)),
+    TILES, HALVES,
     dict(red=cloth(MADDER, ((0.1, 0.16, CREAM), (0.84, 0.9, CREAM))), stripe=cloth(CREAM, tuple((k / 4, k / 4 + 0.125, MADDER) for k in range(4))),
          blue=cloth(INDIGO, ((0.08, 0.13, OCHRE), (0.87, 0.92, OCHRE))), bars=cloth(CREAM, tuple((k / 4, k / 4 + 0.125, INDIGO) for k in range(4))),
          gold=cloth(OCHRE, ((0.1, 0.18, MADDER), (0.82, 0.9, MADDER))), cream=cloth(CREAM, ((0.45, 0.55, (176, 120, 84)),)),
@@ -154,9 +187,9 @@ PAINT = Paint(
          teeth=frieze(LIME, MADDER, INDIGO, 'teeth'), cones=frieze((206, 180, 138), INDIGO, MADDER, 'cones'), glaze=frieze((74, 106, 130), CREAM, OCHRE, 'cones'),
          bronze=plain((168, 122, 62)), dry=leaves((150, 142, 94), (134, 130, 82), (164, 152, 106), (122, 122, 76))),
     ('olive', 'green', 'bloom', 'palm', 'crop', 'dry'))
-COATS = ('mud', 'pale', 'warm', 'mud')
-# What each coat's roof is laid with, as `ROOFS` in ancient.py has it, and how dark its walls and its straw are.
-ROOFS, WALL, STRAW = ('roof', 'lime', 'warm', 'earth'), (1, 1, 1, 0.84), (1, 1, 0.78, 0.78)
+COATS = ('mud', 'pale', 'warm', 'dun')
+# What each coat's roof is laid with, flat or of straw, as `ROOFS` and `OLD` in ancient.py have it.
+ROOFS, STRAWS = ('roof', 'lime', 'redroof', 'ash'), ('thatch', 'thatch', 'old', 'old')
 # Strong dyes are for the temple, the palace and the market. On every house they are specks all over the town, and it looks like noise.
 CLOTHS = ('rust', 'stripe', 'reed', 'bars', 'gold', 'cream', 'rust')
 
@@ -237,7 +270,7 @@ def shell(m, x, y, w, d, z0, z1, coat, taper=0.95, a=0.0):
     return out
 
 
-def clad(m, walls, coat, z0, z1, damp=True, shade=1.0):
+def clad(m, walls, coat, z0, z1, damp=True):
     for wall in walls:
         half = wall.long / 2
         shrink = np.hypot(*(wall.high - wall.low)) / wall.long
@@ -247,7 +280,7 @@ def clad(m, walls, coat, z0, z1, damp=True, shade=1.0):
         for a, b in zip(stops, stops[1:]):
             c = [wall.on(-edge(a), a), wall.on(edge(a), a), wall.on(edge(b), b), wall.on(-edge(b), b)]
             dark = np.array((0.72, 0.72, 0.95, 0.95) if damp and b <= 0.33 else (1.0,) * 4)
-            m.face(c, (*wall.out, 0), coat, shade=shade * dark)
+            m.face(c, (*wall.out, 0), coat, shade=dark)
 
 
 def flat_roof(m, x, y, w, d, z, rim=0.17, sink=SINK, coat='roof', cap=None, horns=False, a=0.0):
@@ -267,12 +300,12 @@ def flat_roof(m, x, y, w, d, z, rim=0.17, sink=SINK, coat='roof', cap=None, horn
 
 def room(m, x, y, w, d, high, coat=0, door=DOOR, z=0.0, foot=None, roof='flat', rest=(WINDOWS, BLANK, SIDE), leaf=None, beams=True, horns=False):
     """As `room` in ancient.py, with everything that stands on its walls. Gives the floor of its roof."""
-    over, shade = (ROOFS[coat], WALL[coat]) if isinstance(coat, int) else ('roof', 1)
+    over = ROOFS[coat] if isinstance(coat, int) else 'roof'
     coat = COATS[coat] if isinstance(coat, int) else coat
     z0, z1 = (z + DEEP if foot is None else z - foot), z + high
     walls = shell(m, x, y, w, d, z0, z1, coat)
     # Its top stays as wide as the lighter copy's, which leans from its own foot.
-    clad(m, walls, coat, z0, z1, z == 0, shade)
+    clad(m, walls, coat, z0, z1, z == 0)
     leaf = leaf or {'pale': 'reddoor', 'lime': 'reddoor', 'warm': 'dark'}.get(coat, 'door')
     for wall, face in zip(walls, (rest[0], rest[1], door, rest[2])):
         sill = z + min(1.12, high * 0.52)
@@ -297,7 +330,7 @@ def room(m, x, y, w, d, high, coat=0, door=DOOR, z=0.0, foot=None, roof='flat', 
     return z1
 
 
-def straw_roof(m, x, y, w, d, high, rise, hip=0.0, over=0.28, courses=4, shade=1.0):
+def straw_roof(m, x, y, w, d, high, rise, hip=0.0, over=0.28, courses=4, straw='thatch'):
     """A thatch laid in courses, each lying on the one below, with a roll along the ridge held down by crossed sticks."""
     W, D = w / 2 + over, d / 2 + over
     ridge, eave, thick = W - hip, high - 0.12, 0.2
@@ -314,10 +347,10 @@ def straw_roof(m, x, y, w, d, high, rise, hip=0.0, over=0.28, courses=4, shade=1
                 zz = eave + rise * t + off * lift[1] + 0.02
                 row.append(((x - half, y + side * yy, zz), (x + half, y + side * yy, zz)))
             (a, b), (c, e) = row
-            m.face([a, b, e, c], (0, side * lift[2], lift[1]), 'thatch', shade=shade)
+            m.face([a, b, e, c], (0, side * lift[2], lift[1]), straw)
             drop = 0.17 if k else 0.24
             low = lambda p: (p[0], p[1] - side * 0.03, p[2] - drop)
-            m.face([a, b, low(b), low(a)], (0, side, -0.2), 'thatch', shade=0.72 * shade)
+            m.face([a, b, low(b), low(a)], (0, side, -0.2), straw, shade=0.72)
     for side in (-1, 1):
         # The ends: a hip, or a gable of wattle set back under the straw.
         if hip > 0.05:
@@ -325,13 +358,13 @@ def straw_roof(m, x, y, w, d, high, rise, hip=0.0, over=0.28, courses=4, shade=1
                 f, g = k / courses, min(1, (k + 1.12) / courses)
                 row = [[(x + side * (W - hip * t + o), y + s * D * (1 - t), eave + rise * t + o * 0.5) for s in (-1, 1)] for t, o in ((f, 0.12), (g, 0.0))]
                 (a, b), (c, e) = row
-                m.face([a, b, e, c] if g < 1 else [a, b, c], (side * rise, 0, hip), 'thatch', shade=shade)
-                m.face([a, b, (b[0], b[1], b[2] - 0.17), (a[0], a[1], a[2] - 0.17)], (side, 0, -0.2), 'thatch', shade=0.72 * shade)
+                m.face([a, b, e, c] if g < 1 else [a, b, c], (side * rise, 0, hip), straw)
+                m.face([a, b, (b[0], b[1], b[2] - 0.17), (a[0], a[1], a[2] - 0.17)], (side, 0, -0.2), straw, shade=0.72)
         else:
-            m.face([(x + side * (W - 0.24), y - D, eave), (x + side * (W - 0.24), y + D, eave), (x + side * (W - 0.24), y, eave + rise)], (side, 0, 0), 'warm', shade=0.8)
+            m.face([(x + side * (W - 0.24), y - D, eave), (x + side * (W - 0.24), y + D, eave), (x + side * (W - 0.24), y, eave + rise)], (side, 0, 0), 'mud', shade=0.8)
             for s in (-1, 1):
                 m.beam((x + side * (W + 0.02), y + s * (D + 0.05), eave - 0.02), (x + side * (W + 0.02), y - s * 0.14, eave + rise + 0.22), 0.055, 'wood')
-    m.beam((x - ridge - 0.06, y, eave + rise + 0.08), (x + ridge + 0.06, y, eave + rise + 0.08), 0.16, 'thatch', 6)
+    m.beam((x - ridge - 0.06, y, eave + rise + 0.08), (x + ridge + 0.06, y, eave + rise + 0.08), 0.16, straw, 6)
     for k in range(max(2, int(ridge * 2 / 0.75))):
         c = -ridge + 0.35 + k * 0.75
         if c < ridge - 0.1:
@@ -341,7 +374,7 @@ def straw_roof(m, x, y, w, d, high, rise, hip=0.0, over=0.28, courses=4, shade=1
 
 def thatched(m, x, y, w, d, high, rise, coat=0, door=DOOR, hip=0.0, over=0.28):
     room(m, x, y, w, d, high, coat, door, roof=None, beams=False)
-    straw_roof(m, x, y, w, d, high, rise, hip, over, shade=STRAW[coat] if isinstance(coat, int) else 1)
+    straw_roof(m, x, y, w, d, high, rise, hip, over, straw=STRAWS[coat] if isinstance(coat, int) else 'thatch')
     if rise > 1.3 and over > 0.25:
         for s in (-1, 1):
             m.beam((x + s * (w / 2 + 0.1), y + d / 2 + 0.16, DEEP), (x + s * (w / 2 + 0.1), y + d / 2 + 0.16, high), 0.07, 'wood')
@@ -350,14 +383,14 @@ def thatched(m, x, y, w, d, high, rise, coat=0, door=DOOR, hip=0.0, over=0.28):
 def hut(m, x, y, r, high, rise, old=False):
     """A ring of clay under a cone of straw in courses, its smoke hole tied off on top."""
     m.lathe(x, y, [(DEEP, r), (high, r * 0.98)], 'warm', 16, cap=False)
-    out, courses, dim = r + 0.34, 4, STRAW[3] if old else 1
+    out, courses, straw = r + 0.34, 4, 'old' if old else 'thatch'
     for k in range(courses):
         f, g = k / courses, min(1, (k + 1.15) / courses)
         r0, r1 = out * (1 - f) + (0.05 if k else 0), max(0.02, out * (1 - g))
         z0, z1 = high - 0.16 + rise * f, high - 0.16 + rise * g
-        m.lathe(x, y, [(z0 - 0.13, r0 - 0.03), (z0 + 0.06, r0)], 'thatch', 16, cap=False, wave=0.05, shade=dim)
-        m.lathe(x, y, [(z0 + 0.06, r0), (z1, r1)], 'thatch', 16, cap=False, shade=dim)
-    m.lathe(x, y, [(high + rise - 0.34, 0.15), (high + rise - 0.1, 0.07), (high + rise + 0.16, 0.12)], 'thatch', 7, shade=dim)
+        m.lathe(x, y, [(z0 - 0.13, r0 - 0.03), (z0 + 0.06, r0)], straw, 16, cap=False, wave=0.05)
+        m.lathe(x, y, [(z0 + 0.06, r0), (z1, r1)], straw, 16, cap=False)
+    m.lathe(x, y, [(high + rise - 0.34, 0.15), (high + rise - 0.1, 0.07), (high + rise + 0.16, 0.12)], straw, 7)
     tall = min(1.0, high * 0.78)
     at = lambda c, z, o=0.05: (x + c, y + math.sqrt(max(0, r * r - c * c)) + o, z)
     m.face([at(-0.32, 0), at(0.32, 0), at(0.28, tall), at(-0.28, tall)], (0, 1, 0), 'dark', shade=0.6)
@@ -601,11 +634,10 @@ def yard(w, d, coat, house, plant):
     """A house at the back of its own walled yard."""
     def body(m):
         x, y = w / 2 - 0.1, d / 2 - 0.1
-        own = COATS[coat]
         m.block(0, 0, w - 0.2, d - 0.2, DEEP, 0.04, 'earth')
-        low_wall(m, [(-0.5, y), (-x, y), (-x, -y), (x, -y), (x, y), (0.5, y)], 0.74, 0.2, own, 'lime' if own == 'pale' else 'roof')
+        low_wall(m, [(-0.5, y), (-x, y), (-x, -y), (x, -y), (x, y), (0.5, y)], 0.74, 0.2, 'brick', 'brick')
         for s in (-1, 1):
-            m.block(s * 0.56, y, 0.3, 0.32, DEEP, 1.02, own, 'roof')
+            m.block(s * 0.56, y, 0.3, 0.32, DEEP, 1.02, 'brick')
         house(m, coat)
         jar(m, -x + 0.35, y - 0.4, 0.2)
         jar(m, -x + 0.75, y - 0.32, 0.15)
@@ -1059,8 +1091,8 @@ def merlons(m, s0, s1, y, z, step=0.62, thick=0.22):
     many = max(1, round((s1 - s0) / step))
     for k in range(many):
         x = s0 + (k + 0.5) / many * (s1 - s0)
-        m.block(x, y, step * 0.6, thick, z, z + 0.2, 'mud', top=False)
-        m.block(x, y, step * 0.6 + 0.04, thick + 0.04, z + 0.2, z + 0.28, 'lime', taper=0.8)
+        m.block(x, y, step * 0.6, thick, z, z + 0.2, 'ring', top=False)
+        m.block(x, y, step * 0.6 + 0.04, thick + 0.04, z + 0.2, z + 0.28, 'crown', taper=0.8)
 
 
 def stretch(m, s0, s1, stairs_at=None):
@@ -1070,17 +1102,17 @@ def stretch(m, s0, s1, stairs_at=None):
     if s0 < -END + 0.1:
         joints = np.concatenate([[s0, -END + 1.12], np.linspace(-END + 1.12, s1, round((s1 - s0 - 1.12) / 1.55) + 1)[1:]])
     for a, b in zip(joints, joints[1:]):
-        for z0, z1, y0, y1, paint, dark in ((FOOT, 0.42, -0.24, -0.22, 'stone', 0.85), (0.42, TOP, -0.17, -0.1, 'mud', 1)):
+        for z0, z1, y0, y1, paint, dark in ((FOOT, 0.42, -0.24, -0.22, 'stone', 0.85), (0.42, TOP, -0.17, -0.1, 'ring', 1)):
             m.face([(a, y0, z0), (b, y0, z0), (b, y1, z1), (a, y1, z1)], (0, -1, 0), paint, shade=dark)
-        m.face([(a, -0.22, 0.42), (b, -0.22, 0.42), (b, -0.16, 0.44), (a, -0.16, 0.44)], (0, -0.2, 1), 'lime')
-        m.face([(a, -0.1, TOP), (b, -0.1, TOP), (b, 0.1, TOP), (a, 0.1, TOP)], (0, 0, 1), 'lime')
-        m.face([(a, 0.1, WALK), (b, 0.1, WALK), (b, 0.1, TOP), (a, 0.1, TOP)], (0, 1, 0), 'mud')
-        m.face([(a, 0.1, WALK), (b, 0.1, WALK), (b, 0.62, WALK), (a, 0.62, WALK)], (0, 0, 1), 'roof')
-        m.face([(a, 0.62, FOOT), (b, 0.62, FOOT), (b, 0.62, WALK), (a, 0.62, WALK)], (0, 1, 0), 'warm')
+        m.face([(a, -0.22, 0.42), (b, -0.22, 0.42), (b, -0.16, 0.44), (a, -0.16, 0.44)], (0, -0.2, 1), 'crown')
+        m.face([(a, -0.1, TOP), (b, -0.1, TOP), (b, 0.1, TOP), (a, 0.1, TOP)], (0, 0, 1), 'crown')
+        m.face([(a, 0.1, WALK), (b, 0.1, WALK), (b, 0.1, TOP), (a, 0.1, TOP)], (0, 1, 0), 'ring')
+        m.face([(a, 0.1, WALK), (b, 0.1, WALK), (b, 0.62, WALK), (a, 0.62, WALK)], (0, 0, 1), 'watch')
+        m.face([(a, 0.62, FOOT), (b, 0.62, FOOT), (b, 0.62, WALK), (a, 0.62, WALK)], (0, 1, 0), 'ring')
         # Nothing small may stand where the tower turns.
         if a > -END + 0.5:
             x = (a + b) / 2
-            m.block(a, -0.2, 0.42, 0.26, FOOT, 1.62, 'mud', 'lime', taper=0.9, sides=(0, 1, 3))
+            m.block(a, -0.2, 0.42, 0.26, FOOT, 1.62, 'ring', 'crown', taper=0.9, sides=(0, 1, 3))
             for c in (-0.25, 0, 0.25):
                 m.block(x + c * (b - a), -0.2, 0.12, 0.24, 1.36, 1.48, 'wood', sides=(0, 1, 3), under=True)
                 m.block(x + c * (b - a), 0.68, 0.12, 0.2, 1.3, 1.42, 'wood', sides=(1, 2, 3), under=True)
@@ -1088,28 +1120,28 @@ def stretch(m, s0, s1, stairs_at=None):
     merlons(m, first, s1, 0, TOP)
     if stairs_at is not None:
         for k in range(7):
-            m.block(stairs_at + 0.24 * k, 0.84, 0.24, 0.42, FOOT, WALK - 0.2 * k - 0.05, 'brick', 'roof', sides=(1, 2, 3))
+            m.block(stairs_at + 0.24 * k, 0.84, 0.24, 0.42, FOOT, WALK - 0.2 * k - 0.05, 'brick', 'watch', sides=(1, 2, 3))
 
 
 def corner(m):
     """The tower at the side's first corner."""
     m.post = True
     x, y, w, d = -END, 0.14, 1.72, 1.9
-    m.block(x, y, w + 0.14, d + 0.14, FOOT, 0.5, 'stone', 'lime', taper=0.98)
-    walls = shell(m, x, y, w, d, 0.3, 2.42, 'mud', 0.95)
-    clad(m, walls, 'mud', 0.3, 2.42, False)
+    m.block(x, y, w + 0.14, d + 0.14, FOOT, 0.5, 'stone', 'crown', taper=0.98)
+    walls = shell(m, x, y, w, d, 0.3, 2.42, 'ring', 0.95)
+    clad(m, walls, 'ring', 0.3, 2.42, False)
     for k, wall in enumerate(walls):
         wall.beams(1.92, 0.12, 0.4)
         wall.quad(0, 1.12, 0.17, 0.5, 'dark', 0.012, 0.6)
         for c in (-0.72, 0.72):
-            wall.stub(c, 0.5, 0.2, 1.35, 0.07, 'mud')
-    m.block(x, y, w * 0.95 + 0.16, d * 0.95 + 0.16, 2.3, 2.42, 'lime', top=False, under=True)
-    flat_roof(m, x, y, w * 0.95 + 0.16, d * 0.95 + 0.16, 2.66, 0.17, 0.3, 'mud', 'lime')
-    m.block(x, y, w * 0.95 + 0.16, d * 0.95 + 0.16, 2.42, 2.66, 'mud', top=False)
+            wall.stub(c, 0.5, 0.2, 1.35, 0.07, 'ring')
+    m.block(x, y, w * 0.95 + 0.16, d * 0.95 + 0.16, 2.3, 2.42, 'crown', top=False, under=True)
+    flat_roof(m, x, y, w * 0.95 + 0.16, d * 0.95 + 0.16, 2.66, 0.17, 0.3, 'crown')
+    m.block(x, y, w * 0.95 + 0.16, d * 0.95 + 0.16, 2.42, 2.66, 'ring', top=False)
     for px in (-1, 0, 1):
         for py in (-1, 0, 1):
             if px or py:
-                m.block(x + px * 0.8, y + py * 0.9, 0.34 if px else 0.42, 0.34 if py else 0.42, 2.66, 2.94, 'mud', 'lime', taper=0.82)
+                m.block(x + px * 0.8, y + py * 0.9, 0.34 if px else 0.42, 0.34 if py else 0.42, 2.66, 2.94, 'ring', 'crown', taper=0.82)
     m.lathe(x + 0.05, y - 0.05, [(2.36, 0.1), (2.62, 0.08), (2.7, 0.26)], 'bronze', 8)
     m.post = False
 
@@ -1134,7 +1166,7 @@ def gate(m):
         for c in (-0.36, 0.0, 0.36):
             walls[0].stub(c, 0.5, 0.15, 1.12, 0.06, 'pale')
         walls[2].quad(0, 0.9, 0.2, 0.42, 'dark', 0.012, 0.6)
-        flat_roof(m, x, y, w + 0.1, d + 0.1, 2.44, 0.17, 0.26, 'mud', 'lime')
+        flat_roof(m, x, y, w + 0.1, d + 0.1, 2.44, 0.17, 0.26, 'crown')
         m.block(x, y, w + 0.1, d + 0.1, 2.26, 2.44, 'lime', top=False, under=True)
         for px in (-1, 0, 1):
             for py in (-1, 1):
@@ -1151,7 +1183,7 @@ def gate(m):
         m.beam((x, -0.62, FOOT), (x, -0.62, 2.75), 0.045, 'wood')
         m.both([(x - 0.22, -0.64, 2.7), (x + 0.22, -0.64, 2.7), (x + 0.22, -0.64, 1.55), (x - 0.22, -0.64, 1.55)], (0, -1, 0), 'red',
                uvs=[(0, 0), (1, 0), (1, 1), (0, 1)])
-    m.block(0, 0, 2.52, 0.66, 1.46, 2.06, 'lime', 'roof', under=True)
+    m.block(0, 0, 2.52, 0.66, 1.46, 2.06, 'lime', 'crown', under=True)
     for y, out in ((-0.345, -1), (0.345, 1)):
         for k in range(4):
             a = -1.2 + 0.6 * k

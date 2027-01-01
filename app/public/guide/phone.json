@@ -576,7 +576,7 @@
     },
     {
      "k": "p",
-     "t": "The price you see is the price you pay. You pay at once, and an order always fills, whatever other empires buy that turn. Buying raises the price for the next turn, and selling lowers it. Prices move only when someone trades. Buying costs about a third more than selling the same amount pays, so buying to sell again pays only after the price has risen by more than that. News, beside Trade, shows who bought and sold what in the last 20 turns."
+     "t": "The price you see is the price you pay. You pay at once, and an order always fills, whatever other empires buy that turn. The market supplies what you buy, even when no empire sells it. Buying raises the price for the next turn, and selling lowers it. Prices move only when someone trades. Buying costs about a third more than selling the same amount pays, so buying to sell again pays only after the price has risen by more than that. News, beside Trade, shows who bought and sold what in the last 20 turns."
     },
     {
      "k": "p",
