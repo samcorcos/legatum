@@ -97,6 +97,39 @@
 .ec-replace summary { font-weight: 600; cursor: pointer; }
 .ec-more { max-width: 260px; }
 .ec-more p { margin: 0 0 6px; }
+/* Army: the Cities table's look, a type to a row, with what it can upgrade to under it. */
+.ea-rivals { display: flex; flex-wrap: wrap; gap: 0 12px; margin: 0 0 4px; color: var(--ink-2); font-variant-numeric: lining-nums; }
+.ea-rivals b { color: var(--ink); font-weight: 600; }
+.ea-rivals b.neg, .ea-armies b.neg { color: var(--bad); }
+.ea-rivals > span { white-space: nowrap; }
+.ea-armies { max-width: 240px; }
+.ea-armies :is(p, ul) { margin: 4px 0 0; padding: 0; list-style: none; }
+.ep-needs + .ea-rivals { margin-top: 8px; }
+.ea-table thead :is(.ea-name, .ea-class, .ea-era) button { justify-content: flex-start; }
+.ea-table thead .ea-name button { padding-left: 6px; }
+.ea-table thead .ea-count { width: 44px; }
+.ea-table thead .ea-waiting { width: 58px; }
+.ea-table thead .ea-worst { width: 52px; }
+.ea-table thead :is(.ea-class, .ea-era) { width: 96px; }
+.ea-table tbody :is(.ea-class, .ea-era, .ea-why) { padding-left: 14px; text-align: left; }
+.ea-table thead :is(.ea-class, .ea-era) button { padding-left: 14px; }
+.ea-table .ea-full { color: var(--muted); font-weight: 400; }
+.ea-table :is(.ea-waiting, .ea-status) b { color: var(--accent); }
+.ea-table td .icon { margin-right: 3px; vertical-align: -1px; }
+.ea-table tbody .ea-up, .ea-table tbody .ea-up:hover > * { cursor: default; background: none; }
+.ea-table .ea-up > td { padding: 2px 0 4px 26px; text-align: left; white-space: normal; font-size: 12px; }
+.ea-up > td > div { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ea-up p { margin: 0; }
+.ea-up small { display: block; color: var(--ink-2); font-size: 12px; font-weight: 400; }
+.ea-up .btn { flex: none; min-height: 24px; padding: 2px 8px; font-size: 12px; }
+.ea-up .ui-mark { color: var(--good); }
+.ea-price { white-space: normal; }
+.ea-material { color: var(--accent); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.ea-unit .ec-name > div { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; padding-left: 20px; }
+.ea-unit .ec-name > div > button:first-child { flex: 1; min-width: 0; padding: 0; border: 0; background: none; color: inherit; font: 500 12.5px var(--sans); text-align: left; cursor: pointer; overflow: hidden; text-overflow: ellipsis; }
+.ea-unit .link { flex: none; font-size: 12px; }
+.ea-table .ea-status { font-size: 12px; }
+.ea-why { overflow: hidden; text-overflow: ellipsis; color: var(--ink-2); font-size: 12px; }
 /* The race stays at the top while the rest scrolls. */
 .ep-race { display: contents; }
 .ep-race .leader-ribbon { position: sticky; top: -8px; z-index: 2; display: flex; justify-content: space-between; max-width: none; margin: -8px -16px 8px; padding: 4px 16px; border: 0; border-bottom: 1px solid var(--rule); box-shadow: none; }

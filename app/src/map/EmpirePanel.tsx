@@ -2,11 +2,14 @@
 // This Turn is part of it here, and the turn button keeps its place below (`ui/SeatBar.tsx`).
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { isNoGoldPlayer } from '../data';
-import { goldNextTurn, goldParts, materialRow, needRows, offersWaiting } from '../empireOverview';
+import { goldNextTurn, goldParts, materialRow, offersWaiting } from '../empireOverview';
+import { waitingUnits } from '../empireArmy';
 import { needyCities } from '../empireCities';
 import { goldLedger } from '../market';
 import { thousands } from '../score';
 import { isGodView, isReadOnlyObserver, useGame } from '../store';
+import type { CityAlarm } from '../siege';
+import type { PendingDecision } from '../turnFlow';
 import type { Order, OrderError, PlayerView } from '../types';
 import { BreakdownTable, Icon, signed } from '../ui/bits';
 import { FORECAST_ASSUMPTIONS } from '../ui/forecastWarnings';
@@ -21,11 +24,19 @@ import { useCityAlarms } from '../ui/useCityAlarms';
 import { VpTrack } from '../ui/VpTrack';
 import { SidebarMissions } from '../missions/SidebarMissions';
 import { WearyAlerts } from '../ui/WearyAlerts';
+import { EmpireArmy } from './EmpireArmy';
 import { EmpireCities } from './EmpireCities';
+import { Needs } from './EmpireNeeds';
 import { openSection, useEmpirePanel, type SectionName } from './empirePanelShown';
 import { useDecisions } from './useDecisions';
 
-const SECTIONS: { name: SectionName; Body: (props: { view: PlayerView }) => ReactNode }[] = [{ name: 'Overview', Body: Overview }, { name: 'Cities', Body: EmpireCities }];
+interface Waiting { view: PlayerView; orders: Order[]; decisions: PendingDecision[]; alarms: readonly CityAlarm[] }
+/** `count`: how many things in it need the player, in red after its name. */
+const SECTIONS: { name: SectionName; Body: (props: { view: PlayerView }) => ReactNode; count?: (w: Waiting) => number }[] = [
+  { name: 'Overview', Body: Overview },
+  { name: 'Cities', Body: EmpireCities, count: (w) => needyCities(w.view, w.orders, w.decisions, w.alarms) },
+  { name: 'Army', Body: EmpireArmy, count: (w) => waitingUnits(w.decisions) },
+];
 const NO_ORDERS: Order[] = [], NO_ERRORS: OrderError[] = [];
 
 export function EmpirePanel({ view }: { view: PlayerView }) {
@@ -33,10 +44,10 @@ export function EmpirePanel({ view }: { view: PlayerView }) {
   const { name: open, Body } = SECTIONS.find((x) => x.name === section) ?? SECTIONS[0]!;
   useLayoutEffect(() => { body.current?.scrollTo?.(0, 0); }, [open]);
   const orders = useGame((s) => s.orders[s.seat]) ?? NO_ORDERS, decisions = useDecisions(view), alarms = useCityAlarms();
-  const needy = useMemo(() => needyCities(view, orders, decisions, alarms), [view, orders, decisions, alarms]);
+  const counts = useMemo(() => SECTIONS.map((x) => x.count?.({ view, orders, decisions, alarms }) ?? 0), [view, orders, decisions, alarms]);
   return <>
     <nav className="ep-nav" aria-label="Sections">
-      {SECTIONS.map(({ name }) => <button key={name} type="button" aria-current={name === open ? 'page' : undefined} onClick={() => openSection(name)}>{name}{name === 'Cities' && needy > 0 && <b className="ep-count" aria-label={`${needy} ${needy === 1 ? 'needs' : 'need'} you`}>{needy}</b>}</button>)}
+      {SECTIONS.map(({ name }, i) => <button key={name} type="button" aria-current={name === open ? 'page' : undefined} onClick={() => openSection(name)}>{name}{counts[i]! > 0 && <b className="ep-count" aria-label={`${counts[i]} ${counts[i] === 1 ? 'needs' : 'need'} you`}>{counts[i]}</b>}</button>)}
     </nav>
     <div ref={body} className="ep-body"><Body view={view} /></div>
     <LastTurnButton className="ep-report" />
@@ -67,23 +78,6 @@ function Overview({ view }: { view: PlayerView }) {
 }
 
 interface Turn { view: PlayerView; orders: Order[]; errors: OrderError[] }
-
-/** What Return and the turn button go through, with a row for each. */
-function Needs({ view }: { view: PlayerView }) {
-  const list = useDecisions(view), selection = useGame((s) => s.selection);
-  const held = useGame((s) => !!s.busy || !!s.ready[s.seat]);
-  // A city under attack has its own card above, with the way there.
-  const rows = needRows(view, list.filter((d) => d.kind !== 'siege'), selection), alarms = useCityAlarms().length > 0;
-  if (view.finished || (!rows.length && list.length)) return null;
-  return <section className="ep-needs" aria-label="Needs you this turn">
-    <h3>{rows.length ? 'Needs you this turn' : <><Icon name="ui-check" size={15} className="ui-mark" /> {alarms ? 'Nothing else needs you this turn' : 'Nothing needs you this turn'}</>}</h3>
-    {rows.length > 0 && <ul>{rows.map((r) => <li key={r.key} className={r.spare ? 'spare' : undefined}>
-      <button type="button" disabled={held} onClick={() => useGame.getState().openDecision(r.decision)}>
-        <span><b>{r.title}</b>{r.detail && <small>{r.detail}{r.place && <> <span>{r.place}</span></>}</small>}</span><i aria-hidden="true">›</i>
-      </button>
-    </li>)}</ul>}
-  </section>;
-}
 
 function Gold({ view, orders, errors }: Turn) {
   const ledger = goldLedger(view, orders, errors), next = goldNextTurn(view, orders, errors);
