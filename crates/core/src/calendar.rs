@@ -1,5 +1,5 @@
 //! The display calendar (designer, 2026-11-14): a year shown beside the turn number, "Turn 81 ·
-//! 1040 AD". It is a pure function of the turn number and never feeds a rule, so it adds no
+//! 1130 AD". It is a pure function of the turn number and never feeds a rule, so it adds no
 //! game state and no save shape. The anchors live in `calendar.json`; years between two anchors
 //! are interpolated linearly in integer maths, BC years are negative and there is no year 0 (1 BC
 //! is followed by 1 AD).
@@ -93,6 +93,8 @@ const TECH_REAL_YEARS: &[(TechId, i32)] = &[
     (TechId::PikeAndShot, 1503),
     (TechId::ScientificMethod, 1620),
     (TechId::Industrialization, 1769),
+    // Watt's patent: steam for work beyond pumping mines, which began in 1712.
+    (TechId::SteamPower, 1769),
     (TechId::Railways, 1825),
     (TechId::Steel, 1856),
     (TechId::Combustion, 1876),
@@ -124,6 +126,21 @@ mod tests {
     fn anchors_are_exact() {
         for &(t, y) in anchors() {
             assert_eq!(i64::from(calendar_year(t as u32)), y, "turn {t}");
+        }
+    }
+
+    /// The pace target: an era is 30 turns (`docs/design/arc-of-history.md`).
+    #[test]
+    fn every_era_gets_thirty_turns() {
+        let v: serde_json::Value = serde_json::from_str(ANCHORS_JSON).unwrap();
+        for (i, name) in crate::eras::ERA_NAMES.iter().enumerate() {
+            let first = v["anchors"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|a| a["era"] == *name)
+                .unwrap();
+            assert_eq!(first["turn"], (30 * i).max(1), "{name}");
         }
     }
 

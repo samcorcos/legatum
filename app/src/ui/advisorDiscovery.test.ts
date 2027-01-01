@@ -1299,10 +1299,11 @@ describe('feature discovery', () => {
     d.walls_blocked = false;
     view.actions = { ...view.actions, tomb: { working: true, turns: 1, target: 15, site: city.id, tomb: null, blocker: null } };
     expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('egyptGrow');
-    view.actions = { ...view.actions, tomb: undefined };
+    view.actions = { ...view.actions, tomb: { working: false, turns: 1, target: 15, site: city.id, tomb: null, blocker: null } };
     // Ordered this turn, the tomb takes the Food at the turn's end.
     expect(discoverySuggestion({ ...ctx, orders: [{ type: 'Action', action: { action: 'Tomb', build: true } }] }, seen, [], {})?.id).not.toBe('egyptGrow');
 
+    view.actions = { ...view.actions, tomb: undefined };
     // Priority: mandatory decisions still override egyptGrow.
     const previousActions = view.actions;
     view.actions = { ...view.actions, free_techs: { pending: 1, from: null, choices: [] } };

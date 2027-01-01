@@ -6,20 +6,31 @@ import { act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { otherTeam, sameDiplomaticAction } from './diplomacy';
+import { EmpireCities } from './map/EmpireCities';
 import EmpireDiplomacy from './map/EmpireDiplomacy';
 import EmpireTrade from './map/EmpireTrade';
+import { GREAT_DEED } from './data';
 import { useEmpirePanel } from './map/empirePanelShown';
+import { missionTree } from './missions/catalog';
+import { MissionsPage } from './missions/MissionsPage';
+import { missionsLaid } from './missions/model';
+import { SidebarMissions } from './missions/SidebarMissions';
+import { useMissionsUi } from './missions/state';
 import { describeOrder, orderTitle } from './orders';
 import { coalitionTarget } from './rivalWin';
 import { useGame } from './store';
 import { coreFixture } from './test/coreFixture';
 import { FixtureClient } from './test/fixtureEngine';
 import { marketState } from './test/marketState';
-import type { Order, PlayerView } from './types';
+import type { Faction, Order, PlayerView } from './types';
+import { CityPanel } from './ui/CityPanel';
+import { topics } from './ui/commandTopics';
 import { GiftControl } from './ui/GiveGold';
 import { CoalitionStrip, RivalWin } from './ui/RivalWin';
 import { ForeignCityActions } from './ui/ForeignCityActions';
 import { TurnMore } from './ui/SeatBar';
+import { TileCard } from './ui/TileCard';
+import { UnitPanel } from './ui/UnitPanel';
 import { VpTrack } from './ui/VpTrack';
 import { ImposeAlerts, QueuedWars } from './ui/WarPeaceAlerts';
 
@@ -50,6 +61,18 @@ const incoming = (v: PlayerView) => { v.diplomacy.proposals = [offer(901, FROM, 
 const call = (v: PlayerView) => { v.diplomacy.calls = [{ id: 903, team: 0, ally: FROM, target: TO, created_turn: 119, respond_by: 122, alliance_version: 1, war_version: 1 }]; for (const accept of [true, false]) can(v, { type: 'RespondToProposal', proposal: 903, accept }); };
 const pact = (members: number[]) => (v: PlayerView) => { v.diplomacy.pact = { target: TO, members, strength: 10, target_strength: 100, launch_percent: 100 }; };
 
+type Mission = NonNullable<ReturnType<typeof missionTree>>['missions'][number];
+const missionOf = (people: Faction, like: (m: Mission) => boolean = () => true) => missionTree(people)!.missions.find(like)!;
+/** Your people, with this mission open in your city or under way there, and the others locked. */
+const missions = (people: Faction, m: Mission, active = false) => (v: PlayerView) => {
+  const city = v.cities.find((c) => c.owner === v.me)!.id, deeds = m.deeds.map(() => ({ have: 0, need: 4, done: false }));
+  v.players.find((p) => p.id === v.me)!.faction = people;
+  v.missions = missionTree(people)!.missions.map((x) => ({ player: v.me, chapter: x.chapter, route: x.route, ...(x === m ? { status: active ? 'active' : 'available', cities: [{ city, deeds }], ...(active ? { city, deeds } : {}) } : { status: 'locked' }) })) as never;
+  useMissionsUi.setState({ slot: { chapter: m.chapter, route: m.route } });
+};
+const BERLIN = 0, pursue = (m: Mission, city: number | null = BERLIN): Order => ({ type: 'PursueMission', chapter: m.chapter, route: m.route, city });
+const plainMission = () => missionOf('Germany', (m) => m.wonder === undefined && m.great_deed === undefined && m.gift === undefined);
+
 /** Each kind of order, and the turn it is given in. */
 const ORDERS: Record<string, [Order | (() => Order), ((v: PlayerView) => void)?]> = {
   'declare War': [declareWar],
@@ -75,6 +98,7 @@ const ORDERS: Record<string, [Order | (() => Order), ((v: PlayerView) => void)?]
   'sell at the market': [{ type: 'MarketSell', kind: 'Iron', amount: 10 }],
   'sell every turn': [{ type: 'SetSellAbove', kind: 'Iron', above: 50 }],
   'keep a stock': [{ type: 'SetStandingBuy', kind: 'Iron', rule: { keep: 200, price: 90 } }],
+  'begin a mission': [() => pursue(plainMission()), (v) => missions('Germany', plainMission())(v)],
 };
 
 /** Every screen that words one of them. */
@@ -90,6 +114,18 @@ const SCREENS: Record<string, [() => ReactNode, Partial<ReturnType<typeof useGam
   'Victory race': [on(({ view }) => coalitionTarget(view) && <CoalitionStrip view={view} rival={coalitionTarget(view)!} />)],
   'the alarm': [on(({ view }) => coalitionTarget(view) && <RivalWin view={view} rival={coalitionTarget(view)!} />)],
   'a gift': [on(({ view, orders }) => <GiftControl view={view} to={TO} orders={orders} />)],
+};
+
+/** The screens that show what a mission changes. */
+const MISSION_SCREENS: typeof SCREENS = {
+  'the missions list': [on(({ view }) => <SidebarMissions view={view} />)],
+  'the missions page': [on(({ view }) => <MissionsPage view={view} close={() => {}} closeRef={{ current: null }} ledger={null} />)],
+  'a city': [on(({ view }) => <CityPanel city={view.cities.find((c) => c.id === BERLIN)!} view={view} />)],
+  'a city’s tile': [on(({ view }) => <TileCard view={view} hex={view.cities.find((c) => c.id === BERLIN)!.pos} />)],
+  'a unit': [on(({ view }) => <UnitPanel unit={view.units.find((u) => u.owner === view.me)!} view={view} />)],
+  'Empire view, Cities': [on(({ view }) => <EmpireCities view={view} />)],
+  'the race table': [on(() => <VpTrack />)],
+  'the command bar': [function Topics() { return <>{topics(useGame()).map((t, i) => <p key={i}>{JSON.stringify(t)}</p>)}</>; }],
 };
 
 /** Where each one is worded. A new screen or order kind is added here on purpose. */
@@ -118,6 +154,7 @@ const WHERE: Record<string, string[]> = {
   'sell at the market': [TRADE, SELL, TURN],
   'sell every turn': [TRADE, SELL, TURN],
   'keep a stock': [TRADE, BUY, TURN],
+  'begin a mission': [TURN, 'the missions list', 'the missions page', 'a city'],
 };
 
 /** Every piece of text on the screen, and its check marks. */
@@ -138,14 +175,14 @@ it.each(Object.keys(ORDERS))('a refused order to %s promises nothing, gives its 
   const [given, edit] = ORDERS[name]!, order = typeof given === 'function' ? given() : given, view = start(edit);
   // Accepted, no screen calls it refused.
   const shown: string[] = [], wrong: string[] = [], about = otherTeam(view, order) ?? TO;
-  for (const [where, [Screen, screen = {}]] of Object.entries(SCREENS)) {
+  for (const [where, [Screen, screen = {}]] of Object.entries(order.type === 'PursueMission' ? { ...SCREENS, ...MISSION_SCREENS } : SCREENS)) {
     const extra = 'diplomacyTeam' in screen ? { ...screen, diplomacyTeam: about } : screen;
     const before = read(Screen, extra, view, []), accepted = read(Screen, extra, view, [order]), refused = read(Screen, extra, view, [order], WHY);
     const says = added(before.said, refused.said), no = added(before.said, accepted.said).filter((t) => /not possible|can’t be sent|can’t buy|can’t sell/i.test(t));
     if (no.length) wrong.push(`${where}, accepted, says: ${no.join(' | ')}`);
     if (!says.length) continue;
     shown.push(where);
-    const promise = says.filter((t) => t !== 'Trades this turn' && PROMISE.test(t)), reasons = says.filter((t) => t.includes(WHY)).length;
+    const promise = says.filter((t) => t !== 'Trades this turn' && t !== orderTitle(order, view) && PROMISE.test(t.replace('Can’t begin', ''))), reasons = says.filter((t) => t.includes(WHY)).length;
     if (promise.length) wrong.push(`${where} promises: ${promise.join(' | ')}`);
     if (refused.checks > before.checks) wrong.push(`${where} shows a check mark`);
     if (reasons !== 1) wrong.push(`${where} gives the reason ${reasons} times: ${says.join(' | ')}`);
@@ -183,6 +220,7 @@ it('calls an order by its whole name, without its terms', () => {
       "Sell 10 Iron at the world market",
       "Sell all Iron above 50 every turn",
       "Keep at least 200 Iron, for up to 90 Gold each",
+      "Berlin: begin the mission “Trap the legions”",
     ]
   `);
 });
@@ -213,4 +251,43 @@ it('a refused War has not started, and a refused Peace leaves the offer to impos
   expect(open).toContain('Impose Peace…');
   expect(read(Peace, fell, beaten, [terms]).said).toEqual([]);
   expect(read(Peace, fell, beaten, [terms], WHY).said).toEqual(open);
+});
+
+// A mission changes what other screens say of a city, a unit and the race. A refused start, move or stop leaves each as it was (#5240).
+it('a refused mission order changes nothing on the city, tile and unit cards, in the command bar, the race and the city lists', () => {
+  const tomb = (working: boolean) => ({ working, turns: 3, target: 10, site: BERLIN, tomb: null, blocker: null });
+  const egypt = missionOf('Egypt', (m) => m.great_deed !== undefined), sparta = missionOf('Sparta', (m) => m.great_deed !== undefined), wonder = missionOf('Byzantium', (m) => m.wonder !== undefined);
+  const site = (v: PlayerView) => { const c = v.cities.find((x) => x.id === BERLIN)!; return { of: v.me, holder: v.me, city: c.id, name: c.name, at: c.pos }; };
+  const cases: [Order, (v: PlayerView) => void, Record<string, string>, string[]][] = [
+    [pursue(wonder), (v) => {
+      missions('Byzantium', wonder)(v);
+      const c = v.cities.find((x) => x.id === BERLIN)!, option = { ...c.detail!.options.find((o) => o.item.kind === 'Building')!, item: { kind: 'Wonder', building: 'GreatLibrary', tile: c.pos } };
+      Object.assign(v.missions!.find((m) => m.chapter === wonder.chapter && m.route === wonder.route)!.cities![0]!, { wonders: [{ option, other_sites: [] }] });
+    }, { 'a city': 'Library of Alexandria' }, ['the command bar']],
+    [pursue(sparta), (v) => {
+      missions('Sparta', sparta)(v);
+      const unit = v.units.find((u) => u.owner === v.me)!.id;
+      v.deed_preview = { chapter: sparta.chapter, route: sparta.route, actions: { retire: { veterans: [{ unit, blocker: null }], shrines: [BERLIN], level: 3, retired: 0, target: 3 } } } as never;
+    }, { 'a unit': GREAT_DEED.Sparta.unitAction! }, ['the command bar']],
+    [pursue(egypt, null), (v) => {
+      missions('Egypt', egypt, true)(v);
+      v.actions = { ...v.actions!, tomb: tomb(true) } as never; v.tomb_sites = [site(v)] as never;
+      Object.assign(v.players.find((p) => p.id === v.me)!, { tomb_work: true, tomb_turns: 3 });
+    }, {}, ['a city', 'a city’s tile', 'the city list', 'Empire view, Cities', 'the command bar']],
+  ];
+  for (const [order, edit, offers, changes] of cases) {
+    const view = start(edit);
+    for (const where of ['a city', 'a city’s tile', 'a unit', 'the city list', 'Empire view, Cities', 'the race table', 'the command bar']) {
+      const [Screen, extra = {}] = MISSION_SCREENS[where]!;
+      const none = read(Screen, extra, view, []).said, accepted = read(Screen, extra, view, [order]).said, refused = read(Screen, extra, view, [order], WHY).said;
+      const row = host.querySelector('.ms-side-refused')?.textContent ?? '';
+      expect(refused.filter((t) => !row.includes(t)), where).toEqual(none.filter((t) => !row.includes(t)));
+      if (changes.includes(where)) expect(accepted, where).not.toEqual(none);
+      // What only the accepted mission opens: its world wonder among the city's builds, the veteran's own button.
+      if (offers[where]) expect([none, accepted, refused].map((said) => said.some((t) => t.includes(offers[where]!))), where).toEqual([false, true, false]);
+    }
+    // The map draws what this view holds.
+    act(() => useGame.setState({ orders: [[order]], errors: [[{ index: 0, message: WHY }]] }));
+    expect(missionsLaid(view, useGame.getState().orders[0]!)).toBe(view);
+  }
 });

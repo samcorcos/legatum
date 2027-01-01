@@ -6,8 +6,9 @@ import { GoalActionRow } from '../ui/GoalActions';
 import { feel } from '../feel';
 import { isReadOnlyObserver, useGame } from '../store';
 import type { Order, PlayerView } from '../types';
+import { cancelMission } from './actions';
 import { chooseWonder } from './MissionCard';
-import { beforeMissions, cityOf, missionsOpen, missionSummary, readyLine, wonderToChoose, type MissionNode } from './model';
+import { beforeMissions, cityOf, missionsOpen, missionSummary, readyLine, refusedLine, wonderToChoose, type MissionNode } from './model';
 import { DeedPips } from './parts';
 import { openMissions } from './state';
 
@@ -22,6 +23,17 @@ function MissionRow({ view, node, orders, live }: { view: PlayerView; node: Miss
   </button>;
 }
 
+/** An order for a mission that the game refused: what it was, why, and Cancel. It shows no progress and asks for nothing. */
+export function RefusedMission({ view, node }: { view: PlayerView; node: MissionNode }) {
+  return <div className="ms-side-refused" data-testid={`side-mission-refused-${node.chapter}-${node.route}`}>
+    <button type="button" className="ms-side-row" onClick={() => { openMissions({ slot: { chapter: node.chapter, route: node.route } }); feel.select(); }}>
+      <span className="ms-side-name"><b>{node.text.name}</b></span>
+      <small role="alert">{refusedLine(view, node)}</small>
+    </button>
+    <button type="button" className="btn quiet" aria-label={`Cancel the order for “${node.text.name}”`} onClick={() => cancelMission(node)}>Cancel</button>
+  </div>;
+}
+
 export function SidebarMissions({ view }: { view: PlayerView }) {
   const orders = useGame((s) => s.orders[s.seat]) ?? [];
   const errors = useGame((s) => s.errors[s.seat]);
@@ -31,12 +43,13 @@ export function SidebarMissions({ view }: { view: PlayerView }) {
     <h3>Missions</h3><p>{beforeMissions(view)}</p>
   </section>;
   const live = errors?.length ? acceptedOrders(orders, errors) : orders;
-  const { active, ready } = missionSummary(view, orders, live);
+  const { active, ready, refused } = missionSummary(view, orders, live);
   return <section className="ms-side hud-card" aria-label="Missions" data-testid="sidebar-missions" data-advisor-target="missions">
     <header><h3>Missions</h3><button type="button" className="link" onClick={() => { openMissions(); feel.select(); }} data-testid="open-missions">See all</button></header>
+    {refused.map((n) => <RefusedMission key={`refused-${n.chapter}-${n.route}`} view={view} node={n} />)}
     {active.map((n) => <MissionRow key={`${n.chapter}-${n.route}`} view={view} node={n} orders={orders} live={live} />)}
     {ready.length > 0 && <button type="button" className="ms-side-ready" data-testid="mission-ready" onClick={() => { const n = ready[0]!; openMissions({ slot: { chapter: n.chapter, route: n.route } }); feel.select(); }}>{readyLine(ready.length)}<span aria-hidden="true">›</span></button>}
-    {!active.length && !ready.length && <p>None under way.</p>}
+    {!active.length && !ready.length && !refused.length && <p>None under way.</p>}
     {/* The people's own act (the old faction goal's), while a mission under way asks for it. */}
     {goalRow(view, orders) && <div className="sidebar-goal sidebar-goal-action goal-chip"><GoalActionRow /></div>}
   </section>;

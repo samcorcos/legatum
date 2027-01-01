@@ -264,16 +264,16 @@
   .ep-materials tbody:has(> :nth-child(7)) :is(td, th) { height: 18px; line-height: 17px; }
   .ep-body:has(.ep-materials tbody > :nth-child(7)) .ep-parts { display: none; }
   @media (pointer: fine) { .ep-body:has(.ep-materials tbody > :nth-child(7)) .ep-needs li button { min-height: 24px; padding-block: 0; } }
-  .ep-body:has(.ep-materials tbody > :nth-child(7)) .ms-side > .ms-side-row { padding-block: 2px; }
+  .empire-panel .ep-body:has(.ep-materials tbody > :nth-child(7)) .ms-side > .ms-side-row { padding-block: 2px; }
   .ep-race .leader-ribbon { top: -5px; margin-top: -5px; margin-bottom: 5px; padding-block: 2px; }
-  /* One line for each mission; the ledger has the rest. */
+  /* One line for each mission under way; the ledger has the rest. A refused order keeps its name, reason and Cancel. */
   .ep-body .ms-side:not(:has(.ms-side-row, .ms-side-ready, .goal-chip)), .ep-body .ms-side > header, .ep-body .ms-side .ms-pips { display: none; }
-  .ep-body .ms-side > .ms-side-row { display: flex; align-items: baseline; gap: 8px; }
-  @media (pointer: coarse) { .ep-body .ms-side > .ms-side-row { align-items: center; } }
-  .ep-body .ms-side-name { display: contents; }
-  .ep-body .ms-side-name i { order: 1; }
-  .ep-body .ms-side-row small { flex: 1; min-width: 0; }
-  .ep-body .ms-side > :is(.ms-side-ready, .ms-side-row) { margin: 0; padding: 3px 0; border: 0; border-bottom: 1px solid var(--rule); border-radius: 0; }
+  .empire-panel .ep-body .ms-side > .ms-side-row { display: flex; flex-wrap: nowrap; align-items: baseline; gap: 8px; }
+  @media (pointer: coarse) { .empire-panel .ep-body .ms-side > .ms-side-row { align-items: center; } }
+  .ep-body .ms-side > .ms-side-row > .ms-side-name { display: contents; }
+  .ep-body .ms-side > .ms-side-row > .ms-side-name i { order: 1; }
+  .empire-panel .ep-body .ms-side > .ms-side-row > small { flex: 1; min-width: 0; text-align: left; }
+  .empire-panel .ep-body .ms-side > :is(.ms-side-ready, .ms-side-row) { margin: 0; padding: 3px 0; border: 0; border-bottom: 1px solid var(--rule); border-radius: 0; }
 }
 /* The introduction stands over the small map in a small window: no part of it looks out from under him. */
 body:has(.command-bar.over-map) .minimap { visibility: hidden; }

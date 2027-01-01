@@ -545,9 +545,11 @@ test('the turn-117 advisor leaves the selection and race clear when its step fit
       }
       await expect(page.locator('.' + kind + '-panel')).toBeVisible();
       // At 960 his bubble has room beside him, with every word in it. He can still take the strip there, most likely when
-      // the map was moving as he chose. In the tall window the whole card fits too. Narrower and short, only the strip does.
-      if (height === 900) await expect(card).toBeVisible();
-      else if (width === 960) await expect(card).toHaveClass(/dock-foot|beside/);
+      // the map was moving as he chose. At 720x900 the whole card can fit on the clear map, moved sideways off the panel
+      // (#5235). Narrower and short, only the strip does.
+      const tall = height === 900;
+      if (width === 960) await expect(card).toHaveClass(/dock-foot|beside/);
+      else if (tall) await expect(why.or(card.getByText('The Turn report lists battles, discoveries and failed orders.'))).toBeVisible();
       else await expect(why).toBeVisible();
       await expect(card.locator('.advisor-step')).toContainText('Press L to open the Turn report.');
       await page.waitForTimeout(400);
@@ -563,7 +565,19 @@ test('the turn-117 advisor leaves the selection and race clear when its step fit
       // After the window changed size he looks for his place again.
       await expect.poll(async () => (await sample()).covered).toEqual([]);
       const first = await sample();
-      if (!first.strip && (height === 900 || width === 960 && first.beside)) {
+      if (!first.strip && (tall || width === 960 && first.beside)) {
+        // Whole, inside the window, and clear of the selected tile.
+        expect(await page.evaluate(() => {
+          const w = window as unknown as GameWindow & { legatumMap: { toScreen(h: unknown): { x: number; y: number } } };
+          const s = w.legatum.getState(), v = s.views![s.seat]!, { kind, id } = s.selection as { kind: string; id: number };
+          const pos = (kind === 'unit' ? v.units : v.cities).find((e) => e.id === id)!.pos, at = w.legatumMap.toScreen(pos);
+          // The tile's radius: neighbours' centres are √3 radii apart.
+          const next = w.legatumMap.toScreen({ q: pos.q + 1, r: pos.r }), radius = Math.hypot(next.x - at.x, next.y - at.y) / Math.sqrt(3);
+          const map = document.querySelector('[data-game-map]')!.getBoundingClientRect(), x = map.left + at.x, y = map.top + at.y;
+          const r = document.querySelector('[data-testid="advisor"]')!.getBoundingClientRect();
+          return { inWindow: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight, radius: radius > 10,
+            coversTile: r.left < x + radius && r.right > x - radius && r.top < y + radius && r.bottom > y - radius };
+        })).toEqual({ inWindow: true, radius: true, coversTile: false });
         await expect(card.getByText('The Turn report lists battles, discoveries and failed orders.')).toBeVisible();
         continue;
       }

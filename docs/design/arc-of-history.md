@@ -57,26 +57,52 @@ If one of these gives only a small bonus to one thing, the game understates it. 
 
 ## The pace of a game
 
-An average game, as the AI empires play it, should learn each technology near the year it really arrived. `crates/core/src/calendar.rs` holds the dates (`tech_real_year`). Costs are how we tune the pace. A player may rush about one era ahead by giving something up. Nobody should reach tanks in the Renaissance.
+**The target (Sam, 2027-01-01): every era lasts about 30 turns.** That is long enough to build or upgrade an army, attack, and finish the war in the same era. In the same game, each technology should arrive near the year it really did. The two agree because the calendar (`crates/core/src/calendar.json`) gives every era 30 turns. It is a target to steer by. No rule enforces it.
 
-Measured on 2027-01-01 over 960 games between six Normal AI empires, by the year the median empire learned it, before and after [the change to costs and prerequisites](decisions/2026-12/31-technology-dates.md):
+- **Era length** is the gap between the median turn an empire learns one era's technologies and the median turn it learns the next era's. 25 to 35 turns is on target. Don't use the era label on screen: it waits for the last technology of an era, so it can stand still and then jump two eras.
+- **Technology dates:** the median empire should learn a technology within 20 turns of the turn the calendar shows its real year. `crates/core/src/calendar.rs` holds the years (`tech_real_year`). A technology older than its own era, such as Code of Laws, will always look late.
+- **Rushing:** a player may get one era (30 turns) ahead by giving something up, never two. Nobody should reach tanks in the Renaissance.
+- **Who to measure:** finished games between a person and Normal AI empires come first, because people get much more Science than the AI does. Check AI games beside them. As Normal improves, the two should meet.
+- **How to act:** costs and prerequisites are how we tune the pace. Change them only on 30 or more finished games with the current rules, or on a simulation for the AI side. A change that adds Science or makes technologies cheaper must say what it does to era length.
 
-| Technology | Before | Now | In history | |
-| --- | --- | --- | --- | --- |
-| Iron Working | 401 BC | 401 BC | 1200 BC | Late |
-| Code of Laws | 1100 | 770 | About 1750 BC | Very late |
-| Printing Press | 1620 | 1620 | 1440 | Late |
-| Steam Power | 1889 | 1820 | 1712 to 1769 | Late, but before Combustion |
-| Combustion | 1798 | 1839 | 1876 | A little early |
-| Automobile | 1880 | 1872 | 1886 | Good |
-| Flight | 1816 | 1882 | 1903 | A little early |
-| Railways | 1893 | 1892 | 1825 | Late |
-| Electricity | 1898 | 1898 | 1879 | A little late |
-| Assembly Line | 1910 | 1909 | 1913 | Good |
-| Semiconductors | 1922 | 1921 | 1947 | A little early |
-| Jet Engines | 1931 | 1931 | 1939 | Good |
-| Armoured Warfare | 1947 | 1942 | 1916 | A little late |
-| Penicillin | 1971 | 1966 | 1928 | Late |
+### Games people finished
+
+`python3 tools/games/era_pace.py` on 2027-01-01: 103 games of 100 turns or more, started in the last four weeks. Most were played before the new technology tree of 2026-12-28.
+
+| Era | Middle turn, people | Middle turn, Normal AI | Target | Turns to the next era, people | Turns to the next era, AI |
+| --- | --- | --- | --- | --- | --- |
+| Ancient | 21 | 23 | 15 | 28 | 30 |
+| Classical | 50 | 54 | 45 | 32 | 31 |
+| Medieval | 82 | 85 | 75 | 22, short | 16, short |
+| Renaissance | 102 | 101 | 105 | 30 | 37, long |
+| Industrial | 132 | 139 | 135 | 30 | 20, short |
+| Machine Age | 161 | 158 | 165 | 28 | 44, long |
+| World War | 188 | 201 | 195 | 25 | 18, short |
+| Modern | 210 | 218 | 225 | 23, short | 30 |
+| Future | 236 | 241 | 255 | | |
+
+The median person is close to the target. The later eras do get shorter, from about 30 turns to 23. Fast winners are well ahead of this table.
+
+### Games between AI empires
+
+Measured on 2027-01-01 over 960 games between six Normal AI empires, by the turn the median empire learned it, before and after [the change to costs and prerequisites](decisions/2026-12/31-technology-dates.md). Years use the calendar with 30 turns for every era:
+
+| Technology | Turn before | Turn now | Due | Gap | Year now | In history |
+| --- | --- | --- | --- | --- | --- | --- |
+| Iron Working | 42 | 42 | 28 | 14 late | 401 BC | 1200 BC |
+| Code of Laws | 80 | 69 | 23 | 46 late | 770 | About 1750 BC |
+| Printing Press | 112 | 112 | 93 | 19 late | 1656 | 1440 |
+| Steam Power | 168 | 144 | 124 | 20 late | 1854 | 1769, Watt |
+| Combustion | 138 | 149 | 149 | on time | 1875 | 1876 |
+| Automobile | 160 | 158 | 155 | on time | 1889 | 1886 |
+| Flight | 143 | 162 | 170 | 8 early | 1893 | 1903 |
+| Railways | 171 | 171 | 137 | 34 late | 1903 | 1825 |
+| Electricity | 176 | 176 | 150 | 26 late | 1909 | 1879 |
+| Assembly Line | 186 | 186 | 179 | 7 late | 1921 | 1913 |
+| Semiconductors | 196 | 195 | 208 | 13 early | 1932 | 1947 |
+| Jet Engines | 202 | 202 | 201 | on time | 1940 | 1939 |
+| Armoured Warfare | 213 | 209 | 182 | 27 late | 1948 | 1916 |
+| Penicillin | 224 | 222 | 192 | 30 late | 1974 | 1928 |
 
 The late ones are technologies AI empires leave until they need them.
 
@@ -91,7 +117,7 @@ The late ones are technologies AI empires leave until they need them.
 
 ## Questions to ask of a request
 
-1. When did this begin to change lives, and does it arrive near then in an average game?
+1. When did this begin to change lives, and does it arrive within 20 turns of then in an average game? Do the eras around it still last about 30 turns?
 2. What did it need first? Does the game ask for those things?
 3. Was its effect wide or narrow? Is its bonus wide or narrow to match?
 4. What was it made from? Is the recipe a combination of those things?

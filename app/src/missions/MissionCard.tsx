@@ -9,7 +9,7 @@ import { acceptedOrders, effectiveProduction, isProductionOrder, productionQueue
 import { upperFirst } from '../plural';
 import { cancelMission, stopMission } from './actions';
 import type { MissionTreeText, PrizeText } from './catalog';
-import { allDone, cannotBegin, chosenMissionBuild, cityOf, deedToStart, inTheWay, keepWords, LANDMARK_BUILD, projectHolds, standWords, WONDER_LIST, wonderToChoose, worldAge, type MissionNode, type Slot } from './model';
+import { allDone, cannotBegin, chosenMissionBuild, cityOf, deedToStart, inTheWay, keepWords, LANDMARK_BUILD, projectHolds, refusedLine, standWords, WONDER_LIST, wonderToChoose, worldAge, type MissionNode, type Slot } from './model';
 import { Deeds, MissionArt, PrizeArt, StateMark } from './parts';
 import { MissionDemandRow, MissionTargets } from './MissionTargets';
 import { pickCity } from './state';
@@ -94,13 +94,15 @@ export function MissionCardBody({ view, node, tree, mine, orders = [] }: { view:
   const { text } = node, site = mine ? text.site : text.rival_site;
   const city = node.state === 'active' || node.state === 'scored' || node.state === 'lost' ? cityOf(view, node.view) : null;
   const forecast = useMissionBuild(view, node, orders);
+  const refused = mine ? refusedLine(view, node) : null;
   const work = mine ? cityWork(view, node, orders, forecast) : null;
   const home = mine && node.state !== 'scored' ? view.cities.find((c) => c.id === node.view?.stand_in)?.name : undefined;
   return <div className="ms-card-body">
     <MissionArt faction={tree.faction} text={text} eager seal={84} className="big" />
     <div className="ms-card-text">
       <h3>{text.name}</h3>
-      <p className="ms-line"><b className="ms-gilt">{text.vp} VP</b><span className={`ms-state ${node.state}`}><StateMark state={node.state} />{standWords(view, node, mine, orders, forecast.live)}</span>{city && <span>{node.state === 'lost' ? 'Last in' : ''} {city}</span>}</p>
+      <p className="ms-line"><b className="ms-gilt">{text.vp} VP</b><span className={`ms-state ${node.state}${refused && node.state !== 'active' ? ' refused' : ''}`}><StateMark state={node.state} />{standWords(view, node, mine, orders, forecast.live)}</span>{city && <span>{node.state === 'lost' ? 'Last in' : ''} {city}</span>}</p>
+      {refused && <p className="order-error" role="alert" data-testid="mission-refused">{refused}</p>}
       <p className="ms-why-text">{text.why}</p>
       <PrizeRow prize={text.prize} faction={tree.faction} rule={!node.view?.prize_given ? text.prize.rule : mine ? 'You already got this prize.' : 'They already got this prize.'} />
       {node.state !== 'active' && <><h4>Where to begin</h4>
@@ -120,6 +122,7 @@ export function MissionCardBody({ view, node, tree, mine, orders = [] }: { view:
 export function MissionActions({ view, node, orders, onOpen }: { view: PlayerView; node: MissionNode; orders: Order[]; onOpen(slot: Slot): void }) {
   const city = cityOf(view, node.view);
   const { build, refused } = useMissionBuild(view, node, orders);
+  const held = node.order ?? node.refused?.order;
   if (view.finished) return node.view?.city !== undefined && city ? <button type="button" className="btn primary" onClick={() => showMissionCity(view, node)}>Show {city} on the map</button> : null;
   const slot = { chapter: node.chapter, route: node.route };
   if (node.order?.city === null) return <>
@@ -128,7 +131,7 @@ export function MissionActions({ view, node, orders, onOpen }: { view: PlayerVie
   </>;
   const deed = build ? (!node.view?.next && build.city.id !== node.view?.city ? build : null) : deedToStart(view, node, orders);
   if (node.state === 'active') return <div className="ms-acts">
-    {node.order ? <button type="button" className="btn" onClick={() => cancelMission(node)} data-testid="mission-cancel">{node.was === 'active' ? 'Cancel move' : 'Cancel mission'}</button>
+    {held ? <button type="button" className="btn" onClick={() => cancelMission(node)} data-testid="mission-cancel">{held.city === null ? 'Cancel order' : node.was === 'active' ? 'Cancel move' : 'Cancel mission'}</button>
       : <button type="button" className="btn" onClick={() => stopMission(node)} data-testid="mission-stop">Stop mission</button>}
     <button type="button" className="btn" onClick={(e) => pickCity(slot, e.detail === 0)} data-testid="mission-move">Move</button>
     {build && refused ? <button type="button" className="btn primary" onClick={() => showMissionCity(view, node, build.city.id)}>Open {build.city.name}</button>
@@ -136,6 +139,14 @@ export function MissionActions({ view, node, orders, onOpen }: { view: PlayerVie
     : deed ? <button type="button" className="btn primary" onClick={() => chooseLandmark(view, node, deed.city.id)} data-testid="mission-landmark">Open {deed.city.name}</button>
     : <button type="button" className="btn primary" onClick={() => showMissionCity(view, node)} aria-label={`Show ${city ?? 'its city'} on the map`} data-testid="mission-show">Show city</button>}
   </div>;
+  if (node.refused) {
+    // Another city may still take it. Without one, Cancel is all there is to do.
+    const other = (node.state === 'available' || node.state === 'lost') && !cannotBegin(view, node, orders);
+    return <div className="ms-acts">
+      <button type="button" className={other ? 'btn' : 'btn primary'} onClick={() => cancelMission(node)} data-testid="mission-cancel">{node.refused.order.city === null ? 'Cancel order' : 'Cancel mission'}</button>
+      {other && <button type="button" className="btn primary" onClick={(e) => { feel.select(); pickCity(slot, e.detail === 0); }} data-testid="mission-choose">Choose another city</button>}
+    </div>;
+  }
   if (node.state === 'scored') return <button type="button" className="btn" onClick={() => showMissionCity(view, node)}>Show {city ?? 'city'} on the map</button>;
   if (node.state === 'available' || node.state === 'lost') {
     const why = cannotBegin(view, node, orders), busy = inTheWay(view, node, orders);

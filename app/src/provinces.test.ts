@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { provincePattern } from './map/provinceDots';
-import { productionQueue } from './orders';
+import { markRefusedMissions, productionQueue } from './orders';
 import { beforeRunByHand, cityAfterTakeover, effectiveFocus, FORGE, forgeAnswer, governedNote, joinLabel, joinsText, mayJoinProvince, mayRunByHand, onlyGovernor, runByHandAnswer, withForge, withoutJoin, withoutMove, withProvinceFocus, withRunByHand } from './provinces';
 import type { CityView, Order, PlayerView, ProductionItem, Province } from './types';
 
@@ -109,6 +109,17 @@ it('drops the governor’s boost from a build a mission or the player takes over
   // A mission that begins there first owns the project, so it goes on.
   for (const both of [[begin, { type: 'RunByHand', city: 3 }], [{ type: 'RunByHand', city: 3 }, begin]] as Order[][])
     expect(after(both)).toMatchObject({ governed: false, producing: gold, yields: yields(10) });
+});
+
+it('keeps the governor’s boost and finishing time when a mission that wants its build is refused', () => {
+  const yields = (production: number) => ({ total: { food: 8, production, gold: 2, science: 0 }, sources: [] });
+  const city = { id: 3, owner: 0, population: 3, detail: { governed: true, producing: FORGE, yields: yields(22), normal_speed: { yields: yields(20), turns: 9 }, turns_to_complete: 8, food_stored: 0, growth_threshold: 9, resistance: 0 } } as unknown as CityView;
+  const view = { me: 0, missions: [{ player: 0, chapter: 7, route: 2, status: 'available', cities: [{ city: 3, next: FORGE }] }] } as unknown as PlayerView;
+  const begin: Order[] = [{ type: 'PursueMission', chapter: 7, route: 2, city: 3 }];
+  const says = (orders: Order[]) => { const d = cityAfterTakeover(view, city, orders).detail!; return [d.governed, d.yields.total.production, d.turns_to_complete]; };
+  expect(says([])).toEqual([true, 22, 8]);
+  expect(says(begin)).toEqual([false, 20, 9]);
+  expect(says(markRefusedMissions(begin, [{ index: 0, message: 'No' }]))).toEqual([true, 22, 8]);
 });
 
 it('hands over each of two cities taken in one turn, and undoes them one at a time', () => {
