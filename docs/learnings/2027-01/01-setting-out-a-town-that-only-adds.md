@@ -2,6 +2,11 @@
 
 - **Work out the largest town and show the first part of it.** A plan made afresh for each size moved houses as the town grew. With one
   order for everything, a larger town is the smaller one and more.
+- **Everything that can change may only choose from the plan, never make it.** The first version worked places out again for each set of
+  roads, shut sides and Walls. Every one of those then moved houses it never touched: a wonder next door rearranged a small village. A test
+  of growth without roads did not show it. Test every kind of change against every other. One fixed order also let the board keep the plan.
+- **A random number below 1 can round up to 1 as an `f32`.** `list[(roll * len) as usize]` then reads past the end, here on one hex in
+  thousands. Keep the index inside the list (`plan::pick`).
 - **The order has to go by when a place can be used, not by when it was found.** Walls of the next size reach further out. They took in
   houses with low numbers that had stood outside, and those pushed houses out of the town that the player had already seen. Sorting by
   the first size whose Walls have room for a house fixed it.

@@ -194,7 +194,7 @@ impl Walls {
 
     /// Whether a building's corner can stand here, with room before the wall.
     pub fn holds(&self, at: [f32; 2]) -> bool {
-        self.outside(at) < -FOOT * self.scale
+        (0..6).all(|e| self.past(e, at) < -FOOT * self.scale)
     }
 
     fn side(&self, e: usize) -> [[f32; 2]; 2] {
@@ -248,11 +248,12 @@ impl Walls {
 
     /// How far a place lies outside the line, less than 0 inside it.
     pub fn outside(&self, at: [f32; 2]) -> f32 {
-        let far = (0..6).map(|e| {
-            let [a, b] = self.side(e);
-            -cross(unit(less(b, a)), less(at, a))
-        });
-        far.fold(f32::MIN, f32::max)
+        (0..6).map(|e| self.past(e, at)).fold(f32::MIN, f32::max)
+    }
+
+    fn past(&self, e: usize, at: [f32; 2]) -> f32 {
+        let [a, b] = self.side(e);
+        -cross(unit(less(b, a)), less(at, a))
     }
 
     /// The nearest corner's distance from the middle by the furthest one's: 1 for a regular line.

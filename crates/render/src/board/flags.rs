@@ -297,14 +297,16 @@ pub fn spots(
         places.sort_by_key(|p| p[1] < -BACK);
         places.into_iter().filter_map(stands)
     };
-    // In a village of a few houses the cloth may have to blow against the next one.
+    // In an Ancient village of a few houses the cloth may have to blow against the next one.
     let any = || {
         roofs
             .iter()
             .find_map(|&[x, y]| Some([x, y, top(mesh, [x, y])?]))
     };
     let mut clear = near_first(&mut roofs.iter().copied());
-    let first = clear.next().or_else(|| any().filter(|_| walls.is_none()));
+    let first = clear
+        .next()
+        .or_else(|| any().filter(|_| walls.is_none() && pack == "town-ancient"));
     let mut all: Vec<_> = first.into_iter().collect();
     let away = |all: &[[f32; 3]], p: &[f32; 3]| {
         let far = |o: &[f32; 3]| (o[0] - p[0]).hypot(o[1] - p[1]);

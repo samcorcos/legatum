@@ -67,10 +67,11 @@ export function leaks(view: PlayerView, method: string, args: readonly unknown[]
     return !view.finished && team !== view.team && !!met && !met.includes(team!) && !relations!.some((r) => !r.queued &&
       (r.state === 'War' || r.state === 'Alliance' || r.guarantee_until > 0) && [r.a, r.b].includes(team!) && [r.a, r.b].includes(view.team));
   };
-  const city = ([tile, id, tier, era, faction, walls, , burnt, color]: [number, number, number, number, string | null, number, number, number, number[]]) => {
+  const city = ([tile, id, tier, era, faction, walls, , burnt, color, population]: [number, number, number, number, string | null, number, number, number, number[], number]) => {
     const known = tiles[tile]?.explored ? views.flatMap((v) => v.cities.filter((c) => c.id === id && at(c.pos) === tile)) : [];
     if (!known.length) { found.push(`city ${id} is not on tile ${tile}`); return; }
     if (!known.some((c) => tier === [4, 8, 13].filter((from) => c.population >= from).length)) found.push(`city ${id} of size ${tier}`);
+    if (!known.some((c) => population === Math.min(255, c.population))) found.push(`city ${id} of ${population} people`);
     if (!known.some((c) => views.some((v) => v.players.some((p) => p.id === c.owner && p.era === era)))) found.push(`city ${id} of age ${era}`);
     if (faction !== null && !known.some((c) => people(c.owner) === faction && !unmet(c.owner))) found.push(`city ${id} of ${faction}`);
     const stands = (walls >= 1 && walls <= 4) || walls >= 9;

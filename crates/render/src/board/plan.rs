@@ -222,6 +222,8 @@ pub struct Plan {
     pub walls: Option<Walls>,
     /// Whether its garrison stands in its middle, as a large town's does: the ground there is trodden.
     parade: bool,
+    /// Whether it is an early town (`village.rs`): its ground is bare earth, and its houses keep their looks as it grows.
+    pub early: bool,
     /// What it has besides, if it is a village.
     pub village: Option<village::Village>,
     /// What an early town has worn bare besides its lanes.
@@ -229,6 +231,7 @@ pub struct Plan {
 }
 
 /// What a town has to fit.
+#[derive(Clone, Copy)]
 pub struct Site<'a> {
     pub tile: usize,
     /// How large its models stand.
@@ -768,6 +771,11 @@ impl<'a> Mason<'a> {
     }
 }
 
+/// The one of these that a roll from 0 to 1 falls on. `rnd` is always less than 1, but as an `f32` it can round up to it.
+fn pick<T>(all: &[T], roll: f32) -> &T {
+    &all[((roll * all.len() as f32) as usize).min(all.len() - 1)]
+}
+
 /// The first of those that cost the least. It stops at one that costs nothing.
 fn least<T>(all: impl Iterator<Item = (f32, T)>) -> Option<(f32, T)> {
     let mut best: Option<(f32, T)> = None;
@@ -1156,6 +1164,7 @@ pub fn plan(lots: &[Lot], chosen: &[usize], site: &Site) -> Plan {
         lanes,
         walls: town.walls,
         parade: site.room.wide(),
+        early: false,
         village: None,
         worn: Default::default(),
     }
@@ -1234,7 +1243,7 @@ impl Plan {
         if self
             .walls
             .as_ref()
-            .is_some_and(|w| w.scale() > 1.2 && w.outside(at) < 0.)
+            .is_some_and(|w| self.early && w.outside(at) < 0.)
         {
             house = (0.35 * house).min(2.2);
         }
@@ -1326,6 +1335,24 @@ mod tests {
                 ..site.room
             },
             ..site
+        }
+    }
+
+    /// On this hex a walled village draws a roll that is 1 as an `f32`.
+    #[test]
+    fn a_roll_that_rounds_up_to_one_picks_the_last() {
+        let roll = rnd(2050, 1_000_393, 2017) as f32;
+        assert_eq!(roll, 1.);
+        assert_eq!(*pick(&[3, 4, 5], roll), 5);
+        assert_eq!(*pick(&[3, 4, 5], 0.), 3);
+        for people in [1, 4, 8, 13, 20] {
+            let look = (towns::look(0, people), 0, people);
+            let lots = town(look.0);
+            for (ringed, roads) in [(false, 0), (true, 0), (true, 0b1001)] {
+                let own = site(&lots, 2050, look, roads, &|_| f32::MAX);
+                let site = if ringed { walled(look, own) } else { own };
+                assert!(!of(&lots, look, &site).places.is_empty());
+            }
         }
     }
 
@@ -1464,7 +1491,11 @@ mod tests {
                         street += new.iter().filter(|p| small[p.lot].street).count();
                         // Six roads leave the smallest villages hardly a gap.
                         let most = plan.places.len();
-                        assert!(most < 14 || new.len() > most / 3, "{look:?}: {}", new.len());
+                        assert!(
+                            look.1 == 0 && most < 14 || new.len() > most / 3,
+                            "{look:?}: {}",
+                            new.len()
+                        );
                         // Over a side of the hex without Walls, no further than today's houses.
                         for e in (0..6).filter(|_| plan.walls.is_none()) {
                             let (sin, cos) = (e as f32 * FRAC_PI_3).sin_cos();
@@ -1510,17 +1541,25 @@ mod tests {
                         (27, true),
                         (101, true),
                     ] {
-                        let plans: Vec<Plan> = (0..64)
-                            .map(|roads| {
-                                let own = site(&lots, tile, look, roads, &dry);
-                                let site = if walled {
-                                    super::tests::walled(look, own)
-                                } else {
-                                    own
-                                };
-                                of(&lots, look, &site)
-                            })
-                            .collect();
+                        let all = |look: (&str, usize, u32)| -> Vec<Plan> {
+                            (0..64)
+                                .map(|roads| {
+                                    let own = site(&lots, tile, look, roads, &dry);
+                                    let site = if walled {
+                                        super::tests::walled(look, own)
+                                    } else {
+                                        own
+                                    };
+                                    of(&lots, look, &site)
+                                })
+                                .collect()
+                        };
+                        let plans = all(look);
+                        let full = if look.1 == 0 {
+                            all((look.0, 0, 20))
+                        } else {
+                            vec![]
+                        };
                         for (roads, e) in (0..64).flat_map(|roads| (0..6).map(move |e| (roads, e)))
                         {
                             let [a, b] = [roads, roads | 1 << e].map(|r| &plans[r].places);
@@ -1528,16 +1567,29 @@ mod tests {
                             // Trees and houses alike.
                             for p in a.iter().filter(|p| !b.contains(p)) {
                                 // The tree by a village house goes with it, and so may one that only came because of other roads.
+                                // Or a great building needs its ground, whose first place the road took, also one that comes later.
+                                let moved = |q: &&Place| {
+                                    ["hall", "temple", "palace"].contains(&&*lots[q.lot].model)
+                                        && !a.contains(q)
+                                        && q.meets(p, 0.3)
+                                };
                                 let hit = way.iter().any(|w| w.meets(p, 0.))
                                     || look.1 == 0
-                                        && (!lots[p.lot].house || !plans[0].places.contains(p));
+                                        && (!lots[p.lot].house
+                                            || !plans[0].places.contains(p)
+                                            || full[roads | 1 << e]
+                                                .places
+                                                .iter()
+                                                .any(|q| moved(&q)));
                                 assert!(hit, "{look:?} {tile} {walled} {roads:06b} {e}: {p:?}");
                             }
-                            // In an early town others come for it, by a path and beside the road, as many as it had or fewer.
+                            // In an early town others come for it, by a path and beside the road, as many as it had or fewer. A few more
+                            // stand there when the hall or the temple moves and leaves its ground to houses.
+                            let more = if look.1 == 0 { 3 } else { 2 };
                             let homes =
                                 |p: &[Place]| p.iter().filter(|p| lots[p.lot].house).count();
                             assert!(
-                                homes(b) <= homes(&plans[0].places) + 2,
+                                homes(b) <= homes(&plans[0].places) + more,
                                 "{look:?} {tile} {roads:06b} {e}"
                             );
                             // What is new was in the way itself.
@@ -1626,12 +1678,15 @@ mod tests {
                     all[all.len() / 2]
                 };
                 let house = HOUSE * towns::houses(look.0);
-                assert!((middle / house - 1.).abs() < 0.25, "{look:?}: {middle}");
+                let most = if ages == 0 { 0.25 } else { 0.2 };
+                assert!((middle / house - 1.).abs() < most, "{look:?}: {middle}");
                 let far = houses.iter().flat_map(|p| p.corners(0.));
                 let far = far.map(|[x, y]| x.hypot(y)).fold(0., f32::max);
                 let built: f32 = houses.iter().map(|p| 4. * p.half[0] * p.half[1]).sum();
                 assert!(
-                    houses.len() > before.0 && built > 1.1 * before.1 && far >= before.2,
+                    houses.len() > before.0
+                        && built > 1.1 * before.1
+                        && (far > before.2 || ages == 0 && far == before.2),
                     "{look:?} {} {built} {far}",
                     houses.len()
                 );

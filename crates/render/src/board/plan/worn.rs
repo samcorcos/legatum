@@ -143,6 +143,22 @@ fn path(
     best.1
 }
 
+/// A point so far before the middle of a temple. Its stair is at its front.
+fn before(temple: &Place, far: f32) -> [f32; 2] {
+    let [x, y] = turned([0., far], temple.turn);
+    [temple.at[0] + x, temple.at[1] + y]
+}
+
+/// The path from a temple's stair to one of these, if houses leave it a way.
+pub(super) fn from_temple(
+    temple: &Place,
+    goals: &[[f32; 2]],
+    places: &[Place],
+) -> Option<Vec<[f32; 2]>> {
+    let dir = turned([0., 1.], temple.turn);
+    path(before(temple, temple.half[1]), dir, goals, places)
+}
+
 /// Wear the paths into a town and, inside its Walls, set out yards where no house stands.
 pub fn wear(plan: &mut Plan, lots: &[Lot], site: &Site) {
     let middle = square(site.tile);
@@ -158,17 +174,10 @@ pub fn wear(plan: &mut Plan, lots: &[Lot], site: &Site) {
         .find(|p| lots[p.lot].model == "temple")
         .copied();
     if let Some(temple) = temple {
-        // Its stair is at its front.
-        let over = |y: f32| {
-            let [x, y] = turned([0., y], temple.turn);
-            [temple.at[0] + x, temple.at[1] + y]
-        };
         let half = [temple.half[0] + 0.7, temple.half[1] + 1.9];
-        let ground = Place::new(temple.lot, over(1.4), temple.turn, half);
+        let ground = Place::new(temple.lot, before(&temple, 1.4), temple.turn, half);
         worn.courts.push(Court { temple, ground });
-        let dir = turned([0., 1.], temple.turn);
-        worn.tracks
-            .extend(path(over(temple.half[1]), dir, &goals, &plan.places));
+        (worn.tracks).extend(from_temple(&temple, &goals, &plan.places));
     }
     if let Some(walls) = &plan.walls
         && site.roads == 0
@@ -248,7 +257,7 @@ fn yards(plan: &mut Plan, lots: &[Lot], site: &Site) {
         if walls.outside(at) > -4. || plan.houses(at).min(off_ways(plan, at)) < EMPTY {
             continue;
         }
-        let bed = beds[(dice(2, k) * beds.len() as f32) as usize];
+        let bed = *pick(&beds, dice(2, k));
         let turn = 0.5 * (dice(3, k) - 0.5) + if dice(4, k) < 0.3 { 0.5 * PI } else { 0. };
         if !stand(plan, bed, at, turn, 1. + 0.2 * dice(5, k)) {
             continue;
@@ -258,7 +267,7 @@ fn yards(plan: &mut Plan, lots: &[Lot], site: &Site) {
             let n = 10 * k + t;
             let (b, long) = (dice(6, n) * TAU, 3.4 + 1.2 * dice(7, n));
             let beside = [at[0] + long * b.cos(), at[1] + long * b.sin()];
-            let tree = trees[(dice(8, n) * trees.len() as f32) as usize];
+            let tree = *pick(&trees, dice(8, n));
             stand(
                 plan,
                 tree,
@@ -318,6 +327,9 @@ mod tests {
             let gate = plan.walls.is_some() && site.roads == 0;
             want.fetch_add(1 + usize::from(gate), Relaxed);
             have.fetch_add(plan.worn.tracks.len(), Relaxed);
+            if plan.worn.tracks.len() < 1 + usize::from(gate) {
+                println!("{name}: a path is missing");
+            }
             let middle = square(site.tile);
             let roads = (0..6).filter(|e| site.roads >> e & 1 == 1);
             let roads = roads.map(|e| road(middle, e).to_vec());

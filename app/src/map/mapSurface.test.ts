@@ -204,7 +204,7 @@ it('sends the towns in sight and the remembered ones, names the solid ones, and 
   const input = frame(surface, view);
   surface.draw(input);
   const color = ownerColor(view, 0);
-  expect(sent(boot.map.update_cities)).toEqual([0, [[0, 10, 0, 1, 'Rome', 0, 0, 0, color], [1, 11, 1, 1, 'Rome', 2, 0, 0, color], [3, 13, 2, 1, 'Rome', 0, 0, 0, color]]]);
+  expect(sent(boot.map.update_cities)).toEqual([0, [[0, 10, 0, 1, 'Rome', 0, 0, 0, color, 1], [1, 11, 1, 1, 'Rome', 2, 0, 0, color, 5], [3, 13, 2, 1, 'Rome', 0, 0, 0, color, 8]]]);
   expect([...input.modeledCities!]).toEqual([3]);
   surface.dispose();
 });

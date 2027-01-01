@@ -419,6 +419,16 @@ impl Board {
         let middle = self.land.at(x, y);
         let ground = |[a, b]: [f32; 2]| self.land.at(x + a, y + b) - middle;
         let dice = |k: usize, salt: i64| rnd(tile as i64, k as i64, 1300 + salt) as f32;
+        // What sets a house apart from others. In an early town that goes by its place, so that it keeps its looks as more come.
+        let early = town.plan.early;
+        let seed = |k: usize, p: &plan::Place| match early {
+            true => {
+                p.at.iter()
+                    .fold(0, |n, v| 4099 * n + (v * 16.).round() as i64 + 2048)
+                    as usize
+            }
+            false => k,
+        };
         // No two walls were plastered from one pit.
         let tint = |k: usize| {
             let pale = 128. + 26. * (dice(k, 0) - 0.5);
@@ -462,10 +472,11 @@ impl Board {
             };
         let cleared = self.cleared.get(&tile).map_or(&[][..], |c| c);
         let mut pieces = vec![];
-        for (k, p) in town.plan.places.iter().enumerate() {
-            if cleared.contains(&k) {
+        for (nth, p) in town.plan.places.iter().enumerate() {
+            if cleared.contains(&nth) {
                 continue;
             }
+            let k = seed(nth, p);
             let lot = &lots[p.lot].model;
             let named = |of: &str| -> Vec<String> {
                 let names = ('a'..='f').map(|c| format!("{of}{c}"));
@@ -476,9 +487,14 @@ impl Board {
                 (n < from.len()).then(|| from.swap_remove(n))
             };
             // The first of its kind is the thing itself: one shrine, and then the large houses of its outline.
-            let again = town.plan.places[..k].iter().any(|o| o.lot == p.lot);
-            let model = (again.then(|| pick(named(&format!("{lot}~")), 3)).flatten())
-                .unwrap_or(lot.clone());
+            let again = town.plan.places[..nth].iter().any(|o| o.lot == p.lot);
+            let mut others = named(&format!("{lot}~"));
+            if early {
+                // None of an early town is the first for good.
+                others.insert(0, lot.clone());
+            }
+            let model =
+                ((again || early).then(|| pick(others, 3)).flatten()).unwrap_or(lot.clone());
             let more = named(&format!("{model}+"));
             pieces.push(stand(k, model, p, None, false));
             if let Some(own) = pick(more, 2) {

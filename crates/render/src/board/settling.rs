@@ -155,7 +155,7 @@ impl Settling {
     }
 }
 
-/// Whether a town is new or has grown, in size or in age. Another people's, taken this turn, is neither. `pack` names the one
+/// Whether a town is new or has grown, in size or in age, or is an early one whose houses make room for Walls or move back out. Another people's, taken this turn, is neither. `pack` names the one
 /// that a town is built from.
 pub fn grown(before: &[City], city: &City, pack: impl Fn(&City) -> String) -> Option<Came> {
     match before.binary_search_by_key(&city.tile, |c| c.tile) {
@@ -164,7 +164,8 @@ pub fn grown(before: &[City], city: &City, pack: impl Fn(&City) -> String) -> Op
             let old = &before[k];
             let more = city.tier > old.tier
                 || city.era > old.era
-                || super::village(city) > super::village(old);
+                || super::village(city) > super::village(old)
+                || super::village(city).is_some() && (city.walls > 0) != (old.walls > 0);
             let same = pack(city) == pack(old);
             let came = if same {
                 Came::Grew(old.clone())

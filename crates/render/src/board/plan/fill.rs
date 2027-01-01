@@ -268,7 +268,7 @@ impl Filling {
         }
         let [x, y]: [f32; 2] = [[-1., 0.], [1., 0.], [0., -1.]][side];
         let n = 90_000 + 4 * (4 * k + side);
-        let s = joins[(land.dice(0, n) * joins.len() as f32) as usize];
+        let s = *pick(joins, land.dice(0, n));
         let half = self.half(land, s);
         // It slides along the wall, and never past the house's corners.
         let slide = 2. * land.dice(1, n) - 1.;
