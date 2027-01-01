@@ -17,6 +17,7 @@ import { distance, hexAt, hexEq, neighbors, tileIndex } from '../hex';
 import type { MarketView, Order, ProductionItem, SupplyKind } from '../types';
 import { treeTechs } from '../data';
 import { ARCHER_WITHOUT_STEEL, CAVALRY_TO_ROBOTS, stockRow } from '../test/stockFixture';
+import { stockpileChips } from './SupplyChips';
 
 async function fixture() {
   const client = new FixtureClient();
@@ -33,6 +34,9 @@ async function fixture() {
   return { view, city, scout, ctx };
 }
 const seen = ['welcome', 'report', 'howToWin'];
+/** The lesson offered while `order` stands refused in the list: its button already shows it as chosen (#5077). */
+const pastRefused = (ctx: AdvisorContext, order: Order, learned: readonly string[] = seen) =>
+  discoverySuggestion({ ...ctx, orders: [order], errors: [{ index: 0, message: 'The game refused this.' }] }, learned, [], {})?.id;
 
 describe('feature discovery', () => {
   it('explains crossing a nearby ridge once when a Swiss unit is selected', async () => {
@@ -68,6 +72,7 @@ describe('feature discovery', () => {
     expect(discoverySuggestion(ctx, seen, [], {})).toMatchObject({ id: 'autoExplore', current: 1, steps: [
       {}, { target: { kind: 'control', name: 'explore' }, key: 'E' },
     ] });
+    expect(pastRefused(ctx, { type: 'SetAutomation', unit: scout.id, automation: 'Explore' })).not.toBe('autoExplore');
     expect(discoverySuggestion(ctx, seen, [], { explore: 1 })?.id).not.toBe('autoExplore');
     expect(discoverySuggestion(ctx, seen, ['autoExplore'], {})?.id).not.toBe('autoExplore');
     scout.hp = 59;
@@ -154,6 +159,7 @@ describe('feature discovery', () => {
     expect(healLesson?.why).toMatch(/orders/i);
     expect(healLesson?.current).toBe(1);
     expect(healLesson?.steps[1]?.target).toEqual({ kind: 'control', name: 'heal' });
+    expect(pastRefused(ctx, { type: 'SleepUnit', unit: scout.id })).not.toBe('heal');
     // City fire that destroys the unit before anyone moves: resting saves nothing.
     fire.lethal = true;
     expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('heal');
@@ -167,6 +173,7 @@ describe('feature discovery', () => {
     expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('heal');
     scout.hp = 100; scout.kind = 'Archer'; scout.ranged = 5; scout.pos = city.pos;
     expect(discoverySuggestion(ctx, seen, [], {})?.id).toBe('autoFire');
+    expect(pastRefused(ctx, { type: 'SetAutoFire', unit: scout.id, enabled: true })).not.toBe('autoFire');
     scout.standing_order = 'AutoFire';
     expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('autoFire');
   });
@@ -179,6 +186,10 @@ describe('feature discovery', () => {
     const tile = view.tiles.find((t) => t.owner === view.me);
     expect(tile).toBeTruthy();
     expect(discoverySuggestion(ctx, seen, [], {})).toMatchObject({ id: 'modernize', why: expect.stringContaining('80 Gold'), steps: [{ target: { name: 'upgrade' } }] });
+    expect(pastRefused(ctx, { type: 'UpgradeUnit', unit: scout.id })).not.toBe('modernize');
+    // Another unit's refused upgrade, or another refused order for this one, leaves its Upgrade button free.
+    expect(pastRefused(ctx, { type: 'UpgradeUnit', unit: 9001 })).toBe('modernize');
+    expect(pastRefused(ctx, { type: 'MoveUnit', unit: scout.id, to: neighbors(scout.pos)[0]! })).toBe('modernize');
     // A unit city fire destroys before anyone moves is offered no Upgrade (#1632).
     fire.lethal = true;
     expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('modernize');
@@ -250,6 +261,7 @@ describe('feature discovery', () => {
     ctx.selection = { kind: 'air', id: 500 };
     expect(advisorSuggestion(ctx, seen, [])).toMatchObject({ id: 'airHeal', why: expect.stringContaining('20 health a turn'), steps: [{ target: { name: 'heal' } }] });
     expect(advisorSuggestion(ctx, seen, [])?.why).toContain('full in 3 turns');
+    expect(pastRefused(ctx, { type: 'AirRecon', plane: 500, target: city.pos })).not.toBe('airHeal');
     // Already healing (a client hold): the lesson moves on.
     ctx.local = { ...(ctx.local ?? { humans: [], orders: [], errors: [] }), airHeld: { [view.me]: { turn: view.turn, planes: [], healing: [500] } } } as typeof ctx.local;
     expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('airHeal');
@@ -274,6 +286,7 @@ describe('feature discovery', () => {
     view.aircraft = [{ id: 500, owner: view.me, kind: 'Biplane', city: city.id, hp: 100 }];
     ctx.selection = { kind: 'air', id: 500 };
     expect(advisorSuggestion(ctx, seen, [])).toMatchObject({ id: 'airOperations', steps: [{ target: { name: 'airRecon' } }] });
+    expect(pastRefused(ctx, { type: 'AirRecon', plane: ctx.selection!.id, target: city.pos })).not.toBe('airOperations');
     ctx.orders = [{ type: 'AirRecon', plane: 500, target: city.pos }];
     expect(discoverySuggestion(ctx, seen, [], {})).toBeNull();
     ctx.selection = null; ctx.orders = []; ctx.canPing = false;
@@ -303,6 +316,14 @@ describe('feature discovery', () => {
     expect(discoverySuggestion(ctx, others, [], {})?.id).toBe('stockpiles');
     // With that city open, choosing its build comes first.
     ctx.selection = { kind: 'city', id: city.id };
+    expect(discoverySuggestion(ctx, others, [], {})?.id).not.toBe('stockpiles');
+    // A material you have none of and make nowhere has its chip only while that build waits for it (#5136).
+    ctx.selection = null; view.stockpiles = [stockRow('Munitions', 0)];
+    city.detail!.options = [{ ...option, resource_blocker: 'Needs 10 Munitions: you have 0.' }];
+    expect(stockpileChips(view).map((c) => c.kind)).toEqual(['Munitions']);
+    expect(discoverySuggestion(ctx, others, [], {})).toMatchObject({ id: 'stockpiles', title: 'You need more Munitions', steps: [{ target: { kind: 'control', name: 'stockpile', value: 'Munitions' } }] });
+    city.detail!.production_queue = [];
+    expect(stockpileChips(view)).toEqual([]);
     expect(discoverySuggestion(ctx, others, [], {})?.id).not.toBe('stockpiles');
   });
 
@@ -428,6 +449,10 @@ describe('feature discovery', () => {
     expect(discoverySuggestion({ ...ctx, orders: [{ type: 'MarketSell', kind: 'Iron', amount: 15 }] }, others, [], {})).toBeNull();
     expect(discoveriesUsed([{ type: 'MarketSell', kind: 'Iron', amount: 15 }])).toEqual(['market']);
     expect(discoveriesUsed([{ type: 'SetSellAbove', kind: 'Iron', above: 50 }])).toEqual(['market']);
+    // Nor while a refused sale or purchase of it stands in the market's form (#5077).
+    for (const type of ['MarketSell', 'MarketBuy'] as const) {
+      expect(discoverySuggestion({ ...ctx, orders: [{ type, kind: 'Iron', amount: 15 }], errors: [{ index: 0, message: 'Refused' }] }, others, [], {})?.id).not.toBe('market');
+    }
     // Nor what you are buying this turn.
     expect(discoverySuggestion({ ...ctx, orders: [{ type: 'MarketBuy', kind: 'Iron', amount: 15 }] }, others, [], {})?.id).not.toBe('market');
     // Never while a build is short of it: the stockpiles lesson says to keep less of it, not to sell it.
@@ -476,6 +501,12 @@ describe('feature discovery', () => {
     view.stockpiles = [stockRow('Microchips', 9)];
     expect(offered()?.id).not.toBe('recursiveAiAgain');
     view.stockpiles = [stockRow('Microchips', 10)];
+    // Chips that an offer or a sale of this turn is to pay with are not free (#5136).
+    for (const order of [{ type: 'ProposeTreaty', to: 1, kind: 'Trade', resources: [{ resource: 'Microchips', amount: 1 }] }, { type: 'MarketSell', kind: 'Microchips', amount: 1 }] as Order[]) {
+      ctx.orders = [order];
+      expect(offered()?.id, order.type).not.toBe('recursiveAiAgain');
+    }
+    ctx.orders = [];
     for (const change of [{ under_way: true }, { gain: 0 }, { turns: null }]) {
       view.research.again = { percent: 10, cost: 1510, microchips: 10, under_way: false, gain: 12, turns: 5, ...change };
       expect(offered()?.id, JSON.stringify(change)).not.toBe('recursiveAiAgain');
@@ -506,6 +537,15 @@ describe('feature discovery', () => {
     const d = city.detail!;
     d.producing = null; d.options = [{ ...d.options[0], item: { kind: 'Project', project: 'Gold' }, turns: 0 }];
     expect(discoverySuggestion(ctx, learned, [], {})?.id).toBe('projects');
+    // Only the refused build itself is left out: a refused Spearman leaves the Gold project and an improvement to choose (#5077).
+    const build = (item: ProductionItem): Order => ({ type: 'SetProduction', city: city.id, item }), spearman: ProductionItem = { kind: 'Unit', unit: 'Spearman' };
+    expect(pastRefused(ctx, build(spearman), learned)).toBe('projects');
+    expect(pastRefused(ctx, build(d.options[0]!.item), learned)).not.toBe('projects');
+    const farm: ProductionItem = { kind: 'Improvement', improvement: 'Farm', tile: city.pos } as never, gold = d.options;
+    d.options = [{ ...gold[0]!, item: farm }, ...gold];
+    expect(pastRefused(ctx, build(spearman), learned)).toBe('tileImprovements');
+    expect(pastRefused(ctx, build(farm), learned)).not.toBe('tileImprovements');
+    d.options = gold;
     // Its button is off the screen while a city is open.
     expect(discoverySuggestion(ctx, [...learned, 'projects'], [], {})?.id).not.toBe('mapYields');
     ctx.selection = null;
@@ -516,6 +556,8 @@ describe('feature discovery', () => {
     view.economy.gold = 0; view.stockpiles = [stockRow('Iron', 10)];
     const siegeTip = discoverySuggestion(ctx, [...learned, 'modernize'], [], {});
     expect(siegeTip?.id).toBe('siege');
+    expect(pastRefused(ctx, { type: 'UpgradeSiege', unit: scout.id }, [...learned, 'modernize'])).not.toBe('siege');
+    expect(pastRefused(ctx, { type: 'UpgradeSiege', unit: 9001 }, [...learned, 'modernize'])).toBe('siege');
     expect(siegeTip?.why).toBe('Without Siege, attacks do half damage to Walls. With Siege, this unit does full damage to Walls up to level I.');
     fire.lethal = true;
     expect(discoverySuggestion(ctx, [...learned, 'modernize'], [], {})?.id).not.toBe('siege');
@@ -617,6 +659,7 @@ describe('feature discovery', () => {
     expect(dip.why).not.toContain('Gold');
     const deals = discoverySuggestion(baseCtx, [...seen, 'diplomacy'], [], {})!;
     expect(deals.id).toBe('deals');
+    expect(pastRefused(baseCtx, { type: 'ProposeTreaty', to: 1, kind: 'OpenBorders' }, [...seen, 'diplomacy'])).not.toBe('deals');
     expect(deals.why).not.toContain('Gold');
 
     // A Gold-using viewer facing a mixed rival team containing a living Inca player also cannot trade Gold.
@@ -674,6 +717,7 @@ describe('feature discovery', () => {
     expect(discoverySuggestion(selected, seen, [], {})?.id).not.toBe('pillage');
     expect(discoverySuggestion({ ...ctx, selection: { kind: 'unit', id: 999 } }, seen, [], {}))
       .toMatchObject({ id: 'pillage', current: 1 });
+    expect(pastRefused({ ...ctx, selection: { kind: 'unit', id: 999 } }, { type: 'Pillage', unit: 999 })).not.toBe('pillage');
   });
 
   it('teaches pillaging when an eligible unit stands on an enemy improvement, respects learning/priority, and explains Pillage and Repair', async () => {
@@ -806,6 +850,17 @@ describe('feature discovery', () => {
     ctx.orders = [{ type: 'DeclareWar', against: leader }];
     expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('coalition');
     ctx.orders = [];
+    // A refused Alliance offer or War still holds its place, so the button isn't there either (#5077).
+    const refused = { errors: [{ index: 0, message: 'Refused' }] };
+    expect(discoverySuggestion(ctx, seen, [], {})?.id).toBe('coalition');
+    expect(discoverySuggestion({ ...ctx, ...refused, orders: [{ type: 'DeclareWar', against: leader }] }, seen, [], {})?.id).not.toBe('coalition');
+    // With that ally's place taken the strip offers the pledge alone, and the lesson names that button.
+    const offer: Order = { type: 'ProposeTreaty', to: enemy, kind: 'Alliance' }, all = [...seen, ...DISCOVERY_IDS.filter((id) => id !== 'coalition')];
+    for (const advice of [discoverySuggestion({ ...ctx, ...refused, orders: [offer] }, seen, [], {}), advisorSuggestion({ ...ctx, ...refused, orders: [offer] }, all, ['answer:order:0'])]) {
+      expect(advice).toMatchObject({ id: 'coalition', steps: [{ instruction: 'Click Join the coalition under their row in the Victory race.' }] });
+    }
+    // A refused pledge holds that place too.
+    expect(discoverySuggestion({ ...ctx, orders: [offer, { type: 'Coalition', against: leader, join: true }], errors: [0, 1].map((index) => ({ index, message: 'Refused' })) }, seen, [], {})?.id).not.toBe('coalition');
   });
 
   it('with nobody to ally with, points at Join the coalition as a pledge to the pact, until joined', async () => {
@@ -1089,6 +1144,8 @@ describe('feature discovery', () => {
     expect(lesson(at({}, null, [], rival.id), known.filter((id) => id !== 'deals'))?.why).toBe('Offer Peace and choose who keeps each city. You can pay to get one back.');
     const terms = { type: 'ProposeSettlement' as const, to: rival.team, cities: [] };
     expect(lesson({ ...at(), orders: [terms] })).toBeNull();
+    // Nor while the game refuses that order: it still holds the place (#5077).
+    expect(lesson({ ...at(), orders: [terms], errors: [{ index: 0, message: 'Refused' }] })).toBeNull();
     // With an empty treasury and no resource to give, it can still promise Gold each turn. The Inca use no Gold.
     rival.gold = 0;
     expect(lesson(at())?.id).toBe('peacePayment');
@@ -1445,6 +1502,8 @@ describe('feature discovery', () => {
     expect(selected?.id).toBe('promotion');
     expect(selected?.current).toBe(1);
 
+    expect(pastRefused(ctx, { type: 'PromoteUnit', unit: unit.id, perk: 'Bulwark' })).not.toBe('promotion');
+
     // Queuing PromoteUnit counts as using the feature and suppresses the lesson.
     expect(discoveriesUsed([{ type: 'PromoteUnit', unit: unit.id, perk: 'Bulwark' }])).toContain('promotion');
     expect(discoverySuggestion({ ...ctx, orders: [{ type: 'PromoteUnit', unit: unit.id, perk: 'Bulwark' }] }, seen, [], {})).toBeNull();
@@ -1601,6 +1660,8 @@ describe('feature discovery', () => {
       steps: [{ target: { kind: 'tile', hex: city.pos } }, { target: { kind: 'control', name: 'joinProvince' } }] });
     expect(discoveriesUsed([{ type: 'JoinProvince', city: city.id }])).toContain('joinProvince');
     expect(discoverySuggestion(ctx, later, ['joinProvince'], {})?.id).not.toBe('joinProvince');
+    // Refused, the city's panel has Undo in the button's place (#5077).
+    expect(discoverySuggestion({ ...ctx, orders: [{ type: 'JoinProvince', city: city.id }], errors: [{ index: 0, message: 'Refused' }] }, later, [], {})?.id).not.toBe('joinProvince');
     view.turn = 120;
   });
 });

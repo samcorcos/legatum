@@ -110,6 +110,16 @@ for (const size of SIZES) test.describe(`the sections beside the map ${size.name
     await prices.scrollIntoViewIfNeeded();
     await parkMouse(page);
     await shot(page, size, 'beside-material-each-turn');
+    // A build that waits in a city takes its Steel when the turn ends, and the page says so beside what is free.
+    await changeView(page, (v) => {
+      const city = v.cities.find((c) => c.owner === v.me && c.detail && !c.detail.resistance)!, knight = { kind: 'Unit', unit: 'Knight' } as const;
+      Object.assign(city.detail!, { producing: null, production_queue: [knight] });
+      v.stock_plan!.cities = [...v.stock_plan!.cities.filter((c) => c.id !== city.id), { id: city.id, buildings: [], converting: false, next: [{ costs: [{ kind: 'Steel', amount: 10 }], start: 'Ready', makes: null }] }];
+    });
+    await expect(page.getByTestId('builds-take')).toHaveText(/^Waiting builds will take \d+\.$/);
+    await page.getByTestId('builds-take').scrollIntoViewIfNeeded();
+    await stands(page);
+    await shot(page, size, 'beside-material-builds-take');
     await tab(page, 'Cities');
     await page.getByTestId('empire-city').first().locator('button').first().click();
     await expect(page.locator('.city-panel')).toBeVisible();
@@ -210,6 +220,12 @@ for (const size of SIZES) test.describe(`the sections beside the map ${size.name
     await page.waitForTimeout(1200);
     await parkMouse(page);
     await shot(page, size, 'beside-trade-three-figures');
+    // An offer after two marks starts its own line, so its price is never split from its name.
+    const offer = page.locator('.ed-notes span + .good').first();
+    if (await offer.count()) {
+      const [before, line] = await offer.evaluate((e) => [e.previousElementSibling!.getBoundingClientRect().bottom, e.getBoundingClientRect().top]);
+      expect(line).toBeGreaterThanOrEqual(before! - 1);
+    }
     await page.getByRole('button', { name: 'News', exact: true }).click();
     await stands(page);
     await expect(page.getByTestId('market-news').locator('li')).toHaveCount(5);
@@ -232,6 +248,21 @@ for (const size of SIZES) test.describe(`the sections beside the map ${size.name
     await expect(note.locator('.for-you-mark')).toBeHidden();
     await note.scrollIntoViewIfNeeded();
     await shot(page, size, 'beside-war-declared');
+  });
+
+  test('the old World market window marks a refused rule in red on the chosen row too', async ({ page }) => {
+    await openSaveFile(page, `${LATE[0]}.current.legatum.gz`, { waitTurn: LATE[1], timeout: 90_000, url: '/?client=wasm' });
+    await clearOverlays(page);
+    await select(page, null);
+    await page.evaluate(() => { const g = (window as unknown as GameWindow).legatum, s = g.getState(), rule = { type: 'SetStandingBuy', kind: 'Steel', rule: { keep: 1000, price: 20 } };
+      g.setState({ orders: s.orders.map((o, i) => (i === s.seat ? [rule] : o)) as never, errors: s.errors.map((e, i) => (i === s.seat ? [{ index: 0, message: 'Not now.' }] : e)) }); });
+    await page.getByTestId('supply-Steel').click();
+    await page.getByTestId('stockpile-buy-Steel').click();
+    const mark = page.getByTestId('market-row-Steel').locator('small.bad');
+    await expect(mark).toHaveText('Can’t keep at least 1,000');
+    await expect(mark).toHaveCSS('color', 'rgb(255, 157, 131)');
+    await parkMouse(page);
+    await shot(page, size, 'market-window-refused-rule');
   });
 
   test('in the Classical Age: a treaty, Steel and a standing sale, without the old windows', async ({ page }) => {

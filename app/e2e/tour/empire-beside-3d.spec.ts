@@ -72,6 +72,8 @@ for (const size of SIZES) test.describe(`the sections on the 3D map ${size.name}
     await page.keyboard.press('c');
     await expect.poll(() => share(page), { timeout: 20_000 }).toBe(0);
     await expect(panel(page)).toBeHidden();
+    await parkMouse(page);
+    await shot(page, size, 'close-map-after-a-second-c');
     await steel(page);
     await expect.poll(() => share(page), { timeout: 20_000 }).toBe(1);
 

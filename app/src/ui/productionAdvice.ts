@@ -3,12 +3,14 @@ import { nileBuildFood } from '../cityProgress';
 import { isGrow, itemKey, itemName, sameItem } from '../data';
 import { missionWork } from '../missions/model';
 import { nileYields } from '../resources';
-import type { CityYields, Faction, Order, PlayerView, ProductionItem, ProductionOption } from '../types';
+import { cityAdvised, cityAtTurnEnd, pendingSpend } from './productionPurchases';
+import type { CityYields, Faction, Order, OrderError, PlayerView, ProductionItem, ProductionOption } from '../types';
 
 export interface ProductionFacts {
   view: PlayerView;
   cityId: number;
   orders: Order[];
+  errors?: OrderError[];
   surplus: number;
   faction?: Faction;
   yields: CityYields;
@@ -24,7 +26,7 @@ const duration = (n: number) => n === 1 ? '1 turn' : n + ' turns';
 
 // Use the same completed yields as the build list. Option
 // yields describe the build in progress, not the income after it finishes.
-export function productionAdvice({ view, cityId, orders, surplus, faction, yields, idle, options, queue, producing, turns, warning }: ProductionFacts) {
+export function productionAdvice({ view, cityId, orders, errors, surplus, faction, yields, idle, options, queue, producing, turns, warning }: ProductionFacts) {
   const egypt = faction === 'Egypt';
   const next = producing ?? queue[0];
   const bought = (item: ProductionItem) => orders.some(order =>
@@ -34,8 +36,8 @@ export function productionAdvice({ view, cityId, orders, surplus, faction, yield
   // even when Build was just ordered. Only a fully funded build can finish.
   if (egypt && tombOnAfterOrders(view, orders)) {
     // The suggestion list omits some queued items, including units. Check the full forecast.
-    const waiting = !producing && next
-      ? view.cities.find(c => c.id === cityId)?.detail?.options.find(o => sameItem(o.item, next)) : null;
+    const city = !producing && next && view.cities.find(c => c.id === cityId);
+    const waiting = city ? cityAtTurnEnd(view, city, pendingSpend(view, orders, errors)).detail?.options.find(o => sameItem(o.item, next)) : null;
     const funded = producing ? turns === 1 : waiting && !waiting.resource_blocker && !waiting.no_room
       && waiting.production_stored >= waiting.cost;
     const keep = purchase ?? (next && next.kind !== 'Project' && funded
@@ -60,9 +62,13 @@ export function productionAdvice({ view, cityId, orders, surplus, faction, yield
     : producing ? itemName(producing, faction) + (turns && turns > 0 ? ' should finish in ' + duration(turns) + ' at this pace.' : ' has no finish date yet.')
     : queue[0] ? itemName(queue[0], faction) + ' is next in your queue.'
     : 'There’s no active build. Choose one from the city’s build list.');
+  // The list shows what the engine accepts. Advice also leaves sales, deals and other cities' queues their materials.
+  const here = view.cities?.find(c => c.id === cityId);
+  const advised = here && cityAdvised(view, here, pendingSpend(view, orders, errors)).detail?.options;
+  const held = (item: ProductionItem) => !!advised?.find(o => sameItem(o.item, item))?.resource_blocker;
   const picks = options.flatMap(o => {
     if (!(o.turns > 0) || o.resource_blocker || o.no_room || sameItem(o.item, producing) || queue.some(item => sameItem(item, o.item))) return [];
-    if (bought(o.item)) return [];
+    if (bought(o.item) || held(o.item)) return [];
     const tile = o.improvement;
     const after = !o.gain && o.item.kind === 'Building' && view.research.unlocks.find(u => sameItem(u.item, o.item))?.cities?.find(c => c.city === cityId && !c.blocker);
     const tileOnly = !!tile && !o.gain;

@@ -61,6 +61,8 @@ describe('advisor: supporting a city', () => {
     ]);
     expect(strategyTip(v, {}, true, null, [], null, {}, [], plan)!.steps[1].instruction).toBe(`Tap Move or attack, then tap ${city.name}.`);
     expect(strategyTip(v, {}, false, { kind: 'unit', id: supporter.id }, [], null, {}, [], plan)!.current).toBe(1);
+    // The same move refused: it is already ordered, and the turn button asks for its fix (#5077).
+    expect(strategyTip(v, {}, false, null, [], null, {}, [], plan, undefined, plan)?.id).not.toBe(`tip:support:${city.id}`);
     // After the explained showings: the short rule, no detail. This turn's own showing doesn't count against it.
     const later = strategyTip(v, { '#support': SUPPORT_EXPLAINED }, false, null, [], null, {}, [], plan)!;
     expect(later.why).toMatch(new RegExp(`near ${city.name}\\. Your ${spearman} can support it again\\.$`));
@@ -176,6 +178,10 @@ describe('advisor: supporting a city', () => {
     const option = city.detail!.options.find((o) => o.item.kind === 'Unit' && o.item.unit === 'Spearman')!;
     option.resource_blocker = null;
     const plan: Order[] = [{ type: 'BuyItem', city: city.id, item: option.item }];
+    // The city can't pay for it yet: no advice to buy.
+    expect(strategyTip(v, {}, false, null, [], null, {}, [], plan)?.id).not.toBe(`tip:defender:${city.id}`);
+    v.economy.gold = 500;
+    Object.assign(option, { buy_blocker: null, buy_block: null });
     const name = itemName(option.item, v.players.find((p) => p.id === v.me)?.faction);
     const tip = strategyTip(v, {}, false, null, [], null, {}, [], plan)!;
     expect(tip.id).toBe(`tip:defender:${city.id}`);
@@ -187,6 +193,14 @@ describe('advisor: supporting a city', () => {
     ]);
     // Already bought this turn: quiet.
     expect(strategyTip(v, {}, false, null, [{ type: 'BuyItem', city: city.id, item: option.item }], null, {}, [], plan)?.id).not.toBe(`tip:defender:${city.id}`);
+    // A refused purchase still takes the city's one place, an item's or a tile's: every other Buy is off (#5077).
+    for (const held of [{ type: 'BuyItem', city: city.id, item: option.item }, { type: 'BuyTile', city: city.id, tile: ring2[0]! }] as Order[]) {
+      expect(strategyTip(v, {}, false, null, [], null, {}, [], plan, undefined, [held])?.id).not.toBe(`tip:defender:${city.id}`);
+    }
+    // The same for a planned build the game refuses, already first in that city's list.
+    const build: Order[] = [{ type: 'SetProduction', city: city.id, item: option.item }];
+    expect(strategyTip(v, {}, false, null, [], null, {}, [], build)?.id).toBe(`tip:defender:${city.id}`);
+    expect(strategyTip(v, {}, false, null, [], null, {}, [], build, undefined, build)?.id).not.toBe(`tip:defender:${city.id}`);
   });
 
   it('names a support move as advice in the unit suggestion and the map note', async () => {

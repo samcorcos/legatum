@@ -158,6 +158,16 @@ it('warns when something the player chose is waiting for the material, and only 
   expect(stockpileChips(view(2, stock), [order], [{ index: 0, message: 'Not enough Gold' }])[0]!.blocked).toBe(false);
 });
 
+it('a material you have none of and make nowhere has a chip while a chosen build waits for it (#5136)', () => {
+  const musketman = { kind: 'Unit', unit: 'Musketman' } as const, reason = 'Needs 10 Munitions: you have 0.';
+  const option = { item: musketman, cost: 60, resource_blocker: reason } as unknown as ProductionOption;
+  const chips = (city: object, idle = false) => stockpileChips(view(4, [stockRow('Iron', 4), stockRow('Munitions', 0)], { options: [option], ...city }), [], [], idle).map((c) => [c.kind, c.blocked]);
+  expect(chips({})).toEqual([['Iron', false]]);
+  expect(chips({ production_queue: [musketman] })).toEqual([['Iron', false], ['Munitions', true]]);
+  // Nobody here can give orders: no warning, and so no chip.
+  expect(chips({ production_queue: [musketman] }, true)).toEqual([['Iron', false]]);
+});
+
 it('counts the builds and purchases queued this turn', () => {
   const option = { item: pikeman, cost: 60, buy_cost: 100, buy_blocker: null, resource_blocker: null } as unknown as ProductionOption;
   const v = view(2, [stockRow('Iron', 25)], { options: [option] });

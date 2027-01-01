@@ -1167,3 +1167,15 @@ it('has the whole market in God view when the empire it is seen from uses no Gol
   change((v) => { v.market = []; });
   expect(text()).toBe('This game has no world market.');
 });
+
+it('says what waiting builds will take of a material, and which build a sale makes wait (#5136)', () => {
+  const change = (s: Parameters<NonNullable<NonNullable<Parameters<typeof marketState>[0]>['change']>>[0]) => { s.players[0]!.stock = { Munitions: 10 }; s.cities[0]!.productionQueue = [{ kind: 'Unit', unit: 'Musketman' }]; };
+  open(EmpireTrade, { change });
+  act(() => useGame.setState({ marketDraft: { kind: 'Munitions', side: 'sell' } }));
+  expect(text(at('builds-take'))).toBe('Waiting builds will take 10.');
+  expect(text(at('market-stops'))).toBe('If you sell 10 Munitions, Berlin can’t start its Musketman this turn.');
+  // An empire pays more here, so the market's button is not the form's own.
+  click(at('market-order')!);
+  expect(orders()).toEqual([{ type: 'MarketSell', kind: 'Munitions', amount: 10 }]);
+  expect(at('builds-take')).toBeNull();
+});

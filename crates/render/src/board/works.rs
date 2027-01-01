@@ -107,6 +107,12 @@ pub fn colour(tile: u32, width: u32) -> usize {
     ((col + 2 * (row % 2)) % 3) as usize
 }
 
+const BOATS: [&str; 3] = ["fishing-boats", "fishing-single", "fishing-pair"];
+
+pub fn boats(tile: u32, width: u32) -> &'static str {
+    BOATS[colour(tile, width)]
+}
+
 pub fn pens(tile: u32, width: u32) -> &'static str {
     ["aquaculture", "fish-jetty", "fish-floats"][colour(tile, width)]
 }
@@ -119,15 +125,20 @@ pub fn faces_player(model: &str) -> bool {
 
 /// Keep the sides of a gun or tank ring clear. Use the same layout as between roads.
 pub fn beside_wide_unit(model: &'static str) -> &'static str {
-    if workshop(model) {
+    if workshop(model) && !irrigated(model) {
         close(model).unwrap_or(model)
     } else {
         model
     }
 }
 
+fn irrigated(model: &str) -> bool {
+    matches!(model, "irrigated-farm" | "well-farm")
+}
+
 pub(super) fn workshop(model: &str) -> bool {
-    floor(model) == 4.
+    irrigated(model)
+        || floor(model) == 4.
         || matches!(
             model.trim_end_matches("-close"),
             "quartz-mine" | "deep-quartz-mine"
@@ -147,12 +158,14 @@ pub fn mirrored(model: &str, tile: u32, colour: usize, turn: f32) -> bool {
     }
 }
 
-/// The largest extra turn about the middle of the hex.
+/// The usual extra turn about the middle of the hex.
 const SWING: f32 = 0.26;
 
 /// Whether the work can take an extra turn on this tile and must check for borders.
 pub fn swings(model: &str, colour: usize) -> bool {
-    faces_player(model) && (colour == 2 || (colour == 1 && workshop(model)))
+    model == "irrigated-farm"
+        || (faces_player(model) || irrigated(model))
+            && (colour == 2 || (colour == 1 && workshop(model)))
 }
 
 /// The model for a site.
@@ -370,17 +383,20 @@ impl Feet {
         (tile, colour): (usize, usize),
         (road, strays): (u8, [f32; 2]),
         border: u8,
+        rivers: u8,
         taken: impl Fn([f32; 2]) -> [f32; 2],
     ) -> Placed {
         // Every hex differs, but some works have a front, and show it to the normal view if they can: a tomb, a ruin's lit door,
         // the cut of a quarry and the mouth of a mine. These next try a turn to either side, and their backs last.
-        let front = model == "ruin" || faces_player(model) || model.starts_with("tomb");
+        let fishing =
+            BOATS.contains(&model) || matches!(model, "aquaculture" | "fish-jetty" | "fish-floats");
+        let varies = fishing || irrigated(model) || floor(model) == 4.;
+        let front = varies || model == "ruin" || faces_player(model) || model.starts_with("tomb");
         let chance = rnd(tile as i64, 3, 930);
         let order = |k: usize| match front {
-            // The mill, well and vats can show either end. Adjacent hexes prefer
-            // different sides, with the original front as the next choice.
-            true if floor(model) == 4. && colour == 1 => [5, 0, 1, 4, 2, 3][k],
-            true if floor(model) == 4. && colour == 2 => [1, 0, 5, 2, 4, 3][k],
+            // Adjacent hexes prefer different sides, with the original front as the next choice.
+            true if varies && colour == 1 => [5, 0, 1, 4, 2, 3][k],
+            true if varies && colour == 2 => [1, 0, 5, 2, 4, 3][k],
             true if chance < 0.5 => [0, 1, 5, 2, 4, 3][k],
             true => [0, 5, 1, 4, 2, 3][k],
             false if matches!(model, "pasture" | "ranch") => {
@@ -402,6 +418,30 @@ impl Feet {
             (self.turned(placed).map(on)).fold([0; 3], |sum, on| {
                 [0, 1, 2].map(|n| sum[n] + usize::from(on[n]))
             })
+        };
+        // Try the river banks first, favouring the eastern corner on a bend.
+        // If neither layout fits at the water, place a well like any inland Farm.
+        let model = if model == "irrigated-farm" && rivers != 0 {
+            for bank in [1, 5, 0, 2, 4, 3]
+                .into_iter()
+                .filter(|e| rivers & (1 << e) != 0)
+            {
+                let side = ((bank + 1) % 6) as f32 * FRAC_PI_3;
+                for name in [model, "irrigated-farm-close"] {
+                    for by in [0.30 + colour as f32 * 0.02, SWING, SWING * 0.5, 0.] {
+                        let angle = if bank == 5 { FRAC_PI_3 - by } else { by };
+                        let p = (name, side + angle, [0.; 2]);
+                        if covered(p) == [0; 3]
+                            && self.turned(p).all(|at| from_border(at, border) > half)
+                        {
+                            return p;
+                        }
+                    }
+                }
+            }
+            "well-farm"
+        } else {
+            model
         };
         // The first of the best, so that equal ones differ from tile to tile.
         let turns = |model, over| (0..6).map(move |k| (model, order(k) as f32 * FRAC_PI_3, over));
@@ -431,10 +471,6 @@ impl Feet {
                 return swung;
             }
         }
-        let fishing = matches!(
-            model,
-            "fishing-boats" | "aquaculture" | "fish-jetty" | "fish-floats"
-        );
         if fishing {
             // Vary the angle and spacing only where the whole footprint stays clear.
             let slant = (rnd(tile as i64, 6, 190) as f32 - 0.5) * 0.92;
@@ -462,7 +498,12 @@ impl Feet {
                     return clear;
                 }
             }
-            return arc.map_or(whole.1, |name| best(name).1);
+            // The coast can close round a single sea hex. Keep the skiff and two narrow pens there.
+            return if BOATS.contains(&model) {
+                whole.1
+            } else {
+                best("fish-inlet").1
+            };
         }
         let small = close(model).filter(|_| whole.0[..2] != [0; 2]);
         let either = [Some(whole), small.map(best)].into_iter().flatten();
@@ -682,17 +723,52 @@ mod tests {
             way: (u8, [f32; 2]),
             taken: impl Fn([f32; 2]) -> [f32; 2],
         ) -> f32 {
-            self.place(model, (tile, 0), way, 0, taken).1
+            self.place(model, (tile, 0), way, 0, 0, taken).1
         }
     }
 
     #[test]
     fn only_a_riverside_irrigated_farm_has_a_wheel() {
         use ImprovementKind::Farm;
+        let pack = Pack::read(&crate::board::pack::files("works")).unwrap();
+        let feet = Feet::read(&pack).unwrap();
         assert_eq!(model(Farm, true, 0), "well-farm");
         for edge in 0..6 {
             assert_eq!(model(Farm, true, 1 << edge), "irrigated-farm");
             assert_eq!(model(Farm, false, 1 << edge), "farm");
+            let (sin, cos) = (edge as f32 * FRAC_PI_3).sin_cos();
+            let bank = |[x, y]: [f32; 2]| 0.866 * HEX_SIZE - 3. - x * cos - y * sin;
+            for tile in 0..3 {
+                let placed = feet.place("irrigated-farm", (tile, tile), NONE, 0, 1 << edge, |at| {
+                    [bank(at), f32::MAX]
+                });
+                assert_eq!(placed.0, "irrigated-farm");
+                let (s, c) = placed.1.sin_cos();
+                let intake = [25.68 * s, -25.68 * c];
+                assert!((BANKS..6.).contains(&bank(intake)), "{edge} {placed:?}");
+                assert!(
+                    feet.turned(placed)
+                        .all(|at| bank(at) >= BANKS + feet.step / 2.)
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_farm_uses_its_well_when_the_only_bank_is_blocked() {
+        let pack = Pack::read(&crate::board::pack::files("works")).unwrap();
+        let feet = Feet::read(&pack).unwrap();
+        let east = 1;
+        let bank = |[x, _]: [f32; 2]| [0.866 * HEX_SIZE - 3. - x, f32::MAX];
+        // A bend from the north-east to the east crosses both wheel layouts.
+        let roads = (0b100001, [0.; 2]);
+        for tile in 0..3 {
+            let at = (tile, tile);
+            let blocked = feet.place("irrigated-farm", at, roads, east, east, bank);
+            assert_eq!(blocked, feet.place("well-farm", at, roads, east, 0, bank));
+            assert_eq!(beside_wide_unit(blocked.0), "well-farm");
+            let clear = feet.place("irrigated-farm", at, NONE, east, east, bank);
+            assert_eq!(clear.0, "irrigated-farm");
         }
     }
 
@@ -768,7 +844,7 @@ mod tests {
         ] {
             for tile in 0..40 {
                 let stood = [0, 1, 2].map(|colour| {
-                    let placed = feet.place(model, (tile, colour), NONE, 0, |_| FREE);
+                    let placed = feet.place(model, (tile, colour), NONE, 0, 0, |_| FREE);
                     assert_eq!(placed.0, model);
                     // The ground of these works is wider than the builder's own limit once it swings about its middle, so
                     // what holds is the hex itself: none comes within a unit of its side.
@@ -789,7 +865,7 @@ mod tests {
     }
 
     #[test]
-    fn neighbouring_mills_wells_and_vats_face_different_sides_in_open_country() {
+    fn neighbouring_buildings_and_boats_face_different_sides_in_the_open() {
         let pack = Pack::read(&crate::board::pack::files("works")).unwrap();
         let feet = Feet::read(&pack).unwrap();
         for model in [
@@ -798,11 +874,17 @@ mod tests {
             "deep-oil-well",
             "saltpetre-works",
             "deep-saltpetre-works",
+            "irrigated-farm",
+            "well-farm",
+            "fishing-boats",
+            "aquaculture",
+            "fish-jetty",
+            "fish-floats",
         ] {
             let sides = (0..20)
                 .map(|tile| {
                     let colour = colour(tile as u32, 5);
-                    let placed = feet.place(model, (tile, colour), NONE, 0, |_| FREE);
+                    let placed = feet.place(model, (tile, colour), NONE, 0, 0, |_| FREE);
                     let side = (placed.1 / FRAC_PI_3).round() as i32;
                     assert!(matches!(side, 0 | 1 | 5));
                     side
@@ -841,7 +923,7 @@ mod tests {
             let mut swung = 0;
             for (border, tile) in (0..64u8).flat_map(|b| (0..6).map(move |t| (b, t))) {
                 let colour = if workshop(model) { 1 + tile % 2 } else { 2 };
-                let placed = feet.place(model, (tile, colour), NONE, border, |_| FREE);
+                let placed = feet.place(model, (tile, colour), NONE, border, 0, |_| FREE);
                 let flip = mirrored(model, tile as u32, colour, placed.1);
                 let aside = placed.1.rem_euclid(FRAC_PI_3);
                 swung += usize::from(aside.min(FRAC_PI_3 - aside) > 0.1);
@@ -902,7 +984,7 @@ mod tests {
         for (model, herd, tile) in (0..40).flat_map(|t| [("pasture", 4, t), ("ranch", 6, t)]) {
             for road in 0..64u8 {
                 let strays = crate::board::scatter::strays(tile, road, false);
-                let placed = feet.place(model, (tile, 0), (road, strays), 0, |_| FREE);
+                let placed = feet.place(model, (tile, 0), (road, strays), 0, 0, |_| FREE);
                 assert_eq!(placed.0, model);
                 let open = |at: [f32; 2], room: f32| {
                     feet.distance(placed, at) > room && from_road(at, road, strays) > 4. + room
@@ -959,9 +1041,10 @@ mod tests {
         }
         let mut feet = feet;
         let covers = feet.covers["mine"].clone();
-        feet.covers.insert("irrigated-farm".into(), covers);
+        // The plain barn can still turn to any side.
+        feet.covers.insert("farm".into(), covers);
         let turns: std::collections::BTreeSet<_> = (0..40)
-            .map(|t| feet.turn("irrigated-farm", t, NONE, |_| FREE).to_bits())
+            .map(|t| feet.turn("farm", t, NONE, |_| FREE).to_bits())
             .collect();
         assert_eq!(turns.len(), 6);
     }
@@ -978,7 +1061,7 @@ mod tests {
         let town = |[x, y]: [f32; 2], reach: f32| (x - wide).hypot(y) - reach;
         let clear = |model: &'static str, tile, reach: f32| {
             let taken = |at: [f32; 2]| [water(at[0]).min(town(at, reach)), town(at, MOST)];
-            let placed = feet.place(model, (tile, tile % 3), (0b001000, [0.; 2]), 0, taken);
+            let placed = feet.place(model, (tile, tile % 3), (0b001000, [0.; 2]), 0, 0, taken);
             let ramp = |[x, y]: [f32; 2]| y.abs() < ROAD && water(x) < RAMP;
             (feet.turned(placed)).all(|at| water(at[0]) > BANKS && !ramp(at))
         };
@@ -1066,7 +1149,13 @@ mod tests {
         for name in works
             .flat_map(|w| [Some(w), close(w)])
             .flatten()
-            .chain(["fish-jetty", "fish-floats"])
+            .chain([
+                "fish-jetty",
+                "fish-floats",
+                "fishing-single",
+                "fishing-pair",
+                "fish-inlet",
+            ])
             .chain(sites)
         {
             assert!(pack.models[name].radius < HEX_SIZE, "{name}");
@@ -1119,12 +1208,15 @@ mod tests {
                     super::super::scatter::strays(tile, road, tile % 3 == 0),
                 );
                 let wet = |at| river(sides, at);
-                let placed = feet.place(name, (tile, tile % 3), way, 0, |at| [wet(at), f32::MAX]);
+                let placed = feet.place(name, (tile, tile % 3), way, 0, (1 << sides) - 1, |at| {
+                    [wet(at), f32::MAX]
+                });
                 let built = placed.0;
-                assert!(built == name || Some(built) == close(name));
+                let well = name == "irrigated-farm" && sides > 0 && built == "well-farm";
+                assert!(built == name || Some(built) == close(name) || well);
                 let case = usize::from(sides > 0);
                 cases[case] += 1;
-                narrow[case] += usize::from(built != name);
+                narrow[case] += usize::from(Some(built) == close(name));
                 let least = |room: &dyn Fn([f32; 2]) -> f32| {
                     (feet.turned(placed)).map(room).fold(f32::MAX, f32::min)
                 };
@@ -1141,6 +1233,37 @@ mod tests {
                 assert!(sides > 0 || !straight || built == name, "{told}");
             }
             println!("{name}: close in {narrow:?} of {cases:?}, {tight} touch a verge");
+        }
+    }
+
+    #[test]
+    fn a_unit_never_moves_the_wheel_well_or_barn() {
+        for name in [
+            "farm",
+            "irrigated-farm",
+            "irrigated-farm-close",
+            "well-farm",
+        ] {
+            assert_eq!(beside_wide_unit(name), name);
+        }
+    }
+
+    #[test]
+    fn neighbouring_boats_differ_even_along_a_straight_coast() {
+        let pack = Pack::read(&crate::board::pack::files("works")).unwrap();
+        let feet = Feet::read(&pack).unwrap();
+        for shore in [20., 22., 27.] {
+            let mut last = None;
+            for tile in 0..12 {
+                let name = boats(tile, 12);
+                let colour = colour(tile, 12);
+                let placed = feet.place(name, (tile as usize, colour), NONE, 0, 0, |[_, y]| {
+                    [shore + y + 0.7, shore + y - 5.8]
+                });
+                assert_ne!(last, Some(placed.0));
+                assert!(feet.turned(placed).all(|[_, y]| y + shore > 2.5));
+                last = Some(placed.0);
+            }
         }
     }
 

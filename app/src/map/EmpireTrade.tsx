@@ -27,8 +27,9 @@ import { AnswerRow } from '../ui/AnswerRow';
 import { EmpireMark } from '../ui/EmpireIdentity';
 import { FORECAST_ASSUMPTIONS } from '../ui/forecastWarnings';
 import { GoldStepper } from '../ui/GoldStepper';
-import { shortFor, SupplyIcon } from '../ui/SupplyChips';
 import { RelationBadge } from '../ui/ringMedallion';
+import { pendingSpend } from '../ui/productionPurchases';
+import { BUILDS_TAKE, shortFor, SupplyIcon } from '../ui/SupplyChips';
 import { guardOrderClick } from '../ui/swallowSecondClick';
 import { Tip } from '../ui/Tip';
 import { TradeIcon } from '../ui/TradeIcon';
@@ -248,6 +249,7 @@ function Good({ view, orders, errors, readOnly, good, side: side0, amount: amoun
   const [now, setNow] = useState<{ side: Side; amount: number }>({ side: side0 ?? 'buy', amount: amount0 ?? tradeStep(good) });
   const m = !food && view.stockpiles?.some((s) => s.kind === good) ? materialRow(view, orders, errors, good) : null;
   const promised = m ? offered(view, orders, errors, m.kind) : 0, lacks = food || readOnly ? [] : shortFor(view, orders, errors, good), trades = !readOnly && tradesFood(view);
+  const taken = m && !readOnly ? pendingSpend(view, orders, errors).buildsTake(m.kind) : 0;
   const deal = { view, orders, errors, good, side: now.side, amount: now.amount };
   // With no market to beat, the list below already has the best first.
   const lump = useEmpirePrices(deal, 'lump', trades), best = trades && row ? bestRow(lump, deal) : null;
@@ -260,6 +262,7 @@ function Good({ view, orders, errors, readOnly, good, side: side0, amount: amoun
     <Back onClick={() => useGame.getState().set({ marketDraft: null })}>All materials</Back>
     <header className="ed-title"><TradeIcon item={good} size={30} /><h3>{good}</h3>{m && <span>Free <b>{thousands(freeNow(view, orders, errors, m.kind))}</b> · next turn <b>{thousands(m.next)}</b></span>}</header>
     {promised > 0 && <p className="ed-hint">{thousands(promised)} promised in offers.</p>}
+    {taken > 0 && <p className="ed-hint" data-testid="builds-take">{BUILDS_TAKE} {thousands(taken)}.</p>}
     {lacks.map((l) => <p key={l.what} className="bad ed-lack">{l.what} · {l.short} {good} short</p>)}
     {row ? <section aria-label="Trade">
       <Trade key={view.turn} view={view} row={row} orders={orders} errors={errors} readOnly={readOnly} side={side0} amount={amount0} onDraft={(side, amount) => setNow({ side, amount })}
