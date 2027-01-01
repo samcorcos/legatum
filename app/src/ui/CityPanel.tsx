@@ -588,8 +588,8 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
   const changeQueue = (items: ProductionItem[]) => { setQueueNotice(null); editOrders((o) => setProductionQueue(o, city.id, playerQueue(standing, queue, items), standingQueue), 'queue'); };
   const refuseQueueEdit = (text: string) => { feel.invalid(); setQueueNotice({ city: city.id, queueSig, text }); };
   const pendingBuy = (orders ?? []).find((o): o is Extract<Order, { type: 'BuyItem' }> => o.type === 'BuyItem' && o.city === city.id);
-  // A build bought this turn is paid for: nothing it costs holds up a change to the queue.
-  const queueEditCtx = { producing: d.producing, buildings: d.buildings, options: listOptions.map((o) => (sameItem(o.item, pendingBuy?.item) ? { ...o, resource_blocker: null } : o)), unavailable: listUnavailable, nameOf: placedName };
+  // A building, wonder or improvement bought this turn is paid for and leaves the queue: nothing it costs holds up a change to the queue.
+  const queueEditCtx = { producing: d.producing, buildings: d.buildings, options: listOptions.map((o) => (spend.buysFromQueue(city.id, o.item) ? { ...o, resource_blocker: null } : o)), unavailable: listUnavailable, nameOf: placedName };
   const append = (item: ProductionItem, from?: Element | null) => {
     const next = [...queue, item];
     keepInPlace(from);

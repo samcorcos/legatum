@@ -62,7 +62,7 @@ export function BuildCell({ row, faction, tomb }: { row: CityRow; faction?: Fact
     return <span className="co-building" data-testid="city-province-wait"><b>{row.colony ? 'Colony' : 'The governor'}</b><span className="co-sub">{row.colony ? 'Automatic development' : 'picks at turn end'}</span></span>;
   }
   if (row.waits) {
-    return <span className="co-building" data-testid="city-waits"><span className="co-build-top"><ItemArt item={row.waits.item} faction={faction} size={16} /><span className="co-build-name">{row.waits.name}</span></span><span className="co-sub">{row.waits.tag}</span></span>;
+    return <span className="co-building" data-testid="city-waits"><span className="co-build-top"><ItemArt item={row.waits.item} faction={faction} size={16} /><span className="co-build-name">{row.waits.name}</span></span><span className={`co-sub${row.waits.stuck ? ' bad' : ''}`}>{row.waits.tag}</span></span>;
   }
   if (row.idle || !row.build) {
     return <span className="co-idle" data-testid="city-idle"><span className="co-idle-mark" aria-hidden="true">!</span><b>Idle</b><span className="co-sub">choose what it builds</span></span>;
@@ -144,7 +144,7 @@ export function CitiesOverview() {
           <span className="co-kick"><Star size={8} /> {watching ? 'Empire' : 'Your empire'} · turn {endTurn(view)}</span>
           <h2 id="co-title">{tab === 'cities' ? 'Cities' : 'Army'}</h2>
         </div>
-        <p hidden={tab !== 'cities'} className="co-count" data-testid="cities-count"><b>{rows.length}</b> {rows.length === 1 ? 'city' : 'cities'}{idle > 0 && <> · <b className="co-idle-count">{idle} idle</b></>}{tomb && tombNow && <> · <span className="co-tomb-count" data-testid="cities-tomb">{tombCities(tombNow, rows.some((r) => r.growth?.state === 'growing'))}</span></>}</p>
+        <p hidden={tab !== 'cities'} className="co-count" data-testid="cities-count"><b>{rows.length}</b> {rows.length === 1 ? 'city' : 'cities'}{idle > 0 && <> · <b className="co-idle-count">{idle} {idle === 1 ? 'needs' : 'need'} a build</b></>}{tomb && tombNow && <> · <span className="co-tomb-count" data-testid="cities-tomb">{tombCities(tombNow, rows.some((r) => r.growth?.state === 'growing'))}</span></>}</p>
         <nav className="co-tabs" aria-label="Empire overview">
           <button type="button" className={`btn${tab === 'cities' ? ' active' : ''}`} aria-pressed={tab === 'cities'} onClick={() => set({ citiesTab: 'cities' })}>Cities</button>
           <button type="button" className={`btn${tab === 'army' ? ' active' : ''}`} aria-pressed={tab === 'army'} onClick={() => set({ citiesTab: 'army' })}>Army</button>

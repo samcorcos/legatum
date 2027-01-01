@@ -579,7 +579,10 @@ export function pendingSpend(view: PlayerView, orders: readonly Order[], errors:
   };
   /** Whether a build waiting in `city` can start, its materials aside, where a building bought there this turn may have changed the view's own answer. */
   const startAfterBuying = (city: CityView, item: ProductionItem): QueuedBuild['start'] | null => (boughtBuildingsInCity.has(city.id) ? queuedStart(cityById.get(city.id)!, item) : null);
-  return { gold, stock, forecast, entries, before, available, disbandedAircraft, effectiveProducing, atQueue, takenAtQueue, spare, waitingQueue, startAfterBuying };
+  /** Whether this turn's orders buy `item` in `city` and can pay for it, so that it leaves the queue. A unit bought is an extra one: the same unit in the queue still has to be paid for. */
+  const buysFromQueue = (city: number, item: ProductionItem): boolean =>
+    isConstructedItem(item) && orders.some((o, i) => affordableSpend.has(i) && o.type === 'BuyItem' && o.city === city && sameItem(o.item, item));
+  return { gold, stock, forecast, entries, before, available, disbandedAircraft, effectiveProducing, atQueue, takenAtQueue, spare, waitingQueue, startAfterBuying, buysFromQueue };
 }
 export type PendingSpend = ReturnType<typeof pendingSpend>;
 /** How a shortage that only this turn's sales cause ends. */

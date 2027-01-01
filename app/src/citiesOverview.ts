@@ -65,8 +65,8 @@ export interface CityRow {
   /** What `strength` is made of (the city panel's own tooltip). */
   strengthParts: Breakdown;
   build: CityBuild | null;
-  /** What waits in its queue while nothing is in production, and for what: "starts when the turn ends", "waiting for Iron". */
-  waits?: { item: ProductionItem; name: string; tag: string };
+  /** What waits in its queue while nothing is in production, and for what: "starts when the turn ends", "waiting for Iron". `stuck`: it can't start when the turn ends. */
+  waits?: { item: ProductionItem; name: string; tag: string; stuck: boolean };
   /** Held in a limited war, not yours: it builds nothing. */
   occupied?: boolean;
   /** A governor or a colony picks its builds, so an empty city never waits for you. */
@@ -162,7 +162,7 @@ export function cityRows(view: PlayerView, orders: Order[]): CityRow[] {
       gold: occupied ? 0 : yields.gold,
       science: occupied ? 0 : yields.science,
       strength: city.strength, hp: city.hp, maxHp: city.max_hp, fort: fortName(city, faction), strengthParts: cityStrengthParts(view, city),
-      build, ...(waiting ? { waits: { item: waiting.item, name: name(waiting.item), tag: waitingTag(waiting) } } : {}), occupied, runsItself: self, colony: d.colony, governed: !!d.governed && !changed,
+      build, ...(waiting ? { waits: { item: waiting.item, name: name(waiting.item), tag: waitingTag(waiting), stuck: !!waiting.block } } : {}), occupied, runsItself: self, colony: d.colony, governed: !!d.governed && !changed,
       idle: !occupied && !producing && (!waiting || !!waiting.block) && !self && d.resistance === 0 && city.occupation_lock == null,
     };
   });

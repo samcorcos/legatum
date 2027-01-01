@@ -149,13 +149,13 @@ it('names what waits in an empty city, and counts it as idle only while it can\'
     act(() => useGame.setState({ views: [{ ...view }], orders: [[]], errors: [[]], humans: [0], seat: 0, citiesOpen: true }));
     act(() => root.render(<CitiesOverview />));
     const row = host.querySelector<HTMLElement>(`[data-testid="city-row"][data-city="${city.id}"]`)!;
-    return { says: row.querySelector('.co-buildcell')!.textContent, idle: row.classList.contains('idle') };
+    return { says: row.querySelector('.co-buildcell')!.textContent, idle: row.classList.contains('idle'), red: !!row.querySelector('.co-buildcell .co-sub.bad'), count: host.querySelector('[data-testid="cities-count"]')!.textContent!.split(' · ')[1] ?? null };
   };
-  expect(shown()).toEqual({ says: 'Spearmanstarts when the turn ends', idle: false });
+  expect(shown()).toEqual({ says: 'Spearmanstarts when the turn ends', idle: false, red: false, count: '2 need a build' });
   spearman.resource_blocker = 'Needs 10 Iron: you have 4. +2 a turn, ready in 3 turns.';
-  expect(shown()).toEqual({ says: 'Spearmanwaiting for Iron', idle: true });
+  expect(shown()).toEqual({ says: 'Spearmanwaiting for Iron', idle: true, red: true, count: '3 need a build' });
   city.detail!.production_queue = [];
-  expect(shown()).toEqual({ says: '!Idlechoose what it builds', idle: true });
+  expect(shown()).toEqual({ says: '!Idlechoose what it builds', idle: true, red: false, count: '3 need a build' });
 });
 
 const rowIds = () => [...host.querySelectorAll<HTMLElement>('[data-testid="city-row"]')].map((row) => Number(row.dataset.city));
