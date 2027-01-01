@@ -77,7 +77,7 @@ These are out by default. A feature comes back only if playtests show the game f
 
 Enduring philosophy for map generation, starting placement, and fog of war lives in [Principles of the Map](principles-of-the-map.md). The map is a historical world on a hex grid: plains, forest, hills, mountains, desert, tundra, coast and ocean, plus rivers, natural wonders, ancient ruins and barbarian camps.
 
-**Presentation:** the **3D map** is the default on supported desktop and tablet browsers ([2026-12-28 decision](decisions/2026-12/28-3d-is-the-default-map.md)). The **2D map** stays permanently as the game's Strategy View and fallback for the desktop app, browsers without WebGPU, or players who prefer the plainer view ([2026-12-27 decision](decisions/2026-12/27-2d-map-stays-as-the-strategy-view.md)).
+**Presentation:** the **3D map** is the default on supported desktop and tablet browsers ([2026-12-28 decision](decisions/2026-12/28-3d-is-the-default-map.md)) and in the desktop app ([2026-12-31 decision](decisions/2026-12/31-desktop-app-3d-map.md)). The **2D map** stays permanently as the game's Strategy View and fallback for browsers and computers without WebGPU, or players who prefer the plainer view ([2026-12-27 decision](decisions/2026-12/27-2d-map-stays-as-the-strategy-view.md)).
 
 **Familiar from Civ 6:** hex tiles, cities that claim nearby tiles and push their borders out, tile yields, a tech tree, fog of war. **Deliberately different:** no builder units, no district puzzles, and cities visibly grow on their own across eras.
 
