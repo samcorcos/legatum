@@ -4,7 +4,7 @@ import { useGame } from '../store';
 import type { TeamId } from '../types';
 import { openPanel, useEmpirePanel } from './empirePanelShown';
 
-/** Each opens its section and returns true, or returns false where there is no such section: in God view, and in a page without the Empire view. The old window opens then. */
+/** Each opens its section and returns true, or returns false in a page without the Empire view. The old window opens then. */
 
 /** A material, or Food, in the Trade section. */
 export function showGood(kind: TradeItem, side?: 'buy' | 'sell'): boolean {

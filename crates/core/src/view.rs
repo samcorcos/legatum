@@ -4578,6 +4578,9 @@ pub fn observer_view_for(state: &GameState, perspective: PlayerId) -> PlayerView
     let mut diplomacy = (*view.diplomacy).clone();
     diplomacy.met = teams.into_iter().filter(|&t| t != view.team).collect();
     view.diplomacy = diplomacy.into();
+    let mut market = (*view.market).clone();
+    crate::market::name_every_trader(state, &mut market);
+    view.market = market.into();
     view.observer = true;
     view
 }
