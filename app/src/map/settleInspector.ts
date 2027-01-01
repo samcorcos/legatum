@@ -30,7 +30,7 @@ export function useSettleInspector({ hex, open, inspectorRef, wrapRef, toScreen,
     // layout), fall back to the centred slot between the story and the dock, or, when that is too
     // short (a 1000x600 laptop with the advisor card up) or covers the hex, to the tallest clear band.
     const chrome = [...document.querySelectorAll('.topbar, .d-strip')];
-    const below = [...document.querySelectorAll('.unit-panel, .up-hints, .seatbar, .d-console, .minimap, .minimap .lens-legend, .map-lenses')];
+    const below = [...document.querySelectorAll('.unit-panel, .up-hints, .seatbar, .d-console, .empire-switch, .minimap, .minimap .lens-legend, .map-lenses')];
     const sides = [...document.querySelectorAll('.game .panel, .game .empire-panel, .game .report, .vp')];
     const shown = (el: Element) => el.getBoundingClientRect().height > 0 && getComputedStyle(el).visibility !== 'hidden' && !el.contains(inspector);
     const advisor = () => document.querySelector('.advisor-card');
@@ -72,7 +72,9 @@ export function useSettleInspector({ hex, open, inspectorRef, wrapRef, toScreen,
       const hexBox = { left: hx - r, right: hx + r, top: hy - r, bottom: hy + r };
       const short = bottom - top < MIN_CARD_BAND;
       const overHex = hexBox.left < right && hexBox.right > left && hexBox.top < bottom && hexBox.bottom > Math.max(top, bottom - inspector.scrollHeight);
-      if (short || overHex) {
+      // Nor may it lie over the Empire view's side panel, which can be wider than half of a small window.
+      const overPanel = sides.some((el) => el.matches('.empire-panel') && inColumn(el));
+      if (short || overHex || overPanel) {
         // The centre column is blocked too (a short laptop window: the advisor card and the Settle
         // legend fill it), or it covers the hex. Use the tallest clear band anywhere on the map, off
         // the hex if one fits; otherwise the centre slot, or, when that is too short to show its

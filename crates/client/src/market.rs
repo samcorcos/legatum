@@ -1,10 +1,12 @@
-//! What the world market screen asks before an order (TS `app/src/market.ts`): the Gold for an amount and what a standing
-//! sale sells. Every price comes from `legatum_core::market`, and other empires' orders this turn
+//! What the world market screen asks before an order (TS `app/src/market.ts`): the Gold for an amount
+//! and what a standing rule trades. Every price comes from `legatum_core::market`, and other empires' orders this turn
 //! don't change it.
 
 use legatum_core::PlayerView;
 use legatum_core::industry::SupplyKind;
-use legatum_core::market::{MOST_A_TURN, buy_total, sell_total, standing_sale};
+use legatum_core::market::{
+    MOST_A_TURN, buy_price, buy_total, sell_total, standing_purchase, standing_sale,
+};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Deserialize)]
@@ -23,6 +25,14 @@ pub enum MarketAsk {
         by_hand: i32,
         offered: i32,
     },
+    /// "Keep at least N, for up to `price` Gold each", with `missing` to buy and `gold` to spend.
+    StandingBuy {
+        kind: SupplyKind,
+        q: i64,
+        missing: i32,
+        price: i32,
+        gold: i32,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -32,11 +42,19 @@ pub enum MarketAnswer {
         /// The Gold for buying all of it; none when it is more than anyone can hold.
         cost: Option<i32>,
         receipt: i32,
+        /// The price of one unit at `q`, in hundredths of Gold (`MarketView::buy_price`).
+        price: i64,
     },
     Standing {
         sold: i32,
         /// For what the rule sells, beside the hand sale.
         gold: i32,
+    },
+    StandingBuy {
+        bought: i32,
+        gold: i32,
+        /// The Gold for a single unit.
+        one: Option<i32>,
     },
 }
 
@@ -53,6 +71,7 @@ pub fn answer(ask: MarketAsk) -> MarketAnswer {
             MarketAnswer::Trade {
                 cost: buy_total(kind, q, amount),
                 receipt: sell_total(kind, q, amount),
+                price: buy_price(kind, q),
             }
         }
         MarketAsk::Standing {
@@ -66,6 +85,20 @@ pub fn answer(ask: MarketAsk) -> MarketAnswer {
             MarketAnswer::Standing {
                 sold,
                 gold: sell_total(kind, q, by_hand + sold) - sell_total(kind, q, by_hand),
+            }
+        }
+        MarketAsk::StandingBuy {
+            kind,
+            q,
+            missing,
+            price,
+            gold,
+        } => {
+            let (bought, spent) = standing_purchase(kind, q, missing, price, gold);
+            MarketAnswer::StandingBuy {
+                bought,
+                gold: spent,
+                one: buy_total(kind, q, 1),
             }
         }
     }
@@ -92,6 +125,7 @@ mod tests {
             MarketAnswer::Trade {
                 cost: buy_total(kind, 30, 40),
                 receipt: sell_total(kind, 30, 40),
+                price: buy_price(kind, 30),
             }
         );
     }

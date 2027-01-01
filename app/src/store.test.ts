@@ -107,6 +107,21 @@ describe.each(clients)('store on the %s client', (_name, available, load) => {
     expect(useGame.getState().orders[0]).toEqual([]);
   });
 
+  it.skipIf(!available)('a game reopened on the turn their last free city fell still offers to impose Peace, and no later turn does (#5029)', async () => {
+    await useGame.getState().startGame(coopVsAiSetup('506', [{ name: 'Ann', faction: 'India' }]));
+    useGame.setState({ imposable: [[3]] });
+    const { client, views } = useGame.getState();
+    const saved = JSON.parse(JSON.stringify(saveFile(client!, views!)));
+    await useGame.getState().startGame(coopVsAiSetup('507', [{ name: 'Ann', faction: 'India' }]));
+    expect(useGame.getState().imposable).toEqual([]);
+    await useGame.getState().loadSave(saved);
+    expect(useGame.getState().imposable).toEqual([[3]]);
+    await useGame.getState().toggleReady();
+    await vi.waitFor(() => expect(useGame.getState().views![0].turn).toBe(2));
+    expect(useGame.getState().imposable).toEqual([[]]);
+    expect(saveFile(useGame.getState().client!, useGame.getState().views!)).not.toHaveProperty('imposable');
+  });
+
   it.skipIf(!available)('starts introductions only for new games and clears them on load or exit', async () => {
     await useGame.getState().startGame(coopVsAiSetup('502', [{ name: 'Ann', faction: 'India' }]));
     expect(useGame.getState().introSeats).toEqual([0]);

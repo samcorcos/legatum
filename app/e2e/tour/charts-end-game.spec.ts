@@ -20,6 +20,8 @@ for (const size of SIZES) test.describe(`charts ${size.name}`, () => {
     const charts = page.getByTestId('charts-dialog');
     await expect(charts.locator('.hc svg').first()).toBeVisible();
     await expect(charts.getByRole('tab')).toHaveCount(3);
+    // The dialog slides up as it opens: measure it at rest.
+    await charts.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
     const box = (await charts.boundingBox())!;
     expect(box.y).toBeGreaterThanOrEqual(0);
     expect(box.y + box.height).toBeLessThanOrEqual(size.height + 0.5);

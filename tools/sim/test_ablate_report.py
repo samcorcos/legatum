@@ -251,6 +251,13 @@ class FirstApplies(unittest.TestCase):
         self.assertIn("Iron Working", cell)
         self.assertIn("T42", cell)  # median of 41 and 43
 
+    def test_german_project_bonus_counts_only_gold_and_science(self):
+        games = games_for("Germany")
+        games[1]["telemetry"]["germany_project_city_turns"] = {"Food": 12}
+        games[2]["telemetry"]["germany_project_city_turns"] = {"Gold": 4, "Science": 2, "Food": 1}
+        cell = ar.first_applies("germany_industry_projects", games, "Germany")
+        self.assertIn("50% of games (3.0 city-turns per game", cell)
+
     def test_zero_appearances_returns_na(self):
         self.assertEqual(ar.first_applies("germany_goal", {}, "Germany"), "n/a")
 

@@ -18,7 +18,7 @@ import type {
   VeteranPerk,
 } from './types';
 import { sentOfferGold } from './deals';
-import { isDeedBuild, isWaterTerrain, RULES, UNIT_NAME, itemName, sameItem, techName } from './data';
+import { isDeedBuild, isGreatWork, isWaterTerrain, RULES, UNIT_NAME, itemName, sameItem, techName } from './data';
 import { isIndustryMode } from './industry';
 import { purchaseCost } from './market';
 import { hexEq, tileIndex, toOffset } from './hex';
@@ -150,31 +150,34 @@ export const shownOrders = (orders: readonly Order[]): number => orders.filter((
 
 const queueOf = (o: Extract<Order, { type: 'SetProduction' | 'SetProductionQueue' }>): ProductionItem[] => (o.type === 'SetProduction' ? [o.item] : o.queue);
 
-/** What a great deed's landmark took the place of when it was ordered this turn: `item` is absent when it only joined the
- * queue. Null when the turn began with the landmark in the queue, or no order has one. */
-function landmarkReplaced(orders: readonly Order[], city: CityId, standing: readonly ProductionItem[]): { item?: ProductionItem } | null {
+type BuildTest = (item: ProductionItem) => boolean;
+export const isWorldWonder: BuildTest = (item) => item.kind === 'Wonder' && isGreatWork(item.building);
+
+/** What a mission build took the place of when it was ordered this turn: `item` is absent when it only joined the
+ * queue. Null when the turn began with the mission build in the queue, or no order has one. */
+function buildReplaced(orders: readonly Order[], city: CityId, standing: readonly ProductionItem[], matches: BuildTest): { item?: ProductionItem } | null {
   const queues = [standing, ...orders.flatMap((o) => (isProductionOrder(o, city) ? [queueOf(o)] : []))];
-  let at = queues.findLastIndex((q) => q.some(isDeedBuild));
-  while (at > 0 && queues[at - 1]!.some(isDeedBuild)) at -= 1;
+  let at = queues.findLastIndex((q) => q.some(matches));
+  while (at > 0 && queues[at - 1]!.some(matches)) at -= 1;
   if (at <= 0) return null;
   const before = queues[at - 1]!, queue = queues[at]!;
-  return { item: before.length === queue.length ? before[queue.findIndex(isDeedBuild)] : undefined };
+  return { item: before.length === queue.length ? before[queue.findIndex(matches)] : undefined };
 }
 
-/** A queue without the great deed's landmark: what it replaced is back in its place, unless the player has queued that again. */
-function withoutLandmark(queue: readonly ProductionItem[], replaced: ProductionItem | undefined): ProductionItem[] {
+/** A queue without the mission build: what it replaced is back in its place, unless the player has queued that again. */
+function withoutBuild(queue: readonly ProductionItem[], replaced: ProductionItem | undefined, matches: BuildTest): ProductionItem[] {
   const many = replaced?.kind === 'Unit' || (replaced?.kind === 'Building' && replaced.building === 'UpgradeWalls');
   const back = replaced && (many || !queue.some((x) => sameItem(x, replaced))) ? [replaced] : [];
-  return queue.flatMap((x) => (isDeedBuild(x) ? back : [x]));
+  return queue.flatMap((x) => (matches(x) ? back : [x]));
 }
 
-/** A city's production orders without the landmark, every other edit kept. */
-export function withoutLandmarkOrders(orders: Order[], city: CityId, standing: readonly ProductionItem[]): Order[] {
-  const replaced = landmarkReplaced(orders, city, standing)?.item;
+/** A city's production orders without the mission build, every other edit kept. */
+export function withoutBuildOrders(orders: Order[], city: CityId, standing: readonly ProductionItem[], matches: BuildTest): Order[] {
+  const replaced = buildReplaced(orders, city, standing, matches)?.item;
   let before = standing;
   return orders.flatMap((o): Order[] => {
     if (!isProductionOrder(o, city)) return [o];
-    const had = queueOf(o).some(isDeedBuild), queue = had ? withoutLandmark(queueOf(o), replaced) : queueOf(o);
+    const had = queueOf(o).some(matches), queue = had ? withoutBuild(queueOf(o), replaced, matches) : queueOf(o);
     if (had && sameQueue(queue, before)) return [];
     before = queue;
     return [had ? { type: 'SetProductionQueue', city, queue } : o];
@@ -183,14 +186,14 @@ export function withoutLandmarkOrders(orders: Order[], city: CityId, standing: r
 
 export const sameQueue = (a: readonly ProductionItem[], b: readonly ProductionItem[]): boolean => a.length === b.length && a.every((x, i) => sameItem(x, b[i]!));
 
-/** The queue of a city that goes on without the landmark its new `queue` has. It stays in the list just before that
- * queue's order, so that cancelling the landmark's mission brings back what the landmark replaced, also after a reload. */
-function underLandmark(orders: readonly Order[], city: CityId, queue: readonly ProductionItem[], standing: readonly ProductionItem[]): ProductionItem[] | null {
-  if (!queue.some(isDeedBuild)) return null;
+/** The queue of a city that goes on without the mission build its new `queue` has. It stays in the list just before that
+ * queue's order, so that cancelling the mission brings back what the mission build replaced, also after a reload. */
+function underBuild(orders: readonly Order[], city: CityId, queue: readonly ProductionItem[], standing: readonly ProductionItem[], matches: BuildTest): ProductionItem[] | null {
+  if (!queue.some(matches)) return null;
   const before = productionQueue(orders, city, null, [...standing]);
-  if (!before.some(isDeedBuild)) return before;
-  const replaced = landmarkReplaced(orders, city, standing);
-  return replaced && withoutLandmark(queue, replaced.item);
+  if (!before.some(matches)) return before;
+  const replaced = buildReplaced(orders, city, standing, matches);
+  return replaced && withoutBuild(queue, replaced.item, matches);
 }
 
 export function setProductionQueue(
@@ -212,7 +215,7 @@ export function setProductionQueue(
   // Everything after the last replacement survives in rest.
   const position = replaced < 0 ? rest.length : rest.length - (orders.length - replaced - 1);
   const index = buy < 0 ? position : Math.min(position, buy);
-  const under = underLandmark(orders, city, queue, standing ?? []);
+  const under = underBuild(orders, city, queue, standing ?? [], isDeedBuild) ?? underBuild(orders, city, queue, standing ?? [], isWorldWonder);
   const keep: Order[] = under && !sameQueue(under, productionQueue(rest, city, null, [...standing ?? []])) ? [{ type: 'SetProductionQueue', city, queue: under }] : [];
   return [...rest.slice(0, index), ...keep, { type: 'SetProductionQueue', city, queue }, ...rest.slice(index)];
 }
@@ -337,7 +340,7 @@ export function removeOrderAt(orders: Order[], index: number): Order[] {
 }
 
 /** Resting defence never suspends the cycle; only explicit standing orders do. A unit that city fire is sure to destroy this turn is never asked, unless it can still shoot. */
-export function unitsNeedingOrders(view: PlayerView, orders: Order[]): UnitView[] {
+export function unitsNeedingOrders(view: PlayerView, orders: Order[], failedActions?: ReadonlyMap<UnitId, OrderError>): UnitView[] {
   const fire = cityFireView(view, orders);
   let spend: ReturnType<typeof pendingSpend> | null = null;
   return view.units
@@ -358,6 +361,8 @@ export function unitsNeedingOrders(view: PlayerView, orders: Order[]): UnitView[
           return false;
         }
       }
+      // A standing order can keep running after its replacement fails. Give the player a chance to fix it.
+      if (failedActions?.has(u.id)) return true;
       return u.standing_order === 'AutoFire' ? false : u.needs_orders || (!u.automation && !u.goto && !u.standing_order);
     })
     .sort((a, b) => a.id - b.id);
@@ -606,6 +611,7 @@ export function describeOrder(o: Order, view: PlayerView, orders: readonly Order
     }
     case 'MarketSell': return `Sell ${thousands(o.amount)} ${o.kind} at the world market`;
     case 'SetSellAbove': return o.above === null ? `Stop selling ${o.kind} every turn` : `Sell all ${o.kind} above ${thousands(o.above)} every turn`;
+    case 'SetStandingBuy': return o.rule === null ? `Stop buying ${o.kind} every turn` : `Keep at least ${thousands(o.rule.keep)} ${o.kind}, for up to ${thousands(o.rule.price)} Gold each`;
     case 'Coalition': return `${o.join ? 'Join' : 'Leave'} the coalition against ${headNameIfMet(view, o.against)}`;
     case 'GiveGold': return `Give ${o.amount} Gold to ${withThe(empireOfPlayer(view, o.to))}`;
     case 'BuyCity': {

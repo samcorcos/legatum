@@ -421,6 +421,7 @@ pub(crate) mod tests {
             | Order::MarketBuy { .. }
             | Order::MarketSell { .. }
             | Order::SetSellAbove { .. }
+            | Order::SetStandingBuy { .. }
             | Order::RangedAttack { .. }
             | Order::UpgradeUnit { .. }
             | Order::UpgradeSiege { .. }

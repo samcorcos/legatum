@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { treatyMoment } from './celebrate/moments';
 import { formatEvent } from './format';
-import { actButton, actHeadline, actTitle, askFront, backlash, backlashText, fallBacklash, fallenLines, imposeButtons, imposeText, lastCitiesOccupied, lastCityWarning, limitedWarLines, occupiedLine, ourAct, razeBacklash, riskDetails, riskOf, settleButton, settlementFront, settlementSpeaker, settlementTerms, uniteText, wearinessCost, wearinessParts, wearyWarning, weDemand } from './limitedWars';
+import { actButton, actHeadline, actTitle, askFront, backlash, backlashText, dealText, fallBacklash, fallenLines, imposeButtons, imposeText, lastCitiesOccupied, lastCityWarning, limitedWarLines, occupiedLine, ourAct, razeBacklash, riskDetails, riskOf, settleButton, settlementFront, settlementSpeaker, settlementTerms, uniteText, wearinessCost, wearinessParts, wearyWarning, weDemand } from './limitedWars';
 import cases from '../../crates/core/tests/fixtures/position-cases.json';
 import { pointsText, positionOf, standingsAfter, weighed } from './position';
 import type { ClaimView, Concession, PlayerView, WarFront } from './types';
@@ -377,11 +377,11 @@ it('lists what is paid with the cities, as a gain or a cost', () => {
   const v = world(), claims = [{ city: 10, legal: 1, holder: 0 }];
   const offer = (concession: Concession, proposer = 0) => settlementTerms(v, { from: proposer, to: 1 - proposer, proposer, settlement: { cities: [], claims, concession } } as never).map((t) => [t.tone, t.text]);
   const goods = { gold: 200, resource: { resource: 'Iron' as const, amount: 3 } };
-  expect(offer({ payer: 1, recipient: 0, ...goods })).toContainEqual(['gain', 'They pay you 200 Gold and 3 Iron a turn for 30 turns. War between the two sides ends it.']);
-  expect(offer({ payer: 0, recipient: 1, resource: { resource: 'Iron', amount: 40 }, at_once: true })).toContainEqual(['cost', 'You pay 40 Iron at once.']);
+  expect(offer({ payer: 1, recipient: 0, ...goods })).toContainEqual(['gain', 'They pay you 200 Gold at once and 3 Iron a turn for 30 turns. War between the two sides ends it.']);
+  expect(offer({ payer: 0, recipient: 1, resource: { resource: 'Iron', amount: 40 }, at_once: true })).toContainEqual(['cost', 'You pay 40 Iron.']);
   expect(offer({ payer: 1, recipient: 0, gold_per_turn: 5 })).toContainEqual(['gain', 'They pay you 5 Gold a turn for 30 turns. War between the two sides ends it.']);
   expect(offer({ payer: 1, recipient: 0, gold_per_turn: 5, resource: goods.resource })).toContainEqual(['gain', 'They pay you 5 Gold and 3 Iron a turn for 30 turns. War between the two sides ends it.']);
-  expect(offer({ payer: 0, recipient: 1, gold_per_turn: 5, resource: { resource: 'Iron', amount: 40 }, at_once: true })).toContainEqual(['cost', 'You pay 5 Gold a turn for 30 turns and 40 Iron at once. War between the two sides ends it.']);
+  expect(offer({ payer: 0, recipient: 1, gold_per_turn: 5, resource: { resource: 'Iron', amount: 40 }, at_once: true })).toContainEqual(['cost', 'You pay 40 Iron at once and 5 Gold a turn for 30 turns. War between the two sides ends it.']);
 });
 
 it('names a demand by what it asks for: cities, a payment or both', () => {
@@ -416,4 +416,41 @@ it('adds the coalition risk up in tenths, rounded down, so that 12 means the lin
   const theirs = riskOf(v, f, 1, backlash(v, f, [12])[0], 'at_answer');
   expect(riskDetails(v, theirs).join(' ')).not.toMatch(/Compared|empires you know/);
   expect(uniteText(v, { ...both.backlash, joiners: [] })).toBe('No known neighbour can join against you now.');
+});
+
+it('says in one line what signing their offer gives and gets (#5029)', () => {
+  const claims = [{ city: 12, legal: 0, holder: 1 }, { city: 14, legal: 0, holder: 1 }, { city: 10, legal: 1, holder: 0 }, { city: 15, legal: 0, holder: 0 }];
+  const v = world();
+  v.cities.push({ id: 14, name: 'City 14', owner: 1 } as never, { id: 15, name: 'City 15', owner: 0 } as never);
+  const read = (take: number, cities: number[], concession?: Concession) => dealText(v, { from: 1, to: 0, proposer: 1, settlement: { cities, claims: claims.slice(0, take), concession } } as never);
+  const me = { payer: 0, recipient: 1 }, them = { payer: 1, recipient: 0 }, niter = (amount: number) => ({ resource: { resource: 'Niter' as const, amount } });
+  expect(read(1, [], { ...me, gold: 521, ...niter(20), at_once: true })).toBe('You pay 521 Gold and 20 Niter to get City 12 back.');
+  expect(read(2, [], { ...me, gold_per_turn: 5, ...niter(4) })).toBe('You pay 5 Gold and 4 Niter a turn for 30 turns to get City 12 and City 14 back.');
+  expect(read(1, [], { ...me, gold: 1200, ...niter(4) })).toBe('You pay 1,200 Gold at once and 4 Niter a turn for 30 turns to get City 12 back.');
+  // One cost, one benefit and the payment, however much is in the offer: the rows say what happens to each city.
+  expect(read(4, [14, 15], { ...them, gold: 90 })).toBe('You give up City 15 to get City 12 back and receive 90 Gold.');
+  expect(read(1, [], { ...them, gold: 90, ...niter(4) })).toBe('You get City 12 back and receive 90 Gold at once and 4 Niter a turn for 30 turns.');
+  expect(read(3, [], { ...them, gold: 90 })).toBe('You give back City 10 to get City 12 and City 14 back and receive 90 Gold.');
+  expect(read(4, [15], { ...me, gold: 90 })).toBe('You pay 90 Gold and give up City 15 to get City 12 and City 14 back.');
+  expect(read(3, [10])).toBe('You get City 12 and City 14 back.');
+  expect(read(2, [14])).toBe('You get City 12 back, and they keep City 14.');
+  expect(read(1, [12], { ...them, gold: 90 })).toBe('You get 90 Gold, and they keep City 12.');
+  expect(read(0, [], { ...me, gold: 90 })).toBe('You pay 90 Gold.');
+  expect(read(0, [])).toBe('');
+});
+
+it('counts the cities when there are many, and names whose they are on a team of two (#5029)', () => {
+  const v = world();
+  v.players.push({ id: 3, team: 0, faction: 'Sparta', name: 'Bo', alive: true } as never);
+  v.cities.push({ id: 33, name: 'City 33', owner: 1 } as never);
+  const claims = [20, 21, 22, 23].map((city) => ({ city, legal: 0, holder: 1 }));
+  const read = (list: object[], concession?: Concession) => dealText(v, { from: 1, to: 0, proposer: 1, settlement: { cities: [], claims: list, concession } } as never);
+  expect(read(claims)).toBe('You get 4 cities back.');
+  expect(read([{ city: 33, legal: 3, holder: 1 }], { payer: 3, recipient: 1, gold: 40 })).toBe('Sparta pays the Celts 40 Gold to get City 33 back.');
+  expect(read([{ city: 33, legal: 3, holder: 1 }], { payer: 0, recipient: 1, gold: 40 })).toBe('You pay 40 Gold, and City 33 returns to Sparta.');
+  // A payment to the teammate, or to you for their city, is said too.
+  expect(read([{ city: 12, legal: 0, holder: 1 }], { payer: 1, recipient: 3, gold: 40 })).toBe('You get City 12 back, and the Celts pay Sparta 40 Gold.');
+  expect(read([{ city: 33, legal: 3, holder: 1 }], { payer: 1, recipient: 0, gold: 40 })).toBe('You get 40 Gold, and City 33 returns to Sparta.');
+  expect(read([{ city: 33, legal: 3, holder: 1 }], { payer: 1, recipient: 3, gold: 40 })).toBe('City 33 returns to Sparta, and the Celts pay Sparta 40 Gold.');
+  expect(read([{ city: 33, legal: 3, holder: 1 }, { city: 12, legal: 0, holder: 1 }])).toBe('City 33 and City 12 return to your team.');
 });
