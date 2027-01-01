@@ -117,17 +117,22 @@ function restsAside(hexPx: number, stack: readonly Pick<UnitView, 'id'>[] | unde
   return isFar(hexPx) ? { x: o.x + clear, y: o.y + clear } : { x: o.x, y: o.y + hexPx * CITY_UNIT_DROP };
 }
 
-/** Where the counters rest on the flat map, zoomed out, each with its rank or its number: a city's name goes to a side clear of them if it can. Selecting a unit takes it out of its group, but moves no name. */
+/** Where the counters rest on the flat map, zoomed out, each with its rank or its number, and the badges of the natural wonders this player has explored: a city's name goes to a side clear of them if it can. Selecting a unit takes it out of its group, but moves no name. */
 function restingCounters(view: PlayerView, cam: Camera, w: number, h: number, { byTile, cityHexes, factionOf }: { byTile: ReadonlyMap<string, TileUnitStack>; cityHexes: ReadonlySet<string>; factionOf: ReadonlyMap<number, Faction> }): Rect[] {
   const hexPx = HEX_SIZE * cam.zoom, groups = farGroups(view, hexPx, byTile, cityHexes, () => false);
-  return view.units.flatMap((u) => {
+  const wonders = view.tiles.flatMap((t, i) => {
+    if (!t.explored || !t.wonder) return [];
+    const p = worldToScreen(cam, w, h, centerX(i, view.width), centerY(i, view.width));
+    return [{ x: p.x - 8, y: p.y - 12, w: 20, h: 20 }];
+  });
+  return wonders.concat(view.units.flatMap((u) => {
     const key = `${u.pos.q},${u.pos.r}`, hex = hexToPixel(u.pos, HEX_SIZE), group = groups.get(u.id)!;
     const at = group[0] === u.id && tokenAnchor(worldToScreen(cam, w, h, hex.x, hex.y), w, h, hexPx, byTile.get(key)?.sorted, u.id, cityHexes.has(key), [], false);
     if (!at) return [];
     const box = { x: at.x - PIP_HALF, y: at.y - PIP_HALF, w: 2 * PIP_HALF, h: 2 * PIP_HALF }, rank = farRankRect(PIP_HALF);
     if (group.length > 1) return [box, countRect(group.length, at.x + PIP_HALF, at.y - PIP_HALF + 1)];
     return u.military && rankLevel(u.level ?? 0, factionOf.get(u.owner)) ? [box, { ...rank, x: at.x + rank.x, y: at.y + rank.y }] : [box];
-  });
+  }));
 }
 
 /** Shared 2D placement for the painted token and its resting footprint. */
@@ -405,8 +410,10 @@ let surfaceMarks: { view: PlayerView; cache: TableLand } | null = null;
 
 const plainGround = new PlainGround();
 
+/** Forgets what was drawn for another game, seat or player's view: the marks on the land, and where its cities' names stood. */
 export function releaseSurfaceMarks() {
   surfaceMarks = null;
+  for (const names of Object.values(farNames)) names.spots.clear();
 }
 
 /** Paint the land afresh: the browser may have dropped the canvas it is kept on. */
@@ -2410,6 +2417,8 @@ function farGroups(view: PlayerView, hexPx: number, byTile: ReadonlyMap<string, 
     const ids = [lead.id, ...of.filter((s) => s !== lead).map((s) => s.id)];
     for (const id of ids) groups.set(id, ids);
   }
+  // Beside the groups at rest, only the newest others are kept.
+  if (key) for (const old of grouped.by.keys()) if (old) grouped.by.delete(old);
   grouped.by.set(key, groups);
   return groups;
 }
@@ -2466,7 +2475,10 @@ export function cityBanners(view: PlayerView, cam: Camera, w: number, h: number,
   }) : [];
   // A screen of no size only measures one city (`bannerReach`).
   const kept = w ? farNames[cam.table ? 'table' : 'flat'] : undefined;
-  if (kept && kept.game !== gameOf(view)) { kept.game = gameOf(view); kept.spots.clear(); }
+  // The whole map, which a watcher may see, and a later turn hold units that this view may not know of: no name may stand where it does because of them.
+  const game = `${gameOf(view)},${!!view.observer}`;
+  if (kept && (kept.game !== game || view.turn < kept.turn)) kept.spots.clear();
+  if (kept) { kept.game = game; kept.turn = view.turn; }
   if (far) placeFarNames(items, view.me, selectedCity, dpr, look, badges, flags, kept?.spots, moves);
   return items;
 }
@@ -2479,7 +2491,7 @@ let heldMarks = { game: '', zoom: 0, at: new Map<string, Held>() };
 /** The places of the natural wonders' badges on the 3D table, kept the same way. */
 let wonderSpots = { game: '', spots: new Map<number, BadgeSpot>() };
 /** Which side of its seal each city's name stands on, zoomed out, so that none changes over while the view moves. */
-const farNames = { table: { game: '', spots: new Map<number, number | null>() }, flat: { game: '', spots: new Map<number, number | null>() } };
+const farNames = { table: { game: '', turn: 0, spots: new Map<number, number | null>() }, flat: { game: '', turn: 0, spots: new Map<number, number | null>() } };
 
 /** How far a sign moves up, still over the middle of its town, so that the near half of a worked tile behind it shows: a farm is known by its fields, not by its wheat. As the player knows the land, so a farm lost out of sight looks the same. It eases in and out as the tile passes behind the sign, so that the sign never jumps while the view moves. */
 export function offWorks(sign: Rect, view: PlayerView, town: Hex, cam: Camera, w: number, h: number): number {

@@ -4,7 +4,7 @@ import { hexToPixel, tileIndex } from '../hex';
 import type { PlayerView } from '../types';
 import { AIR_BEHIND, AIR_BESIDE, HEX_SIZE, townStack } from './grid';
 import { bannerMetersSize, drawBanner, drawBannerMeters } from './sprites';
-import { BANNER_FOCUS_ALPHA, BANNER_HEALTH_MIN_ALPHA, BANNER_OVERLAP_ALPHA, bannerReach, cityBanners, draw, offWorks, type RenderInput } from './render';
+import { BANNER_FOCUS_ALPHA, BANNER_HEALTH_MIN_ALPHA, BANNER_OVERLAP_ALPHA, bannerReach, cityBanners, draw, offWorks, releaseSurfaceMarks, type RenderInput } from './render';
 import type { CombatPlan } from './combatFx';
 import { drawSiegeBadge, drawSiegeBar, drawSiegeRing, siegeRingBox } from './siegeMark';
 import { BANNER_FIGHT_ALPHA } from './signFade';
@@ -162,9 +162,9 @@ it('measuring a zoomed-out city leaves the names on the 3D map as they are', () 
   expect(nameless(true)).toEqual(before);
 });
 
-it('on the flat map zoomed out a name stands clear of the units in the field, and selecting one moves no name', () => {
+it('on the flat map zoomed out a name stands clear of the units in the field and of wonders, and selecting one moves no name', () => {
   const o = rome(), flat = { x: o.cam.x, y: o.cam.y, zoom: 0.4 }, at = (pos: { q: number; r: number }, id: number) => ({ id, owner: 0, pos, kind: 'Archer', military: true, hp: 100, level: 1 });
-  const side = (units: object[], more: object = {}, game = { width: 6 }) => {
+  const side = (units: object[], more: object = {}, game: object = {}) => {
     const { bannerRects } = draw(o.ctx, { view: { ...o.view, ...game, units }, cam: flat, width: 1000, height: 600, dpr: 1, time: 0, hover: null, selectedUnit: null, selectedCity: null, path: null, pathAttack: false, pathUnreachable: null, pendingLines: [], pendingMarks: new Map(), rangedTiles: null, unitPos: new Map(), seatColor: '#8c3a32', reducedMotion: true, ...more } as unknown as RenderInput);
     const c = bannerRects[0]!;
     return Math.sign(c.x + c.w / 2 - 500);
@@ -173,6 +173,22 @@ it('on the flat map zoomed out a name stands clear of the units in the field, an
   expect(side([])).toBe(1);
   expect(side(east)).not.toBe(1);
   expect(side(east, { selectedUnit: 8 })).toBe(side(east));
+  // It stays there when they leave, but not in another view, an earlier turn or another game, which may not know of them.
+  const moved = side(east);
+  expect(side([])).toBe(moved);
+  expect(side([], {}, { turn: 4 })).toBe(1);
+  expect(side(east, {}, { observer: true })).toBe(moved);
+  expect(side([])).toBe(1);
+  expect(side(east)).toBe(moved);
+  releaseSurfaceMarks();
+  expect(side([])).toBe(1);
+  // A natural wonder's badge counts too, once the player has explored its tile.
+  const wonder = (explored: boolean) => {
+    releaseSurfaceMarks();
+    return side([], {}, { tiles: o.view.tiles.map((t, i) => i === 16 ? { ...t, explored, visible: explored, wonder: 'Uluru' } : t) });
+  };
+  expect(wonder(false)).toBe(1);
+  expect(wonder(true)).not.toBe(1);
 });
 
 /** Two fights in the queue: unit 8 strikes Rome from the hex above at 1000, and unit 9 strikes something else at 4000. */

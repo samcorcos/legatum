@@ -82,9 +82,9 @@ function planOf(view: PlayerView, far: number, turn: number): Plan {
   const named: Plan['named'] = new Map();
   for (const c of [...view.cities].sort((a, b) => Number(b.owner === view.me) - Number(a.owner === view.me) || b.population - a.population)) {
     const p = place(c.pos), { w } = nameSprite('atlas', c.name, 1), down = round(c) + 6, side = round(c) + w / 2 + 0.5, aside = w / 2 - round(c);
-    const box = (at: Point) => ({ x: p.x + at.x - w / 2, y: p.y + at.y - 5.5, w, h: 11 }), covered = (at: Point) => coveredBy(box(at), flags);
+    const box = (at: Point) => ({ x: p.x + at.x - w / 2, y: p.y + at.y - 5.5, w, h: 11 });
     const open = [{ x: 0, y: down }, { x: 0, y: -down }, { x: side, y: 0 }, { x: -side, y: 0 }, ...[down, -down].flatMap((y) => [{ x: aside, y }, { x: -aside, y }])].filter((at) => !coveredBy(box(at), taken));
-    const at = open.sort((a, b) => covered(a) - covered(b))[0];
+    const covered = open.map((at) => coveredBy(box(at), flags)), at = open[covered.indexOf(Math.min(...covered))];
     if (!at) continue;
     taken.push(box(at));
     named.set(c.id, at);
