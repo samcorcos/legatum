@@ -357,7 +357,7 @@ for (const size of SIZES) test.describe(`score ledger ${size.name}`, () => {
     await page.evaluate((war) => {
       const store = (window as unknown as GameWindow).legatum, s = store.getState(), v = structuredClone(s.views![s.seat]), d = v.diplomacy!, leader = d.pact!.target;
       const pair = (r: { a: number; b: number }, team: number) => r.a === team ? r.b : r.b === team ? r.a : null, declares = (o: Order) => o.type === 'DeclareWar' && o.against === leader;
-      const order = d.actions.map((x) => x.order).find((o) => war ? declares(o) : o.type === 'ProposeTreaty' && o.kind === 'Alliance' && d.relations.some((r) => r.state === 'War' && pair(r, leader) === o.to))!;
+      const order = d.actions.filter((x) => !x.blocked_reason).map((x) => x.order).find((o) => war ? declares(o) : o.type === 'ProposeTreaty' && o.kind === 'Alliance' && d.relations.some((r) => r.state === 'War' && pair(r, leader) === o.to))!;
       if (!war) { d.relations = d.relations.map((r) => pair(r, leader) === v.team ? { ...r, state: 'War' as const } : r); d.actions = d.actions.filter((x) => !declares(x.order)); }
       store.setState({ views: s.views!.map((x, i) => i === s.seat ? v : x), orders: s.orders.map((x, i) => i === s.seat ? [order] : x), errors: s.errors.map((x, i) => i === s.seat ? [{ index: 0, message: 'This Alliance would start a War that can’t begin yet.' }] : x) });
     }, given === 'War');
