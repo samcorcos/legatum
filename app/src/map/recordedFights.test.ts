@@ -42,6 +42,8 @@ const blow = (c: FxClash) => `${c.attacker}>${c.defender}`;
 
 // Too little time without a longer turn: a neighbour strikes at once and his target leaves, or another attacker is still on his way.
 const KNOWN = ['turn 291 for 0: 408>473', 'turn 291 for 0: 436>478', 'turn 291 for 0: 456>477', 'turn 291 for 0: 460>477', 'turn 291 for 0: 468>478', 'turn 293 for 0: 406>444', 'turn 293 for 5: 406>444'];
+/** Turns whose last fight is followed by one who waited for its tile, and who walks on for up to half a second after the queue. */
+const FOLLOWED = ['132 for 0', '284 for 2', '286 for 2'];
 const OTHERS = { solid: 49, flat: 46 };
 
 describe.each([['3D', SOLID_PACE, 'solid'], ['2D', FLAT_PACE, 'flat']] as const)('recorded fights on the %s map', (_name, pace, key) => {
@@ -51,7 +53,7 @@ describe.each([['3D', SOLID_PACE, 'solid'], ['2D', FLAT_PACE, 'flat']] as const)
     expect(plans).toHaveLength(130);
     for (const { t, me, was, plan } of plans) {
       const [total, end] = was[key];
-      expect(plan.total, `turn ${t.turn} for ${me}`).toBeLessThanOrEqual(total! + 0.1);
+      expect(plan.total, `turn ${t.turn} for ${me}`).toBeLessThanOrEqual(total! + (FOLLOWED.includes(`${t.turn} for ${me}`) ? 500 : 0.1));
       if (plan.queue) expect(plan.queue.end, `queue of turn ${t.turn} for ${me}`).toBeLessThanOrEqual(end! + 0.1);
     }
   });
@@ -158,6 +160,25 @@ describe.each([['3D', SOLID_PACE, 'solid'], ['2D', FLAT_PACE, 'flat']] as const)
         expect(drawn, `turn ${t.turn} for ${me}, unit ${id}`).toEqual(roads.get(id)!.map(world));
       }
     }
+  });
+
+  it('never has one unit walk onto a tile before a rival who stood there has left it', () => {
+    let shared = 0;
+    for (const { t, me, view, plan } of plans) {
+      const fell = new Map(plan.deaths.map((d) => [d.unit.id, d.t])), met = new Set(plan.clashes.map((c) => [c.attacker, c.defender].sort().join()));
+      for (let ms = 0; ms < plan.total; ms += 100) {
+        const on = new Map<string, { id: number; owner: number }>();
+        for (const u of view.units) {
+          const steps = plan.moves.get(u.id), at = steps ? stepPos(steps, ms) : world(u.pos);
+          // Only one who stands still holds a tile. Two who fight meet on one.
+          if (ms > (fell.get(u.id) ?? Infinity) || steps?.some((s) => ms > s.t0 && ms < s.t1)) continue;
+          const key = `${Math.round(at.x)},${Math.round(at.y)}`, other = on.get(key);
+          if (other && other.owner !== u.owner && !met.has([other.id, u.id].sort().join())) { shared++; expect.soft(`${other.id} and ${u.id}`, `turn ${t.turn} for ${me} at ${ms} ms`).toBe('on tiles of their own'); }
+          on.set(key, { id: u.id, owner: u.owner });
+        }
+      }
+    }
+    expect(shared).toBe(0);
   });
 
   it('draws nothing of a march out of sight', () => {

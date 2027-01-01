@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BEAT_FLOOR_MS, BEAT_LEAD_MS, BEAT_MAX_MS, beatAt, beatGaps, buildCombatPlan, cityShotKind, CUE_MIN_MS, cueLeave, DEATH_MS, QUEUE_BUDGET_MS, replayPlan, skipQueue, fxUnits, FLAT_PACE, hexMs, hpAt, HP_DRAIN_MS, lossLabelAt, lungeAmount, lungeTimes, plainGlide, plainMoves, shotKindFor, SOLID_PACE, stepPos, world } from './combatFx';
 import { observerAnimElapsedMs } from '../observer';
+import { HEX_SIZE } from './grid';
 import { bannerBarOf } from './render';
 import { aircraftPassProgress } from './combatFxDraw';
 import { cuesAt, battleCues, CUE_HOLD_MS, CUE_LEAVE_FADE_MS } from './cues';
@@ -602,6 +603,37 @@ describe('engagement queue', () => {
     const replay = replayPlan(plan.queue!.beats[0]);
     expect(replay.queue!.replay).toBe(true);
     expect(replay.shots.map((s) => s.shooter)).toEqual([21]);
+  });
+});
+
+describe('a tile that changes hands', () => {
+  // You are 0. Egypt (2) marches past a Barbarian (255) and falls to your Horseman, as on turn 63 of a real game.
+  const A = { q: 3, r: 21 }, B = { q: 3, r: 22 }, C = { q: 3, r: 23 }, D = { q: 4, r: 23 };
+  const you = view([{ id: 8, owner: 0, kind: 'Horseman', pos: { q: 2, r: 23 } }, { id: 9, owner: 2, kind: 'Archer', pos: A }, { id: 64, owner: 255, kind: 'Spearman', pos: { q: 1, r: 21 } }]);
+  const far = (p: { x: number; y: number }, h: Hex) => Math.hypot(p.x - world(h).x, p.y - world(h).y) / Math.hypot(world(B).x - world(A).x, world(B).y - world(A).y);
+  const fight = [battle({ attacker: 8, attacker_at: C, at: D, ranged: false, defender: { kind: 'Unit', unit: 9, owner: 2, unit_kind: 'Archer' }, defender_hp_after: 0 }), { type: 'UnitDestroyed', unit: 9, owner: 2, unit_kind: 'Archer', at: D } as Event];
+
+  it('is left before the next one walks in, though he who leaves it fights later', () => {
+    const plan = buildCombatPlan([moved(9, A, B), moved(64, { q: 1, r: 21 }, { q: 2, r: 21 }), moved(9, B, C), moved(64, { q: 2, r: 21 }, A), moved(9, C, D), moved(8, { q: 2, r: 23 }, C), ...fight], you, you, { queue: true, pace: SOLID_PACE })!;
+    const arrives = plan.moves.get(64)!.at(-1)!.t1;
+    expect(arrives).toBeLessThan(plan.queue!.start + 1);
+    for (let t = 0; t <= plan.total; t += 50) {
+      const pos = fxUnits(plan, t).pos;
+      expect(Math.hypot(pos.get(9)!.x - pos.get(64)!.x, pos.get(9)!.y - pos.get(64)!.y) / HEX_SIZE, `${t} ms`).toBeGreaterThan(1);
+    }
+    // He goes the whole way he went, and no more.
+    expect(plan.moves.get(9)!.flatMap((s) => s.path.slice(1))).toEqual([B, C, D].map(world));
+  });
+
+  it('is entered only after the fight, when he who stood there fell in it', () => {
+    const E = { q: 5, r: 23 }, F = { q: 6, r: 23 };
+    const there = { ...you, units: you.units.map((u) => u.id === 9 ? { ...u, pos: D } : u.id === 64 ? { ...u, pos: F } : { ...u, pos: C }) } as PlayerView;
+    const plan = buildCombatPlan([...fight, moved(64, F, E), moved(64, E, D)], there, there, { queue: true, pace: SOLID_PACE })!;
+    const fell = plan.deaths.find((d) => d.unit.id === 9)!.t;
+    // Up to the tile he walks with everyone else, and there he waits.
+    expect(far(stepPos(plan.moves.get(64)!, plan.queue!.start), E)).toBeLessThan(0.01);
+    expect(far(stepPos(plan.moves.get(64)!, fell), D)).toBeGreaterThan(0.4);
+    expect(stepPos(plan.moves.get(64)!, plan.total)).toEqual(world(D));
   });
 });
 
