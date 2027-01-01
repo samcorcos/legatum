@@ -345,8 +345,8 @@ it('finds the race, Diplomacy and the missions in the Empire view’s panel, and
   expect(says('diplomacy', 'Click Diplomacy to see how tired each side is.')).toBe('Select the highlighted empire to open Diplomacy and see how tired each side is.');
   expect(says('diplomacy', 'Open Rivals in the leader ribbon, tap Diplomacy, then tap Quick deals.')).toBe('Select the highlighted empire to open Diplomacy, then tap Quick deals.');
   expect(pick('missionTree')?.textContent).toBe('Ledger');
-  expect(says('missionTree', 'Missions and rival capitals score VP. “See all” opens your mission tree.')).toBe('Missions and rival capitals score VP. “Ledger” opens your missions.');
-  expect(says('mission', 'Click the mission beside the map.', '1-0')).toBe('Click Ledger to see your missions.');
+  expect(says('missionTree', 'Missions and rival capitals score VP. “See all” opens your mission tree.')).toBe('Missions and rival capitals score VP. “Ledger” opens the score ledger, with your missions on the tab beside it.');
+  expect(says('mission', 'Click the mission beside the map.', '1-0')).toBe('Click Ledger, then Missions.');
   shown.unmount();
   // Another section covers them: first the way back.
   const cities = render(<div className="game"><nav className="ep-nav"><button data-section="Overview">Overview</button><button data-section="Cities" aria-current="page">Cities</button></nav></div>);

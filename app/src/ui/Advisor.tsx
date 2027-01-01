@@ -203,8 +203,8 @@ export function stepInstruction(
   if (kind === 'materials-button') return step.instruction.replace(/^(Click|Tap) /, '$1 Materials, then ');
   // The Empire view's panel has faces along its top, and Ledger beside them, where the close map has Rivals and See all.
   if (kind === 'panel-ledger') {
-    if (/beside the map\.$/.test(step.instruction)) return step.instruction.replace(/the mission(?: line)? beside the map\.$/, 'Ledger to see your missions.');
-    return step.instruction.replace('“See all” opens your mission tree', '“Ledger” opens your missions');
+    if (/beside the map\.$/.test(step.instruction)) return step.instruction.replace(/the mission(?: line)? beside the map\.$/, 'Ledger, then Missions.');
+    return step.instruction.replace('“See all” opens your mission tree', '“Ledger” opens the score ledger, with your missions on the tab beside it');
   }
   if (kind === 'panel-face') {
     if (step.target?.kind !== 'control' || step.target.name !== 'diplomacy') return step.instruction.replace(' in the rivals list', ' in the leader ribbon');
@@ -884,7 +884,7 @@ export function Advisor() {
           return !atSlot.length || !!topsFor(atSlot).find(clearOf(atSlot));
         };
         // The edges belong to the free map: never slide over the Victory race sidebar, This Turn, minimap, an open unit or city panel, or the connection banner.
-        const panelElements = [...document.querySelectorAll('.game .leader-ribbon, .game .lr-popover, .game .sidebar-goal, .game .ms-side, .game .turn-action-dock, .game .turn-details, .game .empire-panel:not([aria-hidden="true"]), .d-rail, .minimap, .unit-panel, .city-panel, .game .conn-banner')];
+        const panelElements = [...document.querySelectorAll('.game .leader-ribbon, .game .lr-popover, .game .sidebar-goal, .game .ms-side, .game .turn-action-dock, .game .turn-details, .game .empire-panel:not([aria-hidden="true"]), .d-rail, .minimap, .game .empire-switch, .unit-panel, .city-panel, .game .conn-banner')];
         const panels = panelElements.map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0);
         // The Victory race stays in view at every width; the other panels only have to in a narrow window.
         const kept = innerWidth <= 960 ? panels : [...document.querySelectorAll('.game .leader-ribbon')].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0);
