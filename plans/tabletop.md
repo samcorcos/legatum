@@ -124,7 +124,7 @@ shows nothing of it. The ground between the houses goes by the same number (`liv
 frame and never kept in the ground's pages: a page is painted once for a whole range of zooms, so the change would come at one blow.
 
 An Ancient town without Walls is a village (`plan/village.rs`, #4781): a few paths worn into the grass, houses along them, gardens, and one
-path that leads out of the hex. The path stays when a road comes. Its houses are 1.5 times as large as those of the other ages
+path that leads out of the hex. The path stays when a road comes. Ancient and Medieval houses use 1.5 times the original scale
 (`towns::houses`), and there are fewer of them (`HOMES`, by the town's people). `Layout` holds every place there is on a hex, in one fixed
 order, worked out once from the land alone. People, roads, sides that are shut and Walls only choose from it (`Layout::show`), so a town
 that grows only adds to what stands, and the board keeps the layout (`Board::layouts`) until the shore by it changes. The temple, the hall
@@ -202,8 +202,8 @@ A new land improvement, a founded or grown town, a wonder and each stage of its 
 slides, grows or is ever half out of the ground (decision `2026-12/31-3d-buildings-come-in-a-puff-of-dust.md`). The dust hides the
 place after 0.14 seconds and is gone after 1.2. Until it hides the place, what stood there before still shows: a wonder's last
 stage, another kind of work, or the whole old town with its pennants (`Models::set_aside`). A town that grows has dust all over,
-since in the later ages its old houses make room for the new ones. New Walls on their own have none: the page runs its light along them. Only an
-Ancient town has dust then, because houses move up inside them. The dust
+since in the later ages its old houses make room for the new ones. New Walls on their own have none: the page runs its light along them. Ancient and Medieval
+towns also have dust then, because the ring can displace houses. The dust
 also takes the contact shade off what it hides, or the edges of a building would show on top of it. What is painted
 on the ground, such as a farm's fields and a town's streets, changes at once, and only what stands on it waits for the dust.
 Fishing boats and other works at sea raise none. An upgraded improvement

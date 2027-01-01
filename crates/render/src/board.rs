@@ -1277,6 +1277,9 @@ impl Board {
                 if let (Some(people), Some(layout)) = (village(city), layout) {
                     return layout.show(lots, people, towns::ground(age(city)), &site);
                 }
+                if age(city) == towns::MEDIEVAL {
+                    return plan::medieval::plan(lots, &site, city.tier as usize);
+                }
                 let chosen = towns::chosen(lots, age(city), population(city));
                 plan::plan(lots, &chosen, &site)
             };
@@ -1320,6 +1323,11 @@ impl Board {
                                         (plan.walls.as_ref(), towns::ground(age(city)));
                                     let at = |at| plan.walled_ground(walls.unwrap(), dark, at);
                                     works::map(works::TOWN, at)
+                                }
+                                None if age(city) == towns::MEDIEVAL => {
+                                    works::map(works::TOWN, |at| {
+                                        plan::medieval::ground(&plan, at, city.tier == 0)
+                                    })
                                 }
                                 None => works::yard(
                                     works::TOWN,

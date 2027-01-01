@@ -239,7 +239,7 @@ fn a_town_waiting_at_a_rewind_stays_solid_and_changes_without_dust() {
     };
     let mut board = land(&gpu, true);
     let town = |board: &mut Board, tier| {
-        let rows = serde_json::json!([0, [[TOWN, 7, tier, 3, "Sparta", 0, 0]]]);
+        let rows = serde_json::json!([0, [[TOWN, 7, tier, 4, "Sparta", 0, 0]]]);
         board.update_cities(&rows.to_string()).unwrap();
     };
     town(&mut board, 1);
@@ -272,9 +272,9 @@ fn dust_that_waits_for_its_pack_ends_with_what_it_was_for() {
     let Some(gpu) = gpu() else {
         return eprintln!("skipped: no graphics here");
     };
-    // The second and the third size of a Medieval town have a pack each.
+    // The second and the third size of a Renaissance town have a pack each.
     let town = |board: &mut Board, tier: usize| {
-        let rows = serde_json::json!([0, [[TOWN, 7, tier + 1, 3, "Sparta", 0, 0]]]);
+        let rows = serde_json::json!([0, [[TOWN, 7, tier + 1, 4, "Sparta", 0, 0]]]);
         board.update_cities(&rows.to_string()).unwrap();
     };
     // Both boards have one history, and one of them is told that nothing is new.
