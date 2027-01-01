@@ -135,6 +135,8 @@ for (const size of SIZES) test.describe(`the Empire view's Cities ${size.name}`,
         await expect(tile).toBeVisible();
         const card = (await tile.boundingBox())!;
         expect(card.x).toBeGreaterThan(0);
+        // The tapped tile stays in view over it.
+        expect(card.y).toBeGreaterThan(size.height / 2);
         expect(card.x + card.width).toBeLessThan(side.x);
         expect(card.y + card.height).toBeLessThan((await page.locator('.empire-switch').boundingBox())!.y);
         await shot(page, size, name);
@@ -145,6 +147,23 @@ for (const size of SIZES) test.describe(`the Empire view's Cities ${size.name}`,
       await page.getByRole('button', { name: 'All columns' }).click();
       await expect.poll(async () => (await panel.boundingBox())!.width).toBe(560);
       await tap('empire-touch-card-wide');
+      // A longer card, where a unit can go: the tapped tile, over the middle of the window, stays in view above it.
+      await page.keyboard.press('Escape');
+      await page.getByRole('button', { name: 'Fewer columns' }).click();
+      await expect.poll(async () => (await panel.boundingBox())!.width).toBe(352);
+      const at = await page.evaluate(() => {
+        const w = window as unknown as { legatum: { getState(): { seat: number; views: PlayerView[] }; setState(s: object): void }; legatumMap: { toScreen(h: { q: number; r: number }): { x: number; y: number } } };
+        const s = w.legatum.getState(), v = s.views[s.seat]!, taken = new Set([...v.units, ...v.cities].map((o) => `${o.pos.q},${o.pos.r}`)), map = document.querySelector('canvas.map-canvas')!.getBoundingClientRect();
+        const near = v.units.filter((u) => u.owner === v.me && u.military).flatMap((u) => [[1, 0], [0, 1], [-1, 1], [-1, 0], [0, -1], [1, -1]].map(([q, r]) => ({ q: u.pos.q + q!, r: u.pos.r + r! })).filter((h) => !taken.has(`${h.q},${h.r}`)).map((h) => { const p = w.legatumMap.toScreen(h); return { id: u.id, x: map.left + p.x, y: map.top + p.y }; }));
+        // The lowest of them that opens its card at the bottom.
+        const best = near.filter((n) => n.y - map.top <= map.height / 2).sort((a, b) => b.y - a.y)[0]!;
+        w.legatum.setState({ selection: { kind: 'unit', id: best.id } });
+        return best;
+      });
+      await page.touchscreen.tap(at.x, at.y);
+      await expect(tile).toContainText('Move to');
+      expect((await tile.boundingBox())!.y).toBeGreaterThan(at.y);
+      await shot(page, size, 'empire-touch-card-move');
     });
   });
 

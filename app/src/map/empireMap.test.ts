@@ -187,7 +187,7 @@ it('no country’s name lies over any of a rival’s land, whatever the land, th
       expect(owner, l.text).toBeDefined();
       seen++;
       for (const [who, area] of ground) if (who !== null && who !== owner) { crossing++; expect(area, `round ${round}: ${l.text} over the land of ${who}`).toBe(0); }
-      expect(ground.get(owner!) ?? 0).toBeGreaterThan(widthOf(l.text, l.px) * l.px * TALL * 0.25);
+      expect(ground.get(owner!) ?? 0).toBeGreaterThan(widthOf(l.text, l.px) * l.px * TALL * 0.4);
     }
   }
   expect([seen > 100, crossing]).toEqual([true, 0]);
@@ -199,7 +199,7 @@ it('a country too narrow for its name has it partly over open country, but never
   expect(lands.map((l) => l.text)).toEqual(['INCA']);
   const ground = under(open, lands[0]!);
   expect([...ground.keys()].sort()).toEqual([1, null]);
-  expect(ground.get(1)!).toBeGreaterThan(ground.get(null)! * 0.4);
+  expect(ground.get(1)!).toBeGreaterThan(ground.get(null)! * 0.9);
   shown(await inca(column, () => 0));
   expect(lands.map((l) => l.text)).not.toContain('INCA');
 });
@@ -219,4 +219,18 @@ it('a small city’s name makes way for its country’s, and a capital’s or yo
   expect(small.city).not.toBe(1);
   expect((await at(true, 1)).city).toBe(1);
   expect((await at(false, 0)).city).toBe(1);
+});
+
+it('a country with no room inside its land has its name where most of it is on its own land, in two lines if that is more, and none where that is less than half', async () => {
+  const swiss = async (on: (q: number, r: number) => boolean) => {
+    const view = await arenaView('Rome');
+    for (const [id, name] of [[1, 'AI 2'], [2, 'AI 3']] as const) Object.assign(view.players.find((p) => p.id === id)!, { faction: 'Switzerland', name, team: id });
+    view.tiles.forEach((t, i) => { const { q, r } = hexAt(i, view.width); t.owner = on(q, r) ? 1 : null; });
+    shown(view);
+    return [...new Set(written)];
+  };
+  // Three hexes across: 49 px, too few for the 56 of the first line at the smallest size.
+  expect(await swiss((q, r) => q > 8 && q < 12 && r > 6 && r < 14)).toEqual(['SWITZERLAND', 'AI 2']);
+  // One across holds less than half of it.
+  expect(await swiss((q, r) => q === 10 && r > 6 && r < 14)).toEqual([]);
 });

@@ -158,12 +158,12 @@ function planOf(view: PlayerView, far: number, turn: number, watching: boolean):
         return !by.some((t) => meets(t, b)) && !flags.some((f) => meets(f, b)) && on(at, its)
           && !beyond.some((c) => wides.some((wide, n) => over6(at.x, at.y + each * (n - (rows.length - 1) / 2), wide, each, c)));
       };
-      /** Whether about a third of it or more lies on its own land. */
-      const held = ({ x, y }: Point) => {
+      /** How much of it lies on its own land, from 0 to 1. */
+      const share = ({ x, y }: Point) => {
         const spots = [-0.4, 0, 0.4].flatMap((v) => [-0.5, -0.4, -0.3, -0.2, -0.1, 0, 0.1, 0.2, 0.3, 0.4, 0.5].map((u) => ({ x: x + u * w, y: y + v * high })));
-        return spots.filter((p) => on(p, own)).length * 3 >= spots.length;
+        return spots.filter((p) => on(p, own)).length / spots.length;
       };
-      return { box, clear, held };
+      return { box, clear, share };
     };
     const put = (px: number, rows: string[], at: Point, box: Label) => { empires.push({ lines: rows, owner, ...turned({ x: at.x / far, y: at.y / far }, -turn), px }); taken.push(box); };
     // As large as fits on its own land. The seat that tells two empires of one people apart may go under the name.
@@ -180,21 +180,22 @@ function planOf(view: PlayerView, far: number, turn: number, watching: boolean):
     // Whose land it is matters more than the name of a small city: it goes where it covers the fewest people's. Where units fill the land
     // it is left out: the card of a hex and the side panel name it too.
     const firm = taken.filter((t) => !t.gives);
-    let least: { people: number; px: number; rows: string[]; at: Point; box: Label; over: Label[] } | null = null;
-    // Anywhere on its land, and at the very last partly over open country or sea beside it, but never over a rival's land.
+    let least: { people: number; inside: number; px: number; rows: string[]; at: Point; box: Label; over: Label[] } | null = null;
+    // Anywhere on its land, and at the very last partly over open country or sea beside it: where most of it is on its own land, at least half, and never over a rival's.
     const finer = placesOn(all.map(onMap), [0, 0.25, 0.5, 0.75]);
     // What the largest name here could reach.
     const farX = widthOf(text, 11) / 2 + across, farY = 11 * (TALL + LINE) / 2 + down;
     const beside = lazy(() => round6(owners.flatMap((_, i) => open(i) ? [i] : []), open).filter((c) => finer.some((f) => Math.abs(f.x - c.x) < farX && Math.abs(f.y - c.y) < farY)));
-    for (const free of [false, true]) for (const rows of ways) {
-      if (least && (free || !least.people)) break;
-      const its = free ? open : own, beyond = free ? beside() : edge;
-      const room = finer.filter(fits(8, rows, firm, its, beyond).clear);
-      for (const px of [11, 10, 9, 8]) {
-        const { box, clear, held } = fits(px, rows, firm, its, beyond);
-        for (const at of room) {
-          const b = box(at), over = taken.filter((t) => t.gives && meets(t, b)), people = over.reduce((sum, t) => sum + t.gives!.population, 0);
-          if ((!least || people < least.people) && clear(at) && (!free || held(at))) least = { people, px, rows, at, box: b, over };
+    for (const free of [false, true]) {
+      if (least) break;
+      const its = free ? open : own, beyond = free ? beside() : edge, room = ways.map((rows) => finer.filter(fits(8, rows, firm, its, beyond).clear));
+      for (const px of [11, 10, 9, 8]) for (const [n, rows] of ways.entries()) {
+        const { box, clear, share } = fits(px, rows, firm, its, beyond);
+        for (const at of room[n]!) {
+          const b = box(at), over = taken.filter((t) => t.gives && meets(t, b)), people = over.reduce((sum, t) => sum + t.gives!.population, 0), inside = free ? share(at) : 1;
+          // The larger sizes come first, so an equal place at a smaller one does not take over.
+          const better = !least || inside > least.inside || inside === least.inside && people < least.people && (!free || px === least.px);
+          if (inside >= 0.5 && better && clear(at)) least = { people, inside, px, rows, at, box: b, over };
         }
       }
     }

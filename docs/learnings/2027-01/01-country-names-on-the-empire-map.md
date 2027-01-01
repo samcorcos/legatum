@@ -8,7 +8,10 @@ What gave the names room again, in `planOf` (`app/src/map/empireMap.ts`):
 - The real width of each capital of the typeface. The old average overestimated the width of both INDIA and MONGOLS.
 - A disc is tested as a circle. Its square took the corners too.
 - A small city's name makes way for its country's. Capitals and your own cities keep theirs.
-- At the very last a small name may lie partly over open country or sea, never over a rival's land.
+- At the very last a small name may lie partly over open country or sea, with at least half of it on its own land, and never over a
+  rival's. With only a third inside, one of two Switzerlands had its name beside the other's city. No name is better than that one.
+
+Some countries still have no name in a small window, most of all in God view.
 
 To keep it as fast as before, test the smallest size first: where that has no room, no larger one has. Measure the old and the new plan
 in turns in one process. Two runs one after the other differed by more than the change did, because other agents load the computer.
