@@ -156,10 +156,10 @@
   display: none !important;
 }
 
-/* When a city or unit panel shifts the desktop minimap right into the bottom-center band, lift the minimap
+/* When an open city or unit moves a lens legend right into the bottom-center band, lift the legend
    above the observer toolbar so neither control covers the other (notably at 1000×600). */
 @media (min-width: 981px) {
-  .game:has(.observer-bar:not(.clean)):has(.city-panel, .unit-panel) .minimap {
+  .game:has(.observer-bar:not(.clean)):has(.city-panel, .unit-panel) .minimap:has(.lens-legend) {
     bottom: calc(var(--lens-bottom, max(16px, env(safe-area-inset-bottom))) + var(--obs-bar-room));
   }
 }

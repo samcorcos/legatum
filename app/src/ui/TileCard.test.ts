@@ -169,6 +169,7 @@ it('a resource leads its tile with a big medallion, short benefit lines, then th
   const i = tileIndex({ q: 1, r: 1 }, v.width, v.height);
   (v.tiles[i] as { terrain: string }).terrain = 'Forest';
   (v.tiles[i] as { resource?: string }).resource = 'Iron';
+  v.tiles[i]!.ground = { size: 'Large', left: 84 };
   (v as unknown as { research: { known: string[] } }).research = { known: [] };
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   const host = document.createElement('div'); document.body.append(host);
@@ -179,6 +180,7 @@ it('a resource leads its tile with a big medallion, short benefit lines, then th
   expect(card.querySelector('.tilecard-lead img')?.getAttribute('width')).toBe('46');
   expect(card.querySelector('.tilecard-lead-name')!.textContent).toBe('Iron');
   expect(card.querySelector('.tilecard-lead-kind')!.textContent).toBe('Strategic resource');
+  expect(card.querySelector('[data-testid="tile-ground"]')!.textContent).toBe('Large deposit: 84 of 120 left');
   const benefits = [...card.querySelectorAll('.tilecard-benefits li')].map((li) => li.textContent);
   expect(benefits).toEqual(['+2 Production with a Mine', '+1 Iron a turn with a Mine', 'Used by your Classical and Medieval units, Forges and Universities']);
   expect(card.querySelector('[data-testid="tile-improvement"]')!.textContent).toBe('Unclaimed: bring it inside your borders');

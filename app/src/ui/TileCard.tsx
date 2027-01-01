@@ -13,7 +13,7 @@ import { possessiveName, upperFirst, verbFor } from '../plural';
 import { Icon, YIELD_KEYS, YIELD_LABEL, YieldIcon } from './bits';
 import { RelationBadge } from './ringMedallion';
 import { terrainYields } from '../settlement';
-import { RESOURCE_INFO, aWorks, bonusYieldName, empireHolds, improvedTerrainBonus, isStrategic, lackedResources, nileYields, resourceBenefitLines, tileYields, withThe } from '../resources';
+import { RESOURCE_INFO, aWorks, bonusYieldName, DEPOSIT_HOLDS, digRate, empireHolds, improvedTerrainBonus, isStrategic, lackedResources, nileYields, resourceBenefitLines, runningLow, tileYields, withThe } from '../resources';
 import { playerColor, playerInk } from '../theme';
 import { celticSack, cityOccupiedLine, cityProductionWarning, occupationLockWarning, occupationTileLine } from './forecastWarnings';
 import { growThenText, productionProgress, projectRate, yieldsText } from '../cityProgress';
@@ -169,6 +169,7 @@ export function TileCard({ view: shown, hex, anchor, routeWarning, blockedReason
           <div>
             <b className="tilecard-lead-name">{RESOURCE_INFO[resource].name}</b>
             <span className={`tilecard-lead-kind ${isStrategic(resource) ? 'strategic' : 'bonus'}`}>{isStrategic(resource) ? 'Strategic' : 'Bonus'} resource</span>
+            {t.ground && <span className={`tilecard-ground${runningLow(t.ground, digRate(view, resource, t.owner)) ? ' low' : ''}`} data-testid="tile-ground">{t.ground.size} deposit: {t.ground.left} of {DEPOSIT_HOLDS[t.ground.size]} left</span>}
             {city ? null : <span className="muted tilecard-lead-place">{placeName(view, hex)}</span>}
           </div>
         </div>
@@ -182,11 +183,12 @@ export function TileCard({ view: shown, hex, anchor, routeWarning, blockedReason
       {resource && !t.wonder && !t.landmark && (
         <div className={`resource-line ${isStrategic(resource) ? 'strategic' : 'bonus'}`}>
           <ul className="tilecard-benefits">
-            {resourceBenefitLines(resource, view.research.known, watching ? ownerFaction : faction, watching, isIndustryMode(view)).map((line) => <li key={line}><Amounts text={line} /></li>)}
+            {resourceBenefitLines(resource, view.research.known, watching ? ownerFaction : faction, watching, isIndustryMode(view), t.ground?.left).map((line) => <li key={line}><Amounts text={line} /></li>)}
           </ul>
           {resourceStatus && <div className={`tilecard-status ${(t.improvement?.pillaged || (isDormant(t, view.me, faction, view.research?.known) && !isStrategic(resource))) ? 'bad' : ''}`} data-testid="tile-improvement"><Amounts text={resourceStatus} /></div>}
         </div>
       )}
+      {t.emptied && !resource && <div className="tilecard-status" data-testid="tile-emptied">The {RESOURCE_INFO[t.emptied].name} here has run out.</div>}
       {terrainImprovementStatus && (
         <div className={`tilecard-status ${t.improvement?.pillaged ? 'bad' : ''}`} data-testid="tile-terrain-improvement"><Amounts text={terrainImprovementStatus} /></div>
       )}

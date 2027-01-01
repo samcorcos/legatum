@@ -334,7 +334,7 @@ test.describe('optional Rust map surface', () => {
       const picker = page.locator('dialog[data-testid="faction-stage"][open]');
       await picker.getByRole('option', { name: /Germany/ }).click();
       await picker.getByTestId('faction-confirm').click();
-      await setMapSeed(page, '424244');
+      await setMapSeed(page, '424259');
       // The lobby has no short game, so shorten the one it starts: 40 turns, with a head start that lets the player
       // finish a mission in time and win on VP.
       await page.evaluate(() => {
@@ -405,7 +405,7 @@ test.describe('optional Rust map surface', () => {
     test.info().annotations.push({ type: 'won', description: `turn ${played.at(-1)!.turn}, hash ${played.at(-1)!.hash}` });
     const replay = await match('2d', played);
     expect(replay).toEqual(played);
-    console.log('Germany 424244, matching 3D and 2D turn hashes:', played.map(t => [t.turn, t.hash]));
+    console.log('Germany 424259, matching 3D and 2D turn hashes:', played.map(t => [t.turn, t.hash]));
   });
 
   // Ordered for CI's two-job map-3d split (job 1 runs @long-match then shard 1/3; job 2 runs shards 2/3 and 3/3)

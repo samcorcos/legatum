@@ -101,6 +101,17 @@ pub(super) fn want(mission: &Mission) -> Option<(usize, Want)> {
     })
 }
 
+/// A payment mission stores its demand from the turn it starts until it finishes.
+pub(crate) fn missing_demand(player: &crate::state::Player) -> bool {
+    Slot::all().any(|slot| {
+        player
+            .missions
+            .get(&slot.key())
+            .is_some_and(|r| r.active && r.demand.is_none())
+            && want(slot.mission(player.faction)).is_some()
+    })
+}
+
 /// What `mission` would ask for if it began now, or why nobody can be asked. `None` for a mission
 /// that asks for no payment.
 pub(super) fn preview(reach: &Reach, mission: &Mission) -> Option<Result<Quote, String>> {

@@ -20,13 +20,21 @@ export const amountOf = (costs: readonly Cost[], kind: SupplyKind): number => co
 export const costText = (costs: readonly Cost[]): string | null =>
   costs.length ? costs.map((c) => `${c.amount} ${c.kind}`).join(' · ') : null;
 
+/** The turns until `amount` has come in, or null when that is further off than the outlook (core `stockpile::turns_to`). */
+export function turnsUntil(s: Pick<StockpileView, 'coming'>, amount: number): number | null {
+  if (amount <= 0) return 0;
+  const at = s.coming.findIndex((n) => n >= amount);
+  return at < 0 ? null : at + 1;
+}
+
 /** The core's refusal (`stockpile::shortage_text`), for a shortage that only this turn's orders cause. */
 export function shortageText(s: StockpileView, amount: number): string {
   const have = `Needs ${amount} ${s.kind}: you have ${s.set_aside || peaceReserve(s) ? `${Math.max(0, freeStock(s))} free` : s.held}. `;
-  const income = s.income.total;
-  if (income <= 0) return have + s.hint;
-  const turns = Math.ceil((amount - freeStock(s)) / income);
-  return `${have}+${income}\u00a0a\u00a0turn, ready in ${turns} ${turns === 1 ? 'turn' : 'turns'}.`;
+  const income = s.coming[0] ?? 0;
+  const turns = turnsUntil(s, amount - freeStock(s));
+  if (turns === null) return have + (income > 0 ? `You won't have enough within ${s.coming.length} turns.` : s.hint);
+  const ready = `eady in ${turns} ${turns === 1 ? 'turn' : 'turns'}.`;
+  return income > 0 ? `${have}+${income}\u00a0a\u00a0turn, r${ready}` : `${have}R${ready}`;
 }
 
 /** The first of `costs` the empire can't pay, in words, or null. */

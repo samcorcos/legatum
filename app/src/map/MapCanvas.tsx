@@ -1377,13 +1377,13 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     };
   }, []);
 
-  // Compass: keep clear of panels and the labels actually drawn in the current frame.
+  // Compass: keep clear of panels and of the labels and city banners drawn in the current frame.
   // Panel rects are updated when panels mount, resize, or toggle rather than polled on an interval.
   const placeCompass = () => {
     const el = compassRef.current;
     const bounds = navigation.current;
     if (!el || !bounds) return;
-    const { x, y, covered } = compassPlace(bounds, visibleCamera(), size.current.w, size.current.h, [...panels.current, ...labels.current]);
+    const { x, y, covered } = compassPlace(bounds, visibleCamera(), size.current.w, size.current.h, [...panels.current, ...labels.current, ...banners.current]);
     const rose = visibleCamera().table && !compassCovered(x, y, panels.current) ? { x: x - COMPASS_R, y: y - COMPASS_R, w: 2 * COMPASS_R, h: 2 * COMPASS_R } : undefined, was = compassFace.current;
     if (rose?.x !== was?.x || rose?.y !== was?.y) {
       compassFace.current = rose;

@@ -1,6 +1,6 @@
 import type { Hex, PlayerView, SettlementSite, SiteBlocker, UnitView } from '../types';
 import { INDIA_NETWORK_RADIUS, RULES, WORK_RADIUS, minCityGap, unitStatsFor } from '../data';
-import { RESOURCE_INFO, STRATEGIC_SITE_VALUE, isStrategic } from '../resources';
+import { RESOURCE_INFO, isStrategic } from '../resources';
 import { WONDER_INFO } from '../wonders';
 import { empireIfMet } from '../empires';
 import { bandRange } from './siteBands';
@@ -30,7 +30,7 @@ export function qualityParts(site: SettlementSite, faction?: string): QualityPar
   const formula = faction === 'Egypt' ? `Food ×4 + Gold ×2 (includes the Nile’s +${RULES.egyptNileFoodPercent - 100}% Food)` : faction === 'Inca' ? 'Food ×4 + Production ×3 (no Gold)' : 'Food ×4 + Production ×3 + Gold ×2';
   const parts: QualityPart[] = [{ id: 'land', label: `Land within ${WORK_RADIUS} tiles, outer ring at half: ${formula}`, points: y.food * 4 + y.production * 3 + y.gold * 2 }];
   const strategic = site.resources.filter((r) => isStrategic(r.resource));
-  if (strategic.length) parts.push({ id: 'strategic', label: `${strategic.map((r) => RESOURCE_INFO[r.resource].name).join(' and ')}: ${STRATEGIC_SITE_VALUE} each`, points: strategic.length * STRATEGIC_SITE_VALUE });
+  if (strategic.length) parts.push({ id: 'strategic', label: `${strategic.map((r) => RESOURCE_INFO[r.resource].name).join(' and ')}, more for bigger deposits`, points: strategic.reduce((sum, r) => sum + r.value, 0) });
   if (site.foreign_tiles) parts.push({ id: 'foreign', label: `${tiles(site.foreign_tiles)} of foreign land: −${FOREIGN_TILE_COST} each`, points: -site.foreign_tiles * FOREIGN_TILE_COST });
   for (const w of site.wonders) parts.push({ id: 'wonder', label: `${WONDER_INFO[w.wonder].name}, ${away(w.distance)}`, points: w.value });
   return parts;

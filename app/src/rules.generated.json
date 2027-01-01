@@ -12102,7 +12102,6 @@
     "machinesPerFactory": 1,
     "microchipsPerFab": 2,
     "munitionsPerWorks": 2,
-    "nuclearFissionMicrochips": 1,
     "recursiveAiMicrochips": 30,
     "requires": {
       "Arquebusier": "PikeAndShot",
@@ -12126,7 +12125,6 @@
         "Automobile": true,
         "CompositeArmour": false,
         "MilitaryEngineering": false,
-        "NuclearFission": true,
         "Penicillin": true,
         "PikeAndShot": true,
         "Rocketry": false,
@@ -12137,7 +12135,6 @@
         "Automobile": true,
         "CompositeArmour": false,
         "MilitaryEngineering": false,
-        "NuclearFission": true,
         "Penicillin": true,
         "PikeAndShot": true,
         "Rocketry": false,
@@ -12148,7 +12145,6 @@
         "Automobile": true,
         "CompositeArmour": false,
         "MilitaryEngineering": false,
-        "NuclearFission": true,
         "Penicillin": true,
         "PikeAndShot": true,
         "Rocketry": false,
@@ -12159,7 +12155,6 @@
         "Automobile": true,
         "CompositeArmour": false,
         "MilitaryEngineering": false,
-        "NuclearFission": true,
         "Penicillin": true,
         "PikeAndShot": true,
         "Rocketry": false,
@@ -12172,7 +12167,6 @@
         "CompositeArmour": false,
         "FusionPower": false,
         "MilitaryEngineering": false,
-        "NuclearFission": true,
         "Penicillin": true,
         "PikeAndShot": true,
         "Rocketry": false,
@@ -12183,7 +12177,6 @@
         "Automobile": true,
         "CompositeArmour": false,
         "MilitaryEngineering": false,
-        "NuclearFission": true,
         "Penicillin": true,
         "PikeAndShot": true,
         "Rocketry": false,
@@ -12194,7 +12187,6 @@
         "Automobile": true,
         "CompositeArmour": false,
         "MilitaryEngineering": false,
-        "NuclearFission": true,
         "Penicillin": true,
         "PikeAndShot": true,
         "Rocketry": false,
@@ -12205,7 +12197,6 @@
         "Automobile": true,
         "CompositeArmour": false,
         "MilitaryEngineering": false,
-        "NuclearFission": true,
         "Penicillin": true,
         "PikeAndShot": true,
         "Rocketry": false,
@@ -12216,7 +12207,6 @@
         "Automobile": true,
         "CompositeArmour": false,
         "MilitaryEngineering": false,
-        "NuclearFission": true,
         "Penicillin": true,
         "PikeAndShot": true,
         "Rocketry": false,
@@ -12227,7 +12217,6 @@
         "Automobile": true,
         "CompositeArmour": false,
         "MilitaryEngineering": false,
-        "NuclearFission": true,
         "Penicillin": true,
         "PikeAndShot": true,
         "Rocketry": false,
@@ -12238,7 +12227,6 @@
         "Automobile": true,
         "CompositeArmour": false,
         "MilitaryEngineering": false,
-        "NuclearFission": true,
         "Penicillin": true,
         "PikeAndShot": true,
         "Rocketry": false,
@@ -12249,7 +12237,6 @@
         "Automobile": true,
         "CompositeArmour": false,
         "MilitaryEngineering": false,
-        "NuclearFission": true,
         "Penicillin": true,
         "PikeAndShot": true,
         "Rocketry": false,
@@ -12260,7 +12247,6 @@
         "Automobile": true,
         "CompositeArmour": false,
         "MilitaryEngineering": false,
-        "NuclearFission": true,
         "Penicillin": true,
         "PikeAndShot": true,
         "Rocketry": false,
@@ -12295,9 +12281,6 @@
           "Tanks can upgrade to Main Battle Tanks"
         ],
         "MilitaryEngineering": [],
-        "NuclearFission": [
-          "+1 Microchips a turn from each Chip Fab"
-        ],
         "Penicillin": [
           "Resting land units heal 10 more in your territory",
           "Resting land units heal 5 more outside your territory"
@@ -12348,9 +12331,6 @@
           "Tanks can upgrade to Main Battle Tanks"
         ],
         "MilitaryEngineering": [],
-        "NuclearFission": [
-          "+1 Microchips a turn from each Chip Fab"
-        ],
         "Penicillin": [
           "Resting land units heal 10 more in your territory",
           "Resting land units heal 5 more outside your territory"
@@ -12407,9 +12387,6 @@
           "Tanks can upgrade to Main Battle Tanks"
         ],
         "MilitaryEngineering": [],
-        "NuclearFission": [
-          "+1 Microchips a turn from each Chip Fab"
-        ],
         "Penicillin": [
           "Resting land units heal 10 more in your territory",
           "Resting land units heal 5 more outside your territory"
@@ -12466,9 +12443,6 @@
           "Tanks can upgrade to Main Battle Tanks"
         ],
         "MilitaryEngineering": [],
-        "NuclearFission": [
-          "+1 Microchips a turn from each Chip Fab"
-        ],
         "Penicillin": [
           "Resting land units heal 10 more in your territory",
           "Resting land units heal 5 more outside your territory"
@@ -12523,9 +12497,6 @@
           "Tanks can upgrade to Main Battle Tanks"
         ],
         "MilitaryEngineering": [],
-        "NuclearFission": [
-          "+1 Microchips a turn from each Chip Fab"
-        ],
         "Penicillin": [
           "Resting land units heal 10 more in your territory",
           "Resting land units heal 5 more outside your territory"
@@ -12581,9 +12552,6 @@
           "Tanks can upgrade to Main Battle Tanks"
         ],
         "MilitaryEngineering": [],
-        "NuclearFission": [
-          "+1 Microchips a turn from each Chip Fab"
-        ],
         "Penicillin": [
           "Resting land units heal 10 more in your territory",
           "Resting land units heal 5 more outside your territory"
@@ -12632,9 +12600,6 @@
         "MechanisedWarfare": [
           "Infantry can upgrade to Mechanised Infantry: 3 moves",
           "Tanks can upgrade to Main Battle Tanks"
-        ],
-        "NuclearFission": [
-          "+1 Microchips a turn from each Chip Fab"
         ],
         "Penicillin": [
           "Resting land units heal 10 more in your territory",
@@ -12692,9 +12657,6 @@
           "Tanks can upgrade to Main Battle Tanks"
         ],
         "MilitaryEngineering": [],
-        "NuclearFission": [
-          "+1 Microchips a turn from each Chip Fab"
-        ],
         "Penicillin": [
           "Resting land units heal 10 more in your territory",
           "Resting land units heal 5 more outside your territory"
@@ -12751,9 +12713,6 @@
           "Tanks can upgrade to Main Battle Tanks"
         ],
         "MilitaryEngineering": [],
-        "NuclearFission": [
-          "+1 Microchips a turn from each Chip Fab"
-        ],
         "Penicillin": [
           "Resting land units heal 10 more in your territory",
           "Resting land units heal 5 more outside your territory"
@@ -12810,9 +12769,6 @@
           "Tanks can upgrade to Main Battle Tanks"
         ],
         "MilitaryEngineering": [],
-        "NuclearFission": [
-          "+1 Microchips a turn from each Chip Fab"
-        ],
         "Penicillin": [
           "Resting land units heal 10 more in your territory",
           "Resting land units heal 5 more outside your territory"
@@ -12869,9 +12825,6 @@
           "Tanks can upgrade to Main Battle Tanks"
         ],
         "MilitaryEngineering": [],
-        "NuclearFission": [
-          "+1 Microchips a turn from each Chip Fab"
-        ],
         "Penicillin": [
           "Resting land units heal 10 more in your territory",
           "Resting land units heal 5 more outside your territory"
@@ -12928,9 +12881,6 @@
           "Tanks can upgrade to Main Battle Tanks"
         ],
         "MilitaryEngineering": [],
-        "NuclearFission": [
-          "+1 Microchips a turn from each Chip Fab"
-        ],
         "Penicillin": [
           "Resting land units heal 10 more in your territory",
           "Resting land units heal 5 more outside your territory"
@@ -12987,9 +12937,6 @@
           "Tanks can upgrade to Main Battle Tanks"
         ],
         "MilitaryEngineering": [],
-        "NuclearFission": [
-          "+1 Microchips a turn from each Chip Fab"
-        ],
         "Penicillin": [
           "Resting land units heal 10 more in your territory",
           "Resting land units heal 5 more outside your territory"
@@ -24336,6 +24283,25 @@
       "University": "Iron"
     },
     "cost": 10,
+    "depositSiteValue": 12,
+    "deposits": [
+      {
+        "holds": 30,
+        "size": "Small"
+      },
+      {
+        "holds": 60,
+        "size": "Medium"
+      },
+      {
+        "holds": 120,
+        "size": "Large"
+      },
+      {
+        "holds": 250,
+        "size": "Vast"
+      }
+    ],
     "eraResources": [
       null,
       "Iron",
@@ -24347,6 +24313,7 @@
       "Oil",
       "Silicon"
     ],
+    "lowDepositTurns": 10,
     "marketMost": 50,
     "perMine": 1,
     "strategic": [
@@ -24356,7 +24323,6 @@
       "Oil",
       "Silicon"
     ],
-    "strategicSiteValue": 12,
     "unitNeeds": {
       "Arquebusier": "Niter",
       "Artillery": "Oil",
@@ -24437,7 +24403,6 @@
       "Metallurgy": true,
       "MilitaryEngineering": true,
       "MilitaryScience": true,
-      "NuclearFission": false,
       "Penicillin": false,
       "Philosophy": true,
       "PikeAndShot": false,
@@ -24496,7 +24461,6 @@
       "Metallurgy": true,
       "MilitaryEngineering": true,
       "MilitaryScience": true,
-      "NuclearFission": false,
       "Penicillin": false,
       "Philosophy": true,
       "PikeAndShot": false,
@@ -24555,7 +24519,6 @@
       "Metallurgy": true,
       "MilitaryEngineering": true,
       "MilitaryScience": true,
-      "NuclearFission": false,
       "Penicillin": false,
       "Philosophy": true,
       "PikeAndShot": false,
@@ -24614,7 +24577,6 @@
       "Metallurgy": true,
       "MilitaryEngineering": true,
       "MilitaryScience": true,
-      "NuclearFission": false,
       "Penicillin": false,
       "Philosophy": true,
       "PikeAndShot": false,
@@ -24673,7 +24635,6 @@
       "Metallurgy": true,
       "MilitaryEngineering": true,
       "MilitaryScience": true,
-      "NuclearFission": false,
       "Penicillin": false,
       "Philosophy": true,
       "PikeAndShot": false,
@@ -24732,7 +24693,6 @@
       "Metallurgy": true,
       "MilitaryEngineering": true,
       "MilitaryScience": true,
-      "NuclearFission": false,
       "Penicillin": false,
       "Philosophy": true,
       "PikeAndShot": false,
@@ -24791,7 +24751,6 @@
       "Metallurgy": true,
       "MilitaryEngineering": true,
       "MilitaryScience": true,
-      "NuclearFission": false,
       "Penicillin": false,
       "Philosophy": true,
       "PikeAndShot": false,
@@ -24850,7 +24809,6 @@
       "Metallurgy": true,
       "MilitaryEngineering": true,
       "MilitaryScience": true,
-      "NuclearFission": false,
       "Penicillin": false,
       "Philosophy": true,
       "PikeAndShot": false,
@@ -24909,7 +24867,6 @@
       "Metallurgy": true,
       "MilitaryEngineering": true,
       "MilitaryScience": true,
-      "NuclearFission": false,
       "Penicillin": false,
       "Philosophy": true,
       "PikeAndShot": false,
@@ -24968,7 +24925,6 @@
       "Metallurgy": true,
       "MilitaryEngineering": true,
       "MilitaryScience": true,
-      "NuclearFission": false,
       "Penicillin": false,
       "Philosophy": true,
       "PikeAndShot": false,
@@ -25027,7 +24983,6 @@
       "Metallurgy": true,
       "MilitaryEngineering": true,
       "MilitaryScience": true,
-      "NuclearFission": false,
       "Penicillin": false,
       "Philosophy": true,
       "PikeAndShot": false,
@@ -25086,7 +25041,6 @@
       "Metallurgy": true,
       "MilitaryEngineering": true,
       "MilitaryScience": true,
-      "NuclearFission": false,
       "Penicillin": false,
       "Philosophy": true,
       "PikeAndShot": false,
@@ -25145,7 +25099,6 @@
       "Metallurgy": true,
       "MilitaryEngineering": true,
       "MilitaryScience": true,
-      "NuclearFission": false,
       "Penicillin": false,
       "Philosophy": true,
       "PikeAndShot": false,
@@ -25290,7 +25243,6 @@
         "Cuirassiers can upgrade to Cavalry",
         "Land units cost 10% less Production"
       ],
-      "NuclearFission": [],
       "Penicillin": [],
       "Philosophy": [
         "+1 Science in every city"
@@ -25461,7 +25413,6 @@
       "MilitaryScience": [
         "Land units cost 10% less Production"
       ],
-      "NuclearFission": [],
       "Penicillin": [],
       "Philosophy": [
         "+1 Science in every city"
@@ -25638,7 +25589,6 @@
         "Cuirassiers can upgrade to Cavalry",
         "Land units cost 10% less Production"
       ],
-      "NuclearFission": [],
       "Penicillin": [],
       "Philosophy": [
         "+1 Science in every city"
@@ -25815,7 +25765,6 @@
         "Cuirassiers can upgrade to Cavalry",
         "Land units cost 10% less Production"
       ],
-      "NuclearFission": [],
       "Penicillin": [],
       "Philosophy": [
         "+1 Science in every city"
@@ -25985,7 +25934,6 @@
         "Cuirassiers can upgrade to Cavalry",
         "Land units cost 10% less Production"
       ],
-      "NuclearFission": [],
       "Penicillin": [],
       "Philosophy": [
         "+1 Science in every city"
@@ -26159,7 +26107,6 @@
         "Cuirassiers can upgrade to Cavalry",
         "Land units cost 10% less Production"
       ],
-      "NuclearFission": [],
       "Penicillin": [],
       "Philosophy": [
         "+1 Science in every city"
@@ -26331,7 +26278,6 @@
         "Cuirassiers can upgrade to Cavalry",
         "Land units cost 10% less Production"
       ],
-      "NuclearFission": [],
       "Penicillin": [],
       "Philosophy": [
         "+1 Science in every city"
@@ -26507,7 +26453,6 @@
         "Cuirassiers can upgrade to Cavalry",
         "Land units cost 10% less Production"
       ],
-      "NuclearFission": [],
       "Penicillin": [],
       "Philosophy": [
         "+1 Science in every city"
@@ -26684,7 +26629,6 @@
         "Cuirassiers can upgrade to Cavalry",
         "Land units cost 10% less Production"
       ],
-      "NuclearFission": [],
       "Penicillin": [],
       "Philosophy": [
         "+1 Science in every city"
@@ -26861,7 +26805,6 @@
         "Cuirassiers can upgrade to Cavalry",
         "Land units cost 10% less Production"
       ],
-      "NuclearFission": [],
       "Penicillin": [],
       "Philosophy": [
         "+1 Science in every city"
@@ -27038,7 +26981,6 @@
         "Cuirassiers can upgrade to Cavalry",
         "Land units cost 10% less Production"
       ],
-      "NuclearFission": [],
       "Penicillin": [],
       "Philosophy": [
         "+1 Science in every city"
@@ -27215,7 +27157,6 @@
         "Cuirassiers can upgrade to Cavalry",
         "Land units cost 10% less Production"
       ],
-      "NuclearFission": [],
       "Penicillin": [],
       "Philosophy": [
         "+1 Science in every city"
@@ -27392,7 +27333,6 @@
         "Cuirassiers can upgrade to Cavalry",
         "Land units cost 10% less Production"
       ],
-      "NuclearFission": [],
       "Penicillin": [],
       "Philosophy": [
         "+1 Science in every city"
@@ -27501,7 +27441,6 @@
     "JetEngines",
     "GreenRevolution",
     "Semiconductors",
-    "NuclearFission",
     "AutonomousSystems",
     "Robotics",
     "FusionPower",
@@ -27847,14 +27786,6 @@
         "Industrialization"
       ]
     },
-    "NuclearFission": {
-      "cost": 900,
-      "era": 7,
-      "name": "Nuclear Fission",
-      "prerequisites": [
-        "Electronics"
-      ]
-    },
     "Penicillin": {
       "cost": 700,
       "era": 6,
@@ -28019,8 +27950,7 @@
     "ScientificMethod",
     "Automobile",
     "Penicillin",
-    "Semiconductors",
-    "NuclearFission"
+    "Semiconductors"
   ],
   "terrainYields": {
     "Coast": {

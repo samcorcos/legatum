@@ -22,7 +22,6 @@ export const unitIndustryCosts = (unit: UnitKind): readonly Cost[] => UNIT_COSTS
 export const buildingIndustryCosts = (building: BuildingKind): readonly Cost[] => BUILDING_COSTS[building] ?? [];
 export const MICROCHIPS_PER_FAB = rules.industry.microchipsPerFab;
 export const MUNITIONS_PER_WORKS = rules.industry.munitionsPerWorks;
-export const MICROCHIPS_WITH_FISSION = MICROCHIPS_PER_FAB + rules.industry.nuclearFissionMicrochips;
 export const STEEL_PER_FORGE = rules.industry.steelPerForge;
 export const MACHINES_PER_FACTORY = rules.industry.machinesPerFactory;
 
@@ -56,13 +55,13 @@ export const isEgyptStrippedBuilding = (faction: Faction | undefined, item: Prod
   industry && faction === 'Egypt' && item.kind === 'Building' && isCorridorBuilding(item.building);
 
 /** What a building makes, as its card says it, parsed by `<Amounts>` so each material shows its picture. It runs for nothing once built. */
-export function industryBuildingRecipe(building: BuildingKind, faction?: Faction, nuclearFission = false): string | null {
+export function industryBuildingRecipe(building: BuildingKind, faction?: Faction): string | null {
   const forgeName = faction === 'Germany' ? 'Ruhr Foundry' : 'Forge';
   switch (building) {
     case 'Forge':
       return `Makes ${STEEL_PER_FORGE} Steel each turn`;
     case 'ChipFab':
-      return `Makes ${nuclearFission ? MICROCHIPS_WITH_FISSION : MICROCHIPS_PER_FAB} Microchips each turn`;
+      return `Makes ${MICROCHIPS_PER_FAB} Microchips each turn`;
     case 'MunitionsWorks':
       return `Makes ${MUNITIONS_PER_WORKS} Munitions each turn`;
     case 'Factory':

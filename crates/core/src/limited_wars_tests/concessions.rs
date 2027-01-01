@@ -451,7 +451,7 @@ fn an_imposed_payment_outranks_the_open_offer() {
 /// The deposits run dry.
 fn exhaust(s: &mut GameState) {
     for t in &mut s.map.tiles {
-        t.resource = None;
+        (t.resource, t.dug, t.low_warned) = (None, 0, None);
     }
 }
 
@@ -1506,6 +1506,102 @@ fn a_friends_army_on_a_deposit_keeps_nothing_back() {
         !signed(&w.s),
         "A's army stops the deposit, so the stock must pay C"
     );
+}
+
+/// The outlook of both sides matches what then happens: payments end, and so do deposits.
+#[test]
+fn the_outlook_ends_payments_when_the_agreement_does() {
+    let mut w = beaten();
+    mines(&mut w.s, w.b[0], 2);
+    for tile in &mut w.s.map.tiles {
+        if let Some(ground) = crate::resources::ground(tile) {
+            tile.dug = ground.left - 6;
+        }
+    }
+    let owed = Record {
+        proposal: crate::diplomacy::ProposalId(900),
+        war: None,
+        signed_turn: 0,
+        terms: Concession {
+            recipient: C,
+            ..pays(0, iron(1)).unwrap()
+        },
+        returned: vec![w.b[1]],
+        imposed: false,
+        gold_paid: 0,
+        gold_each: Vec::new(),
+        paid: vec![1; TURNS as usize - 2],
+        ended: None,
+    };
+    w.s.diplomacy.as_mut().unwrap().concessions.push(owed);
+    let coming = |p| {
+        let rows = crate::stockpile::views(&w.s, p);
+        let row = rows.into_iter().find(|row| row.kind == IRON);
+        row.unwrap().coming
+    };
+    let (payer, recipient) = (coming(B), coming(C));
+    assert_eq!((payer[0], payer[59]), (1, 10), "twelve dug, two paid");
+    assert_eq!((recipient[0], recipient[59]), (1, 2));
+    let start = [held(w.s.player(B), IRON), held(w.s.player(C), IRON)];
+    let mut s = w.s.clone();
+    for t in 0..10 {
+        s = turn(&s, &[]).0;
+        let now = [held(s.player(B), IRON), held(s.player(C), IRON)];
+        let expected = [start[0] + payer[t], start[1] + recipient[t]];
+        assert_eq!(now, expected, "after {} turns", t + 1);
+    }
+}
+
+/// What a payer can spend after each turn matches its outlook: a payment takes no more than there is,
+/// and what is set aside for it counts once.
+#[test]
+fn the_outlook_of_a_payer_matches_what_it_can_spend() {
+    // The Iron held, what the mine has left, the Iron owed a turn and the turns still to pay.
+    for (stock, ground, rate, left, ready) in [
+        (2, 3, 2, 20, None),
+        (9, 3, 2, 1, Some(3)),
+        (9, 5, 2, 1, Some(3)),
+        (12, 40, 2, 3, Some(0)),
+        (0, 4, 1, 2, None),
+    ] {
+        let mut w = beaten();
+        mines(&mut w.s, w.b[0], 1);
+        for tile in &mut w.s.map.tiles {
+            if let Some(there) = crate::resources::ground(tile) {
+                tile.dug = there.left - ground;
+            }
+        }
+        w.s.player_mut(B).stock = [(IRON, stock)].into_iter().collect();
+        let owed = Record {
+            proposal: crate::diplomacy::ProposalId(900),
+            war: None,
+            signed_turn: 0,
+            terms: Concession {
+                recipient: C,
+                ..pays(0, iron(rate)).unwrap()
+            },
+            returned: vec![w.b[1]],
+            imposed: false,
+            gold_paid: 0,
+            gold_each: Vec::new(),
+            paid: vec![rate; TURNS as usize - left],
+            ended: None,
+        };
+        w.s.diplomacy.as_mut().unwrap().concessions.push(owed);
+        let free = |s: &GameState| crate::stockpile::free(s, B, IRON, None);
+        let rows = crate::stockpile::views(&w.s, B);
+        let coming = &rows.iter().find(|row| row.kind == IRON).unwrap().coming;
+        let case = format!("{stock} held, {ground} left, {rate} a turn for {left} turns");
+        if ready.is_some() {
+            let turns = crate::stockpile::turns_to(coming, 10 - free(&w.s));
+            assert_eq!(turns, ready, "{case}");
+        }
+        let mut s = w.s.clone();
+        for (t, coming) in coming.iter().enumerate().take(8) {
+            s = turn(&s, &[]).0;
+            assert_eq!(free(&s), free(&w.s) + coming, "{case}: turn {}", t + 1);
+        }
+    }
 }
 
 /// The same Iron can't be bought with, sold and paid on one turn.

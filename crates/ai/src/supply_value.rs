@@ -155,24 +155,17 @@ pub(crate) fn plant_value(view: &PlayerView, orders: &[legatum_core::Order]) -> 
 /// Build score of a Haber–Bosch Plant per Production per turn its Niter is worth.
 const PLANT_VALUE_PER_PRODUCTION: i32 = 30;
 
-/// What comes in each turn before the works take their share.
-fn gross_income(view: &PlayerView, kind: SupplyKind) -> i32 {
-    view.stockpiles
-        .iter()
-        .find(|s| s.kind == kind)
-        .map_or(0, |s| {
-            s.income
-                .parts
-                .iter()
-                .map(|(_, n)| n)
-                .filter(|n| **n > 0)
-                .sum()
-        })
-}
-
 /// What the empire can spend of `kind` over the next `turns`.
 fn supply_over(view: &PlayerView, stock: &Stock, kind: SupplyKind, turns: i32) -> i32 {
-    (stock.free(kind) + gross_income(view, kind) * turns).max(0)
+    let row = view.stockpiles.iter().find(|s| s.kind == kind);
+    let comes = row.map_or(0, |s| s.coming[turns as usize - 1]);
+    (stock.free(kind) + comes).max(0)
+}
+
+/// The strategic resource on a tile, unless too little is left to count as income.
+fn lasting_deposit(t: &legatum_core::view::TileView) -> Option<Resource> {
+    let (r, ground) = t.deposit()?;
+    (2 * ground.left >= HORIZON).then_some(r)
 }
 
 fn waiting(view: &PlayerView, kind: SupplyKind) -> Option<Waiting> {
@@ -803,7 +796,7 @@ pub(crate) fn city_deposits(view: &PlayerView, city: &CityView) -> Vec<(Resource
                     .all(|o| o.distance(*h) > city.pos.distance(*h))
         })
         .filter_map(|(_, t)| {
-            let r = t.resource.filter(|r| resources::is_strategic(*r))?;
+            let r = lasting_deposit(t)?;
             let base = resources::deposit_supply(
                 view.faction_of(city.owner),
                 view.rule_experiments.faction_rules_off,
@@ -870,7 +863,9 @@ pub(crate) fn capture_value_cached(
             .pos
             .within_iter(data::CITY_WORK_RADIUS + 1)
             .filter_map(|h| view.tile(h).map(|t| (h, t)))
-            .filter(|(_, t)| t.owner == Some(city.owner) && t.resource == Some(Resource::Iron))
+            .filter(|(_, t)| {
+                t.owner == Some(city.owner) && lasting_deposit(t) == Some(Resource::Iron)
+            })
             .count() as i32;
         mined_iron * legatum_core::industry::STEAM_POWER_IRON_MINE_BONUS * own_factor
     } else {
@@ -904,11 +899,7 @@ pub(crate) fn site_gain_cached(view: &PlayerView, cache: &SupplyDemandCache, pos
         true,
     );
     for h in pos.within_iter(data::CITY_WORK_RADIUS) {
-        if let Some(r) = view
-            .tile(h)
-            .and_then(|t| t.resource)
-            .filter(|r| resources::is_strategic(*r))
-        {
+        if let Some(r) = view.tile(h).and_then(lasting_deposit) {
             *income.entry(r).or_default() += per_deposit;
         }
     }
@@ -964,6 +955,46 @@ mod tests {
         v.tiles[i].owner = Some(ME);
         v.tiles[i].resource = Some(Resource::Iron);
         assert!(site_gain(&v, site) > 0);
+    }
+
+    #[test]
+    fn a_deposit_that_is_nearly_empty_is_counted_for_what_it_still_pays() {
+        // Steam Power, 3 Iron left: 2 this turn and 1 the next. Germany is paid double.
+        for (faction, pays) in [(1, 3), (2, 6)] {
+            let mut row = stockpile(SupplyKind::Iron, 1, 2 * faction);
+            row.deposits = vec![resources::DepositView {
+                hex: Hex::new(0, 0),
+                city: None,
+                mined: true,
+                pillaged: false,
+                blocked: false,
+                unguarded_outpost: false,
+                supply: 2 * faction,
+                to_come: pays,
+                ground: resources::Ground {
+                    size: Default::default(),
+                    left: 3,
+                },
+                turns_left: Some(2),
+            }];
+            let first = 2 * faction;
+            row.coming = (0..row.coming.len())
+                .map(|t| if t == 0 { first } else { pays })
+                .collect();
+            let mut v = ready_view(1);
+            v.stockpiles = vec![row].into();
+            let stock = Stock::of(&v);
+            assert_eq!(supply_over(&v, &stock, SupplyKind::Iron, 30), 1 + pays);
+            assert_eq!(stock.free_soon(SupplyKind::Iron), 1 + pays);
+            let iron = |amount| {
+                [Cost {
+                    kind: SupplyKind::Iron,
+                    amount,
+                }]
+            };
+            assert_eq!(stock.turns_until(&iron(1 + pays)), Some(2));
+            assert_eq!(stock.turns_until(&iron(2 + pays)), None);
+        }
     }
 
     #[test]
