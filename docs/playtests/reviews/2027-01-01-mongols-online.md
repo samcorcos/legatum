@@ -1,35 +1,35 @@
 # Mongols against Normal, online game of 1 January 2027: 6 VP to 3 when he stopped at T151
 
-**Verdict.** He led on every measure from T131 and called the game finished at 6 of 10 VP. His words: "barely an inconvenience". Three things made it easy:
+**Verdict.** He led every AI empire on cities, population, Production, Science, technologies, army strength and VP from T131, and called the game finished at 6 of 10 VP. His words: "barely an inconvenience". Three things made it easy:
 
 - he kept founding cities while he fought, and the AI empires stopped;
 - Egypt stood still for 20 turns because one Horseman stood outside its capital;
-- two coalitions went to War with him and never threatened two of his cities at once.
+- two coalitions went to War with him and never kept two of his cities under pressure at once.
 
 Six seats on a 48×32 map: the Mongols (him), Switzerland (a second human on another team, at Peace with him all game), and Athens, Egypt, Sparta and India on Normal. Rules 246, engine `999beb8c4c`. The replay matches on all 151 turns. The game was played before [#5005](https://github.com/samcorcos/legatum/pull/5005) moved the Keshig to Chivalry, so its opening can't be repeated on today's rules.
 
 ## Timeline
 
 - **T17 to T36:** a Horseman two hexes from Memphis keeps Egypt's Settlers at home. Egypt builds a second one, declares War to steal one of his (T36) and loses three Settlers in four turns.
-- **T38:** his first Keshig. He fires 172 Keshig shots in the game.
+- **T37:** he buys his first Keshig, ready to move on T38. He fires 172 Keshig shots in the game.
 - **T75 to T83:** he takes Memphis and Thebes, then gives both back by mistake in an imposed Peace, for 61 Gold.
 - **T99 to T100:** he takes Memphis again. Egypt is out.
 - **T102:** Athens and India declare War as a coalition; Sparta is already fighting him. India holds Memphis from T108 to T119.
-- **T116 to T126:** he turns Keshigs into Cavalry. One Cavalry retakes Memphis on T119, reaches Bukhara on T123 and kills six Athenian units in six turns.
+- **T116 to T130:** he turns six Keshigs into Cavalry. One Cavalry retakes Memphis on T119, reaches Bukhara on T123 and kills six Athenian units in six turns.
 - **T138 to T148:** he takes and razes Therapne and Ajmer. A second coalition (T143) does no better.
 
 | T100 | Mongols | Athens | India | Sparta |
 |---|---:|---:|---:|---:|
 | Production | 202 | 133 | 116 | 54 |
 
-From T102 the three rivals lost 45 military units and he lost four.
+From T102 the three rivals lost 45 combat units (two of them to barbarians) and he lost four.
 
 ## What he did better
 
 - **Growth during War.** From the same opening position the current Normal AI has 4 cities and 30 population at T150. He had 14 and 124, with the same eight combat units.
-- **Production into more Production.** He passed India for good on T39, 61 turns before India fell behind in army and cities. That came before the big wars.
+- **Production into more Production.** He passed India for good on T39. India fell behind for good in cities on T90, in Power on T100 and in army strength on T110. That came before the big wars.
 - **One army for two fronts.** Roads joined seven cities from his first Roadworks. The Mongols can't build Walls, and most of his cities had no garrison. In 27 tests of a direct attack on an empty city, none took one at once.
-- **Saving for one purpose.** He banked up to 1,460 Gold and upgraded units in groups. Steel cost him more (1,634 Gold) than the upgrades (1,500).
+- **Saving for one purpose.** He banked up to 1,460 Gold to turn Keshigs straight into Cavalry and to buy reinforcements and Steel. Steel cost him more (1,634 Gold) than the upgrades (1,500).
 
 ## What the AI got wrong
 
@@ -54,15 +54,16 @@ None of these differences is significant. Gathering first took Bukhara in all 30
 ## What the Mongols' drawbacks cost him
 
 - **No Walls:** India held Memphis for 11 turn ends, which cost him 1 VP in that time. No other city of his fell.
-- **Open land for everyone (Yam Relay Station):** nothing. Spartan units walked in at Peace and did no harm. He had forgotten the rule, and has since had it removed.
+- **Open land for everyone (Yam Relay Station):** nothing. Spartan units walked in at Peace and did no harm. He had forgotten the rule, and asked to have it removed.
 
 ## Tested changes
 
 | Change | Result |
 |---|---|
 | The Mongol AI keeps settling past six cities, with shared guards | 14.2% to 16.3% wins, could be chance; removed |
-| Fewer repeated cheap defenders, two versions | +0.75 and −0.07 points, both could be chance; removed |
-| The early Keshig, on and off | +0.6 points for the AI, could be chance |
+| Fewer repeated cheap defenders, two versions | +0.75 and −0.07 percentage points in win rate, both could be chance, and one missed a Horseman at Peace; removed |
+| A Settler and guard cross danger for one turn | None of the 33 recorded waits changed; removed |
+| The early Keshig, on and off (rules as played) | +0.6 percentage points in the Mongol AI's win rate (18.3% to 18.9%), could be chance |
 
 ## Next
 

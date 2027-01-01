@@ -1,6 +1,6 @@
 # Normal AI, 1 January 2027
 
-Rejected the one-turn escorted exit in [#5027](https://github.com/samcorcos/legatum/issues/5027). The [recorded opening failed the test set in advance](https://github.com/samcorcos/legatum/issues/5027#issuecomment-8277469469). Removed the trial and its tests. No AI change remains.
+Rejected the one-turn escorted exit in [#5027](https://github.com/samcorcos/legatum/issues/5027). The trial missed the [target set before the test](https://github.com/samcorcos/legatum/issues/5027#issuecomment-8277469469) on the recorded opening. Removed the trial and its tests. No AI change remains.
 
 On `7ca7533755494c415e2039cee081a5cc1cba5fa4`, a synthetic Settler stayed home beside a spare Spearman and the city ordered another Settler. The candidate sent the pair to the same stop, kept the capital guard and ordered a Spearman when the spare was missing. It waited against two riders and on open ground where one rider could reach every stop. All three test functions passed.
 
