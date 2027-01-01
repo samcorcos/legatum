@@ -49,7 +49,7 @@ export const COLUMNS: { key: CitySortKey; label: string; yield?: 'food' | 'produ
   { key: 'gold', label: 'Gold', yield: 'gold', hint: 'Sort by Gold' },
   { key: 'science', label: 'Science', yield: 'science', hint: 'Sort by Science' },
   { key: 'defence', label: 'Strength', hint: "Sort by city strength. Its Walls are named under it" },
-  { key: 'build', label: 'Building', hint: 'Sort by what needs a choice: idle cities first, then the nearest to finishing' },
+  { key: 'build', label: 'Building', hint: 'Sort by what needs you most: cities that need a build first, then the nearest to finishing' },
 ];
 
 export function BuildCell({ row, faction, tomb }: { row: CityRow; faction?: Faction; tomb?: boolean }) {
@@ -62,6 +62,9 @@ export function BuildCell({ row, faction, tomb }: { row: CityRow; faction?: Fact
   if (row.occupied) return <span className="co-building" data-testid="city-held"><b>Occupied</b><span className="co-sub">until Peace settles who owns it</span></span>;
   if (row.runsItself && !row.build) {
     return <span className="co-building" data-testid="city-province-wait"><b>{row.colony ? 'Colony' : 'The governor'}</b><span className="co-sub">{row.colony ? 'Automatic development' : 'picks at turn end'}</span></span>;
+  }
+  if (row.waits) {
+    return <span className="co-building" data-testid="city-waits"><span className="co-build-top"><ItemArt item={row.waits.item} faction={faction} size={16} /><span className="co-build-name">{row.waits.name}</span></span><span className={`co-sub${row.waits.stuck ? ' bad' : ''}`}>{row.waits.tag}</span></span>;
   }
   if (row.idle || !row.build) {
     return <span className="co-idle" data-testid="city-idle"><span className="co-idle-mark" aria-hidden="true">!</span><b>Idle</b>{!watching && <span className="co-sub">choose what it builds</span>}</span>;
@@ -143,7 +146,7 @@ export function CitiesOverview() {
           <span className="co-kick"><Star size={8} /> {watching ? 'Empire' : 'Your empire'} · turn {endTurn(view)}</span>
           <h2 id="co-title">{tab === 'cities' ? 'Cities' : 'Army'}</h2>
         </div>
-        <p hidden={tab !== 'cities'} className="co-count" data-testid="cities-count"><b>{rows.length}</b> {rows.length === 1 ? 'city' : 'cities'}{idle > 0 && <> · <b className="co-idle-count">{idle} idle</b></>}{tomb && tombNow && <> · <span className="co-tomb-count" data-testid="cities-tomb">{tombCities(tombNow, rows.some((r) => r.growth?.state === 'growing'))}</span></>}</p>
+        <p hidden={tab !== 'cities'} className="co-count" data-testid="cities-count"><b>{rows.length}</b> {rows.length === 1 ? 'city' : 'cities'}{idle > 0 && <> · <b className="co-idle-count">{idle} {idle === 1 ? 'needs' : 'need'} a build</b></>}{tomb && tombNow && <> · <span className="co-tomb-count" data-testid="cities-tomb">{tombCities(tombNow, rows.some((r) => r.growth?.state === 'growing'))}</span></>}</p>
         <nav className="co-tabs" aria-label="Empire overview">
           <button type="button" className={`btn${tab === 'cities' ? ' active' : ''}`} aria-pressed={tab === 'cities'} onClick={() => set({ citiesTab: 'cities' })}>Cities</button>
           <button type="button" className={`btn${tab === 'army' ? ' active' : ''}`} aria-pressed={tab === 'army'} onClick={() => set({ citiesTab: 'army' })}>Army</button>

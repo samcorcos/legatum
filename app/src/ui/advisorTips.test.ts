@@ -1254,10 +1254,12 @@ describe('coalition tip', () => {
     expect(past()).toMatchObject({ id, steps: [{}, { target: { name: 'build', value: 'u:StealthFighter' } }] });
     // That city's Stealth Fighter refused as well: the next city that can build one.
     const near: CityView = { ...city, id: 8801, name: 'Nearby', pos: neighbors(city.pos)[0]! };
-    v.cities.push(near);
+    // Between them, one that can't pay its materials: the same search leaves it out too (#5098).
+    const poor: CityView = { ...city, id: 8800, name: 'Poor', pos: neighbors(city.pos)[1]!, detail: { ...city.detail!, options: city.detail!.options.map((o) => ({ ...o, resource_blocker: 'Needs a working Factory' })) } };
+    v.cities.push(poor, near);
     held.push({ type: 'SetProduction', city: city.id, item: { kind: 'Unit', unit: 'StealthFighter' } });
     expect(past()).toMatchObject({ id, steps: [{ target: { kind: 'tile', hex: near.pos } }, { target: { name: 'build', value: 'u:StealthFighter' } }] });
-    v.cities.pop(); held.pop();
+    v.cities.splice(-2); held.pop();
     city.detail = { ...city.detail!, options: base };
     expect(past()?.id).not.toBe(id);
     city.detail = { ...city.detail!, options };

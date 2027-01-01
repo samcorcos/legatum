@@ -48,10 +48,14 @@ export function sellingNow(orders: readonly Order[], errors: readonly OrderError
 export const offered = (view: PlayerView, orders: readonly Order[], errors: readonly OrderError[], kind: SupplyKind): number =>
   pendingOutgoingResources(view, kind) + promisedResources(view, withoutHandOrder(acceptedOrders(orders, errors), kind), kind);
 
+/** Everything that keeps `kind` beside builds and purchases, each once: this turn's sale by hand and `offered`. */
+export const promisedNow = (view: PlayerView, orders: readonly Order[], errors: readonly OrderError[], kind: SupplyKind): number =>
+  sellingNow(orders, errors, kind) + offered(view, orders, errors, kind);
+
 /** "Free", wherever the game says it: what you can still use of `kind` this turn, after its orders and what offers promise. `stock`: `pendingSpend`'s, where the caller has it. */
 export function freeNow(view: PlayerView, orders: readonly Order[], errors: readonly OrderError[], kind: SupplyKind, stock = pendingSpend(view, orders, errors).stock): number {
   const s = stock.find((x) => x.kind === kind);
-  return s ? Math.max(0, freeStock(s) - sellingNow(orders, errors, kind) - offered(view, orders, errors, kind)) : 0;
+  return s ? Math.max(0, freeStock(s) - promisedNow(view, orders, errors, kind)) : 0;
 }
 
 /** What a purchase costs now. Null until the engine has loaded, or when nobody could pay it. */

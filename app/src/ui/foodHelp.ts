@@ -5,7 +5,7 @@ import { missionAt } from '../missions/model';
 import { acceptedOrders, effectiveProduction, effectiveResearchQueue, onTheWay, productionQueue } from '../orders';
 import { withArticle } from '../resources';
 import type { CityView, Order, OrderError, PlayerView, ProductionItem, ProductionOption } from '../types';
-import { liveResourceBlocker, pendingSpend } from './productionPurchases';
+import { cityAdvised, pendingSpend } from './productionPurchases';
 
 export type FoodHelp =
   /** A building that adds Food was bought this turn, is being built, or waits in the queue. */
@@ -41,8 +41,8 @@ export function foodHelp(v: PlayerView, city: CityView, orders: readonly Order[]
   if (isFoodProject(queue[0])) return { status: 'running', later };
   const queued = coming.flatMap((q) => helps.filter((o) => sameItem(o.item, q)))[0];
   if (queued) return { status: sameItem(queued.item, effectiveProduction(given, city.id, d.producing)) ? 'building' : 'queued', option: queued, later };
-  const pending = pendingSpend(v, orders, errors);
-  const build = helps.find((o) => !o.no_room && !liveResourceBlocker(v, city, o, pending));
+  const free = cityAdvised(v, city, pendingSpend(v, orders, errors)).detail!.options;
+  const build = helps.find((o) => !o.no_room && !free.find((x) => sameItem(x.item, o.item))?.resource_blocker);
   if (build) return { status: 'build', option: build, later };
   // A mission here would wait behind a project.
   const run = !missionAt(v, city.id, given) && d.options.find((o) => isFoodProject(o.item) && o.yields.total.food > food);

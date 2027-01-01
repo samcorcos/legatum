@@ -178,6 +178,10 @@ describe('advisor: supporting a city', () => {
     const option = city.detail!.options.find((o) => o.item.kind === 'Unit' && o.item.unit === 'Spearman')!;
     option.resource_blocker = null;
     const plan: Order[] = [{ type: 'BuyItem', city: city.id, item: option.item }];
+    // The city can't pay for it yet: no advice to buy.
+    expect(strategyTip(v, {}, false, null, [], null, {}, [], plan)?.id).not.toBe(`tip:defender:${city.id}`);
+    v.economy.gold = 500;
+    Object.assign(option, { buy_blocker: null, buy_block: null });
     const name = itemName(option.item, v.players.find((p) => p.id === v.me)?.faction);
     const tip = strategyTip(v, {}, false, null, [], null, {}, [], plan)!;
     expect(tip.id).toBe(`tip:defender:${city.id}`);

@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import { goldNextTurn, goldParts, materialRow, needRows, offersWaiting } from './empireOverview';
 import { FixtureClient } from './test/fixtureEngine';
+import { stockRow } from './test/stockFixture';
 import { turnFlowFixture } from './test/turnFlowFixture';
 import { needsCloseMap, pendingDecisions, type PendingDecision } from './turnFlow';
 import type { Order, PlayerView, StockpileView } from './types';
@@ -87,7 +88,8 @@ it('keeps a unit’s place apart from its name, so a narrow row can drop the pla
 it('says what each shortage is for, the worst first', () => {
   const view = game(), city = view.cities.find((c) => c.owner === view.me)!;
   const forge = { kind: 'Building', building: 'Forge' } as const;
-  city.detail = { ...city.detail!, producing: null, production_queue: [forge], options: [{ ...city.detail!.options[0]!, item: forge, resource_blocker: 'Needs 18 Steel: you have 10.' }] };
+  city.detail = { ...city.detail!, producing: null, production_queue: [forge], options: [{ ...city.detail!.options[0]!, item: forge, supply_needs: [{ kind: 'Steel', amount: 18 }], resource_blocker: 'Needs 18 Steel: you have 10.' }] };
+  view.stockpiles = [...(view.stockpiles ?? []).filter((s) => s.kind !== 'Steel'), stockRow('Steel', 10)];
   const orders: Order[] = [{ type: 'BuyItem', city: city.id, item: { kind: 'Unit', unit: 'Scout' } } as Order];
   const errors = [{ index: 0, message: 'Needs 20 Steel: you have 10.' }];
   expect(shortFor(view, orders, errors, 'Steel')).toEqual([
