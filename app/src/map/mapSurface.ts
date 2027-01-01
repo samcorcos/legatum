@@ -8,7 +8,7 @@ import { caravanPacket, fishPacket, improvementPacket, landmarkPacket, sitePacke
 import { airPacks } from './airFlights';
 import { shutTiles } from './shutRoads';
 import { unitPoser } from './unitPoses';
-import type { MapQuality } from '../platform/mapDisplay';
+import { useMapDisplay, type MapQuality } from '../platform/mapDisplay';
 import type { RenderInput } from './render';
 import type { WorkSide } from './resourceIcons';
 import { TablePage, type PageHost } from './tablePage';
@@ -239,8 +239,10 @@ type GpuLike = {
  * VERTEX|FRAGMENT visibility) so Chrome/Dawn compiles Metal/DXIL/SPIR-V on its background worker
  * pool and reuses the compiled binaries when `wgpu` runs synchronous `create_render_pipeline` (#4086).
  * Errors are isolated in a validation scope and never affect the game device.
+ * With `closeUps`, those of the finer copies follow in the background, and nothing waits for them (#5058): the map asks for them
+ * once it is painted (`warm_close` in crates/render/src/board/close_units.rs), and would stand still while each one compiles.
  */
-function precompileHeavyShaders(renderer: RendererModule): Promise<void> {
+function precompileHeavyShaders(renderer: RendererModule, closeUps: boolean): Promise<void> {
   if (shadersWarmed || !renderer.shader_sources) return Promise.resolve();
   if (precompileInFlight) return precompileInFlight;
   const gpu = (navigator as { gpu?: GpuLike }).gpu;
@@ -257,6 +259,7 @@ function precompileHeavyShaders(renderer: RendererModule): Promise<void> {
       device?.destroy?.();
       return;
     }
+    let following: Promise<unknown> | undefined;
     try {
       device.pushErrorScope('validation');
       // GPUShaderStage.VERTEX (1) | GPUShaderStage.FRAGMENT (2), matching `board/gpu.rs::layout`.
@@ -364,6 +367,20 @@ function precompileHeavyShaders(renderer: RendererModule): Promise<void> {
           { shaderLocation: 5, offset: 4, format: 'unorm8x4' },
         ],
       };
+      // The coarser copy that a finer one grows out of: the same two buffers again, read as whole numbers.
+      const fromBuf = {
+        arrayStride: 24,
+        stepMode: 'vertex',
+        attributes: [
+          { shaderLocation: 13, offset: 0, format: 'uint32x3' },
+          { shaderLocation: 14, offset: 12, format: 'uint32x3' },
+        ],
+      };
+      const fromHoldBuf = {
+        arrayStride: 8,
+        stepMode: 'vertex',
+        attributes: [{ shaderLocation: 15, offset: 0, format: 'uint32x2' }],
+      };
       // Match `board/gpu.rs::DEPTH` (`Depth24Plus`), `PICTURE` (`Rgba8Unorm`), `SAMPLES` (`4`).
       const pictureDepth = { format: 'depth24plus', depthWriteEnabled: true, depthCompare: 'less-equal' };
       const pictureMsaa = { count: 4 };
@@ -470,10 +487,40 @@ function precompileHeavyShaders(renderer: RendererModule): Promise<void> {
       ]);
       const err = await device.popErrorScope();
       if (!err) shadersWarmed = true;
+      if (!err && closeUps) {
+        const growing = (vertex: string, buffers: unknown[], targets: unknown[]) =>
+          device.createRenderPipelineAsync({
+            layout: modelsLayout,
+            vertex: { module: models, entryPoint: vertex, buffers },
+            primitive: { topology: 'triangle-list' },
+            depthStencil: pictureDepth,
+            multisample: pictureMsaa,
+            fragment: { module: models, entryPoint: 'growing_color', targets },
+          });
+        const bending = [cornerBuf, standBuf, holdBuf, fromBuf, fromHoldBuf];
+        // `Into::Depth` and `Into::Fading` in `board/gpu.rs`.
+        const depthOnly = [{ format: 'rgba8unorm', writeMask: 0 }];
+        const over = { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha', operation: 'add' };
+        const fading = [{ format: 'rgba8unorm', blend: { color: over, alpha: over } }];
+        following = Promise.allSettled([
+          growing('growing_still', [cornerBuf, standBuf, fromBuf], pictureTarget),
+          device.createRenderPipelineAsync({
+            layout: modelsSunLayout,
+            vertex: { module: models, entryPoint: 'growing_still_sun', buffers: [cornerBuf, standBuf, fromBuf] },
+            primitive: { topology: 'triangle-list' },
+            depthStencil: pictureDepth,
+            multisample: { count: 1 },
+          }),
+          growing('growing_simply', bending, pictureTarget),
+          growing('growing', bending, depthOnly),
+          growing('growing', bending, fading),
+        ]);
+      }
     } catch {
       await device.popErrorScope().catch(() => {});
     } finally {
-      device.destroy();
+      if (following) void following.then(() => device.destroy());
+      else device.destroy();
     }
   })().catch(() => {}).finally(() => { precompileInFlight = null; });
   precompileInFlight = run;
@@ -490,9 +537,11 @@ export async function warmMapSurface(
   {
     idleMs = 350,
     waitFilm = openingFilmReady,
+    quality = useMapDisplay.getState().quality,
     runtime = { load, wasm },
   }: {
     idleMs?: number;
+    quality?: MapQuality;
     waitFilm?: (signal?: AbortSignal) => Promise<boolean>;
     runtime?: { load?: () => Promise<RendererModule>; wasm?: string };
   } = {},
@@ -526,7 +575,7 @@ export async function warmMapSurface(
     wasmQueue = init.catch(() => {});
     await init;
     if (signal?.aborted) return;
-    await precompileHeavyShaders(renderer);
+    await precompileHeavyShaders(renderer, quality === 'high');
   } catch {
     // Speculative warm-up must never surface errors or disable 3D.
   }
@@ -567,7 +616,7 @@ export async function createMapSurface(
   // heaviest ground + models pipelines via createRenderPipelineAsync() off the GPU compositor thread
   // before open_map runs synchronous wgpu pipeline creation (#4086).
   if (!shadersWarmed && renderer.shader_sources) {
-    await precompileHeavyShaders(renderer);
+    await precompileHeavyShaders(renderer, quality === 'high');
     owner.throwIfAborted();
   }
   let disposed = false;

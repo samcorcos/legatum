@@ -940,13 +940,23 @@ it('warmMapSurface waits for the film, pre-compiles explicit-layout startup shad
   expect(load).not.toHaveBeenCalled();
 
   // Completing warm-up initializes WASM and compiles all 20 explicit-layout startup pipelines once; a second call is a no-op.
+  // On High those of the finer copies follow. Nothing waits for them, and the device stays until they are done.
+  const later: (() => void)[] = [];
+  createRenderPipelineAsync.mockImplementation((d) =>
+    (d.vertex.entryPoint.startsWith('growing') ? new Promise((done) => later.push(() => done({}))) : Promise.resolve({})));
   await warmMapSurface(undefined, { idleMs: 0, waitFilm: async () => true, runtime });
+  expect(createRenderPipelineAsync.mock.calls.slice(20).map(([d]) => d.vertex.entryPoint))
+    .toEqual(['growing_still', 'growing_still_sun', 'growing_simply', 'growing', 'growing']);
+  expect(destroy).not.toHaveBeenCalled();
+  later.forEach((done) => done());
+  await vi.waitFor(() => expect(destroy).toHaveBeenCalledOnce());
+  createRenderPipelineAsync.mockImplementation(async () => ({}));
   await warmMapSurface(undefined, { idleMs: 0, waitFilm: async () => true, runtime });
   expect(load).toHaveBeenCalledTimes(1);
   expect(init).toHaveBeenCalledTimes(1);
   expect(createBindGroupLayout).toHaveBeenCalledTimes(10);
   expect(createPipelineLayout).toHaveBeenCalledTimes(8);
-  expect(createRenderPipelineAsync).toHaveBeenCalledTimes(20);
+  expect(createRenderPipelineAsync).toHaveBeenCalledTimes(25);
   // The layouts are those of `Ground::new`. One that lacks a group is refused, and the page then stands still for seconds while
   // the same shader compiles. Painting a page also reads the rock of the high ranges.
   const groups = (name: string) => createRenderPipelineAsync.mock.calls.map(([d]) => d)
@@ -964,7 +974,14 @@ it('warmMapSurface waits for the film, pre-compiles explicit-layout startup shad
   expect(destroy).toHaveBeenCalledTimes(2);
   // Because the prior attempt saw a validation error, a subsequent call retries.
   await warmMapSurface(undefined, { idleMs: 0, waitFilm: async () => true, runtime });
-  expect(destroy).toHaveBeenCalledTimes(3);
+  await vi.waitFor(() => expect(destroy).toHaveBeenCalledTimes(3));
+
+  // Low never shows the finer copies.
+  resetMapSurfaceWarmForTest();
+  createRenderPipelineAsync.mockClear();
+  await warmMapSurface(undefined, { idleMs: 0, waitFilm: async () => true, quality: 'low', runtime });
+  expect(createRenderPipelineAsync).toHaveBeenCalledTimes(20);
+  resetMapSurfaceWarmForTest();
 });
 
 it('asks for optional packs at the new quality without resizing or sending the seat again', async () => {
