@@ -2295,9 +2295,7 @@ impl PlayerView {
                 city_bits.set(ci);
             }
         }
-        crate::path::exit_distances_on_grid(
-            map.width,
-            map.height,
+        self.known_exits(
             |i| {
                 (can_embark && map.tiles[i].terrain == Terrain::Coast)
                     || (self.can_cross_ocean(owner) && map.tiles[i].terrain == Terrain::Ocean)
@@ -2324,9 +2322,7 @@ impl PlayerView {
                 city_bits.set(ci);
             }
         }
-        crate::path::exit_distances_on_grid(
-            self.width,
-            self.height,
+        self.known_exits(
             |i| {
                 let p = packed[i];
                 (can_embark && (p & PACKED_COAST) != 0) || (p >> PACKED_COST_SHIFT) != 0
@@ -2334,6 +2330,36 @@ impl PlayerView {
             open_idx,
             |i| city_bits.get(i),
         )
+    }
+
+    // A frontier can look like an exit until the next step reveals more
+    // closed land. Prefer explored routes in every component that has one.
+    fn known_exits(
+        &self,
+        passable: impl Fn(usize) -> bool,
+        open: impl Fn(usize) -> bool,
+        city: impl Fn(usize) -> bool,
+    ) -> Vec<i32> {
+        let distances = |known: bool| {
+            crate::path::exit_distances_on_grid(
+                self.width,
+                self.height,
+                |i| (!known || self.tiles[i].explored) && passable(i),
+                &open,
+                &city,
+            )
+        };
+        let mut best = distances(true);
+        if best.iter().enumerate().any(|(i, d)| {
+            *d == i32::MAX && self.tiles[i].explored && !open(i) && passable(i) && !city(i)
+        }) {
+            for (d, frontier) in best.iter_mut().zip(distances(false)) {
+                if *d == i32::MAX {
+                    *d = frontier;
+                }
+            }
+        }
+        best
     }
 
     /// Only known owners constrain this route; unknown terrain is potentially passable.
@@ -3352,9 +3378,10 @@ pub fn player_view_cached(
     if detail == ViewDetail::Decisions {
         unmet::hide_unmet(&mut view);
     } else if detail == ViewDetail::Full {
-        for i in 0..view.units.len() {
-            if let Some(path) = crate::rules::movement::exit_path(&view, &view.units[i]) {
-                view.units[i].exit_path = Some(path);
+        let mut exits = crate::rules::movement::exit_plans(&view);
+        if !exits.is_empty() {
+            for u in view.units.iter_mut() {
+                u.exit_path = exits.remove(&u.id).map(|plan| plan.path);
             }
         }
     }

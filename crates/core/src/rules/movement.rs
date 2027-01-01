@@ -2294,36 +2294,64 @@ fn next_step(
     route.map(StepRoute::Multi)
 }
 
-/// The first turn of the quickest walk out of closed land. None means no
-/// obligation, an empty path means blocked. Never order a step into fog.
-/// If a distant unit blocks the exit, still take the available steps toward it.
-pub fn exit_path(view: &PlayerView, u: &UnitView) -> Option<Vec<Hex>> {
-    let open = |h| {
-        view.tile(h)
-            .is_some_and(|t| view.passage_allowed(u.owner, u.kind, t.owner))
-    };
-    if u.owner != view.me || u.owner.is_barbarian() || open(u.pos) {
-        return None;
-    }
-    let goal = |h| view.tile(h).is_some_and(|t| t.explored) && open(h);
-    let turns = find_walk(view, u, goal, |_| false, Walk::Exit);
-    Some(
-        turns
-            .and_then(|ts| ts.into_iter().next())
-            .unwrap_or_default(),
-    )
+pub struct ExitPlan {
+    pub path: Vec<Hex>,
+    pub keep_route: bool,
 }
 
-/// Can this exact route reach its first legal stop this turn?
-pub(super) fn can_start_exit(view: &PlayerView, u: &UnitView, path: &[Hex]) -> bool {
-    find_walk(
-        view,
-        u,
-        |h| view.tile(h).is_some_and(|t| t.explored),
-        |_| false,
-        Walk::FirstLanding(path),
-    )
-    .is_some()
+/// Plan the front of a column first. A following unit can aim for a
+/// departing friend's tile. Ordinary simultaneous movement decides collisions.
+pub fn exit_plans(view: &PlayerView) -> BTreeMap<UnitId, ExitPlan> {
+    let mut plans: BTreeMap<UnitId, ExitPlan> = BTreeMap::new();
+    let open = |h| {
+        view.tile(h)
+            .is_some_and(|t| view.passage_allowed(view.me, UnitKind::Scout, t.owner))
+    };
+    let mut column: Vec<_> = view
+        .units
+        .iter()
+        .filter(|u| u.owner == view.me && !u.owner.is_barbarian() && !open(u.pos))
+        .collect();
+    if column.len() > 1 {
+        let map = view.tiles.terrain_map(view.width, view.height);
+        let dist = view.exit_distances(map, open);
+        column.sort_by_key(|u| (map.index(u.pos).map_or(i32::MAX, |i| dist[i]), u.id));
+    }
+    for u in column {
+        let gone = |o: &UnitView| plans.get(&o.id).is_some_and(|p| !p.path.is_empty());
+        let saved = u
+            .goto
+            .and_then(|to| {
+                if u.path.is_empty() {
+                    view.movement_path(u.owner, u.kind, u.pos, to)
+                } else {
+                    Some(u.path.clone())
+                }
+            })
+            .and_then(|path| first_landing(view, u, &path, gone));
+        let keep_route = saved.is_some();
+        let path = saved.unwrap_or_else(|| {
+            let goal = |h| view.tile(h).is_some_and(|t| t.explored) && open(h);
+            find_walk(view, u, goal, gone, Walk::Exit)
+                .and_then(|ts| ts.into_iter().next())
+                .unwrap_or_default()
+        });
+        plans.insert(u.id, ExitPlan { path, keep_route });
+    }
+    plans
+}
+
+/// Can this exact route reach a legal stop this turn? Include as much
+/// of the route as fits before the next turn for the owner's preview.
+pub(super) fn first_landing(
+    view: &PlayerView,
+    u: &UnitView,
+    path: &[Hex],
+    gone: impl Fn(&UnitView) -> bool,
+) -> Option<Vec<Hex>> {
+    find_walk(view, u, |_| false, gone, Walk::FirstLanding(path))?
+        .into_iter()
+        .next()
 }
 
 enum Walk<'a> {
@@ -2420,9 +2448,9 @@ fn find_walk(
                 landing = Some(here);
                 break;
             }
-            // Only the automatic exit may settle for partial progress. At
+            // An exit may settle for partial progress. At
             // equal turn count the queue visits the longest walks last.
-            if cost.0 == 0 && matches!(walk, Walk::Exit) {
+            if cost.0 == 0 && !matches!(walk, Walk::ToGoal) {
                 landing = Some(here);
             }
         }
@@ -4310,6 +4338,7 @@ fn movement_round_cached(
         if !pursuit.harrying.is_empty() && pursuit.harrying.contains(&id) {
             pursuit.harrying_visited.entry(id).or_default().insert(i.to);
         }
+        crate::diplomacy::follow_withdrawal(state, id, i.to);
         let u = state.units.get_mut(&id).expect("advancing unit is alive");
         u.pos = i.to;
         if let Some(k) = u.path.iter().position(|h| *h == i.to) {

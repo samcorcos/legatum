@@ -208,7 +208,7 @@ export function pendingDecisions(view: PlayerView, orders: Order[], errors: Orde
       const name = `${itemName({ kind: 'Unit', unit: u.kind }, view.players.find((p) => p.id === u.owner)?.faction)} #${u.id}`;
       const fix = issue ? `${name}: ${issue.message}${/[.!?]$/.test(issue.message) ? '' : '.'}` : undefined;
       return { kind: 'unit', id: u.id, issue: issue?.message, fix, ...(healed.has(u.id) && !fix ? { healed: true } : {}),
-        label: fix ? `${fix} Change or remove its order.` : u.exit_path ? `${name} must leave closed land` : `${name}: ${healed.has(u.id) ? 'healed to full, needs orders' : 'needs orders'}` };
+        label: fix ? `${fix} Change or remove its order.` : u.exit_path ? `${name}: must leave closed land` : `${name}: ${healed.has(u.id) ? 'healed to full, needs orders' : 'needs orders'}` };
     }),
     // A garrison the occupation lock fortified for you asks for orders once when its city is secure.
     ...releasedUnits(view, valid, local)

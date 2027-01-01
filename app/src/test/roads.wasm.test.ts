@@ -111,6 +111,8 @@ describe.skipIf(!available)('roads: WASM behavior', () => {
     const b = spawnUnit(ms, 1, 'Scout', at('C5'), false);
     a.goto = at('C2');
     b.goto = at('C2');
+    // The Scout crosses the Station owner's land.
+    Object.assign(ms.diplomacy!, { open_borders: [[0, 1]] });
     core.load(coreFixture(ms));
     const { max_moves: spearman } = core.view(0).units.find((u) => u.id === a.id)!;
     const { max_moves: scout } = core.view(1).units.find((u) => u.id === b.id)!;

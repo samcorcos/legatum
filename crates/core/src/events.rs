@@ -31,6 +31,8 @@ pub enum GuardExit {
     Attacked,
     /// The Alliance with the city's owner is over.
     AllianceEnded,
+    /// A former guard cannot share a city with an enemy.
+    WarBegan,
 }
 
 /// How an attack order on a unit ended this turn. An attack order lasts one turn and makes at

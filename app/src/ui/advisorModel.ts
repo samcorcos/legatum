@@ -410,7 +410,7 @@ function unitSuggestion(ctx: AdvisorContext, unit: UnitView, order?: Order): Sug
     const to = unit.exit_path.at(-1);
     if (!to) return null;
     return { id: `unit:${unit.id}`, current, title: `Move your ${name} out of closed land`,
-      why: 'It follows the marked route if you end the turn without orders.',
+      why: 'It walks out automatically if you end the turn without orders.',
       steps: [first, { instruction: ctx.touch ? 'Tap the ringed tile twice.' : 'Right-click the ringed tile.', target: tile(to) }] };
   }
   const site = order?.type === 'FoundCity' ? unit.pos : unit.kind === 'Settler' && (order?.type === 'MoveUnit' || order?.type === 'MoveUnitPath') ? order.to : null;

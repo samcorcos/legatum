@@ -247,25 +247,36 @@ export function borderSteps(view: PlayerView, kind: UnitKind, from: Hex): (a: He
   const index = (h: Hex) => tileIndex(h, view.width, view.height);
   const open = (h: Hex) => index(h) >= 0 && canEnter(view, kind, view.tiles[index(h)].owner);
   if (open(from)) return (_, to) => open(to);
-  const dist = new Int32Array(view.tiles.length).fill(0x7fffffff);
-  const queue: number[] = [];
   // A closed city is a wall, not a stepping stone: nobody stops in a foreign city at Peace, so
   // no exit route runs through one (core `path::exit_distances_around`).
   const cityTiles = new Set((view.cities ?? []).map((c) => index(c.pos)));
   const passable = (terrain: PlayerView['tiles'][number]['terrain']) =>
     unitTileMoveCost(view, terrain ?? 'Grassland') !== null;
-  view.tiles.forEach((t, i) => {
-    if (passable(t.terrain) && canEnter(view, kind, t.owner)) {
-      dist[i] = 0; queue.push(i);
+  // Match PlayerView::known_exits. Aim for unexplored land only if
+  // this part of the map has no known way out.
+  const distances = (known: boolean) => {
+    const dist = new Int32Array(view.tiles.length).fill(0x7fffffff);
+    const queue: number[] = [];
+    view.tiles.forEach((t, i) => {
+      if ((!known || t.explored) && passable(t.terrain) && canEnter(view, kind, t.owner)) {
+        dist[i] = 0; queue.push(i);
+      }
+    });
+    for (let head = 0; head < queue.length; head++) {
+      const i = queue[head];
+      for (const nb of neighbors(hexAt(i, view.width))) {
+        const j = index(nb);
+        if (j < 0 || (known && !view.tiles[j].explored) || !passable(view.tiles[j].terrain) || cityTiles.has(j) || dist[j] <= dist[i] + 1) continue;
+        dist[j] = dist[i] + 1; queue.push(j);
+      }
     }
-  });
-  for (let head = 0; head < queue.length; head++) {
-    const i = queue[head];
-    for (const nb of neighbors(hexAt(i, view.width))) {
-      const j = index(nb);
-      if (j < 0 || !passable(view.tiles[j].terrain) || cityTiles.has(j) || dist[j] <= dist[i] + 1) continue;
-      dist[j] = dist[i] + 1; queue.push(j);
-    }
+    return dist;
+  };
+  const dist = distances(true);
+  if (dist.some((d, i) => d === 0x7fffffff && view.tiles[i].explored && !cityTiles.has(i)
+    && passable(view.tiles[i].terrain) && !canEnter(view, kind, view.tiles[i].owner))) {
+    const frontier = distances(false);
+    dist.forEach((d, i) => { if (d === 0x7fffffff) dist[i] = frontier[i]; });
   }
   return (a, b) => open(b) || (!open(a) && index(a) >= 0 && index(b) >= 0 && dist[index(b)] < dist[index(a)]);
 }

@@ -210,8 +210,7 @@ impl Planner<'_> {
         self.hall_plan().wanted
     }
 
-    /// Production value of the Station in `c`: nothing unless it is the chosen city and the Station is
-    /// ready; then the whole of the goal.
+    /// The chosen city values the Station when a mission calls for it.
     pub(crate) fn hall_value(&self, c: &CityView, turns: i32) -> i32 {
         if turns < 0 || !self.hall_wanted() || self.hall_plan().site != Some(c.id) {
             return 0;

@@ -4683,3 +4683,30 @@ fn a_call_or_alliance_against_a_former_ally_held_up_by_units_inside_is_no_betray
     let signed = step(&offered, &[(2, sign)]).0;
     assert_eq!(betrayers(&signed), [(TeamId(0), TeamId(1))]);
 }
+
+#[test]
+fn border_growth_does_not_block_war_during_the_forced_walk() {
+    let mut s = game(&[0, 1, 2]);
+    let at = h(6, 5);
+    for tile in at.within(3) {
+        s.map.get_mut(tile).unwrap().owner = Some(PlayerId(1));
+    }
+    for i in 0..s.map.len() {
+        s.player_mut(PlayerId(0)).explored.set(i);
+    }
+    let unit = spawn_unit(&mut s, PlayerId(0), UnitKind::Spearman, at);
+    s.diplomacy.as_mut().unwrap().grown_over.insert(unit, at);
+    let (n, _) = step(&s, &[]);
+    let to = n.units[&unit].pos;
+    assert_ne!(to, at);
+    assert_eq!(
+        n.diplomacy.as_ref().unwrap().grown_over.get(&unit),
+        Some(&to)
+    );
+    assert!(blocked(&n, 0, &war(1)).is_none());
+    s.map.get_mut(to).unwrap().owner = Some(PlayerId(2));
+    let (n, _) = step(&s, &[(0, vec![walk(unit, to)])]);
+    assert_eq!(n.units[&unit].pos, to);
+    assert!(!n.diplomacy.as_ref().unwrap().grown_over.contains_key(&unit));
+    assert!(blocked(&n, 0, &war(2)).is_some());
+}

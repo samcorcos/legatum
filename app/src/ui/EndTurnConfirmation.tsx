@@ -75,7 +75,7 @@ export function EndTurnConfirmation({ onConfirm }: { onConfirm: () => void }) {
     <h2 id={title}>{pending.length ? 'End turn with decisions pending?' : `End the turn without ${who}?`}</h2>
     <p id={description}>
       {away.length > 0 && <>{awayLine(away, 'turn')}{pending.length ? ' ' : ''}</>}
-      {pending.length > 0 && <>{pending.length === 1 ? 'This still needs you.' : `These ${pending.length} still need you.`} Units without orders stay put and come back next turn.</>}
+      {pending.length > 0 && <>{pending.length === 1 ? 'This still needs you.' : `These ${pending.length} still need you.`} Units in closed land walk toward an exit. Other units without orders stay put and come back next turn.</>}
     </p>
     {pending.length > 0 && <ul>{pending.map((d) => <li key={`${d.kind}-${'id' in d ? d.id : ''}`}>{keepTurns(d.label)}</li>)}</ul>}
     {offline && <p className="act-reason" role="status">{noConnectionReason(net)}</p>}

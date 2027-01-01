@@ -338,10 +338,132 @@ fn neither_the_exit_preview_nor_a_refusal_probes_fog() {
 fn no_movement_budget_means_wait_and_barbarians_never_need_an_exit() {
     let mut s = world(Faction::Sparta);
     let id = spawn_unit(&mut s, ME, UnitKind::Spearman, h(4, 3));
-    let v = player_view(&s, ME);
-    let mut u = v.units.iter().find(|u| u.id == id).unwrap().clone();
-    u.max_moves = 0;
-    assert_eq!(rules::movement::exit_path(&v, &u), Some(vec![]));
-    u.owner = PlayerId::BARBARIAN;
-    assert_eq!(rules::movement::exit_path(&v, &u), None);
+    let mut v = player_view(&s, ME);
+    v.units.iter_mut().find(|u| u.id == id).unwrap().max_moves = 0;
+    assert!(rules::movement::exit_plans(&v)[&id].path.is_empty());
+    v.units.iter_mut().find(|u| u.id == id).unwrap().owner = PlayerId::BARBARIAN;
+    assert!(!rules::movement::exit_plans(&v).contains_key(&id));
+}
+
+#[test]
+fn a_column_follows_friends_out_with_and_without_orders() {
+    let mut s = world(Faction::Sparta);
+    for i in 0..s.map.len() {
+        s.player_mut(ME).explored.set(i);
+    }
+    for r in [2, 4] {
+        for c in 2..=10 {
+            s.map.get_mut(h(c, r)).unwrap().terrain = Terrain::Mountains;
+        }
+    }
+    s.map.get_mut(h(10, 3)).unwrap().terrain = Terrain::Mountains;
+    for c in 4..=9 {
+        s.map.get_mut(h(c, 3)).unwrap().owner = Some(THEM);
+    }
+    // Allocate ids rear first so planning in unit order fails.
+    let ids = [7, 6, 5].map(|c| spawn_unit(&mut s, ME, UnitKind::Spearman, h(c, 3)));
+    for targets in [vec![5, 4, 3], vec![6, 5, 3], vec![6], vec![]] {
+        let orders = ids
+            .into_iter()
+            .zip(targets)
+            .map(|(unit, c)| Order::MoveUnit { unit, to: h(c, 3) })
+            .collect::<Vec<_>>();
+        assert_eq!(validate_orders(&s, ME, &orders), vec![]);
+        let (n, _) = resolve_turn(&s, &BTreeMap::from([(ME, orders)]));
+        for id in ids {
+            assert!(
+                n.units[&id].pos.to_offset().0 < s.units[&id].pos.to_offset().0,
+                "{id:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_valid_exit_route_continues_across_turns() {
+    let mut s = world(Faction::Sparta);
+    for i in 0..s.map.len() {
+        s.player_mut(ME).explored.set(i);
+    }
+    for c in 2..=10 {
+        for r in 0..8 {
+            s.map.get_mut(h(c, r)).unwrap().owner = Some(THEM);
+        }
+    }
+    let unit = spawn_unit(&mut s, ME, UnitKind::Spearman, h(6, 4));
+    let to = h(1, 4);
+    for order in [
+        Order::MoveUnit { unit, to },
+        Order::MoveUnitPath {
+            unit,
+            to,
+            stop_on_block: true,
+            path: (1..6).rev().map(|c| h(c, 4)).collect(),
+        },
+    ] {
+        assert_eq!(
+            validate_orders(&s, ME, std::slice::from_ref(&order)),
+            vec![]
+        );
+        let (n, _) = resolve_turn(&s, &BTreeMap::from([(ME, vec![order])]));
+        assert_eq!(n.units[&unit].goto, Some(to));
+        assert!(!n.units[&unit].needs_orders);
+        let (next, _) = resolve_turn(&n, &BTreeMap::new());
+        assert!(next.units[&unit].pos.distance(to) < n.units[&unit].pos.distance(to));
+    }
+}
+
+#[test]
+fn a_boxed_guard_waits_until_the_city_owner_declares_war() {
+    let mut s = world(Faction::Sparta);
+    let at = h(7, 4);
+    let set = spawn_unit(&mut s, THEM, UnitKind::Settler, at);
+    rules::cities::found_city(&mut s, set, &mut vec![]).unwrap();
+    let id = spawn_unit(&mut s, ME, UnitKind::Spearman, at);
+    for n in at.neighbors() {
+        spawn_unit(&mut s, THEM, UnitKind::Spearman, n);
+    }
+    s.turn = 50;
+    let (s, _) = resolve_turn(&s, &BTreeMap::new());
+    assert_eq!(s.units[&id].pos, at);
+    let orders = vec![Order::DeclareWar {
+        against: TeamId(0),
+        breach: false,
+    }];
+    let (n, events) = resolve_turn(&s, &BTreeMap::from([(THEM, orders)]));
+    assert!(n.at_war(ME, THEM));
+    assert!(events.iter().any(
+        |e| matches!(e,Event::GuardLeft{unit,why:events::GuardExit::WarBegan,..} if *unit==id)
+    ));
+}
+
+#[test]
+fn a_scout_prefers_a_known_exit_to_a_nearer_unexplored_border() {
+    let mut s = world(Faction::Sparta);
+    for r in 0..8 {
+        for c in 0..12 {
+            let at = h(c, r);
+            if c >= 2 {
+                s.map.get_mut(at).unwrap().owner = Some(THEM);
+            }
+            if c <= 8 {
+                let i = s.map.index(at).unwrap();
+                s.player_mut(ME).explored.set(i);
+            }
+        }
+    }
+    let unit = spawn_unit(&mut s, ME, UnitKind::Scout, h(6, 4));
+    let view = player_view(&s, ME);
+    let exit = view
+        .units
+        .iter()
+        .find(|u| u.id == unit)
+        .unwrap()
+        .exit_path
+        .as_ref()
+        .unwrap();
+    assert!(exit.last().unwrap().to_offset().0 < 6);
+    assert!(!validate_orders(&s, ME, &[Order::MoveUnit { unit, to: h(7, 4) }]).is_empty());
+    let (n, _) = resolve_turn(&s, &BTreeMap::new());
+    assert_eq!(n.units[&unit].pos, *exit.last().unwrap());
 }

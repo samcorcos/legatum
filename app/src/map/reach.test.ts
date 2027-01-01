@@ -22,6 +22,23 @@ describe('planning reach', () => {
     expect(reach.has(tileIndex(pos, 9, 9))).toBe(false);
   });
 
+  it('follows a departing friend toward a known exit instead of unexplored land', () => {
+    const v = view(9, 1, 'Grassland');
+    for (const t of v.tiles.slice(1, 7)) t.owner = 1;
+    for (const t of v.tiles.slice(7)) { t.explored = false; t.terrain = null; }
+    Object.assign(v, {
+      me: 0, team: 0,
+      players: [{ id: 0, team: 0 }, { id: 1, team: 1 }],
+      diplomacy: { relations: [{ a: 0, b: 1, state: 'Peace' }] },
+      units: [{ id: 2, owner: 0, military: true, pos: fromOffset(4, 0), exit_path: [fromOffset(3, 0)] }],
+    });
+    const unit = { kind: 'Spearman' as const, pos: fromOffset(5, 0), max_moves: 1 };
+    expect(reachTiles(v, unit)).toEqual(new Set([4]));
+    v.units[0].exit_path = [];
+    expect(reachTiles(v, unit).size).toBe(0);
+    expect(reachTiles(v, unit, undefined, new Map([[2, 'move']]))).toEqual(new Set([4]));
+  });
+
   it('allows one costly step at full moves, then stops', () => {
     const v = view(9, 9, 'Forest');
     const reach = reachTiles(v, { pos: fromOffset(4, 4), kind: 'Spearman', max_moves: 2 });

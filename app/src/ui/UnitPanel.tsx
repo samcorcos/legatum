@@ -1,5 +1,6 @@
 import { AskNudge, facesWalls } from './ask/AskLink';
 import { recordLine } from '../battleRecord';
+import { withThe } from '../resources';
 import { possessiveName } from '../plural';
 import { unseated } from '../capitalMark';
 import { classRule, siegeNote, sightSentence } from '../unitNotes';
@@ -128,7 +129,7 @@ export function UnitPanel({ unit, view }: { unit: UnitView; view: PlayerView }) 
         {broken && <p className="up-status-why" data-testid="unit-order-error">{why}</p>}
         {cityFire && <p className="up-status-why up-city-fire" role={doomed ? 'alert' : undefined} data-testid="unit-city-fire"><Icon name="ui-alert" size={12} className="ui-mark" /> {fireLine}</p>}
         {closed && unitTile?.owner != null && <p className="up-status-why up-lock" data-testid="leave-land">
-          {`At Peace, leave ${possessiveName(ownerName(view, unitTile.owner))} land.`}
+          {`At Peace, leave ${possessiveName(withThe(ownerName(view, unitTile.owner)))} land.`}
         </p>}
         {unit.military && unit.fortify > 0 && <Tip className="up-resting" content="Resting military units gain +3 defence per full turn without moving or fighting, up to +6. Movement or combat clears it.">Resting defence +{unit.fortify}</Tip>}
       </div>

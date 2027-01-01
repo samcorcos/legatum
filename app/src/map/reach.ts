@@ -10,7 +10,7 @@ import { neighborIndex } from './grid';
 
 /** Tile indices the unit can enter this turn (its own tile excluded). */
 /** `movesLeft`: start part-way through the turn (the end of a route being built) instead of at full moves; no start-of-turn road bonus then. */
-export function reachTiles(view: PlayerView, u: Pick<UnitView, 'pos' | 'max_moves' | 'kind'> & { owner?: number; occupation_lock?: number | null }, movesLeft?: number): Set<number> {
+export function reachTiles(view: PlayerView, u: Pick<UnitView, 'pos' | 'max_moves' | 'kind'> & { owner?: number; occupation_lock?: number | null }, movesLeft?: number, pending?: ReadonlyMap<number, string>): Set<number> {
   const W = view.width;
   const H = view.height;
   const start = tileIndex(u.pos, W, H);
@@ -32,7 +32,8 @@ export function reachTiles(view: PlayerView, u: Pick<UnitView, 'pos' | 'max_move
       const t = view.tiles[nb];
       if (!t.explored || neutralBlocker(view, hexAt(nb, W))) continue;
       const at = hexAt(nb, W);
-      const occupants = leaving ? (view.units ?? []).filter((o) => o.pos.q === at.q && o.pos.r === at.r) : [];
+      const occupants = leaving ? (view.units ?? []).filter((o) => o.pos.q === at.q && o.pos.r === at.r
+        && !(o.owner === view.me && (o.exit_path?.length || pending?.get(o.id) === 'move'))) : [];
       if (leaving && (occupants.some((o) => atWar(view, o.owner))
         || (view.cities ?? []).some((c) => c.pos.q === at.q && c.pos.r === at.r && atWar(view, c.owner)))) continue;
       const baseCost = unitTileMoveCost(view, t.terrain, t.road, u.owner);

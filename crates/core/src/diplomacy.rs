@@ -417,7 +417,7 @@ pub struct DiplomacyState {
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub open_borders: BTreeSet<(TeamId, TeamId)>,
     /// Units that stood on open land as another empire claimed it, and the tile. They never walked
-    /// in, so they don't hold up their owner's War (`units_inside`) until they move.
+    /// in, so they don't hold up their owner's War (`units_inside`) while waiting or walking out.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub grown_over: BTreeMap<crate::UnitId, crate::Hex>,
     /// Active Gold-per-turn obligations from signed deals, in deterministic insertion order.
@@ -1112,6 +1112,23 @@ pub(crate) fn grow_over(state: &mut GameState, tile: crate::Hex, owner: PlayerId
         }
     }
     state.diplomacy = Some(d);
+}
+
+/// Keep the border-growth exception only for steps out through the same
+/// team's closed land. A voluntary move or a different host ends it.
+pub(crate) fn follow_withdrawal(state: &mut GameState, id: crate::UnitId, to: crate::Hex) {
+    let Some(&at) = state.diplomacy.as_ref().and_then(|d| d.grown_over.get(&id)) else {
+        return;
+    };
+    let u = &state.units[&id];
+    let leaving =
+        at == u.pos && !state.unit_in_open_land(u) && land_team(state, at) == land_team(state, to);
+    let tracked = &mut state.diplomacy.as_mut().unwrap().grown_over;
+    if leaving {
+        tracked.insert(id, to);
+    } else {
+        tracked.remove(&id);
+    }
 }
 
 /// End of turn: forget the units in `DiplomacyState::grown_over` that are gone or have moved, and

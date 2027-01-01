@@ -269,6 +269,7 @@ describe.skipIf(!available)('one-time actions core behavior', () => {
     s.barbarians!.next_camp_id = 1;
     const natural = spawnUnit(s, BARBARIAN, 'Spearman', fromOffset(3, 5), false);
     const rival = spawnUnit(s, 1, 'Spearman', fromOffset(4, 6), false);
+    Object.assign(s.diplomacy!, { open_borders: [[0, 1]] });
     expect(s.tileCity[idxOf(s, campAt)]).toBe(cities[0].id);
     const core = pair(s);
     const b = core.endTurn({});
@@ -291,6 +292,7 @@ describe.skipIf(!available)('one-time actions core behavior', () => {
     s.barbarians!.next_camp_id = 2;
     spawnUnit(s, 0, 'Spearman', spots[0], false);
     spawnUnit(s, 1, 'Spearman', spots[1], false);
+    Object.assign(s.diplomacy!, { open_borders: [[0, 1]] });
     const core = pair(s);
     expect(core.view(0).faction_goal).toMatchObject({ value: 2, target: 2 });
     const goldBefore = core.view(0).economy.gold, rivalBefore = core.view(1).economy.gold;

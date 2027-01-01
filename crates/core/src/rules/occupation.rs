@@ -304,7 +304,12 @@ pub(super) fn leave_foreign_cities(state: &mut GameState, events: &mut Vec<Event
         if state.unit_in_open_land(&state.units[&guard])
             && !state.allied(state.units[&guard].owner, state.cities[&city].owner)
         {
-            step_out(state, guard, city, GuardExit::AllianceEnded, events);
+            let why = if state.at_war(state.units[&guard].owner, state.cities[&city].owner) {
+                GuardExit::WarBegan
+            } else {
+                GuardExit::AllianceEnded
+            };
+            step_out(state, guard, city, why, events);
         }
     }
     let civilians: Vec<UnitId> = state

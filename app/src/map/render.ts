@@ -494,13 +494,13 @@ export const perf = {
 
 // ---- movement reach for the selected unit ----
 
-let reachCache: { view: PlayerView; key: string; tiles: Set<number> } | null = null;
-export function reachOf(view: PlayerView, u: UnitView, from?: { pos: Hex; moves: number } | null): Set<number> {
+let reachCache: { view: PlayerView; key: string; tiles: Set<number>; pending?: ReadonlyMap<number, PendingMark> } | null = null;
+export function reachOf(view: PlayerView, u: UnitView, from?: { pos: Hex; moves: number } | null, pending?: ReadonlyMap<number, PendingMark>): Set<number> {
   const at = from ? { ...u, pos: from.pos } : u;
   const key = `${u.id}|${at.pos.q},${at.pos.r}|${from?.moves ?? 'full'}|${view.turn}|${view.me}`;
-  if (reachCache && reachCache.key === key && reachCache.view === view) return reachCache.tiles;
-  const tiles = reachTiles(view, at, from?.moves);
-  reachCache = { view, key, tiles };
+  if (reachCache && reachCache.key === key && reachCache.view === view && reachCache.pending === pending) return reachCache.tiles;
+  const tiles = reachTiles(view, at, from?.moves, pending);
+  reachCache = { view, key, tiles, pending };
   return tiles;
 }
 
@@ -2021,7 +2021,7 @@ function drawLandMarks(ctx: CanvasRenderingContext2D, inp: RenderInput, z: numbe
 
   // Movement reach: a wash plus an edge.
   if ((!inp.lens || inp.lens === 'default') && ownSel && !inp.rangedTiles && ownSel.max_moves > 0 && !inp.unitPos.size) {
-    const reach = reachOf(view, ownSel, inp.reachFrom);
+    const reach = reachOf(view, ownSel, inp.reachFrom, ownSel.exit_path ? inp.pendingMarks : undefined);
     if (reach.size) {
       ctx.beginPath();
       for (const i of reach) hexPath(ctx, centerX(i, W), centerY(i, W), HEX_SIZE - 2 * K);
@@ -2049,7 +2049,7 @@ function drawLandMarks(ctx: CanvasRenderingContext2D, inp: RenderInput, z: numbe
   if (table) drawOccupied(ctx, view, px);
 
   if (vc.provinces.length) {
-    const settling = ownSel?.kind === 'Settler';
+    const settling = ownSel?.kind === 'Settler' && !ownSel.exit_path;
     drawProvinceDots(ctx, vc.provinces, W, H, px, (p) => settling || (inp.selectedCity !== null && p.cities.includes(inp.selectedCity)), { dot: S.ink.reachEdge, halo: S.ink.markerFill });
   }
 
@@ -2224,7 +2224,7 @@ function drawLandMarks(ctx: CanvasRenderingContext2D, inp: RenderInput, z: numbe
   }
 
   // Proposed city: a dashed ring around where a settler will found.
-  if (ownSel?.kind === 'Settler') {
+  if (ownSel?.kind === 'Settler' && !ownSel.exit_path) {
     const target = inp.pendingMarks.get(ownSel.id) === 'found' ? ownSel.pos : inp.path?.length ? inp.path[inp.path.length - 1].hex : null;
     const ti = target ? tileIndex(target, W, H) : -1;
     if (ti >= 0) {
@@ -2696,7 +2696,7 @@ export function hoverClipBoxes(inp: Pick<RenderInput, 'view' | 'cam' | 'width' |
   if (inp.pathRisk) out.push(around(inp.pathRisk, hexPx + 4));
   if (inp.pathUnreachable) out.push(around(inp.pathUnreachable, Math.max(12, hexPx)));
   // A Settler's proposed city: the dashed ring around the target tile and its six neighbours.
-  if (unit?.kind === 'Settler' && unit.owner === view.me) {
+  if (unit?.kind === 'Settler' && !unit.exit_path && unit.owner === view.me) {
     const target = inp.pendingMarks.get(unit.id) === 'found' ? unit.pos : inp.path?.length ? inp.path[inp.path.length - 1].hex : null;
     if (target) out.push(around(target, hexPx * 2.75 + 4));
   }

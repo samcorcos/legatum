@@ -434,14 +434,14 @@ pub trait Brain: Send {
 /// Closed borders override routine jobs, including a planner's choice to
 /// disband a trapped unit to start a War. Never spend a unit on withdrawal.
 pub(crate) fn plan_exits(view: &PlayerView, orders: &mut Vec<Order>) {
-    for u in view.units.iter() {
-        let Some(path) = legatum_core::rules::movement::exit_path(view, u) else {
-            continue;
-        };
-        orders.retain(|o| legatum_core::rules::units::order_unit(o) != Some(u.id));
-        if let Some(&to) = path.last() {
+    for (unit, plan) in legatum_core::rules::movement::exit_plans(view) {
+        orders.retain(|o| legatum_core::rules::units::order_unit(o) != Some(unit));
+        if !plan.keep_route
+            && let Some(&to) = plan.path.last()
+        {
+            let path = plan.path;
             orders.push(Order::MoveUnitPath {
-                unit: u.id,
+                unit,
                 to,
                 path,
                 stop_on_block: true,

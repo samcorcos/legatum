@@ -30,6 +30,24 @@ beforeEach(async () => {
 afterEach(() => { act(() => root.unmount()); host.remove(); document.querySelectorAll('.vhc-pop').forEach((n) => n.remove()); vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 describe('a Station on closed land', () => {
+  it('names the Mongols and distinguishes two Mongol empires', () => {
+    const unit = view.units.find((u) => u.owner === view.me && u.military)!;
+    const owner = rival();
+    const twin = glass();
+    Object.assign(owner, { faction: 'Mongols', name: 'East', unmet: false });
+    Object.assign(twin, { faction: 'India' });
+    view.tiles[tileIndex(unit.pos, view.width, view.height)].owner = owner.id;
+    view.diplomacy.met = [owner.team, twin.team];
+    useGame.setState({ client, views: [view], humans: [0], orders: [[]], errors: [[]], seat: 0, selection: { kind: 'unit', id: unit.id } });
+    const message = () => {
+      act(() => root.render(<UnitPanel unit={unit} view={{ ...view }} />));
+      return host.querySelector('[data-testid="leave-land"]')!.textContent;
+    };
+    expect(message()).toBe('At Peace, leave the Mongols’ land.');
+    Object.assign(twin, { faction: 'Mongols', team: view.team });
+    expect(message()).toBe('At Peace, leave the Mongols · East’s land.');
+  });
+
   it('asks the unit to leave without offering idle orders', () => {
     const unit = view.units.find((u) => u.owner === view.me && u.military)!;
     const at = tileIndex(unit.pos, view.width, view.height);

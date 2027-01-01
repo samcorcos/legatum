@@ -245,6 +245,7 @@ pub(crate) fn project_unit_orders_before_cities(
             },
             player,
             order,
+            orders,
             &declared,
             &at_war_now,
             &mut acted,
@@ -653,15 +654,7 @@ pub fn resolve_turn_with_upkeep(
     // A new border cancels even a sleeping unit's orders. Report interrupted
     // healing first, before clearing the standing order.
     units::wake_unhealable(&mut s, &mut events);
-    let closed: Vec<_> = s
-        .units
-        .values()
-        .filter(|u| !u.owner.is_barbarian() && !s.unit_in_open_land(u))
-        .map(|u| u.id)
-        .collect();
-    for id in closed {
-        units::prepare_exit(s.units.get_mut(&id).expect("unit"));
-    }
+    units::prepare_exits(&mut s, false);
     occupation::clear_released(&mut s);
     occupation::hold_locked_units(&mut s);
     crate::provinces::reconcile(&mut s, &mut events);

@@ -138,7 +138,7 @@ export function settlerFoundTile(
   pendingMarks: ReadonlyMap<number, unknown> | undefined,
   path: readonly { hex: Hex }[] | null | undefined,
 ): number {
-  if (!view || !selUnit || selUnit.owner !== view.me || selUnit.kind !== 'Settler') return -1;
+  if (!view || !selUnit || selUnit.owner !== view.me || selUnit.exit_path || selUnit.kind !== 'Settler') return -1;
   const target = pendingMarks?.get(selUnit.id) === 'found' ? selUnit.pos : path?.at(-1)?.hex;
   return target ? tileIndex(target, view.width, view.height) : -1;
 }

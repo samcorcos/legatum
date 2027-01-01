@@ -600,23 +600,48 @@ impl OrderCheckViews {
     }
 }
 
-pub(super) fn prepare_exit(u: &mut crate::state::Unit) {
-    u.fortify = 0;
-    u.standing_order = None;
-    u.automation = None;
-    u.goto = None;
-    u.path.clear();
-    u.path_stop_on_block = false;
-    u.attack_target = None;
-    u.blocked_turns = 0;
-    u.needs_orders = true;
+/// At the boundary clear jobs a stranded unit cannot keep. At movement
+/// time reserve a walk even for a seat that submitted no orders.
+pub(super) fn prepare_exits(state: &mut GameState, moving: bool) -> BTreeMap<PlayerId, PlayerView> {
+    let mut views = BTreeMap::new();
+    for u in state
+        .units
+        .values()
+        .filter(|u| !u.owner.is_barbarian() && !state.unit_in_open_land(u))
+    {
+        views
+            .entry(u.owner)
+            .or_insert_with(|| crate::view::order_check_view(state, u.owner));
+    }
+    for view in views.values() {
+        for (id, plan) in super::movement::exit_plans(view) {
+            let u = state.units.get_mut(&id).expect("own unit");
+            u.fortify = 0;
+            u.standing_order = None;
+            u.automation = None;
+            u.attack_target = None;
+            u.blocked_turns = 0;
+            u.needs_orders = !plan.keep_route;
+            if !plan.keep_route {
+                u.path = if moving { plan.path } else { Vec::new() };
+                u.goto = u.path.last().copied();
+                u.path_stop_on_block = !u.path.is_empty();
+            }
+        }
+    }
+    views
 }
 
 const LEAVE: &str = "Move closer to an exit from closed foreign territory";
 
 /// Check the first landing, including hops across friends, on the mover's
 /// own map. A distant destination does not excuse a first step it cannot take.
-fn check_exit(view: &PlayerView, id: UnitId, order: &Order) -> Result<(), String> {
+fn check_exit(
+    view: &PlayerView,
+    id: UnitId,
+    order: &Order,
+    orders: &[Order],
+) -> Result<(), String> {
     let u = view.units.iter().find(|u| u.id == id).ok_or(NO_SUCH_UNIT)?;
     if view
         .tile(u.pos)
@@ -639,8 +664,17 @@ fn check_exit(view: &PlayerView, id: UnitId, order: &Order) -> Result<(), String
         }
         _ => return Err(LEAVE.into()),
     };
-    super::movement::can_start_exit(view, u, path)
-        .then_some(())
+    // Do not depend on order-list order. A departing friend is a possible
+    // landing, even if another unit later wins the tile in movement.
+    let plans = std::cell::OnceCell::new();
+    let gone = |o: &crate::view::UnitView| {
+        o.owner == view.me && path.contains(&o.pos) && (orders.iter().any(|order| matches!(order,
+            Order::MoveUnit {unit,to} | Order::MoveUnitPath {unit,to,..} if *unit == o.id && *to != o.pos))
+            || plans.get_or_init(|| super::movement::exit_plans(view))
+                .get(&o.id).is_some_and(|p| !p.path.is_empty()))
+    };
+    super::movement::first_landing(view, u, path, gone)
+        .map(|_| ())
         .ok_or_else(|| LEAVE.into())
 }
 
@@ -655,6 +689,7 @@ pub(crate) fn validate_unit_order(
     state: &GameState,
     player: PlayerId,
     order: &Order,
+    orders: &[Order],
     declared: &BTreeSet<TeamId>,
     at_war_now: &[TeamId],
     acted: &mut BTreeSet<UnitId>,
@@ -690,7 +725,7 @@ pub(crate) fn validate_unit_order(
         ));
     }
     if !state.unit_in_open_land(u) {
-        check_exit(views.at_war(state, player, at_war_now), id, order)?;
+        check_exit(views.at_war(state, player, at_war_now), id, order, orders)?;
     }
     // The soldier that freed an ally's city may stay (`occupation::make_way`).
     if let Some(city) = state
@@ -1454,27 +1489,7 @@ pub fn apply_unit_orders(
     // Surprise wars and promotions already took effect. Reserve an ordinary
     // confirmed route even for a seat that sent no orders. A legal new order
     // replaces it below. An invalid or stale one cannot cancel it.
-    let mut exits = BTreeMap::new();
-    for u in state
-        .units
-        .values()
-        .filter(|u| !u.owner.is_barbarian() && !state.unit_in_open_land(u))
-    {
-        exits
-            .entry(u.owner)
-            .or_insert_with(|| crate::view::order_check_view(state, u.owner));
-    }
-    for view in exits.values() {
-        for u in view.units.iter() {
-            if let Some(path) = super::movement::exit_path(view, u) {
-                let mover = state.units.get_mut(&u.id).expect("own unit");
-                prepare_exit(mover);
-                mover.goto = path.last().copied();
-                mover.path_stop_on_block = !path.is_empty();
-                mover.path = path;
-            }
-        }
-    }
+    let exits = prepare_exits(state, true);
     let mut terrain_regions = [None, None];
     for (&player, os) in orders {
         let mut acted = BTreeSet::new();
@@ -1521,7 +1536,7 @@ pub fn apply_unit_orders(
             }
             if let Some(exit_view) = exits.get(&player)
                 && !state.unit_in_open_land(u)
-                && let Err(reason) = check_exit(exit_view, id, order)
+                && let Err(reason) = check_exit(exit_view, id, order, os)
             {
                 events.push(fail(reason));
                 continue;
