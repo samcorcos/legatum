@@ -79,10 +79,15 @@ test('a page that never finishes loading, with no window, restarts without Vulka
   assert.ok(!start(dir).vulkan);
 }));
 
-test('a mark that cannot be read means no Vulkan, and one that cannot be removed stops nothing', onLinux, () => withDir((dir) => {
+test('a mark that can be written but not read means no Vulkan', onLinux, () => withDir((dir) => {
+  writeFileSync(path.join(dir, 'no-vulkan'), '', { mode: 0o200 });
+  assert.ok(!start(dir).vulkan);
+}));
+
+test('a mark that cannot be removed stops nothing', onLinux, () => withDir((dir) => {
   const mark = path.join(dir, 'no-vulkan');
   const first = start(dir);
-  // A folder in the mark's place can be neither read nor removed as a file.
+  // A folder in the mark's place can't be removed as a file.
   rmSync(mark);
   mkdirSync(mark);
   first.run(true);

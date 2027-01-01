@@ -16,7 +16,7 @@ function startAgain() {
 
 /** The window must be up this long after the page has loaded. It normally takes about a second. */
 const TRIAL_MS = 5000;
-/** And this long after the start, if the page never finishes loading. */
+/** Or this long after the start, if that comes first: the page may never finish loading. */
 const LOAD_MS = 20_000;
 
 /** Call before the app is ready, in the only running copy of it. Returns what to call with the game's window. */
