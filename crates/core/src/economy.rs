@@ -516,11 +516,14 @@ pub struct BuildingGain {
     /// under corruption, and with the Silk Road that new Roadworks open.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub after: Option<CityYields>,
-    /// It adds Food, and the city shares Food by road, or would with the roads this building lays.
+    /// The city shares Food by road, or would with the roads this building lays.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub shares_food: bool,
-    /// Food a turn, rounded down, that sharing over the roads it lays adds across the empire at
-    /// today's harvest.
+    /// Gold in `total` that comes from the Silk Road its roads open.
+    #[serde(default, skip_serializing_if = "is_zero_i32")]
+    pub silk_road: i32,
+    /// Food a turn that sharing over the roads it lays adds across the empire at today's harvest:
+    /// the average over ten turns, rounded down.
     #[serde(default, skip_serializing_if = "is_zero_i32")]
     pub road_food: i32,
     /// What Upgrade Walls does to the full Walls bar.

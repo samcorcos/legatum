@@ -64,28 +64,41 @@ fn idle(d: &CityDetail) -> Yields {
     d.idle_yields.as_ref().unwrap().total - food(d.shared_food)
 }
 
-/// What the city makes with its build going on, less what a project or a governor makes of it. Egypt's build progress
-/// counts as the Food it came from.
-fn working(d: &CityDetail, faction: Faction) -> Yields {
+/// What the city makes with its build going on, less what a project or a governor makes of it.
+fn working(d: &CityDetail) -> Yields {
+    let egypt = d
+        .yields
+        .sources
+        .iter()
+        .any(|s| s.label.starts_with("The Nile"));
     let mut sum = Yields::ZERO;
     for s in &d.yields.sources {
+        let l = &s.label;
         let made_from_production = [
             "Gold project",
             "Science project",
             "Food project",
             "Governor",
-            "Recursive AI (",
         ]
         .iter()
-        .any(|l| s.label.starts_with(l) && (faction == Faction::Egypt || !l.starts_with("Rec")));
-        if !made_from_production && !s.label.ends_with(" by road") {
+        .any(|p| l.starts_with(p))
+            || (egypt && l.starts_with("Recursive AI ("));
+        if !made_from_production && !l.ends_with(" by road") {
             sum += s.yields;
         }
     }
-    if faction == Faction::Egypt {
-        sum = Yields::new(sum.food + sum.production, 0, sum.gold, sum.science);
-    }
     sum
+}
+
+/// What a building that adds `gain` with nothing being built adds while the city builds: Egypt's surplus Food, what
+/// is left after its people eat, becomes build progress, and the rest stays Food.
+fn while_building(plain: &CityDetail, population: i32, faction: Faction, gain: Yields) -> Yields {
+    if faction != Faction::Egypt || !economy::egypt_nile_builds(plain.producing) {
+        return gain;
+    }
+    let surplus = |more: i32| (idle(plain).food + more - 2 * population).max(0);
+    let builds = surplus(gain.food) - surplus(0);
+    Yields::new(gain.food - builds, builds, gain.gold, gain.science)
 }
 
 fn cities(view: &PlayerView) -> BTreeMap<CityId, &CityDetail> {
@@ -111,8 +124,12 @@ struct Tally {
     seen: BTreeSet<(Faction, BuildingKind)>,
     checked: usize,
     locked: usize,
-    /// Something else changed the city that turn, such as a claimed tile or an enemy on its land.
-    skipped: usize,
+    /// Something else changed the city that turn, such as a claimed tile, so the next turn's row is checked instead.
+    changed: usize,
+    /// Egypt's Food gain went partly to Food and partly to build progress.
+    split: usize,
+    /// Why a promise could not be checked, and how often.
+    skipped: BTreeMap<&'static str, usize>,
     not_listed: usize,
     /// While the city trains a Scout or runs a project, which its number leaves out.
     scouts: usize,
@@ -130,6 +147,9 @@ fn views(s: &GameState) -> Vec<PlayerView> {
 /// grows or starves.
 fn quiet(save: &[u8]) -> GameState {
     let mut state = load(save);
+    // Every new game has Industry on.
+    state.setup.industry = true;
+    state.setup.rule_experiments.industry = true;
     for p in &mut state.players {
         p.gold = 1_000_000;
         p.researching = None;
@@ -179,7 +199,11 @@ fn on_every_save(check: impl Fn(&str, GameState) -> Tally + Sync) -> Tally {
         all.seen.extend(t.seen);
         all.checked += t.checked;
         all.locked += t.locked;
-        all.skipped += t.skipped;
+        all.changed += t.changed;
+        all.split += t.split;
+        for (why, n) in t.skipped {
+            *all.skipped.entry(why).or_default() += n;
+        }
         all.not_listed += t.not_listed;
         all.scouts += t.scouts;
         all.projects += t.projects;
@@ -188,7 +212,7 @@ fn on_every_save(check: impl Fn(&str, GameState) -> Tally + Sync) -> Tally {
         all.wrong.extend(t.wrong);
     }
     println!(
-        "checked {} (locked {}, Scouts {}, projects {}, not the listed yields {}, Silk Roads {}, road Food {}), skipped {}",
+        "checked {} (locked {}, Scouts {}, projects {}, not the listed yields {}, Silk Roads {}, road Food {}, changed that turn {}, split {}), skipped {:?}",
         all.checked,
         all.locked,
         all.scouts,
@@ -196,6 +220,8 @@ fn on_every_save(check: impl Fn(&str, GameState) -> Tally + Sync) -> Tally {
         all.not_listed,
         all.silk_roads,
         all.road_food,
+        all.changed,
+        all.split,
         all.skipped
     );
     assert!(
@@ -214,8 +240,12 @@ fn every_building_gives_every_people_what_its_row_promised() {
         let before = views(&start);
         let baseline = views(&resolve_turn(&start, &BTreeMap::new()).0);
         for building in BuildingKind::ALL {
-            if building == BuildingKind::Roadworks {
-                continue; // Its roads change other cities, so it has its own test.
+            // Roads change other cities and a Walls upgrade is never installed, so each has its own test.
+            if matches!(
+                building,
+                BuildingKind::Roadworks | BuildingKind::UpgradeWalls
+            ) {
+                continue;
             }
             // Every city gets the building at once: bought where the game sells it, else standing when the turn starts.
             let item = ProductionItem::Building { building };
@@ -248,24 +278,40 @@ fn every_building_gives_every_people_what_its_row_promised() {
                 let (Some(was), Some(plain), Some(with)) =
                     (one(&before), one(&baseline), one(&after))
                 else {
-                    t.skipped += 1;
+                    *t.skipped.entry("the city was lost").or_default() += 1;
                     continue;
                 };
-                if idle(&was) != idle(&plain)
-                    || plain.producing != with.producing
-                    || !with.buildings.contains(&building)
-                {
-                    t.skipped += 1;
+                if !with.buildings.contains(&building) {
+                    *t.skipped.entry("the building did not arrive").or_default() += 1;
                     continue;
                 }
+                if plain.buildings.contains(&building) {
+                    *t.skipped.entry("the city finished it anyway").or_default() += 1;
+                    continue;
+                }
+                let mut promise = gain.total;
+                if idle(&was) != idle(&plain) {
+                    t.changed += 1;
+                    let Some((again, _)) = gains(&plain).remove(&building) else {
+                        *t.skipped.entry("the next row has no number").or_default() += 1;
+                        continue;
+                    };
+                    promise = again.total;
+                }
                 let got = idle(&with) - idle(&plain);
-                let got_working = working(&with, faction) - working(&plain, faction);
-                if got != gain.total || got_working != gain.total {
+                let city =
+                    |v: &[PlayerView]| v[at].cities.iter().find(|c| c.id == id).unwrap().population;
+                // Bought while the city was building it, so the city goes on with something else.
+                let same_build = plain.producing == with.producing;
+                let wanted = while_building(&plain, city(&baseline), faction, promise);
+                let got_working = working(&with) - working(&plain);
+                if got != promise || (same_build && got_working != wanted) {
                     t.wrong.push(format!(
-                        "{name} {faction:?} {id:?} {building:?} making {:?}: promised {:?}, got {got:?}, working {got_working:?}",
-                        plain.producing, gain.total
+                        "{name} {faction:?} {id:?} {building:?} making {:?}: promised {promise:?}, got {got:?}; working {wanted:?}, got {got_working:?}",
+                        plain.producing
                     ));
                 }
+                t.split += usize::from(same_build && wanted.food > 0 && wanted.production > 0);
                 let rules = start.setup.rule_experiments;
                 let listed = rules.building_stats_for(faction, building).yields;
                 if gain.total == Yields::ZERO && listed != Yields::ZERO {
@@ -296,6 +342,46 @@ fn every_building_gives_every_people_what_its_row_promised() {
     }
     assert!(all.seen.contains(&(Faction::Egypt, BuildingKind::Granary)));
     assert!(all.locked > 0 && all.not_listed > 0 && all.scouts > 0 && all.projects > 0);
+}
+
+/// A hungry Egyptian city that trains a Scout eats part of what a building adds and builds with the rest.
+#[test]
+fn a_hungry_egyptian_city_eats_part_of_its_food_and_builds_with_the_rest() {
+    let mut start = quiet(SAVES[4].1);
+    let egypt = start.players.iter().find(|p| p.faction == Faction::Egypt);
+    let egypt = egypt.unwrap().id;
+    let ids: Vec<CityId> = start.cities_of(egypt).map(|c| c.id).collect();
+    let mut splits = 0;
+    for id in ids {
+        for population in 1..40 {
+            let c = start.cities.get_mut(&id).unwrap();
+            c.population = population;
+            c.producing = Some(ProductionItem::Unit {
+                unit: UnitKind::Scout,
+            });
+            let view = player_view(&start, egypt);
+            let Some(plain) = cities(&view).remove(&id) else {
+                break;
+            };
+            for (building, (gain, _)) in gains(plain) {
+                let wanted = while_building(plain, population, Faction::Egypt, gain.total);
+                if wanted.food <= 0 || wanted.production <= 0 {
+                    continue;
+                }
+                let mut built = start.clone();
+                economy::install_building(built.cities.get_mut(&id).unwrap(), building);
+                let after = player_view(&built, egypt);
+                let with = cities(&after).remove(&id).unwrap();
+                assert_eq!(
+                    working(with) - working(plain),
+                    wanted,
+                    "{building:?} at {population}"
+                );
+                splits += 1;
+            }
+        }
+    }
+    assert!(splits > 0);
 }
 
 #[test]
@@ -332,7 +418,7 @@ fn upgrade_walls_adds_the_health_its_row_promised() {
             if was.wall_tier() != start.cities[&id].wall_tier()
                 || now.walls_upgrades == was.walls_upgrades
             {
-                t.skipped += 1;
+                *t.skipped.entry("upgraded in both turns").or_default() += 1;
                 continue;
             }
             let got = now.walls_max_hp() - was.walls_max_hp();
@@ -398,7 +484,8 @@ fn roadworks_open_the_silk_road_and_share_the_food_their_row_promised() {
     let all = on_every_save(|name, start| {
         let mut t = Tally::default();
         let before = views(&start);
-        let baseline = views(&resolve_turn(&start, &BTreeMap::new()).0);
+        let unchanged = resolve_turn(&start, &BTreeMap::new()).0;
+        let baseline = views(&unchanged);
         let item = ProductionItem::Building {
             building: BuildingKind::Roadworks,
         };
@@ -423,43 +510,46 @@ fn roadworks_open_the_silk_road_and_share_the_food_their_row_promised() {
                 let player = &start.players[at];
                 let orders =
                     BTreeMap::from([(player.id, vec![Order::BuyItem { city: *id, item }])]);
-                let after = player_view(&resolve_turn(&start, &orders).0, player.id);
+                let played = resolve_turn(&start, &orders).0;
+                let after = player_view(&played, player.id);
                 let (plain, with) = (cities(&baseline[at]), cities(&after));
                 let (Some(was), Some(a), Some(b)) =
                     (cities(&before[at]).remove(id), plain.get(id), with.get(id))
                 else {
-                    t.skipped += 1;
+                    *t.skipped.entry("the city was lost").or_default() += 1;
                     continue;
                 };
-                // Today's harvest is what the number is for, so another city's change that turn voids the comparison.
-                let promised_again = gains(a).remove(&BuildingKind::Roadworks);
-                if promised_again.is_none_or(|g| g.0.road_food != gain.road_food) {
-                    println!(
-                        "harvest changed: {name} {:?} {id:?}: {:?}",
-                        player.faction, gain.road_food
-                    );
-                    t.skipped += 1;
+                if !b.buildings.contains(&BuildingKind::Roadworks) {
+                    *t.skipped.entry("the building did not arrive").or_default() += 1;
                     continue;
                 }
-                if idle(was) != idle(a) || !b.buildings.contains(&BuildingKind::Roadworks) {
-                    t.skipped += 1;
+                // The number is for the harvest of the turn its row is read, and the harvest can change as the turn ends.
+                let Some((now, _)) = gains(a).remove(&BuildingKind::Roadworks) else {
+                    *t.skipped.entry("the next row has no number").or_default() += 1;
                     continue;
-                }
-                let shared = |all: &BTreeMap<CityId, &CityDetail>| {
-                    all.values().map(|d| d.shared_food).sum::<i32>()
                 };
-                let food = shared(&with) - shared(&plain);
+                t.changed += usize::from(idle(was) != idle(a) || now.road_food != gain.road_food);
                 let got = idle(b) - idle(a);
-                if got != gain.total || (food - gain.road_food).abs() > 1 {
+                // Sharing pays out its tenths of a Food in turn over ten turns.
+                let ten_turns = |mut state: GameState| -> i32 {
+                    let first = state.turn;
+                    let of = |turn| {
+                        state.turn = turn;
+                        let view = player_view(&state, player.id);
+                        cities(&view).values().map(|d| d.shared_food).sum::<i32>()
+                    };
+                    (first..first + 10).map(of).sum()
+                };
+                let food = ten_turns(played) - ten_turns(unchanged.clone());
+                if got != now.total || food.max(0) / 10 != now.road_food {
                     t.wrong.push(format!(
-                        "{name} {:?} {id:?}: promised {:?} and {} Food by road, got {got:?} and {food}",
-                        player.faction, gain.total, gain.road_food
+                        "{name} {:?} {id:?}: promised {:?} and {} Food by road, got {got:?} and {food} in ten turns",
+                        player.faction, now.total, now.road_food
                     ));
                 }
                 t.checked += 1;
-                t.silk_roads +=
-                    usize::from(gain.after.is_some() && player.faction == Faction::Mongols);
-                t.road_food += usize::from(gain.road_food > 0);
+                t.silk_roads += usize::from(now.silk_road > 0);
+                t.road_food += usize::from(now.road_food > 0);
             }
         }
         t

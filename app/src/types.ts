@@ -523,9 +523,11 @@ export interface BuildingGain {
   won_back?: Yields;
   /** The city's yields with the building, where a technology's city forecast (`yields_after`) doesn't say the same. */
   after?: CityYields;
-  /** It adds Food, and the city shares Food by road, or would with this building. */
+  /** The city shares Food by road, or would with this building. */
   shares_food?: boolean;
-  /** Food a turn that sharing over the roads it lays adds across the empire at today's harvest. */
+  /** Gold in `total` from the Silk Road its roads open. */
+  silk_road?: number;
+  /** Food a turn that sharing over the roads it lays adds across the empire at today's harvest, on average, rounded down. */
   road_food?: number;
   /** What Upgrade Walls adds to the full Walls bar, and the bar with every upgrade. */
   walls?: { added: number; most: number };

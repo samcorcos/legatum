@@ -688,7 +688,7 @@
     },
     {
      "k": "p",
-     "t": "From your Industrial era, a city you run can join a province too. Select the city: the button names the province it would join, the nearest within six tiles with room, or the new one it would start. Any build in progress finishes first. A project stops, so the governor can choose. To run any province city yourself, select it and choose Run this city yourself. You can run up to five."
+     "t": "From your Industrial era, a city you run can join a province too. Select the city: the button names the province it would join, the nearest within six tiles with room, or the new one it would start. Any build in progress finishes first. A project stops, so the governor can choose. To run any province city yourself, select it and choose Run this city yourself. You can run up to five. If you already do, give one to a province first. You can do both in the same turn."
     },
     {
      "k": "h",
@@ -1818,7 +1818,7 @@
     },
     {
      "k": "p",
-     "t": "Ruhr Foundry replaces Forge: 320 Production. Needs Iron Working. Upgrades a Workshop in a city of 4 or more. Costs 50 Iron."
+     "t": "Ruhr Foundry replaces Forge. Needs Iron Working. Upgrades a Workshop in a city of 3 or more. Costs 50 Iron."
     },
     {
      "k": "p",
@@ -2256,7 +2256,7 @@
    "blocks": [
     {
      "k": "p",
-     "t": "What the things in the game were in real history, and what each one does here. Resources and goods come first, then technologies, earliest eras first."
+     "t": "What the things in the game were in real history, and what each one does here. Resources and goods come first, then technologies, then buildings, earliest eras first."
     },
     {
      "k": "h",
@@ -2753,6 +2753,190 @@
     {
      "k": "p",
      "t": "**In the game.** Reveal the whole map to your team; units still need sight. +10% Production in every city. After the last technology, research it again: 10% more each time for 30 Microchips."
+    },
+    {
+     "k": "h",
+     "t": "History of the Granary"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** +2 Food. Upgrades to the Mill with Feudalism."
+    },
+    {
+     "k": "h",
+     "t": "History of the Workshop"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Bronze Working. +2 Production. Upgrades to the Forge with Iron Working."
+    },
+    {
+     "k": "h",
+     "t": "History of the Market"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Currency. +3 Gold. Upgrades to the Bank with Banking."
+    },
+    {
+     "k": "h",
+     "t": "History of the Library"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Writing. +3 Science. Upgrades to the University with Education."
+    },
+    {
+     "k": "h",
+     "t": "History of Walls"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Masonry. +10 city strength. Hits land on the Walls first; the city fires at enemies within 2 tiles."
+    },
+    {
+     "k": "h",
+     "t": "History of the Imperial Diwan"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Currency. India only: build after every owned city has a Revenue Office. It can count toward a mission."
+    },
+    {
+     "k": "h",
+     "t": "History of the Forge"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Iron Working. Makes 1 Steel each turn. Machinery unlocks Crossbowmen. Each costs 10 Steel. +3 Production. Upgrades your Workshop. Needs 3 population."
+    },
+    {
+     "k": "h",
+     "t": "History of Roadworks"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Engineering. +1 Gold. Roads link cities within 8 tiles (12 with Railways) for trade, cheaper technologies and shared Food, starting at +10%."
+    },
+    {
+     "k": "h",
+     "t": "History of the Walls of Constantinople"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Engineering. Byzantium, first capital only: bigger Walls, growing each era, mending after 5 turns unattacked. Can count toward a mission; lost with the city."
+    },
+    {
+     "k": "h",
+     "t": "History of the Yam Relay Station"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Each Mongol empire gets one. It lays roads to every city on the map, and it can count toward a mission."
+    },
+    {
+     "k": "h",
+     "t": "History of the Mill"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Feudalism. +3 Food. Upgrades your Granary."
+    },
+    {
+     "k": "h",
+     "t": "History of the Agoge"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Chivalry. Spartan military units trained here start one level higher. Veterans retire here to Honour the Veterans."
+    },
+    {
+     "k": "h",
+     "t": "History of the University"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Education. +4 Science. Upgrades your Library. Needs 5 population."
+    },
+    {
+     "k": "h",
+     "t": "History of the Bank"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Banking. +4 Gold. Upgrades your Market. Needs 5 population."
+    },
+    {
+     "k": "h",
+     "t": "History of the Munitions Works"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Gunpowder. Makes 2 Munitions each turn. Pike and Shot unlocks Musketmen and Arquebusiers. Each costs 10 Munitions. For gunpowder infantry, artillery and bombers."
+    },
+    {
+     "k": "h",
+     "t": "History of the Factory"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Industrialization. Makes 1 Machines each turn. The Forge keeps making Steel. Automobile unlocks Early Tanks. Each costs 20 Machines. +5 Production. Upgrades your Forge. Needs 6 population."
+    },
+    {
+     "k": "h",
+     "t": "History of the Fertilizer Works"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Industrialization. +2 Food per working Farm. Requires a Mill and a working Farm. All worked, unpillaged Farms benefit, including Wheat Farms. There is no limit."
+    },
+    {
+     "k": "h",
+     "t": "History of the Stock Exchange"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Electricity. +6 Gold, on top of the Market and Bank. Upgrades your Bank. Needs 8 population."
+    },
+    {
+     "k": "h",
+     "t": "History of the Haber–Bosch Plant"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Mass Mobilisation. Makes 2 Niter each turn instead of 1 Steel. Once you start it, the Factory makes no Steel and sends no Production by road."
+    },
+    {
+     "k": "h",
+     "t": "History of the Research Lab"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Electronics. +6 Science, on top of the Library and University. Upgrades your University. Needs 8 population."
+    },
+    {
+     "k": "h",
+     "t": "History of the Supermarket"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Green Revolution. +4 Food, on top of the Granary and Mill. Upgrades your Mill."
+    },
+    {
+     "k": "h",
+     "t": "History of Air Defence"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Guided Missiles. Stops one enemy air strike on this city each turn. Stealth Bombers pass it."
+    },
+    {
+     "k": "h",
+     "t": "History of the Chip Fab"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Semiconductors. Makes 2 Microchips each turn. Jets, stealth aircraft, Combat Drones, Autonomous Armour and Rocket Artillery each cost 30 Microchips. Nuclear Fission adds 1 more a turn."
     }
    ]
   },

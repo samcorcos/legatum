@@ -541,8 +541,12 @@ const piecePrice = (faction: Faction, p: UniquePiece): string => `${costInFactio
 const requiresSentence = (p: UniquePiece): string[] => p.requires ? [`Needs ${p.requires}.`] : [];
 const uniquePieceText = (p: UniquePiece, faction?: Faction): string =>
   [`${p.lead ?? `${p.name} replaces ${p.replaces}`}: ${faction ? piecePrice(faction, p) : `${p.cost} Production`}, ${p.effect}.`, ...requiresSentence(p), ...p.rules, ...(p.other ?? [])].join(' ');
+/** Germany's piece with Industry, where a Forge costs less and needs fewer people than the piece's own line says. The build card shows the price. */
+const foundryInIndustry = (effect = ''): string =>
+  `${UNIQUE_PIECE.Germany.name} replaces ${UNIQUE_PIECE.Germany.replaces}${effect}. ${requiresSentence(UNIQUE_PIECE.Germany)[0]} Upgrades a Workshop in a city of ${buildingMinPopulation('Forge', true)} or more. Costs ${amountOf(buildingIndustryCosts('Forge'), 'Iron')} Iron.`;
 /** The unique piece's line without its numbers: what it replaces, its price (in Food for Egypt), the technology it needs and its rules. For a surface whose faction lines already say the numbers. */
-export const uniquePieceBare = (faction: Faction): string => {
+export const uniquePieceBare = (faction: Faction, industry = false): string => {
+  if (industry && faction === 'Germany') return foundryInIndustry();
   const p = UNIQUE_PIECE[faction];
   return p ? [`${p.lead ?? `${p.name} replaces ${p.replaces}`}: ${piecePrice(faction, p)}.`, ...requiresSentence(p), ...p.rules, ...(p.other ?? [])].join(' ') : '';
 };
@@ -758,7 +762,7 @@ export function factionExcludedBuilding(faction: Faction, building: BuildingKind
 /** Mirrors core `data::available_to_faction`: the faction can build it and it does something
  * for the faction under its own rules. Replacements are the same item kinds. */
 /** Core `data::is_workshop_line_building`: the Workshop and its upgrades. */
-function isWorkshopLine(building: BuildingKind): boolean {
+export function isWorkshopLine(building: BuildingKind): boolean {
   for (let b: BuildingKind | undefined = building; b; b = BUILDING_STATS[b].predecessor) if (b === 'Workshop') return true;
   return false;
 }
@@ -972,6 +976,7 @@ export function itemDescription(item: ProductionItem, faction?: Faction, industr
     return `Improves a worked tile owned by this city.${upgradeNote}`;
   }
   if (item.kind === 'Project') return projectCopy(item.project, faction).blurb;
+  if (industry && faction === 'Germany' && item.kind === 'Building' && item.building === 'Forge') return foundryInIndustry(`: ${UNIQUE_PIECE.Germany.effect}`);
   const piece = faction ? FACTION_PIECES[faction] : null;
   const pieceText = faction && (PIECE_TEXT[faction]?.[itemKey(item)] ?? (piece && sameItem(item, piece.item) ? FACTION_INFO[faction].unique : undefined));
   if (faction && pieceText) return pieceText;
@@ -980,7 +985,8 @@ export function itemDescription(item: ProductionItem, faction?: Faction, industr
   if (item.kind === 'Building' && BUILDING_STATS[item.building].predecessor) {
     const stats = BUILDING_STATS[item.building];
     const from = itemName({ kind: 'Building', building: stats.predecessor! }, faction);
-    const text = `${buildingGoldText(faction, item.building, stats.blurb)}. Upgrades your ${from}.${stats.minPopulation ? ` Needs ${stats.minPopulation} population.` : ''}`;
+    const people = buildingMinPopulation(item.building, industry);
+    const text = `${buildingGoldText(faction, item.building, stats.blurb)}. Upgrades your ${from}.${people ? ` Needs ${people} population.` : ''}`;
     if (faction === 'Germany' && item.building === 'Factory') return `${text} ${GERMANY_FACTORY_NOTE}`;
     return text;
   }
@@ -995,6 +1001,35 @@ export function itemDescription(item: ProductionItem, faction?: Faction, industr
     return `${buildingGoldText(faction, item.building, BUILDING_STATS[item.building].blurb)}. Upgrades to the ${itemName({ kind: 'Building', building: successor }, faction)}${next.requires ? ` with ${TECH_NAME[next.requires]}` : ''}.`;
   }
   return buildingBlurb(faction, item.building);
+}
+
+/**
+ * What a building is besides its yields and its price, as short lines: for the details of a build row that already says what it
+ * adds to its city. Comparisons with other peoples stay in listed values. `sharing`, `silkRoad`: the row's details say what
+ * its roads bring.
+ */
+export function buildingUse(building: BuildingKind, faction: Faction, { sharing = false, silkRoad = false } = {}): string[] {
+  const name = (b: BuildingKind) => itemName({ kind: 'Building', building: b }, faction);
+  const stats = BUILDING_STATS[building];
+  const piece = FACTION_PIECES[faction], unique = piece && sameItem(piece.item, { kind: 'Building', building }) ? UNIQUE_PIECE[faction] : null;
+  const upgrades = stats.predecessor && `pgrades your ${name(stats.predecessor)}`;
+  const people = stats.minPopulation ? ` Needs ${stats.minPopulation} population.` : '';
+  const next = BUILDING_KINDS.find((b) => BUILDING_STATS[b].predecessor === building);
+  if (building === 'Roadworks') {
+    const range = faction === 'Inca' ? [RULES.tambosRange, RULES.railwaysTambosRange] : [8, 12];
+    const links = `Roads link cities within ${range[0]} tiles (${range[1]} with Railways)`;
+    return [`${links}${sharing ? '.' : ' for trade, cheaper technologies and shared Food.'}`,
+      faction === 'Mongols' && !silkRoad ? MONGOLS_SILK_ROAD : '',
+      faction === 'Inca' ? `Friendly units resting here heal ${RULES.tambosHealBonus} more health.` : ''].filter(Boolean);
+  }
+  if (building === 'FertilizerWorks') return ['Every worked, unpillaged Farm counts, including Wheat Farms.'];
+  if (unique) return [`${unique.name} replaces ${unique.replaces}${upgrades ? ` and u${upgrades}` : ''}.${people}`, ...unique.rules];
+  const gold = (b: BuildingKind, f?: Faction) => (f ? buildingStatsFor(f, b) : BUILDING_STATS[b]).yields.gold ?? 0;
+  return [
+    faction === 'Athens' && building === 'Market' ? `Athens Markets make ${gold('Market') - gold('Market', 'Athens')} Gold less than other Markets.` : '',
+    upgrades ? `U${upgrades}.${people}` : next ? `Upgrades to the ${name(next)}${BUILDING_STATS[next].requires ? ` with ${TECH_NAME[BUILDING_STATS[next].requires!]}` : ''}.` : '',
+    faction === 'Germany' && building === 'Factory' ? GERMANY_FACTORY_NOTE : '',
+  ].filter(Boolean);
 }
 
 export function buildingBlurb(faction: Faction | undefined, building: BuildingKind): string {

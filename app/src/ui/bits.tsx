@@ -158,12 +158,13 @@ export function Kbd({ children }: { children: ReactNode }) {
  * What a building changes in a city: every yield now → after, then the sources of only the yields
  * that change. The shared tile-focus context appears once.
  */
-export function YieldsAfter({ now, after }: { now: Yields; after: CityYields }) {
+/** `basis`: what else both sides leave out, added to the note. */
+export function YieldsAfter({ now, after, basis = '' }: { now: Yields; after: CityYields; basis?: string }) {
   const changed = YIELD_KEYS.filter((k) => after.total[k] !== now[k]);
   return (
     <div className="bd">
       <div className="bd-title">After completion</div>
-      <div className="bd-note">At today's population.</div>
+      <div className="bd-note">At today's population{basis}.</div>
       {YIELD_KEYS.map((k) => (
         <div className={`bd-row ${changed.includes(k) ? '' : 'muted'}`} key={k}>
           <span><YieldIcon k={k} size={12} /> {YIELD_LABEL[k]}</span>

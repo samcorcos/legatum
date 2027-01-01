@@ -1,6 +1,6 @@
 // What a building gives its city, in the engine's own before-and-after numbers (core `economy::BuildingGain`), and what
 // corruption takes from an Indian one. Nothing here works out a yield: it only words the numbers the view carries.
-import { BUILDING_KINDS, BUILDING_STATS, MONGOLS_SILK_ROAD, RULES, buildingStatsFor, isProductionBuilding, itemName, itemSummary } from './data';
+import { BUILDING_KINDS, BUILDING_STATS, RULES, buildingStatsFor, buildingUse, isWorkshopLine, itemName, itemSummary } from './data';
 import { withArticle } from './resources';
 import { andList } from './rivalWin';
 import type { BuildingGain, BuildingKind, CityCorruption, Faction, Yields } from './types';
@@ -9,10 +9,9 @@ import { YIELD_KEYS, YIELD_LABEL } from './ui/yieldKeys';
 const nonzero = (y: Partial<Yields>) => YIELD_KEYS.filter((k) => y[k]);
 /** "2 Food", "1 Production", ... for every yield that isn't 0. */
 const amounts = (y: Partial<Yields>) => nonzero(y).map((k) => `${Math.abs(y[k]!)} ${YIELD_LABEL[k]}`);
-const signedAmounts = (y: Partial<Yields>) => nonzero(y).sort((a, b) => Number(y[b]! > 0) - Number(y[a]! > 0))
-  .map((k) => `${y[k]! > 0 ? '+' : '−'}${Math.abs(y[k]!)} ${YIELD_LABEL[k]}`).join(', ');
+const signedAmounts = (y: Partial<Yields>) => nonzero(y).map((k) => `${y[k]! > 0 ? '+' : '−'}${Math.abs(y[k]!)} ${YIELD_LABEL[k]}`).join(', ');
 const each = (value: (k: keyof Yields) => number) => Object.fromEntries(YIELD_KEYS.map((k) => [k, value(k)])) as unknown as Yields;
-const name = (building: BuildingKind) => itemName({ kind: 'Building', building }, 'India');
+const nameOf = (building: BuildingKind, faction: Faction) => itemName({ kind: 'Building', building }, faction);
 
 /**
  * `gain.total` in two parts that always add up to it: what the building makes, and what it wins back from corruption. A
@@ -24,97 +23,89 @@ export function gainParts(gain: BuildingGain): { makes: Yields; back: Yields } {
 }
 
 /** What the building makes, as its listed yields name it: a Workshop's is "Production". Null for one that makes none. */
-function product(building: BuildingKind): string | null {
+function product(building: BuildingKind, faction: Faction): string | null {
   if (building === 'FertilizerWorks') return YIELD_LABEL.food;
-  const made = nonzero(buildingStatsFor('India', building).yields);
+  const made = nonzero(buildingStatsFor(faction, building).yields);
   return made.length ? made.map((k) => YIELD_LABEL[k]).join(' or ') : null;
 }
 
+/** The rest of a building's summary, after its yields. */
+const summaryRest = (building: BuildingKind, faction: Faction) => itemSummary({ kind: 'Building', building }, faction).split('; ').slice(1).join('; ');
+
 /** What a building is for besides its yields: the next one on its line, or the rest of its summary. Null when there is nothing else. */
-function otherUse(building: BuildingKind): { row: string; sentence: string } | null {
+function otherUse(building: BuildingKind, faction: Faction): { row: string; sentence: string } | null {
   const next = BUILDING_KINDS.find((b) => BUILDING_STATS[b].predecessor === building);
-  if (next) return { row: `needed for ${withArticle(name(next))}`, sentence: `you need it for ${withArticle(name(next))}` };
-  const rest = itemSummary({ kind: 'Building', building }, 'India').split('; ').slice(1).join('; ');
+  if (next) return { row: `needed for ${withArticle(nameOf(next, faction))}`, sentence: `you need it for ${withArticle(nameOf(next, faction))}` };
+  const rest = summaryRest(building, faction);
   return rest ? { row: rest, sentence: `it ${rest}` } : null;
 }
 
-/** Food counts before the empire's cities share it by road, so a city on such a road says so. */
-const SHARED = ' (before Food is shared)';
-
-/**
- * What the building really gives a city that loses nothing to corruption, where that isn't what `listed` says: `yields` for
- * the row's text, `note` for what the number leaves out. Null when the listed yields are right, or there is no number.
- */
-export function realYields(building: BuildingKind, faction: Faction, gain: BuildingGain | undefined, listed: Partial<Yields> = buildingStatsFor(faction, building).yields): { yields: string; note: string } | null {
-  if (!gain || !nonzero(gain.total).length) return null;
-  const germanFood = faction === 'Germany' && isProductionBuilding(building) ? 1 : 0;
-  const same = YIELD_KEYS.every((k) => gain.total[k] === (listed[k] ?? 0) - (k === 'food' ? germanFood : 0));
-  // Egypt's Food builds while the city builds, and feeds it otherwise.
-  const note = gain.total.food > 0 && faction === 'Egypt' ? ' (or build progress)' : gain.shares_food ? SHARED : '';
-  if (same && !note) return null;
-  return { yields: signedAmounts(gain.total), note };
+export interface BuildingTextContext {
+  /** The city loses yields to corruption. */
+  corrupt?: boolean;
+  /** Industry's recipe line, for a building that has one. */
+  recipe?: string | null;
+  /** The working Farms a Fertilizer Works would feed, and the Food its rule lists for them. */
+  farms?: number;
+  farmFood?: number;
 }
-
-/** `text` with the building's listed yields replaced by `real`, which goes in front when the text names none. */
-export function withRealYields(text: string, building: BuildingKind, faction: Faction, real: string): string {
-  const listed = signedAmounts(buildingStatsFor(faction, building).yields);
-  return listed && text.includes(listed) ? text.replace(listed, real) : [real, text].filter(Boolean).join('; ');
-}
-
-/** A building's description, saying that its Gold counts the Silk Road that new Roadworks open. */
-const silkRoad = (text: string, gain: BuildingGain) => !gain.after ? text
-  : text.replace(MONGOLS_SILK_ROAD, `This includes the Silk Road: ${MONGOLS_SILK_ROAD[0].toLowerCase()}${MONGOLS_SILK_ROAD.slice(1)}`);
-
-/** A building's description, with what the roads it lays bring here: the Silk Road, and an amount of shared Food in place of the percentage. */
-export const roadText = (text: string, gain: BuildingGain): string => !gain.road_food ? silkRoad(text, gain)
-  : `${silkRoad(text, gain).replace('shared Food, starting at +10%', 'shared Food')} At today’s harvest, sharing would add about ${gain.road_food} Food a turn across your cities.`;
-
-/** "+3 Gold, and wins back 2 Food, 1 Production, 4 Gold". Empty when no yield changes. */
-function gainText(gain: BuildingGain): string {
-  const { makes, back } = gainParts(gain);
-  const made = signedAmounts(makes), won = amounts(back).join(', ');
-  return made && won ? `${made}, and wins back ${won}` : won ? `Wins back ${won}` : made;
+/** The one wording of what a building gives its city, for every place that says it. */
+export interface BuildingText {
+  /** The build list's line. */
+  row: string;
+  /** The details: short lines that give each amount once. */
+  tip: string[];
+  /** The advisor's sentence. */
+  sentence: (city: string) => string;
 }
 
 /**
- * A building's build-row line in a city that loses yields to corruption: what it gives here in place of the listed yields,
- * and what else it is for. Null for a building that makes no yields. `farms`: the working Farms a Fertilizer Works would feed.
+ * What a building really gives its city. Null where the engine gives no number, and for a building that makes no yields: the
+ * listed text stands.
  */
-export function rowHere(building: BuildingKind, gain: BuildingGain, farms = 0): string | null {
-  const made = product(building);
-  if (!made) return null;
-  const shared = gain.shares_food ? SHARED : '';
-  if (building === 'Market') {
-    const little = nonzero(gainParts(gain).back).length ? '' : '. Too little corruption here to win any back';
-    return `${gainText(gain) || `No extra ${made} here`}${shared}${little}`;
-  }
-  const text = gainText(gain);
-  const here = text ? `${text} here${shared}` : `No extra ${made} here`;
-  if (building === 'FertilizerWorks') return `${here} · ${farms ? `${farms} working Farm${farms === 1 ? '' : 's'}, +2 Food each` : '+2 Food for each working Farm'} before corruption`;
-  const rest = text ? itemSummary({ kind: 'Building', building }, 'India').split('; ').slice(1).join('; ') : otherUse(building)?.row;
-  return rest ? `${here}; ${rest}` : here;
-}
-
-/** The Office in a city that loses nothing to corruption: `listed` is its ordinary line. */
-export const officeNearCapital = (listed: string): string => `${listed}. No corruption here to halve`;
-
-/** The building's description with its listed yields marked as what it makes before corruption takes a share. */
-export function beforeCorruption(text: string, building: BuildingKind, gain: BuildingGain): string {
-  const listed = signedAmounts(buildingStatsFor('India', building).yields);
-  const made = signedAmounts(each((k) => gain.total[k] - (gain.won_back?.[k] ?? 0)));
-  return listed && made ? text.replaceAll(listed, `${made} before corruption`) : text;
-}
-
-/** The advisor's sentence about a building in a corrupt city. Null for a building that makes no yields. */
-export function gainSentence(building: BuildingKind, city: string, gain: BuildingGain): string | null {
-  const made = product(building);
-  if (!made) return null;
+export function buildingText(building: BuildingKind, faction: Faction, gain: BuildingGain | null | undefined, ctx: BuildingTextContext = {}): BuildingText | null {
+  const made = product(building, faction);
+  if (!gain || !made) return null;
+  const some = nonzero(gain.total).length > 0;
+  // Industry's own words for these say that Egypt gets no Production, and what they are for.
+  if (!some && faction === 'Egypt' && isWorkshopLine(building)) return null;
   const { makes, back } = gainParts(gain);
-  const bits = [['adds', amounts(each((k) => Math.max(0, makes[k])))], ['wins back', amounts(back)]] as const;
-  const clause = bits.filter(([, list]) => list.length).map(([verb, list]) => `${verb} ${andList(list)}`).join(' and ');
-  if (clause) return `${name(building)} ${clause} in ${city}${gain.shares_food ? ', before Food is shared' : ''}.`;
-  const use = otherUse(building);
-  return `${name(building)} adds no extra ${made} in ${city}${use ? `, but ${use.sentence}` : ''}.`;
+  const plus = each((k) => Math.max(0, makes[k])), minus = each((k) => Math.min(0, makes[k]));
+  const won = amounts(back), farms = ctx.farms ?? 0;
+  const from = building === 'FertilizerWorks' && farms && !ctx.corrupt ? ` from ${farms} Farm${farms === 1 ? '' : 's'}` : '';
+  const ups = signedAmounts(plus);
+  const gains = ups && won.length ? `${ups}, and wins back ${won.join(', ')}` : won.length ? `Wins back ${won.join(', ')}` : ups && `${ups}${from}`;
+  const shared = gain.shares_food && gain.total.food ? ' (before Food is shared)' : '';
+  const costs = signedAmounts(minus);
+  // Egypt's surplus Food is its build progress, and a hungry city eats first.
+  const builds = faction === 'Egypt' && gain.total.food > 0 ? 'Surplus Food builds' : '';
+
+  const headline = gains || `No extra ${made} here`;
+  const here = gains && ctx.corrupt && building !== 'Market' ? ' here' : '';
+  const office = faction !== 'India' || building !== 'Market' ? ''
+    : !ctx.corrupt ? 'No corruption here to halve' : won.length ? '' : 'Too little corruption here to win any back';
+  const rest = ctx.recipe || building === 'FertilizerWorks' ? '' : (gains ? summaryRest(building, faction) : otherUse(building, faction)?.row) ?? '';
+  const perFarm = building !== 'FertilizerWorks' ? ''
+    : ctx.corrupt ? `${farms ? `${farms} working Farm${farms === 1 ? '' : 's'}, +2 Food each` : '+2 Food for each working Farm'} before corruption`
+      : !gains || gain.total.food === ctx.farmFood ? '+2 per working Farm' : '';
+  const row = [[`${headline}${here}${costs ? '' : shared}`, rest].filter(Boolean).join('; '), perFarm || ctx.recipe, costs && `${costs}${shared}`]
+    .filter(Boolean).join(' · ') + [builds, office].filter(Boolean).map((s) => `. ${s}`).join('');
+
+  const silk = gain.silk_road ? `Includes ${gain.silk_road} Gold from the Silk Road` : '';
+  const sharing = gain.road_food ? `Your cities would gain about ${gain.road_food} Food a turn from sharing.` : '';
+  const tip = [
+    [`${[headline, costs].filter(Boolean).join(', ')}${shared}`, builds, office, silk].filter(Boolean).map((s) => `${s}.`).join(' '),
+    ...buildingUse(building, faction, { sharing: !!sharing, silkRoad: !!silk }), sharing, ctx.recipe && !perFarm ? ctx.recipe : '',
+  ].filter((line): line is string => !!line);
+
+  const sentence = (city: string) => {
+    const clause = ([['adds', amounts(plus)], ['wins back', won], ['costs', amounts(minus)]] as const)
+      .filter(([, list]) => list.length).map(([verb, list]) => `${verb} ${andList(list)}`);
+    const name = nameOf(building, faction), use = otherUse(building, faction);
+    if (!gains) return `${name} adds no extra ${made} in ${city}${use ? `, but ${use.sentence}` : ''}.`;
+    return `${name} ${andList(clause)} in ${city}${shared ? ', before Food is shared' : ''}.${builds ? ` ${builds}.` : ''}`;
+  };
+  return { row, tip, sentence };
 }
 
 /** The city panel's line: why this city loses yields, and how much. Null when it loses nothing. */

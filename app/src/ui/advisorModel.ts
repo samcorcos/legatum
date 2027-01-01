@@ -1,5 +1,5 @@
 /** The advisor explains one decision from an AI plan made from this seat's own view. */
-import { gainSentence } from '../buildingGain';
+import { buildingText } from '../buildingGain';
 import { isIndustryMode, MICROCHIPS_PER_FAB, MICROCHIPS_WITH_FISSION, MUNITIONS_PER_WORKS } from '../industry';
 import { missionsOpen, missionWork } from '../missions/model';
 import { create } from 'zustand';
@@ -222,9 +222,9 @@ export function advisorWhy(order: Order, view: PlayerView, city?: CityView, unit
       if (item.building === 'MunitionsWorks') return `It makes ${MUNITIONS_PER_WORKS} Munitions every turn and uses nothing up.`;
       const yields = buildingStatsFor(faction, item.building).yields;
       const gain = (['food', 'production', 'gold', 'science'] as YieldKey[]).find((key) => (yields[key] ?? 0) > 0);
-      const sentence = city.detail?.corruption && here && gainSentence(item.building, city.name, here);
-      if (sentence) return sentence;
-      if (gain) return `${itemName(item, faction)} adds ${here?.total[gain] || yields[gain]} ${YIELD_LABEL[gain]} in ${city.name}.`;
+      const text = buildingText(item.building, faction, here, { corrupt: !!city.detail?.corruption });
+      if (text) return text.sentence(city.name);
+      if (gain) return `${itemName(item, faction)} adds ${yields[gain]} ${YIELD_LABEL[gain]} in ${city.name}.`;
       return cardReason(item, faction);
     }
     if (item.kind === 'Improvement') {

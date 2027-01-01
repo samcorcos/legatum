@@ -3151,9 +3151,17 @@ pub fn tactical_view(state: &GameState, me: PlayerId, public: &PublicView) -> Pl
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum BuildMode {
     Full,
+    /// `Full` without what each building would change in its city (`ai_view`).
+    Brain,
     Decisions,
     Tactical,
     Map,
+}
+
+impl BuildMode {
+    fn full(self) -> bool {
+        matches!(self, Self::Full | Self::Brain)
+    }
 }
 
 fn tactical_city_detail(state: &GameState, c: &City) -> CityDetail {
@@ -3228,10 +3236,12 @@ pub fn player_view_with(state: &GameState, me: PlayerId, public: &PublicView) ->
 }
 
 /// `player_view` for a brain (a deal quote, a stand-in, a rollout): the same view without the charts'
-/// record, `PlayerView::history`, and without what no screen shows of an unmet empire (`unmet::hide_unmet`).
+/// record, `PlayerView::history`, without `ProductionOption::gain`, which no brain reads, and without what
+/// no screen shows of an unmet empire (`unmet::hide_unmet`).
 /// An AI seat's own turn uses `ViewDetail::Decisions`, which has neither.
 pub fn ai_view(state: &GameState, me: PlayerId) -> PlayerView {
-    let mut view = player_view(state, me);
+    let (public, cache) = (public_view(state), &mut Default::default());
+    let mut view = build_player_view(state, me, &public, BuildMode::Brain, Some(cache));
     view.history = None;
     unmet::hide_unmet(&mut view);
     view
@@ -3322,7 +3332,7 @@ fn build_player_view(
     mode: BuildMode,
     mut cache: Option<&mut crate::yields_cache::ViewCache>,
 ) -> PlayerView {
-    let full = mode == BuildMode::Full;
+    let full = mode.full();
     let tactical = mode == BuildMode::Tactical;
     let given = state;
     let carried = if tactical {
@@ -3737,7 +3747,7 @@ fn build_player_view(
                         detail,
                         &stockpiles,
                         cache.as_deref_mut().expect("city detail needs cache"),
-                        &mut roads,
+                        (mode == BuildMode::Full).then_some(&mut roads),
                     ))
                 } else if tactical {
                     Some(tactical_city_detail(state, c))
@@ -4347,7 +4357,7 @@ pub fn observer_view_for(state: &GameState, perspective: PlayerId) -> PlayerView
                     ViewDetail::Full,
                     stockpiles,
                     cache,
-                    roads,
+                    Some(roads),
                 )),
                 state.player(c.owner).faction,
                 state.setup.rule_experiments,
@@ -4385,7 +4395,7 @@ fn unit_view(
     // The owner's `PlayerView::stockpiles`, when worked out.
     stockpiles: Option<&[crate::stockpile::StockpileView]>,
 ) -> UnitView {
-    let full = mode == BuildMode::Full;
+    let full = mode.full();
     let map_only = mode == BuildMode::Map;
     let needs_upgrades = !map_only;
     let stats = state.unit_stats_of(u);
@@ -4664,7 +4674,7 @@ fn building_gains(
                 roads.get_or_insert_with(|| crate::food::RoadForecast::new(state, c.owner));
             let opens_silk_road =
                 owner.faction == Faction::Mongols && !economy::silk_road(state, c);
-            forecast.with_roadworks(c.id, |roaded| {
+            forecast.with_roadworks(c.id, gain.total.food, |roaded| {
                 shares |= roaded.shares;
                 gain.road_food = roaded.food;
                 if opens_silk_road {
@@ -4680,13 +4690,14 @@ fn building_gains(
                         true,
                     );
                     if after.total - idle != gain.total {
+                        gain.silk_road = (after.total - idle - gain.total).gold;
                         gain.total = after.total - idle;
                         gain.after = Some(after);
                     }
                 }
             });
         }
-        gain.shares_food = shares && gain.total.food > 0;
+        gain.shares_food = shares;
         gains.push((building, gain));
     }
     gains
@@ -4708,7 +4719,8 @@ fn city_detail(
     detail: ViewDetail,
     stockpiles: &[crate::stockpile::StockpileView],
     cache: &mut crate::yields_cache::ViewCache,
-    roads: &mut Option<crate::food::RoadForecast>,
+    // None leaves out what each building would change.
+    roads: Option<&mut Option<crate::food::RoadForecast>>,
 ) -> CityDetail {
     let shared_food = road_food.net();
     let production_cost = if matches!(c.producing, Some(ProductionItem::Project { .. })) {
@@ -4752,7 +4764,7 @@ fn city_detail(
             economy::CorruptCity::new(state, c, inputs, corridor_out, &yields, idle, shares)
         })
         .flatten();
-    let gains = if full {
+    let gains = if let Some(roads) = roads.filter(|_| full) {
         let corrupt = corrupt.as_ref();
         building_gains(state, c, &mut cached, corrupt, road_food, roads, pays)
     } else {

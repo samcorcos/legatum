@@ -17,10 +17,6 @@ SOURCES = [
     'ground/plains/texture-1024.png',
     'ground/desert/texture-variety-1024.png',
     'ground/grassland/texture-variety-1024.png',
-    'ground/improvements/farm-512.png',
-    'ground/improvements/irrigated-farm-512.png',
-    'ground/improvements/pasture-512.png',
-    'library/rock/rock-512.png',
 ]
 
 
