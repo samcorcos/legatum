@@ -101,6 +101,13 @@ function planOf(view: PlayerView, far: number, turn: number, watching: boolean):
     }
     if (land.length > (best.get(owner)?.length ?? 0)) best.set(owner, land);
   });
+  // From the left to the right edge of everything each of them owns, on the turned map.
+  const widths = new Map<number, { from: number; to: number }>();
+  owners.forEach((owner, i) => {
+    if (owner < 0) return;
+    const x = turned({ x: centerX(i, view.width), y: centerY(i, view.width) }, turn).x * far, at = widths.get(owner);
+    if (at) { at.from = Math.min(at.from, x); at.to = Math.max(at.to, x); } else widths.set(owner, { from: x, to: x });
+  });
   const empires: Named[] = [], met = knownPlayers(view), marks = led, wide = HEX_SIZE * Math.sqrt(3) * far;
   for (const [owner, land] of best) {
     const p = view.players.find((x) => x.id === owner);
@@ -109,23 +116,29 @@ function planOf(view: PlayerView, far: number, turn: number, watching: boolean):
     const spots = land.map((i) => { const p = turned({ x: centerX(i, view.width), y: centerY(i, view.width) }, turn); return { x: p.x * far, y: p.y * far }; });
     const mid = { x: spots.reduce((sum, s) => sum + s.x, 0) / spots.length, y: spots.reduce((sum, s) => sum + s.y, 0) / spots.length };
     const own = (x: number, y: number) => { const p = turned({ x: x / far, y: y / far }, -turn), i = tileIndex(pixelToHex(p.x, p.y, HEX_SIZE), view.width, view.height); return i >= 0 && owners[i] === owner; };
+    // The places to try, the nearest to the middle of its land first: of those that fit, the first is the one.
+    const tries = spots.flatMap((s) => [-0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75].flatMap((dy) => [0, wide / 2].map((dx) => {
+      const y = s.y + dy * HEX_SIZE * far, x = s.x + dx;
+      return { x, y, cost: Math.hypot(x - mid.x, y - mid.y) };
+    }))).sort((a, b) => a.cost - b.cost);
+    // No name is wider than all its land.
+    const widest = widths.get(owner)!, room = widest.to - widest.from + 2 * HEX_SIZE * far;
     // As large as fits on its own land, clear of the cities, their names and the units. Where nothing does it is left out: the card of a hex and the side panel name it too.
-    let found = null as (Point & { cost: number }) | null;
+    let found: Point | undefined;
     // The seat that tells two empires of one people apart may go under the name.
     for (const px of [30, 26, 23, 20, 17, 15, 13, 11, 10, 9]) for (const lines of new Set([text, text.replace(' · ', '\n')])) {
       if (found) break;
       const rows = lines.split('\n'), w = Math.max(...rows.map((l) => l.length)) * px * (WIDE + gap(px)), high = px * (0.8 + LINE * (rows.length - 1)), steps = Math.ceil(w / (wide * 0.5));
-      for (const s of spots) for (const dy of [-0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75]) for (const dx of [0, wide / 2]) {
-        const y = s.y + dy * HEX_SIZE * far, x = s.x + dx, cost = Math.hypot(x - mid.x, y - mid.y);
-        if (found && cost >= found.cost) continue;
-        let out = false;
-        for (let i = 0; i <= steps && !out; i++) out = rows.some((_, n) => !own(x - w / 2 + w * i / steps, y + px * LINE * (n - (rows.length - 1) / 2)));
-        if (out) continue;
+      if (w > room) continue;
+      const onLand = (x: number, y: number, i: number) => rows.every((_, n) => own(x - w / 2 + w * i / steps, y + px * LINE * (n - (rows.length - 1) / 2)));
+      found = tries.find(({ x, y }) => {
+        // Its ends leave the land first.
+        if (!onLand(x, y, 0) || !onLand(x, y, steps)) return false;
+        for (let i = 1; i < steps; i++) if (!onLand(x, y, i)) return false;
         const box = { x: x - w / 2 - 3, y: y - high / 2 - 2, w: w + 6, h: high + 4 };
-        if (taken.some((t) => t.x < box.x + box.w && t.x + t.w > box.x && t.y < box.y + box.h && t.y + t.h > box.y)) continue;
-        if (marks.some((m) => Math.abs(m.x - x) < w / 2 + 10 && Math.abs(m.y - y) < high / 2 + 12)) continue;
-        found = { x, y, cost };
-      }
+        return !taken.some((t) => t.x < box.x + box.w && t.x + t.w > box.x && t.y < box.y + box.h && t.y + t.h > box.y)
+          && !marks.some((m) => Math.abs(m.x - x) < w / 2 + 10 && Math.abs(m.y - y) < high / 2 + 12);
+      });
       if (found) empires.push({ lines: rows, owner, ...turned({ x: found.x / far, y: found.y / far }, -turn), px });
     }
   }
