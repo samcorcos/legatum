@@ -7,6 +7,7 @@ import { withThe } from '../resources';
 import { foreignCityChoice, freedLine } from '../foreignCity';
 import { moveSelected, promptWar, rangedSelected } from '../commands';
 import { feel } from '../feel';
+import { cancelWar } from '../cancelWar';
 import { RelationBadge } from './ringMedallion';
 import { CityBuy } from './CityBuy';
 import { useConnectionOver } from './turnLead';
@@ -74,6 +75,7 @@ export function ForeignCityActions({ city, view }: { city: CityView; view: Playe
       {/* Pillar 9: the turn's own call to action stays the primary unless an attack is at hand; once an online connection is over, the banner's Rejoin is. */}
       {!unmet && <button className="btn" onClick={diplomacy}>Diplomacy with {them}</button>}
       {!atWar && !declared && 'action' in war && <button className="btn" onClick={() => promptWar(team, null, city.pos)}>Declare War…</button>}
+      {declared && <button className="btn" onClick={() => cancelWar(team)}>Cancel War</button>}
     </div>
     {!atWar && !declared && !('action' in war) && <p className="muted">Not now: Declare War. {war.blocked}</p>}
   </div>;

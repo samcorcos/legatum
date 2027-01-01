@@ -130,6 +130,12 @@ describe('an air strike on a walled city', () => {
       title: 'Berea holds this turn', detail: "You deal more damage: Berea's Alpine Redoubt loses 14 health; you lose no health." });
     render(<ForecastCard forecast={f} ranged view={v} unit={archer} target={city.pos} assault={assault} />);
     expect(container.querySelector('[data-testid="forecast-capture-rules"]')).not.toBeNull();
+    // A bar each for the city and the unit inside it, and which of them the shot doesn't touch (#5029).
+    const text = (id: string) => container.querySelector(`[data-testid="${id}"]`)!.textContent;
+    expect([text('forecast-defender-walls'), text('forecast-defender-hp'), text('forecast-assault-garrison')]).toEqual(['Alpine Redoubt 40 → 26', 'City 200, no damage', 'Garrison no damage']);
+    const spills = { ...assault, walls_hp_after: 0, city_hp_after: 0, garrison: { hp: 100, hp_after: 61, destroyed_chance: 0 } } as unknown as CityAssaultForecast;
+    render(<ForecastCard forecast={f} ranged view={v} unit={archer} target={city.pos} assault={spills} />);
+    expect([text('forecast-defender-hp'), text('forecast-assault-garrison')]).toEqual(['City 200 → 0', 'Garrison 100 → 61−39 health']);
     render(<ForecastCard forecast={f} ranged view={v} unit={archer} target={city.pos} assault={assault} anchor={{ x: 100, y: 100 } as never} />);
     expect(container.querySelectorAll('details')).toHaveLength(0);
   });

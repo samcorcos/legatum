@@ -135,7 +135,10 @@ for (const size of SIZES) test.describe(`the Empire view's Cities ${size.name}`,
         await expect(tile).toBeVisible();
         const card = (await tile.boundingBox())!;
         expect(card.x).toBeGreaterThan(0);
+        // The tapped tile stays in view over it.
+        expect(card.y).toBeGreaterThan(size.height / 2);
         expect(card.x + card.width).toBeLessThan(side.x);
+        expect(card.y + card.height).toBeLessThan((await page.locator('.empire-switch').boundingBox())!.y);
         await shot(page, size, name);
       };
       await tap('empire-touch-card');
@@ -144,6 +147,34 @@ for (const size of SIZES) test.describe(`the Empire view's Cities ${size.name}`,
       await page.getByRole('button', { name: 'All columns' }).click();
       await expect.poll(async () => (await panel.boundingBox())!.width).toBe(560);
       await tap('empire-touch-card-wide');
+      // A longer card, where a unit can go: the tapped tile, over the middle of the window, stays in view above it.
+      await page.keyboard.press('Escape');
+      await page.getByRole('button', { name: 'Fewer columns' }).click();
+      await expect.poll(async () => (await panel.boundingBox())!.width).toBe(352);
+      await page.evaluate(() => {
+        const game = (window as unknown as { legatum: { getState(): { seat: number; views: PlayerView[] }; setState(s: object): void } }).legatum, s = game.getState(), v = s.views[s.seat]!;
+        game.setState({ selection: { kind: 'unit', id: v.units.find((u) => u.owner === v.me && u.military)!.id } });
+      });
+      const side = (await page.locator('.unit-panel').boundingBox())!;
+      const spots = await page.evaluate((from) => {
+        const w = window as unknown as { legatum: { getState(): { seat: number; views: PlayerView[] } }; legatumMap: { toScreen(h: { q: number; r: number }): { x: number; y: number } } };
+        const s = w.legatum.getState(), v = s.views[s.seat]!, taken = new Set([...v.units, ...v.cities].map((o) => `${o.pos.q},${o.pos.r}`)), map = document.querySelector('canvas.map-canvas')!.getBoundingClientRect();
+        // Open land beside the unit's panel and over the middle of the window, where the card opens at the bottom: the lowest first.
+        return v.tiles.flatMap((t, i) => {
+          const r = Math.floor(i / v.width), h = { q: i % v.width - (r - (r & 1)) / 2, r }, p = w.legatumMap.toScreen(h);
+          return t.owner === null && t.explored && !['Mountains', 'Coast', 'Ocean'].includes(t.terrain!) && !taken.has(`${h.q},${h.r}`) && p.y <= map.height / 2 && map.left + p.x > from ? [{ x: map.left + p.x, y: map.top + p.y }] : [];
+        }).sort((a, b) => b.y - a.y).slice(0, 12);
+      }, side.x + side.width + 8);
+      expect(spots.length).toBeGreaterThan(0);
+      let at = spots[0]!;
+      for (at of spots) {
+        await page.touchscreen.tap(at.x, at.y);
+        await expect(tile).toBeVisible();
+        if ((await tile.textContent())!.includes('Move to')) break;
+      }
+      await expect(tile).toContainText('Move to');
+      expect((await tile.boundingBox())!.y).toBeGreaterThan(at.y);
+      await shot(page, size, 'empire-touch-card-move');
     });
   });
 

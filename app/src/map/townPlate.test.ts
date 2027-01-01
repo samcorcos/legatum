@@ -162,6 +162,20 @@ it('measuring a zoomed-out city leaves the names on the 3D map as they are', () 
   expect(nameless(true)).toEqual(before);
 });
 
+it.each(['flat', 'table'])('room for a zoomed-out city counts its name on the side where it stands (%s)', (map) => {
+  releaseSurfaceMarks();
+  const { view, cam: table } = rome(), cam = { ...table, zoom: 0.4, ...map === 'flat' && { table: undefined } }, on = { cam, w: 1000, h: 600 };
+  const cover = (flags: { x: number; y: number; w: number; h: number }[]) => cityBanners(view, cam, 1000, 600, 1, 'atlas', null, new Map(), undefined, undefined, undefined, null, flags)[0]!.cover;
+  const right = cover([]), room = bannerReach(view.cities[0]!, { view }, cam.zoom, on);
+  expect(room.right).toBeGreaterThan(room.left);
+  // A unit stands on its right, and the name goes to the left. It stays there once the unit has left.
+  cover([{ ...right, x: right.x + right.w - 12, w: 12 }]);
+  const left = cover([]), moved = bannerReach(view.cities[0]!, { view }, cam.zoom, on);
+  expect(left.x).toBeLessThan(right.x);
+  expect(moved.left).toBeCloseTo(room.left + right.x - left.x);
+  expect(moved.left).toBeGreaterThan(moved.right);
+});
+
 it('on the flat map zoomed out a name stands clear of the units in the field and of wonders, and selecting one moves no name', () => {
   const o = rome(), flat = { x: o.cam.x, y: o.cam.y, zoom: 0.4 }, at = (pos: { q: number; r: number }, id: number) => ({ id, owner: 0, pos, kind: 'Archer', military: true, hp: 100, level: 1 });
   const side = (units: object[], more: object = {}, game: object = {}) => {

@@ -19,7 +19,7 @@
 - **The 2D map says once when two sections become five.** The advisor tells the player when the Medieval Age begins there, in the place where he introduces the Empire view on the 3D map. Someone who changes to the 3D map later still gets that introduction. While he talks, the card of a tapped tile is hidden, and he ends short of the missions.
 - **The advisor's card stays off the panel** at every width (#5111).
 - **With `?desk=1`** the rail and the panel stand in the same place, so opening one closes the other.
-- **Buying a material that is also sold every turn** shows the standing sale and a link to change it.
+- **Buying a material that is also sold every turn** shows the standing sale and a link to change it. With both rules on one material, every screen names the amount really kept, the higher of the two, as the engine does.
 
 ## God view shows only what is true of every empire
 
@@ -40,6 +40,5 @@ God view is the first empire's view with the whole map revealed. So the old wind
 
 **What is left before the switch goes on for everyone** (the next pull request on #5068):
 
-- **The trading screen's additions** (#4768, `claude/trading-screen`) go into the Trade section before the World market window is removed: the rule that keeps a stock by buying, the market's news, the three figures for each material with price arrows, and its advisor lessons.
-- **More unit types on the screen at once** in Army (#5128).
+- **The trading screen's additions** (#4768, `claude/trading-screen`) go into the Trade section before the World market window is removed: the market's news with its advisor lesson, and the three figures for each material with price arrows. The rule that keeps a stock by buying is there already.
 - **The advisor, the Guide, How to Play and "Whole map"** still describe the old windows.

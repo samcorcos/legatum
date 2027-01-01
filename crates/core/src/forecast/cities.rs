@@ -69,6 +69,7 @@ fn clone_for_city_forecast(state: &GameState) -> GameState {
         fought,
         era_firsts,
         market: _,
+        market_trades: _,
         world_age,
         aircraft,
         air_recons: _,
@@ -121,6 +122,7 @@ fn clone_for_city_forecast(state: &GameState) -> GameState {
                 stock,
                 arriving,
                 sell_above: _,
+                buy_rules: _,
                 cities_bought,
                 wild_called_turn,
             } = p;
@@ -166,6 +168,7 @@ fn clone_for_city_forecast(state: &GameState) -> GameState {
                 stock: stock.clone(),
                 arriving: arriving.clone(),
                 sell_above: Default::default(),
+                buy_rules: Default::default(),
                 cities_bought: *cities_bought,
                 wild_called_turn: *wild_called_turn,
             }
@@ -191,6 +194,7 @@ fn clone_for_city_forecast(state: &GameState) -> GameState {
         fought: fought.clone(),
         era_firsts: era_firsts.clone(),
         market: Default::default(),
+        market_trades: Vec::new(),
         world_age: *world_age,
         aircraft: aircraft.clone(),
         air_recons: Vec::new(),

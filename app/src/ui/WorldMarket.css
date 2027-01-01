@@ -1,6 +1,8 @@
 /* The world market tab (WorldMarket.tsx): prices on the left, one ticket on the right. */
 .diplo-market-wrap { flex: 1 1 auto; min-height: 0; overflow: hidden; display: flex; }
-.market { flex: 1 1 auto; min-width: 0; display: grid; grid-template-columns: minmax(min-content, 420px) minmax(0, 1fr); }
+.market-tab { flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.market-tab > .trade-subtabs { flex: none; align-self: flex-start; margin: 8px 18px 6px; }
+.market { flex: 1 1 auto; min-width: 0; min-height: 0; display: grid; grid-template-columns: minmax(min-content, 420px) minmax(0, 1fr); }
 .market .market-none, p.market-none { margin: 0; padding: 24px 28px; font-size: 15px; }
 .market-list {
   align-self: start; width: 100%; max-height: 100%; border-collapse: collapse; font: 14px/1.2 var(--sans);
@@ -21,14 +23,17 @@
 .market-list tr.on { background: var(--primary-bg); color: var(--primary-ink); }
 .market-list tr.on small { color: inherit; opacity: .88; }
 .market-name:focus-visible { outline: 2px solid var(--focus-ring, var(--ink)); outline-offset: -3px; }
+/* Three figures a material: the price's move last turn is a mark beside it. */
+.market-moved { margin-right: 5px; font-size: 10px; color: var(--ink-2); }
+.market-list tr.on .market-moved { color: inherit; }
 .market-closed { color: var(--muted); }
 .market-closed td { text-align: left; font-size: 13px; }
 @media (hover: hover) { .market-list tbody tr:not(.on, .market-closed):hover { background: var(--panel-2); } }
 
-.market-ticket { min-height: 0; overflow-y: auto; padding: 14px 24px 18px; border-left: 1px solid color-mix(in srgb, var(--frame) 42%, var(--rule-2)); background: var(--tip-bg); }
-.market-ticket h3 { display: flex; align-items: center; gap: 10px; margin: 0 0 10px; font: 700 22px/1.1 var(--display); }
+.market-ticket { min-height: 0; overflow-y: auto; padding: 8px 24px 14px; border-left: 1px solid color-mix(in srgb, var(--frame) 42%, var(--rule-2)); background: var(--tip-bg); }
+.market-ticket h3 { display: flex; align-items: center; gap: 10px; margin: 0 0 8px; font: 700 22px/1.1 var(--display); }
 .market-ticket p { margin: 0; }
-.market-form, .market-ordered { display: grid; justify-items: start; gap: 12px; }
+.market-form, .market-ordered { display: grid; justify-items: start; gap: 9px; }
 .market-field { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; font: 14px/1.3 var(--sans); }
 .market-label { min-width: 104px; font-weight: 600; }
 .market-field .gold-stepper { grid-template-columns: 34px 8ch 34px auto; }
@@ -38,10 +43,20 @@
 .market-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
 .market-replaces { font-size: 14px; font-weight: 600; }
 .market-arrives { font: 600 14px/1.3 var(--sans); }
-.market-standing { display: grid; gap: 6px; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--rule); font-size: 14px; }
-.market-standing label { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
-.market-standing input[type=checkbox] { accent-color: var(--primary-bg); }
-.market-standing p { font-size: 13px; }
+.market-standing { display: grid; gap: 10px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--rule); font-size: 14px; }
+.market-standing h4 { margin: 0; font: 700 14px/1.2 var(--sans); }
+.market-rule { display: grid; gap: 6px; }
+.market-rule label { display: inline-flex; align-items: center; gap: 8px; min-width: 128px; font-weight: 600; }
+.market-limit { padding-left: 24px; }
+.market-pair { display: inline-flex; align-items: center; gap: 12px; }
+.market-rule input[type=checkbox] { accent-color: var(--primary-bg); }
+.market-rule p { padding-left: 24px; font-size: 13px; }
+
+.market-news { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 0 18px 18px; font: 14px/1.35 var(--sans); font-variant-numeric: lining-nums tabular-nums; }
+.market-news h3 { margin: 12px 0 4px; font: 700 16px/1.2 var(--display); }
+.market-news ul { margin: 0; padding: 0; list-style: none; }
+.market-news li { display: flex; align-items: flex-start; gap: 10px; padding: 8px 0; border-top: 1px solid var(--rule); }
+.market-news p { margin: 2px 0 0; color: var(--ink-2); }
 
 .supply-tip .market-links { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 16px; }
 .supply-tip .market-links .btn { flex: 1; white-space: nowrap; }
@@ -54,6 +69,6 @@
 @media (pointer: coarse) {
   .market-field .gold-stepper { grid-template-columns: 44px 8ch 44px auto; }
   .market-field .gold-step { height: 44px; }
-  .market .trade-subtab, .market .btn, .market-field .link, .market-standing label { min-height: 44px; }
-  .market-standing input[type=checkbox] { width: 22px; height: 22px; }
+  .market .trade-subtab, .market .btn, .market-field .link, .market-rule label { min-height: 44px; }
+  .market-rule input[type=checkbox] { width: 22px; height: 22px; }
 }

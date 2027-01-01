@@ -26,35 +26,43 @@ def noise(rng, wide, high, x, y):
 
 
 class Paint:
-    """`tiles` are materials of TILE pixels, taken by their place in the world; `patches` are small pictures stretched over a
-    face: cloth, leaves, plain colours. All lie on one square sheet."""
+    """`tiles` are materials of TILE pixels, taken by their place in the world, and `halves` are more of them half as high;
+    `patches` are small pictures stretched over a face: cloth, leaves, plain colours. All lie on one sheet."""
 
-    def __init__(self, tiles, patches, leaves=()):
+    def __init__(self, tiles, halves, patches, leaves=()):
         self.leaves = set(leaves)
         self.image = Image.new('RGB', (WIDE, WIDE))
         self.at, across = {}, WIDE // TILE
-        for k, (name, im) in enumerate(tiles.items()):
+        for name, im in tiles.items():
             assert im.size == (TILE, TILE), name
-            x, y = k % across * TILE, k // across * TILE
+        assert len({*tiles, *halves, *patches}) == len(tiles) + len(halves) + len(patches), 'two paints of one name'
+        # Two halves fill the place of one tile.
+        places = [(name, im, 2 * k) for k, (name, im) in enumerate(tiles.items())]
+        places += [(name, im.crop((0, 0, TILE, TILE // 2)), 2 * len(tiles) + k) for k, (name, im) in enumerate(halves.items())]
+        for name, im, k in places:
+            x, y = k // 2 % across * TILE, k // 2 // across * TILE + k % 2 * (TILE // 2)
             self.image.paste(im, (x, y))
-            self.at[name] = (x, y, TILE, True)
-        first, side = math.ceil(len(tiles) / across) * TILE, 128
+            self.at[name] = (x, y, *im.size, True)
+        first, side = math.ceil((len(tiles) + len(halves) / 2) / across) * TILE, 128
         for k, (name, im) in enumerate(patches.items()):
             x, y = k % (WIDE // side) * side, first + k // (WIDE // side) * side
             self.image.paste(im.resize((side, side), Image.LANCZOS), (x, y))
-            self.at[name] = (x, y, side, False)
+            self.at[name] = (x, y, side, side, False)
         used = first + math.ceil(len(patches) / (WIDE // side)) * side
         assert used <= WIDE, used
         self.image = self.image.crop((0, 0, WIDE, used))
 
     def world(self, name):
-        return self.at[name][3]
+        return self.at[name][4]
+
+    def size(self, name):
+        return np.array(self.at[name][2:4])
 
     def uv(self, name, u, v):
         """Pixels on a tile, or shares of a patch."""
-        x, y, side, world = self.at[name]
-        u, v = (u, v) if world else (u * side, v * side)
-        u, v = (min(max(c, 3), side - 3) for c in (u, v))
+        x, y, wide, high, world = self.at[name]
+        u, v = (u, v) if world else (u * wide, v * high)
+        u, v = min(max(u, 3), wide - 3), min(max(v, 3), high - 3)
         return (x + u) / self.image.width, (y + v) / self.image.height
 
 
@@ -140,8 +148,9 @@ class Mesh:
         if not self.paint.world(paint):
             return q / np.maximum(q.max(0), 1e-6)
         q *= SCALE
-        room = np.maximum(TILE - 8 - q.max(0), 0)
-        return q * np.minimum(1, (TILE - 8) / np.maximum(q.max(0), 1)) + 4 + self.dice.random(2) * room
+        size = self.paint.size(paint) - 8
+        room = np.maximum(size - q.max(0), 0)
+        return q * np.minimum(1, size / np.maximum(q.max(0), 1)) + 4 + self.dice.random(2) * room
 
     def both(self, points, out, paint, **more):
         """A thin sheet, seen from either side. One face does, as the board draws both sides of each."""
@@ -193,8 +202,9 @@ class Mesh:
             way = [(*np.array(ring[k % sides]) * max(abs(z1 - z0), 1e-3), r0 - r1) for k in range(sides + 1)]
             long, high = math.tau * max(r0, r1), math.hypot(z1 - z0, r1 - r0)
             if self.paint.world(paint):
-                fit = min(SCALE, (TILE - 8) / max(long, high))
-                x0, y0 = 4 + self.dice.random(2) * np.maximum(TILE - 8 - np.array((long, high)) * fit, 0)
+                size = self.paint.size(paint) - 8
+                fit = min(SCALE, *(size / (long, high)))
+                x0, y0 = 4 + self.dice.random(2) * np.maximum(size - np.array((long, high)) * fit, 0)
                 long, high = long * fit, high * fit
             else:
                 x0, y0, long, high = 0, 0, 1, 1

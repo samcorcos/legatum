@@ -14,7 +14,7 @@ import { FixtureClient } from '../test/fixtureEngine';
 import { distance, hexAt, neighbors } from '../hex';
 import type { Event, Order, PlayerView, UnitView } from '../types';
 import { advisorSuggestion, advisorWhy, practiceKind, supportedCity } from './advisorModel';
-import { strategyTip, SUPPORT_EXPLAINED, TIP_COOLDOWN } from './advisorTips';
+import { strategyTip, supportMove, SUPPORT_EXPLAINED, TIP_COOLDOWN } from './advisorTips';
 import { reinforcementNote } from './forecastWarnings';
 import { contextFromViews, formatEvents, CITY_HELD_REASON, MOVE_STOPPED_PREFIX } from '../format';
 import { itemKey, itemName } from '../data';
@@ -202,6 +202,30 @@ describe('advisor: supporting a city', () => {
     supporter.pos = neighbors(city.pos)[0];
     expect(supportedCity(v, supporter, city.pos)).toBeNull();
     expect(practiceKind(order, v)).toBe('move');
+  });
+
+  it.each([2, 5])('keeps a march from %i tiles away without promising support (#5123)', async (range) => {
+    const { v, city, supporter } = await siege();
+    const path = [city.pos];
+    for (let i = 1; i < range; i++) path.unshift(neighbors(path[0])[0]);
+    Object.assign(supporter, { kind: 'Crossbowman', ranged: 28, range: 2, pos: neighbors(path[0])[0] });
+    const move: Order = range === 2 ? { type: 'MoveUnit', unit: supporter.id, to: city.pos }
+      : { type: 'MoveUnitPath', unit: supporter.id, to: city.pos, path };
+    expect(practiceKind(move, v)).toBe('move');
+    expect(supportMove(v, [move], [])).toBeNull();
+    const nearby = { ...supporter, id: 920, pos: neighbors(city.pos)[1] };
+    v.units.push(nearby);
+    const step: Order = { type: 'MoveUnit', unit: nearby.id, to: city.pos };
+    for (const plan of [[step, move], [move, step]]) expect(supportMove(v, plan, [])?.unit.id).toBe(nearby.id);
+    // A defender already heading there must not hide the distant unit's destination.
+    const ctx = { view: v, orders: [step], selection: { kind: 'unit', id: supporter.id }, humans: 1, plan: [move] };
+    const seen = ['welcome', ...DISCOVERY_IDS, 'report', 'howToWin'];
+    const card = (touch: boolean) => advisorSuggestion({ ...ctx, touch }, seen, [`answer:siege:${city.id}`]);
+    const advice = card(false);
+    expect(advice?.title).toMatch(/^Move with your Crossbowman/);
+    expect(advice?.why).not.toContain('shares its damage');
+    expect(advice?.steps[1]).toMatchObject({ instruction: expect.stringContaining(`Right-click ${city.name}.`), target: { kind: 'tile', hex: city.pos } });
+    expect(card(true)?.steps[1].instruction).toBe(`Tap Move, then tap ${city.name}.`);
   });
 
   it('reports a support as support, and a quiet turn as standing by', async () => {

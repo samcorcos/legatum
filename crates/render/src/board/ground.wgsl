@@ -456,11 +456,16 @@ fn worn(land: vec3f, p: vec2f, at: vec2f, hex: vec4u, scale: f32) -> vec4f {
     let off = own.z*18.214-8.;
     // It wears out before the hex ends, so no yard is cut off straight at the edge.
     let inside = 31.177-max(abs(at.x),.5*abs(at.x)+.8660254*abs(at.y));
-    if kind > 1u {
+    if kind == 2u || kind == 3u {
         // Carts leave by a track that is soon lost in the grass, where no road takes them on.
         let aside = abs(q.x-5.*sin(q.y*.09+f32(yard)));
         let way = (1.-smoothstep(.25,.7,abs(aside-.95)+.5*grain(p,.5,scale)))*(1.-smoothstep(8.,24.,q.y+6.*grain(p,.2,scale)))*step(0.,q.y);
-        return dug(land,p,off,own.x*18.214-2.,inside,select(way,0.,(ways&63u) != 0u),kind == 3u,biome,scale);
+        let cut = dug(land,p,off,own.x*18.214-2.,inside,select(way,0.,(ways&63u) != 0u),kind == 3u,biome,scale);
+        // Sand shows through the pale quartz tailings (the lightest spoil in works::WORN).
+        if biome == DESERT && kind == 3u && own.y < .1 {
+            return vec4(mix(cut.rgb,land,.48),cut.a);
+        }
+        return cut;
     }
     var ground = land;
     if kind == 1u {
@@ -486,7 +491,15 @@ fn worn(land: vec3f, p: vec2f, at: vec2f, hex: vec4u, scale: f32) -> vec4f {
     let green = smoothstep(0.,.06,ground.g-ground.r);
     earth = mix(mix(earth,vec3(92.,78.,62.),dark)/255.,sqrt(ground),.5*dark*(1.-green));
     earth *= 1.+.16*grain(p,.46,scale)+.18*grain(p,1.6,scale)+.07*grass.shade*grass.cover;
-    let cover = max(trodden,.8*lane);
+    var cover = max(trodden,.8*lane);
+    if kind == 4u {
+        // Chips at the saw, leached earth at the vats and oil round the well, worn through to the land between them.
+        let edge = max(off + 11.*grain(p,.06,scale) + 4.*rough, 2.-inside + rough);
+        let bare = (1.-smoothstep(-3.,2.,edge))*(1.-lying(p,select(-.32,-.06,biome == TUNDRA),scale));
+        cover = max(cover,bare);
+        earth = mix(earth,sqrt(land),select(.24,.48,biome == DESERT || biome == TUNDRA));
+        if biome == DESERT { earth *= 1.-.25*dark*trodden; }
+    }
     return vec4(mix(ground,pow(earth,vec3(2.2)),.86*cover)*(1.-.24*ruts),cover);
 }
 // The ground of a pillaged land work, burnt round what stood there and through its pen. The land shows through the char. Flames ran

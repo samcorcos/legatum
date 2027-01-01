@@ -10,6 +10,7 @@ import { headNameIfMet, headNamesIfMet, nameIfMet } from '../empires';
 import { counted } from '../plural';
 import { withThe } from '../resources';
 import { allianceCost, andList, atWarLine, coalitionLine, DECLARE_AND_JOIN, declareBlockedLine, declareWithAlliesHint, joinButtonLabel, PACT_UNKNOWN_LEADER, PACT_UNKNOWN_MEMBER, pactAgainst, pactBetrayal, pactBreakdown, pactLine, pactReachRule, pactRule, waiverNote, type CoalitionTarget as Coalition, type RivalWin as Rival } from '../rivalWin';
+import { cancelWar } from '../cancelWar';
 import { QueuedDiplomacyLine, useJustQueued } from './QueuedDiplomacyLine';
 import { BreakdownTable, Icon } from './bits';
 import { Amounts } from './Amounts';
@@ -135,7 +136,7 @@ export function CoalitionStrip({ view, rival, onDetails }: { view: PlayerView; r
   const joins = declareLabel === DECLARE_AND_JOIN;
   const pledged = !!pledge?.order.join;
   const quietDeclare = pledgeOffered || pledged || (!allies.length && member);
-  // A short window folds two or more queued lines, or a refused one with its reason, into a count, and its link leads to every Cancel.
+  // A short window folds two or more queued lines, or a refused one with its reason: the War's own Cancel, and a link to the rest.
   const offers = !declared && !canDeclare && rival.offers.length > 0;
   const lines = [...(war ? [war, ...offered] : offers ? offered.filter((o) => o.refused) : []), ...(pledge ? [pledge] : [])], given = lines.length, failed = lines.filter((l) => l.refused).length;
   const folds = !!onDetails && (given > 1 || failed > 0);
@@ -157,7 +158,7 @@ export function CoalitionStrip({ view, rival, onDetails }: { view: PlayerView; r
     {!view.finished && joinBlocked && <p className="rv-coalition-line muted rv-coalition-blocked" data-testid="coalition-join-blocked">You cannot join the coalition now: <Amounts text={reason(joinBlocked)} /></p>}
     {blocked && !view.finished && <p className="rv-coalition-line muted rv-coalition-blocked" data-testid="rival-declare-blocked"><Amounts text={declareBlockedLine(people, blocked)} /></p>}
     {!view.finished && declared && <>
-      <QueuedDiplomacyLine name={`War on ${withThe(nameIfMet(view, rival.team))}`} testId="coalition-queued-war" focus={justJoined} refused={war.refused} onCancel={drop(isWar)}>
+      <QueuedDiplomacyLine name={`War on ${withThe(nameIfMet(view, rival.team))}`} testId="coalition-queued-war" action="Cancel War" focus={justJoined} refused={war.refused} onCancel={() => cancelWar(rival.team)}>
         {warStarts}
       </QueuedDiplomacyLine>
       {offered.map((o) => <AllianceLine key={o.team} view={view} {...o} />)}
@@ -171,8 +172,9 @@ export function CoalitionStrip({ view, rival, onDetails }: { view: PlayerView; r
         {declareLabel}
       </button>}
       {offers && <AllianceOffers view={view} offers={rival.offers} />}
-      {folds && <span className={`rv-coalition-given${failed ? ' bad' : ''}`}>{counted(given, 'order')}{!failed ? ' given' : given > 1 ? `, ${failed} not possible` : ' not possible'}.</span>}
-      {onDetails && <button ref={details} type="button" className="link rv-coalition-details" data-testid="coalition-details" onClick={onDetails}>{folds ? 'See or cancel' : offers ? 'Details and offers' : 'Full details'}</button>}
+      {folds && failed > 0 && <span className="rv-coalition-given bad">{counted(given, 'order')}{given > 1 ? `, ${failed} not possible` : ' not possible'}.</span>}
+      {folds && war && !war.refused && <button type="button" className="link tall rv-coalition-given" onClick={() => cancelWar(rival.team)}>Cancel War</button>}
+      {onDetails && <button ref={details} type="button" className="link rv-coalition-details" data-testid="coalition-details" onClick={onDetails}>{folds ? (failed ? 'See or cancel' : `See all ${given} orders`) : offers ? 'Details and offers' : 'Full details'}</button>}
     </div>}
   </div>;
 }

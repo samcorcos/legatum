@@ -1,4 +1,5 @@
 import { onlineUnitIntros } from './celebrate/unitIntroModel';
+import { onlineImposable } from './imposeMemory';
 import { MSG_TOO_MANY_WINDOWS } from './remote';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useGame } from './store';
@@ -173,6 +174,22 @@ it('rejoins with saved first-unit history but does not carry it into a new proto
   socket.push({ type: 'welcome', seat: 0, game_id: 'g2', orders: [] });
   socket.push({ type: 'view', view });
   expect(useGame.getState().unitIntros).toEqual(['0:scout', '0:spearman']);
+});
+
+it('an online game reloaded on the turn their last free city fell still offers to impose Peace, and no other turn does (#5029)', () => {
+  const storage = new Map<string, string>();
+  vi.stubGlobal('localStorage', { getItem: (key: string) => storage.get(key) ?? null, setItem: (key: string, value: string) => storage.set(key, value) });
+  const join = (turn: number) => {
+    useGame.setState(useGame.getInitialState(), true);
+    useGame.getState().joinSeat(0, 'Ana');
+    const socket = Socket.instances.at(-1)!; socket.open();
+    socket.push({ type: 'welcome', seat: 0, game_id: 'g1', orders: [] });
+    socket.push({ type: 'view', view: { ...view, turn } });
+    return useGame.getState().imposable;
+  };
+  onlineImposable('g1', view.me, view.turn, [3]);
+  expect(join(view.turn)).toEqual([[3]]);
+  expect(join(view.turn + 1)).toEqual([[]]);
 });
 
 const seatsWithAnaReady = (ready: boolean) => [

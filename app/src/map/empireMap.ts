@@ -43,16 +43,28 @@ const reach = (c: CityView, mine: boolean, rising: boolean) => { const r = discR
 
 /** An empire's name, in one line or two, around its place. */
 interface Named { lines: string[]; owner: number; x: number; y: number; px: number }
+/** Works `f` out once, when first asked. */
+const lazy = <T,>(f: () => T) => { let of: { is: T } | undefined; return () => (of ??= { is: f() }).is; };
+/** Two places for a name are as good as each other when no more than about this share of it tells them apart. */
+const ALIKE = 0.05;
 /** From one line of it to the next, in its height. */
 const LINE = 1.1;
-/** The width of a letter of an empire's name with the space after it, in its height. */
-const WIDE = 0.74;
+/** How wide each capital of the names' type (Cormorant 600) is, in hundredths of its size. */
+const WIDTHS: Record<string, number> = { A: 71, B: 58, C: 67, D: 70, E: 55, F: 52, G: 72, H: 76, I: 34, J: 33, K: 65, L: 54, M: 85, N: 73, O: 77, P: 55, Q: 77, R: 69, S: 51, T: 64, U: 70, V: 66, W: 92, X: 65, Y: 62, Z: 60, ' ': 23 };
+export const widthOf = (line: string, px: number) => px * ([...line].reduce((sum, l) => sum + (WIDTHS[l] ?? 70) / 100, 0) + (line.length - 1) * gap(px));
+/** How tall its capitals are, for its size, as far over their middle as under it. */
+export const TALL = 0.8;
 /** That space: wide in a large name, and closer in a small one, which must fit a small land. */
 const gap = (px: number) => px > 14 ? 0.24 : 0.1;
 /** Units of an empire that stand close together at the end share one standard: it stands at `x`, `y` px from the middle of the hex of `lead`, and counts them. */
 interface Group { lead: UnitView; x: number; y: number; ids: number[] }
 /** Where a unit's standard would be by itself: `dx`, `dy` px from the middle of its hex. */
 interface Spread extends Stand { u: UnitView; dx: number; dy: number }
+/** What a name keeps clear of. `gives`: the city whose name it is, when that may make way for an empire's. `round`: a city's disc. */
+interface Label { x: number; y: number; w: number; h: number; gives?: CityView; round?: boolean }
+const meets = (a: Label, b: Label) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y && (!a.round || nears(a, b));
+/** Whether a round mark reaches the box `b`, whose corner may lie between it and its own square. */
+const nears = (a: Label, b: Label) => { const r = a.w / 2, x = a.x + r, y = a.y + r; return Math.hypot(x - Math.max(b.x, Math.min(x, b.x + b.w)), y - Math.max(b.y, Math.min(y, b.y + b.h))) < r; };
 interface Plan { factions: ReadonlyMap<number, Faction>; spread: Spread[]; groups: { key: string; of: Map<number, Group> } | null; towns: Map<string, number>; named: Map<number, Point>; empires: Named[] }
 const plans = new WeakMap<PlayerView, { zoom: number; turn: number; watching: boolean; plan: Plan }>();
 
@@ -64,8 +76,8 @@ function planOf(view: PlayerView, far: number, turn: number, watching: boolean):
   const at = new Map<string, UnitView[]>();
   for (const u of view.units) { const k = key(u.pos); const list = at.get(k); if (list) list.push(u); else at.set(k, [u]); }
   // The same places as at the zoom `far`, looking straight down.
-  const taken: { x: number; y: number; w: number; h: number }[] = [], place = (h: Hex) => { const p = turned(hexToPixel(h, HEX_SIZE), turn); return { x: p.x * far, y: p.y * far }; };
-  for (const c of view.cities) { const p = place(c.pos), r = round(c); taken.push({ x: p.x - r, y: p.y - r, w: 2 * r, h: 2 * r }); }
+  const taken: Label[] = [], place = (h: Hex) => { const p = turned(hexToPixel(h, HEX_SIZE), turn); return { x: p.x * far, y: p.y * far }; };
+  for (const c of view.cities) { const p = place(c.pos), r = round(c); taken.push({ x: p.x - r, y: p.y - r, w: 2 * r, h: 2 * r, round: true }); }
   const spread: Spread[] = [];
   for (const [hex, list] of at) {
     const town = towns.get(hex);
@@ -76,21 +88,25 @@ function planOf(view: PlayerView, far: number, turn: number, watching: boolean):
     });
   }
   // The empires' names keep clear of every group as it stands at rest, so that none moves when a unit is selected.
-  const all = gather(spread), led = [...all.keys()], r = flagRadius(HEX_SIZE * far, 1);
+  const all = gather(spread), r = flagRadius(HEX_SIZE * far, 1);
   // So do the cities' names, where they can: under the city, over it, beside it, or under or over it and to one side.
   const flags = [...all].flatMap(([s, of]) => [badgeRect(s, r, s.u, factions.get(s.u.owner), false, !!leftMark(view, s.u)), ...of.length > 1 ? [countRect(of.length, s.x + r - 1, s.y - r - 3)] : []]);
-  const named: Plan['named'] = new Map();
-  for (const c of [...view.cities].sort((a, b) => Number(b.owner === view.me) - Number(a.owner === view.me) || b.population - a.population)) {
+  // No name can have its middle on one of these.
+  const solid = [...taken, ...flags];
+  const named: Plan['named'] = new Map(), mine = (c: CityView) => c.owner === view.me && !watching;
+  const nameCity = (c: CityView) => {
     const p = place(c.pos), { w } = nameSprite('atlas', c.name, 1), down = round(c) + 6, side = round(c) + w / 2 + 0.5, aside = w / 2 - round(c);
     const box = (at: Point) => ({ x: p.x + at.x - w / 2, y: p.y + at.y - 5.5, w, h: 11 });
     const open = [{ x: 0, y: down }, { x: 0, y: -down }, { x: side, y: 0 }, { x: -side, y: 0 }, ...[down, -down].flatMap((y) => [{ x: aside, y }, { x: -aside, y }])].filter((at) => !coveredBy(box(at), taken));
     const covered = open.map((at) => coveredBy(box(at), flags)), at = open[covered.indexOf(Math.min(...covered))];
-    if (!at) continue;
-    taken.push(box(at));
+    if (!at) return;
+    // A capital and your own cities keep their names.
+    taken.push({ ...box(at), ...!c.is_capital && !mine(c) && { gives: c } });
     named.set(c.id, at);
-  }
+  };
+  [...view.cities].sort((a, b) => Number(b.owner === view.me) - Number(a.owner === view.me) || b.population - a.population).forEach(nameCity);
   // Each empire's name lies over the largest piece of its land.
-  const owners = view.tiles.map((t) => t.explored && t.owner != null ? t.owner : -1), seen = new Uint8Array(owners.length), best = new Map<number, number[]>();
+  const lands = new Map<number, number[]>(), owners = view.tiles.map((t) => t.explored && t.owner != null ? t.owner : -1), seen = new Uint8Array(owners.length), best = new Map<number, number[]>();
   owners.forEach((owner, i) => {
     if (owner < 0 || seen[i]) return;
     const land = [i];
@@ -100,47 +116,123 @@ function planOf(view: PlayerView, far: number, turn: number, watching: boolean):
       if (n >= 0 && !seen[n] && owners[n] === owner) { seen[n] = 1; land.push(n); }
     }
     if (land.length > (best.get(owner)?.length ?? 0)) best.set(owner, land);
+    const all = lands.get(owner);
+    if (all) for (const i of land) all.push(i); else lands.set(owner, [...land]);
   });
-  // From the left to the right edge of everything each of them owns, on the turned map.
-  const widths = new Map<number, { from: number; to: number }>();
-  owners.forEach((owner, i) => {
-    if (owner < 0) return;
-    const x = turned({ x: centerX(i, view.width), y: centerY(i, view.width) }, turn).x * far, at = widths.get(owner);
-    if (at) { at.from = Math.min(at.from, x); at.to = Math.max(at.to, x); } else widths.set(owner, { from: x, to: x });
-  });
-  const empires: Named[] = [], met = knownPlayers(view), marks = led, wide = HEX_SIZE * Math.sqrt(3) * far;
+  const empires: Named[] = [], met = knownPlayers(view), wide = HEX_SIZE * Math.sqrt(3) * far;
+  const onMap = (i: number) => { const p = turned({ x: centerX(i, view.width), y: centerY(i, view.width) }, turn); return { x: p.x * far, y: p.y * far }; };
+  // A hex as it lies on the screen: the way to each neighbour, and how far it reaches across and down.
+  const ways6 = [0, 1, 2, 3, 4, 5].map((e) => turned({ x: Math.cos(e * Math.PI / 3), y: Math.sin(e * Math.PI / 3) }, turn)), [d0, d1, d2] = ways6 as [Point, Point, Point], tips = CORNERS.map(([x, y]) => turned({ x, y }, turn));
+  const across = Math.max(...tips.map((t) => t.x)) * HEX_SIZE * far, down = Math.max(...tips.map((t) => t.y)) * HEX_SIZE * far;
+  /** Room for the corners of a hex cut by a box, at most ten of them, and for what the next cut leaves. */
+  const corners = [new Float64Array(20), new Float64Array(20)];
+  /** The middles of the hexes round the land `its`, off the map too. */
+  const round6 = (land: Iterable<number>, its: (i: number) => boolean) => {
+    const out = new Map<number, Point>();
+    for (const i of land) {
+      const at = onMap(i);
+      ways6.forEach((d, e) => { const n = neighborIndex(i, e, view.width, view.height); if (n < 0 || !its(n)) out.set(n < 0 ? -1 - i * 6 - e : n, { x: at.x + d.x * wide, y: at.y + d.y * wide }); });
+    }
+    return [...out.values()];
+  };
+  /** Whether the box `w` by `h` round `x`, `y` lies over any of a hex: no line along a side of either has them on two sides. */
+  const over6 = (x: number, y: number, w: number, h: number, c: Point) => {
+    const dx = c.x - x, dy = c.y - y, near = 0.01, apart = (d: Point) => Math.abs(dx * d.x + dy * d.y) >= w / 2 * Math.abs(d.x) + h / 2 * Math.abs(d.y) + wide / 2 - near;
+    return Math.abs(dy) < h / 2 + down - near && Math.abs(dx) < w / 2 + across - near && !apart(d0) && !apart(d1) && !apart(d2);
+  };
+  /** How much of a hex lies in the box `w` by `h` round `x`, `y`, in px²: what is left of it once cut along the box's four sides. Thousands of places are asked about, so the corners go from one list to the other and back. */
+  const inside6 = (x: number, y: number, w: number, h: number, c: Point) => {
+    const dx = c.x - x, dy = c.y - y;
+    if (Math.abs(dx) >= w / 2 + across || Math.abs(dy) >= h / 2 + down) return 0;
+    let from = corners[0]!, to = corners[1]!, many = 6;
+    for (let i = 0; i < 6; i++) { from[2 * i] = dx + tips[i]!.x * HEX_SIZE * far; from[2 * i + 1] = dy + tips[i]!.y * HEX_SIZE * far; }
+    for (let side = 0; side < 4 && many; side++) {
+      const axis = side >> 1, sign = side % 2 ? -1 : 1, most = (axis ? h : w) / 2;
+      let kept = 0;
+      for (let i = 0; i < many; i++) {
+        const j = (i + 1) % many, a = from[2 * i + axis]! * sign - most, b = from[2 * j + axis]! * sign - most;
+        if (a <= 0) { to[2 * kept] = from[2 * i]!; to[2 * kept++ + 1] = from[2 * i + 1]!; }
+        if (a * b < 0) for (const k of [0, 1]) to[2 * kept + k] = from[2 * i + k]! + (from[2 * j + k]! - from[2 * i + k]!) * a / (a - b);
+        if (a * b < 0) kept++;
+      }
+      [from, to] = [to, from]; many = kept;
+    }
+    let twice = 0;
+    for (let i = 0; i < many; i++) { const j = (i + 1) % many; twice += from[2 * i]! * from[2 * j + 1]! - from[2 * j]! * from[2 * i + 1]!; }
+    return Math.abs(twice) / 2;
+  };
   for (const [owner, land] of best) {
     const p = view.players.find((x) => x.id === owner);
     if (!p || !factions.has(owner) || p.unmet || land.length < 5) continue;
     const text = (owner === view.me && !watching ? 'You' : empireNameOf([p], met)).toUpperCase();
-    const spots = land.map((i) => { const p = turned({ x: centerX(i, view.width), y: centerY(i, view.width) }, turn); return { x: p.x * far, y: p.y * far }; });
+    const spots = land.map(onMap), all = lands.get(owner)!, spots6 = lazy(() => all.map(onMap));
     const mid = { x: spots.reduce((sum, s) => sum + s.x, 0) / spots.length, y: spots.reduce((sum, s) => sum + s.y, 0) / spots.length };
-    const own = (x: number, y: number) => { const p = turned({ x: x / far, y: y / far }, -turn), i = tileIndex(pixelToHex(p.x, p.y, HEX_SIZE), view.width, view.height); return i >= 0 && owners[i] === owner; };
-    // The places to try, the nearest to the middle of its land first: of those that fit, the first is the one.
-    const tries = spots.flatMap((s) => [-0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75].flatMap((dy) => [0, wide / 2].map((dx) => {
-      const y = s.y + dy * HEX_SIZE * far, x = s.x + dx;
+    const own = (i: number) => owners[i] === owner, open = (i: number) => own(i) || owners[i] === -1 && view.tiles[i]!.explored;
+    const on = ({ x, y }: Point, its: (i: number) => boolean) => { const p = turned({ x: x / far, y: y / far }, -turn), i = tileIndex(pixelToHex(p.x, p.y, HEX_SIZE), view.width, view.height); return i >= 0 && its(i); };
+    // Every place for its middle, the nearest to the middle of the land first.
+    const placesOn = (spots: Point[], across: number[]) => spots.flatMap((s) => [-0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75].flatMap((dy) => across.map((dx) => {
+      const x = s.x + dx * wide, y = s.y + dy * HEX_SIZE * far;
       return { x, y, cost: Math.hypot(x - mid.x, y - mid.y) };
-    }))).sort((a, b) => a.cost - b.cost);
-    // No name is wider than all its land.
-    const widest = widths.get(owner)!, room = widest.to - widest.from + 2 * HEX_SIZE * far;
-    // As large as fits on its own land, clear of the cities, their names and the units. Where nothing does it is left out: the card of a hex and the side panel name it too.
-    let found: Point | undefined;
-    // The seat that tells two empires of one people apart may go under the name.
-    for (const px of [30, 26, 23, 20, 17, 15, 13, 11, 10, 9]) for (const lines of new Set([text, text.replace(' · ', '\n')])) {
-      if (found) break;
-      const rows = lines.split('\n'), w = Math.max(...rows.map((l) => l.length)) * px * (WIDE + gap(px)), high = px * (0.8 + LINE * (rows.length - 1)), steps = Math.ceil(w / (wide * 0.5));
-      if (w > room) continue;
-      const onLand = (x: number, y: number, i: number) => rows.every((_, n) => own(x - w / 2 + w * i / steps, y + px * LINE * (n - (rows.length - 1) / 2)));
-      found = tries.find(({ x, y }) => {
-        // Its ends leave the land first.
-        if (!onLand(x, y, 0) || !onLand(x, y, steps)) return false;
-        for (let i = 1; i < steps; i++) if (!onLand(x, y, i)) return false;
-        const box = { x: x - w / 2 - 3, y: y - high / 2 - 2, w: w + 6, h: high + 4 };
-        return !taken.some((t) => t.x < box.x + box.w && t.x + t.w > box.x && t.y < box.y + box.h && t.y + t.h > box.y)
-          && !marks.some((m) => Math.abs(m.x - x) < w / 2 + 10 && Math.abs(m.y - y) < high / 2 + 12);
-      });
-      if (found) empires.push({ lines: rows, owner, ...turned({ x: found.x / far, y: found.y / far }, -turn), px });
+    }))).filter((at) => !solid.some((m) => meets(m, { ...at, w: 0, h: 0 }))).sort((a, b) => a.cost - b.cost), places = placesOn(spots, [0, 0.5]);
+    /** The places for the name at `px`, in `rows`: clear of the units, the cities and the names in `by`, and with its middle on land `its` and no letter over a hex of `beyond`, which lie round that. What has no room has none for a larger size either. */
+    const fits = (px: number, rows: string[], by: readonly Label[], its: (i: number) => boolean, beyond: readonly Point[]) => {
+      const wides = rows.map((l) => widthOf(l, px)), w = Math.max(...wides), high = px * (TALL + LINE * (rows.length - 1)), pad = px > 11 ? 3 : 1, each = high / rows.length;
+      const box = ({ x, y }: Point) => ({ x: x - w / 2 - pad, y: y - high / 2 - pad / 2, w: w + 2 * pad, h: high + pad });
+      const clear = (at: Point) => {
+        const b = box(at);
+        return !by.some((t) => meets(t, b)) && !flags.some((f) => meets(f, b)) && on(at, its)
+          && !beyond.some((c) => wides.some((wide, n) => over6(at.x, at.y + each * (n - (rows.length - 1) / 2), wide, each, c)));
+      };
+      /** How much of it lies on its own land, from 0 to 1: the box of each line's letters, cut along the sides of every hex. */
+      const share = ({ x, y }: Point) => {
+        const tall = px * TALL;
+        let on = 0;
+        for (const c of spots6()) for (let n = 0; n < wides.length; n++) on += inside6(x, y + px * LINE * (n - (wides.length - 1) / 2), wides[n]!, tall, c);
+        return on / (wides.reduce((sum, wide) => sum + wide, 0) * tall);
+      };
+      return { box, clear, share };
+    };
+    const put = (px: number, rows: string[], at: Point, box: Label) => { empires.push({ lines: rows, owner, ...turned({ x: at.x / far, y: at.y / far }, -turn), px }); taken.push(box); };
+    // As large as fits on its own land. The seat that tells two empires of one people apart may go under the name.
+    const ways = [...new Set([text, text.replace(' · ', '\n')])].map((l) => l.split('\n'));
+    let done = false;
+    // Where the smallest size has no room, no larger one has.
+    const edge = round6(all, own), room = ways.map((rows) => places.filter(fits(9, rows, taken, own, edge).clear));
+    for (const px of [30, 26, 23, 20, 17, 15, 13, 11, 10, 9]) for (const [n, rows] of ways.entries()) {
+      if (done) break;
+      const { box, clear } = fits(px, rows, taken, own, edge), at = room[n]!.find(clear);
+      if (at) { put(px, rows, at, box(at)); done = true; }
     }
+    if (done) continue;
+    // Whose land it is matters more than the name of a small city: it goes where it covers the fewest people's. Where units fill the land
+    // it is left out: the card of a hex and the side panel name it too.
+    const firm = taken.filter((t) => !t.gives);
+    let least: { people: number; inside: number; px: number; rows: string[]; at: Point; box: Label; over: Label[] } | null = null;
+    // Anywhere on its land, and at the very last partly over open country or sea beside it: where most of it is on its own land, at least half, and never over a rival's.
+    const finer = placesOn(spots6(), [0, 0.25, 0.5, 0.75]);
+    // What the largest name here could reach.
+    const farX = widthOf(text, 11) / 2 + across, farY = 11 * (TALL + LINE) / 2 + down;
+    const beside = lazy(() => round6(owners.flatMap((_, i) => open(i) ? [i] : []), open).filter((c) => finer.some((f) => Math.abs(f.x - c.x) < farX && Math.abs(f.y - c.y) < farY)));
+    for (const free of [false, true]) {
+      if (least) break;
+      const its = free ? open : own, beyond = free ? beside() : edge, room = ways.map((rows) => finer.filter(fits(8, rows, firm, its, beyond).clear));
+      for (const px of [11, 10, 9, 8]) for (const [n, rows] of ways.entries()) {
+        const { box, clear, share } = fits(px, rows, firm, its, beyond);
+        for (const at of room[n]!) {
+          const b = box(at), over = taken.filter((t) => t.gives && meets(t, b)), people = over.reduce((sum, t) => sum + t.gives!.population, 0);
+          if (least && !free && people >= least.people || !clear(at)) continue;
+          const part = free ? share(at) : 1, inside = Math.round(part / ALIKE);
+          // The larger sizes come first, so a place as good at a smaller one does not take over.
+          const better = !least || inside > least.inside || inside === least.inside && people < least.people && (!free || px === least.px);
+          if (part >= 0.5 && better) least = { people, inside, px, rows, at, box: b, over };
+        }
+      }
+    }
+    if (!least) continue;
+    for (const t of least.over) { taken.splice(taken.indexOf(t), 1); named.delete(t.gives!.id); }
+    put(least.px, least.rows, least.at, least.box);
+    // Each may have room on another side.
+    for (const t of least.over) nameCity(t.gives!);
   }
   const plan: Plan = { factions, spread, groups: null, towns, named, empires };
   plans.set(view, { zoom: far, turn, watching, plan });
@@ -170,18 +262,19 @@ export const planWaits = () => waits;
 
 /** An empire's name in wide capitals across its land, as an atlas sets a country's. It grows with the land. */
 function drawEmpireName(ctx: CanvasRenderingContext2D, name: Named, p: Point, grown: number, alpha: number) {
-  const px = name.px * grown;
+  // A small name needs more ink to be read.
+  const px = name.px * grown, small = name.px < 13;
   ctx.save();
   ctx.font = `600 ${px.toFixed(2)}px ${FONTS.atlas.display}`;
   ctx.letterSpacing = `${(px * gap(name.px)).toFixed(2)}px`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.lineJoin = 'round';
-  ctx.globalAlpha = alpha * 0.4;
+  ctx.globalAlpha = alpha * (small ? 0.8 : 0.4);
   ctx.strokeStyle = T.light; ctx.lineWidth = 3;
   const write = (how: 'strokeText' | 'fillText') => name.lines.forEach((l, i) => ctx[how](l, p.x + px * gap(name.px) / 2, p.y + px * LINE * (i - (name.lines.length - 1) / 2)));
   write('strokeText');
-  ctx.globalAlpha = alpha * 0.72;
+  ctx.globalAlpha = alpha * (small ? 1 : 0.72);
   ctx.fillStyle = `color-mix(in srgb, ${mapBorderColor(name.owner)} 50%, ${T.ink})`;
   write('fillText');
   ctx.restore();

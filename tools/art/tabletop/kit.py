@@ -379,7 +379,7 @@ class Work:
                     for end in (-.02, 2 * l + .02):
                         t = np.arange(7) * 2 * np.pi / 7
                         disc = foot + end * np.array([c, s, 0]) + .44 * thick * np.c_[-s * np.cos(t), c * np.cos(t), np.sin(t)]
-                        self.face(disc, 'plaster', foot + l * np.array([c, s, 0]), (1.4, 1.35, 1.18))
+                        self.face(disc, 'salt', foot + l * np.array([c, s, 0]), (1.35, 1.04, .63))
 
     def stone(self, at, size, paint, turn=0., tint=1., fine=False):
         """A squared block, knocked about at its corners."""

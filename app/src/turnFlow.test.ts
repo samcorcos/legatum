@@ -1,6 +1,8 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { cancelWarPrompt, sleepSelected } from './commands';
-import { pendingDecisions, nextDecision } from './turnFlow';
+import * as cityFire from './cityFire';
+import * as rangedTargets from './rangedTargets';
+import { pendingDecisions, nextDecision, nextStep } from './turnFlow';
 import { FixtureClient } from './test/fixtureEngine';
 import { turnFlowFixture } from './test/turnFlowFixture';
 import { describeOrder, refusalLine, unitsNeedingOrders } from './orders';
@@ -137,6 +139,59 @@ it('a broken order is the next decision, ahead of other units, cities and resear
   expect(list[0]).not.toBe(broken);
   for (const current of [null, { kind: 'unit' as const, id: units[0].id }, { kind: 'city' as const, id: view.cities[0].id }, { kind: 'research' as const }])
     expect(nextDecision(list, current)).toBe(broken);
+});
+
+it.each([
+  { goto: { q: 4, r: 3 } },
+  { standing_order: 'Sleep' },
+  { standing_order: 'Heal' },
+  { standing_order: 'AutoFire' },
+  { automation: 'Explore' },
+] as const)('offers to fix a rejected move over %o only while it is pending', (standing) => {
+  const unit = unitsNeedingOrders(view, [])[0];
+  Object.assign(unit, standing, { needs_orders: false });
+  const move: Order = { type: 'MoveUnit', unit: unit.id, to: unit.pos };
+  const error = { index: 0, message: 'Destination is impassable.' };
+  const list = pendingDecisions(view, [move], [error]);
+  const forUnit = (d: (typeof list)[number]) => d.kind === 'unit' && d.id === unit.id;
+  expect(list.filter(forUnit)).toEqual([expect.objectContaining({ issue: error.message })]);
+  expect(nextStep(list, null, view).next).toBe(list.find(forUnit));
+  const hold: Order = { type: 'SkipUnit', unit: unit.id };
+  expect(pendingDecisions(view, []).some(forUnit)).toBe(false);
+  expect(pendingDecisions(view, [hold]).some(forUnit)).toBe(false);
+  expect(pendingDecisions(view, [move, hold], [error]).some(forUnit)).toBe(false);
+});
+
+it('lists a released garrison once and shows the failed action rather than a free promotion', () => {
+  const unit = unitsNeedingOrders(view, [])[0];
+  unit.needs_orders = false;
+  unit.standing_order = 'Sleep';
+  unit.promotion_choices = ['Shock', 'Bulwark'];
+  const orders: Order[] = [{ type: 'PromoteUnit', unit: unit.id, perk: 'Shock' }];
+  const errors = [{ index: 0, message: 'Unavailable promotion' }];
+  const decisions = pendingDecisions(view, orders, errors);
+  expect(decisions).toContainEqual(expect.objectContaining({ kind: 'promotion', id: unit.id }));
+  expect(decisions.some((d) => d.issue)).toBe(false);
+  orders.push({ type: 'MoveUnit', unit: unit.id, to: unit.pos });
+  errors.push({ index: 1, message: 'Impassable' });
+  const report = { events: [[]], released: [[{ unit: unit.id, city: 'Rome' }]] };
+  const list = pendingDecisions(view, orders, errors, { humans: [0], orders: [orders], errors: [errors], report });
+  expect(list.filter((d) => d.kind === 'unit' && d.id === unit.id)).toEqual([expect.objectContaining({ issue: 'Impassable' })]);
+});
+
+it('does not ask a doomed unit to fix a route unless it still has a shot', () => {
+  const unit = unitsNeedingOrders(view, [])[0];
+  unit.needs_orders = false;
+  unit.goto = { q: 4, r: 3 };
+  const move: Order = { type: 'MoveUnit', unit: unit.id, to: unit.pos };
+  const fire = vi.spyOn(cityFire, 'cityFireIsLethal').mockImplementation((_, u) => u.id === unit.id);
+  const shot = vi.spyOn(rangedTargets, 'hasRangedShot').mockReturnValue(false);
+  try {
+    const fix = () => pendingDecisions(view, [move], [{ index: 0, message: 'Blocked' }]).find((d) => d.issue);
+    expect(fix()).toBeUndefined();
+    shot.mockReturnValue(true);
+    expect(fix()).toMatchObject({ kind: 'unit', id: unit.id, issue: 'Blocked' });
+  } finally { fire.mockRestore(); shot.mockRestore(); }
 });
 
 it('keeps an invalid ranged order on its fix path with the validation reason', () => {

@@ -64,6 +64,7 @@ fn order_tag(order: &Order) -> &'static str {
         Order::MarketBuy { .. } => "MarketBuy",
         Order::MarketSell { .. } => "MarketSell",
         Order::SetSellAbove { .. } => "SetSellAbove",
+        Order::SetStandingBuy { .. } => "SetStandingBuy",
         Order::RangedAttack { .. } => "RangedAttack",
         Order::UpgradeUnit { .. } => "UpgradeUnit",
         Order::UpgradeSiege { .. } => "UpgradeSiege",
@@ -121,6 +122,7 @@ const ALL_ORDER_TAGS: &[&str] = &[
     "MarketBuy",
     "MarketSell",
     "SetSellAbove",
+    "SetStandingBuy",
     "RangedAttack",
     "UpgradeUnit",
     "UpgradeSiege",
@@ -1401,6 +1403,13 @@ fn generate_exhaustive_fuzz_orders(
         list.push(Order::SetSellAbove {
             kind: pick(&mut rng, &legatum_core::SupplyKind::ALL),
             above: rng.chance(75).then(|| rng.range(-5, 60) as i32),
+        });
+        list.push(Order::SetStandingBuy {
+            kind: pick(&mut rng, &legatum_core::SupplyKind::ALL),
+            rule: rng.chance(75).then(|| legatum_core::market::BuyRule {
+                keep: rng.range(-5, 60) as i32,
+                price: rng.range(-1, 20) as i32,
+            }),
         });
 
         // 4. Air variants

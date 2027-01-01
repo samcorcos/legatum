@@ -1353,17 +1353,19 @@ it('changes the end-turn reason when a player pauses the online game', () => {
   expect(document.body.textContent).toContain('the turn can’t end until someone chooses Resume.');
 });
 
-it('has taught the market once its material is open in the Empire view’s Trade section, and not for another one', () => {
-  const turn: PlayerView = { ...view, turn: 12, stockpiles: [stockRow('Iron', 90)], market: [{ kind: 'Iron', q: 0, buy_price: 480, sell_price: 320, can_sell: 90 }] } as PlayerView;
+it.each(['market', 'works', 'keepStock'] as const)('has taught %s once its material is open in the Empire view’s Trade section, and not for another one', (lesson) => {
+  const iron = { kind: 'Iron', q: 0, buy_price: 480, sell_price: 320, can_sell: 90 }, short = lesson !== 'market';
+  const turn = { ...view, turn: 12, stockpiles: short ? [stockRow('Iron', 0), stockRow('Steel', 0, { works: { standing: 1, running: 0, waits_for: 'Iron' } })] : [stockRow('Iron', 90)],
+    market: [{ ...iron, news: lesson === 'keepStock' ? [{ turn: 6, from: 480, to: 490, trades: [[view.me, 10]] }] : [] }] } as PlayerView;
   act(() => {
-    useAdvisor.setState({ seen: ['welcome', 'report', 'howToWin', ...DISCOVERY_IDS.filter((id) => id !== 'market')], tips: {}, discoveryTurn: -1 });
+    useAdvisor.setState({ seen: ['welcome', 'report', 'howToWin', ...DISCOVERY_IDS.filter((id) => id !== lesson)], tips: {}, discoveryTurn: -1 });
     useGame.setState({ views: [turn], orders: [[]], errors: [[]], marketDraft: null });
     useEmpirePanel.setState({ shown: true, section: 'Trade' });
   });
   const first = discoverySuggestion({ view: turn, orders: [], selection: null, humans: 1, touch: false } as never, useAdvisor.getState().seen, [], {});
-  expect(first?.id).toBe('market');
+  expect(first?.id).toBe(lesson);
   const shown = render(<div className="game"><Advisor /></div>);
-  const learned = () => useAdvisor.getState().seen.includes('market');
+  const learned = () => useAdvisor.getState().seen.includes(lesson);
   act(() => useGame.setState({ marketDraft: { kind: 'Coal' } }));
   expect(learned()).toBe(false);
   act(() => useGame.setState({ marketDraft: { kind: 'Iron', side: 'sell' } }));

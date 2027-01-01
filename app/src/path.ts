@@ -554,10 +554,11 @@ export function previewRoute(view: PlayerView, from: Hex, to: Hex, orders: Order
     // Only this turn's steps are predictable: by later turns the friend has new orders.
     for (const step of pathTurns(path, terrain, mover.max_moves, firstMoves, from, roads, bonus, crossing, coast)) {
       if (step.turn > 1 || hexEq(step.hex, to)) break;
-      const f = friends.get(index(step.hex));
-      if (f && !(f.stays && crossing(step.hex))) return { path, risk: { hex: step.hex, unit: f.unit, stays: f.stays }, ...through };
+      // Core checks a reserved step before deciding whether to wait behind a charging friend.
       const claimant = reservedBy.get(index(step.hex));
       if (claimant && distance(from, step.hex) === 1) return { path, risk: { hex: step.hex, unit: claimant, stays: false, reserved: true, ...(persistent.has(index(step.hex)) ? { persistent: true } : {}) }, ...through };
+      const f = friends.get(index(step.hex));
+      if (f && !(f.stays && crossing(step.hex))) return { path, risk: { hex: step.hex, unit: f.unit, stays: f.stays }, ...through };
     }
     const atDestination = friends.get(index(to));
     if (atDestination?.stays) return { path, risk: { hex: to, unit: atDestination.unit, stays: true, destination: true }, ...through };

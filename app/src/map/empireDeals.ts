@@ -6,7 +6,7 @@ import { incomingOffers, isOffer, offerLabel, otherTeam, relationWith, treatyLab
 import { imposes, offerAccepted, offersGoods } from '../empireOverview';
 import { empireTitle, isTeamAlive, upkeepWaiver } from '../empires';
 import { concessionTerm } from '../limitedWars';
-import { hasMarket, isHandOrder, ruleSale, sellAbove, tradeQuote } from '../market';
+import { buyRule, hasMarket, isHandOrder, rulePurchases, ruleSale, sellsAbove, tradeQuote } from '../market';
 import { hiddenEmpire, pendingOfferReason } from '../offerStatus';
 import { acceptedOrders, heldOrder, orderTitle, refusalOf } from '../orders';
 import { runningPayments } from '../peacePayments';
@@ -36,11 +36,11 @@ export const tiesOf = (view: PlayerView, team: TeamId): { team: TeamId; state: '
 export const tradedKinds = (view: PlayerView): { kind: SupplyKind; blocked?: string }[] =>
   hasMarket(view) ? view.market!.map((m) => ({ kind: m.kind, blocked: m.blocked ?? undefined })) : (view.stockpiles ?? []).map((s) => ({ kind: s.kind, blocked: s.revealed ? undefined : s.revealed_by ? s.hint : `You can’t trade ${s.kind} yet.` }));
 
-export interface SureTrade { key: string; text: string; note: string; refused?: string; /** Takes the order back. A standing sale is changed on the material's page. */ cancel?: (orders: Order[]) => Order[]; kind?: SupplyKind }
+export interface SureTrade { key: string; text: string; note: string; refused?: string; /** Takes the order back. A rule is changed on the material's page, on this side. */ cancel?: (orders: Order[]) => Order[]; kind?: SupplyKind; rule?: 'buy' | 'sell' }
 
-/** Trades that happen when the turn ends, whatever anybody answers: market orders, standing sales and offers you accept. */
+/** Trades that happen when the turn ends, whatever anybody answers: market orders, what your rules buy and sell, and offers you accept. */
 export function sureTrades(view: PlayerView, orders: readonly Order[], errors: readonly OrderError[]): SureTrade[] {
-  const out: SureTrade[] = [], live = acceptedOrders(orders, errors), drop = (o: Order) => (all: Order[]) => all.filter((x) => x !== o);
+  const out: SureTrade[] = [], live = acceptedOrders(orders, errors), drop = (o: Order) => (all: Order[]) => all.filter((x) => x !== o), kept = hasMarket(view) ? rulePurchases(view, orders, errors) : null;
   for (const row of hasMarket(view) ? view.market! : []) {
     const hand = heldOrder(orders, errors, isHandOrder(row.kind)), sale = ruleSale(view, orders, errors, row);
     if (hand) {
@@ -50,7 +50,9 @@ export function sureTrades(view: PlayerView, orders: readonly Order[], errors: r
         text: `${buying ? (refused ? 'Can’t buy' : 'Buying') : refused ? 'Can’t sell' : 'Selling'} ${order.amount} ${row.kind}${gold === null ? '' : ` for ${thousands(gold)} Gold`}`, note: buying ? 'Arrives next turn.' : 'The Gold arrives next turn.',
       });
     }
-    if (sale && sale.sold > 0) out.push({ key: `${row.kind}-above`, kind: row.kind, text: `Selling ${thousands(sale.sold)} ${row.kind} for ${thousands(sale.gold)} Gold`, note: `Every turn, all above ${thousands(sellAbove(row, live)!)}.` });
+    const buy = kept?.get(row.kind), rule = buyRule(row, live);
+    if (buy && rule && buy.bought > 0) out.push({ key: `${row.kind}-keep`, kind: row.kind, rule: 'buy', text: `Buying ${thousands(buy.bought)} ${row.kind} for ${thousands(buy.gold)} Gold`, note: `Keeps at least ${thousands(rule.keep)}, for up to ${thousands(rule.price)} Gold each.` });
+    if (sale && sale.sold > 0) out.push({ key: `${row.kind}-above`, kind: row.kind, rule: 'sell', text: `Selling ${thousands(sale.sold)} ${row.kind} for ${thousands(sale.gold)} Gold`, note: `Every turn, all above ${thousands(sellsAbove(row, live)!)}.` });
   }
   for (const o of orders) {
     const p = offerAccepted(view, o), terms = p && theirTerms(view, p);

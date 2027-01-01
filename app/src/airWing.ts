@@ -70,8 +70,13 @@ export function spotsIn(view: PlayerView, city: CityView, range: number, orders:
  * `healing`: resting in the hangar until full health (Heal, H), whatever comes in reach; it asks for orders again once full.
  * `healed`: planes whose Heal ended at full health when this turn's view arrived (the "Healed to full" cue, this turn only). */
 export interface Hold { turn: number; planes: number[]; asleep?: number[]; healing?: number[]; healed?: number[];
+  /** Of `asleep`: those the Empire view's rest button put there on `turn`, which its Undo wakes. A change by hand takes the aircraft out. */
+  rested?: { turn: number; planes: number[] };
   /** What upgrades ordered on `turn` took the place of, so that taking one back restores it. */
   before?: { turn: number; planes: number[]; asleep: number[]; healing: number[] } }
+
+/** What the rest button did this turn, without `changed`. */
+export const restedWithout = (held: Hold | undefined, changed: readonly number[]): Hold['rested'] => held?.rested && { ...held.rested, planes: held.rested.planes.filter((id) => !changed.includes(id)) };
 
 /** Whether the player has already answered this aircraft this turn by keeping it as it is. */
 const isHeld = (held: Hold | undefined, view: PlayerView, plane: number) => held?.turn === view.turn && held.planes.includes(plane);

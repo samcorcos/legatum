@@ -137,6 +137,7 @@ impl Tape {
                                     | "MarketBuy"
                                     | "MarketSell"
                                     | "SetSellAbove"
+                                    | "SetStandingBuy"
                                     | "GiveGold"
                                     | "BuyCity"
                                     | "Coalition"
@@ -709,6 +710,13 @@ mod tests {
                 kind: legatum_core::SupplyKind::Iron,
                 above: Some(50),
             },
+            Order::SetStandingBuy {
+                kind: legatum_core::SupplyKind::Coal,
+                rule: Some(legatum_core::market::BuyRule {
+                    keep: 100,
+                    price: 4,
+                }),
+            },
             Order::RangedAttack {
                 unit: UnitId(20),
                 target: Hex::new(0, 2),
@@ -787,7 +795,7 @@ mod tests {
         ]
     }
 
-    const ORDER_VARIANTS: usize = 47;
+    const ORDER_VARIANTS: usize = 48;
 
     fn variant_index(order: &Order) -> usize {
         match order {
@@ -838,6 +846,7 @@ mod tests {
             Order::SetSellAbove { .. } => 46,
             Order::MarketBuy { .. } => 45,
             Order::MarketSell { .. } => 15,
+            Order::SetStandingBuy { .. } => 47,
         }
     }
 

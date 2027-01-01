@@ -494,7 +494,7 @@ export function supportMove(v: PlayerView, plan: readonly Order[] | null, orders
     if (o.type !== 'MoveUnit' && o.type !== 'MoveUnitPath') continue;
     const unit = v.units.find((u) => u.id === o.unit && u.owner === v.me && u.military && u.occupation_lock == null);
     const city = unit && v.cities.find((c) => c.owner === v.me && hexEq(c.pos, o.to) && c.occupation_lock == null);
-    if (!unit || !city || hexEq(unit.pos, city.pos) || !garrisoned(v, city, unit.id)) continue;
+    if (!unit || !city || distance(unit.pos, city.pos) !== 1 || !garrisoned(v, city, unit.id)) continue;
     // Walled-city fire that destroys the unit before anyone moves: it never arrives to support (#1647).
     if (cityFireIsLethal(cityFireView(v, orders), unit)) continue;
     const enemies = strikers(v, city);
