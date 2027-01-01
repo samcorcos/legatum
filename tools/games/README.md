@@ -55,6 +55,17 @@ These reviewers have tools, so no text from an upload may reach the files they r
 - Raw records stay in `private/`, readable only by this user, and are deleted after 30 days.
 - At most 30 games a night, newest first, so junk uploads cannot use up the budget.
 
+## How long each era lasts
+
+```sh
+python3 tools/games/era_pace.py [--weeks 4] [--since COMMIT]
+```
+
+Measures finished games of 100 turns or more, with every AI at Normal, against the
+[pace target](../../docs/design/arc-of-history.md#the-pace-of-a-game). Use `--since` with the commit of the last change to
+technology costs or Science, so that older rules don't count. It takes about a minute. It leaves out technologies that were given to an empire
+rather than researched. Games that end early never reach the late eras, so those rows come from longer, slower games.
+
 ## How far people get
 
 ```sh

@@ -127,6 +127,21 @@ mod tests {
         }
     }
 
+    /// The pace target: an era is 30 turns (`docs/design/arc-of-history.md`).
+    #[test]
+    fn every_era_gets_thirty_turns() {
+        let v: serde_json::Value = serde_json::from_str(ANCHORS_JSON).unwrap();
+        for (i, name) in crate::eras::ERA_NAMES.iter().enumerate() {
+            let first = v["anchors"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|a| a["era"] == *name)
+                .unwrap();
+            assert_eq!(first["turn"], (30 * i).max(1), "{name}");
+        }
+    }
+
     #[test]
     fn monotonic_and_no_year_zero() {
         let mut prev = i32::MIN;
