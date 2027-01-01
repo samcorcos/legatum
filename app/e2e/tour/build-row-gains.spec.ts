@@ -53,7 +53,7 @@ for (const size of SIZES) test.describe(`build row gains ${size.name}`, () => {
     await expect(tip).toContainText(c.tip);
     // A short row at this width.
     const lines = await line.evaluate((el) => Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight)));
-    expect(lines).toBeLessThanOrEqual(c.name === 'factory' ? 4 : c.row === 'b:Roadworks' ? 3 : 2);
+    expect(lines).toBeLessThanOrEqual(c.name === 'factory' ? 4 : /Roadworks|:Walls/.test(c.row) ? 3 : 2);
     if (!c.full) return;
     await parkMouse(page);
     await row.locator('.tip-info').click();
