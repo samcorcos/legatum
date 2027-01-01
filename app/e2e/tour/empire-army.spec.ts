@@ -1,8 +1,17 @@
 // The Army section of the Empire view (issue 4798): what waits, a type opened, a whole type upgraded and taken back, 60 units of 12 types,
 // and every column. `EmpireArmy.test.tsx` runs everywhere; this needs a graphics card.
+import { unitStatsFor } from '../../src/data';
+import type { UnitKind } from '../../src/types';
 import { test, expect } from '../fixtures';
 import { changeView, MAP_ARGS, needsTheMap, openEmpire, share } from './empireMap';
 import { shot, SIZES, type GameWindow } from './helpers';
+
+const KINDS = ['Musketman', 'Pikeman', 'MechanisedInfantry', 'RocketArtillery', 'AutonomousArmour', 'Artillery', 'Cavalry', 'Tank', 'Settler', 'Scout', 'FieldCannon', 'Infantry'] as const satisfies readonly UnitKind[];
+/** What the player of this save, Switzerland, has in each. A copied unit keeps another type's numbers, and a Musketman then "loses its bow". */
+const NUMBERS = KINDS.map((kind) => {
+  const { strength, ranged, range, moves, military } = unitStatsFor('Switzerland', kind);
+  return { kind, strength, ranged, range, military, max_moves: moves, moves_left: moves };
+});
 
 needsTheMap();
 test.use({ channel: 'chromium', launchOptions: { args: MAP_ARGS } });
@@ -26,6 +35,8 @@ for (const size of SIZES) test.describe(`the Empire view's Army ${size.name}`, (
     await expect(types.first()).toBeVisible();
     await shot(page, size, 'empire-army');
 
+    // `changeView` sends its function as text, so the numbers go to the page first.
+    await page.evaluate((numbers) => { (window as unknown as { armyNumbers: typeof numbers }).armyNumbers = numbers; }, NUMBERS);
     await changeView(page, (v) => {
       const like = v.units.find((u) => u.owner === v.me && u.military)!, cities = v.cities.filter((c) => c.owner === v.me);
       v.units = v.units.filter((u) => u.owner !== v.me);
@@ -35,8 +46,8 @@ for (const size of SIZES) test.describe(`the Empire view's Army ${size.name}`, (
         const r = Math.floor(i / v.width), pos = { q: i % v.width - Math.floor(r / 2), r };
         return t.owner === v.me && !['Ocean', 'Coast', 'Mountain'].includes(t.terrain as string) && !taken.has(`${pos.q},${pos.r}`) ? [pos] : [];
       });
-      (['Musketman', 'Pikeman', 'MechanisedInfantry', 'RocketArtillery', 'AutonomousArmour', 'Artillery', 'Cavalry', 'Tank', 'Settler', 'Scout', 'FieldCannon', 'Infantry'] as const).forEach((kind, k) => {
-        for (let i = 0; i < 5; i++) v.units.push({ ...structuredClone(like), id: 9000 + k * 10 + i, kind, pos: free[k * 5 + i] ?? cities[i % cities.length]!.pos, hp: 100 - ((k * 7 + i * 13) % 60), level: i,
+      (window as unknown as { armyNumbers: typeof NUMBERS }).armyNumbers.forEach((numbers, k) => {
+        for (let i = 0; i < 5; i++) v.units.push({ ...structuredClone(like), id: 9000 + k * 10 + i, ...numbers, pos: free[k * 5 + i] ?? cities[i % cities.length]!.pos, hp: 100 - ((k * 7 + i * 13) % 60), level: i,
           standing_order: 'Sleep', needs_orders: false, promotion_choices: null, upgrade_to: k ? null : 'Rifleman', upgrade_steps: k ? [] : ['Rifleman'], upgrade_cost: k ? null : 85,
           upgrade_breakdown: k ? null : { total: 85, parts: [['Base upgrade Gold', 85]] }, upgrade_supply_needs: k ? [] : [{ kind: 'Munitions', amount: 10 }], upgrade_supply_blocker: null, upgrade_held_back: null });
       });
@@ -46,6 +57,7 @@ for (const size of SIZES) test.describe(`the Empire view's Army ${size.name}`, (
     });
     await expect(types).toHaveCount(12);
     expect(await panel.evaluate((b) => b.scrollWidth - b.clientWidth)).toBe(0);
+    await expect(panel).not.toContainText('Loses its bow');
     await shot(page, size, 'empire-army-12-types');
     await page.getByRole('button', { name: 'Upgrade 2 of 5' }).click();
     await page.mouse.move(300, size.height - 4);
