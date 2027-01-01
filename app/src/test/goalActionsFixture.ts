@@ -1,6 +1,6 @@
 import { fromOffset, within } from '../hex';
 import { coreFixture } from './coreFixture';
-import { createState, makeStandardSetup, spawnUnit } from './fixtureEngine';
+import { createState, makeStandardSetup, spawnUnit, blankMap } from './fixtureEngine';
 import { beginGreatDeed, resolveFixture } from './fixtureEngine';
 import { thresholdsFor } from '../promotion';
 import { idxOf, refreshVision } from './fixtureEngine';
@@ -32,7 +32,7 @@ function base(seed: string, human: Faction, ai: { faction: Faction; name: string
   ];
   setup.barbarians = false;
   const s = createState(setup);
-  s.terrain.fill('Grassland'); s.owner.fill(-1); s.tileCity.fill(-1); s.ruin.fill(0); s.wonder = undefined;
+  blankMap(s, 'Grassland'); s.owner.fill(-1); s.tileCity.fill(-1); s.ruin.fill(0); s.wonder = undefined;
   s.units = []; s.nextUnitId = 0; s.cities = []; s.nextCityId = 0;
   for (const relation of s.diplomacy?.relations ?? []) relation.state = 'Peace';
   for (const p of s.players) p.gold = 300;

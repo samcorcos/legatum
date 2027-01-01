@@ -7,6 +7,7 @@ import { useGame } from '../store';
 import { cityRows } from '../citiesOverview';
 import type { Order, PlayerView } from '../types';
 import { CitiesOverview } from './CitiesOverview';
+import { idleCitiesNeedingProduction } from './forecastWarnings';
 import { stockRow } from '../test/stockFixture';
 
 let host: HTMLDivElement;
@@ -69,7 +70,6 @@ it('labels an idle colony and keeps its development automatic', async () => {
 it('groups cities by who runs them, sets a province’s focus, and offers no Automate', async () => {
   const view = await citiesView(), [first, second, third] = view.cities.filter((c) => c.owner === view.me);
   second!.detail!.province = 3;
-  view.rule_experiments = { ...view.rule_experiments, provinces: true };
   view.provinces = { hand_run: [first!.id, third!.id], provinces: [{ id: 3, name: 'Bihar', focus: 'Food', cities: [second!.id] }], next_name: null, replacements: [second!.id], offer: false };
   await openOverview(view);
   const text = host.textContent!;
@@ -83,6 +83,53 @@ it('groups cities by who runs them, sets a province’s focus, and offers no Aut
   act(() => host.querySelector<HTMLButtonElement>('[data-testid="replacement"] button')!.click());
   expect(useGame.getState().orders[0]).toContainEqual({ type: 'RunByHand', city: second!.id });
   expect(host.querySelector('[data-testid="run-by-hand-chosen"]')!.textContent).toContain('Second city');
+});
+
+it('undoes one of two cities taken in a turn, not both', async () => {
+  const view = await citiesView(), [first, second, third] = view.cities.filter((c) => c.owner === view.me);
+  second!.detail!.province = third!.detail!.province = 3;
+  view.provinces = { hand_run: [first!.id], provinces: [{ id: 3, name: 'Bihar', focus: 'Food', cities: [second!.id, third!.id] }], next_name: null, replacements: [second!.id, third!.id], offer: false };
+  const take = (id: number): Order => ({ type: 'RunByHand', city: id });
+  await openOverview(view);
+  act(() => useGame.setState({ orders: [[take(second!.id), take(third!.id)]] }));
+  const chosen = () => [...host.querySelectorAll('[data-testid="run-by-hand-chosen"]')];
+  expect(chosen().map((p) => p.querySelector('b')!.textContent)).toEqual(['Second city', 'Third city']);
+  act(() => chosen()[1]!.querySelector('button')!.click());
+  expect(useGame.getState().orders[0]).toEqual([take(second!.id)]);
+  expect(chosen()).toHaveLength(1);
+});
+
+it.each([['Inca', ['Balanced', 'Food', 'Industry', 'Science']], ['Egypt', ['Balanced', 'Food', 'Gold', 'Science']]] as const)('offers %s only what its governors can put first', async (faction, offered) => {
+  const view = await citiesView(), mine = view.cities.filter((c) => c.owner === view.me);
+  view.players.find((p) => p.id === view.me)!.faction = faction;
+  view.provinces = { hand_run: [], provinces: [{ id: 3, name: 'Bihar', focus: 'Food', cities: [mine[1]!.id] }], next_name: null, replacements: [], offer: false };
+  await openOverview(view);
+  expect([...host.querySelectorAll('[data-testid="province-focus"] button')].map((b) => b.textContent)).toEqual(offered);
+});
+
+it.each([
+  ['a governor’s project, which ends', { kind: 'Project', project: 'Gold' }, 'Idle', ['Second city']],
+  ['a building, which goes on', { kind: 'Building', building: 'Granary' }, 'Granary', []],
+] as const)('calls a city yours once you run it, and Undo gives it back: %s', async (_, producing, shown, asks) => {
+  const view = await citiesView(), [first, second, third] = view.cities.filter((c) => c.owner === view.me);
+  for (const c of [first!, third!]) c.detail!.producing = { kind: 'Unit', unit: 'Spearman' };
+  const d = second!.detail!;
+  Object.assign(d, { province: 3, governed: true, producing, governor_next: { kind: 'Building', building: 'Library' }, normal_speed: { yields: d.yields, turns: 9 }, turns_to_complete: 8, production_cost: 60, resistance: 0 });
+  second!.occupation_lock = null;
+  view.provinces = { hand_run: [first!.id, third!.id], provinces: [{ id: 3, name: 'Bihar', focus: 'Food', cities: [second!.id] }], next_name: null, replacements: [second!.id], offer: false };
+  await openOverview(view);
+  const row = () => host.querySelector(`[data-testid="city-row"][data-city="${second!.id}"]`)!.textContent!;
+  const waiting = () => idleCitiesNeedingProduction(view, useGame.getState().orders[0]!).map((c) => c.name);
+  const before = row();
+  expect(before).toContain('governor, +10%');
+  expect(waiting()).toEqual([]);
+  act(() => host.querySelector<HTMLButtonElement>('[data-testid="replacement"] button')!.click());
+  expect(row()).toContain(shown);
+  expect(row()).not.toContain('governor');
+  expect(waiting()).toEqual(asks);
+  act(() => host.querySelector<HTMLButtonElement>('[data-testid="run-by-hand-chosen"] button')!.click());
+  expect(row()).toBe(before);
+  expect(waiting()).toEqual([]);
 });
 
 it('stops calling an idle city idle once it joins a province this turn', async () => {
@@ -128,21 +175,6 @@ it('keeps the other rows in order after a production choice', async () => {
   const after = rowIds();
   expect(after).toContain(targetId);
   expect(after.filter((id) => id !== targetId)).toEqual(idsBefore.filter((id) => id !== targetId));
-});
-
-it('automates economic investment in bulk and stops without changing production', async () => {
-  const view = await openOverview();
-  const ids = rowIds().slice(0, 2);
-  for (const id of ids) act(() => host.querySelector<HTMLInputElement>(`[data-city="${id}"] input[type=checkbox]`)!.click());
-  expect(host.querySelector('select[aria-label="Building focus for selected cities"]')).toBeNull();
-  act(() => [...host.querySelectorAll<HTMLButtonElement>('.co-automation button')].find((b) => b.textContent === 'Automate')!.click());
-  for (const id of ids) expect(useGame.getState().orders[0]).toContainEqual({ type: 'SetCityAutomation', city: id, focus: 'Economy' });
-  expect(host.querySelectorAll('.co-auto-badge')).toHaveLength(2);
-  expect(host.querySelectorAll('[data-testid="city-auto-wait"]')).toHaveLength(2);
-  act(() => [...host.querySelectorAll<HTMLButtonElement>('.co-automation button')].find((b) => b.textContent === 'Stop automating')!.click());
-  for (const id of ids) expect(useGame.getState().orders[0]).toContainEqual({ type: 'SetCityAutomation', city: id, focus: null });
-  expect(useGame.getState().orders[0].every((o) => o.type !== 'SetProductionQueue' && o.type !== 'SetProduction')).toBe(true);
-  expect(view.cities).toHaveLength(4);
 });
 
 it('shows only owned ground units and aircraft, sorts health and centers the chosen unit', async () => {

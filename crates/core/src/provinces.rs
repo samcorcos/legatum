@@ -1,11 +1,10 @@
-//! Provinces (Beta, #4107): an empire runs its first five cities by hand. Every later city joins a
+//! Provinces (#4107): an empire runs its first five cities by hand. Every later city joins a
 //! province, a group of up to five neighbouring cities whose governor develops them (`governor`).
 //! From its Industrial era the player may also give those five to provinces, and take cities back (#4846).
 //!
 //! Each empire's hand-run cities and provinces are two lists on `Player`. `reconcile` brings them
 //! up to date with who holds which city, so founding, capture, purchase, settlement, Peace and
-//! destruction need no hooks of their own. With `RuleExperiments::provinces` off both lists stay
-//! empty and nothing here runs.
+//! destruction need no hooks of their own.
 
 use crate::economy;
 use crate::events::Event;
@@ -129,11 +128,6 @@ impl ProvincesView {
     }
 }
 
-#[inline]
-pub fn enabled(state: &GameState) -> bool {
-    state.setup.rule_experiments.provinces
-}
-
 /// Whether `player` may move cities between their own hands and provinces.
 fn free_choice(state: &GameState, player: PlayerId) -> bool {
     crate::eras::era_of(state, player) >= FREE_CHOICE_ERA
@@ -141,7 +135,7 @@ fn free_choice(state: &GameState, player: PlayerId) -> bool {
 
 /// The province `city` belongs to, if a governor runs it for its present owner.
 pub fn province_of<'a>(state: &'a GameState, city: &City) -> Option<&'a Province> {
-    if !enabled(state) || city.owner.is_barbarian() {
+    if city.owner.is_barbarian() {
         return None;
     }
     state.player(city.owner).provinces.of(city.id)
@@ -201,9 +195,6 @@ fn join(state: &GameState, own: &mut Provinces, city: &City, events: &mut Vec<Ev
 
 /// Bring every empire's lists up to date with the cities it owns.
 pub(crate) fn reconcile(state: &mut GameState, events: &mut Vec<Event>) {
-    if !enabled(state) {
-        return;
-    }
     for i in 0..state.players.len() {
         let me = state.players[i].id;
         if me.is_barbarian() {
@@ -266,7 +257,7 @@ pub(crate) fn reconcile(state: &mut GameState, events: &mut Vec<Event>) {
 /// hand. Largest first, then the older city.
 pub fn replacements(state: &GameState, player: PlayerId) -> Vec<CityId> {
     let own = &state.player(player).provinces;
-    if !enabled(state) || own.hand_run.len() >= HAND_RUN_CITIES {
+    if own.provinces.is_empty() || own.hand_run.len() >= HAND_RUN_CITIES {
         return Vec::new();
     }
     let by_hand = |c: CityId| {
@@ -297,9 +288,6 @@ pub fn replacements(state: &GameState, player: PlayerId) -> Vec<CityId> {
 }
 
 pub fn view(state: &GameState, player: PlayerId) -> ProvincesView {
-    if !enabled(state) {
-        return ProvincesView::default();
-    }
     let own = &state.player(player).provinces;
     let replacements = replacements(state, player);
     ProvincesView {
@@ -313,10 +301,9 @@ pub fn view(state: &GameState, player: PlayerId) -> ProvincesView {
 }
 
 /// Where a city the viewer founds at `pos` would go, for the Settler's preview, or where the
-/// hand-run city standing there would if it joined a province. None without
-/// provinces and overseas, where colonies run themselves.
+/// hand-run city standing there would if it joined a province. None overseas, where colonies run themselves.
 pub fn joins(view: &crate::view::PlayerView, pos: Hex) -> Option<Joins> {
-    if !view.rule_experiments.provinces || view.overseas(pos) {
+    if view.overseas(pos) {
         return None;
     }
     let own = Provinces {
@@ -355,9 +342,6 @@ pub fn is_province_order(order: &Order) -> bool {
 }
 
 pub fn check_order(state: &GameState, player: PlayerId, order: &Order) -> Result<(), String> {
-    if !enabled(state) {
-        return Err("Provinces are not enabled in this game".into());
-    }
     let own = &state.player(player).provinces;
     match *order {
         Order::SetProvinceFocus { province, .. } => {
@@ -470,9 +454,6 @@ pub(crate) fn schedule(
 ) {
     if state.setup.rule_experiments.colonies {
         crate::colonies::schedule(state, planning);
-    }
-    if !enabled(state) {
-        return;
     }
     let ids: Vec<(CityId, ProvinceFocus)> = state
         .players

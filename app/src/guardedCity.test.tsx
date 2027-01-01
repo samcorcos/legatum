@@ -11,7 +11,7 @@ import { clearTouch, setTapPreview, useMapTouch } from './map/mapTouch';
 import { useGame } from './store';
 import { fromOffset, hexEq, neighbors, tileIndex, within } from './hex';
 import { coreFixture } from './test/coreFixture';
-import { createState, FixtureClient, idxOf, makeStandardSetup, meetAll, refreshVision, spawnUnit } from './test/fixtureEngine';
+import { createState, FixtureClient, idxOf, makeStandardSetup, meetAll, refreshVision, spawnUnit, blankMap } from './test/fixtureEngine';
 import type { Hex, Order, Terrain, UnitKind } from './types';
 import { forecastModel } from './forecastModel';
 import { warPromptTerms } from './warPlate';
@@ -31,7 +31,7 @@ function game(owner: number, withOwner: Relation, withGuard: Relation, ground: T
   setup.width = 20; setup.height = 12;
   setup.players = setup.players.slice(0, 3).map((p, id) => ({ ...p, faction: (['Rome', 'Switzerland', 'Athens'] as const)[id], team: id, is_human: true }));
   const s = createState(setup);
-  s.terrain.fill('Grassland'); s.owner.fill(-1); s.tileCity.fill(-1); s.ruin.fill(0); s.wonder = undefined;
+  blankMap(s, 'Grassland'); s.owner.fill(-1); s.tileCity.fill(-1); s.ruin.fill(0); s.wonder = undefined;
   s.terrain[idxOf(s, from)] = ground;
   s.units = []; s.nextUnitId = 0;
   const start = withOwner === 'Peace' ? fromOffset(8, 8) : from;

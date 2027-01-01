@@ -154,13 +154,6 @@ pub enum Order {
         city: CityId,
         item: ProductionItem,
     },
-    /// Keep the current build; change what the client will choose at Ready.
-    SetCityAutomation {
-        city: CityId,
-        focus: Option<CityBuildFocus>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        picked: Option<ProductionItem>,
-    },
     /// Replace the complete plan, including its active first item. Empty means idle.
     SetProductionQueue {
         city: CityId,

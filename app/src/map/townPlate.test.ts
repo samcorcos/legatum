@@ -155,7 +155,7 @@ it('fades the alarm badge over a unit under it, and only there', () => {
 it('measuring a zoomed-out city leaves the names on the 3D map as they are', () => {
   const o = rome(), city = o.view.cities[0]!, at = [[2, 2], [1, 2], [3, 2], [2, 1], [3, 1], [1, 3], [2, 3]];
   const view = { ...o.view, cities: at.map(([q, r], id) => ({ ...city, id, pos: { q, r }, name: 'Lucerne' })) } as PlayerView, cam = { ...o.cam, zoom: 0.3 };
-  const nameless = (moves: boolean) => cityBanners(view, cam, 1000, 600, 1, 'atlas', null, new Map(), () => null, undefined, undefined, undefined, null, [], moves).filter((i) => !i.far!.name).map((i) => i.c.id);
+  const nameless = (moves: boolean) => cityBanners(view, cam, 1000, 600, 1, 'atlas', null, new Map(), undefined, undefined, undefined, null, [], moves).filter((i) => !i.far!.name).map((i) => i.c.id);
   const before = nameless(false);
   expect(before.length).toBeGreaterThan(0);
   for (const id of before) bannerReach(view.cities[id]!, { view }, cam.zoom, { cam, w: 1000, h: 600 });

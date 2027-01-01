@@ -7,7 +7,7 @@ import { useCombatFx } from '../feel';
 import { hexEq, hexToPixel, tileIndex } from '../hex';
 import { useMapDisplay } from '../platform/mapDisplay';
 import { useGame } from '../store';
-import { FixtureClient, keepAliveCity, refreshVision } from '../test/fixtureEngine';
+import { FixtureClient, keepAliveCity, refreshVision, blankMap } from '../test/fixtureEngine';
 import type { Event, Hex, PlayerView } from '../types';
 import { centerOnWorld, toggleWholeMap } from './camera';
 import { CITY_SHIMMER_MS } from './cityShimmer';
@@ -65,7 +65,7 @@ beforeEach(async () => {
   const client = new FixtureClient();
   await client.newGame(await client.standardSetup('42', 'India', 'Byzantium', 'Ada', 'Bo'));
   const s = client.debugState();
-  s.terrain.fill('Grassland');
+  blankMap(s, 'Grassland');
   const mine = s.units.filter((u) => u.owner === 0).slice(0, 2), theirs = s.units.find((u) => u.owner !== 0 && u.owner !== 255 && u.kind !== 'Settler')!;
   town = { q: 8, r: 11 };
   s.units = [...mine, theirs];

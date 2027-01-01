@@ -672,14 +672,6 @@ pub struct City {
     /// Future or temporarily blocked builds.
     #[serde(default)]
     pub production_queue: Vec<ProductionItem>,
-    /// None in cities controlled by hand.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub build_automation: Option<CityBuildFocus>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub last_auto_pick: Option<ProductionItem>,
-    /// Future item placed by automation, removed if the setting is turned off.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub auto_queued: Option<ProductionItem>,
     /// Retained items whose current blockage has already been reported. Survives save/load.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub production_queue_notified: BTreeSet<ProductionItem>,
@@ -1210,7 +1202,7 @@ pub struct Player {
     /// newest last. Its average is the empire's public Power (`scoring::power`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub power_history: Vec<i32>,
-    /// Provinces (Beta): the cities run by hand and the provinces of the rest.
+    /// The cities run by hand and the provinces of the rest.
     #[serde(default, skip_serializing_if = "crate::provinces::Provinces::is_empty")]
     pub provinces: crate::provinces::Provinces,
     /// Mission trees: the missions this empire has begun, by `missions::Slot::key`.

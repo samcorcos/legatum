@@ -1099,7 +1099,7 @@ ADVICE_KINDS = frozenset((
     "barbarianGuns", "city", "closeResearch", "commandBar", "endTurn", "era", "garrisonLock", "howToWin", "promotion",
     "report", "research", "researchQueue", "unit", "warWeariness", "welcome",
     # Features it points out (DISCOVERY_IDS in advisorDiscovery.ts).
-    "campaigns", "cityAutomation", "provinceFocus", "autoExplore", "tileImprovements", "productionQueue",
+    "campaigns", "provinceFocus", "joinProvince", "autoExplore", "tileImprovements", "productionQueue",
     "heal", "autoFire", "modernize", "airOperations", "airHeal", "teamPing", "siege", "projects", "mapYields",
     "tableView", "cities", "diplomacy", "deals", "quickTrade", "foodTrade", "foodSharing", "egyptGrow",
     "pillage", "renameVeteran", "rivers", "alpinePasses", "breachWalls", "harrying", "coalition",

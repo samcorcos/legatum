@@ -5,7 +5,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { FIRST_GROWTH, TECHS, greatWorkRequirement } from '../data';
 import { fromOffset, within } from '../hex';
 import type { BuildingKind, Event, Order, ProductionItem } from '../types';
-import { FixtureClient, beginWonder } from './fixtureEngine';
+import { FixtureClient, beginWonder, blankMap } from './fixtureEngine';
 import { cityYields, idxOf, productionCost } from './fixtureEngine';
 import { createState, makeStandardSetup, spawnUnit } from './fixtureEngine';
 import type { MCity, MState } from './fixtureState';
@@ -25,7 +25,7 @@ function fixture() {
   delete (s as Partial<MState>).diplomacy;
   s.units = [];
   s.nextUnitId = 0;
-  s.terrain.fill('Grassland');
+  blankMap(s, 'Grassland');
   s.ruin.fill(0);
   s.wonder = undefined; // These fixtures test economy rules on a plain grid: no natural wonder rewards or yields.
   s.wondersDiscovered = undefined;
@@ -111,7 +111,7 @@ describe.skipIf(!available)('WASM production banking', () => {
     const { s, a } = fixture();
     const progress = 10;
     // Desert starves a population-2 city to 1 before its Settler can complete.
-    s.terrain.fill('Desert');
+    blankMap(s, 'Desert');
     a.population = 2;
     a.food = 0;
     a.producing = settler;
@@ -136,7 +136,7 @@ describe.skipIf(!available)('WASM production banking', () => {
     // Grown back to 2, the Settler resumes from its bank.
     const s2 = first.state;
     const city = s2.cities.find((c) => c.id === a.id)!;
-    s2.terrain.fill('Grassland');
+    blankMap(s2, 'Grassland');
     city.population = 2;
     city.producing = null;
     city.productionQueue = [];

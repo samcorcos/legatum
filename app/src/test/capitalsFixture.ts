@@ -11,7 +11,7 @@
 //   T  the Mongols' original capital, captured by your teammate, who holds its point (filled star)
 //   U  the Mongols' replacement capital
 import { fromOffset } from '../hex';
-import { FixtureClient, createState, makeStandardSetup, refreshVision, spawnUnit } from './fixtureEngine';
+import { FixtureClient, createState, makeStandardSetup, refreshVision, spawnUnit, blankMap } from './fixtureEngine';
 import type { MCity } from './fixtureState';
 
 export function capitalsFixture() {
@@ -22,7 +22,7 @@ export function capitalsFixture() {
   setup.players = setup.players.slice(0, 6).map((p, i) => ({ ...p, team: teams[i], is_human: true, faction: factions[i] }));
   const s = createState(setup);
   s.units = []; s.cities = []; s.nextUnitId = 0; s.nextCityId = 0;
-  s.terrain.fill('Ocean'); s.ruin.fill(0); s.wonder = undefined; s.owner.fill(-1); s.tileCity.fill(-1);
+  blankMap(s, 'Ocean'); s.ruin.fill(0); s.wonder = undefined; s.owner.fill(-1); s.tileCity.fill(-1);
   for (let row = 2; row <= 9; row++) for (let col = 1; col <= 28; col++) s.terrain[row * s.width + col] = 'Plains';
   for (const p of s.players) { p.explored.fill(1); p.gold = 500; }
   // Founding order is the capital order: each empire's first Settler is its capital.

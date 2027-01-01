@@ -14,13 +14,13 @@ import { citiesUnderAttack } from './siege';
 import { aircraftNeedingOrders, type Hold } from './airWing';
 import { hasUnlimitedAirRange, isFighter, strikeRange } from './airText';
 import { missionWork, wonderWaits } from './missions/model';
-import { AUTOMATION_NO_CHOICE, cityAutomationPreview } from './automation';
-import { tombOnAfterOrders } from './goalCities';
 import { pluralName, verbFor } from './plural';
 import { withThe } from './resources';
-import { isOccupied, lastCitiesOccupied, lastCityWarning, warFront } from './limitedWars';
+import { lastCitiesOccupied, lastCityWarning, warFront } from './limitedWars';
 import { empireMembers } from './empires';
 import { foundCityUnitBlocker } from './settlement';
+import { newForgeAsks, type AskedForges } from './governorAsk';
+import { FORGE } from './provinces';
 
 export type DecisionTarget = { kind: 'unit' | 'city' | 'siege' | 'promotion'; id: number } | { kind: 'air'; id: number; city?: number } | { kind: 'research' } | { kind: 'freeTechs' } | { kind: 'diplomacy'; id: number; team: number; /** A call to arms, not an offer. */ call?: true }
   | { kind: 'treasury'; target: { kind: 'unit' | 'city'; id: number } | null };
@@ -29,6 +29,8 @@ export type DecisionTarget = { kind: 'unit' | 'city' | 'siege' | 'promotion'; id
 export type PendingDecision = DecisionTarget & { label: string; issue?: string; fix?: string; healed?: boolean;
   /** The city whose occupation lock just lifted: this unit was holding it and asks for orders once. */
   released?: string;
+  /** `city`: its governor asks whether to build a Forge, which is not an idle city. */
+  asks?: boolean;
   /** The city's build was refused this turn ("Musketman can't start: Needs 10 Niter"): choose another. */
   refused?: string;
   /** `siege` for a city already taken: every city you own is occupied, and an order could still save you. */
@@ -154,13 +156,12 @@ export function offerDecisionLabel(view: PlayerView, p: PeaceProposal): string {
 }
 
 /** The cycle and End Turn review share one list. Invalid orders never hide a decision. */
-export function pendingDecisions(view: PlayerView, orders: Order[], errors: OrderError[] = [], local?: { humans: number[]; orders: Order[][]; errors: OrderError[][]; siegeSeen?: Record<number, { turn: number; cities: number[] }>; airHeld?: Record<number, Hold>; seat?: number; report?: LocalReport; selection?: { kind: string; id?: number } | null }): PendingDecision[] {
+export function pendingDecisions(view: PlayerView, orders: Order[], errors: OrderError[] = [], local?: { humans: number[]; orders: Order[][]; errors: OrderError[][]; siegeSeen?: Record<number, { turn: number; cities: number[] }>; airHeld?: Record<number, Hold>; forgeAsked?: AskedForges; seat?: number; report?: LocalReport; selection?: { kind: string; id?: number } | null }): PendingDecision[] {
   const healed = healedUnits(view, local);
   if (view.finished || view.players.find((p) => p.id === view.me)?.alive === false) return [];
   const valid = orders.filter((_, i) => !errors.some((e) => e.index === i));
-  const unchosen = new Set(cityAutomationPreview(view, valid)?.unchosen_cities ?? []);
   const idleCityDecisions: PendingDecision[] = idleCitiesNeedingProduction(view, valid)
-    .filter((c) => !unchosen.has(c.id)).sort((a, b) => a.id - b.id)
+    .sort((a, b) => a.id - b.id)
     .flatMap((c): PendingDecision[] => {
       // A build the engine refused leaves the city idle: say why, or the player sees their pick and a prompt that ignores it.
       const refusal = productionRefusal(orders, errors, c.id);
@@ -199,8 +200,6 @@ export function pendingDecisions(view: PlayerView, orders: Order[], errors: Orde
         return { kind: 'promotion', id: a.id, label: `Promote ${name}: choose an air specialization` };
       }),
     ...[treasuryDecision(view, valid)].filter((d): d is PendingDecision => d !== null),
-    ...view.cities.filter((c) => c.owner === view.me && unchosen.has(c.id) && !isOccupied(c) && !tombOnAfterOrders(view, valid)).sort((a, b) => a.id - b.id)
-      .map((c): PendingDecision => ({ kind: 'city', id: c.id, label: `Choose what ${c.name} builds · ${AUTOMATION_NO_CHOICE}` })),
     // The founding decision is already made: the first playable choice is the capital's build.
     ...(view.turn === 1 ? idleCityDecisions : []),
     ...unitsNeedingOrders(view, valid).map((u): PendingDecision => {
@@ -226,6 +225,9 @@ export function pendingDecisions(view: PlayerView, orders: Order[], errors: Orde
           : `${found} within ${strikeRange(plane.kind)} tiles, strike or ${stay}` };
     }),
     ...(view.turn === 1 ? [] : idleCityDecisions),
+    // A governor's question joins the cities, and holds the turn only until its city has been opened.
+    ...newForgeAsks(view, orders, errors, local?.forgeAsked).map((c): PendingDecision => ({ kind: 'city', id: c.id, asks: true,
+      label: `${c.name}: the governor asks to build a ${itemName(FORGE, view.players.find((p) => p.id === view.me)?.faction)}` })),
     ...(!researchChosen(valid, view.research) && view.research.available.length
       ? [{ kind: 'research' as const, label: 'Choose research: the queue is empty' }] : []),
   ];

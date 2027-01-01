@@ -905,7 +905,6 @@ fn a_named_settlement_lapses_when_the_city_is_freed_the_same_turn() {
 #[test]
 fn an_occupied_city_joins_no_province_until_it_is_yours() {
     let mut w = world();
-    w.s.setup.rule_experiments.provinces = true;
     crate::provinces::reconcile(&mut w.s, &mut Vec::new());
     let town = w.b[1];
     take(&mut w.s, town, A);

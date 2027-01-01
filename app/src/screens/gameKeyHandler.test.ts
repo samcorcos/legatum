@@ -46,16 +46,6 @@ function unchanged() {
   expect(useGame.getState().techOpen).toBe(false);
 }
 
-it('I toggles Economy building automation for the selected owned city', () => {
-  const view = useGame.getState().views![0];
-  const city = view.cities.find((c) => c.owner === view.me)!;
-  useGame.setState({ selection: { kind: 'city', id: city.id } });
-  press(map, 'i');
-  expect(useGame.getState().orders[0]).toContainEqual({ type: 'SetCityAutomation', city: city.id, focus: 'Economy' });
-  press(map, 'I');
-  expect(useGame.getState().orders[0]).toContainEqual({ type: 'SetCityAutomation', city: city.id, focus: null });
-});
-
 describe('GameScreen keyboard scope', () => {
   it('keeps Return and other orders out of tile placement until Esc cancels', () => {
     const city = useGame.getState().views![0].cities.find((c) => c.owner === useGame.getState().views![0].me)!;

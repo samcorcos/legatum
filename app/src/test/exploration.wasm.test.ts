@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { beforeAll, expect, it } from 'vitest';
 import { explorationCoreSave, explorationFixture } from '../test/explorationFixture';
-import { FixtureClient } from './fixtureEngine';
+import { FixtureClient, blankMap } from './fixtureEngine';
 import { WasmClient } from '../wasmClient';
 import { exploreStep } from './fixtureEngine';
 import type { Order, PlayerView } from '../types';
@@ -50,7 +50,7 @@ it.skipIf(!available).each([100, 80, 59])('fixtureClient planner matches WASM fo
 
 it.skipIf(!available)('both planners retreat out of adjacent enemy range and stay on auto-explore', () => {
   const s = explorationFixture(); s.units[0].hp = 59;
-  s.terrain.fill('Plains');
+  blankMap(s, 'Plains');
   s.units.push({ ...s.units[0], id: 9, owner: 1, kind: 'Spearman', pos: fromOffset(4, 4) });
   s.nextUnitId = 9;
   core.load(explorationCoreSave(s));

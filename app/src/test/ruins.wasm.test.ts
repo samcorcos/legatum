@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { beforeAll, expect, it } from 'vitest';
 import { explorationFixture, explorationCoreSave } from '../test/explorationFixture';
 import { coreFixture } from '../test/coreFixture';
-import { FixtureClient } from './fixtureEngine';
+import { FixtureClient, blankMap } from './fixtureEngine';
 import { WasmClient } from '../wasmClient';
 
 import { refreshVision, idxOf } from './fixtureEngine';
@@ -37,7 +37,7 @@ for (const withCity of [false, true]) it.skipIf(!available).each(['India', 'Byza
   const grows = withCity ? 'Population' : 'Gold';
   for (const [seed, kind] of [[0, 'Science'], [1, grows], [6, grows], [9, 'Science'], [16, 'FreeScout'], ['18446744073709551615', 'Gold']] as const) {
     const s = explorationFixture();
-    s.setup.seed = String(seed); s.terrain.fill('Plains'); s.ruin.fill(0);
+    s.setup.seed = String(seed); blankMap(s, 'Plains'); s.ruin.fill(0);
     s.players[0].faction = faction; s.setup.players[0].faction = faction;
     s.players[1].isHuman = true; s.setup.players[1].is_human = true;
     // One plain step, with the seeded finder fixed to id 0 in both saves.
@@ -92,7 +92,7 @@ for (const withCity of [false, true]) it.skipIf(!available).each(['India', 'Byza
 it.skipIf(!available)('pays Gold when Peace borders block every tile for a free Scout', () => {
   const s = explorationFixture();
   // Seed 15 fixes a free Scout in this ruin (rewards are set per ruin by the seed, rules 103).
-  s.setup.seed = '15'; s.terrain.fill('Plains'); s.ruin.fill(0);
+  s.setup.seed = '15'; blankMap(s, 'Plains'); s.ruin.fill(0);
   s.players[1].isHuman = true; s.setup.players[1].is_human = true;
   const at = fromOffset(4, 4);
   s.ruin[idxOf(s, at)] = 1;

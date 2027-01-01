@@ -5,7 +5,7 @@
 //  'seller': you are Sparta (player 0); Byzantium (player 1) borders Pylos and can buy it for its public Gold price.
 // Injected fixture only; not imported by the app. No browser or store imports: Playwright specs load it in Node.
 import { fromOffset, within } from '../hex';
-import { idxOf, refreshVision } from './fixtureEngine';
+import { idxOf, refreshVision, blankMap } from './fixtureEngine';
 import { createState, makeStandardSetup, meetAll, spawnUnit } from './fixtureEngine';
 import type { MCity, MState } from './fixtureState';
 import type { Event, Faction } from '../types';
@@ -43,7 +43,7 @@ export function buyCityState(viewer: 'buyer' | 'seller'): BuyCityState {
   const s = createState(setup);
   s.turn = 12;
   s.units = []; s.cities = []; s.nextUnitId = 0; s.nextCityId = 0;
-  s.terrain.fill('Ocean'); s.ruin.fill(0); s.wonder = undefined; s.owner.fill(-1); s.tileCity.fill(-1);
+  blankMap(s, 'Ocean'); s.ruin.fill(0); s.wonder = undefined; s.owner.fill(-1); s.tileCity.fill(-1);
   for (let row = 2; row <= 13; row++) for (let col = 1; col <= 28; col++) s.terrain[row * s.width + col] = (col + row) % 5 === 0 ? 'Forest' : (col * row) % 7 === 0 ? 'Grassland' : 'Plains';
   for (const r of s.diplomacy?.relations ?? []) r.state = 'Peace';
   meetAll(s);

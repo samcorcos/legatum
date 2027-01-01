@@ -8,7 +8,7 @@
 //  rival:     you are Sparta; the Mongols rival holds the Station in a city you can see
 //  captured:  you are Sparta and own the Mongols rival's Station city (you took it)
 import { fromOffset, within } from '../hex';
-import { FixtureClient } from './fixtureEngine';
+import { FixtureClient, blankMap } from './fixtureEngine';
 import { beginGreatDeed, createState, keepAliveCity, makeStandardSetup, spawnUnit } from './fixtureEngine';
 import { idxOf, refreshVision } from './fixtureEngine';
 import { refreshRoads } from './fixtureEngine';
@@ -24,7 +24,7 @@ export function hallFixture(mode: HallMode) {
   setup.players = setup.players.slice(0, 3).map((p, i) => ({ ...p, team: i, is_human: i === 0, faction: factions[i], name: ['Ada', 'Marrow', 'Hive'][i] }));
   const s = createState(setup);
   s.units = []; s.cities = []; s.nextUnitId = 0; s.nextCityId = 0;
-  s.terrain.fill('Ocean'); s.ruin.fill(0); s.wonder = undefined; s.owner.fill(-1); s.tileCity.fill(-1);
+  blankMap(s, 'Ocean'); s.ruin.fill(0); s.wonder = undefined; s.owner.fill(-1); s.tileCity.fill(-1);
   for (let row = 1; row <= 12; row++) for (let col = 1; col <= 28; col++) s.terrain[row * s.width + col] = (col * 3 + row) % 7 === 0 ? 'Forest' : (col + row * 2) % 11 === 0 ? 'Hills' : (col * row) % 9 === 0 ? 'Grassland' : 'Plains';
   for (const p of s.players) p.explored.fill(1);
   // The Mongols empire (seat 0 or 1) owns A, B, C; the other empire has two cities east of them.

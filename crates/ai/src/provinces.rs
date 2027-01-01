@@ -1,6 +1,5 @@
-//! Provinces (Beta, #4107): the AI leaves its province cities to their governors, as people may.
+//! Provinces (#4107): the AI leaves its province cities to their governors, as people may.
 //! It still orders units, Walls, wonders and strategic buildings there, and its missions' work.
-//! Inactive when `rule_experiments.provinces` is off.
 
 use crate::scripted::Planner;
 use legatum_core::view::{CityDetail, CityView};
@@ -35,9 +34,6 @@ impl Planner<'_> {
     /// Set each province's focus and answer the offer to replace a lost hand-run city.
     pub(crate) fn plan_provinces(&mut self) {
         let v = self.view();
-        if !v.rule_experiments.provinces {
-            return;
-        }
         let income = v.economy.gold_per_turn.total;
         let best = (v.players.iter())
             .filter(|p| p.alive && p.team != v.team)
@@ -94,9 +90,6 @@ impl Planner<'_> {
     /// once. So does a project the AI's mission no longer needs, which would never end.
     pub(crate) fn leave_to_governors(&mut self) {
         let v = self.view();
-        if !v.rule_experiments.provinces {
-            return;
-        }
         for c in &self.ctx.own_cities {
             let Some(d) = c.detail.as_ref().filter(|d| d.province.is_some()) else {
                 continue;

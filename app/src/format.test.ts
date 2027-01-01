@@ -623,13 +623,13 @@ describe('event formatting', () => {
     const barbarian: Event = { ...battle, defender: { kind: 'Unit', unit: 9, owner: 255, unit_kind: 'Spearman' },
       damage_to_defender: 20, damage_to_attacker: 32, attacker_hp_after: 68, defender_hp_after: 80 };
     expect(formatEvent(barbarian, camp)).toMatchObject({ category: 'combat', weight: 2,
-      text: 'Your Spearman attacked the Barbarian Spearman at the camp 2 tiles NE of Levy Reach: the Barbarian Spearman −20 health, your Spearman −32 health (68 health left). Needs orders.' });
+      text: 'Your Spearman attacked the Barbarian Spearman at the camp 2 tiles NE of Levy Reach: the Barbarian Spearman −20 health, your Spearman −32 health (68 left). Needs orders.' });
     // The defender's side reads as before; a kill or a loss needs no "Needs orders".
     expect(formatEvent({ ...barbarian, attacker_owner: 3, defender: { kind: 'Unit', unit: 9, owner: 0, unit_kind: 'Spearman' } }, ctx).text)
       .not.toContain('Needs orders');
     // Your own loss is the last one, whoever attacked, so "health left" is plainly yours.
     expect(formatEvent({ ...battle, attacker_owner: 3, defender: { kind: 'Unit', unit: 9, owner: 0, unit_kind: 'Scout' }, defender_hp_after: 45 }, ctx).text)
-      .toMatch(/, your Scout −55 health \(45 health left\)\.$/);
+      .toMatch(/, your Scout −55 health \(45 left\)\.$/);
     expect(formatEvent(battle, ctx).text).toContain('The Scout was destroyed.');
   });
 
