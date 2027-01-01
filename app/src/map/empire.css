@@ -120,7 +120,9 @@
 .ec-more { max-width: 260px; }
 .ec-more p { margin: 0 0 6px; }
 /* Army: the Cities table's look, a type to a row, with what it can upgrade to under it. */
-.ea-rivals { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; line-height: 18px; margin: 0 0 4px; color: var(--ink-2); font-variant-numeric: lining-nums; }
+.ea-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ea-top .link { flex: none; }
+.ea-rivals { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; line-height: 18px; margin: 0; color: var(--ink-2); font-variant-numeric: lining-nums; }
 /* The War mark stands on the line of the name and the figure. */
 :is(.ea-rivals > span, .ea-armies li) { display: flex; align-items: center; gap: 4px; }
 .ea-rivals .empire-relation, .ea-armies .empire-relation { line-height: inherit; }
@@ -132,16 +134,26 @@
 .ea-rivals > span { white-space: nowrap; }
 .ea-armies { max-width: 240px; }
 .ea-armies :is(p, ul) { margin: 4px 0 0; padding: 0; list-style: none; }
-.ep-needs + .ea-rivals { margin-top: 8px; }
+.ep-needs + .ea-top { margin-top: 3px; }
 .ea-table thead :is(.ea-name, .ea-class, .ea-era) button { justify-content: flex-start; }
 .ea-table thead .ea-name button { padding-left: 6px; }
-.ea-table thead .ea-count { width: 38px; }
+.ea-table thead .ea-count { width: 36px; }
 .ea-table thead .tip-trigger { display: block; }
 .game .empire-panel .ea-table thead th button { min-width: 0; }
-.ea-table thead .ea-waiting { width: 52px; }
-.ea-table thead .ea-worst { width: 60px; }
+.ea-table thead .ea-waiting { width: 98px; }
+.ea-table thead .ea-waiting button { justify-content: flex-start; padding-left: 6px; }
+/* How many wait, and beside it the button that settles them. */
+.ea-table tbody .ea-waiting > div { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
+/* The numbers stand under each other, with a button beside them or not. */
+.ea-table .ea-waiting > div:not(:has(.btn)) { padding-right: 66px; }
+.ea-table .ea-waiting > div > span:not(.tip-trigger) { white-space: nowrap; }
+.ea-table thead .ea-worst { width: 42px; }
+.ea-table.watching thead .ea-count { width: 92px; }
+.ea-table.all thead .ea-worst { width: 60px; }
 .ea-table tbody > tr > * { vertical-align: middle; }
 .ea-table .ec-name button { vertical-align: middle; }
+/* A long name takes a second line: nothing else on the screen says the rest of it. */
+.ea-name > button > span { white-space: normal; }
 .ea-table thead :is(.ea-class, .ea-era) { width: 96px; }
 .ea-table tbody :is(.ea-class, .ea-era, .ea-why) { padding-left: 14px; text-align: left; }
 .ea-table thead :is(.ea-class, .ea-era) button { padding-left: 14px; }
@@ -149,14 +161,19 @@
 .ea-table :is(.ea-waiting, .ea-status) b { color: var(--accent); }
 .ea-table td .icon { margin-right: 3px; vertical-align: -1px; }
 .ea-table tbody :is(.ea-up, .ea-rest), .ec-table.ea-table tbody tr:is(.ea-up, .ea-rest):hover > * { cursor: default; background: none; }
-.ea-table :is(.ea-up, .ea-rest) > td { padding: 2px 0 4px 20px; text-align: left; white-space: normal; font-size: 12px; }
+.game .empire-panel .ea-table .ea-waiting .btn { min-width: 60px; padding-inline: 4px; }
+.ea-table :is(.ea-up, .ea-rest) .ea-lacks { display: block; color: var(--ink-2); }
+.ea-table td .ea-lacks .tip-trigger { vertical-align: baseline; }
+/* A type and the lines under it are one block. */
+.ea-table tbody:not(.open) > tr:not(:last-child) > * { border-bottom: 0; }
+.ec-table.ea-table tbody :is(.ea-up, .ea-rest) > td { height: auto; padding: 0 0 2px 26px; line-height: 16px; text-align: left; white-space: normal; font-size: 12px; }
 :is(.ea-up, .ea-rest) > td > div { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 :is(.ea-up, .ea-rest) p { margin: 0; }
 :is(.ea-up, .ea-rest) small { display: inline-block; margin-right: 10px; color: var(--ink-2); font-size: 12px; font-weight: 400; }
 .ea-notes:empty { display: none; }
 .ea-tip { flex: none; display: inline-flex; }
-:is(.ea-up, .ea-rest) .btn { flex: none; min-height: 24px; padding: 2px 8px; font: 600 12px var(--sans); letter-spacing: 0; text-transform: none; }
-:is(.ea-up, .ea-rest) .ui-mark { color: var(--good); }
+:is(.ea-up, .ea-rest, .ea-waiting) .btn { flex: none; min-height: 24px; padding: 2px 8px; font: 600 12px var(--sans); letter-spacing: 0; text-transform: none; }
+:is(.ea-up, .ea-rest, .ea-waiting) .ui-mark { color: var(--good); }
 .ea-up.refused .ui-mark { color: var(--bad); }
 .ea-price { display: block; white-space: normal; }
 .ea-material { color: var(--ink-2); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
@@ -164,7 +181,7 @@
 .ea-unit .ec-name > div > button:first-child { flex: 1; min-width: 0; padding: 0; border: 0; background: none; color: inherit; font: 500 12.5px var(--sans); text-align: left; white-space: normal; cursor: pointer; }
 .ea-unit small { display: block; color: var(--ink-2); font-size: 12px; font-weight: 400; }
 .ea-unit .link { flex: none; font-size: 12px; }
-.ea-table .ea-status { font-size: 12px; }
+.ea-table tbody .ea-status { font-size: 12px; white-space: normal; }
 .ea-table tbody .ea-why { color: var(--ink-2); font-size: 12px; white-space: normal; }
 /* On a touch screen a tap opens a card in the middle of the map: the part of it that the panel leaves free. */
 .game:has(.empire-panel:not([aria-hidden='true'])) .map-touch-card:not([data-settlement='true'][data-beside='true']) { left: calc((100% - var(--ep-beside, 352px)) / 2); }
@@ -222,6 +239,9 @@
   .ec-table thead th { top: -5px; }
   .ec-table tbody :is(td, .ec-name), .ec-table tfoot :is(td, th) { height: 22px; }
   .ec-group th { padding-top: 6px; }
+  .ea-table thead button { min-height: 22px; }
+  .ec-table.ea-table tbody :is(.ea-up, .ea-rest) > td { padding-bottom: 1px; line-height: 15px; }
+  .ea-waiting .btn { min-height: 22px; padding-block: 1px; }
   .ep-needs li button { min-height: 27px; padding: 2px 0; }
   .ep-needs li button > span { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; min-width: 0; }
   .ep-needs li b { flex: none; max-width: 100%; }

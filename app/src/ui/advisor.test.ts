@@ -964,6 +964,18 @@ describe('one decision at a time', () => {
     expect(advisorSuggestion(ctx(), ['welcome'], [`city:${city.id}`])?.id).not.toBe(`city:${city.id}`);
   });
 
+  it.each(['first', 'last'])('keeps the failed move on a saved route when the error comes %s (#5122)', async (position) => {
+    const { view, unit, plan, ctx } = await opening();
+    unit.goto = neighbors(unit.pos)[0];
+    unit.needs_orders = false;
+    const others = view.units.filter((u) => u.owner === view.me && u.id !== unit.id);
+    const orders: Order[] = [plan[1], ...others.map((u): Order => ({ type: 'SkipUnit', unit: u.id })), plan[0], plan[2]];
+    if (position === 'last') orders.reverse();
+    const errors = [{ index: orders.indexOf(plan[1]), message: 'Destination is impassable.' }];
+    const suggestion = advisorSuggestion({ ...ctx(orders), errors }, ['welcome', ...DISCOVERY_IDS], []);
+    expect(suggestion?.id).toBe(`unit:${unit.id}`);
+  });
+
   it('points to End turn only when every pending decision is made', async () => {
     const { view, plan, ctx } = await opening();
     const orders: Order[] = [plan[0], plan[2], ...view.units.filter((u) => u.owner === view.me).map((u) => ({ type: 'SkipUnit' as const, unit: u.id }))];

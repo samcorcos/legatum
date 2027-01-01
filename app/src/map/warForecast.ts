@@ -2,10 +2,10 @@
 import { airDefenceSpent, teammateMayMeetDefence } from '../airWing';
 import { afterOrderedHits } from '../bombard';
 import type { GameClient } from '../client';
-import { queuedWarTeams } from '../diplomacy';
+import { queuedWarTeams, withQueuedWars } from '../diplomacy';
 import { hexEq } from '../hex';
 import type { AttackMode, BattleForecast, Hex, Order, PendingPromotion, PlayerView } from '../types';
-import { assaultAlongside } from './battlePreview';
+import { assaultAlongside, strikePlan } from './battlePreview';
 
 type Forecast = (unit: number, at: Hex, mode: AttackMode, pending?: PendingPromotion[]) => BattleForecast | null;
 
@@ -19,11 +19,13 @@ export function warForecast(client: Pick<GameClient, 'forecast'> & Partial<Pick<
   return {
     forecast: (unit, at, mode, pending) => {
       let f = wars.length > 0 ? client.forecast(view.me, unit, at, mode, pending, wars) : client.forecast(view.me, unit, at, mode, pending);
-      if (f && client.assault && view.aircraft?.some((a) => a.id === unit)
-        && view.units.some((u) => u.occupation_lock != null && hexEq(u.pos, at))) {
-        const queue = assaultAlongside(view, unit, at, orders, errors);
-        if (queue.some((a) => a.unit !== unit)) {
-          const pooled = wars.length > 0 ? client.assault(view.me, unit, at, mode, queue, pending, wars) : client.assault(view.me, unit, at, mode, queue, pending);
+      // Over a garrison the card shows two health bars, and your other attacks change what is left of any city: the card needs
+      // the whole fight (#5029).
+      if (f && client.assault && view.aircraft?.some((a) => a.id === unit) && view.cities.some((c) => hexEq(c.pos, at))) {
+        // A War declared this turn is on when your units move.
+        const { alongside: queue, movement } = strikePlan(withQueuedWars(view, wars), unit, at, orders, errors);
+        if (queue.some((a) => a.unit !== unit) || view.units.some((u) => u.military && hexEq(u.pos, at))) {
+          const pooled = client.assault(view.me, unit, at, mode, queue, pending, wars, movement);
           if (pooled) f = { ...f, air_assault: pooled, liberated_to: pooled.liberated_to };
         }
       }

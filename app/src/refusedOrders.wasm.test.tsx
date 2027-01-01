@@ -20,8 +20,10 @@ import { DiplomacyPanel } from './ui/DiplomacyPanel';
 import { GiftControl } from './ui/GiveGold';
 import { QuickTradeView } from './ui/QuickTradeView';
 import { CoalitionStrip, RivalWin } from './ui/RivalWin';
+import { ForeignCityActions } from './ui/ForeignCityActions';
 import { TurnMore } from './ui/SeatBar';
 import { VpTrack } from './ui/VpTrack';
+import { ImposeAlerts, QueuedWars } from './ui/WarPeaceAlerts';
 import { WorldMarket } from './ui/WorldMarket';
 
 let host: HTMLDivElement, root: Root, client: FixtureClient;
@@ -197,6 +199,24 @@ it('says a refused War once in the Empire view’s Victory race, and keeps the s
   const panel = card(true);
   expect(panel.split(WHY)).toHaveLength(2);
   expect(panel).not.toMatch(/1 order not possible|See or cancel/);
-  expect(host.querySelector('.lr-coalition-card .diplomacy-queued button')?.textContent).toBe('Cancel');
+  expect(host.querySelector('.lr-coalition-card .diplomacy-queued button')?.textContent).toBe('Cancel War');
   expect(card(false)).toMatch(/1 order not possible ?\. See or cancel/);
+});
+
+// The two turning points of a War (#5029): each shows what an accepted order does, so a refused one leaves it as if there were none.
+it('a refused War has not started, and a refused Peace leaves the offer to impose one', () => {
+  const capital = (v: PlayerView) => v.cities.find((c) => c.owner === v.me)!, them = client.view(0).players.find((p) => p.team === FROM)!.id;
+  const war = client.view(0).diplomacy.actions.find((a) => a.order.type === 'DeclareWar' && a.order.against === FROM)!.order;
+  const view = start((v) => { v.cities.push({ ...capital(v), id: 999, name: 'Foreign', owner: them }); });
+  const Wars = on(({ view: v }) => <><QueuedWars view={v} /><ForeignCityActions view={v} city={v.cities.find((c) => c.id === 999)!} /></>);
+  const none = read(Wars, {}, view, []).said, taken = read(Wars, {}, view, [war]).said;
+  expect(taken.filter((t) => t === 'Cancel War')).toHaveLength(2);
+  expect(read(Wars, {}, view, [war], WHY).said).toEqual(none);
+
+  const beaten = start((v) => { v.diplomacy.limited = { ...v.diplomacy.limited, wars: [{ enemy: TO, impose: true, cities: [] }] } as never; });
+  const Peace = on(({ view: v }) => <ImposeAlerts view={v} />), fell = { imposable: [[TO]] }, terms = ORDERS['impose a Peace']![0] as Order;
+  const open = read(Peace, fell, beaten, []).said;
+  expect(open).toContain('Impose Peace…');
+  expect(read(Peace, fell, beaten, [terms]).said).toEqual([]);
+  expect(read(Peace, fell, beaten, [terms], WHY).said).toEqual(open);
 });
