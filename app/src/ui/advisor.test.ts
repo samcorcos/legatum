@@ -248,6 +248,39 @@ describe('one decision at a time', () => {
     expect(advisorSuggestion(next, seen, [])?.id).toBe(`era:${view.me}:2:waiting`);
   });
 
+  it('stops asking for Peace only while it is under way with the garrison’s rival', async () => {
+    const { view, city, unit, ctx } = await opening();
+    view.turn = 5;
+    const r = view.players.find((p) => p.team !== view.team)!;
+    unit.occupation_lock = r.id;
+    unit.pos = city.pos;
+    const seen = ['welcome', 'report', 'howToWin'];
+    const lesson = (orders: Order[] = [], refused = false) => advisorSuggestion({
+      ...ctx(orders), errors: refused ? [{ index: 0, message: 'Refused' }] : [],
+    }, seen, [])?.id === 'garrisonLock';
+    const impose: Order = { type: 'ProposeSettlement', to: r.team, cities: [city.id], impose: true };
+    expect(lesson([impose])).toBe(false);
+    expect(lesson([impose], true)).toBe(true);
+    expect(lesson([{ ...impose, to: r.team + 10 }])).toBe(true);
+    expect(lesson([{ type: 'GiveGold', to: r.id, amount: 5 }])).toBe(true);
+    expect(lesson([{ ...impose, impose: false }])).toBe(false);
+    expect(lesson([{ type: 'ProposeTreaty', to: r.team, kind: 'Peace' }])).toBe(false);
+    expect(lesson()).toBe(true); // Cancelled.
+    view.turn++; // An imposition failed at resolution and the garrison is still locked.
+    expect(lesson()).toBe(true);
+    const offer = { id: 8, from: view.team, to: r.team, proposer: view.me, created_turn: 5, respond_by: 7, relation_version: 0 };
+    view.diplomacy.proposals = [offer];
+    expect(lesson()).toBe(false);
+    view.diplomacy.proposals = [{ ...offer, kind: 'OpenBorders' }];
+    expect(lesson()).toBe(true);
+    const tired = { total: 0, turns: 0, units: 0, cities: 0 };
+    view.diplomacy.limited = { target: 3, memory: 20, gold_percent: 0, wars: [{ enemy: r.team, mine: tired, theirs: tired, impose: true }] };
+    view.diplomacy.proposals = [offer];
+    expect(lesson()).toBe(true);
+    view.diplomacy.proposals = [{ ...offer, from: r.team, to: view.team, proposer: r.id }];
+    expect(lesson([{ type: 'RespondToProposal', proposal: offer.id, accept: true }])).toBe(false);
+  });
+
   it('teaches the first locked garrison once, using the rival and city names', async () => {
     const { view, city, unit, ctx } = await opening();
     view.turn = 5;
@@ -261,9 +294,9 @@ describe('one decision at a time', () => {
     const people = withThe(ownerName(view, rival.id));
     const name = itemName({ kind: 'Unit', unit: unit.kind }, view.players.find((p) => p.id === view.me)!.faction);
     expect(advisorSuggestion(ctx(), seen, [])).toEqual({
-      id: 'garrisonLock', title: `Your ${name} is garrisoning ${city.name}`,
+      id: 'garrisonLock', garrisonAt: city.pos, title: `Your ${name} is garrisoning ${city.name}`,
       why: `You occupy ${city.name}, but it isn’t yours until Peace with ${people} gives it to you. Until then your garrison can’t leave or shoot. If it dies, replace it by the end of movement or the city returns to ${people}.`,
-      steps: [{ instruction: `Offer Peace to ${people} in Diplomacy and choose who keeps ${city.name}.`, target: { kind: 'control', name: 'diplomacy', value: undefined } }],
+      steps: [{ instruction: `Offer Peace to ${people} in Diplomacy and choose who keeps ${city.name}.`, target: { kind: 'control', name: 'diplomacy', value: String(rival.team) } }],
       current: 0, acknowledge: true,
     });
     view.diplomacy.limited = { target: 3, memory: 20, gold_percent: 0 };

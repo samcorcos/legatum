@@ -9,8 +9,9 @@ import { RECIPES } from '../industry';
 import { useGame } from '../store';
 import { iconUrl, resourceArtUrl } from '../icons';
 import { STRATEGIC_RESOURCES, aWorks, digRate, eraResource, groundShare, runningLow, waitingWorks } from '../resources';
-import { SMALL_COST, freeStock, peaceReserve, shortKind } from '../stockpile';
-import type { DepositView, Order, OrderError, PlayerView, ProductionOption, Resource, StockpileView, SupplyKind } from '../types';
+import { SMALL_COST, freeStock, needAmount, peaceReserve, shortAmount, shortKind } from '../stockpile';
+import { describeOrder } from '../orders';
+import type { CityView, DepositView, Order, OrderError, PlayerView, ProductionOption, Resource, StockpileView, SupplyKind } from '../types';
 import { RESOURCE_HISTORY } from '../resourceHistory';
 import { AskNudge } from './ask/AskLink';
 import { Icon, MaskIcon, signed } from './bits';
@@ -44,17 +45,26 @@ export function chipStockpiles(view: PlayerView, stock: readonly StockpileView[]
 }
 
 /** The materials that stop something the player chose: an order the engine refused, or the next build of a city with nothing under way. */
-export function blockingKinds(view: PlayerView, errors: readonly OrderError[]): Set<SupplyKind> {
-  const reasons = [...errors.map((e) => e.message), ...waitingBuilds(view).map((o) => o.resource_blocker!)];
-  return new Set(reasons.map(shortKind).filter((k) => k !== null));
+export const blockingKinds = (view: PlayerView, errors: readonly OrderError[]): Set<SupplyKind> =>
+  new Set([...errors.map((e) => e.message), ...waitingBuilds(view).map((o) => o.resource_blocker!)].map(shortKind).filter((k) => k !== null));
+
+/** What the player chose that lacks this material, the one that lacks most first: how much it needs and how much is missing. */
+export function shortFor(view: PlayerView, orders: readonly Order[], errors: readonly OrderError[], kind: SupplyKind): { what: string; needs: number; short: number }[] {
+  const me = view.players.find((p) => p.id === view.me)?.faction;
+  const chosen = [
+    ...errors.flatMap((e) => (orders[e.index] ? [[describeOrder(orders[e.index]!, view, orders), e.message] as const] : [])),
+    ...view.cities.flatMap((c) => { const o = waitingBuild(view, c); return o ? [[`${c.name}: build ${itemName(o.item, me)}`, o.resource_blocker!] as const] : []; }),
+  ];
+  return chosen.filter(([, why]) => shortKind(why) === kind).map(([what, why]) => ({ what, needs: needAmount(why), short: shortAmount(why) })).sort((a, b) => b.short - a.short);
 }
 
-/** The next build of each city with nothing under way, where a material it needs is short. */
-export const waitingBuilds = (view: PlayerView): ProductionOption[] => view.cities.flatMap((c) => {
+/** The next build of a city with nothing under way, where a material it needs is short. */
+function waitingBuild(view: PlayerView, c: CityView): ProductionOption | null {
   const next = c.owner === view.me && !c.detail?.producing ? c.detail?.production_queue?.[0] : undefined;
   const option = next && c.detail!.options.find((o) => sameItem(o.item, next));
-  return option?.resource_blocker ? [option] : [];
-});
+  return option?.resource_blocker ? option : null;
+}
+export const waitingBuilds = (view: PlayerView): ProductionOption[] => view.cities.flatMap((c) => waitingBuild(view, c) ?? []);
 
 /** One click from a material's chip to the form that buys it, or sells it while there is some to sell. */
 function MarketLinks({ kind, sell }: { kind: SupplyKind; sell: boolean }) {
@@ -143,13 +153,15 @@ export function stockpileChips(view: PlayerView, orders: readonly Order[] = [], 
   });
 }
 
+/** What a chip opens on a click, and a row of materials in the Empire view too. */
+export const chipDetails = (c: ReturnType<typeof stockpileChips>[number]) => <Fragment>{c.tip}<HistoryLink article={RESOURCE_HISTORY[c.kind]} /><AskNudge id="iron" when={c.kind === 'Iron' && c.free < SMALL_COST} /></Fragment>;
+
 export function SupplyChips({ view, orders, errors }: { view: PlayerView; orders?: readonly Order[]; errors?: readonly OrderError[] }) {
   const chips = stockpileChips(view, orders, errors);
   const touch = useCoarsePointer(true);
   if (!chips.length) return null;
   const era = eraResource(view.research.era);
   const many = chips.length > 5;
-  const content = (c: (typeof chips)[number]) => <Fragment>{c.tip}<HistoryLink article={RESOURCE_HISTORY[c.kind]} /><AskNudge id="iron" when={c.kind === 'Iron' && c.free < SMALL_COST} /></Fragment>;
   const figures = (c: (typeof chips)[number], testid?: string) => <>
     <SupplyIcon resource={c.kind} size={24} />
     <span className="supply-name">{c.kind}</span>
@@ -163,10 +175,10 @@ export function SupplyChips({ view, orders, errors }: { view: PlayerView; orders
     {/* A finger needs 44 px a chip: where they would be narrower (the top bar's last step), one button opens them as a list. */}
     {many && touch && <Tip rich className={`stat materials-button${chips.some((c) => c.blocked) ? ' supply-short' : ''}`} summary="Tap to see what you have of each material."
       content={<div className="materials-list"><div className="bd-title">Materials</div>
-        {chips.map((c) => <details key={c.kind} data-material={c.kind}><summary>{figures(c)}</summary>{content(c)}</details>)}</div>}>
+        {chips.map((c) => <details key={c.kind} data-material={c.kind}><summary>{figures(c)}</summary>{chipDetails(c)}</details>)}</div>}>
       Materials{chips.some((c) => c.blocked) && <Icon name="ui-alert" size={13} className="ui-mark supply-alert" label="Material shortage" />}
     </Tip>}
-    {chips.map((c) => <Tip key={c.kind} rich content={content(c)} summary={c.summary}
+    {chips.map((c) => <Tip key={c.kind} rich content={chipDetails(c)} summary={c.summary}
       className={`stat supply-stat supply-${c.kind.toLowerCase()}${c.kind === era ? ' supply-era' : ''}${c.blocked ? ' supply-short' : ''}`}>
       {figures(c, `supply-${c.kind}`)}
     </Tip>)}
