@@ -8,6 +8,9 @@ import type { Page } from '@playwright/test';
  * each other past the 5 seconds after which the app, and `holdGpu`, call the card stopped (issue 4487). The map uses those
  * shaders as it opens (`Board::warm`), so a page takes one turn to open, until the card is done, and another for its first
  * frame. Between the two, while it loads models, another page may go. Every later frame and every check run side by side.
+ *
+ * A page that closes takes a turn as well. On those Macs, closing one while another opens its map can leave the card stuck on
+ * the other's work until the Mac ends it ("Caused GPU Timeout Error"), and that map goes back to 2D (issue 4925).
  */
 
 // A port has one owner across all processes, and the system frees it if a worker dies.
@@ -22,21 +25,38 @@ const claim = () => new Promise<Server | null>((resolve, reject) => {
   server.listen({ port: PORT, host: '127.0.0.1', exclusive: true }, () => resolve(server));
 });
 
-/** Serve this page's 3D module with an `open_map` and a first `draw_view` that wait for their turns. Later routes for the module still win. */
+/** Waits for the turn that all pages share. Null once it has waited too long, or nobody wants it any more. */
+async function take(unwanted: () => boolean): Promise<Server | null> {
+  const began = Date.now();
+  let server: Server | null = null;
+  while (!unwanted() && Date.now() - began < LONGEST_WAIT_MS && !(server = await claim())) await new Promise(resolve => setTimeout(resolve, 50));
+  return server;
+}
+
+/**
+ * Serve this page's 3D module with an `open_map` and a first `draw_view` that wait for their turns. Later routes for the module still win.
+ * `page.close()` takes a turn too.
+ */
 export async function takeTurns(page: Page, module: URL) {
   const turns = new Map<number, () => void>();
   const end = (turn: number) => { turns.get(turn)?.(); turns.delete(turn); };
-  let turnsTaken = 0;
+  let turnsTaken = 0, leaving = false;
+  const close = page.close.bind(page);
+  page.close = async options => {
+    leaving = true; // It opens no more maps, and the card finishes the one it is opening.
+    while (turns.size) await new Promise(resolve => setTimeout(resolve, 50));
+    const turn = await take(() => page.isClosed());
+    try { await close(options); } finally { turn?.close(); }
+  };
   page.on('close', () => { for (const turn of [...turns.keys()]) end(turn); });
   await page.exposeFunction('takeMapTurn', async () => {
     const began = Date.now(), turn = ++turnsTaken;
-    let server: Server | null = null;
-    while (!page.isClosed() && Date.now() - began < LONGEST_WAIT_MS && !(server = await claim())) await new Promise(resolve => setTimeout(resolve, 50));
-    const held = server, waited = Date.now() - began;
+    const unwanted = () => leaving || page.isClosed();
+    const held = await take(unwanted), waited = Date.now() - began;
+    if (unwanted()) { held?.close(); return new Promise<number>(() => {}); }
     if (held) {
       const timer = setTimeout(() => end(turn), LONGEST_TURN_MS);
       turns.set(turn, () => { clearTimeout(timer); held.close(); });
-      if (page.isClosed()) end(turn);
     }
     if (waited > 200) console.log(`3D map waited ${(waited / 1000).toFixed(1)} s for another test's${held ? '' : ', then went ahead'}`);
     return turn;

@@ -1,0 +1,9 @@
+## 2027-01-01: Closing a page while another opens the 3D map can hang a GitHub Mac's graphics card (#4925)
+
+- **What happened:** a `map-3d` test now and then failed with `The graphics device was lost ... Caused GPU Timeout Error`. 330 of these jobs ran their tests on 1 January up to about 14:30 UTC. Four failed, and three of those named this error.
+- **The pattern in the logs:** in all three, the failing page started to open a new 3D map within 0.4 seconds of the test beside it finishing its last check and starting to close its page. The card was lost about 8 seconds later.
+- **Reproduced:** on four GitHub Macs, one page opened a map while another closed, over and over, the two ways of closing by alternation. Closing at once lost the card in 14 of 93 rounds. Closing in turn lost it in 0 of 92. Two of the Macs started with one way and two with the other.
+- **What the card was doing:** in the round looked at closely, the first two batches of work of the opening map never finished, and the Mac ended them after 7.5 seconds. Such batches normally take up to about 4 seconds there. So it was not one batch that was too large, nor a long queue of frames. Why closing another page stops them is not known: it happens inside the browser or the Mac's virtual graphics card.
+- **Changed:** the tests already took turns to open a map (`app/e2e-hosted/firstFrameTurn.ts`). Closing a page now takes a turn too. No limit, retry or check changed. When a map is opening beside it, a page now takes about 4 to 7 seconds to close instead of about 0.6 (middle values of those rounds).
+- **Not shown:** whether it can happen on a real graphics card. It was only seen on GitHub's virtual Macs, with two browsers running.
+- **How to measure it:** wrap `GPUQueue.submit` and time `onSubmittedWorkDone`, and alternate the two ways of closing on the same machine. Repeating whole tests is too rare an event to compare.

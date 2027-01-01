@@ -68,6 +68,8 @@ const test = testWithFailingRequests.extend<{}, { site: string }>({
     await server.close();
   }, { scope: 'worker' }],
   baseURL: async ({ site }, use) => { await use(site); },
+  // Closed here, or its context would close it without a turn (firstFrameTurn.ts).
+  page: async ({ page }, use) => { await use(page); await page.close(); },
 });
 test.describe.configure({ mode: 'parallel' });
 // Headless Chromium offers no WebGPU adapter by itself, and its software one loses the device on the second frame shown.
