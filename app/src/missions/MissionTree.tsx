@@ -30,7 +30,9 @@ const Fork = ({ way }: { way: Way }) => <><span className={`ms-fork near ${way}`
 /** Bring a mission to the middle of the tree. */
 export function reveal(slot: Slot, smooth = true) {
   const still = !smooth || matchMedia('(prefers-reduced-motion: reduce)').matches;
-  document.querySelector(`.ms-tree [data-testid="mission-${slot.chapter}-${slot.route}"]`)?.scrollIntoView({ block: 'center', behavior: still ? 'auto' : 'smooth' });
+  const button = document.querySelector<HTMLButtonElement>(`.ms-tree [data-testid="mission-${slot.chapter}-${slot.route}"]`);
+  button?.scrollIntoView({ block: 'center', behavior: still ? 'auto' : 'smooth' });
+  return button;
 }
 
 /**

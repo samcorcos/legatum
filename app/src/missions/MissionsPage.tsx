@@ -3,6 +3,7 @@
 import { useEffect, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { feel } from '../feel';
 import { acceptedOrders } from '../orders';
+import { missionDecision } from '../turnFlow';
 import { hiddenEmpire } from '../offerStatus';
 import { possessiveName, upperFirst } from '../plural';
 import { withThe } from '../resources';
@@ -72,13 +73,19 @@ function walkTree(e: KeyboardEvent<HTMLElement>) {
 export function MissionsPage({ view, close, closeRef, ledger }: { view: PlayerView; close(): void; closeRef: RefObject<HTMLButtonElement | null>; ledger: ReactNode }) {
   const p = useMissionPage(view);
   const { ui, tree, rows } = p;
+  const choice = p.mine && !p.readOnly ? missionDecision(view, p.orders, p.live) : null;
   const slot = p.node ?? (tree ? firstSlot(view, rows, p.orders, p.live) : null);
   const node = slot ? rows[slot.chapter - 1]?.[slot.route - 1] ?? null : null;
   const select = (s: Slot) => { ui.set({ slot: s }); feel.select(); };
   const go = (s: Slot) => { select(s); reveal(s); };
   // The tree opens where you are in it.
   const shown = !!node && ui.tab === 'missions' && missionsOpen(view);
-  useEffect(() => { if (shown) reveal(slot!, false); }, [shown, p.player]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!shown || !slot) return;
+    const button = reveal(slot, false);
+    // Return opens the required pair ready for the arrow keys.
+    if (choice && ui.slot?.chapter === choice.slot.chapter) button?.focus({ preventScroll: true });
+  }, [shown, p.player]); // eslint-disable-line react-hooks/exhaustive-deps
   const tabs = <div className="ms-tabs" role="tablist" aria-label="Victory">
     {([['missions', 'Missions'], ['ledger', 'Score ledger']] as const).map(([id, label]) => <button key={id} type="button" role="tab" aria-selected={ui.tab === id} className={ui.tab === id ? 'on' : ''} data-testid={`missions-tab-${id}`} onClick={() => { ui.set({ tab: id }); feel.select(); }}>{label}</button>)}
   </div>;
@@ -96,7 +103,7 @@ export function MissionsPage({ view, close, closeRef, ledger }: { view: PlayerVi
     <header className="ms-head">
       <div>
         <h2 id="vh-sheet-title">{p.mine ? tree?.title ?? 'Missions' : upperFirst(`${possessiveName(withThe(empireOfPlayer(view, p.player)))} missions: ${tree?.title ?? ''}`)}</h2>
-        {tree && <p className="ms-ambition">{tree.ambition}</p>}
+        {tree && <p className="ms-ambition">{choice ? `${choice.label} before ending your turn. You can stop it later.` : tree.ambition}</p>}
       </div>
       <TreeOwners view={view} owners={p.owners} player={p.player} onPick={(id) => ui.set({ player: id, slot: null })} />
       <button ref={closeRef} type="button" className="btn quiet vh-close" onClick={close} aria-label="Close missions">Close <kbd className="kbd">Esc</kbd></button>

@@ -3,7 +3,7 @@ import type { useGame } from '../src/store';
 import type { Event, PlayerView, TurnResult } from '../src/types';
 import { openSaveFile } from './autosave';
 import { test, expect } from './fixtures';
-import { endPlanning } from './turnActions';
+import { chooseMission, endPlanning } from './turnActions';
 
 // The turn report stays closed (#4132). What needs the player and has no card of its own is named in This Turn, beside
 // the same turn's routine news and story cards. The news joins a real turn's own events on a late save.
@@ -20,6 +20,7 @@ async function shot(page: Page, name: string) {
 async function openWithNews(page: Page, width: number, height: number, kinds: ('settler' | 'failed' | 'raid' | 'blocked')[]) {
   await page.setViewportSize({ width, height });
   await openSaveFile(page, 'p892-race-panel-t203.current.legatum.gz');
+  await chooseMission(page);
   await page.evaluate((wanted) => {
     // The era notice leaves after 7 seconds (`ERA_NOTICE_MS`), less than a busy machine takes to measure it: it stays here.
     const later = window.setTimeout.bind(window);

@@ -23,7 +23,7 @@ import { leadingAsk } from '../governorAnswer';
 /** The turn limit joins the turn number only this close to it. */
 const FINAL_TURNS = 25;
 const CHIPS = 3;
-const KIND: Record<PendingDecision['kind'], string> = { unit: 'Unit', air: 'Aircraft', promotion: 'Promote', city: 'Production', research: 'Research', freeTechs: 'Research', diplomacy: 'Diplomacy', siege: 'Under attack', treasury: 'Out of Gold' };
+const KIND: Record<PendingDecision['kind'], string> = { unit: 'Unit', air: 'Aircraft', promotion: 'Promote', city: 'Production', mission: 'Mission', research: 'Research', freeTechs: 'Research', diplomacy: 'Diplomacy', siege: 'Under attack', treasury: 'Out of Gold' };
 const keyOf = (d: PendingDecision) => `${d.kind}-${'id' in d ? d.id : 'action' in d ? d.action : ''}`;
 
 /** What the turn still waits for, in the order Return walks it, and the one the turn block names. */
@@ -143,7 +143,7 @@ function TurnBlock({ view, turn, extra }: { view: PlayerView; turn: Turn; extra?
   const left = Math.max(0, last - shownTurn);
   const dateTip = view.continued_after_victory ? `After victory, VP and the turn limit no longer end play. ${CALENDAR_NOTE}`
     : `${counted(left, 'turn')} until turn ${last}, when the most VP wins, among teams that have fought a rival. ${CALENDAR_NOTE}`;
-  const early = !!next && !ready && !view.finished;
+  const early = !!next && !ready && !view.finished && !decisions.some((d) => d.kind === 'mission');
   return (
     <div className={`d-turnbox${ready ? ' waiting' : ''}${held ? ' off' : ''}`}>
       <button type="button" className="d-turn" data-testid="desk-turn-block" data-advisor-target={target} aria-label={label} disabled={disabled} onClick={act}>

@@ -1,5 +1,6 @@
 // The two turning points of a War, in This Turn (#5029): taking back a declaration, and imposing Peace once their last free city falls.
 // Real engine, on a save laid over with a war. LEGATUM_SHOTS=<dir> keeps the screenshots.
+import { chooseMission } from './turnActions';
 import type { Page } from '@playwright/test';
 import type { useGame } from '../src/store';
 import { newestAutosave, openGame, readSaveFile } from './autosave';
@@ -69,6 +70,7 @@ for (const { name, width, height } of SIZES) {
       Object.assign(unit, { standing_order: null, fortify: 0 });
     } });
     await openGame(page, made.game, { turn });
+    await chooseMission(page);
     await expect(page.getByTestId('impose-alert')).toHaveCount(0);
     await page.evaluate(async ({ unit, to }) => {
       const s = (window as unknown as Store).legatum.getState();

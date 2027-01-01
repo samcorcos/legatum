@@ -2920,6 +2920,7 @@ fn reset_arena_state(dst: &mut GameState, src: &GameState, dice_seed: u64) {
             buy_rules,
             cities_bought,
             wild_called_turn,
+            stopped_mission_chapter,
             mission_cities,
         } = sp;
         dp.alive = *alive;
@@ -2970,6 +2971,7 @@ fn reset_arena_state(dst: &mut GameState, src: &GameState, dice_seed: u64) {
             dp.power_history.clone_from(power_history);
         }
         dp.missions.clone_from(missions);
+        dp.stopped_mission_chapter = *stopped_mission_chapter;
         if dp.mission_cities != *mission_cities {
             dp.mission_cities.clone_from(mission_cities);
         }

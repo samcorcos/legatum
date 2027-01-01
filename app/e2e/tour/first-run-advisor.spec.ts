@@ -8,7 +8,7 @@ import { coreFixture } from '../../src/test/coreFixture';
 import { diplomacyState } from '../../src/test/diplomacyFixture';
 import { refreshVision, spawnUnit } from '../../src/test/fixtureEngine';
 import { captureOrdersFixture } from '../../src/test/captureOrdersFixture';
-import { endPlanning } from '../turnActions';
+import { chooseMission, endPlanning } from '../turnActions';
 
 test.describe.configure({ mode: 'parallel' });
 for (const size of SIZES) test.describe(`first run with advisor ${size.name}`, () => {
@@ -607,6 +607,8 @@ async function openPromotion(page: Page, width: number) {
   await openSaveFile(page, 'sidebar-mid-t117.current.legatum.gz', {
     waitTurn: 117, hints: true, seenHints: ['welcome', 'report', 'howToWin'],
   });
+  // At 900 the full card fits until choosing a mission brings Ready anyway back to the turn dock.
+  if (width === 900) await chooseMission(page);
   await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select({ kind: 'unit', id: 82 }, true));
   const card = page.getByTestId('advisor'), picker = page.getByTestId('veteran-promotion-picker');
   await expect(card).toHaveAttribute('data-advisor-control', 'promote');

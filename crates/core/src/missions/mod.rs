@@ -818,10 +818,14 @@ fn drop_great_deed(state: &mut GameState, p: PlayerId, slot: Slot) {
 /// Give up work on a mission; one completed before stays completed.
 fn stop(state: &mut GameState, p: PlayerId, slot: Slot) {
     drop_great_deed(state, p, slot);
-    let missions = &mut state.player_mut(p).missions;
-    if let Some(r) = missions.get_mut(&slot.key()) {
+    let player = state.player_mut(p);
+    if let Some(r) = player.missions.get_mut(&slot.key()) {
         if r.done.is_none() {
-            missions.remove(&slot.key());
+            // The record itself answers the chapter choice until this point.
+            if player.is_human {
+                player.stopped_mission_chapter = player.stopped_mission_chapter.max(slot.chapter);
+            }
+            player.missions.remove(&slot.key());
         } else {
             r.active = false;
             r.scoring = false;
@@ -2060,6 +2064,29 @@ pub struct MissionView {
     pub cities: Vec<MissionCity>,
 }
 
+/// Only the newest unlocked pair asks for a choice. Starting either answers for good.
+/// A stopped mission has no record. All other starts are visible in the tree.
+pub(crate) fn chapter_to_choose(
+    player: &crate::state::Player,
+    missions: &[MissionView],
+) -> Option<u8> {
+    if !player.is_human || !player.alive {
+        return None;
+    }
+    let mut newest = 0;
+    let mut started = player.stopped_mission_chapter;
+    for m in missions
+        .iter()
+        .filter(|m| m.player == player.id && m.status != Status::Locked)
+    {
+        newest = newest.max(m.chapter);
+        if m.status != Status::Available {
+            started = started.max(m.chapter);
+        }
+    }
+    (newest > started).then_some(newest)
+}
+
 pub fn views(state: &GameState, me: PlayerId, visible: &BitSet) -> Vec<MissionView> {
     let team = state.team_of(me);
     let reach = Reach::new(state, me);
@@ -2179,6 +2206,7 @@ fn host_cities(reach: &Reach, slot: Slot, mission: &Mission, visible: &BitSet) -
             let here = record(state, p, slot).is_some_and(|r| r.active && r.city == c.id);
             let fits = blocker.is_none()
                 || (!here
+                    && !crate::limited_wars::is_occupied(state, c)
                     && unfit_seeing(state, reach, slot, c).is_none()
                     && move_blocker(state, reach, slot, c).is_none());
             let deeds: Vec<DeedProgress> = if fits {
