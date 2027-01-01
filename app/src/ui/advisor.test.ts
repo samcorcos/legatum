@@ -782,6 +782,33 @@ describe('one decision at a time', () => {
     expect(lastStep(shot, false)?.instruction).toBe('Click Karakorum.');
   });
 
+  it('keeps the ring on the planned tile when a soldier leaves its city (#4983)', async () => {
+    const { view, city, unit, plan, ctx } = await opening();
+    const soldier = { ...unit, kind: 'Spearman' as const, military: true, pos: city.pos };
+    view.units = [soldier];
+    const move: Order = { type: 'MoveUnit', unit: soldier.id, to: neighbors(city.pos)[0] };
+    const card = advisorSuggestion(ctx([plan[0], plan[2]], { kind: 'unit', id: soldier.id }, [move]), ['welcome', 'rivers'], []);
+    expect(card?.steps[1]?.target).toEqual({ kind: 'tile', hex: move.to });
+    expect(card?.why).toBe('Each unit needs an order this turn.');
+  });
+
+  it('only says a move brings a soldier closer when it does, and gives guard advice first', async () => {
+    const { view, city, unit } = await opening();
+    const [near, sideways] = neighbors(city.pos);
+    const far = neighbors(near)[0];
+    const soldier = { ...unit, kind: 'Spearman' as const, military: true, pos: near };
+    view.units = [soldier];
+    const why = (to: typeof near) => advisorWhy({ type: 'MoveUnit', unit: soldier.id, to }, view, undefined, soldier);
+    expect(why(sideways)).toBe('Each unit needs an order this turn.');
+    expect(why(far)).toBe('Each unit needs an order this turn.');
+    soldier.pos = far;
+    expect(why(near)).toBe(`Move closer to ${city.name}.`);
+    view.units.push({ ...soldier, id: 9999, owner: 255, pos: sideways });
+    expect(why(near)).toBe(`Guard ${city.name}: enemy units are near.`);
+    view.cities = [];
+    expect(why(near)).toBe('Each unit needs an order this turn.');
+  });
+
   it('sends a ranged unit into an empty camp with a move, and says why', async () => {
     const { view, unit, plan, ctx } = await opening();
     const to = neighbors(unit.pos)[0];
