@@ -43,9 +43,12 @@ it('has one section button, and a row for what Return opens next', () => {
 it('takes the place of This Turn while it shows, and the turn button stays', () => {
   act(() => root.render(<SeatBar />));
   expect(host.querySelector('#turn-details')).not.toBeNull();
+  expect(host.querySelector('.touch-turn-controls')).not.toBeNull();
   act(() => useEmpirePanel.setState({ shown: true }));
   expect(host.querySelector('#turn-details')).toBeNull();
   expect(host.querySelector('.turn-action-dock .cta')).not.toBeNull();
+  // On touch, the second pair of turn buttons only repeats these two.
+  expect(host.querySelector('.touch-turn-controls')).toBeNull();
 });
 
 it('moves the map for a unit’s orders, and not for a city’s production while the Empire view is open', () => {
