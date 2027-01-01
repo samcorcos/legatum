@@ -1,5 +1,5 @@
-import type { ReactNode } from 'react';
-import type { Breakdown, CityYields, Faction, Yields } from '../types';
+import { Fragment, type ReactNode } from 'react';
+import type { Breakdown, CityYields, Faction, Yields, YieldSource } from '../types';
 import { iconUrl, resourceArtUrl } from '../icons';
 import { thousands } from '../score';
 import { useGame } from '../store';
@@ -154,25 +154,37 @@ export function Kbd({ children }: { children: ReactNode }) {
   return <kbd className="kbd">{children}</kbd>;
 }
 
+/** These two labels spell out how much they take, so a building that changes the amount changes the label too. */
+const sourceName = (label: string) => /^(Corruption|Industry): /.exec(label)?.[1] ?? label;
 /**
- * What a building changes in a city: every yield now → after, then the sources of only the yields
- * that change. The shared tile-focus context appears once.
+ * The sources of a yield that a building adds or changes, and by how much. `idle`: `after` is the city with nothing being
+ * built, so what only `before` has (a running project) is not the building's doing.
  */
-/** `basis`: what else both sides leave out, added to the note. */
-export function YieldsAfter({ now, after, basis = '' }: { now: Yields; after: CityYields; basis?: string }) {
-  const changed = YIELD_KEYS.filter((k) => after.total[k] !== now[k]);
+export function changedSources(before: YieldSource[], after: YieldSource[], k: YieldKey, idle: boolean): [string, number][] {
+  const change = new Map<string, number>();
+  for (const s of after) change.set(sourceName(s.label), (change.get(sourceName(s.label)) ?? 0) + s.yields[k]);
+  for (const s of before) if (!idle || change.has(sourceName(s.label))) change.set(sourceName(s.label), (change.get(sourceName(s.label)) ?? 0) - s.yields[k]);
+  return [...change].filter(([, n]) => n !== 0);
+}
+
+/**
+ * What a building changes in a city: each yield that changes, now → after, with the sources that change it. The city panel's
+ * own yields list every source. `leftOver`: Food after the people eat, said when the building changes Food.
+ * `basis`: what both sides leave out, added to the note.
+ */
+export function YieldsAfter({ now, before, after, leftOver, idle = false, basis = '' }: { now: Yields; before: YieldSource[]; after: CityYields; leftOver: number; idle?: boolean; basis?: string }) {
   return (
-    <div className="bd">
+    <div className="bd yields-after">
       <div className="bd-title">After completion</div>
       <div className="bd-note">At today's population{basis}.</div>
-      {YIELD_KEYS.map((k) => (
-        <div className={`bd-row ${changed.includes(k) ? '' : 'muted'}`} key={k}>
+      {YIELD_KEYS.filter((k) => after.total[k] !== now[k]).map((k) => <Fragment key={k}>
+        <div className="bd-row">
           <span><YieldIcon k={k} size={12} /> {YIELD_LABEL[k]}</span>
           <span>{now[k]} → {after.total[k]}</span>
         </div>
-      ))}
-      <TileFocusNote yields={after} />
-      {changed.map((k) => <YieldSourceTable key={k} yields={after} k={k} context={false} />)}
+        {changedSources(before, after.sources, k, idle).map(([label, n]) => <div className="bd-row bd-part" key={label}><span>{label}</span><span>{signed(n)}</span></div>)}
+        {k === 'food' && <div className="bd-row bd-part"><span>Left over after feeding the population</span><span>{leftOver < 0 ? signed(leftOver) : leftOver}</span></div>}
+      </Fragment>)}
     </div>
   );
 }

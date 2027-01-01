@@ -39,16 +39,30 @@ function view(faction: Faction, industry: boolean, buildings: BuildingKind[], ro
   return { view: core.view(0), id };
 }
 
+/** `changes`: each yield in the details' table, its change and what the sources under it add up to. */
+type Row = { row: string; details: string[]; note: string; changes: Record<string, { change: number; sources: number }> };
+const number = (text: string) => Number(text.replace('−', '-').replace('+', ''));
+function tableOf(tip: ParentNode): Row['changes'] {
+  const out: Row['changes'] = {};
+  let last: { change: number; sources: number } | undefined;
+  for (const r of tip.querySelectorAll('.yields-after .bd-row')) {
+    const [name, value] = [...r.children].map((x) => x.textContent!.trim());
+    if (!r.classList.contains('bd-part')) { const [now, after] = value.split(' → ').map(number); out[name] = last = { change: after - now, sources: 0 }; }
+    else if (!name.startsWith('Left over')) last!.sources += number(value);
+  }
+  return out;
+}
+
 /** Every building's row and its opened details, as the player reads them. */
-function read(v: PlayerView, id: number, orders: Order[] = []): Map<string, { row: string; details: string[] }> {
+function read(v: PlayerView, id: number, orders: Order[] = []): Map<string, Row> {
   useGame.setState({ views: [v], humans: [0], orders: [orders], errors: [[]], seat: 0 });
   act(() => root.render(null)); // closes the details left open
   act(() => root.render(<CityPanel city={v.cities.find((c) => c.id === id)!} view={v} />));
-  const out = new Map<string, { row: string; details: string[] }>();
+  const out = new Map<string, Row>();
   for (const row of panel.querySelectorAll('.production-choice[data-item^="b:"]')) {
     act(() => row.querySelector<HTMLElement>('[data-tip-info]')!.click());
-    const lines = [...document.querySelectorAll('.tip-bubble:not([hidden]) p')].map((p) => p.textContent!);
-    out.set(row.getAttribute('data-item')!.split(':')[1], { row: row.querySelector('.prod-effect')?.textContent ?? '', details: lines });
+    const tip = document.querySelector('.tip-bubble:not([hidden])')!, lines = [...tip.querySelectorAll('p')].map((p) => p.textContent!);
+    out.set(row.getAttribute('data-item')!.split(':')[1], { row: row.querySelector('.prod-effect')?.textContent ?? '', details: lines, note: tip.querySelector('.bd-note')?.textContent ?? '', changes: tableOf(tip) });
   }
   return out;
 }
@@ -58,7 +72,7 @@ function checkNumbers(v: PlayerView, id: number, rows: ReturnType<typeof read>, 
   const city = v.cities.find((c) => c.id === id)!, faction = v.players.find((p) => p.id === 0)!.faction, checked: BuildingKind[] = [];
   for (const o of city.detail!.options) {
     if (o.item.kind !== 'Building' || !o.gain || o.gain.walls) continue;
-    const b = o.item.building, gain = o.gain.total, { row: line, details } = rows.get(b)!;
+    const b = o.item.building, gain = o.gain.total, { row: line, details, changes } = rows.get(b)!;
     const why = advisorWhy({ type: 'SetProduction', city: id, item: o.item }, v, city);
     if (o.gain.new_walls) {
       const { strength, health } = o.gain.new_walls;
@@ -70,6 +84,9 @@ function checkNumbers(v: PlayerView, id: number, rows: ReturnType<typeof read>, 
       .reduce((n, m) => n + (m[1] === '+' ? 1 : -1) * Number(m[2]), 0)]));
     for (const m of line.matchAll(/[Ww]ins back ([^.·;]+)/g)) for (const k of YIELD_KEYS) said[k] += Number(new RegExp(`(\\d+) ${YIELD_LABEL[k]}`).exec(m[1])?.[1] ?? 0);
     expect(said, `${b}, road ${road}: ${line}`).toEqual({ food: gain.food, production: gain.production, gold: gain.gold, science: gain.science });
+    // The details of a building that a technology unlocks give the same change, and the sources they name add up to it.
+    const table = o.gain.after ?? v.research.unlocks.find((u) => u.item.kind === 'Building' && u.item.building === b)?.cities?.some((c) => c.city === id);
+    if (table) expect(changes, `${b}, road ${road}`).toEqual(Object.fromEntries(YIELD_KEYS.filter((k) => gain[k]).map((k) => [YIELD_LABEL[k], { change: gain[k], sources: gain[k] }])));
     if (gain.food && o.gain.shares_food) expect(line).toContain('before Food is shared');
     if (!(faction === 'Egypt' && isWorkshopLine(b))) for (const k of YIELD_KEYS) if (gain[k]) expect(why, `${b}: ${why}`).toContain(`${Math.abs(gain[k])} ${YIELD_LABEL[k]}`);
     if (YIELD_KEYS.some((k) => gain[k])) checked.push(b);
@@ -78,7 +95,7 @@ function checkNumbers(v: PlayerView, id: number, rows: ReturnType<typeof read>, 
 }
 
 /** What is wrong with a row's words: a long line, or an amount or a phrase said twice. */
-function badWords(b: string, { row, details }: { row: string; details: string[] }): string[] {
+function badWords(b: string, { row, details }: Row): string[] {
   const wrong = [row, details[0] ?? 'no details. '.repeat(3), ...details].filter((line) => line.split(/\s+/).length > 25 || (line.match(/[.!?](\s|$)/g) ?? []).length > 2).map((line) => `${b} too long: ${line}`);
   // What a people's version differs by from the standard one is a difference, not an amount again. Nor is what all
   // cities gain from sharing, which can equal this city's own Food.
@@ -151,7 +168,7 @@ describe.skipIf(!available)('a build row says what the engine says', () => {
     const fed = (to: string) => view(faction, true, [], false, true, to, 4, ['Granary', 'Mill', 'Library', 'University']);
     const { view: gold, id } = fed('Gold'), city = (v: PlayerView) => v.cities.find((c) => c.id === id)!;
     // Converted Science does feed growth. Otherwise only the words that say the yields come before the conversion may differ.
-    const rows = (v: PlayerView, orders: Order[] = []) => [...read(v, id, orders)].map(([b, x]) => [b, x.row, ...x.details.map((d) => d.replace(', before Science is converted and Food', ', before Food').replace(', before Science is converted', '').replace(/ Next growth in .*/, ''))]);
+    const rows = (v: PlayerView, orders: Order[] = []) => [...read(v, id, orders)].map(([b, x]) => [b, x.row, ...[...x.details, x.note].map((d) => d.replace(', before Science is converted', '').replace(/ Next growth in .*/, '')), x.changes]);
     const plain = rows(gold), { view: food } = fed('Food');
     checkNumbers(gold, id, read(gold, id), false);
     if (faction === 'Rome') expect(city(gold).detail!.options.find((o) => o.item.kind === 'Building' && o.item.building === 'Roadworks')!.gain!.road_food).toBeGreaterThan(0);
@@ -160,6 +177,6 @@ describe.skipIf(!available)('a build row says what the engine says', () => {
     expect(rows(fed('Production').view)).toEqual(plain);
     for (const to of ['Gold', 'Production'] as const) expect(rows(food, [{ type: 'SetScienceConversion', to }])).toEqual(plain);
     // The yields beside the number come before the conversion too: so does the Food left over.
-    expect(read(food, id).get('Workshop')!.details.at(-1)).toMatch(/before Science is converted: /);
+    expect(read(food, id).get('Market')!.note).toContain('before Science is converted');
   });
 });

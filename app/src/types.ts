@@ -278,7 +278,7 @@ export interface Breakdown {
   parts: [string, number][];
 }
 
-interface YieldSource {
+export interface YieldSource {
   label: string;
   yields: Yields;
   /** What the city's Science is converted into. */

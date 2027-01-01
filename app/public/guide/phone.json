@@ -404,7 +404,7 @@
     },
     {
      "k": "p",
-     "t": "Shift+click Build adds an item to the end of the city’s queue; on a touch screen, use + Queue. The card says “In the queue” if the item is already queued, and “Queue full” once the queue holds 50 items. Queue all appears when a card has more than one thing to add. For a Farm, Mine or other tile improvement it adds every free tile, nearest first. For Walls it adds Walls and all their upgrades. It stops when the queue holds 50 items."
+     "t": "The turns on a card are for starting that item now, at the city’s current yields. Shift+click Build adds an item to the end of the city’s queue; on a touch screen, use + Queue. The card says “In the queue” if the item is already queued, and “Queue full” once the queue holds 50 items. Queue all appears when a card has more than one thing to add. For a Farm, Mine or other tile improvement it adds every free tile, nearest first. For Walls it adds Walls and all their upgrades. It stops when the queue holds 50 items."
     },
     {
      "k": "p",

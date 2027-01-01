@@ -889,7 +889,7 @@ it.each([false, true])('disables production and Buy after the game ends, includi
   expect(edit).not.toHaveBeenCalled();
 });
 
-it('explains a building once: the tile-focus context appears a single time, only changed yields get sources (A14)', async () => {
+it('a building’s details show only the yields and sources it changes (A14, #5015)', async () => {
   const client = new FixtureClient();
   await client.newGame(await client.standardSetup('42', 'Switzerland', 'India', 'Ada', 'Bo'));
   client.endTurn({});
@@ -903,9 +903,12 @@ it('explains a building once: the tile-focus context appears a single time, only
   expect(info, 'a building with a forecast offers its breakdown from an ⓘ').not.toBeNull();
   act(() => info!.click());
   const pinned = document.querySelector<HTMLElement>('[aria-label="Breakdown"]')!;
-  expect(pinned.textContent!.match(/When the city grows, it claims one of the nearest unowned tiles/g)).toHaveLength(1);
   expect(pinned.textContent).toContain('After completion');
-  expect(pinned.querySelectorAll('.bd-title').length).toBeLessThanOrEqual(3);
+  expect(pinned.textContent).not.toMatch(/When the city grows|Build time|Citizens|City center/);
+  const rows = [...pinned.querySelectorAll('.yields-after .bd-row')].map((r) => r.textContent!.trim());
+  expect(rows).toHaveLength(2);
+  expect(rows[0]).toMatch(/^Production\d+ → \d+$/);
+  expect(rows[1]).toBe('Workshop+2');
 });
 
 it('the focus note says an Egyptian city claims for Food, whatever it builds', () => {
