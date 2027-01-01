@@ -48,7 +48,7 @@ A control's ring keeps a 3 px margin from the window's edge (`AdvisorRing`). The
 | Recursive AI again (`recursiveAiAgain`) | Nothing selected, every technology is known, the stockpile has 30 Microchips after this turn's orders, and one more step would add Production. Ring Research at the top, where the choice sits beside Gold, Food and Production. Learned by choosing it (`SetResearch` on Recursive AI). Quiet while one is under way | `advisorDiscovery.test.ts`, `TechPanel.test.tsx` |
 | Siege equipment | Select a unit with an available, affordable Siege offer and the Steel for it; ring Siege in Improve | `advisorDiscovery.test.ts`, `advisorDiscoveryRing.test.tsx` |
 | Project conversion | Open an idle city with no available economic build and a Gold project; ring Run Gold project, explain it continues until replaced | `advisorDiscovery.test.ts`; actual per-turn yield remains on the project control |
-| Map Yields | Open a safe city from turn 12. Ring Lens, then the revealed Yields toggle. | `advisorDiscovery.test.ts`, `advisorDiscoveryRing.test.tsx` |
+| Map Yields | From turn 12, with nothing selected, every city safe and no lesson about a rival waiting. Ring Yields above the minimap (an open city hides it). | `advisorDiscovery.test.ts`, `advisorDiscoveryRing.test.tsx` |
 | Batch city management | Own at least three cities from turn 20 with no selection; ring Cities, explain comparison and bulk automation | `advisorDiscovery.test.ts`, `advisorDiscoveryRing.test.tsx` |
 | Unit modernization | Select a unit with an upgrade its Gold and materials cover in owned territory; ring Upgrade and show its actual reserved-budget-aware price | `advisorDiscovery.test.ts`, `advisorDiscoveryRing.test.tsx`; reuses `UnitImprovements.tsx::upgradeCheck` |
 | Aircraft operations | Select a new own aircraft with a legal Recon order; ring Recon and explain the one-order choice among scouting, striking and rebasing | `advisorDiscovery.test.ts`, `advisorDiscoveryRing.test.tsx`; `AirWing.tsx` lists targets/forecasts and hangar destinations |
@@ -117,7 +117,7 @@ The lessons, their triggers, their lines and the card are the same as on today's
 | Unit orders, a city's builds, Buy a tile | today's unit and city panels, unchanged | `app/e2e/desk-clear-map.spec.ts` (turn 1) |
 | Last turn's report | no ring; "Press L to open the Turn report." (the console also shows Turn report with its key) | read in code |
 | Cities ("Click Cities at the top.") | the strip's Cities button (`cities-button`, today's button) | `app/e2e/desk-clear-map.spec.ts` (the button is on the strip) |
-| Yields ("Click Lens, then turn on Yields.") | the Lens label on the minimap's top edge, then the Yields switch | `app/e2e/desk-clear-map.spec.ts` (the label is there); walked once by hand in review |
+| Yields ("Turn on Yields above the minimap, or press Y.") | the Lens label on the minimap's top edge, then the Yields switch | `app/e2e/desk-clear-map.spec.ts` (the label is there); walked once by hand in review |
 | Ping | today's Ping button (`ping-button`), in the console's link column | read in code; needs a human teammate |
 | An urgent prompt that names the turn block (a city under attack, an aircraft) | the turn block; the line names it with its kind, "Click Bern (city under attack)." | `app/e2e/desk-clear-map.spec.ts` (the block's label) |
 

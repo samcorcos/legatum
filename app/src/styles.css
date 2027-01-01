@@ -4534,8 +4534,7 @@ dialog.gameover::backdrop {
 /* Dim inactive controls without letting map banners show through the bars. */
 .game:has(.city-placement) .right-sidebar,
 .game:has(.city-placement) .topbar { filter: brightness(.85); pointer-events: none; }
-.game:has(.city-placement) .minimap,
-.game:has(.city-placement) .map-lenses { opacity: 0.35; pointer-events: none; }
+.game:has(.city-placement) .minimap { opacity: 0.35; pointer-events: none; }
 .game:has(.city-placement) .map-wrap::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(circle at 50% 50%, transparent 0, transparent 115px, rgba(18, 22, 24, 0.12) 260px, rgba(18, 22, 24, 0.36) 540px); }
 /* Healing, fire and bounty sit under the sticky head and scroll away with the list, so the head stays a name and three numbers. */
 .city-panel > .cp-status { margin: 0; padding: 2px 14px; }

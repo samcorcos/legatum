@@ -134,11 +134,14 @@ for (const size of SIZES) test.describe(`unit panel ${size.name}`, () => {
         const panel = document.querySelector('.unit-panel')!.getBoundingClientRect();
         return point.x - 100 >= panel.right || point.x + 100 <= panel.left || point.y - 100 >= panel.bottom || point.y + 100 <= panel.top;
       }, unit.id)).toBe(true);
+      // The unit's card hides the map tools.
+      await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select(null));
       const lens = page.getByRole('button', { name: /^Lens: / });
       const wasCollapsed = await lens.isVisible() && await lens.getAttribute('aria-expanded') !== 'true';
       await showMapOptions(page);
       await expect(page.getByRole('radiogroup', { name: 'Map lens', exact: true })).toBeVisible();
       if (wasCollapsed) await lens.click();
+      await page.evaluate((id) => (window as unknown as GameWindow).legatum.getState().select({ kind: 'unit', id }), unit.id);
     }
     if (air) {
       const head = await panel.locator('.up-head').evaluate((e) => ({ scroll: e.scrollHeight, client: e.clientHeight }));
