@@ -1,8 +1,9 @@
 // Upgrading your army from a list (the Army overview, ui/ArmyOverview.tsx): each unit's and aircraft's upgrade, priced from the view with the same
 // reservations as the unit cards, and the guarded order that queues one. No JSX.
-import { aircraftStatus, unitStatus } from './armyStatus';
+import { aircraftStatus, exitStatus, unitStatus } from './armyStatus';
 import { isNoGoldPlayer, itemName, unitClass, unitEraTier, unitStatsFor } from './data';
 import { pendingAirOrder, pendingUnitOrder, setAirOrder, setUnitOrder } from './orders';
+import { closedLandOwner, queuedWarTeams, withQueuedWars } from './diplomacy';
 import { isIndustryMode } from './industry';
 import { upgradeCosts } from './resources';
 import { materialShortage } from './stockpile';
@@ -18,7 +19,7 @@ export const OTHER_ORDERS = 'Has other orders';
 
 export type ArmyOffer = { order: Extract<Order, { type: 'UpgradeUnit' | 'UpgradeAircraft' }>; name: string; cost: number | null; needs: readonly Cost[]; blocker: string | null; /** What it gains, before its levels: "+10 Strength". */ gain?: string };
 /** One unit or aircraft of yours with what it can upgrade to. */
-export type ArmyUnitRow = { id: number; air: boolean; kind: UnitKind; name: string; /** Empty for a Scout or a civilian. */ class: string; era: number; hp: number; status: string; heldBack?: string; offers: ArmyOffer[] };
+export type ArmyUnitRow = { id: number; air: boolean; kind: UnitKind; name: string; /** Empty for a Scout or a civilian. */ class: string; era: number; hp: number; status: string; leavingOwner?: number; heldBack?: string; offers: ArmyOffer[] };
 
 /** An aircraft has two strengths: what it strikes with, and what it meets other aircraft with. */
 function airGain(faction: Parameters<typeof unitStatsFor>[0], from: UnitKind, to: UnitKind): string {
@@ -33,14 +34,16 @@ export function armyRows(view: PlayerView, orders: Order[], errors: OrderError[]
   const noGold = isNoGoldPlayer(view);
   const faction = view.players.find((p) => p.id === view.me)?.faction;
   const name = (kind: Parameters<typeof unitClass>[0]) => itemName({ kind: 'Unit', unit: kind }, faction);
+  const warView = withQueuedWars(view, queuedWarTeams(view, orders));
   const ground = view.units.filter((u) => u.owner === view.me && only(u.id, false)).map((u): ArmyUnitRow => {
     const pending = pendingUnitOrder(orders, u.id);
     const order = { type: 'UpgradeUnit' as const, unit: u.id };
     const balance = spend.available(order);
     const check = upgradeCheck(u, view, balance.gold, balance.stock);
-    const status = unitStatus(u, orders);
+    const leavingOwner = pending ? undefined : closedLandOwner(warView, u) ?? undefined;
+    const status = leavingOwner == null ? unitStatus(u, orders) : exitStatus(u);
     const held = check?.heldBack;
-    return { id: u.id, air: false, kind: u.kind, name: name(u.kind), class: unitClass(u.kind) ?? '', era: unitEraTier(u.kind), hp: u.hp, status, heldBack: held ? `${name(held.to)} needs ${held.amount} ${held.need}` : undefined,
+    return { id: u.id, air: false, kind: u.kind, name: name(u.kind), class: unitClass(u.kind) ?? '', era: unitEraTier(u.kind), hp: u.hp, status, leavingOwner, heldBack: held ? `${name(held.to)} needs ${held.amount} ${held.need}` : undefined,
       offers: check ? [{ order, name: name(check.to), cost: check.cost, needs: check.supplies, gain: faction && upgradeGain({ ...u, level: 0 }, faction, check.to),
         blocker: pending ? OTHER_ORDERS : check.blocker ?? (check.cost === null ? 'Upgrade unavailable here.' : null) }] : [] };
   });

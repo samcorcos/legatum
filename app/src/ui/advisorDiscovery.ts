@@ -441,8 +441,8 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
     }
   }
   const unit = ctx.selection?.kind === 'unit' ? v.units.find((u) => u.owner === v.me && u.id === ctx.selection!.id)
-    : !ctx.selection ? v.units.find((u) => u.owner === v.me && u.kind === 'Scout' && !u.goto && !u.standing_order && !isExploring(u, ctx.orders)) : undefined;
-  if (!unit) return null;
+    : !ctx.selection ? v.units.find((u) => u.owner === v.me && u.kind === 'Scout' && !u.exit_path && !u.goto && !u.standing_order && !isExploring(u, ctx.orders)) : undefined;
+  if (!unit || unit.exit_path) return null;
   const selected = ctx.selection?.kind === 'unit' && ctx.selection.id === unit.id;
   const openingScout = v.turn === 1 && unit.kind === 'Scout';
   const riversAvailable = selected && available('rivers');

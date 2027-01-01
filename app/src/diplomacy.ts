@@ -140,6 +140,12 @@ export function closedLandOwner(view: PlayerView, u: UnitView): number | null {
   return canEnter(view, u.kind, owner) ? null : owner;
 }
 
+/** The engine's default walk for a unit without an order or continuing march. */
+export function automaticExit(view: PlayerView, u: UnitView): Hex[] | undefined {
+  return u.owner === view.me && !u.goto && u.exit_path?.length && closedLandOwner(view, u) != null
+    ? u.exit_path : undefined;
+}
+
 /**
  * Another empire's guard in the city at `at` does not stop your soldiers (core `occupation::make_way`): it steps aside
  * for an enemy of the city it isn't at War with, and changes places with the city's own side.

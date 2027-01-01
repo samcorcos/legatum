@@ -37,6 +37,7 @@ for (const size of SIZES) test.describe(`the Empire view's Army ${size.name}`, (
     const row = page.locator(`[data-testid="empire-unit"][data-unit="${scout}"]`);
     const why = 'At Peace, leave the Mongols’ land.';
     await expect(row).toContainText(why);
+    await expect(row).toContainText(/near Sarai/i);
     await expect(row).toContainText('Walks out automatically');
     await expect(row).not.toContainText(/Sleep|Skip|Fortify/);
     await expect(page.locator('.unit-panel')).toHaveCount(0);

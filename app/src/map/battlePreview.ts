@@ -21,7 +21,7 @@ import { attacksInMelee } from '../data';
 import { enemyAt, rangedEnemyAt } from '../commands';
 import { shotBlockReason } from '../los';
 import { blockedAttackCrossing, planTurns, previewPath, previewRoute, type RouteRisk } from '../path';
-import { atWar, closedLandOwner, queuedWarTeams, withQueuedWars } from '../diplomacy';
+import { atWar, automaticExit, queuedWarTeams, withQueuedWars } from '../diplomacy';
 import { setUnitOrder, UNIT_ACTIONS } from '../orders';
 import { turnMaxMoves } from '../movePreview';
 
@@ -194,7 +194,7 @@ export function departingFriendlyUnits(view: PlayerView, orders: readonly Order[
   // An automatic exit clears the starting tile just like an ordered march.
   // It has no attack target. A queued order or a continuing route takes priority.
   for (const u of view.units) {
-    if (u.owner !== view.me || !u.military || !u.exit_path?.length || u.goto || closedLandOwner(view, u) == null) continue;
+    if (!u.military || !automaticExit(view, u)) continue;
     if (!orders.some((o) => 'unit' in o && o.unit === u.id && UNIT_ACTIONS.has(o.type))) out.push(u.id);
   }
   return out;

@@ -2,7 +2,7 @@
 // has its full movement again, so reach starts from max_moves: the view's moves_left is what was
 // left after last turn's resolution, and a unit that spent everything would otherwise show none.
 import type { PlayerView, UnitView } from '../types';
-import { atWar, borderSteps, canEnter, guardGivesWay, neutralBlocker, relationWith } from '../diplomacy';
+import { atWar, borderSteps, canEnter, closedLandOwner, guardGivesWay, neutralBlocker, relationWith } from '../diplomacy';
 import { distance, hexAt, hexEq, tileIndex } from '../hex';
 import { isWaterTerrain, UNIT_STATS, unitTileMoveCost } from '../data';
 import { peakAttackCost, hasUnbridgedRiver, ignoresRoughTerrain, standingBonus } from '../path';
@@ -20,9 +20,9 @@ export function reachTiles(view: PlayerView, u: Pick<UnitView, 'pos' | 'max_move
   const leaving = !canEnter(view, u.kind, view.tiles[start].owner);
   const departing = (friend: UnitView) => {
     if (friend.owner !== view.me) return false;
-    if (friend.exit_path?.length) return true;
     const order = pending?.get(friend.id);
     if (order) return order === 'move';
+    if (friend.exit_path?.length && closedLandOwner(view, friend) != null) return true;
     return !friend.needs_orders && friend.goto && !hexEq(friend.goto, friend.pos)
       && canEnter(view, friend.kind, view.tiles[tileIndex(friend.pos, W, H)].owner);
   };
