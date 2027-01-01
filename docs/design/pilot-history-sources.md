@@ -5,9 +5,9 @@ Checked 2027-01-01 for [#4945](https://github.com/samcorcos/legatum/issues/4945)
 ## Keshig
 
 - [The account of Genghis Khan in the University of Arkansas Grantham course reader](https://content.uagrantham.edu/academics/GU_HS315/Great_Commanders_Textbook.pdf#page=56) calls the guard the *keshik*. It distinguishes the day guard, night guard and battle escort, describes their horses, and explains how service taught young men to move and supply armies and prepared them for command.
-- [Thomas T. Allsen, *Culture and Conquest in Mongol Eurasia*, chapter 15](https://www.cambridge.org/core/books/abs/culture-and-conquest-in-mongol-eurasia/cuisine/7A752DE65DD3125D63B8D8BEFCEA0CD2) describes the night guard’s duties under Genghis Khan and Ögödei, the title *ba’urchi*, authority within the household, Ked Buqa’s command in the 1250s (the sole source here for the decade) and Bolad and his father.
+- [Thomas T. Allsen, *Culture and Conquest in Mongol Eurasia*, chapter 15](https://www.cambridge.org/core/books/abs/culture-and-conquest-in-mongol-eurasia/cuisine/7A752DE65DD3125D63B8D8BEFCEA0CD2) describes the night guard’s duties under Genghis Khan and Ögödei, the title *ba’urchi*, authority within the household, Ked Buqa’s command in the 1250s (the sole source here for the decade) and two generations of Bolad’s family.
 - [Encyclopaedia Iranica, “Sayyed Ajall”](https://www.iranicaonline.org/articles/sayyed-ajall/) explains forced displacement and loyalty to the khan among guards. The article questions which generation of this family entered the guard first, so the Guide makes no claim about that.
-- [The archaeological study of Karakorum](https://www.cambridge.org/core/journals/antiquity/article/mapping-karakorum-the-capital-of-the-mongol-empire/6E86EC9807E3354074D101D1AA15056F) dates the reigns of Genghis Khan and his son Ögödei to the 1200s. The Classical placement is the game’s choice. See `KESHIG_KIND` and `unit_stats_for` in `crates/core/src/data.rs`.
+- [The archaeological study of Karakorum](https://www.cambridge.org/core/journals/antiquity/article/mapping-karakorum-the-capital-of-the-mongol-empire/6E86EC9807E3354074D101D1AA15056F) dates the reigns of Genghis Khan and Ögödei to the 1200s. The Classical placement is the game’s choice. See `KESHIG_KIND` and `unit_stats_for` in `crates/core/src/data.rs`.
 
 ## Karakorum
 

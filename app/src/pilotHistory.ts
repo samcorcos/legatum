@@ -2,10 +2,10 @@ import type { HistoryReading } from './wonderHistory';
 
 export const keshig: HistoryReading = {
   title: 'History of the Keshig', place: 'Mongol Empire', period: '1200s',
-  summary: 'The keshig was the personal guard of the Mongol khan. Some men stood guard by day, others by night. A mounted escort rode with Genghis Khan into battle. Under Genghis Khan and his son Ögödei, the night guard had to see that the court had enough to eat and drink. Its officers supervised the preparation of meals. One of the titles an officer could hold was ba’urchi, usually translated as “cook”. A man with that title could also lead an army. In the 1250s a commander named Ked Buqa did just that.',
+  summary: 'The keshig was the personal guard of the Mongol khan. Some men stood guard by day, others by night. A mounted escort rode with Genghis Khan into battle. Under Genghis Khan and Ögödei, the night guard had to see that the court had enough to eat and drink. Its officers supervised the preparation of meals. One of the titles an officer could hold was ba’urchi, usually translated as “cook”. A man with that title could also lead an army. In the 1250s a commander named Ked Buqa did just that.',
   more: [
     'Service in the guard gave young men a chance to learn how an army worked. They saw how to move thousands of men and keep them supplied. Some of them went on to command armies of their own.',
-    'The khan governed through his household. The title of cook told others that a man had the ruler’s trust and could act on his behalf. Some families served for more than one generation. An officer named Bolad held the same title as his father.',
+    'The khan governed through his household. The title of cook told others that a man had the ruler’s trust and could act on his behalf. In Bolad’s family, two generations of officers held the same title.',
     'Conquest brought people from many lands into Mongol service. Some had little choice about leaving home. For those who joined the keshig, the ties they formed with the khan could come to matter more than loyalty to their own clan.',
     'The guard described here was medieval. Legatum gives the Mongols the Keshig in the Classical era, in the place other armies give to the Cataphract.',
   ],
@@ -20,7 +20,7 @@ export const keshig: HistoryReading = {
 
 export const karakorum: HistoryReading = {
   title: 'History of Karakorum', place: 'Orkhon Valley, Mongolia', period: 'From the 1200s',
-  summary: 'Karakorum was the capital of the Mongol Empire. To find its site in present-day Mongolia, follow the Orkhon River out of a narrow valley into open grassland. Genghis Khan chose this spot for a camp in 1220. His son Ögödei built a city there and added a palace in 1235. Even with a palace of his own, the khan still travelled. Twice a year he would stop at Karakorum for a long stay. He encouraged other powerful families to build houses near his.',
+  summary: 'Karakorum was the capital of the Mongol Empire. To find its site in present-day Mongolia, follow the Orkhon River out of a narrow valley into open grassland. Genghis Khan chose this spot for a camp in 1220. Ögödei built a city there and added a palace in 1235. Even with a palace of his own, the khan still travelled. Twice a year he would stop at Karakorum for a long stay. He encouraged other powerful families to build houses near his.',
   more: [
     'Merchants and ambassadors travelled long distances to reach the court. Others came by force. The Mongols brought prisoners of war and skilled workers to Karakorum to make things for the court and the army. William of Rubruck, a visiting friar, described Chinese craftsmen and Muslim merchants inside a city with four gates.',
     'The walls show only part of the city. Archaeologists traced a road for about three kilometres beyond the east gate. For long stretches, buildings lined both sides.',

@@ -283,7 +283,7 @@ export const TECHNOLOGY_HISTORY: Partial<Record<TechId, HistoryReading>> = {
     summary: 'Deep mines fill with water, and pumping it out by hand or with horses was slow and costly. In 1712 Thomas Newcomen, an ironmonger from Devon, built a steam engine that did the work at a coal mine near Dudley. It lifted ten gallons of water with each stroke, twelve times a minute. But it wasted much of its heat, because the cylinder was heated and cooled again every time. James Watt, a Scottish instrument maker, was given a model of the engine to repair. He added a separate chamber to cool the steam, and patented it in 1769. His engines later drove mills and factories too.',
     more: [
       'An early steam engine made sense at a coal mine for two reasons. The mine needed a pump, and the pump needed cheap fuel. Newcomen’s engines turned less than one hundredth of the energy in their coal into useful work. Paying to carry that much coal a long way could make an engine too expensive to run.',
-      'Watt’s design saved enough fuel to change how engines were sold. Watt and his partner Matthew Boulton let customers spread payments over several years, with charges tied to coal use. In Legatum, the benefit to mines recalls the work steam engines did before they drove factory machinery.',
+      'Watt’s design saved enough fuel to change how engines were sold. Watt and Matthew Boulton let customers spread payments over several years, with charges tied to coal use. In Legatum, the benefit to mines recalls the work steam engines did before they drove factory machinery.',
     ],
     related: ['History of Coal', 'History of the Factory'],
     sources: [
