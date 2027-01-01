@@ -731,6 +731,15 @@ describe('one decision at a time', () => {
     expect(advisorSuggestion(ctx(orders), ['welcome'], [])).toMatchObject({ id: 'endTurn', steps: [{ target: { kind: 'control', name: 'turn' } }] });
   });
 
+  it('skips End turn or Ready without hiding a reopened decision', async () => {
+    const { view, city, plan, ctx } = await opening();
+    const orders: Order[] = [plan[0], plan[2], ...view.units.filter((u) => u.owner === view.me).map((u) => ({ type: 'SkipUnit' as const, unit: u.id }))];
+    for (const mode of [{}, { remote: true }, { remote: true, paused: true }]) {
+      expect(advisorSuggestion({ ...ctx(orders), ...mode }, ['welcome'], ['endTurn'])).toBeNull();
+    }
+    expect(advisorSuggestion(ctx(orders.slice(1)), ['welcome'], ['endTurn'])?.id).toBe(`city:${city.id}`);
+  });
+
   it('online, it says Ready, as the turn button does', async () => {
     const { view, plan, ctx } = await opening();
     const orders: Order[] = [plan[0], plan[2], ...view.units.filter((u) => u.owner === view.me).map((u) => ({ type: 'SkipUnit' as const, unit: u.id }))];
