@@ -28,6 +28,7 @@
 }
 .advisor-card.in-dialog .advisor-copy, .advisor-card.in-placement .advisor-copy { display: none; }
 .advisor-card.in-dialog .advisor-step, .advisor-card.in-placement .advisor-step { margin: 0; flex: 1; min-width: 0; flex-wrap: nowrap; overflow: hidden; white-space: nowrap; }
+.advisor-card.in-placement .advisor-step { white-space: normal; }
 .advisor-card.in-dialog .advisor-step strong, .advisor-card.in-placement .advisor-step strong { font-size: 12px; font-weight: 500; }
 .advisor-card.in-dialog .advisor-dialog-why { min-width: 0; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .advisor-card.in-dialog .advisor-count, .advisor-card.in-dialog .advisor-step kbd,
