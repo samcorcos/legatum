@@ -507,6 +507,11 @@ describe('the great deed', () => {
       actions: { ...view.actions!, wild: { blocker: null, sites: [], with_camp: 0, cities: 1 } } });
     expect(goalRow(celts('available'), [])).toBeNull();
     expect(goalRow(celts('active'), [])).toMatchObject({ kind: 'CallTheWild' });
+    // Nor does the advisor ask for it while the mission's start is refused (#5077).
+    const offered = { ...stand({ [`${asks.chapter}.${asks.route}`]: ['available', { cities: [{ city: home, deeds: asks.deeds.map(() => deed(0, 1)) }] }] }, celts('available')), turn: 30 };
+    const begin: Order[] = [{ type: 'PursueMission', chapter: asks.chapter, route: asks.route, city: home }], key = `tip:missionDeed:${asks.chapter}-${asks.route}`;
+    expect(strategyTip(offered, {}, false, null, begin)?.id).toBe(key);
+    expect(strategyTip(offered, {}, false, null, [], null, {}, [], null, undefined, begin)?.id).not.toBe(key);
     expect(describeOrder({ type: 'Action', action: { action: 'Broadcast' } }, view)).not.toContain('VP');
   });
 });
@@ -632,6 +637,11 @@ describe('the advisor', () => {
     const v = stand({ [`${m.chapter}.${m.route}`]: ['active', { city: home, deeds: m.deeds.map(() => deed(0, 1)) }] }, base), key = `tip:missionWonder:${m.chapter}-${m.route}`;
     expect(strategyTip(v, {})).toMatchObject({ id: key, title: `Start the wonder for “${m.name}”`, steps: [{}, { target: { kind: 'control', name: 'wonders' } }] });
     expect(strategyTip(v, {}, false, null, [{ type: 'SetProduction', city: home, item: wonder }])?.id).not.toBe(key);
+    // A mission whose start was refused isn't under way, so its wonder isn't asked for (#5077).
+    const offered = stand({ [`${m.chapter}.${m.route}`]: ['available', { cities: [{ city: home, deeds: m.deeds.map(() => deed(0, 1)), wonders: [{ option: { ...base.cities.find((c) => c.id === home)!.detail!.options[0]!, item: wonder }, other_sites: [] }] }] }] }, base);
+    const begin: Order[] = [{ type: 'PursueMission', chapter: m.chapter, route: m.route, city: home }];
+    expect(strategyTip(offered, {}, false, null, begin)?.id).toBe(key);
+    expect(strategyTip(offered, {}, false, null, [], null, {}, [], null, undefined, begin)?.id).not.toBe(key);
     // The tip is resting: an idle city's own advice still asks for the wonder, as the turn button does, and never for another build.
     const idle = { ...v, units: [], cities: v.cities.map((c) => (c.id === home ? { ...c, detail: { ...c.detail!, producing: null, production_queue: [] } } : c)) };
     const advice = (x: PlayerView, tips: Record<string, number>, skipped: string[] = []) => advisorSuggestion({ view: x, orders: [], selection: null, humans: 1, touch: false,

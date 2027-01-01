@@ -23,7 +23,7 @@ import { tileCycle } from '../map/tileCycle';
 import { HOLD_TURNS } from '../victoryHold';
 import { techCardUnlocks, todayText } from './techCardUnlocks';
 import { YIELD_LABEL, type YieldKey } from './yieldKeys';
-import { refusedAmong, refusedBuild, sameUnitOrder } from './advisorHeld';
+import { refusedAmong, refusedBuild, refusedTechs, sameUnitOrder } from './advisorHeld';
 import { effectiveTipLog, missionWonderTip, peaceUnderWay, strategyTip, supportSuggestion, tipKind, type TipLog } from './advisorTips';
 import type { LockLog } from './advisorTips';
 import { celticSack, occupiedCityName } from './forecastWarnings';
@@ -400,7 +400,7 @@ function onHeldTile(city: CityView, item: ProductionItem): ProductionItem {
   return held && heldProgress(held, city.detail.producing) > 0 ? held.item : item;
 }
 
-function citySuggestion(ctx: AdvisorContext, city: CityView, order?: Extract<Order, { type: 'SetProduction' | 'SetProductionQueue' }>): Suggestion {
+function citySuggestion(ctx: AdvisorContext, city: CityView, order?: Extract<Order, { type: 'SetProduction' | 'SetProductionQueue' }>, refused = false): Suggestion {
   const planned = order?.type === 'SetProduction' ? order.item : order?.queue[0];
   const item = planned && onHeldTile(city, planned);
   const upgradeWalls = item?.kind === 'Building' && item.building === 'UpgradeWalls';
@@ -417,11 +417,11 @@ function citySuggestion(ctx: AdvisorContext, city: CityView, order?: Extract<Ord
   const action = grow ? 'Grow' : `${verb} on ${name}`;
   const steps: AdvisorStep[] = [
     { instruction: `${press} ${city.name}.`, target: tile(city.pos) },
-    { instruction: name ? `${press} ${action}.` : 'Choose a unit or building to build.', target: item ? control('build', itemKey(item)) : null },
+    { instruction: name ? `${press} ${action}.` : refused ? 'Choose another unit or building.' : 'Choose a unit or building to build.', target: item ? control('build', itemKey(item)) : null },
     ...(wonder ? [{ instruction: `${press} the ringed tile.`, target: tile(wonder.tile) }] : []),
   ];
   return { id: `city:${city.id}`, title: grow ? `Grow ${city.name}` : name ? `${verb} ${name} in ${city.name}` : `Choose a build in ${city.name}`,
-    why: (order ? advisorWhy(order, ctx.view, city) : `${city.name} needs something to build.`)
+    why: (order ? advisorWhy(order, ctx.view, city) : refused ? `${city.name} can't start the build you chose.` : `${city.name} needs something to build.`)
       + (soldier ? ` ${cardReason(item!, factionOf(ctx.view))}` : ''),
     about: item ? { item, city: city.id, ...((isRepair || repairsWalls) && { repair: true }) } : undefined,
     current: placing ? 2 : selected(ctx, 'city', city.id) ? 1 : 0,
@@ -513,7 +513,8 @@ function newEraSuggestion(ctx: AdvisorContext, plan: Order[] | null): Suggestion
   const plannedTechs = plan?.flatMap((order) => order.type === 'SetResearch' ? [order.tech]
     : order.type === 'SetResearchQueue' ? order.techs : []) ?? [];
   const industry = isIndustryMode(v);
-  const tech = plannedTechs.find((planned) => eraTechs.has(planned) && !known.has(planned)) ?? null;
+  const tech = plannedTechs.find((planned) => eraTechs.has(planned) && !known.has(planned)
+    && !refusedTechs(refusedAmong(ctx.orders, validOrders(ctx))).includes(planned)) ?? null;
   const techChoices = tech ? techCardUnlocks(v.research, tech, factionOf(v), industry) : [];
   const plannedBuilds = builds.flatMap((order) => {
     const choice = order.type === 'SetProduction' ? order.item : order.type === 'SetProductionQueue' ? order.queue[0] : null;
@@ -590,11 +591,13 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
   const choice = plan?.find((o): o is Extract<Order, { type: 'SetResearch' | 'SetResearchQueue' }> => o.type === 'SetResearch' || o.type === 'SetResearchQueue');
   const queue = effectiveResearchQueue(orders, v.research);
   const planned = choice?.type === 'SetResearch' ? [choice.tech] : choice?.techs ?? [];
-  const recommended = planned.filter((tech) => v.research.available.some((option) => option.tech === tech)).slice(0, 3);
+  // A refused choice still fills the shown queue: a click there does nothing and + adds behind it, so only a technology outside it is named.
+  const stuck = refusedTechs(refused);
+  const recommended = planned.filter((tech) => !stuck.includes(tech) && v.research.available.some((option) => option.tech === tech)).slice(0, stuck.length ? 1 : 3);
   const nextPick = queue.every((tech, i) => recommended[i] === tech) ? recommended[queue.length] : undefined;
   const nextTech = nextPick ?? v.research.available.find((option) => !queue.includes(option.tech))?.tech;
   if (!seen.includes('researchQueue') && !skipped.includes('researchQueue') &&
-      nextTech &&
+      nextTech && !stuck.length &&
       ((ctx.techOpen && queue.length === 1) || (ctx.researchQueueDrained && !researchChosen(orders, v.research)))) {
     const nextLabel = techName(nextTech, isIndustryMode(v));
     return { id: 'researchQueue', title: 'Queue your research', acknowledge: true, current: ctx.techOpen ? 1 : 0,
@@ -724,15 +727,15 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
       const city = ownCities(v).find((c) => c.id === d.id);
       if (!city || city.detail?.colony || skipped.includes(`city:${d.id}`)) continue;
       // Once the player chooses a wonder, let the plan point to its tile instead of asking them to choose again.
-      const wonder = !ctx.placingBuild && missionWonderTip(v, ctx.touch, ctx.selection, ctx.orders, city.id);
+      const wonder = !ctx.placingBuild && missionWonderTip(v, ctx.touch, ctx.selection, orders, city.id);
       if (wonder) {
         if (skipped.includes(`tip:${wonder.key}`)) continue;
         return withTouchPanHint({ id: `city:${city.id}`, title: wonder.title, why: wonder.why, steps: wonder.steps, current: wonder.current ?? 0 });
       }
       const choice = plan?.find((o): o is Extract<Order, { type: 'SetProduction' | 'SetProductionQueue' }> => (o.type === 'SetProduction' || o.type === 'SetProductionQueue') && o.city === city.id);
-      const first = choice?.type === 'SetProduction' ? choice.item : choice?.queue[0];
+      const first = choice?.type === 'SetProduction' ? choice.item : choice?.queue[0], chosen = refusedBuild(refused, city.id);
       // Refused, that build is already chosen in the city's list: another is the player's to pick.
-      return withTouchPanHint(citySuggestion(ctx, city, first && refusedBuild(refused, city.id, itemKey(first)) ? undefined : choice));
+      return withTouchPanHint(citySuggestion(ctx, city, first && chosen && itemKey(first) === itemKey(chosen) ? undefined : choice, !!chosen));
     }
     if (d.kind === 'research') {
       if (skipped.includes('research') || researchChosen(orders, v.research)) continue;

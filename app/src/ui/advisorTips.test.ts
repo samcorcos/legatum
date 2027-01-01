@@ -13,7 +13,7 @@ vi.mock('../cityFire', async (importOriginal) => {
 import { missionTree } from '../missions/catalog';
 import { FixtureClient } from '../test/fixtureEngine';
 import { hexAt, hexEq, neighbors, distance, tileIndex } from '../hex';
-import type { Event, Order, PeaceProposal, PlayerView, ProductionItem } from '../types';
+import type { CityView, Event, Order, PeaceProposal, PlayerView, ProductionItem } from '../types';
 import { ARCHER_WITHOUT_STEEL, CAVALRY_TO_ROBOTS, stockRow } from '../test/stockFixture';
 import { advisorSuggestion, type AdvisorContext } from './advisorModel';
 import { DISCOVERY_IDS } from './advisorDiscovery';
@@ -281,6 +281,13 @@ describe('situational tips', () => {
         { instruction: 'Build Granary.', target: { kind: 'control', name: 'build', value: 'b:Granary' } }],
       current: 0, acknowledge: true, tip: true });
     expect(strategyTip(v, {}, false, { kind: 'city', id: city.id })?.current).toBe(1);
+    // With the Granary refused here, the next starving city that can build one gets the advice (#5077).
+    const second: CityView = { ...city, id: 8802, name: 'Second', pos: neighbors(city.pos)[0]!, detail: { ...detail, options: [granary] } };
+    detail.options = [granary];
+    v.cities.push(second);
+    expect(strategyTip(v, {}, false, null, [], null, {}, [], null, undefined, [{ type: 'SetProduction', city: city.id, item: granary.item }]))
+      .toMatchObject({ id: 'tip:food:8802', steps: [{}, { target: { name: 'build', value: 'b:Granary' } }] });
+    v.cities.pop();
     expect(strategyTip(v, { [`food:${city.id}`]: v.turn - 1, '#food': 1 })?.id).not.toBe(`tip:food:${city.id}`);
     v.turn += TIP_COOLDOWN.food;
     expect(strategyTip(v, { [`food:${city.id}`]: 20, '#food': 1 })?.id).toBe(`tip:food:${city.id}`);
@@ -631,6 +638,7 @@ describe('siege tip', () => {
     expect(research.id).toBe(`tip:siege:${walled.owner}`);
     expect(research.title).toBe('Research Mathematics to break Walls');
     expect(research.why).toBe('Walledton has Walls II. Mathematics lets you equip Siege, which does more damage to Walls.');
+    expect(strategyTip(v, {}, false, null, [], null, {}, [], null, undefined, [{ type: 'SetResearch', tech: 'Mathematics' }])?.id, 'refused (#5077)').not.toBe(research.id);
     expect(research.steps[0].target).toEqual({ kind: 'control', name: 'research' });
     // Already researching it: nothing to say.
     v.research.current = 'Mathematics';
@@ -1190,6 +1198,8 @@ describe('coalition tip', () => {
     expect(resTip.id).toBe(`tip:airDefense:${rival.id}`);
     expect(resTip.title).toContain('Air Power');
     expect(resTip.why).toContain('within 5 tiles');
+    // Refused, it is already in the shown queue (#5077).
+    expect(strategyTip(v, {}, false, null, [], null, {}, [airStrike], [], undefined, [{ type: 'SetResearchQueue', techs: ['AirPower'] }])?.id).not.toBe(`tip:airDefense:${rival.id}`);
     v.research.current = 'AirPower' as never;
     expect(strategyTip(v, {}, false, null, [], null, {}, [airStrike], [])?.id).not.toBe(`tip:airDefense:${rival.id}`);
   });
@@ -1242,6 +1252,12 @@ describe('coalition tip', () => {
     expect(strategyTip(v, {}, false, { kind: 'air', id: 99 }, [], null, {}, [airStrike], [], undefined, held)?.current).toBe(0);
     v.aircraft = jets;
     expect(past()).toMatchObject({ id, steps: [{}, { target: { name: 'build', value: 'u:StealthFighter' } }] });
+    // That city's Stealth Fighter refused as well: the next city that can build one.
+    const near: CityView = { ...city, id: 8801, name: 'Nearby', pos: neighbors(city.pos)[0]! };
+    v.cities.push(near);
+    held.push({ type: 'SetProduction', city: city.id, item: { kind: 'Unit', unit: 'StealthFighter' } });
+    expect(past()).toMatchObject({ id, steps: [{ target: { kind: 'tile', hex: near.pos } }, { target: { name: 'build', value: 'u:StealthFighter' } }] });
+    v.cities.pop(); held.pop();
     city.detail = { ...city.detail!, options: base };
     expect(past()?.id).not.toBe(id);
     city.detail = { ...city.detail!, options };

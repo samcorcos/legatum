@@ -352,7 +352,8 @@ describe('one decision at a time', () => {
 
     it('reviews a technology added this turn only if the order was accepted', async () => {
       const { card } = await lesson();
-      expect(card({ orders: [engineering], errors: [{ index: 0, message: 'Refused' }] })?.steps[0].instruction).toBe(choose);
+      // Refused, it still fills the shown queue, where a click on it does nothing (#5077).
+      expect(card({ orders: [engineering], errors: [{ index: 0, message: 'Refused' }] })?.steps[0].instruction).toBe('Click Research to choose a technology.');
       expect.soft(card({ orders: [engineering] })?.steps[0].instruction).toBe(review);
       expect(card({ orders: [{ type: 'SetResearchQueue', techs: ['CodeOfLaws', 'Engineering'] }], touch: true })?.steps[0].instruction)
         .toBe('Tap Research to review Engineering.');
@@ -673,6 +674,7 @@ describe('one decision at a time', () => {
     const card = past(plan[0]!);
     expect(card?.id).toBe(`city:${city.id}`);
     expect(rings(card)).not.toContainEqual(first);
+    expect(card).toMatchObject({ why: `${city.name} can't start the build you chose.`, steps: [{}, { instruction: 'Choose another unit or building.' }] });
     // Another build refused there: the plan's is still good advice.
     const other = city.detail!.options.find((o) => itemKey(o.item) !== itemKey(build))!.item;
     expect(rings(past({ type: 'SetProduction', city: city.id, item: other }))).toContainEqual(first);
@@ -688,6 +690,34 @@ describe('one decision at a time', () => {
     expect(advisorSuggestion(ctx([plan[0]!], null, [promote]), seen, [])?.id).toBe(`promotion:${unit.id}`);
     expect(past(promote, [plan[0]!], [promote])?.title ?? '').not.toMatch(/^Promote your /);
     expect(past({ ...promote, perk: 'Shock' } as Order, [plan[0]!], [promote])?.id).toBe(`promotion:${unit.id}`);
+  });
+
+  it('names no technology the shown queue already holds by a refused order (#5077)', async () => {
+    const { view, plan, ctx } = await opening();
+    const [a, b, c] = view.research.available.map((option) => option.tech) as [TechId, TechId, TechId];
+    const queuePlan: Order[] = [{ type: 'SetResearchQueue', techs: [a, b, c] }];
+    const card = (order: Order, chosen: Order[], seen: string[], drained = false) => advisorSuggestion(
+      { ...ctx([order], null, chosen), techOpen: true, researchQueueDrained: drained, errors: [{ index: 0, message: 'The game refused this.' }] }, seen, []);
+    const core = ['welcome', 'report', 'howToWin'];
+    // The first outside the queue is named alone: a click on it replaces the refused order.
+    for (const seen of [core, [...core, 'researchQueue']]) for (const drained of [false, true]) {
+      expect(card({ type: 'SetResearch', tech: a }, queuePlan, seen, drained)).toMatchObject({ id: 'research', title: `Research ${TECH_NAME[b]}`, current: 1, steps: [{}, { target: { name: 'tech', value: b } }] });
+      const last = card({ type: 'SetResearchQueue', techs: [a, b] }, queuePlan, seen, drained);
+      expect(last).toMatchObject({ id: 'research', steps: [{}, { target: { name: 'tech', value: c } }] });
+      expect(last?.steps).toHaveLength(2);
+      // Nothing of the plan is left: the general advice.
+      expect(card({ type: 'SetResearchQueue', techs: [a, b, c] }, queuePlan, seen, drained)).toMatchObject({ id: 'research', title: 'Choose research', steps: [{}, { instruction: 'Choose a technology.', target: null }] });
+    }
+    // Research already runs, and the order that would replace it is refused: + would add behind the refused one.
+    view.research.current = c; view.research.queue = [c];
+    expect(advisorSuggestion({ ...ctx([], null, plan), techOpen: true }, core, [])?.id).toBe('researchQueue');
+    expect(card({ type: 'SetResearch', tech: a }, queuePlan, core)?.id).not.toBe('researchQueue');
+    // A new era's card doesn't ask for it either.
+    view.turn = 8; view.research.era = 1; view.research.era_name = 'Classical'; view.research.current = null; view.research.queue = [];
+    const tech = view.research.catalog.find((option) => option.era === 1)!.tech;
+    const era = (orders: Order[]) => advisorSuggestion({ ...ctx(orders, null, [{ type: 'SetResearch', tech }]), eraUp: { era: 2, hash: 'x' }, errors: orders.map((_, index) => ({ index, message: 'No.' })) }, core, []);
+    expect(era([])?.steps[0]!.instruction).toBe(`Click Research, then choose ${TECH_NAME[tech]}.`);
+    expect(era([{ type: 'SetResearch', tech }])?.steps[0]?.instruction ?? '').not.toContain(TECH_NAME[tech]);
   });
 
   it('leaves a destination to the unit already going there and restores advice on cancellation', async () => {

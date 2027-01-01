@@ -521,6 +521,15 @@ describe('feature discovery', () => {
     const d = city.detail!;
     d.producing = null; d.options = [{ ...d.options[0], item: { kind: 'Project', project: 'Gold' }, turns: 0 }];
     expect(discoverySuggestion(ctx, learned, [], {})?.id).toBe('projects');
+    // Only the refused build itself is left out: a refused Spearman leaves the Gold project and an improvement to choose (#5077).
+    const build = (item: ProductionItem): Order => ({ type: 'SetProduction', city: city.id, item }), spearman: ProductionItem = { kind: 'Unit', unit: 'Spearman' };
+    expect(pastRefused(ctx, build(spearman), learned)).toBe('projects');
+    expect(pastRefused(ctx, build(d.options[0]!.item), learned)).not.toBe('projects');
+    const farm: ProductionItem = { kind: 'Improvement', improvement: 'Farm', tile: city.pos } as never, gold = d.options;
+    d.options = [{ ...gold[0]!, item: farm }, ...gold];
+    expect(pastRefused(ctx, build(spearman), learned)).toBe('tileImprovements');
+    expect(pastRefused(ctx, build(farm), learned)).not.toBe('tileImprovements');
+    d.options = gold;
     // Its button is off the screen while a city is open.
     expect(discoverySuggestion(ctx, [...learned, 'projects'], [], {})?.id).not.toBe('mapYields');
     ctx.selection = null;

@@ -20,6 +20,7 @@ import { SMALL_COST, amountOf, materialShortage, shortKind } from '../stockpile'
 import { pendingSpend } from './productionPurchases';
 import { incomingOffers, isThreat, unqueuedTeams } from '../diplomacy';
 import { acceptedOrders, pendingAirOrder } from '../orders';
+import { refusedAmong, refusedBuild } from './advisorHeld';
 import { distance, hexEq, neighbors, tileIndex } from '../hex';
 import { altKeyName } from '../platform/altKey';
 import { reachTiles } from '../map/reach';
@@ -93,6 +94,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
   // A refused order stays queued until it is cancelled: nothing comes of it, but it still takes its place.
   const held = ctx.orders;
   ctx = { ...ctx, orders: acceptedOrders(held, ctx.errors), errors: [] };
+  const refused = refusedAmong(held, ctx.orders);
   const used = discoveriesUsed(ctx.orders);
   /** This order is already given to the unit, accepted or refused: its button shows it as chosen. */
   const given = (unit: number, type: Order['type']) => held.some((o) => o.type === type && 'unit' in o && o.unit === unit);
@@ -107,7 +109,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
     ({ id, title, why, steps, current, acknowledge: true });
   const safe = (pos: { q: number; r: number }) => !v.units.some((u) => u.military && isThreat(v, u.owner) && distance(pos, u.pos) <= 6);
   const cities = v.cities.filter((c) => c.owner === v.me);
-  const cityOrder = (id: number, from = held) => from.some((o) => 'city' in o && o.city === id && (o.type === 'SetProduction' || o.type === 'SetProductionQueue'));
+  const cityOrder = (id: number) => ctx.orders.some((o) => 'city' in o && o.city === id && (o.type === 'SetProduction' || o.type === 'SetProductionQueue'));
   // A payment can be asked only while the city is still occupied, so this comes before lessons that can wait.
   const payer = !ctx.selection && !ctx.placingBuild && available('peacePayment') ? paymentFrom(v, held) : undefined;
   if (payer !== undefined) {
@@ -233,7 +235,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
   // The first shortage: an idle city's next build waits for a material, or the open city can't start a build for want of one.
   // An open city with nothing in production still needs its build chosen first.
   const openCity = ctx.selection?.kind === 'city' ? cities.find((c) => c.id === ctx.selection!.id) : undefined;
-  const choosing = !!openCity?.detail && !openCity.detail.producing && !cityOrder(openCity.id, ctx.orders);
+  const choosing = !!openCity?.detail && !openCity.detail.producing && !cityOrder(openCity.id);
   if (!ctx.placingBuild && !choosing && available('stockpiles')) {
     const short = [...waitingBuilds(v), ...(openCity?.detail?.options ?? [])].filter((o) => o.resource_blocker);
     const chip = chipStockpiles(v).find((s) => short.some((o) => shortKind(o.resource_blocker!) === s.kind));
@@ -311,7 +313,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
       const d = c.detail;
       if (!d || d.colony || c.population > 2 || d.resistance > 0 || c.occupation_lock != null || isOccupied(c)) return false;
       if (d.attacked_last_turn || d.heal_blocked || d.walls_blocked || !safe(c.pos)) return false;
-      if (cityOrder(c.id)) return false;
+      if (cityOrder(c.id) || isGrow(refusedBuild(refused, c.id))) return false;
       // A Grow project picked by hand would hold up the city's mission.
       if (missionAt(v, c.id, ctx.orders)) return false;
       if (!d.producing || isGrow(d.producing)) return false;
@@ -332,21 +334,23 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
   const city = ctx.selection?.kind === 'city' ? cities.find((c) => c.id === ctx.selection!.id) : undefined;
   if (ctx.placingBuild) return null;
   if (city?.detail && !city.detail.colony && city.detail.resistance === 0 && city.occupation_lock == null && !isOccupied(city) && !cityOrder(city.id) && safe(city.pos)) {
-    const d = city.detail;
-    const improvement = d.options.find((o) => o.item.kind === 'Improvement' && o.turns >= 0 && !o.resource_blocker);
+    const d = city.detail, chosen = refusedBuild(refused, city.id);
+    const options = d.options.filter((o) => !chosen || itemKey(o.item) !== itemKey(chosen));
+    const improvement = options.find((o) => o.item.kind === 'Improvement' && o.turns >= 0 && !o.resource_blocker);
     if (available('tileImprovements') && !d.producing && improvement) {
       const verb = improvement.improvement?.repair ? 'Repair' : 'Build';
       return lesson('tileImprovements', 'Improve your tiles',
         'Improving a tile adds +1 to its yields. A bonus resource gives more.',
         [{ instruction: `${click} ${verb} ${itemName(improvement.item, faction)}.`, target: control('build', itemKey(improvement.item)) }], 0);
     }
-    const goldProject = d.options.find((o) => o.item.kind === 'Project' && o.item.project === 'Gold');
-    const economicBuild = d.options.some((o) => (o.item.kind === 'Building' || o.item.kind === 'Wonder' || o.item.kind === 'Improvement') && !o.resource_blocker && o.turns >= 0);
+    const goldProject = options.find((o) => o.item.kind === 'Project' && o.item.project === 'Gold');
+    const economicBuild = options.some((o) => (o.item.kind === 'Building' || o.item.kind === 'Wonder' || o.item.kind === 'Improvement') && !o.resource_blocker && o.turns >= 0);
     if (available('projects') && !d.producing && !economicBuild && goldProject) return lesson('projects', 'Keep an idle city earning',
       'Projects earn a yield every turn instead of finishing a building. They keep running until you choose something else.',
       [{ instruction: `${click} Run ${itemName(goldProject.item, faction)}.`, target: control('build', itemKey(goldProject.item)) }], 0);
     // Shift+click on a Gold, Science or Food project runs it rather than queueing it, so the lesson names a build or Grow.
-    const next = d.options.find((o) => o.turns >= 0 && !o.resource_blocker && !(o.item.kind === 'Project' && !isGrow(o.item)) && itemKey(o.item) !== (d.producing ? itemKey(d.producing) : ''));
+    // Behind a refused build it would wait for nothing.
+    const next = !chosen && options.find((o) => o.turns >= 0 && !o.resource_blocker && !(o.item.kind === 'Project' && !isGrow(o.item)) && itemKey(o.item) !== (d.producing ? itemKey(d.producing) : ''));
     if (available('productionQueue') && d.producing && d.producing.kind !== 'Project' && (d.production_queue?.length ?? 0) <= 1 && next) return lesson('productionQueue', 'Plan the next build',
       'Queue a build to start it automatically after the current one finishes.',
       [{ instruction: ctx.touch ? `Tap + Queue beside ${itemName(next.item, faction)}.` : ctx.touchQueue ? `Click + Queue beside ${itemName(next.item, faction)}.` : `Hold Shift and click Build on ${itemName(next.item, faction)} to add it to the queue.`, target: control('queueBuild', itemKey(next.item)) }], 0);

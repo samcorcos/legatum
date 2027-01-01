@@ -11,11 +11,12 @@ A control's ring keeps a 3 px margin from the window's edge (`AdvisorRing`). The
 A refused order stays in the order list until the player cancels or replaces it (#5077). It does nothing, so it uses no Gold or materials and doesn't count as done. It still occupies its control: the button shows it as chosen, or Cancel stands in the button's place. Every tip and lesson therefore reads two lists. Accepted orders say what will happen and what is affordable. All queued orders, refused ones included, say which controls are free. In the table below, "ordered" and "queued" include refused orders when they describe a control, and only accepted orders when they describe Gold, materials or something done.
 
 - **City purchases:** a city makes one purchase a turn. Any refused purchase there, of a unit, building or tile, turns off its other Buy buttons and hides Buy a tile, so the defender, resource and spare-Gold tips leave that city alone.
-- **City builds and technologies:** a tip never asks for a build that is already first in the city's list, or a technology already chosen, by a refused order. An idle city's card then asks for a build without naming one.
+- **City builds:** only the refused build itself is left out. Advice goes on to the next build, or the next city. When the refused build was the one planned for an idle city, its card says the city can't start it and asks for another.
+- **Research:** a click on a technology in the shown queue does nothing, and + adds behind the refused ones. So the card names only the first planned technology outside that queue, which replaces it, or asks for a choice in general. The queue lesson waits.
 - **Units:** Upgrade, Siege, Heal, Auto-fire, Auto-explore, Pillage, naming and promotion advice skips a unit for which that same order was refused. Advice for another unit, or a different order for the same unit, still shows: a new order replaces the refused one.
 - **Aircraft:** a refused order of any kind puts Cancel in place of the aircraft's other buttons, so no tip or lesson points at them.
 - **Empires:** a refused offer or declaration takes the place of a new one to that empire.
-- **Missions:** the list beside the map shows a refused start as begun, with its Cancel, so the mission tips treat it as begun.
+- **Missions:** a refused start is not a mission under way, so no tip asks for its wonder or great deed. The Begin tip isn't repeated. The mission's card in the tree shows the refusal; the list beside the map still shows the mission as begun.
 - **Exception, garrisons:** the garrison card and tip read accepted orders only. Refused Peace terms leave the city occupied, and the player can change the terms and send them again.
 
 ## Natural triggers
