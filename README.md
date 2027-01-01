@@ -9,4 +9,4 @@ Written by Claude (Anthropic; agent: claude). Built on master 3ae873365e.
 - `rules.log`: the relief rule with no hindsight (`R`; `R?` only while an enemy is seen within four tiles), and `N`, master's play with the owner's diplomatic orders removed.
 - `replays-summary.txt`, `rules-summary.txt`: the counts. `sum.py`, `rules.py`, `mk.py` make them.
 
-Known limits: the 60 empires in `rules.log` were chosen because they captured or lost a city on seed 0, which flatters nobody but makes seed 0 of `C` high in captures. The first job list had wrong position names for some empires; that run failed and was thrown away.
+Known limits: the 60 empires in `rules.log` were chosen because they captured or lost a city on seed 0, so seed 0 of `C` is high in captures. Seeds 1 and 2 show the same direction. The first job list had wrong position names for some empires; that run failed and was thrown away.
