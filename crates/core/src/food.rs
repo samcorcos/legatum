@@ -2,7 +2,7 @@
 //! commercial road graph, local yields and all sales are frozen before growth.
 use crate::data::FOOD_PER_POP;
 use crate::state::GameState;
-use crate::types::{CityId, IndustryProject, PlayerId, ProductionItem, TechId, UnitKind, Yields};
+use crate::types::{CityId, PlayerId, ProductionItem, TechId, UnitKind, Yields};
 use crate::{economy, roads};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -736,18 +736,15 @@ impl RoadForecast {
         }
         // The harvest is wanted without roads too; it is empty on a map that has none.
         known.map.roaded = true;
-        // As a building's gain is counted: no Food made from Science or by a Food project, which an order can stop.
+        // The plain harvest of a building's gain: nothing from a project, a governor's boost or converted Science.
+        // Only an Egyptian city at work differs: its surplus builds, so it has none to share.
         let wonders = economy::map_wonders(&known);
         let denials = economy::denial_sources(&known, owner);
         let harvest = |c: &crate::state::City| {
-            let item = match c.producing {
-                Some(ProductionItem::Project {
-                    project: IndustryProject::Food,
-                }) => Some(ProductionItem::Unit {
-                    unit: UnitKind::Scout,
-                }),
-                item => item,
+            let scout = ProductionItem::Unit {
+                unit: UnitKind::Scout,
             };
+            let item = economy::egypt_nile_builds(c.producing).then_some(scout);
             let squatted = economy::denied_near_from(c, &denials);
             let y = economy::city_totals_squatted_with_wonders(
                 &known,

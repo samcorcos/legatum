@@ -2,7 +2,9 @@ import type { Faction, UnitKind } from '../types';
 import { useMissionTree } from '../missions/catalog';
 import { altKeyName } from '../platform/altKey';
 import { previewEnabled } from '../platform/mapDisplay';
-import { HistoryArticle, HistoryLink, WonderHistory } from './WonderHistory';
+import { HistoryArticle, HistoryLink } from './WonderHistory';
+import { cityHistory, namedPieces, peopleReading } from '../historyLookup';
+import { worldWonderHistory } from '../wonderHistory';
 import { BUILDING_HISTORY, buildingInGame, buildingsWithHistory } from '../buildingHistory';
 import { RESOURCE_HISTORY, resourceInGame } from '../resourceHistory';
 import { TECHNOLOGY_HISTORY, techInGame } from '../technologyHistory';
@@ -91,7 +93,7 @@ function MissionGuide() {
     <h3>Missions · <Amount n={1} unit="VP" /> each</h3>
     <p>Your people have two missions for each Age, from the {first} to the {last}. The Missions page shows them once the {first} begins.</p>
     <p><b>Opening.</b> An Age’s two missions open when the Age begins, if you have finished either mission of the Age before. If you have finished neither, they open one Age later. The last two need one of the {before} missions first. You can still do a mission you skipped, and you can score both.</p>
-    <p><b>Fighting.</b> At least seven missions in every tree need a War: you take a rival city or destroy rival units. Without a War you can score nine at most, so no empire wins in peace.</p>
+    <p><b>Fighting.</b> At least seven missions in every tree require combat. Some ask you to take a city, defeat rival units or win a payment in a peace agreement. Without a War you can score nine at most, so no empire wins in peace.</p>
     <p><b>Named cities.</b> The card of a mission to take a city shows which rival cities it would name now: up to three, and you take any one of them. A mission for two cities names up to four. They are the nearest that fit the card, counted by the moves your army needs from any of your cities. If no city fits, it names the nearest of any kind. You must have explored them and met their owners. They are never a teammate’s or an ally’s.</p>
     <p><b>Getting there.</b> A mission names only cities your army can reach over land you have explored. Water counts as a way once your units can cross it. War opens the land of the empire you fight. Another empire’s land counts only if you may cross it now. The card says if the way is by land or across water, and whose land it crosses. It doesn’t promise a safe road.</p>
     <p><b>Fixed once begun.</b> The names can change each turn until you begin the mission. Then they stay. Each named city wears the mission’s mark on the map, and its owner is told. A city drops off if it is destroyed, changes owner or falls in a way that doesn’t count, or if its owner becomes your ally. If too few are left, the mission is cancelled. Its progress is lost, and you can begin it again with new cities. If a border closes and your army knows no way there, the mission goes on and tells you once. One capture never counts for two missions, and your own army must take the city.</p>
@@ -112,6 +114,22 @@ function MissionGuide() {
 function MissionPeople({ faction }: { faction: Faction }) {
   const tree = useMissionTree(faction);
   return tree && <p className="guide-goal">Missions: <b>{tree.title}</b>. {tree.ambition}</p>;
+}
+
+/** Show a real example from the same mission tree the player sees. */
+function PeopleReading({ people }: { people: Faction }) {
+  const tree = useMissionTree(people);
+  const fights = tree?.missions.filter(m => m.fights) ?? [];
+  // The Swiss campaign in Vaud connects military action with income.
+  const example = (people === 'Switzerland' && fights.find(m => m.concession !== undefined)) || fights[0];
+  return <HistoryArticle article={peopleReading(people)} icon={<FactionSeal faction={people} size={28} />}>
+    <p><b>In the game.</b> {peopleInGame(people)}</p>
+    {tree && example && <details data-history-extra>
+      <summary>Why fight? {fights.length} of {tree.missions.length} missions require combat</summary>
+      <p><b>{example.name}.</b> {example.history}</p>
+      <p>{example.why}</p>
+    </details>}
+  </HistoryArticle>;
 }
 
 export function GuideContent({ section }: { section: GuideSection }) {
@@ -219,7 +237,7 @@ export function GuideContent({ section }: { section: GuideSection }) {
       <p>Egypt uses its own Food for construction before sharing. Imported Food cannot build anything. While Egypt builds the Royal Tomb, its cities stop sharing Food.</p>
       <p>Population is territory. A city works every tile it owns within {WORK_RADIUS} tiles, so you never assign workers. Each population above 1 claims one more tile. What the city is building steers which tile it claims next. Military units (the spear, archer and horse lines) and world wonders favour Production tiles. A Settler in a city below population 2 favours Food. Everything else favours a balance, including idle cities, Scouts and their faction replacements. Egyptian cities always pick tiles mostly for Food. The yield and growth breakdowns say what the city picks tiles for. Each point of population eats 2 Food a turn, and any surplus grows the city. Starvation cannot reduce a city below 1 population.</p>
       <p>Progress bars show everything that builds up over time. In the city panel, Food, Production, Gold and Science per turn are always shown under the city’s population and strength; select a yield for its source breakdown. Compare cities (C) opens the table of your cities. The Growth bar shows stored Food against the Food needed. It also shows the turns to the next population and what that unlocks (a Settler needs population 2). It turns red when the city is starving, with the turns until it loses a population. The same bar is the territory bar. Its label names the tile the next growth claims; “Next tile” under the bar gives that tile’s yield, separate from the city’s per-turn totals. It says “blocks rivals” when that tile lies beyond {WORK_RADIUS} tiles, because you can’t work it.</p>
-      <p>The city panel’s Tiles details count the tiles worked and owned. Now producing shows the Production so far, Production per turn and turns until completion. Production and world wonders show the Production so far against the Production needed. Walls and Switzerland’s Alpine Redoubt cost 100 Production and cannot be bought. Walls levels rise by themselves with your era. Upgrade Walls can be built or bought with Gold. You can switch away from Walls and come back later. The city keeps what you put into them. On the map, each of your city banners carries a Food meter and a Production meter. A walled city’s banner shows its Walls level after its name, from II through IX. Each Upgrade Walls you build fills one of {MAX_WALL_UPGRADES} small squares after the level. The Food meter shows the turns until the city grows and claims a tile. Striped own tiles are beyond every own city's work radius: they block rivals but give no yield. {touch ? 'Tap' : 'Hover'} one to see which city owns it. The research cell in the top bar fills as Science builds up. When a city grows, the turn report says what the new population unlocks, and a growth that unlocks something gets a card. Each tile a city claims or gives back shows on the map with its terrain and yields.</p>
+      <p>The city panel’s Tiles details count the tiles worked and owned. Now producing shows the Production so far, Production per turn and turns until completion. Production and world wonders show the Production so far against the Production needed. Walls cost 100 Production. Switzerland’s Alpine Redoubt costs 120. Neither can be bought. Walls levels rise by themselves with your era. Upgrade Walls can be built or bought with Gold. You can switch away from Walls and come back later. The city keeps what you put into them. On the map, each of your city banners carries a Food meter and a Production meter. A walled city’s banner shows its Walls level after its name, from II through IX. Each Upgrade Walls you build fills one of {MAX_WALL_UPGRADES} small squares after the level. The Food meter shows the turns until the city grows and claims a tile. Striped own tiles are beyond every own city's work radius: they block rivals but give no yield. {touch ? 'Tap' : 'Hover'} one to see which city owns it. The research cell in the top bar fills as Science builds up. When a city grows, the turn report says what the new population unlocks, and a growth that unlocks something gets a card. Each tile a city claims or gives back shows on the map with its terrain and yields.</p>
       <p>A city’s centre and worked tiles always give at least 3 Production in total, before buildings and faction penalties. Workshops add {BUILDING_STATS.Workshop.yields.production} more. Forges add {BUILDING_STATS.Forge.yields.production} more. Factories add {BUILDING_STATS.Factory.yields.production} more. Germany’s Ruhr Foundry replaces the Forge and gives +{buildingStatsFor('Germany', 'Forge').yields.production} Production.</p>
       <p>In the build list, a building’s line says what it would add to that city each turn. Your people’s rules, your technologies and the city’s natural wonders are counted. What a running project or converting Science would make from it is not. If the city shares Food by road, the line gives the Food before it is shared. World wonders, buildings that need an earlier one first, cities that don’t keep what they make, and every city of an empire building the Royal Tomb show the standard yields.</p>
       <h3>Map key</h3>
@@ -295,8 +313,6 @@ export function GuideContent({ section }: { section: GuideSection }) {
         <p>In 1913 the Oppau plant began making ammonia from nitrogen in the air and hydrogen. When war cut Germany off from Chilean nitrate, synthetic ammonia helped supply farms and munitions factories. In the game, Niter represents both natural nitrates and this new source of nitrogen.</p>
         <p><b>Road corridors.</b> A working Factory city that is building nothing or running a project can send its Production along an open road. Each 10 Steel you have free lets one city do this, and none of it is spent. It speeds up a friendly city building a Workshop, Forge or Factory. An enemy military unit standing on the road cuts the link until cleared, unless another open road connects the two cities.</p>
       </>}
-      <p id="guide-campaigns"><b>Campaigns (Beta).</b> Choose Campaigns under Optional rules when setting up a game. In Army, choose a city to take from an enemy you are fighting or one you hold to defend against enemies within three tiles. Assign up to ten combat units. Scouts, aircraft and locked guards cannot join. The army compares three turns of possible moves using your map. Its estimates cannot predict hidden reinforcements. It never starts a war or negotiates.</p>
-      <p>Give any member a direct order and it rejoins when the order finishes. Use Edit units to remove it permanently. From the next turn, units the plan rests within three tiles of the city recover 5 extra health if they can heal normally. The campaign stops when the city changes hands, the war ends, no safe plan remains or the attack makes no progress for three turns. Defence ends after two turns without a visible enemy within three tiles. A campaign also stops when its city is destroyed, or when you order the city you are defending to be razed. Occupation still locks the guard.</p>
       <p id="guide-limited-wars"><b>Occupied cities and Peace.</b> A city you capture is occupied, not yours. It pays nobody, gives no VP, and can&rsquo;t build or grow. You can&rsquo;t start a mission in an occupied city, and it doesn&rsquo;t count as one you own. Taking it, or holding it for the turns a mission asks, does count. From the turn after capture you can raze it while your army holds it, unless you founded it or it is an original capital. Destroying it counts as a conquest and gives you no land. If the city is retaken or freed, the razing stops at once. Peace stops it after that turn&rsquo;s loss. Either way the city keeps the population it has left. An empire is not eliminated while it still owns an occupied city. On the map an occupied city wears stripes in its owner&rsquo;s colour. An offer of Peace names the cities each side keeps. The other cities occupied by either side in this War go home. Terms that ask for the other side&rsquo;s cities are demands. Terms that take its last city demand its surrender. In a Peace you may also ask for a city your army never took, even when no city is occupied, but not for a capital.</p>
       <p><b>Conquests.</b> Each foreign city you keep at Peace or destroy in War usually brings 4 conquest points. An original capital brings 8, and so does a city your army never took. At 12 points, the neighbours may unite against you in a coalition. They attack once those in reach are together as strong as you. An empire near victory comes first. Points are forgotten after 20 turns.</p>
       <p><b>Your position counts.</b> Each time you gain points, your team is compared with the average team you know: Power, army and number of cities, counted after the cities have changed hands. The three count the same. Ahead of the average, your conquests bring more points, up to half as many again. Behind it they bring fewer, down to a quarter. Points you already have never change.</p>
@@ -417,12 +433,12 @@ export function GuideContent({ section }: { section: GuideSection }) {
       <h3>Take cities with the melee line</h3>
       <p>Walled cities fire back. Before anyone moves each turn, every city with Walls fires once. Higher Walls levels and Switzerland’s Alpine Redoubt count too. The city fires at the visible enemy military unit with the least health within two tiles. Forest, Hills and Mountains do not block the shot, and it uses the city’s strength against the unit’s defence. The city takes no damage, and neither side earns experience. A city whose Walls are broken stops firing.</p>
       <h3>Walls levels</h3>
-      <p>Walls are a second bar in front of the city’s health. A city’s banner shows it in stone grey until the Walls fall. Building Walls gives a Walls bar at your current era’s level (Ancient I through Future IX) and +10 city strength. Standing Walls scale up automatically when you enter a new era: level I has {WALLS_BASE_HP}, level V has {WALLS_BASE_HP + 4 * WALLS_HP_PER_LEVEL}, and level IX has {WALLS_BASE_HP + 8 * WALLS_HP_PER_LEVEL}. Entering a new era never heals damaged Walls.</p>
+      <p>Walls are a second bar in front of the city’s health. A city’s banner shows it in stone grey until the Walls fall. Building Walls gives a Walls bar and extra city strength. Both depend on your current era. Standing Walls scale up automatically when you enter a new era: level I has {WALLS_BASE_HP}, level V has {WALLS_BASE_HP + 4 * WALLS_HP_PER_LEVEL}, and level IX has {WALLS_BASE_HP + 8 * WALLS_HP_PER_LEVEL}. Entering a new era never heals damaged Walls.</p>
       <p>Upgrade Walls adds +10% to this city’s era-scaled Walls bar (stacking up to +50%) and repairs damaged Walls right away. The first upgrade costs 240 Production, and each further stack costs 80 more. You can queue several upgrades at once. The build list shows the health the next one adds.</p>
       <p>Attacks on a walled city hit the Walls first and do {RULES.walls.damagePercent === 50 ? 'half damage' : `${RULES.walls.damagePercent}% damage`} to them, from melee and ranged units alike. The part of a hit that breaks the Walls carries over to the city’s health in full. When the Walls reach 0 they are destroyed: the city stops firing, loses its Walls strength, and every later attack hits its health in full. Air strikes hit the Walls first too, but Walls don’t halve them.</p>
       <p>Standing Walls repair {WALLS_REPAIR_PER_TURN} a turn after {WALLS_QUIET_TURNS} quiet turns with no enemy military unit next to the city. You can also restore a damaged bar right away with Upgrade Walls, or Repair Walls at maximum fortification (+50%). Broken Walls never regrow: build Walls again to restore your era’s base bar (upgrades reset on breach). None of these can be finished or bought while the city is under attack: hit this turn or last turn, or with an enemy military unit next to it. The build waits. A city can be captured only at 0 health, so a captured city never has Walls.</p>
       <p>The answer is Siege, an upgrade you equip on a land military unit once you know Mathematics. It costs no Gold, and the unit rests that turn. {siegeRule(industry)}</p>
-      <p>Siege removes the Walls’ +10 city strength. Against Walls above a unit’s Siege level, the attack deals {RULES.walls.siegePartialPercent}% damage to the Walls; otherwise it deals full damage. The city still fires at Siege units until its Walls fall.</p>
+      <p>Siege removes the city strength added by Walls. Against Walls above a unit’s Siege level, the attack deals {RULES.walls.siegePartialPercent}% damage to the Walls; otherwise it deals full damage. The city still fires at Siege units until its Walls fall.</p>
       <p>From the Industrial era, guns break walls: a Rifleman, Cavalry, Field Cannon and every later land unit has Siege built in, without equipping anything or paying {industry ? 'Steel' : 'Iron'} for it. In the Future era it does full damage up to level VIII, so a level IX city still slows the attack. A Siege unit that upgrades into one keeps the effect.</p>
       <p>A unit with Siege shows its siege gear beside it on the map: an engine for archers, ladders or a tower for the melee line. Industrial and later units wear none. Rivals see it too. Equip it before the army leaves your land: the army marches as one, so the units you want covered need it first.</p>
       <p>A city without Walls cannot fire at all. Only its city health and its garrison defend it, which is why an early rush works. Walls are the counter. The Walls are drawn around the city on the map, and the city panel says whether it can fire. When your unit starts within range of a walled city, the forecast for attacking that city shows the expected shot.</p>
@@ -482,9 +498,6 @@ export function GuideContent({ section }: { section: GuideSection }) {
       </ul>
         <p>The Library of Alexandria needs a Library in its city, and the Highland Park Ford Plant a Factory. For the Suez Canal, own two Banks and build it in one of them.</p>
         <p>You build a world wonder for the mission that asks for it, in that mission’s city. It is built with Production (surplus Food for Egypt), on an owned land tile within three tiles of the city. The tile gives up its yield and improvement. A world wonder scores no VP by itself: the mission does.</p>
-      <details className="guide-wonder-history"><summary>World wonders in history</summary>
-        {GREAT_WORKS.map(kind => <WonderHistory key={kind} kind={kind} />)}
-      </details>
       <h3>Great deeds</h3>
       <p>Most peoples have one mission that asks for a great deed: something only they can do. A great deed can be done only while that mission is under way, and it scores through the mission.</p>
       <p><b>Colonia Victrix (Rome):</b> found a city with a level {RULES.coloniaLevel} melee veteran within {RULES.coloniaBorderReach} tiles of land a rival owns. A teammate’s land does not count. The site is judged from the borders on the turn the city is founded. Only one stands at a time. Select the veteran and the Settle lens rings each site that counts in gilt. If no site you know counts yet, explore within {RULES.coloniaBorderReach} tiles of a rival’s land.</p>
@@ -501,7 +514,8 @@ export function GuideContent({ section }: { section: GuideSection }) {
       <p>If several teams finish holding their target on the same turn, the higher VP wins, then the higher population. An exact tie is a draw. A team still counting down when the last turn arrives does not win early. The most VP at that turn wins instead, among teams that have fought a rival, and tied leaders draw. The last surviving team also wins, if it has fought a rival.</p>
     </>;
     case 'factions': return <>
-      <p>Every faction is playable, with a rule it bends and a weakness that pays for it. </p>
+      <p>Every faction is playable, with a rule it bends and a weakness that pays for it.</p>
+      <p>Every team must fight a rival to win. You can build your strategy around trade or banking, but you still have to defend what you earn or fight for what you need. Defending your city counts as soon as either side takes damage. You don’t have to declare War first.</p>
       <p>Production and Gold figures below are the listed prices.</p>
       <div className="guide-heirs">
         {FACTIONS.map((faction) => {
@@ -523,7 +537,7 @@ export function GuideContent({ section }: { section: GuideSection }) {
       </div>
     </>;
     case 'history': return <>
-      <p>What the things in the game were in real history, and what each one does here. Resources and goods come first, then technologies, buildings, units and peoples, earliest first.</p>
+      <p>What the things in the game were in real history, and what each one does here. Browse resources, technologies, buildings, units, peoples, cities and world wonders.</p>
       {MATERIALS.filter((kind) => industry || isStrategic(kind as Resource)).map((kind) => <HistoryArticle key={kind} article={RESOURCE_HISTORY[kind]!} icon={<Icon name={`resource-${kind.toLowerCase()}`} size={28} />}>
         <p><b>In the game.</b> {resourceInGame(kind, faction, industry, known)}</p>
       </HistoryArticle>)}
@@ -536,8 +550,17 @@ export function GuideContent({ section }: { section: GuideSection }) {
       {(Object.keys(UNIT_HISTORY) as UnitKind[]).map((unit) => <HistoryArticle key={unit} article={UNIT_HISTORY[unit]!}>
         <p><b>In the game.</b> {unitInGame(unit, faction, industry)}</p>
       </HistoryArticle>)}
-      {(Object.keys(PEOPLE_HISTORY) as Faction[]).map((people) => <HistoryArticle key={people} article={PEOPLE_HISTORY[people]} icon={<FactionSeal faction={people} size={28} />}>
-        <p><b>In the game.</b> {peopleInGame(people)}</p>
+      {(Object.keys(PEOPLE_HISTORY) as Faction[]).map(people => <PeopleReading key={people} people={people} />)}
+      {namedPieces.map(({ name, people, item, article }) => <HistoryArticle key={name} article={article}>
+        <p><b>In the game.</b> {FACTION_INFO[people].name}. {item.kind === 'Unit'
+          ? <>{name} replaces the {UNIT_NAME[item.unit]}. {specialUnitEdge(people)}.</>
+          : buildingInGame(item.building, people, industry)}</p>
+      </HistoryArticle>)}
+      {[...cityHistory].map(([name, article]) => <HistoryArticle key={name} article={article}>
+        <p><b>In the game.</b> {name} is one of the city names for {FACTION_INFO[article.people].name}.</p>
+      </HistoryArticle>)}
+      {GREAT_WORKS.map(kind => <HistoryArticle key={kind} article={worldWonderHistory(kind)!}>
+        <p><b>In the game.</b> {buildingInGame(kind, faction, industry)}</p>
       </HistoryArticle>)}
     </>;
     case 'controls': return <>

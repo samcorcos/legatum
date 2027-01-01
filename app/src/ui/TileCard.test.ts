@@ -10,6 +10,7 @@ import { unitDefenseStrength } from '../combat';
 import { terrainYields } from '../settlement';
 import { tileIndex } from '../hex';
 import { blockerText } from '../map/settleAdvice';
+import { useMapDisplay } from '../platform/mapDisplay';
 import { stockRow } from '../test/stockFixture';
 
 afterEach(() => { document.body.innerHTML = ''; vi.unstubAllGlobals(); });
@@ -606,4 +607,26 @@ it('shows a level 6 unit as level 5 until you have met Sparta, the only people w
   const stranger = await card(seat([], 6));
   expect(stranger).toContain('Rival Spearman');
   expect(stranger).toBe(await card(seat([], 5)));
+});
+
+it('says what a scholar on the road brings, on the 3D map alone', async () => {
+  const v = view('Athens'), here = tileIndex({ q: 1, r: 1 }, v.width, v.height);
+  v.players = ['Athens', 'Mongols', 'Rome', 'India'].map((faction, id) => ({ id, team: id, faction, name: faction, alive: true })) as unknown as PlayerView['players'];
+  const from = (ids: number[]) => { v.research = { known: [], current: 'Writing', catalog: [{ tech: 'Writing', cheaper_from: ids }] } as unknown as PlayerView['research']; };
+  const comes = (id: number, percent: number, path = [here, here + 1]) => ({ from: id, path, era: 0, percent });
+  from([1]);
+  v.scholars = [comes(1, 10)];
+  expect(await card(v)).not.toContain('Knowledge');
+  useMapDisplay.setState({ solid: true });
+  try {
+    expect(await card(v)).toContain('Knowledge of Writing from the Mongols: 10% cheaper.');
+    from([1, 2]);
+    v.scholars = [comes(1, 20), comes(2, 20)];
+    expect(await card(v)).toContain('Knowledge of Writing from the Mongols and Rome: 20% cheaper.');
+    from([1, 2, 3]);
+    v.scholars = [comes(1, 30), comes(2, 30, [0, 1]), comes(3, 30, [0, 1])];
+    expect(await card(v)).toContain('Knowledge of Writing from the Mongols. 3 empires together make it 30% cheaper.');
+    v.scholars = [comes(1, 30, [0, 1])];
+    expect(await card(v)).not.toContain('Knowledge');
+  } finally { useMapDisplay.setState({ solid: false }); }
 });

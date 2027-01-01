@@ -2054,6 +2054,7 @@ mod tests {
                                 path: vec![0, 1, 2],
                                 load: 1,
                                 era: 0,
+                                scholar: None,
                             }],
                             Default::default(),
                         );

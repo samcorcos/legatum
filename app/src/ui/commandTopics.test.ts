@@ -61,6 +61,7 @@ it('explains Steel: the technology, and with Industry the material first', () =>
 it('finds a history article, with what the thing does in the game', () => {
   load(true);
   expect(rows.some((r) => r.label === 'In the game')).toBe(false);
+  expect(rows.some((r) => r.label === 'Read more')).toBe(false);
   const steel = rows.find((r) => r.label === 'History of Steel')!;
   expect(steel.body?.join(' ')).toContain('A Forge costs');
   steel.go();
@@ -252,4 +253,12 @@ it('says what uses each resource in this game, Industry or not', () => {
   expect(fusion()).not.toMatch(/Coal|Oil|Stock Exchanges|Labs/);
   load();
   expect(fusion()).toContain('Factories, Stock Exchanges and Labs need no Coal or Oil');
+});
+
+it('finds the Keshig by name even when playing a different people', () => {
+  load(true, 'Germany');
+  const article = find('Keshig').find((row) => row.label === 'History of the Keshig');
+  expect(article).toBeDefined();
+  article!.go();
+  expect(useGuide.getState()).toMatchObject({ section: 'history', heading: 'History of the Keshig' });
 });

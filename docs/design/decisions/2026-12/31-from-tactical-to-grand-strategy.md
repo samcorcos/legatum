@@ -37,7 +37,7 @@ He added:
 
 The last row has no design yet for units outside a campaign, aircraft, training units, Walls, or buildings that need a strategic resource.
 
-**What exists.** Provinces (Beta) choose the economic builds in cities after the fifth. Campaigns (Beta) move up to ten combat units to take or defend one city. Both are off by default. *(Later the same day provinces [became the rule in every game](31-provinces-standard.md).)*
+**What exists.** Provinces (Beta) choose the economic builds in cities after the fifth. Campaigns (Beta) move up to ten combat units to take or defend one city. Both are off by default. *(Later the same day provinces [became the rule in every game](31-provinces-standard.md). On 2027-01-01 Campaigns (Beta) was [removed](../2027-01/01-campaigns-removed.md); the goal above stands.)*
 
 **What is known.** One two-player game on 2026-12-31 had a median of 2 to 4 submitted orders a turn for each player up to turn 67, and never more than 6. That game stops before the late game, and submitted orders leave out many clicks. The in-game click counter skips online games and does not count attacks separately. So clicks in late turns have not been measured. Orders have: in one recorded human win the median rose from 3 a turn (turns 146 to 170) to 32 (turns 296 to 307), and the median for units and aircraft in those late turns was 27 (`tools/sim/fixtures/human-games/air-germany-preflight.json`). The maintainer on turn 67: "The game never really gets boring by that point."
 

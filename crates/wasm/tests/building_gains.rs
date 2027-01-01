@@ -594,17 +594,16 @@ fn new_walls_give_the_strength_and_health_their_row_promised() {
     );
 }
 
-/// Food made from Science, or by a Food project, can stop with one order, so new roads promise nothing of it.
-#[test]
-fn roadworks_promise_the_same_food_whatever_science_is_converted_into() {
+/// The empire with the most cities, as `faction`, with every technology, no roads and Food to spare.
+fn road_empire(faction: Faction) -> (GameState, PlayerId) {
     let mut start = quiet(SAVES[3].1);
-    let rome = start.cities.values().fold(BTreeMap::new(), |mut n, c| {
+    let owned = start.cities.values().fold(BTreeMap::new(), |mut n, c| {
         *n.entry(c.owner).or_insert(0) += 1;
         n
     });
-    let owner = *rome.iter().max_by_key(|(_, n)| **n).unwrap().0;
+    let owner = *owned.iter().max_by_key(|(_, n)| **n).unwrap().0;
     let at = owner.0 as usize;
-    start.players[at].faction = Faction::Rome;
+    start.players[at].faction = faction;
     start.players[at].techs = TechId::ALL.iter().copied().collect();
     for tile in &mut start.map.tiles {
         tile.road = 0;
@@ -621,12 +620,45 @@ fn roadworks_promise_the_same_food_whatever_science_is_converted_into() {
         c.population = 4;
         c.resistance = 0;
     }
-    let roads = |s: &GameState| -> BTreeMap<CityId, i32> {
-        let view = player_view(s, owner);
-        let own = cities(&view).into_iter();
-        own.filter_map(|(id, d)| Some((id, gains(d).remove(&BuildingKind::Roadworks)?.0.road_food)))
-            .collect()
+    (start, owner)
+}
+
+/// The Food that each city's Roadworks row promises.
+fn road_promises(s: &GameState, owner: PlayerId) -> BTreeMap<CityId, i32> {
+    let view = player_view(s, owner);
+    let own = cities(&view).into_iter();
+    own.filter_map(|(id, d)| Some((id, gains(d).remove(&BuildingKind::Roadworks)?.0.road_food)))
+        .collect()
+}
+
+/// The Food a turn that Roadworks in `city` really add to what the empire shares.
+fn roads_share(state: &GameState, owner: PlayerId, city: CityId) -> i32 {
+    let item = ProductionItem::Building {
+        building: BuildingKind::Roadworks,
     };
+    let laid = resolve_turn(
+        state,
+        &BTreeMap::from([(owner, vec![Order::BuyItem { city, item }])]),
+    )
+    .0;
+    let mut built = state.clone();
+    economy::install_building(
+        built.cities.get_mut(&city).unwrap(),
+        BuildingKind::Roadworks,
+    );
+    for (tile, laid) in built.map.tiles.iter_mut().zip(&laid.map.tiles) {
+        tile.road = laid.road;
+    }
+    built.map.roaded = laid.map.roaded;
+    (ten_turns(built, owner) - ten_turns(state.clone(), owner)) / 10
+}
+
+/// Food made from Science, or by a Food project, can stop with one order, so new roads promise nothing of it.
+#[test]
+fn roadworks_promise_the_same_food_whatever_science_is_converted_into() {
+    let (start, owner) = road_empire(Faction::Rome);
+    let at = owner.0 as usize;
+    let roads = |s: &GameState| road_promises(s, owner);
     let convert = |to| {
         let mut s = start.clone();
         s.players[at].science_conversion = to;
@@ -637,26 +669,7 @@ fn roadworks_promise_the_same_food_whatever_science_is_converted_into() {
     println!("{plain:?}");
     let (&city, &promised) = plain.iter().max_by_key(|(_, n)| **n).unwrap();
     assert!(promised > 0);
-    let item = ProductionItem::Building {
-        building: BuildingKind::Roadworks,
-    };
-    let shares = |state: &GameState| {
-        let laid = resolve_turn(
-            state,
-            &BTreeMap::from([(owner, vec![Order::BuyItem { city, item }])]),
-        )
-        .0;
-        let mut built = state.clone();
-        economy::install_building(
-            built.cities.get_mut(&city).unwrap(),
-            BuildingKind::Roadworks,
-        );
-        for (tile, laid) in built.map.tiles.iter_mut().zip(&laid.map.tiles) {
-            tile.road = laid.road;
-        }
-        built.map.roaded = laid.map.roaded;
-        (ten_turns(built, owner) - ten_turns(state.clone(), owner)) / 10
-    };
+    let shares = |s: &GameState| roads_share(s, owner, city);
     assert_eq!(shares(&gold), promised);
     let food = convert(ScienceConversion::Food);
     assert!(
@@ -685,6 +698,63 @@ fn roadworks_promise_the_same_food_whatever_science_is_converted_into() {
     }
     assert!(shares(&projects) > promised);
     assert_eq!(roads(&projects), plain);
+}
+
+/// Nothing temporary counts: not who picked a build (a governor's pick is made faster), and not a project. Only in
+/// Egypt does building change the promise, since its surplus Food builds and so is not shared.
+#[test]
+fn roadworks_promise_the_same_food_whoever_picked_the_build() {
+    let project = |project| ProductionItem::Project { project };
+    let grow = Some(project(IndustryProject::Grow));
+    let builds = [
+        None,
+        grow,
+        Some(project(IndustryProject::Food)),
+        Some(project(IndustryProject::Gold)),
+        Some(project(IndustryProject::Science)),
+        Some(ProductionItem::Unit {
+            unit: UnitKind::Scout,
+        }),
+        Some(ProductionItem::Building {
+            building: BuildingKind::Market,
+        }),
+    ];
+    for faction in Faction::ALL {
+        let (start, owner) = road_empire(faction);
+        let making = |item, governor: bool| {
+            let mut s = start.clone();
+            s.players[owner.0 as usize].science_conversion = ScienceConversion::Food;
+            for c in s.cities.values_mut().filter(|c| c.owner == owner) {
+                c.producing = item;
+                c.governor_pick = item.filter(|_| governor);
+            }
+            s
+        };
+        let plain = road_promises(&making(None, false), owner);
+        assert!(plain.values().any(|n| *n > 0), "{faction:?}: {plain:?}");
+        for item in builds {
+            let promises = road_promises(&making(item, false), owner);
+            assert_eq!(
+                road_promises(&making(item, true), owner),
+                promises,
+                "{faction:?} {item:?}: the governor's pick"
+            );
+            if faction != Faction::Egypt || !economy::egypt_nile_builds(item) {
+                assert_eq!(promises, plain, "{faction:?} {item:?}");
+            }
+        }
+        if faction == Faction::Egypt {
+            // The governor's Grow really is faster, and the player's shares what the row promises.
+            let unconverted = |governor| {
+                let mut s = making(grow, governor);
+                s.players[owner.0 as usize].science_conversion = ScienceConversion::Gold;
+                s
+            };
+            let (&city, &promised) = plain.iter().max_by_key(|(_, n)| **n).unwrap();
+            assert_eq!(roads_share(&unconverted(false), owner, city), promised);
+            assert!(roads_share(&unconverted(true), owner, city) > promised);
+        }
+    }
 }
 
 /// These cities don't keep what they make, so their rows promise no number.

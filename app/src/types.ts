@@ -1502,13 +1502,7 @@ export interface MissionView {
   cities?: MissionCity[];
 }
 
-export interface Campaign {
-  city: CityId; at: Hex; name: string; owner: PlayerId; members: UnitId[]; stopped: string | null;
-  recovering: UnitId[]; quiet: number; stalled: number; lost: number;
-}
-
 export interface PlayerView {
-  campaigns?: Campaign[];
   /** Watched, not played (AI against AI, or a spectator's whole-map view): omitted when false. */
   observer?: boolean;
   /** Missions (#3430): absent or empty in a game saved before they were the standard. */
@@ -1562,6 +1556,8 @@ export interface PlayerView {
   tomb_sites?: GoalCityView[];
   /** 3D road traffic in travel order. Own deliveries have the full known path and load. Other traffic has only visible stretches and a coarse rate. The sender’s era is 0-based. */
   caravans?: { path: number[]; load: number; era: number }[];
+  /** The stretches in sight of the roads by which each empire that makes the current research cheaper sends its scholar, in travel order. `percent` is what they take off together. */
+  scholars?: { from: PlayerId; path: number[]; era: number; percent: number }[];
   /** Your team's aircraft, each in one city's hangar (never on the map). */
   aircraft?: AircraftView[];
   /** Rival aircraft currently visible in a city's hangar; no private health. */
@@ -1697,8 +1693,6 @@ export type Chronicle =
 export type AirPick = 'strike' | 'rebase' | 'recon';
 
 export type Order =
-  | { type: 'SetCampaign'; city: CityId; members: UnitId[] }
-  | { type: 'CampaignReport'; groups: Campaign[] }
   /** Mission trees: begin a mission in a city, move it to another (it starts over), or stop it (`city: null`). Free. */
   | { type: 'PursueMission'; chapter: number; route: number; city: CityId | null }
   | { type: 'DeclareWar'; against: TeamId; breach?: boolean }
@@ -2143,7 +2137,6 @@ export interface RuleSwitches {
   no_purchase_under_threat?: boolean;
   /** Opt-in Industry (Beta) mode (#3333): uneven Coal/Oil fields, Steel & Machines chain, and road corridors. */
   industry?: boolean;
-  campaigns?: boolean;
   colonies?: boolean;
 }
 

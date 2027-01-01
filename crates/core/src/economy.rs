@@ -2320,6 +2320,16 @@ pub fn tech_cost(state: &GameState, p: crate::types::PlayerId, tech: TechId) -> 
     tech_cost_from(state, p, tech, teachers)
 }
 
+/// The percent that `others` who teach a technology (`tech_teachers`) take off its listed cost, Education's part included.
+pub(crate) fn diffusion_percent(others: i32, has_education: bool) -> i32 {
+    let further = if others > 0 && has_education {
+        data::EDUCATION_DIFFUSION_PERCENT
+    } else {
+        0
+    };
+    (others * TECH_DIFFUSION_PER_EMPIRE).min(TECH_DIFFUSION_MAX) + further
+}
+
 /// Science cost of a tech for a player: the base cost, less tech diffusion for each of the
 /// `others` that teach it (`tech_teachers`), up to `TECH_DIFFUSION_MAX`.
 pub(crate) fn tech_cost_from(
@@ -2381,11 +2391,7 @@ pub(crate) fn tech_cost_total(
     extra_cities: i32,
 ) -> i32 {
     let base = data::tech_stats(state.setup.rule_experiments, tech).cost;
-    let pct = (others * TECH_DIFFUSION_PER_EMPIRE).min(TECH_DIFFUSION_MAX);
-    let mut total = base * (100 - pct) / 100;
-    if others > 0 && has_education {
-        total = base * (100 - pct - data::EDUCATION_DIFFUSION_PERCENT) / 100;
-    }
+    let mut total = base * (100 - diffusion_percent(others, has_education)) / 100;
     if state.setup.rule_experiments.city_research {
         total += (total * extra_cities * 5 + 99) / 100;
     }

@@ -13,6 +13,7 @@ Run Legatum Loop 6 (Graphics performance ratchet) for samcorcos/legatum as <gemi
 ## Prompt
 
 ```text
+Use six players in total with every AI on Normal when starting or replaying a game.
 Run Loop 6's Graphics Performance Ratchet on samcorcos/legatum until the target frame-time budgets in `docs/ops/loops/perf-supervisor.md` are met (`p95 <= 17 ms`, `p99 <= 20 ms` on dense 3D late-game boards at `2880x1800` warmed 60 s), the plateau auto-pause rule triggers (5 consecutive non-winning candidates or 7 days without a confirmed gain), or the maintainer tells you to pause or stop. Your stub names your agent family (gemini, claude, or chatgpt); follow AGENTS.md, CLAUDE.md, docs/ops/multi-agent.md, and docs/ops/loops/README.md.
 
 1. Scope, tracking, and multi-model consensus RFC (before changing shaders or architecture)

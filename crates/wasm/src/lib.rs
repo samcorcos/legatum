@@ -4,7 +4,6 @@
 //! The logic lives in plain-Rust functions (`Result<_, String>`) so it is testable natively;
 //! the `#[wasm_bindgen]` methods only convert errors to `BindErr`.
 
-mod campaigns;
 #[cfg(feature = "browser")]
 pub mod client;
 pub mod history;
@@ -636,7 +635,14 @@ impl Game {
         {
             return Ok(cached.json.clone());
         }
-        let json = to_json(&player_view(&self.session.state, p))?;
+        let state = &self.session.state;
+        // Only someone who watches looks through an AI's eyes.
+        let view = if state.player(p).is_human {
+            player_view(state, p)
+        } else {
+            legatum_core::view::watched_view(state, p)
+        };
+        let json = to_json(&view)?;
         self.view_cache.replace(Some(CachedView {
             player: p,
             state_change: self.state_change,
@@ -2162,6 +2168,55 @@ mod tests {
         state.player_mut(PlayerId(0)).provinces.hand_run = (900..905).map(CityId).collect();
         let joins = province_joins_json(&json(&state), q, r).unwrap();
         assert!(joins.starts_with(r#"{"NewProvince":{"name":""#), "{joins}");
+    }
+
+    /// Two empires with a city get a road between them, and one makes the other's research cheaper. Gives the one that learns.
+    pub(crate) fn teach(state: &mut legatum_core::GameState) -> PlayerId {
+        use legatum_core::TechId::Writing;
+        let d = state.diplomacy.as_mut().unwrap();
+        d.contacts = None;
+        for r in &mut d.relations {
+            r.state = legatum_core::diplomacy::RelationState::Peace;
+        }
+        let cities: std::collections::BTreeMap<_, _> =
+            state.cities.values().map(|c| (c.owner, c.pos)).collect();
+        for (&learner, &to) in &cities {
+            for (&teacher, &from) in cities.iter().filter(|c| *c.0 != learner) {
+                let mut s = state.clone();
+                legatum_core::roads::connect(&mut s.map, to, &[from]);
+                s.player_mut(teacher).techs.insert(Writing);
+                let learns = s.player_mut(learner);
+                learns.techs.remove(&Writing);
+                learns.researching = Some(Writing);
+                (0..s.map.len()).for_each(|i| s.player_mut(learner).explored.set(i));
+                if !player_view(&s, learner).scholars.is_empty() {
+                    *state = s;
+                    return learner;
+                }
+            }
+        }
+        panic!("no two cities that a road can join");
+    }
+
+    /// Whoever watches an AI's empire sees what it sees, but no scholars.
+    #[test]
+    fn a_watcher_sees_no_scholars() {
+        let mut setup = GameSetup::standard(17, [Faction::India, Faction::Byzantium]);
+        setup.players.iter_mut().for_each(|p| p.is_human = false);
+        let mut g = Game::from_setup_json(&json::setup_to_value(&setup).to_string()).unwrap();
+        for _ in 0..3 {
+            g.end_turn_json("{}").unwrap();
+        }
+        let learner = teach(&mut g.session.state);
+        g.invalidate_view();
+        let sent = |g: &Game| -> PlayerView {
+            serde_json::from_str(&g.view_json(learner.0).unwrap()).unwrap()
+        };
+        assert!(sent(&g).scholars.is_empty());
+        // In his own seat a player sees them.
+        g.session.state.player_mut(learner).is_human = true;
+        g.invalidate_view();
+        assert!(!sent(&g).scholars.is_empty());
     }
 
     /// The human (Rome) holds a town of an AI's in a War it has won. The AI has four Iron Mines at
@@ -4190,15 +4245,6 @@ pub fn visible_events_json(
 pub fn explore_step_json(view_json: &str, unit: u32) -> Result<String, String> {
     let view = parse_planning_view(view_json)?;
     to_json(&legatum_ai::explore_step(&view, UnitId(unit)))
-}
-
-#[wasm_bindgen]
-pub fn campaign_preview(view_json: &str, orders_json: &str) -> Result<String, BindErr> {
-    js(guard(|| {
-        let view = parse_planning_view(view_json)?;
-        let orders: Vec<Order> = serde_json::from_str(orders_json).map_err(|e| e.to_string())?;
-        to_json(&campaigns::preview(&view, &orders))
-    }))
 }
 
 /// Where a city the viewer founds at (`q`, `r`) would go (`provinces::joins`), for the Settler's

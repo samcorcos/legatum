@@ -22,8 +22,8 @@
   - **A governor's boost.** In a province it speeds up only what the governor picked, not a build the player picks instead.
   - **Converted Science.** After the whole technology tree is researched, half of an empire's Science becomes Food, Production
     or Gold, as the player chooses. A Library says what Science it adds, whatever that Science is turned into this turn. The
-    Food that Roadworks would share leaves out converted Science too, and the Food of a Food project in any city: one order
-    can stop either.
+    Food that Roadworks would share leaves out converted Science, the Food of a Food project and a governor's boost in every
+    city: one order can stop each of them. In Egypt a city that is building has no surplus Food to share, and one that grows has.
   - **Food sharing by road.** The city can keep less Food than it gains. The row gives the Food before sharing and says so.
   - **What Egypt does with its Food.** The number is Food. While the city builds, its people eat first and only the surplus
     becomes build progress, so a hungry city gets some of each: at 13 population, 6 more Food can be 2 Food and 4 build

@@ -220,7 +220,7 @@ export function buildingInGame(building: BuildingKind, faction: Faction | undefi
   const replaces = text.indexOf(`${own} replaces `); // a people's own piece: its text may open with another piece
   const tech = buildingRequires(building, industry);
   return [
-    ...(own === itemName(item) || text.includes(own) ? [] : [`Your people build the ${own} instead`, itemSummary(item, faction, industry)]),
+    ...(own === itemName(item) || text.includes(own) ? [] : [`${own} replaces ${itemName(item)}`, itemSummary(item, faction, industry)]),
     ...(tech && !text.includes(`Needs ${techName(tech, industry)}`) ? [`Needs ${techName(tech, industry)}`] : []),
     ...(industry && industryBuildingRecipe(building) ? itemSummary(item, faction, industry).split(' · ').filter((line) => !text.includes(line)) : []),
     text.slice(Math.max(0, replaces)),

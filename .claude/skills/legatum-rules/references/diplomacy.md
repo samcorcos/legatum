@@ -234,6 +234,8 @@ Losing the garrison without replacing it returns the city to the legal owner bef
 
 The 3D map shows your own deliveries and passing caravans on road links your team sees now, including other empires sharing Food and trading with one another. Each foreign shipment comes from the sender’s forecast. The full player view carries only the visible stretches, direction, era and a rough traffic rate. It omits the parties, goods, exact amounts and any stretch in fog (`caravans::Traffic`, #3947). This changes no delivery.
 
+It also shows a scholar with a donkey cart on the road from each empire that makes your current research cheaper, only where your team sees the road now (`caravans::scholars`, #4757). The road is chosen only from the cities, roads and units you know, so an empire sends nobody while you know no city of it on an open road. The discount itself doesn't depend on that. An empire in the Machine Age or later sends none (`app/src/scholars.ts`), and someone who only watches sees none (`view::watched_view`). He is a picture: no unit, no order, and nothing in the rules reads him.
+
 A commercial path uses linked road tiles. Unowned land and territory at peace with both parties allow goods through without Open Borders. Every tile owned by an enemy of either party closes, even if empty. Hostile military units also block the road tile they occupy. An alternate open path keeps the connection. This grants no unit passage and does not change Industry’s Production corridors (`roads.rs::CommercialSight::components`, `connected_unblocked`).
 
 Technologies use the same test: an empire that knows one makes it 10% cheaper for you only while such a road joins you (#4756, `roads.rs::TradeRoads`, `research-and-eras.md`).

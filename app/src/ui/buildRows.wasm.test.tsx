@@ -125,11 +125,10 @@ describe.skipIf(!available)('a build row says what the engine says', () => {
   });
 
   // Walls follow the era: the row, its details and the advisor give what the city has once they stand.
-  const standard: number[] = [];
   it.each(['Rome', 'Athens', 'Switzerland'] as const)('%s: Walls in every era', (faction) => {
-    const load = (era: number, walls: boolean) => {
+    const load = (era: number, walls: boolean, people: Faction = faction) => {
       const { fixture: f, noOffice: id } = structuredClone(eight ??= eightCities());
-      f.players[0].faction = f.setup.players[0].faction = faction;
+      f.players[0].faction = f.setup.players[0].faction = people;
       f.players[0].techs = TECHS.filter((t) => TECH_ERA[t] < era || t === 'Masonry');
       Object.assign(f.cities.find((c) => c.id === id)!, walls ? { buildings: ['Walls'], wallsLevel: era + 1 } : { buildings: [] });
       core.load(coreFixture(f));
@@ -143,8 +142,7 @@ describe.skipIf(!available)('a build row says what the engine says', () => {
       const standing = load(era, true).city;
       expect(walls.row).toBe(`+${standing.strength - city.strength} city strength and ${standing.walls_max_hp} Walls health. Fires at enemies`);
       // The Alpine Redoubt's lead over standard Walls grows too.
-      if (faction === 'Switzerland') expect(walls.details.join(' ')).toContain(`vs Walls: +${standing.strength - city.strength - standard[era]} city strength`);
-      else standard[era] = standing.strength - city.strength;
+      if (faction === 'Switzerland') expect(walls.details.join(' ')).toContain(`vs Walls: +${standing.strength - load(era, true, 'Athens').city.strength} city strength`);
     }
   });
 

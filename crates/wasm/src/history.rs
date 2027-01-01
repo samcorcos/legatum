@@ -246,7 +246,7 @@ pub struct TurnDecisions {
     pub research: u32,
     pub diplomacy: u32,
     pub missions: u32,
-    /// Campaigns and provinces.
+    /// Provinces. Until 2027-01-01, Campaigns too.
     pub strategy: u32,
 }
 
