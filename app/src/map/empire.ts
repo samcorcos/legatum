@@ -1,4 +1,4 @@
-// The Empire map (an experiment, off unless the page is opened with `?empirezoom=1`): the 3D map, zoomed out far enough, turns
+// The Empire map: the 3D map, zoomed out far enough, turns
 // into a flat map of empires. One number drives all of it, how far the zoom has gone from `nearZoom` to `farZoom`, so that it follows the
 // player's fingers, stops where they stop and looks the same both ways. Every stage is a part of that number, and all are here.
 import { create } from 'zustand';
@@ -9,7 +9,7 @@ import { nearZoom, shareAt, stage } from './empireStages';
 import type { Point, Size } from './view';
 
 let asked: boolean | undefined;
-/** Whether this page was opened with the experiment on. Read once. */
+/** Whether zooming out turns the 3D map into the Empire map: off until the view has its controls (#4798), and on for a page opened with `?empirezoom=1`. Read once. */
 export function empireZoomOn(): boolean {
   return asked ??= typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('empirezoom') === '1';
 }
