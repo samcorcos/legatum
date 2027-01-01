@@ -178,13 +178,6 @@ def main():
     _, still = vehicle(Image.open(UNITS / "tank-256.png"))
     w, h = extent(still)
     print(f"  2D still picture, both zooms       {w * SIDE / 256:.1f} x {h * SIDE / 256:.1f}   ({w} x {h} of 256 px)")
-    listed = json.loads((UNITS / "anim/painterly/tank-anim.json").read_text())
-    # `animatedFigureRect` in app/src/map/sprites.ts: armour stands 0.68 of the side high, but no wider than the side.
-    grown = min(2.1, 0.68 / listed["bodyHeightFrac"], 1 / listed["bodyWidthFrac"])
-    cell = Image.open(UNITS / "anim/painterly/tank-idle-sheet.webp").crop((0, 0, 128, 128))
-    w, h = extent(np.asarray(cell.convert("RGBA"))[..., 3] > OPAQUE)
-    print(f"  2D animated picture, both zooms    {w * SIDE * grown / 128:.1f} x {h * SIDE * grown / 128:.1f}   "
-          f"({w} x {h} of 128 px, drawn {grown:.3f} times as large)")
     p, *_, own, _ = load(pack, 0)
     right, up, _ = camera(*VIEWS["normal view"])
     for zoom in (1.25, 2.4):

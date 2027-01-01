@@ -8,4 +8,4 @@ Refined hand-painted wargame miniature in exactly the painting style, camera ang
 
 3. The painted shaft and point were then widened by 1.35 across their own line in code (not by the image tool), because a thinner pike disappears at 48 px.
 
-4. Keyframe for the clips: the base removed, the man 50% of the canvas height, shoe soles at 80%, wide magenta margins. The standing clip and the thrust are seed 43; the march is seed 42. The sheets are packed with `unit-sprite-sheet.py build --center-feet`: centred on the whole pike, he stood off his ring and the owner badge hid his face.
+4. Keyframe for the clips: the base removed, the man 50% of the canvas height, shoe soles at 80%, wide magenta margins. The standing clip and the thrust are seed 43; the march is seed 42. The sheets were packed with `unit-sprite-sheet.py build --center-feet`: centred on the whole pike, he stood off his ring and the owner badge hid his face. (Sheets and script deleted 2027-01-01, #4843; in Git history.)
