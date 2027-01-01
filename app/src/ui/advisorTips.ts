@@ -486,8 +486,8 @@ export const SUPPORT_EXPLAINED = 2;
 
 /**
  * Supported defence (rules, combat "Supported defence"): the AI's plan for this seat steps a military unit into its own
- * garrisoned city that enemies can strike this turn. Support lasts one turn, so this shows every turn it holds,
- * unrationed, until the player orders it; the first showings explain what support does and how it differs from attacking.
+ * garrisoned city that enemies can strike this turn. Show the tip until the player gives the order.
+ * The first showings explain what support does and how it differs from attacking.
  */
 export function supportMove(v: PlayerView, plan: readonly Order[] | null, orders: readonly Order[]): { unit: UnitView; city: CityView; enemies: UnitView[] } | null {
   for (const o of plan ?? []) {
@@ -495,6 +495,7 @@ export function supportMove(v: PlayerView, plan: readonly Order[] | null, orders
     const unit = v.units.find((u) => u.id === o.unit && u.owner === v.me && u.military && u.occupation_lock == null);
     const city = unit && v.cities.find((c) => c.owner === v.me && hexEq(c.pos, o.to) && c.occupation_lock == null);
     if (!unit || !city || distance(unit.pos, city.pos) !== 1 || !garrisoned(v, city, unit.id)) continue;
+    if (unit.goto && !unit.needs_orders && hexEq(unit.goto, city.pos)) continue;
     // Walled-city fire that destroys the unit before anyone moves: it never arrives to support (#1647).
     if (cityFireIsLethal(cityFireView(v, orders), unit)) continue;
     const enemies = strikers(v, city);
@@ -516,7 +517,7 @@ function supportTip(v: PlayerView, log: TipLog, touch: boolean, selection: { kin
   return { key, kind: 'support', title: `Support ${city.name}`,
     why: first ? `${enemyCount(v, enemies)} near ${city.name}. Your ${name} can support it instead of attacking.`
       : `${enemyCount(v, enemies)} near ${city.name}. Your ${name} can support it again.`,
-    detail: first ? `Supporters stay on their own tile, share the city's damage and all fight back. If the garrison falls, a supporter takes its place. Support lasts one turn.` : undefined,
+    detail: first ? `Supporters stay on their own tile, share the city's damage and all fight back. If the garrison falls, a supporter takes its place. The order repeats until two turns pass without an attack.` : undefined,
     current: selection?.kind === 'unit' && selection.id === unit.id ? 1 : 0,
     steps: [{ instruction: `${click(touch)} your ${name}.`, target: tile(unit.pos) },
       { instruction: touch ? `Tap ${unit.military && attacksInMelee(unit.kind) ? 'Move or attack' : 'Move'}, then tap ${city.name}.` : `Right-click ${city.name}. On a trackpad, click with two fingers.`, target: tile(city.pos) }] };
@@ -915,7 +916,7 @@ export function strategyTip(view: PlayerView, saved: TipLog, touch = false, sele
   if (view.turn < 3) return null;
   // A log from a later turn than now belongs to another game: start clean (noteTip clears it when the next tip shows).
   const log = effectiveTipLog(saved, view.turn);
-  // Support must be ordered again each turn the city can be struck, so it skips the rationing and goes first.
+  // A city may fall this turn, so support advice goes first even after a recent tip.
   const support = supportSuggestion(view, saved, touch, selection, orders, plan);
   if (support) return support;
   // An early War declared on you is shown the turn it arrives, past the rationing: it comes once per declaration.

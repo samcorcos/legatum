@@ -1314,7 +1314,7 @@
     },
     {
      "k": "p",
-     "t": "**Supporting a city.** Order a military unit to move into your own city. Once it can take the last step, it supports the garrison from beside the city against attacks that round and later that turn. A melee unit bought beside the garrison supports it that turn without an order. The garrison and supporters share the damage that gets past the city. Each can fight back once per turn. Attacking a supporter on its own tile cuts its support for that round. If the garrison dies or leaves, the supporter best able to take the hits becomes the new garrison. If the garrison and an enemy moving in attack each other, they fight alone. An enemy melee unit can take the city at 0 health only if no garrison or supporter is left to defend it. If nobody attacks, the unit stays beside the garrison. After a second quiet turn it needs new orders."
+     "t": "**Supporting a city.** Order a military unit to move into your own city. Once it can take the last step, it supports the garrison from beside the city against attacks that round and later that turn. A melee unit you buy in a garrisoned city appears beside it and supports it that turn without an order. The garrison and supporters share the damage that gets past the city. Each can fight back once per turn. Attacking a supporter on its own tile cuts its support for that round. If the garrison dies or leaves, the supporter best able to take the hits becomes the new garrison. If the garrison and an enemy moving in attack each other, they fight alone. An enemy melee unit can take the city at 0 health only if no garrison or supporter is left to defend it. The order repeats until two turns pass without an attack. A route set to stop when blocked still asks for orders straight away."
     },
     {
      "k": "p",
@@ -4218,7 +4218,7 @@
     },
     {
      "k": "p",
-     "t": "When enemies can attack a city of yours, the advisor may ask a unit beside the city to support it, or suggest buying or building a second defender there. Support advice comes back every turn the city is in danger, because support lasts one turn. Switzerland never gets the Gold advice, because its Gold earns interest. If the problem is still there, the same advice can come back later, with a longer wait each time. Got it or Not now puts a piece of advice away."
+     "t": "When enemies can attack a city of yours, the advisor may ask a unit beside the city to support it, or suggest buying or building a second defender there. While the city is in danger, the advisor can suggest support each turn until you give the order. Switzerland never gets the Gold advice, because its Gold earns interest. If the problem is still there, the same advice can come back later, with a longer wait each time. Got it or Not now puts a piece of advice away."
     },
     {
      "k": "p",

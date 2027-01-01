@@ -297,15 +297,20 @@ function decides what an attack on a hostile city's tile damages:
     expected HP and death chance, and `reply`, the attacker's expected share of the pooled
     reply). The attacker cannot see the defender's orders, so the app's card still calls
     `forecast_city_assault_with_movement` without supporters.
-  - **UI and advisor (2026-12-02, no rule change).** There is no Support button: support is a plain move
+  - **UI and advisor (2026-12-02, updated 2027-01-01).** There is no Support button: support is a plain move
     (right-click; on touch, Move or attack, or Move for a ranged unit, then tap) into your own held city. With a military unit
     selected beside your own garrisoned city and an enemy within 3 tiles, the tile card says what
-    support does (`forecastWarnings.ts::reinforcementNote`). The report says "supported <city> from
+    support does (`forecastWarnings.ts::reinforcementNote`). For a longer march, the note says
+    support depends on reaching the last step in time, and only appears if the route can reach
+    the city this turn. The report says "supported <city> from
     beside it" (`CITY_HELD`) and, on a quiet turn, "stayed beside <city>: nobody attacked it"; the
     second quiet turn's stop (`MOVE_BLOCKED_STOP_TURNS`) is one line ending "Needs orders"
-    (`format.ts`). The advisor suggests support when the AI plans to move a military unit
+    (`format.ts`). A regular order continues while the unit supports its city. Each turn of support
+    resets the count, so it takes two consecutive quiet turns to stop the order (#5126).
+    A confirmed route set to stop on a block still asks for orders straight away.
+    The advisor suggests support when the AI plans to move a military unit
     from one tile away into its own garrisoned city and an enemy military unit is within 2 tiles
-    of the city. The tip repeats each turn until the player gives the order. It skips a unit that
+    of the city. The tip skips an order already running or queued. It skips a unit that
     city fire will destroy before it moves (#1647). The defender tip fires when only the garrison holds a city with 2+ enemies within 3 tiles and the
     AI plan builds a melee unit there (`app/src/ui/advisorTips.ts::supportTip,defenderTip`). The
     Guide's combat section has "Supporting a city".

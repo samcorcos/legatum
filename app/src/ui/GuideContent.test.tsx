@@ -358,3 +358,10 @@ it('explains combat through a mission from each people’s own tree', () => {
   }
   expect(page.textContent).toContain('Bern conquered Vaud');
 });
+
+it('explains when a support order repeats', () => {
+  const combat = renderToStaticMarkup(<GuideContent section="combat" />);
+  const controls = renderToStaticMarkup(<GuideContent section="controls" />);
+  expect(combat).toContain('The order repeats until two turns pass without an attack.');
+  expect(controls).not.toContain('support lasts one turn');
+});

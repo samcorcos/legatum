@@ -155,12 +155,13 @@ export function useMapPreview({ view, ownSel, seat, mode, orders, orderErrors, c
     }
     return reinforceTurns.get(key)!;
   };
-  /** The reinforcement note for a move into your own threatened, ungarrisoned city. A unit the city fire
+  /** The reinforcement note for a move into your own threatened city. A unit the city fire
    * destroys before it moves never arrives, so it promises no garrison or support; with no route, no note.
    * `late`: it arrives on a later turn, so the note is a caution, not a promise.
    * `turnsShown`: the card's path line already gives the turn count, so the note doesn't repeat it. */
   const reinforcementAt = (h: Hex | null | undefined, turnsShown = false) => {
-    if (!h || !view || !ownSel || previewDoomed || !reinforcementNote(view, ownSel, h)) return undefined;
+    // Check whether arriving this turn could help before computing the actual route.
+    if (!h || !view || !ownSel || previewDoomed || !reinforcementNote(view, ownSel, h, 1)) return undefined;
     const turns = routeTurnsTo(h);
     const text = turns == null ? null : reinforcementNote(view, ownSel, h, turns, turnsShown);
     return text ? { text, late: turns! > 1 } : undefined;

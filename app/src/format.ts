@@ -1378,8 +1378,8 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
           const stopped = e.reason.startsWith(MOVE_STOPPED_PREFIX) || !!ctx.needsOrders?.(e.unit);
           return line('orders', `${unitLabel(ctx, e.unit, e.owner)} stayed beside ${supported}: nobody attacked it${stopped ? '. Needs orders' : ''}`, {
             at: e.at, players: [e.owner], weight: stopped ? 2 : 1, tone: 'neutral',
-            details: [stopped ? 'Support lasts one turn. Order it again while enemies can reach the city.'
-              : 'Support lasts one turn. The order ends after a second quiet turn.'],
+            details: [stopped ? 'Order it again while enemies can reach the city.'
+              : 'The order ends after a second quiet turn.'],
             ...(stopped ? urgent(e.owner, 'stopped', `${unitName(ctx, e.unit, e.owner)} stopped supporting ${supported}`) : {}),
           });
         }

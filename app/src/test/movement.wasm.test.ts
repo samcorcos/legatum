@@ -188,17 +188,25 @@ describe.skipIf(!available)('movement WASM behavior', () => {
     const news = formatEvents(reports[1], contextFromViews(null, core.view(0))).filter((l) => l.urgent);
     expect(news.map((l) => l.urgent!.label)).toEqual([`${kind} ${label}`]);
   });
-  it('reports support once when an attack arrives late after a quiet turn (#5126)', () => {
+  it('keeps the support order through attacks until two quiet turns in a row (#5126)', () => {
     const s = fixture([0, 1]);
     for (const p of s.players) p.explored.fill(1);
     addCity(s, 0, 200);
     spawnUnit(s, 0, 'Spearman', middle, false);
     const helper = mover(s, 0, 'Archer', neighbors(middle)[0], middle);
     const attacker = spawnUnit(s, 1, 'Pikeman', fromOffset(3, 5), false);
-    const { core, reports } = play(s, [{}, { 1: [{ type: 'MoveUnit', unit: attacker.id, to: middle }] }]);
-    const own = reports[1].filter((e) => e.type === 'MoveBlocked' && e.unit === helper.id);
-    const lines = formatEvents(own, contextFromViews(null, core.view(0)));
-    expect(lines.map((l) => l.text)).toEqual(['Your Archer supported Redoubt from beside it']);
+    const attack: Record<number, Order[]> = { 1: [{ type: 'MoveUnit', unit: attacker.id, to: middle }] };
+    const { core, reports } = play(s, [{}, attack, attack]);
+    for (const events of reports.slice(1)) {
+      const own = events.filter((e) => e.type === 'MoveBlocked' && e.unit === helper.id);
+      const lines = formatEvents(own, contextFromViews(null, core.view(0)));
+      expect(lines.map((l) => l.text)).toEqual(['Your Archer supported Redoubt from beside it']);
+    }
+    const supporter = () => core.view(0).units.find((u) => u.id === helper.id)!;
+    core.endTurn({});
+    expect(supporter().goto).toEqual(middle);
+    core.endTurn({});
+    expect(supporter()).toMatchObject({ goto: null, needs_orders: true });
   });
   it('a follower whose friend stayed to attack is named once as stopped (#4132)', () => {
     const s = fixture([0, 1]);

@@ -54,7 +54,7 @@ describe('advisor: supporting a city', () => {
     expect(tip.id).toBe(`tip:support:${city.id}`);
     expect(tip.title).toBe(`Support ${city.name}`);
     expect(tip.why).toMatch(new RegExp(`has 3 military units near ${city.name}\\. Your ${spearman} can support it instead of attacking\\.$`));
-    expect(tip.detail).toBe("Supporters stay on their own tile, share the city's damage and all fight back. If the garrison falls, a supporter takes its place. Support lasts one turn.");
+    expect(tip.detail).toBe("Supporters stay on their own tile, share the city's damage and all fight back. If the garrison falls, a supporter takes its place. The order repeats until two turns pass without an attack.");
     expect(tip.steps).toEqual([
       { instruction: `Click your ${spearman}.`, target: { kind: 'tile', hex: supporter.pos } },
       { instruction: `Right-click ${city.name}. On a trackpad, click with two fingers.`, target: { kind: 'tile', hex: city.pos } },
@@ -123,6 +123,14 @@ describe('advisor: supporting a city', () => {
     const { v, city, plan } = await siege();
     expect(TIP_COOLDOWN.support).toBe(0);
     expect(strategyTip(v, { [`support:${city.id}`]: v.turn - 1, '#support': 5, 'army': v.turn - 1 }, false, null, [], null, {}, [], plan)?.id).toBe(`tip:support:${city.id}`);
+  });
+
+  it('skips a supporter whose order is still running', async () => {
+    const { v, city, supporter, plan } = await siege();
+    supporter.goto = city.pos;
+    expect(supportMove(v, plan, [])).toBeNull();
+    supporter.needs_orders = true;
+    expect(supportMove(v, plan, [])?.unit.id).toBe(supporter.id);
   });
 
   it('stays quiet once ordered, without a support move in the AI\'s plan, or without a garrison or an enemy near', async () => {
@@ -195,7 +203,7 @@ describe('advisor: supporting a city', () => {
     expect(supportedCity(v, supporter, city.pos)?.id).toBe(city.id);
     expect(practiceKind(order, v)).toBeNull();
     expect(advisorWhy(order, v, undefined, supporter)).toBe(`Support ${city.name}: your ${spearman} stays beside it, shares its damage and fights back.`);
-    expect(reinforcementNote(v, supporter, city.pos)).toBe(`Support ${city.name}: your ${spearman} stays beside it, shares its damage and fights back. Support lasts one turn.`);
+    expect(reinforcementNote(v, supporter, city.pos)).toBe(`Support ${city.name}: your ${spearman} stays beside it, shares its damage and fights back. The order repeats until two turns pass without an attack.`);
     supporter.pos = v.tiles.map((_, i) => hexAt(i, v.width)).find((p) => distance(p, city.pos) === 2)!;
     expect(reinforcementNote(v, supporter, city.pos)).toBeNull();
     v.diplomacy.relations[0].state = 'Peace';

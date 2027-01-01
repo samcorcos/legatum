@@ -673,7 +673,7 @@ describe('reinforcement note', () => {
     expect(reinforcementNote(view, unit, city.pos, 3, true)).toBe(`Your Spearman doesn't reach ${city.name} this turn. Until it does, the city has no garrison.`);
   });
 
-  it('covers ranged units, and is silent for other tiles, a quiet front, and support from more than a step away', () => {
+  it('covers ranged units, and is silent for other tiles, a quiet front, and marches without a current arrival', () => {
     const from = { ...own(), pos: neighbors(city.pos)[3] };
     const unit = from;
     view.units = [unit, enemyNear(neighbors(city.pos)[0])];
@@ -681,9 +681,12 @@ describe('reinforcement note', () => {
     expect(reinforcementNote(view, from, neighbors(city.pos)[1])).toBeNull();
     // Your garrisoned city: a step in from beside it supports it (supported defence).
     view.units = [unit, { ...own(), id: 901, pos: city.pos }, enemyNear(neighbors(city.pos)[0])];
-    expect(reinforcementNote(view, from, city.pos)).toMatch(/^Support .*: your .* stays beside it, shares its damage and fights back\. Support lasts one turn\.$/);
+    expect(reinforcementNote(view, from, city.pos)).toMatch(/^Support .*: your .* stays beside it, shares its damage and fights back\. The order repeats until two turns pass without an attack\.$/);
     const far = { ...from, pos: { q: from.pos.q * 2 - city.pos.q, r: from.pos.r * 2 - city.pos.r } };
     expect(reinforcementNote(view, far, city.pos)).toBeNull();
+    expect(reinforcementNote(view, far, city.pos, 2)).toBeNull();
+    expect(reinforcementNote(view, far, city.pos, 1)).toBe(
+      `Your Spearman can support ${city.name} this turn if it reaches the last step in time for the attack.`);
     view.units = [unit];
     expect(reinforcementNote(view, from, city.pos)).toBeNull();
   });
