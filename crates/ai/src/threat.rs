@@ -1763,7 +1763,8 @@ impl<'a> Planner<'a> {
                 }
                 continue;
             }
-            if !d.options.iter().any(|o| o.item == walls) {
+            // Leave siege construction to the defense plan.
+            if d.walls_blocked || !d.options.iter().any(|o| o.item == walls) {
                 continue;
             }
             if d.producing != Some(walls) && (!defending || self.walls_beat_arrival(c)) {
@@ -2291,7 +2292,7 @@ mod tests {
                 }
             }]
         );
-        // An attack still allows wall construction.
+        // Leave a city under attack to the defense plan.
         let mut blocked = walled.clone();
         blocked
             .cities
@@ -2303,7 +2304,7 @@ mod tests {
         let mut p = planner(&blocked, &model, Faction::India);
         p.plan_threat_defense();
         assert!(
-            p.orders.iter().any(|o| matches!(
+            !p.orders.iter().any(|o| matches!(
                 o,
                 Order::SetProduction {
                     item: ProductionItem::Building {

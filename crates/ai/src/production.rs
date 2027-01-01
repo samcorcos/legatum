@@ -470,11 +470,11 @@ const GARRISON_FLOOR_VALUE: i32 = 2200;
 /// every other city's build, because its fall ends the capitals victory race for us.
 const CAPITAL_PRESSED_VALUE: i32 = 4000;
 
-/// Only upgrades and the wonder are work that
-/// core holds while the city is under attack (`rules::cities::walls_work_blocked`).
+/// Leave fortification during a siege to the defense plan, which checks the garrison.
 fn is_walls_work(item: ProductionItem) -> bool {
     matches!(item, ProductionItem::Building { building }
-        if matches!(building, BuildingKind::UpgradeWalls | BuildingKind::WallsOfConstantinople))
+        if data::building_family(building) == BuildingKind::Walls
+            || matches!(building, BuildingKind::UpgradeWalls | BuildingKind::WallsOfConstantinople))
 }
 
 fn item_is_settler(item: Option<ProductionItem>) -> bool {
@@ -3420,7 +3420,8 @@ impl Planner<'_> {
             return None;
         }
         let d = c.detail.as_ref()?;
-        if item_is_settler(d.producing) {
+        // During a siege the defense plan decides whether to build Walls.
+        if d.walls_blocked || item_is_settler(d.producing) {
             return None;
         }
         let walls = ProductionItem::Building {
@@ -3734,30 +3735,34 @@ impl Planner<'_> {
                     return None;
                 }
             }
-            // Get a shooter first if fighting has started. Walls alone only buy time.
+            // A garrisoned shooter first (it fires every turn without retaliation and the
+            // city shields it), then Walls, which end the rush era. On Normal, Walls already
+            // under way are finished and a shooter two hexes out counts.
             let walls_kept = self.normal_defense();
-            let reach = if walls_kept { 2 } else { 1 };
-            let shooter_here = self
-                .ctx
-                .own_units
-                .iter()
-                .any(|u| u.ranged > 0 && u.pos.distance(c.pos) <= reach);
-            let under_attack = c.detail.as_ref().is_some_and(|d| d.walls_blocked);
+            // Leave siege construction to the defense plan.
+            let walls_blocked = c.detail.as_ref().is_some_and(|d| d.walls_blocked);
             if walls_kept
-                && (!under_attack || shooter_here)
+                && !walls_blocked
                 && let Some(item @ ProductionItem::Building { building }) =
                     c.detail.as_ref().and_then(|d| d.producing)
                 && data::building_family(building) == BuildingKind::Walls
             {
                 return self.early_choice(item, "anticipatory defense: finish Walls under way");
             }
+            let reach = if walls_kept { 2 } else { 1 };
+            let shooter_here = self
+                .ctx
+                .own_units
+                .iter()
+                .any(|u| u.ranged > 0 && u.pos.distance(c.pos) <= reach);
             let walls = ProductionItem::Building {
                 building: BuildingKind::Walls,
             };
             // Gene `swiss_playbook`: the Redoubt first; Gold buys the shooter if an attack
             // actually comes (`buy_emergency_defender`, door defense).
             let first = if shooter_here
-                || (!under_attack && (self.walls_beat_arrival(c) || self.redoubt_garrison()))
+                || (!walls_blocked && self.walls_beat_arrival(c))
+                || self.redoubt_garrison()
             {
                 None
             } else {
@@ -3773,7 +3778,7 @@ impl Planner<'_> {
             if let Some(item) = first.or_else(|| {
                 c.detail
                     .as_ref()
-                    .is_some_and(|d| d.options.iter().any(|o| o.item == walls))
+                    .is_some_and(|d| !d.walls_blocked && d.options.iter().any(|o| o.item == walls))
                     .then_some(walls)
             }) {
                 return self.early_choice(item, "anticipatory defense: shooter or Walls");
@@ -4056,7 +4061,7 @@ impl Planner<'_> {
                 continue;
             }
             if d.walls_blocked && is_walls_work(opt.item) {
-                self.record_option_gate(opt.item, "Walls work waits while under attack");
+                self.record_option_gate(opt.item, "siege construction belongs to the defense plan");
                 continue;
             }
             if let ProductionItem::Unit { unit } = opt.item
@@ -9793,13 +9798,13 @@ mod aztecs_tests {
         assert!(!walls_ordered(&frontier, Some(&stock)));
         // Twenty hexes off it is not a frontier.
         assert!(!walls_ordered(&view(off(25, 5)), Some(&params)));
-        // An attack no longer prevents frontier Walls.
+        // The frontier plan leaves a city under attack to the defense plan.
         let mut blocked = view(off(12, 5));
         let d = blocked.cities[0].detail.as_mut().unwrap();
         d.walls_blocked = true;
         assert!(d.options.iter().any(|o| o.item == walls));
         assert!(d.options.iter().any(|o| o.item != walls));
-        assert!(walls_ordered(&blocked, Some(&params)));
+        assert!(!walls_ordered(&blocked, Some(&params)));
         let mut brain =
             ScriptedBrain::with_params(Faction::Aztecs, 42, ME, AiDifficulty::Normal, &params);
         assert!(brain.orders(&blocked).iter().any(|o| matches!(

@@ -1182,18 +1182,27 @@ impl<'a> Planner<'a> {
             .iter()
             .find(|o| o.item == walls_item && o.turns > 0 && o.resource_blocker.is_none())
         {
-            let arrival = foes
-                .iter()
-                .map(|e| strike_turns(e, city.pos))
-                .min()
-                .unwrap_or(6);
             let committed = d.producing == Some(walls_item);
-            // Walls alone cannot remove attackers. Get a defender first during a rush.
+            // Finish a wall or repair damage behind a garrison. If enemies are
+            // already in striking distance, train a defender before starting from scratch.
             let use_walls = if d.walls_blocked {
-                has_garrison_or_bought && (!city.walls || city.walls_hp < city.walls_max_hp)
+                has_garrison_or_bought && city.walls_hp < city.walls_max_hp
             } else {
+                let arrival = foes
+                    .iter()
+                    .map(|e| strike_turns(e, city.pos))
+                    .min()
+                    .unwrap_or(6);
+                let imminent = foes.iter().any(|e| {
+                    e.pos.distance(city.pos) <= 2
+                        && (self.threat_reaches_this_turn(e, city.pos)
+                            || strike_turns(e, city.pos) <= 1)
+                });
                 !city.walls
-                    && (committed || has_garrison_or_bought || opt.turns <= arrival.max(1) + 1)
+                    && (!imminent || opt.turns == 1)
+                    && (committed
+                        || opt.turns <= arrival.max(1) + 1
+                        || (!risk.falls && has_garrison_or_bought && opt.turns <= 6))
             };
             if use_walls {
                 if !committed {
@@ -2128,6 +2137,8 @@ mod tests {
         );
 
         // Adjacent enemies no longer stop construction.
+        v.cities[0].walls_hp = 50;
+        v.cities[0].walls_max_hp = 100;
         {
             let d = v.cities[0].detail.as_mut().unwrap();
             d.producing = Some(ProductionItem::Building {
@@ -2149,6 +2160,19 @@ mod tests {
         full.defend_city_production();
         assert!(full.orders.iter().any(|o| matches!(
             o, Order::SetProduction { city: CityId(1), item } if crate::production::is_military_unit(*item)
+        )));
+
+        intact.cities[0].walls_hp = 50;
+        let mut damaged = defend_planner(&intact, CityId(1), 0, 6);
+        damaged.defend_city_production();
+        assert!(damaged.orders.iter().any(|o| matches!(
+            o,
+            Order::SetProduction {
+                city: CityId(1),
+                item: ProductionItem::Building {
+                    building: BuildingKind::Walls
+                }
+            }
         )));
 
         // The same city without its garrison should get a defender first.
