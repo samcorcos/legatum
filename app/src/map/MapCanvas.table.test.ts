@@ -27,10 +27,11 @@ import { buildCombatPlan } from './combatFx';
 import { buildMomentPlan, movesEnd } from './momentFx';
 import { drawCityPins } from './pinDraw';
 import { createMapSurface, type MapSurface } from './mapSurface';
+import { MAX_ZOOM } from './gestures';
 import { useMapTouch } from './mapTouch';
 import { playedBoard } from './playedBoard';
 import { draw, perf } from './render';
-import { dragged, NORMAL, setStance, useStance } from './stance';
+import { dragged, LEAN_MAX, LEAN_MIN, NORMAL, setStance, useStance } from './stance';
 import { MapControls, TableControls } from './TableControls';
 import { tableStandIn } from './tableStandIn';
 import { terrainSpritesReady } from './terrainVariant';
@@ -1442,10 +1443,27 @@ it("while pinning, a click on a pin's picture means the pin's tile, whatever hex
       hook().redraw();
     });
     frame();
-    const { x, y, w, h } = hits[0].rect, head = { x: x + w / 2, y: y + (occupied ? h - 2 : 2) };
+    const { x, y, w } = hits[0].rect, head = { x: x + w - 2, y: y + 1 };
     expect(hook().hexAt(head.x, head.y)).not.toEqual(pinned);
     act(() => useGame.setState({ pinMode: true }));
     expect(hook().hexAt(head.x, head.y)).toEqual(pinned);
+  }
+});
+
+it('a pin beside a unit still stands on its own tile, at every zoom and in every stance', () => {
+  const pinned = { q: 11, r: 10 };
+  for (const lean of [LEAN_MIN, NORMAL.lean, LEAN_MAX]) for (const turn of [0, 30, 90]) for (const zoom of [0.6, 1.25, MAX_ZOOM]) {
+    stand({ lean, turn });
+    act(() => {
+      hook().camera.zoom = zoom;
+      hook().redraw();
+    });
+    frame();
+    const p = hook().toScreen(pinned);
+    const [{ rect: { x, y, w, h } }] = drawCityPins(new Proxy({}, { get: (_, k) => k === 'getTransform' ? () => ({ a: 1 }) : () => {}, set: () => true }) as never,
+      [{ hex: pinned, blocked: false }], () => true, () => p, HEX_SIZE * zoom);
+    // Its point, then the far side of its head.
+    for (const at of [{ x, y: y + h }, { x: x + w, y: p.y }]) expect(hook().hexAt(at.x, at.y), `lean ${lean}, turn ${turn}, zoom ${zoom}`).toEqual(pinned);
   }
 });
 

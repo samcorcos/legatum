@@ -1,4 +1,4 @@
-// A city pin: a small map pin whose point stands on the tile's centre, with a city in its head. Red when the tile can no
+// A city pin: a small map pin whose point stands on its own tile, with a city in its head. Red when the tile can no
 // longer take a city. Drawn over the unit tokens, inside the hex the hover repaint clips to.
 import type { Hex } from '../types';
 import { tintedIcon } from '../icons';
@@ -11,16 +11,19 @@ export interface PinHit { hex: Hex; rect: { x: number; y: number; w: number; h: 
 export function drawCityPins(ctx: CanvasRenderingContext2D, pins: readonly CityPin[], occupied: (hex: Hex) => boolean, toScreen: (hex: Hex) => { x: number; y: number }, hexPx: number): PinHit[] {
   const hits: PinHit[] = [];
   for (const { hex, blocked } of pins) {
-    // A unit there would hide it: a smaller pin stands at its foot, on the side no badge uses.
+    // A unit there would hide it: a smaller pin leans out from the unit's feet, on the side no badge uses. All of it stays on
+    // its own tile, or it reads as a mark on the next one (#5287).
     const at = toScreen(hex), aside = occupied(hex);
     const r = Math.max(5, Math.min(15, hexPx * (aside ? 0.25 : 0.34)));
-    const x = at.x + (aside ? hexPx * 0.48 : 0), cy = at.y + (aside ? hexPx * 0.26 : -r * 0.85), tip = cy + r * 1.75;
-    hits.push({ hex, rect: { x: x - r, y: cy - r, w: r * 2, h: tip - cy + r } });
+    const tip = aside ? { x: at.x + hexPx * 0.12, y: at.y + hexPx * 0.18 } : { x: at.x, y: at.y + r * 0.9 };
+    const x = tip.x + (aside ? r * 1.72 : 0), cy = tip.y - r * (aside ? 0.8 : 1.75);
+    const toTip = Math.atan2(tip.y - cy, tip.x - x), left = Math.min(x - r, tip.x);
+    hits.push({ hex, rect: { x: left, y: cy - r, w: x + r - left, h: tip.y - cy + r } });
     ctx.save();
     ctx.beginPath();
     // The head's arc, open at the foot, closed by the two straight sides that meet at the point.
-    ctx.arc(x, cy, r, Math.PI * 0.8, Math.PI * 0.2);
-    ctx.lineTo(x, tip);
+    ctx.arc(x, cy, r, toTip + Math.PI * 0.3, toTip - Math.PI * 0.3);
+    ctx.lineTo(tip.x, tip.y);
     ctx.closePath();
     ctx.lineJoin = 'round';
     ctx.strokeStyle = ATLAS.tone.vellum;
