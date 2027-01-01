@@ -57,6 +57,8 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     const setup = wallsFixture();
     const own = setup.fixture.cities.find((c) => c.id === setup.own)!;
     own.buildings = [];
+    // No Redoubt begun: an unfinished one keeps its health, and its card quotes only what is left to pay.
+    own.wallsLevel = undefined;
     own.producing = null;
     setup.fixture.players[0].faction = 'Switzerland';
     setup.fixture.players[0].techs.push('Masonry');
