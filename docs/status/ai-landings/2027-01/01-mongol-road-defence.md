@@ -9,7 +9,7 @@ Both runs below used six Normal seats drawn at random without replacement from a
 | Road defence and settlement | 1,024 | 65/459 | 75/459 | +2.18 (−1.59 to +5.95) | 44 / 34 | 0.308 | −0.09 |
 | Historical Keshig disabled | 2,048 | 188/995 | 182/995 | −0.60 (−3.64 to +2.44) | 116 / 122 | 0.746 | −1.04 |
 
-The observed win increase in the first row was uncertain. VP share fell, so we did not run a held-out confirmation. The full paired human benchmark passed. Both arms stopped the Proxy in all 16 games. Checkpoints fell from 112/224 to 110/224 (p = 0.50). All four recorded games ran with 64 salts per mode. The pooled conquest and counter rates were unchanged and the race averaged 4.7 cities in both arms.
+The observed win increase in the first row was uncertain. VP share fell, so we did not run a held-out confirmation. The [experiment report](https://github.com/samcorcos/legatum/issues/5026#issuecomment-8277189306) records a pass on the human benchmark. Both versions stopped the Proxy in all 16 games. Checkpoints fell from 112/224 to 110/224 (p = 0.50).
 
 The [historical comparison](https://github.com/samcorcos/legatum/actions/runs/53112538818) used `999beb8c4c273ade7bd68253d7e290b2a1fa3af6` and `f9351754213f5ef32a56289257f481fac2637247` on seeds 2701510001–2701512048. Only the simulator switch for the old Keshig changed. The ordinary Cataphract had a different cost as well as losing the bow. The AI survived in 87.04% of games with the old Keshig and 83.12% without it. The win difference was uncertain. This does not measure the effect of the later unlock in #5005.
 
