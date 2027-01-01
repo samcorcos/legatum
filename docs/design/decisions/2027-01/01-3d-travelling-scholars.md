@@ -2,12 +2,15 @@
 
 2027-01-01, #4757. Sam, 2026-12-31: "we may even want some visual, kind of like we have for caravans, to show that technology is moving from one country to another, maybe capital to capital or something."
 
-**Decision (the lead).** While another empire's knowledge makes your current research cheaper, a scholar with a donkey cart of papyrus rolls travels the trade road from its capital to yours. He is a picture only. He can't be selected, attacked or stopped, and he changes no rule.
+**Decision (the lead).** While another empire's knowledge makes your current research cheaper, a scholar with a donkey cart of papyrus rolls travels a trade road from its capital to yours, as far as you know them. He is a picture only. He can't be selected, attacked or stopped, and he changes no rule.
 
 - One cart for each empire that gives the discount, and never two at once from the same one. Without a discount or an open road nobody comes.
-- The engine names the empires, the road and the percentage, from the same calculation as the price (`economy::tech_teachers`, `economy::diffusion_percent`). The picture can't disagree with the number.
-- He shows only on land in sight. Nobody sees what another empire researches.
-- Where a capital has no part in the open road, he leaves from or goes to the nearest city that has.
+- The engine names the empires and the percentage, from the same calculation as the price (`economy::tech_teachers`, `economy::diffusion_percent`). The picture can't disagree with the number.
+- His road is chosen only from what you know: the cities, roads, land and units you have seen. So it can differ from the road that really gives the discount. Chosen from the true map, the road that lights up would tell where an unseen capital or a hidden army is.
+- He leaves from the capital if you know it and it is on an open road you know. Otherwise he leaves from the nearest city of that empire that is. If you know none, nobody comes, and Research still shows the discount.
+- The land and the armies of an empire you haven't met count as closed to him, because you aren't told whom it is at War with.
+- He shows only on land in sight. Nobody sees what another empire researches, and whoever only watches a game sees no scholars.
+- When more or less of his road comes in sight, he goes on where he is. When his road closes he is gone at once, and the next one takes the new road.
 - A cloth in the sending empire's colour covers the front of the cart, and the pale rolls show at the open back.
 - Pointing at a hex on his road says what he brings: "Knowledge of Writing from the Mongols: 10% cheaper." Where several empires give the discount but not all their roads cross that hex, the line gives the total they make together.
 - He walks a little slower than the horses. They leave the town later instead of queueing behind him.

@@ -3291,7 +3291,9 @@ impl Board {
                 let Some((pack, loaded)) = models.find(own) else {
                     continue;
                 };
-                let model = &loaded.pack.models[c.model];
+                let Some(model) = loaded.pack.models.get(c.model) else {
+                    continue;
+                };
                 let size = caravans::size(c.model);
                 let (rows, part) = (loaded.clips.get(c.model))
                     .map_or(([0; 2], 0), |clip| clip.at(c.rolled / (clip.stride * size)));

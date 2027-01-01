@@ -4091,7 +4091,39 @@ fn build_player_view(
         .map(|tech| {
             let from = teachers_of(tech);
             let percent = economy::diffusion_percent(from.len() as i32, has_education);
-            crate::caravans::scholars(given, me, &from, percent, |i| visible.get(i))
+            let sight = crate::roads::CommercialSight::with_visible(given, me, visible.clone());
+            let cities = (cities.iter())
+                .filter_map(|c| {
+                    let tile = given.map.index(c.pos)?;
+                    let works = if c.owner == me {
+                        (given.cities.get(&c.id)).is_some_and(|c| sight.endpoint(given, c, tile))
+                    } else {
+                        !c.razing
+                    };
+                    works.then_some(crate::caravans::KnownCity {
+                        owner: c.owner,
+                        tile,
+                        is_capital: c.is_capital,
+                    })
+                })
+                .collect();
+            // Nobody is told whom an unmet empire is at War with.
+            let unmet = |p: PlayerId| {
+                let other = given.team_of(p);
+                !p.is_barbarian() && other != team && !knows(given, team, other)
+            };
+            let theirs = (given.map.tiles.iter().enumerate())
+                .filter(|(_, t)| t.owner.is_some_and(unmet))
+                .map(|(i, _)| i);
+            let guarded = (given.units.values())
+                .filter(|u| crate::rules::is_military(u.kind) && unmet(u.owner))
+                .filter_map(|u| given.map.index(u.pos).filter(|&i| visible.get(i)));
+            let known = crate::caravans::Known {
+                cities,
+                unsure: theirs.chain(guarded).collect(),
+            };
+            let sees = |i| visible.get(i);
+            crate::caravans::scholars(given, me, &sight, &known, &from, percent, sees)
         })
         .unwrap_or_default();
     PlayerView {
@@ -4271,6 +4303,18 @@ fn add_city_facts(
     }
 }
 
+/// What `target` sees, for someone who only watches: an eliminated player, or whoever watches AI empires.
+pub fn watched_view(state: &GameState, target: PlayerId) -> PlayerView {
+    watched_view_with(state, target, &public_view(state))
+}
+
+/// Every view for a watcher comes through here. Whoever only watches researches nothing, so no scholar comes.
+fn watched_view_with(state: &GameState, target: PlayerId, public: &PublicView) -> PlayerView {
+    let mut view = player_view_with(state, target, public);
+    view.scholars.clear();
+    view
+}
+
 /// Omniscient view for AI-vs-AI observer mode (anchored on seat 0).
 pub fn observer_view(state: &GameState) -> PlayerView {
     observer_view_for(state, PlayerId(0))
@@ -4282,9 +4326,7 @@ pub fn observer_view(state: &GameState) -> PlayerView {
 /// keeps its own identity instead of looking like seat 0.
 pub fn observer_view_for(state: &GameState, perspective: PlayerId) -> PlayerView {
     let public = public_view(state);
-    let mut view = player_view_with(state, perspective, &public);
-    // Whoever only watches researches nothing.
-    view.scholars.clear();
+    let mut view = watched_view_with(state, perspective, &public);
     if let Some(traffic) = public.traffic.get() {
         view.caravans = traffic.visible(perspective, |_| true);
     }

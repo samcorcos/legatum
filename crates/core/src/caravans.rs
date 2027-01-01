@@ -184,26 +184,43 @@ fn path(seen: &[Option<(usize, u32)>], to: usize) -> Vec<u32> {
     path
 }
 
-/// The way of a scholar from each of the `teachers` (`economy::tech_teachers`), by the roads that give the discount: from capital to
-/// capital, or where a capital has no part in them, from or to the nearest city that has. Only what `sees` covers is told.
+/// A city as the viewer knows it.
+pub(crate) struct KnownCity {
+    pub owner: PlayerId,
+    pub tile: usize,
+    pub is_capital: bool,
+}
+
+/// What the viewer knows of the ways of the scholars.
+pub(crate) struct Known {
+    pub cities: Vec<KnownCity>,
+    /// Land that stays closed to them: whether goods may cross it depends on what the viewer isn't told.
+    pub unsure: BTreeSet<usize>,
+}
+
+/// The way of a scholar from each of the `teachers` (`economy::tech_teachers`), chosen only from what the viewer knows, or the
+/// road that lights up would tell where an unseen capital or blocker is. He goes by the roads in `sight` from a capital to a
+/// capital, or where one is unknown or not on them, from or to the nearest known city that is. Nobody comes where no such
+/// road is known. Only what `sees` covers is told.
 pub(crate) fn scholars(
     state: &GameState,
     viewer: PlayerId,
+    sight: &CommercialSight,
+    known: &Known,
     teachers: &[PlayerId],
     percent: i32,
     sees: impl Fn(usize) -> bool,
 ) -> Vec<Scholar> {
-    let sight = CommercialSight::default();
     let mut out = Vec::new();
     for &from in teachers {
-        let open = sight.components(state, viewer, from);
-        let ends = |p: PlayerId| -> Vec<(bool, usize)> {
-            let place = |c: &crate::state::City| Some((!c.is_capital, state.map.index(c.pos)?));
-            (state.cities_of(p))
-                .filter_map(|c| {
-                    place(c).filter(|&(_, i)| open[i].is_some() && sight.endpoint(state, c, i))
-                })
-                .collect()
+        let mut open = sight.components(state, viewer, from).to_vec();
+        known.unsure.iter().for_each(|&i| open[i] = None);
+        let ends = |p: PlayerId| {
+            (known.cities.iter())
+                .filter(move |c| c.owner == p)
+                .map(|c| (!c.is_capital, c.tile))
+                .filter(|c| open[c.1].is_some())
+                .collect::<Vec<_>>()
         };
         let theirs = ends(from);
         // A capital first, theirs before the viewer's, then the shortest way.

@@ -249,9 +249,10 @@ the lorry through the World War era and the semi after it. `tools/art/caravans/t
 the legs of the Horseman's march, at the stride their speed asks for.
 
 A scholar with a donkey cart comes along the same roads from each empire that makes the seat's current research cheaper (#4757,
-`caravans::scholars`, `PlayerView::scholars`): from capital to capital, only on land in sight. `caravanPacket` sends him in the same rows,
-with his empire's colour in `scholar`, while that empire's goods still go by horse. He goes at 3 units a second to the horses' 3.5, and an
-empire never has two out. His pack is `assets/tabletop/scholars` (`tools/art/caravans/scholar.py`), wanted only while there is one. Four strides of
+`caravans::scholars`, `PlayerView::scholars`): by a road chosen only from what the seat knows, from the capital or else the
+nearest known city on an open road, and shown only on land in sight. `caravanPacket` sends him in the same rows,
+with his empire's colour in `scholar`, while that empire's goods still go by horse (until the Machine Age). He goes at 3 units a second to the horses' 3.5, and an
+empire never has two out. One on his way moves to the new route where that still has the hex he is on, or is gone. His pack is `assets/tabletop/scholars` (`tools/art/caravans/scholar.py`), wanted only while there is one. Four strides of
 the donkey turn the wheels exactly twice, so they don't slip. The cloth on the cart takes the owner's colour as a unit's paint does. The words
 on the tile card come from `app/src/scholars.ts`.
 
