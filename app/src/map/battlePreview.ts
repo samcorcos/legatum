@@ -21,7 +21,7 @@ import { enemyAt, rangedEnemyAt } from '../commands';
 import { shotBlockReason } from '../los';
 import { planTurns, previewPath } from '../path';
 import { atWar, queuedWarTeams, withQueuedWars } from '../diplomacy';
-import { perkMovementBonus } from '../promotion';
+import { turnMaxMoves } from '../movePreview';
 import type { PartnerForecast } from '../forecastModel';
 
 export interface BattlePreview {
@@ -45,15 +45,6 @@ export interface BattlePreview {
  * planned way there) with every step inside the coming turn's full moves (plus road/Coast bonus
  * and any queued movement-perk promotion). `unit.moves_left` in `PlayerView` is what remained
  * after last turn's resolution (`reset_turn` refreshes it at the start of the coming turn). */
-/** The unit's moves this turn: its full moves plus a movement perk queued this turn, which core applies before movement. */
-export function turnMaxMoves(unit: UnitView, orders: readonly Order[]): number {
-  const promote = orders.find(
-    (o): o is Extract<Order, { type: 'PromoteUnit' }> =>
-      o.type === 'PromoteUnit' && o.unit === unit.id && !!unit.promotion_choices?.includes(o.perk),
-  );
-  return unit.max_moves + (promote ? perkMovementBonus(promote.perk) : 0);
-}
-
 export function reachesThisTurn(view: PlayerView, unitId: number, target: Hex, orders: readonly Order[]): boolean {
   const raw = view.units.find((v) => v.id === unitId);
   if (!raw) return false;

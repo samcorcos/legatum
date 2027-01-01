@@ -29,6 +29,7 @@ import { celticSack, occupiedCityName } from './forecastWarnings';
 import { heldProgress, siteOption } from './productionChoices';
 import { perkName } from '../promotion';
 import { possessiveName } from '../plural';
+import { laterAttackText } from '../forecastModel';
 import { reachesThisTurn } from '../map/battlePreview';
 import type { BattleForecast, BuildingKind, CityView, Event, Faction, Hex, Order, OrderError, PlayerView, ProductionItem, TeamId, TechId, TreatyKind, UnitView } from '../types';
 import type { TurnReport } from '../store';
@@ -284,11 +285,11 @@ export function advisorWhy(order: Order, view: PlayerView, city?: CityView, unit
         }
         return `This shot kills 1 population in ${enemyCity.name}. A melee unit ${takes} it by walking in.`;
       }
-      // A melee route that reaches the target only on a later turn moves this turn and fights later (#1551): the forecast
-      // card shows no fight numbers then, so the advisor names no result and points at no combined forecast.
+      // Only a city order carries over. Neither target has a fight to forecast this turn (#1551, #4994).
       const plan = [...(queuedOrders ?? []).filter((o) => !((o.type === 'MoveUnit' || o.type === 'MoveUnitPath') && o.unit === unit.id)), order];
       if (order.type !== 'RangedAttack' && !reachesThisTurn(view, unit.id, at, plan)) {
-        return `Your ${unitName(view, unit)} moves toward ${enemyCity?.name ?? `the enemy ${unitName(view, enemy!)}`} this turn and attacks when it arrives.`;
+        return enemyCity ? `Your ${unitName(view, unit)} moves toward ${enemyCity.name} this turn and attacks when it arrives.`
+          : laterAttackText(unitName(view, unit), { unit: `the enemy ${unitName(view, enemy!)}` });
       }
       let odds: number | undefined;
       try { odds = forecast?.(unit.id, at, order.type === 'RangedAttack' ? 'Ranged' : 'Melee')?.win_chance; } catch { /* No forecast is safer than guessed odds. */ }

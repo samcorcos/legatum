@@ -10,8 +10,9 @@ import { shotBlockReason } from './los';
 import { hasRangedShot, rangedEnemyAt, shootsOnTap } from './rangedTargets';
 import { cityFireIsLethal, lethalCityName, upgradeSaves } from './cityFire';
 import { feel } from './feel';
-import { isWaterTerrain, attacksInMelee, canAutoExplore } from './data';
-import { joinRoute, previewPath, shelterNotice, suresToClear } from './path';
+import { itemName, isWaterTerrain, attacksInMelee, canAutoExplore } from './data';
+import { declarationArrival, routeClears } from './movePreview';
+import { joinRoute, previewPath, shelterNotice } from './path';
 import { isExploring } from './automation';
 import { foundCityUnitBlocker } from './settlement';
 import { answerDecision } from './notice';
@@ -104,9 +105,19 @@ export function declareWarAndAttack(unit: number | null, target: Hex | null, tea
   // G17: the decision is confirmed over the map, with Undo, only when the War declaration itself passes validation (#2805).
   answerDecision(() => {
     const name = withThe(nameIfMet(view, team));
+    const start = `War declared on ${name}; it starts ${now ? 'this' : 'next'} turn`;
+    if (attack?.type === 'MoveUnit') {
+      const mover = view.units.find((u) => u.id === attack.unit);
+      const turns = mover && declarationArrival(view, mover, attack.to, war.action, beforeOrders);
+      if (!turns) return start;
+      if (turns > 1) {
+        const label = itemName({ kind: 'Unit', unit: mover.kind }, view.players.find((p) => p.id === mover.owner)?.faction);
+        return `War declared on ${name}; your ${label} only moves this turn`;
+      }
+    }
     return attack ? `War declared on ${name}; the attack goes in ${now ? 'this' : 'next'} turn`
       : offeredAllies.length ? `War declared on ${name}. Alliance offered to ${offeredAllies.map((a) => headNameIfMet(view, (a.order as { to: TeamId }).to)).join(', ')}.${joinsCoalition ? ' You join the coalition next turn.' : ''}`
-      : `War declared on ${name}; it starts ${now ? 'this' : 'next'} turn`;
+      : start;
   }, (orders) => {
     const offered = fresh(orders).reduce((o, a) => queueDiplomacy(o, a.order, view), queueDiplomacy(orders, war.action.order, view));
     // Joining the coalition also pledges to the coalition pact against that team (rules 97), when it is open to us.
@@ -205,15 +216,6 @@ function lockedRangedRefusal(u: UnitView): boolean {
   st().set({ error: `${why}.` });
   feel.invalid();
   return true;
-}
-
-/** The route planner's "sure to clear its tile" test, from this client's attack forecast (issue 892). */
-export function routeClears(view: PlayerView, pendingWars: readonly TeamId[] = []) {
-  const client = st().client;
-  // `pendingWars`: this turn's surprise wars (`queuedWarTeams`, #2099), so a sure kill on their units clears the way too.
-  return client ? suresToClear(view, (unit, at) => pendingWars.length > 0
-    ? client.forecast(view.me, unit, at, 'Melee', undefined, [...pendingWars])
-    : client.forecast(view.me, unit, at, 'Melee')) : undefined;
 }
 
 export function moveSelected(to: Hex, waypoint = false) {
