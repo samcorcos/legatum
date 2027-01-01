@@ -252,7 +252,7 @@ pub fn great_work_views(state: &GameState, viewer: PlayerId) -> Vec<GreatWorkVie
                     .is_some_and(|d| d.met(p.team, state.player(viewer).team));
             let production_per_turn = city
                 .filter(|_| met)
-                .map_or(0, |c| economy::city_totals(state, c).production);
+                .map_or(0, |c| crate::capital_supply::build_rate(state, c));
             let blocker = city.zip(building).and_then(|(c, b)| {
                 if p.id != viewer {
                     None
@@ -265,7 +265,7 @@ pub fn great_work_views(state: &GameState, viewer: PlayerId) -> Vec<GreatWorkVie
             let turns = city
                 .filter(|_| p.id == viewer && blocker.is_none())
                 .and_then(|c| {
-                    let rate = economy::city_totals(state, c).production;
+                    let rate = crate::capital_supply::build_rate(state, c);
                     if progress >= cost {
                         Some(1)
                     } else if rate > 0 {

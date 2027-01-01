@@ -95,6 +95,25 @@ const sheetCard = (faction: Faction, item: ProductionItem, text: string[]): Shee
   return { item, name: itemName(item, faction), replaces: against ? itemName(against) : null, text: text.join(' ') };
 };
 
+/** What the setup option "New rules for peoples" adds to a people's rows (core `RuleExperiments::peoples_test`, a test). */
+const TEST_PAIRS: Partial<Record<Faction, (pairs: FactionPair[]) => FactionPair[]>> = {
+  // Its first row is its special power, then what that costs, as on every sheet.
+  Byzantium: ([buy, ...rest]) => [buy!, {
+    strength: 'Your capital receives half the Production and half the surplus Food of every other city.',
+    strengthDetail: 'Each turn, every other Byzantine city sends half its Production and half the Food left after its people eat to the capital, rounded down. No road is needed. If roads join a city to the capital, the Food it sends gets the usual road bonus. A city that is occupied, resisting or being razed sends nothing. If you have no capital that can receive it, each city keeps what it makes.',
+    strengthIcon: 'yield-production',
+    price: 'Your other cities keep only half.',
+    priceDetail: 'You can’t turn this off, and Byzantine cities don’t share Food with each other by road.',
+    priceIcon: 'ui-trend-down',
+  }, ...rest],
+};
+
+/** A people's rows under the rules of this game or lobby. */
+export const sheetPairs = (faction: Faction, rules?: { peoples_test?: boolean }): FactionPair[] => {
+  const { pairs } = FACTION_SHEETS[faction];
+  return rules?.peoples_test ? TEST_PAIRS[faction]?.(pairs) ?? pairs : pairs;
+};
+
 /** The cards under a faction's traits: its special unit first, then its special buildings (none for most). */
 export function sheetCards(faction: Faction): SheetCard[] {
   const unit = SPECIAL_UNIT[faction];

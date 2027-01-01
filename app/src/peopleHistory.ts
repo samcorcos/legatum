@@ -1,5 +1,5 @@
-import { FACTION_SHEETS } from './factionSheets';
-import type { Faction } from './types';
+import { sheetPairs } from './factionSheets';
+import type { Faction, RuleSwitches } from './types';
 import type { HistoryReading } from './wonderHistory';
 
 /** History articles for the peoples (#4839), earliest first. They hold history only: how each one plays comes from
@@ -146,7 +146,7 @@ export const PEOPLE_HISTORY: Record<Faction, HistoryReading> = {
 };
 
 /** How a people plays, from its live faction sheet: its first strength, then what it pays. */
-export function peopleInGame(faction: Faction): string {
-  const pairs = FACTION_SHEETS[faction].pairs.filter((pair) => !pair.onCard);
+export function peopleInGame(faction: Faction, rules?: RuleSwitches): string {
+  const pairs = sheetPairs(faction, rules).filter((pair) => !pair.onCard);
   return `Strength: ${pairs.find((pair) => pair.strength)?.strength} Price: ${pairs.map((pair) => pair.price).filter(Boolean).join(' ')}`;
 }

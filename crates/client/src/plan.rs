@@ -1,5 +1,6 @@
 //! Forecast whether razing a city could disclose hidden resources through the list of lost aircraft.
 use crate::stock::{PlannedStock, drop_bought};
+use legatum_core::capital_supply;
 use legatum_core::data;
 use legatum_core::economy::{self, BuyBlock};
 use legatum_core::experiments::FactionRule;
@@ -3121,6 +3122,9 @@ fn raze_forecast_internal(
             } else if tomb_stopped {
                 y.production = 0;
             }
+            if let Some(supply) = &d.capital_supply {
+                y.production -= supply.production();
+            }
             if tomb_toggled {
                 const TOMB_LABEL: &str = "The Royal Tomb: this city works on it";
                 if tomb_stopped {
@@ -3171,7 +3175,35 @@ fn raze_forecast_internal(
     // Mirrors `legatum_core::industry::corridor_transfers` and `process_cities_recorded`:
     // compute active road-corridor Production transfers from the post-Phase-1/2 state, then
     // conserve project output on exporting donors running Gold/Science/Food projects.
-    let (corridor_in, corridor_out): (BTreeMap<CityId, i32>, BTreeMap<CityId, i32>) = if !view
+    // Byzantium's other cities send half of what they make to the capital (`capital_supply`).
+    let supply_capital = {
+        let works = |c: &&&CityView| {
+            let sim = &sim_cities[&c.id];
+            c.detail.as_ref().is_some_and(|d| d.resistance == 0)
+                && !sim.razing
+                && !sim.occupied
+                && c.occupation_lock.is_none()
+        };
+        let mut cities = own_cities.iter().filter(works);
+        cities
+            .find(|c| c.is_capital)
+            .filter(|_| capital_supply::applies(&view.rule_experiments, faction))
+            .map(|capital| {
+                let senders: BTreeSet<CityId> =
+                    own_cities.iter().filter(works).map(|c| c.id).collect();
+                (capital.id, senders)
+            })
+    };
+    let sent: BTreeMap<CityId, i32> = supply_capital
+        .as_ref()
+        .map(|(capital, senders)| {
+            let made = senders.iter();
+            let made = made.filter_map(|id| Some((*id, pre_phase_yields.get(id)?.production)));
+            capital_supply::split(*capital, made)
+        })
+        .unwrap_or_default();
+    let sent_by = |id: &CityId| sent.get(id).copied().unwrap_or(0);
+    let (corridor_in, mut corridor_out): (BTreeMap<CityId, i32>, BTreeMap<CityId, i32>) = if !view
         .rule_experiments
         .industry
         || tomb_stopped
@@ -3201,7 +3233,8 @@ fn raze_forecast_internal(
                     let local_prod = pre_phase_yields
                         .get(&c.id)
                         .map_or(0, |y| y.production)
-                        .max(0);
+                        .max(0)
+                        - sent_by(&c.id).max(0);
                     (local_prod > 0 && view.tile(c.pos).is_some_and(|t| t.road != 0))
                         .then_some((c.id, c.pos, local_prod))
                 })
@@ -3282,7 +3315,8 @@ fn raze_forecast_internal(
                     let local_prod = pre_phase_yields
                         .get(&c.id)
                         .map_or(0, |y| y.production)
-                        .max(0);
+                        .max(0)
+                        - sent_by(&c.id);
                     let needed =
                         cost.saturating_sub(sim.production_stored.saturating_add(local_prod));
                     (needed > 0).then_some((c.id, c.pos, building, needed))
@@ -3346,9 +3380,10 @@ fn raze_forecast_internal(
             }
         }
     };
+    capital_supply::add(&mut corridor_out, &sent);
     if !view.tiles.is_empty() {
         for (&cid, &exported) in &corridor_out {
-            if exported > 0
+            if exported != 0
                 && let Some(sim) = sim_cities.get(&cid)
                 && matches!(
                     sim.producing,
@@ -3435,7 +3470,7 @@ fn raze_forecast_internal(
             }
             return out;
         }
-        if !view.tiles.iter().any(|t| t.road != 0) {
+        if supply_capital.is_none() && !view.tiles.iter().any(|t| t.road != 0) {
             return BTreeMap::new();
         }
         let mil = || {
@@ -3462,10 +3497,15 @@ fn raze_forecast_internal(
             let Some(i) = view.index(c.pos) else {
                 continue;
             };
-            if view.tiles[i].road == 0 || sim.razing || d.resistance > 0 || sim.occupied {
+            if sim.razing || d.resistance > 0 || sim.occupied {
                 continue;
             }
-            own_endpoints.push(i);
+            let supplies = supply_capital.as_ref();
+            if view.tiles[i].road != 0 {
+                own_endpoints.push(i);
+            } else if !supplies.is_some_and(|(_, senders)| senders.contains(&c.id)) {
+                continue;
+            }
             let Some(y) = yields_map.get(&c.id) else {
                 continue;
             };
@@ -3577,6 +3617,7 @@ fn raze_forecast_internal(
         food::viewer_adjustments_from(
             view.turn,
             food::bonus_percent_for_techs(&known_techs),
+            supply_capital.as_ref().map(|(capital, _)| *capital),
             &own_sources,
             &own_components,
             &own_endpoints,
@@ -4086,7 +4127,7 @@ fn raze_forecast_internal(
                 effective_conversion,
                 tomb_stopped,
                 c_inca,
-                0,
+                c_export.min(0),
                 &pre_phase6_edits,
                 max_delta,
             );
@@ -4267,7 +4308,7 @@ fn raze_forecast_internal(
             max_y.production
         };
         let min_prod = min_base_prod.saturating_sub(c_export).max(0);
-        let max_prod = max_base_prod.saturating_add(c_import);
+        let max_prod = (max_base_prod.saturating_add(c_import)).saturating_sub(c_export.min(0));
         let c_reachable = city_reveal_reachable_builds(
             view,
             c_pre,
@@ -4523,12 +4564,13 @@ fn raze_forecast_internal(
         effective_conversion,
         tomb_stopped,
         dest_inca_upkeep,
-        0,
+        dest_export.min(0),
         &pre_phase6_edits,
         dest_max_delta,
     )
     .production
-    .saturating_add(dest_import);
+    .saturating_add(dest_import)
+    .saturating_sub(dest_export.min(0));
 
     let cost_for_dest = |item: ProductionItem, settlers: i32| {
         if item == settler_item {

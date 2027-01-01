@@ -14,7 +14,7 @@ import { UNIT_HISTORY, unitInGame } from '../unitHistory';
 import { STRONG_ARMY_RATIO } from './RivalsTable';
 import { COALITION_LEAD } from '../rivalWin';
 import { treeTechs, ageName, uniquePieceBare, artilleryRule, siegeRule, interceptRule, siegeBonusOf, unitStatsFor, KESHIG_KIND, TANK_MOVES, EARLY_TANK_MOVES, AUTONOMOUS_ARMOUR_MOVES, swissInterestRule, swissTollRule, BUILDING_STATS, COAST_MOVES, UNIT_STATS, UNIT_NAME, itemKey, CLASS_BONUS_PERCENT, MOUNTED_CITY_PENALTY_PERCENT, FIRST_GROWTH, MOUNTED_MOVES, START_GOLD, IMPROVEMENT_INFO, FACTIONS, FACTION_INFO, RULES, techName, buildingStatsFor, CAPTURE_RESISTANCE_TURNS, SETTLER_COST_STEP, WORK_RADIUS, TILE_GOLD_BASE, TILE_GOLD_PER_TILE, tileRingPercent, TECH_DIFFUSION_EDUCATION, TECH_DIFFUSION_MAX, TECH_DIFFUSION_PER_EMPIRE, RECURSIVE_AI_PERCENT, GREAT_WORKS, buildingIconName, HOPLITE_PHALANX_STRENGTH, SPECIAL_UNIT, specialUnitName, specialUnitEdge, specialUnitGuideNote, MAX_WALL_UPGRADES, resourceRevealedBy } from '../data';
-import { FACTION_SHEETS } from '../factionSheets';
+import { FACTION_SHEETS, sheetPairs } from '../factionSheets';
 import { OUTCOME_TURNS } from '../offerStatus';
 import { comparedItems, comparisonSentence, pieceComparison } from '../pieceCompare';
 import type { Resource } from '../types';
@@ -120,12 +120,13 @@ function MissionPeople({ faction }: { faction: Faction }) {
 
 /** Show a real example from the same mission tree the player sees. */
 function PeopleReading({ people }: { people: Faction }) {
+  const rules = useGame((s) => s.views?.[s.seat]?.rule_experiments);
   const tree = useMissionTree(people);
   const fights = tree?.missions.filter(m => m.fights) ?? [];
   // The Swiss campaign in Vaud connects military action with income.
   const example = (people === 'Switzerland' && fights.find(m => m.concession !== undefined)) || fights[0];
   return <HistoryArticle article={peopleReading(people)} icon={<FactionSeal faction={people} size={28} />}>
-    <p><b>In the game.</b> {peopleInGame(people)}</p>
+    <p><b>In the game.</b> {peopleInGame(people, rules)}</p>
     {tree && example && <details data-history-extra>
       <summary>Why fight? {fights.length} of {tree.missions.length} missions require combat</summary>
       <p><b>{example.name}.</b> {example.history}</p>
@@ -531,7 +532,7 @@ export function GuideContent({ section }: { section: GuideSection }) {
             <div className="guide-heir-head"><FactionSeal faction={faction} size={44} /><h3>{info.name}</h3></div>
             <blockquote>“{info.motto}”</blockquote>
             <p>{FACTION_SHEETS[faction].lore} <HistoryLink article={PEOPLE_HISTORY[faction]} /></p>
-            {FACTION_SHEETS[faction].pairs.map((pair, i) => <Fragment key={i}>{pair.strength && <p><b>Strength:</b> <Amounts text={pair.strengthDetail ?? pair.strength} /></p>}{pair.price && <p><b>Price:</b> <Amounts text={pair.priceDetail ?? pair.price} /></p>}</Fragment>)}
+            {sheetPairs(faction, ruleSwitches).map((pair, i) => <Fragment key={i}>{pair.strength && <p><b>Strength:</b> <Amounts text={pair.strengthDetail ?? pair.strength} /></p>}{pair.price && <p><b>Price:</b> <Amounts text={pair.priceDetail ?? pair.price} /></p>}</Fragment>)}
             {/* A sheet whose pair lines already carry the piece's numbers and its comparison (Germany's Foundry) says them once. */}
             {info.unique && <p><Amounts text={FACTION_SHEETS[faction].piecePairs ? uniquePieceBare(faction, industry) : info.unique} /></p>}
             {!FACTION_SHEETS[faction].piecePairs && comparedItems(faction).map((item) => {

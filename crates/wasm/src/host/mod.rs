@@ -816,6 +816,8 @@ impl Host {
             seats: self.game.as_ref().map_or_else(Vec::new, Game::seat_status),
             is_local,
             staging: self.room.as_ref().map(|room| room.state(false)),
+            peoples_test: (self.game.as_ref())
+                .is_some_and(|g| g.session.state.setup.rule_experiments.peoples_test),
         }
     }
 

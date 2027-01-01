@@ -479,7 +479,8 @@ fn yields_in<const FULL: bool, const NEED_WORKED: bool>(
     yields_for_item::<FULL>(state, city, item, base, 0, research)
 }
 
-/// Local city totals with `corridor_export` Production exported along an `industry` road corridor
+/// Local city totals with `corridor_export` Production exported along an `industry` road corridor or
+/// to the capital (`capital_supply`; below zero at the capital, where it arrives)
 /// so a donor city running a Gold/Science/Food project converts only its retained Production.
 pub(crate) fn city_totals_with_wonders_denials_and_export(
     state: &GameState,
@@ -942,7 +943,7 @@ fn apply_yields_item_modifiers<const FULL: bool>(
         && project != IndustryProject::Grow
     {
         let pct = rules.project_percent(faction, project);
-        let retained = (y.y.total.production - corridor_export.max(0)).max(0);
+        let retained = (y.y.total.production - corridor_export).max(0);
         let made = retained * pct / 100;
         // Egypt has no Production: its project converts the build progress its Food makes.
         let from = if faction == Faction::Egypt {
@@ -2079,6 +2080,12 @@ fn base_player_income_inner(
     let mut gold = Breakdown::default();
     let mut science = Breakdown::default();
     let mut denials: Option<Vec<Hex>> = None;
+    // A project earns only on the Production its city has left, or has received (`capital_supply`).
+    let supplied = match city_yields {
+        None => supplied_yields(state, p, wonders),
+        Some(_) => None,
+    };
+    let city_yields = city_yields.or(supplied.as_ref());
     for c in state.cities_of(p) {
         let y = match city_yields {
             Some(map) => map.get(&c.id).copied().unwrap_or_else(|| {
@@ -2309,12 +2316,25 @@ pub(crate) fn settled_gold_transfers(state: &GameState) -> GoldPaid {
         let mut yields = yields_with_exports(state, payer, &wonders, &none);
         if may_export_a_project(state, payer) {
             let corridors = crate::industry::corridors_for_player(state, payer, &yields);
-            let exports = crate::industry::transfers_from_corridors(&corridors).1;
+            let mut exports = crate::industry::transfers_from_corridors(&corridors).1;
+            let sent = crate::capital_supply::production(state, payer, &yields);
+            crate::capital_supply::add(&mut exports, &sent);
             yields = yields_with_exports(state, payer, &wonders, &exports);
         }
         let base = base_player_income_inner(state, payer, Some(&yields), &wonders);
         i64::from(state.player(payer).gold) + i64::from(base.gold.total)
     })
+}
+
+/// What `p`'s cities make when half of it goes to the capital first (`capital_supply`), which changes
+/// what their projects earn. None for every other empire.
+pub(crate) fn supplied_yields(
+    state: &GameState,
+    p: crate::types::PlayerId,
+    wonders: &[(usize, crate::wonders::Wonder)],
+) -> Option<std::collections::BTreeMap<crate::types::CityId, Yields>> {
+    let sent = crate::industry::seen_supply(state, p);
+    (!sent.is_empty()).then(|| yields_with_exports(state, p, wonders, &sent))
 }
 
 fn yields_with_exports(

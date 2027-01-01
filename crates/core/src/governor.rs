@@ -142,7 +142,13 @@ pub(crate) fn choose(
         return project();
     }
 
-    let rate = base.production.max(1);
+    // What is left for its own builds (`capital_supply`).
+    let sent = if crate::capital_supply::sends(state, city) {
+        crate::capital_supply::half(base.production)
+    } else {
+        0
+    };
+    let rate = (base.production - sent).max(1);
     let buildings = BuildingKind::ALL
         .into_iter()
         .map(|building| ProductionItem::Building { building })

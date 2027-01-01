@@ -801,11 +801,15 @@ pub fn projected_raze_lost_aircraft(
             )
         })
         .collect();
-    let (corridor_in, corridor_out) = crate::industry::transfers_from_corridors(
+    let (corridor_in, mut corridor_out) = crate::industry::transfers_from_corridors(
         &crate::industry::corridors_for_player_visible(&sim, player, &pre_phase_yields, &visible),
     );
+    crate::capital_supply::add(
+        &mut corridor_out,
+        &crate::capital_supply::production(&sim, player, &pre_phase_yields),
+    );
     for (&cid, &exported) in &corridor_out {
-        if exported > 0
+        if exported != 0
             && let Some(c) = sim.cities.get(&cid)
             && matches!(
                 c.producing,
@@ -1611,7 +1615,8 @@ fn build_progress(
         .max(0)
 }
 
-/// What each city gets and lends by road (`industry::transfers_from_corridors`).
+/// What each city gets and lends by road (`industry::transfers_from_corridors`). What it sends to
+/// the capital counts as lent, below zero at the capital (`capital_supply::production`).
 pub(crate) type RoadFlows = (BTreeMap<CityId, i32>, BTreeMap<CityId, i32>);
 
 /// What the cities of an empire add to their builds this turn, as it sees things: roads count as its
@@ -1723,7 +1728,7 @@ pub(crate) fn city_snapshot(state: &GameState) -> CitySnapshot {
     // Conserve project output: a donor city exporting Production along a road corridor converts
     // only its retained (non-exported) Production into Gold/Science/Food project output.
     for (&cid, &exported) in &corridor_out {
-        if exported > 0
+        if exported != 0
             && let Some(c) = state.cities.get(&cid)
             && matches!(
                 c.producing,

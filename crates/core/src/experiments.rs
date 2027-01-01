@@ -385,6 +385,10 @@ pub struct RuleExperiments {
     /// Overseas expansion playtest (#4035).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub colonies: bool,
+    /// New rules for peoples, a playtest (#5298, #5296): Byzantium's other cities send half of what
+    /// they make to the capital (`capital_supply`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub peoples_test: bool,
 }
 
 fn is_zero(n: &u8) -> bool {
@@ -551,6 +555,7 @@ impl RuleExperiments {
             "wall-masonry" => self.wall_masonry = true,
             "start-met" => self.start_met = true,
             "industry" => self.industry = true,
+            "peoples-test" => self.peoples_test = true,
             _ => {
                 let (name, value) = flag
                     .split_once('=')

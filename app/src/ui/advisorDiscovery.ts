@@ -369,7 +369,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
     [{ instruction: `${click} Ping, then a tile on the map.`, key: ctx.touch ? undefined : 'P', target: control('ping') },
       { instruction: `${click} a tile on the map.`, target: null }], ctx.pingArmed ? 1 : 0);
   if (!ctx.selection && available('foodSharing')) {
-    const sharing = cities.find((c) => c.detail?.shared_food && safe(c.pos));
+    const sharing = cities.find((c) => c.detail?.shared_food && !c.detail.capital_supply && safe(c.pos));
     if (sharing) return lesson('foodSharing', 'Roads carry Food',
       'Cities linked by road automatically share half their surplus Food. Railways and Refrigeration boost deliveries.',
       [{ instruction: `${click} ${sharing.name} to check its Food.`, target: { kind: 'tile', hex: sharing.pos } }], 0);

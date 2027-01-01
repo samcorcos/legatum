@@ -1,5 +1,6 @@
 //! Automatic sharing of this turn's harvest. Stores never leave a city. The
 //! commercial road graph, local yields and all sales are frozen before growth.
+use crate::capital_supply::{self, FoodHome};
 use crate::data::FOOD_PER_POP;
 use crate::state::GameState;
 use crate::types::{CityId, PlayerId, ProductionItem, TechId, UnitKind, Yields};
@@ -18,11 +19,16 @@ pub struct Flow {
     pub received: i32,
     /// It pools Food with other cities of its empire, even on a turn when none moves.
     pub shares: bool,
+    /// What the capital receives from Byzantium's other cities, its road bonus included, or below
+    /// zero what this city sends there (`capital_supply`).
+    pub home: i32,
+    /// Roads join this city to that capital.
+    pub home_road: bool,
 }
 
 impl Flow {
     pub fn net(self) -> i32 {
-        self.received - self.sent
+        self.received - self.sent + self.home
     }
 }
 
@@ -67,14 +73,22 @@ struct Network {
     available: i32,
     available_pool: i32,
     bought: i32,
+    /// Its cities send their Food to the capital instead of sharing it here (`capital_supply`).
+    home: bool,
 }
 
 impl Network {
+    fn pools(&self) -> bool {
+        self.cities.len() > 1 && !self.home
+    }
+
     fn prepare(&mut self, turn: u32, bonus: i32) {
-        let domestic = self.cities.len() > 1;
+        let domestic = self.pools();
         let mut shared = 0;
         for city in &mut self.cities {
-            self.deficit += (-city.net).max(0);
+            if domestic {
+                self.deficit += (-city.net).max(0);
+            }
             self.available += city.net.max(0);
             if domestic {
                 city.contribution = city.net.max(0) / 2;
@@ -129,13 +143,15 @@ impl Network {
 
     fn distribute(self, turn: u32, out: &mut BTreeMap<CityId, Flow>) {
         let count = self.cities.len();
+        let shares = self.pools();
         let mut flows: Vec<_> = self
             .cities
             .iter()
             .map(|c| Flow {
                 sent: c.contribution + c.retained_sale,
                 received: 0,
-                shares: count > 1,
+                shares,
+                ..Flow::default()
             })
             .collect();
         let mut pool = self.pool + self.bought;
@@ -177,6 +193,7 @@ struct Plan {
     viewer: Option<PlayerId>,
     unfilled: Vec<Transfer>,
     networks: BTreeMap<(PlayerId, usize), Network>,
+    homes: Vec<FoodHome>,
     transfers: Vec<Transfer>,
 }
 
@@ -196,11 +213,13 @@ impl Plan {
             viewer,
             ..Self::default()
         };
-        if !state.map.has_roads() {
-            return plan;
-        }
+        let has_roads = state.map.has_roads();
         for p in &state.players {
             if !p.alive || viewer.is_some_and(|v| v != p.id) || p.tomb_work {
+                continue;
+            }
+            let home = plan.send_home(state, yields, p.id, sight);
+            if !has_roads {
                 continue;
             }
             let mut components = None;
@@ -221,9 +240,11 @@ impl Plan {
                 let labels = components.get_or_insert_with(|| sight.components(state, p.id, p.id));
                 let Some(label) = labels[i] else { continue };
                 let network = plan.networks.entry((p.id, label)).or_default();
+                network.home = home.is_some();
+                let left = home.and_then(|h| plan.homes[h].net.get(&c.id).copied());
                 network.cities.push(Source {
                     id: c.id,
-                    net: y.food - c.population * FOOD_PER_POP,
+                    net: left.unwrap_or(y.food - c.population * FOOD_PER_POP),
                     retained_sale: 0,
                     shared_sale: 0,
                     contribution: 0,
@@ -234,7 +255,7 @@ impl Plan {
         for (&(owner, _), net) in &mut plan.networks {
             net.prepare(state.turn, bonus_percent(state, owner));
         }
-        if let Some(d) = &state.diplomacy {
+        if has_roads && let Some(d) = &state.diplomacy {
             // The viewer's own deals go by what arrives at the start of the turn (`deal_start`).
             let start = crate::deal_start::DealStart::of(state, viewer);
             let mut arriving: BTreeMap<(PlayerId, bool), i32> = BTreeMap::new();
@@ -268,6 +289,44 @@ impl Plan {
             }
         }
         plan
+    }
+
+    /// Split the Food of an empire whose cities feed its capital, before any road or deal moves it.
+    /// Gives the place of the split in `homes`.
+    fn send_home(
+        &mut self,
+        state: &GameState,
+        yields: &Harvest,
+        owner: PlayerId,
+        sight: &roads::CommercialSight,
+    ) -> Option<usize> {
+        let capital = capital_supply::capital(state, owner)?;
+        let components = sight.components(state, owner, owner);
+        let cities: Vec<_> = state
+            .cities_of(owner)
+            .filter(|c| c.id == capital || capital_supply::sends(state, c))
+            .filter_map(|c| {
+                let net = yields.get(&c.id)?.food - c.population * FOOD_PER_POP;
+                let road = state.map.index(c.pos).and_then(|i| components[i]);
+                Some((c.id, road, net))
+            })
+            .collect();
+        let bonus = bonus_percent(state, owner);
+        self.homes
+            .push(capital_supply::food(state.turn, bonus, capital, &cities));
+        Some(self.homes.len() - 1)
+    }
+
+    /// What every city sends and receives, and the legs of the Food deals.
+    fn finish(self, turn: u32) -> (BTreeMap<CityId, Flow>, Vec<Leg>) {
+        let mut out = BTreeMap::new();
+        for network in self.networks.into_values() {
+            network.distribute(turn, &mut out);
+        }
+        for home in self.homes {
+            home.merge(&mut out);
+        }
+        (out, self.legs)
     }
 
     /// One running contract. With a `start` record the viewer's own road counts as open or cut
@@ -474,12 +533,7 @@ pub(crate) fn flows_and_legs(
     yields: &Harvest,
     viewer: Option<PlayerId>,
 ) -> (BTreeMap<CityId, Flow>, Vec<Leg>) {
-    let mut out = BTreeMap::new();
-    let plan = Plan::new(state, yields, viewer);
-    for network in plan.networks.into_values() {
-        network.distribute(state.turn, &mut out);
-    }
-    (out, plan.legs)
+    Plan::new(state, yields, viewer).finish(state.turn)
 }
 
 /// Planning-visibility variant of [`adjustments`] using a caller-supplied start-of-turn
@@ -491,14 +545,11 @@ pub(crate) fn adjustments_visible(
     visible: &crate::bitset::BitSet,
 ) -> BTreeMap<CityId, i32> {
     let sight = roads::CommercialSight::with_visible(state, viewer, visible.clone());
-    let mut out = BTreeMap::new();
-    for network in Plan::with_sight(state, yields, Some(viewer), &sight)
-        .networks
-        .into_values()
-    {
-        network.distribute(state.turn, &mut out);
-    }
-    net_changes(out)
+    net_changes(
+        Plan::with_sight(state, yields, Some(viewer), &sight)
+            .finish(state.turn)
+            .0,
+    )
 }
 
 /// One live Food trade contract involving the viewer, for [`viewer_adjustments_from`].
@@ -516,9 +567,12 @@ pub struct ViewerFoodDeal {
 
 /// Pure single-viewer shared Food harvest and Food-deal adjustment helper sharing [`Network`]
 /// math with [`adjustments`] for client-side forecasts (`crates/client/src/plan.rs`).
+/// `capital`: where the viewer's cities send half their spare Food (`capital_supply`). Then
+/// `own_sources` also holds the cities without a road.
 pub fn viewer_adjustments_from(
     turn: u32,
     bonus: i32,
+    capital: Option<CityId>,
     own_sources: &[(CityId, usize, i32)],
     own_components: &[Option<usize>],
     own_endpoints: &[usize],
@@ -526,12 +580,22 @@ pub fn viewer_adjustments_from(
 ) -> BTreeMap<CityId, i32> {
     let mut networks: BTreeMap<usize, Network> = BTreeMap::new();
     let mut city_tile: BTreeMap<CityId, usize> = BTreeMap::new();
+    let label_at = |tile: usize| own_components.get(tile).copied().flatten();
+    let home = capital.map(|capital| {
+        let cities = own_sources
+            .iter()
+            .map(|&(id, i, net)| (id, label_at(i), net));
+        capital_supply::food(turn, bonus, capital, &cities.collect::<Vec<_>>())
+    });
     for &(id, tile_idx, net) in own_sources {
-        let Some(label) = own_components.get(tile_idx).copied().flatten() else {
+        let Some(label) = label_at(tile_idx) else {
             continue;
         };
+        let net = home.as_ref().map_or(net, |h| h.net[&id]);
         city_tile.insert(id, tile_idx);
-        networks.entry(label).or_default().cities.push(Source {
+        let network = networks.entry(label).or_default();
+        network.home = home.is_some();
+        network.cities.push(Source {
             id,
             net,
             retained_sale: 0,
@@ -613,6 +677,9 @@ pub fn viewer_adjustments_from(
     for network in networks.into_values() {
         network.distribute(turn, &mut out);
     }
+    if let Some(home) = home {
+        home.merge(&mut out);
+    }
     net_changes(out)
 }
 
@@ -635,7 +702,8 @@ fn harvest_with_visible(
     visible_override: Option<&crate::bitset::BitSet>,
 ) -> Harvest {
     let mut yields = Harvest::new();
-    if !state.map.has_roads() || players.is_empty() {
+    let sends = |&p: &PlayerId| capital_supply::capital(state, p).is_some();
+    if players.is_empty() || !state.map.has_roads() && !players.iter().any(sends) {
         return yields;
     }
     let wonders = economy::map_wonders(state);
@@ -648,7 +716,8 @@ fn harvest_with_visible(
             let y = economy::city_totals_with_wonders_and_denials(state, city, &wonders, &denials);
             yields.insert(city.id, y);
         }
-        if !state.setup.rule_experiments.industry {
+        let home = capital_supply::production(state, p, &yields);
+        if !state.setup.rule_experiments.industry && home.is_empty() {
             continue;
         }
         let owned;
@@ -665,12 +734,14 @@ fn harvest_with_visible(
             } else {
                 crate::industry::corridors_for_player(state, p, &yields)
             };
-            owned = crate::industry::transfers_from_corridors(&corridors).1;
+            let mut lent = crate::industry::transfers_from_corridors(&corridors).1;
+            capital_supply::add(&mut lent, &home);
+            owned = lent;
             &owned
         };
         for (&id, &export) in outgoing {
             let city = &state.cities[&id];
-            if export > 0 && city.owner == p {
+            if export != 0 && city.owner == p {
                 let y = economy::city_totals_with_wonders_denials_and_export(
                     state, city, &wonders, &denials, export,
                 );
@@ -776,9 +847,10 @@ impl RoadForecast {
         let tenth = bonus_percent(state, owner) / 10;
         let mut out = (false, 0);
         for net in plan.networks.values() {
-            out.0 |= net.cities.len() > 1 && net.cities.iter().any(|c| Some(c.id) == city);
+            out.0 |= net.pools() && net.cities.iter().any(|c| Some(c.id) == city);
             out.1 += net.cities.iter().map(|c| c.contribution).sum::<i32>() * tenth;
         }
+        out.1 += plan.homes.iter().map(|h| h.joined).sum::<i32>() * tenth;
         out
     }
 
@@ -818,7 +890,7 @@ pub(crate) fn forecast_flows_and_legs(
     viewer: PlayerId,
     exports: Option<&BTreeMap<CityId, i32>>,
 ) -> (BTreeMap<CityId, Flow>, Vec<Leg>) {
-    if !state.map.has_roads() {
+    if !state.map.has_roads() && capital_supply::capital(state, viewer).is_none() {
         return Default::default();
     }
     let yields = harvest(state, &BTreeSet::from([viewer]), Some(viewer), exports);

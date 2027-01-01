@@ -1,0 +1,43 @@
+// @vitest-environment happy-dom
+import { renderToStaticMarkup } from 'react-dom/server';
+import { expect, it } from 'vitest';
+import { supplyText } from './capitalSupply';
+import { sheetPairs } from './factionSheets';
+import { Settings } from './screens/lobby/Settings';
+import { FactionSheetView } from './ui/FactionPicker';
+import type { Lobby } from './lobby';
+import type { CityDetail, CityView } from './types';
+
+const city = (id: number, name: string, capital_supply?: CityDetail['capital_supply']) =>
+  ({ id, name, detail: { capital_supply } }) as CityView;
+
+it('says what a city sends, and what the capital receives from each', () => {
+  const nicaea = city(2, 'Nicaea', { to: { city: 1, food: 3, production: 7, road: true }, road_food: 0 });
+  const capital = city(1, 'Constantinople', {
+    from: [{ city: 2, food: 3, production: 7, road: true }, { city: 3, food: 0, production: 4 }], road_food: 1,
+  });
+  const view = { cities: [capital, nicaea, city(3, 'Trebizond')] };
+  expect(supplyText(view, nicaea)?.line).toBe('Sends 7 Production and 3 Food to Constantinople each turn.');
+  expect(supplyText(view, capital)).toEqual({
+    line: 'Receives 11 Production and 4 Food from 2 cities each turn.',
+    rows: ['Nicaea sends 7 Production and 3 Food.', 'Trebizond sends 4 Production and 0 Food (no road).', 'Roads add 1 Food.'],
+  });
+  expect(supplyText(view, city(4, 'Athens'))).toBeNull();
+});
+
+it('puts the test rules on the faction sheet only when they are on', () => {
+  const sheet = (on: boolean) => renderToStaticMarkup(<FactionSheetView faction="Byzantium" sheetId="s" peoplesTest={on} />);
+  expect(sheet(false)).not.toContain('half the Production');
+  expect(sheet(true)).toContain('half the Production');
+  expect(sheetPairs('Egypt', { peoples_test: true })).toEqual(sheetPairs('Egypt'));
+});
+
+it('offers the rules in the setup, off unless chosen, and tells a guest when they are on', () => {
+  const lobby = { mode: 'host', slots: [], mapSize: 'Standard', seed: '42', difficulty: 'Hard' } as unknown as Lobby;
+  const html = (l: Lobby, host = true) => renderToStaticMarkup(<Settings lobby={l} onChange={host ? () => {} : undefined} />);
+  expect(html(lobby)).toContain('New rules for peoples');
+  expect(html(lobby)).not.toContain('New rules for peoples on');
+  expect(html({ ...lobby, peoplesTest: true })).toContain('New rules for peoples on');
+  expect(html(lobby, false)).not.toContain('New rules for peoples');
+  expect(html({ ...lobby, peoplesTest: true }, false)).toContain('New rules for peoples');
+});
