@@ -384,11 +384,7 @@ function citySuggestion(ctx: AdvisorContext, city: CityView, order?: Extract<Ord
     current: placing ? 2 : selected(ctx, 'city', city.id) ? 1 : 0,
     steps };
 }
-function researchSuggestion(ctx: AdvisorContext, order?: Extract<Order, { type: 'SetResearch' | 'SetResearchQueue' }>): Suggestion {
-  const planned = order?.type === 'SetResearch' ? [order.tech] : order?.techs ?? [];
-  const available = new Set(ctx.view.research.available.map((option) => option.tech));
-  const techs = planned.filter((tech) => available.has(tech)).slice(0, 3);
-  const queue = effectiveResearchQueue(validOrders(ctx), ctx.view.research);
+function researchSuggestion(ctx: AdvisorContext, techs: TechId[], queue: TechId[]): Suggestion {
   const matched = techs.findIndex((tech, i) => queue[i] !== tech);
   const done = matched < 0 ? techs.length : matched;
   const industry = isIndustryMode(ctx.view);
@@ -401,7 +397,7 @@ function researchSuggestion(ctx: AdvisorContext, order?: Extract<Order, { type: 
   ];
   // The one its step points at, once those before it are queued.
   const firstTech = techs[matched] ?? techs[0];
-  return { id: 'research', title, why: order && firstTech ? researchWhy({ type: 'SetResearch', tech: firstTech }, ctx.view) : RESEARCH_FALLBACK,
+  return { id: 'research', title, why: firstTech ? researchWhy({ type: 'SetResearch', tech: firstTech }, ctx.view) : RESEARCH_FALLBACK,
     about: firstTech ? { tech: firstTech } : undefined, current: ctx.techOpen ? 1 + done : 0, steps };
 }
 function unitSuggestion(ctx: AdvisorContext, unit: UnitView, order?: Order): Suggestion | null {
@@ -542,7 +538,10 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
   if (era && !seen.includes(era.id) && !ctx.techOpen && !ctx.selection && !urgentDecision) return era;
   const choice = plan?.find((o): o is Extract<Order, { type: 'SetResearch' | 'SetResearchQueue' }> => o.type === 'SetResearch' || o.type === 'SetResearchQueue');
   const queue = effectiveResearchQueue(orders, v.research);
-  const nextTech = v.research.available.find((option) => !queue.includes(option.tech))?.tech;
+  const planned = choice?.type === 'SetResearch' ? [choice.tech] : choice?.techs ?? [];
+  const recommended = planned.filter((tech) => v.research.available.some((option) => option.tech === tech)).slice(0, 3);
+  const nextPick = queue.every((tech, i) => recommended[i] === tech) ? recommended[queue.length] : undefined;
+  const nextTech = nextPick ?? v.research.available.find((option) => !queue.includes(option.tech))?.tech;
   if (!seen.includes('researchQueue') && !skipped.includes('researchQueue') &&
       nextTech &&
       ((ctx.techOpen && queue.length === 1) || (ctx.researchQueueDrained && !researchChosen(orders, v.research)))) {
@@ -555,14 +554,13 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
           : `${ctx.touch ? 'Tap' : 'Click'} ${nextLabel} to research it next.`, target: control('queueTech', nextTech) }] };
   }
   const pendingQueue = pendingResearchQueue(orders);
-  if (pendingQueue?.length && choice?.type === 'SetResearchQueue' && !skipped.includes('research')) {
-    const recommended = choice.techs.filter((tech) => v.research.available.some((option) => option.tech === tech)).slice(0, 3);
-    if (pendingQueue.length < recommended.length && pendingQueue.every((tech, i) => recommended[i] === tech)) return researchSuggestion(ctx, choice);
+  if (pendingQueue?.length && nextPick && !skipped.includes('research')) {
+    return researchSuggestion(ctx, recommended, queue);
   }
   // Research is chosen but its panel is still open: closing it is the next step, since the rest of the turn is behind it.
   // Only after a choice made this turn, so opening Research later to browse isn't nagged; "Not now" dismisses it.
   // A goal answers an empty queue too, so choosing one (or clearing the queue under one) also leaves only the closing.
-  const firstChosen = pendingResearchQueue(orders)?.[0];
+  const firstChosen = pendingQueue?.[0];
   const heading = !queue.length && orders.some((o) => o.type === 'SetResearchGoal' || o.type === 'SetResearchQueue') ? researchGoal(orders, v.research) : null;
   if (ctx.techOpen && (firstChosen || heading) && !skipped.includes('closeResearch') && !learned(practice, 'closeResearch')) {
     const industry = isIndustryMode(v);
@@ -678,7 +676,7 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
     }
     if (d.kind === 'research') {
       if (skipped.includes('research') || researchChosen(orders, v.research)) continue;
-      return withTouchPanHint(researchSuggestion(ctx, choice));
+      return withTouchPanHint(researchSuggestion(ctx, recommended, queue));
     }
     if (d.kind === 'promotion') {
       if (skipped.includes(`promotion:${d.id}`)) continue;

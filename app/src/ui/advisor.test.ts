@@ -1004,6 +1004,49 @@ describe('one decision at a time', () => {
 });
 
 describe('research queue advice', () => {
+  it('keeps the first queue lesson and its ring on the recommended path (#5018)', async () => {
+    const { view, ctx } = await opening();
+    const [a, b, c] = view.research.available.map((option) => option.tech);
+    const techs = [b, c, a];
+    const plan: Order[] = [{ type: 'SetResearchQueue', techs }];
+    for (const touch of [false, true]) {
+      const queued: TechId[] = [];
+      const hint = () => advisorSuggestion({
+        ...ctx(queued.length ? [{ type: 'SetResearchQueue', techs: queued }] : [], null, plan), techOpen: true, touch,
+      }, ['welcome'], []);
+      for (const tech of techs) {
+        const card = hint()!;
+        const step = card.steps[card.current];
+        expect(card.id).toBe(queued.length === 1 ? 'researchQueue' : 'research');
+        expect(step.target).toEqual({ kind: 'control', name: queued.length ? 'queueTech' : 'tech', value: tech });
+        expect(step.instruction).toBe(`${touch ? 'Tap' : 'Click'} ${queued.length ? '+ on ' : ''}${TECH_NAME[tech]}${queued.length ? ' to queue it next' : ''}.`);
+        queued.push(tech);
+      }
+      expect(hint()?.id).toBe('closeResearch');
+    }
+  });
+
+  it('resumes the plan after research finishes and skips unavailable picks', async () => {
+    const { view, ctx } = await opening();
+    const [, b, c] = view.research.available.map((option) => option.tech);
+    const plan: Order[] = [{ type: 'SetResearchQueue', techs: [b, 'AutonomousSystems', c] }];
+    const drained = advisorSuggestion({ ...ctx([], null, plan), researchQueueDrained: true }, ['welcome'], []);
+    expect(drained?.steps[1]).toMatchObject({ instruction: `Click ${TECH_NAME[b]} to research it next.`, target: { value: b } });
+    const first = ctx([{ type: 'SetResearch', tech: b }], null, plan);
+    const lesson = advisorSuggestion({ ...first, techOpen: true }, ['welcome'], []);
+    expect(lesson?.steps[1]).toMatchObject({ instruction: `Click + on ${TECH_NAME[c]} to queue it next.`, target: { value: c } });
+  });
+
+  it('keeps the general queue lesson for a different choice, a finished plan or no plan', async () => {
+    const { view, ctx } = await opening();
+    const [a, b, c] = view.research.available.map((option) => option.tech);
+    for (const plan of [[c, b], [b], []]) {
+      const first = ctx([{ type: 'SetResearch', tech: b }], null, plan.length ? [{ type: 'SetResearchQueue', techs: plan }] : null);
+      const lesson = advisorSuggestion({ ...first, techOpen: true }, ['welcome'], []);
+      expect(lesson?.steps[1]).toMatchObject({ instruction: `Click + on ${TECH_NAME[a]} to queue it next.`, target: { value: a } });
+    }
+  });
+
   it('recommends the first three available technologies and advances after each is queued', async () => {
     const { view, ctx } = await opening();
     const techs = view.research.available.slice(0, 3).map((option) => option.tech);
