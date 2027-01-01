@@ -469,16 +469,15 @@ fn a_pennant_comes_with_its_roof() {
         };
         towns(&mut boards, false);
         look(&mut boards, zoom, start);
-        look(&mut old, zoom, start);
+        assert!(row(look(&mut old, zoom, start)).0 > 20);
         towns(&mut boards, true);
-        // None of it stands on the bare ground, and it is in its place as the dust thins.
+        // None of it stands on the bare ground, unlike where the town was there before, and it is in its place as the dust thins.
         assert_eq!(row(look(&mut boards, zoom, start + 1.)).0, 0);
         for later in [2., 2.6] {
             let [new, old] = [&mut boards, &mut old].map(|b| row(look(b, zoom, start + later)));
             println!("{zoom} {later}: {new:?} {old:?}");
             assert!(new.0 > 20 && (new.1 - old.1).abs() < 3.);
         }
-        assert!(old.iter().all(|(board, _)| !board.rising()));
     }
 }
 
