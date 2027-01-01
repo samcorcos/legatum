@@ -279,8 +279,8 @@ export function giftLeft(node: MissionNode): number {
 export const pursuingGift = (view: PlayerView, orders: readonly Order[]): boolean =>
   !view.finished && !!view.missions?.length && ownNodes(view, orders).some((node) => giftLeft(node) > 0);
 
-export function missionSummary(view: PlayerView, orders: readonly Order[] = []): MissionSummary {
-  const nodes = ownNodes(view, orders), waits = (n: MissionNode) => Number(wonderToChoose(view, n, orders) === 'now');
+export function missionSummary(view: PlayerView, orders: readonly Order[] = [], live = orders): MissionSummary {
+  const nodes = ownNodes(view, orders), waits = (n: MissionNode) => Number(wonderToChoose(view, n, orders, live) === 'now');
   return {
     active: nodes.filter((n) => n.state === 'active').sort((a, b) => waits(b) - waits(a) || b.percent - a.percent || a.chapter - b.chapter || a.route - b.route),
     ready: nodes.filter((n) => (n.state === 'available' || n.state === 'lost') && !n.order && cityChoices(view, n, orders).some((c) => !c.blocker)),

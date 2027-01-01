@@ -11,6 +11,7 @@ import type { Faction, Order, OrderError, PlayerView, ProductionItem } from '../
 import { CityPanel } from '../ui/CityPanel';
 import { missionTree } from './catalog';
 import { MissionsPage } from './MissionsPage';
+import { SidebarMissions } from './SidebarMissions';
 import { openMissions } from './state';
 
 const musket: ProductionItem = { kind: 'Unit', unit: 'Musketman' }, bank: ProductionItem = { kind: 'Building', building: 'Bank' };
@@ -144,11 +145,12 @@ it.each([
   expect(view.missions!.find((m) => m.player === 0 && m.status === 'active')!.next).toBeDefined();
   expect(errors).toEqual([{ index: 0, message: expect.stringContaining('Needs 10 Niter') }]);
   show(client, view, [], [], host.id);
+  render(<SidebarMissions view={view} />);
   expect(work()).toBe(forecast);
   expect(screen.getByTestId('mission-show').textContent).toBe('Show city');
   act(() => useGame.setState({ orders: [orders], errors: [errors] }));
   expect(work()).toBe(forecast);
-  for (const id of ['mission-card', 'mission-todo', 'mission-tree']) {
+  for (const id of ['mission-card', 'mission-todo', 'mission-tree', 'sidebar-missions']) {
     expect(screen.getByTestId(id).textContent).not.toContain('Start the wonder');
   }
   fireEvent.click(screen.getByTestId('mission-show'));
