@@ -76,12 +76,12 @@ pub fn plan(lots: &[Lot], here: &Site, tier: usize) -> Plan {
     town.places.push(small);
     // Keep alternative church greens clear from the first terrace onward.
     // The rear site clears paired units. A neighbour can close it from behind.
-    let rear = chapel([-2.7, -26.4], 0.77, 0.60);
+    let rear = chapel([-5., -26.], 1.4, 0.60);
     let mut greens = vec![small];
     let churches: Vec<_> =
         std::iter::once(rear)
             .chain(corners.into_iter().flat_map(|turn| {
-                [21., 19., 23.].map(|r| chapel(turned([0., -r], turn), turn, 0.60))
+                [19., 21., 23.].map(|r| chapel(turned([0., -r], turn), turn, 0.60))
             }))
             .filter(|p| {
                 if town.across(p) != 0
