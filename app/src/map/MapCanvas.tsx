@@ -291,7 +291,8 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     change();
     if (!whole || !v) return;
     c.zoom = empireFar();
-    Object.assign(c, empireHome(v, c.table!.board));
+    // Under the player's hand the map stays where they hold it.
+    if (!gesture.current.contacts.length) Object.assign(c, empireHome(v, c.table!.board));
     c.table = tableAt(c.zoom, c.table!.board);
   };
   /** When the pointer last moved over the map. */
@@ -1008,7 +1009,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     // The docked Settle legend floats above the minimap, outside the dock's bounds.
     // The seat bar is measured by its two groups: its own box is a tall column down the right, open map and all.
     // A pinned breakdown (the supply chip's Show on map) stays open over the map: what it shows lands beside it.
-    return [...game.querySelectorAll(`.moment-lane, .report, ${coverRails(!!cam.current.table)}, .topbar, .d-chrome, .left-dock > *, .minimap, .minimap .lens-legend, .map-lenses`), ...document.querySelectorAll('.tip-bubble.tip-pinned, .command-bar.beside')]
+    return [...game.querySelectorAll(`.moment-lane, .report, ${coverRails(!!cam.current.table)}, .topbar, .d-chrome, .left-dock > *, .minimap, .minimap .lens-legend, .map-lenses, .empire-panel:not([aria-hidden="true"])`), ...document.querySelectorAll('.tip-bubble.tip-pinned, .command-bar.beside')]
       .map((el) => el.getBoundingClientRect()).filter((b) => b.width && b.height)
       .map((b) => ({ left: b.left - r.left - 10, right: b.right - r.left + 10, top: b.top - r.top - 10, bottom: b.bottom - r.top + 10 }))
       // The advisor only must not stand on the tile: he takes none of the open ground a panel keeps round it. In a conversation, what he shows keeps clear of all of him.

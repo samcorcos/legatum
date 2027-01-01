@@ -26,6 +26,9 @@ interface SeatRow {
   canRemove: boolean;
 }
 
+/** You host, and a player who left can be let go: the seat list opens by itself. Remove is rare and waits behind Turn details (UI review, 2026-11-22). */
+export const lostSeatToOpen = (net: NetState | null): boolean => !!net?.status.is_local && net.seats.some((st) => st.seat !== net.mySeat && !st.connected && st.reserved !== false);
+
 export function seatRows(net: Pick<NetState, 'seats' | 'mySeat' | 'conn' | 'status' | 'credentialRejected'>, view: PlayerView | null, myReady: boolean, myOrders: number): SeatRow[] {
   return net.seats.map((st) => {
     const p = view?.players.find((x) => x.id === st.player);

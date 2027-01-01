@@ -14,6 +14,7 @@
 - **A unit with an order of its own is left alone.** A bulk upgrade never replaces a move or a Fortify the player chose.
 - **Your army beside the others, in one line.** It uses the Army points of the Rivals table: you and the strongest enemy. The tip says how many empires are at War with you, and a click lists them all. Empires you have not met are only counted.
 - **A unit opens on the close map**, where it gets its orders. That is the way Return already goes.
+- **Someone who only watches** sees one empire's units with no red count, no marks and no order buttons. With the whole map open (God view) there is no Army button, because the units there are nobody's.
 
 What the Army window does, and where it is here:
 

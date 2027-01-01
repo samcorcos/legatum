@@ -8,7 +8,7 @@ import { feel } from '../feel';
 import { counted } from '../plural';
 import { shortKind } from '../stockpile';
 import { thousands } from '../score';
-import { isGodView, isReadOnlyObserver, useGame } from '../store';
+import { isReadOnlyObserver, useGame } from '../store';
 import type { Cost, Order, OrderError, PlayerView } from '../types';
 import { Amounts } from '../ui/Amounts';
 import { Icon } from '../ui/bits';
@@ -18,7 +18,7 @@ import { Tip } from '../ui/Tip';
 import { useCoarsePointer } from '../ui/useCoarsePointer';
 import { buildVpModel } from '../vpModel';
 import { Needs } from './EmpireNeeds';
-import { useEmpirePanel, wideFits } from './empirePanelShown';
+import { useEmpirePanel, useWideFits } from './empirePanelShown';
 import { useDecisions } from './useDecisions';
 
 const NO_ORDERS: Order[] = [], NO_ERRORS: OrderError[] = [];
@@ -37,7 +37,7 @@ const once = (act: () => void) => (e: MouseEvent) => { e.stopPropagation(); if (
 export function EmpireArmy({ view }: { view: PlayerView }) {
   const orders = useGame((s) => s.orders[s.seat]) ?? NO_ORDERS, errors = useGame((s) => s.errors[s.seat]) ?? NO_ERRORS;
   const watching = useGame(isReadOnlyObserver), locked = useGame((s) => !!s.busy || !!s.ready[s.seat]) || watching || !!view.finished;
-  const cityOpen = useGame((s) => s.selection?.kind === 'city'), fits = wideFits(cityOpen), wide = useEmpirePanel((s) => s.wide) && fits;
+  const cityOpen = useGame((s) => s.selection?.kind === 'city'), fits = useWideFits(cityOpen), wide = useEmpirePanel((s) => s.wide) && fits;
   const decisions = useDecisions(view), [sort, setSort] = useState<ArmySort>(DEFAULT_ARMY_SORT), [open, setOpen] = useState<string | null>(null);
   const types = useMemo(() => armyTypes(view, orders, errors, watching ? [] : decisions), [view, orders, errors, watching, decisions]);
   const chips = useMemo(() => stockpileChips(view, orders, errors), [view, orders, errors]);
@@ -49,7 +49,7 @@ export function EmpireArmy({ view }: { view: PlayerView }) {
     {!watching && <Needs view={view} only={(d) => armyDecisions([d]).length > 0} />}
     <Rivals view={view} />
     <p className="ec-count"><span>{counted(total, 'unit')}{order}</span>{fits && <button type="button" className="link" onClick={() => useEmpirePanel.setState({ wide: !wide })}>{wide ? 'Fewer columns' : 'All columns'}</button>}</p>
-    <table className={`ec-table ea-table${wide ? ' all' : ''}`} aria-label={watching ? 'Units' : 'Your units'} onKeyDown={noRepeat}>
+    <table className={`ec-table ea-table${wide ? ' all' : ''}${watching ? ' watching' : ''}`} aria-label={watching ? 'Units' : 'Your units'} onKeyDown={noRepeat}>
       <thead><tr>{columns.map((c) => <th key={c.key} scope="col" className={`ea-${c.key}`} aria-sort={sort.key === c.key ? (sort.dir === 1 ? 'ascending' : 'descending') : 'none'}>
         <Tip content={touch ? null : c.hint}><button type="button" onClick={() => setSort(nextArmySort(sort, c.key))}>{c.label}{sort.key === c.key && <Icon name={sort.dir === 1 ? 'ui-chevron-up' : 'ui-chevron-down'} size={9} />}</button></Tip>
       </th>)}</tr></thead>
@@ -77,7 +77,7 @@ function TypeRows({ t, view, chips, noGold, locked, watching, touch, wide, span,
         <Icon name={unitIconName(t.kind, faction)} size={16} /><span>{t.name}</span><Icon name={open ? 'ui-chevron-up' : 'ui-chevron-down'} size={9} /></button></th>
       <td>{t.units.length}</td>
       {!watching && <td className="ea-waiting">{t.waiting > 0 && <b>{t.waiting}</b>}</td>}
-      <td>{wide ? <Health hp={t.worst} best={Math.max(...t.units.map((u) => u.hp))} danger={t.danger} touch={touch} /> : <Hurt n={t.units.filter((u) => u.hp < HURT_BELOW).length} danger={t.danger} touch={touch} />}</td>
+      <td>{wide ? <Health hp={t.worst} best={Math.max(...t.units.map((u) => u.hp))} danger={t.danger && !watching} touch={touch} /> : <Hurt n={t.units.filter((u) => u.hp < HURT_BELOW).length} danger={t.danger && !watching} touch={touch} />}</td>
       {wide && <><td className="ea-class">{t.class}</td><td className="ea-era">{eraName(t.era)}</td></>}
     </tr>
     {t.queued && <tr className="ea-up done"><td colSpan={span}><div>
@@ -147,16 +147,15 @@ function UnitRow({ u, type, locked, noGold, wide, watching, touch, then, onUndo 
       {!locked && (ordered ? <button type="button" className="link" onClick={once(onUndo)}>{failed ? 'Cancel' : 'Undo'}</button>
         : open.map((o) => <Tip key={o.name} placement="left" className="ea-tip" content={touch ? null : `Upgrade to ${o.name}: ${price(o)}. ${USES_TURN}`}><button type="button" className="link" onClick={once(() => upgrade(o))}>{u.offers.length > 1 ? o.name : 'Upgrade'}</button></Tip>))}</div></th>
     <td colSpan={watching ? 1 : 2} className="ea-status">{u.waits || failed ? <b>{status}</b> : status}</td>
-    <td><Health hp={u.hp} danger={u.danger} touch={touch} /></td>
+    <td><Health hp={u.hp} danger={u.danger && !watching} touch={touch} /></td>
     {wide && <td colSpan={2} className="ea-why">{why}</td>}
   </tr>;
 }
 
 /** One line: your army beside the strongest enemy's, or the strongest of all in peace. The rest are in the list a click opens. */
 function Rivals({ view }: { view: PlayerView }) {
-  const watching = useGame(isReadOnlyObserver), god = useGame(isGodView), act = useCoarsePointer() ? 'Tap' : 'Click';
+  const watching = useGame(isReadOnlyObserver), act = useCoarsePointer() ? 'Tap' : 'Click';
   const c = useMemo(() => compareArmies(view, buildVpModel(view, { neutral: watching })), [view, watching]);
-  if (god) return null;
   const first = c.rivals[0], wars = c.rivals.filter((r) => r.war).length;
   const line = (r: (typeof c.rivals)[number]) => <>{r.name} <b className={r.strong && !watching ? 'neg' : undefined}>{thousands(r.army)}</b>{r.war && <> <RelationBadge kind="War" quiet size={12} /></>}</>;
   return <div className="ea-rivals"><Tip rich placement="left" summary={wars > 0 && !watching ? `${counted(wars, 'empire')} at War with you. ${act} to see all.` : `Army points. ${act} to compare empires.`} content={<div className="ea-armies">

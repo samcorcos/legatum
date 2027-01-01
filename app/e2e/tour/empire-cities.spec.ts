@@ -2,7 +2,7 @@
 // `EmpireCities.test.tsx` runs everywhere; this needs a graphics card.
 import { test, expect } from '../fixtures';
 import { changeView, MAP_ARGS, needsTheMap, openEmpire, share, zoom } from './empireMap';
-import { shot, SIZES } from './helpers';
+import { shot, SIZES, type GameWindow } from './helpers';
 
 needsTheMap();
 test.use({ channel: 'chromium', launchOptions: { args: MAP_ARGS } });
@@ -70,5 +70,50 @@ for (const size of SIZES) test.describe(`the Empire view's Cities ${size.name}`,
     await shot(page, size, 'empire-cities-all-columns');
     await page.getByRole('button', { name: 'Fewer columns' }).click();
     await expect.poll(() => zoom(page)).toBeCloseTo(before, 5);
+  });
+
+  test('an opened city stands between the two panels, and the map buttons go back with the close map', async ({ page }) => {
+    await openEmpire(page, 'p892-race-panel-t203', 203);
+    const buttons = async () => (await page.locator('.empire-switch').boundingBox())!.x, place = await buttons();
+    await page.keyboard.press('c');
+    const rows = page.getByTestId('empire-city');
+    for (const i of [1, 2, 5]) {
+      await rows.nth(i).click();
+      await expect(page.locator('.city-panel')).toBeVisible();
+      await page.waitForTimeout(1000);
+      const at = await page.evaluate(() => {
+        const w = window as unknown as GameWindow & { legatumMap: { toScreen(hex: unknown): { x: number } } }, s = w.legatum.getState(), sel = s.selection as { id: number };
+        return { x: w.legatumMap.toScreen(s.views![s.seat]!.cities.find((c) => c.id === sel.id)!.pos).x, left: document.querySelector('.city-panel')!.getBoundingClientRect().right, right: document.querySelector('.empire-panel')!.getBoundingClientRect().left };
+      });
+      expect(at.x, JSON.stringify(at)).toBeGreaterThan(at.left);
+      expect(at.x, JSON.stringify(at)).toBeLessThan(at.right);
+    }
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'All columns' }).click();
+    await expect.poll(buttons).toBe(place - 208);
+    await page.getByRole('button', { name: 'Tactical', exact: true }).click();
+    await expect.poll(() => share(page), { timeout: 20_000 }).toBe(0);
+    await expect.poll(buttons).toBe(place);
+    await shot(page, size, 'empire-cities-back-on-the-close-map');
+  });
+
+  test('someone who only watches: one Turn report, and the bar covers no button', async ({ page }) => {
+    await openEmpire(page, 'p892-race-panel-t203', 203);
+    const clear = async (name: string) => {
+      const bar = page.locator('.observer-bar'), report = page.getByRole('button', { name: /^Turn report/ });
+      await expect(bar).toBeVisible();
+      await expect(report).toHaveCount(1);
+      await shot(page, size, name);
+      for (const b of [report, ...await page.locator('.empire-switch button').all()])
+        expect(await b.evaluate((e) => { const r = e.getBoundingClientRect(); return [[r.left + 3, r.top + 3], [r.right - 3, r.bottom - 3]].every(([x, y]) => e.contains(document.elementFromPoint(x!, y!))); })).toBe(true);
+    };
+    const set = (watch: 'ai' | 'out') => page.evaluate((watch) => {
+      const game = (window as unknown as { legatum: { getState(): { observer: object; spectator: object }; setState(s: object): void } }).legatum, s = game.getState();
+      game.setState({ observer: { ...s.observer, active: watch === 'ai' }, spectator: { ...s.spectator, unlocked: watch === 'out' } });
+    }, watch);
+    await set('ai');
+    await clear('empire-watching');
+    await set('out');
+    await clear('empire-eliminated');
   });
 });

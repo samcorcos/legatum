@@ -111,6 +111,8 @@ export function tombStatus(p: Pick<PlayerPublic, 'tomb_work' | 'tomb_turns'>): T
 
 /** The persistent state, short enough for the top bar and a race chip: "Royal Tomb · 6 of 15 turns". */
 export const tombShort = (st: TombStatus): string => `Royal Tomb · ${st.turns} of ${st.target} turns`;
+/** The same above a list of your cities, with what it costs them. `grows`: a city still grows from the Food it has stored. */
+export const tombCities = (work: { turns: number; target: number }, grows: boolean): string => `${tombShort({ working: true, ...work, left: work.target - work.turns })}: no city builds${grows ? '' : ' or grows'}`;
 /** The race chip's count: "6/15". */
 export const tombChip = (st: TombStatus): string => `${st.turns}/${st.target}`;
 

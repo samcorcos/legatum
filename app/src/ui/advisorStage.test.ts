@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
-import { expect, it } from 'vitest';
-import { bubbleSpots, stageLayout } from './advisorStage';
+import { expect, it, vi } from 'vitest';
+import { bubbleSpots, readScreen, stageLayout } from './advisorStage';
 
 const laptop = { width: 1000, height: 600, dock: new DOMRect(704, 434, 280, 166), foot: 600, above: [new DOMRect(672, 132, 312, 74)], open: 0, map: 299 };
 const desktop = { width: 1440, height: 900, dock: new DOMRect(1144, 720, 280, 180), foot: 900, above: [new DOMRect(1112, 146, 312, 74)], open: 0, map: 299 };
@@ -48,4 +48,29 @@ it('offers a bubble only to his left and never over This Turn', () => {
     expect(at.right).toBeLessThan(man.left);
     expect(at.bottom > laptop.dock.top - 8 && at.right > laptop.dock.left).toBe(false);
   }
+});
+it('stays off the Empire view’s side panel, and above the two map buttons beside it', () => {
+  const put = (className: string, at: DOMRect) => { const el = document.createElement('div'); el.className = className; el.getBoundingClientRect = () => at; game.append(el); return el; };
+  const game = document.body.appendChild(Object.assign(document.createElement('div'), { className: 'game' }));
+  for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
+    vi.stubGlobal('innerWidth', width); vi.stubGlobal('innerHeight', height);
+    game.replaceChildren();
+    put('hud-bottom-right', new DOMRect(width - 264, height - 116, 248, 104));
+    put('empire-switch', new DOMRect(width - 554, height - 54, 186, 38));
+    const panel = put('empire-panel', new DOMRect(width - 352, 0, 352, height));
+    for (const stage of ['rest', 'speak', 'talk', 'audience'] as const) {
+      const { figure, panel: words } = stageLayout(stage, readScreen()!);
+      expect(figure!.left + figure!.width).toBeLessThanOrEqual(width - 352);
+      if (stage !== 'audience') expect(figure!.top + figure!.height).toBeLessThanOrEqual(height - 54);
+      expect(words.left).toBeGreaterThanOrEqual(0);
+      expect(words.left + words.width).toBeLessThanOrEqual(width - 554);
+    }
+    // Put away, it takes no room.
+    panel.setAttribute('aria-hidden', 'true');
+    expect(stageLayout('rest', readScreen()!).figure).not.toBeNull();
+    // On the close map his words stay off the two buttons.
+    for (const stage of ['talk', 'audience'] as const) expect(stageLayout(stage, readScreen()!).panel.bottom).toBeLessThanOrEqual(height - 54);
+  }
+  game.remove();
+  vi.unstubAllGlobals();
 });

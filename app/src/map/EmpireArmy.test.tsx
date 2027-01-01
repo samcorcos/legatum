@@ -129,6 +129,25 @@ it('gives no orders while watching', () => {
   useEmpirePanel.setState({ section: 'Army' });
   act(() => root.render(<EmpirePanel view={{ ...view }} />));
   expect(host.querySelector('.ep-nav .ep-count')).toBeNull();
+  // God view is nobody's: a section left open there gives way to the Overview.
+  act(() => useGame.setState((s) => ({ observer: { ...s.observer, perspective: 'god' } })));
+  expect([...host.querySelectorAll('.ep-nav button')].map((b) => b.textContent)).toEqual(['Overview']);
+  expect(host.querySelector('.ea-table')).toBeNull();
+});
+
+it('marks no unit for someone who only watches', () => {
+  const unit = add('Musketman', 1)[0]!, rival = view.players.find((p) => p.team !== view.team)!;
+  unit.hp = 20;
+  view.units.push({ ...structuredClone(like), id: 9999, owner: rival.id, kind: 'Musketman', hp: 100, pos: { q: like.pos.q + 1, r: like.pos.r } });
+  for (const r of view.diplomacy.relations) r.state = 'War';
+  const mark = () => host.querySelector('.ea-table [aria-label^="Badly hurt"], .ea-table [title^="Badly hurt"]');
+  draw();
+  press(types()[0]!.querySelector('button')!);
+  expect(mark()).not.toBeNull();
+  useGame.setState((s) => ({ observer: { ...s.observer, active: true, perspective: 0 } }));
+  draw();
+  expect(mark()).toBeNull();
+  expect(host.querySelector('.ea-table .needs')).toBeNull();
 });
 
 it('takes a unit’s row to the close map', () => {

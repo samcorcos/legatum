@@ -77,7 +77,7 @@ import { TILE_RELEASE_RULE } from './cityTerritoryText';
 import { useCoarsePointer } from './useCoarsePointer';
 import { ammoniaPlant, cityCorridors, cityHasWorkingFactory, cityHasWorkingForge, corridorCityName, factoryNote, industryBuildingRecipe, isIndustryMode } from '../industry';
 import { CityRunner, FocusPicker } from './ProvinceControls';
-import { inCities, showCities } from '../map/empirePanelShown';
+import { nextInCities, showCities } from '../map/empirePanelShown';
 import { isOccupied, occupiedLine, settleButton } from '../limitedWars';
 import { FORGE, foodEaten, governedNote, governorNext, mayJoinProvince, movesThisTurn, onlyGovernor, OWN_PICK_NOTE, playerQueue, provinceOf, runsItself } from '../provinces';
 
@@ -669,12 +669,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
     if (pending.some((decision) => decision.kind === 'city' && decision.id === city.id)) return;
     closeTips();
     document.querySelector<HTMLElement>('[data-game-map]')?.focus({ preventScroll: true });
-    // Going down the Empire view's list of cities, the next one that needs a build opens, and nothing else takes the player away.
-    if (inCities()) {
-      const next = pending.find((decision) => decision.kind === 'city');
-      if (next) s.openDecision(next); else s.select(null);
-      return;
-    }
+    if (nextInCities(pending)) return;
     s.nextDecision();
     if (!pending.length) s.select(null);
   };

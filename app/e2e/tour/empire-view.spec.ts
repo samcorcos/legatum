@@ -18,9 +18,11 @@ test.use({ channel: 'chromium', launchOptions: { args: mergeChromiumArgs(['--ena
 type MapWindow = GameWindow & { legatumMap: { camera: { zoom: number; table?: { empire?: number } } } };
 const share = (page: Page) => page.evaluate(() => (window as unknown as MapWindow).legatumMap.camera.table?.empire ?? 0);
 
-async function open(page: Page, save: string, turn: number) {
+type OpenOptions = Parameters<typeof openSaveFile>[2];
+
+async function open(page: Page, save: string, turn: number, opts: OpenOptions = {}) {
   await page.addInitScript(() => localStorage.setItem('legatum.map-view.v1', '3d'));
-  await openSaveFile(page, `${save}.current.legatum.gz`, { waitTurn: turn, timeout: 90_000, url: '/?client=wasm&empirezoom=1' });
+  await openSaveFile(page, `${save}.current.legatum.gz`, { waitTurn: turn, timeout: 90_000, url: '/?client=wasm&empirezoom=1', ...opts });
   test.skip(!await page.evaluate(async () => !!await (navigator as unknown as { gpu?: { requestAdapter(): Promise<unknown> } }).gpu?.requestAdapter()), 'no graphics card');
   await clearOverlays(page);
   await expect(page.locator('canvas.map-canvas')).toHaveAttribute('data-map-mode', '3d', { timeout: 60_000 });
@@ -57,20 +59,66 @@ for (const size of SIZES) test.describe(`the Empire view ${size.name}`, () => {
     await expect(page.locator('.turn-details')).toHaveCount(0);
     await fits(page);
     await shot(page, size, 'early');
-    // Return takes a unit's decision to the close map, and leaves a city's here.
-    for (let i = 0; i < 4; i++) {
-      await page.keyboard.press('Enter');
-      const kind = await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().selection?.kind);
-      if (!kind) break;
-      if (kind === 'city') { expect(await share(page)).toBe(1); continue; }
-      await expect.poll(() => share(page), { timeout: 20_000 }).toBe(0);
-      await shot(page, size, 'return-to-a-unit');
-      // The next decision never brings the far map back by itself.
-      await page.keyboard.press('Enter');
-      await page.waitForTimeout(1500);
-      expect(await share(page)).toBe(0);
-      break;
-    }
+    const now = () => page.evaluate(() => {
+      const s = (window as unknown as GameWindow).legatum.getState();
+      return s.diplomacyTakeover ? 'offer' : s.selection?.kind ?? null;
+    });
+    // An offer is answered here, over the far map.
+    await page.keyboard.press('Enter');
+    await expect.poll(now).toBe('offer');
+    await expect(page.getByTestId('answer-decline')).toBeVisible();
+    expect(await share(page)).toBe(1);
+    await page.getByTestId('answer-decline').click();
+    await expect.poll(now).toBe(null);
+    expect(await share(page)).toBe(1);
+    // A city's decision is made here too: one that builds nothing, with every unit already answered.
+    await change(page, (v) => {
+      for (const u of v.units) if (u.owner === v.me) { u.standing_order = 'Sleep'; u.needs_orders = false; u.promotion_choices = null; }
+      const city = v.cities.find((c) => c.owner === v.me && c.detail)!;
+      city.detail!.producing = null; city.detail!.production_queue = [];
+    });
+    await page.keyboard.press('Enter');
+    await expect.poll(now).toBe('city');
+    await expect(page.locator('.city-panel')).toBeVisible();
+    await page.waitForTimeout(1500);
+    expect(await share(page)).toBe(1);
+    await shot(page, size, 'return-to-a-city');
+    await page.keyboard.press('Escape');
+    // A unit's is made on the close map.
+    await change(page, (v) => {
+      for (const c of v.cities) if (c.owner === v.me && c.detail) c.detail.producing ??= c.detail.options.find((o) => !o.resource_blocker)!.item;
+      for (const u of v.units) if (u.owner === v.me) u.standing_order = null;
+    });
+    await page.keyboard.press('Enter');
+    await expect.poll(now).toBe('unit');
+    await expect.poll(() => share(page), { timeout: 20_000 }).toBe(0);
+    await shot(page, size, 'return-to-a-unit');
+    // The next decision never brings the far map back by itself.
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(1500);
+    expect(await share(page)).toBe(0);
+  });
+
+  test('the advisor stands beside the panel and points at what he talks about in it', async ({ page }) => {
+    await open(page, 'p892-alliance-loop-t20', 20, { hints: true, seenHints: ['welcome', 'report'] });
+    const box = (s: string) => page.locator(s).first().boundingBox().then((b) => b!);
+    const onPanel = async (s: string) => { const at = await box(s); return at.x + at.width > (await box('.empire-panel')).x + 1; };
+    await expect(page.getByTestId('advisor')).toHaveAttribute('data-advisor-id', 'howToWin');
+    // The unit the turn opens with leaves him no room: then it is a card, between the unit's and the panel.
+    await expect(page.locator('.unit-panel')).toBeVisible();
+    await expect(page.locator('.advisor-ring')).toBeVisible();
+    await page.waitForTimeout(1500);
+    await shot(page, size, 'advisor-and-a-unit');
+    expect(await onPanel('[data-testid="advisor"]')).toBe(false);
+    expect(await page.getByTestId('advisor').evaluate((c) => c.scrollHeight - c.clientHeight)).toBe(0);
+    await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select(null));
+    await expect(page.getByTestId('advisor-figure')).toBeVisible();
+    await page.waitForTimeout(1500);
+    await shot(page, size, 'advisor');
+    expect([await onPanel('[data-testid="advisor-figure"]'), await onPanel('[data-testid="advisor"]')]).toEqual([false, false]);
+    // The missions, where the window is tall enough to show them before one needs you, and the race otherwise.
+    const ring = await box('.advisor-ring'), about = await box(await page.locator('.ep-body .ms-side').isVisible() ? '.ep-body .ms-side' : '.ep-race .leader-ribbon');
+    expect(Math.abs(ring.y + ring.height / 2 - about.y - about.height / 2)).toBeLessThan(12);
   });
 
   test('a late turn with a city under attack', async ({ page }) => {

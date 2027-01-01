@@ -1,4 +1,5 @@
 import { needRows } from '../empireOverview';
+import { lastCitiesOccupied } from '../limitedWars';
 import { useGame } from '../store';
 import type { PendingDecision } from '../turnFlow';
 import type { PlayerView } from '../types';
@@ -10,8 +11,8 @@ import { useDecisions } from './useDecisions';
 export function Needs({ view, only }: { view: PlayerView; only?: (d: PendingDecision) => boolean }) {
   const all = useDecisions(view), list = only ? all.filter(only) : all, selection = useGame((s) => s.selection);
   const held = useGame((s) => !!s.busy || !!s.ready[s.seat]);
-  // A city under attack has its own card above, with the way there.
-  const rows = needRows(view, list.filter((d) => d.kind !== 'siege'), selection), alarms = useCityAlarms().length > 0;
+  // A city under attack, or your last one occupied, has its own card above, with the way there.
+  const rows = needRows(view, list.filter((d) => d.kind !== 'siege'), selection), alarms = useCityAlarms().length > 0 || lastCitiesOccupied(view).length > 0;
   if (view.finished || (!rows.length && (only || list.length))) return null;
   return <section className="ep-needs" aria-label="Needs you this turn">
     <h3>{rows.length ? 'Needs you this turn' : <><Icon name="ui-check" size={15} className="ui-mark" /> {alarms ? 'Nothing else needs you this turn' : 'Nothing needs you this turn'}</>}</h3>
