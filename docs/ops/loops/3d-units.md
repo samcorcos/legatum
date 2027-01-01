@@ -1,6 +1,6 @@
 # Loop 5 — 3D art, map quality and readability
 
-**Spare capacity only** (maintainer, 2027-01-01): 3D is polish and gives way to other work. Units need [a new method](../../design/decisions/2027-01/01-3d-units-need-a-new-method.md) before any more of them are made.
+**Spare capacity only** (maintainer, 2027-01-01): 3D is polish and gives way to other work. Lead: units need [a new method](../../design/decisions/2027-01/01-3d-units-need-a-new-method.md) before any more of them are made.
 
 Focused hill-climbing loop for the look of the whole 3D map: units, cities, land, water and light, and how easily the board reads at normal play zoom. Run on request or when new units, terrain, or map visuals land. [#3745](https://github.com/samcorcos/legatum/issues/3745) is the original 3D units campaign; use the current tracking issue for a later run.
 
