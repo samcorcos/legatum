@@ -1,4 +1,5 @@
-import { useEmpire } from '../map/empire';
+import { empireLockText, empireOpenIn, empireSwitchOn } from '../empireUnlock';
+import { goTo, useEmpire } from '../map/empire';
 import { openSection } from '../map/empirePanelShown';
 import { isNoGoldPlayer, itemName } from '../data';
 import { dealsOn } from '../deals';
@@ -162,9 +163,14 @@ export function destinations(s: State, menu: (page: MenuPage) => void, sidebar: 
     row('Settings', 'Menu', 'options audio music effects volume graphics preferences', () => menu('settings')),
     row('Menu', 'Settings and files', 'game file', () => menu('menu')),
     row('Map', 'Return to map', 'world', () => s.select(null)));
-  if (!s.observer.active) rows.push(useWholeMap.getState().on
-    ? row('Go back on the map', 'Map', 'whole map return close', toggleWholeMap)
-    : row('Whole map', 'Map', 'see all explored overview world fit', toggleWholeMap));
+  // Once the Empire view is open it is the whole map, so each place has one row. A whole map shown before that still has its way back.
+  const { ready, empire } = useEmpire.getState(), flat = empireSwitchOn() && ready, open = flat && empireOpenIn(s), { on } = useWholeMap.getState();
+  if (!s.observer.active && on && !(open && empire)) rows.push(row('Go back on the map', 'Map', 'whole map return close', toggleWholeMap));
+  else if (!s.observer.active && !open) rows.push(row('Whole map', 'Map', 'see all explored overview world fit', toggleWholeMap));
+  if (open) rows.push(empire ? row('Tactical view', 'Map', 'close map zoom in units whole map go back return', () => goTo(false))
+    : row('Empire view', 'Map', 'zoom out flat map strategy whole map see all explored overview world fit', () => goTo(true)));
+  // Locked, it is still found, and says when it opens.
+  else if (flat) rows.push({ ...row('Empire view', 'Map', 'zoom out flat map strategy', () => {}), stays: true, text: [empireLockText(view)] });
   if (accountsEnabled()) rows.push(row('Account', 'Menu', 'sign in', () => menu('account')));
   if (s.client?.kind === 'wasm' && view.turn > 1) rows.push(row('Earlier turns', 'Menu', 'autosaves undo turn go back rewind retry replay', () => menu('earlier')));
   if (!s.ready[s.seat] && pendingDecisions(view, orders, errors, s).length)

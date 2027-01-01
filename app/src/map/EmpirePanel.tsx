@@ -118,3 +118,6 @@ function Materials({ view, orders, errors }: Turn) {
     </table>
   </section>;
 }
+
+/** What the player manages there, for the advisor's introduction: the sections after the Overview. */
+export const managed = (): string[] => SECTIONS.slice(1).map((s) => s.name.toLowerCase());

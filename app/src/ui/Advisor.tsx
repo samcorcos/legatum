@@ -20,7 +20,8 @@ import { loadWasmModule, loadedWasmModule } from '../wasmClient';
 import { AdvisorFace, AdvisorFigure, AdvisorTail } from './AdvisorFigure';
 import { useEmpirePanel } from '../map/empirePanelShown';
 import { bubbleSpots, cardCovers, readScreen, stageLayout } from './advisorStage';
-import { bigMoment } from './ask/moments';
+import { bigMoment, momentShown } from './ask/moments';
+import { useEmpireIntro } from './empireIntro';
 import { Kbd } from './index';
 import { useGuide } from './guideState';
 import { useOverlays } from '../map/overlays';
@@ -632,14 +633,16 @@ export function Advisor() {
     void loadWasmModule().then(() => { if (active) refreshPlan((n) => n + 1); }).catch(() => { /* Basic guidance remains available. */ });
     return () => { active = false; };
   }, [view, enabled]);
-  const takenOver = blockingOverlay || guideOpen || holding || !!celebration || lossesShown || fightsPlaying || pickingMission || !enabled || !view || view.finished;
+  // The Empire view is introduced with his tips off too: he is here for that, and no longer.
+  const talking = useAsk((s) => s.talking), intro = useEmpireIntro(view, touch), on = enabled || !!intro || talking === 'audience';
+  const takenOver = blockingOverlay || guideOpen || holding || !!celebration || lossesShown || fightsPlaying || pickingMission || !on || !view || view.finished;
   const hidden = paused || takenOver || !view;
   const canAsk = useCanAsk();
   const turnLabel = document.querySelector<HTMLElement>('.seatbar .cta-label')?.textContent?.trim()
     ?? document.querySelector<HTMLElement>('[data-advisor-target="turn-next"]')?.getAttribute('aria-label')?.replace(/^Next decision: /, '') ?? undefined;
   // Nothing to plan while the card is hidden (a takeover, the Guide, a paused game) or before observeGame resets a switched game's history.
   const hostQuote = useAdvisorQuotes(view);
-  const advice = view && !hidden && !awaitingGameSync ? advisorSuggestion({ view, orders: orders[seat] ?? [], errors: errors[seat], selection,
+  const advice = view && enabled && !hidden && !awaitingGameSync ? advisorSuggestion({ view, orders: orders[seat] ?? [], errors: errors[seat], selection,
     humans: humans.length, remote: client?.kind === 'remote', paused: gamePaused, canPing: useGame.getState().canPing(), pingArmed, openChip, canSuggestDeal: canQuoteDeal(client), dealPrice: (team, kind) => dealPrice(client, view, orders[seat] ?? [], team, kind, hostQuote), discoveryTurn, yieldsVisible: overlays.yields, tableView: empirePanel ? undefined : tableView, empirePanel, touch, touchQueue, techOpen, mode, turnLabel, placingTile, placingBuild, local: useGame.getState(),
     researchQueueDrained: report?.events[seat]?.some((event) => event.type === 'ResearchQueueAdvanced' && event.player === view.me && event.next === null),
     events: report?.turn === view.turn - 1 ? report.events[seat] : [],
@@ -657,10 +660,10 @@ export function Advisor() {
   const activeStep = suggestion?.steps[suggestion.current];
   const stepTargetKey = activeStep?.target?.kind === 'control' ? `${activeStep.target.name}:${activeStep.target.value ?? ''}` : activeStep?.target?.kind === 'tile' ? `${activeStep.target.hex.q},${activeStep.target.hex.r}` : '';
   useEffect(() => { setLiveAnchorKind(null); }, [stepTargetKey]);
-  const talking = useAsk((s) => s.talking);
   // While he talks his card is off the screen, so nothing counts as shown.
   // Nor while he is about to step forward for a big moment.
-  const big = view && !hidden && !awaitingGameSync && !techOpen && !place && !talking ? bigMoment(view, tips, report?.turn === view.turn - 1 ? report.events[seat] ?? [] : []) : null;
+  const big = view && !hidden && !awaitingGameSync && !techOpen && !place && !talking
+    ? enabled && bigMoment(view, tips, report?.turn === view.turn - 1 ? report.events[seat] ?? [] : []) || (momentShown(tips, view.turn) ? null : intro) : null;
   const [waited, setWaited] = useState<string | null>(null);
   const bigId = big && `${view!.turn}:${big.id}`, forward = bigId !== null && bigId !== waited;
   useEffect(() => {
@@ -668,7 +671,7 @@ export function Advisor() {
     // Once the turn has settled: whatever it opens with comes first. Where he has no room, the everyday card goes on.
     const step = window.setTimeout(() => {
       const screen = readScreen();
-      if (screen && stageLayout('audience', screen).panel.width >= 520) openAsk('advice', big); else setWaited(bigId);
+      if (screen && stageLayout('audience', screen).panel.width >= (big === intro ? 400 : 520)) openAsk('advice', big); else setWaited(bigId);
     }, 700), give = window.setTimeout(() => setWaited(bigId), 1000);
     return () => { window.clearTimeout(step); window.clearTimeout(give); };
   }, [bigId, forward]);
@@ -1042,7 +1045,7 @@ export function Advisor() {
   if (!settling) stood.current = { beside: carded ? beside : undefined, over };
   const now = stood.current;
   const more = !!suggestion && askable(suggestion) && saysMore(suggestion);
-  const figure = !takenOver && !modal && !(now.over && !talking && !settling) && <AdvisorFigure key="figure" stage={talking ?? (now.beside === 'large' ? 'speak' : 'rest')} speaking={!!now.beside || settling} said={hidden ? undefined : suggestion?.id} about={!hidden && more} />;
+  const figure = !takenOver && (enabled || talking) && !modal && !(now.over && !talking && !settling) && <AdvisorFigure key="figure" stage={talking ?? (now.beside === 'large' ? 'speak' : 'rest')} speaking={!!now.beside || settling} said={hidden ? undefined : suggestion?.id} about={!hidden && more} />;
   if (hidden || !suggestion || !carded) return figure || null;
   const step = suggestion.steps[suggestion.current];
   const opensCity = step?.target?.kind === 'control' && step.target.name === 'openCity';
