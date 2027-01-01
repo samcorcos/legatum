@@ -1,12 +1,11 @@
 // The side panel of the Empire view (issue 4798). Its section buttons show only what works; Overview is the first.
 // This Turn is part of it here, and the turn button keeps its place below (`ui/SeatBar.tsx`).
-import { useMemo, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { isNoGoldPlayer } from '../data';
 import { goldNextTurn, goldParts, materialRow, needRows, offersWaiting } from '../empireOverview';
 import { goldLedger } from '../market';
 import { thousands } from '../score';
 import { isGodView, isReadOnlyObserver, useGame } from '../store';
-import { pendingDecisions } from '../turnFlow';
 import type { Order, OrderError, PlayerView } from '../types';
 import { BreakdownTable, Icon, signed } from '../ui/bits';
 import { FORECAST_ASSUMPTIONS } from '../ui/forecastWarnings';
@@ -21,18 +20,19 @@ import { useCityAlarms } from '../ui/useCityAlarms';
 import { VpTrack } from '../ui/VpTrack';
 import { SidebarMissions } from '../missions/SidebarMissions';
 import { WearyAlerts } from '../ui/WearyAlerts';
+import { openSection, useEmpirePanel, type SectionName } from './empirePanelShown';
+import { useDecisions } from './useDecisions';
 
-const SECTIONS = [{ name: 'Overview', Body: Overview }] as const;
+const SECTIONS: { name: SectionName; Body: (props: { view: PlayerView }) => ReactNode }[] = [{ name: 'Overview', Body: Overview }];
 const NO_ORDERS: Order[] = [], NO_ERRORS: OrderError[] = [];
 
 export function EmpirePanel({ view }: { view: PlayerView }) {
-  const [open, setOpen] = useState(0);
-  const body = useRef<HTMLDivElement>(null);
-  const { Body } = SECTIONS[open]!;
+  const section = useEmpirePanel((s) => s.section), body = useRef<HTMLDivElement>(null);
+  const { name: open, Body } = SECTIONS.find((x) => x.name === section) ?? SECTIONS[0]!;
+  useLayoutEffect(() => { body.current?.scrollTo?.(0, 0); }, [open]);
   return <>
     <nav className="ep-nav" aria-label="Sections">
-      {SECTIONS.map(({ name }, i) => <button key={name} type="button" aria-current={i === open ? 'page' : undefined}
-        onClick={() => { setOpen(i); body.current?.scrollTo(0, 0); }}>{name}</button>)}
+      {SECTIONS.map(({ name }) => <button key={name} type="button" aria-current={name === open ? 'page' : undefined} onClick={() => openSection(name)}>{name}</button>)}
       <LastTurnButton />
     </nav>
     <div ref={body} className="ep-body"><Body view={view} /></div>
@@ -51,7 +51,7 @@ function Overview({ view }: { view: PlayerView }) {
       <WearyAlerts />
       <TradeAlerts view={view} />
       <PaymentAlerts view={view} />
-      <Needs view={view} orders={orders} errors={errors} />
+      <Needs view={view} />
       <SidebarMissions view={view} />
     </>}
     {!god && view.cities.some((c) => c.owner === view.me) && <>
@@ -65,13 +65,9 @@ function Overview({ view }: { view: PlayerView }) {
 interface Turn { view: PlayerView; orders: Order[]; errors: OrderError[] }
 
 /** What Return and the turn button go through, with a row for each. */
-function Needs({ view, orders, errors }: Turn) {
-  const humans = useGame((s) => s.humans), all = useGame((s) => s.orders), allErrors = useGame((s) => s.errors), seat = useGame((s) => s.seat);
-  const siegeSeen = useGame((s) => s.siegeSeen), forgeAsked = useGame((s) => s.forgeAsked), airHeld = useGame((s) => s.airHeld);
-  const report = useGame((s) => s.report), selection = useGame((s) => s.selection);
+function Needs({ view }: { view: PlayerView }) {
+  const list = useDecisions(view), selection = useGame((s) => s.selection);
   const held = useGame((s) => !!s.busy || !!s.ready[s.seat]);
-  const list = useMemo(() => pendingDecisions(view, orders, errors, { humans, orders: all, errors: allErrors, siegeSeen, forgeAsked, airHeld, seat, report, selection }),
-    [view, orders, errors, humans, all, allErrors, siegeSeen, forgeAsked, airHeld, seat, report, selection]);
   // A city under attack has its own card above, with the way there.
   const rows = needRows(view, list.filter((d) => d.kind !== 'siege'), selection), alarms = useCityAlarms().length > 0;
   if (view.finished || (!rows.length && list.length)) return null;

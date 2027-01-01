@@ -25,7 +25,7 @@ afterEach(() => {
   act(() => root.unmount());
   host.remove();
   useEmpire.setState({ empire: false });
-  useEmpirePanel.setState({ shown: false });
+  useEmpirePanel.setState({ shown: false, section: 'Overview' });
   vi.unstubAllGlobals();
 });
 
