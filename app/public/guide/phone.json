@@ -4210,7 +4210,7 @@
     },
     {
      "k": "p",
-     "t": "Not now moves the advisor to its next decision. You can turn the advisor off in Settings. Once you have done a routine step on 3 different turns, the advisor stops pointing at it. Routine steps are moving a unit, Fortify, Sleep, Skip, Auto-explore, End turn and Close Research. It still recommends builds, research, new cities and attacks. It teaches the research queue once. To see routine pointers again, use Show every step again in Settings."
+     "t": "Not now moves the advisor to its next decision. On turn 1, choose Turn off for this game to stop advice. You can turn the advisor off or back on at any time in Settings. Each new game starts with the advisor on. Once you have done a routine step on 3 different turns, the advisor stops pointing at it. Routine steps are moving a unit, Fortify, Sleep, Skip, Auto-explore, End turn and Close Research. It still recommends builds, research, new cities and attacks. It teaches the research queue once. To see routine pointers again, use Show every step again in Settings."
     },
     {
      "k": "p",

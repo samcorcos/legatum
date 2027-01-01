@@ -1,5 +1,6 @@
 // Screen tour, the victory race, holdings and objective cards. One of the domain slices of the old e2e/screen-tour.spec.ts; run it alone with
 // `npx playwright test e2e/tour/victory-race`. Shots land in test-results/screen-tour/<size>/victory-race/.
+import { disableHints } from '../autosave';
 import { test, expect } from '../fixtures';
 import type { Page } from '@playwright/test';
 import { openRivals } from '../rivalsDrawer';
@@ -96,9 +97,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
   });
 
   test('victory race holdings with 8 empires, and a token card', async ({ page }) => {
-    await page.addInitScript(() => {
-      if (location.protocol.startsWith('http')) localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-    });
+    await disableHints(page);
     await page.goto('/?client=wasm');
     await page.getByRole('button', { name: /^Single Player/ }).click();
     await setMapSeed(page, '424242');
@@ -131,9 +130,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
   });
 
   test('score ledger with 8 empires, from the Victory race', async ({ page }) => {
-    await page.addInitScript(() => {
-      if (location.protocol.startsWith('http')) localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-    });
+    await disableHints(page);
     await page.goto('/?client=wasm');
     await page.getByRole('button', { name: /^Single Player/ }).click();
     // A new lobby has 6 empires; this shot is the full table of 8, so add the last two.

@@ -3,6 +3,7 @@ import { buildingText } from '../buildingGain';
 import { isIndustryMode, recipeMakes, recipeUses } from '../industry';
 import { missionsLaid, missionsOpen, missionWork } from '../missions/model';
 import { create } from 'zustand';
+import { localGet, localSet } from '../platform/storage';
 import { settlerErrand, siteRank, suggestedSite } from './ask/advice';
 import { DISCOVERY_IDS, discoverySuggestion, paymentFrom } from './advisorDiscovery';
 import { advisorOrders } from '../automation';
@@ -38,7 +39,7 @@ import type { BattleForecast, BuildingKind, CityView, Event, Faction, Hex, Order
 import type { TurnReport } from '../store';
 import type { SectionName } from '../map/empirePanelShown';
 
-/** Keep the old key: disabling first-game hints also disables the advisor. */
+/** Learned steps and tips. Ignore the old enabled field. */
 export const ADVISOR_KEY = 'legatum.first-game-hints.v2';
 /** The percent war weariness costs (`wearinessPercent`) that is worth a first explanation. */
 const WEARY_PERCENT = 15;
@@ -814,14 +815,35 @@ function suggest(ctx: AdvisorContext, seen: readonly string[], skipped: readonly
     steps: [{ instruction: `${ctx.touch ? 'Tap' : 'Click'} ${solo ? 'End turn' : 'Ready'}.`, key: ctx.touch ? undefined : 'Return', target: control('turn', 'end') }], current: 0 };
 }
 
-interface AdvisorPreferences { enabled: boolean; seen: string[]; practice: Practice; tips: TipLog; locks: LockLog; gameKey: string | null }
+// Older builds rewrite the lesson log. Keep each game's switch separate, and ignore the old browser-wide opt-out.
+const GAME_ADVISORS = 'legatum.game-advisors.v1';
+function gameAdvisors(): Map<string, boolean> {
+  try {
+    const saved = JSON.parse(localGet(GAME_ADVISORS) ?? '{}');
+    return new Map(Object.entries(saved).filter((entry): entry is [string, boolean] => typeof entry[1] === 'boolean'));
+  } catch { return new Map(); }
+}
+
+function rememberAdvisor(key: string, enabled: boolean) {
+  // Read before writing so that playing another game in a second tab doesn't lose its setting.
+  const games = gameAdvisors();
+  games.delete(key);
+  games.set(key, enabled);
+  localSet(GAME_ADVISORS, JSON.stringify(Object.fromEntries([...games].slice(-200))));
+}
+
+function newGameAdvisor(): boolean {
+  // Browser fixtures start games before they know the generated campaign id.
+  return (globalThis as { __legatumAdvisorEnabled?: boolean }).__legatumAdvisorEnabled ?? true;
+}
+
+interface AdvisorPreferences { seen: string[]; practice: Practice; tips: TipLog; locks: LockLog; gameKey: string | null }
 export function readAdvisorPreferences(): AdvisorPreferences {
   try {
     const raw: unknown = JSON.parse(globalThis.localStorage?.getItem(ADVISOR_KEY) ?? 'null');
     if (raw && typeof raw === 'object') {
-      const p = raw as { enabled?: unknown; seen?: unknown; tutorial?: unknown; practice?: unknown; tips?: unknown; locks?: unknown; gameKey?: unknown };
+      const p = raw as { seen?: unknown; tutorial?: unknown; practice?: unknown; tips?: unknown; locks?: unknown; gameKey?: unknown };
       return {
-        enabled: p.enabled !== false,
         practice: readPractice(p.practice),
         tips: readTips(p.tips),
         locks: readTips(p.locks),
@@ -830,7 +852,7 @@ export function readAdvisorPreferences(): AdvisorPreferences {
       };
     }
   } catch { /* Storage may be unavailable. */ }
-  return { enabled: true, seen: [], practice: {}, tips: {}, locks: {}, gameKey: null };
+  return { seen: [], practice: {}, tips: {}, locks: {}, gameKey: null };
 }
 const PRACTICE_KINDS: readonly PracticeKind[] = ['move', 'fortify', 'skip', 'explore', 'endTurn', 'closeResearch'];
 function readPractice(raw: unknown): Practice {
@@ -846,8 +868,8 @@ function readTips(raw: unknown): TipLog {
   if (!raw || typeof raw !== 'object') return {};
   return Object.fromEntries(Object.entries(raw as Record<string, unknown>).filter((e): e is [string, number] => typeof e[1] === 'number' && Number.isFinite(e[1])));
 }
-function savePreferences({ enabled, seen, practice, tips, locks, gameKey }: AdvisorPreferences) {
-  try { globalThis.localStorage?.setItem(ADVISOR_KEY, JSON.stringify({ enabled, seen, practice, tips, locks, ...(gameKey ? { gameKey } : {}) })); } catch { /* Session state still works. */ }
+function savePreferences({ seen, practice, tips, locks, gameKey }: AdvisorPreferences) {
+  try { globalThis.localStorage?.setItem(ADVISOR_KEY, JSON.stringify({ seen, practice, tips, locks, ...(gameKey ? { gameKey } : {}) })); } catch { /* Session state still works. */ }
 }
 /** Cohesive turn-tagged set so turn-scoped items can never drift out of sync with their turn. */
 export type TurnScoped<T> =
@@ -868,6 +890,7 @@ export function addTurnItems<T>(scope: TurnScoped<T>, turn: number, items: reado
 }
 
 interface AdvisorState extends AdvisorPreferences {
+  enabled: boolean;
   /** The suggestion the card shows now (null when none), so other parts of the layout can make room for it. */
   showing: string | null;
   /** True when the active advisor step rings a map tile (so a unit card does not fill a competing button). */
@@ -900,7 +923,7 @@ export function isNewGameScope(
   gameKey?: string | null,
 ): boolean {
   const normalizedKey = gameKey && gameKey.length > 0 ? gameKey : null;
-  const switchedGame = Boolean(normalizedKey && s.gameKey && s.gameKey !== normalizedKey);
+  const switchedGame = gameKey !== undefined && s.gameKey !== null && s.gameKey !== normalizedKey;
   const tipsAhead = effectiveTipLog(s.tips, turn) !== s.tips;
   const turnRegressed = (s.lastObservedTurn !== null && turn < s.lastObservedTurn) || s.discoveryTurn > turn || tipsAhead;
   return switchedGame || turnRegressed;
@@ -908,8 +931,9 @@ export function isNewGameScope(
 
 function observeGameState(s: AdvisorState, view: PlayerView, gameKey?: string | null): AdvisorState {
   const normalizedKey = gameKey && gameKey.length > 0 ? gameKey : null;
-  const nextGameKey = normalizedKey ?? s.gameKey;
-  const switchedGame = Boolean(normalizedKey && s.gameKey && s.gameKey !== normalizedKey);
+  // observeLocks omits the key. An online game waiting for its id explicitly passes null.
+  const nextGameKey = gameKey === undefined ? s.gameKey : normalizedKey;
+  const switchedGame = gameKey !== undefined && s.gameKey !== null && s.gameKey !== normalizedKey;
   const newGame = isNewGameScope(s, view.turn, gameKey);
   const turnRegressed = newGame && !switchedGame;
   const locks: Record<string, number> = {};
@@ -928,6 +952,13 @@ function observeGameState(s: AdvisorState, view: PlayerView, gameKey?: string | 
       : s.tips;
   const tipsChanged = nextTips !== s.tips;
   const gameKeyChanged = nextGameKey !== s.gameKey;
+  let enabled = s.enabled;
+  if (gameKey !== undefined && (gameKeyChanged || s.lastObservedTurn === null)) {
+    const waitingForId = s.gameKey === null && s.lastObservedTurn !== null && nextGameKey?.startsWith('online:');
+    const saved = nextGameKey ? gameAdvisors().get(nextGameKey) : undefined;
+    enabled = saved ?? (waitingForId ? s.enabled : newGameAdvisor());
+    if (nextGameKey && saved === undefined) rememberAdvisor(nextGameKey, enabled);
+  }
   const nextDiscoveryTurn = newGame ? -1 : s.discoveryTurn;
   const nextTurnSkipped = newGame ? EMPTY_TURN_SCOPE : s.turnSkipped;
   const nextTurnPractised = newGame ? EMPTY_TURN_SCOPE : s.turnPractised;
@@ -939,6 +970,7 @@ function observeGameState(s: AdvisorState, view: PlayerView, gameKey?: string | 
     locks: locksChanged ? locks : s.locks,
     tips: nextTips,
     gameKey: nextGameKey,
+    enabled,
     discoveryTurn: nextDiscoveryTurn,
     turnSkipped: nextTurnSkipped,
     turnPractised: nextTurnPractised,
@@ -953,6 +985,7 @@ export const useAdvisorCardOpen = (): boolean => useAdvisor((s) => !s.quiet && s
 
 export const useAdvisor = create<AdvisorState>((set) => ({
   ...readAdvisorPreferences(),
+  enabled: true,
   showing: null,
   tileTarget: false,
   quiet: true,
@@ -997,5 +1030,8 @@ export const useAdvisor = create<AdvisorState>((set) => ({
   observeGame: (view, gameKey) => set((s) => observeGameState(s, view, gameKey)),
   observeLocks: (view) => set((s) => observeGameState(s, view)),
   resetPractice: () => set((s) => { const next = { ...s, practice: {}, turnPractised: EMPTY_TURN_SCOPE }; savePreferences(next); return next; }),
-  setEnabled: (enabled) => set((s) => { const next = { ...s, enabled }; savePreferences(next); return next; }),
+  setEnabled: (enabled) => set((s) => {
+    if (s.gameKey) rememberAdvisor(s.gameKey, enabled);
+    return { enabled };
+  }),
 }));
