@@ -82,7 +82,7 @@ import { clearArea, forgetWholeMap, leaveWholeMap, movedFromWholeMap, useWholeMa
 import { createCameraDriver, notifyMapCamera, onMapCamera, noteMapTaken, registerMapCamera, type CameraDriverController } from './camera';
 import { aimedAt, groundUnder, hexOnScreen, hexUnder, panned, screenToWorld, worldToScreen, type Stance, type Table } from './view';
 import { dragged, NORMAL, setStance, useStance } from './stance';
-import { Drifting, glidePlace, glideShare, type Pull, pulled, CROSS_MS, SETTLE_RATE, SHORT_PRESS_MS, Turning, Zooming } from './tableMotion';
+import { Drifting, glidePlace, glideShare, type Pull, pulled, CARRY_RATE, CROSS_MS, SETTLE_RATE, SHORT_PRESS_MS, Turning, Zooming } from './tableMotion';
 import { empireZoomOn, farZoom, kept, nearZoom, onGo, openMiddle, risen, shareAt, shareShown, stage, STAGES, useEmpire, knownLand, zoomOnItsWay } from './empire';
 import { drawEmpire, planAhead, planWaits } from './empireMap';
 import { setOneTier } from './grid';
@@ -2186,7 +2186,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     if (on?.own || (zoomedAt.current.empire === undefined ? on && c.zoom !== on.goal || t - at < SETTLE_AFTER_MS : t - at < WHEEL_AFTER_MS) || leaning.current || gesture.current.contacts.length) return;
     if (state.kind !== 'idle' && state.kind !== 'zoom') return;
     const { w, h } = size.current;
-    easeZoom(empire ? empireFar() : nearZoom(empireFar()), SETTLE_RATE, point ?? { x: w / 2, y: h / 2 });
+    easeZoom(empire ? empireFar() : nearZoom(empireFar()), zoomedAt.current.empire === undefined ? SETTLE_RATE : CARRY_RATE, point ?? { x: w / 2, y: h / 2 });
   };
 
   // The two buttons. Empire goes to all the land the player knows, Tactical back to where they left.
@@ -2241,7 +2241,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       movedByHand(goal);
       const way = on && !on.own && Math.hypot(on.at.x - sx, on.at.y - sy) < 1 ? on : new Zooming(c.zoom, groundUnder(seen, size.current, { x: sx, y: sy }), { x: sx, y: sy }, now, on);
       if (way !== on) way.from = seen.table!.empire ?? 0;
-      way.toward(goal, pinch, seen.zoom);
+      way.toward(goal, pinch, seen.zoom, empireZoomOn() && goal < nearZoom(empireFar()));
       const target = { ...c, zoom: goal, table: empireZoomOn() ? tableAt(goal, c.table!.board) : c.table };
       zooming.current = { way, token: cameraDriver.enterZoom({ ...c }, { ...target, ...aimedAt(target, size.current, way.ground, way.at) }, performance.now(), () => {}) };
       dirty.current = true;
