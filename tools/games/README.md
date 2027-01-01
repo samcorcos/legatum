@@ -63,8 +63,17 @@ python3 tools/games/era_pace.py [--weeks 4] [--since COMMIT]
 
 Measures finished games of 100 turns or more, with every AI at Normal, against the
 [pace target](../../docs/design/arc-of-history.md#the-pace-of-a-game). Use `--since` with the commit of the last change to
-technology costs or Science, so that older rules don't count. It takes about a minute. It leaves out technologies that were given to an empire
-rather than researched. Games that end early never reach the late eras, so those rows come from longer, slower games.
+technology costs or Science, so that older rules don't count. It takes about a minute.
+
+How it can be wrong:
+
+- **It doesn't replay games.** It follows each seat's research queue, so an order the game refused still counts.
+- **Some technologies are missing:** ones given to an empire, and ones researched towards a Research Goal after the queue ran out.
+- **Late eras lean slow.** A game that ends early never reaches them. Games under 100 turns are left out, and so is an era
+  in which the seat learned fewer than four technologies.
+- **Without `--since` it mixes rules:** different technology trees, map sizes and numbers of empires.
+- **Games, not people.** One person can upload many games, and nothing checks that an upload is honest. Seats an AI played for
+  a person are left out.
 
 ## How far people get
 

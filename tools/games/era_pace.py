@@ -6,13 +6,15 @@
 The target is in docs/design/arc-of-history.md, "The pace of a game". An era's turn is the median turn its
 technologies were learned, and its length is the gap to the next era's. The era label on screen is no use for this: it
 waits for the last technology of an era, then can jump two eras at once.
-A record does not say which technology was learned, only how many, so this follows each seat's research queue. It prints
-only numbers and our own names. Run it where wrangler is signed in. Standard library only.
+A record does not say which technology was learned, only how many, so this follows each seat's research queue. What it
+leaves out and how it can be wrong is in tools/games/README.md. It prints only numbers and our own names. Run it where
+wrangler is signed in. Standard library only.
 """
 from __future__ import annotations
 
 import argparse
 import datetime as dt
+import functools
 import json
 import re
 import sys
@@ -28,6 +30,7 @@ CORE = Path(__file__).resolve().parents[2] / "crates" / "core" / "src"
 ERAS = ("Ancient", "Classical", "Medieval", "Renaissance", "Industrial", "Machine Age", "World War", "Modern", "Future")
 ENDED = ("vp", "elimination", "turn-limit")
 LEAST_TURNS = 100
+MOST_SEATS = 8
 LEAST_TECHS = 4  # an era counts for a seat once it knows this many of its technologies
 ERA_BAND = (25, 35)
 TECH_BAND = 20
@@ -45,13 +48,18 @@ def learned(record: dict, seat: int) -> dict[str, int]:
         turn = ag.whole(row.get("turn"), 10_000)
         if known is None or turn is None:
             continue
+        gifts: list[str] = []
         for o in orders.get(turn, []):
             if o.get("type") == "SetResearchQueue" and isinstance(o.get("techs"), list):
-                queue = list(o["techs"])
+                queue = o["techs"][:len(ag.META_TECHS)]
             elif o.get("type") == "SetResearch":
-                queue = [o.get("tech")] + [t for t in queue if t != o.get("tech")]
-        for _ in range(known - before if before is not None else 0):
-            tech = ag.pick(queue.pop(0), ag.META_TECHS) if queue else None
+                queue = [o.get("tech")]
+            elif isinstance(a := o.get("action"), dict) and a.get("action") == "ChooseFreeTechs" and isinstance(a.get("techs"), list):
+                gifts += [t for t in a["techs"][:len(ag.META_TECHS)] if isinstance(t, str)]
+        queue = [t for t in queue if t not in gifts]
+        # Gifts arrive before research, and research finishes at most one technology a turn.
+        if before is not None and known - before - len(gifts) > 0 and queue:
+            tech = ag.pick(queue.pop(0), ag.META_TECHS)
             if tech:
                 found.setdefault(tech, turn)
         before = known
@@ -59,11 +67,22 @@ def learned(record: dict, seat: int) -> dict[str, int]:
 
 
 def numbers(record: dict) -> dict:
-    m = record["metadata"]
-    if m.get("mode") is not None or record.get("initial_state") is not None or ag.whole(m.get("first_turn"), 10_000) != 1:
+    """Checks the listing's claims again in the record itself: anyone can upload one."""
+    m, tape = record["metadata"], record["tape"]
+    seats = {ag.whole(s.get("player"), MOST_SEATS - 1): s for s in dg.rows(m["seats"])}
+    people = {p for p, s in seats.items() if s.get("human") is True}
+    ai = set(seats) - people
+    turns = ag.whole(m.get("turn_count"), 10_000)
+    if (m.get("mode") is not None or record.get("initial_state") is not None or m.get("parent_game_id") is not None
+            or ag.whole(m.get("first_turn"), 10_000) != 1 or m.get("outcome") not in ENDED
+            or turns is None or turns < LEAST_TURNS or turns != len(dg.rows(tape["turns"]))
+            or None in seats or len(seats) != len(m["seats"]) or not people or not ai
+            or any(seats[p].get("difficulty") != "Hard" for p in ai)
+            or any(s.get("search") for s in dg.rows(tape["setup"].get("players")))):
         return {"skip": True}
-    seats = [(s.get("human") is True, ag.whole(s.get("player"), 64)) for s in dg.rows(m["seats"])]
-    return {"people": [learned(record, p) for human, p in seats if human], "ai": [learned(record, p) for human, p in seats if not human]}
+    # A seat an AI played for a while is not a person's pace.
+    away = {seat for t in dg.rows(record.get("stand_ins")) for seat in dg.whole_list(t.get("seats"))}
+    return {"people": [learned(record, p) for p in sorted(people - away)], "ai": [learned(record, p) for p in sorted(ai)]}
 
 
 def era_turns(techs: dict[str, int]) -> dict[int, float]:
@@ -77,9 +96,14 @@ def real_years() -> dict[str, int]:
     return {t: int(y) for t, y in re.findall(r"\(TechId::(\w+), (-?\d+)\)", (CORE / "calendar.rs").read_text())}
 
 
+@functools.cache
+def calendar() -> list[tuple[int, int]]:
+    return [(a["turn"], a["year"]) for a in json.loads((CORE / "calendar.json").read_text())["anchors"]]
+
+
 def due_turn(year: int) -> float:
     """The turn the calendar shows this year."""
-    anchors = [(a["turn"], a["year"]) for a in json.loads((CORE / "calendar.json").read_text())["anchors"]]
+    anchors = calendar()
     if year <= anchors[0][1]:
         return anchors[0][0]
     for (a, start), (b, end) in zip(anchors, anchors[1:]):
@@ -100,7 +124,7 @@ def report(games: list[dict]) -> str:
     for era, name in enumerate(ERAS):
         mids = {who: [m[era] for m in ms if era in m] for who, ms in eras.items()}
         gaps = {who: [m[era + 1] - m[era] for m in ms if era in m and era + 1 in m] for who, ms in eras.items()}
-        off = gaps["people"] and not ERA_BAND[0] <= median(gaps["people"]) <= ERA_BAND[1]
+        off = gaps["people"] and not ERA_BAND[0] <= round(median(gaps["people"])) <= ERA_BAND[1]
         lines.append(f"| {name} | {cell(mids['people'])} | {cell(mids['ai'])} | {15 + 30 * era} | {cell(gaps['people'])}{' off' if off else ''} | {cell(gaps['ai'])} |")
     lines += ["", f"Technologies people learn more than {TECH_BAND} turns from their real year:"]
     for tech, year in real_years().items():
@@ -121,7 +145,7 @@ def main() -> int:
     first = dt.datetime.now(dt.timezone.utc) - dt.timedelta(weeks=args.weeks)
     read = dg.bucket()
     games = [g for g in dg.list_games(first, read) if g.get("outcome") in ENDED and dg.turns_of(g) >= LEAST_TURNS and hf.start_of(g) >= first
-             and "*" in str(g.get("seats")) and all("*" in s or s.endswith(":Hard") for s in str(g["seats"]).split())
+             and {"*" in s or s.endswith(":Hard") for s in str(g.get("seats")).split()} == {True}
              and (builds is None or g.get("engine") in builds)]
     found = hf.read_all(games, {}, read, numbers)
     sys.stdout.write(report([n for n in found.values() if "people" in n]))

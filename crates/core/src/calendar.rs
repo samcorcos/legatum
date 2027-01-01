@@ -1,5 +1,5 @@
 //! The display calendar (designer, 2026-11-14): a year shown beside the turn number, "Turn 81 ·
-//! 1040 AD". It is a pure function of the turn number and never feeds a rule, so it adds no
+//! 1130 AD". It is a pure function of the turn number and never feeds a rule, so it adds no
 //! game state and no save shape. The anchors live in `calendar.json`; years between two anchors
 //! are interpolated linearly in integer maths, BC years are negative and there is no year 0 (1 BC
 //! is followed by 1 AD).
@@ -93,6 +93,8 @@ const TECH_REAL_YEARS: &[(TechId, i32)] = &[
     (TechId::PikeAndShot, 1503),
     (TechId::ScientificMethod, 1620),
     (TechId::Industrialization, 1769),
+    // Watt's patent: steam for work beyond pumping mines, which began in 1712.
+    (TechId::SteamPower, 1769),
     (TechId::Railways, 1825),
     (TechId::Steel, 1856),
     (TechId::Combustion, 1876),

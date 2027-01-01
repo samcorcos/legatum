@@ -67,19 +67,19 @@ If one of these gives only a small bonus to one thing, the game understates it. 
 
 ### Games people finished
 
-`python3 tools/games/era_pace.py` on 2027-01-01: 106 games of 100 turns or more, started in the last four weeks. Most were played before the new technology tree of 2026-12-28.
+`python3 tools/games/era_pace.py` on 2027-01-01: 103 games of 100 turns or more, started in the last four weeks. Most were played before the new technology tree of 2026-12-28.
 
 | Era | Middle turn, people | Middle turn, Normal AI | Target | Turns to the next era, people | Turns to the next era, AI |
 | --- | --- | --- | --- | --- | --- |
-| Ancient | 20 | 23 | 15 | 28 | 30 |
-| Classical | 49 | 54 | 45 | 31 | 31 |
-| Medieval | 81 | 86 | 75 | 22, short | 16, short |
-| Renaissance | 101 | 102 | 105 | 30 | 37, long |
+| Ancient | 21 | 23 | 15 | 28 | 30 |
+| Classical | 50 | 54 | 45 | 32 | 31 |
+| Medieval | 82 | 85 | 75 | 22, short | 16, short |
+| Renaissance | 102 | 101 | 105 | 30 | 37, long |
 | Industrial | 132 | 139 | 135 | 30 | 20, short |
 | Machine Age | 161 | 158 | 165 | 28 | 44, long |
-| World War | 188 | 202 | 195 | 25 | 20, short |
-| Modern | 212 | 218 | 225 | 23, short | 30 |
-| Future | 242 | 246 | 255 | | |
+| World War | 188 | 201 | 195 | 25 | 18, short |
+| Modern | 210 | 218 | 225 | 23, short | 30 |
+| Future | 236 | 241 | 255 | | |
 
 The median person is close to the target. The later eras do get shorter, from about 30 turns to 23. Fast winners are well ahead of this table.
 
@@ -87,12 +87,12 @@ The median person is close to the target. The later eras do get shorter, from ab
 
 Measured on 2027-01-01 over 960 games between six Normal AI empires, by the turn the median empire learned it, before and after [the change to costs and prerequisites](decisions/2026-12/31-technology-dates.md). Years use the calendar with 30 turns for every era:
 
-| Technology | Turn before | Turn now | Due | | Year now | In history |
+| Technology | Turn before | Turn now | Due | Gap | Year now | In history |
 | --- | --- | --- | --- | --- | --- | --- |
-| Iron Working | 42 | 42 | 28 | 14 late | 400 BC | 1200 BC |
+| Iron Working | 42 | 42 | 28 | 14 late | 401 BC | 1200 BC |
 | Code of Laws | 80 | 69 | 23 | 46 late | 770 | About 1750 BC |
 | Printing Press | 112 | 112 | 93 | 19 late | 1656 | 1440 |
-| Steam Power | 168 | 144 | 117 | 27 late | 1854 | 1712 to 1769 |
+| Steam Power | 168 | 144 | 124 | 20 late | 1854 | 1769, Watt |
 | Combustion | 138 | 149 | 149 | on time | 1875 | 1876 |
 | Automobile | 160 | 158 | 155 | on time | 1889 | 1886 |
 | Flight | 143 | 162 | 170 | 8 early | 1893 | 1903 |

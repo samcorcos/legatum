@@ -11,6 +11,6 @@
 - **Bands:** 25 to 35 turns for an era, and 20 turns either way for a technology. He left the second to our judgment.
 - **Measure the median technology of an era, not the era label on screen.** The label waits for the last technology of an era and can then jump two eras.
 - **The calendar now gives every era 30 turns.** It gave Renaissance and Industrial 35 each, and World War and Modern 25 each, so a game could not meet both targets. Only the displayed years between turns 90 and 240 change. Turn 250 is still 2026.
-- **No cost changes yet.** In 106 finished games the median person was close to 30 turns in most eras. Medieval (22) and Modern (23) were short. Nearly all of those games were played before the new technology tree and the trade-road discounts of late December, so new costs need games on the current rules first.
+- **No cost changes yet.** In 103 finished games the median person was close to 30 turns in most eras. Medieval (22) and Modern (23) were short. Nearly all of those games were played before the new technology tree and the trade-road discounts of late December, so new costs need games on the current rules first.
 
 The numbers are in [the arc of history](../../arc-of-history.md#the-pace-of-a-game).
