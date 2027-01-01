@@ -728,6 +728,7 @@ describe('an aircraft upgrade (issue 2142)', () => {
     v.industry = { factory_cities: [], active_corridors: [] };
     v.economy.gold = 500;
     v.stockpiles = [stockRow('Munitions', 30, { income: 2 }), stockRow('Machines', 20)];
+    v.stock_plan = null; // The rows above are this test's own.
     const quote = (orders: Order[]) => airUpgrades(v, v.aircraft![1]!, ready, orders, []).options.map((o) => o.blocker);
     expect(quote([])).toEqual([null, null]);
     expect(quote([{ type: 'UpgradeAircraft', plane: plane.id, to: 'Bomber' }]))

@@ -308,7 +308,7 @@ test('Strategic Industry shows all five Farms and the cost of ammonia in the cit
     await page.setViewportSize({ width, height });
     for (const kind of ['FertilizerWorks', 'HaberBoschPlant']) {
       const card = panel.locator(`.production-choice[data-item="b:${kind}"]`);
-      await expect(card).toContainText(kind === 'FertilizerWorks' ? /10.*Food/ : /2 Niter a turn.*−1 Steel a turn/);
+      await expect(card).toContainText(kind === 'FertilizerWorks' ? /10.*Food/ : /2 Coal and 1 Iron into 3 Niter a turn.*makes no Steel/);
       if (kind === 'FertilizerWorks') await expect(card.locator('.prod-material')).toHaveText(price.map(c => `${c.amount} ${c.kind}`));
       await card.evaluate(el => el.scrollIntoView({ block: 'center' }));
       await expect(card.locator('button.prod')).toBeEnabled();
@@ -327,6 +327,8 @@ test('Queue after Forge explains the Factory population gate before submission',
   await expect(button).toHaveAttribute('aria-disabled', 'true');
   await expect(panel.locator('.upgrade-reason').filter({ hasText: 'Factory' }).first()).toContainText('Requires population 6');
   await button.scrollIntoViewIfNeeded();
+  // A scroll closes a tip, and its event comes a frame later.
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
   await page.keyboard.press('Tab');
   await button.focus();
   const tip = page.getByRole('tooltip').filter({ hasText: 'Requires population 6' });

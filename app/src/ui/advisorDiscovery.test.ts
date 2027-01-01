@@ -35,20 +35,6 @@ async function fixture() {
 const seen = ['welcome', 'report', 'howToWin'];
 
 describe('feature discovery', () => {
-  it('teaches campaigns only with a target and records using one', async () => {
-    const { ctx, scout, view, city } = await fixture();
-    const known = [...seen, ...DISCOVERY_IDS.filter(id => id !== 'campaigns')];
-    view.rule_experiments = { ...view.rule_experiments, campaigns: true };
-    view.diplomacy = { ...view.diplomacy, legacy: true };
-    view.cities = [city];
-    view.units = [10, 11, 12].map(id => ({ ...scout, id, military: true, kind: 'Spearman', occupation_lock: null }));
-    expect(discoverySuggestion(ctx, known, [], {})?.id).not.toBe('campaigns');
-    const rival = view.players.find(p => p.team !== view.team)!;
-    view.cities.push({ ...city, id: 21, owner: rival.id });
-    expect(discoverySuggestion(ctx, known, [], {})?.id).toBe('campaigns');
-    expect(discoveriesUsed([{ type: 'SetCampaign', city: 21, members: [10, 11, 12] }])).toContain('campaigns');
-  });
-
   it('explains crossing a nearby ridge once when a Swiss unit is selected', async () => {
     const { ctx, scout, view } = await fixture();
     view.players.find((p) => p.id === view.me)!.faction = 'Switzerland';
@@ -335,9 +321,9 @@ describe('feature discovery', () => {
       return discoverySuggestion(ctx, others, [], {})?.why;
     };
     const forge: ProductionItem = { kind: 'Building', building: 'Forge' }, factory: ProductionItem = { kind: 'Building', building: 'Factory' };
-    const iron = 'Needs 50 Iron: you have 4. How to earn Iron.', steel = 'Needs 50 Steel: you have 4. How to earn Steel.';
-    expect(why('Iron', iron, true, forge)).toBe('A build here costs 50 Iron, once. Save up, or buy Iron in a deal.');
-    expect(why('Iron', iron, false, forge)).toBe('A build here costs 50 Iron, once. Save up, then build.');
+    const iron = 'Needs 40 Iron: you have 4. How to earn Iron.', steel = 'Needs 50 Steel: you have 4. How to earn Steel.';
+    expect(why('Iron', iron, true, forge)).toBe('A build here costs 40 Iron, once. Save up, or buy Iron in a deal.');
+    expect(why('Iron', iron, false, forge)).toBe('A build here costs 40 Iron, once. Save up, then build.');
     expect(why('Steel', steel, true, factory)).toBe('A build here costs 50 Steel, once. Save up, or buy Steel in a deal.');
     view.market = [{ kind: 'Steel', q: 0, buy_price: 720, sell_price: 480, can_sell: 0 }];
     expect(why('Steel', steel, true, factory)).toBe('A build here costs 50 Steel, once. Save up, or buy Steel at the world market.');
@@ -349,6 +335,34 @@ describe('feature discovery', () => {
     expect(why('Steel', steel, true, factory)).toBe('A build here costs 50 Steel, once. Save up, or trade for Steel in a deal.');
     expect(discoverySuggestion(ctx, others, [], {})?.steps).toMatchObject([{ instruction: 'Click Steel to see where it comes from.' }]);
     me.faction = faction;
+  });
+
+  it('names the price of the build that is short, not of another build that uses the same material', async () => {
+    const { ctx, view, city } = await fixture();
+    const option = city.detail!.options[0]!;
+    view.rule_experiments = { ...view.rule_experiments, industry: true };
+    view.stockpiles = [stockRow('Iron', 30), stockRow('Niter', 0)];
+    ctx.selection = { kind: 'city', id: city.id }; city.detail!.producing = option.item;
+    city.detail!.options = [
+      { ...option, item: { kind: 'Building', building: 'MunitionsWorks' }, resource_blocker: 'Needs 40 Niter: you have 0. How to earn Niter.' },
+      { ...option, item: { kind: 'Building', building: 'Forge' }, resource_blocker: 'Needs 40 Iron: you have 30. How to earn Iron.' },
+    ];
+    expect(discoverySuggestion(ctx, [...seen, 'cityAutomation'], [], {})).toMatchObject({ title: 'You need more Iron', why: expect.stringContaining('A build here costs 40 Iron, once.') });
+  });
+
+  it('says once why a works waits, with nothing else short', async () => {
+    const { ctx, view } = await fixture();
+    const others = [...seen.filter((id) => id !== 'works'), 'cityAutomation', 'stockpiles'];
+    view.rule_experiments = { ...view.rule_experiments, industry: true };
+    const rows = (waits: boolean, saved = 0) => [{ ...stockRow('Coal', saved), ...(saved ? { saved } : {}) }, stockRow('Steel', 0, { works: { standing: 1, running: waits ? 0 : 1, ...(waits ? { waits_for: 'Coal' as const } : {}) } })];
+    view.stockpiles = rows(false);
+    expect(discoverySuggestion(ctx, others, [], {})?.id).not.toBe('works');
+    view.stockpiles = rows(true);
+    expect(discoverySuggestion(ctx, others, [], {})).toMatchObject({ id: 'works', title: 'You need Coal to make Steel', steps: [{ target: { kind: 'control', name: 'stockpile', value: 'Coal' } }] });
+    expect(discoverySuggestion(ctx, others, [], {})!.why).toMatch(/^Your .+ is waiting for Coal: it uses 1 a turn\. It starts again when there is enough\./);
+    view.stockpiles = rows(true, 20);
+    expect(discoverySuggestion(ctx, others, [], {})!.why).toContain('it uses 1 a turn, and a queued build keeps 20.');
+    expect(discoverySuggestion(ctx, [...others, 'works'], [], {})?.id).not.toBe('works');
   });
 
   it('protects the Steel a unit needs even when a Factory is also short', async () => {
@@ -1223,8 +1237,8 @@ describe('feature discovery', () => {
     expect(advice!.why.split(/\s+/).length).toBeLessThanOrEqual(25);
     expect(advice!.steps[0].instruction).toContain('Right-click the Archer to charge.');
 
-    // Mongol Keshig (Cataphract) also triggers Harrying.
-    horse.kind = 'Cataphract';
+    // Mongol Keshig (Knight) also triggers Harrying.
+    horse.kind = 'Knight';
     expect(discoverySuggestion(ctx, seen, [], {})?.id).toBe('harrying');
 
     // Early Tank, Tank, and foot infantry never trigger Harrying.

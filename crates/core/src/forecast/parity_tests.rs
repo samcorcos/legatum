@@ -267,7 +267,7 @@ fn a_fight_between_units_has_the_turns_lines() {
     let (mut d, _) = Duel::new(Inca, Archer, Ranged).against(India, Spearman);
     d.terrain(FROM, Terrain::Hills);
     d.single("Warak'aq", &["high ground"]);
-    let (mut d, _) = Duel::new(Mongols, Cataphract, Ranged).against(India, Spearman);
+    let (mut d, _) = Duel::new(Mongols, crate::data::KESHIG_KIND, Ranged).against(India, Spearman);
     d.single("Keshig shoots", &[]);
     let (mut d, _) = Duel::new(Russia, Spearman, Melee).against(Russia, Spearman);
     d.single("Mass Conscription", &["Mass Conscription"]);
@@ -396,8 +396,14 @@ fn an_attack_on_a_city_has_the_turns_lines_and_damage_in_both_forecasts() {
                 vec![Charge, Breakthrough],
                 "Mounted against a city",
             ),
-            (Mongols, Cataphract, Ranged, vec![], ""),
-            (Mongols, Cataphract, Melee, vec![], "Mounted against a city"),
+            (Mongols, crate::data::KESHIG_KIND, Ranged, vec![], ""),
+            (
+                Mongols,
+                crate::data::KESHIG_KIND,
+                Melee,
+                vec![],
+                "Mounted against a city",
+            ),
             (
                 India,
                 Archer,

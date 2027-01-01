@@ -163,8 +163,8 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
       await page.waitForTimeout(500);
       await hoverHex(page, rich!);
       await expect(card).toContainText(/^Exceptional spot for a city( \(unconfirmed\))?: /);
-      await expect(card).toContainText(/Uluru 1 tile away: the city that owns it gets \+25% /);
-      await expect(card).toContainText(/Mount Fuji 2 tiles away: the city that owns it gets \+25% /);
+      await expect(card).toContainText(/Uluru 1 tile away: \+25% Gold \(\+1 at first\)/);
+      await expect(card).toContainText(/Mount Fuji 2 tiles away: the owning city gets \+25% /);
       await expectClearOfLegend(page);
       await page.screenshot({ path: `${out}/${size}/02b-hover-exceptional.png` });
       // The click-through keeps the same plain lead and puts every weight and point behind a Details toggle.
@@ -384,20 +384,27 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
 
 test.describe('map overlays 800x600', () => {
   test.use({ viewport: { width: 800, height: 600 } });
-  test('a rival’s era notice covers neither a selected Settler’s lens bar nor its card', async ({ page }) => {
+  test('a rival’s notice covers neither a selected Settler’s lens bar, nor the Settle key, nor its card', async ({ page }) => {
     await open(page);
     await frameSettler(page, 0.9);
-    await lensRadio(page, 'Default').click();
-    await expect(overlayBox(page, 'Yields')).toBeVisible();
-    await page.evaluate(() => {
-      const s = (window as unknown as MapWindow).legatum.getState(), v = s.views![s.seat]!, rival = v.players.find((p) => p.team !== v.team)!.id;
-      s.set({ report: { turn: v.turn, hash: 'era', lines: s.views!.map(() => []), events: s.views!.map(() => [{ type: 'EraEntered' as const, player: rival, era: 2, first: false }]) }, reportOpen: false });
-    });
-    const notice = page.getByTestId('era-notice');
-    await expect(notice).toBeVisible();
-    const foot = (await notice.boundingBox())!, bar = (await page.locator('.lens-bar').boundingBox())!, card = (await page.locator('.unit-panel').boundingBox())!;
-    expect(foot.y + foot.height, 'the notice is above the lens bar').toBeLessThanOrEqual(bar.y);
-    expect(foot.y >= card.y + card.height || foot.x >= card.x + card.width, 'and clear of the card').toBe(true);
-    await shot(page, '800x600', 'settler-selected-era-notice');
+    for (const lens of ['Settle', 'Default'] as const) for (const kind of ['era', 'point'] as const) {
+      await lensRadio(page, lens).click();
+      await page.evaluate(({ kind, hash }) => {
+        const s = (window as unknown as MapWindow).legatum.getState(), v = s.views![s.seat]!, player = v.players.find((p) => p.team !== v.team)!.id;
+        const event = kind === 'era' ? { type: 'EraEntered' as const, player, era: 2, first: false } : { type: 'MissionCompleted' as const, player, chapter: 1, route: 1, vp: 1, name: 'Gergovia', city: 1 };
+        // Each turn's notices show once: a later turn each time.
+        s.set({ report: { turn: v.turn + hash, hash: `${hash}`, lines: s.views!.map(() => []), events: s.views!.map(() => [event as never]) }, reportOpen: false });
+      }, { kind, hash: (lens === 'Settle' ? 0 : 2) + (kind === 'era' ? 0 : 1) });
+      const notice = page.getByTestId(`${kind}-notice`);
+      await expect(notice).toBeVisible();
+      await expect.poll(async () => {
+        const foot = (await notice.boundingBox())!, dock = (await page.locator('.minimap').boundingBox())!, card = (await page.locator('.unit-panel').boundingBox())!;
+        return { aboveLens: foot.y + foot.height <= dock.y, clearOfCard: foot.y >= card.y + card.height || foot.x >= card.x + card.width };
+      }, { message: `${kind} notice, ${lens} lens` }).toEqual({ aboveLens: true, clearOfCard: true });
+      if (lens === 'Settle') await page.getByRole('button', { name: 'Inspect best spot' }).click({ trial: true });
+      await shot(page, '800x600', `settler-selected-${lens.toLowerCase()}-${kind}-notice`);
+      await notice.getByRole('button', { name: 'Dismiss' }).click();
+      await expect(notice).toBeHidden();
+    }
   });
 });

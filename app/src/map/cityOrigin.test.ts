@@ -32,7 +32,7 @@ it('burns further all the way to its fall, and a remembered town as it was last 
 it('knows a remembered town by what the view holds, and nothing of one on unexplored land', () => {
   const v = scene();
   v.tiles[44].visible = false;
-  expect(cityRow(v, { ...v.cities[0], visible: false }, 44)).toEqual([44, 14, 3, 1, 'Byzantium', 2, 0, 0, ownerColor(v, 0)]);
+  expect(cityRow(v, { ...v.cities[0], visible: false }, 44)).toEqual([44, 14, 3, 1, 'Byzantium', 2, 0, 0, ownerColor(v, 0), 13]);
   v.tiles[44].explored = false;
   expect(cityRow(v, v.cities[0], 44)).toBeUndefined();
 });

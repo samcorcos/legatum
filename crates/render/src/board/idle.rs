@@ -294,7 +294,7 @@ mod tests {
                 continue;
             };
             let b = pack.bend.as_ref().unwrap();
-            if *piece == "ship" {
+            if cast::boat(piece) {
                 // Only her crew move: the stone and the hull lie still, and the swell rocks both.
                 for row in clip.first..clip.first + clip.count {
                     for bone in [0, 1] {

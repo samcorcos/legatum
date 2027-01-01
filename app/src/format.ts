@@ -682,13 +682,20 @@ function interceptionLine(e: Battle, ctx: ReportContext, mine: Mine): ReportLine
 function unitHpBeforeBattle(e: Battle, unitId: number, ctx: ReportContext): number | null {
   const events = ctx.events ?? [];
   if (events.some((x) => x.type === 'UnitUpgraded' && x.unit === unitId)) return null;
+  // Battles in one stage share final health. A unit cannot fight again after dying,
+  // so another damaging hit at zero makes the individual losses unknown.
+  if (events.some((x) => x !== e && x.type === 'Battle' && (
+    (x.attacker === unitId && x.damage_to_attacker > 0 && x.attacker_hp_after === 0) ||
+    (x.defender.kind === 'Unit' && x.defender.unit === unitId && x.damage_to_defender > 0 && x.defender_hp_after === 0)
+  ))) return null;
   const idx = events.indexOf(e);
   if (idx > 0) {
     for (let i = idx - 1; i >= 0; i--) {
       const prev = events[i];
       if (prev.type !== 'Battle') continue;
-      if (prev.defender.kind === 'Unit' && prev.defender.unit === unitId) return prev.defender_hp_after;
-      if (typeof prev.attacker === 'number' && prev.attacker === unitId) return prev.attacker_hp_after;
+      // A simultaneous event like the unit's own ranged shot also records its death.
+      if (prev.defender.kind === 'Unit' && prev.defender.unit === unitId && prev.defender_hp_after > 0) return prev.defender_hp_after;
+      if (prev.attacker === unitId && prev.attacker_hp_after > 0) return prev.attacker_hp_after;
     }
   }
   return ctx.unitHpBefore?.(unitId) ?? null;
@@ -839,9 +846,13 @@ function battleLine(e: Battle, ctx: ReportContext, mine: Mine): ReportLine {
   const showAtkLoss = e.damage_to_attacker > 0 && !omitAtkDebit;
   const [atkSide, defSide] = battleSides(ctx, e, e.attacker);
   // Your own loss comes last, next to the health you have left.
+  // Your unit against a rival's of the same name: the sentence has just named both.
+  const twins = d.kind === 'Unit' && [e.attacker_owner, d.owner].includes(ctx.me) && !isBarbarian(e.attacker_owner) && !isBarbarian(d.owner)
+    && unitName(ctx, e.attacker, e.attacker_owner) === unitName(ctx, d.unit, d.owner, d.unit_kind);
+  const loser = (owner: PlayerId, side: string) => (!twins ? side : owner === ctx.me ? 'yours' : 'theirs');
   const sides = [
-    ...(showAtkLoss ? [{ text: `${atkSide} ${toAtk.text}`, hp: [toAtk] }] : []),
-    ...(showDefLoss ? [{ text: totalOnly ? `${defLossText} to ${defSide}` : `${defSide} ${defLossText}`, hp: defMarks }] : []),
+    ...(showAtkLoss ? [{ text: `${loser(e.attacker_owner, atkSide)} ${toAtk.text}`, hp: [toAtk] }] : []),
+    ...(showDefLoss ? [{ text: totalOnly ? `${defLossText} to ${defSide}` : `${loser(d.owner, defSide)} ${defLossText}`, hp: defMarks }] : []),
   ];
   if (mine(e.attacker_owner)) sides.reverse();
   const losses = sides.length ? (involved ? ': ' : '. Losses: ') + sides.map((x) => x.text).join(', ') : '';
@@ -1203,8 +1214,8 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         return diplomacyLine(`War: ${both(team(r.a), team(r.b))} · started this turn`, {
           weight: 2, tone: 'neutral', details: [`Declared by ${r.declarers.map(team).join(' and ')}.`,
             r.declarers.includes(ctx.teamId ?? -1)
-              ? 'No treaty stood between you, so the war began at once and the attacks you ordered took place this turn.'
-              : 'No treaty stood between them, so the war began at once and the attacks they ordered took place this turn.'],
+              ? 'No treaty stood between you, so the war began at once.'
+              : 'No treaty stood between them, so the war began at once.'],
         });
       }
       const onYou = ctx.teamId !== undefined && [r.a, r.b].includes(ctx.teamId) && !r.declarers.includes(ctx.teamId);
@@ -2042,9 +2053,12 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         return `${unitLabel(ctx, id, e.player)}${pos ? ` ${at(ctx, pos)}` : ''}`;
       };
       const named = (text: string) => rename(text.replace(/\b(?:Settler|[Uu]nit|aircraft) (\d+)\b/g, (_, id: string) => unit(Number(id)).replace(/^Your /, 'your ')));
+      // The cause may be hidden by fog. Suggest a retry without guessing what stopped the move.
+      const move = /^Move of unit (\d+) failed$/.exec(e.reason);
       // A reason that starts with the unit is the whole sentence: "Your Settler at Brasslock could not found a city: …".
       const lead = /^(?:Settler|Unit) (\d+)(:?) (.*)$/s.exec(e.reason);
-      const text = lead ? `${unit(Number(lead[1]))}${lead[2]} ${named(lead[3])}`
+      const text = move ? `${unit(Number(move[1]))} couldn't reach its destination.${e.player === ctx.me ? ' Try a nearer explored tile.' : ''}`
+        : lead ? `${unit(Number(lead[1]))}${lead[2]} ${named(lead[3])}`
         : e.player === ctx.me ? `Order failed: ${named(e.reason)}` : `${who(ctx, e.player)}: order failed: ${named(e.reason)}`;
       return line('orders', text, {
         players: [e.player],

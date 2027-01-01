@@ -433,7 +433,7 @@ for (const size of SIZES) test.describe(`unit panel ${size.name}`, () => {
       const store = (window as unknown as GameWindow).legatum;
       const view = store.getState().views![0];
       store.setState({ reportOpen: false, report: { turn: view.turn, lines: [[]], events: [[]], hash: 'unit-tour', moments: [[
-        { id: 'keshig-tour', eventIndex: 0, tier: 'major', owner: view.me, faction: 'Mongols', partner: false, at: null, title: 'Keshig', effect: '', lore: '', details: [], deltas: [], unitIntro: { id: 'keshig', kind: 'Cataphract', faction: 'Mongols' } },
+        { id: 'keshig-tour', eventIndex: 0, tier: 'major', owner: view.me, faction: 'Mongols', partner: false, at: null, title: 'Keshig', effect: '', lore: '', details: [], deltas: [], unitIntro: { id: 'keshig', kind: 'Knight', faction: 'Mongols' } },
         { id: 'gaesatae-tour', eventIndex: 1, tier: 'major', owner: view.me, faction: 'Celts', partner: false, at: null, title: 'Gaesatae', effect: '', lore: '', details: [], deltas: [], unitIntro: { id: 'gaesatae', kind: 'Phalangite', faction: 'Celts' } },
         { id: 'musket-tour', eventIndex: 1, tier: 'major', owner: view.me, faction: 'Mongols', partner: false, at: null, title: 'Musketman', effect: '', lore: '', details: [], deltas: [], unitIntro: { id: 'musketman', kind: 'Musketman', faction: 'Mongols' } },
         { id: 'settler-tour', eventIndex: 1, tier: 'major', owner: view.me, faction: 'Mongols', partner: false, at: null, title: 'Settler', effect: '', lore: '', details: [], deltas: [], unitIntro: { id: 'settler', kind: 'Settler', faction: 'Mongols' } },

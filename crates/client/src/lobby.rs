@@ -161,8 +161,6 @@ pub struct Lobby {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub observer: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub campaigns: bool,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub colonies: bool,
 }
 
@@ -223,7 +221,6 @@ pub fn new_lobby_with_search(
         search,
         live_feedback: false,
         observer: false,
-        campaigns: false,
         colonies: false,
     };
     let humans = if mode == LobbyMode::Host { 2 } else { 1 };
@@ -709,7 +706,6 @@ pub fn build_setup_with(
     setup.barbarians = true;
     setup.deals = true;
     setup.industry = true;
-    setup.rule_experiments.campaigns = l.campaigns;
     Ok(setup)
 }
 

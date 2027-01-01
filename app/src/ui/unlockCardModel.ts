@@ -4,7 +4,7 @@
 // unlock forecast, never from prose here; the flavour lines live in unlockLore.ts.
 import { unitSupplyLine } from '../resources';
 import {
-  BUILDING_STATS, CLASS_BONUS_PERCENT, MOUNTED_CITY_PENALTY_PERCENT, RULES, WALLS_FIRE_RULE, CLASS_NAME, KESHIG_SHOT_LIMIT, MOUNTED_MOVES, NO_CLASS_BONUS, hasUnlimitedAirRange, UNIT_NAME, UNIT_STATS, attacksInMelee, buildingBlurb, buildingCardStats, missionBuilding,
+  BUILDING_STATS, CLASS_BONUS_PERCENT, MOUNTED_CITY_PENALTY_PERCENT, RULES, WALLS_FIRE_RULE, CLASS_NAME, KESHIG_KIND, KESHIG_SHOT_LIMIT, MOUNTED_MOVES, NO_CLASS_BONUS, hasUnlimitedAirRange, UNIT_NAME, UNIT_STATS, attacksInMelee, buildingBlurb, buildingCardStats, missionBuilding,
   effectiveUnitCost, familyNames, itemName, pluralUnit, unitClass, unitEraTier, isGreatWork, unitStatsFor,
 } from '../data';
 import { pieceComparison, type PieceComparison } from '../pieceCompare';
@@ -103,7 +103,8 @@ export function unitMatchup(cls: UnitClass | null, bow = false, modern = false):
   const b = `+${CLASS_BONUS_PERCENT}% strength`;
   const line = cls === 'Melee' ? `Holds off mounted units (${b} against them). Ranged units shoot it down.`
     : cls === 'Ranged' ? `Shoots the melee line from range with no reply. Mounted units ride it down in a charge (${b} against it), but get no bonus under its fire.`
-    : `Rides down ranged units in a charge (${b} against them, none under their fire), ${MOUNTED_MOVES} moves; −${MOUNTED_CITY_PENALTY_PERCENT}% charging a city. The melee line holds it off${bow ? ', but gets no bonus against its arrows' : ''}.`;
+    : bow ? `Charges get ${b} against ranged units and −${MOUNTED_CITY_PENALTY_PERCENT}% against cities. The melee line gets no bonus against its arrows.`
+    : `Rides down ranged units in a charge (${b} against them, none under their fire), ${MOUNTED_MOVES} moves; −${MOUNTED_CITY_PENALTY_PERCENT}% charging a city. The melee line holds it off.`;
   return { line, beats: beats.map((c) => WORDS[c]), weakTo: weakTo.map((c) => WORDS[c]) };
 }
 
@@ -192,7 +193,7 @@ const UNIT_BY_WORD = (() => {
     map.set(UNIT_NAME[kind], kind);
     map.set(pluralUnit(UNIT_NAME[kind]), kind);
   }
-  map.set('Keshigs', 'Cataphract');
+  map.set('Keshigs', KESHIG_KIND);
   return map;
 })();
 

@@ -107,7 +107,19 @@ def include_rest(models, mesh, skin, rest):
             model['high'] = max(model['high'], round(float(z.max()), 3))
 
 
-def pack(out_dir, models, paint, lossy=None, poses=None, round_=None, beside=None, poses_of=None, light=None, **more):
+def reindex(fine, coarse, indices):
+    """Where the coarse copy only drops faces, point its triangles into the fine copy."""
+    def rows(data):
+        return np.frombuffer(data, 'V24').tolist()
+    where = {corner: i for i, corner in enumerate(rows(fine))}
+    try:
+        table = np.array([where[c] for c in rows(coarse)], '<u2')
+    except KeyError:
+        return None
+    return table[np.frombuffer(indices, '<u2')].tobytes()
+
+
+def pack(out_dir, models, paint, lossy=None, poses=None, round_=None, beside=None, poses_of=None, light=None, share_corners=False, **more):
     """Write one pack. `lossy` is a WebP quality, for a sheet too large to keep exact. `beside` is more files, bytes by
     name, and `more` joins the manifest. `poses_of` names the unit whose finer copy this is: it brings the same poses, which are
     checked and left to that pack. Its levels grow out of each other, and the last out of that unit's finest one, which this works out
@@ -151,6 +163,15 @@ def pack(out_dir, models, paint, lossy=None, poses=None, round_=None, beside=Non
             first = begun[name][k] if begun else None
             was = (starts(first, first['late'], len(v) // 24 - level['tris'][:len(level['tris']) - level.get('under', 0)].max() - 1), skin(name, first, poses.shape[1]) if poses_of else b'') if begun else ()
             check(not begun or len(was[0]) == len(v), f'{name}: a start for each corner')
+            if share_corners and k:
+                check(not held and not was, 'shared corners need matching skin and growth data')
+                shared = reindex(finest, v, i)
+                if shared is not None:
+                    rows.append({'corners': rows[0]['corners'], 'indices': [len(files['mesh.i']) // 2, index_count]})
+                    files['mesh.i'] += shared
+                    continue
+            if k == 0:
+                finest = v
             if (v, i, held, *was) not in kept:
                 kept[v, i, held, *was] = {'corners': [len(files['mesh.v']) // 24, corner_count],
                                     'indices': [len(files['mesh.i']) // 2, index_count]}

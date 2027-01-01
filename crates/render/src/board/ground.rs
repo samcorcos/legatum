@@ -534,14 +534,34 @@ impl Ground {
     }
 
     pub fn lay_marks(&mut self, [marks, lines]: [Texture; 2]) {
-        self.shared = true;
+        self.drop_own(&[&marks, &lines]);
         (self.marks, self.lines) = (marks, lines);
         self.groups = None;
     }
 
+    /// Free the marks that show if nothing keeps them, before others than `next` take their place.
+    fn drop_own(&mut self, next: &[&Texture]) {
+        for old in [&self.marks, &self.lines] {
+            if !self.shared && !next.contains(&old) {
+                old.destroy();
+            }
+        }
+        self.shared = true;
+    }
+
+    /// Nobody keeps these pages any more. The one that shows is this ground's own again.
+    pub fn let_go(&mut self, pages: impl Iterator<Item = Texture>) {
+        for page in pages {
+            if page != self.marks && page != self.lines {
+                page.destroy();
+            }
+        }
+        self.shared = false;
+    }
+
     /// Take a page whose parts are all in, in place of the one that shows.
     pub fn take_marks(&mut self, d: &Device, q: &Queue, marks: Texture, texel: f32) {
-        self.shared = true;
+        self.drop_own(&[&marks]);
         self.marks = marks;
         self.groups = None;
         self.read_marks(d, q, texel);

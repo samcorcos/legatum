@@ -102,10 +102,14 @@ async function archerGame() {
 
 it.each([
   ['Archer', 'Ranged Attack', 'Move'],
-  ['Cataphract', 'Move or attack', 'Ranged Attack'], // Mongol Keshig
+  ['Knight', 'Move or attack', 'Ranged Attack'], // Mongol Keshig
 ] as const)('%s offers both legal orders, %s leading', async (kind, first, second) => {
   const { view, unit } = await archerGame();
   unit.kind = kind;
+  if (kind === 'Knight') {
+    view.players.find(p => p.id === view.me)!.faction = 'Mongols';
+    unit.ranged = 20;
+  }
   act(() => root.render(<UnitPanel unit={unit} view={view} />));
   const primary = container.querySelectorAll('button.primary');
   expect(primary).toHaveLength(1);

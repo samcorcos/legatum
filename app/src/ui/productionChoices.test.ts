@@ -8,7 +8,7 @@ it('forecasts every worked Farm, and the Steel and road capacity lost to synthet
   expect(industryForecast(works, 1)).toBe('+12 Food from 6 Farms · +2 per working Farm');
   const plant = { item: { kind: 'Building', building: 'HaberBoschPlant' } } as ProductionOption;
   expect(industryForecast(plant, 1, { active_corridors: [{ from: 1, to: 2, production: 7 }] }))
-    .toBe('+2 Niter a turn · −1 Steel a turn · ends 7 Production by road');
+    .toBe('Turns 2 Coal and 1 Iron into 3 Niter a turn · makes no Steel · ends 7 Production by road');
 });
 const option = (unit: UnitKind) => ({ item: { kind: 'Unit', unit } }) as ProductionOption;
 it('folds only available superior successors and keeps every old choice discoverable', () => {

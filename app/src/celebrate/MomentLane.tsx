@@ -408,7 +408,7 @@ export function MomentLane() {
         {c.wonder && <WonderHistory kind={c.wonder} heading={false} />}
         </div>
         <footer>
-          {c.wonder && <button className="btn quiet" data-wonder-history onClick={() => useGuide.getState().show('victory')}>History in How to Play</button>}
+          {c.wonder && <button className="btn quiet" data-wonder-history onClick={() => useGuide.getState().show('history', c.title)}>History in How to Play</button>}
           <button className="btn primary moment-primary" data-primary-action onClick={() => { feel.select(); momentPrimary(c).act(); dismiss(); }}>
             {momentPrimary(c).label} <span className="kbd">Return</span></button>
         </footer>

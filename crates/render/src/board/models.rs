@@ -6,7 +6,6 @@ use super::idle::{self, Idle};
 use super::march::{self, Gait};
 use super::pack::{Corner, Hold, Level, Model, Pack, Pictures};
 use super::plan::{Place, Wings};
-use super::towns::WALLS;
 use super::walls::Walls;
 use std::collections::BTreeMap;
 use wgpu::{
@@ -48,6 +47,7 @@ pub struct Stand {
     pub tip: [i16; 2],
     /// How far it has grown out of its coarser copy (`growing` in models.wgsl), [`GROWN`] for all the way. Then, for a coarser copy that stands
     /// below one that grows, how far it has sunk into itself and into the ground. On a unit, how much of its finer copy has grown at all.
+    /// On a rigid work the second number can be negative to mirror it across its local y axis.
     pub grow: [i16; 2],
 }
 
@@ -1073,11 +1073,12 @@ impl Models {
             };
             for (model, place) in houses {
                 let foot = place.foot(ground);
-                put(model, scale, &|own| place.stand(own, scale), &|_| foot);
+                let large = scale * place.large;
+                put(model, large, &|own| place.stand(own, scale), &|_| foot);
             }
             if let Some((walls, pieces)) = &walls {
                 for &(model, side) in pieces {
-                    put(model, WALLS, &|own| walls.bend(side, own), &|at| {
+                    put(model, walls.scale(), &|own| walls.bend(side, own), &|at| {
                         ground(at).max(0.)
                     });
                 }
@@ -1121,7 +1122,7 @@ impl Models {
         let base = joined.corners.len() as u16;
         let stand = |all: &[Corner]| {
             let mut stood = walls.bend(side, &all[part(&own.corners)]);
-            reach_down(&mut stood, WALLS, ground, &|at| ground(at).max(0.));
+            reach_down(&mut stood, walls.scale(), ground, &|at| ground(at).max(0.));
             stood
         };
         joined.corners.extend(stand(&pack.corners));
@@ -1641,6 +1642,7 @@ mod tests {
         others.sort();
         let expected = [
             "caravans",
+            "scholars",
             "unit-artillery",
             "unit-autonomous-armour",
             "unit-carrier",

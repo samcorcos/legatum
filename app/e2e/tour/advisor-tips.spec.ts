@@ -56,7 +56,7 @@ async function edit(page: Page, kind: 'gold' | 'buy' | 'found' | 'army') {
     s.select(null);
     return { city: city.id, name: city.name };
   // gate-allow: the staged row's hint; the app shows the core's own
-  }, { kind, iron: stockRow('Iron', 0, { hint: 'Bring an Iron deposit inside your borders.', revealed_by: 'IronWorking' }) });
+  }, { kind, iron: stockRow('Iron', 0, { hint: 'Bring an Iron deposit inside your borders.', revealed_by: 'Mining' }) });
 }
 
 const park = (page: Page, h: number) => page.mouse.move(5, h / 2);

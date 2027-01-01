@@ -841,10 +841,10 @@ pub struct ProductionOption {
     pub buy_quote: Option<economy::BuyQuote>,
     /// Income with this item's automatic tile priorities, at the current population.
     pub yields: CityYields,
-    /// What this building changes in a city that loses yields to corruption. Full views only; None
-    /// for other items and everywhere else, where the listed yields stand.
+    /// What this building changes in this city. Full views only; None for other items, and where the
+    /// engine can't promise a number (`building_gains`), so the listed yields stand.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub gain: Option<economy::BuildingGain>,
+    pub gain: Option<Box<economy::BuildingGain>>,
     /// Turns at this item's production rate, including transferable stored progress and purchases of
     /// this item. Assumes sufficient population and space to spawn a completed unit.
     /// -1 during resistance or when more production is needed and none accumulates.
@@ -941,6 +941,9 @@ pub struct UnavailableOption {
     pub prerequisite_building: Option<BuildingKind>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub queue_blocker: Option<QueueBlocker>,
+    /// As `ProductionOption::gain`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gain: Option<Box<economy::BuildingGain>>,
     /// Progress banked for this item, waiting until the city can build it again.
     pub production_banked: i32,
 }
@@ -1124,6 +1127,9 @@ pub struct BuyableTile {
     pub ring: i32,
     /// Gold to buy it now.
     pub price: i32,
+    /// What the natural wonder on it would add to this city each turn, with the city as it is today.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wonder_gain: Option<Yields>,
 }
 
 /// The tile a city's next growth claims, with what it adds.
@@ -1788,8 +1794,6 @@ pub struct GoalCityView {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PlayerView {
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub campaigns: Vec<crate::campaigns::Campaign>,
     #[serde(
         default,
         skip_serializing_if = "crate::experiments::RuleExperiments::is_default"
@@ -1840,6 +1844,9 @@ pub struct PlayerView {
     /// The viewer's stockpiles: every raw resource, revealed or not, then every good.
     #[serde(default)]
     pub stockpiles: Shared<Vec<crate::stockpile::StockpileView>>,
+    /// What their forecasts come from, for the client to change by this turn's orders.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stock_plan: Option<Box<crate::stockpile::StockPlan>>,
     /// The world market: the price of every material, and what the viewer can do there.
     #[serde(default)]
     pub market: Shared<Vec<crate::market::MarketView>>,
@@ -1886,6 +1893,9 @@ pub struct PlayerView {
     /// Own deliveries and passing traffic in sight, for the 3D map (`caravans`). Only in the `Full` view.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub caravans: Vec<crate::caravans::Caravan>,
+    /// Who brings the technology under research along the roads in sight, for the 3D map. Only in the `Full` view.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub scholars: Vec<crate::caravans::Scholar>,
     /// Your team's aircraft, each in one city's hangar (`rules::air`); nobody else's are visible.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub aircraft: Vec<AircraftView>,
@@ -2106,7 +2116,6 @@ impl PlayerView {
             .collect();
         let cities: Vec<CityView> = self.cities.iter().map(CityView::slim_for_combat).collect();
         Self {
-            campaigns: Vec::new(),
             rule_experiments: self.rule_experiments,
             ai_alliances: self.ai_alliances,
             diplomacy: self.diplomacy.clone(),
@@ -2128,6 +2137,7 @@ impl PlayerView {
             players: self.players.clone(),
             economy: self.economy.clone(),
             stockpiles: Shared::default(),
+            stock_plan: None,
             market: Shared::default(),
             industry: None,
             research: self.research.clone(),
@@ -2143,6 +2153,7 @@ impl PlayerView {
             royal_tombs: Vec::new(),
             tomb_sites: Vec::new(),
             caravans: Vec::new(),
+            scholars: Vec::new(),
             aircraft: self.aircraft.clone(),
             air_sightings: Vec::new(),
             air_contacts: Vec::new(),
@@ -2921,6 +2932,7 @@ fn buyable_tiles(state: &GameState, c: &City, buy_candidates: &[Hex]) -> Vec<Buy
             tile,
             ring: tile.distance(c.pos),
             price: crate::rules::cities::tile_price(c, tile),
+            wonder_gain: economy::wonder_gain(state, c, tile),
         })
         .collect();
     tiles.sort_by_key(|b| (b.ring, b.tile));
@@ -3170,9 +3182,17 @@ pub fn tactical_view(state: &GameState, me: PlayerId, public: &PublicView) -> Pl
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum BuildMode {
     Full,
+    /// `Full` without what each building would change in its city (`ai_view`).
+    Brain,
     Decisions,
     Tactical,
     Map,
+}
+
+impl BuildMode {
+    fn full(self) -> bool {
+        matches!(self, Self::Full | Self::Brain)
+    }
 }
 
 fn tactical_city_detail(state: &GameState, c: &City) -> CityDetail {
@@ -3247,10 +3267,12 @@ pub fn player_view_with(state: &GameState, me: PlayerId, public: &PublicView) ->
 }
 
 /// `player_view` for a brain (a deal quote, a stand-in, a rollout): the same view without the charts'
-/// record, `PlayerView::history`, and without what no screen shows of an unmet empire (`unmet::hide_unmet`).
+/// record, `PlayerView::history`, without `ProductionOption::gain`, which no brain reads, and without what
+/// no screen shows of an unmet empire (`unmet::hide_unmet`).
 /// An AI seat's own turn uses `ViewDetail::Decisions`, which has neither.
 pub fn ai_view(state: &GameState, me: PlayerId) -> PlayerView {
-    let mut view = player_view(state, me);
+    let (public, cache) = (public_view(state), &mut Default::default());
+    let mut view = build_player_view(state, me, &public, BuildMode::Brain, Some(cache));
     view.history = None;
     unmet::hide_unmet(&mut view);
     view
@@ -3341,7 +3363,7 @@ fn build_player_view(
     mode: BuildMode,
     mut cache: Option<&mut crate::yields_cache::ViewCache>,
 ) -> PlayerView {
-    let full = mode == BuildMode::Full;
+    let full = mode.full();
     let tactical = mode == BuildMode::Tactical;
     let given = state;
     let carried = if tactical {
@@ -3379,14 +3401,15 @@ fn build_player_view(
     };
     let industry_view = (!lightweight && state.setup.rule_experiments.industry)
         .then(|| crate::industry::view_with_vision(state, me, visible, None));
-    let (corridor_in, corridor_out) = industry_view
+    let roads = industry_view
         .as_ref()
         .map(|iv| crate::industry::transfers_from_corridors(&iv.active_corridors))
         .unwrap_or_default();
+    let (corridor_in, corridor_out) = &roads;
     let (food, food_legs) = if lightweight || !state.map.has_roads() {
         Default::default()
     } else {
-        crate::food::forecast_flows_and_legs(state, me, Some(&corridor_out))
+        crate::food::forecast_flows_and_legs(state, me, Some(corridor_out))
     };
     let has_project_export = corridor_out.iter().any(|(&cid, &exported)| {
         exported > 0
@@ -3400,11 +3423,11 @@ fn build_player_view(
     let paid = crate::deal_start::DealStart::of(state, Some(me)).and_then(|s| s.gold());
     let income = (!lightweight).then(|| {
         if let Some(paid) = paid {
-            return economy::player_income_with_payments(state, me, &corridor_out, paid);
+            return economy::player_income_with_payments(state, me, corridor_out, paid);
         }
         if has_project_export {
             let wonders = economy::map_wonders(state);
-            return economy::player_income_with_exports(state, me, &wonders, &corridor_out);
+            return economy::player_income_with_exports(state, me, &wonders, corridor_out);
         }
         let cached = public
             .player_incomes
@@ -3429,10 +3452,11 @@ fn build_player_view(
     let disband_saves = full.then(|| economy::disband_upkeep_saving(state, me, military_units));
     let tile_count = state.map.tiles.len();
     // Worked out once: every card that waits for materials says how many come in.
-    let stockpiles = if lightweight {
-        Vec::new()
+    let (stock_plan, stockpiles) = if lightweight {
+        (None, Vec::new())
     } else {
-        crate::stockpile::views(state, me)
+        let (plan, views) = crate::stockpile::plan_and_views(state, me, Some(&roads));
+        (full.then(|| Box::new(plan)), views)
     };
     let mut own_city_count: usize = 0;
     let blocked_hexes: Vec<bool> = if tactical {
@@ -3709,6 +3733,7 @@ fn build_player_view(
             .iter()
             .any(|d| matches!(d, crate::missions::Deed::Wonder(_)))
     });
+    let mut roads = None;
     let mut cities: Vec<CityView> = state
         .cities
         .values()
@@ -3764,6 +3789,7 @@ fn build_player_view(
                         detail,
                         &stockpiles,
                         cache.as_deref_mut().expect("city detail needs cache"),
+                        (mode == BuildMode::Full).then_some(&mut roads),
                     ))
                 } else if tactical {
                     Some(tactical_city_detail(state, c))
@@ -3804,7 +3830,6 @@ fn build_player_view(
 
     let (Some(income), Some(forecasts)) = (income, forecasts) else {
         return PlayerView {
-            campaigns: state.player(me).campaigns.clone(),
             rule_experiments: state.setup.rule_experiments,
             ai_alliances: !state.setup.ai_alliance_pairs().is_empty(),
             diplomacy: crate::diplomacy::tactical_view(state).into(),
@@ -3830,6 +3855,7 @@ fn build_player_view(
             }
             .into(),
             stockpiles: Shared::default(),
+            stock_plan: None,
             market: Shared::default(),
             industry: None,
             research: ResearchView {
@@ -3855,6 +3881,7 @@ fn build_player_view(
             cities_bought: 0,
             byzantine_capitals,
             caravans: Vec::new(),
+            scholars: Vec::new(),
             great_works: Vec::new(),
             standings: Default::default(),
             winner: state.winner,
@@ -4082,8 +4109,49 @@ fn build_player_view(
     } else {
         Vec::new()
     };
+    let scholars = (player.researching.filter(|_| full && again.is_none()))
+        .map(|tech| {
+            let from = teachers_of(tech);
+            if from.is_empty() {
+                return Vec::new();
+            }
+            let percent = economy::diffusion_percent(from.len() as i32, has_education);
+            let sight = crate::roads::CommercialSight::with_visible(given, me, visible.clone());
+            let cities = (cities.iter())
+                .filter_map(|c| {
+                    let tile = given.map.index(c.pos)?;
+                    let works = if c.owner == me {
+                        (given.cities.get(&c.id)).is_some_and(|c| sight.endpoint(given, c, tile))
+                    } else {
+                        !c.razing
+                    };
+                    works.then_some(crate::caravans::KnownCity {
+                        owner: c.owner,
+                        tile,
+                        is_capital: c.is_capital,
+                    })
+                })
+                .collect();
+            // Nobody is told whom an unmet empire is at War with.
+            let unmet = |p: PlayerId| {
+                let other = given.team_of(p);
+                !p.is_barbarian() && other != team && !knows(given, team, other)
+            };
+            let theirs = (given.map.tiles.iter().enumerate())
+                .filter(|(_, t)| t.owner.is_some_and(unmet))
+                .map(|(i, _)| i);
+            let guarded = (given.units.values())
+                .filter(|u| crate::rules::is_military(u.kind) && unmet(u.owner))
+                .filter_map(|u| given.map.index(u.pos).filter(|&i| visible.get(i)));
+            let known = crate::caravans::Known {
+                cities,
+                unsure: theirs.chain(guarded).collect(),
+            };
+            let sees = |i| visible.get(i);
+            crate::caravans::scholars(given, me, &sight, &known, &from, percent, sees)
+        })
+        .unwrap_or_default();
     PlayerView {
-        campaigns: state.player(me).campaigns.clone(),
         rule_experiments: state.setup.rule_experiments,
         ai_alliances: !state.setup.ai_alliance_pairs().is_empty(),
         diplomacy: diplomacy.into(),
@@ -4120,6 +4188,7 @@ fn build_player_view(
             crate::market::views(state, me).into()
         },
         stockpiles: stockpiles.into(),
+        stock_plan,
         industry: industry_view,
         research: research.into(),
         army_breakdown: if full {
@@ -4140,6 +4209,7 @@ fn build_player_view(
         royal_tombs,
         tomb_sites,
         caravans,
+        scholars,
         aircraft: aircraft_views(state, team),
         air_sightings: state
             .aircraft
@@ -4258,6 +4328,18 @@ fn add_city_facts(
     }
 }
 
+/// What `target` sees, for someone who only watches: an eliminated player, or whoever watches AI empires.
+pub fn watched_view(state: &GameState, target: PlayerId) -> PlayerView {
+    watched_view_with(state, target, &public_view(state))
+}
+
+/// Every view for a watcher comes through here. Whoever only watches researches nothing, so no scholar comes.
+fn watched_view_with(state: &GameState, target: PlayerId, public: &PublicView) -> PlayerView {
+    let mut view = player_view_with(state, target, public);
+    view.scholars.clear();
+    view
+}
+
 /// Omniscient view for AI-vs-AI observer mode (anchored on seat 0).
 pub fn observer_view(state: &GameState) -> PlayerView {
     observer_view_for(state, PlayerId(0))
@@ -4269,7 +4351,7 @@ pub fn observer_view(state: &GameState) -> PlayerView {
 /// keeps its own identity instead of looking like seat 0.
 pub fn observer_view_for(state: &GameState, perspective: PlayerId) -> PlayerView {
     let public = public_view(state);
-    let mut view = player_view_with(state, perspective, &public);
+    let mut view = watched_view_with(state, perspective, &public);
     if let Some(traffic) = public.traffic.get() {
         view.caravans = traffic.visible(perspective, |_| true);
     }
@@ -4344,7 +4426,7 @@ pub fn observer_view_for(state: &GameState, perspective: PlayerId) -> PlayerView
         .cities
         .values()
         .map(|c| {
-            let (gold_per_turn, forecasts, stockpiles, cache) =
+            let (gold_per_turn, forecasts, stockpiles, cache, roads) =
                 owner_ctx.entry(c.owner).or_insert_with(|| {
                     let income = economy::player_income(state, c.owner);
                     let net = crate::food::net_changes(snapshot.food.clone());
@@ -4352,7 +4434,7 @@ pub fn observer_view_for(state: &GameState, perspective: PlayerId) -> PlayerView
                     let mut cache = crate::yields_cache::ViewCache::default();
                     cache.begin(state);
                     let stockpiles = crate::stockpile::views(state, c.owner);
-                    (income.gold.total, forecasts, stockpiles, cache)
+                    (income.gold.total, forecasts, stockpiles, cache, None)
                 });
             let military_units = forecasts.military_units;
             let observation = CityMemory::from(c);
@@ -4375,6 +4457,7 @@ pub fn observer_view_for(state: &GameState, perspective: PlayerId) -> PlayerView
                     ViewDetail::Full,
                     stockpiles,
                     cache,
+                    Some(roads),
                 )),
                 state.player(c.owner).faction,
                 state.setup.rule_experiments,
@@ -4412,7 +4495,7 @@ fn unit_view(
     // The owner's `PlayerView::stockpiles`, when worked out.
     stockpiles: Option<&[crate::stockpile::StockpileView]>,
 ) -> UnitView {
-    let full = mode == BuildMode::Full;
+    let full = mode.full();
     let map_only = mode == BuildMode::Map;
     let needs_upgrades = !map_only;
     let stats = state.unit_stats_of(u);
@@ -4639,6 +4722,96 @@ fn worded(
     }
 }
 
+/// What each building this city hasn't got would change here (`ProductionOption::gain`). Left out, so
+/// that the listed yields stand: a building whose lower tier is missing, since the two would be
+/// counted together, and every building that makes yields in a city that doesn't pay its owner
+/// (`pays`), is being razed, is held by an occupation, or gives its yields to the Royal Tomb.
+fn building_gains(
+    state: &GameState,
+    c: &City,
+    cached: &mut crate::yields_cache::CityCache,
+    corrupt: Option<&economy::CorruptCity>,
+    road_food: crate::food::Flow,
+    roads: &mut Option<crate::food::RoadForecast>,
+    pays: bool,
+) -> Vec<(BuildingKind, economy::BuildingGain)> {
+    let owner = state.player(c.owner);
+    let mut gains = Vec::new();
+    if let Some(walls) = economy::new_walls(state, c) {
+        let gain = economy::BuildingGain {
+            new_walls: Some(walls),
+            ..Default::default()
+        };
+        gains.push((BuildingKind::Walls, gain));
+    }
+    if let Some(walls) = economy::walls_gain(c) {
+        let gain = economy::BuildingGain {
+            walls: Some(walls),
+            ..Default::default()
+        };
+        gains.push((BuildingKind::UpgradeWalls, gain));
+    }
+    let frozen = || crate::rules::occupation::city_freeze(state, c).is_some();
+    if !pays || c.razing || owner.tomb_work || frozen() {
+        return gains;
+    }
+    let rules = state.setup.rule_experiments;
+    let own = |total| economy::before_conversion(owner, total);
+    let idle = own(cached.yields(state, c, None, true).total);
+    for building in BuildingKind::ALL {
+        let item = ProductionItem::Building { building };
+        if matches!(building, BuildingKind::Walls | BuildingKind::UpgradeWalls)
+            || c.buildings.has_building(building)
+            || crate::landmarks::is_landmark(building)
+            || data::is_great_work(building)
+            || data::building_predecessor(building).is_some_and(|b| !c.buildings.has_building(b))
+            || data::item_requires_for_rules(rules, item).is_some_and(|t| !owner.techs.contains(&t))
+        {
+            continue;
+        }
+        let mut gain = match corrupt {
+            Some(city) => city.building(building),
+            None => economy::BuildingGain {
+                total: own(cached.yields(state, c, Some(building), true).total) - idle,
+                ..Default::default()
+            },
+        };
+        let mut shares = road_food.shares;
+        if building == BuildingKind::Roadworks {
+            let forecast =
+                roads.get_or_insert_with(|| crate::food::RoadForecast::new(state, c.owner));
+            let opens_silk_road =
+                owner.faction == Faction::Mongols && !economy::silk_road(state, c);
+            forecast.with_roadworks(c.id, gain.total.food, |roaded| {
+                shares |= roaded.shares;
+                gain.road_food = roaded.food;
+                if opens_silk_road {
+                    let mut built = c.clone();
+                    economy::install_building(&mut built, building);
+                    let after = economy::city_yields_mode_with_wonders(
+                        roaded.state,
+                        &built,
+                        None,
+                        None,
+                        cached.squatted(),
+                        Some(&cached.wonders(state)),
+                        true,
+                    );
+                    let total = own(after.total) - idle;
+                    if total != gain.total {
+                        gain.silk_road = (total - gain.total).gold;
+                        gain.total = total;
+                        gain.after = Some(after);
+                    }
+                }
+            });
+        }
+        gain.shares_food = shares;
+        gains.push((building, gain));
+    }
+    gains
+}
+
 #[allow(clippy::too_many_arguments)]
 fn city_detail(
     mission: Option<&mut crate::missions::MissionView>,
@@ -4655,6 +4828,8 @@ fn city_detail(
     detail: ViewDetail,
     stockpiles: &[crate::stockpile::StockpileView],
     cache: &mut crate::yields_cache::ViewCache,
+    // None leaves out what each building would change.
+    roads: Option<&mut Option<crate::food::RoadForecast>>,
 ) -> CityDetail {
     let shared_food = road_food.net();
     let production_cost = if matches!(c.producing, Some(ProductionItem::Project { .. })) {
@@ -4694,9 +4869,23 @@ fn city_detail(
         .then(|| {
             let inputs = || (cached.wonders(state), cached.squatted().to_vec());
             let shares = road_food.shares;
-            economy::CorruptCity::new(state, c, inputs, corridor_out, &yields, shares)
+            let idle = economy::city_yields_for_item(state, c, None, &base, false).total;
+            economy::CorruptCity::new(state, c, inputs, corridor_out, &yields, idle, shares)
         })
         .flatten();
+    let gains = if let Some(roads) = roads.filter(|_| full) {
+        let corrupt = corrupt.as_ref();
+        building_gains(state, c, &mut cached, corrupt, road_food, roads, pays)
+    } else {
+        Vec::new()
+    };
+    let gain_of = |item: ProductionItem| match item {
+        ProductionItem::Building { building } => {
+            let found = gains.iter().find(|(b, _)| *b == building);
+            found.map(|(_, gain)| Box::new(gain.clone()))
+        }
+        _ => None,
+    };
     cache.put(c.id, cached);
     let apply_food = |y: &mut economy::CityYields, item: Option<ProductionItem>| {
         // A switch away from Grow must not turn imports into build progress.
@@ -4717,6 +4906,7 @@ fn city_detail(
                     y.sources.push(economy::YieldSource {
                         label: label.into(),
                         yields: Yields::new(food, 0, 0, 0),
+                        conversion: false,
                     });
                 }
             }
@@ -4958,12 +5148,7 @@ fn city_detail(
                 turns_needed(cost - stored, rate).unwrap_or(-1)
             },
             yields: preview,
-            gain: match item {
-                ProductionItem::Building { building } => {
-                    corrupt.as_ref().map(|city| city.building(building))
-                }
-                _ => None,
-            },
+            gain: gain_of(item),
             supply_need,
             supply_needs,
             no_room: !buy_cache.has_spawn_room(state, c, item),
@@ -5111,6 +5296,7 @@ fn city_detail(
                     None
                 },
                 reason,
+                gain: gain_of(item),
                 production_banked: c.banked(item),
             })
         })

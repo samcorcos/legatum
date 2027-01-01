@@ -3946,9 +3946,8 @@ mod rebase {
     /// Settler path.
     #[test]
     fn raze_forecast_accounts_for_industry_road_corridor_net_production_r15() {
-        use crate::tests::{city, game_with, hex, stock, unit};
+        use crate::tests::{city, game_with, hex, unit};
         use legatum_core::diplomacy::RelationState;
-        use legatum_core::industry::SupplyKind;
         use legatum_core::resources::Resource;
         use legatum_core::state::{Aircraft, BankedProduction};
         use legatum_core::types::BuildingKind;
@@ -4023,8 +4022,6 @@ mod rebase {
             if with_road {
                 assert!(legatum_core::roads::connect(&mut s.map, hex(8, 2), &[hex(8, 7)]) > 0);
             }
-            // Free Steel for one corridor.
-            stock(&mut s, 0, &[(SupplyKind::Steel, 10)]);
             let plane = s.alloc_unit_id();
             s.aircraft.push(Aircraft {
                 id: plane,
@@ -4221,9 +4218,8 @@ mod rebase {
     /// player's own project there, nothing is drawn: `dest` and the Fighter are lost.
     #[test]
     fn raze_forecast_accounts_for_a_governors_corridor_recipient() {
-        use crate::tests::{city, game_with, hex, stock};
+        use crate::tests::{city, game_with, hex};
         use legatum_core::diplomacy::RelationState;
-        use legatum_core::industry::SupplyKind;
         use legatum_core::provinces::Province;
         use legatum_core::resources::Resource;
         use legatum_core::state::{Aircraft, BankedProduction};
@@ -4253,8 +4249,6 @@ mod rebase {
                 s.player_mut(p0).techs.insert(t.id);
             }
             s.player_mut(p0).gold = 5000;
-            // Free Steel for one corridor.
-            stock(&mut s, 0, &[(SupplyKind::Steel, 10)]);
 
             let _enemy_cap = city(&mut s, 1, hex(10, 8));
             let home = city(&mut s, 0, hex(2, 2));
@@ -4388,9 +4382,8 @@ mod rebase {
     /// disbanded-Settler case.
     #[test]
     fn raze_forecast_rejects_captured_swiss_mountain_road_for_non_alpine_r17() {
-        use crate::tests::{city, game_with, hex, stock, unit};
+        use crate::tests::{city, game_with, hex, unit};
         use legatum_core::diplomacy::RelationState;
-        use legatum_core::industry::SupplyKind;
         use legatum_core::resources::Resource;
         use legatum_core::roads::RoadLinkStatus;
         use legatum_core::state::{Aircraft, BankedProduction};
@@ -4513,8 +4506,6 @@ mod rebase {
                 expect_connected,
                 "post-capture Russian link connectivity mismatch"
             );
-            // Free Steel for one corridor.
-            stock(&mut s, 0, &[(SupplyKind::Steel, 10)]);
             let plane = s.alloc_unit_id();
             s.aircraft.push(Aircraft {
                 id: plane,

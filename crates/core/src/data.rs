@@ -225,7 +225,7 @@ pub const GERMANY_GOAL_CITIES: i32 = 4;
 
 /// Each empire that knows a technology and is joined by an open trade road makes it this percent
 /// cheaper (`economy::tech_teachers`).
-pub const TECH_DIFFUSION_PER_EMPIRE: i32 = 10;
+pub const TECH_DIFFUSION_PER_EMPIRE: i32 = 20;
 /// The most diffusion can take off (era overhaul: raised from 30 to 50, start value).
 pub const TECH_DIFFUSION_MAX: i32 = 50;
 /// Education: a technology with any diffusion discount costs this much less again
@@ -845,14 +845,12 @@ pub const TANK_MOVES: i32 = 5;
 pub const EARLY_TANK_MOVES: i32 = 3;
 pub const AUTONOMOUS_ARMOUR_MOVES: i32 = 6;
 
-/// The Keshig, the Mongol horse archer (`unit_stats_for`): the Mongols' Classical mounted unit
-/// (user, 2026-10-17: "the Mongol horde was in the 1200s... premature to give it right at the
-/// start"), so the Mongols build ordinary Horsemen in the Ancient era. Its Production price, and
-/// the ranged attack it has on top of the Cataphract's melee strength and moves. Set with the
-/// combat scenario simulator (`combat_scenarios --keshig`, `docs/sim-results/unit-classes/keshig.txt`).
-pub const KESHIG_KIND: UnitKind = UnitKind::Cataphract;
-pub const KESHIG_COST: i32 = 164;
-pub const KESHIG_RANGED: i32 = 18;
+/// The Mongol Keshig replaces the Medieval Knight at Chivalry (#4988). Keep the
+/// bow's share of the era's melee strength (18 × 32 / 26) and the price premium
+/// over the ordinary rider (164 × 204 / 150) from its former Classical slot.
+pub const KESHIG_KIND: UnitKind = UnitKind::Knight;
+pub const KESHIG_COST: i32 = 223;
+pub const KESHIG_RANGED: i32 = 22;
 pub const KESHIG_RANGE: i32 = 2;
 
 /// Whether a unit fights by closing in (the melee line, mounted units, Scouts): it can capture a
@@ -1184,7 +1182,7 @@ pub fn tech_card_effect_list(
         Electricity => &[("+1 Science per University family", CityScience)],
         Currency | Writing | Industrialization | Electronics => &[],
         // Industry only (`industry_card_effects`).
-        PikeAndShot | ScientificMethod | Automobile | Penicillin | Semiconductors => &[],
+        Mining | PikeAndShot | ScientificMethod | Automobile | Penicillin | Semiconductors => &[],
     }
 }
 
@@ -1346,7 +1344,7 @@ pub fn production_items() -> impl Iterator<Item = ProductionItem> {
 }
 
 /// Rule-aware immediate effects this faction can use, including Industry (Beta) changes
-/// (`SteamPower` on improved Iron deposits, `FusionPower` dropping the obsolete Coal/Oil waiver,
+/// (`SteamPower` and `Electricity` on improved deposits, `FusionPower` dropping the obsolete Coal/Oil waiver,
 /// and `StealthTechnology` retaining the jets’ supply requirements).
 pub fn tech_card_effects_in(
     rules: crate::experiments::RuleExperiments,
@@ -1363,9 +1361,16 @@ pub fn tech_card_effects_in(
     match tech {
         TechId::SteamPower => {
             effects.push(if faction == Faction::Germany {
-                "Each improved Iron deposit gives 2 more Iron a turn"
+                "Iron and Coal Mines give 2 more a turn"
             } else {
-                "Each improved Iron deposit gives 1 more Iron a turn"
+                "Iron and Coal Mines give 1 more a turn"
+            });
+        }
+        TechId::Electricity => {
+            effects.push(if faction == Faction::Germany {
+                "Every Mine and Oil Well on a deposit gives 2 more a turn"
+            } else {
+                "Every Mine and Oil Well on a deposit gives 1 more a turn"
             });
         }
         TechId::FusionPower => {
@@ -2205,8 +2210,7 @@ fn compute_unit_stats_made_by(
             s.strength += 4;
         }
         (Faction::Mongols, KESHIG_KIND) if !off.contains(FactionRule::MongolsKeshig) => {
-            // The Keshig, the Mongol horse archer (user, 2026-10-17): a Cataphract that can also
-            // shoot. Each turn it charges (a melee order) or shoots (a RangedAttack), never both.
+            // Each turn a Keshig can charge or shoot, never both.
             s.cost = KESHIG_COST;
             s.ranged = KESHIG_RANGED;
             s.range = KESHIG_RANGE;

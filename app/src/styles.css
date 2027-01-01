@@ -2529,6 +2529,15 @@ dialog.settings-modal {
 .bd-total > span:last-child {
   font: 600 15px/32px var(--num-font);
 }
+/* The building card fits a 1000x600 window with its longest list (#5015). */
+* + .yields-after { margin-top: 8px; }
+.yields-after > .bd-title { padding-bottom: 4px; margin-bottom: 2px; }
+.bd-part {
+  min-height: 20px;
+  padding-left: 20px;
+  line-height: 20px;
+  color: var(--ink-2);
+}
 .bd-note {
   margin-top: 4px;
   font: italic 400 14px/18px var(--display);
@@ -2972,6 +2981,10 @@ dialog.settings-modal {
   max-width: 260px;
   padding: 12px 16px;
   font-size: 13px;
+}
+/* A natural wonder's card is the longest: in a short window it is wider, so it fits beside the selected unit's panel (370 is the least that holds every kind, #4879). */
+@media (min-width: 980px) and (max-height: 700px) {
+  .tilecard:where(:has(> .tilecard-wonder-lead)) { max-width: 380px; }
 }
 .tilecard-head {
   display: flex;

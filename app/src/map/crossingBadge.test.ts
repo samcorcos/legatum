@@ -134,9 +134,9 @@ it.each([
   ['Plains', 'Coast', 'CombatDrone', 'Rome', true, [14 * drone, 24.6 * drone - 2.772 * (drone - 1) + STONE, false, 0], DECK],
   ['Plains', 'Coast', 'Archer', 'Rome', true, ARCHER, DECK], ['Coast', 'Plains', 'Archer', 'Rome', true, DECK, ARCHER],
   ['Plains', 'Coast', 'Cataphract', 'Rome', true, USUAL, DECK], ['Coast', 'Plains', 'Cataphract', 'Rome', true, DECK, USUAL],
-  ['Plains', 'Coast', 'Cataphract', 'Mongols', true, KESHIG, DECK], ['Coast', 'Plains', 'Cataphract', 'Mongols', true, DECK, KESHIG],
-  // Not met yet, he shows as a plain Cataphract and shoots as one.
-  ['Plains', 'Coast', 'Cataphract', 'Mongols', false, USUAL, DECK], ['Coast', 'Plains', 'Cataphract', 'Mongols', false, DECK, USUAL],
+  ['Plains', 'Coast', 'Knight', 'Mongols', true, KESHIG, DECK], ['Coast', 'Plains', 'Knight', 'Mongols', true, DECK, KESHIG],
+  // Before contact the Keshig looks like a plain Knight.
+  ['Plains', 'Coast', 'Knight', 'Mongols', false, USUAL, DECK], ['Coast', 'Plains', 'Knight', 'Mongols', false, DECK, USUAL],
 ] as const)('shoots from the piece drawn, from %s to %s, a %s of %s, met: %s', (from, to, kind, faction, met, before, after) => {
   const shares = [0, 0.25, 0.49, 0.51, 0.75, 1];
   crossing(from, to, faction, met, shares, kind).forEach(({ muzzle, start }, k) => {

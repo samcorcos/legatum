@@ -48,13 +48,13 @@ export const PIN_TOO_CLOSE = 'Too close to your pin. Remove that pin to put a ci
 /** The Settle lens's words for the inspected tile (the touch card's, else the hovered one once its card may show):
  * the site card's facts, and for the hovered explored land that is not a site, why it is not (the core's rule). */
 export function useSettleCard(view: PlayerView | null, lens: MapLensState, inspectedHex: Hex | null | undefined, hovered: Hex | null | undefined) {
-  const { scoreView, scoreUnit, reserved, siteAt, sitesByHex, pinning, pins, pinAt } = lens;
+  const { scoreView, scoreUnit, reserved, founding, siteAt, sitesByHex, pinning, pins, pinAt } = lens;
   const inspectedScore = inspectedHex ? siteAt(inspectedHex) : undefined;
   const inspectedSite = useMemo(() => {
     if (!scoreView || !scoreUnit || !inspectedScore) return null;
-    const site = settlementSite(scoreView, scoreUnit, inspectedScore.pos, reserved);
+    const site = settlementSite(scoreView, scoreUnit, inspectedScore.pos, reserved, founding);
     return site ? { ...site, rank: inspectedScore.rank } : null;
-  }, [scoreView, scoreUnit, inspectedScore, reserved]);
+  }, [scoreView, scoreUnit, inspectedScore, reserved, founding]);
   // A finger has no hover: the tapped tile stands in for it.
   const hover = hovered ?? inspectedHex;
   const hoverTile = view && hover ? view.tiles[tileIndex(hover, view.width, view.height)] : null;

@@ -75,19 +75,21 @@ export function stageLayout(stage: Stage, s: Screen): StageLayout {
 
 const same = (a: StageLayout | null, b: StageLayout | null) => JSON.stringify(a) === JSON.stringify(b);
 /** Follows the panels: they open, close and grow without telling anyone. */
-export function useStage(stage: Stage, on = true): StageLayout | null {
+export function useStage(stage: Stage, speaking = false): StageLayout | null {
   const [layout, setLayout] = useState<StageLayout | null>(null);
   useEffect(() => {
-    if (!on) return setLayout(null);
     const place = () => {
-      const screen = readScreen(), next = screen && stageLayout(stage, screen);
+      const screen = readScreen();
+      // Only the waiting figure yields to a pinned card. The card already moves to avoid a speech bubble.
+      if (screen && stage === 'rest' && !speaking) screen.above.push(...boxes('.game .map-touch-card'));
+      const next = screen && stageLayout(stage, screen);
       setLayout((was) => same(was, next) ? was : next);
     };
     place();
     const timer = window.setInterval(place, 150);
     addEventListener('resize', place);
     return () => { clearInterval(timer); removeEventListener('resize', place); };
-  }, [stage, on]);
+  }, [stage, speaking]);
   return layout;
 }
 

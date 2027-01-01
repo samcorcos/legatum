@@ -40,13 +40,13 @@ describe("India's Revenue Office", () => {
     const why = (building: BuildingKind, total: Partial<Yields>, back: Partial<Yields> = {}, shares_food = false) => {
       const order: Order = { type: 'SetProduction', city: city.id, item: { kind: 'Building', building } };
       const none = { food: 0, production: 0, gold: 0, science: 0 };
-      const gain = { total: { ...none, ...total }, won_back: { ...none, ...back }, after: city.detail!.yields };
+      const gain = { total: { ...none, ...total }, won_back: { ...none, ...back }, after: city.detail!.yields, shares_food };
       const corruption = { distance: 12, lost: none, at_minimum: false, at_limit: false, shares_food };
       return advisorWhy(order, view, { ...city, detail: { ...city.detail!, corruption, options: [{ item: order.item, gain } as ProductionOption] } });
     };
     const office: Order = { type: 'SetProduction', city: city.id, item: { kind: 'Building', building: 'Market' } };
     expect(advisorWhy(office, view, city)).toBe(`Revenue Office adds 3 Gold in ${city.name}.`);
-    expect(why('Market', { food: 2, production: 1, gold: 5 }, { food: 2, production: 1, gold: 2 })).toBe(`Revenue Office adds 3 Gold and wins back 2 Food, 1 Production and 2 Gold in ${city.name}.`);
+    expect(why('Market', { food: 2, production: 1, gold: 5 }, { food: 2, production: 1, gold: 2 })).toBe(`Revenue Office adds 3 Gold, and wins back 2 Food, 1 Production and 2 Gold in ${city.name}.`);
     // A building that adds nothing never falls back to its listed yields.
     expect(why('Workshop', {})).toBe(`Workshop adds no extra Production in ${city.name}, but you need it for a Forge.`);
     expect(why('Roadworks', {})).toBe(`Roadworks adds no extra Gold in ${city.name}, but it links cities within 8 tiles (12 with Railways).`);
@@ -610,14 +610,16 @@ describe('one decision at a time', () => {
     }
     // What works make.
     const why = (building: BuildingKind, v: PlayerView = egyptIndustry) => advisorWhy({ type: 'SetProduction', city: city.id, item: { kind: 'Building', building } }, v, city);
-    expect(why('Forge')).toMatch(/ makes 1 Steel a turn in /);
+    expect(why('Forge')).toMatch(/ turns 2 Iron and 1 Coal into 3 Steel each turn in /);
     expect(why('Factory')).toMatch(/ makes Machines for armour and aircraft\.$/);
-    expect(why('MunitionsWorks')).toBe('It makes 2 Munitions every turn and uses nothing up.');
-    expect(why('ChipFab')).toBe('It makes 2 Microchips every turn and uses nothing up.');
+    expect(why('MunitionsWorks')).toBe('Each turn it turns 2 Niter and 1 Iron into 3 Munitions.');
+    expect(why('ChipFab')).toBe('Each turn it turns 2 Silicon and 1 Machines into 3 Microchips.');
     expect(advisorWhy({ type: 'SetProduction', city: city.id, item: { kind: 'Unit', unit: 'Settler' } }, view, city))
       .toBe('A Settler founds a new city, and more cities grow your empire.');
     const upgrade: Order = { type: 'SetProduction', city: city.id, item: { kind: 'Building', building: 'UpgradeWalls' } };
     expect(advisorWhy(upgrade, view, city)).toBe(`Upgrade Walls adds +10% health to ${city.name}'s Walls.`);
+    const row = { item: upgrade.item, gain: { total: { food: 0, production: 0, gold: 0, science: 0 }, walls: { added: 15, most: 225 } } } as ProductionOption;
+    expect(advisorWhy(upgrade, view, { ...city, detail: { ...city.detail!, options: [row] } })).toBe(`Upgrade Walls adds 15 health to ${city.name}'s Walls.`);
     const walled = { ...city, walls: true, walls_level: 2, walls_upgrades: 2 };
     view.cities = view.cities.map((c) => (c.id === city.id ? walled : c));
     expect(advisorSuggestion(ctx([], null, [upgrade]), ['welcome'], [])?.title).toBe(`Build Upgrade Walls (+30%) in ${city.name}`);
@@ -639,6 +641,9 @@ describe('one decision at a time', () => {
       .toMatch(unlockable ? /^.+ unlocks the .+\.$/ : /^Research gives your empire new choices\.$/);
     const beta = { ...view, rule_experiments: { ...view.rule_experiments, industry: true } };
     expect(advisorWhy({ type: 'SetResearch', tech: 'ScientificMethod' }, beta)).toBe('Scientific Method adds 10% Science in cities with a University.');
+    const gaining = (science: number[]) => ({ ...beta, research: { ...beta.research, known: [], catalog: [{ tech: 'ScientificMethod', income_change: science.map((n, i) => ({ label: `City ${i}`, yields: { food: 0, production: 0, gold: 0, science: n } })) }] } }) as unknown as typeof view;
+    expect(advisorWhy({ type: 'SetResearch', tech: 'ScientificMethod' }, gaining([2, 4]))).toBe('Scientific Method adds 10% Science in cities with a University: +6 Science a turn with today’s cities.');
+    expect(advisorWhy({ type: 'SetResearch', tech: 'ScientificMethod' }, gaining([]))).toBe('Scientific Method adds 10% Science in cities with a University: no extra Science with today’s cities.');
     expect(advisorWhy({ type: 'SetResearch', tech: 'Penicillin' }, beta)).toBe('Penicillin helps your resting land units heal faster.');
     expect(advisorWhy({ type: 'SetResearch', tech: 'Semiconductors' }, beta)).toBe('Semiconductors reveals Silicon and unlocks Chip Fabs for your advanced units.');
     const colonies = { ...view, research: { ...view.research, ocean_tech: 'Banking' as const } };
@@ -726,6 +731,15 @@ describe('one decision at a time', () => {
     expect(advisorSuggestion(ctx(orders), ['welcome'], [])).toMatchObject({ id: 'endTurn', steps: [{ target: { kind: 'control', name: 'turn' } }] });
   });
 
+  it('skips End turn or Ready without hiding a reopened decision', async () => {
+    const { view, city, plan, ctx } = await opening();
+    const orders: Order[] = [plan[0], plan[2], ...view.units.filter((u) => u.owner === view.me).map((u) => ({ type: 'SkipUnit' as const, unit: u.id }))];
+    for (const mode of [{}, { remote: true }, { remote: true, paused: true }]) {
+      expect(advisorSuggestion({ ...ctx(orders), ...mode }, ['welcome'], ['endTurn'])).toBeNull();
+    }
+    expect(advisorSuggestion(ctx(orders.slice(1)), ['welcome'], ['endTurn'])?.id).toBe(`city:${city.id}`);
+  });
+
   it('online, it says Ready, as the turn button does', async () => {
     const { view, plan, ctx } = await opening();
     const orders: Order[] = [plan[0], plan[2], ...view.units.filter((u) => u.owner === view.me).map((u) => ({ type: 'SkipUnit' as const, unit: u.id }))];
@@ -777,6 +791,33 @@ describe('one decision at a time', () => {
     expect(lastStep(move, false)?.instruction).toBe('Right-click Karakorum. On a trackpad, click with two fingers.');
     expect(lastStep(shot, true)?.instruction).toBe('Tap Karakorum.');
     expect(lastStep(shot, false)?.instruction).toBe('Click Karakorum.');
+  });
+
+  it('keeps the ring on the planned tile when a soldier leaves its city (#4983)', async () => {
+    const { view, city, unit, plan, ctx } = await opening();
+    const soldier = { ...unit, kind: 'Spearman' as const, military: true, pos: city.pos };
+    view.units = [soldier];
+    const move: Order = { type: 'MoveUnit', unit: soldier.id, to: neighbors(city.pos)[0] };
+    const card = advisorSuggestion(ctx([plan[0], plan[2]], { kind: 'unit', id: soldier.id }, [move]), ['welcome', 'rivers'], []);
+    expect(card?.steps[1]?.target).toEqual({ kind: 'tile', hex: move.to });
+    expect(card?.why).toBe('Each unit needs an order this turn.');
+  });
+
+  it('only says a move brings a soldier closer when it does, and gives guard advice first', async () => {
+    const { view, city, unit } = await opening();
+    const [near, sideways] = neighbors(city.pos);
+    const far = neighbors(near)[0];
+    const soldier = { ...unit, kind: 'Spearman' as const, military: true, pos: near };
+    view.units = [soldier];
+    const why = (to: typeof near) => advisorWhy({ type: 'MoveUnit', unit: soldier.id, to }, view, undefined, soldier);
+    expect(why(sideways)).toBe('Each unit needs an order this turn.');
+    expect(why(far)).toBe('Each unit needs an order this turn.');
+    soldier.pos = far;
+    expect(why(near)).toBe(`Move closer to ${city.name}.`);
+    view.units.push({ ...soldier, id: 9999, owner: 255, pos: sideways });
+    expect(why(near)).toBe(`Guard ${city.name}: enemy units are near.`);
+    view.cities = [];
+    expect(why(near)).toBe('Each unit needs an order this turn.');
   });
 
   it('sends a ranged unit into an empty camp with a move, and says why', async () => {
@@ -963,6 +1004,49 @@ describe('one decision at a time', () => {
 });
 
 describe('research queue advice', () => {
+  it('keeps the first queue lesson and its ring on the recommended path (#5018)', async () => {
+    const { view, ctx } = await opening();
+    const [a, b, c] = view.research.available.map((option) => option.tech);
+    const techs = [b, c, a];
+    const plan: Order[] = [{ type: 'SetResearchQueue', techs }];
+    for (const touch of [false, true]) {
+      const queued: TechId[] = [];
+      const hint = () => advisorSuggestion({
+        ...ctx(queued.length ? [{ type: 'SetResearchQueue', techs: queued }] : [], null, plan), techOpen: true, touch,
+      }, ['welcome'], []);
+      for (const tech of techs) {
+        const card = hint()!;
+        const step = card.steps[card.current];
+        expect(card.id).toBe(queued.length === 1 ? 'researchQueue' : 'research');
+        expect(step.target).toEqual({ kind: 'control', name: queued.length ? 'queueTech' : 'tech', value: tech });
+        expect(step.instruction).toBe(`${touch ? 'Tap' : 'Click'} ${queued.length ? '+ on ' : ''}${TECH_NAME[tech]}${queued.length ? ' to queue it next' : ''}.`);
+        queued.push(tech);
+      }
+      expect(hint()?.id).toBe('closeResearch');
+    }
+  });
+
+  it('resumes the plan after research finishes and skips unavailable picks', async () => {
+    const { view, ctx } = await opening();
+    const [, b, c] = view.research.available.map((option) => option.tech);
+    const plan: Order[] = [{ type: 'SetResearchQueue', techs: [b, 'AutonomousSystems', c] }];
+    const drained = advisorSuggestion({ ...ctx([], null, plan), researchQueueDrained: true }, ['welcome'], []);
+    expect(drained?.steps[1]).toMatchObject({ instruction: `Click ${TECH_NAME[b]} to research it next.`, target: { value: b } });
+    const first = ctx([{ type: 'SetResearch', tech: b }], null, plan);
+    const lesson = advisorSuggestion({ ...first, techOpen: true }, ['welcome'], []);
+    expect(lesson?.steps[1]).toMatchObject({ instruction: `Click + on ${TECH_NAME[c]} to queue it next.`, target: { value: c } });
+  });
+
+  it('keeps the general queue lesson for a different choice, a finished plan or no plan', async () => {
+    const { view, ctx } = await opening();
+    const [a, b, c] = view.research.available.map((option) => option.tech);
+    for (const plan of [[c, b], [b], []]) {
+      const first = ctx([{ type: 'SetResearch', tech: b }], null, plan.length ? [{ type: 'SetResearchQueue', techs: plan }] : null);
+      const lesson = advisorSuggestion({ ...first, techOpen: true }, ['welcome'], []);
+      expect(lesson?.steps[1]).toMatchObject({ instruction: `Click + on ${TECH_NAME[a]} to queue it next.`, target: { value: a } });
+    }
+  });
+
   it('recommends the first three available technologies and advances after each is queued', async () => {
     const { view, ctx } = await opening();
     const techs = view.research.available.slice(0, 3).map((option) => option.tech);

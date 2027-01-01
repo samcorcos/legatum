@@ -114,6 +114,12 @@ export function cityAfterMission(view: PlayerView, city: CityView, orders: reado
   return city;
 }
 
+/** A deed as the catalog words it, with the mission's own city in place of "the city" and "here", so it can't be read as the one under attack. */
+const inCity = (words: string, city: string): string => words.replace(/\b(the city|here)\b/g, (said) => (said === 'here' ? `in ${city}` : city));
+/** How long its VP last: for good, or while its city is held. */
+export const keepWords = (text: MissionText, city: string | null, mine: boolean): string =>
+  (text.held ? `Scores only while ${mine ? 'you hold' : 'they hold'} ${city ?? 'the city'}.` : 'Kept for good once scored.');
+
 export function missionNode(view: PlayerView, player: PlayerId, text: MissionText, orders: readonly Order[] = []): MissionNode {
   const found = viewOf(view, player, text), order = player === view.me ? missionOrder(orders, text) : undefined;
   const v = found && order ? laid(view, found, order) : found;
@@ -124,7 +130,9 @@ export function missionNode(view: PlayerView, player: PlayerId, text: MissionTex
   const muster = v?.muster;
   const names = orList(v?.targets?.filter((t) => !t.done).map((t) => t.name) ?? []);
   const asks = v?.status === 'active' ? v.demand : undefined;
-  const say = (words: readonly string[]) => lost || muster || names || asks ? words.map((w, i) => {
+  const city = v?.status === 'active' ? cityOf(view, v) : null;
+  const say = (words: readonly string[]) => lost || muster || names || asks || city ? words.map((said, i) => {
+    const w = (city ? inCity(said, city) : said).replace('the rival city', () => names || 'the rival city');
     if (asks && i === text.concession) return `Take a city from ${withThe(empireIfMet(view, asks.payer))}, then give it back in a Peace that pays ${words === text.deeds ? 'you' : 'them'} ${sumWords(asks)}`;
     if (names && i === text.take) return `${w}: ${names}`;
     if (lost && i === at) return occupied ? `Keep ${lost.name} in a Peace for its Royal Tomb` : `Retake ${lost.name} and its Royal Tomb`;

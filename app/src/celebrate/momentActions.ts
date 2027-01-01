@@ -1,5 +1,8 @@
 // What a held moment's buttons do, and the words they share (`MomentLane.tsx`, `EraUpTakeover.tsx`,
 // `MeetingTakeover.tsx`, `NamingCeremony.tsx`). No JSX.
+import { flushSync } from 'react-dom';
+import { itemKey } from '../data';
+import { revealUnlockedItem } from '../ui/cityPanelScroll';
 import type { EmpireLocation } from '../empires';
 import { openMissions } from '../missions/state';
 import { hasHeldReportRequest, useGame } from '../store';
@@ -27,8 +30,13 @@ export function activateEraUp(card: EraUpCard): void {
 export function activateUnlock(card: UnlockCard): void {
   const s = useGame.getState();
   if (card.primary === 'show' && card.show) {
-    s.set({ reportOpen: false, techOpen: false });
-    s.select({ kind: 'city', id: card.show.city }, true);
+    const { city, item } = card.show;
+    // Finish the panel's initial scroll before showing this row, even if the city was already open.
+    flushSync(() => {
+      s.set({ reportOpen: false, techOpen: false });
+      s.select({ kind: 'city', id: city }, true);
+    });
+    revealUnlockedItem(itemKey(item));
   } else if (card.primary === 'research') chooseResearch();
 }
 

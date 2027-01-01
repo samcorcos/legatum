@@ -505,6 +505,7 @@ impl BuildingKind {
 pub enum TechId {
     Irrigation,
     BronzeWorking,
+    Mining,
     Masonry,
     Sailing,
     Currency,
@@ -564,9 +565,10 @@ pub enum TechId {
 }
 
 impl TechId {
-    pub const ALL: [TechId; 56] = [
+    pub const ALL: [TechId; 57] = [
         TechId::Irrigation,
         TechId::BronzeWorking,
+        TechId::Mining,
         TechId::Masonry,
         TechId::Sailing,
         TechId::Currency,
@@ -629,6 +631,7 @@ impl TechId {
         Some(match name {
             "Irrigation" => TechId::Irrigation,
             "BronzeWorking" => TechId::BronzeWorking,
+            "Mining" => TechId::Mining,
             "Masonry" => TechId::Masonry,
             "Sailing" => TechId::Sailing,
             "Currency" => TechId::Currency,

@@ -18,7 +18,7 @@ import { tableStandIn } from './tableStandIn';
 import { POSE_WIDTH } from './poseWidth';
 
 // The page is drawn by the 2D map's own code, which needs a canvas.
-vi.mock('./tablePage', () => ({ TablePage: class { update() {} dispose() {} } }));
+vi.mock('./tablePage', () => ({ TablePage: class { forget() {} update() {} dispose() {} } }));
 
 type Upload = { method: string; args: unknown[] };
 const text = (name: string) => currentGame((JSON.parse(gunzipSync(readFileSync(fileURLToPath(new URL(`../../e2e/saves/${name}.current.legatum.gz`, import.meta.url)))).toString('utf8')) as { game: string }).game);
@@ -271,10 +271,10 @@ describe.each(['p892-race-panel-t203', 'sidebar-mid-t117', 'p892-fighter-t204-14
     const { uploads } = map.draw(view);
     const last = (method: string) => uploads.filter((u) => u.method === method).at(-1)!;
     const at = (p: { q: number; r: number }) => tileIndex(p, view.width, view.height);
-    const [town] = placed(uploads, 'update_cities') as [number, number, number, number, string | null, number, number, number][];
+    const [town] = placed(uploads, 'update_cities') as [number, number, number, number, string | null, number, number, number, number[], number][];
     const towns = (field: number, value: unknown, v = view) => leaks(v, 'update_cities', [JSON.stringify([v.me, [town!.map((x, i) => i === field ? value : x)]])]);
     expect(towns(6, town![6])).toEqual([]);
-    for (const [field, value] of [[0, town![0] + 1], [1, 9999], [2, town![2] ? 0 : 3], [3, 12], [4, 'Nobody'], [5, town![5] ? 0 : 1], [7, town![7] ? 0 : 1]] as const) expect(towns(field, value), `field ${field}`).toHaveLength(1);
+    for (const [field, value] of [[0, town![0] + 1], [1, 9999], [2, town![2] ? 0 : 3], [3, 12], [4, 'Nobody'], [5, town![5] ? 0 : 1], [7, town![7] ? 0 : 1], [9, town![9] + 1]] as const) expect(towns(field, value), `field ${field}`).toHaveLength(1);
     expect(towns(6, 0, { ...view, tiles: view.tiles.map((t, i) => i === town![0] ? { ...t, explored: false } : t) })).toHaveLength(1);
     const dark = view.tiles.findIndex((t) => !t.explored), fog = view.tiles.findIndex((t) => t.explored && !t.visible);
     const terrain = JSON.parse(last('update').args[0] as string) as { tiles: unknown[] };

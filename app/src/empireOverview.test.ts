@@ -4,10 +4,15 @@ import { FixtureClient } from './test/fixtureEngine';
 import { turnFlowFixture } from './test/turnFlowFixture';
 import { needsCloseMap, pendingDecisions, type PendingDecision } from './turnFlow';
 import type { Order, PlayerView, StockpileView } from './types';
-import { shortFor } from './ui/SupplyChips';
+import { shortFor, stockpileChips } from './ui/SupplyChips';
 
 const game = (): PlayerView => { const client = new FixtureClient(); client.load(JSON.stringify(turnFlowFixture())); return client.view(0); };
 const iron = (over: Partial<StockpileView> = {}): StockpileView => ({ kind: 'Iron', revealed: true, held: 40, set_aside: 10, income: { total: 1, parts: [['Iron near Thun, with a Mine', 1]] }, coming: [1, 2], hint: '', ...over });
+/** The game with that much Iron, also in the plan from which the engine works out what this turn's orders lead to. */
+const withIron = (over: Partial<PlayerView> = {}): PlayerView => {
+  const view = game(), own = iron();
+  return { ...view, stockpiles: [own], stock_plan: { ...view.stock_plan!, rows: { Iron: own.income }, mines: [], payments: [], cities: [] }, ...over };
+};
 
 it('puts units that need orders in one row, and opens the one Return would', () => {
   const view = game(), list = pendingDecisions(view, []);
@@ -43,12 +48,23 @@ it('counts a gift in next turn’s Gold, and not an offer that waits for its ans
 });
 
 it('adds a purchase of a material and takes off a sale, each once', () => {
-  const view: PlayerView = { ...game(), stockpiles: [iron()] };
+  const view = withIron();
   expect(materialRow(view, [], [], 'Iron')).toEqual({ kind: 'Iron', now: 30, income: 1, trades: 0, next: 31 });
   expect(materialRow(view, [{ type: 'MarketBuy', kind: 'Iron', amount: 10 }], [], 'Iron')).toMatchObject({ now: 30, trades: 10, next: 41 });
   expect(materialRow(view, [{ type: 'MarketSell', kind: 'Iron', amount: 10 }], [], 'Iron')).toMatchObject({ now: 30, trades: -10, next: 21 });
   // A refused order moves nothing.
   expect(materialRow(view, [{ type: 'MarketSell', kind: 'Iron', amount: 10 }], [{ index: 0, message: 'No.' }], 'Iron')).toMatchObject({ trades: 0, next: 31 });
+});
+
+it('takes off what a selling rule sells once, and shows what comes in as the top bar does', () => {
+  const view = withIron(), row = view.market?.find((m) => m.kind === 'Iron') ?? game().market!.find((m) => m.kind === 'Iron')!;
+  const open = { ...view, market: [{ ...row, blocked: null, can_sell: 30, standing: null }] } as PlayerView, rule = { type: 'SetSellAbove', kind: 'Iron', above: 10 } as Order;
+  expect(materialRow(open, [rule], [], 'Iron')).toMatchObject({ now: 30, income: 1, trades: -20, next: 11 });
+  // A rule from an earlier turn: the engine has already counted its sale.
+  const standing = { ...open, market: [{ ...open.market![0]!, standing: { above: 10, offered: 20, sold: 20, gold: 5 } }], stockpiles: [iron({ coming: [-19, -18] })] } as PlayerView;
+  expect(materialRow(standing, [], [], 'Iron')).toMatchObject({ trades: -20, next: 11 });
+  const bar = stockpileChips(open, [rule]).find((c) => c.kind === 'Iron')!;
+  expect(bar.income).toBe(materialRow(open, [rule], [], 'Iron').income);
 });
 
 it('leaves the Empire view only for what is done on the close map', () => {
@@ -80,7 +96,7 @@ it('says what each shortage is for, the worst first', () => {
 });
 
 it('counts what an accepted Peace brings or takes: all of it at once, or its first turn', () => {
-  const view = game(), stock = { ...view, stockpiles: [iron()] } as PlayerView, accept = { type: 'RespondToProposal', proposal: 7, accept: true } as Order;
+  const stock = withIron(), accept = { type: 'RespondToProposal', proposal: 7, accept: true } as Order;
   const offered = (concession: object): PlayerView => ({ ...stock, diplomacy: { ...stock.diplomacy, proposals: [{ id: 7, kind: 'Peace', from: 1, to: stock.team, proposer: 1, respond_by: 99, settlement: { cities: [], claims: [], concession } }] } } as unknown as PlayerView);
   const base = materialRow(stock, [], [], 'Iron'), due = { resource: { resource: 'Iron', amount: 6 } };
   for (const at_once of [true, false]) expect(materialRow(offered({ ...due, payer: 1, recipient: stock.me, at_once }), [accept], [], 'Iron')).toMatchObject({ trades: base.trades + 6, next: base.next + 6 });

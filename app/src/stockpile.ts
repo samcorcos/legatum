@@ -32,10 +32,12 @@ export function shortageText(s: StockpileView, amount: number): string {
   const free = Math.max(0, freeStock(s));
   const have = `Needs ${amount} ${s.kind}: you have ${s.promised ? `${free} left after your queued orders` : s.set_aside || peaceReserve(s) ? `${free} free` : s.held}. `;
   const income = s.coming[0] ?? 0;
+  // A purchase comes once: only what the next turn brings again is "a turn".
+  const steady = income > 0 && s.coming[1] === 2 * income;
   const turns = turnsUntil(s, amount - freeStock(s));
-  if (turns === null) return have + (income > 0 ? `You won't have enough within ${s.coming.length} turns.` : s.hint);
+  if (turns === null) return have + ((s.coming.at(-1) ?? 0) > 0 ? `You won't have enough within ${s.coming.length} turns.` : s.hint);
   const ready = `eady in ${turns} ${turns === 1 ? 'turn' : 'turns'}.`;
-  return income > 0 ? `${have}+${income}\u00a0a\u00a0turn, r${ready}` : `${have}R${ready}`;
+  return steady ? `${have}+${income}\u00a0a\u00a0turn, r${ready}` : `${have}R${ready}`;
 }
 
 /** The first of `costs` the empire can't pay, in words, or null. */

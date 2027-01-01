@@ -4,6 +4,8 @@ This is the view of history Legatum plays. Read it before adding or moving a tec
 
 Sam asked for it on 2026-12-31, so that when a request conflicts with it, someone asks "Are you sure you want to do that?" He can always answer yes. Then the exception is written down here with its reason. The [charters](design-doc.md#principles-charters) and his newest decision win over this page.
 
+Before deciding what belongs on the tree, [record the reasons for the choice](technology-choices.md). Separate the first evidence of use, the point when supply constrained people and the point when adoption changed an economy. Coal, steam, nitrates and semiconductors illustrate the difference.
+
 ## What the game claims about history
 
 1. **A few inventions changed almost everything. Most improved one thing.** A technology with a wide effect in history should have a wide effect in the game. The table below says which those are.
@@ -25,7 +27,7 @@ Economists call these general-purpose technologies. The list follows [Lipsey, Ca
 | Writing | 3200 BC | Records, law, long-distance rule | Writing |
 | Bronze | 3300 BC | Better tools and weapons, long tin routes | Bronze Working |
 | Wheel | 3500 BC | Carts, pottery, later gears | No technology of its own. Roads and Horsemanship stand in for it |
-| Iron | 1200 BC | Cheap metal for farmers as well as soldiers | Iron Working |
+| Iron | 1200 BC | Cheap metal for farmers as well as soldiers | Mining shows it, Iron Working uses it |
 | Printing with movable type | 1450 in Europe | Books cheap enough to spread ideas | Printing Press |
 | Steam engine | 1712 pumping mines, 1769 Watt | Work without muscle, wind or water. First use: draining coal mines | Steam Power |
 | Factory | 1770s | Work gathered in one place around machines | Industrialization |
