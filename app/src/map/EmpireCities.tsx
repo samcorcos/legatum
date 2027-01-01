@@ -40,7 +40,8 @@ export function EmpireCities({ view }: { view: PlayerView }) {
   const faction = view.players.find((p) => p.id === view.me)?.faction;
   if (!rows.length) return <p className="ec-none">{readOnly ? 'No cities.' : 'You have no cities yet. Found one with a Settler.'}</p>;
   const sortBy = (key: CitySortKey) => { const next = nextSort(by, key); setSort(next); saveSort(next); };
-  const open = (id: number) => { useGame.getState().select({ kind: 'city', id }); feel.select(); };
+  // Beside a close map that city may be off the screen: the map goes there. The Empire view shows all of them.
+  const open = (id: number) => { useGame.getState().select({ kind: 'city', id }, useEmpirePanel.getState().beside); feel.select(); };
   const sum = (key: CitySortKey) => {
     const total = (of: (r: NeedyRow) => number) => rows.reduce((n, r) => n + of(r), 0);
     return key === 'population' ? total((r) => r.population) : key === 'food' ? signed(total((r) => r.foodNet)) : key === 'production' ? thousands(total((r) => r.production))

@@ -102,6 +102,15 @@ it('opens the city’s own panel beside the map, and keeps the list', () => {
   expect(row(id).className).toContain('open');
 });
 
+it('takes a close map to the city chosen beside it, and stays open', () => {
+  useEmpirePanel.setState({ beside: true });
+  draw();
+  const city = mine()[3]!;
+  act(() => row(city.id).click());
+  expect(useGame.getState().focus?.hex).toEqual(city.pos);
+  expect(useEmpirePanel.getState().beside).toBe(true);
+});
+
 it('opens the city from any cell of its row, those with an explanation too, and the name says what it needs', () => {
   const city = mine()[4]!, forge = { kind: 'Building', building: 'Forge' } as const;
   Object.assign(city.detail!, { asks_forge: true, options: [{ ...city.detail!.options[0]!, item: forge, resource_blocker: null }] });

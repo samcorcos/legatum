@@ -96,6 +96,40 @@ for (const size of SIZES) test.describe(`the sections on the 3D map ${size.name}
     await expect(panel(page)).toBeHidden();
   });
 
+  test('Rivals in the command bar leads from the Empire view to the table beside the close map', async ({ page }) => {
+    await openMap(page, 'trade-t120', 120);
+    await beginMedievalAge(page);
+    await nothingSelected(page);
+    for (const from of ['Army', 'Overview']) {
+      await page.getByRole('button', { name: 'Empire', exact: true }).click();
+      await expect.poll(() => share(page), { timeout: 20_000 }).toBe(1);
+      await page.locator(`.ep-nav > [data-section="${from}"]`).click();
+      await page.locator('[data-game-map]').focus();
+      await page.keyboard.press('Control+k');
+      await page.getByRole('combobox', { name: 'Ask a question, or find anything in the game' }).fill('Rivals');
+      await page.keyboard.press('Enter');
+      const table = page.getByTestId('leader-ribbon-popover');
+      await expect(table).toBeVisible({ timeout: 10_000 });
+      expect(await share(page)).toBe(0);
+      await expect(table.getByRole('button', { name: 'Charts' })).toBeVisible();
+      if (from === 'Army') await shot(page, size, 'rivals-from-the-empire-view');
+      await table.getByRole('button', { name: 'Close Rivals table' }).click();
+      await expect(table).toBeHidden();
+    }
+  });
+
+  test('M goes there and back for someone who watches a game between AI empires', async ({ page }) => {
+    await openMap(page, 'trade-t120', 120);
+    await beginMedievalAge(page);
+    await nothingSelected(page);
+    await page.evaluate(() => (window as unknown as GameWindow).legatum.setState((s) => ({ observer: { ...s.observer, active: true } })));
+    await page.locator('[data-game-map]').focus();
+    for (const to of [1, 0]) {
+      await page.keyboard.press('m');
+      await expect.poll(() => share(page), { timeout: 20_000 }).toBe(to);
+    }
+  });
+
   test.describe('on a touch screen', () => {
     test.use({ hasTouch: true, empireIntro: 'show' });
     test('the advisor introduces the Empire view clear of the card of a tapped tile', async ({ page }) => {

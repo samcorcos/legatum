@@ -326,6 +326,12 @@ describe('the advisor’s way to Trade', () => {
     expect(says()).toBe('Open News.');
     press();
     expect(panel().news).toBe(true);
+    // News has no material to choose: the lesson on comparing prices leads back to the list first.
+    const compare = { instruction: 'Open Trade in the panel, then choose a material.', target: { kind: 'control', name: 'panelTrade' } as const };
+    expect(stepInstruction(compare, targetElement(compare.target))).toBe('Go back to All materials, then choose a material.');
+    act(() => { fireEvent.click(targetElement(compare.target)!); });
+    expect(panel().news).toBe(false);
+    expect(stepInstruction(compare, targetElement(compare.target))).toBe('Choose a material.');
     rects.mockRestore();
   });
   it('says the world market is in Trade', () => {
