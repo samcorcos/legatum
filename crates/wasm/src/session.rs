@@ -507,17 +507,6 @@ impl Session {
         });
         let mut orders = brain.orders(&legatum_core::ai_view(state, player));
         orders.retain(stand_in_may_order);
-        if state.setup.rule_experiments.campaigns {
-            orders.retain(|o| {
-                legatum_core::rules::units::order_unit(o).is_none_or(|id| {
-                    !state
-                        .player(player)
-                        .campaigns
-                        .iter()
-                        .any(|g| g.stopped.is_none() && g.members.contains(&id))
-                })
-            });
-        }
         orders
     }
 
@@ -1018,23 +1007,6 @@ impl Session {
                 {
                     *target = legatum_ai::automatic_garrison_target(&view, *unit);
                 }
-            }
-        }
-        if self.state.setup.rule_experiments.campaigns {
-            for p in self.state.players.iter().filter(|p| p.alive) {
-                if p.campaigns.is_empty()
-                    && !effective.get(&p.id).is_some_and(|os| {
-                        os.iter().any(|o| {
-                            matches!(o, Order::SetCampaign { .. } | Order::CampaignReport { .. })
-                        })
-                    })
-                {
-                    continue;
-                }
-                let os = effective.entry(p.id).or_default();
-                os.retain(|o| !matches!(o, Order::CampaignReport { .. }));
-                let view = legatum_core::player_view(&self.state, p.id);
-                crate::campaigns::expand(&view, os);
             }
         }
         let (next, events, alliance_upkeep) =

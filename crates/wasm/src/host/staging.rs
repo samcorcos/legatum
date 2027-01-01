@@ -94,8 +94,6 @@ pub struct StagingConfig {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub deals: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub campaigns: bool,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub colonies: bool,
     /// The factions a human seat's Random draws from: the starters while the host plays without an
     /// account. Empty (and omitted) means every faction. Guests' browsers read it to lock their picker.
@@ -153,8 +151,6 @@ pub struct StagingSettings {
     pub ai_alliances: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub deals: bool,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub campaigns: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub colonies: bool,
     /// The factions a human seat's Random draws from: the starters while the host plays without an
@@ -329,7 +325,6 @@ impl Room {
                 barbarians: self.config.barbarians,
                 ai_alliances: self.config.ai_alliances,
                 deals: self.config.deals,
-                campaigns: self.config.campaigns,
                 colonies: self.config.colonies,
                 human_factions: self.config.human_factions.clone(),
                 seats: self.config.seats.clone(),
@@ -648,7 +643,6 @@ impl Room {
             barbarians: self.config.barbarians,
             ai_alliances: self.config.ai_alliances,
             rule_experiments: legatum_core::experiments::RuleExperiments {
-                campaigns: self.config.campaigns,
                 colonies: self.config.colonies,
                 ..legatum_core::experiments::RuleExperiments::default()
             },
@@ -700,7 +694,6 @@ mod faction_tests {
                 barbarians: true,
                 ai_alliances: false,
                 deals: false,
-                campaigns: false,
                 colonies: false,
                 human_factions: vec![],
                 seats,
@@ -875,23 +868,6 @@ mod faction_tests {
     }
 
     #[test]
-    fn campaigns_are_opt_in_and_visible_to_guests() {
-        let mut config: StagingConfig = serde_json::from_value(serde_json::json!({
-            "seed": "5", "width": 24, "height": 20,
-            "seats": [
-                {"kind":"host", "name":"Host", "faction":"Random", "team":0},
-                {"kind":"open", "name":"Guest", "faction":"Random", "team":1}
-            ]
-        }))
-        .unwrap();
-        assert!(!config.campaigns);
-        config.campaigns = true;
-        let room = Room::new("t".into(), config);
-        assert!(room.state(false).config.campaigns);
-        assert!(room.setup().rule_experiments.campaigns);
-    }
-
-    #[test]
     fn an_older_rooms_rule_switches_are_ignored() {
         let room = |extra: Option<serde_json::Value>| {
             let mut payload = serde_json::json!({
@@ -930,7 +906,6 @@ mod faction_tests {
             barbarians: true,
             ai_alliances: false,
             deals: false,
-            campaigns: false,
             colonies: false,
             human_factions: vec![],
             seats: vec![
