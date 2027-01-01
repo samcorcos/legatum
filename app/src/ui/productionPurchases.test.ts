@@ -536,6 +536,19 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
     expect(core.view(0).stockpiles!.find((r) => r.kind === 'Munitions')!.held).toBe(0);
   });
 
+  it('U upgrades a unit when a city frees the material that a sale takes (#4798)', () => {
+    const { s, ids } = world({ Munitions: 20 }, { industry: true, producing: [musketman, null], units: [{ kind: 'Pikeman', pos: fromOffset(4, 5) }] });
+    const core = makeCore();
+    core.load(coreFixture(s));
+    const earlier: Order[] = [{ type: 'SetProduction', city: 1, item: building('Granary') }, { type: 'MarketSell', kind: 'Munitions', amount: 10 }], saved = useGame.getState();
+    try {
+      useGame.setState({ client: core, views: [core.view(0)], humans: [0], seat: 0, orders: [earlier], errors: [[]], selection: { kind: 'unit', id: ids[0]! }, error: null });
+      upgradeSelected();
+      expect(useGame.getState().error).toBeNull();
+      expect(useGame.getState().orders[0]).toEqual([...earlier, { type: 'UpgradeUnit', unit: ids[0] }]);
+    } finally { useGame.setState(saved, true); }
+  });
+
   it('only an upgrade leaves promised Gold alone: a city purchase may still spend it, as in the core (#4798)', () => {
     const { client } = fixture();
     const view = client.view(0), gift: Order = { type: 'GiveGold', to: 1, amount: 400 };
