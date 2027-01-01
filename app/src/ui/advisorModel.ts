@@ -15,7 +15,7 @@ import { campGunsInReach, ownerName } from '../barbarians';
 import { distance, hexEq, tileIndex } from '../hex';
 import { afterOrderedHits, cityExposed } from '../bombard';
 import { emptyCampAt } from '../rangedTargets';
-import { UNIT_ACTIONS, canUnitFortify, effectiveResearchQueue, pendingResearchQueue, pendingUnitOrder, researchChosen, researchGoal } from '../orders';
+import { acceptedOrders, UNIT_ACTIONS, canUnitFortify, effectiveResearchQueue, pendingResearchQueue, pendingUnitOrder, researchChosen, researchGoal } from '../orders';
 import { revealedByTech, withThe } from '../resources';
 import { nextStep, pendingDecisions, type PendingDecision } from '../turnFlow';
 import { openForgeAsk } from '../governorAsk';
@@ -23,6 +23,7 @@ import { tileCycle } from '../map/tileCycle';
 import { HOLD_TURNS } from '../victoryHold';
 import { techCardUnlocks, todayText } from './techCardUnlocks';
 import { YIELD_LABEL, type YieldKey } from './yieldKeys';
+import { refusedAmong, refusedBuild, refusedTechs, sameUnitOrder } from './advisorHeld';
 import { effectiveTipLog, missionWonderTip, peaceUnderWay, strategyTip, supportSuggestion, tipKind, type TipLog } from './advisorTips';
 import type { LockLog } from './advisorTips';
 import { celticSack, occupiedCityName } from './forecastWarnings';
@@ -218,8 +219,7 @@ export function practiceKind(order: Order | undefined, view: PlayerView): Practi
   }
 }
 const learned = (practice: Practice, kind: PracticeKind | null) => kind !== null && (practice[kind] ?? 0) >= PRACTICE_TURNS;
-const validOrders = ({ orders, errors }: { orders: readonly Order[]; errors?: readonly OrderError[] }) =>
-  orders.filter((_, i) => !errors?.some((e) => e.index === i));
+const validOrders = ({ orders, errors }: { orders: readonly Order[]; errors?: readonly OrderError[] }) => acceptedOrders(orders, errors);
 
 /** What a unit or building is good for, in its card's own words: "Archer: Strikes from 2 tiles away, and the target can't hit back." */
 function cardReason(item: ProductionItem, faction: Faction): string {
@@ -404,7 +404,7 @@ function onHeldTile(city: CityView, item: ProductionItem): ProductionItem {
   return held && heldProgress(held, city.detail.producing) > 0 ? held.item : item;
 }
 
-function citySuggestion(ctx: AdvisorContext, city: CityView, order?: Extract<Order, { type: 'SetProduction' | 'SetProductionQueue' }>): Suggestion {
+function citySuggestion(ctx: AdvisorContext, city: CityView, order?: Extract<Order, { type: 'SetProduction' | 'SetProductionQueue' }>, refused = false): Suggestion {
   const planned = order?.type === 'SetProduction' ? order.item : order?.queue[0];
   const item = planned && onHeldTile(city, planned);
   const upgradeWalls = item?.kind === 'Building' && item.building === 'UpgradeWalls';
@@ -421,11 +421,11 @@ function citySuggestion(ctx: AdvisorContext, city: CityView, order?: Extract<Ord
   const action = grow ? 'Grow' : `${verb} on ${name}`;
   const steps: AdvisorStep[] = [
     { instruction: `${press} ${city.name}.`, target: tile(city.pos) },
-    { instruction: name ? `${press} ${action}.` : 'Choose a unit or building to build.', target: item ? control('build', itemKey(item)) : null },
+    { instruction: name ? `${press} ${action}.` : refused ? `Change what ${city.name} builds.` : 'Choose a unit or building to build.', target: item ? control('build', itemKey(item)) : null },
     ...(wonder ? [{ instruction: `${press} the ringed tile.`, target: tile(wonder.tile) }] : []),
   ];
   return { id: `city:${city.id}`, title: grow ? `Grow ${city.name}` : name ? `${verb} ${name} in ${city.name}` : `Choose a build in ${city.name}`,
-    why: (order ? advisorWhy(order, ctx.view, city) : `${city.name} needs something to build.`)
+    why: (order ? advisorWhy(order, ctx.view, city) : refused ? `The game refused your build order in ${city.name}.` : `${city.name} needs something to build.`)
       + (soldier ? ` ${cardReason(item!, factionOf(ctx.view))}` : ''),
     about: item ? { item, city: city.id, ...((isRepair || repairsWalls) && { repair: true }) } : undefined,
     current: placing ? 2 : selected(ctx, 'city', city.id) ? 1 : 0,
@@ -524,7 +524,8 @@ function newEraSuggestion(ctx: AdvisorContext, plan: Order[] | null): Suggestion
   const plannedTechs = plan?.flatMap((order) => order.type === 'SetResearch' ? [order.tech]
     : order.type === 'SetResearchQueue' ? order.techs : []) ?? [];
   const industry = isIndustryMode(v);
-  const tech = plannedTechs.find((planned) => eraTechs.has(planned) && !known.has(planned)) ?? null;
+  const tech = plannedTechs.find((planned) => eraTechs.has(planned) && !known.has(planned)
+    && !refusedTechs(refusedAmong(ctx.orders, validOrders(ctx))).includes(planned)) ?? null;
   const techChoices = tech ? techCardUnlocks(v.research, tech, factionOf(v), industry) : [];
   const plannedBuilds = builds.flatMap((order) => {
     const choice = order.type === 'SetProduction' ? order.item : order.type === 'SetProductionQueue' ? order.queue[0] : null;
@@ -607,7 +608,7 @@ function suggest(ctx: AdvisorContext, seen: readonly string[], skipped: readonly
   if (v.turn >= 3 && !v.continued_after_victory && seen.includes('report') && !seen.includes('howToWin') && !ctx.techOpen && !cityOpen) return howToWin(v);
   const rawPlan = ctx.plan === undefined ? advisorOrders(began) : ctx.plan;
   const plan = rawPlan ? rawPlan.filter((o) => !ADVISOR_SKIP_ORDERS.has(o.type)) : rawPlan;
-  const orders = validOrders(ctx);
+  const orders = validOrders(ctx), refused = refusedAmong(ctx.orders, orders);
   // Match SeatBar. Error indexes refer to the original orders, including any that need fixing.
   const decisions = pendingDecisions(v, ctx.orders, ctx.errors, ctx.local);
   const urgentDecision = decisions.some((d) => d.kind !== 'city' && d.kind !== 'unit' && d.kind !== 'research');
@@ -616,11 +617,13 @@ function suggest(ctx: AdvisorContext, seen: readonly string[], skipped: readonly
   const choice = plan?.find((o): o is Extract<Order, { type: 'SetResearch' | 'SetResearchQueue' }> => o.type === 'SetResearch' || o.type === 'SetResearchQueue');
   const queue = effectiveResearchQueue(orders, v.research);
   const planned = choice?.type === 'SetResearch' ? [choice.tech] : choice?.techs ?? [];
-  const recommended = planned.filter((tech) => v.research.available.some((option) => option.tech === tech)).slice(0, 3);
+  // A refused choice still fills the shown queue: a click there does nothing and + adds behind it, so only a technology outside it is named.
+  const stuck = refusedTechs(refused);
+  const recommended = planned.filter((tech) => !stuck.includes(tech) && v.research.available.some((option) => option.tech === tech)).slice(0, stuck.length ? 1 : 3);
   const nextPick = queue.every((tech, i) => recommended[i] === tech) ? recommended[queue.length] : undefined;
   const nextTech = nextPick ?? v.research.available.find((option) => !queue.includes(option.tech))?.tech;
   if (!seen.includes('researchQueue') && !skipped.includes('researchQueue') &&
-      nextTech &&
+      nextTech && !stuck.length &&
       ((ctx.techOpen && queue.length === 1) || (ctx.researchQueueDrained && !researchChosen(orders, v.research)))) {
     const nextLabel = techName(nextTech, isIndustryMode(v));
     return { id: 'researchQueue', title: 'Queue your research', acknowledge: true, current: ctx.techOpen ? 1 : 0,
@@ -647,7 +650,7 @@ function suggest(ctx: AdvisorContext, seen: readonly string[], skipped: readonly
   }
   // A city alarm is answered on the map: when the AI's plan supports the city, that order comes before the alarm.
   if (welcomeSeen && !ctx.techOpen && !ctx.placingBuild) {
-    const support = supportSuggestion(v, tips, ctx.touch, ctx.selection, orders, plan);
+    const support = supportSuggestion(v, tips, ctx.touch, ctx.selection, orders, plan, ctx.orders);
     if (support && !skipped.includes(support.id) && (!ctx.selection || support.current > 0)) return support;
   }
   // Not now skips the advice, but the turn button still opens the same decision.
@@ -662,7 +665,7 @@ function suggest(ctx: AdvisorContext, seen: readonly string[], skipped: readonly
     const d = unanswered, id = answerId(d);
     // The lesson uses the selected aircraft's controls even when Next goes to another plane.
     if (d.kind === 'air' && selection?.kind === 'air') {
-      const discovery = discoverySuggestion({ ...ctx, orders, errors: [] }, seen, skipped, practice);
+      const discovery = discoverySuggestion(ctx, seen, skipped, practice);
       if (discovery?.id === 'airOperations' || discovery?.id === 'airHeal') return discovery;
     }
     // Once the player opened the endangered unit or completing city, stop telling them to tap Next: Treasury again.
@@ -671,8 +674,8 @@ function suggest(ctx: AdvisorContext, seen: readonly string[], skipped: readonly
     }
     const offer = d.kind === 'diplomacy' ? v.diplomacy.proposals.find((p) => p.id === d.id && (p.kind ?? 'Peace') === 'Peace') : undefined, peace = !!offer;
     // Their offer is the time to learn that a city handed back can be paid for.
-    if (offer && paymentFrom(v, orders) === offer.from) {
-      const discovery = discoverySuggestion({ ...ctx, orders, errors: [] }, seen, skipped, practice);
+    if (offer && paymentFrom(v, ctx.orders) === offer.from) {
+      const discovery = discoverySuggestion(ctx, seen, skipped, practice);
       if (discovery?.id === 'peacePayment') return discovery;
     }
     // Inside Research the turn's button is under the takeover: name only what is on screen, its Close.
@@ -719,7 +722,7 @@ function suggest(ctx: AdvisorContext, seen: readonly string[], skipped: readonly
   }
   // Situational advice comes before the routine decisions, but never interrupts a unit or panel already in hand.
   if (welcomeSeen && !ctx.techOpen && !ctx.placingBuild) {
-    const tip = strategyTip(v, tips, ctx.touch, ctx.selection, validOrders(ctx), ctx.placingTile ?? null, locks, ctx.events ?? [], plan, ctx.dealPrice);
+    const tip = strategyTip(v, tips, ctx.touch, ctx.selection, validOrders(ctx), ctx.placingTile ?? null, locks, ctx.events ?? [], plan, ctx.dealPrice, ctx.orders);
     // Clicks on a city the tip rings select its own units and aircraft first: keep the tip up until the city opens.
     // (With one of its units in hand, the step rings that unit card's Open city link instead of the tile.)
     const first = tip?.steps[0]?.target;
@@ -733,7 +736,7 @@ function suggest(ctx: AdvisorContext, seen: readonly string[], skipped: readonly
   if (welcomeSeen) {
     // How to look at the 3D map waits for the turn's builds, research and promotions, but not for units: some always want orders.
     const undecided = decisions.some((d) => d.kind === 'city' || d.kind === 'research' || d.kind === 'promotion');
-    const discovery = discoverySuggestion({ ...ctx, orders, errors: [] }, seen, undecided ? [...skipped, 'tableView'] : skipped, practice);
+    const discovery = discoverySuggestion(ctx, seen, undecided ? [...skipped, 'tableView'] : skipped, practice);
     if (discovery) return discovery;
   }
   const withTouchPanHint = (s: Suggestion): Suggestion => (ctx.touch && v.turn === 1
@@ -755,9 +758,12 @@ function suggest(ctx: AdvisorContext, seen: readonly string[], skipped: readonly
         if (skipped.includes(`tip:${wonder.key}`)) continue;
         return withTouchPanHint({ id: `city:${city.id}`, title: wonder.title, why: wonder.why, steps: wonder.steps, current: wonder.current ?? 0 });
       }
-      const choice = plan?.find((o): o is Extract<Order, { type: 'SetProduction' | 'SetProductionQueue' }> => (o.type === 'SetProduction' && o.city === city.id && !lacksMaterials(ctx, city.id, o.item))
-        || (o.type === 'SetProductionQueue' && o.city === city.id && !lacksMaterials(ctx, city.id, o.queue[0])));
-      return withTouchPanHint(citySuggestion(ctx, city, choice));
+      // A build this turn's orders leave too little for is left out, and so is a refused one: the city's list already has it first.
+      const chosen = refusedBuild(refused, city.id);
+      const advised = (item: ProductionItem | undefined) => !lacksMaterials(ctx, city.id, item) && !(item && chosen && itemKey(item) === itemKey(chosen));
+      const choice = plan?.find((o): o is Extract<Order, { type: 'SetProduction' | 'SetProductionQueue' }> => (o.type === 'SetProduction' && o.city === city.id && advised(o.item))
+        || (o.type === 'SetProductionQueue' && o.city === city.id && advised(o.queue[0])));
+      return withTouchPanHint(citySuggestion(ctx, city, choice, !!chosen));
     }
     if (d.kind === 'research') {
       if (skipped.includes('research') || researchChosen(orders, v.research)) continue;
@@ -774,7 +780,7 @@ function suggest(ctx: AdvisorContext, seen: readonly string[], skipped: readonly
           steps: [{ instruction: `${ctx.touch ? 'Tap' : 'Click'} ${ctx.turnLabel ?? 'Promote veteran'}.`, target: control('turn') }] };
       }
       const planned = plan?.find((o) => o.type === 'PromoteUnit' && o.unit === unit.id);
-      if (planned) {
+      if (planned && !refused.some((o) => o.type === 'PromoteUnit' && o.unit === unit.id && planned.type === 'PromoteUnit' && o.perk === planned.perk)) {
         const suggestion = unitSuggestion(ctx, unit, planned);
         // Its own id: Not now puts off the promotion, not the unit's order for the turn.
         if (suggestion) return withTouchPanHint({ ...suggestion, id: `promotion:${unit.id}` });
@@ -787,8 +793,10 @@ function suggest(ctx: AdvisorContext, seen: readonly string[], skipped: readonly
       const planned = plan?.find((o) => UNIT_ACTIONS.has(o.type) && 'unit' in o && o.unit === unit.id);
       // The planner skips for reasons the card cannot show (an escort, a held-back unit), so "skip" would teach waiting.
       const choice = planned && (planned.type === 'SkipUnit' || opensWar(v, plan!, planned)
-        || destinationTaken(ctx, unit, planned, orders)) ? undefined : planned;
+        || destinationTaken(ctx, unit, planned, orders) || refused.some((o) => sameUnitOrder(o, planned))) ? undefined : planned;
       if (learned(practice, choice ? practiceKind(choice, v) : unit.kind === 'Settler' ? null : 'move')) continue;
+      // Without a plan the card points at Fortify or Sleep, which a refused one already holds.
+      if (!choice && refused.some((o) => o.type === 'SleepUnit' && o.unit === unit.id)) continue;
       const suggestion = unitSuggestion(ctx, unit, choice) ?? unitSuggestion(ctx, unit);
       if (suggestion) return withTouchPanHint(suggestion);
     }

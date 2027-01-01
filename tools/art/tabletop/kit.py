@@ -37,8 +37,10 @@ SWATCHES = {
 }
 # Drawn from numbers alone: a middle colour (linear), and how far its marks go from it.
 DRAWN = {'cut': ((.62, .52, .37), .10), 'bench': ((.66, .55, .39), .09), 'gold': ((.80, .47, .085), .16), 'bronze': ((.30, .155, .05), .22), 'clay': ((.50, .17, .07), .12), 'plaster': ((.60, .50, .36), .10), 'glow': ((.95, .50, .13), .08), 'bark': ((.20, .135, .08), .2), 'quartz': ((.80, .73, .59), .08), 'salt': ((.80, .77, .68), .09), 'oil': ((.014, .012, .012), .3)}
+# The grassland river in ground.wgsl, between the bank and the deep channel.
+DRAWN['channel'] = (tuple((v / 255.) ** 2.2 for v in (102, 144, 145)), .12)
 # How much a paint shines, of 255. The rest is dull.
-GLOSS = {'gold': 235, 'bronze': 150, 'glow': 255, 'oil': 170}
+GLOSS = {'gold': 235, 'bronze': 150, 'glow': 255, 'oil': 170, 'channel': 105}
 # How much of their own marking the busier ones keep, seen this small.
 CALM = {'marble': .4, 'lime': .55, 'hide': .55, 'rock': .8, 'spoil': .8}
 # Weathered wood: the painting's boards, paler and greyer, so that they show against earth from far off.
@@ -409,7 +411,7 @@ class Work:
             self.beam(a, b, .4)
             belly = put(-.1 * l, 1.9, 7)
             for q in ((a, b, belly), (b, d, belly), (d, a, belly)):
-                self.hull([p + [0, 0, h] for p in q for h in (0, .12)], 'hide', None, [1.7, 1.6, 1.4])
+                self.hull([p + [0, 0, h] for p in q for h in (0, .12)], 'plaster', None, [1.18, 1.2, 1.24])
 
 
 def sky(rays):
