@@ -171,7 +171,9 @@ p {
 /* The units that hold up a War, each with a way to it (ui/UnitsInside.tsx). */
 .units-inside { font: 500 13px/1.35 var(--sans); }
 .units-inside p, .units-inside ul { margin: 0; padding: 0; list-style: none; }
-.units-inside ul { max-height: 132px; overflow-y: auto; }
+.units-inside ul { max-height: min(225px, 34vh); overflow-y: auto; }
+/* In a card's foot the list takes its height from what the card says above it. */
+.nt-foot .units-inside ul { max-height: clamp(75px, 100vh - 525px, 225px); }
 .units-inside li { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 30px; }
 .units-inside li span { text-align: left; }
 .units-inside .link { flex: none; }

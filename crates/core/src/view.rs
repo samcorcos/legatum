@@ -625,6 +625,9 @@ pub struct UnitView {
     /// Only the viewer's own confirmed route; other players' plans are private.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub path: Vec<Hex>,
+    /// Only the owner knows whether this route stops instead of replanning.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub path_stop_on_block: bool,
     /// Private intent, visible only to the owner. Absent in older saves/views.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub automation: Option<Automation>,
@@ -739,6 +742,7 @@ impl UnitView {
             max_moves: self.max_moves,
             goto: self.goto,
             path: Vec::new(),
+            path_stop_on_block: false,
             automation: self.automation,
             standing_order: self.standing_order,
             needs_orders: self.needs_orders,
@@ -4559,6 +4563,7 @@ fn unit_view(
         max_moves: state.unit_moves_of(u),
         goto: if own { u.goto } else { None },
         path: if own { u.path.clone() } else { Vec::new() },
+        path_stop_on_block: own && u.path_stop_on_block,
         automation: if own { u.automation } else { None },
         standing_order: if own { u.standing_order } else { None },
         needs_orders: own && u.needs_orders,
@@ -5594,12 +5599,16 @@ pub(crate) mod tests {
         let far = spawn_unit(&mut s, P2, UnitKind::Scout, at(18, 10));
         s.units.get_mut(&near).unwrap().goto = Some(at(0, 0));
         s.units.get_mut(&mine).unwrap().goto = Some(at(5, 5));
+        s.units.get_mut(&mine).unwrap().path_stop_on_block = true;
+        s.units.get_mut(&near).unwrap().path_stop_on_block = true;
         visibility::update_explored(&mut s);
 
         let v = player_view(&s, P0);
         assert_eq!(unit(&v, mine).unwrap().goto, Some(at(5, 5)));
         let seen = unit(&v, near).expect("enemy in sight is shown");
         assert_eq!(seen.goto, None, "enemy destinations stay hidden");
+        assert!(!seen.path_stop_on_block);
+        assert!(unit(&v, mine).unwrap().path_stop_on_block);
         assert!(unit(&v, far).is_none(), "enemy outside sight is hidden");
         // Ids ascending.
         assert!(v.units.windows(2).all(|w| w[0].id < w[1].id));

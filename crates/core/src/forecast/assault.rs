@@ -2,7 +2,7 @@
 //! viewer has queued on the tile this turn (user, 2026-10-19, 8.9.6 T187 at Lugano: the forecast
 //! "was only showing me taking down the city/walls not the unit under it"). The same stage rules
 //! as resolution (`rules::battle::carried_damage`, `rules::movement`): ranged fire is one stage and
-//! the melee round the next; inside a stage the hits go one by one: the city's HP absorbs first,
+//! each melee round is another; inside a stage the hits go one by one: the city's HP absorbs first,
 //! and only the garrison is there for the ranged stage. In movement, incoming defenders
 //! share held shots and melee hits with the garrison, each share
 //! judged against the unit that takes it (`combat::carried_share`). Every defender adds its own
@@ -20,6 +20,19 @@ use serde::{Deserialize, Serialize};
 pub struct AlongsideAttack {
     pub unit: UnitId,
     pub mode: AttackMode,
+}
+
+/// The viewer's planned approaches, including any replacement for a blocked ordinary route.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct AssaultMovement {
+    pub routes: Vec<AssaultRoute>,
+    pub departing: Vec<UnitId>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct AssaultRoute {
+    pub unit: UnitId,
+    pub path: Vec<crate::Hex>,
 }
 
 /// The garrison's share of the combined assault.
@@ -135,6 +148,9 @@ pub struct CityAssaultForecast {
     /// 0 for a ranged attack.
     #[serde(default)]
     pub reply: i32,
+    /// Number sharing the selected attacker's counterattack, zero for later arrivals.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reply_attackers: Option<u32>,
     /// Chance (0-100) the city is captured this turn. 0 when no melee attack is queued.
     pub capture_chance: u32,
     /// A melee attack is among the pooled ones, so a fallen city can be taken.
@@ -150,6 +166,8 @@ pub struct CityAssaultForecast {
 
 #[derive(Clone)]
 struct Hit {
+    round: usize,
+    origin: crate::Hex,
     unit: UnitId,
     kind: UnitKind,
     hp: i32,
@@ -225,6 +243,8 @@ fn hit_for(
     let covered = siege_cover(view, u);
     let air = crate::data::is_aircraft(u.kind);
     Hit {
+        round: usize::from(!ranged),
+        origin: u.pos,
         unit: u.id,
         kind: u.kind,
         hp: u.hp,
@@ -311,6 +331,7 @@ struct Outcome {
     carried: i32,
     /// The primary attacker's share of the pooled reply.
     reply: i32,
+    reply_attackers: u32,
     shares: Vec<AssaultShare>,
 }
 
@@ -359,11 +380,67 @@ fn run(
         .iter()
         .map(|h| AssaultShare::empty(h.unit, h.kind, h.ranged, h.air))
         .collect();
-    for ranged in [true, false] {
+    let mut resnapshot = false;
+    let mut replied = false;
+    let mut reply_attackers = 0;
+    let last = hits.iter().map(|h| h.round).max().unwrap_or(0).max(1);
+    for round in 0..=last {
+        let ranged = round == 0;
+        // Each movement round uses the city and surviving defenders left by earlier hits.
+        if resnapshot {
+            let mut projected = target.clone();
+            projected.hp = city;
+            projected.population = population;
+            projected.walls_hp = walls;
+            if walls == 0 {
+                projected.walls = false;
+                projected.walls_level = 0;
+                projected.citadel = false;
+                projected.star_fort = false;
+            }
+            let wounded = |u: &UnitView, hp| UnitView { hp, ..u.clone() };
+            let guard = defenders
+                .garrison
+                .zip(g)
+                .filter(|(_, hp)| *hp > 0)
+                .map(|(u, hp)| wounded(u, hp));
+            let units: Vec<_> = defenders
+                .supporters
+                .iter()
+                .zip(&sup)
+                .map(|(u, hp)| wounded(u, *hp))
+                .collect();
+            let backers: Vec<_> = units.iter().collect();
+            for (i, h) in hits.iter_mut().enumerate() {
+                if h.round != round && !held.contains(&i) {
+                    continue;
+                }
+                let u = view
+                    .units
+                    .iter()
+                    .find(|u| u.id == h.unit)
+                    .expect("visible ground attacker");
+                let origin = UnitView {
+                    pos: h.origin,
+                    ..wounded(u, h.hp)
+                };
+                let stage = h.round;
+                *h = hit_for(
+                    view,
+                    &projected,
+                    &origin,
+                    h.ranged,
+                    guard.as_ref(),
+                    &backers,
+                );
+                h.round = stage;
+            }
+        }
+
         let mut stage: Vec<(usize, &Hit)> = hits
             .iter()
             .enumerate()
-            .filter(|(_, h)| h.ranged == ranged)
+            .filter(|(_, h)| h.round == round)
             .collect();
         if stage.is_empty() && (held.is_empty() || sup.is_empty()) {
             continue;
@@ -506,52 +583,7 @@ fn run(
             shares[i].defenders += dealt_past;
         }
         if ranged {
-            // Melee and any held shots use the city left by the volley. A bomber
-            // can reduce its population before the held shots hit recovered Walls.
-            let landed = stage.len() - held.len();
-            if landed > 0 && landed < hits.len() {
-                let mut projected = target.clone();
-                projected.hp = city;
-                projected.population = population;
-                projected.walls_hp = walls;
-                if walls == 0 {
-                    projected.walls = false;
-                    projected.walls_level = 0;
-                    projected.citadel = false;
-                    projected.star_fort = false;
-                }
-                let wounded = |u: &UnitView, hp| UnitView { hp, ..u.clone() };
-                let guard = defenders
-                    .garrison
-                    .zip(g)
-                    .filter(|(_, hp)| *hp > 0)
-                    .map(|(u, hp)| wounded(u, hp));
-                let units: Vec<_> = defenders
-                    .supporters
-                    .iter()
-                    .zip(&sup)
-                    .map(|(u, hp)| wounded(u, *hp))
-                    .collect();
-                let backers: Vec<_> = units.iter().collect();
-                for (i, h) in hits.iter_mut().enumerate() {
-                    if h.ranged && !held.contains(&i) {
-                        continue;
-                    }
-                    let u = view
-                        .units
-                        .iter()
-                        .find(|u| u.id == h.unit)
-                        .expect("visible ground attacker");
-                    *h = hit_for(
-                        view,
-                        &projected,
-                        &wounded(u, h.hp),
-                        h.ranged,
-                        guard.as_ref(),
-                        &backers,
-                    );
-                }
-            }
+            resnapshot = stage.len() > held.len();
             continue;
         }
         let strongest = stage.iter().copied().max_by_key(|(_, h)| {
@@ -593,6 +625,14 @@ fn run(
                 retaliation += combat::damage(defense, attack, ROLL_MIN);
             }
         }
+        // The city and its guard have one reply between them for the whole turn.
+        if replied {
+            retaliation = 0;
+        } else if stage.iter().any(|(i, _)| *i == primary) {
+            reply_attackers = n as u32;
+        }
+        replied = true;
+        resnapshot = true;
         let share_of = |i: usize| {
             retaliation / n
                 + if i == strongest_index {
@@ -605,6 +645,9 @@ fn run(
             reply = share_of(primary);
         }
         captured = falls && stage.iter().any(|(i, h)| h.hp > share_of(*i));
+        if captured {
+            break;
+        }
     }
     if !captured {
         for i in held {
@@ -626,6 +669,7 @@ fn run(
         captured,
         carried: carried_total,
         reply,
+        reply_attackers,
         shares,
     }
 }
@@ -655,7 +699,22 @@ pub fn forecast_city_assault_supported(
     supporters: &[UnitId],
 ) -> Option<CityAssaultForecast> {
     let forecast = super::forecast_attack_mode_quiet(view, attacker, target, mode)?;
-    project(view, attacker, target, &forecast, alongside, supporters)
+    project(
+        view, attacker, target, &forecast, alongside, supporters, None,
+    )
+}
+
+/// Resolve the viewer's approaches before pooling attacks by contact round.
+pub fn forecast_city_assault_with_movement(
+    view: &PlayerView,
+    attacker: UnitId,
+    target: crate::Hex,
+    mode: AttackMode,
+    alongside: &[AlongsideAttack],
+    movement: Option<&AssaultMovement>,
+) -> Option<CityAssaultForecast> {
+    let forecast = super::forecast_attack_mode_quiet(view, attacker, target, mode)?;
+    project(view, attacker, target, &forecast, alongside, &[], movement)
 }
 
 /// Price exposed garrisons with the same staged damage as a real volley. Only the
@@ -723,6 +782,7 @@ pub(super) fn project(
     forecast: &super::BattleForecast,
     alongside: &[AlongsideAttack],
     supporters: &[UnitId],
+    movement: Option<&AssaultMovement>,
 ) -> Option<CityAssaultForecast> {
     let city = view
         .cities
@@ -824,10 +884,65 @@ pub(super) fn project(
             hits.push(h.clone());
         }
     }
+    let mut blocked = Vec::new();
+    if let Some(moves) = movement {
+        let departing = moves
+            .departing
+            .iter()
+            .copied()
+            .filter(|id| view.units.iter().any(|u| u.id == *id && u.owner == view.me))
+            .collect();
+        let mut reserved = Vec::new();
+        // Movement assigns the first landing in unit-id order. Keep the display order intact.
+        let mut charges: Vec<_> = hits.iter_mut().filter(|h| !h.ranged).collect();
+        charges.sort_by_key(|h| h.unit);
+        for h in charges {
+            let Some(route) = moves.routes.iter().find(|r| r.unit == h.unit) else {
+                continue;
+            };
+            let u = view
+                .units
+                .iter()
+                .find(|u| u.id == h.unit && u.owner == view.me)?;
+            let Some((round, positions)) = super::combined::melee_arrival_round_for_path(
+                view,
+                u,
+                target,
+                &route.path,
+                &Default::default(),
+                &departing,
+            ) else {
+                blocked.push(h.unit);
+                continue;
+            };
+            if let Some(first) = positions.get(1) {
+                if reserved.contains(first) {
+                    blocked.push(h.unit);
+                    continue;
+                }
+                reserved.push(*first);
+            }
+            h.round = round;
+            h.origin = positions[round - 1];
+            if h.origin != u.pos {
+                let moved = UnitView {
+                    pos: h.origin,
+                    hp: h.hp,
+                    ..u.clone()
+                };
+                *h = hit_for(view, city, &moved, false, garrison, &backers);
+                h.round = round;
+            }
+        }
+        hits.retain(|h| !blocked.contains(&h.unit));
+        others.retain(|h| !blocked.contains(&h.unit));
+    }
+    let arrived = !blocked.contains(&att.id);
+    let primary = if arrived { primary } else { usize::MAX };
     let out = run(view, &mut hits, primary, city, alongside, &defenders);
     let percent = |yes: bool| if yes { 100 } else { 0 };
-    let attacks = 1 + others.len() as u32;
-    let can_capture = !ranged || others.iter().any(|h| !h.ranged);
+    let attacks = u32::from(arrived) + others.len() as u32;
+    let can_capture = (arrived && !ranged) || others.iter().any(|h| !h.ranged);
     let liberated_to = garrison
         .filter(|u| {
             u.owner == city.owner
@@ -839,7 +954,8 @@ pub(super) fn project(
         .or_else(|| city.freed_for.filter(|_| out.captured));
     Some(CityAssaultForecast {
         liberated_to,
-        garrison_at_risk: out.captured
+        garrison_at_risk: arrived
+            && out.captured
             && !ranged
             && exposed_after_capture(view, city, att, left - out.reply),
         attacks,
@@ -869,6 +985,7 @@ pub(super) fn project(
             })
             .collect(),
         reply: out.reply,
+        reply_attackers: movement.map(|_| out.reply_attackers),
         capture_chance: percent(out.captured),
         can_capture,
         sack_gold: if can_capture {
@@ -876,7 +993,7 @@ pub(super) fn project(
         } else {
             None
         },
-        shares: (!stopped)
+        shares: (arrived && !stopped)
             .then_some((att.id, att.kind, ranged, air))
             .into_iter()
             .chain(others.iter().map(|h| (h.unit, h.kind, h.ranged, h.air)))

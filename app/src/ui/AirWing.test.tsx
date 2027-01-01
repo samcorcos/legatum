@@ -467,6 +467,15 @@ describe.skipIf(!available)('the air wing of a city, on the Rust engine', () => 
     expect(container.querySelector('.improve-reason')?.textContent).toContain('250 left after your queued orders');
   });
 
+  it('says why the Treasury is lower when a gift is queued (#4798)', () => {
+    const { view, city } = render((v) => { v.aircraft![0].upgrade_options = [{ via: 'StealthBomber', to: 'StealthBomber', cost: 300 }]; v.economy.gold = 1000; v.stockpiles = [stockRow('Silicon', 10)]; });
+    act(() => useGame.setState({ orders: [[{ type: 'GiveGold', to: 1, amount: 400 }]] }));
+    act(() => root.render(<AirWing city={city} view={view} planeId={900} />));
+    act(() => button(/Upgrade to Stealth Bomber/).closest('.improve-row')!.querySelector<HTMLButtonElement>('button[aria-expanded]')!.click());
+    const tip = [...document.querySelectorAll<HTMLElement>('.tip-bubble')].filter((b) => !b.hidden).map((b) => b.textContent).join(' ').replace(/\u00a0/g, ' ');
+    expect(tip).toContain('Treasury: 600 Gold → 300 Gold.Your other orders this turn keep 400 Gold.');
+  });
+
   it('a refused rebase returns to needs orders and explains full reachable hangars', () => {
     const { view, city } = render();
     const destination = { ...city, id: 77, name: 'Emain Macha', pos: { q: city.pos.q + 1, r: city.pos.r } };

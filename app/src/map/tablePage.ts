@@ -79,6 +79,7 @@ export class TablePage {
   private job: Job | null = null;
   private readonly part = document.createElement('canvas');
   private timer: ReturnType<typeof setTimeout> | undefined;
+  private wasAhead = false;
   private last = { zoom: 0, share: 0, marks: [] as unknown[], since: 0 };
   /** `redraw`: a page painted between frames is ready to show. `failed`: painting one threw an error, which no frame can catch. */
   constructor(map: HTMLCanvasElement, private readonly redraw: () => void = () => {}, private readonly failed: (why: unknown) => void = () => {}) {
@@ -90,7 +91,10 @@ export class TablePage {
 
   /** Paints and hands over the page if the last one no longer serves. Returns whether it did. */
   update(input: RenderInput, host: PageHost): boolean {
-    if (empireZoomOn() && host.begin_page) return this.ahead(input, host as Required<PageHost>);
+    const ahead = empireZoomOn() && !!host.begin_page;
+    // The view opened, or locked again: the other way of painting keeps its own pages.
+    if (ahead !== this.wasAhead) { this.forget(); this.wasAhead = ahead; }
+    if (ahead) return this.ahead(input, host as Required<PageHost>);
     const marks = marksOf(input);
     if (serves(this.page, input, marks, STRETCH)) return false;
     return !!this.paint(laid(input, marks, false), input, host);
@@ -187,7 +191,7 @@ export class TablePage {
     this.painted++;
   }
 
-  /** The board holds another seat or map from now on, and has let go of every page. */
+  /** Every page is painted anew: the board holds another seat or map and has let go of them, or the way of painting changes. */
   forget() {
     clearTimeout(this.timer);
     this.timer = undefined;

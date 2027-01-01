@@ -791,6 +791,53 @@ fn an_air_defence_duel_has_the_turns_lines_and_damage() {
 }
 
 #[test]
+fn the_second_melee_round_hits_the_wounded_guard_without_another_reply() {
+    let (mut duel, city) = Duel::new(Faction::India, Spearman, AttackMode::Melee).at_city(40, 0);
+    let front = duel.a;
+    let guard = spawn_unit(&mut duel.s, P2, Spearman, TO);
+    duel.unit(guard).fortify = 3;
+    let via = TO.neighbor(2);
+    let rear = spawn_unit(&mut duel.s, P0, Spearman, via.neighbor(2));
+    let view = duel.view();
+    let movement = AssaultMovement {
+        routes: vec![AssaultRoute {
+            unit: rear,
+            path: vec![via, TO],
+        }],
+        departing: vec![rear],
+    };
+    let forecast = |unit, other| {
+        forecast_city_assault_with_movement(
+            &view,
+            unit,
+            TO,
+            AttackMode::Melee,
+            &[AlongsideAttack {
+                unit: other,
+                mode: AttackMode::Melee,
+            }],
+            Some(&movement),
+        )
+        .unwrap()
+    };
+    let first = forecast(front, rear);
+    let second = forecast(rear, front);
+    assert_eq!(first.reply_attackers, Some(1));
+    assert_eq!(second.reply_attackers, Some(0));
+    duel.unit(front).goto = Some(TO);
+    duel.unit(rear).goto = Some(TO);
+    duel.unit(rear).path = vec![via, TO];
+    crate::rules::movement::resolve_movement(&mut duel.s, &mut Vec::new());
+    assert_eq!(first.reply, 100 - duel.s.units[&front].hp);
+    assert_eq!(second.reply, 100 - duel.s.units[&rear].hp);
+    for f in [first, second] {
+        assert_eq!(f.attacks, 2);
+        assert_eq!(f.city_hp_after, duel.s.cities[&city].hp);
+        assert_eq!(f.garrison.unwrap().hp_after, duel.s.units[&guard].hp);
+    }
+}
+
+#[test]
 fn melee_uses_the_city_and_garrison_left_by_the_volley() {
     use crate::Order;
     use crate::rules::test_support::{city, game, hex, unit};

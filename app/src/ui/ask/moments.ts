@@ -17,14 +17,16 @@ const FALLS_IN = 2;
 const moment = (key: string, title: string, why: string, detail: string | undefined, target: Suggestion['steps'][number]['target'], next: string[]): Suggestion =>
   ({ id: `moment:${key}`, title, why, detail, current: 0, steps: target ? [{ instruction: '', target }] : [], next });
 
+/** He steps forward once a turn: the next moment waits. */
+export const momentShown = (saved: TipLog, turn: number): boolean => Object.entries(effectiveTipLog(saved, turn)).some(([key, at]) => key.startsWith('moment:') && at === turn);
+
 /** What he steps forward for now, most urgent first, or null. `events`: the turn that just ended. */
 export function bigMoment(v: PlayerView, saved: TipLog, events: readonly Event[]): Suggestion | null {
   if (v.finished || v.continued_after_victory) return null;
   // This Turn says what threatens your last city: he would stand over it (#4448).
   if (lastCitiesOccupied(v).length) return null;
   const log = effectiveTipLog(saved, v.turn);
-  // One a turn: the next one waits.
-  if (Object.entries(log).some(([key, turn]) => key.startsWith('moment:') && turn === v.turn)) return null;
+  if (momentShown(saved, v.turn)) return null;
   const war = warDeclared(v, false, null, events, null);
   const falls = citiesUnderAttack(v, null).find((a) => a.kind === 'attack' && a.attackedLastTurn && Math.min(a.forecast.turns ?? Infinity, a.forecast.joinTurns ?? Infinity) <= FALLS_IN
     && v.cities.some((c) => c.id === a.cityId && c.owner === v.me));

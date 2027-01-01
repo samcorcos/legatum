@@ -365,7 +365,7 @@ function why({ view: v, orders, advice }: AskContext): Answer {
   const point = pointAt(target, about && 'item' in about ? about.city : undefined, advice);
   // The site itself, with the Settle view shading the land round it.
   const show = site && !errand ? pointAt({ kind: 'tile', hex: site.pos }, undefined, advice, goodSites(site.unit)) : point;
-  return { text: adviceLines(v, orders, advice), show,
+  return { text: adviceLines(v, orders, advice), show: advice.show ?? show,
     next: advice.next ?? (!about ? ['next', 'defend', 'win'] : 'site' in about ? ['food', 'defend', 'win'] : 'tech' in about ? ['next', 'win'] : ['production', 'next', 'defend']) };
 }
 

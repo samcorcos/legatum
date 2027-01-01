@@ -68,6 +68,8 @@ pub(crate) enum ClientMessage {
         #[serde(default)]
         alongside: Vec<AlongsideAttack>,
         #[serde(default)]
+        movement: Option<legatum_core::AssaultMovement>,
+        #[serde(default)]
         pending_promotions: Vec<legatum_core::PendingPromotion>,
         /// Teams this turn's queued War declarations put at War at once (#2099).
         #[serde(default)]
