@@ -9,3 +9,5 @@ Changing the size or number of models in these packs would not set the size
 or number of houses on the map. In `crates/render/src/board/plan.rs`, `scale`
 normalizes the median building volume and `filled` can place a house repeatedly
 until it fills the available area. Change the layout for that work.
+
+For #4454, run `forum.py` through the same recipe. It needs the smaller Classical town for planting and runs after the wall works sample the original city paint.

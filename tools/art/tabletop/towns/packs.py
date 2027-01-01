@@ -21,6 +21,7 @@ ROOT = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(ROOT / "tools/art"))
 from town_lots import convert  # noqa: E402
 from square import furnish  # noqa: E402
+from forum import furnish as classical_furnish  # noqa: E402
 
 SOURCE = "db42803e11116f4ed74a2ba2ae29102f2fbd2680"
 TOWNS = ("ancient-town", "classical-city", "medieval-metropolis", "renaissance-town", "renaissance-city")
@@ -59,9 +60,12 @@ def main():
         sys.exit(f"Missing original towns. In a shallow clone run git fetch origin {SOURCE} and try again.")
     differences = []
     with tempfile.TemporaryDirectory() as work:
-        for town in (*TOWNS, "walls"):
-            folder = Path(work) / f"town-{town}"
+        folders = [Path(work) / f"town-{town}" for town in (*TOWNS, "walls")]
+        for folder in folders:
             rebuild(folder)
+        # The wall works sample the original city paint before the roofs are tinted.
+        classical_furnish(Path(work) / "town-classical-city", Path(work) / "town-ancient-town")
+        for folder in folders:
             target = ROOT / "assets/tabletop" / folder.name
             if args.verify:
                 for name in FILES:
