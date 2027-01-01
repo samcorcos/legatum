@@ -42,7 +42,7 @@ function usePointNotices(): PointNotice[] {
  */
 function PointBanner({ notice, more, covered, next }: { notice: PointNotice; more: number; covered: boolean; next(): void }) {
   const box = useRef<HTMLDivElement>(null);
-  useClearOfRibbon(box, '--era-notice-drop', covered);
+  useClearOfRibbon(box, '--era-notice-drop', covered, '--era-notice-height');
   useEffect(() => {
     if (covered) return;
     const timer = setTimeout(next, POINT_NOTICE_MS);
@@ -98,7 +98,7 @@ function EraBanner({ waiting }: { waiting: boolean }) {
   }, [key, waiting]);
   const up = !!shown && !waiting && dismissed !== shown.key;
   const box = useRef<HTMLDivElement>(null);
-  useClearOfRibbon(box, '--era-notice-drop', up);
+  useClearOfRibbon(box, '--era-notice-drop', up, '--era-notice-height');
   if (!up) return null;
   const more = notices.length - 1;
   return <div ref={box} className={`toast era-notice${shown.first ? ' first' : ''}`} role="status" data-testid="era-notice" data-first={shown.first} onClick={() => setDismissed(shown.key)}>
