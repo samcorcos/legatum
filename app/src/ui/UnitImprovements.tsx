@@ -282,7 +282,8 @@ export function upgradePrice(view: PlayerView, { cost, supplies }: Pick<UpgradeC
 export function siegeBlocker(unit: UnitView, view: PlayerView, gold: number, stock: Stock = view.stockpiles ?? []): string | null {
   const offer = unit.siege_offer;
   if (!offer) return null;
-  if (offer.blocker) return shortageNow(offer.blocker, view, stock, siegeCosts(view));
+  const refused = offer.blocker && shortageNow(offer.blocker, view, stock, siegeCosts(view));
+  if (refused) return refused;
   if (offer.price.total > 0 && gold < offer.price.total) return `Needs ${thousands(offer.price.total)} Gold (${goldOnHand(gold, view)})`;
   return materialShortage(stock, siegeCosts(view));
 }

@@ -88,7 +88,8 @@ export function resolveUpgradePlan(unit: UnitView, view: PlayerView, stock: Stoc
   };
   if (held) {
     const need = held.supply_need ?? held.need;
-    plan.heldBack = { to: held.to, need, amount: amountOf(upgradeNeeds(unit, view, held.to), need), reason: held.reason };
+    const amount = amountOf(upgradeNeeds(unit, view, held.to), need);
+    plan.heldBack = { to: held.to, need, amount, reason: shortageNow(held.reason, view, stock, [{ kind: need, amount }]) ?? held.reason };
   }
   // The order names no target: the engine picks it from all it has at that step, also what later orders are to pay with.
   const has = stock.map((s) => (s.promised ? { ...s, held: s.held + s.promised, promised: undefined } : s));

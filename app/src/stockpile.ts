@@ -81,12 +81,15 @@ export function pendingOutgoingResources(view: Pick<PlayerView, 'me' | 'diplomac
     : n + Math.max(0, p.resources?.find((t) => t.resource === resource)?.amount ?? 0) + lumpOf(peacePaidBy(view, p), resource), 0);
 }
 
-/** The view's refusal for `costs`, as `stock` leaves it: word for word unless an order changed what is free or what comes in. */
-export function shortageNow(said: string, view: Pick<PlayerView, 'stockpiles'>, stock: readonly StockpileView[], costs: readonly Cost[]): string {
+/**
+ * A refusal the view gave at the start of the turn, as `stock` leaves it now. One that isn't about a material stands. One that is
+ * stands word for word until an order changes what is free or comes in, then tells the new amounts; null once `costs` are covered.
+ */
+export function shortageNow(said: string, view: Pick<PlayerView, 'stockpiles'>, stock: readonly StockpileView[], costs: readonly Cost[]): string | null {
   const kind = shortKind(said), row = (rows: readonly StockpileView[]) => rows.find((s) => s.kind === kind);
   const before = row(view.stockpiles ?? []), now = row(stock);
   if (!before || !now || (freeStock(before) === freeStock(now) && now.coming.every((n, i) => n === before.coming[i]))) return said;
-  const live = materialShortage([now], costs);
+  const live = materialShortage(stock, costs);
   // "Siege: needs 10 Iron…" keeps what stands before it.
-  return live ? said.replace(/\bneeds \d+ .*$/is, (m) => m[0] + live.slice(1)) : said;
+  return live && said.replace(/\bneeds \d+ .*$/is, (m) => m[0] + live.slice(1));
 }
