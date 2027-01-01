@@ -96,7 +96,12 @@ it('a project can pay for next turn’s standing purchase, but never this turn�
   expect(client.view(0).stockpiles!.find(s => s.kind === 'Iron')!.held).toBe(1);
 });
 
-it.each([false, true])('taking a city back ends its governor’s project (another build ordered: %s)', (another) => {
+it.each<[string, Order[]]>([
+  ['alone', []],
+  ['with another city starting Gold', [build(gold)]],
+  ['with a Scout purchase', [{ type: 'BuyItem', city: 1, item: { kind: 'Unit', unit: 'Scout' } }]],
+  ['with a Granary purchase', [{ type: 'BuyItem', city: 1, item: { kind: 'Building', building: 'Granary' } }]],
+])('taking a city back ends its governor’s project %s', (_, extra) => {
   const client = new FixtureClient();
   const state = marketState({ faction: 'Athens', rivalHuman: true, change(s) {
     Object.assign(s.players[0]!, { provinces: {
@@ -108,12 +113,13 @@ it.each([false, true])('taking a city back ends its governor’s project (anothe
   } });
   client.load(coreFixture(state));
   const view = client.view(0), orders: Order[] = [{ type: 'RunByHand', city: 1 }];
-  if (another) orders.unshift(build(gold));
+  orders.push(...extra);
   expect(client.validate(0, orders)).toEqual([]);
   const city = view.cities.find(c => c.id === 1)!;
   expect(city.detail!.governed).toBe(true);
   expect(city.detail!.yields.total.gold).toBeGreaterThan(city.detail!.idle_yields!.total.gold);
   const forecast = goldLedger(view, orders, []);
+  const afterPurchases = pendingSpend(view, orders).gold;
   client.endTurn({ 0: orders });
-  expect(forecast.total).toBe(client.view(0).economy.gold - view.economy.gold);
+  expect(forecast.total).toBe(client.view(0).economy.gold - afterPurchases);
 });

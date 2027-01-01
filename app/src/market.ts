@@ -1,6 +1,6 @@
 // The world market (#4202, #4641, core `market.rs`): what the screen asks before an order. Prices come from the engine
 // (`crates/client/src/market.rs`). They hold for the whole turn, whatever other empires trade.
-import { isNoGoldPlayer } from './data';
+import { isNoGoldPlayer, sameItem } from './data';
 import { dealsOn, freeGold, promisedGold, promisedGpt, promisedResources } from './deals';
 import { acceptedOrders, isProductionOrder, productionYields } from './orders';
 import { cityAfterOrders } from './tombForecast';
@@ -117,12 +117,18 @@ function productionIncome(view: PlayerView, valid: Order[], builds?: PendingSpen
   for (const city of view.cities) {
     if (city.owner !== view.me || !city.detail) continue;
     const detail = cityAfterOrders(view, city, valid).detail!;
-    // Taking over a governor's city can itself stop a project. Only a build or purchase
-    // in this city can replace that choice with the active item from the spending plan.
-    const ordered = valid.some(o => isProductionOrder(o, city.id) || (o.type === 'BuyItem' && o.city === city.id));
-    if (ordered) builds ??= pendingSpend(view, valid).effectiveProducing;
-    const item = ordered ? builds?.get(city.id) : undefined;
-    const { gold, science } = (item === undefined ? detail.yields : productionYields(detail, item).planned).total;
+    // A takeover can stop a governor's project. A purchase only overrides that
+    // forecast when it advances the queue to a different build.
+    let yields = detail.yields;
+    const ordered = valid.some(o => isProductionOrder(o, city.id));
+    if (ordered || valid.some(o => o.type === 'BuyItem' && o.city === city.id)) {
+      builds ??= pendingSpend(view, valid).effectiveProducing;
+      const active = builds.get(city.id);
+      if (active !== undefined && (ordered || !sameItem(active, city.detail.producing))) {
+        yields = productionYields(detail, active).planned;
+      }
+    }
+    const { gold, science } = yields.total;
     if (gold !== city.detail.yields.total.gold || science !== city.detail.yields.total.science) changes.push([city.id, [gold, science]]);
   }
   return changes.length ? clientCall<Breakdown>({}, { m: 'gold', plan, changes }) ?? current : current;
