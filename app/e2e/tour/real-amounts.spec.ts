@@ -2,12 +2,12 @@
 // Shots land in test-results/screen-tour/<size>/real-amounts/.
 import { expect, test } from '../fixtures';
 import { coreFixture } from '../../src/test/coreFixture';
-import { realAmounts } from '../../src/test/realAmountsFixture';
+import { crowdedSite, realAmounts } from '../../src/test/realAmountsFixture';
 import { SIZES, aim, loadFixture, parkMouse, selectThing, shot } from './helpers';
 
 test.describe.configure({ mode: 'parallel' });
 
-const setup = realAmounts();
+const setup = realAmounts(), crowded = crowdedSite();
 for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
   test.use({ viewport: { width: size.width, height: size.height } });
 
@@ -21,12 +21,30 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await shot(page, size, '01-site-in-the-network');
     await parkMouse(page);
     await aim(page, setup.far, card);
-    await expect(card.locator('[data-settle-line="corruption"]')).toHaveText(/^Corruption \d+ tiles from the capital: −.+ or more$/);
+    await expect(card.locator('[data-settle-line="corruption"]')).toHaveText(/^Corruption \d+ tiles from the capital: −.+ at first$/);
     // At the laptop size each amount keeps to one line.
     if (size.width === 1000) expect(await card.locator('[data-settle-line="corruption"]').evaluate((el) => el.getBoundingClientRect().height)).toBeLessThan(24);
-    await expect(card.getByTestId('settle-wonders')).toContainText(/: \+25% Food, \+\d+ Food or more/);
+    await expect(card.getByTestId('settle-wonders')).toContainText(/: \+25% Food \(\+\d+ at first\)/);
     await expect(card).toBeInViewport({ ratio: 1 });
     await shot(page, size, '02-site-far-away-with-a-wonder');
+  });
+
+  test('a site with every line at once is whole', async ({ page }) => {
+    await loadFixture(page, coreFixture(crowded.fixture), 2);
+    await selectThing(page, 'unit', crowded.settler);
+    const card = page.locator('.settlement-card');
+    await aim(page, crowded.site, card);
+    for (const line of ['land', 'resources', 'network', 'corruption', 'foreign', 'unknown', 'risk']) await expect(card.locator(`[data-settle-line="${line}"]`), line).toBeVisible();
+    await expect(card.getByTestId('settle-wonders').locator('li')).toHaveCount(2);
+    await expect(card.getByTestId('settle-joins')).toBeVisible();
+    await expect(card).toBeInViewport({ ratio: 1 });
+    // Nothing is cut off inside the card: no part runs past its edges, and no text is wider than its box.
+    expect(await card.evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      return [el, ...el.querySelectorAll('*')].filter((x) => { const r = x.getBoundingClientRect(); return !x.matches('.sr-only, .sr-only *') && (r.bottom > box.bottom + 1 || r.right > box.right + 1); }).map((x) => x.textContent)
+        .concat(el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1 ? ['the card scrolls'] : []);
+    })).toEqual([]);
+    await shot(page, size, '06-site-with-every-line');
   });
 
   test('a natural wonder says which city would gain what', async ({ page }) => {
@@ -34,7 +52,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await page.evaluate((hex) => (window as unknown as { legatum: { getState(): { select(x: null): void; jumpTo(h: unknown): void } } }).legatum.getState().jumpTo(hex), setup.wonder);
     const card = page.locator('.tilecard');
     await aim(page, setup.wonder, card);
-    await expect(card.getByTestId('wonder-owner')).toHaveText(/ would get \+\d+ Food each turn\.$/);
+    await expect(card.getByTestId('wonder-owner')).toHaveText(/ would get \+\d+ Food from it each turn\.$/);
     await expect(card).toBeInViewport({ ratio: 1 });
     await shot(page, size, '03-wonder-tile');
   });

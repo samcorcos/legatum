@@ -434,7 +434,7 @@ fn hostile_player_view_json_rejected_cleanly_by_all_stateless_entrypoints() {
                 "settlement_sites_full",
             );
             assert_clean_err(
-                Game::settlement_site(&view_json, 1, 0, 0, "[]"),
+                Game::settlement_site(&view_json, 1, 0, 0, "[]", None),
                 label,
                 "settlement_site",
             );

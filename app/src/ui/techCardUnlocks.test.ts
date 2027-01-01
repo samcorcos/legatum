@@ -228,10 +228,12 @@ describe('a percentage in today’s amounts', () => {
   it('adds up what every city would gain, on the row that names the percentage only', () => {
     expect(today('ScientificMethod', 'Athens', research('ScientificMethod', [y(0, 2), y(0, 4)]))).toEqual(['+6 Science a turn with today’s cities']);
     expect(today('RecursiveAi', 'Athens', research('RecursiveAi', [y(3, 0), y(5, 0)]))).toEqual(['+8 Production a turn with today’s cities']);
-    expect(today('RecursiveAi', 'Egypt', research('RecursiveAi', [y(3, 0)]))).toEqual(['+3 build progress a turn with today’s cities']);
+    // Egypt's is a share of what a city is building, which no amount counts.
+    expect(today('RecursiveAi', 'Egypt', research('RecursiveAi', []))).toEqual([]);
   });
-  it('says when it adds nothing yet, and says nothing once it is known', () => {
-    expect(today('ScientificMethod', 'Athens', research('ScientificMethod', []))).toEqual(['Nothing yet with today’s cities']);
+  it('says a known zero, and says nothing once it is known', () => {
+    expect(today('ScientificMethod', 'Athens', research('ScientificMethod', []))).toEqual(['No extra Science with today’s cities']);
+    expect(today('RecursiveAi', 'Athens', research('RecursiveAi', []))).toEqual(['No extra Production with today’s cities']);
     expect(today('ScientificMethod', 'Athens', research('ScientificMethod', [], ['ScientificMethod']))).toEqual([null]);
   });
 });

@@ -86,7 +86,21 @@ it('shows what a wonder adds to a city that owns it from the start, and the perc
   const near = { ...site, wonders: [{ wonder: 'VictoriaFalls', distance: 1, value: 9 }, { wonder: 'Uluru', distance: 3, value: 3 }], founding: { wonders: [['VictoriaFalls', { food: 2, production: 0, gold: 0, science: 0 }]] } } as unknown as SettlementSite;
   const { host, unmount } = mount(<SettlementDetails site={near} />);
   const rows = [...host.querySelectorAll('[data-testid="settle-wonders"] li')].map((li) => li.textContent!.trim());
-  expect(rows[0]).toBe('Victoria Falls 1 tile away: +25% Food, +2 Food or more');
+  expect(rows[0]).toBe('Victoria Falls 1 tile away: +25% Food (+2 at first)');
   expect(rows[1]).toBe('Uluru 3 tiles away: the owning city gets +25% Gold');
   unmount();
+});
+
+it('says a known zero, never calls Egypt’s Food Production, and says when a wonder is useless to a people', () => {
+  const rows = (faction: string, wonder: string, yields: object | null) => {
+    const near = { ...site, wonders: [{ wonder, distance: 1, value: 9 }], founding: yields && { wonders: [[wonder, { food: 0, production: 0, gold: 0, science: 0, ...yields }]] } } as unknown as SettlementSite;
+    const { host, unmount } = mount(<SettlementDetails site={near} faction={faction} />);
+    const text = host.querySelector('[data-testid="settle-wonders"] li')!.textContent!.trim();
+    unmount();
+    return text.replace(/^.*? away: /, '');
+  };
+  expect(rows('Athens', 'MountFuji', {})).toBe('+25% Science (no extra Science at first)');
+  expect(rows('Egypt', 'VictoriaFalls', { food: 6 })).toBe('+25% Food (+6 Food or build progress at first)');
+  expect(rows('Egypt', 'GiantsCauseway', {})).toBe('your cities make no Production, so it adds nothing');
+  expect(rows('Inca', 'Uluru', null)).toBe('your cities make no Gold, so it adds nothing');
 });

@@ -775,10 +775,11 @@ pub struct SiteWonder {
 pub struct FoundingChange {
     /// Cities that link to this one (the network), or tiles from the capital (corruption).
     pub count: i32,
-    /// `count` as a percentage of the city's yields, which keeps growing with the city.
+    /// `count` as a percentage of the city's yields.
     pub percent: i32,
-    /// Yields gained (the network) or lost (corruption); zero while the city is too small.
-    pub yields: Yields,
+    /// Yields gained (the network) or lost (corruption). Zero is a known zero; None is not known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub yields: Option<Yields>,
 }
 
 /// What a city founded here would gain or lose on its first turn, from what the viewer knows today.
@@ -789,7 +790,7 @@ pub struct SiteFounding {
     pub network: Option<FoundingChange>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub corruption: Option<FoundingChange>,
-    /// Natural wonders the city would own from its first turn, with what each adds.
+    /// Natural wonders the city would own from its first turn, with what each adds where that is known.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub wonders: Vec<(Wonder, Yields)>,
 }
@@ -825,7 +826,7 @@ pub struct SettlementSite {
     pub travel_turns: Option<i32>,
     pub threats: u32,
     pub rank: Option<u8>,
-    /// Set by the client for the one site a player points at; None when a tile it needs is unexplored.
+    /// Set by the client for the one site a player points at; None when there is nothing to say.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub founding: Option<SiteFounding>,
 }

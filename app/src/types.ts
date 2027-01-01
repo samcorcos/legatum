@@ -719,7 +719,7 @@ export interface BuyableTile {
   tile: Hex;
   ring: number;
   price: number;
-  /** What the natural wonder on it would add to this city each turn, as the city is today. */
+  /** What the natural wonder on it would add to this city each turn, as the city is today with nothing being built. Absent when it isn't known. */
   wonder_gain?: Yields;
 }
 
@@ -2243,10 +2243,10 @@ export interface SettlementSite extends SettlementScore {
   /** `value`: what a strategic deposit adds to the quality, more for a bigger one. */
   resources: { resource: Resource; distance: number; value: number }[];
   wonders: { wonder: Wonder; distance: number; value: number }[];
-  /** What the new city would gain and lose on its first turn. Absent when a tile that decides it is unexplored. */
+  /** What the new city would gain and lose on its first turn. */
   founding?: SiteFounding;
 }
 
-/** `count`: linked cities (the network) or tiles from the capital (corruption). `yields`: gained or lost, never signed. */
-export interface FoundingChange { count: number; percent: number; yields: Yields }
+/** `count`: linked cities (the network) or tiles from the capital (corruption). `yields`: gained or lost, never signed; all 0 is a known zero, absent is not known. */
+export interface FoundingChange { count: number; percent: number; yields?: Yields }
 export interface SiteFounding { network?: FoundingChange; corruption?: FoundingChange; wonders?: [Wonder, Yields][] }

@@ -66,6 +66,18 @@ export function wonderOfLabel(label: string): Wonder | null {
 /** A breakdown row's label, "Grand Canyon +25%". */
 export const wonderLineLabel = (wonder: Wonder): string => `${WONDER_INFO[wonder].name} +${WONDER_PERCENT}%`;
 
+/** A people whose cities never make this wonder's yield gets nothing from it: Egypt has no Production, the Inca no Gold. */
+export function wonderUseless(wonder: Wonder, faction: string | undefined): string | null {
+  const word = wonderYieldWord(wonder);
+  return (faction === 'Egypt' && word === 'Production') || (faction === 'Inca' && word === 'Gold') ? `Your cities make no ${word}, so it adds nothing` : null;
+}
+
+/** "+4 Food", or "no extra Food". While an Egyptian city builds, its extra Food is build progress. */
+export function wonderGainText(wonder: Wonder, gain: Yields, faction: string | undefined): string {
+  const word = wonderYieldWord(wonder), n = gain[WONDER_INFO[wonder].yield];
+  return n ? `+${n} ${word}${faction === 'Egypt' && word === 'Food' ? ' or build progress' : ''}` : `no extra ${word}`;
+}
+
 export interface OwnedWonder { wonder: Wonder; hex: Hex; /** What the city gains per turn, from its own breakdown; null when its detail is not visible. */ amount: number | null }
 
 /** The wonders inside a city's territory, with what each adds to it per turn (from the city's own breakdown). */
@@ -92,7 +104,7 @@ export function wonderOffer(view: Pick<PlayerView, 'cities'>, hex: Hex): { city:
   const sum = (y: Yields) => y.food + y.production + y.gold + y.science;
   return view.cities.flatMap((city) => {
     const gain = city.detail?.buyable_tiles?.find((b) => hexEq(b.tile, hex))?.wonder_gain;
-    return gain && sum(gain) > 0 ? [{ city, gain }] : [];
+    return gain ? [{ city, gain }] : [];
   }).sort((a, b) => sum(b.gain) - sum(a.gain))[0] ?? null;
 }
 

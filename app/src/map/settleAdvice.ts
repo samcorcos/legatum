@@ -1,4 +1,4 @@
-import type { Hex, PlayerView, SettlementSite, SiteBlocker, UnitView } from '../types';
+import type { Hex, PlayerView, SettlementSite, SiteBlocker, UnitView, Yields } from '../types';
 import { INDIA_NETWORK_RADIUS, RULES, WORK_RADIUS, minCityGap, unitStatsFor } from '../data';
 import { RESOURCE_INFO, isStrategic } from '../resources';
 import { WONDER_INFO } from '../wonders';
@@ -73,14 +73,12 @@ export function siteVerdict(site: Pick<SettlementSite, 'band' | 'potential_yield
   return { head: `${site.band} spot for a city${site.border_risk ? ' (unconfirmed)' : ''}`, rest: `${joinWords(parts)}.` };
 }
 
-/** What an effect does to the new city's first turn. A city at 1 population gains and loses least, so the amount is "or more". */
-const firstTurn = (amounts: string, later: string) => (amounts ? `${amounts} or more` : `nothing yet, later ${later}`);
-
-/** India: what the cities close by and the distance to the capital do to the new city, in the engine's numbers. */
+/** India: what the cities close by and the distance to the capital do to the new city: the engine's amount for its first turn, else the percentage. */
 function foundingLines(founding: SettlementSite['founding']): QualityLine[] {
   const lines: QualityLine[] = [], { network, corruption } = founding ?? {};
-  if (network) lines.push({ id: 'network', text: `${network.count === 1 ? '1 city' : `${network.count} cities`} within ${tiles(INDIA_NETWORK_RADIUS)}: ${firstTurn(yieldPhrase(network.yields), `+${network.percent}% Food and Production`)}` });
-  if (corruption) lines.push({ id: 'corruption', text: `Corruption ${tiles(corruption.count)} from the capital: ${firstTurn(yieldPhrase(corruption.yields).replaceAll('+', '−'), `−${corruption.percent}% of all yields`)}` });
+  const say = (y: Yields | undefined, none: string, unknown: string) => (y ? `${yieldPhrase(y) || none} at first` : unknown);
+  if (network) lines.push({ id: 'network', text: `${network.count === 1 ? '1 city' : `${network.count} cities`} within ${tiles(INDIA_NETWORK_RADIUS)}: ${say(network.yields, 'no extra Food or Production', `+${network.percent}% Food and Production`)}` });
+  if (corruption) lines.push({ id: 'corruption', text: `Corruption ${tiles(corruption.count)} from the capital: ${say(corruption.yields, 'takes nothing', `−${corruption.percent}% of all yields`).replaceAll('+', '−')}` });
   return lines;
 }
 

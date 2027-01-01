@@ -129,7 +129,7 @@ India's distance penalty is linear corruption: scoring and AI building valuation
 In a city that loses yields to corruption, the player's view shows what it takes and what each building would really add,
 from the same yield rules run with and without them (`economy.rs::CorruptCity`, #4755).
 Before India founds a city, the Settle lens shows what corruption would take and the local network would add on its first turn, at 1 population
-(`crates/client/src/founding.rs::site_founding`, sent as `SettlementSite.founding`, #4879), with the governor's boost if the city would join a province. No amount shows when a tile that decides it is unexplored or an enemy stands on one.
+(`crates/client/src/founding.rs::site_founding`, sent as `SettlementSite.founding`, #4879), with nothing being built and no governor's boost. Only the percentage shows when a tile that decides it is unexplored, an enemy stands on one, or another city founded this turn could change it.
 Swiss AI keeps its hoard once held (`victory.rs::hoard_held`: the ordinary Gold reserve is the reserve itself, so it does not spend below it), and rivals value knocking it down (`hoard_denial_value`: capturing a Swiss city drops the treasury through the public bounty and takes the VP away). It reserves Gold for its treasury goal, including any projected deficit before the
 same-turn award (`crates/ai/src/victory.rs::plan_victory`, `production.rs::plan_buy`). World wonders cannot be bought; Swiss routine purchases use the same legal item list as every empire.
 While saving for the hoard (`victory.rs::saving_for_goal`: income would reach 5,000 within

@@ -136,8 +136,8 @@ function researchWhy(order: Extract<Order, { type: 'SetResearch' | 'SetResearchQ
   if (tech === EMBARK_TECH) return `${label} lets your land units cross Coast tiles.`;
   // Explain technologies that have no buildings or units to unlock.
   if (tech === 'ScientificMethod') {
-    const today = todayText(view.research, tech, factionOf(view));
-    return `${label} adds 10% Science in cities with a University${today ? `: ${today.replace('Nothing', 'nothing')}` : ''}.`;
+    const today = todayText(view.research, tech);
+    return `${label} adds 10% Science in cities with a University${today ? `: ${today.replace('No', 'no')}` : ''}.`;
   }
   if (tech === 'Penicillin') return `${label} helps your resting land units heal faster.`;
   const unlock = unlocks.find((u) => u.kind !== 'Effect');

@@ -17,7 +17,7 @@ import { RESOURCE_INFO, aWorks, bonusYieldName, DEPOSIT_HOLDS, digRate, empireHo
 import { playerColor, playerInk } from '../theme';
 import { celticSack, cityOccupiedLine, cityProductionWarning, occupationLockWarning, occupationTileLine } from './forecastWarnings';
 import { growThenText, productionProgress, projectRate, yieldsText } from '../cityProgress';
-import { Amount, Amounts, YieldAmounts } from './Amounts';
+import { Amount, Amounts } from './Amounts';
 import { cityFireStatus } from '../format';
 import { usePlacedCard, type CardAnchor } from './usePlacedCard';
 import { BARBARIAN_INK, campAt, CAMP_CLEAR_GOLD, isBarbarian } from '../barbarians';
@@ -26,7 +26,7 @@ import { emptyCampAt } from '../rangedTargets';
 import { isReadOnlyObserver, useGame } from '../store';
 import { buildingIconName, isGrow, sameItem, wallLevelLabel, wonderTileText, MAX_WALL_UPGRADES } from '../data';
 import { atWar, relationKindOf } from '../diplomacy';
-import { WONDER_INFO, cityWonders, holdingCity, wonderArt, wonderBonusParts, wonderDiscoveryLine, wonderOffer, wonderYieldWord } from '../wonders';
+import { WONDER_INFO, WONDER_PERCENT, cityWonders, holdingCity, wonderArt, wonderBonusParts, wonderDiscoveryLine, wonderGainText, wonderOffer, wonderUseless, wonderYieldWord } from '../wonders';
 import { FactionSeal } from '../brand/ornaments';
 import { RankMark } from './RankMark';
 import { buildingArtSlug, slugUrl } from '../unlockArt';
@@ -369,6 +369,7 @@ function WonderLead({ view, hex, t, watching }: { view: PlayerView; hex: Hex; wa
   const mine = holder ? cityWonders(view, holder).find((w) => w.wonder === wonder) : null;
   const owner = t.owner !== null ? view.players.find((p) => p.id === t.owner) : null;
   const offer = t.owner === null && !watching ? wonderOffer(view, hex) : null;
+  const faction = watching ? undefined : view.players.find((p) => p.id === view.me)?.faction, useless = wonderUseless(wonder, faction);
   const place = placeName(view, hex);
   return (
     <div className="tilecard-wonder-lead" data-testid="natural-wonder">
@@ -383,8 +384,8 @@ function WonderLead({ view, hex, t, watching }: { view: PlayerView; hex: Hex; wa
       <ul className="tilecard-benefits">
         <li data-testid="wonder-bonus">{wonderBonusParts(wonder).lead}<b>{wonderBonusParts(wonder).amount}</b><YieldIcon k={info.yield} />.</li>
         <li data-testid="wonder-owner" className={t.owner === null ? undefined : 'good'}>
-          {t.owner === null ? watching ? 'Unclaimed.' : <>Unclaimed: grow a city's borders over it to own it.{offer && <> {offer.city.name} would get <b><YieldAmounts yields={offer.gain} /></b> each turn.</>}</>
-            : holder ? <>{watching && owner ? `Held by ${empireOfPlayer(view, owner.id)} (${holder.name})` : `Held by your city ${holder.name}`}{mine?.amount ? <>: <b>+{mine.amount} {wonderYieldWord(wonder)}</b><YieldIcon k={info.yield} /> each turn</> : ''}.</>
+          {t.owner === null ? watching ? 'Unclaimed.' : <>Unclaimed: grow a city's borders over it to own it.{useless ? ` ${useless}.` : offer && <> {offer.city.name} would get <b><Amounts text={wonderGainText(wonder, offer.gain, faction)} /></b> from it each turn.</>}</>
+            : holder ? <>{watching && owner ? `Held by ${empireOfPlayer(view, owner.id)} (${holder.name})` : `Held by your city ${holder.name}`}{useless ? `. ${useless}` : mine?.amount ? <>, where the +{WONDER_PERCENT}% is <b>{mine.amount} {wonderYieldWord(wonder)}</b><YieldIcon k={info.yield} /> a turn</> : ''}.</>
             : <>Held by {owner ? empireIfMet(view, owner.id) : 'another empire'}.</>}
         </li>
         <li data-testid="wonder-discovery" className="muted">{wonderDiscoveryLine(wonder, !!t.wonder_found, isNoGoldPlayer(view), watching)}</li>
