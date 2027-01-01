@@ -11,11 +11,11 @@
 
 - **There is one panel, never two.** It is the same part of the page in both places. Changing between 3D and 2D keeps the section, the material, the rival and an order half written. When the Empire view comes in under an open panel, it takes the panel over.
 - **Only the player's click or key opens it.** When the game moves the camera by itself, the panel neither opens nor closes.
-- **It makes room for the map.** Escape or × closes it. C opens Cities and closes it again. So does choosing a unit, Show on map, and picking a tile or a mission's city. Choosing a city keeps it open, because the city's own panel stands on the other side. While it is open, the small map, the race and the missions are hidden.
+- **It makes room for the map.** Escape or × closes it. So does choosing a unit, Show on map, and picking a tile or a mission's city. C opens Cities, and closes it again. Choosing a city keeps it open, because the city's own panel stands on the other side. While it is open, the small map, the race and the missions are hidden.
 - **Return goes to the next decision.** With none left, the first Return closes the panel, and only the next one ends the turn. A button in the panel keeps Return only for a player who moves with Tab. A keyboard player who closes the panel is back on the button that opened it.
 - **Someone who watches one empire has all five sections in every Age**, without orders. God view keeps the race and the Overview as they are.
 - **Relations** in the command bar opens the table of wars and Alliances at the foot of Diplomacy, in place of its window. Buy materials and Sell materials open Trade, and a material chosen there opens on that side.
-- **The advisor only points at sections that are there.** With Cities and Army open, a lesson about Diplomacy, Trade, the race or the missions waits until the panel closes.
+- **The advisor only points at sections that are there.** With Cities and Army open, a lesson about Diplomacy, Trade, the race or the missions waits until the panel closes. While the panel is closed, the lesson on comparing prices leads through Diplomacy to Trade and a material.
 - **With `?desk=1`** the rail and the panel stand in the same place, so opening one closes the other.
 - **Buying a material that is also sold every turn** shows the standing sale and a link to change it.
 

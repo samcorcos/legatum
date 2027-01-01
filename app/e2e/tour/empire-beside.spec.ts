@@ -195,6 +195,28 @@ for (const size of SIZES) test.describe(`the sections beside the map ${size.name
     expect(foot.y + foot.height).toBeLessThanOrEqual(top + 1);
     await parkMouse(page);
     await shot(page, size, 'beside-desk-cities');
+    // The turn report, a notice and the connection banner have the map's part to themselves, however wide the panel is.
+    await page.evaluate(() => {
+      const game = (window as unknown as { legatum: { getState(): { views: unknown[] }; setState(s: object): void } }).legatum, each = () => game.getState().views.map(() => []);
+      game.setState({ report: { turn: 119, hash: '', events: each(), lines: each() } });
+    });
+    await page.keyboard.press('l');
+    const report = page.locator('.report'), clear = async () => {
+      const [r, p] = [(await report.boundingBox())!, (await panel(page).boundingBox())!];
+      expect(r.width).toBeGreaterThan(270);
+      expect(r.x + r.width).toBeLessThanOrEqual(p.x);
+      expect(parseFloat(await page.locator('.game').evaluate((g) => { const b = g.appendChild(document.createElement('i')); b.style.cssText = 'position:absolute;width:var(--conn-right)'; const w = getComputedStyle(b).width; b.remove(); return w; }))).toBe(Math.round(p.width));
+    };
+    await expect(report).toBeVisible();
+    await clear();
+    await shot(page, size, 'beside-desk-report');
+    await page.getByRole('button', { name: 'All columns' }).click();
+    await expect(panel(page)).toHaveCSS('width', '560px');
+    await clear();
+    await shot(page, size, 'beside-desk-report-wide');
+    await page.getByRole('button', { name: 'Fewer columns' }).click();
+    await page.keyboard.press('Escape');
+    await expect(report).toHaveCount(0);
     await page.getByTestId('desk-this-turn').click();
     await expect(panel(page)).toBeHidden();
     await expect(rail).toBeVisible();

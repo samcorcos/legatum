@@ -15,9 +15,12 @@ import { citiesFixture } from './test/citiesFixture';
 import { viewFromFixture } from './test/fixtureEngine';
 import { pendingDecisions } from './turnFlow';
 import type { PlayerView } from './types';
+import { stepInstruction, targetElement } from './ui/Advisor';
+import { QUESTIONS } from './ui/ask/questions';
 import { CitiesButton } from './ui/CitiesOverview';
 import { destinations } from './ui/commandDestinations';
 import { SeatBar } from './ui/SeatBar';
+import { VpTrack } from './ui/VpTrack';
 
 vi.hoisted(() => { window.history.replaceState(null, '', '/?empirezoom=1'); });
 // The panel has come in, or gone, at once, except where a test is about the time it takes.
@@ -26,11 +29,11 @@ vi.stubGlobal('matchMedia', (query: string) => ({ matches: still && query.includ
 let view: PlayerView;
 const went = vi.fn(), state = () => useGame.getState(), panel = () => useEmpirePanel.getState();
 const tabs = () => [...document.querySelectorAll<HTMLElement>('.ep-nav > [data-section]')].map((b) => b.dataset.section);
-const start = (age: number, ready: boolean) => {
+const start = (age: number, ready: boolean, race = false) => {
   view = { ...view, world_age: age };
   useGame.setState({ views: [view] });
   useEmpire.setState({ ready, empire: false, under: false });
-  render(<div className="game"><canvas data-game-map tabIndex={0} /><EmpireView /><CitiesButton /><SeatBar /></div>);
+  render(<div className="game"><canvas data-game-map tabIndex={0} /><EmpireView /><CitiesButton /><SeatBar />{race && <VpTrack />}</div>);
 };
 const key = (name: string, at: Element = document.activeElement ?? document.body) => act(() => { fireEvent.keyDown(at, { key: name }); });
 const go = (label: string) => act(() => { destinations(state(), () => {}, () => {}).find((d) => d.label === label)!.go(); });
@@ -250,5 +253,36 @@ describe('beside the desktop frame’s rail', () => {
     act(() => { openPanel('Army'); });
     list();
     expect([rail(), panel().section]).toEqual([null, 'Overview']);
+  });
+});
+
+describe('the advisor’s way to Trade', () => {
+  it('leads from the closed panel through Diplomacy to a material, before and after the Medieval Age', () => {
+    const rects = vi.spyOn(HTMLElement.prototype, 'getClientRects').mockReturnValue([new DOMRect(0, 0, 100, 30)] as unknown as DOMRectList);
+    const control = (name: 'diplomacy' | 'panelTrade') => ({ kind: 'control', name }) as const;
+    const closed = { instruction: 'Open Rivals in the leader ribbon, click Diplomacy, then open Trade and choose a material.', target: control('diplomacy') };
+    const open = { instruction: 'Open Trade in the panel, then choose a material.', target: control('panelTrade') };
+    const says = (step: typeof closed | typeof open) => stepInstruction(step, targetElement(step.target));
+    const press = (step: typeof closed | typeof open) => act(() => { fireEvent.click(targetElement(step.target)!); });
+    for (const age of [2, 3]) {
+      start(age, false, true);
+      expect(says(closed)).toBe(closed.instruction);
+      press(closed);
+      expect(says(closed)).toBe('Click Diplomacy in Rivals, then open Trade and choose a material.');
+      press(closed);
+      expect([panel().section, tabs().includes('Trade')]).toEqual(['Diplomacy', true]);
+      expect(says(open)).toBe(open.instruction);
+      press(open);
+      expect(panel().section).toBe('Trade');
+      expect(says(open)).toBe('Choose a material.');
+      act(closePanel);
+      cleanup();
+    }
+    rects.mockRestore();
+  });
+  it('says the world market is in Trade', () => {
+    const own = { ...view, market: [{ kind: 'Iron', q: 0, buy_price: 480, sell_price: 320, can_sell: 10 }], stockpiles: view.stockpiles?.map((s) => ({ ...s, revealed: true })) } as PlayerView;
+    const said = QUESTIONS.find((q) => q.id === 'iron')!.answer({ view: own, orders: [], errors: [] } as never).text.join(' ');
+    expect(said).toContain('at the world market in Trade');
   });
 });

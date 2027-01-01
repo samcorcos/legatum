@@ -401,11 +401,11 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
       return (v.diplomacy?.actions ?? []).some((a) => !a.blocked_reason && a.order.type === 'ProposeTreaty' && a.order.to === team
         && (a.order.kind === 'OpenBorders' || a.order.kind === 'Peace' || a.order.kind === 'Alliance'));
     });
-    // The panel's lesson needs a market, and a material to open there.
-    if (aiDealRivals.length >= 2 && (!ctx.sections || (hasMarket(v) && v.market!.some((m) => !m.blocked)))) {
-      // The side panel compares prices in its Trade section.
-      if (ctx.sections) return lesson('quickTrade', 'Compare prices in Trade', 'Choose a material to compare the market’s price with what each empire pays or asks.',
-        [{ instruction: 'Open Trade in the panel, then choose a material.', target: control('panelTrade') }], 0);
+    // With the side panel, prices are compared in its Trade section. That needs a market, and a material to open there.
+    if (aiDealRivals.length >= 2 && (!ctx.panel || (hasMarket(v) && v.market!.some((m) => !m.blocked)))) {
+      const way = `Open Rivals in the leader ribbon, ${click.toLowerCase()} Diplomacy, then open Trade and choose a material.`;
+      if (ctx.panel) return lesson('quickTrade', 'Compare prices in Trade', 'Choose a material to compare the market’s price with what each empire pays or asks.',
+        [ctx.sections ? { instruction: 'Open Trade in the panel, then choose a material.', target: control('panelTrade') } : { instruction: way, target: control('diplomacy') }], 0);
       const instruction = ctx.touch
         ? 'Open Rivals in the leader ribbon, tap Diplomacy, then tap Quick deals.'
         : 'Open Rivals in the leader ribbon, click Diplomacy, then open Quick deals.';

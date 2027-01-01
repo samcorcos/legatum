@@ -10,7 +10,7 @@ import { useEmpireNew, useIntroducing } from '../ui/empireIntro';
 import { Tip } from '../ui/Tip';
 import { followShare, goTo, PANEL_W, panelWidth, setPanelWidth, useEmpire, WIDE_W } from './empire';
 import { EmpirePanel } from './EmpirePanel';
-import { closePanel, handOver, pairOf, resetPanel, slide, takeKeys, useEmpirePanel, useWideFits, watchTheMap } from './empirePanelShown';
+import { closePanel, handOver, resetPanel, sectionsNow, slide, takeKeys, useEmpirePanel, useWideFits, watchTheMap } from './empirePanelShown';
 import { stage, STAGES } from './empireStages';
 import './empire.css';
 
@@ -116,7 +116,7 @@ export function EmpireView() {
           </Tip>}
       </div>}
       <aside ref={panel} className="empire-panel" aria-label={watching ? 'Empire' : 'Your empire'} aria-hidden={!empire && !beside} data-beside={beside || undefined} data-dismissible={beside ? 'panel' : undefined}>
-        {shown && <EmpirePanel view={view} only={open ? undefined : pairOf} onClose={beside ? closePanel : undefined} />}
+        {shown && <EmpirePanel view={view} only={(section) => sectionsNow(section, open)} onClose={beside ? closePanel : undefined} />}
       </aside>
     </>
   );

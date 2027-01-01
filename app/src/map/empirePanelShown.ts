@@ -10,7 +10,9 @@ import { closeTips } from '../ui/Tip';
 import { goTo, useEmpire } from './empire';
 import { hexEq } from '../hex';
 
-export type SectionName = 'Overview' | 'Cities' | 'Army' | 'Trade' | 'Diplomacy';
+/** Every section, in the order the panel draws them. */
+export const SECTION_NAMES = ['Overview', 'Cities', 'Army', 'Trade', 'Diplomacy'] as const;
+export type SectionName = (typeof SECTION_NAMES)[number];
 /** `shown`: any of it is on the screen; This Turn is drawn there then, and beside the turn button otherwise. `section`: the one that is open.
  *  `beside`: the player opened it beside the close or the 2D map. The Empire view has it without that.
  *  `wide`: the player asked for every column of the Cities or the Army table.
@@ -22,12 +24,11 @@ export const slide = { k: 0 };
 /** Changes the section of the panel that is on the screen. */
 export const openSection = (section: SectionName) => useEmpirePanel.setState({ section, side: undefined, relations: undefined });
 
-const SECTION_NAMES: readonly SectionName[] = ['Overview', 'Cities', 'Army', 'Trade', 'Diplomacy'];
 const PAIRS: readonly (readonly SectionName[])[] = [['Cities', 'Army'], ['Diplomacy', 'Trade']];
 /** The sections beside a map before the Empire view opens: the one asked for and the one that goes with it. */
-export const pairOf = (section: SectionName): readonly SectionName[] => PAIRS.find((p) => p.includes(section)) ?? [];
+const pairOf = (section: SectionName): readonly SectionName[] => PAIRS.find((p) => p.includes(section)) ?? [];
 
-/** The sections it has now: all five once the Empire view is open in this game, and the pair before that. */
+/** The sections it has now, for the panel itself and for what points at it: all five once the Empire view is open in this game, and the pair before that. */
 export const sectionsNow = (section: SectionName, open: boolean): readonly SectionName[] => (open ? SECTION_NAMES : pairOf(section));
 
 /** What the keyboard opened it from, for the way back. */

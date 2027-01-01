@@ -1107,8 +1107,8 @@ describe('feature discovery', () => {
     expect(advice!.why).toContain('set the amount of Food');
     expect(advice!.steps[0].instruction).toContain('open Quick deals');
     expect(discoverySuggestion({ ...ctx, touch: true, canSuggestDeal: true }, afterDeals, [], {})!.steps[0].instruction).toContain('tap Quick deals');
-    // The Empire view's panel compares them in its Trade section.
-    const panel = () => discoverySuggestion({ ...ctx, sections: ['Diplomacy', 'Trade'], canSuggestDeal: true }, afterDeals, [], {});
+    // The side panel compares them in its Trade section.
+    const panel = () => discoverySuggestion({ ...ctx, panel: true, sections: ['Diplomacy', 'Trade'], canSuggestDeal: true }, afterDeals, [], {});
     const mine = view.players.find((p) => p.id === view.me)!, people = mine.faction, market = view.market;
     view.market = [{ kind: 'Iron', q: 0, can_sell: 0, blocked: 'You need Iron Working to trade Iron.' }] as never;
     expect(panel()?.id).not.toBe('quickTrade');
@@ -1117,6 +1117,14 @@ describe('feature discovery', () => {
     expect(panel()?.id).not.toBe('quickTrade');
     mine.faction = people;
     expect(panel()).toMatchObject({ id: 'quickTrade', title: 'Compare prices in Trade', steps: [{ target: { kind: 'control', name: 'panelTrade' } }] });
+    // While it is closed, the way there is through Diplomacy. Nothing names the old window's tabs.
+    const closed = (touch: boolean) => discoverySuggestion({ ...ctx, touch, panel: true, canSuggestDeal: true }, afterDeals, [], {})!;
+    for (const touch of [false, true]) {
+      expect(closed(touch)).toMatchObject({ id: 'quickTrade', title: 'Compare prices in Trade', why: panel()!.why, steps: [{ target: { kind: 'control', name: 'diplomacy' } }] });
+      expect(closed(touch).steps[0].instruction).toBe(`Open Rivals in the leader ribbon, ${touch ? 'tap' : 'click'} Diplomacy, then open Trade and choose a material.`);
+    }
+    view.market = [{ kind: 'Iron', q: 0, can_sell: 0, blocked: 'You need Iron Working to trade Iron.' }] as never;
+    expect(discoverySuggestion({ ...ctx, panel: true, canSuggestDeal: true }, afterDeals, [], {})?.id).not.toBe('quickTrade');
     view.market = market;
 
     // Guard: requires quote support and deals enabled.
