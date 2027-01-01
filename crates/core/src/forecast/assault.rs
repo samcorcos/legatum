@@ -243,7 +243,7 @@ fn hit_for(
     };
     let (to_garrison, garrison_defense) =
         garrison.map_or_else(|| (attack(None, false), 0), |g| versus(g, g.fortify));
-    let tier = u8::from(city.walls) + city.fort_tier();
+    let tier = city.wall_defense().tier;
     let covered = siege_cover(view, u);
     let air = crate::data::is_aircraft(u.kind);
     Hit {
@@ -262,7 +262,7 @@ fn hit_for(
             view.rule_experiments,
             view.faction_of(city.owner),
             city.population,
-            tier,
+            city.wall_defense(),
             covered,
             city.hp,
             view.era_of(city.owner),

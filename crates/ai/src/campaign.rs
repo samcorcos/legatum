@@ -308,7 +308,7 @@ impl Planner<'_> {
             v.rule_experiments,
             v.faction_of(city.owner),
             aged.population,
-            u8::from(aged.walls) + aged.fort_tier(),
+            aged.wall_defense(),
             crate::analysis::viewer_siege_cover(v),
             aged.hp,
             v.era_of(city.owner),

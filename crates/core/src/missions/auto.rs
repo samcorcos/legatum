@@ -48,7 +48,7 @@ fn step(state: &GameState, c: &City, deed: Deed) -> Option<ProductionItem> {
             }
             Some(building(first)).filter(ok)
         }
-        Deed::Fortify(_) => Some(building(if c.walls_level > 0 {
+        Deed::Fortify(_) => Some(building(if c.walls_complete() {
             BuildingKind::UpgradeWalls
         } else {
             BuildingKind::Walls

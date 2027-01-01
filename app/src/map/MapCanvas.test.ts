@@ -16,7 +16,7 @@ import { getPerfSummary } from '../perfTelemetry';
 import { useMapDisplay } from '../platform/mapDisplay';
 import { DisplaySettings } from '../ui/DisplaySettings';
 import * as cityFire from '../cityFire';
-import { FixtureClient, spawnUnit, blankMap } from '../test/fixtureEngine';
+import { FixtureClient, spawnUnit, blankMap, keepAliveCity } from '../test/fixtureEngine';
 import { CelebrationProvider, MomentLane } from '../celebrate/MomentLane';
 import { celebrationFixture } from '../test/celebrationFixture';
 import { cancelFeedback, useCombatFx } from '../feel';
@@ -2195,4 +2195,16 @@ describe('two cities lost far apart in one turn (#4453)', () => {
       expect(owners()).toEqual([1, 1]);
     }
   });
+});
+
+it('removes the lethal city fire cue when the declaration is refused (#5194)', () => {
+  const { client, spear, team, defender } = warSetup('Peace');
+  spear.hp = 1;
+  keepAliveCity(client.debugState(), defender.owner, defender.pos).buildings.push('Walls');
+  act(() => useGame.setState({ views: [client.view(0)], orders: [[{ type: 'DeclareWar', against: team, breach: false }]], errors: [[]] }));
+  frame(100);
+  expect(vi.mocked(draw).mock.calls.at(-1)?.[1].doomedUnits?.has(spear.id)).toBe(true);
+  act(() => useGame.setState({ errors: [[{ index: 0, message: 'Not enough Gold.' }]] }));
+  frame(200);
+  expect(vi.mocked(draw).mock.calls.at(-1)?.[1].doomedUnits?.has(spear.id)).toBe(false);
 });

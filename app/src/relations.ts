@@ -15,14 +15,14 @@ export interface RelationsCell {
   effectiveTurn?: number;
 }
 
-/** Public relations, masked until the viewer has met both empires. */
-export function publicRelationsModel(view: PlayerView): { empires: RelationsEmpire[]; cells: RelationsCell[][] } {
+/** Public relations, masked until the viewer has met both empires. For someone who only watches, no empire is theirs. */
+export function publicRelationsModel(view: PlayerView, watching = false): { empires: RelationsEmpire[]; cells: RelationsCell[][] } {
   const known = new Set([view.team, ...(view.diplomacy?.met ?? [])]);
   const unknownNumbers = new Map(view.standings.filter((s) => !known.has(s.team)).map((s, i) => [s.team, i + 1]));
-  const label = (team: TeamId) => known.has(team) ? (team === view.team ? 'Your empire' : empireTitle(view, team))
+  const label = (team: TeamId) => known.has(team) ? (team === view.team && !watching ? 'Your empire' : empireTitle(view, team))
     : `Unknown empire ${unknownNumbers.get(team) ?? ''}`.trim();
   const empires = view.standings
-    .filter((standing) => standing.team === view.team || view.players.some((p) => p.team === standing.team && p.alive))
+    .filter((standing) => (standing.team === view.team && !watching) || view.players.some((p) => p.team === standing.team && p.alive))
     .map((standing) => {
       const met = known.has(standing.team);
       return { team: standing.team, name: label(standing.team), known: met };

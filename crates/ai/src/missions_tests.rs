@@ -231,6 +231,10 @@ fn projects_buildings_growth_roads_and_walls_follow_the_city_quote() {
     let mut v = fixture(|d| matches!(d, Deed::Fortify(1)));
     assert_eq!(build(&v), Some(building(B::Walls)));
     v.cities[0].walls_level = 1;
+    v.cities[0].walls_hp = 50;
+    v.cities[0].walls_max_hp = 100;
+    assert_eq!(build(&v), Some(building(B::Walls)));
+    v.cities[0].walls = true;
     assert_eq!(build(&v), Some(building(B::UpgradeWalls)));
     v.cities[0].hp = 1;
     assert_eq!(build(&v), None);

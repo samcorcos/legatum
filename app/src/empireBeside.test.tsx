@@ -81,15 +81,17 @@ describe('where it opens', () => {
     expect(went).not.toHaveBeenCalled();
     expect(tabs()).toEqual(['Overview', 'Cities', 'Army', 'Trade', 'Diplomacy']);
   });
-  it('for someone who watches one empire it is the same, and God view keeps its windows', () => {
+  it('for someone who watches one empire it is the same, and in God view the cities give way to the Overview', () => {
     start(1, false);
     act(() => useGame.setState({ observer: { ...state().observer, active: true, perspective: 0 } }));
     expect(screen.getByTestId('cities-button').title).toBe('This empire’s cities and army');
     act(() => { openPanel('Cities'); });
     expect(tabs()).toHaveLength(5);
     act(() => useGame.setState({ observer: { ...state().observer, perspective: 'god' } }));
-    expect(panel().beside).toBe(false);
-    expect(openPanel('Cities')).toBe(false);
+    expect([panel().beside, panel().section, tabs()]).toEqual([true, 'Overview', ['Overview', 'Trade', 'Diplomacy']]);
+    act(() => { openPanel('Cities'); });
+    act(toggleCities);
+    expect([panel().section, state().citiesOpen]).toEqual(['Overview', false]);
   });
   it('the command bar opens the table of wars and Alliances, and the army', () => {
     start(3, false);
@@ -149,6 +151,36 @@ describe('how it closes', () => {
     act(act_);
     expect(panel().beside).toBe(false);
     act(() => useMissionsUi.setState({ picking: null }));
+  });
+  it('when a city is chosen in a window under 960 pixels wide, unless it was open before', () => {
+    const width = window.innerWidth, city = { kind: 'city' as const, id: view.cities.find((c) => c.owner === view.me)!.id };
+    start(2, false);
+    try {
+      for (const [w, stays] of [[959, false], [960, true]] as const) {
+        window.innerWidth = w;
+        act(() => state().select(null));
+        act(() => { openPanel('Cities'); });
+        act(() => state().select(city));
+        expect(panel().beside).toBe(stays);
+      }
+      window.innerWidth = 959;
+      act(closePanel);
+      act(() => { openPanel('Army'); });
+      expect(panel().beside).toBe(true);
+    } finally { window.innerWidth = width; }
+  });
+  it('C goes back to the close map it was pressed on, and to the Overview from a list reached in the Empire view', () => {
+    start(3, true);
+    act(toggleCities);
+    expect(went).toHaveBeenLastCalledWith(true);
+    act(() => useEmpire.setState({ empire: true }));
+    act(toggleCities);
+    expect(went).toHaveBeenLastCalledWith(false);
+    went.mockClear();
+    act(() => { openPanel('Army'); });
+    act(toggleCities);
+    act(toggleCities);
+    expect([panel().section, went.mock.calls]).toEqual(['Overview', []]);
   });
   it('stays when a city is chosen, and when the game moves the map by itself', () => {
     start(2, false);
@@ -278,6 +310,23 @@ describe('the advisor’s way to Trade', () => {
       act(closePanel);
       cleanup();
     }
+    rects.mockRestore();
+  });
+  it('leads to News from another section, from a material’s page and from the list', () => {
+    const rects = vi.spyOn(HTMLElement.prototype, 'getClientRects').mockReturnValue([new DOMRect(0, 0, 100, 30)] as unknown as DOMRectList);
+    view = { ...view, market: view.market!.map((m) => ({ ...m, blocked: null })) };
+    start(3, false, true);
+    const step = { instruction: 'Open Trade in the panel, then News.', target: { kind: 'control', name: 'panelNews' } as const };
+    const says = () => stepInstruction(step, targetElement(step.target)), press = () => act(() => { fireEvent.click(targetElement(step.target)!); });
+    act(() => { openPanel('Diplomacy'); });
+    expect(says()).toBe(step.instruction);
+    press();
+    act(() => { showGood('Iron', 'buy'); });
+    expect(says()).toBe('Go back to All materials, then open News.');
+    press();
+    expect(says()).toBe('Open News.');
+    press();
+    expect(panel().news).toBe(true);
     rects.mockRestore();
   });
   it('says the world market is in Trade', () => {

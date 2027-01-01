@@ -1763,8 +1763,7 @@ impl<'a> Planner<'a> {
                 }
                 continue;
             }
-            // Core keeps Walls in the option list while the city is under attack but pauses
-            // the work (`rules::cities::walls_work_blocked`): don't start what can't finish.
+            // Leave siege construction to the defense plan.
             if d.walls_blocked || !d.options.iter().any(|o| o.item == walls) {
                 continue;
             }
@@ -2293,7 +2292,7 @@ mod tests {
                 }
             }]
         );
-        // Under attack, Walls work is paused, so no Walls order.
+        // Leave a city under attack to the defense plan.
         let mut blocked = walled.clone();
         blocked
             .cities

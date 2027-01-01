@@ -452,12 +452,12 @@ pub fn hide_unmet_for_guest(view: &mut PlayerView, declared: &[TeamId]) {
                 c.walls_max_hp =
                     combat::walls_max_hp_upgraded(c.walls_level, c.walls_upgrades, false);
                 c.walls_hp = (c.walls_max_hp - damage).max(0);
-                c.strength = combat::city_defense_for_rules(
+                c.strength = combat::city_defense_vs(
                     rules,
                     UNMET_PEOPLE,
                     c.population,
-                    c.walls,
-                    c.fort_tier(),
+                    c.wall_defense(),
+                    0,
                     c.hp,
                     eras[&c.owner].saturating_sub(1),
                 )

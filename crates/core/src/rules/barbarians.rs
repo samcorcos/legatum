@@ -898,7 +898,7 @@ fn city_strength(state: &GameState, city: &City) -> i32 {
         state.setup.rule_experiments,
         state.player(city.owner).faction,
         city.population,
-        city.wall_tier(),
+        city.wall_defense(),
         0,
         city.hp,
         state.era_of(city.owner),

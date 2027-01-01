@@ -1,0 +1,1 @@
+Ordinary Walls absorb damage and add proportional strength while under construction. Only completed Walls fire. Cities can build or reinforce after combat even under attack. Saves record fractional wall health.

@@ -48,6 +48,6 @@ describe('Walls tip first sentence (#2103)', async () => {
   it('swaps the rule for the repair status when the Walls are damaged, so the tip stays at two sentences', async () => {
     const { wallsBarRule } = await import('../format');
     const hurt = city(0, { walls_hp: 150, walls_max_hp: 200, detail: { walls_repair_blocked: true } as never });
-    expect(wallsBarRule(hurt)).toBe('Repair paused: an enemy military unit is next to the city.');
+    expect(wallsBarRule(hurt)).toBe('An adjacent enemy stops automatic repair.');
   });
 });

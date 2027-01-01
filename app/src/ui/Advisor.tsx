@@ -94,6 +94,7 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
       return exact ?? first(`${RACE} .rivals button.rv-row`, `${RACE} .rivals-foot button`, `${RACE} [data-testid="leader-ribbon-toggle"]`, ...inDiplomacy(target.value, target.part), TO_DIPLOMACY, `${DIPLOMACY} .ed-back`, '[data-advisor-target="race"]');
     }
     case 'panelTrade': return first('.ep-nav button[data-section="Trade"]:not([aria-current])', '.ed-goods', '.ed');
+    case 'panelNews': return first('.ep-nav button[data-section="Trade"]:not([aria-current])', '.ed-news-link', '.ed-back', '.ed');
     case 'found': return action(/^Found City/i);
     case 'pillage': return action(/^Pillage/i);
     case 'promote': return first('[data-testid="veteran-promotion-picker"]');
@@ -167,7 +168,7 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
   }
 }
 
-export type TargetAnchorKind = 'production-row' | 'portrait' | 'drawer-row' | 'rivals-toggle' | 'rivals-diplomacy' | 'strip-faces' | 'materials-button' | 'panel-face' | 'panel-ledger' | 'panel-overview' | 'panel-section' | 'panel-empire' | 'panel-page' | 'panel-back' | 'default';
+export type TargetAnchorKind = 'production-row' | 'portrait' | 'drawer-row' | 'rivals-toggle' | 'rivals-diplomacy' | 'strip-faces' | 'materials-button' | 'panel-face' | 'panel-ledger' | 'panel-overview' | 'panel-section' | 'panel-empire' | 'panel-page' | 'panel-back' | 'panel-materials' | 'default';
 
 /** Classify the live DOM anchor resolved by targetElement so the ring and card instruction stay in lockstep. */
 export function targetAnchorKind(el: HTMLElement | null): TargetAnchorKind {
@@ -180,6 +181,7 @@ export function targetAnchorKind(el: HTMLElement | null): TargetAnchorKind {
   if (el.closest('.ep-race') && el.matches('[data-testid="leader-ribbon-ledger"]')) return 'panel-ledger';
   if (el.closest('.ep-race') && el.matches('.leader-ribbon [data-rival-team]')) return 'panel-face';
   if (el.closest('.ep-nav')) return el.dataset.section === 'Overview' ? 'panel-overview' : 'panel-section';
+  if (el.matches('[data-testid="empire-trade"] .ed-back')) return 'panel-materials';
   if (el.closest(DIPLOMACY)) return el.matches('.ed-back') ? 'panel-back' : el.closest('.ed-do, .ed-stands') ? 'panel-page' : 'panel-empire';
   if (el.closest('.rivals')) return 'drawer-row';
   if (el.closest('.leader-ribbon')) return 'portrait';
@@ -207,6 +209,7 @@ export function stepInstruction(
   if (kind === 'strip-faces' && step.target?.kind === 'control' && step.target.name !== 'race') return `${/\b[Tt]ap\b/.test(step.instruction) ? 'Tap' : 'Click'} the faces at the top right. ${step.instruction}`;
   if (kind === 'panel-overview') return 'Open Overview in the panel to see this.';
   if (step.target?.kind === 'control' && step.target.name === 'panelTrade') return kind === 'panel-section' ? step.instruction : 'Choose a material.';
+  if (step.target?.kind === 'control' && step.target.name === 'panelNews') return kind === 'panel-section' ? step.instruction : kind === 'panel-materials' ? 'Go back to All materials, then open News.' : 'Open News.';
   if (kind === 'panel-section' || kind === 'panel-empire' || kind === 'panel-page' || kind === 'panel-back') return diplomacyStep(step.instruction, kind);
   if (kind === 'materials-button') return step.instruction.replace(/^(Click|Tap) /, '$1 Materials, then ');
   // The Empire view's panel has faces along its top, and Ledger beside them, where the close map has Rivals and See all.
@@ -915,8 +918,8 @@ export function Advisor() {
         // The edges belong to the free map: never slide over the Victory race sidebar, This Turn, minimap, an open unit or city panel, or the connection banner.
         const panelElements = [...document.querySelectorAll('.game .leader-ribbon, .game .lr-popover, .game .sidebar-goal, .game .ms-side, .game .turn-action-dock, .game .turn-details, .game .empire-panel:not([aria-hidden="true"]), .d-rail, .minimap, .game .empire-switch, .unit-panel, .city-panel, .game .conn-banner')];
         const panels = panelElements.map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0);
-        // The Victory race stays in view at every width; the other panels only have to in a narrow window.
-        const kept = innerWidth <= 960 ? panels : [...document.querySelectorAll('.game .leader-ribbon')].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0);
+        // The Victory race and the Empire view's panel stay in view at every width; the other panels only have to in a narrow window.
+        const kept = innerWidth <= 960 ? panels : [...document.querySelectorAll('.game .leader-ribbon, .game .empire-panel:not([aria-hidden="true"])')].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0);
         const coversPanel = cardCovers(kept, fallback);
         let relaxedCities = false;
         // Named units count when an edge can clear them too; otherwise the card places as if they were not named.
@@ -975,8 +978,9 @@ export function Advisor() {
           const musts = every.filter(isMust);
           if (!slotFits(musts)) passes.push(musts);
           // Out from under the banner, any free edge of the map comes before a place beside a panel, which is mid-map.
-          search: for (const rects of passes) for (const beside of underBanner ? [[], panels] : [panels]) {
-            for (const edgeTop of edgeTops) {
+          // Last, its usual height (below an open unit, say), moved sideways off the panel.
+          search: for (const tops of next === null ? [edgeTops] : [edgeTops, [next]]) for (const rects of passes) for (const beside of underBanner ? [[], panels] : [panels]) {
+            for (const edgeTop of tops) {
               const candidate = cardEdgePosition([...rects, ...panels], box.width, box.height, innerWidth, edgeTop, beside);
               if (candidate !== null) {
                 nextLeft = candidate;

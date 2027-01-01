@@ -202,7 +202,7 @@ pub struct Board {
     /// The towns that have changed and the works that were there before, which show until the dust hides them.
     outgrown: BTreeSet<u32>,
     /// Streets under the old Medieval town until its buildings change under the dust.
-    old_yards: BTreeMap<u32, Vec<[u8; 4]>>,
+    old_yards: BTreeMap<u32, OldYard>,
     replaced: BTreeMap<u32, Option<(Work, f32)>>,
     rising: bool,
     /// What grows on each hex, and the hexes that have to be planted again.
@@ -272,6 +272,10 @@ struct WaitingTown {
     /// This change was already there in the turn we went back to.
     quiet: bool,
 }
+
+/// The yard layer carries a signed distance to the edge of Medieval paving.
+const COBBLES: u16 = 128;
+type OldYard = (usize, Vec<[u8; 4]>);
 
 /// One town as it is laid out: what that follows from, the plan, and the map of its ground (`works::yard`).
 struct Town {
@@ -1310,7 +1314,8 @@ impl Board {
                     let plan = plan(city);
                     // A road that meets no house still opens a gate.
                     let same = old.as_ref().is_some_and(|o| {
-                        let walls = o.of.3 == of.3 && (of.3 == 0 || o.of.4 == of.4);
+                        let paved = of.1 == towns::MEDIEVAL;
+                        let walls = o.of.3 == of.3 && ((!paved && of.3 == 0) || o.of.4 == of.4);
                         walls && !o.stale && (&o.plan, &o.of.0, o.of.1) == (&plan, &of.0, of.1)
                     });
                     match old {
@@ -1322,7 +1327,9 @@ impl Board {
                                 && age(city) == towns::MEDIEVAL
                                 && self.settling.town(city.tile).is_some()
                             {
-                                self.old_yards.entry(city.tile).or_insert(previous.yard);
+                                self.old_yards
+                                    .entry(city.tile)
+                                    .or_insert((previous.of.1, previous.yard));
                             }
                             anew.insert(city.tile);
                             let walls = plan.walls.as_ref();
@@ -1337,9 +1344,7 @@ impl Board {
                                     works::map(works::TOWN, at)
                                 }
                                 None if age(city) == towns::MEDIEVAL => {
-                                    works::map(works::TOWN, |at| {
-                                        plan::medieval::ground(&plan, at, city.tier == 0)
-                                    })
+                                    plan.cobbles(lots, &site(city))
                                 }
                                 None => works::yard(
                                     works::TOWN,
@@ -1596,7 +1601,9 @@ impl Board {
     fn send_yards(&mut self, d: &Device, q: &Queue) {
         let mut maps = self.trodden.clone();
         let towns = self.towns.iter().take(MOST_YARDS);
-        maps.extend(towns.flat_map(|(tile, t)| self.old_yards.get(tile).unwrap_or(&t.yard)));
+        maps.extend(
+            towns.flat_map(|(tile, t)| self.old_yards.get(tile).map_or(&t.yard, |(_, yard)| yard)),
+        );
         self.ground.yards(d, q, &maps);
     }
 
@@ -2647,7 +2654,17 @@ impl Board {
                     let early = 32 * u16::from(early.contains(&(i as u32)));
                     // `RANGE` there.
                     let range = 64 * u16::from(self.land.high(i as u32));
-                    let seen = 1 + u16::from(live) + burnt + edge + bare + early + range;
+                    // COBBLES in ground.wgsl. Read the age of the installed plan.
+                    let tile = i as u32;
+                    let paving = COBBLES
+                        * u16::from(
+                            town != 0
+                                && self.towns.get(&tile).is_some_and(|t| {
+                                    self.old_yards.get(&tile).map_or(t.of.1, |old| old.0)
+                                        == towns::MEDIEVAL
+                                }),
+                        );
+                    let seen = 1 + u16::from(live) + burnt + edge + bare + early + range + paving;
                     let yard = work.map_or(0, |w| works::worn(w.model, w.turn));
                     let roads = u16::from(self.roads[i] & 63);
                     let square = match town {
@@ -3052,7 +3069,8 @@ impl Board {
         let over = |t: &u32| !hidden(Kind::Town, *t);
         // Use the buildings' clock, including when motion is off or the town
         // has left sight. Replace only this layer of the ground texture.
-        for (tile, _) in self.old_yards.extract_if(.., |t, _| over(t)) {
+        let mut changed_surface = false;
+        for (tile, (age, _)) in self.old_yards.extract_if(.., |t, _| over(t)) {
             if let Some((index, (_, town))) = self
                 .towns
                 .iter()
@@ -3060,6 +3078,10 @@ impl Board {
                 .enumerate()
                 .find(|(_, (t, _))| **t == tile)
             {
+                if (age == towns::MEDIEVAL) != (town.of.1 == towns::MEDIEVAL) {
+                    self.hexes[tile as usize][0] ^= COBBLES;
+                    changed_surface = true;
+                }
                 self.ground.write_yard(q, index, &town.yard);
                 self.pages.change(land::around(tile, w, TOWN));
             }
@@ -3074,6 +3096,8 @@ impl Board {
         let unveiled = (self.unveil).frame(&self.hexes, [w, h], seconds, units, seen);
         if let Some(hexes) = unveiled {
             self.ground.write_hexes(q, &hexes);
+        } else if changed_surface {
+            self.ground.write_hexes(q, &self.hexes);
         }
         self.caravans.go(seconds);
         self.close_units(d, &view, density, &sees);
@@ -5441,13 +5465,13 @@ mod tests {
         medieval(&mut board, 2, 0);
         draw(&mut board, 103.);
         together(&board, true);
-        assert!(board.old_yards[&40] == first);
+        assert!(board.old_yards[&40].1 == first);
         let middle = board.towns[&40].yard.clone();
         assert!(first != middle);
         medieval(&mut board, 3, 2);
         draw(&mut board, 103.05);
         together(&board, true);
-        assert!(board.old_yards[&40] == first);
+        assert!(board.old_yards[&40].1 == first);
         let newest = board.towns[&40].yard.clone();
         assert!(newest != middle);
         draw(&mut board, 103.3);

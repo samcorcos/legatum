@@ -1254,6 +1254,35 @@ pub fn walls_strength(off: FactionRuleSet, faction: Faction, era: u8) -> i32 {
     data::era_scaled(walls.city_strength, era)
 }
 
+/// Unfinished Walls absorb hits at their physical level. They add only the
+/// fraction of strength already built. Completed Walls keep full strength until breached.
+#[derive(Clone, Copy)]
+pub struct WallDefense {
+    pub tier: u8,
+    pub complete: bool,
+    pub hp: i32,
+    pub max: i32,
+}
+impl From<u8> for WallDefense {
+    fn from(tier: u8) -> Self {
+        Self {
+            tier,
+            complete: true,
+            hp: 0,
+            max: 0,
+        }
+    }
+}
+impl WallDefense {
+    fn bonus(self, full: i32) -> i32 {
+        if self.complete {
+            full
+        } else {
+            full * self.hp / self.max.max(1)
+        }
+    }
+}
+
 /// A city's defence against an attacker a Siege of tier `covered` covers
 /// (`wall_damage_percent`): the strength of the Walls tiers up to `covered` is left out, and
 /// the higher Walls levels still count. `wall_tier` as in `data::wall_tier`.
@@ -1261,11 +1290,13 @@ pub fn city_defense_covered_rules(
     off: FactionRuleSet,
     faction: Faction,
     population: i32,
-    wall_tier: u8,
+    walls: impl Into<WallDefense>,
     covered: u8,
     hp: i32,
     era: u8,
 ) -> Breakdown {
+    let walls = walls.into();
+    let wall_tier = walls.tier;
     let mut b = Breakdown::default();
     b.add("City", data::era_scaled(CITY_BASE_STRENGTH, era));
     b.add(
@@ -1275,7 +1306,7 @@ pub fn city_defense_covered_rules(
     if wall_tier >= 1 && covered < 1 {
         b.add(
             data::building_name_for(faction, BuildingKind::Walls),
-            walls_strength(off, faction, era),
+            walls.bonus(walls_strength(off, faction, era)),
         );
     }
     // Upgrade levels add to the Walls bar (`walls_max_hp`), not to strength.
@@ -1342,16 +1373,18 @@ pub fn city_defense_vs(
     rules: crate::experiments::RuleExperiments,
     faction: Faction,
     population: i32,
-    wall_tier: u8,
+    walls: impl Into<WallDefense>,
     covered: u8,
     hp: i32,
     era: u8,
 ) -> Breakdown {
+    let walls = walls.into();
+    let wall_tier = walls.tier;
     let mut b = city_defense_covered_rules(
         rules.faction_rules_off,
         faction,
         population,
-        wall_tier,
+        walls,
         covered,
         hp,
         era,
@@ -1363,7 +1396,7 @@ pub fn city_defense_vs(
         );
     }
     if rules.wall_masonry && wall_tier >= 1 && covered < 1 {
-        b.add("Experimental wall masonry", 8);
+        b.add("Experimental wall masonry", walls.bonus(8));
     }
     b
 }
@@ -1373,30 +1406,32 @@ pub fn city_defense_vs_total(
     rules: crate::experiments::RuleExperiments,
     faction: Faction,
     population: i32,
-    wall_tier: u8,
+    walls: impl Into<WallDefense>,
     covered: u8,
     hp: i32,
     era: u8,
 ) -> i32 {
+    let walls = walls.into();
+    let wall_tier = walls.tier;
     let mut total = data::era_scaled(CITY_BASE_STRENGTH, era)
         + data::era_scaled(CITY_STRENGTH_PER_POP * population, era);
     if wall_tier >= 1 && covered < 1 {
-        total += data::era_scaled(
+        total += walls.bonus(data::era_scaled(
             data::building_stats_for_rules(rules.faction_rules_off, faction, BuildingKind::Walls)
                 .city_strength,
             era,
-        );
+        ));
     }
     total -= (CITY_HP - hp) / 20;
     if rules.frontier_cities && wall_tier == 0 {
         total -= 4 * (4 - population).max(0);
     }
     if rules.wall_masonry && wall_tier >= 1 && covered < 1 {
-        total += 8;
+        total += walls.bonus(8);
     }
     debug_assert_eq!(
         total,
-        city_defense_vs(rules, faction, population, wall_tier, covered, hp, era).total
+        city_defense_vs(rules, faction, population, walls, covered, hp, era).total
     );
     total
 }

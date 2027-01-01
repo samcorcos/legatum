@@ -170,6 +170,9 @@ pub fn check_state(state: &GameState) -> Result<(), String> {
         }
     }
     for c in state.cities.values() {
+        if !(0..=c.walls_max_hp()).contains(&c.walls_damage) {
+            return Err(format!("City {} Walls damage is out of range", c.id.0));
+        }
         if c.walls_level > crate::data::MAX_WALL_TIER {
             return Err(format!("City {} Walls level is out of range", c.id.0));
         }
@@ -261,6 +264,13 @@ pub fn check_state(state: &GameState) -> Result<(), String> {
         return Err(damaged(
             "a city has a wrong id, an unknown owner or a position off the map",
         ));
+    }
+    // Production prices depend on the owner, now known to exist.
+    for c in state.cities.values().filter(|c| c.walls_fraction != 0) {
+        let price = crate::economy::production_cost(state, c.owner, crate::rules::cities::WALLS);
+        if c.walls_damage == 0 || !(1..price).contains(&c.walls_fraction) {
+            return Err(damaged("a city has invalid fractional Walls health"));
+        }
     }
     if map.tiles.iter().any(|t| {
         t.owner.is_some_and(|id| !player(id))

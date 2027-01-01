@@ -965,6 +965,7 @@ pub(crate) mod test_support {
             bought: None,
             production_queue: Vec::new(),
             production_banked: Vec::new(),
+            walls_fraction: 0,
             production_queue_notified: Default::default(),
             last_purchase_turn: None,
             buildings: Default::default(),

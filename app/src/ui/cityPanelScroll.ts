@@ -32,6 +32,8 @@ export function revealIdleProductionPicker(scroller: HTMLElement, minVisibleCard
   // Keep the reason for a refused purchase or a production warning above the choices.
   const warning = firstProductionWarning(scroller);
   if (warning) delta = Math.min(delta, warning.getBoundingClientRect().top - edge);
+  const defense = scroller.querySelector<HTMLElement>('[data-wall-recommendation]');
+  if (defense) delta = Math.min(delta, defense.getBoundingClientRect().top - edge);
   if (Math.abs(delta) < 1) return false;
   scroller.scrollTop += delta;
   return true;

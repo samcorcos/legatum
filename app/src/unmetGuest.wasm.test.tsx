@@ -160,7 +160,13 @@ describe('an online guest', () => {
     });
     const [mine, full] = [told.endTurn(), all.endTurn()];
     same(news(told.first, mine), news(all.first, full));
-    same(screens(mine.view), screens(full.view));
+    // Both rooms share one WASM advisor. Give each its own previous turn before
+    // asking for the next plan. A fresh object bypasses the browser's cached orders.
+    const nextScreens = (first: PlayerView, next: PlayerView) => {
+      advisorOrders({ ...first });
+      return screens(next);
+    };
+    same(nextScreens(told.first, mine.view), nextScreens(all.first, full.view));
     told.free(); all.free();
   });
 

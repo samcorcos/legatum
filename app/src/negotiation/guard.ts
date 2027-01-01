@@ -18,7 +18,7 @@ let frame = 0, timer: ReturnType<typeof setTimeout> | undefined;
 // A confirmation can open while the wait after closing a table is still running.
 export const useTableWait = create<boolean>(() => false);
 
-const FOOT = '.nt-foot button';
+const FOOT = '.nt-foot button', CONTROL = 'button, a[href], summary, input, select, textarea, [role="button"]';
 const buttons = () => [...(table?.querySelectorAll<HTMLButtonElement>(FOOT) ?? [])];
 /** Where a button stands in the table's layout, whatever animation is playing. */
 function place(el: HTMLElement): string {
@@ -62,6 +62,9 @@ function click(e: MouseEvent) {
 }
 function key(e: KeyboardEvent) {
   if (e.type === 'keydown' && !e.repeat) pressedAt = e.timeStamp;
+  // Return to the map goes on to the next decision however slowly the closed table's place is drawn: lost, it would look broken.
+  // On a control it waits, since a second press there could take back the answer just given.
+  if (!table && e.key === 'Enter' && e.type === 'keydown' && !e.repeat && !on(e, CONTROL)) return;
   if ((e.key === 'Enter' || e.key === ' ') && (!passes(e) || (e.repeat && table && on(e, FOOT)))) stop(e);
 }
 
