@@ -557,6 +557,27 @@ impl Ground {
         (self.yards, self.groups) = (yards, None);
     }
 
+    /// One town has reached the same point in its transition as its houses.
+    pub fn write_yard(&self, q: &Queue, index: usize, yard: &[[u8; 4]]) {
+        let side = super::works::YARD;
+        let mut dest = self.yards.as_image_copy();
+        dest.origin.z = (super::works::YARDS + index) as u32;
+        q.write_texture(
+            dest,
+            bytemuck::cast_slice(yard),
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(4 * side),
+                rows_per_image: Some(side),
+            },
+            wgpu::Extent3d {
+                width: side,
+                height: side,
+                depth_or_array_layers: 1,
+            },
+        );
+    }
+
     /// Take the page's marks, colour already multiplied by cover, each texel so many map units wide. `copy` puts them in
     /// the place it is given.
     pub fn mark(
