@@ -51,7 +51,8 @@ export async function auditOverlaySlots(page: Page): Promise<LayoutIssue[]> {
  * - text-overflow: text spills sideways out of its own box (into neighbours, or cut further up).
  * - covered: part of a control or text lies under something that arrived by itself: a notice, the advisor, a legend,
  *   another panel. What the player opened or aimed (a dialog, a menu, a hover card), a story card and the wait card may
- *   cover the rest, and so may a sticky header inside its own scrolling list.
+ *   cover the rest. Counted from a fifth of 15 points. Not counted: two parts of one panel that does not fill the
+ *   window (a sticky header in its list), and a cover the pointer passes through.
  * - small-target: a control smaller than `minTarget` on either side (inline text links exempt).
  */
 export async function auditLayout(page: Page, options: AuditOptions = {}): Promise<LayoutIssue[]> {
@@ -84,8 +85,10 @@ export async function auditLayout(page: Page, options: AuditOptions = {}): Promi
       if (s.visibility !== 'visible' || s.display === 'contents') return false;
       // Walk up for opacity 0 or display none (checkVisibility covers display).
       if (!el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false;
+      // Words for screen readers only are cut to nothing on purpose, by other classes than .sr-only too.
+      if (s.clipPath === 'inset(50%)' || s.clip === 'rect(0px, 0px, 0px, 0px)') return false;
       const b = el.getBoundingClientRect();
-      return b.width > 1 && b.height > 1;
+      return b.width > 0 && b.height > 0;
     };
     const CONTROL = 'button, a[href], input:not([type="hidden"]), select, textarea, summary, [role="button"], [role="radio"], [role="tab"], [role="checkbox"]';
     const hasOwnText = (el: Element) => [...el.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && (n.textContent ?? '').trim().length > 0);
@@ -201,14 +204,17 @@ export async function auditLayout(page: Page, options: AuditOptions = {}): Promi
       const over = new Map<Element, { by: Element; n: number }>(), lines = [...el.getClientRects()];
       let points = 0;
       for (const fx of [0.1, 0.3, 0.5, 0.7, 0.9]) for (const fy of [0.15, 0.5, 0.85]) {
-        const x = v.left + w * fx, y = v.top + h * fy;
+        // A pixel inside the edge: at the edge itself the browser can round to the neighbour.
+        const x = v.left + 1 + (w - 2) * fx, y = v.top + 1 + (h - 2) * fy;
         if (x < 0 || y < 0 || x >= vw || y >= vh) continue;
         // Words that wrap leave parts of their box empty.
         if (!lines.some((l) => x >= l.left && x <= l.right && y >= l.top && y <= l.bottom)) continue;
         points++;
         const hit = document.elementFromPoint(x, y);
         if (!hit || el.contains(hit) || hit.contains(el) || hit.closest('label')?.contains(el)) continue;
-        if (hit.closest('dialog, [role="dialog"], [role="tooltip"], [data-game-overlay], [data-overlay-slot="story"], .busy')) continue;
+        // A dialog may cover what is outside it, not its own contents.
+        const layer = hit.closest('dialog, [role="dialog"], [role="tooltip"], [data-game-overlay], [data-overlay-slot="story"], .busy');
+        if (layer && !layer.contains(el)) continue;
         let top = hit;
         while (top.parentElement && !top.parentElement.contains(el)) top = top.parentElement;
         // Two parts of one panel are that panel's own design (a Buy button on its row, a sticky head over its list).
@@ -249,7 +255,7 @@ export const blocking = (issues: LayoutIssue[]) => issues.filter((i) => BLOCKING
  * problem counts only if it is still there when the screen has had time to settle.
  */
 export async function expectAllInView(page: Page, what: string, known: (issue: LayoutIssue) => boolean = () => false) {
-  await expect.soft.poll(async () => blocking(await auditLayout(page, { minTarget: 24 })).filter((i) => !known(i)),
+  await expect.soft.poll(async () => blocking([...await auditOverlaySlots(page), ...await auditLayout(page, { minTarget: 24 })]).filter((i) => !known(i)),
     { message: `${what}: everything is in view`, intervals: [500, 500, 1000], timeout: 4_000 }).toEqual([]);
 }
 

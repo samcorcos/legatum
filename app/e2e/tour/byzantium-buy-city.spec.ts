@@ -122,7 +122,8 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     const warning = page.getByText('Hold Constantinople to the end of this turn and Byzantium falls. You keep it, but 1 other city becomes a barbarian camp and raids you.');
     await aim(page, await cityPos(page, fx.constantinople), warning);
     // #5269: the last line is cut off at 1000x600.
-    await shot(page, size, '16-attack-forecast-constantinople', /div\.forecast-foot/);
+    await shot(page, size, '16-attack-forecast-constantinople', (i) => size.name === '1000x600'
+      && ['clipped', 'offscreen'].includes(i.kind) && /div\.forecast-foot "Constantinople cannot fire back/.test(i.where));
   });
 
   test('the attack forecast on Constantinople with Nicaea already occupied', async ({ page }) => {

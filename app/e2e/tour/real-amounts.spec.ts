@@ -4,7 +4,7 @@ import type { Locator } from '@playwright/test';
 import { expect, test } from '../fixtures';
 import { coreFixture } from '../../src/test/coreFixture';
 import { WONDER_CARDS, crowdedSite, realAmounts, wonderCard } from '../../src/test/realAmountsFixture';
-import { SIZES, aim, loadFixture, parkMouse, selectThing, shot } from './helpers';
+import { SIZES, aim, fourthGainCut, loadFixture, parkMouse, selectThing, shot } from './helpers';
 
 test.describe.configure({ mode: 'parallel' });
 
@@ -95,8 +95,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
       await expect(today).toHaveText(new RegExp(`^\\+\\d+ ${text} a turn with today’s cities$`));
       await expect(today).toBeInViewport({ ratio: 1 });
       await page.mouse.move(2, 2);
-      // #5270: a fourth line of gains is cut by 2 px at 1000x600.
-      await shot(page, size, name, /cut by .*span\.tn-benefits/);
+      await shot(page, size, name, tech === 'RecursiveAi' ? fourthGainCut(size) : undefined);
     }
   });
 });

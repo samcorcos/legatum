@@ -31,6 +31,26 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1024, height: 600 }])
   });
 }
 
+test('the audit sees one thing lying over another, and a part squeezed to nothing', async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 600 });
+  const found = async (html: string) => {
+    await page.setContent(`<style>* { box-sizing: border-box } button, p { position: fixed; left: 100px; top: 100px; width: 120px; height: 40px; margin: 0; padding: 0 }</style>${html}`);
+    await page.evaluate(() => document.querySelector('dialog')?.showModal());
+    return (await auditLayout(page)).filter((i) => ['covered', 'small-target'].includes(i.kind)).map((i) => `${i.kind} ${i.detail}`);
+  };
+  const two = '<button id="under">Under</button><p class="note" style="background: #fff">Over</p>';
+  const covered = [expect.stringMatching(/^covered .*p\.note "Over" lies over .*button "Under"/)];
+  expect(await found(two)).toEqual(covered);
+  // A dialog may cover the page, but a part of a full-window dialog may not cover another part of it.
+  const full = 'style="position: fixed; inset: 0; width: 100vw; height: 100vh; max-width: none; max-height: none; border: 0"';
+  expect(await found(`<dialog ${full}>${two}</dialog>`)).toEqual(covered);
+  expect(await found(`<button>Under</button><div role="dialog" ${full}><p>Over</p></div>`)).toEqual([]);
+  // A line scrolled almost out of view ends at the footer, on a fraction of a pixel; the footer does not cover it.
+  expect(await found(`<dialog ${full}><div style="position: absolute; top: 0; height: 300.4px; overflow-y: auto"><div style="height: 296px"></div><h3 style="margin: 0">Cut by the list</h3></div><footer style="position: absolute; top: 300.4px; width: 100%; height: 60px"></footer></dialog>`)).toEqual([]);
+  expect(await found('<button style="width: 1px">Squeezed</button>')).toEqual([expect.stringMatching(/^small-target /)]);
+  expect(await found('<p style="width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%)">For screen readers</p>')).toEqual([]);
+});
+
 async function openTitle(page: Page) {
   await page.goto('/?client=wasm');
   await expect(page.getByRole('button', { name: /^Single Player/ })).toBeVisible();

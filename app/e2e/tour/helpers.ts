@@ -38,9 +38,9 @@ const outRoot = process.env.LEGATUM_TOUR_OUT ? `${process.env.LEGATUM_TOUR_OUT.r
 
 /**
  * Save one numbered screen, plus its layout-audit findings. Nothing on it may be covered or cut off, and its visible text is artifact-free.
- * `known` matches the findings of a fault that has an open ticket: name the ticket beside it, and delete it with the fix.
+ * `known` picks out the findings of a fault that has an open ticket: name the ticket beside it, and delete it with the fix.
  */
-export async function shot(page: Page, size: Size, name: string, known?: RegExp) {
+export async function shot(page: Page, size: Size, name: string, known?: (issue: LayoutIssue) => boolean) {
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
   // Let entrance transitions and camera glides finish; screenshots also freeze CSS animations.
   await page.waitForTimeout(400);
@@ -57,11 +57,16 @@ export async function shot(page: Page, size: Size, name: string, known?: RegExp)
   }
   const file = `${dir}${name}.audit.json`;
   await writeFile(file, JSON.stringify(issues, null, 2));
-  if (blocking(issues).length) await expectAllInView(page, `${size.name}/${name}`, (i) => known?.test(`${i.where} ${i.detail}`) ?? false);
+  if (blocking(issues).length) await expectAllInView(page, `${size.name}/${name}`, known);
   // The artifact guard (legatum-ui: build UI text from structured data): no screen prints a stray join like ",." or "undefined".
   const artifacts = auditBlocks(`${size.name}/${name}`, await visibleTextBlocks(page));
   expect.soft(artifacts, artifacts.join('\n')).toEqual([]);
 }
+
+/** #5270: on a Research card with four lines of gains, the last line is cut by 2 px at 1000x600. */
+export const fourthGainCut = (size: Size) => (i: LayoutIssue) => size.name === '1000x600' && i.kind === 'clipped'
+  && /"(Every Mine and Oil Well on a deposit|After the last technology, research it)|span\.amt-(n "30"|word "Microchips")/.test(i.where)
+  && /cut by \S+ > \S+ > span\.tn-benefits/.test(i.detail);
 
 /** Every rivals-table row can be scrolled fully into view; no inner height cap strands a row. */
 export async function expectRaceWhole(page: Page) {
