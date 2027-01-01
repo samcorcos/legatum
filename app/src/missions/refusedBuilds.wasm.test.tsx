@@ -192,6 +192,7 @@ it.each(['zurich', 'thun'] as const)('keeps a refused purchase in %s visible for
   expect(work()).not.toMatch(/buying|starts|finishes/);
   openCity(city.name, city.id);
   const line = screen.getByTestId('pending-purchase');
+  expect(line.classList.contains('production-refused')).toBe(true);
   expect(line.textContent).toContain("Can't buy Yam Relay Station");
   expect(line.textContent).toContain(message);
   expect(line.textContent).not.toContain('arrives');

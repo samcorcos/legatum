@@ -71,7 +71,7 @@ import { CityBorders } from './CityBorders';
 import { airHeadline, airState } from '../airWing';
 import { ProgressBar } from './ProgressBar';
 import { claimSummary, givesUpText, nileBuildFood, tombFood, projectRate as projectRateText, terrainYieldChange, territoryCounts, yieldsText } from '../cityProgress';
-import { revealBelowStickyHead, revealIdleProductionPicker } from './cityPanelScroll';
+import { firstProductionWarning, revealBelowStickyHead, revealIdleProductionPicker } from './cityPanelScroll';
 import { WhereToBuild, WhereToBuildLine } from './WhereToBuild';
 import { TILE_RELEASE_RULE } from './cityTerritoryText';
 import { useCoarsePointer } from './useCoarsePointer';
@@ -274,7 +274,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
   // sticky head: scroll it whole into view once.
   const shownWarning = useRef<string | null>(null);
   useLayoutEffect(() => {
-    const scroller = panel.current, warning = scroller?.querySelector<HTMLElement>('.production-warning') ?? null;
+    const scroller = panel.current, warning = scroller && firstProductionWarning(scroller);
     const key = warning ? `${city.id}:${warning.textContent}` : null;
     if (key === shownWarning.current) return;
     shownWarning.current = key;
@@ -1299,7 +1299,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
 
         {productionErrs.map((m, i) => <div key={i} className="order-error production-refused" role="alert" data-testid="production-refused"><Amounts text={`${refusalLine(m)} Choose another build.`} /></div>)}
         {switchNote && <div className="production-switch" data-testid="production-switch" role="status"><Amounts text={`${switchNote}.`} /></div>}
-        {pendingBuy && <div className={buyRefusal ? 'order-error' : 'production-switch'} data-testid="pending-purchase" role={buyRefusal ? 'alert' : 'status'}><Amounts text={pendingBuyText!} />{' '}<button className="btn quiet" aria-label={`Cancel buying ${placedName(pendingBuy.item)}`} disabled={view.finished} onClick={() => editOrders((ord) => toggleBuy(ord, city.id, pendingBuy.item))}>Cancel</button></div>}
+        {pendingBuy && <div className={buyRefusal ? 'order-error production-refused' : 'production-switch'} data-testid="pending-purchase" role={buyRefusal ? 'alert' : 'status'}><Amounts text={pendingBuyText!} />{' '}<button className="btn quiet" aria-label={`Cancel buying ${placedName(pendingBuy.item)}`} disabled={view.finished} onClick={() => editOrders((ord) => toggleBuy(ord, city.id, pendingBuy.item))}>Cancel</button></div>}
         {!d.colony && egyptBuilding && !tombStopped && <div className="production-switch" data-testid="egypt-construction" role="status">{nileSurplus > 0 ? `${city.name}'s ${nileSurplus} surplus Food goes into the ${producing ? placedName(producing) : 'build'} this turn${growth?.state === 'growing' ? '' : `, so ${city.name} doesn't grow`}.` : `${city.name} has no surplus Food to build with this turn.`}{growOption && nileSurplus > 0 && <>{' '}<button className="btn quiet" data-testid="egypt-grow-instead" disabled={view.finished} onClick={() => buildNow(growOption.item)}>Grow instead →</button></>}</div>}
         {isGrow(producing) && queue[1] && !tombStopped && <div className="production-switch" data-testid="egypt-grow-queue" role="status">{`Grow once, then start the next item (${itemName(queue[1], owner?.faction)}).`}</div>}
         {!d.colony && parkedText && <div className="production-choose" data-testid="production-choose"><b>Choose a new build.</b> <Amounts text={parkedText} /></div>}
