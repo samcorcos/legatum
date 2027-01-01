@@ -510,13 +510,14 @@ impl Tree {
             }
             let low = (0.25 * s.high + LOWEST * d) / high;
             let gap = d - s.base;
+            let hides = crown.max(NORMAL * high + 0.35 * crown);
             let keep = if s.base >= 15. {
-                // A wide base leaves only a narrow strip of wood. Let trees fill it
-                // down to shrub size, with the whole crown outside the base.
-                low.min(gap / crown)
+                // Leave low trees beside wide bases. Allow for half the extra
+                // distance a treetop projects beyond the crown in the usual view.
+                low.min(gap / (0.5 * (crown + hides)))
             } else {
                 // Keep even the projected treetop off a foot unit's ring.
-                let beside = gap / crown.max(NORMAL * high + 0.35 * crown);
+                let beside = gap / hides;
                 (low.min(beside) - 0.5) * 2.
             };
             if keep < 1. {
@@ -654,14 +655,14 @@ mod tests {
             for (base, high, floor, average) in if cold {
                 [
                     (10.8, 27., 0.10, 0.22),
-                    (15.6, 33., 0.20, 0.40),
-                    (20., 22., 0.10, 0.25),
+                    (15.6, 33., 0.16, 0.29),
+                    (20., 22., 0.07, 0.17),
                 ]
             } else {
                 [
                     (10.8, 27., 0.30, 0.53),
-                    (15.6, 33., 0.34, 0.50),
-                    (20., 22., 0.19, 0.32),
+                    (15.6, 33., 0.32, 0.49),
+                    (20., 22., 0.17, 0.30),
                 ]
             } {
                 let mut least = 1f32;
@@ -1024,6 +1025,53 @@ mod tests {
                     assert_eq!([byte & 15, byte >> 4].map(|v| f32::from(v) - 8.), own);
                 }
             }
+        }
+    }
+
+    #[test]
+    fn wide_rings_are_at_least_as_visible_as_before() {
+        // Hidden samples on master before #4468, 36 per ring on 98 tiles,
+        // at the usual 50 degrees looking north.
+        let side = std::f32::consts::FRAC_PI_2;
+        for (cold, base, high, before) in [
+            (false, 15.6, 33., 1040),
+            (false, 20., 22., 946),
+            (true, 15.6, 33., 749),
+            (true, 20., 22., 422),
+        ] {
+            let mut hidden = 0;
+            for i in 28..126 {
+                let terrain = |j| Some(if cold && i != j { Tundra } else { Forest });
+                let [x, y] = middle(i);
+                let stand = Stand {
+                    at: [x, y],
+                    base,
+                    high,
+                };
+                let tiles = std::iter::once(i)
+                    .chain((0..6).filter_map(|e| neighbor_index(i, e, SIZE[0], SIZE[1])))
+                    .collect::<Vec<_>>();
+                let mut wood = trees(&tiles, &bare(&terrain));
+                wood.retain(|t| (t.at[0] - x).hypot(t.at[1] - y) < 50.);
+                for tree in &mut wood {
+                    tree.scale *= tree.room(&[stand]);
+                }
+                // Probe the coloured band just inside the nominal radius.
+                let radius = base - 0.8;
+                for k in 0..36 {
+                    let (sin, cos) = (k as f32 * std::f32::consts::TAU / 36.).sin_cos();
+                    let dot = Stand {
+                        at: [x + radius * cos, y + radius * sin],
+                        base: 0.01,
+                        high: 0.2,
+                    };
+                    hidden += i32::from(seen(&wood, &dot, 50f32.to_radians(), side) < 0.5);
+                }
+            }
+            assert!(
+                hidden <= before,
+                "cold {cold}, base {base}, hidden {hidden} of 3528, previously {before}"
+            );
         }
     }
 
