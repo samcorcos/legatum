@@ -901,7 +901,25 @@ impl Planner<'_> {
     /// one-turn hold forecasts read a walled city under a multi-turn siege as safe until the
     /// turn it falls (Sparta 8.9.57, Gergovia T29 to T32), too late to build a defender.
     pub(crate) fn conqueror_alarm(&self, city: &CityView) -> i32 {
-        self.fall_warning(city, true)
+        let warning = self.fall_warning(city, true);
+        // One distant capture can warn every city for up to 40 turns. Once we
+        // have a field army, a walled city needs local evidence to override
+        // normal production. A visible approach at Peace still counts.
+        if warning > 0
+            && city.walls
+            && self.upkeep_unit_count() >= self.desired_army()
+            && !self.view().units.iter().any(|u| {
+                u.military
+                    && u.kind != legatum_core::UnitKind::Scout
+                    && !u.owner.is_barbarian()
+                    && !self.view().same_team(self.view().me, u.owner)
+                    && !self.view().allied(self.view().me, u.owner)
+                    && u.pos.distance(city.pos) <= 6
+            })
+        {
+            return 0;
+        }
+        warning
     }
 
     fn fall_warning(&self, city: &CityView, alarm: bool) -> i32 {
@@ -2054,6 +2072,35 @@ mod tests {
         assert_eq!(model.rivals[&ENEMY].cities.len(), 1);
         assert!(!model.threats.approach_sightings.contains_key(&ENEMY));
         assert!(model.threats.captured_cities.is_empty() && model.threats.fallen_fronts.is_empty());
+    }
+
+    #[test]
+    fn walled_cities_with_a_full_army_wait_for_a_local_threat() {
+        let mut v = world_with(&[TechId::Masonry, TechId::Mathematics, TechId::Feudalism]);
+        v.turn = 119;
+        v.cities.iter_mut().find(|c| c.id == CityId(4)).unwrap().pos = off(13, 10);
+        let mut builder = ViewBuilder { view: v }.faction(Faction::Sparta).walled(1);
+        for i in 0..10 {
+            builder = builder.unit(10 + i, ME, UnitKind::Phalangite, off(2 + i as i32, 2));
+        }
+        let mut v = builder.build();
+        crate::fixture::set_armies(&mut v, &[(ME, 100), (ENEMY, 400)]);
+        let mut model = OpponentAssessments::default();
+        model.update(&v);
+        capture(&mut v, 4, ENEMY);
+        model.update(&v);
+        let mut p = planner(&v, &model, Faction::Sparta);
+        p.decisions.neighbour_fall = 100;
+        let home = p.ctx.own_cities[0];
+        assert!(p.upkeep_unit_count() >= p.desired_army());
+        assert!(p.neighbour_fall_power(home) > 0);
+        assert_eq!(p.conqueror_alarm(home), 0);
+        let near = ViewBuilder { view: v.clone() }
+            .unit(70, ENEMY, UnitKind::Pikeman, off(6, 8))
+            .build();
+        let mut p = planner(&near, &model, Faction::Sparta);
+        p.decisions.neighbour_fall = 100;
+        assert!(p.conqueror_alarm(p.ctx.own_cities[0]) > 0);
     }
 
     #[test]
