@@ -4192,6 +4192,22 @@ impl Board {
                     };
                     if scale > 0. {
                         let [x, y] = tree.at;
+                        // A low tree left beside a wide base can still cover the ring with its crown.
+                        if !near_room.is_empty()
+                            && self
+                                .works
+                                .get(&tree.tile)
+                                .is_some_and(|w| works::workshop(w.model))
+                            && tree_over_ring(
+                                &self.rings.list,
+                                tree.at,
+                                view,
+                                model.radius * scale,
+                                model.high * scale,
+                            )
+                        {
+                            continue;
+                        }
                         let [r, gr, b] = tree.tint;
                         let seen = Stand::new([x, y, *z], tree.turn, live(tree.tile));
                         let body = Stand {
@@ -4230,30 +4246,13 @@ impl Board {
                 for (z, wild) in &g.wild {
                     let [x, y] = wild.at;
                     let size = growth::grown(wild.kind.shows(), wild.turn, near([x, y, *z]));
+                    if size <= 0. || covered_by_stand(near_room, [x, y], 2.) {
+                        continue;
+                    }
                     let Some((model, eye_slots, sun_slots)) = wild_models[wild.model as usize]
                     else {
                         continue;
                     };
-                    if size <= 0. || covered_by_stand(near_room, [x, y], 2.) {
-                        continue;
-                    }
-                    // A change of workshop can expose shrubs in front of the ring.
-                    if !near_room.is_empty()
-                        && wild.kind == growth::Kind::Shrub
-                        && self
-                            .works
-                            .get(&wild.tile)
-                            .is_some_and(|w| works::workshop(w.model))
-                        && shrub_over_ring(
-                            near_room,
-                            [x, y, *z],
-                            view.camera(),
-                            model.radius * wild.scale * size,
-                            model.high * wild.scale * size,
-                        )
-                    {
-                        continue;
-                    }
                     let seen = Stand::new([x, y, *z], wild.turn, live(wild.tile));
                     let [r, gr, b] = wild.tint;
                     let (share, own) = match wild.kind {
@@ -4406,16 +4405,23 @@ fn reshaped(land: &mut land::Land) -> Vec<land::Rect> {
         .collect()
 }
 
-/// Project the shrub crown onto the ground along the camera ray.
-fn shrub_over_ring(
-    room: &[scatter::Stand],
-    [x, y, z]: [f32; 3],
-    [cx, cy, cz]: [f32; 3],
+/// Project along the centre line of the view, independent of where the player pans.
+fn tree_over_ring(
+    rings: &[rings::Ring],
+    [x, y]: [f32; 2],
+    view: &View,
     radius: f32,
     high: f32,
 ) -> bool {
-    let k = high / (cz - z - high).max(1.);
-    covered_by_stand(room, [x + (x - cx) * k, y + (y - cy) * k], radius + 1.)
+    let (east, north) = view.turn.to_radians().sin_cos();
+    let reach = high * view.rise / view.lean.to_radians().tan();
+    let (x, y) = (x + east * reach, y - north * reach);
+    rings.iter().any(|ring| {
+        // REACH in rings.wgsl includes the stroke and the light outside it.
+        let limit = ring.radius * 1.22 + radius;
+        let dx = x - ring.at[0];
+        dx.abs() < limit && dx.hypot(y - ring.at[1]) < limit
+    })
 }
 
 /// Whether a unit stand covers `[x, y]` within `s.base + pad`, using an exact bounding-box reject before `hypot`.
@@ -7257,16 +7263,22 @@ mod tests {
     }
 
     #[test]
-    fn only_a_shrub_in_front_reaches_over_the_ring() {
-        let room = [scatter::Stand {
+    fn a_tree_stays_off_the_ring_as_the_camera_pans() {
+        let ring = |radius| rings::Ring {
             at: [0., 0.],
-            base: 15.624,
-            high: 33.,
-        }];
-        let hides = |y| shrub_over_ring(&room, [0., y, 0.], [0., 500., 600.], 2.5, 3.);
-        assert!(hides(20.));
-        assert!(!hides(-20.));
-        assert!(!hides(24.));
+            radius,
+            floor: 0.,
+            color: [255; 4],
+        };
+        // A low oak just in front of a Horseman on a saltpetre works.
+        for aim in [[0., 0.], [250., -180.]] {
+            let view = View::new(aim, 1.25, 50., 0., [720., 300.]).unwrap();
+            let hides = |radius, y| tree_over_ring(&[ring(radius)], [3.72, y], &view, 4.73, 6.85);
+            assert!(hides(15.624, 21.37));
+            assert!(!hides(15.624, -21.37));
+            assert!(!hides(15.624, 30.));
+            assert!(hides(24., 30.));
+        }
     }
 
     #[test]

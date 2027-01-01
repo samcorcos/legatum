@@ -111,7 +111,8 @@ pub fn pens(tile: u32, width: u32) -> &'static str {
     ["aquaculture", "fish-jetty", "fish-floats"][colour(tile, width)]
 }
 
-/// Works that face the player when there is room. Their neighbours vary by reflection and a small turn.
+/// Neighbouring mills, wells and saltpetre works face different sides of their hexes where there is room.
+/// Neighbouring quartz mines are mirrored or turned a little. All prefer to show their fronts to the player.
 pub fn faces_player(model: &str) -> bool {
     floor(model) >= 2.
 }
@@ -376,6 +377,10 @@ impl Feet {
         let front = model == "ruin" || faces_player(model) || model.starts_with("tomb");
         let chance = rnd(tile as i64, 3, 930);
         let order = |k: usize| match front {
+            // The mill, well and vats can show either end. Adjacent hexes prefer
+            // different sides, with the original front as the next choice.
+            true if floor(model) == 4. && colour == 1 => [5, 0, 1, 4, 2, 3][k],
+            true if floor(model) == 4. && colour == 2 => [1, 0, 5, 2, 4, 3][k],
             true if chance < 0.5 => [0, 1, 5, 2, 4, 3][k],
             true => [0, 5, 1, 4, 2, 3][k],
             false if matches!(model, "pasture" | "ranch") => {
@@ -768,14 +773,47 @@ mod tests {
                     // The ground of these works is wider than the builder's own limit once it swings about its middle, so
                     // what holds is the hex itself: none comes within a unit of its side.
                     assert!(far(placed) < 0.866 * HEX_SIZE - 1., "{model}");
+                    if workshop(model) && colour != 0 {
+                        let side = (placed.1 / FRAC_PI_3).round();
+                        let swing = placed.1 - side * FRAC_PI_3;
+                        let signed = if colour == 1 { swing } else { -swing };
+                        assert!(signed + 1e-6 >= 0.13, "{model} {swing}");
+                    }
                     let turn = (placed.1 * 1e3) as i32;
                     (turn, mirrored(model, tile as u32, colour, placed.1))
                 });
-                if workshop(model) {
-                    assert!(stood[1].0 >= 130 && stood[2].0 <= -130, "{model} {stood:?}");
-                }
                 let apart = stood[0] != stood[1] && stood[1] != stood[2] && stood[2] != stood[0];
                 assert!(apart, "{model} {stood:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn neighbouring_mills_wells_and_vats_face_different_sides_in_open_country() {
+        let pack = Pack::read(&crate::board::pack::files("works")).unwrap();
+        let feet = Feet::read(&pack).unwrap();
+        for model in [
+            "lumber-mill",
+            "oil-well",
+            "deep-oil-well",
+            "saltpetre-works",
+            "deep-saltpetre-works",
+        ] {
+            let sides = (0..20)
+                .map(|tile| {
+                    let colour = colour(tile as u32, 5);
+                    let placed = feet.place(model, (tile, colour), NONE, 0, |_| FREE);
+                    let side = (placed.1 / FRAC_PI_3).round() as i32;
+                    assert!(matches!(side, 0 | 1 | 5));
+                    side
+                })
+                .collect::<Vec<_>>();
+            for tile in 0..20 {
+                for edge in 0..6 {
+                    if let Some(other) = crate::noise::neighbor_index(tile, edge, 5, 4) {
+                        assert_ne!(sides[tile], sides[other], "{model} {tile} {other}");
+                    }
+                }
             }
         }
     }

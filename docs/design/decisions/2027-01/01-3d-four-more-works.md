@@ -5,9 +5,21 @@ They replace the size in the [31 December decision](../2026-12/31-3d-works-share
 
 At normal zoom the mill has pale log ends and a moving wheel, the well a tall derrick, the
 saltpetre works open timber vats and the quartz mine pale six-sided crystals. On sand the
-well stains its yard and sand shows through the quartz spoil. Neighbours turn a little
-to either side where there is room. Beside a unit wider than a Horseman, all four works use the same
+well stains its yard and sand shows through the quartz spoil. Neighbouring mills, wells and saltpetre works
+face different sides of their hexes where there is room. Neighbouring quartz mines are mirrored or turned a little.
+With a unit wider than a Horseman on the hex, all four works use the same
 compact arrangement as between roads. The drill and conveyor keep moving.
+
+With one Tank on each kind of work and a second work of each kind standing free, the eight works
+take 16 draw calls across the camera and shadow passes at 1.25×, up from 8 on master. This is
+the worst case for mixing the two layouts. We accept the extra calls to keep the rings visible.
+Mine and Quarry already draw their full and compact layouts separately.
+
+A work keeps its side of the hex when a unit arrives or leaves. Turning it then would move it away
+from its worn, levelled ground and the gap in the trees. We accept five Tank views where the visible
+owner colour drops by more than 3% against master, at most 9.7%. The work hides a short stretch
+at the back of the ring. The reviewer could still read the ring plainly in both headings at both
+zooms, and many other Tank views show more of it.
 
 ## References
 

@@ -5,9 +5,12 @@ the identical pair. At 1.25× the judge named all four new works and took the ol
 for a quarry. The first pale, level vats looked like crates. A timber rim with dark liquor
 below it made each vat look open.
 
-A shrub where the old saltpetre works stood hid part of the Horseman’s ring. On these four
-works, check where the crown falls along the camera ray before hiding a shrub. A Tank’s hull
-can hide the same part of a ring as the work behind it, so check two headings.
+A nearly symmetrical building still looks copied after a small turn. A sheet with only two of
+a kind hid the repetition. Check a group of about 16 at play zoom, in open country and in woods.
+
+A small oak where the old saltpetre works stood hid part of the Horseman’s ring. On these four
+works, use the view’s tilt and turn to check whether the crown covers the ring as the camera pans.
+A Tank’s hull can hide the same part of a ring as the work behind it, so check two headings.
 
 To check how much of a unit’s ring shows, draw
 the same position twice with different owner colours and compare pixels along the projected
