@@ -1901,6 +1901,9 @@ pub struct PlayerView {
     /// (`missions::views`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub missions: Vec<crate::missions::MissionView>,
+    /// Newest open chapter still needing a first start, once a city can take it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mission_choice: Option<u8>,
     /// The viewer's one-time actions and pending free technologies (`rules::actions`).
     #[serde(default)]
     pub actions: crate::rules::actions::ActionsView,
@@ -2174,6 +2177,7 @@ impl PlayerView {
             development: None,
             faction_goal: None,
             missions: Vec::new(),
+            mission_choice: None,
             actions: Default::default(),
             deed_preview: None,
             courier_halls: self.courier_halls.clone(),
@@ -3942,6 +3946,7 @@ fn build_player_view(
             development: None,
             faction_goal: None,
             missions: Vec::new(),
+            mission_choice: None,
             actions: Default::default(),
             deed_preview: None,
             courier_halls: public.courier_halls.clone(),
@@ -4281,6 +4286,7 @@ fn build_player_view(
             state, me, cache,
         )),
         faction_goal: crate::goals::view(state, me),
+        mission_choice: crate::missions::chapter_to_choose(player, &missions),
         missions,
         actions: crate::rules::actions::view(state, me),
         deed_preview: begun.map(|(slot, begun)| {

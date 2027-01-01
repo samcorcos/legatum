@@ -1,19 +1,19 @@
 import { actHeadline } from './limitedWars';
 import type { CityView, Event, Faction, Hex, Order, OrderError, PeaceProposal, PlayerView } from './types';
 import { goldForViewer } from './deals';
-import { UNIT_ACTIONS, pendingPromoteOrder, pendingUnitOrder, productionQueue, productionRefusal, researchChosen, shortRefusal, unitOrPlaneHex, unitsNeedingOrders } from './orders';
+import { acceptedOrders, UNIT_ACTIONS, pendingPromoteOrder, pendingUnitOrder, productionQueue, productionRefusal, researchChosen, shortRefusal, unitOrPlaneHex, unitsNeedingOrders } from './orders';
 import { nearest, sweepNext, sweepOrder } from './sweep';
 import type { ReleasedUnit } from './releasedGarrison';
 import { idleCitiesNeedingProduction, waitingBuild, type WaitingBuild } from './ui/forecastWarnings';
 import { incomingCalls, incomingOffers, joinLapse, offerSettledBy, proposalCounterparty, teamName, withLocalDiplomacy } from './diplomacy';
 import { peaceScope } from './peaceScope';
-import { itemName, sameItem } from './data';
+import { ageName, eraName, itemName, sameItem } from './data';
 import { disbandUnitLabel } from './ui/forecastWarnings';
 import { freeTechTarget } from './goalActions';
 import { citiesUnderAttack } from './siege';
 import { aircraftNeedingOrders, type Hold } from './airWing';
 import { hasUnlimitedAirRange, isFighter, strikeRange } from './airText';
-import { missionWork, wonderWaits } from './missions/model';
+import { cityChoices, missionOrder, missionWork, standingView, wonderWaits, type Slot } from './missions/model';
 import { pluralName, verbFor } from './plural';
 import { withThe } from './resources';
 import { lastCitiesOccupied, lastCityWarning, warFront } from './limitedWars';
@@ -23,7 +23,7 @@ import { newForgeAsks, type AskedForges } from './governorAsk';
 import { pendingSpend, type PendingSpend } from './ui/productionPurchases';
 import { FORGE } from './provinces';
 
-export type DecisionTarget = { kind: 'unit' | 'city' | 'siege' | 'promotion'; id: number } | { kind: 'air'; id: number; city?: number } | { kind: 'research' } | { kind: 'freeTechs' } | { kind: 'diplomacy'; id: number; team: number; /** A call to arms, not an offer. */ call?: true }
+export type DecisionTarget = { kind: 'unit' | 'city' | 'siege' | 'promotion'; id: number } | { kind: 'air'; id: number; city?: number } | { kind: 'mission'; slot: Slot } | { kind: 'research' } | { kind: 'freeTechs' } | { kind: 'diplomacy'; id: number; team: number; /** A call to arms, not an offer. */ call?: true }
   | { kind: 'treasury'; target: { kind: 'unit' | 'city'; id: number } | null };
 /** `issue`: why the unit's queued order fails; `fix`: that as one sentence naming the unit. */
 /** `healed`: a unit whose Heal order ended at full health in the turn that just resolved. */
@@ -157,11 +157,31 @@ export function offerDecisionLabel(view: PlayerView, p: PeaceProposal): string {
   return `${actHeadline(view, p) ?? peaceScope(view, p).title}${gold} · answer by turn ${p.respond_by}`;
 }
 
+/** The tree opens on the first possible route. Only an accepted start answers the choice.
+ * A refused route may have no legal city until next turn, so don't insist on it. */
+export function missionDecision(view: PlayerView, orders: readonly Order[], valid: readonly Order[]): PendingDecision | null {
+  const chapter = view.mission_choice;
+  if (!chapter || view.finished || view.continued_after_victory || view.observer) return null;
+  if (valid.some((o) => o.type === 'PursueMission' && o.chapter === chapter && o.city !== null)) return null;
+  const start = standingView(view);
+  for (const m of start.missions ?? []) {
+    if (m.player !== view.me || m.chapter !== chapter || m.status !== 'available') continue;
+    const refused = missionOrder(orders, m);
+    if (refused && refused.city !== null) continue;
+    const slot = { chapter, route: m.route };
+    if (cityChoices(start, { ...slot, view: m, state: m.status }, valid).some((c) => !c.blocker)) {
+      return { kind: 'mission', slot, label: `Choose a mission for the ${ageName(eraName(chapter))}` };
+    }
+  }
+  return null;
+}
+
 /** The cycle and End Turn review share one list. Invalid orders never hide a decision. */
 export function pendingDecisions(view: PlayerView, orders: Order[], errors: OrderError[] = [], local?: { humans: number[]; orders: Order[][]; errors: OrderError[][]; siegeSeen?: Record<number, { turn: number; cities: number[] }>; airHeld?: Record<number, Hold>; forgeAsked?: AskedForges; seat?: number; report?: LocalReport; selection?: { kind: string; id?: number } | null }): PendingDecision[] {
   const healed = healedUnits(view, local);
   if (view.finished || view.players.find((p) => p.id === view.me)?.alive === false) return [];
-  const valid = orders.filter((_, i) => !errors.some((e) => e.index === i));
+  const valid = acceptedOrders(orders, errors);
+  const mission = missionDecision(view, orders, valid);
   let spent: PendingSpend | undefined;
   const spend = () => (spent ??= pendingSpend(view, valid));
   const failedActions = new Map<number, OrderError>();
@@ -233,6 +253,8 @@ export function pendingDecisions(view: PlayerView, orders: Order[], errors: Orde
           : hasUnlimitedAirRange(plane.kind) ? `${found} visible, strike or ${stay}`
           : `${found} within ${strikeRange(plane.kind)} tiles, strike or ${stay}` };
     }),
+    // Starting a mission can give an idle city its build.
+    ...(mission ? [mission] : []),
     ...(view.turn === 1 ? [] : idleCityDecisions),
     // A governor's question joins the cities, and holds the turn only until its city has been opened.
     ...newForgeAsks(view, orders, errors, local?.forgeAsked).map((c): PendingDecision => ({ kind: 'city', id: c.id, asks: true,
@@ -246,7 +268,7 @@ export function pendingDecisions(view: PlayerView, orders: Order[], errors: Orde
  * The queue's priority classes, lowest first. Units and aircraft share one class, so the queue never leaves an area
  * to finish every land unit before coming back for the planes based there (user, 2026-12-16).
  */
-const RANK = { diplomacy: -2, siege: -1.8, goal: -1.6, freeTechs: -1.5, promotion: -1.4, treasury: -1, unit: 0, air: 0, city: 1, research: 2 } as const;
+const RANK = { diplomacy: -2, siege: -1.8, goal: -1.6, freeTechs: -1.5, promotion: -1.4, treasury: -1, unit: 0, air: 0, mission: 0.5, city: 1, research: 2 } as const;
 
 /** Whether two decisions are in the same priority class (a unit and an aircraft are). */
 export const sameTier = (a: DecisionTarget | null | undefined, b: DecisionTarget | null | undefined) => !!a && !!b && RANK[a.kind] === RANK[b.kind];
@@ -330,7 +352,7 @@ export function nextDecision(list: PendingDecision[], current: DecisionTarget | 
   // research (an offer or the treasury, listed first, still come first).
   const broken = list.find((d) => d.issue);
   if (broken && list[0].kind !== 'treasury') return broken;
-  if (!current || current.kind === 'research' || current.kind === 'treasury' || current.kind === 'freeTechs') return topDecision(list, null, view);
+  if (!current || current.kind === 'mission' || current.kind === 'research' || current.kind === 'treasury' || current.kind === 'freeTechs') return topDecision(list, null, view);
   const from = decisionHex(view, current);
   if (list[0].kind === 'city' && current.kind === 'city' && current.id === list[0].id) {
     return nearest(tierOf(view, list, RANK.unit), from)?.d ?? list.find((d) => d.kind === 'research') ?? list[0];
