@@ -11,7 +11,9 @@ import { useEmpirePanel } from '../map/empirePanelShown';
 import { useGame } from '../store';
 import type { Event, PlayerView, UnitView } from '../types';
 import { buildCombatPlan } from '../map/combatFx';
-import { Advisor, AdvisorRing, advisorGameKey, derivePlacementMode, cardCovers, cardEdgePosition, garrisonCardCity, initialPlacement, onMapSurface, placementEqual, placementStyle, stepInstruction, targetElement, tileCardBlocker, tileCardTops } from './Advisor';
+import { Advisor, AdvisorRing, advisorGameKey, derivePlacementMode, cardEdgePosition, garrisonCardCity, initialPlacement, onMapSurface, placementEqual, placementStyle, stepInstruction, targetElement, tileCardBlocker, tileCardTops } from './Advisor';
+import { cardCovers } from './advisorStage';
+import { AdvisorTail } from './AdvisorFigure';
 import { EMPTY_TURN_SCOPE, itemsForTurn, readAdvisorPreferences, useAdvisor } from './advisorModel';
 import { neighbors } from '../hex';
 import { setTouchInfo } from '../map/mapTouch';
@@ -44,6 +46,25 @@ beforeEach(async () => {
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 const control = (name: 'found' | 'fortify' | 'explore' | 'ranged' | 'build', value?: string) => targetElement({ kind: 'control', name, value });
+
+it('hides the tail only while it would cross the pinned site details as This Turn grows', () => {
+  const frames: FrameRequestCallback[] = [];
+  vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => frames.push(cb));
+  const bubble = document.createElement('aside');
+  bubble.getBoundingClientRect = () => new DOMRect(724, 721, 386, 167);
+  const { container } = render(<div className="game"><div className="advisor-figure" /><div className="map-touch-card" /><AdvisorTail of={{ current: bubble }} /></div>);
+  const man = container.querySelector('.advisor-figure')!, card = container.querySelector('.map-touch-card')!;
+  const tail = (dockTop: number) => {
+    man.getBoundingClientRect = () => new DOMRect(1284, dockTop - 140, 140, 140);
+    frames.shift()!(0);
+    return container.querySelector('path')!.getAttribute('d');
+  };
+  card.getBoundingClientRect = () => new DOMRect(859, 232, 320, 477);
+  expect(tail(761)).toMatch(/^M/);
+  expect(tail(720)).toBe('');
+  card.remove();
+  expect(tail(720)).toMatch(/^M/);
+});
 
 it('places a tile card beyond one hex radius on the side away from the tile', () => {
   const lower = tileCardBlocker(500, 450, 40);

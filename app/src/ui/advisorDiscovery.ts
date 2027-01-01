@@ -25,7 +25,7 @@ import { altKeyName } from '../platform/altKey';
 import { reachTiles } from '../map/reach';
 import type { Order, PlayerView, TeamId } from '../types';
 import type { AdvisorContext, AdvisorStep, Practice, Suggestion } from './advisorModel';
-import { cityFireIsLethal, upgradeSaves } from '../cityFire';
+import { cityFireView, cityFireIsLethal, upgradeSaves } from '../cityFire';
 
 export const DISCOVERY_IDS = ['provinceFocus', 'joinProvince', 'autoExplore', 'tileImprovements', 'productionQueue', 'heal', 'autoFire', 'modernize', 'airOperations', 'airHeal', 'teamPing', 'siege', 'projects', 'mapYields', 'tableView', 'cities', 'diplomacy', 'deals', 'quickTrade', 'foodTrade', 'foodSharing', 'egyptGrow', 'pillage', 'promotion', 'renameVeteran', 'rivers', 'alpinePasses', 'breachWalls', 'harrying', 'coalition', 'waypoints', 'stockpiles', 'works', 'recursiveAiAgain', 'market', 'peacePayment'] as const;
 /** How much of a resource or good lies unused before the advisor says it can be sold. */
@@ -179,7 +179,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
     const pillager = v.units.find((u) => u.owner === v.me && u.pillage != null
       && (!selection || (selection.kind === 'unit' && selection.id === u.id))
       && !ctx.orders.some((o) => 'unit' in o && o.unit === u.id)
-      && !cityFireIsLethal(v, u));
+      && !cityFireIsLethal(cityFireView(v, ctx.orders), u));
     if (pillager?.pillage) {
       const p = pillager.pillage;
       const imp = improvementName(p.improvement, false);
@@ -473,14 +473,14 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
     const balance = pendingSpend(v, ctx.orders, ctx.errors ?? []).available({ type: 'UpgradeUnit', unit: unit.id }, ctx.orders.length);
     const upgrade = upgradeCheck(unit, v, balance.gold, balance.stock);
     const liveTarget = upgrade && !upgrade.blocker && upgrade.cost != null ? upgrade.to : null;
-    if (upgrade && !upgrade.blocker && upgrade.cost != null && (!cityFireIsLethal(v, unit) || upgradeSaves(v, unit, liveTarget))) {
+    if (upgrade && !upgrade.blocker && upgrade.cost != null && (!cityFireIsLethal(cityFireView(v, ctx.orders), unit) || upgradeSaves(cityFireView(v, ctx.orders), unit, liveTarget))) {
       const priceText = upgradePrice(v, upgrade);
       return lesson('modernize', 'Upgrade your experienced units',
         `Upgrade this unit to ${itemName({ kind: 'Unit', unit: upgrade.to }, faction)} ${priceText}. It keeps its promotions.`,
         [{ instruction: `${click} Upgrade to ${itemName({ kind: 'Unit', unit: upgrade.to }, faction)}.`, key: ctx.touch ? undefined : 'U', target: control('upgrade') }], 0);
     }
   }
-  if (selected && available('siege') && unit.siege_offer && !cityFireIsLethal(v, unit)) {
+  if (selected && available('siege') && unit.siege_offer && !cityFireIsLethal(cityFireView(v, ctx.orders), unit)) {
     const balance = pendingSpend(v, ctx.orders, ctx.errors ?? []).available({ type: 'UpgradeSiege', unit: unit.id }, ctx.orders.length);
     if (!siegeBlocker(unit, v, balance.gold, balance.stock)) return lesson('siege', 'Equip Siege',
       siegeExplained(Math.max(1, siegeTier(v.research.known))),
@@ -519,7 +519,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
   }
   if (selected && available('heal') && unit.hp < 100 && (unit.resting_heal?.total ?? 0) > 0 && unit.standing_order !== 'Heal' && !isExploring(unit, ctx.orders) && safe(unit.pos)
     // Walled-city fire that destroys the unit before anyone moves: resting saves nothing.
-    && !cityFireIsLethal(v, unit)) {
+    && !cityFireIsLethal(cityFireView(v, ctx.orders), unit)) {
     return lesson('heal', 'Rest until healed', 'This unit asks for orders at full health, when closed borders stop healing, or when a new enemy arrives.', unitSteps('Heal', 'heal', 'H'), 1);
   }
   if (selected && available('autoFire') && unit.ranged > 0 && unit.occupation_lock == null && unit.standing_order !== 'AutoFire'

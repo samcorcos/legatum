@@ -3,6 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { armyTypes, compareArmies, sortTypes, waitingUnits } from '../empireArmy';
+import { unitStatsFor } from '../data';
 import { useGame } from '../store';
 import { FixtureClient } from '../test/fixtureEngine';
 import { pendingDecisions } from '../turnFlow';
@@ -21,7 +22,8 @@ const press = (b: HTMLElement) => act(() => b.click());
 
 /** `n` resting units of a kind in the capital; with `to`, each can become that for 85 Gold and 10 Munitions. */
 function add(kind: UnitKind, n: number, to?: UnitKind): UnitView[] {
-  const units = Array.from({ length: n }, (_, i): UnitView => ({ ...structuredClone(like), id: nextId++, kind, hp: 100, level: i, standing_order: 'Sleep', needs_orders: false, promotion_choices: null,
+  const { strength, ranged, range, military } = unitStatsFor(view.players.find((p) => p.id === view.me)!.faction, kind);
+  const units = Array.from({ length: n }, (_, i): UnitView => ({ ...structuredClone(like), id: nextId++, kind, strength, ranged, range, military, hp: 100, level: i, standing_order: 'Sleep', needs_orders: false, promotion_choices: null,
     upgrade_to: to ?? null, upgrade_steps: to ? [to] : [], upgrade_cost: to ? 85 : null, upgrade_breakdown: to ? { total: 85, parts: [['Base upgrade Gold', 85]] } : null,
     upgrade_supply_needs: to ? [{ kind: 'Munitions', amount: 10 }] : [], upgrade_supply_blocker: null, upgrade_held_back: null }));
   view.units.push(...units);

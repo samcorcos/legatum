@@ -339,7 +339,7 @@ it('refused DeclareWar hides empire identity and War declared across the cards',
 });
 
 it('refused DeclareWar suppresses local confirmation notice and clears async host notice, while unrelated failed attacks keep it', async () => {
-  const base = warFixture({ units: [{ id: 42, owner: 0, kind: 'Spearman', military: true, pos: { q: 0, r: 1 }, max_moves: 2 }] as PlayerView['units'] });
+  const base = warFixture({ cities: [{ ...city, walls: false, walls_level: 0, hp: 200 }], units: [{ id: 42, owner: 0, kind: 'Spearman', military: true, pos: { q: 0, r: 1 }, max_moves: 2 }] as PlayerView['units'] });
 
   // 1. Immediate local validation rejects DeclareWar at index 0 -> no named confirmation notice and cards stay hidden.
   const localClient = {

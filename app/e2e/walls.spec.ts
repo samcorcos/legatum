@@ -309,7 +309,7 @@ for (const [name, width, height] of [['1440', 1440, 900], ['1000', 1000, 600]] a
       // A unit city fire destroys before anyone moves gets no Confirm button (#1632 item 19).
       await expect(card.locator('.confirm-order')).toHaveCount(0);
       // ...and the title promises no attack either (#1632 item 17).
-      await expect(card.locator('.map-touch-head b')).toHaveText('Move toward Berea');
+      await expect(card.locator('.map-touch-head b')).toHaveText('Berea');
       await expect(card).not.toContainText(/reaches|attacks then|turn path/);
       expect((await card.innerText()).match(/destroys this unit/g)?.length).toBe(1);
       await page.screenshot({ path: path.join(shots, `doomed-later-attack-preview-${name}.png`) });

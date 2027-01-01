@@ -1,3 +1,4 @@
+import { DISCOVERY_IDS } from './advisorDiscovery';
 import { withThe } from '../resources';
 import { possessiveName } from '../plural';
 import { describe, expect, it, vi } from 'vitest';
@@ -471,6 +472,54 @@ describe('one decision at a time', () => {
     const s = advisorSuggestion(ctx([], null, null), ['welcome'], []);
     expect(s).toMatchObject({ id: `city:${city.id}`, title: `Choose a build in ${city.name}` });
     expect(s!.steps[1].instruction).toBe('Choose a unit or building to build.');
+  });
+
+  it('leaves a destination to the unit already going there and restores advice on cancellation', async () => {
+    const { view, unit, plan, ctx } = await opening();
+    const scout = view.units.find((u) => u.owner === view.me && u.id !== unit.id)!;
+    unit.kind = 'Horseman';
+    scout.kind = 'Scout';
+    const to = neighbors(unit.pos).find((h) => !view.cities.some((c) => hexEq(c.pos, h)) && !view.units.some((u) => hexEq(u.pos, h)))!;
+    const move: Order = { type: 'MoveUnit', unit: unit.id, to };
+    const queued: Order = { type: 'MoveUnitPath', unit: scout.id, path: [to], to };
+    const advice = (orders: Order[], refused = false) => advisorSuggestion({
+      ...ctx([plan[0], ...orders], { kind: 'unit', id: unit.id }, [move]),
+      errors: refused ? [{ index: 1, message: 'Refused' }] : [],
+    }, ['welcome', ...DISCOVERY_IDS], []);
+    const target = { kind: 'tile', hex: to };
+    expect(advice([queued])?.steps[1].target).toEqual({ kind: 'control', name: 'fortify' });
+    expect(advice([])?.steps[1].target).toEqual(target);
+    expect(advice([queued], true)?.steps[1].target).toEqual(target);
+    scout.goto = to;
+    expect(advice([])?.steps[1].target).toEqual({ kind: 'control', name: 'fortify' });
+    expect(advice([{ type: 'PromoteUnit', unit: scout.id, perk: 'Shock' }])?.steps[1].target).toEqual({ kind: 'control', name: 'fortify' });
+    const skip: Order = { type: 'SkipUnit', unit: scout.id };
+    expect(advice([skip])?.steps[1].target).toEqual(target);
+    expect(advice([skip], true)?.steps[1].target).toEqual({ kind: 'control', name: 'fortify' });
+    scout.kind = 'Archer';
+    expect(advice([{ type: 'RangedAttack', unit: scout.id, target: to }], true)?.steps[1].target).toEqual(target);
+    scout.kind = 'Settler';
+    scout.military = false;
+    expect(advice([queued])?.steps[1].target).toEqual(target);
+    unit.kind = 'Settler';
+    unit.military = false;
+    expect(advice([queued])?.title).toMatch(/^Move your Settler.* to a city site$/);
+  });
+
+  it('keeps joint attacks and shots on a tile another unit is moving to', async () => {
+    const { view, unit, plan, ctx } = await opening();
+    const other = view.units.find((u) => u.owner === view.me && u.id !== unit.id)!;
+    const to = { q: unit.pos.q + 4, r: unit.pos.r };
+    const orders: Order[] = [plan[0], { type: 'MoveUnit', unit: other.id, to }];
+    const advice = (action: Order) => advisorSuggestion(ctx(orders, { kind: 'unit', id: unit.id }, [action]), ['welcome', ...DISCOVERY_IDS], []);
+    const move: Order = { type: 'MoveUnitPath', unit: unit.id, to, path: [to] };
+    view.units.push({ ...other, id: 912, owner: 255, pos: to });
+    expect(advice(move)?.steps[1].target).toEqual({ kind: 'tile', hex: to });
+    view.units.pop();
+    view.cities.push({ ...view.cities[0], id: 913, owner: view.players.find((p) => p.team !== view.team)!.id, pos: to });
+    expect(advice(move)?.steps[1].target).toEqual({ kind: 'tile', hex: to });
+    unit.kind = 'Archer';
+    expect(advice({ type: 'RangedAttack', unit: unit.id, target: to })?.steps[2].target).toEqual({ kind: 'tile', hex: to });
   });
 
   it.each(['SetAutoFire', 'UpgradeUnit'] as const)('keeps guiding a unit when the AI chooses %s', async (type) => {

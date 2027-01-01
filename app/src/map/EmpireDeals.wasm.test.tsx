@@ -569,7 +569,7 @@ it('counts a market trade, a signed Peace, an open offer and an upgrade once eac
       expect(freeStock(row) - (row.in_offers ?? 0)).toBe(free);
     }
     const m = materialRow(view(), all, [], 'Oil');
-    expect([m.trades, m.later]).toEqual([bought - sold, bought + gives]);
+    expect([m.trades, m.later]).toEqual([bought - sold, bought]);
     client.endTurn({ 0: all, 1: [], 2: [] });
     expect(freeStock(oil(client.view(0).stockpiles!))).toBe(m.next);
     expect(m.next).toBe(60 - 4 - 4 - sold + bought - takes);
@@ -577,8 +577,8 @@ it('counts a market trade, a signed Peace, an open offer and an upgrade once eac
     const bar = oil(pendingSpend(view(), all).forecast()), card = oil(pendingSpend(view(), [...list]).available(upgrade).stock);
     const ahead = (played: Order[]) => { client.load(save); return [0, 1, 2, 3].map((turn) => { client.endTurn({ 0: turn ? [] : played, 1: [], 2: [] }); return freeStock(oil(client.view(0).stockpiles!)); }); };
     expect(ahead(all).map((n, i) => n - bar.coming[i]!)).toEqual(Array(4).fill(freeStock(bar)));
-    // The card's figure leaves out both offers, which nobody has accepted.
-    expect(ahead([...list]).map((n, i) => n - 5 - gives - card.coming[i]!)).toEqual(Array(4).fill(free));
+    // The older offer is kept back from what is free, but it has not gone: the stock to come still has it.
+    expect(ahead([...list]).map((n, i) => n - gives - card.coming[i]!)).toEqual(Array(4).fill(freeStock(card)));
   }
 });
 

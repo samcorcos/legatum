@@ -31,7 +31,7 @@ export function useSettleInspector({ hex, open, inspectorRef, wrapRef, toScreen,
     // short (a 1000x600 laptop with the advisor card up) or covers the hex, to the tallest clear band.
     const chrome = [...document.querySelectorAll('.topbar, .d-strip')];
     const below = [...document.querySelectorAll('.unit-panel, .up-hints, .seatbar, .d-console, .minimap, .minimap .lens-legend, .map-lenses')];
-    const sides = [...document.querySelectorAll('.game .panel, .game .report, .vp')];
+    const sides = [...document.querySelectorAll('.game .panel, .game .empire-panel, .game .report, .vp')];
     const shown = (el: Element) => el.getBoundingClientRect().height > 0 && getComputedStyle(el).visibility !== 'hidden' && !el.contains(inspector);
     const advisor = () => document.querySelector('.advisor-card');
     const measure = () => {

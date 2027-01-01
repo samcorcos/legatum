@@ -8,7 +8,7 @@ import { clearAirOrder, clearUnitOrder, pendingUnitOrder, setAirOrder, setPromot
 import { distance, hexEq, tileIndex } from './hex';
 import { shotBlockReason } from './los';
 import { hasRangedShot, rangedEnemyAt, shootsOnTap } from './rangedTargets';
-import { cityFireIsLethal, lethalCityName, upgradeSaves } from './cityFire';
+import { cityFireAdvice, cityFireIsLethal, cityFireView, declarationFire, lethalCityName, upgradeSaves } from './cityFire';
 import { feel } from './feel';
 import { itemName, isWaterTerrain, attacksInMelee, canAutoExplore } from './data';
 import { declarationArrival, routeClears } from './movePreview';
@@ -106,13 +106,18 @@ export function declareWarAndAttack(unit: number | null, target: Hex | null, tea
   answerDecision(() => {
     const name = withThe(nameIfMet(view, team));
     const start = `War declared on ${name}; it starts ${now ? 'this' : 'next'} turn`;
-    if (attack?.type === 'MoveUnit') {
+    if (attack?.type === 'MoveUnit' || attack?.type === 'RangedAttack') {
       const mover = view.units.find((u) => u.id === attack.unit);
-      const turns = mover && declarationArrival(view, mover, attack.to, war.action, beforeOrders);
-      if (!turns) return start;
-      if (turns > 1) {
-        const label = itemName({ kind: 'Unit', unit: mover.kind }, view.players.find((p) => p.id === mover.owner)?.faction);
-        return `War declared on ${name}; your ${label} only moves this turn`;
+      if (!mover) return start;
+      const label = itemName({ kind: 'Unit', unit: mover.kind }, view.players.find((p) => p.id === mover.owner)?.faction);
+      const fire = declarationFire(view, mover, war.action, beforeOrders);
+      if (fire) return attack.type === 'RangedAttack'
+        ? `War declared on ${name}; your ${label} fires, but ${fire.city} destroys it`
+        : `War declared on ${name}; ${fire.city} destroys your ${label} before anyone moves`;
+      if (attack.type === 'MoveUnit') {
+        const turns = declarationArrival(view, mover, attack.to, war.action, beforeOrders);
+        if (!turns) return start;
+        if (turns > 1) return `War declared on ${name}; your ${label} only moves this turn`;
       }
     }
     return attack ? `War declared on ${name}; the attack goes in ${now ? 'this' : 'next'} turn`
@@ -202,9 +207,12 @@ function liveUpgradeTarget(view: PlayerView, u: UnitView): UnitKind | null {
  */
 function doomedRefusal(u: UnitView): boolean {
   const view = seatView();
-  if (!view || !cityFireIsLethal(view, u)) return false;
+  if (!view) return false;
+  const orders = st().orders[st().seat] ?? [];
+  const fire = cityFireView(view, orders);
+  if (!cityFireIsLethal(fire, u)) return false;
   // An upgrade resolves before the shot and can raise the unit's defense enough to survive it.
-  refuse(`${lethalCityName(view, u) ?? 'City fire'} destroys this unit before anyone moves. ${upgradeSaves(view, u, liveUpgradeTarget(view, u)) ? 'Only an upgrade saves it.' : 'No order can save it.'}`);
+  refuse(`${lethalCityName(fire, u) ?? 'City fire'} destroys this unit before anyone moves. ${upgradeSaves(fire, u, liveUpgradeTarget(view, u)) ? 'Only an upgrade saves it.' : cityFireAdvice(view, u, orders)}`);
   return true;
 }
 
@@ -508,7 +516,7 @@ export function upgradeSelected() {
   const errors = s.errors[s.seat] ?? [], balance = pendingSpend(v, orders, errors).available(order, at < 0 ? orders.length : at);
   const check = upgradeCheck(u, v, balance.gold, balance.stock);
   const liveTarget = check && (!check.blocker || at >= 0) && check.cost !== null ? check.to : null;
-  if (!upgradeSaves(v, u, liveTarget) && doomedRefusal(u)) return;
+  if (!upgradeSaves(cityFireView(v, orders), u, liveTarget) && doomedRefusal(u)) return;
   if (!check) return;
   if (check.blocker && at < 0) { refuse(check.blocker); return; }
   if (check.cost === null && at < 0) return;
@@ -591,7 +599,8 @@ export function skipSelected() {
   if (!u) return;
   // A doomed unit has nothing to skip (it never asks for orders), so Space just moves on; a last shot can still be declined.
   const v = seatView();
-  if (!v || !cityFireIsLethal(v, u) || hasRangedShot(v, u)) issue({ type: 'SkipUnit', unit: u.id }, false);
+  const fire = v && cityFireView(v, st().orders[st().seat] ?? []);
+  if (!fire || !cityFireIsLethal(fire, u) || hasRangedShot(fire, u)) issue({ type: 'SkipUnit', unit: u.id }, false);
   st().nextUnit();
 }
 
