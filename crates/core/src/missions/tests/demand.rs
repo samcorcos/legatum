@@ -1068,6 +1068,27 @@ fn a_payment_from_another_war_does_not_count() {
     }
 }
 
+#[test]
+fn only_an_active_payment_mission_needs_a_saved_demand() {
+    let Attempt { mut s, slot, .. } = attempt(Faction::Switzerland);
+    let key = slot.key();
+    let mut mission = s.player_mut(P0).missions.remove(&key).unwrap();
+    reload(&mut s);
+    crate::validation::check_state(&s).unwrap();
+
+    mission.started = s.turn;
+    s.player_mut(P0).missions.insert(key, mission);
+    reload(&mut s);
+    crate::validation::check_state(&s).unwrap();
+
+    s.player_mut(P0).missions.get_mut(&key).unwrap().demand = None;
+    reload(&mut s);
+    assert_eq!(
+        crate::validation::check_state(&s).unwrap_err(),
+        "The save is damaged: an active payment mission has no demand"
+    );
+}
+
 /// A game saved between the capture and the payment goes on as if it had not been.
 #[test]
 fn a_game_saved_before_the_payment_ends_the_same() {
@@ -1303,6 +1324,11 @@ fn gold_each_turn_finishes_each_of_the_six_as_the_peace_is_signed() {
             let r = record(&a.s, P0, a.slot).unwrap();
             let paid = r.done.is_some() || r.demand.as_ref().is_some_and(|d| d.done);
             assert_eq!(paid, done, "{faction:?} for {rate}");
+            if faction == Faction::Byzantium && done {
+                assert!(!r.active && r.demand.is_none());
+                reload(&mut a.s);
+                crate::validation::check_state(&a.s).unwrap();
+            }
             let ledger = &a.s.diplomacy.as_ref().unwrap().concessions[0];
             assert!(ledger.gold_each.is_empty(), "nothing was paid yet");
         }

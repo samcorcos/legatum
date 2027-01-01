@@ -87,6 +87,9 @@ pub fn check_state(state: &GameState) -> Result<(), String> {
     }
     let player = |id: PlayerId| (id.0 as usize) < state.players.len();
     for p in &state.players {
+        if crate::missions::demand::missing_demand(p) {
+            return Err(damaged("an active payment mission has no demand"));
+        }
         if !p.campaigns.is_empty() {
             let mut targets = std::collections::BTreeSet::new();
             let mut members = std::collections::BTreeSet::new();
