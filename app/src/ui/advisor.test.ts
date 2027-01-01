@@ -232,6 +232,74 @@ describe('one decision at a time', () => {
     });
   });
 
+  describe('new era research advice', () => {
+    const engineering: Order = { type: 'SetResearch', tech: 'Engineering' };
+    const clear: Order = { type: 'SetResearchQueue', techs: [] };
+    const replace: Order = { type: 'SetResearch', tech: 'CodeOfLaws' };
+    const review = 'Click Research to review Engineering.';
+    const choose = 'Click Research, then choose Engineering.';
+
+    async function lesson() {
+      const { view, city, ctx } = await opening();
+      view.turn = 48;
+      view.research.era = 1;
+      view.research.era_name = 'Classical';
+      const card = (options: Partial<AdvisorContext> = {}) => advisorSuggestion({
+        ...ctx([], null, [engineering]), eraUp: { era: 2, hash: 'entry' }, ...options,
+      }, ['welcome', 'report', 'howToWin'], []);
+      return { view, city, card };
+    }
+
+    it.each<Pick<PlayerView['research'], 'current' | 'queue'>>([
+      { current: 'Engineering', queue: undefined },
+      { current: 'Engineering', queue: ['Engineering', 'CodeOfLaws'] },
+      { current: 'CodeOfLaws', queue: ['CodeOfLaws', 'Engineering'] },
+    ])('reviews the planned unlock with %o', async ({ current, queue }) => {
+      const { view, card } = await lesson();
+      view.research.current = current;
+      view.research.queue = queue;
+      expect(card()).toMatchObject({
+        id: `era:${view.me}:2:entry`, why: 'Research Engineering for Roadworks and Peltast.', acknowledge: true,
+        steps: [{ instruction: review, target: { kind: 'control', name: 'research' } }],
+      });
+    });
+
+    it('reviews a technology added this turn only if the order was accepted', async () => {
+      const { card } = await lesson();
+      expect(card({ orders: [engineering], errors: [{ index: 0, message: 'Refused' }] })?.steps[0].instruction).toBe(choose);
+      expect.soft(card({ orders: [engineering] })?.steps[0].instruction).toBe(review);
+      expect(card({ orders: [{ type: 'SetResearchQueue', techs: ['CodeOfLaws', 'Engineering'] }], touch: true })?.steps[0].instruction)
+        .toBe('Tap Research to review Engineering.');
+    });
+
+    it('still suggests the technology after removing it or choosing something else', async () => {
+      const { view, card } = await lesson();
+      view.research.queue = ['Engineering'];
+      expect(card({ orders: [clear] })?.steps[0].instruction).toBe(choose);
+      expect(card({ orders: [replace] })?.steps[0].instruction).toBe(choose);
+    });
+
+    it('uses the edited queue for both lines when the plan names no technology', async () => {
+      const { view, card } = await lesson();
+      view.research.queue = ['Engineering'];
+      expect.soft(card({ plan: [], orders: [replace] })).toMatchObject({
+        why: 'Your next technology is Code of Laws.', steps: [{ instruction: 'Click Research to review Code of Laws.' }],
+      });
+      expect(card({ plan: [], orders: [clear] })).toMatchObject({
+        why: 'Choose a Classical era technology.', steps: [{ instruction: 'Click Research to choose a technology.' }],
+      });
+    });
+
+    it('keeps the city step when the planned research is queued', async () => {
+      const { view, city, card } = await lesson();
+      view.research.queue = ['Engineering'];
+      view.research.known.push('IronWorking');
+      const build: Order = { type: 'SetProduction', city: city.id, item: { kind: 'Building', building: 'Forge' } };
+      expect(card({ plan: [build, engineering] })?.steps[0])
+        .toEqual({ instruction: `Click ${city.name} to build Forge.`, target: { kind: 'tile', hex: city.pos } });
+    });
+  });
+
   it('waits for Research to close and urgent choices to be answered', async () => {
     const { view, city, unit, ctx } = await opening();
     view.turn = 8;
