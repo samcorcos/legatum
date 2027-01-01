@@ -686,8 +686,6 @@ export function Advisor() {
   // The step whose card has its place. Before that the card is not drawn: it never opens in one place and moves to another.
   const [settled, setSettled] = useState<string | null>(null);
   const arrived = useRef<{ key: string; at: number; done?: boolean } | null>(null);
-  /** The step whose card is still waiting for the map to rest. */
-  const [late, setLate] = useState<string | null>(null);
   const [placement, setPlacement] = useState<AdvisorPlacement>(() => initialPlacement(placementMode));
   // Measure the full card once per layout. Measuring the strip as a new candidate would
   // immediately make the collision disappear and alternate between the two layouts.
@@ -882,7 +880,7 @@ export function Advisor() {
             if (!panning && !arrived.current!.done) moved.current.at = -Infinity;
             arrived.current!.done = true;
             setSettled(stepKey);
-          } else if (age > 200) setLate(stepKey);
+          }
         };
         const inWindow = box.left >= 0 && box.right <= innerWidth && box.top >= 64 && box.top <= floor;
         const was: Partial<Extract<AdvisorPlacement, { kind: 'desktop' }>> = activeBaseline.kind === 'desktop' ? activeBaseline : {};
@@ -1014,13 +1012,13 @@ export function Advisor() {
   // Below, `placement` may still be the last card's: it speaks only for a card on the screen.
   const beside = placementMode === 'desktop' && !compact && placement.kind === 'desktop' ? placement.beside : undefined;
   const over = carded && placementMode === 'desktop' && !compact && placement.kind === 'desktop' && placement.over;
-  // Until a new step has its place, he stands as he last did.
+  // Until a new step has its place, he stands as he last did, and is back at once when the card that stood over him goes.
   const settling = placementMode === 'desktop' && !compact && settled !== stepKey;
   const stood = useRef<{ beside?: 'large' | 'small'; over?: boolean }>({});
   if (!settling) stood.current = { beside: carded ? beside : undefined, over };
   const now = stood.current;
   const more = !!suggestion && askable(suggestion) && saysMore(suggestion);
-  const figure = !takenOver && !modal && !(now.over && !talking && !(settling && late === stepKey)) && <AdvisorFigure key="figure" stage={talking ?? (now.beside === 'large' ? 'speak' : 'rest')} speaking={!!now.beside || settling} said={hidden ? undefined : suggestion?.id} about={!hidden && more} />;
+  const figure = !takenOver && !modal && !(now.over && !talking && !settling) && <AdvisorFigure key="figure" stage={talking ?? (now.beside === 'large' ? 'speak' : 'rest')} speaking={!!now.beside || settling} said={hidden ? undefined : suggestion?.id} about={!hidden && more} />;
   if (hidden || !suggestion || !carded) return figure || null;
   const step = suggestion.steps[suggestion.current];
   const opensCity = step?.target?.kind === 'control' && step.target.name === 'openCity';
