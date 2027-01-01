@@ -47,9 +47,10 @@ export class TablePage {
   private readonly frequentReads: boolean;
 
   constructor(map: HTMLCanvasElement) {
-    // Read the device configured for this map, including after device loss. On Intel the hint cut first-zoom
-    // gaps from 342–370 to 200 ms. On Apple it raised them from 23–27 to 95–113 ms (#4904).
-    this.frequentReads = map.getContext('webgpu')?.getConfiguration?.()?.device.adapterInfo?.vendor === 'intel';
+    // Chromium on Linux copies through main memory. On Linux Intel the hint cut first-zoom gaps
+    // from 342–370 to 200 ms. On macOS it replaced a direct copy and raised gaps from 23–27 to 95–113 ms (#4904).
+    this.frequentReads = /X11; Linux/.test(navigator.userAgent) &&
+      map.getContext('webgpu')?.getConfiguration?.()?.device.adapterInfo?.vendor === 'intel';
   }
 
   private marks: unknown[] = [];

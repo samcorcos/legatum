@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PlayerView } from '../types';
 import * as render from './render';
 import type { RenderInput } from './render';
@@ -17,6 +17,8 @@ const input = (more: Partial<RenderInput> = {}, cam = {}): RenderInput => ({
 const host = { install_page: vi.fn() };
 let page: TablePage;
 
+afterEach(() => { vi.unstubAllGlobals(); });
+
 beforeEach(() => {
   vi.restoreAllMocks(); host.install_page.mockReset();
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({} as never);
@@ -26,7 +28,8 @@ beforeEach(() => {
 });
 
 describe('the page of flat marks', () => {
-  it('requests frequent reads only on the current map’s Intel device', () => {
+  it('requests frequent reads only on the current map’s Intel device on Linux', () => {
+    vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (X11; Linux x86_64)' });
     const map = document.createElement('canvas');
     const getContext = vi.mocked(HTMLCanvasElement.prototype.getContext);
     for (const vendor of ['intel', 'apple', '', 'amd', undefined]) {
@@ -39,6 +42,16 @@ describe('the page of flat marks', () => {
       ]);
       next.dispose();
     }
+  });
+  it.each(['Windows NT 10.0; Win64; x64', 'Macintosh; Intel Mac OS X 10_15_7'])('keeps the default canvas on Intel on %s', (platform) => {
+    vi.stubGlobal('navigator', { userAgent: `Mozilla/5.0 (${platform})` });
+    const map = document.createElement('canvas');
+    vi.spyOn(map, 'getContext').mockReturnValue({ getConfiguration: () => ({ device: { adapterInfo: { vendor: 'intel' } } }) } as never);
+    const getContext = vi.mocked(HTMLCanvasElement.prototype.getContext).mockClear();
+    const next = new TablePage(map);
+    next.update(input(), host);
+    expect(getContext.mock.calls).toEqual([['2d']]);
+    next.dispose();
   });
   it('gives its canvas back when 3D is left', () => {
     const canvas = host.install_page.mock.lastCall![0] as HTMLCanvasElement;

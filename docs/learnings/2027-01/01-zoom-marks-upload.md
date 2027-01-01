@@ -1,6 +1,6 @@
 # The first zoom can wait for the canvas of map marks (#4904, 2027-01-01)
 
-On Chromium WebGPU with Intel UHD 770, High at 1440×900, zooming from 1.25× to 4.8×
+On Linux, using Chromium WebGPU with Intel UHD 770, High at 1440×900, zooming from 1.25× to 4.8×
 in two seconds took up to 379 and 387 ms between map frames on `09682248`.
 Blocking all three close-up packs still gave 377 ms. The turn-20 alliance save
 had a German Spearman and a Settler placed beside Amyclae before loading.
@@ -18,7 +18,7 @@ pixels in main memory. In a paired trial, synchronous marks copies fell from
 drawing and copying when testing other graphics chips. The browser may trade
 faster copies for slower drawing.
 
-## Intel UHD 770, 1440×900
+## Linux, Intel UHD 770, 1440×900
 
 Two more pairs on rebuilt pages, in milliseconds. Each row gives the longest
 gap in each run, except for the start time and the cost of each copy.
@@ -35,9 +35,10 @@ GPU timestamps grouped by render target showed that painting newly visible
 ground (`page sheet`) alone took 109 and 116 ms in the slowest GPU frames
 with the hint. The zoom still needs work (#3820).
 
-## Apple Metal 3, 2880×1800
+## macOS, Apple Metal 3, 2880×1800
 
-Chrome, three pairs per save. Times in milliseconds. The late save named
+Headless Chrome 159, three pairs per save, on mains power with no other user activity.
+Times in milliseconds. The late save named
 `p892-fighter-t204-1432` opens at turn 207.
 
 | Scene | Default canvas | Frequent reads |
@@ -50,7 +51,15 @@ Chrome, three pairs per save. Times in milliseconds. The late save named
 | Turn 207, longest pan gap | 19 / 21 / 23 | 79 / 79 / 78 |
 
 The default canvas kept the 95th percentile at 18–20 ms. Start time was
-unchanged. A build overlapped the last trial only. A hint that nearly halved
-one chip's pauses more than quadrupled some on the other. Test changes to
-canvas storage on both. Only opt in on a known Intel device, using the map's
-own canvas configuration each time the renderer opens.
+unchanged. A build probably overlapped the last trial only.
+
+[Chromium's canvas copy code](https://chromium.googlesource.com/chromium/src/+/refs/tags/161.0.8219.4/third_party/blink/renderer/modules/webgpu/external_image_utils.cc#405)
+forces a readback through main memory on Linux. On Windows it does so only
+with the OpenGL ES backend. On macOS it allows a direct copy. Keeping the
+canvas in main memory avoids waiting for that readback on Linux but can
+lose the direct copy elsewhere. See [a picture copied to a busy graphics
+chip makes the browser wait](../2026-12/31-a-picture-copied-to-a-busy-chip-waits.md).
+
+Use the hint only for the measured combination of Linux and Intel. Check the
+map's own device each time it opens. We did not measure Intel on Windows or
+macOS. Test canvas changes on Linux and macOS before generalising.
