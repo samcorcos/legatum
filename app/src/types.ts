@@ -131,6 +131,14 @@ export interface CombinedAttacker {
   damage_to_defender: number;
   damage_to_attacker: number;
   damage_before_contact?: number;
+  /** Duel at melee contact, before sharing the reply. Absent for older hosts and units that do not fight. */
+  contact?: {
+    attacker_strength: Breakdown;
+    defender_strength: Breakdown;
+    defender_hp: number;
+    win_chance: number;
+    full_reply: number;
+  };
   killed_before_contact?: boolean;
   skipped_after_lethal_volley?: boolean;
 }
