@@ -5241,6 +5241,29 @@ fn a_boat_stands_for_whoever_has_no_figure_yet() {
     );
 }
 
+/// A missing pack leaves the page free to show its painted fallback.
+#[test]
+fn a_boat_is_requested_only_for_the_units_present_and_can_arrive_late() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    for (kind, craft) in [
+        ("Musketman", "unit-hoy"),
+        ("EarlyTank", "unit-landing-craft"),
+    ] {
+        let units = serde_json::json!([{"id": 7, "kind": kind, "color": [40, 90, 160, 255]}]);
+        let mut board = shore(&gpu, units, craft);
+        let wanted = board.packs_wanted();
+        for name in ["unit-ship", "unit-hoy", "unit-landing-craft"] {
+            assert_eq!(wanted.iter().any(|n| n == name), name == craft);
+        }
+        assert!(board.pose_units(&boat(0.)).is_empty());
+        assert_eq!(board.pose_units([man(0.), boat(0.5)].as_flattened()), [7]);
+        gpu.install(&mut board, &[craft.into()]);
+        assert_eq!(board.pose_units(&boat(0.)), [7]);
+    }
+}
+
 /// How much brighter each place of `b` is than the same place of `a`, for each colour.
 fn change(a: &image::RgbaImage, b: &image::RgbaImage) -> Vec<f32> {
     (a.pixels().zip(b.pixels()))

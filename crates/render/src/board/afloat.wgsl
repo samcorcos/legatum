@@ -8,23 +8,29 @@ struct Lap {
     // From the middle of the hull, across it and along it, in units.
     @location(1) at: vec2f,
     // How much shows, and how the boat tips across it and along it.
-    @location(2) @interpolate(flat) own: vec3f,
+    @location(2) @interpolate(flat) own: vec4f,
 }
 // `foot`: its middle, which way it is turned, and how much shows. `tip`: how it tips (`Stand::tip`).
-@vertex fn lap(@builtin(vertex_index) i: u32, @location(0) foot: vec4f, @location(1) tip: vec2f) -> Lap {
-    let at = (vec2(f32(i&1u),f32(i>>1u))*2.-1.)*vec2(HULL.y+4.,(HULL.x+4.));
+@vertex fn lap(@builtin(vertex_index) i: u32, @location(0) foot: vec4f, @location(1) tip: vec2f, @location(2) beam: f32) -> Lap {
+    let at = (vec2(f32(i&1u),f32(i>>1u))*2.-1.)*vec2(beam+4.,max((HULL.x+4.),beam*2.+4.));
     let c = cos(foot.z);
     let s = sin(foot.z);
     let p = foot.xy+mat2x2(c,s,-s,c)*(at+vec2(0.,HULL.z));
     // Just clear of the water's own triangles, as the fish are.
-    return Lap(board.view*vec4(p,-1.28,1.),p,at,vec3(foot.w,tip*mat2x2(c,s,-s,c)));
+    return Lap(board.view*vec4(p,-1.28,1.),p,at,vec4(foot.w,tip*mat2x2(c,s,-s,c),beam));
 }
 @fragment fn lap_color(v: Lap) -> @location(0) vec4f {
     let pixel = max(fwidth(v.p.x),fwidth(v.p.y));
     let zoom = 1./pixel;
     // How far outside the hull, which is close to an ellipse there.
-    let far = length(v.at/HULL.yx);
-    let out = (far-1.)*far/max(length(v.at/(HULL.yx*HULL.yx)),.001);
+    let axes = vec2(v.own.w,HULL.x);
+    let far = length(v.at/axes);
+    var out = (far-1.)*far/max(length(v.at/(axes*axes)),.001);
+    // The landing craft has straight sides and a square ramp.
+    if v.own.w > 10. {
+        let d = abs(v.at-vec2(0.,1.3))-vec2(v.own.w,23.);
+        out = max(d.x,d.y);
+    }
     // How far this part of the hull has gone down, from about -1 to 1.
     let dips = -dot(v.own.yz,v.at/max(far,.01));
     let drift = vec2(.35,.2)*board.seconds;

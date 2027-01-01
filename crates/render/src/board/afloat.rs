@@ -92,6 +92,8 @@ pub struct Lap {
     pub shown: f32,
     /// How the boat tips.
     pub tip: [i16; 2],
+    /// Half width at the waterline in map units.
+    pub beam: f32,
 }
 
 pub struct Afloat {
@@ -121,7 +123,7 @@ impl Afloat {
         let rows = VertexBufferLayout {
             array_stride: size_of::<Lap>() as u64,
             step_mode: VertexStepMode::Instance,
-            attributes: &vertex_attr_array![0 => Float32x4, 1 => Snorm16x2],
+            attributes: &vertex_attr_array![0 => Float32x4, 1 => Snorm16x2, 2 => Float32],
         };
         let draw = Draw {
             module: &module,
