@@ -967,6 +967,16 @@ it('says where by the nearest known city even when it is far away', () => {
   expect(formatEvent({ type: 'BarbarianCampSpawned', camp: 0, at: { q: 30, r: 20 } } as Event, ctx).text).toBe('A barbarian camp appeared 48 tiles SE of Brasslock');
 });
 
+it('suggests a retry only for your own failed move, without guessing what stopped it', () => {
+  const move = { type: 'OrderFailed', player: 0, reason: 'Move of unit 7 failed' } as const;
+  const placed = { ...ctx, unitPos: () => ({ q: 3, r: 2 }), place: () => '1 tile E of Brasslock' };
+  const line = formatEvent(move, placed);
+  expect(line.text).toBe("Your Spearman 1 tile E of Brasslock couldn't reach its destination. Try a nearer explored tile.");
+  expect(line.urgent?.label).toBe('Spearman’s order failed');
+  expect(formatEvent(move, ctx).text).toBe("Your Spearman couldn't reach its destination. Try a nearer explored tile.");
+  expect(formatEvent({ ...move, player: 1 }, ctx).text).toBe("Ben's Spearman couldn't reach its destination.");
+});
+
 it('names a failed Settler by kind and place, never by its id, and pluralizes nothing it should not', () => {
   const named: ReportContext = { ...ctx, unitKind: (id) => (id === 62 ? 'Settler' : null), unitPos: (id) => (id === 62 ? { q: 3, r: 2 } : null),
     place: (hex) => (hex.q === 3 ? '1 tile E of Brasslock' : null) };
