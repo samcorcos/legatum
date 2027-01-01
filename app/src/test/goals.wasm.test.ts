@@ -6,7 +6,7 @@ import type { Faction } from '../types';
 import { fromOffset, within } from '../hex';
 import { WasmClient } from '../wasmClient';
 import { coreFixture } from './coreFixture';
-import { beginGreatDeed, newBarbarians } from './fixtureEngine';
+import { beginGreatDeed, newBarbarians, blankMap } from './fixtureEngine';
 import { BARBARIAN, idxOf, refreshVision } from './fixtureEngine';
 import { createState, makeStandardSetup, spawnUnit } from './fixtureEngine';
 import type { MCity, MState } from './fixtureState';
@@ -20,7 +20,7 @@ function fixture(first: Faction, second: Faction) {
   setup.players = setup.players.slice(0, 2).map((p, team) => ({ ...p, team, is_human: true }));
   const s = createState(setup);
   s.units = []; s.nextUnitId = 0; s.cities = []; s.nextCityId = 0;
-  s.terrain.fill('Grassland'); s.ruin.fill(0); s.owner.fill(-1); s.tileCity.fill(-1);
+  blankMap(s, 'Grassland'); s.ruin.fill(0); s.owner.fill(-1); s.tileCity.fill(-1);
   for (const relation of s.diplomacy?.relations ?? []) relation.state = 'Peace';
   return s;
 }

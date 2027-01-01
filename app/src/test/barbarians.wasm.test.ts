@@ -5,7 +5,7 @@ import type { Event, Hex, Order } from '../types';
 import { distance, fromOffset, ring } from '../hex';
 import { WasmClient } from '../wasmClient';
 import { coreFixture } from '../test/coreFixture';
-import { FixtureClient } from './fixtureEngine';
+import { FixtureClient, blankMap } from './fixtureEngine';
 import { createState, keepAliveCity, makeStandardSetup, spawnUnit, stateFromCore } from './fixtureEngine';
 import { BARBARIAN, idxOf, refreshVision } from './fixtureEngine';
 import { newBarbarians } from './fixtureEngine';
@@ -23,7 +23,7 @@ function fixture(peace = true) {
   const s = createState(setup);
   for (const r of s.diplomacy!.relations) r.state = peace ? 'Peace' : 'War';
   s.units = []; s.cities = []; s.nextUnitId = 0; s.nextCityId = 0;
-  s.terrain.fill('Grassland'); s.ruin.fill(0); s.owner.fill(-1); s.tileCity.fill(-1);
+  blankMap(s, 'Grassland'); s.ruin.fill(0); s.owner.fill(-1); s.tileCity.fill(-1);
   s.knownOwner = {}; s.knownCities = {}; s.knownRuins = {};
   s.barbarians = newBarbarians();
   for (const p of s.players) { p.gold = 500; p.explored.fill(0); keepAliveCity(s, p.id, fromOffset(1 + 8 * p.id, 11)); }

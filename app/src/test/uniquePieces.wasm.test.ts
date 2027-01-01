@@ -8,7 +8,7 @@ import { HOPLITE_PHALANX_STRENGTH } from '../data';
 import { PHALANX_LABEL } from '../combat';
 import { WasmClient } from '../wasmClient';
 import { coreFixture } from './coreFixture';
-import { idxOf, refreshVision } from './fixtureEngine';
+import { idxOf, refreshVision, blankMap } from './fixtureEngine';
 import { createState, makeStandardSetup, spawnUnit } from './fixtureEngine';
 import type { MCity, MState } from './fixtureState';
 
@@ -27,7 +27,7 @@ function fixture(first: Faction, second: Faction, war: boolean): MState {
   setup.players = setup.players.slice(0, 2).map((p, id) => ({ ...p, faction: id === 0 ? first : second, team: id, is_human: true }));
   const s = createState(setup);
   s.units = []; s.cities = []; s.nextUnitId = 0; s.nextCityId = 0;
-  s.terrain.fill('Grassland'); s.ruin.fill(0); s.owner.fill(-1); s.tileCity.fill(-1);
+  blankMap(s, 'Grassland'); s.ruin.fill(0); s.owner.fill(-1); s.tileCity.fill(-1);
   for (const p of s.players) { p.explored.fill(1); p.gold = 100; }
   for (const r of s.diplomacy?.relations ?? []) r.state = war ? 'War' : 'Peace';
   return s;
