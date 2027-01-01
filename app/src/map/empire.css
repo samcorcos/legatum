@@ -53,7 +53,7 @@
 .ep-race .lr-vp .lr-lead { background: var(--ink); color: var(--tip-bg); }
 .ep-race .lr-unmet-ring { width: 22px; height: 22px; }
 .ep-race .lr-unmet-sub { display: none; }
-.ep-race .lr-ledger { flex: none; white-space: nowrap; font-size: 12px; }
+.ep-race .lr-ledger { flex: none; min-height: 24px; white-space: nowrap; font-size: 12px; }
 .ep-race > .sidebar-scroll:empty { display: none; }
 .ep-race > .sidebar-scroll { display: grid; gap: 6px; margin-bottom: 8px; }
 .ep-race .lr-popover { width: auto; max-height: none; margin: 0; border: 0; box-shadow: none; background: none; }
