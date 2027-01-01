@@ -6,7 +6,6 @@ use super::idle::{self, Idle};
 use super::march::{self, Gait};
 use super::pack::{Corner, Hold, Level, Model, Pack, Pictures};
 use super::plan::{Place, Wings};
-use super::towns::WALLS;
 use super::walls::Walls;
 use std::collections::BTreeMap;
 use wgpu::{
@@ -1074,11 +1073,12 @@ impl Models {
             };
             for (model, place) in houses {
                 let foot = place.foot(ground);
-                put(model, scale, &|own| place.stand(own, scale), &|_| foot);
+                let large = scale * place.large;
+                put(model, large, &|own| place.stand(own, scale), &|_| foot);
             }
             if let Some((walls, pieces)) = &walls {
                 for &(model, side) in pieces {
-                    put(model, WALLS, &|own| walls.bend(side, own), &|at| {
+                    put(model, walls.scale(), &|own| walls.bend(side, own), &|at| {
                         ground(at).max(0.)
                     });
                 }
@@ -1122,7 +1122,7 @@ impl Models {
         let base = joined.corners.len() as u16;
         let stand = |all: &[Corner]| {
             let mut stood = walls.bend(side, &all[part(&own.corners)]);
-            reach_down(&mut stood, WALLS, ground, &|at| ground(at).max(0.));
+            reach_down(&mut stood, walls.scale(), ground, &|at| ground(at).max(0.));
             stood
         };
         joined.corners.extend(stand(&pack.corners));

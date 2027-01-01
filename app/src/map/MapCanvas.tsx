@@ -278,8 +278,8 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     return at;
   };
   const crossNow = useRef<(empire: boolean, at?: Point) => void>(() => {});
-  /** The Empire map was up when its 3D map closed. Started again for other eyes, it shows all the land they know. */
-  const wasWhole = useRef<{ client: typeof client; seat: number; board: Table['board'] } | null>(null);
+  /** The Empire map was up when its 3D map closed for other eyes: where it shows all the land they know, once it starts again. */
+  const wasWhole = useRef<Camera | null>(null);
   /** Where the game sent the map in that same step, such as to the other empire's capital: the Empire map doesn't go there. */
   const notGone = useRef<typeof focus>(null);
   /** Where a zoom under way is going. */
@@ -525,13 +525,12 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     } else {
       retired3d.current = false;
     }
-    const whole = wasWhole.current, known = useGame.getState().views?.[seat];
+    const whole = wasWhole.current;
     wasWhole.current = null;
     // Spelled out here so the bundler drops the import below from a build without 3D.
     if (import.meta.env.VITE_LEGATUM_MAP_PREVIEW !== '1' || !requested3d || viewer == null) return;
-    if (whole && known && whole.client === client && whole.seat === seat) {
-      const zoom = empireFar();
-      jumpTo({ ...empireHome(known, whole.board), zoom });
+    if (whole) {
+      jumpTo(whole);
       notGone.current = focus;
     }
 
@@ -715,8 +714,9 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     return () => {
       canvas.removeEventListener('legatum-map-recording', recordingChanged);
       offStance?.();
-      const { table: last } = cam.current;
-      if (last?.empire === 1 && !zooming.current) wasWhole.current = { client, seat, board: last.board };
+      // Worked out now, from the view that has just come: the board goes with its renderer.
+      const { table: last } = cam.current, next = useGame.getState(), known = next.client === client && next.seat === seat && next.views?.[seat];
+      if (last?.empire === 1 && !zooming.current && known) { const zoom = empireFar(); wasWhole.current = { ...empireHome(known, last.board), zoom }; }
       retire('off');
     };
   }, [requested3d, client, seat, viewer, perspective, failed]);

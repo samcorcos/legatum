@@ -278,7 +278,7 @@ export interface Breakdown {
   parts: [string, number][];
 }
 
-interface YieldSource {
+export interface YieldSource {
   label: string;
   yields: Yields;
   /** What the city's Science is converted into. */
@@ -580,6 +580,8 @@ export interface BuildingGain {
 export interface CityCorruption {
   distance: number;
   lost: Yields;
+  /** How much less each later bonus gives, already included in lost. */
+  reduced?: YieldSource[];
   /** The 3 Production minimum gives some of it back. */
   at_minimum: boolean;
   /** Farther than the distance at which the loss reaches 100%. */
