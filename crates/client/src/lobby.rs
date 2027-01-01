@@ -482,8 +482,8 @@ pub fn faction_choice_index(seed: u64, i: usize, size: usize) -> usize {
     }
 }
 
-/// Beta factions: playable when chosen, never drawn at random (`factionSheets.ts` `beta`).
-pub const BETA: [Faction; 2] = [Faction::Russia, Faction::Inca];
+/// Beta factions: playable when chosen, never drawn at random (`factionSheets.ts` `beta`). None now.
+pub const BETA: [Faction; 0] = [];
 
 /// A seat as the Random draw sees it.
 pub struct DrawSeat {

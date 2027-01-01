@@ -858,13 +858,8 @@ mod faction_tests {
                     .all(|f| list.contains(f) && !super::BETA.contains(f))
             );
         }
-        // No list, or an empty one, is every faction; one that Random cannot draw from is refused.
+        // No list, or an empty one, is every faction.
         assert!(config(&[], &seats).validate().is_ok());
-        assert!(
-            config(&[Faction::Russia, Faction::Inca], &seats)
-                .validate()
-                .is_err()
-        );
     }
 
     #[test]

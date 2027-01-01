@@ -243,7 +243,7 @@ fn lobby_player_ordering_closed_seats_validation_and_host_stability() {
 }
 
 #[test]
-fn lobby_random_factions_deterministic_and_skip_beta_while_manual_beta_allowed() {
+fn lobby_random_factions_are_deterministic_and_reach_every_faction() {
     let a: Vec<Faction> = build_setup(&solo("123"))
         .unwrap()
         .players
@@ -258,41 +258,24 @@ fn lobby_random_factions_deterministic_and_skip_beta_while_manual_beta_allowed()
         .collect();
     assert_eq!(a, b);
 
-    // Across 80 seeds, all-Random 8-seat lobbies never draw Russia or Inca.
+    // Across 80 seeds, all-Random 8-seat lobbies draw every faction.
+    let mut drawn: Vec<Faction> = Vec::new();
     for seed in 1..=80 {
         let mut full = add_slot(&add_slot(&solo(&seed.to_string())));
         for i in 0..full.slots.len() {
             full = set_slot(&full, i, &patch_faction(FactionChoice::Random));
         }
-        let picked: Vec<Faction> = build_setup(&full)
-            .unwrap()
-            .players
-            .iter()
-            .map(|p| p.faction)
-            .collect();
-        assert!(
-            !picked.contains(&Faction::Russia),
-            "seed {seed} drew Russia"
+        drawn.extend(
+            build_setup(&full)
+                .unwrap()
+                .players
+                .iter()
+                .map(|p| p.faction),
         );
-        assert!(!picked.contains(&Faction::Inca), "seed {seed} drew Inca");
     }
-
-    // Manual beta picks work on both human and AI seats while Random AIs skip beta.
-    let mut manual = set_slot(
-        &solo("7"),
-        0,
-        &patch_faction(FactionChoice::Is(Faction::Russia)),
-    );
-    manual = set_slot(&manual, 1, &patch_faction(FactionChoice::Is(Faction::Inca)));
-    assert!(problems(&manual).is_empty());
-    let setup = build_setup(&manual).unwrap();
-    assert_eq!(setup.players[0].faction, Faction::Russia);
-    assert_eq!(setup.players[1].faction, Faction::Inca);
-    assert!(
-        setup.players[2..]
-            .iter()
-            .all(|p| p.faction != Faction::Russia && p.faction != Faction::Inca)
-    );
+    for faction in Faction::ALL {
+        assert!(drawn.contains(&faction), "{faction:?} was never drawn");
+    }
 }
 
 #[test]
