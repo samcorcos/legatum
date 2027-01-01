@@ -918,8 +918,8 @@ fn apply_stage(
 
 /// Direct hits count throughout the turn. Damage aimed at the city only counts in
 /// the stage that kills the garrison, even if an earlier hit spilled past the city.
-pub(crate) fn counts_for_kill(damage: i32, aimed_at_city: bool, lethal_stage: bool) -> bool {
-    damage > 0 && (!aimed_at_city || lethal_stage)
+pub(crate) fn counts_for_kill(damaged: bool, aimed_at_city: bool, lethal_stage: bool) -> bool {
+    damaged && (!aimed_at_city || lethal_stage)
 }
 
 /// Battle events include earlier stages of this turn, so a ranged hit can share a later kill.
@@ -954,7 +954,7 @@ fn kill_participants(
         if let Defender::City { owner, .. } = defender
             && *owner == victim_owner
             && *at == victim_at
-            && counts_for_kill(*damage_to_defender, true, index >= city_since)
+            && counts_for_kill(*damage_to_defender > 0, true, index >= city_since)
         {
             participants.insert((*attacker_owner, attacker.unit()));
         }
@@ -969,7 +969,7 @@ fn kill_participants(
         }
         if let Defender::Unit { unit, .. } = defender
             && *unit == victim_id
-            && counts_for_kill(*damage_to_defender, false, index >= city_since)
+            && counts_for_kill(*damage_to_defender > 0, false, index >= city_since)
         {
             participants.insert((*attacker_owner, attacker.unit()));
         }

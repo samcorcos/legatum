@@ -533,6 +533,11 @@ fn run(
                 let d = direct_g.expect("a hit on a fallen city's guard");
                 (d, d, false)
             };
+            // The battle event credits the full hit, even when another simultaneous
+            // attack used up the last health. The displayed shares stay capped.
+            if garrison_alive_before {
+                shares[i].garrison_kill = shares[i].walls + shares[i].city_hp + past > 0;
+            }
             if past <= 0 || base <= 0 {
                 continue;
             }
@@ -591,7 +596,7 @@ fn run(
             for &(i, _) in &stage {
                 let share = &mut shares[i];
                 share.garrison_kill = crate::rules::battle::counts_for_kill(
-                    share.walls + share.city_hp + share.defenders,
+                    share.garrison_kill,
                     city_at_front,
                     lethal,
                 );

@@ -1457,3 +1457,38 @@ fn flower_wars_counts_city_hits_only_in_the_round_the_guard_dies() {
         assert_eq!(predicted, award);
     }
 }
+
+#[test]
+fn flower_wars_counts_a_simultaneous_hit_even_when_no_health_is_left() {
+    let (mut duel, _) = Duel::new(Faction::Aztecs, Horseman, AttackMode::Melee).at_city(10, 0);
+    duel.s.players[0].gold = 100;
+    let home = add_city(&mut duel.s, P0, at(1, 1), 2);
+    let horse = duel.a;
+    let guard = spawn_unit(&mut duel.s, P2, Spearman, TO);
+    duel.unit(guard).hp = 15;
+    let spear = spawn_unit(&mut duel.s, P0, Spearman, TO.neighbor(2));
+    let view = duel.view();
+    let mode = AttackMode::Melee;
+    let assault = forecast_city_assault(
+        &view,
+        spear,
+        TO,
+        mode,
+        &[AlongsideAttack { unit: horse, mode }],
+    )
+    .unwrap();
+    let share = |unit| assault.shares.iter().find(|x| x.unit == unit).unwrap();
+    assert_eq!(share(spear).defenders, 0);
+    assert!(share(horse).garrison_kill);
+    assert!(share(spear).garrison_kill);
+    for unit in [horse, spear] {
+        duel.unit(unit).goto = Some(TO);
+    }
+    let mut events = vec![];
+    crate::rules::movement::resolve_movement(&mut duel.s, &mut events);
+    assert!(
+        events
+            .iter()
+            .any(|e| matches!(e, Event::FlowerWars {city, ..} if *city == home))
+    );
+}
