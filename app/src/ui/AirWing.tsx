@@ -9,6 +9,7 @@ import { ownerName } from '../barbarians';
 import { factionIfMet } from '../empires';
 import { healthColor, playerInk } from '../theme';
 import { airChoices, airRestingHeal, airUpgrades, noTargetReason, peaceStrikeText, spotTitle, strikeRange, strikeTargets, guardRange, upgradeEffect, withoutAsk } from '../airWing';
+import { knownFighterWarning } from '../knownFighters';
 import { disbandSelected, promptWar } from '../commands';
 import { thousands } from '../score';
 import type { AirPick, CityView, Hex, Order, PlayerView } from '../types';
@@ -25,7 +26,7 @@ import { perkName, perkSummary } from '../promotion';
 import { ImproveRow, OrdersKeep } from './UnitImprovements';
 import { warForecast } from '../map/warForecast';
 import { RelationBadge, RingMedallion } from './ringMedallion';
-import { relationKindOf } from '../diplomacy';
+import { queuedWarTeams, relationKindOf, withQueuedWars } from '../diplomacy';
 import { useConnectionOver } from './turnLead';
 import { useAdvisorCardOpen } from './advisorModel';
 import { useScrollHint } from './useScrollHint';
@@ -36,6 +37,12 @@ import { needText, withThe } from '../resources';
 
 /** Opening a picker scrolls it into view, so a long dock card never hides the list it just opened (8.9.25 UI review: the rebase list was clipped at 1000x600). */
 const revealPicker = (el: HTMLElement | null) => el?.scrollIntoView?.({ block: 'nearest' });
+/** The same for the strike list, but a long one never scrolls the card's own Strike button out of view (#5238). */
+const revealStrikes = (el: HTMLElement | null) => {
+  revealPicker(el);
+  const body = el?.closest('.unit-panel-body'), strike = body?.querySelector('[aria-keyshortcuts="S"]');
+  if (body && strike) body.scrollTop -= Math.max(0, body.getBoundingClientRect().top - strike.getBoundingClientRect().top);
+};
 
 /**
  * The shared left unit dock for one selected hangar aircraft: what it is doing now and
@@ -218,13 +225,15 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
           </div>
         </div>
       </div>}
-      {shown === 'strike' && client && <ul ref={revealPicker} className="air-targets" aria-label={unlimited ? `${name} targets on the map` : `${name} targets within ${range} tiles`}>
+      {shown === 'strike' && client && <ul ref={revealStrikes} className="air-targets" aria-label={unlimited ? `${name} targets on the map` : `${name} targets within ${range} tiles`}>
         {(() => {
           // The badge shows the real relation (an ally reads Alliance), apart from whether a strike needs a declaration first.
           const w = warForecast(client, view, orders, errors);
+          const wars = withQueuedWars(view, queuedWarTeams(view, live));
           const promote = pendingPromote ? [{ unit: plane.id, perk: pendingPromote.perk }] : undefined;
           const targets = strikeTargets(reach.hostile, reach.peaceful, (at) => w.forecast(plane.id, at, 'Ranged', promote))
-            .map((t) => ({ ...t, relation: t.peace ? relationKindOf(view, t.spot.owner) ?? 'Peace' : 'War' as const }));
+            .map((t) => ({ ...t, relation: t.peace ? relationKindOf(view, t.spot.owner) ?? 'Peace' : 'War' as const,
+              fighter: t.forecast?.air_defence && !t.forecast.air_defence_teammate ? null : knownFighterWarning(wars, plane.kind, t.at) }));
           return targets.length === 0
             ? <li className="hint">{noTarget}</li>
             : targets.map((t) => <li key={`${t.at.q},${t.at.r}`}>
@@ -242,6 +251,7 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
                     ? <> (your strength {t.forecast.air_defence.striker_strength} against {t.forecast.air_defence.interceptor_strength}). If not: <Amounts text={strikeOutcome({ ...t.forecast, ...t.forecast.landed }, view.cities.some((c) => hexEq(c.pos, t.at)), itemName({ kind: 'Building', building: 'Walls' }, factionIfMet(view, t.spot.owner)))} /></>
                     : <> · your strength {t.forecast.air_defence.striker_strength} against {t.forecast.air_defence.interceptor_strength}</>}</>
                   : <><Amounts text={strikeOutcome(t.forecast, view.cities.some((c) => hexEq(c.pos, t.at)), itemName({ kind: 'Building', building: 'Walls' }, factionIfMet(view, t.spot.owner)))} />{t.forecast.win_chance < 100 && t.forecast.city_hp_percent != null ? ` · ${name}s deal ${t.forecast.city_hp_percent}% damage to city health` : ''}{t.forecast.liberated_to != null && ` · ${liberationLine(view, view.cities.find((c) => hexEq(c.pos, t.at))?.name ?? t.name, t.forecast.liberated_to)}`}</>}</span>
+                {t.fighter && <span className="air-forecast" data-testid="air-known-fighter">{t.fighter}</span>}
               </button>
             </li>);
         })()}

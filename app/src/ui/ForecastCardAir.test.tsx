@@ -67,6 +67,23 @@ describe('an air strike on a walled city', () => {
     expect(container.querySelector('[data-testid="forecast-air-superiority"]')?.textContent).toContain('Fighters duel first');
   });
 
+  it('names a known enemy Fighter in place of the general line, unless the Air Defence stops the strike first (#5238)', async () => {
+    const v = await arenaView('Mongols');
+    const bomber = addUnit(v, 0, 'Bomber', at(6, 5));
+    const city = addCity(v, 2, 'Nicaea', at(8, 5));
+    city.visible = false;
+    v.air_contacts = [{ owner: 2, kind: 'Fighter', turn: 1, city: city.id }];
+    const line = () => container.querySelector('[data-testid="forecast-known-fighter"]')?.textContent;
+    const show = (f: BattleForecast) => render(<ForecastCard forecast={f} ranged view={v} unit={bomber} target={city.pos} />);
+    show(strike);
+    expect(line()).toMatch(/^\S+ Fighter seen at Nicaea on turn 1 can stop this strike\.$/);
+    expect(container.querySelector('[data-testid="forecast-air-superiority"]')).toBeNull();
+    show({ ...strike, defender_hp: 0, bombard: { population: 3, population_lost: 1, camp: false } });
+    expect(line()).toContain('can stop this strike.');
+    show({ ...strike, air_defence: { interceptor_strength: 50, striker_strength: 40, expected_damage_to_attacker: 18, loss_chance: 0 } });
+    expect(line()).toBeUndefined();
+  });
+
   it('a stopped strike shows the strengths of its duel with the Air Defence, on the card (#2519)', async () => {
     const v = await arenaView('Mongols');
     const bomber = addUnit(v, 0, 'Bomber', at(6, 5));

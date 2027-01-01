@@ -71,6 +71,19 @@ describe.skipIf(!available)('the air wing of a city, on the Rust engine', () => 
     expect(container.querySelector('[data-testid="air-wing"]')).toBeNull();
   });
 
+  it.each([['not seen', false], ['seen', true]])('the target list names an enemy Fighter that can stop the strike: %s', (_, seen) => {
+    render((view) => {
+      const foe = view.cities.find((c) => c.owner !== view.me)!;
+      foe.visible = false;
+      if (seen) view.air_contacts = [{ owner: foe.owner, kind: 'JetFighter', turn: 1, city: foe.id }];
+    });
+    act(() => button(/^Strike/, card(900)).click());
+    expect(container.querySelector('.air-target')).not.toBeNull();
+    const lines = [...container.querySelectorAll('[data-testid="air-known-fighter"]')];
+    expect(lines.length > 0).toBe(seen);
+    for (const line of lines) expect(line.textContent).toMatch(/^\S+ Jet Fighter seen at .+ on turn 1 can stop this strike$/);
+  });
+
   it('disbands a selected aircraft in place of its strike, and cancels from the card or keyboard', () => {
     const { view } = render();
     act(() => useGame.getState().select({ kind: 'air', id: 900 }));
