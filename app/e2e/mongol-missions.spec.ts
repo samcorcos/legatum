@@ -75,6 +75,7 @@ for (const width of [1000, 1440]) {
     await page.keyboard.press('Escape');
     await page.evaluate(() => (window as unknown as { legatum: { getState(): { select(s: object, jump: boolean): void } } }).legatum.getState().select({ kind: 'city', id: 35 }, true));
     const raze = page.getByTestId('city-raze');
+    await expect(page.getByTestId('occupied-city-card')).toContainText('Peace before the fire ends costs you credit for 5 population.');
     await expect(raze).toContainText('Basel adds 5 population to Avenge the envoys');
     await raze.scrollIntoViewIfNeeded();
     await page.screenshot({ path: testInfo.outputPath(`fire-${width}.png`) });

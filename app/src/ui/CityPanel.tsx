@@ -1370,6 +1370,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
       </section> : held && <section className="cp-block pv-card" data-testid="occupied-city-card" aria-label={`${city.name} is occupied`}>
         <p className="pv-note">{occupiedLine(view, city)}</p>
         <p className="hint warn">If the garrison dies, replace it with your own military unit by the end of movement or lose the city.</p>
+        {!observerActive && enemy !== undefined && city.raze_progress && (effectiveRazing || city.raze_progress[0] > 0) && <p className="hint warn">Peace before the fire ends costs you credit for {city.raze_progress[1]} population.</p>}
         {!observerActive && enemy !== undefined && <button type="button" className="btn primary" data-testid="occupied-peace" disabled={view.finished}
           onClick={() => useGame.getState().set({ diplomacyTakeover: { mode: 'deal', team: enemy, kind: 'Peace', ask: city.id } })}>{settleButton(view, enemy, city.id)}</button>}
       </section>}

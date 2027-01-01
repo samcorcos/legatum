@@ -1472,7 +1472,15 @@
     },
     {
      "k": "p",
-     "t": "**Named cities.** The card of a mission to take a city shows its target cities, up to three. You don’t choose between them. From the turn after you begin, taking any one counts. A city you take on the turn you begin doesn’t. Select a target to see it on the map. They are the nearest that fit the card, counted by the moves your army needs from any of your cities. If no city fits, it names the nearest of any kind. You must have explored them and met their owners. They are never a teammate’s or an ally’s."
+     "t": "**Mongol missions.** For Avenge the envoys, finish razing occupied rival cities until your fires have removed 8 population. Pausing keeps the count. Peace or losing an unfinished city clears its count. The last loss comes before Peace. Capture and bombardment losses, first capitals and cities your team founded or owns never count. Each destruction carries the usual conquest points."
+    },
+    {
+     "k": "p",
+     "t": "For Seize the craftsmen, choose one reachable rival city where you have seen a Forge, Ruhr Foundry or Factory. Scout if none are known. Only the chosen city counts, even if its buildings change. Take it after the turn you begin, make Peace and bring a unit that held it to your capital or a tile next to it."
+    },
+    {
+     "k": "p",
+     "t": "**Named cities.** Usually the card of a mission to take a city shows its target cities, up to three. You don’t choose between them. From the turn after you begin, taking any one counts. A city you take on the turn you begin doesn’t. Select a target to see it on the map. They are the nearest that fit the card, counted by the moves your army needs from any of your cities. If no city fits, it names the nearest of any kind. You must have explored them and met their owners. They are never a teammate’s or an ally’s."
     },
     {
      "k": "p",
