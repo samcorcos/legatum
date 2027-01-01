@@ -21,6 +21,7 @@ use std::f32::consts::{FRAC_PI_3, PI, TAU};
 pub mod fill;
 mod grid;
 pub mod village;
+mod worn;
 
 /// What a lot of a late city is to its streets (`grid.rs`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
@@ -223,6 +224,8 @@ pub struct Plan {
     parade: bool,
     /// What it has besides, if it is a village.
     pub village: Option<village::Village>,
+    /// What an early town has worn bare besides its lanes.
+    worn: worn::Worn,
 }
 
 /// What a town has to fit.
@@ -1154,6 +1157,7 @@ pub fn plan(lots: &[Lot], chosen: &[usize], site: &Site) -> Plan {
         walls: town.walls,
         parade: site.room.wide(),
         village: None,
+        worn: Default::default(),
     }
 }
 
@@ -1181,7 +1185,8 @@ impl Plan {
             None => OPEN - at[0].hypot(at[1]),
         };
         let square = self.parade.then(|| at[0].hypot(at[1]) - PARADE);
-        let ways = self.lanes.iter().map(|way| from_way(at, way) - LANE);
+        let ways =
+            (self.lanes.iter().map(|way| from_way(at, way) - LANE)).chain([self.off_worn(at)]);
         // Most places lie outside or off the ways, and need no look at the houses.
         let mut paved = smooth(0.8, 3., depth);
         if paved > 0. {
@@ -1239,7 +1244,7 @@ impl Plan {
         // Nothing grows close under the wall.
         let foot = (self.walls.iter()).map(|w| w.outside(at).abs() - 1.4);
         let square = self.parade.then(|| at[0].hypot(at[1]) - PARADE);
-        let all = lanes.chain(foot).chain(square);
+        let all = lanes.chain(foot).chain(square).chain([self.off_worn(at)]);
         all.fold(house - 1.2, f32::min)
     }
 }

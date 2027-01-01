@@ -92,7 +92,7 @@ pub fn pack(look: &str) -> String {
 }
 
 /// The hex side of a walled town's one gate when no road reaches it: front right, nearest to the paintings' gates.
-const FRONT: usize = 1;
+pub(super) const FRONT: usize = 1;
 
 /// The sides where a ring is open: where a road comes in, or the front.
 fn gates(roads: u8) -> u8 {

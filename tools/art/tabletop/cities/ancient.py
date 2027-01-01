@@ -14,7 +14,9 @@ rng = np.random.default_rng(31)
 COLOURS = dict(olive=(112, 118, 78), palm=(98, 112, 62), trunk=(112, 86, 60), beam=(104, 78, 54), reed=(178, 154, 104), earth=(166, 140, 104),
                clay=(168, 106, 74), dark=(58, 46, 38), stone=(172, 160, 138), crop=(132, 134, 78), water=(92, 112, 112))
 # The walls are darker than the roofs above them, or a house is a pale spot from further off.
-MUD, PALE, WARM = (172, 140, 102), (200, 180, 146), (156, 116, 82)
+MUD, PALE, WARM, DUN = (172, 140, 102), (208, 190, 158), (152, 104, 74), (140, 120, 96)
+# No two pits give the same clay, so each coat has a roof of its own: straw, lime, red earth and ash. They are told apart from far off.
+ROOFS = (212, 182, 138), (232, 216, 182), (186, 134, 94), (170, 150, 122)
 
 
 # ---- Paint -----------------------------------------------------------------------------------------------------------------
@@ -39,10 +41,10 @@ def plaster(wide, high, colour, bare=0.0):
 
 def front(k):
     """One wall, 256 pixels each way: its beams along the top, then a door, windows, both or nothing."""
-    colour = [MUD, PALE, WARM, MUD][k // 4]
+    colour = [MUD, PALE, WARM, DUN][k // 4]
     im = plaster(256, 256, colour, [0.15, 0, 0.45, 0.3][k // 4])
     d = ImageDraw.Draw(im)
-    dark, wood = (56, 44, 36), (122, 90, 60)
+    dark, wood = (44, 34, 28), (110, 80, 52)
     d.rectangle((0, 0, 256, 9), fill=tuple(int(c * 1.07) for c in colour))
     for x in range(14, 256, 34):
         d.ellipse((x, 26, x + 13, 39), fill=wood)
@@ -52,9 +54,9 @@ def front(k):
         d.rectangle((x - 8, 108, x + 66, 118), fill=wood)
         d.rectangle((x, 119, x + 58, 256), fill=dark)
         if k // 4 != 2:
-            d.rectangle((x + 4, 126, x + 54, 256), fill=(134, 74, 54) if k // 4 == 1 else (142, 118, 80))
+            d.rectangle((x + 4, 126, x + 54, 256), fill=(104, 54, 40) if k // 4 == 1 else (96, 74, 50))
             for y in range(140, 256, 22):
-                d.line((x + 4, y, x + 54, y), fill=(98, 66, 50), width=4)
+                d.line((x + 4, y, x + 54, y), fill=(66, 44, 34), width=4)
     for x in {0: (24, 200), 1: (156, 206), 2: (60, 168), 3: ()}[k % 4]:
         d.rectangle((x - 5, 90, x + 33, 97), fill=wood)
         d.rectangle((x, 98, x + 28, 134), fill=dark)
@@ -72,20 +74,22 @@ def walls():
 
 
 def thatch():
-    """Bundles of straw in courses, greyed by the weather, darker under each course."""
+    """Bundles of straw in courses, greyed by the weather, darker under each course. The upper half is new, the lower one old."""
     n = TILE * FINE
     y, x = np.mgrid[:n, :n]
     wave = y + 7 * field(n, n, 40, 60)
     course = wave % 86 / 86
     shade = 0.86 + 0.22 * course + 0.12 * field(n, n, 3, 60) + 0.06 * field(n, n, 60, 50)
     grey = (field(n, n, 90, 80)[..., None] > 0.6) * np.array((-14, -10, 2.))
-    return Image.fromarray(((np.array((226, 192, 128.)) + grey) * shade[..., None]).clip(0, 255).astype('u1')).resize((TILE, TILE), Image.LANCZOS)
+    straw = np.where(y[..., None] < n // 2, (230, 194, 126.), (178, 150, 108.))
+    return Image.fromarray(((straw + grey) * shade[..., None]).clip(0, 255).astype('u1')).resize((TILE, TILE), Image.LANCZOS)
 
 
 def mud():
-    """The left half is a flat roof, trodden and patched; the right one bare brick in courses."""
+    """The left half is flat roofs, trodden and patched, one above the other for each coat; the right one bare brick in courses."""
     n = TILE * FINE
-    roof = np.array(plaster(n // 2, n, (212, 182, 138)), float) * (1 + 0.05 * field(n // 2, n, 26, 26))[..., None]
+    roofs = [np.array(plaster(n // 2, n // 4, colour), float) for colour in ROOFS]
+    roof = np.concatenate(roofs) * (1 + 0.05 * field(n // 2, n, 26, 26))[..., None]
     y, x = np.mgrid[:n, :n // 2]
     joint = (y % 20 < 3) | ((x + y // 20 % 2 * 20) % 40 < 3)
     brick = np.array((178, 140, 100.)) * (np.where(joint, 0.76, 1) * (1 + 0.06 * field(n // 2, n, 40, 20) + 0.05 * field(n // 2, n, 90, 120)))[..., None]
@@ -123,7 +127,8 @@ def room(m, x, y, w, d, high, coat=0, door=DOOR, z=0, foot=0.6, roof='flat', res
     if roof != 'flat':
         return
     u0 = 0.02 + 0.2 * ((w * 7 + d) % 1)
-    uv = piece(m, 'mud', u0, 0.1, u0 + min(0.25, w / 14), 0.1 + min(0.5, d / 14))
+    v0 = 0.25 * coat + 0.01
+    uv = piece(m, 'mud', u0, v0, u0 + min(0.25, w / 14), v0 + min(0.23, d / 14))
     ends = ((0, 0), (1, 0), (1, 1), (0, 1))
     if m.far:
         m.face([(*p, z + high) for p in top], (0, 0, 1), [uv(*e) for e in ends])
@@ -138,6 +143,10 @@ def room(m, x, y, w, d, high, coat=0, door=DOOR, z=0, foot=0.6, roof='flat', res
     m.face([(*p, sink) for p in inner], (0, 0, 1), [uv(*e) for e in ends], light=[112] * 4)
 
 
+# The coats of the houses whose straw has weathered.
+OLD = (2, 3)
+
+
 def thatched(m, x, y, w, d, high, rise, coat=0, door=DOOR, hip=0.0, over=0.28):
     """Four walls under a thatch with its ridge from east to west. `hip` is how far its ends slope in."""
     room(m, x, y, w, d, high, coat, door, roof=None)
@@ -145,7 +154,8 @@ def thatched(m, x, y, w, d, high, rise, coat=0, door=DOOR, hip=0.0, over=0.28):
     ridge = [(x - w / 2 - over + hip, y, high + rise), (x + w / 2 + over - hip, y, high + rise)]
     eave = high - 0.12
     u = min(0.9, (w + 2 * over) / 9)
-    uv = piece(m, 'thatch', 0.04, 0.03, 0.04 + u, 0.03 + min(0.6, math.hypot(d / 2 + over, rise) / 8))
+    old = 0.5 * (coat in OLD)
+    uv = piece(m, 'thatch', 0.04, 0.03 + old, 0.04 + u, 0.03 + old + min(0.45, math.hypot(d / 2 + over, rise) / 8))
     for (i, j), side in (((0, 1), -1), ((3, 2), 1)):
         m.face([(*e[i], eave), (*e[j], eave), ridge[1], ridge[0]], (0, side * rise, d / 2 + over),
                [uv(0, 1), uv(1, 1), uv(1 - hip / (w + 1), 0), uv(hip / (w + 1), 0)])
@@ -159,13 +169,13 @@ def thatched(m, x, y, w, d, high, rise, coat=0, door=DOOR, hip=0.0, over=0.28):
             m.face([(*p, eave - thick), (*q, eave - thick), (*q, eave), (*p, eave)], (*out, 0), [uv(0, 0.99), uv(1, 0.99), uv(1, 0.9), uv(0, 0.9)], light=[80, 80, 104, 104])
 
 
-def hut(m, x, y, r, high, rise, dark=True):
+def hut(m, x, y, r, high, rise, dark=True, old=False):
     """A round hut: a ring of wattle and clay under a cone of straw."""
     sides = 6 if m.far else 10
-    uv = piece(m, 'mud', 0.03, 0.62, 0.22, 0.78)
+    uv = piece(m, 'mud', 0.03, 0.52, 0.22, 0.72)
     at = lambda k, r, z: (x + r * math.cos(k / sides * math.tau + math.pi / 2), y + r * math.sin(k / sides * math.tau + math.pi / 2), z)
     way = lambda k, up: (math.cos(k / sides * math.tau + math.pi / 2), math.sin(k / sides * math.tau + math.pi / 2), up)
-    straw = piece(m, 'thatch', 0.1, 0.04, 0.9, 0.42)
+    straw = piece(m, 'thatch', 0.1, 0.04 + 0.5 * old, 0.9, 0.42 + 0.5 * old)
     out = r + 0.34
     for k in range(sides):
         m.face([at(k, r, -0.6), at(k + 1, r, -0.6), at(k + 1, r, high), at(k, r, high)], [way(k, 0), way(k + 1, 0), way(k + 1, 0), way(k, 0)], [uv(0, 1), uv(1, 1), uv(1, 0), uv(0, 0)])
@@ -269,7 +279,7 @@ def straw(w, d, high, rise, coat, hip=0.0, more=None):
 def huts(*all_):
     def make(m, dice):
         for x, y, r in all_:
-            hut(m, x, y, r, 1.0 + 0.25 * r, 0.75 + 0.75 * r)
+            hut(m, x, y, r, 1.0 + 0.25 * r, 0.75 + 0.75 * r, old=r < 0.9)
     return make
 
 
@@ -321,7 +331,7 @@ def steps(m, base, stages, coat='mud'):
                     f = i / many
                     x, y = (p[0] + (q[0] - p[0]) * f, p[1] + (q[1] - p[1]) * f)
                     m.box(x * 0.985, y * 0.985, 0.55, 0.55, z, high - 0.18, 'earth', 'earth', taper=0.7)
-        uv = piece(m, 'mud', 0.03, 0.05, 0.45, 0.47)
+        uv = piece(m, 'mud', 0.03, 0.01, 0.45, 0.24)
         m.face([(*p, high) for p in top], (0, 0, 1), [uv(*e) for e in ((0, 0), (1, 0), (1, 1), (0, 1))])
         z, w, d = high, w - inset, d - inset
     return z

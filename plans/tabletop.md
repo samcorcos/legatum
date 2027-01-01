@@ -120,6 +120,15 @@ How near a town counts as is `close::nearness`: never more than the zoom in the 
 shows nothing of it. The ground between the houses goes by the same number (`lived_in` in `ground.wgsl`). That look is laid on in every
 frame and never kept in the ground's pages: a page is painted once for a whole range of zooms, so the change would come at one blow.
 
+An Ancient town without Walls is a village (`plan/village.rs`, #4781): a few paths worn into the grass, houses along them, gardens, and one
+path that leads out of the hex until a road comes. Its houses are 1.5 times as large as those of the other ages (`towns::houses`), and
+there are fewer of them (`HOMES`, by the town's people). The largest town of the hex is worked out whole every time, and a smaller one shows
+the first part of it. That is why a town that grows only ever adds to what stands. The temple, the hall and the palace keep up to three
+places, so that they can stand whatever roads there are. Inside Walls houses stand closer, and no grass is left between them.
+No house moves for the ground that people have worn bare (`plan/worn.rs`): it is laid last, as the shortest way through no house from the
+temple to a path of the town, and from the gate when no road comes in by it. Pens, plots and trees then stand on what is still empty inside
+the Walls. `EARLY` tells ground.wgsl to paint such paths as warm, dry earth with a firm edge, which no town of another age has. To look at plans without a graphics chip, draw the places that `village::plan` returns.
+
 A unit can have a finer copy (`close_units.rs`, #4543): a pack `unit-<name>-close` with a mesh, a skin and paint, and no poses, because it
 bends by those of `unit-<name>`. It grows out of the lighter copy with the zoom, and never cuts over (`growing` in `models.wgsl`): each corner
 also has a start on the coarser copy, which `grow.py` works out as the pack is written. **To add one,** write
@@ -182,7 +191,7 @@ A new land improvement, a founded or grown town, a wonder and each stage of its 
 slides, grows or is ever half out of the ground (decision `2026-12/31-3d-buildings-come-in-a-puff-of-dust.md`). The dust hides the
 place after 0.14 seconds and is gone after 1.2. Until it hides the place, what stood there before still shows: a wonder's last
 stage, another kind of work, or the whole old town with its pennants (`Models::set_aside`). A town that grows has dust all over,
-since its old houses make room for the new ones. New Walls on their own have none: the page runs its light along them. The dust
+since in the later ages its old houses make room for the new ones. New Walls on their own have none: the page runs its light along them. The dust
 also takes the contact shade off what it hides, or the edges of a building would show on top of it. What is painted
 on the ground, such as a farm's fields and a town's streets, changes at once, and only what stands on it waits for the dust.
 Fishing boats and other works at sea raise none. An upgraded improvement

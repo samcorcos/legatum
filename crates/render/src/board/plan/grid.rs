@@ -315,5 +315,6 @@ pub fn plan(lots: &[Lot], chosen: &[usize], site: &Site) -> Plan {
         walls,
         parade: wide,
         village: None,
+        worn: Default::default(),
     }
 }

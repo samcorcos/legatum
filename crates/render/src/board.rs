@@ -1160,6 +1160,12 @@ impl Board {
                                 Some(own) => {
                                     works::map(works::TOWN, |at| plan.village_ground(own, at))
                                 }
+                                None if village(city).is_some() && walls.is_some() => {
+                                    let (walls, dark) =
+                                        (plan.walls.as_ref(), towns::ground(age(city)));
+                                    let at = |at| plan.walled_ground(walls.unwrap(), dark, at);
+                                    works::map(works::TOWN, at)
+                                }
                                 None => works::yard(
                                     works::TOWN,
                                     towns::ground(age(city)),
@@ -2267,6 +2273,9 @@ impl Board {
                     .map_or(0, |k| k as u16 + 1)
             };
             let town = |c: &City| (c.tile as usize, bits(c) | yard(c) << 8);
+            // `EARLY` there.
+            let early = |c: &&City| village(c).is_some();
+            let early: BTreeSet<_> = (self.cities.iter().filter(early).map(|c| c.tile)).collect();
             let towns: BTreeMap<usize, u16> = self.cities.iter().map(town).collect();
             let built: BTreeSet<u32> = self.landmarks().into_iter().collect();
             let worked: BTreeSet<u32> = self.improvements.iter().map(|w| w.tile).collect();
@@ -2298,7 +2307,8 @@ impl Board {
                     let bare = 16 * u16::from(sea && wonder == 0 && !worked.contains(&(i as u32)));
                     // `LONE` there.
                     let lone = 32 * u16::from(self.land.lone(i as u32));
-                    let seen = 1 + u16::from(live) + burnt + edge + bare + lone;
+                    let early = 64 * u16::from(early.contains(&(i as u32)));
+                    let seen = 1 + u16::from(live) + burnt + edge + bare + lone + early;
                     let yard = work.map_or(0, |w| works::worn(w.model, w.turn));
                     let roads = u16::from(self.roads[i] & 63);
                     let square = match town {

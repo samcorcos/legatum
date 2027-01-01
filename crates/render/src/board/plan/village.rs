@@ -4,6 +4,7 @@
 //! The largest is worked out whole, whatever the size: every house has a number, and a smaller one shows the first of them. So a
 //! town that grows only ever adds to what stands. A road takes away what stands in its way, and the next numbers
 //! come in its place.
+use super::worn::PATH;
 use super::*;
 use crate::board::towns;
 
@@ -28,8 +29,7 @@ const DRAWS: usize = 24;
 const GOOD: f32 = 24.;
 /// How much a town leaves to the side of its hex where it may not pass.
 const HEDGE: f32 = 1.6;
-/// Half as wide as a path, and what a house leaves free beside it.
-const PATH: f32 = 0.95;
+/// What a house leaves free beside a path.
 const VERGE: f32 = 1.05;
 /// Where the garrison of a small one stands, one alone or two (`Board::before`), and how much room it has. That of a large one
 /// stands in the middle, where low houses make way.
@@ -97,7 +97,7 @@ pub struct Village {
 }
 
 /// A bent way through these places.
-fn way(through: &[[f32; 2]]) -> Vec<[f32; 2]> {
+pub(super) fn way(through: &[[f32; 2]]) -> Vec<[f32; 2]> {
     let at = |k: isize| through[k.clamp(0, through.len() as isize - 1) as usize];
     let mut out = vec![];
     for k in 0..through.len() as isize - 1 {
@@ -282,7 +282,7 @@ impl Builder<'_> {
                     false if stage < 2 => 8.,
                     false => 40.,
                 };
-                cost += if stage < 2 { 0. } else { temple_way(&own) };
+                cost += if stage < 2 { 0. } else { temple_way(&own).0 };
                 if !dear(cost) {
                     best = Some((cost, Spoken { own, across, from }));
                 }
@@ -357,10 +357,13 @@ fn no_road(nth: usize, all: &[Spoken<Place>]) -> Option<u8> {
     })
 }
 
-/// How dear a place is for the temple, which should never make way for a garrison: one on horseback, two on foot,
-/// their siege gear or an aircraft. The ring of a chariot or an elephant is larger than so large a building can leave it inside the
-/// Walls (`Place::under_piece`).
-fn temple_way(p: &Place) -> f32 {
+/// The places of the hall, the temple and the palace.
+type Great = [Vec<Spoken<Place>>; 3];
+
+/// How dear a place is for the temple, and whether it would make way for a garrison there. It should never do so for one on
+/// horseback, two on foot, their siege gear or an aircraft. The ring of a chariot or an elephant is larger than so large a
+/// building can leave it inside the Walls (`Place::under_piece`).
+fn temple_way(p: &Place) -> (f32, bool) {
     use crate::board::{
         AIR_BEHIND, AIR_BESIDE, AIR_WIDE, GEAR_ALONE, GEAR_PAIRED, ON_FOOT, ON_HORSE, PAIR, WIDEST,
     };
@@ -374,8 +377,10 @@ fn temple_way(p: &Place) -> f32 {
         (AIR_BEHIND, AIR_WIDE),
     ];
     let near = takes.iter().any(|&(at, wide)| p.distance(at) < wide);
+    // So near that it would have to make way (`Place::under_piece`).
+    let under = (takes.iter()).any(|&(at, wide)| p.distance(at) < wide.min(ON_FOOT) + 0.02);
     let wide = (WIDEST - p.distance([0.; 2])).max(0.);
-    0.3 * wide + if near { 40. } else { 0. }
+    (0.3 * wide + if near { 40. } else { 0. }, under)
 }
 
 /// The paths of a town from its square, the first of them out of its hex. The last two only show in a large one. Each `draw` lays
@@ -491,7 +496,7 @@ pub fn plan(lots: &[Lot], people: u8, dark: u8, site: &Site) -> Plan {
     let front = |k: usize, a: f32| 0.5 * a.cos().clamp(-0.7, 0.7) + 0.2 * (dice(12, k) - 0.5);
     // The paths leave the great buildings their ground, which they have from the start whatever size they come with: the temple
     // behind the garrison's place, seen from the south, or else beside it, the hall by the square and the palace away from both.
-    let mut best: Option<(f32, usize, [Vec<Spoken<Place>>; 3])> = None;
+    let mut best: Option<(f32, usize, Great)> = None;
     for draw in 0..DRAWS {
         let (side, lanes) = paths(site, middle, draw);
         let old = std::mem::replace(&mut town.lanes, lanes);
@@ -584,7 +589,7 @@ pub fn plan(lots: &[Lot], people: u8, dark: u8, site: &Site) -> Plan {
         .collect();
     let mut used = vec![false; spots.len()];
     // First what the smallest size has room for, with some to spare for the roads, then what each larger one adds.
-    for stage in 0..STAGES.len() {
+    for (stage, &(from, ..)) in STAGES.iter().enumerate() {
         let last = STAGES
             .get(stage + 1)
             .map_or(HOMES.len(), |s| usize::from(s.0) - 1);
@@ -611,7 +616,7 @@ pub fn plan(lots: &[Lot], people: u8, dark: u8, site: &Site) -> Plan {
                 let none = Spoken {
                     own: none,
                     across: 0,
-                    from: STAGES[stage].0,
+                    from,
                 };
                 town.gardens
                     .push(town.garden(garden, stage).unwrap_or(none));
@@ -660,43 +665,74 @@ pub fn plan(lots: &[Lot], people: u8, dark: u8, site: &Site) -> Plan {
             let Some(old) = all[k].first().copied() else {
                 continue;
             };
-            if all[k].iter().all(|h| holds(&walls, &h.own)) {
+            // A place where a temple would make way for a garrison counts only if there is no better.
+            let good = |p: &Place| k != 1 || !temple_way(p).1;
+            let held = all[k].iter().filter(|h| holds(&walls, &h.own)).copied();
+            let (mut new, poor): (Vec<_>, Vec<_>) = held.partition(|h| good(&h.own));
+            if new.len() == all[k].len() {
                 continue;
             }
-            let mut new = vec![];
-            new.extend(all[k].iter().filter(|h| holds(&walls, &h.own)).copied());
             for nth in new.len()..3 {
                 let Some(hit) = no_road(nth, &new) else {
                     break;
                 };
-                let tries = (0..900).filter_map(|t| {
+                let tries = (0..if k == 1 { 1800 } else { 900 }).filter_map(|t| {
                     let n = 1000 * nth + t;
                     let (a, out) = (dice(61, n) * TAU, STAGES[stage].1 * dice(62, n));
                     let mut at = [out * a.cos(), out * a.sin()];
+                    if k == 1 && t >= 900 {
+                        // Behind the garrison there is little room between sides that are shut.
+                        at = [16. * (dice(61, n) - 0.5), -18. - 10. * dice(62, n)];
+                    }
                     let (mut turn, mut large) = (0.4 * (dice(63, n) - 0.5), old.own.large);
-                    if (k, nth) == (1, 2) {
-                        // Between the two roads at the back, as above.
-                        (turn, large) = (0.2 * turn, large * TIGHT);
-                        at = [3. * (dice(61, n) - 0.5), -22.8 - 2.7 * dice(62, n)];
+                    // Between the two roads at the back, as above, or smaller still where sides that are shut draw the Walls in.
+                    let tight = (k, nth) == (1, 2);
+                    let least = tight && t >= 900;
+                    if tight {
+                        let (near, more, size) = if least {
+                            (20., 5.5, 0.85)
+                        } else {
+                            (22.8, 2.7, 1.)
+                        };
+                        (turn, large) = (0.2 * turn, large * TIGHT * size);
+                        at = [3. * (dice(61, n) - 0.5), -near - more * dice(62, n)];
                     }
                     let own = town.place(old.own.lot, at, turn, large);
                     let across = town.across(&own);
                     let others = (0..3).filter(|&o| o != k).flat_map(|o| all[o]);
                     let mut others = others.map(|h| h.own);
-                    let mut lanes = town.lanes.iter().flatten();
+                    let crossed =
+                        |lane: &[[f32; 2]]| lane.iter().any(|&at| own.distance(at) <= VERGE);
+                    let crossed =
+                        |n: usize| town.lanes.iter().skip(n).filter(|l| crossed(l)).count();
+                    // A side path ends at the temple if it has no other good place.
+                    let (ends, blocked) = match k {
+                        1 => (crossed(1), crossed(0) > crossed(1)),
+                        _ => (0, crossed(0) > 0),
+                    };
                     let open = across & hit == 0
                         && holds(&walls, &own)
                         && !others.any(|o| o.meets(&own, 0.5))
-                        && lanes.all(|&at| own.distance(at) > VERGE);
+                        && !blocked;
                     let gone = main.iter().filter(|h| h.own.meets(&own, 0.3)).count() as f32;
                     let front = (PARADE - own.distance([0.; 2])).max(0.);
                     let far = (at[0] - old.own.at[0]).hypot(at[1] - old.own.at[1]);
-                    let way = if k == 1 { temple_way(&own) } else { 0. };
+                    let way = if k == 1 { temple_way(&own).0 } else { 0. };
+                    let way = way + 100. * ends as f32 + if good(&own) { 0. } else { 200. };
+                    let way = way + if least { 50. } else { 0. };
                     let cost = gone + front + 0.3 * far + 2. * across.count_ones() as f32 + way;
                     open.then_some((cost, Spoken { own, across, ..old }))
                 });
                 new.extend(least(tries).map(|b| b.1));
             }
+            if k == 1 {
+                for lane in town.lanes.iter_mut().skip(1) {
+                    let met = |at: &[f32; 2]| new.iter().any(|h| h.own.distance(*at) <= VERGE);
+                    lane.truncate(lane.iter().position(met).unwrap_or(lane.len()));
+                }
+                town.lanes.retain(|l| l.len() > 2);
+            }
+            new.extend(poor);
             main.retain(|h| new.iter().all(|o| !o.own.meets(&h.own, 0.3)));
             *[&mut halls, &mut temples, &mut palaces][k] = new;
         }
@@ -899,13 +935,16 @@ pub fn plan(lots: &[Lot], people: u8, dark: u8, site: &Site) -> Plan {
         }
     }
     places.extend(late);
-    Plan {
+    let mut plan = Plan {
         places,
         lanes: town.lanes,
         parade: walls.is_some() && site.room.wide(),
         village: walls.is_none().then_some(Village { gardens, dark }),
         walls,
-    }
+        worn: Default::default(),
+    };
+    super::worn::wear(&mut plan, lots, site);
+    plan
 }
 
 impl Village {
@@ -937,7 +976,9 @@ impl Plan {
     pub(super) fn in_village(&self, own: &Village, at: [f32; 2]) -> f32 {
         let house = self.houses(at);
         let path = self.off_paths(at, house) - LANE;
-        path.min(house - 1.2).min(own.off_gardens(at))
+        path.min(house - 1.2)
+            .min(own.off_gardens(at))
+            .min(self.off_worn(at))
     }
 
     /// The ground of a village for ground.wgsl, as `works::yard` keeps it: how far the bare earth is, how dark that is, how far the
@@ -948,14 +989,16 @@ impl Plan {
         let dark = f32::from(own.dark);
         // Right beside the houses it is darker than their roofs, so that these can be told from it at any distance.
         let dark = dark + (165. - dark) * (1. - smooth(0.6, 3.4, house));
-        let dark = 58. + (dark - 58.) * smooth(0.8, 2.4, path);
+        let dark = super::worn::walked(dark, path - PATH);
+        let dark = self.shade(dark, at);
         let (far, kind) = own.garden(at).map_or((f32::MAX, 0.), |(far, g)| {
             (far, f32::from(g.turn) * 8. + f32::from(g.crop))
         });
         let bed = ((far + 4.) * 32.).clamp(0., 255.);
         let kind = if bed < 255. { kind } else { 0. };
         // A path keeps a clearer edge than a yard.
-        [(1.7 * (path - PATH)).min(house + 0.5), dark, bed, kind]
+        let far = (1.7 * (path - PATH)).min(house + 0.5);
+        [far.min(1.7 * self.off_worn(at)), dark, bed, kind]
     }
 }
 
@@ -1218,7 +1261,7 @@ mod tests {
                     walls,
                     room: Room {
                         reach: towns::reach(0, people.into(), walls.is_some()),
-                        shut: 0,
+                        shut: c.get(4).map_or(0, |v| *v as u8),
                         dry: &open,
                     },
                 };
