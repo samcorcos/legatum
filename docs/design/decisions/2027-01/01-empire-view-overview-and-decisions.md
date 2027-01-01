@@ -1,6 +1,6 @@
 # The Empire view's side panel, and which view each decision opens in (2027-01-01)
 
-Steps 2 and 4 of #4798. It carries out [zoom out to run the empire](../2026-12/31-zoom-out-to-the-empire-view.md), behind the same switch (`?empirezoom=1`, off by default).
+Steps 2 and 4 of #4798. It carries out [zoom out to run the empire](../2026-12/31-zoom-out-to-the-empire-view.md), on for everyone since 2027-01-01 (#5068).
 
 **Decided by the maintainer:** the layout, from a prototype he tried on 2026-12-31 ("overall this is great!"), and that Return goes to "the next decision I need to make", in whichever view that is.
 

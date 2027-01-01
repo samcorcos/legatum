@@ -11,6 +11,7 @@ import { spawnUnit, refreshVision } from '../../src/test/fixtureEngine';
 import { allianceCoreSave } from '../../src/test/allianceFixture';
 import { eliminatedState, ELIMINATED_TURN } from '../../src/test/eliminatedFixture';
 import { SIZES, loadFixture, selectThing, shot } from './helpers';
+import { openDiplomacy } from '../sections';
 
 test.describe.configure({ mode: 'parallel' });
 
@@ -62,7 +63,7 @@ for (const size of SIZES) test.describe(`train-1031 ${size.name}`, () => {
     } finally { await ctx.close(); }
   });
 
-  test('Mongol Siege before Medieval, the relations tab, and a viewer eliminated mid-game', async ({ page, browser, baseURL }) => {
+  test('Mongol Siege before Medieval, the relations table, and a viewer eliminated mid-game', async ({ page, browser, baseURL }) => {
     test.setTimeout(180_000);
     const m = citiesFixture('Mongols');
     m.players[0].techs.push('Mathematics');
@@ -77,15 +78,12 @@ for (const size of SIZES) test.describe(`train-1031 ${size.name}`, () => {
     try {
       const p = await ctx.newPage();
       await loadFixture(p, allianceCoreSave(), 50);
-      await p.getByTestId('leader-ribbon-toggle').click();
-      const rivals = p.getByRole('region', { name: 'Rivals ledger' });
-      await rivals.getByRole('button', { name: /^Diplomacy( \(\d+\))?$/ }).click();
-      const panel = p.getByRole('dialog', { name: 'Diplomacy', exact: true });
+      const panel = await openDiplomacy(p);
       await park(p);
-      await shot(p, size, '17-diplomacy-inbox-tab');
-      await panel.getByRole('tab', { name: 'Relations' }).click();
+      await shot(p, size, '17-diplomacy-section');
+      await panel.getByText('Wars and Alliances between all empires').click();
       await park(p);
-      await shot(p, size, '18-diplomacy-relations-tab');
+      await shot(p, size, '18-diplomacy-relations');
       await panel.locator('.relations-cell').first().hover();
       await p.waitForTimeout(400);
       await shot(p, size, '19-diplomacy-relations-hover');

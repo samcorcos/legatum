@@ -19,7 +19,7 @@ import { UPGRADE_INCA_CITY, UPGRADE_TERRITORY } from './ui/UnitImprovements';
 
 export interface ArmyUnit extends ArmyUnitRow { withdrawal?: string; place: string | null; level: number; /** A veteran's own name. */ own?: string | null; /** What Return asks about it. */ waits?: PendingDecision; /** Badly hurt with an enemy near. */ danger: boolean; /** Why the engine refused its upgrade. */ refused?: string }
 /** Why some units of a type stay as they are: "15 more" + Munitions + "needed for the other 2". `kind`: the material to buy. */
-export interface UpgradeGap { text: string; kind?: SupplyKind; after?: string; /** An amount of Gold or a material, and how many units it is for. */ lacks?: number; /** No click here changes it: where nothing can upgrade, it is said once the type is open. */ quiet?: boolean }
+export interface UpgradeGap { text: string; kind?: SupplyKind; after?: string; /** An amount of Gold or a material, and how many units it is for. */ lacks?: number; /** Of several that lack Gold, the one it is for. */ who?: string; /** No click here changes it: where nothing can upgrade, it is said once the type is open. */ quiet?: boolean }
 /** What one click upgrades, its whole price, and what keeps the others from it. */
 export interface TypeUpgrade { to: string; gain?: string; /** How many of `offers` wait for orders or a promotion, and whether a badly hurt one near an enemy is among them. */ waiting: number; danger: boolean; offers: ArmyOffer[]; gold: number; needs: Cost[]; /** Units with this upgrade, those it can't pay for too. */ of: number; gaps: UpgradeGap[]; /** No click here can change what it lacks: a technology, a place or another order. */ locked: boolean }
 /** The order that rests a type, as its unit card names it. `Rest`: some fortify, and those at sea sleep. */
@@ -80,7 +80,11 @@ function planUpgrade(view: PlayerView, orders: Order[], errors: OrderError[], un
   function gapOf(key: string, rows: typeof rest): UpgradeGap {
     const left = spend.available(rows[0]!.offer.order), n = rows.length, why = rows[0]!.why, kind = shortKind(why);
     if (kind) { const s = left.stock.find((x) => x.kind === kind); return { kind, lacks: n, after: ` needed${whom(n)}`, text: `${Math.max(1, rows.reduce((sum, r) => sum + amountOf(r.offer.needs, kind), 0) - Math.max(0, s ? freeStock(s) : 0))} more ` }; }
-    if (key === 'Gold') return { text: `${Math.max(1, rows.reduce((sum, r) => sum + (r.offer.cost ?? 0), 0) - left.gold)} more Gold`, lacks: n, after: ` needed${whom(n)}` };
+    if (key === 'Gold') {
+      // The price of them all would hide that one is nearly paid for.
+      const costs = rows.map((r) => r.offer.cost ?? 0), least = Math.min(...costs), who = n === 1 ? undefined : costs.every((c) => c === least) ? 'one' : 'the cheapest';
+      return { text: `${Math.max(1, least - left.gold)} more Gold`, lacks: n, who, after: ` needed${who ? ` for ${some && who === 'one' ? 'one more' : who === 'one' ? 'one of them' : who}` : whom(n)}` };
+    }
     if (why === UPGRADE_TERRITORY) return { text: `${n} ${is(n)} outside your territory` };
     if (why === UPGRADE_INCA_CITY) return { text: `${n} ${is(n)} outside your cities` };
     if (/occupied city/.test(why)) return { text: `${n} ${is(n)} in an occupied city` };

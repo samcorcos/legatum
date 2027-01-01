@@ -1,5 +1,4 @@
 // The questions the command bar answers, each from the player's own view. No JSX, no order: an answer may only point at a control.
-import { empireSwitchOn } from '../../empireUnlock';
 import { showEmpire } from '../../map/empireOpen';
 import { dealsOn } from '../../deals';
 import { canTrade, freeNow, goldLedger, howToGet } from '../../market';
@@ -350,7 +349,7 @@ function iron({ view: v, orders, errors }: AskContext): Answer {
   if (!s?.revealed) return { text: [`You can’t see Iron yet. ${s?.hint ?? ''}`.trim()], show: s?.revealed_by ? tech(s.revealed_by) : undefined, next };
   const income = s.income.total, forge = itemName({ kind: 'Building', building: 'Forge' }, v.players.find((p) => p.id === v.me)?.faction);
   return { text: [`You have ${freeNow(v, orders, errors, 'Iron')} Iron free and get ${income > 0 ? income : 'none'} a turn.${isIndustryMode(v) ? ` A ${forge} costs ${amountOf(buildingIndustryCosts('Forge'), 'Iron')} once, then uses ${amountOf(RECIPES.Steel.uses, 'Iron')} every turn to make Steel.` : ` A unit or building that needs Iron costs ${SMALL_COST}.`}`, s.hint,
-    ...(canTrade(v, 'Iron') ? [`You can also buy it at the world market in ${empireSwitchOn() ? 'Trade' : 'Diplomacy'}${dealsOn(v) ? ', or from another empire in a deal' : ''}.`]
+    ...(canTrade(v, 'Iron') ? [`You can also buy it at the world market in Trade${dealsOn(v) ? ', or from another empire in a deal' : ''}.`]
       : howToGet(v, 'Iron') ? [`You can also ${howToGet(v, 'Iron', 'it')} with another empire.`] : [])], next };
 }
 

@@ -1,6 +1,6 @@
 # A camera move that starts inside the frame loop must start before the frame's step
 
-2027-01-01, the zoom to the Empire map (`?empirezoom=1`), `app/src/map/MapCanvas.tsx`.
+2027-01-01, the zoom to the Empire map, `app/src/map/MapCanvas.tsx`.
 
 One notch of the wheel stood still for one frame about 60 ms in, and the next frame moved about twice as far. Films with a
 made-up clock showed it, but the fault was in the game.

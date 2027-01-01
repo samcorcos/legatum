@@ -19,7 +19,7 @@ import { EmpireView } from './EmpireView';
 import { showEmpire, showGood } from './empireOpen';
 import { inCities, resetPanel, showCities, toggleCities, useEmpirePanel } from './empirePanelShown';
 
-/** Whether the page has the Empire view at all (`?empirezoom=1`). */
+/** Whether the page has the Empire view at all (not with `?empirezoom=0`). */
 const page = vi.hoisted(() => ({ on: false }));
 vi.mock('../empireUnlock', async (original) => ({ ...(await original<object>()), empireSwitchOn: () => page.on }));
 
@@ -100,6 +100,15 @@ it('opens the city’s own panel beside the map, and keeps the list', () => {
   expect(useGame.getState().selection).toEqual({ kind: 'city', id });
   expect(useGame.getState().focus).toBe(before);
   expect(row(id).className).toContain('open');
+});
+
+it('takes a close map to the city chosen beside it, and stays open', () => {
+  useEmpirePanel.setState({ beside: true });
+  draw();
+  const city = mine()[3]!;
+  act(() => row(city.id).click());
+  expect(useGame.getState().focus?.hex).toEqual(city.pos);
+  expect(useEmpirePanel.getState().beside).toBe(true);
 });
 
 it('opens the city from any cell of its row, those with an explanation too, and the name says what it needs', () => {
@@ -268,12 +277,12 @@ it('names the top bar’s button after what it opens', () => {
   expect(b().getAttribute('aria-keyshortcuts')).toBe('C');
 });
 
-it('calls no city yours to someone who watches through an empire’s eyes, and names no key that does nothing', () => {
+it('calls no city yours to someone who watches through an empire’s eyes, with the same key', () => {
   Object.assign(mine()[1]!.detail!, { producing: null, production_queue: [] });
   act(() => useGame.setState({ observer: { ...useGame.getState().observer, active: true, perspective: view.me } }));
   act(() => root.render(<><CitiesButton /><CitiesOverview /></>));
   const b = () => host.querySelector('button')!;
-  expect([b().title, b().getAttribute('aria-keyshortcuts')]).toEqual(['Every city of this empire, plus its army and upgrades', null]);
+  expect([b().title, b().getAttribute('aria-keyshortcuts')]).toEqual(['Every city of this empire, plus its army and upgrades (C)', 'C']);
   act(() => useGame.setState({ citiesOpen: true }));
   expect([...host.querySelectorAll('.co-idle')].map((c) => c.textContent)).toEqual(['!Idle']);
   expect(host.querySelector('.co-kick')!.textContent).toMatch(/^\s*Empire · turn/);
@@ -282,7 +291,7 @@ it('calls no city yours to someone who watches through an empire’s eyes, and n
   expect([...host.querySelectorAll('.co-group b')].map((h) => h.textContent)).toEqual(['Run by hand', 'Bihar']);
   page.on = true;
   act(() => useEmpire.setState({ empire: true }));
-  expect([b().title, b().getAttribute('aria-keyshortcuts')]).toEqual(['This empire’s cities and army', null]);
+  expect([b().title, b().getAttribute('aria-keyshortcuts')]).toEqual(['This empire’s cities and army (C)', 'C']);
 });
 
 it('says who runs each group in plain words to someone who only watches, with nothing to press', () => {

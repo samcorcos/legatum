@@ -26,7 +26,7 @@ import { HOLD_TURNS } from '../victoryHold';
 import { techCardUnlocks, todayText } from './techCardUnlocks';
 import { YIELD_LABEL, type YieldKey } from './yieldKeys';
 import { refusedAmong, refusedBuild, refusedTechs, sameUnitOrder } from './advisorHeld';
-import { effectiveTipLog, missionWonderTip, peaceUnderWay, strategyTip, supportSuggestion, tipKind, type TipLog } from './advisorTips';
+import { effectiveTipLog, introducedNow, missionWonderTip, peaceUnderWay, strategyTip, supportSuggestion, tipKind, type TipLog } from './advisorTips';
 import type { LockLog } from './advisorTips';
 import { celticSack, occupiedCityName } from './forecastWarnings';
 import { heldProgress, siteOption } from './productionChoices';
@@ -87,9 +87,7 @@ export interface AdvisorContext {
   openChip?: string | null;
   /** The 3D map is on screen: in its normal view, or leaned or turned by the player. */
   tableView?: 'normal' | 'moved';
-  /** Diplomacy and Trade open as sections of the side panel, in place of the old windows. */
-  panel?: boolean;
-  /** The sections of that panel while it is open. This Turn, the race, the missions and the small map's buttons are away then. */
+  /** The sections of the side panel while it is open. This Turn, the race, the missions and the small map's buttons are away then. */
   sections?: readonly SectionName[];
   touch: boolean;
   /** A touch screen is present beside a mouse or trackpad, so the city panel's + Queue buttons show too. */
@@ -594,13 +592,16 @@ export function eraEntryFromReport(report: Pick<TurnReport, 'turn' | 'events' | 
 /** The section of the side panel that has what a step points at. */
 const SECTION_OF: Partial<Record<string, SectionName>> = { race: 'Overview', coalition: 'Overview', missions: 'Overview', missionTree: 'Overview', mission: 'Overview', diplomacy: 'Diplomacy', rivalRow: 'Diplomacy', panelTrade: 'Trade', panelNews: 'Trade' };
 
+/** Advice that can't wait: a decision that comes before the units and the cities, a city to support, and a War declared on you. */
+const urgentAdvice = (s: Suggestion): boolean => /^(answer:|peacePayment$|tip:support:|tip:war:declared)/.test(s.id);
+
 /** What to suggest now. Before the Medieval Age the panel has two sections: what needs another one waits until the panel closes, and the next suggestion has its place. */
 export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], skipped: readonly string[], practice: Practice = {}, tips: TipLog = {}, locks: LockLog = {}): Suggestion | null {
-  const waiting: string[] = [];
+  const waiting: string[] = [], quiet = introducedNow(tips, ctx.view.turn);
   for (;;) {
     const s = suggest(ctx, [...seen, ...waiting], [...skipped, ...waiting], practice, tips, locks), target = s?.steps[s.current]?.target;
     const needs = target?.kind === 'control' ? SECTION_OF[target.name] : undefined;
-    if (!s || !needs || !ctx.sections || ctx.sections.includes(needs)) return s;
+    if (!s || (quiet ? urgentAdvice(s) : !needs || !ctx.sections || ctx.sections.includes(needs))) return s;
     if (waiting.includes(s.id)) return null;
     waiting.push(s.id);
   }
@@ -701,6 +702,11 @@ function suggest(ctx: AdvisorContext, seen: readonly string[], skipped: readonly
       steps: [ctx.techOpen
         ? { instruction: `${ctx.touch ? 'Tap' : 'Click'} Close to leave Research.`, key: ctx.touch ? undefined : 'Esc', target: control('closeResearch') }
         : { instruction: `${ctx.touch ? 'Tap' : 'Click'} ${ctx.turnLabel ?? d.label}.`, target: control('turn') }] };
+  }
+  // Everything after this is everyday advice, but for a War declared on you.
+  if (introducedNow(tips, v.turn)) {
+    const war = ctx.techOpen || ctx.placingBuild || ctx.selection ? null : strategyTip(v, tips, ctx.touch, null, orders, null, locks, ctx.events ?? [], plan, ctx.dealPrice, ctx.orders);
+    return war && urgentAdvice(war) && !skipped.includes(war.id) ? war : null;
   }
   const garrison = ownUnits(v).find((u) => u.occupation_lock != null && !peaceUnderWay(v, orders, u.occupation_lock));
   if (garrison && !seen.includes('garrisonLock') && !ctx.techOpen && !ctx.selection) {

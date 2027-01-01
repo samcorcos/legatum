@@ -339,7 +339,7 @@ it('finds what to use by the words for what a player wants to do', async () => {
   useGame.setState({ views: [viewFromFixture(game, 0)] });
   render(<CommandBar close={close} places={{ menu, sidebar: vi.fn() }} />);
   for (const [query, label] of [['mute', 'Turn off sound'], ['declare war', 'Diplomacy'], ['give gold', 'Diplomacy'], ['change production', 'Cities'],
-    ['next unit', 'Next decision'], ['explore', 'Auto-explore'], ['buy tile', 'Buy a tile'], ['buy', 'World market'], ['buy resources', 'Buy resources'], ['stats', 'Rivals'], ['zoom', 'Controls'], ['end turn', 'End turn'], ['orders', 'This Turn']] as const) {
+    ['next unit', 'Next decision'], ['explore', 'Auto-explore'], ['buy tile', 'Buy a tile'], ['buy', 'Buy materials'], ['buy resources', 'Buy materials'], ['world market', 'Trade'], ['quick deals', 'Diplomacy'], ['stats', 'Rivals'], ['zoom', 'Controls'], ['end turn', 'End turn'], ['orders', 'This Turn']] as const) {
     await search(query);
     expect(first().textContent, query).toContain(label);
   }

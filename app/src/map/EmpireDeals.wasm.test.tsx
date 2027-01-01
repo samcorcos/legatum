@@ -32,7 +32,6 @@ import { EmpirePanel } from './EmpirePanel';
 import { resetPanel, useEmpirePanel } from './empirePanelShown';
 import EmpireTrade from './EmpireTrade';
 
-vi.hoisted(() => { window.history.replaceState(null, '', '/?empirezoom=1'); });
 let host: HTMLDivElement, root: Root, client: FixtureClient;
 const state = () => useGame.getState(), view = (): PlayerView => state().views![0]!, orders = (): Order[] => state().orders[0]!;
 function Screen({ Body }: { Body: typeof EmpireTrade }) { return <Body view={useGame((s) => s.views![0]!)} />; }
@@ -92,6 +91,10 @@ it('says while buying that the material is also sold every turn, and leads to th
   act(() => useGame.setState({ orders: [[{ type: 'SetSellAbove', kind: 'Iron', above: 150 }]], marketDraft: { kind: 'Iron', side: 'buy' } }));
   expect(text(at('buying-over-sale'))).toBe('You sell all Iron above 150 every turn. Change the sale');
   submit();
+  // With the order given, the sale itself is below it.
+  expect(at('buying-over-sale')).toBeNull();
+  expect(text(at('market-sell'))).toContain('Paused this turn, because you are buying Iron.');
+  click(button(/^Change$/));
   expect(text(at('buying-over-sale'))).toContain('every turn, but not this turn.');
   click(button(/^Change the sale$/));
   expect(at('buying-over-sale')).toBeNull();
@@ -248,7 +251,7 @@ it('is opened from anywhere, and leaves the old windows closed', () => {
   expect([useEmpirePanel.getState().section, useEmpirePanel.getState().side]).toEqual(['Trade', 'sell']);
   click(at('trade-good-Iron')!);
   expect(text(host.querySelector('.trade-subtab[aria-pressed="true"]'))).toBe('Sell');
-  go('World market');
+  go('Trade');
   expect(useEmpirePanel.getState().side).toBeUndefined();
   expect([useEmpirePanel.getState().section, state().marketDraft, state().diplomacyOpen]).toEqual(['Trade', null, false]);
   go('Diplomacy');
@@ -544,6 +547,73 @@ it('keeps a purchase when the second click of a double click lands on the Cancel
   } finally { vi.runAllTimers(); vi.useRealTimers(); }
 });
 
+it('shows what a turn brings as the Overview does: a dash for nothing', () => {
+  open(EmpireTrade);
+  change((v) => { for (const s of v.stockpiles!) s.income = { total: s.kind === 'Iron' ? 2 : 0, parts: [] }; });
+  expect([...host.querySelectorAll('.ed-goods thead th')].map((h) => h.textContent)).toContain('A turn');
+  const rate = (kind: string) => text(host.querySelectorAll(`[data-good="${kind}"] td`)[1]!);
+  expect([rate('Iron'), rate('Coal')]).toEqual(['+2', '–']);
+});
+
+it('a sale starts at what is free when that is less than ten, and an amount the player gave stays', () => {
+  open(EmpireTrade);
+  change((v) => { v.market!.find((m) => m.kind === 'Iron')!.can_sell = 6; });
+  act(() => useGame.setState({ marketDraft: { kind: 'Iron' } }));
+  const amount = () => host.querySelector<HTMLInputElement>('.market-form .market-field input')!.value, sale = () => at('market-order') as HTMLButtonElement;
+  expect(amount()).toBe('10');
+  click(button(/^Sell$/));
+  expect([amount(), sale().disabled, text(sale())]).toEqual(['6', false, expect.stringMatching(/^Sell 6 Iron for/)]);
+  click(button(/^Buy$/));
+  expect(amount()).toBe('10');
+});
+
+it.each(['with a market', 'without a market'])('an offer of all there is, sent without typing, keeps its amount and its Cancel, %s', (market) => {
+  open(EmpireTrade, { change: (s) => { s.players[0]!.stock = { Iron: 6 }; } });
+  if (market === 'without a market') change((v) => { v.market = []; });
+  const amount = () => host.querySelector<HTMLInputElement>('.market-form .market-field input')!.value, cancel = () => button(/^Cancel the offer to Sparta/);
+  act(() => useGame.setState({ marketDraft: { kind: 'Iron' } }));
+  expect(amount()).toBe('10');
+  click(button(/^Sell$/));
+  expect(amount()).toBe('6');
+  click(button(/^Change the terms with Sparta/));
+  expect(state().diplomacyTakeover).toMatchObject({ resources: [expect.objectContaining({ amount: 6 })] });
+  act(() => useGame.setState({ diplomacyTakeover: null }));
+  click(button(/^Offer Sparta: sell 6 Iron/));
+  expect(orders()).toMatchObject([{ type: 'ProposeTreaty', to: 2, kind: 'Trade' }]);
+  expect([amount(), !!cancel(), !!button(/^Offer Sparta/)]).toEqual(['6', true, false]);
+  click(cancel());
+  expect([orders(), amount(), !!button(/^Offer Sparta: sell 6 Iron/)]).toEqual([[], '6', true]);
+});
+
+it('with a purchase ordered, Change and then Sell starts at what is free, and keeps an amount the player typed', () => {
+  open(EmpireTrade, { change: (s) => { s.players[0]!.stock = { Iron: 6 }; } });
+  act(() => useGame.setState({ marketDraft: { kind: 'Iron' } }));
+  const amount = () => host.querySelector<HTMLInputElement>('.market-form .market-field input')!.value, sale = () => at('market-order') as HTMLButtonElement;
+  click(at('market-order')!);
+  expect(orders()).toEqual([{ type: 'MarketBuy', kind: 'Iron', amount: 10 }]);
+  click(button(/^Change$/));
+  expect(amount()).toBe('10');
+  click(button(/^Sell$/));
+  expect([amount(), sale().disabled]).toEqual(['6', false]);
+  click(button(/^Buy$/));
+  expect(amount()).toBe('10');
+  click(button(/^10 Iron more/));
+  click(button(/^Sell$/));
+  expect(amount()).toBe('20');
+});
+
+it('with an order given, both rules for every turn are there, and setting one opens no form', () => {
+  open(EmpireTrade);
+  act(() => useGame.setState({ orders: [[{ type: 'MarketBuy', kind: 'Iron', amount: 1 }]], marketDraft: { kind: 'Iron' } }));
+  expect([at('market-ordered'), at('market-keep'), at('market-sell')].every(Boolean)).toBe(true);
+  click(at('market-sell')!.querySelector('input[type="checkbox"]')!);
+  expect(orders().map((o) => o.type)).toEqual(['MarketBuy', 'SetSellAbove']);
+  expect([at('market-form'), !!at('market-ordered'), at('buying-over-sale')]).toEqual([null, true, null]);
+  expect(text(at('market-sell'))).toContain('Paused this turn, because you are buying Iron.');
+  click(button(/^Change$/));
+  expect([at('market-sell'), !!at('market-keep')]).toEqual([null, true]);
+});
+
 it('takes every quick click on a stepper, which stays where it was', () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
   try {
@@ -651,7 +721,7 @@ it('clears windows and pinned breakdowns off the panel it opens, and finds treat
   }
   expect(closed).toHaveBeenCalledTimes(3);
   const section = (label: string) => { act(() => { destinations(state(), () => {}, () => {}).find((d) => d.label === label)!.go(); }); return useEmpirePanel.getState().section; };
-  expect(['Quick deals', 'Buy materials', 'Sell materials'].map(section)).toEqual(['Diplomacy', 'Trade', 'Trade']);
+  expect(['Diplomacy', 'Trade', 'Buy materials', 'Sell materials'].map(section)).toEqual(['Diplomacy', 'Trade', 'Trade', 'Trade']);
 });
 
 it('has in God view what is true of every empire, and counts nothing for who only watches', async () => {

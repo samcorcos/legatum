@@ -375,7 +375,7 @@ it('E toggles auto-explore when the map is focused', () => {
   expect(toggleAutoExploreSelected).toHaveBeenCalledTimes(1);
 });
 
-it('M shows the whole map, for a player and for one who is out of the game and watching', () => {
+it('M shows the whole map, for a player, for one who is out of the game and watching, and in a game between AI empires', () => {
   const wholeMap = vi.fn();
   const unregister = registerMapCamera({ viewport: () => ({ x: 0, y: 0, zoom: 1, w: 0, h: 0 }), center: () => {}, wholeMap });
   try {
@@ -385,6 +385,15 @@ it('M shows the whole map, for a player and for one who is out of the game and w
     useGame.setState({ views: [{ ...view, players: view.players.map((p) => p.id === view.me ? { ...p, alive: false } : p) }] });
     press(map, 'm');
     expect(wholeMap).toHaveBeenCalledTimes(3);
+    const { observer } = useGame.getState();
+    useGame.setState({ views: [view], observer: { ...observer, active: true } });
+    press(map, 'm'); press(map, 'M');
+    expect(wholeMap).toHaveBeenCalledTimes(5);
+    const before = getOverlays().yields;
+    press(map, 'y');
+    expect(getOverlays().yields).toBe(!before);
+    press(map, 'Y');
+    expect(getOverlays().yields).toBe(before);
   } finally { unregister(); }
 });
 

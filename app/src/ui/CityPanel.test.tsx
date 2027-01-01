@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { useEmpirePanel } from '../map/empirePanelShown';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi, onTestFinished } from 'vitest';
@@ -1010,7 +1011,7 @@ it('shows all four city yields outside Tiles, keeps their source tips, and opens
   expect(row.querySelectorAll('.tip-trigger')).toHaveLength(4);
   expect(container.querySelector('[data-testid="city-growth"] .pbar-foot-left')!.textContent).toContain('Next tile');
   act(() => container.querySelector<HTMLButtonElement>('.cp-compare')!.click());
-  expect(useGame.getState().citiesOpen).toBe(true);
+  expect(useEmpirePanel.getState()).toMatchObject({ beside: true, section: 'Cities' });
 });
 
 it('offers Compare cities for your own city only, with its key only where the key works', async () => {

@@ -1,6 +1,6 @@
 # The Trade and Diplomacy sections of the Empire view
 
-2027-01-01, [#4798](https://github.com/samcorcos/legatum/issues/4798), step 5. Behind `?empirezoom=1`, off by default. Agreed in the prototype (Sam, 2026-12-31: "overall this is great!"); the details below are Claude's choices where the real game differs from it.
+2027-01-01, [#4798](https://github.com/samcorcos/legatum/issues/4798), step 5. On for everyone since 2027-01-01 (#5068). Agreed in the prototype (Sam, 2026-12-31: "overall this is great!"); the details below are Claude's choices where the real game differs from it.
 
 - **Nothing new decides anything.** Prices, forecasts, refusals and orders come from the World market, Quick deals and Diplomacy windows' own functions. Deals, treaties, Peace and War open the negotiating table. The old windows stay until step 7.
 - **Trade is one list, then a page for each material.** The list shows what is free, what comes in each turn and the market's price, with an arrow when last turn's trades moved it, as the World market window does. What there will be next turn, and the prices to buy and to sell, are on the material's page. Under a material stands what matters now: a shortage, an order, a rule that buys or sells every turn, or an empire that pays more than the market.

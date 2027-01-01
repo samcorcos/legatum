@@ -425,7 +425,7 @@ it('says where else Iron comes from: the market, a deal, or a trade for the Inca
   c.view.stockpiles = [stockRow('Iron', 10)];
   c.view.market = [{ kind: 'Iron', q: 0, buy_price: 480, sell_price: 320, can_sell: 10 }];
   c.view.diplomacy.deals = true;
-  expect(answer('iron', c).text.at(-1)).toBe('You can also buy it at the world market in Diplomacy, or from another empire in a deal.');
+  expect(answer('iron', c).text.at(-1)).toBe('You can also buy it at the world market in Trade, or from another empire in a deal.');
   delete c.view.market;
   expect(answer('iron', c).text.at(-1)).toBe('You can also buy it in a deal with another empire.');
   c.view.players.find((p) => p.id === c.view.me)!.faction = 'Inca';

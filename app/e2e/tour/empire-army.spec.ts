@@ -26,7 +26,7 @@ for (const size of SIZES) test.describe(`the Empire view's Army ${size.name}`, (
 
   test('a stranded Scout opens from Army with only the moves that lead out', async ({ page }) => {
     const { fixture, scout } = hallFixture('rival');
-    await openGame(page, coreFixture(fixture), { turn: 12, url: '/?client=wasm&empirezoom=1', storage: { 'legatum.map-view.v1': '3d' } });
+    await openGame(page, coreFixture(fixture), { turn: 12, url: '/?client=wasm', storage: { 'legatum.map-view.v1': '3d' } });
     await toEmpire(page);
     // The save selects its only idle unit. Open its card from the Army row instead.
     await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select(null));

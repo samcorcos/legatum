@@ -2,7 +2,6 @@
 // `npx playwright test e2e/tour/diplomacy-war`. Shots land in test-results/screen-tour/<size>/diplomacy-war/.
 import { mkdir, writeFile } from 'node:fs/promises';
 import sharp from 'sharp';
-import type { Page } from '@playwright/test';
 import { test, expect, soloContext } from '../fixtures';
 import { endPlanning } from '../turnActions';
 import { openRivals } from '../rivalsDrawer';
@@ -21,14 +20,10 @@ import { alarmsForTurn } from '../../src/celebrate/alarms';
 import { contextFromViews, formatEvents } from '../../src/format';
 import type { Event } from '../../src/types';
 import { SIZES, centred, dismissCelebrations, hexPoint, loadFixture, meetEveryone, openReport, primaries, selectThing, shot, stageHallReport, type GameWindow } from './helpers';
+import { closePanel, openDiplomacy } from '../sections';
 
 // Each test starts from its own save, so tests can run on separate workers.
 test.describe.configure({ mode: 'parallel' });
-
-async function openDiplomacy(page: Page) {
-  await openRivals(page);
-  await page.getByTestId('leader-ribbon-popover').getByRole('button', { name: /^Diplomacy( \(\d+\))?$/ }).click();
-}
 
 for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
   test.use({ viewport: { width: size.width, height: size.height } });
@@ -37,9 +32,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
   test('diplomacy: inbox, alliance offer and declaring war', async ({ page, browser, baseURL }) => {
     test.setTimeout(120_000);
     await loadFixture(page, diplomacyCoreSave(16, { met: true }), 16);
-    await openDiplomacy(page);
-    const inbox = page.getByRole('dialog', { name: 'Diplomacy', exact: true });
-    await expect(inbox).toBeVisible();
+    const inbox = await openDiplomacy(page, 1);
     await expect(inbox.getByRole('button', { name: 'Declare War', exact: true })).toBeVisible();
     await shot(page, size, '16-diplomacy-inbox');
     await inbox.getByRole('button', { name: 'Declare War', exact: true }).click();
@@ -108,7 +101,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     state.diplomacy!.next_war_id = 1;
     state.setup.deals = true;
     await loadFixture(page, coreFixture(state), 16);
-    await openDiplomacy(page);
+    await openDiplomacy(page, 1);
     await page.getByTestId('make-deal').click();
     const terms = page.getByTestId('deal-table');
     // At War there is only Peace to sign: it is in the deal already, on both sides.
@@ -125,12 +118,11 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await shot(page, size, '16b-peace-terms');
   });
 
-  test('treaties: first contact in the inbox, then an accepted Alliance and Peace in the report', async ({ page }) => {
-    // First contact: a freshly met empire's row opens with its leader, quote and relation emblem.
+  test('treaties: first contact, then an accepted Alliance and Peace in the report', async ({ page }) => {
+    // First contact: a freshly met empire's page, with its face and relation emblem.
     await loadFixture(page, diplomacyCoreSave(3, { met: true }), 3);
-    await openDiplomacy(page);
-    await expect(page.getByRole('dialog', { name: 'Diplomacy', exact: true }).locator('.diplo-empire-hero')).toBeVisible();
-    await shot(page, size, '16b-first-contact-inbox');
+    await expect((await openDiplomacy(page, 1)).getByRole('heading', { name: 'Switzerland', exact: true })).toBeVisible();
+    await shot(page, size, '16b-first-contact');
 
     // An accepted Alliance and a Peace, as one turn's report (the real formatting, fed synthetic events).
     await page.goto('about:blank');
@@ -389,9 +381,9 @@ for (const size of SIZES) test.describe(`a settled call ${size.name}`, () => {
     const queue = (proposal: number) => page.evaluate((proposal) => {
       const s = (window as unknown as GameWindow).legatum.getState();
       s.editOrders(() => [{ type: 'RespondToProposal', proposal, accept: true }]);
-      s.set({ diplomacyOpen: true, diplomacyTeam: 3 });
     }, proposal);
     await queue(4);
+    await openDiplomacy(page);
     await expect(page.getByTestId('answer-row').first()).toContainText('You already plan to join');
     await shot(page, size as (typeof SIZES)[number], '17c-later-join-queued');
     await queue(3);
@@ -530,14 +522,12 @@ for (const size of SIZES) test.describe(`peace offers, diplomacy text and gold g
     await shot(page, size, '01-alliance-offer');
   });
 
-  test('an empire row of an ally', async ({ page }) => {
+  test('the page of an ally', async ({ page }) => {
     const state = diplomacyState(20, { met: true });
     const rel = state.diplomacy!.relations.find((r) => (r.a === 0 && r.b === 1) || (r.a === 1 && r.b === 0))!;
     Object.assign(rel, { state: 'Alliance', effective_turn: 12, guarantee_until: 15, version: 1, security: { id: 1, started_turn: 12, protected_until: 22 } });
     await loadFixture(page, coreFixture(state), 20);
-    await openDiplomacy(page);
-    const inbox = page.getByRole('dialog', { name: 'Diplomacy', exact: true });
-    await expect(inbox).toBeVisible();
+    const inbox = await openDiplomacy(page, 1);
     await page.mouse.move(5, size.height / 2);
     const dir = `test-results/diplomacy-text/${size.name}`;
     await mkdir(dir, { recursive: true });
@@ -575,8 +565,7 @@ for (const size of SIZES) test.describe(`peace offers, diplomacy text and gold g
 
   test('your team: amount, forecast, out of range, queued, order line and report lines', async ({ page }) => {
     await loadFixture(page, coreFixture(capitalsFixture().fixture), 2);
-    await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().set({ diplomacyOpen: true }));
-    const panel = page.getByRole('dialog', { name: 'Diplomacy', exact: true });
+    const panel = await openDiplomacy(page);
     const team = panel.getByTestId('team-gifts');
     await expect(team).toBeVisible();
     await page.mouse.move(4, size.height / 2);
@@ -595,7 +584,7 @@ for (const size of SIZES) test.describe(`peace offers, diplomacy text and gold g
     await expect(team.getByTestId('gift-queued')).toContainText('Gift: you give 120 Gold');
     await expect(team.getByTestId('gift-queued').getByRole('button', { name: 'Cancel' })).toBeVisible();
     await shot(page, size, 'g5-team-queued-undo');
-    await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().set({ diplomacyOpen: false }));
+    await closePanel(page);
     await page.locator('summary', { hasText: 'Turn details' }).click();
     const toggle = page.locator('.orders-toggle');
     if (await toggle.getAttribute('aria-expanded') === 'false') await toggle.click();
