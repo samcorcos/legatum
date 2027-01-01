@@ -1213,6 +1213,11 @@ mod tests {
         // The record is gone, and so is what the seat could not know about empires it has not
         // met (`view::unmet`). A brain reads everything else as before.
         legatum_core::hide_unmet(&mut full);
+        for d in full.cities.iter_mut().filter_map(|c| c.detail.as_mut()) {
+            assert!(d.options.iter().any(|o| o.gain.is_some()));
+            d.options.iter_mut().for_each(|o| o.gain = None);
+            d.unavailable.iter_mut().for_each(|u| u.gain = None);
+        }
         assert_eq!(legatum_core::ai_view(&session.state, me), full);
 
         // An AI seat's turn, a deal it prices for a player, and an absent player's stand-in.

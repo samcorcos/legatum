@@ -151,13 +151,13 @@ export function unavailableText(u: UnavailableOption, cityName: string, populati
       : required === population + 1 ? `${cityName} grows to ${required} in ${turnsText(turns)}`
         : `${cityName} has ${population}; next growth in ${turnsText(turns)}`;
     const why = u.item.kind === 'Unit' && u.item.unit === 'Settler' ? ' A Settler takes 1 population with it to found the new city.' : '';
-    return { short: `Needs ${required} population`, growth: growthText, line: `Needs ${required} population · ${growthText}`, full: `${name} needs ${required} population; ${cityName} has ${population}.${why} ${growthText}.` };
+    return { short: `Needs ${required} population`, growth: growthText, line: `Needs ${required} population · ${growthText}`, full: `${name} needs ${required} population; ${cityName} has ${population}.${why} ${growthText.replace(`${cityName} has ${population}; next`, 'Next')}.` };
   }
   const tier = /^Requires (.+)$/.exec(u.reason)?.[1];
   const short = tier ? `Build ${tier} here first` : u.reason;
   const reason = short.replace(/\.$/, '');
   const afterColon = SENTENCE_STARTER.test(reason) ? `${reason.charAt(0).toLowerCase()}${reason.slice(1)}` : reason;
-  return { short, growth: null, line: short, full: `${name} can't be built in ${cityName} now: ${tier ? `build ${vowelSound(tier) ? 'an' : 'a'} ${tier} here first` : afterColon}.` };
+  return { short, growth: null, line: short, full: `${name} can't be built in ${cityName} now: ${tier ? `build ${/^an? /.test(tier) ? '' : vowelSound(tier) ? 'an ' : 'a '}${tier} here first` : afterColon}.` };
 }
 
 /**

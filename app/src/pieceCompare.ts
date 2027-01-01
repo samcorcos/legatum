@@ -132,15 +132,16 @@ const better = (id: DiffId, now: number, was: number): boolean => (id === 'cost'
 /** The standard item a faction's piece is measured against (so a caller can look up its quoted cost); null for an item that is no piece. */
 export const pieceAgainst = (faction: Faction, item: ProductionItem): ProductionItem | null => PIECES[faction]?.[itemKey(item)]?.against ?? null;
 
-/** The two prices a city quotes right now: `now` for the piece, `was` for the item it is measured against. */
-export interface QuotedCosts { now: number; was: number }
+/** What a city says right now: `now` for the piece, `was` for the item it is measured against. */
+export interface Quoted { now: number; was: number }
 
 /**
  * How `item` (a piece of `faction`) differs from the standard item it replaces; null when it replaces nothing.
  * `quoted` carries the two options' actual costs: the Spartan premium and the trained-Settler step change a city's price,
- * so a gap taken from the static tables disagreed with the two prices on screen (8.9.4 review).
+ * so a gap taken from the static tables disagreed with the two prices on screen (8.9.4 review). `cityStrength` does the same for
+ * Walls, whose strength grows with the era.
  */
-export function pieceComparison(faction: Faction, item: ProductionItem, quoted?: QuotedCosts | null): PieceComparison | null {
+export function pieceComparison(faction: Faction, item: ProductionItem, quoted?: Quoted | null, cityStrength: Quoted | null = null): PieceComparison | null {
   const spec = PIECES[faction]?.[itemKey(item)];
   if (!spec) return null;
   const now = numbersOf(item, faction, true);
@@ -160,7 +161,7 @@ export function pieceComparison(faction: Faction, item: ProductionItem, quoted?:
   if ((was.ranged ?? 0) > 0) consider('range', now.range, was.range);
   // The Inca use no Gold, so the Gold a standard item would give them is no loss to compare.
   for (const k of YIELD_KEYS) if (!(faction === 'Inca' && k === 'gold')) consider(k, now.yields[k] ?? 0, was.yields[k] ?? 0);
-  consider('cityStrength', now.cityStrength, was.cityStrength);
+  consider('cityStrength', cityStrength?.now ?? now.cityStrength, cityStrength?.was ?? was.cityStrength);
   const rules = spec.rules ?? [];
   return {
     name: itemName(item, faction),

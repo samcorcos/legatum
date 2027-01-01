@@ -1,5 +1,5 @@
 /** The advisor explains one decision from an AI plan made from this seat's own view. */
-import { gainSentence } from '../buildingGain';
+import { buildingText } from '../buildingGain';
 import { isIndustryMode, MICROCHIPS_PER_FAB, MUNITIONS_PER_WORKS } from '../industry';
 import { missionsOpen, missionWork } from '../missions/model';
 import { create } from 'zustand';
@@ -208,8 +208,10 @@ export function advisorWhy(order: Order, view: PlayerView, city?: CityView, unit
     // No Walls work finishes while the city is under attack (core `walls_work_blocked`).
     // The faction's own Walls name, as on the build button ("Alpine Redoubt", "Castrum"; #2174), worded with no verb to agree.
     const walls = itemName({ kind: 'Building', building: 'Walls' }, factionOf(view));
+    // What it gives this city: the number on its build row (#4755, #4777).
+    const here = city.detail?.options.find((o) => itemKey(o.item) === itemKey(item))?.gain;
     if (isWallsWork(item) && city.detail?.walls_blocked) return `No ${item.kind === 'Building' && item.building === 'WallsOfConstantinople' ? itemName(item, factionOf(view)) : walls} work can finish while ${city.name} is under attack. The build waits.`;
-    if (item.kind === 'Building' && item.building === 'UpgradeWalls') return (city.walls_hp ?? 0) < (city.walls_max_hp ?? 0) ? `This build repairs ${city.name}'s damaged ${walls} right away.` : `Upgrade ${walls} adds +10% health to ${city.name}'s ${walls}.`;
+    if (item.kind === 'Building' && item.building === 'UpgradeWalls') return (city.walls_hp ?? 0) < (city.walls_max_hp ?? 0) ? `This build repairs ${city.name}'s damaged ${walls} right away.` : `Upgrade ${walls} adds ${here?.walls?.added ?? '+10%'} health to ${city.name}'s ${walls}.`;
     if (item.kind === 'Building') {
       const faction = factionOf(view);
       // In Industry (Beta) (#3333), Egypt's Workshop/Forge/Factory grant 0 Production and exist
@@ -223,10 +225,8 @@ export function advisorWhy(order: Order, view: PlayerView, city?: CityView, unit
       if (item.building === 'MunitionsWorks') return `It makes ${MUNITIONS_PER_WORKS} Munitions every turn and uses nothing up.`;
       const yields = buildingStatsFor(faction, item.building).yields;
       const gain = (['food', 'production', 'gold', 'science'] as YieldKey[]).find((key) => (yields[key] ?? 0) > 0);
-      // Where corruption takes a share, what it gives this city: the number on its build row (#4755).
-      const corruption = city.detail?.corruption, here = city.detail?.options.find((o) => itemKey(o.item) === itemKey(item))?.gain;
-      const sentence = corruption && here && gainSentence(item.building, city.name, here, corruption);
-      if (sentence) return sentence;
+      const text = buildingText(item.building, faction, here, { corrupt: !!city.detail?.corruption });
+      if (text) return text.sentence(city.name);
       if (gain) return `${itemName(item, faction)} adds ${yields[gain]} ${YIELD_LABEL[gain]} in ${city.name}.`;
       return cardReason(item, faction);
     }

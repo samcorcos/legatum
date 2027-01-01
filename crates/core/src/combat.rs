@@ -1248,6 +1248,12 @@ pub fn city_defense_covered(
     )
 }
 
+/// What a people's Walls add to their city's strength in `era`.
+pub fn walls_strength(off: FactionRuleSet, faction: Faction, era: u8) -> i32 {
+    let walls = data::building_stats_for_rules(off, faction, BuildingKind::Walls);
+    data::era_scaled(walls.city_strength, era)
+}
+
 /// A city's defence against an attacker a Siege of tier `covered` covers
 /// (`wall_damage_percent`): the strength of the Walls tiers up to `covered` is left out, and
 /// the higher Walls levels still count. `wall_tier` as in `data::wall_tier`.
@@ -1269,10 +1275,7 @@ pub fn city_defense_covered_rules(
     if wall_tier >= 1 && covered < 1 {
         b.add(
             data::building_name_for(faction, BuildingKind::Walls),
-            data::era_scaled(
-                data::building_stats_for_rules(off, faction, BuildingKind::Walls).city_strength,
-                era,
-            ),
+            walls_strength(off, faction, era),
         );
     }
     // Upgrade levels add to the Walls bar (`walls_max_hp`), not to strength.

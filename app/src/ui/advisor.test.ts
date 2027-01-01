@@ -40,13 +40,13 @@ describe("India's Revenue Office", () => {
     const why = (building: BuildingKind, total: Partial<Yields>, back: Partial<Yields> = {}, shares_food = false) => {
       const order: Order = { type: 'SetProduction', city: city.id, item: { kind: 'Building', building } };
       const none = { food: 0, production: 0, gold: 0, science: 0 };
-      const gain = { total: { ...none, ...total }, won_back: { ...none, ...back }, after: city.detail!.yields };
+      const gain = { total: { ...none, ...total }, won_back: { ...none, ...back }, after: city.detail!.yields, shares_food };
       const corruption = { distance: 12, lost: none, at_minimum: false, at_limit: false, shares_food };
       return advisorWhy(order, view, { ...city, detail: { ...city.detail!, corruption, options: [{ item: order.item, gain } as ProductionOption] } });
     };
     const office: Order = { type: 'SetProduction', city: city.id, item: { kind: 'Building', building: 'Market' } };
     expect(advisorWhy(office, view, city)).toBe(`Revenue Office adds 3 Gold in ${city.name}.`);
-    expect(why('Market', { food: 2, production: 1, gold: 5 }, { food: 2, production: 1, gold: 2 })).toBe(`Revenue Office adds 3 Gold and wins back 2 Food, 1 Production and 2 Gold in ${city.name}.`);
+    expect(why('Market', { food: 2, production: 1, gold: 5 }, { food: 2, production: 1, gold: 2 })).toBe(`Revenue Office adds 3 Gold, and wins back 2 Food, 1 Production and 2 Gold in ${city.name}.`);
     // A building that adds nothing never falls back to its listed yields.
     expect(why('Workshop', {})).toBe(`Workshop adds no extra Production in ${city.name}, but you need it for a Forge.`);
     expect(why('Roadworks', {})).toBe(`Roadworks adds no extra Gold in ${city.name}, but it links cities within 8 tiles (12 with Railways).`);
@@ -618,6 +618,8 @@ describe('one decision at a time', () => {
       .toBe('A Settler founds a new city, and more cities grow your empire.');
     const upgrade: Order = { type: 'SetProduction', city: city.id, item: { kind: 'Building', building: 'UpgradeWalls' } };
     expect(advisorWhy(upgrade, view, city)).toBe(`Upgrade Walls adds +10% health to ${city.name}'s Walls.`);
+    const row = { item: upgrade.item, gain: { total: { food: 0, production: 0, gold: 0, science: 0 }, walls: { added: 15, most: 225 } } } as ProductionOption;
+    expect(advisorWhy(upgrade, view, { ...city, detail: { ...city.detail!, options: [row] } })).toBe(`Upgrade Walls adds 15 health to ${city.name}'s Walls.`);
     const walled = { ...city, walls: true, walls_level: 2, walls_upgrades: 2 };
     view.cities = view.cities.map((c) => (c.id === city.id ? walled : c));
     expect(advisorSuggestion(ctx([], null, [upgrade]), ['welcome'], [])?.title).toBe(`Build Upgrade Walls (+30%) in ${city.name}`);

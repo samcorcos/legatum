@@ -151,7 +151,7 @@ for (const size of SIZES) test.describe(`india office ${size.name}`, () => {
     await parkMouse(page);
     await shot(page, size, '17-advisor-starving');
     await starve(false);
-    await expect(card).toContainText('No building it can make now adds Food. Research Currency for a Revenue Office');
+    await expect(card).toContainText('No building it can make now adds Food by itself. Research Currency for a Revenue Office');
     await parkMouse(page);
     await shot(page, size, '18-advisor-nothing-helps');
     const panel = page.locator('.city-panel');
@@ -186,7 +186,8 @@ for (const size of SIZES) test.describe(`india office ${size.name}`, () => {
     await selectThing(page, 'city', near.id);
     const office = page.locator('.city-panel .production-choice[data-item="b:Market"]');
     await office.scrollIntoViewIfNeeded();
-    await expect(office.locator('.prod-effect')).toContainText('+3 Gold. No corruption here to halve');
+    await expect(office.locator('.prod-effect')).toContainText('+3 Gold');
+    await expect(office.locator('.prod-effect')).toContainText('No corruption here to halve');
     await expect(page.getByTestId('city-corruption')).toHaveCount(0);
     await parkMouse(page);
     await shot(page, size, '15-office-no-corruption');

@@ -2,7 +2,7 @@
 //! commercial road graph, local yields and all sales are frozen before growth.
 use crate::data::FOOD_PER_POP;
 use crate::state::GameState;
-use crate::types::{CityId, PlayerId, TechId, Yields};
+use crate::types::{CityId, PlayerId, ProductionItem, TechId, UnitKind, Yields};
 use crate::{economy, roads};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -693,6 +693,123 @@ pub fn forecast_flows(
 ) -> BTreeMap<CityId, Flow> {
     let state = &*crate::deal_start::DealStart::carried(state, viewer);
     forecast_flows_and_legs(state, viewer, exports).0
+}
+
+/// What the roads of new Roadworks would do for one empire, worked out only from the land it has
+/// explored, so that a forecast never gives away what lies beyond it.
+pub(crate) struct RoadForecast {
+    known: GameState,
+    yields: Harvest,
+    visible: crate::bitset::BitSet,
+    owner: PlayerId,
+    /// What sharing adds now, in tenths of a Food a turn.
+    tenths: i32,
+}
+
+/// The city with the roads its Roadworks would lay.
+pub(crate) struct Roaded<'a> {
+    pub state: &'a GameState,
+    /// It shares Food with other cities of its empire.
+    pub shares: bool,
+    /// `BuildingGain::road_food`, for roads and a building that adds `own` Food here.
+    pub food: i32,
+}
+
+impl RoadForecast {
+    pub fn new(state: &GameState, owner: PlayerId) -> Self {
+        let mut known = state.clone();
+        let mut seen = state.player(owner).explored.clone();
+        for city in state.cities_of(owner) {
+            if let Some(i) = state.map.index(city.pos) {
+                seen.set(i);
+            }
+        }
+        for (i, tile) in known.map.tiles.iter_mut().enumerate() {
+            if !seen.get(i) {
+                tile.terrain = crate::types::Terrain::Ocean;
+                tile.road = 0;
+            }
+        }
+        (known.cities).retain(|_, c| state.map.index(c.pos).is_some_and(|i| seen.get(i)));
+        if let Some(d) = &mut known.diplomacy {
+            d.food_deals.clear();
+        }
+        // The harvest is wanted without roads too; it is empty on a map that has none.
+        known.map.roaded = true;
+        // The plain harvest of a building's gain: nothing from a project, a governor's boost or converted Science.
+        // Only an Egyptian city at work differs: its surplus builds, so it has none to share.
+        let wonders = economy::map_wonders(&known);
+        let denials = economy::denial_sources(&known, owner);
+        let harvest = |c: &crate::state::City| {
+            let scout = ProductionItem::Unit {
+                unit: UnitKind::Scout,
+            };
+            let item = economy::egypt_nile_builds(c.producing).then_some(scout);
+            let squatted = economy::denied_near_from(c, &denials);
+            let y = economy::city_totals_squatted_with_wonders(
+                &known,
+                c,
+                item,
+                None,
+                &squatted,
+                Some(&wonders),
+            );
+            (c.id, economy::before_conversion(known.player(owner), y))
+        };
+        let mut this = Self {
+            yields: known.cities_of(owner).map(harvest).collect(),
+            visible: crate::visibility::visible_tiles(state, state.team_of(owner)),
+            known,
+            owner,
+            tenths: 0,
+        };
+        this.tenths = this.pooled(None).1;
+        this
+    }
+
+    /// Whether `city` pools Food, and what sharing adds across the empire in tenths of a Food a turn.
+    /// A network pays out its tenths in turn over ten turns (`Network::prepare`), so this is the average.
+    fn pooled(&self, city: Option<CityId>) -> (bool, i32) {
+        let (state, owner) = (&self.known, self.owner);
+        let sight = roads::CommercialSight::with_visible(state, owner, self.visible.clone());
+        let plan = Plan::with_sight(state, &self.yields, Some(owner), &sight);
+        let tenth = bonus_percent(state, owner) / 10;
+        let mut out = (false, 0);
+        for net in plan.networks.values() {
+            out.0 |= net.cities.len() > 1 && net.cities.iter().any(|c| Some(c.id) == city);
+            out.1 += net.cities.iter().map(|c| c.contribution).sum::<i32>() * tenth;
+        }
+        out
+    }
+
+    /// Runs `read` with the roads that Roadworks in `city` would lay, then takes them up again. `own`:
+    /// the Food the building itself adds there.
+    pub fn with_roadworks<T>(
+        &mut self,
+        city: CityId,
+        own: i32,
+        read: impl FnOnce(Roaded) -> T,
+    ) -> T {
+        let before: Vec<u8> = self.known.map.tiles.iter().map(|t| t.road).collect();
+        roads::extend_from(&mut self.known, city, true);
+        let add = |yields: &mut Harvest, food| {
+            if let Some(y) = yields.get_mut(&city) {
+                y.food += food;
+            }
+        };
+        add(&mut self.yields, own);
+        let (shares, tenths) = self.pooled(Some(city));
+        add(&mut self.yields, -own);
+        let out = read(Roaded {
+            state: &self.known,
+            shares,
+            food: ((tenths - self.tenths) / 10).max(0),
+        });
+        for (tile, road) in self.known.map.tiles.iter_mut().zip(before) {
+            tile.road = road;
+        }
+        out
+    }
 }
 
 /// The same, and which of its road networks its Food deals use.
