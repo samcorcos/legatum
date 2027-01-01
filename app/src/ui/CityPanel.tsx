@@ -282,7 +282,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
     : <>{city.visible && city.is_capital ? 'Capital' : 'City'} of {unmetPlayer(view, city.owner) ? UNKNOWN_EMPIRE : <>{ownerName !== withThe(ownerName) && 'the '}<PlayerBadge id={city.owner} /> {ownerName}</>}</>;
   // The sticky head: name, three numbers and, for a city you can see into, its yields row, so scrolling to the build
   // cards never hides what the city makes (the 1000x600 laptop opened an idle city with the yields scrolled away).
-  const place = cityHistory.get(city.name);
+  const cityArticle = cityHistory.get(city.name);
   const headWith = (yieldsRow?: ReactNode) => (
     <div className="cp-head">
       <div className="cp-kicker">
@@ -290,7 +290,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
         {replacedLine ? <Tip content={replacedLine} placement="right"><span data-testid="city-replacement">{kickerLabel}</span></Tip> : kickerLabel}
         {capKicker('bottom')}
       </div>
-      <div className="cp-name">{place ? <button className="city-history" aria-label={place.title} onClick={() => useGuide.getState().show('history', place.title)}>{city.name}</button> : city.name}</div>
+      <div className="cp-name">{cityArticle ? <button className="city-history" aria-label={cityArticle.title} onClick={() => useGuide.getState().show('history', cityArticle.title)}>{city.name}</button> : city.name}</div>
       {city.visible && (() => {
         const hasWallsBar = (city.walls_max_hp ?? 0) > 0;
         // Only Byzantium's Walls read "Breached", so before contact the row stays out (#2805).

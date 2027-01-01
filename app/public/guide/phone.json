@@ -1452,7 +1452,7 @@
     },
     {
      "k": "p",
-     "t": "**Fighting.** At least seven missions in every tree need a War: you take a rival city or destroy rival units. Without a War you can score nine at most, so no empire wins in peace."
+     "t": "**Fighting.** At least seven missions in every tree require combat. Some ask you to take a city, defeat rival units or win a payment in a peace agreement. Without a War you can score nine at most, so no empire wins in peace."
     },
     {
      "k": "p",
@@ -1635,6 +1635,10 @@
     {
      "k": "p",
      "t": "Every faction is playable, with a rule it bends and a weakness that pays for it."
+    },
+    {
+     "k": "p",
+     "t": "Every team must fight a rival to win. You can build your strategy around trade or banking, but you still have to defend what you earn or fight for what you need. Defending your city counts as soon as either side takes damage. You don’t have to declare War first."
     },
     {
      "k": "p",
@@ -2256,7 +2260,7 @@
    "blocks": [
     {
      "k": "p",
-     "t": "What the things in the game were in real history, and what each one does here. Resources and goods come first, then technologies, buildings, units and peoples, earliest first."
+     "t": "What the things in the game were in real history, and what each one does here. Browse resources, technologies, buildings, units, peoples, cities and world wonders."
     },
     {
      "k": "h",
@@ -3329,6 +3333,94 @@
     {
      "k": "p",
      "t": "**In the game.** Strength: Your land military units cost half as much. Price: Each land military unit costs 1 population. Your land military units fight at −10% combat strength."
+    },
+    {
+     "k": "h",
+     "t": "History of the Keshig"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** The Mongols train the Keshig instead. 17 ranged · range 2: shoots or charges each turn. Needs Horsemanship. 109 Production, 31 strength, 17 ranged · range 2, 5 moves."
+    },
+    {
+     "k": "h",
+     "t": "History of Karakorum"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** The Mongols start with Karakorum as their capital."
+    },
+    {
+     "k": "h",
+     "t": "Marib Dam"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Masonry. Built for a mission. Its city gains +1 Food."
+    },
+    {
+     "k": "h",
+     "t": "Library of Alexandria"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Philosophy. Built for a mission. Its city gains +1 Science. Needs a Library in its city."
+    },
+    {
+     "k": "h",
+     "t": "Grand Canal"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Guilds. Built for a mission. Its city gains +2 Gold."
+    },
+    {
+     "k": "h",
+     "t": "Venetian Arsenal"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Metallurgy. Built for a mission. Its city gains +2 Production."
+    },
+    {
+     "k": "h",
+     "t": "Suez Canal"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Steam Power. Built for a mission. Its city gains +2 Gold. Needs a Bank in 2 cities, this one included."
+    },
+    {
+     "k": "h",
+     "t": "Highland Park Ford Plant"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Assembly Line. Built for a mission. Its city gains +3 Production. Needs a Factory in its city."
+    },
+    {
+     "k": "h",
+     "t": "Bletchley Park"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Electronics. Built for a mission. Its city gains +3 Science."
+    },
+    {
+     "k": "h",
+     "t": "Kennedy Space Center"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Guided Missiles. Built for a mission. Its city gains +3 Science."
+    },
+    {
+     "k": "h",
+     "t": "Fab 18"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Robotics. Built for a mission. Its city gains +4 Production."
     }
    ]
   },
