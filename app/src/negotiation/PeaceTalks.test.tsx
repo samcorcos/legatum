@@ -247,7 +247,12 @@ it('the War plate names defenders and calls, and keeps Peace on Return', () => {
   expect(confirm).not.toHaveBeenCalled();
   action.blocked_reason = 'Peace guaranteed through turn 10';
   act(() => root.render(<WarPlate view={{ ...view }} team={1} onConfirm={confirm} onClose={close} />));
-  expect(host.textContent).toContain('Peace guaranteed through turn 10');
+  // The reason stands once, in the middle, in place of "What happens".
+  const middle = host.querySelector('.nt-deal')!.firstElementChild!.textContent;
+  expect(middle).toContain('Not yet');
+  expect(middle).toContain('Peace guaranteed through turn 10');
+  expect(host.textContent!.match(/Peace guaranteed through turn 10/g)).toHaveLength(1);
+  expect(host.textContent).not.toContain('What happens');
   expect([...host.querySelectorAll('button')].some((b) => b.textContent === 'Declare War')).toBe(false);
 });
 

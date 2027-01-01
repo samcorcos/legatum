@@ -8,6 +8,7 @@ import { openSaveFile } from '../autosave';
 import { clearOverlays } from '../../e2e-hosted/clearOverlays';
 import type { PlayerView } from '../../src/types';
 import { hasLinuxHardwareGpu, LINUX_HARDWARE_GPU_ARGS, mergeChromiumArgs } from '../chromiumGpu';
+import { beginMedievalAge } from './empireMap';
 import { shot, SIZES, type GameWindow } from './helpers';
 
 const engine = process.env.LEGATUM_E2E_BROWSER ?? 'chromium';
@@ -30,6 +31,7 @@ async function open(page: Page, save: string, turn: number, opts: OpenOptions = 
 }
 
 async function empire(page: Page) {
+  await beginMedievalAge(page);
   await page.getByRole('button', { name: 'Empire', exact: true }).click();
   await expect.poll(() => share(page), { timeout: 20_000 }).toBe(1);
 }

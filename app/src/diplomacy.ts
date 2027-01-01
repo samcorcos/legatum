@@ -24,8 +24,8 @@ export function incomingOffers(view: PlayerView) {
   return view.diplomacy?.proposals.filter((p) => p.needs ? p.needs.includes(view.team) : p.to === view.team) ?? [];
 }
 
-export function diplomaticCost(view: PlayerView, order: Order): number | null {
-  return view.diplomacy?.actions.find((a) => Object.entries(order).filter(([key])=>key!=='explanation').every(([key, value]) =>
+export function diplomaticCost(view: Pick<PlayerView, 'diplomacy'>, order: Order): number | null {
+  return view.diplomacy?.actions?.find((a) => Object.entries(order).filter(([key])=>key!=='explanation').every(([key, value]) =>
     (a.order as unknown as Record<string, unknown>)[key] === value))?.cost ?? null;
 }
 

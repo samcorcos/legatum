@@ -29,7 +29,8 @@ export function turnsUntil(s: Pick<StockpileView, 'coming'>, amount: number): nu
 
 /** The core's refusal (`stockpile::shortage_text`), for a shortage that only this turn's orders cause. */
 export function shortageText(s: StockpileView, amount: number): string {
-  const have = `Needs ${amount} ${s.kind}: you have ${s.set_aside || peaceReserve(s) ? `${Math.max(0, freeStock(s))} free` : s.held}. `;
+  const free = Math.max(0, freeStock(s));
+  const have = `Needs ${amount} ${s.kind}: you have ${s.promised ? `${free} left after your queued orders` : s.set_aside || peaceReserve(s) ? `${free} free` : s.held}. `;
   const income = s.coming[0] ?? 0;
   // A purchase comes once: only what the next turn brings again is "a turn".
   const steady = income > 0 && s.coming[1] === 2 * income;
@@ -78,4 +79,17 @@ export const streamOf = (c: Concession | null, resource: SupplyKind): number => 
 export function pendingOutgoingResources(view: Pick<PlayerView, 'me' | 'diplomacy'>, resource: SupplyKind): number {
   return (view.diplomacy?.proposals ?? []).reduce((n, p) => p.proposer !== view.me ? n
     : n + Math.max(0, p.resources?.find((t) => t.resource === resource)?.amount ?? 0) + lumpOf(peacePaidBy(view, p), resource), 0);
+}
+
+/**
+ * A refusal the view gave at the start of the turn, as `stock` leaves it now. One that isn't about a material stands. One that is
+ * stands word for word until an order changes what is free or comes in, then tells the new amounts; null once `costs` are covered.
+ */
+export function shortageNow(said: string, view: Pick<PlayerView, 'stockpiles'>, stock: readonly StockpileView[], costs: readonly Cost[]): string | null {
+  const kind = shortKind(said), row = (rows: readonly StockpileView[]) => rows.find((s) => s.kind === kind);
+  const before = row(view.stockpiles ?? []), now = row(stock);
+  if (!before || !now || (freeStock(before) === freeStock(now) && now.coming.every((n, i) => n === before.coming[i]))) return said;
+  const live = materialShortage(stock, costs);
+  // "Siege: needs 10 Iron…" keeps what stands before it.
+  return live && said.replace(/\bneeds \d+ .*$/is, (m) => m[0] + live.slice(1));
 }

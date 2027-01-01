@@ -23,6 +23,7 @@ import type { Concession, SettlementFill, SettlementFillRequest, SettlementScore
 import type {
   AttackMode,
   AlongsideAttack,
+  AssaultMovement,
   BattleForecast,
   CityAssaultForecast,
   CombinedAttackInput,
@@ -52,7 +53,7 @@ interface WasmGame {
   observer_view_for?(player: number): string;
   validate(p: number, ordersJson: string): string;
   forecast(p: number, unit: number, q: number, r: number, mode: AttackMode, pendingPromotionsJson?: string, pendingWarsJson?: string): string | null | undefined;
-  assault(p: number, unit: number, q: number, r: number, mode: AttackMode, alongsideJson: string, pendingPromotionsJson?: string, pendingWarsJson?: string): string | null | undefined;
+  assault(p: number, unit: number, q: number, r: number, mode: AttackMode, alongsideJson: string, pendingPromotionsJson?: string, pendingWarsJson?: string, movementJson?: string): string | null | undefined;
   combined_forecast?(p: number, q: number, r: number, attacksJson: string, departingJson?: string, pendingPromotionsJson?: string, pendingWarsJson?: string): string | null | undefined;
   player_game_report?(player: number, neutral: boolean): string;
   player_settlement_sites?(player: number, unit: number, reserved: string): string;
@@ -622,13 +623,9 @@ export class WasmClient implements GameClient, TrainingEngine {
     return JSON.parse(s);
   }
 
-  assault(player: number, unit: number, target: Hex, mode: AttackMode, alongside: AlongsideAttack[], pendingPromotions?: PendingPromotion[], pendingWars?: number[]): CityAssaultForecast | null {
+  assault(player: number, unit: number, target: Hex, mode: AttackMode, alongside: AlongsideAttack[], pendingPromotions?: PendingPromotion[], pendingWars?: number[], movement?: AssaultMovement): CityAssaultForecast | null {
     const [promos, wars] = projections(pendingPromotions, pendingWars);
-    const s = wars !== undefined
-      ? this.g.assault(player, unit, target.q, target.r, mode, JSON.stringify(alongside), promos, wars)
-      : promos !== undefined
-        ? this.g.assault(player, unit, target.q, target.r, mode, JSON.stringify(alongside), promos)
-        : this.g.assault(player, unit, target.q, target.r, mode, JSON.stringify(alongside));
+    const s = this.g.assault(player, unit, target.q, target.r, mode, JSON.stringify(alongside), promos, wars, JSON.stringify(movement));
     if (!s || s === 'null') return null;
     return JSON.parse(s);
   }

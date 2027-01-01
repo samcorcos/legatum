@@ -477,7 +477,7 @@ fn hostile_player_view_json_rejected_cleanly_by_all_stateless_entrypoints() {
         assert!(game.forecast_json(0, 1, q, r, "Melee").is_ok());
         assert!(game.forecast_json(0, 1, q, r, "Ranged").is_ok());
         assert!(
-            game.assault_json_with_promotions(0, 1, q, r, "Melee", "[]", None, None)
+            game.assault_json_with_promotions(0, 1, q, r, "Melee", "[]", None, None, None)
                 .is_ok()
         );
         assert!(

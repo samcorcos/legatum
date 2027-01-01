@@ -120,7 +120,7 @@ it('asks someone who only watches for nothing', () => {
   expect([ids().length, host.querySelectorAll('.needs').length]).toEqual([25, 0]);
   const tabs = () => { act(() => root.render(<EmpirePanel view={view} />)); return [...host.querySelectorAll('.ep-nav button')].map((b) => b.textContent); };
   act(() => useEmpirePanel.setState({ section: 'Cities' }));
-  expect([tabs(), host.querySelectorAll('.last-turn').length]).toEqual([['Overview', 'Cities'], 0]);
+  expect([tabs(), host.querySelectorAll('.last-turn').length]).toEqual([['Overview', 'Cities', 'Army'], 0]);
   // Nor does a material: no shortage is marked, whatever a city waits for.
   const first = mine()[0]!.detail!, item = first.options.find((o) => JSON.stringify(o.item) === JSON.stringify(spearman))!;
   Object.assign(first, { producing: null, production_queue: [item.item] });
@@ -141,7 +141,7 @@ it('asks someone who only watches for nothing', () => {
   // Nor does a finished game, or a player who is out.
   act(() => useGame.setState({ observer }));
   view = { ...view, finished: true } as PlayerView;
-  expect(tabs()).toEqual(['Overview', 'Cities']);
+  expect(tabs()).toEqual(['Overview', 'Cities', 'Army']);
   view = { ...view, cities: [] };
   tabs();
   expect(host.querySelector('.ec-none')!.textContent).toBe('No cities.');

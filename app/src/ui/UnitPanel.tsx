@@ -67,7 +67,7 @@ export function UnitPanel({ unit, view }: { unit: UnitView; view: PlayerView }) 
   // The disabled Found City button gives its own reason, so the Colonia line above it doesn't repeat it.
   const foundOffered = canFound && mine && !over && !doomed;
   const improvements = <UnitImprovements unit={unit} view={view} check={upgrade} primary={advised ? null : primaryImprovement}
-    pending={pending?.type} gold={gold} siegeGold={siegeGold} stock={upgradeBalance.stock} siegeStock={siegeBalance.stock} siegeBlocker={siegeBlocked} noSiege={doomed} />;
+    pending={pending?.type} gold={gold} siegeGold={siegeGold} keptGold={upgradeBalance.kept} siegeKeptGold={siegeBalance.kept} stock={upgradeBalance.stock} siegeStock={siegeBalance.stock} siegeBlocker={siegeBlocked} noSiege={doomed} />;
 
   // A Scout leads with it; any other land military unit has it beside Move, never as the primary.
   // A garrison held by the occupation lock is offered no movement orders, and exploring is one (its card leads with the lock).

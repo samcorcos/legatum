@@ -1,5 +1,7 @@
 # The 3D map's sea and shore (2026-12-27)
 
+**Updated 2027-01-01.** [Coastal cliffs and ice](../2027-01/01-3d-coastal-cliffs-and-ice.md) replace the shore boulders and keep moving foam on sand.
+
 **Decision (lead's reading of #3479).** On the 3D map the land runs down to the sea over a beach, and the water grows deeper
 away from the shore.
 

@@ -331,7 +331,7 @@ describe('Combined combat forecast UI (#953)', () => {
         view={view}
         unit={r2}
         target={enemy.pos}
-        partners={[{ unit: r1.id, forecast: partnerForecast }]}
+        partners={1}
         combined={combined}
       />,
     );
@@ -348,7 +348,7 @@ describe('Combined combat forecast UI (#953)', () => {
         view={view}
         unit={r1}
         target={enemy.pos}
-        partners={[{ unit: r2.id, forecast: meleeForecast }]}
+        partners={1}
         combined={combined}
       />,
     );
