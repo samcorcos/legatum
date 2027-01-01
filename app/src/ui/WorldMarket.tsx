@@ -181,7 +181,7 @@ function Trade({ view, row, orders, errors, readOnly, side: side0, amount: amoun
   </form>;
 }
 
-const Arrives = ({ side }: { side: Side }) => <p className="market-arrives">{side === 'buy' ? 'Arrives next turn.' : 'The Gold arrives next turn.'}</p>;
+const Arrives = ({ side }: { side: Side }) => <p className="market-arrives">{side === 'buy' ? 'Arrives next turn, even if no empire sells any.' : 'The Gold arrives next turn.'}</p>;
 
 /** The rules that trade the material every turn, apart from the order above. */
 function Standing({ view, row, orders, errors, readOnly }: { view: PlayerView; row: MarketView; orders: Order[]; errors: OrderError[]; readOnly: boolean }) {
