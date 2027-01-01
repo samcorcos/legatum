@@ -60,7 +60,8 @@
 .ed-row > span:not(.empire-mark) { flex: 1; min-width: 0; }
 .ed-who { display: flex; align-items: center; gap: 8px; }
 .ed-who b { font: 700 15px/1.2 var(--display); }
-.ed-who .empire-relation { font-size: 11px; }
+:is(.ed-who, .ed-best, .ed-list) .empire-relation { font-size: 11px; }
+:is(.ed-best, .ed-list) .empire-relation { margin-left: 3px; vertical-align: middle; }
 .ed-vp { margin-left: auto; font-weight: 600; white-space: nowrap; }
 .ed-acts { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; flex: none; }
 .ed-acts .btn { min-height: 28px; padding: 3px 14px; }

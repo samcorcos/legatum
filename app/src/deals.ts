@@ -8,6 +8,7 @@ import { MATERIALS, withThe } from './resources';
 import { SMALL_COST, freeStock, lumpOf, peacePaidBy, pendingOutgoingResources } from './stockpile';
 import { goldAfterPurchases, goldOnHand, pendingSpend } from './ui/productionPurchases';
 import { upperFirst, verbFor } from './plural';
+import { thousands } from './score';
 import type { ForYou } from './diplomacyTerms';
 import type { ActiveGptDeal, DiplomaticAction, Order, PeaceProposal, PlayerId, PlayerView, ResourceTerm, TeamId, TreatyKind, StockpileView, SupplyKind } from './types';
 
@@ -67,6 +68,8 @@ export function activeFoodLines(view: PlayerView, team: TeamId): string[] {
 export const MAX_DEAL_RESOURCE = 999;
 /** Core `data::GPT_DEAL_TURNS`: active GPT deals last 30 turns. */
 export const GPT_DEAL_TURNS = 30;
+/** What Gold each turn comes to by the end of its deal, to compare with Gold at once. Either sign. */
+export const gptTotal = (gpt: number): string => `${thousands(Math.abs(gpt) * GPT_DEAL_TURNS)} Gold over ${GPT_DEAL_TURNS} turns`;
 /** When a gift arrives, in one wording for the panel and the Guide (plain-language review of PR 184). */
 export const GIFT_ARRIVES = 'It arrives next turn, after this turn’s purchases and fighting.';
 

@@ -2,7 +2,7 @@
 // Sell and Buy tabs for Food and strategic resources, sorted best-offer-first with
 // Lump Gold or Gold-a-turn payment toggle, 1-click Propose, and Customize in the Deal Table.
 import { useEffect, useMemo, useState } from 'react';
-import { firstResourceAmount, foodCapacity, freeGold, freeGpt, FOOD_DEAL_TURNS, MAX_DEAL_FOOD, MAX_DEAL_RESOURCE, GPT_DEAL_TURNS, ROAD_REQUIRED, withDealTerms } from '../deals';
+import { firstResourceAmount, foodCapacity, freeGold, freeGpt, FOOD_DEAL_TURNS, MAX_DEAL_FOOD, MAX_DEAL_RESOURCE, GPT_DEAL_TURNS, gptTotal, ROAD_REQUIRED, withDealTerms } from '../deals';
 import { marketPrice } from '../market';
 import { queueDiplomacy, sameDiplomaticAction, treatyLabel } from '../diplomacy';
 import { empireMembers, empireTitle } from '../empires';
@@ -79,9 +79,9 @@ function resourcePriceSummary(row: ResourceTradeRow, refused = false): { tone: '
   }
   if (row.status === 'willing') {
     if (row.paymentMode === 'gpt' && row.gpt !== null) {
-      if (row.gpt < 0) return { tone: 'gain', headline: `+${-row.gpt} Gold/turn`, detail: `${thousands(-row.gpt * GPT_DEAL_TURNS)} Gold over ${GPT_DEAL_TURNS} turns` };
+      if (row.gpt < 0) return { tone: 'gain', headline: `+${-row.gpt} Gold/turn`, detail: gptTotal(row.gpt) };
       if (row.gpt === 0) return { tone: 'free', headline: 'Free', detail: 'No Gold either way' };
-      return { tone: 'cost', headline: `−${row.gpt} Gold/turn`, detail: `${thousands(row.gpt * GPT_DEAL_TURNS)} Gold over ${GPT_DEAL_TURNS} turns` };
+      return { tone: 'cost', headline: `−${row.gpt} Gold/turn`, detail: gptTotal(row.gpt) };
     }
     if (row.gold !== null) {
       if (row.gold < 0) return { tone: 'gain', headline: `+${thousands(-row.gold)} Gold`, detail: 'They pay you on acceptance' };
