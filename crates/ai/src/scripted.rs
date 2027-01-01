@@ -1635,6 +1635,9 @@ impl ScriptedBrain {
             &orders,
         );
         self.finish_staged(view, &affordable, &mut orders, trace);
+        let before = trace.before(&orders);
+        crate::plan_exits(view, &mut orders);
+        trace.stage("closed-borders", "leave closed territory", before, &orders);
         orders
     }
 

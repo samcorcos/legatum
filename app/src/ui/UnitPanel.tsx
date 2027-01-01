@@ -57,7 +57,7 @@ import { useAdvisorCardOpen } from './advisorModel';
 export function UnitPanel({ unit, view }: { unit: UnitView; view: PlayerView }) {
   const { scroll, overflow } = useScrollHint();
   useLayoutEffect(() => { if (scroll.current) scroll.current.scrollTop = 0; }, [unit.id, scroll]);
-  const { quiet: disconnected, mode, observerActive, mine, over, strengthKey, barbarianStrengthKey, onlyBarbarianStrength, onWater, ground, canFortify, closed, owner, unmet, shoots, range, cityHere, roadOwner, onRoad, moves, moveBonus, teammate, exploring, pending, pendingPromote, veteranName, canRename, standing, stats, bow, madeBy, fromLabel, col, veteran, retiring, locked, cityFire, doomed, lastShot, upgradeSavesIt, status, broken, why, upgradeBalance, siegeBalance, gold, siegeGold, upgrade, fireLine, siegeBlocked, movePrimary, canFound, readyToFound, foundBlocked, coloniaHere, foundLabel, healBlocked, healOffered, healForecastText, healReasonId, lead, primaryImprovement } = useUnitCard(unit, view);
+  const { quiet: disconnected, mode, observerActive, mine, over, strengthKey, barbarianStrengthKey, onlyBarbarianStrength, onWater, ground, canFortify, closed, owner, unmet, shoots, range, cityHere, unitTile, moves, moveBonus, teammate, exploring, pending, pendingPromote, veteranName, canRename, standing, stats, bow, madeBy, fromLabel, col, veteran, retiring, locked, cityFire, doomed, lastShot, upgradeSavesIt, status, broken, why, upgradeBalance, siegeBalance, gold, siegeGold, upgrade, fireLine, siegeBlocked, movePrimary, canFound, readyToFound, foundBlocked, coloniaHere, foundLabel, healBlocked, healOffered, healForecastText, healReasonId, lead, primaryImprovement } = useUnitCard(unit, view);
   // One main button on the screen: while the advisor's card is open its step leads, so the main order here keeps its place
   // but not its fill (#4164).
   const advised = useAdvisorCardOpen();
@@ -77,7 +77,7 @@ export function UnitPanel({ unit, view }: { unit: UnitView; view: PlayerView }) 
       tip="Explore on its own. The unit steps back from known armies, rests when hurt and asks for orders when nothing is left to explore." />
   );
   const moveAction = movePrimary && !locked && (
-    <Action label={mode === 'move' ? 'Cancel targeting' : unit.military && attacksInMelee(unit.kind) ? 'Move or attack' : 'Move'}
+    <Action label={mode === 'move' ? 'Cancel targeting' : !closed && unit.military && attacksInMelee(unit.kind) ? 'Move or attack' : 'Move'}
       primary={lead === 'move' && !advised} onClick={toggleMoveSelected} active={mode === 'move'} hotkey={mode === 'move' ? 'Esc' : undefined}
       tip="Choose a tile on the map. Your route and combat forecast appear before you click. Esc cancels targeting. You can also right-click a destination, or drag from the unit to plot a path." />
   );
@@ -127,7 +127,9 @@ export function UnitPanel({ unit, view }: { unit: UnitView; view: PlayerView }) 
         {locked && <p className="up-status-why up-lock-note" data-testid="occupation-lock-note">{occupationNote(view, unit)}</p>}
         {broken && <p className="up-status-why" data-testid="unit-order-error">{why}</p>}
         {cityFire && <p className="up-status-why up-city-fire" role={doomed ? 'alert' : undefined} data-testid="unit-city-fire"><Icon name="ui-alert" size={12} className="ui-mark" /> {fireLine}</p>}
-        {onRoad && <p className="up-status-why road" data-testid="open-road-note"><Icon name="building-yamrelaystation" size={14} /> The open road: {possessiveName(ownerName(view, roadOwner!))} Yam Relay Station lets every empire cross their land at Peace. If the Station changes hands this land closes behind you.</p>}
+        {closed && unitTile?.owner != null && <p className="up-status-why up-lock" data-testid="leave-land">
+          {unit.exit_path?.length === 0 ? 'Border closed. No way out this turn.' : `At Peace, leave ${possessiveName(ownerName(view, unitTile.owner))} land.`}
+        </p>}
         {unit.military && unit.fortify > 0 && <Tip className="up-resting" content="Resting military units gain +3 defence per full turn without moving or fighting, up to +6. Movement or combat clears it.">Resting defence +{unit.fortify}</Tip>}
       </div>
       <div className="unit-panel-body" ref={scroll} tabIndex={overflow ? 0 : undefined} role="region" aria-label="Unit details and actions">
@@ -173,7 +175,8 @@ export function UnitPanel({ unit, view }: { unit: UnitView; view: PlayerView }) 
           {primaryImprovement && improvements}
           {unit.promotion_choices && <VeteranPromotionPicker unit={unit} pending={pendingPromote} />}
           {/* A doomed unit (city fire destroys it before anyone moves) is offered no orders: none could save it. */}
-          {!doomed && <>
+          {closed && moveAction}
+          {!closed && !doomed && <>
           {unit.kind === 'Scout' && exploreAction}
           {foundOffered && (
             <Action label={foundLabel} hotkey="B" primary={lead === 'found' && !quiet} active={pending?.type === 'FoundCity'} onClick={foundCitySelected}
@@ -214,7 +217,7 @@ export function UnitPanel({ unit, view }: { unit: UnitView; view: PlayerView }) 
           <div className="unit-orders">
             <div className={`act-pair${healOffered ? ' has-heal' : ''}`}>
               {!locked && <Action label={canFortify ? 'Fortify' : 'Sleep'} icon={canFortify ? 'fortify' : 'mark-sleep'} hotkey="F" active={standing === 'Sleep'} onClick={sleepSelected}
-                tip={`Stay here${canFortify ? ', healing and fortifying' : ', healing and resting'}, until you give another order or an enemy military unit newly comes into sight within this unit's movement range. Enemies already that close when you choose this order do not wake it again.${onWater ? ' No fortification bonus while embarked.' : ''}${closed ? ' No fortification or healing in closed foreign territory.' : ''}${unit.ranged > 0 ? ' A unit that is waiting does not fire.' : ''}`} />}
+                tip={`Stay here${canFortify ? ', healing and fortifying' : ', healing and resting'}, until you give another order or an enemy military unit newly comes into sight within this unit's movement range. Enemies already that close when you choose this order do not wake it again.${onWater ? ' No fortification bonus while embarked.' : ''}${unit.ranged > 0 ? ' A unit that is waiting does not fire.' : ''}`} />}
               {healOffered && <Action label="Heal" icon="mark-heal" hotkey="H" active={standing === 'Heal'} onClick={healSelected} disabled={!!healBlocked && standing !== 'Heal'} describedBy={healBlocked ? healReasonId : undefined}
                 tip={<>
                   <p>Rests until at full health, then asks for orders again. {healForecastText ?? 'It heals nothing where it stands.'}</p>
@@ -228,7 +231,7 @@ export function UnitPanel({ unit, view }: { unit: UnitView; view: PlayerView }) 
           {/* ...except its last shot, which lands together with the city's fire: it leads unless an upgrade saves the unit. */}
           {lastShot && rangedAction(!primaryImprovement && !quiet)}
           {/* Siege can't save a doomed unit, and Upgrade only when the upgraded unit survives the shot (#1632 item 20). */}
-          {!primaryImprovement && (!doomed || upgradeSavesIt) && improvements}
+          {!closed && !primaryImprovement && (!doomed || upgradeSavesIt) && improvements}
           {veteran && <RetireAction unit={unit} view={view} retiring={retiring} blocker={veteran.blocker} />}
           <div className="unit-dismiss">
             {!locked && <Action label="Disband" onClick={disbandSelected} danger active={pending?.type === 'DisbandUnit'} tip={disbandTip(unit.disband_saves)} quiet />}
@@ -242,7 +245,7 @@ export function UnitPanel({ unit, view }: { unit: UnitView; view: PlayerView }) 
         {isHorseMounted(unit.kind as UnitKind) && <div className="hint" data-testid="harrying-note">{HARRYING_HEADLINE}</div>}
         {(unit.siege || builtInSiege(unit.kind as UnitKind)) && <div className="hint" data-testid="siege-note">{siegeNote(view, unit)}</div>}
         {firesIndirect(unit.kind) && <div className="hint">{ARTILLERY_HEADLINE}</div>}
-        {closed && <p className="hint warn">Closed foreign territory: no attacks, healing or fortification. Every move must bring this unit closer to an exit.</p>}
+
         {mine && !exploring && !closed && !doomed && unit.resting_heal && unit.hp < 100 && <Tip as="div" className="hint" content={<BreakdownTable b={unit.resting_heal} title="Resting healing" unit="health" />}>Rest here: heal up to {Math.min(unit.resting_heal.total, 100 - unit.hp)} health this turn if you neither move nor fight.</Tip>}
         {mode === 'ranged' && <div className="hint warn">Choose a target within range <span className="mouse-only">· Esc to cancel</span><button className="link touch-only" onClick={toggleRangedMode}>Cancel targeting</button></div>}
         {teammate && (

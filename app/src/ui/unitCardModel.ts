@@ -1,7 +1,7 @@
 // The unit card's orders and status, worked out apart from its drawing (ui/UnitPanel.tsx).
 import { coarsePointer } from './useCoarsePointer';
 import { isBarbarian } from '../barbarians';
-import { atWar, barbariansSpareMe, canEnter, queuedWarTeams, withQueuedWars } from '../diplomacy';
+import { barbariansSpareMe, canEnter, queuedWarTeams, withQueuedWars } from '../diplomacy';
 import { isReadOnlyObserver, useGame } from '../store';
 import type { Order, PlayerView, UnitView } from '../types';
 import { hexEq, tileIndex } from '../hex';
@@ -69,16 +69,14 @@ export function useUnitCard(unit: UnitView, view: PlayerView) {
   const onWater = isWaterTerrain(unitTile?.terrain);
   const ground = unitTile?.terrain;
   const canFortify = canUnitFortify(view, unit);
-  const closed = mine && !canEnter(view, unit.kind, unitTile?.owner ?? null);
+  const warView = withQueuedWars(view, queuedWarTeams(view, orders));
+  const closed = mine && !canEnter(warView, unit.kind, unitTile?.owner ?? null);
   const owner = view.players.find((p) => p.id === unit.owner);
   // A teammate or an ally can show you a unit whose empire you have not met: the card says nothing that only its people have
   // until the game ends, as on the map.
   const unmet = unmetSeats(view).has(unit.owner);
   // A unit standing in a city: one click opens the city (the hex itself selects the units first).
   const cityHere = view.cities.find((c) => hexEq(c.pos, unit.pos));
-  // Standing on a Yam Relay Station holder's land at Peace: the road is open now and closes if the Station changes hands.
-  const roadOwner = mine ? unitTile?.owner ?? null : null;
-  const onRoad = roadOwner !== null && view.players.find((p) => p.id === roadOwner)?.team !== view.team && !!view.courier_halls?.some((h) => h.holder === roadOwner) && !atWar(view, roadOwner);
   // The moves this unit has in the turn being planned (the view's moves_left is last turn's leftover).
   const moves = comingTurnMoves(view, unit);
   const moveBonus = moveBonusSource(view, unit);
@@ -114,7 +112,6 @@ export function useUnitCard(unit: UnitView, view: PlayerView) {
   const doomed = !!cityFire && cityFireIsLethal(view, unit);
   // Except a last shot: ranged attacks land together with the city's fire, so a doomed unit with a target still gets it off.
   // A War declared this turn opens before the shots land (#2099): its targets count, so the Ranged Attack order is offered.
-  const warView = withQueuedWars(view, queuedWarTeams(view, orders));
   const canShoot = hasRangedShot(warView, unit);
   // An empty camp in range can be shot, but walking in earns its Gold: the shot never leads the card for one.
   const preferShot = !bow && !pending && hasRangedShot(warView, unit, false);
@@ -159,7 +156,7 @@ export function useUnitCard(unit: UnitView, view: PlayerView) {
   const improvePrimary = doomed ? (upgradeSavesIt && upgrade && !upgrade.blocker ? 'upgrade' : null) : !roleAction && upgrade && !upgrade.blocker ? 'upgrade'
     : !roleAction && unit.siege_offer && !siegeBlocked ? 'siege' : null;
   // Occupation lock: a unit holding its captured city fortifies by itself, so the card offers only what the lock still allows (Heal, Upgrade, a shot).
-  const movePrimary = !roleAction && !improvePrimary && !doomed;
+  const movePrimary = !doomed && (closed ? !!unit.exit_path?.length : !roleAction && !improvePrimary);
   // From the player's knowledge only: an order that is certain to fail is not offered.
   const canFound = mine && isFounderCandidate(view, unit);
   const readyToFound = mine && isReadyFounder(view, unit);
@@ -174,8 +171,8 @@ export function useUnitCard(unit: UnitView, view: PlayerView) {
   const healForecastText = healForecast(unit);
   const healReasonId = `heal-why-${unit.id}`;
   const moveLessonTile = useAdvisor((s) => !s.quiet && s.showing === `unit:${unit.id}` && s.tileTarget);
-  const lead = unitLead({ leads: leads && !pending, scout: unit.kind === 'Scout', roleAction, canFound, coloniaHere, improvePrimary, movePrimary,
+  const lead = closed ? (movePrimary && !pending ? 'move' : null) : unitLead({ leads: leads && !pending, scout: unit.kind === 'Scout', roleAction, canFound, coloniaHere, improvePrimary, movePrimary,
     preferShot, canExplore: canAutoExplore(unit.kind), locked, moveLessonTile });
   const primaryImprovement = lead === 'upgrade' || lead === 'siege' ? lead : null;
-  return { orders, leads, quiet, errors, mode, observerActive, mine, over, strengthTargets, strengthKey, barbarianStrengthKey, onlyBarbarianStrength, unitTile, onWater, ground, canFortify, closed, owner, unmet, shoots, range, cityHere, roadOwner, onRoad, moves, moveBonus, level, teammate, exploring, pending, pendingPromote, pendingRename, veteranName, canRename, healedLastTurn, releasedFrom, released, standing, errs, stats, bow, madeBy, fromLabel, col, veteran, retiring, locked, cityFire, doomed, canShoot, lastShot, upgradeSavesIt, pendingText, status, broken, why, spend, upgradeOrder, siegeOrder, upgradeAt, siegeAt, upgradeBalance, siegeBalance, gold, siegeGold, upgrade, fireLine, siegeBlocked, roleAction, improvePrimary, movePrimary, canFound, readyToFound, foundBlocked, coloniaHere, foundLabel, healBlocked, healOffered, healForecastText, healReasonId, moveLessonTile, lead, primaryImprovement };
+  return { orders, leads, quiet, errors, mode, observerActive, mine, over, strengthTargets, strengthKey, barbarianStrengthKey, onlyBarbarianStrength, unitTile, onWater, ground, canFortify, closed, owner, unmet, shoots, range, cityHere, moves, moveBonus, level, teammate, exploring, pending, pendingPromote, pendingRename, veteranName, canRename, healedLastTurn, releasedFrom, released, standing, errs, stats, bow, madeBy, fromLabel, col, veteran, retiring, locked, cityFire, doomed, canShoot, lastShot, upgradeSavesIt, pendingText, status, broken, why, spend, upgradeOrder, siegeOrder, upgradeAt, siegeAt, upgradeBalance, siegeBalance, gold, siegeGold, upgrade, fireLine, siegeBlocked, roleAction, improvePrimary, movePrimary, canFound, readyToFound, foundBlocked, coloniaHere, foundLabel, healBlocked, healOffered, healForecastText, healReasonId, moveLessonTile, lead, primaryImprovement };
 }

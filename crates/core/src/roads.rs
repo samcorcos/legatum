@@ -587,7 +587,7 @@ pub enum RoadLinkStatus {
 }
 
 /// Deterministic contestable road connectivity check (`industry`, #3333): traverses `Tile::road`
-/// links through tiles owned by `player`, a teammate, an ally/open-borders/Yam-open empire (never
+/// links through tiles owned by `player`, a teammate, an ally/open-borders empire (never
 /// at-War enemy land), or unowned tiles. Any at-War military unit (or hostile barbarian) standing
 /// on a road tile interrupts that tile for the turn: if an unblocked alternate road route exists,
 /// returns `Connected { path }`; otherwise if a road route exists only through interdicted tiles,

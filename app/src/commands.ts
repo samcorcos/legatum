@@ -4,7 +4,7 @@ import { pledgesWithWar } from './rivalWin';
 import { allyCityRefusal, atWar, guardGivesWay, peacefulAt, peacefulRangedAt, queueDiplomacy, queuedWarTeams, relationKindOf, unqueuedTeams, warDeclaration, warQueuedLater, warQueuedNow, withQueuedWars } from './diplomacy';
 import { isReadOnlyObserver, useGame } from './store';
 import type { Hex, Order, PlayerView, TeamId, UnitKind, UnitView, VeteranPerk } from './types';
-import { clearAirOrder, clearUnitOrder, pendingUnitOrder, setAirOrder, setPromoteOrder, setRenameOrder, setUnitOrder, unitsNeedingOrders } from './orders';
+import { clearAirOrder, clearUnitOrder, orderUnit, pendingUnitOrder, setAirOrder, setPromoteOrder, setRenameOrder, setUnitOrder, unitsNeedingOrders } from './orders';
 import { distance, hexEq, tileIndex } from './hex';
 import { shotBlockReason } from './los';
 import { hasRangedShot, rangedEnemyAt, shootsOnTap } from './rangedTargets';
@@ -156,6 +156,12 @@ export function swapRefusal(view: PlayerView, u: UnitView, to: Hex): string | nu
 
 function issue(order: Order, advance = true) {
   const view = seatView();
+  const unit = view?.units.find((u) => u.id === orderUnit(order));
+  if (unit?.exit_path && order.type !== 'DisbandUnit') {
+    if (order.type !== 'MoveUnit' && order.type !== 'MoveUnitPath') return refuse('Move closer to an exit from closed land.');
+    const problem = orderProblem(order);
+    if (problem) return refuse(problem);
+  }
   const attack = order.type === 'RangedAttack' || ((order.type === 'MoveUnit' || order.type === 'MoveUnitPath') && view && enemyAt(view, order.to));
   st().editOrders((orders) => setUnitOrder(orders, order), attack ? 'commitAttack' : 'commit');
   if (st().mode === 'move') st().setMode('normal');
@@ -621,6 +627,7 @@ export function readySelected(seat = st().seat) {
 export function toggleAutoExploreSelected() {
   const u = selectedOwnUnit();
   if (!u || !canAutoExplore(u.kind) || st().busy) return;
+  if (u.exit_path) return refuse('Leave closed land before exploring.');
   const exploring = isExploring(u, st().orders[st().seat]);
   if (!exploring && (lockedRefusal(u) || doomedRefusal(u))) return;
   const automation = exploring ? null : 'Explore';

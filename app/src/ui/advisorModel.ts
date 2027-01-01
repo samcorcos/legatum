@@ -409,6 +409,13 @@ function unitSuggestion(ctx: AdvisorContext, unit: UnitView, order?: Order): Sug
   if (cityFireIsLethal(ctx.view, unit) && order?.type !== 'RangedAttack') return null;
   const name = advisorUnitLabel(ctx.view, unit), first: AdvisorStep = { instruction: `${ctx.touch ? 'Tap' : 'Click'} your ${name}.`, target: tile(unit.pos) };
   const current = selected(ctx, 'unit', unit.id) ? 1 : 0;
+  if (unit.exit_path) {
+    const to = unit.exit_path.at(-1);
+    if (!to) return null;
+    return { id: `unit:${unit.id}`, current, title: `Move your ${name} out of closed land`,
+      why: 'It follows the marked route if you end the turn without orders.',
+      steps: [first, { instruction: ctx.touch ? 'Tap the ringed tile twice.' : 'Right-click the ringed tile.', target: tile(to) }] };
+  }
   const site = order?.type === 'FoundCity' ? unit.pos : unit.kind === 'Settler' && (order?.type === 'MoveUnit' || order?.type === 'MoveUnitPath') ? order.to : null;
   const base = { id: `unit:${unit.id}`, current, steps: [first], about: site ? { site: { unit: unit.id, pos: site } } : undefined, why: order ? advisorWhy(order, ctx.view, undefined, unit, ctx.forecast, validOrders(ctx)) : UNIT_ORDER_FALLBACK };
   const canFortify = canUnitFortify(ctx.view, unit);

@@ -625,6 +625,9 @@ pub struct UnitView {
     /// Only the viewer's own confirmed route; other players' plans are private.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub path: Vec<Hex>,
+    /// This turn's default walk out of closed land. Only the owner sees it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exit_path: Option<Vec<Hex>>,
     /// Private intent, visible only to the owner. Absent in older saves/views.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub automation: Option<Automation>,
@@ -739,6 +742,7 @@ impl UnitView {
             max_moves: self.max_moves,
             goto: self.goto,
             path: Vec::new(),
+            exit_path: None,
             automation: self.automation,
             standing_order: self.standing_order,
             needs_orders: self.needs_orders,
@@ -1874,8 +1878,7 @@ pub struct PlayerView {
     /// The viewer's one-time actions and pending free technologies (`rules::actions`).
     #[serde(default)]
     pub actions: crate::rules::actions::ActionsView,
-    /// Every standing Yam Relay Station (public): who holds it and in which city. Its holder's land is
-    /// open to every empire at Peace (`passage_allowed`).
+    /// Every standing Yam Relay Station (public): who holds it and in which city.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub courier_halls: Vec<CourierHallView>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -2045,9 +2048,7 @@ impl PlayerView {
         a != b && (self.diplomacy.legacy || self.diplomacy.is_war(a, b))
     }
 
-    /// Mirrors `GameState::passage_allowed`: own team, War, an Alliance, Open Borders, land the mover's
-    /// land of a
-    /// Yam Relay Station's holder (open to every empire).
+    /// Mirrors `GameState::passage_allowed`.
     #[inline]
     pub fn passage_allowed(
         &self,
@@ -2060,9 +2061,7 @@ impl PlayerView {
             a == b
                 || self.teams_at_war(a, b)
                 || (!player.is_barbarian()
-                    && (self.teams_allied(a, b)
-                        || self.diplomacy.has_open_borders(a, b)
-                        || self.courier_halls.iter().any(|h| h.holder == o)))
+                    && (self.teams_allied(a, b) || self.diplomacy.has_open_borders(a, b)))
         })
     }
 
@@ -3352,6 +3351,12 @@ pub fn player_view_cached(
     let mut view = build_player_view(state, me, public, mode, Some(cache));
     if detail == ViewDetail::Decisions {
         unmet::hide_unmet(&mut view);
+    } else if detail == ViewDetail::Full {
+        for i in 0..view.units.len() {
+            if let Some(path) = crate::rules::movement::exit_path(&view, &view.units[i]) {
+                view.units[i].exit_path = Some(path);
+            }
+        }
     }
     view
 }
@@ -4540,6 +4545,7 @@ fn unit_view(
         max_moves: state.unit_moves_of(u),
         goto: if own { u.goto } else { None },
         path: if own { u.path.clone() } else { Vec::new() },
+        exit_path: None,
         automation: if own { u.automation } else { None },
         standing_order: if own { u.standing_order } else { None },
         needs_orders: own && u.needs_orders,

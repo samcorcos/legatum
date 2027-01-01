@@ -17,6 +17,7 @@ export function reachTiles(view: PlayerView, u: Pick<UnitView, 'pos' | 'max_move
   const out = new Set<number>();
   // A garrison held in a captured city cannot leave it until Peace.
   if (start < 0 || u.max_moves <= 0 || movesLeft === 0 || u.occupation_lock != null) return out;
+  const leaving = !canEnter(view, u.kind, view.tiles[start].owner);
   const canStep = borderSteps(view, u.kind, u.pos);
   const ignoresRough = u.owner !== undefined && ignoresRoughTerrain(view, { kind: u.kind, owner: u.owner });
   const best = new Map<number, number>([[start, movesLeft ?? u.max_moves + standingBonus(view, u.pos, u.owner)]]);
@@ -30,6 +31,10 @@ export function reachTiles(view: PlayerView, u: Pick<UnitView, 'pos' | 'max_move
       if (nb < 0 || !canStep(hexAt(i, W), hexAt(nb, W))) continue;
       const t = view.tiles[nb];
       if (!t.explored || neutralBlocker(view, hexAt(nb, W))) continue;
+      const at = hexAt(nb, W);
+      const occupants = leaving ? view.units.filter((o) => o.pos.q === at.q && o.pos.r === at.r) : [];
+      if (leaving && (occupants.some((o) => atWar(view, o.owner))
+        || view.cities.some((c) => c.pos.q === at.q && c.pos.r === at.r && atWar(view, c.owner)))) continue;
       const baseCost = unitTileMoveCost(view, t.terrain, t.road, u.owner);
       if (baseCost === null) {
         const attack = peakAttackCost(view, u, hexAt(nb, W), hexAt(i, W));
@@ -53,7 +58,7 @@ export function reachTiles(view: PlayerView, u: Pick<UnitView, 'pos' | 'max_move
       const alliedUnit = (view.units ?? []).some((other) => other.pos.q === hexAt(nb, W).q && other.pos.r === hexAt(nb, W).r
         && relationWith(view, view.players.find((p) => p.id === other.owner)?.team ?? -1)?.state === 'Alliance'
         && !(other.military && UNIT_STATS[u.kind].military && guardGivesWay(view, other.pos)));
-      if (mayStop && !alliedUnit) out.add(nb);
+      if (mayStop && !alliedUnit && !occupants.some((o) => o.military === UNIT_STATS[u.kind].military)) out.add(nb);
       q.push(nb);
     }
   }

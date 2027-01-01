@@ -91,7 +91,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await shot(page, size, '95h-hall-walled-city');
   });
 
-  test('Yam Relay Station: a rival\'s Hall seen from another empire, with its open road', async ({ page }) => {
+  test('Yam Relay Station: a rival\'s Hall seen from another empire, with a Scout leaving closed land', async ({ page }) => {
     test.setTimeout(150_000);
     const f = await openHall(page, 'rival');
     await frameHall(page, f.hallPos, 1.25);
@@ -105,11 +105,11 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await shot(page, size, '95i-hall-rival-map');
     await frameHall(page, f.hallPos, 0.55);
     await shot(page, size, '95j-hall-rival-map-far');
-    // Your Scout on their land: the open road, not a closed border.
+    await frameHall(page, f.hallPos, 1.25);
     await selectThing(page, 'unit', f.scout);
-    await expect(page.getByTestId('open-road-note')).toBeVisible();
+    await expect(page.getByTestId('leave-land')).toContainText('leave');
     await page.mouse.move(5, size.height / 2);
-    await shot(page, size, '95k-hall-open-road-unit');
+    await shot(page, size, '95k-leave-closed-land');
   });
 
   test('Yam Relay Station: captured by you, the moment and the report line', async ({ page }) => {

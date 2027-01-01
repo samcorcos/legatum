@@ -196,7 +196,7 @@ pub const HEIR_COST: i32 = 800;
 /// Station's): one per Byzantium, only in its original capital, never bought.
 pub const CONSTANTINOPLE_WALLS_COST: i32 = 600;
 /// The Yam Relay Station's Production cost (provisional, to calibrate): pricey, one per Mongols
-/// empire, and it opens the holder's whole land to every empire.
+/// empire.
 pub const YAM_RELAY_STATION_COST: i32 = 600;
 /// Roadworks: Production cost, and the range in hexes of the cities its city is linked to.
 pub const ROADWORKS_COST: i32 = 140;

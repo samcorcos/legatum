@@ -1,9 +1,5 @@
-//! The Mongols' great deed, "The Open Road": the Yam Relay Station (it counts for whoever owns its city). While it
-//! stands every empire has Peace passage through its holder's land, so the Station is a cost the
-//! Mongols chooses to pay: its price and the exposure of its open land against the great deed, which also
-//! changes hands with the city. The decisions here, all from the fogged view:
-//! - **build**: when expansion is done, the land can be defended and the deed decides something
-//!   (the same rite test as the broadcast), in the safest city;
+//! The Yam Relay Station counts toward a Mongol mission while the city is held.
+//! - **build**: after expansion, when a mission asks for it, in the safest city;
 //! - **defend**: whoever holds a Station city (the Mongols or a captor) garrisons, walls and
 //!   defends it first;
 //! - **capture**: rivals price the Station city by the deed's swing; the Mongols prices retaking it
@@ -16,7 +12,7 @@ use crate::scripted::Planner;
 use legatum_core::view::{CityView, CourierHallView};
 use legatum_core::{BuildingKind, Faction, ProductionItem, UnitKind};
 
-/// Cities the Mongols has before the Station is worth its exposure (its opening is expansion).
+/// Cities the Mongols has before the Station is worth its Production (its opening is expansion).
 const HALL_MIN_CITIES: usize = 3;
 /// Share of the game (percent of its expected length) after which expansion is over even where
 /// land is left; before it, a Mongols with room keeps settling.
@@ -28,7 +24,7 @@ const HALL_VALUE_PER_VP: i32 = 1500;
 /// at the ordinary 1,500 per VP the Station city built units for 400 turns and never the Station
 /// (seed 22229, 2026-10-23).
 const HALL_DECISIVE_VALUE_PER_VP: i32 = 4000;
-/// Military units at or beside a Station city that count as a garrison for its open land.
+/// Military units at or beside a Station city that count as a garrison.
 const HALL_GARRISON: usize = 2;
 /// A threatened Station city is defended against this percent of the visible attack.
 pub(crate) const HALL_DEFENSE_MARGIN_PERCENT: i32 = 150;
@@ -37,7 +33,6 @@ pub(crate) const HALL_DEFENSE_MARGIN_PERCENT: i32 = 150;
 pub(crate) struct HallPlan {
     site: Option<legatum_core::CityId>,
     wanted: bool,
-    ready: bool,
 }
 
 impl Planner<'_> {
@@ -120,46 +115,10 @@ impl Planner<'_> {
         (cost + d.yields.total.production.max(1) - 1) / d.yields.total.production.max(1)
     }
 
-    /// The Station takes the team to its target. Then no check of the open land's exposure
-    /// holds the build back: with the points the team wins, without them it sits one rite short
-    /// (2026-10-23: a 9-VP Mongols with 18 cities never started its Station in 900 turns, because
-    /// "any city of ours under fire" is true all game at war with six empires, and the garrison
-    /// the check asked for is built by the Station city's own priority once the Station is wanted).
+    /// The Station takes the team to its target.
     fn hall_decides_the_game(&self) -> bool {
         standing(self.view())
             .is_some_and(|(vp, target)| vp < target && vp + GREAT_DEED_WEIGHT >= target)
-    }
-
-    /// Visible armies that could take the open land: a rival team whose public army is much
-    /// larger than ours, or any city of ours already under more fire than it answers.
-    fn hall_outmatched(&self) -> bool {
-        let v = self.view();
-        let mine = crate::diplomacy::strength(v, v.team);
-        let strongest_neighbour = v
-            .players
-            .iter()
-            .filter(|p| p.alive && !p.id.is_barbarian() && !v.same_team(v.me, p.id))
-            .filter(|p| !v.allied(v.me, p.id))
-            .filter(|p| {
-                v.cities.iter().any(|c| {
-                    c.owner == p.id
-                        && self
-                            .ctx
-                            .own_cities
-                            .iter()
-                            .any(|home| home.pos.distance(c.pos) <= 14)
-                })
-            })
-            .map(|p| crate::diplomacy::strength(v, p.team))
-            .max()
-            .unwrap_or(0);
-        strongest_neighbour > mine * 2
-            || self
-                .ctx
-                .own_cities
-                .iter()
-                .enumerate()
-                .any(|(i, c)| self.ctx.threat[i] > self.local_defense(c))
     }
 
     /// How safe `c` is to hold the Station: far from rival cities, walled, garrisoned and not a
@@ -198,13 +157,12 @@ impl Planner<'_> {
             .map(|(_, c)| *c)
     }
 
-    /// The Station's site and whether it is wanted and ready this turn (one evaluation per turn).
+    /// The Station's site and whether it is wanted this turn (one evaluation per turn).
     fn hall_plan(&self) -> &HallPlan {
         self.hall_plan.get_or_init(|| {
             let none = HallPlan {
                 site: None,
                 wanted: false,
-                ready: false,
             };
             if self.faction != Faction::Mongols
                 || self.own_hall().is_some()
@@ -236,9 +194,6 @@ impl Planner<'_> {
             HallPlan {
                 site: Some(site.id),
                 wanted,
-                ready: wanted
-                    && (self.hall_decides_the_game()
-                        || (self.hall_garrisoned(site) && !self.hall_outmatched())),
             }
         })
     }
@@ -255,15 +210,10 @@ impl Planner<'_> {
         self.hall_plan().wanted
     }
 
-    /// The Station is started now: wanted, its city garrisoned and nothing outmatches us.
-    pub(crate) fn hall_ready(&self) -> bool {
-        self.hall_plan().ready
-    }
-
     /// Production value of the Station in `c`: nothing unless it is the chosen city and the Station is
     /// ready; then the whole of the goal.
     pub(crate) fn hall_value(&self, c: &CityView, turns: i32) -> i32 {
-        if turns < 0 || !self.hall_ready() || self.hall_plan().site != Some(c.id) {
+        if turns < 0 || !self.hall_wanted() || self.hall_plan().site != Some(c.id) {
             return 0;
         }
         let per_vp = if self.hall_decides_the_game() {
@@ -281,14 +231,14 @@ impl Planner<'_> {
     pub(crate) fn hall_takes_over(&self, city: legatum_core::CityId, item: ProductionItem) -> bool {
         Self::is_hall(item)
             && self.hall_plan().site == Some(city)
-            && self.hall_ready()
+            && self.hall_wanted()
             && self.hall_decides_the_game()
     }
 
     /// The Station for the goal pass, which may buy it with Gold (the pass pays reserve, upkeep and
     /// the garrison quota first).
     pub(crate) fn hall_steps(&self, steps: &mut Vec<(legatum_core::CityId, ProductionItem)>) {
-        if !self.hall_ready() {
+        if !self.hall_wanted() {
             return;
         }
         if let Some(site) = self.hall_site()

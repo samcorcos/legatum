@@ -870,12 +870,7 @@ impl GameState {
         })
     }
 
-    /// Whether `mover`'s unit of `kind` may stand in land owned by `land_owner`: unowned land,
-    /// its own team's, an enemy's (War), an ally's, an Open Borders partner's (deals), or land
-    /// its faction crosses at Peace
-    /// or the
-    /// land of a Yam Relay Station's holder, which is open to every empire's units, military
-    /// included (`goals::holds_open_road`). This is the single passage rule.
+    /// Unclaimed land, our team, enemies, allies and Open Borders partners.
     pub fn passage_allowed(
         &self,
         mover: PlayerId,
@@ -885,10 +880,7 @@ impl GameState {
         land_owner.is_none_or(|o| {
             self.same_team(mover, o)
                 || self.at_war(mover, o)
-                || (!mover.is_barbarian()
-                    && (self.allied(mover, o)
-                        || self.borders_open(mover, o)
-                        || crate::goals::holds_open_road(self, o)))
+                || (!mover.is_barbarian() && (self.allied(mover, o) || self.borders_open(mover, o)))
         })
     }
 

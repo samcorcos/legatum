@@ -310,6 +310,7 @@ export function unitsNeedingOrders(view: PlayerView, orders: Order[]): UnitView[
           return false;
         }
       }
+      if (u.exit_path) return u.exit_path.length > 0;
       return u.standing_order === 'AutoFire' ? false : u.needs_orders || (!u.automation && !u.goto && !u.standing_order);
     })
     .sort((a, b) => a.id - b.id);
