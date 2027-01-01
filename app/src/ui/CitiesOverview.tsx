@@ -6,7 +6,7 @@ import { CityMeter } from './CityMeter';
 import { CityStrengthTip } from './CityStrengthTip';
 import { endTurn } from '../gameOutcome';
 import { useMemo, useRef, useState } from 'react';
-import { useGame } from '../store';
+import { isReadOnlyObserver, useGame } from '../store';
 import { Star } from '../brand/ornaments';
 import { YieldIcon, Icon, signed } from './bits';
 import { thousands } from '../score';
@@ -105,6 +105,7 @@ export function CitiesOverview() {
   const tab = useGame((s) => s.citiesTab);
   const errors = useGame((s) => s.errors[s.seat]);
   const humans = useGame((s) => s.humans);
+  const watching = useGame(isReadOnlyObserver);
   const [sort, setSort] = useState<CitySort>(loadSort);
   const closeButton = useRef<HTMLButtonElement>(null);
   const act = useCoarsePointer() ? 'Tap' : 'Click';
@@ -137,7 +138,7 @@ export function CitiesOverview() {
     <dialog {...dialogProps} className="co-sheet paper-grain" aria-labelledby="co-title" data-dismissible="cities" data-testid="cities-overview">
       <header className="co-head">
         <div className="co-brand">
-          <span className="co-kick"><Star size={8} /> Your empire · turn {endTurn(view)}</span>
+          <span className="co-kick"><Star size={8} /> {watching ? 'Empire' : 'Your empire'} · turn {endTurn(view)}</span>
           <h2 id="co-title">{tab === 'cities' ? 'Cities' : 'Army'}</h2>
         </div>
         <p hidden={tab !== 'cities'} className="co-count" data-testid="cities-count"><b>{rows.length}</b> {rows.length === 1 ? 'city' : 'cities'}{idle > 0 && <> · <b className="co-idle-count">{idle} idle</b></>}{tomb && tombNow && <> · <span className="co-tomb-count" data-testid="cities-tomb">{tombCities(tombNow, rows.some((r) => r.growth?.state === 'growing'))}</span></>}</p>
@@ -175,7 +176,7 @@ export function CitiesOverview() {
             </thead>
             {groups.map((g) => <tbody key={g.key} data-testid={g.title ? 'city-group' : undefined}>
               {g.title && <tr className="co-group"><th scope="rowgroup" colSpan={visibleColumns.length + 1}><div>
-                <b>{g.title}</b><span className="co-sub">{g.rows.length} {g.rows.length === 1 ? 'city' : 'cities'}</span>
+                <b>{g.key === 'hand' && watching ? 'Run by hand' : g.title}</b><span className="co-sub">{g.rows.length} {g.rows.length === 1 ? 'city' : 'cities'}</span>
                 {g.province && <FocusPicker province={g.province} faction={faction} orders={orders ?? []} disabled={readOnly} />}
               </div></th></tr>}
               {g.rows.map((row) => (
@@ -205,13 +206,13 @@ export function CitiesOverview() {
   );
 }
 
-/** The top bar's entry: opens the overview, or the Cities section in the Empire view. The shortcut is C. */
+/** The top bar's entry: opens the overview, or the Cities section in the Empire view. The shortcut is C, for someone who plays. */
 export function CitiesButton() {
   const empire = useEmpire((s) => s.empire), section = useEmpirePanel((s) => s.section === 'Cities');
-  const windowOpen = useGame((s) => s.citiesOpen), open = empire ? section : windowOpen;
+  const windowOpen = useGame((s) => s.citiesOpen), open = empire ? section : windowOpen, watching = useGame(isReadOnlyObserver);
   return (
-    <button className="tb-nav tb-nav-cities" data-testid="cities-button" aria-haspopup={empire ? undefined : 'dialog'} aria-expanded={open} aria-keyshortcuts="C" aria-label="Cities"
-      title={empire ? 'Every city of yours (C)' : 'Every city of yours, plus your army and upgrades (C)'} onClick={toggleCities}>
+    <button className="tb-nav tb-nav-cities" data-testid="cities-button" aria-haspopup={empire ? undefined : 'dialog'} aria-expanded={open} aria-keyshortcuts={watching ? undefined : 'C'} aria-label="Cities"
+      title={watching ? `Every city of this empire${empire ? '' : ', plus its army and upgrades'}` : empire ? 'Every city of yours (C)' : 'Every city of yours, plus your army and upgrades (C)'} onClick={toggleCities}>
       <Icon name="city" size={15} /><span className="tb-label">Cities</span>
     </button>
   );

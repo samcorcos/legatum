@@ -59,7 +59,7 @@ export function EmpireCities({ view }: { view: PlayerView }) {
         </th>;
       })}</tr></thead>
       {groups.map((g) => <tbody key={g.key}>
-        {g.title && <tr className="ec-group"><th scope="rowgroup" colSpan={keys.length}><GroupHead g={g} faction={faction} orders={all} readOnly={readOnly} wide={wide && fits} /></th></tr>}
+        {g.title && <tr className="ec-group"><th scope="rowgroup" colSpan={keys.length}><GroupHead g={g} faction={faction} orders={all} watching={watching} readOnly={readOnly} wide={wide && fits} /></th></tr>}
         {g.rows.map((row) => <tr key={row.id} data-testid="empire-city" data-city={row.id} className={`${row.need ? 'needs' : ''}${row.id === openCity ? ' open' : ''}`} onClick={() => open(row.id)}>
           {keys.map((key) => <Cell key={key} k={key} row={row} all={wide && fits} faction={faction} tomb={tomb} moving={movesThisTurn(orders, 'JoinProvince', row.id) ? 'Joins a province' : movesThisTurn(orders, 'RunByHand', row.id) ? 'Yours next turn' : undefined}
             open={row.id === openCity} onOpen={() => open(row.id)} />)}
@@ -91,12 +91,13 @@ function Cell({ k, row, all, faction, tomb, moving, open, onOpen }: { k: CitySor
 }
 
 /** Who runs the cities under it, and for a province what its governor puts first. */
-function GroupHead({ g, faction, orders, readOnly, wide }: { g: SectionGroup; faction?: Faction; orders: Order[]; readOnly: boolean; wide: boolean }) {
+function GroupHead({ g, faction, orders, watching, readOnly, wide }: { g: SectionGroup; faction?: Faction; orders: Order[]; watching: boolean; readOnly: boolean; wide: boolean }) {
   const [choosing, setChoosing] = useState(false), p = g.province, focus = p && effectiveFocus(p, orders);
   return <div>
-    <b>{g.title}</b><small>{cities(g.size)}{g.rows.length < g.size && `, ${g.size - g.rows.length} above`}</small>
-    {p && !wide && <button type="button" className="ec-focus" aria-expanded={choosing} disabled={readOnly} onClick={() => setChoosing(!choosing)}>{focus}{focus !== 'Balanced' && ' first'} <Icon name={choosing ? 'ui-chevron-up' : 'ui-chevron-down'} size={9} /></button>}
-    {p && (wide || choosing) && <FocusPicker province={p} faction={faction} orders={orders} disabled={readOnly} />}
+    <b>{g.key === 'hand' && watching ? 'Run by hand' : g.title}</b><small>{cities(g.size)}{g.rows.length < g.size && `, ${g.size - g.rows.length} above`}</small>
+    {p && readOnly && <small>{focus}{focus !== 'Balanced' && ' first'}</small>}
+    {p && !readOnly && !wide && <button type="button" className="ec-focus" aria-expanded={choosing} onClick={() => setChoosing(!choosing)}>{focus}{focus !== 'Balanced' && ' first'} <Icon name={choosing ? 'ui-chevron-up' : 'ui-chevron-down'} size={9} /></button>}
+    {p && !readOnly && (wide || choosing) && <FocusPicker province={p} faction={faction} orders={orders} disabled={false} />}
   </div>;
 }
 
