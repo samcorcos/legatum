@@ -1051,6 +1051,27 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   const movedByHand = (zoomTo?: number) => { takeMap(); movedFromWholeMap(zoomTo ?? cam.current.zoom, zoomTo !== undefined); };
   // The shimmer on the city a mission's button leads to: which request it answers, and when it was first drawn.
   const shimmer = useRef({ seq: 0, at: -Infinity });
+  // It opens under the player's hands, and a game gone back to an earlier turn locks it again, from wherever they were.
+  // Before the focus effect below: loading a turn also asks for its selected unit, and this cancels every camera move that began earlier.
+  const empireIsOpen = useEmpireOpen();
+  useEffect(() => {
+    const c = cam.current, s = useGame.getState(), v = s.views?.[s.seat];
+    if (!empireSwitchOn()) return;
+    setOneTier(empireIsOpen && !!c.table);
+    dirty.current = true;
+    // Loading an earlier turn has already taken the table away. `lifted` still knows where it stood.
+    if (empireIsOpen || !(c.table ?? lifted.current)?.empire && !useEmpire.getState().under && !useEmpire.getState().empire) return;
+    const { home, zoom } = useWholeMap.getState();
+    cameraDriver.cancel();
+    zooming.current = null;
+    Object.assign(c, home && { x: home.x, y: home.y }, { zoom: Math.max(v ? nearZoom(farZoom(v, size.current, tableBase.current.turn)) * 1.05 : 0, zoom ?? 1) });
+    if (c.table) c.table = tableAt(c.zoom, c.table.board); else lifted.current = null;
+    forgetWholeMap();
+    empireRef.current?.getContext('2d')?.clearRect(0, 0, empireRef.current.width, empireRef.current.height);
+    if (canvasRef.current) canvasRef.current.style.opacity = '';
+    shareShown(0);
+    useEmpire.setState({ under: false });
+  }, [empireIsOpen]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!focus || (cam.current.table && focused.current === focus)) return;
     focused.current = focus;
@@ -2297,26 +2318,6 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   const refitNow = useRef(refit);
   refitNow.current = refit;
   useEffect(() => { onRefit((change) => { refitNow.current(change); dirty.current = true; }); return () => onRefit(null); }, []);
-  // It opens under the player's hands, and a game gone back to an earlier turn locks it again, from wherever they were.
-  const empireIsOpen = useEmpireOpen();
-  useEffect(() => {
-    const c = cam.current, s = useGame.getState(), v = s.views?.[s.seat];
-    if (!empireSwitchOn()) return;
-    setOneTier(empireIsOpen && !!c.table);
-    dirty.current = true;
-    // Loading an earlier turn has already taken the table away. `lifted` still knows where it stood.
-    if (empireIsOpen || !(c.table ?? lifted.current)?.empire && !useEmpire.getState().under && !useEmpire.getState().empire) return;
-    const { home, zoom } = useWholeMap.getState();
-    cameraDriver.cancel();
-    zooming.current = null;
-    Object.assign(c, home && { x: home.x, y: home.y }, { zoom: Math.max(v ? nearZoom(farZoom(v, size.current, tableBase.current.turn)) * 1.05 : 0, zoom ?? 1) });
-    if (c.table) c.table = tableAt(c.zoom, c.table.board); else lifted.current = null;
-    forgetWholeMap();
-    empireRef.current?.getContext('2d')?.clearRect(0, 0, empireRef.current.width, empireRef.current.height);
-    if (canvasRef.current) canvasRef.current.style.opacity = '';
-    shareShown(0);
-    useEmpire.setState({ under: false });
-  }, [empireIsOpen]); // eslint-disable-line react-hooks/exhaustive-deps
   const empireReady = useEmpire((s) => s.ready) && empireIsOpen, seen = useGame((s) => s.views?.[s.seat]);
   useEffect(() => {
     if (!empireReady || !seen || !window.requestIdleCallback) return;

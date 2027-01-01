@@ -537,14 +537,18 @@ describe('the lock of the Empire view', () => {
     expect(share()).toBe(1);
     const far = hook().camera.zoom;
     wiped.mockClear();
-    // As loading does: another client, and its own view.
+    // As loading does: another client, its own view, and a move to the unit it selects, far from the middle of the map.
     const s = useGame.getState(), client = new FixtureClient();
-    act(() => useGame.setState({ client, views: s.views!.map((v) => ({ ...v, world_age: EMPIRE_AGE - 1, turn: v.turn - 1 })) }));
+    const there = { q: 1, r: 1 };
+    act(() => useGame.setState({ client, selection: { kind: 'unit', id: own.id }, focus: { hex: there, seq: 9 },
+      views: s.views!.map((v) => ({ ...v, world_age: EMPIRE_AGE - 1, turn: v.turn - 1, units: v.units.map((u) => u.id === own.id ? { ...u, pos: there } : u) })) }));
     expect(wiped).toHaveBeenCalled();
     await vi.waitFor(() => { frame(); expect(map.dataset.mapMode).toBe('3d'); });
     rest();
     expect([share(), useEmpire.getState().empire, useEmpire.getState().under, map.style.opacity]).toEqual([0, false, false, '']);
     expect(hook().camera.zoom).toBeGreaterThan(far);
+    const p = hook().toScreen(there);
+    expect([p.x > 0 && p.x < W, p.y > 0 && p.y < H]).toEqual([true, true]);
   });
   it.each(['the button', 'M', 'the command bar'])('goes back with %s from a whole map shown before it opened', (how) => {
     age(EMPIRE_AGE - 1);
