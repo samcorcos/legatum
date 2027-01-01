@@ -190,7 +190,7 @@
     },
     {
      "k": "p",
-     "t": "Peace keeps borders closed to foreign units, except an ally’s, an empire you have Open Borders with, and the land of whoever holds a Yam Relay Station. Crossing like this is not a provocation. If Peace leaves your units inside closed land, they may stay, but can’t attack, heal or fortify there. Each move must bring them closer to an exit."
+     "t": "At Peace you need an Alliance or Open Borders to cross another empire’s land. If the border closes or grows over a unit, it must move closer to an exit each turn. Select it to see the route it will take if you end the turn without orders. You can choose another way out. A blocked unit waits until it can move. It can’t attack, heal or fortify there."
     },
     {
      "k": "p",
@@ -222,7 +222,7 @@
     },
     {
      "k": "p",
-     "t": "**Open Borders** let each side’s units enter the other’s land at Peace. They share no sight. Either side can close them for free, and they also end if the two go to War or sign an Alliance. Units left inside may stay, but can’t attack, heal or fortify there."
+     "t": "**Open Borders** let each side’s units enter the other’s land at Peace. They share no sight. Either side can close them for free, and they also end if the two go to War or sign an Alliance. Units left inside must walk out. The Army button that rests a whole type leaves them out."
     },
     {
      "k": "p",
@@ -230,7 +230,7 @@
     },
     {
      "k": "p",
-     "t": "**Units inside.** You can’t declare War on an empire while you or a teammate have units in its territory. The territory of an ally who would defend it counts too. Move the units out first, or disband them. A guard in a city you freed for an ally must also leave before you can declare War on that ally. The same goes for joining an ally’s War or a coalition’s, and for an Alliance that would start a War. A unit that their borders grew over doesn’t count until it moves."
+     "t": "**Units inside.** You can’t declare War on an empire while you or a teammate have units in its territory. The territory of an ally who would defend it counts too. Move the units out first, or disband them. A guard in a city you freed for an ally must also leave before you can declare War on that ally. The same goes for joining an ally’s War or a coalition’s, and for an Alliance that would start a War. A unit that their borders grew over doesn’t count while it waits or walks out through their closed land."
     },
     {
      "k": "p",
@@ -1186,7 +1186,7 @@
     },
     {
      "k": "p",
-     "t": "Entering a road tile costs 1 move, whatever the terrain. A unit that starts its turn on a road has +1 move that turn, or +2 with Railways. Those extra moves can carry a unit past a friendly unit of the same class if it can reach a free tile beyond. Roadworks link cities within 8 tiles, or 12 once their owner knows Railways. Everyone may use every road, rivals and enemies too. A road never opens a border, though. Peace still keeps foreign armies out, except inside the land of whoever holds a Yam Relay Station."
+     "t": "Entering a road tile costs 1 move, whatever the terrain. A unit that starts its turn on a road has +1 move that turn, or +2 with Railways. Those extra moves can carry a unit past a friendly unit of the same class if it can reach a free tile beyond. Roadworks link cities within 8 tiles, or 12 once their owner knows Railways. Everyone may use every road, rivals and enemies too. Roads never open borders."
     },
     {
      "k": "p",
@@ -1382,7 +1382,7 @@
     },
     {
      "k": "p",
-     "t": "**Freeing a city.** Take back a city your ally or teammate lost, and it returns to them at once with all its people and buildings. You get no capture reward. In an ally’s city, the unit that freed it may stay on guard. Once it leaves, it can’t come back, and no other unit of yours can take its place. The guard leaves in three other cases. Your ally sends in a soldier who stands beside the city, and the two change places. An empire you are at Peace with attacks the city. Your Alliance ends. The turn report says which. Teammates’ units come and go freely."
+     "t": "**Freeing a city.** Take back a city your ally or teammate lost, and it returns to them at once with all its people and buildings. You get no capture reward. In an ally’s city, the unit that freed it may stay on guard. Once it leaves, it can’t come back, and no other unit of yours can take its place. Your ally can send a soldier from a neighboring tile to change places with the guard. The guard moves out at once if an empire you are at Peace with attacks the city. If your Alliance ends and the border closes, the guard starts walking out next turn. If you sign Open Borders while it is still there, it moves out at once. It also moves out at once if War begins with the city’s owner while the guard is boxed in. Teammates’ units come and go freely."
     },
     {
      "k": "h",
@@ -1394,7 +1394,7 @@
     },
     {
      "k": "p",
-     "t": "Skip (Space) lasts one turn: the unit does nothing and asks for orders again next turn. Military units on land can Fortify (F). Civilians, Scouts and units at sea can Sleep (F). Heal (H) is for a damaged unit. It rests and heals at the usual rate; the Heal button shows the rate and the turns to full. The turn the unit is at full health the order ends, a notice says so and the unit asks for orders. A unit that takes damage gets no healing from resting that turn. It wakes early for a new enemy like Fortify and Sleep. It heals nothing in closed foreign land, where the button is off. If Peace or expanding borders close the land under a healing unit, the order ends with a notice and it asks for orders again. An enemy military unit wakes either order once, with a notice, when it comes into sight within the unit’s full movement range. It counts whether the enemy arrives or walks closer. Sight shared by your team counts, but explored fog does not. Enemies already that close when you choose the order do not wake it again unless they leave that range and return. A different enemy arriving also wakes it. A waiting ranged unit does not fire, and any new order replaces Fortify, Sleep or Heal. Units left without orders stay put and return next turn."
+     "t": "Skip (Space) lasts one turn: the unit does nothing and asks for orders again next turn. Military units on land can Fortify (F). Civilians, Scouts and units at sea can Sleep (F). Heal (H) is for a damaged unit. It rests and heals at the usual rate; the Heal button shows the rate and the turns to full. The turn the unit is at full health the order ends, a notice says so and the unit asks for orders. A unit that takes damage gets no healing from resting that turn. It wakes early for a new enemy like Fortify and Sleep. It heals nothing in closed foreign land, where it must move out. If Peace or expanding borders close the land under a healing unit, the order ends with a notice and it asks for orders again. An enemy military unit wakes either order once, with a notice, when it comes into sight within the unit’s full movement range. It counts whether the enemy arrives or walks closer. Sight shared by your team counts, but explored fog does not. Enemies already that close when you choose the order do not wake it again unless they leave that range and return. A different enemy arriving also wakes it. A waiting ranged unit does not fire, and any new order replaces Fortify, Sleep or Heal. Units left without orders stay put unless they must leave closed land."
     },
     {
      "k": "p",
@@ -1656,7 +1656,7 @@
     },
     {
      "k": "p",
-     "t": "**The Yam Network (Mongols):** build the Yam Relay Station on an owned land tile within three tiles of its city. It replaces that tile’s yield and improvement, and costs 600 Production, or Gold. Finishing it lays roads between every city on the map and the station’s city, including enemy cities (see Roads). Whoever holds its tile opens their land at Peace to all empires’ units. Capturing the city takes the tile and the open road; a Celtic sack destroys the station. When the holder changes, units standing on land that has just closed must move out."
+     "t": "**The Yam Network (Mongols):** build the Yam Relay Station on an owned land tile within three tiles of its city. It replaces that tile’s yield and improvement, and costs 600 Production, or Gold. Finishing it lays roads between every city on the map and the station’s city, including enemy cities (see Roads). Capturing the city takes the Station. A Celtic sack destroys it."
     },
     {
      "k": "p",
@@ -4246,7 +4246,7 @@
     },
     {
      "k": "p",
-     "t": "Not now moves the advisor to its next decision. You can turn the advisor off in Settings. Once you have done a routine step on 3 different turns, the advisor stops pointing at it. Routine steps are moving a unit, Fortify, Sleep, Skip, Auto-explore, End turn and Close Research. It still recommends builds, research, new cities and attacks. It teaches the research queue once. To see routine pointers again, use Show every step again in Settings."
+     "t": "Not now moves the advisor to its next decision. On turn 1, choose Turn off for this game to stop advice. You can turn the advisor off or back on at any time in Settings. Each new game starts with the advisor on. Once you have done a routine step on 3 different turns, the advisor stops pointing at it. Routine steps are moving a unit, Fortify, Sleep, Skip, Auto-explore, End turn and Close Research. It still recommends builds, research, new cities and attacks. It teaches the research queue once. To see routine pointers again, use Show every step again in Settings."
     },
     {
      "k": "p",

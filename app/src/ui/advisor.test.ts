@@ -16,7 +16,7 @@ import { queueAfterBuild } from '../orders';
 import { ownerName } from '../barbarians';
 import { warForecast } from '../map/warForecast';
 import type { DiplomaticAction } from '../types';
-import { addTurnItems, advisorSuggestion, advisorWhy, EMPTY_TURN_SCOPE, eraEntryFromReport, itemsForTurn, practiceKind, PRACTICE_TURNS, readAdvisorPreferences, useAdvisor, type AdvisorContext } from './advisorModel';
+import { ADVISOR_KEY, addTurnItems, advisorSuggestion, advisorWhy, EMPTY_TURN_SCOPE, eraEntryFromReport, itemsForTurn, practiceKind, PRACTICE_TURNS, readAdvisorPreferences, useAdvisor, type AdvisorContext } from './advisorModel';
 import type { TurnReport } from '../store';
 
 async function opening(faction: 'Athens' | 'Egypt' = 'Athens') {
@@ -1843,6 +1843,45 @@ it('names enemy units using the enemy owner faction rather than the viewer facti
 });
 
 describe('turn-scoped advisor state & new-game resets', () => {
+  it('ignores a browser-wide opt-out and remembers the switch separately for each game', async () => {
+    const { view } = await opening();
+    const store = new Map([[ADVISOR_KEY, JSON.stringify({
+      gameKey: 'campaign:a', enabled: false, seen: ['welcome'], practice: { move: 3 },
+    })]]);
+    vi.stubGlobal('localStorage', { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v) });
+    const initial = useAdvisor.getState();
+    try {
+      const reload = () => useAdvisor.setState({ ...readAdvisorPreferences(), enabled: true, lastObservedTurn: null });
+      const observe = (key: string | null, turn = 1) => {
+        useAdvisor.getState().observeGame({ ...view, turn }, key);
+        return useAdvisor.getState().enabled;
+      };
+      reload();
+      expect(observe('campaign:a')).toBe(true);
+      expect(useAdvisor.getState()).toMatchObject({ seen: ['welcome'], practice: { move: 3 } });
+      useAdvisor.getState().setEnabled(false);
+      expect(observe('campaign:b')).toBe(true);
+      expect(observe('campaign:a', 3)).toBe(false);
+      expect(observe('campaign:a', 1)).toBe(false);
+      reload();
+      expect(observe('campaign:a')).toBe(false);
+      useAdvisor.getState().setEnabled(true);
+      useAdvisor.setState({ tips: { gold: 1 }, locks: { old: 1 } });
+      expect(observe(null)).toBe(true);
+      expect(useAdvisor.getState()).toMatchObject({ tips: {}, locks: {} });
+      useAdvisor.getState().setEnabled(false);
+      expect(observe('online:room')).toBe(false);
+      expect(observe('campaign:a')).toBe(true);
+      expect(observe('online:room')).toBe(false);
+      observe(null);
+      useAdvisor.getState().setEnabled(false);
+      expect(observe('campaign:c')).toBe(true);
+    } finally {
+      useAdvisor.setState(initial);
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('pairs skipped and practised items with their turn and expires them on other turns', () => {
     let scope = addTurnItems(EMPTY_TURN_SCOPE, 4, ['a', 'a']);
     expect(scope).toEqual({ kind: 'active', turn: 4, items: ['a'] });

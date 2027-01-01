@@ -1002,3 +1002,66 @@ fn a_stranded_unit_still_walks_out_around_a_peaceful_foreign_city() {
     }
     assert_eq!(s.units[&archer].pos, exit);
 }
+
+#[test]
+fn withdrawal_checks_every_direction_for_each_layer_and_stale_orders_cannot_wait() {
+    let mut s = game(&[0, 1]);
+    for r in &mut s.diplomacy.as_mut().unwrap().relations {
+        r.state = crate::diplomacy::RelationState::Peace;
+    }
+    let center = hex(5, 5);
+    let at = center.neighbor(0);
+    for h in center.within(2) {
+        s.map.get_mut(h).unwrap().owner = Some(PlayerId(1));
+    }
+    let escort = unit(&mut s, 0, UnitKind::Spearman, at);
+    let settler = unit(&mut s, 0, UnitKind::Settler, at);
+    for id in [escort, settler] {
+        for to in at.neighbors().into_iter().chain([at]) {
+            for order in [
+                Order::MoveUnit { unit: id, to },
+                Order::MoveUnitPath {
+                    unit: id,
+                    to,
+                    path: vec![to],
+                    stop_on_block: true,
+                },
+            ] {
+                let ok = to.distance(center) > at.distance(center);
+                let errors = crate::validate_orders(&s, PlayerId(0), std::slice::from_ref(&order));
+                assert_eq!(errors.is_empty(), ok, "{order:?}: {errors:?}");
+                let os = orders(0, vec![order]);
+                let (next, _) = resolve_units(&s, &os);
+                assert_eq!(next, resolve_units(&s, &os).0);
+                if ok {
+                    assert_eq!(next.units[&id].pos, to);
+                }
+                for u in [escort, settler] {
+                    assert!(next.units[&u].pos.distance(center) > 1);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn no_step_means_wait_then_walk_when_a_tile_clears() {
+    let mut s = game(&[0, 1]);
+    for r in &mut s.diplomacy.as_mut().unwrap().relations {
+        r.state = crate::diplomacy::RelationState::Peace;
+    }
+    let at = hex(5, 5);
+    s.map.get_mut(at).unwrap().owner = Some(PlayerId(1));
+    let id = unit(&mut s, 0, UnitKind::Archer, at);
+    let blockers = at
+        .neighbors()
+        .map(|h| unit(&mut s, 1, UnitKind::Spearman, h));
+    let (mut next, _) = resolve_units(&s, &no_orders());
+    assert_eq!(
+        (next.units[&id].pos, next.units[&id].hp),
+        (at, s.units[&id].hp)
+    );
+    next.units.remove(&blockers[0]);
+    let (walked, _) = resolve_units(&next, &no_orders());
+    assert_eq!(walked.units[&id].pos, at.neighbor(0));
+}

@@ -1,6 +1,7 @@
 // The Siege upgrade on the unit card (user decision 2026-10-22; Iron only, no Gold, since rules 75): a spearman without Siege offers it
 // for 10 Iron, says why it cannot be bought now, and queues the order when it can. WASM engine. SIEGE_SHOTS=<dir> picks where the shots go.
 // SIEGE_SHOTS=<dir> picks where the shots go.
+import { disableHints } from './autosave';
 import type { Page } from '@playwright/test';
 import { expect, test } from './devServer';
 import { mkdir } from 'node:fs/promises';
@@ -12,7 +13,7 @@ const out = process.env.SIEGE_SHOTS ? path.resolve(process.env.SIEGE_SHOTS) : pa
 
 async function boot(page: Page, size: { width: number; height: number }, tier: 'Mathematics' | 'Machinery' | 'Metallurgy' = 'Mathematics') {
   await mkdir(out, { recursive: true });
-  await page.addInitScript(() => localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] })));
+  await disableHints(page);
   await page.setViewportSize(size);
   await page.goto('/?client=wasm');
   await expect(page.getByRole('button', { name: /^Single Player/ })).toBeVisible();

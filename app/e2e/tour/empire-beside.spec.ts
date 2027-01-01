@@ -4,6 +4,7 @@ import type { Page } from '@playwright/test';
 import { test, expect } from '../fixtures';
 import { startOnline } from '../startOnline';
 import { openSaveFile } from '../autosave';
+import { endPlanning } from '../turnActions';
 import { clearOverlays } from '../../e2e-hosted/clearOverlays';
 import type { PlayerView } from '../../src/types';
 import { beginMedievalAge, changeView } from './empireMap';
@@ -28,6 +29,27 @@ async function stands(page: Page) {
   await expect(page.locator('.minimap')).toBeHidden();
   await expect(page.locator('.leader-ribbon-dock')).toHaveCount(0);
   await expect(page.locator('.turn-action-dock .cta')).toBeVisible();
+}
+
+/** Beside an empire's crest, every line of words starts where its name does. */
+async function linedUp(page: Page) {
+  const out = await page.locator('.ed-best > span, .ed-list > li > span:not(.ed-offer-top):has(> .empire-mark)').evaluateAll((all) => all.flatMap((e) => {
+    const from = e.querySelector('b')!.getClientRects()[0]!.left;
+    return [...e.childNodes].filter((n) => n.textContent!.trim() && !(n instanceof Element && n.matches('.empire-mark'))).flatMap((n) => {
+      const r = document.createRange(); r.selectNodeContents(n);
+      return [...r.getClientRects()].filter((c) => c.width > 2 && c.left < from - 1).map(() => n.textContent);
+    });
+  }));
+  expect(out).toEqual([]);
+}
+/** The treasury next turn is what the top bar has: the Gold there, and its Gold per turn. */
+async function goldAgrees(page: Page) {
+  const num = (t: string) => Number(t.replace(/[^\d−-]/g, '').replace('−', '-'));
+  const stat = page.locator('.topbar .gold-stat');
+  await expect.poll(async () => {
+    const [all, held] = [await stat.innerText(), await stat.locator('b').first().innerText()];
+    return num(held) + num(/\(([^)]*)\)/.exec(all)![1]!) - num(await page.locator('.ed-gold b').innerText());
+  }).toBe(0);
 }
 
 for (const size of SIZES) test.describe(`the sections beside the map ${size.name}`, () => {
@@ -97,6 +119,20 @@ for (const size of SIZES) test.describe(`the sections beside the map ${size.name
     await stands(page);
     await parkMouse(page);
     await shot(page, size, 'beside-trade-long-name');
+    // A city told to make Gold counts at once, here as in the top bar.
+    await goldAgrees(page);
+    const before = await page.locator('.ed-gold b').innerText();
+    await page.evaluate(() => { const g = (window as unknown as GameWindow).legatum, s = g.getState(), v = s.views![s.seat]!, city = v.cities.find((c) => c.owner === v.me && c.detail)!;
+      g.setState({ orders: s.orders.map((o, i) => (i === s.seat ? [{ type: 'SetProduction', city: city.id, item: { kind: 'Project', project: 'Gold' } }] : o)) as never }); });
+    await expect(page.locator('.ed-gold b')).not.toHaveText(before);
+    await goldAgrees(page);
+    await page.evaluate(() => { const g = (window as unknown as GameWindow).legatum, s = g.getState(); g.setState({ orders: s.orders.map(() => []) }); });
+    await expect(page.locator('.ed-gold b')).toHaveText(before);
+    await page.getByTestId('trade-good-Steel').click();
+    await expect(page.getByTestId('best-offer')).toBeVisible();
+    await linedUp(page);
+    await shot(page, size, 'beside-material-long-name');
+    await page.getByRole('button', { name: /All materials/ }).click();
     await page.getByTestId('trade-good-Steel').click();
     // A build that waits in a city takes its Steel when the turn ends, and the page says so beside what is free.
     await changeView(page, (v) => {
@@ -208,6 +244,9 @@ for (const size of SIZES) test.describe(`the sections beside the map ${size.name
     await page.waitForTimeout(1200);
     await parkMouse(page);
     await shot(page, size, 'beside-trade-three-figures');
+    // A dot stands between marks, never between the two amounts of one: "·18 more" reads like a minus.
+    expect(await page.locator('.ed-notes td > span *').evaluateAll((all) => all.filter((e) => getComputedStyle(e, '::before').content !== 'none').map((e) => e.textContent))).toEqual([]);
+    await goldAgrees(page);
     // An offer after two marks starts its own line, so its price is never split from its name.
     const offer = page.locator('.ed-notes span + .good').first();
     if (await offer.count()) {
@@ -260,9 +299,21 @@ for (const size of SIZES) test.describe(`the sections beside the map ${size.name
     const cut = await page.getByTestId('empire-price').evaluateAll((all) => all.filter((li) => !li.querySelector('.empire-relation')
       || [...li.querySelectorAll('*')].some((e) => e.getBoundingClientRect().right > li.getBoundingClientRect().right + 1)).map((li) => li.textContent));
     expect(cut).toEqual([]);
+    await linedUp(page);
     await prices.scrollIntoViewIfNeeded();
     await parkMouse(page);
     await shot(page, size, 'beside-material-each-turn');
+    // Both empires in the list: the mark after the longer name wraps, and lines up with it.
+    await page.getByRole('button', { name: /All materials/ }).click();
+    await page.getByTestId('trade-good-Steel').click();
+    await page.getByRole('group', { name: 'Buy or sell' }).getByRole('button', { name: 'Sell', exact: true }).click();
+    await page.getByRole('button', { name: /^Gold a turn/ }).click();
+    if (await prices.locator('summary').count()) await prices.locator('summary').click();
+    await expect(page.getByTestId('empire-price').filter({ hasText: 'Leonidas' })).toBeVisible();
+    await linedUp(page);
+    await prices.scrollIntoViewIfNeeded();
+    await parkMouse(page);
+    await shot(page, size, 'beside-material-list-long-name');
   });
 
   test('the old World market window marks a refused rule in red on the chosen row too', async ({ page }) => {
@@ -372,6 +423,39 @@ for (const size of SIZES) test.describe(`the sections beside the map ${size.name
 
   test.describe('with his introduction on the screen', () => {
     test.use({ empireIntro: 'show' });
+    test('with his tips on, the advisor says one thing at a time in the first turns of the Medieval Age', async ({ page }) => {
+      await open(page, EARLY, '', { hints: true });
+      const medieval = async () => { await changeView(page, (v) => { v.world_age = 2; v.diplomacy.proposals = []; }); await select(page, null); await beginMedievalAge(page); };
+      const talk = page.getByTestId('advisor-talk'), card = page.getByTestId('advisor');
+      /** Watches for three seconds, and says what was on the screen. */
+      const watch = async () => {
+        let talked = false, tipped = false;
+        for (let i = 0; i < 15; i++) {
+          const [a, b] = await page.evaluate(() => ['advisor-talk', 'advisor'].map((id) => [...document.querySelectorAll(`[data-testid="${id}"]`)].some((e) => e.checkVisibility({ visibilityProperty: true, opacityProperty: true }))));
+          expect(a && b, 'the introduction and a tip at once').toBe(false);
+          talked ||= a!; tipped ||= b!;
+          await page.waitForTimeout(200);
+        }
+        return { talked, tipped };
+      };
+      await medieval();
+      await expect(talk).toContainText('The side panel now has five sections');
+      expect(await watch()).toEqual({ talked: true, tipped: false });
+      await shot(page, size, 'beside-introduced-tips-on');
+      await page.keyboard.press('Escape');
+      await expect(talk).toHaveCount(0);
+      expect((await watch()).talked).toBe(false);
+      for (let turn = 1; turn <= 2; turn++) {
+        await endPlanning(page);
+        await expect.poll(() => page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return s.views![s.seat]!.turn; }), { timeout: 60_000 }).toBe(EARLY[1] + turn);
+        await clearOverlays(page);
+        await medieval();
+        expect((await watch()).talked).toBe(false);
+        await expect(card.filter({ hasText: 'five sections' })).toHaveCount(0);
+      }
+      await shot(page, size, 'beside-two-turns-later');
+    });
+
     for (const way of ['C', 'the Cities button']) test(`the advisor stops speaking of the sections when ${way} opens them`, async ({ page }) => {
       await open(page, EARLY, '', { hints: true, seenHints: ['welcome', 'report'] });
       await changeView(page, (v) => { v.world_age = 2; v.diplomacy.proposals = []; });
@@ -464,7 +548,7 @@ for (const size of SIZES) test.describe(`the sections beside the map ${size.name
     expect(relay).toBeTruthy();
     for (const p of [host, guest]) await p.addInitScript(() => {
       localStorage.setItem('legatum.intro.v1', 'off');
-      localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
+      Object.assign(globalThis, { __legatumAdvisorEnabled: false });
     });
     await startOnline(host, guest);
     await select(guest, null);

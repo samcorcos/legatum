@@ -560,6 +560,7 @@ pub(crate) fn aircraft_strike_unit(
     }
     // The plane as a temporary unit standing in its city, as resolution does.
     Some(crate::view::UnitView {
+        exit_path: None,
         id: a.id,
         owner: a.owner,
         kind: a.kind,

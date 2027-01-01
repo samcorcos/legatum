@@ -81,7 +81,7 @@ const SCREENS = [
   const game = fs.readFileSync(savePath, 'utf8');
   await page.addInitScript(({ game, turn }) => {
     localStorage.setItem('legatum.autosave.v1', JSON.stringify({ format: 'legatum-save', version: 1, client: 'wasm', turn, names: ['Me'], savedAt: new Date().toISOString(), game }));
-    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
+    Object.assign(globalThis, { __legatumAdvisorEnabled: false });
     localStorage.removeItem('legatum.research-view.v1');
   }, { game, turn });
 

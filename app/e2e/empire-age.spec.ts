@@ -2,7 +2,7 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
 import { clearOverlays } from '../e2e-hosted/clearOverlays';
-import { openSaveFile } from './autosave';
+import { disableHints, openSaveFile } from './autosave';
 import { setMapSeed } from './mapSeed';
 import { openDiplomacy } from './sections';
 import { startOnline } from './startOnline';
@@ -40,7 +40,7 @@ test('a new game, and a game between AI empires to watch', async ({ page }) => {
     if (/Watch/.test(button.source)) await page.getByLabel('Seat 1 type').selectOption('ai');
     await page.getByRole('button', { name: button }).click();
   };
-  await page.addInitScript(() => localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] })));
+  await disableHints(page);
   await start(/Watch AI vs AI/i);
   await expect(page.getByTestId('observer-bar')).toBeVisible({ timeout: 60_000 });
   await page.getByTestId('obs-perspective').selectOption({ index: 2 });
@@ -71,9 +71,7 @@ test('?empirezoom=0 still opens the old windows', async ({ page }) => {
 
 test('the first turn of an online game, for the host and for the guest', async ({ page: host, guestPage: guest, relay }) => {
   expect(relay).toBeTruthy();
-  for (const p of [host, guest]) await p.addInitScript(() => {
-    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-  });
+  for (const p of [host, guest]) await disableHints(p);
   await startOnline(host, guest);
   for (const p of [host, guest]) { expect(await age(p)).toBe(1); await sections(p, PAIR); }
 });

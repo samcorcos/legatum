@@ -18,7 +18,7 @@ async function startSolo(page: Page) {
   await choosePeople(page, 'Switzerland');
   await page.getByRole('button', { name: /^Start game/ }).click();
   await expect(page.getByTestId('turn-number')).toHaveText('1');
-  await page.getByTestId('advisor').getByRole('button', { name: 'Turn off', exact: true }).click();
+  await page.getByTestId('advisor').getByRole('button', { name: 'Turn off for this game', exact: true }).click();
 }
 
 const cameraX = (page: Page) => page.evaluate(() => (window as unknown as { legatumMap: { camera: { x: number } } }).legatumMap.camera.x);

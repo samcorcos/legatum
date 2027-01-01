@@ -768,6 +768,29 @@ fn host_of(v: &crate::view::PlayerView, x: Slot) -> CityId {
         .city
 }
 
+#[test]
+fn only_the_owner_sees_the_station_and_exit_previews() {
+    let (mut s, _, _, _) = before_the_deed(Faction::Mongols);
+    for r in &mut s.diplomacy.as_mut().unwrap().relations {
+        r.state = crate::diplomacy::RelationState::Peace;
+    }
+    let scout = crate::game::spawn_unit(&mut s, P0, UnitKind::Scout, at(4, 13));
+    crate::visibility::update_explored(&mut s);
+    let mine = crate::view::player_view(&s, P0);
+    assert!(mine.deed_preview.is_some());
+    let unit = mine.units.iter().find(|u| u.id == scout).unwrap();
+    assert!(!unit.exit_path.as_ref().unwrap().is_empty());
+    for view in [
+        crate::view::player_view(&s, P1),
+        crate::view::watched_view(&s, P0),
+        crate::view::observer_view_for(&s, P0),
+    ] {
+        assert!(view.deed_preview.is_none());
+        let unit = view.units.iter().find(|u| u.id == scout).unwrap();
+        assert!(unit.exit_path.is_none());
+    }
+}
+
 /// #5028: the Station, the Diwan and the Walls of Constantinople can be chosen the turn their
 /// mission begins, exactly as an active mission offers them.
 #[test]

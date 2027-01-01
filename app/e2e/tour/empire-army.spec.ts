@@ -1,10 +1,13 @@
 // The Army section of the Empire view (issue 4798): what waits, a type opened, a whole type upgraded and taken back, 60 units of 12 types,
-// and every column, then twenty waiting units of a real late game settled with a click for each type. `EmpireArmy.test.tsx` runs everywhere; this needs a graphics card.
+// and every column, then one click per type in a real late game with twenty units. `EmpireArmy.test.tsx` runs everywhere; this needs a graphics card.
+import { openGame } from '../autosave';
+import { coreFixture } from '../../src/test/coreFixture';
+import { hallFixture } from '../../src/test/hallFixture';
 import { unitStatsFor } from '../../src/data';
 import type { UnitKind } from '../../src/types';
 import { test, expect } from '../fixtures';
 import { raceSave } from '../raceHolds';
-import { changeView, MAP_ARGS, needsTheMap, openEmpire, openMap, share, showEmpire } from './empireMap';
+import { beginMedievalAge, changeView, MAP_ARGS, needsTheMap, openEmpire, openMap, share, showEmpire, toEmpire } from './empireMap';
 import { shot, SIZES, type GameWindow } from './helpers';
 
 const KINDS = ['Musketman', 'Pikeman', 'MechanisedInfantry', 'RocketArtillery', 'AutonomousArmour', 'Artillery', 'Cavalry', 'Tank', 'Settler', 'Scout', 'FieldCannon', 'Infantry'] as const satisfies readonly UnitKind[];
@@ -20,6 +23,37 @@ test.use({ channel: 'chromium', launchOptions: { args: MAP_ARGS } });
 for (const size of SIZES) test.describe(`the Empire view's Army ${size.name}`, () => {
   test.use({ viewport: { width: size.width, height: size.height } });
   test.setTimeout(180_000);
+
+  test('a stranded Scout opens from Army with only the moves that lead out', async ({ page }) => {
+    const { fixture, scout } = hallFixture('rival');
+    await openGame(page, coreFixture(fixture), { turn: 12, url: '/?client=wasm', storage: { 'legatum.map-view.v1': '3d' } });
+    await toEmpire(page);
+    // The save selects its only idle unit. Open its card from the Army row instead.
+    await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select(null));
+    await beginMedievalAge(page);
+    await page.getByRole('button', { name: 'Empire', exact: true }).click();
+    await expect.poll(() => share(page), { timeout: 20_000 }).toBe(1);
+    await page.locator('.ep-nav').getByRole('button', { name: 'Army' }).click();
+    await page.locator('[data-type="land-Scout"]').click();
+    const row = page.locator(`[data-testid="empire-unit"][data-unit="${scout}"]`);
+    const why = 'At Peace, leave the Mongols’ land.';
+    await expect(row).toContainText(why);
+    await expect(row).toContainText(/near Sarai/i);
+    await expect(row).toContainText('Walks out automatically');
+    await expect(row).not.toContainText(/Sleep|Skip|Fortify/);
+    await expect(page.locator('.ea-rest')).toContainText('1 must leave closed land.');
+    await expect(page.locator('.ea-do')).toHaveCount(0);
+    await expect(page.locator('.unit-panel')).toHaveCount(0);
+    await shot(page, size, 'empire-withdrawal');
+    await row.click();
+    await expect.poll(() => share(page), { timeout: 20_000 }).toBe(0);
+    await page.getByTestId('leave-land').hover();
+    await expect(page.getByTestId('leave-land')).toHaveText(why);
+    const card = page.locator('.unit-panel');
+    await expect(card.getByRole('button', { name: /Sleep|Skip|Fortify|Explore|Heal/ })).toHaveCount(0);
+    await expect(card.getByRole('button', { name: 'Move', exact: true })).toBeVisible();
+    await shot(page, size, 'empire-withdrawal-route');
+  });
 
   test('what waits, 12 types, a whole type upgraded and undone, every column, and a unit on the close map', async ({ page }) => {
     await openEmpire(page, 'p892-race-panel-t203', 203);
@@ -77,7 +111,7 @@ for (const size of SIZES) test.describe(`the Empire view's Army ${size.name}`, (
     await expect.poll(() => share(page), { timeout: 20_000 }).toBe(0);
   });
 
-  test('twenty waiting units of a late game are settled with one click for each type, apart from those near an enemy', async ({ page }) => {
+  test('twenty late-game units: rest each type except those near an enemy or in closed land', async ({ page }) => {
     await openMap(page, 'sim-9233-race-t276', 276, raceSave(276, 0));
     // The save opens on its Settler, and the lens bar of a Settler covers the Empire button at 1000x600.
     await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select(null));
@@ -98,9 +132,15 @@ for (const size of SIZES) test.describe(`the Empire view's Army ${size.name}`, (
     for (let left = clicks - 1; left >= 0; left--) { await buttons.first().click(); await expect(buttons).toHaveCount(left); }
     const { orders, errors } = await state();
     expect(errors).toEqual([]);
-    const near = (await page.locator('.ea-rest p').allTextContents()).reduce((n, t) => n + Number(/(\d+) (?:left )?near an enemy/.exec(t)?.[1] ?? 0), 0);
-    expect(near).toBeGreaterThan(0);
-    expect(orders + near).toBe(20);
+    const lines = await page.locator('.ea-rest p').allTextContents();
+    const count = (pattern: RegExp) => lines.reduce((n, t) => n + Number(pattern.exec(t)?.[1] ?? 0), 0);
+    const near = count(/(\d+) (?:left )?near an enemy/), leaving = count(/(\d+) must leave closed land/);
+    const blocked = await page.evaluate(() => {
+      const s = (window as unknown as GameWindow).legatum.getState(), v = s.views![s.seat]!;
+      return v.units.filter((u) => u.owner === v.me && u.exit_path?.length === 0).length;
+    });
+    expect({ near, leaving, blocked }).toEqual({ near: 8, leaving: 5, blocked: 1 });
+    expect(orders + near + leaving + blocked).toBe(20);
     await page.mouse.move(300, size.height - 4);
     await shot(page, size, 'empire-army-20-rest');
     expect(await fit()).toBeGreaterThanOrEqual(7);

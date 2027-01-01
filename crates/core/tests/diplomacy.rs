@@ -631,8 +631,11 @@ fn closed_borders_require_progress_to_exit_and_forbid_healing_fortifying_or_atta
         .unwrap();
     assert_eq!(healing.total, 0);
     assert_eq!(healing.parts, vec![("Closed foreign territory".into(), 0)]);
-    let (s, _) = step(&s, &[(0, vec![Order::SkipUnit { unit: a }])]);
-    assert_eq!((s.units[&a].hp, s.units[&a].fortify), (60, 0));
+    let skip = Order::SkipUnit { unit: a };
+    assert!(!validate_orders(&s, PlayerId(0), std::slice::from_ref(&skip)).is_empty());
+    let (walking, _) = step(&s, &[(0, vec![skip])]);
+    assert_eq!((walking.units[&a].hp, walking.units[&a].fortify), (60, 0));
+    assert_ne!(walking.units[&a].pos, h(6, 5));
     let toward_exit = h(6, 5).neighbors()[0];
     let (s, _) = step(
         &s,
@@ -655,7 +658,10 @@ fn closed_borders_require_progress_to_exit_and_forbid_healing_fortifying_or_atta
             }],
         )],
     );
-    assert_eq!(next.units[&a].pos, toward_exit, "cannot move deeper");
+    assert!(
+        next.unit_in_open_land(&next.units[&a]),
+        "invalid move defaults to walking out"
+    );
     let mut s = s;
     spawn_unit(
         &mut s,
@@ -663,7 +669,7 @@ fn closed_borders_require_progress_to_exit_and_forbid_healing_fortifying_or_atta
         UnitKind::Spearman,
         toward_exit.neighbors()[0],
     );
-    let (s, _) = step(&s, &[(0, vec![war(2)])]);
+    let (s, _) = step(&s, &[(0, vec![war(2), walk(a, toward_exit.neighbor(1))])]);
     let order = Order::RangedAttack {
         unit: a,
         target: toward_exit.neighbors()[0],
@@ -708,7 +714,7 @@ fn explicit_attack_forecasts_reject_closed_territory_like_validation() {
                 errors,
                 vec![OrderError {
                     index: 0,
-                    message: "Cannot attack from closed foreign territory".into()
+                    message: "Move closer to an exit from closed foreign territory".into()
                 }]
             );
         } else {
@@ -954,6 +960,8 @@ fn former_ally_stays_in_closed_land_then_can_attack_once_war_is_declared_on_it()
         target: h(7, 5),
     };
     assert!(!validate_orders(&s, PlayerId(0), std::slice::from_ref(&shot)).is_empty());
+    let (peace, _) = step(&s, &[]);
+    assert_ne!(peace.units[&archer].pos, h(6, 5));
     // It can't start the War from in there (#4136); the other side can.
     assert!(!validate_orders(&s, PlayerId(0), &[war(1)]).is_empty());
     let (s, _) = step(&s, &[(1, vec![war(0)])]);
@@ -2748,7 +2756,7 @@ fn alliance_refusal_never_names_an_empire_the_reader_has_not_met() {
 }
 
 #[test]
-fn peace_closing_borders_wakes_damaged_healing_unit_without_claiming_full_heal_or_waking_sleep() {
+fn peace_closing_borders_wakes_sleep_and_heal_without_claiming_full_heal() {
     let mut s = rich(game(&[0, 1]));
     // Isolate closed-border healing from faction rules (Byzantium camping / Celts attrition).
     s.player_mut(PlayerId(0)).faction = Faction::Switzerland;
@@ -2828,23 +2836,16 @@ fn peace_closing_borders_wakes_damaged_healing_unit_without_claiming_full_heal_o
         Event::HealStopped { unit, .. } if *unit == nearly_full
     )));
 
-    // Ordinary Sleep is untouched by closed borders.
-    assert_eq!(
-        s.units[&sleeper].standing_order,
-        Some(legatum_core::types::StandingOrder::Sleep)
-    );
-    assert!(!s.units[&sleeper].needs_orders);
+    // Peace also wakes sleepers, without a Heal notice.
+    assert_eq!(s.units[&sleeper].standing_order, None);
+    assert!(s.units[&sleeper].needs_orders);
     assert!(!events.iter().any(|e| matches!(
         e,
         Event::HealStopped { unit, .. } | Event::UnitHealed { unit, .. } if *unit == sleeper
     )));
 
-    // Next turn: sleeper stays asleep with 0 heal; wounded unit does not emit HealStopped again.
     let (s, next_events) = step(&s, &[]);
-    assert_eq!(
-        s.units[&sleeper].standing_order,
-        Some(legatum_core::types::StandingOrder::Sleep)
-    );
+    assert_ne!(s.units[&sleeper].pos, sleeper_pos);
     assert_eq!(s.units[&sleeper].hp, 65);
     assert!(
         !next_events
@@ -4050,6 +4051,40 @@ fn only_the_side_that_is_outside_can_declare() {
 }
 
 #[test]
+fn ending_open_borders_requires_a_walk_on_the_next_turn() {
+    let mut s = game(&[0, 1]);
+    s.setup.deals = true;
+    let mut s = open_borders(&s, 0, 1);
+    assert!(s.borders_open(PlayerId(0), PlayerId(1)));
+    hold_land(&mut s, 1, h(6, 5));
+    let unit = spawn_unit(&mut s, PlayerId(0), UnitKind::Spearman, h(6, 5));
+    let end = Order::BreakTreaty {
+        with: TeamId(0),
+        agreement: legatum_core::diplomacy::Agreement::OpenBorders,
+    };
+    let (s, _) = step(&s, &[(1, vec![end])]);
+    assert_eq!(s.units[&unit].pos, h(6, 5));
+    assert!(!s.unit_in_open_land(&s.units[&unit]));
+    let (s, _) = step(&s, &[]);
+    assert!(s.unit_in_open_land(&s.units[&unit]));
+}
+
+#[test]
+fn new_borders_require_an_exit_unless_a_valid_surprise_war_opens_them() {
+    let mut s = game(&[0, 1]);
+    let unit = spawn_unit(&mut s, PlayerId(0), UnitKind::Spearman, h(8, 5));
+    let settler = spawn_unit(&mut s, PlayerId(1), UnitKind::Settler, h(8, 4));
+    let (s, _) = step(&s, &[(1, vec![Order::FoundCity { unit: settler }])]);
+    assert!(!s.unit_in_open_land(&s.units[&unit]));
+    let (walked, _) = step(&s, &[]);
+    assert!(walked.unit_in_open_land(&walked.units[&unit]));
+    assert_eq!(blocked(&s, 0, &war(1)), None);
+    let (fought, _) = step(&s, &[(0, vec![war(1)])]);
+    assert!(at_war(&fought, 0, 1));
+    assert_eq!(fought.units[&unit].pos, h(8, 5));
+}
+
+#[test]
 fn a_unit_the_borders_grew_over_does_not_hold_up_war_until_it_moves() {
     let mut s = game(&[0, 1]);
     open_both_ways(&mut s, 0, 1);
@@ -4239,7 +4274,9 @@ fn an_alliance_that_starts_a_war_waits_and_tells_the_other_side_nothing() {
     let reason = blocked(&inside, 0, &ally_offer(1)).expect("it would be at War with 2");
     assert!(reason.starts_with("You can't sign this Alliance while you have units in "));
 
-    // Offered from outside; then a unit of 0 stands inside when 1 answers.
+    // Acceptance checks positions at the boundary. Give 0 passage so its
+    // unit really is still inside when 1 answers.
+    open_both_ways(&mut s, 0, 2);
     let (offered, _) = step(&s, &[(0, vec![ally_offer(1)])]);
     let id = offered.diplomacy.as_ref().unwrap().proposals[0].id.0;
     let mut inside = offered.clone();
@@ -4597,7 +4634,9 @@ fn a_war_on_a_former_ally_held_up_by_units_inside_is_no_betrayal() {
     assert!(at_war(&fought, 0, 1));
     assert_eq!(betrayers(&fought), [(TeamId(0), TeamId(1))]);
     // A unit that takes the ten turns to leave leaves a War that betrays nobody.
-    let mut late = tried;
+    assert!(tried.unit_in_open_land(&tried.units[&unit]));
+    let mut late = s.clone();
+    open_both_ways(&mut late, 0, 1);
     while late.turn < s.turn + 10 {
         late = step(&late, &[]).0;
     }
@@ -4643,4 +4682,31 @@ fn a_call_or_alliance_against_a_former_ally_held_up_by_units_inside_is_no_betray
     assert_eq!(betrayers(&held), []);
     let signed = step(&offered, &[(2, sign)]).0;
     assert_eq!(betrayers(&signed), [(TeamId(0), TeamId(1))]);
+}
+
+#[test]
+fn border_growth_does_not_block_war_during_the_forced_walk() {
+    let mut s = game(&[0, 1, 2]);
+    let at = h(6, 5);
+    for tile in at.within(3) {
+        s.map.get_mut(tile).unwrap().owner = Some(PlayerId(1));
+    }
+    for i in 0..s.map.len() {
+        s.player_mut(PlayerId(0)).explored.set(i);
+    }
+    let unit = spawn_unit(&mut s, PlayerId(0), UnitKind::Spearman, at);
+    s.diplomacy.as_mut().unwrap().grown_over.insert(unit, at);
+    let (n, _) = step(&s, &[]);
+    let to = n.units[&unit].pos;
+    assert_ne!(to, at);
+    assert_eq!(
+        n.diplomacy.as_ref().unwrap().grown_over.get(&unit),
+        Some(&to)
+    );
+    assert!(blocked(&n, 0, &war(1)).is_none());
+    s.map.get_mut(to).unwrap().owner = Some(PlayerId(2));
+    let (n, _) = step(&s, &[(0, vec![walk(unit, to)])]);
+    assert_eq!(n.units[&unit].pos, to);
+    assert!(!n.diplomacy.as_ref().unwrap().grown_over.contains_key(&unit));
+    assert!(blocked(&n, 0, &war(2)).is_some());
 }

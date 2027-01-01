@@ -1,6 +1,6 @@
 // Faction goals increment 5 for the screen tour and tests: the Yam Relay Station in each state a player
 // meets it. Injected visual fixture only; not imported by the app.
-//  own:       you are Mongols; the Station stands in your city B (its land is open to everyone), A is walled
+//  own:       you are Mongols; the Station stands in your city B, A is walled
 //  ownWalled: as `own`, but the Station's own city is walled (the plaque must clear the wall ring)
 //  buildable: you are Mongols with no Station yet: any city can build it
 //  building:  as `buildable`, but C is already building it, so A's card is locked
@@ -43,7 +43,7 @@ export function hallFixture(mode: HallMode) {
   const at = (col: number, row: number) => f.cities.find((c) => c.pos.q === fromOffset(col, row).q && c.pos.r === fromOffset(col, row).r)!;
   const A = at(5, 5), B = at(12, 7), C = at(6, 10), D = at(22, 5), E = at(23, 10);
   for (const c of f.cities) { c.population = 4; c.buildings = []; c.producing = null; c.prod = 0; c.productionQueue = []; c.productionBanked = []; }
-  // The Mongols empire's borders reach three hexes around each city, so the open road has land to cross.
+  // The Mongols empire's borders reach three hexes around each city.
   for (const c of [A, B, C, D, E]) {
     for (const h of within(c.pos, 3)) { const i = idxOf(f, h); if (i >= 0 && f.terrain[i] !== 'Ocean' && f.owner[i] < 0) { f.owner[i] = c.owner; f.tileCity[i] = c.id; } }
   }

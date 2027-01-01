@@ -75,6 +75,9 @@ describe('feature discovery', () => {
     expect(pastRefused(ctx, { type: 'SetAutomation', unit: scout.id, automation: 'Explore' })).not.toBe('autoExplore');
     expect(discoverySuggestion(ctx, seen, [], { explore: 1 })?.id).not.toBe('autoExplore');
     expect(discoverySuggestion(ctx, seen, ['autoExplore'], {})?.id).not.toBe('autoExplore');
+    scout.exit_path = [neighbors(scout.pos)[0]];
+    expect(discoverySuggestion(ctx, seen, [], {})).toBeNull();
+    delete scout.exit_path;
     scout.hp = 59;
     expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('autoExplore');
     scout.hp = 100; scout.occupation_lock = 1;

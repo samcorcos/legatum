@@ -647,6 +647,53 @@ fn closed_border_barbarian_and_allied_city_unit_masks_match_core_rules() {
 }
 
 #[test]
+fn withdrawal_choices_match_core_even_before_crossing_the_border() {
+    let mut state = game::new_game(&six_player_setup(101, 48, 32, Some(100)));
+    let me = PlayerId(0);
+    let other = PlayerId(1);
+    let from = legatum_core::Hex::from_offset(24, 16);
+    state.units.clear();
+    let unit = game::spawn_unit(&mut state, me, UnitKind::Spearman, from);
+    let step = from.neighbor(0);
+    let exit = step.neighbor(0);
+    for h in from.within_iter(2) {
+        let tile = state.map.get_mut(h).unwrap();
+        tile.owner = (h != exit).then_some(other);
+        tile.terrain = Terrain::Grassland;
+        let i = state.map.index(h).unwrap();
+        state.player_mut(me).explored.set(i);
+    }
+    for boxed in [false, true] {
+        if boxed {
+            for h in from.neighbors() {
+                state.map.get_mut(h).unwrap().terrain = Terrain::Mountains;
+            }
+        }
+        let mask = compute_action_masks(&state, me).units[0];
+        assert_eq!(mask[0], u8::from(boxed));
+        assert_eq!(mask[1], u8::from(!boxed));
+        assert_eq!(&mask[7..], &[0, 0, 0]);
+        for (choice, bit) in mask.into_iter().enumerate() {
+            let mut action = PlayerAction::default();
+            action.units[0] = choice as i32;
+            let orders = decode_orders(&state, me, &action);
+            if (1..=6).contains(&choice) {
+                let to = from.neighbor(choice - 1);
+                let order = Order::MoveUnit { unit, to };
+                let legal =
+                    rules::validate_orders(&state, me, std::slice::from_ref(&order)).is_empty();
+                assert_eq!(bit, u8::from(legal));
+                if legal {
+                    assert_eq!(orders, vec![order]);
+                    continue;
+                }
+            }
+            assert!(orders.is_empty(), "{choice} {orders:?}");
+        }
+    }
+}
+
+#[test]
 fn exhaustive_masked_legal_bits_validate_cleanly_across_rollouts() {
     for &seed in &[17u64, 4242, 9009] {
         let setup = six_player_setup(seed, 48, 32, Some(40));

@@ -2,7 +2,7 @@
 // the window on the turn, with a unit selected and with a city selected, and the frame is where the spec puts it.
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
-import { seedSave, readSaveFile } from './autosave';
+import { disableHints, seedSave, readSaveFile } from './autosave';
 import { openLateRace } from './lateRaceSave';
 import { setMapSeed } from './mapSeed';
 import { dismissCelebrations, type GameWindow } from './tour/helpers';
@@ -39,7 +39,7 @@ for (const size of SIZES) test.describe(`desktop frame at ${size.width}×${size.
 
   test('the frame is in place and the map keeps its share of the window', async ({ page }) => {
     test.setTimeout(150_000);
-    await page.addInitScript(() => { if (location.protocol.startsWith('http')) localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] })); });
+    await disableHints(page);
     await start(page);
     const block = page.getByTestId('desk-turn-block');
     await expect(page.locator('.topbar, .right-sidebar, .seatbar .cta')).toHaveCount(0);

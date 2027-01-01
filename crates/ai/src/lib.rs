@@ -418,6 +418,7 @@ pub trait Brain: Send {
         drop_leaving_orders_of_locked_units(&view, &mut orders);
         drop_purchases_in_frozen_cities(&view, &mut orders);
         self.finish_orders(full_view, &view, &mut orders);
+        plan_exits(full_view, &mut orders);
         orders
     }
 
@@ -427,6 +428,25 @@ pub trait Brain: Send {
         view: &PlayerView,
     ) -> (Vec<Order>, Option<OrderTrace>) {
         (self.orders(view), None)
+    }
+}
+
+/// Closed borders override routine jobs, including a planner's choice to
+/// disband a trapped unit to start a War. Never spend a unit on withdrawal.
+pub(crate) fn plan_exits(view: &PlayerView, orders: &mut Vec<Order>) {
+    for (unit, plan) in legatum_core::rules::movement::exit_plans(view) {
+        orders.retain(|o| legatum_core::rules::units::order_unit(o) != Some(unit));
+        if !plan.keep_route
+            && let Some(&to) = plan.path.last()
+        {
+            let path = plan.path;
+            orders.push(Order::MoveUnitPath {
+                unit,
+                to,
+                path,
+                stop_on_block: true,
+            });
+        }
     }
 }
 

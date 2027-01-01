@@ -1,4 +1,4 @@
-// The advisor's introduction to the Empire view (#4798), and on the 2D map to its five sections: once in each game for each player, even with his tips off.
+// The advisor's introduction to the Empire view (#4798), and on the 2D map to its five sections: once in each game for each player, even with the advisor turned off for that game.
 import { create } from 'zustand';
 import { useEffect } from 'react';
 import { empireSwitchOn, useEmpireOpen } from '../empireUnlock';

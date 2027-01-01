@@ -168,7 +168,7 @@ export function actionLines(action: DiplomaticAction, view: PlayerView): ForYou[
       return o.kind === 'Alliance' ? [...warLines(action, view, false), ...allianceCosts(action, view)]
         : [...agreeLines(action, view), { tone: 'note', text: `If accepted, Peace starts the turn after, guaranteed for ${TREATY_TERMS.guaranteeTurns} turns. Borders close.` }];
     case 'BreakTreaty':
-      if (o.agreement === 'OpenBorders') return [{ tone: 'note', text: 'No betrayal. Units inside may stay, but can’t attack, heal or fortify there.' }];
+      if (o.agreement === 'OpenBorders') return [{ tone: 'note', text: 'No betrayal. Units inside must walk out. They can’t attack, heal or fortify there.' }];
       // Leaving at no cost is said once, in the Alliance's own lines above (allianceLines).
       return [...betrayalLines(action, view),
         { tone: 'note', text: `The Alliance ends turn ${action.effective_turn}: no more shared sight or open borders` },
@@ -245,16 +245,9 @@ export function callLines(call: WarCall, view: PlayerView, forecastView: PlayerV
 }
 
 
-/** Peace closes borders, except where a Yam Relay Station's holder opens its land to every empire. */
 export function peaceBorders(relation: Relation, view: PlayerView): string {
   const other = relation.a === view.team ? relation.b : relation.a;
-  const holds = (team: number) => (view.courier_halls ?? []).some((h) => view.players.find((p) => p.id === h.holder)?.team === team);
-  const theirs = holds(other), ours = holds(view.team);
-  // The Open Borders mark beside the relation already names the treaty: the sentence gives only its effect.
-  if (bordersOpen(view, other)) return 'borders open both ways';
-  return theirs && ours ? 'borders open both ways (Yam Relay Stations)'
-    : theirs ? 'their land is open to you (their Yam Relay Station), yours stays closed'
-      : ours ? 'your land is open to them (your Yam Relay Station), theirs stays closed' : 'closed borders';
+  return bordersOpen(view, other) ? 'borders open both ways' : 'closed borders';
 }
 
 /** Where you stand with an empire, in one or two plain sentences. */

@@ -20,6 +20,7 @@ use std::f32::consts::{FRAC_PI_3, PI, TAU};
 
 pub mod fill;
 mod grid;
+pub mod medieval;
 pub mod village;
 mod worn;
 
@@ -1275,7 +1276,7 @@ mod tests {
         ("ancient", 0, 1),
         ("ancient-town", 1, 4),
         ("classical-city", 1, 13),
-        ("medieval-town", 2, 4),
+        ("medieval-metropolis", 2, 4),
         ("medieval-metropolis", 2, 13),
         ("renaissance-town", 3, 1),
         ("renaissance-city", 3, 8),
@@ -1293,6 +1294,9 @@ mod tests {
     fn of(lots: &[Lot], (_, age, people): (&str, usize, u32), site: &Site) -> Plan {
         if let Some(people) = village::people(age, people) {
             return village::plan(lots, people, towns::ground(age), site);
+        }
+        if age == towns::MEDIEVAL {
+            return medieval::plan(lots, site, towns::size(people));
         }
         plan(lots, &towns::chosen(lots, age, people), site)
     }
@@ -1369,7 +1373,7 @@ mod tests {
                 let site = site(&lots, tile, look, roads, &river);
                 let plan = of(&lots, look, &site);
                 let houses = |p: &&Place| lots[p.lot].house;
-                let all = if streets(&lots) || plan.village.is_some() {
+                let all = if streets(&lots) || plan.village.is_some() || look.1 == towns::MEDIEVAL {
                     let room = Room {
                         shut: 0,
                         dry: &|_| f32::MAX,
