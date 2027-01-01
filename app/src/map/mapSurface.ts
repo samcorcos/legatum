@@ -282,7 +282,7 @@ function precompileHeavyShaders(renderer: RendererModule): Promise<void> {
       const g0 = bgl([f2d, f2d, u2d, f2d, filtering, f2dArray, filtering, f2dArray, f2dArray]);
       const g1 = bgl([f2dArray, u2d, f2d, f2d]);
       // `rock` there: only the painting of pages reads it.
-      const rock = bgl([f2d]);
+      const rock = bgl([f2d, f2d]);
       // `board/crops.rs::Crops::new`, `board/models.rs::Models::new`, `light.rs::Casters::new`,
       // `gpu.rs::Halver::new`, and `finish.rs::Finish::new`.
       const crops = bgl([f2dArray]);
