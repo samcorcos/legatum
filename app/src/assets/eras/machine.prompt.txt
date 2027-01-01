@@ -1,0 +1,15 @@
+2027-01-01 (#5284). Nano Banana 3 (Antigravity built-in `generate_image`, 16:9), 1344 × 756, then local repairs. Exported with Lanczos resampling as 1920 × 1080 and 1280 × 720 JPEGs, quality 84.
+
+Anchor: Copied verbatim from machine-2 (this set) as Series A anchor per BRIEF.md.
+Original reference images:
+- the earlier industrial painting
+- the earlier modern painting
+
+Prompt:
+Edge-to-edge 16:9 historical oil painting of the Machine Age (circa 1912–1924), showing the exact same harbour city from the exact same elevated hillside vantage point as the reference paintings, sitting chronologically between the Industrial and mid-20th-century eras.
+COMPOSITION: Wide sunlit panorama from a high hillside terrace at lower-left, framed at the far upper-left edge by warm leafy tree boughs. Low stone terrace parapet at the lower left with a small group of people in 1915–1922 period attire (long coats, brimmed hats, cloche hats) gazing out over the city. Horizon in the upper third, with hazy distant mountain ridges beyond the bay. On the right, the wide river opens into a lively harbour crossed in the mid-distance by a riveted steel truss bridge, with steamships, tugboats, cargo barges, and waterfront warehouses along the quays.
+MAIN SUBJECT IN CENTRAL THIRD: On rising ground just above center, a sprawling, monumental red-brick motor-car factory with rows of tall arched industrial windows and sawtooth glass roofs sits alongside three steel-framed skyscrapers going up — bare riveted iron-and-steel grids with lattice boom cranes perched on top — transforming the historic skyline of terracotta roofs and stone masonry buildings.
+STREETS AND TERRACE ROAD: Directly below the lower-left overlook, a wide paved terrace avenue curves past planted park squares toward the central factory and commercial quarter, filled with clearly legible early 1910–1925 vehicles: black Model T touring cars, boxy early coupes and open-cab delivery trucks with high radiators and spoked wheels (sized clearly enough in the near-midground avenue to be immediately recognized as 1910s–1920s motorcars), plus electric streetcars connected by trolley poles to overhead wires, and tall cast-iron electric arc lamps lining the curb.
+SKY: Warm golden-afternoon natural sunlight with glowing cumulus clouds; one early wood-and-canvas biplane glides across the upper sky above the harbour.
+STYLE: Refined classical oil painting by the exact same artist as the two reference paintings — visible oil brushwork, thin luminous glazes, fine cross-hatching in architectural shadows, soft atmospheric haze toward the distant hills. Palette of parchment ivory, warm ochre, aged brass, terracotta, umber, mineral blue, and subdued sage.
+STRICT NEGATIVES: No 1930s or later cars, no metal monoplanes or passenger airliners, no modern glass towers, no text, no lettering, no readable signage, no flags, no watermark, no border or frame, no photographic or 3D-render look.
