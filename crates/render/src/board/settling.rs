@@ -168,7 +168,7 @@ pub fn grown(before: &[City], city: &City, pack: impl Fn(&City) -> String) -> Op
                 && (city.walls > 0) != (old.walls > 0);
             let more = city.tier > old.tier
                 || city.era > old.era
-                || super::village(city) > super::village(old)
+                || super::growth_stage(city) > super::growth_stage(old)
                 || moves;
             let same = pack(city) == pack(old) && !moves;
             let came = if same {
