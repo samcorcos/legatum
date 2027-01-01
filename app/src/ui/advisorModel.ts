@@ -7,7 +7,7 @@ import { settlerErrand, siteRank, suggestedSite } from './ask/advice';
 import { DISCOVERY_IDS, discoverySuggestion, paymentFrom } from './advisorDiscovery';
 import { advisorOrders } from '../automation';
 import { attacksInMelee, buildingStatsFor, costYield, effectiveTurnLimit, EMBARK_TECH, improvementName, isNoGoldPlayer, isWallsWork, itemKey, itemName, itemSummary, techName, wallsRepairing, wallsUpgradeName } from '../data';
-import { cityFireIsLethal } from '../cityFire';
+import { cityFireView, cityFireIsLethal } from '../cityFire';
 import { placeName, unmetPlayer } from '../empires';
 import { atWar, isThreat, peacefulAt, queuedWarTeams, relationKindOf, withQueuedWars } from '../diplomacy';
 import { canImpose, lastCitiesOccupied, wearinessPercent } from '../limitedWars';
@@ -15,7 +15,7 @@ import { campGunsInReach, ownerName } from '../barbarians';
 import { distance, hexEq, tileIndex } from '../hex';
 import { afterOrderedHits, cityExposed } from '../bombard';
 import { emptyCampAt } from '../rangedTargets';
-import { UNIT_ACTIONS, canUnitFortify, effectiveResearchQueue, pendingResearchQueue, researchChosen, researchGoal } from '../orders';
+import { UNIT_ACTIONS, canUnitFortify, effectiveResearchQueue, pendingResearchQueue, pendingUnitOrder, researchChosen, researchGoal } from '../orders';
 import { revealedByTech, withThe } from '../resources';
 import { pendingDecisions } from '../turnFlow';
 import { openForgeAsk } from '../governorAsk';
@@ -117,6 +117,22 @@ const factionOf = (v: PlayerView) => v.players.find((p) => p.id === v.me)?.facti
 const otherSide = (v: PlayerView, owner: number) => owner !== v.me && v.players.find((p) => p.id === owner)?.team !== v.team;
 /** The unit an order to `at` attacks. An ally's never is: it may guard a city it freed for you. */
 const enemyAt = (v: PlayerView, at: Hex) => v.units.find((u) => hexEq(u.pos, at) && otherSide(v, u.owner) && relationKindOf(v, u.owner) !== 'Alliance');
+
+/** The plan predates the player's orders. Leave a destination to its first mover unless the units can share it or fight together. */
+function destinationTaken(ctx: AdvisorContext, unit: UnitView, move: Order, orders: Order[]): boolean {
+  if (move.type !== 'MoveUnit' && move.type !== 'MoveUnitPath') return false;
+  const { view: v } = ctx;
+  const { to } = move;
+  if (enemyAt(v, to) || v.cities.some((c) => hexEq(c.pos, to) && otherSide(v, c.owner)) || supportedCity(v, unit, to)) return false;
+  return ownUnits(v).some((other) => {
+    if (other.id === unit.id || other.military !== unit.military) return false;
+    const action = pendingUnitOrder(orders, other.id);
+    if (action) return (action.type === 'MoveUnit' || action.type === 'MoveUnitPath') && hexEq(action.to, to);
+    // Core clears a march before resolving a shot, even if the shot fails.
+    return !!other.goto && hexEq(other.goto, to) && !ctx.orders.some((o) => o.type === 'RangedAttack' && o.unit === other.id);
+  });
+}
+
 // Match the technologies the AI planner prioritizes under threat (`crates/ai/src/research.rs::is_military_tech`).
 const DEFENCE_TECHS = new Set<TechId>(['Masonry', 'Mathematics', 'Feudalism', 'Machinery', 'Chivalry', 'Gunpowder', 'PikeAndShot', 'Metallurgy', 'MilitaryEngineering', 'Rifling', 'MilitaryScience', 'Cannonry', 'ReplaceableParts', 'Combustion', 'Automobile', 'Steel', 'Flight', 'Robotics', 'StealthTechnology']);
 function researchWhy(order: Extract<Order, { type: 'SetResearch' | 'SetResearchQueue' }>, view: PlayerView): string {
@@ -403,7 +419,7 @@ function researchSuggestion(ctx: AdvisorContext, techs: TechId[], queue: TechId[
 }
 function unitSuggestion(ctx: AdvisorContext, unit: UnitView, order?: Order): Suggestion | null {
   // Walled-city fire destroys this unit before anyone moves: skip doomed units except for a ranged shot that still lands (#1632 item 22).
-  if (cityFireIsLethal(ctx.view, unit) && order?.type !== 'RangedAttack') return null;
+  if (cityFireIsLethal(cityFireView(ctx.view, validOrders(ctx)), unit) && order?.type !== 'RangedAttack') return null;
   const name = advisorUnitLabel(ctx.view, unit), first: AdvisorStep = { instruction: `${ctx.touch ? 'Tap' : 'Click'} your ${name}.`, target: tile(unit.pos) };
   const current = selected(ctx, 'unit', unit.id) ? 1 : 0;
   const site = order?.type === 'FoundCity' ? unit.pos : unit.kind === 'Settler' && (order?.type === 'MoveUnit' || order?.type === 'MoveUnitPath') ? order.to : null;
@@ -702,7 +718,8 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
       if (!unit) continue;
       const planned = plan?.find((o) => UNIT_ACTIONS.has(o.type) && 'unit' in o && o.unit === unit.id);
       // The planner skips for reasons the card cannot show (an escort, a held-back unit), so "skip" would teach waiting.
-      const choice = planned && (planned.type === 'SkipUnit' || opensWar(v, plan!, planned)) ? undefined : planned;
+      const choice = planned && (planned.type === 'SkipUnit' || opensWar(v, plan!, planned)
+        || destinationTaken(ctx, unit, planned, orders)) ? undefined : planned;
       if (learned(practice, choice ? practiceKind(choice, v) : unit.kind === 'Settler' ? null : 'move')) continue;
       const suggestion = unitSuggestion(ctx, unit, choice) ?? unitSuggestion(ctx, unit);
       if (suggestion) return withTouchPanHint(suggestion);

@@ -529,6 +529,12 @@ mod wasm {
             self.board.rising()
         }
 
+        /// Give one mountain range that the last picture did not show the look it should have. Whether there was one: then ask
+        /// `get_ready` again before the next picture.
+        pub fn turn_range(&mut self) -> bool {
+            self.board.turn_range()
+        }
+
         /// The coming packets show another moment of the game, not the next one, so nothing in them counts as just built.
         pub fn look_away(&mut self) {
             self.board.look_away();

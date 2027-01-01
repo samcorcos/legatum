@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, type CSSProperties, type RefObject 
 import { useCombatFx } from '../feel';
 import { useGame } from '../store';
 import { advisorArt, advisorFace, POSES } from './advisorArt';
-import { useStage, type Stage } from './advisorStage';
+import { cardCovers, pinnedCards, useStage, type Stage } from './advisorStage';
 import { openAsk, useAsk, useCanAsk } from './ask/askState';
 
 const useFaction = () => useGame((s) => { const v = s.views?.[s.seat]; return v?.players.find((p) => p.id === v.me)?.faction ?? null; });
@@ -19,7 +19,7 @@ const FIGURE = '.advisor-figure';
 
 /** The advisor himself. A click asks him something, or asks about what he has just said. `said`: he leans in when it changes. */
 export function AdvisorFigure({ stage, speaking, said, about }: { stage: Stage; /** A bubble is beside him, or about to be. */ speaking: boolean; said?: string; /** His suggestion can be asked about. */ about: boolean }) {
-  const faction = useFaction(), canAsk = useCanAsk(), layout = useStage(stage, speaking);
+  const faction = useFaction(), canAsk = useCanAsk(), layout = useStage(stage);
   const turn = useGame((s) => s.views?.[s.seat]?.turn ?? 0);
   const animated = useCombatFx((s) => s.enabled), pointing = useAsk((s) => !!s.ring);
   const body = useRef<HTMLSpanElement>(null);
@@ -55,8 +55,14 @@ export function AdvisorTail({ of }: { of: RefObject<HTMLElement | null> }) {
         // From the card's side only while he is beside it: standing higher, on a tall This Turn, it would cross that panel.
         const above = mouth.y < bubble.top - 6 && (man.bottom < side + 11 || bubble.top - mouth.y > 0.8 * (mouth.x - bubble.right));
         const from = above ? { x: bubble.right - 56, y: bubble.top + 1 } : { x: bubble.right - 1, y: side };
-        const dx = mouth.x - from.x, dy = mouth.y - from.y, k = Math.min(1, (above ? 84 : 46) / Math.hypot(dx, dy), above ? 60 / dx : 1), tip = `${Math.round(from.x + dx * k)} ${Math.round(from.y + dy * k)}`;
-        d = above ? `M${from.x - 20} ${from.y} L${tip} L${from.x + 20} ${from.y}` : `M${from.x} ${from.y - 11} L${tip} L${from.x} ${from.y + 11}`;
+        const dx = mouth.x - from.x, dy = mouth.y - from.y, k = Math.min(1, (above ? 84 : 46) / Math.hypot(dx, dy), above ? 60 / dx : 1);
+        const x = Math.round(from.x + dx * k), y = Math.round(from.y + dy * k);
+        const x1 = from.x - (above ? 20 : 0), x2 = from.x + (above ? 20 : 0);
+        const y1 = from.y - (above ? 0 : 11), y2 = from.y + (above ? 0 : 11);
+        const top = Math.min(y1, y);
+        if (!cardCovers(pinnedCards(), { left: x1, top, width: Math.max(x2, x) - x1, height: Math.max(y2, y) - top })) {
+          d = `M${x1} ${y1} L${x} ${y} L${x2} ${y2}`;
+        }
       }
       if (d !== last) path.current?.setAttribute('d', last = d);
       frame = requestAnimationFrame(draw);

@@ -54,7 +54,7 @@ import { drawImprovements } from './improvementArt';
 import { afresh, type Held, holding } from './hold';
 import { drawResourceIcons, medallionTop, resourceDetail, type Cover, type WorkSide } from './resourceIcons';
 import { drawCounter, drawHull, drawWallsRing, FAR_WALL, MAP_LOOK, PlainGround, plainTownCovers } from './plainMap';
-import { drawCount, gather } from './unitGroups';
+import { countRect, coveredBy, drawCount, gather } from './unitGroups';
 import { drawCorridorCutMarkers, drawCorridorLines } from './corridorOverlay';
 import { layFlat, worldToScreen, type Camera, type Point } from './view';
 export type { Camera } from './view';
@@ -117,15 +117,22 @@ function restsAside(hexPx: number, stack: readonly Pick<UnitView, 'id'>[] | unde
   return isFar(hexPx) ? { x: o.x + clear, y: o.y + clear } : { x: o.x, y: o.y + hexPx * CITY_UNIT_DROP };
 }
 
-/** Where the counters in cities rest on the flat map, zoomed out, with their rank: a city's name goes to another side if it can. */
-function garrisonCounters(view: PlayerView, cam: Camera, w: number, h: number, { byTile, cityHexes, factionOf }: { byTile: ReadonlyMap<string, TileUnitStack>; cityHexes: ReadonlySet<string>; factionOf: ReadonlyMap<number, Faction> }): Rect[] {
-  return view.units.flatMap((u) => {
-    const key = `${u.pos.q},${u.pos.r}`, hex = hexToPixel(u.pos, HEX_SIZE);
-    const at = cityHexes.has(key) && tokenAnchor(worldToScreen(cam, w, h, hex.x, hex.y), w, h, HEX_SIZE * cam.zoom, byTile.get(key)?.sorted, u.id, true, [], false);
+/** Where the counters rest on the flat map, zoomed out, each with its rank or its number, and the badges of the natural wonders this player has explored: a city's name goes to a side clear of them if it can. Selecting a unit takes it out of its group, but moves no name. */
+function restingCounters(view: PlayerView, cam: Camera, w: number, h: number, { byTile, cityHexes, factionOf }: { byTile: ReadonlyMap<string, TileUnitStack>; cityHexes: ReadonlySet<string>; factionOf: ReadonlyMap<number, Faction> }): Rect[] {
+  const hexPx = HEX_SIZE * cam.zoom, groups = farGroups(view, hexPx, byTile, cityHexes, () => false);
+  const wonders = view.tiles.flatMap((t, i) => {
+    if (!t.explored || !t.wonder) return [];
+    const p = worldToScreen(cam, w, h, centerX(i, view.width), centerY(i, view.width));
+    return [{ x: p.x - 8, y: p.y - 12, w: 20, h: 20 }];
+  });
+  return wonders.concat(view.units.flatMap((u) => {
+    const key = `${u.pos.q},${u.pos.r}`, hex = hexToPixel(u.pos, HEX_SIZE), group = groups.get(u.id)!;
+    const at = group[0] === u.id && tokenAnchor(worldToScreen(cam, w, h, hex.x, hex.y), w, h, hexPx, byTile.get(key)?.sorted, u.id, cityHexes.has(key), [], false);
     if (!at) return [];
     const box = { x: at.x - PIP_HALF, y: at.y - PIP_HALF, w: 2 * PIP_HALF, h: 2 * PIP_HALF }, rank = farRankRect(PIP_HALF);
+    if (group.length > 1) return [box, countRect(group.length, at.x + PIP_HALF, at.y - PIP_HALF + 1)];
     return u.military && rankLevel(u.level ?? 0, factionOf.get(u.owner)) ? [box, { ...rank, x: at.x + rank.x, y: at.y + rank.y }] : [box];
-  });
+  }));
 }
 
 /** Shared 2D placement for the painted token and its resting footprint. */
@@ -405,8 +412,10 @@ let surfaceMarks: { view: PlayerView; cache: TableLand } | null = null;
 
 const plainGround = new PlainGround();
 
+/** Forgets what was drawn for another game, seat or player's view: the marks on the land, and where its cities' names stood. */
 export function releaseSurfaceMarks() {
   surfaceMarks = null;
+  for (const names of Object.values(farNames)) names.spots.clear();
 }
 
 /** Paint the land afresh: the browser may have dropped the canvas it is kept on. */
@@ -731,7 +740,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { labelRe
       && bc.cityBuilds === inp.cityBuilds && bc.cityPlans === inp.cityPlans && bc.tombOrder === inp.tombOrder && bc.solid === solidTowns && (!table || bc.moves === inp.viewMoves && bc.plane === plane?.id) && bc.epoch === spriteEpoch) {
       return { banners: bc.items, bannerCovers: bc.covers, liftCovers: bc.liftCovers };
     }
-    const flags = !isFar(hexPx) ? [] : table ? restingBadges(view, cam, w, h, vc.factionOf, vc.byTile, plane, planeAlarm).map((p) => p.badge) : garrisonCounters(view, cam, w, h, vc);
+    const flags = !isFar(hexPx) ? [] : table ? restingBadges(view, cam, w, h, vc.factionOf, vc.byTile, plane, planeAlarm).map((p) => p.badge) : restingCounters(view, cam, w, h, vc);
     const banners = cityBanners(bannerView, cam, w, h, dpr, look, inp.selectedCity, siege, moments?.hold.unscored, inp.cityBuilds, inp.cityPlans, inp.tombOrder, flags, !!inp.viewMoves);
     if (table && !isFar(hexPx)) platesOnTable(banners, view, cam, w, h, dpr, looks, siege);
     // What labels, badges and medallions keep clear of: the banners as drawn this frame (screen px).
@@ -2367,7 +2376,7 @@ export function bannerMeters(c: CityView, faction?: Faction, chosen: ProductionI
 }
 
 /** A city zoomed out: its seal (centred on the hex) and, if there is clear room, its name beside it. */
-interface FarCity { x: number; y: number; seal: ReturnType<typeof sealSprite>; name: { sprite: ReturnType<typeof nameSprite>; x: number; y: number } | null }
+interface FarCity { x: number; y: number; seal: ReturnType<typeof sealSprite>; /** The ring round it under attack, at its widest. */ ring?: number; name: { sprite: ReturnType<typeof nameSprite>; x: number; y: number } | null }
 
 /** A goal city's banner seal: its mark (and the solid far variant) in the ink of the empire whose goal it is; dashed while not yet standing. */
 function goalSeal(g: { kind: GoalCityKind; of: number; dashed: boolean }): GoalSeal {
@@ -2394,11 +2403,13 @@ export function bannerOffScreen(p: { x: number; y: number }, w: number, h: numbe
   return p.x < -200 || p.x > w + 200 || p.y < -80 || p.y > h + rise + 120;
 }
 
-let grouped: { view: PlayerView; key: string; groups: Map<number, number[]> } | null = null;
+let grouped: { view: PlayerView; hexPx: number; by: Map<string, Map<number, number[]>> } | null = null;
 /** For each unit on the flat map, zoomed out, the units that share its counter, the one that stands for them first. Worked out again only when the zoom or who stands `alone` changes. */
 function farGroups(view: PlayerView, hexPx: number, byTile: ReadonlyMap<string, TileUnitStack>, cities: ReadonlySet<string>, alone: (u: UnitView) => boolean): Map<number, number[]> {
-  const some = view.units.filter((u) => !alone(u)), key = [hexPx, view.units.length === some.length ? '' : view.units.filter(alone).map((u) => u.id)].join();
-  if (grouped?.view === view && grouped.key === key) return grouped.groups;
+  const some = view.units.filter((u) => !alone(u)), key = view.units.length === some.length ? '' : view.units.filter(alone).map((u) => u.id).join();
+  if (grouped?.view !== view || grouped.hexPx !== hexPx) grouped = { view, hexPx, by: new Map() };
+  const known = grouped.by.get(key);
+  if (known) return known;
   const groups = new Map<number, number[]>();
   for (const [lead, of] of gather(some.map((u) => {
     const hex = `${u.pos.q},${u.pos.r}`, p = hexToPixel(u.pos, hexPx), aside = restsAside(hexPx, byTile.get(hex)?.sorted, u.id, cities.has(hex));
@@ -2408,7 +2419,9 @@ function farGroups(view: PlayerView, hexPx: number, byTile: ReadonlyMap<string, 
     const ids = [lead.id, ...of.filter((s) => s !== lead).map((s) => s.id)];
     for (const id of ids) groups.set(id, ids);
   }
-  grouped = { view, key, groups };
+  // Beside the groups at rest, only the newest others are kept.
+  if (key) for (const old of grouped.by.keys()) if (old) grouped.by.delete(old);
+  grouped.by.set(key, groups);
   return groups;
 }
 
@@ -2439,7 +2452,7 @@ export function cityBanners(view: PlayerView, cam: Camera, w: number, h: number,
       const r = sealRadius(hexPx);
       // The flat map shows a city by its population at every zoom, as the Empire map does.
       const seal = sealSprite(look, cam.table || spec.pop === null ? spec : { ...spec, glyph: null }, r, dpr, !cam.table);
-      const farCity: FarCity = { x: p.x, y: p.y - hexPx * 0.1, seal, name: null };
+      const farCity: FarCity = { x: p.x, y: p.y - hexPx * 0.1, seal, name: null, ...siege.has(c.id) && { ring: r + 9 } };
       const cover = { x: farCity.x - seal.ax, y: farCity.y - seal.ay, w: seal.w, h: seal.h + (siege.has(c.id) ? 10 : 0) };
       return [{ c, spec, x: p.x, y: p.y, fs, alpha, cover, meters: [] as BannerMeter[], far: farCity, off: null as Point | null }];
     }
@@ -2462,8 +2475,13 @@ export function cityBanners(view: PlayerView, cam: Camera, w: number, h: number,
     const b = stationBadgeAt(q, hexPx);
     return { x: b.x - b.r, y: b.y - b.r, w: b.r * 2, h: b.r * 2 };
   }) : [];
-  if (cam.table && farNames.game !== gameOf(view)) farNames = { game: gameOf(view), spots: new Map() };
-  if (far) placeFarNames(items, view.me, selectedCity, dpr, look, badges, flags, cam.table && farNames.spots, moves);
+  // A screen of no size only measures one city (`bannerReach`).
+  const kept = w ? farNames[cam.table ? 'table' : 'flat'] : undefined;
+  // The whole map, which a watcher may see, and a later turn hold units that this view may not know of: no name may stand where it does because of them.
+  const game = `${gameOf(view)},${!!view.observer}`;
+  if (kept && (kept.game !== game || view.turn < kept.turn)) kept.spots.clear();
+  if (kept) { kept.game = game; kept.turn = view.turn; }
+  if (far) placeFarNames(items, view.me, selectedCity, dpr, look, badges, flags, kept?.spots, moves);
   return items;
 }
 
@@ -2474,8 +2492,8 @@ let tableNames = { game: '', spots: new Map<number, number | null>() };
 let heldMarks = { game: '', zoom: 0, at: new Map<string, Held>() };
 /** The places of the natural wonders' badges on the 3D table, kept the same way. */
 let wonderSpots = { game: '', spots: new Map<number, BadgeSpot>() };
-/** Which side of its seal each city's name stands on, zoomed out on the 3D table, so that none changes over while the view moves. */
-let farNames = { game: '', spots: new Map<number, number | null>() };
+/** Which side of its seal each city's name stands on, zoomed out, so that none changes over while the view moves. */
+const farNames = { table: { game: '', turn: 0, spots: new Map<number, number | null>() }, flat: { game: '', turn: 0, spots: new Map<number, number | null>() } };
 
 /** How far a sign moves up, still over the middle of its town, so that the near half of a worked tile behind it shows: a farm is known by its fields, not by its wheat. As the player knows the land, so a farm lost out of sight looks the same. It eases in and out as the tile passes behind the sign, so that the sign never jumps while the view moves. */
 export function offWorks(sign: Rect, view: PlayerView, town: Hex, cam: Camera, w: number, h: number): number {
@@ -2609,31 +2627,50 @@ export function alarmBy(city: Pick<FarCity, 'x' | 'y'> & { name?: Point | null }
   return { x: above || !!city.name && city.name.x > city.x ? -1 : 1, y: above ? 1 : -1 };
 }
 
-/** Names beside the seals, own and capital cities first: right of the seal, else left, below, above; no name where all four would print over another seal or name. A side clear of the units' `flags` comes before one that is not, and the side it had (`kept`) before any other as good. While the view `moves`, each stays as it was, whatever comes under it. */
+/** Names beside the seals, own and capital cities first: right of the seal, else left, below, above; no name where all four would print over another seal or name. A side clear of the units' `flags` comes before one that is not, and the side it had (`kept`) before any other as good; with none clear it takes the side they cover least. One that keeps another city's name off the map moves too, if that makes room for it. While the view `moves`, each stays as it was, whatever comes under it. */
 export function placeFarNames(items: { c: CityView; cover: { x: number; y: number; w: number; h: number }; far: FarCity | null; spec: { name: string } }[], me: number, selected: number | null, dpr: number, look: LookId, keepClear: Rect[] = [], flags: readonly Rect[] = [], kept?: Map<number, number | null>, moves = false) {
-  const taken = [...items.map((i) => ({ ...i.cover })), ...keepClear];
-  const own = new Map(items.map((i, k) => [i, k]));
+  const apart = (r: Rect, t: Rect) => r.x + r.w + 2 <= t.x || t.x + t.w + 2 <= r.x || r.y + r.h + 1 <= t.y || t.y + t.h + 1 <= r.y;
+  const covers = items.map((i) => ({ ...i.cover }));
   const order = [...items].sort((a, b) => Number(b.c.id === selected) - Number(a.c.id === selected) || Number(b.c.owner === me) - Number(a.c.owner === me)
-    || Number(!!b.c.original_capital) - Number(!!a.c.original_capital) || b.c.population - a.c.population || a.c.id - b.c.id);
-  const free = (r: { x: number; y: number; w: number; h: number }, self: number) => taken.every((t, k) => k === self || r.x + r.w + 2 <= t.x || t.x + t.w + 2 <= r.x || r.y + r.h + 1 <= t.y || t.y + t.h + 1 <= r.y);
-  for (const item of order) {
-    const f = item.far!;
-    const sprite = nameSprite(look, item.spec.name, dpr);
-    const rx = f.seal.w / 2 - 3, ry = f.seal.h / 2 - 3;
+    || Number(!!b.c.original_capital) - Number(!!a.c.original_capital) || b.c.population - a.c.population || a.c.id - b.c.id).map((item) => {
+    const f = item.far!, sprite = nameSprite(look, item.spec.name, dpr), rx = f.ring ?? f.seal.w / 2 - 3, ry = f.ring ?? f.seal.h / 2 - 3, high = sprite.h - 5;
     const spots = [
       { x: f.x + rx + sprite.w / 2 - 1, y: f.y }, { x: f.x - rx - sprite.w / 2 + 1, y: f.y },
       { x: f.x, y: f.y + ry + sprite.h / 2 - 1 }, { x: f.x, y: f.y - ry - sprite.h / 2 + 1 },
     ];
-    const self = own.get(item)!;
-    const last = kept?.get(item.c.id), box = (s: Point) => ({ x: s.x - sprite.w / 2, y: s.y - sprite.h / 2, w: sprite.w, h: sprite.h });
-    const open = (last == null ? spots : [spots[last]!, ...spots]).filter((s) => free(box(s), self));
-    const at = moves && last !== undefined ? last === null ? undefined : spots[last] : open.find((s) => !flags.some((f) => rectsMeet(box(s), f))) ?? open[0];
-    kept?.set(item.c.id, at ? spots.indexOf(at) : null);
+    // Only what stands near the city can be in the way.
+    const room = { x: f.x - rx - sprite.w, y: f.y - ry - sprite.h, w: 2 * (rx + sprite.w), h: 2 * (ry + sprite.h) }, near = (t: Rect) => !apart(room, t);
+    const units = flags.filter(near), shut = [...covers.filter((t, i) => items[i] !== item && near(t)), ...keepClear.filter(near)];
+    // Without the empty rows over and under the letters, and for the flags without those beside them too.
+    const sides = spots.map((s) => ({ s, box: { x: s.x - sprite.w / 2, y: s.y - high / 2, w: sprite.w, h: high }, covered: coveredBy({ x: s.x - sprite.w / 2 + 3, y: s.y - sprite.h * 0.28, w: sprite.w - 6, h: sprite.h * 0.56 }, units) }))
+      .map((side) => ({ ...side, free: shut.every((t) => apart(side.box, t)) }));
+    return { item, sprite, sides };
+  });
+  const place = (had?: ReadonlyMap<number, number | null>) => {
+    const names: Rect[] = [];
+    return order.map(({ item, sides }) => {
+      const last = had?.get(item.c.id), old = last == null ? undefined : sides[last];
+      const open = (old ? [old, ...sides] : sides).filter((o) => o.free && names.every((n) => apart(o.box, n)));
+      const at = moves && last !== undefined ? old : open.find((o) => !o.covered) ?? (old && open[0] === old ? old : open.sort((a, b) => a.covered - b.covered)[0]);
+      if (at) names.push(at.box);
+      return at;
+    });
+  };
+  let placed = place(kept);
+  const shown = (p: typeof placed) => p.filter(Boolean).length;
+  if (kept?.size && !moves && shown(placed) < items.length) {
+    // The names in the way of a missing one need not keep their sides.
+    const none = order.filter((_, i) => !placed[i]).flatMap((o) => o.sides), loose = new Map(kept);
+    order.forEach(({ item }, i) => { const at = placed[i]; if (at && none.some((o) => !apart(o.box, at.box))) loose.delete(item.c.id); });
+    const again = place(loose);
+    if (shown(again) > shown(placed)) placed = again;
+  }
+  for (const [i, { item, sprite, sides }] of order.entries()) {
+    const at = placed[i];
+    kept?.set(item.c.id, at ? sides.indexOf(at) : null);
     if (!at) continue;
-    f.name = { sprite, x: at.x, y: at.y };
-    const rect = { x: at.x - sprite.w / 2, y: at.y - sprite.h / 2, w: sprite.w, h: sprite.h };
-    taken.push(rect);
-    const cover = item.cover;
+    item.far!.name = { sprite, x: at.s.x, y: at.s.y };
+    const rect = at.box, cover = item.cover;
     const x0 = Math.min(cover.x, rect.x), y0 = Math.min(cover.y, rect.y);
     item.cover = { x: x0, y: y0, w: Math.max(cover.x + cover.w, rect.x + rect.w) - x0, h: Math.max(cover.y + cover.h, rect.y + rect.h) - y0 };
   }

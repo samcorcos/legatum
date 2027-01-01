@@ -62,6 +62,7 @@ interface WebMap extends TableRenderer, PageHost {
   painting(): boolean;
   /** Dust rises round something just built: the next frame should follow at once. */
   rising(): boolean;
+  turn_range(): boolean;
   /** The coming packets are not the next turn, so nothing in them raises dust. */
   look_away(): void;
   ambient(): number;
@@ -183,8 +184,8 @@ async function holdPack(name: string, signal: AbortSignal): Promise<void> {
 const load = Object.values(import.meta.glob<RendererModule>('../map-gpu-pkg/legatum_map.js')).at(0);
 const wasm = Object.values(import.meta.glob<string>('../map-gpu-pkg/legatum_map_bg.wasm', { eager: true, query: '?url', import: 'default' })).at(0);
 
-/** The packs that change the shape of the land. The first picture waits this long for them, so that no ground moves under the player's eyes. */
-const SHAPES: ReadonlySet<string> = new Set(['works', 'wonders']);
+/** The packs that change the shape of the land, and the rock of the high ranges. The first picture waits this long for them, so that no ground changes under the player's eyes. */
+const SHAPES: ReadonlySet<string> = new Set(['works', 'wonders', 'cliff']);
 const SHAPES_MS = 4000;
 /** A ruin waits this long for its solid piece with nothing drawn, rather than show a painting that is soon swapped. Then it is painted. */
 const RUINS_MS = 20_000;
@@ -280,6 +281,8 @@ function precompileHeavyShaders(renderer: RendererModule): Promise<void> {
       // `board/ground.rs::Ground::new` (`layouts[0]`, `layouts[1]`).
       const g0 = bgl([f2d, f2d, u2d, f2d, filtering, f2dArray, filtering, f2dArray, f2dArray]);
       const g1 = bgl([f2dArray, u2d, f2d, f2d]);
+      // `rock` there: only the painting of pages reads it.
+      const rock = bgl([f2d]);
       // `board/crops.rs::Crops::new`, `board/models.rs::Models::new`, `light.rs::Casters::new`,
       // `gpu.rs::Halver::new`, and `finish.rs::Finish::new`.
       const crops = bgl([f2dArray]);
@@ -301,7 +304,8 @@ function precompileHeavyShaders(renderer: RendererModule): Promise<void> {
         filtering,
       ]);
 
-      const pageLayout = device.createPipelineLayout({ bindGroupLayouts: [blind, g0] });
+      const groundSunLayout = device.createPipelineLayout({ bindGroupLayouts: [blind, g0] });
+      const pageLayout = device.createPipelineLayout({ bindGroupLayouts: [blind, g0, rock] });
       const groundLayout = device.createPipelineLayout({ bindGroupLayouts: [lit, g0, g1, crops] });
       const modelsLayout = device.createPipelineLayout({ bindGroupLayouts: [lit, g0, g1, modelBind] });
       const modelsSunLayout = device.createPipelineLayout({ bindGroupLayouts: [blind, g0, g1, modelBind] });
@@ -394,7 +398,7 @@ function precompileHeavyShaders(renderer: RendererModule): Promise<void> {
           fragment: { module: ground, entryPoint: 'ground_color', targets: pictureTarget },
         }),
         device.createRenderPipelineAsync({
-          layout: pageLayout,
+          layout: groundSunLayout,
           vertex: { module: ground, entryPoint: 'ground_sun', buffers: hexBufs },
           primitive: { topology: 'triangle-list' },
           depthStencil: pictureDepth,
@@ -789,7 +793,10 @@ export async function createMapSurface(
       shown = true;
       // Only a view that is already drawn asks for more detail.
       if (map.packs_close().some((name) => !packs.has(name) || packs.get(name) === 'here')) gather();
-      if (settling || map.painting() || map.rising()) redraw();
+      // A range that should look otherwise turns while it is out of view, in the same small steps as a turn of the game.
+      const turned = map.turn_range();
+      if (turned) ready = false;
+      if (settling || turned || map.painting() || map.rising()) redraw();
       if (whole || !map.painting() && map.packs_wanted().every((name) => fails.has(name))) whole++;
       input.modeledCities = towns;
       input.modeledImprovements = works;

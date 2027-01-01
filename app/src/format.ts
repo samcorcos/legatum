@@ -616,10 +616,17 @@ function cityShotLine(e: Battle, city: number, ctx: ReportContext, mine: Mine): 
     ? unitLabel(ctx, d.unit, d.owner, d.unit_kind).replace(/^Your /, 'your ')
     : `city ${ctx.cityName(d.city)}`;
   const where = ctx.place?.(e.at) ? ` ${at(ctx, e.at)}` : '';
-  const hp = [hpLoss(e.damage_to_defender, d.owner, e.attacker_owner, mine)];
-  const text = e.defender_hp_after <= 0
-    ? `${shooter} fired on ${target}${where}: ${hp[0].text}, destroyed`
-    : `${shooter} fired on ${target}${where}: ${hp[0].text} (${e.defender_hp_after} left)`;
+  const destroyed = e.defender_hp_after <= 0;
+  let loss: number | null = e.damage_to_defender;
+  if (destroyed && d.kind === 'Unit') {
+    const before = unitHpBeforeBattle(e, d.unit, ctx);
+    loss = before === null ? null : Math.min(e.damage_to_defender, before);
+  }
+  const hp = loss === null ? [] : [hpLoss(loss, d.owner, e.attacker_owner, mine)];
+  const result = destroyed
+    ? hp.length ? `${hp[0].text}, destroyed` : 'destroyed'
+    : `${hp[0].text} (${e.defender_hp_after} left)`;
+  const text = `${shooter} fired on ${target}${where}: ${result}`;
   return line('combat', cap(text), {
     at: e.at,
     from: e.attacker_at ?? ctx.cityPos(city),

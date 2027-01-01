@@ -2,6 +2,7 @@
 // the Empire map (`empireMap.ts`).
 import LOOK from './mapLook.json' with { type: 'json' };
 import { FONTS } from './sprites';
+import type { Rect } from './compass';
 import type { Point } from './view';
 
 /** Units whose marks stand this close, across and down, in px, would cover each other. */
@@ -29,6 +30,12 @@ export function gather<T extends Stand>(stands: readonly T[]): Map<T, T[]> {
   }
   return groups;
 }
+
+/** How much of a name's box these cover, in px². */
+export const coveredBy = (name: Rect, by: readonly Rect[]) => by.reduce((sum, b) => sum + Math.max(0, Math.min(name.x + name.w, b.x + b.w) - Math.max(name.x, b.x)) * Math.max(0, Math.min(name.y + name.h, b.y + b.h) - Math.max(name.y, b.y)), 0);
+
+/** The room that number takes. */
+export const countRect = (count: number, x: number, y: number): Rect => { const w = 6 + 5.5 * String(count).length; return { x: x - w / 2, y: y - 6, w, h: 12 }; };
 
 /** How many units a mark stands for, in a small plate centred at `x`, `y`. */
 export function drawCount(ctx: CanvasRenderingContext2D, count: number, x: number, y: number) {

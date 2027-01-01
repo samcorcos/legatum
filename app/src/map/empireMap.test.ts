@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // The units' groups and the empires' names on the Empire map (empireMap.ts).
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { hexToPixel } from '../hex';
+import { hexToPixel, pixelToHex } from '../hex';
 import { addCity, addUnit, arenaView } from '../test/arenaView';
 import type { PlayerView, UnitView } from '../types';
 import { drawEmpire } from './empireMap';
@@ -10,13 +10,14 @@ import type { RenderInput } from './render';
 import { tableStandIn } from './tableStandIn';
 import { Board, type Point } from './view';
 
+const names: Point[] = [];
 let badges: { id: number; x: number; y: number }[], counts: number[], written: string[];
 vi.mock('./tableMarks', async (original) => ({ ...await original<object>(), drawPieceBadge: (_: unknown, u: UnitView, p: Point) => { badges.push({ id: u.id, x: p.x, y: p.y }); } }));
 vi.mock('./unitGroups', async (original) => ({ ...await original<object>(), drawCount: (_: unknown, count: number) => { counts.push(count); } }));
 
 const FAR = 0.3, mid = { q: 10, r: 10 };
 const paper = () => {
-  const own: Record<PropertyKey, unknown> = { canvas: { width: 800, height: 600 }, measureText: (s: string) => ({ width: s.length * 6 }), fillText: (s: string) => { written.push(s); } };
+  const own: Record<PropertyKey, unknown> = { canvas: { width: 800, height: 600 }, measureText: (s: string) => ({ width: s.length * 6 }), fillText: (s: string) => { written.push(s); }, translate: (x: number, y: number) => { names.push({ x, y }); } };
   return new Proxy(own, { get: (o, k) => k in o ? o[k] : () => {}, set: (o, k, v) => { o[k] = v; return true; } }) as unknown as CanvasRenderingContext2D;
 };
 beforeEach(() => {
@@ -89,4 +90,31 @@ it('puts the seat of such an empire under its name where the land is too narrow 
   view.tiles.forEach((t, i) => { const q = i % view.width, r = Math.floor(i / view.width); t.owner = q > 6 && q < 14 && r > 6 && r < 13 ? 1 : null; });
   shown(view);
   expect([...new Set(written)]).toEqual(['SWITZERLAND', 'AI 2']);
+});
+
+it('a city name goes to a side clear of the flags and their numbers, and under its city when all are as good', async () => {
+  const view = await arenaView('Rome');
+  addCity(view, 0, 'Roma', mid);
+  /** Where the name stands from the middle of its city. */
+  const side = () => { names.length = 0; shown({ ...view }); return { x: Math.round(names[0]!.x - 400), y: Math.round(names[0]!.y - 300) }; };
+  expect(side()).toMatchObject({ x: 0 });
+  expect(side().y).toBeGreaterThan(0);
+  for (const pos of [{ q: 9, r: 11 }, { q: 10, r: 11 }]) addUnit(view, 1, 'Archer', pos);
+  const moved = side();
+  expect(moved.y).toBeLessThanOrEqual(0);
+  // The same every time it is worked out.
+  expect(side()).toEqual(moved);
+});
+
+it('a name with no clear place straight over, under or beside its city goes over or under it and to one side', async () => {
+  const view = await arenaView('Rome');
+  addCity(view, 0, 'Constantinople', mid);
+  // A flag on each of those four places, in px from the city, as the plan sees them.
+  const hex = (x: number, y: number) => pixelToHex(hexToPixel(mid, HEX_SIZE).x + x / FAR, hexToPixel(mid, HEX_SIZE).y + y / FAR, HEX_SIZE);
+  // Of four kinds, so that none share a flag.
+  for (const [owner, kind, pos] of [[0, 'Archer', hex(-19, 0)], [0, 'Settler', hex(19, 0)], [1, 'Archer', hex(-28, 16)], [1, 'Settler', hex(-28, -16)]] as const) addUnit(view, owner, kind, pos, { military: kind === 'Archer' });
+  names.length = 0;
+  expect(shown(view).ids).toHaveLength(4);
+  expect(names[0]!.x - 400).toBeGreaterThan(0);
+  expect(Math.abs(names[0]!.y - 300)).toBeGreaterThan(5);
 });
