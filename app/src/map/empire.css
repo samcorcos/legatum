@@ -64,9 +64,9 @@
 .ec-table thead .ec-population { width: 42px; }
 .ec-table thead :is(.ec-food, .ec-production, .ec-gold, .ec-science) { width: 32px; }
 .ec-table thead .ec-production { width: 37px; }
-.ec-table thead .ec-defence { width: 64px; }
+.ec-table thead .ec-defence { width: 58px; }
 .ec-table thead .ec-build { width: 124px; }
-.ec-table.all thead .ec-build { width: 174px; }
+.ec-table.all thead .ec-build { width: 168px; }
 .ec-build > .tip-trigger { display: flex; align-items: baseline; justify-content: space-between; gap: 4px; }
 .ec-build small { color: var(--ink-2); font-size: 12px; }
 .ec-build i { color: var(--ink-2); font-style: normal; }
