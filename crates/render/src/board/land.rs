@@ -1,5 +1,6 @@
 //! The lie of the land: a height, and a share of bare rock, for every map unit the seat knows. Everything that stands,
 //! rolls or is picked reads it. Nothing in it comes from a hex the seat has not explored.
+use super::kinds;
 use super::packets::{Known, Sight};
 use super::peaks::{Mountain, Mountains, Rise};
 use super::relief::{Hill, KINDS, ON, from_units, smooth, swell};
@@ -16,6 +17,8 @@ pub const SEA: f32 = -1.4;
 /// The banks of every river, and its water. The channel is shallow, or a low view would lose the water behind its bank.
 pub const BANK: f32 = 4.4;
 const WATER: f32 = BANK - 0.86;
+/// Whole bare rock. What is above it, up to 255, is how near the snow comes.
+const STONE: f32 = 127.;
 /// The part of the map that new shores shape, then the rectangle of texels that is new and what is in it.
 pub type Run = (Rect, [u32; 4], Vec<[u8; 4]>);
 /// What a place far from any water has (`Shores::at`).
@@ -316,8 +319,12 @@ pub struct Land {
     pub reruns: Vec<Run>,
     shores: Shores,
     hills: BTreeMap<u32, Hill>,
-    /// The look of every Hill and Mountain the seat knows (`looks`).
+    /// The look of every Hill and Mountain the seat knows (`looks`), and for a mountain in a range its kind.
     looks: BTreeMap<u32, u8>,
+    /// The ranges that become high ones as soon as nobody is looking.
+    due: kinds::Due,
+    /// Whether the stone of the high ranges is here. Until then there are none.
+    pub cliff: bool,
     /// Of every hex that has one, or lies beside one and takes its foot.
     mountains: BTreeMap<u32, Mountains>,
     /// A byte a hex, a bit for each side a road leaves by.
@@ -363,6 +370,7 @@ impl Land {
             let cells = grid[0] * grid[1];
             *self = Self {
                 wonders: std::mem::take(&mut self.wonders),
+                cliff: self.cliff,
                 grid,
                 natural: vec![(OPEN, 0); cells],
                 z: vec![OPEN; cells],
@@ -447,7 +455,13 @@ impl Land {
             matches!(sight.tile(i as u32), Some((Terrain::Mountains, ..))) && plain(i as u32)
         };
         // What the seat has just found can change the look of all the hills that lie together.
-        let looks = looks(sight, &hill, &peak);
+        let mut looks = looks(sight, &hill, &peak);
+        self.due = kinds::hold(
+            kinds::ranges(sight, peak),
+            &self.looks,
+            &mut looks,
+            self.cliff,
+        );
         let old = std::mem::replace(&mut self.looks, looks);
         let turned: Vec<u32> = (old.iter())
             .filter(|(i, look)| self.looks.get(i).is_some_and(|new| new != *look))
@@ -515,6 +529,41 @@ impl Land {
         for &(tile, _) in tiles {
             self.mark(around(tile, w, FAR), false);
         }
+    }
+
+    /// Whether the seat knows a range, and whether it knows one that is or should be high.
+    pub fn ranges(&self) -> [bool; 2] {
+        let any = |look| self.looks.values().any(|&l| l >= look);
+        [any(kinds::BROWN), any(kinds::HIGH) || !self.due.is_empty()]
+    }
+
+    /// Whether a mountain of a high range stands on this hex.
+    pub fn high(&self, tile: u32) -> bool {
+        self.looks.get(&tile) == Some(&kinds::HIGH)
+    }
+
+    /// Give one range that should be high its look, unless any of it can be seen. Returns whether one changed.
+    pub fn turn(&mut self, seen: impl Fn([f32; 2], f32) -> bool) -> bool {
+        if self.due.is_empty() || !self.cliff {
+            return false;
+        }
+        let Some(sight) = self.sight.take() else {
+            return false;
+        };
+        let w = sight.size[0];
+        let shown = |&i: &u32| seen(geom::center(i as i32 % w, i as i32 / w), kinds::AROUND);
+        let hidden = |range: &&Vec<u32>| !range.iter().any(shown);
+        let found = self.due.iter().find(hidden).cloned();
+        if let Some(range) = &found {
+            // Without a look it takes its true one.
+            self.looks.retain(|i, _| !range.contains(i));
+            self.rise(
+                &sight,
+                &range.iter().map(|&i| (i, true)).collect::<Vec<_>>(),
+            );
+        }
+        self.sight = Some(sight);
+        found.is_some()
     }
 
     /// Take the shapes of the natural wonders. Returns the hexes that have one.
@@ -867,10 +916,19 @@ impl Land {
                         .into_iter()
                         .any(known);
                 let [inland, river, source] = if shore { self.shores.at(x, y) } else { DRY };
-                // All land comes down to the banks of a river.
+                let mountain = || {
+                    let (col, row) = geom::tile_at(x, y);
+                    let on = sight.tile((row * w + col) as u32);
+                    matches!(on, Some((Terrain::Mountains, ..)))
+                };
+                // All land comes down to the banks of a river. Where one springs inside a mountain, its walls stay bare stone.
                 let bank = 1. - smooth(1.6, 7.2, river);
+                let mut wall = smooth(5., 11., z - BANK) * rock.min(STONE);
+                if bank == 0. || wall == 0. || !mountain() {
+                    wall = 0.;
+                }
+                rock += (wall - rock) * bank;
                 z += (BANK - z) * bank;
-                rock *= 1. - bank;
                 z += (WATER - z) * (1. - smooth(-0.4, 0.4, river));
                 // It comes out between rocks.
                 if source > 0. && (0.3..8.).contains(&river) && springs(sight, x, y) {
@@ -878,7 +936,9 @@ impl Land {
                     let near = source * smooth(0.3, 1.1, river) * (1. - smooth(4., 8., river));
                     let up = near * smooth(0., 0.14, lump);
                     z += up * (1.6 + 9. * lump);
-                    rock = rock.max(255. * smooth(0.25, 0.5, up));
+                    // On a mountain they are bare, or the lowest of them would be white. On a Hill the paint takes its stone from this.
+                    let most = if mountain() { STONE } else { 255. };
+                    rock = rock.max(most * smooth(0.25, 0.5, up));
                 }
                 let crag = match (-7. ..9.).contains(&inland) {
                     true => self.crag(sight, x, y),
@@ -897,7 +957,7 @@ impl Land {
                     // Their outer ends lie low and awash.
                     z += (1.3 + 1.7 * smooth(-3.5, 0.5, inland)) * up;
                     // Stone from its very foot: water painted up its sides would leave it hanging in the air.
-                    rock = rock.max(127. * smooth(0.02, 0.12, up));
+                    rock = rock.max(STONE * smooth(0.02, 0.12, up));
                 }
                 self.z[at] = z;
                 self.rock[at] = rock as u8;
@@ -1386,7 +1446,7 @@ mod tests {
         };
         assert!((2.0..7.).contains(&top(0, 0)));
         assert!((9. ..24.).contains(&top(1, 2)));
-        assert!((30. ..crate::view::HIGHEST).contains(&top(3, 2)));
+        assert!((30. ..72.).contains(&top(3, 2)));
         let peak_rock = |land: &Land, c, r, far: usize| {
             let [x, y] = geom::center(c, r);
             (0..4 * far * far)
@@ -1508,6 +1568,59 @@ mod tests {
         assert!(look(&land) == look(&known_flat));
     }
 
+    #[test]
+    fn a_range_takes_another_kind_only_while_nobody_looks() {
+        use super::kinds::{BROWN, HIGH};
+        // A range of eleven, of which the seat first knows three mountains.
+        let seen = |far: i32| {
+            sight([16, 9], move |c, r| {
+                let land = match (c, r) {
+                    (3..=13, 4) => Terrain::Mountains,
+                    _ => Terrain::Plains,
+                };
+                (c < far).then_some(land)
+            })
+        };
+        let range = |cols: std::ops::Range<u32>| cols.map(|c| 4 * 16 + c);
+        let looks = |land: &Land, cols| range(cols).map(|t| land.looks[&t]).collect::<Vec<_>>();
+        let with_cliff = |s: Sight| {
+            let mut land = Land {
+                cliff: true,
+                ..Land::default()
+            };
+            land.see(s);
+            land.raise(usize::MAX);
+            land
+        };
+        let mut land = with_cliff(seen(6));
+        assert_eq!(looks(&land, 3..6), [BROWN; 3]);
+        // What was in view stays as it was, and what is found of it joins it.
+        land.see(seen(16));
+        land.raise(usize::MAX);
+        assert_eq!(looks(&land, 3..14), [BROWN; 11]);
+        let shown = look(&land);
+        assert!(!land.turn(|[x, _], _| (geom::center(3, 4)[0] - x).abs() < 1.));
+        assert!(look(&land) == shown && land.raised());
+        // Out of view it turns, and is as if the seat had always known it.
+        assert!(land.turn(|_, _| false));
+        land.raise(usize::MAX);
+        assert_eq!(looks(&land, 3..14), [HIGH; 11]);
+        assert!(look(&land) == look(&with_cliff(seen(16))));
+        assert!(!land.turn(|_, _| false));
+        // A turn taken back hides most of it again. What is left looks at once as it does to a seat that never knew more.
+        land.see(seen(6));
+        land.raise(usize::MAX);
+        assert!(look(&land) == look(&with_cliff(seen(6))));
+        // Before its stone is here it is a brown one, and the stone is wanted.
+        let mut early = raised(seen(16));
+        assert_eq!(looks(&early, 3..14), [BROWN; 11]);
+        assert!(early.ranges() == [true; 2] && !early.turn(|_, _| false));
+        early.cliff = true;
+        assert!(early.turn(|_, _| false));
+        early.raise(usize::MAX);
+        assert!(look(&early) == look(&with_cliff(seen(16))));
+    }
+
     /// What the graphics card holds once the land is raised, or after a few steps of so many squares: every height, and every
     /// lie of the land.
     fn sent(land: &mut Land, held: &mut Vec<(f32, [u8; 4])>, [most, steps]: [usize; 2]) {
@@ -1547,6 +1660,7 @@ mod tests {
             let all = [0, 0, texels[0] as u32, texels[1] as u32];
             let texels = texels.map(|v| v as u32);
             let (mut land, mut held) = (Land::default(), vec![]);
+            land.cliff = true;
             let packet = |tiles: &[Option<Known>]| Sight {
                 format: 1,
                 seat: PlayerId(0),
@@ -1616,8 +1730,11 @@ mod tests {
                     );
                 }
             }
+            // Whatever was held back while it was in view.
+            while land.turn(|_, _| false) {}
             sent(&mut land, &mut held, [usize::MAX; 2]);
             let (mut fresh, mut other) = (Land::default(), vec![]);
+            fresh.cliff = true;
             fresh.see(packet(&tiles));
             fresh.settle(yards.clone());
             fresh.shores(texels, all, shore.as_flattened()).unwrap();
