@@ -5312,8 +5312,9 @@ impl Planner<'_> {
             let mut succeeded = 0usize;
             let mut inconclusive_units = 0usize;
             // Record `(tested_pos, tested_dest, tested_region, exact_steps)` from our <=3 tested
-            // units so untested units standing on explored passable ground nearby get a tighter,
-            // mathematically sound triangle-inequality step lower bound (zero extra path queries).
+            // units so untested units standing on explored passable ground nearby get a tighter
+            // triangle-inequality step lower bound against the tested approach tile (zero extra
+            // path queries).
             let mut tested_bounds: Vec<(Hex, Hex, u32, i32)> = Vec::new();
 
             for &ui in uis.iter().take(3) {
@@ -5414,8 +5415,9 @@ impl Planner<'_> {
                     let mut min_steps = (u.pos.distance(anchor) - 2).max(0);
                     for &(tpos, _tdest, trid, tsteps) in &tested_bounds {
                         if trid == urid && straight_line_passable(tpos, u.pos, urid) {
-                            // `tpos` can walk `k` steps to `u.pos`; `dest` for `u` is within
-                            // `<= 4` hexes of `tdest` (both in ring 1..=2 of `anchor`).
+                            // Estimate a step lower bound from the tested unit's route to its
+                            // chosen approach tile (`tdest`), with `dest_slack = 4` allowing for
+                            // different ring 1..=2 endpoints around `anchor`.
                             let k = tpos.distance(u.pos);
                             let dest_slack = 4;
                             min_steps = min_steps.max(tsteps - k - dest_slack);
@@ -13507,6 +13509,130 @@ mod r4_joint_campaign_tests {
             CallReadiness::Credible,
             "already-funded same-target Campaign must be Credible"
         );
+
+        // 7. Exact CALL_ARRIVAL_BUDGET_DECISIONS (4) boundary on open Plains with 2-move Spearmen:
+        //    8 steps to ring-2 approach (off(13, 5)) = 4 decisions -> Credible;
+        //    10 steps to ring-2 approach (off(15, 5)) = 5 decisions -> Unreachable.
+        let mut v_b4 = make_base(24, 10);
+        v_b4.cities
+            .iter_mut()
+            .find(|c| c.owner == PlayerId(2))
+            .unwrap()
+            .pos = off(15, 5);
+        v_b4 = crate::fixture::ViewBuilder { view: v_b4 }
+            .unit(10, PlayerId(0), UnitKind::Spearman, off(5, 5))
+            .unit(11, PlayerId(0), UnitKind::Spearman, off(6, 6))
+            .build();
+        let mut p_b4 = Planner::new(&v_b4, Knobs::for_faction(Faction::Rome), Faction::Rome, 1);
+        p_b4.difficulty = legatum_core::AiDifficulty::Normal;
+        assert_eq!(
+            p_b4.call_readiness_check(TeamId(2), Some(TeamId(1))),
+            CallReadiness::Credible,
+            "exact 4-decision arrival (8 Plains steps for 2-move Spearmen) must be Credible"
+        );
+
+        let mut v_b5 = make_base(24, 10);
+        v_b5.cities
+            .iter_mut()
+            .find(|c| c.owner == PlayerId(2))
+            .unwrap()
+            .pos = off(17, 5);
+        v_b5 = crate::fixture::ViewBuilder { view: v_b5 }
+            .unit(10, PlayerId(0), UnitKind::Spearman, off(5, 5))
+            .unit(11, PlayerId(0), UnitKind::Spearman, off(6, 6))
+            .build();
+        let mut p_b5 = Planner::new(&v_b5, Knobs::for_faction(Faction::Rome), Faction::Rome, 1);
+        p_b5.difficulty = legatum_core::AiDifficulty::Normal;
+        assert_eq!(
+            p_b5.call_readiness_check(TeamId(2), Some(TeamId(1))),
+            CallReadiness::Unreachable,
+            "5-decision arrival (10 Plains steps for 2-move Spearmen) must be Unreachable"
+        );
+
+        // 8. End-to-end `plan_diplomacy` wiring for Part B: incoming voluntary WarCall where
+        //    `base_accept` is true (legal, `can_strike_war_target`, `call_value >= 0`) accepts on
+        //    the 4-decision view and declines on the 5-decision Unreachable view.
+        let run_call_wiring = |mut v_call: PlayerView| -> Vec<Order> {
+            use legatum_core::diplomacy::{DiplomaticAction, ProposalId, WarCall};
+            v_call.players[0].army = 600;
+            v_call.players[2].army = 50;
+            if !v_call.diplomacy.met.contains(&TeamId(2)) {
+                v_call.diplomacy.met.push(TeamId(2));
+            }
+            if !v_call
+                .diplomacy
+                .relations
+                .iter()
+                .any(|r| r.between(TeamId(0), TeamId(2)))
+            {
+                v_call.diplomacy.relations.push(Relation {
+                    a: TeamId(0),
+                    b: TeamId(2),
+                    state: RelationState::Peace,
+                    effective_turn: 1,
+                    guarantee_until: 0,
+                    version: 1,
+                    security: None,
+                    war_id: None,
+                    declarers: Vec::new(),
+                });
+            }
+            let call_id = ProposalId(701);
+            v_call.diplomacy.calls.push(WarCall {
+                id: call_id,
+                team: TeamId(0),
+                ally: TeamId(1),
+                target: TeamId(2),
+                created_turn: 60,
+                respond_by: 61,
+                alliance_version: 1,
+                war_version: 1,
+            });
+            for accept in [true, false] {
+                v_call.diplomacy.actions.push(DiplomaticAction {
+                    order: Order::RespondToProposal {
+                        proposal: call_id,
+                        accept,
+                        explanation: None,
+                    },
+                    effective_turn: 61,
+                    cost: 0,
+                    upkeep: 0,
+                    blocked_reason: None,
+                    betrayal: false,
+                    betrayed_teams: Vec::new(),
+                    new_wars: Vec::new(),
+                    calls: Vec::new(),
+                    also_agree: Vec::new(),
+                });
+            }
+            let mut p = Planner::new(&v_call, Knobs::for_faction(Faction::Rome), Faction::Rome, 1);
+            p.difficulty = legatum_core::AiDifficulty::Normal;
+            assert!(
+                p.can_strike_war_target(TeamId(2)) && p.call_value(TeamId(2)) >= 0,
+                "precondition: base_accept must hold before Part B readiness filter"
+            );
+            p.plan_diplomacy();
+            p.orders
+        };
+        let o_b4 = run_call_wiring(v_b4);
+        assert!(
+            o_b4.iter().any(|o| matches!(
+                o,
+                Order::RespondToProposal { proposal, accept: true, .. }
+                    if *proposal == legatum_core::diplomacy::ProposalId(701)
+            )),
+            "plan_diplomacy must accept voluntary call when readiness is Credible: {o_b4:?}"
+        );
+        let o_b5 = run_call_wiring(v_b5);
+        assert!(
+            o_b5.iter().any(|o| matches!(
+                o,
+                Order::RespondToProposal { proposal, accept: false, .. }
+                    if *proposal == legatum_core::diplomacy::ProposalId(701)
+            )),
+            "plan_diplomacy must decline voluntary call when Part B readiness is Unreachable: {o_b5:?}"
+        );
     }
 
     /// Mutation Family 4: outgoing Alliance offer preview (`all_foreseeable_alliance_calls_fail`)
@@ -13699,12 +13825,120 @@ mod r4_joint_campaign_tests {
             p_hold.call_readiness_check(TeamId(2), Some(TeamId(1))),
             CallReadiness::Credible
         );
+
+        // 6. End-to-end `plan_diplomacy` wiring for Part C.1: when `treaty_score >= 0` for an
+        //    outgoing Alliance offer to TeamId(1) (modest distant TeamId(2) so `call_value >= 0`
+        //    and `alliance_war_value >= 0`, while `call_readiness_check(TeamId(2)) == Unreachable`),
+        //    `plan_diplomacy` suppresses the offer when its only foreseeable call on us fails
+        //    (`all_bad`), and emits it when a reachable good call is present (`mixed`).
+        let run_offer_wiring = |act: DiplomaticAction| -> Vec<Order> {
+            let mut wvb = crate::fixture::ViewBuilder::new(26, 10);
+            wvb.view.diplomacy.legacy = false;
+            wvb.view.ai_alliances = true;
+            wvb.view.turn = 60;
+            wvb.view.economy.gold = 1200;
+            wvb.view.economy.gold_per_turn.total = 40;
+            wvb.view.players[1].team = TeamId(1);
+            wvb.view.players[2].team = TeamId(2);
+            wvb.view.players[3].team = TeamId(3);
+            wvb.view.players[0].army = 400;
+            wvb.view.players[1].army = 1200;
+            wvb.view.players[2].army = 80;
+            wvb.view.players[3].army = 80;
+            wvb.view
+                .diplomacy
+                .met
+                .extend([TeamId(1), TeamId(2), TeamId(3)]);
+            wvb.view.diplomacy.relations = v.diplomacy.relations.clone();
+            wvb.view.standings = vec![
+                legatum_core::view::TeamStanding {
+                    team: TeamId(0),
+                    members: vec![PlayerId(0)],
+                    vp: 2,
+                    target: 10,
+                    victory_hold: None,
+                    fought: true,
+                },
+                legatum_core::view::TeamStanding {
+                    team: TeamId(1),
+                    members: vec![PlayerId(1)],
+                    vp: 2,
+                    target: 10,
+                    victory_hold: None,
+                    fought: true,
+                },
+                legatum_core::view::TeamStanding {
+                    team: TeamId(2),
+                    members: vec![PlayerId(2)],
+                    vp: 8,
+                    target: 10,
+                    victory_hold: None,
+                    fought: true,
+                },
+                legatum_core::view::TeamStanding {
+                    team: TeamId(3),
+                    members: vec![PlayerId(3)],
+                    vp: 1,
+                    target: 10,
+                    victory_hold: None,
+                    fought: true,
+                },
+            ]
+            .into();
+            let mut vw = wvb
+                .city(1, PlayerId(0), off(2, 5), 3)
+                .city(4, PlayerId(1), off(8, 5), 4)
+                .city(2, PlayerId(2), off(22, 5), 3) // far > 4 decisions -> Unreachable!
+                .city(3, PlayerId(3), off(6, 5), 3) // near -> Credible!
+                .unit(10, PlayerId(0), UnitKind::Spearman, off(3, 5))
+                .unit(11, PlayerId(0), UnitKind::Spearman, off(3, 6))
+                .build();
+            vw.diplomacy.actions.push(act.clone());
+            let mut pw = Planner::new(&vw, Knobs::for_faction(Faction::Rome), Faction::Rome, 1);
+            pw.difficulty = legatum_core::AiDifficulty::Normal;
+            pw.decisions.ally_passage_cost = 0;
+            pw.decisions.ally_vision_cost = 0;
+            let budget = TreatyBudget::of(&vw);
+            let score = pw.treaty_score(TeamId(1), TreatyKind::Alliance, &act.order, &budget);
+            assert!(
+                score.is_some_and(|s| s >= 0),
+                "precondition: Alliance treaty_score must be >= 0 before C.1 filter, got {score:?}"
+            );
+            pw.plan_diplomacy();
+            pw.orders
+        };
+        let o_suppressed = run_offer_wiring(all_bad.clone());
+        assert!(
+            !o_suppressed.iter().any(|o| matches!(
+                o,
+                Order::ProposeTreaty {
+                    to: TeamId(1),
+                    kind: TreatyKind::Alliance,
+                    ..
+                }
+            )),
+            "plan_diplomacy must suppress all-fail outgoing Alliance offer via C.1: {o_suppressed:?}"
+        );
+        let o_kept = run_offer_wiring(mixed.clone());
+        assert!(
+            o_kept.iter().any(|o| matches!(
+                o,
+                Order::ProposeTreaty {
+                    to: TeamId(1),
+                    kind: TreatyKind::Alliance,
+                    ..
+                }
+            )),
+            "plan_diplomacy must still send mixed outgoing Alliance offer: {o_kept:?}"
+        );
     }
 
     /// Mutation Family 5: `reconcile_final_call_replies` runs on an EMPTY incoming call inbox when
     /// Security breaks are present, defers a colliding discretionary Security break for a surviving
-    /// legal declaration or coalition launch or accepted voluntary call, keeps unrelated ally breaks,
-    /// keeps `OpenBorders` breaks, and ignores blocked or refinement-removed declarations.
+    /// legal declaration, likely coalition launch, or accepted voluntary call, keeps required
+    /// Security exits, keeps unrelated ally breaks and `OpenBorders` breaks, and ignores blocked,
+    /// displaced, or refinement-removed declarations. Also verifies upstream `plan_diplomacy`
+    /// defers an optional `DeclareWar` when a required Security exit targets a called ally.
     #[test]
     fn r5_mut5_reconcile_final_security_breaks_matrix() {
         use legatum_core::diplomacy::{Agreement, DiplomaticAction, NewWar};
@@ -13861,6 +14095,270 @@ mod r4_joint_campaign_tests {
         assert!(
             orders_blk.contains(&brk_called),
             "blocked declaration must not suppress Security break"
+        );
+
+        // Case 5: Surviving accepted voluntary incoming call from TeamId(1) (no DeclareWar) ->
+        // MUST defer discretionary Security break against the accepted caller TeamId(1), while a
+        // declined call does NOT defer it.
+        let mut v_call = v.clone();
+        let call_id = legatum_core::diplomacy::ProposalId(88);
+        v_call
+            .diplomacy
+            .calls
+            .push(legatum_core::diplomacy::WarCall {
+                id: call_id,
+                team: TeamId(0),
+                ally: TeamId(1),
+                target: TeamId(2),
+                created_turn: 100,
+                respond_by: 101,
+                alliance_version: 1,
+                war_version: 1,
+            });
+        let accept_call = Order::RespondToProposal {
+            proposal: call_id,
+            accept: true,
+            explanation: None,
+        };
+        v_call.diplomacy.actions.push(DiplomaticAction {
+            order: accept_call.clone(),
+            effective_turn: 101,
+            cost: 0,
+            upkeep: 0,
+            blocked_reason: None,
+            betrayal: false,
+            betrayed_teams: Vec::new(),
+            new_wars: Vec::new(),
+            calls: Vec::new(),
+            also_agree: Vec::new(),
+        });
+        let mut orders_acc = vec![accept_call.clone(), brk_called.clone()];
+        reconcile_final_call_replies(
+            &v_call,
+            legatum_core::AiDifficulty::Normal,
+            &[],
+            &mut orders_acc,
+        );
+        assert!(
+            !orders_acc.contains(&brk_called),
+            "surviving accepted voluntary call must protect caller TeamId(1) from discretionary Security break: {orders_acc:?}"
+        );
+        let decline_call = Order::RespondToProposal {
+            proposal: call_id,
+            accept: false,
+            explanation: None,
+        };
+        let mut orders_dec = vec![decline_call, brk_called.clone()];
+        reconcile_final_call_replies(
+            &v_call,
+            legatum_core::AiDifficulty::Normal,
+            &[],
+            &mut orders_dec,
+        );
+        assert!(
+            orders_dec.contains(&brk_called),
+            "declined call must not suppress Security break: {orders_dec:?}"
+        );
+
+        // Case 6: Likely coalition launch (unlaunched pact with `strength >= target_strength`,
+        // empty inbox, no explicit DeclareWar in orders) -> MUST protect called ally TeamId(1).
+        let mut v_pact = v.clone();
+        v_pact.diplomacy.pact = Some(legatum_core::diplomacy::pact::PactView {
+            betrayal_through: None,
+            target: TeamId(2),
+            members: vec![TeamId(0), TeamId(3)],
+            launched: None,
+            strength: 500,
+            target_strength: 400,
+            launch_percent: 100,
+            conquest: None,
+            neighbour: true,
+            join_blocked: None,
+            parts: Vec::new(),
+        });
+        let mut orders_pact = vec![brk_called.clone()];
+        reconcile_final_call_replies(
+            &v_pact,
+            legatum_core::AiDifficulty::Normal,
+            &[],
+            &mut orders_pact,
+        );
+        assert!(
+            !orders_pact.contains(&brk_called),
+            "likely coalition launch must protect called ally TeamId(1) from discretionary Security break: {orders_pact:?}"
+        );
+
+        // Case 7: Required Security exit (`is_required_security_exit` true: TeamId(1) is 1 VP
+        // short of victory, TeamId(2) has no Victory Hold) -> MUST keep `brk_called`!
+        let mut v_req = v.clone();
+        v_req.standings = vec![
+            legatum_core::view::TeamStanding {
+                team: TeamId(1),
+                members: vec![PlayerId(1)],
+                vp: 9,
+                target: 10,
+                victory_hold: None,
+                fought: true,
+            },
+            legatum_core::view::TeamStanding {
+                team: TeamId(2),
+                members: vec![PlayerId(2)],
+                vp: 3,
+                target: 10,
+                victory_hold: None,
+                fought: true,
+            },
+        ]
+        .into();
+        let mut orders_req = vec![decl.clone(), brk_called.clone()];
+        reconcile_final_call_replies(
+            &v_req,
+            legatum_core::AiDifficulty::Normal,
+            &[],
+            &mut orders_req,
+        );
+        assert!(
+            orders_req.contains(&brk_called),
+            "required Security exit (partner 1 VP from win) must NOT be treated as discretionary: {orders_req:?}"
+        );
+
+        // Case 8: Upstream `plan_diplomacy` deferral — when a required Security exit against
+        // TeamId(1) collides with an optional Campaign `DeclareWar` against TeamId(2) whose
+        // `action.calls` calls TeamId(1), `plan_diplomacy` defers the optional `DeclareWar`
+        // while keeping the required `BreakTreaty(Security)`.
+        let run_upstream = |partner_vp: u32| -> Vec<Order> {
+            use crate::fixture::off;
+            let mut uvb = crate::fixture::ViewBuilder::new(14, 10);
+            uvb.view.diplomacy.legacy = false;
+            uvb.view.ai_alliances = true;
+            uvb.view.turn = 80;
+            uvb.view.players[1].team = TeamId(1);
+            uvb.view.players[2].team = TeamId(2);
+            uvb.view.players[0].army = 800;
+            uvb.view.players[1].army = 300;
+            uvb.view.players[2].army = 100;
+            uvb.view.diplomacy.met.extend([TeamId(1), TeamId(2)]);
+            uvb.view.diplomacy.relations = vec![
+                Relation {
+                    a: TeamId(0),
+                    b: TeamId(1),
+                    state: RelationState::Alliance,
+                    effective_turn: 20,
+                    guarantee_until: 0,
+                    version: 1,
+                    security: Some(legatum_core::diplomacy::SecurityTreaty {
+                        id: 1,
+                        started_turn: 20,
+                        protected_until: 30,
+                        coalition_target: None,
+                    }),
+                    war_id: None,
+                    declarers: Vec::new(),
+                },
+                Relation {
+                    a: TeamId(0),
+                    b: TeamId(2),
+                    state: RelationState::Peace,
+                    effective_turn: 1,
+                    guarantee_until: 0,
+                    version: 1,
+                    security: None,
+                    war_id: None,
+                    declarers: Vec::new(),
+                },
+            ];
+            uvb.view.standings = vec![
+                legatum_core::view::TeamStanding {
+                    team: TeamId(0),
+                    members: vec![PlayerId(0)],
+                    vp: 3,
+                    target: 10,
+                    victory_hold: None,
+                    fought: true,
+                },
+                legatum_core::view::TeamStanding {
+                    team: TeamId(1),
+                    members: vec![PlayerId(1)],
+                    vp: partner_vp,
+                    target: 10,
+                    victory_hold: None,
+                    fought: true,
+                },
+                legatum_core::view::TeamStanding {
+                    team: TeamId(2),
+                    members: vec![PlayerId(2)],
+                    vp: 2,
+                    target: 10,
+                    victory_hold: None,
+                    fought: true,
+                },
+            ]
+            .into();
+            let mut uv = uvb
+                .city(1, PlayerId(0), off(2, 5), 4)
+                .city(2, PlayerId(2), off(8, 5), 3)
+                .unit(10, PlayerId(0), UnitKind::Spearman, off(5, 5))
+                .unit(11, PlayerId(0), UnitKind::Spearman, off(5, 6))
+                .unit(12, PlayerId(0), UnitKind::Archer, off(4, 5))
+                .build();
+            uv.diplomacy.actions.push(DiplomaticAction {
+                order: brk_called.clone(),
+                effective_turn: 80,
+                cost: 0,
+                upkeep: 0,
+                blocked_reason: None,
+                betrayal: false,
+                betrayed_teams: Vec::new(),
+                new_wars: Vec::new(),
+                calls: Vec::new(),
+                also_agree: Vec::new(),
+            });
+            uv.diplomacy.actions.push(DiplomaticAction {
+                order: decl.clone(),
+                effective_turn: 80,
+                cost: 0,
+                upkeep: 0,
+                blocked_reason: None,
+                betrayal: false,
+                betrayed_teams: Vec::new(),
+                new_wars: Vec::new(),
+                calls: vec![NewWar {
+                    team: TeamId(1),
+                    enemy: TeamId(2),
+                }],
+                also_agree: Vec::new(),
+            });
+            let mut pu = Planner::new(&uv, Knobs::for_faction(Faction::Rome), Faction::Rome, 1);
+            pu.difficulty = legatum_core::AiDifficulty::Normal;
+            pu.campaigns.plan.active = Some(crate::plan::Plan {
+                kind: crate::plan::PlanKind::Campaign {
+                    against: TeamId(2),
+                    target: legatum_core::CityId(2),
+                },
+                start_turn: 79,
+                review_turn: 90,
+                reserve: 0,
+                value: 500,
+                terms: Vec::new(),
+                breach: false,
+                misses: 0,
+            });
+            pu.plan_diplomacy();
+            pu.orders
+        };
+        let o_no_req = run_upstream(2);
+        assert!(
+            o_no_req.contains(&decl),
+            "precondition: without required Security exit, plan_diplomacy must emit optional DeclareWar: {o_no_req:?}"
+        );
+        let o_req = run_upstream(9);
+        assert!(
+            o_req.contains(&brk_called),
+            "plan_diplomacy must keep required Security exit against 9/10 VP ally: {o_req:?}"
+        );
+        assert!(
+            !o_req.contains(&decl),
+            "plan_diplomacy must defer optional DeclareWar calling the required-exit ally: {o_req:?}"
         );
     }
 

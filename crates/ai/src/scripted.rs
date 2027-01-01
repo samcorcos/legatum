@@ -3194,5 +3194,153 @@ mod inca_net_food_tests {
             brain.campaigns.plan.self_broke_allies.contains(&TeamId(3)),
             "surviving unrelated Security break for TeamId(3) must remain in self_broke_allies"
         );
+
+        // End-to-end `ScriptedBrain::orders` wiring (kills deleting `refresh_self_broke_allies` at
+        // line 1702): TeamId(1) has a lapsed coalition target (discretionary Security break) AND
+        // our active Campaign declares War on TeamId(2) calling TeamId(1). `finish_logged` records
+        // TeamId(1) in `self_broke_allies`, `reconcile_final_call_replies` postpones the break,
+        // and `refresh_self_broke_allies(&orders)` MUST clear TeamId(1) from `self_broke_allies`.
+        use crate::fixture::off;
+        use legatum_core::diplomacy::{
+            DiplomaticAction, NewWar, Relation, RelationState, SecurityTreaty,
+        };
+        let mut vb = crate::fixture::ViewBuilder::new(14, 10);
+        vb.view.diplomacy.legacy = false;
+        vb.view.ai_alliances = true;
+        vb.view.turn = 80;
+        vb.view.players[1].team = TeamId(1);
+        vb.view.players[2].team = TeamId(2);
+        vb.view.players[3].team = TeamId(3);
+        vb.view.players[3].alive = false;
+        vb.view.players[0].army = 800;
+        vb.view.players[1].army = 300;
+        vb.view.players[2].army = 100;
+        vb.view.diplomacy.met.extend([TeamId(1), TeamId(2)]);
+        vb.view.diplomacy.relations = vec![
+            Relation {
+                a: TeamId(0),
+                b: TeamId(1),
+                state: RelationState::Alliance,
+                effective_turn: 20,
+                guarantee_until: 0,
+                version: 1,
+                security: Some(SecurityTreaty {
+                    id: 1,
+                    started_turn: 20,
+                    protected_until: 30,
+                    coalition_target: Some(TeamId(3)), // dead -> discretionary break!
+                }),
+                war_id: None,
+                declarers: Vec::new(),
+            },
+            Relation {
+                a: TeamId(0),
+                b: TeamId(2),
+                state: RelationState::Peace,
+                effective_turn: 1,
+                guarantee_until: 0,
+                version: 1,
+                security: None,
+                war_id: None,
+                declarers: Vec::new(),
+            },
+        ];
+        vb.view.standings = vec![
+            legatum_core::view::TeamStanding {
+                team: TeamId(0),
+                members: vec![PlayerId(0)],
+                vp: 3,
+                target: 10,
+                victory_hold: None,
+                fought: true,
+            },
+            legatum_core::view::TeamStanding {
+                team: TeamId(1),
+                members: vec![PlayerId(1)],
+                vp: 2,
+                target: 10,
+                victory_hold: None,
+                fought: true,
+            },
+            legatum_core::view::TeamStanding {
+                team: TeamId(2),
+                members: vec![PlayerId(2)],
+                vp: 2,
+                target: 10,
+                victory_hold: None,
+                fought: true,
+            },
+        ]
+        .into();
+        let mut v = vb
+            .city(1, PlayerId(0), off(2, 5), 4)
+            .city(2, PlayerId(2), off(8, 5), 3)
+            .unit(10, PlayerId(0), UnitKind::Spearman, off(5, 5))
+            .unit(11, PlayerId(0), UnitKind::Spearman, off(5, 6))
+            .unit(12, PlayerId(0), UnitKind::Archer, off(4, 5))
+            .build();
+        let brk = Order::BreakTreaty {
+            with: TeamId(1),
+            agreement: Agreement::Security,
+        };
+        let decl = Order::DeclareWar {
+            against: TeamId(2),
+            breach: false,
+        };
+        v.diplomacy.actions.push(DiplomaticAction {
+            order: brk.clone(),
+            effective_turn: 80,
+            cost: 0,
+            upkeep: 0,
+            blocked_reason: None,
+            betrayal: false,
+            betrayed_teams: Vec::new(),
+            new_wars: Vec::new(),
+            calls: Vec::new(),
+            also_agree: Vec::new(),
+        });
+        v.diplomacy.actions.push(DiplomaticAction {
+            order: decl.clone(),
+            effective_turn: 80,
+            cost: 0,
+            upkeep: 0,
+            blocked_reason: None,
+            betrayal: false,
+            betrayed_teams: Vec::new(),
+            new_wars: Vec::new(),
+            calls: vec![NewWar {
+                team: TeamId(1),
+                enemy: TeamId(2),
+            }],
+            also_agree: Vec::new(),
+        });
+        let mut live =
+            ScriptedBrain::with_difficulty(Faction::Rome, 7, PlayerId(0), AiDifficulty::Normal);
+        live.campaigns.plan.active = Some(crate::plan::Plan {
+            kind: crate::plan::PlanKind::Campaign {
+                against: TeamId(2),
+                target: legatum_core::CityId(2),
+            },
+            start_turn: 79,
+            review_turn: 90,
+            reserve: 0,
+            value: 500,
+            terms: Vec::new(),
+            breach: false,
+            misses: 0,
+        });
+        let orders = live.orders(&v);
+        assert!(
+            orders.contains(&decl),
+            "precondition: Campaign DeclareWar must survive in live.orders: {orders:?}"
+        );
+        assert!(
+            !orders.contains(&brk),
+            "precondition: reconcile_final_call_replies must postpone colliding Security break: {orders:?}"
+        );
+        assert!(
+            !live.campaigns.plan.self_broke_allies.contains(&TeamId(1)),
+            "ScriptedBrain::orders must call refresh_self_broke_allies so postponed break is cleared from self_broke_allies"
+        );
     }
 }

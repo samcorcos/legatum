@@ -2713,11 +2713,17 @@ mod tests {
             "exact half-HP exposure (exp*2 == hp) must be rejected"
         );
 
-        // Atomic pair commit (no partial dispatch): unit 10 has a safe step toward the relief
-        // front, while unit 11 is boxed in by impassable Ocean -> NEITHER unit may move!
+        // Atomic pair commit (no partial dispatch): unit 10 (100 HP) has a safe advance step,
+        // while unit 11 (62 HP >= MARCH_MIN_HP) IS reachable and passes `gather_relief_goals`
+        // (`dists.len() == 2`), entering `preflight_relief_pair`, where every advance hex for
+        // unit 11 has enemy Archer exposure `exp * 2 >= 62` so unit 11 fails safety -> NEITHER
+        // unit may be dispatched!
         let mut box_vb = allied_flank_view()
-            .unit(10, B_ME, UnitKind::Spearman, off(5, 5))
-            .unit(11, B_ME, UnitKind::Spearman, off(14, 12));
+            .unit(10, B_ME, UnitKind::Spearman, off(2, 6))
+            .unit(11, B_ME, UnitKind::Spearman, off(9, 7))
+            .unit(103, E_ENEMY, UnitKind::Archer, off(7, 6))
+            .unit(104, E_ENEMY, UnitKind::Archer, off(8, 6))
+            .unit(105, E_ENEMY, UnitKind::Archer, off(7, 7));
         box_vb.view.cities.retain(|c| c.id != CityId(3));
         box_vb
             .view
@@ -2730,24 +2736,189 @@ mod tests {
             .view
             .units
             .iter_mut()
-            .find(|u| u.owner == E_ENEMY)
+            .find(|u| u.owner == E_ENEMY && u.id == UnitId(100))
             .unwrap()
-            .pos = off(5, 2);
+            .pos = off(5, 3);
         let mut box_view = box_vb.build();
-        for n in off(14, 12).ring(1) {
-            if let Some(i) = box_view.index(n) {
-                box_view.tiles[i].terrain = Some(legatum_core::Terrain::Ocean);
-            }
-        }
+        box_view
+            .units
+            .iter_mut()
+            .find(|u| u.id == UnitId(11))
+            .unwrap()
+            .hp = 62;
         let mut p_box = crate::fixture::planner(&box_view, 7);
         p_box.difficulty = AiDifficulty::Normal;
         p_box.decisions.allied_pinning = 3;
         let army_box = p_box.ctx.own_units.clone();
+        let avail_box = p_box.aid_available_units(&army_box, false);
+        assert_eq!(
+            avail_box.len(),
+            2,
+            "precondition: both units must pass aid_available_units"
+        );
+        let obj_box = p_box
+            .allied_aid_objective_for(&avail_box)
+            .expect("precondition: allied aid objective must exist");
+        let goals_box = p_box.gather_relief_goals(
+            obj_box.enemy,
+            obj_box.anchor,
+            true,
+            true,
+            &avail_box,
+            super::PIN_MIN_UNITS,
+        );
+        assert!(
+            !goals_box.is_empty(),
+            "precondition: reachable pair must pass gather_relief_goals and enter preflight_relief_pair"
+        );
+        let u10_box = avail_box
+            .iter()
+            .copied()
+            .find(|u| u.id == UnitId(10))
+            .unwrap();
+        let empty_res = std::collections::BTreeSet::new();
+        assert!(
+            goals_box.iter().any(|&g| {
+                p_box
+                    .pick_relief_step(u10_box, g, true, Some(obj_box.ally), &empty_res, &[])
+                    .is_some()
+            }),
+            "precondition: unit 10 alone must have a valid relief step so partial dispatch would fire"
+        );
         p_box.allied_relief_dispatch(&army_box);
         assert!(
             p_box.orders.is_empty(),
-            "when unit 2 fails preflight, unit 1 must NOT be partially dispatched: {:?}",
+            "when unit 2 fails preflight safety, unit 1 must NOT be partially dispatched: {:?}",
             p_box.orders
+        );
+    }
+
+    /// Mutation #9 (`plan.rs:5646`) & Mutation #10 (`military.rs:326`):
+    /// - `allied_aid_objective_for` excludes a shared enemy when we already have an active
+    ///   `PlanKind::Campaign` against that same enemy.
+    /// - In `plan_military()`, early `allied_relief_dispatch` runs ahead of an unfunded neutral
+    ///   `conquest_city()` muster when no routed `Campaign`, active siege, `Contain`, or Sparta
+    ///   priority march owns the campaign slot.
+    #[test]
+    fn r5_mut9_mut10_same_enemy_campaign_exclusion_and_early_relief_before_neutral_muster() {
+        // 1. Mutation #9: active Campaign against E_ENEMY excludes E_ENEMY from allied aid.
+        let view_excl = allied_flank_view()
+            .unit(10, B_ME, UnitKind::Archer, off(5, 8))
+            .unit(11, B_ME, UnitKind::Spearman, off(7, 8))
+            .build();
+        let mut p_free = crate::fixture::planner(&view_excl, 7);
+        p_free.difficulty = AiDifficulty::Normal;
+        let army_free = p_free.ctx.own_units.clone();
+        let avail_free = p_free.aid_available_units(&army_free, false);
+        assert!(
+            p_free.allied_aid_objective_for(&avail_free).is_some(),
+            "precondition: without same-enemy Campaign, allied aid objective exists"
+        );
+
+        let mut p_camp = crate::fixture::planner(&view_excl, 7);
+        p_camp.difficulty = AiDifficulty::Normal;
+        p_camp.campaigns.plan.active = Some(Plan {
+            kind: PlanKind::Campaign {
+                against: TeamId(2),
+                target: CityId(3),
+            },
+            start_turn: 1,
+            review_turn: 10,
+            reserve: 0,
+            value: 500,
+            terms: Vec::new(),
+            breach: false,
+            misses: 0,
+        });
+        let army_camp = p_camp.ctx.own_units.clone();
+        let avail_camp = p_camp.aid_available_units(&army_camp, false);
+        assert!(
+            p_camp.allied_aid_objective_for(&avail_camp).is_none(),
+            "active Campaign against the same enemy must exclude it from allied_aid_objective_for"
+        );
+
+        // 2. Mutation #10: unfunded neutral `conquest_city()` muster (PlayerId(3) / TeamId(3) at
+        //    off(12, 10)) vs threatened allied city to the north (off(4, 4), E_ENEMY at off(6, 4)).
+        //    With early relief at `military.rs:326`, our two free units march north toward E_ENEMY
+        //    instead of letting `campaign(&army)` pull them southeast toward `conquest_city()`.
+        let mut vb = allied_flank_view()
+            .city(4, B_ME, off(2, 12), 4)
+            .unit(10, B_ME, UnitKind::Archer, off(5, 8))
+            .unit(11, B_ME, UnitKind::Spearman, off(7, 8));
+        vb.view.cities.retain(|c| c.id != CityId(3));
+        for t in &mut vb.view.tiles {
+            if t.owner == Some(E_ENEMY) {
+                t.owner = None;
+            }
+        }
+        vb.view.players[3].team = TeamId(3);
+        vb.view.diplomacy.relations.push(Relation {
+            a: TeamId(0),
+            b: TeamId(3),
+            state: RelationState::Peace,
+            effective_turn: 1,
+            guarantee_until: 0,
+            version: 1,
+            security: None,
+            war_id: None,
+            declarers: Vec::new(),
+        });
+        vb.view
+            .cities
+            .iter_mut()
+            .find(|c| c.owner == A_ALLY)
+            .unwrap()
+            .pos = off(4, 4);
+        vb.view
+            .units
+            .iter_mut()
+            .find(|u| u.owner == E_ENEMY)
+            .unwrap()
+            .pos = off(6, 4);
+        let mut view = vb.city(5, PlayerId(3), off(12, 10), 2).build();
+        view.diplomacy
+            .actions
+            .push(legatum_core::diplomacy::DiplomaticAction {
+                order: Order::DeclareWar {
+                    against: TeamId(3),
+                    breach: false,
+                },
+                effective_turn: 20,
+                cost: 0,
+                upkeep: 0,
+                blocked_reason: None,
+                betrayal: false,
+                betrayed_teams: Vec::new(),
+                new_wars: Vec::new(),
+                calls: Vec::new(),
+                also_agree: Vec::new(),
+            });
+
+        let mut p = crate::fixture::planner(&view, 7);
+        p.difficulty = AiDifficulty::Normal;
+        p.decisions.allied_pinning = 3;
+        p.campaigns.plan.active = Some(Plan {
+            kind: PlanKind::Economy,
+            start_turn: 1,
+            review_turn: 10,
+            reserve: 0,
+            value: 0,
+            terms: Vec::new(),
+            breach: false,
+            misses: 0,
+        });
+        let cc = p
+            .conquest_city()
+            .expect("precondition: unfunded neutral conquest_city() must be nominated");
+        assert_eq!(cc.id, CityId(5));
+        p.plan_military();
+
+        let m10 = moved_to(&p.orders, UnitId(10)).expect("unit 10 must move");
+        let m11 = moved_to(&p.orders, UnitId(11)).expect("unit 11 must move");
+        assert!(
+            m10.distance(off(6, 4)) < off(5, 8).distance(off(6, 4))
+                && m11.distance(off(6, 4)) < off(7, 8).distance(off(6, 4)),
+            "early allied relief must run before unfunded neutral conquest muster: m10={m10:?} m11={m11:?}"
         );
     }
 }
