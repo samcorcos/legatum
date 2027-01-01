@@ -14,11 +14,14 @@ for (const size of SIZES) test.describe(`the Empire view's Army ${size.name}`, (
   test('what waits, 12 types, a whole type upgraded and undone, every column, and a unit on the close map', async ({ page }) => {
     await openEmpire(page, 'p892-race-panel-t203', 203);
     // The engine has never heard of the units added below, and would refuse their orders. Another client starts the panel afresh, so this comes first.
+    const tab = (name: string) => page.locator('.ep-nav').getByRole('button', { name });
+    await tab('Cities').click();
     await page.evaluate(() => {
       const store = (window as unknown as GameWindow).legatum, s = store.getState();
       store.setState({ client: Object.assign(Object.create(s.client!), { validate: () => [] }) } as never);
     });
-    await page.locator('.ep-nav').getByRole('button', { name: 'Army' }).click();
+    await expect(tab('Overview')).toHaveAttribute('aria-current', 'page');
+    await tab('Army').click();
     const types = page.getByTestId('empire-type'), panel = page.locator('.ep-body');
     await expect(types.first()).toBeVisible();
     await shot(page, size, 'empire-army');
