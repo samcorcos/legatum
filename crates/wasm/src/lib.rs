@@ -3409,7 +3409,9 @@ mod tests {
             );
             found_city(s, settler, &mut Vec::new()).unwrap()
         });
-        s.cities.get_mut(&city).unwrap().walls_level = 1;
+        let town = s.cities.get_mut(&city).unwrap();
+        town.walls_level = 1;
+        town.buildings.insert(legatum_core::BuildingKind::Walls);
         // Hurt, so the city picks it; whole and in range; out of range.
         let [hurt, near, far] = [8, 12, 15]
             .map(|c| spawn_unit(s, PlayerId(0), UnitKind::Spearman, Hex::from_offset(c, 5)));
