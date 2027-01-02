@@ -1,11 +1,18 @@
 import { useState } from 'react';
 import { useGame } from '../store';
 import type { CityAlarm } from '../siege';
-import { lastCitiesOccupied, lastCityWarning } from '../limitedWars';
+import { isOccupied, lastCitiesOccupied, lastCityWarning } from '../limitedWars';
 import { feel } from '../feel';
-import { counted } from '../plural';
+import { counted, upperFirst } from '../plural';
+import { isNoGoldPlayer, itemKey, itemName, sameItem, UNIT_STATS, unitClass } from '../data';
+import { hexEq } from '../hex';
+import { acceptedOrders, effectiveProduction } from '../orders';
+import { withArticle } from '../resources';
+import { thousands } from '../score';
+import type { Order, OrderError, PlayerView, ProductionItem, ProductionOption } from '../types';
 import { Icon } from './bits';
 import { Tip } from './Tip';
+import { cityNow, pendingSpend, purchasePreviews } from './productionPurchases';
 import { useCityAlarms } from './useCityAlarms';
 import { WALLS_STONE } from '../map/siegeMark';
 import './siege.css';
@@ -60,20 +67,77 @@ function defenses(a: CityAlarm) {
   return walled ? { walled, now: a.walls, max: a.wallsMax, unit: a.wallsName ?? 'Walls' } : { walled, now: a.hp, max: a.maxHp, unit: 'health' };
 }
 
-const fullStory = (a: CityAlarm) => <>{a.forecast.text}. {whoLine(a)}<br />{a.stake && <>{a.stake}<br /></>}{a.forecast.detail}</>;
+/**
+ * For an own besieged or approached city with no defender inside, name the strongest land combat unit that can be
+ * bought now (with its Gold price), or else the strongest one that would finish this turn (#5246). Null when the city
+ * already has a defender, is buying one this turn, or has no buyable/1-turn defender.
+ */
+export function siegeDefenseLine(
+  view: PlayerView | undefined,
+  cityId: number,
+  orders: readonly Order[] = [],
+  errors: readonly OrderError[] = [],
+): string | null {
+  if (!view) return null;
+  const city = view.cities.find((c) => c.id === cityId && c.owner === view.me);
+  if (!city?.detail || city.detail.colony || city.detail.resistance || isOccupied(city)) return null;
+  const ours = new Set(view.players.filter((p) => p.team === view.team).map((p) => p.id));
+  const defended = view.units.some((u) => u.military && u.kind !== 'Scout' && u.hp > 0 && ours.has(u.owner) && hexEq(u.pos, city.pos));
+  if (defended) return null;
+  const accepted = acceptedOrders(orders, errors);
+  const isLandCombat = (item: ProductionItem | null | undefined): item is Extract<ProductionItem, { kind: 'Unit' }> =>
+    item?.kind === 'Unit' && UNIT_STATS[item.unit].military && item.unit !== 'Scout' && unitClass(item.unit) !== 'Air';
+  if (accepted.some((o) => o.type === 'BuyItem' && o.city === city.id && isLandCombat(o.item))) return null;
+  const faction = view.players.find((p) => p.id === view.me)?.faction;
+  const landUnits = city.detail.options.filter((o) => isLandCombat(o.item));
+  const strengthOf = (o: ProductionOption) => (o.item.kind === 'Unit' ? UNIT_STATS[o.item.unit].strength : 0);
+
+  if (!isNoGoldPlayer(view)) {
+    const preview = purchasePreviews(null, city, view, [...accepted], []);
+    const buyable = landUnits.flatMap((o) => {
+      if (o.no_room) return [];
+      const q = preview.options.get(itemKey(o.item));
+      return q && !q.reason && q.cost !== null ? [{ option: o, cost: q.cost }] : [];
+    }).sort((a, b) => strengthOf(b.option) - strengthOf(a.option) || a.cost - b.cost);
+    if (buyable[0]) {
+      const { option, cost } = buyable[0];
+      const name = itemName(option.item, faction);
+      return `Buy ${withArticle(name)} now (${thousands(cost)} Gold).`;
+    }
+  }
+
+  const live = cityNow(view, city, pendingSpend(view, accepted));
+  const producing = effectiveProduction(accepted, city.id, city.detail.producing ?? null);
+  const oneTurn = (live.detail?.options ?? []).filter((o) => {
+    if (!isLandCombat(o.item) || o.resource_blocker || o.no_room) return false;
+    const turns = sameItem(o.item, city.detail!.producing ?? null)
+      ? (city.detail!.turns_to_complete ?? o.turns)
+      : o.turns;
+    return turns === 1;
+  }).sort((a, b) => Number(sameItem(b.item, producing)) - Number(sameItem(a.item, producing)) || strengthOf(b) - strengthOf(a) || a.cost - b.cost);
+  if (oneTurn[0]) {
+    const name = itemName(oneTurn[0].item, faction);
+    return sameItem(oneTurn[0].item, producing)
+      ? `${upperFirst(withArticle(name))} finishes this turn.`
+      : `Can finish ${withArticle(name)} this turn.`;
+  }
+  return null;
+}
+
+const fullStory = (a: CityAlarm, defense: string | null = null) => <>{a.forecast.text}. {whoLine(a)}<br />{a.stake && <>{a.stake}<br /></>}{defense && <>{defense}<br /></>}{a.forecast.detail}</>;
 
 /** A one-line alarm's hover opens with the numbers the full card shows, last turn's loss included. */
-function AlarmStory({ a }: { a: CityAlarm }) {
+function AlarmStory({ a, defense = null }: { a: CityAlarm; defense?: string | null }) {
   const { now, max, unit } = defenses(a), lost = lostText(a);
-  return <>{a.kind === 'attack' && <><b>{now}/{max} {unit}</b>{lost && <> · {lost}</>}<br /></>}{fullStory(a)}</>;
+  return <>{a.kind === 'attack' && <><b>{now}/{max} {unit}</b>{lost && <> · {lost}</>}<br /></>}{fullStory(a, defense)}</>;
 }
 
 /** One alarm on one line: the city and its countdown, the whole row going there, with the rest on hover. */
-function SiegeRow({ a }: { a: CityAlarm }) {
+function SiegeRow({ a, defense }: { a: CityAlarm; defense: string | null }) {
   const go = useGoToCity(a);
   const fact = a.kind === 'attack' ? compactForecast(a) : `Army ${approachTime(a)}`;
   return (
-    <Tip content={<AlarmStory a={a} />} className="siege-row-tip" placement="top">
+    <Tip content={<AlarmStory a={a} defense={defense} />} className="siege-row-tip" placement="top">
       <button className={`siege-row ${a.kind}`} data-city={a.cityId} data-kind={a.kind} onClick={go} aria-label={`${alarmTitle(a)}. ${fact}. Go to ${a.name}`}>
         <span className="siege-mark" aria-hidden="true"><Icon name={a.kind === 'attack' ? 'ui-siege' : 'ui-alert'} size={14} /></span>
         <span className="siege-row-text"><b>{a.name}</b><span className="siege-row-fact"> · {fact}</span></span>
@@ -83,7 +147,7 @@ function SiegeRow({ a }: { a: CityAlarm }) {
   );
 }
 
-function SiegeCard({ a }: { a: CityAlarm }) {
+function SiegeCard({ a, defense }: { a: CityAlarm; defense: string | null }) {
   const go = useGoToCity(a);
   const lost = lostText(a);
   const { walled, now, max, unit } = defenses(a);
@@ -112,12 +176,13 @@ function SiegeCard({ a }: { a: CityAlarm }) {
         <span className="siege-forecast"><Icon name="ui-alert" size={14} className="ui-mark" />{a.forecast.text}</span>
       </Tip>
       {a.stake && <span className="siege-stake" data-testid="siege-stake">{a.stake}</span>}
+      {defense && <span className="siege-defense" data-testid="siege-defense">{defense}</span>}
       <div className="siege-foot">
         <span className="siege-who">{whoLine(a)}</span>
         <button className="btn siege-go" onClick={go} aria-label={`Go to ${a.name}`}><span className="siege-go-full">Go to city</span><span className="siege-go-short">Go</span></button>
       </div>
       {/* The short window's card: the deciding facts on one line, with who is attacking and the full forecast on hover. */}
-      <Tip content={<AlarmStory a={a} />} className="siege-compact-tip" placement="top">
+      <Tip content={<AlarmStory a={a} defense={defense} />} className="siege-compact-tip" placement="top">
         <span className="siege-compact-facts">{approachingWhen
           ? <><b>{approachingWhen}</b> · <span className="siege-compact-who">{whoLine(a)}</span><span className="siege-compact-army">{a.approaching.length} units from {a.from}</span></>
           : <><b>{now}/{max} {unit}</b>{lost && <span className="siege-compact-lost"> · {lost}</span>} · {compactForecast(a).replace(/(\d) turns/, '$1\u00a0turns')}</>}</span>
@@ -156,17 +221,21 @@ function LastCityCard() {
  */
 export function SiegeAlerts() {
   const alarms = useCityAlarms();
+  const view = useGame((s) => s.views?.[s.seat]);
+  const orders = useGame((s) => s.orders[s.seat]);
+  const errors = useGame((s) => s.errors[s.seat]);
   const [all, setAll] = useState(false);
   // Only the most urgent city gets the full card: a second one is cut off below the fold, even at 1440x900 (#2320).
   const [first, ...rest] = alarms;
   if (!first) return <LastCityCard />;
   const attacked = alarms.filter((a) => a.kind === 'attack').length;
+  const defenseFor = (a: CityAlarm) => siegeDefenseLine(view, a.cityId, orders ?? [], errors ?? []);
   return (<>
     <LastCityCard />
     <div className="siege-alerts" role="region" aria-label={attacked ? 'Cities under attack' : 'Armies closing on your cities'} data-testid="siege-alerts">
-      <SiegeCard key={`${first.kind}-${first.cityId}`} a={first} />
+      <SiegeCard key={`${first.kind}-${first.cityId}`} a={first} defense={defenseFor(first)} />
       {rest.length > 0 && <div className={`siege-rest${all ? ' all' : ''}`}>
-        {rest.map((a) => <SiegeRow key={`${a.kind}-${a.cityId}`} a={a} />)}
+        {rest.map((a) => <SiegeRow key={`${a.kind}-${a.cityId}`} a={a} defense={defenseFor(a)} />)}
         {/* A short window puts two on one line; this opens the list of every city (sidebar.css). */}
         {rest.length > 2 && <button type="button" className="link siege-more" data-testid="siege-more" aria-expanded={all} onClick={() => setAll(!all)}>{all ? 'Show fewer' : counted(rest.length - 2, 'more city', 'more cities')}</button>}
       </div>}

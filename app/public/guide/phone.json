@@ -4146,11 +4146,11 @@
     },
     {
      "k": "p",
-     "t": "New-era advice shows once per era. Situational tips warn of war, wounded units, starving cities, stronger neighbours, missing resources, saved Gold (not Switzerland) and occupied garrisons. When cities are threatened, it suggests city support each turn. If the problem is still there, the same advice can come back later, with a longer wait each time. Got it or Not now dismisses a tip."
+     "t": "New-era advice shows once per era. Situational tips warn of rival soldiers beside open cities, war, wounded units, starving cities, stronger neighbours, missing resources, saved Gold (not Switzerland) and occupied garrisons. When cities are threatened, it suggests city support each turn. If the problem is still there, the same advice can come back later, with a longer wait each time. Got it or Not now dismisses a tip."
     },
     {
      "k": "p",
-     "t": "If someone declares War on you in the first 50 turns, one card names your closest city and forecasts how long it holds against enemies within 6 tiles. It counts your military units within 3 tiles and suggests moves, a defender or Walls."
+     "t": "In the first 50 turns, when a rival declares or joins a War, one card names your closest city and forecasts enemies within 6 tiles. It counts your military units within 3 tiles and suggests moves, a defender or Walls."
     },
     {
      "k": "h",

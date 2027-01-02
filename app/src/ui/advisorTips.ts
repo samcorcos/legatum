@@ -14,15 +14,15 @@ import { cityFireView, cityFireIsLethal, upgradeSaves } from '../cityFire';
 import { LOW_DEPOSIT_TURNS, STRATEGIC_RESOURCES, itemCosts, withArticle, withThe } from '../resources';
 import { SMALL_COST, amountOf, freeStock, materialShortage } from '../stockpile';
 import { siegeBlocker, upgradeCheck, upgradePrice } from './UnitImprovements';
-import { mayAdviseBuying, pendingSpend, siegeCosts, viewAdvised } from './productionPurchases';
-import { effectiveProduction, isPurchase, pendingAirOrder, productionQueue, productionYields } from '../orders';
+import { mayAdviseBuying, pendingSpend, purchasePreviews, siegeCosts, viewAdvised } from './productionPurchases';
+import { effectiveProduction, effectiveResearchQueue, isPurchase, pendingAirOrder, productionQueue, productionYields } from '../orders';
 import { refusedAmong, refusedBuild, refusedTechs, withoutRefusedBuilds } from './advisorHeld';
 import { isExploring } from '../automation';
 import { clicksTo, clicksToCity, tileCycle } from '../map/tileCycle';
 import { empireOfPlayer, empireTitle, headNameIfMet, isTeamAlive, unmetTeam } from '../empires';
 import { pluralName, upperFirst, verbFor } from '../plural';
 import { isBarbarian, ownerName } from '../barbarians';
-import { atWar, isThreat, relationWith, unqueuedTeams } from '../diplomacy';
+import { atWar, isThreat, relationKindOf, relationWith, unqueuedTeams } from '../diplomacy';
 import { captureForecast, citiesUnderAttack, forceText } from '../siege';
 import type { BuildingKind, CityView, Event, Hex, ManufacturedGood, Order, PlayerView, ProductionItem, ProductionOption, Resource, TeamId, TeamStanding, TechId, TreatyKind, UnitKind, UnitView } from '../types';
 import type { AdvisorStep, Suggestion } from './advisorModel';
@@ -49,7 +49,7 @@ const canStart = (o: ProductionOption) => !o.resource_blocker && !o.no_room;
  * Turns before a tip of the same kind may show again (and only if its situation still holds). Each repeat of a kind
  * doubles its wait, so advice the player chose not to follow fades instead of nagging.
  */
-export const TIP_COOLDOWN = { mission: 25, missionWonder: 10, missionDeed: 10, missionRest: 25, army: 25, war: 30, airDefense: 25, heal: 15, food: 20, growth: 20, resource: 20, gold: 20, buy: 20, upgrade: 20, offer: 1, garrison: 25, defender: 20, siege: 25, peace: 25, ally: 25, aid: 20, support: 0 } as const;
+export const TIP_COOLDOWN = { mission: 25, missionWonder: 10, missionDeed: 10, missionRest: 25, border: 10, army: 25, war: 30, airDefense: 25, heal: 15, food: 20, growth: 20, resource: 20, gold: 20, buy: 20, upgrade: 20, offer: 1, garrison: 25, defender: 20, siege: 25, peace: 25, ally: 25, aid: 20, support: 0 } as const;
 /** Turns between any two different tips, so advice never piles up. (An enemy army at a city is This Turn's alarm, not a tip.) */
 export const TIP_GAP = 4;
 /** Turn last shown, per tip key; `#<kind>` counts how often that kind has shown this game. */
@@ -62,7 +62,7 @@ export type TipKind = keyof typeof TIP_COOLDOWN;
  * What “Only important tips” still says (#5279): a problem or an opening the player could miss. Advice on how to play
  * well stays out, and so does what This Turn or a unit's card already shows.
  */
-export const IMPORTANT_TIPS: ReadonlySet<TipKind> = new Set(['war', 'army', 'airDefense', 'siege', 'food', 'growth', 'resource', 'gold', 'mission', 'missionWonder', 'missionDeed']);
+export const IMPORTANT_TIPS: ReadonlySet<TipKind> = new Set(['border', 'war', 'army', 'airDefense', 'siege', 'food', 'growth', 'resource', 'gold', 'mission', 'missionWonder', 'missionDeed']);
 /** Explicit rationing decision for a tip on a given turn. */
 export type TipRationState =
   | { readonly status: 'active-this-turn' }
@@ -100,6 +100,32 @@ const buildCities = (v: PlayerView) => ownCities(v).filter((c) => !c.detail?.col
 const rivalTeam = (v: PlayerView, owner: number) => v.players.find((p) => p.id === owner)?.team !== v.team;
 /** Military and not a Scout: a Scout alone can't take a healthy city or hold one off. */
 const isCombat = (u: UnitView | UnitKind) => (typeof u === 'string' ? UNIT_STATS[u].military && u !== 'Scout' : u.military && u.kind !== 'Scout');
+/** Rival soldiers at Peace within this many tiles of an open city raise the border warning (#5246). */
+export const BORDER_WARNING_RANGE = 2;
+/** Friendly combat units within this many tiles can move into an exposed city as the cheapest defence. */
+const BORDER_MOVE_RANGE = 4;
+/** Whether `city` has standing or unfinished Walls protecting it (not breached; #5230). */
+const hasWalls = (c: CityView): boolean => (c.walls && !c.walls_breached) || (c.walls_hp ?? 0) > 0 || !!c.constantinople_walls;
+/** Whether this faction can build Walls at all (the Mongols never build Walls). */
+const factionCanHaveWalls = (v: PlayerView): boolean => {
+  const faction = v.players.find((p) => p.id === v.me)?.faction;
+  return !faction || availableToPlayer(faction, { kind: 'Building', building: 'Walls' }, isIndustryMode(v));
+};
+/** Whether this player can build Walls now (faction allows them and Masonry is known). */
+const canBuildWalls = (v: PlayerView): boolean => factionCanHaveWalls(v) && v.research.known.includes('Masonry');
+/** An empire that declared War on, or joined a War against, the player's team in `events`. */
+function incomingWar(v: PlayerView, events: readonly Event[]): { team: TeamId; joined: boolean } | null {
+  for (const e of events) {
+    if (e.type === 'WarDeclared' && [e.relation.a, e.relation.b].includes(v.team)
+      && !e.relation.declarers.includes(v.team) && e.relation.declarers.length > 0) {
+      return { team: e.relation.declarers[0]!, joined: false };
+    }
+    if (e.type === 'WarJoined' && e.team !== v.team && [e.relation.a, e.relation.b].includes(v.team)) {
+      return { team: e.team, joined: true };
+    }
+  }
+  return null;
+}
 const nearest = <T extends { pos: Hex }>(items: T[], at: Hex) => [...items].sort((a, b) => distance(a.pos, at) - distance(b.pos, at))[0];
 const click = (touch: boolean) => (touch ? 'Tap' : 'Click');
 
@@ -150,13 +176,178 @@ function celticDefense(v: PlayerView, touch: boolean, selection: { kind: string;
     : { steps: [{ instruction: `Move a military unit to ${city.name}.`, target: tile(city.pos) }], current: 0 };
 }
 
+/**
+ * At Peace, a visible rival combat soldier stands within 2 tiles of an own city with no Walls (standing or unfinished)
+ * and no defender inside (#5246). States only visible facts — never reveals AI war plans — and points at the cheapest
+ * available defence: move a nearby soldier in, build/hire/buy a defender, build Walls, or research Masonry.
+ */
+function borderTip(v: PlayerView, touch: boolean, selection: { kind: string; id: number } | null, orders: readonly Order[], held: readonly Order[], plan: readonly Order[] | null): Tip | null {
+  const peaceSoldiers = v.units.filter((u) => isCombat(u) && unitClass(u.kind) !== 'Air' && u.hp > 0
+    && !isBarbarian(u.owner) && relationKindOf(v, u.owner) === 'Peace');
+  if (!peaceSoldiers.length) return null;
+  const alarmed = new Set(citiesUnderAttack(v, null).map((a) => a.cityId));
+  const teamOf = (owner: number) => v.players.find((p) => p.id === owner)?.team;
+  const defends = (item: ProductionItem) => (item.kind === 'Unit' && isCombat(item.unit) && unitClass(item.unit) !== 'Air')
+    || (item.kind === 'Building' && item.building === 'Walls');
+  const candidates = buildCities(v)
+    .filter((city) => city.occupation_lock == null && !alarmed.has(city.id) && !hasWalls(city))
+    .filter((city) => !v.units.some((u) => isCombat(u) && u.hp > 0 && teamOf(u.owner) === v.team && hexEq(u.pos, city.pos)))
+    // The player already acted to defend this city on this turn.
+    .filter((city) => !orders.some((o) =>
+      ((o.type === 'MoveUnit' || o.type === 'MoveUnitPath') && hexEq(o.to, city.pos)
+        && v.units.some((u) => u.id === o.unit && u.owner === v.me && isCombat(u)))
+      || (o.type === 'BuyItem' && o.city === city.id && defends(o.item))
+      || (o.type === 'SetProduction' && o.city === city.id && defends(o.item))
+      || (o.type === 'SetProductionQueue' && o.city === city.id && !!o.queue[0] && defends(o.queue[0]))))
+    .map((city) => {
+      const near = peaceSoldiers.filter((u) => distance(u.pos, city.pos) <= BORDER_WARNING_RANGE)
+        .sort((a, b) => distance(a.pos, city.pos) - distance(b.pos, city.pos) || a.id - b.id);
+      return { city, near, minDist: near[0] ? distance(near[0].pos, city.pos) : Infinity };
+    })
+    .filter((entry) => entry.near.length > 0)
+    .sort((a, b) => a.minDist - b.minDist || b.near.length - a.near.length || a.city.id - b.city.id);
+
+  const faction = v.players.find((p) => p.id === v.me)?.faction;
+  const ownerFaction = (id: number) => v.players.find((p) => p.id === id)?.faction;
+  const cities = ownCities(v);
+
+  for (const { city, near } of candidates) {
+    const first = near[0]!;
+    const owners = [...new Set(near.map((u) => u.owner))];
+    const singleOwner = owners.length === 1 ? owners[0]! : null;
+    let who: string;
+    if (near.length === 1) {
+      const uName = itemName({ kind: 'Unit', unit: first.kind }, ownerFaction(first.owner));
+      const ownerLabel = withThe(empireOfPlayer(v, first.owner));
+      const namesOwner = uName.startsWith('Spartan ') && ownerLabel === 'Sparta';
+      who = `${upperFirst(withArticle(uName))}${namesOwner ? '' : ` from ${ownerLabel}`}`;
+    } else if (singleOwner !== null) {
+      const force = upperFirst(forceText(near.map((u) => ({ kind: u.kind, faction: ownerFaction(u.owner) }))));
+      const ownerLabel = withThe(empireOfPlayer(v, singleOwner));
+      const allNamed = ownerLabel === 'Sparta' && near.every((u) => itemName({ kind: 'Unit', unit: u.kind }, ownerFaction(u.owner)).startsWith('Spartan '));
+      who = allNamed ? force : `${force} from ${ownerLabel}`;
+    } else {
+      who = `${near.length} rival military units`;
+    }
+    const dists = [...new Set(near.map((u) => distance(u.pos, city.pos)))];
+    const where = dists.length === 1
+      ? `${dists[0]!} ${dists[0] === 1 ? 'tile' : 'tiles'} from ${city.name}`
+      : `within ${BORDER_WARNING_RANGE} tiles of ${city.name}`;
+    const why = `${who} ${near.length === 1 ? 'is' : 'are'} ${where}, and ${city.name} has no defender.`;
+    const keepClear = [city.pos, ...near.map((u) => u.pos)];
+    const key = `border:${city.id}`;
+
+    // 1. Cheapest defence: move a nearby free own combat soldier into the city (0 Gold, 0 Production).
+    const mover = v.units
+      .filter((u) => u.owner === v.me && isCombat(u) && unitClass(u.kind) !== 'Air' && u.hp > 0 && u.occupation_lock == null
+        && distance(u.pos, city.pos) > 0 && distance(u.pos, city.pos) <= BORDER_MOVE_RANGE
+        && !cities.some((other) => other.id !== city.id && hexEq(other.pos, u.pos))
+        && !held.some((o) => 'unit' in o && o.unit === u.id)
+        && !cityFireIsLethal(cityFireView(v, orders), u))
+      .sort((a, b) => distance(a.pos, city.pos) - distance(b.pos, city.pos) || a.id - b.id)[0];
+    if (mover) {
+      const mName = itemName({ kind: 'Unit', unit: mover.kind }, faction);
+      return {
+        key, kind: 'border', title: `Defend ${city.name}`, why, keepClear,
+        current: selection?.kind === 'unit' && selection.id === mover.id ? 1 : 0,
+        steps: [
+          { instruction: `${click(touch)} your ${mName}.`, target: tile(mover.pos) },
+          { instruction: touch ? `Tap ${attacksInMelee(mover.kind) ? 'Move or attack' : 'Move'}, then tap ${city.name}.` : `Right-click ${city.name} to move it inside.`, target: tile(city.pos) },
+        ],
+      };
+    }
+
+    // 2. Celts: hire a soldier at the nearest camp or capital.
+    if (v.hire) {
+      const hire = hireSteps(v, touch, selection, city.pos, orders, plannedHire(plan));
+      if (hire) return { key, kind: 'border', title: `Defend ${city.name}`, why, keepClear, steps: hire.steps, current: hire.current };
+    }
+
+    const producing = effectiveProduction(orders, city.id, city.detail?.producing ?? null);
+    const alreadyBuildingDefense = !!producing && defends(producing);
+    const opts = city.detail?.options ?? [];
+    const landUnits = opts.filter((o) => o.item.kind === 'Unit' && isCombat(o.item.unit) && unitClass(o.item.unit) !== 'Air');
+    const buyable = !isNoGoldPlayer(v) && !held.some((o) => isPurchase(o, city.id))
+      ? (() => {
+        const preview = purchasePreviews(null, city, v, [...orders], []);
+        return landUnits.flatMap((o) => {
+          if (!mayAdviseBuying(v, city, o.item, orders)) return [];
+          const cost = preview.options.get(itemKey(o.item))?.cost ?? o.buy_cost;
+          return cost !== null ? [{ option: o, cost }] : [];
+        }).sort((a, b) => a.cost - b.cost || a.option.cost - b.option.cost)[0] ?? null;
+      })()
+      : null;
+
+    // 3. Build the fastest/cheapest combat defender in this city when not already building one.
+    if (!alreadyBuildingDefense && !v.hire) {
+      const plannedItem = plan?.flatMap((o) => (o.type === 'SetProduction' || o.type === 'SetProductionQueue') && o.city === city.id
+        ? o.type === 'SetProduction' ? [o.item] : o.queue : [])
+        .find((i) => i.kind === 'Unit' && isCombat(i.unit) && unitClass(i.unit) !== 'Air');
+      const startableUnits = landUnits.filter(canStart).sort((a, b) => a.turns - b.turns || a.cost - b.cost);
+      const pick = (plannedItem && startableUnits.find((o) => sameItem(o.item, plannedItem))) ?? startableUnits[0];
+      if (pick) {
+        const buyDetail = buyable && pick.turns > 1
+          ? `Or buy ${withArticle(itemName(buyable.option.item, faction))} now for ${thousands(buyable.cost)} Gold.`
+          : undefined;
+        return {
+          key, kind: 'border', title: `Defend ${city.name}`, why, keepClear,
+          ...(buyDetail ? { detail: buyDetail } : {}),
+          ...cityBuildSteps(selection, city, openCityStep(v, touch, selection, city),
+            { instruction: `Build ${itemName(pick.item, faction)}.`, target: { kind: 'control', name: 'build', value: itemKey(pick.item) } }),
+        };
+      }
+    }
+
+    // 4. Buy a defender now if the city is already building a slow defender or cannot start a unit build.
+    if (buyable && (!alreadyBuildingDefense || (city.detail?.turns_to_complete ?? 2) > 1)) {
+      const bName = itemName(buyable.option.item, faction);
+      return {
+        key, kind: 'border', title: `Defend ${city.name}`, why, keepClear, detail: spendingNote(v, orders),
+        ...cityBuildSteps(selection, city, openCityStep(v, touch, selection, city),
+          { instruction: `${click(touch)} Buy beside ${bName} (${thousands(buyable.cost)} Gold).`, target: { kind: 'control', name: 'buyItem', value: itemKey(buyable.option.item) } }),
+      };
+    }
+
+    // 5. Build Walls if Masonry is known and Walls can start.
+    const wallsOpt = canBuildWalls(v) ? opts.find((o) => o.item.kind === 'Building' && o.item.building === 'Walls' && canStart(o)) : undefined;
+    if (!alreadyBuildingDefense && wallsOpt) {
+      return {
+        key, kind: 'border', title: `Defend ${city.name}`, why, keepClear,
+        ...cityBuildSteps(selection, city, openCityStep(v, touch, selection, city),
+          { instruction: `Build ${itemName(wallsOpt.item, faction)}.`, target: { kind: 'control', name: 'build', value: itemKey(wallsOpt.item) } }),
+      };
+    }
+
+    // 6. Research Masonry if Walls are not known yet (and faction can build Walls).
+    if (factionCanHaveWalls(v) && !v.research.known.includes('Masonry')
+      && v.research.current !== 'Masonry' && !v.research.queue?.includes('Masonry')
+      && !effectiveResearchQueue([...orders], v.research).includes('Masonry')
+      && !refusedTechs(refusedAmong(held, orders)).includes('Masonry')) {
+      const masonryOpen = v.research.available.some((t) => t.tech === 'Masonry');
+      const masonryLabel = techName('Masonry', isIndustryMode(v));
+      const wName = itemName({ kind: 'Building', building: 'Walls' }, faction);
+      return {
+        key, kind: 'border', title: `Research ${masonryLabel} for ${wName}`, why, keepClear,
+        steps: masonryOpen
+          ? [{ instruction: `${click(touch)} Research at the top.`, target: { kind: 'control', name: 'research' } },
+            { instruction: `${click(touch)} ${masonryLabel}.`, target: { kind: 'control', name: 'tech', value: 'Masonry' } }]
+          : [{ instruction: `${click(touch)} Research and plan a path to ${masonryLabel}.`, target: { kind: 'control', name: 'research' } }],
+      };
+    }
+  }
+  return null;
+}
+
 function armyTip(v: PlayerView): Tip | null {
   const rival = strongerRivalClose(v);
   if (!rival) return null;
+  const walls = canBuildWalls(v);
   // One key for every rival: the warning is about your army, not about who is ahead this time.
   return { key: 'army', kind: 'army', title: 'Build up your army',
     why: `Army points: ${teamArmy(v, rival.team)} for ${headNameIfMet(v, rival.team)}, ${teamArmy(v, v.team)} for you. They are close to you, and a weak army invites an attack.`,
-    steps: [{ instruction: v.hire ? 'Hire soldiers at barbarian camps, or build Walls in your border cities.' : 'Build military units, or Walls in your border cities.', target: null }] };
+    steps: [{ instruction: v.hire
+      ? walls ? 'Hire soldiers at barbarian camps, or build Walls in your border cities.' : 'Hire soldiers at barbarian camps.'
+      : walls ? 'Build military units, or Walls in your border cities.' : 'Build military units.', target: null }] };
 }
 
 function warTip(v: PlayerView, touch: boolean, selection: { kind: string; id: number } | null, events: readonly Event[], plan: readonly Order[] | null, orders: readonly Order[]): Tip | null {
@@ -167,16 +358,14 @@ function warTip(v: PlayerView, touch: boolean, selection: { kind: string; id: nu
   const exposed = eligible.filter((city) =>
     !v.units.some((u) => isCombat(u) && v.players.some((p) => p.id === u.owner && p.team === v.team) && hexEq(u.pos, city.pos)));
   if (!eligible.length) return null;
-  const declaration = events.find((e) => e.type === 'WarDeclared' && [e.relation.a, e.relation.b].includes(v.team)
-    && !e.relation.declarers.includes(v.team) && e.relation.declarers.length > 0);
-  const declaredTeam = declaration?.type === 'WarDeclared' ? declaration.relation.declarers[0] : null;
+  const war = incomingWar(v, events);
   const enemies = v.units.filter((u) => isCombat(u) && u.hp > 0 && isThreat(v, u.owner) && v.players.some((p) => p.id === u.owner && p.team !== v.team));
   const threats = exposed.flatMap((city) => enemies.filter((u) => distance(u.pos, city.pos) <= 6)
     .map((u) => ({ city, unit: u, d: distance(u.pos, city.pos) })));
-  if (!declaration && !threats.length) return null;
+  if (!war && !threats.length) return null;
   const closest = [...threats].sort((a, b) => a.d - b.d || a.city.id - b.city.id)[0];
   const city = closest?.city ?? eligible[0];
-  const owner = closest?.unit.owner ?? v.players.find((p) => p.team === declaredTeam)?.id;
+  const owner = closest?.unit.owner ?? v.players.find((p) => p.team === war?.team)?.id;
   if (!city || owner == null) return null;
   const people = isBarbarian(owner) ? 'Barbarians' : withThe(empireOfPlayer(v, owner));
   const People = upperFirst(people);
@@ -186,8 +375,8 @@ function warTip(v: PlayerView, touch: boolean, selection: { kind: string; id: nu
     ? o.type === 'SetProduction' ? [o.item] : o.queue : []).find((i) => i.kind === 'Unit' && isCombat(i.unit));
   const build = item?.kind === 'Unit' && isCombat(item.unit) && city.detail?.options.some((o) => itemKey(o.item) === itemKey(item) && canStart(o)) ? item : null;
   const fallback = city.detail?.options.find((o) => o.item.kind === 'Unit' && isCombat(o.item.unit) && canStart(o))?.item;
-  return { key: `war:${city.id}`, kind: 'war', title: closest ? `Defend ${city.name}` : `${People} declared war`,
-    why: count === 0 ? `${People} declared war on your team. Defend ${city.name}.`
+  return { key: `war:${city.id}`, kind: 'war', title: closest ? `Defend ${city.name}` : war?.joined ? `${People} joined the War` : `${People} declared war`,
+    why: count === 0 ? `${People} ${war?.joined ? 'joined the War against' : 'declared war on'} your team. Defend ${city.name}.`
       : `${People} ${pluralName(people) ? 'have' : 'has'} ${count} military ${count === 1 ? 'unit' : 'units'} near ${city.name}.`,
     ...v.hire ? celticDefense(v, touch, selection, city, orders, plan) : cityBuildSteps(selection, city, openCityStep(v, touch, selection, city),
       { instruction: build ? `Build ${itemName(build, v.players.find((p) => p.id === v.me)?.faction)}.` : 'Build a military unit.',
@@ -200,24 +389,19 @@ export const EARLY_WAR_TURNS = 50;
 export const EARLY_WAR_ENEMY_RANGE = 6, EARLY_WAR_OWN_RANGE = 3;
 
 /**
- * An empire declared War on your team early in the game: the card names the city closest to its army, forecasts what
- * that army does if it all attacks (the city alarm's `captureForecast`, as if every unit stood beside the city), and
- * points at one defence: the AI's planned defender or Walls there, else the first unit or Walls the city can start.
- * It shows only on the turn the declaration arrives, so once per declaration, and skips the tips' rationing.
+ * An empire declared War on, or joined a War against, your team early in the game: the card names the city closest to
+ * its army, forecasts what that army does if it all attacks (the city alarm's `captureForecast`, as if every unit stood
+ * beside the city), and points at one defence: the AI's planned defender or Walls there, else the first unit or Walls
+ * the city can start. It shows only on the turn the declaration or join arrives (even when the city alarm is already
+ * up, so the player still gets the build step; #5246), and skips the tips' rationing.
  */
-const earlyWarTip = (v: PlayerView, ...rest: DropFirst<Parameters<typeof warDeclaredTip>>): Tip | null => v.turn > EARLY_WAR_TURNS ? null : warDeclaredTip(v, ...rest);
+const earlyWarTip = (v: PlayerView, ...rest: DropFirst<Parameters<typeof warDeclared>>): Tip | null => v.turn > EARLY_WAR_TURNS ? null : warDeclared(v, ...rest);
 type DropFirst<T extends unknown[]> = T extends [unknown, ...infer R] ? R : never;
-/** The same card at any turn, unless a city already under This Turn's alarm has its forecast on screen: a tip never repeats it. */
-function warDeclaredTip(...args: Parameters<typeof warDeclared>): Tip | null {
-  const tip = warDeclared(...args);
-  return tip && !citiesUnderAttack(args[0], null).some((a) => a.cityId === tip.city) ? tip : null;
-}
-/** War declared on the player's team last turn. `city`: the one of theirs it is about. */
+/** War declared on, or joined against, the player's team last turn. `city`: the one of theirs it is about. */
 export function warDeclared(v: PlayerView, touch: boolean, selection: { kind: string; id: number } | null, events: readonly Event[], plan: readonly Order[] | null, orders: readonly Order[] = []): (Tip & { city: number }) | null {
-  const declaration = events.find((e) => e.type === 'WarDeclared' && [e.relation.a, e.relation.b].includes(v.team)
-    && !e.relation.declarers.includes(v.team) && e.relation.declarers.length > 0);
-  if (declaration?.type !== 'WarDeclared') return null;
-  const enemy = declaration.relation.declarers[0];
+  const war = incomingWar(v, events);
+  if (!war) return null;
+  const { team: enemy, joined } = war;
   const teamOf = (owner: number) => v.players.find((p) => p.id === owner)?.team;
   const army = v.units.filter((u) => isCombat(u) && u.hp > 0 && teamOf(u.owner) === enemy);
   // The visible army decides which city it threatens; its known cities stand in only when no army is in sight.
@@ -245,7 +429,7 @@ export function warDeclared(v: PlayerView, touch: boolean, selection: { kind: st
   const options = (city.detail?.options ?? []).filter((o) => canStart(o) && defends(o.item)).map((o) => o.item);
   const build = planned ?? options.find((i) => i.kind === 'Unit') ?? options[0];
   const faction = v.players.find((p) => p.id === v.me)?.faction;
-  return { key: `war:declared:${enemy}`, kind: 'war', city: city.id, title: `${people} declared War`,
+  return { key: `war:declared:${enemy}`, kind: 'war', city: city.id, title: joined ? `${people} joined the War` : `${people} declared War`,
     why: near.length && forecast.level !== 'quiet' ? `${forceText(near.map((u) => ({ kind: u.kind, faction: v.players.find((p) => p.id === u.owner)?.faction })))} ${near.length === 1 ? 'stands' : 'stand'} near ${city.name}. If they all attack, ${city.name} ${forecast.text.startsWith('At ') ? 'is ' : ''}${forecast.text.charAt(0).toLowerCase()}${forecast.text.slice(1)}.`
       : `You see no enemy army within ${EARLY_WAR_ENEMY_RANGE} tiles of ${city.name}. It is your closest city to them.`,
     // The forecast already carries the per-turn loss; the full breakdown is on the city alarm once they arrive.
@@ -253,7 +437,7 @@ export function warDeclared(v: PlayerView, touch: boolean, selection: { kind: st
     // The card names these units and the city: it keeps them (and the city's banner) in view where it can.
     keepClear: [city.pos, ...near.map((u) => u.pos)],
     ...v.hire ? celticDefense(v, touch, selection, city, orders, plan) : cityBuildSteps(selection, city, openCityStep(v, touch, selection, city),
-      { instruction: build ? `Build ${itemName(build, faction)}.` : 'Build a defender or Walls.',
+      { instruction: build ? `Build ${itemName(build, faction)}.` : canBuildWalls(v) ? 'Build a defender or Walls.' : 'Build a defender.',
         target: build ? { kind: 'control', name: 'build', value: itemKey(build) } : null }) };
 }
 
@@ -1082,7 +1266,7 @@ export function strategyTip(view: PlayerView, saved: TipLog, touch = false, sele
   // `live`: what each city can still pay for. `open`: that, without the builds a refused order already holds.
   const refused = refusedAmong(held, orders), live = viewAdvised(view, orders), open = withoutRefusedBuilds(live, refused);
   const early = earlyWarTip(open, touch, selection, events, plan, orders);
-  const tips = [missionTip(view, touch, orders, held, selection), missionWonderTip(view, touch, selection, orders), missionDeedTip(view, touch, selection, orders, held), garrisonTip(view, locks, orders), armyTip(view), warTip(open, touch, selection, events, plan, orders), airDefenseTip(open, touch, selection, orders, held, events), defenderTip(live, touch, selection, orders, held, plan), healTip(view, touch, selection, orders, held), siegeTip(view, touch, selection, orders, held), foodTip(open, touch, selection, orders), only ? growthTip(open, touch, selection, orders) : null, resourceTip(view, touch, selection, orders, held, placingTile), missionRestTip(view, touch, orders, selection), upgradeTip(view, touch, selection, orders, held, plan), peaceTip(view, touch, held, plan, dealPrice), allyTip(view, touch, held, plan, dealPrice), aidTip(view, touch, orders, held, plan), buyTip(view, touch, selection, orders, held), goldTip(view, touch, selection, orders, held, plan)].filter((t): t is Tip => !!t && (!only || only.has(t.kind)));
+  const tips = [borderTip(open, touch, selection, orders, held, plan), missionTip(view, touch, orders, held, selection), missionWonderTip(view, touch, selection, orders), missionDeedTip(view, touch, selection, orders, held), garrisonTip(view, locks, orders), armyTip(view), warTip(open, touch, selection, events, plan, orders), airDefenseTip(open, touch, selection, orders, held, events), defenderTip(live, touch, selection, orders, held, plan), healTip(view, touch, selection, orders, held), siegeTip(view, touch, selection, orders, held), foodTip(open, touch, selection, orders), only ? growthTip(open, touch, selection, orders) : null, resourceTip(view, touch, selection, orders, held, placingTile), missionRestTip(view, touch, orders, selection), upgradeTip(view, touch, selection, orders, held, plan), peaceTip(view, touch, held, plan, dealPrice), allyTip(view, touch, held, plan, dealPrice), aidTip(view, touch, orders, held, plan), buyTip(view, touch, selection, orders, held), goldTip(view, touch, selection, orders, held, plan)].filter((t): t is Tip => !!t && (!only || only.has(t.kind)));
   const tip = early
     ?? tips.find((t) => tipRationState(log, t.key, t.kind, view.turn).status === 'active-this-turn')
     ?? tips.find((t) => tipRationState(log, t.key, t.kind, view.turn).status === 'ready');

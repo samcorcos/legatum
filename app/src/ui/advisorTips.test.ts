@@ -263,10 +263,15 @@ describe('situational tips', () => {
     expect(strategyTip(v, {}, false, null, [], null, {}, events, plan)?.id).not.toBe(id);
     v.turn = EARLY_WAR_TURNS;
     expect(strategyTip(v, {}, false, null, [], null, {}, events, plan)?.id).toBe(id);
-    // A city with the enemy already at its gates has This Turn's alarm instead.
+    // Even with the enemy already at its gates (city alarm up), the early-War card still shows its build step (#5246).
     enemies.forEach((e) => { v.units.find((u) => u.id === e.id)!.pos = ring[0]; });
-    expect(strategyTip(v, {}, false, null, [], null, {}, events, plan)?.id).not.toBe(id);
-    // No army in sight: it still names the closest city and the defence, with Walls when no unit can start.
+    const alarmed = strategyTip(v, {}, false, null, [], null, {}, events, plan)!;
+    expect(alarmed.id).toBe(id);
+    expect(alarmed.steps[1]).toEqual({
+      instruction: `Build ${itemName(build, v.players.find((p) => p.id === v.me)?.faction)}.`,
+      target: { kind: 'control', name: 'build', value: itemKey(build) },
+    });
+    // No army in sight: it still names the closest city and the defence, omitting Walls when Masonry is unknown (#5246).
     v.units = v.units.filter((u) => u.owner !== r.id);
     city.detail!.options.filter((o) => o.item.kind === 'Unit').forEach((o) => { o.resource_blocker = 'Needs Iron'; });
     const walls = city.detail!.options.find((o) => o.item.kind === 'Building' && o.item.building === 'Walls');
@@ -274,7 +279,158 @@ describe('situational tips', () => {
     expect(quiet.why).toBe(`You see no enemy army within 6 tiles of ${city.name}. It is your closest city to them.`);
     expect(quiet.steps[1]).toEqual(walls
       ? { instruction: `Build ${itemName(walls.item, v.players.find((p) => p.id === v.me)?.faction)}.`, target: { kind: 'control', name: 'build', value: itemKey(walls.item) } }
-      : { instruction: 'Build a defender or Walls.', target: null });
+      : { instruction: 'Build a defender.', target: null });
+    // Once Masonry is known (non-Mongols), the fallback mentions Walls; for Mongols it still omits Walls.
+    if (!walls) {
+      v.research = { ...v.research, known: [...v.research.known, 'Masonry'] };
+      expect(strategyTip(v, {}, false, null, [], null, {}, events, [])!.steps[1]).toEqual({ instruction: 'Build a defender or Walls.', target: null });
+      const me = v.players.find((p) => p.id === v.me)!;
+      const prevFaction = me.faction;
+      me.faction = 'Mongols';
+      expect(strategyTip(v, {}, false, null, [], null, {}, events, [])!.steps[1]).toEqual({ instruction: 'Build a defender.', target: null });
+      me.faction = prevFaction;
+    }
+  });
+
+  it('treats WarJoined like WarDeclared for early-War and late-War advisor cards (#5246)', async () => {
+    const v = await game(20);
+    const city = mine(v), r = rival(v);
+    const relation = { ...v.diplomacy.relations[0], a: v.team, b: r.team, state: 'War' as const, declarers: [] };
+    v.diplomacy.relations = [relation];
+    const events: Event[] = [{ type: 'WarJoined', relation, team: r.team, ally: 99 }];
+    const own = v.units.find((u) => u.owner === v.me && u.military)!;
+    const ring = neighbors(city.pos);
+    // Put the joining empire right beside the city so the city alarm is up too.
+    v.units.push({ ...own, id: own.id + 9200, owner: r.id, kind: 'Spearman' as const, hp: 100, pos: ring[0]! });
+    const build = city.detail!.options.find((o) => o.item.kind === 'Unit' && o.item.unit !== 'Scout')!.item;
+    const people = upperFirst(withThe(ownerName(v, r.id)));
+
+    const early = strategyTip(v, {}, false, null, [], null, {}, events, [{ type: 'SetProduction', city: city.id, item: build }])!;
+    expect(early.id).toBe(`tip:war:declared:${r.team}`);
+    expect(early.title).toBe(`${people} joined the War`);
+    expect(early.steps[1].target).toEqual({ kind: 'control', name: 'build', value: itemKey(build) });
+
+    // Your own team joining an ally's war does not trigger the enemy-declared card.
+    const ownJoin: Event[] = [{ type: 'WarJoined', relation, team: v.team, ally: 99 }];
+    expect(strategyTip(v, {}, false, null, [], null, {}, ownJoin, [])?.id).not.toBe(`tip:war:declared:${r.team}`);
+
+    // Past the early-war window, WarJoined also triggers warTip when no alarm hides the city.
+    v.turn = EARLY_WAR_TURNS + 10;
+    v.units = v.units.filter((u) => u.owner !== r.id);
+    const late = strategyTip(v, {}, false, null, [], null, {}, events, [])!;
+    expect(late.id).toBe(`tip:war:${city.id}`);
+    expect(late.title).toBe(`${people} joined the War`);
+    expect(late.why).toContain('joined the War against your team.');
+  });
+
+  it('warns at Peace when a visible rival soldier stands within 2 tiles of an unwalled, undefended city (#5246)', async () => {
+    const v = await game(20);
+    const city = mine(v), r = rival(v);
+    r.faction = 'Sparta';
+    v.diplomacy.relations = [{ ...v.diplomacy.relations[0], a: v.team, b: r.team, state: 'Peace' as const, declarers: [] }];
+    const own = v.units.find((u) => u.owner === v.me && u.military && u.kind !== 'Scout')!;
+    const farOwn = v.tiles.map((_, i) => hexAt(i, v.width)).find((pos) => distance(pos, city.pos) === 6)!;
+    v.units.filter((u) => u.owner === v.me && u.military).forEach((u) => { u.pos = farOwn; });
+    const tile2 = v.tiles.map((_, i) => hexAt(i, v.width)).find((pos) => distance(pos, city.pos) === 2)!;
+    const tile3 = v.tiles.map((_, i) => hexAt(i, v.width)).find((pos) => distance(pos, city.pos) === 3)!;
+
+    // A rival Scout within 2 tiles never triggers the border warning (#5378).
+    const rivalScout = { ...own, id: 9301, owner: r.id, kind: 'Scout' as const, hp: 100, pos: tile2 };
+    v.units.push(rivalScout);
+    expect(strategyTip(v, {}, false, null, [], null, {}, [], [])?.id).not.toBe(`tip:border:${city.id}`);
+    v.units = v.units.filter((u) => u.id !== 9301);
+
+    // A rival combat soldier 3 tiles away (or hidden in fog, absent from view.units) gives no warning.
+    const hoplite = { ...own, id: 9302, owner: r.id, kind: 'Spearman' as const, hp: 100, pos: tile3 };
+    v.units.push(hoplite);
+    expect(strategyTip(v, {}, false, null, [], null, {}, [], [])?.id).not.toBe(`tip:border:${city.id}`);
+
+    // At 2 tiles: fires with plain factual wording and never leaks war plans.
+    hoplite.pos = tile2;
+    const buildOpt = city.detail!.options.find((o) => o.item.kind === 'Unit' && o.item.unit === 'Spearman')!;
+    buildOpt.turns = 3;
+    buildOpt.buy_cost = 160;
+    buildOpt.buy_quote = null;
+    const tip = strategyTip(v, {}, false, null, [], null, {}, [], [])!;
+    expect(tip).toMatchObject({
+      id: `tip:border:${city.id}`,
+      title: `Defend ${city.name}`,
+      why: `A Spartan Hoplite is 2 tiles from ${city.name}, and ${city.name} has no defender.`,
+      keepClear: [city.pos, tile2],
+    });
+    expect(tip.why.toLowerCase()).not.toMatch(/war|attack|invad|plan/);
+    expect(tip.steps[1]).toEqual({ instruction: 'Build Spearman.', target: { kind: 'control', name: 'build', value: 'u:Spearman' } });
+
+    // Included in Only important tips and beats generic armyTip when the rival is stronger at the gate.
+    r.army = 100;
+    v.diplomacy = { ...v.diplomacy, met: [r.team] };
+    expect(strategyTip(v, {}, false, null, [], null, {}, [], [], undefined, [], undefined)?.id).toBe(`tip:border:${city.id}`);
+    expect(advisorSuggestion({ view: v, orders: [], selection: null, humans: 1, touch: false, importantOnly: true, plan: [] }, ['welcome'], [])?.id).toBe(`tip:border:${city.id}`);
+    r.army = 0;
+
+    // A friendly Scout inside the city does NOT count as a defender.
+    const ownScout = { ...own, id: 9303, owner: v.me, kind: 'Scout' as const, hp: 100, pos: city.pos };
+    v.units.push(ownScout);
+    expect(strategyTip(v, {}, false, null, [], null, {}, [], [])?.id).toBe(`tip:border:${city.id}`);
+    v.units = v.units.filter((u) => u.id !== 9303);
+
+    // Cheapest defence #1: a nearby free own combat soldier moves inside.
+    own.pos = neighbors(city.pos)[0]!;
+    const moveTip = strategyTip(v, {}, false, null, [], null, {}, [], [])!;
+    expect(moveTip.id).toBe(`tip:border:${city.id}`);
+    expect(moveTip.steps[0].target).toEqual({ kind: 'tile', hex: own.pos });
+    expect(moveTip.steps[1]).toEqual({ instruction: `Right-click ${city.name} to move it inside.`, target: { kind: 'tile', hex: city.pos } });
+    // Moving it in clears the warning immediately.
+    expect(strategyTip(v, {}, false, null, [{ type: 'MoveUnit', unit: own.id, to: city.pos }], null, {}, [], [])?.id).not.toBe(`tip:border:${city.id}`);
+    own.pos = farOwn;
+
+    // Cheapest defence #2: already building a slow defender with Gold on hand -> Buy button.
+    city.detail!.producing = { kind: 'Unit', unit: 'Spearman' };
+    city.detail!.turns_to_complete = 3;
+    v.economy.gold = 200;
+    const buyTip = strategyTip(v, {}, false, null, [], null, {}, [], [])!;
+    expect(buyTip.id).toBe(`tip:border:${city.id}`);
+    expect(buyTip.steps[1]).toEqual({ instruction: 'Click Buy beside Spearman (160 Gold).', target: { kind: 'control', name: 'buyItem', value: 'u:Spearman' } });
+    v.economy.gold = 50;
+
+    // Cheapest defence #3: cannot buy and already building a slow defender, Masonry not known -> Research Masonry.
+    const masonryTip = strategyTip(v, {}, false, null, [], null, {}, [], [])!;
+    expect(masonryTip.id).toBe(`tip:border:${city.id}`);
+    expect(masonryTip.title).toBe('Research Masonry for Walls');
+    expect(masonryTip.steps[0].target).toEqual({ kind: 'control', name: 'research' });
+    // Queuing Masonry clears it; Mongols never get the Masonry-for-Walls suggestion.
+    expect(strategyTip(v, {}, false, null, [{ type: 'SetResearch', tech: 'Masonry' }], null, {}, [], [])?.id).not.toBe(`tip:border:${city.id}`);
+    const me = v.players.find((p) => p.id === v.me)!;
+    const prevFaction = me.faction;
+    me.faction = 'Mongols';
+    expect(strategyTip(v, {}, false, null, [], null, {}, [], [])?.id).not.toBe(`tip:border:${city.id}`);
+    me.faction = prevFaction;
+    city.detail!.producing = null;
+
+    // Standing or unfinished Walls (#5230) suppress the warning; breached Walls (0 HP) do not.
+    city.walls = false;
+    city.walls_hp = 35;
+    expect(strategyTip(v, {}, false, null, [], null, {}, [], [])?.id).not.toBe(`tip:border:${city.id}`);
+    city.walls = true;
+    city.walls_hp = 100;
+    expect(strategyTip(v, {}, false, null, [], null, {}, [], [])?.id).not.toBe(`tip:border:${city.id}`);
+    city.walls_breached = true;
+    city.walls_hp = 0;
+    expect(strategyTip(v, {}, false, null, [], null, {}, [], [])?.id).toBe(`tip:border:${city.id}`);
+    city.walls = false;
+    city.walls_breached = false;
+
+    // A combat defender inside suppresses the warning; an Alliance suppresses it; 10-turn cooldown holds.
+    own.pos = city.pos;
+    expect(strategyTip(v, {}, false, null, [], null, {}, [], [])?.id).not.toBe(`tip:border:${city.id}`);
+    own.pos = farOwn;
+    v.diplomacy.relations[0].state = 'Alliance';
+    expect(strategyTip(v, {}, false, null, [], null, {}, [], [])?.id).not.toBe(`tip:border:${city.id}`);
+    v.diplomacy.relations[0].state = 'Peace';
+    expect(TIP_COOLDOWN.border).toBe(10);
+    expect(strategyTip(v, { [`border:${city.id}`]: v.turn - 1, '#border': 1 }, false, null, [], null, {}, [], [])?.id).not.toBe(`tip:border:${city.id}`);
+    v.turn += TIP_COOLDOWN.border;
+    expect(strategyTip(v, { [`border:${city.id}`]: 20, '#border': 1 }, false, null, [], null, {}, [], [])?.id).toBe(`tip:border:${city.id}`);
   });
 
   it('suggests Heal for a badly hurt unlocked unit near a visible enemy', async () => {
@@ -629,6 +785,16 @@ describe('situational tips', () => {
     expect(tip).toMatchObject({ id: 'tip:army', title: 'Build up your army', acknowledge: true, tip: true });
     expect(tip!.why).toContain(`Army points: 40 for ${headNameIfMet(v, r.team)}, 12 for you.`);
     expect(tip!.why).not.toContain('AI ');
+    // Masonry is not known yet, so do not tell the player to build Walls (#5246).
+    expect(tip!.steps[0].instruction).toBe('Build military units.');
+    // Once Masonry is known, Walls are offered (except for Mongols, who never build Walls).
+    v.research = { ...v.research, known: [...v.research.known, 'Masonry'] };
+    expect(strategyTip(v, {})!.steps[0].instruction).toBe('Build military units, or Walls in your border cities.');
+    const me = v.players.find((p) => p.id === v.me)!;
+    const prevFaction = me.faction;
+    me.faction = 'Mongols';
+    expect(strategyTip(v, {})!.steps[0].instruction).toBe('Build military units.');
+    me.faction = prevFaction;
     // The strength of an empire you have not met is unknown.
     const { diplomacy } = v;
     v.diplomacy = { ...diplomacy, met: [], relations: [] };
