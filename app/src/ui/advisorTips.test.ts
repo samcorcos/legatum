@@ -25,9 +25,11 @@ import * as cityFire from '../cityFire';
 import { captureForecast } from '../siege';
 import { itemKey, itemName, treeTechs } from '../data';
 
-async function game(turn = 20): Promise<PlayerView> {
+async function game(turn = 20, industry = false): Promise<PlayerView> {
   const client = new FixtureClient();
-  await client.newGame(await client.standardSetup('4545', 'Athens', 'India', 'Ada', 'Bo'));
+  const setup = await client.standardSetup('4545', 'Athens', 'India', 'Ada', 'Bo');
+  if (industry) Object.assign(setup, { industry: true, rule_experiments: { ...setup.rule_experiments, industry: true } });
+  await client.newGame(setup);
   const v = client.view(0);
   v.turn = turn;
   v.economy = { ...v.economy, gold: 50 };
@@ -589,7 +591,7 @@ describe('situational tips', () => {
     expect(buy).toMatchObject({ id: 'tip:resource:Iron', title: `Buy the Iron tile near ${city.name}`, steps: [{ target: { kind: 'tile' } }, { target: { kind: 'control', name: 'buyTile' } }, { target: { kind: 'tile', hex: spot.pos } }] });
     // With Buy a tile open in that city, the last step rings the tile itself.
     expect(strategyTip(v, {}, false, { kind: 'city', id: city.id }, [], city.id)?.current).toBe(2);
-    expect(buy!.why).toBe(`A Forge costs 10 Iron, and you don’t have enough. ${city.name} can buy the tile for 75 Gold; then improve it.`);
+    expect(buy!.why).toBe(`Once you research Iron Working, a Forge costs 10 Iron, and you don’t have enough. ${city.name} can buy the tile for 75 Gold; then improve it.`);
     v.market = [{ kind: 'Iron', q: 0, buy_price: 480, sell_price: 320, can_sell: 0 }];
     expect(strategyTip(v, {})?.why).toContain('and you don’t have enough; the world market sells it. ');
     delete v.market;
@@ -628,6 +630,82 @@ describe('situational tips', () => {
       title: 'Find more Iron', why: 'Your last Iron deposit runs out in 8 turns. You can buy Iron at the world market.', steps: [{ target: { name: 'stockpile', value: 'Iron' } }] });
     v.stockpiles = [stockRow('Iron', 90, { income: 1, deposits: [deposit(8), deposit(60)] })];
     expect(strategyTip(v, {})).toBeNull();
+  });
+
+  it('names the earliest-era user, unlocking technology, or owned works in Industry mode (#5333)', async () => {
+    const v = await game(20, true);
+    v.economy.gold = 200;
+    const city = mine(v);
+    const spot = v.tiles.map((t, i) => ({ t, pos: hexAt(i, v.width) })).find(({ t, pos }) => t.explored && t.owner === null && distance(pos, city.pos) === 3)!;
+    const tileAt = tileIndex(spot.pos, v.width, v.height);
+    const setTile = (resource: 'Iron' | 'Coal' | 'Niter') => { v.tiles[tileAt] = { ...spot.t, resource }; };
+    const baseOptions = city.detail!.options;
+    city.detail = { ...city.detail!, buyable_tiles: [{ tile: spot.pos, ring: 3, price: 150 }], buildings: [] };
+    v.market = [
+      { kind: 'Iron', q: 0, buy_price: 480, sell_price: 320, can_sell: 0 },
+      { kind: 'Coal', q: 0, buy_price: 480, sell_price: 320, can_sell: 0 },
+      { kind: 'Niter', q: 0, buy_price: 480, sell_price: 320, can_sell: 0 },
+    ];
+
+    // 1. Mining only (Ancient era): names Forge (Classical) with Iron Working, not Munitions Works (Renaissance).
+    setTile('Iron');
+    v.research.known = ['Mining'];
+    v.stockpiles = [stockRow('Iron', 0)];
+    expect(strategyTip(v, {})).toMatchObject({
+      id: 'tip:resource:Iron',
+      title: `Buy the Iron tile near ${city.name}`,
+      why: `Once you research Iron Working, a Forge costs 40 Iron, and you don’t have enough; the world market sells it. ${city.name} can buy the tile for 150 Gold; then improve it.`,
+    });
+
+    // 2. Iron Working known, city too small for a Forge: names Forge without the technology prefix.
+    v.research.known = ['Mining', 'IronWorking'];
+    expect(strategyTip(v, {})?.why).toBe(
+      `A Forge costs 40 Iron, and you don’t have enough; the world market sells it. ${city.name} can buy the tile for 150 Gold; then improve it.`,
+    );
+
+    // 3. A Forge in every city: cites ongoing per-turn recipe consumption (2 Iron a turn) and compares stock with it.
+    city.detail = { ...city.detail!, buildings: ['Workshop', 'Forge'] };
+    v.stockpiles = [stockRow('Iron', 1)];
+    expect(strategyTip(v, {})?.why).toBe(
+      `Your Forge uses 2 Iron a turn, and you don’t have enough; the world market sells it. ${city.name} can buy the tile for 150 Gold; then improve it.`,
+    );
+    const savedMarket = v.market;
+    delete v.market;
+    expect(strategyTip(v, {})?.why).toBe(
+      `Your Forge uses 2 Iron a turn, and you don’t have enough. ${city.name} can buy the tile for 150 Gold; then improve it.`,
+    );
+    v.market = savedMarket;
+    // With 2 Iron in stock, the Forge has enough for a turn; do not fall back to Renaissance Munitions Works.
+    v.stockpiles = [stockRow('Iron', 2)];
+    expect(strategyTip(v, {})).toBeNull();
+
+    // 4. Gunpowder known and a city can start a Munitions Works: first choice picks the buildable Munitions Works.
+    v.research.known = ['Mining', 'IronWorking', 'Gunpowder'];
+    const munitionsOpt = { ...baseOptions[0]!, item: { kind: 'Building' as const, building: 'MunitionsWorks' as const }, resource_blocker: 'Needs 20 Iron: you have 10.' };
+    city.detail = { ...city.detail!, options: [munitionsOpt, ...baseOptions] };
+    v.stockpiles = [stockRow('Iron', 10)];
+    expect(strategyTip(v, {})?.why).toBe(
+      `A Munitions Works costs 20 Iron, and you don’t have enough; the world market sells it. ${city.name} can buy the tile for 150 Gold; then improve it.`,
+    );
+
+    // 5. Coal with Iron Working known in a city too small for a Forge: names Forge, not Fertilizer Works.
+    setTile('Coal');
+    v.research.known = ['Mining', 'IronWorking'];
+    city.detail = { ...city.detail!, buildings: [], options: baseOptions };
+    v.stockpiles = [stockRow('Coal', 0)];
+    expect(strategyTip(v, {})).toMatchObject({
+      id: 'tip:resource:Coal',
+      why: `A Forge costs 20 Coal, and you don’t have enough; the world market sells it. ${city.name} can buy the tile for 150 Gold; then improve it.`,
+    });
+
+    // 6. Niter when no city is big enough to start a Munitions Works: names Munitions Works, not Fertilizer Works.
+    setTile('Niter');
+    v.research.known = ['Mining', 'IronWorking', 'Gunpowder'];
+    v.stockpiles = [stockRow('Niter', 0)];
+    expect(strategyTip(v, {})).toMatchObject({
+      id: 'tip:resource:Niter',
+      why: `A Munitions Works costs 40 Niter, and you don’t have enough; the world market sells it. ${city.name} can buy the tile for 150 Gold; then improve it.`,
+    });
   });
 
   it('never repeats: cooldown per tip, a gap between tips, but holds for the rest of its own turn', async () => {
