@@ -175,6 +175,20 @@ It also considers whether the pact helps or hinders the leader. For the full cal
 `Planner::treaty_score_with_veto` in `crates/ai/src/diplomacy.rs`.
 
 By default the AI charges 5 points per city for shared vision and up to 15 for military passage.
+Shared vision is waived when both sides unite against a shared coalition target or runaway leader
+(`shared_leader_war` or, when the partner is not allied to our `diplomatic_target()`, a shared
+coalition target or active war on a runaway leader via `runaway_alliance_value`; never waived
+in ordinary peacetime by the smooth `defensive_bloc` ramp). On Normal (`runaway_coalition` bit 4),
+`runaway_bloc_waives_size_for` also waives the `bloc_size_penalty` when both we and the proposing
+partner face a qualifying runaway/coalition leader (`diplomatic_target()`, rival Victory Hold, or
+`runaway_read` score ≥ 45) outside the merged bloc and the partner is fighting or within reach of
+that leader. In `crates/ai/src/threat.rs`, observed peaceful Byzantine city purchases (`CityBought`)
+of a known city record a capture, and purchasing our own city records a recent territorial grievance
+(+50 threat score per recent bought own city, capped at 2, reported as `"bought our city"` in
+`RivalThreat::reasons()`), spiking the buyer above `TOP_THREAT` so Open Borders closes and reclaim
+priority activates; public `occupied_cities` and freshly annexed `capitals_taken` gains on met rivals
+are also tracked even when their victim is unmet (dating historical pre-contact capitals to turn 0
+so late first contact does not fabricate recent captures).
 Passage and the security benefit scale with distance to the nearest known city or unit
 (100% within 6 hexes, 60% within 10, 30% within 14, otherwise zero). The AI halves the security
 benefit because a partner can leave after the protected period. The response saves the signed

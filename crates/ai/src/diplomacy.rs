@@ -4361,9 +4361,7 @@ impl Planner<'_> {
                 let other_allied_to_leader =
                     leader.is_some_and(|l| v.diplomacy.side(other).contains(&l));
                 let shared_vision_waived = shared_leader.is_some()
-                    || (coalition && !other_allied_to_leader)
-                    || runaway_bloc > 0
-                    || runaway_ally > 0;
+                    || (!other_allied_to_leader && (coalition || runaway_ally > 0));
                 let terms = [
                     ("Base score", -10),
                     (
@@ -7245,16 +7243,19 @@ mod tests {
         })
         .to_vec()
         .into();
-        let rel = |a, b, state| legatum_core::diplomacy::Relation {
-            a,
-            b,
-            state,
-            effective_turn: 40,
-            guarantee_until: 0,
-            version: 1,
-            security: None,
-            war_id: None,
-            declarers: Vec::new(),
+        let rel = |x, y, state| {
+            let (a, b) = if x <= y { (x, y) } else { (y, x) };
+            legatum_core::diplomacy::Relation {
+                a,
+                b,
+                state,
+                effective_turn: 40,
+                guarantee_until: 0,
+                version: 1,
+                security: None,
+                war_id: None,
+                declarers: Vec::new(),
+            }
         };
         v.diplomacy.relations = vec![
             rel(me, existing_ally, RelationState::Alliance),
@@ -7367,6 +7368,89 @@ mod tests {
                 .any(|(name, val)| *name == "Shared vision" && *val < 0),
             "Shared vision penalty must remain active without a coalition target: {:?}",
             peace_exp.terms
+        );
+
+        // Peacetime smooth defensive_bloc ramp (3rd empire army 105..150 vs our 100, no coalition
+        // target): Shared vision must NOT be waived and must not create a 35-point cliff.
+        let peace_score_at = |third_army: i32| {
+            let mut v_ramp = peaceful.clone();
+            crate::fixture::set_armies(
+                &mut v_ramp,
+                &[
+                    (ME, 100),
+                    (ENEMY, third_army),
+                    (PlayerId(3), 100),
+                    (PlayerId(4), 100),
+                    (PlayerId(5), 100),
+                ],
+            );
+            let mut p_ramp = Planner::new(
+                &v_ramp,
+                Knobs::for_faction(Faction::Germany),
+                Faction::Germany,
+                1,
+            );
+            p_ramp.difficulty = legatum_core::AiDifficulty::Normal;
+            let mut exp = AllianceExplanation::default();
+            let s = p_ramp
+                .treaty_score_with_veto(
+                    partner,
+                    TreatyKind::Alliance,
+                    &order,
+                    &TreatyBudget::of(&v_ramp),
+                    Some(&mut exp),
+                )
+                .expect("peacetime ramp alliance");
+            (s, exp)
+        };
+        let (s100, exp100) = peace_score_at(100);
+        let (s105, exp105) = peace_score_at(105);
+        let (_s150, exp150) = peace_score_at(150);
+        for (label, exp) in [("100", &exp100), ("105", &exp105), ("150", &exp150)] {
+            assert!(
+                exp.terms
+                    .iter()
+                    .any(|(name, val)| *name == "Shared vision" && *val == -35),
+                "peacetime army {label} must keep Shared vision (-35): {:?}",
+                exp.terms
+            );
+        }
+        assert!(
+            s105 - s100 < 15,
+            "peacetime army 100 -> 105 must not cause a Shared vision cliff: s100={s100}, s105={s105}"
+        );
+
+        // A partner allied to our coalition leader must NEVER get Shared vision waived.
+        let mut leader_ally_v = v.clone();
+        leader_ally_v
+            .diplomacy
+            .relations
+            .iter_mut()
+            .find(|r| r.between(partner, leader))
+            .unwrap()
+            .state = RelationState::Alliance;
+        let mut p_la = Planner::new(
+            &leader_ally_v,
+            Knobs::for_faction(Faction::Germany),
+            Faction::Germany,
+            1,
+        );
+        p_la.difficulty = legatum_core::AiDifficulty::Normal;
+        let mut la_exp = AllianceExplanation::default();
+        let _ = p_la.treaty_score_with_veto(
+            partner,
+            TreatyKind::Alliance,
+            &order,
+            &TreatyBudget::of(&leader_ally_v),
+            Some(&mut la_exp),
+        );
+        assert!(
+            la_exp
+                .terms
+                .iter()
+                .any(|(name, val)| *name == "Shared vision" && *val == -35),
+            "partner allied to the coalition leader must still pay Shared vision: {:?}",
+            la_exp.terms
         );
     }
 
