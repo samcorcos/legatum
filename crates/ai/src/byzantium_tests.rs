@@ -1478,3 +1478,67 @@ fn a_city_bought_for_a_mission_is_worth_more() {
     v.missions = vec![mission];
     assert!(worth(&v) > before);
 }
+
+#[test]
+fn active_take_mission_target_raises_city_buy_worth() {
+    use legatum_core::missions::{DeedProgress, MissionView, Slot, Status, TargetView};
+
+    let mut v = buyer_view(500, 1000);
+    let slot = Slot::new(2, 2).unwrap(); // Drive out your hireling: Take River Hold(3)
+    assert_eq!(
+        slot.mission(Faction::Byzantium).name,
+        "Drive out your hireling"
+    );
+    let target = TargetView {
+        city: CityId(11),
+        name: "Cologne".into(),
+        owner: ENEMY,
+        own: false,
+        stand_in: false,
+        way: None,
+        taken: None,
+        captor: None,
+        ringed: false,
+        done: false,
+    };
+    let mut mission = MissionView {
+        demand: None,
+        targets: vec![target],
+        travellers: Default::default(),
+        player: ME,
+        chapter: slot.chapter,
+        route: slot.route,
+        status: Status::Available,
+        blocker: None,
+        city: None,
+        city_name: None,
+        since: None,
+        prize_given: false,
+        prize_use: None,
+        muster: None,
+        deeds: slot
+            .mission(Faction::Byzantium)
+            .deeds
+            .iter()
+            .map(|_| DeedProgress {
+                have: 0,
+                need: 1,
+                done: false,
+                now: None,
+                saved: None,
+                total: None,
+            })
+            .collect(),
+        stand_in: None,
+        next: None,
+        cities: vec![],
+    };
+    v.missions = vec![mission.clone()];
+    let worth = |v: &PlayerView| normal_byz_planner(v).city_buy_appraisals()[0].value;
+    let before = worth(&v);
+    mission.status = Status::Active;
+    mission.city = Some(CityId(1));
+    mission.since = Some(50);
+    v.missions = vec![mission];
+    assert!(worth(&v) > before);
+}

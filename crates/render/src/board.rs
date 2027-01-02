@@ -3718,6 +3718,15 @@ impl Board {
                         (Some("fall"), 1.) => lean::RIDES_LEFT,
                         _ => lean::RIDES,
                     }
+                } else if matches!(piece, "cataphract" | "keshig" | "cuirassier") {
+                    lean::RIDES_LEFT
+                } else if piece == "rider" {
+                    match (p.clip, p.steps) {
+                        // Facing NE (steps == 3), the Knight's cast shadow is short and contact shade
+                        // makes up a larger share, so it sinks evenly instead of capping on frame 1.
+                        (Some("fall"), 3.) => lean::RIDES,
+                        _ => lean::RIDES_LOW,
+                    }
                 } else {
                     lean::STANDS
                 };

@@ -3,11 +3,12 @@
 // behind every surface that says so: the This Turn item, the map banner and the turn-report line.
 // Public numbers only: the player's fogged view (city HP and defense, visible units, war status)
 // plus last turn's visible events and `CityDetail.attacked_last_turn` (which survives a save).
-import { isThreat } from './diplomacy';
+import { atWar, isThreat, relationWith } from './diplomacy';
 import { armourCloseTerrainPenalty, CITY_HEAL, CITY_HP, cityDefenseCovered, damage, fightClassBonus, idiv, mountedCityPenalty, unitAttackStrength, unitDefenseStrength, unitRangedStrength, wallDamagePercent } from './combat';
-import { attacksInMelee, builtInSiege, itemName, pluralUnit, wallTierOf } from './data';
-import { distance, hexEq, tileIndex } from './hex';
+import { attacksInMelee, builtInSiege, HOPLITE_PHALANX_STRENGTH, isWaterTerrain, itemName, pluralUnit, unitStatsFor, wallTierOf } from './data';
+import { distance, hexAt, hexEq, neighbors, tileIndex } from './hex';
 import { handicapLoss } from './map/unitEra';
+import { standingBonus, unitStepCost } from './path';
 import { empireOfPlayer } from './empires';
 import { isBarbarian } from './barbarians';
 import { capitalFallLine } from './buyCity';
@@ -251,7 +252,8 @@ export type SiegeLevel = 'now' | 'soon' | 'holding' | 'quiet';
 export interface Forecast {
   /** Turns until the city is taken at this pace, or null when it is not on course to fall. */
   turns: number | null;
-  /** Turns until it is taken if the hostile units still on their way join the attack from the turn after next,
+  /** Turns until it is taken if the hostile units still on their way join the attack (units that can
+   * reach a free tile beside the city and strike this turn count from turn 1, the rest from turn 2),
    * when that is sooner than `turns` (the worst case the player should plan for). */
   joinTurns?: number;
   /** The headline: "Falls next turn unless reinforced". */
@@ -317,13 +319,172 @@ function strikeMode(u: UnitView, city: { pos: UnitView['pos'] }): 'ranged' | 'me
   return null;
 }
 
-/** A unit's strength in a strike on a city tile. Charging the city itself (not its garrison), a horse pays core's mounted penalty (`combat::mounted_city_penalty`); armour pays core's close-terrain penalty (`combat::armour_close_terrain_penalty`) against both the city and its garrison. */
-function strikeStrength(view: PlayerView, u: UnitView, mode: 'ranged' | 'melee', atCity: boolean): number {
+/** Core `data::is_hoplite_rules`: a Spartan Spearman while the phalanx rule is on. */
+function isHoplite(view: PlayerView, u: Pick<UnitView, 'owner' | 'kind'>): boolean {
+  return factionOf(view, u.owner) === 'Sparta'
+    && u.kind === 'Spearman'
+    && !view.rule_experiments?.faction_rules_off?.includes('sparta_phalanx');
+}
+
+interface PositionedUnit {
+  id: number;
+  owner: number;
+  kind: UnitKind;
+  pos: Hex;
+}
+
+/** Core `rules::battle::has_phalanx_neighbour`: another visible friendly Hoplite stands on an adjacent tile. */
+function hasPhalanxAt(view: PlayerView, u: Pick<UnitView, 'id' | 'owner' | 'kind'>, pos: Hex, units: readonly PositionedUnit[]): boolean {
+  if (!isHoplite(view, u)) return false;
+  return units.some((o) => o.id !== u.id && o.owner === u.owner && isHoplite(view, o) && distance(pos, o.pos) === 1);
+}
+
+/** Core `rules::movement::can_step`: a unit may step if it has moves left and either pays the cost or still has full base moves. */
+function canStep(movesLeft: number, maxMoves: number, cost: number): boolean {
+  return movesLeft > 0 && (movesLeft >= cost || movesLeft === maxMoves);
+}
+
+/** Mirrors core `GameState::passage_allowed` for any visible unit owner without peeking hidden state. */
+function canPassBorder(view: PlayerView, moverOwner: number, tileOwner: number | null): boolean {
+  if (tileOwner === null || moverOwner === tileOwner || atWar(view, tileOwner, moverOwner)) return true;
+  if (isBarbarian(moverOwner)) return false;
+  const a = view.players.find((p) => p.id === moverOwner)?.team;
+  const b = view.players.find((p) => p.id === tileOwner)?.team;
+  if (a === undefined || b === undefined) return false;
+  if (a === b || relationWith(view, b, a)?.state === 'Alliance') return true;
+  const [lo, hi] = a < b ? [a, b] : [b, a];
+  return (view.diplomacy?.open_borders ?? []).some(([x, y]) => x === lo && y === hi);
+}
+
+/** Whether `otherOwner` is on the same team or allied with `moverOwner` (barbarians have no allies). */
+function isFriendlyOwner(view: PlayerView, moverOwner: number, otherOwner: number): boolean {
+  if (moverOwner === otherOwner) return true;
+  if (isBarbarian(moverOwner) || isBarbarian(otherOwner)) return false;
+  const a = view.players.find((p) => p.id === moverOwner)?.team;
+  const b = view.players.find((p) => p.id === otherOwner)?.team;
+  if (a === undefined || b === undefined) return false;
+  return a === b || relationWith(view, b, a)?.state === 'Alliance';
+}
+
+/**
+ * Free tiles beside `cityPos` that melee joiner `u` can reach on Turn 1 and still melee-attack
+ * `cityPos` in the same turn, mapped to the minimum movement steps (rounds) needed to reach each.
+ * Uses only explored tiles and visible units (never peeks fog or hidden enemy tech).
+ */
+function turn1AdjReach(
+  view: PlayerView,
+  cityPos: Hex,
+  u: UnitView,
+  allUnits: readonly UnitView[],
+  canEmbark: boolean,
+  canOcean: boolean,
+): Map<number, number> {
+  const reach = new Map<number, number>();
+  if (!u.military || u.hp <= 0 || u.strength <= 0 || !attacksInMelee(u.kind) || u.occupation_lock != null) return reach;
+  const startIdx = tileIndex(u.pos, view.width, view.height);
+  if (startIdx < 0 || startIdx >= view.tiles.length) return reach;
+  const maxMoves = u.max_moves ?? unitStatsFor(factionOf(view, u.owner) ?? 'India', u.kind).moves;
+  if (maxMoves <= 0) return reach;
+  const startMoves = maxMoves + standingBonus(view, u.pos, u.owner);
+  if (startMoves <= 1) return reach;
+
+  const cityAdj = new Set<number>();
+  for (const h of neighbors(cityPos)) {
+    const i = tileIndex(h, view.width, view.height);
+    if (i >= 0 && i < view.tiles.length) cityAdj.add(i);
+  }
+  const tileBlocked = new Set<number>();
+  const tilePassThrough = new Set<number>();
+  for (const c of view.cities) {
+    const ci = tileIndex(c.pos, view.width, view.height);
+    if (ci < 0) continue;
+    if (!isFriendlyOwner(view, u.owner, c.owner)) tileBlocked.add(ci);
+    else if (c.owner !== u.owner && view.players.find((p) => p.id === c.owner)?.team !== view.players.find((p) => p.id === u.owner)?.team) {
+      tilePassThrough.add(ci);
+    }
+  }
+  for (const o of allUnits) {
+    if (o.id === u.id || o.hp <= 0) continue;
+    const oi = tileIndex(o.pos, view.width, view.height);
+    if (oi < 0) continue;
+    if (!isFriendlyOwner(view, u.owner, o.owner)) tileBlocked.add(oi);
+    else if (o.military) tilePassThrough.add(oi);
+  }
+
+  // Key by (tileIdx, hopping, steps) -> best remaining moves. `steps` is bounded by `startMoves` (< 16).
+  const best = new Map<number, number>();
+  const key = (idx: number, hopping: number, steps: number) => ((idx * 2 + hopping) * 16) + steps;
+  const dominated = (idx: number, hopping: number, steps: number, moves: number) => {
+    for (let s = 0; s <= steps; s++) {
+      if ((best.get(key(idx, hopping, s)) ?? -1) >= moves) return true;
+    }
+    return false;
+  };
+  const queue: { idx: number; hopping: number; steps: number; moves: number }[] = [{ idx: startIdx, hopping: 0, steps: 0, moves: startMoves }];
+  best.set(key(startIdx, 0, 0), startMoves);
+
+  while (queue.length) {
+    let bestPos = 0;
+    for (let i = 1; i < queue.length; i++) {
+      if (queue[i].moves > queue[bestPos].moves || (queue[i].moves === queue[bestPos].moves && queue[i].steps < queue[bestPos].steps)) bestPos = i;
+    }
+    const cur = queue.splice(bestPos, 1)[0];
+    if ((best.get(key(cur.idx, cur.hopping, cur.steps)) ?? -1) > cur.moves) continue;
+    const fromHex = hexAt(cur.idx, view.width);
+    for (const nbHex of neighbors(fromHex)) {
+      const nb = tileIndex(nbHex, view.width, view.height);
+      if (nb < 0 || nb >= view.tiles.length || tileBlocked.has(nb)) continue;
+      const nbTile = view.tiles[nb];
+      if (!nbTile?.explored || !canPassBorder(view, u.owner, nbTile.owner)) continue;
+      const cost = unitStepCost(view, u, nbHex, fromHex, { canEmbark, canOcean });
+      if (cost === null) continue;
+      const pass = tilePassThrough.has(nb);
+      if (cur.hopping || pass) {
+        // Core `path::hop`: crossing friendly military units requires paying the full hop cost.
+        if (cur.moves < cost) continue;
+        const left = cur.moves - cost;
+        if (left <= 0) continue;
+        const nextHopping = pass ? 1 : 0;
+        const nextSteps = pass ? cur.steps : cur.steps + 1;
+        if (nextSteps >= 16 || dominated(nb, nextHopping, nextSteps, left)) continue;
+        best.set(key(nb, nextHopping, nextSteps), left);
+        if (!nextHopping && cityAdj.has(nb)) {
+          const atkCost = unitStepCost(view, u, cityPos, nbHex, { canEmbark, canOcean });
+          if (atkCost !== null && canStep(left, maxMoves, atkCost)) {
+            const prev = reach.get(nb);
+            if (prev === undefined || nextSteps < prev) reach.set(nb, nextSteps);
+          }
+        }
+        queue.push({ idx: nb, hopping: nextHopping, steps: nextSteps, moves: left });
+      } else {
+        if (!canStep(cur.moves, maxMoves, cost)) continue;
+        const left = Math.max(0, cur.moves - cost);
+        if (left <= 0) continue;
+        const nextSteps = cur.steps + 1;
+        if (nextSteps >= 16 || dominated(nb, 0, nextSteps, left)) continue;
+        best.set(key(nb, 0, nextSteps), left);
+        if (cityAdj.has(nb)) {
+          const atkCost = unitStepCost(view, u, cityPos, nbHex, { canEmbark, canOcean });
+          if (atkCost !== null && canStep(left, maxMoves, atkCost)) {
+            const prev = reach.get(nb);
+            if (prev === undefined || nextSteps < prev) reach.set(nb, nextSteps);
+          }
+        }
+        queue.push({ idx: nb, hopping: 0, steps: nextSteps, moves: left });
+      }
+    }
+  }
+  return reach;
+}
+
+/** A unit's strength in a strike on a city tile. Charging the city itself (not its garrison), a horse pays core's mounted penalty (`combat::mounted_city_penalty`); armour pays core's close-terrain penalty (`combat::armour_close_terrain_penalty`) against both the city and its garrison; a Spartan Hoplite beside another friendly Hoplite adds `HOPLITE_PHALANX_STRENGTH`. */
+function strikeStrength(view: PlayerView, u: UnitView, mode: 'ranged' | 'melee', atCity: boolean, phalanx = false): number {
   const faction = factionOf(view, u.owner);
   if (mode === 'ranged') return unitRangedStrength(u.kind, u.hp, faction, u.level ?? 0).total - handicapLoss(u, u.ranged);
   const f = faction ?? 'India';
   const penalty = (atCity ? mountedCityPenalty(f, u.kind, false) : 0) + armourCloseTerrainPenalty(f, u.kind, false, 'Plains', true);
-  return unitAttackStrength(u.kind, u.hp, faction, u.level ?? 0).total - penalty - handicapLoss(u, u.strength);
+  const bonus = phalanx && isHoplite(view, u) ? HOPLITE_PHALANX_STRENGTH : 0;
+  return unitAttackStrength(u.kind, u.hp, faction, u.level ?? 0).total + bonus - penalty - handicapLoss(u, u.strength);
 }
 
 /**
@@ -336,12 +497,148 @@ function strikeStrength(view: PlayerView, u: UnitView, mode: 'ranged' | 'melee',
 export function captureForecast(view: PlayerView, cityId: number, attackers: readonly UnitView[], joining: readonly UnitView[] = [], potential = false): { forecast: Forecast; perTurn: number; wallsPerTurn: number } {
   const city = view.cities.find((c) => c.id === cityId)!;
   const modes = attackers.map((u) => ({ u, mode: strikeMode(u, city) })).filter((m): m is { u: UnitView; mode: 'ranged' | 'melee' } => m.mode !== null);
-  // Units still on their way spend next turn closing in and strike from the turn after, as if beside the city.
-  const joiners = joining.map((u) => ({ u, mode: u.ranged > 0 && !attacksInMelee(u.kind) ? 'ranged' as const : u.strength > 0 ? 'melee' as const : null }))
-    .filter((m): m is { u: UnitView; mode: 'ranged' | 'melee' } => m.mode !== null);
-  const later = [...modes, ...joiners];
-  const at = (t: number) => (t <= 1 ? modes : later);
+  const joiners = joining.map((u) => ({ u, mode: u.ranged > 0 && !attacksInMelee(u.kind) ? 'ranged' as const : u.strength > 0 && attacksInMelee(u.kind) ? 'melee' as const : null }))
+    .filter((m): m is { u: UnitView; mode: 'ranged' | 'melee' } => m.mode !== null && m.u.hp > 0 && m.u.occupation_lock == null);
   if (!modes.length) return { perTurn: 0, wallsPerTurn: 0, forecast: { turns: null, level: 'quiet', text: 'No enemy in reach', short: 'no enemy in reach', detail: `${city.name} regains ${CITY_HEAL} health a turn while no enemy stands next to it.` } };
+
+  // Build visible unit roster with passed-in `attackers`/`joining` positions overlaid so synthetic callers work accurately.
+  const rosterById = new Map<number, UnitView>();
+  for (const u of view.units) if (u.hp > 0) rosterById.set(u.id, u);
+  for (const m of modes) if (m.u.hp > 0) rosterById.set(m.u.id, m.u);
+  for (const j of joiners) rosterById.set(j.u.id, j.u);
+  const allUnits = [...rosterById.values()];
+  const startPositions: PositionedUnit[] = allUnits.map((u) => ({ id: u.id, owner: u.owner, kind: u.kind, pos: u.pos }));
+
+  // Never probe hidden enemy research: only project water routes for empires with a unit visibly embarked right now.
+  const visiblyEmbarked = new Set<number>();
+  const visiblyOcean = new Set<number>();
+  for (const u of allUnits) {
+    const ti = tileIndex(u.pos, view.width, view.height);
+    const terr = ti >= 0 ? view.tiles[ti]?.terrain : undefined;
+    if (isWaterTerrain(terr)) visiblyEmbarked.add(u.owner);
+    if (terr === 'Ocean') visiblyOcean.add(u.owner);
+  }
+
+  // Assign melee joiners that can reach a free tile beside the city and still attack on Turn 1 to distinct free tiles
+  // via bipartite matching (strongest first; Hoplites prefer tiles adjacent to another friendly Hoplite).
+  const turn1Candidates = joiners
+    .filter((j) => j.mode === 'melee' && distance(j.u.pos, city.pos) > 1)
+    .map((j) => ({
+      ...j,
+      reach: turn1AdjReach(view, city.pos, j.u, allUnits, visiblyEmbarked.has(j.u.owner), visiblyOcean.has(j.u.owner)),
+      hoplite: isHoplite(view, j.u),
+      power: strikeStrength(view, j.u, 'melee', true, isHoplite(view, j.u)),
+    }))
+    .filter((c) => c.reach.size > 0)
+    .sort((a, b) => b.power - a.power || Math.min(...a.reach.values()) - Math.min(...b.reach.values()) || a.u.id - b.u.id);
+
+  const ownerOfTile = new Map<number, number>(); // adjTileIdx -> index in turn1Candidates
+  const tileOrderFor = (idx: number): number[] => {
+    const c = turn1Candidates[idx];
+    const tiles = [...c.reach.keys()];
+    if (!c.hoplite) return tiles.sort((a, b) => c.reach.get(a)! - c.reach.get(b)! || a - b);
+    const existingFriendlyHopliteHexes = modes.filter((m) => m.u.owner === c.u.owner && isHoplite(view, m.u)).map((m) => m.u.pos);
+    for (const [ti, ci] of ownerOfTile) {
+      if (ci !== idx && turn1Candidates[ci].hoplite && turn1Candidates[ci].u.owner === c.u.owner) {
+        existingFriendlyHopliteHexes.push(hexAt(ti, view.width));
+      }
+    }
+    const otherHopliteTiles = new Set<number>();
+    for (let k = 0; k < turn1Candidates.length; k++) {
+      if (k === idx || !turn1Candidates[k].hoplite || turn1Candidates[k].u.owner !== c.u.owner) continue;
+      for (const ti of turn1Candidates[k].reach.keys()) otherHopliteTiles.add(ti);
+    }
+    const score = (ti: number) => {
+      const h = hexAt(ti, view.width);
+      if (existingFriendlyHopliteHexes.some((p) => distance(h, p) === 1)) return 2;
+      for (const oti of otherHopliteTiles) {
+        if (oti !== ti && distance(h, hexAt(oti, view.width)) === 1) return 1;
+      }
+      return 0;
+    };
+    return tiles.sort((a, b) => score(b) - score(a) || c.reach.get(a)! - c.reach.get(b)! || a - b);
+  };
+  const tryMatch = (ci: number, seen: Set<number>): boolean => {
+    for (const ti of tileOrderFor(ci)) {
+      if (seen.has(ti)) continue;
+      seen.add(ti);
+      const prev = ownerOfTile.get(ti);
+      if (prev === undefined || tryMatch(prev, seen)) {
+        ownerOfTile.set(ti, ci);
+        return true;
+      }
+    }
+    return false;
+  };
+  for (let i = 0; i < turn1Candidates.length; i++) tryMatch(i, new Set());
+
+  const turn1Landing = new Map<number, { adj: Hex; steps: number }>();
+  for (const [ti, ci] of ownerOfTile) {
+    const c = turn1Candidates[ci];
+    turn1Landing.set(c.u.id, { adj: hexAt(ti, view.width), steps: c.reach.get(ti)! });
+  }
+  const turn1Joiners = turn1Candidates
+    .filter((c) => turn1Landing.has(c.u.id))
+    .map((c) => ({ u: c.u, mode: 'melee' as const, ...turn1Landing.get(c.u.id)! }));
+
+  // Turn 2+ positions: Turn-1 joiners stand on their landing tiles; remaining melee joiners take remaining free passable
+  // tiles beside the city (strongest first; Hoplites prefer phalanx adjacency). A nearby melee unit that gets no free
+  // tile beside the city cannot strike on turn 2+ either.
+  const turn2PosById = new Map<number, Hex>();
+  for (const u of allUnits) turn2PosById.set(u.id, u.pos);
+  for (const j of turn1Joiners) turn2PosById.set(j.u.id, j.adj);
+  const occupiedAdjTurn2 = new Set<number>();
+  for (const [id, pos] of turn2PosById) {
+    const u = rosterById.get(id);
+    if (u?.military && distance(pos, city.pos) === 1) {
+      const ti = tileIndex(pos, view.width, view.height);
+      if (ti >= 0) occupiedAdjTurn2.add(ti);
+    }
+  }
+  const adjHexes = neighbors(city.pos).filter((h) => {
+    const ti = tileIndex(h, view.width, view.height);
+    return ti >= 0 && ti < view.tiles.length && view.tiles[ti]?.explored;
+  });
+  const turn2ActiveMeleeJoiners = new Set<number>(turn1Joiners.map((j) => j.u.id));
+  const laterMeleeCandidates = joiners
+    .filter((j) => j.mode === 'melee' && !turn1Landing.has(j.u.id))
+    .sort((a, b) =>
+      strikeStrength(view, b.u, 'melee', true, isHoplite(view, b.u)) - strikeStrength(view, a.u, 'melee', true, isHoplite(view, a.u))
+      || distance(a.u.pos, city.pos) - distance(b.u.pos, city.pos)
+      || a.u.id - b.u.id,
+    );
+  for (const j of laterMeleeCandidates) {
+    const canEmbark = visiblyEmbarked.has(j.u.owner);
+    const canOcean = visiblyOcean.has(j.u.owner);
+    const free = adjHexes.filter((h) => {
+      const ti = tileIndex(h, view.width, view.height);
+      if (occupiedAdjTurn2.has(ti)) return false;
+      const t = view.tiles[ti];
+      if (!canPassBorder(view, j.u.owner, t.owner)) return false;
+      if (view.cities.some((c) => hexEq(c.pos, h) && !isFriendlyOwner(view, j.u.owner, c.owner))) return false;
+      if (allUnits.some((o) => o.id !== j.u.id && hexEq(o.pos, h) && !isFriendlyOwner(view, j.u.owner, o.owner))) return false;
+      return unitStepCost(view, j.u, h, undefined, { canEmbark, canOcean }) !== null;
+    });
+    if (!free.length) continue;
+    const hop = isHoplite(view, j.u);
+    const friendlyHopliteHexes = hop
+      ? allUnits.filter((o) => o.id !== j.u.id && o.owner === j.u.owner && isHoplite(view, o)).map((o) => turn2PosById.get(o.id) ?? o.pos)
+      : [];
+    free.sort((a, b) => {
+      const pa = hop && friendlyHopliteHexes.some((p) => distance(a, p) === 1) ? 1 : 0;
+      const pb = hop && friendlyHopliteHexes.some((p) => distance(b, p) === 1) ? 1 : 0;
+      return pb - pa || distance(j.u.pos, a) - distance(j.u.pos, b) || tileIndex(a, view.width, view.height) - tileIndex(b, view.width, view.height);
+    });
+    turn2PosById.set(j.u.id, free[0]);
+    occupiedAdjTurn2.add(tileIndex(free[0], view.width, view.height));
+    turn2ActiveMeleeJoiners.add(j.u.id);
+  }
+  const turn2Positions: PositionedUnit[] = allUnits.map((u) => ({ id: u.id, owner: u.owner, kind: u.kind, pos: turn2PosById.get(u.id) ?? u.pos }));
+
+  const later = [
+    ...modes,
+    ...joiners.filter((j) => j.mode === 'ranged' || turn2ActiveMeleeJoiners.has(j.u.id)),
+  ];
   const wound = (h: number) => idiv(CITY_HP - h, 20);
   const defense = (hp: number) => Math.max(1, city.strength + wound(city.hp) - wound(hp));
   const melee = modes.some((m) => m.mode === 'melee');
@@ -356,66 +653,91 @@ export function captureForecast(view: PlayerView, cityId: number, attackers: rea
       - cityDefenseCovered(city.population, tier, tier, city.hp, owner?.faction, (owner?.era ?? 1) - 1).total
     : 0;
   const coveredOf = (u: UnitView) => (u.siege || builtInSiege(u.kind as UnitKind) ? tier : 0);
-  const hitOf = (m: { u: UnitView; mode: 'ranged' | 'melee' }, hp: number) =>
-    damage(strikeStrength(view, m.u, m.mode, true), Math.max(1, defense(hp) - (coveredOf(m.u) > 0 ? wallsStrength : 0)), 100);
+  const hitOf = (m: { u: UnitView; mode: 'ranged' | 'melee' }, hp: number, phalanx: boolean) =>
+    damage(strikeStrength(view, m.u, m.mode, true, phalanx), Math.max(1, defense(hp) - (coveredOf(m.u) > 0 ? wallsStrength : 0)), 100);
   const pctOf = (u: UnitView) => (tier > 0 ? wallDamagePercent(tier, coveredOf(u)) : 100);
-  const turnDamage = (hp: number) => modes.reduce((sum, m) => sum + hitOf(m, hp), 0);
-  const first = turnDamage(city.hp);
+  const first = modes.reduce((sum, m) => sum + hitOf(m, city.hp, hasPhalanxAt(view, m.u, m.u.pos, startPositions)), 0);
   const garrison = view.units.find((u) => u.military && teamIds(view).has(u.owner) && hexEq(u.pos, city.pos)) ?? null;
   const garrisonTerrain = garrison ? (view.tiles[tileIndex(garrison.pos, view.width, view.height)]?.terrain ?? 'Plains') : 'Plains';
   const garrisonFaction = garrison ? factionOf(view, garrison.owner) : undefined;
-  // Turn by turn, attacker by attacker (ranged before melee, matching core resolution):
+  // Turn by turn, stage by stage (ranged before melee, then Turn-1 joiner movement rounds, matching core resolution):
   // wear Walls, then city HP, then garrison; overflow from breaking Walls or dropping city HP
   // to 0 carries into the next layer in the same strike (matching core `combat::carried_share`).
   let hp = city.hp, grHp = garrison?.hp ?? 0, zeroTurn: number | null = hp <= 0 ? 0 : null, fell: number | null = null;
   let walls = city.walls_hp ?? 0;
-  const firstWallLoss = modes.reduce((sum, m) => sum + Math.floor((hitOf(m, city.hp) * pctOf(m.u)) / 100), 0);
-  const hitGarrison = (m: { u: UnitView; mode: 'ranged' | 'melee' }, defHp: number) => {
-    if (!garrison) return damage(strikeStrength(view, m.u, m.mode, false), 1, 100);
+  const firstWallLoss = modes.reduce((sum, m) => sum + Math.floor((hitOf(m, city.hp, hasPhalanxAt(view, m.u, m.u.pos, startPositions)) * pctOf(m.u)) / 100), 0);
+  const hitGarrison = (m: { u: UnitView; mode: 'ranged' | 'melee' }, defHp: number, atkPhalanx: boolean, defPhalanx: boolean) => {
+    if (!garrison) return damage(strikeStrength(view, m.u, m.mode, false, atkPhalanx), 1, 100);
     const shot = m.mode === 'ranged';
     const atkBonus = fightClassBonus(m.u.kind, garrison.kind, true, shot, factionOf(view, m.u.owner)).bonus;
-    const defBonus = fightClassBonus(garrison.kind, m.u.kind, false, shot, garrisonFaction).bonus;
+    const defBonus = fightClassBonus(garrison.kind, m.u.kind, false, shot, garrisonFaction).bonus
+      + (defPhalanx ? HOPLITE_PHALANX_STRENGTH : 0);
     const def = unitDefenseStrength(garrison.kind, Math.max(1, defHp), garrisonTerrain, garrison.fortify, garrisonFaction, garrison.level ?? 0).total - handicapLoss(garrison, garrison.strength) + defBonus;
-    return damage(strikeStrength(view, m.u, m.mode, false) + atkBonus, def, 100);
+    return damage(strikeStrength(view, m.u, m.mode, false, atkPhalanx) + atkBonus, def, 100);
   };
-  for (let t = 1; t <= HORIZON && fell === null; t++) {
-    const turn = at(t);
-    for (const stage of [turn.filter((m) => m.mode === 'ranged'), turn.filter((m) => m.mode === 'melee')]) {
-      // Simultaneous resolution within each stage: defense reads the stage-start HP snapshot
-      // (matching `rules/battle.rs`), while remaining Walls, city HP, and garrison HP are consumed per strike.
-      const stageHp = hp, stageGrHp = grHp;
-      for (const m of stage) {
-        const base = hitOf(m, stageHp);
-        let rem = base;
-        let hitCityLayer = false;
-        if (walls > 0) {
-          hitCityLayer = true;
-          const pct = pctOf(m.u);
-          const toWalls = Math.floor((rem * pct) / 100);
-          if (toWalls < walls) { walls -= toWalls; continue; }
-          const used = pct > 0 ? Math.ceil((walls * 100) / pct) : rem;
-          walls = 0;
-          rem = Math.max(0, rem - used);
-        }
-        if (hp > 0) {
-          hitCityLayer = true;
-          if (rem < hp) { hp -= rem; continue; }
-          rem -= hp;
-          hp = 0;
-          if (zeroTurn === null) zeroTurn = t;
-        }
-        if (grHp > 0) {
-          if (hitCityLayer) {
-            if (rem > 0 && base > 0) {
-              grHp = Math.max(0, grHp - Math.floor((hitGarrison(m, stageGrHp) * Math.min(rem, base)) / base));
-            }
-          } else {
-            grHp = Math.max(0, grHp - hitGarrison(m, stageGrHp));
-          }
-        }
-        if (hp <= 0 && grHp <= 0 && m.mode === 'melee') { fell = t; break; }
+  const applyStage = (
+    t: number,
+    stage: readonly { u: UnitView; mode: 'ranged' | 'melee'; pos: Hex }[],
+    positions: readonly PositionedUnit[],
+  ) => {
+    if (!stage.length || fell !== null) return;
+    // Simultaneous resolution within each stage: defense reads the stage-start HP snapshot
+    // (matching `rules/battle.rs`), while remaining Walls, city HP, and garrison HP are consumed per strike.
+    const stageHp = hp, stageGrHp = grHp;
+    const defPhalanx = !!garrison && hasPhalanxAt(view, garrison, garrison.pos, positions);
+    for (const m of stage) {
+      const atkPhalanx = hasPhalanxAt(view, m.u, m.pos, positions);
+      const base = hitOf(m, stageHp, atkPhalanx);
+      let rem = base;
+      let hitCityLayer = false;
+      if (walls > 0) {
+        hitCityLayer = true;
+        const pct = pctOf(m.u);
+        const toWalls = Math.floor((rem * pct) / 100);
+        if (toWalls < walls) { walls -= toWalls; continue; }
+        const used = pct > 0 ? Math.ceil((walls * 100) / pct) : rem;
+        walls = 0;
+        rem = Math.max(0, rem - used);
       }
-      if (fell !== null) break;
+      if (hp > 0) {
+        hitCityLayer = true;
+        if (rem < hp) { hp -= rem; continue; }
+        rem -= hp;
+        hp = 0;
+        if (zeroTurn === null) zeroTurn = t;
+      }
+      if (grHp > 0) {
+        if (hitCityLayer) {
+          if (rem > 0 && base > 0) {
+            grHp = Math.max(0, grHp - Math.floor((hitGarrison(m, stageGrHp, atkPhalanx, defPhalanx) * Math.min(rem, base)) / base));
+          }
+        } else {
+          grHp = Math.max(0, grHp - hitGarrison(m, stageGrHp, atkPhalanx, defPhalanx));
+        }
+      }
+      if (hp <= 0 && grHp <= 0 && m.mode === 'melee') { fell = t; break; }
+    }
+  };
+  const turn1StepRounds = [...new Set(turn1Joiners.map((j) => j.steps))].sort((a, b) => a - b);
+  for (let t = 1; t <= HORIZON && fell === null; t++) {
+    if (t === 1) {
+      applyStage(t, modes.filter((m) => m.mode === 'ranged').map((m) => ({ ...m, pos: m.u.pos })), startPositions);
+      applyStage(t, modes.filter((m) => m.mode === 'melee').map((m) => ({ ...m, pos: m.u.pos })), startPositions);
+      for (const s of turn1StepRounds) {
+        if (fell !== null) break;
+        const roundPositions: PositionedUnit[] = [];
+        for (const u of allUnits) {
+          const moved = turn1Landing.get(u.id);
+          if (!moved) roundPositions.push({ id: u.id, owner: u.owner, kind: u.kind, pos: u.pos });
+          else if (moved.steps <= s) roundPositions.push({ id: u.id, owner: u.owner, kind: u.kind, pos: moved.adj });
+        }
+        const roundAttackers = turn1Joiners.filter((j) => j.steps === s).map((j) => ({ u: j.u, mode: j.mode, pos: j.adj }));
+        applyStage(t, roundAttackers, roundPositions);
+      }
+    } else {
+      const turn2WithPos = later.map((m) => ({ ...m, pos: turn2PosById.get(m.u.id) ?? m.u.pos }));
+      applyStage(t, turn2WithPos.filter((m) => m.mode === 'ranged'), turn2Positions);
+      applyStage(t, turn2WithPos.filter((m) => m.mode === 'melee'), turn2Positions);
     }
   }
   const standing = (city.walls_hp ?? 0) > 0;

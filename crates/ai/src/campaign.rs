@@ -160,6 +160,10 @@ pub struct CampaignMemory {
     /// What it bought and has not used, and sold and has not made again (`market.rs`).
     #[serde(default, skip_serializing_if = "crate::market::Trades::is_empty")]
     pub(crate) trades: crate::market::Trades,
+    /// Recent fog-legal barbarian raider sightings near own cities: `(city_pos, threat_pos, turn)`,
+    /// used to scout fogged raiding camps even after raiders are repelled (`barbarians.rs`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub barbarian_raid_leads: Vec<(legatum_core::Hex, legatum_core::Hex, u32)>,
 }
 
 /// Observer-only version of the campaign's visible capture gate. It uses exactly the

@@ -496,7 +496,7 @@ function unitSuggestion(ctx: AdvisorContext, unit: UnitView, refused: readonly O
   const canFortify = canUnitFortify(ctx.view, unit);
   const idleAction = canFortify ? 'Fortify' : 'Sleep';
   if (!order && unit.kind === 'Settler') return { ...base, title: `Move your ${name} to a city site`, why: 'A Settler founds a new city, and more cities grow your empire.',
-    steps: [first, { instruction: 'Move it to a safe city site and found a city there. If the map marks a Best spot, try that first.', target: null }] };
+    steps: [first, { instruction: `Move your ${name} to a safe city site and found a city there. If the map marks a Best spot, try that first.`, target: null }] };
   if (!order) return { ...base, title: `Give your ${name} an order`, steps: [first, { instruction: ctx.touch ? `Tap ${idleAction}, or move it, or tap Skip this turn.` : `Click ${idleAction}, or move it, or press Space to skip.`, target: control('fortify') }] };
   if (order.type === 'MoveUnit' || order.type === 'MoveUnitPath' || order.type === 'RangedAttack') {
     const at = order.type === 'RangedAttack' ? order.target : order.to;

@@ -170,6 +170,7 @@ pub struct ScriptedBrain {
     pub strategy: Option<crate::Strategy>,
     pub opponents: crate::opponents::OpponentAssessments,
     pub(crate) adaptation: crate::adaptation::Adaptation,
+    pub(crate) adaptation_turn: u32,
     pub(crate) strategy_switches: Vec<crate::opponents::StrategySwitch>,
     pub(crate) threat_log: Vec<crate::threat::ThreatEvent>,
     pub(crate) campaigns: crate::campaign::CampaignMemory,
@@ -572,6 +573,7 @@ impl ScriptedBrain {
             strategy: None,
             opponents: Default::default(),
             adaptation: Default::default(),
+            adaptation_turn: 0,
             strategy_switches: Vec::new(),
             threat_log: Vec::new(),
             campaigns: Default::default(),
@@ -662,6 +664,7 @@ impl ScriptedBrain {
             strategy: self.strategy,
             opponents: self.opponents.clone(),
             adaptation: self.adaptation,
+            adaptation_turn: self.adaptation_turn,
             strategy_switches: Vec::new(),
             threat_log: Vec::new(),
             campaigns: self.campaigns.clone(),
@@ -1136,6 +1139,7 @@ impl ScriptedBrain {
             strategy: self.strategy,
             opponents: self.opponents.clone(),
             adaptation: self.adaptation,
+            adaptation_turn: self.adaptation_turn,
             strategy_switches: self.strategy_switches.clone(),
             threat_log: self.threat_log.clone(),
             campaigns: self.campaigns.clone(),
@@ -2114,6 +2118,7 @@ impl Brain for ScriptedBrain {
     fn restore_opponent_memory(&mut self, memory: crate::OpponentMemory) {
         self.opponents = memory.assessments;
         self.adaptation = memory.adaptation;
+        self.adaptation_turn = memory.switches.last().map_or(0, |s| s.turn);
         self.strategy_switches = memory.switches;
         self.threat_log = memory.threat_log;
         self.campaigns = memory.campaigns;

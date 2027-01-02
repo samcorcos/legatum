@@ -378,12 +378,20 @@ pub fn deed(whose: Whose, faction: Faction, deed: Deed) -> String {
 fn take(whose: Whose, faction: Faction, aim: Aim, cities: u8, terms: Terms) -> String {
     let own = whose.own();
     let sacks = faction == Faction::Celts && !matches!(aim, Aim::Capital | Aim::Lost);
-    let verb = if sacks { "Sack" } else { "Take" };
+    let buys = Deed::Take { aim, cities, terms }.buyable_by(faction);
+    let verb = if sacks {
+        "Sack"
+    } else if buys {
+        "Take or buy"
+    } else {
+        "Take"
+    };
     let which = target_rule(whose, aim, cities);
     let them = if cities == 1 { "it" } else { "them" };
     let end = match terms {
         Terms::Taken => String::new(),
         Terms::Hold(n) => format!(" and hold {them} for {n} turns in a row"),
+        Terms::Keep if buys => format!(" and still own {them} at Peace"),
         Terms::Keep => format!(" and keep {them} when {own} War ends"),
         Terms::Return => format!(" and give {them} back when {own} War ends"),
         Terms::Triumph => {
@@ -613,7 +621,7 @@ pub fn tree(faction: Faction) -> TreeText {
                         Deed::Take { terms, .. } => Some(*terms),
                         _ => None,
                     }),
-                    fights: m.deeds.iter().any(|d| d.fights()),
+                    fights: m.deeds.iter().any(|d| d.fights_for(faction)),
                     wonder: m.deeds.iter().position(|d| matches!(d, Deed::Wonder(_))),
                     vp: slot.vp(),
                     age: slot.age(),

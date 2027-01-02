@@ -15,7 +15,7 @@ import { improvementCity, UPGRADE_TECHS } from '../../src/test/improvementsFixtu
 import { turnReportFixture } from '../../src/test/turnReportFixture';
 import { supplyCity } from '../../src/test/supplyFixture';
 import { diplomacyState } from '../../src/test/diplomacyFixture';
-import { SIZES, closeReportIfOpen, dismissCelebrations, fourthGainCut, hexPoint, loadFixture, mapSettled, openReport, selectThing, shot, type GameWindow } from './helpers';
+import { SIZES, closeReportIfOpen, dismissCelebrations, hexPoint, loadFixture, mapSettled, openReport, selectThing, shot, type GameWindow } from './helpers';
 import { choosePeople, setMapSeed } from '../mapSeed';
 
 // Each test starts from its own save, so tests can run on separate workers.
@@ -239,7 +239,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     const cut = await research.getByTestId('tree-queue').evaluate((queue) => [...queue.querySelectorAll<HTMLElement>('li:first-child b, li:first-child small')]
       .filter((e) => getComputedStyle(e).display !== 'none' && e.scrollWidth > e.clientWidth + 1).map((e) => `${e.className}: ${e.textContent}`));
     expect(cut, 'queue head text and slot 1 are not truncated').toEqual([]);
-    await shot(page, size, '12-research', fourthGainCut(size));
+    await shot(page, size, '12-research');
     await research.getByRole('button', { name: 'Close research', exact: true }).click();
     await expect(research).toHaveCount(0);
 

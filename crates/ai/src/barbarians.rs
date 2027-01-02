@@ -17,7 +17,264 @@ const CLEAR_SEARCH: i32 = 10;
 /// Healthy enough to walk out to a camp.
 const CLEAR_MIN_HP: i32 = 60;
 
+/// Recent barbarian raider sightings stay actionable for this many turns.
+const RAID_LEAD_TURNS: u32 = 12;
+
 impl Planner<'_> {
+    /// Record fog-legal sightings of barbarian raiders near own cities so we can still scout the
+    /// fogged camp's sector for a few turns after repelling a raid.
+    pub(crate) fn record_barbarian_raid_leads(&mut self) {
+        let v = self.view();
+        if v.barbarians_spare_me() {
+            return;
+        }
+        let now = v.turn;
+        self.campaigns
+            .barbarian_raid_leads
+            .retain(|&(_, _, t)| now.saturating_sub(t) <= RAID_LEAD_TURNS);
+        let sightings: Vec<Hex> = v
+            .units
+            .iter()
+            .filter(|u| u.owner.is_barbarian() && u.military && u.kind != UnitKind::Scout)
+            .filter(|u| !v.barbarian_camps.iter().any(|c| c.pos == u.pos))
+            .map(|u| u.pos)
+            .chain(
+                v.observed_threats
+                    .iter()
+                    .filter(|o| {
+                        o.owner.is_barbarian()
+                            && o.kind != UnitKind::Scout
+                            && now.saturating_sub(o.seen_turn) <= 8
+                            && !v.barbarian_camps.iter().any(|c| c.pos == o.pos)
+                    })
+                    .map(|o| o.pos),
+            )
+            .collect();
+        for threat_pos in sightings {
+            let Some(city) = self.ctx.nearest_own_city(threat_pos) else {
+                continue;
+            };
+            if city.pos.distance(threat_pos) > CAMP_RANGE {
+                continue;
+            }
+            if let Some(existing) = self
+                .campaigns
+                .barbarian_raid_leads
+                .iter_mut()
+                .find(|(c_pos, _, _)| *c_pos == city.pos)
+            {
+                *existing = (city.pos, threat_pos, now);
+            } else {
+                self.campaigns
+                    .barbarian_raid_leads
+                    .push((city.pos, threat_pos, now));
+            }
+        }
+    }
+
+    /// Collect fog-legal `(city_pos, threat_pos)` leads where barbarian raiders were sighted near
+    /// an own city without any known barbarian camp explaining that sector.
+    fn unlocated_raid_leads(&self) -> Vec<(Hex, Hex)> {
+        let v = self.view();
+        if v.barbarians_spare_me() {
+            return Vec::new();
+        }
+        let now = v.turn;
+        let mut leads: Vec<(Hex, Hex)> = Vec::new();
+        let mut push_lead = |city_pos: Hex, threat_pos: Hex| {
+            let camp_in_sector = v.barbarian_camps.iter().any(|c| {
+                c.pos.distance(threat_pos) <= 6
+                    || (c.pos.distance(city_pos) <= CAMP_RANGE + 2
+                        && c.pos.distance(threat_pos) < c.pos.distance(city_pos))
+            });
+            if !camp_in_sector && !leads.iter().any(|(cp, _)| *cp == city_pos) {
+                leads.push((city_pos, threat_pos));
+            }
+        };
+        for u in v
+            .units
+            .iter()
+            .filter(|u| u.owner.is_barbarian() && u.military)
+            .filter(|u| !v.barbarian_camps.iter().any(|c| c.pos == u.pos))
+        {
+            if let Some(city) = self.ctx.nearest_own_city(u.pos)
+                && city.pos.distance(u.pos) <= CAMP_RANGE
+            {
+                push_lead(city.pos, u.pos);
+            }
+        }
+        for o in v.observed_threats.iter().filter(|o| {
+            o.owner.is_barbarian()
+                && now.saturating_sub(o.seen_turn) <= 8
+                && !v.barbarian_camps.iter().any(|c| c.pos == o.pos)
+        }) {
+            if let Some(city) = self.ctx.nearest_own_city(o.pos)
+                && city.pos.distance(o.pos) <= CAMP_RANGE
+            {
+                push_lead(city.pos, o.pos);
+            }
+        }
+        for &(city_pos, threat_pos, turn) in &self.campaigns.barbarian_raid_leads {
+            if now.saturating_sub(turn) <= RAID_LEAD_TURNS
+                && self.ctx.own_cities.iter().any(|c| c.pos == city_pos)
+            {
+                push_lead(city_pos, threat_pos);
+            }
+        }
+        leads
+    }
+
+    /// Best explored, safe frontier tile in an unlocated raiding sector for `unit` to reconnoitre
+    /// so fogged barbarian camps do not raid frontier cities unseen.
+    pub(crate) fn barbarian_raid_recon_target(&self, unit: &UnitView) -> Option<Hex> {
+        let v = self.view();
+        if v.barbarians_spare_me() {
+            return None;
+        }
+        let is_scout = unit.kind == UnitKind::Scout;
+        let mut best: Option<(i32, Hex)> = None;
+        for (city_pos, threat_pos) in self.unlocated_raid_leads() {
+            if unit.pos.distance(city_pos) > CLEAR_SEARCH {
+                continue;
+            }
+            if self.mil_dest.iter().any(|d| {
+                d.distance(threat_pos) <= 4
+                    || d.distance(city_pos) <= CAMP_RANGE + 2
+                        && d.distance(threat_pos) <= d.distance(city_pos)
+            }) {
+                continue;
+            }
+            for h in city_pos.within_iter(CAMP_RANGE + 2) {
+                if h == unit.pos {
+                    continue;
+                }
+                if threat_pos != city_pos && h.distance(threat_pos) > h.distance(city_pos) + 1 {
+                    continue;
+                }
+                let Some(tile) = v.tile(h) else { continue };
+                if !tile.explored
+                    || tile.terrain.and_then(|t| t.move_cost()).is_none()
+                    || !v.passage_allowed(v.me, unit.kind, tile.owner)
+                {
+                    continue;
+                }
+                let safe = if is_scout {
+                    self.safe_scout_tile(unit, h)
+                } else {
+                    self.safe_campaign_tile(h)
+                };
+                if !safe || !self.ctx.reachable(unit.pos, h) {
+                    continue;
+                }
+                let unseen = h
+                    .within_iter(legatum_core::data::UNIT_SIGHT)
+                    .filter(|near| v.tile(*near).is_some_and(|t| !t.explored))
+                    .count() as i32;
+                if unseen == 0 {
+                    continue;
+                }
+                let score = unseen * 20 - h.distance(threat_pos) * 6 - unit.pos.distance(h) * 2;
+                if best.is_none_or(|(b, _)| score > b) {
+                    best = Some((score, h));
+                }
+            }
+        }
+        best.map(|(_, h)| h)
+    }
+
+    /// Dispatch one spare healthy unit toward an unexplored sector that recently produced
+    /// barbarian raiders near an own city when no known camp sits in that sector.
+    fn scout_fogged_barbarian_raids(&mut self, army: &[&UnitView]) {
+        let leads = self.unlocated_raid_leads();
+        if leads.is_empty() {
+            return;
+        }
+        for (city_pos, threat_pos) in leads {
+            if self.mil_dest.iter().any(|d| {
+                d.distance(threat_pos) <= 4
+                    || (d.distance(city_pos) <= CAMP_RANGE + 2
+                        && d.distance(threat_pos) <= d.distance(city_pos))
+            }) {
+                continue;
+            }
+            let mut candidates: Vec<&UnitView> = self
+                .free(army)
+                .into_iter()
+                .filter(|u| {
+                    u.hp >= CLEAR_MIN_HP
+                        && u.pos.distance(city_pos) <= CLEAR_SEARCH
+                        && !self.last_garrison_under_attack(u)
+                        && !self.ctx.own_cities.iter().any(|c| {
+                            c.pos == u.pos
+                                && self
+                                    .ctx
+                                    .own_units
+                                    .iter()
+                                    .filter(|g| {
+                                        g.military
+                                            && g.kind != UnitKind::Scout
+                                            && g.pos.distance(c.pos) <= 2
+                                    })
+                                    .count()
+                                    <= 1
+                        })
+                })
+                .collect();
+            candidates
+                .sort_by_key(|u| (u.kind != UnitKind::Scout, u.pos.distance(threat_pos), u.id));
+            if let Some((u, target, step)) = candidates.into_iter().find_map(|u| {
+                let target = self.barbarian_raid_recon_target(u)?;
+                let step = self.campaign_approach(u, target)?;
+                (step != u.pos).then_some((u, target, step))
+            }) {
+                self.go_to(u, step);
+                self.mil_dest.insert(target);
+            }
+        }
+    }
+
+    /// Safe staging tile in `camp.ring(radius)` for approaching a guarded camp: a camp guard
+    /// never leaves its camp (`rules/barbarians.rs`), so only other enemies and firing cities
+    /// make a staging tile unsafe.
+    fn camp_staging_spot(
+        &self,
+        u: &UnitView,
+        camp: Hex,
+        guard: &UnitView,
+        radius: i32,
+    ) -> Option<Hex> {
+        let v = self.view();
+        let other_threat = |h: Hex| {
+            self.ctx
+                .enemy_cities
+                .iter()
+                .any(|c| legatum_core::city_fires(c) && c.pos.distance(h) <= 2)
+                || self.ctx.threat_units.iter().any(|e| {
+                    e.id != guard.id && e.military && e.pos.distance(h) <= e.max_moves.max(e.range)
+                })
+        };
+        let mut spots: Vec<Hex> = camp
+            .ring(radius)
+            .into_iter()
+            .filter(|&h| {
+                self.free_tile_for(u, h)
+                    && self.ctx.reachable(u.pos, h)
+                    && self.outside_remembered_reach(h)
+                    && !other_threat(h)
+                    && (crate::composition::charges(u.kind) || self.ranged_unit_clear(u, h, camp))
+            })
+            .collect();
+        spots.sort_by_key(|&h| {
+            let terrain = v.tile(h).and_then(|t| t.terrain);
+            (
+                std::cmp::Reverse(terrain == Some(legatum_core::Terrain::Forest)),
+                h.distance(u.pos),
+                h,
+            )
+        });
+        spots.into_iter().next()
+    }
+
     /// Normal Rome (#2228): Camp-to-City expansion is active and Rome still wants cities.
     pub(crate) fn rome_camp_cities_on(&self) -> bool {
         self.faction == Faction::Rome
@@ -32,10 +289,24 @@ impl Planner<'_> {
         self.rome_camp_cities_on() && legatum_core::settlement::known_legal_site(self.view(), pos)
     }
 
-    /// Send a free, healthy unit into an empty camp (or to look at a remembered one) along a
-    /// safe route. Against a guarded camp, a ranged unit shoots the guard; otherwise two units
-    /// close in when their strength beats the guard's, so the usual attack pass can take it.
+    /// True when `u` can safely strike camp guard `g` at `pos` this turn without violating
+    /// `too_risky` or `melee_reply_pays`.
+    fn camp_melee_safe(&self, u: &UnitView, pos: Hex, g: &UnitView) -> bool {
+        !self.too_risky(u, pos)
+            && self
+                .melee_forecast(u, pos)
+                .is_some_and(|f| self.melee_reply_pays(u, g, &f))
+    }
+
+    /// Clear nearby known barbarian camps and reconnoitre fogged raiding sectors.
+    ///
+    /// Empty or remembered camps take one free, healthy unit. Against a visibly guarded camp,
+    /// a single strong charging unit with favorable odds (and safe forecast via `too_risky` and
+    /// `melee_reply_pays`) can solo-clear, a ranged unit wears the guard down without
+    /// retaliation, and otherwise a pair stages around the non-leaving guard until enough units
+    /// reach the camp together on the same turn to strike cleanly.
     pub(crate) fn clear_barbarian_camps(&mut self, army: &[&UnitView]) {
+        self.record_barbarian_raid_leads();
         let rome_barb_hunter = self.faction == Faction::Rome && self.rome_wants_more_cities();
         let rome_camp_cities = self.rome_camp_cities_on();
         let mut camps: Vec<(bool, bool, i32, Hex, bool)> = self
@@ -109,26 +380,38 @@ impl Planner<'_> {
             }
             match guard {
                 Some(g) if visible => {
+                    let bonus = if rome_barb_hunter { 150 } else { 100 };
+                    let guard_def = defense_power(self.view(), g).max(1);
+                    let solo_plan = |u: &UnitView| -> Option<Option<Hex>> {
+                        if !crate::composition::charges(u.kind)
+                            || u.kind == UnitKind::Scout
+                            || offense_power(self.view(), u) * bonus / guard_def
+                                < self.attack_threshold()
+                        {
+                            return None;
+                        }
+                        if self.reaches_this_turn(u, pos) {
+                            self.camp_melee_safe(u, pos, g).then_some(None)
+                        } else if u.pos.distance(pos) <= 1 {
+                            None
+                        } else if denial {
+                            self.wild_camp_approach(u, pos).map(Some)
+                        } else {
+                            self.camp_staging_spot(u, pos, g, 1)
+                                .or_else(|| self.camp_staging_spot(u, pos, g, 2))
+                                .map(Some)
+                        }
+                    };
                     // Normal Rome (+50% combat strength vs. Barbarians, Rules 117): a single
                     // healthy melee unit that beats the guard with the +50% bonus can solo-clear
                     // the camp and earn instant promotion XP, provided it has an executable
                     // attack or staging move; otherwise fall through to ranged/pair logic.
                     if rome_barb_hunter
-                        && let Some((solo, staging)) = ready.iter().copied().find_map(|u| {
-                            if !crate::composition::is_melee_line(u.kind)
-                                || offense_power(self.view(), u) * 150
-                                    / defense_power(self.view(), g).max(1)
-                                    < self.attack_threshold()
-                            {
-                                return None;
-                            }
-                            if u.pos.distance(pos) <= 1 {
-                                self.reaches_this_turn(u, pos).then_some((u, None))
-                            } else {
-                                self.campaign_staging_spot(u, pos, 1)
-                                    .map(|to| (u, Some(to)))
-                            }
-                        })
+                        && let Some((solo, staging)) = ready
+                            .iter()
+                            .copied()
+                            .filter(|u| crate::composition::is_melee_line(u.kind))
+                            .find_map(|u| solo_plan(u).map(|s| (u, s)))
                     {
                         if let Some(to) = staging {
                             self.go_to(solo, to);
@@ -141,7 +424,25 @@ impl Planner<'_> {
                                     to: pos,
                                 },
                             );
+                            self.mil_dest.insert(pos);
                         }
+                        continue;
+                    }
+                    // Any single strong combat unit that can attack and clear the guarded camp
+                    // this turn with favorable odds does so immediately.
+                    if let Some(solo) = ready
+                        .iter()
+                        .copied()
+                        .find(|u| matches!(solo_plan(u), Some(None)))
+                    {
+                        self.unit_order(
+                            solo.id,
+                            legatum_core::Order::MoveUnit {
+                                unit: solo.id,
+                                to: pos,
+                            },
+                        );
+                        self.mil_dest.insert(pos);
                         continue;
                     }
                     // Guards never leave, and a unit damaged this turn doesn't heal: a ranged
@@ -154,20 +455,70 @@ impl Planner<'_> {
                         self.strike(r, pos, false);
                         continue;
                     }
+                    // Otherwise a single strong combat unit with favorable odds closes in to
+                    // clear the camp next turn instead of waiting for a second free unit.
+                    if let Some((solo, to)) = ready
+                        .iter()
+                        .copied()
+                        .find_map(|u| solo_plan(u).flatten().map(|to| (u, to)))
+                    {
+                        self.go_to(solo, to);
+                        self.mil_dest.insert(pos);
+                        continue;
+                    }
                     let pair: Vec<&UnitView> = ready.into_iter().take(2).collect();
-                    let bonus = if rome_barb_hunter { 150 } else { 100 };
                     let mine: i32 = pair
                         .iter()
                         .map(|u| offense_power(self.view(), u) * bonus / 100)
                         .sum();
-                    if pair.len() < 2
-                        || mine * 100 / defense_power(self.view(), g).max(1)
-                            < self.attack_threshold()
+                    if pair.len() < 2 || mine * 100 / guard_def < self.attack_threshold() {
+                        continue;
+                    }
+                    // Check reachability and melee safety for ALL pair units before reserving
+                    // `pos` in `mil_dest`, and attack only when the units able to strike *this
+                    // turn* pass the attack threshold together.
+                    let strikers: Vec<&UnitView> = pair
+                        .iter()
+                        .copied()
+                        .filter(|u| {
+                            crate::composition::charges(u.kind)
+                                && self.reaches_this_turn(u, pos)
+                                && self.camp_melee_safe(u, pos, g)
+                        })
+                        .collect();
+                    let striker_power: i32 = strikers
+                        .iter()
+                        .map(|u| offense_power(self.view(), u) * bonus / 100)
+                        .sum();
+                    if !strikers.is_empty()
+                        && striker_power * 100 / guard_def >= self.attack_threshold()
                     {
+                        for u in strikers {
+                            self.unit_order(
+                                u.id,
+                                legatum_core::Order::MoveUnit {
+                                    unit: u.id,
+                                    to: pos,
+                                },
+                            );
+                        }
+                        self.mil_dest.insert(pos);
                         continue;
                     }
                     for u in pair {
-                        if u.pos.distance(pos) <= 2 {
+                        if u.pos.distance(pos) <= 1 {
+                            // Wait beside the camp until the partner can strike together.
+                            continue;
+                        }
+                        if u.pos.distance(pos) == 2 {
+                            let to = if denial {
+                                self.wild_camp_approach(u, pos)
+                            } else {
+                                self.camp_staging_spot(u, pos, g, 1)
+                            };
+                            if let Some(to) = to {
+                                self.go_to(u, to);
+                            }
                             continue;
                         }
                         // The goal's denial walk is short and bounded; ordinary camp targeting
@@ -175,7 +526,7 @@ impl Planner<'_> {
                         let to = if denial {
                             self.wild_camp_approach(u, pos)
                         } else {
-                            self.campaign_staging_spot(u, pos, 2)
+                            self.camp_staging_spot(u, pos, g, 2)
                         };
                         if let Some(to) = to {
                             self.go_to(u, to);
@@ -184,19 +535,29 @@ impl Planner<'_> {
                 }
                 _ => {
                     // Empty when seen, or remembered: walk in (clearing it) or go and look.
-                    if let Some(u) = ready.first().copied()
-                        && let Some(step) = if denial {
+                    if let Some(u) = ready.first().copied() {
+                        if u.pos.distance(pos) <= 2 && self.reaches_this_turn(u, pos) {
+                            self.unit_order(
+                                u.id,
+                                legatum_core::Order::MoveUnit {
+                                    unit: u.id,
+                                    to: pos,
+                                },
+                            );
+                            self.mil_dest.insert(pos);
+                        } else if let Some(step) = if denial {
                             self.wild_camp_approach(u, pos)
                         } else {
                             self.campaign_approach(u, pos)
+                        } {
+                            self.go_to(u, step);
+                            self.mil_dest.insert(pos);
                         }
-                    {
-                        self.go_to(u, step);
-                        self.mil_dest.insert(pos);
                     }
                 }
             }
         }
+        self.scout_fogged_barbarian_raids(army);
     }
 
     /// Send one spare unit for each visible captive Settler near our cities that stands
@@ -515,6 +876,221 @@ mod tests {
             )),
             "Normal Rome should send its level-1 Spearman to claim the legal camp: {:?}",
             with_spear.orders
+        );
+    }
+
+    #[test]
+    fn single_strong_unit_clears_and_attacks_guarded_camp_including_within_two() {
+        use legatum_core::view::BarbarianCampView;
+        use legatum_core::{Order, PlayerId, UnitId, UnitKind};
+
+        let camp = off(9, 6);
+        // Case 1: Single Era 4 Rifleman 4 tiles away stages toward the camp guarded by an
+        // Ancient Spearman without requiring a second free unit.
+        let mut far = ViewBuilder::new(20, 14)
+            .faction(Faction::India)
+            .city(1, ME, off(3, 6), 5)
+            .unit(1, ME, UnitKind::Rifleman, off(5, 6))
+            .unit(2, PlayerId::BARBARIAN, UnitKind::Spearman, camp)
+            .build();
+        far.barbarian_camps.push(BarbarianCampView {
+            pos: camp,
+            visible: true,
+        });
+        let mut p_far = Planner::new(&far, Knobs::for_faction(Faction::India), Faction::India, 1);
+        p_far.difficulty = AiDifficulty::Normal;
+        let army_far: Vec<_> = p_far.ctx.own_units.clone();
+        p_far.clear_barbarian_camps(&army_far);
+        assert!(
+            p_far.orders.iter().any(|o| matches!(
+                o,
+                Order::MoveUnit {
+                    unit: UnitId(1),
+                    ..
+                } | Order::MoveUnitPath {
+                    unit: UnitId(1),
+                    ..
+                }
+            )),
+            "single strong Rifleman should advance on a Spearman-guarded camp: {:?}",
+            p_far.orders
+        );
+
+        // Case 2: Single Rifleman within distance 2 attacks / moves onto the camp directly.
+        let mut close = ViewBuilder::new(20, 14)
+            .faction(Faction::India)
+            .city(1, ME, off(3, 6), 5)
+            .unit(1, ME, UnitKind::Rifleman, off(8, 6))
+            .unit(2, PlayerId::BARBARIAN, UnitKind::Spearman, camp)
+            .build();
+        close.barbarian_camps.push(BarbarianCampView {
+            pos: camp,
+            visible: true,
+        });
+        let mut p_close = Planner::new(
+            &close,
+            Knobs::for_faction(Faction::India),
+            Faction::India,
+            1,
+        );
+        p_close.difficulty = AiDifficulty::Normal;
+        let army_close: Vec<_> = p_close.ctx.own_units.clone();
+        p_close.clear_barbarian_camps(&army_close);
+        assert!(
+            p_close.orders.iter().any(|o| matches!(
+                o,
+                Order::MoveUnit {
+                    unit: UnitId(1),
+                    to
+                } if *to == camp
+            )),
+            "adjacent Rifleman must attack the camp guard instead of skipping: {:?}",
+            p_close.orders
+        );
+    }
+
+    #[test]
+    fn pair_within_two_attacks_guarded_camp_instead_of_skipping() {
+        use legatum_core::view::BarbarianCampView;
+        use legatum_core::{Order, PlayerId, UnitId, UnitKind};
+
+        let camp = off(9, 6);
+        let mut v = ViewBuilder::new(20, 14)
+            .faction(Faction::Germany)
+            .city(1, ME, off(3, 6), 3)
+            // Unit 1 is adjacent (`off(8, 6)`), Unit 2 is 2 hexes away with an unobstructed
+            // path around Unit 1 (`off(7, 5)` -> `off(8, 5)` -> `off(9, 6)`).
+            .unit(1, ME, UnitKind::Spearman, off(8, 6))
+            .unit(2, ME, UnitKind::Spearman, off(7, 5))
+            .unit(3, PlayerId::BARBARIAN, UnitKind::Spearman, camp)
+            .build();
+        v.barbarian_camps.push(BarbarianCampView {
+            pos: camp,
+            visible: true,
+        });
+        let mut p = Planner::new(
+            &v,
+            Knobs::for_faction(Faction::Germany),
+            Faction::Germany,
+            1,
+        );
+        p.difficulty = AiDifficulty::Normal;
+        let army: Vec<_> = p.ctx.own_units.clone();
+        p.clear_barbarian_camps(&army);
+        let attackers: Vec<UnitId> = p
+            .orders
+            .iter()
+            .filter_map(|o| match *o {
+                Order::MoveUnit { unit, to } if to == camp => Some(unit),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            attackers.len(),
+            2,
+            "BOTH units in a ready pair must attack the camp together (got {attackers:?}, orders={:?})",
+            p.orders
+        );
+        assert!(attackers.contains(&UnitId(1)) && attackers.contains(&UnitId(2)));
+    }
+
+    #[test]
+    fn pair_near_unit_waits_when_distant_partner_cannot_strike_this_turn() {
+        use legatum_core::view::BarbarianCampView;
+        use legatum_core::{Order, PlayerId, UnitId, UnitKind};
+
+        let camp = off(9, 6);
+        let mut v = ViewBuilder::new(20, 14)
+            .faction(Faction::Germany)
+            .city(1, ME, off(3, 6), 3)
+            // Unit 1 is adjacent, Unit 2 is 4 tiles away (cannot reach `camp` this turn).
+            .unit(1, ME, UnitKind::Spearman, off(8, 6))
+            .unit(2, ME, UnitKind::Spearman, off(5, 6))
+            .unit(3, PlayerId::BARBARIAN, UnitKind::Spearman, camp)
+            .build();
+        v.barbarian_camps.push(BarbarianCampView {
+            pos: camp,
+            visible: true,
+        });
+        let mut p = Planner::new(
+            &v,
+            Knobs::for_faction(Faction::Germany),
+            Faction::Germany,
+            1,
+        );
+        p.difficulty = AiDifficulty::Normal;
+        let army: Vec<_> = p.ctx.own_units.clone();
+        p.clear_barbarian_camps(&army);
+        assert!(
+            !p.orders.iter().any(|o| matches!(
+                o,
+                Order::MoveUnit {
+                    unit: UnitId(1),
+                    to
+                } if *to == camp
+            )),
+            "adjacent weak unit must wait instead of attacking alone while its partner is far: {:?}",
+            p.orders
+        );
+        assert!(
+            p.orders.iter().any(|o| matches!(
+                o,
+                Order::MoveUnit {
+                    unit: UnitId(2),
+                    ..
+                } | Order::MoveUnitPath {
+                    unit: UnitId(2),
+                    ..
+                }
+            )),
+            "distant partner should still advance to stage on the camp: {:?}",
+            p.orders
+        );
+    }
+
+    #[test]
+    fn fogged_barbarian_raid_dispatches_recon_toward_unexplored_sector() {
+        use legatum_core::{Order, PlayerId, UnitId, UnitKind};
+
+        let mut v = ViewBuilder::new(20, 14)
+            .faction(Faction::India)
+            .city(1, ME, off(6, 6), 4)
+            // Garrison on city + spare field unit beside the city.
+            .unit(1, ME, UnitKind::Spearman, off(6, 6))
+            .unit(2, ME, UnitKind::Spearman, off(7, 6))
+            .build();
+        // Mark the eastern sector beyond col 10 as unexplored fog.
+        for x in 11..20 {
+            for y in 0..14 {
+                if let Some(i) = v.index(off(x, y)) {
+                    v.tiles[i].explored = false;
+                    v.tiles[i].visible = false;
+                    v.tiles[i].terrain = None;
+                }
+            }
+        }
+        // Recent fog-legal barbarian raider sighting east of the city, with no known camp.
+        v.observed_threats
+            .push(legatum_core::state::ThreatObservation {
+                unit: UnitId(99),
+                owner: PlayerId::BARBARIAN,
+                kind: UnitKind::Spearman,
+                pos: off(9, 6),
+                seen_turn: v.turn,
+            });
+
+        let mut p = Planner::new(&v, Knobs::for_faction(Faction::India), Faction::India, 1);
+        p.difficulty = AiDifficulty::Normal;
+        let army: Vec<_> = p.ctx.own_units.clone();
+        p.clear_barbarian_camps(&army);
+        assert!(
+            p.orders.iter().any(|o| matches!(
+                o,
+                Order::MoveUnit { unit: UnitId(2), to } | Order::MoveUnitPath { unit: UnitId(2), to, .. }
+                    if to.to_offset().0 > 7
+            )),
+            "spare unit should reconnoitre east toward the fogged raiding sector: {:?}",
+            p.orders
         );
     }
 }
