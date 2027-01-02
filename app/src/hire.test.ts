@@ -54,7 +54,7 @@ describe('Celtic soldiers for hire', () => {
   it('a material freed this turn is there for a hire, and one still short says so', () => {
     const at = (held: number) => {
       const v = view();
-      v.hire!.soldiers = [{ unit: 'Swordsman', gold: 50, costs: [{ kind: 'Iron', amount: 10 }], blocker: 'Needs 10 Iron: you have 0', short: true }];
+      v.hire!.soldiers = [{ unit: 'Phalangite', gold: 50, costs: [{ kind: 'Iron', amount: 10 }], blocker: 'Needs 10 Iron: you have 0', short: true }];
       v.stockpiles = [{ kind: 'Iron', held, set_aside: 0, income: 0, coming: [], works: [], hint: '' }] as unknown as PlayerView['stockpiles'];
       return hireChoices(v, v.hire!.sites[0], []).rows[0].reason;
     };
