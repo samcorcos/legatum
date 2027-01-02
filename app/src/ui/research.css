@@ -317,7 +317,7 @@ dialog.research-takeover[open] { display: flex; flex-direction: column; }
 @media (hover: none), (pointer: coarse) {
   .tree-node-wrap.can-add .tn-add-queue { opacity: 1; pointer-events: auto; }
   /* Beside the pictures, not over them: a tap on a picture is never a tap on its +. */
-  .tree-node:not([data-size='full']) + .tn-add-queue { top: 0; right: auto; left: calc(100% + 2px); }
+  .tree-node:not([data-size='full']) + .tn-add-queue { top: -6px; right: auto; left: calc(100% + 2px); }
 }
 
 /* The research order, always in the same place. */
