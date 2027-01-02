@@ -1440,7 +1440,7 @@
     },
     {
      "k": "p",
-     "t": "**Deeds.** Existing buildings, roads and improvements count, and units count at their level before you pick a perk. Growth, turns, saved Gold and new units count from the start turn. Only current-era or later units trained or bought in the city count, and they still count if they leave or eras advance. Growth, Gold and units stay counted once met. Gold from gifts, deals and prizes raises the target by the same amount. Gifts mean Gold sent outside a deal, minus any Gold that empire’s team gave yours."
+     "t": "**Deeds.** Existing buildings, roads and improvements count, and units count at their level before you pick a perk. Growth, turns, saved Gold and new units count from the start turn. Only current-era or later units trained or bought in the city count, and they still count if they leave or eras advance. Growth, Gold and units stay counted once met. So do promoted units once enough stand in or next to the city together at the end of a turn. Gold from gifts, deals and prizes raises the target by the same amount. Gifts mean Gold sent outside a deal, minus any Gold that empire’s team gave yours."
     },
     {
      "k": "p",

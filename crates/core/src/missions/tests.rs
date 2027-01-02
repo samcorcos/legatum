@@ -1975,6 +1975,192 @@ fn constantinople_walls_satisfy_fortify_deeds_while_standing() {
 }
 
 #[test]
+fn veterans_deed_stays_done_after_veteran_leaves_and_completes_hire_out_the_pikes() {
+    let mut s = test_game(&[(Faction::Switzerland, 0), (Faction::Russia, 1)]);
+    let _cap = found(&mut s, P0, at(1, 1));
+    let lausanne = found(&mut s, P0, at(7, 1));
+    let _rival = found(&mut s, P1, at(12, 5));
+    // Open borders with Russia so the veteran can march onto Russian land for Abroad(1, 3).
+    let (a, b) = (s.team_of(P0), s.team_of(P1));
+    s.diplomacy.as_mut().unwrap().open_borders.insert((a, b));
+    let partner_tile = at(11, 5);
+    let partner_idx = s.map.index(partner_tile).unwrap();
+    s.map.tiles[partner_idx].owner = Some(P1);
+    open_age(&mut s, 5);
+
+    let pikes = slot(3, 2);
+    let mission = pikes.mission(Faction::Switzerland);
+    assert_eq!(mission.name, "Hire out the pikes");
+    assert_eq!(
+        mission.deeds,
+        &[
+            Deed::Veterans { level: 1, units: 1 },
+            Deed::Abroad { units: 1, turns: 3 },
+        ]
+    );
+
+    // Begin on the current turn with a level-1 veteran standing next to Lausanne.
+    s.turn = 10;
+    let seen = s.clone();
+    let mut ev = Vec::new();
+    apply_order(&mut s, &seen, P0, 3, 2, Some(lausanne), None, None, &mut ev);
+    let vet = crate::game::spawn_unit(&mut s, P0, UnitKind::Spearman, at(6, 1));
+    s.units.get_mut(&vet).unwrap().xp = data::PROMOTION_XP[0] as u32;
+
+    // End of starting turn: Veterans is latched in counts[0], while mission waits for Abroad.
+    update(&mut s, &mut ev);
+    assert_eq!(status(&s, P0, pikes), Status::Active);
+    let r = record(&s, P0, pikes).unwrap();
+    assert_eq!(r.counts[0], 1);
+    let d = progress(&s, P0, r, 0, mission.deeds[0], None);
+    assert_eq!((d.have, d.need, d.done), (1, 1, true));
+
+    // March the veteran far away onto partner land; Veterans stays done while Abroad counts up.
+    s.units.get_mut(&vet).unwrap().pos = partner_tile;
+    assert!(partner_tile.distance(at(7, 1)) > 1);
+    for turn in 11..=12 {
+        s.turn = turn;
+        update(&mut s, &mut ev);
+        assert_eq!(status(&s, P0, pikes), Status::Active);
+        let r = record(&s, P0, pikes).unwrap();
+        assert_eq!(r.counts[0], 1);
+        let d = progress(&s, P0, r, 0, mission.deeds[0], None);
+        assert_eq!((d.have, d.need, d.done), (1, 1, true));
+    }
+
+    // On the 3rd abroad turn, Abroad finishes and Hire out the pikes completes with no veterans
+    // left near Lausanne.
+    s.turn = 13;
+    ev.clear();
+    update(&mut s, &mut ev);
+    assert_eq!(status(&s, P0, pikes), Status::Scored);
+    assert!(ev.iter().any(|e| matches!(
+        e,
+        Event::MissionCompleted {
+            player: P0,
+            chapter: 3,
+            route: 2,
+            ..
+        }
+    )));
+}
+
+#[test]
+fn veterans_deed_resets_when_mission_moves_or_restarts() {
+    let mut s = test_game(&[(Faction::Switzerland, 0), (Faction::Russia, 1)]);
+    let _cap = found(&mut s, P0, at(1, 1));
+    let city_a = found(&mut s, P0, at(7, 1));
+    let city_b = found(&mut s, P0, at(7, 5));
+    open_age(&mut s, 5);
+
+    let pikes = slot(3, 2);
+    let deed = pikes.mission(Faction::Switzerland).deeds[0];
+    s.turn = 10;
+    let seen = s.clone();
+    let mut ev = Vec::new();
+    apply_order(&mut s, &seen, P0, 3, 2, Some(city_a), None, None, &mut ev);
+    let vet = crate::game::spawn_unit(&mut s, P0, UnitKind::Spearman, at(6, 1));
+    s.units.get_mut(&vet).unwrap().xp = data::PROMOTION_XP[0] as u32;
+
+    // Latch Veterans at city A, then move the veteran away.
+    update(&mut s, &mut ev);
+    s.units.get_mut(&vet).unwrap().pos = at(1, 1);
+    let r = record(&s, P0, pikes).unwrap();
+    assert!(progress(&s, P0, r, 0, deed, None).done);
+
+    // Moving the mission to city B resets counts[0].
+    s.turn = 11;
+    let seen = s.clone();
+    apply_order(&mut s, &seen, P0, 3, 2, Some(city_b), None, None, &mut ev);
+    let r = record(&s, P0, pikes).unwrap();
+    assert_eq!(r.counts[0], 0);
+    let d = progress(&s, P0, r, 0, deed, None);
+    assert_eq!((d.have, d.need, d.done), (0, 1, false));
+
+    // Latch again at city B, move the veteran away, then stop and restart in city B.
+    s.units.get_mut(&vet).unwrap().pos = at(6, 5);
+    update(&mut s, &mut ev);
+    s.units.get_mut(&vet).unwrap().pos = at(1, 1);
+    assert!(progress(&s, P0, record(&s, P0, pikes).unwrap(), 0, deed, None).done);
+
+    s.turn = 12;
+    let seen = s.clone();
+    apply_order(&mut s, &seen, P0, 3, 2, None, None, None, &mut ev);
+    assert_eq!(status(&s, P0, pikes), Status::Available);
+    let seen = s.clone();
+    apply_order(&mut s, &seen, P0, 3, 2, Some(city_b), None, None, &mut ev);
+    let r = record(&s, P0, pikes).unwrap();
+    assert_eq!(r.counts[0], 0);
+    let d = progress(&s, P0, r, 0, deed, None);
+    assert_eq!((d.have, d.need, d.done), (0, 1, false));
+}
+
+#[test]
+fn veterans_deed_for_two_units_sticks_only_once_both_stand_together() {
+    let mut s = test_game(&[(Faction::Switzerland, 0), (Faction::Russia, 1)]);
+    let _cap = found(&mut s, P0, at(1, 1));
+    let city = found(&mut s, P0, at(6, 3));
+    open_age(&mut s, 6);
+
+    let civil_war = slot(4, 1);
+    let deed = civil_war.mission(Faction::Switzerland).deeds[1];
+    assert_eq!(deed, Deed::Veterans { level: 1, units: 2 });
+    begin(&mut s, civil_war, city);
+    // Exercise count/progress directly so Take does not need a rival target.
+    let v1 = crate::game::spawn_unit(&mut s, P0, UnitKind::Spearman, at(5, 3));
+    let v2 = crate::game::spawn_unit(&mut s, P0, UnitKind::Spearman, at(1, 1));
+    s.units.get_mut(&v1).unwrap().xp = data::PROMOTION_XP[0] as u32;
+    s.units.get_mut(&v2).unwrap().xp = data::PROMOTION_XP[0] as u32;
+
+    let mission = civil_war.mission(Faction::Switzerland);
+    let mut r = record(&s, P0, civil_war).unwrap().clone();
+
+    // Only 1 of 2 veterans present: live progress is 1/2, not latched in counts.
+    count(&s, P0, &mut r, mission, &[]);
+    assert_eq!(r.counts[1], 0);
+    assert_eq!(
+        (
+            progress(&s, P0, &r, 1, deed, None).have,
+            progress(&s, P0, &r, 1, deed, None).done
+        ),
+        (1, false)
+    );
+
+    // When that veteran leaves, progress drops back to 0/2.
+    s.units.get_mut(&v1).unwrap().pos = at(2, 1);
+    count(&s, P0, &mut r, mission, &[]);
+    assert_eq!(r.counts[1], 0);
+    assert_eq!(
+        (
+            progress(&s, P0, &r, 1, deed, None).have,
+            progress(&s, P0, &r, 1, deed, None).done
+        ),
+        (0, false)
+    );
+
+    // When 2 veterans stand in or next to the city together, counts latches at 2.
+    s.units.get_mut(&v1).unwrap().pos = at(5, 3);
+    s.units.get_mut(&v2).unwrap().pos = at(6, 3);
+    count(&s, P0, &mut r, mission, &[]);
+    assert_eq!(r.counts[1], 2);
+    assert_eq!(
+        (
+            progress(&s, P0, &r, 1, deed, None).have,
+            progress(&s, P0, &r, 1, deed, None).done
+        ),
+        (2, true)
+    );
+
+    // After both leave, the deed stays done.
+    s.units.get_mut(&v1).unwrap().pos = at(1, 1);
+    s.units.get_mut(&v2).unwrap().pos = at(2, 1);
+    count(&s, P0, &mut r, mission, &[]);
+    assert_eq!(r.counts[1], 2);
+    let d = progress(&s, P0, &r, 1, deed, None);
+    assert_eq!((d.have, d.need, d.done), (2, 2, true));
+}
+
+#[test]
 fn mission_view_reports_negative_gift_balances_only_to_owner() {
     let (p2, p3) = (PlayerId(2), PlayerId(3));
     let mut s = test_game(&[
