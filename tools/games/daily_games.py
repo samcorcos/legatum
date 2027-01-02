@@ -99,6 +99,24 @@ def safe_record(record: dict, gid: str) -> dict:
             if isinstance(d := w.get("decisions"), dict):
                 row["workload"]["decisions"] = {k: ag.whole(d.get(k), 10**6) for k in ag.DECISION_KINDS}
         times.append(row)
+    guest_workloads = []
+    for g in rows(record.get("guest_workloads")):
+        if not isinstance(w := g.get("workload"), dict):
+            continue
+        player = ag.whole(g.get("player"), 63)
+        if player is None:
+            continue
+        row = {
+            "turn": ag.whole(g.get("turn"), 10_000) or 0,
+            "player": player,
+            "active_seconds": ag.whole(g.get("active_seconds"), 86_400) or 0,
+            "era": ag.whole(g.get("era"), 9) or 0,
+            "workload": {**{k: ag.whole(w.get(k), 10**6) for k in ag.WORKLOAD_FIELDS},
+                         "partial": w.get("partial", False) is not False},
+        }
+        if isinstance(d := w.get("decisions"), dict):
+            row["workload"]["decisions"] = {k: ag.whole(d.get(k), 10**6) for k in ag.DECISION_KINDS}
+        guest_workloads.append(row)
     return {
         "metadata": {"game_id": gid, "outcome": ag.pick(m.get("outcome"), OUTCOMES), "turn_count": ag.whole(m.get("turn_count"), 10_000),
                      "winner": ag.whole(m.get("winner"), 64), "engine_commit": m["engine_commit"],
@@ -107,6 +125,7 @@ def safe_record(record: dict, gid: str) -> dict:
             {**{k: number(p.get(k)) or 0 for k in TELEMETRY_FIELDS}, "wars": whole_list(p.get("wars"))} for p in rows(t.get("players"))]}
             for t in rows(record.get("telemetry"))],
         "turn_times": times,
+        "guest_workloads": guest_workloads,
         "stand_ins": [{"turn": ag.whole(t.get("turn"), 10_000) or 0, "seats": whole_list(t.get("seats"))} for t in rows(record.get("stand_ins"))],
         "rewinds": [{"at": "", **{k: ag.whole(t.get(k), 10_000) for k in ("from_turn", "to_turn")}} for t in rows(record.get("rewinds"))[:1000]],
     }
@@ -265,6 +284,7 @@ def how_it_was_played(record: dict, safe: dict) -> dict:
     asked, typed = ag.asked_questions(record)
     return {
         "turns": safe["turn_times"],
+        **({"guest_workloads": safe["guest_workloads"]} if safe.get("guest_workloads") else {}),
         "questions": asked + [{"turn": q["turn"], "typed": True, "answer": q["answer"]} for q in typed],
         "rewinds": safe["rewinds"],
         "spoken_notes": len(ag.uploaded_list(record, "live_feedback")),

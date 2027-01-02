@@ -63,15 +63,25 @@ it('counts decisions by kind, and one edit of a group once', () => {
   });
 });
 
-it('counts the host of an online game, never a guest, and goes on through new views of a turn', () => {
+it('counts both the host and guests of an online game, and goes on through new views of a turn', () => {
   const s = { client: { kind: 'remote' }, screen: 'game', seat: 0, humans: [0], views: [view],
     observer: { active: false }, spectator: { watching: false } } as State;
-  expect(workloadFor(s)).toBeUndefined();
+  // Guest (no local endpoint): counts planning and preserves counts across same-turn view updates.
+  const guest = workloadFor(s)!;
+  expect(guest).toBeDefined();
+  guest.prompted();
+  const guestNewer = { ...view };
+  continueWorkload(view, guestNewer);
+  expect(workloadFor({ ...s, views: [guestNewer] })).toBe(guest);
+  expect(workloadFor({ ...s, views: [{ ...view, turn: 9 }] })).not.toBe(guest);
+
+  // Host (local endpoint set): counts planning the same way.
   setLocalEndpoint({} as never);
-  const w = workloadFor(s)!;
-  w.prompted();
-  const newer = { ...view };
-  continueWorkload(view, newer);
-  expect(workloadFor({ ...s, views: [newer] })).toBe(w);
-  expect(workloadFor({ ...s, views: [{ ...view, turn: 9 }] })).not.toBe(w);
+  const hostView = { ...view };
+  const host = workloadFor({ ...s, views: [hostView] })!;
+  host.prompted();
+  const newer = { ...hostView };
+  continueWorkload(hostView, newer);
+  expect(workloadFor({ ...s, views: [newer] })).toBe(host);
+  expect(workloadFor({ ...s, views: [{ ...hostView, turn: 9 }] })).not.toBe(host);
 });

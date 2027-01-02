@@ -134,7 +134,7 @@ You review one game that a person played against the AI. If you were given two o
 | `snaps.jsonl` | The full state after every turn: cities, units, Gold, research, treaties and the threats each empire noticed. It does not hold the AI's private plans, so work those out from its orders. The map and what each empire could see of it are missing too |
 | `sites.jsonl` | How good each founded city's place was |
 | `incidents.json` | Turns where a detector found AI behaviour odd, without its reasons. Check each one you use |
-| `play.json` | The person's seconds, clicks and refused or undone orders by turn, questions they asked, and turns they went back from. In an online game this covers only the host |
+| `play.json` | The person's seconds, clicks and refused or undone orders by turn, questions they asked, and turns they went back from. In an online game, `turns` is the host's and `guest_workloads` has each guest's seconds and counts by `player` |
 | `player-said.md` | A summary of what they said aloud, if they did |
 
 Before you judge, load the `legatum-rules` and `legatum-coach` skills, and read the charters for [AI empires](../../design/principles-of-ai-empires.md) and [design](../../design/principles-of-design.md). The coach agent's "The review" section (`.claude/agents/legatum-game-coach.md`) has methods you can use; its simulations and what-if runs are not part of this job. The game may be older than today's rules: check the code at the game's `engine` commit when it matters.

@@ -129,6 +129,30 @@ describe('RemoteClient', () => {
     ]);
   });
 
+  it('attaches optional guest workload on Ready=true and omits it on Ready=false', () => {
+    const { client, sockets } = setup();
+    client.connect();
+    const socket = sockets[0];
+    socket.open();
+    socket.push({ type: 'welcome', seat: 1, game_id: 'g1', orders: [] });
+    socket.push({ type: 'view', view: view(4) });
+    const summary1 = {
+      clicks: 3, taps: 0, key_presses: 1, city_inputs: 1, unit_inputs: 1, map_inputs: 1, report_inputs: 0,
+      city_opens: 1, order_edits: 2, production_edits: 0, purchase_edits: 0, unit_edits: 1,
+      skips: 0, cancellations: 0, invalid_edits: 0, end_turn_prompts: 0, cities: 2, units: 3, automated_orders: 0,
+      decisions: { builds: 0, purchases: 0, units: 1, attacks: 0, research: 1, diplomacy: 0, missions: 0, strategy: 0 },
+    };
+    const summary2 = { ...summary1, clicks: 5, order_edits: 3 };
+    expect(client.setReady(true, { active_seconds: 14, workload: summary1 })).toBe(true);
+    expect(client.setReady(false, { active_seconds: 14, workload: summary1 })).toBe(true);
+    expect(client.setReady(true, { active_seconds: 22, workload: summary2 })).toBe(true);
+    expect(socket.sent.slice(-3)).toEqual([
+      { type: 'ready', game_id: 'g1', turn: 4, ready: true, active_seconds: 14, workload: summary1 },
+      { type: 'ready', game_id: 'g1', turn: 4, ready: false },
+      { type: 'ready', game_id: 'g1', turn: 4, ready: true, active_seconds: 22, workload: summary2 },
+    ]);
+  });
+
   beforeEach(() => {
     vi.useFakeTimers();
     setLocalEndpoint(null);

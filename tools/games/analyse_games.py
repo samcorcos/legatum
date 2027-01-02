@@ -332,32 +332,112 @@ WORKLOAD_FIELDS = (
 DECISION_KINDS = ("builds", "purchases", "units", "attacks", "research", "diplomacy", "missions", "strategy")
 
 
+def _seat_player_id(seat: dict, index: int) -> int | None:
+    if "player" in seat:
+        return whole(seat.get("player"), 63)
+    return index if 0 <= index <= 63 else None
+
+
+def _host_player(record) -> int:
+    meta = record.get("metadata") if isinstance(record, dict) else None
+    seats = meta.get("seats") if isinstance(meta, dict) else None
+    if isinstance(seats, list):
+        for i, s in enumerate(seats):
+            if isinstance(s, dict) and s.get("human") is True:
+                pid = _seat_player_id(s, i)
+                if pid is not None:
+                    return pid
+    return 0
+
+
+def _human_seats(record) -> set[int] | None:
+    meta = record.get("metadata") if isinstance(record, dict) else None
+    seats = meta.get("seats") if isinstance(meta, dict) else None
+    if not isinstance(seats, list) or not seats:
+        return None
+    out: set[int] = set()
+    for i, s in enumerate(seats):
+        if isinstance(s, dict) and s.get("human") is True:
+            pid = _seat_player_id(s, i)
+            if pid is not None:
+                out.add(pid)
+    return out
+
+
+def _stand_in_pairs(record) -> set[tuple[int, int]]:
+    out: set[tuple[int, int]] = set()
+    entries = record.get("stand_ins") if isinstance(record, dict) else None
+    if not isinstance(entries, list):
+        return out
+    for entry in entries:
+        if not isinstance(entry, dict):
+            continue
+        turn = whole(entry.get("turn"), 10_000)
+        seats = entry.get("seats")
+        if turn is None or not isinstance(seats, list):
+            continue
+        for seat in seats:
+            pid = whole(seat, 63)
+            if pid is not None:
+                out.add((turn, pid))
+    return out
+
+
+def _parse_workload_row(entry, player: int, guest: bool):
+    if not isinstance(entry, dict) or not isinstance(entry.get("workload"), dict):
+        return None
+    turn = whole(entry.get("turn"), 10_000)
+    era = whole(entry.get("era"), 9)
+    seconds = whole(entry.get("active_seconds"), 86_400)
+    w = entry["workload"]
+    if w.get("partial", False) is not False:
+        return None  # Continue, load, or mid-turn join missed the beginning of this turn.
+    if not turn or not era or seconds is None or any(whole(w.get(k), 10**6) is None for k in WORKLOAD_FIELDS):
+        return None
+    d = w.get("decisions")
+    if not isinstance(d, dict) or any(whole(d.get(k), 10**6) is None for k in DECISION_KINDS):
+        d = None
+    return {"turn": turn, "player": player, "guest": guest, "era": era, "active_seconds": seconds,
+            "decisions": d and {k: d[k] for k in DECISION_KINDS},
+            "inputs": w["clicks"] + w["taps"] + w["key_presses"], **{k: w[k] for k in WORKLOAD_FIELDS}}
+
+
 def workload_rows(record):
-    """Yield only fully measured turns: solo, or the host's in an online game. Missing data in an older save never means zero."""
+    """Yield only fully measured turns: solo, or every recorded human seat (host and guests) in an online game.
+    Missing data in an older save never means zero."""
     if not isinstance(record, dict):
         return
+    seen: set[tuple[int, int]] = set()
+    stand_ins = _stand_in_pairs(record)
     times = record.get("turn_times")
-    if not isinstance(times, list):
-        return
-    seen = set()
-    for time in times:
-        if not isinstance(time, dict) or not isinstance(time.get("workload"), dict):
-            continue
-        turn = whole(time.get("turn"), 10_000)
-        era = whole(time.get("era"), 9)
-        seconds = whole(time.get("active_seconds"), 86_400)
-        w = time["workload"]
-        if w.get("partial", False) is not False:
-            continue  # Continue or load missed the beginning of this turn.
-        if not turn or turn in seen or not era or seconds is None or any(whole(w.get(k), 10**6) is None for k in WORKLOAD_FIELDS):
-            continue
-        seen.add(turn)
-        d = w.get("decisions")
-        if not isinstance(d, dict) or any(whole(d.get(k), 10**6) is None for k in DECISION_KINDS):
-            d = None
-        yield {"turn": turn, "era": era, "active_seconds": seconds,
-               "decisions": d and {k: d[k] for k in DECISION_KINDS},
-               "inputs": w["clicks"] + w["taps"] + w["key_presses"], **{k: w[k] for k in WORKLOAD_FIELDS}}
+    if isinstance(times, list):
+        host = _host_player(record)
+        for time in times:
+            row = _parse_workload_row(time, host, False)
+            if not row:
+                continue
+            key = (row["turn"], host)
+            if key in seen or key in stand_ins:
+                continue
+            seen.add(key)
+            yield row
+    guests = record.get("guest_workloads")
+    if isinstance(guests, list):
+        humans = _human_seats(record)
+        for entry in guests:
+            if not isinstance(entry, dict):
+                continue
+            player = whole(entry.get("player"), 63)
+            if player is None or (humans is not None and player not in humans):
+                continue
+            row = _parse_workload_row(entry, player, True)
+            if not row:
+                continue
+            key = (row["turn"], player)
+            if key in seen or key in stand_ins:
+                continue
+            seen.add(key)
+            yield row
 
 
 def spread(values):
@@ -393,11 +473,20 @@ def workload_summary(rows):
 
 def workload_report(records):
     rows = [turn for record in records for turn in workload_rows(record)]
-    def sizes(rows):
-        return {**({"all_cities": workload_group(rows)} if rows else {}), **workload_summary(rows)}
-    return {"measured_turns": len(rows), **sizes(rows),
-            "by_era": [{"era": era, **sizes([r for r in rows if r["era"] == era])}
-                       for era in sorted({r["era"] for r in rows})]}
+    def sizes(subset):
+        return {**({"all_cities": workload_group(subset)} if subset else {}), **workload_summary(subset)}
+    def eras(subset):
+        return [{"era": era, **sizes([r for r in subset if r["era"] == era])}
+                for era in sorted({r["era"] for r in subset})]
+    out = {"measured_turns": len(rows), **sizes(rows), "by_era": eras(rows)}
+    seats = sorted({r["player"] for r in rows})
+    if len(seats) > 1 or any(r["guest"] for r in rows):
+        out["by_seat"] = [
+            {"player": seat, **sizes(seat_rows), "by_era": eras(seat_rows)}
+            for seat in seats
+            for seat_rows in ([r for r in rows if r["player"] == seat],)
+        ]
+    return out
 
 
 def workload_archive(path):
@@ -1252,11 +1341,21 @@ def build_facts(record: dict, events: list[dict] | None = None, narrative: str |
         sessions = len({t.get("session_id") for t in times})
         L.append(f"- Play time: {secs // 3600}h{(secs % 3600) // 60:02d}m active over {sessions} session(s), "
                  f"{secs / max(1, len(times)) / 60:.1f} min/turn")
-    for size, w in workload_summary(list(workload_rows(record))).items():
+    wl_rows = list(workload_rows(record))
+    for size, w in workload_summary(wl_rows).items():
         label = "10+ cities" if size == "cities_10_plus" else "under 10 cities"
         L.append(f"- Turn workload ({label}, {w['turns']} measured turns): {w['inputs_p50']} inputs median, "
                  f"{w['inputs_p90']} p90, {w['active_seconds'] / w['turns']:.1f} active seconds/turn, "
                  f"{w['order_edits']} order edits, {w['skips']} skips, {w['end_turn_prompts']} end-turn prompts.")
+    wl_seats = sorted({r["player"] for r in wl_rows})
+    if len(wl_seats) > 1 or any(r["guest"] for r in wl_rows):
+        for seat in wl_seats:
+            for size, w in workload_summary([r for r in wl_rows if r["player"] == seat]).items():
+                label = "10+ cities" if size == "cities_10_plus" else "under 10 cities"
+                L.append(f"- Turn workload ({seat_label(seats, seat)}, {label}, {w['turns']} measured turns): "
+                         f"{w['inputs_p50']} inputs median, {w['inputs_p90']} p90, "
+                         f"{w['active_seconds'] / w['turns']:.1f} active seconds/turn, "
+                         f"{w['order_edits']} order edits, {w['skips']} skips, {w['end_turn_prompts']} end-turn prompts.")
     perf = frame_summary(record.get("frame_times") or [])
     if perf:
         L.append(perf)

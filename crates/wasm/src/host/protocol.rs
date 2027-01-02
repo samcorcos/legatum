@@ -50,6 +50,12 @@ pub(crate) enum ClientMessage {
         game_id: String,
         turn: u32,
         ready: bool,
+        /// Optional active seconds on this planning turn, sent by a guest when `ready` is true.
+        #[serde(default)]
+        active_seconds: Option<Value>,
+        /// Optional compact planning counts (`TurnWorkload`) sent by a guest when `ready` is true.
+        #[serde(default)]
+        workload: Option<Value>,
     },
     Forecast {
         req_id: Value,

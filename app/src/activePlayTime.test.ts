@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest';
-import { ActivePlayClock, onlinePlayTimeKey, resetActivePlayTurn, startActivePlayClock, takeOnlineTurnSeconds } from './activePlayTime';
+import { ActivePlayClock, currentOnlineTurnSeconds, onlinePlayTimeKey, resetActivePlayTurn, startActivePlayClock, takeOnlineTurnSeconds } from './activePlayTime';
 
 describe('active play clock', () => {
   it('counts focused time and caps an idle gap at three minutes', () => {
@@ -52,13 +52,18 @@ it('restores online play for the same game and seat, excluding disconnected time
     input();
     now = 95_000;
     expect(clock.seconds()).toBe(40);
+    // Repeated reads on the same turn (e.g. guest un-ready / re-ready) keep the cumulative turn total.
+    expect(currentOnlineTurnSeconds()).toBe(40);
+    expect(currentOnlineTurnSeconds()).toBe(40);
     expect(takeOnlineTurnSeconds()).toBe(40);
+    expect(currentOnlineTurnSeconds()).toBe(0);
     clock.setPlaying(true);
     input();
     resetActivePlayTurn();
     now = 135_000;
     window.dispatchEvent(new Event('pagehide'));
     expect(clock.seconds()).toBe(80);
+    expect(currentOnlineTurnSeconds()).toBe(40);
     expect(takeOnlineTurnSeconds()).toBe(40); // This turn's part of the 80.
     expect(takeOnlineTurnSeconds()).toBe(0);
     expect(localStorage.getItem(key)).toBe('80');

@@ -76,7 +76,7 @@ import { keepOnlineStops, liveStops, onlineStops, readStops, type MissionStop } 
 import { adoptCloudRevision, claimNewCampaignIfSignedIn, getAccountSession, getCampaignOwner, subscribeAccount, getTabLoadedRevision, restoreTabRevisionForRecord, unsentTurn, uploadCloudSave } from './platform/accounts';
 import { abandonGameHistory, recordGameHistory } from './platform/archive';
 import { ASTRA_PLAYTEST, historyToRecord, isAstraPlaytestPage, isHistoryCheckpoint } from './platform/gameUpload';
-import { currentActivePlaySeconds, currentPlaySessionId, resetActivePlayTurn, takeOnlineTurnSeconds } from './activePlayTime';
+import { currentActivePlaySeconds, currentOnlineTurnSeconds, currentPlaySessionId, resetActivePlayTurn, takeOnlineTurnSeconds } from './activePlayTime';
 import { continueWorkload, workloadFor } from './turnWorkload';
 import { takeTurnFrameTime } from './frameTelemetry';
 import { addTurnIoMs, getPerfSummary, markGameReplaced, markGameStart, markGameStartEnded, perfNow, recordEndTurn, recordNewGameMs, recordStartToTurn1Ms, resetGamePerf } from './perfTelemetry';
@@ -2162,6 +2162,7 @@ export const useGame = create<State>((put, get, api) => {
           onlineUnitIntros(rc.gameId, seatPlayer, get().unitIntros);
           // A reload rejoins in the middle of a turn, and cannot be told from joining a new game.
           workloadFor(get())?.markPartial();
+          if (!hostingHere()) takeOnlineTurnSeconds();
           if (!isSeatEliminated(view, nextSpectator)) {
             const first = nextUnitNeedingOrders(view, orders[0] ?? [], null, get().airHeld[view.me]);
             if (first) get().select({ kind: first.kind, id: first.id }, true);
@@ -2171,6 +2172,7 @@ export const useGame = create<State>((put, get, api) => {
         if (turn) {
           set({ spectator: nextSpectator });
           applyTurn(prev, next, turn);
+          if (!hostingHere()) takeOnlineTurnSeconds();
           if (!view.finished && !isSeatEliminated(view, nextSpectator)) syncAirPosture(view);
         } else if (resetOrders) {
           stopResolving();
@@ -2194,6 +2196,7 @@ export const useGame = create<State>((put, get, api) => {
             ...(ended ? { reportOpen: false, outcomeStage: 'report' as const } : {}),
           });
           workloadFor(get())?.markPartial();
+          if (!hostingHere()) takeOnlineTurnSeconds();
         } else {
           // Before the new view shows, so what listens to the store finds the counts with it.
           if (prev[0]) continueWorkload(prev[0], view);
@@ -3389,8 +3392,13 @@ export const useGame = create<State>((put, get, api) => {
       if (online) {
         // Online: the server resolves the turn once every human seat is Ready.
         if (s !== 0 || online.state !== 'open') return;
-        online.syncOrders(observer ? [] : withAirHealing(seatView, list, get().airHeld[seatView.me]));
-        if (!online.setReady(r[s])) return;
+        const sent = observer ? [] : withAirHealing(seatView, list, get().airHeld[seatView.me]);
+        online.syncOrders(sent);
+        const guestWorkload = r[s] && !observer && !hostingHere() ? (() => {
+          const w = workloadFor(get());
+          return w ? { active_seconds: currentOnlineTurnSeconds(), workload: w.summary(seatView, sent) } : undefined;
+        })() : undefined;
+        if (!online.setReady(r[s], guestWorkload)) return;
         set({ ready: r, ...(observer ? { orders: [[]], errors: [[]] } : {}) });
         return;
       }

@@ -155,7 +155,7 @@ change) or to CI, build scripts, dependencies, network or security code always w
    a clear message; there are no migrations. The hosted site keeps every replaced build at `v/<id>/`
    for 3 days, and the newest available build per rules version for 30 days (`docs/ops/releasing.md`), so a
    game opens in a build with its rules. The one exception to the
-   bump is optional client telemetry in the archive (`frame_times`, `turn_times`): a default-empty field that no
+   bump is optional client telemetry in the archive (`frame_times`, `turn_times`, `guest_workloads`): a default-empty field that no
    state hash reads and that old saves lack can be added without a bump. Current-version fixtures in
    `crates/wasm/tests/fixtures/saves/` guard the round trip.
 5. **No hidden maths, no AI bonuses.** A number shown to a player should open into a breakdown. An AI

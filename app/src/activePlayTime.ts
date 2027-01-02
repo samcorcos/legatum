@@ -50,11 +50,16 @@ export function currentActivePlaySeconds() { return activeSession?.clock.seconds
 export function resetActivePlayTurn() {
   if (activeSession && !activeSession.online) activeSession.clock.reset(performance.now());
 }
+/** Active seconds since the last turn mark, without advancing it (safe across un-ready and re-ready). */
+export function currentOnlineTurnSeconds() {
+  if (!activeSession) return 0;
+  return Math.max(0, currentActivePlaySeconds() - (activeSession.turnStart ?? 0));
+}
 /** Active seconds since the last call. The online clock runs on for the whole game, so a turn is a difference. */
 export function takeOnlineTurnSeconds() {
   if (!activeSession) return 0;
   const total = currentActivePlaySeconds();
-  const seconds = total - (activeSession.turnStart ?? 0);
+  const seconds = Math.max(0, total - (activeSession.turnStart ?? 0));
   activeSession.turnStart = total;
   return seconds;
 }

@@ -108,6 +108,8 @@ class NoStrangersText(unittest.TestCase):
                              "created_at": "2027-01-01T10:00:00.5Z " + EVIL, "map": {"x": EVIL}},
                 "telemetry": [{"turn": 1, EVIL: 1, "Sneaky": 2, "players": [{"player": 0, "vp": "Sneaky", "wars": [EVIL, 1], "alive": True, "Sneaky": 3}]}],
                 "turn_times": [{"turn": 1, "active_seconds": 9, "session_id": x, "workload": {"clicks": 4, "Sneaky": 1}} for x in (EVIL, "b", EVIL)],
+                "guest_workloads": [{"turn": 1, "player": 1, "active_seconds": 15, "era": 1, "Sneaky": EVIL,
+                                     "workload": {"clicks": 7, "Sneaky": EVIL, "decisions": {"units": 2, "Sneaky": EVIL}}}],
                 "rewinds": [{"at": EVIL, "from_turn": 9, "to_turn": 4}], "live_feedback": [{"turn": 1, "text": EVIL}],
                 "questions": [{"turn": 2, "id": "war"}, {"turn": 3, "text": EVIL, "answer": "unknown", "reply": EVIL}]}
 
@@ -121,7 +123,20 @@ class NoStrangersText(unittest.TestCase):
         self.assertIn("turn-limit", text)
         self.assertIn("2 session(s)", text)
         self.assertEqual((play["rewinds"][0]["from_turn"], play["spoken_notes"]), (9, 1))
+        self.assertEqual(play["guest_workloads"][0]["player"], 1)
+        self.assertEqual(play["guest_workloads"][0]["workload"]["clicks"], 7)
+        self.assertEqual(play["guest_workloads"][0]["workload"]["decisions"]["units"], 2)
         self.assertEqual(play["questions"][1], {"turn": 3, "typed": True, "answer": "unknown"})
+
+        # Online game with two human seats: safe_record seats lack `player` keys, yet build_facts includes guest workload.
+        online = self.record()
+        online["metadata"]["seats"][1]["human"] = True
+        online["guest_workloads"] = [{
+            "turn": 2, "player": 1, "active_seconds": 15, "era": 1,
+            "workload": {**dict.fromkeys(ag.WORKLOAD_FIELDS, 0), "cities": 3, "clicks": 7},
+        }]
+        online_facts = ag.build_facts(dg.safe_record(online, "web-2"), [], None, "ok")
+        self.assertIn("Turn workload (Egypt (human), under 10 cities, 1 measured turns):", online_facts)
 
     def test_the_record_itself_must_be_a_six_player_normal_game(self):
         dg.check_record(self.record())
