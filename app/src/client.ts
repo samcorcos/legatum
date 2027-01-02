@@ -124,6 +124,8 @@ export interface GameClient {
   /** Whether the host's quote counts an offer's Gold a turn (older hosts quote Gold alone). */
   canQuoteDealGpt?(): boolean;
   canQuoteDealTrade?(): boolean;
+  /** Whether the host's `deal_quote` accepts any living AI seat on a met AI-only team (older hosts accept only the first living seat). */
+  canQuoteDealTeammates?(): boolean;
   /** Human orders keyed by seat; the client adds the AI orders and resolves the turn. */
   endTurn(humanOrders: Record<number, Order[]>): TurnResult;
   /** Resume a won single-player game after victory ("One more turn"). Local engine only; online, the host uses `RemoteClient.continueGame`. */
@@ -178,7 +180,7 @@ type AllowedOptionalGameClientKeys =
   | 'observerView' | 'observerViewFor' | 'hash'
   | 'settlementSites' | 'settlementSite' | 'siteBlocker'
   // Named exception (#5383): deal-price unification is tracked separately.
-  | 'suggestDealGold' | 'suggestTradeGold' | 'requestDealGold' | 'canQuoteDeals' | 'canQuoteDealGpt' | 'canQuoteDealTrade'
+  | 'suggestDealGold' | 'suggestTradeGold' | 'requestDealGold' | 'canQuoteDeals' | 'canQuoteDealGpt' | 'canQuoteDealTrade' | 'canQuoteDealTeammates'
   | 'continueAfterVictory' | 'endEarly'
   | 'planAhead' | 'planAheadAsync' | 'endTurnAsync' | 'cancelPending'
   | 'cachedSave' | 'saveAsync'

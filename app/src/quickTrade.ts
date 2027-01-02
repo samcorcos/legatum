@@ -615,7 +615,7 @@ export function foodLeft(view: PlayerView, orders: readonly Order[], client: Par
 export function buildResourceTradeRows(
   view: PlayerView,
   orders: readonly Order[],
-  client: (Pick<GameClient, 'suggestTradeGold'> & Partial<Pick<GameClient, 'validate'>>) | null | undefined,
+  client: (Pick<GameClient, 'suggestTradeGold'> & Partial<Pick<GameClient, 'validate' | 'canQuoteDealTeammates'>>) | null | undefined,
   side: TradeSide,
   resource: TradeItem,
   paymentMode: PaymentMode,
@@ -695,10 +695,10 @@ export function buildResourceTradeRows(
       rows.push({ ...baseRow, status: 'human', gold: null, gpt: null, reason: 'Human player. Change the terms to make an offer.' });
       continue;
     }
-    // Online the host prices only a team's first living seat.
+    // Older online hosts price only a team's first living seat (`welcome.deal_quote_teammates`).
     const quote: ResourceQuote | undefined = client?.suggestTradeGold
       ? (to, gpt, ...goods) => client.suggestTradeGold!(view.me, to, 'Trade', gpt, ...goods)
-      : aiTarget.id === aiDealTarget(view, team)?.id ? hostQuote : undefined;
+      : aiTarget.id === aiDealTarget(view, team)?.id || client?.canQuoteDealTeammates?.() ? hostQuote : undefined;
     if (!quote) {
       rows.push({ ...baseRow, status: 'no_quotes', gold: null, gpt: null, reason: 'Live resource quotes unavailable here.' });
       continue;
