@@ -577,3 +577,47 @@ fn a_threat_may_sell_to_it() {
     }
     assert_eq!(asks(&s), None);
 }
+
+#[test]
+fn industry_holds_niter_and_munitions_for_era_lag_upgrades_and_buys_finished_munitions() {
+    let mut s = peaceful_deals_game(2);
+    s.setup.rule_experiments.industry = true;
+    s.players[0].gold = 1_500;
+    for tech in TechId::ALL {
+        if legatum_core::eras::era_of_tech(tech)
+            <= legatum_core::eras::era_of_tech(TechId::Combustion)
+        {
+            s.players[0].techs.insert(tech);
+        }
+    }
+    let city_pos = s.cities_of(ME).next().unwrap().pos;
+    // Era 2 Pikeman while empire is Era 5 (era_lag = 3 >= 2) needing Munitions to modernize.
+    legatum_core::game::spawn_unit(&mut s, ME, UnitKind::Pikeman, city_pos);
+    // High market price on Niter & Munitions would tempt selling; scarce Iron + low Munitions
+    // should instead forbid selling Niter/Munitions and buy finished Munitions directly.
+    hold(&mut s, SupplyKind::Iron, 0);
+    hold(&mut s, SupplyKind::Niter, 100);
+    hold(&mut s, SupplyKind::Munitions, 5);
+    s.market.insert(SupplyKind::Niter, 6 * DOUBLING);
+    let orders = market(&s, &Trades::default(), &[]);
+    assert!(
+        !orders.iter().any(|o| matches!(
+            o,
+            Order::MarketSell {
+                kind: SupplyKind::Niter | SupplyKind::Munitions,
+                ..
+            }
+        )),
+        "must not sell Niter or Munitions while era_lag >= 2 units need Munitions: {orders:?}"
+    );
+    assert!(
+        orders.iter().any(|o| matches!(
+            o,
+            Order::MarketBuy {
+                kind: SupplyKind::Munitions,
+                amount
+            } if *amount > 0
+        )),
+        "should buy finished Munitions directly when Munitions < 20 and Iron is scarce: {orders:?}"
+    );
+}
