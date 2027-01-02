@@ -57,7 +57,7 @@ export function revealBelowStickyHead(scroller: HTMLElement, el: HTMLElement | n
 export function productionCard(value?: string): HTMLElement | null {
   if (!value) return null;
   const cards = [...document.querySelectorAll<HTMLElement>('.city-panel .production-choice')];
-  const exact = cards.find((e) => e.dataset.item === value);
+  const exact = cards.find((e) => e.dataset.item === value || e.dataset.stackItems?.split(' ').includes(value));
   if (exact) return exact;
   const available = cards.filter((e) => !e.dataset.unavailable);
   if (value.startsWith('i:')) {

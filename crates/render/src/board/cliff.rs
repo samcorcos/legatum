@@ -88,15 +88,16 @@ pub fn shore(x: f32, y: f32, inland: f32) -> f32 {
     let seam = swell(x / 5.5, y / 6.5, 92);
     let stone = at(1.2 * u, 1.2 * v);
     let cut = at(-1.83 * v + 29., 1.83 * u);
-    let ledge = inland + 3.8 * fold + 1.6 * seam + 2. * (stone - 0.5);
-    let broken = smooth(-0.33, -0.05, fold + 0.32 * seam);
-    let joint = smooth(0.23, 0.48, cut);
-    let wall = smooth(0.2, 2.4, ledge) * (3.4 + 3.3 * stone + 1.2 * seam) * (0.42 + 0.58 * joint);
-    let step = smooth(-2.4, -0.55, ledge) * (1.2 + 1.9 * cut);
-    let stack = smooth(0.12, 0.36, seam + 0.55 * fold) * (2.5 + 2.2 * cut);
+    let ledge = inland + 3.4 * fold + 1.8 * seam + 2.2 * (stone - 0.5);
+    // Coves lower the upper wall into stepped ledges instead of cutting a vertical slot.
+    let head = 0.28 + 0.72 * smooth(-0.34, 0.14, fold + 0.35 * seam);
+    let joint = smooth(0.18, 0.54, cut);
+    let tier = smooth(0.6, 2.8, ledge) * (2.6 + 3.6 * stone + 1.1 * seam) * (0.36 + 0.64 * joint);
+    let bench = smooth(-1.9, 0.1, ledge) * (1.2 + 2.1 * cut) * (0.55 + 0.45 * stone);
+    let stack = smooth(0.10, 0.38, seam + 0.55 * fold) * (2.2 + 2.4 * cut);
     let foot = (inland + 2.5).max(0.);
-    let apron = smooth(-2.5, 1.5, inland) * (1. - smooth(4., 8.5, inland));
-    (apron * broken * wall.max(step).max(stack)).min(foot * 0.55 + 0.22 * foot * foot)
+    let apron = smooth(-2.5, 1.4, inland) * (1. - smooth(3.4, 8.5, inland));
+    (apron * (head * tier).max(bench).max(stack)).min(foot * 0.55 + 0.22 * foot * foot)
 }
 
 #[cfg(test)]

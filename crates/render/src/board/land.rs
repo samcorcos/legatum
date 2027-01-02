@@ -948,9 +948,18 @@ impl Land {
                 let eased = 8. * (1. - smooth(-0.4, 7.2, river));
                 z = SEA + (z - SEA) * smooth(-1.5, 7. - 3.6 * crag + eased, inland);
                 if crag > 0. {
-                    let cliff = super::cliff::shore(x, y, inland) * crag * smooth(3., 8., river);
+                    // As a cliff approaches a beach, pull its seaward toe back into the bank and lower it
+                    // smoothly into stepped ledges and loose boulders instead of ending at an upright cut.
+                    let pull = 3.8 * (1. - smooth(0.2, 0.9, crag));
+                    let raw = super::cliff::shore(x, y, inland - pull) * smooth(3., 8., river);
+                    let cliff = raw * crag * crag;
+                    let proud = (SEA + cliff - z).max(0.);
                     z = z.max(SEA + cliff);
-                    rock = rock.max(STONE * smooth(0.06, 0.6, cliff));
+                    let break_up = 0.25 * swell(x / 8., y / 8., 95);
+                    let exposed = smooth(0.22, 1.35, cliff)
+                        * smooth(0.16, 0.76, crag + break_up)
+                        * (1. - 0.85 * smooth(2.5, 7.2, inland) * (1. - smooth(0.15, 1.4, proud)));
+                    rock = rock.max(STONE * exposed);
                 }
                 self.z[at] = z;
                 self.rock[at] = rock as u8;
@@ -962,7 +971,7 @@ impl Land {
     /// nothing further off than [`FAR`].
     fn crag(&self, sight: &Sight, x: f32, y: f32) -> f32 {
         let [w, h] = sight.size;
-        let (mut high, mut all, mut clear) = (0., 0., 1f32);
+        let (mut high, mut low, mut clear) = (0., 0., 1f32);
         let row = (y / geom::ROW_H).floor() as i32;
         for r in (row..=row + 1).filter(|r| (0..h).contains(r)) {
             let col = (x / geom::HEX_W - 0.5 * (r & 1) as f32).floor() as i32;
@@ -972,27 +981,32 @@ impl Land {
                     continue;
                 };
                 let [a, b] = geom::center(c, r);
-                let far = (x - a).powi(2) + (y - b).powi(2);
+                let dist = (x - a).hypot(y - b);
                 let wonder = self.wonders.on(sight, tile).is_some();
                 if wonder {
                     // Nothing comes up through a wonder.
-                    clear = clear.min(smooth(36., 46., far.sqrt()));
+                    clear = clear.min(smooth(36., 46., dist));
                 }
-                if matches!(terrain, Terrain::Ocean | Terrain::Coast) || far > 52. * 52. {
+                if matches!(terrain, Terrain::Ocean | Terrain::Coast) || dist >= 53.5 {
                     continue;
                 }
-                let share = (-0.0055 * far).exp();
-                all += share;
+                let share = 1. - smooth(16., 53.5, dist);
                 let rises = matches!(terrain, Terrain::Hills | Terrain::Mountains);
                 if rises && !wonder {
                     high += share;
+                } else {
+                    low += share;
                 }
             }
         }
-        if all == 0. {
+        if high == 0. {
             return 0.;
         }
-        clear * smooth(0.35, 0.65, high / all)
+        // Keep full cliffs along continuous hill/mountain coasts while tapering broadly into adjacent low land.
+        let edge = (high * low * 4.).min(1.);
+        let drift =
+            (0.16 * swell(x / 16., y / 16., 93) + 0.08 * swell(x / 6.5, y / 6.5, 94)) * edge;
+        clear * smooth(0.08, 0.68, high - 0.30 * low + drift)
     }
 
     /// Raise what stands out of the sea on the reefs and in the bays of a square.
