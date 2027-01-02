@@ -4,11 +4,12 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   buyCityMissionConflict,
+  cityInfiniteProjectStall,
   infiniteProjectStall,
   missionCityProjectNotice,
   preReadyOrderWarnings,
   queueAfterMovingProjectToEnd,
-  queueAfterPausingProject,
+  queueAfterStoppingProject,
 } from './orderConflicts';
 import { useGame } from './store';
 import { FixtureClient } from './test/fixtureEngine';
@@ -93,7 +94,7 @@ describe('pre-Ready order-conflict helpers', () => {
     (view.missions[0] as { targets: { done: boolean }[] }).targets[0]!.done = true;
     expect(buyCityMissionConflict(view, 99, [])).toBeNull();
 
-    // Queued-this-turn PursueMission targeting Pylos also warns!
+    // Queued-this-turn PursueMission targeting Pylos also warns.
     view.missions = [
       {
         player: 0,
@@ -130,18 +131,82 @@ describe('pre-Ready order-conflict helpers', () => {
     expect(midStall?.projectIndex).toBe(1);
     expect(midStall?.blockedCount).toBe(1);
 
-    // Moving the blocking project to the end clears the stall.
     const fixed = queueAfterMovingProjectToEnd([gold, granary, spear], 0);
     expect(fixed).toEqual([granary, spear, gold]);
     expect(infiniteProjectStall(fixed)).toBeNull();
 
-    // Egypt's Grow is finite when followed by another build -> no stall warning.
     expect(infiniteProjectStall([grow, granary], 'Egypt')).toBeNull();
-    // An infinite project at the very end of the queue stalls nothing.
     expect(infiniteProjectStall([granary, gold])).toBeNull();
   });
 
-  it('computes MissionPicker project notices and one-click project pause queues', async () => {
+  it('skips stall warning and MissionPicker notice for a mission own project', async () => {
+    const { view } = await makeFixture('Byzantium', 'Sparta');
+    const city = view.cities.find((c) => c.owner === 0)!;
+    const gold: ProductionItem = { kind: 'Project', project: 'Gold' };
+    const granary: ProductionItem = { kind: 'Building', building: 'Granary' };
+    city.detail!.producing = gold;
+    city.detail!.production_queue = [granary];
+    view.missions = [
+      {
+        player: 0,
+        chapter: 2,
+        route: 1,
+        status: 'active',
+        city: city.id,
+        next: gold,
+        deeds: [{ have: 0, need: 3, done: false }],
+      } as never,
+    ];
+
+    // Gold project IS the mission's own `next` step -> core ends it automatically; no stall warning.
+    expect(cityInfiniteProjectStall(view, city, [], 'Byzantium')).toBeNull();
+    expect(preReadyOrderWarnings(view, [], [])).toEqual([]);
+    // MissionPicker never says "replaces it with Gold project" when the city already runs Gold project.
+    expect(missionCityProjectNotice(view, city.id, [], gold, false)).toBeNull();
+  });
+
+  it('skips stall warning and MissionPicker notice for a governor project pick', async () => {
+    const { view } = await makeFixture('Byzantium', 'Sparta');
+    const city = view.cities.find((c) => c.owner === 0)!;
+    const gold: ProductionItem = { kind: 'Project', project: 'Gold' };
+    const granary: ProductionItem = { kind: 'Building', building: 'Granary' };
+    city.detail!.governed = true;
+    city.detail!.producing = gold;
+    city.detail!.production_queue = [];
+
+    // Player queues Granary behind the governor's Gold project: core drops the governor's pick at turn end.
+    const orders: Order[] = [{ type: 'SetProductionQueue', city: city.id, queue: [gold, granary] }];
+    expect(cityInfiniteProjectStall(view, city, orders, 'Byzantium')).toBeNull();
+    expect(preReadyOrderWarnings(view, orders, [])).toEqual([]);
+    expect(missionCityProjectNotice(view, city.id, [], undefined, false)).toBeNull();
+    expect(missionCityProjectNotice(view, city.id, [], granary, false)).toBeNull();
+  });
+
+  it('deduplicates when a city triggers both mission-hold and queue-stall warnings', async () => {
+    const { view } = await makeFixture('Byzantium', 'Sparta');
+    const city = view.cities.find((c) => c.owner === 0)!;
+    const gold: ProductionItem = { kind: 'Project', project: 'Gold' };
+    const granary: ProductionItem = { kind: 'Building', building: 'Granary' };
+    const library: ProductionItem = { kind: 'Building', building: 'Library' };
+    city.detail!.producing = granary;
+    city.detail!.production_queue = [];
+    view.missions = [
+      {
+        player: 0,
+        chapter: 2,
+        route: 1,
+        status: 'active',
+        city: city.id,
+        next: library,
+        deeds: [{ have: 0, need: 1, done: false }],
+      } as never,
+    ];
+    const orders: Order[] = [{ type: 'SetProductionQueue', city: city.id, queue: [gold, granary] }];
+    const warnings = preReadyOrderWarnings(view, orders, []);
+    expect(warnings.map((w) => w.kind)).toEqual(['mission_infinite_project']);
+  });
+
+  it('computes MissionPicker project notices and one-click project stop queues', async () => {
     const { view } = await makeFixture('Byzantium', 'Sparta');
     const city = view.cities.find((c) => c.owner === 0)!;
     city.detail!.producing = { kind: 'Project', project: 'Gold' };
@@ -153,10 +218,10 @@ describe('pre-Ready order-conflict helpers', () => {
 
     const manual = missionCityProjectNotice(view, city.id, [], undefined, false);
     expect(manual?.replaces).toBe(false);
-    expect(manual?.text).toContain('pause it');
+    expect(manual?.text).toContain('stop it');
 
-    const paused = queueAfterPausingProject(city, []);
-    expect(paused?.queue).toEqual([{ kind: 'Building', building: 'Granary' }]);
+    const stopped = queueAfterStoppingProject(city, []);
+    expect(stopped?.queue).toEqual([{ kind: 'Building', building: 'Granary' }]);
   });
 });
 
@@ -164,7 +229,6 @@ describe('UI integration for #5402 warnings', () => {
   it('shows inline capture-on-found warning on UnitPanel and clears when escorted', async () => {
     const { client, view } = await makeFixture('Switzerland', 'Germany');
     const ownCity = view.cities.find((c) => c.owner === 0)!;
-    // Pick an in-bounds hex at least 4 tiles from any city, with an in-bounds adjacent hex for the enemy.
     let pos = hexAt(0, view.width);
     let enemyPos = hexAt(1, view.width);
     for (let i = 0; i < view.tiles.length; i++) {
@@ -232,7 +296,6 @@ describe('UI integration for #5402 warnings', () => {
     if (rel) rel.state = 'War';
     else view.diplomacy.relations.push({ a: view.team, b: rival.team, state: 'War', effective_turn: view.turn, guarantee_until: 0, version: 0, war_id: 1, declarers: [view.team] });
     view.units = [...view.units, settler, enemy];
-    // Ensure no own city is within 3 hexes of `pos`.
     expect(distance(ownCity.pos, pos)).toBeGreaterThanOrEqual(4);
 
     useGame.setState({ client, views: [view], humans: [0], seat: 0, orders: [[]], errors: [[]] });
@@ -241,7 +304,6 @@ describe('UI integration for #5402 warnings', () => {
       'capture this Settler before it founds the city',
     );
 
-    // Adding an escort on the same tile clears the warning.
     const escort: UnitView = { ...enemy, id: 702, owner: 0, pos };
     const escortedView = { ...view, units: [...view.units, escort] };
     act(() => {
@@ -290,7 +352,7 @@ describe('UI integration for #5402 warnings', () => {
     );
   });
 
-  it('shows infinite-project queue stall warning with one-click Move to end on CityPanel', async () => {
+  it('shows infinite-project queue stall warning with one-click Move to end on CityPanel and deduplicates with mission hold', async () => {
     const { client, view } = await makeFixture('Byzantium', 'Sparta');
     const city = view.cities.find((c) => c.owner === 0)!;
     const gold: ProductionItem = { kind: 'Project', project: 'Gold' };
@@ -307,9 +369,29 @@ describe('UI integration for #5402 warnings', () => {
     act(() => moveBtn!.click());
     const prodOrder = useGame.getState().orders[0]!.find((o) => o.type === 'SetProductionQueue');
     expect(prodOrder).toMatchObject({ type: 'SetProductionQueue', city: city.id, queue: [granary, gold] });
+
+    // With an active mission held up by the same head project, only the mission warning ("Stop project") shows.
+    const missionView = structuredClone(view);
+    missionView.missions = [
+      {
+        player: 0,
+        chapter: 2,
+        route: 1,
+        status: 'active',
+        city: city.id,
+        next: { kind: 'Building', building: 'Library' },
+        deeds: [{ have: 0, need: 1, done: false }],
+      } as never,
+    ];
+    act(() => {
+      useGame.setState({ views: [missionView], orders: [[]] });
+      root.render(<CityPanel city={missionView.cities.find((c) => c.id === city.id)!} view={missionView} />);
+    });
+    expect(host.querySelector('[data-testid="mission-stop-project"]')?.textContent).toBe('Stop project');
+    expect(host.querySelector('[data-testid="infinite-project-stall"]')).toBeNull();
   });
 
-  it('shows one-click Pause project on MissionCard and MissionPicker project notice', async () => {
+  it('shows one-click Stop project on MissionCard and MissionPicker project notice', async () => {
     const { client, view } = await makeFixture('Byzantium', 'Sparta');
     const city = view.cities.find((c) => c.owner === 0)!;
     const gold: ProductionItem = { kind: 'Project', project: 'Gold' };
@@ -331,9 +413,9 @@ describe('UI integration for #5402 warnings', () => {
     useGame.setState({ client, views: [view], humans: [0], seat: 0, orders: [[]], errors: [[]] });
     const node = missionNode(view, 0, text, []);
     act(() => root.render(<MissionCardBody view={view} node={node} tree={tree} mine orders={[]} />));
-    const pauseBtn = host.querySelector<HTMLButtonElement>('[data-testid="mission-pause-project"]');
-    expect(pauseBtn).not.toBeNull();
-    act(() => pauseBtn!.click());
+    const stopBtn = host.querySelector<HTMLButtonElement>('[data-testid="mission-stop-project"]');
+    expect(stopBtn?.textContent).toBe('Stop project');
+    act(() => stopBtn!.click());
     expect(useGame.getState().orders[0]).toEqual([{ type: 'SetProductionQueue', city: city.id, queue: [] }]);
 
     // MissionPicker notice when picking a city running an infinite project.
@@ -350,10 +432,10 @@ describe('UI integration for #5402 warnings', () => {
     useGame.setState({ views: [availView], orders: [[]] });
     useMissionsUi.setState({ picking: { chapter: 2, route: 1 }, city: null, tapped: null, keys: false, live: false });
     act(() => root.render(<MissionPicker view={availView} />));
-    expect(host.querySelector(`[data-testid="mission-city-project-${city.id}"]`)?.textContent).toContain('pause it');
+    expect(host.querySelector(`[data-testid="mission-city-project-${city.id}"]`)?.textContent).toContain('stop it');
   });
 
-  it('surfaces Settler capture and order-conflict warnings in SeatBar This Turn and PendingOrderList', async () => {
+  it('surfaces Settler capture and order-conflict warnings in SeatBar without duplicating full text in PendingOrderList', async () => {
     const { client, view } = await makeFixture('Byzantium', 'Sparta');
     const ownCity = view.cities.find((c) => c.owner === 0)!;
     let pos = hexAt(0, view.width);
@@ -466,6 +548,13 @@ describe('UI integration for #5402 warnings', () => {
     expect(host.querySelector('[data-testid="order-warning-settler"]')?.textContent).toContain('Settler can be captured');
     expect(host.querySelector('[data-testid="order-warning-buy_city_mission"]')?.textContent).toContain('Buying Pylos');
     expect(host.querySelector('[data-testid="order-warning-infinite_project_queue"]')?.textContent).toContain('project stalls queue');
-    expect(host.querySelectorAll('[data-testid="order-warning"]')).toHaveLength(3);
+
+    // PendingOrderList rows show concise tags rather than repeating the alert card's full sentence verbatim.
+    const rowWarnings = [...host.querySelectorAll('[data-testid="order-warning"]')].map((el) => el.textContent?.trim());
+    expect(rowWarnings).toEqual([
+      'Enemy in capture reach',
+      expect.stringContaining('Conflicts with'),
+      'Project stalls queued builds',
+    ]);
   });
 });

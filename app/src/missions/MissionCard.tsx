@@ -6,7 +6,7 @@ import { useGame } from '../store';
 import type { Faction, Order, PlayerView } from '../types';
 import { ageName, itemName, sameItem } from '../data';
 import { acceptedOrders, effectiveProduction, isProductionOrder, productionQueue, refusalLine, refusalOf, setProductionQueue, shortRefusal } from '../orders';
-import { isInfiniteProject, queueAfterPausingProject } from '../orderConflicts';
+import { isInfiniteProject, queueAfterStoppingProject } from '../orderConflicts';
 import { playerQueue } from '../provinces';
 import { upperFirst } from '../plural';
 import { cancelMission, stopMission } from './actions';
@@ -104,13 +104,13 @@ export function MissionCardBody({ view, node, tree, mine, orders = [] }: { view:
     : undefined;
   const hostNow = hostCity?.detail ? effectiveProduction(forecast.live, hostCity.id, hostCity.detail.producing) : null;
   const projectHolding = !!hostCity && isInfiniteProject(hostNow) && projectHolds(view, hostCity.id, forecast.live, hostNow);
-  const pauseHostProject = () => {
+  const stopHostProject = () => {
     if (!hostCity) return;
-    const paused = queueAfterPausingProject(hostCity, orders);
-    if (!paused) return;
+    const stopped = queueAfterStoppingProject(hostCity, orders);
+    if (!stopped) return;
     const before = productionQueue(orders, hostCity.id, hostCity.detail!.producing, hostCity.detail!.production_queue);
     useGame.getState().editOrders(
-      (os) => setProductionQueue(os, hostCity.id, playerQueue(hostCity, before, paused.queue), paused.standing),
+      (os) => setProductionQueue(os, hostCity.id, playerQueue(hostCity, before, stopped.queue), stopped.standing),
       'queue',
     );
     feel.select();
@@ -139,7 +139,7 @@ export function MissionCardBody({ view, node, tree, mine, orders = [] }: { view:
       {work && (projectHolding && !forecast.refused
         ? <div className="ms-project-hold" role="status" data-testid="mission-work">
             <span>{work}</span>
-            <button type="button" className="btn" data-testid="mission-pause-project" onClick={pauseHostProject}>Pause project</button>
+            <button type="button" className="btn" data-testid="mission-stop-project" onClick={stopHostProject}>Stop project</button>
           </div>
         : <p className={forecast.refused ? 'order-error' : 'ms-keep'} role={forecast.refused ? 'alert' : undefined} data-testid="mission-work">{work}</p>)}
       <p className="ms-keep">{keepWords(text, city, mine)}</p>

@@ -1,11 +1,62 @@
 import { describe, expect, it } from 'vitest';
-import { hexAt, tileIndex } from './hex';
-import { settlerFoundCaptureRisk, settlerMoveCaptureRisk, settlerOrderCaptureRisks } from './settlerRisk';
+import { distance, hexEq, hexAt, neighbors, tileIndex } from './hex';
+import {
+  settlerFoundCaptureRisk,
+  settlerMoveCaptureRisk,
+  settlerMoveEndHex,
+  settlerOrderCaptureRisks,
+} from './settlerRisk';
+import { FixtureClient } from './test/fixtureEngine';
 import type { Faction, Hex, Order, PlayerView, Terrain, UnitKind, UnitView } from './types';
 
-function makeUnit(id: number, owner: number, kind: UnitKind, pos: Hex, extra: Partial<UnitView> = {}): UnitView {
-  const military = kind !== 'Settler';
-  return {
+async function baseView(myFaction: Faction = 'Switzerland', rivalFaction: Faction = 'Germany') {
+  const client = new FixtureClient();
+  await client.newGame(await client.standardSetup('42', myFaction, rivalFaction, 'Ada', 'Bo'));
+  const view = structuredClone(client.view(0)) as PlayerView;
+  // Flatten a clean explored Plains arena in the middle of the map so coordinates are predictable.
+  for (let i = 0; i < view.tiles.length; i++) {
+    const t = view.tiles[i]!;
+    t.terrain = 'Plains';
+    t.explored = true;
+    t.visible = true;
+    t.owner = null;
+    t.wonder = null;
+    t.road = 0;
+    t.river = 0;
+  }
+  const rival = view.players.find((p) => p.team !== view.team)!;
+  rival.faction = rivalFaction;
+  const teammate = view.players.find((p) => p.id !== view.me && p.team === view.team)!;
+  const setWar = (atWar: boolean) => {
+    const rel = view.diplomacy.relations.find(
+      (r) => (r.a === view.team && r.b === rival.team) || (r.a === rival.team && r.b === view.team),
+    );
+    if (atWar) {
+      if (rel) rel.state = 'War';
+      else {
+        view.diplomacy.relations.push({
+          a: view.team,
+          b: rival.team,
+          state: 'War',
+          effective_turn: view.turn,
+          guarantee_until: 0,
+          version: 0,
+          war_id: 1,
+          declarers: [view.team],
+        });
+      }
+    } else if (rel) {
+      rel.state = 'Peace';
+    }
+  };
+  setWar(true);
+  // Keep only a clean arena with no random starting units/cities interfering unless tests add them.
+  const templateUnit = structuredClone(view.units[0]!);
+  const templateCity = structuredClone(view.cities[0]!);
+  view.units = [];
+  view.cities = [];
+  const makeUnit = (id: number, owner: number, kind: UnitKind, pos: Hex, extra: Partial<UnitView> = {}): UnitView => ({
+    ...structuredClone(templateUnit),
     id,
     owner,
     kind,
@@ -13,64 +64,40 @@ function makeUnit(id: number, owner: number, kind: UnitKind, pos: Hex, extra: Pa
     hp: 100,
     max_moves: kind === 'Horseman' ? 3 : 2,
     moves_left: kind === 'Horseman' ? 3 : 2,
-    military,
+    military: kind !== 'Settler',
     ranged: 0,
     range: 0,
-    strength: military ? 10 : 0,
+    strength: kind !== 'Settler' ? 10 : 0,
+    fortify: 0,
+    occupation_lock: null,
+    goto: null,
+    path: [],
+    automation: null,
+    standing_order: null,
     ...extra,
-  } as unknown as UnitView;
-}
-
-function makeView(opts: {
-  myFaction?: Faction;
-  rivalFaction?: Faction;
-  atWar?: boolean;
-  units: UnitView[];
-  terrain?: Record<string, Terrain>;
-  roads?: Hex[];
-  cities?: { id: number; owner: number; pos: Hex }[];
-}): PlayerView {
-  const width = 10;
-  const height = 8;
-  const tiles = Array.from({ length: width * height }, (_, i) => {
-    const { q, r } = hexAt(i, width);
-    return {
-      terrain: (opts.terrain?.[`${q},${r}`] ?? 'Plains') as Terrain,
-      explored: true,
-      visible: true,
-      owner: null,
-      road: opts.roads?.some((h) => h.q === q && h.r === r) ? 1 : 0,
-    };
   });
-  return {
-    me: 0,
-    team: 0,
-    turn: 12,
-    width,
-    height,
-    tiles,
-    players: [
-      { id: 0, team: 0, faction: opts.myFaction ?? 'Switzerland', alive: true, name: 'Ada' },
-      { id: 1, team: 1, faction: opts.rivalFaction ?? 'Germany', alive: true, name: 'Bo' },
-    ],
-    diplomacy: {
-      relations: [{ a: 0, b: 1, state: opts.atWar === false ? 'Peace' : 'War', guarantee_until: 0 }],
-      proposals: [],
-      actions: opts.atWar === false
-        ? [{ order: { type: 'DeclareWar', against: 1 }, effective_turn: 12 }]
-        : [],
-    },
-    units: opts.units,
-    cities: opts.cities ?? [],
-    research: { known: [], available: [], catalog: [] },
-  } as unknown as PlayerView;
+  const setTile = (h: Hex, patch: { terrain?: Terrain; road?: number; river?: number; explored?: boolean }) => {
+    const t = view.tiles[tileIndex(h, view.width, view.height)]!;
+    if (patch.terrain !== undefined) t.terrain = patch.terrain;
+    if (patch.road !== undefined) t.road = patch.road;
+    if (patch.river !== undefined) t.river = patch.river;
+    if (patch.explored !== undefined) t.explored = patch.explored;
+  };
+  // Center hex with room in every direction.
+  const center = hexAt(Math.floor(view.height / 2) * view.width + Math.floor(view.width / 2), view.width);
+  const stepE = (h: Hex, n: number): Hex => ({ q: h.q + n, r: h.r });
+  // unitsCanReach caches by PlayerView object identity; return a fresh shallow view after in-place test mutations.
+  const snap = (): PlayerView => ({ ...view });
+  return { view, snap, rival, teammate, setWar, makeUnit, templateCity, setTile, center, stepE };
 }
 
-describe('settlerFoundCaptureRisk', () => {
-  it('warns when an unescorted Settler is reachable this turn by a visible enemy at War', () => {
-    const settler = makeUnit(10, 0, 'Settler', { q: 4, r: 3 });
-    const enemy = makeUnit(20, 1, 'Spearman', { q: 6, r: 3 });
-    const view = makeView({ units: [settler, enemy] });
+describe('settlerFoundCaptureRisk (core unitsCanReach)', () => {
+  it('warns when an unescorted Settler is reachable this turn by a visible enemy at War', async () => {
+    const { view, rival, makeUnit, center, stepE } = await baseView();
+    const settler = makeUnit(10, view.me, 'Settler', center);
+    const enemy = makeUnit(20, rival.id, 'Spearman', stepE(center, 2));
+    view.units = [settler, enemy];
+
     const risk = settlerFoundCaptureRisk(view, settler);
     expect(risk).not.toBeNull();
     expect(risk?.action).toBe('found');
@@ -78,105 +105,187 @@ describe('settlerFoundCaptureRisk', () => {
     expect(risk?.text).toContain('capture this Settler before it founds the city');
   });
 
-  it('warns for a visible Barbarian in reach, except for the Celts', () => {
-    const settler = makeUnit(10, 0, 'Settler', { q: 4, r: 3 });
-    const barb = makeUnit(99, 255, 'Spearman', { q: 5, r: 3 });
-    expect(settlerFoundCaptureRisk(makeView({ myFaction: 'Switzerland', units: [settler, barb] }), settler)).not.toBeNull();
-    expect(settlerFoundCaptureRisk(makeView({ myFaction: 'Celts', units: [settler, barb] }), settler)).toBeNull();
+  it('warns for a visible Barbarian in reach, except for the Celts', async () => {
+    const sw = await baseView('Switzerland');
+    const settler1 = sw.makeUnit(10, sw.view.me, 'Settler', sw.center);
+    const barb1 = sw.makeUnit(99, 255, 'Spearman', sw.stepE(sw.center, 1));
+    sw.view.units = [settler1, barb1];
+    expect(settlerFoundCaptureRisk(sw.view, settler1)).not.toBeNull();
+
+    const ce = await baseView('Celts');
+    const settler2 = ce.makeUnit(10, ce.view.me, 'Settler', ce.center);
+    const barb2 = ce.makeUnit(99, 255, 'Spearman', ce.stepE(ce.center, 1));
+    ce.view.units = [settler2, barb2];
+    expect(settlerFoundCaptureRisk(ce.view, settler2)).toBeNull();
   });
 
-  it('does not warn when a friendly military escort stays on the Settler tile, but warns if the escort moves away', () => {
-    const settler = makeUnit(10, 0, 'Settler', { q: 4, r: 3 });
-    const escort = makeUnit(11, 0, 'Spearman', { q: 4, r: 3 });
-    const enemy = makeUnit(20, 1, 'Spearman', { q: 5, r: 3 });
-    const view = makeView({ units: [settler, escort, enemy] });
+  it('suppresses warning for a staying escort or arriving escort, and warns on escort departure or late arrival race', async () => {
+    const { view, snap, rival, makeUnit, center, stepE } = await baseView();
+    const settler = makeUnit(10, view.me, 'Settler', center);
+    const escort = makeUnit(11, view.me, 'Spearman', center);
+    const enemy = makeUnit(20, rival.id, 'Spearman', stepE(center, 1));
+    view.units = [settler, escort, enemy];
 
-    expect(settlerFoundCaptureRisk(view, settler, [])).toBeNull();
+    // Staying escort on same tile: safe.
+    expect(settlerFoundCaptureRisk(snap(), settler, [])).toBeNull();
+    // Escort moving away: exposed.
     expect(
-      settlerFoundCaptureRisk(view, settler, [{ type: 'MoveUnit', unit: escort.id, to: { q: 3, r: 3 } }]),
+      settlerFoundCaptureRisk(snap(), settler, [{ type: 'MoveUnit', unit: escort.id, to: stepE(center, -1) }]),
     ).not.toBeNull();
+
+    // Neighbouring escort ordered onto founding Settler: arrives in round 1 -> safe.
+    escort.pos = stepE(center, -1);
+    const escortOntoSettler: Order[] = [
+      { type: 'FoundCity', unit: settler.id },
+      { type: 'MoveUnit', unit: escort.id, to: center },
+    ];
+    expect(settlerFoundCaptureRisk(snap(), settler, escortOntoSettler)).toBeNull();
+
+    // Distant escort (2 steps away) ordered onto founding Settler while enemy is adjacent (1 step away): warns about race.
+    escort.pos = stepE(center, -2);
+    const lateEscort: Order[] = [
+      { type: 'FoundCity', unit: settler.id },
+      { type: 'MoveUnit', unit: escort.id, to: center },
+    ];
+    const raceRisk = settlerFoundCaptureRisk(snap(), settler, lateEscort);
+    expect(raceRisk).not.toBeNull();
+    expect(raceRisk?.text).toContain('before your escort arrives');
+
+    // Distant escort (2 steps away) vs enemy also 2 steps away: arrives simultaneously -> safe.
+    enemy.pos = stepE(center, 2);
+    expect(settlerFoundCaptureRisk(snap(), settler, lateEscort)).toBeNull();
   });
 
-  it('respects terrain movement costs and road turn-start bonuses without peeking fog', () => {
-    const settler = makeUnit(10, 0, 'Settler', { q: 4, r: 3 });
-    const spear = makeUnit(20, 1, 'Spearman', { q: 6, r: 3 });
-    // Forest across every 2-step approach blocks a 2-move Spearman from reaching (4,3) in one turn.
-    const blocked = makeView({
-      units: [settler, spear],
-      terrain: { '5,3': 'Forest', '5,2': 'Forest', '5,4': 'Forest' },
-    });
-    expect(settlerFoundCaptureRisk(blocked, settler)).toBeNull();
+  it('suppresses warning when both Settler and Spearman are ordered to the same tile this turn', async () => {
+    const { view, rival, makeUnit, center, stepE } = await baseView();
+    const dest = stepE(center, 1);
+    const settler = makeUnit(10, view.me, 'Settler', center);
+    const escort = makeUnit(11, view.me, 'Spearman', center);
+    const enemy = makeUnit(20, rival.id, 'Spearman', stepE(dest, 1));
+    view.units = [settler, escort, enemy];
 
-    // Settler on Hills (cost 2): a 2-move Spearman 2 tiles away across Plains has only 1 move left -> cannot enter.
-    const onHills = makeView({ units: [settler, spear], terrain: { '4,3': 'Hills' } });
-    expect(settlerFoundCaptureRisk(onHills, settler)).toBeNull();
-    // A 3-move Horseman 2 tiles away across Plains has 2 moves left -> CAN enter Hills.
-    const horse = makeUnit(21, 1, 'Horseman', { q: 6, r: 3 });
-    expect(settlerFoundCaptureRisk(makeView({ units: [settler, horse], terrain: { '4,3': 'Hills' } }), settler)).not.toBeNull();
-
-    // Spearman starting on a Road gets +1 move (3 total) -> reaches 3 Plains tiles away.
-    const farSpear = makeUnit(22, 1, 'Spearman', { q: 7, r: 3 });
-    expect(settlerFoundCaptureRisk(makeView({ units: [settler, farSpear] }), settler)).toBeNull();
-    expect(settlerFoundCaptureRisk(makeView({ units: [settler, farSpear], roads: [{ q: 7, r: 3 }] }), settler)).not.toBeNull();
+    const moveSettler: Extract<Order, { type: 'MoveUnit' }> = { type: 'MoveUnit', unit: settler.id, to: dest };
+    const moveEscort: Order = { type: 'MoveUnit', unit: escort.id, to: dest };
+    // Moving unescorted warns; moving together with Spearman suppresses the warning.
+    expect(settlerMoveCaptureRisk(view, settler, moveSettler, [moveSettler])).not.toBeNull();
+    expect(settlerMoveCaptureRisk(view, settler, moveSettler, [moveSettler, moveEscort])).toBeNull();
   });
 
-  it('ignores occupation-locked enemies and respects Mountains shelter for non-Swiss enemies', () => {
-    const settler = makeUnit(10, 0, 'Settler', { q: 4, r: 3 });
-    const locked = makeUnit(20, 1, 'Spearman', { q: 5, r: 3 }, { occupation_lock: 0 });
-    expect(settlerFoundCaptureRisk(makeView({ units: [settler, locked] }), settler)).toBeNull();
+  it('treats both own and teammate cities as shelter', async () => {
+    const { view, snap, rival, teammate, makeUnit, templateCity, center, stepE } = await baseView();
+    const settler = makeUnit(10, view.me, 'Settler', center);
+    const enemy = makeUnit(20, rival.id, 'Spearman', stepE(center, 1));
+    view.units = [settler, enemy];
+    expect(settlerFoundCaptureRisk(snap(), settler)).not.toBeNull();
 
-    const enemy = makeUnit(21, 1, 'Spearman', { q: 5, r: 3 });
-    expect(
-      settlerFoundCaptureRisk(makeView({ rivalFaction: 'Germany', units: [settler, enemy], terrain: { '4,3': 'Mountains' } }), settler),
-    ).toBeNull();
-    expect(
-      settlerFoundCaptureRisk(makeView({ rivalFaction: 'Switzerland', units: [settler, enemy], terrain: { '4,3': 'Mountains' } }), settler),
-    ).not.toBeNull();
+    view.cities = [{ ...structuredClone(templateCity), id: 55, owner: teammate.id, pos: center, detail: null }];
+    expect(settlerFoundCaptureRisk(snap(), settler)).toBeNull();
   });
 
-  it('ignores peaceful rivals unless a same-turn DeclareWar order is queued', () => {
-    const settler = makeUnit(10, 0, 'Settler', { q: 4, r: 3 });
-    const rival = makeUnit(20, 1, 'Spearman', { q: 5, r: 3 });
-    const view = makeView({ atWar: false, units: [settler, rival] });
-    expect(settlerFoundCaptureRisk(view, settler, [])).toBeNull();
-    const declareWar: Order = { type: 'DeclareWar', against: 1 };
-    expect(settlerFoundCaptureRisk(view, settler, [declareWar])).not.toBeNull();
+  it('uses core unitsCanReach so a river around the Settler prevents false alarms', async () => {
+    const { view, snap, rival, makeUnit, setTile, center, stepE } = await baseView();
+    const settler = makeUnit(10, view.me, 'Settler', center);
+    const spear = makeUnit(20, rival.id, 'Spearman', stepE(center, 2));
+    view.units = [settler, spear];
+
+    // Across open Plains (2 moves): reachable.
+    expect(settlerFoundCaptureRisk(snap(), settler)).not.toBeNull();
+
+    // River on all edges of the Settler's tile: entering costs 2 moves, so 2-move Spearman 2 tiles away cannot reach.
+    setTile(center, { river: 0x3f });
+    expect(settlerFoundCaptureRisk(snap(), settler)).toBeNull();
+
+    // An adjacent Spearman (full moves) CAN still cross the river to capture.
+    spear.pos = stepE(center, 1);
+    expect(settlerFoundCaptureRisk(snap(), settler)).not.toBeNull();
   });
 
-  it('ignores unexplored tiles when projecting enemy reach', () => {
-    const settler = makeUnit(10, 0, 'Settler', { q: 4, r: 3 });
-    const enemy = makeUnit(20, 1, 'Spearman', { q: 6, r: 3 });
-    const view = makeView({ units: [settler, enemy] });
-    // Hide the only intermediate hexes so reach cannot peek through unexplored fog.
-    for (const h of [{ q: 5, r: 3 }, { q: 5, r: 2 }, { q: 5, r: 4 }]) {
-      view.tiles[tileIndex(h, view.width, view.height)]!.explored = false;
+  it('respects terrain costs, road bonuses, occupation lock, Mountains shelter, fog, and queued DeclareWar', async () => {
+    const { view, snap, rival, setWar, makeUnit, setTile, center, stepE } = await baseView('Switzerland', 'Germany');
+    const settler = makeUnit(10, view.me, 'Settler', center);
+    const spear = makeUnit(20, rival.id, 'Spearman', stepE(center, 2));
+    view.units = [settler, spear];
+
+    // Hills on Settler tile (cost 2): 2-move Spearman 2 tiles away cannot reach; 3-move Horseman can.
+    setTile(center, { terrain: 'Hills' });
+    expect(settlerFoundCaptureRisk(snap(), settler)).toBeNull();
+    const horse = makeUnit(21, rival.id, 'Horseman', stepE(center, 2));
+    view.units = [settler, horse];
+    expect(settlerFoundCaptureRisk(snap(), settler)).not.toBeNull();
+
+    // Mountains shelter: German enemy adjacent cannot capture lone Settler; Swiss enemy can.
+    setTile(center, { terrain: 'Mountains' });
+    spear.pos = stepE(center, 1);
+    view.units = [settler, spear];
+    expect(settlerFoundCaptureRisk(snap(), settler)).toBeNull();
+    rival.faction = 'Switzerland';
+    expect(settlerFoundCaptureRisk(snap(), settler)).not.toBeNull();
+    rival.faction = 'Germany';
+
+    // Occupation-locked enemy adjacent on Plains cannot leave its city.
+    setTile(center, { terrain: 'Plains' });
+    spear.occupation_lock = 0;
+    expect(settlerFoundCaptureRisk(snap(), settler)).toBeNull();
+    spear.occupation_lock = null;
+
+    // Peaceful rival: ignored unless same-turn DeclareWar is queued.
+    setWar(false);
+    view.diplomacy.actions = [{ order: { type: 'DeclareWar', against: rival.team }, effective_turn: view.turn, cost: 0, blocked_reason: null }];
+    expect(settlerFoundCaptureRisk(snap(), settler, [])).toBeNull();
+    expect(settlerFoundCaptureRisk(snap(), settler, [{ type: 'DeclareWar', against: rival.team }])).not.toBeNull();
+
+    // Unexplored tiles around enemy block projection without peeking fog.
+    setWar(true);
+    spear.pos = stepE(center, 2);
+    for (const n of neighbors(center)) {
+      if (distance(n, spear.pos) <= 1) setTile(n, { explored: false });
     }
-    expect(settlerFoundCaptureRisk(view, settler)).toBeNull();
+    expect(settlerFoundCaptureRisk(snap(), settler)).toBeNull();
   });
 });
 
-describe('settlerMoveCaptureRisk and settlerOrderCaptureRisks', () => {
-  it('warns on queued FoundCity or MoveUnit into enemy reach, and clears on safe retreat or refused order', () => {
-    const settler = makeUnit(10, 0, 'Settler', { q: 4, r: 3 });
-    const enemy = makeUnit(20, 1, 'Spearman', { q: 6, r: 3 });
-    const view = makeView({ units: [settler, enemy] });
+describe('settlerMoveEndHex road bonus and settlerOrderCaptureRisks', () => {
+  it('does not double-count the road turn-start bonus when computing Settler turn-1 end hex', async () => {
+    const { view, snap, rival, makeUnit, setTile, center, stepE } = await baseView();
+    // Settler (max_moves = 2) starts on a Road (+1 move = 3 moves total -> reaches 3 Plains tiles, NOT 4).
+    setTile(center, { road: 64 });
+    const tile3 = stepE(center, 3);
+    const tile4 = stepE(center, 4);
+    const settler = makeUnit(10, view.me, 'Settler', center);
+    view.units = [settler];
 
-    // FoundCity in place: warned.
+    const order: Extract<Order, { type: 'MoveUnit' }> = { type: 'MoveUnit', unit: settler.id, to: tile4 };
+    expect(settlerMoveEndHex(snap(), settler, order)).toEqual(tile3);
+
+    // Enemy 2 tiles past tile4 (distance 3 from tile3, distance 2 from tile4): cannot reach tile3 -> no warning.
+    const farEnemy = makeUnit(20, rival.id, 'Spearman', stepE(tile4, 2));
+    view.units = [settler, farEnemy];
+    expect(settlerMoveCaptureRisk(snap(), settler, order, [order])).toBeNull();
+
+    // Enemy 2 tiles past tile3 (at tile4 + 1, distance 2 from tile3): CAN reach tile3 -> warns on tile3!
+    farEnemy.pos = stepE(tile3, 2);
+    const risk = settlerMoveCaptureRisk(snap(), settler, order, [order]);
+    expect(risk).not.toBeNull();
+    expect(hexEq(risk!.tile, tile3)).toBe(true);
+  });
+
+  it('tracks queued FoundCity / MoveUnit risks and skips refused orders', async () => {
+    const { view, rival, makeUnit, center, stepE } = await baseView();
+    const settler = makeUnit(10, view.me, 'Settler', center);
+    const enemy = makeUnit(20, rival.id, 'Spearman', stepE(center, 2));
+    view.units = [settler, enemy];
+
     const foundOrders: Order[] = [{ type: 'FoundCity', unit: settler.id }];
     const foundRisks = settlerOrderCaptureRisks(view, foundOrders);
     expect(foundRisks).toHaveLength(1);
     expect(foundRisks[0]?.orderIndex).toBe(0);
     expect(foundRisks[0]?.action).toBe('found');
-
-    // Refused FoundCity order: not double-warned.
     expect(settlerOrderCaptureRisks(view, foundOrders, [{ index: 0, message: 'Too close' }])).toEqual([]);
 
-    // Safe retreat away from enemy (to 2,3 — 4 tiles away from 2-move enemy): no warning.
-    const retreat: Extract<Order, { type: 'MoveUnit' }> = { type: 'MoveUnit', unit: settler.id, to: { q: 2, r: 3 } };
+    const retreat: Extract<Order, { type: 'MoveUnit' }> = { type: 'MoveUnit', unit: settler.id, to: stepE(center, -2) };
     expect(settlerMoveCaptureRisk(view, settler, retreat, [retreat])).toBeNull();
 
-    // Move closer to enemy (to 5,3): warned.
-    const advance: Extract<Order, { type: 'MoveUnit' }> = { type: 'MoveUnit', unit: settler.id, to: { q: 5, r: 3 } };
+    const advance: Extract<Order, { type: 'MoveUnit' }> = { type: 'MoveUnit', unit: settler.id, to: stepE(center, 1) };
     const moveRisks = settlerOrderCaptureRisks(view, [advance]);
     expect(moveRisks).toHaveLength(1);
     expect(moveRisks[0]?.action).toBe('move');

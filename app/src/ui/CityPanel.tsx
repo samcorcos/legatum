@@ -70,7 +70,7 @@ import type { AmountUnit } from './amountParts';
 import { ForeignCityActions } from './ForeignCityActions';
 import { CityBuy } from './CityBuy';
 import { capitalFallLine } from '../buyCity';
-import { infiniteProjectStall, isInfiniteProject, queueAfterMovingProjectToEnd } from '../orderConflicts';
+import { cityInfiniteProjectStall, isInfiniteProject, queueAfterMovingProjectToEnd } from '../orderConflicts';
 import { isHired } from '../hire';
 import { CityHire } from './HirePanel';
 import { RowDetails } from './RowDetails';
@@ -1327,7 +1327,9 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
   const missionNext = city.owner === view.me && !tombStopped ? missionThen(view, city.id, orders ?? [], producing) : null;
   const missionNote = city.owner === view.me && !missionNext ? missionTag(view, city.id, orders ?? [], producing) : null;
   const missionHeldByProject = !!missionNote && projectHolds(view, city.id, orders ?? [], producing) && isInfiniteProject(producing);
-  const projectStall = city.owner === view.me && !tombStopped ? infiniteProjectStall(queue, owner?.faction) : null;
+  const rawProjectStall = city.owner === view.me && !tombStopped ? cityInfiniteProjectStall(view, city, orders ?? [], owner?.faction) : null;
+  // Deduplicate: if the leading project already shows the mission-hold warning with Stop project, don't repeat a head stall banner.
+  const projectStall = rawProjectStall && !(missionHeldByProject && rawProjectStall.projectIndex === 0) ? rawProjectStall : null;
   const missionFirst = missionNext && <div className="cp-mission-next" data-testid="queue-mission"><Icon name={MISSION_ICON} size={12} className="ui-mark" /><b>{placedName(missionNext.next)}</b> for “{missionNext.name}”</div>;
   const saving = city.owner === view.me && !noGold ? savingWarning(view, orders ?? []) : null;
   const buyline = <div className="cp-buyline">
@@ -1390,7 +1392,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
         {province && d.governed && !buildChanged && <div className="cp-now-mission" data-testid="now-governed">{governedNote(faction, d.producing)}</div>}
         {province && !producing && !waitingQueue && <div className="cp-now-mission">The governor picks at turn end.</div>}
         {missionNote && (missionHeldByProject
-          ? <div className="production-warning cp-project-stall" data-testid="now-mission" role="status"><span><Icon name="ui-alert" size={12} className="ui-mark" /> {missionNote}</span>{!view.finished && !observerActive && <button type="button" className="btn" data-testid="mission-pause-project" onClick={() => changeQueue(queue.slice(1))}>Pause project</button>}</div>
+          ? <div className="production-warning cp-project-stall" data-testid="now-mission" role="status"><span><Icon name="ui-alert" size={12} className="ui-mark" /> {missionNote}</span>{!view.finished && !observerActive && <button type="button" className="btn" data-testid="mission-stop-project" onClick={() => changeQueue(queue.slice(1))}>Stop project</button>}</div>
           : <div className="cp-now-mission" data-testid="now-mission"><Icon name={MISSION_ICON} size={12} className="ui-mark" />{missionNote}</div>)}
         {wallsBlocked && !tombStopped && <div className="cp-now-blocked" data-testid="now-walls-under-attack" role="status"><Icon name="ui-alert" size={11} className="ui-mark" />{WALLS_UNDER_ATTACK_NOTE}</div>}
 

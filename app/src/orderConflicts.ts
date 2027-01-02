@@ -3,17 +3,34 @@
 // - Placing an infinite Project ahead of other builds in a city queue (stalls subsequent builds).
 // - Starting or running a mission in a city currently running an infinite Project.
 // - Unescorted Settlers founding or moving into visible enemy capture reach (`settlerRisk.ts`).
-import { isGrow, itemName } from './data';
+import { isGrow, itemName, sameItem } from './data';
 import { isOccupied } from './limitedWars';
 import { missionText } from './missions/catalog';
 import { missionAt, missionWork, missionsLaid, projectHolds, type Slot } from './missions/model';
 import { acceptedOrders, effectiveProduction, isProductionOrder, productionQueue } from './orders';
+import { movesThisTurn } from './provinces';
 import { settlerOrderCaptureRisks } from './settlerRisk';
 import type { CityId, CityView, Faction, Order, OrderError, PlayerView, ProductionItem } from './types';
 
 /** A repeating city project (Gold, Science, Food, etc.) that never completes on its own. Egypt's Grow is finite when followed by another build. */
 export const isInfiniteProject = (item: ProductionItem | null | undefined): item is Extract<ProductionItem, { kind: 'Project' }> =>
   item?.kind === 'Project' && !isGrow(item);
+
+/**
+ * Whether index 0 of `queue` is still the province governor's own project pick.
+ * Core keeps `governor_pick` when the player queues behind it or starts a mission, and `provinces::schedule`
+ * drops the governor's project that same turn — so it never stalls the queue or holds up a mission.
+ */
+export function isGovernorProjectHead(
+  city: Pick<CityView, 'id' | 'detail'>,
+  orders: readonly Order[],
+  queue: readonly ProductionItem[],
+): boolean {
+  const d = city.detail;
+  if (!d?.governed || !isInfiniteProject(d.producing)) return false;
+  if (movesThisTurn(orders, 'RunByHand', city.id)) return false;
+  return !!queue[0] && sameItem(queue[0], d.producing);
+}
 
 export interface BuyCityMissionConflict {
   cityId: CityId;
@@ -62,12 +79,15 @@ export interface InfiniteProjectStall {
 /**
  * Warn when an infinite Project sits ahead of other builds in a city's production queue:
  * infinite Projects never finish, so every build queued behind them will never start.
+ * Pass `skipHead: true` when index 0 ends automatically (a mission's own project or a governor's pick).
  */
 export function infiniteProjectStall(
   queue: readonly ProductionItem[],
   faction?: Faction,
+  opts?: { skipHead?: boolean },
 ): InfiniteProjectStall | null {
-  const idx = queue.findIndex((item, i) => isInfiniteProject(item) && i < queue.length - 1);
+  const start = opts?.skipHead ? 1 : 0;
+  const idx = queue.findIndex((item, i) => i >= start && isInfiniteProject(item) && i < queue.length - 1);
   if (idx < 0) return null;
   const project = queue[idx] as Extract<ProductionItem, { kind: 'Project' }>;
   const blockedCount = queue.length - 1 - idx;
@@ -83,6 +103,26 @@ export function infiniteProjectStall(
   };
 }
 
+/**
+ * City-aware stall check shared by `CityPanel` and `preReadyOrderWarnings`:
+ * skips index 0 when it is the city's mission's own project (core ends it after N turns) or a governor's pick.
+ */
+export function cityInfiniteProjectStall(
+  view: PlayerView,
+  city: CityView,
+  orders: readonly Order[],
+  faction?: Faction,
+): InfiniteProjectStall | null {
+  const d = city.detail;
+  if (!d) return null;
+  const queue = productionQueue(orders, city.id, d.producing, d.production_queue);
+  const work = missionWork(view, city.id, orders);
+  const skipHead =
+    isGovernorProjectHead(city, orders, queue)
+    || (!!work && !!queue[0] && sameItem(queue[0], work.next));
+  return infiniteProjectStall(queue, faction, { skipHead });
+}
+
 export interface MissionProjectNotice {
   projectName: string;
   replaces: boolean;
@@ -91,8 +131,7 @@ export interface MissionProjectNotice {
 
 /**
  * Notice shown in `MissionPicker` when choosing a city currently running an infinite Project.
- * If the mission has an automatic next build, starting it replaces the project; otherwise the
- * infinite Project keeps running until the player pauses it.
+ * Skips projects that already match `nextItem` or are a governor's automatic pick (core drops those).
  */
 export function missionCityProjectNotice(
   view: PlayerView,
@@ -106,6 +145,8 @@ export function missionCityProjectNotice(
   if (!city?.detail) return null;
   const now = effectiveProduction(orders, cityId, city.detail.producing);
   if (!isInfiniteProject(now)) return null;
+  if (isGovernorProjectHead(city, orders, [now])) return null;
+  if (nextItem && sameItem(now, nextItem)) return null;
   const faction = view.players.find((p) => p.id === view.me)?.faction;
   const projectName = itemName(now, faction);
   if (nextItem) {
@@ -118,15 +159,15 @@ export function missionCityProjectNotice(
   return {
     projectName,
     replaces: false,
-    text: `Running ${projectName}: pause it so ${city.name} can build for this mission.`,
+    text: `Running ${projectName}: stop it so ${city.name} can build for this mission.`,
   };
 }
 
 /**
- * Compute the production queue after pausing a leading infinite Project in `city`.
+ * Compute the production queue after stopping a leading infinite Project in `city`.
  * Removes the infinite Project at index 0 so the next queued item or mission build takes over.
  */
-export function queueAfterPausingProject(
+export function queueAfterStoppingProject(
   city: CityView,
   orders: readonly Order[],
 ): { queue: ProductionItem[]; standing: ProductionItem[] } | null {
@@ -149,7 +190,10 @@ export interface PreReadyWarning {
   key: string;
   kind: 'settler' | 'buy_city_mission' | 'infinite_project_queue' | 'mission_infinite_project';
   title: string;
+  /** Full explanation shown on the This Turn alert card. */
   text: string;
+  /** Concise non-duplicating tag shown under the matching order in PendingOrderList. */
+  short: string;
   /** Index of the related order in `orders`, if any (used to annotate the row in PendingOrderList). */
   orderIndex?: number;
   unitId?: number;
@@ -158,7 +202,8 @@ export interface PreReadyWarning {
 
 /**
  * All active pre-Ready order warnings for `This Turn` and `PendingOrderList`.
- * Never warns on refused orders (those already show their own refusal error).
+ * Never warns on refused orders (those already show their own refusal error), and deduplicates
+ * per city when an infinite Project both holds up a mission and stalls queued builds.
  */
 export function preReadyOrderWarnings(
   view: PlayerView,
@@ -178,6 +223,7 @@ export function preReadyOrderWarnings(
       kind: 'settler',
       title: risk.title,
       text: risk.text,
+      short: risk.short,
       orderIndex: risk.orderIndex,
       unitId: risk.unit.id,
     });
@@ -193,58 +239,72 @@ export function preReadyOrderWarnings(
       kind: 'buy_city_mission',
       title: `Buying ${conflict.cityName} conflicts with “${conflict.missionName}”`,
       text: conflict.text,
+      short: `Conflicts with “${conflict.missionName}”`,
       orderIndex: i,
       cityId: o.city,
     });
   });
 
-  // 3. Cities with an infinite Project ahead of queued builds (when touched by a production order or active).
+  // 3 & 4. Infinite Project holding up a mission or stalling queued builds (deduplicated per city:
+  // when a city triggers the mission warning, omit the redundant queue-stall warning).
   for (const city of view.cities) {
     if (city.owner !== view.me || !city.detail || city.detail.colony || city.occupation_lock != null || isOccupied(city)) continue;
     const d = city.detail;
     const queue = productionQueue(accepted, city.id, d.producing, d.production_queue);
     const lastProdIdx = orders.findLastIndex((o, i) => !errIndices.has(i) && isProductionOrder(o, city.id));
-    const stall = infiniteProjectStall(queue, faction);
-    if (stall) {
-      warnings.push({
-        key: `project-stall-${city.id}`,
-        kind: 'infinite_project_queue',
-        title: `${city.name}: project stalls queue`,
-        text: stall.text,
-        orderIndex: lastProdIdx >= 0 ? lastProdIdx : undefined,
-        cityId: city.id,
-      });
-    }
+    const missionOrderIdx = orders.findLastIndex(
+      (o, i) => !errIndices.has(i) && o.type === 'PursueMission' && o.city === city.id,
+    );
 
-    // 4. Infinite Project holding up an active/queued mission in this city (when ordered this turn).
     const now = queue[0] ?? null;
-    if (isInfiniteProject(now) && projectHolds(view, city.id, accepted, now)) {
+    let emittedMissionHold = false;
+    if (
+      isInfiniteProject(now)
+      && !isGovernorProjectHead(city, accepted, queue)
+      && projectHolds(view, city.id, accepted, now)
+    ) {
       const work = missionWork(view, city.id, accepted);
       const activeMission = missionAt(view, city.id, accepted);
-      const missionOrderIdx = orders.findLastIndex(
-        (o, i) => !errIndices.has(i) && o.type === 'PursueMission' && o.city === city.id,
-      );
-      if (work && (lastProdIdx >= 0 || missionOrderIdx >= 0)) {
+      if (work && !sameItem(now, work.next) && (lastProdIdx >= 0 || missionOrderIdx >= 0)) {
+        emittedMissionHold = true;
         warnings.push({
           key: `mission-project-${city.id}`,
           kind: 'mission_infinite_project',
           title: `${city.name}: project holds up “${work.name}”`,
-          text: `${itemName(now, faction)} never finishes, so “${work.name}” waits until you pause or change it.`,
+          text: `${itemName(now, faction)} never finishes, so “${work.name}” waits until you stop or change it.`,
+          short: `Holds up “${work.name}”`,
           orderIndex: lastProdIdx >= 0 ? lastProdIdx : missionOrderIdx,
           cityId: city.id,
         });
       } else if (!work && activeMission?.view?.player === view.me && missionOrderIdx >= 0) {
         const wonderWaitsHere = activeMission.text.wonder !== undefined && !activeMission.view.deeds?.[activeMission.text.wonder]?.done;
         if (wonderWaitsHere) {
+          emittedMissionHold = true;
           warnings.push({
             key: `mission-project-${city.id}`,
             kind: 'mission_infinite_project',
             title: `${city.name}: running ${itemName(now, faction)}`,
-            text: `${city.name} is running ${itemName(now, faction)} while starting “${activeMission.text.name}”. Pause the project to build its wonder.`,
+            text: `${city.name} is running ${itemName(now, faction)} while starting “${activeMission.text.name}”. Stop the project to build its wonder.`,
+            short: `Running ${itemName(now, faction)}`,
             orderIndex: missionOrderIdx,
             cityId: city.id,
           });
         }
+      }
+    }
+
+    if (!emittedMissionHold) {
+      const stall = cityInfiniteProjectStall(view, city, accepted, faction);
+      if (stall) {
+        warnings.push({
+          key: `project-stall-${city.id}`,
+          kind: 'infinite_project_queue',
+          title: `${city.name}: project stalls queue`,
+          text: stall.text,
+          short: 'Project stalls queued builds',
+          orderIndex: lastProdIdx >= 0 ? lastProdIdx : undefined,
+          cityId: city.id,
+        });
       }
     }
   }
