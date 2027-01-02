@@ -152,7 +152,8 @@ pub fn fight_class(kind: UnitKind, shooting: bool) -> Option<UnitClass> {
 /// The class bonus `own` gets against `other` in a fight where the attacker `shot` (a ranged
 /// attack) or not: `attacker_side` says which of the two is the attacker. From `own`'s base
 /// strength without faction edges (the AI's estimates); a fight uses `fight_class_bonus_for`.
-/// None from the Modern era on (`triangle_applies`).
+/// Melee against mounted ends at `TRIANGLE_END_ERA_TIER`; mounted against ranged applies in every
+/// era while charging (0 under ranged fire).
 pub fn fight_class_bonus(
     own: UnitKind,
     other: UnitKind,

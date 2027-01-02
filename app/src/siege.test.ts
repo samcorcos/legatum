@@ -180,13 +180,25 @@ describe('cities under attack', () => {
       const tmpl = base.units.find((u) => u.owner === base.me)!;
       return { ...base, units: [...base.units, { ...tmpl, id: 801, kind: 'Howitzer' as const, military: true, strength: howitzerStats.strength, ranged: howitzerStats.ranged, range: howitzerStats.range, hp: 100, fortify: 0, pos: ownCity.pos }] };
     };
-    // Two Infantry beside an unwalled city at 4 HP with a Howitzer garrison can drop it and take it on turn 1.
-    const at4 = make(4, true, 'Infantry');
-    const at0 = make(0, true, 'Infantry');
-    const open4 = make(4, false, 'Infantry');
+    // Two Early Tanks beside an unwalled city at 4 HP with a Howitzer garrison can drop it and take it on turn 1
+    // (+40% mounted vs ranged overcomes the −25% armour close-terrain penalty).
+    const at4 = make(4, true, 'EarlyTank');
+    const at0 = make(0, true, 'EarlyTank');
+    const open4 = make(4, false, 'EarlyTank');
     expect(captureForecast(at4, own, citiesUnderAttack(at4, null)[0].attackers).forecast).toMatchObject({ turns: 1, level: 'now', text: 'Falls next turn unless reinforced' });
     expect(captureForecast(at0, own, citiesUnderAttack(at0, null)[0].attackers).forecast).toMatchObject({ turns: 1, level: 'now' });
     expect(captureForecast(open4, own, citiesUnderAttack(open4, null)[0].attackers).forecast).toMatchObject({ turns: 1, level: 'now' });
+    // Two Tanks against an Artillery garrison in a 0-HP Plains city take it on turn 1 (69 damage each:
+    // +40% mounted vs ranged plus −25% armour close-terrain), while one Tank needs 2 turns.
+    const artStats = unitStatsFor('India', 'Artillery');
+    const tanksAt0Base = make(0, true, 'Tank');
+    const tanksAt0: PlayerView = {
+      ...tanksAt0Base,
+      units: tanksAt0Base.units.map((u) => u.id !== 801 ? u : { ...u, kind: 'Artillery' as const, strength: artStats.strength, ranged: artStats.ranged, range: artStats.range, hp: 100 }),
+    };
+    const twoTanks = citiesUnderAttack(tanksAt0, null)[0].attackers;
+    expect(captureForecast(tanksAt0, own, twoTanks).forecast.turns).toBe(1);
+    expect(captureForecast(tanksAt0, own, twoTanks.slice(0, 1)).forecast.turns).toBe(2);
     // Ranged-only attackers still cannot capture a city even when they empty both city HP and garrison.
     const ranged4 = make(4, true, 'Artillery');
     expect(captureForecast(ranged4, own, citiesUnderAttack(ranged4, null)[0].attackers).forecast.turns).toBeNull();
@@ -221,10 +233,11 @@ describe('cities under attack', () => {
     expect(captureForecast(zeroHpWalls, own, citiesUnderAttack(zeroHpWalls, null)[0].attackers).forecast.turns).toBe(2);
     // Simultaneous melee hits share the stage-start garrison defense snapshot (battle.rs): two Infantry
     // against an 81-HP Infantry at 0 city HP cannot benefit from mid-stage wounds to finish on turn 1.
+    const infAt0 = make(0, true, 'Infantry');
     const infantryStats = unitStatsFor('India', 'Infantry');
     const simTwo: PlayerView = {
-      ...at0,
-      units: at0.units.map((u) => u.id !== 801 ? u : { ...u, kind: 'Infantry' as const, strength: infantryStats.strength, ranged: 0, range: 0, hp: 81 }),
+      ...infAt0,
+      units: infAt0.units.map((u) => u.id !== 801 ? u : { ...u, kind: 'Infantry' as const, strength: infantryStats.strength, ranged: 0, range: 0, hp: 81 }),
     };
     expect(captureForecast(simTwo, own, citiesUnderAttack(simTwo, null)[0].attackers).forecast.turns).toBe(2);
   });

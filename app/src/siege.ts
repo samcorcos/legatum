@@ -4,7 +4,7 @@
 // Public numbers only: the player's fogged view (city HP and defense, visible units, war status)
 // plus last turn's visible events and `CityDetail.attacked_last_turn` (which survives a save).
 import { isThreat } from './diplomacy';
-import { armourCloseTerrainPenalty, CITY_HEAL, CITY_HP, cityDefenseCovered, damage, idiv, mountedCityPenalty, unitAttackStrength, unitDefenseStrength, unitRangedStrength, wallDamagePercent } from './combat';
+import { armourCloseTerrainPenalty, CITY_HEAL, CITY_HP, cityDefenseCovered, damage, fightClassBonus, idiv, mountedCityPenalty, unitAttackStrength, unitDefenseStrength, unitRangedStrength, wallDamagePercent } from './combat';
 import { attacksInMelee, builtInSiege, itemName, pluralUnit, wallTierOf } from './data';
 import { distance, hexEq, tileIndex } from './hex';
 import { handicapLoss } from './map/unitEra';
@@ -371,8 +371,12 @@ export function captureForecast(view: PlayerView, cityId: number, attackers: rea
   let walls = city.walls_hp ?? 0;
   const firstWallLoss = modes.reduce((sum, m) => sum + Math.floor((hitOf(m, city.hp) * pctOf(m.u)) / 100), 0);
   const hitGarrison = (m: { u: UnitView; mode: 'ranged' | 'melee' }, defHp: number) => {
-    const def = garrison ? unitDefenseStrength(garrison.kind, Math.max(1, defHp), garrisonTerrain, garrison.fortify, garrisonFaction, garrison.level ?? 0, view.rule_experiments).total - handicapLoss(garrison, garrison.strength) : 1;
-    return damage(strikeStrength(view, m.u, m.mode, false), def, 100);
+    if (!garrison) return damage(strikeStrength(view, m.u, m.mode, false), 1, 100);
+    const shot = m.mode === 'ranged';
+    const atkBonus = fightClassBonus(m.u.kind, garrison.kind, true, shot, factionOf(view, m.u.owner)).bonus;
+    const defBonus = fightClassBonus(garrison.kind, m.u.kind, false, shot, garrisonFaction).bonus;
+    const def = unitDefenseStrength(garrison.kind, Math.max(1, defHp), garrisonTerrain, garrison.fortify, garrisonFaction, garrison.level ?? 0, view.rule_experiments).total - handicapLoss(garrison, garrison.strength) + defBonus;
+    return damage(strikeStrength(view, m.u, m.mode, false) + atkBonus, def, 100);
   };
   for (let t = 1; t <= HORIZON && fell === null; t++) {
     const turn = at(t);

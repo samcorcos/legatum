@@ -994,7 +994,7 @@
     },
     {
      "k": "p",
-     "t": "Archers and every other ranged unit fire from up to two tiles away, and the target can't hit back. Right-click an enemy in range to shoot it, or choose Ranged attack (R), then click the target. They cannot shoot and move in the same turn. A ranged unit in one of your cities can turn on Auto-fire from its unit card. It stays there and shoots the best visible enemy in range each turn, or holds when no shot is legal. It never declares War or spends Gold. Moving it or turning Auto-fire off returns it to manual control. A manual shot chooses its target for that turn. While auto-firing, it does not appear in the Return queue."
+     "t": "Archers and most ranged units fire from up to two tiles away, while Artillery and Rocket Artillery fire from up to three; the target can't hit back. Right-click an enemy in range to shoot it, or choose Ranged attack (R), then click the target. They cannot shoot and move in the same turn. A ranged unit in one of your cities can turn on Auto-fire from its unit card. It stays there and shoots the best visible enemy in range each turn, or holds when no shot is legal. It never declares War or spends Gold. Moving it or turning Auto-fire off returns it to manual control. A manual shot chooses its target for that turn. While auto-firing, it does not appear in the Return queue."
     },
     {
      "k": "p",

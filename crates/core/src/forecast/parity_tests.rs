@@ -1522,38 +1522,188 @@ fn flower_wars_counts_a_simultaneous_hit_even_when_no_health_is_left() {
 
 #[test]
 fn armour_close_terrain_penalty_matches_across_fight_forecast_and_assault() {
-    // Tank attacking Hills, Forest, a city with HP, and a 0-HP city garrison all match across
-    // resolution (`plan_fight`), single forecast (`forecast_attack_mode`), and city assault.
-    for terrain in [Terrain::Hills, Terrain::Forest] {
-        let (mut duel, _) =
-            Duel::new(Faction::India, Tank, AttackMode::Melee).against(Faction::India, Infantry);
-        duel.terrain(TO, terrain);
-        let fight = duel.fight();
-        let view = duel.view();
-        let fc = forecast_attack_mode(&view, duel.a, TO, AttackMode::Melee).unwrap();
-        assert_eq!(fc.attacker_strength, fight.attacker_strength);
-        assert_eq!(fc.defender_strength, fight.defender_strength);
-        assert_eq!(fc.expected_damage_to_defender, fight.damage_to_defender);
-    }
-    for (hp, with_guard) in [(data::CITY_HP, false), (0, true)] {
-        let (mut duel, _) = Duel::new(Faction::India, Tank, AttackMode::Melee).at_city(hp, 0);
-        duel.terrain(TO, Terrain::Plains);
-        if with_guard {
-            spawn_unit(&mut duel.s, P2, Infantry, TO);
+    // 1. Both EarlyTank and Tank across Plains, Hills, Forest, and combined river + terrain.
+    for kind in [EarlyTank, Tank] {
+        for (terrain, across_river) in [
+            (Terrain::Plains, false),
+            (Terrain::Hills, false),
+            (Terrain::Forest, false),
+            (Terrain::Hills, true),
+            (Terrain::Forest, true),
+        ] {
+            let (mut duel, _) = Duel::new(Faction::India, kind, AttackMode::Melee)
+                .against(Faction::India, Infantry);
+            duel.terrain(TO, terrain);
+            if across_river {
+                duel.river();
+            }
+            let fight = duel.fight();
+            let view = duel.view();
+            let fc = forecast_attack_mode(&view, duel.a, TO, AttackMode::Melee).unwrap();
+            assert_eq!(
+                fc.attacker_strength, fight.attacker_strength,
+                "{kind:?} on {terrain:?} river={across_river}"
+            );
+            assert_eq!(
+                fc.defender_strength, fight.defender_strength,
+                "{kind:?} on {terrain:?} river={across_river}"
+            );
+            assert_eq!(
+                fc.expected_damage_to_defender,
+                fight.damage_to_defender.min(data::UNIT_HP),
+                "{kind:?} on {terrain:?} river={across_river}"
+            );
+            assert_eq!(
+                fc.expected_damage_to_attacker,
+                fight.damage_to_attacker.min(data::UNIT_HP),
+                "{kind:?} on {terrain:?} river={across_river}"
+            );
+            // Tank attacking Infantry on Hills across a river stacks both penalties as separate lines.
+            if kind == Tank && terrain == Terrain::Hills && across_river {
+                assert_eq!(fight.damage_to_defender, 9);
+                assert_eq!(fight.damage_to_attacker, 96);
+                assert!(
+                    fc.attacker_strength
+                        .parts
+                        .iter()
+                        .any(|(l, v)| l == combat::ARMOUR_CLOSE_TERRAIN_LABEL && *v == -16)
+                );
+                assert!(
+                    fc.attacker_strength
+                        .parts
+                        .iter()
+                        .any(|(l, v)| l.contains("river") && *v < 0)
+                );
+            }
         }
+    }
+
+    // 2. City with HP and 0-HP city garrison on both Plains and Hills (charged once, never doubled).
+    for kind in [EarlyTank, Tank] {
+        for terrain in [Terrain::Plains, Terrain::Hills] {
+            for (hp, with_guard) in [(data::CITY_HP, false), (0, true)] {
+                let (mut duel, _) =
+                    Duel::new(Faction::India, kind, AttackMode::Melee).at_city(hp, 0);
+                duel.terrain(TO, terrain);
+                if with_guard {
+                    spawn_unit(&mut duel.s, P2, Infantry, TO);
+                }
+                let fight = duel.fight();
+                let view = duel.view();
+                let fc = forecast_attack_mode(&view, duel.a, TO, AttackMode::Melee).unwrap();
+                let assault =
+                    forecast_city_assault(&view, duel.a, TO, AttackMode::Melee, &[]).unwrap();
+                assert_eq!(
+                    fc.attacker_strength, fight.attacker_strength,
+                    "{kind:?} city hp={hp} on {terrain:?}"
+                );
+                assert_eq!(
+                    fc.expected_damage_to_defender, fight.damage_to_defender,
+                    "{kind:?} city hp={hp} on {terrain:?}"
+                );
+                let penalty_lines = fc
+                    .attacker_strength
+                    .parts
+                    .iter()
+                    .filter(|(l, _)| l == combat::ARMOUR_CLOSE_TERRAIN_LABEL)
+                    .count();
+                assert_eq!(penalty_lines, 1, "penalty must apply once, never doubled");
+                if hp > 0 {
+                    assert_eq!(
+                        assault.city_hp - assault.city_hp_after,
+                        fight.damage_to_defender
+                    );
+                } else {
+                    assert_eq!(assault.shares[0].defenders, fight.damage_to_defender);
+                }
+            }
+        }
+    }
+
+    // 3. Ranged defenders: one-shot in open Plains, survive on Forest / Hills / 0-HP Plains city.
+    for (armour, gun, open_dmg, forest_dmg, hills_dmg, city_dmg) in [
+        (Tank, Artillery, 132, 62, 57, 69),
+        (MainBattleTank, RocketArtillery, 174, 72, 67, 82),
+    ] {
+        for (terrain, expected) in [
+            (Terrain::Plains, open_dmg),
+            (Terrain::Forest, forest_dmg),
+            (Terrain::Hills, hills_dmg),
+        ] {
+            let (mut duel, _) =
+                Duel::new(Faction::India, armour, AttackMode::Melee).against(Faction::India, gun);
+            duel.terrain(TO, terrain);
+            let fight = duel.fight();
+            let view = duel.view();
+            let fc = forecast_attack_mode(&view, duel.a, TO, AttackMode::Melee).unwrap();
+            assert_eq!(
+                fight.damage_to_defender, expected,
+                "{armour:?} vs {gun:?} on {terrain:?}"
+            );
+            assert_eq!(fc.expected_damage_to_defender, expected.min(data::UNIT_HP));
+        }
+        let (mut duel, _) = Duel::new(Faction::India, armour, AttackMode::Melee).at_city(0, 0);
+        duel.terrain(TO, Terrain::Plains);
+        spawn_unit(&mut duel.s, P2, gun, TO);
         let fight = duel.fight();
         let view = duel.view();
         let fc = forecast_attack_mode(&view, duel.a, TO, AttackMode::Melee).unwrap();
         let assault = forecast_city_assault(&view, duel.a, TO, AttackMode::Melee, &[]).unwrap();
-        assert_eq!(fc.attacker_strength, fight.attacker_strength);
+        assert_eq!(
+            fight.damage_to_defender, city_dmg,
+            "{armour:?} vs {gun:?} in 0-HP city"
+        );
+        assert_eq!(fc.expected_damage_to_defender, city_dmg);
+        assert_eq!(assault.shares[0].defenders, city_dmg);
+    }
+
+    // 4. City supporters (defend_on): Tank assaulting a 0-HP city backed by an adjacent supporter
+    // pays the close-terrain penalty against both garrison and supporter, matching resolution.
+    {
+        let (mut duel, _) = Duel::new(Faction::India, Tank, AttackMode::Melee).at_city(0, 0);
+        duel.terrain(TO, Terrain::Plains);
+        let guard = spawn_unit(&mut duel.s, P2, Infantry, TO);
+        let sup_pos = TO
+            .neighbors()
+            .into_iter()
+            .find(|&h| h != FROM && h.distance(FROM) > 1)
+            .unwrap();
+        duel.terrain(sup_pos, Terrain::Plains);
+        let supporter = spawn_unit(&mut duel.s, P2, Infantry, sup_pos);
+        let view = duel.view();
+        let assault = forecast_city_assault_supported(
+            &view,
+            duel.a,
+            TO,
+            AttackMode::Melee,
+            &[],
+            &[supporter],
+        )
+        .unwrap();
+        duel.unit(duel.a).goto = Some(TO);
+        duel.unit(supporter).goto = Some(TO);
+        crate::rules::movement::resolve_movement(&mut duel.s, &mut Vec::new());
+        let hp = |u: UnitId| duel.s.units.get(&u).map_or(0, |u| u.hp);
+        assert_eq!(assault.garrison.unwrap().hp_after, hp(guard));
+        assert_eq!(assault.supporters[0].hp_after, hp(supporter));
+        assert_eq!(assault.reply.min(100), 100 - hp(duel.a));
+    }
+
+    // 5. Defending armour on Hills/Forest pays no close-terrain penalty (parity with forecast).
+    {
+        let (mut duel, _) =
+            Duel::new(Faction::India, Infantry, AttackMode::Melee).against(Faction::India, Tank);
+        duel.terrain(TO, Terrain::Hills);
+        let fight = duel.fight();
+        let view = duel.view();
+        let fc = forecast_attack_mode(&view, duel.a, TO, AttackMode::Melee).unwrap();
+        assert_eq!(fc.defender_strength, fight.defender_strength);
         assert_eq!(fc.expected_damage_to_defender, fight.damage_to_defender);
-        if hp > 0 {
-            assert_eq!(
-                assault.city_hp - assault.city_hp_after,
-                fight.damage_to_defender
-            );
-        } else {
-            assert_eq!(assault.shares[0].defenders, fight.damage_to_defender);
-        }
+        assert!(
+            !fc.defender_strength
+                .parts
+                .iter()
+                .any(|(l, _)| l == combat::ARMOUR_CLOSE_TERRAIN_LABEL)
+        );
     }
 }
