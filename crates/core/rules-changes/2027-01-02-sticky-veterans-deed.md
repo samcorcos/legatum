@@ -1,0 +1,1 @@
+Mission Veterans deeds stay completed once the required number of military units of the requested promotion level or higher have stood in or adjacent to the mission city at the end of a turn while the mission is active.
