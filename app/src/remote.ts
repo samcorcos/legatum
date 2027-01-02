@@ -1,7 +1,7 @@
 // Online play (plans/game-protocol.md): the game runs in the host's browser tab (net/browserHost.ts);
 // each player is bound to one human seat and talks to it over a socket: guests through the relay,
 // the host through an in-tab connection.
-import type { GameClient, QueryResult } from './client';
+import type { DealQuoteCapabilities, GameClient, QueryResult } from './client';
 import { decodeOrders } from './orderDecoding';
 import { wrapRelaySocket } from './relaySocket';
 import type { StagingState } from './staging';
@@ -397,7 +397,10 @@ export type RemotePhase =
   | { kind: 'rate-limited'; attempts: number; timer: ReturnType<typeof setTimeout> }
   | { kind: 'taken' };
 
-/** Shared per-turn cache, timeout and retry helper for read-only host queries (`settlement_answer`, `settlement_fill`). */
+/** Upper bound on cached per-turn host deal quote entries retained on `RemoteClient`. */
+const MAX_DEAL_QUOTE_CACHE_ENTRIES = 1024;
+
+/** Shared per-turn cache, timeout and retry helper for read-only host queries (`deal_quote`, `settlement_answer`, `settlement_fill`). */
 class RemoteQueryCache<T> {
   private entries = new Map<string, { status: 'done'; value: T } | { status: 'asking'; reqId: number; timer: ReturnType<typeof setTimeout> } | { status: 'no_reply' }>();
   private inFlight = new Map<number, string>();
@@ -406,7 +409,17 @@ class RemoteQueryCache<T> {
     private readonly timers: { set: (f: () => void, ms: number) => ReturnType<typeof setTimeout>; clear: (t: ReturnType<typeof setTimeout>) => void },
     private readonly timeoutMs: number,
     private readonly onUpdate: () => void,
+    private readonly maxEntries?: number,
   ) {}
+
+  private evictIfNeeded(keepKey: string) {
+    if (!this.maxEntries || this.entries.size <= this.maxEntries) return;
+    for (const [oldKey, oldEntry] of this.entries) {
+      if (oldKey === keepKey || oldEntry.status === 'asking') continue;
+      this.entries.delete(oldKey);
+      if (this.entries.size <= this.maxEntries) break;
+    }
+  }
 
   query(key: string, nextId: () => number, send: (reqId: number) => boolean, retry = false): QueryResult<T> {
     const existing = this.entries.get(key);
@@ -425,10 +438,12 @@ class RemoteQueryCache<T> {
       if (this.inFlight.get(reqId) !== key) return;
       this.inFlight.delete(reqId);
       this.entries.set(key, { status: 'no_reply' });
+      this.evictIfNeeded(key);
       this.onUpdate();
     }, this.timeoutMs);
     this.inFlight.set(reqId, key);
     this.entries.set(key, { status: 'asking', reqId, timer });
+    this.evictIfNeeded(key);
     return { status: 'asking' };
   }
 
@@ -439,6 +454,7 @@ class RemoteQueryCache<T> {
     const prev = this.entries.get(key);
     if (prev?.status === 'asking') this.timers.clear(prev.timer);
     this.entries.set(key, { status: 'done', value });
+    this.evictIfNeeded(key);
     this.onUpdate();
     return true;
   }
@@ -526,7 +542,7 @@ export class RemoteClient implements GameClient {
   private hostSettlementQuotes = false;
   /** The host unlocked full-map observer mode for this seat on the latest `view`. */
   private observerUnlocked = false;
-  private dealQuotes = new Map<number, { resolve: (q: DealSuggestion) => void; reject: (e: Error) => void; timer: ReturnType<typeof setTimeout> }>();
+  private readonly dealQuoteCache: RemoteQueryCache<DealSuggestion>;
   private readonly settlementAnswers: RemoteQueryCache<boolean | null>;
   private readonly settlementFills: RemoteQueryCache<SettlementFill | null>;
 
@@ -546,6 +562,7 @@ export class RemoteClient implements GameClient {
     this.seat = seat;
     this.name = name;
     this.room = socketRoom(this.url, this.factory);
+    this.dealQuoteCache = new RemoteQueryCache(this.timers, DEAL_QUOTE_TIMEOUT_MS, () => this.listeners.forecast?.(), MAX_DEAL_QUOTE_CACHE_ENTRIES);
     this.settlementAnswers = new RemoteQueryCache(this.timers, DEAL_QUOTE_TIMEOUT_MS, () => this.listeners.forecast?.());
     this.settlementFills = new RemoteQueryCache(this.timers, DEAL_QUOTE_TIMEOUT_MS, () => this.listeners.forecast?.());
     const saved = rememberedSeatFor(this.room);
@@ -670,7 +687,7 @@ export class RemoteClient implements GameClient {
   private setState(s: ConnState) {
     this.state = s;
     if (s !== 'open') {
-      this.dropDealQuotes();
+      this.dealQuoteCache.clear(true);
       this.settlementAnswers.clear(true);
       this.settlementFills.clear(true);
     }
@@ -851,6 +868,7 @@ export class RemoteClient implements GameClient {
         this.combinedReq.clear();
         this.razeLosses.clear();
         this.razeReq.clear();
+        this.dealQuoteCache.clear();
         this.settlementAnswers.clear();
         this.settlementFills.clear();
         if (resetOrders) this.combinedQueueRev = 0;
@@ -965,14 +983,9 @@ export class RemoteClient implements GameClient {
         this.listeners.forecast?.();
         break;
       }
-      case 'deal_quote': {
-        const pending = this.dealQuotes.get(msg.req_id);
-        if (!pending) break;
-        this.dealQuotes.delete(msg.req_id);
-        this.timers.clear(pending.timer);
-        pending.resolve(msg.quote);
+      case 'deal_quote':
+        this.dealQuoteCache.resolve(msg.req_id, msg.quote);
         break;
-      }
       case 'settlement_answer':
         this.settlementAnswers.resolve(msg.req_id, msg.answer);
         break;
@@ -1090,60 +1103,6 @@ export class RemoteClient implements GameClient {
     return this.canPing() && this.send({ type: 'map_ping', hex });
   }
 
-  /** Whether this host answers "What would it take?" quotes. */
-  canQuoteDeals(): boolean {
-    return this.hostDealQuotes && this.state === 'open';
-  }
-
-  /** Whether the host's quote counts an offer's Gold a turn. */
-  canQuoteDealTrade(): boolean {
-    return this.canQuoteDeals() && this.hostDealQuoteTrade;
-  }
-
-  canQuoteDealGpt(): boolean {
-    return this.canQuoteDeals() && this.hostDealQuoteGpt;
-  }
-
-  /** Whether the host's `deal_quote` accepts any living AI seat on a met AI-only team. */
-  canQuoteDealTeammates(): boolean {
-    return this.canQuoteDeals() && this.hostDealQuoteTeammates;
-  }
-
-  /**
-   * Ask the host what Gold AI player `to` would accept for this seat's `kind` offer, given its Gold
-   * a turn. A host that cannot count Gold a turn is never asked about an offer that carries it.
-   */
-  requestDealGold(_from: number, to: number, kind: TreatyKind, goldPerTurn = 0, resources: readonly import('./types').ResourceTerm[] = [], foodPerTurn = 0): Promise<DealSuggestion> {
-    if ((foodPerTurn || resources.length || kind === 'Trade') && !this.canQuoteDealTrade()) return Promise.reject(new Error('The host cannot price this trade'));
-    if (!this.canQuoteDeals() || (goldPerTurn !== 0 && !this.hostDealQuoteGpt)) return Promise.reject(new Error('The host cannot answer that'));
-    const req_id = this.nextReq++;
-    return new Promise((resolve, reject) => {
-      const timer = this.timers.set(() => {
-        this.dealQuotes.delete(req_id);
-        reject(new Error('No answer from the host'));
-      }, DEAL_QUOTE_TIMEOUT_MS);
-      this.dealQuotes.set(req_id, { resolve, reject, timer });
-      if (!this.send({
-        type: 'deal_quote', req_id, to, kind,
-        ...(goldPerTurn ? { gold_per_turn: goldPerTurn } : {}),
-        ...(foodPerTurn ? { food_per_turn: foodPerTurn } : {}),
-        ...(resources.length ? { resources } : {}),
-      })) {
-        this.dealQuotes.delete(req_id);
-        this.timers.clear(timer);
-        reject(new Error('Not connected'));
-      }
-    });
-  }
-
-  private dropDealQuotes() {
-    for (const { reject, timer } of this.dealQuotes.values()) {
-      this.timers.clear(timer);
-      reject(new Error('Not connected'));
-    }
-    this.dealQuotes.clear();
-  }
-
   pendingOrders(): Order[] {
     return [...this.orders];
   }
@@ -1229,6 +1188,48 @@ export class RemoteClient implements GameClient {
       if (this.send({ type: 'raze_aircraft', req_id, city, orders })) this.razeReq.set(req_id, key);
     }
     return null;
+  }
+
+  dealQuoteCapabilities(): DealQuoteCapabilities {
+    const deals = this.hostDealQuotes && this.state === 'open';
+    return {
+      deals,
+      gpt: deals && this.hostDealQuoteGpt,
+      trade: deals && this.hostDealQuoteTrade,
+      teammates: deals && this.hostDealQuoteTeammates,
+    };
+  }
+
+  dealQuote(
+    _from: number,
+    to: number,
+    kind: TreatyKind,
+    goldPerTurn = 0,
+    resources: readonly import('./types').ResourceTerm[] = [],
+    foodPerTurn = 0,
+    retry = false,
+  ): QueryResult<DealSuggestion> {
+    const needsTrade = foodPerTurn !== 0 || resources.length > 0 || kind === 'Trade';
+    if (!this.hostDealQuotes) return { status: 'unsupported' };
+    if (needsTrade && !this.hostDealQuoteTrade) return { status: 'unsupported' };
+    if (goldPerTurn !== 0 && !this.hostDealQuoteGpt) return { status: 'unsupported' };
+    if (this.state !== 'open') return { status: 'no_reply' };
+    const resKey = resources.map((r) => `${r.resource}:${r.amount}`).join(',');
+    const key = `${to}:${kind}:${goldPerTurn}:${foodPerTurn}:${resKey}`;
+    return this.dealQuoteCache.query(
+      key,
+      () => this.nextReq++,
+      (req_id) => this.send({
+        type: 'deal_quote',
+        req_id,
+        to,
+        kind,
+        ...(goldPerTurn ? { gold_per_turn: goldPerTurn } : {}),
+        ...(foodPerTurn ? { food_per_turn: foodPerTurn } : {}),
+        ...(resources.length ? { resources } : {}),
+      }),
+      retry,
+    );
   }
 
   settlementAnswer(_from: number, to: number, cities: readonly number[], concession: Concession | null = null, retry = false): QueryResult<boolean | null> {

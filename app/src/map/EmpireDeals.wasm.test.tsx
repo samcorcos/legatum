@@ -413,7 +413,7 @@ it('never says "you" to somebody who only watches', () => {
 const TRADE_ACTIONS = (v: PlayerView, team: number) => v.diplomacy.actions.find((a) => a.order.type === 'ProposeTreaty' && a.order.to === team && a.order.kind === 'Trade');
 /** Every AI empire names this price, for each team. */
 const priced = (gold: Record<number, number>) => act(() => useGame.setState({ client: Object.assign(Object.create(client) as FixtureClient, {
-  suggestTradeGold: (_me: number, to: number) => ({ gold: gold[view().players[to]!.team]!, acceptable: true, affordable: true }),
+  dealQuote: (_me: number, to: number) => ({ status: 'done' as const, value: { gold: gold[view().players[to]!.team]!, acceptable: true, affordable: true } }),
 }) as never }));
 const prices = () => [...host.querySelectorAll('[data-testid="empire-price"]')].map((r) => [Number((r as HTMLElement).dataset.team), (r as HTMLElement).dataset.status]);
 
@@ -445,7 +445,7 @@ it('says War, Peace or Alliance beside each empire, and what Gold a turn comes t
   // Each Gold a turn is worth 16 at once, so Rome wants 5 a turn.
   change((v) => { v.economy.gold_per_turn.total = 40; v.diplomacy.offer_gpt_cap = 40; });
   act(() => useGame.setState({ client: Object.assign(Object.create(client) as FixtureClient, {
-    suggestTradeGold: (_me: number, to: number, _kind: string, gpt = 0) => ({ gold: (to === 1 ? 80 : 160) - 16 * gpt, acceptable: true, affordable: true }),
+    dealQuote: (_me: number, to: number, _kind: string, gpt = 0) => ({ status: 'done' as const, value: { gold: (to === 1 ? 80 : 160) - 16 * gpt, acceptable: true, affordable: true } }),
   }) as never }));
   click(button(/^Gold a turn/));
   const rows = [...host.querySelectorAll<HTMLElement>('[data-testid="empire-price"]')];
@@ -946,9 +946,9 @@ it('lets a refused order neither take Gold or stock nor pause a standing sale', 
   }
   // What a refused offer promises is still free to offer.
   const offer: Order = { type: 'ProposeTreaty', to: 1, kind: 'Trade', gold: view().economy.gold, resources: [{ resource: 'Iron', amount: 10 }] }, why: OrderError[] = [{ index: 0, message: 'Not now.' }];
-  const row = (errors: OrderError[]) => buildResourceTradeRows(view(), [offer], client, 'buy', 'Machines', 'lump', undefined, 10, errors).find((r) => r.team === 2)!;
+  const row = (errors: OrderError[]) => buildResourceTradeRows(view(), [offer], client, 'buy', 'Machines', 'lump', 10, errors).find((r) => r.team === 2)!;
   expect(row([]).canQuickOffer).toBe(false);
-  expect(row(why).canQuickOffer).toBe(buildResourceTradeRows(view(), [], client, 'buy', 'Machines', 'lump', undefined, 10).find((r) => r.team === 2)!.canQuickOffer);
+  expect(row(why).canQuickOffer).toBe(buildResourceTradeRows(view(), [], client, 'buy', 'Machines', 'lump', 10).find((r) => r.team === 2)!.canQuickOffer);
   expect(row(why).canQuickOffer).toBe(true);
   act(() => useGame.setState({ orders: [[offer]], errors: [why] }));
   const { result, unmount } = renderHook(() => useDealDraft(view(), 2, { kind: 'Trade', gold: 50 }));
@@ -1089,7 +1089,7 @@ it('takes the best price among the answers that are in', () => {
   open(EmpireTrade, { change: (s) => { s.players[2]!.stock = { Machines: 300 }; } });
   const gold: Record<number, number> = { 1: 120, 2: 90 };
   act(() => useGame.setState({ client: Object.assign(Object.create(client) as FixtureClient, {
-    suggestTradeGold: (_me: number, to: number) => (gold[to] === undefined ? undefined : { gold: gold[to], acceptable: true, affordable: true }),
+    dealQuote: (_me: number, to: number) => (gold[to] === undefined ? { status: 'asking' as const } : { status: 'done' as const, value: { gold: gold[to], acceptable: true, affordable: true } }),
   }) as never }));
   // A third rival, whose price has not come yet.
   change((v) => {
