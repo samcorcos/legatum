@@ -1,7 +1,7 @@
 // The Diplomacy section of the Empire view's side panel (issue 4798): what needs an answer, every empire you have met with what
 // runs between you, and the next step. An empire opens its own page, with its terms and actions; deals,
 // Peace and War open the negotiating table.
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type KeyboardEvent } from 'react';
 import { shownAiLevel } from '../aiLevel';
 import { relationWith } from '../diplomacy';
 import { empireMembers, empireTitle, isTeamAlive } from '../empires';
@@ -24,7 +24,6 @@ import { Back, useDesk } from './EmpireTrade';
 import { knownPairs, knownTiesOf, metEmpires, nextStep, runningWith, tiesOf, turnsLeft } from './empireDeals';
 import { showGood } from './empireOpen';
 import { closePanel, useEmpirePanel, useWideFits } from './empirePanelShown';
-import { counted } from '../plural';
 import { usingTab } from '../lastInput';
 import './empireDeals.css';
 
@@ -32,6 +31,7 @@ const NO_ORDERS: Order[] = [], NO_ERRORS: OrderError[] = [];
 const pick = (team: TeamId | null) => useGame.getState().set({ diplomacyTeam: team });
 const openEmpireFromTab = (team: TeamId) => { useEmpirePanel.setState({ relations: undefined }); pick(team); };
 const backToEmpires = () => { useEmpirePanel.setState({ relations: undefined }); pick(null); };
+const selectTab = (relations: true | undefined) => { pick(null); useEmpirePanel.setState({ relations }); };
 
 export default function EmpireDiplomacy({ view }: { view: PlayerView }) {
   const orders = useGame((s) => s.orders[s.seat]) ?? NO_ORDERS, errors = useGame((s) => s.errors[s.seat]) ?? NO_ERRORS;
@@ -55,15 +55,23 @@ const levelOf = (view: PlayerView, team: TeamId) => {
 function Empires({ view, orders, errors, teams, unmet, back }: Turn & { teams: TeamId[]; unmet: number; back: TeamId | null }) {
   const desk = useDesk(view, orders, errors), rows = useTradeRows(view, orders), list = useRef<HTMLUListElement>(null), watching = useGame(isReadOnlyObserver), readOnly = watching || !!view.finished;
   const showRelations = useEmpirePanel((s) => !!s.relations);
-  useEffect(() => { if (!showRelations && back !== null && usingTab()) list.current?.querySelector<HTMLElement>(`[data-team="${back}"]`)?.focus(); }, [showRelations]); // eslint-disable-line react-hooks/exhaustive-deps
+  const empTab = useRef<HTMLButtonElement>(null), relTab = useRef<HTMLButtonElement>(null);
+  useEffect(() => { if (!showRelations && back !== null && usingTab()) list.current?.querySelector<HTMLElement>(`[data-team="${back}"]`)?.focus(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const onTabKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+    e.preventDefault();
+    const next = e.key === 'Home' ? false : e.key === 'End' ? true : !showRelations;
+    selectTab(next ? true : undefined);
+    (next ? relTab : empTab).current?.focus();
+  };
   const carded = new Set([...desk.open, ...desk.sent].flatMap((p) => ('ally' in p ? [p.ally] : [p.from, p.to])));
   const hasAbove = (!readOnly && (desk.open.length > 0 || desk.ended.length > 0 || desk.sent.length > 0 || desk.teammates.length > 0)) || desk.errors.length > 0;
   return <>
-    <div className="ed-subtabs" role="tablist" aria-label="Diplomacy views">
-      <button type="button" role="tab" aria-selected={!showRelations} onClick={() => useEmpirePanel.setState({ relations: undefined })}>Empires</button>
-      <button type="button" role="tab" aria-selected={showRelations} onClick={() => useEmpirePanel.setState({ relations: true })}>Relations</button>
+    <div className="ed-subtabs" role="tablist" aria-label="Diplomacy views" onKeyDown={onTabKey}>
+      <button ref={empTab} id="ed-tab-empires" type="button" role="tab" aria-selected={!showRelations} aria-controls="ed-panel-empires" tabIndex={showRelations ? -1 : 0} onClick={() => selectTab(undefined)}>Empires</button>
+      <button ref={relTab} id="ed-tab-relations" type="button" role="tab" aria-selected={showRelations} aria-controls="ed-panel-relations" tabIndex={showRelations ? 0 : -1} onClick={() => selectTab(true)}>Relations</button>
     </div>
-    {showRelations ? <RelationsTab view={view} watching={watching} teams={teams} unmet={unmet} /> : <>
+    {showRelations ? <RelationsTab view={view} watching={watching} teams={teams} unmet={unmet} /> : <div id="ed-panel-empires" role="tabpanel" aria-labelledby="ed-tab-empires">
       {!readOnly && <DiplomacyInbox view={view} orders={orders} desk={desk} />}
       <Refusals errors={desk.errors} />
       <section aria-label="Empires">{hasAbove && <h3>Empires</h3>}
@@ -88,7 +96,7 @@ function Empires({ view, orders, errors, teams, unmet, back }: Turn & { teams: T
       </section>
       {!readOnly && <TeamGifts view={view} />}
       {!watching && <><DiplomaticReplies view={view} /><DiplomacyRules view={view} /></>}
-    </>}
+    </div>}
   </>;
 }
 
@@ -96,9 +104,7 @@ function Empires({ view, orders, errors, teams, unmet, back }: Turn & { teams: T
 function RelationsTab({ view, watching, teams, unmet }: { view: PlayerView; watching: boolean; teams: TeamId[]; unmet: number }) {
   const wide = useEmpirePanel((s) => s.wide), fits = useWideFits();
   const pairs = knownPairs(view, watching), wars = pairs.filter((p) => p.state === 'War'), allies = pairs.filter((p) => p.state === 'Alliance');
-  const summary = teams.length === 0 ? 'No other empires met yet.'
-    : pairs.length === 0 ? 'All met empires are at Peace.'
-      : [wars.length ? counted(wars.length, 'active war') : '', allies.length ? counted(allies.length, 'alliance') : ''].filter(Boolean).join(' · ');
+  const empty = teams.length === 0 ? 'No other empires met yet.' : pairs.length === 0 ? 'All met empires are at Peace.' : null;
   const side = (team: TeamId) => {
     const mine = !watching && team === view.team;
     const label = mine ? 'Your empire' : empireTitle(view, team);
@@ -108,18 +114,19 @@ function RelationsTab({ view, watching, teams, unmet }: { view: PlayerView; watc
         : <button type="button" className="link" onClick={() => openEmpireFromTab(team)}>{label}</button>}
     </span>;
   };
-  return <div className={wide && fits ? 'ed-rel-wide' : undefined} data-testid="empire-relations">
-    <p className="ec-count"><span>{summary}</span>{fits && <button type="button" className="link" onClick={() => useEmpirePanel.setState({ wide: !wide })}>{wide ? 'Compact table' : 'Full table'}</button>}</p>
+  const toggle = fits && <button type="button" className="link" onClick={() => useEmpirePanel.setState({ wide: !wide })}>{wide ? 'Hide names' : 'Show names'}</button>;
+  return <div id="ed-panel-relations" role="tabpanel" aria-labelledby="ed-tab-relations" className={wide && fits ? 'ed-rel-wide' : undefined} data-testid="empire-relations">
+    {(empty || toggle) && <p className="ec-count"><span>{empty ?? ''}</span>{toggle}</p>}
     {wars.length > 0 && <section aria-label="Active Wars"><h4>Active Wars</h4>
       <ul className="ed-list ed-pairs">{wars.map((p) => <li key={`war-${p.a}-${p.b}`}>
         <span className="ed-pair-who">{side(p.a)}<TreatyEmblem kind="War" size={14} />{side(p.b)}</span>
-        <small className="ed-pair-turn">Turn {p.since}</small>
+        <small className="ed-pair-turn">since turn {p.since}</small>
       </li>)}</ul>
     </section>}
     {allies.length > 0 && <section aria-label="Alliances"><h4>Alliances</h4>
       <ul className="ed-list ed-pairs">{allies.map((p) => <li key={`ally-${p.a}-${p.b}`}>
         <span className="ed-pair-who">{side(p.a)}<TreatyEmblem kind="Alliance" size={14} />{side(p.b)}</span>
-        <small className="ed-pair-turn">Turn {p.since}</small>
+        <small className="ed-pair-turn">since turn {p.since}</small>
       </li>)}</ul>
     </section>}
     {unmet > 0 && teams.length > 0 && <p className="muted">{unmet === 1 ? '1 empire' : `${unmet} empires`} not met yet.</p>}
@@ -150,7 +157,7 @@ function Empire({ view, orders, errors, team }: Turn & { team: TeamId }) {
     {watching ? <Watched view={view} team={team} />
       : <section className="ed-stands" aria-label={`Between you and ${name}`}><RelationLines view={view} team={team} /><EmpireNotes view={view} team={team} /></section>}
     {otherTies.length > 0 && <section className="ed-stands ed-other-ties" aria-label={`Other Wars and Alliances of ${name}`} data-testid="empire-other-ties">
-      <h4>Wars and Alliances</h4>
+      <h4>Other Wars and Alliances</h4>
       {otherTies.map((t) => <p key={`${t.state}-${t.team}`} className={t.state === 'War' ? 'bad' : undefined}>
         <TreatyEmblem kind={t.state} size={13} />{' '}
         {t.state === 'War' ? 'At War' : 'Allied'} with{' '}

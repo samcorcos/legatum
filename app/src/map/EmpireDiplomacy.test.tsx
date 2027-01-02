@@ -573,34 +573,49 @@ it('shows third-party Wars and Alliances inline, on empire pages, and in the Rel
   // 2. Rome's detail page lists its War with Egypt and clicking Egypt jumps to Egypt's page.
   act(() => (romeRow as HTMLButtonElement).click());
   const ties = container.querySelector('[data-testid="empire-other-ties"]')!;
+  expect(ties.querySelector('h4')!.textContent).toBe('Other Wars and Alliances');
   expect(ties.textContent).toContain('At War with Egypt since turn 42.');
   expect(ties.textContent).not.toContain('Celts');
   act(() => (ties.querySelector('button.link') as HTMLButtonElement).click());
   expect(useGame.getState().diplomacyTeam).toBe(2);
   expect(container.querySelector('[data-testid="empire-other-ties"]')!.textContent).toContain('At War with Rome since turn 42.');
 
-  // 3. Back to Empires, then switch to Relations tab: Active Wars pair list + table + wide toggle.
+  // 3. Back to Empires, then switch to Relations tab: Active Wars pair list + table + keyboard tab focus.
   act(() => button('‹ All empires').click());
-  const relTab = [...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((b) => b.textContent === 'Relations')!;
-  act(() => relTab.click());
+  const tab = (label: string) => [...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((b) => b.textContent === label)!;
+  act(() => {
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
+    tab('Relations').focus();
+    tab('Relations').click();
+  });
   const relPanel = container.querySelector('[data-testid="empire-relations"]')!;
   expect(relPanel).not.toBeNull();
-  expect(relPanel.textContent).toContain('1 active war');
-  expect(relPanel.textContent).toContain('Turn 42');
+  expect(relPanel.textContent).toContain('since turn 42');
   expect(relPanel.textContent).not.toContain('Celts');
   expect(relPanel.querySelectorAll('.relations-table tbody tr')).toHaveLength(4);
-  // Clicking Rome inside Active Wars opens Rome's Diplomacy page.
-  const romeLink = [...relPanel.querySelectorAll<HTMLButtonElement>('.ed-pairs button.link')].find((b) => b.textContent === 'Rome')!;
+  // Switching back to Empires via keyboard keeps focus on the Empires tab rather than stealing it to a rival row.
+  act(() => {
+    tab('Relations').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
+  });
+  expect(useEmpirePanel.getState().relations).toBeUndefined();
+  expect(document.activeElement).toBe(tab('Empires'));
+  // ArrowRight switches back to Relations and focuses the Relations tab; clicking Rome opens Rome's page.
+  act(() => {
+    tab('Empires').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+  });
+  expect(document.activeElement).toBe(tab('Relations'));
+  const romeLink = [...container.querySelectorAll<HTMLButtonElement>('.ed-pairs button.link')].find((b) => b.textContent === 'Rome')!;
   act(() => romeLink.click());
   expect(useGame.getState().diplomacyTeam).toBe(1);
   expect(useEmpirePanel.getState().relations).toBeUndefined();
 
-  // 4. Observer watching one empire never sees "you" or "your" in the Relations tab.
+  // 4. Observer watching one empire never sees "you"/"your" or unmet empires in the Relations tab.
   useGame.setState({ diplomacyTeam: null, observer: { ...useGame.getState().observer, active: true, perspective: 0 } });
   useEmpirePanel.setState({ relations: true });
   act(() => root.render(<DiplomacySection />));
   const obsPanel = container.querySelector('[data-testid="empire-relations"]')!;
   expect(obsPanel.textContent).not.toMatch(/\byou(rs?)?\b/i);
+  expect(obsPanel.textContent).not.toContain('Celts');
   expect(obsPanel.textContent).toContain('Rome');
   expect(obsPanel.textContent).toContain('Egypt');
 });

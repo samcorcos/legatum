@@ -221,7 +221,7 @@ export function GuideContent({ section }: { section: GuideSection }) {
         ? <p>With a human teammate you can ping. Tap Ping at the foot of the right-hand panel, then a tile. You can also hold a tile and choose Ping this tile. A ring marks it on their map until the turn ends. Your next ping replaces your last. Your teammate gets a button that jumps to it. Pings are not saved with the game.</p>
         : <p>With a human teammate you can ping. Press Ping at the foot of the right-hand panel, then click a tile. A ring marks it on their map until the turn ends. Your next ping replaces your last. Your teammate gets a button that jumps to it. On a touch screen, use Ping this tile on the tile card. Pings are not saved with the game.</p>}
       <p>Before you commit, every diplomatic action shows its Gold cost, its upkeep, when it takes effect and whether it is a betrayal.</p>
-      <p>In Diplomacy, open Relations to see every active War, Alliance and the full relations table.</p>
+      <p>In Diplomacy, open Relations to see who is at War and who is allied among the empires you have met.</p>
       <h3>Coming from other 4X games</h3>
       <p>There are no Builders or districts. Cities work tiles automatically, and they build both buildings and tile improvements as production items. Borders grow as cities gain population, you can buy tiles with Gold, and conquest can extend your territory. Diplomacy is Peace, Alliance or War, with explicit calls to arms. There is no navy yet. There is no religion, culture, loyalty, happiness or housing, and there are no spies, Great People or city-states. Victory is a race for points that everyone can watch, so a rival’s score matters long before you reach their capital.</p>
       <h3>Barbarians</h3>

@@ -38,13 +38,9 @@ export const knownTiesOf = (view: PlayerView, team: TeamId): { team: TeamId; sta
 
 /** Every active War and Alliance between two living empires known to the viewer, Wars first. */
 export function knownPairs(view: PlayerView, watching = false): { a: TeamId; b: TeamId; state: 'War' | 'Alliance'; since: number }[] {
-  const seen = new Set<string>();
   return view.diplomacy.relations.flatMap(({ a, b, state, effective_turn, queued }) => {
     if (queued || state === 'Peace' || !isTeamAlive(view, a) || !isTeamAlive(view, b)) return [];
-    if (!watching && (hiddenEmpire(view, a) || hiddenEmpire(view, b))) return [];
-    const key = a < b ? `${a}-${b}` : `${b}-${a}`;
-    if (seen.has(key)) return [];
-    seen.add(key);
+    if (hiddenEmpire(view, a) || hiddenEmpire(view, b)) return [];
     const flip = !watching && b === view.team;
     return [{ a: flip ? b : a, b: flip ? a : b, state, since: effective_turn }];
   }).sort((x, y) => Number(y.state === 'War') - Number(x.state === 'War') || x.since - y.since);

@@ -15,9 +15,9 @@ export const SECTION_NAMES = ['Overview', 'Cities', 'Army', 'Trade', 'Diplomacy'
 export type SectionName = (typeof SECTION_NAMES)[number];
 /** `shown`: any of it is on the screen; This Turn is drawn there then, and beside the turn button otherwise. `section`: the one that is open.
  *  `beside`: the player opened it beside the close or the 2D map. The Empire view has it without that.
- *  `wide`: the player asked for every column of the Cities or the Army table.
+ *  `wide`: the player asked for every column of Cities or Army, or full empire names in Diplomacy's Relations table.
  *  `ask`: what it needs from someone in God view first, said for a moment.
- *  `side`: a material opens on this side from the list. `relations`: the table of wars and Alliances is asked for. `news`: Trade shows who traded what. */
+ *  `side`: a material opens on this side from the list. `relations`: Diplomacy shows its Relations tab. `news`: Trade shows who traded what. */
 export const useEmpirePanel = create<{ shown: boolean; beside: boolean; section: SectionName; wide: boolean; side?: 'buy' | 'sell'; relations?: boolean; news?: boolean; ask?: string }>(() => ({ shown: false, beside: false, section: 'Overview', wide: false }));
 /** How far it is out beside a map, 0 to 1. The Empire view's own way in follows its zoom (`EmpireView.tsx`). */
 export const slide = { k: 0 };

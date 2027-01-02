@@ -126,7 +126,7 @@
 .ed-ties-inline .bad { font-weight: 600; }
 /* Other Wars and Alliances on an empire's own page. */
 .ed-other-ties p .te { vertical-align: -2px; margin-right: 3px; }
-.ed-other-ties p .link { min-height: 0; font-size: 12.5px; }
+.ed-other-ties p .link { position: relative; min-height: 0; font-size: 12.5px; }
 /* Active Wars and Alliances pair rows on the Relations tab. */
 .ed-pairs > li { gap: 8px; padding: 6px 0; }
 .ed-pair-who { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; flex: 1; min-width: 0; font-size: 12.5px; }
@@ -135,7 +135,8 @@
 .ed-pair-side .empire-mark { margin: 0; }
 .ed-pair-side .link { min-height: 0; font-size: 13px; }
 .ed-pair-turn { flex: none; white-space: nowrap; }
-.ed .ed-rel-wide + .relations-view, .ed [data-testid='empire-relations'] > section, .ed [data-testid='empire-relations'] > .relations-view { margin-top: 10px; }
+.ed [data-testid='empire-relations'] > section, .ed [data-testid='empire-relations'] > .relations-view { margin-top: 10px; }
+.ed [data-testid='empire-relations'] > :first-child { margin-top: 0; }
 .ed .relations-table :is(th, td) { height: 28px; padding: 2px; }
 .ed .relations-table th:first-child { width: 34px; padding-left: 4px; }
 /* The column holds crests only in the 320 px panel, so its heading is for screen readers. */
@@ -146,4 +147,10 @@
 .ed .ed-rel-wide .relations-table th:first-child { width: 156px; padding-left: 10px; }
 .ed .ed-rel-wide .relations-table thead th:first-child { font-size: 10px; }
 .ed .ed-rel-wide .relations-table tbody th > span:last-child:not(.relations-unknown) { display: inline-block; max-width: 112px; }
-@media (pointer: coarse) { .ed button, .ed .link { min-height: 44px !important; } .ed-other-ties p .link, .ed-pair-side .link { min-height: 32px !important; } }
+@media (pointer: coarse) {
+  .ed button, .ed .link { min-height: 44px !important; }
+  /* Inline links inside sentences keep their line height and reach 44 px via an invisible tap box. */
+  .ed-other-ties p { display: flex; flex-wrap: wrap; align-items: center; gap: 0 4px; min-height: 44px; }
+  .ed-other-ties p .link { min-height: 0 !important; }
+  .ed-other-ties p .link::before { content: ''; position: absolute; inset: -13px -6px; }
+}
