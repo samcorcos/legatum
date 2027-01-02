@@ -19,7 +19,7 @@ export const findHeading = (page: Element, name: string): Element | undefined =>
   [...page.querySelectorAll('h3, h4, h5, summary, dt, b, strong')].find((el) => guideName(guideBlocks(el).map((b) => b.t).join(' ').replace(/\\(.)/g, '$1')) === name);
 
 export function GuideDialog() {
-  const { open, section, heading, show, visit, close, history, back, restoreScroll, restoreOffset, restoreDetails, searchFocusTick } = useGuide();
+  const { open, section, heading, category, filter, show, visit, close, history, back, restoreScroll, restoreOffset, restoreDetails, searchFocusTick } = useGuide();
   const ctx = useGuideContext();
   const page = useRef<HTMLDivElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
@@ -62,7 +62,8 @@ export function GuideDialog() {
   };
 
   // Build the search index in a fresh macrotask outside React's render, commit and event stacks so `guideTopics()` flushes cleanly.
-  const indexKey = `${ctx.inGame}|${ctx.faction ?? ''}|${ctx.industry}|${ctx.ruleSwitches?.peoples_test ? 1 : 0}|${ctx.known.includes('SteamPower') ? 1 : 0}`;
+  // Include the full `ctx.known` list so researched technologies refresh live ruleTopics() figures while the dialog stays mounted.
+  const indexKey = `${ctx.inGame}|${ctx.faction ?? ''}|${ctx.industry}|${ctx.ruleSwitches?.peoples_test ? 1 : 0}|${ctx.known.join(',')}`;
   const [builtKey, setBuiltKey] = useState('');
 
   useEffect(() => {
@@ -104,6 +105,10 @@ export function GuideDialog() {
   useLayoutEffect(() => {
     const el = page.current;
     if (!el || !open) return;
+    const keepFocusInDialog = () => {
+      const dialog = el.closest('dialog');
+      if (dialog && !dialog.contains(document.activeElement)) el.focus({ preventScroll: true });
+    };
     if (restoreDetails !== null) {
       el.querySelectorAll('details').forEach((d, i) => {
         d.open = restoreDetails.includes(i);
@@ -115,17 +120,25 @@ export function GuideDialog() {
         const target = findHeading(el, heading);
         if (target instanceof HTMLElement) target.focus({ preventScroll: true });
       }
+      keepFocusInDialog();
       return;
     }
     el.scrollTo(0, 0);
     // A Reference entry is its own page, so it always opens at the top (Hero, Stats, Links, History).
-    if (section === 'history') return;
+    if (section === 'history') {
+      keepFocusInDialog();
+      return;
+    }
     const target = heading && findHeading(el, heading);
-    if (!target) return;
+    if (!target) {
+      keepFocusInDialog();
+      return;
+    }
     for (let d = target.closest('details'); d; d = d.parentElement?.closest('details') ?? null) d.open = true;
     el.scrollTop = target.getBoundingClientRect().top - el.getBoundingClientRect().top - (restoreOffset ?? 12);
     if ((history.length > 0 || restoreOffset !== null) && target instanceof HTMLElement) target.focus({ preventScroll: true });
-  }, [section, open, heading, history.length, restoreScroll, restoreOffset, restoreDetails]);
+    keepFocusInDialog();
+  }, [section, open, heading, category, filter, history.length, restoreScroll, restoreOffset, restoreDetails]);
 
   // In a narrow window the chapters are one sideways row: keep the open chapter's tab in view.
   const nav = useRef<HTMLElement>(null);

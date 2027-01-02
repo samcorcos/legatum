@@ -141,17 +141,52 @@ it('gives every unique unit accurate live copy without contradicting itself or r
   expect(warakaq.blurb).toContain('Inca slinger');
 
   const hoplite = unitReferenceFacts('Spearman', 'Sparta', ctx);
+  expect(hoplite.blurb).toContain('+40% strength against mounted units');
   expect(hoplite.blurb).toContain('Agoge');
   expect(hoplite.blurb).not.toContain('20 strength');
 
   const tagmatic = unitReferenceFacts('Pikeman', 'Byzantium', ctx);
+  expect(tagmatic.blurb).toContain('+40% strength against mounted units');
   expect(tagmatic.blurb).toContain('Phalangite upgrade costs');
   expect(tagmatic.blurb).not.toContain('36 strength');
+
+  const legionary = unitReferenceFacts('Phalangite', 'Rome', ctx);
+  expect(legionary.factionNote).toContain(': a city it founds');
 
   const keshig = unitReferenceFacts('Knight', 'Mongols', ctx);
   expect(keshig.factionNote).not.toContain('20 ranged');
   expect(keshig.factionNote).not.toContain('range 2');
   expect(keshig.factionNote).toContain('shoots or charges each turn');
+});
+
+it('refreshes live Guide search numbers when researched technologies change while the dialog stays mounted', async () => {
+  const baseView = {
+    me: 0,
+    players: [{ id: 0, faction: 'Rome' }],
+    rule_experiments: { industry: true },
+    research: { known: [], catalog: [], unlocks: [] },
+  } as unknown as PlayerView;
+  useGame.setState({ ...initialGame, screen: 'game', seat: 0, views: [baseView] });
+  useGuide.getState().show('history');
+  render(<GuideDialog />);
+  await act(async () => { await new Promise((r) => setTimeout(r, 10)); });
+
+  const input = screen.getByRole('combobox', { name: 'Search How to Play' });
+  fireEvent.change(input, { target: { value: 'wheat' } });
+  expect(screen.getAllByRole('option')[0]?.textContent).toContain('+2 Food with a Farm');
+
+  // Close the Guide (dialog stays mounted), research Crop Rotation, reopen and search again.
+  act(() => { useGuide.getState().close(); });
+  act(() => {
+    useGame.setState({
+      views: [{ ...baseView, research: { known: ['CropRotation'], catalog: [], unlocks: [] } } as unknown as PlayerView],
+    });
+    useGuide.getState().show('history');
+  });
+  await act(async () => { await new Promise((r) => setTimeout(r, 10)); });
+
+  fireEvent.change(input, { target: { value: 'wheat' } });
+  expect(screen.getAllByRole('option')[0]?.textContent).toContain('+3 Food with a Farm');
 });
 
 it('finds Combat Drones once with no duplicate History row and opens its Reference entry', () => {

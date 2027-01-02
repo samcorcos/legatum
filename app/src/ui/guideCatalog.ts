@@ -330,7 +330,7 @@ export function unitReferenceFacts(unit: UnitKind, people: Faction | undefined, 
 
   const formatUniqueEdge = (f: Faction): string => {
     const rawEdge = specialUnitEdge(f).replace(/^\d+ ranged · range \d+:\s*/, '');
-    const edge = /^[A-Z][a-z]/.test(rawEdge) ? rawEdge.charAt(0).toLowerCase() + rawEdge.slice(1) : rawEdge;
+    const edge = /^[A-Z](?=[a-z]| )/.test(rawEdge) ? rawEdge.charAt(0).toLowerCase() + rawEdge.slice(1) : rawEdge;
     const guideNote = specialUnitGuideNote(f);
     return guideNote ? `${edge}. ${guideNote}` : `${edge}.`;
   };
@@ -348,13 +348,18 @@ export function unitReferenceFacts(unit: UnitKind, people: Faction | undefined, 
 
   // Derive lead copy from live `itemDescription` (stripping stats/tech already shown above) so unique units keep
   // their own rules (e.g. War Elephant has no city penalty; Gaesatae, Warak'aq, Tagmatic Soldier and Hoplite keep theirs).
+  // For `uniquePieceText` entries (Tagmatic Soldier, Spartan Hoplite, Keshig), prepend the standard unit blurb so
+  // core combat rules such as "+40% strength against mounted units" are never dropped.
   const rawDesc = itemDescription(item, statsFaction, ctx.industry);
   const withoutReplace = rawDesc.replace(/^[^:.]+ replaces [^:]+:\s*/, '');
+  const isUniquePieceText = withoutReplace !== rawDesc;
   const strippedDesc = withoutReplace
     .replace(/^(?:\d+ (?:Production|Food), )?\d+ strength(?:, \d+ ranged · (?:strikes anywhere on the map|range \d+))?(?:, \d+ moves)?(?: \(\d+ (?:Production|Food)\))?\.\s*/, '')
     .replace(/^Needs [^.]+\.\s*/, '')
     .trim();
-  const rawBlurb = strippedDesc || UNIT_STATS[unit].blurb;
+  const rawBlurb = isUniquePieceText
+    ? [UNIT_STATS[unit].blurb, strippedDesc].filter(Boolean).join(' ')
+    : (strippedDesc || UNIT_STATS[unit].blurb);
   const classExtra = cls && cls !== 'Air' && era >= 6 && !rawBlurb.includes(NO_CLASS_BONUS)
     ? ` ${NO_CLASS_BONUS}`
     : '';

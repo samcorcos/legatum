@@ -9,6 +9,7 @@ const GuideDialog = lazy(() => import('./GuideDialog').then((m) => ({ default: m
 export function Guide() {
   const open = useGuide((s) => s.open);
   const show = useGuide((s) => s.show);
+  const close = useGuide((s) => s.close);
   const openSearch = useGuide((s) => s.openSearch);
   const [everOpened, setEverOpened] = useState(open);
   if (open && !everOpened) setEverOpened(true);
@@ -18,7 +19,8 @@ export function Guide() {
     const onHelp = (e: KeyboardEvent) => {
       if (isGuideShortcut(e)) {
         e.preventDefault();
-        show();
+        if (useGuide.getState().open) close();
+        else show();
       }
     };
     // Capture `⌘K` / `Ctrl+K` outside a game (title, lobby, setup) so it opens Guide search without touching in-game CommandBar.
@@ -35,7 +37,7 @@ export function Guide() {
       window.removeEventListener('keydown', onHelp);
       window.removeEventListener('keydown', onSearch, true);
     };
-  }, [show, openSearch]);
+  }, [show, close, openSearch]);
 
   if (!everOpened) return null;
   return (

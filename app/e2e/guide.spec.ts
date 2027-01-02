@@ -180,7 +180,20 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
     await shot('guide-autonomous-systems');
     await dialog.getByRole('button', { name: 'Back', exact: true }).click();
     await expect(dialog.getByRole('heading', { name: 'Combat Drone', exact: true })).toBeVisible();
-    // Guide rules and peoples search work directly from the title screen too.
+    // Pressing `?` after clicking Back or a Reference card closes How to Play cleanly (focus stays inside the dialog).
+    await page.keyboard.type('?');
+    await expect(dialog).not.toBeVisible();
+    await page.keyboard.type('?');
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole('navigation').getByRole('button', { name: /Reference/ }).click();
+    await dialog.getByRole('button', { name: /^Archer\b/ }).click();
+    await expect(dialog.getByRole('heading', { name: 'Archer', exact: true })).toBeVisible();
+    await page.keyboard.type('?');
+    await expect(dialog).not.toBeVisible();
+
+    // Open again via ⌘K and confirm Guide rules and peoples search work directly from the title screen too.
+    await page.keyboard.press('Control+k');
+    await expect(search).toBeFocused();
     await search.fill('Open Borders');
     await expect(dialog.getByRole('option', { selected: true })).toContainText('Open Borders');
     await search.fill('Switzerland');

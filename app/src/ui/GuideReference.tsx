@@ -1,5 +1,6 @@
 import type { ReactNode, RefObject } from 'react';
-import { FACTION_INFO, unitClass, unitStatsFor, UNIT_STATS } from '../data';
+import { FACTION_INFO, RULES, unitClass, unitStatsFor, UNIT_STATS } from '../data';
+import type { TechId } from '../types';
 import { buildingInGame } from '../buildingHistory';
 import { resourceInGame } from '../resourceHistory';
 import { techInGame } from '../technologyHistory';
@@ -37,8 +38,10 @@ function entrySubline(entry: ReferenceEntry, ctx: GuideRulesContext): string {
       return entry.people ? FACTION_INFO[entry.people].name : 'Building';
     case 'wonder':
       return 'World wonder';
-    case 'technology':
-      return 'Technology';
+    case 'technology': {
+      const cost = (RULES.techs as Partial<Record<TechId, { cost: number }>>)[entry.tech]?.cost;
+      return cost ? `${cost} Science` : entry.article.period;
+    }
     case 'resource':
       return entry.article.period;
     case 'people':
@@ -194,7 +197,7 @@ function UnitEntryPage({ entry, ctx, onNavigate }: {
         )}
         {facts.replacements.length > 0 && (
           <div className="ref-conn-group">
-            <span className="ref-conn-label">Unique variants</span>
+            <span className="ref-conn-label">Unique units</span>
             <div className="ref-conn-list">
               {facts.replacements.map((u) => <LinkChip key={u.heading} link={u} onNavigate={onNavigate} />)}
             </div>
@@ -351,7 +354,7 @@ export function GuideReference({ pageRef }: { pageRef: RefObject<HTMLDivElement 
 
   return (
     <div className="ref-directory">
-      <p className="ref-intro">Units, technologies, buildings, world wonders and resources, with their live stats and history.</p>
+      <p className="ref-intro">Look up any unit, technology, building, world wonder or resource.</p>
       <div className="ref-tabs" role="tablist" aria-label="Reference categories">
         {REFERENCE_CATEGORIES.map((c) => {
           const count = categoryEntries(c.id, ctx).length;

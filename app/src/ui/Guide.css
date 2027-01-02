@@ -388,8 +388,8 @@
   margin: 0 0 12px;
 }
 .ref-stat {
-  flex: 1 0 auto;
-  min-width: 84px;
+  flex: 0 1 auto;
+  min-width: 78px;
   padding: 7px 11px;
   border: 1px solid var(--rule);
   border-radius: 6px;
