@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CelebrationProvider, MomentLane } from './MomentLane';
 import { MISSION_FILMS, markMissionFilmSeen, missionBegunMoments, resetMissionFilms } from './missionFilmModel';
+import { currentFilmScope } from './filmScope';
 import { filmUrl } from './filmManifest';
 import { FILM_SETTLE_MS } from './momentActions';
 import { celebrationFixture } from '../test/celebrationFixture';
@@ -169,21 +170,53 @@ describe('MissionFilm playback in MomentLane', () => {
     expect(host.querySelector('[role="dialog"]')).toBeNull();
   });
 
-  it('respects already-seen status persisted in storage', async () => {
+  it('respects already-seen status persisted in localStorage across memory clears', async () => {
     const { after } = stageMissionFilm();
-    markMissionFilmSeen('local:0', after.me, 'mongols-2-2');
-    // Still works via MomentLane scope (default scope for fixture)
-    const report = useGame.getState().report!;
-    useGame.setState({ report: { ...report, turn: report.turn + 1 } });
+    markMissionFilmSeen(currentFilmScope(), after.me, 'mongols-2-2');
+    // Clear the in-memory Set so this verifies localStorage persistence, not in-memory caching.
+    resetMissionFilms();
     render();
     await act(async () => {});
-    // When marked seen via starting once, a second render with a new report stays silent.
+    expect(host.querySelector('video')).toBeNull();
+    expect(host.querySelector('[data-testid="mission-film"]')).toBeNull();
+  });
+
+  it('survives a same-turn view refresh without cutting off the film or dropping a queued card behind it', async () => {
+    let now = 1000;
+    vi.spyOn(performance, 'now').mockImplementation(() => now);
+    const { after, moments } = stageMissionFilm();
+    const followUp = {
+      ...moments[0]!,
+      id: 'follow-up-card',
+      eventIndex: 99,
+      missionFilm: undefined,
+      title: 'Follow-up news',
+      effect: 'Something else happened this turn.',
+    };
+    const report = useGame.getState().report!;
+    useGame.setState({ report: { ...report, moments: [[...moments, followUp]] } });
+    render();
+    await act(async () => {});
+
     const video = host.querySelector('video');
-    if (video) {
-      act(() => { video.dispatchEvent(new Event('error')); });
-      act(() => { useGame.setState({ report: { ...report, turn: report.turn + 2 } }); });
-      await act(async () => {});
-      expect(host.querySelector('video')).toBeNull();
-    }
+    expect(video).not.toBeNull();
+
+    // Same-turn view refresh (e.g. online teammate diplomacy) replaces `views` while keeping `report`:
+    // the film must stay mounted and playing.
+    act(() => { useGame.setState({ views: [{ ...after }] }); });
+    await act(async () => {});
+    expect(host.querySelector('video')).not.toBeNull();
+
+    // Dismiss the film after the settle window; the queued card behind it must appear and survive another view refresh.
+    act(() => { host.querySelector('video')!.dispatchEvent(new Event('playing')); });
+    now += FILM_SETTLE_MS + 50;
+    press('Enter');
+    await act(async () => {});
+    expect(host.querySelector('video')).toBeNull();
+    expect(host.textContent).toContain('Follow-up news');
+
+    act(() => { useGame.setState({ views: [{ ...after }] }); });
+    await act(async () => {});
+    expect(host.textContent).toContain('Follow-up news');
   });
 });

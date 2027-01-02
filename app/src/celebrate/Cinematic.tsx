@@ -86,8 +86,9 @@ function Film({ src, title, kicker, note, scene, done, started, testId = 'cinema
     else end(() => callbacks.current.done());
   }, [end, hold]);
   /** Skip, or a scene's Continue. Uses the same scene-ready condition (`live || held`) as the button label so the
-   * displayed action and click/key dispatch never disagree: before the first frame shows, it falls back to the card;
-   * once live or held, a stray key press inside the settle window is ignored while an explicit click always acts. */
+   * displayed action and click/key dispatch never disagree: while loading, an early Enter inside the settle window is
+   * ignored (so the Return that ended the turn never skips a scene) while Escape or clicking Skip falls back to the
+   * card; once live or held, any stray key press inside the settle window is ignored while an explicit click always acts. */
   const press = useCallback((fromKey: string | false = false) => {
     const s = callbacks.current.scene;
     const settling = !!fromKey && performance.now() - mounted.current < FILM_SETTLE_MS;

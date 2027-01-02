@@ -100,10 +100,10 @@ export function CelebrationProvider({ children }: { children: ReactNode }) {
   const filmScope = useFilmScope();
   const raidFilmOk = useMemo(() => !reduced && me !== undefined && raidFilmWanted(filmScope, me), [filmScope, report, me, reduced]);
   const missionFilmsOk = useMemo(() => {
-    if (reduced || me === undefined || !report || !view || view.finished) return new Set<string>();
+    if (reduced || me === undefined || !report) return new Set<string>();
     const raw = report.moments?.[seat] ?? [];
     return new Set(raw.flatMap((m) => m.missionFilm && missionFilmWanted(filmScope, me, m.missionFilm.key) ? [m.missionFilm.key] : []));
-  }, [filmScope, report, seat, view, me, reduced]);
+  }, [filmScope, report, seat, me, reduced]);
   const batch = useMemo(() => {
     // An era-up takeover or unlock card reopened from its report line plays alone, apart from the turn's own story.
     if (reopenedEra && view && !view.finished) {
