@@ -2,18 +2,11 @@ import { queuedWarTeams, queueDiplomacy, withQueuedWars } from './diplomacy';
 import { distance, hexEq } from './hex';
 import { setUnitOrder } from './orders';
 import { planTurns, previewRoute, suresToClear } from './path';
-import { perkMovementBonus } from './promotion';
+import { turnMaxMoves } from './promotion';
 import { useGame } from './store';
 import type { DiplomaticAction, Hex, Order, PlayerView, TeamId, UnitView } from './types';
 
-/** The unit's moves this turn: its full moves plus a movement perk queued this turn, which core applies before movement. */
-export function turnMaxMoves(unit: UnitView, orders: readonly Order[]): number {
-  const promote = orders.find(
-    (o): o is Extract<Order, { type: 'PromoteUnit' }> =>
-      o.type === 'PromoteUnit' && o.unit === unit.id && !!unit.promotion_choices?.includes(o.perk),
-  );
-  return unit.max_moves + (promote ? perkMovementBonus(promote.perk) : 0);
-}
+export { turnMaxMoves } from './promotion';
 
 /** The route planner's "sure to clear its tile" test, from this client's attack forecast (issue 892). */
 export function routeClears(view: PlayerView, pendingWars: readonly TeamId[] = []) {

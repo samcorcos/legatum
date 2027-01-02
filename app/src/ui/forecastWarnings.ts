@@ -339,9 +339,6 @@ export function assaultShareLines(a: CityAssaultForecast, cityName: string, labe
   return lines;
 }
 
-/** Eight-way compass word for where `from` lies seen from `to` ("north-west"), for naming an attack by where it comes from. */
-export { compassFrom } from '../hex';
-
 /**
  * What the city's Walls do to this attack (core `WallsForecast`): the Walls bar takes the hit first, at half damage unless the attacking unit
  * has Siege. An Industrial or later land unit has Siege built in at its own era tier. `siegeTier` is the viewer's own siege tier (core `data::siege_tier`), so the hint to buy Siege is shown only to a

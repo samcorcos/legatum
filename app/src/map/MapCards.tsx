@@ -207,11 +207,11 @@ export function useMapPreview({ view, ownSel, seat, mode, orders: queued, orderE
   const campClearText = useMemo(() => {
     if (!warView || !activePreview || !ownSel?.military || previewPeace || aim === 'ranged' || previewDoomed || pathInfo?.unreachable) return null;
     if (!emptyCampAt(warView, activePreview.target)) return null;
-    const exactPath = waypointBase?.length && previewTarget && hexEq(previewTarget, activePreview.target)
-      ? pathInfo?.steps?.map((s) => s.hex)
+    const moverSteps = previewTarget && hexEq(previewTarget, activePreview.target)
+      ? pathInfo?.steps ?? undefined
       : undefined;
-    return campClearLine(warView, activePreview.target, ownSel, orders, exactPath);
-  }, [warView, activePreview, ownSel, previewPeace, aim, previewDoomed, pathInfo, waypointBase, previewTarget, orders]);
+    return campClearLine(warView, activePreview.target, ownSel, orders, moverSteps);
+  }, [warView, activePreview, ownSel, previewPeace, aim, previewDoomed, pathInfo, previewTarget, orders]);
   return {
     tapPreview, touchInfo, activePreview, pendingMove, queuedWars, warView, aim, intent, previewTarget, shiftHeld, waypointBase, reachFrom,
     previewDoomed, pathInfo, reachTurnsAt, reinforcementAt, routeWarningAt, settlePreviewBlocker, pathAttack, rangedPeaceAt, previewPeace,

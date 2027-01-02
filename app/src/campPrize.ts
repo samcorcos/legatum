@@ -7,7 +7,7 @@ import { compassFrom, distance, hexEq } from './hex';
 import { ownedCityCount } from './limitedWars';
 import { pendingUnitOrder, setUnitOrder } from './orders';
 import { planTurns, previewRoute, standingBonus, type PathStep } from './path';
-import { perkMovementBonus } from './promotion';
+import { turnMaxMoves } from './promotion';
 import { siteBlocker } from './settlement';
 import type { Hex, Order, PlayerView, UnitKind, UnitView } from './types';
 
@@ -28,56 +28,50 @@ export function campPrize(view: PlayerView, camp: Hex, kind?: UnitKind): 'city' 
   return `${CAMP_CLEAR_GOLD} Gold`;
 }
 
-/** Movement rounds needed for `turn1Steps`, counting each atomic hop over stationary friends (`crossed`) as one round. */
-function turnOneRounds(turn1Steps: readonly PathStep[], crossed?: readonly Hex[]): number {
-  let rounds = 0;
-  for (const step of turn1Steps) {
-    if (crossed?.some((c) => hexEq(c, step.hex))) continue;
-    rounds++;
-  }
-  return rounds;
-}
-
-function unitTurnMaxMoves(unit: UnitView, orders: readonly Order[]): number {
-  const promote = orders.find(
-    (o): o is Extract<Order, { type: 'PromoteUnit' }> =>
-      o.type === 'PromoteUnit' && o.unit === unit.id && !!unit.promotion_choices?.includes(o.perk),
-  );
-  return unit.max_moves + (promote ? perkMovementBonus(promote.perk) : 0);
-}
-
 /**
- * Own military units arriving and ending turn 1 on `camp`, with their movement arrival round
- * (mirroring core `movement::same_owner_entrant`: earliest round, then non-Scout before Scout, then lowest unit ID).
+ * Own military units whose turn-1 route ends on `camp`, plus whether each takes an unambiguous 1-tile adjacent step
+ * into the camp (where round-1 simultaneous arrival is certain without simulating multi-round movement in TypeScript).
  */
-function emptyCampArrivals(
+function emptyCampContenders(
   view: PlayerView,
   camp: Hex,
   mover: UnitView,
   orders: readonly Order[],
-  exactPath?: readonly Hex[],
-): { unit: UnitView; round: number }[] {
+  moverSteps?: readonly PathStep[],
+): { unit: UnitView; adjacent: boolean }[] {
   const wars = queuedWarTeams(view, orders);
   const warView = withQueuedWars(view, wars);
   const fireView = cityFireView(warView, orders, wars);
-  const keepQueuedPath = !exactPath?.length
+  const moverPath = moverSteps?.map((s) => s.hex);
+  const keepQueuedPath = !moverPath?.length
     && orders.some((o) => o.type === 'MoveUnitPath' && o.unit === mover.id && hexEq(o.to, camp));
   const projected = keepQueuedPath
     ? [...orders]
     : setUnitOrder(
         [...orders],
-        exactPath?.length
-          ? { type: 'MoveUnitPath', unit: mover.id, to: camp, path: [...exactPath] }
+        moverPath?.length
+          ? { type: 'MoveUnitPath', unit: mover.id, to: camp, path: moverPath }
           : { type: 'MoveUnit', unit: mover.id, to: camp },
       );
 
-  const arrivals: { unit: UnitView; round: number }[] = [];
+  const contenders: { unit: UnitView; adjacent: boolean }[] = [];
   const ownMilitary = (warView.units ?? [])
     .filter((u) => u.owner === warView.me && u.military && u.hp > 0 && u.occupation_lock == null)
     .sort((a, b) => a.id - b.id);
 
   for (const u of ownMilitary) {
     if (cityFireIsLethal(fireView, u)) continue;
+    if (u.id === mover.id && moverSteps?.length) {
+      const turn1 = moverSteps.filter((s) => s.turn === 1);
+      const endStep = turn1.at(-1);
+      if (!endStep || !hexEq(endStep.hex, camp)) continue;
+      contenders.push({
+        unit: u,
+        adjacent: distance(u.pos, camp) === 1 && turn1.length === 1 && hexEq(turn1[0].hex, camp),
+      });
+      continue;
+    }
+
     const order = pendingUnitOrder(projected, u.id);
     let dest: Hex | null = null;
     let uExact: Hex[] | undefined;
@@ -103,44 +97,44 @@ function emptyCampArrivals(
       uExact = exit;
     }
     if (!dest || hexEq(u.pos, dest)) continue;
-    const maxMoves = unitTurnMaxMoves(u, projected);
+    const maxMoves = turnMaxMoves(u, projected);
     if (maxMoves <= 0) continue;
     if (distance(u.pos, camp) > maxMoves + standingBonus(warView, u.pos, u.owner)) continue;
 
     const route = previewRoute(warView, u.pos, dest, projected, u.id, uExact ? { exact: uExact } : {});
     if (!route.path?.length) continue;
-    const risk = route.risk;
-    const campReservation = !!risk?.reserved && hexEq(risk.hex, camp);
-    if (risk && !risk.detour && !campReservation && ((risk.reserved && risk.persistent) || (!risk.reserved && risk.stays))) {
-      continue;
-    }
     const crossable = route.crossed?.length ? (h: Hex) => route.crossed!.some((c) => hexEq(c, h)) : undefined;
     const steps = planTurns(warView, route.path, u.pos, maxMoves, crossable, { ...u, max_moves: maxMoves });
     const turn1 = steps.filter((s) => s.turn === 1);
     const endStep = turn1.at(-1);
     if (!endStep || !hexEq(endStep.hex, camp)) continue;
 
-    const delay = risk && !risk.detour && !campReservation && risk.reserved && !risk.persistent ? 1 : 0;
-    arrivals.push({ unit: u, round: turnOneRounds(turn1, route.crossed) + delay });
+    contenders.push({
+      unit: u,
+      adjacent: distance(u.pos, camp) === 1 && turn1.length === 1 && hexEq(turn1[0].hex, camp),
+    });
   }
-  return arrivals;
+  return contenders;
 }
 
-function campPriorityCmp(a: { unit: UnitView; round: number }, b: { unit: UnitView; round: number }): number {
-  return (a.round - b.round)
-    || ((a.unit.kind === 'Scout' ? 1 : 0) - (b.unit.kind === 'Scout' ? 1 : 0))
-    || (a.unit.id - b.unit.id);
+function sameRoundPriorityCmp(a: UnitView, b: UnitView): number {
+  return ((a.kind === 'Scout' ? 1 : 0) - (b.kind === 'Scout' ? 1 : 0)) || (a.id - b.id);
 }
 
-/** The move preview's line: "Clears the camp for 50 Gold." When other friendly military units also arrive at the
- * camp this turn, names whoever enters first under core's camp-entry priority (earliest round, non-Scout before Scout,
- * lowest unit ID) and what clearing it gives. */
+/**
+ * The move preview's line: "Clears the camp for 50 Gold."
+ * When other friendly military units also head to the empty camp this turn:
+ * - If every turn-1 contender starts adjacent (guaranteed round-1 arrival), names the exact entrant under core's
+ *   camp-entry priority (non-Scout before Scout, lowest unit ID) and what clearing it gives.
+ * - If any contender starts farther away (where multi-round traffic can change arrival order), states the rule without
+ *   guessing a winner in TypeScript.
+ */
 export function campClearLine(
   view: PlayerView,
   camp: Hex,
   mover: UnitKind | UnitView,
   orders: readonly Order[] = [],
-  exactPath?: readonly Hex[],
+  moverSteps?: readonly PathStep[],
 ): string {
   const single = (kind: UnitKind) => {
     const prize = campPrize(view, camp, kind);
@@ -148,20 +142,37 @@ export function campClearLine(
   };
   if (typeof mover === 'string') return single(mover);
 
-  const arrivals = emptyCampArrivals(view, camp, mover, orders, exactPath).sort(campPriorityCmp);
-  const entrant = arrivals[0]?.unit;
-  if (!entrant || (arrivals.length === 1 && entrant.id === mover.id)) return single(mover.kind);
+  const contenders = emptyCampContenders(view, camp, mover, orders, moverSteps);
+  if (contenders.length === 0 || (contenders.length === 1 && contenders[0].unit.id === mover.id)) {
+    return single(mover.kind);
+  }
 
-  const faction = view.players.find((p) => p.id === view.me)?.faction;
-  const name = itemName({ kind: 'Unit', unit: entrant.kind }, faction);
-  const sameKind = arrivals.some((a) => a.unit.id !== entrant.id && a.unit.kind === entrant.kind)
-    || (mover.id !== entrant.id && mover.kind === entrant.kind);
-  const who = entrant.id === mover.id
-    ? `This ${name}`
-    : sameKind && !hexEq(entrant.pos, camp)
-      ? `Your ${name} from the ${compassFrom(camp, entrant.pos)}`
-      : `Your ${name}`;
-  return campEntryText(view, camp, entrant.kind, who, true);
+  if (contenders.every((c) => c.adjacent)) {
+    const entrant = contenders.map((c) => c.unit).sort(sameRoundPriorityCmp)[0]!;
+    const faction = view.players.find((p) => p.id === view.me)?.faction;
+    const name = itemName({ kind: 'Unit', unit: entrant.kind }, faction);
+    const sameKind = contenders.some((c) => c.unit.id !== entrant.id && c.unit.kind === entrant.kind)
+      || (mover.id !== entrant.id && mover.kind === entrant.kind);
+    const who = entrant.id === mover.id
+      ? `This ${name}`
+      : sameKind && !hexEq(entrant.pos, camp)
+        ? `Your ${name} from the ${compassFrom(camp, entrant.pos)}`
+        : `Your ${name}`;
+    return campEntryText(view, camp, entrant.kind, who, true);
+  }
+
+  const involved = contenders.some((c) => c.unit.id === mover.id)
+    ? contenders.map((c) => c.unit)
+    : [...contenders.map((c) => c.unit), mover];
+  const hasScout = involved.some((u) => u.kind === 'Scout');
+  const hasSoldier = involved.some((u) => u.kind !== 'Scout');
+  if (hasScout && hasSoldier) {
+    return 'If a Scout and another soldier arrive together, the other soldier moves in first.';
+  }
+  const prize = campPrize(view, camp, mover.kind);
+  return prize === 'city'
+    ? 'The first unit to arrive clears the camp and founds a city there.'
+    : `The first unit to arrive clears the camp${prize ? ` for ${prize}` : ''}.`;
 }
 
 /** The hover card's line for a camp in sight with nobody on it: "Nobody guards it. Move a military unit in for 50 Gold." */

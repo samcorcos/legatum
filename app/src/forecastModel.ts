@@ -4,7 +4,7 @@
 import { campAt, ownerName as ownerNameOf } from './barbarians';
 import { campEntryText } from './campPrize';
 import { empireIfMet, factionIfMet, unmetPlayer } from './empires';
-import { hexEq } from './hex';
+import { compassFrom, hexEq } from './hex';
 import { withThe } from './resources';
 import type { BattleForecast, CityAssaultForecast, CombinedUnitForecast, Hex, Order, PlayerView, UnitView } from './types';
 import { attacksInMelee, itemName } from './data';
@@ -16,7 +16,7 @@ import { defenderAt, exactOdds } from './combat';
 import { peakAttackCost, previewPath } from './path';
 import { attackAftermath } from './aftermath';
 import { backlashText, fallBacklash } from './limitedWars';
-import { liberationLine, assaultSummary, attackerRisk, compassFrom, lastCityWarning, occupationLockWarning, cityFireOutcome, cityShotTarget, cityStrikeWarning, celticSack, forecastWinLabel, homecoming, homecomingLine, type AssaultHealth } from './ui/forecastWarnings';
+import { liberationLine, assaultSummary, attackerRisk, lastCityWarning, occupationLockWarning, cityFireOutcome, cityShotTarget, cityStrikeWarning, celticSack, forecastWinLabel, homecoming, homecomingLine, type AssaultHealth } from './ui/forecastWarnings';
 
 /** The target's name for titles ("Attack Sunken India"), never raw coordinates. */
 export function forecastTargetName(view: PlayerView, target: Hex): string | null {
