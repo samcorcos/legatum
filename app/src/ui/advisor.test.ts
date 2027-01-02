@@ -2,7 +2,7 @@ import { DISCOVERY_IDS } from './advisorDiscovery';
 import { withThe } from '../resources';
 import { possessiveName } from '../plural';
 import { describe, expect, it, vi } from 'vitest';
-import { EMPIRE_INTRO, SECTIONS_INTRO } from './advisorTips';
+import { EMPIRE_INTRO } from './advisorTips';
 import * as cityFire from '../cityFire';
 import { beginWonder, FixtureClient, viewFromFixture } from '../test/fixtureEngine';
 import { nextStep, pendingDecisions } from '../turnFlow';
@@ -205,11 +205,9 @@ describe('one decision at a time', () => {
     expect(built?.steps[0].target).toEqual({ kind: 'control', name: 'research' });
     expect(advisorSuggestion(next, [...seen, card!.id], [])?.id).not.toBe(card!.id);
     expect(advisorSuggestion({ ...next, eraUp: undefined }, seen, [])?.id).not.toBe(card!.id);
-    // The turn he introduces the Empire view, or the sections, it waits.
-    for (const intro of [EMPIRE_INTRO, SECTIONS_INTRO]) {
-      expect(advisorSuggestion(next, seen, [], {}, { [intro]: view.turn })).toBeNull();
-      expect(advisorSuggestion(next, seen, [], {}, { [intro]: view.turn - 1 })?.id).toBe(card!.id);
-    }
+    // The turn he introduces the Empire view, it waits.
+    expect(advisorSuggestion(next, seen, [], {}, { [EMPIRE_INTRO]: view.turn })).toBeNull();
+    expect(advisorSuggestion(next, seen, [], {}, { [EMPIRE_INTRO]: view.turn - 1 })?.id).toBe(card!.id);
     expect(advisorSuggestion({ ...next, eraUp: { era: 1, hash: 'first' } }, seen, [])?.id).not.toMatch(/^era:/);
     expect(advisorSuggestion({ ...next, eraUp: { era: 3, hash: 'other' } }, seen, [])?.id).not.toMatch(/^era:/);
   });

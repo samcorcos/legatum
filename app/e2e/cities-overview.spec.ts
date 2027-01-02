@@ -85,7 +85,6 @@ for (const size of SIZES) test.describe(`Cities section ${size.width}x${size.hei
     await expect(rows(page)).toHaveCount(5);
     await expect(cities.locator('.ec-count')).toContainText('5 cities');
     await expect(cities.getByRole('button', { name: 'Close', exact: true })).toBeInViewport({ ratio: 1 });
-    await cities.getByRole('button', { name: 'All columns' }).click();
     for (const heading of ['City', 'Population', 'Food', 'Production', 'Gold', 'Science', 'Strength', 'Building']) await expect(cities.getByRole('columnheader', { name: heading })).toBeInViewport({ ratio: 1 });
     await expect(cities).toHaveCSS('transform', 'matrix(1, 0, 0, 1, 0, 0)');
     await fits(page);
@@ -113,21 +112,21 @@ for (const size of SIZES) test.describe(`Cities section ${size.width}x${size.hei
     expect(await names(page)).toEqual(['Geneva', 'Basel', 'Bern', 'Lugano', 'Zurich']);
     expect(await page.evaluate(() => localStorage.getItem('legatum.cities-sort.v1'))).toBe('{"key":"name","dir":"asc"}');
 
-    // A click anywhere in a row opens the city's own panel beside the list, and the map centres on it.
+    // A click anywhere in a row opens the city's own panel on the left without moving the camera.
     const bern = f.find((c) => c.name === 'Bern')!;
+    const beforeFocus = await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().focus);
     await rows(page).filter({ hasText: 'Bern' }).locator('td.ec-build').click();
     await expect(page.locator('.city-panel .cp-name')).toHaveText('Bern');
     await expect(cities).toBeVisible();
-    const state = await page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return { selection: s.selection, focus: s.focus?.hex }; });
+    const state = await page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return { selection: s.selection, focus: s.focus }; });
     expect(state.selection).toEqual({ kind: 'city', id: bern.id });
-    expect(state.focus).toEqual(bern.pos);
+    expect(state.focus).toEqual(beforeFocus);
     await shot(page, size, '03-after-going-to-bern');
   });
 
   test('a damaged city and many more: the table stays inside the panel, and its header stays put', async ({ page }) => {
     await load(page, (f) => { f.cities.find((c) => c.name === 'Zurich')!.hp = 100; });
     await page.keyboard.press('c');
-    await panel(page).getByRole('button', { name: 'All columns' }).click();
     await expect(rows(page).filter({ hasText: 'Zurich' }).getByRole('progressbar', { name: 'City health' })).toBeVisible();
     await fits(page);
     await shot(page, size, '05-damaged-city');

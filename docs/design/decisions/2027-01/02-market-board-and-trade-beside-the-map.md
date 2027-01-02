@@ -4,7 +4,7 @@
 
 **Decided by the maintainer:**
 
-- **Trade opens beside the close 3D map without zooming out to the Empire view.** Clicking Trade or a top-bar material's Buy/Sell opens the Trade side panel beside the close map, even once the Empire view is unlocked. Clicking Cities, Army or Diplomacy from outside the panel (for example via `C`, the Cities button, a rival portrait, or the command bar) still zooms out to the Empire view even while Trade is open beside the map; switching tabs inside an already-open side panel stays beside the map, and opening Trade while already in the Empire view stays in the Empire view.
+- **Trade opens without moving the camera.** *(Updated 2027-01-02 by [02-empire-management-workspace.md](02-empire-management-workspace.md), [#5377](https://github.com/samcorcos/legatum/issues/5377): clicking Trade or a top-bar material's Buy/Sell now opens Trade inside the full-screen Empire Management workspace instead of a 352 px side panel, still without zooming out or moving the camera; there is no separate side ticker for Trade.)*
 - **No price floors, ceilings or market manipulation.** The underlying world market rules and price curve stay untouched and purely driven by trades.
 - **Make price swings, purchases and price history visible:**
   - Coloured green (`▲`) and red (`▼`) arrows and numeric deltas showing how much each material's price rose or fell last turn, plus `% vs normal` against its starting price so players can judge whether a price is high or low.

@@ -23,12 +23,7 @@ export async function everyday(page: Page, age: 'Classical' | 'Industrial', pict
   await page.getByTestId('market-order').click();
   await expect.poll(orders).toContain('MarketBuy');
 
-  // Before the Industrial Age only two sections stand together, so Cities is opened from the top bar.
-  if (age === 'Classical') {
-    await panel.getByRole('button', { name: 'Close', exact: true }).click();
-    await expect(panel).toBeHidden();
-    await page.getByTestId('cities-button').click();
-  } else await tab('Cities');
+  await tab('Cities');
   await expect(page.locator('.ep-nav > [aria-current]')).toHaveAttribute('data-section', 'Cities');
   await picture('cities-compared');
 

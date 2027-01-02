@@ -37,7 +37,7 @@ export function currentFocus(): LiveFeedbackFocus | undefined {
   const focus: LiveFeedbackFocus = {};
   if (s.techOpen) focus.panel = 'tech';
   else if (s.reportOpen) focus.panel = 'report';
-  else if (useEmpirePanel.getState().shown && !s.selection) { const { section } = useEmpirePanel.getState(); focus.panel = section === 'Diplomacy' && s.diplomacyTeam !== null ? `diplomacy:${s.diplomacyTeam}` : section.toLowerCase(); }
+  else if (useEmpirePanel.getState().shown && !s.selection) { const { section, beside } = useEmpirePanel.getState(), shown = beside ? section : 'Overview'; focus.panel = shown === 'Diplomacy' && s.diplomacyTeam !== null ? `diplomacy:${s.diplomacyTeam}` : shown.toLowerCase(); }
   else if (s.selection?.kind === 'unit') {
     focus.selection = `unit:${s.selection.id}`;
     focus.panel = 'unit';

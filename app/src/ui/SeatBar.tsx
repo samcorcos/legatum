@@ -160,8 +160,8 @@ export function SeatBar({ railList = false, onDone, race }: { railList?: boolean
   const resolveToEnd = useGame((s) => s.resolveToEnd);
   const stopResolving = useGame((s) => s.stopResolving);
   const [showOrders, setShowOrders] = useState(false);
-  // In the Empire view This Turn is part of the side panel (map/EmpirePanel.tsx).
-  const inPanel = useEmpirePanel((s) => s.shown), beside = useEmpirePanel((s) => s.beside), openEmpire = useGame((s) => s.diplomacyTeam), inDiplomacy = useEmpirePanel((s) => s.shown && s.section === 'Diplomacy');
+  // In the Empire view and workspace This Turn is part of the panel (map/EmpirePanel.tsx).
+  const inPanel = useEmpirePanel((s) => s.shown), beside = useEmpirePanel((s) => s.beside), openEmpire = useGame((s) => s.diplomacyTeam), inDiplomacy = useEmpirePanel((s) => s.beside && s.section === 'Diplomacy');
   const { scroll: body, overflow: bodyScrolls } = useScrollHint();
   const ctaStill = motionStill(useReducedMotion(), useCombatFx().enabled);
   const touch = useCoarsePointer();

@@ -39,7 +39,9 @@ export function cardCovers(rects: DOMRect[], card: Box): boolean {
 }
 
 export function readScreen(): Screen | null {
-  // The Empire view's panel reaches the top, so he stands beside it, on the two map buttons. The map ends where it starts.
+  // The full-screen workspace covers the map, leaving no free map for the standing figure (`Advisor.tsx` uses `.in-dialog` there).
+  if (boxes(`.game ${EMPIRE}[data-workspace]`).length) return null;
+  // The Empire map's Overview column reaches the top, so he stands beside it, on the two map buttons. The map ends where it starts.
   const panel = boxes(`.game ${EMPIRE}`)[0], parts = boxes(panel ? '.game .empire-switch' : '.game .hud-bottom-right, .game .d-turnbox');
   if (!parts.length) return null;
   const width = panel?.left ?? innerWidth;

@@ -23,7 +23,7 @@ import { VpPips } from '../ui/vpParts';
 import { Back, useDesk } from './EmpireTrade';
 import { knownPairs, knownTiesOf, metEmpires, nextStep, runningWith, tiesOf, turnsLeft } from './empireDeals';
 import { showGood } from './empireOpen';
-import { closePanel, useEmpirePanel, useWideFits } from './empirePanelShown';
+import { closePanel, useEmpirePanel } from './empirePanelShown';
 import { usingTab } from '../lastInput';
 import './empireDeals.css';
 
@@ -100,9 +100,8 @@ function Empires({ view, orders, errors, teams, unmet, back }: Turn & { teams: T
   </>;
 }
 
-/** Public Wars and Alliances between all known empires: scannable pair lists plus the full matrix (expandable to show full empire names). */
+/** Public Wars and Alliances between all known empires: scannable pair lists plus the full matrix with full empire names. */
 function RelationsTab({ view, watching, teams, unmet }: { view: PlayerView; watching: boolean; teams: TeamId[]; unmet: number }) {
-  const wide = useEmpirePanel((s) => s.wide), fits = useWideFits();
   const pairs = knownPairs(view, watching), wars = pairs.filter((p) => p.state === 'War'), allies = pairs.filter((p) => p.state === 'Alliance');
   const empty = teams.length === 0 ? 'No other empires met yet.' : pairs.length === 0 ? 'All met empires are at Peace.' : null;
   const side = (team: TeamId) => {
@@ -114,8 +113,7 @@ function RelationsTab({ view, watching, teams, unmet }: { view: PlayerView; watc
         : <button type="button" className="link" onClick={() => openEmpireFromTab(team)}>{label}</button>}
     </span>;
   };
-  const toggle = fits ? <button type="button" className="link" onClick={() => useEmpirePanel.setState({ wide: !wide })}>{wide ? 'Hide names' : 'Show names'}</button> : undefined;
-  return <div id="ed-panel-relations" role="tabpanel" aria-labelledby="ed-tab-relations" className={wide && fits ? 'ed-rel-wide' : undefined} data-testid="empire-relations">
+  return <div id="ed-panel-relations" role="tabpanel" aria-labelledby="ed-tab-relations" className="ed-rel-wide" data-testid="empire-relations">
     {empty && <p className="muted">{empty}</p>}
     {wars.length > 0 && <section aria-label="Active Wars"><h4>Active Wars</h4>
       <ul className="ed-list ed-pairs">{wars.map((p) => <li key={`war-${p.a}-${p.b}`}>
@@ -130,7 +128,7 @@ function RelationsTab({ view, watching, teams, unmet }: { view: PlayerView; watc
       </li>)}</ul>
     </section>}
     {unmet > 0 && teams.length > 0 && <p className="muted">{unmet === 1 ? '1 empire' : `${unmet} empires`} not met yet.</p>}
-    <RelationsView view={view} watching={watching} action={toggle} />
+    <RelationsView view={view} watching={watching} />
   </div>;
 }
 

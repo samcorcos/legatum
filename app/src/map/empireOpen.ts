@@ -1,8 +1,8 @@
-// Ways into the Trade and Diplomacy sections from anywhere on the page: in the Empire view, or in the panel beside the map (`empirePanelShown.ts`).
+// Ways into the Trade and Diplomacy sections from anywhere on the page: opens the full-screen workspace (`empirePanelShown.ts`) without moving the camera.
 import type { TradeItem } from '../quickTrade';
 import { useGame } from '../store';
 import type { TeamId } from '../types';
-import { openPanel, openSection, useEmpirePanel } from './empirePanelShown';
+import { openPanel, useEmpirePanel } from './empirePanelShown';
 
 /** A material, or Food, in the Trade section. */
 export function showGood(kind: TradeItem, side?: 'buy' | 'sell') {
@@ -15,9 +15,9 @@ export function showTrade(side?: 'buy' | 'sell') {
   useGame.getState().set({ marketDraft: null });
   useEmpirePanel.setState({ side });
 }
-/** An empire in the Diplomacy section, or the list of them. `stay`: switch inside an already-open panel without zooming out. */
-export function showEmpire(team: TeamId | null, stay = false) {
-  if (stay && useEmpirePanel.getState().beside) openSection('Diplomacy'); else openPanel('Diplomacy');
+/** An empire in the Diplomacy section, or the list of them. */
+export function showEmpire(team: TeamId | null, _stay = false) {
+  openPanel('Diplomacy');
   useGame.getState().set({ diplomacyTeam: team });
 }
 /** The Relations tab of the Diplomacy section: active Wars, Alliances and the full table. */

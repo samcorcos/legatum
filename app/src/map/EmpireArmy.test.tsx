@@ -60,7 +60,7 @@ afterEach(() => {
   act(() => root.unmount());
   host.remove();
   useEmpire.setState({ empire: false });
-  useEmpirePanel.setState({ shown: false, section: 'Overview', wide: false });
+  useEmpirePanel.setState({ shown: false, section: 'Overview' });
   vi.unstubAllGlobals();
 });
 const draw = () => { useGame.setState({ views: [view] }); act(() => root.render(<EmpireArmy view={view} />)); };
@@ -287,13 +287,9 @@ it('puts what waits first, then upgrades, then the other fighting units, then ci
   expect(names()).toEqual(order);
 });
 
-it('counts the badly hurt, and gives the exact health with every column', () => {
+it('shows the exact health range and marks badly hurt units', () => {
   const [a, b] = add('Archer', 3);
   a!.hp = 59; b!.hp = 60;
-  draw();
-  expect(types()[0]!.textContent).toMatch(/1 hurt$/);
-  useEmpirePanel.setState({ wide: true });
-  vi.stubGlobal('innerWidth', 1440);
   draw();
   expect(types()[0]!.textContent).toContain('59–100');
   expect([...types()[0]!.querySelectorAll('.neg')].map((x) => x.textContent)).toEqual(['59']);
@@ -432,7 +428,7 @@ it('says what nothing can pay for, for all of them or for the only one', () => {
   stock(5);
   draw();
   const line = (kind: string) => host.querySelector(`[data-type="land-${kind}"]`)!.parentElement!.textContent!;
-  expect(line('Musketman')).toBe('Musketman5To Rifleman: 5 need 45 more Munitions');
+  expect(line('Musketman')).toBe('Musketman5100MeleeRenaissanceTo Rifleman: 5 need 45 more Munitions');
   expect(line('Spearman')).toMatch(/: needs 5 more Munitions$/);
   press(types()[0]!);
   press(types()[1]!);

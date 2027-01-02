@@ -125,24 +125,19 @@ describe('before the view opens', () => {
   });
 });
 describe('once it is open', () => {
-  it.each(IN_PANEL)('%s opens its section in the Empire view', (_, way) => {
+  it.each(IN_PANEL)('%s opens its section in the workspace from the Empire view without moving the camera', (_, way) => {
     game(EMPIRE_AGE, 'Empire view');
     way.go();
     if (way.team !== undefined) expect(state().diplomacyTeam).toBe(way.team);
-    expect(where()).toEqual({ section: way.section, beside: false, zoomed: 0 });
+    expect(where()).toEqual({ section: way.section, beside: true, zoomed: 0 });
   });
-  it.each(ALL)('%s opens its section from the close 3D map (Trade stays beside it, others zoom out)', (_, way) => {
+  it.each(ALL)('%s opens its section in the workspace from the close 3D map without zooming out', (_, way) => {
     game(EMPIRE_AGE, '3D');
     way.go();
-    if (way.section === 'Trade') {
-      expect(went).not.toHaveBeenCalled();
-      expect(where()).toEqual({ section: 'Trade', beside: true, zoomed: 0 });
-    } else {
-      expect(went).toHaveBeenCalledWith(true);
-      expect(where()).toEqual({ section: way.section, beside: false, zoomed: 1 });
-    }
+    expect(went).not.toHaveBeenCalled();
+    expect(where()).toEqual({ section: way.section, beside: true, zoomed: 0 });
   });
-  it.each(ALL)('%s opens its section beside the 2D map', (_, way) => {
+  it.each(ALL)('%s opens its section in the workspace on the 2D map', (_, way) => {
     game(EMPIRE_AGE, '2D');
     way.go();
     if (way.team !== undefined) expect(state().diplomacyTeam).toBe(way.team);
@@ -150,17 +145,17 @@ describe('once it is open', () => {
   });
 });
 describe('for someone who only watches, in any Age', () => {
-  it.each(WATCHED)('%s opens its section', (_, way) => {
+  it.each(WATCHED)('%s opens its section in the workspace', (_, way) => {
     game(1, 'Empire view', 0);
     way.go();
     if (way.team !== undefined) expect(state().diplomacyTeam).toBe(way.team);
-    expect(where()).toEqual({ section: way.section, beside: false, zoomed: 0 });
+    expect(where()).toEqual({ section: way.section, beside: true, zoomed: 0 });
   });
 });
 it('opens the Relations tab in Diplomacy', () => {
   game(EMPIRE_AGE, 'Empire view');
   command('Wars and Alliances')();
-  expect(where()).toEqual({ section: 'Diplomacy', beside: false, zoomed: 0 });
+  expect(where()).toEqual({ section: 'Diplomacy', beside: true, zoomed: 0 });
   expect([state().diplomacyTeam, useEmpirePanel.getState().relations]).toEqual([null, true]);
 });
 it('covers every file that leads there', () => {

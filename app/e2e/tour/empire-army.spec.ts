@@ -64,7 +64,7 @@ for (const size of SIZES) test.describe(`the Empire view's Army ${size.name}`, (
       const store = (window as unknown as GameWindow).legatum, s = store.getState();
       store.setState({ client: Object.assign(Object.create(s.client!), { validate: () => [] }) } as never);
     });
-    await expect(tab('Overview')).toHaveAttribute('aria-current', 'page');
+    await expect(page.locator('.empire-panel')).not.toHaveAttribute('data-workspace');
     await tab('Army').click();
     const types = page.getByTestId('empire-type'), panel = page.locator('.ep-body');
     await expect(types.first()).toBeVisible();
@@ -101,8 +101,8 @@ for (const size of SIZES) test.describe(`the Empire view's Army ${size.name}`, (
     await page.locator('.ea-up.done').getByRole('button', { name: 'Undo' }).click();
     await expect(page.locator('.ea-up.done')).toHaveCount(0);
 
-    await page.getByRole('button', { name: 'All columns' }).click();
-    await expect.poll(async () => (await page.locator('.empire-panel').boundingBox())!.width).toBe(560);
+    // Every column is already shown by default in the full-screen workspace.
+    await expect(page.locator('.ea-table thead th')).toHaveCount(6);
     await types.first().click();
     await expect(page.getByTestId('empire-unit')).toHaveCount(5);
     expect(await panel.evaluate((b) => b.scrollWidth - b.clientWidth)).toBe(0);

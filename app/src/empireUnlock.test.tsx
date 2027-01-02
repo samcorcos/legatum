@@ -6,7 +6,7 @@ import { EMPIRE_AGE, empireLockText, empireOpen } from './empireUnlock';
 import { useCombatFx } from './feel';
 import { onGo, useEmpire } from './map/empire';
 import { EmpireView } from './map/EmpireView';
-import { closePanel, openPanel, resetPanel, useEmpirePanel } from './map/empirePanelShown';
+import { openPanel, resetPanel } from './map/empirePanelShown';
 import { useMapDisplay } from './platform/mapDisplay';
 import { useGame } from './store';
 import { citiesFixture } from './test/citiesFixture';
@@ -204,20 +204,11 @@ describe('the introduction', () => {
     wait(900);
     expect(talk()).toBeNull();
   });
-  it('on the 2D map tells of the five sections instead, once, and leaves the Empire view to be introduced', () => {
+  it('does not introduce sections on the 2D map (all five sections are open from turn 1), and still introduces the 3D Empire view when switched to 3D', () => {
     useEmpire.setState({ ready: false });
     start({ world_age: EMPIRE_AGE - 1 });
     expect(talk()).toBeNull();
     change({ world_age: EMPIRE_AGE, turn: view.turn + 1 });
-    wait(900);
-    expect(talk()!.textContent).toContain('The side panel now has five sections');
-    expect(talk()!.textContent).not.toContain('Empire view');
-    fireEvent.click(screen.getByRole('option', { name: 'Open the panel' }));
-    expect(useEmpirePanel.getState()).toMatchObject({ beside: true, section: 'Overview' });
-    expect(went).not.toHaveBeenCalled();
-    expect(talk()).toBeNull();
-    act(() => closePanel());
-    change({ turn: view.turn + 1 });
     wait(900);
     expect(talk()).toBeNull();
     // They change to the 3D map.
@@ -225,40 +216,13 @@ describe('the introduction', () => {
     wait(900);
     expect(talk()!.textContent).toContain('You can now use the Empire view');
   });
-  it('stops speaking when the player opens the panel themselves, and his ordinary advice comes back the next turn', () => {
+  it('closes an open advisor conversation when the workspace opens', () => {
     useEmpire.setState({ ready: false });
     useAdvisor.setState({ enabled: true });
     start();
-    expect(talk()!.textContent).toContain('The side panel now has five sections');
-    act(() => { openPanel('Cities'); });
-    // Gone, not only out of sight, with the panel still open.
-    expect(talk()).toBeNull();
-    expect(useAsk.getState().talking).toBeNull();
-    act(() => closePanel());
-    wait(900);
-    expect(talk()).toBeNull();
-    expect(useEmpireIntroduced.getState().seen).toEqual([`${KEY}:2d`]);
-    // His ordinary advice waits for the next turn.
-    expect(screen.queryByTestId('advisor')).toBeNull();
-    act(() => useGame.setState((s) => ({ views: [{ ...s.views![0]!, turn: s.views![0]!.turn + 1 }] })));
-    wait(900);
-    expect(screen.queryByTestId('advisor')).not.toBeNull();
-    // A question asked beside him goes the same way: he has no place beside that panel.
     act(() => openAsk('win'));
     expect(talk()).not.toBeNull();
     act(() => { openPanel('Cities'); });
-    expect(talk()).toBeNull();
-  });
-  it('says nothing of the sections to a player who has them open when they come, or knows the Empire view', () => {
-    useEmpire.setState({ ready: false });
-    useEmpirePanel.setState({ beside: true });
-    start();
-    act(() => closePanel());
-    wait(900);
-    expect(talk()).toBeNull();
-    expect(useEmpireIntroduced.getState().seen).toEqual([`${KEY}:2d`]);
-    act(() => useEmpireIntroduced.setState({ seen: [KEY] }));
-    wait(900);
     expect(talk()).toBeNull();
   });
   it('leaves his other advice off', () => {

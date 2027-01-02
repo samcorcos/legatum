@@ -181,6 +181,11 @@
 .advisor-ring.map-target { z-index: 65; border: 0; border-radius: 0; box-shadow: none; color: var(--gilt); }
 .advisor-ring.map-target.advisor-ring--place { color: #fff8e6; filter: drop-shadow(0 0 8px rgba(24, 18, 8, 0.85)) drop-shadow(0 0 14px var(--gilt)); }
 dialog.tech-modal:has(.advisor-card.in-dialog) .modal-foot { min-height: 48px; visibility: hidden; }
+/* Reserve a dedicated band below .ep-body when the compact advisor bar sits in the workspace so it never covers workspace rows. */
+.game:has(.advisor-card.in-dialog) .empire-panel[data-workspace] .ep-body { margin-bottom: var(--ep-advisor-h, 54px); }
+@media (pointer: coarse) {
+  .game:has(.advisor-card.in-dialog) .empire-panel[data-workspace] .ep-body { --ep-advisor-h: 64px; }
+}
 @media (prefers-reduced-motion: reduce) { .advisor-ring { animation: none; } }
 
 /* Only the selection dock shrinks. Keep the top and the controls under the pointer still. */

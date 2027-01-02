@@ -1,5 +1,5 @@
 import { goTo, useEmpire } from '../map/empire';
-import { closePanel, openSection, useEmpirePanel } from '../map/empirePanelShown';
+import { closePanel, useEmpirePanel } from '../map/empirePanelShown';
 import { AskIcon } from './ask/AskLink';
 import { AskRing } from './ask/AskRing';
 import { openAsk } from './ask/askState';
@@ -124,16 +124,17 @@ function useActivePlayClock() {
 
 // The normal sidebar owns these disclosures. The alternate desktop frame mounts them in a rail first.
 function showSidebar(page: 'turn' | 'race', openRail?: (page: 'turn' | 'race') => void) {
-  // The side panel takes the place of both. Beside a map it goes away. In the Empire view its Overview has This Turn, and only the
-  // close map has the table of rivals.
+  // The workspace covers the map; closing it returns to the close map (or the Empire map's Overview column, which holds This Turn).
   const { shown, beside } = useEmpirePanel.getState(), { empire } = useEmpire.getState();
   let leaving = page === 'race' && empire;
-  // Beside a map the panel is `shown` until it has slid out, and what it holds goes with it.
+  // Beside a map the panel is `shown` until it has faded out, and what it holds goes with it.
   const inPanel = shown && empire && !leaving, wait = shown && !inPanel ? 5000 : 1000;
-  if (leaving) goTo(false);
-  else {
+  if (leaving) {
+    if (beside) closePanel();
+    goTo(false);
+  } else {
     openRail?.(page);
-    if (beside) closePanel(); else if (inPanel) openSection('Overview');
+    if (beside) closePanel();
   }
   const id = page === 'turn' ? 'pending-orders' : 'leader-ribbon-drawer', asked = performance.now();
   const find = () => {

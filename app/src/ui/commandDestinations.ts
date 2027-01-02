@@ -134,7 +134,7 @@ export function destinations(s: State, menu: (page: MenuPage) => void, sidebar: 
   const market = !!view.market?.length && !isNoGoldPlayer(view);
   const screens = {
     cities: [
-      ...(empireOpenIn(s) ? [row('Overview', 'Your empire', 'gold materials missions needs', () => openPanel('Overview'))] : []),
+      row('Overview', 'Your empire', 'gold materials missions needs', () => openPanel('Overview')),
       row('Cities', 'Your empire', 'production buildings population economy change production', () => openPanel('Cities')),
       row('Army', 'Your empire', 'military units upgrades aircraft', () => openPanel('Army')),
     ],

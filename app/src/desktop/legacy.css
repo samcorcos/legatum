@@ -4,13 +4,11 @@
 :root .game.desk-game { --hud-height: 32px; --race-top: 44px; --race-width: 0px; --story-right: 16px; --lens-bottom: 112px; }
 :root .game.desk-game:has(.d-rail) { --story-right: 300px; }
 /* The connection banner centres on the open map: beside an open unit or city panel, and beside the rail's list. */
-.desk-game { --conn-left: 0px; --conn-right: 0px; }
+.desk-game { --conn-left: 0px; --conn-right: 0px; --dock-end: 292px; }
 .desk-game:has(.left-dock > *) { --conn-left: 292px; }
 .desk-game:has(.d-rail) { --conn-right: 284px; }
-/* The panel of sections, as wide as it is now. */
-:root .game.desk-game:has(.empire-panel:not([aria-hidden='true'])) { --story-right: calc(var(--ep-w, 352px) + 16px); --conn-right: var(--ep-w, 352px); }
-/* Every column of a table leaves no room between a unit's card and the panel. With no card there, the report has that side too. */
-:root .game.desk-game:has(.ec-table.all):not(:has(.left-dock > *)) { --story-left: 16px; }
+/* The Empire map's 352 px Overview column reserves its edge; the full-screen workspace leaves banners centred over it. */
+:root .game.desk-game:has(.empire-panel:not([aria-hidden='true']):not([data-workspace])) { --story-right: calc(var(--ep-w, 352px) + 16px); --conn-right: var(--ep-w, 352px); }
 .desk-game .seat-frame { display: none; }
 
 /* Minimap (increment 4 gives it the lens slip): fixed in the console's left corner, standing 22 px proud of it,

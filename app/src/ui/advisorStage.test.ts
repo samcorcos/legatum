@@ -134,6 +134,10 @@ it('stays off the Empire view’s side panel, and above the two map buttons besi
     card.getBoundingClientRect = () => new DOMRect(at.left - 100, low - 200, 320, 200);
     expect(now('speak')).toEqual({ ...speaking, figure: null });
     card.remove();
+    // Full-screen workspace covers the map, so readScreen yields the standing figure (Advisor uses .in-dialog).
+    panel.setAttribute('data-workspace', 'true');
+    expect(readScreen()).toBeNull();
+    panel.removeAttribute('data-workspace');
     // Put away, it takes no room.
     panel.setAttribute('aria-hidden', 'true');
     expect(stageLayout('rest', readScreen()!).figure).not.toBeNull();

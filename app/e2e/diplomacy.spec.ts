@@ -116,13 +116,15 @@ test('Diplomacy: the advisor never stands over the panel (1280×800)', async ({ 
   const hint = page.getByTestId('advisor');
   await expect(hint).toBeVisible();
   await openDiplomacy(page);
-  // The advisor stays, clear of the panel, and is there when it closes.
+  // In the full-screen workspace, the advisor switches to its compact bar below .ep-body and never covers workspace content.
+  await expect(hint).toHaveClass(/in-dialog/);
   await expect.poll(async () => {
-    const card = await hint.boundingBox(), side = (await panel(page).boundingBox())!;
-    return !card || card.x + card.width <= side.x;
+    const card = await hint.boundingBox(), body = (await panel(page).locator('.ep-body').boundingBox())!;
+    return !card || card.y >= body.y + body.height - 1;
   }).toBe(true);
   await closePanel(page);
   await expect(hint).toBeVisible();
+  await expect(hint).not.toHaveClass(/in-dialog/);
 });
 
 test('Diplomacy: a human offers an alliance and sees the AI decision and its reasons', async ({ page }) => {
@@ -358,19 +360,9 @@ test.describe('relations overview, alliance loop, and alliance upkeep/betrayal',
       await expect(tableRegion.locator('.relations-cell.alliance')).not.toHaveCount(0);
       await mkdir(relShots, { recursive: true });
       await page.screenshot({ path: `${relShots}/${size.name}.png`, animations: 'disabled' });
-      // Show names toggle widens the panel and displays full empire names cleanly.
-      const showNames = panel(page).getByRole('button', { name: 'Show names' });
-      if (size.width >= 1440) {
-        await expect(showNames).toBeVisible();
-        await showNames.click();
-        await page.waitForTimeout(300);
-        const panelWidth = await panel(page).evaluate((el) => el.getBoundingClientRect().width);
-        expect(panelWidth).toBeGreaterThan(400);
-        await expect(tableRegion.locator('tbody th').filter({ hasText: 'Byzantium' }).locator('span').last()).toBeVisible();
-        expect(await tableRegion.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
-        if (process.env.LEGATUM_SHOTS) await page.screenshot({ path: `${process.env.LEGATUM_SHOTS}/${size.name}-wide.png`, animations: 'disabled' });
-        await panel(page).getByRole('button', { name: 'Hide names' }).click();
-      }
+      // Full empire names are always visible in the workspace Relations table (no Show names toggle needed).
+      await expect(tableRegion.locator('tbody th').filter({ hasText: 'Byzantium' }).locator('span').last()).toBeVisible();
+      expect(await tableRegion.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
     });
   }
 
