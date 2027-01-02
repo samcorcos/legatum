@@ -1,11 +1,11 @@
 // Pre-Ready order-conflict warnings (#5402):
-// - Buying a city targeted by an active or queued Take mission (drops target / cancels mission).
+// - Buying a city targeted by a mission where BuyCity does not count (same-turn start, non-buyable terms, or unclosed Ring).
 // - Placing an infinite Project ahead of other builds in a city queue (stalls subsequent builds).
 // - Starting or running a mission in a city currently running an infinite Project.
 // - Unescorted Settlers founding or moving into visible enemy capture reach (`settlerRisk.ts`).
 import { isGrow, itemName, sameItem } from './data';
 import { isOccupied } from './limitedWars';
-import { missionText } from './missions/catalog';
+import { missionText, type MissionText } from './missions/catalog';
 import { missionAt, missionWork, missionsLaid, projectHolds, type Slot } from './missions/model';
 import { acceptedOrders, effectiveProduction, isProductionOrder, productionQueue } from './orders';
 import { movesThisTurn } from './provinces';
@@ -40,9 +40,20 @@ export interface BuyCityMissionConflict {
   text: string;
 }
 
+/** Whether core credits `BuyCity` for this mission's `Take` deed when started on an earlier turn (`Terms::buyable`). */
+function missionTermsBuyable(text: MissionText | null): boolean {
+  const kind = text?.terms?.kind;
+  return text?.take !== undefined && (kind === 'taken' || kind === 'keep' || kind === 'hold');
+}
+
 /**
- * Warn when `BuyCity` targets a city named by one of your active or queued-this-turn `Take` missions:
- * core counts a purchase as `CityBought`, never as a capture, so the mission drops the target or cancels.
+ * Warn when `BuyCity` targets a city named by one of your active or queued-this-turn missions in a
+ * case where core drops the target instead of crediting the purchase (#5379 / #5420):
+ * - Buying on the same turn the mission starts or moves (`since === view.turn`, core `begun_now`).
+ * - Buying for non-buyable terms/deeds (`Terms::Return`, `Terms::Triumph`, etc.).
+ * - Buying before an unclosed `Deed::Ring` is completed (`!target.ringed`).
+ * Active `Take` missions with `Taken`, `Hold`, or `Keep` terms started on an earlier turn credit the
+ * purchase, so they do not warn.
  */
 export function buyCityMissionConflict(
   view: PlayerView,
@@ -53,19 +64,48 @@ export function buyCityMissionConflict(
   const accepted = acceptedOrders(orders, errors);
   const laid = missionsLaid(view, accepted);
   const faction = view.players.find((p) => p.id === view.me)?.faction;
-  const mission = (laid.missions ?? []).find(
-    (m) => m.player === view.me && m.status === 'active' && m.targets?.some((t) => t.city === cityId && !t.done),
-  );
-  if (!mission) return null;
-  const missionName = missionText(faction, mission.chapter, mission.route)?.name ?? 'your mission';
-  const cityName = view.cities.find((c) => c.id === cityId)?.name ?? 'this city';
-  return {
-    cityId,
-    cityName,
-    missionName,
-    slot: { chapter: mission.chapter, route: mission.route },
-    text: `Buying ${cityName} does not count as taking it: “${missionName}” will drop this target or cancel.`,
-  };
+  for (const mission of laid.missions ?? []) {
+    if (mission.player !== view.me || mission.status !== 'active') continue;
+    const target = mission.targets?.find((t) => t.city === cityId && !t.done);
+    if (!target) continue;
+    const text = missionText(faction, mission.chapter, mission.route);
+    const missionName = text?.name ?? 'your mission';
+    const cityName = view.cities.find((c) => c.id === cityId)?.name ?? 'this city';
+    const begunNow = mission.since === view.turn;
+    const buyable = missionTermsBuyable(text);
+    const unclosedRing = !!text?.deeds.some((d) => d.startsWith('Before the rival city falls')) && !target.ringed;
+    if (begunNow) {
+      return {
+        cityId,
+        cityName,
+        missionName,
+        slot: { chapter: mission.chapter, route: mission.route },
+        text: buyable
+          ? `Buying ${cityName} on the turn “${missionName}” starts does not count — wait a turn, or “${missionName}” will drop this target or cancel.`
+          : `Buying ${cityName} does not count as taking it: “${missionName}” will drop this target or cancel.`,
+      };
+    }
+    if (!text) continue;
+    if (!buyable) {
+      return {
+        cityId,
+        cityName,
+        missionName,
+        slot: { chapter: mission.chapter, route: mission.route },
+        text: `Buying ${cityName} does not count as taking it: “${missionName}” will drop this target or cancel.`,
+      };
+    }
+    if (unclosedRing) {
+      return {
+        cityId,
+        cityName,
+        missionName,
+        slot: { chapter: mission.chapter, route: mission.route },
+        text: `Buying ${cityName} before closing the ring around it does not count: “${missionName}” will drop this target or cancel.`,
+      };
+    }
+  }
+  return null;
 }
 
 export interface InfiniteProjectStall {
@@ -229,7 +269,7 @@ export function preReadyOrderWarnings(
     });
   }
 
-  // 2. BuyCity on a city targeted by an active or queued Take mission.
+  // 2. BuyCity on a city targeted by a mission where BuyCity would miss/cancel it (#5379 / #5420).
   orders.forEach((o, i) => {
     if (errIndices.has(i) || o.type !== 'BuyCity') return;
     const conflict = buyCityMissionConflict(view, o.city, orders, errors);

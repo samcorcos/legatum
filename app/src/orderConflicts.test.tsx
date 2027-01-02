@@ -24,7 +24,7 @@ import { missionText, missionTree } from './missions/catalog';
 import { useMissionsUi } from './missions/state';
 import { useAdvisor } from './ui/advisorModel';
 import { distance, hexAt, neighbors, tileIndex } from './hex';
-import type { CityView, Order, PlayerView, ProductionItem, UnitView } from './types';
+import type { CityView, Faction, Order, PlayerView, ProductionItem, UnitView } from './types';
 
 let host: HTMLDivElement;
 let root: Root;
@@ -48,7 +48,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-async function makeFixture(f0: 'Byzantium' | 'Switzerland' | 'Egypt' = 'Byzantium', f1: 'Sparta' | 'Germany' = 'Sparta') {
+async function makeFixture(f0: Faction = 'Byzantium', f1: Faction = 'Sparta') {
   const client = new FixtureClient();
   await client.newGame(await client.standardSetup('42', f0, f1, 'Ada', 'Bo'));
   const view = structuredClone(client.view(0)) as PlayerView;
@@ -56,8 +56,9 @@ async function makeFixture(f0: 'Byzantium' | 'Switzerland' | 'Egypt' = 'Byzantiu
 }
 
 describe('pre-Ready order-conflict helpers', () => {
-  it('detects BuyCity targeting a city named by an active or queued Take mission', async () => {
+  it('allows BuyCity on an active buyable Take mission started earlier, and warns on same-turn start, non-buyable terms, or unclosed Ring (#5420)', async () => {
     const { view } = await makeFixture('Byzantium', 'Sparta');
+    view.turn = 15;
     const targetCity = {
       id: 99,
       owner: 1,
@@ -73,45 +74,90 @@ describe('pre-Ready order-conflict helpers', () => {
       detail: null,
     } as unknown as CityView;
     view.cities.push(targetCity);
+
+    // 1. Active buyable Take mission ("Drive out your hireling", chapter 2 route 2, Hold(3)) started on an earlier turn:
+    // under #5420, buying Pylos counts toward the mission -> NO warning.
     view.missions = [
       {
         player: 0,
-        chapter: 4,
-        route: 1,
+        chapter: 2,
+        route: 2,
         status: 'active',
+        since: 12,
         city: view.cities[0]!.id,
         targets: [{ city: 99, name: 'Pylos', owner: 1, done: false }],
-        deeds: [{ have: 0, need: 1, done: false }],
+        deeds: [{ have: 0, need: 1, done: false }, { have: 0, need: 1, done: false }],
       } as never,
     ];
-
-    const activeConflict = buyCityMissionConflict(view, 99, []);
-    expect(activeConflict).not.toBeNull();
-    expect(activeConflict?.cityName).toBe('Pylos');
-    expect(activeConflict?.text).toContain('Buying Pylos does not count as taking it');
-
-    // Once the target is already done, no conflict.
-    (view.missions[0] as { targets: { done: boolean }[] }).targets[0]!.done = true;
     expect(buyCityMissionConflict(view, 99, [])).toBeNull();
 
-    // Queued-this-turn PursueMission targeting Pylos also warns.
+    // 2. Queued-this-turn PursueMission for the same buyable Take mission (since === view.turn):
+    // core's begun_now rule drops the target -> WARNS to wait a turn.
     view.missions = [
       {
         player: 0,
-        chapter: 4,
-        route: 1,
+        chapter: 2,
+        route: 2,
         status: 'available',
         cities: [
           {
             city: view.cities[0]!.id,
-            deeds: [{ have: 0, need: 1, done: false }],
+            deeds: [{ have: 0, need: 1, done: false }, { have: 0, need: 1, done: false }],
             targets: [{ city: 99, name: 'Pylos', owner: 1, done: false }],
           },
         ],
       } as never,
     ];
-    const queued: Order[] = [{ type: 'PursueMission', chapter: 4, route: 1, city: view.cities[0]!.id }];
-    expect(buyCityMissionConflict(view, 99, queued)).not.toBeNull();
+    const queued: Order[] = [{ type: 'PursueMission', chapter: 2, route: 2, city: view.cities[0]!.id }];
+    const sameTurnConflict = buyCityMissionConflict(view, 99, queued);
+    expect(sameTurnConflict).not.toBeNull();
+    expect(sameTurnConflict?.cityName).toBe('Pylos');
+    expect(sameTurnConflict?.text).toContain('wait a turn');
+
+    // 3. Non-buyable terms (Terms::Triumph — Rome chapter 1 route 1 "Walk home in triumph"):
+    // even when active from an earlier turn, BuyCity does not satisfy Triumph -> WARNS.
+    const rome = await makeFixture('Rome', 'Sparta');
+    rome.view.turn = 15;
+    rome.view.cities.push(structuredClone(targetCity));
+    rome.view.missions = [
+      {
+        player: 0,
+        chapter: 1,
+        route: 1,
+        status: 'active',
+        since: 12,
+        city: rome.view.cities[0]!.id,
+        targets: [{ city: 99, name: 'Pylos', owner: 1, done: false }],
+        deeds: [{ have: 0, need: 1, done: false }],
+      } as never,
+    ];
+    const triumphConflict = buyCityMissionConflict(rome.view, 99, []);
+    expect(triumphConflict).not.toBeNull();
+    expect(triumphConflict?.text).toContain('Buying Pylos does not count as taking it');
+
+    // Once the target is already done, no conflict.
+    (rome.view.missions[0] as { targets: { done: boolean }[] }).targets[0]!.done = true;
+    expect(buyCityMissionConflict(rome.view, 99, [])).toBeNull();
+
+    // 4. Unclosed Deed::Ring (Mongols chapter 1 route 1) warns until ringed is true.
+    const mongols = await makeFixture('Mongols', 'Sparta');
+    mongols.view.turn = 15;
+    mongols.view.cities.push(structuredClone(targetCity));
+    mongols.view.missions = [
+      {
+        player: 0,
+        chapter: 1,
+        route: 1,
+        status: 'active',
+        since: 12,
+        city: mongols.view.cities[0]!.id,
+        targets: [{ city: 99, name: 'Pylos', owner: 1, ringed: false, done: false }],
+        deeds: [{ have: 0, need: 3, done: false }, { have: 0, need: 1, done: false }],
+      } as never,
+    ];
+    expect(buyCityMissionConflict(mongols.view, 99, [])?.text).toContain('closing the ring');
+    (mongols.view.missions[0] as { targets: { ringed: boolean }[] }).targets[0]!.ringed = true;
+    expect(buyCityMissionConflict(mongols.view, 99, [])).toBeNull();
   });
 
   it('detects infinite Projects ahead of queued builds, while allowing Egypt Grow and tail Projects', () => {
@@ -313,7 +359,7 @@ describe('UI integration for #5402 warnings', () => {
     expect(host.querySelector('[data-testid="settler-capture-warning"]')).toBeNull();
   });
 
-  it('shows Take-mission conflict warning on CityBuy', async () => {
+  it('shows Take-mission conflict warning on CityBuy when queued on the mission start turn', async () => {
     const { client, view } = await makeFixture('Byzantium', 'Sparta');
     const targetCity = {
       id: 88,
@@ -337,18 +383,23 @@ describe('UI integration for #5402 warnings', () => {
     view.missions = [
       {
         player: 0,
-        chapter: 4,
-        route: 1,
-        status: 'active',
-        city: view.cities[0]!.id,
-        targets: [{ city: 88, name: 'Pylos', owner: 1, done: false }],
-        deeds: [{ have: 0, need: 1, done: false }],
+        chapter: 2,
+        route: 2,
+        status: 'available',
+        cities: [
+          {
+            city: view.cities[0]!.id,
+            deeds: [{ have: 0, need: 1, done: false }, { have: 0, need: 1, done: false }],
+            targets: [{ city: 88, name: 'Pylos', owner: 1, done: false }],
+          },
+        ],
       } as never,
     ];
-    useGame.setState({ client, views: [view], humans: [0], seat: 0, orders: [[]], errors: [[]] });
+    const orders: Order[] = [{ type: 'PursueMission', chapter: 2, route: 2, city: view.cities[0]!.id }];
+    useGame.setState({ client, views: [view], humans: [0], seat: 0, orders: [orders], errors: [[]] });
     act(() => root.render(<CityBuy view={view} city={targetCity} />));
     expect(host.querySelector('[data-testid="buy-city-mission-warning"]')?.textContent).toContain(
-      'Buying Pylos does not count as taking it',
+      'wait a turn',
     );
   });
 
@@ -522,16 +573,21 @@ describe('UI integration for #5402 warnings', () => {
     view.missions = [
       {
         player: 0,
-        chapter: 4,
-        route: 1,
-        status: 'active',
-        city: ownCity.id,
-        targets: [{ city: 88, name: 'Pylos', owner: rival.id, done: false }],
-        deeds: [{ have: 0, need: 1, done: false }],
+        chapter: 2,
+        route: 2,
+        status: 'available',
+        cities: [
+          {
+            city: ownCity.id,
+            deeds: [{ have: 0, need: 1, done: false }, { have: 0, need: 1, done: false }],
+            targets: [{ city: 88, name: 'Pylos', owner: rival.id, done: false }],
+          },
+        ],
       } as never,
     ];
     const orders: Order[] = [
       { type: 'FoundCity', unit: 710 },
+      { type: 'PursueMission', chapter: 2, route: 2, city: ownCity.id },
       { type: 'BuyCity', city: 88 },
       {
         type: 'SetProductionQueue',
