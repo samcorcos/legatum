@@ -81,6 +81,7 @@
      "spartan-hoplite",
      "infantry",
      "musketman",
+     "conscript",
      "rifleman",
      "phalangite",
      "tagmatic-soldier",
@@ -126,12 +127,6 @@
    "a": "copper",
    "b": "iron",
    "why": "different hue family (orange and verdigris against rust red and steel blue) and different subject (an ore nugget against ingots); only the greyscale lightness gap is small (about 9 to 12 Delta E at 14 to 24 px), and protan, deutan and tritan sight all keep them apart. Revisit with a copper repaint if a playtest confuses them"
-  },
-  {
-   "set": "units-miniature",
-   "a": "cossack",
-   "b": "eagle-warrior",
-   "why": "Mounted Russian Cossack rider on horseback (Industrial era) versus on-foot Aztec Eagle Warrior (Ancient era); completely different subject, era, and faction with a low appearance score (0.38) and only a borderline 45px tritan coarse gist overlap."
   },
   {
    "set": "units-miniature",

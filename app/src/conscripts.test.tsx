@@ -10,7 +10,9 @@ import { comparedItems, pieceComparison } from './pieceCompare';
 import { historyOf, peopleReading } from './historyLookup';
 import { unitInGame } from './unitHistory';
 import { itemCosts, unitSupplyLine } from './resources';
-import { unitArtSlug } from './unitArt';
+import { unitArtSlug, unitCardUrl, unitMidUrl, unitMiniatureUrl, unitPanelUrl, unitThumbUrl } from './unitArt';
+import { unitIntroId } from './celebrate/unitIntroModel';
+import { filmUrl } from './celebrate/filmManifest';
 import { projectedPopulationForRaze } from './razeLosses';
 import { useGame } from './store';
 import { FactionSheetView } from './ui/FactionPicker';
@@ -27,7 +29,18 @@ it('names the Conscript for Russia and leaves Cavalry ordinary', () => {
     itemName(musketman, 'Rome'),
     unitArtSlug('Musketman', 'Russia'),
     unitArtSlug('Cavalry', 'Russia'),
-  ]).toEqual(['Conscript', 'Cavalry', 'Conscript', 'Musketman', 'musketman', 'cavalry']);
+  ]).toEqual(['Conscript', 'Cavalry', 'Conscript', 'Musketman', 'conscript', 'cavalry']);
+  for (const url of [
+    unitThumbUrl('Musketman', 'Russia'),
+    unitMidUrl('Musketman', 'Russia'),
+    unitMiniatureUrl('Musketman', 'Russia'),
+    unitCardUrl('Musketman', 'Russia'),
+    unitPanelUrl('Musketman', 'Russia'),
+  ]) expect(url, 'conscript art').toBeTruthy();
+  expect(unitMiniatureUrl('Musketman', 'Russia')).not.toBe(unitMiniatureUrl('Musketman', 'Rome'));
+  expect(unitIntroId('Musketman', 'Russia')).toBe('conscript');
+  expect(filmUrl('unit/conscript')).toBeNull();
+  expect(filmUrl('unit/musketman')).toBeTruthy();
   expect(builtItemName(musketman, 'Russia')).toBe('2 Conscripts');
   expect(builtItemName(musketman, 'Rome')).toBe('Musketman');
 });
