@@ -32,6 +32,7 @@ fn fixture(test: fn(Deed) -> bool) -> PlayerView {
         targets: Vec::new(),
         demand: None,
         travellers: Default::default(),
+        gifts_back: Default::default(),
         player: ME,
         chapter: s.chapter,
         route: s.route,
@@ -396,6 +397,23 @@ fn a_needed_guard_serves_only_the_mission_where_it_stands() {
         moved(9),
         (false, vec![]),
         "not fetched by the mission elsewhere"
+    );
+}
+
+#[test]
+fn veterans_deed_releases_defenders_once_done() {
+    let mut v = fixture(|d| matches!(d, Deed::Veterans { .. }));
+    v.units[1].level = 4;
+    for d in &mut v.missions[0].deeds {
+        d.have = d.need;
+        d.done = true;
+    }
+    let mut p = normal(&v);
+    p.mission_troops(&[&v.units[1]], &[]);
+    assert!(
+        !p.orders
+            .iter()
+            .any(|o| matches!(o, Order::MoveUnit { unit, .. } if *unit == v.units[1].id))
     );
 }
 
@@ -905,6 +923,7 @@ fn the_first_of_a_pair_is_worth_more_than_a_leftover() {
         targets: Vec::new(),
         demand: None,
         travellers: Default::default(),
+        gifts_back: Default::default(),
         player: ME,
         chapter: 2,
         route: 1,
@@ -2208,6 +2227,7 @@ fn mission_buys_skips_garrison_units_but_buys_swiss_mission_buildings_and_muster
         targets: Vec::new(),
         demand: None,
         travellers: Default::default(),
+        gifts_back: Default::default(),
         player: ME,
         chapter: swiss_slot.chapter,
         route: swiss_slot.route,

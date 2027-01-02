@@ -44,7 +44,7 @@ pub enum Deed {
     Garrison { units: i32, turns: u32 },
     /// Current-era or newer units of the class the city trains or buys after the mission began, wherever they go next.
     Muster { class: UnitClass, units: i32 },
-    /// Military units of at least this level, in or next to the city.
+    /// Military units of at least this level, in or next to the city. Stays done once reached.
     Veterans { level: u8, units: i32 },
     /// At War with no empire for this many turns running.
     Peace(u32),

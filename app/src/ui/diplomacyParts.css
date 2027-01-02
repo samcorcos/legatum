@@ -215,6 +215,9 @@
 .diplomacy-hostile { margin-top: 14px; border-top: 1px solid var(--rule); padding-top: 4px; }
 /* One diplomatic order per empire per turn: the note under a button that would replace a queued one. */
 .diplomacy-replaces { flex-basis: 100%; margin: 2px 0 0; font-size: 13px; color: var(--ink-2); display: flex; align-items: center; gap: 4px; }
+/* A Peace or settlement at risk because a soldier is ordered into a city of that War this turn. */
+.diplomacy-panel .diplomacy-peace-risk,
+.diplomacy-panel .answer-row .diplomacy-peace-risk { flex-basis: 100%; margin: 4px 0 0; font-size: 13px; line-height: 1.4; font-weight: 600; color: var(--bad); display: flex; align-items: center; gap: 5px; }
 /* Our recent offer it turned down or let lapse, on the empire's row for a few turns. */
 .diplomacy-panel .offer-outcome { margin: 2px 0 0; padding-left: 38px; font-size: 12px; line-height: 1.35; color: var(--ink-2); }
 

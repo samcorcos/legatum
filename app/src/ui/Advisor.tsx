@@ -54,7 +54,7 @@ const RACE = '.game :is(.panel.vp, .ep-race)', PANEL_LEDGER = '.ep-race [data-te
 /** With another section of that panel open, the way to the race and the missions. */
 const TO_OVERVIEW = '.ep-nav button[data-section="Overview"]:not([aria-current])';
 /** The Diplomacy section of that panel: what you can do on the empire's own page, its row in the list, or the way back to the list. */
-const DIPLOMACY = '[data-testid="empire-diplomacy"]', TO_DIPLOMACY = '.ep-nav button[data-section="Diplomacy"]:not([aria-current])';
+const DIPLOMACY = '[data-testid="empire-diplomacy"]', TO_DIPLOMACY = '.ep-nav button[data-section="Diplomacy"]:not([aria-current])', TO_EMPIRES = `${DIPLOMACY} #ed-tab-empires[aria-selected="false"]`;
 /** A step that names no empire never points at the page of one. */
 /** What a step is about on an empire's page; the whole of what you can do there when it names nothing. */
 const PARTS = { deal: '[data-testid="make-deal"]:not(:disabled)', weariness: '.diplomacy-weariness' };
@@ -78,7 +78,7 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
     case 'race': return first(`${RACE} .leader-ribbon`, `${RACE} .rivals`, '[data-advisor-target="race"]', TO_OVERVIEW);
     // In the Empire view's panel: the Diplomacy section, or the face of the empire it is about, which opens that empire there.
     case 'diplomacy': return first(`${RACE} .rivals-foot button`, `${RACE} [data-testid="leader-ribbon-toggle"]`,
-      ...inDiplomacy(target.value, target.part), ...(target.value ? [`.ep-race button[data-rival-team="${target.value}"]`] : []), TO_DIPLOMACY, `${DIPLOMACY} .ed-back`, '[data-advisor-target="race"]');
+      ...inDiplomacy(target.value, target.part), ...(target.value ? [`.ep-race button[data-rival-team="${target.value}"]`] : []), TO_DIPLOMACY, `${DIPLOMACY} .ed-back`, TO_EMPIRES, '[data-advisor-target="race"]');
     case 'coalition': return first(`${RACE} [data-testid="pledge-coalition"]`, `${RACE} [data-testid="join-coalition"]`, `${RACE} [data-testid="coalition-strip"]`, '[data-advisor-target="race"]', TO_OVERVIEW);
     case 'rivalRow': {
       const visibleInTrack = (e: HTMLElement) => {
@@ -94,7 +94,7 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
         ? [...document.querySelectorAll<HTMLElement>(`${RACE} .rivals button.rv-row, ${RACE} .leader-ribbon button[data-rival-team]`)]
           .find((e) => e.dataset.rivalTeam === target.value && visibleInTrack(e)) ?? null
         : null;
-      return exact ?? first(`${RACE} .rivals button.rv-row`, `${RACE} .rivals-foot button`, `${RACE} [data-testid="leader-ribbon-toggle"]`, ...inDiplomacy(target.value, target.part), TO_DIPLOMACY, `${DIPLOMACY} .ed-back`, '[data-advisor-target="race"]');
+      return exact ?? first(`${RACE} .rivals button.rv-row`, `${RACE} .rivals-foot button`, `${RACE} [data-testid="leader-ribbon-toggle"]`, ...inDiplomacy(target.value, target.part), TO_DIPLOMACY, `${DIPLOMACY} .ed-back`, TO_EMPIRES, '[data-advisor-target="race"]');
     }
     case 'panelTrade': return first('.ep-nav button[data-section="Trade"]:not([aria-current])', '.ed-goods', '.ed-back', '.ed');
     case 'panelNews': return first('.ep-nav button[data-section="Trade"]:not([aria-current])', '.ed-news-link', '.ed-back', '.ed');
@@ -174,7 +174,7 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
   }
 }
 
-export type TargetAnchorKind = 'production-row' | 'portrait' | 'drawer-row' | 'rivals-toggle' | 'rivals-diplomacy' | 'strip-faces' | 'materials-button' | 'panel-face' | 'panel-ledger' | 'panel-overview' | 'panel-section' | 'panel-empire' | 'panel-page' | 'panel-back' | 'panel-materials' | 'default';
+export type TargetAnchorKind = 'production-row' | 'portrait' | 'drawer-row' | 'rivals-toggle' | 'rivals-diplomacy' | 'strip-faces' | 'materials-button' | 'panel-face' | 'panel-ledger' | 'panel-overview' | 'panel-section' | 'panel-empire' | 'panel-page' | 'panel-back' | 'panel-empires' | 'panel-materials' | 'default';
 
 /** Classify the live DOM anchor resolved by targetElement so the ring and card instruction stay in lockstep. */
 export function targetAnchorKind(el: HTMLElement | null): TargetAnchorKind {
@@ -188,6 +188,7 @@ export function targetAnchorKind(el: HTMLElement | null): TargetAnchorKind {
   if (el.closest('.ep-race') && el.matches('.leader-ribbon [data-rival-team]')) return 'panel-face';
   if (el.closest('.ep-nav')) return el.dataset.section === 'Overview' ? 'panel-overview' : 'panel-section';
   if (el.matches('[data-testid="empire-trade"] .ed-back')) return 'panel-materials';
+  if (el.matches(TO_EMPIRES)) return 'panel-empires';
   if (el.closest(DIPLOMACY)) return el.matches('.ed-back') ? 'panel-back' : el.closest('.ed-do, .ed-stands') ? 'panel-page' : 'panel-empire';
   if (el.closest('.rivals')) return 'drawer-row';
   if (el.closest('.leader-ribbon')) return 'portrait';
@@ -200,7 +201,7 @@ function diplomacyStep(instruction: string, kind: TargetAnchorKind): string {
   const named = /^(?:Click|Tap) (.+?) in the (?:leader ribbon|rivals list)(?:, then | to open Diplomacy\.$)(.*)$/.exec(instruction), pick = /\btap\b/i.test(instruction) ? 'tap' : 'click';
   const rest = named ? named[2]! : instruction.replace(/^(?:Click|Tap) Diplomacy to /, '').replace(' in Diplomacy', '').replace(/^./, (c) => c.toLowerCase());
   const empire = named ? `${pick} ${named[1]}` : kind === 'panel-empire' ? `${pick} the highlighted empire` : '';
-  const way = [kind === 'panel-section' ? 'open Diplomacy' : kind === 'panel-back' ? 'open All empires' : '', kind === 'panel-page' ? '' : empire, rest.replace(/\.$/, '')].filter(Boolean);
+  const way = [kind === 'panel-section' ? 'open Diplomacy' : kind === 'panel-back' ? 'open All empires' : kind === 'panel-empires' ? 'open Empires' : '', kind === 'panel-page' ? '' : empire, rest.replace(/\.$/, '')].filter(Boolean);
   const last = way.pop() ?? `see what you can do with ${named?.[1] ?? 'them'}`, said = way.length ? `${way.join(', ')}, then ${last}` : last, text = /[?!]$/.test(said) ? said : `${said}.`;
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
@@ -216,7 +217,7 @@ export function stepInstruction(
   if (kind === 'panel-overview') return 'Open Overview in the panel to see this.';
   if (step.target?.kind === 'control' && step.target.name === 'panelTrade') return kind === 'panel-section' ? step.instruction : kind === 'panel-materials' ? 'Go back to All materials, then choose a material.' : 'Choose a material.';
   if (step.target?.kind === 'control' && step.target.name === 'panelNews') return kind === 'panel-section' ? step.instruction : kind === 'panel-materials' ? 'Go back to All materials, then open News.' : 'Open News.';
-  if (kind === 'panel-section' || kind === 'panel-empire' || kind === 'panel-page' || kind === 'panel-back') return diplomacyStep(step.instruction, kind);
+  if (kind === 'panel-section' || kind === 'panel-empire' || kind === 'panel-page' || kind === 'panel-back' || kind === 'panel-empires') return diplomacyStep(step.instruction, kind);
   if (kind === 'materials-button') return step.instruction.replace(/^(Click|Tap) /, '$1 Materials, then ');
   // The Empire view's panel has faces along its top, and Ledger beside them, where the close map has Rivals and See all.
   if (kind === 'panel-ledger') {
@@ -344,8 +345,7 @@ export type AdvisorPlacement =
   | { readonly kind: 'in-dialog'; readonly rect: DialogBox | null }
   | { readonly kind: 'in-placement'; readonly rect: PlacementBox | null }
   | { readonly kind: 'desktop'; readonly top: number | null; readonly left: number | null;
-    /** Speaking as a bubble from the figure, drawn large, or small where the large one would cover what he is talking about. */ readonly beside?: 'large' | 'small'; /** A narrower bubble, where a panel is open. */ readonly slim?: boolean; /** A bubble without its “Only important tips” link, where it fits only without that row. */ readonly bare?: boolean; /** It may cover a city's banner, because the card would too. */ readonly loose?: boolean;
-    /** The card had to stand where he does: his face on it speaks for him. */ readonly over?: boolean };
+    /** Speaking as a bubble from the figure, drawn large, or small where the large one would cover what he is talking about. */ readonly beside?: 'large' | 'small'; /** A narrower bubble, where a panel is open. */ readonly slim?: boolean; /** A bubble without its “Only important tips” link, where it fits only without that row. */ readonly bare?: boolean; /** It may cover a city's banner, because the card would too. */ readonly loose?: boolean };
 
 export type AdvisorPlacementMode = AdvisorPlacement['kind'];
 
@@ -387,7 +387,7 @@ export function placementEqual(a: AdvisorPlacement, b: AdvisorPlacement): boolea
     }
     case 'desktop': {
       const bd = b as Extract<AdvisorPlacement, { kind: 'desktop' }>;
-      return a.top === bd.top && a.left === bd.left && a.beside === bd.beside && !!a.slim === !!bd.slim && !!a.bare === !!bd.bare && !!a.loose === !!bd.loose && !!a.over === !!bd.over;
+      return a.top === bd.top && a.left === bd.left && a.beside === bd.beside && !!a.slim === !!bd.slim && !!a.bare === !!bd.bare && !!a.loose === !!bd.loose;
     }
   }
 }
@@ -1074,11 +1074,9 @@ export function Advisor() {
         if (nextLeft === null && slot < centre) nextLeft = slot + box.width / 2;
         const full = new DOMRect((nextLeft ?? innerWidth / 2) - box.width / 2, next ?? home, box.width, box.height);
         if (touch && suggestion.current > 0 && !panning && cardCovers([...every.filter(isMust), ...panels], full)) setCut((c) => c ?? { open: false }); // #5346
-        const screen = readScreen(), man = screen && stageLayout('rest', screen).figure;
-        const over = !!man && cardCovers([new DOMRect(man.left, man.top, man.width, man.height)], full);
         // The bubble gives up a city's banner where the card does. Never the minimap: the map's buttons stand on it (#4780).
         nextPlacement = (!was.beside && cardCovers(ownCities, full) ? bubble(true) : null)
-          ?? { kind: 'desktop', top: next, left: nextLeft, ...(over && { over }) };
+          ?? { kind: 'desktop', top: next, left: nextLeft };
         settle(nextPlacement);
         // The map can start to move just after the choice and push the full card over the open panel. Choose again once it
         // rests, unless the strip was already tried here and its text did not fit.
@@ -1108,14 +1106,15 @@ export function Advisor() {
   }, [placementMode, stepKey, modal, inWorkspace, selection, view, foot, stepTargetKey, touch, brief]);
   // Below, `placement` may still be the last card's: it speaks only for a card on the screen.
   const beside = placementMode === 'desktop' && !compact && placement.kind === 'desktop' ? placement.beside : undefined;
-  const over = carded && placementMode === 'desktop' && !compact && placement.kind === 'desktop' && placement.over;
-  // Until a new step has its place, he stands as he last did, and is back at once when the card that stood over him goes.
-  const settling = placementMode === 'desktop' && !compact && settled !== stepKey;
-  const stood = useRef<{ beside?: 'large' | 'small'; over?: boolean }>({});
-  if (!settling) stood.current = { beside: carded ? beside : undefined, over };
+  // Any non-bubble card (ordinary desktop card, docked strip, or placement card) carries his face, so hide the resting figure while it shows (#5408).
+  const faced = carded && !!suggestion && !modal && !aside && !beside;
+  // Until a new step has its place, he stands as he last did (staying hidden across ordinary-card transitions so he never flashes), and is back at once when the card carrying his face goes.
+  const settling = carded && placementMode === 'desktop' && !compact && settled !== stepKey;
+  const stood = useRef<{ beside?: 'large' | 'small'; faced?: boolean }>({});
+  if (!settling) stood.current = { beside: carded ? beside : undefined, faced };
   const now = stood.current;
   const more = !!suggestion && askable(suggestion) && saysMore(suggestion);
-  const figure = !takenOver && (enabled || talking) && !modal && !inWorkspace && !(now.over && !talking && !settling) && <AdvisorFigure key="figure" stage={talking ?? (now.beside === 'large' ? 'speak' : 'rest')} speaking={!!now.beside || (settling && !!suggestion)} tucked={importantOnly} said={hidden ? undefined : suggestion?.id} about={!hidden && more} />;
+  const figure = !takenOver && (enabled || talking) && !modal && !inWorkspace && !(now.faced && !talking) && <AdvisorFigure key="figure" stage={talking ?? (now.beside === 'large' ? 'speak' : 'rest')} speaking={!!now.beside || (settling && !!suggestion)} tucked={importantOnly} said={hidden ? undefined : suggestion?.id} about={!hidden && more} />;
   if (hidden || !suggestion || !carded) return figure || null;
   const step = suggestion.steps[suggestion.current];
   const opensCity = step?.target?.kind === 'control' && step.target.name === 'openCity';

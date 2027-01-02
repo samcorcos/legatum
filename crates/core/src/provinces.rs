@@ -464,6 +464,8 @@ pub(crate) fn schedule(
         .flat_map(|p: &Player| &p.provinces.provinces)
         .flat_map(|p| p.cities.iter().map(|c| (*c, p.focus)))
         .collect();
+    let mut wonders = None;
+    let mut denials: Option<(PlayerId, Vec<crate::hex::Hex>)> = None;
     for (id, focus) in ids {
         let Some(c) = state.cities.get(&id) else {
             continue;
@@ -486,7 +488,16 @@ pub(crate) fn schedule(
         let pick = if !c.production_queue.is_empty() {
             None
         } else {
-            governor::choose(state, c, focus, None)
+            let ws = wonders.get_or_insert_with(|| crate::economy::map_wonders(state));
+            let owner_denials = match &mut denials {
+                Some((owner, list)) if *owner == c.owner => list.as_slice(),
+                slot => {
+                    *slot = Some((c.owner, crate::economy::denial_sources(state, c.owner)));
+                    slot.as_ref().expect("just set").1.as_slice()
+                }
+            };
+            let squatted = crate::economy::denied_near_from(state, c, owner_denials);
+            governor::choose_cached(state, c, focus, None, &squatted, Some(ws))
         };
         let egypt = pick.is_some_and(|item| crate::rules::cities::egypt_building(state, c, item));
         let c = state.cities.get_mut(&id).expect("listed");

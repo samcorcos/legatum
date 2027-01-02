@@ -8,6 +8,7 @@ import { queueDiplomacy, proposalCounterparty, relationWith, treatyLabel } from 
 import { goToNextAnswer, offerForecast, offerHeadline, respondToOffer, warLines, type ForYou } from '../diplomacyTerms';
 import { describeLocation, empireLocation, empireMembers, empireOfPlayer, empireTitle, unmetTeam, upkeepPrice, upkeepWaiver } from '../empires';
 import { actButton, askFront, ours, warFront } from '../limitedWars';
+import { peaceCaptureWarning } from '../peaceCaptureWarning';
 import { answerDecision } from '../notice';
 import { peaceScope } from '../peaceScope';
 import { pluralName, upperFirst, verbFor } from '../plural';
@@ -66,6 +67,9 @@ export function DealTable({ view, team: asTeam, asked, offer, chain = false, clo
   const { changing, change, stop } = useChangeTerms(reading);
   const blocked = d.blocked ?? terms.errors[0] ?? null;
   const accept = offer && replyAction(view, offer.id, true), decline = offer && replyAction(view, offer.id, false);
+  const orders = useGame((s) => s.orders[s.seat]), orderErrors = useGame((s) => s.errors[s.seat]);
+  const captureWarning = reading && kind === 'Peace' && !accept?.blocked_reason
+    ? peaceCaptureWarning(view, team, orders, orderErrors) : null;
   const answer = (a: DiplomaticAction) => { close(); respondToOffer(offer!, a, plannedView(view), chain); };
   const send = () => {
     const order = d.order;
@@ -176,6 +180,7 @@ export function DealTable({ view, team: asTeam, asked, offer, chain = false, clo
         {reading && accept?.blocked_reason && <p className="nt-blocked" data-testid="answer-blocked">{unitsInside(view, accept).length ? '' : 'Can’t accept now: '}{sentence(accept.blocked_reason)}</p>}
         {reading && <UnitsInside view={view} action={accept} />}
         {wars.map((line) => <p key={line} className="nt-joins" data-testid="join-war"><Icon name="ui-siege" size={14} />{line}.</p>)}
+        {captureWarning && <p className="nt-joins" role="status" data-testid="peace-capture-warning"><Icon name="ui-alert" size={14} />{captureWarning}</p>}
         {scope && <p>{scope}</p>}
         {kind === 'Trade' && effects.map((e) => <p key={e.text}>{e.text}</p>)}
         {kind && !invalid && turn !== undefined && !d.engineBlocked && <Tip as="div" className="nt-starts-on" content={<>{what && <p>{what}</p>}{kind !== 'Trade' && <Terms items={effects} />}{!offer && <p>{when}</p>}</>}>

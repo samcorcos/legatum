@@ -373,14 +373,16 @@ pub fn city_yield_totals(
     city_totals_squatted(state, city, item, research, &denied_near(state, city))
 }
 
-/// `city_yield_totals` with `denied_near(state, city)` already computed and optional tile
-/// overrides (e.g. previewing an improvement without cloning `GameState`).
+/// `city_yield_totals` with `denied_near(state, city)` already computed, optional pre-collected
+/// map wonders, and optional tile overrides (e.g. previewing an improvement without cloning
+/// `GameState`).
 pub(crate) fn city_totals_squatted_with_tiles(
     state: &GameState,
     city: &City,
     item: Option<ProductionItem>,
     research: Option<TechId>,
     squatted: &[Hex],
+    wonders: Option<&[(usize, crate::wonders::Wonder)]>,
     tile_overrides: &[(Hex, crate::state::Tile)],
 ) -> Yields {
     let base = yields_base_with_tiles::<false, false>(
@@ -388,7 +390,7 @@ pub(crate) fn city_totals_squatted_with_tiles(
         city,
         research,
         squatted,
-        None,
+        wonders,
         true,
         tile_overrides,
     );

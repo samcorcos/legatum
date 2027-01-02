@@ -76,7 +76,7 @@ pub(crate) fn at_work(state: &GameState, city: &City) -> bool {
 
 /// Whether `city` can start `item` now, on land no enemy stands on, to some effect.
 pub(crate) fn can_start(state: &GameState, city: &City, item: ProductionItem) -> bool {
-    if economy::production_blocker(state, city, item, true).is_some()
+    if economy::production_check::<economy::Blocked>(state, city, item, true).is_some()
         || crate::stockpile::start_check::<economy::Blocked>(state, city, item).is_some()
     {
         return false;
@@ -165,21 +165,9 @@ pub(crate) fn building_gain(
     building: BuildingKind,
 ) -> Yields {
     let squatted = economy::denied_near(state, city);
-    building_gain_with_tiles(state, city, base, building, &squatted, &[])
-}
-
-fn building_gain_with_tiles(
-    state: &GameState,
-    city: &City,
-    base: Yields,
-    building: BuildingKind,
-    squatted: &[Hex],
-    tile_overrides: &[(Hex, Tile)],
-) -> Yields {
     let mut built = city.clone();
     economy::install_building(&mut built, building);
-    economy::city_totals_squatted_with_tiles(state, &built, None, None, squatted, tile_overrides)
-        - base
+    economy::city_totals_squatted_with_tiles(state, &built, None, None, &squatted, None, &[]) - base
 }
 
 /// The Production a city puts into a governor-chosen non-project build each turn, including the
@@ -188,6 +176,7 @@ pub(crate) fn governed_rate(
     state: &GameState,
     city: &City,
     squatted: &[Hex],
+    wonders: Option<&[(usize, crate::wonders::Wonder)]>,
     tile_overrides: &[(Hex, Tile)],
 ) -> i32 {
     // Any non-project building triggers the governor's Production boost without project conversion.
@@ -203,6 +192,7 @@ pub(crate) fn governed_rate(
         Some(DUMMY),
         None,
         squatted,
+        wonders,
         tile_overrides,
     )
     .production;
@@ -238,36 +228,71 @@ impl Candidate {
 
 /// The city's next build under `focus`, leaving out `except` (the one under way). None only when
 /// the city can start nothing at all.
+#[cfg(test)]
 pub(crate) fn choose(
     state: &GameState,
     city: &City,
     focus: ProvinceFocus,
     except: Option<ProductionItem>,
 ) -> Option<ProductionItem> {
-    choose_with_tiles(state, city, focus, except, &[])
+    let squatted = economy::denied_near(state, city);
+    choose_cached(state, city, focus, except, &squatted, None)
+}
+
+/// [`choose`] reusing pre-collected `denied_near` tiles and optional map wonders.
+pub(crate) fn choose_cached(
+    state: &GameState,
+    city: &City,
+    focus: ProvinceFocus,
+    except: Option<ProductionItem>,
+    squatted: &[Hex],
+    wonders: Option<&[(usize, crate::wonders::Wonder)]>,
+) -> Option<ProductionItem> {
+    choose_with_tiles(state, city, focus, except, &[], squatted, wonders)
 }
 
 /// What the governor will build after `city.producing` completes, counting the active building or
 /// tile improvement as finished so the preview uses the resulting yields and build rate.
+#[cfg(test)]
 pub(crate) fn choose_next(
     state: &GameState,
     city: &City,
     focus: ProvinceFocus,
 ) -> Option<ProductionItem> {
+    let squatted = economy::denied_near(state, city);
+    choose_next_cached(state, city, focus, &squatted, None)
+}
+
+/// [`choose_next`] reusing pre-collected `denied_near` tiles and optional map wonders.
+pub(crate) fn choose_next_cached(
+    state: &GameState,
+    city: &City,
+    focus: ProvinceFocus,
+    squatted: &[Hex],
+    wonders: Option<&[(usize, crate::wonders::Wonder)]>,
+) -> Option<ProductionItem> {
     match city.producing {
         Some(ProductionItem::Building { building }) => {
             let mut after = city.clone();
             economy::install_building(&mut after, building);
-            choose_with_tiles(state, &after, focus, city.producing, &[])
+            choose_with_tiles(state, &after, focus, city.producing, &[], squatted, wonders)
         }
         Some(ProductionItem::Improvement { tile, improvement }) => {
             if let Some(done) = improvements::completed_tile(state, tile, improvement) {
-                choose_with_tiles(state, city, focus, city.producing, &[(tile, done)])
+                choose_with_tiles(
+                    state,
+                    city,
+                    focus,
+                    city.producing,
+                    &[(tile, done)],
+                    squatted,
+                    wonders,
+                )
             } else {
-                choose_with_tiles(state, city, focus, city.producing, &[])
+                choose_with_tiles(state, city, focus, city.producing, &[], squatted, wonders)
             }
         }
-        other => choose_with_tiles(state, city, focus, other, &[]),
+        other => choose_with_tiles(state, city, focus, other, &[], squatted, wonders),
     }
 }
 
@@ -277,6 +302,8 @@ fn choose_with_tiles(
     focus: ProvinceFocus,
     except: Option<ProductionItem>,
     tile_overrides: &[(Hex, Tile)],
+    squatted: &[Hex],
+    wonders: Option<&[(usize, crate::wonders::Wonder)]>,
 ) -> Option<ProductionItem> {
     if !at_work(state, city) {
         return None;
@@ -284,13 +311,21 @@ fn choose_with_tiles(
     let owner = state.player(city.owner);
     let rules = state.setup.rule_experiments;
     let nile = owner.faction == Faction::Egypt && rules.egypt_nile();
-    let squatted = economy::denied_near(state, city);
+    let owned_wonders;
+    let wonders = match wonders {
+        Some(ws) => ws,
+        None => {
+            owned_wonders = economy::map_wonders(state);
+            &owned_wonders
+        }
+    };
     let base = economy::city_totals_squatted_with_tiles(
         state,
         city,
         None,
         None,
-        &squatted,
+        squatted,
+        Some(wonders),
         tile_overrides,
     );
     let surplus = base.food - data::FOOD_PER_POP * city.population;
@@ -307,18 +342,24 @@ fn choose_with_tiles(
         return project();
     }
 
-    let rate = governed_rate(state, city, &squatted, tile_overrides);
-    let border = border_neighbour(state, city);
+    let rate = governed_rate(state, city, squatted, Some(wonders), tile_overrides);
+    let era = state.era_of(city.owner);
     let knows = |t: TechId| owner.techs.contains(&t);
+    let no_gold = data::no_gold_rules(rules.faction_rules_off, owner.faction);
     let mut candidates = Vec::new();
 
     for building in BuildingKind::ALL {
         let item = ProductionItem::Building { building };
-        if Some(item) == except || !may_pick(state, city, item) || !can_start(state, city, item) {
+        if Some(item) == except
+            || !may_pick(state, city, item)
+            || economy::production_check_at_era::<economy::Blocked>(state, city, item, true, era)
+                .is_some()
+            || crate::stockpile::start_check::<economy::Blocked>(state, city, item).is_some()
+        {
             continue;
         }
         let (priority, item_worth, rate_after) = if building == BuildingKind::Walls {
-            let Some((_, at_war)) = border else {
+            let Some((_, at_war)) = border_neighbour(state, city) else {
                 continue;
             };
             let priority = if at_war {
@@ -328,14 +369,21 @@ fn choose_with_tiles(
             };
             (priority, PEACE_WALLS_WORTH, rate)
         } else {
-            let gain =
-                building_gain_with_tiles(state, city, base, building, &squatted, tile_overrides);
+            let mut built = city.clone();
+            economy::install_building(&mut built, building);
+            let gain = economy::city_totals_squatted_with_tiles(
+                state,
+                &built,
+                None,
+                None,
+                squatted,
+                Some(wonders),
+                tile_overrides,
+            ) - base;
             // Roadworks also bring roads, trade and supply.
             let roads = i32::from(building == BuildingKind::Roadworks) * 8;
             let rate_after = if !nile && gain.production > 0 {
-                let mut built = city.clone();
-                economy::install_building(&mut built, building);
-                governed_rate(state, &built, &squatted, tile_overrides)
+                governed_rate(state, &built, squatted, Some(wonders), tile_overrides)
             } else {
                 rate
             };
@@ -355,14 +403,23 @@ fn choose_with_tiles(
         }
     }
 
+    let mut with_done = Vec::with_capacity(tile_overrides.len() + 1);
     for item in improvements::candidates(state, city) {
-        if Some(item) == except || !can_start(state, city, item) {
+        if Some(item) == except {
             continue;
         }
         let ProductionItem::Improvement { improvement, tile } = item else {
             continue;
         };
-        if tile_overrides.iter().any(|(h, _)| *h == tile) {
+        if tile_overrides.iter().any(|(h, _)| *h == tile)
+            || economy::production_check_at_era::<economy::Blocked>(state, city, item, true, era)
+                .is_some()
+            || crate::stockpile::start_check::<economy::Blocked>(state, city, item).is_some()
+            || improvements::gives_nothing(state, city.owner, item)
+            || (!squatted.is_empty()
+                && squatted.contains(&tile)
+                && resources::tile_occupied_by_enemy(state, city.owner, tile))
+        {
             continue;
         }
         let Some(done) = improvements::completed_tile(state, tile, improvement) else {
@@ -376,17 +433,23 @@ fn choose_with_tiles(
             .filter(|r| improvements::kind_for(*r) == improvement);
         // Real city yield gain with the completed tile (respects CITY_MIN_PRODUCTION, reach,
         // Egypt Nile, Inca Mit'a, India corruption, and replacing an existing terrain improvement).
-        let mut with_done = Vec::with_capacity(tile_overrides.len() + 1);
+        with_done.clear();
         with_done.extend_from_slice(tile_overrides);
         with_done.push((tile, done));
         let after_base = economy::city_totals_squatted_with_tiles(
-            state, city, None, None, &squatted, &with_done,
+            state,
+            city,
+            None,
+            None,
+            squatted,
+            Some(wonders),
+            &with_done,
         );
         let mut gain = after_base - base;
         if nile {
             gain.production = 0;
         }
-        if data::no_gold_rules(rules.faction_rules_off, owner.faction) {
+        if no_gold {
             gain.gold = 0;
         }
         // A deposit supplies the whole empire, whatever its tile yields.
@@ -398,7 +461,7 @@ fn choose_with_tiles(
         let turns = (need + rate - 1) / rate;
         if item_worth > 0 && turns < left {
             let rate_after = if !nile && gain.production > 0 {
-                governed_rate(state, city, &squatted, &with_done)
+                governed_rate(state, city, squatted, Some(wonders), &with_done)
             } else {
                 rate
             };
@@ -472,4 +535,174 @@ fn project(
         .into_iter()
         .map(|project| ProductionItem::Project { project })
         .find(|item| can_start(state, city, *item))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cached_choose_and_choose_next_match_uncached() {
+        let mut setup = crate::state::GameSetup::all_ai(7);
+        (setup.width, setup.height) = (32, 24);
+        setup.barbarians = false;
+        setup.industry = true;
+        setup.rule_experiments.industry = true;
+        setup.rule_experiments.start_met = true;
+        setup.players.truncate(2);
+        setup.players[0].faction = Faction::Rome;
+        setup.players[0].is_human = true;
+        setup.players[1].faction = Faction::Germany;
+        let mut state =
+            crate::game::blank_game(&setup, crate::state::Map::new(32, 24, Terrain::Grassland));
+        state.turn = 180;
+
+        let p0 = PlayerId(0);
+        let p1 = PlayerId(1);
+        for &tech in &[
+            TechId::Irrigation,
+            TechId::BronzeWorking,
+            TechId::Masonry,
+            TechId::Writing,
+            TechId::IronWorking,
+            TechId::Currency,
+            TechId::CropRotation,
+            TechId::Machinery,
+            TechId::Guilds,
+            TechId::Education,
+            TechId::PrintingPress,
+            TechId::SteamPower,
+        ] {
+            state.player_mut(p0).techs.insert(tech);
+        }
+
+        // Place 8 cities for P0 (5 hand-run + 3 province cities) and a rival city on the border.
+        let mut p0_cities = Vec::new();
+        for (idx, &(q, r)) in [
+            (3, 3),
+            (7, 3),
+            (11, 3),
+            (15, 3),
+            (19, 3),
+            (5, 10),
+            (11, 10),
+            (17, 10),
+        ]
+        .iter()
+        .enumerate()
+        {
+            let pos = Hex::from_offset(q, r);
+            let id = state.alloc_city_id();
+            let mut c = crate::rules::test_support::bare_city(id, p0, pos, idx == 0);
+            c.population = 6 + idx as i32;
+            economy::install_building(&mut c, BuildingKind::Granary);
+            if idx == 6 {
+                c.producing = Some(ProductionItem::Building {
+                    building: BuildingKind::Workshop,
+                });
+            }
+            state.cities.insert(id, c);
+            p0_cities.push(id);
+            for h in pos.within_iter(2) {
+                if let Some(t) = state.map.get_mut(h)
+                    && t.city.is_none()
+                {
+                    t.owner = Some(p0);
+                    t.city = Some(id);
+                    if h != pos && (h.q + h.r) % 3 == 0 {
+                        t.terrain = Terrain::Hills;
+                    }
+                }
+            }
+        }
+
+        // Put a natural wonder inside one province city, an enemy unit squatting on another's
+        // worked tile, a pillaged Farm, and a rival city within border-Walls range.
+        let prov_a = p0_cities[5];
+        let prov_b = p0_cities[6];
+        let prov_c = p0_cities[7];
+        let wonder_hex = state.cities[&prov_a].pos.neighbors()[0];
+        state.map.get_mut(wonder_hex).unwrap().wonder = Some(crate::wonders::Wonder::ALL[0]);
+
+        let pillaged_hex = state.cities[&prov_b].pos.neighbors()[0];
+        {
+            let t = state.map.get_mut(pillaged_hex).unwrap();
+            t.terrain = Terrain::Grassland;
+            t.improved = true;
+            t.pillaged = true;
+            t.terrain_improvement = Some(ImprovementKind::Farm);
+        }
+
+        // Active improvement on `prov_c` so `choose_next` exercises tile overrides.
+        let active_tile = state.cities[&prov_c].pos.neighbors()[0];
+        state.cities.get_mut(&prov_c).unwrap().producing = Some(ProductionItem::Improvement {
+            improvement: ImprovementKind::Farm,
+            tile: active_tile,
+        });
+
+        // Rival city near `prov_c`, plus an enemy unit squatting on a worked tile of `prov_a`.
+        let foe_pos = Hex::from_offset(20, 10);
+        let foe_id = state.alloc_city_id();
+        state.cities.insert(
+            foe_id,
+            crate::rules::test_support::bare_city(foe_id, p1, foe_pos, true),
+        );
+        state.map.get_mut(foe_pos).unwrap().owner = Some(p1);
+        state.map.get_mut(foe_pos).unwrap().city = Some(foe_id);
+        let squat_hex = state.cities[&prov_a].pos.neighbors()[1];
+        crate::game::spawn_unit(&mut state, p1, UnitKind::Infantry, squat_hex);
+
+        let mem_len = state.map.tiles.len();
+        state.player_mut(p0).tile_memory.resize(mem_len, None);
+        if let Some(i) = state.map.index(foe_pos) {
+            state.player_mut(p0).tile_memory[i] = Some(crate::state::TileMemory {
+                owner: Some(p1),
+                ruin: false,
+                improved: false,
+                terrain_improvement: None,
+                pillaged: false,
+                city: None,
+            });
+        }
+        crate::provinces::reconcile(&mut state, &mut vec![]);
+
+        let focuses = [
+            ProvinceFocus::Balanced,
+            ProvinceFocus::Food,
+            ProvinceFocus::Industry,
+            ProvinceFocus::Gold,
+            ProvinceFocus::Science,
+        ];
+        for at_war in [false, true] {
+            let pair = crate::diplomacy::pair(state.team_of(p0), state.team_of(p1));
+            if let Some(d) = state.diplomacy.as_mut()
+                && let Some(r) = d.relations.iter_mut().find(|r| (r.a, r.b) == pair)
+            {
+                r.state = if at_war {
+                    crate::diplomacy::RelationState::War
+                } else {
+                    crate::diplomacy::RelationState::Peace
+                };
+            }
+            let wonders = economy::map_wonders(&state);
+            let denials = economy::denial_sources(&state, p0);
+            for &cid in &[prov_a, prov_b, prov_c] {
+                let city = &state.cities[&cid];
+                let squatted = economy::denied_near_from(&state, city, &denials);
+                assert_eq!(squatted, economy::denied_near(&state, city));
+                for &focus in &focuses {
+                    assert_eq!(
+                        choose_cached(&state, city, focus, None, &squatted, Some(&wonders)),
+                        choose(&state, city, focus, None),
+                        "choose mismatch for {cid:?} {focus:?} war={at_war}"
+                    );
+                    assert_eq!(
+                        choose_next_cached(&state, city, focus, &squatted, Some(&wonders)),
+                        choose_next(&state, city, focus),
+                        "choose_next mismatch for {cid:?} {focus:?} war={at_war}"
+                    );
+                }
+            }
+        }
+    }
 }

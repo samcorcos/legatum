@@ -145,8 +145,12 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
     await sent.getByRole('button', { name: /^Cancel the offer/ }).click();
     await expect(sent).toHaveCount(0);
 
-    // Other terms open the negotiating table with this trade on it.
+    // Other terms open the negotiating table with this trade on it. Both empires ask more than the
+    // world market for 10 Niter, so their lump-sum rows start folded under the worse-than-market disclosure.
     await trade(page, 'Niter');
+    const worse = trades.getByTestId('worse-than-market');
+    await expect(worse.locator('summary')).toHaveText('2 empires ask more than the market');
+    await worse.locator('summary').click();
     await trades.getByRole('button', { name: /^Change the terms with/ }).first().click();
     const dealTable = page.getByTestId('deal-table');
     await expect(dealTable).toBeVisible();

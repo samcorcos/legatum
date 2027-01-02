@@ -4,6 +4,7 @@ import { counterTo, incomingCalls, isOffer, offerEnding, plannedByTeammate, prop
 import { callHeadline, callOutlook, endingText, offerHeadline, queuedCallText, treatyName } from '../diplomacyTerms';
 import { empireMembers, empireTitle } from '../empires';
 import { demandName, queuedOffer } from '../limitedWars';
+import { peaceCaptureWarning } from '../peaceCaptureWarning';
 import { heldOrder } from '../orders';
 import { useGame } from '../store';
 import { playerInk } from '../theme';
@@ -32,6 +33,8 @@ export function AnswerRow({ id, view, forecastView, orders, current }: {
   const ending = p && offerEnding(view, forecastView.diplomacy.queued, p);
   const ended = ending ? `${endingText(ending, empireTitle(view, team), plannedByTeammate(forecastView, ending))}. You don’t need to reply.` : outlook?.ended ? outlook.line : null;
   const lapses = !!accepting && !!ended;
+  const captureWarning = p && !call && accepting && !refused && !lapses && (p.kind ?? 'Peace') === 'Peace'
+    ? peaceCaptureWarning(view, team, orders, errors) : null;
   const name = counter && !reply ? queuedOffer(view, counter, true).name
     : call ? queuedCallText(!!accepting, call, view) : `${accepting ? 'Accept' : 'Decline'} ${demandName(view, p!) ?? treatyName(p!)}`;
   const cancel = () => useGame.getState().editOrders((os) => os.filter((o) => !sameDiplomaticAction(o, queued!)));
@@ -43,6 +46,7 @@ export function AnswerRow({ id, view, forecastView, orders, current }: {
         {lapses ? 'won’t happen.' : counter && !reply ? `${queuedOffer(view, counter, true).when.replace(/\.$/, '')}. Their offer then ends.` : 'when you end the turn.'}
       </QueuedDiplomacyLine>
         : <p role={ended ? 'status' : undefined}>{ended ?? `${outlook?.line ? `${outlook.line} ` : ''}Answer by turn ${call?.respond_by ?? p!.respond_by}`}</p>}
+      {captureWarning && <p role="status" className="diplomacy-peace-risk" data-testid="peace-capture-warning"><Icon name="ui-alert" size={12} className="ui-mark" /> {captureWarning}</p>}
       {queued && ended && <p role="status">{ended}</p>}
     </div>
     {!queued && !ended && <button type="button" className={`btn${current ? ' primary' : ''}`} data-testid="answer-open" disabled={view.finished}

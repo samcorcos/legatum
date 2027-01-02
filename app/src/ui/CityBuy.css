@@ -20,6 +20,7 @@
 .city-buy-rule, .city-buy-options { color: var(--ink-2); font-size: 12px; }
 .city-buy-why { color: var(--ink-2); }
 .city-buy .city-buy-refused { color: var(--bad); }
+.city-buy .city-buy-mission-warning { font-weight: 600; }
 .city-buy-never { margin: 0; }
 .city-buy .btn[aria-pressed='true'] { background: var(--ink); color: var(--panel); border-color: var(--ink); }
 .city-buy.owner .city-buy-detail { display: flex; align-items: center; gap: 4px; margin: 0; font-weight: 600; }

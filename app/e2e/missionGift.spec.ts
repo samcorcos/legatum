@@ -49,4 +49,25 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     await table.getByTestId('deal-they-give-add-gpt').click();
     await expect(hint).toHaveCount(0);
   });
+
+  test('a war-subsidy mission annotates eligible recipients with who they are at War with', async ({ page }) => {
+    await openMissionGame(page, { faction: 'Byzantium', deals: true, missions: { [key(1, 2)]: active(35, 'Basel', 2, [0, 0]) } });
+    await page.getByTestId('open-missions').click();
+    await page.getByTestId('mission-1-2').click();
+    const card = page.getByTestId('mission-card'), who = card.getByLabel('Give Gold to');
+    await expect(who).toBeVisible();
+    const options = (await who.locator('option').allTextContents()).slice(1);
+    expect(options).toEqual([
+      'Byzantium · AI 4 (At War with the Mongols)',
+      'Mongols (At War with Byzantium · AI 4)',
+    ]);
+    await who.selectOption({ index: 1 });
+    const war = card.getByTestId('mission-gift-war');
+    await expect(war).toHaveText('At War with the Mongols since turn 178.');
+    await expect(card.getByTestId('gift-forecast')).toBeVisible();
+    await card.getByTestId('gift-forecast').scrollIntoViewIfNeeded();
+    if (process.env.LEGATUM_SHOTS) await page.screenshot({ path: `${process.env.LEGATUM_SHOTS}/subsidy-${size.width}x${size.height}.png` });
+    expect(await card.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+    expect(await war.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+  });
 });

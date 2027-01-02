@@ -5,7 +5,9 @@ import { isMissionRelease, withoutOrderAt } from '../missions/plan';
 import { isPaused } from '../pause';
 import { keepTurns } from '../format';
 import { automatedUnits } from '../automation';
-import { orderUnit, setUnitOrder } from '../orders';
+import { orderUnit, productionQueue, setProductionQueue, setUnitOrder } from '../orders';
+import { preReadyOrderWarnings, queueAfterStoppingProject, type PreReadyWarning } from '../orderConflicts';
+import { playerQueue } from '../provinces';
 import { Component, useState, type ErrorInfo, type ReactNode } from 'react';
 import { nextStep, pendingDecisions } from '../turnFlow';
 import { unitCardLeads } from './turnLead';
@@ -62,9 +64,10 @@ class OrderListBoundary extends Component<{ children: ReactNode }, { failed: boo
   }
 }
 
-function PendingOrderList({ orders, errors, automated, view, busy, eliminated, editOrders }: {
+function PendingOrderList({ orders, errors, automated, view, busy, eliminated, editOrders, warnings }: {
   orders: Order[]; errors: OrderError[]; automated: UnitView[]; view: PlayerView;
   busy: string | null; eliminated: boolean; editOrders: ReturnType<typeof useGame.getState>['editOrders'];
+  warnings: readonly PreReadyWarning[];
 }) {
   // An order is named as this turn's missions leave it. What can be taken back is worked out from the turn's own view.
   const laid = missionsLaid(view, orders);
@@ -79,20 +82,54 @@ function PendingOrderList({ orders, errors, automated, view, busy, eliminated, e
       const err = errors.find((e) => e.index === i);
       if (!err && (isReplacedOrder(orders, i) || isMissionRelease(orders, view, o))) return null;
       const description = err ? orderTitle(o, laid, orders) : describeOrder(o, laid, orders);
-      return <div key={i} className={`order-item ${err ? 'bad' : ''}`}>
+      const orderWarnings = err ? [] : warnings.filter((w) => w.orderIndex === i);
+      return <div key={i} className={`order-item ${err ? 'bad' : orderWarnings.length ? 'warn' : ''}`}>
         <span><OrderText order={o} view={laid} text={description} /></span>
         <button className="x" disabled={view.finished || eliminated} onClick={() => { if (o.type === 'JoinProvince') undoJoin(view, orders, o.city); else if (o.type === 'DeclareWar') cancelWar(o.against); else editOrders((ord, _, stops) => withoutOrderAt(ord, view, i, stops)); }} title="Cancel" aria-label={`Cancel ${description}`}>
           <Icon name="ui-cross" size={11} />
         </button>
         {err && <div className="order-error">{err.message}</div>}
+        {orderWarnings.map((w) => <div key={w.key} className="order-warning" role="status" data-testid="order-warning"><Icon name="ui-alert" size={11} className="ui-mark" /> {w.short}</div>)}
       </div>;
     })}
   </>;
 }
 
+/** Pre-Ready order-conflict and unescorted-Settler warnings in This Turn (#5402). */
+function PreReadyAlerts({ view, orders, warnings }: { view: PlayerView; orders: Order[]; warnings: readonly PreReadyWarning[] }) {
+  if (!warnings.length) return null;
+  const openWarning = (w: PreReadyWarning) => {
+    const s = useGame.getState();
+    if (w.unitId !== undefined) s.select({ kind: 'unit', id: w.unitId }, true);
+    else if (w.cityId !== undefined) s.select({ kind: 'city', id: w.cityId }, true);
+    feel.select();
+  };
+  const stopCityProject = (cityId: number) => {
+    const city = view.cities.find((c) => c.id === cityId && c.owner === view.me && !!c.detail);
+    if (!city) return;
+    const stopped = queueAfterStoppingProject(city, orders);
+    if (!stopped) return;
+    const before = productionQueue(orders, city.id, city.detail!.producing, city.detail!.production_queue);
+    useGame.getState().editOrders(
+      (os) => setProductionQueue(os, city.id, playerQueue(city, before, stopped.queue), stopped.standing),
+      'queue',
+    );
+    feel.select();
+  };
+  return <div className="trade-alerts order-conflict-alerts" role="region" aria-label="Order warnings" data-testid="order-conflict-alerts">
+    {warnings.map((w) => <section key={w.key} className="trade-alert" data-testid={`order-warning-${w.kind}`}>
+      <h4><Icon name="ui-alert" size={15} className="ui-mark" />{w.title}</h4>
+      {w.kind === 'mission_infinite_project' && w.cityId !== undefined
+        ? <button type="button" className="btn" data-testid="alert-stop-project" onClick={() => stopCityProject(w.cityId!)}>Stop project</button>
+        : <button type="button" className="btn" onClick={() => openWarning(w)}>{w.unitId !== undefined ? 'Show unit' : 'Show city'}</button>}
+      <p>{w.text}</p>
+    </section>)}
+  </div>;
+}
+
 /** The rest of This Turn: aircraft on guard, the seats, the cities seen, this turn's orders and what to review. */
-export function TurnMore({ view, open, heading = true, skipEmpty = false, showOrders, setShowOrders }: {
-  view: PlayerView; open?: boolean; heading?: boolean; /** Leave out an empty list of orders. */ skipEmpty?: boolean; showOrders: boolean; setShowOrders: (show: boolean) => void;
+export function TurnMore({ view, open, heading = true, skipEmpty = false, showOrders, setShowOrders, warnings }: {
+  view: PlayerView; open?: boolean; heading?: boolean; /** Leave out an empty list of orders. */ skipEmpty?: boolean; showOrders: boolean; setShowOrders: (show: boolean) => void; warnings?: readonly PreReadyWarning[];
 }) {
   const humans = useGame((s) => s.humans);
   const orders = useGame((s) => s.orders);
@@ -108,6 +145,8 @@ export function TurnMore({ view, open, heading = true, skipEmpty = false, showOr
   const myErrors = seatErrors.filter((e) => e.index >= 0);
   const bankruptcy = bankruptcyWarning(view);
   const wounded = woundedNearEnemies(view);
+  const localView = withLocalDiplomacy(view, humans, orders, errors);
+  const orderWarnings = warnings ?? preReadyOrderWarnings(view, seatOrders, seatErrors);
   return <details className="sidebar-turn-more" open={open || undefined}><summary hidden={!heading}>Turn details · {counted(orderCount, 'order')}</summary>
   <AirWatch view={view} />
   {online && <OnlineSeats />}
@@ -121,8 +160,8 @@ export function TurnMore({ view, open, heading = true, skipEmpty = false, showOr
       {myErrors.length > 0 && <span className="err-count">{myErrors.length} issue{myErrors.length > 1 ? 's' : ''}</span>}
     </button>
     <div id="pending-orders" className="orders-list" hidden={!showOrders}>
-      <OrderListBoundary><PendingOrderList orders={seatOrders} errors={seatErrors} automated={automated} view={withLocalDiplomacy(view, humans, orders, errors)}
-        busy={busy} eliminated={false} editOrders={editOrders} /></OrderListBoundary>
+      <OrderListBoundary><PendingOrderList orders={seatOrders} errors={seatErrors} automated={automated} view={localView}
+        busy={busy} eliminated={false} editOrders={editOrders} warnings={orderWarnings} /></OrderListBoundary>
     </div>
   </div>}
   {(bankruptcy || wounded.length > 0) && (
@@ -223,6 +262,7 @@ export function SeatBar({ railList = false, onDone, race }: { railList?: boolean
   const nextCity = next?.kind === 'city' ? view.cities.find((c) => c.id === next.id) : null;
   const bankruptcy = eliminated ? null : bankruptcyWarning(view);
   const wounded = eliminated ? [] : woundedNearEnemies(view);
+  const preReadyWarnings = eliminated ? [] : preReadyOrderWarnings(view, seatOrders, seatErrors);
 
   const held = !!remote && !!net && turnHeld(net, !!next && !ready[seat]);
 
@@ -306,7 +346,7 @@ export function SeatBar({ railList = false, onDone, race }: { railList?: boolean
   // "0 orders": it hides (sidebar.css also waits for no siege or air card) until it has something to show.
   const quiet = eliminated
     ? !remote && !report && !railList
-    : !showOrders && !!race && !railList && !report && !remote && humans.length <= 1 && !bankruptcy && !wounded.length && seatOrders.length + automated.length === 0;
+    : !showOrders && !!race && !railList && !report && !remote && humans.length <= 1 && !bankruptcy && !wounded.length && !preReadyWarnings.length && seatOrders.length + automated.length === 0;
   const details = eliminated ? (
     <div id="turn-details" className={`turn-details${quiet ? ' quiet' : ''}`}>
       <PanelHead title={remote ? 'Room Progress' : 'Observing'} sub={report ? <LastTurnButton /> : undefined} />
@@ -335,11 +375,11 @@ export function SeatBar({ railList = false, onDone, race }: { railList?: boolean
       {railList && <UrgentNews />}
       {/* A city under attack is the turn's first concern: its card leads the body, outside the collapsed details. */}
       <SiegeAlerts />
-      {!eliminated && <><ImposeAlerts view={view} /><WearyAlerts /><QueuedWars view={view} /></>}
+      {!eliminated && <><ImposeAlerts view={view} /><WearyAlerts /><QueuedWars view={view} /><PreReadyAlerts view={view} orders={seatOrders} warnings={preReadyWarnings} /></>}
       <TradeAlerts view={view} />
       <PaymentAlerts view={view} />
 
-      <TurnMore view={view} open={!race || hostCanOpenSeat} heading={!!race} skipEmpty={railList} showOrders={showOrders} setShowOrders={setShowOrders} />
+      <TurnMore view={view} open={!race || hostCanOpenSeat} heading={!!race} skipEmpty={railList} showOrders={showOrders} setShowOrders={setShowOrders} warnings={preReadyWarnings} />
       </div>
   </div>;
   const observerControl = observerCanAdvance && (

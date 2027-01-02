@@ -2052,6 +2052,13 @@ describe('turn-scoped advisor state & new-game resets', () => {
     const withCity = advisorSuggestion({ ...ctx([researchOrder], { kind: 'city', id: city.id }), workspaceOpen: true }, ['welcome', 'report', 'howToWin', 'researchQueue'], []);
     expect(withCity?.id).toBe(`city:${city.id}`);
     expect(withCity?.steps[withCity.current]?.target).toMatchObject({ kind: 'control', name: 'build' });
+
+    // A Diplomacy-targeted suggestion (such as war weariness) stays active while the workspace is open (so Relations can ring the Empires tab).
+    const rival = open.view.players.find((p) => p.team !== open.view.team)!;
+    const wearyView = { ...open.view, diplomacy: { ...open.view.diplomacy, limited: { target: 3, memory: 20, gold_percent: 20, wars: [{ enemy: rival.team, mine: { total: 40, turns: 10, units: 0, cities: 0 }, theirs: { total: 0, turns: 0, units: 0, cities: 0 } }] } } };
+    const inDiplomacy = advisorSuggestion({ ...ctx([researchOrder]), view: wearyView, workspaceOpen: true }, ['welcome', 'report', 'howToWin', 'researchQueue'], []);
+    expect(inDiplomacy?.id).toBe('warWeariness');
+    expect(inDiplomacy?.steps[inDiplomacy.current]?.target).toMatchObject({ kind: 'control', name: 'diplomacy', value: String(rival.team) });
   });
 });
 
