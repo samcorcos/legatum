@@ -4,6 +4,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Hex } from '../types';
+import { tileIndex } from '../hex';
 import { WasmClient } from '../wasmClient';
 import { coreFixture } from '../test/coreFixture';
 import { spawnUnit } from './fixtureEngine';
@@ -49,8 +50,7 @@ describe.skipIf(!available)('triangle core behavior', () => {
   it('armour pays −25% attacking into Hills, Forest, or a city in the forecast', () => {
     const at = { q: 8, r: 5 }, there = { q: 9, r: 5 };
     const s = swissWarFixture();
-    const t = s.tiles.find((tile) => tile.pos.q === there.q && tile.pos.r === there.r)!;
-    t.terrain = 'Hills';
+    s.terrain[tileIndex(there, s.width, s.height)] = 'Hills';
     const attacker = spawnUnit(s, 0, 'Tank', at, false);
     spawnUnit(s, 1, 'Infantry', there, false);
     const parts = forecast(s, attacker.id, there).attacker_strength.parts;

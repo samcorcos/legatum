@@ -812,7 +812,7 @@
     },
     {
      "k": "dd",
-     "t": "Rifling unlocks Riflemen. Military Science makes land units cost 10% less Production. Ballistics unlocks Field Cannons and gives ranged land units 1 more experience per shot at a unit. Industrialization unlocks Factories and Fertilizer Works. Steam Power unlocks the Suez Canal and adds 1 Production to resource Mines. Railways gives units starting on roads +2 moves and extends Roadworks links to 12 tiles. It raises the shared Food bonus from 10% to 20%. Machine Age: Replaceable Parts unlocks Trench Infantry. Assembly Line unlocks the Highland Park Ford Plant and adds 2 Production per Factory. Combustion reveals Oil and adds 1 Gold per Oil Well. Automobile unlocks Early Tanks. Indirect Fire unlocks Howitzers. Flight unlocks Biplanes and lets cities see 1 tile farther. Electricity unlocks Stock Exchanges and adds 1 Science for each University and Research Lab. Electronic Age: Mass Mobilisation unlocks Infantry and Artillery, and heals aircraft 10 more in their hangar. Penicillin helps resting land units heal 10 more in your territory and 5 more outside it. Armoured Warfare unlocks Tanks. Air Power unlocks Fighters and Bombers. Electronics unlocks Research Labs and Bletchley Park. Refrigeration raises the shared Food bonus to 30%. Modern: Mechanised Warfare unlocks Mechanised Infantry (3 moves) and Main Battle Tanks. Semiconductors reveals Silicon and unlocks the Chip Fab. Guided Missiles unlocks Rocket Artillery (range 3), Air Defence and Kennedy Space Center. Jet Engines unlocks Jet Fighters and Jet Bombers, and Green Revolution unlocks Supermarkets and Aquaculture. Future: Autonomous Systems unlocks Combat Drones and Autonomous Armour. Robotics unlocks Hunter-Killers and Fab 18. Stealth Technology unlocks Stealth Fighters and Bombers and lets hangars hold 3 aircraft. Fusion Power adds 5 Production in every city. Recursive AI reveals the map to your team and adds 10% Production in every city, and can be researched again after the last technology. Egypt has no Production, so it gets none of these Production bonuses, except that Recursive AI makes Food that builds 10% more effective."
+     "t": "Rifling unlocks Riflemen. Military Science makes land units cost 10% less Production. Ballistics unlocks Field Cannons and gives ranged land units 1 more experience per shot at a unit. Industrialization unlocks Factories and Fertilizer Works. Steam Power unlocks the Suez Canal and adds 1 Production to resource Mines. Railways gives units starting on roads +2 moves and extends Roadworks links to 12 tiles. It raises the shared Food bonus from 10% to 20%. Machine Age: Replaceable Parts unlocks Trench Infantry. Assembly Line unlocks the Highland Park Ford Plant and adds 2 Production per Factory. Combustion reveals Oil and adds 1 Gold per Oil Well. Automobile unlocks Early Tanks. Indirect Fire unlocks Howitzers. Flight unlocks Biplanes and lets cities see 1 tile farther. Electricity unlocks Stock Exchanges and adds 1 Science for each University and Research Lab. Electronic Age: Mass Mobilisation unlocks Infantry and Artillery (range 3), and heals aircraft 10 more in their hangar. Penicillin helps resting land units heal 10 more in your territory and 5 more outside it. Armoured Warfare unlocks Tanks. Air Power unlocks Fighters and Bombers. Electronics unlocks Research Labs and Bletchley Park. Refrigeration raises the shared Food bonus to 30%. Modern: Mechanised Warfare unlocks Mechanised Infantry (3 moves) and Main Battle Tanks. Semiconductors reveals Silicon and unlocks the Chip Fab. Guided Missiles unlocks Rocket Artillery, Air Defence and Kennedy Space Center. Jet Engines unlocks Jet Fighters and Jet Bombers, and Green Revolution unlocks Supermarkets and Aquaculture. Future: Autonomous Systems unlocks Combat Drones and Autonomous Armour. Robotics unlocks Hunter-Killers and Fab 18. Stealth Technology unlocks Stealth Fighters and Bombers and lets hangars hold 3 aircraft. Fusion Power adds 5 Production in every city. Recursive AI reveals the map to your team and adds 10% Production in every city, and can be researched again after the last technology. Egypt has no Production, so it gets none of these Production bonuses, except that Recursive AI makes Food that builds 10% more effective."
     },
     {
      "k": "p",
@@ -1086,15 +1086,15 @@
     },
     {
      "k": "p",
-     "t": "The matchup is a number, never hidden. While both units are from before the Electronic Age, the melee line gets +40% of its strength before bonuses against mounted. Mounted gets the same bonus charging ranged units, but none when they shoot at it. The forecast lists it as its own line. A newer unit can outweigh a counter's bonus, so keep your counter units up to date. Ranged has no class bonus: its range is its edge."
+     "t": "The matchup is a number, never hidden. While both units are from before the Electronic Age, the melee line gets +40% of its strength before bonuses against mounted units. Mounted units and armour get +40% charging ranged units in every era, but get no bonus when ranged units shoot at them. The forecast lists it as its own line. A newer unit can outweigh a counter's bonus, so keep your counter units up to date. Ranged has no class bonus: its range is its edge."
     },
     {
      "k": "p",
-     "t": "A horse (Horseman to Cavalry) is stronger than its era's melee line, and it costs more. Charging a city costs a horse 33% of its strength before bonuses, as its own forecast line; armour, from the Early Tank on, pays nothing. Units upgrade along their line as research opens each era."
+     "t": "A horse (Horseman to Cavalry) is stronger than its era's melee line, and it costs more. Charging a city costs a horse 33% of its strength before bonuses, as its own forecast line. Armour (Early Tank through Autonomous Armour) loses 25% of its strength attacking into a city, Hills or Forest, once per attack. Units upgrade along their line as research opens each era."
     },
     {
      "k": "p",
-     "t": "From the Electronic Age on, there are no class bonuses, for or against. Units differ by strength, moves, range and cost."
+     "t": "From the Electronic Age on, the melee line no longer gets its bonus against mounted units or armour. Mounted units and armour still get +40% charging ranged units, while armour costs more and takes −25% attacking into cities, Hills and Forest."
     },
     {
      "k": "p",
@@ -2708,7 +2708,7 @@
     },
     {
      "k": "p",
-     "t": "**In the game.** Unlocks Haber–Bosch Plant, Infantry and Artillery. Trench Infantry can upgrade to Infantry. Howitzers can upgrade to Artillery. Aircraft heal 10 more in their hangar."
+     "t": "**In the game.** Unlocks Haber–Bosch Plant, Infantry and Artillery. Trench Infantry can upgrade to Infantry. Howitzers can upgrade to Artillery: range 3. Aircraft heal 10 more in their hangar."
     },
     {
      "k": "h",
@@ -2764,7 +2764,7 @@
     },
     {
      "k": "p",
-     "t": "**In the game.** Unlocks Air Defence, Kennedy Space Center and Rocket Artillery. Artillery can upgrade to Rocket Artillery: range 3."
+     "t": "**In the game.** Unlocks Air Defence, Kennedy Space Center and Rocket Artillery. Artillery can upgrade to Rocket Artillery."
     },
     {
      "k": "h",
@@ -3172,7 +3172,7 @@
     },
     {
      "k": "p",
-     "t": "**In the game.** Needs Automobile. 58 strength, 3 moves. The first armour, of the Machine Age. +40% strength charging ranged units, with no penalty charging a city."
+     "t": "**In the game.** Needs Automobile. 58 strength, 3 moves. The first armour, of the Machine Age. +40% strength charging ranged units; −25% attacking cities, Hills or Forest."
     },
     {
      "k": "h",
@@ -3196,7 +3196,7 @@
     },
     {
      "k": "p",
-     "t": "**In the game.** Needs Mass Mobilisation. 52 strength, 66 ranged · range 2, 2 moves. Electronic Age gun line. Fires over terrain at visible targets. Its built-in Siege does full damage to Walls up to level VI."
+     "t": "**In the game.** Needs Mass Mobilisation. 52 strength, 66 ranged · range 3, 2 moves. Electronic Age gun line. Fires over terrain from 3 tiles away. Its built-in Siege does full damage to Walls up to level VI."
     },
     {
      "k": "h",
@@ -3204,7 +3204,7 @@
     },
     {
      "k": "p",
-     "t": "**In the game.** Needs Armoured Warfare. 64 strength, 5 moves. Armour of the Electronic Age."
+     "t": "**In the game.** Needs Armoured Warfare. 64 strength, 5 moves. Armour of the Electronic Age. +40% strength charging ranged units; −25% attacking cities, Hills or Forest."
     },
     {
      "k": "h",
@@ -3244,7 +3244,7 @@
     },
     {
      "k": "p",
-     "t": "**In the game.** Needs Mechanised Warfare. 76 strength, 5 moves. Armour of the Modern era, stronger than the Tank."
+     "t": "**In the game.** Needs Mechanised Warfare. 76 strength, 5 moves. Armour of the Modern era, stronger than the Tank. +40% strength charging ranged units; −25% attacking cities, Hills or Forest."
     },
     {
      "k": "h",
@@ -3284,7 +3284,7 @@
     },
     {
      "k": "p",
-     "t": "**In the game.** Needs Autonomous Systems. 92 strength, 6 moves. Armour of the Future era, stronger than the Main Battle Tank."
+     "t": "**In the game.** Needs Autonomous Systems. 92 strength, 6 moves. Armour of the Future era, stronger than the Main Battle Tank. +40% strength charging ranged units; −25% attacking cities, Hills or Forest."
     },
     {
      "k": "h",

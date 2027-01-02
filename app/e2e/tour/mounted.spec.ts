@@ -218,7 +218,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await guide.getByRole('navigation', { name: 'How to Play chapters' }).getByRole('button').filter({ hasText: 'Simultaneous combat' }).click();
     const p = guide.locator('p', { hasText: 'The matchup is a number' });
     await p.scrollIntoViewIfNeeded();
-    await expect(p).toContainText('Mounted gets the same bonus charging ranged units, but none when they shoot at it');
+    await expect(p).toContainText('Mounted units and armour get +40% charging ranged units in every era, but get no bonus when ranged units shoot at them');
     await saveText(size, '40-guide-class-section', await p.evaluate((el) => {
       let text = '';
       // The heading above the paragraph, if any, and the paragraphs around it.

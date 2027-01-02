@@ -111,8 +111,9 @@ describe('cities under attack', () => {
 
   it('armour charging the city loses the close-terrain penalty, as the engine charges it', () => {
     const { view, own, attackers } = setup();
+    const unwalled: PlayerView = { ...view, cities: view.cities.map((c) => c.id === own ? { ...c, walls: false, walls_level: 0, walls_hp: 0 } : c) };
     const tank = unitStatsFor('Byzantium', 'Tank');
-    const tanks = { ...view, units: view.units.map((u) => attackers.includes(u.id) ? { ...u, kind: 'Tank' as const, strength: tank.strength, ranged: tank.ranged, range: tank.range } : u) };
+    const tanks = { ...unwalled, units: unwalled.units.map((u) => attackers.includes(u.id) ? { ...u, kind: 'Tank' as const, strength: tank.strength, ranged: tank.ranged, range: tank.range } : u) };
     const units = tanks.units.filter((u) => attackers.includes(u.id));
     const city = tanks.cities.find((c) => c.id === own)!;
     const hit = (u: UnitView, penalty: boolean) => {
@@ -179,10 +180,10 @@ describe('cities under attack', () => {
       const tmpl = base.units.find((u) => u.owner === base.me)!;
       return { ...base, units: [...base.units, { ...tmpl, id: 801, kind: 'Howitzer' as const, military: true, strength: howitzerStats.strength, ranged: howitzerStats.ranged, range: howitzerStats.range, hp: 100, fortify: 0, pos: ownCity.pos }] };
     };
-    // Two Early Tanks beside an unwalled city at 4 HP with a Howitzer garrison can drop it and take it on turn 1.
-    const at4 = make(4, true, 'EarlyTank');
-    const at0 = make(0, true, 'EarlyTank');
-    const open4 = make(4, false, 'EarlyTank');
+    // Two Infantry beside an unwalled city at 4 HP with a Howitzer garrison can drop it and take it on turn 1.
+    const at4 = make(4, true, 'Infantry');
+    const at0 = make(0, true, 'Infantry');
+    const open4 = make(4, false, 'Infantry');
     expect(captureForecast(at4, own, citiesUnderAttack(at4, null)[0].attackers).forecast).toMatchObject({ turns: 1, level: 'now', text: 'Falls next turn unless reinforced' });
     expect(captureForecast(at0, own, citiesUnderAttack(at0, null)[0].attackers).forecast).toMatchObject({ turns: 1, level: 'now' });
     expect(captureForecast(open4, own, citiesUnderAttack(open4, null)[0].attackers).forecast).toMatchObject({ turns: 1, level: 'now' });
@@ -206,7 +207,7 @@ describe('cities under attack', () => {
     });
     const probe = walledBreak(1, 15, 100);
     const baseHit = captureForecast(probe, own, citiesUnderAttack(probe, null)[0].attackers).perTurn;
-    const directHit = damage(tankStats.strength, trenchStats.strength, 100);
+    const directHit = damage(tankStats.strength - armourCloseTerrainPenalty('Byzantium', 'EarlyTank', false, 'Plains', true), trenchStats.strength, 100);
     // Spend half of baseHit on Walls and a quarter on city HP -> 25% carries over (core), vs 50% if dividing by post-wall remainder.
     const wallCost = Math.floor(baseHit / 2);
     const hpCost = Math.floor(baseHit / 4);
@@ -218,11 +219,12 @@ describe('cities under attack', () => {
     // Breaking Walls at 0 city HP with no remainder left deals 0 garrison damage on that strike.
     const zeroHpWalls = walledBreak(baseHit, 0, 5);
     expect(captureForecast(zeroHpWalls, own, citiesUnderAttack(zeroHpWalls, null)[0].attackers).forecast.turns).toBe(2);
-    // Simultaneous melee hits share the stage-start garrison defense snapshot (battle.rs): two Early Tanks
-    // against an 87-HP TrenchInfantry at 0 city HP cannot benefit from mid-stage wounds to finish on turn 1.
+    // Simultaneous melee hits share the stage-start garrison defense snapshot (battle.rs): two Infantry
+    // against an 81-HP Infantry at 0 city HP cannot benefit from mid-stage wounds to finish on turn 1.
+    const infantryStats = unitStatsFor('India', 'Infantry');
     const simTwo: PlayerView = {
       ...at0,
-      units: at0.units.map((u) => u.id !== 801 ? u : { ...u, kind: 'TrenchInfantry' as const, strength: trenchStats.strength, ranged: 0, range: 0, hp: 87 }),
+      units: at0.units.map((u) => u.id !== 801 ? u : { ...u, kind: 'Infantry' as const, strength: infantryStats.strength, ranged: 0, range: 0, hp: 81 }),
     };
     expect(captureForecast(simTwo, own, citiesUnderAttack(simTwo, null)[0].attackers).forecast.turns).toBe(2);
   });

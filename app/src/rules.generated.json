@@ -1522,6 +1522,7 @@
   "classBonusPercent": 40,
   "coloniaBorderReach": 2,
   "coloniaLevel": 2,
+  "conscriptsPerBuild": 2,
   "constantinopleWallsHp": [
     1000,
     1500,
@@ -13588,6 +13589,12 @@
   "mountedMoves": 4,
   "mountedStrengthPercent": 130,
   "mountedVsRangedLabel": "Mounted against ranged (+40%)",
+  "peoplesTestUnitNames": {
+    "Russia": {
+      "Cavalry": "Cavalry",
+      "Musketman": "Conscript"
+    }
+  },
   "phalanxLabel": "Phalanx: next to another Hoplite",
   "phalanxUnits": {
     "Athens": {
@@ -14376,13 +14383,6 @@
   "russiaConscriptionCostPercent": 50,
   "russiaTestCostPercent": 25,
   "russiaTestPenaltyPercent": 20,
-  "conscriptsPerBuild": 2,
-  "peoplesTestUnitNames": {
-    "Russia": {
-      "Cavalry": "Cavalry",
-      "Musketman": "Conscript"
-    }
-  },
   "settlerCostStep": 50,
   "siege": {
     "baseGold": 0,
