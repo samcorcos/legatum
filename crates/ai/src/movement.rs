@@ -810,8 +810,12 @@ impl Planner<'_> {
                     });
                 };
                 next.insert(loser, positions[&loser]);
-                budgets.insert(loser, budgets_before[&loser]);
-                waiting_now.insert(loser);
+                if !attacked.contains(&loser) {
+                    // A melee attacker that loses the advance tie has already spent its
+                    // turn in combat and stays put; it does not wait to retry next round.
+                    budgets.insert(loser, budgets_before[&loser]);
+                    waiting_now.insert(loser);
+                }
             }
             if !waiting_now.is_empty() {
                 waits += 1;
@@ -1125,5 +1129,44 @@ mod tests {
             planner.dedupe_first_steps();
             assert_eq!(planner.orders, orders);
         }
+    }
+
+    #[test]
+    fn clearing_melee_assault_group_does_not_cancel_itself_on_advance_tie() {
+        // Two friendly Spearmen beside a 0-HP enemy city with a 15-HP garrison both qualify for
+        // `clears`. The lower ID advances into the city and the other stays put after fighting
+        // with 0 moves left; `dedupe_first_steps` must not treat that advance tie as a second-round
+        // collision and cancel the whole assault group to `SkipUnit`.
+        let target = Hex::new(5, 5);
+        let mut view = ViewBuilder::new(12, 8)
+            .unit(1, ME, UnitKind::Spearman, Hex::new(4, 5))
+            .unit(2, ME, UnitKind::Spearman, Hex::new(5, 4))
+            .city(10, ENEMY, target, 2)
+            .unit_hp(3, ENEMY, UnitKind::Spearman, target, 15)
+            .build();
+        view.cities.iter_mut().find(|c| c.pos == target).unwrap().hp = 0;
+        assert!(view.at_war(ME, ENEMY));
+        let orders = vec![
+            Order::MoveUnit {
+                unit: UnitId(1),
+                to: target,
+            },
+            Order::MoveUnit {
+                unit: UnitId(2),
+                to: target,
+            },
+        ];
+        let mut planner = Planner::new(
+            &view,
+            Knobs::for_faction(Faction::Sparta),
+            Faction::Sparta,
+            1,
+        );
+        planner.orders = orders.clone();
+        planner.assault_groups.push(vec![UnitId(1), UnitId(2)]);
+        planner.assault_attacks.insert(UnitId(1));
+        planner.assault_attacks.insert(UnitId(2));
+        planner.dedupe_first_steps();
+        assert_eq!(planner.orders, orders);
     }
 }
