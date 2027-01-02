@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, type RefObject } from 'react';
 import { endTurn } from '../gameOutcome';
 import { CounterDelta } from '../celebrate/MomentLane';
 import { isReadOnlyObserver, useGame } from '../store';
-import { CALENDAR_NOTE, effectiveTurnLimit, showsTurnLimit, calendarLabel, techName } from '../data';
+import { CALENDAR_NOTE, effectiveTurnLimit, showsTurnLimit, calendarLabel, techName, eraWords } from '../data';
 import { isIndustryMode } from '../industry';
 import { acceptedOrders, effectiveResearchQueue, pendingResearchQueue, researchGoal } from '../orders';
 import { firstScienceForecast } from '../research';
@@ -187,10 +187,10 @@ export function TopBar() {
         <SupplyChips view={view} orders={orders} errors={errors} />
         <Tip hoverOnly content="Total population in your cities"><span className="population-counter" data-celebration-counter="population"><Icon name="title-most-populous" size={12} className="count-icon ui-mark" label="Population" /><span className="count-label">Pop. </span><b><Roll value={view.cities.filter((c) => c.owner === view.me && c.detail).reduce((n, c) => n + c.population, 0)} format={thousands} /></b><CounterDelta counter="population" /></span></Tip>
         <Tip content={<>
-          <div className="bd-title">{eraName(r.era)} era</div>
+          <div className="bd-title">{eraWords(eraName(r.era))}</div>
           <div>{r.era_known} of {r.era_total} {eraName(r.era)} technologies known. Finishing all technologies in this era enters the next era.</div>
-        </>} summary={`${eraName(r.era)} era: ${r.era_known} of ${r.era_total} technologies known`} className="era-chip-tip">
-          <span className="era-chip" data-testid="era-chip" aria-label={`${eraName(r.era)} era, ${r.era_known} of ${r.era_total} technologies known`}>
+        </>} summary={`${eraWords(eraName(r.era))}: ${r.era_known} of ${r.era_total} technologies known`} className="era-chip-tip">
+          <span className="era-chip" data-testid="era-chip" aria-label={`${eraWords(eraName(r.era))}, ${r.era_known} of ${r.era_total} technologies known`}>
             <span className="era-chip-numeral" aria-hidden="true">{eraNumeral(r.era)}</span>
             <span className="era-chip-name">{eraName(r.era)}</span>
             <small className="era-chip-count">{r.era_known}/{r.era_total}</small>

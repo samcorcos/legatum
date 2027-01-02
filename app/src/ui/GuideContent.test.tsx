@@ -5,7 +5,7 @@ import { act } from 'react';
 import { expect, it } from 'vitest';
 import { missionTree } from '../missions/catalog';
 import { PEOPLE_HISTORY } from '../peopleHistory';
-import { FACTION_INFO, RULES, WORK_RADIUS, TILE_GOLD_BASE, TILE_GOLD_PER_TILE, tileRingPercent } from '../data';
+import { FACTION_INFO, RULES, WORK_RADIUS, TILE_GOLD_BASE, TILE_GOLD_PER_TILE, tileRingPercent, eraWords } from '../data';
 import { TREATY_DEFINITION, allianceTerms } from '../treaties';
 import { eraResource } from '../resources';
 import { useGame } from '../store';
@@ -92,7 +92,7 @@ it('teaches the exported era curve, pre-Modern class bonus, Keshig upgrade and b
   // The Guide gives one figure, so every step must be equal.
   expect(new Set(RULES.eraCurve.stepPercent).size).toBe(1);
   expect(combat).toContain(`The melee line grows about ${RULES.eraCurve.stepPercent[0]}% stronger each era.`);
-  expect(combat).toContain(`before the ${RULES.eraNames[RULES.triangleEndsAtEraTier]} era`);
+  expect(combat).toContain(`before the ${eraWords(RULES.eraNames[RULES.triangleEndsAtEraTier]!)}`);
   expect(combat).toContain(`+${RULES.classBonusPercent}% of its strength`);
   expect(combat).toContain('bonus, so keep your counter units up to date.');
   expect(combat).not.toMatch(/two fights in three|class bonus is larger than one era|bites the same in every era|reliable only in the early eras/);

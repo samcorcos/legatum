@@ -209,7 +209,7 @@ export const HARRYING_HEADLINE = 'Harrying: a charge on a reachable enemy overta
 
 const MELEE_NOTE = `+${CLASS_BONUS_PERCENT}% strength against mounted units.`;
 /** A horse unit's card line: its era, then the class rule, in two sentences. */
-const mountedNote = (era: string) => `Riders of the ${era} era: +${CLASS_BONUS_PERCENT}% strength charging ranged units, −${MOUNTED_CITY_PENALTY_PERCENT}% charging a city. Harrying: charges overtake fleeing enemies.`;
+const mountedNote = (era: string) => `Riders of the ${eraWords(era)}: +${CLASS_BONUS_PERCENT}% strength charging ranged units, −${MOUNTED_CITY_PENALTY_PERCENT}% charging a city. Harrying: charges overtake fleeing enemies.`;
 /** What a whole class does. A build row names the class instead and leaves this to its details (`rowSummary`). */
 const MELEE_SUMMARY = 'Holds ground and takes cities; beats mounted units';
 const RANGED_SUMMARY = "Strikes from 2 tiles away, and the target can't hit back";
@@ -345,7 +345,7 @@ export const HOPLITE_PHALANX_STRENGTH: number = RULES.hoplitePhalanxStrength;
 /** Era names in order. */
 export const ERA_NAMES = RULES.eraNames as readonly string[];
 /** An era in a sentence: "the Industrial era", but "the Machine Age" for an era whose name is already an Age. */
-export const eraWords = (name: string): string => (/\bAge$/.test(name) ? name : `${name} era`);
+export const eraWords = (name: string, word: 'era' | 'Era' = 'era'): string => (/\bAge$/.test(name) ? name : `${name} ${word}`);
 export const ERA_COUNT = ERA_NAMES.length;
 export const eraName = (era: number): string => ERA_NAMES[Math.min(Math.max(0, era), ERA_COUNT - 1)];
 /** An Age's name from its era's name: "Medieval Age"; "Machine Age" stays as it is, because that era's name already ends in Age. */

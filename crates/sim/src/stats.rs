@@ -1701,7 +1701,9 @@ mod tests {
         let mix = md.find("| Win reason mix").unwrap();
         let median = md.find("| Median end turn | 100 |").unwrap();
         assert!(mix < median);
-        assert!(md.contains("| Games reaching the Electronic Age (any empire) | 1 of 1 (100.0%) |"));
+        assert!(
+            md.contains("| Games reaching the Electronic Age (any empire) | 1 of 1 (100.0%) |")
+        );
         assert!(md.contains("100.0% / 0.0% / 0.0%") || md.contains("0.0% / 100.0% / 0.0% / 0.0%"));
         let legacy = overview_markdown(&summarize(&[game(0, Some(0), Outcome::Vp, 100)]));
         assert!(legacy.contains("not observed (no era in these records)"));

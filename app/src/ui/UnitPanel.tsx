@@ -16,7 +16,7 @@ import { improvementName } from '../improvements';
 import { ignoresRoughTerrain } from '../path';
 import { MovePips } from './MovePips';
 import { movesSentence } from '../moveWords';
-import { ARTILLERY_HEADLINE, builtInSiege, canAutoExplore, firesIndirect, CLASS_NAME, attacksInMelee, eraName, HARRYING_HEADLINE, isHorseMounted, minCityGap, RULES, ignoresWounds, unitClass, unitEraTier } from '../data';
+import { ARTILLERY_HEADLINE, builtInSiege, canAutoExplore, firesIndirect, CLASS_NAME, attacksInMelee, eraName, HARRYING_HEADLINE, isHorseMounted, minCityGap, RULES, ignoresWounds, unitClass, unitEraTier, eraWords } from '../data';
 import { guardLine, occupationLead, occupationNote } from './forecastWarnings';
 import { toggleAutoExploreSelected, toggleMoveSelected, cancelSelected, disbandSelected, foundCitySelected, pillageSelected, promoteUnit, releaseHeldUnit, renameUnit, sleepSelected, healSelected, skipSelected, toggleRangedMode, toggleAutoFireSelected } from '../commands';
 import { healthColor } from '../theme';
@@ -98,7 +98,7 @@ export function UnitPanel({ unit, view }: { unit: UnitView; view: PlayerView }) 
               {unmet ? 'Unknown empire' : <><PlayerBadge id={unit.owner} /> {ownerName(observerActive ? unseated(view) : view, unit.owner)}</>}
               {teammate && <span className="muted"> · teammate</span>}
               {unitClass(unit.kind as UnitKind) && <> · <Tip content={<ClassTip kind={unit.kind as UnitKind} bow={bow} />} className="up-class">{CLASS_NAME[unitClass(unit.kind as UnitKind)!]}</Tip></>}
-              {unit.military && <> · <Tip content={`${eraName(unitEra(unit.kind as UnitKind))} era. Select or point at a military unit on the map to see this numeral.`} className="up-era"><EraTab era={unitEra(unit.kind as UnitKind)} /></Tip></>}
+              {unit.military && <> · <Tip content={`${eraWords(eraName(unitEra(unit.kind as UnitKind)))}. Select or point at a military unit on the map to see this numeral.`} className="up-era"><EraTab era={unitEra(unit.kind as UnitKind)} /></Tip></>}
             </div>
             {!veteranName && canRename && <VeteranNameRow unitId={unit.id} canRename />}
           </div>
