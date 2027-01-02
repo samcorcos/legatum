@@ -396,6 +396,16 @@ pub enum Event {
         /// if it survived, went on with its move.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         defender_leaving: bool,
+        /// Supported defence (#5148): how many supporters took part of this hit.
+        #[serde(default, skip_serializing_if = "is_zero_u32")]
+        support_shared: u32,
+        /// Supported defence (#5148): how much of `damage_to_attacker` came from supporters.
+        #[serde(default, skip_serializing_if = "is_zero_i32")]
+        support_reply: i32,
+        /// City overflow (#5155): the health this hit took from the garrison behind the city.
+        /// Omitted when 0 or when the garrison was the direct target.
+        #[serde(default, skip_serializing_if = "is_zero_i32")]
+        garrison_loss: i32,
     },
     UnitDestroyed {
         unit: UnitId,

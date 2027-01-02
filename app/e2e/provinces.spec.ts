@@ -67,10 +67,21 @@ function provincesSave() {
     return coreFixture(f).replace(new RegExp(`("id":${taken.id},"owner":0,"founder":1)`), '$1,"occupied_from":1');
   };
   const province = (cities: number[]) => ({ provinces: [{ id: 0, name: 'Gallia Narbonensis', focus: 'Balanced', cities }], next_id: 1 });
+  const game = save({ hand_run: hand, ...province(governed) });
+  // One hand-run city went for good: the fifth joins the governed two, and its place is on offer.
+  const offer = save({ hand_run: hand.slice(0, 4), ...province([hand[4]!, ...governed].sort((a, b) => a - b)), offer: true });
+  // Border variant: place Byzantium's remembered land 3 tiles east of governed[1] while at War
+  // (without Forge Iron or a Fortify mission taking over) so the governor picks Castrum and says why.
+  const c1 = f.cities.find((x) => x.id === governed[1]!)!;
+  const rivalTile = tileIndex({ q: c1.pos.q + 3, r: c1.pos.r }, f.width, f.height);
+  f.owner[rivalTile] = 1;
+  f.players[0]!.stock = {};
+  refreshVision(f);
+  const borderWalls = save({ hand_run: hand, ...province(governed) });
   return {
-    game: save({ hand_run: hand, ...province(governed) }),
-    // One hand-run city went for good: the fifth joins the governed two, and its place is on offer.
-    offer: save({ hand_run: hand.slice(0, 4), ...province([hand[4]!, ...governed].sort((a, b) => a - b)), offer: true }),
+    game,
+    offer,
+    borderWalls,
     hand, governed, taken: taken.id, near: near.id, far: far.id,
   };
 }
@@ -307,5 +318,16 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     await panel.getByTestId('run-city-yourself').click();
     await expect(panel.getByTestId('city-runner-chosen')).toContainText('from next turn');
     await shot(page, info, `offer-panel-${tag}`);
+  });
+
+  test(`a border province city builds Walls and says why (${tag})`, async ({ page }, info) => {
+    await page.setViewportSize(size);
+    await openGame(page, fix.borderWalls, { turn: TURN });
+    await endTurn(page, TURN + 1);
+    await select(page, 'city', fix.governed[1]!);
+    const panel = page.locator('.city-panel');
+    await expect(panel.getByTestId('now-governed')).toContainText('The governor chose this: +10% Production.');
+    await expect(panel.getByTestId('now-governed-reason')).toContainText('Castrum: Byzantium’s land is within 4 tiles.');
+    await shot(page, info, `border-walls-${tag}`);
   });
 }

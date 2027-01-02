@@ -63,11 +63,6 @@ export async function shot(page: Page, size: Size, name: string, known?: (issue:
   expect.soft(artifacts, artifacts.join('\n')).toEqual([]);
 }
 
-/** #5270: on a Research card with four lines of gains, the last line is cut by 2 px at 1000x600. */
-export const fourthGainCut = (size: Size) => (i: LayoutIssue) => size.name === '1000x600' && i.kind === 'clipped'
-  && /"(Every Mine and Oil Well on a deposit|After the last technology, research it)|span\.amt-(n "30"|word "Microchips")/.test(i.where)
-  && /cut by \S+ > \S+ > span\.tn-benefits/.test(i.detail);
-
 /** Every rivals-table row can be scrolled fully into view; no inner height cap strands a row. */
 export async function expectRaceWhole(page: Page) {
   const sidebar = page.locator('.right-sidebar');

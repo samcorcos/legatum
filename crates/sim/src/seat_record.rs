@@ -30,7 +30,10 @@ pub struct SeatRecord {
     pub won: bool,
     /// After resolving these literal turns. Null = game ended earlier.
     pub cities_at_turns: BTreeMap<String, Option<u32>>,
-    /// Buildings finished or bought by this seat during the observed game.
+    /// Ordinary city buildings (`ProductionItem::Building`) finished or bought by this seat
+    /// during the observed game. Tile projects and tile-placed Great Works
+    /// (`ProductionItem::Wonder`) are tracked separately so benchmark and census denominators
+    /// remain comparable.
     pub buildings_completed: u32,
     /// Roman non-capital foundations observed from city founding events.
     pub roman_foundations: u32,
@@ -193,6 +196,9 @@ impl SeatRecord {
             }
             match event {
                 // A purchase emits both ItemBought and ProductionCompleted.
+                // Count only ordinary `ProductionItem::Building` completions here; tile projects
+                // and tile-placed Great Works (`ProductionItem::Wonder`) stay separate so
+                // `buildings_completed` denominators remain comparable across benchmarks.
                 Event::ProductionCompleted {
                     owner,
                     item: legatum_core::ProductionItem::Building { building },
@@ -395,6 +401,22 @@ mod tests {
                 owner,
                 item: ProductionItem::Unit {
                     unit: UnitKind::Scout,
+                },
+            },
+            Event::ProductionCompleted {
+                city,
+                owner,
+                item: ProductionItem::Wonder {
+                    building: BuildingKind::GrandCanal,
+                    tile: Hex::new(5, 5),
+                },
+            },
+            Event::ProductionCompleted {
+                city,
+                owner,
+                item: ProductionItem::Wonder {
+                    building: BuildingKind::YamRelayStation,
+                    tile: Hex::new(5, 6),
                 },
             },
         ];

@@ -22,7 +22,7 @@ import { warFacts } from '../warPlate';
 import { plannedView, replyAction, ReplyActs, sentence, useChangeTerms } from './offer';
 import { Act, Answer, ArmyStat, focusStep, useNextStep, WearinessStat } from './parts';
 import { CityList, PaymentRows, RiskBand } from './peaceParts';
-import { quickTreaties, settlementFix } from './settlementFixes';
+import { quickTreaties, searchSettlementFix } from './settlementFixes';
 import { Table } from './Table';
 import { useTermErrors } from './terms';
 
@@ -54,9 +54,12 @@ export function PeaceTable({ view, front, offer, asking = false, ask: first, cha
   const refused = d.answer === 'no' && !d.impose && !d.blocked, blocked = d.blocked ?? typed.errors[0] ?? null;
   const pays = d.side === 'pay', theirPay = offer?.settlement?.concession ?? null;
   // Refused, but only because of a payment nobody locked: asking can change that.
-  const refit = refused && d.canFill && !d.lockedTooMuch && ((!d.payment.goldLock && d.payment.gold > 0) || (!d.payment.resourceLock && !!d.payment.resource)) && d.ask(d.cities, null) === 'yes';
+  const canRefit = refused && d.canFill && !d.lockedTooMuch && !d.lockedState && ((!d.payment.goldLock && d.payment.gold > 0) || (!d.payment.resourceLock && !!d.payment.resource));
+  const refitAnswer = canRefit ? d.ask(d.cities, null) : null;
+  const refit = refitAnswer === 'yes';
   const terms = JSON.stringify([reading, d.cities, d.concession]);
-  const fix = useMemo(() => (refused && !refit ? settlementFix(d, d.ask) : null), [refused, refit, terms, d.ask]);
+  const fixSearch = useMemo(() => (refused && !refit && !d.lockedState && refitAnswer !== 'asking' ? searchSettlementFix(d, d.ask) : null), [refused, refit, d.lockedState, refitAnswer, terms, d.ask]);
+  const fix = fixSearch?.status === 'found' ? fixSearch.fix : null;
 
   // Read-only, a free city is listed only when their terms hold it: the others are what you could ask for (#4611).
   const free = known.slice(d.held.length + d.lost.length), listed = [...d.held, ...d.lost, ...asked, ...(fixed ? free.filter((c) => d.cities.includes(c.city)) : free)];
@@ -86,16 +89,34 @@ export function PeaceTable({ view, front, offer, asking = false, ask: first, cha
     if (a && b && a.resource === b.resource && !!d.concession!.at_once === !!theirPay!.at_once && sameConcession({ ...d.concession!, resource: b }, theirPay)) return `You offer ${concessionText({ ...d.concession!, gold: 0, gold_per_turn: 0 }).replace(/ for 30 turns$/, '')} instead of ${b.amount}.`;
     return d.concession ? `You offer ${concessionText(d.concession)}.` : 'You offer no payment.';
   };
-  const says = (): { tone?: 'yes' | 'no'; head: ReactNode; text?: ReactNode } | null => {
+  const says = (): { tone?: 'yes' | 'no'; head: ReactNode; text?: ReactNode; retry?: true } | null => {
     if (reading) return { head: `Answer by turn ${offer.respond_by}`, text: fixed ? undefined : 'Change any term to make a counter-offer.' };
-    if (d.impose) return { tone: 'yes', head: 'They can’t refuse', text: ['All their cities are occupied.', added || (d.filled && !stopped ? 'Nothing more to add.' : ''), stopped].filter(Boolean).join(' ') };
+    if (d.impose) {
+      if (d.filling) return { head: `Asking ${them}…` };
+      if (d.fillError === 'no_reply') return { head: 'No reply yet.', retry: true };
+      return { tone: 'yes', head: 'They can’t refuse', text: ['All their cities are occupied.', added || (d.filled && !stopped ? 'Nothing more to add.' : ''), stopped].filter(Boolean).join(' ') };
+    }
     if (d.blocked || invalid) return null;
     if (d.answer === 'human') return { head: `Another player leads ${payer}`, text: 'They decide whether to accept.' };
+    if (d.filling || d.answer === 'asking') return { head: `Asking ${them}…` };
+    if (d.fillError === 'no_reply' || d.answer === 'no_reply') return { head: 'No reply yet.', retry: true };
+    if (d.answer === 'unsupported') return { head: `Live answers aren’t available for ${them} in this mode.` };
     if (d.lockedTooMuch) return { tone: 'no', head: 'Your locked terms are already too much', text: `${They} won’t sign them, so nothing was added.` };
-    if (refused) return { tone: 'no', head: `${They} won’t sign this now`, text: refit ? 'Asking can change what you did not lock.' : changedPay && fix?.reason === 'They want more.' ? `${offered()} They want more.` : fix?.reason ?? 'They won’t sign any Peace this turn.' };
-    if (d.answer !== 'yes') return null;
-    return { tone: crosses ? undefined : 'yes', head: `${They} would sign this now`, text: d.filled ? [added || (stopped ? '' : 'Nothing more to add.'), stopped].filter(Boolean).join(' ')
-      : changedPay ? offered() : nothing && !pays ? 'You ask for nothing yet.' : d.canFill ? 'They may agree to more.' : undefined };
+    if (refused) {
+      if (d.lockedState === 'asking') return { tone: 'no', head: `${They} won’t sign this now`, text: `Asking ${them}…` };
+      if (d.lockedState === 'no_reply') return { tone: 'no', head: `${They} won’t sign this now`, text: 'No reply yet.', retry: true };
+      if (refit) return { tone: 'no', head: `${They} won’t sign this now`, text: 'Asking can change what you did not lock.' };
+      if (refitAnswer === 'asking' || fixSearch?.status === 'asking') return { tone: 'no', head: `${They} won’t sign this now`, text: `Asking ${them}…` };
+      if (refitAnswer === 'no_reply' || fixSearch?.status === 'no_reply') return { tone: 'no', head: `${They} won’t sign this now`, text: 'No reply yet.', retry: true };
+      if (fix) return { tone: 'no', head: `${They} won’t sign this now`, text: changedPay && fix.reason === 'They want more.' ? `${offered()} They want more.` : fix.reason };
+      // Only claim they won't sign any Peace when the search completed cleanly.
+      return { tone: 'no', head: `${They} won’t sign this now`, text: fixSearch?.status === 'none' ? 'They won’t sign any Peace this turn.' : undefined };
+    }
+    if (d.answer === 'yes') {
+      return { tone: crosses ? undefined : 'yes', head: `${They} would sign this now`, text: d.filled ? [added || (stopped ? '' : 'Nothing more to add.'), stopped].filter(Boolean).join(' ')
+        : changedPay ? offered() : nothing && !pays ? 'You ask for nothing yet.' : d.canFill ? 'They may agree to more.' : undefined };
+    }
+    return { head: `Couldn’t check whether ${them} would sign this now.` };
   };
   const answer = says();
   // The whole deal in words, above its parts (#5029).
@@ -106,7 +127,7 @@ export function PeaceTable({ view, front, offer, asking = false, ask: first, cha
   const question = !reading && !invalid && d.canFill && !d.filled && (d.impose || d.answer === 'yes' || refit);
   const step: 'fix' | 'ask' | 'send' = fix && !invalid ? 'fix' : question && open ? 'ask' : 'send';
   const left = step === 'fix' ? <Act ref={primary} primary data-testid="settle-fix" onClick={() => { next(); change(fix!.cities, fix!.payment); }}>{fix!.label}</Act>
-    : step === 'ask' ? <Act ref={primary} primary data-testid="settle-ask" onClick={() => { next(); d.fill(); }}>{ASK}</Act>
+    : step === 'ask' ? <Act ref={primary} primary data-testid="settle-ask" disabled={d.filling} onClick={() => { next(); d.fill(); }}>{ASK}</Act>
       : question ? <p className="pt-most">Unlock a payment to ask for more</p>
         : d.filled && !invalid ? <p className="pt-most" data-testid="settle-most">{d.filled.line ? 'Stopped below the coalition line' : d.impose ? 'You can’t take more' : 'They won’t pay more'}</p> : null;
   const countering = !!offer && !d.impose;
@@ -129,7 +150,9 @@ export function PeaceTable({ view, front, offer, asking = false, ask: first, cha
       </div>
       <RiskBand view={view} r={risk} name={name} them={them} />
       <section className="nt-foot pt-foot" aria-label="Their answer">
-        {answer && <Answer tone={answer.tone} testId={reading ? undefined : 'deal-verdict'} head={reading ? <Tip content={<Terms items={offerForecast(offer, view, accept)} />}><span>{answer.head}</span></Tip> : answer.head}>{answer.text}</Answer>}
+        {answer && <Answer tone={answer.tone} testId={reading ? undefined : 'deal-verdict'} head={reading ? <Tip content={<Terms items={offerForecast(offer, view, accept)} />}><span>{answer.head}</span></Tip> : answer.head}>
+          {(answer.text || answer.retry) && <>{answer.text}{answer.text && answer.retry && ' '}{answer.retry && <button type="button" className="nt-link" onClick={d.retry}>Ask again</button>}</>}
+        </Answer>}
         {fallen.map((line) => <p key={line} className="nt-fallen" data-testid="settle-fallen">{line}</p>)}
         {reading && accept?.blocked_reason && <p className="nt-blocked" data-testid="answer-blocked">Can’t accept now: {sentence(accept.blocked_reason)}</p>}
         {!reading && blocked && <p className="nt-blocked" role={invalid ? 'alert' : undefined}>{sentence(blocked)}</p>}

@@ -4,7 +4,8 @@
 import type { Page } from '@playwright/test';
 import { readSaveFile, seedSave } from './autosave';
 
-export interface MissionRecord { city: number; city_name: string; started: number; base_population: number; base_gold?: number; active?: true; auto?: true; done?: number; scoring?: true; counts: number[] }
+export interface MissionTargetRecord { city: number; name: string; owner: number; own?: true; taken?: number; captor?: number; ringed?: true; done?: true }
+export interface MissionRecord { city: number; city_name: string; started: number; base_population: number; base_gold?: number; active?: true; auto?: true; done?: number; scoring?: true; counts: number[]; targets?: MissionTargetRecord[] }
 /** `Slot::key`: chapter 1 to 8, route 1 or 2. */
 export const key = (chapter: number, route: number) => (chapter - 1) * 2 + route;
 export const active = (city: number, city_name: string, base_population: number, counts: number[]): MissionRecord => ({ city, city_name, started: 195, base_population, active: true, auto: true, counts });

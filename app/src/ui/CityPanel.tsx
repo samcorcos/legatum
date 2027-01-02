@@ -86,7 +86,7 @@ import { ammoniaPlant, cityCorridors, cityHasWorkingFactory, cityHasWorkingForge
 import { CityRunner, FocusPicker } from './ProvinceControls';
 import { nextInCities, openPanel } from '../map/empirePanelShown';
 import { isOccupied, occupiedLine, settleButton } from '../limitedWars';
-import { FORGE, foodEaten, governedNote, governorNext, mayJoinProvince, movesThisTurn, onlyGovernor, OWN_PICK_NOTE, playerQueue, provinceOf, runsItself } from '../provinces';
+import { FORGE, foodEaten, governedNote, governedWallsReason, governorNext, mayJoinProvince, movesThisTurn, onlyGovernor, OWN_PICK_NOTE, playerQueue, provinceOf, runsItself } from '../provinces';
 
 const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
 
@@ -1342,6 +1342,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
   const held = isOccupied(city) && city.owner === view.me;
   const province = held || city.owner !== view.me || movesThisTurn(orders, 'RunByHand', city.id) ? undefined : provinceOf(view, city.id);
   const next = province ? governorNext(view, city, orders, queue) : null;
+  const wallsReason = province ? governedWallsReason(view, city) : null;
   const tombFinishes = tombStopped && !!producing && buildTurns === 1;
   // Nothing chosen and nothing queued: the heading below asks for the choice, so the empty bar and queue line would only
   // repeat it. What the city has stored stands beside the heading, unless the waste warning already gives the number.
@@ -1390,6 +1391,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
           value={isWall(producing) ? wallHealth : storedProduction} max={isWall(producing) ? wallMax || 1 : waitingCap !== null ? Math.max(1, waitingCap) : pendingQueue ? producing ? option?.cost ?? d.production_cost ?? 1 : d.idle_production_cap : d.production_cost ?? d.idle_production_cap} />}
 
         {province && d.governed && !buildChanged && <div className="cp-now-mission" data-testid="now-governed">{governedNote(faction, d.producing)}</div>}
+        {province && d.governed && !buildChanged && wallsReason && <div className="cp-now-mission" data-testid="now-governed-reason">{wallsReason}</div>}
         {province && !producing && !waitingQueue && <div className="cp-now-mission">The governor picks at turn end.</div>}
         {missionNote && (missionHeldByProject
           ? <div className="production-warning cp-project-stall" data-testid="now-mission" role="status"><span><Icon name="ui-alert" size={12} className="ui-mark" /> {missionNote}</span>{!view.finished && !observerActive && <button type="button" className="btn" data-testid="mission-stop-project" onClick={() => changeQueue(queue.slice(1))}>Stop project</button>}</div>

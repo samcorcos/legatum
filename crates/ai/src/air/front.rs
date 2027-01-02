@@ -131,6 +131,7 @@ pub(crate) fn front(view: &PlayerView, by_era: u8) -> Option<Front> {
                 .iter()
                 .any(|t| t.distance(c.pos) <= data::fighter_guard_radius(UnitKind::Fighter))
         })
+        .filter(|c| super::can_base_incoming(view, c))
         .filter(|c| !about_to_fall(view, c))
         .filter_map(|c| Some((near(c.pos)?.0, c.id)))
         .collect();
@@ -373,5 +374,65 @@ mod tests {
         };
         assert!(strikes(FrontPolicy::default()));
         assert!(!strikes(avoid));
+    }
+
+    #[test]
+    fn front_and_front_rebase_skip_occupied_city_until_kept_at_peace() {
+        let mut view = builder()
+            .aircraft(30, UnitKind::Fighter, 1)
+            .aircraft(31, UnitKind::Fighter, 1)
+            .build();
+        assert!(view.at_war(ME, RIVAL));
+        seen_bomber(&mut view);
+        view.cities[1].occupied_from = Some(RIVAL);
+        view.cities[1].occupation_lock = Some(RIVAL);
+
+        // `front` leaves the occupied city out of guard bases.
+        assert!(
+            front(&view, 0).is_none(),
+            "an occupied front city is not an eligible guard base"
+        );
+        let on = FrontPolicy {
+            rebase: true,
+            ..Default::default()
+        };
+        assert!(
+            !orders(&view, on.clone())
+                .iter()
+                .any(|o| matches!(o, Order::Rebase { to: CityId(2), .. })),
+            "neither Fighter may rebase into occupied city 2"
+        );
+
+        // `front_rebase` itself refuses an occupied base before reserving a hangar slot.
+        let mut direct_orders = Vec::new();
+        let mut occupancy = std::collections::BTreeMap::from([(CityId(1), 2usize)]);
+        super::super::coverage::front_rebase(
+            &view,
+            &mut direct_orders,
+            &Front {
+                bases: vec![CityId(2)],
+            },
+            &mut occupancy,
+            &BTreeSet::new(),
+        );
+        assert!(direct_orders.is_empty(), "{direct_orders:?}");
+        assert_eq!(occupancy.get(&CityId(2)), None);
+
+        // Once kept at Peace, city 2 is ranked first and takes both Fighters.
+        view.cities[1].occupied_from = None;
+        view.cities[1].occupation_lock = None;
+        assert_eq!(
+            front(&view, 0).expect("kept front city").bases,
+            vec![CityId(2)]
+        );
+        let after = orders(&view, on);
+        assert!(after.contains(&Order::Rebase {
+            plane: UnitId(30),
+            to: CityId(2),
+        }));
+        assert!(after.contains(&Order::Rebase {
+            plane: UnitId(31),
+            to: CityId(2),
+        }));
     }
 }

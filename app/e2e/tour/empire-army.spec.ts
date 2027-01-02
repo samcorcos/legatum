@@ -7,7 +7,7 @@ import { unitStatsFor } from '../../src/data';
 import type { UnitKind } from '../../src/types';
 import { test, expect } from '../fixtures';
 import { raceSave } from '../raceHolds';
-import { beginMedievalAge, changeView, MAP_ARGS, needsTheMap, openEmpire, openMap, share, showEmpire, toEmpire } from './empireMap';
+import { beginIndustrialAge, changeView, MAP_ARGS, needsTheMap, openEmpire, openMap, share, showEmpire, toEmpire } from './empireMap';
 import { shot, SIZES, type GameWindow } from './helpers';
 
 const KINDS = ['Musketman', 'Pikeman', 'MechanisedInfantry', 'RocketArtillery', 'AutonomousArmour', 'Artillery', 'Cavalry', 'Tank', 'Settler', 'Scout', 'FieldCannon', 'Infantry'] as const satisfies readonly UnitKind[];
@@ -30,7 +30,7 @@ for (const size of SIZES) test.describe(`the Empire view's Army ${size.name}`, (
     await toEmpire(page);
     // The save selects its only idle unit. Open its card from the Army row instead.
     await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select(null));
-    await beginMedievalAge(page);
+    await beginIndustrialAge(page);
     await page.getByRole('button', { name: 'Empire', exact: true }).click();
     await expect.poll(() => share(page), { timeout: 20_000 }).toBe(1);
     await page.locator('.ep-nav').getByRole('button', { name: 'Army' }).click();

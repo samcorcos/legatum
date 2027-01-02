@@ -810,6 +810,50 @@ it('says which tile he asks for, and moves on to the next step once it is select
   expect(useAdvisor.getState().tileTarget).not.toEqual(scout.pos);
 });
 
+it('on a touch screen, a second step over a panel is cut to the step and a way to the reason, afresh for each step and pointer', async () => {
+  let touch = true, room = false;
+  const listeners = new Set<() => void>();
+  vi.stubGlobal('matchMedia', () => ({ get matches() { return touch; }, addEventListener: (_: string, f: () => void) => listeners.add(f), removeEventListener: (_: string, f: () => void) => listeners.delete(f) }));
+  const scout = view.units.find((u) => u.owner === view.me && u.kind === 'Scout')!;
+  view.units = view.units.filter((u) => u.owner !== view.me || u === scout);
+  view.cities = [];
+  useAdvisor.setState({ seen: ['welcome', 'report', 'howToWin'] });
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+    return this.classList.contains('advisor-card') ? new DOMRect(innerWidth / 2 - 170, 76, 340, 280) : this.classList.contains('unit-panel') && !room ? new DOMRect(0, 60, innerWidth, 300) : new DOMRect();
+  });
+  const select = (on: boolean) => act(() => useGame.setState({ selection: on ? { kind: 'unit', id: scout.id } : null }));
+  const settle = () => act(() => new Promise((r) => setTimeout(r, 400))), brief = () => screen.getByTestId('advisor').classList.contains('brief');
+  const why = () => screen.queryByRole('button', { name: 'Why?', hidden: true });
+  // The lesson starts at its second step: the player never saw the first.
+  select(true);
+  render(<div className="game"><div className="unit-panel" /><Advisor /></div>);
+  await settle();
+  expect(screen.getByTestId('advisor').textContent).toContain('Step 2 of 2');
+  expect(brief()).toBe(true);
+  fireEvent.click(why()!);
+  await settle();
+  expect([brief(), why()!.getAttribute('aria-expanded')]).toEqual([false, 'true']);
+  fireEvent.click(why()!);
+  expect(brief()).toBe(true);
+  // The same step again, now with room for the whole card.
+  select(false); room = true;
+  await settle();
+  expect(brief()).toBe(false);
+  select(true);
+  await settle();
+  expect([brief(), why()]).toEqual([false, null]);
+  // Without room again, then with a mouse, and back.
+  room = false;
+  await settle();
+  expect(brief()).toBe(true);
+  for (const on of [false, true]) {
+    touch = on;
+    act(() => listeners.forEach((f) => f()));
+    await settle();
+    expect([brief(), !!why()]).toEqual([on, on]);
+  }
+});
+
 it.each([
   ['keeps the card off the tile an open site card describes', 40, false],
   ['keeps the card off the selected tile when it cannot also clear the described one', 2000, true],
