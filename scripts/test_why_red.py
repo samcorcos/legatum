@@ -30,7 +30,7 @@ class Log(unittest.TestCase):
     def test_reads_only_the_final_list(self):
         log = "\n".join([line("e2e (1 of 4)", "  1) [game] › e2e/x.spec.ts:5:1 › shown with its error "),
                          line("e2e (1 of 4)", "\x1b[31m  2 failed\x1b[39m"),
-                         line("e2e (1 of 4)", "    [game] › e2e/a.spec.ts:5:1 › a "),
+                         line("e2e (1 of 4)", "    [game] › e2e/a.spec.ts:5:1 › a ─────"),
                          line("e2e (1 of 4)", "    [game] › e2e/tour/c.spec.ts:56:3 › tour 1000x600 › c › d "),
                          line("e2e (1 of 4)", "  94 skipped"),
                          line("e2e (2 of 4)", "The runner has received a shutdown signal.")])

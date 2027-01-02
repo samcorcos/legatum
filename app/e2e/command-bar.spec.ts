@@ -5,6 +5,25 @@ import { citiesFixture } from '../src/test/citiesFixture';
 import type { useGame } from '../src/store';
 import { panel } from './sections';
 
+for (const [width, height] of [[1000, 600], [1440, 900]]) test(`This Turn opens right after a city closes the side panel at ${width}`, async ({ page }) => {
+  await page.setViewportSize({ width, height });
+  const game = citiesFixture();
+  game.cities[0].name = 'Rome';
+  await openGame(page, coreFixture(game), { turn: 2, waitTurn: 2 });
+  const search = page.getByRole('combobox', { name: 'Ask a question, or find anything in the game' });
+  // The panel is still sliding out when Orders is asked for: This Turn must open beside the turn button, not in the panel that goes.
+  for (const q of ['relations', 'rome', 'orders']) {
+    await page.keyboard.press('Control+k');
+    await search.fill(q);
+    await search.press('Enter');
+    await expect(search).toHaveCount(0);
+  }
+  const orders = page.locator('.orders-toggle');
+  await expect(panel(page)).toBeHidden();
+  await expect(orders).toBeFocused();
+  await expect(orders).toHaveAttribute('aria-expanded', 'true');
+});
+
 for (const [width, height] of [[1000, 600], [1440, 900]]) {
   test('command bar finds, explains and does things at ' + width, async ({ page }, testInfo) => {
     test.slow(); // A long tour: on a busy machine it passes the usual limit with every step passing.
@@ -23,6 +42,8 @@ for (const [width, height] of [[1000, 600], [1440, 900]]) {
       await page.keyboard.press('Control+k');
       await expect(search).toBeFocused();
       await search.fill(q);
+      // The Guide can arrive after the words. Until then Enter takes no row for a rule it explains.
+      await expect(page.getByRole('option', { selected: true })).toBeVisible();
       await search.press('Enter');
       await expect(search).toHaveCount(0);
     };
