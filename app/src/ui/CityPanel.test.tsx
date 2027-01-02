@@ -634,6 +634,13 @@ it('stacks identical Farm, Wheat cards into one card, advances after Build/+Queu
   expect(wheatCards()[0]!.querySelector('[data-testid="queue-all"]')).toBeNull();
   expect(wheatCards()[0]!.querySelector('.queue-badge')?.textContent).toBe('1');
 
+  // Picking the already-queued wheatB on the map still lights the stacked card, while keeping Build aimed at free wheatA.
+  act(() => useGame.setState({ improve: { hover: null, pick: wheatB! } }));
+  act(() => root.render(<CityPanel city={c} view={view} />));
+  expect(wheatCards()).toHaveLength(1);
+  expect(wheatCards()[0]!.dataset.picked).toBe('true');
+  expect(wheatCards()[0]!.dataset.item).toBe(`i:Farm:${wheatA!.q},${wheatA!.r}`);
+
   // Shift+clicking queues wheatA as well; card stays with ×2 and both tiles in the queue.
   act(() => wheatCards()[0]!.querySelector<HTMLButtonElement>('button.prod')!.dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true })));
   act(() => root.render(<CityPanel city={c} view={view} />));
@@ -645,6 +652,56 @@ it('stacks identical Farm, Wheat cards into one card, advances after Build/+Queu
   ]);
   expect(wheatCards()).toHaveLength(1);
   expect(wheatCards()[0]!.querySelector('.queue-badge')?.textContent).toBe('×2');
+});
+
+it('confirms queueing one tile on a stacked improvement card and keeps Queue all strictly nearest-first', async () => {
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+  const { client, city } = await renderCity();
+  const state = client.debugState();
+  state.resource = state.terrain.map(() => null);
+  const nearWheat = neighbors(city.pos)[0]!;
+  const farWheat = { q: city.pos.q + 2, r: city.pos.r };
+  const thirdWheat = { q: city.pos.q + 2, r: city.pos.r - 1 };
+  for (const h of [nearWheat, farWheat, thirdWheat]) {
+    const i = idxOf(state, h);
+    state.owner[i] = 0;
+    state.tileCity[i] = city.id;
+    state.terrain[i] = 'Plains';
+    state.resource[i] = 'Wheat';
+  }
+  const view = client.view(0);
+  const c = view.cities.find((x) => x.id === city.id)!;
+  // Give the farther tile kept progress: the card shows it first, while Queue all still queues nearest-first.
+  const patchedCity = {
+    ...c,
+    detail: {
+      ...c.detail!,
+      options: c.detail!.options.map((o) =>
+        o.item.kind === 'Improvement' && o.item.tile.q === farWheat.q && o.item.tile.r === farWheat.r
+          ? { ...o, production_banked: 12, production_stored: 12 }
+          : o),
+    },
+  };
+  act(() => root.render(<CityPanel city={patchedCity} view={view} />));
+  const wheatCard = () => container.querySelector<HTMLElement>('[data-resource-stack="Farm:Wheat"]')!;
+  expect(wheatCard().dataset.item).toBe(`i:Farm:${farWheat.q},${farWheat.r}`);
+  expect(wheatCard().querySelector('.prod-progress')?.textContent).toMatch(/^12\/\d+ kept$/);
+
+  // Shift+click queues farWheat and flashes "Queued #1" + screen-reader status naming farWheat even as the card advances to nearWheat.
+  act(() => wheatCard().querySelector<HTMLButtonElement>('button.prod')!.dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true })));
+  act(() => root.render(<CityPanel city={patchedCity} view={view} />));
+  expect(wheatCard().dataset.item).toBe(`i:Farm:${nearWheat.q},${nearWheat.r}`);
+  expect(wheatCard().querySelector('.prod-go')?.textContent).toContain('Queued #1');
+  expect(wheatCard().querySelector('.sr-only[role="status"]')?.textContent).toMatch(/Farm, Wheat · 2\u00a0tiles\u00a0.*: Queued #1 in the queue/);
+
+  // Reset orders and verify Queue all queues strictly nearest-first (nearWheat before farWheat/thirdWheat).
+  act(() => useGame.setState({ orders: [[]] }));
+  act(() => root.render(<CityPanel city={patchedCity} view={view} />));
+  act(() => wheatCard().querySelector<HTMLButtonElement>('[data-testid="queue-all"]')!.click());
+  const order = useGame.getState().orders[0].find((o) => o.type === 'SetProductionQueue');
+  const queued = order && order.type === 'SetProductionQueue' ? order.queue : [];
+  expect(queued).toHaveLength(3);
+  expect(queued[0]).toEqual({ kind: 'Improvement', improvement: 'Farm', tile: nearWheat });
 });
 
 it('keeps distinct resource improvements separate (different resources, repairs, or yield-changing replacements)', async () => {
