@@ -500,6 +500,20 @@ mod wasm {
                 .map_err(JsValue::from_str)
         }
 
+        pub fn take_page(
+            &mut self,
+            left: f32,
+            top: f32,
+            width: f32,
+            height: f32,
+        ) -> Result<(), JsValue> {
+            validate_page_place(left, top, width, height).map_err(JsValue::from_str)?;
+            let marks = [left, top, width, height];
+            self.board
+                .take_page(&self.device, &self.queue, marks)
+                .map_err(JsValue::from_str)
+        }
+
         pub fn finish_page(
             &mut self,
             slot: usize,

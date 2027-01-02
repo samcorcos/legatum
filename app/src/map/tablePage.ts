@@ -14,6 +14,8 @@ export interface PageHost {
   page_part?(canvas: HTMLCanvasElement, x: number, y: number): void;
   /** `show`: it takes the place of the one that shows. */
   finish_page?(slot: number, left: number, top: number, width: number, height: number, show: boolean): void;
+  /** Lay the coming page on the board without keeping it in a slot, so later same-size updates reuse its texture. */
+  take_page?(left: number, top: number, width: number, height: number): void;
   keep_page?(slot: number): void;
   show_page?(slot: number): void;
 }
@@ -53,12 +55,16 @@ function marksOf(input: RenderInput): unknown[] {
 
 /** The page a view needs: which land it covers, at which zoom it is painted, and how many device px make it up. */
 interface Laid { box: Box; zoom: number; w: number; h: number; dpr: number; marks: unknown[] }
-/** A page that is painted part by part. */
-interface Job { slot: number; page: Laid; input: RenderInput; next: number }
+/** A page that is painted part by part. `keep` stores it in `slot` for the Empire map; otherwise it replaces the shown page directly. */
+interface Job { slot: number; page: Laid; input: RenderInput; next: number; keep: boolean }
 /** The pages kept while the map can turn into the Empire map: one for the view, and one of the whole map for the change. */
 const NEAR = 0, WHOLE = 1;
-/** Device px along a side of a part. Each takes a few milliseconds, so that one fits in a frame beside the rest. */
+/** Device px along a side of a part. Each takes around 1 to 1.5 ms to draw and copy on integrated Linux graphics, so several fit in a small budget. */
 const PART = 448;
+/** Milliseconds spent painting `PART`-sized tiles in one frame or idle tick during a tiled zoom repaint. */
+const PART_MS = 4;
+/** Idle delay before the background timer takes over a tiled zoom repaint once camera frames stop arriving. */
+const ZOOM_IDLE_MS = 60;
 /** While another page is on its way, the last one may stretch this far. */
 const LOOSE = 1.6;
 /** Marks that stood still this long, in ms, are worth a page ahead of time. */
@@ -81,6 +87,8 @@ export class TablePage {
   private timer: ReturnType<typeof setTimeout> | undefined;
   private wasAhead = false;
   private last = { zoom: 0, share: 0, marks: [] as unknown[], since: 0 };
+  /** The most recent view seen in `!ahead` mode, so an idle tick after zoom stops can drop an outdated job. */
+  private latest: { input: RenderInput; marks: unknown[] } | null = null;
   /** `redraw`: a page painted between frames is ready to show. `failed`: painting one threw an error, which no frame can catch. */
   constructor(map: HTMLCanvasElement, private readonly redraw: () => void = () => {}, private readonly failed: (why: unknown) => void = () => {}) {
     // Chromium on Linux copies through main memory. On Linux Intel the hint cut first-zoom gaps
@@ -96,8 +104,54 @@ export class TablePage {
     if (ahead !== this.wasAhead) { this.forget(); this.wasAhead = ahead; }
     if (ahead) return this.ahead(input, host as Required<PageHost>);
     const marks = marksOf(input);
-    if (serves(this.page, input, marks, STRETCH)) return false;
-    return !!this.paint(laid(input, marks, false), input, host);
+    // Only use tiled zoom repaints where full-canvas reads are slow (Linux + Intel); direct GPU copies stay synchronous.
+    const canPart = this.frequentReads && !!host.begin_page && !!host.page_part && !!host.take_page;
+    if (!canPart) {
+      if (serves(this.page, input, marks, STRETCH)) return false;
+      return !!this.paint(laid(input, marks, false), input, host);
+    }
+    const parts = host as Required<PageHost>;
+    const { zoom } = input.cam;
+    const zooms = this.last.zoom !== 0 && zoom !== this.last.zoom, nearer = zoom > this.last.zoom;
+    this.last = { zoom, share: 0, marks, since: same(marks, this.last.marks) ? this.last.since : performance.now() };
+    this.latest = { input, marks };
+    if (serves(this.page, input, marks, STRETCH)) {
+      if (this.job) this.cancelJob();
+      return false;
+    }
+    // Keep the current page up to LOOSE stretch (1.6x) while building the sharper one in timed tile batches;
+    // past LOOSE, or if marks or covered land changed, repaint synchronously immediately.
+    if (serves(this.page, input, marks, LOOSE)) {
+      const staleJob = this.job && (!same(this.job.page.marks, marks) || !serves(this.job.page, input, marks, zooms ? LOOSE : STRETCH));
+      if (staleJob) this.cancelJob();
+      if (!this.job) this.startZoomJob(parts, input, marks, zooms ? zoom * (nearer ? 1.15 : 0.87) : zoom);
+      if (this.job) {
+        this.stepBudget(parts);
+        if (this.job) this.later(parts, ZOOM_IDLE_MS);
+      }
+      return false;
+    }
+    this.cancelJob();
+    return !!this.paint(laid(input, marks, false), input, parts);
+  }
+
+  private startZoomJob(host: Required<PageHost>, input: RenderInput, marks: unknown[], targetZoom: number) {
+    const next = laid(input, marks, false, targetZoom);
+    if (!next) return;
+    this.shown = NEAR;
+    this.job = { slot: NEAR, page: next, input, next: 0, keep: false };
+    host.begin_page(next.w, next.h);
+  }
+
+  private stepBudget(host: Required<PageHost>) {
+    const started = performance.now();
+    do { this.step(host); } while (this.job && performance.now() - started < PART_MS);
+  }
+
+  private cancelJob() {
+    clearTimeout(this.timer);
+    this.timer = undefined;
+    this.job = null;
   }
 
   private paint(page: Laid | null, input: RenderInput, host: PageHost): Laid | null {
@@ -132,7 +186,7 @@ export class TablePage {
     const near = this.kept[NEAR], whole = same(this.kept[WHOLE]?.marks, marks) && this.kept[WHOLE]!.zoom === wholeZoom(input);
     const start = (slot: number, page: Laid | null) => {
       if (!page || this.job) return;
-      this.job = { slot, page, input, next: 0 };
+      this.job = { slot, page, input, next: 0, keep: true };
       host.begin_page(page.w, page.h);
       this.later(host);
     };
@@ -158,18 +212,29 @@ export class TablePage {
   }
 
   /** Goes on with the page between frames, while the map stands still. */
-  private later(host: Required<PageHost>) {
+  private later(host: Required<PageHost>, delay?: number) {
     clearTimeout(this.timer);
     this.timer = setTimeout(() => {
       this.timer = undefined;
       if (!this.job) return this.redraw();
-      const { slot } = this.job;
-      try { this.step(host); }
-      catch (why) { this.job = null; return this.failed(why); }
+      // Zoom has stopped: if an unkept zoom job can no longer serve the final view sharply, drop it and paint the right one.
+      if (!this.job.keep && this.latest && !serves(this.job.page, this.latest.input, this.latest.marks, STRETCH)) {
+        this.job = null;
+        this.startZoomJob(host, this.latest.input, this.latest.marks, this.latest.input.cam.zoom);
+        if (!this.job) return;
+      }
+      const { slot, keep } = this.job;
+      try {
+        if (keep) this.step(host);
+        else this.stepBudget(host);
+      } catch (why) {
+        this.job = null;
+        return this.failed(why);
+      }
       if (this.job) this.later(host);
       // The page for the change waits until it is needed: the view has its own.
       else if (slot === NEAR || this.shown === slot) this.redraw();
-    }, this.job ? 50 : CALM_MS);
+    }, delay ?? (this.job ? (!this.job.keep ? 16 : 50) : CALM_MS));
   }
 
   /** Paints the next part, and lays the page down once it was the last. */
@@ -185,9 +250,16 @@ export class TablePage {
     drawTablePage(ctx, { ...input, cam, width: wide / dpr, height: high / dpr, dpr });
     host.page_part(this.part, x, y);
     if (++job.next < across * Math.ceil(h / PART)) return;
+    clearTimeout(this.timer);
+    this.timer = undefined;
     this.job = null;
-    host.finish_page(job.slot, box.left, box.top, box.right - box.left, box.bottom - box.top, this.shown === job.slot);
-    this.kept[job.slot] = job.page;
+    if (job.keep) {
+      host.finish_page(job.slot, box.left, box.top, box.right - box.left, box.bottom - box.top, this.shown === job.slot);
+      this.kept[job.slot] = job.page;
+    } else {
+      host.take_page(box.left, box.top, box.right - box.left, box.bottom - box.top);
+      this.page = job.page;
+    }
     this.painted++;
   }
 
@@ -195,7 +267,7 @@ export class TablePage {
   forget() {
     clearTimeout(this.timer);
     this.timer = undefined;
-    this.job = this.page = null;
+    this.job = this.page = this.latest = null;
     this.kept[NEAR] = this.kept[WHOLE] = null;
     this.shown = -1;
   }
@@ -203,7 +275,7 @@ export class TablePage {
   /** The canvas can hold 64 MB, so it goes back at once, and does not wait for the browser to tidy up. */
   dispose() {
     clearTimeout(this.timer);
-    this.job = null;
+    this.job = this.latest = null;
     this.canvas.width = this.canvas.height = this.part.width = this.part.height = 0;
   }
 }
