@@ -301,6 +301,8 @@ fn a_camp_appears_every_six_turns_until_no_tile_is_six_from_the_rest() {
         assert!(barb.camps[..i].iter().all(|b| b.pos.distance(a.pos) >= 6));
     }
     // A full map: the wave passes, and the next one is six turns later.
+    let last_wave = 19 * CAMP_INTERVAL as usize;
+    assert_eq!(counts[last_wave], counts[last_wave - 1]);
     assert_eq!(barb.last_camp_turn, FIRST_CAMP_TURN + 19 * CAMP_INTERVAL);
     barb.camps.clear();
     spawn_camps(&mut s, &mut barb, &mut Vec::new());

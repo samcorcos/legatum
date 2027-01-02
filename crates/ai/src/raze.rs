@@ -197,6 +197,9 @@ impl Planner<'_> {
     ) -> bool {
         let v = self.view();
         let risk = self.defense_risk(city, None);
+        if self.bringing_home(city.id) {
+            return false;
+        }
         let turns = city.population.max(1);
         let Some(plan) = city
             .occupied_from
@@ -230,7 +233,10 @@ impl Planner<'_> {
         let freed = army * (wait - turns).clamp(0, HORIZON) / HORIZON;
         let backlash = value(0) * plan.conquest_cost / self.settled_value(city.id).max(1);
         let burn = ((loot + freed - backlash) * done - theirs * (100 - done)) / 100;
-        burn > hold
+        // Preserve the usual price of a coalition. For a safe occupation the mission
+        // also makes giving up the output of a city we could keep worthwhile.
+        let mission = if self.burn_for_mission(city) { ours } else { 0 };
+        burn + mission > hold
     }
 
     /// Gold for enough of our cheapest buyable defender to cover `gap` power, or None

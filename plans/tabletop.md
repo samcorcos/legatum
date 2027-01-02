@@ -124,7 +124,7 @@ shows nothing of it. The ground between the houses goes by the same number (`liv
 frame and never kept in the ground's pages: a page is painted once for a whole range of zooms, so the change would come at one blow.
 
 An Ancient town without Walls is a village (`plan/village.rs`, #4781): a few paths worn into the grass, houses along them, gardens, and one
-path that leads out of the hex. The path stays when a road comes. Ancient and Medieval houses use 1.5 times the original scale
+path that leads out of the hex. The path stays when a road comes. Ancient houses, large Classical city houses and Medieval houses use 1.5 times the original scale
 (`towns::houses`), and there are fewer of them (`HOMES`, by the town's people). `Layout` holds every place there is on a hex, in one fixed
 order, worked out once from the land alone. People, roads, sides that are shut and Walls only choose from it (`Layout::show`), so a town
 that grows only adds to what stands, and the board keeps the layout (`Board::layouts`) until the shore by it changes. The temple, the hall

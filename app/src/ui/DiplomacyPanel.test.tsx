@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { useEmpirePanel } from '../map/empirePanelShown';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -198,7 +199,8 @@ it('opens the inbox from a received-offer report line', () => {
   act(() => root.render(<TurnReport />));
   expect(container.textContent).toContain('\u00a0· answer\u00a0by\u00a0turn\u00a0');
   act(() => button('Open Diplomacy').click());
-  expect(useGame.getState()).toMatchObject({ diplomacyOpen: true, diplomacyTeam: 1, reportOpen: false });
+  expect(useGame.getState()).toMatchObject({ diplomacyTeam: 1, reportOpen: false });
+  expect(useEmpirePanel.getState()).toMatchObject({ beside: true, section: 'Diplomacy' });
 });
 
 it('an Alliance offer shows its upkeep as the cost, without a net income line', () => {

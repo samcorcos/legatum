@@ -23,6 +23,7 @@ pub(crate) fn drop_closed_mission_builds(view: &PlayerView, orders: &mut Vec<Ord
             chapter,
             route,
             city,
+            ..
         } = *order
         {
             let state = projected.get_or_insert_with(|| {
@@ -743,12 +744,37 @@ impl Planner<'_> {
         any && !self.demands().any(|(_, d)| waits(d))
     }
 
+    /// A named homecoming needs this city to survive. Its garrison is already
+    /// held in place by the occupation lock.
+    pub(crate) fn burn_for_mission(&self, city: &CityView) -> bool {
+        city.raze_progress.is_some()
+            && !named(self.view()).any(|(_, t, _)| t.city == city.id)
+            && self.mission_need(|d| matches!(d, Deed::Raze(_))) > 0
+    }
+
+    /// A fire already under way would be extinguished by this Peace. Once the
+    /// city is gone the army can sign, even if it still needs other fires.
+    pub(crate) fn mission_fire(&self, other: legatum_core::TeamId) -> bool {
+        let v = self.view();
+        v.cities.iter().any(|c| {
+            c.razing
+                && c.occupied_from.is_some_and(|p| v.team_of(p) == other)
+                && self.burn_for_mission(c)
+        })
+    }
+
+    pub(crate) fn bringing_home(&self, city: CityId) -> bool {
+        named(self.view())
+            .any(|(_, t, terms)| t.city == city && terms == Terms::Triumph && t.taken.is_some())
+    }
+
     /// Whether Peace with `other` now would cost a mission a city it is holding.
     pub(crate) fn mission_holds_out(&self, other: legatum_core::TeamId) -> bool {
         let v = self.view();
-        named(v).any(|(_, t, terms)| {
-            v.team_of(t.owner) == other && t.taken.is_some() && matches!(terms, Terms::Hold(_))
-        })
+        self.mission_fire(other)
+            || named(v).any(|(_, t, terms)| {
+                v.team_of(t.owner) == other && t.taken.is_some() && matches!(terms, Terms::Hold(_))
+            })
     }
 
     /// Whether a mission asks us to give `city` back. One that asks for a payment needs only one city
@@ -898,6 +924,57 @@ impl Planner<'_> {
                         .unwrap_or(0);
                     production += (data::building_stats(plan.building).cost - stored).max(0);
                     plan.turns
+                }
+                Deed::Raze(_) => {
+                    // Start only with an occupation or an army already in striking distance.
+                    // Estimate what survives capture from the last population we saw.
+                    if v.diplomacy.legacy {
+                        return None;
+                    }
+                    let mut held = 0;
+                    let mut nearby = Vec::new();
+                    for city in &v.cities {
+                        if city.original_capital
+                            || city
+                                .founder
+                                .is_some_and(|p| !p.is_barbarian() && v.same_team(p, v.me))
+                            || named(v).any(|(_, t, _)| t.city == city.id)
+                        {
+                            continue;
+                        }
+                        let legal = city.occupied_from.unwrap_or(city.owner);
+                        if legal.is_barbarian() || !v.teams_at_war(v.team, v.team_of(legal)) {
+                            continue;
+                        }
+                        if city.owner == v.me {
+                            held += city
+                                .raze_progress
+                                .map_or(city.population, |(_, total)| total as i32);
+                        } else if city.owner == legal && self.mission_way(false, city.id) {
+                            nearby.push((city.population / 2).max(1));
+                        }
+                    }
+                    if held == 0 && nearby.is_empty() {
+                        return None;
+                    }
+                    nearby.sort_unstable_by(|a, b| b.cmp(a));
+                    let mut turns = n;
+                    for size in nearby {
+                        if held >= n {
+                            break;
+                        }
+                        held += size;
+                        turns += SIEGE_TURNS;
+                    }
+                    if held < n
+                        && !v
+                            .missions
+                            .iter()
+                            .any(|m| m.player == v.me && slot(m) == s && m.status == Status::Active)
+                    {
+                        return None;
+                    }
+                    turns
                 }
                 Deed::Take { cities, terms, .. } => self.take_turns(targets, cities, terms)?,
                 Deed::Concession(_) => self.payment_turns(demand)?,
@@ -1495,7 +1572,30 @@ impl Planner<'_> {
         let orders = orders.chain(moved.map(|(s, city)| (s, Some(city))));
         let orders = orders.chain(plan.into_iter().map(|o| (o.slot, Some(o.city))));
         for (s, city) in orders {
+            let target = if city.is_some()
+                && matches!(
+                    missions::targets::take(s.mission(self.faction)),
+                    Some((_, missions::Aim::Forge, ..))
+                ) {
+                let Some(t) = v
+                    .missions
+                    .iter()
+                    .find(|m| m.player == v.me && slot(m) == s)
+                    .and_then(|m| m.cities.iter().find(|host| Some(host.city) == city))
+                    .and_then(|host| {
+                        host.targets
+                            .iter()
+                            .min_by_key(|t| self.assault_turns(t.owner, t.way.as_ref()))
+                    })
+                else {
+                    continue;
+                };
+                Some(t.city)
+            } else {
+                None
+            };
             self.orders.push(Order::PursueMission {
+                target,
                 chapter: s.chapter,
                 route: s.route,
                 city,
@@ -2274,7 +2374,14 @@ impl Planner<'_> {
             .filter(|(m, t, _)| t.ringed || !m.targets.iter().any(|o| o.ringed))
             .map(|(m, _, _)| slot(m).vp() as i32)
             .sum();
-        pays + names
+        let burn = !c.original_capital
+            && c.occupied_from.is_none()
+            && !c.owner.is_barbarian()
+            && self
+                .view()
+                .teams_at_war(self.view().team, self.view().team_of(c.owner))
+            && self.mission_need(|d| matches!(d, Deed::Raze(_))) > 0;
+        pays + names + i32::from(burn)
     }
 
     /// Whether a mission asks for a city bought from a rival.

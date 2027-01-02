@@ -2155,7 +2155,8 @@ fn spawn_camps(state: &mut GameState, barb: &mut BarbarianState, events: &mut Ve
         }
     }
     // On each camp wave, guarantee each living Roman empire plausible-city frontier camps
-    // (2 on the opening wave, 1 on subsequent waves if empty). One of these is the wave's camp.
+    // (2 on the opening wave, 1 on subsequent waves if empty). If any is placed, the wave has no
+    // separate random camp.
     let mut placed = false;
     let desired = if first_wave {
         ROME_FRONTIER_OPENING_CAMPS

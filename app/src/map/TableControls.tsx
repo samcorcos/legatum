@@ -1,16 +1,20 @@
 // The row under the minimap: the whole known map (both maps), and the 3D table's own buttons: lean, turn and back to the normal view. The numbers are in stance.ts.
 import { altKeyName } from '../platform/altKey';
+import { useEmpireOpen } from '../empireUnlock';
 import { useGame } from '../store';
 import { noteMapTaken, toggleWholeMap } from './camera';
+import { useEmpire } from './empire';
 import { useWholeMap } from './wholeMap';
 import { isNormal, LEAN_MAX, LEAN_MIN, LEAN_STEP, NORMAL, setStance, settled, TURN_STEP, useStance } from './stance';
 import type { Stance } from './view';
 
 const ARC = 'M4.5 9.5a5 5 0 1 1 1.6 4.4', TIP = 'M4.2 5.2v4.6h4.6';
 
-/** Shows the whole known map, then goes back. An AI vs AI match has Fit on its own bar. */
+/** Shows the whole known map, then goes back. An AI vs AI match has Fit on its own bar. On the 3D map Empire does the same once it is
+ *  open, so this one goes then, unless it still has to lead back from a whole map shown before. */
 function WholeMapButton() {
-  const on = useWholeMap((s) => s.on);
+  const on = useWholeMap((s) => s.on), open = useEmpireOpen(), ready = useEmpire((s) => s.ready);
+  if (open && ready && !on) return null;
   return <button type="button" className="whole-map" data-testid="whole-map" aria-keyshortcuts="M" onClick={toggleWholeMap}
     title={on ? 'Go back to where you were.' : 'Show all the land you have explored. Press again to go back.'}>
     <span>{on ? 'Go back' : 'Whole map'}</span><kbd aria-hidden="true">M</kbd>

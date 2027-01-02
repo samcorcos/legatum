@@ -545,11 +545,11 @@ test('the turn-117 advisor leaves the selection and race clear when its step fit
       }
       await expect(page.locator('.' + kind + '-panel')).toBeVisible();
       // At 960 his bubble has room beside him, with every word in it. He can still take the strip there, most likely when
-      // the map was moving as he chose. Narrower, only the strip fits.
-      // At 720x900 the whole card fits on the clear map under the city, moved sideways off the panel (#5235).
-      const roomBelow = height === 900 && kind === 'city';
+      // the map was moving as he chose. At 720x900 the whole card can fit on the clear map, moved sideways off the panel
+      // (#5235). Narrower and short, only the strip does.
+      const tall = height === 900;
       if (width === 960) await expect(card).toHaveClass(/dock-foot|beside/);
-      else if (roomBelow) await expect(why.or(card.getByText('The Turn report lists battles, discoveries and failed orders.'))).toBeVisible();
+      else if (tall) await expect(why.or(card.getByText('The Turn report lists battles, discoveries and failed orders.'))).toBeVisible();
       else await expect(why).toBeVisible();
       await expect(card.locator('.advisor-step')).toContainText('Press L to open the Turn report.');
       await page.waitForTimeout(400);
@@ -562,9 +562,10 @@ test('the turn-117 advisor leaves the selection and race clear when its step fit
           }).map((e) => e.className);
         return { x: r.x, y: r.y, h: r.height, strip: el.classList.contains('dock-foot'), beside: el.classList.contains('beside'), covered, id: el.getAttribute('data-advisor-id') };
       });
+      // After the window changed size he looks for his place again.
+      await expect.poll(async () => (await sample()).covered).toEqual([]);
       const first = await sample();
-      expect(first.covered).toEqual([]);
-      if (width === 960 && first.beside || roomBelow && !first.strip) {
+      if (!first.strip && (tall || width === 960 && first.beside)) {
         // Whole, inside the window, and clear of the selected tile.
         expect(await page.evaluate(() => {
           const w = window as unknown as GameWindow & { legatumMap: { toScreen(h: unknown): { x: number; y: number } } };

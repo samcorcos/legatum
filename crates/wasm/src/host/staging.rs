@@ -713,7 +713,7 @@ mod faction_tests {
     }
 
     #[test]
-    fn random_seats_draw_what_the_lobby_shows_and_every_people_but_the_beta_ones() {
+    fn random_seats_draw_what_the_lobby_shows_and_every_people() {
         use legatum_client::lobby::{self, LobbyMode, MapSizeId, SlotKind};
         let mut seen = std::collections::BTreeSet::new();
         for seed in (0..40).chain([u64::MAX]) {
@@ -749,8 +749,7 @@ mod faction_tests {
             assert_eq!(room, factions(lobby::build_setup(&lobby).unwrap()));
             seen.extend(room);
         }
-        assert_eq!(seen.len(), Faction::ALL.len() - 2, "{seen:?}");
-        assert!(!seen.contains(&Faction::Russia) && !seen.contains(&Faction::Inca));
+        assert_eq!(seen.len(), Faction::ALL.len(), "{seen:?}");
     }
 
     #[test]
@@ -858,13 +857,8 @@ mod faction_tests {
                     .all(|f| list.contains(f) && !super::BETA.contains(f))
             );
         }
-        // No list, or an empty one, is every faction; one that Random cannot draw from is refused.
+        // No list, or an empty one, is every faction.
         assert!(config(&[], &seats).validate().is_ok());
-        assert!(
-            config(&[Faction::Russia, Faction::Inca], &seats)
-                .validate()
-                .is_err()
-        );
     }
 
     #[test]

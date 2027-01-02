@@ -306,6 +306,8 @@ pub enum Order {
     /// Mission trees (`missions`): begin a mission in one of your cities, move it to another
     /// (it starts over), or stop it (`city: None`). Free, and counted from this turn.
     PursueMission {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        target: Option<CityId>,
         chapter: u8,
         route: u8,
         #[serde(default)]

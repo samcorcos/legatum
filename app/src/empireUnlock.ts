@@ -7,9 +7,10 @@ import type { PlayerView } from './types';
 export const EMPIRE_AGE = 3;
 
 let asked: boolean | undefined;
-/** Whether this page has the Empire view at all: off until the view is finished, and on with `?empirezoom=1`. Read once. */
+/** Whether this page has the Empire view at all: yes, unless it was opened with `?empirezoom=0`. Read once. That way back goes when the
+ *  old Cities, Army and Diplomacy windows are deleted (#5068, part 3). */
 export function empireSwitchOn(): boolean {
-  return asked ??= typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('empirezoom') === '1';
+  return asked ??= typeof window === 'undefined' || new URLSearchParams(window.location.search).get('empirezoom') !== '0';
 }
 
 type Seen = Pick<State, 'observer' | 'spectator' | 'views' | 'seat'>;

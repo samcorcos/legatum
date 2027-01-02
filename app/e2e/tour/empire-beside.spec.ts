@@ -3,14 +3,16 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from '../fixtures';
 import { startOnline } from '../startOnline';
-import { openSaveFile } from '../autosave';
+import { openSave, openSaveFile, readSaveFile } from '../autosave';
+import { active, key, withMissions } from '../missionSave';
 import { endPlanning } from '../turnActions';
 import { clearOverlays } from '../../e2e-hosted/clearOverlays';
 import type { PlayerView } from '../../src/types';
+import { everyday } from './empireEveryday';
 import { beginMedievalAge, changeView } from './empireMap';
 import { parkMouse, shot, SIZES, type GameWindow } from './helpers';
 
-const url = '/?client=wasm&empirezoom=1';
+const url = '/?client=wasm';
 const EARLY = ['p892-alliance-loop-t20', 20] as const, LATE = ['trade-t120', 120] as const;
 async function open(page: Page, [save, turn]: readonly [string, number], more = '', hints = {}) {
   await openSaveFile(page, `${save}.current.legatum.gz`, { waitTurn: turn, timeout: 90_000, url: url + more, ...hints });
@@ -55,6 +57,32 @@ async function goldAgrees(page: Page) {
 for (const size of SIZES) test.describe(`the sections beside the map ${size.name}`, () => {
   test.use({ viewport: { width: size.width, height: size.height } });
   test.setTimeout(300_000);
+
+  test('the Overview shows a mission under way, and with nine materials too', async ({ page }) => {
+    const file = JSON.parse(readSaveFile('trade-t120.current.legatum.gz')) as { game: string };
+    await openSave(page, JSON.stringify({ ...file, game: withMissions(file.game, 0, { [key(1, 1)]: active(0, 'Berlin', 4, [0, 0]) }, 3) }), { waitTurn: 120, timeout: 90_000, url });
+    await clearOverlays(page);
+    await select(page, null);
+    await page.keyboard.press('c');
+    await tab(page, 'Overview');
+    const row = panel(page).getByTestId('side-mission-1-1');
+    await expect(row).toBeVisible();
+    await expect(row).toContainText(/\d of \d · Berlin/);
+    await stands(page);
+    await parkMouse(page);
+    await shot(page, size, 'beside-mission-under-way');
+    await changeView(page, (v) => {
+      const like = v.stockpiles![0]!;
+      v.stockpiles = (['Iron', 'Niter', 'Coal', 'Oil', 'Silicon', 'Steel', 'Munitions', 'Machines', 'Microchips'] as const)
+        .map((kind, i) => ({ ...like, kind, revealed: true, held: i * 155, set_aside: 0, set_aside_by: [], income: { total: i % 4, parts: [] }, coming: [i % 4, 2 * (i % 4)], deposits: [] }));
+    });
+    await expect(page.locator('.ep-materials tbody tr')).toHaveCount(9);
+    await expect(row).toBeVisible();
+    expect(await page.locator('.ep-body').evaluate((b) => b.querySelector('.ep-materials')!.getBoundingClientRect().bottom - b.getBoundingClientRect().bottom)).toBeLessThanOrEqual(1);
+    await shot(page, size, 'beside-mission-and-nine-materials');
+    await row.click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+  });
 
   test('before the Medieval Age: two sections, opened and closed by the player', async ({ page }) => {
     await open(page, EARLY);
@@ -317,7 +345,7 @@ for (const size of SIZES) test.describe(`the sections beside the map ${size.name
   });
 
   test('the old World market window marks a refused rule in red on the chosen row too', async ({ page }) => {
-    await openSaveFile(page, `${LATE[0]}.current.legatum.gz`, { waitTurn: LATE[1], timeout: 90_000, url: '/?client=wasm' });
+    await openSaveFile(page, `${LATE[0]}.current.legatum.gz`, { waitTurn: LATE[1], timeout: 90_000, url: '/?client=wasm&empirezoom=0' });
     await clearOverlays(page);
     await select(page, null);
     await page.evaluate(() => { const g = (window as unknown as GameWindow).legatum, s = g.getState(), rule = { type: 'SetStandingBuy', kind: 'Steel', rule: { keep: 1000, price: 20 } };
@@ -354,11 +382,19 @@ for (const size of SIZES) test.describe(`the sections beside the map ${size.name
     await page.getByRole('button', { name: 'Buy', exact: true }).click();
     await page.getByTestId('market-order').click();
     await expect.poll(() => orders(page)).toContain('MarketBuy');
-    await expect(page.getByTestId('buying-over-sale')).toContainText('but not this turn');
-    await page.getByTestId('buying-over-sale').scrollIntoViewIfNeeded();
+    // The sale's rule stands below the order and says why it waits, so no second line does.
+    const sale = page.getByTestId('market-sell');
+    await expect(sale.getByRole('checkbox', { name: 'Sell extra' })).toBeChecked();
+    await expect(sale).toContainText('Paused this turn, because you are buying Steel.');
+    await expect(page.getByTestId('buying-over-sale')).toHaveCount(0);
+    await sale.scrollIntoViewIfNeeded();
     await stands(page);
     await shot(page, size, 'beside-buying-over-sale');
+  });
 
+  for (const age of ['Classical', 'Medieval'] as const) test(`an ordinary turn in the ${age} Age: Gold given, Iron bought, cities compared, a unit upgraded`, async ({ page }) => {
+    await open(page, LATE);
+    await everyday(page, age, (name) => shot(page, size, `${name}-${age.toLowerCase()}`));
   });
 
   test('in the Classical Age: an upgrade from the Army section', async ({ page }) => {
@@ -393,7 +429,7 @@ for (const size of SIZES) test.describe(`the sections beside the map ${size.name
   });
 
   for (const hasTouch of [false, true]) test.describe(hasTouch ? 'by touch' : 'by mouse', () => {
-    test.use({ hasTouch });
+    test.use({ hasTouch, empireIntro: 'show' });
     test('the advisor says once that the panel has five sections', async ({ page }) => {
       await open(page, EARLY);
       await changeView(page, (v) => { v.world_age = 2; v.diplomacy.proposals = []; });
@@ -421,57 +457,65 @@ for (const size of SIZES) test.describe(`the sections beside the map ${size.name
     });
   });
 
-  test('with his tips on, the advisor says one thing at a time in the first turns of the Medieval Age', async ({ page }) => {
-    await open(page, EARLY, '', { hints: true });
-    const medieval = async () => { await changeView(page, (v) => { v.world_age = 2; v.diplomacy.proposals = []; }); await select(page, null); await beginMedievalAge(page); };
-    const talk = page.getByTestId('advisor-talk'), card = page.getByTestId('advisor');
-    /** Watches for three seconds, and says what was on the screen. */
-    const watch = async () => {
-      let talked = false, tipped = false;
-      for (let i = 0; i < 15; i++) {
-        const [a, b] = await page.evaluate(() => ['advisor-talk', 'advisor'].map((id) => [...document.querySelectorAll(`[data-testid="${id}"]`)].some((e) => e.checkVisibility({ visibilityProperty: true, opacityProperty: true }))));
-        expect(a && b, 'the introduction and a tip at once').toBe(false);
-        talked ||= a!; tipped ||= b!;
-        await page.waitForTimeout(200);
-      }
-      return { talked, tipped };
-    };
-    await medieval();
-    await expect(talk).toContainText('The side panel now has five sections');
-    expect(await watch()).toEqual({ talked: true, tipped: false });
-    await shot(page, size, 'beside-introduced-tips-on');
-    await page.keyboard.press('Escape');
-    await expect(talk).toHaveCount(0);
-    expect((await watch()).talked).toBe(false);
-    for (let turn = 1; turn <= 2; turn++) {
-      await endPlanning(page);
-      await expect.poll(() => page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return s.views![s.seat]!.turn; }), { timeout: 60_000 }).toBe(EARLY[1] + turn);
-      await clearOverlays(page);
+  test.describe('with his introduction on the screen', () => {
+    test.use({ empireIntro: 'show' });
+    test('with his tips on, the advisor says one thing at a time in the first turns of the Medieval Age', async ({ page }) => {
+      await open(page, EARLY, '', { hints: true });
+      const medieval = async () => { await changeView(page, (v) => { v.world_age = 2; v.diplomacy.proposals = []; }); await select(page, null); await beginMedievalAge(page); };
+      const talk = page.getByTestId('advisor-talk'), card = page.getByTestId('advisor');
+      /** Watches for three seconds, and says what was on the screen. */
+      const watch = async () => {
+        let talked = false, tipped = false;
+        for (let i = 0; i < 15; i++) {
+          const [a, b] = await page.evaluate(() => ['advisor-talk', 'advisor'].map((id) => [...document.querySelectorAll(`[data-testid="${id}"]`)].some((e) => e.checkVisibility({ visibilityProperty: true, opacityProperty: true }))));
+          expect(a && b, 'the introduction and a tip at once').toBe(false);
+          talked ||= a!; tipped ||= b!;
+          await page.waitForTimeout(200);
+        }
+        return { talked, tipped };
+      };
       await medieval();
-      expect((await watch()).talked).toBe(false);
-      await expect(card.filter({ hasText: 'five sections' })).toHaveCount(0);
-    }
-    await shot(page, size, 'beside-two-turns-later');
-  });
+      await expect(talk).toContainText('The side panel now has five sections');
+      expect(await watch()).toEqual({ talked: true, tipped: false });
+      await shot(page, size, 'beside-introduced-tips-on');
+      await page.keyboard.press('Escape');
+      await expect(talk).toHaveCount(0);
+      // Nothing everyday follows him in the same turn. It starts again in the next ones.
+      expect(await watch()).toEqual({ talked: false, tipped: false });
+      let tipped = false;
+      for (let turn = 1; turn <= 2; turn++) {
+        await endPlanning(page);
+        await expect.poll(() => page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return s.views![s.seat]!.turn; }), { timeout: 60_000 }).toBe(EARLY[1] + turn);
+        await clearOverlays(page);
+        await medieval();
+        const now = await watch();
+        expect(now.talked).toBe(false);
+        tipped ||= now.tipped;
+        await expect(card.filter({ hasText: 'five sections' })).toHaveCount(0);
+      }
+      expect(tipped, 'his tips are back').toBe(true);
+      await shot(page, size, 'beside-two-turns-later');
+    });
 
-  for (const way of ['C', 'the Cities button']) test(`the advisor stops speaking of the sections when ${way} opens them`, async ({ page }) => {
-    await open(page, EARLY, '', { hints: true, seenHints: ['welcome', 'report'] });
-    await changeView(page, (v) => { v.world_age = 2; v.diplomacy.proposals = []; });
-    await select(page, null);
-    await beginMedievalAge(page);
-    const talk = page.getByTestId('advisor-talk');
-    await expect(talk).toContainText('The side panel now has five sections');
-    await expect(talk).toBeVisible();
-    if (way === 'C') await page.keyboard.press('c'); else await page.getByTestId('cities-button').click();
-    await expect(panel(page)).toBeVisible();
-    // Not only out of sight: open and unseen, he would take the next Escape.
-    await expect(talk).toHaveCount(0);
-    await stands(page);
-    await page.keyboard.press('Escape');
-    await expect(panel(page)).toBeHidden();
-    // His ordinary advice is back, and the introduction is not.
-    await expect(page.locator('[data-testid="advisor"], .advisor-figure').first()).toBeVisible();
-    await expect(talk).toHaveCount(0);
+    for (const way of ['C', 'the Cities button']) test(`the advisor stops speaking of the sections when ${way} opens them`, async ({ page }) => {
+      await open(page, EARLY, '', { hints: true, seenHints: ['welcome', 'report'] });
+      await changeView(page, (v) => { v.world_age = 2; v.diplomacy.proposals = []; });
+      await select(page, null);
+      await beginMedievalAge(page);
+      const talk = page.getByTestId('advisor-talk');
+      await expect(talk).toContainText('The side panel now has five sections');
+      await expect(talk).toBeVisible();
+      if (way === 'C') await page.keyboard.press('c'); else await page.getByTestId('cities-button').click();
+      await expect(panel(page)).toBeVisible();
+      // Not only out of sight: open and unseen, he would take the next Escape.
+      await expect(talk).toHaveCount(0);
+      await stands(page);
+      await page.keyboard.press('Escape');
+      await expect(panel(page)).toBeHidden();
+      // His ordinary advice is back, and the introduction is not.
+      await expect(page.locator('[data-testid="advisor"], .advisor-figure').first()).toBeVisible();
+      await expect(talk).toHaveCount(0);
+    });
   });
 
   test('a narrow window: choosing a city closes the panel', async ({ page }) => {
@@ -547,7 +591,7 @@ for (const size of SIZES) test.describe(`the sections beside the map ${size.name
       localStorage.setItem('legatum.intro.v1', 'off');
       Object.assign(globalThis, { __legatumAdvisorEnabled: false });
     });
-    await startOnline(host, guest, undefined, '&empirezoom=1');
+    await startOnline(host, guest);
     await select(guest, null);
     await guest.getByTestId('cities-button').click();
     await expect(tabs(guest)).toHaveText([/^Cities/, /^Army/]);

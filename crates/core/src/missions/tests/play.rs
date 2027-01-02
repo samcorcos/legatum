@@ -56,6 +56,7 @@ fn stopping_or_moving_a_mission_gives_the_city_back_its_queue() {
             x.route,
             to,
             None,
+            None,
             &mut Vec::new(),
         );
         assert_eq!(s.cities[&town].producing, Some(mine), "{to:?}");
@@ -70,6 +71,7 @@ fn stopping_or_moving_a_mission_gives_the_city_back_its_queue() {
         P0,
         x.chapter,
         x.route,
+        None,
         None,
         None,
         &mut Vec::new(),
@@ -169,6 +171,7 @@ fn an_egyptian_city_grows_for_its_mission() {
         x.route,
         Some(town),
         None,
+        None,
         &mut Vec::new(),
     );
     for _ in 0..120 {
@@ -199,7 +202,17 @@ fn retaking_the_city_ends_the_second_go() {
     s.cities.get_mut(&town).unwrap().owner = P1;
     update(&mut s, &mut Vec::new());
     let seen = s.clone();
-    apply_order(&mut s, &seen, P0, 4, 1, Some(third), None, &mut Vec::new());
+    apply_order(
+        &mut s,
+        &seen,
+        P0,
+        4,
+        1,
+        Some(third),
+        None,
+        None,
+        &mut Vec::new(),
+    );
     update(&mut s, &mut Vec::new());
     assert_eq!(status(&s, P0, x), Status::Active);
     s.cities.get_mut(&town).unwrap().owner = P0;
@@ -289,6 +302,7 @@ fn a_level_two_veteran_founds_the_colonia_and_not_on_the_turn_it_begins() {
     assert!(!goals::founds_colonia(&s, &s.units[&id]), "no mission yet");
     crate::visibility::update_explored(&mut s);
     let pursue = Order::PursueMission {
+        target: None,
         chapter: x.chapter,
         route: x.route,
         city: Some(host),
@@ -412,6 +426,7 @@ fn starting_a_mission_offers_the_same_wonder_sites_as_an_active_mission() {
         assert!(!offered.is_empty(), "{f:?}");
         let orders = vec![
             Order::PursueMission {
+                target: None,
                 chapter: x.chapter,
                 route: x.route,
                 city: Some(city),
@@ -584,6 +599,7 @@ fn moving_the_mission_releases_the_old_wonder_before_the_new_build() {
     let item = host.wonders[0].option.item;
     let orders = vec![
         Order::PursueMission {
+            target: None,
             chapter: x.chapter,
             route: x.route,
             city: Some(other),
@@ -753,6 +769,7 @@ fn before_the_deed(f: Faction) -> (GameState, CityId, CityId, Slot) {
 
 fn pursue(x: Slot, city: Option<CityId>) -> Order {
     Order::PursueMission {
+        target: None,
         chapter: x.chapter,
         route: x.route,
         city,

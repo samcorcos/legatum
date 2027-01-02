@@ -644,6 +644,7 @@ fn ui_rules_match_core() {
         "firstCampTurn": legatum_core::rules::barbarians::FIRST_CAMP_TURN,
         "campInterval": legatum_core::rules::barbarians::CAMP_INTERVAL,
         "campDistance": legatum_core::rules::barbarians::CAMP_MIN_CITY_DISTANCE,
+        "campUnitDistance": legatum_core::rules::barbarians::CAMP_MIN_UNIT_DISTANCE,
         "barbarians": {
             "restedHp": legatum_core::rules::barbarians::RESTED_HP,
             "armyCap": legatum_core::rules::barbarians::MAX_ARMY,

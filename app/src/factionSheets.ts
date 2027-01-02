@@ -41,12 +41,13 @@ export interface FactionSheet {
   /** An early design, tagged on the tile and sheet: not yet through a playtest, or with no faction goal yet (none now). */
   early?: true;
   /**
-   * Who may play it as a human seat (`access.ts`): `starter` is open to everyone; `account` needs a free account.
+   * Its group in the picker, and who may play it as a human seat (`access.ts`): `starter` is a Standard empire, open
+   * to everyone; `account` is an Advanced one, which changes a basic rule of the game and needs a free account.
    * AI seats may always use every faction. Required, so a new faction has to choose.
    */
   tier: 'starter' | 'account';
   /**
-   * Marked Beta on the picker tile and sheet. Random skips beta factions for every seat.
+   * Marked Beta on the picker tile and sheet (none now). Random skips beta factions for every seat.
    * Manual picks follow `tier` for human seats. AI seats can always use them.
    */
   beta?: true;
@@ -127,7 +128,7 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
     ratings: { aggression: 5, economy: 2, complexity: 5 },
     pairs: [
       { strength: 'A melee veteran at full health can become a city.', strengthDetail: 'A full-health melee veteran (level 1 or higher) can found a city; the unit is consumed.', price: 'Rome cannot train or buy Settlers.', strengthIcon: 'faction-rome', priceIcon: 'unit-settler' },
-      { strength: 'Clearing a barbarian camp can found a city there.', strengthDetail: 'Clearing a camp on a valid site founds a city instead of paying Gold.', price: 'Barbarians spawn more camps on Rome’s frontier and prefer raiding Roman cities.', strengthIcon: 'ui-camp', priceIcon: 'ui-camp' },
+      { strength: 'Clearing a barbarian camp can found a city there.', strengthDetail: 'Clearing a camp on a valid site founds a city instead of paying Gold.', price: 'Barbarians spawn more camps on Rome’s frontier and prefer raiding Roman cities.', priceDetail: `Two barbarian camps appear near Rome’s cities on turn ${RULES.firstCampTurn}. After that, whenever a new camp is due and none is near Rome’s cities, it appears there. Barbarian scouts look for Roman cities first.`, strengthIcon: 'ui-camp', priceIcon: 'ui-camp' },
       { strength: `Your units get +${RULES.romeBarbarianBonusPercent}% strength against barbarians.`, strengthIcon: 'title-strongest-army' },
       specialRow('Rome', 'unit-legionary'),
       { strength: 'Castrum replaces Walls. Upgrading a melee unit in its city restores 50 health.', strengthDetail: 'Castrum replaces Walls. Upgrading a melee unit in its city restores 50 health, up to full health, once per upgrade order.', strengthIcon: 'building-castrum', onCard: true },
@@ -137,7 +138,6 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
   Inca: {
     tier: 'account',
     identity: 'Moneyless labour economy',
-    beta: true,
     lore: 'Tawantinsuyu ran without coinage: subjects paid mit\'a labour tax, stone roads linked the Andes, and state granaries fed the empire.',
     ratings: { aggression: 3, economy: 5, complexity: 4 },
     pairs: [
@@ -267,7 +267,6 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
   },
   Russia: {
     tier: 'account',
-    beta: true,
     identity: 'Endless land, endless levies',
     lore: 'Across vast steppe and forest, Russia raised massive conscript armies from its populous heartland and burned the countryside before invaders.',
     ratings: { aggression: 4, economy: 3, complexity: 3 },
