@@ -110,6 +110,7 @@ fn mission_game(subsidy: bool) -> PlayerView {
         demand: None,
         targets: Vec::new(),
         travellers: Default::default(),
+        gifts_back: Default::default(),
         deeds,
         stand_in: None,
         next: None,
