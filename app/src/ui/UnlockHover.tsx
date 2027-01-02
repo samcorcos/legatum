@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { Faction, ProductionItem } from '../types';
-import { costInFactionYield, costYield } from '../data';
+import { costInFactionYield, costYield, eraWords } from '../data';
 import { isIndustryMode } from '../industry';
 import { useGame } from '../store';
 import { unitPanelUrl, unitThumbUrl } from '../unitArt';
@@ -204,7 +204,7 @@ function UnitBody({ h, faction }: { h: UnitHover; faction: Faction }) {
       <Art><UnitFigure kind={h.kind} faction={faction} size={150} /></Art>
       <div className="uc-head">
         <h5 className="uc-name">{h.name}</h5>
-        <div className="uc-tags">{h.classLabel && <span className="uc-class" data-testid="uc-class">{h.classLabel}</span>}<span className="uc-era">{h.era} era</span></div>
+        <div className="uc-tags">{h.classLabel && <span className="uc-class" data-testid="uc-class">{h.classLabel}</span>}<span className="uc-era">{eraWords(h.era)}</span></div>
         <p className="uc-flavour" data-testid="uc-flavour">{h.flavour}</p>
       </div>
     </div>

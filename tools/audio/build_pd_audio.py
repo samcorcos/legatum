@@ -3,7 +3,7 @@
 
 Covers 9 third-party recordings (the 10th replacement, fx/drone.m4a, is original
 CC0-1.0 synthesis in tools/audio/build_original_fx.py):
-  - Machine Age & World War orchestral music (6 tracks, eras 6-7):
+  - Machine Age & Electronic Age orchestral music (6 tracks, eras 6-7):
       Peace: Dvorak Symphony No. 9 II. Largo (Public Domain, Musopen),
              Mahler Symphony No. 5 IV. Adagietto (CC0-1.0, Peabody Symphony Orchestra),
              Brahms Symphony No. 3 II. Andante (Public Domain, Musopen Symphony)
@@ -211,7 +211,7 @@ def build_music(slug, filename, sha256_expected, download_url, listing_url, titl
         'rationale': (
             'Plays during an empire war' if mood == 'war' else 'Peace music every people hears'
         )
-        + ', in the Machine Age and the World War era.',
+        + ', in the Machine Age and the Electronic Age.',
         'mood': mood,
         'peoples': [],
         'eras': WARS,

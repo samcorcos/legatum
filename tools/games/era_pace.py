@@ -27,7 +27,7 @@ from tools.games import daily_games as dg  # noqa: E402
 from tools.games import how_far as hf  # noqa: E402
 
 CORE = Path(__file__).resolve().parents[2] / "crates" / "core" / "src"
-ERAS = ("Ancient", "Classical", "Medieval", "Renaissance", "Industrial", "Machine Age", "World War", "Modern", "Future")
+ERAS = ("Ancient", "Classical", "Medieval", "Renaissance", "Industrial", "Machine Age", "Electronic Age", "Modern", "Future")
 ENDED = ("vp", "elimination", "turn-limit")
 LEAST_TURNS = 100
 MOST_SEATS = 8

@@ -626,7 +626,7 @@ mod tests {
         // Rules 107: 30-turn GPT & strategic resource supply leases, TreatyKind::Trade, public
         // spare supply, and GPT war-default betrayal (#1008); new fields default empty.
         // Rules 108: VP pacing & auto-scaling Walls (#1010): World Wonders worth 1 VP builder-only,
-        // World Age cards 1 VP through World War and 2 VP from Modern Era, standing Walls auto-scale
+        // World Age cards 1 VP through Electronic Age and 2 VP from Modern Era, standing Walls auto-scale
         // with owner's era and UpgradeWalls adds +10% stackable fortification (up to +50%).
         // Rules 109: Post-game map replay records `GameHistory::owner_deltas` and
         // `GameHistory::city_events` (optional fields; no rule change).

@@ -63,7 +63,7 @@ Plains or Hills, Copper +2 Gold on Hills, Fish +2 Food on Coast, placed sparsely
 | Iron | Hills, Tundra | +1 Production | Mining (Iron Working) | Forge, Munitions Works, Haber–Bosch Plant | Classical and Medieval units, Forge, University, Siege |
 | Niter | Plains, Desert, Grassland | +1 Food +1 Production | Gunpowder | Munitions Works, Fertilizer Works | Renaissance units, Bank |
 | Coal | Hills, Forest | +2 Production | Iron Working (Industrialization) | Forge, Factory, Fertilizer Works, Haber–Bosch Plant | Industrial units, Factory |
-| Oil | Desert, Tundra, Plains | +1 Production +1 Gold | Combustion | armour and aircraft | Machine Age, World War and Modern units and aircraft, Stock Exchange, Research Lab |
+| Oil | Desert, Tundra, Plains | +1 Production +1 Gold | Combustion | armour and aircraft | Machine Age, Electronic Age and Modern units and aircraft, Stock Exchange, Research Lab |
 | Silicon | Desert, Hills | +1 Production +1 Science | Semiconductors (Autonomous Systems) | Chip Fab | Future units and aircraft |
 
 **Reveals** (`resources::revealed_by`, `known_to`): until its technology is known, a resource is hidden and its deposits pay nothing. Every technology whose unlock uses a resource requires the revealing technology (rules 140). `Event::ResourcesRevealed{player, resource, city, sources, supply}` drives one card per resource with the explored deposits within five hexes of the player's cities and inside their borders. The AI adds gene `reveal_tech_bonus` to the revealing technology's research value.

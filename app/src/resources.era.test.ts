@@ -13,7 +13,7 @@ it('the ten resources split into five bonus ones and five strategic ones in era 
 
 it('every era resource is strategic and every strategic resource is some era’s', () => {
   const eras = RULES.supply.eraResources as (string | null)[];
-  // Nine eras; Oil covers the Machine Age, World War and Modern eras (user, 2026-11-14, and the ninth era's placeholder).
+  // Nine eras; Oil covers the Machine Age, Electronic Age and Modern eras (user, 2026-11-14, and the ninth era's placeholder).
   expect(eras).toHaveLength(9);
   expect([eras[5], eras[6], eras[7]]).toEqual(['Oil', 'Oil', 'Oil']);
   for (const r of eras.filter(Boolean)) expect(RESOURCE_INFO[r as keyof typeof RESOURCE_INFO].class).toBe('Strategic');

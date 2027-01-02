@@ -58,7 +58,7 @@ export const RESOURCE_USERS: Partial<Record<Resource, string>> = {
   Iron: 'your Classical and Medieval units, Forges and Universities',
   Niter: 'your gunpowder units and Banks',
   Coal: 'your Industrial units and Factories',
-  Oil: 'your Machine Age, World War and Modern units, aircraft, Stock Exchanges and Research Labs',
+  Oil: 'your Machine Age, Electronic Age and Modern units, aircraft, Stock Exchanges and Research Labs',
   Silicon: 'your Future units',};
 
 const INDUSTRY_RESOURCE_USERS: Partial<Record<Resource, string>> = {
