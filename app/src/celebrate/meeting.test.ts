@@ -41,6 +41,17 @@ describe('first contact', () => {
     expect(whereLine({ at: { q: 0, r: 0 }, kind: 'unit', name: 'Scout', tiles: 0, direction: 'N', from: 'Athenai' })).toBe('Their Scout was seen in Athenai.');
   });
 
+  it('omits the place when an empire met by map expansion has no known city or unit on your map, and handles two meetings in one turn', () => {
+    const cards = meetingsForTurn(viewWith([]), viewWith([1, 2]), 0);
+    expect(cards).toHaveLength(2);
+    expect(cards[0]!.meeting!.team).toBe(1);
+    expect(cards[0]!.meeting!.where).not.toBeNull();
+    expect(cards[1]!.meeting!.team).toBe(2);
+    expect(cards[1]!.meeting!.where).toBeNull();
+    expect(cards[1]!.at).toBeNull();
+    expect(whereLine(cards[1]!.meeting!.where)).toBeNull();
+  });
+
   it('plays every meeting after the era-up, and never folds one away', () => {
     const base = { owner: 0, faction: 'Rome', partner: false, at: null, title: '', effect: '', lore: '', details: [], deltas: [] } as const;
     const card = (id: string, extra: Partial<Moment>): Moment => ({ ...base, id, eventIndex: Number(id.length), tier: 'major', ...extra }) as Moment;

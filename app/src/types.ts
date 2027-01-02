@@ -885,6 +885,8 @@ export interface CityView {
   /** Voluntary raze toggle is active on this city (last observed; cleared on ownership transfer). */
   razing?: boolean;
   visible: boolean;
+  /** True when `population` is current (either in sight, or Printing Press + met empire). */
+  population_known?: boolean;
   detail: CityDetail | null;
 }
 
@@ -1609,6 +1611,8 @@ export interface MissionView {
 export interface PlayerView {
   /** Watched, not played (AI against AI, or a spectator's whole-map view): omitted when false. */
   observer?: boolean;
+  /** Printing Press passive map expansion reach and turns until the next +1 hex ring. */
+  map_expansion?: { radius: number; turns_to_next_ring: number } | null;
   /** Missions (#3430): absent or empty in a game saved before they were the standard. */
   missions?: MissionView[];
   /** Newest open chapter you have yet to start. */

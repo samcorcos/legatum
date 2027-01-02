@@ -1402,6 +1402,11 @@ pub struct GameState {
     /// Which mission trees this game plays (`missions::EDITION`).
     #[serde(default)]
     pub mission_edition: u32,
+    /// The turn each team's Printing Press passive map expansion clock started (`visibility`).
+    /// Radius is derived from it: 5 hexes on start, then +1 hex every 5 turns. Omitted when empty
+    /// so pre-Printing-Press saves and hashes are unchanged.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub printing_press_start: BTreeMap<TeamId, u32>,
 }
 
 fn first_age() -> u8 {
