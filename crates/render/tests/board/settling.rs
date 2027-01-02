@@ -326,6 +326,51 @@ fn dust_that_waits_for_its_pack_ends_with_what_it_was_for() {
     assert_eq!(differ(&a, &b), 0);
 }
 
+/// When a town changes again while its old dust is waiting for a pack or already running,
+/// the old dust must end instead of carrying over to the new state.
+#[test]
+fn a_towns_old_dust_ends_when_it_changes_again() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let town = |board: &mut Board, tier: usize| {
+        let rows = serde_json::json!([0, [[TOWN, 7, tier, 4, "Sparta", 0, 0]]]);
+        board.update_cities(&rows.to_string()).unwrap();
+    };
+
+    // 1. Dust is due (waiting for an unloaded pack on a newly founded town).
+    // Preload only the smaller Renaissance pack so shrinking to tier 1 can stand immediately.
+    let mut board = land(&gpu, true);
+    gpu.install(&mut board, &["town-renaissance-town".into()]);
+    look(&gpu, &mut board, 1.25, 5.);
+    assert!(board.towns().is_empty());
+
+    // Found a tier-2 Renaissance town whose pack ("town-renaissance-city") is not loaded yet.
+    // Because no town stands here yet, it is not held in waiting_towns; its dust is due.
+    town(&mut board, 2);
+    look(&gpu, &mut board, 1.25, 6.);
+    assert!(board.towns().is_empty());
+    assert!(!board.rising(), "unloaded pack has not started dust yet");
+
+    // Shrink to tier 1 before the tier-2 pack arrives. The waiting dust must end rather than
+    // firing on the shrunken town.
+    town(&mut board, 1);
+    look(&gpu, &mut board, 1.25, 6.5);
+    assert_eq!(board.towns(), [TOWN as u32]);
+    assert!(!board.rising(), "shrinking must end waiting town dust");
+
+    // 2. Dust has already started (under way), then the town shrinks back.
+    gpu.install(&mut board, &["town-renaissance-city".into()]);
+    town(&mut board, 2);
+    look(&gpu, &mut board, 1.25, 7.);
+    assert!(board.rising(), "growing to tier 2 starts dust");
+
+    town(&mut board, 1);
+    look(&gpu, &mut board, 1.25, 7.1);
+    assert_eq!(board.towns(), [TOWN as u32]);
+    assert!(!board.rising(), "shrinking must end running town dust");
+}
+
 /// A tomb or a wonder's building site has the hex to itself. The work under it was built before the player saw it bare.
 #[test]
 fn a_work_that_something_else_hides_has_no_dust_once_it_is_bare() {
