@@ -658,6 +658,21 @@ pub fn visible_events(
             {
                 *attacker_at = None;
             }
+            // City overflow (#5155): hide `garrison_loss` unless the viewer's team owns the city
+            // or saw the city's tile, so an attacker's team that could not see the city does not
+            // learn a garrison is there.
+            if let Event::Battle {
+                defender,
+                at: pos,
+                garrison_loss,
+                ..
+            } = &mut event
+                && *garrison_loss > 0
+                && !at(*pos)
+                && !matches!(defender, Defender::City { owner, .. } if teammates.contains(owner))
+            {
+                *garrison_loss = 0;
+            }
             Some(match decisive.get(&i) {
                 Some(ended) => VisibleEvent::Decisive(DecisiveEvent {
                     decisive: ended.clone(),
@@ -1107,6 +1122,9 @@ mod tests {
                 meeting: false,
                 air_strike: false,
                 defender_leaving: false,
+                support_shared: 0,
+                support_reply: 0,
+                garrison_loss: 0,
             },
         ];
         assert!(visible_events(&events, &before, &after).is_empty());
@@ -1168,6 +1186,9 @@ mod tests {
             defender_hp_after: 90,
             air_strike: false,
             defender_leaving: false,
+            support_shared: 0,
+            support_reply: 0,
+            garrison_loss: 0,
             ranged: false,
             meeting: false,
         };
@@ -1256,6 +1277,9 @@ mod tests {
             meeting: false,
             air_strike: false,
             defender_leaving: false,
+            support_shared: 0,
+            support_reply: 0,
+            garrison_loss: 0,
         };
         let events = [
             shot(PlayerId(2), fog),
@@ -1561,5 +1585,180 @@ mod tests {
             unseen_turns > 500 && seen_moves > 500,
             "{unseen_turns} unseen turns, {seen_moves} seen moves"
         );
+    }
+
+    #[test]
+    fn support_numbers_reach_attacker_without_revealing_unseen_supporter_and_stay_hidden_from_unseeing_third_party()
+     {
+        use crate::rules::test_support::{
+            city, goto, hex, no_orders, resolve_units, unit, war_game,
+        };
+        // Three teams: P0 attacks P1's city at (10, 8); P1's supporter stands behind Forest
+        let mut s = war_game(
+            7,
+            24,
+            16,
+            &[(Faction::India, 0), (Faction::Rome, 1), (Faction::Egypt, 2)],
+        );
+        city(&mut s, 0, hex(1, 1), 2);
+        let c = city(&mut s, 1, hex(10, 8), 2);
+        s.cities.get_mut(&c).unwrap().hp = 0;
+        city(&mut s, 2, hex(22, 14), 2);
+        // Put Forest on (10, 8) and (11, 8) so P0's Spearman at (9, 8) sees (10, 8) but NOT (11, 8).
+        s.map.get_mut(hex(10, 8)).unwrap().terrain = Terrain::Forest;
+        s.map.get_mut(hex(11, 8)).unwrap().terrain = Terrain::Forest;
+        let _g = unit(&mut s, 1, UnitKind::Spearman, hex(10, 8));
+        let sup = unit(&mut s, 1, UnitKind::Pikeman, hex(11, 8));
+        let atk = unit(&mut s, 0, UnitKind::Spearman, hex(9, 8));
+        goto(&mut s, atk, hex(10, 8));
+        goto(&mut s, sup, hex(10, 8));
+        update_explored(&mut s);
+        let before_p0 = player_view(&s, PlayerId(0));
+        let before_p2 = player_view(&s, PlayerId(2));
+        assert!(before_p0.tile(hex(10, 8)).unwrap().visible);
+        assert!(
+            !before_p0.tile(hex(11, 8)).unwrap().visible,
+            "supporter's tile is hidden from attacker"
+        );
+        let (mut next, events) = resolve_units(&s, &no_orders());
+        update_explored(&mut next);
+        let after_p0 = player_view(&next, PlayerId(0));
+        let after_p2 = player_view(&next, PlayerId(2));
+        assert!(!after_p0.tile(hex(11, 8)).unwrap().visible);
+
+        // Attacker gets the Battle with support_shared and support_reply, and no supporter details.
+        let p0_events = visible_events(&events, &before_p0, &after_p0);
+        let p0_json = serde_json::to_value(&p0_events).unwrap();
+        let battles: Vec<_> = p0_json
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|e| e["type"] == "Battle")
+            .collect();
+        assert_eq!(battles.len(), 1);
+        assert_eq!(battles[0]["support_shared"], 1);
+        assert!(battles[0]["support_reply"].as_i64().unwrap_or(0) > 0);
+        let serialized = p0_json.to_string();
+        assert!(
+            !serialized.contains("Pikeman"),
+            "supporter type must stay hidden: {serialized}"
+        );
+        assert!(
+            !serialized.contains("\"q\":11"),
+            "supporter tile must stay hidden: {serialized}"
+        );
+        assert!(
+            !p0_events.iter().any(|e| matches!(
+                e.as_event(),
+                Some(Event::MoveBlocked { unit, .. }) if *unit == sup
+            )),
+            "supporter's own event must not leak"
+        );
+
+        // Third party who cannot see the battle gets nothing.
+        let p2_events = visible_events(&events, &before_p2, &after_p2);
+        assert!(
+            !p2_events
+                .iter()
+                .any(|e| matches!(e.as_event(), Some(Event::Battle { .. }))),
+            "player who cannot see the battle gets nothing"
+        );
+    }
+
+    #[test]
+    fn garrison_loss_is_hidden_from_attackers_team_without_sight_of_city() {
+        let setup = GameSetup::standard(7, [Faction::India, Faction::Byzantium]);
+        let mut state = blank_game(&setup, Map::new(48, 32, Terrain::Grassland));
+        // P0 & P1 are team 0; P2 is team 1 (city owner); P4 is team 2 (onlooker seeing city);
+        // P6 is team 3 (onlooker not seeing city).
+        let city_hex = Hex::from_offset(10, 10);
+        let city_id = crate::rules::test_support::city(&mut state, 2, city_hex, 3);
+        let atk_unit = spawn_unit(
+            &mut state,
+            PlayerId(0),
+            UnitKind::Spearman,
+            Hex::from_offset(40, 25),
+        );
+        let _onlooker = spawn_unit(
+            &mut state,
+            PlayerId(4),
+            UnitKind::Scout,
+            Hex::from_offset(11, 10),
+        );
+        let _far = spawn_unit(
+            &mut state,
+            PlayerId(6),
+            UnitKind::Scout,
+            Hex::from_offset(45, 25),
+        );
+        update_explored(&mut state);
+
+        // Views: P0 (attacker's team) does NOT see city_hex; P2 owns it; P4 sees it; P6 does not.
+        let p0_blind = player_view(&state, PlayerId(0));
+        assert!(!p0_blind.tile(city_hex).unwrap().visible);
+        let p2_def = player_view(&state, PlayerId(2));
+        let p4_seen = player_view(&state, PlayerId(4));
+        assert!(p4_seen.tile(city_hex).unwrap().visible);
+        let p6_far = player_view(&state, PlayerId(6));
+        assert!(!p6_far.tile(city_hex).unwrap().visible);
+
+        // Also build a view where P0 DOES see city_hex (normal attacker sight).
+        let mut state_seeing = state.clone();
+        spawn_unit(
+            &mut state_seeing,
+            PlayerId(0),
+            UnitKind::Scout,
+            Hex::from_offset(9, 10),
+        );
+        update_explored(&mut state_seeing);
+        let p0_seen = player_view(&state_seeing, PlayerId(0));
+        assert!(p0_seen.tile(city_hex).unwrap().visible);
+
+        let battle = Event::Battle {
+            attacker: atk_unit.into(),
+            attacker_owner: PlayerId(0),
+            defender: Defender::City {
+                city: city_id,
+                owner: PlayerId(2),
+            },
+            at: city_hex,
+            attacker_at: Some(Hex::from_offset(9, 10)),
+            attacker_strength: Default::default(),
+            defender_strength: Default::default(),
+            damage_to_attacker: 8,
+            damage_to_defender: 45,
+            attacker_roll: 100,
+            defender_roll: 100,
+            attacker_hp_after: 92,
+            defender_hp_after: 0,
+            ranged: false,
+            air_strike: false,
+            meeting: false,
+            defender_leaving: false,
+            support_shared: 0,
+            support_reply: 0,
+            garrison_loss: 11,
+        };
+
+        let check_loss = |view: &PlayerView| -> Option<serde_json::Value> {
+            let vis = visible_events(std::slice::from_ref(&battle), view, view);
+            let arr = serde_json::to_value(vis).unwrap();
+            arr.as_array().unwrap().first().cloned()
+        };
+
+        // 1. Attacker who sees the city gets garrison_loss = 11.
+        assert_eq!(check_loss(&p0_seen).unwrap()["garrison_loss"], 11);
+        // 2. Defender who owns the city gets garrison_loss = 11.
+        assert_eq!(check_loss(&p2_def).unwrap()["garrison_loss"], 11);
+        // 3. Onlooker who sees the city gets garrison_loss = 11.
+        assert_eq!(check_loss(&p4_seen).unwrap()["garrison_loss"], 11);
+        // 4. Attacker's team who CANNOT see the city gets the Battle event with NO garrison_loss.
+        let blind_ev = check_loss(&p0_blind).expect("attacker's team still gets the Battle");
+        assert!(
+            blind_ev.get("garrison_loss").is_none(),
+            "garrison_loss must be stripped when attacker's team cannot see the city: {blind_ev}"
+        );
+        // 5. Onlooker who cannot see the city gets no Battle event at all.
+        assert!(check_loss(&p6_far).is_none());
     }
 }

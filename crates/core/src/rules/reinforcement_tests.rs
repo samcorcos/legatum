@@ -1904,3 +1904,435 @@ fn rifleman_worked_example_prints_turn_by_turn() {
     }
     assert_eq!(ends, vec![(3, true), (4, false), (3, true)]);
 }
+
+// =============================================================================
+// #5148: Battle events report supporter sharing and supporter counterattack reply
+// =============================================================================
+
+fn battle_for(events: &[Event], attacker: UnitId) -> &Event {
+    events
+        .iter()
+        .find(|e| matches!(e, Event::Battle { attacker: a, .. } if a.unit() == Some(attacker)))
+        .unwrap_or_else(|| panic!("no Battle for attacker {attacker:?} in {events:#?}"))
+}
+
+fn battle_fields(e: &Event) -> (i32, i32, u32, i32, i32) {
+    match e {
+        Event::Battle {
+            damage_to_defender,
+            damage_to_attacker,
+            support_shared,
+            support_reply,
+            garrison_loss,
+            ..
+        } => (
+            *damage_to_defender,
+            *damage_to_attacker,
+            *support_shared,
+            *support_reply,
+            *garrison_loss,
+        ),
+        other => panic!("expected Battle, got {other:?}"),
+    }
+}
+
+#[test]
+fn battle_event_reports_one_supporter_sharing_and_replying() {
+    let mut s = game(&[0, 1]);
+    let c = city(&mut s, 1, hex(5, 4), 3);
+    s.cities.get_mut(&c).unwrap().hp = 0;
+    let _g = unit(&mut s, 1, UnitKind::Spearman, hex(5, 4));
+    let sup = unit(&mut s, 1, UnitKind::Spearman, hex(6, 4));
+    let atk = unit(&mut s, 0, UnitKind::Spearman, hex(4, 4));
+    goto(&mut s, atk, hex(5, 4));
+    goto(&mut s, sup, hex(5, 4));
+    let (_, events) = resolve_units(&s, &no_orders());
+    let ev = battle_for(&events, atk);
+    let (_, to_atk, shared, reply, garrison_loss) = battle_fields(ev);
+    assert_eq!(shared, 1, "one supporter shared the damage");
+    assert!(
+        reply > 0 && reply < to_atk,
+        "reply={reply}, to_atk={to_atk}"
+    );
+    assert_eq!(
+        garrison_loss, 0,
+        "garrison was the direct target so garrison_loss stays 0"
+    );
+    let json = serde_json::to_value(ev).unwrap();
+    assert_eq!(json["support_shared"], 1);
+    assert_eq!(json["support_reply"], reply);
+    assert!(json.get("garrison_loss").is_none());
+}
+
+#[test]
+fn battle_event_reports_two_supporters_sharing_and_both_replies() {
+    let mut s_one = game(&[0, 1]);
+    let c1 = city(&mut s_one, 1, hex(5, 4), 3);
+    s_one.cities.get_mut(&c1).unwrap().hp = 0;
+    unit(&mut s_one, 1, UnitKind::Spearman, hex(5, 4));
+    let sup1 = unit(&mut s_one, 1, UnitKind::Spearman, hex(6, 4));
+    let atk1 = unit(&mut s_one, 0, UnitKind::Spearman, hex(4, 4));
+    goto(&mut s_one, atk1, hex(5, 4));
+    goto(&mut s_one, sup1, hex(5, 4));
+    let (_, ev1) = resolve_units(&s_one, &no_orders());
+    let (_, _, _, reply1, _) = battle_fields(battle_for(&ev1, atk1));
+
+    let mut s_two = game(&[0, 1]);
+    let c2 = city(&mut s_two, 1, hex(5, 4), 3);
+    s_two.cities.get_mut(&c2).unwrap().hp = 0;
+    unit(&mut s_two, 1, UnitKind::Spearman, hex(5, 4));
+    let sup_a = unit(&mut s_two, 1, UnitKind::Spearman, hex(6, 4));
+    let sup_b = unit(&mut s_two, 1, UnitKind::Spearman, hex(5, 5));
+    let atk2 = unit(&mut s_two, 0, UnitKind::Spearman, hex(4, 4));
+    goto(&mut s_two, atk2, hex(5, 4));
+    goto(&mut s_two, sup_a, hex(5, 4));
+    goto(&mut s_two, sup_b, hex(5, 4));
+    let (_, ev2) = resolve_units(&s_two, &no_orders());
+    let (_, to_atk2, shared2, reply2, _) = battle_fields(battle_for(&ev2, atk2));
+    assert_eq!(shared2, 2);
+    assert_eq!(
+        reply2,
+        reply1 * 2,
+        "two identical supporters double the support reply"
+    );
+    assert!(reply2 < to_atk2);
+}
+
+#[test]
+fn battle_event_splits_support_reply_across_two_attackers() {
+    let mut s = game(&[0, 1]);
+    let c = city(&mut s, 1, hex(5, 4), 3);
+    s.cities.get_mut(&c).unwrap().hp = 0;
+    unit(&mut s, 1, UnitKind::Spearman, hex(5, 4));
+    let sup = unit(&mut s, 1, UnitKind::Spearman, hex(6, 4));
+    let a1 = unit(&mut s, 0, UnitKind::Spearman, hex(4, 4));
+    let a2 = unit(&mut s, 0, UnitKind::Spearman, hex(4, 5));
+    goto(&mut s, a1, hex(5, 4));
+    goto(&mut s, a2, hex(5, 4));
+    goto(&mut s, sup, hex(5, 4));
+    let (_, events) = resolve_units(&s, &no_orders());
+    let (_, to_a1, shared1, reply1, _) = battle_fields(battle_for(&events, a1));
+    let (_, to_a2, shared2, reply2, _) = battle_fields(battle_for(&events, a2));
+    assert_eq!(shared1, 1);
+    assert_eq!(shared2, 1);
+    assert!(reply1 > 0 && reply1 <= to_a1);
+    assert!(reply2 > 0 && reply2 <= to_a2);
+    assert!(
+        (reply1 - reply2).abs() <= 1,
+        "support_reply splits evenly: {reply1} vs {reply2}"
+    );
+    // Compare total support_reply against single-attacker case (same defender strength).
+    let mut solo = game(&[0, 1]);
+    let cs = city(&mut solo, 1, hex(5, 4), 3);
+    solo.cities.get_mut(&cs).unwrap().hp = 0;
+    unit(&mut solo, 1, UnitKind::Spearman, hex(5, 4));
+    let ss = unit(&mut solo, 1, UnitKind::Spearman, hex(6, 4));
+    let asolo = unit(&mut solo, 0, UnitKind::Spearman, hex(4, 4));
+    goto(&mut solo, asolo, hex(5, 4));
+    goto(&mut solo, ss, hex(5, 4));
+    let (_, ev_solo) = resolve_units(&solo, &no_orders());
+    let (_, _, _, solo_reply, _) = battle_fields(battle_for(&ev_solo, asolo));
+    assert_eq!(reply1 + reply2, solo_reply);
+}
+
+#[test]
+fn battle_event_reports_support_reply_without_sharing_when_city_hp_absorbs_hit() {
+    let mut s = game(&[0, 1]);
+    let c = city(&mut s, 1, hex(5, 4), 3);
+    s.cities.get_mut(&c).unwrap().hp = 200;
+    unit(&mut s, 1, UnitKind::Spearman, hex(5, 4));
+    let sup = unit(&mut s, 1, UnitKind::Spearman, hex(6, 4));
+    let atk = unit(&mut s, 0, UnitKind::Spearman, hex(4, 4));
+    goto(&mut s, atk, hex(5, 4));
+    goto(&mut s, sup, hex(5, 4));
+    let (_, events) = resolve_units(&s, &no_orders());
+    let ev = battle_for(&events, atk);
+    let (_, to_atk, shared, reply, garrison_loss) = battle_fields(ev);
+    assert_eq!(shared, 0, "city HP absorbed the whole hit");
+    assert!(reply > 0 && reply < to_atk, "supporter still fought back");
+    assert_eq!(garrison_loss, 0);
+    let json = serde_json::to_value(ev).unwrap();
+    assert!(json.get("support_shared").is_none());
+    assert_eq!(json["support_reply"], reply);
+}
+
+#[test]
+fn battle_event_reports_sharing_without_reply_when_supporter_already_fought_back() {
+    let mut s = game(&[0, 1]);
+    let c = city(&mut s, 1, hex(5, 4), 3);
+    s.cities.get_mut(&c).unwrap().hp = 0;
+    unit(&mut s, 1, UnitKind::Spearman, hex(5, 4));
+    let sup = unit(&mut s, 1, UnitKind::Spearman, hex(6, 4));
+    // Round 1: a1 hits the city (sup replies in round 1). Round 2: a2 arrives from 2 tiles away
+    // (Horseman with 2 moves) and hits the city; sup still shares damage but cannot reply again.
+    let a1 = unit(&mut s, 0, UnitKind::Spearman, hex(4, 4));
+    let a2 = unit(&mut s, 0, UnitKind::Horseman, hex(3, 4));
+    goto(&mut s, a1, hex(5, 4));
+    goto(&mut s, a2, hex(5, 4));
+    goto(&mut s, sup, hex(5, 4));
+    let (_, events) = resolve_units(&s, &no_orders());
+    let ev1 = battle_for(&events, a1);
+    let ev2 = battle_for(&events, a2);
+    let (_, _, shared1, reply1, _) = battle_fields(ev1);
+    let (_, to_a2, shared2, reply2, _) = battle_fields(ev2);
+    assert_eq!(shared1, 1);
+    assert!(reply1 > 0);
+    assert_eq!(shared2, 1, "supporter still shares damage in round 2");
+    assert_eq!(reply2, 0, "supporter already spent its reply in round 1");
+    assert_eq!(to_a2, 0, "garrison also spent its reply in round 1");
+    let json2 = serde_json::to_value(ev2).unwrap();
+    assert_eq!(json2["support_shared"], 1);
+    assert!(json2.get("support_reply").is_none());
+}
+
+#[test]
+fn battle_event_counts_dying_supporter_on_lethal_hit_only() {
+    let mut s = game(&[0, 1]);
+    let c = city(&mut s, 1, hex(5, 4), 3);
+    s.cities.get_mut(&c).unwrap().hp = 0;
+    unit(&mut s, 1, UnitKind::Spearman, hex(5, 4));
+    let sup = unit(&mut s, 1, UnitKind::Spearman, hex(6, 4));
+    s.units.get_mut(&sup).unwrap().hp = 1;
+    let a1 = unit(&mut s, 0, UnitKind::Spearman, hex(4, 4));
+    let a2 = unit(&mut s, 0, UnitKind::Spearman, hex(4, 5));
+    goto(&mut s, a1, hex(5, 4));
+    goto(&mut s, a2, hex(5, 4));
+    goto(&mut s, sup, hex(5, 4));
+    let (next, events) = resolve_units(&s, &no_orders());
+    assert!(!next.units.contains_key(&sup), "supporter died on hit 1");
+    let (_, _, shared1, reply1, _) = battle_fields(battle_for(&events, a1));
+    let (_, _, shared2, reply2, _) = battle_fields(battle_for(&events, a2));
+    assert_eq!(shared1, 1, "supporter shared hit 1 before dying");
+    assert_eq!(shared2, 0, "dead supporter cannot share hit 2");
+    assert!(
+        reply1 > 0 && reply2 > 0,
+        "pooled reply still split across both attackers"
+    );
+}
+
+#[test]
+fn battle_event_reports_supporter_bought_this_turn() {
+    let mut s = game(&[0, 1]);
+    city(&mut s, 0, hex(10, 8), 3);
+    city(&mut s, 1, hex(1, 8), 3);
+    let c = city(&mut s, 1, hex(5, 4), 3);
+    s.cities.get_mut(&c).unwrap().hp = 0;
+    s.player_mut(PlayerId(1)).gold = 1_000;
+    unit(&mut s, 1, UnitKind::Spearman, hex(5, 4));
+    let atk = unit(&mut s, 0, UnitKind::Spearman, hex(4, 4));
+    let mut o = orders(
+        0,
+        vec![Order::MoveUnit {
+            unit: atk,
+            to: hex(5, 4),
+        }],
+    );
+    o.insert(
+        PlayerId(1),
+        vec![Order::BuyItem {
+            city: c,
+            item: crate::types::ProductionItem::Unit {
+                unit: UnitKind::Spearman,
+            },
+        }],
+    );
+    let (_, events) = resolve_turn(&s, &o);
+    let (_, to_atk, shared, reply, _) = battle_fields(battle_for(&events, atk));
+    assert_eq!(shared, 1, "bought standby unit shared the hit");
+    assert!(reply > 0 && reply < to_atk, "bought standby unit replied");
+}
+
+#[test]
+fn battle_event_omits_support_and_garrison_fields_when_zero() {
+    let mut s = game(&[0, 1]);
+    let c = city(&mut s, 1, hex(5, 4), 3);
+    s.cities.get_mut(&c).unwrap().hp = 200;
+    unit(&mut s, 1, UnitKind::Spearman, hex(5, 4));
+    let atk = unit(&mut s, 0, UnitKind::Spearman, hex(4, 4));
+    goto(&mut s, atk, hex(5, 4));
+    let (_, events) = resolve_units(&s, &no_orders());
+    let ev = battle_for(&events, atk);
+    let (_, _, shared, reply, garrison_loss) = battle_fields(ev);
+    assert_eq!((shared, reply, garrison_loss), (0, 0, 0));
+    let json = serde_json::to_value(ev).unwrap();
+    assert!(json.get("support_shared").is_none());
+    assert!(json.get("support_reply").is_none());
+    assert!(json.get("garrison_loss").is_none());
+}
+
+// =============================================================================
+// #5155: Battle events report garrison_loss for hits on a city
+// =============================================================================
+
+#[test]
+fn garrison_loss_records_second_of_two_hits_emptying_city() {
+    // Turn 10 pattern: Scout hits city without emptying it; second attacker empties city and
+    // carries damage onto the garrison.
+    let mut s = game(&[0, 1]);
+    let c = city(&mut s, 1, hex(5, 4), 3);
+    let g = unit(&mut s, 1, UnitKind::Spearman, hex(5, 4));
+    let scout = unit(&mut s, 0, UnitKind::Scout, hex(4, 4));
+    let spear = unit(&mut s, 0, UnitKind::Spearman, hex(6, 4));
+    // Measure Scout's exact hit on this city so hit 1 leaves city HP > 0 and hit 2 empties it.
+    let f_scout = battle::plan_fight(&s, scout, battle::Target::City(c), battle::FightKind::Melee);
+    let f_spear = battle::plan_fight(&s, spear, battle::Target::City(c), battle::FightKind::Melee);
+    let start_hp = f_scout.damage_to_defender + (f_spear.damage_to_defender / 2).max(1);
+    s.cities.get_mut(&c).unwrap().hp = start_hp;
+    goto(&mut s, scout, hex(5, 4));
+    goto(&mut s, spear, hex(5, 4));
+    let (next, events) = resolve_units(&s, &no_orders());
+    assert_eq!(next.cities[&c].hp, 0);
+    let actual_loss = 100 - next.units[&g].hp;
+    assert!(actual_loss > 0, "garrison must have taken overflow");
+    let (_, _, _, _, loss1) = battle_fields(battle_for(&events, scout));
+    let (_, _, _, _, loss2) = battle_fields(battle_for(&events, spear));
+    assert_eq!(loss1, 0, "first hit did not empty the city");
+    assert_eq!(loss2, actual_loss, "second hit records exact garrison loss");
+    assert!(
+        serde_json::to_value(battle_for(&events, scout))
+            .unwrap()
+            .get("garrison_loss")
+            .is_none()
+    );
+    assert_eq!(
+        serde_json::to_value(battle_for(&events, spear)).unwrap()["garrison_loss"],
+        actual_loss
+    );
+}
+
+#[test]
+fn garrison_loss_caps_at_remaining_garrison_hp_on_overkill() {
+    let mut s = game(&[0, 1]);
+    let c = city(&mut s, 1, hex(5, 4), 1);
+    s.cities.get_mut(&c).unwrap().hp = 1;
+    let g = unit(&mut s, 1, UnitKind::Scout, hex(5, 4));
+    s.units.get_mut(&g).unwrap().hp = 5;
+    let atk = unit(&mut s, 0, UnitKind::Spearman, hex(4, 4));
+    goto(&mut s, atk, hex(5, 4));
+    let (next, events) = resolve_units(&s, &no_orders());
+    assert!(!next.units.contains_key(&g), "overkill killed garrison");
+    let (_, _, _, _, loss) = battle_fields(battle_for(&events, atk));
+    assert_eq!(loss, 5, "capped at the 5 HP the garrison actually had");
+}
+
+#[test]
+fn garrison_loss_across_two_hits_never_sums_past_garrison_hp() {
+    let mut s = game(&[0, 1]);
+    let c = city(&mut s, 1, hex(5, 4), 1);
+    s.cities.get_mut(&c).unwrap().hp = 5;
+    let g = unit(&mut s, 1, UnitKind::Spearman, hex(5, 4));
+    let a1 = unit(&mut s, 0, UnitKind::Spearman, hex(4, 4));
+    let a2 = unit(&mut s, 0, UnitKind::Spearman, hex(6, 4));
+    // Give the garrison enough HP to survive hit 1, then die with overkill on hit 2.
+    s.units.get_mut(&g).unwrap().hp = 45;
+    goto(&mut s, a1, hex(5, 4));
+    goto(&mut s, a2, hex(5, 4));
+    let (next, events) = resolve_units(&s, &no_orders());
+    assert!(
+        !next.units.contains_key(&g),
+        "two hits killed the 45-HP garrison"
+    );
+    let (_, _, _, _, loss1) = battle_fields(battle_for(&events, a1));
+    let (_, _, _, _, loss2) = battle_fields(battle_for(&events, a2));
+    assert!(
+        loss1 > 0 && loss2 > 0,
+        "both hits reached the garrison: {loss1}, {loss2}"
+    );
+    assert_eq!(loss1 + loss2, 45, "losses sum to exact HP lost");
+}
+
+#[test]
+fn garrison_loss_is_zero_for_empty_city_walls_stop_and_leaving_garrison() {
+    // 1. Empty city
+    let mut s = game(&[0, 1]);
+    let c = city(&mut s, 1, hex(5, 4), 1);
+    s.cities.get_mut(&c).unwrap().hp = 1;
+    let atk = unit(&mut s, 0, UnitKind::Spearman, hex(4, 4));
+    goto(&mut s, atk, hex(5, 4));
+    let (_, events) = resolve_units(&s, &no_orders());
+    assert_eq!(battle_fields(battle_for(&events, atk)).4, 0);
+
+    // 2. Hit stopped by Walls
+    let mut s = game(&[0, 1]);
+    let c = walled_city(&mut s, 1, hex(5, 4), 2);
+    s.cities.get_mut(&c).unwrap().hp = 1;
+    let g = unit(&mut s, 1, UnitKind::Spearman, hex(5, 4));
+    let atk = unit(&mut s, 0, UnitKind::Spearman, hex(4, 4));
+    goto(&mut s, atk, hex(5, 4));
+    let (next, events) = resolve_units(&s, &no_orders());
+    assert_eq!(next.units[&g].hp, 100, "Walls stopped the hit");
+    assert_eq!(battle_fields(battle_for(&events, atk)).4, 0);
+
+    // 3. Garrison leaving a city with HP
+    let mut s = game(&[0, 1]);
+    let c = city(&mut s, 1, hex(5, 4), 1);
+    s.cities.get_mut(&c).unwrap().hp = 1;
+    let g = unit(&mut s, 1, UnitKind::Spearman, hex(5, 4));
+    let atk = unit(&mut s, 0, UnitKind::Spearman, hex(4, 4));
+    goto(&mut s, g, hex(6, 4));
+    goto(&mut s, atk, hex(5, 4));
+    let (next, events) = resolve_units(&s, &no_orders());
+    assert_eq!(next.units[&g].hp, 100, "leaving garrison escaped unharmed");
+    assert_eq!(battle_fields(battle_for(&events, atk)).4, 0);
+}
+
+#[test]
+fn garrison_loss_excludes_supporter_damage() {
+    let mut s = game(&[0, 1]);
+    let c = city(&mut s, 1, hex(5, 4), 1);
+    s.cities.get_mut(&c).unwrap().hp = 1;
+    let g = unit(&mut s, 1, UnitKind::Spearman, hex(5, 4));
+    let sup = unit(&mut s, 1, UnitKind::Spearman, hex(6, 4));
+    let atk = unit(&mut s, 0, UnitKind::Spearman, hex(4, 4));
+    goto(&mut s, atk, hex(5, 4));
+    goto(&mut s, sup, hex(5, 4));
+    let (next, events) = resolve_units(&s, &no_orders());
+    let g_lost = 100 - next.units[&g].hp;
+    let sup_lost = 100 - next.units[&sup].hp;
+    assert!(g_lost > 0 && sup_lost > 0);
+    let (_, _, shared, reply, garrison_loss) = battle_fields(battle_for(&events, atk));
+    assert_eq!(
+        garrison_loss, g_lost,
+        "only the garrison's share, never the supporter's"
+    );
+    assert_eq!(shared, 1);
+    assert!(reply > 0);
+}
+
+#[test]
+fn garrison_loss_excludes_city_shot_hitting_same_garrison_in_same_volley() {
+    let mut s = game(&[0, 1]);
+    // P0's walled city is 2 tiles from P1's city, so its automatic CityShot hits P1's garrison
+    // in the same ranged volley where P0's Archer empties P1's city and overflows to the garrison.
+    let shooter_city = walled_city(&mut s, 0, hex(3, 4), 3);
+    let target_city = city(&mut s, 1, hex(5, 4), 1);
+    s.cities.get_mut(&target_city).unwrap().hp = 5;
+    let g = unit(&mut s, 1, UnitKind::Spearman, hex(5, 4));
+    let archer = unit(&mut s, 0, UnitKind::Archer, hex(4, 4));
+    let o = orders(
+        0,
+        vec![Order::RangedAttack {
+            unit: archer,
+            target: hex(5, 4),
+        }],
+    );
+    let (next, events) = resolve_turn(&s, &o);
+    let city_shot = events
+        .iter()
+        .find(|e| matches!(e, Event::Battle { attacker: crate::events::Attacker::City { city }, .. } if *city == shooter_city))
+        .expect("walled city fired at the garrison in the same volley");
+    let (shot_dmg, _, _, _, shot_garrison_loss) = battle_fields(city_shot);
+    assert!(shot_dmg > 0);
+    assert_eq!(
+        shot_garrison_loss, 0,
+        "direct hit on garrison has no garrison_loss"
+    );
+    let (_, _, _, _, archer_garrison_loss) = battle_fields(battle_for(&events, archer));
+    let total_lost = 100 - next.units[&g].hp;
+    assert!(archer_garrison_loss > 0);
+    assert_eq!(
+        archer_garrison_loss + shot_dmg,
+        total_lost,
+        "archer's garrison_loss equals only its carried damage, not the city's shot"
+    );
+}

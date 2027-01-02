@@ -546,22 +546,33 @@ pub fn candidates(state: &GameState, city: &City) -> Vec<ProductionItem> {
         .collect()
 }
 
+/// The tile at `tile` as it would look once `kind` completes, without mutating `state`.
+pub(crate) fn completed_tile(
+    state: &GameState,
+    tile: Hex,
+    kind: ImprovementKind,
+) -> Option<crate::state::Tile> {
+    let mut t = state.map.get(tile)?.clone();
+    let is_resource = t.resource.is_some_and(|r| {
+        let known = t.owner.is_none_or(|o| {
+            resources::known_to(state.setup.rule_experiments, r, &state.player(o).techs)
+        });
+        known && kind_for(r) == kind
+    });
+    t.improved = true;
+    t.pillaged = false;
+    t.terrain_improvement = if is_resource { None } else { Some(kind) };
+    Some(t)
+}
+
 /// Mark `tile` improved with `kind` and clear any pillaged state (the completed item).
 /// Records `terrain_improvement` when built as a non-resource terrain improvement, and clears it
 /// when built as a resource improvement.
 pub fn complete_kind(state: &mut GameState, tile: Hex, kind: ImprovementKind) {
-    let is_resource = state.map.get(tile).is_some_and(|t| {
-        t.resource.is_some_and(|r| {
-            let known = t.owner.is_none_or(|o| {
-                resources::known_to(state.setup.rule_experiments, r, &state.player(o).techs)
-            });
-            known && kind_for(r) == kind
-        })
-    });
-    if let Some(t) = state.map.get_mut(tile) {
-        t.improved = true;
-        t.pillaged = false;
-        t.terrain_improvement = if is_resource { None } else { Some(kind) };
+    if let Some(done) = completed_tile(state, tile, kind)
+        && let Some(t) = state.map.get_mut(tile)
+    {
+        *t = done;
     }
 }
 

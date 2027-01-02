@@ -3,6 +3,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { empireOfPlayer } from '../empires';
 import { buyRule, goldFor, handOrder, isHandOrder, MAX_KEPT, MOST_A_TURN, refusedRules, rulePurchases, ruleSale, sellAbove, sellable, sellsAbove, setBuyRule, setHandOrder, setSellAbove, standingQuote, tradeQuote, withoutHandOrder, type HandOrder } from '../market';
+import { formatMarketDelta, formatMarketPrice, marketMetrics } from '../marketHistory';
 import { acceptedOrders, heldOrder } from '../orders';
 import { upperFirst } from '../plural';
 import { withThe } from '../resources';
@@ -18,7 +19,7 @@ import './WorldMarket.css';
 
 export type Side = 'buy' | 'sell';
 /** Hundredths of Gold as the player reads them: "4.6", "12". */
-const price = (hundredths: number): string => (hundredths < 10_000 ? String(Math.round(hundredths / 10) / 10) : thousands(Math.round(hundredths / 100)));
+const price = formatMarketPrice;
 /** The price once `net` more of it is bought. */
 const priceAfter = (row: MarketView, net: number): number => tradeQuote({ kind: row.kind, q: row.q + net }, 1)?.price ?? row.buy_price;
 /** An order by hand in words: "Buying 10", or "Can’t buy 10" when it is refused. */
@@ -48,7 +49,8 @@ export function News({ view, rows }: { view: PlayerView; rows: readonly MarketVi
       <h3>{turnName(view, turn)}</h3>
       <ul>{all.filter(({ n }) => n.turn === turn).sort((a, b) => b.units - a.units).map(({ n, kind }) => {
         const line = told(view, kind, n, watching);
-        return <li key={kind}><SupplyIcon resource={kind} size={24} /><div><strong>{line.price}</strong><p>{line.trades}</p></div></li>;
+        const diff = n.to - n.from;
+        return <li key={kind}><SupplyIcon resource={kind} size={24} /><div><div className="market-news-head"><strong>{line.price}</strong>{diff !== 0 && <span className={`market-delta ${diff > 0 ? 'up' : 'down'}`}>{diff > 0 ? '▲' : '▼'} {formatMarketDelta(diff)}</span>}</div><p>{line.trades}</p></div></li>;
       })}</ul>
     </section>)}
   </div>;
@@ -183,10 +185,21 @@ export const rowMarks = (row: MarketView, orders: readonly Order[], errors: read
   ];
 };
 
-/** What one costs, with an arrow when last turn's trades moved it. */
+/** What one costs, with a coloured arrow and Gold change when last turn's trades moved it, or a neutral label vs normal when quiet. */
 export function Price({ row, turn }: { row: MarketView; turn: number }) {
-  const last = row.news?.[0], moved = last && last.turn === turn - 1 ? last.to - last.from : 0;
-  return <>{moved !== 0 && <span className="market-moved" role="img" aria-label={moved > 0 ? 'Rose last turn' : 'Fell last turn'}>{moved > 0 ? '▲' : '▼'}</span>}{price(row.buy_price)}</>;
+  const m = marketMetrics(row, turn), moved = m.lastDelta;
+  const vsNormal = moved === 0 && m.vsBasePct !== null && m.vsBasePct !== 0
+    ? { short: `${Math.abs(m.vsBasePct)}% ${m.vsBasePct > 0 ? 'over' : 'under'}`, full: `${Math.abs(m.vsBasePct)}% ${m.vsBasePct > 0 ? 'above' : 'below'} normal` }
+    : null;
+  return <span className="market-price-cell">
+    <span className="market-price-main">
+      {moved !== 0 && <span className={`market-moved ${moved > 0 ? 'up' : 'down'}`} role="img" aria-label={moved > 0 ? 'Rose last turn' : 'Fell last turn'}>{moved > 0 ? '▲' : '▼'}</span>}
+      {price(row.buy_price)}
+    </span>
+    {moved !== 0
+      ? <small className={`market-delta ${moved > 0 ? 'up' : 'down'}`}>{formatMarketDelta(moved)}</small>
+      : vsNormal && <small className="market-vs-normal" aria-label={vsNormal.full}>{vsNormal.short}</small>}
+  </span>;
 }
 
 /** The rules that trade the material every turn, apart from the order above. `side`: only the one that trades that way; without it, both. */

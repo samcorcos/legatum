@@ -1317,14 +1317,14 @@ fn a_remembered_wonder_looks_remembered() {
     for (tile, name, stage) in all {
         let own = &pixels[&(tile as u32)];
         assert!(own.len() > 150, "{name} {stage}: {} pixels", own.len());
-        // About as `washed` in light.wgsl pales a colour, before any light falls on it.
+        // Approximates the combined `washed` base and rolling valley mist on remembered wonders (stronger than `washed` alone).
         let washed = |c: [f32; 3]| {
             let grey = 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2];
             let t = ((grey - 0.35) / 0.27).clamp(0., 1.);
-            let own = 0.33 * (1. - t * t * (3. - 2. * t));
-            [(0, 0.76), (1, 0.75), (2, 0.68)].map(|(k, paper)| {
-                let paper = paper * (1. - own + own * c[k] / grey.max(0.05));
-                (0.9 * c[k] + 0.1 * grey) * 0.6 + 0.4 * paper
+            let own = 0.30 * (1. - t * t * (3. - 2. * t));
+            [(0, 0.85), (1, 0.88), (2, 0.90)].map(|(k, mist)| {
+                let mist = mist * (1. - own + own * c[k] / grey.max(0.05));
+                (0.88 * c[k] + 0.12 * grey) * 0.65 + 0.35 * mist
             })
         };
         let far = |a: [f32; 3], b: [f32; 3]| (0..3).map(|k| (a[k] - b[k]).abs()).sum::<f32>();
@@ -4121,9 +4121,7 @@ fn a_road_goes_softly_out_of_sight() {
             b.update_roads(&roads).unwrap();
             see(&gpu, b, [side, y, 4.8, 90., 0.])
         });
-        // How far the road has gone from in sight to remembered, in a strip a unit wide, so many units past the side. The
-        // strokes over remembered land are left out (`hatched` in ground.wgsl): they come in sooner than the wash, and one
-        // strip has more of them than the next.
+        // How far the road has gone from in sight to remembered, in a strip a unit wide, so many units past the side.
         let at = |past: f32| {
             let [mut on, mut all] = [0.; 2];
             for i in 0..9 {
@@ -4190,7 +4188,7 @@ fn the_middle_of_a_known_hex_is_clear_of_fog() {
     }
 }
 
-/// A hex that goes out of sight is washed and striped as if all round it were, also alone, and the ground beside it goes over
+/// A hex that goes out of sight is washed and misted as if all round it were, also alone, and the ground beside it goes over
 /// into it softly. Both are painted anew when it goes and when it comes back.
 #[test]
 fn a_lone_remembered_hex_is_washed_and_its_neighbours_are_painted_with_it() {
@@ -4360,6 +4358,103 @@ fn remembered_land_is_not_mistaken_for_land_in_sight() {
     // Its grass is still green and its sea blue, but never as strong as in sight.
     assert!((0.3..0.75).contains(&(faded / vivid)));
     assert!(paler > 6.);
+}
+
+/// A publicly visible wonder on an unknown hex never picks up valley fog or a seam from neighbouring live or remembered hexes.
+#[test]
+fn a_wonder_on_unknown_land_takes_no_valley_fog_from_neighbours() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let spot = 4 * SIZE[0] + 6;
+    let [x, y] = middle(spot);
+    let make = |mixed: bool| {
+        let sight = move |t: i32| {
+            let (c, r) = (t % SIZE[0], t / SIZE[0]);
+            if t == spot || c > 6 {
+                return None;
+            }
+            Some(!mixed || r < 4)
+        };
+        let size = shore_size();
+        let mut b = small_board(
+            &gpu,
+            &one_terrain("Grassland", sight),
+            (size, [248u8, 0, 90, 0].repeat((size[0] * size[1]) as usize)),
+        );
+        b.update_landmarks(&serde_json::json!([0, [[spot, "VenetianArsenal", 0]]]).to_string())
+            .unwrap();
+        gpu.packs(&mut b);
+        see(&gpu, &mut b, [x, y, 3., 70., 0.])
+    };
+    let all_live_around = make(false);
+    let mixed_around = make(true);
+    // Inside the wonder's own footprint (centered at 720, 450), neighbouring remembered land must not bleed across it.
+    let mut changed = 0usize;
+    for py in 350..=550 {
+        for px in 620..=820 {
+            let a = all_live_around.get_pixel(px, py);
+            let b = mixed_around.get_pixel(px, py);
+            if (0..3).any(|k| a[k].abs_diff(b[k]) > 1) {
+                changed += 1;
+            }
+        }
+    }
+    assert_eq!(
+        changed, 0,
+        "wonder on unknown land changed {changed} pixels when neighbour visibility changed"
+    );
+}
+
+/// Zooming across a town's close-up threshold never turns surrounding ground solid black on live, remembered, or mixed land.
+#[test]
+fn a_town_ground_never_turns_black_across_zoom_changes() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let size = [960, 600];
+    let dark = |img: &image::RgbaImage| {
+        img.pixels()
+            .filter(|p| p[0] < 8 && p[1] < 8 && p[2] < 8)
+            .count()
+    };
+    let (_, known) = land(|_| true);
+    let tiles: Vec<i32> = (0..known.len() as i32)
+        .filter(|&t| known[t as usize])
+        .step_by(3)
+        .take(6)
+        .collect();
+    for (mode, sight) in [
+        ("live", &(|_| true) as &dyn Fn(i32) -> bool),
+        ("remembered", &(|_| false)),
+        ("half", &(|t| t % SIZE[0] < SIZE[0] / 2)),
+    ] {
+        let (packet, _) = land(sight);
+        let shore = shores(&known, 4., [128, 0, 0, 0]);
+        for &tile in &tiles {
+            let mut b = small_board(&gpu, &packet, shore.clone());
+            b.update_cities(
+                &serde_json::json!([0, [(tile, 10, 1, 1, "Rome", 1, 1, 0)]]).to_string(),
+            )
+            .unwrap();
+            gpu.packs(&mut b);
+            for (from, to) in [(4., 1.601), (1.601, 1.), (1., 2.), (2., 1.25), (1.25, 3.)] {
+                b.set_view(middle(tile), from, 50., 0., [480., 300.])
+                    .unwrap();
+                gpu.finer(&mut b, size);
+                gpu.picture(&mut b, size);
+                b.set_view(middle(tile), to, 50., 0., [480., 300.]).unwrap();
+                gpu.finer(&mut b, size);
+                let counts: Vec<_> = (0..4).map(|_| dark(&gpu.picture(&mut b, size))).collect();
+                let lo = *counts.iter().min().unwrap();
+                let hi = *counts.iter().max().unwrap();
+                assert!(
+                    hi <= lo + 40 && lo <= 300,
+                    "{mode} tile {tile} {from}->{to}: dark pixels in four frames {counts:?}"
+                );
+            }
+        }
+    }
 }
 
 /// The fog over a hole in the known land and off the map is the one that lies where nothing is known at all, so it tells

@@ -103,10 +103,11 @@ it.each([['MarketBuy', 'Can’t buy 10'], ['MarketSell', 'Can’t sell 10']] as 
 });
 
 describe('buying', () => {
-  it('the list shows three figures a material, and the form names next turn’s price', () => {
+  it('the list shows stock, trend sparkline and price with delta, and the form names next turn’s price', () => {
     const before = open(), row = before.market!.find((m) => m.kind === 'Machines')!;
-    const cells = () => [...listed('Machines').querySelectorAll('td')].slice(0, 3).map((td) => td.textContent!);
-    expect(cells()).toEqual(['4', '–', String(Math.round(row.buy_price / 10) / 10)]);
+    const cells = () => [...listed('Machines').querySelectorAll('td')].slice(0, 4).map((td) => td.textContent!);
+    expect(cells()).toEqual(['4', '–', '', String(Math.round(row.buy_price / 10) / 10)]);
+    expect(listed('Machines').querySelector('[data-testid="market-spark-Machines"]')).not.toBeNull();
     pick('Machines');
     type('Machines to buy', '10');
     const next = /next turn Machines costs ([\d.]+) Gold/.exec(text())![1];
@@ -114,7 +115,7 @@ describe('buying', () => {
     const { after } = report(before, { 0: orders() });
     act(() => useGame.setState({ views: [after], orders: [[]], errors: [[]] }));
     list();
-    expect(cells()[2]).toBe(`▲${next}`);
+    expect(cells()[3]).toMatch(new RegExp(`^▲${next!.replace('.', '\\.')}\\+`));
     expect(host.querySelector('.market-moved')!.getAttribute('aria-label')).toBe('Rose last turn');
   });
 

@@ -41,8 +41,8 @@ async function open(front: Partial<WarFront>, offer?: PeaceProposal) {
   view.diplomacy.proposals = offer ? [offer] : [];
   view.diplomacy.limited = { target: 1200, memory: 20, gold_percent: 0, conquests: [], wars: [{ enemy: 1, mine: tired, theirs: tired, joiners: [], enemy_joiners: [], cities: [city(10, THEM, 0), city(11, THEM, 0)], payments: payments(THEM, 0), ...front }] };
   const answers = Object.assign(Object.create(Object.getPrototypeOf(client)), client, {
-    settlementAnswer: (_me: number, _to: number, cities: CityId[], pay?: Concession | null) => signs(cities, pay ?? null),
-    settlementFill: (_me: number, ask: unknown) => { asked.push(ask); return { kind: 'filled', ...fills }; },
+    settlementAnswer: (_me: number, _to: number, cities: CityId[], pay?: Concession | null) => ({ status: 'done' as const, value: signs(cities, pay ?? null) }),
+    settlementFill: (_me: number, ask: unknown) => { asked.push(ask); return { status: 'done' as const, value: { kind: 'filled' as const, ...fills } }; },
   });
   useGame.setState({ client: answers, views: [view], humans: [0], orders: [[]], errors: [[]], ready: [false], seat: 0,
     diplomacyTakeover: offer ? { mode: 'offer', id: 7 } : { mode: 'deal', team: 1, kind: 'Peace' } });
@@ -285,7 +285,7 @@ async function two(human: number[] = [], over: Partial<WarFront> = {}) {
       diplomacy: { ...view.diplomacy, spare_supply: { [THEM]: { Coal: 50 }, 3: { Coal: 50 } } as never, limited: { ...view.diplomacy.limited!, wars: [{ ...view.diplomacy.limited!.wars![0]!,
         cities: [city(10, THEM, 0), city(11, THEM, 0), city(20, 3, 0)], payments: [...payments(THEM, 0)!, ...payments(3, 0)!], ...over }] } } } as PlayerView;
     const client = useGame.getState().client!;
-    useGame.setState({ views: [view], client: Object.assign(Object.create(client), { settlementAnswer: (_m: number, to: number, cs: CityId[], p?: Concession | null) => { said.push(to); return signs(cs, p ?? null); } }) });
+    useGame.setState({ views: [view], client: Object.assign(Object.create(client), { settlementAnswer: (_m: number, to: number, cs: CityId[], p?: Concession | null) => { said.push(to); return { status: 'done' as const, value: signs(cs, p ?? null) }; } }) });
   });
   // Another client closes the table.
   act(() => useGame.setState({ diplomacyTakeover: { mode: 'deal', team: 1, kind: 'Peace' } }));

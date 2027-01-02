@@ -421,22 +421,463 @@ fn a_city_sacked_as_it_is_named_does_not_count() {
     }
 }
 
+fn buy_event(s: &mut GameState, city: CityId) -> Event {
+    let c = s.cities.get_mut(&city).unwrap();
+    let seller = std::mem::replace(&mut c.owner, P0);
+    c.occupied_from = None;
+    Event::CityBought {
+        city,
+        buyer: P0,
+        seller,
+        paid: 100,
+    }
+}
+
 #[test]
-fn a_purchase_or_a_teammates_capture_does_not_count() {
+fn a_teammates_capture_does_not_count() {
     let mut f = field();
     let (mut r, m) = began(&f, &[NEAREST]);
-    seize(&mut f.s, f.near);
-    // A sale moves the city outright.
-    f.s.cities.get_mut(&f.near).unwrap().occupied_from = None;
-    let bought = Event::CityBought {
+    f.s.players[2].team = f.s.team_of(P0);
+    let c = f.s.cities.get_mut(&f.near).unwrap();
+    let from = std::mem::replace(&mut c.owner, PlayerId(2));
+    c.occupied_from = Some(from);
+    let cap = Event::CityCaptured {
         city: f.near,
-        buyer: P0,
-        seller: P1,
-        paid: 100,
+        from,
+        to: PlayerId(2),
+        bounty: None,
+        food: None,
     };
-    tend(&f.s, &mut r, &m, &[bought]);
-    assert_eq!(names(&r), [f.far]);
+    tend(&f.s, &mut r, &m, &[cap]);
+    assert_eq!(names(&r), [f.near, f.far]);
     assert!(!r.targets[0].done);
+}
+
+/// Byzantium buying a named rival city counts for Taken, Keep, and Hold from the turn after the
+/// mission begins, but never on the start turn, never for Return or Triumph, and never without an
+/// unclosed Ring (#5379).
+#[test]
+fn buying_a_named_city_counts_for_take_terms() {
+    // Taken and Keep complete on the turn bought (when begun earlier), and not on the start turn.
+    for terms in [Terms::Taken, Terms::Keep] {
+        for (later, done) in [(0, false), (1, true)] {
+            let mut f = field();
+            f.s.player_mut(P0).faction = Faction::Byzantium;
+            set_war(&mut f.s, P1, None);
+            let (mut r, m) = began(&f, &[take(Aim::Nearest, 1, terms)]);
+            r.started = f.s.turn - later;
+            let bought = buy_event(&mut f.s, f.near);
+            tend(&f.s, &mut r, &m, &[bought]);
+            assert_eq!(
+                r.targets.iter().any(|t| t.done),
+                done,
+                "{terms:?} later={later}"
+            );
+            assert_eq!(names(&r).contains(&f.near), done, "{terms:?} later={later}");
+        }
+    }
+
+    // Hold(3): buying starts the hold; holding 3 turns running finishes it, even if allied with
+    // the seller meanwhile.
+    {
+        let mut f = field();
+        f.s.player_mut(P0).faction = Faction::Byzantium;
+        set_war(&mut f.s, P1, None);
+        let (mut r, m) = began(&f, &[take(Aim::Nearest, 1, Terms::Hold(3))]);
+        let bought = buy_event(&mut f.s, f.near);
+        assert!(tend(&f.s, &mut r, &m, &[bought]).is_empty());
+        assert_eq!(r.targets[0].taken, Some(f.s.turn));
+        assert!(r.targets[0].own);
+        assert!(!r.targets[0].done);
+
+        // Allying with the seller drops the unbought spare, while keeping the bought city being held.
+        let (a, b) = (f.s.team_of(P0), f.s.team_of(P1));
+        f.s.diplomacy.as_mut().unwrap().start_alliance(a, b);
+        f.s.turn += 1;
+        let lost = tend(&f.s, &mut r, &m, &[]);
+        assert_eq!(lost.len(), 1);
+        assert_eq!((lost[0].0.city, lost[0].1), (f.far, Retarget::Allied));
+        assert_eq!(names(&r), [f.near]);
+        assert!(!r.targets[0].done);
+
+        f.s.turn += 1;
+        assert!(tend(&f.s, &mut r, &m, &[]).is_empty());
+        assert_eq!(names(&r), [f.near]);
+        assert!(r.targets[0].done);
+    }
+
+    // Hold(3) interrupted by an enemy occupying the bought city: resets `taken` and switches
+    // `owner` to the occupier (never falsely drops with Retarget::Yours), so retaking restarts.
+    {
+        let mut f = field();
+        f.s.player_mut(P0).faction = Faction::Byzantium;
+        set_war(&mut f.s, P1, None);
+        let (mut r, m) = began(&f, &[take(Aim::Nearest, 1, Terms::Hold(3))]);
+        let bought = buy_event(&mut f.s, f.near);
+        assert!(tend(&f.s, &mut r, &m, &[bought]).is_empty());
+
+        // Third empire P2 occupies the bought city on the next turn.
+        f.s.turn += 1;
+        set_war(&mut f.s, PlayerId(2), Some(2));
+        let c = f.s.cities.get_mut(&f.near).unwrap();
+        c.owner = PlayerId(2);
+        c.occupied_from = Some(P0);
+        let lost = tend(&f.s, &mut r, &m, &[]);
+        assert!(lost.is_empty(), "lost={lost:?}");
+        let near_t = r.targets.iter().find(|t| t.city == f.near).unwrap();
+        assert_eq!(near_t.taken, None);
+        assert_eq!(near_t.owner, PlayerId(2));
+        assert!(near_t.own);
+
+        // Retaking from P2 restarts the 3-turn hold.
+        f.s.turn += 1;
+        let c = f.s.cities.get_mut(&f.near).unwrap();
+        c.owner = P0;
+        c.occupied_from = None;
+        let retaken = Event::CityCaptured {
+            city: f.near,
+            from: PlayerId(2),
+            to: P0,
+            bounty: None,
+            food: None,
+        };
+        assert!(tend(&f.s, &mut r, &m, &[retaken]).is_empty());
+        assert_eq!(
+            r.targets.iter().find(|t| t.city == f.near).unwrap().taken,
+            Some(f.s.turn)
+        );
+        for _ in 0..2 {
+            f.s.turn += 1;
+            assert!(tend(&f.s, &mut r, &m, &[]).is_empty());
+        }
+        assert_eq!(names(&r), [f.near]);
+        assert!(r.targets[0].done);
+    }
+
+    // Hold(3): if the seller retakes the bought city and keeps it in Peace, `t.own` clears so
+    // the city stays named as a rival target on subsequent turns instead of dropping as Changed.
+    {
+        let mut f = field();
+        f.s.player_mut(P0).faction = Faction::Byzantium;
+        set_war(&mut f.s, P1, None);
+        let (mut r, m) = began(&f, &[take(Aim::Nearest, 1, Terms::Hold(3))]);
+        let bought = buy_event(&mut f.s, f.near);
+        assert!(tend(&f.s, &mut r, &m, &[bought]).is_empty());
+
+        // Seller P1 retakes f.near and legally keeps it in Peace.
+        f.s.turn += 1;
+        let c = f.s.cities.get_mut(&f.near).unwrap();
+        c.owner = P1;
+        c.occupied_from = None;
+        assert!(tend(&f.s, &mut r, &m, &[]).is_empty());
+        let near_t = r.targets.iter().find(|t| t.city == f.near).unwrap();
+        assert_eq!(near_t.taken, None);
+        assert_eq!(near_t.owner, P1);
+        assert!(!near_t.own);
+
+        // Next turn: f.near stays named as a rival city of P1 (never drops as Retarget::Changed).
+        f.s.turn += 1;
+        assert!(tend(&f.s, &mut r, &m, &[]).is_empty());
+        assert!(names(&r).contains(&f.near));
+    }
+
+    // Return and Triumph do not accept a purchase: the city drops with Retarget::Yours.
+    for terms in [Terms::Return, Terms::Triumph] {
+        let mut f = field();
+        f.s.player_mut(P0).faction = Faction::Byzantium;
+        set_war(&mut f.s, P1, None);
+        let (mut r, m) = began(&f, &[take(Aim::Nearest, 1, terms)]);
+        let bought = buy_event(&mut f.s, f.near);
+        let lost = tend(&f.s, &mut r, &m, &[bought]);
+        assert_eq!(lost.len(), 1, "{terms:?}");
+        assert_eq!(lost[0].1, Retarget::Yours, "{terms:?}");
+        assert_eq!(names(&r), [f.far], "{terms:?}");
+    }
+
+    // A required Ring is still checked on purchase.
+    {
+        let mut f = field();
+        f.s.player_mut(P0).faction = Faction::Byzantium;
+        set_war(&mut f.s, P1, None);
+        let (mut r, m) = began(&f, &[NEAREST, Deed::Ring(2)]);
+        let bought = buy_event(&mut f.s, f.near);
+        let lost = tend(&f.s, &mut r, &m, &[bought]);
+        assert_eq!(lost.len(), 1);
+        assert_eq!(lost[0].1, Retarget::Missed);
+        assert_eq!(names(&r), [f.far]);
+    }
+}
+
+/// End-to-end: Byzantium begins "Drive out your hireling" and buys the named German river city
+/// via Order::BuyCity instead of going to War; the mission stays active (not cancelled) and
+/// finishes the Take deed after 3 turns held (#5379).
+#[test]
+fn byzantium_buy_city_order_completes_drive_out_your_hireling() {
+    let mut s = test_game(&[
+        (Faction::Byzantium, 0),
+        (Faction::Germany, 1),
+        (Faction::Rome, 2),
+    ]);
+    let cap = found(&mut s, P0, at(4, 4));
+    let host = found(&mut s, P0, at(8, 4));
+    let _ger_cap = found(&mut s, P1, at(16, 10));
+    let river_city = found(&mut s, P1, at(12, 4));
+    let _rom_cap = found(&mut s, PlayerId(2), at(4, 14));
+    // Put a river on the German provincial city and make its border touch Byzantium's.
+    s.map.get_mut(at(12, 4)).unwrap().river = 1;
+    let b_pos = at(10, 4);
+    let g_pos = at(11, 4);
+    {
+        let t = s.map.get_mut(b_pos).unwrap();
+        t.owner = Some(P0);
+        t.city = Some(host);
+    }
+    {
+        let t = s.map.get_mut(g_pos).unwrap();
+        t.owner = Some(P1);
+        t.city = Some(river_city);
+    }
+    let _ = cap;
+    open_age(&mut s, 3);
+    for p in 0..s.players.len() {
+        for i in 0..s.map.len() {
+            s.players[p].explored.set(i);
+        }
+    }
+    let teams: Vec<TeamId> = s.teams();
+    let mut d = DiplomacyState::new(teams.iter().copied());
+    for a in &teams {
+        for b in teams.iter().filter(|b| *b > a) {
+            d.meet(*a, *b);
+        }
+    }
+    s.diplomacy = Some(d);
+    s.player_mut(P0).gold = 5000;
+    s.player_mut(P0).is_human = true;
+    // Mark Ch1-1 completed so Ch2-2 ("Drive out your hireling") is unlocked.
+    let slot = Slot::new(2, 2).unwrap();
+    assert_eq!(
+        slot.mission(Faction::Byzantium).name,
+        "Drive out your hireling"
+    );
+    let ch1 = Slot::new(1, 1).unwrap();
+    let mut done_ch1 = fresh_record(&s, P0, &s.cities[&cap], ch1.mission(Faction::Byzantium));
+    done_ch1.active = false;
+    done_ch1.done = Some(1);
+    done_ch1.scoring = true;
+    s.player_mut(P0).missions.insert(ch1.key(), done_ch1);
+
+    // Turn 1: begin "Drive out your hireling" in the provincial host city.
+    let mut orders = BTreeMap::new();
+    orders.insert(
+        P0,
+        vec![Order::PursueMission {
+            chapter: slot.chapter,
+            route: slot.route,
+            city: Some(host),
+            target: None,
+        }],
+    );
+    let (s1, _) = crate::rules::resolve_turn(&s, &orders);
+    let rec = record(&s1, P0, slot).expect("mission active");
+    assert!(rec.active);
+    assert!(
+        rec.targets.iter().any(|t| t.city == river_city),
+        "river city named: {:?}",
+        rec.targets
+    );
+    // Satisfy the Subsidy deed separately so we can watch the Take deed complete cleanly.
+    let mut s1 = s1;
+    let p2_team = s1.team_of(PlayerId(2));
+    s1.player_mut(P0)
+        .missions
+        .get_mut(&slot.key())
+        .unwrap()
+        .gifts
+        .insert(p2_team, 150);
+
+    // Turn 2: buy the named German river city instead of going to War.
+    assert_eq!(crate::buy_city::blocker(&s1, P0, river_city), None);
+    let mut buy_orders = BTreeMap::new();
+    buy_orders.insert(P0, vec![Order::BuyCity { city: river_city }]);
+    let (s2, ev2) = crate::rules::resolve_turn(&s1, &buy_orders);
+    assert!(
+        ev2.iter()
+            .any(|e| matches!(e, Event::CityBought { city, buyer, .. } if *city == river_city && *buyer == P0)),
+        "expected CityBought: {ev2:?}"
+    );
+    assert!(
+        !ev2.iter()
+            .any(|e| matches!(e, Event::MissionCancelled { .. })),
+        "buying the named city must not cancel the mission: {ev2:?}"
+    );
+    let rec2 = record(&s2, P0, slot).expect("mission stays active during 3-turn hold");
+    assert!(rec2.active);
+    assert_eq!(
+        rec2.targets
+            .iter()
+            .find(|t| t.city == river_city)
+            .and_then(|t| t.taken),
+        Some(s1.turn)
+    );
+
+    // Hold for 2 more turns (3 turns total including purchase turn) -> mission completes!
+    let empty = BTreeMap::new();
+    let (s3, _) = crate::rules::resolve_turn(&s2, &empty);
+    assert!(record(&s3, P0, slot).unwrap().active);
+    let (s4, ev4) = crate::rules::resolve_turn(&s3, &empty);
+    assert!(
+        ev4.iter().any(|e| matches!(
+            e,
+            Event::MissionCompleted { player, chapter, route, .. }
+                if *player == P0 && *chapter == slot.chapter && *route == slot.route
+        )),
+        "expected MissionCompleted after 3 turns held: {ev4:?}"
+    );
+    assert!(record(&s4, P0, slot).unwrap().done.is_some());
+}
+
+/// One purchase counts for one mission only: when both "Climb in by night" (3-1, Take) and
+/// "Buy back the hill town" (3-2, Buy) are active, buying a city named by 3-1 credits 3-1 and
+/// leaves 3-2's Buy count at 0 (#5379).
+#[test]
+fn one_purchase_does_not_pay_both_take_and_buy_missions() {
+    let mut s = test_game(&[
+        (Faction::Byzantium, 0),
+        (Faction::Germany, 1),
+        (Faction::Rome, 2),
+    ]);
+    let cap = found(&mut s, P0, at(4, 4));
+    let host_a = found(&mut s, P0, at(8, 4));
+    let host_b = found(&mut s, P0, at(8, 8));
+    let _ger_cap = found(&mut s, P1, at(16, 10));
+    let target_city = found(&mut s, P1, at(12, 4));
+    let _rom_cap = found(&mut s, PlayerId(2), at(4, 14));
+    let b_pos = at(10, 4);
+    let g_pos = at(11, 4);
+    {
+        let t = s.map.get_mut(b_pos).unwrap();
+        t.owner = Some(P0);
+        t.city = Some(host_a);
+    }
+    {
+        let t = s.map.get_mut(g_pos).unwrap();
+        t.owner = Some(P1);
+        t.city = Some(target_city);
+    }
+    open_age(&mut s, 4);
+    for p in 0..s.players.len() {
+        for i in 0..s.map.len() {
+            s.players[p].explored.set(i);
+        }
+    }
+    let teams: Vec<TeamId> = s.teams();
+    let mut d = DiplomacyState::new(teams.iter().copied());
+    for a in &teams {
+        for b in teams.iter().filter(|b| *b > a) {
+            d.meet(*a, *b);
+        }
+    }
+    s.diplomacy = Some(d);
+    s.player_mut(P0).gold = 5000;
+    s.player_mut(P0).is_human = true;
+    // Unlock chapter 3 by marking chapter 2 done.
+    let ch2 = Slot::new(2, 1).unwrap();
+    let mut done_ch2 = fresh_record(&s, P0, &s.cities[&cap], ch2.mission(Faction::Byzantium));
+    done_ch2.active = false;
+    done_ch2.done = Some(1);
+    done_ch2.scoring = true;
+    s.player_mut(P0).missions.insert(ch2.key(), done_ch2);
+
+    let take_slot = Slot::new(3, 1).unwrap();
+    let buy_slot = Slot::new(3, 2).unwrap();
+    assert_eq!(
+        take_slot.mission(Faction::Byzantium).name,
+        "Climb in by night"
+    );
+    assert_eq!(
+        buy_slot.mission(Faction::Byzantium).name,
+        "Buy back the hill town"
+    );
+
+    // Turn 1: begin both 3-1 (in host_a, within 5 of rival land) and 3-2 (in host_b, provincial).
+    let mut start_orders = BTreeMap::new();
+    start_orders.insert(
+        P0,
+        vec![
+            Order::PursueMission {
+                chapter: take_slot.chapter,
+                route: take_slot.route,
+                city: Some(host_a),
+                target: None,
+            },
+            Order::PursueMission {
+                chapter: buy_slot.chapter,
+                route: buy_slot.route,
+                city: Some(host_b),
+                target: None,
+            },
+        ],
+    );
+    let (s1, _) = crate::rules::resolve_turn(&s, &start_orders);
+    let take_rec = record(&s1, P0, take_slot).expect("3-1 active");
+    let buy_rec = record(&s1, P0, buy_slot).expect("3-2 active");
+    assert!(take_rec.active && buy_rec.active);
+    assert!(
+        take_rec.targets.iter().any(|t| t.city == target_city),
+        "target city named by 3-1: {:?}",
+        take_rec.targets
+    );
+
+    // Turn 2: buy target_city. Only 3-1 should credit it; 3-2's Buy count stays 0.
+    let mut buy_orders = BTreeMap::new();
+    buy_orders.insert(P0, vec![Order::BuyCity { city: target_city }]);
+    let (s2, _) = crate::rules::resolve_turn(&s1, &buy_orders);
+    let take_after = record(&s2, P0, take_slot).expect("3-1 still active (needs veterans)");
+    let buy_after = record(&s2, P0, buy_slot).expect("3-2 still active");
+    assert!(
+        take_after
+            .targets
+            .iter()
+            .any(|t| t.city == target_city && t.done),
+        "3-1 Take target should be done: {:?}",
+        take_after.targets
+    );
+    assert_eq!(
+        buy_after.counts[0], 0,
+        "3-2 Buy count must not double-count a city credited to 3-1"
+    );
+}
+
+#[test]
+fn byzantium_tree_text_reports_four_combat_missions_and_buy_wording() {
+    let tree = text::tree(Faction::Byzantium);
+    let combat: Vec<&str> = tree
+        .missions
+        .iter()
+        .filter(|m| m.fights)
+        .map(|m| m.name)
+        .collect();
+    assert_eq!(
+        combat,
+        vec![
+            "Break the great siege",
+            "Hold the Danube fort",
+            "Settle for a share",
+            "Throw them off the pass",
+        ]
+    );
+    let carthage = tree
+        .missions
+        .iter()
+        .find(|m| m.name == "Win back Carthage")
+        .unwrap();
+    assert!(
+        carthage.deeds[0].starts_with("Take or buy ")
+            && carthage.deeds[0].ends_with("and still own it at Peace"),
+        "{}",
+        carthage.deeds[0]
+    );
 }
 
 /// One capture pays one mission, and one city pays once in each War.
@@ -486,6 +927,116 @@ fn holding_giving_back_and_keeping_follow_the_war() {
     (c.owner, c.occupied_from) = (P1, None);
     tend(&s, &mut r, &m, &[]);
     assert!(r.targets[0].done, "given back");
+}
+
+#[test]
+fn hold_deed_progress_reports_turns_held_until_done() {
+    let f = field();
+    let deed = take(Aim::Nearest, 1, Terms::Hold(3));
+    let (mut r, m) = began(&f, &[deed]);
+    let mut s = f.s.clone();
+
+    // Before taking any named city: 0 of 3 hold turns.
+    let d = progress(&s, P0, &r, 0, deed, None);
+    assert_eq!(
+        (d.have, d.need, d.done, d.total),
+        (0, 1, false, Some((0, 3)))
+    );
+
+    // Capture on turn T; next turn shows 1/3, the turn after shows 2/3.
+    let fell = seize(&mut s, f.near);
+    tend(&s, &mut r, &m, &[fell]);
+    s.turn += 1;
+    let d = progress(&s, P0, &r, 0, deed, None);
+    assert_eq!(
+        (d.have, d.need, d.done, d.total),
+        (0, 1, false, Some((1, 3)))
+    );
+
+    // A second target captured later does not pull the hold count down; max wins.
+    let second = seize(&mut s, f.far);
+    tend(&s, &mut r, &m, &[second]);
+    s.turn += 1;
+    let d = progress(&s, P0, &r, 0, deed, None);
+    assert_eq!(
+        (d.have, d.need, d.done, d.total),
+        (0, 1, false, Some((2, 3)))
+    );
+
+    // Losing both held cities resets the hold bar back to 0/3.
+    let mut lost_s = s.clone();
+    let mut lost_r = r.clone();
+    for cid in [f.near, f.far] {
+        let c = lost_s.cities.get_mut(&cid).unwrap();
+        (c.owner, c.occupied_from) = (P1, None);
+    }
+    tend(&lost_s, &mut lost_r, &m, &[]);
+    lost_s.turn += 1;
+    let d = progress(&lost_s, P0, &lost_r, 0, deed, None);
+    assert_eq!(
+        (d.have, d.need, d.done, d.total),
+        (0, 1, false, Some((0, 3)))
+    );
+
+    // Finishing the 3rd turn marks the deed done and clears `total`.
+    tend(&s, &mut r, &m, &[]);
+    s.turn += 1;
+    let d = progress(&s, P0, &r, 0, deed, None);
+    assert_eq!((d.have, d.need, d.done, d.total), (1, 1, true, None));
+
+    // Plain `Terms::Taken` is a one-step deed with `total: None`.
+    let plain = take(Aim::Nearest, 1, Terms::Taken);
+    let (r_plain, _) = began(&f, &[plain]);
+    assert_eq!(progress(&f.s, P0, &r_plain, 0, plain, None).total, None);
+
+    // `Terms::Keep` and `Terms::Return` advance from 0/2 to 1/2 once a named city is taken.
+    for terms in [Terms::Keep, Terms::Return] {
+        let d_take = take(Aim::Nearest, 1, terms);
+        let (mut r_t, m_t) = began(&f, &[d_take]);
+        let mut s_t = f.s.clone();
+        assert_eq!(
+            progress(&s_t, P0, &r_t, 0, d_take, None).total,
+            Some((0, 2)),
+            "{terms:?} before capture"
+        );
+        let fell = seize(&mut s_t, f.near);
+        tend(&s_t, &mut r_t, &m_t, &[fell]);
+        s_t.turn += 1;
+        assert_eq!(
+            progress(&s_t, P0, &r_t, 0, d_take, None).total,
+            Some((1, 2)),
+            "{terms:?} after capture"
+        );
+    }
+
+    // `Terms::Triumph` advances 0/3 -> 1/3 (taken in War) -> 2/3 (at Peace, marching home) -> done.
+    let triumph = take(Aim::Nearest, 1, Terms::Triumph);
+    let (mut r_tr, m_tr) = began(&f, &[triumph]);
+    let mut s_tr = f.s.clone();
+    assert_eq!(
+        progress(&s_tr, P0, &r_tr, 0, triumph, None).total,
+        Some((0, 3))
+    );
+    let fell = seize(&mut s_tr, f.near);
+    let near_pos = s_tr.cities[&f.near].pos;
+    let victor = crate::game::spawn_unit(&mut s_tr, P0, UnitKind::Spearman, near_pos);
+    tend(&s_tr, &mut r_tr, &m_tr, &[fell]);
+    s_tr.turn += 1;
+    assert_eq!(
+        progress(&s_tr, P0, &r_tr, 0, triumph, None).total,
+        Some((1, 3))
+    );
+    set_war(&mut s_tr, P1, None);
+    tend(&s_tr, &mut r_tr, &m_tr, &[]);
+    s_tr.turn += 1;
+    assert_eq!(
+        progress(&s_tr, P0, &r_tr, 0, triumph, None).total,
+        Some((2, 3))
+    );
+    s_tr.units.get_mut(&victor).unwrap().pos = home(&s_tr, P0).unwrap().pos;
+    tend(&s_tr, &mut r_tr, &m_tr, &[]);
+    let d = progress(&s_tr, P0, &r_tr, 0, triumph, None);
+    assert_eq!((d.done, d.total), (true, None));
 }
 
 /// In every people's tree: an occupied city counts at once where the mission only takes it, after
@@ -652,6 +1203,9 @@ fn a_lost_city_freed_by_others_does_not_count() {
         air_strike: false,
         meeting: false,
         defender_leaving: false,
+        support_shared: 0,
+        support_reply: 0,
+        garrison_loss: 0,
     };
     let mut r = start.clone();
     tend(&f.s, &mut r, &m, &[assault(PlayerId(2)), freed.clone()]);

@@ -12,10 +12,12 @@ players.
   in a chat that already holds it, with the names players typed for themselves taken out. The player can start that chat
   by asking about the suggestion, and at a big moment the advisor starts it unasked.
 - The Worker reads the in-game Guide from the live site (`src/guide.ts`), so a change to the rules needs no deploy here. Each
-  question reads the site's `versions.json`, and the Guide again only when the site has a new build.
-- `rules` is the game's rules version (the build-time count from `app/rules-version.mjs`). An earlier build, kept so that a
-  saved game can be finished, may differ from the live Guide: it gets 409 before anything is counted or asked, and the bar
-  shows its closest written answer, if one is close.
+  question reads the site's `versions.json`, and the Guide again only when a build changes.
+- `rules` is the game's rules version (the build-time count from `app/rules-version.mjs`). Every build still kept in
+  `versions.json` is answered from its own rules: the newest rules version reads `guide/phone.json` from the live site, and
+  earlier kept rules versions read that build's exact `app/public/guide/phone.json` from its `commit` in the public repository
+  (cached by commit). Only rules versions no longer listed in `versions.json`, or lacking a matching Guide, get 409 before
+  anything is counted or asked, and the bar shows its closest written answer, if one is close.
 - The model gets the Guide (`app/public/guide/phone.json`, an old name for the ordinary Guide, without the credits and the history articles), then the facts, then the
   question. The Guide and instructions are the same for everyone, so they are read from the prompt cache.
 - Claude can cite only the ids of real facts and Guide sections: the reply's schema lists them. A section's id is made from its
@@ -27,7 +29,7 @@ players.
 - Limits per UTC day: 40 questions for a client address, 200 for a network and `MAX_QUESTIONS_PER_DAY`
   (`wrangler.jsonc`) for everyone together, counted by the `Quota` object from `infra/games/src/quota.ts`. The last one
   bounds the calls to the model, not the credit they use or the hosting: a question that misses the cache reads the whole
-  Guide, about 35,000 tokens.
+  Guide, about 35,000 tokens, and each active rules version has its own prompt cache entry.
 - No question or answer is stored or logged. The day's counts are kept against salted hashes of addresses, never the
   addresses; the first question of a later day deletes them.
 - Only the website offers this. The desktop app never does (`ASK_URL` in `askClaude.ts`), and the Worker does not
@@ -72,7 +74,7 @@ one is close.
 | `busy` | Anthropic was rate limited, overloaded, slow or out of reach |
 | `answer` | the reply failed `check` |
 | `failed` | anything else: a request Anthropic refused, or a reply that was not usable |
-| `rules` | the game is on other rules than the live Guide |
+| `rules` | the game's rules version is not among the builds the live site serves |
 | `guide` | the live site's Guide could not be read, or the site was changing |
 | `off` | there is no key |
 

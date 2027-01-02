@@ -22,12 +22,12 @@ test.use({ viewport: { width: 1000, height: 600 } });
 test.setTimeout(120_000);
 
 for (const [name, save, turn, names, open] of [
-  ['before the Medieval Age', 'p892-alliance-loop-t20', 20, PAIR, false],
+  ['before the Industrial Age', 'p892-alliance-loop-t20', 20, PAIR, false],
   ['after it began', 'p892-race-panel-t203', 203, FIVE, true],
 ] as const) test(`a game saved ${name}`, async ({ page }) => {
   await openSaveFile(page, `${save}.current.legatum.gz`, { waitTurn: turn, timeout: 90_000 });
   await clearOverlays(page);
-  expect(await age(page) >= 3).toBe(open);
+  expect(await age(page) >= 5).toBe(open);
   await sections(page, [...names]);
 });
 
