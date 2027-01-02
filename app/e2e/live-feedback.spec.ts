@@ -1,4 +1,43 @@
-import { expect, test } from './fixtures';
+import { expect, test } from './devServer';
+import { flatMap, skipPeopleIntro } from './fixtures';
+import { setMapSeed } from './mapSeed';
+
+test.use({ accountsURL: 'https://account.invalid' });
+
+test.beforeEach(async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.addInitScript(flatMap);
+  await page.addInitScript(skipPeopleIntro);
+  await page.addInitScript(() => {
+    localStorage.setItem('legatum.account.v1', JSON.stringify({
+      token: 'test', account: { id: 'me', email: 'player@example.invalid', liveFeedbackAllowed: true },
+    }));
+    (window as unknown as { SpeechRecognition: unknown }).SpeechRecognition = class {
+      onstart?: () => void;
+      start() { setTimeout(() => this.onstart?.(), 0); }
+      stop() {}
+      abort() {}
+    };
+  });
+  await page.route('https://account.invalid/**', route => route.fulfill({ json: { saves: [], revision: 1 } }));
+});
+
+for (const [width, height] of [[1000, 600], [1440, 900]]) test(`an ordinary account has no voice controls at ${width}x${height}`, async ({ page }) => {
+  await page.setViewportSize({ width, height });
+  await page.route('**/v1/account', route => route.fulfill({ json: { account: { id: 'me', liveFeedbackAllowed: false } } }));
+  await page.goto('/');
+  await page.getByRole('button', { name: /^Single Player/ }).click();
+  await setMapSeed(page, '424242');
+  await expect(page.getByText('Live game feedback')).toHaveCount(0);
+  await page.getByLabel('Map seed').scrollIntoViewIfNeeded();
+  if (process.env.FEEDBACK_SHOTS) await page.screenshot({ path: `${process.env.FEEDBACK_SHOTS}/ordinary-${width}.png` });
+  await page.getByRole('button', { name: /^Start game/ }).click();
+  await expect(page.getByTestId('turn-number')).toHaveText('1');
+  await page.getByRole('button', { name: 'Menu', exact: true }).click();
+  await expect(page.locator('#game-menu')).toBeVisible();
+  await expect(page.getByTestId('menu-live-feedback')).toHaveCount(0);
+  await expect(page.getByTestId('live-feedback-pill')).toHaveCount(0);
+});
 
 type Store = typeof import('../src/store').useGame;
 type MapWindow = { legatum: Store; legatumMap: { toScreen(h: { q: number; r: number }): { x: number; y: number } } };
@@ -6,12 +45,16 @@ type MapWindow = { legatum: Store; legatumMap: { toScreen(h: { q: number; r: num
 // The advisor's card and the Live game feedback pill share the top of the map: the card must never cover the
 // recording state or Pause, nor the taller question asked before the mic starts.
 for (const [width, height] of [[1000, 600], [1440, 900]]) test(`the advisor keeps clear of the live feedback pill at ${width}x${height}`, async ({ page }) => {
-  await page.addInitScript(() => {
-    (window as unknown as { SpeechRecognition: unknown }).SpeechRecognition = class { onstart?: () => void; start() { setTimeout(() => this.onstart?.(), 0); } stop() {} abort() {} };
-  });
+  await page.route('**/v1/account', route => route.fulfill({ json: { account: { id: 'me', liveFeedbackAllowed: true } } }));
   await page.setViewportSize({ width, height });
   await page.goto('/');
   await page.getByRole('button', { name: /^Single Player/ }).click();
+  await setMapSeed(page, '424242');
+  const feedbackSwitch = page.getByRole('radiogroup', { name: 'Live game feedback' });
+  await expect(feedbackSwitch.getByRole('radio', { name: /^Off/ })).toBeChecked();
+  await feedbackSwitch.getByRole('radio', { name: /^On/ }).click();
+  await page.getByTestId('live-feedback-note').scrollIntoViewIfNeeded();
+  if (process.env.FEEDBACK_SHOTS) await page.screenshot({ path: `${process.env.FEEDBACK_SHOTS}/approved-${width}.png` });
   await page.getByRole('button', { name: /^Start game/ }).click();
   const advisor = page.getByTestId('advisor');
   const pill = page.getByTestId('live-feedback-pill');
@@ -23,7 +66,6 @@ for (const [width, height] of [[1000, 600], [1440, 900]]) test(`the advisor keep
     return a.top >= b.bottom || a.bottom <= b.top || a.left >= b.right || a.right <= b.left;
   });
   // Turned on in setup: listening from the start.
-  await feedback(true, true);
   await expect(pill).toHaveAttribute('data-status', 'listening');
   await expect.poll(apart).toBe(true);
   if (process.env.FEEDBACK_SHOTS) await page.screenshot({ path: `${process.env.FEEDBACK_SHOTS}/advisor-${width}.png` });

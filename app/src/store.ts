@@ -67,13 +67,13 @@ import {
 } from './remote';
 import { StagingClient, canTakeSeat, type StagingState } from './staging';
 import { rememberPlayerName, savedPlayerName, online, type OnlineInfo } from './platform/online';
-import { hostedFeedback, hostedGameSave, hostingRecord, keepHostedFeedback, startHosting, stopHosting } from './net/hosting';
+import { clearHostedFeedbackConsent, hostedFeedback, hostedGameSave, hostingRecord, keepHostedFeedback, startHosting, stopHosting } from './net/hosting';
 import { RelayRefusal } from './net/browserHost';
 import { HOST_AWAY, HOST_OFFLINE, connectionFirst, roomBase } from './platform/relayLobby';
 import { checkSaveText } from './platform/saveLimits';
 import { listAutosaves, newCampaignId, readPendingOrders, writeAutosave as keepAutosave, writePendingOrders, type AutosaveRecord, type KeptOrders } from './platform/autosaveStore';
 import { keepOnlineStops, liveStops, onlineStops, readStops, type MissionStop } from './missions/stops';
-import { adoptCloudRevision, claimNewCampaignIfSignedIn, getTabLoadedRevision, restoreTabRevisionForRecord, unsentTurn, uploadCloudSave } from './platform/accounts';
+import { adoptCloudRevision, claimNewCampaignIfSignedIn, getAccountSession, getCampaignOwner, subscribeAccount, getTabLoadedRevision, restoreTabRevisionForRecord, unsentTurn, uploadCloudSave } from './platform/accounts';
 import { abandonGameHistory, recordGameHistory } from './platform/archive';
 import { ASTRA_PLAYTEST, historyToRecord, isAstraPlaytestPage, isHistoryCheckpoint } from './platform/gameUpload';
 import { currentActivePlaySeconds, currentPlaySessionId, resetActivePlayTurn, takeOnlineTurnSeconds } from './activePlayTime';
@@ -83,7 +83,7 @@ import { addTurnIoMs, getPerfSummary, markGameReplaced, markGameStart, markGameS
 import { mapViewport } from './map/camera';
 import { useEmpire } from './map/empire';
 import { cancelTurnFeedback, feel } from './feel';
-import { MAX_LIVE_FEEDBACK, sanitizeLiveFeedback, speechRecognitionSupported, type LiveFeedbackEntry } from './liveFeedback';
+import { MAX_LIVE_FEEDBACK, sanitizeLiveFeedback, liveFeedbackAccess, type LiveFeedbackEntry } from './liveFeedback';
 import { TrainingDriver, reportLine as trainingReportLine, trainingCapMs, writeTrainingLog, type TrainingEngine, type TrainingProgress, type TrainingUi } from './training';
 import { declaredWarTeams, unmetSeats } from './empires';
 import { colorsOf, setSeatFactions } from './theme';
@@ -218,6 +218,8 @@ export interface SaveFile {
   liveFeedback?: LiveFeedbackEntry[];
   /** Whether opt-in live game feedback was enabled for this game. */
   liveFeedbackEnabled?: boolean;
+  /** Only the owner can leave consent for a later turn. Older saves require a fresh click. */
+  liveFeedbackConsented?: boolean;
   /** Every time the player went back to an earlier turn ("Load an earlier turn"), oldest first. Absent when never. */
   rewinds?: Rewind[];
   /** Orders entered during this turn when saved to file, validated on load. Absent in older saves or when empty. */
@@ -869,7 +871,10 @@ export function saveFile(client: GameClient, views: PlayerView[], opts?: { inclu
     rulesVersion: RULES.saveVersion,
     playtest: buildLabel,
     ...(BUILD_ID ? { build: BUILD_ID } : {}),
-    ...(includeLiveFeedback && state.liveFeedbackEnabled ? { liveFeedbackEnabled: true } : {}),
+    ...(includeLiveFeedback && state.liveFeedbackEnabled ? {
+      liveFeedbackEnabled: true,
+      liveFeedbackConsented: state.liveFeedbackConsented && ownsCampaign(campaign),
+    } : {}),
     ...(includeLiveFeedback && state.liveFeedback.length ? { liveFeedback: state.liveFeedback } : {}),
     ...(state.rewinds.length ? { rewinds: state.rewinds } : {}),
     ...(pendingOrders ? { pendingOrders } : {}),
@@ -924,6 +929,7 @@ export function parseAutosave(raw: string | null): SaveFile | null {
 let campaign = newCampaignId();
 /** The id of the game on screen, for "Load an earlier turn". */
 export const currentCampaign = () => campaign;
+const ownsCampaign = (id: string) => getCampaignOwner(id) === getAccountSession()?.account.id;
 
 /** Whose city pins these are (mapPins.ts): the online game or the local campaign, and the player in this seat. */
 export function pinKey(s: Pick<State, 'client' | 'views' | 'seat'>): string | null {
@@ -1360,6 +1366,7 @@ export const useGame = create<State>((put, get, api) => {
     } = {},
   ) => {
     const { forkHistory = false, resume = null, rewind = null, restoreOrders = false, baseRevision } = opts;
+    const openingSession = getAccountSession();
     const wasWaitingForTraining = Boolean(get().training?.waiting);
     turnSeq++;
     stopPlanningAhead();
@@ -1402,18 +1409,19 @@ export const useGame = create<State>((put, get, api) => {
       set({ unitIntros: baselineUnitIntros(get().views ?? [], save.unitIntros), ...(Array.isArray(save.imposable) && save.imposable.every(Array.isArray) ? { imposable: save.imposable } : {}) });
       // Never auto-enable the mic or import notes from external save files (resume === null).
       // On rewind, preserve the current game's notes and toggle; on autosave resume, restore and sanitize.
+      const canRestore = !watched && openingSession === getAccountSession() && liveFeedbackAccess() !== false;
       if (rewind) {
-        const enabled = rewind.liveFeedbackEnabled && speechRecognitionSupported();
+        const enabled = canRestore && rewind.liveFeedbackEnabled;
         set({
           liveFeedbackEnabled: enabled,
           liveFeedbackConsented: enabled && rewind.liveFeedbackConsented,
           liveFeedback: sanitizeLiveFeedback(rewind.liveFeedback),
         });
       } else if (resume !== null && (save.liveFeedbackEnabled || Array.isArray(save.liveFeedback))) {
-        const enabled = Boolean(save.liveFeedbackEnabled) && speechRecognitionSupported();
+        const enabled = canRestore && Boolean(save.liveFeedbackEnabled);
         set({
           liveFeedbackEnabled: enabled,
-          liveFeedbackConsented: enabled,
+          liveFeedbackConsented: enabled && save.liveFeedbackConsented === true && ownsCampaign(resume),
           liveFeedback: sanitizeLiveFeedback(save.liveFeedback),
         });
       }
@@ -1927,9 +1935,9 @@ export const useGame = create<State>((put, get, api) => {
   /** The host's Live game feedback for the online game being shown. A guest has none. */
   const hostFeedbackState = () => {
     if (!hostingHere()) return {};
-    const { on, notes } = hostedFeedback();
-    const enabled = on && speechRecognitionSupported();
-    return { liveFeedbackEnabled: enabled, liveFeedbackConsented: enabled, liveFeedback: notes };
+    if (liveFeedbackAccess() === false) clearHostedFeedbackConsent();
+    const { on, consented, notes } = hostedFeedback();
+    return { liveFeedbackEnabled: on, liveFeedbackConsented: consented, liveFeedback: notes };
   };
   /** Change Live game feedback; an online host's copy is also kept for the game record and a reload. */
   const setFeedback = (change: (s: State) => Partial<State>) => {
@@ -2520,7 +2528,9 @@ export const useGame = create<State>((put, get, api) => {
     liveFeedbackEnabled: false,
     liveFeedbackConsented: false,
     liveFeedback: [],
-    setLiveFeedbackEnabled: (enabled) => setFeedback(() => ({ liveFeedbackEnabled: enabled })),
+    setLiveFeedbackEnabled: (enabled) => setFeedback(() => ({
+      liveFeedbackEnabled: enabled && liveFeedbackAccess() === true, liveFeedbackConsented: false,
+    })),
     setLiveFeedbackConsented: (consented) => setFeedback(() => ({ liveFeedbackConsented: consented })),
     addLiveFeedback: (entry) => setFeedback((s) => ({ liveFeedback: [...s.liveFeedback, entry].slice(-MAX_LIVE_FEEDBACK) })),
     deleteLastLiveFeedback: () => setFeedback((s) => (s.liveFeedback.length ? { liveFeedback: s.liveFeedback.slice(0, -1) } : s)),
@@ -2984,6 +2994,7 @@ export const useGame = create<State>((put, get, api) => {
     },
 
     startGame: async (setup, options) => {
+      const startingSession = getAccountSession();
       const humanCount = setup.players.filter((player) => player.is_human).length;
       if (humanCount > 1) {
         set({ error: 'Play with other people through Multiplayer, then Host Game.' });
@@ -3021,7 +3032,7 @@ export const useGame = create<State>((put, get, api) => {
         const first = get().views?.[0];
         const capital = first?.cities.find((city) => city.owner === first.me && city.is_capital);
         if (capital) get().select({ kind: 'city', id: capital.id }, true);
-        if (options?.liveFeedback && speechRecognitionSupported()) {
+        if (options?.liveFeedback && startingSession === getAccountSession() && liveFeedbackAccess() === true) {
           set({ liveFeedbackEnabled: true, liveFeedbackConsented: true });
         }
         set({ rewinds: [], introSeats: introEnabled() ? get().humans.map((_, i) => i) : [] });
@@ -3056,7 +3067,7 @@ export const useGame = create<State>((put, get, api) => {
         prior: live ? get().rewinds : newest ? saveRewinds(newest) : saveRewinds(save),
         liveFeedback: live ? get().liveFeedback : sanitizeLiveFeedback(newest?.liveFeedback ?? save.liveFeedback),
         liveFeedbackEnabled: live ? get().liveFeedbackEnabled : Boolean(newest?.liveFeedbackEnabled ?? save.liveFeedbackEnabled),
-        liveFeedbackConsented: live ? get().liveFeedbackConsented : Boolean(newest?.liveFeedbackEnabled ?? save.liveFeedbackEnabled),
+        liveFeedbackConsented: live ? get().liveFeedbackConsented : (newest ?? save).liveFeedbackConsented === true && ownsCampaign(target),
       };
       await openSave(save, { resume: target, rewind });
     },
@@ -3859,6 +3870,17 @@ useGame.subscribe((state, previous) => {
     const view = state.views?.[state.seat];
     if (view?.cities.some((c) => c.id === state.selection?.id && c.owner === view.me)) workloadFor(state)?.cityOpened();
   }
+});
+
+// A different player at this browser cannot inherit permission to listen, even between games.
+let feedbackSession = getAccountSession();
+subscribeAccount(() => {
+  const previous = feedbackSession;
+  feedbackSession = getAccountSession();
+  if (previous === feedbackSession && liveFeedbackAccess() !== false) return;
+  clearHostedFeedbackConsent();
+  const state = useGame.getState();
+  if (state.liveFeedbackEnabled || state.liveFeedbackConsented) state.setLiveFeedbackEnabled(false);
 });
 
 // Orders entered for the turn in progress are kept beside its autosave, a moment after each change, and come back on Continue.
