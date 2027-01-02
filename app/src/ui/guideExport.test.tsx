@@ -76,4 +76,13 @@ describe('the Guide export', () => {
     expect(lines.filter((t) => /\bSource\.?$/.test(t))).toEqual([]);
     expect(lines.some((t) => /CC BY \S+ \(https:\/\/creativecommons\.org\//.test(t))).toBe(true);
   });
+
+  it('keeps inline data-guide-link buttons as plain text without splitting blocks, while skipping ordinary buttons', () => {
+    const window = new Window();
+    const root = window.document.createElement('div');
+    root.innerHTML = '<p>A <b><button type="button" data-guide-link="">Forge</button></b> makes <button type="button" data-guide-link="">Steel</button>.<button type="button">Ignore me</button></p>';
+    expect(guideBlocks(root as unknown as Element)).toEqual([
+      { k: 'p', t: 'A **Forge** makes Steel.' },
+    ]);
+  });
 });

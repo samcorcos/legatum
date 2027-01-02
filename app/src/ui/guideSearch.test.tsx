@@ -4,9 +4,10 @@ import { afterEach, expect, it } from 'vitest';
 import { handleOverlayKey } from '../gameplayKeys';
 import { namedPieces } from '../historyLookup';
 import { Guide } from './Guide';
-import { GuideDialog } from './GuideDialog';
+import { GuideContent } from './GuideContent';
+import { GuideDialog, findHeading } from './GuideDialog';
 import { guideTopics } from './guideIndex';
-import { isGuideSearchShortcut } from './guideState';
+import { GUIDE_SECTIONS, isGuideSearchShortcut, type GuideSection } from './guideState';
 import {
   BUILDING_KINDS,
   FACTIONS,
@@ -542,4 +543,82 @@ it('allows ⌘K / Ctrl+K from Guide search but not from other inputs', () => {
     guideInput.remove();
     otherInput.remove();
   }
+});
+
+it.each([
+  { industry: true, peoplesTest: false },
+  { industry: false, peoplesTest: false },
+  { industry: true, peoplesTest: true },
+])('every inline chapter link points to a valid Reference entry or heading (industry=$industry, peoplesTest=$peoplesTest)', ({ industry, peoplesTest }) => {
+  const view = {
+    me: 0,
+    players: [{ id: 0, faction: 'Rome' }],
+    rule_experiments: { industry, peoples_test: peoplesTest },
+    research: { known: [], catalog: [], unlocks: [] },
+  } as unknown as PlayerView;
+  useGame.setState({ ...initialGame, screen: 'game', seat: 0, views: [view] });
+  const ctx = guideContext();
+
+  const rendered = new Map<GuideSection, HTMLElement>();
+  const proseSections = GUIDE_SECTIONS.filter((s) => s.id !== 'history' && s.id !== 'credits').map((s) => s.id);
+  for (const sec of proseSections) {
+    const { container, unmount } = render(<GuideContent section={sec} />);
+    const clone = container.cloneNode(true) as HTMLElement;
+    unmount();
+    rendered.set(sec, clone);
+  }
+
+  let totalLinks = 0;
+  const labels = new Set<string>();
+  for (const [sec, el] of rendered) {
+    const links = el.querySelectorAll<HTMLElement>('[data-guide-section][data-guide-heading]');
+    for (const link of links) {
+      totalLinks++;
+      const targetSection = link.getAttribute('data-guide-section') as GuideSection;
+      const targetHeading = link.getAttribute('data-guide-heading')!;
+      labels.add(link.textContent?.trim() ?? '');
+      if (targetSection === 'history') {
+        expect(findReferenceEntry(targetHeading, ctx), `${sec}: dead Reference link "${targetHeading}"`).toBeTruthy();
+      } else {
+        const targetEl = rendered.get(targetSection);
+        expect(targetEl, `${sec}: unknown section "${targetSection}"`).toBeTruthy();
+        expect(findHeading(targetEl!, targetHeading), `${sec}: dead heading "${targetHeading}" in ${targetSection}`).toBeTruthy();
+      }
+    }
+  }
+  expect(totalLinks).toBeGreaterThan(60);
+  expect(labels.has('Combat Drone')).toBe(true);
+  expect(labels.has('Iron')).toBe(true);
+  expect(labels.has('Fab 18')).toBe(true);
+  if (industry) {
+    expect(labels.has('Chip Fab')).toBe(true);
+    expect(labels.has('Mining')).toBe(true);
+  }
+});
+
+it('navigates from an inline chapter link to Reference and back, and renders On this page jumps on long chapters only', () => {
+  useGame.setState({ ...initialGame, screen: 'title', views: null });
+  useGuide.getState().show('combat');
+  render(<GuideDialog />);
+
+  const jumps = screen.getByTestId('guide-jumps');
+  expect(jumps.textContent).toContain('Three classes, one triangle');
+  expect(jumps.textContent).toContain('Aircraft (Machine Age on)');
+  expect(jumps.textContent).toContain('Walls levels');
+
+  fireEvent.click(screen.getByRole('button', { name: 'Combat Drone' }));
+  expect(screen.getByRole('heading', { name: 'Combat Drone', level: 2 })).toBeTruthy();
+  expect(screen.getByText('560 Production')).toBeTruthy();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+  expect(screen.getByRole('heading', { name: 'Simultaneous combat', level: 2 })).toBeTruthy();
+  expect(screen.getByTestId('guide-jumps')).toBeTruthy();
+
+  fireEvent.click(screen.getByRole('button', { name: /Begin your campaign/ }));
+  expect(screen.queryByTestId('guide-jumps')).toBeNull();
+
+  // Heading elements win over earlier bold paragraph leads of the same name (e.g. "World wonders" in The victory race).
+  const sample = document.createElement('div');
+  sample.innerHTML = '<p><b>World wonders.</b> Mission note.</p><h3>World wonders</h3>';
+  expect(findHeading(sample, 'World wonders')?.tagName).toBe('H3');
 });

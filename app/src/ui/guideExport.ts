@@ -22,7 +22,13 @@ const tidy = (s: string) => s.replace(/\s+/g, ' ').replace(/\s+([.,;:!)])/g, '$1
  * can't…"; a bold subject (“**Make a deal** opens…”) is left alone. */
 const stopAfterTerm = (s: string) => s.replace(/^(\*\*[^*]*[^*.:;!?]\*\*) (?=[A-Z0-9“"])/, '$1. ');
 
+/** Inline Guide cross-links (`<button data-guide-link>`) read as plain inline text so phone.json stays unchanged. */
+const isInlineGuideLink = (el: Element): boolean =>
+  el.tagName.toUpperCase() === 'BUTTON' && el.hasAttribute('data-guide-link');
+const isInlineEl = (el: Element): boolean => INLINE.has(el.tagName) || isInlineGuideLink(el);
+
 function skipped(el: Element): boolean {
+  if (isInlineGuideLink(el)) return false;
   return SKIP.has(el.tagName) || SKIP.has(el.tagName.toUpperCase()) || el.getAttribute('aria-hidden') === 'true'
     || el.classList.contains('guide-unlock-art');
 }
@@ -47,7 +53,7 @@ function inline(node: Node): string {
 
 /** Whether an element holds a block element (then it is a container, not a line of text). */
 function holdsBlock(el: Element): boolean {
-  return [...el.children].some((c) => !skipped(c) && (!INLINE.has(c.tagName) || holdsBlock(c)));
+  return [...el.children].some((c) => !skipped(c) && (!isInlineEl(c) || holdsBlock(c)));
 }
 
 /** The chapter's blocks in reading order: a block element's own text is a block; containers pass through. */
@@ -73,7 +79,7 @@ export function guideBlocks(root: Element): GuideBlock[] {
       if (node.nodeType !== 1) continue;
       const child = node as Element;
       if (skipped(child)) continue;
-      if (INLINE.has(child.tagName) && !holdsBlock(child)) { text += inline(child); continue; }
+      if (isInlineEl(child) && !holdsBlock(child)) { text += inline(child); continue; }
       push(kind, text);
       text = '';
       walk(child, BLOCKS[child.tagName] ?? 'p');

@@ -390,4 +390,67 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
     await expect(guide(page).getByRole('button', { name: /^Writing\b/ })).toBeVisible();
     await shot('history-library');
   });
+
+  test(`inline chapter links and On this page jumps navigate to Reference and back (${width}×${height})`, async ({ page }) => {
+    const shot = async (name: string) => {
+      if (!process.env.LEGATUM_SHOTS) return;
+      await page.locator('.guide-page img').evaluateAll((imgs) => Promise.all(imgs.map((img) => {
+        const el = img as HTMLImageElement;
+        return el.complete && el.naturalWidth > 0 ? Promise.resolve() : new Promise((r) => { el.addEventListener('load', r, { once: true }); el.addEventListener('error', r, { once: true }); });
+      })));
+      await page.screenshot({ path: `${process.env.LEGATUM_SHOTS}/${name}-${width}x${height}.png`, animations: 'disabled' });
+    };
+    await page.setViewportSize({ width, height });
+    await page.goto('/');
+    await page.getByRole('button', { name: 'How to Play', exact: true }).click();
+    const dialog = guide(page);
+    await expect(dialog).toBeVisible();
+    const scroll = () => dialog.locator('.guide-page').evaluate((el) => el.scrollTop);
+    const noHorizontalOverflow = () => dialog.locator('.guide-page').evaluate((el) => el.scrollWidth <= el.clientWidth + 1);
+
+    // Simultaneous combat: use "On this page" jump bar, then click inline Combat Drone link and return via Back.
+    await dialog.getByRole('navigation', { name: 'How to Play chapters' }).getByRole('button', { name: /Simultaneous combat/ }).click();
+    const jumps = dialog.getByTestId('guide-jumps');
+    await expect(jumps).toBeVisible();
+    expect(await noHorizontalOverflow()).toBe(true);
+    await jumps.getByRole('button', { name: 'Three classes, one triangle', exact: true }).click();
+    await expect(dialog.getByRole('heading', { name: 'Three classes, one triangle', level: 3 })).toBeInViewport();
+    const combatScroll = await scroll();
+    expect(combatScroll).toBeGreaterThan(0);
+    await shot('chapter-combat-links');
+
+    await dialog.getByRole('button', { name: 'Combat Drone', exact: true }).click();
+    await expect(dialog.getByRole('heading', { name: 'Combat Drone', level: 2 })).toBeVisible();
+    await expect(dialog).toContainText('560 Production');
+    const back = dialog.getByRole('button', { name: 'Back', exact: true });
+    await back.click();
+    await expect(dialog.getByRole('heading', { name: 'Simultaneous combat', level: 2 })).toBeVisible();
+    expect(Math.abs((await scroll()) - combatScroll)).toBeLessThanOrEqual(4);
+    await back.click();
+    await expect.poll(scroll).toBe(0);
+
+    // Cities & research: jump to Industry, inspect links, open Chip Fab, and return to the same scroll position.
+    await dialog.getByRole('navigation', { name: 'How to Play chapters' }).getByRole('button', { name: /Cities & research/ }).click();
+    await expect(jumps).toBeVisible();
+    await shot('chapter-cities-jumps');
+    await jumps.getByRole('button', { name: 'Industry', exact: true }).click();
+    await expect(dialog.getByRole('heading', { name: 'Industry', level: 3 })).toBeInViewport();
+    const industryScroll = await scroll();
+    await shot('chapter-industry-links');
+    await dialog.getByRole('button', { name: 'Chip Fab', exact: true }).click();
+    await expect(dialog.getByRole('heading', { name: 'Chip Fab', level: 2 })).toBeVisible();
+    await back.click();
+    expect(Math.abs((await scroll()) - industryScroll)).toBeLessThanOrEqual(4);
+
+    // The victory race: jump to World wonders, open Fab 18 via inline link, and confirm no sideways overflow.
+    await dialog.getByRole('navigation', { name: 'How to Play chapters' }).getByRole('button', { name: /The victory race/ }).click();
+    await jumps.getByRole('button', { name: 'World wonders', exact: true }).click();
+    await expect(dialog.getByRole('heading', { name: 'World wonders', level: 3 })).toBeInViewport();
+    await shot('chapter-wonders-links');
+    expect(await noHorizontalOverflow()).toBe(true);
+    await dialog.locator('[data-testid="guide-wonder-list"]').getByRole('button', { name: 'Fab 18', exact: true }).click();
+    await expect(dialog.getByRole('heading', { name: 'Fab 18', level: 2 })).toBeVisible();
+    await page.keyboard.type('?');
+    await expect(dialog).not.toBeVisible();
+  });
 }
