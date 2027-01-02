@@ -748,6 +748,7 @@ fn meshes() -> Pack {
         grows_from: None,
         round: None,
         size: [TEX_W, TEX_H],
+        material: None,
         manifest: serde_json::json!({ "format": 1 }),
     }
 }

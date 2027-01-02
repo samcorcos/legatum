@@ -82,6 +82,9 @@ pub struct Pack {
     pub round: Option<(f32, u8)>,
     /// The size of `paint.webp`, its sheet.
     pub size: [u32; 2],
+    /// The size of optional linear `material.webp` (`RG = tangent normal.xy, B = metallic, A = roughness >= 0.04`),
+    /// if declared as `"material": {"size": [w, h]}` in `manifest.json`.
+    pub material: Option<[u32; 2]>,
     /// The whole list, for what one kind of model adds to it.
     pub manifest: serde_json::Value,
 }
@@ -91,6 +94,8 @@ struct Listed {
     format: u32,
     models: BTreeMap<String, ListedModel>,
     paint: ListedPaint,
+    #[serde(default)]
+    material: Option<ListedPaint>,
     #[serde(default)]
     bones: u32,
     #[serde(default)]
@@ -200,6 +205,7 @@ impl Pack {
         if !matches!(list.format, 1 | 2) || (list.format == 2) != list.grows_from.is_some() {
             return Err(format!("Pack format {} is not known", list.format));
         }
+        let material = list.material.map(|m| Self::sized(m.size)).transpose()?;
         let corners: Vec<Corner> = rows(files, "mesh.v")?;
         let indices: Vec<u16> = rows(files, "mesh.i")?;
         if !corners.iter().flat_map(|c| c.position).all(f32::is_finite) {
@@ -293,6 +299,7 @@ impl Pack {
                         grows_from: list.grows_from,
                         round: None,
                         size,
+                        material,
                         manifest,
                     });
                 }
@@ -330,6 +337,7 @@ impl Pack {
             grows_from: list.grows_from,
             round: list.round.map(|seconds| (seconds, steps)),
             size,
+            material,
             manifest,
         })
     }
@@ -534,6 +542,46 @@ mod tests {
             assert!(Pack::read(&files).is_ok());
             harm(&mut files);
             assert!(Pack::read(&files).is_err(), "{what}");
+        }
+    }
+
+    #[test]
+    fn optional_material_sheet_is_validated_and_resolved() {
+        let with_material = |entry: Option<serde_json::Value>| {
+            let mut files = pyramid(false);
+            let mut list: serde_json::Value =
+                serde_json::from_slice(&files["manifest.json"]).unwrap();
+            if let Some(val) = entry {
+                list["material"] = val;
+            }
+            files.insert("manifest.json".into(), list.to_string().into_bytes());
+            files
+        };
+        assert_eq!(Pack::read(&with_material(None)).unwrap().material, None);
+        assert_eq!(
+            Pack::read(&with_material(Some(serde_json::json!(null))))
+                .unwrap()
+                .material,
+            None
+        );
+        assert_eq!(
+            Pack::read(&with_material(Some(serde_json::json!({"size": [8, 4]}))))
+                .unwrap()
+                .material,
+            Some([8, 4])
+        );
+        for bad in [
+            serde_json::json!(true),
+            serde_json::json!({}),
+            serde_json::json!("material.webp"),
+            serde_json::json!({"size": [0, 4]}),
+            serde_json::json!({"size": [99999, 4]}),
+            serde_json::json!({"size": [4]}),
+        ] {
+            assert!(
+                Pack::read(&with_material(Some(bad.clone()))).is_err(),
+                "{bad}"
+            );
         }
     }
 }

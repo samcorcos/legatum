@@ -449,6 +449,33 @@ fn pack_derived_texture_dimensions_are_validated_before_upload() {
         )
         .is_err()
     );
+    // Optional material sheet dimensions obey the same cap and pixel budget as paint.
+    assert!(
+        validate_pack_manifest(
+            "unit-foot",
+            br#"{"format":1,"paint":{"size":[1024,1024]},"material":{"size":[2048,1024]}}"#,
+            None,
+            8192
+        )
+        .is_ok()
+    );
+    for bad in [
+        &br#"{"format":1,"paint":{"size":[256,256]},"material":{"size":[8192,8192]}}"#[..],
+        &br#"{"format":1,"paint":{"size":[256,256]},"material":{"size":[0,64]}}"#[..],
+        &br#"{"format":1,"paint":{"size":[256,256]},"material":{"size":[4096,1024]}}"#[..],
+        &br#"{"format":1,"paint":{"size":[256,256]},"material":true}"#[..],
+    ] {
+        let cap = if bad.windows(4).any(|w| w == b"4096") {
+            2048
+        } else {
+            8192
+        };
+        assert!(
+            validate_pack_manifest("unit-foot", bad, None, cap).is_err(),
+            "{}",
+            std::str::from_utf8(bad).unwrap()
+        );
+    }
 
     // Every shipped tabletop pack under assets/tabletop/ must pass validation cleanly.
     let packs_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/tabletop");

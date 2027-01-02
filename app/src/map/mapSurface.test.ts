@@ -998,7 +998,7 @@ it('warmMapSurface waits for the film, pre-compiles explicit-layout startup shad
   await warmMapSurface(undefined, { idleMs: 0, waitFilm: async () => true, runtime });
   expect(load).toHaveBeenCalledTimes(1);
   expect(init).toHaveBeenCalledTimes(1);
-  expect(createBindGroupLayout).toHaveBeenCalledTimes(10);
+  expect(createBindGroupLayout).toHaveBeenCalledTimes(12);
   expect(createPipelineLayout).toHaveBeenCalledTimes(8);
   expect(createRenderPipelineAsync).toHaveBeenCalledTimes(25);
   // The layouts are those of `Ground::new`. One that lacks a group is refused, and the page then stands still for seconds while
@@ -1009,6 +1009,7 @@ it('warmMapSurface waits for the film, pre-compiles explicit-layout startup shad
   expect(groups('paint_page')).toEqual([[1, 9, 2]]);
   expect(groups('paint_page_and_crops')).toEqual([[1, 9, 2]]);
   expect(groups('ground_sun')).toEqual([[1, 9]]);
+  expect(groups('solid_color')[0]).toEqual([5, 5, 3, 5]);
   expect(destroy).toHaveBeenCalledTimes(1);
 
   // Validation failures during speculative warm-up are isolated and do not latch warmed state.

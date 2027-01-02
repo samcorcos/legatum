@@ -14,7 +14,12 @@ A level is a dict of numpy arrays, finest level first:
 `pos` is the mesh before posing. A pack that bends brings `poses`, (rows, bones, 3, 4). Each row takes a mesh corner
 straight to its place. Row 0 is the resting pose.
 A pack with parts that move brings `poses` and `round`, the seconds they take together. It has no bones: the last byte of a
-corner's `extra` is its part, 0 for none, with 128 more on what is gone once a work is pillaged. The last row is the first again."""
+corner's `extra` is its part, 0 for none, with 128 more on what is gone once a work is pillaged. The last row is the first again.
+
+Optional PBR material sheet: declare `"material": {"size": [w, h]}` in `manifest.json` and include a linear RGBA8 `material.webp`
+with `R = tangent normal.x`, `G = tangent normal.y`, `B = metallic`, `A = roughness` (keep roughness >= 0.04 so no texel has
+alpha 0, and save with `lossless=True, exact=True` so encoders preserve RGB everywhere). Packs without `"material"` use the
+unchanged legacy `lit()` shader."""
 from pathlib import Path
 import hashlib, json
 import numpy as np
