@@ -1544,15 +1544,15 @@
     },
     {
      "k": "p",
-     "t": "**Beginning.** Choose a mission, then one of your cities that fits it. If you have no capital, your first capital counts as one while you hold it, or else your largest city. It is free and takes no unit. The city starts on it at once. You can work on two missions at a time, each in its own city."
+     "t": "**Beginning.** Choose a mission, then one of your cities that fits it. Without a capital, your first capital counts while held, or else your largest city. Starting is free, uses no unit and begins at once. Up to two missions can run at once, in separate cities."
     },
     {
      "k": "p",
-     "t": "**What the city does.** It builds what the mission asks for first, and its old build waits next in the queue. If you pick another build yourself, the city finishes that first and then goes back to the mission. A project you pick yourself runs until you change it, and the mission waits. Marching, fighting, treaties, Gold and the choice of a world wonder are up to you. So are the Yam Relay Station, the Imperial Diwan, the Walls of Constantinople and the Royal Tomb. You can start any of these on the turn you begin its mission. If you then cancel the mission, the city goes back to the build it replaced."
+     "t": "**What the city does.** It builds what the mission asks for first, and its old build waits next in the queue. A build you pick yourself finishes first, then the mission resumes. A project you pick runs until you change it, pausing the mission. Marching, fighting, treaties, Gold and the choice of a world wonder are up to you. So are the Yam Relay Station, the Imperial Diwan, the Walls of Constantinople and the Royal Tomb. You can start any of these on the turn you begin its mission. If you then cancel the mission, the city goes back to the build it replaced."
     },
     {
      "k": "p",
-     "t": "**Deeds.** Buildings, roads and improvements the city already has count. A unit counts at its promotion level even before you choose its perk. Growth, turns, Gold saved and new units count from the turn the mission begins. Only units from your current era or later count when the city trains or buys them. They keep counting when they march away or you enter a new era. Growth, Gold and new units stay counted once you reach the number. Gold from gifts, deals and prizes never counts as saved. If you get any, the total you must reach goes up by the same amount. Gifts are Gold you send another empire, not Gold paid in a deal. If that empire’s team gives your team Gold, it is taken off what you have given."
+     "t": "**Deeds.** Buildings, roads and improvements the city already has count. A unit counts at its promotion level even before you choose its perk. Growth, turns, Gold saved and new units count from the turn the mission begins. Trained or bought units must be from your current era or later, and keep counting if they leave or your era advances. Growth, Gold and new units stay counted once you reach the number. So do promoted units: once enough of them stand in or next to the city together at the end of a turn, they can march away. Gold from gifts, deals and prizes never counts as saved and raises the total you must reach by the same amount. Gifts are Gold sent to another empire, not paid in a deal, minus any Gold its team gives yours."
     },
     {
      "k": "p",
