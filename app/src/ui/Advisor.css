@@ -82,7 +82,7 @@
 /* One filled button: Got it, where there is one. */
 .advisor-show:has(~ .btn.primary), .advisor-show:has(~ .btn.primary):hover:not(:disabled) { border-color: var(--accent); background: var(--panel); color: var(--accent); box-shadow: none; outline: none; }
 .advisor-card.beside .advisor-seal, .advisor-card.beside .advisor-detail.told, .advisor-card.beside.bare .advisor-fewer { display: none; }
-.advisor-card.beside { width: 386px; padding: 13px 17px 12px; border: 1px solid var(--rule-2); border-radius: 7px; }
+.advisor-card.beside { width: 400px; padding: 13px 17px 12px; border: 1px solid var(--rule-2); border-radius: 7px; }
 .advisor-card.beside.slim { width: 332px; }
 .advisor-card.beside h3 { min-height: 0; margin-bottom: 5px; }
 .advisor-card.beside .advisor-actions { justify-content: flex-start; margin-top: 11px; padding-top: 0; border-top: 0; }
