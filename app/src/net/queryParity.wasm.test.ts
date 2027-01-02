@@ -8,10 +8,13 @@ import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import type { RequiredParityQuery } from '../client';
-import { tileIndex } from '../hex';
+import { fromOffset, tileIndex, within } from '../hex';
+import { aiDealTarget, aiDealTargetForTerms, buildResourceTradeRows, type ResourceQuote } from '../quickTrade';
 import { RemoteClient } from '../remote';
+import { coreFixture } from '../test/coreFixture';
+import { blankMap, connectForTrade, createState, idxOf, makeStandardSetup, meetAll, refreshVision } from '../test/fixtureEngine';
 import { FakeSocket } from '../test/fakeSocket';
-import type { PlayerView } from '../types';
+import type { DealSuggestion, PlayerView, ResourceTerm } from '../types';
 import { WasmClient } from '../wasmClient';
 
 const available = existsSync(fileURLToPath(new URL('../wasm-pkg/legatum.js', import.meta.url)));
@@ -250,6 +253,139 @@ describe.skipIf(!available)('solo vs online query parity (WASM)', () => {
     try {
       for (const name of Object.keys(PARITY_CASES) as RequiredParityQuery[]) {
         PARITY_CASES[name](env);
+      }
+    } finally {
+      remote.disconnect(false);
+      host.free();
+      solo.dispose();
+    }
+  });
+
+  it('matches solo and online QuickTrade quotes when a non-first AI teammate holds the traded resource (#5385)', async () => {
+    const mod = (await import('../wasm-pkg/legatum.js')) as unknown as {
+      BrowserHost: new (save?: string | null) => HostEngine;
+      Game: new (setup: string) => unknown & { free?(): void };
+    };
+
+    // 4-player save: two human seats on team 0 (0 = host, 1 = guest), two living AI teammates on
+    // team 1 (2 = first AI seat with 0 Iron, 3 = second AI seat holding 80 Iron).
+    const setup = makeStandardSetup('705385', 'India', 'Byzantium', 'Ada', 'Bo');
+    setup.deals = true;
+    setup.width = 24;
+    setup.height = 16;
+    setup.players = [
+      { ...setup.players[0]!, team: 0, is_human: true, name: 'Ada', faction: 'India' },
+      { ...setup.players[1]!, team: 0, is_human: true, name: 'Bo', faction: 'Byzantium' },
+      { ...setup.players[2]!, team: 1, is_human: false, name: 'Cy', faction: 'Athens' },
+      { ...setup.players[3]!, team: 1, is_human: false, name: 'Di', faction: 'Rome' },
+    ];
+    const s = createState(setup);
+    blankMap(s, 'Grassland');
+    s.owner.fill(-1);
+    s.tileCity.fill(-1);
+    s.ruin.fill(0);
+    s.wonder = undefined;
+    s.units = [];
+    s.nextUnitId = 0;
+    s.resource = Array(s.width * s.height).fill(null);
+    s.cities = [fromOffset(3, 6), fromOffset(8, 6), fromOffset(14, 4), fromOffset(14, 10)].map((pos, owner) => ({
+      id: owner, owner, founder: owner, name: ['Delhi', 'Constantinople', 'Athens', 'Rome'][owner]!, pos,
+      population: 5, food: 0, prod: 0, producing: null, bought: null, buildings: ['Market'], hp: 200,
+      grownTiles: [], tilesClaimed: 0, isCapital: true, foundedTurn: 1, resistance: 0,
+    }));
+    s.nextCityId = 4;
+    for (const c of s.cities) {
+      for (const h of within(c.pos, 1)) {
+        s.owner[idxOf(s, h)] = c.owner;
+        s.tileCity[idxOf(s, h)] = c.id;
+      }
+    }
+    for (const p of s.players) {
+      p.gold = 1000;
+      p.techs = p.id === 2 ? [] : ['IronWorking'];
+    }
+    s.players[1]!.stock = { Iron: 40 };
+    s.players[2]!.stock = {};
+    s.players[3]!.stock = { Iron: 80 };
+    connectForTrade(s);
+    refreshVision(s);
+    meetAll(s);
+    const saveJson = coreFixture(s);
+
+    const seat = 1; // Real non-local guest seat.
+    const aiFirst = 2;
+    const aiSecond = 3;
+
+    const solo = new WasmClient(mod.Game as never);
+    solo.load(saveJson);
+
+    const host = new mod.BrowserHost(saveJson);
+    host.open_guest_seats();
+    const conn = host.connect(false, 0);
+    const socket = new FakeSocket('ws://parity-5385/ws');
+    let sentCursor = 0;
+    const pump = () => {
+      while (sentCursor < socket.sent.length) {
+        const msg = socket.sent[sentCursor++]!;
+        host.receive(conn, JSON.stringify(msg), 0);
+        for (const frame of JSON.parse(host.drain(0)) as { conn: number; texts: string[] }[]) {
+          if (frame.conn !== conn) continue;
+          for (const text of frame.texts) socket.push(JSON.parse(text));
+        }
+      }
+    };
+
+    const remote = new RemoteClient(seat, 'Bo', socket.url, () => socket);
+    remote.connect();
+    socket.open();
+    pump();
+
+    try {
+      expect(remote.canQuoteDeals()).toBe(true);
+      expect(remote.canQuoteDealTrade()).toBe(true);
+      expect(remote.canQuoteDealTeammates()).toBe(true);
+
+      const view = remote.view();
+      expect(aiDealTarget(view, 1)?.id).toBe(aiFirst);
+      expect(aiDealTargetForTerms(view, 1, [{ resource: 'Iron', amount: -10 }])?.id).toBe(aiSecond);
+      expect(aiDealTargetForTerms(view, 1, [{ resource: 'Iron', amount: 10 }])?.id).toBe(aiSecond);
+
+      // Direct quote parity targeting the second AI teammate.
+      const buyTerms: ResourceTerm[] = [{ resource: 'Iron', amount: -10 }];
+      const expectedDirect = solo.suggestTradeGold(seat, aiSecond, 'Trade', 0, buyTerms);
+      expect(expectedDirect.acceptable).toBe(true);
+      const pendingDirect = remote.requestDealGold(seat, aiSecond, 'Trade', 0, buyTerms);
+      pump();
+      expect(await pendingDirect).toEqual(expectedDirect);
+
+      // QuickTrade row parity across buy/sell and lump/gpt using a host quote cache backed by RemoteClient + BrowserHost.
+      const resolveOnlineRows = async (side: 'buy' | 'sell', mode: 'lump' | 'gpt') => {
+        const cache = new Map<string, DealSuggestion>();
+        const asked = new Map<string, Promise<void>>();
+        const hostQuote: ResourceQuote = (to, gpt, resources, food = 0) => {
+          const key = `${to}:${gpt}:${food}:${resources.map((r) => `${r.resource}:${r.amount}`).join(',')}`;
+          if (cache.has(key)) return cache.get(key);
+          if (!asked.has(key)) {
+            asked.set(key, remote.requestDealGold(seat, to, 'Trade', gpt, resources, food).then((q) => { cache.set(key, q); }));
+          }
+          return undefined;
+        };
+        for (let round = 0; round < 16; round++) {
+          const rows = buildResourceTradeRows(view, [], remote, side, 'Iron', mode, hostQuote);
+          if (asked.size === cache.size) return rows;
+          pump();
+          await Promise.all([...asked.values()]);
+        }
+        return buildResourceTradeRows(view, [], remote, side, 'Iron', mode, hostQuote);
+      };
+
+      for (const side of ['buy', 'sell'] as const) {
+        for (const mode of ['lump', 'gpt'] as const) {
+          const soloRows = buildResourceTradeRows(solo.view(seat), [], solo, side, 'Iron', mode);
+          const onlineRows = await resolveOnlineRows(side, mode);
+          expect(onlineRows, `${side}/${mode}`).toEqual(soloRows);
+          expect(onlineRows.find((r) => r.team === 1)?.status, `${side}/${mode}`).not.toBe('no_quotes');
+        }
       }
     } finally {
       remote.disconnect(false);

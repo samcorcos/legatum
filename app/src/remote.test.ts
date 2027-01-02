@@ -48,8 +48,10 @@ describe('RemoteClient', () => {
       await expect(quote).resolves.toEqual({ acceptable: true, gold: 80, affordable: true });
 
       await expect(client.requestDealGold(1, 4, 'Trade', 0, [], -3)).rejects.toThrow('cannot price');
-      sockets[0].push({ type: 'welcome', seat: 1, game_id: 'g1', orders: [], deal_quotes: true, deal_quote_trade: true });
+      expect(client.canQuoteDealTeammates()).toBe(false);
+      sockets[0].push({ type: 'welcome', seat: 1, game_id: 'g1', orders: [], deal_quotes: true, deal_quote_trade: true, deal_quote_teammates: true });
       sockets[0].push({ type: 'view', view: view(4) });
+      expect(client.canQuoteDealTeammates()).toBe(true);
       const food = client.requestDealGold(1, 4, 'Trade', 0, [{ resource: 'Iron', amount: 1 }], -3);
       const request = sockets[0].sent.at(-1)!;
       expect(request).toMatchObject({
@@ -66,6 +68,7 @@ describe('RemoteClient', () => {
       sockets[0].close();
       await expect(dropped).rejects.toThrow('Not connected');
       expect(client.canQuoteDeals()).toBe(false);
+      expect(client.canQuoteDealTeammates()).toBe(false);
     } finally {
       vi.useRealTimers();
     }
