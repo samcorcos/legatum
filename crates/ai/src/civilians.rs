@@ -1350,11 +1350,17 @@ impl Planner<'_> {
 
     /// Keep land-only route searches optimistic under fog, including Swiss passes.
     fn settler_land_cost(&self, s: &UnitView, h: Hex) -> Option<i32> {
+        let view = self.view();
+        if let Some(tile) = view.tile(h)
+            && !view.passage_allowed(s.owner, s.kind, tile.owner)
+        {
+            return None;
+        }
         let map = self.movement_map();
         if map.get(h)?.terrain == legatum_core::Terrain::Mountains
-            || (self.view().can_cross_ocean(s.owner) && !map.get(h)?.terrain.is_land())
+            || (view.can_cross_ocean(s.owner) && !map.get(h)?.terrain.is_land())
         {
-            self.view().tile_move_cost_for(s.owner, h)
+            view.tile_move_cost_for(s.owner, h)
         } else {
             map.move_cost(h)
         }

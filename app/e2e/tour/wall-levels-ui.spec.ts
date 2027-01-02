@@ -143,12 +143,12 @@ for (const size of SIZES) test.describe(`wall levels UI ${size.name}`, () => {
     await page.getByRole('button', { name: /^How to Play/ }).click();
     const guide = page.getByRole('dialog', { name: 'How to Play', exact: true });
     await guide.getByRole('button', { name: /Simultaneous combat/ }).click();
-    const p = guide.locator('.guide-page p', { hasText: 'Walls are a second bar in front of the city' });
+    const p = guide.locator('.guide-page p', { hasText: 'Walls are a grey health bar' });
     await p.scrollIntoViewIfNeeded();
     await p.evaluate((el) => el.scrollIntoView({ block: 'start' }));
     await page.mouse.move(5, size.height / 2);
     await shot(page, size, 'guide-walls-levels');
-    const s = guide.locator('.guide-page p', { hasText: 'The answer is Siege' });
+    const s = guide.locator('.guide-page p', { hasText: 'Equip Siege' });
     await s.evaluate((el) => el.scrollIntoView({ block: 'start' }));
     await shot(page, size, 'guide-siege-levels');
   });
