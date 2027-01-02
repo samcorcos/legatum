@@ -13,13 +13,15 @@
 .ed button.link { min-height: 24px; white-space: nowrap; }
 .ed-gold { display: flex; align-items: baseline; justify-content: space-between; margin: 0 0 4px !important; }
 .ed-goods { width: 100%; border-collapse: collapse; font-variant-numeric: lining-nums tabular-nums; }
-.ed-goods :is(td, thead th) { padding: 0 0 0 8px; text-align: right; white-space: nowrap; }
+.ed-goods :is(td, thead th) { padding: 0 0 0 6px; text-align: right; white-space: nowrap; }
 .ed-goods thead th { padding-bottom: 2px; font: 500 11px var(--sans); color: var(--ink-2); vertical-align: bottom; }
 .ed-goods :is(thead th:first-child, tbody th) { padding-left: 0; text-align: left; color: var(--ink); font-weight: 500; }
+.ed-goods .ed-trend { text-align: center; }
+.ed-goods .ed-trend .market-spark { margin: 0 auto; }
 .ed-goods tbody { border-top: 1px solid var(--rule); }
 .ed-goods tbody[data-good]:not(.plain) { cursor: pointer; }
 .ed-goods tbody[data-good]:not(.plain):hover { background: var(--panel-2); }
-.ed-goods tbody tr:not(.ed-notes) > * { height: 24px; }
+.ed-goods tbody tr:not(.ed-notes) > * { height: 28px; vertical-align: middle; }
 .ed-goods tbody th > * { display: flex; align-items: center; gap: 6px; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: inherit; }
 .ed-goods tbody th > button:focus-visible, .ed-row:focus-visible, .ed-pay button:focus-visible { outline: 2px solid var(--focus-ring, var(--ink)); outline-offset: 1px; }
 .ed-closed ul { margin: 2px 0 0; padding: 0; list-style: none; font-size: 12px; color: var(--ink-2); }
@@ -74,9 +76,12 @@
 .ed-pay { display: flex; gap: 14px; }
 .ed-pay button { padding: 2px 0; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--ink-2); font: 500 12px var(--sans); cursor: pointer; }
 .ed-pay button[aria-pressed='true'] { border-bottom-color: var(--ink); color: var(--ink); font-weight: 600; }
-.ed-title { display: flex; align-items: center; gap: 10px; margin: 2px 0 6px; }
+.ed-title { display: flex; align-items: center; gap: 8px; margin: 2px 0 6px; }
 .ed-title h3 { font-size: 20px; }
 .ed-title > :last-child:not(div, h3) { margin-left: auto; }
+.ed-title-meta { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; line-height: 1.2; font-size: 11.5px; color: var(--ink-2); white-space: nowrap; font-variant-numeric: lining-nums tabular-nums; }
+.ed-title-meta b { color: var(--ink); font-weight: 600; }
+.ed-title-price { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; }
 .ed-title small { color: var(--ink-2); font-size: 12px; }
 .ed-lack { margin: 0 0 4px !important; font-weight: 600; }
 .ed-standing { display: flex; align-items: center; gap: 8px; margin: 0 0 6px !important; }

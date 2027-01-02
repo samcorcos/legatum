@@ -158,7 +158,7 @@
     },
     {
      "k": "p",
-     "t": "Click Cities (C) in the top bar for Cities, a rival in the leader ribbon for Diplomacy and Trade, or a material in the top bar to Buy or Sell. Section counts show what needs you. Press Esc or click × to close a side panel."
+     "t": "Click Cities (C) in the top bar for Cities, or a rival in the leader ribbon for Diplomacy and Trade. For one material, click it in the top bar, then Buy or Sell: Trade opens beside the map without zooming out. Section counts show what needs you. Press Esc or click × to close a side panel."
     },
     {
      "k": "h",
@@ -692,11 +692,11 @@
     },
     {
      "k": "p",
-     "t": "Bare worked tiles can also be improved. Irrigation unlocks Grassland/Plains Farms (+1 Food), Bronze Working bare-Hill Mines (+1 Production), Machinery Forest Lumber Mills (+1 Production), and Green Revolution Coast Aquaculture (+1 Food). Bare improvements never upgrade. One click picks the nearest open tile (inner ring first, previewed on hover). Bare-Hill Mines convert automatically if Iron or Coal appears; other revealed resources keep old terrain yields until replaced."
+     "t": "Bare worked tiles can also be improved. Irrigation unlocks Farms on Grassland and Plains (+1 Food). Bronze Working unlocks Mines on bare Hills (+1 Production). Machinery unlocks Lumber Mills on Forest (+1 Production). Green Revolution unlocks Aquaculture on Coast (+1 Food). Bare improvements never upgrade. One click picks the nearest open tile (inner ring first, previewed on hover). Bare-Hill Mines convert automatically if Iron or Coal appears; other revealed resources keep old terrain yields until replaced."
     },
     {
      "k": "p",
-     "t": "Resource improvements upgrade automatically with research. Masonry gives Deep Quarry; Iron Working gives Deep Mine (+1 Gold on Copper, +1 Production on Iron and +1 Production on Coal). Crop Rotation gives Irrigated Farm and Ranch; Horsemanship adds +1 Production to Pastures and Ranches. Green Revolution gives Aquaculture (+1 Food), Steam Power +1 Production on resource Mines, and Combustion +Gold on Oil Wells. Captured cities and released tiles keep improvements; razing destroys them."
+     "t": "Resource improvements upgrade automatically with research. Masonry gives Deep Quarry; Iron Working gives Deep Mine (+1 Gold on Copper, +1 Production on Iron and +1 Production on Coal). Crop Rotation gives Irrigated Farm and Ranch; Horsemanship adds +1 Production to Pastures and Ranches. Green Revolution upgrades Fishing Boats to Aquaculture (+1 Food). Steam Power adds 1 Production to resource Mines, and Combustion adds Gold to Oil Wells. Captured cities and released tiles keep improvements; razing destroys them."
     },
     {
      "k": "p",
@@ -1344,7 +1344,7 @@
     },
     {
      "k": "p",
-     "t": "Every able member declares War before movement when two or more members at War with or able to declare War on the leader together match its nearby army points. They also declare War if the leader starts holding its target or declares War on a member. If you join after the coalition has gone to War, you declare War when your next turn ends, if you can. If you’re still at Peace at the end of that turn, you leave the coalition. Members may make Peace and leave; coalitions dissolve when the target changes or empties."
+     "t": "Every able member declares War before movement when one of three things happens. Two or more members at War with or able to declare War on the leader together have as many army points near it as the leader has in all. The leader starts holding its victory target. Or the leader declares War on a member. If you join after the coalition has gone to War, you declare War when your next turn ends, if you can. If you’re still at Peace at the end of that turn, you leave the coalition. Members may make Peace and leave; coalitions dissolve when the target changes or empties."
     },
     {
      "k": "p",

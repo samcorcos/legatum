@@ -129,7 +129,7 @@ export function VpTrack({ showGoal = false, inPanel = false }: { showGoal?: bool
     }
     if (readOnly) return;
     setRivalsOpen(false);
-    showEmpire(team);
+    showEmpire(team, inPanel);
   };
   // The coalition pact against your own team (rules 97): the leader sees who has joined and how close it is to War.
   const againstYou = !readOnly && view.diplomacy?.pact ? pactAgainstYouLine(view, view.diplomacy.pact) : null;

@@ -54,29 +54,39 @@ for (const size of SIZES) test.describe(`the sections on the 3D map ${size.name}
     await shot(page, size, 'beside-material-3d');
     await page.getByRole('button', { name: 'Close', exact: true }).click();
 
-    // From the Industrial Age the same button goes to the Empire view, and Tactical back to where the player was.
+    // From the Industrial Age, Trade stays beside the close map without zooming out, while C goes to the Empire view.
     await beginIndustrialAge(page);
     await steel(page);
-    await expect.poll(() => share(page), { timeout: 20_000 }).toBe(1);
+    expect(await share(page)).toBe(0);
     await expect(tabs(page)).toHaveCount(5);
     await expect(open(page)).toHaveText('Trade');
-    await expect(page.locator('.ep-close')).toHaveCount(0);
+    await expect(panel(page)).toHaveAttribute('data-beside', 'true');
+    await expect(page.locator('.ep-close')).toHaveCount(1);
     await parkMouse(page);
-    await shot(page, size, 'empire-from-a-material');
+    await shot(page, size, 'beside-material-after-unlock-3d');
+    await page.getByRole('button', { name: 'Close', exact: true }).click();
+    await expect(panel(page)).toBeHidden();
 
-    // A second C goes back to the close map, and from elsewhere in the view it stays there.
-    await page.getByRole('button', { name: 'Tactical', exact: true }).click();
-    await expect.poll(() => share(page), { timeout: 20_000 }).toBe(0);
+    // Pressing C while Trade is open beside the close map still zooms out to the Empire view, and a second C goes back.
+    await steel(page);
+    expect(await share(page)).toBe(0);
     await page.keyboard.press('c');
     await expect.poll(() => share(page), { timeout: 20_000 }).toBe(1);
     await expect(open(page)).toHaveText(/^Cities/);
+    await expect(panel(page)).not.toHaveAttribute('data-beside');
     await page.keyboard.press('c');
     await expect.poll(() => share(page), { timeout: 20_000 }).toBe(0);
     await expect(panel(page)).toBeHidden();
     await parkMouse(page);
     await shot(page, size, 'close-map-after-a-second-c');
-    await steel(page);
+    await page.getByRole('button', { name: 'Empire', exact: true }).click();
     await expect.poll(() => share(page), { timeout: 20_000 }).toBe(1);
+    await steel(page);
+    expect(await share(page)).toBe(1);
+    await expect(open(page)).toHaveText('Trade');
+    await expect(page.locator('.ep-close')).toHaveCount(0);
+    await parkMouse(page);
+    await shot(page, size, 'empire-from-a-material');
 
     // The 2D map keeps what is open, beside it. Back on the 3D map it stays there.
     await mapView(page, '2D');

@@ -428,13 +428,15 @@ it('keeps the first place for the best offer that can still be made', () => {
   click(button(/^Offer Sparta/));
   expect((at('best-offer') as HTMLElement).dataset.team).toBe('1');
   expect(prices()).toEqual([[2, 'queued']]);
-  // An offer worse than the market never stands above it, sent or not.
+  // An offer worse than the market never stands above it and folds into its own disclosure until sent.
   act(() => useGame.setState({ orders: [[]] }));
   priced({ 1: market + 10, 2: market + 20 });
   expect(at('best-offer')).toBeNull();
+  expect(at('worse-than-market')!.querySelector('summary')!.textContent).toBe('2 empires ask more than the market');
   click(button(/^Offer Rome/));
   expect(at('best-offer')).toBeNull();
   expect(at('market-order')!.className).toContain('primary');
+  expect(at('worse-than-market')!.querySelector('summary')!.textContent).toBe('1 empire asks more than the market');
 });
 
 it('says War, Peace or Alliance beside each empire, and what Gold a turn comes to in all', () => {
@@ -727,8 +729,8 @@ it('has in God view what is true of every empire, and counts nothing for who onl
   expect(tabs()).toEqual(['Overview', 'Trade', 'Diplomacy']);
   await act(async () => { await import('./EmpireSections'); });
   await vi.waitFor(() => expect(at('empire-trade')).not.toBeNull());
-  // Every material with its price, whatever one empire knows, and nothing of one empire's stock or orders.
-  expect([...at('empire-trade')!.querySelectorAll('thead th')].map((t) => t.textContent!.trim())).toEqual(['Materials', 'Price']);
+  // Every material with its trend and price, whatever one empire knows, and nothing of one empire's stock or orders.
+  expect([...at('empire-trade')!.querySelectorAll('thead th')].map((t) => t.textContent!.trim())).toEqual(['Materials', 'Trend', 'Price']);
   expect(at('empire-trade')!.querySelectorAll('tbody')).toHaveLength(view().market!.length);
   expect([...at('empire-trade')!.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['News']);
   act(() => { showGood('Iron', 'buy'); });
