@@ -1518,7 +1518,7 @@ impl Planner<'_> {
         let spare_oil = self.stock_left().uses(SupplyKind::Oil);
         let can_assign = |c: &CityView| {
             c.detail.as_ref().is_some_and(|d| {
-                crate::provinces::open_to_orders(d)
+                crate::provinces::open_to_orders(c)
                     && d.resistance <= 0
                     && !self
                         .orders
@@ -1583,7 +1583,7 @@ impl Planner<'_> {
                 && matches!(d.producing, Some(ProductionItem::Building { .. }))
                 && d.yields.total.food <= 2 * c.population;
             if (reconsider || abandon_wonder || egypt_stalled
-                || crate::provinces::open_to_orders(d))
+                || crate::provinces::open_to_orders(c))
                 && d.resistance <= 0
                 && !self
                     .orders
@@ -4346,7 +4346,7 @@ impl Planner<'_> {
                 return false;
             };
             if d.resistance > 0
-                || !(crate::provinces::open_to_orders(d)
+                || !(crate::provinces::open_to_orders(other)
                     || d.producing == Some(opt.item)
                     || self.orders.iter().any(|order| {
                         matches!(order, Order::SetProduction { city, item }

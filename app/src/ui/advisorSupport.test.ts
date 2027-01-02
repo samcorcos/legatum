@@ -211,6 +211,44 @@ describe('advisor: supporting a city', () => {
     expect(strategyTip(v, {}, false, null, [], null, {}, [], build, undefined, build)?.id).not.toBe(`tip:defender:${city.id}`);
   });
 
+  it('leaves Scouts out of defender threats, second defenders, and Scout builds/buys, while keeping a Scout garrison', async () => {
+    const { v, city, garrison, supporter, enemies, plan: supportPlan } = await siege();
+    const ring2 = v.tiles.map((_, i) => hexAt(i, v.width)).filter((p) => distance(p, city.pos) === 2);
+    const spearmanOpt = city.detail!.options.find((o) => o.item.kind === 'Unit' && o.item.unit === 'Spearman')!;
+    const scoutOpt = city.detail!.options.find((o) => o.item.kind === 'Unit' && o.item.unit === 'Scout')!;
+    expect(scoutOpt).toBeDefined();
+    spearmanOpt.resource_blocker = null;
+    scoutOpt.resource_blocker = null;
+    const spearmanBuild: Order[] = [{ type: 'SetProduction', city: city.id, item: spearmanOpt.item }];
+
+    // Regression guard: with a friendly Scout as the garrison, tip:support still shows when the plan moves a Spearman in.
+    garrison.kind = 'Scout';
+    expect(strategyTip(v, {}, false, null, [], null, {}, [], supportPlan)?.id).toBe(`tip:support:${city.id}`);
+
+    // Regression guard: with a friendly Scout as the garrison, tip:defender still shows against two enemy Spearmen.
+    v.units = v.units.filter((u) => u.id !== supporter.id && u.id !== enemies[2].id);
+    enemies.slice(0, 2).forEach((e, i) => { e.pos = ring2[i]!; });
+    expect(strategyTip(v, {}, false, null, [], null, {}, [], spearmanBuild)?.id).toBe(`tip:defender:${city.id}`);
+
+    // A friendly Scout beside the city does not count as the second defender and does not hide tip:defender.
+    const scoutBeside: UnitView = { ...supporter, id: 930, kind: 'Scout', pos: neighbors(city.pos)[0]! };
+    v.units.push(scoutBeside);
+    expect(strategyTip(v, {}, false, null, [], null, {}, [], spearmanBuild)?.id).toBe(`tip:defender:${city.id}`);
+
+    // A planned or bought Scout never appears in tip:defender.
+    const scoutBuild: Order[] = [{ type: 'SetProduction', city: city.id, item: scoutOpt.item }];
+    expect(strategyTip(v, {}, false, null, [], null, {}, [], scoutBuild)?.id).not.toBe(`tip:defender:${city.id}`);
+    v.economy.gold = 500;
+    Object.assign(scoutOpt, { buy_blocker: null, buy_block: null });
+    const scoutBuy: Order[] = [{ type: 'BuyItem', city: city.id, item: scoutOpt.item }];
+    expect(strategyTip(v, {}, false, null, [], null, {}, [], scoutBuy)?.id).not.toBe(`tip:defender:${city.id}`);
+
+    // One enemy Scout plus one enemy Spearman within 3 tiles gives no tip:defender.
+    garrison.kind = 'Spearman'; // a Scout garrison would show tip:war first and hide this check
+    enemies[1].kind = 'Scout';
+    expect(strategyTip(v, {}, false, null, [], null, {}, [], spearmanBuild)?.id).not.toBe(`tip:defender:${city.id}`);
+  });
+
   it('names a support move as advice in the unit suggestion and the map note', async () => {
     const { v, city, supporter, spearman } = await siege();
     const order: Order = { type: 'MoveUnit', unit: supporter.id, to: city.pos };

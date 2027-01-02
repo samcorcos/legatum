@@ -965,6 +965,9 @@ fn only_an_enemy_you_fought_counts_as_destroyed() {
         air_strike: false,
         meeting: false,
         defender_leaving: false,
+        support_shared: 0,
+        support_reply: 0,
+        garrison_loss: 0,
     };
     count(&s, P0, &mut r, &m, std::slice::from_ref(&fallen));
     assert_eq!(r.counts, [0], "somebody else's kill");
@@ -1860,4 +1863,94 @@ fn a_subsidy_deed_says_an_empire_at_war_with_another_empire() {
         text::deed(text::Whose::Theirs, Faction::Byzantium, Deed::Subsidy(100)),
         "Give 100 Gold to an empire at War with another empire, while they are at Peace with both sides"
     );
+}
+
+#[test]
+fn constantinople_walls_satisfy_fortify_deeds_while_standing() {
+    let mut s = test_game(&[(Faction::Byzantium, 0), (Faction::Russia, 1)]);
+    let cap = found(&mut s, P0, at(4, 4));
+    let _rival = found(&mut s, P1, at(8, 4));
+    // Place Constantinople on a river within 6 tiles of rival land so Hold the Danube fort fits.
+    let cap_idx = s.map.index(at(4, 4)).unwrap();
+    s.map.tiles[cap_idx].river = 1;
+    let rival_idx = s.map.index(at(8, 4)).unwrap();
+    s.player_mut(P0).explored.set(rival_idx);
+    s.player_mut(P0).techs.insert(TechId::Masonry);
+    s.player_mut(P0).techs.insert(TechId::Engineering);
+    s.player_mut(P0).is_human = true;
+    open_age(&mut s, 6);
+
+    let danube = slot(4, 1);
+    let mission = danube.mission(Faction::Byzantium);
+    assert_eq!(mission.name, "Hold the Danube fort");
+    assert_eq!(mission.deeds[0], Deed::Fortify(2));
+
+    // With standing Walls of Constantinople (and 0 ordinary upgrades), Fortify(2) is already done.
+    {
+        let c = s.cities.get_mut(&cap).unwrap();
+        c.buildings.insert(BuildingKind::WallsOfConstantinople);
+        c.buildings.insert(BuildingKind::Walls);
+        c.walls_level = 4;
+        c.walls_upgrades = 0;
+    }
+
+    // Preview before beginning shows Fortify(2) done and auto-production skips UpgradeWalls.
+    let view = crate::view::player_view(&s, P0);
+    let mv = view
+        .missions
+        .iter()
+        .find(|m| m.player == P0 && (m.chapter, m.route) == (danube.chapter, danube.route))
+        .unwrap();
+    let cap_choice = mv.cities.iter().find(|c| c.city == cap).unwrap();
+    assert_eq!(cap_choice.blocker, None);
+    assert_eq!(
+        (
+            cap_choice.deeds[0].have,
+            cap_choice.deeds[0].need,
+            cap_choice.deeds[0].done
+        ),
+        (3, 3, true)
+    );
+    assert_eq!(cap_choice.next, None);
+
+    // Begin Hold the Danube fort in Constantinople and verify progress & completion.
+    begin(&mut s, danube, cap);
+    let r = record(&s, P0, danube).unwrap();
+    let d = progress(&s, P0, r, 0, Deed::Fortify(2), None);
+    assert_eq!((d.have, d.need, d.done), (3, 3, true));
+    assert_eq!(auto::next_item(&s, P0, r, mission, None, &[]), None);
+
+    // If the Walls of Constantinople are breached, Fortify(2) is not done until they rise again.
+    crate::rules::battle::destroy_walls(s.cities.get_mut(&cap).unwrap());
+    assert!(s.cities[&cap].has_constantinople_walls());
+    assert!(!s.cities[&cap].walls_complete());
+    let r = record(&s, P0, danube).unwrap();
+    let d = progress(&s, P0, r, 0, Deed::Fortify(2), None);
+    assert_eq!((d.have, d.need, d.done), (0, 3, false));
+    assert_eq!(auto::next_item(&s, P0, r, mission, None, &[]), None);
+
+    // Once the Walls of Constantinople rise again, Fortify(2) is satisfied and the mission completes
+    // when the remaining deeds are met.
+    {
+        let c = s.cities.get_mut(&cap).unwrap();
+        c.buildings.insert(BuildingKind::Walls);
+        c.walls_level = 4;
+    }
+    let prev_turn = s.turn.saturating_sub(1);
+    let r = s.player_mut(P0).missions.get_mut(&danube.key()).unwrap();
+    r.started = prev_turn;
+    r.counts[1] = 2; // Rout 2 rival military units with ranged units
+    r.counts[2] = 4; // Garrison 3 units for 4 turns
+    let mut ev = Vec::new();
+    update(&mut s, &mut ev);
+    assert_eq!(status(&s, P0, danube), Status::Scored);
+    assert!(ev.iter().any(|e| matches!(
+        e,
+        Event::MissionCompleted {
+            player: P0,
+            chapter: 4,
+            route: 1,
+            ..
+        }
+    )));
 }

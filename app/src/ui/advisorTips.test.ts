@@ -58,7 +58,7 @@ describe('situational tips', () => {
     const relation = { ...v.diplomacy.relations[0], a: v.team, b: r.team, state: 'War' as const, declarers: [r.team] };
     v.diplomacy.relations = [relation];
     const events: Event[] = [{ type: 'WarDeclared', relation }];
-    const unit = v.units.find((u) => u.owner === v.me && u.military)!;
+    const unit = v.units.find((u) => u.owner === v.me && u.military && u.kind !== 'Scout')!;
     v.units.filter((u) => u.owner === v.me && u.military).forEach((u) => { u.pos = neighbors(city.pos)[0]; });
     const build = city.detail!.options.find((o) => o.item.kind === 'Unit' && o.item.unit !== 'Scout')!.item;
     const plan: Order[] = [{ type: 'SetProduction', city: city.id, item: build }];
@@ -112,6 +112,70 @@ describe('situational tips', () => {
     expect(strategyTip(v, {}, false, null, [], null, {}, [], plan)?.id).not.toBe(`tip:war:${city.id}`);
     v.diplomacy.relations[0].state = 'Peace';
     expect(strategyTip(v, {}, false, null, [], null, {}, [], plan)?.id).not.toBe(`tip:war:${city.id}`);
+  });
+
+  it('ignores Scouts as war threats, city defenders, or war-tip builds, while keeping WarDeclared', async () => {
+    // A Scout alone can't take a healthy city, so warTip leaves Scouts out of threats, city defenders, and builds.
+    const v = await game(EARLY_WAR_TURNS + 10);
+    const city = mine(v), r = rival(v);
+    const relation = { ...v.diplomacy.relations[0], a: v.team, b: r.team, state: 'War' as const, declarers: [r.team] };
+    v.diplomacy.relations = [relation];
+    const events: Event[] = [{ type: 'WarDeclared', relation }];
+    const ownUnit = v.units.find((u) => u.owner === v.me && u.military)!;
+    v.units.filter((u) => u.owner === v.me && u.military).forEach((u) => { u.pos = neighbors(city.pos)[0]; });
+    const scoutOpt = city.detail!.options.find((o) => o.item.kind === 'Unit' && o.item.unit === 'Scout');
+    const combatOpt = city.detail!.options.find((o) => o.item.kind === 'Unit' && o.item.unit !== 'Scout');
+    expect(scoutOpt).toBeDefined();
+    expect(combatOpt).toBeDefined();
+    scoutOpt!.resource_blocker = null;
+    scoutOpt!.no_room = false;
+    combatOpt!.resource_blocker = null;
+    combatOpt!.no_room = false;
+    const people = upperFirst(withThe(ownerName(v, r.id)));
+    const tile4 = v.tiles.map((_, i) => hexAt(i, v.width)).filter((pos) => distance(pos, city.pos) === 4);
+
+    // Lone enemy Scout within 6 tiles gives no tip:war.
+    const enemyScout = { ...ownUnit, id: ownUnit.id + 9100, owner: r.id, kind: 'Scout' as const, hp: 100, pos: tile4[0]! };
+    v.units.push(enemyScout);
+    expect(strategyTip(v, {}, false, null, [], null, {}, [], [])?.id).not.toBe(`tip:war:${city.id}`);
+
+    // A WarDeclared event after turn 50 with only an enemy Scout near still shows the declaration card.
+    const declared = strategyTip(v, {}, false, null, [], null, {}, events, [])!;
+    expect(declared).toMatchObject({
+      id: `tip:war:${city.id}`,
+      title: `${people} declared war`,
+      why: `${people} declared war on your team. Defend ${city.name}.`,
+    });
+    expect(declared.steps[1].instruction).toBe('Build a military unit.');
+    expect(declared.steps[1].target).toEqual({ kind: 'control', name: 'build', value: itemKey(combatOpt!.item) });
+    expect(declared.steps[1].target).not.toEqual({ kind: 'control', name: 'build', value: 'u:Scout' });
+
+    // Adding an enemy Spearman brings tip:war back with a count of 1 (not 2).
+    const enemySpearman = { ...ownUnit, id: ownUnit.id + 9101, owner: r.id, kind: 'Spearman' as const, hp: 100, pos: tile4[1]! };
+    v.units.push(enemySpearman);
+    const noPlan = strategyTip(v, {}, false, null, [], null, {}, [], [])!;
+    expect(noPlan).toMatchObject({
+      id: `tip:war:${city.id}`,
+      title: `Defend ${city.name}`,
+      why: `${people} has 1 military unit near ${city.name}.`,
+    });
+    // With no plan, the last step never names or rings u:Scout.
+    expect(noPlan.steps[1].instruction).toBe('Build a military unit.');
+    expect(noPlan.steps[1].target).toEqual({ kind: 'control', name: 'build', value: itemKey(combatOpt!.item) });
+    expect(noPlan.steps[1].target).not.toEqual({ kind: 'control', name: 'build', value: 'u:Scout' });
+
+    // With a plan to build a Scout, the last step never names or rings u:Scout either.
+    const scoutPlan: Order[] = [{ type: 'SetProduction', city: city.id, item: scoutOpt!.item }];
+    const withScoutPlan = strategyTip(v, {}, false, null, [], null, {}, [], scoutPlan)!;
+    expect(withScoutPlan.id).toBe(`tip:war:${city.id}`);
+    expect(withScoutPlan.steps[1].instruction).toBe('Build a military unit.');
+    expect(withScoutPlan.steps[1].target).toEqual({ kind: 'control', name: 'build', value: itemKey(combatOpt!.item) });
+    expect(withScoutPlan.steps[1].target).not.toEqual({ kind: 'control', name: 'build', value: 'u:Scout' });
+
+    // A friendly Scout sitting in the city does not count as its defender against an approaching Spearman.
+    const ownScout = { ...ownUnit, id: ownUnit.id + 9102, owner: v.me, kind: 'Scout' as const, hp: 100, pos: city.pos };
+    v.units.push(ownScout);
+    expect(strategyTip(v, {}, false, null, [], null, {}, [], [])?.id).toBe(`tip:war:${city.id}`);
   });
 
   it('forecasts an early war declared on the team once, past the rationing, and points at a defence', async () => {

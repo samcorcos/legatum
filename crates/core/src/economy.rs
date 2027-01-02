@@ -373,6 +373,28 @@ pub fn city_yield_totals(
     city_totals_squatted(state, city, item, research, &denied_near(state, city))
 }
 
+/// `city_yield_totals` with `denied_near(state, city)` already computed and optional tile
+/// overrides (e.g. previewing an improvement without cloning `GameState`).
+pub(crate) fn city_totals_squatted_with_tiles(
+    state: &GameState,
+    city: &City,
+    item: Option<ProductionItem>,
+    research: Option<TechId>,
+    squatted: &[Hex],
+    tile_overrides: &[(Hex, crate::state::Tile)],
+) -> Yields {
+    let base = yields_base_with_tiles::<false, false>(
+        state,
+        city,
+        research,
+        squatted,
+        None,
+        true,
+        tile_overrides,
+    );
+    yields_for_item::<false>(state, city, item, base, 0, research).total
+}
+
 /// `city_yield_totals` with `denied_near(state, city)` already computed.
 pub(crate) fn city_totals_squatted(
     state: &GameState,
@@ -1231,6 +1253,34 @@ fn yields_base<const FULL: bool, const NEED_WORKED: bool>(
     wonders: Option<&[(usize, crate::wonders::Wonder)]>,
     corrupt: bool,
 ) -> CityYields {
+    yields_base_with_tiles::<FULL, NEED_WORKED>(
+        state,
+        city,
+        research,
+        squatted,
+        wonders,
+        corrupt,
+        &[],
+    )
+}
+
+fn yields_base_with_tiles<const FULL: bool, const NEED_WORKED: bool>(
+    state: &GameState,
+    city: &City,
+    research: Option<TechId>,
+    squatted: &[Hex],
+    wonders: Option<&[(usize, crate::wonders::Wonder)]>,
+    corrupt: bool,
+    tile_overrides: &[(Hex, crate::state::Tile)],
+) -> CityYields {
+    let tile_at = |h: Hex| -> Option<&crate::state::Tile> {
+        tile_overrides
+            .iter()
+            .rev()
+            .find(|(pos, _)| *pos == h)
+            .map(|(_, t)| t)
+            .or_else(|| state.map.get(h))
+    };
     let owner = state.player(city.owner);
     let knows = |tech| owner.techs.contains(&tech) || research == Some(tech);
     let mut y = YieldsBuilder::<FULL> {
@@ -1280,7 +1330,7 @@ fn yields_base<const FULL: bool, const NEED_WORKED: bool>(
         }
     }
 
-    let center_tile = state.map.get(city.pos);
+    let center_tile = tile_at(city.pos);
     let center_terrain = center_tile
         .map(|t| data::terrain_yields(owner.faction, t.terrain))
         .unwrap_or(Yields::ZERO);
@@ -1354,7 +1404,7 @@ fn yields_base<const FULL: bool, const NEED_WORKED: bool>(
     }
     if NEED_WORKED {
         for &h in &y.y.worked {
-            if let Some(tile) = state.map.get(h) {
+            if let Some(tile) = tile_at(h) {
                 add_tile_bonus(tile, false);
                 if tile.landmark.is_none() {
                     tiles += data::terrain_yields(owner.faction, tile.terrain);
@@ -1370,7 +1420,7 @@ fn yields_base<const FULL: bool, const NEED_WORKED: bool>(
             if h == city.pos {
                 continue;
             }
-            if let Some(tile) = state.map.get(h)
+            if let Some(tile) = tile_at(h)
                 && tile.city == Some(city.id)
                 && (squatted.is_empty() || !squatted.contains(&h))
             {

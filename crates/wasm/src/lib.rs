@@ -1232,7 +1232,7 @@ impl Game {
 
 /// Whether AI empire `to` would sign Peace with `from` on `cities` now.
 /// `None` for a human, or terms that can't be offered.
-fn settlement_answer(
+pub(crate) fn settlement_answer(
     session: &Session,
     from: PlayerId,
     to: PlayerId,
@@ -1249,21 +1249,21 @@ fn settlement_answer(
 }
 
 /// "What else can I get in payment?": the terms on the table, and what the player locked.
-#[derive(serde::Deserialize)]
-struct FillRequest {
-    cities: Vec<legatum_core::CityId>,
-    payer: PlayerId,
-    recipient: PlayerId,
+#[derive(Debug, serde::Deserialize)]
+pub(crate) struct FillRequest {
+    pub(crate) cities: Vec<legatum_core::CityId>,
+    pub(crate) payer: PlayerId,
+    pub(crate) recipient: PlayerId,
     /// Nobody has to agree: only the limits of an imposed Peace count.
     #[serde(default)]
-    impose: bool,
+    pub(crate) impose: bool,
     #[serde(default)]
-    locks: legatum_ai::payment::Locks,
+    pub(crate) locks: legatum_ai::payment::Locks,
 }
 
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
-enum Fill {
+pub(crate) enum Fill {
     /// The payment to put on the table; none is the best there is.
     Filled {
         concession: Option<Concession>,
@@ -1281,7 +1281,7 @@ enum Fill {
 /// sign, by the judgement that answers a real offer (`settlement_answer`). It moves no city. `None`
 /// for a human who would have to sign, and for terms that can't be offered or imposed: a city `from`
 /// has never seen gets the same answer as one that does not exist.
-fn settlement_fill(session: &Session, from: PlayerId, r: &FillRequest) -> Option<Fill> {
+pub(crate) fn settlement_fill(session: &Session, from: PlayerId, r: &FillRequest) -> Option<Fill> {
     let state = &session.state;
     let enemy = state.team_of(r.payer);
     if state.team_of(r.recipient) != state.team_of(from) {

@@ -13,7 +13,6 @@ a little darker than the fog, or remembered land starts to look like thin fog. O
 plain paper turned the woods into grey stones. It takes only half of what was tried first, because a wood is the plainest sign of where
 sight ends, and with more green that edge was hard to find.
 
-**What stays.** Remembered land must be plain to tell from land in sight at a glance, near and far. It keeps the hatching, and nothing
-on it moves. The 2D map does not change.
+**What stays.** Remembered land must be plain to tell from land in sight at a glance, near and far, and nothing on it moves. The 2D map does not change. *(Hatching on remembered 3D land was later replaced by rolling valley fog; see [02-3d-rolling-valley-fog.md](../2027-01/02-3d-rolling-valley-fog.md).)*
 
 Refs #2826.

@@ -182,6 +182,17 @@ function decides what an attack on a hostile city's tile damages:
   stepping out of the city that round is not reached. The garrison's defence takes the same
   terrain, fortification, promotion, wound, and phalanx modifiers as direct
   combat (`combat::Fighter`); a Pikeman on Plains with no modifiers defends at 32.
+  **Reporting garrison overflow (#5155).** `Event::Battle::garrison_loss` (omitted when 0 or when
+  the garrison is the direct target) records the health each hit on a city took from the garrison
+  behind it in `carried_damage`, counting only health the garrison still had in hit order (never
+  including supporter damage or separate direct hits such as a city's own shot). In
+  `event_visibility::visible_events`, `garrison_loss` is stripped unless the viewer's team owns
+  the city or saw its tile, and no garrison id or type is sent. The turn report (`app/src/format.ts`)
+  uses one shared city-hit wording across single attacks, combined assaults, capture details and
+  ranged volleys ("Your Eagle Warrior dealt 30 to city health and 11 to its garrison, and took 8."),
+  replacing "(N carried past 0 health)" when present; when starting city health is unknown or stale
+  (`past === 0`), it keeps the plain total and adds "The garrison lost N health." instead. Events
+  without the field keep their prior text.
 - **The forecast shows the whole fight** (user, 2026-10-19, T187 Lugano; `forecast/assault.rs::forecast_city_assault_with_movement`, `CityAssaultForecast`, surfaced through `GameClient.assault` and the wasm/online `assault` call, never TS rules): one card with the city's HP before and after (once, in the city's own column; health that does not change is one figure, such as "Health 200" when the Walls take the whole hit, on the card and the touch summary; Why? shows your unit's the same way and leaves out the city's row when the Walls take the whole hit (#2696); when Air Defence stops this strike and your other attacks land, the column shows what they leave of the city, its Walls and its garrison, and the headline says “Air Defence stops this strike” and what your other attacks take, #5029; at a city already on 0 HP that column is its garrison, with every pooled attack in its figure and no row in the block, #2682), the garrison's HP after the overflow, in its own bar under the city's, "no damage" when nothing reaches it (`forecastModel.ts::garrisonHealth`, #5029; `AssaultGarrison::carried` is the expected HP lost to the carried part of the hit that empties the city; the garrison is "Spearman garrison" in the headline, the row and the capture line alike, #2180), the chance the city is captured this turn, and your unit's HP, **pooling your attacks that reach the same city this turn, including saved routes** (`AlongsideAttack`). It runs the stages as resolution does (ranged stage, then melee rounds with hits one by one on the city HP, the hit that empties it carrying its unused share to the garrison (`CarriedShare`), a fallen city's garrison taking hits directly), with every attack at its exact damage (rules 103; earlier the primary attacker's and defender's rolls varied over 80-120%). A melee attacker the city's own shot would destroy is left out of that roll. A shot alone never captures (`can_capture` false). Bombardment stops at 1 population (`bombard::population_lost`, #4380), so ranged hits never remove a city from the forecast. Each `AssaultShare.population` counts only the population killed by that hit, even when the city survives. Intercepted strikes get none, and neither do hits that find only the last population. Ground shots held at an already empty 0 HP city count only if melee does not take it first. The forecast uses visible Air Defence and the visible garrison. Hidden Fighters and orders can change the outcome.
 
   **Melee after a volley (#3889, #3905).** All shots use the same starting strengths. Before each melee round, the forecast recalculates strengths using the remaining city health, population, Walls, visible defenders and attackers wounded by city fire. Even a lone melee unit uses this round's reply when shots are pooled. Enemy XP is hidden. A garrison that gains a level from the volley can heal 20 health and fight more strongly than forecast.
@@ -285,6 +296,15 @@ function decides what an attack on a hostile city's tile damages:
     that turn, even if attacked directly or now the garrison. This includes bought supporters.
     A held shot or meeting alone spends no reply. Supporters fight no Battle of their own: their replies show in the attackers'
     `damage_to_attacker`.
+  - **Reporting supported defence (#5148).** `Event::Battle` carries two optional fields (omitted
+    when 0): `support_shared` (how many supporters took part of that hit in `carried_damage`) and
+    `support_reply` (how much of `damage_to_attacker` came from supporters in `split_counterattacks`,
+    split the same way across attackers so it never exceeds an attacker's loss). Neither sends a
+    supporter's id, type, tile, health or order; anyone who can see the battle receives both numbers.
+    In the expanded turn report (`app/src/format.ts`), single attacks, combined assaults, capture
+    details and supported ranged volleys add one detail line showing each non-zero part (e.g.
+    "1 supporting unit shared the damage. Support dealt 34 of the 69 damage taken."), keeping the
+    headline and the defender's "supported <city> from beside it" line unchanged.
   - **Capture.** The city is captured that round only when every supporter is dead, the garrison is
     dead or has left, and a melee attacker took part (the usual captor choice). A supporter killed this way
     counts as a kill for Flower Wars by everyone who hit its city's tile that round.
@@ -498,7 +518,9 @@ an invalid path through it (`crates/ai/src/scripted.rs::unit_order`,
 `crates/core/src/rules/units.rs::check_known_path`).
 
 **Capture**: a melee unit dropping an ungarrisoned city to 0 HP captures it, as does a melee unit
-that destroys the garrison of a city already at 0 HP (above); ranged alone cannot. Capture halves
+that destroys the garrison of a city already at 0 HP (above); ranged alone cannot. A Scout attacks
+in melee (`data::attacks_in_melee`) and can capture an empty city at 0 health, or one its attack
+brings to 0. Capture halves
 the city's population, rounded down (min 1; rules 31, designer 2026-11-13; a city coming home to its founder keeps it all; a melee attack's forecast on a city you founded says "If you take it, X keeps its full population (you founded it)." in gilt, or folds it into the capture line ("X is captured this turn, with its full population.") when the pooled assault takes it this turn; the report reads "You retook X from Y with its full population" and the moment card "Retaken from Y", `forecastWarnings.ts::homecomingLine`, `format.ts` `CityCaptured`, #2105), clears production, loses capital status, starts 6 turns of zero
 output (`battle.rs::capture_city` sets `resistance = CAPTURE_RESISTANCE_TURNS` on every capture, a city coming home to its founder included), and gives the captor the city's tiles and their improvements at once, so a retaken city's territory returns the same turn and its yields when resistance ends (the Guide and the city-lost card say so). Celts is the exception: capture sacks and burns the city (**unless it is an original capital — rules 160, #2044 — or the Celtic captor founded it: a city you founded comes home intact when you retake it, and any original capital is kept through the ordinary capture path with no sack Gold, no camp and no `CityRazed`; designer, 2026-11-14, Celts game turn 156: "if i take back my own city it shouldn't be razed". Any other city founded by someone else, a teammate included, is still sacked.** `battle.rs::capture_city` checks `!c.original_capital && c.founder != captor`; `forecast.rs` shows no `sack_gold` for either; `CityView::founder` is public and the AI's `sack_gold_value`/`Planner::sacks_city` value such captures as kept cities), releases its owned tiles, and transfers
 **60 Gold per population of the city, nothing else** to the Celts (`economy::SACK_GOLD_PER_POPULATION`,

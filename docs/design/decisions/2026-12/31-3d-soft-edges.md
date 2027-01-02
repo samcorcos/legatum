@@ -8,9 +8,8 @@ of teeth. A road changes with the land round it.
 in the picture.
 
 **What stays.**
-- The stripes stand at their full strength as soon as the wash is half in, and are stronger on pale sand and snow and on the
-  sea beside the fog, so remembered land is told at once.
-- A single remembered hex is as washed and striped in its middle as a whole country of them.
+- *(Superseded 2027-01-02 by [02-3d-rolling-valley-fog.md](../2027-01/02-3d-rolling-valley-fog.md): the diagonal stripes were replaced by rolling valley fog curling softly along the uneven live-vision line.)*
+- A single remembered hex is as washed and misted in its middle as a whole country of them.
 - Trees, works and towns still change at the hex line. Beside the soft wash that step did not show in the pictures.
 - The fog and its edge are as they were.
 

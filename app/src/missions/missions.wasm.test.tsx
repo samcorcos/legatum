@@ -1178,18 +1178,27 @@ describe('the screens', () => {
     expect(host.textContent).toMatch(/Raise their treasury by [\d,]+ Gold/);
     expect(host.textContent).not.toContain('310');
   });
-  it('growth counts the city’s population, and a great deed its own count, on the card and in the bars', async () => {
+  it('growth, great deeds, hold turns, and multi-step war deeds show their live counts on the card and in the bars', async () => {
     const check = async (f: Faction, m: MissionText, i: number, d: DeedProgress, words: string, percent: number) => {
       const v = stand({ [`${m.chapter}.${m.route}`]: ['active', { city: home, deeds: m.deeds.map((_, j) => (j === i ? d : deed(0, 1))) }] });
-      await show(<><MissionCardBody view={v} node={missionNode(v, 0, m)} tree={missionTree(f)!} mine /><DeedPips node={missionNode(v, 0, m)} /></>);
+      const node = missionNode(v, 0, m);
+      await show(<><MissionCardBody view={v} node={node} tree={missionTree(f)!} mine /><DeedPips node={node} /></>);
       const li = host.querySelectorAll<HTMLElement>('.ms-deeds li')[i]!;
       expect(li.querySelector('.ms-count')!.textContent).toBe(words);
       for (const bar of [li.querySelector<HTMLElement>('.ms-bar i')!, host.querySelectorAll<HTMLElement>('.ms-pips em')[i]!]) expect(parseFloat(bar.style.width)).toBeCloseTo(percent, 1);
+      expect(node.percent).toBe(Math.floor(Math.min(99, percent) / m.deeds.length));
     };
-    const find = (f: Faction, key: 'grow' | 'great_deed') => missionTree(f)!.missions.find((m) => m[key] !== undefined)!;
-    const g = find('Russia', 'grow'), e = find('Egypt', 'great_deed');
+    const find = (f: Faction, key: 'grow' | 'great_deed' | 'concession') => missionTree(f)!.missions.find((m) => m[key] !== undefined)!;
+    const g = find('Russia', 'grow'), e = find('Egypt', 'great_deed'), c = find('Byzantium', 'concession');
+    const h = missionTree('Byzantium')!.missions.find((m) => m.name === 'Drive out your hireling')!;
+    const k = missionTree('Byzantium')!.missions.find((m) => m.terms?.kind === 'keep')!;
+    const t = missionTree('Rome')!.missions.find((m) => m.terms?.kind === 'triumph')!;
     await check('Russia', g, g.grow!, { have: 1, need: 3, done: false, total: [7, 9] }, '7 of 9 population', 700 / 9);
     await check('Egypt', e, e.great_deed!, { have: 0, need: 1, done: false, total: [5, 15] }, '5/15', 100 / 3);
+    await check('Byzantium', h, h.take!, { have: 0, need: 1, done: false, total: [2, 3] }, '2/3 turns', 200 / 3);
+    await check('Byzantium', k, k.take!, { have: 0, need: 1, done: false, total: [1, 2] }, '1/2 steps', 50);
+    await check('Rome', t, t.take!, { have: 0, need: 1, done: false, total: [2, 3] }, '2/3 steps', 200 / 3);
+    await check('Byzantium', c, c.concession!, { have: 0, need: 1, done: false, total: [1, 2] }, '1/2 steps', 50);
   });
   it('a Royal Tomb in lost hands is to retake, not to build: no turns are counted, on the card or the tree', async () => {
     const tree = missionTree('Egypt')!, m = tree.missions.find((x) => x.great_deed !== undefined)!, i = m.great_deed!;

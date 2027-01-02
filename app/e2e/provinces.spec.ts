@@ -22,7 +22,8 @@ const GOVERNED: [number, number][] = [[14, 6], [14, 11]];
 const TAKEN: [number, number] = [28, 9];
 
 /** Rome with five cities of its own, two governed ones (each on Iron, ready for a Forge) and one it occupies. */
-function provincesSave(era = 2) {
+function provincesSave() {
+  const era = 2;
   const setup = makeStandardSetup('99123', 'Rome', 'Byzantium', 'Ada', 'Rival');
   setup.width = 40; setup.height = 20;
   setup.players = setup.players.slice(0, 2).map((p, i) => ({ ...p, team: i, is_human: i === 0, faction: (['Rome', 'Byzantium'] as const)[i]! }));
@@ -66,15 +67,26 @@ function provincesSave(era = 2) {
     return coreFixture(f).replace(new RegExp(`("id":${taken.id},"owner":0,"founder":1)`), '$1,"occupied_from":1');
   };
   const province = (cities: number[]) => ({ provinces: [{ id: 0, name: 'Gallia Narbonensis', focus: 'Balanced', cities }], next_id: 1 });
+  const game = save({ hand_run: hand, ...province(governed) });
+  // One hand-run city went for good: the fifth joins the governed two, and its place is on offer.
+  const offer = save({ hand_run: hand.slice(0, 4), ...province([hand[4]!, ...governed].sort((a, b) => a - b)), offer: true });
+  // Border variant: place Byzantium's remembered land 3 tiles east of governed[1] while at War
+  // (without Forge Iron or a Fortify mission taking over) so the governor picks Castrum and says why.
+  const c1 = f.cities.find((x) => x.id === governed[1]!)!;
+  const rivalTile = tileIndex({ q: c1.pos.q + 3, r: c1.pos.r }, f.width, f.height);
+  f.owner[rivalTile] = 1;
+  f.players[0]!.stock = {};
+  refreshVision(f);
+  const borderWalls = save({ hand_run: hand, ...province(governed) });
   return {
-    game: save({ hand_run: hand, ...province(governed) }),
-    // One hand-run city went for good: the fifth joins the governed two, and its place is on offer.
-    offer: save({ hand_run: hand.slice(0, 4), ...province([hand[4]!, ...governed].sort((a, b) => a - b)), offer: true }),
+    game,
+    offer,
+    borderWalls,
     hand, governed, taken: taken.id, near: near.id, far: far.id,
   };
 }
 
-const fix = provincesSave(), industrial = provincesSave(3);
+const fix = provincesSave();
 const select = (page: Page, kind: 'city' | 'unit', id: number) => page.evaluate(({ kind, id }) => (window as unknown as GameWindow).legatum.getState().select({ kind, id }, true), { kind, id });
 const orders = (page: Page) => page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return s.orders[s.seat] ?? []; });
 const detail = (page: Page, id: number) => page.evaluate((id) => { const s = (window as unknown as GameWindow).legatum.getState(); return s.views![s.seat]!.cities.find((c) => c.id === id)!.detail!; }, id);
@@ -223,14 +235,14 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     await shot(page, info, `occupied-${tag}`);
   });
 
-  test(`from the Industrial era a city you run joins a province and comes back (${tag})`, async ({ page }, info) => {
+  test(`once a province exists a city you run joins a province and comes back (${tag})`, async ({ page }, info) => {
     await page.setViewportSize(size);
-    await openGame(page, industrial.game, { turn: TURN });
+    await openGame(page, fix.game, { turn: TURN });
     const asks = page.getByRole('button', { name: /^No Forge in/ });
     for (let n = await page.getByTestId('forge-ask').count(); n > 0; n--) await asks.first().click();
-    const id = industrial.hand[3]!, panel = page.locator('.city-panel');
+    const id = fix.hand[3]!, panel = page.locator('.city-panel');
     // A city too far from the province names the new one it would start, inside the panel.
-    await select(page, 'city', industrial.hand[2]!);
+    await select(page, 'city', fix.hand[2]!);
     const join = panel.getByTestId('join-province');
     await expect(join).toContainText('Start a new province, ');
     for (const name of [null, 'Lower Rhenish–Westphalian Circle']) {
@@ -246,7 +258,7 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     expect(await orders(page)).toContainEqual({ type: 'JoinProvince', city: id });
     await shot(page, info, `given-${tag}`);
     // Its place is free for a province city in the same turn. Keeping the first city, from its panel or the turn's list, undoes both.
-    const other = industrial.governed[1]!, moves = async () => (await orders(page)).filter((o) => o.type === 'JoinProvince' || o.type === 'RunByHand');
+    const other = fix.governed[1]!, moves = async () => (await orders(page)).filter((o) => o.type === 'JoinProvince' || o.type === 'RunByHand');
     const both = [{ type: 'JoinProvince', city: id }, { type: 'RunByHand', city: other }], notice = page.locator('.decision-notice');
     await select(page, 'city', other);
     await shot(page, info, `swap-${tag}`);
@@ -298,12 +310,24 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     await offer.getByRole('button', { name: /^No, / }).click();
     await expect(offer).toHaveCount(0);
     expect(await orders(page)).toContainEqual({ type: 'RunByHand', city: null });
-    // The choice stays in the Cities section.
-    await page.keyboard.press('c');
-    const cities = sections(page);
-    await cities.getByText('You can run one more city yourself').click();
-    await cities.getByTestId('replacement').first().getByRole('button').click();
-    await expect(cities.getByTestId('run-by-hand-chosen')).toContainText('from next turn');
-    await shot(page, info, `offer-cities-${tag}`);
+    await expect(page.locator('.decision-notice')).toContainText('in its city panel');
+    // The choice stays in any province city's panel.
+    const pick = fix.governed[0]!;
+    await select(page, 'city', pick);
+    const panel = page.locator('.city-panel');
+    await panel.getByTestId('run-city-yourself').click();
+    await expect(panel.getByTestId('city-runner-chosen')).toContainText('from next turn');
+    await shot(page, info, `offer-panel-${tag}`);
+  });
+
+  test(`a border province city builds Walls and says why (${tag})`, async ({ page }, info) => {
+    await page.setViewportSize(size);
+    await openGame(page, fix.borderWalls, { turn: TURN });
+    await endTurn(page, TURN + 1);
+    await select(page, 'city', fix.governed[1]!);
+    const panel = page.locator('.city-panel');
+    await expect(panel.getByTestId('now-governed')).toContainText('The governor chose this: +10% Production.');
+    await expect(panel.getByTestId('now-governed-reason')).toContainText('Castrum: Byzantium’s land is within 4 tiles.');
+    await shot(page, info, `border-walls-${tag}`);
   });
 }

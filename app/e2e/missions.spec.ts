@@ -401,6 +401,40 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
       if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${m === grow ? 'grow' : 'tomb'}-${size.width}.png` });
     }
   });
+  test('Drive out your hireling fills its hold progress bar as turns pass (#5390)', async ({ page }) => {
+    initSync({ module: readFileSync(fileURLToPath(new URL('../src/wasm-pkg/legatum_bg.wasm', import.meta.url))) });
+    const byz = (JSON.parse(mission_trees()) as MissionTreeText[]).find((t) => t.faction === 'Byzantium')!;
+    const hold = byz.missions.find((m) => m.name === 'Drive out your hireling')!;
+    await openMissionGame(page, {
+      faction: 'Byzantium',
+      missions: {
+        [key(hold.chapter, hold.route)]: {
+          ...active(35, 'Basel', 2, [150, 0]),
+          targets: [{ city: 2, name: 'Delhi', owner: 2, taken: 201 }],
+        },
+      },
+    });
+    const sideRow = page.getByTestId(`side-mission-${hold.chapter}-${hold.route}`);
+    await expect(sideRow).toBeVisible();
+    const sideWidth = await sideRow.locator('.ms-pips em').nth(hold.take!).evaluate((el) => parseFloat((el as HTMLElement).style.width));
+    expect(sideWidth).toBeCloseTo(200 / 3, 1);
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/hold-sidebar-${size.width}.png` });
+    await sideRow.click();
+    const treeNode = page.getByTestId(`mission-${hold.chapter}-${hold.route}`);
+    const treeWidth = await treeNode.locator('.ms-pips em').nth(hold.take!).evaluate((el) => parseFloat((el as HTMLElement).style.width));
+    expect(treeWidth).toBeCloseTo(200 / 3, 1);
+    const row = page.locator('.ms-deeds li').nth(hold.take!);
+    const number = row.locator('.ms-count');
+    await expect(number).toHaveText('2/3 turns');
+    const cardWidth = await row.locator('.ms-bar i').evaluate((el) => parseFloat((el as HTMLElement).style.width));
+    expect(cardWidth).toBeCloseTo(200 / 3, 1);
+    await expect(page.getByTestId('mission-target-2')).toContainText('Held for 2 of 3 turns');
+    await number.scrollIntoViewIfNeeded();
+    await expect(number).toBeInViewport({ ratio: 1 });
+    expect(await row.evaluate((li) => li.scrollWidth - li.clientWidth)).toBeLessThanOrEqual(0);
+    expect(await sideways(page)).toBeLessThanOrEqual(0);
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/hold-card-${size.width}.png` });
+  });
 });
 
 // Before it begins a mission shows the cities it would name now; from then on they stay (#4507).

@@ -488,6 +488,116 @@ fn holding_giving_back_and_keeping_follow_the_war() {
     assert!(r.targets[0].done, "given back");
 }
 
+#[test]
+fn hold_deed_progress_reports_turns_held_until_done() {
+    let f = field();
+    let deed = take(Aim::Nearest, 1, Terms::Hold(3));
+    let (mut r, m) = began(&f, &[deed]);
+    let mut s = f.s.clone();
+
+    // Before taking any named city: 0 of 3 hold turns.
+    let d = progress(&s, P0, &r, 0, deed, None);
+    assert_eq!(
+        (d.have, d.need, d.done, d.total),
+        (0, 1, false, Some((0, 3)))
+    );
+
+    // Capture on turn T; next turn shows 1/3, the turn after shows 2/3.
+    let fell = seize(&mut s, f.near);
+    tend(&s, &mut r, &m, &[fell]);
+    s.turn += 1;
+    let d = progress(&s, P0, &r, 0, deed, None);
+    assert_eq!(
+        (d.have, d.need, d.done, d.total),
+        (0, 1, false, Some((1, 3)))
+    );
+
+    // A second target captured later does not pull the hold count down; max wins.
+    let second = seize(&mut s, f.far);
+    tend(&s, &mut r, &m, &[second]);
+    s.turn += 1;
+    let d = progress(&s, P0, &r, 0, deed, None);
+    assert_eq!(
+        (d.have, d.need, d.done, d.total),
+        (0, 1, false, Some((2, 3)))
+    );
+
+    // Losing both held cities resets the hold bar back to 0/3.
+    let mut lost_s = s.clone();
+    let mut lost_r = r.clone();
+    for cid in [f.near, f.far] {
+        let c = lost_s.cities.get_mut(&cid).unwrap();
+        (c.owner, c.occupied_from) = (P1, None);
+    }
+    tend(&lost_s, &mut lost_r, &m, &[]);
+    lost_s.turn += 1;
+    let d = progress(&lost_s, P0, &lost_r, 0, deed, None);
+    assert_eq!(
+        (d.have, d.need, d.done, d.total),
+        (0, 1, false, Some((0, 3)))
+    );
+
+    // Finishing the 3rd turn marks the deed done and clears `total`.
+    tend(&s, &mut r, &m, &[]);
+    s.turn += 1;
+    let d = progress(&s, P0, &r, 0, deed, None);
+    assert_eq!((d.have, d.need, d.done, d.total), (1, 1, true, None));
+
+    // Plain `Terms::Taken` is a one-step deed with `total: None`.
+    let plain = take(Aim::Nearest, 1, Terms::Taken);
+    let (r_plain, _) = began(&f, &[plain]);
+    assert_eq!(progress(&f.s, P0, &r_plain, 0, plain, None).total, None);
+
+    // `Terms::Keep` and `Terms::Return` advance from 0/2 to 1/2 once a named city is taken.
+    for terms in [Terms::Keep, Terms::Return] {
+        let d_take = take(Aim::Nearest, 1, terms);
+        let (mut r_t, m_t) = began(&f, &[d_take]);
+        let mut s_t = f.s.clone();
+        assert_eq!(
+            progress(&s_t, P0, &r_t, 0, d_take, None).total,
+            Some((0, 2)),
+            "{terms:?} before capture"
+        );
+        let fell = seize(&mut s_t, f.near);
+        tend(&s_t, &mut r_t, &m_t, &[fell]);
+        s_t.turn += 1;
+        assert_eq!(
+            progress(&s_t, P0, &r_t, 0, d_take, None).total,
+            Some((1, 2)),
+            "{terms:?} after capture"
+        );
+    }
+
+    // `Terms::Triumph` advances 0/3 -> 1/3 (taken in War) -> 2/3 (at Peace, marching home) -> done.
+    let triumph = take(Aim::Nearest, 1, Terms::Triumph);
+    let (mut r_tr, m_tr) = began(&f, &[triumph]);
+    let mut s_tr = f.s.clone();
+    assert_eq!(
+        progress(&s_tr, P0, &r_tr, 0, triumph, None).total,
+        Some((0, 3))
+    );
+    let fell = seize(&mut s_tr, f.near);
+    let near_pos = s_tr.cities[&f.near].pos;
+    let victor = crate::game::spawn_unit(&mut s_tr, P0, UnitKind::Spearman, near_pos);
+    tend(&s_tr, &mut r_tr, &m_tr, &[fell]);
+    s_tr.turn += 1;
+    assert_eq!(
+        progress(&s_tr, P0, &r_tr, 0, triumph, None).total,
+        Some((1, 3))
+    );
+    set_war(&mut s_tr, P1, None);
+    tend(&s_tr, &mut r_tr, &m_tr, &[]);
+    s_tr.turn += 1;
+    assert_eq!(
+        progress(&s_tr, P0, &r_tr, 0, triumph, None).total,
+        Some((2, 3))
+    );
+    s_tr.units.get_mut(&victor).unwrap().pos = home(&s_tr, P0).unwrap().pos;
+    tend(&s_tr, &mut r_tr, &m_tr, &[]);
+    let d = progress(&s_tr, P0, &r_tr, 0, triumph, None);
+    assert_eq!((d.done, d.total), (true, None));
+}
+
 /// In every people's tree: an occupied city counts at once where the mission only takes it, after
 /// its turns where it holds it, and never before Peace where it asks for more.
 #[test]
@@ -652,6 +762,9 @@ fn a_lost_city_freed_by_others_does_not_count() {
         air_strike: false,
         meeting: false,
         defender_leaving: false,
+        support_shared: 0,
+        support_reply: 0,
+        garrison_loss: 0,
     };
     let mut r = start.clone();
     tend(&f.s, &mut r, &m, &[assault(PlayerId(2)), freed.clone()]);

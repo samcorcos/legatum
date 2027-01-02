@@ -368,7 +368,8 @@ pub struct DeedProgress {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub saved: Option<i32>,
     /// What the player can count elsewhere, now and to finish, where `have` and `need` are not it:
-    /// the city's population for `Grow`, the great deed's own count for `GreatDeed`.
+    /// the city's population for `Grow`, the great deed's own count for `GreatDeed`, and the hold
+    /// turns or multi-step progress for `Take` (`Hold`/`Keep`/`Return`/`Triumph`) and `Concession`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub total: Option<(i32, i32)>,
 }
@@ -936,6 +937,18 @@ fn progress(
     deed: Deed,
     sight: Option<&BitSet>,
 ) -> DeedProgress {
+    progress_for_slot(state, p, None, r, index, deed, sight)
+}
+
+fn progress_for_slot(
+    state: &GameState,
+    p: PlayerId,
+    slot: Option<Slot>,
+    r: &MissionRecord,
+    index: usize,
+    deed: Deed,
+    sight: Option<&BitSet>,
+) -> DeedProgress {
     let of = DeedProgress::of;
     let counted = r.counts.get(index).copied().unwrap_or(0) as i32;
     let Some(c) = state
@@ -954,14 +967,19 @@ fn progress(
             }
         }
         Deed::Build(b) => of(i32::from(data::has_building(&c.buildings, b)), 1),
-        Deed::Fortify(n) => of(
-            if c.walls_complete() {
-                1 + i32::from(c.walls_upgrades)
+        Deed::Fortify(n) => {
+            let need = 1 + i32::from(n);
+            let have = if c.walls_complete() {
+                if c.has_constantinople_walls() {
+                    need
+                } else {
+                    1 + i32::from(c.walls_upgrades)
+                }
             } else {
                 0
-            },
-            1 + i32::from(n),
-        ),
+            };
+            of(have, need)
+        }
         // Joined once, it stays done when another city becomes the home; see `count`.
         Deed::Road => {
             let kept =
@@ -987,12 +1005,58 @@ fn progress(
         Deed::Friends(n) => of(friends(state, p), n.min(rival_teams(state, p)).max(1)),
         Deed::Found(n) | Deed::Work(_, n) | Deed::Buy(n) => of(counted, n as i32),
         // How far it is stands in `MissionView::demand`.
-        Deed::Concession(_) => of(i32::from(r.demand.as_ref().is_some_and(|d| d.done)), 1),
+        Deed::Concession(_) => {
+            let done = r.demand.as_ref().is_some_and(|d| d.done);
+            let step = r.demand.as_ref().filter(|d| !d.done).map_or(0, |d| {
+                i32::from(!demand::held(state, p, slot, d).0.is_empty())
+            });
+            DeedProgress {
+                total: (!done).then_some((step, 2)),
+                ..of(i32::from(done), 1)
+            }
+        }
         // How far each city is stands beside its name (`MissionView::targets`).
-        Deed::Take { cities, .. } => of(
-            (r.targets.iter().filter(|t| t.done).count() as i32).min(cities.into()),
-            cities.into(),
-        ),
+        Deed::Take { cities, terms, .. } => {
+            let taken = of(
+                (r.targets.iter().filter(|t| t.done).count() as i32).min(cities.into()),
+                cities.into(),
+            );
+            let total = if taken.done || cities != 1 {
+                None
+            } else {
+                match terms {
+                    Terms::Taken => None,
+                    Terms::Hold(n) if n > 1 => {
+                        let held = r
+                            .targets
+                            .iter()
+                            .filter_map(|t| t.taken.map(|since| state.turn.saturating_sub(since)))
+                            .max()
+                            .unwrap_or(0);
+                        Some(((held as i32).min(n as i32 - 1), n as i32))
+                    }
+                    Terms::Hold(_) => None,
+                    Terms::Keep | Terms::Return => {
+                        let step = i32::from(r.targets.iter().any(|t| t.taken.is_some()));
+                        Some((step, 2))
+                    }
+                    Terms::Triumph => {
+                        let step = r
+                            .targets
+                            .iter()
+                            .filter(|t| t.taken.is_some())
+                            .map(|t| {
+                                let foe = state.player(t.owner).alive && state.at_war(p, t.owner);
+                                if foe { 1 } else { 2 }
+                            })
+                            .max()
+                            .unwrap_or(0);
+                        Some((step, 3))
+                    }
+                }
+            };
+            DeedProgress { total, ..taken }
+        }
         Deed::Ring(n) => {
             let closed = r.targets.iter().any(|t| t.ringed);
             let (have, need) = targets::ring_now(state, p, r, n);
@@ -2198,7 +2262,9 @@ pub fn views(state: &GameState, me: PlayerId, visible: &BitSet) -> Vec<MissionVi
                     .deeds
                     .iter()
                     .enumerate()
-                    .map(|(i, d)| progress(state, q.id, r, i, *d, Some(visible)))
+                    .map(|(i, d)| {
+                        progress_for_slot(state, q.id, Some(slot), r, i, *d, Some(visible))
+                    })
                     .collect(),
                 _ => Vec::new(),
             };
@@ -2307,7 +2373,8 @@ fn host_cities(reach: &Reach, slot: Slot, mission: &Mission, visible: &BitSet) -
                     .iter()
                     .enumerate()
                     .map(|(i, d)| {
-                        let mut at = progress(state, p, &fresh, i, *d, Some(visible));
+                        let mut at =
+                            progress_for_slot(state, p, Some(slot), &fresh, i, *d, Some(visible));
                         // Moving here starts the tomb or the veterans over (`drop_great_deed`).
                         if *d == Deed::GreatDeed
                             && matches!(

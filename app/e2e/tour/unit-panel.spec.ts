@@ -406,7 +406,7 @@ for (const size of SIZES) test.describe(`unit panel ${size.name}`, () => {
     await page.evaluate(() => (window as unknown as GameWindow).legatum.setState((s) => ({ observer: { ...s.observer, active: true } })));
     await expect(army.getByRole('button', { name: /^(Upgrade|Undo|Cancel|Fortify)/ })).toHaveCount(0);
     await page.evaluate(() => (window as unknown as GameWindow).legatum.setState((s) => ({ observer: { ...s.observer, active: false } })));
-    // Watching the whole map leaves the Overview open, which a player does not have before the Medieval Age: the panel closes.
+    // Watching the whole map leaves the Overview open, which a player does not have before the Industrial Age: the panel closes.
     await expect(army).toBeHidden();
     await page.getByTestId('cities-button').click();
     await section(page, 'Army');

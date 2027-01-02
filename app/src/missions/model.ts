@@ -91,7 +91,10 @@ export interface MissionNode extends Slot {
 }
 
 export const percentOf = (deeds: readonly DeedProgress[] | undefined): number => !deeds?.length ? 0
-  : Math.floor(deeds.reduce((n, d) => n + (d.done ? 100 : Math.min(99, (Math.max(0, d.have) * 100) / Math.max(1, d.need))), 0) / deeds.length);
+  : Math.floor(deeds.reduce((sum, d) => {
+    const [have, need] = d.total ?? [d.have, d.need];
+    return sum + (d.done ? 100 : Math.min(99, (Math.max(0, have) * 100) / Math.max(1, need)));
+  }, 0) / deeds.length);
 
 /** A mission of yours as this turn's order leaves it: under way in the city you chose, with what that city already has, or stopped. */
 function laid(view: PlayerView, v: MissionView, order: PursueMission): MissionView {

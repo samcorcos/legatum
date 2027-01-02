@@ -10,7 +10,7 @@
 // RuntimeError "unreachable" (real message on console.error); recreate from the last save.
 import { engineWork, type TurnFrameTime } from './frameTelemetry';
 import { perfNow, recordWasmLoadMs, recordWasmResource } from './perfTelemetry';
-import type { EndTurnAsyncOptions, EndTurnAsyncResult, GameClient } from './client';
+import type { EndTurnAsyncOptions, EndTurnAsyncResult, GameClient, QueryResult } from './client';
 import {
   registerLiveObserverView,
   registerLiveView,
@@ -657,12 +657,14 @@ export class WasmClient implements GameClient, TrainingEngine {
     return JSON.parse(this.g.suggest_deal_gold(from, to, kind, goldPerTurn)) as DealSuggestion;
   }
 
-  settlementAnswer(from: number, to: number, cities: readonly number[], concession: Concession | null = null): boolean | null {
-    return JSON.parse(this.g.settlement_answer?.(from, to, JSON.stringify(cities), JSON.stringify(concession)) ?? 'null') as boolean | null;
+  settlementAnswer(from: number, to: number, cities: readonly number[], concession: Concession | null = null): QueryResult<boolean | null> {
+    if (typeof this.g.settlement_answer !== 'function') return { status: 'unsupported' };
+    return { status: 'done', value: JSON.parse(this.g.settlement_answer(from, to, JSON.stringify(cities), JSON.stringify(concession))) as boolean | null };
   }
 
-  settlementFill(from: number, request: SettlementFillRequest): SettlementFill | null {
-    return JSON.parse(this.g.settlement_fill?.(from, JSON.stringify(request)) ?? 'null') as SettlementFill | null;
+  settlementFill(from: number, request: SettlementFillRequest): QueryResult<SettlementFill | null> {
+    if (typeof this.g.settlement_fill !== 'function') return { status: 'unsupported' };
+    return { status: 'done', value: JSON.parse(this.g.settlement_fill(from, JSON.stringify(request))) as SettlementFill | null };
   }
 
   suggestTradeGold(

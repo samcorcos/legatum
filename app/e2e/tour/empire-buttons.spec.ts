@@ -1,6 +1,6 @@
 // The Tactical and Empire buttons stay clickable beside an open card with a lens on (issue 5118). Needs a graphics card.
 import { test, expect } from '../fixtures';
-import { changeView, MAP_ARGS, needsTheMap, openMap, beginMedievalAge, share } from './empireMap';
+import { changeView, MAP_ARGS, needsTheMap, openMap, beginIndustrialAge, share } from './empireMap';
 import { shot, SIZES, type GameWindow } from './helpers';
 
 needsTheMap();
@@ -12,7 +12,7 @@ for (const size of SIZES) test.describe(`the two map buttons ${size.name}`, () =
 
   test('no lens bar or legend covers them', async ({ page }) => {
     await openMap(page, 'p892-alliance-loop-t20', 20);
-    await beginMedievalAge(page);
+    await beginIndustrialAge(page);
     // A Settler, and a Fighter for the Air lens.
     await changeView(page, (v) => {
       const city = v.cities.find((c) => c.owner === v.me)!, [settler, soldier] = v.units.filter((u) => u.owner === v.me);

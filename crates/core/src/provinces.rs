@@ -1,6 +1,7 @@
 //! Provinces (#4107): an empire runs its first five cities by hand. Every later city joins a
 //! province, a group of up to five neighbouring cities whose governor develops them (`governor`).
-//! From its Industrial era the player may also give those five to provinces, and take cities back (#4846).
+//! Once an empire has a province, the player may also give those five to provinces, and take
+//! cities back (#4846, #5373).
 //!
 //! Each empire's hand-run cities and provinces are two lists on `Player`. `reconcile` brings them
 //! up to date with who holds which city, so founding, capture, purchase, settlement, Peace and
@@ -21,8 +22,6 @@ pub const HAND_RUN_CITIES: usize = 5;
 pub const PROVINCE_CITIES: usize = 5;
 /// A new city joins a province with a city this near, in hexes.
 pub const JOIN_RANGE: i32 = 6;
-/// The era (0-based, Industrial) from which the player moves cities between their own hands and provinces.
-pub const FREE_CHOICE_ERA: u8 = 4;
 /// What the governor picks is built this much faster, in percent.
 pub const GOVERNOR_BOOST_PERCENT: i32 = 10;
 
@@ -111,13 +110,14 @@ pub struct ProvincesView {
     pub provinces: Vec<Province>,
     /// The name the next new province takes, None when the list has run out.
     pub next_name: Option<String>,
-    /// Province cities that may fill an empty hand-run place, largest first. Empty when every
-    /// place is taken.
+    /// Bordering province cities offered by the post-loss card, largest first. Empty when no
+    /// offer is pending; any province city can still be taken in its own panel.
     pub replacements: Vec<CityId>,
-    /// Ask the player about `replacements` now. After a no they stay available without a prompt.
+    /// Ask the player about `replacements` now. After a no, any province city can still be taken
+    /// in its own panel.
     pub offer: bool,
-    /// From the Industrial era: any hand-run city may join a province, and any province city may
-    /// fill an empty hand-run place, bordering or not.
+    /// Once the empire has formed a province: any hand-run city may join a province, and any
+    /// province city may fill an empty hand-run place, bordering or not.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub free_choice: bool,
 }
@@ -128,9 +128,10 @@ impl ProvincesView {
     }
 }
 
-/// Whether `player` may move cities between their own hands and provinces.
-fn free_choice(state: &GameState, player: PlayerId) -> bool {
-    crate::eras::era_of(state, player) >= FREE_CHOICE_ERA
+/// Whether `own` may move cities between the player's own hands and provinces: once the empire has
+/// formed a province, staying open even if that province later ends.
+fn free_choice(own: &Provinces) -> bool {
+    own.next_id > 0
 }
 
 /// The province `city` belongs to, if a governor runs it for its present owner.
@@ -214,8 +215,9 @@ pub(crate) fn reconcile(state: &mut GameState, events: &mut Vec<Event>) {
                         limited_wars::legal_owner(state, city) == me || state.at_war(me, city.owner)
                     }))
         });
-        // Once cities may be given away, only a player still running all five is asked.
-        if own.hand_run.len() < before && (before == HAND_RUN_CITIES || !free_choice(state, me)) {
+        // Only a player still running all five is offered a replacement; anyone who gave a city
+        // away or already runs fewer than five can still take any province city back in its panel.
+        if own.hand_run.len() < before && before == HAND_RUN_CITIES {
             own.offer = true;
         }
         for p in &mut own.provinces {
@@ -253,7 +255,7 @@ pub(crate) fn reconcile(state: &mut GameState, events: &mut Vec<Event>) {
     }
 }
 
-/// Province cities that may take an empty hand-run place: their land touches a city still run by
+/// Bordering province cities offered by the post-loss card: their land touches a city still run by
 /// hand. Largest first, then the older city.
 pub fn replacements(state: &GameState, player: PlayerId) -> Vec<CityId> {
     let own = &state.player(player).provinces;
@@ -289,13 +291,17 @@ pub fn replacements(state: &GameState, player: PlayerId) -> Vec<CityId> {
 
 pub fn view(state: &GameState, player: PlayerId) -> ProvincesView {
     let own = &state.player(player).provinces;
-    let replacements = replacements(state, player);
+    let replacements = if own.offer {
+        replacements(state, player)
+    } else {
+        Vec::new()
+    };
     ProvincesView {
         hand_run: own.hand_run.clone(),
         provinces: own.provinces.clone(),
         next_name: next_name(state.player(player).faction, own),
         offer: own.offer && !replacements.is_empty(),
-        free_choice: free_choice(state, player),
+        free_choice: free_choice(own),
         replacements,
     }
 }
@@ -350,8 +356,8 @@ pub fn check_order(state: &GameState, player: PlayerId, order: &Order) -> Result
             }
         }
         Order::JoinProvince { city } => {
-            if !free_choice(state, player) {
-                return Err("Your own cities may join provinces from your Industrial era".into());
+            if !free_choice(own) {
+                return Err("Your own cities may join provinces once you have a province".into());
             }
             let held = |c: &City| limited_wars::owns(state, player, c);
             if !own.hand_run.contains(&city) || !state.cities.get(&city).is_some_and(held) {
@@ -362,12 +368,8 @@ pub fn check_order(state: &GameState, player: PlayerId, order: &Order) -> Result
             if own.hand_run.len() >= HAND_RUN_CITIES {
                 return Err(format!("You already run {HAND_RUN_CITIES} cities yourself"));
             }
-            if free_choice(state, player) {
-                if own.of(city).is_none() {
-                    return Err("That city is not in one of your provinces".into());
-                }
-            } else if !replacements(state, player).contains(&city) {
-                return Err("That city does not border a city you run yourself".into());
+            if own.of(city).is_none() {
+                return Err("That city is not in one of your provinces".into());
             }
         }
         Order::DeclineForge { city } if own.of(city).is_none() => {

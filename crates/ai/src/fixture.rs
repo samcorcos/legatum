@@ -703,6 +703,7 @@ impl ViewBuilder {
             governed: false,
             normal_speed: None,
             governor_next: None,
+            governor_walls_neighbour: None,
             asks_forge: false,
 
             idle_yields: None,
