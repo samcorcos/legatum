@@ -7,6 +7,7 @@ import { TechTree } from './TechTree';
 
 let view: PlayerView;
 beforeEach(async () => {
+  localStorage.setItem('legatum.tech-tree-details.v2', 'shown');
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }));
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
   const client = new FixtureClient();

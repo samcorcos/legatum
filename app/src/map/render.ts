@@ -244,11 +244,8 @@ export function defenderAtContact(inp: RenderInput, blow: FxClash | FxShot, gone
   return contactPlace(inp, blow, 'defender');
 }
 
-export interface RenderInput {
-  /** The map is on its way to the Empire map, which draws the units' badges itself (`empireMap.ts`). */
-  empire?: boolean;
-  /** While the host is occupied, leave room for its next view. */
-  hostBusy?: boolean;
+/** What the 3D board says about the picture it has just shown. The page's marks need all of it in every frame, also in one that leaves the 3D picture alone. */
+export interface Stands {
   /** Every unit standing in 3D on this presented surface, living or falling, and where, in world pixels, and on which tile (`home`): on its way that is not yet where it is going. */
   modeledUnits?: ReadonlyMap<number, { x: number; y: number; home?: number; boarding?: Boarding }>;
   /** What machines on the move raise behind them (`Poses`). */
@@ -261,8 +258,6 @@ export interface RenderInput {
   paintedWoods?: boolean;
   /** The solid ruins are still being fetched for this presented surface, so none is painted for a moment only. */
   ruinsOnTheirWay?: boolean;
-  /** Units gliding outside a fight, on the same eased clock as `unitPos`. */
-  walks?: ReadonlyMap<number, import('./unitPoses').Walk>;
   /** Visible towns standing in 3D on this presented surface only. */
   modeledCities?: ReadonlySet<number>;
   /** Land works, camps, ruins and Royal Tombs standing in 3D on this presented surface only. */
@@ -273,6 +268,21 @@ export interface RenderInput {
   modeledLandmarks?: ReadonlySet<number>;
   /** Natural wonders with ground of their own on the 3D board, which need no painting. */
   modeledWonders?: ReadonlySet<number>;
+}
+/** Those facts alone. A new one that is missing here does not compile: marks drawn without it would jump on every hover. */
+export const standsOf = ({ modeledUnits, dust, paintedUnits, flyers, paintedWoods, ruinsOnTheirWay, modeledCities, modeledImprovements, workSides, modeledLandmarks, modeledWonders }: Stands): { [K in keyof Required<Stands>]: Stands[K] } =>
+  ({ modeledUnits, dust, paintedUnits, flyers, paintedWoods, ruinsOnTheirWay, modeledCities, modeledImprovements, workSides, modeledLandmarks, modeledWonders });
+
+/** What the 3D board is given to draw. It may answer only with `Stands`, which every later frame keeps. */
+export type BoardInput = Readonly<Omit<RenderInput, keyof Stands>> & Stands;
+
+export interface RenderInput extends Stands {
+  /** The map is on its way to the Empire map, which draws the units' badges itself (`empireMap.ts`). */
+  empire?: boolean;
+  /** While the host is occupied, leave room for its next view. */
+  hostBusy?: boolean;
+  /** Units gliding outside a fight, on the same eased clock as `unitPos`. */
+  walks?: ReadonlyMap<number, import('./unitPoses').Walk>;
   view: PlayerView;
   /** What this seat saw happen in the turn that just ended, one list a turn. */
   events?: readonly Event[];
@@ -1446,7 +1456,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { labelRe
     if (open > 0) faded(r.id, () => drawVeteranName(ctx, layout, open));
   }
 
-  const pinHits = drawCityPins(ctx, inp.cityPins ?? [], (h) => vc.byTile.has(`${h.q},${h.r}`), S2, hexPx);
+  const pinHits = drawCityPins(ctx, inp.cityPins ?? [], (h) => vc.byTile.get(`${h.q},${h.r}`)?.sorted.length ?? 0, S2, hexPx, cam.table?.lean);
 
   // Team pings sit above the tokens and under every city banner. Armed, the hovered tile shows a ghost ring.
   if (inp.pings?.length) drawPings(ctx, inp.pings, S2, hexPx, S.tone.vellum, !!inp.reducedMotion);

@@ -110,13 +110,13 @@ pub static TECHS: [TechDef; TechId::ALL.len()] = {
         // Ancient
         t(Irrigation, "Irrigation", 0, 24, &[]),
         t(BronzeWorking, "Bronze Working", 0, 26, &[]),
-        industry(Mining, "Mining", 0, 28, &[]),
+        industry(Mining, "Mining", 0, 28, &[BronzeWorking]),
         t(Masonry, "Masonry", 0, 30, &[]),
-        t(Sailing, "Sailing", 0, 30, &[]),
+        t(Sailing, "Sailing", 0, 30, &[Irrigation]),
         t(Currency, "Currency", 0, 32, &[]),
         t(Writing, "Writing", 0, 38, &[]),
         // Classical
-        t(Mathematics, "Mathematics", 1, 48, &[Writing, Irrigation, IronWorking]),
+        t(Mathematics, "Mathematics", 1, 48, &[Writing, IronWorking]),
         t(Engineering, "Engineering", 1, 48, &[Masonry, Mathematics]),
         t(IronWorking, "Iron Working", 1, 56, &[BronzeWorking]),
         t(Horsemanship, "Horsemanship", 1, 58, &[BronzeWorking, IronWorking]),

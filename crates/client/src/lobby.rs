@@ -482,8 +482,8 @@ pub fn faction_choice_index(seed: u64, i: usize, size: usize) -> usize {
     }
 }
 
-/// Beta factions: playable when chosen, never drawn at random (`factionSheets.ts` `beta`).
-pub const BETA: [Faction; 2] = [Faction::Russia, Faction::Inca];
+/// Beta factions: playable when chosen, never drawn at random (`factionSheets.ts` `beta`). None now.
+pub const BETA: [Faction; 0] = [];
 
 /// A seat as the Random draw sees it.
 pub struct DrawSeat {
@@ -869,10 +869,10 @@ mod tests {
         new_lobby(LobbyMode::Solo, "12345".into(), AiDifficulty::Normal)
     }
 
-    /// Athens is only the starting choice (#4173): the peoples' order, which the seeded draws read, is unchanged, so a seat
-    /// set to any people, or to Random, gets the same rivals from a seed as before.
+    /// Athens is only the starting choice (#4173): the seeded draws read the peoples' order, so a seat
+    /// set to any people, or to Random, always gets the same rivals from a seed.
     #[test]
-    fn athens_is_selected_first_and_the_seeded_draws_are_unchanged() {
+    fn athens_is_selected_first_and_the_seeded_draws_are_pinned() {
         let host = new_lobby(LobbyMode::Host, "42".into(), AiDifficulty::Normal);
         assert_eq!(host.slots[0].faction, FactionChoice::Is(Faction::Athens));
         assert_eq!(host.slots[1].faction, FactionChoice::Is(Faction::India));
@@ -889,22 +889,22 @@ mod tests {
             drawn(FactionChoice::Is(Faction::Switzerland)),
             [
                 Faction::Switzerland,
-                Faction::Germany,
-                Faction::Byzantium,
                 Faction::Athens,
-                Faction::Aztecs,
-                Faction::Egypt
+                Faction::Russia,
+                Faction::Mongols,
+                Faction::Byzantium,
+                Faction::Celts
             ]
         );
         assert_eq!(
             drawn(FactionChoice::Random),
             [
-                Faction::Sparta,
-                Faction::Byzantium,
-                Faction::India,
+                Faction::Mongols,
                 Faction::Athens,
-                Faction::Aztecs,
-                Faction::Egypt
+                Faction::Russia,
+                Faction::Celts,
+                Faction::India,
+                Faction::Germany
             ]
         );
     }

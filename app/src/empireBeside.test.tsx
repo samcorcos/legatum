@@ -22,7 +22,6 @@ import { destinations } from './ui/commandDestinations';
 import { SeatBar } from './ui/SeatBar';
 import { VpTrack } from './ui/VpTrack';
 
-vi.hoisted(() => { window.history.replaceState(null, '', '/?empirezoom=1'); });
 // The panel has come in, or gone, at once, except where a test is about the time it takes.
 let still = true;
 vi.stubGlobal('matchMedia', (query: string) => ({ matches: still && query.includes('reduce'), addEventListener() {}, removeEventListener() {} }));
@@ -84,18 +83,24 @@ describe('where it opens', () => {
   it('for someone who watches one empire it is the same, and in God view the cities give way to the Overview', () => {
     start(1, false);
     act(() => useGame.setState({ observer: { ...state().observer, active: true, perspective: 0 } }));
-    expect(screen.getByTestId('cities-button').title).toBe('This empire’s cities and army');
-    act(() => { openPanel('Cities'); });
+    expect(screen.getByTestId('cities-button').title).toBe('This empire’s cities and army (C)');
+    key('c');
     expect(tabs()).toHaveLength(5);
     act(() => useGame.setState({ observer: { ...state().observer, perspective: 'god' } }));
     expect([panel().beside, panel().section, tabs()]).toEqual([true, 'Overview', ['Overview', 'Trade', 'Diplomacy']]);
+    expect(screen.queryByTestId('pick-an-empire')).toBeNull();
+    key('c');
+    expect(screen.getByTestId('pick-an-empire').textContent).toBe('Pick an empire to see its cities.');
+    expect([panel().section, state().citiesOpen]).toEqual(['Overview', false]);
     act(() => { openPanel('Cities'); });
     act(toggleCities);
     expect([panel().section, state().citiesOpen]).toEqual(['Overview', false]);
+    act(() => useGame.setState({ observer: { ...state().observer, perspective: 0 } }));
+    expect(screen.queryByTestId('pick-an-empire')).toBeNull();
   });
   it('the command bar opens the table of wars and Alliances, and the army', () => {
     start(3, false);
-    go('Relations');
+    go('Wars and Alliances');
     expect([panel().section, panel().relations, state().diplomacyTeam]).toEqual(['Diplomacy', true, null]);
     go('Army');
     expect(panel().section).toBe('Army');
@@ -327,6 +332,12 @@ describe('the advisor’s way to Trade', () => {
     expect(says()).toBe('Open News.');
     press();
     expect(panel().news).toBe(true);
+    // News has no material to choose: the lesson on comparing prices leads back to the list first.
+    const compare = { instruction: 'Open Trade in the panel, then choose a material.', target: { kind: 'control', name: 'panelTrade' } as const };
+    expect(stepInstruction(compare, targetElement(compare.target))).toBe('Go back to All materials, then choose a material.');
+    act(() => { fireEvent.click(targetElement(compare.target)!); });
+    expect(panel().news).toBe(false);
+    expect(stepInstruction(compare, targetElement(compare.target))).toBe('Choose a material.');
     rects.mockRestore();
   });
   it('says the world market is in Trade', () => {

@@ -71,7 +71,7 @@ These are out by default. A feature comes back only if playtests show the game f
 
 **Setting:** real historical peoples grounded in history across nine eras from the Ancient Age to the Future Age (decided 2026-10-10; no sci-fi or fantasy).
 
-**Roster (13 historical peoples):** Switzerland, India, Byzantium, Germany, Celts, Mongols, Sparta, Athens, Aztecs, Egypt, Rome, Russia, and Inca (Russia and Inca ship with the Beta tag). Full faction designs, histories and validation checklists live in [`.claude/skills/legatum-factions/SKILL.md`](../../.claude/skills/legatum-factions/SKILL.md) and [`.claude/skills/legatum-rules/references/factions.md`](../../.claude/skills/legatum-rules/references/factions.md).
+**Roster (13 historical peoples):** Switzerland, India, Byzantium, Germany, Celts, Mongols, Sparta, Athens, Aztecs, Egypt, Rome, Russia, and Inca. Full faction designs, histories and validation checklists live in [`.claude/skills/legatum-factions/SKILL.md`](../../.claude/skills/legatum-factions/SKILL.md) and [`.claude/skills/legatum-rules/references/factions.md`](../../.claude/skills/legatum-rules/references/factions.md).
 
 **How factions are designed:** enduring asymmetry and balance philosophy lives in [Principles of Factions](principles-of-factions.md). Every people gets a special unit, for most peoples a special building (a unique building for every people remains a long-term goal), and a 16-mission historical tree (for most peoples including a signature great deed; see Victory).
 

@@ -109,8 +109,8 @@ describe.skipIf(!available)('one-time actions core behavior', () => {
     for (const me of [1, 2]) {
       const prompt = core.view(me).actions!.free_techs!;
       expect(prompt).toMatchObject({ pending: 3, from: 0 });
-      // Neither rival knows anything yet, so every Ancient technology is on offer.
-      expect(prompt.choices).toEqual(TECHS.filter((t) => TECH_ERA[t] === 0));
+      // Neither rival knows anything yet, so the five Ancient technologies without prerequisites are on offer.
+      expect(prompt.choices).toEqual(['Irrigation', 'BronzeWorking', 'Masonry', 'Currency', 'Writing']);
     }
     expect(core.view(0).actions).toEqual({ broadcast: null, free_techs: null, retire: null, wild: null });
     // Nothing is chosen for a human, however many turns pass.
@@ -124,7 +124,7 @@ describe.skipIf(!available)('one-time actions core behavior', () => {
     const open = core.view(1).actions!.free_techs!.choices;
     expect(open.length).toBeGreaterThan(1);
     const first = open[0];
-    // Free picks come only from the receiver's current era: a later-era tech is refused.
+    // A free pick still requires the receiver to know its prerequisites.
     const follower = TECHS.find((t) => TECH_ERA[t] > core.view(1).research.era);
     expect(follower).toBeTruthy();
     const choose = (techs: TechId[]) => [action({ action: 'ChooseFreeTechs', techs })];

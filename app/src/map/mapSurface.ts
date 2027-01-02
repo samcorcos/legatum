@@ -9,14 +9,14 @@ import { airPacks } from './airFlights';
 import { shutTiles } from './shutRoads';
 import { unitPoser } from './unitPoses';
 import { useMapDisplay, type MapQuality } from '../platform/mapDisplay';
-import type { RenderInput } from './render';
+import type { BoardInput, RenderInput } from './render';
 import type { WorkSide } from './resourceIcons';
 import { TablePage, type PageHost } from './tablePage';
 import { Board, type TableRenderer } from './view';
 
 export interface MapSurface {
   /** False once it is over. 'defer' holds both layers for a tick. */
-  draw(input: RenderInput, quality?: MapQuality): boolean | 'defer';
+  draw(input: BoardInput, quality?: MapQuality): boolean | 'defer';
   /** Whether the screen has shown the land with all its solid pieces, once. */
   complete(): boolean;
   dispose(): void;

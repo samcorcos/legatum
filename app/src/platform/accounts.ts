@@ -59,6 +59,8 @@ export type SyncState = 'idle' | 'syncing' | 'synced' | 'offline';
 export interface AccountSnapshot {
   deletion?: Deletion;
   session: AccountSession | null;
+  /** Only the server can grant this. Undefined while a restored session awaits confirmation. */
+  liveFeedbackAllowed?: boolean;
   /** Last confirmed default for new games. Older account servers omit it. */
   advisorEnabled?: boolean;
   savingAdvisor?: boolean;
@@ -101,7 +103,7 @@ interface UncertainWrite {
 
 // The account dialog uses session identity to track its work. Keep the preference alongside it
 // in the snapshot, even though the Worker and the saved record carry it on the account.
-type AccountRecord = AccountInfo & { advisorEnabled?: unknown };
+type AccountRecord = AccountInfo & { advisorEnabled?: unknown; liveFeedbackAllowed?: unknown };
 function sessionData(token: string, { id, email, createdAt, advisorEnabled }: AccountRecord) {
   return {
     session: { token, account: { id, email, createdAt } },
@@ -656,7 +658,7 @@ function finishRefreshOnUploadChain(gen: number, accountId: string, apply: () =>
 function storedAccount() {
   const stored = readStoredSession();
   const session = stored?.session ?? null;
-  return { session, deletion: restoreDeletion(session), advisorEnabled: stored?.advisorEnabled, savingAdvisor: false, advisorSaveFailed: false };
+  return { session, liveFeedbackAllowed: undefined, deletion: restoreDeletion(session), advisorEnabled: stored?.advisorEnabled, savingAdvisor: false, advisorSaveFailed: false };
 }
 
 let snapshot: AccountSnapshot = {
@@ -719,7 +721,7 @@ function isCurrentSession(gen: number, accountId: string): boolean {
 let endedByPlayer = false;
 export const playerSignedOut = (): boolean => endedByPlayer;
 
-function setSession(next: AccountSession | null, byPlayer = false, advisorEnabled?: boolean): void {
+function setSession(next: AccountSession | null, byPlayer = false, advisorEnabled?: boolean, liveFeedbackAllowed?: boolean): void {
   endedByPlayer = byPlayer;
   sessionGeneration++;
   const deletion = !next && !byPlayer && snapshot.deletion
@@ -741,7 +743,7 @@ function setSession(next: AccountSession | null, byPlayer = false, advisorEnable
     safeRemoveItem('local', SESSION_KEY);
   }
   updateSnapshot({
-    session: next,
+    session: next, liveFeedbackAllowed,
     advisorEnabled, savingAdvisor: false, advisorSaveFailed: false,
     deletion,
     pendingCount: 0,
@@ -763,6 +765,7 @@ function followStoredSession() {
   const stored = readStoredSession();
   if (stored?.session.token !== snapshot.session?.token) {
     setSession(stored?.session ?? null, true, stored?.advisorEnabled);
+    if (stored) void refreshAccount();
   } else if (stored?.advisorEnabled !== undefined && stored.advisorEnabled !== snapshot.advisorEnabled) {
     // Older tabs can rewrite this session without the field. Only follow an explicit choice.
     ++advisorRequest;
@@ -812,47 +815,63 @@ export function useAccount(): AccountSnapshot {
   return useSyncExternalStore(subscribeAccount, getAccountSnapshot, getAccountSnapshot);
 }
 
-// A read begun before a newer change cannot undo it. Allow one save at a time, never retry it.
+// A preference write can supersede the advisor part of a read without discarding its permission check.
 let advisorRequest = 0;
-export const refreshAdvisorDefault = () => syncAdvisorDefault();
-export const saveAdvisorDefault = (enabled: boolean) => syncAdvisorDefault(enabled);
+let accountRequest = 0;
+// Page load and Continue can overlap. A failed request must not discard a successful answer.
+let appliedAccountRequest = 0;
 
-async function syncAdvisorDefault(enabled?: boolean): Promise<void> {
+export async function refreshAccount(): Promise<void> {
+  const { session, savingAdvisor } = snapshot;
+  const base = accountsUrl();
+  if (!session || !base) return;
+  const request = ++accountRequest, advisor = advisorRequest, gen = sessionGeneration;
+  const before = localGet(SESSION_KEY);
+  try {
+    const resp = await fetch(`${base}/v1/account`, { headers: { Authorization: `Bearer ${session.token}` } });
+    const data = resp.ok ? await resp.json() as { account?: AccountRecord } : null;
+    if (isCurrentSession(gen, session.account.id) && localGet(SESSION_KEY) !== before) followStoredSession();
+    if (request < appliedAccountRequest || !isCurrentSession(gen, session.account.id)) return;
+    if (resp.status === 401) return setSession(null);
+    if (!resp.ok) return;
+    appliedAccountRequest = request;
+    const account = data?.account;
+    const same = account?.id === session.account.id;
+    const patch: Partial<AccountSnapshot> = { liveFeedbackAllowed: same && account.liveFeedbackAllowed === true };
+    if (same && !savingAdvisor && advisor === advisorRequest && typeof account.advisorEnabled === 'boolean') {
+      patch.advisorEnabled = account.advisorEnabled;
+      patch.advisorSaveFailed = false;
+      if (readStoredSession()?.session.token === session.token) storeSession(session, account.advisorEnabled);
+    }
+    updateSnapshot(patch);
+  } catch { /* Offline. Keep only what was already confirmed for this session. */ }
+}
+
+export async function saveAdvisorDefault(enabled: boolean): Promise<void> {
   const { session, savingAdvisor, advisorEnabled } = snapshot;
   const base = accountsUrl();
-  const saving = enabled !== undefined;
-  if (!session || !base || savingAdvisor || (saving && advisorEnabled === undefined)) return;
+  if (!session || !base || savingAdvisor || advisorEnabled === undefined) return;
   const gen = sessionGeneration, request = ++advisorRequest;
   const before = localGet(SESSION_KEY);
-  const current = () => {
-    // A sign-out or a new choice in another tab can reach storage before its event reaches this page.
-    if (isCurrentSession(gen, session.account.id) && localGet(SESSION_KEY) !== before) followStoredSession();
-    return request === advisorRequest && isCurrentSession(gen, session.account.id);
-  };
-  if (saving) updateSnapshot({ savingAdvisor: true, advisorSaveFailed: false });
+  updateSnapshot({ savingAdvisor: true, advisorSaveFailed: false });
+  let resp: Response | undefined;
   let value: unknown;
   try {
-    const headers = { Authorization: `Bearer ${session.token}` };
-    const resp = saving
-      ? await fetch(`${base}/v1/account/preferences`, {
-          method: 'PUT', headers: { ...headers, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ advisorEnabled: enabled }),
-        })
-      : await fetch(`${base}/v1/account`, { headers });
-    if (!current()) return;
-    if (resp.status === 401) return setSession(null);
-    if (resp.ok) {
-      const data = await resp.json() as { advisorEnabled?: unknown; account?: AccountRecord };
-      value = saving ? data.advisorEnabled : data.account?.advisorEnabled;
-    }
+    resp = await fetch(`${base}/v1/account/preferences`, {
+      method: 'PUT', headers: { Authorization: `Bearer ${session.token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ advisorEnabled: enabled }),
+    });
+    if (resp.ok) value = (await resp.json() as { advisorEnabled?: unknown }).advisorEnabled;
   } catch { /* Offline or unreadable reply. Keep the last confirmed choice. */ }
-  if (!current()) return;
-  if (typeof value !== 'boolean' || (saving && value !== enabled)) {
-    if (saving) updateSnapshot({ savingAdvisor: false, advisorSaveFailed: true });
+  if (isCurrentSession(gen, session.account.id) && localGet(SESSION_KEY) !== before) followStoredSession();
+  if (request !== advisorRequest || !isCurrentSession(gen, session.account.id)) return;
+  if (resp?.status === 401) return setSession(null);
+  if (value !== enabled) {
+    updateSnapshot({ savingAdvisor: false, advisorSaveFailed: true });
     return;
   }
-  if (readStoredSession()?.session.token === session.token) storeSession(session, value);
-  updateSnapshot({ advisorEnabled: value, savingAdvisor: false, advisorSaveFailed: false });
+  if (readStoredSession()?.session.token === session.token) storeSession(session, enabled);
+  updateSnapshot({ advisorEnabled: enabled, savingAdvisor: false, advisorSaveFailed: false });
 }
 
 async function readErrorMessage(resp: Response, fallback: string): Promise<string> {
@@ -912,7 +931,7 @@ export async function verifySignInCode(
       void endServerSession(base, session.token);
       return { ok: false, error: 'You signed in from another tab.' };
     }
-    setSession(session, false, advisorEnabled);
+    setSession(session, false, advisorEnabled, data.account.liveFeedbackAllowed === true);
     // Refresh cloud saves and push only local saves already owned by this account.
     void syncAfterSignIn();
     return { ok: true, session };

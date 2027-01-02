@@ -14,7 +14,7 @@ import { TechPanel } from './TechPanel';
 import { TopBar } from './TopBar';
 import { useGame } from '../store';
 import { FixtureClient } from '../test/fixtureEngine';
-import type { CityView, PlayerView } from '../types';
+import type { CityView, Faction, PlayerView } from '../types';
 import type { FactionChoice } from '../lobby';
 import { setResearchQueue } from '../orders';
 
@@ -195,7 +195,7 @@ it('research is a named full-screen dialog, focuses Close and traps both Tab dir
   expect(document.getElementById(dialog.getAttribute('aria-labelledby')!)?.textContent).toBe('Research');
   const close = dialog.querySelector<HTMLButtonElement>('[aria-label="Close research"]')!;
   expect(document.activeElement).toBe(close);
-  const stops = [...dialog.querySelectorAll<HTMLElement>('button:not(:disabled), summary, [tabindex="0"]')].filter((el) => !el.closest('details:not([open])') || el.tagName === 'SUMMARY');
+  const stops = [...dialog.querySelectorAll<HTMLElement>('button:not(:disabled):not([tabindex="-1"]), summary, [tabindex="0"]')].filter((el) => !el.closest('details:not([open])') || el.tagName === 'SUMMARY');
   const first = stops[0], last = stops.at(-1)!;
   expect(first).toBe(close);
   first.focus();
@@ -239,7 +239,7 @@ function PickerHarness({ initial, onChange, label = 'Seat 1 faction' }: { initia
 }
 
 it('the faction stage shows one sheet at a time, never stacked tooltips', () => {
-  // Choosing a tile swaps the one sheet for that faction; there are no tooltip bubbles at all.
+  // Choosing a tile swaps the one sheet for that faction; no tooltip opens (the Advanced heading has the only one).
   vi.useFakeTimers();
   render(createElement(PickerHarness, { initial: 'India', onChange: vi.fn(), label: 'Your faction' }));
   click(container.querySelector<HTMLElement>('.faction-current')!);
@@ -254,8 +254,8 @@ it('the faction stage shows one sheet at a time, never stacked tooltips', () => 
     expect(document.activeElement).toBe(option);
     expect(option.getAttribute('aria-selected')).toBe('true');
     expect(container.querySelectorAll('[aria-selected="true"]')).toHaveLength(1);
-    // Only the chosen option is described by the sheet; no tooltip bubbles exist at all.
-    expect(container.querySelectorAll('[aria-describedby]')).toHaveLength(1);
+    // Only the chosen option is described by the sheet; no tooltip is open.
+    expect(container.querySelectorAll('[role="option"][aria-describedby]')).toHaveLength(1);
     expect(option.getAttribute('aria-describedby')).toBe(sheet.id);
     expect(document.querySelectorAll('[role="tooltip"]:not([hidden])')).toHaveLength(0);
     expect(container.querySelectorAll('.fs-sheet')).toHaveLength(1);
@@ -287,14 +287,15 @@ it('the faction stage names its value; arrows, Home and End pick as they move; R
   click(trigger);
   const list = container.querySelector('[role="listbox"]')!;
   expect(list.getAttribute('aria-label')).toBe('Seat 1 faction');
-  const options = [...list.querySelectorAll<HTMLButtonElement>('[role="option"]')];
+  const options = [...container.querySelectorAll<HTMLButtonElement>('[role="option"]')];
+  const last = (n: number) => options.at(-n)!.dataset.faction as Faction;
   // Opening the stage focuses the current value, not just the first tile.
   expect(document.activeElement?.getAttribute('aria-selected')).toBe('true');
   expect(document.activeElement?.textContent).toContain('India');
   expect(onChange).not.toHaveBeenCalled();
   key(document.activeElement!, 'End');
   expect(document.activeElement).toBe(options.at(-1));
-  expect(onChange).toHaveBeenLastCalledWith(FACTIONS.at(-1));
+  expect(onChange).toHaveBeenLastCalledWith(last(1));
   key(document.activeElement!, 'Home');
   expect(document.activeElement).toBe(options[0]);
   expect(onChange).toHaveBeenLastCalledWith('Random');
@@ -302,16 +303,16 @@ it('the faction stage names its value; arrows, Home and End pick as they move; R
   expect(document.activeElement).toBe(options.at(-1));
   // Arrowing picks: the sheet follows and the seat's trigger already shows the choice.
   key(document.activeElement!, 'ArrowUp');
-  expect(onChange).toHaveBeenLastCalledWith(FACTIONS.at(-2));
+  expect(onChange).toHaveBeenLastCalledWith(last(2));
   expect(container.querySelector('.fs-sheet')!.textContent).toContain(options.at(-2)!.querySelector('.fs-tile-name')!.textContent);
-  expect(trigger.getAttribute('aria-label')).toContain(FACTION_INFO[FACTIONS.at(-2)!].name);
+  expect(trigger.getAttribute('aria-label')).toContain(FACTION_INFO[last(2)].name);
   // Return closes the stage and keeps the choice; it does not pick anything new.
   onChange.mockClear();
   key(container.querySelector('dialog')!, 'Enter');
   expect(onChange).not.toHaveBeenCalled();
   expect(container.querySelector('dialog')!.open).toBe(false);
   expect(document.activeElement).toBe(trigger);
-  expect(trigger.getAttribute('aria-label')).toContain(FACTION_INFO[FACTIONS.at(-2)!].name);
+  expect(trigger.getAttribute('aria-label')).toContain(FACTION_INFO[last(2)].name);
 });
 
 it('clicking a faction tile picks it and the stage stays open; the button names the choice, and it, Return and Escape all keep it', () => {
@@ -347,7 +348,7 @@ it('clicking a faction tile picks it and the stage stays open; the button names 
   expect(onChange).not.toHaveBeenCalled();
   expect(document.activeElement).toBe(trigger);
   expect(trigger.getAttribute('aria-label')).toMatch(/Byzantium/);
-  // Tab only visits the button and the chosen tile, so the wrap keeps focus inside the dialog.
+  // Tab visits the button, what Advanced means and the chosen tile (the only buttons are the first and last), so the wrap keeps focus inside the dialog.
   click(trigger);
   const stops = [...dialog.querySelectorAll<HTMLElement>('button:not(:disabled):not([tabindex="-1"])')];
   expect(stops.map((b) => b.className.includes('fs-confirm') || b.getAttribute('aria-selected') === 'true')).toEqual([true, true]);

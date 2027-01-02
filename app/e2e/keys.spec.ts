@@ -5,6 +5,7 @@ import { chooseCapitalProduction } from './opening';
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
 import { choosePeople, setMapSeed } from './mapSeed';
+import { openDiplomacy, panel } from './sections';
 
 // The user's report: "sometimes when I press the arrows the map doesn't move, and sometimes when I
 // press Return the turn doesn't end." Clicked buttons kept focus and the turn report blocked keys.
@@ -17,7 +18,10 @@ async function startSolo(page: Page) {
   await choosePeople(page, 'Switzerland');
   await page.getByRole('button', { name: /^Start game/ }).click();
   await expect(page.getByTestId('turn-number')).toHaveText('1');
-  await page.getByTestId('advisor').getByRole('button', { name: 'Turn off for this game', exact: true }).click();
+  await page.getByTestId('advisor').getByRole('button', { name: 'Only important tips', exact: true }).press('Enter');
+  // The welcome owned Return until now. Chosen by keyboard, its card goes and the turn has the key back.
+  await expect(page.getByTestId('advisor')).toHaveCount(0);
+  await expect(page.locator('.turn-action-dock').getByText('Return', { exact: true })).toBeVisible();
 }
 
 const cameraX = (page: Page) => page.evaluate(() => (window as unknown as { legatumMap: { camera: { x: number } } }).legatumMap.camera.x);
@@ -71,7 +75,7 @@ test('arrows pan and Return selects decisions after mouse clicks, with the turn 
   await expect(page.getByTestId('turn-number')).toHaveText('2');
   // Leave the next research decision pending so Shift+Enter reviews it.
   await page.locator('.topbar .research-chip').click();
-  await page.locator('.tree-action').getByRole('button', { name: /^Remove .* from the queue$/ }).click();
+  await page.getByTestId('tree-queue').getByRole('button', { name: /^Remove .* from the queue$/ }).click();
   await page.getByRole('button', { name: 'Close research', exact: true }).click();
   await page.keyboard.press('Shift+Enter');
   const confirmation = page.getByRole('dialog', { name: 'End turn with decisions pending?' });
@@ -112,13 +116,11 @@ test('Return first closes what covers the map, then selects the next decision (G
     await expect(page.locator('dialog.tech-modal')).toHaveCount(0);
   }
 
-  // The diplomacy inbox and the objective sheet close on Return as well.
-  await openRivals(page);
+  // The side panel leaves the map in play, so Escape closes it. The objective sheet closes on Return as well.
+  await openDiplomacy(page);
+  await page.keyboard.press('Escape');
+  await expect(panel(page)).toBeHidden();
   const rivals = page.getByTestId('leader-ribbon-popover');
-  await rivals.getByRole('button', { name: /^Diplomacy( \(\d+\))?$/ }).click();
-  await expect(page.getByRole('dialog', { name: 'Diplomacy', exact: true })).toBeVisible();
-  await page.keyboard.press('Enter');
-  await expect(page.getByRole('dialog', { name: 'Diplomacy', exact: true })).toHaveCount(0);
   await page.getByRole('region', { name: 'Victory race', exact: true }).getByRole('button', { name: 'Score ledger', exact: true }).click();
   await expect(page.getByTestId('objective-sheet')).toBeVisible();
   await page.keyboard.press('Enter');

@@ -223,6 +223,7 @@ it('rings the exact rival row named in the Diplomatic Deals lesson', () => {
 it('rings the Diplomacy control for the Quick Trade comparison lesson', () => {
   const [r1, r2] = view.players.filter((p) => p.team !== view.team && p.alive);
   view.turn = 10;
+  view.market = [{ kind: 'Iron', q: 0, can_sell: 0 }] as never;
   view.diplomacy.deals = true;
   view.diplomacy.met = [view.team, r1.team, r2.team];
   view.diplomacy.actions = [

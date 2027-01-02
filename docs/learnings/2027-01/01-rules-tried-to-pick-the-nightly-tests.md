@@ -18,6 +18,9 @@
   evenly spaced. With 24 hours between runs (median 93 code changes) the right change is among the first three in 23 of
   48 cases; with four hours (25 changes) in 33; with two hours (10 changes) in 34. Taking the three newest changes
   instead finds 2, 11 and 22. In 13 of the 48 the change and the test share no text, so matching can't find it.
+- **This ranking is now a command,** `tools/ci/why_red.py`, and the full run starts every four hours. On the red run of
+  1 January it named the right change for all four broken tests; one had no words in common and took the suspects of the
+  test beside it.
 - **Check an assumed cause against the time of the run.** One change blamed for a failure had merged after that run.
 
 The table of causes is on issue 5256.

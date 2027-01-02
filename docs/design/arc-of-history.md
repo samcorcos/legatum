@@ -108,6 +108,7 @@ The late ones are technologies AI empires leave until they need them.
 
 ## Exceptions we chose
 
+- **Mining comes after Bronze Working.** People mined flint, and [copper by the 5th millennium BC](https://en.wikipedia.org/wiki/Rudna_Glava), long before bronze. In the game Mining stands for the search for iron ore, and Bronze Working stays open on turn 1 because it unlocks the Workshop (#5289).
 - **Steel comes with Iron Working.** Smiths did make steel in small amounts in antiquity. The game uses one good for all of it, because one more material would add work and no new decision.
 - **Coal is a single fuel.** Charcoal made most iron before 1709. Charging wood would be tedious.
 - **Haber–Bosch comes with Mass Mobilisation,** because war is what spread it.

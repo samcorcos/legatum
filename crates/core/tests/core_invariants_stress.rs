@@ -1338,6 +1338,7 @@ fn generate_exhaustive_fuzz_orders(
             razing: rng.chance(50),
         });
         list.push(Order::PursueMission {
+            target: None,
             chapter: 1,
             route: 1,
             city: Some(sample_city),

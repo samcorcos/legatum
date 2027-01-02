@@ -4,6 +4,8 @@ Part of the Legatum rules reference (index: `index.md`). Answers: How did save c
 Entries written before 2026-12-31 use the old AI level names: Hard is today's Normal, Normal is Easy, and Easy is Very Easy.
 Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the original section headings are kept inside.
 
+**Ancient prerequisites (2027-01-01, #5289).** Mining needs Bronze Working and Sailing needs Irrigation. Mathematics needs only Writing and Iron Working. The rules version changes because older games could already be researching or queuing Mining or Sailing without the prerequisite. Loading an older save is refused.
+
 **Mission choice (2027-01-01, #5250).** Saves remember the highest mission chapter each human player has started, even after cancellation. See `missions.md`.
 
 **Walls under siege (2027-01-01, #5213).** Saves include fractional wall health. Work after combat adds to the physical bar, including on unfinished Walls. See `cities-and-production.md` and `combat.md`.

@@ -22,7 +22,7 @@ import type { Hex, PlayerView, UnitView } from '../types';
 import { hexEq, hexToPixel, tileIndex, within } from '../hex';
 import { cityFireView, cityFireIsLethal, upgradeSaves } from '../cityFire';
 import { ZOOM_REST_MS } from './plainMap';
-import { bannerReach, draw, HEX_SIZE, perf, releaseSurfaceMarks, repaintLand, terrainStats, worldBounds, ambientClipRects, fogRevealClipBoxes, hoverClipBoxes, orderConfirmClipBoxes, type Camera, type RenderInput, type SelectionRing, type SurfaceFrameReason, type TerritoryOverlay } from './render';
+import { bannerReach, draw, HEX_SIZE, perf, releaseSurfaceMarks, repaintLand, terrainStats, worldBounds, ambientClipRects, fogRevealClipBoxes, hoverClipBoxes, orderConfirmClipBoxes, type Camera, type RenderInput, type SelectionRing, type Stands, standsOf, type SurfaceFrameReason, type TerritoryOverlay } from './render';
 import { fontEpoch } from './sprites';
 import { onIconLoad } from '../icons';
 import { tileCycle } from './tileCycle';
@@ -238,7 +238,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   // Anchors and picks must stay on the last frame the player can see.
   const presented = useRef<Camera | null>(null);
   /** What stands in 3D on that frame: an overlay-only or clipped frame repaints marks round the same pieces. */
-  const standing = useRef<Pick<RenderInput, 'view' | 'modeledCities' | 'modeledImprovements' | 'modeledLandmarks' | 'modeledUnits' | 'modeledWonders' | 'flyers' | 'paintedUnits' | 'paintedWoods' | 'ruinsOnTheirWay'> | null>(null);
+  const standing = useRef<Stands & Pick<RenderInput, 'view'> | null>(null);
   const visibleCamera = () => presented.current ?? cam.current;
   // An Option drag on the 3D table: where it began, and how the table stood.
   const leaning = useRef<{ id: number; from: Point; stance: Stance } | null>(null);
@@ -1957,8 +1957,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
         return;
       }
       if (!overlayOnly) {
-        const { view, modeledCities, modeledImprovements, modeledLandmarks, modeledUnits, modeledWonders, flyers, paintedUnits, paintedWoods, ruinsOnTheirWay } = input;
-        standing.current = underlay ? { view, modeledCities, modeledImprovements, modeledLandmarks, modeledUnits, modeledWonders, flyers, paintedUnits, paintedWoods, ruinsOnTheirWay } : null;
+        standing.current = underlay ? { view: input.view, ...standsOf(input) } : null;
       } else if (underlay) Object.assign(input, standing.current);
       // Only a presented frame counts when checking whether the shot crossed impact between frames.
       if (underlay && input.fx && lastTableFx.current?.plan === input.fx.plan) input.fx.previousT = lastTableFx.current.t;

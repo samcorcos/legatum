@@ -1,6 +1,6 @@
 ## 2027-01-01: Copying a large canvas to the graphics chip stops the page for 0.1 to 0.2 s
 
-Found while removing the one slow frame from the zoom to the Empire map (`?empirezoom=1`, off by default, #4798).
+Found while removing the one slow frame from the zoom to the Empire map (#4798).
 Today's 3D map has the same pause each time the zoom passes another 1.25 times.
 
 - **The cause.** The borders and marks are painted on a 2D canvas and copied with `copyExternalImageToTexture`. Chrome keeps that canvas on the

@@ -1,6 +1,6 @@
 //! Research and sources: `docs/design/missions/mongols.md`.
 use super::prelude::*;
-use crate::types::UnitKind::{AutonomousArmour, Cataphract, Cavalry, Cuirassier, EarlyTank, Tank};
+use crate::types::UnitKind::{AutonomousArmour, Cataphract, Cavalry, EarlyTank, Tank};
 
 pub(super) const TREE: Tree = Tree {
     title: "The roads of the khan",
@@ -54,16 +54,15 @@ pub(super) const TREE: Tree = Tree {
                 prize: Prize::Gold { amount: 400 },
             },
             Mission {
-                name: "Seize the craftsmen",
-                why: "Your riders can take a city but not build one. March home with the people who can.",
-                history: "In 1221 the Mongols took Gurganj, in Central Asia, house by house. Juvaini says they sent its craftsmen east, enslaved the children and young women and killed the other men. His figure of 100,000 craftsmen is doubted.",
+                name: "Avenge the envoys",
+                why: "Deny your enemy the cities your riders cannot stay to defend.",
+                history: "In 1218 Otrar’s governor had the merchants of Chinggis Khan’s caravan killed. The shah of Khwarazm then executed the khan’s envoy. Mongol armies took Otrar, then in 1221 massacred inhabitants of Merv and Nishapur, though the death toll is uncertain.",
                 site: &[Capital],
-                deeds: &[Take {
-                    aim: Aim::Largest,
-                    cities: 1,
-                    terms: Terms::Triumph,
-                }],
-                prize: Prize::Building { building: Forge },
+                deeds: &[Raze(8)],
+                prize: Prize::Units {
+                    unit: crate::data::KESHIG_KIND,
+                    count: 2,
+                },
             },
         ],
         [
@@ -76,23 +75,16 @@ pub(super) const TREE: Tree = Tree {
                 prize: Prize::Gold { amount: 500 },
             },
             Mission {
-                name: "Ring Baghdad",
-                why: "The richest city you know trusts its walls. Leave it no road and no river to use.",
-                history: "In 1258 Hülegü’s army built a wall around Baghdad and closed the river above and below it. When the city gave up, the Mongols massacred men, women and children. The caliph was killed too; accounts differ on how.",
-                site: &[Frontier(6)],
-                deeds: &[
-                    Ring(3),
-                    Take {
-                        aim: Aim::Largest,
-                        cities: 1,
-                        terms: Terms::Taken,
-                    },
-                    Raid(2),
-                ],
-                prize: Prize::Units {
-                    unit: Cuirassier,
-                    count: 1,
-                },
+                name: "Seize the craftsmen",
+                why: "Your riders can take a city but not build one. March home with the people who can.",
+                history: "In 1221 the Mongols took Gurganj, in Central Asia, house by house. Juvaini says they sent its craftsmen east, enslaved the children and young women and killed the other men. His figure of 100,000 craftsmen is doubted.",
+                site: &[Capital],
+                deeds: &[Take {
+                    aim: Aim::Forge,
+                    cities: 1,
+                    terms: Terms::Triumph,
+                }],
+                prize: Prize::Building { building: Forge },
             },
         ],
         [

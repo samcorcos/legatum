@@ -3,6 +3,7 @@
 // No JSX.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useGame } from './store';
+import { getAccountSession } from './platform/accounts';
 import { listAutosaves } from './platform/autosaveStore';
 import { hostNextGameWithFeedback } from './net/hosting';
 import { rememberedSeat, rememberSeat, type ServerStatus } from './remote';
@@ -196,8 +197,13 @@ export function useLobbyFlow() {
     (rawStaging.config.human_factions ?? []).join() !== (humanFactions(access) ?? []).join();
   const writeSettings = draft.kind === 'editing' || draft.kind === 'starting' ? draft.writeSettings || accessMoved : false;
 
+  // A sign-in can change in another tab while Start is checking for a saved game.
+  const feedbackSession = useRef<ReturnType<typeof getAccountSession>>(null);
+  const optedIn = (l: Lobby) => !!l.liveFeedback && !!feedbackSession.current && feedbackSession.current === getAccountSession();
   const setLobby = (next: Lobby) => {
     if (draft.kind !== 'editing') return;
+    if (!next.liveFeedback) feedbackSession.current = null;
+    else if (!draft.lobby.liveFeedback) feedbackSession.current = getAccountSession();
     // The host's own name is the one offered next time.
     if (mode === 'host' && next.slots[0]?.name !== draft.lobby.slots[0]?.name) rememberPlayerName(next.slots[0]?.name ?? '');
     const changedLevel = levelOf(next) !== levelOf(draft.lobby);
@@ -326,12 +332,12 @@ export function useLobbyFlow() {
     // The player may have signed out in another tab since pressing Start; the lobby says what needs the account.
     if (problems(l).length) return;
     const setup = buildOrReport(l);
-    if (setup) void startGame(setup, { liveFeedback: l.liveFeedback === true });
+    if (setup) void startGame(setup, { liveFeedback: optedIn(l) });
   };
   const start = () => {
     if (draft.kind !== 'editing' || blockers.length || busy) return;
     const current = draft.lobby;
-    if (mode === 'host') hostNextGameWithFeedback(current.liveFeedback === true);
+    if (mode === 'host') hostNextGameWithFeedback(optedIn(current));
     if (room) {
       setDraft({ kind: 'starting', lobby: current, writeSettings: draft.writeSettings, restoredRoomId: draft.restoredRoomId, restored: draft.restored });
       set({ busy: 'Starting…', error: null });

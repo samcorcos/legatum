@@ -12,12 +12,12 @@ import { FixtureClient, keepAliveCity, refreshVision, blankMap } from '../test/f
 import type { Event, Hex, PlayerView } from '../types';
 import { centerOnWorld, toggleWholeMap } from './camera';
 import { CITY_SHIMMER_MS } from './cityShimmer';
-import { HEX_SIZE } from './grid';
+import { HEX_SIZE, stackOffset, stackSpacing, tokenHalf } from './grid';
 import { EMPIRE_AGE, empireOpenIn, empireSwitchOn } from '../empireUnlock';
 import { empireZoomOn, goTo, knownLand, openMiddle, panelWidth, useEmpire } from './empire';
 import { NO_CHAT, useAsk, useChat } from '../ui/ask/askState';
 import { destinations, searchDestinations } from '../ui/commandDestinations';
-import { EMPIRE_INTRO } from '../ui/empireIntro';
+import { EMPIRE_INTRO } from '../ui/advisorTips';
 import { useEmpirePanel } from './empirePanelShown';
 import { drawEmpire } from './empireMap';
 import { EmpireView } from './EmpireView';
@@ -27,10 +27,11 @@ import { buildCombatPlan } from './combatFx';
 import { buildMomentPlan, movesEnd } from './momentFx';
 import { drawCityPins } from './pinDraw';
 import { createMapSurface, type MapSurface } from './mapSurface';
+import { MAX_ZOOM, MIN_ZOOM } from './gestures';
 import { useMapTouch } from './mapTouch';
 import { playedBoard } from './playedBoard';
-import { draw, perf } from './render';
-import { dragged, NORMAL, setStance, useStance } from './stance';
+import { draw, perf, standsOf } from './render';
+import { dragged, LEAN_MAX, LEAN_MIN, NORMAL, setStance, useStance } from './stance';
 import { MapControls, TableControls } from './TableControls';
 import { tableStandIn } from './tableStandIn';
 import { terrainSpritesReady } from './terrainVariant';
@@ -567,11 +568,22 @@ describe('the lock of the Empire view', () => {
     rest();
     expect(share()).toBe(0);
     expect(hook().camera).toMatchObject(left);
+    // Empire does the same now, so the button is gone with the way back.
+    expect(document.querySelector('.whole-map')).toBeNull();
     // The next press has nowhere to go back to.
     act(() => toggleWholeMap()); rest();
     expect(share()).toBe(1);
     act(() => toggleWholeMap()); rest();
     expect(share()).toBe(0);
+  });
+  it('keeps the Whole map button until Empire does the same, and always on the 2D map', () => {
+    const button = () => document.querySelector('.whole-map');
+    age(EMPIRE_AGE - 1);
+    expect(button()).not.toBeNull();
+    age(EMPIRE_AGE);
+    expect(button()).toBeNull();
+    act(() => useEmpire.setState({ ready: false }));
+    expect(button()).not.toBeNull();
   });
   it('the command bar lists one way to each place, also when the wheel went there', () => {
     const at = { x: W / 2, y: H / 2 }, names = ['Whole map', 'Go back on the map', 'Empire view', 'Tactical view'];
@@ -1428,24 +1440,64 @@ it('a badge picks its own unit, whatever hex is behind it', () => {
   expect(useGame.getState().selection).toEqual({ kind: 'unit', id: own.id });
 });
 
+/** A city pin with `count` units on its tile: its click box, and its head and point as they are drawn. */
+function pinAt(pinned: Hex, count: number) {
+  const head = { x: 0, y: 0, r: 0 }, tip = { x: 0, y: 0 };
+  const ctx = new Proxy({}, {
+    get: (_, k) => k === 'getTransform' ? () => ({ a: 1 }) : k === 'arc' ? (x: number, y: number, r: number) => Object.assign(head, { x, y, r }) : k === 'lineTo' ? (x: number, y: number) => Object.assign(tip, { x, y }) : () => {},
+    set: () => true,
+  });
+  const hits = drawCityPins(ctx as never, [{ hex: pinned, blocked: false }], () => count, hook().toScreen, HEX_SIZE * hook().camera.zoom, hook().camera.table!.lean);
+  return { hits, head, tip };
+}
+
 it("while pinning, a click on a pin's picture means the pin's tile, whatever hex is behind it", () => {
   const pinned = { q: 11, r: 10 };
   stand({ lean: 20, turn: 0 });
-  // The real marker: on open ground, then beside the unit on its tile.
-  for (const occupied of [false, true]) {
-    const p = hook().toScreen(pinned);
-    const hits = drawCityPins(new Proxy({}, { get: (_, k) => k === 'getTransform' ? () => ({ a: 1 }) : () => {}, set: () => true }) as never,
-      [{ hex: pinned, blocked: false }], () => occupied, () => p, HEX_SIZE * hook().camera.zoom);
+  // On open ground, beside the unit on its tile, and in front of two.
+  for (const count of [0, 1, 2]) {
+    const { hits, head } = pinAt(pinned, count);
     vi.mocked(draw).mockReturnValue({ ...drawn, pinHits: hits } as never);
     act(() => {
       useGame.setState({ selection: null, pinMode: false });
       hook().redraw();
     });
     frame();
-    const { x, y, w, h } = hits[0].rect, head = { x: x + w / 2, y: y + (occupied ? h - 2 : 2) };
-    expect(hook().hexAt(head.x, head.y)).not.toEqual(pinned);
+    // The edge of its head that hangs over the next tile.
+    const edge = { x: head.x, y: head.y + (count > 1 ? 1 : -1) * (head.r - 1) };
+    expect(hook().hexAt(edge.x, edge.y), `${count} units`).not.toEqual(pinned);
     act(() => useGame.setState({ pinMode: true }));
-    expect(hook().hexAt(head.x, head.y)).toEqual(pinned);
+    expect(hook().hexAt(edge.x, edge.y)).toEqual(pinned);
+  }
+});
+
+it('a pin with units on its tile points at that tile, at every zoom and in every stance', () => {
+  const pinned = { q: 11, r: 10 };
+  for (const lean of [LEAN_MIN, NORMAL.lean, LEAN_MAX]) for (const turn of [0, 30, 90]) for (const zoom of [MIN_ZOOM, 0.6, 1.25, MAX_ZOOM]) {
+    stand({ lean, turn });
+    act(() => {
+      hook().camera.zoom = zoom;
+      hook().redraw();
+    });
+    frame();
+    for (const count of [1, 2]) {
+      const { head, tip } = pinAt(pinned, count);
+      for (const at of [tip, head]) expect(hook().hexAt(at.x, at.y), `lean ${lean}, turn ${turn}, zoom ${zoom}, ${count} units`).toEqual(pinned);
+    }
+  }
+});
+
+it('a pin in front of two units covers neither of their counters', () => {
+  for (const zoom of [0.7, 1, 1.25, MAX_ZOOM]) {
+    const hexPx = HEX_SIZE * zoom, half = tokenHalf(hexPx), head = { x: 0, y: 0, r: 0 };
+    const ctx = new Proxy({}, { get: (_, k) => k === 'getTransform' ? () => ({ a: 1 }) : k === 'arc' ? (x: number, y: number, r: number) => Object.assign(head, { x, y, r }) : () => {}, set: () => true });
+    drawCityPins(ctx as never, [{ hex: { q: 0, r: 0 }, blocked: false }], () => 2, () => ({ x: 0, y: 0 }), hexPx);
+    for (const i of [0, 1]) {
+      const c = stackOffset(i, hexPx, stackSpacing(hexPx));
+      const dx = Math.max(0, Math.abs(head.x - c.x) - half), dy = Math.max(0, Math.abs(head.y - c.y) - half);
+      // A rounded corner may touch; the picture on the counter stays clear.
+      expect(Math.hypot(dx, dy), `zoom ${zoom}, unit ${i}`).toBeGreaterThan(head.r * 0.5);
+    }
   }
 });
 
@@ -1888,6 +1940,25 @@ it('repaints the 2D overlay unclipped on plain 3D hover and order-confirm ripple
   expect(clip).not.toHaveBeenCalled();
   expect(vi.mocked(draw).mock.calls.length).toBeGreaterThan(0);
   expect(perf.overlayOnlyFrames).toBeGreaterThan(beforeOverlay);
+});
+
+it('a hover keeps everything the 3D board said about its picture, so no mark moves until the next full frame', () => {
+  const said = Object.fromEntries(Object.keys(standsOf({})).map((name) => [name, new Map()]));
+  vi.spyOn(surface, 'draw').mockImplementation((input) => { Object.assign(input, said); return true; });
+  rest();
+  act(() => hook().redraw());
+  frame();
+  const full = vi.mocked(draw).mock.lastCall![1];
+  perf.reset();
+  const at = hook().toScreen({ q: 7, r: 9 });
+  press('pointermove', at.x, at.y);
+  frame();
+  expect(perf.overlayOnlyFrames).toBe(1);
+  const quick = vi.mocked(draw).mock.lastCall![1];
+  expect(quick.hover).toEqual({ q: 7, r: 9 });
+  expect(quick.workSides).toBe(said.workSides);
+  const facts = standsOf(quick);
+  for (const [name, value] of Object.entries(standsOf(full))) expect(facts[name as keyof typeof facts], name).toBe(value);
 });
 
 it('still submits a 3D frame when a selected Settler hover changes its TablePage founding ring, or during recording / deferred retry', () => {

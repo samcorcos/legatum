@@ -246,6 +246,10 @@ impl Planner<'_> {
                     ) && self.mongol_iron_push();
                 let air_bonus = self.air_tech_bonus(o.tech, o.cost.total);
                 let mut value = self.tech_value_with(o.tech, &signals) + air_bonus;
+                // A coast crossing can make Sailing the best opening. Start its prerequisite.
+                if o.tech == TechId::Irrigation && !r.known.contains(&TechId::Sailing) {
+                    value = value.max(self.tech_value_with(TechId::Sailing, &signals));
+                }
                 if self.mission_wants_unit_tech(o.tech) {
                     value += MISSION_UNIT_TECH;
                 }
@@ -699,7 +703,7 @@ impl Planner<'_> {
                     150
                 }
             }
-            TechId::Writing | TechId::Irrigation
+            TechId::Writing
                 if self.faction == Faction::Rome
                     && self.normal_defense()
                     && d.rome_siege_prereq_push > 0
@@ -1420,13 +1424,29 @@ mod tests {
         let inland_val = p_inland.sailing_value();
 
         // Coastal city separated by a Coast channel (col 5) from another landmass (cols 6..11).
-        let mut b = ViewBuilder::new(12, 8).city(1, ME, off(4, 3), 3);
-        for r in 0..8 {
-            b = b.terrain(off(5, r), legatum_core::Terrain::Coast);
-        }
-        let coastal = b.build();
+        let coast = || {
+            let mut b = ViewBuilder::new(12, 8).city(1, ME, off(4, 3), 3);
+            for r in 0..8 {
+                b = b.terrain(off(5, r), legatum_core::Terrain::Coast);
+            }
+            b
+        };
+        let irrigated = coast().known_techs(&[TechId::Irrigation]).build();
+        let coastal = coast().build();
         let p_coastal = planner(&coastal);
         let coastal_val = p_coastal.sailing_value();
+        // When the crossing outweighs the usual economic and science openings,
+        // the planner should go straight through Irrigation to Sailing.
+        let first = |view: &PlayerView| {
+            let mut p = planner(view);
+            p.decisions.research_economy_percent = 40;
+            p.decisions.research_science_percent = 40;
+            p.decisions.bronze_bias = 100;
+            p.research_order()[0]
+        };
+        assert_eq!(first(&coastal), TechId::Irrigation);
+        assert_eq!(first(&irrigated), TechId::Sailing);
+        assert_ne!(first(&inland), TechId::Irrigation);
 
         assert!(
             coastal_val >= inland_val + 100,

@@ -428,8 +428,8 @@ mod tests {
             .build();
         v.research.progress = 1000;
         let mut missing = KindSet::new();
-        // Mathematics requires Irrigation, Writing and Iron Working (which needs Bronze Working);
-        // the rolling two-era foundation adds nothing for a Classical technology.
+        // Irrigation stays first even though Mathematics only needs Writing and Iron Working.
+        // Iron Working needs Bronze Working on this tree.
         prerequisites(Default::default(), TechId::Mathematics, &[], &mut missing);
         let schedule = research_schedule(&Ctx::new(&v), &missing);
         assert_eq!(schedule[&TechId::Irrigation], 1);

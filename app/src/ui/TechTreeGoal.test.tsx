@@ -9,6 +9,7 @@ import { queueSchedule, queueThrough } from './eraResearch';
 
 let view: PlayerView;
 beforeEach(async () => {
+  localStorage.setItem('legatum.tech-tree-details.v2', 'shown');
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }));
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
   const client = new FixtureClient();
@@ -67,7 +68,7 @@ it('a queued technology that lands after the last turn says the game ends first,
     render(<TechTree view={view} faction={view.players.find((p) => p.id === view.me)!.faction} queue={queue} schedule={schedule}
       goal={null} locked={false} onResearchNow={() => {}} onReplace={() => {}} onQueue={() => {}} onRemove={() => {}} onGoal={() => {}} />);
     return { last: schedule.at(-1)!.arrivalTurn!, card: document.querySelector(`.tree-node[data-tech="${queue.at(-1)}"] .tn-meta`)!.textContent,
-      head: document.querySelector('.tree-detail-head p')!.textContent!, plan: [...document.querySelectorAll('.tree-plan li small')].map((el) => el.textContent) };
+      head: document.querySelector('.tree-detail-head p')!.textContent!, plan: [...document.querySelectorAll('.tree-queue li small')].map((el) => el.textContent) };
   };
   const roomy = show(1_000_000);
   expect(roomy.card).toBe(`Done turn ${roomy.last}`);

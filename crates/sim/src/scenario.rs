@@ -679,6 +679,7 @@ pub fn describe(state: &GameState, order: &Order) -> (String, String) {
             chapter,
             route,
             city: at,
+            ..
         } => (
             at.as_ref().map(city).unwrap_or_default(),
             format!(

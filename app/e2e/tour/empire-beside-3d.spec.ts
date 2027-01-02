@@ -2,6 +2,7 @@
 // `empire-beside.spec.ts` has the 2D map. This needs a graphics card.
 import type { Page } from '@playwright/test';
 import { test, expect } from '../fixtures';
+import { everyday } from './empireEveryday';
 import { beginMedievalAge, changeView, MAP_ARGS, needsTheMap, openMap, share, zoom } from './empireMap';
 import { parkMouse, shot, SIZES, type GameWindow } from './helpers';
 
@@ -96,8 +97,73 @@ for (const size of SIZES) test.describe(`the sections on the 3D map ${size.name}
     await expect(panel(page)).toBeHidden();
   });
 
+  test('before the Empire view opens, the advisor’s card keeps clear of Tactical and Empire', async ({ page }) => {
+    await openMap(page, 'trade-t120', 120, undefined, true);
+    await changeView(page, (v) => { v.world_age = 2; v.diplomacy.proposals = []; });
+    await nothingSelected(page);
+    await page.keyboard.press('c');
+    await tabs(page).filter({ hasText: 'Army' }).click();
+    const card = page.getByTestId('advisor'), buttons = page.locator('.empire-switch');
+    await expect(card).toBeVisible({ timeout: 20_000 });
+    await expect(buttons).toBeVisible();
+    // Wherever the city it is about stands, in the card's usual place too.
+    for (const [q, r] of [[0, 0], [1, 1], [0, 2], [-1, 2], [2, 0], [0, -1]] as const) {
+      await page.evaluate(([q, r]) => {
+        const s = (window as unknown as GameWindow).legatum.getState(), v = s.views![s.seat]!, at = v.cities.find((c) => c.owner === v.me)!.pos;
+        s.jumpTo({ q: at.q + q, r: at.r + r });
+      }, [q, r] as const);
+      await page.waitForTimeout(1500);
+      await expect.poll(async () => {
+        const a = (await card.boundingBox())!, b = (await buttons.boundingBox())!;
+        return a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y;
+      }, { message: 'the card leaves the map buttons in view' }).toBe(true);
+    }
+    await shot(page, size, 'beside-advisor-and-map-buttons');
+  });
+
+  test('Rivals in the command bar leads from the Empire view to the table beside the close map', async ({ page }) => {
+    await openMap(page, 'trade-t120', 120);
+    await beginMedievalAge(page);
+    await nothingSelected(page);
+    for (const from of ['Army', 'Overview']) {
+      await page.getByRole('button', { name: 'Empire', exact: true }).click();
+      await expect.poll(() => share(page), { timeout: 20_000 }).toBe(1);
+      await page.locator(`.ep-nav > [data-section="${from}"]`).click();
+      await page.locator('[data-game-map]').focus();
+      await page.keyboard.press('Control+k');
+      await page.getByRole('combobox', { name: 'Ask a question, or find anything in the game' }).fill('Rivals');
+      await page.keyboard.press('Enter');
+      const table = page.getByTestId('leader-ribbon-popover');
+      await expect(table).toBeVisible({ timeout: 10_000 });
+      await expect.poll(() => share(page), { timeout: 20_000 }).toBe(0);
+      await expect(table.getByRole('button', { name: 'Score ledger' })).toBeVisible();
+      if (from === 'Army') await shot(page, size, 'rivals-from-the-empire-view');
+      await table.getByRole('button', { name: 'Close Rivals table' }).click();
+      await expect(table).toBeHidden();
+    }
+  });
+
+  for (const age of ['Classical', 'Medieval'] as const) test(`an ordinary turn in the ${age} Age: Gold given, Iron bought, cities compared, a unit upgraded`, async ({ page }) => {
+    await openMap(page, 'trade-t120', 120);
+    await everyday(page, age, (name) => shot(page, size, `${name}-${age.toLowerCase()}`));
+  });
+
+  test('M goes there and back for someone who watches a game between AI empires', async ({ page }) => {
+    await openMap(page, 'trade-t120', 120);
+    await beginMedievalAge(page);
+    await nothingSelected(page);
+    await page.evaluate(() => (window as unknown as GameWindow).legatum.setState((s) => ({ observer: { ...s.observer, active: true } })));
+    // The view is open once its button says so: before that, M still shows the whole map.
+    await expect(page.getByRole('button', { name: 'Empire', exact: true })).toHaveAttribute('aria-keyshortcuts', 'M');
+    await page.locator('[data-game-map]').focus();
+    for (const to of [1, 0]) {
+      await page.keyboard.press('m');
+      await expect.poll(() => share(page), { timeout: 20_000 }).toBe(to);
+    }
+  });
+
   test.describe('on a touch screen', () => {
-    test.use({ hasTouch: true });
+    test.use({ hasTouch: true, empireIntro: 'show' });
     test('the advisor introduces the Empire view clear of the card of a tapped tile', async ({ page }) => {
       await openMap(page, 'p892-alliance-loop-t20', 20);
       await changeView(page, (v) => { v.world_age = 2; v.diplomacy.proposals = []; });

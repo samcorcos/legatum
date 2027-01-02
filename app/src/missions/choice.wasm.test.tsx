@@ -211,3 +211,33 @@ it('a guest sends Ready only after choosing', async () => {
     vi.unstubAllGlobals();
   }
 });
+
+it('lets the Mongols end the turn with no provincial city or known Forge, including after a refused target', async () => {
+  const s = turnFlowFixture();
+  s.world_age = 4;
+  const home = s.cities.find((c) => c.owner === 0)!;
+  s.players[0].faction = s.setup.players[0].faction = 'Mongols';
+  const client = new FixtureClient();
+  client.load(JSON.stringify(s));
+  expect(choice(client.view(0))?.slot.chapter).not.toBe(3);
+  // A completed Medieval mission opens the Renaissance pair. Only our capital exists.
+  s.players[0].missions = { 3: { city: home.id, city_name: home.name, started: 1, base_population: 1, done: 1, scoring: true, counts: [] } };
+  client.load(JSON.stringify(s));
+  const view = client.view(0);
+  expect(view.mission_choice).toBe(3);
+  expect(choice(view)).toBeUndefined();
+  useGame.setState({ screen: 'game', client, views: [view, client.view(1)], humans: [0, 1], seat: 0,
+    ready: [false, false], orders: [[], []], errors: [[], []] });
+  const text = missionText('Mongols', 3, 2)!, target = s.cities.find((c) => c.owner === 1)!.id;
+  render(<><DecisionNotice /><SidebarMissions view={view} /></>);
+  act(() => { beginMission(missionNode(view, 0, text, []), { city: home.id, name: home.name, population: home.population }, 'Mongols', target); });
+  const { orders, errors } = useGame.getState();
+  expect(orders[0]).toMatchObject([{ type: 'PursueMission', chapter: 3, route: 2, city: home.id, target }]);
+  expect(errors[0]).toHaveLength(1);
+  expect(screen.getByRole('status').textContent).toContain(`Can’t begin “${text.name}”`);
+  expect(screen.getByTestId('side-mission-refused-3-2').textContent).toContain(errors[0]![0]!.message);
+  expect(screen.queryByTestId('side-mission-3-2')).toBeNull();
+  expect(choice(view, orders[0], errors[0])).toBeUndefined();
+  await act(() => useGame.getState().toggleReady(0));
+  expect(useGame.getState().ready[0]).toBe(true);
+});
