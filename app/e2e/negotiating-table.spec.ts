@@ -181,8 +181,8 @@ for (const size of SIZES) for (const key of ['a', 'd']) test(`${key.toUpperCase(
   expect(await orders()).toEqual([expect.objectContaining({ type: 'RespondToProposal', proposal: 901, accept: key === 'a' })]);
 });
 
-// At 1000x600 the send button reaches over End turn, the one thing that can't be taken back.
-for (const second of ['a second click a little to the side', 'a double click']) test(`${second} on Offer Peace never ends the turn behind it`, async ({ page }) => {
+/** At 1000x600 the send button reaches over End turn, the one thing that can't be taken back: a spot on both, x to x + 14. */
+async function overEndTurn(page: Page) {
   // Nothing else to decide this turn, so End turn needs no second look.
   const quiet = () => withFront(mid(), { me: INDIA, enemy: SPARTA, names: INDIA_SPARTA.names, edit: (s) => {
     s.setup.deals = true;
@@ -204,8 +204,36 @@ for (const second of ['a second click a little to the side', 'a double click']) 
   const x = Math.max(a.x, b.x) + 6, y = (Math.max(a.y, b.y) + Math.min(a.y + a.height, b.y + b.height)) / 2;
   expect(x + 14).toBeLessThan(Math.min(a.x + a.width, b.x + b.width));
   expect(y, 'the two buttons share a strip of the screen').toBeLessThan(Math.min(a.y + a.height, b.y + b.height));
-  if (second === 'a double click') await page.mouse.dblclick(x, y, { delay: 40 });
-  else { await page.mouse.click(x, y); await page.waitForTimeout(60); await page.mouse.click(x + 14, y); }
+  return { table, orders, turn, end, x, y };
+}
+/** Two quick presses 14 px apart, and the milliseconds between them by the browser's own clock. */
+async function pressTwice(page: Page, { x, y }: { x: number; y: number }) {
+  await page.evaluate(() => { const w = window as unknown as { presses: number[] }; w.presses = []; window.addEventListener('pointerdown', (e) => w.presses.push(e.timeStamp), true); });
+  // Straight to Chrome, with Node's own timer: `page.mouse` and `page.waitForTimeout` wait for a busy page, so the second press came late (#5310).
+  const chrome = await page.context().newCDPSession(page);
+  const click = (at: number) => (['mousePressed', 'mouseReleased'] as const).map((type) => chrome.send('Input.dispatchMouseEvent', { type, x: at, y, button: 'left', clickCount: 1 }));
+  const first = click(x);
+  await new Promise((done) => setTimeout(done, 150));
+  await Promise.all([...first, ...click(x + 14)]);
+  const presses = await page.evaluate(() => (window as unknown as { presses: number[] }).presses);
+  expect(presses).toHaveLength(2);
+  return presses[1]! - presses[0]!;
+}
+for (const second of ['a second click a little to the side', 'a double click']) test(`${second} on Offer Peace never ends the turn behind it`, async ({ page, browserName }) => {
+  test.skip(second !== 'a double click' && browserName !== 'chromium', 'the quick presses go through Chrome');
+  test.setTimeout(120_000);
+  let at = await overEndTurn(page);
+  if (second === 'a double click') await page.mouse.dblclick(at.x, at.y, { delay: 40 });
+  // A press 250 ms after the table has gone may end the turn (`guard.ts`), so one that came late proves nothing: try again.
+  else for (let tries = 1; await pressTwice(page, at) >= 250; tries++) {
+    expect(tries, 'no second press came within 250 ms').toBeLessThan(4);
+    // That press may have ended the turn, and its orders are saved.
+    const { origin } = new URL(page.url());
+    await page.goto('about:blank');
+    await (await page.context().newCDPSession(page)).send('Storage.clearDataForOrigin', { origin, storageTypes: 'all' });
+    at = await overEndTurn(page);
+  }
+  const { table, orders, turn, end } = at;
   await expect(table).toHaveCount(0);
   await page.waitForTimeout(400);
   expect(await orders()).toHaveLength(1);
