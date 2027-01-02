@@ -1797,7 +1797,7 @@ impl Board {
         Ok(())
     }
 
-    /// Where the seat's goods travel this turn, and the hexes nobody goes to: `[seat, [{path, load, era, scholar}, ...], [tile, ...]]`.
+    /// Where the seat's road traffic travels this turn, and the hexes nobody goes to: `[seat, [{path, load, era}, ...], [tile, ...]]`.
     /// After the roads.
     pub fn update_caravans(&mut self, json: &str) -> Result<(), String> {
         let sight = self.land.sight.as_ref().ok_or("No land yet")?;
@@ -3954,8 +3954,7 @@ impl Board {
                 if c.share == 0. || !live(tile) {
                     continue;
                 }
-                let own = c.scholar.map_or(caravans::PACK, |_| caravans::SCHOLARS);
-                let Some((pack, loaded)) = models.find(own) else {
+                let Some((pack, loaded)) = models.find(caravans::PACK) else {
                     continue;
                 };
                 let Some(model) = loaded.pack.models.get(c.model) else {
@@ -3965,7 +3964,6 @@ impl Board {
                 let (rows, part) = (loaded.clips.get(c.model))
                     .map_or(([0; 2], 0), |clip| clip.at(c.rolled / (clip.stride * size)));
                 let [r, g, b, _] = Stand::new([0.; 3], 0., true).owner;
-                let [r, g, b] = c.scholar.unwrap_or([r, g, b]);
                 let body = Stand {
                     rows,
                     scale: size,

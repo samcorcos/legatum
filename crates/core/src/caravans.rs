@@ -2,13 +2,15 @@
 //!
 //! Food is pooled, so no rule says whose Food feeds whom. This picks one answer for the picture: what a city
 //! gives up beyond what comes back to it goes to the nearest cities that gain. Every city that gains is sent
-//! exactly what it gains (the road bonus included), and no other city is sent anything. A deal names two empires and
-//! no city. Its Food takes the shortest open road between a city of each, only from or to the road network that the
-//! forecast says supplies or gets it. From there the viewer's own caravans carry on,
-//! unless that city shares in no network and the Food ends there.
+//! exactly what it gains (the road bonus included), and no other city is sent anything. Production sent over
+//! open roads (Byzantium's capital supply and active Factory corridors) uses the same caravans and sums into
+//! the same stream on matching paths. A deal names two empires and no city. Its Food takes the shortest open
+//! road between a city of each, only from or to the road network that the forecast says supplies or gets it.
+//! From there the viewer's own caravans carry on, unless that city shares in no network and the Food ends there.
 //! Nothing in the rules reads this.
 use crate::bitset::BitSet;
 use crate::food::{Flow, Leg};
+use crate::industry::CorridorView;
 use crate::roads::{self, CommercialSight};
 use crate::state::GameState;
 use crate::types::{CityId, PlayerId};
@@ -62,6 +64,12 @@ impl Traffic {
                 continue;
             };
             let state = &*crate::deal_start::DealStart::carried(state, p.id);
+            let corridors = if state.setup.rule_experiments.industry {
+                crate::industry::view_with_vision(state, p.id, seen, None).active_corridors
+            } else {
+                Vec::new()
+            };
+            let capital_prod = crate::industry::seen_supply(state, p.id);
             let (food, legs) = crate::food::forecast_flows_and_legs(state, p.id, None);
             let trades = trades(p.id, legs);
             let roads = CommercialSight::with_visible(state, p.id, seen.clone());
@@ -77,7 +85,19 @@ impl Traffic {
                 })
                 .map(|c| c.id)
                 .collect();
-            pictures.insert(p.id, caravans(state, p.id, &roads, &food, &trades, &known));
+            pictures.insert(
+                p.id,
+                caravans(
+                    state,
+                    p.id,
+                    &roads,
+                    &food,
+                    &trades,
+                    &capital_prod,
+                    &corridors,
+                    &known,
+                ),
+            );
         }
         Self(pictures)
     }
@@ -248,13 +268,42 @@ pub(crate) fn scholars(
     out
 }
 
-/// `flows` are the viewer's own cities on the roads, and `known` every city it knows.
+fn push_shipment(
+    out: &mut Vec<Shipment>,
+    from: PlayerId,
+    to: PlayerId,
+    path: Vec<u32>,
+    load: i32,
+    era: u8,
+) {
+    if load <= 0 || path.len() < 2 {
+        return;
+    }
+    if let Some(same) = out
+        .iter_mut()
+        .find(|s| s.from == from && s.to == to && s.caravan.era == era && s.caravan.path == path)
+    {
+        same.caravan.load += load;
+    } else {
+        out.push(Shipment {
+            from,
+            to,
+            caravan: Caravan { path, load, era },
+        });
+    }
+}
+
+/// `flows` are the viewer's own cities on the roads, `capital_prod` is Production sent to
+/// Byzantium's capital, `corridors` are active Factory road corridors, and `known` every city it knows.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn caravans(
     state: &GameState,
     viewer: PlayerId,
     sight: &CommercialSight,
     flows: &BTreeMap<CityId, Flow>,
     trades: &[Trade],
+    capital_prod: &BTreeMap<CityId, i32>,
+    corridors: &[CorridorView],
     known: &BTreeSet<CityId>,
 ) -> Vec<Shipment> {
     let place = |id: &CityId| state.map.index(state.cities[id].pos);
@@ -296,19 +345,15 @@ pub(crate) fn caravans(
             road.reverse();
         }
         let sender = if load > 0 { trade.with } else { viewer };
-        if let Some(same) = out.iter_mut().find(|c| c.caravan.path == road) {
-            same.caravan.load += load.abs();
-        } else if load != 0 {
-            out.push(Shipment {
-                from: sender,
-                to: if load > 0 { viewer } else { trade.with },
-                caravan: Caravan {
-                    path: road,
-                    load: load.abs(),
-                    era: crate::eras::era_of(state, sender),
-                },
-            });
-        }
+        let to = if load > 0 { viewer } else { trade.with };
+        push_shipment(
+            &mut out,
+            sender,
+            to,
+            road,
+            load.abs(),
+            crate::eras::era_of(state, sender),
+        );
     }
 
     // The viewer's own cities, one road network at a time.
@@ -349,17 +394,52 @@ pub(crate) fn caravans(
             if load > 0 {
                 left[a] -= load;
                 wants[b] -= load;
-                out.push(Shipment {
-                    from: viewer,
-                    to: viewer,
-                    caravan: Caravan {
-                        path: path(&roads[a], to[b].1),
-                        load,
-                        era,
-                    },
-                });
+                push_shipment(
+                    &mut out,
+                    viewer,
+                    viewer,
+                    path(&roads[a], to[b].1),
+                    load,
+                    era,
+                );
             }
         }
+    }
+    // Production sent to Byzantium's capital over open commercial roads sums into the same stream.
+    if let Some(capital) = crate::capital_supply::capital(state, viewer)
+        && let Some(cap_tile) = place(&capital)
+        && let Some(cap_net) = open[cap_tile]
+    {
+        for (&id, &sent) in capital_prod {
+            if id == capital || sent <= 0 {
+                continue;
+            }
+            let Some(from_tile) = place(&id) else {
+                continue;
+            };
+            if open[from_tile] != Some(cap_net) {
+                continue;
+            }
+            let seen = reach(state, &open, from_tile);
+            if seen[cap_tile].is_some() {
+                push_shipment(&mut out, viewer, viewer, path(&seen, cap_tile), sent, era);
+            }
+        }
+    }
+    // Active Factory road corridors use the same caravans and merge on matching paths.
+    for corridor in corridors {
+        if corridor.blocked_at.is_some() || corridor.production <= 0 || corridor.path.len() < 2 {
+            continue;
+        }
+        let Some(road): Option<Vec<u32>> = corridor
+            .path
+            .iter()
+            .map(|&h| state.map.index(h).map(|i| i as u32))
+            .collect()
+        else {
+            continue;
+        };
+        push_shipment(&mut out, viewer, viewer, road, corridor.production, era);
     }
     out
 }
@@ -413,10 +493,19 @@ mod tests {
         trades: &[Trade],
     ) -> Vec<(usize, usize, i32)> {
         let known = s.cities.keys().copied().collect();
-        let rows: Vec<_> = caravans(s, A, sight, &flows(net), trades, &known)
-            .into_iter()
-            .map(|s| s.caravan)
-            .collect();
+        let rows: Vec<_> = caravans(
+            s,
+            A,
+            sight,
+            &flows(net),
+            trades,
+            &BTreeMap::new(),
+            &[],
+            &known,
+        )
+        .into_iter()
+        .map(|s| s.caravan)
+        .collect();
         for row in &rows {
             let hex = |i: u32| s.map.hex_at(i as usize);
             assert!(
@@ -501,6 +590,8 @@ mod tests {
             &sight,
             &flows([-20, 0, 20, 0]),
             &[],
+            &BTreeMap::new(),
+            &[],
             &s.cities.keys().copied().collect(),
         );
         let path = &road[0].caravan.path;
@@ -579,6 +670,107 @@ mod tests {
             cities: s.cities_of(A).map(|c| c.id).collect(),
             pooled: true,
         }];
-        assert!(caravans(&s, A, &sight, &BTreeMap::new(), &trades, &known).is_empty());
+        assert!(
+            caravans(
+                &s,
+                A,
+                &sight,
+                &BTreeMap::new(),
+                &trades,
+                &BTreeMap::new(),
+                &[],
+                &known,
+            )
+            .is_empty()
+        );
+    }
+
+    #[test]
+    fn production_to_byzantine_capital_and_factory_corridors_merge_into_one_caravan_stream() {
+        let (mut s, sight) = fork([A; 4]);
+        s.setup.rule_experiments.peoples_test = true;
+        s.player_mut(A).faction = crate::types::Faction::Byzantium;
+        // City 2 sends 6 Food + 8 Production to capital (City 1): summed into one stream of load 14.
+        // City 3 sends 0 Food + 5 Production to capital: emits its own Production caravan of load 5.
+        let capital_prod = BTreeMap::from([(CityId(1), -13), (CityId(2), 8), (CityId(3), 5)]);
+        let known = s.cities.keys().copied().collect();
+        let rows = |flows_in: BTreeMap<CityId, Flow>, corridors: &[CorridorView]| {
+            let city = |i: u32| {
+                let at = s.map.hex_at(i as usize);
+                s.cities.values().find(|c| c.pos == at).unwrap().id.0 as usize
+            };
+            let mut out: Vec<_> = caravans(
+                &s,
+                A,
+                &sight,
+                &flows_in,
+                &[],
+                &capital_prod,
+                corridors,
+                &known,
+            )
+            .into_iter()
+            .map(|r| {
+                (
+                    city(r.caravan.path[0]),
+                    city(*r.caravan.path.last().unwrap()),
+                    r.caravan.load,
+                )
+            })
+            .collect();
+            out.sort_unstable();
+            out
+        };
+        assert_eq!(rows(flows([6, -6, 0, 0]), &[]), [(2, 1, 14), (3, 1, 5)]);
+
+        // Active Factory corridor from City 4 to City 1 merges with Food sharing on the same road.
+        let open = sight.components(&s, A, A);
+        let c4 = s.map.index(s.cities[&CityId(4)].pos).unwrap();
+        let c1 = s.map.index(s.cities[&CityId(1)].pos).unwrap();
+        let corridor_hexes: Vec<_> = path(&reach(&s, &open, c4), c1)
+            .into_iter()
+            .map(|i| s.map.hex_at(i as usize))
+            .collect();
+        let active = CorridorView {
+            from: CityId(4),
+            to: CityId(1),
+            production: 12,
+            path: corridor_hexes.clone(),
+            blocked_at: None,
+        };
+        let blocked = CorridorView {
+            from: CityId(4),
+            to: CityId(1),
+            production: 0,
+            path: Vec::new(),
+            blocked_at: Some(corridor_hexes[1]),
+        };
+        assert_eq!(
+            rows(flows([10, -6, 0, -4]), &[active]),
+            [(2, 1, 14), (3, 1, 5), (4, 1, 16)]
+        );
+        assert_eq!(
+            rows(flows([10, -6, 0, -4]), &[blocked]),
+            [(2, 1, 14), (3, 1, 5), (4, 1, 4)]
+        );
+
+        // Unconnected city sending Production to capital emits no off-road caravan.
+        let off_road = Hex::from_offset(1, 1);
+        s.cities
+            .insert(CityId(5), bare_city(CityId(5), A, off_road, false));
+        let prod_with_isolated = BTreeMap::from([(CityId(1), -10), (CityId(5), 10)]);
+        assert!(
+            caravans(
+                &s,
+                A,
+                &sight,
+                &BTreeMap::new(),
+                &[],
+                &prod_with_isolated,
+                &[],
+                &s.cities.keys().copied().collect(),
+            )
+            .is_empty()
+        );
     }
 }

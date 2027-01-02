@@ -5,7 +5,6 @@ import { constructionStage, sitesOf } from './constructionSites';
 import { neighborIndex } from './grid';
 import { landmarksOf } from './landmarks';
 import { tombPieces } from './tombLandmark';
-import { ownerColor } from './unitModel';
 
 /** Matches legatum_render::board::packets::Improvement. */
 export interface ImprovementSite {
@@ -48,17 +47,22 @@ export function sitePacket(view: PlayerView): Site[] {
 export const fishPacket = (view: PlayerView): number[] => view.tiles.flatMap((t, tile) => t.explored && t.visible && t.resource === 'Fish' ? [tile] : []);
 
 /** Matches legatum_render::board::caravans::Route. */
-export type CaravanRoute = NonNullable<PlayerView['caravans']>[number] & { scholar?: [number, number, number] };
+export type CaravanRoute = NonNullable<PlayerView['caravans']>[number];
 
-/** Road traffic this seat can see, and the scholars with their empires' colours. While a turn plays back, a road may not be there yet, and then nothing goes along it. */
+/** Road traffic this seat can see (Food, Production, and tech diffusion), merged into one stream per road and era. While a turn plays back, a road may not be there yet, and then nothing goes along it. */
 export function caravanPacket(view: PlayerView): CaravanRoute[] {
   const { tiles, width, height } = view;
   const linked = (a: number, b: number) => [0, 1, 2, 3, 4, 5].some((side) => neighborIndex(a, side, width, height) === b && (tiles[a]!.road ?? 0) >> (6 - side) % 6 & 1);
-  const rows: CaravanRoute[] = [
-    ...(view.caravans ?? []).map(({ path, load, era }) => ({ path, load, era })),
-    ...scholarsOf(view).map(({ path, era, from }) => ({ path, load: 1, era, scholar: ownerColor(view, from) })),
-  ];
-  return rows.filter(({ path }) => path.every((tile, k) => tiles[tile]?.explored && (!k || linked(path[k - 1]!, tile))));
+  const merged = new Map<string, CaravanRoute>();
+  const add = (path: number[], load: number, era: number) => {
+    const key = `${era}:${path.join(',')}`;
+    const existing = merged.get(key);
+    if (existing) existing.load += load;
+    else merged.set(key, { path, load, era });
+  };
+  for (const { path, load, era } of view.caravans ?? []) add(path, load, era);
+  for (const { path, era } of scholarsOf(view)) add(path, 1, era);
+  return [...merged.values()].filter(({ path }) => path.every((tile, k) => tiles[tile]?.explored && (!k || linked(path[k - 1]!, tile))));
 }
 
 /** The works standing on the land this seat knows, by tile. */

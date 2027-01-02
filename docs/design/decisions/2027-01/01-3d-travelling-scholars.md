@@ -1,5 +1,7 @@
 # Scholars bring knowledge along the trade roads of the 3D map
 
+*Superseded for the 3D model by [`02-3d-one-caravan-model.md`](02-3d-one-caravan-model.md) (#5353, Sam, 2027-01-01): technology diffusion now uses the standard era caravan model in every era instead of a separate donkey-cart scholar pack. The privacy rules and tile-card hover line remain.*
+
 2027-01-01, #4757. Sam, 2026-12-31: "we may even want some visual, kind of like we have for caravans, to show that technology is moving from one country to another, maybe capital to capital or something."
 
 **Decision (the lead).** While another empire's knowledge makes your current research cheaper, a scholar with a donkey cart of papyrus rolls travels a trade road from its capital to yours, as far as you know them. He is a picture only. He can't be selected, attacked or stopped, and he changes no rule.
