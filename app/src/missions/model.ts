@@ -13,6 +13,7 @@ import { empireIfMet } from '../empires';
 import { RESOURCE_INFO } from '../resources';
 import { andList } from '../rivalWin';
 import { upperFirst } from '../plural';
+import { HIRE_DEED } from '../hire';
 import { askWords, CHAPTERS, ROUTES, missionText, type MissionText, type MissionTreeText } from './catalog';
 
 /** The first chapter whose missions score only while their city is held (the tree's `held`, for the map, which draws before the words load). */
@@ -235,7 +236,10 @@ export function missionNode(view: PlayerView, player: PlayerId, text: MissionTex
   const names = orList(v?.targets?.filter((t) => !t.done).map((t) => t.name) ?? []);
   const asks = v?.status === 'active' ? v.demand : undefined;
   const city = v?.status === 'active' ? cityOf(view, v) : null;
-  const say = (words: readonly string[]) => lost || muster || names || asks || city ? words.map((said, i) => {
+  // Under the peoples test the Celts hire a soldier where the rite was (core `hire`).
+  const hires = at !== undefined && !!view.rule_experiments?.peoples_test && view.players.find((p) => p.id === player)?.faction === 'Celts';
+  const say = (words: readonly string[]) => lost || muster || names || asks || city || hires ? words.map((said, i) => {
+    if (hires && i === at) return HIRE_DEED;
     const w = (city ? inCity(said, city) : said).replace('the rival city', () => names || 'the rival city');
     if (asks && i === text.concession) return `Take a city from ${withThe(empireIfMet(view, asks.payer))}, then give it back in a Peace that pays ${words === text.deeds ? 'you' : 'them'} ${sumWords(asks)}`;
     if (names && i === text.take) return `${w}: ${names}`;

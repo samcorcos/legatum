@@ -1967,6 +1967,9 @@ pub struct PlayerView {
     /// How many rival cities this viewer (`me`) has bought via Buy a city; drives the progressive surcharge.
     #[serde(default, skip_serializing_if = "is_zero_u32")]
     pub cities_bought: u32,
+    /// Peoples test: where the viewer hires its soldiers, and whom (`hire::view`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hire: Option<Box<crate::hire::HireView>>,
     /// The fall of Constantinople, public: each living Byzantium's capital (`buy_city::capital_views`). Empty with the rule off.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub byzantine_capitals: Vec<crate::buy_city::CapitalFallView>,
@@ -2210,6 +2213,7 @@ impl PlayerView {
             air_contacts: Vec::new(),
             city_buys: Vec::new(),
             cities_bought: self.cities_bought,
+            hire: None,
             byzantine_capitals: Vec::new(),
             great_works: Vec::new(),
             standings: self.standings.clone(),
@@ -3991,6 +3995,7 @@ fn build_player_view(
             air_contacts: Vec::new(),
             city_buys: Vec::new(),
             cities_bought: 0,
+            hire: None,
             byzantine_capitals,
             caravans: Vec::new(),
             scholars: Vec::new(),
@@ -4352,6 +4357,19 @@ fn build_player_view(
         air_contacts: state.air_contacts.get(&me).cloned().unwrap_or_default(),
         city_buys,
         cities_bought: player.cities_bought,
+        hire: if lightweight {
+            None
+        } else {
+            crate::hire::view(state, me, visible).map(|mut hire| {
+                let soldier = ProductionItem::Unit {
+                    unit: UnitKind::Spearman,
+                };
+                hire.upkeep = full
+                    .then(|| unit_upkeep_preview(state, me, soldier, military_units, gold_per_turn))
+                    .flatten();
+                hire
+            })
+        },
         byzantine_capitals,
         great_works: crate::projects::great_work_views(state, me),
         standings,
@@ -4851,7 +4869,7 @@ fn unit_view(
 /// projects, which have no upkeep.
 fn unit_upkeep_preview(
     state: &GameState,
-    c: &City,
+    owner: PlayerId,
     item: ProductionItem,
     military_units: i32,
     gold_per_turn: i32,
@@ -4862,14 +4880,13 @@ fn unit_upkeep_preview(
     if !data::pays_upkeep(unit) {
         return None;
     }
-    let before = economy::upkeep_breakdown_with_military(state, c.owner, military_units).total;
+    let before = economy::upkeep_breakdown_with_military(state, owner, military_units).total;
     let units = economy::units_made(
         &state.setup.rule_experiments,
-        state.player(c.owner).faction,
+        state.player(owner).faction,
         item,
     );
-    let after =
-        economy::upkeep_breakdown_with_military(state, c.owner, military_units + units).total;
+    let after = economy::upkeep_breakdown_with_military(state, owner, military_units + units).total;
     let delta = after - before;
     Some(UpkeepPreview {
         free: delta == 0,
@@ -4880,7 +4897,7 @@ fn unit_upkeep_preview(
         } else {
             data::military_upkeep_rules(
                 state.setup.rule_experiments.faction_rules_off,
-                state.player(c.owner).faction,
+                state.player(owner).faction,
             )
         },
         gold_per_turn_after: gold_per_turn - delta,
@@ -5421,7 +5438,7 @@ fn city_detail(
                 })
                 .flatten(),
             upkeep: full
-                .then(|| unit_upkeep_preview(state, c, item, military_units, gold_per_turn))
+                .then(|| unit_upkeep_preview(state, c.owner, item, military_units, gold_per_turn))
                 .flatten(),
             improvement: match item {
                 ProductionItem::Improvement { tile, .. } => improvement_preview(state, c, tile),

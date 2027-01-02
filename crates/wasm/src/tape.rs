@@ -140,6 +140,7 @@ impl Tape {
                                     | "SetStandingBuy"
                                     | "GiveGold"
                                     | "BuyCity"
+                                    | "HireUnit"
                                     | "Coalition"
                                     | "PursueMission"
                                     | "SetProvinceFocus"
@@ -758,6 +759,10 @@ mod tests {
                 amount: 25,
             },
             Order::BuyCity { city: CityId(29) },
+            Order::HireUnit {
+                camp: Hex::new(3, -2),
+                kind: UnitKind::Spearman,
+            },
             Order::Coalition {
                 against: TeamId(2),
                 join: true,
@@ -796,7 +801,7 @@ mod tests {
         ]
     }
 
-    const ORDER_VARIANTS: usize = 48;
+    const ORDER_VARIANTS: usize = 49;
 
     fn variant_index(order: &Order) -> usize {
         match order {
@@ -848,6 +853,7 @@ mod tests {
             Order::MarketBuy { .. } => 45,
             Order::MarketSell { .. } => 15,
             Order::SetStandingBuy { .. } => 47,
+            Order::HireUnit { .. } => 48,
         }
     }
 

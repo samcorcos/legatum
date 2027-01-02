@@ -768,6 +768,7 @@ impl ScriptedBrain {
         }
         p.pass("cities");
         p.plan_city_purchase();
+        p.hire_soldiers();
         p.operation_buys();
         p.plan_siege_buys();
         p.plan_cities();
@@ -3065,7 +3066,7 @@ impl<'a> Planner<'a> {
         }
         // Solvent empires invest their income. A reserve pays an actual deficit, not a
         // growing arbitrary tax on every city; it must not strand a dying empire's gold.
-        deficit.max(defender)
+        deficit.max(defender).max(self.hire_reserve())
     }
 
     /// Pressure rises in the second half, or when a hostile team approaches its public VP

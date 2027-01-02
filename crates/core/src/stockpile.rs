@@ -26,7 +26,7 @@ pub fn held(player: &Player, kind: SupplyKind) -> i32 {
     player.stock.get(&kind).copied().unwrap_or(0)
 }
 
-fn item_costs(state: &GameState, p: PlayerId, item: ProductionItem) -> Vec<Cost> {
+pub(crate) fn item_costs(state: &GameState, p: PlayerId, item: ProductionItem) -> Vec<Cost> {
     let player = state.player(p);
     industry::item_costs(
         state.setup.rule_experiments,
@@ -259,6 +259,15 @@ pub(crate) fn buy_check_with<R: Reason>(
 ) -> Option<R> {
     let except = bought_build(city.id, city.producing, item);
     item_check(state, city, item, except, rows)
+}
+
+/// Why `p` can't pay the materials of a soldier hired at a camp (`hire`).
+pub(crate) fn hire_shortage(
+    state: &GameState,
+    p: PlayerId,
+    item: ProductionItem,
+) -> Option<String> {
+    shortage(state, p, &item_costs(state, p, item), None, None)
 }
 
 /// The city whose build in progress a purchase of `item` finishes, if it does.

@@ -6,7 +6,7 @@ import { unitArtSlug, unitMiniatureUrl, unitPanelUrl } from '../unitArt';
 import type { Moment } from './moments';
 
 export type UnitIntroId = string;
-export interface UnitIntroCard { id: UnitIntroId; kind: UnitKind; faction: Faction; /** How it came, when no city trained it. */ via?: 'bought' | 'upgraded' }
+export interface UnitIntroCard { id: UnitIntroId; kind: UnitKind; faction: Faction; /** How it came, when no city trained it. */ via?: 'bought' | 'upgraded' | 'hired' }
 /** Reuse the existing art identity, including faction replacements; films may arrive later. */
 export const unitIntroId = (kind: UnitKind, faction: Faction): UnitIntroId | null =>
   unitArtSlug(kind, faction);
@@ -54,7 +54,7 @@ const MACHINES = new Set<UnitKind>(['FieldCannon', 'Artillery', 'Howitzer', 'Roc
   'HunterKiller', 'CombatDrone', 'Biplane', 'Fighter', 'Bomber', 'JetFighter', 'JetBomber', 'StealthFighter', 'StealthBomber']);
 /** The film's headline: "You trained your first / Archer". */
 export const unitSceneCaption = (card: UnitIntroCard, copy: ReturnType<typeof unitIntroCopy>) => ({
-  kicker: card.via === 'upgraded' ? 'You now have your first' : card.via === 'bought' ? 'You bought your first' : MACHINES.has(card.kind) ? 'You built your first' : 'You trained your first', title: copy.name });
+  kicker: card.via === 'upgraded' ? 'You now have your first' : card.via === 'bought' ? 'You bought your first' : card.via === 'hired' ? 'You hired your first' : MACHINES.has(card.kind) ? 'You built your first' : 'You trained your first', title: copy.name });
 /** What fades in over the film: the miniature, the short rule and the numbers. The rest is in How to Play and on the unit's card. */
 export function unitScene(card: UnitIntroCard, copy: ReturnType<typeof unitIntroCopy>) {
   const { stats } = copy;
@@ -79,9 +79,10 @@ export function unitIntroMoments(events: Event[], before: PlayerView | null, aft
   if (!faction) return [];
   const result: Moment[] = [];
   events.forEach((event, eventIndex) => {
-    const kind = event.type === 'UnitUpgraded' ? event.to :
+    const hired = event.type === 'SoldierHired';
+    const kind = hired ? event.kind : event.type === 'UnitUpgraded' ? event.to :
       (event.type === 'ProductionCompleted' || event.type === 'ItemBought') && event.item.kind === 'Unit' ? event.item.unit : null;
-    if (!kind || !('owner' in event) || event.owner !== after.me) return;
+    if (!kind || (hired ? event.player : 'owner' in event ? event.owner : null) !== after.me) return;
     const id = unitIntroId(kind, faction);
     if (!id || history.includes(key(after.me, id))) return;
     const beforeUnits = isAircraft(kind) ? before.aircraft ?? [] : before.units;
@@ -90,7 +91,7 @@ export function unitIntroMoments(events: Event[], before: PlayerView | null, aft
       (event.type === 'UnitUpgraded' ? u.id === event.unit && beforeUnits.some(old => old.id === u.id && old.kind !== kind) : !beforeUnits.some(old => old.id === u.id)));
     if (!unit) return;
     history.push(key(after.me, id));
-    const card = { id, kind, faction, ...(event.type === 'UnitUpgraded' ? { via: 'upgraded' as const } : event.type === 'ItemBought' ? { via: 'bought' as const } : {}) };
+    const card = { id, kind, faction, ...(event.type === 'UnitUpgraded' ? { via: 'upgraded' as const } : event.type === 'ItemBought' ? { via: 'bought' as const } : hired ? { via: 'hired' as const } : {}) };
     result.push({ id: `unit-intro:${after.turn}:${after.me}:${id}`, eventIndex, tier: 'major', owner: after.me, faction,
       partner: false, at: 'pos' in unit ? unit.pos : after.cities.find(city => city.id === unit.city)?.pos ?? null, title: unitIntroCopy(card).name, effect: '', lore: '', details: [], deltas: [], unitIntro: card });
   });

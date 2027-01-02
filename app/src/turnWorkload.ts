@@ -13,7 +13,7 @@ type DecisionKind = keyof typeof NO_DECISIONS;
 /** Every order has a kind, so a new order does not compile until it has one. */
 const DECISION_KIND: Record<Order['type'], DecisionKind> = {
   SetProduction: 'builds', SetProductionQueue: 'builds', Raze: 'builds',
-  BuyItem: 'purchases', BuyTile: 'purchases', BuyCity: 'purchases',
+  BuyItem: 'purchases', BuyTile: 'purchases', BuyCity: 'purchases', HireUnit: 'purchases',
   MoveUnit: 'units', MoveUnitPath: 'units', SetAutomation: 'units', SetAutoFire: 'units', SleepUnit: 'units',
   SkipUnit: 'units', FoundCity: 'units', DisbandUnit: 'units', UpgradeUnit: 'units', UpgradeSiege: 'units',
   RemoveSiege: 'units', PromoteUnit: 'units', RenameUnit: 'units', AirHeal: 'units', AirRecon: 'units',
@@ -75,7 +75,7 @@ export class TurnWorkload {
     if (invalid) c.invalid_edits++;
     if (removed && !changed.length) c.cancellations++;
     if (changed.some((o) => o.type === 'SetProductionQueue' || o.type === 'SetProduction')) c.production_edits++;
-    if (changed.some((o) => o.type === 'BuyItem' || o.type === 'BuyTile' || o.type === 'BuyCity')) c.purchase_edits++;
+    if (changed.some((o) => o.type === 'BuyItem' || o.type === 'BuyTile' || o.type === 'BuyCity' || o.type === 'HireUnit')) c.purchase_edits++;
     if (changed.some((o) => 'unit' in o || 'plane' in o)) c.unit_edits++;
     if (changed.some((o) => o.type === 'SkipUnit')) c.skips++;
   }

@@ -1,0 +1,33 @@
+/* A barbarian camp's hire list (HirePanel.tsx), and the same rows in a Celtic city. */
+.hire-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--rule);
+}
+.hire-status { margin: 0 0 8px; font: 400 13px/1.4 var(--sans); color: var(--ink); }
+.cp-sub + .hire-status { padding: 0 14px; }
+/* No Buy or queue links here, so the last column is only as wide as its words. */
+.production-choice.hire-row { grid-template-columns: minmax(0, 1fr); }
+.production-choice.hire-row .prod { grid-template-columns: var(--row-art) minmax(0, 1fr) auto; }
+/* The button's word stands beside the name only, so the facts keep the row's whole width. */
+.production-choice.hire-row .prod-text { grid-column: 2 / -1; }
+.production-choice.hire-row .prod-go { align-self: start; }
+.hire-row .prod-head { padding-right: 84px; }
+.hire-panel .hire-row .prod-head { padding-right: 56px; }
+.hire-panel .hire-status { margin: 0; padding: 10px 14px 4px; }
+.hire-panel .prod-list { padding: 4px 14px 12px; }
+.hire-row .prod:disabled { cursor: default; }
+.hire-facts { font: 400 12px/1.3 var(--sans); color: var(--ink-2); }
+.hire-status .hire-upkeep, .hint .hire-upkeep { white-space: nowrap; }
+.hire-panel .cp-saving { padding: 0 14px; }
+/* Three soldiers fit whole in the user's short laptop window. */
+@media (max-height: 640px) {
+  .hire-head { padding: 4px 14px; }
+  /* The line under it says the same. */
+  .hire-head .muted { display: none; }
+  .hire-head .mask-icon { width: 22px; height: 22px; }
+  .hire-panel .hire-status { padding: 4px 14px 0; line-height: 1.25; }
+  .hire-panel .prod-list { padding: 2px 14px 8px; gap: 3px; }
+}

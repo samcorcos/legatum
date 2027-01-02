@@ -4,6 +4,7 @@ import type { GameClient } from '../client';
 import { BUILDING_STATS, buildingFamily, greatWorkRequirement, isNoGoldPlayer, industryProduct, waitsUnderAttack, itemKey, RULES, sameItem, SIEGE_USES_IRON, UNIT_STATS, unitRequires, unitsMade } from '../data';
 import { isAircraft } from '../airText';
 import { hexEq, tileIndex } from '../hex';
+import { hireGold } from '../hire';
 import { isPurchase, orderUnit, pendingTile, queuedAircraftDisbands, UNIT_ACTIONS } from '../orders';
 import { tilePriceTags } from '../map/buyTilePrices';
 import { signedAmount } from './amountParts';
@@ -41,10 +42,10 @@ const quotedBuyCost = (option: ProductionOption, orders: readonly Order[], error
   return Math.floor(prod * quote.gold_percent * (100 - (quote.discount_percent ?? 0)) / 10000);
 };
 
-type SpendOrder = Extract<Order, { type: 'UpgradeUnit' | 'UpgradeSiege' | 'UpgradeAircraft' | 'BuyItem' | 'BuyTile' | 'MarketBuy' }>;
+type SpendOrder = Extract<Order, { type: 'UpgradeUnit' | 'UpgradeSiege' | 'UpgradeAircraft' | 'BuyItem' | 'BuyTile' | 'MarketBuy' | 'HireUnit' }>;
 type LateOrder = Exclude<SpendOrder, { type: 'UpgradeUnit' | 'UpgradeSiege' }>;
 const phase = (order: SpendOrder) => order.type === 'UpgradeUnit' || order.type === 'UpgradeSiege' ? 0
-  : order.type === 'UpgradeAircraft' ? 2 : 1;
+  : order.type === 'HireUnit' ? 2 : order.type === 'UpgradeAircraft' ? 3 : 1;
 
 /** "you have N", or, when queued orders already reserve part of the treasury, "N left after your queued orders". */
 export const goldOnHand = (gold: number, view: PlayerView) => gold === view.economy.gold ? `you have ${thousands(gold)}` : `${thousands(gold)} left after your queued orders`;
@@ -164,7 +165,7 @@ const itemShortage = (view: PlayerView, stock: Stock, item: ProductionItem | nul
 export interface SpendEntry { order: SpendOrder; index: number; gold: number; supplies: readonly Cost[] }
 
 /** Core `rules/mod.rs::resolve_turn`: unit orders (including Siege and land upgrades), `cities::apply_city_orders` in
- * list order, then `air::resolve_ranged_phase` upgrades by plane id. Purchases, upgrades and Siege pay their materials
+ * list order, then soldiers for hire (`hire::reserve_orders`), then `air::resolve_ranged_phase` upgrades by plane id. Purchases, upgrades and Siege pay their materials
  * at once, and removing Siege gives its own back; a build sets its own aside when it starts and gives them back when the city switches away.
  * Prices come only from the core view's quotes, never from copied game rules. */
 export function pendingSpend(began: PlayerView, orders: readonly Order[], errors: readonly OrderError[] = []) {
@@ -241,6 +242,7 @@ export function pendingSpend(began: PlayerView, orders: readonly Order[], errors
       const option = plane?.upgrade_options?.find((o) => (order.to ? o.via === order.to : true));
       return { gold: option?.cost ?? plane?.upgrade_cost ?? 0, supplies: plane && option ? upgradeCosts(plane.kind, option.to, industry) : [] };
     }
+    if (order.type === 'HireUnit') return { gold: hireGold(view, order), supplies: view.hire?.soldiers.find((s) => s.unit === order.kind)?.costs ?? [] };
     if (order.type === 'MarketBuy') return { gold: purchaseCost(view, order.kind, order.amount) ?? 0, supplies: [] };
     if (order.type === 'BuyTile') return { gold: cities.find((c) => c.id === order.city)?.detail?.buyable_tiles.find((b) => hexEq(b.tile, order.tile))?.price ?? 0, supplies: [] };
     const option = cities.find((c) => c.id === order.city)?.detail?.options.find((o) => sameItem(o.item, order.item));
@@ -389,6 +391,10 @@ export function pendingSpend(began: PlayerView, orders: readonly Order[], errors
   // Byzantium's city purchase is set aside before the ranged phase, so aircraft upgrades spend only what it leaves.
   const cityPrice = orders.reduce((n, o, i) => (o.type === 'BuyCity' && !rejected.has(i) ? view.city_buys?.find((b) => b.city === o.city && b.buyer === view.me)?.price ?? 0 : n), 0);
   if (cityPrice <= remaining) heldForCity = cityPrice;
+  // Soldiers for hire are paid after the purchases, in list order.
+  orders.forEach((o, i) => {
+    if (o.type === 'HireUnit' && !rejected.has(i)) payLate(o, i);
+  });
   orders.flatMap((order, index) => (!rejected.has(index) && order.type === 'UpgradeAircraft' ? [{ order, index }] : []))
     .sort((a, b) => a.order.plane - b.order.plane || a.index - b.index)
     .forEach(({ order, index }) => payLate(order, index));

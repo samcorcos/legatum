@@ -62,6 +62,8 @@ import { VpTrack } from '../ui/VpTrack';
 import { UnitPanel } from '../ui/UnitPanel';
 import { AirWing } from '../ui/AirWing';
 import { CityPanel } from '../ui/CityPanel';
+import { HirePanel } from '../ui/HirePanel';
+import { campHex } from '../hire';
 import { SeatBar } from '../ui/SeatBar';
 import { TurnReport } from '../ui/TurnReport';
 import { DeclareWarPrompt } from '../ui/DeclareWarPrompt';
@@ -182,6 +184,7 @@ const SelectionDock = memo(function SelectionDock() {
     {unit && <UnitPanel unit={unit} view={view} />}
     {plane && airCity && <AirWing city={airCity} view={view} planeId={plane.id} />}
     {city && <CityPanel city={city} view={view} />}
+    {selection?.kind === 'camp' && <HirePanel view={view} at={campHex(view, selection.id)} />}
   </>;
   return (
     <div className="command-docks">

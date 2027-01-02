@@ -57,6 +57,10 @@ const CASES: Record<Event['type'], [string, Event, Tone][]> = {
   CallLapsed: [
     ['no answer', ev({ type: 'CallLapsed', effective_turn: 7, reason: 'No answer: the Alliance and the Peace stand', call: { id: 9, team: 0, ally: 2, target: 3, created_turn: 5, respond_by: 6, alliance_version: 1, war_version: 1 } }), 'neutral'],
   ],
+  SoldierHired: [
+    ['you hired', ev({ type: 'SoldierHired', player: 0, unit: 9, kind: 'Spearman', camp: { q: 2, r: 2 }, at: { q: 3, r: 2 }, gold: 40 }), 'good'],
+    ['a rival hired', ev({ type: 'SoldierHired', player: 2, unit: 9, kind: 'Spearman', camp: { q: 2, r: 2 }, at: { q: 3, r: 2 }, gold: 40 }), 'neutral'],
+  ],
   CityBought: [
     ['you bought', ev({ type: 'CityBought', city: 1, buyer: 0, seller: 2, paid: 400 }), 'good'],
     ['your city was bought', ev({ type: 'CityBought', city: 1, buyer: 2, seller: 0, paid: 400 }), 'bad'],
@@ -569,4 +573,10 @@ describe('coalition lines', () => {
     const [theirs] = formatEvents([ev({ type: 'Coalition', target: 2, change: { kind: 'Launched', reason: 'Hold' } })], ctx);
     expect(theirs).toMatchObject({ text: 'The coalition against Team 2 declared War', details: ['Team 2 started counting down to victory.'] });
   });
+});
+
+it('says where the Celts hired a soldier: at a camp, or at their capital', () => {
+  const hired = ev({ type: 'SoldierHired', player: 0, unit: 9, kind: 'Spearman', camp: { q: 2, r: 2 }, at: { q: 3, r: 2 }, gold: 40 });
+  expect(formatEvents([hired], ctx)[0].text).toBe('You hired a Spearman at a barbarian camp for 40 Gold');
+  expect(formatEvents([hired], { ...ctx, cityAt: () => true })[0].text).toBe('You hired a Spearman at a city for 40 Gold');
 });

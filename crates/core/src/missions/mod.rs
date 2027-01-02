@@ -1042,6 +1042,8 @@ fn progress(
                 .count() as i32,
             n,
         ),
+        // While the Celts hire their soldiers, one hire stands in for Raise the Warbands.
+        Deed::GreatDeed if crate::hire::on(state, p) => of(counted, 1),
         Deed::GreatDeed => {
             let met = goals::met(state, p);
             DeedProgress {
@@ -1914,6 +1916,9 @@ fn count(
             }
             Deed::Raid(_) => {
                 n + seen(&|e| matches!(e, Event::TilePillaged { raider, .. } if *raider == p))
+            }
+            Deed::GreatDeed if crate::hire::on(state, p) => {
+                n + seen(&|e| matches!(e, Event::SoldierHired { player, .. } if *player == p))
             }
             // Two rivals who swap the same Gold have given nothing.
             Deed::Gift(_) | Deed::Subsidy(_) => {

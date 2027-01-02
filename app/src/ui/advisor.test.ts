@@ -39,6 +39,20 @@ async function opening(faction: 'Athens' | 'Egypt' = 'Athens') {
   return { view, city, unit, build, tech, plan, ctx };
 }
 
+describe('Celtic soldiers for hire (#5295)', () => {
+  it('leads to the camp, then to the soldier, until the camp has its order', async () => {
+    const { view, ctx } = await opening();
+    const at = neighbors(view.cities.find((c) => c.owner === view.me)!.pos)[0], hire: Order = { type: 'HireUnit', camp: at, kind: 'Spearman' };
+    view.hire = { sites: [{ at, soldier_at: neighbors(at)[0] }], soldiers: [{ unit: 'Spearman', gold: 0 }] };
+    view.units = []; view.cities = [];
+    const ask = (orders: Order[], selection: AdvisorContext['selection'] = null) => advisorSuggestion(ctx([{ type: 'SetResearch', tech: view.research.available[0].tech }, ...orders], selection, [hire]),
+      ['welcome', 'report', 'howToWin', ...DISCOVERY_IDS], []);
+    expect(ask([])).toMatchObject({ id: `hire:${tileIndex(at, view.width, view.height)}`, title: 'Hire a Spearman', current: 0 });
+    expect(ask([], { kind: 'camp', id: tileIndex(at, view.width, view.height) })).toMatchObject({ current: 1 });
+    expect(ask([hire])?.id ?? '').not.toMatch(/^hire:/);
+  });
+});
+
 describe("India's Revenue Office", () => {
   it('says what a building really gives a city that loses yields to corruption (#4755)', async () => {
     const { view, city } = await opening();

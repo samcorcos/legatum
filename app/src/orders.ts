@@ -37,6 +37,7 @@ import { isKnownOrderKind } from './orderDecoding';
 import { peaceScope, peaceScopeForAction } from './peaceScope';
 import { actTitle, demandName, ourAct, paidText, settledCount, weDemand } from './limitedWars';
 import { perkName } from './promotion';
+import { hireGold } from './hire';
 import { sweepNext } from './sweep';
 import { missionText } from './missions/catalog';
 import { standingView } from './missions/model';
@@ -669,6 +670,10 @@ function orderWords(o: Order, view: PlayerView, orders: readonly Order[] = []): 
     case 'BuyCity': {
       const gold = view.city_buys?.find((b) => b.city === o.city && b.buyer === view.me)?.price;
       return [`Buy ${city(o.city)}`, `${gold === undefined ? '' : ` · ${gold} Gold`} · when the turn ends`];
+    }
+    case 'HireUnit': {
+      const gold = hireGold(view, o);
+      return [`Hire ${itemName({ kind: 'Unit', unit: o.kind }, 'Celts')}`, `${gold ? ` · ${gold} Gold` : ''} · when the turn ends`];
     }
     case 'Action':
       switch (o.action.action) {

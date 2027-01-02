@@ -117,6 +117,19 @@ const TEST_PAIRS: Partial<Record<Faction, (pairs: FactionPair[]) => FactionPair[
     strengthDetail: `Your capital works, buys and improves tiles up to ${RULES.territory.capitalReach} tiles away. Every other city reaches ${RULES.territory.workRadius} tiles. Two cities never work the same tile: it stays with the city that has it while that city can reach it. If the capital moves or is lost, the old one reaches ${RULES.territory.workRadius} tiles again at once.`,
     strengthIcon: 'city',
   }, ...rest],
+  Celts: ([sack, , ...rest]) => [{
+    strength: 'Hire soldiers with Gold at barbarian camps in or near your land.',
+    strengthDetail: `A camp in your land, or within ${RULES.celtsHireRange} tiles of one of your cities, hires out one soldier a turn of any kind you know. You pay 1 Gold per Production, plus the usual materials. The soldier appears beside the camp after combat and can act next turn. If it can’t appear, you pay nothing. You start with one camp. Every ${RULES.campInterval} turns another appears in your land if a free tile is at least ${RULES.campDistance} tiles from every other camp and every rival city. With no camp and no such tile, your capital hires one soldier a turn instead.`,
+    strengthIcon: 'unit-spearman',
+    price: 'Your cities can’t train or buy soldiers.',
+    priceDetail: 'Your cities can’t train or buy soldiers. They still build Scouts, Settlers and aircraft. Rivals can clear your camps.',
+    priceIcon: 'city',
+  }, {
+    strength: "Barbarians don't attack the Celts.",
+    price: 'A tile with a camp or a barbarian on it gives you nothing.',
+    strengthIcon: 'ui-camp',
+    priceIcon: 'ui-trend-down',
+  }, sack!, ...rest],
   Russia: ([cost, fight, ...rest]) => [{
     ...cost!,
     priceDetail: `${cost!.priceDetail} Two Conscripts come together and take 2, so the city needs 3.`,

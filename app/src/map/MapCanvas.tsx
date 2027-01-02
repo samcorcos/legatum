@@ -20,6 +20,7 @@ import { useEmpireOpen } from '../empireUnlock';
 import { isReadOnlyObserver, useGame } from '../store';
 import type { Hex, PlayerView, UnitView } from '../types';
 import { hexEq, hexToPixel, tileIndex, within } from '../hex';
+import { campHex, hireSiteAt } from '../hire';
 import { cityFireView, cityFireIsLethal, upgradeSaves } from '../cityFire';
 import { ZOOM_REST_MS } from './plainMap';
 import { bannerReach, draw, HEX_SIZE, perf, releaseSurfaceMarks, repaintLand, terrainStats, worldBounds, ambientClipRects, fogRevealClipBoxes, hoverClipBoxes, orderConfirmClipBoxes, type Camera, type RenderInput, type SelectionRing, type Stands, standsOf, type SurfaceFrameReason, type TerritoryOverlay } from './render';
@@ -786,9 +787,10 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   const ownSel = selUnit && view && !view.finished && !readOnly && selUnit.owner === view.me ? selUnit : null;
   const goalPreview = useMemo(() => {
     if (!view || view.finished) return null;
+    if (selection?.kind === 'camp') { const at = hireSiteAt(view, campHex(view, selection.id))?.soldier_at; return at ? { cities: [], camps: [], places: [at] } : null; }
     if (wildOpen) return wildPreview(view);
     return retirePreview(view, ownSel, retireWeighing);
-  }, [wildOpen, retireWeighing, view, ownSel]);
+  }, [wildOpen, retireWeighing, view, ownSel, selection]);
   const mapLens = useMapLens(view, ownSel, seat, orders);
   const { lens, overlays, scoreUnit, siteAt, lensTiles, overlayTiles, pinning, pins, pinAt } = mapLens;
   const cityPins = useMemo(() => view ? pins.map((hex) => ({ hex, blocked: pinBlocked(view, hex) })) : [], [view, pins]);
@@ -1223,6 +1225,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     }
     if (!view) return;
     const at = selection.kind === 'unit' ? view.units.find((u) => u.id === selection.id)?.pos
+      : selection.kind === 'camp' ? campHex(view, selection.id)
       : view.cities.find((c) => c.id === (selection.kind === 'air'
         ? view.aircraft?.find((p) => p.id === selection.id)?.city : selection.id))?.pos;
     const canvas = canvasRef.current, game = canvas?.closest<HTMLElement>('.game');

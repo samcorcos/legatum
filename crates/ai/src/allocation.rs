@@ -209,14 +209,15 @@ impl OperationAllocation {
             order,
             Order::BuyItem { .. }
                 | Order::BuyTile { .. }
+                | Order::HireUnit { .. }
                 | Order::UpgradeUnit { .. }
                 | Order::UpgradeSiege { .. }
                 | Order::UpgradeAircraft { .. }
         )
     }
 
-    /// Drop the most-recent discretionary Gold purchases (`BuyItem`, `BuyTile`, `UpgradeUnit`,
-    /// `UpgradeSiege`, `UpgradeAircraft`) if total spend would breach an explicit
+    /// Drop the most-recent discretionary Gold purchases (`BuyItem`, `BuyTile`, `HireUnit`,
+    /// `UpgradeUnit`, `UpgradeSiege`, `UpgradeAircraft`) if total spend would breach an explicit
     /// `gold_floor > 0`. Returns each dropped `(Order, gold_cost)` so callers can emit trace
     /// refusal entries. Never cancels diplomacy, gifts, or `BuyCity`.
     pub(crate) fn enforce_gold_floor(
@@ -431,6 +432,7 @@ pub(crate) mod tests {
             | Order::Pillage { .. }
             | Order::GiveGold { .. }
             | Order::BuyCity { .. }
+            | Order::HireUnit { .. }
             | Order::SetProvinceFocus { .. }
             | Order::JoinProvince { .. }
             | Order::RunByHand { .. }
