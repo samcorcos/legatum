@@ -243,6 +243,10 @@ pub(crate) enum ServerMessage {
         /// Quotes include strategic resource and Food terms.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         deal_quote_trade: bool,
+        /// This host's `deal_quote` accepts any living AI seat on a met AI-only team (not only the
+        /// first living seat). Omitted when false so older hosts keep the first-seat guard.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        deal_quote_teammates: bool,
         /// This host unlocks full-map observer mode and `observer_perspective` once a seat's
         /// entire team (human and AI) is eliminated.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]

@@ -360,6 +360,7 @@ mod tests {
             demand: None,
             targets: Vec::new(),
             travellers: Default::default(),
+            gifts_back: Default::default(),
             player: ME,
             chapter: HELD_FROM,
             route: 1,
