@@ -965,6 +965,9 @@ fn only_an_enemy_you_fought_counts_as_destroyed() {
         air_strike: false,
         meeting: false,
         defender_leaving: false,
+        support_shared: 0,
+        support_reply: 0,
+        garrison_loss: 0,
     };
     count(&s, P0, &mut r, &m, std::slice::from_ref(&fallen));
     assert_eq!(r.counts, [0], "somebody else's kill");

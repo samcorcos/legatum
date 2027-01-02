@@ -58,6 +58,8 @@ pub struct Fight {
     pub wall_percent: i32,
     /// A melee hit on a unit moving away this round (G21): no fortification for it.
     pub defender_leaving: bool,
+    /// Supported defence (#5148): how much of `damage_to_attacker` came from supporters.
+    pub support_reply: i32,
 }
 
 /// Whether another Spartan Hoplite of `u`'s empire stands on a tile next to it in this snapshot:
@@ -218,6 +220,7 @@ fn plan_fight_inner(
         damage_to_defender,
         wall_percent,
         defender_leaving: defender_leaving && kind == FightKind::Melee,
+        support_reply: 0,
     }
 }
 
@@ -268,6 +271,12 @@ pub struct Carry {
     /// strike that finds them all dead, by index into the stage's fights. Each kills one
     /// population once the stage is over, if no defender is left standing on the tile.
     pub spill: BTreeSet<usize>,
+    /// Supported defence (#5148): how many supporters took part of each hit (by index into the
+    /// stage's fights).
+    pub support_shared: BTreeMap<usize, u32>,
+    /// City overflow (#5155): the health each hit on a city took from the garrison behind it (by
+    /// index into the stage's fights). Counts only health the garrison still had, in hit order.
+    pub garrison_loss: BTreeMap<usize, i32>,
 }
 
 /// One defender sharing what gets past a city's HP: the garrison or a supporter.
@@ -411,6 +420,7 @@ pub fn carried_damage(
                 && front_walls <= 0
                 && is_air_strike(state, f);
             let mut overkill = living.is_empty();
+            let mut shared_supporters: u32 = 0;
             for (k, &m) in living.iter().enumerate() {
                 let part = past / n + if k == 0 { past % n } else { 0 };
                 let aimed = f.target == Target::Unit(pool[m].unit);
@@ -421,6 +431,7 @@ pub fn carried_damage(
                 };
                 let share = combat::carried_share(direct, part, base);
                 overkill |= share > pool[m].hp;
+                let lost = share.min(pool[m].hp.max(0));
                 pool[m].hp -= share;
                 if !keep {
                     continue;
@@ -432,7 +443,16 @@ pub fn carried_damage(
                     if pool[m].relief && share > 0 {
                         out.relief.insert(pool[m].unit, city.pos);
                     }
+                    if !pool[m].relief && matches!(f.target, Target::City(_)) && lost > 0 {
+                        *out.garrison_loss.entry(index).or_default() += lost;
+                    }
                 }
+                if pool[m].relief && share > 0 {
+                    shared_supporters += 1;
+                }
+            }
+            if keep && shared_supporters > 0 {
+                out.support_shared.insert(index, shared_supporters);
             }
             if spills && overkill && pool.iter().all(|m| m.hp <= 0) {
                 out.spill.insert(index);
@@ -633,6 +653,7 @@ fn split_counterattacks(
         } else {
             fights[strongest].damage_to_attacker
         };
+        let mut supporter_total = 0;
         if let Some((terrain, supporters)) = carry.support.get(&target) {
             for s in supporters {
                 if !state.units.contains_key(s)
@@ -649,16 +670,39 @@ fn split_counterattacks(
                     true,
                     Some((*terrain, true)),
                 );
-                total += combat::damage(
+                let dmg = combat::damage(
                     reply.defender_strength.total,
                     reply.attacker_strength.total,
                     fights[strongest].defender_roll,
                 );
+                total += dmg;
+                supporter_total += dmg;
             }
         }
         let n = indices.len() as i32;
-        for i in indices {
+        for &i in &indices {
             fights[i].damage_to_attacker = total / n + if i == strongest { total % n } else { 0 };
+            fights[i].support_reply = 0;
+        }
+        // Split supporter reply the same way as the counterattack, capping the strongest
+        // attacker's share at its total loss so support_reply never exceeds damage_to_attacker.
+        if supporter_total > 0 {
+            let base_share = supporter_total / n;
+            let mut rem = supporter_total % n;
+            let strongest_room = fights[strongest].damage_to_attacker - base_share;
+            let strongest_extra = rem.min(strongest_room);
+            rem -= strongest_extra;
+            for &i in &indices {
+                let extra = if i == strongest {
+                    strongest_extra
+                } else if rem > 0 {
+                    rem -= 1;
+                    1
+                } else {
+                    0
+                };
+                fights[i].support_reply = base_share + extra;
+            }
         }
     }
 }
@@ -838,6 +882,9 @@ fn apply_stage(
             air_strike: data::is_aircraft(a.kind),
             meeting: f.kind == FightKind::Meeting,
             defender_leaving: f.defender_leaving,
+            support_shared: carry.support_shared.get(&index).copied().unwrap_or(0),
+            support_reply: f.support_reply,
+            garrison_loss: carry.garrison_loss.get(&index).copied().unwrap_or(0),
         });
     }
     // A Walls bar at 0 destroys the Walls (breakable Walls, 2026-11-25): the level is gone
@@ -889,6 +936,9 @@ fn apply_stage(
             air_strike: false,
             meeting: false,
             defender_leaving: false,
+            support_shared: 0,
+            support_reply: 0,
+            garrison_loss: 0,
         });
     }
     let dead: BTreeSet<UnitId> = unit_damage

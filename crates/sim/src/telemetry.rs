@@ -2568,6 +2568,9 @@ mod tests {
             meeting: false,
             air_strike: false,
             defender_leaving: false,
+            support_shared: 0,
+            support_reply: 0,
+            garrison_loss: 0,
         };
         let mut collector = Collector::default();
         for event in [shot(1, 1, 0), shot(2, 1, 0), shot(2, 2, 70), shot(3, 3, 0)] {

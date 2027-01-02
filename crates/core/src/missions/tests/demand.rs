@@ -459,6 +459,9 @@ fn battle_with(foe: PlayerId, damage: i32) -> Event {
         air_strike: false,
         meeting: false,
         defender_leaving: false,
+        support_shared: 0,
+        support_reply: 0,
+        garrison_loss: 0,
     }
 }
 
