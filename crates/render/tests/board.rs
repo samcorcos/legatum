@@ -4406,6 +4406,57 @@ fn a_wonder_on_unknown_land_takes_no_valley_fog_from_neighbours() {
     );
 }
 
+/// Zooming across a town's close-up threshold never turns surrounding ground solid black on live, remembered, or mixed land.
+#[test]
+fn a_town_ground_never_turns_black_across_zoom_changes() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let size = [960, 600];
+    let dark = |img: &image::RgbaImage| {
+        img.pixels()
+            .filter(|p| p[0] < 8 && p[1] < 8 && p[2] < 8)
+            .count()
+    };
+    let (_, known) = land(|_| true);
+    let tiles: Vec<i32> = (0..known.len() as i32)
+        .filter(|&t| known[t as usize])
+        .step_by(3)
+        .take(6)
+        .collect();
+    for (mode, sight) in [
+        ("live", &(|_| true) as &dyn Fn(i32) -> bool),
+        ("remembered", &(|_| false)),
+        ("half", &(|t| t % SIZE[0] < SIZE[0] / 2)),
+    ] {
+        let (packet, _) = land(sight);
+        let shore = shores(&known, 4., [128, 0, 0, 0]);
+        for &tile in &tiles {
+            let mut b = small_board(&gpu, &packet, shore.clone());
+            b.update_cities(
+                &serde_json::json!([0, [(tile, 10, 1, 1, "Rome", 1, 1, 0)]]).to_string(),
+            )
+            .unwrap();
+            gpu.packs(&mut b);
+            for (from, to) in [(4., 1.601), (1.601, 1.), (1., 2.), (2., 1.25), (1.25, 3.)] {
+                b.set_view(middle(tile), from, 50., 0., [480., 300.])
+                    .unwrap();
+                gpu.finer(&mut b, size);
+                gpu.picture(&mut b, size);
+                b.set_view(middle(tile), to, 50., 0., [480., 300.]).unwrap();
+                gpu.finer(&mut b, size);
+                let counts: Vec<_> = (0..4).map(|_| dark(&gpu.picture(&mut b, size))).collect();
+                let lo = *counts.iter().min().unwrap();
+                let hi = *counts.iter().max().unwrap();
+                assert!(
+                    hi <= lo + 40 && lo <= 300,
+                    "{mode} tile {tile} {from}->{to}: dark pixels in four frames {counts:?}"
+                );
+            }
+        }
+    }
+}
+
 /// The fog over a hole in the known land and off the map is the one that lies where nothing is known at all, so it tells
 /// nothing of the land round it. Known land goes into it softly, all the way by its edge.
 #[test]

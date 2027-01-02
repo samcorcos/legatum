@@ -192,7 +192,7 @@ fn lit_pbr_sun(base: vec3f, flat_n: vec3f, n: vec3f, p: vec3f, shadow_raw: f32, 
 // Land last seen earlier, and what stands on it: keeps its own biome colour with a light cool-mist softening;
 // the rolling valley fog (`valley_fog` in ground_shared.wgsl) floats over it in the live pass.
 fn washed(base: vec3f) -> vec3f {
-    let c = sqrt(base);
+    let c = sqrt(max(base,vec3(0.)));
     let grey = dot(c,vec3(.3,.59,.11));
     let mist = vec3(.79,.83,.88)*mix(vec3(1.),c/max(grey,.05),.30*(1.-smoothstep(.35,.62,grey)));
     let w = mix(mix(c,vec3(grey),.12),mist,.18);

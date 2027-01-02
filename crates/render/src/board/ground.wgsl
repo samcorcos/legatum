@@ -694,11 +694,12 @@ fn lived_in(paint: vec4f, p: vec2f, at: vec2f, hex: vec4u, road: Course, edge: f
         yard = textureSampleLevel(yards,clamped,at/ROUND+.5,YARDS+(hex.w>>8u)-1u,0.);
         own = beaten(paint.rgb*paint.rgb,p,yard,hex,scale,1.);
     }
+    if own.a <= 0. { return paint.rgb; }
     // It goes out of sight with the land round it.
     let earth = remembered(own.rgb,in_sight(p));
     // A garden keeps its own look.
     share *= 1.-smoothstep(-.8,.1,in_garden(at,hex.w));
-    return mix(paint.rgb,sqrt(earth),.97*share*own.a);
+    return mix(paint.rgb,sqrt(max(earth,vec3(0.))),.97*share*own.a);
 }
 fn lay_at(p: vec2f, scale: f32) -> vec4f {
     let e = 1./(scale*vec2f(textureDimensions(lay)));
@@ -1104,7 +1105,8 @@ fn in_sight(p: vec2f) -> f32 {
 // A colour as it shows with so much of the land round it in sight (`in_sight`).
 // Keeps the biome's natural hue softly cooled; the rolling valley mist itself floats over the lit scene (`valley_fog`).
 fn remembered(known: vec3f, sight: f32) -> vec3f {
-    return mix(washed(known),known,sight);
+    if sight >= 1. { return known; }
+    return max(mix(washed(known),known,sight),vec3(0.));
 }
 
 // The board's paint at one place, as the square root of its colour, then how much of it is water. `sways` is how much of a gust it
