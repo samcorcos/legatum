@@ -360,6 +360,7 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
     identity: 'Gold buys every arm',
     lore: 'The Mali Empire grew rich on the goldfields of Bambuk and Buré, trading bullion across the Sahara for salt, copper, horses and fine goods. In play, your deposits pay Gold instead of strategic materials, so your war machine runs on the World Market and trade.',
     ratings: { aggression: 3, economy: 5, complexity: 4 },
+    piecePairs: true,
     pairs: [
       {
         strength: 'Your strategic deposits pay Gold instead: 4 Gold per Iron, 6 per Niter or Coal, 8 per Oil, 10 per Silicon.',

@@ -648,9 +648,12 @@ export function GuideContent({ section }: { section: GuideSection }) {
           ? <>{name} replaces the {UNIT_NAME[item.unit]}. {specialUnitEdge(people)}.</>
           : buildingInGame(item.building, people, industry)}</p>
       </HistoryArticle>)}
-      {[...cityHistory].map(([name, article]) => <HistoryArticle key={name} article={article}>
-        <p><b>In the game.</b> {name} is one of the city names for {FACTION_INFO[article.people].name}.</p>
-      </HistoryArticle>)}
+      {/* City-name flavour articles are shown in How to Play / Reference but omitted from Ask's compact rules export. */}
+      <div data-history-extra>
+        {[...cityHistory].map(([name, article]) => <HistoryArticle key={name} article={article}>
+          <p><b>In the game.</b> {name} is one of the city names for {FACTION_INFO[article.people].name}.</p>
+        </HistoryArticle>)}
+      </div>
       {GREAT_WORKS.map(kind => <HistoryArticle key={kind} article={worldWonderHistory(kind)!}>
         <p><b>In the game.</b> {buildingInGame(kind, faction, industry)}</p>
       </HistoryArticle>)}
