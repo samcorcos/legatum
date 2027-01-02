@@ -852,7 +852,7 @@ function surplusTip(v: PlayerView, touch: boolean, selection: { kind: string; id
     detail: `Or turn on Sell extra to sell spare ${kind} each turn.`,
     current: inPanel ? 0 : market?.openChip === kind ? 1 : 0,
     steps: inPanel
-      ? [{ instruction: `${click(touch)} Sell ${amount} ${kind}.`, target: { kind: 'control', name: 'marketOrder', value: kind } }]
+      ? [{ instruction: `${click(touch)} Sell.`, target: { kind: 'control', name: 'marketOrder', value: kind } }]
       : [{ instruction: `${click(touch)} ${kind}.`, target: { kind: 'control', name: 'stockpile', value: kind } },
         { instruction: `${click(touch)} Sell ${kind}.`, target: { kind: 'control', name: 'marketSell', value: kind } }],
   };

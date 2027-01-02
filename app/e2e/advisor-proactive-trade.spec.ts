@@ -64,7 +64,7 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
     const sellBtn = panel.getByTestId('market-order');
     await expect(sellBtn).toBeVisible();
     await expect(sellBtn).toContainText('Sell 50 Niter for 243 Gold');
-    await expect(card).toContainText('Click Sell 50 Niter.');
+    await expect(card).toContainText('Click Sell.');
 
     // Wait for card placement to settle and verify zero clipping or overlap with the Trade panel.
     await expect(card).not.toHaveClass(/settling/);

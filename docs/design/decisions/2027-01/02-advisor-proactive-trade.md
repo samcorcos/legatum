@@ -4,7 +4,9 @@
 
 **Decided by the maintainer:**
 
-Passive advisor tips are easy to miss when a player has not noticed how to sell a large idle stockpile on the world market. The advisor may open the Trade panel directly beside the map for that moment, under strict guards so it never interrupts play or issues an order:
+Passive advisor tips are easy to miss when a player has not noticed how to sell a large idle stockpile on the world market. The advisor may open the Trade panel directly beside the map (not hidden behind an extra button) with a dismissible explanation of the sale, without issuing any order or taking keyboard focus away from the map and turn button.
+
+**Guards and trigger rules settled in Design Review ([#5401](https://github.com/samcorcos/legatum/issues/5401)):**
 
 - **Replace the one-shot `market` discovery with a per-game `surplus` tip.** One manual sale used to permanently suppress surplus advice across every game in the browser. The new `surplus` tip uses the per-game tip log and cooldowns (`app/src/ui/advisorTips.ts`).
 - **Trigger conditions:** Reuse the existing spare-stockpile calculation (excluding materials builds need or wait for, and Recursive AI's Microchips). Show `surplus` when all hold:
@@ -19,6 +21,6 @@ Passive advisor tips are easy to miss when a player has not noticed how to sell 
   - Pointer is a mouse (not touch) and the window is at least 960 px wide; otherwise show only the card with its ring.
   - "Only important tips" is off.
   - At most once per game (tracked in per-game advisor state); later repeats in the same game show only the card.
-- **Focus and dismissal:** Auto-opening Trade must not move keyboard focus, and `Return` must still belong to the turn button. The advisor card stays visible beside the open Trade panel; closing Trade also dismisses the `surplus` card, and selecting a unit still closes Trade.
+- **Focus and dismissal:** Auto-opening Trade must not move keyboard focus, and `Return` must still belong to the turn button while the `surplus` card is showing. Once the `surplus` card disappears (on a sale, dismissal, or turn change), `autoOpened` clears so `Return` resumes closing the open panel first. The advisor card stays visible beside the open Trade panel; closing Trade also dismisses the `surplus` card, and selecting a unit still closes Trade.
 
 **Why:** Opening the screen to show where an action lives — without issuing any order and while keeping it one-click dismissible — follows Principles of Empire Management #9 and Principles of Design #6 and #7.

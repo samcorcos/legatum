@@ -1645,7 +1645,7 @@ describe('surplus stockpile tip (#5401)', () => {
       expect(strategyTip(v, {}, false, null, [], null, {}, [], [], undefined, [], undefined, { openChip: null, openTradeGood: 'Niter' })).toMatchObject({
         id: 'tip:surplus:Niter',
         current: 0,
-        steps: [{ instruction: 'Click Sell 50 Niter.', target: { kind: 'control', name: 'marketOrder', value: 'Niter' } }],
+        steps: [{ instruction: 'Click Sell.', target: { kind: 'control', name: 'marketOrder', value: 'Niter' } }],
       });
       // Included in IMPORTANT_TIPS.
       expect(IMPORTANT_TIPS.has('surplus')).toBe(true);

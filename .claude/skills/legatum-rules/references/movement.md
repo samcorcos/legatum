@@ -21,6 +21,13 @@ out. The owner's own units stepping in that round are its supporters instead (§
 eligible claimant taking over in the same round if the preferred one is blocked
 (`rules/movement.rs::movement_round`, `team_captors` and dependency pass).
 
+**Barbarian camp same-owner priority (#5242).** When several military units of one empire can enter
+the same barbarian camp in the same movement round, a Scout (`UnitKind::Scout`) enters only if no
+other eligible military unit of that empire can. Within each group, the lowest unit ID goes first
+(`rules/movement.rs::same_owner_entrant`). Combat, eligibility, other empires' claims, city capture,
+ordinary open-tile movement, and later rounds are unchanged. Combined field-unit forecasts expose
+the resulting first entrant (`forecast/combined.rs`, `CombinedUnitForecast::entrant`).
+
 **Waiting beside a garrison (#5126).** A military unit ordered into its own city by a regular move
 or confirmed route can support it once it has a legal final step. Entry, departures and swaps
 resolve normally. If its own garrison still holds the tile, the unit waits beside it for attacks

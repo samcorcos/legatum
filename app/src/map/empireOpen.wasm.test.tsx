@@ -166,6 +166,7 @@ it('opens the Relations tab in Diplomacy', () => {
 it('covers every file that leads there', () => {
   const src = `${process.cwd()}/src/`;
   const files = (readdirSync(src, { recursive: true }) as string[]).filter((f) => /\.tsx?$/.test(f) && !/\.test\./.test(f) && /from '[./]*(map\/)?empireOpen'/.test(readFileSync(src + f, 'utf8')));
-  // The two sections lead to each other from inside the panel.
-  expect(files.filter((f) => !/^map\/Empire(Trade|Diplomacy)\.tsx$/.test(f)).sort()).toEqual(Object.keys(WAYS).sort());
+  // The two sections lead to each other from inside the panel; the advisor's quiet once-per-game Trade auto-open
+  // is covered by app/src/ui/AdvisorCard.test.tsx and app/e2e/advisor-proactive-trade.spec.ts (#5401).
+  expect(files.filter((f) => !/^map\/Empire(Trade|Diplomacy)\.tsx$/.test(f) && f !== 'ui/Advisor.tsx').sort()).toEqual(Object.keys(WAYS).sort());
 });
