@@ -833,10 +833,10 @@ describe('the screens', () => {
     const card = (v: PlayerView) => show(<MissionCardBody view={v} node={missionNode(v, 0, m, [])} tree={tree} mine orders={[]} />);
     await card(at('Peace'));
     expect(host.querySelector('.ms-gift select')).toBeNull();
-    expect(host.textContent).toContain('No empire you can give Gold to is at War');
+    expect(host.textContent).toContain('No empire you can give Gold to is at War with another empire');
     await card(at('War'));
     expect(host.querySelector<HTMLSelectElement>('.ms-gift select')?.options.length).toBe(2);
-    expect(host.textContent).toContain('Only an empire at War counts');
+    expect(host.textContent).toContain('Only an empire at War with another empire counts');
   });
   it('offers a gift to a known ally, respects free Gold and never exposes excluded recipients', async () => {
     const tree = missionTree('Switzerland')!, m = tree.missions.find((t) => t.gift !== undefined && !t.subsidy)!;
