@@ -76,7 +76,7 @@ The lost hill and the rent strike are in [High Life Highland, Agitation in the B
 
 **Disputed or uncertain** Counts of the Glasgow police run from 40 to 50. People on both sides were hurt.
 
-## World War Age
+## Electronic Age
 
 ### Raid the barracks
 

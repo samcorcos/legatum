@@ -72,7 +72,7 @@ Villagers of the central highlands met in assemblies and formed bands of fighter
 
 **Disputed** Peruvian and Chilean accounts of Concepción differ. Historians argue whether villagers fought for Peru, for their land, or both.
 
-## World War Age
+## Electronic Age
 
 ### Hold the dry fort
 

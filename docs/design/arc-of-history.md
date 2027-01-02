@@ -59,6 +59,8 @@ If one of these gives only a small bonus to one thing, the game understates it. 
 
 **The target (Sam, 2027-01-01): every era lasts about 30 turns.** That is long enough to build or upgrade an army, attack, and finish the war in the same era. In the same game, each technology should arrive near the year it really did. The two agree because the calendar (`crates/core/src/calendar.json`) gives every era 30 turns. It is a target to steer by. No rule enforces it.
 
+**The Ancient era can last 60 turns** ([Sam, 2027-01-02](decisions/2027-01/02-ancient-era-sixty-turns.md)), counted from turn 1 until the game announces the Classical Age. The tables below measure the median technology instead, where Ancient lasts about 28 turns. He called today's pace "pretty much on target", so don't raise Ancient costs to reach 60 in the tables.
+
 - **Era length** is the gap between the median turn an empire learns one era's technologies and the median turn it learns the next era's. 25 to 35 turns is on target. Don't use the era label on screen: it waits for the last technology of an era, so it can stand still and then jump two eras.
 - **Technology dates:** the median empire should learn a technology within 20 turns of the turn the calendar shows its real year. `crates/core/src/calendar.rs` holds the years (`tech_real_year`). A technology older than its own era, such as Code of Laws, will always look late.
 - **Rushing:** a player may get one era (30 turns) ahead by giving something up, never two. Nobody should reach tanks in the Renaissance.
