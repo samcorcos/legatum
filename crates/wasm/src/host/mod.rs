@@ -1421,6 +1421,7 @@ impl Host {
                 deal_quotes: true,
                 deal_quote_gpt: true,
                 deal_quote_trade: true,
+                deal_quote_teammates: true,
                 observer_perspectives: true,
                 combined_forecast: true,
                 raze_aircraft: true,
@@ -1642,19 +1643,23 @@ impl Host {
                 food_per_turn,
             } => {
                 // Bind the offer to this connection's seat. Use that seat's view to check
-                // contact and the same living AI representative the Diplomacy screen uses.
+                // contact and allow any living AI seat on a met AI-only team.
                 let from = game.seats[seat_index].player;
                 let view = game.view(from);
                 let eligible = !view.finished
                     && view.players.iter().any(|p| p.id == from && p.alive)
                     && view.players.iter().find(|p| p.id == to).is_some_and(|p| {
-                        if !view.diplomacy.met.contains(&p.team) {
-                            return false;
-                        }
-                        let mut living =
-                            view.players.iter().filter(|q| q.team == p.team && q.alive);
-                        living.next().is_some_and(|q| q.id == to && !q.is_human)
-                            && living.all(|q| !q.is_human)
+                        p.alive
+                            && !p.is_human
+                            && p.team != view.team
+                            && view.diplomacy.met.contains(&p.team)
+                            && view
+                                .players
+                                .iter()
+                                .filter(|q| q.team == p.team && q.alive)
+                                .all(|q| {
+                                    !q.is_human && !game.seats.iter().any(|s| s.player == q.id)
+                                })
                     });
                 let quote = if eligible {
                     crate::suggest_deal_with_resources(
@@ -3454,6 +3459,7 @@ mod tests {
             .unwrap();
         assert_eq!(welcome["deal_quotes"], true);
         assert_eq!(welcome["deal_quote_trade"], true);
+        assert_eq!(welcome["deal_quote_teammates"], true);
         let (hash, save) = {
             let game = host.game.as_ref().unwrap();
             (game.session.state.hash(), game.session.save_json())
@@ -3503,7 +3509,7 @@ mod tests {
 
             fn suggest_deal_gold_with_food(
                 &self,
-                _: &PlayerView,
+                view: &PlayerView,
                 from: TeamId,
                 _: TreatyKind,
                 gold_per_turn: i32,
@@ -3513,7 +3519,10 @@ mod tests {
                 _: i32,
             ) -> legatum_ai::DealSuggestion {
                 legatum_ai::DealSuggestion::Accepted {
-                    gold: 10 * i32::from(from.0) + gold_per_turn + food_per_turn,
+                    gold: 100 * i32::from(view.me.0)
+                        + 10 * i32::from(from.0)
+                        + gold_per_turn
+                        + food_per_turn,
                     affordable: true,
                 }
             }
@@ -3533,6 +3542,30 @@ mod tests {
         diplomacy.meet(TeamId(6), TeamId(0));
         diplomacy.meet(TeamId(6), TeamId(1));
         crate::tests::connect_trade_partners(&mut game.session.state);
+        // Also connect the second AI teammate (Player 3) to Player 1 by road and explore it so
+        // Player 3 can legally price food/GPT terms too.
+        let hub3 = game
+            .session
+            .state
+            .cities_of(PlayerId(3))
+            .next()
+            .unwrap()
+            .pos;
+        let p1_city = game
+            .session
+            .state
+            .cities_of(PlayerId(1))
+            .next()
+            .unwrap()
+            .pos;
+        legatum_core::roads::connect(&mut game.session.state.map, hub3, &[p1_city]);
+        for p in &mut game.session.state.players {
+            for i in 0..p.explored.len() {
+                if game.session.state.map.tiles[i].is_road() {
+                    p.explored.set(i);
+                }
+            }
+        }
         // Ensure Player 1 (Grace) has enough spare GPT to legally offer 3 GPT on an Alliance.
         if let Some(city) = game
             .session
@@ -3555,7 +3588,7 @@ mod tests {
         drain(&local_messages);
         drain(&guest_messages);
 
-        let mut ask = |connection, inbox, to| {
+        let ask = |host: &mut Host, connection, inbox: &outbox::Receiver, to| {
             host.message(
                 connection,
                 ClientMessage::DealQuote {
@@ -3576,19 +3609,228 @@ mod tests {
             answer["quote"].clone()
         };
         assert_eq!(
-            ask(guest, &guest_messages, 2),
-            serde_json::json!({"acceptable": true, "gold": 64, "affordable": true})
+            ask(&mut host, guest, &guest_messages, 2),
+            serde_json::json!({"acceptable": true, "gold": 264, "affordable": true}),
+            "first living AI teammate"
+        );
+        assert_eq!(
+            ask(&mut host, guest, &guest_messages, 3),
+            serde_json::json!({"acceptable": true, "gold": 364, "affordable": true}),
+            "second living AI teammate on met AI-only team"
         );
         let refused = serde_json::json!({"acceptable": false, "gold": 0, "affordable": false});
-        assert_eq!(ask(local, &local_messages, 2), refused, "unmet by caller");
+        assert_eq!(
+            ask(&mut host, local, &local_messages, 2),
+            refused,
+            "unmet by caller"
+        );
+        assert_eq!(
+            ask(&mut host, local, &local_messages, 3),
+            refused,
+            "second AI teammate unmet by caller"
+        );
         for (target, reason) in [
             (0, "human"),
-            (3, "other AI teammate"),
+            (1, "own human seat"),
             (4, "mixed team"),
             (200, "unknown"),
         ] {
-            assert_eq!(ask(guest, &guest_messages, target), refused, "{reason}");
+            assert_eq!(
+                ask(&mut host, guest, &guest_messages, target),
+                refused,
+                "{reason}"
+            );
         }
+        // Eliminating the second AI teammate must reject quotes targeting it while keeping the
+        // surviving AI teammate quotable.
+        host.game
+            .as_mut()
+            .unwrap()
+            .session
+            .state
+            .player_mut(PlayerId(3))
+            .alive = false;
+        assert_eq!(
+            ask(&mut host, guest, &guest_messages, 3),
+            refused,
+            "dead AI teammate"
+        );
+        assert_eq!(
+            ask(&mut host, guest, &guest_messages, 2),
+            serde_json::json!({"acceptable": true, "gold": 264, "affordable": true}),
+            "surviving AI teammate remains quotable"
+        );
+        // Eliminating the requesting player rejects all deal quotes.
+        host.game
+            .as_mut()
+            .unwrap()
+            .session
+            .state
+            .player_mut(PlayerId(1))
+            .alive = false;
+        assert_eq!(
+            ask(&mut host, guest, &guest_messages, 2),
+            refused,
+            "eliminated requester"
+        );
+    }
+
+    #[test]
+    fn deal_quote_prices_second_ai_teammate_holding_strategic_resource_and_rejects_away_stand_in() {
+        use legatum_core::{
+            PlayerView, TeamId, TechId,
+            diplomacy::{ResourceTerm, TreatyKind},
+            industry::SupplyKind,
+        };
+
+        struct ResourceQuote;
+        impl legatum_ai::Brain for ResourceQuote {
+            fn plan(&mut self, _: &PlayerView) -> Vec<Order> {
+                Vec::new()
+            }
+
+            fn suggest_deal_gold_with_food(
+                &self,
+                view: &PlayerView,
+                _: TeamId,
+                kind: TreatyKind,
+                _: i32,
+                resources: &[ResourceTerm],
+                _: i32,
+                _: i32,
+                _: i32,
+            ) -> legatum_ai::DealSuggestion {
+                assert_eq!(kind, TreatyKind::Trade);
+                let qty = resources.first().map_or(0, |r| r.amount.abs());
+                legatum_ai::DealSuggestion::Accepted {
+                    gold: 100 * i32::from(view.me.0) + qty,
+                    affordable: true,
+                }
+            }
+        }
+
+        let mut setup = GameSetup::standard(11, [Faction::India, Faction::Byzantium]);
+        setup.deals = true;
+        // Two human seats on Team 0 (0, 1) and two AI teammates on Team 1 (2, 3).
+        setup.players[0].team = TeamId(0);
+        setup.players[1].team = TeamId(0);
+        setup.players[2].team = TeamId(1);
+        setup.players[3].team = TeamId(1);
+        setup.players.truncate(4);
+        let mut host = Host::new(None, 5).unwrap();
+        host.new_game(setup).unwrap();
+        {
+            let game = host.game.as_mut().unwrap();
+            let diplomacy = game.session.state.diplomacy.as_mut().unwrap();
+            diplomacy.meet(TeamId(0), TeamId(1));
+            // Give Iron technology to everyone and put Iron stockpile ONLY on the second AI seat (Player 3).
+            for id in 0..4u8 {
+                game.session
+                    .state
+                    .player_mut(PlayerId(id))
+                    .techs
+                    .insert(TechId::IronWorking);
+            }
+            game.session
+                .state
+                .player_mut(PlayerId(3))
+                .stock
+                .insert(SupplyKind::Iron, 40);
+            // Connect Player 1 (guest) by road ONLY to Player 3 (second AI teammate).
+            let p1_city = game
+                .session
+                .state
+                .cities_of(PlayerId(1))
+                .next()
+                .unwrap()
+                .pos;
+            let p3_city = game
+                .session
+                .state
+                .cities_of(PlayerId(3))
+                .next()
+                .unwrap()
+                .pos;
+            legatum_core::roads::connect(&mut game.session.state.map, p3_city, &[p1_city]);
+            for p in &mut game.session.state.players {
+                for i in 0..p.explored.len() {
+                    if game.session.state.map.tiles[i].is_road() {
+                        p.explored.set(i);
+                    }
+                }
+            }
+            for id in [2, 3] {
+                game.session
+                    .replace_brain(PlayerId(id), Box::new(ResourceQuote));
+            }
+        }
+
+        let (local, _local_messages) = peer(&mut host);
+        let (sender, guest_messages) = outbox::channel();
+        let guest = host.connect(sender, false).unwrap();
+        join_as(&mut host, local, 0, "Ada");
+        join_as(&mut host, guest, 1, "Grace");
+        drain(&guest_messages);
+
+        // Disconnect seat 0 so a stand-in AI can cover it while away; it must still be rejected.
+        host.disconnect(local);
+        let _ = host
+            .game
+            .as_mut()
+            .unwrap()
+            .session
+            .stand_in_orders(PlayerId(0));
+
+        host.message(
+            guest,
+            ClientMessage::DealQuote {
+                req_id: serde_json::json!(12),
+                to: PlayerId(3),
+                kind: TreatyKind::Trade,
+                gold_per_turn: 0,
+                food_per_turn: 0,
+                resources: vec![ResourceTerm {
+                    resource: SupplyKind::Iron,
+                    amount: -10,
+                }],
+            },
+        )
+        .unwrap();
+        let quote = drain(&guest_messages)
+            .into_iter()
+            .find(|m| m["type"] == "deal_quote")
+            .unwrap();
+        assert_eq!(quote["req_id"], 12);
+        assert_eq!(
+            quote["quote"],
+            serde_json::json!({"acceptable": true, "gold": 310, "affordable": true})
+        );
+
+        // Away human seat with an active stand-in AI must still be rejected with an ordinary refusal.
+        host.message(
+            guest,
+            ClientMessage::DealQuote {
+                req_id: serde_json::json!(13),
+                to: PlayerId(0),
+                kind: TreatyKind::Trade,
+                gold_per_turn: 0,
+                food_per_turn: 0,
+                resources: vec![ResourceTerm {
+                    resource: SupplyKind::Iron,
+                    amount: -10,
+                }],
+            },
+        )
+        .unwrap();
+        let refused = drain(&guest_messages)
+            .into_iter()
+            .find(|m| m["type"] == "deal_quote")
+            .unwrap();
+        assert_eq!(refused["req_id"], 13);
+        assert_eq!(
+            refused["quote"],
+            serde_json::json!({"acceptable": false, "gold": 0, "affordable": false})
+        );
     }
 
     #[test]

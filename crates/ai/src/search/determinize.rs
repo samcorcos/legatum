@@ -1816,6 +1816,7 @@ mod tests {
             demand: None,
             targets: Vec::new(),
             travellers: Default::default(),
+            gifts_back: Default::default(),
             player: ENEMY,
             chapter: 4,
             route: 1,

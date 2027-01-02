@@ -94,7 +94,7 @@ function resolvedTurn({ turn, events, hash, finished, winner }: WireTurn): TurnR
 
 export type ServerMsg =
   | { type: 'seat_token'; seat: number; game_id: string; token: string }
-  | { type: 'welcome'; seat: number; game_id: string; orders: Order[]; last_turn?: WireTurn; map_pings?: boolean; deal_quotes?: boolean; deal_quote_gpt?: boolean; deal_quote_trade?: boolean; observer_perspectives?: boolean; combined_forecast?: boolean; raze_aircraft?: boolean; pause?: boolean; settlement_quotes?: boolean }
+  | { type: 'welcome'; seat: number; game_id: string; orders: Order[]; last_turn?: WireTurn; map_pings?: boolean; deal_quotes?: boolean; deal_quote_gpt?: boolean; deal_quote_trade?: boolean; deal_quote_teammates?: boolean; observer_perspectives?: boolean; combined_forecast?: boolean; raze_aircraft?: boolean; pause?: boolean; settlement_quotes?: boolean }
   | { type: 'view'; view: PlayerView; observer?: boolean; perspective?: number | null }
   | { type: 'seats'; seats: SeatStatus[]; turn_seconds_left?: number | null; paused_by?: string | null }
   /** An older host leaves `revision` out. It answers every list in turn. */
@@ -513,6 +513,7 @@ export class RemoteClient implements GameClient {
   /** The host's quote counts an offer's Gold a turn (`deal_quote_gpt`). */
   private hostDealQuoteGpt = false;
   private hostDealQuoteTrade = false;
+  private hostDealQuoteTeammates = false;
   /** The host supports `observer_perspective` for eliminated-team seats. */
   private hostObserverPerspectives = false;
   /** The host answers `combined_forecast` requests (omitted on older hosts). */
@@ -804,6 +805,7 @@ export class RemoteClient implements GameClient {
         this.hostDealQuotes = msg.deal_quotes === true;
         this.hostDealQuoteGpt = msg.deal_quote_gpt === true;
         this.hostDealQuoteTrade = msg.deal_quote_trade === true;
+        this.hostDealQuoteTeammates = msg.deal_quote_teammates === true;
         this.hostObserverPerspectives = msg.observer_perspectives === true;
         this.hostCombinedForecast = msg.combined_forecast === true;
         this.hostRazeAircraft = msg.raze_aircraft === true;
@@ -1100,6 +1102,11 @@ export class RemoteClient implements GameClient {
 
   canQuoteDealGpt(): boolean {
     return this.canQuoteDeals() && this.hostDealQuoteGpt;
+  }
+
+  /** Whether the host's `deal_quote` accepts any living AI seat on a met AI-only team. */
+  canQuoteDealTeammates(): boolean {
+    return this.canQuoteDeals() && this.hostDealQuoteTeammates;
   }
 
   /**

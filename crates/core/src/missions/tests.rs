@@ -1973,3 +1973,134 @@ fn constantinople_walls_satisfy_fortify_deeds_while_standing() {
         }
     )));
 }
+
+#[test]
+fn mission_view_reports_negative_gift_balances_only_to_owner() {
+    let (p2, p3) = (PlayerId(2), PlayerId(3));
+    let mut s = test_game(&[
+        (Faction::Switzerland, 0),
+        (Faction::India, 1),
+        (Faction::Athens, 0),
+        (Faction::Egypt, 2),
+    ]);
+    let cap = found(&mut s, P0, at(4, 4));
+    let gift_slot = Slot::all()
+        .find(|x| {
+            x.mission(Faction::Switzerland)
+                .deeds
+                .iter()
+                .any(|d| matches!(d, Deed::Gift(_)))
+        })
+        .unwrap();
+    let subsidy_slot = Slot::all()
+        .find(|x| {
+            x.mission(Faction::Switzerland)
+                .deeds
+                .iter()
+                .any(|d| matches!(d, Deed::Subsidy(_)))
+        })
+        .unwrap();
+    open_age(&mut s, gift_slot.age().max(subsidy_slot.age()));
+    begin(&mut s, gift_slot, cap);
+
+    let view_of = |state: &GameState, viewer: PlayerId, target: Slot| {
+        crate::view::player_view(state, viewer)
+            .missions
+            .into_iter()
+            .find(|m| m.player == P0 && (m.chapter, m.route) == (target.chapter, target.route))
+            .unwrap()
+    };
+
+    // No negative balance yet: omitted from the serialized view.
+    let mv = view_of(&s, P0, gift_slot);
+    assert!(mv.gifts_back.is_empty());
+    assert!(!serde_json::to_string(&mv).unwrap().contains("gifts_back"));
+
+    // Positive balance for Egypt stays omitted; negative balance for India is exposed to the owner.
+    let gift_mission = gift_slot.mission(Faction::Switzerland);
+    let mut r = s.player(P0).missions[&gift_slot.key()].clone();
+    count(
+        &s,
+        P0,
+        &mut r,
+        gift_mission,
+        &[
+            Event::GoldGiven {
+                from: P0,
+                to: p3,
+                amount: 30,
+            },
+            Event::GoldGiven {
+                from: P1,
+                to: P0,
+                amount: 19,
+            },
+        ],
+    );
+    s.player_mut(P0).missions.insert(gift_slot.key(), r);
+
+    let owner_view = view_of(&s, P0, gift_slot);
+    assert_eq!(owner_view.gifts_back, vec![(s.team_of(P1), 19)]);
+    assert!(
+        serde_json::to_string(&owner_view)
+            .unwrap()
+            .contains("gifts_back")
+    );
+
+    // Neither a rival nor a co-op teammate sees the owner's gift balances.
+    for other in [P1, p2] {
+        let other_view = view_of(&s, other, gift_slot);
+        assert!(other_view.gifts_back.is_empty(), "viewer {other:?}");
+        assert!(
+            !serde_json::to_string(&other_view)
+                .unwrap()
+                .contains("gifts_back"),
+            "viewer {other:?}"
+        );
+    }
+
+    // Repaying the 19 Gold brings India's balance to 0 and omits the field again.
+    let mut r = s.player(P0).missions[&gift_slot.key()].clone();
+    count(
+        &s,
+        P0,
+        &mut r,
+        gift_mission,
+        &[Event::GoldGiven {
+            from: P0,
+            to: P1,
+            amount: 19,
+        }],
+    );
+    s.player_mut(P0).missions.insert(gift_slot.key(), r);
+    let cleared = view_of(&s, P0, gift_slot);
+    assert!(cleared.gifts_back.is_empty());
+    assert!(
+        !serde_json::to_string(&cleared)
+            .unwrap()
+            .contains("gifts_back")
+    );
+
+    // A subsidy mission also tracks Gold received from rivals and reports negative balances to its owner.
+    let cap2 = found(&mut s, P0, at(10, 10));
+    begin(&mut s, subsidy_slot, cap2);
+    let subsidy_mission = subsidy_slot.mission(Faction::Switzerland);
+    let mut r = s.player(P0).missions[&subsidy_slot.key()].clone();
+    count(
+        &s,
+        P0,
+        &mut r,
+        subsidy_mission,
+        &[Event::GoldGiven {
+            from: P1,
+            to: P0,
+            amount: 25,
+        }],
+    );
+    s.player_mut(P0).missions.insert(subsidy_slot.key(), r);
+    assert_eq!(
+        view_of(&s, P0, subsidy_slot).gifts_back,
+        vec![(s.team_of(P1), 25)]
+    );
+    assert!(view_of(&s, P1, subsidy_slot).gifts_back.is_empty());
+}

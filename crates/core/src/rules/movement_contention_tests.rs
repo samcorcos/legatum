@@ -1,5 +1,6 @@
 //! Regressions for playtest F8 (own traffic) and F12 (capturable cities).
 use super::*;
+use crate::rules::barbarians;
 use crate::rules::test_support::*;
 use crate::{AttackMode, Order, forecast_attack_mode, player_view};
 
@@ -1064,4 +1065,544 @@ fn no_step_means_wait_then_walk_when_a_tile_clears() {
     next.units.remove(&blockers[0]);
     let (walked, _) = resolve_units(&next, &no_orders());
     assert_eq!(walked.units[&id].pos, at.neighbor(0));
+}
+
+fn turn_gold_income(state: &GameState) -> i32 {
+    let e = player_view(state, PlayerId(0)).economy;
+    e.gold_per_turn.total - e.upkeep
+}
+
+fn roman_camp_state(camp_pos: Hex, guard_hp: i32) -> (GameState, UnitId) {
+    let mut s = game(&[0, 1]);
+    s.setup.players[0].faction = Faction::Rome;
+    s.players[0].faction = Faction::Rome;
+    s.setup.barbarians = true;
+    s.barbarians = Some(barbarians::BarbarianState::default());
+    // Keep capitals far from camp_pos so camp_pos is a legal city site.
+    let c0 = city(&mut s, 0, hex(0, 9), 1);
+    let c1 = city(&mut s, 1, hex(11, 9), 1);
+    s.cities.get_mut(&c0).unwrap().is_capital = true;
+    s.cities.get_mut(&c1).unwrap().is_capital = true;
+    let guard = unit(&mut s, PlayerId::BARBARIAN.0, UnitKind::Spearman, camp_pos);
+    s.units.get_mut(&guard).unwrap().hp = guard_hp;
+    let barb = s.barbarians.as_mut().unwrap();
+    let id = barb.next_camp_id;
+    barb.next_camp_id += 1;
+    barb.last_camp_turn = s.turn;
+    barb.camps.push(barbarians::Camp {
+        id,
+        pos: camp_pos,
+        founded_turn: s.turn,
+        guard: Some(guard),
+        scout: None,
+        raiders: Vec::new(),
+        scout_report: None,
+        raid: None,
+        next_raid_turn: 0,
+        next_spawn_turn: s.turn + 100,
+        rite: None,
+        plunder: 0,
+    });
+    (s, guard)
+}
+
+#[test]
+fn scout_yields_camp_to_soldier_when_scout_damage_is_required() {
+    let camp_pos = hex(6, 3);
+    // Scout gets the lower unit ID (just like a starting Scout), Horseman gets the higher ID.
+    let (mut s, guard) = roman_camp_state(camp_pos, 100);
+    let scout_start = camp_pos.neighbor(0);
+    let horse_start = camp_pos.neighbor(3);
+    let scout = unit(&mut s, 0, UnitKind::Scout, scout_start);
+    let horse = unit(&mut s, 0, UnitKind::Horseman, horse_start);
+    assert!(scout < horse);
+    visibility::update_explored(&mut s);
+
+    // Choose guard HP so the Horseman alone leaves it alive, while Horseman + Scout kill it.
+    let horse_fc = forecast_attack_mode(
+        &player_view(&s, PlayerId(0)),
+        horse,
+        camp_pos,
+        AttackMode::Melee,
+    )
+    .unwrap();
+    let scout_fc = forecast_attack_mode(
+        &player_view(&s, PlayerId(0)),
+        scout,
+        camp_pos,
+        AttackMode::Melee,
+    )
+    .unwrap();
+    let horse_dmg = horse_fc.expected_damage_to_defender;
+    let guard_hp = horse_dmg + (scout_fc.expected_damage_to_defender / 2).max(1);
+    assert!(guard_hp > horse_dmg && guard_hp <= horse_dmg + scout_fc.expected_damage_to_defender);
+    s.units.get_mut(&guard).unwrap().hp = guard_hp;
+
+    // Confirm Horseman alone does not kill the guard.
+    let (alone, _) = crate::rules::resolve_turn(
+        &s,
+        &orders(
+            0,
+            vec![Order::MoveUnit {
+                unit: horse,
+                to: camp_pos,
+            }],
+        ),
+    );
+    assert!(
+        alone.units.contains_key(&guard),
+        "Scout's damage must be required to kill the guard"
+    );
+
+    // Combined attack: Horseman enters first, Scout stays behind, Rome founds a city.
+    let gold_before = s.players[0].gold;
+    let (next, events) = crate::rules::resolve_turn(
+        &s,
+        &orders(
+            0,
+            vec![
+                Order::MoveUnit {
+                    unit: scout,
+                    to: camp_pos,
+                },
+                Order::MoveUnit {
+                    unit: horse,
+                    to: camp_pos,
+                },
+            ],
+        ),
+    );
+    assert!(!next.units.contains_key(&guard));
+    assert_eq!(next.units[&horse].pos, camp_pos);
+    assert_eq!(next.units[&scout].pos, scout_start);
+    assert!(
+        next.barbarians
+            .as_ref()
+            .unwrap()
+            .camp_at(camp_pos)
+            .is_none()
+    );
+    assert!(
+        next.cities
+            .values()
+            .any(|c| c.owner == PlayerId(0) && c.pos == camp_pos),
+        "Roman Horseman entering a legal camp founds a city"
+    );
+    assert_eq!(
+        next.players[0].gold,
+        gold_before + turn_gold_income(&next),
+        "clearing into a city pays no camp Gold (only normal turn income)"
+    );
+    assert!(events.iter().any(|e| matches!(
+        e,
+        Event::BarbarianCampCleared {
+            at,
+            by,
+            unit: Some(u),
+            gold: 0,
+            ..
+        } if *at == camp_pos && *by == PlayerId(0) && *u == horse
+    )));
+}
+
+#[test]
+fn scout_yields_camp_to_soldier_with_reversed_ids() {
+    let camp_pos = hex(6, 3);
+    let (mut s, guard) = roman_camp_state(camp_pos, 45);
+    let horse_start = camp_pos.neighbor(3);
+    let scout_start = camp_pos.neighbor(0);
+    let horse = unit(&mut s, 0, UnitKind::Horseman, horse_start);
+    let scout = unit(&mut s, 0, UnitKind::Scout, scout_start);
+    assert!(horse < scout);
+    visibility::update_explored(&mut s);
+
+    let (next, events) = crate::rules::resolve_turn(
+        &s,
+        &orders(
+            0,
+            vec![
+                Order::MoveUnit {
+                    unit: horse,
+                    to: camp_pos,
+                },
+                Order::MoveUnit {
+                    unit: scout,
+                    to: camp_pos,
+                },
+            ],
+        ),
+    );
+    assert!(!next.units.contains_key(&guard));
+    assert_eq!(next.units[&horse].pos, camp_pos);
+    assert_eq!(next.units[&scout].pos, scout_start);
+    assert!(
+        next.cities
+            .values()
+            .any(|c| c.owner == PlayerId(0) && c.pos == camp_pos)
+    );
+    assert!(events.iter().any(|e| matches!(
+        e,
+        Event::BarbarianCampCleared {
+            unit: Some(u),
+            gold: 0,
+            ..
+        } if *u == horse
+    )));
+}
+
+#[test]
+fn scout_enters_camp_when_soldier_dies_in_combat() {
+    let camp_pos = hex(6, 3);
+    let (mut s, guard) = roman_camp_state(camp_pos, 30);
+    let scout = unit(&mut s, 0, UnitKind::Scout, camp_pos.neighbor(0));
+    let horse = unit(&mut s, 0, UnitKind::Horseman, camp_pos.neighbor(3));
+    // Horseman dies to the shared counterattack while Scout survives and finishes the guard.
+    s.units.get_mut(&horse).unwrap().hp = 1;
+    visibility::update_explored(&mut s);
+
+    let gold_before = s.players[0].gold;
+    let (next, events) = crate::rules::resolve_turn(
+        &s,
+        &orders(
+            0,
+            vec![
+                Order::MoveUnit {
+                    unit: scout,
+                    to: camp_pos,
+                },
+                Order::MoveUnit {
+                    unit: horse,
+                    to: camp_pos,
+                },
+            ],
+        ),
+    );
+    assert!(!next.units.contains_key(&guard));
+    assert!(!next.units.contains_key(&horse));
+    assert_eq!(next.units[&scout].pos, camp_pos);
+    assert!(
+        !next.cities.values().any(|c| c.pos == camp_pos),
+        "Scout clearing a camp takes Gold instead of founding a city"
+    );
+    assert_eq!(
+        next.players[0].gold,
+        gold_before + barbarians::CAMP_CLEAR_GOLD + turn_gold_income(&next)
+    );
+    assert!(events.iter().any(|e| matches!(
+        e,
+        Event::BarbarianCampCleared {
+            unit: Some(u),
+            gold,
+            ..
+        } if *u == scout && *gold == barbarians::CAMP_CLEAR_GOLD
+    )));
+}
+
+#[test]
+fn scout_enters_camp_when_soldier_is_pinned_or_stopped_short() {
+    let camp_pos = hex(6, 3);
+    let (mut s, guard) = roman_camp_state(camp_pos, 10);
+    let scout = unit(&mut s, 0, UnitKind::Scout, camp_pos.neighbor(0));
+    let mid = camp_pos.neighbor(3);
+    let horse = unit(&mut s, 0, UnitKind::Horseman, mid.neighbor(3));
+
+    // Direct check of the same-owner selector: a pinned soldier yields to the Scout.
+    let mut pinned = BTreeSet::new();
+    assert_eq!(
+        same_owner_entrant(&s, camp_pos, true, &[scout, horse], &pinned),
+        Some(horse)
+    );
+    pinned.insert(horse);
+    assert_eq!(
+        same_owner_entrant(&s, camp_pos, true, &[scout, horse], &pinned),
+        Some(scout)
+    );
+
+    // Full turn: an enemy blocks the Horseman's confirmed step before it can reach the camp,
+    // so only the Scout claims the camp and takes 50 Gold.
+    unit(&mut s, PlayerId::BARBARIAN.0, UnitKind::Spearman, mid);
+    visibility::update_explored(&mut s);
+    let gold_before = s.players[0].gold;
+    let (next, events) = crate::rules::resolve_turn(
+        &s,
+        &orders(
+            0,
+            vec![
+                Order::MoveUnit {
+                    unit: scout,
+                    to: camp_pos,
+                },
+                Order::MoveUnitPath {
+                    unit: horse,
+                    to: camp_pos,
+                    path: vec![mid, camp_pos],
+                    stop_on_block: true,
+                },
+            ],
+        ),
+    );
+    assert!(!next.units.contains_key(&guard));
+    assert_eq!(next.units[&scout].pos, camp_pos);
+    assert_ne!(next.units[&horse].pos, camp_pos);
+    assert!(!next.cities.values().any(|c| c.pos == camp_pos));
+    assert_eq!(
+        next.players[0].gold,
+        gold_before + barbarians::CAMP_CLEAR_GOLD + turn_gold_income(&next)
+    );
+    assert!(events.iter().any(|e| matches!(
+        e,
+        Event::BarbarianCampCleared {
+            unit: Some(u),
+            gold,
+            ..
+        } if *u == scout && *gold == barbarians::CAMP_CLEAR_GOLD
+    )));
+}
+
+#[test]
+fn only_scouts_on_camp_use_lowest_id_order() {
+    let camp_pos = hex(6, 3);
+    let (mut s, guard) = roman_camp_state(camp_pos, 15);
+    let s1 = unit(&mut s, 0, UnitKind::Scout, camp_pos.neighbor(0));
+    let s2 = unit(&mut s, 0, UnitKind::Scout, camp_pos.neighbor(3));
+    assert!(s1 < s2);
+    visibility::update_explored(&mut s);
+
+    let gold_before = s.players[0].gold;
+    let (next, events) = crate::rules::resolve_turn(
+        &s,
+        &orders(
+            0,
+            vec![
+                Order::MoveUnit {
+                    unit: s1,
+                    to: camp_pos,
+                },
+                Order::MoveUnit {
+                    unit: s2,
+                    to: camp_pos,
+                },
+            ],
+        ),
+    );
+    assert!(!next.units.contains_key(&guard));
+    assert_eq!(next.units[&s1].pos, camp_pos);
+    assert_eq!(next.units[&s2].pos, camp_pos.neighbor(3));
+    assert!(!next.cities.values().any(|c| c.pos == camp_pos));
+    assert_eq!(
+        next.players[0].gold,
+        gold_before + barbarians::CAMP_CLEAR_GOLD + turn_gold_income(&next)
+    );
+    assert!(events.iter().any(|e| matches!(
+        e,
+        Event::BarbarianCampCleared {
+            unit: Some(u),
+            gold,
+            ..
+        } if *u == s1 && *gold == barbarians::CAMP_CLEAR_GOLD
+    )));
+}
+
+#[test]
+fn different_arrival_rounds_keep_earlier_scout_on_camp() {
+    let camp_pos = hex(6, 3);
+    let (mut s, guard) = roman_camp_state(camp_pos, 10);
+    // Scout starts adjacent (arrives round 1); Horseman starts 2 tiles away (arrives round 2).
+    let scout = unit(&mut s, 0, UnitKind::Scout, camp_pos.neighbor(0));
+    let approach = camp_pos.neighbor(3);
+    let horse = unit(&mut s, 0, UnitKind::Horseman, approach.neighbor(3));
+    visibility::update_explored(&mut s);
+
+    let gold_before = s.players[0].gold;
+    let (next, events) = crate::rules::resolve_turn(
+        &s,
+        &orders(
+            0,
+            vec![
+                Order::MoveUnit {
+                    unit: scout,
+                    to: camp_pos,
+                },
+                Order::MoveUnit {
+                    unit: horse,
+                    to: camp_pos,
+                },
+            ],
+        ),
+    );
+    assert!(!next.units.contains_key(&guard));
+    assert_eq!(next.units[&scout].pos, camp_pos);
+    assert_ne!(next.units[&horse].pos, camp_pos);
+    assert!(!next.cities.values().any(|c| c.pos == camp_pos));
+    assert_eq!(
+        next.players[0].gold,
+        gold_before + barbarians::CAMP_CLEAR_GOLD + turn_gold_income(&next)
+    );
+    assert!(events.iter().any(|e| matches!(
+        e,
+        Event::BarbarianCampCleared {
+            unit: Some(u),
+            gold,
+            ..
+        } if *u == scout && *gold == barbarians::CAMP_CLEAR_GOLD
+    )));
+}
+
+#[test]
+fn city_capture_and_open_tile_priority_stay_unchanged_for_scouts() {
+    // 1. Defeated ungarrisoned enemy city: healthiest eligible unit still captures (Scout > wounded Horseman).
+    let mut city_game = game(&[0, 1]);
+    let city_pos = hex(5, 5);
+    let target_city = city(&mut city_game, 1, city_pos, 3);
+    city_game.cities.get_mut(&target_city).unwrap().hp = 0;
+    let scout = unit(&mut city_game, 0, UnitKind::Scout, city_pos.neighbor(0));
+    let horse = unit(&mut city_game, 0, UnitKind::Horseman, city_pos.neighbor(3));
+    city_game.units.get_mut(&horse).unwrap().hp = 20;
+    visibility::update_explored(&mut city_game);
+    let (after_city, _) = resolve_units(
+        &city_game,
+        &orders(
+            0,
+            vec![
+                Order::MoveUnit {
+                    unit: scout,
+                    to: city_pos,
+                },
+                Order::MoveUnit {
+                    unit: horse,
+                    to: city_pos,
+                },
+            ],
+        ),
+    );
+    assert_eq!(after_city.cities[&target_city].owner, PlayerId(0));
+    assert_eq!(after_city.units[&scout].pos, city_pos);
+    assert_ne!(after_city.units[&horse].pos, city_pos);
+
+    // 2. Ordinary open tile (no camp): lowest unit ID still enters first, even if it is a Scout.
+    let mut open_game = game(&[0, 1]);
+    let target = hex(5, 5);
+    let open_scout = unit(&mut open_game, 0, UnitKind::Scout, target.neighbor(0));
+    let open_horse = unit(&mut open_game, 0, UnitKind::Horseman, target.neighbor(3));
+    assert!(open_scout < open_horse);
+    let foe = unit(&mut open_game, 1, UnitKind::Spearman, target);
+    open_game.units.get_mut(&foe).unwrap().hp = 35;
+    visibility::update_explored(&mut open_game);
+    let (after_open, _) = resolve_units(
+        &open_game,
+        &orders(
+            0,
+            vec![
+                Order::MoveUnit {
+                    unit: open_scout,
+                    to: target,
+                },
+                Order::MoveUnit {
+                    unit: open_horse,
+                    to: target,
+                },
+            ],
+        ),
+    );
+    assert!(!after_open.units.contains_key(&foe));
+    assert_eq!(after_open.units[&open_scout].pos, target);
+    assert_ne!(after_open.units[&open_horse].pos, target);
+}
+
+#[test]
+fn camp_founding_still_requires_paying_camp_active_roman_bonus_and_legal_wonder_free_site() {
+    let camp_pos = hex(6, 3);
+    // (a) Own-team rite camp pays 0 and never founds a city even when Horseman enters.
+    let (mut rite, _) = roman_camp_state(camp_pos, 40);
+    rite.barbarians.as_mut().unwrap().camps[0].rite = Some(PlayerId(0));
+    let s1 = unit(&mut rite, 0, UnitKind::Scout, camp_pos.neighbor(0));
+    let h1 = unit(&mut rite, 0, UnitKind::Horseman, camp_pos.neighbor(3));
+    visibility::update_explored(&mut rite);
+    let gold_before = rite.players[0].gold;
+    let (after_rite, _) = crate::rules::resolve_turn(
+        &rite,
+        &orders(
+            0,
+            vec![
+                Order::MoveUnit {
+                    unit: s1,
+                    to: camp_pos,
+                },
+                Order::MoveUnit {
+                    unit: h1,
+                    to: camp_pos,
+                },
+            ],
+        ),
+    );
+    assert_eq!(after_rite.units[&h1].pos, camp_pos);
+    assert!(!after_rite.cities.values().any(|c| c.pos == camp_pos));
+    assert_eq!(
+        after_rite.players[0].gold,
+        gold_before + turn_gold_income(&after_rite)
+    );
+
+    // (b) Disabled RomeBarbarianBonus pays 50 Gold and founds no city.
+    let (mut disabled, _) = roman_camp_state(camp_pos, 40);
+    disabled
+        .setup
+        .rule_experiments
+        .faction_rules_off
+        .insert(crate::experiments::FactionRule::RomeBarbarianBonus);
+    let s2 = unit(&mut disabled, 0, UnitKind::Scout, camp_pos.neighbor(0));
+    let h2 = unit(&mut disabled, 0, UnitKind::Horseman, camp_pos.neighbor(3));
+    visibility::update_explored(&mut disabled);
+    let gold_before = disabled.players[0].gold;
+    let (after_disabled, _) = crate::rules::resolve_turn(
+        &disabled,
+        &orders(
+            0,
+            vec![
+                Order::MoveUnit {
+                    unit: s2,
+                    to: camp_pos,
+                },
+                Order::MoveUnit {
+                    unit: h2,
+                    to: camp_pos,
+                },
+            ],
+        ),
+    );
+    assert_eq!(after_disabled.units[&h2].pos, camp_pos);
+    assert!(!after_disabled.cities.values().any(|c| c.pos == camp_pos));
+    assert_eq!(
+        after_disabled.players[0].gold,
+        gold_before + barbarians::CAMP_CLEAR_GOLD + turn_gold_income(&after_disabled)
+    );
+
+    // (c) Camp on a natural wonder pays 50 Gold and founds no city.
+    let (mut wonder, _) = roman_camp_state(camp_pos, 40);
+    wonder.map.get_mut(camp_pos).unwrap().wonder = Some(crate::wonders::Wonder::GrandCanyon);
+    let s3 = unit(&mut wonder, 0, UnitKind::Scout, camp_pos.neighbor(0));
+    let h3 = unit(&mut wonder, 0, UnitKind::Horseman, camp_pos.neighbor(3));
+    visibility::update_explored(&mut wonder);
+    let gold_before = wonder.players[0].gold;
+    let (after_wonder, _) = crate::rules::resolve_turn(
+        &wonder,
+        &orders(
+            0,
+            vec![
+                Order::MoveUnit {
+                    unit: s3,
+                    to: camp_pos,
+                },
+                Order::MoveUnit {
+                    unit: h3,
+                    to: camp_pos,
+                },
+            ],
+        ),
+    );
+    assert_eq!(after_wonder.units[&h3].pos, camp_pos);
+    assert!(!after_wonder.cities.values().any(|c| c.pos == camp_pos));
+    assert_eq!(
+        after_wonder.players[0].gold,
+        gold_before + barbarians::CAMP_CLEAR_GOLD + turn_gold_income(&after_wonder)
+    );
 }
