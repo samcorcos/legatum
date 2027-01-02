@@ -72,7 +72,7 @@ Averoff’s gift, the shepherd Spyros Louis and the cart are in [Olympedia, 1896
 
 **Disputed or uncertain** The story of the cart is told in several versions.
 
-## World War
+## Electronic Age
 
 ### Blow up the viaduct
 
