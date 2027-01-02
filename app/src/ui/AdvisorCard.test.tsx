@@ -543,6 +543,39 @@ it.each([false, true])('moves guidance into research when the lazy dialog arrive
   cleanup(); dialog.remove();
 });
 
+it('shows research guidance in the Research dialog on turn 1 instead of a textless welcome bar, then returns welcome on close (#5423)', () => {
+  view.turn = 1;
+  const city = view.cities.find((c) => c.owner === view.me)!;
+  const dialog = document.createElement('dialog');
+  dialog.className = 'tech-modal research-takeover';
+  dialog.setAttribute('open', '');
+  document.body.appendChild(dialog);
+  try {
+    // Turn 1 starts with the capital selected behind Research.
+    act(() => useGame.setState({ selection: { kind: 'city', id: city.id }, techOpen: true }));
+    render(<div className="game"><Advisor /></div>);
+    const inDialog = screen.getByTestId('advisor');
+    expect(inDialog.closest('dialog')).toBe(dialog);
+    expect(inDialog.dataset.advisorId).toBe('research');
+    expect(inDialog.querySelector('.advisor-step')?.textContent?.trim()).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Continue/i })).toBeNull();
+    expect(useAdvisor.getState().seen).not.toContain('welcome');
+
+    // Closing Research brings the welcome card back on turn 1, and Continue dismisses it.
+    act(() => {
+      dialog.remove();
+      useGame.setState({ techOpen: false });
+    });
+    const welcome = screen.getByTestId('advisor');
+    expect(welcome.dataset.advisorId).toBe('welcome');
+    fireEvent.click(screen.getByRole('button', { name: /Continue/i }));
+    expect(useAdvisor.getState().seen).toContain('welcome');
+    expect(screen.queryByTestId('advisor')?.dataset.advisorId).not.toBe('welcome');
+  } finally {
+    dialog.remove();
+  }
+});
+
 it('shows reachable What would it take? deals guidance when mounted with a quote-capable client and AI rival', () => {
   const rival = view.players.find((p) => p.team !== view.team && p.alive && !p.is_human)!;
   const dealView: PlayerView = {
