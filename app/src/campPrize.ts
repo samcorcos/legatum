@@ -38,6 +38,15 @@ export function emptyCampLine(view: PlayerView, camp: Hex): string {
 /** The same card's line for a camp with a guard, or out of sight. */
 export function guardedCampLine(view: PlayerView, camp: Hex): string {
   const prize = campPrize(view, camp);
-  if (prize === 'city') return 'Once its guard is gone, move in any military unit except a Scout to found a city there.';
+  if (prize === 'city') return `Once the guard falls, a soldier who moves in founds a city here if the site is legal. A Scout takes ${CAMP_CLEAR_GOLD} Gold instead.`;
   return `Clear it with a military unit ${prize ? `for ${prize} ` : ''}once its guard is gone.`;
+}
+
+/** Who moves into a cleared camp and what clearing it gives, for combined attack previews. */
+export function campEntryText(view: PlayerView, camp: Hex, kind: UnitKind, who: string, first: boolean): string {
+  const prize = campPrize(view, camp, kind);
+  const move = first ? 'moves in first' : 'moves in';
+  return prize === 'city'
+    ? `${who} ${move} and founds a city there.`
+    : `${who} ${move} and clears the camp${prize ? ` for ${prize}` : ''}.`;
 }

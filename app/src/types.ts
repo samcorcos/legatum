@@ -165,6 +165,7 @@ export interface CombinedUnitForecast {
   total_reply: number;
   attacks: CombinedAttacker[];
   city_fire?: CombinedCityFire[];
+  entrant?: number | null;
 }
 export type BuildingKind =
   | 'RiceStorehouse'

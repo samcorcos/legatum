@@ -135,6 +135,11 @@ pub struct CombinedUnitForecast {
     /// Friendly cities whose automatic ranged-phase fire targets this unit from visible information.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub city_fire: Vec<CombinedCityFire>,
+    /// When the target is destroyed and at least one surviving viewer melee attacker can occupy
+    /// `target`, the unit that moves in first under same-owner entry priority (on a visible
+    /// barbarian camp, non-Scout before Scout, then lowest unit id; otherwise lowest unit id).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub entrant: Option<UnitId>,
 }
 
 /// Whether `h` holds a visible same-team military unit (other than `u`) that stays put on `h`
@@ -644,6 +649,31 @@ pub fn forecast_combined_attack_with_departing(
     let mut total_reply = 0i32;
     let mut current_hp = hp_after_ranged;
     let mut counterattack_spent = false;
+    let is_camp = view
+        .barbarian_camps
+        .iter()
+        .any(|c| c.visible && c.pos == target);
+    let mut entrant: Option<UnitId> = None;
+    let pick_entrant = |round_ids: &[UnitId], unit_hp: &BTreeMap<UnitId, i32>| -> Option<UnitId> {
+        round_ids
+            .iter()
+            .copied()
+            .filter(|id| {
+                view.units.iter().any(|u| {
+                    u.id == *id
+                        && unit_hp.get(id).copied().unwrap_or(u.hp) > 0
+                        && !view.can_attack_peak(u.owner, u.kind, target)
+                })
+            })
+            .min_by_key(|id| {
+                let is_scout = view
+                    .units
+                    .iter()
+                    .find(|u| u.id == *id)
+                    .is_some_and(|u| u.kind == UnitKind::Scout);
+                (is_camp && is_scout, *id)
+            })
+    };
 
     for (&round, round_ids) in &melee_by_round {
         if current_hp == 0 {
@@ -668,6 +698,9 @@ pub fn forecast_combined_attack_with_departing(
                         skipped_after_lethal_volley: true,
                     });
                 }
+            }
+            if entrant.is_none() {
+                entrant = pick_entrant(round_ids, &unit_hp);
             }
             continue;
         }
@@ -823,6 +856,9 @@ pub fn forecast_combined_attack_with_departing(
 
         melee_damage += round_damage;
         current_hp = (current_hp - round_damage).max(0);
+        if entrant.is_none() && current_hp == 0 {
+            entrant = pick_entrant(round_ids, &unit_hp);
+        }
     }
 
     let hp_after = current_hp;
@@ -841,6 +877,7 @@ pub fn forecast_combined_attack_with_departing(
         total_reply,
         attacks: out_attacks,
         city_fire,
+        entrant,
     })
 }
 
@@ -2393,5 +2430,176 @@ mod tests {
             forecast.hp_after, resolved_hp,
             "combined melee forecast must match next turn's resolved health"
         );
+    }
+
+    #[test]
+    fn combined_forecast_entrant_matches_camp_and_open_tile_priority() {
+        let mut s = flat_state(Faction::Rome, Faction::India);
+        s.setup.barbarians = true;
+        s.barbarians = Some(crate::rules::barbarians::BarbarianState::default());
+        let camp_pos = Hex::new(6, 5);
+        let guard = spawn(
+            &mut s,
+            PlayerId::BARBARIAN,
+            UnitKind::Spearman,
+            camp_pos,
+            45,
+        );
+        s.barbarians
+            .as_mut()
+            .unwrap()
+            .camps
+            .push(crate::rules::barbarians::Camp {
+                id: 0,
+                pos: camp_pos,
+                founded_turn: s.turn,
+                guard: Some(guard),
+                scout: None,
+                raiders: Vec::new(),
+                scout_report: None,
+                raid: None,
+                next_raid_turn: 0,
+                next_spawn_turn: s.turn + 100,
+                rite: None,
+                plunder: 0,
+            });
+        // Scout has the lower ID, Horseman has the higher ID.
+        let scout = spawn(&mut s, P0, UnitKind::Scout, camp_pos.neighbor(0), 100);
+        let horse = spawn(&mut s, P0, UnitKind::Horseman, camp_pos.neighbor(3), 100);
+        assert!(scout < horse);
+
+        let v = view0(&mut s);
+        let fc = forecast_combined_attack(
+            &v,
+            camp_pos,
+            &[
+                CombinedAttackInput {
+                    unit: scout,
+                    kind: CombinedAttackKind::Melee,
+                    path: Vec::new(),
+                },
+                CombinedAttackInput {
+                    unit: horse,
+                    kind: CombinedAttackKind::Melee,
+                    path: Vec::new(),
+                },
+            ],
+        )
+        .unwrap();
+        assert!(fc.killed);
+        assert_eq!(
+            fc.entrant,
+            Some(horse),
+            "Horseman enters visible camp ahead of lower-ID Scout"
+        );
+
+        // If Horseman dies to counterattack, surviving Scout is the entrant.
+        s.units.get_mut(&horse).unwrap().hp = 1;
+        s.units.get_mut(&guard).unwrap().hp = 25;
+        let v_dead = view0(&mut s);
+        let fc_dead = forecast_combined_attack(
+            &v_dead,
+            camp_pos,
+            &[
+                CombinedAttackInput {
+                    unit: scout,
+                    kind: CombinedAttackKind::Melee,
+                    path: Vec::new(),
+                },
+                CombinedAttackInput {
+                    unit: horse,
+                    kind: CombinedAttackKind::Melee,
+                    path: Vec::new(),
+                },
+            ],
+        )
+        .unwrap();
+        assert!(fc_dead.killed);
+        assert_eq!(fc_dead.entrant, Some(scout));
+
+        // Different arrival rounds: Scout arrives round 1 and kills guard; Horseman arrives round 2.
+        s.units.get_mut(&horse).unwrap().hp = 100;
+        s.units.get_mut(&horse).unwrap().pos = camp_pos.neighbor(3).neighbor(3);
+        s.units.get_mut(&guard).unwrap().hp = 10;
+        let v_rounds = view0(&mut s);
+        let fc_rounds = forecast_combined_attack(
+            &v_rounds,
+            camp_pos,
+            &[
+                CombinedAttackInput {
+                    unit: scout,
+                    kind: CombinedAttackKind::Melee,
+                    path: Vec::new(),
+                },
+                CombinedAttackInput {
+                    unit: horse,
+                    kind: CombinedAttackKind::Melee,
+                    path: Vec::new(),
+                },
+            ],
+        )
+        .unwrap();
+        assert!(fc_rounds.killed);
+        assert_eq!(fc_rounds.entrant, Some(scout));
+
+        // Ranged wave kills guard while Scout and Horseman both arrive in round 1: Horseman enters.
+        s.units.get_mut(&horse).unwrap().pos = camp_pos.neighbor(3);
+        s.units.get_mut(&guard).unwrap().hp = 15;
+        let archer = spawn(
+            &mut s,
+            P0,
+            UnitKind::Archer,
+            camp_pos.neighbor(1).neighbor(1),
+            100,
+        );
+        let v_ranged = view0(&mut s);
+        let fc_ranged = forecast_combined_attack(
+            &v_ranged,
+            camp_pos,
+            &[
+                CombinedAttackInput {
+                    unit: archer,
+                    kind: CombinedAttackKind::Ranged,
+                    path: Vec::new(),
+                },
+                CombinedAttackInput {
+                    unit: scout,
+                    kind: CombinedAttackKind::Melee,
+                    path: Vec::new(),
+                },
+                CombinedAttackInput {
+                    unit: horse,
+                    kind: CombinedAttackKind::Melee,
+                    path: Vec::new(),
+                },
+            ],
+        )
+        .unwrap();
+        assert!(fc_ranged.killed_in_ranged);
+        assert_eq!(fc_ranged.entrant, Some(horse));
+
+        // Remove camp (ordinary open tile): lowest ID (Scout) enters first.
+        s.barbarians.as_mut().unwrap().camps.clear();
+        s.units.get_mut(&guard).unwrap().hp = 45;
+        let v_open = view0(&mut s);
+        let fc_open = forecast_combined_attack(
+            &v_open,
+            camp_pos,
+            &[
+                CombinedAttackInput {
+                    unit: scout,
+                    kind: CombinedAttackKind::Melee,
+                    path: Vec::new(),
+                },
+                CombinedAttackInput {
+                    unit: horse,
+                    kind: CombinedAttackKind::Melee,
+                    path: Vec::new(),
+                },
+            ],
+        )
+        .unwrap();
+        assert!(fc_open.killed);
+        assert_eq!(fc_open.entrant, Some(scout));
     }
 }

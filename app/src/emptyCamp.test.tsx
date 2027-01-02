@@ -12,8 +12,10 @@ import { clearTouch, setTapPreview, useMapTouch } from './map/mapTouch';
 import { useGame } from './store';
 import { bombardFixture } from './test/bombardFixture';
 import { coreFixture } from './test/coreFixture';
-import { BARBARIAN, FixtureClient, refreshVision, spawnUnit } from './test/fixtureEngine';
-import type { Faction, Hex, UnitKind } from './types';
+import { BARBARIAN, FixtureClient, idxOf, refreshVision, spawnUnit } from './test/fixtureEngine';
+import type { Faction, Hex, Order, UnitKind } from './types';
+import { CombinedForecastCard, ForecastCard, ForecastSummary } from './ui/ForecastCard';
+import { TileCard } from './ui/TileCard';
 import { useUnitCard } from './ui/unitCardModel';
 import { loadWasmModule } from './wasmClient';
 
@@ -131,16 +133,138 @@ it('the hover line says nobody guards it, with the same reward', () => {
 it('the guarded hover line uses campPrize for Rome, the Celts, their teammates, the Inca and ordinary empires', () => {
   const ordinary = game({ faction: 'India', guard: true });
   expect(guardedCampLine(ordinary.view, ordinary.campAt)).toBe('Clear it with a military unit for 50 Gold once its guard is gone.');
-  // Rome on a legal city site founds a city once the guard is gone (except with a Scout); an illegal site beside a city pays 50 Gold.
+  // Rome on a legal city site founds a city once the guard falls (a Scout takes 50 Gold instead); blocked sites pay 50 Gold.
   const rome = game({ faction: 'Rome', guard: true });
-  expect(guardedCampLine(rome.view, rome.campAt)).toBe('Once its guard is gone, move in any military unit except a Scout to found a city there.');
+  expect(guardedCampLine(rome.view, rome.campAt)).toBe('Once the guard falls, a soldier who moves in founds a city here if the site is legal. A Scout takes 50 Gold instead.');
   expect(guardedCampLine(rome.view, neighbors(rome.ownPos)[0])).toBe('Clear it with a military unit for 50 Gold once its guard is gone.');
+  // Natural wonder or foreign territory blocks Roman camp founding.
+  const wonderFx = bombardFixture();
+  wonderFx.fixture.setup.players[0].faction = 'Rome';
+  wonderFx.fixture.players[0].faction = 'Rome';
+  wonderFx.fixture.barbarians!.camps[0].guard = spawnUnit(wonderFx.fixture, BARBARIAN, 'Spearman', wonderFx.campAt, false).id;
+  wonderFx.fixture.wonder![idxOf(wonderFx.fixture, wonderFx.campAt)] = 'GrandCanyon';
+  refreshVision(wonderFx.fixture);
+  const wonderClient = new FixtureClient();
+  wonderClient.load(coreFixture(wonderFx.fixture));
+  expect(guardedCampLine(wonderClient.view(0), wonderFx.campAt)).toBe('Clear it with a military unit for 50 Gold once its guard is gone.');
+  // Disabled Roman barbarian bonus falls back to 50 Gold.
+  const disabledFx = bombardFixture();
+  disabledFx.fixture.setup.players[0].faction = 'Rome';
+  disabledFx.fixture.players[0].faction = 'Rome';
+  disabledFx.fixture.setup.rule_experiments = { ...disabledFx.fixture.setup.rule_experiments, faction_rules_off: ['rome_barbarian_bonus'] };
+  disabledFx.fixture.barbarians!.camps[0].guard = spawnUnit(disabledFx.fixture, BARBARIAN, 'Spearman', disabledFx.campAt, false).id;
+  refreshVision(disabledFx.fixture);
+  const disabledClient = new FixtureClient();
+  disabledClient.load(coreFixture(disabledFx.fixture));
+  expect(guardedCampLine(disabledClient.view(0), disabledFx.campAt)).toBe('Clear it with a military unit for 50 Gold once its guard is gone.');
+  // Last-seen camp (out of sight) on TileCard still uses guardedCampLine for Rome.
+  const lastSeenView = {
+    ...rome.view,
+    barbarian_camps: (rome.view.barbarian_camps ?? []).map((c) => (hexEq(c.pos, rome.campAt) ? { ...c, visible: false } : c)),
+  };
+  render(<TileCard view={lastSeenView} hex={rome.campAt} />);
+  expect(screen.getByTestId('camp-prize').textContent).toMatch(/Once the guard falls, a soldier who moves in founds a city here if the site is legal\. A Scout takes 50\s*Gold instead\./);
+  cleanup();
   // The Celts and any teammate of the Celts get no figure because the view hides who raised a camp.
   const celts = game({ faction: 'Celts', guard: true });
   expect(guardedCampLine(celts.view, celts.campAt)).toBe('Clear it with a military unit once its guard is gone.');
   const allyOfCelts = game({ faction: 'Rome', teammate: 'Celts', guard: true });
   expect(guardedCampLine(allyOfCelts.view, allyOfCelts.campAt)).toBe('Clear it with a military unit once its guard is gone.');
-  // The Inca get Food in their nearest city while they hold an unoccupied city.
+  // The Inca get Food in their nearest city while they hold an unoccupied city, and no figure with none.
   const inca = game({ faction: 'Inca', guard: true });
   expect(guardedCampLine(inca.view, inca.campAt)).toBe('Clear it with a military unit for 50 Food in your nearest city once its guard is gone.');
+  const incaNoCity = { ...inca.view, cities: inca.view.cities.filter((c) => c.owner !== 0) };
+  expect(guardedCampLine(incaNoCity, inca.campAt)).toBe('Clear it with a military unit once its guard is gone.');
+});
+
+it('mixed attack preview on a guarded camp shows who enters first and what clearing gives', () => {
+  const setupMixed = (faction: Faction, opts: { guardHp?: number; horseHp?: number; horseFar?: boolean } = {}) => {
+    const fx = bombardFixture();
+    fx.fixture.setup.players[0].faction = faction;
+    fx.fixture.players[0].faction = faction;
+    // Repurpose campArcher as a lower-ID Scout beside the camp, and spawn a higher-ID Horseman beside the camp.
+    const scoutUnit = fx.fixture.units.find((u) => u.id === fx.campArcher)!;
+    scoutUnit.kind = 'Scout';
+    scoutUnit.pos = neighbors(fx.campAt)[0];
+    const horsePos = opts.horseFar ? neighbors(neighbors(fx.campAt)[3])[3] : neighbors(fx.campAt)[3];
+    const horseUnit = spawnUnit(fx.fixture, 0, 'Horseman', horsePos, false);
+    if (opts.horseHp !== undefined) horseUnit.hp = opts.horseHp;
+    const guardUnit = spawnUnit(fx.fixture, BARBARIAN, 'Spearman', fx.campAt, false);
+    guardUnit.hp = opts.guardHp ?? 45;
+    fx.fixture.barbarians!.camps[0].guard = guardUnit.id;
+    refreshVision(fx.fixture);
+    const client = new FixtureClient();
+    client.load(coreFixture(fx.fixture));
+    const view = client.view(0);
+    const scout = view.units.find((u) => u.id === scoutUnit.id)!;
+    const horse = view.units.find((u) => u.id === horseUnit.id)!;
+    return { client, view, scout, horse, campAt: fx.campAt };
+  };
+
+  // Rome: Scout (lower ID) queued, hovering Horseman -> Horseman moves in first and founds a city.
+  const rome = setupMixed('Rome');
+  const orders: Order[] = [{ type: 'MoveUnit', unit: rome.scout.id, to: rome.campAt }];
+  useGame.setState({ client: rome.client, humans: [0], views: [rome.view], orders: [orders], seat: 0 });
+  const horseForecast = rome.client.forecast(0, rome.horse.id, rome.campAt, 'Melee')!;
+  const combined = rome.client.combinedForecast(0, rome.campAt, [
+    { unit: rome.scout.id, kind: 'Melee' },
+    { unit: rome.horse.id, kind: 'Melee' },
+  ])!;
+  expect(combined.killed).toBe(true);
+  expect(combined.entrant).toBe(rome.horse.id);
+  render(<ForecastCard forecast={horseForecast} ranged={false} view={rome.view} unit={rome.horse} target={rome.campAt} combined={combined} />);
+  expect(screen.getByTestId('forecast-combined-camp-entry').textContent).toBe('This Horseman moves in first and founds a city there.');
+  cleanup();
+
+  // Touch summary also shows the camp entry line.
+  render(<ForecastSummary forecast={horseForecast} ranged={false} view={rome.view} unit={rome.horse} target={rome.campAt} combined={combined} />);
+  expect(screen.getByTestId('forecast-combined-camp-entry').textContent).toBe('This Horseman moves in first and founds a city there.');
+  cleanup();
+
+  // Rome: Horseman queued, hovering Scout -> card says Horseman moves in first, and suppresses false Scout aftermath.
+  const scoutForecast = rome.client.forecast(0, rome.scout.id, rome.campAt, 'Melee')!;
+  render(<ForecastCard forecast={scoutForecast} ranged={false} view={rome.view} unit={rome.scout} target={rome.campAt} combined={combined} />);
+  expect(screen.getByTestId('forecast-combined-camp-entry').textContent).toBe('Your Horseman moves in first and founds a city there.');
+  expect(screen.queryByTestId('forecast-aftermath')).toBeNull();
+  cleanup();
+
+  // Standalone combined card (no unit selected) also names the entrant and reward.
+  render(<CombinedForecastCard combined={combined} view={rome.view} />);
+  expect(screen.getByTestId('forecast-combined-camp-entry').textContent).toBe('Your Horseman moves in first and founds a city there.');
+  cleanup();
+
+  // Different arrival rounds: Scout arrives round 1 (kills guard), Horseman arrives round 2 -> Scout enters for 50 Gold.
+  const rounds = setupMixed('Rome', { guardHp: 10, horseFar: true });
+  const roundsCombined = rounds.client.combinedForecast(0, rounds.campAt, [
+    { unit: rounds.scout.id, kind: 'Melee' },
+    { unit: rounds.horse.id, kind: 'Melee' },
+  ])!;
+  expect(roundsCombined.entrant).toBe(rounds.scout.id);
+  const roundsScoutFc = rounds.client.forecast(0, rounds.scout.id, rounds.campAt, 'Melee')!;
+  render(<ForecastCard forecast={roundsScoutFc} ranged={false} view={rounds.view} unit={rounds.scout} target={rounds.campAt} combined={roundsCombined} />);
+  expect(screen.getByTestId('forecast-combined-camp-entry').textContent).toMatch(/^This Scout moves in first and clears the camp for 50\s*Gold\.$/);
+  cleanup();
+
+  // Dead soldier: Horseman dies to counterattack while Scout survives -> Scout enters for 50 Gold.
+  const dead = setupMixed('Rome', { guardHp: 25, horseHp: 1 });
+  const deadCombined = dead.client.combinedForecast(0, dead.campAt, [
+    { unit: dead.scout.id, kind: 'Melee' },
+    { unit: dead.horse.id, kind: 'Melee' },
+  ])!;
+  expect(deadCombined.entrant).toBe(dead.scout.id);
+  const deadHorseFc = dead.client.forecast(0, dead.horse.id, dead.campAt, 'Melee')!;
+  render(<ForecastCard forecast={deadHorseFc} ranged={false} view={dead.view} unit={dead.horse} target={dead.campAt} combined={deadCombined} />);
+  expect(screen.getByTestId('forecast-combined-camp-entry').textContent).toMatch(/^Your Scout moves in first and clears the camp for 50\s*Gold\.$/);
+  cleanup();
+
+  // Non-Roman empire: Horseman moves in first and clears the camp for 50 Gold.
+  const india = setupMixed('India');
+  const indiaCombined = india.client.combinedForecast(0, india.campAt, [
+    { unit: india.scout.id, kind: 'Melee' },
+    { unit: india.horse.id, kind: 'Melee' },
+  ])!;
+  expect(indiaCombined.entrant).toBe(india.horse.id);
+  const indiaHorseFc = india.client.forecast(0, india.horse.id, india.campAt, 'Melee')!;
+  render(<ForecastCard forecast={indiaHorseFc} ranged={false} view={india.view} unit={india.horse} target={india.campAt} combined={indiaCombined} />);
+  expect(screen.getByTestId('forecast-combined-camp-entry').textContent).toMatch(/^This Horseman moves in first and clears the camp for 50\s*Gold\.$/);
 });
