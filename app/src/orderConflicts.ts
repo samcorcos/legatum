@@ -32,6 +32,24 @@ export function isGovernorProjectHead(
   return !!queue[0] && sameItem(queue[0], d.producing);
 }
 
+/**
+ * Whether `now` is a hand-picked infinite Project that holds up `city`'s active mission
+ * (excluding a province governor's pick and the mission's own project step).
+ */
+export function infiniteProjectHoldsMission(
+  view: PlayerView,
+  city: Pick<CityView, 'id' | 'detail'>,
+  orders: readonly Order[],
+  now: ProductionItem | null,
+): boolean {
+  if (!isInfiniteProject(now)) return false;
+  const queue = city.detail ? productionQueue(orders, city.id, city.detail.producing, city.detail.production_queue) : [now];
+  if (isGovernorProjectHead(city, orders, queue)) return false;
+  if (!projectHolds(view, city.id, orders, now)) return false;
+  const work = missionWork(view, city.id, orders);
+  return !(work && sameItem(now, work.next));
+}
+
 export interface BuyCityMissionConflict {
   cityId: CityId;
   cityName: string;
@@ -298,14 +316,10 @@ export function preReadyOrderWarnings(
 
     const now = queue[0] ?? null;
     let emittedMissionHold = false;
-    if (
-      isInfiniteProject(now)
-      && !isGovernorProjectHead(city, accepted, queue)
-      && projectHolds(view, city.id, accepted, now)
-    ) {
+    if (infiniteProjectHoldsMission(view, city, accepted, now)) {
       const work = missionWork(view, city.id, accepted);
       const activeMission = missionAt(view, city.id, accepted);
-      if (work && !sameItem(now, work.next) && (lastProdIdx >= 0 || missionOrderIdx >= 0)) {
+      if (work && (lastProdIdx >= 0 || missionOrderIdx >= 0)) {
         emittedMissionHold = true;
         warnings.push({
           key: `mission-project-${city.id}`,

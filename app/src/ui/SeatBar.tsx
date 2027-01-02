@@ -146,7 +146,7 @@ export function TurnMore({ view, open, heading = true, skipEmpty = false, showOr
   const bankruptcy = bankruptcyWarning(view);
   const wounded = woundedNearEnemies(view);
   const localView = withLocalDiplomacy(view, humans, orders, errors);
-  const orderWarnings = warnings ?? preReadyOrderWarnings(localView, seatOrders, seatErrors);
+  const orderWarnings = warnings ?? preReadyOrderWarnings(view, seatOrders, seatErrors);
   return <details className="sidebar-turn-more" open={open || undefined}><summary hidden={!heading}>Turn details · {counted(orderCount, 'order')}</summary>
   <AirWatch view={view} />
   {online && <OnlineSeats />}
@@ -262,8 +262,7 @@ export function SeatBar({ railList = false, onDone, race }: { railList?: boolean
   const nextCity = next?.kind === 'city' ? view.cities.find((c) => c.id === next.id) : null;
   const bankruptcy = eliminated ? null : bankruptcyWarning(view);
   const wounded = eliminated ? [] : woundedNearEnemies(view);
-  const localView = eliminated ? view : withLocalDiplomacy(view, humans, orders, errors);
-  const preReadyWarnings = eliminated ? [] : preReadyOrderWarnings(localView, seatOrders, seatErrors);
+  const preReadyWarnings = eliminated ? [] : preReadyOrderWarnings(view, seatOrders, seatErrors);
 
   const held = !!remote && !!net && turnHeld(net, !!next && !ready[seat]);
 
@@ -376,7 +375,7 @@ export function SeatBar({ railList = false, onDone, race }: { railList?: boolean
       {railList && <UrgentNews />}
       {/* A city under attack is the turn's first concern: its card leads the body, outside the collapsed details. */}
       <SiegeAlerts />
-      {!eliminated && <><ImposeAlerts view={view} /><WearyAlerts /><QueuedWars view={view} /><PreReadyAlerts view={localView} orders={seatOrders} warnings={preReadyWarnings} /></>}
+      {!eliminated && <><ImposeAlerts view={view} /><WearyAlerts /><QueuedWars view={view} /><PreReadyAlerts view={view} orders={seatOrders} warnings={preReadyWarnings} /></>}
       <TradeAlerts view={view} />
       <PaymentAlerts view={view} />
 

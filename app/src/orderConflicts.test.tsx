@@ -24,6 +24,7 @@ import { missionText, missionTree } from './missions/catalog';
 import { useMissionsUi } from './missions/state';
 import { useAdvisor } from './ui/advisorModel';
 import { distance, hexAt, neighbors, tileIndex } from './hex';
+import { Game } from './wasm-pkg/legatum.js';
 import type { CityView, Faction, Order, PlayerView, ProductionItem, UnitView } from './types';
 
 let host: HTMLDivElement;
@@ -612,5 +613,130 @@ describe('UI integration for #5402 warnings', () => {
       expect.stringContaining('Conflicts with'),
       'Project stalls queued builds',
     ]);
+  });
+
+  it('keeps units_can_reach cached across SeatBar re-renders and selection changes', async () => {
+    const { client, view } = await makeFixture('Byzantium', 'Sparta');
+    const ownCity = view.cities.find((c) => c.owner === 0)!;
+    let pos = hexAt(0, view.width);
+    let enemyPos = hexAt(1, view.width);
+    for (let i = 0; i < view.tiles.length; i++) {
+      const h = hexAt(i, view.width);
+      if (view.cities.some((c) => distance(c.pos, h) < 4)) continue;
+      const adj = neighbors(h).find((n) => tileIndex(n, view.width, view.height) >= 0);
+      if (!adj) continue;
+      pos = h;
+      enemyPos = adj;
+      break;
+    }
+    for (const h of [pos, enemyPos]) {
+      const tile = view.tiles[tileIndex(h, view.width, view.height)]!;
+      tile.terrain = 'Plains';
+      tile.explored = true;
+      tile.visible = true;
+      tile.owner = null;
+    }
+    const templateUnit = view.units[0]!;
+    const settler: UnitView = {
+      ...structuredClone(templateUnit),
+      id: 720,
+      owner: 0,
+      kind: 'Settler',
+      pos,
+      hp: 100,
+      max_moves: 2,
+      moves_left: 2,
+      military: false,
+      ranged: 0,
+      range: 0,
+      strength: 0,
+      fortify: 0,
+      occupation_lock: null,
+      goto: null,
+      path: [],
+      automation: null,
+      standing_order: null,
+    };
+    const rival = view.players.find((p) => p.team !== view.team)!;
+    const enemy: UnitView = {
+      ...structuredClone(templateUnit),
+      id: 721,
+      owner: rival.id,
+      kind: 'Spearman',
+      pos: enemyPos,
+      hp: 100,
+      max_moves: 2,
+      moves_left: 2,
+      military: true,
+      ranged: 0,
+      range: 0,
+      strength: 10,
+      fortify: 0,
+      occupation_lock: null,
+      goto: null,
+      path: [],
+      automation: null,
+      standing_order: null,
+    };
+    const rel = view.diplomacy.relations.find(
+      (r) => (r.a === view.team && r.b === rival.team) || (r.a === rival.team && r.b === view.team),
+    );
+    if (rel) rel.state = 'War';
+    else view.diplomacy.relations.push({ a: view.team, b: rival.team, state: 'War', effective_turn: view.turn, guarantee_until: 0, version: 0, war_id: 1, declarers: [view.team] });
+    view.units = [...view.units, settler, enemy];
+
+    const orders: Order[] = [{ type: 'FoundCity', unit: 720 }];
+    const spy = vi.spyOn(Game, 'units_can_reach');
+    useGame.setState({ screen: 'game', client, views: [view], humans: [0], seat: 0, ready: [false], orders: [orders], errors: [[]] });
+    act(() => root.render(<SeatBar />));
+    expect(spy).toHaveBeenCalledTimes(1);
+
+    // Selection changes and re-renders reuse the cached view identity instead of re-sending the view to WASM.
+    act(() => {
+      useGame.setState({ selection: { kind: 'city', id: ownCity.id } });
+      root.render(<SeatBar />);
+    });
+    act(() => {
+      useGame.setState({ selection: { kind: 'unit', id: settler.id } });
+      root.render(<SeatBar />);
+    });
+    expect(spy).toHaveBeenCalledTimes(1);
+  });
+
+  it('excludes a governor project pick from mission-hold warnings in CityPanel and MissionCard', async () => {
+    const { client, view } = await makeFixture('Byzantium', 'Sparta');
+    const city = view.cities.find((c) => c.owner === 0)!;
+    const gold: ProductionItem = { kind: 'Project', project: 'Gold' };
+    const granary: ProductionItem = { kind: 'Building', building: 'Granary' };
+    const library: ProductionItem = { kind: 'Building', building: 'Library' };
+    city.detail!.governed = true;
+    city.detail!.producing = gold;
+    city.detail!.production_queue = [];
+    view.missions = [
+      {
+        player: 0,
+        chapter: 2,
+        route: 1,
+        status: 'active',
+        city: city.id,
+        next: library,
+        deeds: [{ have: 0, need: 1, done: false }],
+      } as never,
+    ];
+    // Player queues Granary behind the governor's Gold project: core keeps governor_pick and drops Gold at turn end.
+    const orders: Order[] = [{ type: 'SetProductionQueue', city: city.id, queue: [gold, granary] }];
+
+    useGame.setState({ client, views: [view], humans: [0], seat: 0, orders: [orders], errors: [[]] });
+    act(() => root.render(<CityPanel city={city} view={view} />));
+    expect(host.querySelector('[data-testid="mission-stop-project"]')).toBeNull();
+    expect(host.querySelector('[data-testid="infinite-project-stall"]')).toBeNull();
+    expect(host.textContent).not.toContain('Holds up');
+
+    const tree = missionTree('Byzantium')!;
+    const text = missionText('Byzantium', 2, 1)!;
+    const node = missionNode(view, 0, text, orders);
+    act(() => root.render(<MissionCardBody view={view} node={node} tree={tree} mine orders={orders} />));
+    expect(host.querySelector('[data-testid="mission-stop-project"]')).toBeNull();
+    expect(host.textContent).not.toContain('This mission waits');
   });
 });

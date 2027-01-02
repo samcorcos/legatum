@@ -3,7 +3,8 @@
 // Core resolves Phase 3-4 Movement before Phase 5 FoundCity (`crates/core/src/rules/mod.rs`), so an
 // unescorted Settler whose tile a hostile military unit can reach this turn is captured before it
 // founds the city. Reachability delegates to core (`unitsCanReach` -> `melee_threat_at`) on the
-// fogged `PlayerView`, so rivers, closed borders, terrain costs, and neutral blockers match core.
+// fogged `PlayerView`, so rivers, closed borders, and terrain costs match core (`units_can_reach`
+// tests each enemy alone, so neutral units on intermediate tiles are not modelled as blockers).
 import { cityFireView } from './cityFire';
 import { canCrossMountains } from './data';
 import { isThreat } from './diplomacy';

@@ -70,7 +70,7 @@ import type { AmountUnit } from './amountParts';
 import { ForeignCityActions } from './ForeignCityActions';
 import { CityBuy } from './CityBuy';
 import { capitalFallLine } from '../buyCity';
-import { cityInfiniteProjectStall, isInfiniteProject, queueAfterMovingProjectToEnd } from '../orderConflicts';
+import { cityInfiniteProjectStall, infiniteProjectHoldsMission, queueAfterMovingProjectToEnd } from '../orderConflicts';
 import { isHired } from '../hire';
 import { CityHire } from './HirePanel';
 import { RowDetails } from './RowDetails';
@@ -1326,7 +1326,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
   // The mission's work comes before the queue (core `missions::fill`): the item under way says so, or the next one heads the list.
   const missionNext = city.owner === view.me && !tombStopped ? missionThen(view, city.id, orders ?? [], producing) : null;
   const missionNote = city.owner === view.me && !missionNext ? missionTag(view, city.id, orders ?? [], producing) : null;
-  const missionHeldByProject = !!missionNote && projectHolds(view, city.id, orders ?? [], producing) && isInfiniteProject(producing);
+  const missionHeldByProject = !!missionNote && infiniteProjectHoldsMission(view, city, orders ?? [], producing);
   const rawProjectStall = city.owner === view.me && !tombStopped ? cityInfiniteProjectStall(view, city, orders ?? [], owner?.faction) : null;
   // Deduplicate: if the leading project already shows the mission-hold warning with Stop project, don't repeat a head stall banner.
   const projectStall = rawProjectStall && !(missionHeldByProject && rawProjectStall.projectIndex === 0) ? rawProjectStall : null;

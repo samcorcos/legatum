@@ -6,7 +6,7 @@ import { useGame } from '../store';
 import type { Faction, Order, PlayerView } from '../types';
 import { ageName, itemName, sameItem } from '../data';
 import { acceptedOrders, effectiveProduction, isProductionOrder, productionQueue, refusalLine, refusalOf, setProductionQueue, shortRefusal } from '../orders';
-import { isInfiniteProject, queueAfterStoppingProject } from '../orderConflicts';
+import { infiniteProjectHoldsMission, queueAfterStoppingProject } from '../orderConflicts';
 import { playerQueue } from '../provinces';
 import { upperFirst } from '../plural';
 import { cancelMission, stopMission } from './actions';
@@ -103,7 +103,9 @@ export function MissionCardBody({ view, node, tree, mine, orders = [] }: { view:
     ? view.cities.find((c) => c.id === node.view?.city && c.owner === view.me && !!c.detail)
     : undefined;
   const hostNow = hostCity?.detail ? effectiveProduction(forecast.live, hostCity.id, hostCity.detail.producing) : null;
-  const projectHolding = !!hostCity && isInfiniteProject(hostNow) && projectHolds(view, hostCity.id, forecast.live, hostNow);
+  const projectHolding = !!hostCity
+    && infiniteProjectHoldsMission(view, hostCity, forecast.live, hostNow)
+    && (!!node.view?.next || !!forecast.build || !!wonderToChoose(view, node, orders));
   const stopHostProject = () => {
     if (!hostCity) return;
     const stopped = queueAfterStoppingProject(hostCity, orders);
