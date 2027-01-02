@@ -312,7 +312,7 @@ pub fn deed(whose: Whose, faction: Faction, deed: Deed) -> String {
             whose.pick("you", "them")
         ),
         Deed::Subsidy(n) => format!(
-            "Give {n} Gold to empires at War with a rival, while {} at Peace with both",
+            "Give {n} Gold to an empire at War with another empire, while {} at Peace with both sides",
             whose.pick("you are", "they are")
         ),
         Deed::Buy(n) => format!("Buy {}", count(n as i32, "rival city", "rival cities")),
@@ -528,7 +528,7 @@ pub struct MissionText {
     /// Which deed counts Gold given to other teams.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub gift: Option<usize>,
-    /// Only Gold for an empire at War with a rival counts for it.
+    /// Only Gold for an empire at War with another empire counts for it.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub subsidy: bool,
     /// Which of `deeds` is the city's growth, if one is: its count is the city's population.
