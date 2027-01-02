@@ -2,7 +2,7 @@
 // placing a wonder or buying a tile from the city panel, an aircraft's strike, recon or rebase target, and a city's
 // improvable tiles. Each hook returns what to draw and the tile card's words; `pickerClick` acts on a click.
 import { useEffect, useMemo } from 'react';
-import type { BattleForecast, CityDetail, Hex, Order, PlayerView, ProductionItem, UnitView } from '../types';
+import type { BattleForecast, BuildingKind, CityDetail, Hex, Order, PlayerView, ProductionItem, UnitView } from '../types';
 import type { GameClient } from '../client';
 import { IDLE_AIR, useGame } from '../store';
 import { hexEq } from '../hex';
@@ -71,15 +71,27 @@ export interface PlaceOverlay {
 
 type Place = ReturnType<typeof useGame.getState>['place'];
 
-/** The tile-chosen builds being placed that the city can put up now. A tile another queued wonder will stand on is left out: the
- * engine takes each only once. Build puts the new wonder in place of the current build, so that one's tile is free again. */
-function wonderSites(d: CityDetail, place: NonNullable<Place>, orders: Order[] | undefined) {
-  const queue = productionQueue(orders ?? [], place.city, d.producing, d.production_queue ?? []);
-  const sites = d.options.flatMap((o) => o.item.kind === 'Wonder' && o.item.building === place.building ? [{ option: o, item: o.item }] : []);
+/** Eligible tiles for `building` in `cityId`, excluding tiles already claimed by another queued wonder.
+ * Build puts the new wonder in place of the current build, so that one's tile is free again. */
+export function availableWonderSites(
+  d: CityDetail,
+  cityId: number,
+  building: BuildingKind,
+  intent: 'build' | 'queue' | 'buy',
+  orders: Order[] | undefined,
+) {
+  const queue = productionQueue(orders ?? [], cityId, d.producing, d.production_queue ?? []);
+  const sites = d.options.flatMap((o) => o.item.kind === 'Wonder' && o.item.building === building ? [{ option: o, item: o.item }] : []);
   if (!sites.length) return [];
-  const isThis = (x: ProductionItem) => x.kind === 'Wonder' && x.building === place.building;
-  const others = place.intent === 'build' ? queueAfterBuild(queue, effectiveProduction(orders ?? [], place.city, d.producing), sites[0]!.item).slice(1) : queue.filter((x) => !isThis(x));
+  const isThis = (x: ProductionItem) => x.kind === 'Wonder' && x.building === building;
+  const others = intent === 'build' ? queueAfterBuild(queue, effectiveProduction(orders ?? [], cityId, d.producing), sites[0]!.item).slice(1) : queue.filter((x) => !isThis(x));
   return sites.filter(({ item }) => !others.some((x) => x.kind === 'Wonder' && hexEq(x.tile, item.tile)));
+}
+
+/** The tile-chosen builds being placed that the city can put up now. */
+function wonderSites(d: CityDetail, place: NonNullable<Place>, orders: Order[] | undefined) {
+  if (!place.building || place.intent === 'tile') return [];
+  return availableWonderSites(d, place.city, place.building, place.intent, orders);
 }
 
 /** The tiles a placement offers (a wonder's site, or a tile to buy, with its price), for the selected city. */

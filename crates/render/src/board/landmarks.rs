@@ -155,9 +155,9 @@ fn wrap_pi(a: f32) -> f32 {
 ///   with open timber lock gates at the SE (`(+4.5, +21.5)`) and NW (`(-16.5, -14.8)`) ends.
 const MARIB_MOUTH: [f32; 2] = [0.0, 21.0];
 const MARIB_HALF_WIDTH: f32 = 1.8;
-const CANAL_SE_MOUTH: [f32; 2] = [4.5, 21.5];
-const CANAL_NW_MOUTH: [f32; 2] = [-16.5, -14.8];
-const CANAL_HALF_WIDTH: f32 = 1.9;
+const CANAL_SE_MOUTH: [f32; 2] = [4.0, 20.8];
+const CANAL_NW_MOUTH: [f32; 2] = [-16.2, -14.2];
+const CANAL_HALF_WIDTH: f32 = 2.1;
 
 /// Edge kind around a known hex: river along the edge, or Coast/Ocean in the known neighbour.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

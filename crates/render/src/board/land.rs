@@ -211,11 +211,15 @@ impl Bay {
         texels
     }
 
-    fn over_radius(tile: u32, width: i32, shores: &Shores, reach: f32) -> Self {
+    fn rect_for(tile: u32, width: i32, shores: &Shores, reach: f32) -> [usize; 4] {
         let [x0, y0, x1, y1] = around(tile, width, reach);
         let ([i0, j0], [i1, j1]) = (shores.texel(x0, y0), shores.texel(x1, y1));
         let [x, y] = [i0 as usize, j0 as usize];
-        let place = [x, y, i1 as usize + 1 - x, j1 as usize + 1 - y];
+        [x, y, i1 as usize + 1 - x, j1 as usize + 1 - y]
+    }
+
+    fn over_radius(tile: u32, width: i32, shores: &Shores, reach: f32) -> Self {
+        let place = Self::rect_for(tile, width, shores, reach);
         Self {
             place,
             raw: shores.read(place),
@@ -244,67 +248,97 @@ impl Bay {
         Some([inland, river])
     }
 
-    /// The shores with a water wonder's connecting channel(s) carved into known land.
-    fn carved(&self, tile: u32, sight: &Sight, channels: &[Option<Channel>; 2]) -> Vec<[u8; 4]> {
+    /// Carve a water wonder's connecting channel(s) directly into `shores` on known land,
+    /// preserving any nearer river or neighbouring wonder's channel already carved there.
+    fn carve_into(
+        &self,
+        shores: &mut Shores,
+        tile: u32,
+        sight: &Sight,
+        channels: &[Option<Channel>; 2],
+    ) {
         let [w, h] = sight.size;
         let [cx, cy] = geom::center(tile as i32 % w, tile as i32 / w);
-        let mut texels = self.raw.clone();
-        for (k, t) in texels.iter_mut().enumerate() {
-            let [i, j] = [k % self.place[2], k / self.place[2]];
-            let wx = 2. * (self.place[0] + i) as f32 + 1. - geom::HEX_W / 2.;
-            let wy = 2. * (self.place[1] + j) as f32 + 1. - geom::HEX_SIZE;
-            // Fog-of-war invariant: never modify a texel inside an unexplored hex.
-            let (col, row) = geom::tile_at(wx, wy);
-            if !(0..w).contains(&col)
-                || !(0..h).contains(&row)
-                || sight.tile((row * w + col) as u32).is_none()
-            {
-                continue;
-            }
-            let (x, y) = (wx - cx, wy - cy);
-            for ch in channels.iter().flatten() {
-                let [ax, ay] = ch.from;
-                let [bx, by] = ch.to;
-                let [dx, dy] = [bx - ax, by - ay];
-                let len2 = dx * dx + dy * dy;
-                if len2 < 1e-4 {
+        let across = shores.size[0];
+        let [left, top, wide, high] = self.place;
+        for j in 0..high {
+            let wy = 2. * (top + j) as f32 + 1. - geom::HEX_SIZE;
+            let row_off = (top + j) * across + left;
+            for i in 0..wide {
+                let wx = 2. * (left + i) as f32 + 1. - geom::HEX_W / 2.;
+                // Fog-of-war invariant: never modify a texel inside an unexplored hex.
+                let (col, row) = geom::tile_at(wx, wy);
+                if !(0..w).contains(&col)
+                    || !(0..h).contains(&row)
+                    || sight.tile((row * w + col) as u32).is_none()
+                {
                     continue;
                 }
-                let s = ((x - ax) * dx + (y - ay) * dy) / len2;
-                let clamped = s.clamp(0., 1.);
-                let dist = (x - (ax + clamped * dx)).hypot(y - (ay + clamped * dy));
-                // Keep the channel tucked behind `from` without cutting back under the wonder core.
-                if s < -0.15 || dist > ch.half_width + 7.5 {
-                    continue;
-                }
-                let hw = ch.half_width;
-                let our_wide = (1.2 * hw).max(0.75 + 1.41 * smooth(0.45, 1.25, hw));
-                let our_inside = hw - dist;
-                let our_far = hw - our_wide - our_inside;
+                let (x, y) = (wx - cx, wy - cy);
+                let t = &mut shores.texels[row_off + i];
+                for ch in channels.iter().flatten() {
+                    let [ax, ay] = ch.from;
+                    let [bx, by] = ch.to;
+                    let [dx, dy] = [bx - ax, by - ay];
+                    let len2 = dx * dx + dy * dy;
+                    if len2 < 1e-4 {
+                        continue;
+                    }
+                    let s = ((x - ax) * dx + (y - ay) * dy) / len2;
+                    let clamped = s.clamp(0., 1.);
+                    let dist = (x - (ax + clamped * dx)).hypot(y - (ay + clamped * dy));
+                    // Flare slightly toward the sea so coastal outflows meet surf without a tight sand lip.
+                    let hw = if ch.sea {
+                        ch.half_width * (1. + 0.35 * smooth(0.25, 1., clamped))
+                    } else {
+                        ch.half_width
+                    };
+                    // Keep the channel tucked behind `from` without cutting back under the wonder core.
+                    if s < -0.15 || dist > hw + 7.5 {
+                        continue;
+                    }
+                    let our_wide = (1.2 * hw).max(0.75 + 1.41 * smooth(0.45, 1.25, hw));
+                    let our_inside = hw - dist;
+                    let our_far = hw - our_wide - our_inside;
 
-                let cur_hw = f32::from(t[3]) / 32.;
-                let cur_far = if cur_hw > 0. {
-                    let cur_wide = (1.2 * cur_hw).max(0.75 + 1.41 * smooth(0.45, 1.25, cur_hw));
-                    cur_hw - cur_wide - (f32::from(t[1]) - 128.) / 16.
-                } else {
-                    DRY[1]
-                };
-                if our_far < cur_far {
-                    let river_byte =
-                        (128. + 16. * our_inside.max(-8.)).round().clamp(0., 255.) as u8;
-                    let width_byte = (hw * 32.).round().clamp(1., 255.) as u8;
-                    t[1] = river_byte;
-                    t[3] = width_byte;
-                    if t[0] >= CLEAR_OF_SEA && river_byte > 80 {
-                        let flow = ch.flow.rem_euclid(std::f32::consts::TAU);
-                        t[2] = (flow / std::f32::consts::TAU * 255.)
-                            .round()
-                            .clamp(0., 255.) as u8;
+                    let cur_hw = f32::from(t[3]) / 32.;
+                    let cur_far = if cur_hw > 0. {
+                        let cur_wide = (1.2 * cur_hw).max(0.75 + 1.41 * smooth(0.45, 1.25, cur_hw));
+                        cur_hw - cur_wide - (f32::from(t[1]) - 128.) / 16.
+                    } else {
+                        DRY[1]
+                    };
+                    if our_far < cur_far {
+                        let river_byte =
+                            (128. + 16. * our_inside.max(-8.)).round().clamp(0., 255.) as u8;
+                        let width_byte = (hw * 32.).round().clamp(1., 255.) as u8;
+                        t[1] = river_byte;
+                        t[3] = width_byte;
+                        if t[0] >= CLEAR_OF_SEA && river_byte > 80 {
+                            let flow = ch.flow.rem_euclid(std::f32::consts::TAU);
+                            t[2] = (flow / std::f32::consts::TAU * 255.)
+                                .round()
+                                .clamp(0., 255.) as u8;
+                        }
+                    }
+                    // On coastal outflows, ease the beach lip down along the outer mouth into shallow water.
+                    if ch.sea && s > 0.3 && dist < hw + 3.5 {
+                        let mouth = smooth(0.3, 0.85, clamped);
+                        let target_inland = (dist - hw * 1.1) * 1.1;
+                        let cur_inland = (f32::from(t[0]) - 128.) / 8.;
+                        let eased = cur_inland + (target_inland - cur_inland) * mouth;
+                        let byte = (128. + 8. * eased).round().clamp(0., 255.) as u8;
+                        if byte < t[0] {
+                            if byte < CLEAR_OF_SEA {
+                                let way = t[0] >= CLEAR_OF_SEA && t[1] > 80 && t[3] > 0;
+                                t[2] = if way { 150 } else { t[2].max(150) };
+                            }
+                            t[0] = byte;
+                        }
                     }
                 }
             }
         }
-        texels
     }
 }
 
@@ -826,12 +860,34 @@ impl Land {
         };
         let has_shores = !self.shores.texels.is_empty();
         let [w, h] = sight.size;
-        let mut active: BTreeMap<u32, Facing> = BTreeMap::new();
-        let mut new = vec![];
-        for mark in landmarks {
-            if mark.2 != 0 || !landmarks::joins_water(mark.1) || sight.tile(mark.0).is_none() {
-                continue;
+        let candidates: Vec<&Landmark> = landmarks
+            .iter()
+            .filter(|m| m.2 == 0 && landmarks::joins_water(m.1) && sight.tile(m.0).is_some())
+            .collect();
+
+        // Snapshot all rectangles that currently hold or may hold a channel before restoring raw
+        // baselines, so overlapping patches from neighbouring wonders stay clean and idempotent.
+        let mut places: BTreeSet<[usize; 4]> = BTreeSet::new();
+        let mut before: Vec<([usize; 4], Vec<[u8; 4]>)> = vec![];
+        if has_shores {
+            for cut in self.channels.values() {
+                places.insert(cut.place);
             }
+            for mark in &candidates {
+                places.insert(Bay::rect_for(mark.0, w, &self.shores, 50.));
+            }
+            for &place in &places {
+                before.push((place, self.shores.read(place)));
+            }
+            // Restore every existing channel patch to its uncut baseline first, so any newly
+            // added neighbouring wonder captures clean uncut `raw` texels free of neighbours' cuts.
+            for cut in self.channels.values() {
+                self.shores.write(cut.place, &cut.raw);
+            }
+        }
+
+        let mut active: BTreeMap<u32, Facing> = BTreeMap::new();
+        for mark in &candidates {
             let [cx, cy] = geom::center(mark.0 as i32 % w, mark.0 as i32 / w);
             let facing = if has_shores {
                 let cut = self
@@ -857,34 +913,28 @@ impl Land {
             }
         }
 
+        let mut dirty = vec![];
         if has_shores {
-            let gone: Vec<u32> = self
-                .channels
-                .keys()
-                .copied()
-                .filter(|t| !active.contains_key(t))
-                .collect();
-            for tile in gone {
-                let cut = self.channels.remove(&tile).unwrap();
-                new.push((cut.place, cut.raw));
-            }
+            self.channels.retain(|t, _| active.contains_key(t));
+            // Carve every active wonder's channels into the shared restored `self.shores` so
+            // overlapping neighbour patches preserve both channels cleanly.
             for (&tile, facing) in &active {
                 if let Some(cut) = self.channels.get(&tile) {
-                    new.push((cut.place, cut.carved(tile, &sight, &facing.channels)));
+                    cut.carve_into(&mut self.shores, tile, &sight, &facing.channels);
+                }
+            }
+            for (place, prev) in before {
+                let now = self.shores.read(place);
+                if now != prev {
+                    self.mark(shore_part(place), false);
+                    dirty.push((place.map(|v| v as u32), now));
                 }
             }
         }
 
         self.facings = active;
         self.sight = Some(sight);
-        new.retain(|(place, texels)| self.shores.read(*place) != *texels);
-        for (place, texels) in &new {
-            self.shores.write(*place, texels);
-            self.mark(shore_part(*place), false);
-        }
-        new.into_iter()
-            .map(|(p, t)| (p.map(|v| v as u32), t))
-            .collect()
+        dirty
     }
 
     /// Clockwise rotation (radians) of the landmark standing on `tile`, or `0.` if unrotated.
@@ -2319,5 +2369,74 @@ mod tests {
         assert_eq!(restored.len(), 1);
         assert_eq!(land.landmark_turn(tile), 0.);
         assert!(land.river_from(cx + 26., cy) > 10.);
+    }
+
+    #[test]
+    fn adjacent_water_wonders_preserve_both_channels_idempotently_and_restore_cleanly() {
+        use legatum_core::types::BuildingKind;
+        // 6x5 map: Marib Dam at (2, 2) and Grand Canal at adjacent (3, 2), sharing a river on edge 0 / edge 3
+        // (between col 2 and col 3 — hex centres are 62.35 units apart so their 50-unit patches overlap).
+        let mut s = sight([6, 5], |_, _| Some(Terrain::Plains));
+        let left = 2 * 6 + 2; // (2, 2)
+        let right = 2 * 6 + 3; // (3, 2)
+        s.tiles[left as usize] = Some((Terrain::Plains, true, 1 << 0)); // river on East edge
+        s.tiles[right as usize] = Some((Terrain::Plains, true, 1 << 3)); // river on West edge
+        let mut land = Land::default();
+        land.see(s);
+
+        let w_px = (geom::HEX_W * 6.5 / 2.).ceil() as u32;
+        let h_px = ((geom::ROW_H * 4. + 2. * geom::HEX_SIZE) / 2.).ceil() as u32;
+        let dry_shores = [255u8, 0, 90, 0].repeat((w_px * h_px) as usize);
+        land.shores([w_px, h_px], [0, 0, w_px, h_px], &dry_shores)
+            .unwrap();
+
+        let dam = Landmark(left, BuildingKind::MaribDam, 0);
+        let canal = Landmark(right, BuildingKind::GrandCanal, 0);
+        let [lx, ly] = geom::center(2, 2);
+        let [rx, ry] = geom::center(3, 2);
+
+        // Build Marib Dam first, then add adjacent Grand Canal in a later call so Grand Canal
+        // would capture Marib Dam's channel into its `raw` if `open_channels` didn't restore first.
+        assert!(!land.open_channels(&[dam]).is_empty());
+        let dam_ch = land.facings[&left].channels[0].unwrap();
+        // Probe near Marib Dam's mouth (well clear of the shared river edge where Grand Canal ends).
+        let dam_probe = [lx + dam_ch.from[0] + 1., ly + dam_ch.from[1]];
+        assert!(land.river_from(dam_probe[0], dam_probe[1]) < 0.);
+
+        assert!(!land.open_channels(&[dam, canal]).is_empty());
+        let canal_ch = land.facings[&right].channels[0].unwrap();
+        let canal_probe = [
+            rx + 0.5 * (canal_ch.from[0] + canal_ch.to[0]),
+            ry + 0.5 * (canal_ch.from[1] + canal_ch.to[1]),
+        ];
+        // (a) Both channels survive intact in the overlapping region.
+        assert!(
+            land.river_from(dam_probe[0], dam_probe[1]) < 0.,
+            "Marib Dam channel erased by adjacent Grand Canal"
+        );
+        assert!(
+            land.river_from(canal_probe[0], canal_probe[1]) < 0.,
+            "Grand Canal channel erased by adjacent Marib Dam"
+        );
+
+        // (b) Repeat call is completely idempotent (zero dirty rectangles).
+        assert!(land.open_channels(&[dam, canal]).is_empty());
+
+        // (c) Removing Marib Dam restores its mouth to dry land while leaving Grand Canal's channel intact.
+        assert!(!land.open_channels(&[canal]).is_empty());
+        assert!(
+            land.river_from(dam_probe[0], dam_probe[1]) > 2.,
+            "Marib Dam channel was not restored to dry (leaked into Grand Canal raw)"
+        );
+        assert!(
+            land.river_from(canal_probe[0], canal_probe[1]) < 0.,
+            "Grand Canal channel was damaged when removing Marib Dam"
+        );
+        assert!(land.open_channels(&[canal]).is_empty());
+
+        // Removing both restores the entire overlapping region to the original dry baseline.
+        assert!(!land.open_channels(&[]).is_empty());
+        assert!(land.river_from(dam_probe[0], dam_probe[1]) > 10.);
+        assert!(land.river_from(canal_probe[0], canal_probe[1]) > 10.);
     }
 }

@@ -17,6 +17,7 @@ import { itemKey, itemName } from '../data';
 import { queueAfterBuild } from '../orders';
 import { ownerName } from '../barbarians';
 import { warForecast } from '../map/warForecast';
+import { placeOverlayFor, placeSitesFor } from '../map/tilePickers';
 import type { DiplomaticAction } from '../types';
 import { ADVISOR_KEY, addTurnItems, advisorSuggestion, advisorWhy, EMPTY_TURN_SCOPE, eraEntryFromReport, itemsForTurn, practiceKind, PRACTICE_TURNS, readAdvisorPreferences, useAdvisor, type AdvisorContext } from './advisorModel';
 import type { TurnReport } from '../store';
@@ -1041,6 +1042,52 @@ describe('one decision at a time', () => {
     Object.assign(heldSite, { production_stored: 60, production_banked: 60 });
     expect(steps()?.[1].target).toMatchObject({ name: 'build', value: `w:GreatLibrary:${held.q},${held.r}` });
     expect(steps()?.[2].target).toEqual({ kind: 'tile', hex: held });
+  });
+
+  it('agrees with the map "By water" suggestion when a water wonder has two water tiles (#4542)', async () => {
+    const { view, city, ctx } = await opening();
+    const base = city.detail!.options[0];
+    const [a, b] = neighbors(city.pos);
+    // Mark both adjacent hexes as river-bordered so both are water-adjacent candidates.
+    for (const h of [a, b]) {
+      const idx = tileIndex(h, view.width, view.height);
+      if (idx >= 0 && view.tiles[idx]) view.tiles[idx] = { ...view.tiles[idx], river: 1 };
+    }
+    const site = (tile: typeof a, building: 'MaribDam' | 'GrandCanal', food: number) => ({
+      ...base,
+      item: { kind: 'Wonder' as const, tile, building },
+      wonder: { tile, lost: { food, production: 0, gold: 0, science: 0 } },
+      cost: 360, production_stored: 0, production_banked: 0,
+    });
+    // AI plan picks water tile `a` (e.g. safer border), while `siteOption` / "By water" prefers `b` (lower yield loss).
+    city.detail!.options.push(
+      site(a, 'MaribDam', 3),
+      site(b, 'MaribDam', 0),
+      site(a, 'GrandCanal', 3),
+      site(b, 'GrandCanal', 0),
+    );
+    const planOrder: Order = { type: 'SetProduction', city: city.id, item: { kind: 'Wonder', tile: a, building: 'GrandCanal' } };
+    const place = { city: city.id, building: 'GrandCanal' as const, intent: 'build' as const, pick: null };
+    const overlay = placeOverlayFor(placeSitesFor(view, { kind: 'city', id: city.id }, place, [], []), null)!;
+    const advice = advisorSuggestion(
+      { ...ctx([], { kind: 'city', id: city.id }, [planOrder]), placingBuild: { city: city.id, building: 'GrandCanal' } },
+      ['welcome', 'tileImprovements'], [],
+    );
+    // Both the map's "By water" suggestion and the advisor ring agree on tile `b`.
+    expect(overlay.suggested).toEqual(b);
+    expect(advice?.steps[2].target).toEqual({ kind: 'tile', hex: b });
+
+    // If tile `a` already holds banked progress, both the map's progress chip and the advisor switch back to `a`.
+    const optA = city.detail!.options.find((o) => o.item.kind === 'Wonder' && o.item.building === 'GrandCanal' && hexEq(o.item.tile, a))!;
+    Object.assign(optA, { production_stored: 40, production_banked: 40 });
+    const overlayKept = placeOverlayFor(placeSitesFor(view, { kind: 'city', id: city.id }, place, [], []), null)!;
+    const adviceKept = advisorSuggestion(
+      { ...ctx([], { kind: 'city', id: city.id }, [planOrder]), placingBuild: { city: city.id, building: 'GrandCanal' } },
+      ['welcome', 'tileImprovements'], [],
+    );
+    expect(overlayKept.kept?.tile).toEqual(a);
+    expect(overlayKept.suggested).toBeUndefined();
+    expect(adviceKept?.steps[2].target).toEqual({ kind: 'tile', hex: a });
   });
 
   it('skips one suggestion for the turn without changing orders', async () => {

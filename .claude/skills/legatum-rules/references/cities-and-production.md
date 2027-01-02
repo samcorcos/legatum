@@ -84,7 +84,9 @@ chosen item starts from its own bank (0 if none), and switching back resumes it.
 Settler's progress goes to the next Settler that city builds. A world wonder or Yam Relay Station is a
 separate item on each tile (`ProductionItem::Wonder {building, tile}`), so its progress resumes only on the
 same tile; the app's one card per building stands for that tile
-(`app/src/ui/productionChoices.ts::siteOption`). You can't move progress from one
+(`app/src/ui/productionChoices.ts::siteOption`, which also suggests water-adjacent tiles
+beside a river or Coast/Ocean first for Marib Dam and Grand Canal when no tile holds
+progress, while keeping inland tiles legal). You can't move progress from one
 item to another, with one exception (rules 130): switching the active unit to a newer form of it
 along its upgrade line (`data::is_newer_form`, any number of steps over `upgrade_choices`, so
 Tank -> Main Battle Tank, Biplane -> Bomber or Jet Fighter) carries the progress over instead of
