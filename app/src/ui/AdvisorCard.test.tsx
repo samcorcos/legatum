@@ -1694,3 +1694,29 @@ it('hides the resting figure when the docked strip carries his face (#5408)', ()
     act(() => useGame.setState({ selection: null }));
   }
 });
+
+it('defers How to win on touch while a unit is selected, then restores it when deselected (#5428)', () => {
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: query === '(pointer: coarse)',
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }));
+  const unit = view.units.find((u) => u.owner === view.me)!;
+  const turn3: PlayerView = { ...view, turn: 3 };
+  act(() => {
+    useAdvisor.setState({ seen: ['welcome', 'report'], turnSkipped: EMPTY_TURN_SCOPE });
+    useGame.setState({ views: [turn3], orders: [[]], errors: [[]], selection: { kind: 'unit', id: unit.id } });
+  });
+  render(<div className="game"><Advisor /></div>);
+  expect(screen.getByTestId('advisor').dataset.advisorId).not.toBe('howToWin');
+  expect(useAdvisor.getState().seen).not.toContain('howToWin');
+
+  act(() => useGame.setState({ selection: null }));
+  const card = screen.getByTestId('advisor');
+  expect(card.dataset.advisorId).toBe('howToWin');
+  const gotIt = screen.getByRole('button', { name: 'Got it' });
+  expect(screen.getByRole('button', { name: 'Only important tips' })).toBeTruthy();
+  fireEvent.click(gotIt);
+  expect(useAdvisor.getState().seen).toContain('howToWin');
+  expect(screen.queryByTestId('advisor')?.dataset.advisorId).not.toBe('howToWin');
+});

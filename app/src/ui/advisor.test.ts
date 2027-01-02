@@ -864,6 +864,16 @@ describe('one decision at a time', () => {
     view.turn = 3;
     expect(advisorSuggestion({ ...ctx(), touch: true }, ['welcome', 'report'], [])?.id).toBe('howToWin');
     expect(advisorSuggestion({ ...ctx(), touch: true, techOpen: true }, ['welcome', 'report'], [])?.id).not.toBe('howToWin');
+    // On touch, How to win waits while a unit, city or aircraft is selected so it never covers the selection panel (#5428),
+    // and returns once nothing is selected; on desktop it still shows while a unit is selected.
+    const unit = view.units.find((u) => u.owner === view.me)!;
+    const city = view.cities.find((c) => c.owner === view.me)!;
+    expect(advisorSuggestion({ ...ctx([], { kind: 'unit', id: unit.id }), touch: true }, ['welcome', 'report'], [])?.id).toBe(`unit:${unit.id}`);
+    expect(advisorSuggestion({ ...ctx([], { kind: 'city', id: city.id }), touch: true }, ['welcome', 'report'], [])?.id).not.toBe('howToWin');
+    expect(advisorSuggestion({ ...ctx([], { kind: 'air', id: 999 }), touch: true }, ['welcome', 'report'], [])?.id).not.toBe('howToWin');
+    expect(advisorSuggestion({ ...ctx([], null), touch: true }, ['welcome', 'report'], [])?.id).toBe('howToWin');
+    expect(advisorSuggestion(ctx([], { kind: 'unit', id: unit.id }), ['welcome', 'report'], [])?.id).toBe('howToWin');
+    expect(advisorSuggestion(ctx([], { kind: 'city', id: city.id }), ['welcome', 'report'], [])?.id).not.toBe('howToWin');
   });
 
   it('answers an earlier unsupported decision through the dock', async () => {
