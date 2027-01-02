@@ -109,7 +109,10 @@ it('shows retained DisbandUnit after a reload before Ready, and lets the user ca
   expect(useGame.getState().net?.conn).toBe('open');
   useGame.getState().editOrders(() => []);
   useGame.getState().toggleReady();
-  expect(socket.sent.slice(1)).toEqual([{ type: 'orders', game_id: 'g1', turn: 1, revision: expect.any(Number), orders: [] }, { type: 'ready', game_id: 'g1', turn: 1, ready: true }]);
+  expect(socket.sent.slice(1)).toEqual([
+    { type: 'orders', game_id: 'g1', turn: 1, revision: expect.any(Number), orders: [] },
+    { type: 'ready', game_id: 'g1', turn: 1, ready: true, active_seconds: 0, workload: expect.objectContaining({ partial: true }) },
+  ]);
 });
 
 it('replaces the UI orders on reconnect, including a same-turn seat takeover', () => {
@@ -132,7 +135,9 @@ it('replaces the UI orders on reconnect, including a same-turn seat takeover', (
   next.push({ type: 'view', view });
   expect(useGame.getState().orders[0]).toEqual(orders);
   useGame.getState().toggleReady();
-  expect(next.sent.slice(1)).toEqual([{ type: 'ready', game_id: 'g1', turn: 1, ready: true }]);
+  expect(next.sent.slice(1)).toEqual([
+    { type: 'ready', game_id: 'g1', turn: 1, ready: true, active_seconds: 0, workload: expect.objectContaining({ partial: true }) },
+  ]);
 });
 
 it('keeps an online seat Ready after clearing an idle unit or repeating an unchanged order', () => {

@@ -607,23 +607,26 @@ impl Recording {
         Ok(())
     }
 
+    fn valid_guest_workload(&self, entry: &GuestTurnWorkload, end_turn: u32) -> bool {
+        entry.turn >= self.metadata.first_turn
+            && entry.turn < end_turn
+            && self
+                .metadata
+                .seats
+                .get(entry.player as usize)
+                .is_some_and(|seat| seat.human)
+            && entry.active_seconds <= MAX_TURN_ACTIVE_SECONDS
+            && (1..=LAST_ERA_1_BASED).contains(&entry.era)
+            && entry.workload.valid()
+    }
+
     pub fn record_guest_workload(&mut self, entry: GuestTurnWorkload) -> Result<(), String> {
         let end_turn = self
             .metadata
             .first_turn
             .checked_add(self.metadata.turn_count)
             .ok_or("invalid guest workload")?;
-        if entry.turn < self.metadata.first_turn
-            || entry.turn >= end_turn
-            || !self
-                .metadata
-                .seats
-                .get(entry.player as usize)
-                .is_some_and(|seat| seat.human)
-            || entry.active_seconds > MAX_TURN_ACTIVE_SECONDS
-            || !(1..=LAST_ERA_1_BASED).contains(&entry.era)
-            || !entry.workload.valid()
-        {
+        if !self.valid_guest_workload(&entry, end_turn) {
             return Err("invalid guest workload".into());
         }
         if let Some(existing) = self
@@ -797,16 +800,9 @@ impl Recording {
             previous_turn = Some(time.turn);
         }
         let mut previous_guest = None;
+        let end_turn = m.first_turn + m.turn_count;
         for entry in &self.guest_workloads {
-            if entry.turn < m.first_turn
-                || entry.turn >= m.first_turn + m.turn_count
-                || !m
-                    .seats
-                    .get(entry.player as usize)
-                    .is_some_and(|seat| seat.human)
-                || entry.active_seconds > MAX_TURN_ACTIVE_SECONDS
-                || !(1..=LAST_ERA_1_BASED).contains(&entry.era)
-                || !entry.workload.valid()
+            if !self.valid_guest_workload(entry, end_turn)
                 || previous_guest.is_some_and(|prev| prev >= (entry.turn, entry.player))
             {
                 return Err("invalid archive guest workloads".into());

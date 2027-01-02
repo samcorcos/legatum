@@ -518,13 +518,10 @@ fn parse_guest_workload(
     if map.len() > MAX_GUEST_WORKLOAD_KEYS {
         return None;
     }
-    let seconds = match active_seconds {
-        None => 0,
-        Some(v) => v
-            .as_u64()
-            .filter(|&s| s <= u64::from(crate::history::MAX_TURN_ACTIVE_SECONDS))?
-            as u32,
-    };
+    let seconds = active_seconds?
+        .as_u64()
+        .filter(|&s| s <= u64::from(crate::history::MAX_TURN_ACTIVE_SECONDS))?
+        as u32;
     let parsed: crate::history::TurnWorkload =
         serde_json::from_value(serde_json::Value::Object(map)).ok()?;
     parsed.valid().then_some((seconds, parsed))
@@ -1448,6 +1445,7 @@ impl Host {
                 joined_turn: turn,
                 observer_perspective: None,
             };
+            s.pending_workload = None;
             game.session.end_stand_in(s.player);
             let welcome = ServerMessage::Welcome {
                 last_turn: s.last_turn.clone(),
@@ -6159,8 +6157,9 @@ mod tests {
         .unwrap();
         assert_eq!(host.take_resolved_turn(), Some(1));
 
-        // Turn 2: malformed / out-of-bounds guest payloads must NOT break Ready and must NOT record a row.
+        // Turn 2: malformed / missing / out-of-bounds guest payloads must NOT break Ready and must NOT record a row.
         for (bad_sec, bad_wl) in [
+            (None, Some(wl_json(2, 1))),
             (Some(serde_json::json!(-1)), Some(wl_json(2, 1))),
             (
                 Some(serde_json::json!(MAX_TURN_ACTIVE_SECONDS + 1)),
@@ -6245,5 +6244,69 @@ mod tests {
                 .iter()
                 .any(|s| s.turn == 3 && s.seats == vec![1])
         );
+    }
+
+    #[test]
+    fn same_seat_rejoin_clears_pending_guest_workload_before_timer_expiry() {
+        use crate::history::{Recording, TurnWorkload};
+        let mut setup = GameSetup::standard(74, [Faction::India, Faction::Byzantium]);
+        setup.players.truncate(2);
+        setup.players[0].is_human = true;
+        setup.players[1].is_human = true;
+        let mut host = Host::new(None, 5).unwrap();
+        host.new_game(setup).unwrap();
+        host.game.as_mut().unwrap().turn_timer = TurnTimer::from_seconds(30);
+        let (a, _ra) = peer(&mut host);
+        let (b1, _rb1) = guest(&mut host);
+        join(&mut host, a, 0);
+        join(&mut host, b1, 1);
+        let token = host.game.as_ref().unwrap().seats[1]
+            .token()
+            .expect("guest token")
+            .to_owned();
+        let game_id = host.game.as_ref().unwrap().id.clone();
+
+        // Start turn timer and have guest Ready with a valid workload.
+        host.tick_turn_timer(0.0);
+        host.message(
+            b1,
+            ClientMessage::Ready {
+                game_id,
+                turn: 1,
+                ready: true,
+                active_seconds: Some(serde_json::json!(14)),
+                workload: Some(
+                    serde_json::to_value(TurnWorkload {
+                        cities: 1,
+                        units: 2,
+                        clicks: 6,
+                        order_edits: 1,
+                        ..Default::default()
+                    })
+                    .unwrap(),
+                ),
+            },
+        )
+        .unwrap();
+
+        // Second connection rejoins seat 1 with the same credential before b1 disconnects.
+        let (b2, _rb2) = guest(&mut host);
+        host.message(
+            b2,
+            ClientMessage::Join {
+                seat: 1,
+                name: "Human 1".into(),
+                token,
+            },
+        )
+        .unwrap();
+
+        // Turn timer expires before b2 readies: stale workload from b1 must NOT be recorded.
+        host.tick_turn_timer(30_000.0);
+        assert_eq!(host.take_resolved_turn(), Some(1));
+        let saved: Value = serde_json::from_str(&host.save_game().unwrap()).unwrap();
+        let rec: Recording = serde_json::from_value(saved["archive"].clone()).unwrap();
+        rec.validate().unwrap();
+        assert!(rec.guest_workloads.is_empty());
     }
 }

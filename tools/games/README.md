@@ -137,7 +137,8 @@ In an online game:
 - The first turn after joining or hosting starts, or after reloading the page, is partial. A host reload can also lose
   the host's `turn_times` row of the turn before it: the saved game gets that row only when the game is next saved.
 - The host's inputs and active seconds run until the turn resolves, so they include what the host does while waiting for
-  others; a guest's counts cover planning up to its latest Ready on that turn.
+  others; a guest's counts cover planning up to its latest Ready on that turn. A guest who has not pressed Ready when
+  the turn timer expires gets no row for that turn, while the host still does.
 
 | Measure | What it counts |
 | --- | --- |
