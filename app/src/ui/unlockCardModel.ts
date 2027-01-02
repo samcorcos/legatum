@@ -5,7 +5,7 @@
 import { deedMission } from '../missions/catalog';
 import { unitSupplyLine } from '../resources';
 import {
-  BUILDING_STATS, DEED_BUILDINGS, CLASS_BONUS_PERCENT, MOUNTED_CITY_PENALTY_PERCENT, RULES, WALLS_FIRE_RULE, CLASS_NAME, KESHIG_KIND, KESHIG_SHOT_LIMIT, MOUNTED_MOVES, NO_CLASS_BONUS, hasUnlimitedAirRange, UNIT_NAME, UNIT_STATS, attacksInMelee, buildingBlurb, buildingCardStats, missionBuilding,
+  BUILDING_STATS, DEED_BUILDINGS, CLASS_BONUS_PERCENT, MOUNTED_CITY_PENALTY_PERCENT, ARMOUR_CLOSE_TERRAIN_PENALTY_PERCENT, isArmour, RULES, WALLS_FIRE_RULE, CLASS_NAME, KESHIG_KIND, KESHIG_SHOT_LIMIT, MOUNTED_MOVES, NO_CLASS_BONUS, hasUnlimitedAirRange, UNIT_NAME, UNIT_STATS, attacksInMelee, buildingBlurb, buildingCardStats, missionBuilding,
   effectiveUnitCost, familyNames, itemName, pluralUnit, unitClass, unitEraTier, isGreatWork, unitStatsFor,
 } from '../data';
 import { pieceComparison, type PieceComparison } from '../pieceCompare';
@@ -96,14 +96,19 @@ const MATCHUP: Record<UnitClass, { beats: UnitClass[]; weakTo: UnitClass[] }> = 
 const WORDS: Record<UnitClass, string> = { Melee: 'the melee line', Ranged: 'ranged units', Mounted: 'mounted units', Air: 'aircraft' };
 
 /** `bow`: a mounted unit that also shoots (the Keshig). Its shot fights as ranged, so the melee line gets no bonus against its arrows. */
-export function unitMatchup(cls: UnitClass | null, bow = false, modern = false): UnitMatchup | null {
+export function unitMatchup(cls: UnitClass | null, bow = false, modern = false, armour = false): UnitMatchup | null {
   if (!cls || cls === 'Air') return null;
-  // The triangle ends at the Electronic Age (core `combat::TRIANGLE_END_ERA_TIER`): such a unit has no class bonus, and no class beats it or is beaten by it.
-  if (modern) return { line: NO_CLASS_BONUS, beats: [], weakTo: [] };
-  const { beats, weakTo } = MATCHUP[cls];
   const b = `+${CLASS_BONUS_PERCENT}% strength`;
+  if (modern && cls === 'Melee') {
+    return { line: `${NO_CLASS_BONUS} Ranged units still shoot it down.`, beats: [], weakTo: [WORDS.Ranged] };
+  }
+  if (armour) {
+    const line = `${b} charging ranged units. −${ARMOUR_CLOSE_TERRAIN_PENALTY_PERCENT}% attacking cities, Hills or Forest.`;
+    return { line, beats: [WORDS.Ranged], weakTo: modern ? [] : [WORDS.Melee] };
+  }
+  const { beats, weakTo } = MATCHUP[cls];
   const line = cls === 'Melee' ? `Holds off mounted units (${b} against them). Ranged units shoot it down.`
-    : cls === 'Ranged' ? `Shoots the melee line from range with no reply. Mounted units ride it down in a charge (${b} against it), but get no bonus under its fire.`
+    : cls === 'Ranged' ? `Shoots without taking damage in return. Mounted units and armour gain ${b} charging it.`
     : bow ? `Charges get ${b} against ranged units and −${MOUNTED_CITY_PENALTY_PERCENT}% against cities. The melee line gets no bonus against its arrows.`
     : `Rides down ranged units in a charge (${b} against them, none under their fire), ${MOUNTED_MOVES} moves; −${MOUNTED_CITY_PENALTY_PERCENT}% charging a city. The melee line holds it off.`;
   return { line, beats: beats.map((c) => WORDS[c]), weakTo: weakTo.map((c) => WORDS[c]) };
@@ -152,7 +157,7 @@ function unitHover(entry: TechCardUnlock, unit: UnitKind, faction: Faction, indu
     classLabel: cls ? CLASS_NAME[cls] : null,
     era: eraName(unitEraTier(unit)),
     flavour: PIECE_LORE[name] ?? UNIT_LORE[unit],
-    matchup: unitMatchup(cls, bow, unitEraTier(unit) >= RULES.triangleEndsAtEraTier),
+    matchup: unitMatchup(cls, bow, unitEraTier(unit) >= RULES.triangleEndsAtEraTier, isArmour(unit)),
     supply: unitSupplyLine(unit, industry, faction, { canBuy: u?.buy_cost != null }),
     rule,
     stats,

@@ -27,7 +27,7 @@ A Settler taken with the city always steps out at the end of the turn.
 fortify (defender only) − wounded penalty (missing-HP/10 units, /20 cities, unless faction
 `ignores_wounds`). `UNIT_HP=100`, `CITY_HP=200`.
 
-**Melee**: stepping onto a hostile tile is the attack; both sides can take damage. **River crossing (rules 112, #1013):** melee attacks launched across a river edge (`Map::has_river_between`) lose `combat::RIVER_CROSSING_PENALTY_PERCENT` (20%) of base attack strength, rounded down (`combat::add_river_crossing_penalty_rules`, in `combat::Fighter::attack`); ranged attacks shoot across rivers without penalty. **Meeting**
+**Melee**: stepping onto a hostile tile is the attack; both sides can take damage. **River crossing (rules 112, #1013):** melee attacks launched across a river edge (`Map::has_river_between`) lose `combat::RIVER_CROSSING_PENALTY_PERCENT` (20%) of base attack strength, rounded down (`combat::add_river_crossing_penalty_rules`, in `combat::Fighter::attack`); ranged attacks shoot across rivers without penalty. **Armour in close terrain (#5321):** mechanised armour (`data::is_armour`: Early Tank through Autonomous Armour) launching a melee attack into a city (whether hitting city HP or a garrison in a 0-HP city), Hills, or Forest loses `combat::ARMOUR_CLOSE_TERRAIN_PENALTY_PERCENT` (25%) of base attack strength, rounded down, once per attack (`combat::ARMOUR_CLOSE_TERRAIN_LABEL`, `combat::add_armour_close_terrain_penalty_rules` in `combat::Fighter::attack`); never applied when defending, in meeting engagements, or to ranged shots. **Meeting**
 engagements (both sides moving into the same tile) get no terrain/fortify bonus to either side. A
 unit that fought ends its turn — no further move or re-attack.
 
@@ -49,7 +49,7 @@ order the orders were submitted in.
 
 **Shooting from the map (app only, 2026-12-12):** with a unit that fights only at range selected (`ranged > 0` and not `attacksInMelee`: an Archer, not a Keshig), a right-click or a confirmed touch tap on an enemy it can shoot now (at War, in range, clear line: `rangedTargets.ts::shootsOnTap`) queues `RangedAttack`, as in Civ 6, and the preview shows the shot; before, it queued a `MoveUnit` that marched the archer in to melee. Out of range, or with nothing to shoot, it is still a move. R selects Ranged Attack. An empty barbarian camp is also a move (2026-12-27): the unit walks in and earns the camp's Gold, and only the Ranged Attack order shoots it. In Move mode a pure ranged unit also shoots an enemy military unit outside a city if the shot is legal. Cities keep the move order there, preserving the choice to avoid bombardment. Core is unchanged: a `MoveUnit` onto an enemy unit is still a melee attack for any unit.
 
-**Ranged**: no retaliation; range 1-2; the Bomber's +28 vs. cities (`data::siege_city_bonus`, design 23 on the era curve; Jet Bomber +39, Stealth Bomber +34; `air.md` "Bomber strikes on units"). Resolves entirely before
+**Ranged**: no retaliation; range 1-2 (range 1-3 for Artillery and Rocket Artillery); the Bomber's +28 vs. cities (`data::siege_city_bonus`, design 23 on the era curve; Jet Bomber +39, Stealth Bomber +34; `air.md` "Bomber strikes on units"). Resolves entirely before
 movement/melee. **A shot fights as the ranged class** (`combat::fight_class`, `fight_class_bonus`, used by
 `rules/battle.rs::plan_fight_on` and `forecast.rs::forecast_attack_mode`; mirrored in `app/src/combat.ts`): a
 mounted unit firing its bow (the Keshig) gets no class bonus for the shot, a melee-line target gets none against it

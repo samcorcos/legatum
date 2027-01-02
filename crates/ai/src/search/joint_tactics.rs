@@ -1078,6 +1078,18 @@ fn melee_city_trade_v2(
         u.kind,
         false,
     );
+    let city_terrain = state
+        .map
+        .get(city_pos)
+        .map_or(Terrain::Plains, |t| t.terrain);
+    let armour_penalty = legatum_core::combat::armour_close_terrain_penalty_rules(
+        state.setup.rule_experiments.faction_rules_off,
+        state.made_by(u),
+        u.kind,
+        false,
+        city_terrain,
+        true,
+    );
     let river_penalty = if state.map.has_river_between(u.pos, city_pos) {
         u_str * legatum_core::combat::RIVER_CROSSING_PENALTY_PERCENT / 100
     } else {
@@ -1087,6 +1099,7 @@ fn melee_city_trade_v2(
     let atk_str = u_str + handicap_change(state, u.owner, u_str)
         - (data::UNIT_HP - u.hp).max(0) / 10
         - mounted_penalty
+        - armour_penalty
         - river_penalty;
     let raw_hit = legatum_core::combat::damage(atk_str, city_def, 100);
     let wall_pct = if walls_hp > 0 {

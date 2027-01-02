@@ -53,12 +53,14 @@ export const ignoresWounds = (faction: Faction | undefined, kind: UnitKind): boo
 
 /** Every unit kind in core `UnitKind::ALL` order (exported with the rules). */
 export const UNIT_KINDS: UnitKind[] = RULES.unitOrder as UnitKind[];
-/** The class rule on a unit from the Electronic Age or later (core `combat::triangle_applies`: both units must be from before it). */
-export const NO_CLASS_BONUS = 'No class bonuses for or against it.';
+/** The class rule on a melee unit from the Electronic Age or later (core `combat::triangle_applies`: melee loses +40% vs mounted/armour). */
+export const NO_CLASS_BONUS = 'No class bonus against mounted units.';
 /** The class bonus (core `combat::CLASS_BONUS_PERCENT`): the percent of its base strength a unit gains against the class it beats. */
 export const CLASS_BONUS_PERCENT: number = RULES.classBonusPercent;
 /** Core `combat::MOUNTED_CITY_PENALTY_PERCENT`: the percent of its base strength a pre-Electronic Age mounted unit loses charging a city. */
 export const MOUNTED_CITY_PENALTY_PERCENT: number = RULES.mountedCityPenaltyPercent;
+/** Core `combat::ARMOUR_CLOSE_TERRAIN_PENALTY_PERCENT`: the percent of its base strength an armour unit loses attacking a city, Hills, or Forest. */
+export const ARMOUR_CLOSE_TERRAIN_PENALTY_PERCENT: number = RULES.armourCloseTerrainPenaltyPercent;
 /** Display names of every unit kind (core `data::unit_name`). An identifier is the PascalCase of its display name. */
 export const UNIT_NAME = RULES.unitNames as Record<UnitKind, string>;
 /** Moves of every mounted unit (core `data::MOUNTED_MOVES`). */
@@ -234,7 +236,7 @@ const UNIT_COPY: Record<UnitKind, { summary: string; blurb: string }> = {
   Arquebusier: { summary: RANGED_SUMMARY, blurb: "Renaissance gunpowder line. Strikes from 2 tiles away, and the target can't hit back." },
   FieldCannon: { summary: RANGED_SUMMARY, blurb: "Industrial gun line. Strikes from 2 tiles away, and the target can't hit back." },
   Howitzer: { summary: 'Indirect fire and built-in Siege', blurb: 'Machine Age gun line. Fires over terrain from 2 tiles away. Its built-in Siege does full damage to Walls up to level V.' },
-  Artillery: { summary: 'Indirect fire and built-in Siege', blurb: 'Electronic Age gun line. Fires over terrain at visible targets. Its built-in Siege does full damage to Walls up to level VI.' },
+  Artillery: { summary: `Indirect fire from ${RULES.artilleryRange} tiles away; built-in Siege`, blurb: `Fires over terrain from ${RULES.artilleryRange} tiles away. Built-in Siege deals full damage to Walls up to level VI.` },
   RocketArtillery: { summary: `Indirect fire from ${RULES.rocketArtilleryRange} tiles away; built-in Siege`, blurb: `Modern rocket launchers. Fire over terrain from ${RULES.rocketArtilleryRange} tiles away. Their built-in Siege does full damage to Walls up to level VII.` },
   CombatDrone: { summary: 'Quick indirect fire and built-in Siege', blurb: 'Future strike drones. Quick, and fire over terrain at visible targets. Their built-in Siege does full damage to Walls up to level VIII.' },
   Horseman: { summary: FAST_RIDERS_SUMMARY, blurb: mountedNote('Ancient') },
@@ -242,10 +244,10 @@ const UNIT_COPY: Record<UnitKind, { summary: string; blurb: string }> = {
   Knight: { summary: ARMOURED_RIDERS_SUMMARY, blurb: mountedNote('Medieval') },
   Cuirassier: { summary: ARMOURED_RIDERS_SUMMARY, blurb: mountedNote('Renaissance') },
   Cavalry: { summary: FAST_RIDERS_SUMMARY, blurb: mountedNote('Industrial') },
-  EarlyTank: { summary: `Slow first armour, ${EARLY_TANK_MOVES} moves; beats ranged units`, blurb: `The first armour, of the Machine Age. +${CLASS_BONUS_PERCENT}% strength charging ranged units, with no penalty charging a city.` },
-  Tank: { summary: `Heavy armour with ${TANK_MOVES} moves`, blurb: 'Armour of the Electronic Age.' },
-  MainBattleTank: { summary: `Modern armour with ${TANK_MOVES} moves`, blurb: 'Armour of the Modern era, stronger than the Tank.' },
-  AutonomousArmour: { summary: `Unmanned armour with ${AUTONOMOUS_ARMOUR_MOVES} moves`, blurb: 'Armour of the Future era, stronger than the Main Battle Tank.' },
+  EarlyTank: { summary: `Slow first armour, ${EARLY_TANK_MOVES} moves; beats ranged units`, blurb: `The first armour, of the Machine Age. +${CLASS_BONUS_PERCENT}% strength charging ranged units; −${ARMOUR_CLOSE_TERRAIN_PENALTY_PERCENT}% attacking cities, Hills or Forest.` },
+  Tank: { summary: `Heavy armour with ${TANK_MOVES} moves; beats ranged units`, blurb: `Armour of the Electronic Age. +${CLASS_BONUS_PERCENT}% strength charging ranged units; −${ARMOUR_CLOSE_TERRAIN_PENALTY_PERCENT}% attacking cities, Hills or Forest.` },
+  MainBattleTank: { summary: `Modern armour with ${TANK_MOVES} moves; beats ranged units`, blurb: `Armour of the Modern era, stronger than the Tank. +${CLASS_BONUS_PERCENT}% strength charging ranged units; −${ARMOUR_CLOSE_TERRAIN_PENALTY_PERCENT}% attacking cities, Hills or Forest.` },
+  AutonomousArmour: { summary: `Unmanned armour with ${AUTONOMOUS_ARMOUR_MOVES} moves; beats ranged units`, blurb: `Armour of the Future era, stronger than the Main Battle Tank. +${CLASS_BONUS_PERCENT}% strength charging ranged units; −${ARMOUR_CLOSE_TERRAIN_PENALTY_PERCENT}% attacking cities, Hills or Forest.` },
   Biplane: { summary: `Sees ${RULES.aircraftSight} tiles around its city, strikes ${RULES.biplaneStrikeRange} tiles away and guards as far`, blurb: `Its targets can't hit back, but it does ${RULES.biplaneCityDamagePercent}% damage to city health. Stays in a city's hangar.` },
   Fighter: { summary: `Guards ${RULES.fighterStrikeRange} tiles against air strikes, or strikes as far`, blurb: `Its targets can't hit back. Stays in a city's hangar.` },
   JetFighter: { summary: `Guards ${RULES.jetFighterStrikeRange} tiles against air strikes, or strikes as far`, blurb: `Its targets can't hit back. Stays in a city's hangar.` },
@@ -659,6 +661,9 @@ export const AZTEC_NO_HORSES = RULES.aztecNoHorses;
 export const HORSE_MOUNTED = RULES.horseMounted as UnitKind[];
 /** Core `data::is_horse_mounted`: pre-Modern horse-mounted units (Horseman through Cavalry; not armour). */
 export const isHorseMounted = (kind: UnitKind): boolean => HORSE_MOUNTED.includes(kind);
+export const ARMOUR = RULES.armour as UnitKind[];
+/** Core `data::is_armour`: mechanised armour (Early Tank through Autonomous Armour). */
+export const isArmour = (kind: UnitKind): boolean => ARMOUR.includes(kind);
 export const FACTION_INFO: Record<Faction, FactionInfo> = {
   Egypt: factionInfo('egypt', 'Egypt', 'The river builds everything.', `Egyptian cities get +${RULES.egyptNileFoodPercent - 100}% Food. Food beyond what their people eat builds whatever the city is working on, units and Settlers included${RULES.egyptNileBuildPercent === 100 ? '' : `: ${RULES.egyptNileBuildPercent} progress for every 100 Food`}.`, uniquePieceText(UNIQUE_PIECE.Egypt, 'Egypt'), "Egypt has no Production. A city that is building doesn't grow: switch it to Grow to grow it."),
   Aztecs: factionInfo('aztecs', 'Aztecs', 'War feeds the city. Torches carry the New Fire.', FLOWER_WARS, '', AZTEC_NO_HORSES + '.'),

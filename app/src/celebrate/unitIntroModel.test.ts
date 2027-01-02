@@ -154,8 +154,8 @@ describe('unit intro copy agrees with its stat row', () => {
   });
 });
 
-it("an Electronic Age unit's card says it has no class bonuses, once; an earlier, ranged or air unit's does not", () => {
+it("an Electronic Age melee unit's card says it lost its class bonus, once; armour, earlier, ranged or air units do not", () => {
   const says = (kind: UnitKind) => unitIntroCopy({ id: kind, kind, faction: 'Switzerland' }).description.split(NO_CLASS_BONUS).length - 1;
-  for (const kind of ['Infantry', 'Tank', 'HunterKiller'] as const) expect(says(kind), kind).toBe(1);
-  for (const kind of ['Cavalry', 'EarlyTank', 'Artillery', 'Fighter', 'Settler'] as const) expect(says(kind), kind).toBe(0);
+  for (const kind of ['Infantry', 'HunterKiller'] as const) expect(says(kind), kind).toBe(1);
+  for (const kind of ['Tank', 'Cavalry', 'EarlyTank', 'Artillery', 'Fighter', 'Settler'] as const) expect(says(kind), kind).toBe(0);
 });

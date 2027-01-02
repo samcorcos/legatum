@@ -1,0 +1,1 @@
+Tanks, Main Battle Tanks, and Autonomous Armour cost ~1.5x same-era infantry (600, 705, 830 Production). Armour (Early Tank onward) takes -25% attack strength into cities, Hills, or Forest. Mounted against ranged (+40% in melee) applies in every era. Artillery range increases from 2 to 3.

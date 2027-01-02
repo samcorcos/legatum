@@ -433,7 +433,7 @@ export function PromotionLine({ unit, faction, inline = false }: { unit: Pick<Un
 /** The class triangle in plain words, with the unit's own role first (pillar 5: the bonus is a number, shown in every forecast). */
 function ClassTip({ kind, bow = false }: { kind: UnitKind; bow?: boolean }) {
   const cls = classRule(kind)!;
-  // The triangle ends at the Electronic Age (unitNotes.ts::classRule): a Tank, Infantry or Combat Drone has no class bonus, so its tip says only that.
+  // From the Electronic Age on, the full triangle no longer applies, so the tip shows the unit's own class rule without the triangle footer.
   if (unitEraTier(kind) >= RULES.triangleEndsAtEraTier) return <p><b>{cls.name}.</b> {cls.rule}</p>;
   return <>
     <p><b>{cls.name}.</b> {cls.rule}</p>

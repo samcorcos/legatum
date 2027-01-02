@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { Game } from '../wasm-pkg/legatum.js';
 import { buildingStatsFor, minCityGap, standardBuildingStatsFor, standardUnitStatsFor, terrainYieldsFor, unitStatsFor } from '../data';
-import { addFightClassBonus, classBonus, classBonusStrength, cityDefenseCovered, damage, exactOdds, mountedCityPenalty, outriderBlocks, splitCounterattackLoss, unitDefenseStrength } from '../combat';
+import { addFightClassBonus, armourCloseTerrainPenalty, classBonus, classBonusStrength, cityDefenseCovered, damage, exactOdds, mountedCityPenalty, outriderBlocks, splitCounterattackLoss, unitDefenseStrength } from '../combat';
 import { foundCityBlocker, settlementScores, siteBlocker, terrainYields } from '../settlement';
 import { buildLensTiles } from '../map/lenses';
 import { withProxySettler } from '../map/settleAdvice';
@@ -57,6 +57,10 @@ it('uses core combat projections for class, shot, wound, city, and exact-roll wh
   for (const base of [20, 33, 79]) expect(classBonusStrength(base)).toBe(core({ op: 'classBonusStrength', base }));
   for (const kind of ['Horseman', 'Cataphract', 'Knight', 'Tank'] as UnitKind[]) for (const shot of [false, true])
     expect(mountedCityPenalty('Mongols', kind, shot)).toBe(core({ op: 'mountedCityPenalty', faction: 'Mongols', kind, shot }));
+  for (const kind of ['Horseman', 'EarlyTank', 'Tank', 'MainBattleTank', 'AutonomousArmour'] as UnitKind[])
+    for (const [terrain, in_city] of [['Plains', false], ['Hills', false], ['Forest', false], ['Plains', true]] as const)
+      expect(armourCloseTerrainPenalty('India', kind, false, terrain, in_city))
+        .toBe(core({ op: 'armourCloseTerrainPenalty', faction: 'India', kind, shot: false, terrain, in_city }));
   for (const [own, other] of [[20, 26], [60, 20], [14, 80]]) {
     expect(damage(own, other, 87)).toBe(core({ op: 'damage', own, other, roll: 87 }));
     expect(exactOdds(own, other, 72, 100, false, 50)).toEqual(core({ op: 'exactOdds', atk: own, def: other, atk_hp: 72, def_hp: 100, ranged: false, city_percent: 50 }));

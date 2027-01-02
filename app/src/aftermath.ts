@@ -4,7 +4,7 @@
 // (core `forecast_city_strike` at that tile) and visible enemy units that can reach it, each with its
 // expected damage including the class bonus. Fog is never read: a unit out of sight is not counted.
 import type { BattleForecast, Hex, PlayerView, UnitKind, UnitView } from './types';
-import { cityCanFire, exactOdds, fightClassBonus, unitAttackStrength, unitDefenseStrength, unitRangedStrength } from './combat';
+import { armourCloseTerrainPenalty, cityCanFire, exactOdds, fightClassBonus, unitAttackStrength, unitDefenseStrength, unitRangedStrength } from './combat';
 import { distance, hexEq, tileIndex } from './hex';
 import { handicapLoss } from './map/unitEra';
 import { atWar, isThreat } from './diplomacy';
@@ -94,9 +94,10 @@ export function attackAftermath(view: PlayerView, unit: UnitView, defenderTile: 
   for (const { enemy, shoots } of threats) {
     if (!shoots && !reaching.has(enemy.id)) continue;
     const eFaction = view.players.find((p) => p.id === enemy.owner)?.faction;
+    const closePenalty = shoots ? 0 : armourCloseTerrainPenalty(eFaction ?? 'India', enemy.kind, false, tile.terrain!, false);
     const strength = shoots
       ? unitRangedStrength(enemy.kind, enemy.hp, eFaction, enemy.level ?? 0, view.rule_experiments).total - handicapLoss(enemy, enemy.ranged)
-      : unitAttackStrength(enemy.kind, enemy.hp, eFaction, enemy.level ?? 0, view.rule_experiments).total - handicapLoss(enemy, enemy.strength);
+      : unitAttackStrength(enemy.kind, enemy.hp, eFaction, enemy.level ?? 0, view.rule_experiments).total - closePenalty - handicapLoss(enemy, enemy.strength);
     const bonus = fightClassBonus(enemy.kind, unit.kind, true, shoots, eFaction).bonus;
     const name = itemName({ kind: 'Unit', unit: enemy.kind }, factionIfMet(view, enemy.owner));
     const matchup = bonus > 0 ? `+${bonus} vs ${unitClass(unit.kind)?.toLowerCase() ?? 'this class'}` : undefined;

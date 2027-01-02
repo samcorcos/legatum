@@ -456,8 +456,8 @@ for (const size of SIZES) test.describe(`unit panel ${size.name}`, () => {
         await expect(card).not.toContainText(/Holds ground|pike phalanx/i);
       }
       if (name === 'Bomber') await expect(card).not.toContainText(/moves|Movement/);
-      if (name === 'Infantry') await expect(card).toContainText('Stronger than Trench Infantry. No class bonuses for or against it.');
-      if (name === 'Autonomous Armour') await expect(card).toContainText('Armour of the Future era, stronger than the Main Battle Tank. No class bonuses for or against it.');
+      if (name === 'Infantry') await expect(card).toContainText('Stronger than Trench Infantry.');
+      if (name === 'Autonomous Armour') await expect(card).toContainText('Armour of the Future era, stronger than the Main Battle Tank. +40% strength charging ranged units; −25% attacking cities, Hills or Forest.');
       if (name === 'Archer') expect((await card.textContent())!.match(/can't hit back/g)).toHaveLength(1);
       if (name === 'Keshig') {
         await card.getByRole('button', { name: 'How to Play', exact: true }).click();
