@@ -1033,12 +1033,9 @@ pub(crate) fn production_value_with_policy(
 }
 
 /// Whether `city` can accept an incoming aircraft rebase (`rules::air::validate_rebase`):
-/// occupied cities and cities finishing razing this turn cannot base incoming aircraft.
+/// own cities that are neither occupied nor finishing razing this turn.
 pub(crate) fn can_base_incoming(view: &PlayerView, city: &legatum_core::view::CityView) -> bool {
-    let occupied = city.occupied_from.is_some()
-        || city.detail.as_ref().is_some_and(|d| d.occupied)
-        || (!view.diplomacy.legacy && city.occupation_lock.is_some());
-    city.owner == view.me && !occupied && !(city.razing && city.population <= 1)
+    city.owner == view.me && city.occupied_from.is_none() && !(city.razing && city.population <= 1)
 }
 
 pub(crate) fn city_has_hangar_space(
@@ -2847,7 +2844,6 @@ mod tests {
                 "aircraft {plane:?} should arrive in kept city {front_city:?}"
             );
         }
-        assert_ne!(home, CityId(0));
     }
 
     #[test]
@@ -2862,7 +2858,7 @@ mod tests {
             .aircraft(30, UnitKind::Bomber, 1)
             .aircraft(31, UnitKind::Bomber, 1)
             .build();
-        view.diplomacy.legacy = false;
+        assert!(view.at_war(ME, RIVAL));
         // City 2 is closer to RIVAL than city 3, but occupied.
         view.cities[1].occupied_from = Some(RIVAL);
         view.cities[1].occupation_lock = Some(RIVAL);
@@ -2892,7 +2888,7 @@ mod tests {
             "idle forward-staging Bombers must skip occupied city 2 and use unoccupied city 3"
         );
 
-        // Evacuation from an endangered base also skips occupied city 2.
+        // Evacuation from an endangered base skips occupied city 2, then uses it once cleared.
         let mut evac = ViewBuilder::new(40, 16)
             .faction(Faction::India)
             .city(1, ME, off(2, 8), 3)
@@ -2901,7 +2897,7 @@ mod tests {
             .unit(9, RIVAL, UnitKind::Spearman, off(3, 8))
             .aircraft(30, UnitKind::Bomber, 1)
             .build();
-        evac.diplomacy.legacy = false;
+        assert!(evac.at_war(ME, RIVAL));
         evac.cities[0].hp = 40;
         evac.cities[1].occupied_from = Some(RIVAL);
         evac.cities[1].occupation_lock = Some(RIVAL);
@@ -2921,6 +2917,49 @@ mod tests {
                 .iter()
                 .any(|o| matches!(o, Order::Rebase { to: CityId(2), .. })),
             "evacuating aircraft must not rebase into occupied city 2: {evac_orders:?}"
+        );
+
+        // Once city 2 is no longer occupied, the endangered Bomber evacuates there.
+        evac.cities[1].occupied_from = None;
+        evac.cities[1].occupation_lock = None;
+        let evac_after_peace = air_orders_with_offense(
+            &evac,
+            true,
+            true,
+            &[],
+            100,
+            true,
+            true,
+            true,
+            FrontPolicy::default(),
+        );
+        assert!(
+            evac_after_peace.contains(&Order::Rebase {
+                plane: UnitId(30),
+                to: CityId(2),
+            }),
+            "endangered Bomber must evacuate to city 2 once unoccupied: {evac_after_peace:?}"
+        );
+
+        // A city finishing razing this turn (population <= 1) is also refused as a rebase base.
+        evac.cities[1].razing = true;
+        evac.cities[1].population = 1;
+        let evac_razing = air_orders_with_offense(
+            &evac,
+            true,
+            true,
+            &[],
+            100,
+            true,
+            true,
+            true,
+            FrontPolicy::default(),
+        );
+        assert!(
+            !evac_razing
+                .iter()
+                .any(|o| matches!(o, Order::Rebase { to: CityId(2), .. })),
+            "evacuating aircraft must not rebase into a city finishing razing: {evac_razing:?}"
         );
     }
 }

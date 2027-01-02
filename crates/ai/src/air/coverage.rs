@@ -297,9 +297,7 @@ pub(super) fn rebase(
         let mut best = view
             .cities
             .iter()
-            .filter(|c| {
-                c.owner == view.me && c.id != current.id && super::can_base_incoming(view, c)
-            })
+            .filter(|c| c.id != current.id && super::can_base_incoming(view, c))
             .filter(|c| {
                 occupancy.get(&c.id).copied().unwrap_or(0)
                     < if view
@@ -351,11 +349,7 @@ pub(super) fn rebase(
                 best = view
                     .cities
                     .iter()
-                    .filter(|c| {
-                        c.owner == view.me
-                            && c.id != current.id
-                            && super::can_base_incoming(view, c)
-                    })
+                    .filter(|c| c.id != current.id && super::can_base_incoming(view, c))
                     .filter(|c| occupancy.get(&c.id).copied().unwrap_or(0) < cap)
                     .filter(|c| !endangered(view, c))
                     .filter_map(|c| {

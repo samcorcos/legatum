@@ -382,7 +382,7 @@ mod tests {
             .aircraft(30, UnitKind::Fighter, 1)
             .aircraft(31, UnitKind::Fighter, 1)
             .build();
-        view.diplomacy.legacy = false;
+        assert!(view.at_war(ME, RIVAL));
         seen_bomber(&mut view);
         view.cities[1].occupied_from = Some(RIVAL);
         view.cities[1].occupation_lock = Some(RIVAL);
