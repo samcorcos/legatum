@@ -2959,7 +2959,7 @@ mod tests {
                     let resolved_def_hp = resolved.units.get(&defender).map_or(0, |u| u.hp);
                     assert_eq!(
                         f.hp_after, resolved_def_hp,
-                        "{label}: defender HP mismatch (pred={}, actual={resolved_def_hp})",
+                        "{label}: defender health mismatch (pred={}, actual={resolved_def_hp})",
                         f.hp_after
                     );
                 }
@@ -2970,7 +2970,7 @@ mod tests {
                         let actual_hp = resolved.units.get(&a.unit).map_or(0, |u| u.hp);
                         assert_eq!(
                             expected_hp, actual_hp,
-                            "{label}: attacker {:?} HP mismatch (pred={expected_hp}, actual={actual_hp})",
+                            "{label}: attacker {:?} health mismatch (pred={expected_hp}, actual={actual_hp})",
                             a.unit
                         );
                     }
