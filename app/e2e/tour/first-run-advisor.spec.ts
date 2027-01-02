@@ -595,11 +595,11 @@ test('the turn-117 advisor leaves the selection and race clear when its step fit
         continue;
       }
       await expect(page.locator('.' + kind + '-panel')).toBeVisible();
-      // At 960 his bubble has room beside him, with every word in it. He can still take the strip there, most likely when
-      // the map was moving as he chose. At 720x900 the whole card can fit on the clear map, moved sideways off the panel
-      // (#5235). Narrower and short, only the strip does.
+      // At 900 and 960 his bubble can fit beside him, with every word in it; otherwise (e.g. when the selected unit sits
+      // where the bubble would stand) he takes the strip. At 720x900 the whole card can fit on the clear map, moved sideways
+      // off the panel (#5235). Narrower and short, only the strip does.
       const tall = height === 900;
-      if (width === 960) await expect(card).toHaveClass(/dock-foot|beside/);
+      if (width >= 900) await expect(card).toHaveClass(/dock-foot|beside/);
       else if (tall) await expect(why.or(card.getByText('The Turn report lists battles, discoveries and failed orders.'))).toBeVisible();
       else await expect(why).toBeVisible();
       await expect(card.locator('.advisor-step')).toContainText('Press L to open the Turn report.');
@@ -616,7 +616,7 @@ test('the turn-117 advisor leaves the selection and race clear when its step fit
       // After the window changed size he looks for his place again.
       await expect.poll(async () => (await sample()).covered).toEqual([]);
       const first = await sample();
-      if (!first.strip && (tall || width === 960 && first.beside)) {
+      if (!first.strip && (tall || width >= 900 && first.beside)) {
         // Whole, inside the window, and clear of the selected tile.
         expect(await page.evaluate(() => {
           const w = window as unknown as GameWindow & { legatumMap: { toScreen(h: unknown): { x: number; y: number } } };
@@ -728,4 +728,35 @@ for (const choice of [0, 1]) test(`expanded Why? leaves promotion ${choice + 1} 
     const s = (window as unknown as GameWindow).legatum.getState();
     return s.orders[s.seat].find((o) => o.type === 'PromoteUnit' && o.unit === 82);
   })).toMatchObject({ perk });
+});
+
+test.describe('on a touch screen at 961x600', () => {
+  test.use({ hasTouch: true, viewport: { width: 961, height: 600 } });
+  test('the advisor card holds its place during a map drag even when it overlaps a panel', async ({ page }) => {
+    await openSaveFile(page, 'sidebar-mid-t117.current.legatum.gz', { waitTurn: 117, timeout: 60_000, hints: true, seenHints: ['welcome', 'report', 'howToWin'] });
+    await page.evaluate(() => {
+      const s = (window as unknown as GameWindow).legatum.getState(), v = s.views![s.seat]!;
+      s.select({ kind: 'unit', id: v.units.find((u) => u.owner === v.me)!.id });
+    });
+    await expect(page.locator('.unit-panel')).toBeVisible();
+    const card = page.getByTestId('advisor');
+    await expect(card).toHaveAttribute('data-advisor-id', 'alpinePasses');
+    await expect(card).toBeVisible();
+    await keptStill(card);
+    const camBefore = await page.evaluate(() => ({ ...(window as unknown as { legatumMap: { camera: { x: number; y: number } } }).legatumMap.camera }));
+    const places = new Set<string>();
+    // Start on open map space right of the card so the drag pans the map instead of pressing the card.
+    const startX = 720, startY = 350;
+    await page.mouse.move(startX, startY);
+    await page.mouse.down();
+    for (let i = 1; i <= 40; i++) {
+      await page.mouse.move(startX - i * 3, startY - i * 1.5);
+      await page.waitForTimeout(30);
+      places.add(JSON.stringify(await card.boundingBox()));
+    }
+    await page.mouse.up();
+    const camAfter = await page.evaluate(() => ({ ...(window as unknown as { legatumMap: { camera: { x: number; y: number } } }).legatumMap.camera }));
+    expect(Math.hypot(camAfter.x - camBefore.x, camAfter.y - camBefore.y), 'the drag moved the map').toBeGreaterThan(20);
+    expect(places.size, 'the card keeps its place while the map pans').toBeLessThanOrEqual(3);
+  });
 });

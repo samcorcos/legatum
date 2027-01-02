@@ -1694,3 +1694,194 @@ it('hides the resting figure when the docked strip carries his face (#5408)', ()
     act(() => useGame.setState({ selection: null }));
   }
 });
+
+it('tracks camera motion during the bubble opening animation and immediately clears a newly opened city panel (#5473)', () => {
+  vi.stubGlobal('innerWidth', 820);
+  vi.stubGlobal('innerHeight', 1180);
+  const frames = new Map<number, FrameRequestCallback>();
+  let nextFrame = 1;
+  vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => { const id = nextFrame++; frames.set(id, cb); return id; });
+  vi.spyOn(window, 'cancelAnimationFrame').mockImplementation((id) => { frames.delete(id); });
+  let now = 1000;
+  vi.spyOn(performance, 'now').mockImplementation(() => now);
+  let camX = 1100;
+  const unregister = registerMapCamera({
+    viewport: () => ({ x: camX, y: 1400, zoom: 0.9, w: 820, h: 1180 }),
+    center: () => {},
+    wholeMap: () => {},
+  });
+  let animating = false;
+  HTMLElement.prototype.getAnimations = () => (animating ? [{} as Animation] : []);
+  const part = (el: Element, name: string) => el.classList.contains(name);
+  vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) { return part(this, 'slim') ? 332 : part(this, 'beside') ? 400 : 280; });
+  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) { return part(this, 'beside') ? 167 : 211; });
+
+  const cityPanel = new DOMRect(16, 72, 320, 1092);
+  let cityOpen = false;
+  const layout: Record<string, DOMRect> = {
+    'leader-ribbon': new DOMRect(350, 62, 454, 68),
+    'hud-bottom-right': new DOMRect(572, 1088, 232, 80),
+    'turn-action-dock': new DOMRect(572, 1088, 232, 80),
+  };
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+    if (this.classList.contains('city-panel')) return cityOpen ? cityPanel : new DOMRect();
+    const key = Object.keys(layout).find((k) => this.classList.contains(k));
+    if (key) return layout[key];
+    if (!this.matches('.advisor-card')) return new DOMRect();
+    const width = this.offsetWidth;
+    return new DOMRect((parseFloat(this.style.left) || innerWidth / 2) - width / 2, parseFloat(this.style.top) || 76, width, this.offsetHeight);
+  });
+
+  const stepFrames = (advanceMs: number, count = 1) => {
+    for (let i = 0; i < count; i++) {
+      now += advanceMs;
+      act(() => {
+        const batch = [...frames.values()];
+        frames.clear();
+        batch.forEach((cb) => cb(now));
+      });
+    }
+  };
+
+  try {
+    act(() => {
+      useAdvisor.setState({ enabled: true, seen: ['welcome'], tips: {} });
+      useGame.setState({ views: [{ ...view, turn: 117 }], selection: null });
+    });
+    const mounted = render(<div className="game">
+      <div className="leader-ribbon" />
+      <div className="left-dock"><div className="city-panel" /></div>
+      <div className="hud-bottom-right"><div className="turn-action-dock" /></div>
+      <Advisor />
+    </div>);
+    // Let the advisor settle as a slim speech bubble beside the figure (which overlaps where .city-panel will open).
+    stepFrames(60, 4);
+    const card = screen.getByTestId('advisor');
+    expect(card.classList.contains('beside')).toBe(true);
+    expect(card.classList.contains('settling')).toBe(false);
+    expect(cardCovers([cityPanel], card.getBoundingClientRect())).toBe(true);
+
+    // Part 1: Camera pans while the bubble's opening animation is active, then stops while still animating.
+    // A city banner lies over the bubble's current spot; once the animation ends after >= 400 ms of camera rest,
+    // panning must already be false (not restarted from animation end), so the bubble moves off the banner immediately.
+    const capital = view.cities.find((c) => c.owner === view.me)!;
+    const beforeRect = card.getBoundingClientRect();
+    let cityOnBubble = false;
+    setMapProjector(({ q, r }) => (cityOnBubble && q === capital.pos.q && r === capital.pos.r
+      ? { x: beforeRect.left + beforeRect.width / 2, y: beforeRect.top + beforeRect.height / 2, radius: 32 } : null));
+    animating = true;
+    camX = 1238;
+    stepFrames(50, 2);
+    cityOnBubble = true;
+    // Camera is now at rest for 450 ms while animation finishes; camera tracking must not defer to animation end.
+    stepFrames(150, 3);
+    animating = false;
+    stepFrames(16, 2);
+    expect(card.getBoundingClientRect().top).not.toBe(beforeRect.top);
+    cityOnBubble = false;
+    stepFrames(16, 2);
+
+    // Part 2: City panel opens right underneath the animating bubble as a new camera glide starts.
+    animating = true;
+    cityOpen = true;
+    camX = 1300;
+    act(() => useGame.setState({ selection: { kind: 'city', id: capital.id } }));
+    stepFrames(16, 2);
+
+    // Even while the camera is still gliding and the animation flag was active, the advisor immediately leaves the city panel clear
+    // without prematurely collapsing into the dock strip.
+    expect(card.classList.contains('beside')).toBe(false);
+    expect(card.classList.contains('dock-foot')).toBe(false);
+    expect(cardCovers([cityPanel], card.getBoundingClientRect())).toBe(false);
+    // And once the glide settles, it remains a full card on the free right side of the map.
+    animating = false;
+    stepFrames(150, 4);
+    expect(card.classList.contains('settling')).toBe(false);
+    expect(card.classList.contains('dock-foot')).toBe(false);
+    expect(cardCovers([cityPanel], card.getBoundingClientRect())).toBe(false);
+    mounted.unmount();
+  } finally {
+    setMapProjector(null);
+    unregister();
+    act(() => useGame.setState({ selection: null }));
+    delete (HTMLElement.prototype as Partial<HTMLElement>).getAnimations;
+  }
+});
+
+it('holds an ordinary card steady during a pan even when the centre column fits over a non-kept panel (#5473)', () => {
+  vi.stubGlobal('innerWidth', 961);
+  vi.stubGlobal('innerHeight', 600);
+  const frames = new Map<number, FrameRequestCallback>();
+  let nextFrame = 1;
+  vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => { const id = nextFrame++; frames.set(id, cb); return id; });
+  vi.spyOn(window, 'cancelAnimationFrame').mockImplementation((id) => { frames.delete(id); });
+  let now = 1000;
+  vi.spyOn(performance, 'now').mockImplementation(() => now);
+  let camY = 1000;
+  const unregister = registerMapCamera({
+    viewport: () => ({ x: 1000, y: camY, zoom: 1, w: 961, h: 600 }),
+    center: () => {},
+    wholeMap: () => {},
+  });
+  // Card at centre x=340..621 overlaps the minimap (16..365, 352..584) while clearing kept panels (.leader-ribbon).
+  const layout: Record<string, DOMRect> = {
+    minimap: new DOMRect(16, 352, 349, 232),
+    'leader-ribbon': new DOMRect(447, 62, 498, 99),
+    'ms-side': new DOMRect(633, 167, 312, 112),
+    'turn-action-dock': new DOMRect(697, 468, 248, 122),
+    'unit-panel': new DOMRect(16, 124, 320, 216),
+  };
+  const capital = view.cities.find((c) => c.owner === view.me)!;
+  let cityY = 250;
+  setMapProjector(({ q, r }) => (q === capital.pos.q && r === capital.pos.r ? { x: 480, y: cityY, radius: 32 } : null));
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+    const key = Object.keys(layout).find((k) => this.classList.contains(k));
+    if (key) return layout[key];
+    if (!this.matches('.advisor-card')) return new DOMRect();
+    return new DOMRect((parseFloat(this.style.left) || innerWidth / 2) - 140, parseFloat(this.style.top) || 76, 281, 252);
+  });
+
+  const stepFrames = (advanceMs: number, count = 1) => {
+    for (let i = 0; i < count; i++) {
+      now += advanceMs;
+      act(() => {
+        const batch = [...frames.values()];
+        frames.clear();
+        batch.forEach((cb) => cb(now));
+      });
+    }
+  };
+
+  try {
+    act(() => {
+      useAdvisor.setState({ enabled: true, seen: ['welcome'], tips: {} });
+      useGame.setState({ views: [{ ...view, turn: 117 }], selection: null });
+    });
+    const mounted = render(<div className="game">
+      <div className="leader-ribbon" /><div className="ms-side" />
+      <div className="left-dock"><div className="unit-panel" /></div>
+      <div className="minimap" /><div className="hud-bottom-right"><div className="turn-action-dock" /></div>
+      <Advisor />
+    </div>);
+    stepFrames(60, 4);
+    const card = screen.getByTestId('advisor');
+    const settledTop = card.getBoundingClientRect().top;
+    // Card sits below the city banner (overlapping the minimap, clear of the leader ribbon).
+    expect(settledTop).toBeGreaterThan(200);
+    expect(cardCovers([layout.minimap], card.getBoundingClientRect())).toBe(true);
+
+    // Pan the map upward step by step so the city banner moves through the centre column; the card must hold still.
+    const tops = new Set<number>([settledTop]);
+    for (let i = 1; i <= 10; i++) {
+      camY += 4;
+      cityY -= 4;
+      stepFrames(30, 1);
+      tops.add(card.getBoundingClientRect().top);
+    }
+    expect(tops.size).toBe(1);
+    mounted.unmount();
+  } finally {
+    setMapProjector(null);
+    unregister();
+  }
+});

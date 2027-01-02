@@ -793,10 +793,28 @@ export function Advisor() {
     let activeBaseline: AdvisorPlacement = resetBaseline ? initialPlacement(placementMode) : committedPlacement.current;
     if (activeBaseline.kind !== placementMode) activeBaseline = initialPlacement(placementMode);
     let frame = 0;
+    const PANEL_SELECTORS = '.game .leader-ribbon, .game .lr-popover, .game .sidebar-goal, .game .ms-side, .game .turn-action-dock, .game .turn-details, .game .empire-panel:not([aria-hidden="true"]), .d-rail, .minimap, .game .empire-switch, .unit-panel, .city-panel, .game .conn-banner';
     const measure = () => {
       const el = card.current;
-      // The bubble's opening movement is not a change of size.
-      if (el?.getAnimations?.().length) { frame = requestAnimationFrame(measure); return; }
+      // Track camera motion even while the bubble's opening animation runs, so stopping a pan during the animation
+      // cannot start a fresh 400 ms hold once the animation ends (#5473).
+      if (placementMode === 'desktop') {
+        const view2d = mapViewport(), camera = view2d ? `${view2d.x},${view2d.y},${view2d.zoom},${view2d.table?.lean},${view2d.table?.turn}` : '';
+        if (moved.current.camera !== camera) moved.current = { camera, at: moved.current.camera === null ? -Infinity : performance.now() };
+      }
+      // The bubble's opening movement is not a change of size, unless a HUD panel opened underneath it.
+      const animating = !!el?.getAnimations?.().length;
+      const unscaled = animating && el && placementMode === 'desktop' && activeBaseline.kind === 'desktop' && activeBaseline.beside
+        && activeBaseline.left !== null && activeBaseline.top !== null && el.offsetWidth > 0 && el.offsetHeight > 0
+        ? new DOMRect(activeBaseline.left - el.offsetWidth / 2, activeBaseline.top, el.offsetWidth, el.offsetHeight)
+        : null;
+      if (animating) {
+        const panels = placementMode === 'desktop' ? [...document.querySelectorAll(PANEL_SELECTORS)].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0) : [];
+        if (placementMode !== 'desktop' || !cardCovers(panels, unscaled ?? el!.getBoundingClientRect())) {
+          frame = requestAnimationFrame(measure);
+          return;
+        }
+      }
       if (!el) { arrived.current = null; setSettled(null); }
       else if (arrived.current?.key !== stepKey) arrived.current = { key: stepKey, at: performance.now() };
       // An overlap of up to 4 px hides nothing worth reading.
@@ -819,7 +837,7 @@ export function Advisor() {
       } else if (placementMode === 'desktop' && el) {
         const curTop = activeBaseline.kind === 'desktop' ? activeBaseline.top : null;
         const curLeft = activeBaseline.kind === 'desktop' ? activeBaseline.left : null;
-        const box = el.getBoundingClientRect();
+        const box = unscaled ?? el.getBoundingClientRect();
         const step = suggestion.steps[suggestion.current];
         // What the words keep clear of: for a control, its ring. His figure and the strip keep clear of the control itself.
         let target: DOMRect | null = null, control: DOMRect | null = null;
@@ -934,7 +952,7 @@ export function Advisor() {
           return !atSlot.length || !!topsFor(atSlot).find(clearOf(atSlot));
         };
         // The edges belong to the free map: never slide over the Victory race sidebar, This Turn, minimap, an open unit or city panel, or the connection banner.
-        const panelElements = [...document.querySelectorAll('.game .leader-ribbon, .game .lr-popover, .game .sidebar-goal, .game .ms-side, .game .turn-action-dock, .game .turn-details, .game .empire-panel:not([aria-hidden="true"]), .d-rail, .minimap, .game .empire-switch, .unit-panel, .city-panel, .game .conn-banner')];
+        const panelElements = [...document.querySelectorAll(PANEL_SELECTORS)];
         const panels = panelElements.map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0);
         // The Victory race, the two map buttons and the Empire view's panel stay in view at every width; the other panels only have to in a narrow window, or once the card is cut down to fit beside them.
         const kept = innerWidth <= 960 || brief ? panels : [...document.querySelectorAll('.game .leader-ribbon, .game .empire-switch, .game .empire-panel:not([aria-hidden="true"])')].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0);
@@ -943,9 +961,7 @@ export function Advisor() {
         // Named units count when an edge can clear them too; otherwise the card places as if they were not named.
         const others = every.filter((r) => !named.includes(r));
         // The card keeps its place while it covers nothing. While the map moves it also stays over a banner or the map
-        // tools, never over what the step is about, and is placed afresh once the map rests.
-        const view2d = mapViewport(), camera = view2d ? `${view2d.x},${view2d.y},${view2d.zoom},${view2d.table?.lean},${view2d.table?.turn}` : '';
-        if (moved.current.camera !== camera) moved.current = { camera, at: moved.current.camera === null ? -Infinity : performance.now() };
+        // tools, never over what the step is about or a newly opened panel, and is placed afresh once the map rests.
         // A slow frame can outlast the grace period between two moves of the same drag.
         const panning = performance.now() - moved.current.at < (arrived.current!.done ? 400 : 200) || !!document.querySelector('canvas[data-game-map]:active');
         // It waits a moment for the map to start moving, then until it rests, but not for as long as the player keeps dragging it.
@@ -964,7 +980,7 @@ export function Advisor() {
         const was: Partial<Extract<AdvisorPlacement, { kind: 'desktop' }>> = activeBaseline.kind === 'desktop' ? activeBaseline : {};
         const bubble = (loose?: boolean) => {
           if (compact || !el.getAnimations) return null;
-          const clear = panning ? every.filter(isMust) : [...every, ...panels];
+          const clear = panning ? [...every.filter(isMust), ...panels] : [...every, ...panels];
           const spot = besideHim(el, box, [control ?? target, selectedTile, inspectedTile, heldTile, ...race].filter((r): r is DOMRect => !!r && r.width > 0), loose ? clear.filter((r) => !ownCities.includes(r)) : clear, was, panning);
           return spot && { kind: 'desktop' as const, top: Math.round(spot.at.top), left: Math.round(spot.at.left + spot.at.width / 2), beside: spot.size, slim: spot.slim, bare: spot.bare, loose };
         };
@@ -983,7 +999,7 @@ export function Advisor() {
           arrived.current = { key: stepKey, at: performance.now() };
           setSettled(null);
         }
-        if (inWindow && !cardCovers(panning ? every.filter(isMust) : [...every, ...panels], box)) {
+        if (!was.beside && inWindow && !cardCovers(panning ? [...every.filter(isMust), ...panels] : [...every, ...panels], box)) {
           next = curTop;
           nextLeft = curLeft;
         } else if (!slotFits(every) || underBanner || coversPanel) {
@@ -1032,6 +1048,12 @@ export function Advisor() {
             }
           }
         }
+        // While panning, if no panel-free spot exists (whether the edge search ran or the normal column fit while still
+        // overlapping a non-kept panel such as the minimap), hold the current place instead of chasing moving banners.
+        if (panning && !was.beside && inWindow && nextLeft === null && !cardCovers(every.filter(isMust), box) && cardCovers(panels, new DOMRect(slot, next ?? home, box.width, box.height))) {
+          next = curTop;
+          nextLeft = curLeft;
+        }
         // At an edge over units it names (no place clears them all), nudge the map once so they stand beside the card.
         const viewport = mapViewport();
         // Once per edge: a panel the steps open moves the card to the other edge, where it may now cover the city.
@@ -1070,17 +1092,16 @@ export function Advisor() {
           ?? { kind: 'desktop', top: next, left: nextLeft };
         settle(nextPlacement);
         // The map can start to move just after the choice and push the full card over the open panel. Choose again once it
-        // rests, unless the strip was already tried here and its text did not fit.
+        // rests, unless the strip was already tried here and its text did not fit. Wait for the bubble to measure as an
+        // ordinary card and for any camera glide to rest before shrinking into the dock strip (#5473).
         const pushed = tried.current !== layout && !panning && cardCovers(panels, full);
-        if (layout !== decided.current || pushed) {
+        if (!was.beside && !panning && (layout !== decided.current || pushed)) {
           decided.current = layout;
           // Keep at least 110px of usable panel, as for a connection banner over the dock.
           if (column && column.height > 110 + 72) {
             const strip = new DOMRect(column.left, bottom - 64, column.width, 64);
             const outside = panelElements.filter((e) => e !== panel).map((e) => e.getBoundingClientRect());
             const needsStrip = relaxedCities || cardCovers(panels, full);
-            // A card held during a pan can still need the city retry at rest. Decide again then.
-            if (panning && !needsStrip) decided.current = '';
             if (needsStrip && !cardCovers(outside, strip)) {
               tried.current = layout;
               setFoot({ key: layout, rect: strip, expanded: false });
