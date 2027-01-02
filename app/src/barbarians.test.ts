@@ -1,13 +1,20 @@
-import { expect, it } from 'vitest';
-import type { Event, PlayerView, UnitView } from './types';
+import { beforeAll, expect, it } from 'vitest';
+import type { Event, Faction, PlayerView, UnitView } from './types';
 import { BARBARIAN, campAt, CAMP_CLEAR_GOLD, ownerName } from './barbarians';
 import { atWar } from './diplomacy';
 import { enemyAt } from './commands';
+import { neighbors } from './hex';
 import { pointerIntent } from './map/intent';
-import { formatEvent, type ReportContext } from './format';
+import { contextFromViews, formatEvent, watcherContext, type ReportContext } from './format';
 import { newLobby, buildSetup } from './lobby';
 import { configFromLobby } from './staging';
 import { playerColor, FACTION_PALETTE } from './theme';
+import { bombardFixture } from './test/bombardFixture';
+import { coreFixture } from './test/coreFixture';
+import { FixtureClient, refreshVision } from './test/fixtureEngine';
+import { loadWasmModule } from './wasmClient';
+
+beforeAll(async () => { await loadWasmModule(); });
 
 const unit = (id: number, owner: number, q: number, r: number, military = true) =>
   ({ id, owner, pos: { q, r }, military, kind: military ? 'Spearman' : 'Settler' }) as unknown as UnitView;
@@ -71,6 +78,54 @@ it('reports camps, scouts, raids and clearing in the turn report', () => {
   });
   expect(formatEvent({ type: 'BarbarianCampDiscovered', camp: 0, team: 0, at: { q: 6, r: 0 } }, { ...ctx, noGold: true }).details?.[0])
     .toContain('for 50 Food if you have an unoccupied city');
+  // Discovery report uses campPrize through contextFromViews for Rome, Celtic teams, Inca and ordinary empires.
+  const discovered = (faction: Faction, { teammate, illegal = false }: { teammate?: Faction; illegal?: boolean } = {}) => {
+    const fx = bombardFixture();
+    fx.fixture.setup.players[0].faction = faction;
+    fx.fixture.players[0].faction = faction;
+    if (teammate) {
+      fx.fixture.setup.players[1].faction = teammate;
+      fx.fixture.setup.players[1].team = 0;
+      fx.fixture.players[1].faction = teammate;
+      fx.fixture.players[1].team = 0;
+      if (fx.fixture.diplomacy) {
+        fx.fixture.diplomacy.relations = fx.fixture.diplomacy.relations.filter((r) => r.a !== 1 && r.b !== 1);
+        if (fx.fixture.diplomacy.contacts) fx.fixture.diplomacy.contacts = fx.fixture.diplomacy.contacts.filter(([a, b]) => a !== 1 && b !== 1);
+      }
+    }
+    refreshVision(fx.fixture);
+    const client = new FixtureClient();
+    client.load(coreFixture(fx.fixture));
+    const v = client.view(0);
+    const at = illegal ? neighbors(fx.ownPos)[0] : fx.campAt;
+    return {
+      v,
+      at,
+      detail: formatEvent({ type: 'BarbarianCampDiscovered', camp: 0, team: 0, at }, contextFromViews(null, v)).details[0],
+    };
+  };
+  expect(discovered('Rome').detail).toBe(
+    'Destroy its guard, then move any military unit except a Scout onto the camp to found a city there. Its scouts bring raiders to cities they find.',
+  );
+  expect(discovered('Rome', { illegal: true }).detail).toBe(
+    'Destroy its guard, then move a military unit onto the camp for 50 Gold. Its scouts bring raiders to cities they find.',
+  );
+  expect(discovered('Celts').detail).toBe(
+    "Destroy its guard, then move a military unit onto the camp to clear it. Barbarians don't attack you.",
+  );
+  expect(discovered('Rome', { teammate: 'Celts' }).detail).toBe(
+    'Destroy its guard, then move a military unit onto the camp to clear it. Its scouts bring raiders to cities they find.',
+  );
+  expect(discovered('Inca').detail).toBe(
+    'Destroy its guard, then move a military unit onto the camp for 50 Food if you have an unoccupied city. Its scouts bring raiders to cities they find.',
+  );
+  expect(discovered('India').detail).toBe(
+    'Destroy its guard, then move a military unit onto the camp for 50 Gold. Its scouts bring raiders to cities they find.',
+  );
+  // A spectator still sees the neutral 50 Gold wording even when watching Rome.
+  const romeWatch = discovered('Rome');
+  expect(formatEvent({ type: 'BarbarianCampDiscovered', camp: 0, team: 0, at: romeWatch.at }, watcherContext(null, romeWatch.v)).details[0])
+    .toBe('A military unit that moves onto the camp after its guard falls earns 50 Gold. Its scouts bring raiders to cities they find.');
   // A rival's reward whose city is out of sight: the amount, no city.
   expect(formatEvent({ type: 'BarbarianCampCleared', camp: 0, at: { q: 6, r: 0 }, by: 1, unit: 7, gold: 0, food: { food: 50 } }, ctx).text)
     .toMatch(/cleared a barbarian camp at this tile: \+50 Food$/);
