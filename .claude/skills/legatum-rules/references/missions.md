@@ -42,7 +42,7 @@ Code: `core::missions` (`mod.rs` engine, `grammar.rs` words, `trees/<people>.rs`
 - `Concession` names a rival and a payment: see "A payment in the Peace" below.
 - `Encamp`: units on land of empires you are at War with, for turns in a row.
 - `Tribute`: Gold a rival pays you at once in the Peace that ends a War, and only if you give nothing back in it (Gold per turn, Food or resources). No Gold can change hands in a Peace while a city is occupied.
-- `Subsidy`: `Gift` to an empire that is at War with somebody while you are at Peace with both. A War that ends the same turn still counts.
+- `Subsidy`: `Gift` to an empire that is at War with another empire while you are at Peace with both sides. A War that ends the same turn still counts.
 - `Buy`: a city Byzantium buys. It never counts as taken.
 - `Voyage` and `Tour`: one unit leaves the mission's city, goes that far or to that many of your other cities, and comes back. If it dies, another may start.
 - `Gift` is the Gold this empire gave each rival team, less any Gold that team gave a member of this empire's team (`MissionRecord::gifts`), so two rivals who swap Gold have given nothing. A team that gave more counts as 0, not against the others. Gold you pay in a deal buys something, so it is no gift (#4022). Gold that comes back at once in a deal comes off. **Known limits:** three teams that pass Gold round in a circle each count it.

@@ -18,7 +18,7 @@ describe('tech card effect icons', () => {
     expect(icons('Mathematics')).toEqual(['ui-siege', 'unit-spearman']);
     expect(icons('Feudalism')).toEqual(['unit-phalangite']);
     expect(icons('MilitaryEngineering')).toEqual(['yield-gold']);
-    expect(icons('PrintingPress')).toEqual(['building-library', 'building-market']);
+    expect(icons('PrintingPress')).toEqual(['building-library', 'building-market', 'effect-insight']);
     expect(icons('FusionPower')).toEqual(['yield-production', 'building-stockexchange']);
     expect(icons('StealthTechnology')).toContain('resource-silicon');
     expect(icons('IronWorking')).toContain('resource-iron');
@@ -113,7 +113,11 @@ describe('faction-accurate tech cards', () => {
       expect(techCardUnlocks(research, tech, 'Byzantium').map((u) => u.label)).toEqual(techCardUnlocks(research, tech, 'India').map((u) => u.label));
       expect(techCardUnlocks(research, tech, 'Byzantium')).not.toEqual([]);
     }
-    expect(techCardUnlocks(research, 'PrintingPress', 'Athens').map((u) => u.label)).toEqual(['+1 Science for each Library, University and Research Lab', '+1 Gold for each Market and Bank']);
+    expect(techCardUnlocks(research, 'PrintingPress', 'Athens').map((u) => u.label)).toEqual([
+      '+1 Science for each Library, University and Research Lab',
+      '+1 Gold for each Market and Bank',
+      'Reveals the map 5 tiles beyond your borders, then 1 more tile every 5 turns. Shows the population and improvements of empires you have met, even in fog.',
+    ]);
   });
 
   it('every card a faction researches gives it something; a tech with nothing for it is skipped', () => {

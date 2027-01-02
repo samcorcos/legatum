@@ -1849,3 +1849,15 @@ fn a_deed_for_veterans_names_the_promotion_level() {
     );
     assert!(words(2).contains("of promotion level 2 or higher"));
 }
+
+#[test]
+fn a_subsidy_deed_says_an_empire_at_war_with_another_empire() {
+    assert_eq!(
+        text::deed(text::Whose::Yours, Faction::Byzantium, Deed::Subsidy(100)),
+        "Give 100 Gold to an empire at War with another empire, while you are at Peace with both sides"
+    );
+    assert_eq!(
+        text::deed(text::Whose::Theirs, Faction::Byzantium, Deed::Subsidy(100)),
+        "Give 100 Gold to an empire at War with another empire, while they are at Peace with both sides"
+    );
+}

@@ -33,11 +33,3 @@ numbers alone. It needs only NumPy and Pillow. The opening is 3.1 wide and 3.05 
 ```sh
 python3 tools/art/caravans/gates.py
 ```
-
-`scholar.py` makes the travelling scholar with his donkey cart (`assets/tabletop/scholars`, #4757), at about 3,600, 1,500 and 860 triangles. The donkey
-is the packhorse of `assets/tabletop/caravans` without its load, so build that pack first. The man walks a clip of the Universal Animation
-Library (`tools/art/tabletop/PROVENANCE-ual.md`). It needs only NumPy and Pillow, and two builds are the same byte for byte.
-
-```sh
-python3 tools/art/caravans/scholar.py
-```

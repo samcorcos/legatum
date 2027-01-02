@@ -1088,6 +1088,10 @@ pub fn tech_card_effect_list(
         PrintingPress => &[
             ("+1 Science per Library family", CityScience),
             ("+1 Gold per Market family", Gold),
+            (
+                "Reveals the map 5 tiles beyond your borders, then 1 more tile every 5 turns. Shows the population and improvements of empires you have met, even in fog.",
+                Other,
+            ),
         ],
         Chivalry => &[("Cataphracts can upgrade to Knights", HorseUpgrade)],
         Rifling => &[("Musketmen can upgrade to Riflemen: Siege built in", Other)],
@@ -1275,6 +1279,11 @@ pub const SCIENTIFIC_METHOD_PERCENT: i32 = 10;
 
 /// Technology that unlocks embarking land units onto Coast tiles (v1 Coast-only embarkation).
 pub const EMBARK_TECH: TechId = TechId::Sailing;
+
+/// Printing Press passive map expansion: starting reach beyond owned borders, in hexes.
+pub const PRINTING_PRESS_INITIAL_RADIUS: u32 = 5;
+/// Printing Press passive map expansion: turns per additional hex of reach.
+pub const PRINTING_PRESS_RING_INTERVAL: u32 = 5;
 
 /// Every immediate effect of a technology, for any faction, in the standard rules.
 pub fn tech_card_effects(tech: TechId) -> Vec<&'static str> {

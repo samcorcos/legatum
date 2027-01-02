@@ -2361,7 +2361,7 @@ export function bannerSpec(view: Pick<PlayerView, 'me' | 'team' | 'players'> & P
   // a tomb still being built wears it dashed on the city where it will stand.
   // A city a mission names wears the mark of a capture: yours to take, or yours that a rival wants.
   const goal = goalSealFor(view, c.id), target = goal ? null : targetSeal(view, c.id), mission = goal || target ? null : missionSeal(view, c.id);
-  return { owner: c.owner, name: c.name, pop: c.visible ? c.population : null, color: mapPlayerColor(c.owner), capital: capitalStar(view, c),
+  return { owner: c.owner, name: c.name, pop: c.visible || c.population_known ? c.population : null, color: mapPlayerColor(c.owner), capital: capitalStar(view, c),
     goal: goal ? goalSeal(goal) : target ? { icon: TARGET_ICON, ink: playerInk(target.of), dashed: true } : mission ? { icon: MISSION_ICON, ink: playerInk(mission.of), dashed: mission.dashed } : null, selected, glyph, wallTier: wallTierOf(c), ...(wallTierOf(c) > 0 && (c.walls_upgrades ?? 0) > 0 ? { wallUpgrades: c.walls_upgrades } : {}), ...(c.constantinople_walls ? { constantinople: true } : {}) };
 }
 

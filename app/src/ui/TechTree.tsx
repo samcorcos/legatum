@@ -377,6 +377,7 @@ export function TechTree({ view, faction, queue, schedule, goal, locked, complet
       {choice && option && !detailsHidden && <aside className="tree-inspector" aria-label="Selected technology" data-tech={choice}>
         <div className="tree-detail-head"><span>{eyebrow}</span><h3>{tName(choice)}</h3>
           {!known && <p>{costLine}</p>}
+          {choice === 'PrintingPress' && known && view.map_expansion && <p className="tree-discount" data-testid="printing-press-reach">Map reach: {view.map_expansion.radius} tiles beyond your borders · +1 in {view.map_expansion.turns_to_next_ring} {view.map_expansion.turns_to_next_ring === 1 ? 'turn' : 'turns'}</p>}
           {discount && <p className="tree-discount" data-testid="tree-discount">{discount}</p>}
         </div>
         <div className="tree-detail-scroll">

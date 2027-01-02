@@ -226,13 +226,13 @@ function DiplomaticReply({ view, reply }: { view: PlayerView; reply: NonNullable
   </article>;
 }
 
-export function RelationsView({ view, watching }: { view: PlayerView; watching: boolean }) {
+export function RelationsView({ view, watching, action }: { view: PlayerView; watching: boolean; action?: ReactNode }) {
   const model = publicRelationsModel(view, watching);
   const mark = (team: number) => model.empires.find((e) => e.team === team)?.known
     ? <EmpireMark view={view} team={team} size={24} />
     : <span className="relations-unknown" aria-hidden="true">?</span>;
   return <section className="relations-view" aria-label="Relations between empires">
-    <p className="muted relations-key"><span className="relations-sample war"><TreatyEmblem kind="War" size={20} /> War</span><span className="relations-sample alliance"><TreatyEmblem kind="Alliance" size={20} /> Alliance</span><span className="relations-sample"><TreatyEmblem kind="Peace" size={20} /> Peace</span></p>
+    <p className="muted relations-key"><span className="relations-sample war"><TreatyEmblem kind="War" size={20} /> War</span><span className="relations-sample alliance"><TreatyEmblem kind="Alliance" size={20} /> Alliance</span><span className="relations-sample"><TreatyEmblem kind="Peace" size={20} /> Peace</span>{action}</p>
     <div className="relations-scroll" role="region" aria-label="Relations table" tabIndex={0}>
       <table className="relations-table">
         <thead><tr><th scope="col">Empire</th>{model.empires.map((empire) => <th scope="col" key={empire.team} title={empire.name}>{mark(empire.team)}<span className="sr-only">{empire.name}</span></th>)}</tr></thead>

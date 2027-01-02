@@ -2827,6 +2827,7 @@ fn reset_arena_state(dst: &mut GameState, src: &GameState, dice_seed: u64) {
         air_contacts,
         history,
         world_age,
+        printing_press_start,
     } = src;
     let legatum_core::state::Map {
         width: _,
@@ -2875,6 +2876,9 @@ fn reset_arena_state(dst: &mut GameState, src: &GameState, dice_seed: u64) {
     }
     if dst.air_contacts != *air_contacts {
         dst.air_contacts.clone_from(air_contacts);
+    }
+    if dst.printing_press_start != *printing_press_start {
+        dst.printing_press_start.clone_from(printing_press_start);
     }
     if dst.history != *history {
         dst.history.clone_from(history);

@@ -1,12 +1,13 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { FactionSeal, Wordmark } from '../brand/ornaments';
+import { useMissionTree } from '../missions/catalog';
 import { Icon } from './bits';
 import { GUIDE_SECTIONS, GuideContent } from './GuideContent';
 import { useGuideContext } from './guideContext';
 import { guideBlocks } from './guideExport';
 import { GuideReference } from './GuideReference';
 import { buildGuideSearchIndex, searchGuide, type GuideSearchItem } from './guideSearch';
-import { capturePagePosition, guideName, isGuideShortcut, useGuide } from './guideState';
+import { capturePagePosition, guideName, isGuideShortcut, useGuide, type GuideSection } from './guideState';
 import { useCoarsePointer } from './useCoarsePointer';
 import { isDialogTabStopVisible, useModalDialog } from './useModalDialog';
 import './Guide.css';
@@ -14,9 +15,23 @@ import guideArt from '../assets/art/title-keyart-c-road-at-dawn-1600.jpg';
 
 const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent);
 
-/** Where the command bar's row for this name points (`guideIndex.tsx`). */
-export const findHeading = (page: Element, name: string): Element | undefined =>
-  [...page.querySelectorAll('h3, h4, h5, summary, dt, b, strong')].find((el) => guideName(guideBlocks(el).map((b) => b.t).join(' ').replace(/\\(.)/g, '$1')) === name);
+/** Long rules chapters that show an "On this page" jump bar above the prose (kept outside GuideContent / phone.json). */
+const JUMP_SECTIONS = new Set<GuideSection>(['turns', 'cities', 'combat', 'victory']);
+
+interface JumpTarget {
+  heading: string;
+  label: string;
+}
+
+const shortJumpLabel = (heading: string): string =>
+  heading.replace(/\s*·\s*[+-]?\d+\s*VP.*$/, '').replace(/:\s+.*$/, '');
+
+/** Where the command bar's row for this name points (`guideIndex.tsx`). Real headings win over bold paragraph leads of the same name (e.g. "World wonders"). */
+export const findHeading = (page: Element, name: string): Element | undefined => {
+  const match = (selector: string) =>
+    [...page.querySelectorAll(selector)].find((el) => guideName(guideBlocks(el).map((b) => b.t).join(' ').replace(/\\(.)/g, '$1')) === name);
+  return match('h3, h4, h5') ?? match('summary, dt, b, strong');
+};
 
 export function GuideDialog() {
   const { open, section, heading, category, filter, show, visit, close, history, back, restoreScroll, restoreOffset, restoreDetails, searchFocusTick } = useGuide();
@@ -30,6 +45,8 @@ export function GuideDialog() {
   const [selected, setSelected] = useState(0);
   const [resultsOpen, setResultsOpen] = useState(false);
   const [searchIndex, setSearchIndex] = useState<GuideSearchItem[]>([]);
+  const [jumps, setJumps] = useState<{ section: GuideSection | null; items: JumpTarget[] }>({ section: null, items: [] });
+  const hasMissions = !!useMissionTree(open && section === 'victory' ? 'Rome' : undefined)?.missions.length;
   const listId = useId();
 
   // Reset search query when the dialog closes.
@@ -102,9 +119,31 @@ export function GuideDialog() {
     },
   });
 
+  // Collect rendered h3 headings for the "On this page" jump bar on long rules chapters.
+  useLayoutEffect(() => {
+    const el = page.current;
+    if (!open || !el || !JUMP_SECTIONS.has(section)) {
+      setJumps((cur) => (cur.section === null && cur.items.length === 0 ? cur : { section: null, items: [] }));
+      return;
+    }
+    const items: JumpTarget[] = [];
+    for (const h3 of el.querySelectorAll('h3')) {
+      const heading = guideName(guideBlocks(h3).map((b) => b.t).join(' ').replace(/\\(.)/g, '$1'));
+      if (heading) items.push({ heading, label: shortJumpLabel(heading) });
+    }
+    setJumps((cur) => {
+      if (cur.section === section && cur.items.length === items.length && cur.items.every((item, i) => item.heading === items[i]?.heading)) {
+        return cur;
+      }
+      return { section, items };
+    });
+  }, [open, section, ctx.industry, hasMissions]);
+
   useLayoutEffect(() => {
     const el = page.current;
     if (!el || !open) return;
+    // Wait one synchronous layout commit when switching onto a jump-bar chapter so scroll offsets include the bar height.
+    if (JUMP_SECTIONS.has(section) && jumps.section !== section) return;
     const keepFocusInDialog = () => {
       const dialog = el.closest('dialog');
       if (dialog && !dialog.contains(document.activeElement)) el.focus({ preventScroll: true });
@@ -118,7 +157,10 @@ export function GuideDialog() {
       el.scrollTop = restoreScroll;
       if (heading && section !== 'history') {
         const target = findHeading(el, heading);
-        if (target instanceof HTMLElement) target.focus({ preventScroll: true });
+        if (target instanceof HTMLElement) {
+          if (target.tabIndex < 0) target.tabIndex = -1;
+          target.focus({ preventScroll: true });
+        }
       }
       keepFocusInDialog();
       return;
@@ -136,9 +178,12 @@ export function GuideDialog() {
     }
     for (let d = target.closest('details'); d; d = d.parentElement?.closest('details') ?? null) d.open = true;
     el.scrollTop = target.getBoundingClientRect().top - el.getBoundingClientRect().top - (restoreOffset ?? 12);
-    if ((history.length > 0 || restoreOffset !== null) && target instanceof HTMLElement) target.focus({ preventScroll: true });
+    if ((history.length > 0 || restoreOffset !== null) && target instanceof HTMLElement) {
+      if (target.tabIndex < 0) target.tabIndex = -1;
+      target.focus({ preventScroll: true });
+    }
     keepFocusInDialog();
-  }, [section, open, heading, category, filter, history.length, restoreScroll, restoreOffset, restoreDetails]);
+  }, [section, open, heading, category, filter, history.length, restoreScroll, restoreOffset, restoreDetails, jumps.section]);
 
   // In a narrow window the chapters are one sideways row: keep the open chapter's tab in view.
   const nav = useRef<HTMLElement>(null);
@@ -281,6 +326,21 @@ export function GuideDialog() {
           ) : (
             <>
               <h2 id="guide-chapter-title">{chapter.label}</h2>
+              {jumps.section === section && jumps.items.length >= 3 && (
+                <nav className="guide-jumps" aria-label="On this page" data-testid="guide-jumps">
+                  <span className="guide-jumps-label">On this page</span>
+                  {jumps.items.map((jump) => (
+                    <button
+                      key={jump.heading}
+                      type="button"
+                      className="guide-jump"
+                      onClick={() => visit({ section, heading: jump.heading }, capturePagePosition(page.current))}
+                    >
+                      {jump.label}
+                    </button>
+                  ))}
+                </nav>
+              )}
               <GuideContent section={section} />
             </>
           )}

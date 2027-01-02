@@ -54,14 +54,17 @@ for (const size of SIZES) {
 
       const group = page.getByTestId('improvements-group');
       await expect(group).toBeVisible();
-      // Iron stays hidden until Iron Working. At Bronze Working the two Wheat, Cattle, Copper and Stone are eligible,
-      // plus one terrain Mine card for the bare Hills.
+      // Iron stays hidden until Iron Working. At Bronze Working the two identical Wheat tiles stack into one card,
+      // alongside Cattle, Copper, Stone and one terrain Mine card for the bare Hills.
       const rows = group.locator('.production-choice');
-      await expect(rows).toHaveCount(6);
+      await expect(rows).toHaveCount(5);
       await expect(group).toContainText(/Farm, Wheat\s*1\stile/);
       await expect(group).not.toContainText('Mine, Iron');
       await expect(group).toContainText('6 tiles to improve');
       const wheat = rows.filter({ hasText: /Farm, Wheat\s*1\stile\s/ });
+      await expect(wheat).toHaveCount(1);
+      await expect(wheat).toContainText('· 2 to improve');
+      await expect(wheat.getByTestId('queue-all')).toHaveText('Queue all 2');
       await wheat.locator('.tip-info').click();
       const details = page.locator('.tip-bubble:not([hidden])');
       // What the city gains is the first line; what the tile becomes later is in the text below it.

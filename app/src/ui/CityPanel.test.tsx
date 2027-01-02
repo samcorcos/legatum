@@ -15,7 +15,7 @@ import { fromOffset, neighbors, tileIndex } from '../hex';
 import { siteBlocker } from '../settlement';
 import { FixtureClient, beginGreatDeed, beginWonder, idxOf, keepAliveCity } from '../test/fixtureEngine';
 import { useGame } from '../store';
-import { FIRST_GROWTH, TECHS, sameItem, upgradeWallsCost } from '../data';
+import { FIRST_GROWTH, TECHS, itemName, sameItem, upgradeWallsCost } from '../data';
 import { projectRate } from '../cityProgress';
 import { WALLS_UNDER_ATTACK_NOTE } from '../format';
 import { TILE_RELEASE_RULE } from './cityTerritoryText';
@@ -366,7 +366,7 @@ it('a camp tile card promises Gold, or Food for the Inca unless Mit\u2019a is sw
 
 it('shows public identity but no remembered city health or population under fog', async () => {
   const { city, view } = await renderCity();
-  const fogged = { ...city, id: 90, owner: 2, name: 'Waypost Seven', visible: false,
+  const fogged = { ...city, id: 90, owner: 2, name: 'Waypost Seven', visible: false, population_known: false,
     population: 7, hp: 17, strength: 99, walls: true, detail: null };
   const i = tileIndex(city.pos, view.width, view.height);
   view.tiles[i] = { ...view.tiles[i], visible: false, owner: 2 };
@@ -389,7 +389,7 @@ it('names a fogged rival\'s Walls with its own name on the panel and the tile ca
   swiss.faction = 'Switzerland';
   // An empire you have not met keeps its own names hidden (unmetOwner.test.tsx).
   view.diplomacy = { ...view.diplomacy, met: [swiss.team] };
-  const fogged = { ...city, id: 91, owner: swiss.id, name: 'Thun', visible: false, walls: true, walls_level: 2, detail: null };
+  const fogged = { ...city, id: 91, owner: swiss.id, name: 'Thun', visible: false, population_known: false, walls: true, walls_level: 2, detail: null };
   const i = tileIndex(city.pos, view.width, view.height);
   view.tiles[i] = { ...view.tiles[i], visible: false, owner: swiss.id };
   view.cities = [fogged];
@@ -397,6 +397,46 @@ it('names a fogged rival\'s Walls with its own name on the panel and the tile ca
   expect(container.querySelector('[data-testid="city-fog-walls"]')?.textContent).toBe('Alpine Redoubt II. ');
   act(() => root.render(<TileCard view={view} hex={city.pos} />));
   expect(container.textContent).toContain('Thun · Alpine Redoubt II · out of sight');
+});
+
+it('shows current population under fog when population_known is true without leaking health or strength', async () => {
+  const { city, view } = await renderCity();
+  const fogged = { ...city, id: 92, owner: 2, name: 'Pressburg', visible: false, population_known: true,
+    population: 7, hp: 17, strength: 99, walls: true, detail: null };
+  const i = tileIndex(city.pos, view.width, view.height);
+  view.tiles[i] = { ...view.tiles[i], visible: false, owner: 2 };
+  view.cities = [fogged];
+  act(() => root.render(<CityPanel city={fogged} view={view} />));
+  expect(container.textContent).toContain('Pressburg');
+  expect(container.querySelector('.cp-population')?.textContent).toContain('7');
+  expect(container.textContent).not.toContain('99');
+  expect(container.querySelector('[data-testid="city-fire"]')).toBeNull();
+  act(() => root.render(<TileCard view={view} hex={city.pos} />));
+  expect(container.textContent).toContain('Pressburg · pop 7 · Walls I · out of sight');
+  expect(container.textContent).not.toContain('strength 99');
+});
+
+it('shows teammate Printing Press fog wording on met tiles without a city and on met cities', async () => {
+  const { city, view } = await renderCity('India');
+  const rival = view.players.find((p) => p.team !== view.team)!;
+  view.diplomacy = { ...view.diplomacy, met: [rival.team] };
+  // Teammate shares Printing Press via map_expansion without knowing PrintingPress personally.
+  view.research = { ...view.research, known: view.research.known.filter((t) => t !== 'PrintingPress') };
+  view.map_expansion = { radius: 5, turns_to_next_ring: 4 };
+  const openTileHex = neighbors(city.pos)[0]!;
+  const openIdx = tileIndex(openTileHex, view.width, view.height);
+  view.tiles[openIdx] = { ...view.tiles[openIdx], explored: true, visible: false, owner: rival.id };
+  view.cities = [];
+  act(() => root.render(<TileCard view={view} hex={openTileHex} />));
+  expect(container.textContent).toContain('Out of sight: owner and improvements are current; other details may be old.');
+  expect(container.textContent).not.toContain('population');
+
+  const fogCity = { ...city, id: 93, owner: rival.id, name: 'Kazan', visible: false, population_known: true, population: 6, detail: null };
+  const cityIdx = tileIndex(city.pos, view.width, view.height);
+  view.tiles[cityIdx] = { ...view.tiles[cityIdx], explored: true, visible: false, owner: rival.id };
+  view.cities = [fogCity];
+  act(() => root.render(<TileCard view={view} hex={city.pos} />));
+  expect(container.textContent).toContain('Out of sight: owner, population, improvements and Walls are current; other details may be old.');
 });
 
 it('labels the Walls bar with the owner\'s own name in the stat row (#2176)', async () => {
@@ -574,7 +614,7 @@ it('Queue all on a terrain improvement adds every free tile, nearest first, and 
   expect(after && after.type === 'SetProductionQueue' ? after.queue.length : 0).toBe(50);
 });
 
-it('Queue all on the first Saltpetre Works adds one for every Niter deposit the city can improve', async () => {
+it('Queue all on stacked Saltpetre Works renders one card and adds every Niter deposit', async () => {
   const { client, city } = await renderCity();
   const state = client.debugState();
   state.resource = state.terrain.map(() => null);
@@ -584,12 +624,205 @@ it('Queue all on the first Saltpetre Works adds one for every Niter deposit the 
   const view = client.view(0);
   const c = view.cities.find((x) => x.id === city.id)!;
   act(() => root.render(<CityPanel city={c} view={view} />));
+  const group = container.querySelector('[data-testid="improvements-group"]')!;
+  const niterCards = [...group.querySelectorAll('.production-choice')].filter((el) => el.textContent?.includes('Saltpetre Works'));
+  expect(niterCards).toHaveLength(1);
+  expect(niterCards[0]!.textContent).toContain('· 3 to improve');
   const buttons = () => [...container.querySelectorAll<HTMLButtonElement>('[data-testid="queue-all"]')].filter((b) => b.getAttribute('aria-label')!.includes('Saltpetre Works'));
   expect(buttons().map((b) => b.textContent)).toEqual(['Queue all 3']);
   act(() => buttons()[0]!.click());
   const order = useGame.getState().orders[0].find((o) => o.type === 'SetProductionQueue');
   const queued = order && order.type === 'SetProductionQueue' ? order.queue : [];
   expect(queued.map((i) => i.kind === 'Improvement' && [i.improvement, i.tile.q, i.tile.r].join()).sort()).toEqual(own.map((h) => ['SaltpetreWorks', h.q, h.r].join()).sort());
+});
+
+it('stacks identical Farm, Wheat cards into one card, advances after Build/+Queue, and respects map picks', async () => {
+  const { client, city } = await renderCity();
+  const state = client.debugState();
+  state.resource = state.terrain.map(() => null);
+  const [wheatA, wheatB] = city.detail!.territory.filter((h) => h.q !== city.pos.q || h.r !== city.pos.r).slice(0, 2);
+  for (const h of [wheatA!, wheatB!]) {
+    state.terrain[idxOf(state, h)] = 'Plains';
+    state.resource[idxOf(state, h)] = 'Wheat';
+  }
+  const view = client.view(0);
+  const c = view.cities.find((x) => x.id === city.id)!;
+  act(() => root.render(<CityPanel city={c} view={view} />));
+
+  const wheatCards = () => [...container.querySelectorAll<HTMLElement>('[data-testid="improvements-group"] .production-choice')]
+    .filter((el) => el.textContent?.includes('Farm, Wheat'));
+  expect(wheatCards()).toHaveLength(1);
+  expect(wheatCards()[0]!.dataset.resourceStack).toBe('Farm:Wheat');
+  expect(wheatCards()[0]!.dataset.terrainPlace).toBeUndefined();
+  expect(wheatCards()[0]!.textContent).toContain('· 2 to improve');
+  expect(wheatCards()[0]!.querySelector('[data-testid="queue-all"]')?.textContent).toBe('Queue all 2');
+
+  // Picking the second Wheat tile on the map switches the stacked card to that tile.
+  act(() => useGame.setState({ improve: { hover: null, pick: wheatB! } }));
+  act(() => root.render(<CityPanel city={c} view={view} />));
+  expect(wheatCards()).toHaveLength(1);
+  expect(wheatCards()[0]!.dataset.item).toBe(`i:Farm:${wheatB!.q},${wheatB!.r}`);
+  expect(wheatCards()[0]!.dataset.picked).toBe('true');
+
+  // Clicking Build queues wheatB and advances the single card to wheatA with badge 1.
+  act(() => wheatCards()[0]!.querySelector<HTMLButtonElement>('button.prod')!.click());
+  act(() => useGame.setState({ improve: { hover: null, pick: null } }));
+  act(() => root.render(<CityPanel city={c} view={view} />));
+  expect(wheatCards()).toHaveLength(1);
+  expect(wheatCards()[0]!.dataset.item).toBe(`i:Farm:${wheatA!.q},${wheatA!.r}`);
+  expect(wheatCards()[0]!.textContent).not.toContain('to improve');
+  expect(wheatCards()[0]!.querySelector('[data-testid="queue-all"]')).toBeNull();
+  expect(wheatCards()[0]!.querySelector('.queue-badge')?.textContent).toBe('1');
+
+  // Picking the already-queued wheatB on the map still lights the stacked card, while keeping Build aimed at free wheatA.
+  act(() => useGame.setState({ improve: { hover: null, pick: wheatB! } }));
+  act(() => root.render(<CityPanel city={c} view={view} />));
+  expect(wheatCards()).toHaveLength(1);
+  expect(wheatCards()[0]!.dataset.picked).toBe('true');
+  expect(wheatCards()[0]!.dataset.item).toBe(`i:Farm:${wheatA!.q},${wheatA!.r}`);
+
+  // Shift+clicking queues wheatA as well; card stays with ×2 and both tiles in the queue.
+  act(() => wheatCards()[0]!.querySelector<HTMLButtonElement>('button.prod')!.dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true })));
+  act(() => root.render(<CityPanel city={c} view={view} />));
+  const order = useGame.getState().orders[0].find((o) => o.type === 'SetProductionQueue');
+  const queued = order && order.type === 'SetProductionQueue' ? order.queue : [];
+  expect(queued).toEqual([
+    { kind: 'Improvement', improvement: 'Farm', tile: wheatB! },
+    { kind: 'Improvement', improvement: 'Farm', tile: wheatA! },
+  ]);
+  expect(wheatCards()).toHaveLength(1);
+  expect(wheatCards()[0]!.querySelector('.queue-badge')?.textContent).toBe('×2');
+});
+
+it('confirms queueing one tile on a stacked improvement card and keeps Queue all strictly nearest-first', async () => {
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+  const { client, city } = await renderCity();
+  const state = client.debugState();
+  state.resource = state.terrain.map(() => null);
+  const nearWheat = neighbors(city.pos)[0]!;
+  const farWheat = { q: city.pos.q + 2, r: city.pos.r };
+  const thirdWheat = { q: city.pos.q + 2, r: city.pos.r - 1 };
+  for (const h of [nearWheat, farWheat, thirdWheat]) {
+    const i = idxOf(state, h);
+    state.owner[i] = 0;
+    state.tileCity[i] = city.id;
+    state.terrain[i] = 'Plains';
+    state.resource[i] = 'Wheat';
+  }
+  const view = client.view(0);
+  const c = view.cities.find((x) => x.id === city.id)!;
+  // Give the farther tile kept progress: the card shows it first, while Queue all still queues nearest-first.
+  const patchedCity = {
+    ...c,
+    detail: {
+      ...c.detail!,
+      options: c.detail!.options.map((o) =>
+        o.item.kind === 'Improvement' && o.item.tile.q === farWheat.q && o.item.tile.r === farWheat.r
+          ? { ...o, production_banked: 12, production_stored: 12 }
+          : o),
+    },
+  };
+  act(() => root.render(<CityPanel city={patchedCity} view={view} />));
+  const wheatCard = () => container.querySelector<HTMLElement>('[data-resource-stack="Farm:Wheat"]')!;
+  expect(wheatCard().dataset.item).toBe(`i:Farm:${farWheat.q},${farWheat.r}`);
+  expect(wheatCard().querySelector('.prod-progress')?.textContent).toMatch(/^12\/\d+ kept$/);
+
+  // Shift+click queues farWheat and flashes "Queued #1" + screen-reader status naming farWheat even as the card advances to nearWheat.
+  act(() => wheatCard().querySelector<HTMLButtonElement>('button.prod')!.dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true })));
+  act(() => root.render(<CityPanel city={patchedCity} view={view} />));
+  expect(wheatCard().dataset.item).toBe(`i:Farm:${nearWheat.q},${nearWheat.r}`);
+  expect(wheatCard().querySelector('.prod-go')?.textContent).toContain('Queued #1');
+  expect(wheatCard().querySelector('.sr-only[role="status"]')?.textContent).toMatch(/Farm, Wheat · 2\u00a0tiles\u00a0.*: Queued #1 in the queue/);
+
+  // Reset orders and verify Queue all queues strictly nearest-first (nearWheat before farWheat/thirdWheat).
+  act(() => useGame.setState({ orders: [[]] }));
+  act(() => root.render(<CityPanel city={patchedCity} view={view} />));
+  act(() => wheatCard().querySelector<HTMLButtonElement>('[data-testid="queue-all"]')!.click());
+  const order = useGame.getState().orders[0].find((o) => o.type === 'SetProductionQueue');
+  const queued = order && order.type === 'SetProductionQueue' ? order.queue : [];
+  expect(queued).toHaveLength(3);
+  expect(queued[0]).toEqual({ kind: 'Improvement', improvement: 'Farm', tile: nearWheat });
+
+  // Non-stacked cards keep their card-specific screen-reader name on queue flash (e.g. Reinforce Walls, not Walls).
+  act(() => useGame.setState({ orders: [[]] }));
+  const baseOpt = c.detail!.options[0]!;
+  const walledCity = {
+    ...c,
+    walls: true,
+    walls_level: 1,
+    walls_hp: 60,
+    walls_max_hp: 100,
+    detail: {
+      ...c.detail!,
+      options: [
+        ...c.detail!.options.filter((o) => !(o.item.kind === 'Building' && o.item.building === 'Walls')),
+        { ...baseOpt, item: { kind: 'Building' as const, building: 'Walls' as const }, cost: 100, turns: 4 },
+      ],
+    },
+  };
+  act(() => root.render(<CityPanel city={walledCity} view={view} />));
+  const reinforceCard = container.querySelector<HTMLElement>('[data-item="b:Walls"]')!;
+  act(() => reinforceCard.querySelector<HTMLButtonElement>('button.prod')!.dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true })));
+  expect(reinforceCard.querySelector('.sr-only[role="status"]')?.textContent).toBe(`Reinforce ${itemName({ kind: 'Building', building: 'Walls' }, view.players[0]!.faction)}: Queued #1 in the queue`);
+});
+
+it('keeps distinct resource improvements separate (different resources, repairs, or yield-changing replacements)', async () => {
+  const { client, city } = await renderCity();
+  const state = client.debugState();
+  state.resource = state.terrain.map(() => null);
+  const tiles = city.detail!.territory.filter((h) => h.q !== city.pos.q || h.r !== city.pos.r).slice(0, 6);
+  const [ironTile, copperTile, coalBare, coalOnFarm, wheatFresh, wheatRepair] = tiles;
+  state.terrain[idxOf(state, ironTile!)] = 'Hills';
+  state.resource[idxOf(state, ironTile!)] = 'Iron';
+  state.terrain[idxOf(state, copperTile!)] = 'Hills';
+  state.resource[idxOf(state, copperTile!)] = 'Copper';
+  state.terrain[idxOf(state, coalBare!)] = 'Hills';
+  state.resource[idxOf(state, coalBare!)] = 'Coal';
+  state.terrain[idxOf(state, coalOnFarm!)] = 'Hills';
+  state.resource[idxOf(state, coalOnFarm!)] = 'Coal';
+  state.terrain[idxOf(state, wheatFresh!)] = 'Plains';
+  state.resource[idxOf(state, wheatFresh!)] = 'Wheat';
+  state.terrain[idxOf(state, wheatRepair!)] = 'Plains';
+  state.resource[idxOf(state, wheatRepair!)] = 'Wheat';
+  state.players[0].techs = [...new Set([...state.players[0].techs, 'Mining' as const, 'IronWorking' as const, 'Industrialization' as const])];
+  const view = client.view(0);
+  const c = view.cities.find((x) => x.id === city.id)!;
+  const zeroYields = { food: 0, production: 0, gold: 0, science: 0 };
+  // Simulate coalOnFarm replacing an existing Farm (different city gain than coalBare) and wheatRepair being pillaged.
+  const patchedCity = {
+    ...c,
+    detail: {
+      ...c.detail!,
+      options: c.detail!.options.map((o) => {
+        if (o.item.kind !== 'Improvement') return o;
+        if (o.item.tile.q === coalOnFarm!.q && o.item.tile.r === coalOnFarm!.r) {
+          return { ...o, gain: { total: { ...zeroYields, food: -1, production: 3 }, shares_food: false } };
+        }
+        if (o.item.tile.q === coalBare!.q && o.item.tile.r === coalBare!.r) {
+          return { ...o, gain: { total: { ...zeroYields, production: 3 }, shares_food: false } };
+        }
+        if (o.item.tile.q === wheatRepair!.q && o.item.tile.r === wheatRepair!.r && o.improvement) {
+          return { ...o, cost: Math.floor(o.cost / 2), improvement: { ...o.improvement, repair: true } };
+        }
+        return o;
+      }),
+    },
+  };
+  act(() => root.render(<CityPanel city={patchedCity} view={view} />));
+  const group = container.querySelector('[data-testid="improvements-group"]')!;
+  // Iron and Copper are different resources on Mine: neither stacks with the other or gets Queue all.
+  const ironCards = [...group.querySelectorAll('.production-choice')].filter((el) => el.textContent?.includes('Mine, Iron'));
+  const copperCards = [...group.querySelectorAll('.production-choice')].filter((el) => el.textContent?.includes('Mine, Copper'));
+  const coalCards = [...group.querySelectorAll('.production-choice')].filter((el) => el.textContent?.includes('Mine, Coal'));
+  const wheatCards = [...group.querySelectorAll('.production-choice')].filter((el) => el.textContent?.includes('Farm, Wheat'));
+  expect(ironCards).toHaveLength(1);
+  expect(copperCards).toHaveLength(1);
+  expect(ironCards[0]!.querySelector('[data-testid="queue-all"]')).toBeNull();
+  expect(copperCards[0]!.querySelector('[data-testid="queue-all"]')).toBeNull();
+  // Coal on bare Hills and Coal replacing a Farm have different gains: kept as two separate cards.
+  expect(coalCards).toHaveLength(2);
+  // A fresh Wheat Farm and a half-cost pillaged Wheat Farm repair stay separate.
+  expect(wheatCards).toHaveLength(2);
 });
 
 /** The claim phrase's tooltip text ("Ring N. ... Claims the nearest ring first ..."): pinned open by a click. */

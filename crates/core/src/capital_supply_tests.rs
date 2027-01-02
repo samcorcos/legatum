@@ -670,3 +670,40 @@ fn a_camp_or_a_raider_stops_a_far_tile() {
     assert!(detail(&s, CAPITAL).yields.total.food < free.food);
     forecast_is_the_result(&s);
 }
+
+#[test]
+fn production_only_capital_supply_emits_own_and_rival_caravans() {
+    let mut s = world();
+    join(&mut s);
+    // High population uses all local Food so only Production moves to Constantinople.
+    for id in [TOWN, PORT] {
+        s.cities.get_mut(&id).unwrap().population = 9;
+    }
+    let supply = industry::seen_supply(&s, P0);
+    assert!(supply[&TOWN] > 0 && supply[&PORT] > 0);
+    let own = crate::player_view(&s, P0);
+    let cap_tile = s.map.index(s.cities[&CAPITAL].pos).unwrap() as u32;
+    for id in [TOWN, PORT] {
+        let from_tile = s.map.index(s.cities[&id].pos).unwrap() as u32;
+        let row = own
+            .caravans
+            .iter()
+            .find(|c| c.path.first() == Some(&from_tile) && c.path.last() == Some(&cap_tile))
+            .expect("Byzantium Production caravan to capital");
+        assert_eq!(row.load, supply[&id]);
+    }
+
+    // Rival sees no passing traffic before spotting the road.
+    assert!(crate::player_view(&s, P1).caravans.is_empty());
+    // With a Scout beside the road, the rival sees only visible tiles with coarse passing load.
+    crate::game::spawn_unit(&mut s, P1, crate::UnitKind::Scout, Hex::from_offset(13, 8));
+    let rival = crate::player_view(&s, P1);
+    assert!(!rival.caravans.is_empty());
+    for c in &rival.caravans {
+        assert!([4, 10, 20].contains(&c.load), "coarse load: {}", c.load);
+        assert!(
+            c.path.iter().all(|&t| rival.tiles[t as usize].visible),
+            "passing caravan must stay in live sight"
+        );
+    }
+}

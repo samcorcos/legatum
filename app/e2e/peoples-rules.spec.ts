@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
 import { openGame } from './autosave';
+import { setMapSeed } from './mapSeed';
 import { dismissInterstitials } from './turnActions';
 import type { useGame } from '../src/store';
 type GameWindow = Window & { legatum: typeof useGame };
@@ -19,10 +20,9 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     await setPeaceOffersAside(page);
     await page.goto('/?client=wasm');
     await page.getByRole('button', { name: /^Single Player/ }).click();
-    await page.locator('details.lobby-advanced summary').click();
+    await setMapSeed(page, '424242');
     await expect(page.locator('details.lobby-advanced [data-testid^="beta-toggle-"]')).toHaveCount(1);
     await expect(page.getByTestId('beta-toggle-colonies')).toBeVisible();
-    await page.getByLabel('Map seed').fill('12345');
     await page.screenshot({ path: info.outputPath('setup.png') });
 
     await page.locator('.faction-current').first().click();

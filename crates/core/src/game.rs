@@ -104,6 +104,7 @@ pub fn blank_game(setup: &GameSetup, map: Map) -> GameState {
         air_contacts: Default::default(),
         history: Default::default(),
         mission_edition: crate::missions::EDITION,
+        printing_press_start: BTreeMap::new(),
     }
 }
 

@@ -1633,7 +1633,11 @@ fn research_cards_show_only_what_helps_the_faction() {
     }
     assert_eq!(
         data::tech_card_effects(TechId::PrintingPress),
-        vec!["+1 Science per Library family", "+1 Gold per Market family"]
+        vec![
+            "+1 Science per Library family",
+            "+1 Gold per Market family",
+            "Reveals the map 5 tiles beyond your borders, then 1 more tile every 5 turns. Shows the population and improvements of empires you have met, even in fog.",
+        ]
     );
     assert_eq!(
         data::tech_card_effects(TechId::FusionPower),

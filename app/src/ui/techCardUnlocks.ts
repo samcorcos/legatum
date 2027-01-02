@@ -190,6 +190,7 @@ export function benefitLine(entry: TechCardUnlock): string {
     .replace(/^Land units cost 10% less Production$/, 'Land units 10% cheaper')
     .replace(/^Factories, Stock Exchanges and Research Labs no longer need Coal or Oil$/, 'Factories, Stock Exchanges and Labs need no Coal or Oil')
     .replace(/^Reveal the whole map to your team; units still need sight$/, 'Reveal the whole map to your team')
+    .replace(/^Reveals the map 5 tiles beyond your borders, then 1 more tile every 5 turns\. Shows the population and improvements of empires you have met, even in fog\.$/, 'Reveals the map 5 tiles past your borders, +1 every 5 turns. Shows met empires’ population and improvements in fog.')
     .replace(/^Each Research Lab gains (.+)$/, 'Research Labs $1')
     .replace(/^Upgrade Gold costs −50%$/, 'Upgrade Gold −50%')
     .replace(/^Each Biplane can upgrade to either one, your choice$/, 'Biplanes upgrade to either one');

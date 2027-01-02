@@ -290,7 +290,7 @@ export function TileCard({ view: shown, hex, anchor, routeWarning, blockedReason
             : watching ? <>Clearing it pays <Amount n={CAMP_CLEAR_GOLD} unit="Gold" /> once its guard is gone.</> : <Amounts text={guardedCampLine(view, hex)} />}</div>
         </div>
       )}
-      {city && <div className="tilecard-row">{city.name}{city.visible ? <> · pop {city.population} · strength {city.strength}{cityFaction && city.capture_bounty !== undefined && city.capture_bounty !== null && bountyPays && <> · Capture bounty: ~<Amount n={city.capture_bounty} unit={bountyPays} /></>}</> : <>{city.walls && <> · {itemName({ kind: 'Building', building: 'Walls' }, cityFaction)} {wallLevelLabel(Math.max(1, city.walls_level ?? 1))}</>} · out of sight</>}</div>}
+      {city && <div className="tilecard-row">{city.name}{city.visible ? <> · pop {city.population} · strength {city.strength}{cityFaction && city.capture_bounty !== undefined && city.capture_bounty !== null && bountyPays && <> · Capture bounty: ~<Amount n={city.capture_bounty} unit={bountyPays} /></>}</> : <>{city.population_known && <> · pop {city.population}</>}{city.walls && <> · {itemName({ kind: 'Building', building: 'Walls' }, cityFaction)} {wallLevelLabel(Math.max(1, city.walls_level ?? 1))}</>} · out of sight</>}</div>}
       {city?.visible && (city.walls_max_hp ?? 0) > 0 && (city.walls_hp ?? 0) > 0 && <div className="tilecard-row" data-testid="tile-walls">{itemName({ kind: 'Building', building: 'Walls' }, cityFaction)}{city.walls ? ` ${wallLevelLabel(Math.max(1, city.walls_level ?? 1))}` : ''} · {city.walls_hp} of {city.walls_max_hp}{(city.walls_upgrades ?? 0) > 0 && (city.walls_upgrades ?? 0) < MAX_WALL_UPGRADES && <> · <span style={{ whiteSpace: 'nowrap' }}>{city.walls_upgrades} of {MAX_WALL_UPGRADES} upgrades</span></>}</div>}
       {fire && <div className={`tilecard-row${fire.fires && view.players.find((p) => p.id === city?.owner)?.team !== view.team ? ' bad' : ''}`} data-testid="tile-city-fire">{fire.text}</div>}
       {city?.visible && city.razing && <div className="tilecard-row bad" data-testid="tile-razing">Razing: −1 population/turn ({city.population} {city.population === 1 ? 'turn' : 'turns'} left)</div>}
@@ -359,7 +359,17 @@ export function TileCard({ view: shown, hex, anchor, routeWarning, blockedReason
           {u.standing_order === 'Heal' && ` · ${sleepOrderText(u, true).toLowerCase()}`}
         </div>
       ))}
-      {!t.visible && <div className="tilecard-row muted">Out of sight: owner and Walls are current; other details may be old.</div>}
+      {!t.visible && <div className="tilecard-row muted">{(() => {
+        const printingPressMet = Boolean(view.map_expansion) && t.owner != null && !unmetPlayer(view, t.owner);
+        if (city) {
+          return city.population_known
+            ? 'Out of sight: owner, population, improvements and Walls are current; other details may be old.'
+            : 'Out of sight: owner and Walls are current; other details may be old.';
+        }
+        return printingPressMet
+          ? 'Out of sight: owner and improvements are current; other details may be old.'
+          : 'Out of sight: owner and Walls are current; other details may be old.';
+      })()}</div>}
     </div>
   );
 }
