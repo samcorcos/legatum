@@ -440,7 +440,7 @@
     },
     {
      "k": "p",
-     "t": "The turns on a card are for starting that item now, at the city’s current yields. Shift+click Build adds an item to the end of the city’s queue; on a touch screen, use + Queue. The card says “In the queue” if the item is already queued, and “Queue full” once the queue holds 50 items. Queue all appears when a card has more than one thing to add. For a Farm, Mine or other tile improvement it adds every free tile, nearest first. For Walls it adds Walls and all their upgrades. It stops when the queue holds 50 items."
+     "t": "The turns on a card are for starting that item now, at the city’s current yields. Shift+click Build adds an item to the end of the city’s queue; on a touch screen, use + Queue. The card says “In the queue” if the item is already queued, and “Queue full” once the queue holds 50 items. Queue all appears when a card has more than one thing to add. For a Farm, Mine or other tile improvement it adds every free tile that card covers, nearest first. For Walls it adds Walls and all their upgrades. It stops when the queue holds 50 items."
     },
     {
      "k": "p",
@@ -732,7 +732,7 @@
     },
     {
      "k": "p",
-     "t": "There are no Builders. A city builds an **improvement** as a production item, aimed at one tile it owns and works (within 3 tiles), such as “Mine, Iron · 2 tiles NE”. Wheat takes a Farm, Cattle a Pasture, Stone a Quarry, and Fish takes Fishing Boats. Copper, Iron and Coal take a Mine, Niter a Saltpetre Works, Oil an Oil Well and Silicon a Quartz Mine. Silicon deposits are scarce. Your unimproved resources show faded, with a dashed ring (dormant). Improvements cost 30 to 40 Production and can be bought like any item. Egypt pays in Food, and has no Production, so it is not offered Quarries or Lumber Mills, or Mines on bare Hills. Mines on Copper, Iron and Coal are still offered."
+     "t": "There are no Builders. A city builds an **improvement** as a production item, aimed at one tile it owns and works (within 3 tiles), such as “Mine, Iron · 2 tiles NE”. Wheat takes a Farm, Cattle a Pasture, Stone a Quarry, and Fish takes Fishing Boats. Copper, Iron and Coal take a Mine, Niter a Saltpetre Works, Oil an Oil Well and Silicon a Quartz Mine. Silicon deposits are scarce. Identical resource tiles share one card. It builds on a tile you already started, or else on the nearest free one. To choose another, click it on the map. Your unimproved resources show faded, with a dashed ring (dormant). Improvements cost 30 to 40 Production and can be bought like any item. Egypt pays in Food, and has no Production, so it is not offered Quarries or Lumber Mills, or Mines on bare Hills. Mines on Copper, Iron and Coal are still offered."
     },
     {
      "k": "p",

@@ -643,6 +643,7 @@ it('rings terrain-improvement and wonder Build/Queue cards even when the AI pick
   const firstMill = { q: city.pos.q + 1, r: city.pos.r };
   const secondMill = { q: city.pos.q + 2, r: city.pos.r };
   const ironMine = { q: city.pos.q, r: city.pos.r + 1 };
+  const secondIronMine = { q: city.pos.q, r: city.pos.r + 2 };
   const firstBareMine = { q: city.pos.q - 1, r: city.pos.r };
   const secondBareMine = { q: city.pos.q - 2, r: city.pos.r };
   const firstWonder = { q: city.pos.q, r: city.pos.r - 1 };
@@ -656,6 +657,7 @@ it('rings terrain-improvement and wonder Build/Queue cards even when the AI pick
         { ...base, item: { kind: 'Improvement' as const, tile: firstMill, improvement: 'LumberMill' as const }, improvement: { tile: firstMill, resource: null, gain: { ...zeroYields, production: 1 }, repair: false } },
         { ...base, item: { kind: 'Improvement' as const, tile: secondMill, improvement: 'LumberMill' as const }, improvement: { tile: secondMill, resource: null, gain: { ...zeroYields, production: 1 }, repair: false } },
         { ...base, item: { kind: 'Improvement' as const, tile: ironMine, improvement: 'Mine' as const }, improvement: { tile: ironMine, resource: 'Iron' as const, gain: { ...zeroYields, production: 2 }, repair: false } },
+        { ...base, item: { kind: 'Improvement' as const, tile: secondIronMine, improvement: 'Mine' as const }, improvement: { tile: secondIronMine, resource: 'Iron' as const, gain: { ...zeroYields, production: 2 }, repair: false } },
         { ...base, item: { kind: 'Improvement' as const, tile: firstBareMine, improvement: 'Mine' as const }, improvement: { tile: firstBareMine, resource: null, gain: { ...zeroYields, production: 1 }, repair: false } },
         { ...base, item: { kind: 'Improvement' as const, tile: secondBareMine, improvement: 'Mine' as const }, improvement: { tile: secondBareMine, resource: null, gain: { ...zeroYields, production: 1 }, repair: false } },
         { ...base, item: { kind: 'Wonder' as const, tile: firstWonder, building: 'GreatLibrary' as const }, wonder: { tile: firstWonder, lost: zeroYields } },
@@ -672,12 +674,16 @@ it('rings terrain-improvement and wonder Build/Queue cards even when the AI pick
   const millQueue = targetElement({ kind: 'control', name: 'queueBuild', value: millKey });
   expect(millQueue).toBeInstanceOf(HTMLButtonElement);
   expect(millQueue?.closest<HTMLElement>('.production-choice')?.dataset.terrainPlace).toBe('LumberMill');
-  // Bare-hill Mine target lands on the terrain-place Mine card, not the direct Iron Mine card.
+  // Bare-hill Mine target lands on the terrain-place Mine card, not the stacked Iron Mine card.
   const bareMineKey = itemKey({ kind: 'Improvement', tile: secondBareMine, improvement: 'Mine' });
   expect(control('build', bareMineKey)?.closest<HTMLElement>('.production-choice')?.dataset.terrainPlace).toBe('Mine');
-  // Direct resource Mine target still hits its exact card.
+  // Both tiles of a stacked resource Mine hit the stacked Iron Mine card, never the bare-hill Mine card.
   const ironMineKey = itemKey({ kind: 'Improvement', tile: ironMine, improvement: 'Mine' });
+  const secondIronMineKey = itemKey({ kind: 'Improvement', tile: secondIronMine, improvement: 'Mine' });
   expect(control('build', ironMineKey)?.closest<HTMLElement>('.production-choice')?.dataset.terrainPlace).toBeUndefined();
+  expect(control('build', ironMineKey)?.closest<HTMLElement>('.production-choice')?.dataset.resourceStack).toBe('Mine:Iron');
+  expect(control('build', secondIronMineKey)?.closest<HTMLElement>('.production-choice')?.dataset.terrainPlace).toBeUndefined();
+  expect(control('build', secondIronMineKey)?.closest<HTMLElement>('.production-choice')?.dataset.resourceStack).toBe('Mine:Iron');
   // World wonder target for a non-first site tile lands on the Great Library card.
   const wonderKey = itemKey({ kind: 'Wonder', tile: secondWonder, building: 'GreatLibrary' });
   const wonderBuild = control('build', wonderKey);
