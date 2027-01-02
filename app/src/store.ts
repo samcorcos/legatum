@@ -1702,8 +1702,9 @@ export const useGame = create<State>((put, get, api) => {
     const alarms = next.map((v, i) => (obs.active || isSeatEliminated(v, specFor(i))) ? [] : alarmsForTurn(events[i] ?? [], prev[i] ?? null, v, (submitted[i] ?? []).flatMap((o) => o.type === 'DeclareWar' ? [o.against] : [])));
     const lines = next.map((v, i) => {
       const trained = trainedThisTurn ? trainingReportLine(trainedThisTurn, v) : null;
+      const accepted = (submitted[i] ?? []).flatMap((o) => (o.type === 'RespondToProposal' && o.accept ? [o.proposal] : []));
       // A team two VP short of its target leads the report: it is the turn's biggest news.
-      return [...(alarms[i] ?? []).filter((a) => a.kind === 'victoryNear').map((a) => a.line), ...turnLines(events[i] ?? [], prev[i] ?? null, v, obs.active || v.me !== seatPlayerId(v, specFor(i))), ...(trained ? [trained] : [])];
+      return [...(alarms[i] ?? []).filter((a) => a.kind === 'victoryNear').map((a) => a.line), ...turnLines(events[i] ?? [], prev[i] ?? null, v, obs.active || v.me !== seatPlayerId(v, specFor(i)), accepted), ...(trained ? [trained] : [])];
     });
     const seatEvents = events[seat] ?? [];
     const paths = movementPaths(seatEvents);

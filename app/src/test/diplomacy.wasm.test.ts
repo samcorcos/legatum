@@ -3,7 +3,7 @@ import { warDeclaration, withQueuedWars } from '../diplomacy';
 import { newDiplomacy, NOT_MET, blankMap } from './fixtureEngine';
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { FixtureClient } from './fixtureEngine';
 import { WasmClient } from '../wasmClient';
 import { createState, keepAliveCity, makeStandardSetup, meetAll, spawnUnit } from './fixtureEngine';
@@ -14,6 +14,9 @@ import { fromOffset, within } from '../hex';
 import { idxOf, refreshVision } from './fixtureEngine';
 import type { MState } from './fixtureState';
 import { contextFromViews, formatEvents } from '../format';
+import { peaceCaptureWarning } from '../peaceCaptureWarning';
+import { useGame } from '../store';
+import { urgentNews } from '../urgentNews';
 
 const available = existsSync(fileURLToPath(new URL('../wasm-pkg/legatum.js', import.meta.url)));
 let makeCore: () => WasmClient;
@@ -551,6 +554,57 @@ describe.skipIf(!available)('WASM diplomacy behavior', () => {
     }
     step(p,{0:[leave(1)]});
     for(const client of [p.fixtureClient,p.core]){expect(client.view(0).units.some((u)=>u.owner===1)).toBe(false);expect(client.view(0).diplomacy.exploration!.native_land).toBe(native);}
+  });
+
+  it('warns on a standing march arriving this turn and surfaces Peace not signed only when accepted (#5446)', async () => {
+    const cityPos = fromOffset(16, 6);
+    let spear = 0;
+    const p = fixture(true, (s) => {
+      s.cities.find((c) => c.owner === 1)!.hp = 0;
+      spear = spawnUnit(s, 0, 'Spearman', fromOffset(13, 6), false).id;
+      refreshVision(s);
+    });
+    // Turn 1: go to War. Turn 2: multi-turn march (reaches 15,6 with standing goto 16,6) while India offers Peace.
+    p.core.endTurn({ 0: [war(1)] });
+    p.core.endTurn({ 0: [{ type: 'MoveUnit', unit: spear, to: cityPos }], 1: [{ type: 'ProposeTreaty', to: 0, kind: 'Peace' }] });
+    const snap = p.core.save(), before = p.core.view(0), offerId = before.diplomacy.proposals[0]!.id;
+    expect(peaceCaptureWarning(before, 1, [accept(offerId)])).toBe('If you take C1 this turn, this Peace is cancelled.');
+    // Accepted, declined, and unanswered all emit ProposalInvalidated (WAR_MOVED_ON); only accepted becomes urgent via store deriveTurn.
+    for (const [orders, shouldWarn] of [[[accept(offerId)], true], [[answer(offerId, false)], false], [[], false]] as [Order[], boolean][]) {
+      p.core.load(snap);
+      useGame.setState({ ...useGame.getInitialState(), client: p.core, humans: [0], views: [before], orders: [orders], errors: [[]], ready: [false], seat: 0, screen: 'game', booted: true }, true);
+      await useGame.getState().toggleReady();
+      await vi.waitFor(() => expect(useGame.getState().views![0].turn).toBe(before.turn + 1));
+      const rep = useGame.getState().report!;
+      expect(rep.events[0].some((e) => e.type === 'CityCaptured')).toBe(true);
+      expect(rep.events[0].some((e) => e.type === 'ProposalInvalidated' && e.proposal.id === offerId)).toBe(true);
+      expect(isWar(p.core, 0, 1)).toBe(true);
+      const urgentLine = urgentNews(rep, 0).find((l) => l.urgent?.label === 'Peace not signed');
+      if (shouldWarn) expect(urgentLine).toMatchObject({ text: 'Peace with India was not signed: C1 changed hands', details: ['The War goes on.'], openInboxTeam: 1 });
+      else {
+        expect(urgentLine).toBeUndefined();
+        expect(rep.lines[0].some((l) => l.text.includes('ended:') && l.openInboxTeam === undefined)).toBe(true);
+      }
+    }
+    useGame.setState(useGame.getInitialState(), true);
+  });
+
+  it('does not warn when a marching unit cannot arrive this turn, and Peace is signed (#5446)', () => {
+    const cityPos = fromOffset(16, 6);
+    let spear = 0;
+    const p = fixture(true, (s) => {
+      s.cities.find((c) => c.owner === 1)!.hp = 0;
+      spear = spawnUnit(s, 0, 'Spearman', fromOffset(11, 6), false).id;
+      refreshVision(s);
+    });
+    p.core.endTurn({ 0: [war(1)] });
+    p.core.endTurn({ 1: [{ type: 'ProposeTreaty', to: 0, kind: 'Peace' }] });
+    const before = p.core.view(0), offerId = before.diplomacy.proposals[0]!.id;
+    const farMove: Order = { type: 'MoveUnit', unit: spear, to: cityPos };
+    expect(peaceCaptureWarning(before, 1, [accept(offerId), farMove])).toBeNull();
+    const report = p.core.endTurn({ 0: [accept(offerId), farMove] });
+    expect(report.events.some((e) => e.type === 'PeaceEstablished')).toBe(true);
+    expect(isWar(p.core, 0, 1)).toBe(false);
   });
 
 });
