@@ -293,9 +293,19 @@ export interface ReferenceLink {
   label: string;
   sublabel?: string;
   section: GuideSection;
-  heading: string;
+  /** Omit when the target has no Reference entry yet (e.g. Standard-only technologies); renders as a plain chip. */
+  heading?: string;
   img?: string | null;
   icon?: string;
+}
+
+function techLinkFor(tech: TechId, industry: boolean): ReferenceLink {
+  return {
+    label: techName(tech, industry),
+    sublabel: eraWords(eraName(TECH_ERA[tech])),
+    section: 'history',
+    heading: TECHNOLOGY_HISTORY[tech]?.title,
+  };
 }
 
 export interface UnitReferenceFacts {
@@ -344,9 +354,7 @@ export function unitReferenceFacts(unit: UnitKind, people: Faction | undefined, 
   if (hasUnlimitedAirRange(unit)) tags.push('Strikes anywhere');
 
   const reqTech = unitRequires(unit, ctx.industry);
-  const requiresTech: ReferenceLink | null = reqTech && TECHNOLOGY_HISTORY[reqTech]
-    ? { label: techName(reqTech, ctx.industry), sublabel: eraWords(eraName(TECH_ERA[reqTech])), section: 'history', heading: TECHNOLOGY_HISTORY[reqTech]!.title }
-    : null;
+  const requiresTech: ReferenceLink | null = reqTech ? techLinkFor(reqTech, ctx.industry) : null;
 
   const materialLinks: ReferenceLink[] = materials
     .filter((c) => !!RESOURCE_HISTORY[c.kind])
@@ -580,23 +588,11 @@ export function techReferenceFacts(tech: TechId, ctx: GuideRulesContext): TechRe
     ? []
     : techCardEffectsFor(people, tech, ctx.industry).map((line) => (line.endsWith('.') ? line : `${line}.`));
 
-  const prerequisites: ReferenceLink[] = techPrerequisites(tech, ctx.industry)
-    .filter((p) => !!TECHNOLOGY_HISTORY[p])
-    .map((p) => ({
-      label: techName(p, ctx.industry),
-      sublabel: eraWords(eraName(TECH_ERA[p])),
-      section: 'history',
-      heading: TECHNOLOGY_HISTORY[p]!.title,
-    }));
+  const prerequisites: ReferenceLink[] = techPrerequisites(tech, ctx.industry).map((p) => techLinkFor(p, ctx.industry));
 
   const leadsTo: ReferenceLink[] = treeTechs(ctx.industry)
-    .filter((t) => techPrerequisites(t, ctx.industry).includes(tech) && !!TECHNOLOGY_HISTORY[t])
-    .map((t) => ({
-      label: techName(t, ctx.industry),
-      sublabel: eraWords(eraName(TECH_ERA[t])),
-      section: 'history',
-      heading: TECHNOLOGY_HISTORY[t]!.title,
-    }));
+    .filter((t) => techPrerequisites(t, ctx.industry).includes(tech))
+    .map((t) => techLinkFor(t, ctx.industry));
 
   const unlocks: ReferenceLink[] = [];
   for (const building of BUILDING_KINDS) {
@@ -812,9 +808,7 @@ export function buildingReferenceFacts(building: BuildingKind, people: Faction |
   }
 
   const reqTech = buildingRequires(building, ctx.industry);
-  const requiresTech: ReferenceLink | null = reqTech && TECHNOLOGY_HISTORY[reqTech]
-    ? { label: techName(reqTech, ctx.industry), sublabel: eraWords(eraName(TECH_ERA[reqTech])), section: 'history', heading: TECHNOLOGY_HISTORY[reqTech]!.title }
-    : null;
+  const requiresTech: ReferenceLink | null = reqTech ? techLinkFor(reqTech, ctx.industry) : null;
 
   const wonderReq = isWonder ? greatWorkRequirement(building) : null;
   const requiresBuilding: ReferenceLink | null = wonderReq
@@ -948,8 +942,8 @@ export function resourceReferenceFacts(kind: SupplyKind, ctx: GuideRulesContext)
   const goodLead: Record<ManufacturedGood, string> = {
     Steel: `Made by a ${producedBy?.label ?? 'Forge'}. A Factory also keeps making Steel until you start building a Haber–Bosch Plant.`,
     Munitions: 'Made by a Munitions Works. Gunpowder units, artillery and bombers cost Munitions.',
-    Machines: 'Made by a Factory. Armoured units, aircraft and Chip Fabs cost Machines.',
-    Microchips: 'Made by a Chip Fab. Modern and Future units cost Microchips.',
+    Machines: 'Made by a Factory. Tanks, Mechanised Infantry, Biplanes, Fighters, Bombers, Hunter-Killers and Chip Fabs cost Machines.',
+    Microchips: 'Made by a Chip Fab. Rocket Artillery, jets, stealth aircraft, Combat Drones and Autonomous Armour cost Microchips.',
   };
   const lead = isRaw
     ? ctx.faction === 'Germany'
@@ -960,9 +954,7 @@ export function resourceReferenceFacts(kind: SupplyKind, ctx: GuideRulesContext)
     : goodLead[kind as ManufacturedGood];
 
   const revealTech = isRaw ? resourceRevealedBy(kind as Resource, ctx.industry) : null;
-  const revealedBy: ReferenceLink | null = revealTech && TECHNOLOGY_HISTORY[revealTech]
-    ? { label: techName(revealTech, ctx.industry), sublabel: eraWords(eraName(TECH_ERA[revealTech])), section: 'history', heading: TECHNOLOGY_HISTORY[revealTech]!.title }
-    : null;
+  const revealedBy: ReferenceLink | null = revealTech ? techLinkFor(revealTech, ctx.industry) : null;
 
   const recipe = ctx.industry && kind in RECIPES ? RECIPES[kind as ManufacturedGood | 'Niter'] : null;
   const recipeUses: ReferenceLink[] = recipe

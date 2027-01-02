@@ -411,12 +411,30 @@ it('builds accurate live facts and bidirectional links for technologies, buildin
   expect(chips.recipeUses.map((r) => r.label)).toEqual(['2 Silicon', '1 Machines']);
   expect(chips.usedByUnits.map((u) => u.label)).toContain('Combat Drone');
   expect(resourceReferenceFacts('Machines', ctx).usedToMake.map((g) => g.label)).toContain('Microchips');
+  expect(resourceReferenceFacts('Machines', ctx).lead).toBe(
+    'Made by a Factory. Tanks, Mechanised Infantry, Biplanes, Fighters, Bombers, Hunter-Killers and Chip Fabs cost Machines.',
+  );
+  expect(chips.lead).toBe(
+    'Made by a Chip Fab. Rocket Artillery, jets, stealth aircraft, Combat Drones and Autonomous Armour cost Microchips.',
+  );
   expect(resourceReferenceFacts('Munitions', ctx).lead).toContain('Gunpowder units, artillery and bombers');
   expect(resourceReferenceFacts('Iron', ctx).eraLabel).toBe('Ancient era');
   expect(resourceReferenceFacts('Coal', ctx).eraLabel).toBe('Classical era');
   expect(resourceReferenceFacts('Steel', ctx).eraLabel).toBe('Classical era');
   expect(resourceReferenceFacts('Machines', ctx).eraLabel).toBe('Industrial era');
   expect(resourceReferenceFacts('Silicon', { ...ctx, industry: false }).eraLabel).toBe('Future era');
+
+  // Standard-mode technologies without a history article (Military Engineering, Rocketry, Composite Armour) still show as plain requirements.
+  const stdCtx = { ...ctx, industry: false };
+  expect(buildingReferenceFacts('VenetianArsenal', undefined, stdCtx).requiresTech).toMatchObject({
+    label: 'Military Engineering',
+    heading: undefined,
+  });
+  expect(unitReferenceFacts('Artillery', undefined, stdCtx).requiresTech).toMatchObject({
+    label: 'Heavy Ordnance',
+    heading: undefined,
+  });
+  expect(techReferenceFacts('AutonomousSystems', stdCtx).prerequisites.map((p) => p.label)).toContain('Composite Armour');
 
   // Strategic resource: Iron (Industry) links Mining, Steel & Munitions recipes, and Forge/Munitions Works building users.
   const iron = resourceReferenceFacts('Iron', ctx);

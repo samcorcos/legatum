@@ -457,6 +457,9 @@
   transition: border-color 0.12s ease, background 0.12s ease;
 }
 .ref-link-chip:hover { border-color: var(--accent); background: var(--panel); }
+.ref-link-chip.ref-link-static { cursor: default; background: var(--panel); }
+.ref-link-chip.ref-link-static:hover { border-color: var(--rule-2); background: var(--panel); }
+.ref-link-chip.ref-link-static .ref-link-chip-label { color: var(--ink); }
 .ref-link-chip img { width: 20px; height: 20px; object-fit: contain; display: block; flex: none; }
 .ref-link-chip-text { display: flex; align-items: baseline; gap: 5px; }
 .ref-link-chip-label { font-weight: 600; color: var(--accent); }

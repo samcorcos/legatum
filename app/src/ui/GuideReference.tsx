@@ -65,14 +65,23 @@ function EntryThumb({ entry, size = 48 }: { entry: ReferenceEntry; size?: number
 }
 
 function LinkChip({ link, onNavigate }: { link: ReferenceLink; onNavigate: (section: GuideSection, heading: string) => void }) {
-  return (
-    <button type="button" className="ref-link-chip" onClick={() => onNavigate(link.section, link.heading)}>
+  const inner = (
+    <>
       {link.img && <img src={link.img} alt="" width={24} height={24} />}
       {link.icon && <Icon name={link.icon} size={18} />}
       <span className="ref-link-chip-text">
         <span className="ref-link-chip-label">{link.label}</span>
         {link.sublabel && <span className="ref-link-chip-sub">{link.sublabel}</span>}
       </span>
+    </>
+  );
+  if (!link.heading) {
+    return <span className="ref-link-chip ref-link-static">{inner}</span>;
+  }
+  const heading = link.heading;
+  return (
+    <button type="button" className="ref-link-chip" onClick={() => onNavigate(link.section, heading)}>
+      {inner}
     </button>
   );
 }
@@ -130,7 +139,7 @@ function UnitEntryPage({ entry, ctx, onNavigate }: {
             <dd className="ref-stat-materials">
               {facts.materialLinks.length > 0 ? (
                 facts.materialLinks.map((m) => (
-                  <button key={m.heading} type="button" className="ref-inline-chip" onClick={() => onNavigate(m.section, m.heading)}>
+                  <button key={m.heading ?? m.label} type="button" className="ref-inline-chip" onClick={() => m.heading && onNavigate(m.section, m.heading)}>
                     <Amounts text={m.label} />
                   </button>
                 ))
@@ -270,7 +279,7 @@ function TechEntryPage({ entry, ctx, onNavigate }: {
           <div className="ref-conn-group">
             <span className="ref-conn-label">Requires</span>
             <div className="ref-conn-list">
-              {facts.prerequisites.map((p) => <LinkChip key={p.heading} link={p} onNavigate={onNavigate} />)}
+              {facts.prerequisites.map((p) => <LinkChip key={p.heading ?? p.label} link={p} onNavigate={onNavigate} />)}
             </div>
           </div>
         )}
@@ -294,7 +303,7 @@ function TechEntryPage({ entry, ctx, onNavigate }: {
           <div className="ref-conn-group">
             <span className="ref-conn-label">Leads to</span>
             <div className="ref-conn-list">
-              {facts.leadsTo.map((t) => <LinkChip key={t.heading} link={t} onNavigate={onNavigate} />)}
+              {facts.leadsTo.map((t) => <LinkChip key={t.heading ?? t.label} link={t} onNavigate={onNavigate} />)}
             </div>
           </div>
         )}
@@ -363,7 +372,7 @@ function BuildingEntryPage({ entry, ctx, onNavigate }: {
             <dd className="ref-stat-materials">
               {facts.materialLinks.length > 0 ? (
                 facts.materialLinks.map((m) => (
-                  <button key={m.heading} type="button" className="ref-inline-chip" onClick={() => onNavigate(m.section, m.heading)}>
+                  <button key={m.heading ?? m.label} type="button" className="ref-inline-chip" onClick={() => m.heading && onNavigate(m.section, m.heading)}>
                     <Amounts text={m.label} />
                   </button>
                 ))
