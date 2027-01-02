@@ -1534,3 +1534,163 @@ it.each(['market', 'works', 'keepStock'] as const)('has taught %s once its mater
   shown.unmount();
   act(() => useEmpirePanel.setState({ shown: false, section: 'Overview' }));
 });
+
+it('hides the resting figure whenever an ordinary card stands clear of him, keeps settling/talking exceptions, and keeps him beside a bubble (#5408)', () => {
+  const frames = new Map<number, FrameRequestCallback>();
+  let nextFrame = 1;
+  vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => { const id = nextFrame++; frames.set(id, cb); return id; });
+  vi.spyOn(window, 'cancelAnimationFrame').mockImplementation((id) => { frames.delete(id); });
+  let now = 1000;
+  vi.spyOn(performance, 'now').mockImplementation(() => now);
+  HTMLElement.prototype.getAnimations = () => [];
+  const part = (el: Element, name: string) => el.classList.contains(name);
+  vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) { return part(this, 'slim') ? 332 : part(this, 'beside') ? 400 : 320; });
+  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) { return part(this, 'beside') ? 160 : 210; });
+
+  // 1000x600 with wide panel (like Relations -> Show names): bubble does not fit, ordinary card sits at top:76 clear of the figure at bottom-right.
+  vi.stubGlobal('innerWidth', 1000);
+  vi.stubGlobal('innerHeight', 600);
+  let panelRect = new DOMRect(440, 0, 560, 600);
+  let switchRect = new DOMRect(290, 540, 140, 44);
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+    if (this.matches('.empire-panel')) return panelRect;
+    if (this.matches('.empire-switch')) return switchRect;
+    if (this.matches('.advisor-card')) {
+      const w = this.offsetWidth;
+      return new DOMRect((parseFloat(this.style.left) || innerWidth / 2) - w / 2, parseFloat(this.style.top) || 76, w, this.offsetHeight);
+    }
+    return new DOMRect();
+  });
+
+  const stepFrames = (advanceMs: number, count = 3) => {
+    for (let i = 0; i < count; i++) {
+      now += advanceMs;
+      act(() => {
+        const batch = [...frames.values()];
+        frames.clear();
+        batch.forEach((cb) => cb(now));
+      });
+    }
+  };
+
+  try {
+    act(() => {
+      useAdvisor.setState({ enabled: true, seen: ['welcome', 'report', 'howToWin'], tips: {} });
+      useGame.setState({ views: [{ ...view, turn: 30, economy: { ...view.economy, gold: 400 }, stockpiles: [] }], selection: null });
+    });
+    const mounted = render(<div className="game"><aside className="empire-panel" /><div className="empire-switch" /><Advisor /></div>);
+    // While settling, the figure stays on screen so he never vanishes between steps.
+    expect(screen.getByTestId('advisor').classList.contains('settling')).toBe(true);
+    expect(screen.getByTestId('advisor-figure')).toBeTruthy();
+
+    // Once settled as an ordinary card (clear of the resting figure), the card keeps its face and the resting figure hides.
+    stepFrames(80, 4);
+    const card = screen.getByTestId('advisor');
+    expect(card.dataset.advisorId).toBe('tip:gold');
+    expect(card.classList.contains('settling')).toBe(false);
+    expect(card.classList.contains('beside')).toBe(false);
+    expect(card.querySelector('.advisor-seal')).toBeTruthy();
+    expect(screen.queryByTestId('advisor-figure')).toBeNull();
+
+    // Stepping from one ordinary card to another ("Not now") must not flash the resting figure while the next card settles.
+    fireEvent.click(screen.getByRole('button', { name: 'Not now' }));
+    const nextCard = screen.getByTestId('advisor');
+    expect(nextCard.dataset.advisorId).not.toBe('tip:gold');
+    expect(nextCard.classList.contains('settling')).toBe(true);
+    expect(screen.queryByTestId('advisor-figure')).toBeNull();
+    stepFrames(40, 1);
+    expect(screen.getByTestId('advisor').classList.contains('settling')).toBe(true);
+    expect(screen.queryByTestId('advisor-figure')).toBeNull();
+    stepFrames(80, 4);
+    expect(screen.getByTestId('advisor').classList.contains('settling')).toBe(false);
+    expect(screen.getByTestId('advisor').classList.contains('beside')).toBe(false);
+    expect(screen.queryByTestId('advisor-figure')).toBeNull();
+
+    // Opening a conversation (talking exception) brings the figure back.
+    act(() => useAsk.setState({ talking: 'talk' }));
+    expect(screen.queryByTestId('advisor')).toBeNull();
+    expect(screen.getByTestId('advisor-figure').dataset.stage).toBe('talk');
+
+    // Closing the conversation returns to the ordinary card with no duplicate figure once settled.
+    act(() => useAsk.setState({ talking: null }));
+    expect(screen.getByTestId('advisor')).toBeTruthy();
+    stepFrames(80, 4);
+    expect(screen.queryByTestId('advisor-figure')).toBeNull();
+
+    // Dismissing the card brings the resting figure back immediately.
+    fireEvent.click(screen.getByRole('button', { name: 'Only important tips' }));
+    expect(screen.queryByTestId('advisor')).toBeNull();
+    expect(screen.getByTestId('advisor-figure').dataset.stage).toBe('rest');
+    mounted.unmount();
+
+    // At 1440x900 with the same wide panel, the speech bubble fits beside him: figure stays visible across steps.
+    vi.stubGlobal('innerWidth', 1440);
+    vi.stubGlobal('innerHeight', 900);
+    panelRect = new DOMRect(880, 0, 560, 900);
+    switchRect = new DOMRect(730, 840, 140, 44);
+    act(() => useAdvisor.setState({ enabled: true, importantOnly: false, seen: ['welcome', 'report', 'howToWin'], turnSkipped: EMPTY_TURN_SCOPE, tips: {} }));
+    const wide = render(<div className="game"><aside className="empire-panel" /><div className="empire-switch" /><Advisor /></div>);
+    stepFrames(80, 4);
+    const bubbleCard = screen.getByTestId('advisor');
+    expect(bubbleCard.classList.contains('settling')).toBe(false);
+    expect(bubbleCard.classList.contains('beside')).toBe(true);
+    expect(screen.getByTestId('advisor-figure')).toBeTruthy();
+    // Stepping between bubbles keeps the figure on screen while the next bubble settles.
+    fireEvent.click(screen.getByRole('button', { name: /^(Got it|Not now)$/ }));
+    expect(screen.getByTestId('advisor').classList.contains('settling')).toBe(true);
+    expect(screen.getByTestId('advisor-figure')).toBeTruthy();
+    wide.unmount();
+  } finally {
+    act(() => useAsk.setState({ talking: null }));
+    delete (HTMLElement.prototype as Partial<HTMLElement>).getAnimations;
+  }
+});
+
+it('hides the resting figure when the docked strip carries his face (#5408)', () => {
+  vi.stubGlobal('innerWidth', 800);
+  vi.stubGlobal('innerHeight', 600);
+  const frames: FrameRequestCallback[] = [];
+  vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => frames.push(cb));
+  const unit = view.units.find((u) => u.owner === view.me)!;
+  const dockRect = new DOMRect(16, 72, 320, 420);
+  const layout: Record<string, DOMRect> = {
+    'left-dock': dockRect,
+    'unit-panel': new DOMRect(16, 72, 320, 420),
+    'leader-ribbon': new DOMRect(460, 62, 324, 64),
+    'ms-side': new DOMRect(460, 132, 324, 240),
+    'hud-bottom-right': new DOMRect(540, 500, 244, 90),
+    'turn-action-dock': new DOMRect(540, 500, 244, 90),
+  };
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+    if (this.matches('.left-dock')) return document.querySelector('.advisor-card.dock-foot') ? new DOMRect(16, 72, 320, 348) : dockRect;
+    const key = Object.keys(layout).find((k) => this.classList.contains(k));
+    if (key) return layout[key];
+    if (this.matches('.advisor-card.dock-foot')) return new DOMRect(16, 428, 320, 56);
+    if (this.matches('.advisor-card')) return new DOMRect(260, 76, 280, 220);
+    return new DOMRect();
+  });
+  vi.spyOn(Element.prototype, 'scrollWidth', 'get').mockReturnValue(200);
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(240);
+  vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) { return this.classList.contains('beside') ? 332 : 280; });
+  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) { return this.classList.contains('beside') ? 160 : 16; });
+  try {
+    act(() => {
+      useAdvisor.setState({ enabled: true, seen: ['welcome', 'report', 'howToWin'], tips: {} });
+      useGame.setState({ selection: { kind: 'unit', id: unit.id } });
+    });
+    const mounted = render(<div className="game">
+      <div className="leader-ribbon" /><div className="ms-side" />
+      <div className="left-dock"><div className="unit-panel" /></div>
+      <div className="hud-bottom-right"><div className="turn-action-dock" /></div>
+      <Advisor />
+    </div>);
+    for (let i = 0; i < 4; i++) act(() => { frames.splice(0).forEach((cb) => cb(performance.now())); });
+    const card = screen.getByTestId('advisor');
+    expect(card.classList.contains('dock-foot')).toBe(true);
+    expect(card.querySelector('.advisor-seal')).toBeTruthy();
+    expect(screen.queryByTestId('advisor-figure')).toBeNull();
+    mounted.unmount();
+  } finally {
+    act(() => useGame.setState({ selection: null }));
+  }
+});
