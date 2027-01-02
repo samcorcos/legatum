@@ -2354,7 +2354,7 @@
     },
     {
      "k": "p",
-     "t": "Sankore Madrasa replaces University: 240 Production. Needs Education. Adds 1 per working strategic deposit on the city’s land, up to 3."
+     "t": "Sankore Madrasa replaces University: 240 Production. Needs Education. Adds 1 Science per working strategic deposit on the city’s land, up to 3."
     },
     {
      "k": "p",
@@ -3640,7 +3640,7 @@
     },
     {
      "k": "p",
-     "t": "**In the game.** Mali. Sankore Madrasa replaces University. +4 Science; adds 1 per working strategic deposit here (up to 3). Needs Education. Timbuktu mosque and centre of teaching. Adds +1 Science per working strategic deposit on the city’s land, up to +3."
+     "t": "**In the game.** Mali. Sankore Madrasa replaces University. +4 Science; adds 1 Science per working strategic deposit here (up to 3). Needs Education. Timbuktu mosque and centre of teaching. Adds +1 Science per working strategic deposit on the city’s land, up to +3."
     },
     {
      "k": "h",

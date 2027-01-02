@@ -51,7 +51,7 @@ pub(super) const TREE: Tree = Tree {
             Mission {
                 name: "Ride to Gao",
                 why: "Push downriver with heavy horsemen and bring the eastern trade hubs under Niani.",
-                history: "Under Mansa Musa and his successors, Malian armies brought Gao and Timbuktu into the empire’s orbit, linking the goldfields of Bambuk and Buré to trans-Saharan routes. Mounted warriors armed with imported horses and iron spears guarded the northern frontier.",
+                history: "Under Mansa Musa and his successors, Malian armies brought Gao and Timbuktu into the empire’s orbit, linking the goldfields of Bambuk and Buré to trans-Saharan routes. Warriors on imported horses, armed with iron spears, guarded the northern frontier.",
                 site: &[Provincial],
                 deeds: &[
                     Take {
@@ -170,7 +170,7 @@ pub(super) const TREE: Tree = Tree {
             Mission {
                 name: "Divert the Niger floods",
                 why: "Channel river water into dry plains so your cities feed themselves without imports.",
-                history: "Between 1934 and 1945, colonial authorities built the Markala dam across the Niger using forced labour to irrigate the dry northern plains for cotton. After independence, Malian farmers turned the Office du Niger into the country’s main rice bowl.",
+                history: "Between 1935 and 1947, colonial authorities built the Markala dam across the Niger using forced labour to irrigate the dry northern plains for cotton. After independence, Malian farmers turned the Office du Niger into the country’s main rice bowl.",
                 site: &[Small(9)],
                 deeds: &[Improve(Farm, 4), Work(Food, 6), Grow(2)],
                 prize: Prize::Building {
@@ -230,7 +230,7 @@ pub(super) const TREE: Tree = Tree {
             Mission {
                 name: "Grow the Sahel green",
                 why: "Turn desert sun and restored land into lasting wealth that outlives every mine.",
-                history: "Joined by the African Union’s Great Green Wall and the 50-megawatt Kita Solar Power Station, operating since 2020, modern Malian communities are restoring degraded Sahel farmland and turning sunlight into power that never runs dry.",
+                history: "Malian communities are restoring degraded Sahel farmland as part of the African Union’s Great Green Wall. The 50-megawatt Kita Solar Power Station, opened in 2020, supplies electricity to the national grid.",
                 site: &[Provincial],
                 deeds: &[Improve(Farm, 5), Build(Supermarket), Work(Science, 6)],
                 prize: Prize::Gold { amount: 3_000 },
