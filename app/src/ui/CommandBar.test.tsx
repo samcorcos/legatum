@@ -28,7 +28,7 @@ beforeEach(() => {
   menu.mockClear();
   useMapDisplay.setState({ enabled: false });
   useSound.getState().update({ muted: false });
-  useGame.setState({ ...useGame.getInitialState(), views: [viewFromFixture(citiesFixture(), 0)], seat: 0, humans: [0], orders: [[]], errors: [[]], ready: [false] });
+  useGame.setState({ ...useGame.getInitialState(), screen: 'game', views: [viewFromFixture(citiesFixture(), 0)], seat: 0, humans: [0], orders: [[]], errors: [[]], ready: [false] });
   render(<CommandBar close={close} places={{ menu, sidebar: vi.fn() }} />);
 });
 afterEach(cleanup);

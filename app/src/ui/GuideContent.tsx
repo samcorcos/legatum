@@ -17,12 +17,12 @@ import { FACTION_SHEETS, sheetPairs } from '../factionSheets';
 import { OUTCOME_TURNS } from '../offerStatus';
 import { comparedItems, comparisonSentence, pieceComparison } from '../pieceCompare';
 import type { Resource } from '../types';
-import { buildingIndustryCosts, isIndustryMode, recipeMakes, recipeUses, unitIndustryCosts } from '../industry';
+import { buildingIndustryCosts, recipeMakes, recipeUses, unitIndustryCosts } from '../industry';
 import { MARKET_NEWS_TURNS, MOST_A_TURN } from '../market';
 import { MATERIALS, RESOURCE_INFO, RESOURCES, DEPOSIT_HOLDS, DEPOSIT_SITE_VALUE, LOW_DEPOSIT_TURNS, SUPPLY_PER_MINE, isStrategic, upgradeCosts } from '../resources';
 import { SMALL_COST, costText } from '../stockpile';
 import { FactionSeal } from '../brand/ornaments';
-import { useGame } from '../store';
+import { useGuideContext } from './guideContext';
 import { SOUND_MANIFEST } from '../feel';
 import type { GuideSection } from './guideState';
 import { TREATY_DEFINITION, TREATY_TERMS, allianceTerms } from '../treaties';
@@ -120,8 +120,8 @@ function MissionPeople({ faction }: { faction: Faction }) {
 }
 
 /** Show a real example from the same mission tree the player sees. */
-function PeopleReading({ people }: { people: Faction }) {
-  const rules = useGame((s) => s.views?.[s.seat]?.rule_experiments);
+export function PeopleReading({ people }: { people: Faction }) {
+  const { ruleSwitches: rules } = useGuideContext();
   const tree = useMissionTree(people);
   const fights = tree?.missions.filter(m => m.fights) ?? [];
   // The Swiss campaign in Vaud connects military action with income.
@@ -137,14 +137,7 @@ function PeopleReading({ people }: { people: Faction }) {
 }
 
 export function GuideContent({ section }: { section: GuideSection }) {
-  const ruleSwitches = useGame((s) => s.views?.[s.seat]?.rule_experiments);
-  const industry = useGame((s) => {
-    const view = s.views?.[s.seat];
-    return view ? isIndustryMode(view) : true;
-  });
-  const faction = useGame((s) => { const view = s.views?.[s.seat]; return view?.players?.find((p) => p.id === view.me)?.faction; });
-  const known = useGame((s) => s.views?.[s.seat]?.research?.known);
-  const unlocks = useGame((s) => s.views?.[s.seat]?.research?.unlocks);
+  const { ruleSwitches, industry, faction, known, unlocks } = useGuideContext();
   const alliance = allianceTerms();
   // A touch screen reads Tap, and a key in brackets after an action is left out (it has no keyboard).
   const touch = useCoarsePointer();

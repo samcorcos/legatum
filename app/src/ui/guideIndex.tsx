@@ -1,9 +1,9 @@
 import { createRoot } from 'react-dom/client';
 import { flushSync } from 'react-dom';
 import { FACTIONS, FACTION_INFO } from '../data';
-import { useGame } from '../store';
 import type { Destination } from './commandDestinations';
 import { GuideContent } from './GuideContent';
+import { guideContext } from './guideContext';
 import { guideBlocks } from './guideExport';
 import { GUIDE_SECTIONS, guideName, useGuide, type GuideSection } from './guideState';
 
@@ -20,15 +20,20 @@ export const GUIDE_ALIASES: Record<string, string> = {
 
 const PEOPLES = new Set(FACTIONS.map((f) => FACTION_INFO[f].name));
 
-let kept: { key: string; rows: Destination[] } | null = null;
+export interface GuideTopic extends Destination {
+  guideSection: GuideSection;
+  guideHeading: string | null;
+}
+
+let kept: { key: string; rows: GuideTopic[] } | null = null;
 
 /** The current game's Guide, one row for each chapter, heading, defined term and bold rule, so the command bar finds every rule in it. */
-export function guideTopics(): Destination[] {
-  // Its text changes only with the people, the rules switched on, Steam Power (what an Iron deposit gives) and touch.
-  const s = useGame.getState(), view = s.views?.[s.seat];
-  const key = JSON.stringify([view?.players.find((p) => p.id === view.me)?.faction, view?.rule_experiments, !!view?.industry, view?.research?.known?.includes('SteamPower'), matchMedia('(pointer: coarse)').matches]);
+export function guideTopics(): GuideTopic[] {
+  // Its text changes only with active game status, the people, the rules switched on, Steam Power (what an Iron deposit gives) and touch.
+  const ctx = guideContext();
+  const key = JSON.stringify([ctx.inGame, ctx.faction, ctx.ruleSwitches, ctx.industry, ctx.known.includes('SteamPower'), matchMedia('(pointer: coarse)').matches]);
   if (kept?.key === key) return kept.rows;
-  const rows: Destination[] = [];
+  const rows: GuideTopic[] = [];
   // A document of its own: its pictures never load.
   const page = document.implementation.createHTMLDocument('').createElement('div');
   const root = createRoot(page);
@@ -38,7 +43,8 @@ export function guideTopics(): Destination[] {
     rows.push(...chapterTopics(page.cloneNode(true) as Element, id, label));
   }
   root.unmount();
-  kept = { key, rows };
+  // Never cache an empty index (e.g. if a caller ever invoked `guideTopics()` while React could not flush).
+  if (rows.length > 0) kept = { key, rows };
   return rows;
 }
 
@@ -46,7 +52,7 @@ const plain = (text: string) => text.replace(/\*\*/g, '').replace(/\\(.)/g, '$1'
 /** A heading's own paragraphs, and the names listed under it. */
 interface Part { name: string; detail: string; body: string[]; under: string[]; termsFirst?: boolean }
 
-function chapterTopics(page: Element, section: GuideSection, label: string): Destination[] {
+function chapterTopics(page: Element, section: GuideSection, label: string): GuideTopic[] {
   // The repeated disclosure labels are controls, not destinations. Keep the paragraphs searchable.
   for (const label of page.querySelectorAll('[data-history-extra] summary')) label.remove();
   // `guideBlocks` splits a definition made of several lines.
@@ -88,7 +94,9 @@ function chapterTopics(page: Element, section: GuideSection, label: string): Des
     return {
       label: name, detail, aliases: GUIDE_ALIASES[name] ?? '', topic: detail !== 'Guide', body,
       text: termsFirst || !body.length ? [names] : detail === 'People' ? body : [body.find((p) => p.length > 60) ?? body[0]!],
-      go: () => useGuide.getState().show(section, name),
+      guideSection: section,
+      guideHeading: detail === 'Guide' ? null : name,
+      go: () => useGuide.getState().show(section, detail === 'Guide' ? undefined : name),
     };
   });
 }
