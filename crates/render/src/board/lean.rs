@@ -5,11 +5,14 @@ use glam::{Vec3, vec3};
 use legatum_core::types::UnitKind;
 
 /// How it leans, in the last two bits of the third byte of its tint. From 128 up it tips whole, as a boat does. The bits between
-/// say how burnt a machine is ([`char`]). A rider leans as a man on foot does, and differs only in how his shade goes as he fades (`bending`).
-/// Only the Horseman and the Cavalry have it yet.
+/// say how burnt a machine is ([`char`]). A rider leans as a man on foot does, and differs only in how his depth flattens as he
+/// fades (`sunk_back` in `models.wgsl`).
 pub const RIDES: u8 = 0;
-/// The same for a rider who fell to his left. No rider burns, so the first of the bits between is free for it.
+/// Rider fade that caps depth quickly so the fallen horse does not darken the ground beside it (left falls, Cataphract, Keshig, Cuirassier).
+/// No rider burns, so the bits between 2 and 7 are free for rider fade modes.
 pub const RIDES_LEFT: u8 = 4;
+/// Tighter depth cap for the Knight, whose taller caparisoned horse needs a lower cap on non-NE facings.
+pub const RIDES_LOW: u8 = 8;
 pub const STANDS: u8 = 1;
 pub const ROLLS: u8 = 2;
 pub const FLIES: u8 = 3;
@@ -89,6 +92,10 @@ mod tests {
     fn whoever_was_given_no_way_to_lean_is_no_rider() {
         // Neither the shader nor the sun's picture asks from 128 up.
         assert!(Stand::new([0.; 3], 0., true).tint[2] > 127);
+        for way in [RIDES, RIDES_LEFT, RIDES_LOW] {
+            assert_eq!(way & 3, RIDES);
+            assert!(way < 128);
+        }
     }
 
     #[test]

@@ -89,6 +89,28 @@ describe('welcome', () => {
     view.turn = 2;
     expect(advisorSuggestion({ ...ctx(), touch: true }, [], [])).toMatchObject({ id: 'report' });
   });
+
+  it('waits while Research is open on turn 1 so Research shows a current step (#5423)', async () => {
+    const { view, city, tech, ctx } = await opening();
+    view.turn = 1;
+    // Turn 1 starts with the capital selected; opening Research covers it, so Research still comes first.
+    for (const selection of [null, { kind: 'city', id: city.id }] as AdvisorContext['selection'][]) {
+      const open = advisorSuggestion({ ...ctx([], selection), techOpen: true }, [], []);
+      expect(open).toMatchObject({ id: 'research' });
+      expect(open?.steps[open.current]).toBeDefined();
+    }
+    // Research closed on turn 1 still gives welcome.
+    expect(advisorSuggestion(ctx([], { kind: 'city', id: city.id }), [], [])?.id).toBe('welcome');
+    // After choosing a technology with Research still open, the card still has a current step.
+    const afterPick = advisorSuggestion({ ...ctx([{ type: 'SetResearch', tech }], { kind: 'city', id: city.id }), techOpen: true }, [], []);
+    expect(afterPick?.id).toBe('researchQueue');
+    expect(afterPick?.steps[afterPick.current]).toBeDefined();
+    const afterQueueSeen = advisorSuggestion({ ...ctx([{ type: 'SetResearch', tech }], { kind: 'city', id: city.id }), techOpen: true }, ['researchQueue'], []);
+    expect(afterQueueSeen?.id).toBe('closeResearch');
+    expect(afterQueueSeen?.steps[afterQueueSeen.current]).toBeDefined();
+    // With "Only important tips" on, Research still shows no card.
+    expect(advisorSuggestion({ ...ctx([], { kind: 'city', id: city.id }), techOpen: true, importantOnly: true }, [], [])).toBeNull();
+  });
 });
 
 describe('advice about the turn button (#5116)', () => {

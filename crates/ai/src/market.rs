@@ -278,6 +278,16 @@ pub(crate) fn plan(
         - purse.reserve;
     let stock = Stock::after(view, orders);
     let demand = &SupplyDemandCache::new(arms);
+    let era_lag_munitions = supply_value::has_era_lag_munitions_upgrades(view);
+    let iron_scarce_or_expensive = stock.free_soon(SupplyKind::Iron) < 20
+        || row(view, SupplyKind::Iron).is_some_and(|iron| {
+            buy_total(SupplyKind::Iron, iron.q, LOT)
+                .is_some_and(|cost| cost * 4 > base_price(SupplyKind::Iron) * LOT * 5)
+        })
+        || view
+            .industry
+            .as_ref()
+            .is_some_and(|ind| ind.munitions_cities.is_empty());
     let mut out = Vec::new();
     let mut wanted = Vec::new();
     for m in open {
@@ -288,19 +298,49 @@ pub(crate) fn plan(
         // The first lot is what the next use lacks.
         let first = supply_value::next_use_lacks(view, demand, m.kind, already);
         let room = MOST - trades.imports(m.kind) - deals.bought;
+        // In Industry mode, allow buying finished Munitions directly up to 20 when Munitions
+        // are low and Iron is scarce/expensive (or no Munitions Works stands yet), so
+        // Industrial armies do not starve while Forges/Iron bottlenecks clear.
+        let munitions_topup = if view.rule_experiments.industry
+            && m.kind == SupplyKind::Munitions
+            && iron_scarce_or_expensive
+            && (era_lag_munitions
+                || supply_value::unmet_kind_cached(view, demand, SupplyKind::Munitions) > 0)
+        {
+            (20 - (stock.free(SupplyKind::Munitions) + already)).clamp(0, room.max(0))
+        } else {
+            0
+        };
+        let eval_buy = |n: i32| {
+            let cost = buy_total(m.kind, m.q, n)?;
+            let base_worth = purse.bid(milli(n));
+            let direct_worth = if munitions_topup > 0 {
+                let capped = n.min(munitions_topup);
+                (i64::from(base_price(SupplyKind::Munitions))
+                    * 2
+                    * i64::from(capped)
+                    * i64::from(purse.percent)
+                    / 100)
+                    .min(i64::from(legatum_core::validation::MAX_GOLD)) as i32
+            } else {
+                0
+            };
+            let worth = base_worth.max(direct_worth).min(gold);
+            (worth >= cost).then_some((worth - cost, Reverse(m.kind), n))
+        };
         let best = (first..=room)
             .step_by(LOT as usize)
-            .filter_map(|n| {
-                let cost = buy_total(m.kind, m.q, n)?;
-                let worth = purse.bid(milli(n)).min(gold);
-                (worth >= cost).then_some((worth - cost, Reverse(m.kind), n))
-            })
+            .chain((munitions_topup > 0).then_some(munitions_topup))
+            .filter_map(eval_buy)
             .max();
         if let Some(best) = best {
             wanted.push(best);
             continue;
         }
-        let spare = stock.free(m.kind) - deals.newly - trades.imports(m.kind);
+        // Hold back Niter / Munitions needed by era_lag >= 2 combat upgrades (plus missing
+        // MunitionsWorks inputs), while still allowing genuine surplus above that reserve to sell.
+        let upgrade_reserve = supply_value::era_lag_munitions_reserve(view, m.kind);
+        let spare = stock.free(m.kind) - deals.newly - trades.imports(m.kind) - upgrade_reserve;
         let sold = (LOT..=spare.min(MOST))
             .step_by(LOT as usize)
             .take_while(|&n| {

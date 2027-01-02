@@ -47,6 +47,46 @@ fn less([a, b]: [f32; 2], [c, d]: [f32; 2]) -> [f32; 2] {
     [a - c, b - d]
 }
 
+/// 2D convex hull (monotone chain) of `pts`, used to speed up repeated linear half-plane checks.
+fn convex_hull(mut pts: Vec<[f32; 2]>) -> Vec<[f32; 2]> {
+    if pts.len() <= 3 {
+        return pts;
+    }
+    pts.sort_by(|a, b| a[0].total_cmp(&b[0]).then_with(|| a[1].total_cmp(&b[1])));
+    pts.dedup();
+    if pts.len() <= 3 {
+        return pts;
+    }
+    let mut lower: Vec<[f32; 2]> = Vec::with_capacity(pts.len());
+    for &p in &pts {
+        while lower.len() >= 2
+            && cross(
+                less(lower[lower.len() - 1], lower[lower.len() - 2]),
+                less(p, lower[lower.len() - 2]),
+            ) <= 0.
+        {
+            lower.pop();
+        }
+        lower.push(p);
+    }
+    let mut upper: Vec<[f32; 2]> = Vec::with_capacity(pts.len());
+    for &p in pts.iter().rev() {
+        while upper.len() >= 2
+            && cross(
+                less(upper[upper.len() - 1], upper[upper.len() - 2]),
+                less(p, upper[upper.len() - 2]),
+            ) <= 0.
+        {
+            upper.pop();
+        }
+        upper.push(p);
+    }
+    lower.pop();
+    upper.pop();
+    lower.extend(upper);
+    lower
+}
+
 fn unit(v: [f32; 2]) -> [f32; 2] {
     let long = v[0].hypot(v[1]);
     v.map(|v| v / long)
@@ -74,16 +114,97 @@ impl Walls {
     /// Where a town's Walls may stand at the most: out in some directions and in at others, by the town's own dice, and on dry
     /// ground.
     pub fn mark_out(tile: usize, scale: f32, dry: &Room) -> Self {
-        Self::marked(tile, scale, dry, 24)
+        Self::marked(tile, scale, dry, 24, 0.76, 0, 0, &|_| true)
+    }
+
+    /// Like [`Walls::mark_out`], allowing a custom inward floor `least`, keeping every corner whose bit is set in `keep`
+    /// at its full reach, dampening corners adjacent to `flank`, and accepting only candidates that satisfy `ok`.
+    pub fn mark_out_where(
+        tile: usize,
+        scale: f32,
+        dry: &Room,
+        least: f32,
+        keep: u8,
+        flank: u8,
+        ok: impl Fn(&Self) -> bool,
+    ) -> Self {
+        Self::marked(tile, scale, dry, 24, least, keep, flank, &ok)
     }
 
     /// The most they may take in, the same way in every direction but for the water.
     pub fn widest(scale: f32, dry: &Room) -> Self {
-        Self::marked(0, scale, dry, 0)
+        Self::marked(0, scale, dry, 0, 0.76, 0, 0, &|_| true)
+    }
+
+    /// Scale a dry outline from `base_reach` down into `dry`, draining against water and closed sides
+    /// without switching to another draw or expanding unaffected sides.
+    pub fn fit_into(&self, base_reach: f32, dry: &Room) -> Self {
+        let ratio = ((dry.reach - EDGE) / (base_reach - EDGE)).min(1.);
+        let scaled = Walls {
+            corners: self.corners.map(|[x, y]| [x * ratio, y * ratio]),
+            scale: self.scale,
+        };
+        if !scaled.stands(&[]) {
+            return Self::widest(self.scale, dry);
+        }
+        let drained = scaled.drained_fine(dry);
+        if drained.spare(dry) >= SPARE {
+            return drained;
+        }
+        let widest = Self::widest(self.scale, dry);
+        if drained.spare(dry) >= widest.spare(dry) {
+            drained
+        } else {
+            widest
+        }
+    }
+
+    /// Ensure every corner lies inside (or on) `outer` while remaining a valid outline in `dry`.
+    pub fn within(&self, outer: &Self, dry: &Room) -> Self {
+        let mut clamped = self.clone();
+        let mut moved = false;
+        for k in 0..6 {
+            let c = clamped.corners[k];
+            if outer.outside(c) > 0. {
+                let (mut lo, mut hi) = (0.0f32, 1.0f32);
+                for _ in 0..20 {
+                    let mid = 0.5 * (lo + hi);
+                    if outer.outside([c[0] * mid, c[1] * mid]) <= -0.01 {
+                        lo = mid;
+                    } else {
+                        hi = mid;
+                    }
+                }
+                clamped.corners[k] = [c[0] * lo, c[1] * lo];
+                moved = true;
+            }
+        }
+        if !moved {
+            return self.clone();
+        }
+        if clamped.stands(&[]) {
+            let drained = clamped.drained_fine(dry);
+            if drained.spare(dry) >= self.spare(dry).min(SPARE)
+                && drained.corners.iter().all(|&c| outer.outside(c) <= 0.001)
+            {
+                return drained;
+            }
+        }
+        outer.clone()
     }
 
     /// Out of so many drawn by the dice, or none.
-    fn marked(tile: usize, scale: f32, dry: &Room, drawn: usize) -> Self {
+    #[allow(clippy::too_many_arguments)]
+    fn marked(
+        tile: usize,
+        scale: f32,
+        dry: &Room,
+        drawn: usize,
+        least: f32,
+        keep: u8,
+        flank: u8,
+        ok: &dyn Fn(&Self) -> bool,
+    ) -> Self {
         let dice = |k: usize, salt| rnd(tile as i64, k as i64, salt) as f32;
         // The furthest a corner goes in a direction: to the end of the room, or to the first water on the way.
         let most = |a: f32| {
@@ -94,15 +215,20 @@ impl Walls {
             let mut wet = steps.filter(|&out| (dry.dry)(way.map(|v| v * out)) < EDGE);
             wet.next().unwrap_or(far)
         };
-        let least = 0.76;
+        let kept = keep | if dry.wide() { 1 << 4 } else { 0 };
+        let flanked = flank | if dry.wide() { 1 << 4 } else { 0 };
         let draw = |n: usize, wild: f32| Walls {
             corners: std::array::from_fn(|k| {
                 let a = FRAC_PI_6 + k as f32 * FRAC_PI_3;
-                // The landmark of a large town stands in the corner behind its middle, so that one keeps its room.
-                let wild = match k {
-                    4 if dry.wide() => 0.,
-                    3 | 5 if dry.wide() => 0.4 * wild,
-                    _ => wild,
+                // Corners with landmarks (and their flanking corners) keep room so buildings there are never pinched.
+                let near_kept =
+                    (flanked >> ((k + 5) % 6) & 1 == 1) || (flanked >> ((k + 1) % 6) & 1 == 1);
+                let wild = if kept >> k & 1 == 1 {
+                    0.
+                } else if near_kept {
+                    0.4 * wild
+                } else {
+                    wild
                 };
                 let a = a + wild * 0.5 * (dice(k + 6 * n, 950) - 0.5);
                 let share = 1. - wild * (1. - least) * dice(k + 6 * n, 951);
@@ -121,6 +247,9 @@ impl Walls {
                 continue;
             }
             let walls = walls.drained(dry);
+            if !ok(&walls) {
+                continue;
+            }
             let [own, other] = [&walls, &best].map(|w| (w.spare(dry), w.ground()));
             if own.0 >= SPARE && own.1 >= enough {
                 return walls;
@@ -132,16 +261,18 @@ impl Walls {
         best
     }
 
+    /// Outer corner point of the furthest ring at corner `k`.
+    fn rim(&self, k: usize) -> [f32; 2] {
+        let k = k % 6;
+        let [a, b] = [self.way(k), self.way((k + 1) % 6)];
+        let far = OUT * self.scale / (1. + dot(a, b));
+        let [x, y] = self.corners[k];
+        [x + far * (a[1] + b[1]), y - far * (a[0] + b[0])]
+    }
+
     /// What the furthest ring leaves open past side `e`, to the water or the end of its room.
     fn open(&self, e: usize, dry: &Room) -> f32 {
-        let rim = |k: usize| {
-            let k = k % 6;
-            let [a, b] = [self.way(k), self.way((k + 1) % 6)];
-            let far = OUT * self.scale / (1. + dot(a, b));
-            let [x, y] = self.corners[k];
-            [x + far * (a[1] + b[1]), y - far * (a[0] + b[0])]
-        };
-        let [a, b] = [rim(e + 5), rim(e)];
+        let [a, b] = [self.rim(e + 5), self.rim(e)];
         let at = |t: f32| [0, 1].map(|i| a[i] + t * (b[i] - a[i]));
         let open = (0..=12).map(|n| at(n as f32 / 12.));
         open.map(|p| dry.open(p)).fold(f32::MAX, f32::min)
@@ -163,6 +294,39 @@ impl Walls {
                     new.corners[k] = new.corners[k].map(|v| 0.97 * v);
                     if new.stands(&[]) {
                         (self, still) = (new, false);
+                    }
+                }
+            }
+            if still {
+                break;
+            }
+        }
+        self
+    }
+
+    /// Fine-step draining used when fitting a shaped outline into closed sides or water,
+    /// pulling offending corners first so already-inland neighbours are not over-shrunk.
+    fn drained_fine(mut self, dry: &Room) -> Self {
+        let wet = |walls: &Self, e: usize| walls.open(e, dry) < SPARE;
+        for _ in 0..180 {
+            let mut still = true;
+            for k in 0..6 {
+                if dry.open(self.rim(k)) < SPARE {
+                    let mut new = self.clone();
+                    new.corners[k] = new.corners[k].map(|v| 0.99 * v);
+                    if new.stands(&[]) {
+                        (self, still) = (new, false);
+                    }
+                }
+            }
+            if still {
+                for k in 0..6 {
+                    if wet(&self, k) || wet(&self, (k + 1) % 6) {
+                        let mut new = self.clone();
+                        new.corners[k] = new.corners[k].map(|v| 0.99 * v);
+                        if new.stands(&[]) {
+                            (self, still) = (new, false);
+                        }
                     }
                 }
             }
@@ -205,6 +369,140 @@ impl Walls {
         walls
     }
 
+    /// Draw Ancient and Classical Walls in tightly around `inside`, allowing corners to slide
+    /// along edges and sides to pull or tilt inward within the starting polygon while preserving
+    /// strict building clearance and optional nesting around an earlier population's final wall.
+    pub fn round_fitted(
+        self,
+        inside: &[[f32; 2]],
+        dry: &Room,
+        must_contain: Option<&Walls>,
+    ) -> Self {
+        let start = self.clone();
+        let mut walls = self;
+        // Split points by whether they already clear `start` with strict `holds` margin, then
+        // reduce each set to its 2D convex hull (linear half-plane tests are identical on the hull).
+        let (strict_hull, loose_hull) = {
+            let lines = walls.lines();
+            let mut strict = Vec::new();
+            let mut loose = Vec::new();
+            for &p in inside {
+                if lines.hold(p) {
+                    strict.push(p);
+                } else {
+                    loose.push(p);
+                }
+            }
+            (convex_hull(strict), convex_hull(loose))
+        };
+        // Every vertex of `must_contain` stays inside or on the fitted wall.
+        let inner: &[[f32; 2]] = must_contain.map_or(&[], |w| &w.corners);
+        let inner_ok = |w: &Self, sides: &[usize]| {
+            if inner.is_empty() {
+                return true;
+            }
+            sides.iter().all(|&e| {
+                let [a, b] = w.side(e);
+                let way = unit(less(b, a));
+                inner.iter().all(|&c| {
+                    let cur = cross(way, less(c, a));
+                    cur >= -1e-4 || cur >= start.side_clearance(e, c) - 1e-4
+                })
+            })
+        };
+        let mut least = walls.spare(dry);
+        for step in [3.2, 1.6, 0.8, 0.4, 0.2] {
+            for _ in 0..40 {
+                let before = walls.clone();
+                // 1. Single-corner moves (16 compass directions + 4 edge-aligned slides).
+                for k in 0..6 {
+                    let [x, y] = walls.corners[k];
+                    let ground = walls.ground();
+                    let prev = walls.way(k);
+                    let next = walls.way((k + 1) % 6);
+                    let dirs = (0..16)
+                        .map(|way| along(way as f32 * FRAC_PI_6 * 0.75))
+                        .chain([prev, [-prev[0], -prev[1]], next, [-next[0], -next[1]]]);
+                    let checked = [(k + 5) % 6, k, (k + 1) % 6];
+                    let hull_sides = [k, (k + 1) % 6];
+                    let mut steps: Vec<_> = dirs
+                        .filter_map(|[a, b]| {
+                            let pt = [x + step * a, y + step * b];
+                            if start.outside(pt) > 0. {
+                                return None;
+                            }
+                            let mut new = walls.clone();
+                            new.corners[k] = pt;
+                            (new.ground() < ground - 0.02
+                                && new.stands_sides(
+                                    &checked,
+                                    &hull_sides,
+                                    &strict_hull,
+                                    &loose_hull,
+                                )
+                                && inner_ok(&new, &hull_sides))
+                            .then_some(new)
+                        })
+                        .collect();
+                    steps.sort_by(|a, b| a.ground().total_cmp(&b.ground()));
+                    if let Some(best) = steps.into_iter().find(|w| w.spare(dry) >= least) {
+                        (least, walls) = (best.spare(dry), best);
+                    }
+                }
+                // 2. Pair-corner edge pulls and tilts: slide both endpoints of side `e` along its
+                // adjacent edges so a loose side can move inward or rotate even when neighbours are tight.
+                for e in 0..6 {
+                    let c0 = (e + 5) % 6;
+                    let c1 = e;
+                    let ground = walls.ground();
+                    let d0 = walls.way(c0);
+                    let d0 = [-d0[0], -d0[1]];
+                    let d1 = walls.way((e + 1) % 6);
+                    let [p0, p1] = [walls.corners[c0], walls.corners[c1]];
+                    let checked = [(e + 4) % 6, c0, e, (e + 1) % 6];
+                    let hull_sides = [c0, e, (e + 1) % 6];
+                    let pairs = [
+                        (step, step),
+                        (step, 0.5 * step),
+                        (0.5 * step, step),
+                        (step, -0.5 * step),
+                        (-0.5 * step, step),
+                    ];
+                    let mut steps: Vec<_> = pairs
+                        .into_iter()
+                        .filter_map(|(s0, s1)| {
+                            let q0 = [p0[0] + s0 * d0[0], p0[1] + s0 * d0[1]];
+                            let q1 = [p1[0] + s1 * d1[0], p1[1] + s1 * d1[1]];
+                            if start.outside(q0) > 0. || start.outside(q1) > 0. {
+                                return None;
+                            }
+                            let mut new = walls.clone();
+                            new.corners[c0] = q0;
+                            new.corners[c1] = q1;
+                            (new.ground() < ground - 0.02
+                                && new.stands_sides(
+                                    &checked,
+                                    &hull_sides,
+                                    &strict_hull,
+                                    &loose_hull,
+                                )
+                                && inner_ok(&new, &hull_sides))
+                            .then_some(new)
+                        })
+                        .collect();
+                    steps.sort_by(|a, b| a.ground().total_cmp(&b.ground()));
+                    if let Some(best) = steps.into_iter().find(|w| w.spare(dry) >= least) {
+                        (least, walls) = (best.spare(dry), best);
+                    }
+                }
+                if walls == before {
+                    break;
+                }
+            }
+        }
+        walls
+    }
+
     /// The same lines worked out once, to ask about many places ([`Lines::hold`]).
     pub fn lines(&self) -> Lines {
         Lines {
@@ -231,8 +529,49 @@ impl Walls {
     }
 
     /// Twice the ground inside.
-    fn ground(&self) -> f32 {
+    pub fn ground(&self) -> f32 {
         (0..6).map(|e| self.side(e)).map(|[a, b]| cross(a, b)).sum()
+    }
+
+    fn side_clearance(&self, e: usize, p: [f32; 2]) -> f32 {
+        let [a, b] = self.side(e);
+        cross(unit(less(b, a)), less(p, a))
+    }
+
+    /// Fast geometry and convex-hull clearance check for a subset of affected sides.
+    fn stands_sides(
+        &self,
+        geom_sides: &[usize],
+        hull_sides: &[usize],
+        strict_hull: &[[f32; 2]],
+        loose_hull: &[[f32; 2]],
+    ) -> bool {
+        let foot = FOOT * self.scale;
+        let loose = foot - 0.01;
+        for &e in geom_sides {
+            let [a, b] = self.side(e);
+            let way = unit(less(b, a));
+            let [from, to, far] = self.gate(e);
+            let turn = dot(way, unit(less(self.corners[(e + 1) % 6], b)));
+            let own = along(e as f32 * FRAC_PI_3);
+            if !(cross(own, way) > 0.9
+                && from.min(to) > 1.7 * GATE * self.scale
+                && far > LEAST
+                && (0.17..0.97).contains(&turn))
+            {
+                return false;
+            }
+        }
+        for &e in hull_sides {
+            let [a, b] = self.side(e);
+            let way = unit(less(b, a));
+            if strict_hull.iter().any(|&p| cross(way, less(p, a)) <= foot)
+                || loose_hull.iter().any(|&p| cross(way, less(p, a)) <= loose)
+            {
+                return false;
+            }
+        }
+        true
     }
 
     fn stands(&self, inside: &[[f32; 2]]) -> bool {

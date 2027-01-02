@@ -157,6 +157,120 @@ impl Planner<'_> {
         })
     }
 
+    /// True when `h` sits within 4 hexes of a known barbarian camp that has active raiding
+    /// evidence (non-Scout off-camp barbarian units not standing on any camp, recent non-Scout
+    /// off-camp sightings, or recent raid leads near that camp). Dormant camps do not block sites.
+    pub(crate) fn active_raiding_camp_near(&self, h: Hex) -> bool {
+        let v = self.view();
+        if v.barbarians_spare_me() {
+            return false;
+        }
+        let on_any_camp = |pos: Hex| v.barbarian_camps.iter().any(|c| c.pos == pos);
+        v.barbarian_camps
+            .iter()
+            .filter(|camp| camp.pos.distance(h) <= 4)
+            .any(|camp| {
+                v.units.iter().any(|u| {
+                    u.owner.is_barbarian()
+                        && u.military
+                        && u.kind != UnitKind::Scout
+                        && !on_any_camp(u.pos)
+                        && u.pos.distance(camp.pos) <= 6
+                }) || v.observed_threats.iter().any(|o| {
+                    o.owner.is_barbarian()
+                        && o.kind != UnitKind::Scout
+                        && !on_any_camp(o.pos)
+                        && v.turn.saturating_sub(o.seen_turn) <= 10
+                        && o.pos.distance(camp.pos) <= 6
+                }) || self
+                    .campaigns
+                    .barbarian_raid_leads
+                    .iter()
+                    .any(|&(_, threat, t)| {
+                        !on_any_camp(threat)
+                            && v.turn.saturating_sub(t) <= 12
+                            && threat.distance(camp.pos) <= 6
+                    })
+            })
+    }
+
+    /// Count distinct non-overlapping founding sites (up to `cap`) that a Settler trained at
+    /// `from` could actually reach and accept under `choose_site_scored`'s legality, border,
+    /// danger, camp, and remaining-turn gates.
+    pub(crate) fn reachable_valid_settler_sites(&self, from: Hex, cap: i32) -> i32 {
+        if cap <= 0 {
+            return 0;
+        }
+        let ctx = &self.ctx;
+        let v = self.view();
+        let at_war = self.at_war();
+        let field = if at_war {
+            let mut blocked = ctx.settler_danger.clone();
+            for (i, blocked) in blocked.iter_mut().enumerate() {
+                *blocked |= self.enemy_war_tile(ctx.hex_at(i));
+            }
+            ctx.distance_field_avoiding(from, true, Some(&blocked))
+        } else {
+            ctx.settler_distance_field(from)
+        };
+        let remembered_risk = self.remembered_border_risks();
+        let max_dist = self.expedition_range();
+        let min_score = self.decisions.settler_min_site_score;
+        let min_gap = v.rule_experiments.min_city_gap(v.faction_of(ctx.me));
+        let settler_moves = v
+            .rule_experiments
+            .unit_stats_for(self.faction, UnitKind::Settler)
+            .moves
+            .max(1);
+        let first_city = ctx.own_cities.is_empty();
+        let w = v.width;
+        let h_dim = v.height;
+        let mut visited = vec![false; v.tiles.len()];
+        let mut candidates: Vec<(i32, Hex)> = Vec::new();
+        for home in &ctx.own_cities {
+            let Some(hi) = v.index(home.pos) else {
+                continue;
+            };
+            legatum_core::settlement::for_each_within(w, h_dim, hi, max_dist, |i| {
+                if visited[i] || field[i] == UNREACHABLE {
+                    return;
+                }
+                visited[i] = true;
+                let h = ctx.hex_at(i);
+                let Some(raw) = ctx.site_score.get(i) else {
+                    return;
+                };
+                let val = self.india_site_value(h, raw);
+                if val < min_score {
+                    return;
+                }
+                let turns = (field[i] + settler_moves - 1) / settler_moves;
+                if self.enemy_war_tile(h)
+                    || self.enemy_army_near(h)
+                    || remembered_risk[i]
+                    || ctx.in_danger(h)
+                    || ctx.settler_danger[i]
+                    || (!first_city && self.active_raiding_camp_near(h))
+                    || (!first_city && turns + 8 >= self.turns_remaining())
+                {
+                    return;
+                }
+                candidates.push((val, h));
+            });
+        }
+        candidates.sort_unstable_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
+        let mut picked: Vec<Hex> = Vec::new();
+        for (_, h) in candidates {
+            if picked.iter().all(|p| p.distance(h) > min_gap) {
+                picked.push(h);
+                if picked.len() as i32 >= cap {
+                    break;
+                }
+            }
+        }
+        picked.len() as i32
+    }
+
     /// Keep settlement sites outside the visible enemy army's threat radius. The shared
     /// settler danger map covers attack reach; THREAT_RADIUS adds the established city-threat
     /// buffer so a site cannot be selected just beyond that immediate reach.
@@ -898,6 +1012,8 @@ impl Planner<'_> {
             Some("too late in the game")
         } else if self.found_now_border_risk(h) {
             Some("border risk")
+        } else if !self.ctx.own_cities.is_empty() && self.active_raiding_camp_near(h) {
+            Some("active barbarian camp near")
         } else if self.settle_targets.iter().any(|t| t.distance(h) <= gap) {
             Some("another settler's target")
         } else {
@@ -1234,11 +1350,17 @@ impl Planner<'_> {
 
     /// Keep land-only route searches optimistic under fog, including Swiss passes.
     fn settler_land_cost(&self, s: &UnitView, h: Hex) -> Option<i32> {
+        let view = self.view();
+        if let Some(tile) = view.tile(h)
+            && !view.passage_allowed(s.owner, s.kind, tile.owner)
+        {
+            return None;
+        }
         let map = self.movement_map();
         if map.get(h)?.terrain == legatum_core::Terrain::Mountains
-            || (self.view().can_cross_ocean(s.owner) && !map.get(h)?.terrain.is_land())
+            || (view.can_cross_ocean(s.owner) && !map.get(h)?.terrain.is_land())
         {
-            self.view().tile_move_cost_for(s.owner, h)
+            view.tile_move_cost_for(s.owner, h)
         } else {
             map.move_cost(h)
         }
@@ -1741,6 +1863,8 @@ impl Planner<'_> {
                 Some("settler danger")
             } else if site.threats > 0 {
                 Some("site threats")
+            } else if !first_city && self.active_raiding_camp_near(h) {
+                Some("active barbarian camp near")
             } else if self.settle_targets.iter().any(|t| t.distance(h) <= gap) {
                 Some("another settler's target")
             } else if self.foreign_settler_beats_us(h, turns) {
@@ -2192,6 +2316,22 @@ impl Planner<'_> {
                 && to != s.pos
             {
                 targets.push(target);
+                self.move_or_hold(s, to);
+                break;
+            }
+        }
+        // When barbarian raiders have appeared near an own city from an unexplored sector with no
+        // known camp, send one free Scout to locate the fogged camp first.
+        for s in &scouts {
+            if self.has_acted(s.id) {
+                continue;
+            }
+            if let Some(target) = self.barbarian_raid_recon_target(s)
+                && let Some(to) = self.campaign_approach(s, target)
+                && to != s.pos
+            {
+                targets.push(target);
+                self.mil_dest.insert(target);
                 self.move_or_hold(s, to);
                 break;
             }
@@ -3814,6 +3954,132 @@ mod scout_retreat_tests {
         assert!(
             to.distance(off(5, 6)) <= SENTRY_RADIUS,
             "safe scout should still take sentry post near watched city, got {to:?}"
+        );
+    }
+
+    #[test]
+    fn settler_avoids_founding_beside_active_raiding_camp() {
+        let camp = off(9, 8);
+        let near_site = off(8, 8);
+        let mut v = ViewBuilder::new(20, 16)
+            .faction(Faction::India)
+            .city(1, ME, off(3, 8), 3)
+            .unit(1, ME, UnitKind::Settler, off(5, 8))
+            .unit(2, PlayerId::BARBARIAN, UnitKind::Spearman, camp)
+            // Active raider off-camp near the camp.
+            .unit(3, PlayerId::BARBARIAN, UnitKind::Spearman, off(10, 8))
+            .build();
+        v.barbarian_camps
+            .push(legatum_core::view::BarbarianCampView {
+                pos: camp,
+                visible: true,
+            });
+        let mut p = Planner::new(
+            &v,
+            crate::Knobs::for_faction(Faction::India),
+            Faction::India,
+            1,
+        );
+        p.difficulty = AiDifficulty::Normal;
+        p.decisions =
+            crate::DecisionParams::builtin_for_difficulty(Faction::India, AiDifficulty::Normal);
+        let chosen = p.choose_site(&v.units[0]);
+        assert!(
+            chosen.is_none_or(|site| site.distance(camp) > 4),
+            "settler must not choose a site within 4 hexes of an active raiding camp (got {chosen:?}, near_site={near_site:?})"
+        );
+    }
+
+    #[test]
+    fn dormant_barbarian_camp_does_not_block_settling_site() {
+        // A dormant camp (only its guard, a barbarian Scout, and a second camp's stationary guard
+        // nearby) at distance 4 from `target` (inside the 4-hex camp radius, outside
+        // THREAT_RADIUS=3) must NOT block a legal founding site.
+        let camp1 = off(12, 8);
+        let camp2 = off(16, 8);
+        let target = off(8, 8);
+        let mut v = ViewBuilder::new(20, 16)
+            .faction(Faction::India)
+            .city(1, ME, off(3, 8), 3)
+            .unit(1, ME, UnitKind::Settler, off(5, 8))
+            .unit(2, PlayerId::BARBARIAN, UnitKind::Spearman, camp1)
+            .unit(3, PlayerId::BARBARIAN, UnitKind::Spearman, camp2)
+            .unit(4, PlayerId::BARBARIAN, UnitKind::Scout, off(14, 8))
+            .build();
+        v.diplomacy.legacy = false;
+        v.barbarian_camps
+            .push(legatum_core::view::BarbarianCampView {
+                pos: camp1,
+                visible: true,
+            });
+        v.barbarian_camps
+            .push(legatum_core::view::BarbarianCampView {
+                pos: camp2,
+                visible: true,
+            });
+        let mut p = Planner::new(
+            &v,
+            crate::Knobs::for_faction(Faction::India),
+            Faction::India,
+            1,
+        );
+        p.difficulty = AiDifficulty::Normal;
+        p.decisions =
+            crate::DecisionParams::builtin_for_difficulty(Faction::India, AiDifficulty::Normal);
+        assert!(
+            !p.active_raiding_camp_near(target),
+            "dormant camp with only guards and a Scout must not register as an active raiding camp"
+        );
+        // Block every other tile via `city_gap_blocked` so `target` (distance 4 from dormant
+        // `camp1`) keeps full Grassland ring yields and is the sole legal site.
+        let mut blocked = (*v.city_gap_blocked).clone();
+        for x in 0..20 {
+            for y in 0..16 {
+                let h = off(x, y);
+                if h != target {
+                    blocked.insert(h);
+                }
+            }
+        }
+        v.city_gap_blocked = blocked.into();
+        let mut p2 = Planner::new(
+            &v,
+            crate::Knobs::for_faction(Faction::India),
+            Faction::India,
+            1,
+        );
+        p2.difficulty = AiDifficulty::Normal;
+        p2.decisions =
+            crate::DecisionParams::builtin_for_difficulty(Faction::India, AiDifficulty::Normal);
+        assert_eq!(
+            p2.choose_site(&v.units[0]),
+            Some(target),
+            "settler should still choose a safe legal site beside a dormant camp"
+        );
+        // Adding an actual off-camp barbarian raider near `camp1` turns it into an active raiding
+        // camp, which then blocks `target`.
+        let mut v_active = v.clone();
+        v_active.units.push(
+            ViewBuilder::new(20, 16)
+                .unit(5, PlayerId::BARBARIAN, UnitKind::Spearman, off(13, 8))
+                .build()
+                .units[0]
+                .clone(),
+        );
+        let mut p3 = Planner::new(
+            &v_active,
+            crate::Knobs::for_faction(Faction::India),
+            Faction::India,
+            1,
+        );
+        p3.difficulty = AiDifficulty::Normal;
+        p3.decisions =
+            crate::DecisionParams::builtin_for_difficulty(Faction::India, AiDifficulty::Normal);
+        assert!(p3.active_raiding_camp_near(target));
+        assert_eq!(
+            p3.choose_site(&v_active.units[0]),
+            None,
+            "active raiding camp must block the same site once an off-camp raider is present"
         );
     }
 }
