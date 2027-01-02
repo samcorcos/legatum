@@ -2390,6 +2390,21 @@ impl Planner<'_> {
     pub(crate) fn mission_buys_city(&self) -> bool {
         self.mission_need(|d| matches!(d, Deed::Buy(_))) > 0
     }
+
+    /// Whether an active `Take` mission names `city` and buying it counts toward the mission.
+    pub(crate) fn mission_buys_target(&self, city: CityId) -> bool {
+        named(self.view()).any(|(m, t, terms)| {
+            t.city == city
+                && t.taken.is_none()
+                && matches!(terms, Terms::Taken | Terms::Hold(_) | Terms::Keep)
+                && (t.ringed
+                    || !slot(m)
+                        .mission(self.faction)
+                        .deeds
+                        .iter()
+                        .any(|d| matches!(d, Deed::Ring(_))))
+        })
+    }
 }
 
 #[cfg(test)]

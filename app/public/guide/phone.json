@@ -1532,11 +1532,11 @@
     },
     {
      "k": "p",
-     "t": "**Fixed once begun.** The names can change each turn until you begin the mission. Then they stay. Each named city wears the mission’s mark on the map, and its owner is told. A city drops off if it is destroyed, changes owner or falls in a way that doesn’t count, or if its owner becomes your ally. If too few are left, the mission is cancelled. Its progress is lost, and you can begin it again with new cities. If a border closes and your army knows no way there, the mission goes on and tells you once. One capture never counts for two missions, and your own army must take the city."
+     "t": "**Fixed once begun.** The names can change each turn until you begin the mission. Then they stay. Each named city wears the mission’s mark on the map, and its owner is told. A city drops off if it is destroyed, changes owner or falls in a way that doesn’t count, or if its owner becomes your ally. If too few are left, the mission is cancelled. Its progress is lost, and you can begin it again with new cities. If a border closes and your army knows no way there, the mission goes on and tells you once. One capture never counts for two missions. Your own army must take the city, or Byzantium may buy it when the mission does not ask to give it back."
     },
     {
      "k": "p",
-     "t": "**After the capture.** To hold a city, keep your army in charge of it for those turns in a row. To keep it, still own it once the War is over. To give it back, make a Peace that returns it. To bring a unit home, make Peace, then march the unit that held it to your capital."
+     "t": "**After the capture.** To hold a city, keep control of it for those turns in a row. To keep it, still own it once the War is over. To give it back, make a Peace that returns it. To bring a unit home, make Peace, then march the unit that held it to your capital."
     },
     {
      "k": "p",

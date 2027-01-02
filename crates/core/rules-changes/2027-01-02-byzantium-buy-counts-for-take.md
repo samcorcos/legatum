@@ -1,0 +1,1 @@
+Byzantium buying a named rival city (`Order::BuyCity` / `Event::CityBought`) now counts toward `Deed::Take` missions whose terms are `Taken`, `Hold`, or `Keep`, from the turn after the mission begins (#5379). Buying still does not count for `Return` or `Triumph` terms, on the turn the mission begins, or without closing a required `Ring`.

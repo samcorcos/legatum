@@ -493,7 +493,15 @@ fn judge(
         matches!(e, Event::CityRazed { city, by, ordered: false, .. }
             if *city == t.city && *by == p)
     });
+    // Byzantium's Buy a city takes control of a named rival city when the mission does not ask
+    // for a War settlement that returns it (`Return`, `Triumph`).
+    let bought = matches!(terms, Terms::Taken | Terms::Hold(_) | Terms::Keep)
+        && events.iter().any(|e| {
+            matches!(e, Event::CityBought { city, buyer, seller, .. }
+                if *city == t.city && *buyer == p && *seller == t.owner)
+        });
     let mut captured = sacked
+        || bought
         || events.iter().any(
             |e| matches!(e, Event::CityCaptured { city, to, .. } if *city == t.city && *to == p),
         );
@@ -547,13 +555,19 @@ fn judge(
             return Turn::Drop(t, Retarget::Missed);
         }
         t.taken = Some(state.turn);
+        if bought {
+            t.own = true;
+        }
         // Read now: a Peace this very turn may hand the city back.
         t.captor = holder(state, p, c);
     }
-    if t.taken.is_some() && c.owner != p && foe(t.owner) {
-        // Lost again in the War: take it once more.
+    if t.taken.is_some() && c.owner != p && (foe(t.owner) || t.own) {
+        // Lost again in the War (or a bought city was occupied): take it once more.
         t.taken = None;
         t.captor = None;
+        if t.own && of == p && !c.owner.is_barbarian() {
+            t.owner = c.owner;
+        }
     }
     let kept = of == p && (t.own || t.taken.is_some());
     if of != t.owner && !kept {
@@ -660,11 +674,12 @@ pub(super) fn tend(
         }
         match judge(state, p, t, terms, ring, home, begun_now, events) {
             Turn::Keep(t) if t.done && spent.contains(&t.city) => kept.push(again(t)),
-            // Nobody takes a city from an ally. A victor already marching home may finish.
+            // Nobody takes a city from an ally. A victor already marching home, or a city already
+            // legally yours and being held, may finish.
             Turn::Keep(t)
                 if !t.done
                     && state.allied(p, t.owner)
-                    && !(terms == Terms::Triumph && t.taken.is_some()) =>
+                    && !(t.taken.is_some() && (terms == Terms::Triumph || t.own)) =>
             {
                 lost.push((t, Retarget::Allied));
             }

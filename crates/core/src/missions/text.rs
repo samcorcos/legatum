@@ -378,12 +378,22 @@ pub fn deed(whose: Whose, faction: Faction, deed: Deed) -> String {
 fn take(whose: Whose, faction: Faction, aim: Aim, cities: u8, terms: Terms) -> String {
     let own = whose.own();
     let sacks = faction == Faction::Celts && !matches!(aim, Aim::Capital | Aim::Lost);
-    let verb = if sacks { "Sack" } else { "Take" };
+    let buys = faction == Faction::Byzantium
+        && aim != Aim::Capital
+        && matches!(terms, Terms::Taken | Terms::Hold(_) | Terms::Keep);
+    let verb = if sacks {
+        "Sack"
+    } else if buys {
+        "Take or buy"
+    } else {
+        "Take"
+    };
     let which = target_rule(whose, aim, cities);
     let them = if cities == 1 { "it" } else { "them" };
     let end = match terms {
         Terms::Taken => String::new(),
         Terms::Hold(n) => format!(" and hold {them} for {n} turns in a row"),
+        Terms::Keep if buys => format!(" and keep {them} once at Peace"),
         Terms::Keep => format!(" and keep {them} when {own} War ends"),
         Terms::Return => format!(" and give {them} back when {own} War ends"),
         Terms::Triumph => {
