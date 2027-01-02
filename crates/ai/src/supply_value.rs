@@ -238,25 +238,71 @@ fn latest_known_upgrade(view: &PlayerView, kind: UnitKind) -> Option<UnitKind> {
     best
 }
 
+/// How much of `kind` (`Munitions` or `Niter`) to reserve for `era_lag >= 2` combat units
+/// awaiting Munitions upgrades, plus `MunitionsWorks` inputs when Munitions stock is short.
+pub(crate) fn era_lag_munitions_reserve(view: &PlayerView, kind: SupplyKind) -> i32 {
+    if !view.rule_experiments.industry {
+        return 0;
+    }
+    let era = view.era_of(view.me);
+    let munitions_needed: i32 = view
+        .units
+        .iter()
+        .filter(|u| {
+            u.owner == view.me
+                && u.military
+                && u.kind != UnitKind::Scout
+                && era.saturating_sub(data::unit_era_tier(u.kind)) >= 2
+        })
+        .filter_map(|u| {
+            let to = latest_known_upgrade(view, u.kind)?;
+            let amt = amount_of(
+                &industry::upgrade_costs(view.rule_experiments, u.kind, to),
+                SupplyKind::Munitions,
+            );
+            (amt > 0).then_some(amt)
+        })
+        .sum();
+    if munitions_needed == 0 {
+        return 0;
+    }
+    match kind {
+        SupplyKind::Munitions => munitions_needed,
+        SupplyKind::Niter => {
+            let short = (munitions_needed - Stock::of(view).free(SupplyKind::Munitions)).max(0);
+            let recipe = industry::recipe(SupplyKind::Munitions);
+            let niter_per_batch = amount_of(recipe.uses, SupplyKind::Niter);
+            let for_making = (short * niter_per_batch + recipe.makes - 1) / recipe.makes;
+            let works_missing = view
+                .industry
+                .as_ref()
+                .is_some_and(|ind| ind.munitions_cities.is_empty());
+            let for_works = if works_missing {
+                let techs = view.research.known.iter().copied().collect();
+                amount_of(
+                    &industry::item_costs(
+                        view.rule_experiments,
+                        view.faction_of(view.me),
+                        &techs,
+                        legatum_core::ProductionItem::Building {
+                            building: BuildingKind::MunitionsWorks,
+                        },
+                    ),
+                    SupplyKind::Niter,
+                )
+            } else {
+                0
+            };
+            for_making + for_works
+        }
+        _ => 0,
+    }
+}
+
 /// Whether the empire has combat units lagging at least two eras behind that need `Munitions`
 /// along their known upgrade chain to modernize (Industry mode).
 pub(crate) fn has_era_lag_munitions_upgrades(view: &PlayerView) -> bool {
-    if !view.rule_experiments.industry {
-        return false;
-    }
-    let era = view.era_of(view.me);
-    view.units.iter().any(|u| {
-        u.owner == view.me
-            && u.military
-            && u.kind != UnitKind::Scout
-            && era.saturating_sub(data::unit_era_tier(u.kind)) >= 2
-            && latest_known_upgrade(view, u.kind).is_some_and(|to| {
-                amount_of(
-                    &industry::upgrade_costs(view.rule_experiments, u.kind, to),
-                    SupplyKind::Munitions,
-                ) > 0
-            })
-    })
+    era_lag_munitions_reserve(view, SupplyKind::Munitions) > 0
 }
 
 /// Whether Steel is already abundant (`> 80`) or stranded for `AztecsNoHorses` with no Factory
@@ -373,10 +419,49 @@ fn waiting(view: &PlayerView, kind: SupplyKind) -> Option<Waiting> {
                     .as_ref()
                     .map_or(0, |ind| ind.factory_cities.len());
                 let steel_free = Stock::of(view).free(SupplyKind::Steel);
-                if standing_forges >= 1
+                let germany_ruhr_pending = faction == Faction::Germany
+                    && view.players.iter().any(|p| {
+                        p.id == view.me
+                            && !p.faction_goal_done
+                            && p.rule() == legatum_core::goals::GoalRule::Factories
+                    });
+                if germany_ruhr_pending {
+                    ready
+                } else if standing_forges >= 1
                     && (steel_free > 80 || (aztec_no_horses(view) && factories == 0))
                 {
-                    0
+                    // Still allow Forges needed as the missing prerequisite for the empire's
+                    // first two Factories once Industrialization is known or near.
+                    let ind_tech = legatum_core::TechId::Industrialization;
+                    let industrial_near = knows(view, Some(ind_tech))
+                        || view.research.current == Some(ind_tech)
+                        || view.research.queue.contains(&ind_tech)
+                        || view.era_of(view.me) + 1 >= legatum_core::eras::era_of_tech(ind_tech);
+                    let factory_pop = rules.building_min_population(BuildingKind::Factory);
+                    let capable_forges_without_factory = own_cities()
+                        .filter(|(c, d)| {
+                            c.population >= factory_pop - 1
+                                && data::has_building(&d.buildings, BuildingKind::Forge)
+                                && !data::has_building(&d.buildings, BuildingKind::Factory)
+                        })
+                        .count();
+                    let ready_factory_hosts = own_cities()
+                        .filter(|(c, d)| {
+                            c.population >= factory_pop - 1
+                                && below.is_none_or(|b| data::has_building(&d.buildings, b))
+                                && !data::has_building(&d.buildings, BuildingKind::Forge)
+                                && d.producing != Some(item)
+                        })
+                        .count();
+                    let needed = if industrial_near
+                        && factories < 2
+                        && (factories >= 1 || capable_forges_without_factory == 0)
+                    {
+                        (2 - factories).saturating_sub(capable_forges_without_factory)
+                    } else {
+                        0
+                    };
+                    ready.min(ready_factory_hosts).min(needed)
                 } else {
                     ready
                 }
@@ -1503,11 +1588,63 @@ mod tests {
             stockpile(SupplyKind::Munitions, 200, 3),
         ]
         .into();
-        // With >80 Steel and AztecsNoHorses + 0 Factories, Iron should not be valued for more
-        // Forges or Forge-produced Steel.
+        // With >80 Steel and AztecsNoHorses + 0 Factories (and City 1 already a Forge-capable
+        // host for Factory #1), Iron should not be valued for redundant Forges or Forge-Steel.
+        v.cities[0].population = 6;
         assert_eq!(
             lump_milli_cached(&v, &SupplyDemandCache::default(), SupplyKind::Iron, 0, LOT),
             0
+        );
+        // Once City 1 completes Factory #1, City 2 (pop 6) still needs a Forge to unlock
+        // Factory #2, so Iron demand resumes for that prerequisite Forge.
+        v.cities[0]
+            .detail
+            .as_mut()
+            .unwrap()
+            .buildings
+            .push(BuildingKind::Factory);
+        v.cities[1].population = 6;
+        v.industry.as_mut().unwrap().factory_cities = vec![legatum_core::CityId(1)];
+        assert!(
+            lump_milli_cached(&v, &SupplyDemandCache::default(), SupplyKind::Iron, 0, LOT) > 0,
+            "2nd Factory prerequisite Forge must keep Iron demand alive even above 80 Steel"
+        );
+        // Germany with pending Ruhr Foundries also keeps Iron demand for Forges above 80 Steel.
+        let mut ger = ready_view(3);
+        ger.rule_experiments.industry = true;
+        ger.players.iter_mut().find(|p| p.id == ME).unwrap().faction = Faction::Germany;
+        ger.players
+            .iter_mut()
+            .find(|p| p.id == ME)
+            .unwrap()
+            .faction_goal_done = false;
+        ger.cities[0]
+            .detail
+            .as_mut()
+            .unwrap()
+            .buildings
+            .push(BuildingKind::Forge);
+        ger.industry = Some(legatum_core::industry::IndustryView {
+            forge_cities: vec![legatum_core::CityId(1)],
+            munitions_cities: vec![legatum_core::CityId(1)],
+            ..Default::default()
+        });
+        ger.stockpiles = vec![
+            stockpile(SupplyKind::Iron, 0, 0),
+            stockpile(SupplyKind::Coal, 40, 2),
+            stockpile(SupplyKind::Steel, 120, 3),
+            stockpile(SupplyKind::Munitions, 200, 3),
+        ]
+        .into();
+        assert!(
+            lump_milli_cached(
+                &ger,
+                &SupplyDemandCache::default(),
+                SupplyKind::Iron,
+                0,
+                LOT
+            ) > 0,
+            "Germany with pending Ruhr Foundries must keep Iron demand for Forges above 80 Steel"
         );
     }
 }

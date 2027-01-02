@@ -591,12 +591,13 @@ fn industry_holds_niter_and_munitions_for_era_lag_upgrades_and_buys_finished_mun
         }
     }
     let city_pos = s.cities_of(ME).next().unwrap().pos;
-    // Era 2 Pikeman while empire is Era 5 (era_lag = 3 >= 2) needing Munitions to modernize.
+    // Era 2 Pikeman while empire is Era 5 (era_lag = 3 >= 2) needing 20 Munitions to modernize.
     legatum_core::game::spawn_unit(&mut s, ME, UnitKind::Pikeman, city_pos);
-    // High market price on Niter & Munitions would tempt selling; scarce Iron + low Munitions
-    // should instead forbid selling Niter/Munitions and buy finished Munitions directly.
+    // Reserve for 1 Pikeman (short 15 Munitions -> 10 Niter) + first MunitionsWorks (40 Niter)
+    // is 50 Niter: holding 50 Niter must sell nothing even at high price, while buying finished
+    // Munitions directly because Iron is scarce.
     hold(&mut s, SupplyKind::Iron, 0);
-    hold(&mut s, SupplyKind::Niter, 100);
+    hold(&mut s, SupplyKind::Niter, 50);
     hold(&mut s, SupplyKind::Munitions, 5);
     s.market.insert(SupplyKind::Niter, 6 * DOUBLING);
     let orders = market(&s, &Trades::default(), &[]);
@@ -608,7 +609,7 @@ fn industry_holds_niter_and_munitions_for_era_lag_upgrades_and_buys_finished_mun
                 ..
             }
         )),
-        "must not sell Niter or Munitions while era_lag >= 2 units need Munitions: {orders:?}"
+        "must not sell Niter or Munitions within upgrade/works reserve: {orders:?}"
     );
     assert!(
         orders.iter().any(|o| matches!(
@@ -619,5 +620,93 @@ fn industry_holds_niter_and_munitions_for_era_lag_upgrades_and_buys_finished_mun
             } if *amount > 0
         )),
         "should buy finished Munitions directly when Munitions < 20 and Iron is scarce: {orders:?}"
+    );
+    // Genuine surplus above the 50 Niter reserve (holding 120 Niter) may sell only the surplus,
+    // never dipping below the 50 Niter reserve.
+    hold(&mut s, SupplyKind::Niter, 120);
+    let surplus_orders = market(&s, &Trades::default(), &[]);
+    let sold_niter: i32 = surplus_orders
+        .iter()
+        .filter_map(|o| match *o {
+            Order::MarketSell {
+                kind: SupplyKind::Niter,
+                amount,
+            } => Some(amount),
+            _ => None,
+        })
+        .sum();
+    assert!(
+        sold_niter > 0 && 120 - sold_niter >= 50,
+        "should sell genuine Niter surplus while keeping >= 50 Niter reserve (sold={sold_niter}, orders={surplus_orders:?})"
+    );
+}
+
+#[test]
+fn munitions_topup_does_not_panic_when_imports_plus_deals_exceed_most() {
+    let mut s = peaceful_deals_game(2);
+    s.setup.rule_experiments.industry = true;
+    s.players[0].gold = 1_500;
+    for tech in TechId::ALL {
+        if legatum_core::eras::era_of_tech(tech)
+            <= legatum_core::eras::era_of_tech(TechId::Combustion)
+        {
+            s.players[0].techs.insert(tech);
+        }
+    }
+    let city_pos = s.cities_of(ME).next().unwrap().pos;
+    legatum_core::game::spawn_unit(&mut s, ME, UnitKind::Pikeman, city_pos);
+    hold(&mut s, SupplyKind::Iron, 0);
+    hold(&mut s, SupplyKind::Munitions, 0);
+
+    // Record 40 imported Munitions, then open a deal receiving 20 more so
+    // `room = MOST - imports - deals.bought = 50 - 40 - 20 = -10 < 0`.
+    let mut trades = Trades::default();
+    let v0 = player_view(&s, ME);
+    trades.record(
+        &v0,
+        &[Order::MarketBuy {
+            kind: SupplyKind::Munitions,
+            amount: 40,
+        }],
+    );
+    hold(&mut s, SupplyKind::Munitions, 40);
+    trades.observe(&player_view(&s, ME));
+    assert_eq!(trades.imports(SupplyKind::Munitions), 40);
+
+    // Spend down Munitions in stock while keeping an open deal for 20 more -> room < 0.
+    let mut v = player_view(&s, ME);
+    v.stockpiles
+        .iter_mut()
+        .find(|r| r.kind == SupplyKind::Munitions)
+        .unwrap()
+        .held = 5;
+    let proposal = Order::ProposeTreaty {
+        to: TeamId(1),
+        kind: TreatyKind::Trade,
+        gold: 0,
+        gold_per_turn: 0,
+        food_per_turn: 0,
+        resources: vec![ResourceTerm {
+            resource: SupplyKind::Munitions,
+            amount: -20,
+        }],
+    };
+    let p = planner(&v, &trades);
+    let out = crate::market::plan(
+        &v,
+        std::slice::from_ref(&proposal),
+        &trades,
+        p.purse(),
+        p.supply_demand.arms,
+    );
+    assert!(
+        !out.iter().any(|o| matches!(
+            o,
+            Order::MarketBuy {
+                kind: SupplyKind::Munitions,
+                ..
+            }
+        )),
+        "must not panic or buy Munitions when room < 0: {out:?}"
     );
 }

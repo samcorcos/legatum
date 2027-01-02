@@ -2511,7 +2511,7 @@ impl Planner<'_> {
                         }
                         visited[i] = true;
                         let h = ctx.hex_at(i);
-                        if !self.camp_near_site(h)
+                        if !self.active_raiding_camp_near(h)
                             && ctx.site_score.get(i).is_some_and(|s| s >= min_score)
                         {
                             found = true;
@@ -2554,7 +2554,7 @@ impl Planner<'_> {
                     }
                     visited[i] = true;
                     let h = ctx.hex_at(i);
-                    if !self.camp_near_site(h)
+                    if !self.active_raiding_camp_near(h)
                         && let Some(s) = ctx.site_score.get(i)
                         && s >= min_score
                     {
@@ -4695,8 +4695,13 @@ impl Planner<'_> {
 
     /// True in Industry mode when building another Forge would waste Iron/Coal while Steel is
     /// already abundant (`> 80`) or stranded for `AztecsNoHorses` without a Factory.
+    ///
+    /// Exempts Germany's pending Ruhr Foundries goal and any Forge needed as the missing
+    /// prerequisite for a wanted first/second Factory (`factories_total < 2`, Industrialization
+    /// known or near, city able to reach pop 6).
     fn redundant_forge(&self, c: &CityView, factories_total: usize) -> bool {
-        if !self.view().rule_experiments.industry {
+        let v = self.view();
+        if !v.rule_experiments.industry {
             return false;
         }
         if self.faction == Faction::Germany
@@ -4708,6 +4713,53 @@ impl Planner<'_> {
         let forges_total = self.count_buildings_or_pending(c.id, BuildingKind::Forge);
         if forges_total == 0 {
             return false;
+        }
+        // Exempt a Forge that is the missing prerequisite for a wanted Factory (< 2 Factories)
+        // when Industrialization is known or near and this city can reach Factory pop (6).
+        let ind_tech = legatum_core::TechId::Industrialization;
+        let industrial_near = v.research.known.contains(&ind_tech)
+            || v.research.current == Some(ind_tech)
+            || v.research.queue.contains(&ind_tech)
+            || v.era_of(v.me) + 1 >= legatum_core::eras::era_of_tech(ind_tech);
+        let factory_pop = v
+            .rule_experiments
+            .building_min_population(BuildingKind::Factory);
+        if factories_total < 2 && industrial_near && c.population >= factory_pop - 1 {
+            let capable_forges_without_factory = self
+                .ctx
+                .own_cities
+                .iter()
+                .filter(|other| {
+                    other.id != c.id && other.population >= factory_pop - 1 && {
+                        let has_forge = other.detail.as_ref().is_some_and(|cd| {
+                            cd.buildings
+                                .iter()
+                                .any(|b| data::building_satisfies(*b, BuildingKind::Forge))
+                        }) || crate::supply_value::effective_city_producing(
+                            other,
+                            &self.orders,
+                        ) == Some(ProductionItem::Building {
+                            building: BuildingKind::Forge,
+                        });
+                        let has_factory = other.detail.as_ref().is_some_and(|cd| {
+                            cd.buildings
+                                .iter()
+                                .any(|b| data::building_satisfies(*b, BuildingKind::Factory))
+                        }) || crate::supply_value::effective_city_producing(
+                            other,
+                            &self.orders,
+                        ) == Some(ProductionItem::Building {
+                            building: BuildingKind::Factory,
+                        });
+                        has_forge && !has_factory
+                    }
+                })
+                .count();
+            if (factories_total >= 1 || capable_forges_without_factory == 0)
+                && capable_forges_without_factory < 2 - factories_total
+            {
+                return false;
+            }
         }
         let steel_free = self.stock_left().free(SupplyKind::Steel);
         let aztec_no_horses = self.faction == Faction::Aztecs
@@ -5075,7 +5127,7 @@ impl Planner<'_> {
                                     }
                                     visited[i] = true;
                                     let h = self.ctx.hex_at(i);
-                                    if !self.camp_near_site(h)
+                                    if !self.active_raiding_camp_near(h)
                                         && let Some(raw) = self.ctx.site_score.get(i)
                                     {
                                         let val = self.india_site_value(h, raw);
@@ -13449,6 +13501,32 @@ mod coastal_fish_tests {
             redundant_forge_score, 0,
             "redundant 2nd Forge must be suppressed when Steel > 80 / AztecsNoHorses has 0 Factories"
         );
+        // Once City 1 completes Factory #1, City 2's Forge becomes the missing prerequisite for
+        // Factory #2 and must NOT be suppressed even with 120 Steel.
+        let mut v_second = v.clone();
+        v_second.cities[0]
+            .detail
+            .as_mut()
+            .unwrap()
+            .buildings
+            .push(BuildingKind::Factory);
+        v_second.industry.as_mut().unwrap().factory_cities = vec![legatum_core::CityId(1)];
+        let mut p_second = crate::scripted::Planner::new(
+            &v_second,
+            crate::Knobs::for_faction(Faction::Aztecs),
+            Faction::Aztecs,
+            1,
+        );
+        p_second.difficulty = AiDifficulty::Normal;
+        p_second.decisions =
+            crate::DecisionParams::builtin_for_difficulty(Faction::Aztecs, AiDifficulty::Normal);
+        let d1_second = v_second.cities[1].detail.as_ref().unwrap();
+        let prereq_forge_score =
+            p_second.item_base_value(1, &v_second.cities[1], &d1_second.options[0], &tally);
+        assert!(
+            prereq_forge_score > 0,
+            "2nd city's Forge must remain eligible as prerequisite for the 2nd Factory at 120 Steel: {prereq_forge_score}"
+        );
         // Also verify MunitionsWorks keeps high priority under mild threat (not undefended)
         // when works == 0 and Munitions are low.
         let mut v_mun = v.clone();
@@ -13479,18 +13557,20 @@ mod coastal_fish_tests {
         use legatum_core::UnitKind;
 
         // Compact map where our city sits at (1, 5) and a wall of enemy war territory cuts off
-        // all legal tiles on x >= 6, while x <= 5 outside the city's gap is blocked by enemy war
-        // tiles/active raiding camps, so military move_region can cross but a Settler cannot reach
-        // any valid founding site.
+        // all legal tiles on x >= 7, while the remaining corners on x <= 3 are already within
+        // spacing of another own city or enemy war territory, so military move_region can cross
+        // enemy war land to open tiles on x >= 7 but a Settler cannot reach any valid site.
         let mut v = ViewBuilder::new(14, 10)
             .faction(Faction::Germany)
             .city_with_detail(1, ME, off(1, 5), 6)
+            .city_with_detail(2, ME, off(1, 1), 4)
+            .city_with_detail(3, ME, off(1, 9), 4)
             .unit(1, ME, UnitKind::Rifleman, off(1, 5))
             .unit(2, ME, UnitKind::Rifleman, off(2, 5))
             .build();
         v.turn = 140;
         v.turn_limit = Some(250);
-        // Wall of enemy war territory across x = 4..6 (leaving open tiles on x = 7..13 that
+        // Wall of enemy war territory across x = 4..=6 (leaving open tiles on x = 7..13 that
         // military move_region can reach through war tiles, but a Settler cannot cross!).
         for x in 4..=6 {
             for y in 0..10 {
@@ -13499,17 +13579,6 @@ mod coastal_fish_tests {
                 }
             }
         }
-        // Block the remaining top/bottom corners on x <= 3 with known barbarian camps.
-        v.barbarian_camps
-            .push(legatum_core::view::BarbarianCampView {
-                pos: off(1, 1),
-                visible: true,
-            });
-        v.barbarian_camps
-            .push(legatum_core::view::BarbarianCampView {
-                pos: off(1, 9),
-                visible: true,
-            });
         {
             let d = v.cities[0].detail.as_mut().unwrap();
             d.buildings = vec![BuildingKind::Workshop, BuildingKind::Granary];

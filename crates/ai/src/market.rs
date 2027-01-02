@@ -307,7 +307,7 @@ pub(crate) fn plan(
             && (era_lag_munitions
                 || supply_value::unmet_kind_cached(view, demand, SupplyKind::Munitions) > 0)
         {
-            (20 - (stock.free(SupplyKind::Munitions) + already)).clamp(0, room)
+            (20 - (stock.free(SupplyKind::Munitions) + already)).clamp(0, room.max(0))
         } else {
             0
         };
@@ -337,12 +337,10 @@ pub(crate) fn plan(
             wanted.push(best);
             continue;
         }
-        // Never sell Niter or Munitions while era_lag >= 2 combat units still need Munitions to
-        // modernize.
-        if era_lag_munitions && matches!(m.kind, SupplyKind::Niter | SupplyKind::Munitions) {
-            continue;
-        }
-        let spare = stock.free(m.kind) - deals.newly - trades.imports(m.kind);
+        // Hold back Niter / Munitions needed by era_lag >= 2 combat upgrades (plus missing
+        // MunitionsWorks inputs), while still allowing genuine surplus above that reserve to sell.
+        let upgrade_reserve = supply_value::era_lag_munitions_reserve(view, m.kind);
+        let spare = stock.free(m.kind) - deals.newly - trades.imports(m.kind) - upgrade_reserve;
         let sold = (LOT..=spare.min(MOST))
             .step_by(LOT as usize)
             .take_while(|&n| {

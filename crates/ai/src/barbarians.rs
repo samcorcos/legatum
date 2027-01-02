@@ -35,7 +35,7 @@ impl Planner<'_> {
         let sightings: Vec<Hex> = v
             .units
             .iter()
-            .filter(|u| u.owner.is_barbarian() && u.military)
+            .filter(|u| u.owner.is_barbarian() && u.military && u.kind != UnitKind::Scout)
             .filter(|u| !v.barbarian_camps.iter().any(|c| c.pos == u.pos))
             .map(|u| u.pos)
             .chain(
@@ -43,6 +43,7 @@ impl Planner<'_> {
                     .iter()
                     .filter(|o| {
                         o.owner.is_barbarian()
+                            && o.kind != UnitKind::Scout
                             && now.saturating_sub(o.seen_turn) <= 8
                             && !v.barbarian_camps.iter().any(|c| c.pos == o.pos)
                     })
@@ -288,9 +289,22 @@ impl Planner<'_> {
         self.rome_camp_cities_on() && legatum_core::settlement::known_legal_site(self.view(), pos)
     }
 
-    /// Send a free, healthy unit into an empty camp (or to look at a remembered one) along a
-    /// safe route. Against a guarded camp, a ranged unit shoots the guard; otherwise two units
-    /// close in when their strength beats the guard's, so the usual attack pass can take it.
+    /// True when `u` can safely strike camp guard `g` at `pos` this turn without violating
+    /// `too_risky` or `melee_reply_pays`.
+    fn camp_melee_safe(&self, u: &UnitView, pos: Hex, g: &UnitView) -> bool {
+        !self.too_risky(u, pos)
+            && self
+                .melee_forecast(u, pos)
+                .is_some_and(|f| self.melee_reply_pays(u, g, &f))
+    }
+
+    /// Clear nearby known barbarian camps and reconnoitre fogged raiding sectors.
+    ///
+    /// Empty or remembered camps take one free, healthy unit. Against a visibly guarded camp,
+    /// a single strong charging unit with favorable odds (and safe forecast via `too_risky` and
+    /// `melee_reply_pays`) can solo-clear, a ranged unit wears the guard down without
+    /// retaliation, and otherwise a pair stages around the non-leaving guard until enough units
+    /// reach the camp together on the same turn to strike cleanly.
     pub(crate) fn clear_barbarian_camps(&mut self, army: &[&UnitView]) {
         self.record_barbarian_raid_leads();
         let keep_own = self.keeps_own_camps();
@@ -393,7 +407,7 @@ impl Planner<'_> {
                             return None;
                         }
                         if self.reaches_this_turn(u, pos) {
-                            Some(None)
+                            self.camp_melee_safe(u, pos, g).then_some(None)
                         } else if u.pos.distance(pos) <= 1 {
                             None
                         } else if denial {
@@ -476,27 +490,50 @@ impl Planner<'_> {
                     if pair.len() < 2 || mine * 100 / guard_def < self.attack_threshold() {
                         continue;
                     }
+                    // Check reachability and melee safety for ALL pair units before reserving
+                    // `pos` in `mil_dest`, and attack only when the units able to strike *this
+                    // turn* pass the attack threshold together.
+                    let strikers: Vec<&UnitView> = pair
+                        .iter()
+                        .copied()
+                        .filter(|u| {
+                            crate::composition::charges(u.kind)
+                                && self.reaches_this_turn(u, pos)
+                                && self.camp_melee_safe(u, pos, g)
+                        })
+                        .collect();
+                    let striker_power: i32 = strikers
+                        .iter()
+                        .map(|u| offense_power(self.view(), u) * bonus / 100)
+                        .sum();
+                    if !strikers.is_empty()
+                        && striker_power * 100 / guard_def >= self.attack_threshold()
+                    {
+                        for u in strikers {
+                            self.unit_order(
+                                u.id,
+                                legatum_core::Order::MoveUnit {
+                                    unit: u.id,
+                                    to: pos,
+                                },
+                            );
+                        }
+                        self.mil_dest.insert(pos);
+                        continue;
+                    }
                     for u in pair {
-                        if u.pos.distance(pos) <= 2 {
-                            if crate::composition::charges(u.kind) && self.reaches_this_turn(u, pos)
-                            {
-                                self.unit_order(
-                                    u.id,
-                                    legatum_core::Order::MoveUnit {
-                                        unit: u.id,
-                                        to: pos,
-                                    },
-                                );
-                                self.mil_dest.insert(pos);
-                            } else if u.pos.distance(pos) == 2 {
-                                let to = if denial {
-                                    self.wild_camp_approach(u, pos)
-                                } else {
-                                    self.camp_staging_spot(u, pos, g, 1)
-                                };
-                                if let Some(to) = to {
-                                    self.go_to(u, to);
-                                }
+                        if u.pos.distance(pos) <= 1 {
+                            // Wait beside the camp until the partner can strike together.
+                            continue;
+                        }
+                        if u.pos.distance(pos) == 2 {
+                            let to = if denial {
+                                self.wild_camp_approach(u, pos)
+                            } else {
+                                self.camp_staging_spot(u, pos, g, 1)
+                            };
+                            if let Some(to) = to {
+                                self.go_to(u, to);
                             }
                             continue;
                         }
@@ -952,8 +989,54 @@ mod tests {
         let mut v = ViewBuilder::new(20, 14)
             .faction(Faction::Germany)
             .city(1, ME, off(3, 6), 3)
+            // Unit 1 is adjacent (`off(8, 6)`), Unit 2 is 2 hexes away with an unobstructed
+            // path around Unit 1 (`off(7, 5)` -> `off(8, 5)` -> `off(9, 6)`).
             .unit(1, ME, UnitKind::Spearman, off(8, 6))
-            .unit(2, ME, UnitKind::Spearman, off(7, 6))
+            .unit(2, ME, UnitKind::Spearman, off(7, 5))
+            .unit(3, PlayerId::BARBARIAN, UnitKind::Spearman, camp)
+            .build();
+        v.barbarian_camps.push(BarbarianCampView {
+            pos: camp,
+            visible: true,
+        });
+        let mut p = Planner::new(
+            &v,
+            Knobs::for_faction(Faction::Germany),
+            Faction::Germany,
+            1,
+        );
+        p.difficulty = AiDifficulty::Normal;
+        let army: Vec<_> = p.ctx.own_units.clone();
+        p.clear_barbarian_camps(&army);
+        let attackers: Vec<UnitId> = p
+            .orders
+            .iter()
+            .filter_map(|o| match *o {
+                Order::MoveUnit { unit, to } if to == camp => Some(unit),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            attackers.len(),
+            2,
+            "BOTH units in a ready pair must attack the camp together (got {attackers:?}, orders={:?})",
+            p.orders
+        );
+        assert!(attackers.contains(&UnitId(1)) && attackers.contains(&UnitId(2)));
+    }
+
+    #[test]
+    fn pair_near_unit_waits_when_distant_partner_cannot_strike_this_turn() {
+        use legatum_core::view::BarbarianCampView;
+        use legatum_core::{Order, PlayerId, UnitId, UnitKind};
+
+        let camp = off(9, 6);
+        let mut v = ViewBuilder::new(20, 14)
+            .faction(Faction::Germany)
+            .city(1, ME, off(3, 6), 3)
+            // Unit 1 is adjacent, Unit 2 is 4 tiles away (cannot reach `camp` this turn).
+            .unit(1, ME, UnitKind::Spearman, off(8, 6))
+            .unit(2, ME, UnitKind::Spearman, off(5, 6))
             .unit(3, PlayerId::BARBARIAN, UnitKind::Spearman, camp)
             .build();
         v.barbarian_camps.push(BarbarianCampView {
@@ -970,14 +1053,28 @@ mod tests {
         let army: Vec<_> = p.ctx.own_units.clone();
         p.clear_barbarian_camps(&army);
         assert!(
-            p.orders.iter().any(|o| matches!(
+            !p.orders.iter().any(|o| matches!(
                 o,
                 Order::MoveUnit {
-                    unit: UnitId(1) | UnitId(2),
+                    unit: UnitId(1),
                     to
                 } if *to == camp
             )),
-            "pair within distance 2 must attack the camp instead of skipping: {:?}",
+            "adjacent weak unit must wait instead of attacking alone while its partner is far: {:?}",
+            p.orders
+        );
+        assert!(
+            p.orders.iter().any(|o| matches!(
+                o,
+                Order::MoveUnit {
+                    unit: UnitId(2),
+                    ..
+                } | Order::MoveUnitPath {
+                    unit: UnitId(2),
+                    ..
+                }
+            )),
+            "distant partner should still advance to stage on the camp: {:?}",
             p.orders
         );
     }

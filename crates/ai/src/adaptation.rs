@@ -72,16 +72,9 @@ impl ScriptedBrain {
                     "aggressive_neighbor",
                 )
             }
-        } else if self.adaptation == Adaptation::DefendedExpand
-            && (!dwell_elapsed
-                || self.opponents.rivals.values().any(|r| {
-                    r.nearest_distance
-                        .is_some_and(|d| d <= crate::opponents::NEIGHBOR_RADIUS)
-                        && r.border_strength >= spear_strength
-                }))
-        {
-            // Exit hysteresis: stay in DefendedExpand for the minimum dwell window and while
-            // any neighbor still holds at least one Spearman's worth of strength near the border.
+        } else if self.adaptation == Adaptation::DefendedExpand && !dwell_elapsed {
+            // Minimum dwell window before returning to Balanced so transient border patrols on
+            // the 5-turn assessment cadence do not thrash `balanced <-> defended_expansion`.
             (Adaptation::DefendedExpand, None, "aggressive_neighbor")
         } else {
             (
@@ -455,5 +448,49 @@ mod tests {
             "transient patrol blip within dwell cooldown should not re-flip to DefendedExpand"
         );
         assert_eq!(brain.strategy_switches().len(), 2);
+    }
+
+    #[test]
+    fn stationary_neighbor_garrison_does_not_pin_defended_expansion_past_dwell() {
+        // A single stationary neighbor Spearman sitting within 5 hexes of our border triggers
+        // DefendedExpand on arrival (border_strength_change), holds for the 15-turn dwell, and
+        // must then return to Balanced once the dwell expires with no further buildup.
+        let quiet = neighbor(Faction::Athens, &[]);
+        let stationary = ViewBuilder {
+            view: quiet.clone(),
+        }
+        .unit(10, ENEMY, UnitKind::Spearman, off(8, 6))
+        .build();
+        let mut brain =
+            ScriptedBrain::with_difficulty(Faction::India, 17, ME, AiDifficulty::Normal);
+
+        let mut v0 = quiet;
+        v0.turn = 10;
+        brain.orders(&v0);
+        assert_eq!(brain.adaptation, Adaptation::Balanced);
+
+        let mut v1 = stationary.clone();
+        v1.turn = 15;
+        brain.orders(&v1);
+        assert_eq!(brain.adaptation, Adaptation::DefendedExpand);
+
+        // Turn 20 and 25: within 15-turn dwell -> stays DefendedExpand.
+        for turn in [20, 25] {
+            let mut vt = stationary.clone();
+            vt.turn = turn;
+            brain.orders(&vt);
+            assert_eq!(brain.adaptation, Adaptation::DefendedExpand);
+        }
+
+        // Turn 30: 15 turns elapsed, single stationary Spearman (border_strength_change == 0,
+        // border_strength < 2 * Spearman) -> must exit DefendedExpand back to Balanced.
+        let mut v_exit = stationary;
+        v_exit.turn = 30;
+        brain.orders(&v_exit);
+        assert_eq!(
+            brain.adaptation,
+            Adaptation::Balanced,
+            "single stationary garrison must not pin DefendedExpand after dwell elapses"
+        );
     }
 }
