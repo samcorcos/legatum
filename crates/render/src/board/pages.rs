@@ -26,6 +26,12 @@ pub fn shown(density: f32) -> usize {
     ((14. * density) as usize).clamp(14, EACH)
 }
 
+/// Finer pages painted in one picture while the view zooms. Coarser pages already cover the ground during a zoom,
+/// so painting a full batch every frame holds the graphics chip back for little gain while outer ground is still moving past.
+pub fn zooming(density: f32) -> usize {
+    ((2. * density) as usize).clamp(2, 6)
+}
+
 /// How far ahead of a moving view its ground is painted: what it covers in this many pictures, at most so many CSS pixels at the
 /// aim, in so many steps.
 const PICTURES: f32 = 24.;
@@ -197,6 +203,8 @@ impl Pages {
         self.now += 1;
         let now = self.now;
         let mut list: Vec<Key> = Vec::new();
+        let mut finer: Vec<Key> = Vec::new();
+        let mut more = false;
         for &k in self.want.iter().rev() {
             let held = self.have.get_mut(&k).map(|page| page.1 = now).is_some();
             if held && !self.stale.contains(&k) {
@@ -205,11 +213,37 @@ impl Pages {
             // The coarsest come first and are never held back, so no ground is bare. Nor is a page that is out of date, or ground
             // that stood there sharp would go soft for longer when it changes.
             let full = k.0 + 1 == LEVELS || held;
-            if list.len() < if full { EACH } else { most } {
-                list.push(k);
+            if full {
+                if list.len() < EACH {
+                    list.push(k);
+                } else {
+                    more = true;
+                }
+            } else {
+                finer.push(k);
             }
         }
-        self.busy = !list.is_empty();
+        if !finer.is_empty() {
+            let room = most.saturating_sub(list.len());
+            if room < finer.len() {
+                if room > 0 {
+                    // Paint the ground nearest the middle of the view first so a zoom sharpens what stays in sight.
+                    let away = |k: &Key| {
+                        let ([x, y], half) = (corner(*k), side(k.0) / 2.);
+                        let [dx, dy] = [x + half - view.aim[0], y + half - view.aim[1]];
+                        dx * dx + dy * dy
+                    };
+                    finer.sort_unstable_by(|a, b| {
+                        b.0.cmp(&a.0)
+                            .then(away(a).total_cmp(&away(b)))
+                            .then(a.cmp(b))
+                    });
+                }
+                more = true;
+            }
+            list.extend(finer.into_iter().take(room));
+        }
+        self.busy = !list.is_empty() || more;
         if moving {
             // As far ahead as there is room for beside what is in sight, and so many a picture that each is ready in time.
             let (pace, mut due, mut soon) = (self.ahead.pace, vec![], 0);
@@ -275,6 +309,12 @@ impl Pages {
     /// Whether the last frame was seen from here too, and nothing it showed has changed.
     pub fn still(&self, view: &View, density: f32) -> bool {
         self.asked == Some((*view, density))
+    }
+
+    /// Whether the view changed zoom since the last frame at the same pixel density.
+    pub fn zooming_view(&self, view: &View, density: f32) -> bool {
+        self.asked
+            .is_some_and(|(old, sharp)| sharp == density && (old.zoom - view.zoom).abs() > 1e-4)
     }
 
     /// Whether another frame may have pages in sight to paint, seen from where the last one was. It ends though more is in
@@ -627,5 +667,62 @@ mod tests {
                 .next(&view(900., 1., 50.), 2., BOUNDS, |_| vec![], |_| true, EACH)
                 .is_empty()
         );
+    }
+
+    #[test]
+    fn zooming_paints_near_the_aim_first_and_leaves_no_ground_bare() {
+        let mut pages = Pages::default();
+        let start = view(900., 1.25, 50.);
+        while !pages
+            .next(&start, 1., BOUNDS, |_| vec![], |_| false, EACH)
+            .is_empty()
+        {}
+        assert!(!pages.zooming_view(&start, 1.));
+        let closer = view(900., 3.0, 50.);
+        assert!(pages.zooming_view(&closer, 1.));
+        let batch = pages.next(&closer, 1., BOUNDS, |_| vec![], |_| false, zooming(1.));
+        assert_eq!(batch.len(), zooming(1.));
+        assert!(pages.waiting());
+        let dist = |k: Key| {
+            let ([x, y], half) = (corner(k), side(k.0) / 2.);
+            (x + half - closer.aim[0]).hypot(y + half - closer.aim[1])
+        };
+        let picked: BTreeSet<Key> = batch.iter().map(|p| p.0).collect();
+        let max_level = picked.iter().map(|k| k.0).max().unwrap();
+        let farthest_picked = picked
+            .iter()
+            .filter(|k| k.0 == max_level)
+            .map(|&k| dist(k))
+            .fold(0f32, f32::max);
+        let nearest_unpicked = pages
+            .want
+            .iter()
+            .copied()
+            .filter(|k| k.0 == max_level && !pages.have.contains_key(k))
+            .map(dist)
+            .fold(f32::MAX, f32::min);
+        assert!(
+            farthest_picked <= nearest_unpicked + 1e-3,
+            "picked {farthest_picked} > unpicked {nearest_unpicked}"
+        );
+    }
+
+    #[test]
+    fn zero_budget_defers_finer_pages_without_dropping_waiting() {
+        let mut pages = Pages::default();
+        let start = view(900., 1.25, 50.);
+        while !pages
+            .next(&start, 1., BOUNDS, |_| vec![], |_| false, EACH)
+            .is_empty()
+        {}
+        let closer = view(900., 3.5, 50.);
+        let list = pages.next(&closer, 1., BOUNDS, |_| vec![], |_| false, 0);
+        assert!(list.is_empty());
+        assert!(
+            pages.waiting(),
+            "deferred finer pages must still ask for a redraw"
+        );
+        let next = pages.next(&closer, 1., BOUNDS, |_| vec![], |_| false, zooming(1.));
+        assert_eq!(next.len(), zooming(1.));
     }
 }

@@ -11,7 +11,9 @@ queue. Two unit packs then took one animation frame each to install (10 and
 for the canvas of borders and other marks. The packs' own paint copies took
 about 2 ms each. The shaders were already built.
 
-Every repaint of `TablePage` ends with WebGPU reading the entire canvas.
+Every full-page repaint of `TablePage` ends with WebGPU reading the entire canvas
+(zoom-only repaints on Linux with Intel graphics later moved to tiled `448×448`
+copies; see [zoom ground pages and marks](02-3d-zoom-ground-pages-and-marks.md)).
 Requesting a 2D context with `willReadFrequently` lets the browser keep those
 pixels in main memory. In a paired trial, synchronous marks copies fell from
 76–188 ms to 16–28 ms, but the longest gap still reached 301 ms. Check both

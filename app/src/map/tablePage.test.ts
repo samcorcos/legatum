@@ -88,6 +88,126 @@ describe('the page of flat marks', () => {
     expect(sent(input({ modeledWonders: new Set([7]) }))).toBe(true);
     expect(sent(input({ modeledWonders: new Set([7]) }))).toBe(false);
   });
+  it('paints zoom-only repaints in parts only on Linux Intel, without keeping slots, and repaints changed marks at once', () => {
+    vi.useFakeTimers();
+    try {
+      vi.spyOn(empire, 'empireZoomOn').mockReturnValue(false);
+      const linuxIntel = () => {
+        vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (X11; Linux x86_64)' });
+        const map = document.createElement('canvas');
+        vi.spyOn(map, 'getContext').mockReturnValue({ getConfiguration: () => ({ device: { adapterInfo: { vendor: 'intel' } } }) } as never);
+        return map;
+      };
+      let fakeNow = 0;
+      vi.spyOn(performance, 'now').mockImplementation(() => fakeNow);
+      const parts = {
+        install_page: vi.fn(),
+        begin_page: vi.fn(),
+        page_part: vi.fn(() => { fakeNow += 1; }),
+        finish_page: vi.fn(),
+        take_page: vi.fn(),
+        keep_page: vi.fn(),
+        show_page: vi.fn(),
+      };
+      const redraw = vi.fn();
+      const paged = new TablePage(linuxIntel(), redraw);
+      expect(paged.update(input({ dpr: 1 }, { zoom: 1.25 }), parts)).toBe(true);
+      expect(parts.install_page).toHaveBeenCalledTimes(1);
+      expect(parts.keep_page).not.toHaveBeenCalled();
+      // Within LOOSE (1.6x) stretch, Linux Intel builds the sharper page in parts and hands it over via take_page (unkept).
+      fakeNow += 33;
+      expect(paged.update(input({ dpr: 1 }, { zoom: 1.7 }), parts)).toBe(false);
+      expect(parts.install_page).toHaveBeenCalledTimes(1);
+      expect(parts.begin_page).toHaveBeenCalledTimes(1);
+      expect(parts.take_page).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(1000);
+      expect(parts.take_page).toHaveBeenCalledTimes(1);
+      expect(parts.keep_page).not.toHaveBeenCalled();
+      expect(parts.finish_page).not.toHaveBeenCalled();
+      expect(redraw).toHaveBeenCalled();
+      // A changed mark still repaints synchronously at once and cancels any in-flight zoom job.
+      fakeNow += 33;
+      expect(paged.update(input({ dpr: 1 }, { zoom: 2.6 }), parts)).toBe(false);
+      expect(parts.begin_page).toHaveBeenCalledTimes(2);
+      expect(parts.take_page).toHaveBeenCalledTimes(1);
+      expect(paged.update(input({ dpr: 1, selectedUnit: 5 }, { zoom: 2.6 }), parts)).toBe(true);
+      expect(parts.install_page).toHaveBeenCalledTimes(2);
+      expect(parts.keep_page).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(1000);
+      expect(parts.take_page).toHaveBeenCalledTimes(1);
+      paged.dispose();
+
+      // On macOS (direct GPU copy, frequentReads = false), zoom repaints stay synchronous and never touch tiled methods.
+      vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)' });
+      const macParts = { install_page: vi.fn(), begin_page: vi.fn(), page_part: vi.fn(), finish_page: vi.fn(), take_page: vi.fn(), keep_page: vi.fn(), show_page: vi.fn() };
+      const macMap = document.createElement('canvas');
+      vi.spyOn(macMap, 'getContext').mockReturnValue({ getConfiguration: () => ({ device: { adapterInfo: { vendor: 'apple' } } }) } as never);
+      const macPage = new TablePage(macMap, redraw);
+      expect(macPage.update(input({ dpr: 2 }, { zoom: 1.25 }), macParts)).toBe(true);
+      expect(macPage.update(input({ dpr: 2 }, { zoom: 1.7 }), macParts)).toBe(true);
+      expect(macParts.install_page).toHaveBeenCalledTimes(2);
+      expect(macParts.begin_page).not.toHaveBeenCalled();
+      expect(macParts.take_page).not.toHaveBeenCalled();
+      macPage.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it.each([1, 2])('keeps marks stretch within 1.6x during continuous zoom and sharpens quickly after stopping at %dx density', (dpr) => {
+    vi.useFakeTimers();
+    try {
+      vi.spyOn(empire, 'empireZoomOn').mockReturnValue(false);
+      vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (X11; Linux x86_64)' });
+      const map = document.createElement('canvas');
+      vi.spyOn(map, 'getContext').mockReturnValue({ getConfiguration: () => ({ device: { adapterInfo: { vendor: 'intel' } } }) } as never);
+      // Simulate realistic 1 ms per 448x448 tile cost so the 4 ms per-frame time budget governs pacing.
+      let fakeNow = 0;
+      vi.spyOn(performance, 'now').mockImplementation(() => fakeNow);
+      let lastDrawnZoom = 1.25;
+      vi.mocked(render.drawTablePage).mockImplementation((_ctx, drawn) => { lastDrawnZoom = drawn.cam.zoom; });
+      let shownZoom = 1.25;
+      let jobZoom = 1.25;
+      const parts = {
+        install_page: vi.fn(() => { shownZoom = lastDrawnZoom; }),
+        begin_page: vi.fn(),
+        page_part: vi.fn(() => { fakeNow += 1; jobZoom = lastDrawnZoom; }),
+        finish_page: vi.fn(),
+        take_page: vi.fn(() => { shownZoom = jobZoom; }),
+        keep_page: vi.fn(),
+        show_page: vi.fn(),
+      };
+      const paged = new TablePage(map, () => {});
+      paged.update(input({ dpr }, { zoom: 1.25 }), parts);
+      expect(shownZoom).toBeCloseTo(1.25, 2);
+
+      // Simulate a continuous 2-second zoom from 1.25x to 4.8x at ~33 ms/frame.
+      let maxStretch = 1;
+      for (let t = 33; t <= 2000; t += 33) {
+        fakeNow = t;
+        const zoom = 1.25 * Math.pow(4.8 / 1.25, Math.min(1, t / 2000));
+        paged.update(input({ dpr }, { zoom }), parts);
+        const stretch = Math.max(zoom / shownZoom, shownZoom / zoom);
+        maxStretch = Math.max(maxStretch, stretch);
+        vi.advanceTimersByTime(33);
+      }
+      expect(maxStretch).toBeLessThanOrEqual(1.6 + 1e-6);
+      expect(parts.keep_page).not.toHaveBeenCalled();
+
+      // After stopping at 4.8x, marks must become sharp (within 1.25x) quickly without finishing an outdated zoom first.
+      let waitMs = 0;
+      while (Math.max(4.8 / shownZoom, shownZoom / 4.8) > 1.25 && waitMs < 2000) {
+        fakeNow += 16;
+        waitMs += 16;
+        vi.advanceTimersByTime(16);
+      }
+      expect(Math.max(4.8 / shownZoom, shownZoom / 4.8)).toBeLessThanOrEqual(1.25);
+      expect(waitMs).toBeLessThanOrEqual(450);
+      if (dpr === 1) expect(parts.install_page).toHaveBeenCalledTimes(1);
+      paged.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 describe('pages painted ahead for the way to the Empire map', () => {

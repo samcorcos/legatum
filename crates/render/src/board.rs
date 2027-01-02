@@ -194,6 +194,8 @@ pub struct Board {
     pub close_work: close::Work,
     /// A pack came in since the last frame, which is work enough for the next.
     took_in: bool,
+    /// A marks page finished uploading since the last frame, which already submitted mipmap passes.
+    marks_uploaded: bool,
     /// The units seen from close by and the finer packs of all that has one (`close_units.rs`), and whether anything may show from close
     /// by. Off, those packs are neither fetched nor drawn.
     pub close_ups: bool,
@@ -771,6 +773,7 @@ impl Board {
             more_to_come: false,
             close_work: Default::default(),
             took_in: false,
+            marks_uploaded: false,
             close_ups: true,
             unit_squads: false,
             close_units: Default::default(),
@@ -1986,6 +1989,7 @@ impl Board {
         self.ground
             .mark(d, q, texels, width / texels[0] as f32, copy);
         self.marks = marks;
+        self.marks_uploaded = true;
         Ok(())
     }
 
@@ -2021,6 +2025,26 @@ impl Board {
         Ok(())
     }
 
+    /// All its parts are in: lay the coming page on the board in place of the one that shows,
+    /// without keeping it in a slot so later same-size [`Self::install_page`] updates reuse its texture.
+    pub fn take_page(
+        &mut self,
+        d: &Device,
+        q: &Queue,
+        marks: [f32; 4],
+    ) -> Result<(), &'static str> {
+        let sound = marks.iter().all(|v| v.is_finite()) && marks[2] > 0. && marks[3] > 0.;
+        if !sound {
+            return Err("Invalid page");
+        }
+        let page = self.coming_page.take().ok_or("No page")?;
+        let texel = marks[2] / page.width() as f32;
+        self.ground.take_marks(d, q, page, texel);
+        self.marks = marks;
+        self.marks_uploaded = true;
+        Ok(())
+    }
+
     /// All its parts are in: it is kept as `slot`, for this rectangle of the board. With `show` it lies there from the
     /// next frame on; otherwise the one that shows stays.
     pub fn finish_page(
@@ -2040,6 +2064,7 @@ impl Board {
         let shown = (!show).then(|| (self.ground.keep_marks(), self.marks));
         self.ground.take_marks(d, q, page, texel);
         self.marks = marks;
+        self.marks_uploaded = true;
         self.keep_page(slot);
         if let Some((page, marks)) = shown {
             self.ground.lay_marks(page);
@@ -3195,6 +3220,7 @@ impl Board {
         }
         self.caravans.go(seconds);
         self.close_units(d, &view, density, &sees);
+        let took = self.took_in;
         self.close_up(d);
         // Flat land has no shadows, so nothing casts one.
         let lights = sun.sees();
@@ -3220,7 +3246,15 @@ impl Board {
         let uniform = self.view_uniform(&view, &sun, density, seconds);
         q.write_buffer(&self.light.uniform, 0, bytemuck::bytes_of(&uniform));
         self.warm_close(d, q);
-        let mut most = pages::shown(density);
+        let marks = std::mem::take(&mut self.marks_uploaded);
+        let heavy_upload = took || marks;
+        let mut most = if heavy_upload {
+            0
+        } else if self.pages.zooming_view(&view, density) {
+            pages::zooming(density)
+        } else {
+            pages::shown(density)
+        };
         if self.opening {
             most = pages::EACH;
             // The first picture comes as soon as it can, with one batch.
@@ -8089,5 +8123,77 @@ mod tests {
                 .any(|p| p == "unit-settler-close"),
             "single-figure Settler keeps its close-up threshold when squads are on"
         );
+    }
+
+    #[test]
+    fn take_page_leaves_marks_reusable_by_install_page() {
+        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+        let Ok(adapter) = pollster::block_on(instance.request_adapter(&Default::default())) else {
+            return eprintln!("skipped: no graphics here");
+        };
+        let (d, q) = &pollster::block_on(adapter.request_device(&Default::default())).unwrap();
+        let mut board = Board::new(d, TextureFormat::Rgba8Unorm);
+        let zero = vec![0u8; 64 * 64 * 4];
+        let write = |to: wgpu::TexelCopyTextureInfo| {
+            q.write_texture(
+                to,
+                &zero,
+                wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(64 * 4),
+                    rows_per_image: Some(64),
+                },
+                wgpu::Extent3d {
+                    width: 64,
+                    height: 64,
+                    depth_or_array_layers: 1,
+                },
+            );
+        };
+        board.begin_page(d, [64, 64]).unwrap();
+        board.page_part([0, 0], [64, 64], write).unwrap();
+        board.take_page(d, q, [0., 0., 128., 128.]).unwrap();
+        assert!(board.marks_uploaded);
+        board.ground.bind(d);
+        assert!(board.ground.groups.is_some());
+        board
+            .install_page(d, q, [64, 64], [0., 0.], [128., 128.], write)
+            .unwrap();
+        assert!(
+            board.ground.groups.is_some(),
+            "same-size install_page after take_page must reuse marks, lines, and bind groups"
+        );
+        // Positive control: keeping the page marks it shared, forcing reallocation on the next install_page.
+        board.keep_page(0);
+        board
+            .install_page(d, q, [64, 64], [0., 0.], [128., 128.], write)
+            .unwrap();
+        assert!(
+            board.ground.groups.is_none(),
+            "kept page must stay untouched and trigger reallocation on install_page"
+        );
+        // Taking marks_uploaded unconditionally clears it even when took_in is also true.
+        board.took_in = true;
+        board.marks_uploaded = true;
+        let screen = d
+            .create_texture(&wgpu::TextureDescriptor {
+                label: None,
+                size: wgpu::Extent3d {
+                    width: 64,
+                    height: 64,
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: TextureFormat::Rgba8Unorm,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+                view_formats: &[],
+                texture_binding_view_dimension: None,
+            })
+            .create_view(&Default::default());
+        board.set_view([0., 0.], 1.25, 50., 0., [64., 64.]).unwrap();
+        board.draw(d, q, &screen, [64, 64], 1.);
+        assert!(!board.marks_uploaded);
     }
 }
