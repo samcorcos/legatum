@@ -554,6 +554,33 @@ fn buying_a_named_city_counts_for_take_terms() {
         assert!(r.targets[0].done);
     }
 
+    // Hold(3): if the seller retakes the bought city and keeps it in Peace, `t.own` clears so
+    // the city stays named as a rival target on subsequent turns instead of dropping as Changed.
+    {
+        let mut f = field();
+        f.s.player_mut(P0).faction = Faction::Byzantium;
+        set_war(&mut f.s, P1, None);
+        let (mut r, m) = began(&f, &[take(Aim::Nearest, 1, Terms::Hold(3))]);
+        let bought = buy_event(&mut f.s, f.near);
+        assert!(tend(&f.s, &mut r, &m, &[bought]).is_empty());
+
+        // Seller P1 retakes f.near and legally keeps it in Peace.
+        f.s.turn += 1;
+        let c = f.s.cities.get_mut(&f.near).unwrap();
+        c.owner = P1;
+        c.occupied_from = None;
+        assert!(tend(&f.s, &mut r, &m, &[]).is_empty());
+        let near_t = r.targets.iter().find(|t| t.city == f.near).unwrap();
+        assert_eq!(near_t.taken, None);
+        assert_eq!(near_t.owner, P1);
+        assert!(!near_t.own);
+
+        // Next turn: f.near stays named as a rival city of P1 (never drops as Retarget::Changed).
+        f.s.turn += 1;
+        assert!(tend(&f.s, &mut r, &m, &[]).is_empty());
+        assert!(names(&r).contains(&f.near));
+    }
+
     // Return and Triumph do not accept a purchase: the city drops with Retarget::Yours.
     for terms in [Terms::Return, Terms::Triumph] {
         let mut f = field();
@@ -708,6 +735,149 @@ fn byzantium_buy_city_order_completes_drive_out_your_hireling() {
         "expected MissionCompleted after 3 turns held: {ev4:?}"
     );
     assert!(record(&s4, P0, slot).unwrap().done.is_some());
+}
+
+/// One purchase counts for one mission only: when both "Climb in by night" (3-1, Take) and
+/// "Buy back the hill town" (3-2, Buy) are active, buying a city named by 3-1 credits 3-1 and
+/// leaves 3-2's Buy count at 0 (#5379).
+#[test]
+fn one_purchase_does_not_pay_both_take_and_buy_missions() {
+    let mut s = test_game(&[
+        (Faction::Byzantium, 0),
+        (Faction::Germany, 1),
+        (Faction::Rome, 2),
+    ]);
+    let cap = found(&mut s, P0, at(4, 4));
+    let host_a = found(&mut s, P0, at(8, 4));
+    let host_b = found(&mut s, P0, at(8, 8));
+    let _ger_cap = found(&mut s, P1, at(16, 10));
+    let target_city = found(&mut s, P1, at(12, 4));
+    let _rom_cap = found(&mut s, PlayerId(2), at(4, 14));
+    let b_pos = at(10, 4);
+    let g_pos = at(11, 4);
+    {
+        let t = s.map.get_mut(b_pos).unwrap();
+        t.owner = Some(P0);
+        t.city = Some(host_a);
+    }
+    {
+        let t = s.map.get_mut(g_pos).unwrap();
+        t.owner = Some(P1);
+        t.city = Some(target_city);
+    }
+    open_age(&mut s, 4);
+    for p in 0..s.players.len() {
+        for i in 0..s.map.len() {
+            s.players[p].explored.set(i);
+        }
+    }
+    let teams: Vec<TeamId> = s.teams();
+    let mut d = DiplomacyState::new(teams.iter().copied());
+    for a in &teams {
+        for b in teams.iter().filter(|b| *b > a) {
+            d.meet(*a, *b);
+        }
+    }
+    s.diplomacy = Some(d);
+    s.player_mut(P0).gold = 5000;
+    s.player_mut(P0).is_human = true;
+    // Unlock chapter 3 by marking chapter 2 done.
+    let ch2 = Slot::new(2, 1).unwrap();
+    let mut done_ch2 = fresh_record(&s, P0, &s.cities[&cap], ch2.mission(Faction::Byzantium));
+    done_ch2.active = false;
+    done_ch2.done = Some(1);
+    done_ch2.scoring = true;
+    s.player_mut(P0).missions.insert(ch2.key(), done_ch2);
+
+    let take_slot = Slot::new(3, 1).unwrap();
+    let buy_slot = Slot::new(3, 2).unwrap();
+    assert_eq!(
+        take_slot.mission(Faction::Byzantium).name,
+        "Climb in by night"
+    );
+    assert_eq!(
+        buy_slot.mission(Faction::Byzantium).name,
+        "Buy back the hill town"
+    );
+
+    // Turn 1: begin both 3-1 (in host_a, within 5 of rival land) and 3-2 (in host_b, provincial).
+    let mut start_orders = BTreeMap::new();
+    start_orders.insert(
+        P0,
+        vec![
+            Order::PursueMission {
+                chapter: take_slot.chapter,
+                route: take_slot.route,
+                city: Some(host_a),
+                target: None,
+            },
+            Order::PursueMission {
+                chapter: buy_slot.chapter,
+                route: buy_slot.route,
+                city: Some(host_b),
+                target: None,
+            },
+        ],
+    );
+    let (s1, _) = crate::rules::resolve_turn(&s, &start_orders);
+    let take_rec = record(&s1, P0, take_slot).expect("3-1 active");
+    let buy_rec = record(&s1, P0, buy_slot).expect("3-2 active");
+    assert!(take_rec.active && buy_rec.active);
+    assert!(
+        take_rec.targets.iter().any(|t| t.city == target_city),
+        "target city named by 3-1: {:?}",
+        take_rec.targets
+    );
+
+    // Turn 2: buy target_city. Only 3-1 should credit it; 3-2's Buy count stays 0.
+    let mut buy_orders = BTreeMap::new();
+    buy_orders.insert(P0, vec![Order::BuyCity { city: target_city }]);
+    let (s2, _) = crate::rules::resolve_turn(&s1, &buy_orders);
+    let take_after = record(&s2, P0, take_slot).expect("3-1 still active (needs veterans)");
+    let buy_after = record(&s2, P0, buy_slot).expect("3-2 still active");
+    assert!(
+        take_after
+            .targets
+            .iter()
+            .any(|t| t.city == target_city && t.done),
+        "3-1 Take target should be done: {:?}",
+        take_after.targets
+    );
+    assert_eq!(
+        buy_after.counts[0], 0,
+        "3-2 Buy count must not double-count a city credited to 3-1"
+    );
+}
+
+#[test]
+fn byzantium_tree_text_reports_four_combat_missions_and_buy_wording() {
+    let tree = text::tree(Faction::Byzantium);
+    let combat: Vec<&str> = tree
+        .missions
+        .iter()
+        .filter(|m| m.fights)
+        .map(|m| m.name)
+        .collect();
+    assert_eq!(
+        combat,
+        vec![
+            "Break the great siege",
+            "Hold the Danube fort",
+            "Settle for a share",
+            "Throw them off the pass",
+        ]
+    );
+    let carthage = tree
+        .missions
+        .iter()
+        .find(|m| m.name == "Win back Carthage")
+        .unwrap();
+    assert!(
+        carthage.deeds[0].starts_with("Take or buy ")
+            && carthage.deeds[0].ends_with("and still own it at Peace"),
+        "{}",
+        carthage.deeds[0]
+    );
 }
 
 /// One capture pays one mission, and one city pays once in each War.

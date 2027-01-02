@@ -21,7 +21,8 @@ pub struct Target {
     pub name: String,
     /// Whom it has to be taken from: its owner by law when it was named.
     pub owner: PlayerId,
-    /// The empire's own city, held by `owner`'s army.
+    /// The empire's own city: either named while occupied by `owner`'s army, or bought from
+    /// `owner` and now legally ours while `Hold` runs.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub own: bool,
     /// The turn the empire's army took it, until it loses it again in the War.
@@ -467,6 +468,57 @@ enum Turn {
     Drop(Target, Retarget),
 }
 
+/// Whether `events` record `p` buying `t`'s city from `t.owner` for buyable terms.
+fn bought_event(events: &[Event], p: PlayerId, t: &Target, terms: Terms) -> bool {
+    terms.buyable()
+        && events.iter().any(|e| {
+            matches!(e, Event::CityBought { city, buyer, seller, .. }
+                if *city == t.city && *buyer == p && *seller == t.owner)
+        })
+}
+
+/// Cities bought this turn that an active `Take` mission of `p` will credit (`judge`). One
+/// purchase counts for one mission: `Deed::Buy` skips any city claimed here.
+pub(super) fn buy_claims(
+    state: &GameState,
+    p: PlayerId,
+    faction: Faction,
+    events: &[Event],
+) -> BTreeSet<CityId> {
+    let mut claimed = BTreeSet::new();
+    for slot in Slot::all() {
+        let Some(r) = record(state, p, slot) else {
+            continue;
+        };
+        if !r.active
+            || r.started == state.turn
+            || recovered(state, p, r)
+            || !owned(state, p, r.city)
+        {
+            continue;
+        }
+        let mission = slot.mission(faction);
+        let Some((_, _, _, terms)) = take(mission) else {
+            continue;
+        };
+        if !terms.buyable() {
+            continue;
+        }
+        let ring = ring_of(mission);
+        for t in &r.targets {
+            if !t.done
+                && t.taken.is_none()
+                && state.cities.contains_key(&t.city)
+                && bought_event(events, p, t, terms)
+                && (ring.is_none() || t.ringed || ring_closed(state, p, t, ring))
+            {
+                claimed.insert(t.city);
+            }
+        }
+    }
+    claimed
+}
+
 /// Judge one named city at the end of the turn.
 #[allow(clippy::too_many_arguments)]
 fn judge(
@@ -495,11 +547,7 @@ fn judge(
     });
     // Byzantium's Buy a city takes control of a named rival city when the mission does not ask
     // for a War settlement that returns it (`Return`, `Triumph`).
-    let bought = matches!(terms, Terms::Taken | Terms::Hold(_) | Terms::Keep)
-        && events.iter().any(|e| {
-            matches!(e, Event::CityBought { city, buyer, seller, .. }
-                if *city == t.city && *buyer == p && *seller == t.owner)
-        });
+    let bought = bought_event(events, p, &t, terms);
     let mut captured = sacked
         || bought
         || events.iter().any(
@@ -562,11 +610,15 @@ fn judge(
         t.captor = holder(state, p, c);
     }
     if t.taken.is_some() && c.owner != p && (foe(t.owner) || t.own) {
-        // Lost again in the War (or a bought city was occupied): take it once more.
+        // Lost again in the War (or a bought/owned city was lost): take it once more.
         t.taken = None;
         t.captor = None;
-        if t.own && of == p && !c.owner.is_barbarian() {
-            t.owner = c.owner;
+        if t.own {
+            if of == p && !c.owner.is_barbarian() {
+                t.owner = c.owner;
+            } else if of != p {
+                t.own = false;
+            }
         }
     }
     let kept = of == p && (t.own || t.taken.is_some());

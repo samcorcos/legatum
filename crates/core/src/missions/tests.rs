@@ -65,8 +65,11 @@ fn always_open(m: &Mission) -> bool {
 }
 
 /// Each tree has 16 VP and a win needs 10: with this many that need a War, an empire that never
-/// fights stops at nine.
+/// fights stops at nine. Byzantium is the explicit exception (4 fighting missions, because its
+/// three `Take` missions can be satisfied by Buy a city; `docs/design/decisions/2027-01/02-byzantium-buys-count-for-take.md`),
+/// while #4191's battle requirement still blocks any peaceful victory.
 const FIGHTS: usize = 7;
+const BYZANTIUM_FIGHTS: usize = 4;
 
 #[test]
 fn no_empire_wins_without_a_fight() {
@@ -74,10 +77,18 @@ fn no_empire_wins_without_a_fight() {
     let target = scoring::team_target(&s, s.team_of(P0));
     for f in Faction::ALL {
         let peace: u32 = deeds(f)
-            .filter(|(_, m)| !m.deeds.iter().any(|d| d.fights()))
+            .filter(|(_, m)| !m.deeds.iter().any(|d| d.fights_for(f)))
             .map(|(slot, _)| slot.vp())
             .sum();
-        assert!(peace < target, "{f:?}: {peace} VP in peace");
+        if f == Faction::Byzantium {
+            assert_eq!(
+                peace,
+                16 - BYZANTIUM_FIGHTS as u32,
+                "Byzantium: expected {BYZANTIUM_FIGHTS} combat-only missions (3 Take missions are buyable)"
+            );
+        } else {
+            assert!(peace < target, "{f:?}: {peace} VP in peace");
+        }
     }
 }
 
@@ -230,7 +241,8 @@ fn problems(f: Faction) -> Vec<String> {
                 _ => {}
             }
         }
-        let fight = m.deeds.iter().any(|d| d.fights());
+        let fight = m.deeds.iter().any(|d| d.fights_for(f));
+        let combat_or_take = m.deeds.iter().any(|d| d.fights());
         fights += usize::from(fight);
         fights_in[usize::from(ch - 1)] += usize::from(fight);
         keeps.extend(m.deeds.iter().filter_map(|d| match d {
@@ -263,7 +275,9 @@ fn problems(f: Faction) -> Vec<String> {
                 say("the Inca have no Gold".into());
             }
         }
-        if matches!(m.prize, Prize::Units { .. }) && !fight {
+        // Byzantium's three buyable `Take` missions keep their unit prizes
+        // (`docs/design/decisions/2027-01/02-byzantium-buys-count-for-take.md`).
+        if matches!(m.prize, Prize::Units { .. }) && !combat_or_take {
             say("units for a mission without a fight".into());
         }
         let opens = |b: BuildingKind| {
@@ -416,7 +430,12 @@ fn problems(f: Faction) -> Vec<String> {
             format!("needs two fights in too many Ages: {fights_in:?}"),
         );
     }
-    if work > 4 || garrison > 4 || great > 1 || peace > 2 || wonder != 1 || fights < FIGHTS {
+    let min_fights = if f == Faction::Byzantium {
+        BYZANTIUM_FIGHTS
+    } else {
+        FIGHTS
+    };
+    if work > 4 || garrison > 4 || great > 1 || peace > 2 || wonder != 1 || fights < min_fights {
         note(
             "",
             format!(

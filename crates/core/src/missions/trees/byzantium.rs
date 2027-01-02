@@ -37,7 +37,7 @@ pub(super) const TREE: Tree = Tree {
             Mission {
                 name: "Break the great siege",
                 why: "An army and a fleet are coming for the city. Finish its walls and let your archers work.",
-                history: "The emperor Anastasius II had repaired the walls of Constantinople before an Arab army and fleet arrived in 717. The defenders destroyed ships with Greek fire, a burning liquid. Bulgar allies helped them on land, and the siege ended in 718.",
+                history: "The emperor Anastasius II had repaired the Walls of Constantinople before an Arab army and fleet arrived in 717. The defenders destroyed ships with Greek fire, a burning liquid. Bulgar allies helped them on land, and the siege ended in 718.",
                 site: &[Capital],
                 deeds: &[
                     GreatDeed,

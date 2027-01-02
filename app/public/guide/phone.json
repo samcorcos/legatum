@@ -1512,7 +1512,7 @@
     },
     {
      "k": "p",
-     "t": "**Fighting.** At least seven missions in every tree require combat. Some ask you to take a city, defeat rival units or win a payment in a peace agreement. Without a War you can score nine at most, so no empire wins in peace."
+     "t": "**Fighting.** At least seven missions in every tree require combat, except for Byzantium, which can buy cities to finish three of its conquest missions (leaving four that require combat). Some missions ask you to take a city, defeat rival units or win a payment in a peace agreement. No empire can win without fighting a rival at least once."
     },
     {
      "k": "p",
@@ -1532,7 +1532,7 @@
     },
     {
      "k": "p",
-     "t": "**Fixed once begun.** The names can change each turn until you begin the mission. Then they stay. Each named city wears the mission’s mark on the map, and its owner is told. A city drops off if it is destroyed, changes owner or falls in a way that doesn’t count, or if its owner becomes your ally. If too few are left, the mission is cancelled. Its progress is lost, and you can begin it again with new cities. If a border closes and your army knows no way there, the mission goes on and tells you once. One capture never counts for two missions. Your own army must take the city, or Byzantium may buy it when the mission does not ask to give it back."
+     "t": "**Fixed once begun.** The names can change each turn until you begin the mission. Then they stay. Each named city wears the mission’s mark on the map, and its owner is told. A city drops off if it is destroyed, changes owner or falls in a way that doesn’t count, or if its owner becomes your ally. If too few are left, the mission is cancelled. Its progress is lost, and you can begin it again with new cities. If a border closes and your army knows no way there, the mission goes on and tells you once. One capture or purchase never counts for two missions. Your own army must take the city. Byzantium can also buy it, unless the mission asks you to give the city back."
     },
     {
      "k": "p",

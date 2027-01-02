@@ -95,8 +95,8 @@ fn named(v: &PlayerView) -> impl Iterator<Item = (&MissionView, &TargetView, Ter
 }
 
 /// Whether a deed asks for a fight or a raid, which takes a War.
-fn needs_war(d: Deed) -> bool {
-    d.fights()
+fn needs_war(d: Deed, faction: Faction) -> bool {
+    d.fights_for(faction)
         || matches!(
             d,
             Deed::Raid(_) | Deed::Ring(_) | Deed::Encamp { .. } | Deed::Tribute(_)
@@ -1360,7 +1360,21 @@ impl Planner<'_> {
                     && !p.done
                     && p.have == 0
                     && match d {
-                        _ if needs_war(d) => self.active_war_teams().is_empty(),
+                        // Byzantium can satisfy buyable Take targets at Peace, so only treat them
+                        // as stalled at Peace when no untaken target is buyable or saveable.
+                        Deed::Take { .. } if d.buyable_by(self.faction) => {
+                            self.active_war_teams().is_empty()
+                                && !a.targets.iter().any(|t| {
+                                    !t.done
+                                        && t.taken.is_none()
+                                        && v.city_buys.iter().any(|b| {
+                                            b.buyer == v.me
+                                                && b.city == t.city
+                                                && (b.blocker.is_none() || b.short_of_gold > 0)
+                                        })
+                                })
+                        }
+                        _ if needs_war(d, self.faction) => self.active_war_teams().is_empty(),
                         Deed::Abroad { .. } | Deed::Friends(_) => {
                             !v.players.iter().any(|q| q.alive && self.partner(q.id))
                         }
@@ -2393,17 +2407,9 @@ impl Planner<'_> {
 
     /// Whether an active `Take` mission names `city` and buying it counts toward the mission.
     pub(crate) fn mission_buys_target(&self, city: CityId) -> bool {
-        named(self.view()).any(|(m, t, terms)| {
-            t.city == city
-                && t.taken.is_none()
-                && matches!(terms, Terms::Taken | Terms::Hold(_) | Terms::Keep)
-                && (t.ringed
-                    || !slot(m)
-                        .mission(self.faction)
-                        .deeds
-                        .iter()
-                        .any(|d| matches!(d, Deed::Ring(_))))
-        })
+        self.plays_missions()
+            && named(self.view())
+                .any(|(_, t, terms)| t.city == city && t.taken.is_none() && terms.buyable())
     }
 }
 

@@ -378,9 +378,7 @@ pub fn deed(whose: Whose, faction: Faction, deed: Deed) -> String {
 fn take(whose: Whose, faction: Faction, aim: Aim, cities: u8, terms: Terms) -> String {
     let own = whose.own();
     let sacks = faction == Faction::Celts && !matches!(aim, Aim::Capital | Aim::Lost);
-    let buys = faction == Faction::Byzantium
-        && aim != Aim::Capital
-        && matches!(terms, Terms::Taken | Terms::Hold(_) | Terms::Keep);
+    let buys = Deed::Take { aim, cities, terms }.buyable_by(faction);
     let verb = if sacks {
         "Sack"
     } else if buys {
@@ -393,7 +391,7 @@ fn take(whose: Whose, faction: Faction, aim: Aim, cities: u8, terms: Terms) -> S
     let end = match terms {
         Terms::Taken => String::new(),
         Terms::Hold(n) => format!(" and hold {them} for {n} turns in a row"),
-        Terms::Keep if buys => format!(" and keep {them} once at Peace"),
+        Terms::Keep if buys => format!(" and still own {them} at Peace"),
         Terms::Keep => format!(" and keep {them} when {own} War ends"),
         Terms::Return => format!(" and give {them} back when {own} War ends"),
         Terms::Triumph => {
@@ -623,7 +621,7 @@ pub fn tree(faction: Faction) -> TreeText {
                         Deed::Take { terms, .. } => Some(*terms),
                         _ => None,
                     }),
-                    fights: m.deeds.iter().any(|d| d.fights()),
+                    fights: m.deeds.iter().any(|d| d.fights_for(faction)),
                     wonder: m.deeds.iter().position(|d| matches!(d, Deed::Wonder(_))),
                     vp: slot.vp(),
                     age: slot.age(),

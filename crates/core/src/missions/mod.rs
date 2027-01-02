@@ -1370,6 +1370,7 @@ pub(crate) fn update(state: &mut GameState, events: &mut Vec<Event>) {
     for (p, faction) in players {
         let counted = demand::follow(state, p, events);
         let claims = rout_claims(state, p, faction, events);
+        let buy_claims = targets::buy_claims(state, p, faction, events);
         for slot in Slot::all() {
             let Some(r) = record(state, p, slot) else {
                 continue;
@@ -1404,18 +1405,20 @@ pub(crate) fn update(state: &mut GameState, events: &mut Vec<Event>) {
                         .get(city)
                         .is_some_and(|c| c.owner == p && can_burn(state, c))
                 });
-                let own_kills: Vec<Event> = events
+                let own_events: Vec<Event> = events
                     .iter()
                     .filter(|e| {
                         !matches!(e, Event::UnitDestroyed { unit, .. }
                             if claims.get(unit).is_some_and(|by| *by != slot))
+                            && !matches!(e, Event::CityBought { city, buyer, .. }
+                                if *buyer == p && buy_claims.contains(city))
                     })
                     .cloned()
                     .collect();
-                let seen = if claims.is_empty() {
+                let seen = if claims.is_empty() && buy_claims.is_empty() {
                     &*events
                 } else {
-                    &own_kills
+                    &own_events
                 };
                 count(state, p, &mut r, mission, seen);
                 let before: Vec<CityId> = r
