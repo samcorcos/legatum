@@ -885,6 +885,15 @@ describe('siege tip', () => {
     expect(strategyTip(v, {})!.why).not.toMatch(/Alpine/);
   });
 
+  it('does not send an army of only horses to Mathematics (#5384)', async () => {
+    const { v, unit, walled } = await besieging();
+    v.research.current = null; v.research.queue = [];
+    expect(strategyTip(v, {})?.id).toBe(`tip:siege:${walled.owner}`);
+    v.units = v.units.filter((u) => u.owner !== v.me || u.id === unit.id);
+    unit.kind = 'Horseman';
+    expect(strategyTip(v, {})?.id).not.toBe(`tip:siege:${walled.owner}`);
+  });
+
   it('points at Mathematics first, then at the Siege button, and stops once a unit has Siege', async () => {
     const { v, unit, walled } = await besieging();
     v.research.current = null; v.research.queue = [];

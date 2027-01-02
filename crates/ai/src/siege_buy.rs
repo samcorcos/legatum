@@ -6,8 +6,8 @@
 //!   land, Gold and Iron to spare) as covered at its price (`add_siege_cover`);
 //! - before the army leaves, `plan_siege_buys` buys Siege for the force near a walled war
 //!   target, the units that stand at home first, as far as the treasury keeps its reserve;
-//! - Industrial and later land units have Siege built in through their own era tier
-//!   (`data::siege_cover`): they are never offered a purchase.
+//! - Industrial and later melee and ranged units, and armour from the Early Tank on, have Siege
+//!   built in through their own era tier (`data::siege_cover`): they are never offered a purchase.
 
 use crate::scripted::Planner;
 use legatum_core::data;
