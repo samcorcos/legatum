@@ -7,6 +7,7 @@ import * as cityFire from '../cityFire';
 import { beginWonder, FixtureClient, viewFromFixture } from '../test/fixtureEngine';
 import { nextStep, pendingDecisions } from '../turnFlow';
 import { siegeFixture } from '../test/siegeFixture';
+import { researchFixture } from '../test/researchFixture';
 import { improvementCity } from '../test/improvementsFixture';
 import { advisor_orders } from '../wasm-pkg/legatum.js';
 import { hexEq, neighbors, tileIndex } from '../hex';
@@ -958,7 +959,8 @@ describe('one decision at a time', () => {
       .toBe('With Sailing and Banking, cross the Ocean to the east. Found a city there and it manages its own Production.');
     expect(advisorWhy({ type: 'SetResearch', tech: 'Sailing' }, view)).toBe('Sailing lets your land units cross Coast tiles.');
     expect(advisorWhy({ type: 'SetResearchQueue', techs: ['Sailing'] }, view)).toBe('Sailing lets your land units cross Coast tiles.');
-    expect(advisorSuggestion({ ...ctx([], null, [{ type: 'SetResearch', tech: 'Sailing' }]), techOpen: true }, ['welcome'], [])?.why)
+    const irrigated = viewFromFixture(researchFixture('India'), 0);
+    expect(advisorSuggestion({ ...ctx([], null, [{ type: 'SetResearch', tech: 'Sailing' }]), view: irrigated, techOpen: true }, ['welcome'], [])?.why)
       .toBe('Sailing lets your land units cross Coast tiles.');
   });
 

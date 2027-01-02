@@ -2521,8 +2521,8 @@ pub(crate) fn tech_cost_total(
     total
 }
 
-/// Whether the player may research `tech` now: the strict era gate. It must be unknown and in
-/// the player's current era; there are no prerequisites inside an era (`crate::eras`).
+/// Whether the player may research `tech` now. It is unknown, and its prerequisites and every
+/// technology two or more eras back are known (`crate::eras`).
 pub fn tech_available(state: &GameState, p: crate::types::PlayerId, tech: TechId) -> bool {
     crate::eras::researchable(state.setup.rule_experiments, state.player(p), tech)
 }
