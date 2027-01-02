@@ -114,3 +114,81 @@ for (const size of SIZES) test(`a lesson that starts at its second step still sa
   await page.waitForTimeout(400);
   await page.screenshot({ path: test.info().outputPath('heal-why.png') });
 });
+
+for (const size of SIZES) for (const map of ['2d', '3d'] as const) test(`How to win waits while a unit is selected on touch and returns unclipped on the ${map} map ${size.name} (#5428)`, async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: size.width, height: size.height });
+  await page.addInitScript((m) => localStorage.setItem('legatum.map-view.v1', m), map);
+  const game = diplomacyState(3, { strangers: true });
+  game.units = game.units.filter((u) => u.owner !== 0);
+  const scout = spawnUnit(game, 0, 'Scout', { q: 9, r: 8 }, false);
+  const settler = spawnUnit(game, 0, 'Settler', { q: 10, r: 8 }, false);
+  game.cities[0].producing = { kind: 'Building', building: 'Granary' };
+  game.players[0].research = 'Currency';
+  refreshVision(game);
+  await loadFixture(page, coreFixture(game), game.turn, { seen: ['welcome', 'report'] });
+  if (map === '3d') {
+    test.skip(!await page.evaluate(async () => !!await (navigator as unknown as { gpu?: { requestAdapter(): Promise<unknown> } }).gpu?.requestAdapter()), 'no graphics card');
+    await expect(page.locator('canvas.map-canvas')).toHaveAttribute('data-map-mode', '3d', { timeout: 60_000 });
+  }
+  const advisor = page.getByTestId('advisor');
+  const assertHowToWinUnclipped = async (label: string) => {
+    await expect(advisor).toHaveAttribute('data-advisor-id', 'howToWin');
+    await expect(advisor).toBeVisible();
+    await shot(page, size, label);
+    const metrics = await advisor.evaluate((el) => {
+      const card = el.getBoundingClientRect();
+      const gotIt = [...el.querySelectorAll<HTMLElement>('button')].find((b) => b.textContent?.trim() === 'Got it')!;
+      const fewer = el.querySelector<HTMLElement>('.advisor-fewer')!;
+      const gr = gotIt.getBoundingClientRect(), fr = fewer.getBoundingClientRect();
+      const hit = document.elementFromPoint(gr.left + gr.width / 2, gr.top + gr.height / 2);
+      return {
+        overflow: el.scrollHeight - el.clientHeight,
+        gotItInside: gr.top >= card.top - 1 && gr.bottom <= card.bottom + 1 && gr.bottom <= window.innerHeight,
+        fewerInside: fr.top >= card.top - 1 && fr.bottom <= card.bottom + 1 && fr.bottom <= window.innerHeight,
+        gotItHittable: !!hit && (hit === gotIt || gotIt.contains(hit)),
+      };
+    });
+    expect(metrics).toEqual({ overflow: 0, gotItInside: true, fewerInside: true, gotItHittable: true });
+  };
+
+  // Unselected: How to win shows cleanly with Got it and Only important tips unclipped.
+  await page.evaluate((pos) => {
+    const s = (window as unknown as GameWindow).legatum.getState();
+    s.select(null);
+    s.jumpTo(pos);
+  }, scout.pos);
+  await assertHowToWinUnclipped(`how-to-win-unselected-${map}`);
+
+  // Selected Scout and Settler: How to win defers so the card never covers the unit panel or Found City.
+  for (const [name, unit] of [['scout', scout], ['settler', settler]] as const) {
+    await page.evaluate((u) => {
+      const s = (window as unknown as GameWindow).legatum.getState();
+      s.jumpTo(u.pos);
+      s.select({ kind: 'unit', id: u.id });
+    }, { id: unit.id, pos: unit.pos });
+    await expect(advisor).not.toHaveAttribute('data-advisor-id', 'howToWin');
+    await expect(page.locator('.unit-panel')).toBeVisible();
+    await shot(page, size, `how-to-win-deferred-${name}-${map}`);
+    await expect.poll(async () => {
+      const tip = await advisor.boundingBox(), panel = await page.locator('.unit-panel').boundingBox();
+      if (!tip || !panel) return false;
+      return tip.x + 4 < panel.x + panel.width && tip.x + tip.width - 4 > panel.x && tip.y + 4 < panel.y + panel.height && tip.y + tip.height - 4 > panel.y;
+    }).toBe(false);
+    if (name === 'settler') {
+      const foundBtn = page.locator('.unit-panel button', { hasText: /Found City/i }).first();
+      await expect(foundBtn).toBeVisible();
+      expect(await foundBtn.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        return !!hit && (hit === el || el.contains(hit));
+      })).toBe(true);
+    }
+  }
+
+  // Closing selection restores How to win, and tapping Got it dismisses it.
+  await page.getByRole('button', { name: 'Close selection' }).tap();
+  await assertHowToWinUnclipped(`how-to-win-restored-${map}`);
+  await advisor.getByRole('button', { name: 'Got it' }).tap();
+  await expect(advisor).not.toHaveAttribute('data-advisor-id', 'howToWin');
+});

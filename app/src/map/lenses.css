@@ -49,7 +49,6 @@
 .lens-options button { min-height: 26px; padding: 1px 9px; color: var(--ink); background: var(--field); border: 1px solid var(--rule); font: inherit; font-size: 10.5px; cursor: pointer; white-space: nowrap; }
 .lens-options button[aria-checked='true'] { background: var(--primary-bg); color: var(--primary-ink); border-color: var(--primary-bg); font-weight: 600; }
 .lens-options button:focus-visible, .settle-recommendations button:focus-visible { outline: 2px solid var(--focus-ring, var(--ink)); outline-offset: 2px; }
-.game .advisor-card { max-height: calc(100% - var(--lens-height, 260px) - var(--lens-bottom) - 100px); overflow: auto; }
 .game .left-dock { bottom: calc(var(--lens-height, 260px) + var(--lens-bottom) + 12px); }
 .command-docks, .unit-panel-body, .turn-details { display: contents; }
 .lens-content[hidden], .turn-details[hidden] { display: none; }
