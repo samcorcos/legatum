@@ -992,9 +992,7 @@ pub fn with_article_name(r: &str) -> String {
 /// Shortage hint for Mali when it cannot extract strategic materials from deposits.
 pub fn mali_fix_clause(resource: Resource) -> String {
     let r = name(resource);
-    format!(
-        "Mali extracts no {r} from deposits. Buy {r} on the World Market or trade for it with another empire."
-    )
+    format!("Mali digs no {r}. Buy {r} on the World Market or trade.")
 }
 
 /// The fix, said the same way everywhere: "Bring another Iron deposit inside your borders, or

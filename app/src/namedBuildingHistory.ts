@@ -107,7 +107,7 @@ export const namedBuildingHistory: Record<string, HistoryReading> = {
   },
   'Sankore Madrasa': {
     title: 'History of Sankore Madrasa', place: 'Timbuktu, Mali', period: '1300s to 1500s',
-    summary: 'In the Sankore quarter of Timbuktu, a mud-brick mosque and network of family teaching circles grew into one of the leading centres of scholarship in West Africa. Students studied law, grammar, astronomy, medicine and history with independent masters rather than in a single European-style college. Merchants trading gold, salt, copper and paper helped fund copying workshops and private libraries.',
+    summary: 'In the Sankore quarter of Timbuktu, a mud-brick mosque and network of family teaching circles grew into one of the leading centres of scholarship in West Africa. Students studied law, grammar, astronomy, medicine and history with independent masters rather than in a single European-style college. Merchants trading bullion, salt, copper and paper helped fund copying workshops and private libraries.',
     more: [
       'Manuscripts copied and collected by Timbuktu families survive by the hundreds of thousands, recording centuries of West African debate, trade contracts and legal rulings.',
       'Legatum gives Sankore Madrasa the place of the University, adding extra Science for each working strategic deposit on its city’s land.',

@@ -37,6 +37,7 @@ Paired, unnamed adult portraits, one for each of the thirteen peoples (`Faction:
 | Rome | Rome | see `people-rome.prompt.txt` |
 | Russia | Russia | 18th-19th century |
 | Inca | Inca | 15th century |
+| Mali | Mali | 14th century |
 
 For the paired portraits, `people-<faction>.png` (archived outside git, not in the tree) is 1024 × 1024 (Russia and the Inca have none: their `.png` in the tree is a copy of the 512 px file), `people-<faction>-512.png` is 512 × 512, `people-<faction>-360.jpg` is 360 × 360 JPEG quality 88, and `people-<faction>-112.jpg` is 112 × 112 JPEG quality 88, resized from the 512 px file, for the round portraits (`PortraitRoundel` offers it beside the 360 px file and the browser picks by device pixels). The `.prompt.txt` file beside each original records its prompt and any final image edit. Japan is not a playable people: its portrait was removed on 2026-11-21 (git history has it), and the older review sheets in `docs/design/historical-factions/` and `docs/design/art-pass-2/` still show it.
 

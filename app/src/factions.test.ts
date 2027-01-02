@@ -25,7 +25,7 @@ describe('faction content and setup', () => {
     expect(legionary).toContain('33 strength');
   });
   it('has complete unique-piece, rule, weakness and heraldry data for every stable ID', () => {
-    expect(FACTIONS).toEqual(['Switzerland', 'India', 'Byzantium', 'Germany', 'Celts', 'Mongols', 'Sparta', 'Athens', 'Aztecs', 'Egypt', 'Rome', 'Russia', 'Inca']);
+    expect(FACTIONS).toEqual(['Switzerland', 'India', 'Byzantium', 'Germany', 'Celts', 'Mongols', 'Sparta', 'Athens', 'Aztecs', 'Egypt', 'Rome', 'Russia', 'Inca', 'Mali']);
     for (const f of FACTIONS) {
       const info = FACTION_INFO[f];
       for (const field of ['name', 'motto', 'ability', 'weakness'] as const) expect(info[field].length).toBeGreaterThan(0);

@@ -114,7 +114,7 @@ export const TECHS: TechId[] = ALL_TECHS.filter((t) => !(RULES.techsLeftOut as s
 /** This game's technologies in research order: Industry (Beta) has a tree of its own. */
 export const treeTechs = (industry: boolean): TechId[] =>
   industry ? ALL_TECHS.filter((t) => !(RULES.industry.techsLeftOut as string[]).includes(t)) : TECHS;
-export const FACTIONS: Faction[] = ["Switzerland", "India", "Byzantium", "Germany", "Celts", "Mongols", "Sparta", "Athens", "Aztecs", "Egypt", "Rome", "Russia", "Inca"];
+export const FACTIONS: Faction[] = ["Switzerland", "India", "Byzantium", "Germany", "Celts", "Mongols", "Sparta", "Athens", "Aztecs", "Egypt", "Rome", "Russia", "Inca", "Mali"];
 /** The people a new lobby selects for you (`crates/client/src/lobby.rs::DEFAULT_PEOPLE`). `FACTIONS` keeps its order: the seeded Random draws and saved data depend on it. */
 export const DEFAULT_PEOPLE: Faction = 'Athens';
 
@@ -531,7 +531,7 @@ const UNIQUE_PIECE: Record<Exclude<Faction, 'Aztecs' | 'Celts'>, UniquePiece> & 
   Rome: { name: 'Castrum', replaces: 'Walls', cost: 100, effect: '+10 city strength', requires: 'Masonry', rules: ['Upgrading a melee unit here restores 50 health.'] },
   Russia: { name: 'Zemstvo', replaces: 'Mill', cost: 200, effect: '+4 Food, +1 Production', requires: 'Feudalism', rules: [] },
   Inca: { name: 'Tambos', replaces: 'Roadworks', cost: RULES.tambosCost, effect: '+1 Food', requires: 'Engineering', rules: [`Roads link cities within ${RULES.tambosRange} tiles (${RULES.railwaysTambosRange} with Railways) for trade, cheaper technologies and shared Food. Friendly units resting here heal ${RULES.tambosHealBonus} more health.`] },
-  Mali: { name: 'Sankore Madrasa', replaces: 'University', cost: 240, effect: '+4 Science', requires: 'Education', rules: [`+${RULES.sankoreSciencePerDeposit} Science per working strategic deposit on the city’s land, up to +${RULES.sankoreDepositScienceCap}.`] },
+  Mali: { name: 'Sankore Madrasa', replaces: 'University', cost: 240, effect: '+4 Science', requires: 'Education', rules: [`Adds ${RULES.sankoreSciencePerDeposit} per working strategic deposit on the city’s land, up to ${RULES.sankoreDepositScienceCap}.`] },
 };
 /** Egypt's Grow project (the Nile): the city grows with its surplus Food instead of building. */
 export const isGrow = (item: ProductionItem | null | undefined): boolean => item?.kind === 'Project' && item.project === 'Grow';
@@ -628,7 +628,7 @@ const CARD_SUMMARY: Partial<Record<Faction, Partial<Record<string, string>>>> = 
   },
   Mali: {
     'u:Knight': 'Destroying an enemy unit takes the materials that unit cost',
-    'b:University': `+4 Science, plus +${RULES.sankoreSciencePerDeposit} Science per working strategic deposit here (up to +${RULES.sankoreDepositScienceCap})`,
+    'b:University': `+4 Science; adds ${RULES.sankoreSciencePerDeposit} per working strategic deposit here (up to ${RULES.sankoreDepositScienceCap})`,
   },
 };
 

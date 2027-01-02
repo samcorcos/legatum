@@ -51,6 +51,7 @@ const FACTION_ART: Partial<Record<Faction, Partial<Record<UnitKind, string>>>> =
   Switzerland: { Pikeman: 'reislaufer' },
   Germany: { Tank: 'panzer' },
   Inca: { Archer: 'warakaq' },
+  Mali: { Knight: 'mandekalu' },
 };
 
 export function unitArtSlug(kind: UnitKind, faction?: Faction): string {

@@ -1,0 +1,7 @@
+Period: 14th–15th century Mali Empire (Timbuktu / Niani court scholar in deep indigo embroidered cotton boubou, folded cream-ivory cloth turban, holding a leather-bound manuscript).
+
+=== SPEAK PROMPT (mali-speak) ===
+Nano Banana 3 (Gemini image-generator), 2027-01-02: 2:3 head-to-mid-thigh classical museum oil portrait of an unnamed adult ~42-year-old West African Malian court scholar in a deep indigo hand-woven cotton boubou with subtle ochre-gold neckline embroidery and neatly wrapped cream-ivory cloth turban, right hand raised open in calm explanation, left hand cradling a plain leather-bound manuscript, facing slightly right on solid flat #FF00FF magenta.
+
+=== POINT PROMPT (mali-point) ===
+Nano Banana 3 (Gemini image-generator), 2027-01-02: 2:3 matching edit of mali-speak raising the left hand (viewer's right) to point cleanly toward the upper right with gaze following the fingertip, moving the leather-bound manuscript to the right arm against the waist, same face/turban/boubou/lighting/framing on solid flat #FF00FF magenta. Processed via `node tools/art/advisor_assets.mjs`.

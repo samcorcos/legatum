@@ -588,7 +588,7 @@
     },
     {
      "k": "p",
-     "t": "Mining reveals Iron on the map. Later deposits appear with Iron Working (Coal), Gunpowder (Niter), Combustion (Oil) and Semiconductors (Silicon). Once revealed, each improved deposit inside your borders gives 1 of its resource every turn, whether or not you work it. An unimproved deposit gives nothing. Improve it with a Mine, Saltpetre Works, Oil Well or Quartz Mine. German deposits give 2. The improvement also adds its tile's yield."
+     "t": "Mining reveals Iron on the map. Later deposits appear with Iron Working (Coal), Gunpowder (Niter), Combustion (Oil) and Semiconductors (Silicon). Once revealed, each improved deposit inside your borders gives 1 of its resource every turn, whether or not you work it. An unimproved deposit gives nothing. Improve it with a Mine, Saltpetre Works, Oil Well or Quartz Mine. German deposits give 2. Malian deposits pay Gold instead of materials. The improvement also adds its tile's yield."
     },
     {
      "k": "p",
@@ -1059,6 +1059,10 @@
     {
      "k": "li",
      "t": "**Warak'aq** (Inca) replaces the Archer: Ignores Hills & Forest movement penalties; +20% ranged strength when attacking from Hills."
+    },
+    {
+     "k": "li",
+     "t": "**Mandekalu Cavalry** (Mali) replaces the Knight: When it destroys an enemy unit, Mali takes the materials that unit cost."
     },
     {
      "k": "h",
@@ -2319,6 +2323,50 @@
     {
      "k": "p",
      "t": "Missions: **Four parts, one road**. An army eats every day it stands. How much land can you hold with storehouses and no coin?"
+    },
+    {
+     "k": "h",
+     "t": "Mali"
+    },
+    {
+     "k": "q",
+     "t": "“Gold of Bambuk, trade across the desert.”"
+    },
+    {
+     "k": "p",
+     "t": "The Mali Empire grew rich on the goldfields of Bambuk and Buré, trading bullion across the Sahara for salt, copper, horses and fine goods. In play, your deposits pay Gold instead of strategic materials, so your war machine runs on the World Market and trade."
+    },
+    {
+     "k": "p",
+     "t": "**Strength:** Each unit dug from a working strategic deposit pays Gold at first market price (Iron 4, Niter and Coal 6, Oil 8, Silicon 10). Rates scale with Steam Power and Electricity. Shown outside city Gold, unaffected by city modifiers or war weariness. Blocked, pillaged and occupied deposits pay nothing."
+    },
+    {
+     "k": "p",
+     "t": "**Price:** Strategic deposits in Malian land yield 0 materials while still running out as they are dug. Buy materials on the World Market (at the normal 115% price) or trade for them in direct deals."
+    },
+    {
+     "k": "p",
+     "t": "**Strength:** Sankore Madrasa replaces the University: +4 Science, plus +1 Science per working strategic deposit on the city’s land (up to +3)."
+    },
+    {
+     "k": "p",
+     "t": "**Strength:** Mandekalu Cavalry replaces the Knight: When it destroys an enemy unit, Mali takes the materials that unit cost."
+    },
+    {
+     "k": "p",
+     "t": "Mandekalu Cavalry replaces the Knight: destroying an enemy unit takes the materials that unit cost. Sankore Madrasa replaces University: 240 Production, +4 Science. Needs Education. Adds 1 per working strategic deposit on the city’s land, up to 3."
+    },
+    {
+     "k": "p",
+     "t": "Sankore Madrasa compared with the University: +1 Science per working strategic deposit on the city’s land, up to +3."
+    },
+    {
+     "k": "p",
+     "t": "Mandekalu Cavalry compared with the Knight: when it destroys an enemy unit, Mali gains the strategic and manufactured materials that unit cost."
+    },
+    {
+     "k": "p",
+     "t": "Missions: **Gold of the Sahel**. Gold buys armies, iron and learning, but every mine runs dry. How long can trade hold an empire together?"
     }
    ]
   },
@@ -3412,6 +3460,14 @@
     },
     {
      "k": "h",
+     "t": "History of Mali"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Strength: Your strategic deposits pay Gold instead: Iron 4, Niter and Coal 6, Oil 8, Silicon 10 for each unit dug. Price: Your strategic deposits yield no Iron, Niter, Coal, Oil or Silicon."
+    },
+    {
+     "k": "h",
      "t": "History of the Reisläufer"
     },
     {
@@ -3577,6 +3633,22 @@
     {
      "k": "p",
      "t": "**In the game.** Inca. Tambos replaces Roadworks. +1 Food; links cities within 10 tiles (14 with Railways). Needs Engineering. Units resting here heal 10 more health."
+    },
+    {
+     "k": "h",
+     "t": "History of Mandekalu Cavalry"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Mali. Mandekalu Cavalry replaces the Knight. When it destroys an enemy unit, Mali takes the materials that unit cost."
+    },
+    {
+     "k": "h",
+     "t": "History of Sankore Madrasa"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Mali. Sankore Madrasa replaces University. +4 Science; adds 1 per working strategic deposit here (up to 3). Needs Education. Timbuktu mosque and centre of teaching. Adds +1 Science per working strategic deposit on the city’s land, up to +3."
     },
     {
      "k": "h",
@@ -3889,6 +3961,30 @@
     {
      "k": "p",
      "t": "**In the game.** Machu Picchu is one of the city names for Inca."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Timbuktu"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Timbuktu is one of the city names for Mali."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Djenné"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Djenné is one of the city names for Mali."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Gao"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Gao is one of the city names for Mali."
     },
     {
      "k": "h",

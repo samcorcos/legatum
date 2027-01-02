@@ -82,6 +82,16 @@
    "sha256": "b3633b31407d9a3b1f2a6f64e1ddc0e05b7f44c97ea2adc62657473c0eb70585"
   },
   {
+   "path": "app/src/assets/art/advisors/mali-point-raw-source.png",
+   "bytes": 1136894,
+   "sha256": "51572d9251ba50515ab673045f1fc54f1f467af59318b36705b366177c4e1942"
+  },
+  {
+   "path": "app/src/assets/art/advisors/mali-speak-raw-source.png",
+   "bytes": 1162998,
+   "sha256": "3f50e6340f1409d720a2137f59bbded3a9b86ee1e1df7635df4e5e66b6c3ca60"
+  },
+  {
    "path": "app/src/assets/art/advisors/mongols-point-raw-source.png",
    "bytes": 1432798,
    "sha256": "c9aa88c2a62c3c8f218bc9c10516d07707f86466a3ec618f1416832799a4e5c6"
@@ -165,6 +175,11 @@
    "path": "app/src/assets/art/people-india.png",
    "bytes": 2053367,
    "sha256": "7c297ed832833683e7a820a3073f1e3d0eca7ae54779d0260c251b8fe04e7751"
+  },
+  {
+   "path": "app/src/assets/art/people-mali.png",
+   "bytes": 1731398,
+   "sha256": "b7bdaed0a73edaa83f9f2444a9422f48013c38e8df378613b7d0e1c90a766598"
   },
   {
    "path": "app/src/assets/art/people-mongols.png",
@@ -350,6 +365,11 @@
    "path": "app/src/assets/units/legionary-source.png",
    "bytes": 980892,
    "sha256": "d8c36a3524f5393084fceb01e3dba32d28b170763051560c5ceaf24d5833d237"
+  },
+  {
+   "path": "app/src/assets/units/mandekalu-source.png",
+   "bytes": 1098287,
+   "sha256": "e93c5a1a4e729be82e03d5ffe37c3745cb5e673464f13e22dbfa83e6bc8f0046"
   },
   {
    "path": "app/src/assets/units/mechanised-infantry-source.png",

@@ -28,6 +28,9 @@ Faction ids: `switzerland`, `india`, `byzantium`, `germany`, `celts`, `mongols`,
 | Aztecs | The New Fire: a bound bundle of reeds kindled in a fire bowl on temple steps (a ceremonial charge, not a claimed coat of arms) | designed 2026-11-21 |
 | Egypt | A winged sun disk over a temple pylon, a sheaf at its foot | kept from the earlier Egypt seal |
 | Rome | A legion standard (signum): spearhead, crossbar with pendants, wreath, phalerae and crescent, within laurel | designed 2026-11-21 |
+| Russia | Monomakh's Cap: royal dome under a cross finial above a sable fur brim | designed 2026-12-08 |
+| Inca | Inti sun disk with twelve alternating rays | designed 2026-12-08 |
+| Mali | Sahelian gold-weighing balance scales: top suspension ring, pillar on a stepped foot, cross-beam and two suspended pans | designed 2027-01-02 (#5329) |
 
 Rules for a charge: one historically grounded object, alone in the field; generic rather than any one state's arms; no modern national flag or emblem; nothing taken from another game's faction icons. H2 (a torii for Japan) is unused: Japan is not a playable people.
 
