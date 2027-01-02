@@ -285,7 +285,7 @@ fn muster_trains_what_is_missing_and_lets_the_units_leave() {
     assert_eq!(build(&late), None, "obsolete options cannot advance Muster");
     // The units need not stay: nobody is called back to the city.
     let mut p = normal(&v);
-    p.mission_troops(&[&v.units[0], &v.units[1]]);
+    p.mission_troops(&[&v.units[0], &v.units[1]], &[]);
     assert!(p.orders.is_empty());
     for d in &mut v.missions[0].deeds {
         (d.have, d.done) = (d.need, true);
@@ -311,13 +311,92 @@ fn garrison_home_defence_and_veterans_draw_defenders() {
         let mut v = fixture(test);
         v.units[1].level = 4;
         let mut p = normal(&v);
-        p.mission_troops(&[&v.units[1]]);
+        p.mission_troops(&[&v.units[1]], &[]);
         assert!(
             p.orders
                 .iter()
                 .any(|o| matches!(o,Order::MoveUnit{to,..} if to.distance(v.cities[0].pos)<=1))
         );
     }
+}
+
+/// Our city 9 beside the mission's city 1, and the soldiers in `at` instead of the fixture's.
+fn two_cities(test: fn(Deed) -> bool, at: &[Hex]) -> PlayerView {
+    let mut v = fixture(test);
+    let (mut city, soldier) = (v.cities[0].clone(), v.units[1].clone());
+    (city.id, city.pos) = (CityId(9), off(7, 3));
+    v.cities.push(city);
+    v.units = (at.iter().zip(10..))
+        .map(|(&pos, id)| {
+            let mut u = soldier.clone();
+            (u.id, u.pos) = (UnitId(id), pos);
+            u
+        })
+        .collect();
+    v
+}
+
+/// The soldiers that may leave and those posted, when `city` faces `percent` of one's strength.
+fn soldiers(v: &PlayerView, city: u32, percent: i32) -> (Vec<u32>, Vec<u32>) {
+    let mut p = normal(v);
+    let own = crate::analysis::defense_power(v, &v.units[0]);
+    for i in 0..p.ctx.own_cities.len() {
+        p.ctx.threat[i] = i32::from(p.ctx.own_cities[i].id == CityId(city)) * own * percent / 100;
+    }
+    let army: Vec<_> = v.units.iter().collect();
+    let (spare, posted) = p.mission_soldiers(&army);
+    let ids = |us: Vec<&UnitView>| us.iter().map(|u| u.id.0).collect();
+    (ids(spare), ids(posted))
+}
+
+/// A threatened city keeps the soldier it needs, whether that soldier already stands beside it or
+/// is one step away. Otherwise a mission calls it off and the city calls it back, turn after turn.
+#[test]
+fn a_soldier_a_city_needs_is_not_spare_on_either_side_of_the_walk() {
+    let garrison = |d| matches!(d, Deed::Garrison { .. });
+    for pos in [off(6, 3), off(5, 3), off(4, 3)] {
+        let (spare, _) = soldiers(&two_cities(garrison, &[pos]), 9, 50);
+        assert!(spare.is_empty(), "needed at {pos:?}");
+        let (spare, _) = soldiers(&two_cities(garrison, &[pos, off(7, 3)]), 9, 50);
+        assert_eq!(spare, [10], "another soldier holds it, {pos:?}");
+    }
+}
+
+#[test]
+fn two_soldiers_do_not_both_leave_on_the_others_account() {
+    let garrison = |d| matches!(d, Deed::Garrison { .. });
+    let v = two_cities(garrison, &[off(6, 3), off(7, 3), off(8, 3)]);
+    assert_eq!(soldiers(&v, 9, 80), (vec![10, 11], vec![12]));
+    assert_eq!(soldiers(&v, 9, 180), (vec![10], vec![11, 12]));
+    assert_eq!(soldiers(&v, 9, 0), (vec![10, 11, 12], vec![]));
+    // Nobody is pinned to a city that falls even with them: the defence decides.
+    assert_eq!(soldiers(&v, 9, 400), (vec![], vec![]));
+}
+
+/// The guard of a threatened mission city serves that mission, and no other mission takes it.
+#[test]
+fn a_needed_guard_serves_only_the_mission_where_it_stands() {
+    let v = two_cities(|d| matches!(d, Deed::Garrison { .. }), &[off(4, 3)]);
+    assert_eq!(soldiers(&v, 1, 50), (vec![], vec![10]));
+    let moved = |city| {
+        let mut v = v.clone();
+        v.missions[0].city = Some(CityId(city));
+        let mut p = normal(&v);
+        p.mission_troops(&[], &[&v.units[0]]);
+        (p.has_acted(UnitId(10)), p.orders)
+    };
+    let (held, orders) = moved(1);
+    assert!(held, "on guard for the mission here");
+    assert!(
+        !orders
+            .iter()
+            .any(|o| matches!(o, Order::MoveUnit { .. } | Order::MoveUnitPath { .. }))
+    );
+    assert_eq!(
+        moved(9),
+        (false, vec![]),
+        "not fetched by the mission elsewhere"
+    );
 }
 
 #[test]
