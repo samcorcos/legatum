@@ -246,7 +246,7 @@
     },
     {
      "k": "p",
-     "t": "You must have met an empire to offer it an Alliance. Meeting happens when a unit or city sees its units, cities or borders, or when Printing Press reaches its land or city. Peace and War need no contact."
+     "t": "You must meet an empire to offer an Alliance, by seeing its units, cities or borders, or when Printing Press reaches its land or city. Peace and War need no contact."
     },
     {
      "k": "p",
@@ -804,7 +804,7 @@
     },
     {
      "k": "dd",
-     "t": "Gunpowder reveals Niter and unlocks Munitions Works. Pike and Shot unlocks Musketmen and Arquebusiers. Metallurgy unlocks the Venetian Arsenal and lets Siege do full damage to Walls up to level III. Banking unlocks Banks, halves the Gold cost of upgrading units and makes production Gold purchases 10% cheaper. Scientific Method adds 10% Science in cities with a University. Printing Press gives 1 Science per Library and 1 Gold per Market. It reveals the map 5 tiles beyond your borders, plus 1 more every 5 turns. Met empires’ city populations and tile improvements also stay current through fog."
+     "t": "Gunpowder reveals Niter and unlocks Munitions Works. Pike and Shot unlocks Musketmen and Arquebusiers. Metallurgy unlocks the Venetian Arsenal and lets Siege do full damage to Walls up to level III. Banking unlocks Banks, halves the Gold cost of upgrading units and makes production Gold purchases 10% cheaper. Scientific Method adds 10% Science in cities with a University. Printing Press adds 1 Science per Library and 1 Gold per Market, reveals the map past your borders, and updates met empires’ fogged populations and improvements."
     },
     {
      "k": "dt",
@@ -1182,7 +1182,7 @@
     },
     {
      "k": "p",
-     "t": "**Printing Press map expansion.** Once anyone on your team learns Printing Press, your map reveals 5 tiles beyond your team’s borders. Reach grows by 1 more tile every 5 turns. Allies’ land does not count, and explored land stays explored if borders shrink. Reaching another empire’s land or city establishes contact. City populations and tile improvements of met empires stay current even in fog. Enemy units, aircraft, city health, Walls damage and city buildings stay hidden unless you have live sight. Pillage damage stays as last seen."
+     "t": "**Printing Press map expansion.** Reveals 5 tiles past your team’s borders, plus 1 every 5 turns (allies’ land excluded; explored tiles stay explored). Reaching an empire’s land or city meets it. Met empires’ populations and improvements stay current in fog; pillage stays as last seen, while units, aircraft, city health, Walls and buildings stay hidden."
     },
     {
      "k": "h",
