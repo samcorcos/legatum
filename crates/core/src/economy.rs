@@ -373,8 +373,267 @@ pub fn city_yield_totals(
     city_totals_squatted(state, city, item, research, &denied_near(state, city))
 }
 
+/// Precomputed city-invariant yield inputs for evaluating many building or single-tile
+/// improvement candidates on the same city (e.g. `governor::choose`) without re-scanning map
+/// wonders, worked tiles, road networks, or unit upkeep on every candidate.
+pub(crate) struct CityYieldEval<'a> {
+    state: &'a GameState,
+    owner: &'a crate::state::Player,
+    population: i32,
+    is_capital: bool,
+    inactive: bool,
+    occupied_freeze: bool,
+    handicap_pct: i32,
+    converts_science: bool,
+    recursive_ai_pct: i32,
+    inca_food_upkeep: i32,
+    india_neighbors: i32,
+    capital_distance: Option<i32>,
+    silk_road: bool,
+    wonders: Vec<crate::wonders::Wonder>,
+    tile_totals: Yields,
+    fertilized_farms: i32,
+}
+
+impl<'a> CityYieldEval<'a> {
+    pub(crate) fn new(
+        state: &'a GameState,
+        city: &City,
+        squatted: &[Hex],
+        wonders: Option<&[(usize, crate::wonders::Wonder)]>,
+        tile_overrides: &[(Hex, crate::state::Tile)],
+    ) -> Self {
+        let owner = state.player(city.owner);
+        let rules = state.setup.rule_experiments;
+        let inactive = crate::limited_wars::is_occupied(state, city) || city.resistance > 0;
+        if inactive {
+            return Self {
+                state,
+                owner,
+                population: city.population,
+                is_capital: false,
+                inactive: true,
+                occupied_freeze: false,
+                handicap_pct: 0,
+                converts_science: false,
+                recursive_ai_pct: 0,
+                inca_food_upkeep: 0,
+                india_neighbors: 0,
+                capital_distance: None,
+                silk_road: false,
+                wonders: Vec::new(),
+                tile_totals: Yields::ZERO,
+                fertilized_farms: 0,
+            };
+        }
+
+        let tile_at = |h: Hex| -> Option<&crate::state::Tile> {
+            tile_overrides
+                .iter()
+                .rev()
+                .find(|(pos, _)| *pos == h)
+                .map(|(_, t)| t)
+                .or_else(|| state.map.get(h))
+        };
+        let knows = |tech| owner.techs.contains(&tech);
+
+        let center_tile = tile_at(city.pos);
+        let mut tile_totals = CITY_CENTER_YIELDS
+            + center_tile
+                .map(|t| data::terrain_yields(owner.faction, t.terrain))
+                .unwrap_or(Yields::ZERO);
+        if center_tile.is_some_and(crate::state::Tile::has_river) {
+            tile_totals.food += crate::rivers::RIVER_CITY_FOOD;
+        }
+        if let Some(tile) = center_tile
+            && tile.landmark.is_none()
+        {
+            tile_totals += crate::improvements::tile_improvement_yields(rules, tile, true, knows);
+        }
+
+        let mut fertilized_farms = 0;
+        for h in city
+            .pos
+            .within_iter(crate::capital_supply::reach_of(state, city))
+        {
+            if h == city.pos {
+                continue;
+            }
+            if let Some(tile) = tile_at(h)
+                && tile.city == Some(city.id)
+                && (squatted.is_empty() || !squatted.contains(&h))
+                && tile.landmark.is_none()
+            {
+                if rules.industry && working_farm(state, tile) {
+                    fertilized_farms += 1;
+                }
+                tile_totals +=
+                    crate::improvements::tile_improvement_yields(rules, tile, false, knows);
+                tile_totals += data::terrain_yields(owner.faction, tile.terrain);
+                tile_totals.food += crate::resources::tile_river_yields(tile).food;
+            }
+        }
+
+        let capital = state.capital_of(city.owner);
+        let is_capital = capital.is_some_and(|c| c.id == city.id);
+        let (india_neighbors, capital_distance) = if owner.faction == Faction::India {
+            let neighbors = crate::limited_wars::owned_cities(state, city.owner)
+                .filter(|other| {
+                    other.id != city.id && other.pos.distance(city.pos) <= INDIA_NETWORK_RADIUS
+                })
+                .count() as i32;
+            (neighbors, capital.map(|c| c.pos.distance(city.pos)))
+        } else {
+            (0, None)
+        };
+        let city_wonders = if let Some(ws) = wonders {
+            ws.iter()
+                .filter_map(|&(i, w)| (state.map.tiles[i].city == Some(city.id)).then_some(w))
+                .collect()
+        } else {
+            state
+                .map
+                .tiles
+                .iter()
+                .filter_map(|t| (t.city == Some(city.id)).then_some(t.wonder).flatten())
+                .collect()
+        };
+        let inca_food_upkeep = if owner.faction == Faction::Inca && rules.inca_mita() {
+            inca_city_food_upkeep(state, city.id)
+        } else {
+            0
+        };
+
+        Self {
+            state,
+            owner,
+            population: city.population,
+            is_capital,
+            inactive: false,
+            occupied_freeze: crate::rules::occupation::city_freeze(state, city).is_some(),
+            handicap_pct: crate::handicap::of(state, city.owner).yields,
+            converts_science: crate::recursive_ai::converts_science(owner),
+            recursive_ai_pct: recursive_ai_percent(state, owner, None),
+            inca_food_upkeep,
+            india_neighbors,
+            capital_distance,
+            silk_road: silk_road(state, city),
+            wonders: city_wonders,
+            tile_totals,
+            fertilized_farms,
+        }
+    }
+
+    /// Post-base-modifier yields (`yields_base_with_tiles::<false, false>().total`) for a candidate
+    /// building set and optional single-tile yield/farm delta.
+    pub(crate) fn base_totals(
+        &self,
+        buildings: &crate::kind_set::KindSet<BuildingKind>,
+        tile_delta: Yields,
+        farm_delta: i32,
+    ) -> Yields {
+        if self.inactive {
+            return Yields::ZERO;
+        }
+        let mut y = YieldsBuilder::<false> {
+            y: CityYields {
+                total: self.tile_totals + tile_delta,
+                sources: Vec::new(),
+                worked: Vec::new(),
+                focus: CityFocus::Balanced,
+                focus_reason: String::new(),
+            },
+        };
+        apply_yields_base_modifiers::<false>(
+            &self.state.setup.rule_experiments,
+            self.owner.faction,
+            self.population,
+            self.is_capital,
+            buildings,
+            |b| buildings.has_building(b),
+            |tech| self.owner.techs.contains(&tech),
+            || self.india_neighbors,
+            || self.capital_distance,
+            self.silk_road,
+            self.recursive_ai_pct,
+            |add_wonder| {
+                for &wonder in &self.wonders {
+                    add_wonder(wonder);
+                }
+            },
+            self.occupied_freeze,
+            String::new,
+            &mut y,
+            self.fertilized_farms + farm_delta,
+        );
+        y.y.total
+    }
+
+    /// Post-item-modifier yields (`yields_for_item::<false>().total`) from `base_after_modifiers`.
+    pub(crate) fn for_item(
+        &self,
+        base_after_modifiers: Yields,
+        item: Option<ProductionItem>,
+        governor: bool,
+    ) -> Yields {
+        if self.inactive {
+            return Yields::ZERO;
+        }
+        let mut y = YieldsBuilder::<false> {
+            y: CityYields {
+                total: base_after_modifiers,
+                sources: Vec::new(),
+                worked: Vec::new(),
+                focus: CityFocus::Balanced,
+                focus_reason: String::new(),
+            },
+        };
+        apply_yields_item_modifiers::<false>(
+            &self.state.setup.rule_experiments,
+            self.owner.faction,
+            self.population,
+            item,
+            0,
+            self.inca_food_upkeep,
+            0,
+            self.handicap_pct,
+            self.converts_science,
+            self.recursive_ai_pct,
+            self.owner.science_conversion,
+            self.owner.tomb_work,
+            governor,
+            &mut y,
+        );
+        y.y.total
+    }
+
+    /// Tile yield and fertilized-farm delta from replacing one non-centre worked tile's
+    /// improvement state (`old_tile` -> `new_tile` from `improvements::completed_tile`).
+    pub(crate) fn tile_delta(
+        &self,
+        old_tile: &crate::state::Tile,
+        new_tile: &crate::state::Tile,
+    ) -> (Yields, i32) {
+        if old_tile.landmark.is_some() {
+            return (Yields::ZERO, 0);
+        }
+        let rules = self.state.setup.rule_experiments;
+        let knows = |tech| self.owner.techs.contains(&tech);
+        let old_bonus = crate::improvements::tile_improvement_yields(rules, old_tile, false, knows);
+        let new_bonus = crate::improvements::tile_improvement_yields(rules, new_tile, false, knows);
+        let farm_delta = if rules.industry {
+            i32::from(working_farm(self.state, new_tile))
+                - i32::from(working_farm(self.state, old_tile))
+        } else {
+            0
+        };
+        (new_bonus - old_bonus, farm_delta)
+    }
+}
+
 /// `city_yield_totals` with `denied_near(state, city)` already computed and optional tile
 /// overrides (e.g. previewing an improvement without cloning `GameState`).
+#[cfg(test)]
 pub(crate) fn city_totals_squatted_with_tiles(
     state: &GameState,
     city: &City,
@@ -4247,11 +4506,18 @@ pub fn placement_blocker(state: &GameState, city: &City, item: ProductionItem) -
     None
 }
 
+/// Complete a paid tier in the same family in a building set. Earlier tiers are represented by this tier.
+pub(crate) fn install_building_in(
+    buildings: &mut crate::kind_set::KindSet<BuildingKind>,
+    building: BuildingKind,
+) {
+    buildings.retain(|b| data::building_family(*b) != data::building_family(building));
+    buildings.insert(building);
+}
+
 /// Complete a paid tier in the same family. Earlier tiers are represented by this tier.
 pub fn install_building(city: &mut City, building: BuildingKind) {
-    city.buildings
-        .retain(|b| data::building_family(*b) != data::building_family(building));
-    city.buildings.insert(building);
+    install_building_in(&mut city.buildings, building);
 }
 
 #[cfg(test)]
