@@ -4,6 +4,7 @@ import {
   BUILDING_STATS,
   CLASS_NAME,
   ERA_NAMES,
+  FACTIONS,
   FACTION_INFO,
   GREAT_WORKS,
   IMPROVEMENT_INFO,
@@ -29,6 +30,7 @@ import {
   greatWorkRequirement,
   hasUnlimitedAirRange,
   isGreatWork,
+  isProductionBuilding,
   itemDescription,
   itemName,
   resourceRevealedBy,
@@ -156,17 +158,15 @@ function buildingEraTier(building: BuildingKind, industry: boolean): number {
   return req ? TECH_ERA[req] : 0;
 }
 
-const RESOURCE_ERA_ORDER: Partial<Record<SupplyKind, number>> = {
-  Iron: 1,
-  Niter: 3,
-  Coal: 4,
-  Oil: 5,
-  Silicon: 7,
-  Steel: 2,
-  Munitions: 3,
-  Machines: 5,
-  Microchips: 7,
-};
+/** Era tier (0..8) of a resource or Industry good, derived from its live revealing technology or producing building. */
+export function resourceEraTier(kind: SupplyKind, industry: boolean): number {
+  if ((RULES.supply.strategic as readonly string[]).includes(kind)) {
+    const tech = resourceRevealedBy(kind as Resource, industry);
+    return tech ? TECH_ERA[tech] : 0;
+  }
+  const works = WORKS_OF[kind];
+  return works ? buildingEraTier(works, industry) : 0;
+}
 
 /** Every Reference entry available under the active rules context. Single source of truth for directory, detail pages and search. */
 export function allReferenceEntries(ctx: GuideRulesContext): ReferenceEntry[] {
@@ -227,7 +227,7 @@ export function allReferenceEntries(ctx: GuideRulesContext): ReferenceEntry[] {
     const article = RESOURCE_HISTORY[kind];
     if (!article) continue;
     const label = kind in RESOURCE_INFO ? RESOURCE_INFO[kind as Resource].name : kind;
-    out.push({ kind: 'resource', id: article.title, resource: kind, name: label, eraTier: RESOURCE_ERA_ORDER[kind] ?? 0, article });
+    out.push({ kind: 'resource', id: article.title, resource: kind, name: label, eraTier: resourceEraTier(kind, ctx.industry), article });
   }
 
   for (const people of Object.keys(PEOPLE_HISTORY) as Faction[]) {
@@ -603,16 +603,24 @@ export function techReferenceFacts(tech: TechId, ctx: GuideRulesContext): TechRe
     if (building === 'UpgradeWalls' || isGreatWork(building)) continue;
     if (buildingRequires(building, ctx.industry) !== tech) continue;
     if (ctx.faction && !availableToPlayer(ctx.faction, { kind: 'Building', building }, ctx.industry)) continue;
-    if (!ctx.faction && building === 'Agoge') {
-      const agoge = buildingLinkFor('Agoge', undefined, 'Sparta');
-      if (agoge) unlocks.push(agoge);
-      continue;
+    if (!ctx.faction) {
+      const owners = FACTIONS.filter((f) => availableToPlayer(f, { kind: 'Building', building }, ctx.industry));
+      if (owners.length === 1) {
+        const exclusive = buildingLinkFor(building, undefined, FACTION_INFO[owners[0]!].name);
+        if (exclusive) unlocks.push(exclusive);
+        continue;
+      }
     }
     const link = buildingLinkFor(building, ctx.faction);
     if (link) unlocks.push(link);
   }
   for (const wonder of GREAT_WORKS) {
     if (buildingRequires(wonder, ctx.industry) !== tech) continue;
+    if (ctx.faction) {
+      if (!availableToPlayer(ctx.faction, { kind: 'Building', building: wonder }, ctx.industry)) continue;
+      const req = greatWorkRequirement(wonder);
+      if (req && !availableToPlayer(ctx.faction, { kind: 'Building', building: req[0] }, ctx.industry)) continue;
+    }
     const link = buildingLinkFor(wonder, undefined);
     if (link) unlocks.push(link);
   }
@@ -695,9 +703,6 @@ const INDUSTRY_FORGE_COST = 180;
 
 /** Live build cost of a building matching core `experiments::building_stats_for` and `economy::production_cost_for`. */
 export function effectiveBuildingCost(building: BuildingKind, faction: Faction | undefined, industry: boolean): { cost: number; costUnit: 'Food' | 'Production' } {
-  if (isEgyptStrippedBuilding(faction, { kind: 'Building', building }, industry)) {
-    return { cost: 0, costUnit: 'Production' };
-  }
   const stats = faction ? buildingCardStats(faction, building) : BUILDING_STATS[building];
   let baseCost = industry && building === 'Forge' ? INDUSTRY_FORGE_COST : stats.cost;
   if (faction === 'Sparta' && !stats.warBuilding) {
@@ -718,7 +723,7 @@ export function buildingReferenceFacts(building: BuildingKind, people: Faction |
   const eraLabel = eraWords(eraName(buildingEraTier(building, ctx.industry)));
   const kindLabel = isWonder ? 'World wonder' : 'Building';
   const { cost, costUnit } = effectiveBuildingCost(building, statsFaction, ctx.industry);
-  const materials = egyptStripped ? [] : buildingMaterialCosts(building, ctx.industry, ctx.known);
+  const materials = buildingMaterialCosts(building, ctx.industry, ctx.known);
   const materialLinks: ReferenceLink[] = materials
     .filter((c) => !!RESOURCE_HISTORY[c.kind])
     .map((c) => ({
@@ -750,9 +755,9 @@ export function buildingReferenceFacts(building: BuildingKind, people: Faction |
 
   let blurb: string | null = null;
   if (egyptStripped) {
-    blurb = 'Unlocks Steel, Machines, tanks and aircraft for Egypt at 0 Production.';
+    blurb = 'Gives Egypt no Production. Needed for Steel, Machines, tanks and aircraft.';
   } else if (isWonder) {
-    blurb = 'Built for a mission and placed on a tile within 3 tiles of its city.';
+    blurb = 'Built for a mission and placed on a tile its city can work.';
   } else if (building === 'Walls') {
     const extra = effectivePeople === 'Rome'
       ? ' Upgrading a melee unit here restores 50 health.'
@@ -761,7 +766,7 @@ export function buildingReferenceFacts(building: BuildingKind, people: Faction |
         : '';
     blurb = `Hits land on the Walls first; the city fires at enemies within 2 tiles.${extra}`;
   } else if (building === 'FertilizerWorks') {
-    blurb = 'Each working, unpillaged Farm here (including Wheat Farms) adds +2 Food a turn. Requires a Mill and a working Farm.';
+    blurb = 'Each working, unpillaged Farm here (including Wheat Farms) adds +2 Food a turn. Requires a working Farm.';
   } else if (building === 'Roadworks' && effectivePeople === 'Inca') {
     blurb = `Roads link cities within ${RULES.tambosRange} tiles (${RULES.railwaysTambosRange} with Railways) for trade, cheaper technologies and shared Food. Friendly units resting here heal ${RULES.tambosHealBonus} more health.`;
   } else if (building === 'Roadworks') {
@@ -771,9 +776,7 @@ export function buildingReferenceFacts(building: BuildingKind, people: Faction |
       : base;
   } else if (building === 'Market' && effectivePeople === 'India') {
     blurb = 'Halves corruption in this city. Only India can build the Imperial Diwan after every owned city has one.';
-  } else if (building === 'Forge' && effectivePeople === 'Germany') {
-    blurb = 'Each Production building in a German city costs 1 Food.';
-  } else if (building === 'Factory' && statsFaction === 'Germany') {
+  } else if (statsFaction === 'Germany' && isProductionBuilding(building)) {
     blurb = 'Each Production building in a German city costs 1 Food.';
   } else {
     const raw = BUILDING_STATS[building].blurb.trim();
@@ -804,9 +807,7 @@ export function buildingReferenceFacts(building: BuildingKind, people: Faction |
       },
       note: building === 'Factory'
         ? 'Also keeps making Steel until you start building a Haber–Bosch Plant.'
-        : building === 'HaberBoschPlant'
-          ? 'Stops the city’s Steel output and road Production sharing.'
-          : undefined,
+        : undefined,
     };
   }
 
@@ -817,8 +818,12 @@ export function buildingReferenceFacts(building: BuildingKind, people: Faction |
 
   const wonderReq = isWonder ? greatWorkRequirement(building) : null;
   const requiresBuilding: ReferenceLink | null = wonderReq
-    ? buildingLinkFor(wonderReq[0], ctx.faction, `Needs ${wonderReq[1]} built`)
-    : null;
+    ? buildingLinkFor(wonderReq[0], ctx.faction, wonderReq[1] === 1 ? 'In the same city' : `In ${wonderReq[1]} cities, this one included`)
+    : building === 'HaberBoschPlant'
+      ? buildingLinkFor('Factory', statsFaction, 'Working Factory in this city')
+      : building === 'FertilizerWorks'
+        ? buildingLinkFor('Mill', statsFaction, 'In the same city')
+        : null;
 
   const upgradesFrom: ReferenceLink | null = stats.predecessor
     ? buildingLinkFor(stats.predecessor, statsFaction)
@@ -907,7 +912,7 @@ export interface ResourceReferenceFacts {
 /** Structured live facts, recipes and bidirectional links for a Strategic Resource or Industry Good entry. */
 export function resourceReferenceFacts(kind: SupplyKind, ctx: GuideRulesContext): ResourceReferenceFacts {
   const isRaw = (RULES.supply.strategic as readonly string[]).includes(kind);
-  const eraLabel = eraWords(eraName(RESOURCE_ERA_ORDER[kind] ?? 0));
+  const eraLabel = eraWords(eraName(resourceEraTier(kind, ctx.industry)));
   const kindLabel = isRaw ? 'Strategic resource' : 'Industry good';
 
   const extractionPerTurn = isRaw ? depositSupply(kind as Resource, ctx.faction, ctx.known, ctx.industry) : null;
@@ -931,7 +936,6 @@ export function resourceReferenceFacts(kind: SupplyKind, ctx: GuideRulesContext)
   for (const building of BUILDING_KINDS) {
     if (isGreatWork(building) || building === 'UpgradeWalls') continue;
     if (ctx.faction && !availableToPlayer(ctx.faction, { kind: 'Building', building }, ctx.industry)) continue;
-    if (isEgyptStrippedBuilding(ctx.faction, { kind: 'Building', building }, ctx.industry)) continue;
     const cost = buildingMaterialCosts(building, ctx.industry, ctx.known).find((c) => c.kind === kind);
     if (!cost) continue;
     const link = buildingLinkFor(building, ctx.faction, `${cost.amount}`);
@@ -941,20 +945,19 @@ export function resourceReferenceFacts(kind: SupplyKind, ctx: GuideRulesContext)
   const fasterDigging = isRaw && ctx.industry
     ? ((RULES.industry.fasterDigging as Partial<Record<Resource, TechId[]>>)[kind as Resource]?.some((t) => ctx.known.includes(t)) ?? false)
     : false;
-  const usesTarget = usedByUnits.length > 0 && usedByBuildings.length > 0
-    ? 'late-era units and buildings'
-    : usedByUnits.length > 0
-      ? 'late-era units'
-      : 'late-era buildings';
+  const goodLead: Record<ManufacturedGood, string> = {
+    Steel: `Made by a ${producedBy?.label ?? 'Forge'}. A Factory also keeps making Steel until you start building a Haber–Bosch Plant.`,
+    Munitions: 'Made by a Munitions Works. Gunpowder units, artillery and bombers cost Munitions.',
+    Machines: 'Made by a Factory. Armoured units, aircraft and Chip Fabs cost Machines.',
+    Microchips: 'Made by a Chip Fab. Modern and Future units cost Microchips.',
+  };
   const lead = isRaw
     ? ctx.faction === 'Germany'
       ? 'German strategic deposits yield twice as much once improved inside your borders.'
       : fasterDigging
         ? 'Improved deposits inside your borders supply this resource each turn, boosted by your technologies.'
         : 'Improved deposits inside your borders supply this resource each turn.'
-    : kind === 'Steel'
-      ? `Manufactured by a ${producedBy?.label ?? 'Forge'}. A Factory also keeps making Steel until you start building a Haber–Bosch Plant.`
-      : `Manufactured by a ${producedBy?.label ?? 'works'} for ${usesTarget}.`;
+    : goodLead[kind as ManufacturedGood];
 
   const revealTech = isRaw ? resourceRevealedBy(kind as Resource, ctx.industry) : null;
   const revealedBy: ReferenceLink | null = revealTech && TECHNOLOGY_HISTORY[revealTech]

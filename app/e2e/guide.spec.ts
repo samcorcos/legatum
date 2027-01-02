@@ -151,7 +151,14 @@ test('in-game guide contains keys; advisor moves on and its switch persists', as
 
 for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
   test(`title-screen ⌘K searches Combat Drones, links Autonomous Systems, and ignores a left game (${width}×${height})`, async ({ page }) => {
-    const shot = async (name: string) => { if (process.env.LEGATUM_SHOTS) await page.screenshot({ path: `${process.env.LEGATUM_SHOTS}/${name}-${width}x${height}.png`, animations: 'disabled' }); };
+    const shot = async (name: string) => {
+      if (!process.env.LEGATUM_SHOTS) return;
+      await page.locator('.guide-page img').evaluateAll((imgs) => Promise.all(imgs.map((img) => {
+        const el = img as HTMLImageElement;
+        return el.complete && el.naturalWidth > 0 ? Promise.resolve() : new Promise((r) => { el.addEventListener('load', r, { once: true }); el.addEventListener('error', r, { once: true }); });
+      })));
+      await page.screenshot({ path: `${process.env.LEGATUM_SHOTS}/${name}-${width}x${height}.png`, animations: 'disabled' });
+    };
     await page.setViewportSize({ width, height });
     await page.goto('/?client=wasm');
     await expect(page.getByRole('button', { name: /^Single Player/ })).toBeVisible();
@@ -322,7 +329,14 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
   });
 
   test(`the cards of a resource, a technology and a building open their history articles (${width}×${height})`, async ({ page }) => {
-    const shot = async (name: string) => { if (process.env.LEGATUM_SHOTS) await page.screenshot({ path: `${process.env.LEGATUM_SHOTS}/${name}-${width}x${height}.png`, animations: 'disabled' }); };
+    const shot = async (name: string) => {
+      if (!process.env.LEGATUM_SHOTS) return;
+      await page.locator('.guide-page img').evaluateAll((imgs) => Promise.all(imgs.map((img) => {
+        const el = img as HTMLImageElement;
+        return el.complete && el.naturalWidth > 0 ? Promise.resolve() : new Promise((r) => { el.addEventListener('load', r, { once: true }); el.addEventListener('error', r, { once: true }); });
+      })));
+      await page.screenshot({ path: `${process.env.LEGATUM_SHOTS}/${name}-${width}x${height}.png`, animations: 'disabled' });
+    };
     await page.setViewportSize({ width, height });
     await openGame(page, coreFixture(marketState()), { turn: 120, waitTurn: false });
     await page.locator('.supply-iron').first().click();

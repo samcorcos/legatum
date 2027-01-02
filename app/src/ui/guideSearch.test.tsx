@@ -24,13 +24,15 @@ import {
 import { perkName } from '../promotion';
 import { RESOURCES, RESOURCE_INFO } from '../resources';
 import { useGame } from '../store';
-import type { PlayerView, ProductionItem, VeteranPerk } from '../types';
+import { FixtureClient, createState, makeStandardSetup } from '../test/fixtureEngine';
+import type { Faction, PlayerView, ProductionItem, VeteranPerk } from '../types';
 import { WONDERS, WONDER_INFO } from '../wonders';
 import { searchDestinations } from './commandDestinations';
 import { guideContext } from './guideContext';
 import {
   allReferenceEntries,
   buildingReferenceFacts,
+  effectiveBuildingCost,
   findReferenceEntry,
   resourceReferenceFacts,
   techReferenceFacts,
@@ -384,15 +386,24 @@ it('builds accurate live facts and bidirectional links for technologies, buildin
   expect(lib.replacements.map((r) => r.label)).toContain('Lyceum');
   expect(lib.upgradesTo?.label).toBe('University');
 
-  // World wonder: Bletchley Park links Electronics; Great Library links Philosophy + Library prerequisite.
+  // World wonder: Bletchley Park links Electronics; Great Library & Suez Canal show city-scoped prerequisites and Byzantium-safe placement text.
   const bletchley = buildingReferenceFacts('BletchleyPark', undefined, ctx);
   expect(bletchley.isWonder).toBe(true);
   expect(bletchley.requiresTech?.label).toBe('Electronics');
   expect(bletchley.yields).toEqual([{ key: 'science', label: 'Science', amount: 3 }]);
+  expect(bletchley.blurb).toContain('on a tile its city can work');
   const greatLib = buildingReferenceFacts('GreatLibrary', undefined, ctx);
-  expect(greatLib.requiresBuilding?.label).toBe('Library');
+  expect(greatLib.requiresBuilding).toMatchObject({ label: 'Library', sublabel: 'In the same city' });
+  const suez = buildingReferenceFacts('SuezCanal', undefined, ctx);
+  expect(suez.requiresBuilding).toMatchObject({ label: 'Bank', sublabel: 'In 2 cities, this one included' });
 
-  // Resource: Microchips (Industry good) links Chip Fab, Silicon & Machines recipe inputs, and Combat Drone unit user.
+  // Haber-Bosch Plant links Factory prerequisite and does not repeat its Steel-diversion rule.
+  const haber = buildingReferenceFacts('HaberBoschPlant', undefined, ctx);
+  expect(haber.requiresBuilding?.label).toBe('Factory');
+  expect(haber.recipe?.note).toBeUndefined();
+  expect(haber.blurb).toContain('makes no Steel');
+
+  // Resource eras follow their revealing tech or producing building (never contradicting their own links).
   const chips = resourceReferenceFacts('Microchips', ctx);
   expect(chips.isRaw).toBe(false);
   expect(chips.outputPerTurn).toBe(3);
@@ -400,6 +411,12 @@ it('builds accurate live facts and bidirectional links for technologies, buildin
   expect(chips.recipeUses.map((r) => r.label)).toEqual(['2 Silicon', '1 Machines']);
   expect(chips.usedByUnits.map((u) => u.label)).toContain('Combat Drone');
   expect(resourceReferenceFacts('Machines', ctx).usedToMake.map((g) => g.label)).toContain('Microchips');
+  expect(resourceReferenceFacts('Munitions', ctx).lead).toContain('Gunpowder units, artillery and bombers');
+  expect(resourceReferenceFacts('Iron', ctx).eraLabel).toBe('Ancient era');
+  expect(resourceReferenceFacts('Coal', ctx).eraLabel).toBe('Classical era');
+  expect(resourceReferenceFacts('Steel', ctx).eraLabel).toBe('Classical era');
+  expect(resourceReferenceFacts('Machines', ctx).eraLabel).toBe('Industrial era');
+  expect(resourceReferenceFacts('Silicon', { ...ctx, industry: false }).eraLabel).toBe('Future era');
 
   // Strategic resource: Iron (Industry) links Mining, Steel & Munitions recipes, and Forge/Munitions Works building users.
   const iron = resourceReferenceFacts('Iron', ctx);
@@ -410,7 +427,7 @@ it('builds accurate live facts and bidirectional links for technologies, buildin
   expect(iron.usedToMake.map((g) => g.label)).toContain('Steel');
   expect(iron.usedByBuildings.map((b) => b.label)).toContain('Forge');
 
-  // In-game Germany doubles Iron deposit yield; Egypt pays 0 Production for Workshop/Forge/Factory in Industry.
+  // In-game Germany doubles Iron deposit yield and pays 1 Food for every Production building (Workshop, Ruhr Foundry, Factory).
   const germanyView = {
     me: 0,
     players: [{ id: 0, faction: 'Germany' }],
@@ -419,7 +436,9 @@ it('builds accurate live facts and bidirectional links for technologies, buildin
   } as unknown as PlayerView;
   useGame.setState({ ...initialGame, screen: 'game', seat: 0, views: [germanyView] });
   expect(resourceReferenceFacts('Iron', guideContext()).extractionPerTurn).toBe(2);
+  expect(buildingReferenceFacts('Workshop', undefined, guideContext()).blurb).toContain('costs 1 Food');
 
+  // In-game Egypt in Industry: Workshop/Forge/Factory yield 0 Production, but still cost Food and materials!
   const egyptView = {
     me: 0,
     players: [{ id: 0, faction: 'Egypt' }],
@@ -428,10 +447,49 @@ it('builds accurate live facts and bidirectional links for technologies, buildin
   } as unknown as PlayerView;
   useGame.setState({ ...initialGame, screen: 'game', seat: 0, views: [egyptView] });
   const egyptForge = buildingReferenceFacts('Forge', undefined, guideContext());
-  expect(egyptForge.cost).toBe(0);
-  expect(egyptForge.materials).toEqual([]);
+  expect(egyptForge.cost).toBe(180);
+  expect(egyptForge.costUnit).toBe('Food');
+  expect(egyptForge.yields).toEqual([]);
+  expect(egyptForge.materials.map((m) => `${m.amount} ${m.kind}`)).toEqual(['40 Iron', '20 Coal']);
+  expect(egyptForge.blurb).toContain('Gives Egypt no Production');
+  expect(resourceReferenceFacts('Iron', guideContext()).usedByBuildings.map((b) => b.label)).toContain('Forge');
   const egyptGranary = buildingReferenceFacts('Granary', 'Egypt', guideContext());
   expect(egyptGranary.costUnit).toBe('Food');
+
+  // In-game Inca has no Banks, so Steam Power must not list Suez Canal as an unlock.
+  const incaView = {
+    me: 0,
+    players: [{ id: 0, faction: 'Inca' }],
+    rule_experiments: { industry: true },
+    research: { known: [], catalog: [], unlocks: [] },
+  } as unknown as PlayerView;
+  useGame.setState({ ...initialGame, screen: 'game', seat: 0, views: [incaView] });
+  expect(techReferenceFacts('SteamPower', guideContext()).unlocks.map((u) => u.label)).not.toContain('Suez Canal');
+});
+
+it('matches core WASM building costs across Industry, Standard, Sparta and Egypt', () => {
+  for (const faction of ['Rome', 'Sparta', 'Egypt'] as Faction[]) {
+    for (const industry of [true, false]) {
+      const setup = makeStandardSetup('4201', faction, 'Mongols', 'Ada', 'Rival');
+      setup.rule_experiments = { ...setup.rule_experiments, industry };
+      const state = createState(setup);
+      // Enter Classical era so Iron Working (Forge) is in the live research unlocks list.
+      state.players[0]!.techs = ['Irrigation', 'BronzeWorking', 'Masonry', 'Mining'];
+      const client = new FixtureClient();
+      client.load(JSON.stringify(state));
+      const view = client.view(0);
+      const checked: string[] = [];
+      for (const unlock of view.research.unlocks) {
+        if (unlock.item.kind !== 'Building' || unlock.item.building === 'UpgradeWalls') continue;
+        const expected = effectiveBuildingCost(unlock.item.building, faction, industry).cost;
+        expect(expected, `${faction} industry=${industry} ${unlock.item.building}`).toBe(unlock.cost);
+        checked.push(unlock.item.building);
+      }
+      if (industry || faction !== 'Egypt') expect(checked).toContain('Forge');
+      expect(checked).toContain('Library');
+      expect(checked).toContain('Walls');
+    }
+  }
 });
 
 it('filters Technologies by era and Buildings by type in the Reference directory', () => {
