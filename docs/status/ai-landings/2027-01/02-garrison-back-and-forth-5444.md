@@ -8,12 +8,15 @@ In 17 recorded games, 13 had an AI soldier that went back and forth for 6 turns 
 
 ### Paired human benchmark (`tools/sim/human_bench.py`, the three modes run separately)
 
-Master `3d156d31bc` with and without the change. **Each part: `Gate: PASS`.** No measurable effect on strength, so no gain is claimed.
+Master `3c4215fee4` with and without the change (`c3e22090b7`). **Each part: `Gate: PASS`.**
 
 | Part | Master | With the change |
 | --- | ---: | ---: |
 | Proxy: Normal stops the scripted human | 16 of 16 | 16 of 16 |
-| Proxy: the scripted human survives | 4 of 16 | 3 of 16 |
-| Checkpoints held or won | 99 of 224 | 99 of 224 |
+| Proxy: the scripted human survives | 3 of 16 | 2 of 16 |
+| Checkpoints held or won | 99 of 224 | 114 of 224 (16 gained, 1 lost) |
+| of these, held-out checkpoints | 16 of 48 | 16 of 48 |
 | Recorded games, `storm`: the attacker takes a city by the recorded turn (pooled, lower is better) | 59.0% | 59.0% |
-| Recorded games, `race`: cities at turn 100 (pooled) | 4.9 | 4.9 |
+| Recorded games, `race`: cities at turn 100 (pooled) | 4.8 | 4.8 |
+
+All 16 gains are in one checkpoint, `war-sparta-next-door-t101` (0 of 16 to 16 of 16). The lost run is in `war-hollow-swiss-t76` (3 of 16 to 2 of 16). One position is not evidence of a stronger AI, so no general gain is claimed.
