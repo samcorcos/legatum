@@ -28,6 +28,7 @@ The [principles charters](../../../docs/design/design-doc.md#principles-charters
 - **Credible allies are a priority** (Sam, 2026-12-29, #3937). Coordinate with the diplomacy work there. Test whether helping against a common enemy is misread as a reason to break the alliance.
 
 - **Prefer simple rules** (Sam, 2027-01-01, #5213). Test the simplest version first. Add an exception or limit only when play or measurements show a problem. A possible balance risk is a reason to test it. For example, cities can spend their normal output on Walls under siege.
+- **No hidden variables by default** (Sam, 2027-01-02, #5381; Principles of Design 5): show the rules, and whether an AI will accept the terms on the table, so players do not waste time guessing; what a human rival would keep to themselves may stay hidden, such as a plan to declare War. `docs/design/decisions/2027-01/02-no-hidden-variables.md`.
 
 - **Principles charters** (Sam, 2026-12-29, #4094): the central index of all enduring vertical charters (Design, Diplomacy, Economy, Empire Management, Factions, Victory, Warfare — plus any newly added charters) lives in `docs/design/design-doc.md` ("Principles charters").
 - **Principles of the Map** (Sam, 2026-12-29, #4094): enduring philosophy for map generation, asymmetric resource pockets, historical start terrain, rival-human spacing, and fog of war lives in `docs/design/principles-of-the-map.md` (decision: `docs/design/decisions/2026-12/29-principles-of-the-map.md`). Deliberately leaves map types (such as archipelago) and map crowding open to setup choices.

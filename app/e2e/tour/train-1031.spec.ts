@@ -81,7 +81,7 @@ for (const size of SIZES) test.describe(`train-1031 ${size.name}`, () => {
       const panel = await openDiplomacy(p);
       await park(p);
       await shot(p, size, '17-diplomacy-section');
-      await panel.getByText('Wars and Alliances between all empires').click();
+      await panel.getByRole('tab', { name: 'Relations' }).click();
       await park(p);
       await shot(p, size, '18-diplomacy-relations');
       await panel.locator('.relations-cell').first().hover();

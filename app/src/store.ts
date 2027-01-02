@@ -83,6 +83,7 @@ import { addTurnIoMs, getPerfSummary, markGameReplaced, markGameStart, markGameS
 import { campHex, hireSiteAt } from './hire';
 import { mapViewport } from './map/camera';
 import { useEmpire } from './map/empire';
+import { panelOpened } from './map/empirePanelShown';
 import { cancelTurnFeedback, feel } from './feel';
 import { MAX_LIVE_FEEDBACK, sanitizeLiveFeedback, liveFeedbackAccess, type LiveFeedbackEntry } from './liveFeedback';
 import { TrainingDriver, reportLine as trainingReportLine, trainingCapMs, writeTrainingLog, type TrainingEngine, type TrainingProgress, type TrainingUi } from './training';
@@ -3216,12 +3217,12 @@ export const useGame = create<State>((put, get, api) => {
     airAnswered: (plane) => {
       const selected = get().selection;
       if (selected?.kind !== 'air' || selected.id !== plane) return;
-      const { orders: plan, airHeld: held } = get();
-      // Only if the player has not picked something else or changed the plan meanwhile (as for a land unit's order).
+      const { orders: plan, airHeld: held } = get(), opened = panelOpened();
+      // Only if the player has not picked something else, changed the plan or opened the side panel meanwhile (as for a land unit's order).
       setTimeout(() => {
         const s = get();
         const view = s.views?.[s.seat];
-        if (!view || s.selection !== selected || s.orders !== plan || s.airHeld !== held) return;
+        if (!view || s.selection !== selected || s.orders !== plan || s.airHeld !== held || opened()) return;
         const errors = s.errors[s.seat] ?? [];
         const valid = (s.orders[s.seat] ?? []).filter((_, i) => !errors.some((e) => e.index === i));
         if (!aircraftNeedingOrders(view, valid, s.airHeld[view.me]).some((a) => a.plane.id === plane)) s.nextUnit();

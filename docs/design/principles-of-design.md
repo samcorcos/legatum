@@ -27,7 +27,7 @@ These are the enduring principles behind how Legatum looks and how it presents i
 5. **Every number shows its breakdown, and every choice shows its forecast.**
    Players can see what makes up a number and what an order is expected to do before they commit to it.
    - *Teaches:* compare the results of your options, then choose.
-   - *Settles:* players should never need a plugin, a spreadsheet, or a website to understand a number. If the game cannot explain a number clearly, simplify the rule behind it. A forecast says what is unknown and never reveals hidden information.
+   - *Settles:* players should never need a plugin, a spreadsheet, or a website to understand a number. If the game cannot explain a number clearly, simplify the rule behind it. Default to no hidden variables: show the rules, and whether an AI will accept the terms on the table, so players do not waste time guessing. What a human rival would keep to themselves may stay hidden, such as a plan to declare War. A forecast says what is unknown and never reveals hidden information.
 
 6. **The next action is always obvious, and screens stay uncluttered.**
    Each screen has one clear main action. Anything clickable looks clickable before the pointer reaches it.
