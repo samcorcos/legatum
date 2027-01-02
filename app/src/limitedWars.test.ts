@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { treatyMoment } from './celebrate/moments';
 import { formatEvent } from './format';
-import { actButton, actHeadline, actTitle, askFront, backlash, backlashText, dealText, fallBacklash, fallenLines, imposeButtons, imposeText, lastCitiesOccupied, lastCityWarning, limitedWarLines, occupiedLine, ourAct, peaceCaptureWarning, razeBacklash, riskDetails, riskOf, settleButton, settlementFront, settlementSpeaker, settlementTerms, uniteText, wearinessCost, wearinessParts, wearyWarning, weDemand } from './limitedWars';
+import { actButton, actHeadline, actTitle, askFront, backlash, backlashText, dealText, fallBacklash, fallenLines, imposeButtons, imposeText, lastCitiesOccupied, lastCityWarning, limitedWarLines, occupiedLine, ourAct, razeBacklash, riskDetails, riskOf, settleButton, settlementFront, settlementSpeaker, settlementTerms, uniteText, wearinessCost, wearinessParts, wearyWarning, weDemand } from './limitedWars';
 import cases from '../../crates/core/tests/fixtures/position-cases.json';
 import { pointsText, positionOf, standingsAfter, weighed } from './position';
 import type { ClaimView, Concession, PlayerView, WarFront } from './types';
@@ -453,44 +453,4 @@ it('counts the cities when there are many, and names whose they are on a team of
   expect(read([{ city: 33, legal: 3, holder: 1 }], { payer: 1, recipient: 0, gold: 40 })).toBe('You get 40 Gold, and City 33 returns to Sparta.');
   expect(read([{ city: 33, legal: 3, holder: 1 }], { payer: 1, recipient: 3, gold: 40 })).toBe('City 33 returns to Sparta, and the Celts pay Sparta 40 Gold.');
   expect(read([{ city: 33, legal: 3, holder: 1 }, { city: 12, legal: 0, holder: 1 }])).toBe('City 33 and City 12 return to your team.');
-});
-
-it('warns only when an accepted melee move could cancel the Peace (#5446)', () => {
-  const v = world();
-  v.diplomacy.relations = [{ a: 0, b: 1, state: 'War', effective_turn: 10, guarantee_until: 0 }, { a: 0, b: 2, state: 'War', effective_turn: 10, guarantee_until: 0 }] as never;
-  v.cities = [
-    { id: 10, name: 'Ariminum', owner: 1, pos: { q: 2, r: 0 } },
-    { id: 11, name: 'Brundisium', owner: 1, pos: { q: 3, r: 0 }, original_capital: true },
-    { id: 12, name: 'Ostia', owner: 1, occupied_from: 0, pos: { q: 4, r: 0 } },
-    { id: 13, name: 'Memphis', owner: 1, occupied_from: 2, pos: { q: 5, r: 0 } },
-    { id: 14, name: 'Capua', owner: 2, occupied_from: 1, pos: { q: 6, r: 0 } },
-  ] as never;
-  v.units = [
-    { id: 1, owner: 0, kind: 'Spearman', military: true, pos: { q: 1, r: 0 } },
-    { id: 2, owner: 0, kind: 'Knight', military: true, pos: { q: 2, r: 1 } },
-    { id: 3, owner: 0, kind: 'Archer', military: true, pos: { q: 1, r: 1 } },
-    { id: 4, owner: 0, kind: 'Settler', military: false, pos: { q: 1, r: 2 } },
-  ] as never;
-  const move = (unit: number, q: number) => ({ type: 'MoveUnit' as const, unit, to: { q, r: 0 } });
-  expect(peaceCaptureWarning(v, 1, [move(1, 2)])).toBe('If you take Ariminum this turn, this Peace is cancelled.');
-  expect(peaceCaptureWarning(v, 1, [{ type: 'MoveUnitPath', unit: 1, to: { q: 2, r: 0 }, path: [{ q: 2, r: 0 }] }], [], { offer: true })).toBe('If you take Ariminum this turn, this Peace offer is cancelled.');
-  expect(peaceCaptureWarning(v, 1, [move(1, 2), move(2, 2)])).toBe('If you take Ariminum this turn, this Peace is cancelled.');
-  expect(peaceCaptureWarning(v, 1, [move(1, 2), move(2, 3)])).toBe('If you take Ariminum or Brundisium this turn, this Peace is cancelled.');
-  expect(peaceCaptureWarning(v, 1, [move(1, 4)])).toBe('If you retake Ostia this turn, this Peace is cancelled.');
-  expect(peaceCaptureWarning(v, 1, [move(1, 6)])).toBe('If you take Capua this turn, this Peace is cancelled.');
-  // Third party's city, ranged fire, ranged unit, civilian, or refused move never cancels Peace.
-  for (const [orders, errors] of [
-    [[move(1, 5)], []], [[{ type: 'RangedAttack' as const, unit: 3, target: { q: 2, r: 0 } }], []],
-    [[move(3, 2)], []], [[move(4, 2)], []], [[move(1, 2)], [{ index: 0, message: 'Blocked' }]],
-  ] as const) expect(peaceCaptureWarning(v, 1, orders, errors)).toBeNull();
-  // Celts burn free non-capitals: safe unless demanded, last city, or funding a per-turn resource payment.
-  const celts: PlayerView = { ...v, players: [{ ...v.players[0]!, faction: 'Celts' }, v.players[1]!, v.players[2]!] };
-  expect(peaceCaptureWarning(celts, 1, [move(1, 2)])).toBeNull();
-  expect(peaceCaptureWarning(celts, 1, [move(1, 2)], [], { cities: [10] })).toBe('If you sack Ariminum this turn, this Peace is cancelled.');
-  expect(peaceCaptureWarning(celts, 1, [move(1, 3)])).toBe('If you take Brundisium this turn, this Peace is cancelled.');
-  expect(peaceCaptureWarning(celts, 1, [move(1, 4)])).toBe('If you retake Ostia this turn, this Peace is cancelled.');
-  expect(peaceCaptureWarning({ ...celts, cities: celts.cities.map((c) => (c.id === 10 ? { ...c, last_city: true } : c)) }, 1, [move(1, 2)])).toBe('If you sack Ariminum this turn, this Peace is cancelled.');
-  const iron: PlayerView = { ...celts, width: 10, height: 10, tiles: Array.from({ length: 100 }, (_, i) => ({ owner: i === 2 ? 1 : null, resource: i === 2 ? 'Iron' : null })) as never };
-  expect(peaceCaptureWarning(iron, 1, [move(1, 2)], [], { concession: { payer: 1, recipient: 0, gold: 0, resource: { resource: 'Iron', amount: 1 } } })).toBe('If you sack Ariminum this turn, this Peace is cancelled.');
-  expect(peaceCaptureWarning(iron, 1, [move(1, 2)], [], { concession: { payer: 1, recipient: 0, gold: 0, resource: { resource: 'Coal', amount: 1 } } })).toBeNull();
 });

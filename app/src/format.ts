@@ -207,8 +207,8 @@ export interface ReportContext {
   cityFounder?(id: number): PlayerId | null;
   /** Whether an army holds the city without owning it (Limited wars). */
   cityOccupied?(id: number): boolean;
-  /** The city's legal owner (`occupied_from ?? owner`), when known from the views before/after the turn. */
-  cityLegal?(id: number): PlayerId | undefined;
+  /** Proposals this seat accepted on the turn that resolved (`RespondToProposal`, `accept: true`). */
+  acceptedProposals?: readonly number[];
   /** The name of the viewer's own city on this tile after the turn, or null: a move into it was support. */
   ownCityAt?(hex: Hex): string | null;
   /** A city's HP at the start of the turn that resolved, when the view before it is known. */
@@ -235,13 +235,13 @@ export function contextFromViews(before: PlayerView | null, after: PlayerView): 
   const players = new Map(after.players.map((p) => [p.id, p]));
   const units = new Map<number, UnitKind>();
   const unitPos = new Map<number, Hex>();
-  const cities = new Map<number, { name: string; pos: Hex; legal: PlayerId }>();
+  const cities = new Map<number, { name: string; pos: Hex }>();
   const treaties = new Map<number, 'Alliance'>();
   for (const v of [before, after]) {
     if (!v) continue;
     for (const u of v.units) { units.set(u.id, u.kind); unitPos.set(u.id, u.pos); }
     for (const a of v.aircraft ?? []) units.set(a.id, a.kind);
-    for (const c of v.cities) cities.set(c.id, { name: c.name, pos: c.pos, legal: c.occupied_from ?? c.owner });
+    for (const c of v.cities) cities.set(c.id, { name: c.name, pos: c.pos });
     for (const r of v.diplomacy?.relations ?? []) {
       if (r.security && r.state === 'Alliance') treaties.set(r.security.id, r.state);
     }
@@ -292,7 +292,6 @@ export function contextFromViews(before: PlayerView | null, after: PlayerView): 
     cityAt: (hex) => [...cities.values()].some((c) => hexEq(c.pos, hex)),
     cityFounder: (id) => (after.cities.find((c) => c.id === id) ?? before?.cities.find((c) => c.id === id))?.founder ?? null,
     cityOccupied: (id) => after.cities.some((c) => c.id === id && isOccupied(c)),
-    cityLegal: (id) => cities.get(id)?.legal,
     cityHpBefore: (id) => before?.cities.find((c) => c.id === id)?.hp ?? null,
     cityWallsBefore: (id) => {
       const c = before?.cities.find((x) => x.id === id);
@@ -1430,12 +1429,12 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       return diplomacyLine(`${(e.type !== 'ProposalAccepted' && demands(e.proposal)) || offer(e.proposal)} ${e.type === 'ProposalRejected' ? 'declined' : e.type.slice(8).toLowerCase()}${e.type === 'ProposalAccepted' && e.proposal.kind === 'Peace' && e.proposal.required_teams?.length ? ` · ended ${peaceWar(e.proposal)}` : ''} · turn ${e.effective_turn}`, { weight: 1, details: e.type === 'ProposalAccepted' ? peaceDetails(e.proposal, true) : [] });
     case 'ProposalInvalidated': {
       const ours = [e.proposal.from, e.proposal.to].includes(ctx.teamId ?? -1);
-      if ((e.proposal.kind ?? 'Peace') === 'Peace' && e.reason === WAR_MOVED_ON && ours) {
+      if ((e.proposal.kind ?? 'Peace') === 'Peace' && e.reason === WAR_MOVED_ON && ours && ctx.acceptedProposals?.includes(e.proposal.id)) {
         const moved = peaceMovedCities(e.proposal, ctx);
         const why = moved.length ? `${andList(moved)} changed hands` : rename(e.reason);
-        return diplomacyLine(`${demands(e.proposal) ?? offer(e.proposal)} ended: ${why}`, {
+        return diplomacyLine(`${offer(e.proposal)} was not signed: ${why}`, {
           weight: 2,
-          details: ['The War goes on. Offer new terms in Diplomacy if you still want Peace.'],
+          details: ['The War goes on.'],
           ...urgent(ctx.me, 'failed', 'Peace not signed'),
           ...(other !== undefined && !ctx.watching ? { openInboxTeam: other } : {}),
         });
@@ -2330,18 +2329,12 @@ function peaceMovedCities(p: PeaceProposal, ctx: ReportContext): string[] {
   const pair = (a: PlayerId, b: PlayerId) => (sideA.has(a) && sideB.has(b)) || (sideB.has(a) && sideA.has(b));
   const claimed = new Set([...(p.settlement?.claims.map((c) => c.city) ?? []), ...(p.settlement?.cities ?? [])]);
   const seen = new Set<number>(), names: string[] = [];
-  const add = (id: number, fallback?: string) => {
-    if (seen.has(id)) return;
-    seen.add(id);
-    const name = ctx.cityName(id), resolved = name === 'a city' ? fallback : name;
-    if (resolved) names.push(resolved);
-  };
   for (const ev of ctx.events ?? []) {
-    if (ev.type === 'CityCaptured' && (claimed.has(ev.city) || pair(ctx.cityLegal?.(ev.city) ?? ev.from, ev.to))) add(ev.city);
-    else if (ev.type === 'CityLiberated' && (claimed.has(ev.city) || pair(ev.from, ev.to))) add(ev.city);
-    else if (ev.type === 'CityRazed' && claimed.has(ev.city)) add(ev.city);
-    else if (ev.type === 'CityBought' && (claimed.has(ev.city) || pair(ev.seller, ev.buyer))) add(ev.city);
-    else if (ev.type === 'WarSettled') for (const row of [...ev.ceded, ...ev.returned]) if (claimed.has(row.city)) add(row.city, row.name);
+    if (ev.type !== 'CityCaptured' && ev.type !== 'CityLiberated' && ev.type !== 'CityRazed') continue;
+    if (!(ev.type === 'CityRazed' ? claimed.has(ev.city) : claimed.has(ev.city) || pair(ev.from, ev.to)) || seen.has(ev.city)) continue;
+    seen.add(ev.city);
+    const name = ctx.cityName(ev.city);
+    if (name !== 'a city') names.push(name);
   }
   return names;
 }
@@ -2668,13 +2661,14 @@ export function releasedGarrisonLines(before: PlayerView | null, after: PlayerVi
 }
 
 /** One turn's report lines. A watcher's name every empire, are good or bad news for nobody, and leave out what only a player can act on. */
-export function turnLines(events: Event[], before: PlayerView | null, after: PlayerView, watching: boolean): ReportLine[] {
+export function turnLines(events: Event[], before: PlayerView | null, after: PlayerView, watching: boolean, acceptedProposals?: readonly number[]): ReportLine[] {
   if (watching) {
     const plain = (hp?: HpMark[]) => hp?.map((m) => ({ ...m, tone: 'neutral' as const }));
     // OrderFailed is written to whoever gave the order (it also carries a city's forced production changes).
     return formatEvents(events.filter((e) => e.type !== 'OrderFailed'), watcherContext(before ?? after, after)).map((l) => ({ ...l, tone: 'neutral', hp: plain(l.hp) }));
   }
-  const ctx = contextFromViews(before ?? after, after);
+  const base = contextFromViews(before ?? after, after);
+  const ctx = acceptedProposals?.length ? { ...base, acceptedProposals } : base;
   return [...formatEvents(events, ctx), ...releasedGarrisonLines(before, after, ctx), ...settlerSiteLines(before, after, ctx)];
 }
 

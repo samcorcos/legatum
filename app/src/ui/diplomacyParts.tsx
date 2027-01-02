@@ -30,7 +30,7 @@ import { peaceScope } from '../peaceScope';
 import { withThe } from '../resources';
 import { pluralName, possessiveName, upperFirst } from '../plural';
 import { hiddenEmpire, OUTSTANDING, pendingOfferReason, recentOfferOutcomes, replacesText } from '../offerStatus';
-import { actHeadline, demandName, imposable, ourAct, peaceCaptureWarning, queuedOffer, warFront, wearinessParts } from '../limitedWars';
+import { actHeadline, demandName, imposable, ourAct, queuedOffer, warFront, wearinessParts } from '../limitedWars';
 import { firstDealKind, TRADE_TREATIES } from '../quickTrade';
 import { useTradeRows } from './dealQuotes';
 import { TradeCell } from './TradeCell';
@@ -136,15 +136,9 @@ function LeaderActions({ actions, view, forecastView, orders, team, waiting }: {
   // A human player's two "ask them" boxes are one line, and the deal is no first choice where every answer is no.
   const people = agree.some(([, r]) => r.status === 'human'), shown = people ? agree.filter(([, r]) => r.status !== 'human') : agree;
   const quiet = waiting || (agree.length > 0 && agree.every(([, r]) => r.status === 'refused'));
-  const settlementRisk = terms?.type === 'ProposeSettlement' && !heldTerms?.refused
-    ? peaceCaptureWarning(view, team, orders, errors, { cities: terms.cities, concession: terms.concession, offer: !terms.impose })
-    : null;
   return <>
-    {terms?.type === 'ProposeSettlement' && act !== 'offer' && !(heldTerms?.refused && answersOffer(view, terms, orders)) && <>
-      <QueuedDiplomacyLine name={queuedOffer(view, terms).name} testId="settlement-queued"
-        warn={!!settlementRisk} refused={heldTerms?.refused} offer={isOffer(terms)} onCancel={() => useGame.getState().editOrders((os) => os.filter((o) => !sameDiplomaticAction(o, terms)))}>{queuedOffer(view, terms).when}</QueuedDiplomacyLine>
-      {settlementRisk && <p role="status" className="diplomacy-peace-risk" data-testid="peace-capture-warning"><Icon name="ui-alert" size={12} className="ui-mark" /> {settlementRisk}</p>}
-    </>}
+    {terms?.type === 'ProposeSettlement' && act !== 'offer' && !(heldTerms?.refused && answersOffer(view, terms, orders)) && <QueuedDiplomacyLine name={queuedOffer(view, terms).name} testId="settlement-queued"
+      refused={heldTerms?.refused} offer={isOffer(terms)} onCancel={() => useGame.getState().editOrders((os) => os.filter((o) => !sameDiplomaticAction(o, terms)))}>{queuedOffer(view, terms).when}</QueuedDiplomacyLine>}
     {people && <p data-testid="human-rival">{upperFirst(withThe(name))} {pluralName(name) ? 'are' : 'is'} {name.includes(' & ') ? 'human players' : 'a human player'}. Make a deal to ask.</p>}
     {shown.length > 0 && <section className="leader-agree" aria-label={people ? 'Your offer' : `What ${withThe(name)} would agree to now`} data-testid="leader-agree">
       {!people && <h4 className="diplomacy-section">What {withThe(name)} would agree to now</h4>}

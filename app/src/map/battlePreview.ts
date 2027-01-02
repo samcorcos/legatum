@@ -42,7 +42,7 @@ export interface BattlePreview {
 }
 
 /** Accepted orders, plus the viewer's standing military routes that still run this turn. */
-function forecastOrders(view: PlayerView, orders: readonly Order[], errors: readonly { index: number }[] = []): Order[] {
+export function forecastOrders(view: PlayerView, orders: readonly Order[], errors: readonly { index: number }[] = []): Order[] {
   const refused = new Set(errors.map((e) => e.index));
   const replaced = new Set<number>();
   const plan = orders.filter((o, i) => {

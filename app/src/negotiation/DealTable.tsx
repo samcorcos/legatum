@@ -7,7 +7,8 @@ import { useDealDraft, type DealDraft } from '../dealDraft';
 import { queueDiplomacy, proposalCounterparty, relationWith, treatyLabel } from '../diplomacy';
 import { goToNextAnswer, offerForecast, offerHeadline, respondToOffer, warLines, type ForYou } from '../diplomacyTerms';
 import { describeLocation, empireLocation, empireMembers, empireOfPlayer, empireTitle, unmetTeam, upkeepPrice, upkeepWaiver } from '../empires';
-import { actButton, askFront, ours, peaceCaptureWarning, warFront } from '../limitedWars';
+import { actButton, askFront, ours, warFront } from '../limitedWars';
+import { peaceCaptureWarning } from '../peaceCaptureWarning';
 import { answerDecision } from '../notice';
 import { peaceScope } from '../peaceScope';
 import { pluralName, upperFirst, verbFor } from '../plural';
@@ -67,9 +68,8 @@ export function DealTable({ view, team: asTeam, asked, offer, chain = false, clo
   const blocked = d.blocked ?? terms.errors[0] ?? null;
   const accept = offer && replyAction(view, offer.id, true), decline = offer && replyAction(view, offer.id, false);
   const orders = useGame((s) => s.orders[s.seat]), orderErrors = useGame((s) => s.errors[s.seat]);
-  const captureWarning = kind === 'Peace' && !(reading ? accept?.blocked_reason : blocked)
-    ? peaceCaptureWarning(view, team, orders, orderErrors, reading ? { ...offer.settlement, offer: false } : { offer: true })
-    : null;
+  const captureWarning = reading && kind === 'Peace' && !accept?.blocked_reason
+    ? peaceCaptureWarning(view, team, orders, orderErrors) : null;
   const answer = (a: DiplomaticAction) => { close(); respondToOffer(offer!, a, plannedView(view), chain); };
   const send = () => {
     const order = d.order;

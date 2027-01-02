@@ -2,16 +2,15 @@
 // peace table and every surface that reads an offer. Pure: the browser tests import it without a bundler.
 import type { ForYou } from './diplomacyTerms';
 import { capitalFallOf } from './buyCity';
-import { atWar, queuedWarTeams, relationWith, treatyLabel, withQueuedWars } from './diplomacy';
-import { attacksInMelee, isNoGoldPlayer, itemName, WORK_RADIUS } from './data';
-import { hexEq, tileIndex, within } from './hex';
+import { relationWith, treatyLabel } from './diplomacy';
+import { isNoGoldPlayer, itemName } from './data';
 import { empireMembers, empireOfPlayer, empireTitle, headNameIfMet, headNamesIfMet, unmetTeam } from './empires';
 import { counted, pluralName, possessiveName, upperFirst, verbFor } from './plural';
 import { withThe } from './resources';
 import { RESOURCE_INFO } from './resources';
 import { thousands } from './score';
 import { pointsText, positionOf, positionParts, standingsAfter, weighed, weightReason } from './position';
-import type { CityId, CityView, ClaimView, Concession, DiplomaticAction, LimitedWarsView, Order, OrderError, PeaceProposal, PlayerId, PlayerView, Position, TeamId, WarFront, Weariness } from './types';
+import type { CityId, CityView, ClaimView, Concession, DiplomaticAction, LimitedWarsView, Order, PeaceProposal, PlayerId, PlayerView, Position, TeamId, WarFront, Weariness } from './types';
 
 /** Core `limited_wars::WAR_MOVED_ON`: a Peace lapses when cities between the two sides change hands. */
 export const WAR_MOVED_ON = 'The war moved on: cities changed hands';
@@ -46,47 +45,6 @@ export const ownedCityCount = (view: Pick<PlayerView, 'cities' | 'me'>): number 
 const teamOf = (view: PlayerView, player: number): TeamId | undefined => view.players.find((p) => p.id === player)?.team;
 export const ours = (view: PlayerView, player: number) => teamOf(view, player) === view.team;
 const list = (names: string[]) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
-const orList = (names: string[]) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}`);
-
-/** One-line warning before the turn ends when an accepted melee order could cancel a Peace (`WAR_MOVED_ON` in core `limited_wars`). */
-export function peaceCaptureWarning(
-  view: PlayerView,
-  enemy: TeamId,
-  orders: readonly Order[] = [],
-  errors: readonly OrderError[] = [],
-  terms?: { cities?: readonly CityId[]; concession?: Concession | null; offer?: boolean },
-): string | null {
-  if (view.diplomacy?.legacy) return null;
-  const accepted = errors.length ? orders.filter((_, i) => !errors.some((e) => e.index === i)) : orders;
-  const warView = withQueuedWars(view, queuedWarTeams(view, accepted));
-  const celtic = view.players.find((p) => p.id === view.me)?.faction === 'Celts'
-    && !view.rule_experiments?.faction_rules_off?.includes('celts_no_keep');
-  const seen = new Set<CityId>();
-  const hits: { name: string; sack: boolean; retake: boolean }[] = [];
-  for (const o of accepted) {
-    if (o.type !== 'MoveUnit' && o.type !== 'MoveUnitPath') continue;
-    const u = view.units.find((x) => x.id === o.unit);
-    if (!u || u.owner !== view.me || !u.military || !attacksInMelee(u.kind)) continue;
-    const c = view.cities.find((x) => hexEq(x.pos, o.to));
-    if (!c || seen.has(c.id) || !atWar(warView, c.owner)) continue;
-    const holder = teamOf(view, c.owner), legal = teamOf(view, c.occupied_from ?? c.owner);
-    if (holder === undefined || holder === view.team) continue;
-    // Celts burn foreign non-capitals they do not liberate, which leaves occupations unchanged unless terms or survival depend on it.
-    const sack = celtic && !c.original_capital && c.founder !== view.me && !(c.occupied_from != null && !atWar(warView, c.occupied_from));
-    const retake = holder === enemy && legal === view.team;
-    const res = terms?.concession && !terms.concession.at_once && terms.concession.payer === c.owner ? terms.concession.resource?.resource : undefined;
-    const fundsPayment = !!res && !!view.width && !!view.height && within(c.pos, WORK_RADIUS).some((h) => {
-      const t = view.tiles[tileIndex(h, view.width, view.height)];
-      return t?.owner === c.owner && t.resource === res;
-    });
-    if (!(sack ? (terms?.cities ?? []).includes(c.id) || (!!c.last_city && legal === enemy) || fundsPayment : retake || legal === enemy)) continue;
-    seen.add(c.id);
-    hits.push({ name: c.name, sack, retake });
-  }
-  if (!hits.length) return null;
-  const verb = hits.every((h) => h.sack) ? 'sack' : hits.every((h) => h.retake) ? 'retake' : 'take';
-  return `If you ${verb} ${orList(hits.map((h) => h.name))} this turn, ${terms?.offer ? 'this Peace offer' : 'this Peace'} is cancelled.`;
-}
 
 /** "Limited wars": a team's remembered conquest points, in hundredths. */
 export const conquestPoints = (view: PlayerView, team: TeamId): number => limitedWars(view)?.conquests?.find((c) => c.team === team)?.points ?? 0;
