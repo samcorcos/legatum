@@ -69,9 +69,9 @@ export function EmpireView() {
   // Another game starts with the panel as it first was.
   const client = useGame((s) => s.client);
   useEffect(() => () => { resetPanel(); setPanelWidth(PANEL_W); }, [client]);
-  // Every column of the Cities or the Army table takes a wider panel. The map makes room as it grows, in the same frame.
-  const god = useGame(isGodView), fits = useWideFits();
-  const wide = useEmpirePanel((s) => s.wide && (s.section === 'Cities' || s.section === 'Army')) && fits && !god;
+  // Every column of Cities, Army, or the Diplomacy Relations table takes a wider panel. The map makes room as it grows, in the same frame.
+  const god = useGame(isGodView), fits = useWideFits(), diploTeam = useGame((s) => s.diplomacyTeam);
+  const wide = useEmpirePanel((s) => s.wide && (s.section === 'Cities' || s.section === 'Army' || (s.section === 'Diplomacy' && !!s.relations && diploTeam === null))) && fits && !god;
   useEffect(() => {
     const from = panelWidth(), to = wide ? WIDE_W : PANEL_W, began = performance.now(), still = !shown || matchMedia('(prefers-reduced-motion: reduce)').matches;
     let frame = 0;

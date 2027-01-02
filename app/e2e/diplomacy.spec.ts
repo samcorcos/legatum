@@ -336,17 +336,37 @@ test.describe('relations overview, alliance loop, and alliance upkeep/betrayal',
       await page.setViewportSize({ width: size.width, height: size.height });
       await loadFixture(page, allianceCoreSave(), 50);
       await openDiplomacy(page);
-      await panel(page).getByText('Wars and Alliances between all empires').click();
+      // Empires list shows third-party Wars/Alliances inline on each empire row.
+      await expect(panel(page).getByTestId('empire-third-party-ties').first()).toBeVisible();
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
+      if (process.env.LEGATUM_SHOTS) {
+        await mkdir(process.env.LEGATUM_SHOTS, { recursive: true });
+        await page.screenshot({ path: `${process.env.LEGATUM_SHOTS}/${size.name}-empires.png`, animations: 'disabled' });
+      }
+      // Opening Byzantium's page shows its third-party Alliances.
+      await panel(page).locator('[data-testid="met-empire"][data-team="2"]').click();
+      await expect(panel(page).getByTestId('empire-other-ties')).toContainText('Allied with');
+      if (process.env.LEGATUM_SHOTS) await page.screenshot({ path: `${process.env.LEGATUM_SHOTS}/${size.name}-detail.png`, animations: 'disabled' });
+      await panel(page).getByRole('button', { name: /All empires/ }).click();
+      // Relations tab shows Active Wars & Alliances list plus the full matrix.
+      await panel(page).getByRole('tab', { name: 'Relations' }).click();
       const tableRegion = panel(page).getByRole('region', { name: 'Relations table' });
       await expect(tableRegion).toBeVisible();
       await expect(tableRegion.locator('tbody tr')).toHaveCount(4);
       expect(await tableRegion.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
       await expect(tableRegion.locator('.relations-cell.war')).not.toHaveCount(0);
       await expect(tableRegion.locator('.relations-cell.alliance')).not.toHaveCount(0);
-      await tableRegion.scrollIntoViewIfNeeded();
-      await page.evaluate(() => document.fonts.ready.then(() => undefined));
       await mkdir(relShots, { recursive: true });
       await page.screenshot({ path: `${relShots}/${size.name}.png`, animations: 'disabled' });
+      // Full table toggle widens the panel and displays full empire names cleanly.
+      const fullBtn = panel(page).getByRole('button', { name: 'Full table' });
+      if (await fullBtn.isVisible()) {
+        await fullBtn.click();
+        await page.waitForTimeout(300);
+        expect(await tableRegion.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+        if (process.env.LEGATUM_SHOTS) await page.screenshot({ path: `${process.env.LEGATUM_SHOTS}/${size.name}-wide.png`, animations: 'disabled' });
+        await panel(page).getByRole('button', { name: 'Compact table' }).click();
+      }
     });
   }
 

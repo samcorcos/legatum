@@ -541,3 +541,66 @@ it('shows active betrayal records even after the betrayed empire is eliminated',
   const line = container.querySelector('.betrayal-line')!.textContent!.trim();
   expect(line).toBe(`Betrayed ${withThe(empireTitle(view, 2))} on turn 52. Other AI empires remember until turn 72.`);
 });
+
+it('shows third-party Wars and Alliances inline, on empire pages, and in the Relations tab without leaking unmet empires', () => {
+  const view = structuredClone(useGame.getState().views![0]);
+  // Ensure 4 distinct teams (0 = viewer, 1 & 2 = met, 3 = unmet) so fog masking is exercised too.
+  view.players = [
+    { ...view.players[0], id: 0, team: 0, name: 'Byzantium', faction: 'Byzantium', alive: true },
+    { ...view.players[1], id: 1, team: 1, name: 'Rome', faction: 'Rome', alive: true },
+    { ...view.players[2], id: 2, team: 2, name: 'Egypt', faction: 'Egypt', alive: true },
+    { ...view.players[2], id: 3, team: 3, name: 'Celts', faction: 'Celts', alive: true },
+  ];
+  view.standings = [0, 1, 2, 3].map((team) => ({ ...view.standings[0], team, vp: team + 1, target: 10 }));
+  view.diplomacy.met = [1, 2];
+  view.diplomacy.proposals = [];
+  view.diplomacy.relations = [
+    { a: 0, b: 1, state: 'Peace', effective_turn: 1, guarantee_until: 0, declarers: [], version: 0, war_id: null },
+    { a: 0, b: 2, state: 'Peace', effective_turn: 1, guarantee_until: 0, declarers: [], version: 0, war_id: null },
+    { a: 1, b: 2, state: 'War', effective_turn: 42, guarantee_until: 0, declarers: [1], version: 1, war_id: 9 },
+    // Unmet empire (team 3) is at War with Rome: must never leak.
+    { a: 1, b: 3, state: 'War', effective_turn: 44, guarantee_until: 0, declarers: [3], version: 1, war_id: 10 },
+  ];
+  useGame.setState({ views: [view], diplomacyTeam: null });
+  useEmpirePanel.setState({ relations: undefined, wide: false });
+  act(() => root.render(<DiplomacySection />));
+
+  // 1. Inline third-party War on Rome's row, with unmet Celts hidden.
+  const romeRow = container.querySelector('[data-testid="met-empire"][data-team="1"]')!;
+  expect(romeRow.querySelector('[data-testid="empire-third-party-ties"]')!.textContent).toBe('At War with Egypt');
+  expect(romeRow.textContent).not.toContain('Celts');
+
+  // 2. Rome's detail page lists its War with Egypt and clicking Egypt jumps to Egypt's page.
+  act(() => (romeRow as HTMLButtonElement).click());
+  const ties = container.querySelector('[data-testid="empire-other-ties"]')!;
+  expect(ties.textContent).toContain('At War with Egypt since turn 42.');
+  expect(ties.textContent).not.toContain('Celts');
+  act(() => (ties.querySelector('button.link') as HTMLButtonElement).click());
+  expect(useGame.getState().diplomacyTeam).toBe(2);
+  expect(container.querySelector('[data-testid="empire-other-ties"]')!.textContent).toContain('At War with Rome since turn 42.');
+
+  // 3. Back to Empires, then switch to Relations tab: Active Wars pair list + table + wide toggle.
+  act(() => button('‹ All empires').click());
+  const relTab = [...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((b) => b.textContent === 'Relations')!;
+  act(() => relTab.click());
+  const relPanel = container.querySelector('[data-testid="empire-relations"]')!;
+  expect(relPanel).not.toBeNull();
+  expect(relPanel.textContent).toContain('1 active war');
+  expect(relPanel.textContent).toContain('Turn 42');
+  expect(relPanel.textContent).not.toContain('Celts');
+  expect(relPanel.querySelectorAll('.relations-table tbody tr')).toHaveLength(4);
+  // Clicking Rome inside Active Wars opens Rome's Diplomacy page.
+  const romeLink = [...relPanel.querySelectorAll<HTMLButtonElement>('.ed-pairs button.link')].find((b) => b.textContent === 'Rome')!;
+  act(() => romeLink.click());
+  expect(useGame.getState().diplomacyTeam).toBe(1);
+  expect(useEmpirePanel.getState().relations).toBeUndefined();
+
+  // 4. Observer watching one empire never sees "you" or "your" in the Relations tab.
+  useGame.setState({ diplomacyTeam: null, observer: { ...useGame.getState().observer, active: true, perspective: 0 } });
+  useEmpirePanel.setState({ relations: true });
+  act(() => root.render(<DiplomacySection />));
+  const obsPanel = container.querySelector('[data-testid="empire-relations"]')!;
+  expect(obsPanel.textContent).not.toMatch(/\byou(rs?)?\b/i);
+  expect(obsPanel.textContent).toContain('Rome');
+  expect(obsPanel.textContent).toContain('Egypt');
+});
