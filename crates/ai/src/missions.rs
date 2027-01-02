@@ -1,4 +1,5 @@
 //! Mission decisions use only the engine's public slots, progress and city quotes.
+use crate::analysis::{attack_power, defense_power};
 use crate::investment::{Commission, commissioned_plan};
 use crate::scripted::Planner;
 use legatum_core::experiments::FactionRule;
@@ -2185,7 +2186,46 @@ impl Planner<'_> {
         }) && u.kind != UnitKind::Scout
     }
 
-    pub(crate) fn mission_troops(&mut self, army: &[&UnitView]) {
+    /// The soldiers a mission may send away, and those a threatened city needs but that may still
+    /// serve a mission where they stand. A soldier's own strength must not count for the city: it
+    /// would leave because the city looks safe, then come back because it isn't (#5444). Each one
+    /// that may leave weakens its city for the next, so two can't both leave on the other's account.
+    pub(crate) fn mission_soldiers<'u>(
+        &self,
+        army: &[&'u UnitView],
+    ) -> (Vec<&'u UnitView>, Vec<&'u UnitView>) {
+        let (v, cities, threat) = (self.view(), &self.ctx.own_cities, &self.ctx.threat);
+        let mut defense: Vec<i32> = cities.iter().map(|c| self.local_defense(c)).collect();
+        let (mut spare, mut posted) = (Vec::new(), Vec::new());
+        for &u in army {
+            let own = defense_power(v, u).max(attack_power(v, u));
+            // What `u` adds to each city's defence, as `local_defense` counts it.
+            let share = |i: usize| {
+                if u.pos.distance(cities[i].pos) <= 2 {
+                    own
+                } else {
+                    0
+                }
+            };
+            let helps = |i: &usize| u.pos.distance(cities[*i].pos) <= u.max_moves + 1;
+            if (0..cities.len())
+                .filter(helps)
+                .all(|i| threat[i] <= defense[i] - share(i))
+            {
+                (0..cities.len()).for_each(|i| defense[i] -= share(i));
+                spare.push(u);
+            } else if (0..cities.len())
+                .filter(helps)
+                .all(|i| threat[i] <= defense[i])
+            {
+                posted.push(u);
+            }
+        }
+        (spare, posted)
+    }
+
+    /// `posted` soldiers count where they stand and go nowhere.
+    pub(crate) fn mission_troops(&mut self, army: &[&UnitView], posted: &[&UnitView]) {
         let v = self.view();
         let mut steps = self.triumphs();
         for (m, d, p) in active(v).filter(|(_, _, p)| !p.done) {
@@ -2267,7 +2307,11 @@ impl Planner<'_> {
             if targets.is_empty() {
                 continue;
             }
-            let mut troops: Vec<_> = army.iter().copied().filter(|u| qualifies(u, d)).collect();
+            let on_post = (posted.iter())
+                .filter(|u| targets.contains(&u.pos) && self.exposure_at(u.pos) < u.hp);
+            let mut troops: Vec<_> = (army.iter().chain(on_post).copied())
+                .filter(|u| qualifies(u, d))
+                .collect();
             troops.sort_by_key(|u| {
                 (
                     targets.iter().map(|h| h.distance(u.pos)).min(),
