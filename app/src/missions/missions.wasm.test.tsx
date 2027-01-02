@@ -1261,4 +1261,14 @@ describe('the screens', () => {
     expect(useGame.getState().orders[0]).toEqual([]);
     expect(useMissionsUi.getState().picking).not.toBeNull();
   });
+  it('places the mission history directly under why and above the prize (#5330)', async () => {
+    const tree = missionTree('Russia')!, m = text(1, 1), v = stand({ '1.1': ['available', open()] });
+    load(v);
+    await show(<MissionCardBody view={v} node={missionNode(v, 0, m)} tree={tree} mine orders={[]} />);
+    const why = host.querySelector('.ms-why-text')!;
+    const history = host.querySelector('.ms-history')!;
+    const prize = by('mission-prize')!;
+    expect(why.nextElementSibling).toBe(history);
+    expect(history.nextElementSibling).toBe(prize);
+  });
 });
