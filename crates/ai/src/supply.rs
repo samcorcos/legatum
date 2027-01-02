@@ -297,6 +297,32 @@ fn spend(view: &PlayerView, orders: &[Order]) -> (Vec<bool>, Stock) {
             *keep = stock.pay(&[legatum_core::recursive_ai::COST]);
             continue;
         }
+        if let Order::PursueMission {
+            chapter,
+            route,
+            city: Some(id),
+            ..
+        } = order
+        {
+            if let Some(item) = view
+                .missions
+                .iter()
+                .find(|m| m.player == view.me && m.chapter == *chapter && m.route == *route)
+                .and_then(|m| m.cities.iter().find(|c| c.city == *id))
+                .and_then(|c| c.next)
+                && let Some(current) = producing.get_mut(id)
+                && *current != Some(item)
+            {
+                let released = *current;
+                stock.add(&needs(released), 1);
+                if stock.pay(&needs(Some(item))) {
+                    *current = Some(item);
+                } else {
+                    stock.add(&needs(released), -1);
+                }
+            }
+            continue;
+        }
         let (id, item, buy) = match order {
             Order::SetProduction { city, item } => (*city, Some(*item), false),
             Order::SetProductionQueue { city, queue } => (*city, queue.first().copied(), false),
@@ -459,5 +485,62 @@ mod tests {
         let stock = Stock::of(&v);
         assert_eq!(stock.uses(SupplyKind::Iron), 0);
         assert_eq!(stock.uses_soon(SupplyKind::Iron), 2);
+    }
+
+    #[test]
+    fn pursue_mission_starting_build_charges_iron_before_later_city_orders() {
+        use legatum_core::missions::{MissionCity, MissionView, Status};
+        let legionary = ProductionItem::Unit {
+            unit: UnitKind::Phalangite,
+        };
+        let pursue = Order::PursueMission {
+            chapter: 1,
+            route: 0,
+            city: Some(CityId(2)),
+            target: None,
+        };
+        let build = set(1, legionary);
+        let with_iron = |iron| {
+            let mut v = view(iron);
+            v.players[0].faction = legatum_core::Faction::Rome;
+            v.missions.push(MissionView {
+                muster: None,
+                player: ME,
+                chapter: 1,
+                route: 0,
+                status: Status::Available,
+                blocker: None,
+                city: None,
+                city_name: None,
+                since: None,
+                prize_given: false,
+                prize_use: None,
+                targets: Vec::new(),
+                demand: None,
+                travellers: Vec::new(),
+                deeds: Vec::new(),
+                next: None,
+                stand_in: None,
+                cities: vec![MissionCity {
+                    wonders: Vec::new(),
+                    city: CityId(2),
+                    blocker: None,
+                    deeds: Vec::new(),
+                    next: Some(legionary),
+                    targets: Vec::new(),
+                }],
+            });
+            v
+        };
+        // 10 Iron pays only for the mission's starting Legionary in city 2, so city 1's second Legionary is dropped.
+        assert_eq!(
+            within_budget(&with_iron(10), vec![pursue.clone(), build.clone()]),
+            vec![pursue.clone()]
+        );
+        // 20 Iron covers both.
+        assert_eq!(
+            within_budget(&with_iron(20), vec![pursue.clone(), build.clone()]),
+            vec![pursue, build]
+        );
     }
 }
