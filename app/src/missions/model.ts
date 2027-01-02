@@ -4,6 +4,7 @@
 import { isDeedBuild, isGreatWork, itemName, sameItem } from '../data';
 import type { CityId, CityView, DeedProgress, MissionCity, MissionDemand, MissionStatus, MissionTarget, MissionView, MissionWonderOption, Order, PlayerId, PlayerView, ProductionItem, ProductionOption, TeamId } from '../types';
 import { missionRefusal, productionQueue, refusalLine } from '../orders';
+import { movesThisTurn } from '../provinces';
 import { HOLD_TURNS } from '../victoryHold';
 import { isOccupied } from '../limitedWars';
 import { isUnseated } from '../capitalMark';
@@ -370,6 +371,9 @@ export function missionWork(view: PlayerView, city: CityId, orders: readonly Ord
 export function projectHolds(view: PlayerView, city: CityId, orders: readonly Order[], now: ProductionItem | null): boolean {
   if (now?.kind !== 'Project') return false;
   const d = view.cities.find((c) => c.id === city)?.detail;
+  if (d?.governed && !movesThisTurn(orders, 'RunByHand', city) && d.producing && sameItem(now, d.producing)) {
+    return false;
+  }
   const ordered = orders.some((o) => (o.type === 'SetProduction' || o.type === 'SetProductionQueue') && o.city === city);
   return ordered || !d?.governed;
 }
