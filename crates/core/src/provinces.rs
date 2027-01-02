@@ -110,10 +110,11 @@ pub struct ProvincesView {
     pub provinces: Vec<Province>,
     /// The name the next new province takes, None when the list has run out.
     pub next_name: Option<String>,
-    /// Province cities that may fill an empty hand-run place, largest first. Empty when every
-    /// place is taken.
+    /// Bordering province cities offered by the post-loss card, largest first. Empty when no
+    /// offer is pending; any province city can still be taken in its own panel.
     pub replacements: Vec<CityId>,
-    /// Ask the player about `replacements` now. After a no they stay available without a prompt.
+    /// Ask the player about `replacements` now. After a no, any province city can still be taken
+    /// in its own panel.
     pub offer: bool,
     /// Once the empire has formed a province: any hand-run city may join a province, and any
     /// province city may fill an empty hand-run place, bordering or not.
@@ -130,7 +131,7 @@ impl ProvincesView {
 /// Whether `own` may move cities between the player's own hands and provinces: once the empire has
 /// formed a province, staying open even if that province later ends.
 fn free_choice(own: &Provinces) -> bool {
-    !own.provinces.is_empty() || own.next_id > 0
+    own.next_id > 0
 }
 
 /// The province `city` belongs to, if a governor runs it for its present owner.
@@ -254,7 +255,7 @@ pub(crate) fn reconcile(state: &mut GameState, events: &mut Vec<Event>) {
     }
 }
 
-/// Province cities that may take an empty hand-run place: their land touches a city still run by
+/// Bordering province cities offered by the post-loss card: their land touches a city still run by
 /// hand. Largest first, then the older city.
 pub fn replacements(state: &GameState, player: PlayerId) -> Vec<CityId> {
     let own = &state.player(player).provinces;
@@ -290,7 +291,11 @@ pub fn replacements(state: &GameState, player: PlayerId) -> Vec<CityId> {
 
 pub fn view(state: &GameState, player: PlayerId) -> ProvincesView {
     let own = &state.player(player).provinces;
-    let replacements = replacements(state, player);
+    let replacements = if own.offer {
+        replacements(state, player)
+    } else {
+        Vec::new()
+    };
     ProvincesView {
         hand_run: own.hand_run.clone(),
         provinces: own.provinces.clone(),

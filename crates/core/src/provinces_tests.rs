@@ -411,7 +411,7 @@ fn a_city_taken_in_war_keeps_its_place_until_peace() {
     // A no ends the prompt, not the choice.
     apply_order(&mut s, ME, &Order::RunByHand { city: None }, &mut vec![]);
     let v = player_view(&s, ME).provinces;
-    assert!(!v.offer && v.replacements == [rest[0]]);
+    assert!(!v.offer && v.replacements.is_empty() && v.free_choice);
     apply_order(
         &mut s,
         ME,
