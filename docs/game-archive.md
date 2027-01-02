@@ -17,7 +17,8 @@ Automated browser sessions (`navigator.webdriver === true` or a `HeadlessChrome`
 not upload game records to the live store (`app/src/platform/gameUpload.ts`), even on builds
 configured with `LEGATUM_GAMES_URL`.
 
-For manual playtest sessions in an ordinary browser, start a fresh local game from
+Detection misses some automated sessions, such as a visible browser driven through a fixed
+debugging port. For those, and for manual playtests, start a fresh local game from
 `https://playlegatum.com/?playtest=astra` after the production deployment has been verified. The
 exact value `astra` marks a local game when it is created.
 That decision follows the game through saving, Continue, reload, and Load an earlier turn.
