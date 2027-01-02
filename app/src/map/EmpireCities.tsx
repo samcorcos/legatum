@@ -48,7 +48,7 @@ const COLUMNS: { key: CitySortKey; label: string; yield?: 'food' | 'production' 
 ];
 
 /** Without what the table shows only on hover. */
-const hint = (key: CitySortKey, all: boolean) => (key === 'defence' ? 'Sort by city strength' : key === 'population' && !all ? 'Sort by population' : COLUMNS.find((c) => c.key === key)!.hint);
+const hint = (key: CitySortKey) => (key === 'defence' ? 'Sort by city strength' : COLUMNS.find((c) => c.key === key)!.hint);
 const cities = (n: number) => `${n} ${n === 1 ? 'city' : 'cities'}`;
 
 export function EmpireCities({ view }: { view: PlayerView }) {
@@ -60,7 +60,7 @@ export function EmpireCities({ view }: { view: PlayerView }) {
   const [sort, setSort] = useState(loadSort);
   const noGold = isNoGoldPlayer(view), by = noGold && sort.key === 'gold' ? DEFAULT_CITY_SORT : sort, tomb = tombOnAfterOrders(view, orders), work = missionsLaid(view, orders).actions?.tomb;
   const groups = useMemo(() => sectionGroups(view, orders, decisions, alarms, by, watching), [view, orders, decisions, alarms, by, watching]);
-  const rows = groups.flatMap((g) => g.rows), keys = sectionColumns(true, by.key, noGold);
+  const rows = groups.flatMap((g) => g.rows), keys = sectionColumns(noGold);
   const faction = view.players.find((p) => p.id === view.me)?.faction;
   if (!rows.length) return <p className="ec-none">{readOnly ? 'No cities.' : 'You have no cities yet. Found one with a Settler.'}</p>;
   const sortBy = (key: CitySortKey) => { const next = nextSort(by, key); setSort(next); saveSort(next); };
@@ -77,7 +77,7 @@ export function EmpireCities({ view }: { view: PlayerView }) {
       <thead><tr>{keys.map((key) => {
         const c = COLUMNS.find((x) => x.key === key)!, people = key === 'population', active = by.key === key;
         return <th key={key} scope="col" className={`ec-${key}`} aria-sort={active ? (by.dir === 'asc' ? 'ascending' : 'descending') : 'none'}>
-          <button type="button" title={hint(key, true)} aria-label={c.label} data-sort={key} onClick={() => sortBy(key)}>
+          <button type="button" title={hint(key)} aria-label={c.label} data-sort={key} onClick={() => sortBy(key)}>
             {c.yield ? <YieldIcon k={c.yield} size={15} /> : people ? <Icon name="title-most-populous" size={14} /> : c.label}
             {active && <Icon name={by.dir === 'asc' ? 'ui-chevron-up' : 'ui-chevron-down'} size={9} />}
           </button>

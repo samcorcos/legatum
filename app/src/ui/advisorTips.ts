@@ -870,7 +870,7 @@ function missionTip(v: PlayerView, touch: boolean, orders: readonly Order[], hel
   return { key: 'mission:begin', kind: 'mission', title: 'Begin a mission',
     why: `Missions score VP. ${ready.length === 1 ? `“${ready[0]!.text.name}” is open to you: choose a city` : `${ready.length} are open to you: choose one and the city`} to do it in.`,
     detail: 'The city starts on it at once. You can work on two missions at a time. A mission to take a city keeps the cities it names once it begins. You can move or stop one from its card.',
-    steps: [{ instruction: `${click(touch)} the mission line beside the map.`, target: { kind: 'control', name: 'missions' } }] };
+    steps: [{ instruction: `${click(touch)} the highlighted mission line.`, target: { kind: 'control', name: 'missions' } }] };
 }
 
 /** The one step of a mission its city never takes by itself: which world wonder, and where. A city with other work queued asks nothing, so it is said here. `at`: only for this city (its turn decision, advisorModel.ts). */
@@ -925,7 +925,7 @@ function missionRestTip(v: PlayerView, touch: boolean, orders: readonly Order[],
     why: `${city} has nothing to build for it now. Still to do: ${left}.`,
     detail: noWay ? `Your army knows no way to ${orList(open.map((t) => t.name))} now. Wait for one to open, or stop the mission from its card.`
       : named ? `${named.name}: ${targetWords(named, node.text.terms, v.turn)}.` : demand ? `${demandWords(v, demand)}.` : 'You can move or stop the mission from its card.',
-    steps: [{ instruction: `${click(touch)} the mission beside the map.`, target: { kind: 'control', name: 'mission', value: `${node.chapter}-${node.route}` } }] };
+    steps: [{ instruction: `${click(touch)} the highlighted mission.`, target: { kind: 'control', name: 'mission', value: `${node.chapter}-${node.route}` } }] };
 }
 
 /** An order to `team` is queued this turn. Pass every queued order: a refused one still takes its place. */

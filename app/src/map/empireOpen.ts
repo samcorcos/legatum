@@ -16,7 +16,7 @@ export function showTrade(side?: 'buy' | 'sell') {
   useEmpirePanel.setState({ side });
 }
 /** An empire in the Diplomacy section, or the list of them. */
-export function showEmpire(team: TeamId | null, _stay = false) {
+export function showEmpire(team: TeamId | null) {
   openPanel('Diplomacy');
   useGame.getState().set({ diplomacyTeam: team });
 }

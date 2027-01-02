@@ -306,11 +306,10 @@ it('groups a province’s cities, sets what it puts first, and marks a city on t
   expect(row(rest[0]!).textContent).toContain('Yours next turn');
 });
 
-it('always shows the column the table is sorted by', () => {
-  expect(sectionColumns(false, 'production', false)).toEqual(['name', 'population', 'production', 'gold', 'build']);
-  expect(sectionColumns(false, 'food', false)).toEqual(['name', 'population', 'production', 'food', 'build']);
-  expect(sectionColumns(true, 'food', false)).toHaveLength(8);
-  for (const wide of [true, false]) expect(sectionColumns(wide, 'production', true)).not.toContain('gold');
+it('shows every column, omitting Gold for a no-Gold people', () => {
+  expect(sectionColumns(false)).toEqual(['name', 'population', 'food', 'production', 'gold', 'science', 'defence', 'build']);
+  expect(sectionColumns(true)).not.toContain('gold');
+  expect(sectionColumns(true)).toHaveLength(7);
 });
 
 it('C opens the section, and closes it again', () => {

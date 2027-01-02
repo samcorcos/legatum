@@ -195,10 +195,11 @@ for (const size of SIZES) test.describe(`the sections beside the map ${size.name
       await expect(page.locator('.advisor-figure')).toHaveCount(0);
       await parkMouse(page);
       await shot(page, size, `beside-advisor-${name.toLowerCase()}-${size.width}`);
-      const [a, body] = [(await card.boundingBox())!, (await page.locator('.ep-body').boundingBox())!];
+      const [a, body, ep] = [(await card.boundingBox())!, (await page.locator('.ep-body').boundingBox())!, (await panel(page).boundingBox())!];
       expect(a.x).toBeGreaterThanOrEqual(body.x - 1);
       expect(a.x + a.width).toBeLessThanOrEqual(body.x + body.width + 1);
-      expect(a.y + a.height).toBeLessThanOrEqual(body.y + body.height + 2);
+      expect(a.y).toBeGreaterThanOrEqual(body.y + body.height - 1);
+      expect(a.y + a.height).toBeLessThanOrEqual(ep.y + ep.height + 1);
     }
     // With a city panel open beside the workspace, the compact advisor bar stays inside the workspace to the right of the city panel.
     await tab(page, 'Cities');

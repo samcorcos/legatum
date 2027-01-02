@@ -25,7 +25,7 @@
 /* Under the turn dock, which stays where it is, and under the resource bar.
    On the zoomed-out Empire map it is a 352 px Overview column; with `[data-workspace]` it widens into the full-screen Empire Management workspace. */
 .game .empire-panel { position: absolute; top: 0; right: 0; bottom: 0; z-index: 3; width: var(--ep-w, 352px); box-sizing: border-box; display: flex; flex-direction: column; padding: calc(var(--hud-height) + 2px) 0 calc(var(--ep-dock, 84px) + 26px); overflow: hidden; visibility: hidden; transform: translate3d(368px, 0, 0); will-change: transform, opacity; color: var(--ink); background: var(--tip-bg); border-left: 1px solid var(--ink); box-shadow: -2px 0 14px #0002; }
-.game .empire-panel[data-workspace] { left: 0; width: auto; padding-top: var(--hud-height); border-left: 0; box-shadow: none; }
+.game .empire-panel[data-workspace] { left: 0; width: auto; border-left: 0; box-shadow: none; }
 .game:not(.desk-game) .empire-panel[data-workspace] { padding-bottom: calc(var(--ep-dock, 84px) + 18px); }
 /* With a city open from 960 px, the workspace starts right of the city panel so the player can step through cities beside the list. */
 @media (min-width: 960px) {
@@ -243,8 +243,13 @@
 @media (min-width: 1000px) and (pointer: coarse) {
   .game:has(.empire-panel:not([aria-hidden='true']):not([data-workspace])):has(.observer-bar:not(.clean)) { --obs-bar-room: 68px; }
 }
-/* In the full-screen workspace, the observer bar stands cleanly in the bottom-left footer band below `.ep-body`. */
+/* In the full-screen workspace, the observer/spectator bar stands cleanly in the bottom-left footer band below `.ep-body`, clear of `.ep-report` and any open city panel. */
 .game:has(.empire-panel[data-workspace]) .observer-bar:not(.clean) { left: 16px; right: auto; bottom: 12px; max-width: calc(100% - 240px); }
+.game:has(.empire-panel[data-workspace] > .ep-report) .observer-bar:not(.clean) { left: 112px; max-width: calc(100% - 336px); }
+@media (min-width: 960px) {
+  .game:has(.left-dock > .city-panel):has(.empire-panel[data-workspace]) .observer-bar:not(.clean) { left: calc(var(--dock-end, 336px) + 16px); max-width: calc(100% - var(--dock-end, 336px) - 240px); }
+  .game:has(.left-dock > .city-panel):has(.empire-panel[data-workspace] > .ep-report) .observer-bar:not(.clean) { left: calc(var(--dock-end, 336px) + 112px); max-width: calc(100% - var(--dock-end, 336px) - 336px); }
+}
 .game:not(.desk-game):has(.observer-bar:not(.clean)) .empire-panel[data-workspace] { padding-bottom: max(calc(var(--ep-dock, 84px) + 18px), 68px); }
 .game.observer-clean-hud :is(.empire-switch, .empire-panel) { display: none; }
 /* A finger's 44 px is the row's height: the columns keep their widths. */

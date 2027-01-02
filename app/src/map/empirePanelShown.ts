@@ -96,10 +96,9 @@ export function watchTheMap(): () => void {
   const missions = useMissionsUi.subscribe((s) => { if (s.picking) closePanel(); });
   return () => { games(); missions(); };
 }
-/** When the 3D Empire map switches to the 2D map, keep the workspace open if it was open (or open Overview if watching the Empire Overview column). */
+/** When the 3D map retires or switches to 2D, keep the workspace open only if the workspace itself was open. */
 export function keepPanel() {
-  if (!useEmpirePanel.getState().shown) return;
-  if (!useEmpirePanel.getState().beside) openSection('Overview');
+  if (!useEmpirePanel.getState().beside) return;
   slide.k = 1;
   useEmpirePanel.setState({ beside: true });
 }

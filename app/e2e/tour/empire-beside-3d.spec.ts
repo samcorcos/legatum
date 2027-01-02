@@ -96,9 +96,11 @@ for (const size of SIZES) test.describe(`the sections on the 3D map ${size.name}
     await expect(open(page)).toHaveText('Trade');
     await expect(panel(page)).toContainText('Steel');
     await page.getByRole('button', { name: 'Close', exact: true }).click();
-    await expect(panel(page)).toBeHidden();
-    await page.getByRole('button', { name: 'Empire', exact: true }).click();
-    await expect.poll(() => share(page), { timeout: 20_000 }).toBe(1);
+    // Returning to the 3D Empire view keeps the 352 px Overview column open with its 4 launch buttons.
+    await expect(panel(page)).toBeVisible();
+    await expect(panel(page)).not.toHaveAttribute('data-workspace');
+    await expect(tabs(page)).toHaveText([/^Cities/, /^Army/, /^Trade/, /^Diplomacy/]);
+    await expect(page.locator('.ep-close')).toHaveCount(0);
     await page.getByRole('button', { name: 'Tactical', exact: true }).click();
     await expect.poll(() => share(page), { timeout: 20_000 }).toBe(0);
     await expect(panel(page)).toBeHidden();

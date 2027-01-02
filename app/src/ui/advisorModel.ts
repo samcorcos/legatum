@@ -90,8 +90,10 @@ export interface AdvisorContext {
   tableView?: 'normal' | 'moved';
   /** The 3D Empire view toggle button is available on screen (false on the 2D map or before Empire view unlocks). */
   empireAvailable?: boolean;
-  /** The sections of the side panel while it is open. This Turn, the race, the missions and the small map's buttons are away then. */
+  /** The sections of the Empire panel while it is open. This Turn, the race, the missions and the small map's buttons are away then. */
   sections?: readonly SectionName[];
+  /** True while the full-screen Empire Management workspace covers the map (tiles and map/unit controls wait; open city panel controls remain usable). */
+  workspaceOpen?: boolean;
   touch: boolean;
   /** The player asked for only important tips: no lessons and no routine steps. */
   importantOnly?: boolean;
@@ -618,13 +620,35 @@ const SECTION_OF: Partial<Record<string, SectionName>> = { race: 'Overview', coa
 /** Advice that can't wait: a decision that comes before the units and the cities, a city to support, and a War declared on you. */
 const urgentAdvice = (s: Suggestion): boolean => /^(answer:|peacePayment$|tip:support:|tip:war:declared)/.test(s.id);
 
-/** What to suggest now. Before the Industrial Age the panel has two sections: what needs another one waits until the panel closes, and the next suggestion has its place. */
+/** Controls hidden behind the full-screen Empire Management workspace (unit panel actions and map-only controls). */
+const WORKSPACE_COVERED = new Set<string>([
+  'found', 'pillage', 'promote', 'renameVeteran', 'fortify', 'explore', 'skip', 'ranged',
+  'heal', 'autoFire', 'upgrade', 'airRecon', 'siege', 'openCity', 'hire',
+  'mapYields', 'tableView', 'empireView', 'wholeMap', 'ping',
+]);
+/** Lessons with no DOM target that instruct the player to interact directly with the covered map. */
+const WORKSPACE_COVERED_IDS = new Set<string>(['welcome', 'printingPress', 'ping', 'routeStops']);
+
+/**
+ * What to suggest now. While the full-screen Empire Management workspace covers the map, suggestions whose current
+ * step targets a map tile, a hidden map/unit control, or map interaction wait until the workspace closes, so the
+ * next actionable suggestion (or guidance for an open city panel beside Cities) can take its place.
+ */
 export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], skipped: readonly string[], practice: Practice = {}, tips: TipLog = {}, locks: LockLog = {}): Suggestion | null {
   const waiting: string[] = [], quiet = introducedNow(tips, ctx.view.turn);
   for (;;) {
-    const s = suggest(ctx, [...seen, ...waiting], [...skipped, ...waiting], practice, tips, locks), target = s?.steps[s.current]?.target;
+    const s = suggest(ctx, [...seen, ...waiting], [...skipped, ...waiting], practice, tips, locks);
+    if (!s) return null;
+    const target = s.steps[s.current]?.target;
     const needs = target?.kind === 'control' ? SECTION_OF[target.name] : undefined;
-    if (!s || (quiet ? urgentAdvice(s) : !needs || !ctx.sections || ctx.sections.includes(needs))) return s;
+    const covered = !!ctx.workspaceOpen && (
+      WORKSPACE_COVERED_IDS.has(s.id)
+      || s.id.startsWith('unit:')
+      || target?.kind === 'tile'
+      || (target?.kind === 'control' && WORKSPACE_COVERED.has(target.name))
+    );
+    const blocked = covered || (quiet ? !urgentAdvice(s) : !!needs && !!ctx.sections && !ctx.sections.includes(needs));
+    if (!blocked) return s;
     if (waiting.includes(s.id)) return null;
     waiting.push(s.id);
   }

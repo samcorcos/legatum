@@ -324,9 +324,15 @@ describe('Return', () => {
 });
 
 describe('from one map to the other', () => {
-  it('keeps the workspace open when changing between 3D and 2D maps', () => {
+  it('keeps the workspace open when changing between 3D and 2D maps, without opening it from the Overview column alone', () => {
     start(EMPIRE_AGE, true);
     act(() => { shareShown(1); });
+    // On the Empire Overview column (beside: false), retiring/restarting the 3D map does not open the workspace by itself.
+    act(() => { keepPanel(); shareShown(0); useEmpire.setState({ ready: false }); });
+    expect(panel().beside).toBe(false);
+    act(() => { useEmpire.setState({ ready: true }); shareShown(1); });
+    expect(panel()).toMatchObject({ beside: false, shown: true });
+    // Once the workspace itself is open, switching 3D -> 2D -> 3D keeps it open on the same section.
     act(() => { showGood('Iron', 'sell'); });
     act(() => { keepPanel(); shareShown(0); useEmpire.setState({ ready: false }); });
     expect(panel()).toMatchObject({ beside: true, shown: true, section: 'Trade' });

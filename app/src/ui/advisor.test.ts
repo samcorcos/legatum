@@ -2031,5 +2031,27 @@ describe('turn-scoped advisor state & new-game resets', () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it('waits on map tiles and hidden map/unit controls while the full-screen workspace is open, but keeps open city-panel steps', async () => {
+    const { city, unit, plan, ctx } = await opening();
+    const open = ctx();
+    // On turn 1 with nothing selected, welcome (about panning the map) and city/unit tile steps wait while the workspace covers the map;
+    // Research (in the top bar) is still reachable and takes its place.
+    const inWs = advisorSuggestion({ ...open, workspaceOpen: true }, [], []);
+    expect(inWs?.id).toBe('research');
+    expect(inWs?.steps[inWs.current]?.target).toEqual({ kind: 'control', name: 'research' });
+
+    // Once research is chosen, with nothing selected and only unit/city map-tile steps left, no covered tile step shows.
+    const researchOrder = plan.find((o) => o.type === 'SetResearch')!;
+    const afterResearch = advisorSuggestion({ ...ctx([researchOrder]), workspaceOpen: true }, ['welcome', 'report', 'howToWin', 'researchQueue'], []);
+    expect(afterResearch?.steps[afterResearch.current]?.target?.kind).not.toBe('tile');
+    expect(afterResearch?.id).not.toBe(`unit:${unit.id}`);
+    expect(afterResearch?.id).not.toBe(`city:${city.id}`);
+
+    // With the city panel open beside Cities, step 1 targets a build button in the visible city panel and stays shown.
+    const withCity = advisorSuggestion({ ...ctx([researchOrder], { kind: 'city', id: city.id }), workspaceOpen: true }, ['welcome', 'report', 'howToWin', 'researchQueue'], []);
+    expect(withCity?.id).toBe(`city:${city.id}`);
+    expect(withCity?.steps[withCity.current]?.target).toMatchObject({ kind: 'control', name: 'build' });
+  });
 });
 

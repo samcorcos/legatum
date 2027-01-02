@@ -226,7 +226,7 @@ function Deals({ view }: { view: PlayerView }) {
   const rows = metEmpires(view).teams.map((team) => ({ team, deals: runningWith(view, team).filter((r) => r.goods) })).filter((r) => r.deals.length);
   if (!rows.length) return null;
   return <section aria-label="Deals running" data-testid="running-deals"><h3>Deals running</h3>
-    <ul className="ed-list">{rows.map(({ team, deals }) => <li key={team}><button type="button" className="ed-row" onClick={() => showEmpire(team, true)}>
+    <ul className="ed-list">{rows.map(({ team, deals }) => <li key={team}><button type="button" className="ed-row" onClick={() => showEmpire(team)}>
       <span><EmpireMark view={view} team={team} size={18} /> <b>{empireTitle(view, team)}</b>
         {deals.map((d) => <small key={d.key} className={d.gain ? 'good' : undefined}>{d.text} · {turnsLeft(d.turns!)}</small>)}
         {late.has(team) && <small className="bad">The road is blocked. Nothing arrives.</small>}</span><i aria-hidden="true">›</i>
