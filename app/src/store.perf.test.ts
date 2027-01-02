@@ -124,6 +124,8 @@ class StubGameClient implements GameClient {
   assault() { return null; }
   combinedForecast() { return null; }
   razeLostAircraft() { return null; }
+  dealQuote() { return { status: 'unsupported' as const }; }
+  dealQuoteCapabilities() { return { deals: false, gpt: false, trade: false, teammates: false }; }
   settlementAnswer() { return { status: 'done' as const, value: null }; }
   settlementFill() { return { status: 'done' as const, value: null }; }
   endTurn(): TurnResult {

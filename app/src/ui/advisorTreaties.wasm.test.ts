@@ -6,7 +6,8 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { Game, advisor_orders, initSync } from '../wasm-pkg/legatum.js';
-import { dealPrice } from '../quickTrade';
+import type { QueryResult } from '../client';
+import { dealPrice, type DealQuoteClient } from '../quickTrade';
 import type { DealSuggestion, Order, PlayerView, TreatyKind } from '../types';
 import { strategyTip, TIP_COOLDOWN, TIP_GAP } from './advisorTips';
 
@@ -21,6 +22,13 @@ function humanGame(save: string, seat: number, later: number): Game {
   return game;
 }
 
+const ALL_CAPS = () => ({ deals: true, gpt: true, trade: true, teammates: true });
+const NO_CAPS = () => ({ deals: false, gpt: false, trade: false, teammates: false });
+const quoteClient = (dealQuote: DealQuoteClient['dealQuote'], dealQuoteCapabilities = ALL_CAPS): DealQuoteClient => ({
+  dealQuote,
+  dealQuoteCapabilities,
+});
+
 describe('treaty offers in the advisor’s plan', () => {
   it.each([
     // The Mongols are in danger from Sparta, whose army is twice theirs, so Peace is right by a wide margin.
@@ -34,7 +42,7 @@ describe('treaty offers in the advisor’s plan', () => {
     const view = JSON.parse(game.view(seat)) as PlayerView;
     const plan = JSON.parse(advisor_orders(JSON.stringify(view))) as Order[];
     expect(plan).toContainEqual(expect.objectContaining({ type: 'ProposeTreaty', kind, to }));
-    const client = { suggestDealGold: (from: number, other: number, k: TreatyKind, gold = 0) => JSON.parse(game.suggest_deal_gold(from, other, k, gold)) as DealSuggestion };
+    const client = quoteClient((from, other, k, gold = 0) => ({ status: 'done', value: JSON.parse(game.suggest_deal_gold(from, other, k, gold)) as DealSuggestion }));
     // Every other tip shown too lately to come up again.
     const log = Object.fromEntries(Object.keys(TIP_COOLDOWN).filter((k) => k !== tip).map((k) => [k, view.turn - TIP_GAP]));
     const shown = (price?: (team: number, k: TreatyKind) => ReturnType<typeof dealPrice>) => strategyTip(view, log, false, null, [], null, {}, [], plan, price)?.id;
@@ -52,7 +60,7 @@ describe('treaty offers in the advisor’s plan', () => {
     const log = Object.fromEntries(Object.keys(TIP_COOLDOWN).filter((k) => k !== 'peace').map((k) => [k, base.turn - TIP_GAP]));
     // A fresh view each time: the price is remembered for the view it was asked on.
     const asks = (gold: number, touch = false, view = structuredClone(base)) => strategyTip(view, log, touch, null, [], null, {}, [], plan,
-      (team, kind) => dealPrice({ suggestDealGold: () => ({ acceptable: true, gold, affordable: gold <= view.economy.gold }) }, view, [], team, kind));
+      (team, kind) => dealPrice(quoteClient(() => ({ status: 'done', value: { acceptable: true, gold, affordable: gold <= view.economy.gold } })), view, [], team, kind));
     const desk = asks(10)!;
     expect(desk.id).toBe('tip:peace:7');
     expect(desk.why).toMatch(/ For 10 Gold, they stop attacking and you can rebuild\.$/);
@@ -71,19 +79,19 @@ describe('treaty offers in the advisor’s plan', () => {
     const plan: Order[] = [{ type: 'ProposeTreaty', to: 5, kind: 'Alliance' }];
     const log = Object.fromEntries(Object.keys(TIP_COOLDOWN).filter((k) => k !== 'ally').map((k) => [k, view.turn - TIP_GAP]));
     const price = { acceptable: true, affordable: true, gold: 10 };
-    const tip = (reply: DealSuggestion | null | undefined, orders: Order[] = []) =>
+    const tip = (reply: QueryResult<DealSuggestion>, orders: Order[] = []) =>
       strategyTip(view, log, false, null, orders, null, {}, [], plan,
-        (team, kind) => dealPrice({}, view, orders, team, kind, (to, treaty) => {
+        (team, kind) => dealPrice(quoteClient((_from, to, treaty) => {
           expect([to, treaty]).toEqual([partner, 'Alliance']);
           return reply;
-        }));
-    expect(tip(undefined)).toBeNull();
-    expect(tip({ ...price, acceptable: false })).toBeNull();
-    expect(tip(null)?.id).toBe('tip:ally:5');
-    expect(tip(price)?.why).toContain('10 Gold');
-    expect(tip(price, [{ type: 'GiveGold', to: view.players.find((p) => p.team === 4)!.id, amount: view.economy.gold }])).toBeNull();
+        }), view, orders, team, kind));
+    expect(tip({ status: 'asking' })).toBeNull();
+    expect(tip({ status: 'done', value: { ...price, acceptable: false } })).toBeNull();
+    expect(tip({ status: 'no_reply' })?.id).toBe('tip:ally:5');
+    expect(tip({ status: 'done', value: price })?.why).toContain('10 Gold');
+    expect(tip({ status: 'done', value: price }, [{ type: 'GiveGold', to: view.players.find((p) => p.team === 4)!.id, amount: view.economy.gold }])).toBeNull();
     view.diplomacy.commercial_partners = [];
-    expect(tip(price)).toBeNull();
+    expect(tip({ status: 'done', value: price })).toBeNull();
   });
 
   it('teaches no Open Borders or Trade offer the plan holds', () => {
@@ -102,11 +110,11 @@ describe('treaty offers in the advisor’s plan', () => {
     expect(have).toBeGreaterThan(40);
     // A fresh view each time: the price is remembered for the view it was asked on.
     const price = (asked: number, orders: Order[] = []) =>
-      dealPrice({ suggestDealGold: () => ({ acceptable: true, gold: asked, affordable: asked <= have }) }, structuredClone(base), orders, 5, 'Alliance');
+      dealPrice(quoteClient(() => ({ status: 'done', value: { acceptable: true, gold: asked, affordable: asked <= have } })), structuredClone(base), orders, 5, 'Alliance');
     const gift: Order = { type: 'GiveGold', to: base.players.find((p) => p.team === 4)!.id, amount: 30 };
     const cut = structuredClone(base);
     cut.diplomacy.commercial_partners = [];
-    expect(dealPrice({ suggestDealGold: () => ({ acceptable: true, gold: 1, affordable: true }) }, cut, [], 5, 'Alliance')).toBe('refused');
+    expect(dealPrice(quoteClient(() => ({ status: 'done', value: { acceptable: true, gold: 1, affordable: true } })), cut, [], 5, 'Alliance')).toBe('refused');
     expect(price(have)).toBe(have);
     expect(price(have + 1)).toBe('refused');
     expect(price(have - 30, [gift])).toBe(have - 30);
@@ -117,7 +125,7 @@ describe('treaty offers in the advisor’s plan', () => {
 
   it('a rival whose answer is not known at once has no price, and is not counted as refusing', () => {
     const view = JSON.parse(humanGame('p892-race-panel-t203', 0, 0).view(0)) as PlayerView;
-    expect(dealPrice({}, view, [], 6, 'Peace')).toBeNull();
+    expect(dealPrice(quoteClient(() => ({ status: 'unsupported' }), NO_CAPS), view, [], 6, 'Peace')).toBeNull();
     expect(dealPrice(null, view, [], 6, 'Peace')).toBeNull();
   });
 });

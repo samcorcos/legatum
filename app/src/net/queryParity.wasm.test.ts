@@ -9,12 +9,12 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import type { RequiredParityQuery } from '../client';
 import { fromOffset, tileIndex, within } from '../hex';
-import { aiDealTarget, aiDealTargetForTerms, buildResourceTradeRows, type ResourceQuote } from '../quickTrade';
+import { aiDealTarget, aiDealTargetForTerms, ASKING_FOR_PRICE, buildResourceTradeRows } from '../quickTrade';
 import { RemoteClient } from '../remote';
 import { coreFixture } from '../test/coreFixture';
 import { blankMap, connectForTrade, createState, idxOf, makeStandardSetup, meetAll, refreshVision } from '../test/fixtureEngine';
 import { FakeSocket } from '../test/fakeSocket';
-import type { DealSuggestion, PlayerView, ResourceTerm } from '../types';
+import type { PlayerView, ResourceTerm } from '../types';
 import { WasmClient } from '../wasmClient';
 
 const available = existsSync(fileURLToPath(new URL('../wasm-pkg/legatum.js', import.meta.url)));
@@ -75,6 +75,15 @@ const PARITY_CASES: Record<RequiredParityQuery, (env: ParityEnv) => void> = {
     expect(remote.razeLostAircraft(seat, ownCityId, [])).toBeNull();
     pump();
     expect(remote.razeLostAircraft(seat, ownCityId, [])).toEqual(expected);
+  },
+
+  dealQuote({ solo, remote, seat, pump, aiPlayer }) {
+    expect(remote.dealQuoteCapabilities()).toEqual(solo.dealQuoteCapabilities());
+    const expected = solo.dealQuote(seat, aiPlayer, 'Peace', 0);
+    expect(expected.status).toBe('done');
+    expect(remote.dealQuote(seat, aiPlayer, 'Peace', 0)).toEqual({ status: 'asking' });
+    pump();
+    expect(remote.dealQuote(seat, aiPlayer, 'Peace', 0)).toEqual(expected);
   },
 
   settlementAnswer({ solo, remote, seat, pump, aiPlayer, enemyCityId }) {
@@ -261,14 +270,15 @@ describe.skipIf(!available)('solo vs online query parity (WASM)', () => {
     }
   });
 
-  it('matches solo and online QuickTrade quotes when a non-first AI teammate holds the traded resource (#5385)', async () => {
+  it('matches solo and online QuickTrade Iron and Food quotes when a non-first AI teammate holds the trade connection (#5385, #5419)', async () => {
     const mod = (await import('../wasm-pkg/legatum.js')) as unknown as {
       BrowserHost: new (save?: string | null) => HostEngine;
       Game: new (setup: string) => unknown & { free?(): void };
     };
 
     // 4-player save: two human seats on team 0 (0 = host, 1 = guest), two living AI teammates on
-    // team 1 (2 = first AI seat with 0 Iron, 3 = second AI seat holding 80 Iron).
+    // team 1 (2 = first AI seat cut off by ocean with 0 Iron, 3 = second AI seat connected by road
+    // holding 80 Iron and Food surplus).
     const setup = makeStandardSetup('705385', 'India', 'Byzantium', 'Ada', 'Bo');
     setup.deals = true;
     setup.width = 24;
@@ -288,7 +298,7 @@ describe.skipIf(!available)('solo vs online query parity (WASM)', () => {
     s.units = [];
     s.nextUnitId = 0;
     s.resource = Array(s.width * s.height).fill(null);
-    s.cities = [fromOffset(3, 6), fromOffset(8, 6), fromOffset(14, 4), fromOffset(14, 10)].map((pos, owner) => ({
+    s.cities = [fromOffset(3, 6), fromOffset(8, 6), fromOffset(19, 3), fromOffset(14, 10)].map((pos, owner) => ({
       id: owner, owner, founder: owner, name: ['Delhi', 'Constantinople', 'Athens', 'Rome'][owner]!, pos,
       population: 5, food: 0, prod: 0, producing: null, bought: null, buildings: ['Market'], hp: 200,
       grownTiles: [], tilesClaimed: 0, isCapital: true, foundedTurn: 1, resistance: 0,
@@ -299,6 +309,14 @@ describe.skipIf(!available)('solo vs online query parity (WASM)', () => {
         s.owner[idxOf(s, h)] = c.owner;
         s.tileCity[idxOf(s, h)] = c.id;
       }
+    }
+    // Isolate the first AI seat's city with Ocean so only the second AI teammate is connected for both Iron and Food.
+    const aiFirstCity = s.cities[2]!.pos;
+    for (const h of within(aiFirstCity, 2)) {
+      if (h.q === aiFirstCity.q && h.r === aiFirstCity.r) continue;
+      if (within(aiFirstCity, 1).some((n) => n.q === h.q && n.r === h.r)) continue;
+      const i = idxOf(s, h);
+      if (i >= 0 && i < s.terrain.length) s.terrain[i] = 'Ocean';
     }
     for (const p of s.players) {
       p.gold = 1000;
@@ -341,50 +359,53 @@ describe.skipIf(!available)('solo vs online query parity (WASM)', () => {
     pump();
 
     try {
-      expect(remote.canQuoteDeals()).toBe(true);
-      expect(remote.canQuoteDealTrade()).toBe(true);
-      expect(remote.canQuoteDealTeammates()).toBe(true);
+      expect(remote.dealQuoteCapabilities()).toEqual({ deals: true, gpt: true, trade: true, teammates: true });
 
       const view = remote.view();
+      expect(view.diplomacy.commercial_partners).toContain(aiSecond);
+      expect(view.diplomacy.commercial_partners).not.toContain(aiFirst);
       expect(aiDealTarget(view, 1)?.id).toBe(aiFirst);
       expect(aiDealTargetForTerms(view, 1, [{ resource: 'Iron', amount: -10 }])?.id).toBe(aiSecond);
       expect(aiDealTargetForTerms(view, 1, [{ resource: 'Iron', amount: 10 }])?.id).toBe(aiSecond);
+      expect(aiDealTargetForTerms(view, 1, [], 1)?.id).toBe(aiSecond);
+      expect(aiDealTargetForTerms(view, 1, [], -1)?.id).toBe(aiSecond);
 
-      // Direct quote parity targeting the second AI teammate.
+      // Direct quote parity targeting the second AI teammate for both Iron and Food.
       const buyTerms: ResourceTerm[] = [{ resource: 'Iron', amount: -10 }];
-      const expectedDirect = solo.suggestTradeGold(seat, aiSecond, 'Trade', 0, buyTerms);
-      expect(expectedDirect.acceptable).toBe(true);
-      const pendingDirect = remote.requestDealGold(seat, aiSecond, 'Trade', 0, buyTerms);
+      const expectedIron = solo.dealQuote(seat, aiSecond, 'Trade', 0, buyTerms);
+      expect(expectedIron.status === 'done' && expectedIron.value.acceptable).toBe(true);
+      expect(remote.dealQuote(seat, aiSecond, 'Trade', 0, buyTerms)).toEqual({ status: 'asking' });
       pump();
-      expect(await pendingDirect).toEqual(expectedDirect);
+      expect(remote.dealQuote(seat, aiSecond, 'Trade', 0, buyTerms)).toEqual(expectedIron);
 
-      // QuickTrade row parity across buy/sell and lump/gpt using a host quote cache backed by RemoteClient + BrowserHost.
-      const resolveOnlineRows = async (side: 'buy' | 'sell', mode: 'lump' | 'gpt') => {
-        const cache = new Map<string, DealSuggestion>();
-        const asked = new Map<string, Promise<void>>();
-        const hostQuote: ResourceQuote = (to, gpt, resources, food = 0) => {
-          const key = `${to}:${gpt}:${food}:${resources.map((r) => `${r.resource}:${r.amount}`).join(',')}`;
-          if (cache.has(key)) return cache.get(key);
-          if (!asked.has(key)) {
-            asked.set(key, remote.requestDealGold(seat, to, 'Trade', gpt, resources, food).then((q) => { cache.set(key, q); }));
-          }
-          return undefined;
-        };
+      for (const food of [1, -1] as const) {
+        const expectedFood = solo.dealQuote(seat, aiSecond, 'Trade', 0, [], food);
+        expect(expectedFood.status).toBe('done');
+        expect(remote.dealQuote(seat, aiSecond, 'Trade', 0, [], food)).toEqual({ status: 'asking' });
+        pump();
+        expect(remote.dealQuote(seat, aiSecond, 'Trade', 0, [], food)).toEqual(expectedFood);
+      }
+
+      // QuickTrade row parity across Iron and Food, buy/sell, and lump/gpt using the unified GameClient.dealQuote API.
+      const resolveOnlineRows = (item: 'Iron' | 'Food', side: 'buy' | 'sell', mode: 'lump' | 'gpt') => {
         for (let round = 0; round < 16; round++) {
-          const rows = buildResourceTradeRows(view, [], remote, side, 'Iron', mode, hostQuote);
-          if (asked.size === cache.size) return rows;
+          const rows = buildResourceTradeRows(view, [], remote, side, item, mode);
+          if (!rows.some((r) => r.reason === ASKING_FOR_PRICE)) return rows;
           pump();
-          await Promise.all([...asked.values()]);
         }
-        return buildResourceTradeRows(view, [], remote, side, 'Iron', mode, hostQuote);
+        return buildResourceTradeRows(view, [], remote, side, item, mode);
       };
 
-      for (const side of ['buy', 'sell'] as const) {
-        for (const mode of ['lump', 'gpt'] as const) {
-          const soloRows = buildResourceTradeRows(solo.view(seat), [], solo, side, 'Iron', mode);
-          const onlineRows = await resolveOnlineRows(side, mode);
-          expect(onlineRows, `${side}/${mode}`).toEqual(soloRows);
-          expect(onlineRows.find((r) => r.team === 1)?.status, `${side}/${mode}`).not.toBe('no_quotes');
+      for (const item of ['Iron', 'Food'] as const) {
+        for (const side of ['buy', 'sell'] as const) {
+          for (const mode of ['lump', 'gpt'] as const) {
+            const soloRows = buildResourceTradeRows(solo.view(seat), [], solo, side, item, mode);
+            const onlineRows = resolveOnlineRows(item, side, mode);
+            expect(onlineRows, `${item}/${side}/${mode}`).toEqual(soloRows);
+            const teamRow = onlineRows.find((r) => r.team === 1);
+            expect(teamRow?.status, `${item}/${side}/${mode}`).not.toBe('no_quotes');
+            expect(teamRow?.status, `${item}/${side}/${mode}`).not.toBe('unavailable');
+          }
         }
       }
     } finally {

@@ -31,7 +31,7 @@ async function start(offer: Partial<PeaceProposal>) {
   s.players[0].gold = 200;
   if (offer.kind === 'Peace') Object.assign(s.diplomacy!.relations.find((r) => r.a === 0 && r.b === 1)!, { state: 'War', war_id: 1, declarers: [1], effective_turn: 1, version: 0 });
   s.diplomacy!.proposals = [{ id: 7, kind: 'OpenBorders', from: 1, to: 0, proposer: 2, created_turn: 1, respond_by: 3, relation_version: 0, consents: [1], ...offer }];
-  const priced = Object.assign(Object.create(Object.getPrototypeOf(client)), client, { suggestDealGold: () => quote });
+  const priced = Object.assign(Object.create(Object.getPrototypeOf(client)), client, { dealQuote: () => ({ status: 'done' as const, value: quote }) });
   const view = client.view(0);
   useGame.setState({ client: priced, views: [view], humans: [0], orders: [[]], errors: [[]], ready: [false], seat: 0, diplomacyTeam: 1 });
   return view;
