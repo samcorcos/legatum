@@ -27,7 +27,7 @@ import { HOLD_TURNS } from '../victoryHold';
 import { techCardUnlocks, todayText } from './techCardUnlocks';
 import { YIELD_LABEL, type YieldKey } from './yieldKeys';
 import { refusedAmong, refusedBuild, refusedTechs, sameUnitOrder } from './advisorHeld';
-import { effectiveTipLog, IMPORTANT_TIPS, introducedNow, missionWonderTip, openCityStep, peaceUnderWay, strategyTip, supportSuggestion, tipKind, type TipKind, type TipLog } from './advisorTips';
+import { effectiveTipLog, IMPORTANT_TIPS, introducedNow, missionWonderTip, openCityStep, peaceUnderWay, strategyTip, supportSuggestion, SURPLUS_OPENED, tipKind, type TipKind, type TipLog } from './advisorTips';
 import type { LockLog } from './advisorTips';
 import { celticSack, occupiedCityName } from './forecastWarnings';
 import { heldProgress, siteOption } from './productionChoices';
@@ -47,7 +47,7 @@ export const ADVISOR_KEY = 'legatum.first-game-hints.v2';
 const WEARY_PERCENT = 15;
 /** What a province puts first, which city you run by hand, a Forge and what you buy or sell at the world market are your choices: the advisor never makes them for you. */
 export const ADVISOR_SKIP_ORDERS: ReadonlySet<Order['type']> = new Set(['SetProvinceFocus', 'JoinProvince', 'RunByHand', 'DeclineForge', 'MarketBuy', 'MarketSell', 'SetSellAbove', 'SetStandingBuy']);
-export type AdvisorTarget = { kind: 'tile'; hex: Hex } | { kind: 'control'; name: 'menu' | 'ask' | 'research' | 'turn' | 'race' | 'diplomacy' | 'rivalRow' | 'coalition' | 'found' | 'pillage' | 'promote' | 'renameVeteran' | 'fortify' | 'explore' | 'skip' | 'ranged' | 'build' | 'tech' | 'queueTech' | 'researchQueue' | 'closeResearch' | 'buyTile' | 'buyCity' | 'buyItem' | 'provinceFocus' | 'joinProvince' | 'queueBuild' | 'heal' | 'autoFire' | 'upgrade' | 'airRecon' | 'ping' | 'siege' | 'mapYields' | 'tableView' | 'empireView' | 'wholeMap' | 'cities' | 'egyptGrow' | 'openCity' | 'stockpile' | 'marketBuy' | 'marketSell' | 'missions' | 'missionTree' | 'mission' | 'wonders' | 'landmark' | 'greatDeed' | 'panelTrade' | 'panelNews' | 'hire'; value?: string;
+export type AdvisorTarget = { kind: 'tile'; hex: Hex } | { kind: 'control'; name: 'menu' | 'ask' | 'research' | 'turn' | 'race' | 'diplomacy' | 'rivalRow' | 'coalition' | 'found' | 'pillage' | 'promote' | 'renameVeteran' | 'fortify' | 'explore' | 'skip' | 'ranged' | 'build' | 'tech' | 'queueTech' | 'researchQueue' | 'closeResearch' | 'buyTile' | 'buyCity' | 'buyItem' | 'provinceFocus' | 'joinProvince' | 'queueBuild' | 'heal' | 'autoFire' | 'upgrade' | 'airRecon' | 'ping' | 'siege' | 'mapYields' | 'tableView' | 'empireView' | 'wholeMap' | 'cities' | 'egyptGrow' | 'openCity' | 'stockpile' | 'marketBuy' | 'marketSell' | 'marketOrder' | 'missions' | 'missionTree' | 'mission' | 'wonders' | 'landmark' | 'greatDeed' | 'panelTrade' | 'panelNews' | 'hire'; value?: string;
   /** On that empire's page in the Empire view: the very button or line the step is about. */ part?: 'deal' | 'weariness' } | null;
 export interface AdvisorStep { instruction: string; key?: string; target: AdvisorTarget }
 export interface Suggestion { id: string; title: string; why: string; /** A second, quieter line: how a rule works, for the first showings. */ detail?: string; steps: AdvisorStep[]; current: number; acknowledge?: boolean; tip?: boolean;
@@ -86,6 +86,8 @@ export interface AdvisorContext {
   yieldsVisible?: boolean;
   /** The resource or good whose chip in the top bar is open, showing its way to the world market. */
   openChip?: string | null;
+  /** The material currently open on its own page in the Trade panel, if any. */
+  openTradeGood?: string | null;
   /** The 3D map is on screen: in its normal view, or leaned or turned by the player. */
   tableView?: 'normal' | 'moved';
   /** The 3D Empire view toggle button is available on screen (false on the 2D map or before Empire view unlocks). */
@@ -613,7 +615,7 @@ export function eraEntryFromReport(report: Pick<TurnReport, 'turn' | 'events' | 
 }
 
 /** The section of the side panel that has what a step points at. */
-const SECTION_OF: Partial<Record<string, SectionName>> = { race: 'Overview', coalition: 'Overview', missions: 'Overview', missionTree: 'Overview', mission: 'Overview', diplomacy: 'Diplomacy', rivalRow: 'Diplomacy', panelTrade: 'Trade', panelNews: 'Trade' };
+const SECTION_OF: Partial<Record<string, SectionName>> = { race: 'Overview', coalition: 'Overview', missions: 'Overview', missionTree: 'Overview', mission: 'Overview', diplomacy: 'Diplomacy', rivalRow: 'Diplomacy', panelTrade: 'Trade', panelNews: 'Trade', marketOrder: 'Trade' };
 
 /** Advice that can't wait: a decision that comes before the units and the cities, a city to support, and a War declared on you. */
 const urgentAdvice = (s: Suggestion): boolean => /^(answer:|peacePayment$|tip:support:|tip:war:declared)/.test(s.id);
@@ -656,7 +658,7 @@ function suggest(ctx: AdvisorContext, seen: readonly string[], skipped: readonly
   // Situational advice comes before the routine decisions, but never interrupts a unit or panel already in hand.
   const situational = (only?: ReadonlySet<TipKind>): Suggestion | null => {
     if (ctx.techOpen || ctx.placingBuild) return null;
-    const tip = strategyTip(v, tips, ctx.touch, ctx.selection, validOrders(ctx), ctx.placingTile ?? null, locks, ctx.events ?? [], plan, ctx.dealPrice, ctx.orders, only);
+    const tip = strategyTip(v, tips, ctx.touch, ctx.selection, validOrders(ctx), ctx.placingTile ?? null, locks, ctx.events ?? [], plan, ctx.dealPrice, ctx.orders, only, { openChip: ctx.openChip, openTradeGood: ctx.openTradeGood });
     // Clicks on a city the tip rings select its own units and aircraft first: keep the tip up until the city opens.
     // (With one of its units in hand, the step rings that unit card's Open city link instead of the tile.)
     const first = tip?.steps[0]?.target;
@@ -968,6 +970,8 @@ interface AdvisorState extends AdvisorPreferences {
   resetPractice(): void;
   /** Record a tip as shown on this turn. An earlier turn than any logged means a new game: the log starts over. */
   noteTip(key: string, turn: number): void;
+  /** Record that the advisor auto-opened Trade once in this game (#5401). */
+  noteSurplusOpened(turn: number): void;
   /** Observe the live game view and stable game identity (campaign or online game id) to update locks and reset per-game history on game switches. */
   observeGame(view: PlayerView, gameKey?: string | null): void;
   observeLocks(view: PlayerView): void;
@@ -1044,6 +1048,40 @@ function observeGameState(s: AdvisorState, view: PlayerView, gameKey?: string | 
   return next;
 }
 
+/** Minimum desktop viewport width (CSS px) for the advisor to open the Trade panel automatically (#5401). */
+export const SURPLUS_AUTO_OPEN_MIN_WIDTH = 960;
+
+/**
+ * Guards for opening Trade directly beside the map when the `surplus` tip is already chosen and visible (#5401).
+ * Kept as a single focused check for `surplus` rather than a general auto-open framework.
+ */
+export function canAutoOpenSurplusTrade(opts: {
+  suggestionId: string | null;
+  carded: boolean;
+  importantOnly: boolean;
+  touch: boolean;
+  viewportWidth: number;
+  selection: { kind: string; id: number } | null;
+  mode: string;
+  techOpen: boolean;
+  placing: boolean;
+  panelOpen: boolean;
+  empireOpen: boolean;
+  decisions: readonly PendingDecision[];
+  tips: TipLog;
+  turn: number;
+  disabledByFixture?: boolean;
+}): boolean {
+  if (opts.disabledByFixture) return false;
+  if (!opts.carded || !opts.suggestionId?.startsWith('tip:surplus:')) return false;
+  if (opts.importantOnly || opts.touch || opts.viewportWidth < SURPLUS_AUTO_OPEN_MIN_WIDTH) return false;
+  if (opts.selection || opts.mode !== 'normal' || opts.techOpen || opts.placing) return false;
+  if (opts.panelOpen || opts.empireOpen) return false;
+  if (opts.decisions.some((d) => (d.kind !== 'unit' && d.kind !== 'air') || !!d.issue)) return false;
+  const log = effectiveTipLog(opts.tips, opts.turn);
+  return log[SURPLUS_OPENED] === undefined;
+}
+
 /** The advisor's card is on the screen: its step, or its own button, is the screen's main action. */
 export const useAdvisorCardOpen = (): boolean => useAdvisor((s) => !s.quiet && s.showing !== null);
 
@@ -1089,6 +1127,13 @@ export const useAdvisor = create<AdvisorState>((set) => ({
       tips: { ...log, [key]: turn, [count]: (log[count] ?? 0) + 1 },
       discoveryTurn: newGame && s.discoveryTurn > turn ? -1 : s.discoveryTurn,
     };
+    savePreferences(next);
+    return next;
+  }),
+  noteSurplusOpened: (turn) => set((s) => {
+    const log = effectiveTipLog(s.tips, turn);
+    if (log[SURPLUS_OPENED] !== undefined) return s;
+    const next = { ...s, tips: { ...log, [SURPLUS_OPENED]: turn } };
     savePreferences(next);
     return next;
   }),

@@ -83,7 +83,7 @@ export default function EmpireTrade({ view }: { view: PlayerView }) {
   </div>;
   if (god) return <div className="ed diplomacy-panel" data-testid="empire-trade"><Prices view={view} back={last.current} /></div>;
   return <div className="ed diplomacy-panel" data-testid="empire-trade" onClickCapture={(e) => guardOrderClick(e, SWAP_MS)}>
-    {good ? <Good key={`${good}-${requestKey(draft)}`} {...turn} good={good} side={draft!.side} amount={draft!.amount} /> : <Goods {...turn} kinds={kinds} back={last.current} />}
+    {good ? <Good key={`${good}-${requestKey(draft)}`} {...turn} good={good} side={draft!.side} amount={draft!.amount} quiet={draft!.quiet} /> : <Goods {...turn} kinds={kinds} back={last.current} />}
   </div>;
 }
 
@@ -115,10 +115,10 @@ function NewsLink({ view, back }: { view: PlayerView; back: Opened }) {
   }}>News</button>;
 }
 
-/** Back from a page to its list. It takes the keyboard of a player who uses it, and the list gives it to the row the page was opened from. */
-export function Back({ children, onClick }: { children: string; onClick: () => void }) {
+/** Back from a page to its list. It takes the keyboard of a player who uses it, unless opened quietly by the advisor; the list gives it to the row the page was opened from. */
+export function Back({ children, onClick, quiet }: { children: string; onClick: () => void; quiet?: boolean }) {
   const at = useRef<HTMLButtonElement>(null);
-  useEffect(() => { if (usingTab()) at.current?.focus({ preventScroll: true }); at.current?.closest('.ep-body')?.scrollTo?.(0, 0); }, []);
+  useEffect(() => { if (!quiet && usingTab()) at.current?.focus({ preventScroll: true }); at.current?.closest('.ep-body')?.scrollTo?.(0, 0); }, []);
   return <button ref={at} type="button" className="link ed-back" onClick={onClick}>‹ {children}</button>;
 }
 
@@ -254,7 +254,7 @@ function useBestOffers(view: PlayerView, orders: Order[], errors: OrderError[], 
 }
 
 /** One material, or Food: trade it at the market, or with an empire. */
-function Good({ view, orders, errors, readOnly, good, side: side0, amount: amount0 }: Turn & { good: TradeItem; side?: Side; amount?: number }) {
+function Good({ view, orders, errors, readOnly, good, side: side0, amount: amount0, quiet }: Turn & { good: TradeItem; side?: Side; amount?: number; quiet?: boolean }) {
   const food = good === 'Food', row = food || !hasMarket(view) ? undefined : view.market!.find((m) => m.kind === good);
   const m = !food && view.stockpiles?.some((s) => s.kind === good) ? materialRow(view, orders, errors, good) : null;
   const [now, setNow] = useState<{ side: Side; amount: number; ordered?: boolean }>({ side: side0 ?? 'buy', amount: amount0 ?? (side0 === 'sell' && m ? sellStart(freeNow(view, orders, errors, m.kind)) : tradeStep(good)) });
@@ -270,7 +270,7 @@ function Good({ view, orders, errors, readOnly, good, side: side0, amount: amoun
   const bestRisk = best && riskOf(deal, best.row), risk = bestRisk || readOnly || !row || fails || now.side !== 'buy' ? null : offerAtRisk(view, withoutHandOrder(live, row.kind), marketGold(deal) ?? 0, true);
   const priceMeta = row ? marketMetrics(row, view.turn) : null;
   return <>
-    <Back onClick={() => useGame.getState().set({ marketDraft: null })}>All materials</Back>
+    <Back quiet={quiet} onClick={() => useGame.getState().set({ marketDraft: null })}>All materials</Back>
     <header className="ed-title">
       <TradeIcon item={good} size={30} />
       <h3>{good}</h3>

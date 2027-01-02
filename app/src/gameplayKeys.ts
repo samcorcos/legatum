@@ -144,8 +144,8 @@ export function handleOverlayKey(e: KeyboardEvent): void {
     if (ownsKeys(target) || target.closest('[data-enter-activates]')) return;
     if (usingTab() && target.closest('button, a[href], summary, [role="button"], [role="option"], [role="tab"], [role="checkbox"], [role="switch"]')) return;
   }
-  // The panel beside the map leaves Return to the next decision. With none left it closes first, so that Return never ends the turn by accident.
-  if (e.key === 'Enter' && name === 'panel' && decisionWaits()) return;
+  // The panel beside the map leaves Return to the next decision (and to End turn while quietly auto-opened by the advisor). With none left and opened by the player, it closes first so Return never ends the turn by accident.
+  if (e.key === 'Enter' && name === 'panel' && (decisionWaits() || useEmpirePanel.getState().autoOpened)) return;
   e.preventDefault();
   e.stopPropagation();
   closeDismissibleOverlay(name);

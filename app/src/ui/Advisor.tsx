@@ -22,7 +22,10 @@ import { loadWasmModule, loadedWasmModule } from '../wasmClient';
 import { accountsEnabled, saveAdvisorDefault, useAccount } from '../platform/accounts';
 import { AdvisorFace, AdvisorFigure, AdvisorTail } from './AdvisorFigure';
 import { quietly, sectionsNow, useEmpirePanel } from '../map/empirePanelShown';
+import { showGood } from '../map/empireOpen';
 import { useEmpire } from '../map/empire';
+import { pendingDecisions } from '../turnFlow';
+import { surplusOffer } from './advisorTips';
 import { bubbleSpots, cardCovers, readScreen, stageLayout, tappedCards } from './advisorStage';
 import { bigMoment, momentShown } from './ask/moments';
 import { useEmpireIntro } from './empireIntro';
@@ -36,7 +39,7 @@ import { acceptedOrders, researchChosen } from '../orders';
 import { LANDMARK_BUILD, WONDER_LIST } from '../missions/model';
 import { adviceQuestion, saysMore } from './ask/advice';
 import { openAsk, show, turnOf, useAsk, useCanAsk } from './ask/askState';
-import { askable, advisorSuggestion, eraEntryFromReport, isNewGameScope, itemsForTurn, practiceKind, useAdvisor, type AdvisorTarget, type PracticeKind } from './advisorModel';
+import { askable, advisorSuggestion, canAutoOpenSurplusTrade, eraEntryFromReport, isNewGameScope, itemsForTurn, practiceKind, useAdvisor, type AdvisorTarget, type PracticeKind } from './advisorModel';
 import { useCoarsePointer } from './useCoarsePointer';
 import { useFightsPlaying } from '../celebrate/FightStrip';
 
@@ -113,6 +116,7 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
     // The way to the world market, in the chip's tip too.
     case 'marketBuy': return first(`[data-testid="stockpile-buy-${target.value}"]`) ?? stockpileChip(target.value!);
     case 'marketSell': return first(`[data-testid="stockpile-sell-${target.value}"]`) ?? stockpileChip(target.value!);
+    case 'marketOrder': return first('[data-testid="empire-trade"] [data-testid="market-order"][data-side="sell"]:not(:disabled)', '[data-testid="empire-trade"] .trade-subtab[data-side="sell"]');
     case 'cities': return first('[data-testid="cities-button"]');
     case 'mapYields': return first('.map-lenses [data-overlay="yields"]', '.map-lenses .lens-toggle');
     // Reset view shows only once the player has leaned or turned the 3D map.
@@ -651,14 +655,18 @@ export function Advisor() {
   const pickingMission = useMissionsUi((s) => !!s.picking);
   // Your fights playing one at a time (#2097): the card would cover the playback strip and its Skip.
   const fightsPlaying = useFightsPlaying();
-  const { enabled, importantOnly, setImportantOnly, seen, turnSkipped, practice, tips, locks, discoveryTurn, gameKey: advisorGame, lastObservedTurn, markSeen, skip, noteTip, observeGame } = useAdvisor();
+  const { enabled, importantOnly, setImportantOnly, seen, turnSkipped, practice, tips, locks, discoveryTurn, gameKey: advisorGame, lastObservedTurn, markSeen, skip, noteTip, noteSurplusOpened, observeGame } = useAdvisor();
   // Establish game scope before practice/discovery effects run so switching with restored orders records into the new game.
   const gameKey = advisorGameKey(client);
   const awaitingGameSync = Boolean(view && (lastObservedTurn === null || gameKey !== advisorGame || isNewGameScope({ gameKey: advisorGame, lastObservedTurn, discoveryTurn, tips }, view.turn, gameKey)));
   useLayoutEffect(() => { if (view) observeGame(view, gameKey); }, [view, gameKey, awaitingGameSync, observeGame]);
   usePractice(gameKey);
   const overlays = useOverlays();
-  const tableView = useStance(tableViewOf), empireOpened = useGame(empireOpenIn), empireReady = useEmpire((s) => s.ready), section = useEmpirePanel((s) => (s.shown ? s.section : null)), sections = section ? sectionsNow(section, empireOpened) : undefined;
+  const tableView = useStance(tableViewOf), empireOpened = useGame(empireOpenIn), empireReady = useEmpire((s) => s.ready), empire = useEmpire((s) => s.empire);
+  const panelShown = useEmpirePanel((s) => s.shown), panelBeside = useEmpirePanel((s) => s.beside);
+  const section = useEmpirePanel((s) => (s.shown ? s.section : null)), activeSection = useEmpirePanel((s) => (s.shown || s.beside ? s.section : null));
+  const sections = section ? sectionsNow(section, empireOpened) : undefined;
+  const ticket = useGame((s) => s.marketDraft?.kind ?? null), ticketShown = (panelBeside || empire) && activeSection === 'Trade';
   // Touch skips the welcome card; record it seen right away so later lessons and Return ownership stay in sync.
   useEffect(() => {
     if (touch && enabled && view?.turn === 1 && !seen.includes('welcome')) markSeen('welcome');
@@ -680,7 +688,7 @@ export function Advisor() {
   // Nothing to plan while the card is hidden (a takeover, the Guide, a paused game) or before observeGame resets a switched game's history.
   const hostQuote = useAdvisorQuotes(view);
   const advice = view && enabled && !hidden && !awaitingGameSync ? advisorSuggestion({ view, orders: orders[seat] ?? [], errors: errors[seat], selection,
-    humans: humans.length, remote: client?.kind === 'remote', paused: gamePaused, canPing: useGame.getState().canPing(), pingArmed, openChip, canSuggestDeal: canQuoteDeal(client), dealPrice: (team, kind) => dealPrice(client, view, acceptedOrders(orders[seat] ?? [], errors[seat]), team, kind, hostQuote), discoveryTurn, importantOnly, yieldsVisible: overlays.yields, tableView: sections ? undefined : tableView, empireAvailable: empireReady && empireOpened, sections, touch, touchQueue, techOpen, mode, turnLabel, placingTile, placingBuild, local: useGame.getState(),
+    humans: humans.length, remote: client?.kind === 'remote', paused: gamePaused, canPing: useGame.getState().canPing(), pingArmed, openChip, openTradeGood: ticketShown ? ticket : null, canSuggestDeal: canQuoteDeal(client), dealPrice: (team, kind) => dealPrice(client, view, acceptedOrders(orders[seat] ?? [], errors[seat]), team, kind, hostQuote), discoveryTurn, importantOnly, yieldsVisible: overlays.yields, tableView: sections ? undefined : tableView, empireAvailable: empireReady && empireOpened, sections, touch, touchQueue, techOpen, mode, turnLabel, placingTile, placingBuild, local: useGame.getState(),
     researchQueueDrained: report?.events[seat]?.some((event) => event.type === 'ResearchQueueAdvanced' && event.player === view.me && event.next === null),
     events: report?.turn === view.turn - 1 ? report.events[seat] : [],
     eraUp: eraEntryFromReport(report, view, seat, reportHistory),
@@ -696,8 +704,8 @@ export function Advisor() {
       : advice;
   const activeStep = suggestion?.steps[suggestion.current];
   // Its way to the market stood in the chip's tip. In the Empire view that opens the material in Trade, and the lesson has done its work.
-  const ticket = useGame((s) => s.marketDraft?.kind ?? null), ticketShown = useEmpirePanel((s) => s.shown && s.section === 'Trade');
-  const learned = suggestion && ticket && ticketShown && ['market', 'stockpiles', 'works', 'keepStock'].includes(suggestion.id)
+  // The `surplus` tip stays visible beside the open Trade panel so its step can point at Sell (#5401).
+  const learned = suggestion && ticket && panelShown && section === 'Trade' && ['stockpiles', 'works', 'keepStock'].includes(suggestion.id)
     && suggestion.steps.some((step) => step.target?.kind === 'control' && step.target.value === ticket) ? suggestion.id : null;
   useEffect(() => { if (learned && view) markSeen(learned, view.turn); }, [learned]); // eslint-disable-line react-hooks/exhaustive-deps
   const stepTargetKey = activeStep?.target?.kind === 'control' ? `${activeStep.target.name}:${activeStep.target.value ?? ''}` : activeStep?.target?.kind === 'tile' ? `${activeStep.target.hex.q},${activeStep.target.hex.r}` : '';
@@ -724,6 +732,75 @@ export function Advisor() {
   useEffect(() => { if (supportCity?.kind === 'tile') useGame.getState().jumpTo(supportCity.hex); }, [supportCity?.kind === 'tile' ? `${supportCity.hex.q},${supportCity.hex.r}` : null]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (tipKey && view) noteTip(tipKey, view.turn); }, [tipKey, view?.turn, noteTip]);
   const showing = carded && suggestion ? suggestion.id : null;
+  // Once per game on desktop (>= 960 px mouse), quietly open Trade beside the map 700 ms after the surplus card settles (#5401).
+  const surplusAutoReady = Boolean(view && carded && suggestion?.id.startsWith('tip:surplus:') && canAutoOpenSurplusTrade({
+    suggestionId: suggestion.id,
+    carded,
+    importantOnly,
+    touch,
+    viewportWidth: window.innerWidth,
+    selection,
+    mode,
+    techOpen,
+    placing: !!place,
+    panelOpen: panelBeside || panelShown,
+    empireOpen: empire,
+    decisions: pendingDecisions(view, orders[seat] ?? [], errors[seat] ?? [], useGame.getState()),
+    tips,
+    turn: view.turn,
+    disabledByFixture: !!(globalThis as { __legatumSurplusAutoOpenOff?: boolean }).__legatumSurplusAutoOpenOff,
+  }));
+  useEffect(() => {
+    if (!surplusAutoReady || !view) return;
+    const turn = view.turn;
+    const timer = window.setTimeout(() => {
+      const s = useGame.getState(), liveView = s.views?.[s.seat];
+      if (!liveView || liveView.turn !== turn) return;
+      const liveOrders = s.orders[s.seat] ?? [], liveErrors = s.errors[s.seat] ?? [];
+      const liveAccepted = acceptedOrders(liveOrders, liveErrors);
+      const panel = useEmpirePanel.getState(), adv = useAdvisor.getState();
+      const allowed = canAutoOpenSurplusTrade({
+        suggestionId: adv.showing,
+        carded: !adv.quiet && !!adv.showing,
+        importantOnly: adv.importantOnly,
+        touch,
+        viewportWidth: window.innerWidth,
+        selection: s.selection,
+        mode: s.mode,
+        techOpen: s.techOpen,
+        placing: !!s.place,
+        panelOpen: panel.beside || panel.shown,
+        empireOpen: useEmpire.getState().empire,
+        decisions: pendingDecisions(liveView, liveOrders, liveErrors, s),
+        tips: adv.tips,
+        turn: liveView.turn,
+        disabledByFixture: !!(globalThis as { __legatumSurplusAutoOpenOff?: boolean }).__legatumSurplusAutoOpenOff,
+      });
+      if (!allowed) return;
+      const offer = surplusOffer(liveView, liveAccepted, liveOrders);
+      if (!offer || adv.showing !== `tip:surplus:${offer.kind}`) return;
+      noteSurplusOpened(liveView.turn);
+      showGood(offer.kind, 'sell', offer.amount, { quiet: true });
+    }, 700);
+    return () => window.clearTimeout(timer);
+  }, [surplusAutoReady, view?.turn, suggestion?.id, touch, noteSurplusOpened]);
+  // Closing the Trade panel also dismisses the surplus card so one close action closes both (#5401).
+  const openSurplus = useRef<{ id: string; turn: number } | null>(null);
+  useEffect(() => {
+    if (view && carded && suggestion?.id.startsWith('tip:surplus:') && panelBeside && activeSection === 'Trade') {
+      openSurplus.current = { id: suggestion.id, turn: view.turn };
+      return;
+    }
+    if (!panelBeside && openSurplus.current) {
+      const closed = openSurplus.current;
+      openSurplus.current = null;
+      if (view && closed.turn === view.turn) skip(closed.id, view.turn);
+      return;
+    }
+    if (openSurplus.current && (!view || openSurplus.current.turn !== view.turn || !suggestion?.id.startsWith('tip:surplus:'))) {
+      openSurplus.current = null;
+    }
+  }, [panelBeside, activeSection, carded, suggestion?.id, view?.turn, skip]);
   const tileTarget = carded && activeStep?.target?.kind === 'tile' ? activeStep.target.hex : null;
   useEffect(() => { useAdvisor.setState({ showing, tileTarget }); return () => useAdvisor.setState({ showing: null, tileTarget: null }); }, [showing, tileTarget?.q, tileTarget?.r]); // eslint-disable-line react-hooks/exhaustive-deps
   // What the player may ask about. It outlasts the card while something covers it, so the command bar opens on it.

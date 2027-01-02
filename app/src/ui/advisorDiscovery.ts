@@ -1,5 +1,5 @@
 /** One-time lessons for useful optional controls, independent of the AI's chosen orders. */
-import { buyRule, canTrade, handOrder, hasMarket, howToGet, sellable } from '../market';
+import { buyRule, canTrade, hasMarket, howToGet } from '../market';
 import { isExploring } from '../automation';
 import { missionAt, orList } from '../missions/model';
 import { mayJoinProvince, movesThisTurn, provinceFocuses } from '../provinces';
@@ -16,7 +16,7 @@ import { tombOnAfterOrders } from '../goalCities';
 import { airRestingHeal, airState, airTurnsToHeal, reconBlocker } from '../airWing';
 import { siegeBlocker, upgradeCheck, upgradePrice } from './UnitImprovements';
 import { blockingKinds, chipStockpiles, waitingBuilds } from './SupplyChips';
-import { SMALL_COST, amountOf, materialShortage, shortKind } from '../stockpile';
+import { amountOf, materialShortage, shortKind } from '../stockpile';
 import { cityAdvised, cityNow, pendingSpend } from './productionPurchases';
 import { incomingOffers, isThreat, unqueuedTeams } from '../diplomacy';
 import { acceptedOrders, pendingAirOrder } from '../orders';
@@ -28,9 +28,7 @@ import type { Order, PlayerView, TeamId } from '../types';
 import type { AdvisorContext, AdvisorStep, Practice, Suggestion } from './advisorModel';
 import { cityFireView, cityFireIsLethal, upgradeSaves } from '../cityFire';
 
-export const DISCOVERY_IDS = ['provinceFocus', 'joinProvince', 'autoExplore', 'tileImprovements', 'productionQueue', 'heal', 'autoFire', 'modernize', 'airOperations', 'airHeal', 'teamPing', 'siege', 'projects', 'mapYields', 'tableView', 'printingPressMap', 'cities', 'diplomacy', 'deals', 'quickTrade', 'foodTrade', 'foodSharing', 'egyptGrow', 'pillage', 'promotion', 'renameVeteran', 'rivers', 'alpinePasses', 'breachWalls', 'harrying', 'coalition', 'waypoints', 'stockpiles', 'works', 'recursiveAiAgain', 'market', 'keepStock', 'marketNews', 'peacePayment'] as const;
-/** How much of a resource or good lies unused before the advisor says it can be sold. */
-const SPARE = 3 * SMALL_COST;
+export const DISCOVERY_IDS = ['provinceFocus', 'joinProvince', 'autoExplore', 'tileImprovements', 'productionQueue', 'heal', 'autoFire', 'modernize', 'airOperations', 'airHeal', 'teamPing', 'siege', 'projects', 'mapYields', 'tableView', 'printingPressMap', 'cities', 'diplomacy', 'deals', 'quickTrade', 'foodTrade', 'foodSharing', 'egyptGrow', 'pillage', 'promotion', 'renameVeteran', 'rivers', 'alpinePasses', 'breachWalls', 'harrying', 'coalition', 'waypoints', 'stockpiles', 'works', 'recursiveAiAgain', 'keepStock', 'marketNews', 'peacePayment'] as const;
 /** The percent a price moves in a turn before the advisor explains why. */
 const NOTABLE_MOVE = 8;
 export type DiscoveryId = typeof DISCOVERY_IDS[number];
@@ -43,7 +41,6 @@ export function discoveriesUsed(orders: readonly Order[]): DiscoveryId[] {
     if (order.type === 'JoinProvince') used.add('joinProvince');
     if (order.type === 'SetAutomation' && order.automation === 'Explore') used.add('autoExplore');
     if (order.type === 'UpgradeSiege') used.add('siege');
-    if (order.type === 'MarketSell' || order.type === 'SetSellAbove') used.add('market');
     if (order.type === 'SetStandingBuy') used.add('keepStock');
     if (order.type === 'SetResearch' && order.tech === 'RecursiveAi') used.add('recursiveAiAgain');
     if (order.type === 'SetProduction' && order.item.kind === 'Project' && !isGrow(order.item)) used.add('projects');
@@ -299,24 +296,6 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
       `${moved.who} ${moved.amount > 0 ? 'bought' : 'sold'} ${Math.abs(moved.amount)} ${moved.kind}. Buying raises prices and selling lowers them.`,
       [ctx.sections ? { instruction: 'Open Trade in the panel, then News.', target: control('panelNews') }
         : { instruction: `Open Rivals in the leader ribbon, ${click.toLowerCase()} Diplomacy, then open Trade and News.`, target: control('diplomacy') }], 0);
-  }
-  // A pile nothing waits for, so the world market pays Gold for it.
-  if (!ctx.placingBuild && !ctx.selection && available('market')) {
-    // Nor what any city's build is short of: the stockpiles lesson may have just said to get more.
-    const spend = pendingSpend(v, ctx.orders, ctx.errors ?? []);
-    const waits = [...waitingBuilds(v, spend), ...cities.flatMap((c) => cityNow(v, c, spend).detail?.options ?? [])].flatMap((o) => (o.resource_blocker ? [shortKind(o.resource_blocker)] : []));
-    // Nor what Recursive AI again takes.
-    const chips = v.research.again?.gain ? v.research.again.microchips : 0;
-    // Nor what a build on offer costs.
-    const offered = cities.flatMap((c) => c.detail?.options ?? []).map((o) => itemCosts(v, o.item));
-    const spare = (v.market ?? []).filter((m) => canTrade(v, m.kind) && !m.standing && !handOrder(held, m.kind) && m.sell_price >= 100 && !waits.includes(m.kind))
-      .map((m) => ({ kind: m.kind, n: sellable(v, ctx.orders, ctx.errors ?? [], m) - Math.max(m.kind === 'Microchips' ? chips : 0, ...offered.map((costs) => amountOf(costs, m.kind))) }))
-      .filter((s) => s.n >= SPARE).sort((a, b) => b.n - a.n)[0];
-    if (spare) return lesson('market', `Sell extra ${spare.kind}`,
-      `You have ${spare.n} ${spare.kind} you may not need. You can sell it for Gold at the world market.`,
-      [{ instruction: `${click} ${spare.kind}.`, target: control('stockpile', spare.kind) },
-        { instruction: `${click} Sell ${spare.kind}.`, target: control('marketSell', spare.kind) }],
-      ctx.openChip === spare.kind ? 1 : 0);
   }
   // Every technology is known and there are chips to spare after this turn's orders: Science has one more use.
   const again = v.research.again;

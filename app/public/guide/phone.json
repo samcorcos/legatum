@@ -4146,7 +4146,7 @@
     },
     {
      "k": "p",
-     "t": "New-era advice shows once per era. Situational tips warn of war, wounded units, starving cities, stronger neighbours, missing resources, saved Gold (not Switzerland) and occupied garrisons. When cities are threatened, it suggests city support each turn. If the problem is still there, the same advice can come back later, with a longer wait each time. Got it or Not now dismisses a tip."
+     "t": "New-era advice shows once per era. Situational tips warn of war, wounded units, starving cities, stronger neighbours, missing resources, large spare stockpiles, saved Gold (not Switzerland) and occupied garrisons. Once per game on desktop (mouse, 960 px+, all tips on), it may open Trade beside the map to show a high-value spare stockpile sale without moving your focus; closing Trade dismisses the card too. When cities are threatened, it suggests city support each turn. If the problem is still there, the same advice can come back later, with a longer wait each time. Got it or Not now dismisses a tip."
     },
     {
      "k": "p",

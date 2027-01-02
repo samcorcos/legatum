@@ -17,13 +17,14 @@ export type SectionName = (typeof SECTION_NAMES)[number];
  *  `beside`: the player opened it beside the close or the 2D map. The Empire view has it without that.
  *  `wide`: the player asked for every column of Cities or Army, or full empire names in Diplomacy's Relations table.
  *  `ask`: what it needs from someone in God view first, said for a moment.
- *  `side`: a material opens on this side from the list. `relations`: Diplomacy shows its Relations tab. `news`: Trade shows who traded what. */
-export const useEmpirePanel = create<{ shown: boolean; beside: boolean; section: SectionName; wide: boolean; side?: 'buy' | 'sell'; relations?: boolean; news?: boolean; ask?: string }>(() => ({ shown: false, beside: false, section: 'Overview', wide: false }));
+ *  `side`: a material opens on this side from the list. `relations`: Diplomacy shows its Relations tab. `news`: Trade shows who traded what.
+ *  `autoOpened`: Trade was opened quietly by the advisor, so Return still belongs to the turn button. */
+export const useEmpirePanel = create<{ shown: boolean; beside: boolean; section: SectionName; wide: boolean; side?: 'buy' | 'sell'; relations?: boolean; news?: boolean; ask?: string; autoOpened?: boolean }>(() => ({ shown: false, beside: false, section: 'Overview', wide: false }));
 /** How far it is out beside a map, 0 to 1. The Empire view's own way in follows its zoom (`EmpireView.tsx`). */
 export const slide = { k: 0 };
 
 /** Changes the section of the panel that is on the screen. */
-export const openSection = (section: SectionName) => useEmpirePanel.setState({ section, side: undefined, relations: undefined, news: undefined });
+export const openSection = (section: SectionName) => useEmpirePanel.setState({ section, side: undefined, relations: undefined, news: undefined, autoOpened: false });
 
 const PAIRS: readonly (readonly SectionName[])[] = [['Cities', 'Army'], ['Diplomacy', 'Trade']];
 /** The sections beside a map before the Empire view opens: the one asked for and the one that goes with it. */
@@ -51,7 +52,7 @@ const CLEAR = { vpExpanded: false, reportOpen: false, techOpen: false };
  * Everywhere else it stands beside the map.
  * In God view nothing opens for Cities and Army: a line says to pick an empire.
  */
-export function openPanel(section: SectionName) {
+export function openPanel(section: SectionName, { quiet = false }: { quiet?: boolean } = {}) {
   const s = useGame.getState(), { beside } = useEmpirePanel.getState(), { ready, empire } = useEmpire.getState();
   if (!s.views?.[s.seat]) return;
   if (isGodView(s) && !EVERYONE.includes(section)) {
@@ -66,19 +67,24 @@ export function openPanel(section: SectionName) {
     return;
   }
   if (!beside) {
-    const from = document.activeElement;
-    opener = usingTab() && from instanceof HTMLElement && from !== document.body && !from.matches('[data-game-map]') ? from : null;
-    wantsKeys = !!opener;
+    if (quiet) {
+      opener = null;
+      wantsKeys = false;
+    } else {
+      const from = document.activeElement;
+      opener = usingTab() && from instanceof HTMLElement && from !== document.body && !from.matches('[data-game-map]') ? from : null;
+      wantsKeys = !!opener;
+    }
   }
-  useEmpirePanel.setState({ beside: true });
   openSection(section);
+  useEmpirePanel.setState({ beside: true, autoOpened: !beside && quiet });
 }
 /** Closes the panel beside the map. The keyboard goes back to what opened it, or to the map. */
 export function closePanel() {
   if (!useEmpirePanel.getState().beside) return;
   const at = document.activeElement, inside = !at || at === document.body || !!at.closest('.empire-panel');
   wantsKeys = false;
-  useEmpirePanel.setState({ beside: false });
+  useEmpirePanel.setState({ beside: false, autoOpened: false });
   if (inside) (opener?.isConnected ? opener : document.querySelector<HTMLElement>('[data-game-map]'))?.focus({ preventScroll: true });
   opener = null;
 }
@@ -117,7 +123,7 @@ export function keepPanel() {
 export function handOver() {
   slide.k = 0;
   opener = null;
-  useEmpirePanel.setState({ beside: false });
+  useEmpirePanel.setState({ beside: false, autoOpened: false });
 }
 
 /** Whether a window this wide has room for the wide panel beside the map, and beside the open panel of a unit, an aircraft or a city. */
@@ -129,7 +135,7 @@ export function useWideFits(): boolean {
   return useSyncExternalStore(onResize, () => wideFits(open));
 }
 /** The panel as a new game finds it. */
-export const resetPanel = () => { slide.k = 0; opener = null; wantsKeys = false; useEmpirePanel.setState({ shown: false, beside: false, section: 'Overview', wide: false, ask: undefined, side: undefined, relations: undefined, news: undefined }); };
+export const resetPanel = () => { slide.k = 0; opener = null; wantsKeys = false; useEmpirePanel.setState({ shown: false, beside: false, section: 'Overview', wide: false, ask: undefined, side: undefined, relations: undefined, news: undefined, autoOpened: false }); };
 
 /** Whether the player is in the panel's list of cities. */
 export const inCities = (): boolean => { const p = useEmpirePanel.getState(); return (p.beside || useEmpire.getState().empire) && p.section === 'Cities'; };

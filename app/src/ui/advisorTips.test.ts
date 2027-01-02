@@ -15,11 +15,12 @@ import { FixtureClient } from '../test/fixtureEngine';
 import { hexAt, hexEq, neighbors, distance, tileIndex } from '../hex';
 import type { CityView, Event, Order, PeaceProposal, PlayerView, ProductionItem } from '../types';
 import { ARCHER_WITHOUT_STEEL, CAVALRY_TO_ROBOTS, stockRow } from '../test/stockFixture';
-import { advisorSuggestion, type AdvisorContext } from './advisorModel';
+import { advisorSuggestion, canAutoOpenSurplusTrade, type AdvisorContext } from './advisorModel';
 import { DISCOVERY_IDS } from './advisorDiscovery';
 import { unqueuedTeams } from '../diplomacy';
 import { joinButtonLabel } from '../rivalWin';
-import { EARLY_WAR_TURNS, effectiveTipLog, strategyTip, TIP_COOLDOWN, TIP_GAP, tipRationState } from './advisorTips';
+import { EARLY_WAR_TURNS, effectiveTipLog, IMPORTANT_TIPS, strategyTip, SURPLUS_OPENED, surplusOffer, TIP_COOLDOWN, TIP_GAP, tipRationState } from './advisorTips';
+import * as market from '../market';
 import { ownerName } from '../barbarians';
 import * as cityFire from '../cityFire';
 import { captureForecast } from '../siege';
@@ -1602,5 +1603,173 @@ describe('the Celts hire their soldiers (#5295)', () => {
     expect(gold([])).toMatchObject({ title: 'Spend your Gold', steps });
     expect(gold([])!.why).toContain('Hire a Spearman instead of saving it.');
     expect(gold([{ type: 'HireUnit', camp: at, kind: 'Spearman' }])).toBeNull();
+  });
+});
+
+describe('surplus stockpile tip (#5401)', () => {
+  const quoteSpy = (prices: Partial<Record<string, number>> = { Niter: 486, Coal: 486, Iron: 324, Microchips: 1280 }) =>
+    vi.spyOn(market, 'tradeQuote').mockImplementation((row, amount) => {
+      const each = prices[row.kind] ?? 486;
+      return { cost: Math.round((each * 1.4 * amount) / 100), receipt: Math.floor((each * amount) / 100), price: each };
+    });
+
+  it('triggers on 133 spare Niter after an earlier sale of Coal, caps quotes at 50, and mentions Sell extra in detail only', async () => {
+    const spy = quoteSpy();
+    try {
+      const v = await game(120);
+      v.stockpiles = [stockRow('Niter', 133, { income: 5 }), stockRow('Coal', 80, { income: 2 })];
+      v.market = [
+        // Coal was sold 7 turns ago (within 10 turns) — Coal must not trigger, and must NOT block Niter.
+        { kind: 'Coal', q: 0, buy_price: 720, sell_price: 486, can_sell: 80, news: [{ turn: 113, from: 720, to: 700, trades: [[v.me, -10]] }] },
+        { kind: 'Niter', q: 0, buy_price: 720, sell_price: 486, can_sell: 133, news: [] },
+      ];
+      const tip = strategyTip(v, {}, false, null, [], null, {}, [], [], undefined, [], undefined, { openChip: null, openTradeGood: null })!;
+      expect(tip).toMatchObject({
+        id: 'tip:surplus:Niter',
+        title: 'Sell spare Niter',
+        why: 'You have 133 spare Niter. Selling 50 now pays 243 Gold.',
+        detail: expect.stringContaining('Sell extra'),
+        current: 0,
+        steps: [
+          { instruction: 'Click Niter.', target: { kind: 'control', name: 'stockpile', value: 'Niter' } },
+          { instruction: 'Click Sell Niter.', target: { kind: 'control', name: 'marketSell', value: 'Niter' } },
+        ],
+      });
+      expect(tip.title).not.toContain('Sell extra');
+      expect(tip.why).not.toContain('Sell extra');
+      // Quote must never ask for more than MOST_A_TURN (50), even with 133 spare.
+      expect(spy).toHaveBeenCalledWith(expect.objectContaining({ kind: 'Niter' }), 50);
+      expect(spy.mock.calls.every(([, amount]) => amount <= 50)).toBe(true);
+      // Opening the chip advances to step 2; opening Trade on Niter points straight at Sell in the open panel.
+      expect(strategyTip(v, {}, false, null, [], null, {}, [], [], undefined, [], undefined, { openChip: 'Niter', openTradeGood: null })?.current).toBe(1);
+      expect(strategyTip(v, {}, false, null, [], null, {}, [], [], undefined, [], undefined, { openChip: null, openTradeGood: 'Niter' })).toMatchObject({
+        id: 'tip:surplus:Niter',
+        current: 0,
+        steps: [{ instruction: 'Click Sell 50 Niter.', target: { kind: 'control', name: 'marketOrder', value: 'Niter' } }],
+      });
+      // Included in IMPORTANT_TIPS.
+      expect(IMPORTANT_TIPS.has('surplus')).toBe(true);
+      expect(strategyTip(v, {}, false, null, [], null, {}, [], [], undefined, [], IMPORTANT_TIPS)?.id).toBe('tip:surplus:Niter');
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('drops any fixed 60-unit threshold and gates on >= 200 Gold, non-falling stock, no rules/orders, and 10-turn per-material sale window', async () => {
+    const spy = quoteSpy();
+    try {
+      const v = await game(120);
+      const city = mine(v);
+      // 20 spare Microchips (< 60 units) worth 256 Gold (>= 200) triggers cleanly.
+      v.stockpiles = [stockRow('Microchips', 20, { income: 0 })];
+      v.market = [{ kind: 'Microchips', q: 0, buy_price: 1920, sell_price: 1280, can_sell: 20 }];
+      expect(surplusOffer(v)).toEqual({ kind: 'Microchips', spare: 20, amount: 20, gold: 256 });
+      // Below 200 Gold does not trigger (e.g., 50 Iron at 3.24 Gold = 162 Gold).
+      v.stockpiles = [stockRow('Iron', 160, { income: 4 })];
+      v.market = [{ kind: 'Iron', q: 0, buy_price: 480, sell_price: 324, can_sell: 160 }];
+      expect(surplusOffer(v)).toBeNull();
+      // Back to 133 Niter (243 Gold) for negative-guard checks.
+      v.stockpiles = [stockRow('Niter', 133, { income: 0 })];
+      v.market = [{ kind: 'Niter', q: 0, buy_price: 720, sell_price: 486, can_sell: 133 }];
+      expect(surplusOffer(v)?.gold).toBe(243);
+      // Falling stock (negative income or negative coming[0]) suppresses the tip.
+      v.stockpiles = [stockRow('Niter', 133, { income: -2 })];
+      expect(surplusOffer(v)).toBeNull();
+      v.stockpiles = [stockRow('Niter', 133, { income: 0, coming: [-3] })];
+      expect(surplusOffer(v)).toBeNull();
+      v.stockpiles = [stockRow('Niter', 133, { income: 0 })];
+      // Standing rules suppress it.
+      v.market[0]!.standing = { above: 50, offered: 0, sold: 0, gold: 0 };
+      expect(surplusOffer(v)).toBeNull();
+      v.market[0]!.standing = null;
+      v.market[0]!.standing_buy = { keep: 50, price: 8 };
+      expect(surplusOffer(v)).toBeNull();
+      v.market[0]!.standing_buy = null;
+      // Queued or refused market orders / rule edits suppress it.
+      for (const order of [
+        { type: 'MarketSell', kind: 'Niter', amount: 10 },
+        { type: 'MarketBuy', kind: 'Niter', amount: 10 },
+        { type: 'SetSellAbove', kind: 'Niter', above: 50 },
+        { type: 'SetStandingBuy', kind: 'Niter', rule: { keep: 50, price: 8 } },
+      ] as Order[]) {
+        expect(surplusOffer(v, [], [order])).toBeNull();
+      }
+      // Sold within last 10 turns suppresses that material; older than 10 turns or a buy allows it.
+      v.market[0]!.news = [{ turn: 110, from: 720, to: 700, trades: [[v.me, -10]] }];
+      expect(surplusOffer(v)).toBeNull();
+      v.market[0]!.news = [{ turn: 115, from: 720, to: 740, trades: [[v.me, 10]] }]; // bought, not sold
+      expect(surplusOffer(v)?.kind).toBe('Niter');
+      v.market[0]!.news = [{ turn: 109, from: 720, to: 700, trades: [[v.me, -10]] }]; // 11 turns ago
+      expect(surplusOffer(v)?.kind).toBe('Niter');
+      // A build waiting on Niter suppresses it.
+      const savedOptions = city.detail!.options;
+      city.detail!.options = [{ ...savedOptions[0]!, resource_blocker: 'Needs 150 Niter: you have 133 free.' }];
+      expect(surplusOffer(v)).toBeNull();
+      city.detail!.options = savedOptions;
+      // Recursive AI's Microchips are subtracted from spare.
+      v.stockpiles = [stockRow('Microchips', 40, { income: 0 })];
+      v.market = [{ kind: 'Microchips', q: 0, buy_price: 1920, sell_price: 1280, can_sell: 40 }];
+      v.research.again = { percent: 10, cost: 1510, microchips: 30, under_way: true, gain: 12, turns: 5 };
+      expect(surplusOffer(v)).toBeNull(); // 40 - 30 = 10 spare -> 128 Gold < 200
+      delete v.research.again;
+      // Selecting anything hides the tip.
+      v.stockpiles = [stockRow('Niter', 133, { income: 0 })];
+      v.market = [{ kind: 'Niter', q: 0, buy_price: 720, sell_price: 486, can_sell: 133 }];
+      expect(strategyTip(v, {}, false, { kind: 'city', id: city.id })?.id).not.toBe('tip:surplus:Niter');
+      // Inca has no Gold and no world market.
+      v.players.find((p) => p.id === v.me)!.faction = 'Inca';
+      expect(surplusOffer(v)).toBeNull();
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('enforces all proactive Trade auto-open guards and does not block TIP_GAP', () => {
+    const base = {
+      suggestionId: 'tip:surplus:Niter',
+      carded: true,
+      importantOnly: false,
+      touch: false,
+      viewportWidth: 1000,
+      selection: null,
+      mode: 'normal',
+      techOpen: false,
+      placing: false,
+      panelOpen: false,
+      empireOpen: false,
+      decisions: [{ kind: 'unit' as const, id: 1, label: 'Spearman #1: needs orders' }],
+      tips: {} as Record<string, number>,
+      turn: 120,
+      disabledByFixture: false,
+    };
+    expect(canAutoOpenSurplusTrade(base)).toBe(true);
+    expect(canAutoOpenSurplusTrade({ ...base, viewportWidth: 960 })).toBe(true);
+    expect(canAutoOpenSurplusTrade({ ...base, decisions: [{ kind: 'air', id: 2, label: 'Fighter: needs orders' }] })).toBe(true);
+    expect(canAutoOpenSurplusTrade({ ...base, decisions: [] })).toBe(true);
+    // Viewport < 960 px or touch pointer suppresses auto-open.
+    expect(canAutoOpenSurplusTrade({ ...base, viewportWidth: 959 })).toBe(false);
+    expect(canAutoOpenSurplusTrade({ ...base, touch: true })).toBe(false);
+    // "Only important tips" suppresses auto-open while keeping the card.
+    expect(canAutoOpenSurplusTrade({ ...base, importantOnly: true })).toBe(false);
+    // Once per game; rewinding to an earlier turn clears the log.
+    expect(canAutoOpenSurplusTrade({ ...base, tips: { [SURPLUS_OPENED]: 120 } })).toBe(false);
+    expect(canAutoOpenSurplusTrade({ ...base, turn: 150, tips: { [SURPLUS_OPENED]: 120 } })).toBe(false);
+    expect(canAutoOpenSurplusTrade({ ...base, turn: 100, tips: { [SURPLUS_OPENED]: 120 } })).toBe(true);
+    // Selection, modal/placement, open panel, fixture opt-out, or non-surplus card suppresses auto-open.
+    expect(canAutoOpenSurplusTrade({ ...base, selection: { kind: 'unit', id: 1 } })).toBe(false);
+    expect(canAutoOpenSurplusTrade({ ...base, panelOpen: true })).toBe(false);
+    expect(canAutoOpenSurplusTrade({ ...base, empireOpen: true })).toBe(false);
+    expect(canAutoOpenSurplusTrade({ ...base, techOpen: true })).toBe(false);
+    expect(canAutoOpenSurplusTrade({ ...base, placing: true })).toBe(false);
+    expect(canAutoOpenSurplusTrade({ ...base, disabledByFixture: true })).toBe(false);
+    expect(canAutoOpenSurplusTrade({ ...base, suggestionId: 'tip:gold' })).toBe(false);
+    // Any pending decision other than ordinary unit/air orders suppresses auto-open.
+    expect(canAutoOpenSurplusTrade({ ...base, decisions: [{ kind: 'city', id: 1, label: 'Choose what Bern builds' }] })).toBe(false);
+    expect(canAutoOpenSurplusTrade({ ...base, decisions: [{ kind: 'research', label: 'Choose research' }] })).toBe(false);
+    expect(canAutoOpenSurplusTrade({ ...base, decisions: [{ kind: 'diplomacy', id: 1, team: 1, label: 'Peace offer' }] })).toBe(false);
+    expect(canAutoOpenSurplusTrade({ ...base, decisions: [{ kind: 'promotion', id: 1, label: 'Promote' }] })).toBe(false);
+    expect(canAutoOpenSurplusTrade({ ...base, decisions: [{ kind: 'unit', id: 1, issue: 'Blocked', label: 'Fix order' }] })).toBe(false);
+    // Recording SURPLUS_OPENED never blocks another tip via TIP_GAP.
+    expect(tipRationState({ [SURPLUS_OPENED]: 120 }, 'gold', 'gold', 120)).toEqual({ status: 'ready' });
   });
 });

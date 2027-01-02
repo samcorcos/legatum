@@ -354,8 +354,8 @@ export interface State {
   techOpen: boolean;
   /** A technology for Research to show as it opens; a new object each time, so the same one can be asked for again. */
   techFocus: { tech: TechId } | null;
-  /** The material, or Food, whose page is open in the Trade section, and what its form opens on. Null for the list. */
-  marketDraft: { kind: import('./types').SupplyKind | 'Food'; side?: 'buy' | 'sell'; amount?: number } | null;
+  /** The material, or Food, whose page is open in the Trade section, and what its form opens on. Null for the list. `quiet`: opened by the advisor without taking keyboard focus. */
+  marketDraft: { kind: import('./types').SupplyKind | 'Food'; side?: 'buy' | 'sell'; amount?: number; quiet?: boolean } | null;
   /**
    * The city territory summary and the tile highlighted when the growth bar is hovered.
    */
