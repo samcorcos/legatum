@@ -11,7 +11,7 @@ fn offer(unit: UnitKind, gold: i32) -> HireOption {
         gold,
         costs: Vec::new(),
         blocker: None,
-        short_of_gold: false,
+        short: false,
     }
 }
 

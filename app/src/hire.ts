@@ -47,7 +47,7 @@ export function hireChoices(view: PlayerView, site: HireSite, orders: readonly O
   const rows = (view.hire?.soldiers ?? []).map((option): HireChoice => {
     const short = option.gold - free;
     const wait = Math.ceil(short / Math.max(1, income));
-    const reason = option.blocker && !option.short_of_gold ? option.blocker
+    const reason = option.blocker && !option.short ? option.blocker
       : materialShortage(stock, option.costs ?? [])
       ?? (short > 0 ? `Needs ${thousands(short)} more Gold${income > 0 ? `: ${wait} turn${wait === 1 ? '' : 's'}` : ''}`
         : !site.soldier_at ? `No free tile ${site.capital ? 'in or beside the city' : 'beside the camp'}` : null);

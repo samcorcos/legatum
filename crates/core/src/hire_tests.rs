@@ -199,6 +199,28 @@ fn hires_from_one_treasury_are_paid_in_order() {
     assert!(errors(&s, &orders)[0].starts_with("Needs "));
 }
 
+/// The list says when only Gold or materials are missing, since this turn's orders may free both.
+#[test]
+fn a_soldier_short_of_gold_or_materials_says_so() {
+    let mut s = world();
+    camp(&mut s, at(8, 6));
+    s.player_mut(CELT).techs.extend(crate::TechId::ALL);
+    let offers = |s: &GameState| view(s, CELT).unwrap().soldiers;
+    let needy = (offers(&s).into_iter())
+        .find(|o| !o.costs.is_empty() && o.short)
+        .expect("a soldier short of materials");
+    assert!(needy.blocker.is_some());
+    for cost in &needy.costs {
+        s.player_mut(CELT).stock.insert(cost.kind, cost.amount);
+    }
+    s.player_mut(CELT).gold = needy.gold;
+    let now = |s: &GameState| offers(s).into_iter().find(|o| o.unit == needy.unit);
+    let ready = now(&s).unwrap();
+    assert_eq!((ready.blocker, ready.short), (None, false));
+    s.player_mut(CELT).gold -= 1;
+    assert!(now(&s).unwrap().short);
+}
+
 #[test]
 fn a_cleared_camp_gives_everything_back() {
     let mut s = world();

@@ -363,9 +363,9 @@ pub struct HireOption {
     /// Why it can't be hired now. Gold and materials are judged before this turn's orders.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub blocker: Option<String>,
-    /// Only Gold is missing, which this turn's orders may change.
+    /// Only Gold or materials are missing, which this turn's orders may change.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub short_of_gold: bool,
+    pub short: bool,
 }
 
 /// `p`'s hiring as far as it knows, given what it sees now, or None for a people that trains its soldiers.
@@ -385,13 +385,13 @@ pub fn view(state: &GameState, p: PlayerId, visible: &BitSet) -> Option<Box<Hire
         })
         .map(|unit| {
             let gold = price(state, p, unit);
+            let blocker = unit_blocker(state, p, unit);
             HireOption {
                 unit,
                 gold,
                 costs: stockpile::item_costs(state, p, item(unit)),
-                short_of_gold: state.player(p).gold < gold
-                    && kind_blocker(state, p, unit).is_none(),
-                blocker: unit_blocker(state, p, unit),
+                short: blocker.is_some() && kind_blocker(state, p, unit).is_none(),
+                blocker,
             }
         })
         .collect();

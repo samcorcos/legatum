@@ -60,7 +60,7 @@ impl Planner<'_> {
         let mounted = 4 * self.soldiers(is_mounted) + 2;
         let stock = self.stock_left();
         (self.view().hire.as_ref()?.soldiers.iter())
-            .filter(|o| o.blocker.is_none() || o.short_of_gold)
+            .filter(|o| o.blocker.is_none() || o.short)
             .filter(|o| is_combat(o.unit) && may(o))
             .filter(|o| stock.covers(&o.costs))
             .max_by_key(|o| {
