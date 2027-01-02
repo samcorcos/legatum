@@ -22,6 +22,7 @@ import { resetSessionUi, useGame } from '../store';
 import { pickerClick } from '../map/tilePickers';
 import { hideUnmetLandmarks, unmetTeam, withDeclaredWars } from '../empires';
 import { FixtureClient } from '../test/fixtureEngine';
+import { artifactsIn, copyIssuesIn } from '../test/textArtifacts';
 import type { DeedProgress, Event, Faction, ProductionItem, MissionDemand, MissionStatus, MissionTarget, MissionView, Order, PlayerView } from '../types';
 import { stepInstruction, targetElement } from '../ui/Advisor';
 import { advisorSuggestion, howToWin } from '../ui/advisorModel';
@@ -880,6 +881,91 @@ describe('the screens', () => {
     expect(choices()).toBeNull();
     await card({ ...v, missions: v.missions!.map((x) => ({ ...x, deeds: x.deeds?.map(() => deed(100, 100)) })) });
     expect(host.querySelector('.ms-gift')).toBeNull();
+  });
+
+  it('suggests enough Gold to cover a negative gift balance and explains why', async () => {
+    const tree = missionTree('Switzerland')!;
+    const giftMission = tree.missions.find((t) => t.gift !== undefined && !t.subsidy)!;
+    const subsidyMission = tree.missions.find((t) => t.subsidy)!;
+    const [p1, p2] = [...new Map(view.players.filter((p) => p.team !== view.team).map((p) => [p.team, p])).values()];
+    const india = { ...p1!, faction: 'India' as Faction };
+    const egypt = { ...p2!, faction: 'Egypt' as Faction };
+    const rel = view.diplomacy.relations[0]!;
+    const makeView = (m: MissionText, gold: number, giftsBack: [number, number][], rivalFaction: Faction = 'India', subsidyWar = false): PlayerView => ({
+      ...holding(stand({ [`${m.chapter}.${m.route}`]: ['active', { city: home, deeds: m.deeds.map(() => deed(0, 100)), gifts_back: giftsBack }] }), gold),
+      players: [{ ...view.players[0]!, faction: 'Switzerland' }, { ...india, faction: rivalFaction }, egypt],
+      diplomacy: {
+        ...view.diplomacy,
+        deals: true,
+        met: [india.team, egypt.team],
+        relations: [
+          { ...rel, a: view.team, b: india.team, state: 'Peace' },
+          { ...rel, a: view.team, b: egypt.team, state: 'Peace' },
+          { ...rel, a: india.team, b: egypt.team, state: subsidyWar ? 'War' : 'Peace' },
+        ],
+      },
+    });
+    const renderCard = (game: PlayerView, m: MissionText, orders: Order[] = [], mine = true) =>
+      show(<MissionCardBody view={game} node={missionNode(game, 0, m, orders)} tree={tree} mine={mine} orders={orders} />);
+    const pick = async (playerId: number) => {
+      const sel = host.querySelector<HTMLSelectElement>('.ms-gift select')!;
+      await act(async () => {
+        sel.value = String(playerId);
+        sel.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+    };
+
+    // Choosing India (balance -19) fills 119 and explains why; switching to Egypt (0) fills 100 with no note.
+    const v = makeView(giftMission, 250, [[india.team, 19]]);
+    await renderCard(v, giftMission);
+    await pick(india.id);
+    expect(host.querySelector('input')?.value).toBe('119');
+    const note = host.querySelector('[data-testid="gift-back"]')?.textContent;
+    expect(note).toBe('19 Gold from India counts against your gift, so it takes 119.');
+    expect(artifactsIn(note!)).toEqual([]);
+    expect(copyIssuesIn(note!)).toEqual([]);
+
+    await pick(egypt.id);
+    expect(host.querySelector('input')?.value).toBe('100');
+    expect(host.querySelector('[data-testid="gift-back"]')).toBeNull();
+
+    // Treasury below 119 clamps the input to free Gold, while the note still states the full 119 needed.
+    await renderCard(makeView(giftMission, 50, [[india.team, 19]]), giftMission);
+    await pick(india.id);
+    expect(host.querySelector('input')?.value).toBe('50');
+    expect(host.querySelector('[data-testid="gift-back"]')?.textContent)
+      .toBe('19 Gold from India counts against your gift, so it takes 119.');
+
+    // Plural people take "the".
+    await renderCard(makeView(giftMission, 250, [[india.team, 19]], 'Aztecs'), giftMission);
+    await pick(india.id);
+    expect(host.querySelector('[data-testid="gift-back"]')?.textContent)
+      .toBe('19 Gold from the Aztecs counts against your gift, so it takes 119.');
+
+    // A queued gift to India (50) only contributes 31 after its -19 balance, so Egypt still needs 69.
+    await renderCard(v, giftMission, [{ type: 'GiveGold', to: india.id, amount: 50 }]);
+    await pick(egypt.id);
+    expect(host.querySelector('input')?.value).toBe('69');
+    expect(host.querySelector('[data-testid="gift-back"]')).toBeNull();
+
+    // Once Egypt already has 100 queued, picking India reports that enough is queued rather than asking for 19.
+    await renderCard(v, giftMission, [{ type: 'GiveGold', to: egypt.id, amount: 100 }]);
+    await pick(india.id);
+    expect(host.querySelector('[data-testid="gift-back"]')).toBeNull();
+    expect(host.textContent).toContain('You’ve already queued at least 100 Gold in gifts.');
+
+    // A subsidy mission also covers a negative balance for an eligible recipient.
+    const sub = makeView(subsidyMission, 250, [[india.team, 19]], 'India', true);
+    await renderCard(sub, subsidyMission);
+    await pick(india.id);
+    expect(host.querySelector('input')?.value).toBe('119');
+    expect(host.querySelector('[data-testid="gift-back"]')?.textContent)
+      .toBe('19 Gold from India counts against your gift, so it takes 119.');
+
+    // A rival's card never shows the gift balance.
+    await renderCard(v, giftMission, [], false);
+    expect(host.querySelector('.ms-gift')).toBeNull();
+    expect(host.querySelector('[data-testid="gift-back"]')).toBeNull();
   });
 
   it('the card reads the live need, not the number in the rule', async () => {

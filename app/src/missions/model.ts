@@ -100,8 +100,8 @@ export const percentOf = (deeds: readonly DeedProgress[] | undefined): number =>
 /** A mission of yours as this turn's order leaves it: under way in the city you chose, with what that city already has, or stopped. */
 function laid(view: PlayerView, v: MissionView, order: PursueMission): MissionView {
   const at = v.cities?.find((c) => c.city === order.city);
-  return order.city === null ? { ...v, status: 'available', city: undefined, city_name: undefined, deeds: undefined, next: undefined, targets: undefined, demand: undefined, travellers: undefined }
-    : { ...v, status: 'active', city: order.city, city_name: view.cities.find((c) => c.id === order.city)?.name, since: view.turn, deeds: at?.deeds, next: at?.next, targets: order.target === undefined ? at?.targets : at?.targets?.filter((t) => t.city === order.target), travellers: undefined };
+  return order.city === null ? { ...v, status: 'available', city: undefined, city_name: undefined, deeds: undefined, next: undefined, targets: undefined, demand: undefined, travellers: undefined, gifts_back: undefined }
+    : { ...v, status: 'active', city: order.city, city_name: view.cities.find((c) => c.id === order.city)?.name, since: view.turn, deeds: at?.deeds, next: at?.next, targets: order.target === undefined ? at?.targets : at?.targets?.filter((t) => t.city === order.target), travellers: undefined, gifts_back: undefined };
 }
 
 /** One answer for a view and its orders: what hangs on the laid view is remembered with it. A laid view answers for itself. */
