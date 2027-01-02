@@ -1531,3 +1531,224 @@ it('keeps a count, a turn and a dot with its neighbour on one line', () => {
   expect(keepTurns('The Swiss are 2 VP from victory: 8 of 10 · turn 18')).toBe('The Swiss are 2 VP from victory: 8\u00a0of\u00a010\u00a0· turn\u00a018');
   expect(keepTurns('Peace of 1648')).toBe('Peace of 1648');
 });
+
+describe('supported defence report details (#5148)', () => {
+  const bd = (total: number) => ({ total, parts: [['Base', total]] as [string, number][] });
+  const at = { q: 5, r: 4 };
+  const baseCtx: ReportContext = {
+    ...ctx,
+    me: 0,
+    team: [0, 1],
+    playerName: (id) => (id === null ? 'nobody' : ['Byzantium', 'Ally', 'Rome', 'Athens'][id] ?? `E${id}`),
+    empireOf: (id) => ['Byzantium', 'Ally', 'Rome', 'Athens'][id] ?? `E${id}`,
+    unitKind: (id) => (id === 7 ? 'Spearman' : id === 8 ? 'Spearman' : id === 9 ? 'Spearman' : null),
+    cityName: () => 'Thessalonica',
+    cityPos: () => at,
+    place: () => 'Thessalonica',
+  };
+  const supportedHit = (over: Partial<Extract<Event, { type: 'Battle' }>> = {}): Extract<Event, { type: 'Battle' }> => ({
+    type: 'Battle',
+    attacker: 7,
+    attacker_owner: 0,
+    defender: { kind: 'Unit', unit: 9, owner: 2, unit_kind: 'Spearman' },
+    at,
+    attacker_at: { q: 6, r: 3 },
+    attacker_strength: bd(20),
+    defender_strength: bd(24),
+    damage_to_attacker: 69,
+    damage_to_defender: 13,
+    attacker_roll: 100,
+    defender_roll: 100,
+    attacker_hp_after: 31,
+    defender_hp_after: 12,
+    ranged: false,
+    meeting: false,
+    ...over,
+  });
+
+  it('adds one support detail line to a single attack while keeping the headline unchanged', () => {
+    const plain = formatEvent(supportedHit(), baseCtx);
+    const withSupport = formatEvent(supportedHit({ support_shared: 1, support_reply: 34 }), baseCtx);
+    expect(withSupport.text).toBe(plain.text);
+    expect(withSupport.details).toEqual([
+      ...plain.details,
+      '1 supporting unit shared the damage. Support dealt 34 of the 69 health lost.',
+    ]);
+  });
+
+  it('shows each half only when above zero, handles plural, and handles all-support reply', () => {
+    const plural = formatEvent(supportedHit({ support_shared: 2, support_reply: 48 }), baseCtx);
+    expect(plural.details.at(-1)).toBe('2 supporting units shared the damage. Support dealt 48 of the 69 health lost.');
+
+    const shareOnly = formatEvent(supportedHit({ support_shared: 1 }), baseCtx);
+    expect(shareOnly.details.at(-1)).toBe('1 supporting unit shared the damage.');
+
+    const replyOnly = formatEvent(supportedHit({ support_reply: 34 }), baseCtx);
+    expect(replyOnly.details.at(-1)).toBe('Support dealt 34 of the 69 health lost.');
+
+    const allSupport = formatEvent(supportedHit({ damage_to_attacker: 34, support_reply: 34 }), baseCtx);
+    expect(allSupport.details.at(-1)).toBe('Support dealt all 34 health lost.');
+
+    // Unsupported or older event without the fields keeps exact current text.
+    const legacy = formatEvent(supportedHit(), baseCtx);
+    expect(legacy.details.join(' ')).not.toMatch(/support/i);
+  });
+
+  it('shows the support line across attacker, defender and onlooker on Mine, Team and Everyone filters', () => {
+    const ev = supportedHit({ support_shared: 1, support_reply: 34 });
+    const views: { label: string; context: ReportContext; filters: ('mine' | 'team' | 'all')[] }[] = [
+      { label: 'attacker', context: { ...baseCtx, me: 0, team: [0, 1] }, filters: ['mine', 'team', 'all'] },
+      { label: 'teammate', context: { ...baseCtx, me: 1, team: [0, 1] }, filters: ['team', 'all'] },
+      { label: 'defender', context: { ...baseCtx, me: 2, team: [2] }, filters: ['mine', 'team', 'all'] },
+      { label: 'onlooker', context: { ...baseCtx, me: 3, team: [3] }, filters: ['all'] },
+    ];
+    for (const v of views) {
+      const lines = formatEvents([ev], v.context);
+      for (const f of v.filters) {
+        const shown = filterLines(lines, f, v.context);
+        expect(shown, `${v.label}/${f}`).toHaveLength(1);
+        expect(shown[0].details.at(-1), `${v.label}/${f}`).toBe(
+          '1 supporting unit shared the damage. Support dealt 34 of the 69 health lost.',
+        );
+      }
+    }
+  });
+
+  it('adds one summary support line to a combined assault while keeping the headline unchanged', () => {
+    const plainGroup = [
+      supportedHit({ attacker: 7, damage_to_attacker: 35, attacker_hp_after: 65 }),
+      supportedHit({ attacker: 8, damage_to_attacker: 34, attacker_hp_after: 66 }),
+    ];
+    const supGroup = [
+      supportedHit({ attacker: 7, damage_to_attacker: 35, attacker_hp_after: 65, support_shared: 1, support_reply: 17 }),
+      supportedHit({ attacker: 8, damage_to_attacker: 34, attacker_hp_after: 66, support_shared: 1, support_reply: 17 }),
+    ];
+    const [plainLine] = formatEvents(plainGroup, baseCtx);
+    const [supLine] = formatEvents(supGroup, baseCtx);
+    expect(supLine.text).toBe(plainLine.text);
+    expect(supLine.details).toEqual([
+      ...plainLine.details,
+      '1 supporting unit shared the damage. Support dealt 34 of the 69 health lost.',
+    ]);
+  });
+});
+
+describe('city hit garrison loss wording (#5155)', () => {
+  const bd = (total: number) => ({ total, parts: [['Base', total]] as [string, number][] });
+  const at = { q: 13, r: 24 };
+  const cityDef = { kind: 'City' as const, city: 1, owner: 2 };
+  const alesiaCtx: ReportContext = {
+    ...ctx,
+    me: 0,
+    team: [0],
+    playerFaction: (id) => (id === 0 ? 'Aztecs' : 'Celts'),
+    empireOf: (id) => (id === 0 ? 'Aztecs' : 'Celts'),
+    unitKind: (id) => (id === 1 ? 'Scout' : id === 2 ? 'Spearman' : id === 3 ? 'Archer' : id === 4 ? 'Archer' : null),
+    cityName: () => 'Alesia',
+    cityPos: () => at,
+    place: () => 'Alesia',
+    cityHpBefore: () => 57,
+    cityWallsBefore: () => 0,
+  };
+  const cityHit = (over: Partial<Extract<Event, { type: 'Battle' }>>): Extract<Event, { type: 'Battle' }> => ({
+    type: 'Battle',
+    attacker: 2,
+    attacker_owner: 0,
+    defender: cityDef,
+    at,
+    attacker_at: { q: 14, r: 23 },
+    attacker_strength: bd(24),
+    defender_strength: bd(16),
+    damage_to_attacker: 8,
+    damage_to_defender: 45,
+    attacker_roll: 100,
+    defender_roll: 100,
+    attacker_hp_after: 92,
+    defender_hp_after: 0,
+    ranged: false,
+    meeting: false,
+    ...over,
+  });
+
+  it('1. combined assault: shows city health and garrison loss in one shared phrasing, keeping headline unchanged', () => {
+    const scout = cityHit({ attacker: 1, damage_to_defender: 27, damage_to_attacker: 8 });
+    const eagle = cityHit({ attacker: 2, damage_to_defender: 45, damage_to_attacker: 8, garrison_loss: 11 });
+    const [legacy] = formatEvents([scout, cityHit({ attacker: 2, damage_to_defender: 45, damage_to_attacker: 8 })], alesiaCtx);
+    const [line] = formatEvents([scout, eagle], alesiaCtx);
+    expect(line.text).toBe(legacy.text);
+    expect(line.details).toEqual([
+      'Your Scout dealt 27 and took 8.',
+      'Your Eagle Warrior dealt 30 to city health and 11 to its garrison, and took 8.',
+    ]);
+    // Legacy event without garrison_loss keeps exact existing text.
+    expect(legacy.details).toEqual([
+      'Your Scout dealt 27 and took 8.',
+      'Your Eagle Warrior dealt 30 to city health and took 8.',
+    ]);
+  });
+
+  it('2. single attack: replaces "(N carried past 0 health)" with garrison loss, and preserves legacy events', () => {
+    const singleCtx = { ...alesiaCtx, cityHpBefore: () => 30 };
+    const legacy = formatEvent(cityHit({ damage_to_defender: 45, damage_to_attacker: 8 }), singleCtx);
+    expect(legacy.details[1]).toBe('Dealt 30 to city health (15 carried past 0 health), took 8.');
+
+    const withGarrison = formatEvent(cityHit({ damage_to_defender: 45, damage_to_attacker: 8, garrison_loss: 11 }), singleCtx);
+    expect(withGarrison.text).toBe(legacy.text);
+    expect(withGarrison.details[1]).toBe('Your Eagle Warrior dealt 30 to city health and 11 to its garrison, and took 8.');
+    expect(withGarrison.details[1]).not.toContain('carried past');
+
+    const rangedWithGarrison = formatEvent(
+      cityHit({ attacker: 3, ranged: true, damage_to_defender: 45, damage_to_attacker: 0, garrison_loss: 11 }),
+      singleCtx,
+    );
+    expect(rangedWithGarrison.details[1]).toBe(
+      "Your Archer dealt 30 to city health and 11 to its garrison. A ranged attack, so the target couldn't hit back.",
+    );
+  });
+
+  it('3. capture details: uses the shared city-hit wording with garrison loss', () => {
+    const scout = cityHit({ attacker: 1, damage_to_defender: 27, damage_to_attacker: 8 });
+    const eagle = cityHit({ attacker: 2, damage_to_defender: 45, damage_to_attacker: 8, garrison_loss: 11 });
+    const capEv: Event = { type: 'CityCaptured', city: 1, from: 2, to: 0 };
+    const [captured] = formatEvents([scout, eagle, capEv], alesiaCtx);
+    expect(captured.details[0]).toBe('Your Scout dealt 27 and took 8.');
+    expect(captured.details[1]).toBe('Your Eagle Warrior dealt 30 to city health and 11 to its garrison, and took 8.');
+
+    // Older event without garrison_loss and unknown starting HP keeps exact existing text.
+    const oldCtx = { ...alesiaCtx, cityHpBefore: undefined, cityWallsBefore: undefined };
+    const [legacyCap] = formatEvents(
+      [scout, cityHit({ attacker: 2, damage_to_defender: 45, damage_to_attacker: 8 }), capEv],
+      oldCtx,
+    );
+    expect(legacyCap.details[0]).toBe('Your Scout dealt 27 and took 8.');
+    expect(legacyCap.details[1]).toBe('Your Eagle Warrior dealt 45 and took 8.');
+  });
+
+  it('4. ranged volley details: uses the shared city-hit wording with garrison loss', () => {
+    const shot1 = cityHit({ attacker: 3, ranged: true, damage_to_defender: 27, damage_to_attacker: 0 });
+    const shot2 = cityHit({ attacker: 4, ranged: true, damage_to_defender: 45, damage_to_attacker: 0, garrison_loss: 11 });
+    const [volley] = formatEvents([shot1, shot2], alesiaCtx);
+    expect(volley.details[0]).toBe('Your Archer: 27 damage (strength 24 (Base 24) vs 16 (Base 16)).');
+    expect(volley.details[1]).toBe(
+      'Your Archer dealt 30 to city health and 11 to its garrison (strength 24 (Base 24) vs 16 (Base 16)).',
+    );
+
+    // Older volley without garrison_loss keeps exact existing text.
+    const [legacyVolley] = formatEvents(
+      [shot1, cityHit({ attacker: 4, ranged: true, damage_to_defender: 45, damage_to_attacker: 0 })],
+      alesiaCtx,
+    );
+    expect(legacyVolley.details[1]).toBe('Your Archer: 45 damage (strength 24 (Base 24) vs 16 (Base 16)).');
+  });
+
+  it('handles a second hit reaching the garrison after the city is already at 0 health', () => {
+    const lowCtx = { ...alesiaCtx, cityHpBefore: () => 20 };
+    const hit1 = cityHit({ attacker: 1, damage_to_defender: 27, damage_to_attacker: 8, garrison_loss: 5 });
+    const hit2 = cityHit({ attacker: 2, damage_to_defender: 45, damage_to_attacker: 8, garrison_loss: 22 });
+    const [line] = formatEvents([hit1, hit2], lowCtx);
+    expect(line.details).toEqual([
+      'Your Scout dealt 20 to city health and 5 to its garrison, and took 8.',
+      'Your Eagle Warrior dealt 22 to its garrison and took 8.',
+    ]);
+  });
+});

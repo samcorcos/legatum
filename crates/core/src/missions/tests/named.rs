@@ -652,6 +652,9 @@ fn a_lost_city_freed_by_others_does_not_count() {
         air_strike: false,
         meeting: false,
         defender_leaving: false,
+        support_shared: 0,
+        support_reply: 0,
+        garrison_loss: 0,
     };
     let mut r = start.clone();
     tend(&f.s, &mut r, &m, &[assault(PlayerId(2)), freed.clone()]);

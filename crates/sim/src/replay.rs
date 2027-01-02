@@ -818,6 +818,9 @@ mod tests {
                 meeting: false,
                 air_strike: false,
                 defender_leaving: false,
+                support_shared: 0,
+                support_reply: 0,
+                garrison_loss: 0,
             };
         for (events, losses) in [
             // Two attacks report the same defender's death.
@@ -884,6 +887,9 @@ mod tests {
             meeting: false,
             air_strike: false,
             defender_leaving: false,
+            support_shared: 0,
+            support_reply: 0,
+            garrison_loss: 0,
         };
         assert!(notable_events(&state, 10, &[battle(70)]).is_empty());
         let events = vec![

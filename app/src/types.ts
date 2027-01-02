@@ -1995,6 +1995,12 @@ export type Event =
       meeting: boolean;
       /** A melee hit on a unit moving away (G21): no fortification; if it survived, it went on. */
       defender_leaving?: boolean;
+      /** Supported defence (#5148): how many supporters took part of this hit. Omitted when 0. */
+      support_shared?: number;
+      /** Supported defence (#5148): how much of `damage_to_attacker` came from supporters. Omitted when 0. */
+      support_reply?: number;
+      /** City overflow (#5155): health this hit took from the garrison behind the city. Omitted when 0 or when the garrison was the direct target. */
+      garrison_loss?: number;
     }
   | { type: 'UnitDestroyed'; unit: UnitId; owner: PlayerId; unit_kind: UnitKind; at: Hex; unit_name?: string | null }
   | { type: 'UnitDisbanded'; unit: UnitId; owner: PlayerId; reason: string; }
