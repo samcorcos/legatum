@@ -452,7 +452,7 @@ impl Planner<'_> {
             .iter()
             .map(|&r| {
                 let rate = resources::dig_rate(v.rule_experiments, &after_techs, r, true);
-                let horizon_cap = rate * crate::supply_value::REPLENISH_HORIZON;
+                let horizon_cap = rate * crate::supply_value::HORIZON;
                 let effective: i32 = v
                     .tiles
                     .iter()

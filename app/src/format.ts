@@ -2133,9 +2133,13 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
     case 'DepositsReplenished': {
       const name = RESOURCE_INFO[e.resource].name;
       const tech = techName(e.tech, ctx.industry);
-      const count = e.deposits === 1 ? `1 ${name} deposit` : `${e.deposits} ${name} deposits`;
-      const revived = e.revived > 0 ? ` (${e.revived} revived)` : '';
-      return line('economy', `${tech} added ${e.amount} ${name} to ${count} in ${possessive(ctx, e.player).replace(/^Your$/, 'your')} borders${revived}`, {
+      const target = e.deposits === 1 ? `1 ${name} deposit` : `each of ${e.deposits} ${name} deposits`;
+      const revived = e.revived === 0
+        ? ''
+        : e.deposits === 1
+          ? ' (was empty)'
+          : ` (${e.revived} ${e.revived === 1 ? 'was' : 'were'} empty)`;
+      return line('economy', `${tech} added ${e.amount} ${name} to ${target} in ${possessive(ctx, e.player).replace(/^Your$/, 'your')} borders${revived}`, {
         players: [e.player],
         weight: mine(e.player) ? 2 : 0,
         tone: toneFor(e.player),

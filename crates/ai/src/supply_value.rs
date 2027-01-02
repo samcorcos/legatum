@@ -27,7 +27,7 @@ use legatum_core::{
 use std::collections::BTreeMap;
 
 /// Turns over which a deposit's income is counted.
-const HORIZON: i32 = 30;
+pub(crate) const HORIZON: i32 = 30;
 /// Units an empire may train per city over the horizon, and so the goods it can use.
 const UNITS_PER_CITY: usize = 3;
 
@@ -652,9 +652,6 @@ impl SupplyDemandCache {
 pub(crate) fn own_gain(view: &PlayerView, resource: Resource, per_turn: i32) -> i32 {
     own_gain_cached(view, &SupplyDemandCache::default(), resource, per_turn)
 }
-
-/// Horizon over which a one-time deposit replenishment is valued.
-pub(crate) const REPLENISH_HORIZON: i32 = HORIZON;
 
 /// Production per turn that a one-time `amount` of `resource` added to the empire's deposits is
 /// worth over [`HORIZON`] (not a recurring income each turn).
