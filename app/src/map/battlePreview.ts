@@ -147,6 +147,9 @@ export function combinedAttacksAt(
   const out: CombinedAttackInput[] = [];
   const { queued, projected } = hovered ? attackPlan(orders, hovered.unit, target, hovered.kind !== 'Melee')
     : { queued: false, projected: orders };
+  const queuedOrder = hovered?.kind === 'Melee'
+    ? orders.find((o): o is Extract<Order, { type: 'MoveUnitPath' }> => o.type === 'MoveUnitPath' && o.unit === hovered.unit && hexEq(o.to, target))
+    : undefined;
   const routes = arrivingCharges(view, target, projected);
   for (const o of orders) {
     if (o.type === 'AirStrike' && hexEq(o.target, target)) {
@@ -155,13 +158,16 @@ export function combinedAttacksAt(
       out.push({ unit: o.unit, kind: 'Ranged' });
     } else if ((o.type === 'MoveUnit' || o.type === 'MoveUnitPath') && hexEq(o.to, target) && o.unit !== hovered?.unit) {
       const path = routes.get(o.unit);
-      if (path) out.push({ unit: o.unit, kind: 'Melee', path });
+      if (path) out.push({ unit: o.unit, kind: 'Melee', path, ...(o.type === 'MoveUnitPath' && o.stop_on_block ? { stop_on_block: true } : {}) });
     }
   }
   if (hovered?.kind === 'Melee' && !hovered.path?.length) {
     // Preview the same approach the click will queue, including a detour around a friend.
     const path = routes.get(hovered.unit);
-    if (path) out.push(queued || path.length > 1 ? { ...hovered, path } : hovered);
+    if (path) {
+      const stop = queuedOrder?.stop_on_block ? { stop_on_block: true } : {};
+      out.push(queued || path.length > 1 ? { ...hovered, path, ...stop } : hovered);
+    }
   } else if (hovered) {
     out.push(hovered);
   }
@@ -235,6 +241,17 @@ export function departingFriendlyUnits(view: PlayerView, orders: readonly Order[
   for (const u of view.units) {
     if (!u.military || !automaticExit(view, u)) continue;
     if (!orders.some((o) => 'unit' in o && o.unit === u.id && UNIT_ACTIONS.has(o.type))) out.push(u.id);
+  }
+  return out;
+}
+
+/** Friendly military units ordered to stay put through movement without automatic closed-land exits (queued DisbandUnit). */
+export function stayingFriendlyUnits(view: PlayerView, orders: readonly Order[]): number[] {
+  const out: number[] = [];
+  for (const o of orders) {
+    if (o.type !== 'DisbandUnit') continue;
+    const u = view.units.find((v) => v.id === o.unit && v.owner === view.me && v.military);
+    if (u) out.push(u.id);
   }
   return out;
 }
@@ -337,10 +354,18 @@ export function useBattlePreview(
     const attacks = combinedAttacksAt(view, target, plan, hovered);
     if (attacks.length === 0) return null;
     // The hovered attack replaces this unit's march. Core models idle automatic exits itself,
-    // so only pass units with an accepted move order here.
+    // so only pass units with an accepted move order in `departing` and queued disbands in `staying`.
     const departing = departingFriendlyUnits(view, plan, false).filter((id) => id !== hovered?.unit);
+    const staying = stayingFriendlyUnits(view, plan).filter((id) => id !== hovered?.unit);
     try {
-      const res = client.combinedForecast(view.me, target, attacks, queueRev, departing, ...extra());
+      const res = staying.length > 0
+        ? client.combinedForecast(
+          view.me, target, attacks, queueRev, departing,
+          pendingPromotions.length > 0 ? pendingPromotions : undefined,
+          wars.length > 0 ? wars : undefined,
+          staying,
+        )
+        : client.combinedForecast(view.me, target, attacks, queueRev, departing, ...extra());
       if (!res) return null;
       if (multipleSources(res)) return res;
       const row = res.attacks[0];

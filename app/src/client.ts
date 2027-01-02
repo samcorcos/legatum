@@ -97,7 +97,7 @@ export interface GameClient {
   /** The whole fight at an enemy city with your other queued attacks on it (core `forecast_city_assault`). */
   assault(player: number, unit: number, target: Hex, mode: AttackMode, alongside: AlongsideAttack[], pendingPromotions?: PendingPromotion[], pendingWars?: number[], movement?: AssaultMovement): CityAssaultForecast | null;
   /** Wave-based combined forecast against a visible hostile field unit (core `forecast_combined_attack`). */
-  combinedForecast(player: number, target: Hex, attacks: CombinedAttackInput[], queueRevision?: number, departing?: number[], pendingPromotions?: PendingPromotion[], pendingWars?: number[]): CombinedUnitForecast | null;
+  combinedForecast(player: number, target: Hex, attacks: CombinedAttackInput[], queueRevision?: number, departing?: number[], pendingPromotions?: PendingPromotion[], pendingWars?: number[], staying?: number[]): CombinedUnitForecast | null;
   /**
    * Which of `player`'s aircraft razing `city` would destroy this turn, given `orders`. Null while an online host has
    * not answered, or can't: the losses are then unknown, not none.

@@ -20,7 +20,7 @@ use crate::session::{BrainKind, Session};
 use events::visible_events;
 use legatum_core::{
     GameSetup, GameState, Order, PlayerId, TeamId, forecast_attack_mode,
-    forecast_city_assault_with_movement, forecast_combined_attack_with_departing,
+    forecast_city_assault_with_movement, forecast_combined_attack_with_staying,
     hide_unmet_for_guest, hide_unmet_in_errors, hide_unmet_in_events, player_view, validate_orders,
 };
 use protocol::{ClientMessage, ServerMessage, TurnReport};
@@ -1587,6 +1587,7 @@ impl Host {
                 target,
                 attacks,
                 departing,
+                staying,
                 pending_promotions,
                 pending_wars,
             } => {
@@ -1594,7 +1595,9 @@ impl Host {
                     let mut view = player_view(&game.session.state, game.seats[seat_index].player);
                     legatum_core::project_wars_on_view(&mut view, &pending_wars);
                     legatum_core::project_promotions_on_view(&mut view, &pending_promotions);
-                    forecast_combined_attack_with_departing(&view, target, &attacks, &departing)
+                    forecast_combined_attack_with_staying(
+                        &view, target, &attacks, &departing, &staying,
+                    )
                 } else {
                     None
                 };

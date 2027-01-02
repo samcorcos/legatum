@@ -54,6 +54,9 @@ pub struct CombinedAttackInput {
     /// waypoints step-by-step instead of re-pathing directly from the unit's current tile.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub path: Vec<Hex>,
+    /// Stop instead of rerouting when `path` becomes blocked partway (`Order::MoveUnitPath`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub stop_on_block: bool,
 }
 
 /// The duel at the start of this melee round, before sharing the counterattack.
@@ -191,6 +194,17 @@ fn step_move_cost(view: &PlayerView, u: &UnitView, from: Hex, to: Hex, target: H
     view.unit_step_cost_from(u, from, to)
 }
 
+/// Whether `next` holds a visible hostile unit or city (excluding units destroyed in Wave 1),
+/// matching `BIT_HOSTILE` in `rules::movement`.
+fn hostile_at(view: &PlayerView, next: Hex, unit_hp: &BTreeMap<UnitId, i32>) -> bool {
+    view.units.iter().any(|o| {
+        o.pos == next && unit_hp.get(&o.id).copied().unwrap_or(o.hp) > 0 && is_enemy(view, o.owner)
+    }) || view
+        .cities
+        .iter()
+        .any(|c| c.pos == next && is_enemy(view, c.owner))
+}
+
 /// Whether `next` holds a visible non-friendly unit or city that blocks stepping onto `next`
 /// (excluding units destroyed in Wave 1). Hostile civilians block intermediate tiles on the way to
 /// another target, matching `RoundOcc::bits_for` and `enemy_on_route` in `rules::movement`.
@@ -311,6 +325,7 @@ struct TrackedMover {
     moves_left: i32,
     max_moves: i32,
     confirmed_path: Option<Vec<Hex>>,
+    stop_on_block: bool,
     cursor: usize,
     goto: Hex,
     stopped: bool,
@@ -342,9 +357,10 @@ struct MovementSimResult {
 fn simulate_melee_movement(
     view: &PlayerView,
     target: Hex,
-    melee_inputs: &[(UnitId, Vec<Hex>)],
+    melee_inputs: &[(UnitId, Vec<Hex>, bool)],
     unit_hp: &BTreeMap<UnitId, i32>,
     departing: &BTreeSet<UnitId>,
+    staying: &BTreeSet<UnitId>,
 ) -> MovementSimResult {
     let map = view.tiles.terrain_map(view.width, view.height);
     let railways = view.research.known.contains(&TechId::Railways);
@@ -358,7 +374,7 @@ fn simulate_melee_movement(
     let mut movers: Vec<TrackedMover> = Vec::new();
     let mut attacker_ids: BTreeSet<UnitId> = BTreeSet::new();
 
-    for (unit_id, path) in melee_inputs {
+    for (unit_id, path, stop_on_block) in melee_inputs {
         let Some((view_idx, u)) = view.units.iter().enumerate().find(|(_, u)| {
             u.id == *unit_id
                 && u.owner == view.me
@@ -390,6 +406,7 @@ fn simulate_melee_movement(
             moves_left: start_moves,
             max_moves: u.max_moves,
             confirmed_path: (!path.is_empty()).then(|| path.clone()),
+            stop_on_block: *stop_on_block,
             cursor: 0,
             goto: target,
             stopped: false,
@@ -399,10 +416,15 @@ fn simulate_melee_movement(
     }
 
     // Idle friendly military units in closed land withdraw automatically along `exit_plans(view)`.
-    // Units attacking this target or listed in `departing` already have an accepted move order and
-    // do not follow the default automatic exit.
+    // Units attacking this target, listed in `departing` (accepted move order), or listed in
+    // `staying` (accepted DisbandUnit order, which clears `goto` before movement and removes the
+    // unit only after combat) do not follow the default automatic exit.
     for (unit_id, plan) in exit_plans {
-        if attacker_ids.contains(&unit_id) || departing.contains(&unit_id) || plan.path.is_empty() {
+        if attacker_ids.contains(&unit_id)
+            || departing.contains(&unit_id)
+            || staying.contains(&unit_id)
+            || plan.path.is_empty()
+        {
             continue;
         }
         let Some((view_idx, u)) = view.units.iter().enumerate().find(|(_, u)| {
@@ -418,7 +440,16 @@ fn simulate_melee_movement(
         if start_moves <= 0 {
             continue;
         }
-        let goto = *plan.path.last().expect("non-empty exit path");
+        let fallback_goto = *plan.path.last().expect("non-empty exit path");
+        let (confirmed_path, stop_on_block, goto) = if plan.keep_route {
+            (
+                (!u.path.is_empty()).then(|| u.path.clone()),
+                u.path_stop_on_block,
+                u.goto.unwrap_or(fallback_goto),
+            )
+        } else {
+            (Some(plan.path), true, fallback_goto)
+        };
         movers.push(TrackedMover {
             unit: u.id,
             view_idx,
@@ -426,7 +457,8 @@ fn simulate_melee_movement(
             pos: u.pos,
             moves_left: start_moves,
             max_moves: u.max_moves,
-            confirmed_path: Some(plan.path),
+            confirmed_path,
+            stop_on_block,
             cursor: 0,
             goto,
             stopped: false,
@@ -457,6 +489,7 @@ fn simulate_melee_movement(
         // Snapshot stationary vs leaving friendly military occupancy at the start of `round`.
         let mut stationary_friends: BTreeMap<Hex, UnitId> = BTreeMap::new();
         let mut leaving_friends: BTreeSet<Hex> = BTreeSet::new();
+        let mut charging_friends: BTreeSet<Hex> = BTreeSet::new();
         let mut allied_cities: BTreeSet<Hex> = BTreeSet::new();
         for c in view.cities.iter() {
             if !view.same_team(view.me, c.owner) && view.allied(view.me, c.owner) {
@@ -471,7 +504,7 @@ fn simulate_melee_movement(
                 continue;
             }
             if view.same_team(view.me, o.owner) {
-                if departing.contains(&o.id) {
+                if departing.contains(&o.id) && !staying.contains(&o.id) {
                     if round == 1 {
                         leaving_friends.insert(o.pos);
                     }
@@ -490,6 +523,9 @@ fn simulate_melee_movement(
                 && m.confirmed_path
                     .as_ref()
                     .is_none_or(|p| p.get(m.cursor) == Some(&target));
+            if attacking_in_place {
+                charging_friends.insert(m.pos);
+            }
             if m.stopped || m.moves_left <= 0 || attacking_in_place {
                 stationary_friends.insert(m.pos, m.unit);
             } else {
@@ -546,55 +582,45 @@ fn simulate_melee_movement(
             let risky_tile = |h: Hex| -> bool { h != m_pos && leaving_friends.contains(&h) };
             let soft_tile =
                 |h: Hex| -> bool { m_pos.distance(h) == 1 && reserved_soft.contains(&h) };
+            let start_bonus = |h: Hex| map.turn_start_bonus(h, &view.rule_experiments, railways);
 
-            let declared = if let Some(ref p) = movers[mi].confirmed_path {
+            // Check confirmed waypoints against the same validity test as `rules::movement::next_step`.
+            // When blocked partway, stop if `stop_on_block` is set; otherwise clear the confirmed
+            // path and fall back to dynamic routing around the block.
+            let mut chosen_route: Option<(Vec<Hex>, bool)> = None;
+            if let Some(ref p) = movers[mi].confirmed_path {
                 let rem_path = &p[movers[mi].cursor..];
-                if let Some(&first) = rem_path.first() {
-                    if m_pos.distance(first) != 1
-                        || edge_ok_cost(m_pos, first).is_none()
-                        || (first != m_goto && blocked_tile(first))
-                    {
-                        None
-                    } else if first != m_goto && passable_tile(first) {
-                        crate::path::crossing_end(rem_path, passable_tile).and_then(|k| {
-                            let landing = rem_path[k];
-                            if (is_attacker && landing == target) || blocked_tile(landing) {
-                                return None;
-                            }
-                            let mut prev = m_pos;
-                            let mut hop_cost = 0i32;
-                            for &next in &rem_path[..=k] {
-                                if prev.distance(next) != 1 {
-                                    return None;
-                                }
-                                hop_cost += edge_ok_cost(prev, next)?;
-                                prev = next;
-                            }
-                            (m_moves >= hop_cost).then_some(SimIntent::Move {
-                                to: landing,
-                                cost: hop_cost,
-                                steps_consumed: k + 1,
-                            })
-                        })
-                    } else if let Some(cost) = edge_ok_cost(m_pos, first)
-                        && crate::rules::movement::can_step(m_moves, m_max_moves, cost)
-                    {
-                        if is_attacker && first == target {
-                            (!in_closed).then_some(SimIntent::Attack)
-                        } else {
-                            Some(SimIntent::Move {
-                                to: first,
-                                cost,
-                                steps_consumed: 1,
-                            })
-                        }
-                    } else {
-                        None
-                    }
+                let confirmed_ok = rem_path.last() == Some(&m_goto)
+                    && rem_path.first().is_some_and(|&first| {
+                        let is_charging = first != m_goto && charging_friends.contains(&first);
+                        m_pos.distance(first) == 1
+                            && edge_ok_cost(m_pos, first).is_some()
+                            && (first == m_goto || !blocked_tile(first))
+                            && (first == m_goto
+                                || is_charging
+                                || !passable_tile(first)
+                                || crate::path::crossing_faults_with_bonus(
+                                    rem_path,
+                                    m_pos,
+                                    edge_ok_cost,
+                                    blocked_tile,
+                                    passable_tile,
+                                    m_max_moves,
+                                    start_bonus,
+                                )
+                                .is_empty())
+                    });
+                if confirmed_ok {
+                    chosen_route = Some((rem_path.to_vec(), true));
+                } else if movers[mi].stop_on_block {
+                    movers[mi].stopped = true;
+                    continue;
                 } else {
-                    None
+                    movers[mi].confirmed_path = None;
                 }
-            } else {
+            }
+
+            if chosen_route.is_none() {
                 struct SimCost<F>(F);
                 impl<F: Fn(usize, usize) -> Option<i32>> crate::path::IndexedCost for SimCost<F> {
                     #[inline(always)]
@@ -623,38 +649,87 @@ fn simulate_melee_movement(
                     (m_moves, m_max_moves),
                     |bi| soft_tile(map.hex_at(bi)),
                 );
-                route.and_then(|r| {
-                    let first = *r.first()?;
-                    if first != m_goto && blocked_tile(first) {
-                        return None;
-                    }
-                    if first != m_goto && passable_tile(first) {
-                        let (landing, hop_cost) =
-                            crate::path::hop(&r, m_pos, edge_ok_cost, passable_tile)?;
-                        if landing == target || blocked_tile(landing) || m_moves < hop_cost {
-                            return None;
+                // Match `rules::movement::next_step`: an attacker never walks away from its
+                // target to go around hostile units/cities blocking the closer tiles in front.
+                let closer = m_pos.distance(m_goto);
+                let held = is_attacker
+                    && route
+                        .as_ref()
+                        .and_then(|r| r.first())
+                        .is_some_and(|step| step.distance(m_goto) > closer)
+                    && m_pos.neighbors().into_iter().any(|nb| {
+                        nb.distance(m_goto) < closer
+                            && hostile_at(view, nb, unit_hp)
+                            && edge_ok_cost(m_pos, nb).is_some()
+                    });
+                if !held && let Some(r) = route {
+                    chosen_route = Some((r, false));
+                }
+            }
+
+            let declared = chosen_route.and_then(|(route, is_confirmed)| {
+                let first = *route.first()?;
+                if first != m_goto && blocked_tile(first) {
+                    return None;
+                }
+                let is_charging =
+                    is_confirmed && first != m_goto && charging_friends.contains(&first);
+                if first != m_goto && passable_tile(first) && !is_charging {
+                    if let Some(k) = crate::path::crossing_end(&route, passable_tile) {
+                        let mut prev = m_pos;
+                        let mut total = Some(0i32);
+                        for &h in &route[..=k] {
+                            if prev.distance(h) != 1 {
+                                total = None;
+                                break;
+                            }
+                            let Some(c) = edge_ok_cost(prev, h) else {
+                                total = None;
+                                break;
+                            };
+                            total = total.map(|acc| acc + c);
+                            prev = h;
                         }
-                        return Some(SimIntent::Move {
-                            to: landing,
-                            cost: hop_cost,
-                            steps_consumed: 0,
-                        });
+                        if let Some(hop_cost) = total {
+                            let landing = route[k];
+                            let foe = blocked_by_other(view, u.owner, landing, unit_hp);
+                            if !foe && hop_cost <= m_moves {
+                                return Some(SimIntent::Move {
+                                    to: landing,
+                                    cost: hop_cost,
+                                    steps_consumed: if is_confirmed { k + 1 } else { 0 },
+                                });
+                            } else if !foe && hop_cost <= m_max_moves + start_bonus(m_pos) {
+                                // Affordable next turn: wait on `m_pos` without rerouting.
+                                return None;
+                            }
+                        }
                     }
+                    // No valid hop landing (e.g. enemy beyond): plain step into the friend,
+                    // which fails in advance and stops.
                     let cost = edge_ok_cost(m_pos, first)?;
-                    if !crate::rules::movement::can_step(m_moves, m_max_moves, cost) {
-                        return None;
-                    }
-                    if is_attacker && first == target {
-                        (!in_closed).then_some(SimIntent::Attack)
-                    } else {
-                        Some(SimIntent::Move {
+                    return crate::rules::movement::can_step(m_moves, m_max_moves, cost).then_some(
+                        SimIntent::Move {
                             to: first,
                             cost,
-                            steps_consumed: 0,
-                        })
-                    }
-                })
-            };
+                            steps_consumed: if is_confirmed { 1 } else { 0 },
+                        },
+                    );
+                }
+                let cost = edge_ok_cost(m_pos, first)?;
+                if !crate::rules::movement::can_step(m_moves, m_max_moves, cost) {
+                    return None;
+                }
+                if is_attacker && first == target {
+                    (!in_closed).then_some(SimIntent::Attack)
+                } else {
+                    Some(SimIntent::Move {
+                        to: first,
+                        cost,
+                        steps_consumed: if is_confirmed { 1 } else { 0 },
+                    })
+                }
+            });
 
             match declared {
                 Some(intent) => {
@@ -797,8 +872,9 @@ pub(super) fn can_leave_closed_and_attack(view: &PlayerView, att: &UnitView, tar
     let sim = simulate_melee_movement(
         view,
         target,
-        &[(att.id, Vec::new())],
+        &[(att.id, Vec::new(), false)],
         &BTreeMap::new(),
+        &BTreeSet::new(),
         &BTreeSet::new(),
     );
     sim.arrivals.contains_key(&att.id)
@@ -816,7 +892,7 @@ pub fn forecast_combined_attack(
     target: Hex,
     attacks: &[CombinedAttackInput],
 ) -> Option<CombinedUnitForecast> {
-    forecast_combined_attack_with_departing(view, target, attacks, &[])
+    forecast_combined_attack_with_staying(view, target, attacks, &[], &[])
 }
 
 /// Like [`forecast_combined_attack`], but also accepts `departing`: viewer units with an accepted
@@ -828,6 +904,20 @@ pub fn forecast_combined_attack_with_departing(
     target: Hex,
     attacks: &[CombinedAttackInput],
     departing: &[UnitId],
+) -> Option<CombinedUnitForecast> {
+    forecast_combined_attack_with_staying(view, target, attacks, departing, &[])
+}
+
+/// Like [`forecast_combined_attack_with_departing`], also accepting `staying`: viewer units that
+/// remain stationary on their starting tiles through movement without following automatic
+/// closed-land exits (for example, units with a queued `Order::DisbandUnit`, which clears their
+/// automatic exit before movement and removes them only after combat).
+pub fn forecast_combined_attack_with_staying(
+    view: &PlayerView,
+    target: Hex,
+    attacks: &[CombinedAttackInput],
+    departing: &[UnitId],
+    staying: &[UnitId],
 ) -> Option<CombinedUnitForecast> {
     // Scoped to hostile visible field units; enemy cities keep `forecast_city_assault`.
     if view
@@ -875,6 +965,7 @@ pub fn forecast_combined_attack_with_departing(
 
     // Friendly units leaving their starting tile in round 1 (from queued non-attack moves or
     // multi-step melee approaches in `dedup`) are NOT stationary occupancy for atomic hops.
+    let staying_set: BTreeSet<UnitId> = staying.iter().copied().collect();
     let mut departing_set: BTreeSet<UnitId> = departing.iter().copied().collect();
     for inp in &dedup {
         if inp.kind == CombinedAttackKind::Melee
@@ -898,8 +989,8 @@ pub fn forecast_combined_attack_with_departing(
     // grouped by movement arrival round.
     let mut wave_air: Vec<(UnitId, UnitKind, i32, i32)> = Vec::new();
     let mut wave_ranged: Vec<(UnitId, UnitKind, i32, i32)> = Vec::new();
-    let mut melee_inputs: Vec<(UnitId, Vec<Hex>)> = Vec::new();
-    let mut killed_melee_inputs: Vec<(UnitId, Vec<Hex>)> = Vec::new();
+    let mut melee_inputs: Vec<(UnitId, Vec<Hex>, bool)> = Vec::new();
+    let mut killed_melee_inputs: Vec<(UnitId, Vec<Hex>, bool)> = Vec::new();
 
     for inp in dedup {
         match inp.kind {
@@ -952,21 +1043,28 @@ pub fn forecast_combined_attack_with_departing(
                     continue;
                 };
                 if unit_hp.get(&u.id).copied().unwrap_or(u.hp) <= 0 {
-                    killed_melee_inputs.push((u.id, inp.path));
+                    killed_melee_inputs.push((u.id, inp.path, inp.stop_on_block));
                 } else {
-                    melee_inputs.push((u.id, inp.path));
+                    melee_inputs.push((u.id, inp.path, inp.stop_on_block));
                 }
             }
         }
     }
 
-    let sim = simulate_melee_movement(view, target, &melee_inputs, &unit_hp, &departing_set);
+    let sim = simulate_melee_movement(
+        view,
+        target,
+        &melee_inputs,
+        &unit_hp,
+        &departing_set,
+        &staying_set,
+    );
     let mut melee_by_round: BTreeMap<usize, Vec<UnitId>> = BTreeMap::new();
     let mut melee_positions: BTreeMap<UnitId, Vec<Hex>> = sim.positions;
     let mut melee_count = 0usize;
 
     // Keep melee attackers in input order within each contact round.
-    for (unit_id, _) in &melee_inputs {
+    for (unit_id, _, _) in &melee_inputs {
         if let Some(&arrival_round) = sim.arrivals.get(unit_id) {
             melee_by_round
                 .entry(arrival_round)
@@ -977,13 +1075,19 @@ pub fn forecast_combined_attack_with_departing(
     }
     // Report melee attackers killed by Wave 1 city fire if they would otherwise have reached
     // `target` this turn, without letting them occupy tiles or block living units in movement.
-    for (unit_id, path) in killed_melee_inputs {
+    for (unit_id, path, stop_on_block) in killed_melee_inputs {
         let mut alive_hp = unit_hp.clone();
         if let Some(u) = view.units.iter().find(|u| u.id == unit_id) {
             alive_hp.insert(unit_id, u.hp);
         }
-        let solo =
-            simulate_melee_movement(view, target, &[(unit_id, path)], &alive_hp, &departing_set);
+        let solo = simulate_melee_movement(
+            view,
+            target,
+            &[(unit_id, path, stop_on_block)],
+            &alive_hp,
+            &departing_set,
+            &staying_set,
+        );
         if let Some(&arrival_round) = solo.arrivals.get(&unit_id) {
             melee_by_round
                 .entry(arrival_round)
@@ -1356,6 +1460,7 @@ mod tests {
             unit,
             kind: CombinedAttackKind::Ranged,
             path: Vec::new(),
+            stop_on_block: false,
         });
         let f = forecast_combined_attack(&view, target, &inputs).expect("combined forecast");
 
@@ -1403,16 +1508,19 @@ mod tests {
                 unit: archer,
                 kind: CombinedAttackKind::Ranged,
                 path: Vec::new(),
+                stop_on_block: false,
             },
             CombinedAttackInput {
                 unit: m1,
                 kind: CombinedAttackKind::Melee,
                 path: Vec::new(),
+                stop_on_block: false,
             },
             CombinedAttackInput {
                 unit: m2,
                 kind: CombinedAttackKind::Melee,
                 path: Vec::new(),
+                stop_on_block: false,
             },
         ];
         let f = forecast_combined_attack(&view, target, &inputs).expect("combined forecast");
@@ -1469,11 +1577,13 @@ mod tests {
                 unit: a1,
                 kind: CombinedAttackKind::Ranged,
                 path: Vec::new(),
+                stop_on_block: false,
             },
             CombinedAttackInput {
                 unit: m1,
                 kind: CombinedAttackKind::Melee,
                 path: Vec::new(),
+                stop_on_block: false,
             },
         ];
         let f = forecast_combined_attack(&view, target, &inputs).expect("combined forecast");
@@ -1516,6 +1626,7 @@ mod tests {
             unit: archer,
             kind: CombinedAttackKind::Ranged,
             path: Vec::new(),
+            stop_on_block: false,
         }];
         // Case A: defender is the only (hence weakest) enemy in range -> city fires at it.
         let view_a = view0(&mut s);
@@ -1563,21 +1674,25 @@ mod tests {
                 unit: keshig,
                 kind: CombinedAttackKind::Melee,
                 path: Vec::new(),
+                stop_on_block: false,
             },
             CombinedAttackInput {
                 unit: far_spear,
                 kind: CombinedAttackKind::Melee,
                 path: Vec::new(),
+                stop_on_block: false,
             },
             CombinedAttackInput {
                 unit: far_archer,
                 kind: CombinedAttackKind::Ranged,
                 path: Vec::new(),
+                stop_on_block: false,
             },
             CombinedAttackInput {
                 unit: keshig,
                 kind: CombinedAttackKind::Ranged,
                 path: Vec::new(),
+                stop_on_block: false,
             },
         ];
         let f = forecast_combined_attack(&view, target, &inputs).expect("combined forecast");
@@ -1599,11 +1714,13 @@ mod tests {
                 unit: a1,
                 kind: CombinedAttackKind::Ranged,
                 path: Vec::new(),
+                stop_on_block: false,
             },
             CombinedAttackInput {
                 unit: m1,
                 kind: CombinedAttackKind::Melee,
                 path: Vec::new(),
+                stop_on_block: false,
             },
         ];
 
@@ -1637,11 +1754,13 @@ mod tests {
                 unit: r1,
                 kind: CombinedAttackKind::Melee,
                 path: Vec::new(),
+                stop_on_block: false,
             },
             CombinedAttackInput {
                 unit: r2,
                 kind: CombinedAttackKind::Melee,
                 path: Vec::new(),
+                stop_on_block: false,
             },
         ];
         let f = forecast_combined_attack(&view, target, &inputs).expect("staggered forecast");
@@ -1686,11 +1805,13 @@ mod tests {
                     unit: m1,
                     kind: CombinedAttackKind::Melee,
                     path: Vec::new(),
+                    stop_on_block: false,
                 },
                 CombinedAttackInput {
                     unit: m2,
                     kind: CombinedAttackKind::Melee,
                     path: Vec::new(),
+                    stop_on_block: false,
                 },
             ],
         )
@@ -1741,11 +1862,13 @@ mod tests {
                 unit: m1,
                 kind: CombinedAttackKind::Melee,
                 path: Vec::new(),
+                stop_on_block: false,
             },
             CombinedAttackInput {
                 unit: m2,
                 kind: CombinedAttackKind::Melee,
                 path: Vec::new(),
+                stop_on_block: false,
             },
         ];
         let f = forecast_combined_attack(&view0(&mut s), target, &inputs)
@@ -1783,11 +1906,13 @@ mod tests {
                     unit: low,
                     kind: CombinedAttackKind::Melee,
                     path: Vec::new(),
+                    stop_on_block: false,
                 },
                 CombinedAttackInput {
                     unit: healthy,
                     kind: CombinedAttackKind::Melee,
                     path: Vec::new(),
+                    stop_on_block: false,
                 },
             ],
         )
@@ -1856,11 +1981,13 @@ mod tests {
                 unit: direct,
                 kind: CombinedAttackKind::Melee,
                 path: Vec::new(),
+                stop_on_block: false,
             },
             CombinedAttackInput {
                 unit: detour,
                 kind: CombinedAttackKind::Melee,
                 path: detour_path.clone(),
+                stop_on_block: false,
             },
         ];
         let f = forecast_combined_attack(&view, target, &inputs).expect("detour forecast");
@@ -1913,11 +2040,13 @@ mod tests {
                 unit: doomed,
                 kind: CombinedAttackKind::Melee,
                 path: Vec::new(),
+                stop_on_block: false,
             },
             CombinedAttackInput {
                 unit: survivor,
                 kind: CombinedAttackKind::Melee,
                 path: Vec::new(),
+                stop_on_block: false,
             },
         ];
         let f = forecast_combined_attack(&view0(&mut s), target, &inputs)
@@ -1949,6 +2078,7 @@ mod tests {
                 unit: lone,
                 kind: CombinedAttackKind::Melee,
                 path: Vec::new(),
+                stop_on_block: false,
             }],
         )
         .expect("lone spartan forecast");
@@ -2019,11 +2149,13 @@ mod tests {
                     unit: dir_a,
                     kind: CombinedAttackKind::Melee,
                     path: Vec::new(),
+                    stop_on_block: false,
                 },
                 CombinedAttackInput {
                     unit: det_a,
                     kind: CombinedAttackKind::Melee,
                     path: detour_path.clone(),
+                    stop_on_block: false,
                 },
             ],
         )
@@ -2079,11 +2211,13 @@ mod tests {
                     unit: dir_b,
                     kind: CombinedAttackKind::Melee,
                     path: Vec::new(),
+                    stop_on_block: false,
                 },
                 CombinedAttackInput {
                     unit: det_b,
                     kind: CombinedAttackKind::Melee,
                     path: detour_path.clone(),
+                    stop_on_block: false,
                 },
             ],
         )
@@ -2164,11 +2298,13 @@ mod tests {
                     unit: doomed_r1,
                     kind: CombinedAttackKind::Melee,
                     path: Vec::new(),
+                    stop_on_block: false,
                 },
                 CombinedAttackInput {
                     unit: second_r2,
                     kind: CombinedAttackKind::Melee,
                     path: r2_path.clone(),
+                    stop_on_block: false,
                 },
             ],
         )
@@ -2225,11 +2361,13 @@ mod tests {
                     unit: hopper,
                     kind: CombinedAttackKind::Melee,
                     path: hop_path.clone(),
+                    stop_on_block: false,
                 },
                 CombinedAttackInput {
                     unit: partner,
                     kind: CombinedAttackKind::Melee,
                     path: partner_path.clone(),
+                    stop_on_block: false,
                 },
             ],
         )
@@ -2302,11 +2440,13 @@ mod tests {
                     unit: hopper,
                     kind: CombinedAttackKind::Melee,
                     path: hop_path.clone(),
+                    stop_on_block: false,
                 },
                 CombinedAttackInput {
                     unit: partner,
                     kind: CombinedAttackKind::Melee,
                     path: partner_path.clone(),
+                    stop_on_block: false,
                 },
             ],
             &[departing_friend],
@@ -2380,11 +2520,13 @@ mod tests {
                     unit: hopper,
                     kind: CombinedAttackKind::Melee,
                     path: hop_path.clone(),
+                    stop_on_block: false,
                 },
                 CombinedAttackInput {
                     unit: partner,
                     kind: CombinedAttackKind::Melee,
                     path: partner_path.clone(),
+                    stop_on_block: false,
                 },
             ],
         )
@@ -2452,11 +2594,13 @@ mod tests {
                 unit: sp1,
                 kind: CombinedAttackKind::Melee,
                 path: vec![],
+                stop_on_block: false,
             },
             CombinedAttackInput {
                 unit: sp2,
                 kind: CombinedAttackKind::Melee,
                 path: vec![],
+                stop_on_block: false,
             },
         ];
 
@@ -2485,11 +2629,13 @@ mod tests {
                     unit: sp1,
                     kind: CombinedAttackKind::Melee,
                     path: vec![target],
+                    stop_on_block: false,
                 },
                 CombinedAttackInput {
                     unit: sp2,
                     kind: CombinedAttackKind::Melee,
                     path: vec![coast_approach, target],
+                    stop_on_block: false,
                 },
             ],
         )
@@ -2530,11 +2676,13 @@ mod tests {
                         unit: o1,
                         kind: CombinedAttackKind::Melee,
                         path: vec![],
+                        stop_on_block: false,
                     },
                     CombinedAttackInput {
                         unit: o2,
                         kind: CombinedAttackKind::Melee,
                         path: vec![],
+                        stop_on_block: false,
                     },
                 ],
             )
@@ -2546,7 +2694,7 @@ mod tests {
     #[test]
     fn combined_forecast_pathless_prefers_land_over_coast_matching_phalanx_and_oracle() {
         let mut s = flat_state(Faction::Sparta, Faction::Rome);
-        s.player_mut(P0).techs.insert(TechId::Currency);
+        s.player_mut(P0).techs.insert(TechId::Sailing);
         let hoplite_pos = Hex::new(4, 4);
         let coast_mid = Hex::new(4, 5);
         let land_mid = Hex::new(5, 4);
@@ -2569,11 +2717,13 @@ mod tests {
                     unit: archer,
                     kind: CombinedAttackKind::Ranged,
                     path: vec![],
+                    stop_on_block: false,
                 },
                 CombinedAttackInput {
                     unit: hoplite,
                     kind: CombinedAttackKind::Melee,
                     path: vec![],
+                    stop_on_block: false,
                 },
             ],
         )
@@ -2587,11 +2737,13 @@ mod tests {
                     unit: archer,
                     kind: CombinedAttackKind::Ranged,
                     path: vec![],
+                    stop_on_block: false,
                 },
                 CombinedAttackInput {
                     unit: hoplite,
                     kind: CombinedAttackKind::Melee,
                     path: vec![land_mid, target],
+                    stop_on_block: false,
                 },
             ],
         )
@@ -2605,16 +2757,22 @@ mod tests {
                     unit: archer,
                     kind: CombinedAttackKind::Ranged,
                     path: vec![],
+                    stop_on_block: false,
                 },
                 CombinedAttackInput {
                     unit: hoplite,
                     kind: CombinedAttackKind::Melee,
                     path: vec![coast_mid, target],
+                    stop_on_block: false,
                 },
             ],
         )
         .expect("explicit coast combined forecast");
 
+        assert!(
+            explicit_coast.melee_damage > 0,
+            "explicit Coast path with Sailing must still attack"
+        );
         assert!(
             explicit_land.melee_damage > explicit_coast.melee_damage,
             "land approach via (5,4) must gain phalanx support over Coast (4,5)"
@@ -2675,6 +2833,7 @@ mod tests {
                     unit: attacker,
                     kind: CombinedAttackKind::Melee,
                     path: vec![mid, target],
+                    stop_on_block: false,
                 }],
             );
             let mut map = BTreeMap::new();
@@ -2760,16 +2919,19 @@ mod tests {
                 unit: k1,
                 kind: CombinedAttackKind::Ranged,
                 path: Vec::new(),
+                stop_on_block: false,
             },
             CombinedAttackInput {
                 unit: k2,
                 kind: CombinedAttackKind::Ranged,
                 path: Vec::new(),
+                stop_on_block: false,
             },
             CombinedAttackInput {
                 unit: k3,
                 kind: CombinedAttackKind::Ranged,
                 path: Vec::new(),
+                stop_on_block: false,
             },
         ];
         let forecast = forecast_combined_attack(&v, target, &inputs)
@@ -2814,11 +2976,13 @@ mod tests {
                     unit: a1,
                     kind: CombinedAttackKind::Melee,
                     path: Vec::new(),
+                    stop_on_block: false,
                 },
                 CombinedAttackInput {
                     unit: a2,
                     kind: CombinedAttackKind::Melee,
                     path: vec![Hex::new(5, 6), target],
+                    stop_on_block: false,
                 },
             ],
         )
@@ -3054,6 +3218,7 @@ mod tests {
                 unit: closed_att,
                 kind: CombinedAttackKind::Melee,
                 path: Vec::new(),
+                stop_on_block: false,
             }],
         )
         .expect("solo closed-land attacker forecast");
@@ -3081,11 +3246,13 @@ mod tests {
                         unit: open_att,
                         kind: CombinedAttackKind::Melee,
                         path: Vec::new(),
+                        stop_on_block: false,
                     },
                     CombinedAttackInput {
                         unit: closed_att,
                         kind: CombinedAttackKind::Melee,
                         path: path.clone(),
+                        stop_on_block: false,
                     },
                 ],
             )
@@ -3160,6 +3327,7 @@ mod tests {
                     unit: attacker,
                     kind: CombinedAttackKind::Melee,
                     path: Vec::new(),
+                    stop_on_block: false,
                 }],
             )
             .is_none()
@@ -3191,6 +3359,7 @@ mod tests {
                 unit: attacker,
                 kind: CombinedAttackKind::Melee,
                 path: detour_path,
+                stop_on_block: false,
             }],
         )
         .expect("explicit exit-then-attack forecast");
@@ -3231,6 +3400,7 @@ mod tests {
                 unit: slow,
                 kind: CombinedAttackKind::Melee,
                 path: Vec::new(),
+                stop_on_block: false,
             }],
         );
         assert!(f_slow.is_none());
@@ -3257,6 +3427,7 @@ mod tests {
                 unit: slow,
                 kind: CombinedAttackKind::Melee,
                 path: Vec::new(),
+                stop_on_block: false,
             }],
         )
         .expect("deep closed horseman forecast");
@@ -3352,11 +3523,13 @@ mod tests {
                     unit: front,
                     kind: CombinedAttackKind::Melee,
                     path: Vec::new(),
+                    stop_on_block: false,
                 },
                 CombinedAttackInput {
                     unit: rear,
                     kind: CombinedAttackKind::Melee,
                     path: path.clone(),
+                    stop_on_block: explicit,
                 },
             ];
             let forecast = forecast_combined_attack(&view, target, &inputs)
@@ -3460,11 +3633,13 @@ mod tests {
                     unit: front,
                     kind: CombinedAttackKind::Melee,
                     path: Vec::new(),
+                    stop_on_block: false,
                 },
                 CombinedAttackInput {
                     unit: horse,
                     kind: CombinedAttackKind::Melee,
                     path: path.clone(),
+                    stop_on_block: false,
                 },
             ];
             let forecast =
@@ -3538,11 +3713,13 @@ mod tests {
                     unit: front3,
                     kind: CombinedAttackKind::Melee,
                     path: Vec::new(),
+                    stop_on_block: false,
                 },
                 CombinedAttackInput {
                     unit: behind_horse,
                     kind: CombinedAttackKind::Melee,
                     path: Vec::new(),
+                    stop_on_block: false,
                 },
             ],
         )
@@ -3639,11 +3816,13 @@ mod tests {
                     unit: front4,
                     kind: CombinedAttackKind::Melee,
                     path: Vec::new(),
+                    stop_on_block: false,
                 },
                 CombinedAttackInput {
                     unit: rear4,
                     kind: CombinedAttackKind::Melee,
                     path: vec![detour4, target4],
+                    stop_on_block: true,
                 },
             ],
         )
@@ -3759,11 +3938,13 @@ mod tests {
                 unit: front,
                 kind: CombinedAttackKind::Melee,
                 path: Vec::new(),
+                stop_on_block: false,
             },
             CombinedAttackInput {
                 unit: rear,
                 kind: CombinedAttackKind::Melee,
                 path: vec![detour, target],
+                stop_on_block: true,
             },
         ];
         // Idle friend (empty `departing`) blocks `rear`:
@@ -3841,6 +4022,7 @@ mod tests {
                     unit: attacker,
                     kind: CombinedAttackKind::Melee,
                     path: path.clone(),
+                    stop_on_block: !path.is_empty(),
                 }],
             );
             assert!(
@@ -3875,6 +4057,7 @@ mod tests {
                 unit: attacker,
                 kind: CombinedAttackKind::Melee,
                 path: Vec::new(),
+                stop_on_block: false,
             }],
         )
         .expect("pathless move detours around enemy civilian");
@@ -3929,6 +4112,8 @@ mod tests {
         let mut cases_with_closed_attacker = 0usize;
         let mut cases_with_withdrawer = 0usize;
         let mut cases_with_ordered_friend = 0usize;
+        let mut cases_with_disbanded_friend = 0usize;
+        let mut cases_with_explicit_path = 0usize;
         let mut cases_with_enemy_civilian = 0usize;
         let mut cases_with_actual_battle = 0usize;
 
@@ -4036,6 +4221,63 @@ mod tests {
                     }
                     let order = if attack_kind == CombinedAttackKind::Ranged {
                         Order::RangedAttack { unit: uid, target }
+                    } else if pos.distance(target) >= 2 && next_usize(3) == 0 {
+                        // Occasionally supply an explicit MoveUnitPath (either rerouting or
+                        // stop_on_block) to fuzz blocked-explicit-path parity against resolve_turn.
+                        let mut built_path: Option<Vec<Hex>> = None;
+                        if pos.distance(target) == 2 {
+                            let mids: Vec<Hex> = pos
+                                .neighbors()
+                                .into_iter()
+                                .filter(|&h| {
+                                    h.distance(target) == 1
+                                        && s.map.contains(h)
+                                        && s.map.get(h).unwrap().owner.is_none()
+                                })
+                                .collect();
+                            if !mids.is_empty() {
+                                built_path = Some(vec![mids[next_usize(mids.len())], target]);
+                            }
+                        } else if pos.distance(target) == 3 {
+                            let step1s: Vec<Hex> = pos
+                                .neighbors()
+                                .into_iter()
+                                .filter(|&h| {
+                                    h.distance(target) == 2
+                                        && s.map.contains(h)
+                                        && s.map.get(h).unwrap().owner.is_none()
+                                })
+                                .collect();
+                            if !step1s.is_empty() {
+                                let s1 = step1s[next_usize(step1s.len())];
+                                let step2s: Vec<Hex> = s1
+                                    .neighbors()
+                                    .into_iter()
+                                    .filter(|&h| {
+                                        h.distance(target) == 1
+                                            && s.map.contains(h)
+                                            && s.map.get(h).unwrap().owner.is_none()
+                                    })
+                                    .collect();
+                                if !step2s.is_empty() {
+                                    built_path =
+                                        Some(vec![s1, step2s[next_usize(step2s.len())], target]);
+                                }
+                            }
+                        }
+                        if let Some(path) = built_path {
+                            Order::MoveUnitPath {
+                                unit: uid,
+                                to: target,
+                                path,
+                                stop_on_block: next_usize(2) == 0,
+                            }
+                        } else {
+                            Order::MoveUnit {
+                                unit: uid,
+                                to: target,
+                            }
+                        }
                     } else {
                         Order::MoveUnit {
                             unit: uid,
@@ -4081,7 +4323,8 @@ mod tests {
                                 && s.map.get(h).unwrap().city.is_none()
                         })
                         .collect();
-                    if next_usize(3) == 0 && !safe_dests.is_empty() {
+                    let friend_roll = next_usize(4);
+                    if friend_roll == 0 && !safe_dests.is_empty() {
                         let dest = safe_dests[next_usize(safe_dests.len())];
                         ordered_friend_dests.insert(dest);
                         candidate_orders.push((
@@ -4092,6 +4335,8 @@ mod tests {
                                 to: dest,
                             },
                         ));
+                    } else if friend_roll == 1 {
+                        candidate_orders.push((fid, None, Order::DisbandUnit { unit: fid }));
                     } else {
                         idle_friends.push(fid);
                     }
@@ -4107,19 +4352,38 @@ mod tests {
             let mut accepted_orders: Vec<Order> = Vec::new();
             let mut inputs: Vec<CombinedAttackInput> = Vec::new();
             let mut ordered_departing: Vec<UnitId> = Vec::new();
+            let mut ordered_staying: Vec<UnitId> = Vec::new();
+            let mut trial_has_explicit_path = false;
             for (idx, (uid, kind, order)) in candidate_orders.into_iter().enumerate() {
                 if refused.contains(&idx) {
                     continue;
                 }
-                accepted_orders.push(order);
                 match kind {
-                    Some(attack_kind) => inputs.push(CombinedAttackInput {
-                        unit: uid,
-                        kind: attack_kind,
-                        path: Vec::new(),
-                    }),
-                    None => ordered_departing.push(uid),
+                    Some(attack_kind) => {
+                        let (path, stop_on_block) = match &order {
+                            Order::MoveUnitPath {
+                                path,
+                                stop_on_block,
+                                ..
+                            } => {
+                                trial_has_explicit_path = true;
+                                (path.clone(), *stop_on_block)
+                            }
+                            _ => (Vec::new(), false),
+                        };
+                        inputs.push(CombinedAttackInput {
+                            unit: uid,
+                            kind: attack_kind,
+                            path,
+                            stop_on_block,
+                        });
+                    }
+                    None => match &order {
+                        Order::DisbandUnit { .. } => ordered_staying.push(uid),
+                        _ => ordered_departing.push(uid),
+                    },
                 }
+                accepted_orders.push(order);
             }
 
             let view = player_view(&s, P0);
@@ -4143,12 +4407,23 @@ mod tests {
             if !ordered_departing.is_empty() && !inputs.is_empty() {
                 cases_with_ordered_friend += 1;
             }
+            if !ordered_staying.is_empty() && !inputs.is_empty() {
+                cases_with_disbanded_friend += 1;
+            }
+            if trial_has_explicit_path && !inputs.is_empty() {
+                cases_with_explicit_path += 1;
+            }
             if has_enemy_civ && !inputs.is_empty() {
                 cases_with_enemy_civilian += 1;
             }
 
-            let forecast =
-                forecast_combined_attack_with_departing(&view, target, &inputs, &ordered_departing);
+            let forecast = forecast_combined_attack_with_staying(
+                &view,
+                target,
+                &inputs,
+                &ordered_departing,
+                &ordered_staying,
+            );
             if forecast.is_some() {
                 cases_with_actual_battle += 1;
             }
@@ -4174,6 +4449,14 @@ mod tests {
             "fuzz test should cover many ordered friend moves (got {cases_with_ordered_friend})"
         );
         assert!(
+            cases_with_disbanded_friend >= 20,
+            "fuzz test should cover many disbanded friends (got {cases_with_disbanded_friend})"
+        );
+        assert!(
+            cases_with_explicit_path >= 30,
+            "fuzz test should cover many explicit paths (got {cases_with_explicit_path})"
+        );
+        assert!(
             cases_with_enemy_civilian >= 30,
             "fuzz test should cover many enemy civilians (got {cases_with_enemy_civilian})"
         );
@@ -4181,6 +4464,476 @@ mod tests {
             cases_with_actual_battle >= 80,
             "fuzz test should cover many active battles (got {cases_with_actual_battle})"
         );
+    }
+
+    #[test]
+    fn disbanded_friend_in_closed_land_does_not_withdraw_and_stays_stationary_matching_resolve_turn()
+     {
+        use crate::view::tests::P1;
+
+        // Part A: A closed-land friend whose default automatic exit targets `detour` has a queued
+        // `Order::DisbandUnit`. In `resolve_turn`, `DisbandUnit` clears its `goto` before movement
+        // and only removes the unit after combat (`units::leave_disbanded`), so it never walks
+        // onto `detour` and does not block `rear`.
+        let mut s = closed_border_state();
+        let target = at(8, 6);
+        let front_pos = at(7, 6);
+        let rear_pos = at(9, 5);
+        let shared: Vec<Hex> = rear_pos
+            .neighbors()
+            .into_iter()
+            .filter(|&h| h.distance(target) == 1)
+            .collect();
+        assert_eq!(shared.len(), 2);
+        let blocked_tile = shared[0];
+        let detour = shared[1];
+        let friend_pos = detour
+            .neighbors()
+            .into_iter()
+            .find(|&h| {
+                h != target
+                    && h != rear_pos
+                    && h != blocked_tile
+                    && h != front_pos
+                    && h.distance(target) >= 2
+            })
+            .expect("friend start tile");
+        for nb in friend_pos.neighbors() {
+            if nb != detour {
+                s.map.get_mut(nb).unwrap().owner = Some(P1);
+            }
+        }
+        for nb in rear_pos.neighbors() {
+            if nb != detour && nb != target {
+                s.map.get_mut(nb).unwrap().owner = Some(P1);
+            }
+        }
+        s.map.get_mut(blocked_tile).unwrap().owner = Some(P1);
+        s.map.get_mut(friend_pos).unwrap().owner = Some(P1);
+        for open in [target, front_pos, rear_pos, detour] {
+            s.map.get_mut(open).unwrap().owner = None;
+        }
+        let defender = spawn(&mut s, P2, UnitKind::Spearman, target, 100);
+        let friend = spawn(&mut s, P0, UnitKind::Spearman, friend_pos, 100);
+        let front = spawn(&mut s, P0, UnitKind::Spearman, front_pos, 100);
+        let rear = spawn(&mut s, P0, UnitKind::Spearman, rear_pos, 100);
+        explore_all(&mut s);
+
+        let view = player_view(&s, P0);
+        assert_eq!(
+            view.units
+                .iter()
+                .find(|u| u.id == friend)
+                .unwrap()
+                .exit_path
+                .as_deref(),
+            Some(&[detour][..]),
+            "idle friend must target `detour` when not disbanding"
+        );
+        let inputs = [
+            CombinedAttackInput {
+                unit: front,
+                kind: CombinedAttackKind::Melee,
+                path: Vec::new(),
+                stop_on_block: false,
+            },
+            CombinedAttackInput {
+                unit: rear,
+                kind: CombinedAttackKind::Melee,
+                path: vec![detour, target],
+                stop_on_block: true,
+            },
+        ];
+        // Without `staying`, the idle friend is assumed to withdraw onto `detour`, blocking `rear`.
+        let idle = forecast_combined_attack(&view, target, &inputs).expect("front hits");
+        assert_eq!(idle.attacks.len(), 1);
+
+        // With `staying = &[friend]`, the disbanding friend stays on `friend_pos` through movement
+        // and leaves `detour` open for `rear`.
+        let disbanding =
+            forecast_combined_attack_with_staying(&view, target, &inputs, &[], &[friend])
+                .expect("both attackers hit");
+        assert_eq!(
+            disbanding.attacks.len(),
+            2,
+            "disbanded friend in closed land must not withdraw onto detour"
+        );
+        let orders = vec![
+            Order::DisbandUnit { unit: friend },
+            Order::MoveUnit {
+                unit: front,
+                to: target,
+            },
+            Order::MoveUnitPath {
+                unit: rear,
+                to: target,
+                path: vec![detour, target],
+                stop_on_block: true,
+            },
+        ];
+        assert!(crate::validate_orders(&s, P0, &orders).is_empty());
+        resolve_and_check_battles(
+            &s,
+            orders,
+            defender,
+            Some(&disbanding),
+            "disbanded closed-land friend leaves detour clear",
+        );
+
+        // Part B: A disbanded friend in closed land remains stationary on its starting tile during
+        // movement (removed only after combat), so a Horseman behind it hops over it onto open
+        // land in round 1 and shares round-2 contact with a partner — rather than treating it as
+        // vacating in round 1 (which would delay contact to round 3).
+        let mut s2 = closed_border_state();
+        let target2 = at(6, 6);
+        let open_adj = at(7, 6);
+        let friend2_pos = at(8, 6);
+        let horse_pos = at(9, 6);
+        let partner_pos = at(4, 6);
+        for h in horse_pos.within(1) {
+            if h != open_adj && h != target2 {
+                s2.map.get_mut(h).unwrap().owner = Some(P1);
+            }
+        }
+        for nb in friend2_pos.neighbors() {
+            if nb != open_adj && nb != target2 {
+                s2.map.get_mut(nb).unwrap().owner = Some(P1);
+            }
+        }
+        s2.map.get_mut(friend2_pos).unwrap().owner = Some(P1);
+        s2.map.get_mut(horse_pos).unwrap().owner = Some(P1);
+        for open in [target2, open_adj, partner_pos, at(5, 6)] {
+            s2.map.get_mut(open).unwrap().owner = None;
+        }
+        let def2 = spawn(&mut s2, P2, UnitKind::Spearman, target2, 100);
+        let friend2 = spawn(&mut s2, P0, UnitKind::Spearman, friend2_pos, 100);
+        let horse = spawn(&mut s2, P0, UnitKind::Horseman, horse_pos, 100);
+        let partner = spawn(&mut s2, P0, UnitKind::Horseman, partner_pos, 100);
+        explore_all(&mut s2);
+
+        let view2 = player_view(&s2, P0);
+        let inputs2 = [
+            CombinedAttackInput {
+                unit: horse,
+                kind: CombinedAttackKind::Melee,
+                path: Vec::new(),
+                stop_on_block: false,
+            },
+            CombinedAttackInput {
+                unit: partner,
+                kind: CombinedAttackKind::Melee,
+                path: Vec::new(),
+                stop_on_block: false,
+            },
+        ];
+        let disband_hop =
+            forecast_combined_attack_with_staying(&view2, target2, &inputs2, &[], &[friend2])
+                .expect("both horsemen reach in round 2");
+        assert_eq!(disband_hop.attacks.len(), 2);
+        let h_row = disband_hop
+            .attacks
+            .iter()
+            .find(|a| a.unit == horse)
+            .expect("horse row");
+        let p_row = disband_hop
+            .attacks
+            .iter()
+            .find(|a| a.unit == partner)
+            .expect("partner row");
+        assert!(
+            h_row.damage_to_attacker > 0 && p_row.damage_to_attacker > 0,
+            "hopping over stationary disbanded friend must share round-2 counterattack"
+        );
+        let orders2 = vec![
+            Order::DisbandUnit { unit: friend2 },
+            Order::MoveUnit {
+                unit: horse,
+                to: target2,
+            },
+            Order::MoveUnit {
+                unit: partner,
+                to: target2,
+            },
+        ];
+        assert!(crate::validate_orders(&s2, P0, &orders2).is_empty());
+        resolve_and_check_battles(
+            &s2,
+            orders2,
+            def2,
+            Some(&disband_hop),
+            "disbanded closed-land friend stays stationary for atomic hop",
+        );
+    }
+
+    #[test]
+    fn blocked_explicit_path_reroutes_unless_stop_on_block_is_set_matching_resolve_turn() {
+        use crate::view::tests::P1;
+
+        // Part A: Blocked on step 1 by a lower-ID idle friend withdrawing onto `detour`, while an
+        // alternate open tile `alt_detour` also connects `rear_pos` to `target`. With
+        // `stop_on_block: false`, `rear` reroutes via `alt_detour` and attacks; with
+        // `stop_on_block: true`, `rear` stops without attacking.
+        let mut s = closed_border_state();
+        let target = at(8, 6);
+        let front_pos = at(7, 6);
+        let rear_pos = at(9, 5);
+        let shared: Vec<Hex> = rear_pos
+            .neighbors()
+            .into_iter()
+            .filter(|&h| h.distance(target) == 1)
+            .collect();
+        assert_eq!(shared.len(), 2);
+        let alt_detour = shared[0];
+        let detour = shared[1];
+        let withdrawer_pos = detour
+            .neighbors()
+            .into_iter()
+            .find(|&h| {
+                h != target
+                    && h != rear_pos
+                    && h != alt_detour
+                    && h != front_pos
+                    && h.distance(target) >= 2
+            })
+            .expect("withdrawer start tile");
+        for nb in withdrawer_pos.neighbors() {
+            if nb != detour {
+                s.map.get_mut(nb).unwrap().owner = Some(P1);
+            }
+        }
+        s.map.get_mut(withdrawer_pos).unwrap().owner = Some(P1);
+        for open in [target, front_pos, rear_pos, detour, alt_detour] {
+            s.map.get_mut(open).unwrap().owner = None;
+        }
+        let defender = spawn(&mut s, P2, UnitKind::Spearman, target, 100);
+        let withdrawer = spawn(&mut s, P0, UnitKind::Spearman, withdrawer_pos, 100);
+        let front = spawn(&mut s, P0, UnitKind::Spearman, front_pos, 100);
+        let rear = spawn(&mut s, P0, UnitKind::Spearman, rear_pos, 100);
+        explore_all(&mut s);
+
+        let view = player_view(&s, P0);
+        assert_eq!(
+            view.units
+                .iter()
+                .find(|u| u.id == withdrawer)
+                .unwrap()
+                .exit_path
+                .as_deref(),
+            Some(&[detour][..])
+        );
+        for stop_on_block in [false, true] {
+            let path = vec![detour, target];
+            let forecast = forecast_combined_attack(
+                &view,
+                target,
+                &[
+                    CombinedAttackInput {
+                        unit: front,
+                        kind: CombinedAttackKind::Melee,
+                        path: Vec::new(),
+                        stop_on_block: false,
+                    },
+                    CombinedAttackInput {
+                        unit: rear,
+                        kind: CombinedAttackKind::Melee,
+                        path: path.clone(),
+                        stop_on_block,
+                    },
+                ],
+            )
+            .expect("front always reaches");
+            assert_eq!(
+                forecast.attacks.len(),
+                if stop_on_block { 1 } else { 2 },
+                "step-1 blocked explicit path must {} (stop_on_block={stop_on_block})",
+                if stop_on_block { "stop" } else { "reroute" }
+            );
+            let orders = vec![
+                Order::MoveUnit {
+                    unit: front,
+                    to: target,
+                },
+                Order::MoveUnitPath {
+                    unit: rear,
+                    to: target,
+                    path,
+                    stop_on_block,
+                },
+            ];
+            assert!(crate::validate_orders(&s, P0, &orders).is_empty());
+            resolve_and_check_battles(
+                &s,
+                orders,
+                defender,
+                Some(&forecast),
+                &format!("step-1 blocked explicit path (stop_on_block={stop_on_block})"),
+            );
+        }
+
+        // Part B: Blocked partway in round 2! Lower-ID Horseman starts 3 tiles away with explicit
+        // path `[step1, mid2, target]`. In round 1, the Horseman advances onto `step1` while a
+        // higher-ID idle closed-land friend simultaneously withdraws onto `mid2` and stops there.
+        // An open alternate neighbor `alt_mid2` connects `step1` and `target`.
+        // With `stop_on_block: false`, the Horseman reroutes via `alt_mid2` in round 2 and strikes
+        // `target` in round 3; with `stop_on_block: true`, it stops at `step1`.
+        let mut s2 = closed_border_state();
+        let target2 = at(6, 6);
+        let front2_pos = at(5, 6);
+        let step1 = target2
+            .within(2)
+            .into_iter()
+            .find(|&h| {
+                h.distance(target2) == 2
+                    && h.distance(front2_pos) >= 2
+                    && h.neighbors()
+                        .into_iter()
+                        .filter(|&n| n.distance(target2) == 1 && n != front2_pos)
+                        .count()
+                        == 2
+            })
+            .expect("step1 at distance 2 from target2 with two open shared neighbors");
+        let step1_shared: Vec<Hex> = step1
+            .neighbors()
+            .into_iter()
+            .filter(|&h| h.distance(target2) == 1 && h != front2_pos)
+            .collect();
+        assert_eq!(step1_shared.len(), 2);
+        let mid2 = step1_shared[0];
+        let alt_mid2 = step1_shared[1];
+        let horse_start = step1
+            .neighbors()
+            .into_iter()
+            .find(|&h| h.distance(target2) == 3 && h != mid2 && h != alt_mid2)
+            .expect("horse start 3 tiles from target via step1");
+        let w2_pos = mid2
+            .neighbors()
+            .into_iter()
+            .find(|&h| {
+                h != target2
+                    && h != step1
+                    && h != alt_mid2
+                    && h != front2_pos
+                    && h != horse_start
+                    && h.distance(target2) >= 2
+            })
+            .expect("withdrawer start adjacent to mid2");
+        for nb in w2_pos.neighbors() {
+            if nb != mid2 {
+                s2.map.get_mut(nb).unwrap().owner = Some(P1);
+            }
+        }
+        s2.map.get_mut(w2_pos).unwrap().owner = Some(P1);
+        for open in [target2, front2_pos, horse_start, step1, mid2, alt_mid2] {
+            s2.map.get_mut(open).unwrap().owner = None;
+        }
+        let def2 = spawn(&mut s2, P2, UnitKind::Spearman, target2, 100);
+        let horse = spawn(&mut s2, P0, UnitKind::Horseman, horse_start, 100);
+        let front2 = spawn(&mut s2, P0, UnitKind::Spearman, front2_pos, 100);
+        let w2 = spawn(&mut s2, P0, UnitKind::Spearman, w2_pos, 100);
+        explore_all(&mut s2);
+
+        let view2 = player_view(&s2, P0);
+        assert_eq!(
+            view2
+                .units
+                .iter()
+                .find(|u| u.id == w2)
+                .unwrap()
+                .exit_path
+                .as_deref(),
+            Some(&[mid2][..])
+        );
+        for stop_on_block in [false, true] {
+            let path = vec![step1, mid2, target2];
+            let forecast = forecast_combined_attack(
+                &view2,
+                target2,
+                &[
+                    CombinedAttackInput {
+                        unit: front2,
+                        kind: CombinedAttackKind::Melee,
+                        path: Vec::new(),
+                        stop_on_block: false,
+                    },
+                    CombinedAttackInput {
+                        unit: horse,
+                        kind: CombinedAttackKind::Melee,
+                        path: path.clone(),
+                        stop_on_block,
+                    },
+                ],
+            )
+            .expect("front2 always reaches");
+            assert_eq!(
+                forecast.attacks.len(),
+                if stop_on_block { 1 } else { 2 },
+                "round-2 blocked explicit path must {} (stop_on_block={stop_on_block})",
+                if stop_on_block { "stop" } else { "reroute" }
+            );
+            let orders = vec![
+                Order::MoveUnit {
+                    unit: front2,
+                    to: target2,
+                },
+                Order::MoveUnitPath {
+                    unit: horse,
+                    to: target2,
+                    path,
+                    stop_on_block,
+                },
+            ];
+            assert!(crate::validate_orders(&s2, P0, &orders).is_empty());
+            resolve_and_check_battles(
+                &s2,
+                orders,
+                def2,
+                Some(&forecast),
+                &format!("round-2 blocked explicit path (stop_on_block={stop_on_block})"),
+            );
+        }
+
+        // Part C: A standing confirmed route (`u.path`) whose intermediate tile was later blocked
+        // by an enemy civilian (with an open alternate tile `alt_detour`) reroutes when
+        // `stop_on_block: false` and stops when `stop_on_block: true`.
+        for stop_on_block in [false, true] {
+            let mut s3 = closed_border_state();
+            let def3 = spawn(&mut s3, P2, UnitKind::Spearman, target, 100);
+            let _enemy_civ = spawn(&mut s3, P2, UnitKind::Settler, detour, 100);
+            let att3 = spawn(&mut s3, P0, UnitKind::Spearman, rear_pos, 100);
+            let path = vec![detour, target];
+            {
+                let u = s3.units.get_mut(&att3).unwrap();
+                u.goto = Some(target);
+                u.path = path.clone();
+                u.path_stop_on_block = stop_on_block;
+            }
+            explore_all(&mut s3);
+            let view3 = player_view(&s3, P0);
+            let forecast = forecast_combined_attack(
+                &view3,
+                target,
+                &[CombinedAttackInput {
+                    unit: att3,
+                    kind: CombinedAttackKind::Melee,
+                    path,
+                    stop_on_block,
+                }],
+            );
+            assert_eq!(
+                forecast.is_some(),
+                !stop_on_block,
+                "standing explicit path through enemy civilian (stop_on_block={stop_on_block})"
+            );
+            resolve_and_check_battles(
+                &s3,
+                Vec::new(),
+                def3,
+                forecast.as_ref(),
+                &format!(
+                    "standing explicit path through enemy civilian (stop_on_block={stop_on_block})"
+                ),
+            );
+        }
     }
 
     #[test]
@@ -4228,11 +4981,13 @@ mod tests {
                     unit: scout,
                     kind: CombinedAttackKind::Melee,
                     path: Vec::new(),
+                    stop_on_block: false,
                 },
                 CombinedAttackInput {
                     unit: horse,
                     kind: CombinedAttackKind::Melee,
                     path: Vec::new(),
+                    stop_on_block: false,
                 },
             ],
         )
@@ -4256,11 +5011,13 @@ mod tests {
                     unit: scout,
                     kind: CombinedAttackKind::Melee,
                     path: Vec::new(),
+                    stop_on_block: false,
                 },
                 CombinedAttackInput {
                     unit: horse,
                     kind: CombinedAttackKind::Melee,
                     path: Vec::new(),
+                    stop_on_block: false,
                 },
             ],
         )
@@ -4281,11 +5038,13 @@ mod tests {
                     unit: scout,
                     kind: CombinedAttackKind::Melee,
                     path: Vec::new(),
+                    stop_on_block: false,
                 },
                 CombinedAttackInput {
                     unit: horse,
                     kind: CombinedAttackKind::Melee,
                     path: Vec::new(),
+                    stop_on_block: false,
                 },
             ],
         )
@@ -4312,16 +5071,19 @@ mod tests {
                     unit: archer,
                     kind: CombinedAttackKind::Ranged,
                     path: Vec::new(),
+                    stop_on_block: false,
                 },
                 CombinedAttackInput {
                     unit: scout,
                     kind: CombinedAttackKind::Melee,
                     path: Vec::new(),
+                    stop_on_block: false,
                 },
                 CombinedAttackInput {
                     unit: horse,
                     kind: CombinedAttackKind::Melee,
                     path: Vec::new(),
+                    stop_on_block: false,
                 },
             ],
         )
@@ -4341,11 +5103,13 @@ mod tests {
                     unit: scout,
                     kind: CombinedAttackKind::Melee,
                     path: Vec::new(),
+                    stop_on_block: false,
                 },
                 CombinedAttackInput {
                     unit: horse,
                     kind: CombinedAttackKind::Melee,
                     path: Vec::new(),
+                    stop_on_block: false,
                 },
             ],
         )
@@ -4406,11 +5170,13 @@ mod tests {
                         unit: early,
                         kind: CombinedAttackKind::Melee,
                         path: Vec::new(),
+                        stop_on_block: false,
                     },
                     CombinedAttackInput {
                         unit: late,
                         kind: CombinedAttackKind::Melee,
                         path: Vec::new(),
+                        stop_on_block: false,
                     },
                 ],
             )

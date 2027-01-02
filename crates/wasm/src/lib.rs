@@ -19,7 +19,7 @@ use legatum_core::concessions::Concession;
 use legatum_core::{
     AlongsideAttack, AttackMode, CityId, CombinedAttackInput, Faction, GameSetup, Hex, Order,
     PendingPromotion, PlayerId, PlayerView, TeamId, UnitId, forecast_attack_mode,
-    forecast_city_assault_with_movement, forecast_combined_attack_with_departing, player_view,
+    forecast_city_assault_with_movement, forecast_combined_attack_with_staying, player_view,
     project_promotions_on_view, project_wars_on_view, validate_orders,
 };
 use serde::{Deserialize, Serialize};
@@ -841,6 +841,30 @@ impl Game {
         pending_promotions_json: Option<&str>,
         pending_wars_json: Option<&str>,
     ) -> Result<String, String> {
+        self.combined_forecast_json_with_staying(
+            player,
+            q,
+            r,
+            attacks_json,
+            departing_json,
+            pending_promotions_json,
+            pending_wars_json,
+            None,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn combined_forecast_json_with_staying(
+        &self,
+        player: u8,
+        q: i32,
+        r: i32,
+        attacks_json: &str,
+        departing_json: Option<&str>,
+        pending_promotions_json: Option<&str>,
+        pending_wars_json: Option<&str>,
+        staying_json: Option<&str>,
+    ) -> Result<String, String> {
         let p = self.check_player(player)?;
         let attacks: Vec<CombinedAttackInput> = serde_json::from_str(attacks_json)
             .map_err(|e| format!("invalid combined attacks: {e}"))?;
@@ -850,13 +874,20 @@ impl Game {
             }
             _ => Vec::new(),
         };
+        let staying: Vec<UnitId> = match staying_json {
+            Some(raw) if !raw.trim().is_empty() => {
+                serde_json::from_str(raw).map_err(|e| format!("invalid staying units: {e}"))?
+            }
+            _ => Vec::new(),
+        };
         let view =
             self.forecast_view_with_promotions(p, pending_promotions_json, pending_wars_json)?;
-        to_json(&forecast_combined_attack_with_departing(
+        to_json(&forecast_combined_attack_with_staying(
             &view,
             Hex::new(q, r),
             &attacks,
             &departing,
+            &staying,
         ))
     }
 
@@ -1982,9 +2013,10 @@ impl Game {
         departing_json: Option<String>,
         pending_promotions_json: Option<String>,
         pending_wars_json: Option<String>,
+        staying_json: Option<String>,
     ) -> Result<String, BindErr> {
         js(guard(|| {
-            self.combined_forecast_json_with_promotions(
+            self.combined_forecast_json_with_staying(
                 player,
                 q,
                 r,
@@ -1992,6 +2024,7 @@ impl Game {
                 departing_json.as_deref(),
                 pending_promotions_json.as_deref(),
                 pending_wars_json.as_deref(),
+                staying_json.as_deref(),
             )
         }))
     }

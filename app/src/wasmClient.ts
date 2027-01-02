@@ -54,7 +54,7 @@ interface WasmGame {
   validate(p: number, ordersJson: string): string;
   forecast(p: number, unit: number, q: number, r: number, mode: AttackMode, pendingPromotionsJson?: string, pendingWarsJson?: string): string | null | undefined;
   assault(p: number, unit: number, q: number, r: number, mode: AttackMode, alongsideJson: string, pendingPromotionsJson?: string, pendingWarsJson?: string, movementJson?: string): string | null | undefined;
-  combined_forecast?(p: number, q: number, r: number, attacksJson: string, departingJson?: string, pendingPromotionsJson?: string, pendingWarsJson?: string): string | null | undefined;
+  combined_forecast?(p: number, q: number, r: number, attacksJson: string, departingJson?: string, pendingPromotionsJson?: string, pendingWarsJson?: string, stayingJson?: string): string | null | undefined;
   player_game_report?(player: number, neutral: boolean): string;
   player_settlement_sites?(player: number, unit: number, reserved: string): string;
   player_settlement_site?(player: number, unit: number, q: number, r: number, reserved: string, founding?: string): string;
@@ -630,17 +630,20 @@ export class WasmClient implements GameClient, TrainingEngine {
     return JSON.parse(s);
   }
 
-  combinedForecast(player: number, target: Hex, attacks: CombinedAttackInput[], _queueRevision?: number, departing?: number[], pendingPromotions?: PendingPromotion[], pendingWars?: number[]): CombinedUnitForecast | null {
+  combinedForecast(player: number, target: Hex, attacks: CombinedAttackInput[], _queueRevision?: number, departing?: number[], pendingPromotions?: PendingPromotion[], pendingWars?: number[], staying?: number[]): CombinedUnitForecast | null {
     if (typeof this.g.combined_forecast !== 'function') return null;
     const dep = departing && departing.length > 0 ? JSON.stringify(departing) : undefined;
+    const stay = staying && staying.length > 0 ? JSON.stringify(staying) : undefined;
     const [promos, wars] = projections(pendingPromotions, pendingWars);
-    const s = wars !== undefined
-      ? this.g.combined_forecast(player, target.q, target.r, JSON.stringify(attacks), dep, promos, wars)
-      : promos !== undefined
-        ? this.g.combined_forecast(player, target.q, target.r, JSON.stringify(attacks), dep, promos)
-        : dep !== undefined
-          ? this.g.combined_forecast(player, target.q, target.r, JSON.stringify(attacks), dep)
-          : this.g.combined_forecast(player, target.q, target.r, JSON.stringify(attacks));
+    const s = stay !== undefined
+      ? this.g.combined_forecast(player, target.q, target.r, JSON.stringify(attacks), dep, promos, wars, stay)
+      : wars !== undefined
+        ? this.g.combined_forecast(player, target.q, target.r, JSON.stringify(attacks), dep, promos, wars)
+        : promos !== undefined
+          ? this.g.combined_forecast(player, target.q, target.r, JSON.stringify(attacks), dep, promos)
+          : dep !== undefined
+            ? this.g.combined_forecast(player, target.q, target.r, JSON.stringify(attacks), dep)
+            : this.g.combined_forecast(player, target.q, target.r, JSON.stringify(attacks));
     if (!s || s === 'null') return null;
     return JSON.parse(s);
   }

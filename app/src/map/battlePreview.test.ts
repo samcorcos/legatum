@@ -3,7 +3,7 @@ import { FixtureClient } from '../test/fixtureEngine';
 import { distance, neighbors, tileIndex } from '../hex';
 import type { Hex } from '../types';
 import { turnMaxMoves } from '../movePreview';
-import { assaultAlongside, departingFriendlyUnits, reachesThisTurn } from './battlePreview';
+import { assaultAlongside, combinedAttacksAt, departingFriendlyUnits, reachesThisTurn, stayingFriendlyUnits } from './battlePreview';
 
 it('counts a default withdrawal as a departure, never a charge or a second move', async () => {
   const client = new FixtureClient();
@@ -20,6 +20,8 @@ it('counts a default withdrawal as a departure, never a charge or a second move'
   expect(departingFriendlyUnits(view, [{ type: 'MoveUnit', unit: unit.id, to }])).toEqual([unit.id]);
   expect(departingFriendlyUnits(view, [{ type: 'MoveUnit', unit: unit.id, to }], false)).toEqual([unit.id]);
   expect(departingFriendlyUnits(view, [{ type: 'DisbandUnit', unit: unit.id }])).toEqual([]);
+  expect(stayingFriendlyUnits(view, [{ type: 'DisbandUnit', unit: unit.id }])).toEqual([unit.id]);
+  expect(stayingFriendlyUnits(view, [{ type: 'MoveUnit', unit: unit.id, to }])).toEqual([]);
   unit.exit_path = [];
   expect(departingFriendlyUnits(view, [])).toEqual([]);
   unit.exit_path = [to];
@@ -108,4 +110,25 @@ it('pools the air strikes and shots queued on a city with the attack (#2106)', a
     { type: 'AirStrike', plane: 900, target },
     { type: 'RangedAttack', unit: 902, target },
   ], [{ index: 0 }])).toEqual([{ unit: 902, mode: 'Ranged' }]);
+});
+
+it('preserves stop_on_block on queued MoveUnitPath attacks in combinedAttacksAt', async () => {
+  const client = new FixtureClient();
+  await client.newGame(await client.standardSetup('42', 'Switzerland', 'India', 'Ada', 'Bo'));
+  client.endTurn({});
+  const view = client.view(0);
+  const unit = view.units.find((u) => u.owner === view.me && u.military && u.max_moves >= 2)!;
+  const route = neighbors(unit.pos)
+    .flatMap((a) => neighbors(a).filter((t) => distance(unit.pos, t) === 2).map((t) => [a, t]))
+    .find((p) => reachesThisTurn(view, unit.id, p[1], [{ type: 'MoveUnitPath', unit: unit.id, to: p[1], path: p }]))!;
+  const target = route[1];
+  expect(combinedAttacksAt(view, target, [
+    { type: 'MoveUnitPath', unit: unit.id, to: target, path: route, stop_on_block: true },
+  ])).toEqual([{ unit: unit.id, kind: 'Melee', path: route, stop_on_block: true }]);
+  expect(combinedAttacksAt(view, target, [
+    { type: 'MoveUnitPath', unit: unit.id, to: target, path: route, stop_on_block: false },
+  ])).toEqual([{ unit: unit.id, kind: 'Melee', path: route }]);
+  expect(combinedAttacksAt(view, target, [
+    { type: 'MoveUnitPath', unit: unit.id, to: target, path: route, stop_on_block: true },
+  ], { unit: unit.id, kind: 'Melee' })).toEqual([{ unit: unit.id, kind: 'Melee', path: route, stop_on_block: true }]);
 });

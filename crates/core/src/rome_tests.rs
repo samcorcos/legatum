@@ -471,11 +471,13 @@ fn roman_units_get_50_percent_bonus_attacking_barbarians_melee_and_ranged() {
                 unit: roman_archer,
                 kind: CombinedAttackKind::Ranged,
                 path: Vec::new(),
+                stop_on_block: false,
             },
             CombinedAttackInput {
                 unit: roman_spear,
                 kind: CombinedAttackKind::Melee,
                 path: Vec::new(),
+                stop_on_block: false,
             },
         ],
     )

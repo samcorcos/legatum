@@ -89,6 +89,8 @@ pub(crate) enum ClientMessage {
         #[serde(default)]
         departing: Vec<UnitId>,
         #[serde(default)]
+        staying: Vec<UnitId>,
+        #[serde(default)]
         pending_promotions: Vec<legatum_core::PendingPromotion>,
         /// Teams this turn's queued War declarations put at War at once (#2099).
         #[serde(default)]
