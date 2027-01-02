@@ -193,17 +193,8 @@ impl Planner<'_> {
         if self.plays_missions() {
             // Reserve local reinforcements without recalling a foreign
             // garrison for an emergency on the far side of the empire.
-            let spare: Vec<_> = army
-                .iter()
-                .copied()
-                .filter(|u| {
-                    !self.ctx.own_cities.iter().enumerate().any(|(i, c)| {
-                        u.pos.distance(c.pos) <= u.max_moves + 1
-                            && self.ctx.threat[i] > self.local_defense(c)
-                    })
-                })
-                .collect();
-            self.mission_troops(&spare);
+            let (spare, posted) = self.mission_soldiers(&army);
+            self.mission_troops(&spare, &posted);
             if raid > 0 {
                 self.raid_enemy_resources(&spare);
             }

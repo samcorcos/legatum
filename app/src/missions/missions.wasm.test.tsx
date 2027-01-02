@@ -891,8 +891,8 @@ describe('the screens', () => {
     const india = { ...p1!, faction: 'India' as Faction };
     const egypt = { ...p2!, faction: 'Egypt' as Faction };
     const rel = view.diplomacy.relations[0]!;
-    const makeView = (m: MissionText, gold: number, giftsBack: [number, number][], rivalFaction: Faction = 'India', subsidyWar = false): PlayerView => ({
-      ...holding(stand({ [`${m.chapter}.${m.route}`]: ['active', { city: home, deeds: m.deeds.map(() => deed(0, 100)), gifts_back: giftsBack }] }), gold),
+    const makeView = (m: MissionText, gold: number, giftsBack: [number, number][], rivalFaction: Faction = 'India', subsidyWar = false, have = 0): PlayerView => ({
+      ...holding(stand({ [`${m.chapter}.${m.route}`]: ['active', { city: home, deeds: m.deeds.map(() => deed(have, 100)), gifts_back: giftsBack }] }), gold),
       players: [{ ...view.players[0]!, faction: 'Switzerland' }, { ...india, faction: rivalFaction }, egypt],
       diplomacy: {
         ...view.diplomacy,
@@ -928,6 +928,10 @@ describe('the screens', () => {
     await pick(egypt.id);
     expect(host.querySelector('input')?.value).toBe('100');
     expect(host.querySelector('[data-testid="gift-back"]')).toBeNull();
+
+    // Updating progress without unmounting refreshes the suggested amount for the same recipient.
+    await renderCard(makeView(giftMission, 250, [[india.team, 19]], 'India', false, 81), giftMission);
+    expect(host.querySelector('input')?.value).toBe('19');
 
     // Treasury below 119 clamps the input to free Gold, while the note still states the full 119 needed.
     await renderCard(makeView(giftMission, 50, [[india.team, 19]]), giftMission);

@@ -10,7 +10,7 @@ describe('endTurnPrimaryLabel', () => {
     expect(endTurnPrimaryLabel({ kind: 'promotion', id: 4, label: 'Promote Crossbowman: choose a veteran specialization' }, [])).toBe('Promote the Crossbowman');
     expect(endTurnPrimaryLabel({ kind: 'promotion', id: 5, label: 'Promote Fighter: choose an air specialization' }, [])).toBe('Promote the Fighter');
     expect(endTurnPrimaryLabel({ kind: 'treasury', target: null, label: 'Treasury -5 next turn' }, [])).toBe('Fix the treasury');
-    expect(endTurnPrimaryLabel({ kind: 'unit', id: 7, label: 'Scout #7: needs orders' }, [])).toBe('Give the Scout orders');
+    expect(endTurnPrimaryLabel({ kind: 'unit', id: 7, label: 'Scout: needs orders' }, [])).toBe('Give the Scout orders');
     expect(endTurnPrimaryLabel({ kind: 'air', id: 9, city: 1, label: 'Fighter in Bern: needs orders' }, [])).toBe('Review the aircraft');
     expect(endTurnPrimaryLabel({ kind: 'city', id: 1, label: 'Choose what Bern builds' }, [])).toBe('Choose production');
     expect(endTurnPrimaryLabel({ kind: 'city', id: 1, label: 'Start the wonder in Bern' }, [])).toBe('Start the wonder');
