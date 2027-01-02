@@ -28,7 +28,6 @@ async function load(page: Page, known: TechId[] = KNOWN, industry = false) {
   f.players[0].research = null as never;
   f.players[0].research_queue = [] as never;
   for (const c of f.cities) c.population = 6;
-  // The default view: no remembered choice.
   await openGame(page, coreFixture(f), { turn: 2, waitTurn: false });
   await dismissInterstitials(page);
   await page.locator('.topbar .research-chip').click();
@@ -66,10 +65,12 @@ for (const size of SIZES) {
       .toEqual([...TECHS].sort());
     const node = (id: string) => tree.locator(`.tree-node[data-tech="${id}"]`);
     await expect(node('Irrigation')).toBeInViewport({ ratio: .98 });
-    // Five rows always fit: the tree never scrolls vertically, and every card shows all its benefits.
+    // Five lanes always fit: the tree never scrolls vertically, and every card shows all its benefits.
     const scroller = page.locator('.tree-scroll');
     expect(await scroller.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
     await expect(node('Writing')).toBeInViewport({ ratio: .98 });
+    // Writing starts a line of its own, and no line comes into it.
+    await expect(tree.locator('[data-link$="-Writing"]')).toHaveCount(0);
     await expect(tree).not.toContainText('more benefit');
     await expect(node('Masonry')).toContainText('Alpine Redoubt'); // Switzerland's Walls
     for (const card of await cards.all()) {
@@ -99,7 +100,6 @@ for (const size of SIZES) {
     await expect(node('Feudalism').getByTestId('tree-order-badge')).toHaveText(String(toFeudalism.length));
     await shot(page, size, '03-far-path-queued');
     // Back to the two-technology queue for the steps below.
-    await node('Feudalism').click();
     await page.getByRole('button', { name: 'Remove Feudalism from the queue' }).click();
     await page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); s.editOrders((o) => o.map((x) => x.type === 'SetResearchQueue' ? { ...x, techs: ['Masonry', 'Writing'] } : x)); });
     expect((await plan(page)).queue).toEqual(['Masonry', 'Writing']);
@@ -132,7 +132,6 @@ for (const size of SIZES) {
     await shot(page, size, '04b-details-hidden');
     await page.getByTestId('tree-details-toggle').click();
     await expect(page.locator('.tree-inspector')).toBeVisible();
-    await node('Writing').click();
     await page.getByRole('button', { name: 'Remove Writing from the queue' }).click();
     expect((await plan(page)).queue).not.toContain('Engineering');
     await page.keyboard.press('Escape');
@@ -158,6 +157,126 @@ for (const size of SIZES) {
   });
 }
 
+test.describe('as a new player finds it', () => {
+  test.use({ techPanel: 'default' });
+  for (const size of SIZES) {
+    test(`a click on a far technology moves nothing at ${size.width}x${size.height} (#5283)`, async ({ page }) => {
+      await page.setViewportSize(size);
+      await load(page, [], true);
+      const tree = page.getByTestId('tech-tree');
+      await expect(page.locator('.tree-inspector')).toHaveCount(0);
+      const far = tree.locator('.tree-node[data-tech="Gunpowder"]');
+      await far.hover();
+      const slip = page.getByTestId('tree-slip');
+      await expect(slip).toContainText('Gunpowder');
+      const box = (await slip.boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.y).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(size.width);
+      expect(box.y + box.height).toBeLessThanOrEqual(size.height);
+      // Where the tree is scrolled to, and the middle of every technology.
+      const places = () => page.evaluate(() => [document.querySelector('.tree-scroll')!.scrollLeft, ...[...document.querySelectorAll<HTMLElement>('.tree-node')].map((el) => {
+        const r = el.getBoundingClientRect();
+        return `${el.dataset.tech} ${Math.round((r.x + r.width / 2) / 2)} ${Math.round((r.y + r.height / 2) / 2)}`;
+      })]);
+      const before = await places();
+      await far.click();
+      await expect(far).toHaveAttribute('data-size', 'full');
+      expect(await places()).toEqual(before);
+      // The whole way there is queued in the row along the bottom, and × takes the last one out again without moving the tree.
+      const strip = page.getByTestId('tree-queue');
+      const queue = (await plan(page)).queue;
+      expect(queue.at(-1)).toBe('Gunpowder');
+      await expect(strip.locator('li')).toHaveCount(queue.length);
+      await shot(page, size, '10-far-click');
+      await strip.getByRole('button', { name: 'Remove Gunpowder from the queue' }).click();
+      await expect(far).toHaveAttribute('data-size', 'later');
+      expect(await places()).toEqual(before);
+      // A queued technology that can start today can go first.
+      const ready = strip.locator('li', { has: page.locator('[data-queue-tech="Writing"]') });
+      await ready.hover();
+      await ready.getByTestId('tree-queue-now').click();
+      expect((await plan(page)).queue[0]).toBe('Writing');
+    });
+
+    test(`hovering works again after a drag, and the wheel reaches the end of a long queue at ${size.width}x${size.height} (#5283)`, async ({ page }) => {
+      await page.setViewportSize(size);
+      await load(page, [], true);
+      const tree = page.getByTestId('tech-tree'), far = tree.locator('.tree-node[data-tech="Gunpowder"]');
+      const scroll = page.locator('.tree-scroll'), box = (await scroll.boundingBox())!;
+      const at = { x: box.x + box.width - 60, y: box.y + box.height - 8 };
+      await page.mouse.move(at.x, at.y);
+      await page.mouse.down();
+      await page.mouse.move(at.x - 360, at.y, { steps: 6 });
+      await page.mouse.up();
+      expect(await scroll.evaluate((el) => el.scrollLeft)).toBeGreaterThan(300);
+      await far.evaluate((el) => { el.closest('.tree-scroll')!.scrollLeft += el.getBoundingClientRect().left - 400; });
+      const spot = (await far.boundingBox())!;
+      await page.mouse.move(spot.x + spot.width / 2, spot.y + spot.height / 2, { steps: 4 });
+      await expect(page.getByTestId('tree-slip')).toContainText('Gunpowder');
+      await expect(page.getByTestId('tree-status')).toContainText('Click to research 16 technologies');
+      // The details keep clear of the technology's name as well as its pictures.
+      const slip = (await page.getByTestId('tree-slip').boundingBox())!, name = (await far.locator('.tn-head b').boundingBox())!;
+      expect(slip.x >= name.x + name.width || slip.x + slip.width <= name.x).toBe(true);
+      await page.mouse.down();
+      await page.mouse.up();
+      // The whole message is in view, and the bar is no taller for it.
+      const status = page.getByTestId('tree-status'), bar = await page.locator('.tree-toolbar').evaluate((el) => el.clientHeight);
+      const later = tree.locator('.tree-node[data-tech="AutonomousSystems"]');
+      await later.evaluate((el) => { el.closest('.tree-scroll')!.scrollLeft += el.getBoundingClientRect().left - 400; });
+      await later.hover();
+      await expect(status).toContainText('Shift+click to queue');
+      await shot(page, size, '12-long-message', true);
+      expect(await page.locator('.tree-toolbar').evaluate((el) => el.clientHeight)).toBe(bar);
+      expect(await status.evaluate((el) => [el.scrollWidth - el.clientWidth, el.getBoundingClientRect().bottom <= el.parentElement!.getBoundingClientRect().bottom])).toEqual([0, true]);
+      const strip = page.getByTestId('tree-queue'), row = (await strip.locator('ol').boundingBox())!;
+      await page.mouse.move(row.x + row.width / 2, row.y + 12);
+      for (let i = 0; i < 8; i++) await page.mouse.wheel(0, 600);
+      const gone = strip.getByRole('button', { name: 'Remove Gunpowder from the queue' });
+      await expect(gone).toBeInViewport({ ratio: .9 });
+      const x = (await gone.boundingBox())!;
+      await page.mouse.click(x.x + x.width / 2, x.y + x.height / 2);
+      await expect(far).toHaveAttribute('data-size', 'later');
+    });
+  }
+});
+
+test.describe('on a touch screen', () => {
+  test.use({ hasTouch: true });
+  for (const size of SIZES) {
+    test(`a tap on a far picture switches to it, and only its + adds it at ${size.width}x${size.height} (#5283)`, async ({ page }) => {
+      await page.setViewportSize(size);
+      await load(page, [], true);
+      const tree = page.getByTestId('tech-tree');
+      const tap = async (selector: string) => {
+        const el = tree.locator(selector);
+        await el.evaluate((node) => { const s = node.closest('.tree-scroll')!; s.scrollLeft += node.getBoundingClientRect().left - 200; });
+        const at = (await el.boundingBox())!;
+        await page.touchscreen.tap(at.x + at.width / 2, at.y + at.height / 2);
+      };
+      await tap('.tree-node[data-tech="Writing"]');
+      await expect.poll(async () => (await plan(page)).queue).toEqual(['Writing']);
+      // A switch takes the cheapest way there, so Writing is no longer first. An addition keeps what is under way first.
+      await tap('.tree-node[data-tech="Gunpowder"]');
+      await expect.poll(async () => (await plan(page)).queue.at(-1)).toBe('Gunpowder');
+      expect((await plan(page)).queue[0]).not.toBe('Writing');
+      const first = (await plan(page)).queue[0]!;
+      await tap('[data-tech-add="Banking"]');
+      await expect.poll(async () => (await plan(page)).queue.at(-1)).toBe('Banking');
+      expect((await plan(page)).queue[0]).toBe(first);
+      expect((await plan(page)).queue).toContain('Gunpowder');
+      await shot(page, size, '11-touch');
+      await expect(tree.locator('.tn-add-queue').first()).toBeAttached();
+      const middles = await tree.locator('.tree-node[data-size="later"]').evaluateAll((nodes) => nodes.map((node) => {
+        node.scrollIntoView({ block: 'nearest', inline: 'center' });
+        const r = node.getBoundingClientRect(), hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+        return node.contains(hit) ? '' : (node as HTMLElement).dataset.tech;
+      }));
+      expect(middles.filter(Boolean)).toEqual([]);
+    });
+  }
+});
+
 for (const size of SIZES) {
   test(`a queued card keeps its name on one line beside its date at ${size.width} (#2133)`, async ({ page }) => {
     await page.setViewportSize(size); await load(page, []);
@@ -172,10 +291,10 @@ for (const size of SIZES) {
     await expect(queued.locator('.tn-meta[data-late]').first()).toHaveText('After the game ends');
     const heads = await queued.evaluateAll((cards) => cards.map((card) => {
       const name = card.querySelector<HTMLElement>('.tn-head b')!, list = card.querySelector<HTMLElement>('.tn-benefits')!;
-      return { tech: card.getAttribute('data-tech'), lines: Math.round(name.offsetHeight / parseFloat(getComputedStyle(name).lineHeight)), cut: list.scrollHeight - list.clientHeight };
+      return { tech: card.getAttribute('data-tech'), lines: Math.round(name.offsetHeight / parseFloat(getComputedStyle(name).lineHeight)), cut: list.scrollHeight - list.clientHeight, clipped: name.scrollWidth - name.clientWidth };
     }));
     expect(heads.length).toBeGreaterThan(30);
-    expect(heads.filter((h) => h.lines !== 1 || h.cut > 1)).toEqual([]);
+    expect(heads.filter((h) => h.lines !== 1 || h.cut > 1 || h.clipped > 0)).toEqual([]);
     await shot(page, size, '06-long-names-queued');
   });
 }
@@ -215,22 +334,19 @@ test('the finished tree opens on its last era, and a click opens no hover card b
   await expect(tree.locator('.tree-era.current .tree-era-pips')).toBeInViewport({ ratio: .98 });
   await expect(tree.locator('.tree-node.selected')).toBeInViewport({ ratio: .98 });
   await shot(page, size, '08-finished-tree');
-  // A researched card can be clicked to read it, so it looks clickable: a hand, and an ink border under the pointer.
-  // The selected card keeps its ink outline there.
-  const border = (el: Element) => getComputedStyle(el).borderTopColor;
-  const outline = await tree.locator('.tree-node.selected').evaluate(border);
+  // A researched technology can be clicked to read it, so it looks clickable: a hand, and an ink ring under the pointer.
   const other = tree.locator('.tree-node.known:not(.selected)').last();
   await expect(other).toHaveCSS('cursor', 'pointer');
-  await expect(other).not.toHaveCSS('border-top-color', outline);
-  for (const node of [other, tree.locator('.tree-node.selected')]) {
-    await node.hover();
-    await expect(node).toHaveCSS('border-top-color', outline);
-  }
-  // With the details put away, clicking a card on the right brings them back under the pointer, which has not moved.
+  const ring = other.locator('.tn-benefits'), ink = await other.evaluate((el) => getComputedStyle(el).color);
+  await expect(ring).not.toHaveCSS('border-top-color', ink);
+  await other.hover();
+  await expect(ring).toHaveCSS('border-top-color', ink);
+  // With the details put away, clicking a technology on the right brings them back under the pointer, which has not moved.
   await page.getByTestId('tree-details-toggle').click();
+  await expect(page.locator('.tree-inspector')).toHaveCount(0);
   const card = tree.locator('.tree-node[data-tech="FusionPower"]');
-  await card.evaluate((el) => { const s = el.closest('.tree-scroll')!; s.scrollLeft += el.getBoundingClientRect().left - 700; });
-  const box = (await card.boundingBox())!, at = { x: box.x + 200, y: box.y + box.height / 2 };
+  await card.evaluate((el) => { const s = el.closest('.tree-scroll')!; s.scrollLeft += el.getBoundingClientRect().left - 840; });
+  const box = (await card.boundingBox())!, at = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
   await page.mouse.move(at.x, at.y);
   await page.mouse.down();
   await page.mouse.up();

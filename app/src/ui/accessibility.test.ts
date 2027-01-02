@@ -195,7 +195,7 @@ it('research is a named full-screen dialog, focuses Close and traps both Tab dir
   expect(document.getElementById(dialog.getAttribute('aria-labelledby')!)?.textContent).toBe('Research');
   const close = dialog.querySelector<HTMLButtonElement>('[aria-label="Close research"]')!;
   expect(document.activeElement).toBe(close);
-  const stops = [...dialog.querySelectorAll<HTMLElement>('button:not(:disabled), summary, [tabindex="0"]')].filter((el) => !el.closest('details:not([open])') || el.tagName === 'SUMMARY');
+  const stops = [...dialog.querySelectorAll<HTMLElement>('button:not(:disabled):not([tabindex="-1"]), summary, [tabindex="0"]')].filter((el) => !el.closest('details:not([open])') || el.tagName === 'SUMMARY');
   const first = stops[0], last = stops.at(-1)!;
   expect(first).toBe(close);
   first.focus();

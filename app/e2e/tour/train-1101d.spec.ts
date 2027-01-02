@@ -273,7 +273,7 @@ for (const size of SIZES) test.describe(`train 1101d ${size.name}`, () => {
     await expect(research).toBeVisible();
     await park(page, size);
     await shot(page, size, 'd42-research-future-era');
-    await research.getByRole('button', { name: 'Later eras' }).click();
+    await research.locator('[data-era-jump]').last().click();
     await park(page, size);
     await shot(page, size, 'd43-research-future-era-scrolled');
   });

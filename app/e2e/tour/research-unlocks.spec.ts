@@ -158,9 +158,8 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await research.locator('.tree-inspector summary').filter({ hasText: /^Research cost$/ }).click();
     // gate-allow: data.ts still says it
     await expect(research.locator('.tree-inspector')).toContainText(/Tech diffusion/);
-    await research.locator('.tree-plan summary').click();
-    await expect(research.locator('.tree-plan li')).toHaveCount(2);
-    await expect(research.locator('.tree-plan li small').first()).toHaveText(/^Done turn \d+$/);
+    await expect(research.getByTestId('tree-queue').locator('li')).toHaveCount(2);
+    await expect(research.getByTestId('tree-queue').locator('li small').first()).toHaveText(/^Done turn \d+$/);
     await shot(page, size, '90-research-forecast');
     await research.getByRole('button', { name: 'Close research', exact: true }).click();
 
@@ -388,7 +387,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await expect(research).not.toContainText('No benefit');
     await page.mouse.move(5, size.height / 2);
     await shot(page, size, '93-research-egypt-turn1');
-    await research.getByRole('button', { name: 'Later eras' }).click();
+    await research.locator('[data-era-jump="1"]').click();
     await shot(page, size, '93b-research-egypt-later-eras');
     // Compare: India on turn 1 with nothing known.
     {
