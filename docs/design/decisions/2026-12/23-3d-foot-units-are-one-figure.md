@@ -10,3 +10,5 @@ easier to read.
 
 **Cost.** A unit no longer hints at a formation. A pikeman seen from behind is slighter than his painting, which has a wide
 stance. Issue #2818.
+
+*Note (2027-01-02):* One figure remains the default; an opt-in Beta setting for multi-figure squads is recorded in [2027-01/02-3d-unit-squads-beta-option.md](../2027-01/02-3d-unit-squads-beta-option.md) (#5322).

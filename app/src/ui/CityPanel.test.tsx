@@ -11,10 +11,10 @@ import { CityList } from './CityList';
 import { useGuide } from './guideState';
 import { signed, TileFocusNote } from './bits';
 import { TileCard } from './TileCard';
-import { fromOffset } from '../hex';
+import { fromOffset, neighbors, tileIndex } from '../hex';
+import { siteBlocker } from '../settlement';
 import { FixtureClient, beginGreatDeed, beginWonder, idxOf, keepAliveCity } from '../test/fixtureEngine';
 import { useGame } from '../store';
-import { neighbors, tileIndex } from '../hex';
 import { FIRST_GROWTH, TECHS, sameItem, upgradeWallsCost } from '../data';
 import { projectRate } from '../cityProgress';
 import { WALLS_UNDER_ATTACK_NOTE } from '../format';
@@ -329,6 +329,38 @@ it('a camp tile card promises Gold, or Food for the Inca unless Mit\u2019a is sw
   for (const visible of [true, false]) {
     view.barbarian_camps = [{ pos: campPos, visible }];
     expect(text()).toContain('Clear it with a military unit once its guard is gone.');
+  }
+  // Rome on a legal city site sees the city-founding line both guarded and out of sight; an illegal site beside a city stays 50 Gold.
+  const legalSite = view.tiles.map((_, i) => fromOffset(i % view.width, Math.floor(i / view.width)))
+    .find((h) => siteBlocker(view, h) === null)!;
+  const romeBase: PlayerView = {
+    ...view,
+    cities: view.cities.map((c) => ({ ...c, occupied_from: null })),
+    players: view.players.map((p) => (p.id === view.me ? { ...p, faction: 'Rome' } : p)),
+    units: [...view.units, { ...view.units[0], id: 9998, owner: 255, kind: 'Spearman', pos: legalSite }],
+  };
+  for (const visible of [true, false]) {
+    const v: PlayerView = { ...romeBase, barbarian_camps: [{ pos: legalSite, visible }] };
+    act(() => root.render(<TileCard view={v} hex={legalSite} />));
+    const card = container.querySelector('.barbarian-camp')!.textContent!;
+    expect(card).toContain('Once its guard is gone, move in any military unit except a Scout to found a city there.');
+    expect(card).not.toContain('50 Gold');
+    const illegal: PlayerView = { ...romeBase, barbarian_camps: [{ pos: campPos, visible }] };
+    act(() => root.render(<TileCard view={illegal} hex={campPos} />));
+    expect(container.querySelector('.barbarian-camp')!.textContent!).toMatch(/for 50\s*Gold once its guard is gone/);
+  }
+  // The Celts and a teammate of the Celts get no Gold figure, guarded or out of sight.
+  for (const players of [
+    view.players.map((p) => (p.id === view.me ? { ...p, faction: 'Celts' as const } : p)),
+    view.players.map((p) => (p.id === view.me ? { ...p, faction: 'Rome' as const } : p.id === 1 ? { ...p, faction: 'Celts' as const, team: view.team } : p)),
+  ]) {
+    for (const visible of [true, false]) {
+      const v: PlayerView = { ...romeBase, players, barbarian_camps: [{ pos: legalSite, visible }] };
+      act(() => root.render(<TileCard view={v} hex={legalSite} />));
+      const card = container.querySelector('.barbarian-camp')!.textContent!;
+      expect(card).toContain('Clear it with a military unit once its guard is gone.');
+      expect(card).not.toContain('Gold');
+    }
   }
 });
 

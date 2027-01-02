@@ -19,7 +19,7 @@ const load = (industry = false, faction?: Faction, off: string[] = []) => {
   const seen = viewFromFixture(citiesFixture(), 0);
   const view = !faction ? seen : { ...seen, players: seen.players.map((p) => p.id === seen.me ? { ...p, faction } : p),
     rule_experiments: { ...seen.rule_experiments, faction_rules_off: off } } as typeof seen;
-  useGame.setState({ ...useGame.getInitialState(), views: [industry ? { ...view, industry: {} as never } : view], seat: 0, humans: [0], orders: [[]], errors: [[]], ready: [false] });
+  useGame.setState({ ...useGame.getInitialState(), screen: 'game', views: [industry ? { ...view, industry: {} as never } : view], seat: 0, humans: [0], orders: [[]], errors: [[]], ready: [false] });
   rows = [...destinations(useGame.getState(), () => {}, () => {}), ...guideTopics()];
 };
 beforeEach(() => load());

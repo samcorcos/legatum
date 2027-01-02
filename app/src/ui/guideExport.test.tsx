@@ -25,7 +25,7 @@ function chapters() {
     const root = window.document.createElement('div');
     root.innerHTML = renderToStaticMarkup(<GuideContent section={s.id} />);
     for (const el of root.querySelectorAll(`.touch-only, ${HISTORY_ONLY}`)) el.remove();
-    return { id: s.id, label: s.label, blocks: guideBlocks(root as unknown as Element) };
+    return { id: s.id, label: s.id === 'history' ? 'History' : s.label, blocks: guideBlocks(root as unknown as Element) };
   });
 }
 

@@ -28,7 +28,7 @@ beforeEach(() => {
   menu.mockClear();
   useMapDisplay.setState({ enabled: false });
   useSound.getState().update({ muted: false });
-  useGame.setState({ ...useGame.getInitialState(), views: [viewFromFixture(citiesFixture(), 0)], seat: 0, humans: [0], orders: [[]], errors: [[]], ready: [false] });
+  useGame.setState({ ...useGame.getInitialState(), screen: 'game', views: [viewFromFixture(citiesFixture(), 0)], seat: 0, humans: [0], orders: [[]], errors: [[]], ready: [false] });
   render(<CommandBar close={close} places={{ menu, sidebar: vi.fn() }} />);
 });
 afterEach(cleanup);
@@ -56,6 +56,16 @@ it('offers graphics quality only on the 3D map and changes the same setting as t
   expect(first().textContent).toContain('Set graphics quality to low');
   await userEvent.keyboard('{Enter}');
   expect(useMapDisplay.getState().quality).toBe('low');
+});
+
+it('offers 3D unit squads (Beta) only on the 3D map and toggles it in place', async () => {
+  await search('unit squads');
+  expect(screen.queryByText('Turn on 3D unit squads (Beta)')).toBeNull();
+  act(() => useMapDisplay.setState({ enabled: true, unitSquads: false }));
+  expect(first().textContent).toContain('Turn on 3D unit squads (Beta)');
+  await userEvent.keyboard('{Enter}');
+  expect(useMapDisplay.getState().unitSquads).toBe(true);
+  expect(first().textContent).toContain('Turn off 3D unit squads (Beta)');
 });
 
 it('changes an on/off setting in place, leaving the bar and the screen behind it open', async () => {

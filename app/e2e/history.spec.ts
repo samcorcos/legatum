@@ -57,16 +57,23 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
     await page.getByRole('button', { name: 'Details of Cataphract', exact: true }).click();
     await page.getByRole('button', { name: 'History of the Cataphract', exact: true }).click();
     await expect(heading('History of the Cataphract')).toBeInViewport();
+    const openPeople = async (people: string) => {
+      await guide.getByRole('navigation').getByRole('button', { name: /The peoples/ }).click();
+      await guide.getByRole('button', { name: 'History of ' + people, exact: true }).click();
+    };
     for (const [people, name] of [['Switzerland', 'the Alpine Redoubt'], ['India', 'the city of Lahore']] as const) {
+      await openPeople(people);
       const entry = guide.getByRole('region', { name: 'History of ' + people, exact: true });
       await entry.getByRole('button', { name: 'History of ' + name, exact: true }).click();
       await expect(heading('History of ' + name)).toBeInViewport();
     }
+    const search = guide.getByRole('combobox', { name: 'Search How to Play', exact: true });
     for (const name of ['Coal', 'Semiconductors']) {
+      await search.fill(name);
+      await search.press('Enter');
       const entry = guide.getByRole('region', { name: 'History of ' + name, exact: true });
       await entry.getByText('Read more', { exact: true }).click();
       await expect(entry.locator('[data-history-extra] p').last()).toBeVisible();
-      await entry.evaluate(el => el.scrollIntoView());
       if (process.env.LEGATUM_SHOTS) await page.screenshot({ path: `${process.env.LEGATUM_SHOTS}/${name}-${width}.png` });
     }
   });

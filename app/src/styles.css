@@ -725,12 +725,12 @@ dialog.settings-modal {
     padding-bottom: 6px;
   }
 }
-/* Allow room for the typed-question privacy notice on short desktop screens. */
-@media (min-width: 900px) and (max-height: 700px) {
-  dialog.settings-modal:has(.ask-settings) { width: 840px; }
-  .settings-body:has(.ask-settings) { columns: 2; column-gap: 32px; }
-  .settings-body:has(.ask-settings) > * { break-inside: avoid; }
-  .settings-body:has(.ask-settings) .combat-fx-settings { break-before: column; border-top: 0; }
+/* Allow room for the typed-question privacy notice and 3D map settings on desktop screens. */
+@media (min-width: 900px) and (max-height: 940px) {
+  dialog.settings-modal:has(.ask-settings, .map-view-row) { width: 840px; }
+  .settings-body:has(.ask-settings, .map-view-row) { columns: 2; column-gap: 32px; }
+  .settings-body:has(.ask-settings, .map-view-row) > * { break-inside: avoid; }
+  .settings-body:has(.ask-settings, .map-view-row) .combat-fx-settings { break-before: column; border-top: 0; }
 }
 .settings-body .seg.small button {
   min-width: 84px;
@@ -1482,6 +1482,19 @@ dialog.settings-modal {
 .map-view-row { flex-wrap: wrap; row-gap: 8px; }
 .map-view-row button:disabled { opacity: 0.45; cursor: default; }
 .map-view-row p { flex: 1 0 100%; margin: 0; font-size: 11px; color: var(--ink-2); }
+.settings-beta-tag {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 6px;
+  border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  border-radius: 3px;
+  font: 700 10px/1.3 var(--sans);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, var(--panel));
+  vertical-align: middle;
+}
 .settings-row .lbl {
   flex: none;
 }

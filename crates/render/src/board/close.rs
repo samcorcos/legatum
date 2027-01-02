@@ -402,6 +402,30 @@ impl Board {
         true
     }
 
+    /// Distance from a place (counted from `tile`'s centre) to the nearest road in any neighbouring hex,
+    /// measured against the bent, straying road actually drawn there.
+    pub(super) fn beyond_roads(&self, tile: u32) -> impl Fn([f32; 2]) -> f32 + use<> {
+        let w = self.size()[0];
+        let [x, y] = geom::center(tile as i32 % w, tile as i32 / w);
+        let next: Vec<_> = (0..6)
+            .filter_map(|e| self.beside(tile, e))
+            .filter(|&t| self.roads[t as usize] != 0)
+            .map(|t| {
+                let [a, b] = geom::center(t as i32 % w, t as i32 / w);
+                let road = self.roads[t as usize];
+                ([a - x, b - y], road, self.strays(t as usize))
+            })
+            .collect();
+        move |[a, b]: [f32; 2]| {
+            // Well short of the line between two hexes, no road beyond it is near.
+            let near = |[i, j]: [f32; 2]| (a * i + b * j) / geom::HEX_W > 0.5 * geom::HEX_W - SHORT;
+            let far = (next.iter())
+                .filter(|(middle, ..)| near(*middle))
+                .map(|([i, j], road, strays)| from_road([a - i, b - j], *road, *strays));
+            far.fold(f32::MAX, f32::min)
+        }
+    }
+
     /// Where everything in a town stands.
     fn set_out(
         &self,
@@ -501,23 +525,8 @@ impl Board {
                 pieces.push(stand(k, own, p, Some(DRESSING), false));
             }
         }
-        let next: Vec<_> = (0..6)
-            .filter_map(|e| self.beside(tile, e))
-            .map(|t| {
-                let [a, b] = geom::center(t as i32 % w, t as i32 / w);
-                let road = self.roads[t as usize];
-                ([a - x, b - y], road, self.strays(t as usize))
-            })
-            .collect();
-        let beyond = |[a, b]: [f32; 2]| {
-            // Well short of the line between two hexes, no road beyond it is near.
-            let near = |[i, j]: [f32; 2]| (a * i + b * j) / geom::HEX_W > 0.5 * geom::HEX_W - SHORT;
-            let far = (next.iter())
-                .filter(|(middle, ..)| near(*middle))
-                .map(|([i, j], road, strays)| from_road([a - i, b - j], *road, *strays));
-            far.fold(f32::MAX, f32::min)
-        };
-        for (k, p) in filling.standing(&town.plan, beyond) {
+        let beyond = self.beyond_roads(tile);
+        for (k, p) in filling.standing(&town.plan, beyond, cleared) {
             let model = filling.model(&p).to_string();
             pieces.push(stand(k + 1000, model, &p, Some(GAPS), true));
         }
@@ -1077,15 +1086,15 @@ mod tests {
         assert_eq!(frames.last().unwrap().1.len(), towns.len());
     }
 
-    /// A large town reaches into the next hexes. When a road there takes a new bend, what fills the town's gaps gets off it, and
-    /// all the rest stays.
+    /// A large town reaches into the next hexes. When a road there takes a new bend, both houses and what fills the town's gaps
+    /// get off it, and all the rest stays.
     #[test]
     fn a_near_town_gets_off_a_new_bend_in_the_next_hex() {
         let Some((d, q)) = &graphics() else {
             return eprintln!("skipped: no graphics here");
         };
         let [w, h] = GRASS;
-        let mut stood = 0;
+        let (mut stood_small, mut stood_houses) = (0, 0);
         for (town, hill, walls) in (0..24).map(|k| (105 + k, 152 + k, [0, 2][k % 2])) {
             let mut board = grass(d, q, Some(hill), &[(town, walls)]);
             // Every way out of the town goes to the middle of the next hex, and the one over the hill straight on or round a bend.
@@ -1103,28 +1112,217 @@ mod tests {
             board.set_view([x, y], 4.8, 50., 0., [1440., 900.]);
             frame(&mut board, d, q);
             install(&mut board, d, q, PACKS[1]);
-            // The small things, each with its place and its tint.
-            let mut stand = |roads: &[u8]| -> Vec<(String, [f32; 3], [u8; 3])> {
+            // The small things and the houses, each with its place and its tint.
+            type Snap = (String, [f32; 3], [u8; 3]);
+            let mut stand = |roads: &[u8]| -> (Vec<Snap>, Vec<Snap>, Vec<plan::Place>) {
                 board.update_roads(roads).unwrap();
                 board.prepare(d, q);
                 board.close_up(d);
                 let own = &board.closeups[&(town as u32)];
                 assert!(!own.stale);
-                let small = own.pieces.iter().filter(|p| p.yields);
-                small.map(|p| (p.model.clone(), p.at, p.tint)).collect()
+                let small = own
+                    .pieces
+                    .iter()
+                    .filter(|p| p.yields)
+                    .map(|p| (p.model.clone(), p.at, p.tint))
+                    .collect();
+                let houses = own
+                    .pieces
+                    .iter()
+                    .filter(|p| p.house)
+                    .map(|p| (p.model.clone(), p.at, p.tint))
+                    .collect();
+                let cleared = board
+                    .cleared
+                    .get(&(town as u32))
+                    .map_or(&[][..], Vec::as_slice);
+                let plan_places = board.towns[&(town as u32)]
+                    .plan
+                    .places
+                    .iter()
+                    .enumerate()
+                    .filter(|(k, _)| !cleared.contains(k))
+                    .map(|(_, p)| *p)
+                    .collect();
+                (small, houses, plan_places)
             };
             let off = |at: [f32; 3]| {
                 let [a, b] = geom::center(hill as i32 % w as i32, hill as i32 / w as i32);
                 let strays = strays(hill, bent[hill], true);
                 from_road([x + at[0] - a, y + at[1] - b], bent[hill], strays)
             };
-            let (before, after) = (stand(&roads), stand(&bent));
-            stood += before.iter().filter(|p| off(p.1) < 2.).count();
+            let off_place = |p: &plan::Place| {
+                let c = p.corners(0.);
+                let mids = [0, 1, 2, 3].map(|i| {
+                    let (a, b) = (c[i], c[(i + 1) % 4]);
+                    [0.5 * (a[0] + b[0]), 0.5 * (a[1] + b[1])]
+                });
+                c.iter()
+                    .chain(&mids)
+                    .chain([&p.at])
+                    .map(|&[px, py]| off([px, py, 0.]))
+                    .fold(f32::MAX, f32::min)
+            };
+            let (before, before_houses, before_plan) = stand(&roads);
+            let (after, after_houses, after_plan) = stand(&bent);
+            stood_small += before.iter().filter(|p| off(p.1) < 2.).count();
+            stood_houses += before_plan.iter().filter(|p| off_place(p) < 3.1).count();
             assert!(after.iter().all(|p| off(p.1) > 3.1));
+            assert!(after_plan.iter().all(|p| off_place(p) > 3.1));
             let far = |p: &&(_, [f32; 3], _)| off(p.1) > 12.;
             assert!(before.iter().filter(far).eq(after.iter().filter(far)));
-            assert_eq!(stand(&roads), before);
+            assert!(
+                before_houses
+                    .iter()
+                    .filter(far)
+                    .eq(after_houses.iter().filter(far))
+            );
+            assert_eq!(stand(&roads), (before, before_houses, before_plan));
         }
-        assert!(stood > 0, "nothing stood there");
+        assert!(stood_small > 0, "no small piece stood there");
+        assert!(stood_houses > 0, "no house stood there");
+    }
+
+    /// Classical cities also clear rendered furniture/planting that stands on a bent road in a neighbouring hex
+    /// while keeping every remaining furniture item at its original index.
+    #[test]
+    fn classical_furniture_gets_off_a_bent_road_in_the_next_hex() {
+        let Some((d, q)) = &graphics() else {
+            return eprintln!("skipped: no graphics here");
+        };
+        let [w, h] = GRASS;
+        let (town, hill) = (105usize, 152usize);
+        let mut board = Board::new(d, TextureFormat::Rgba8Unorm);
+        let mut tiles = vec![("Grassland", true, 0); w * h];
+        tiles[hill].0 = "Hills";
+        let land = serde_json::json!({"format": packets::FORMAT, "seat": 0, "size": [w, h], "tiles": tiles, "wonders": []});
+        board.update(d, &land.to_string()).unwrap();
+        let size = [1513u32, 171];
+        let dry = [255, 0, 0, 58].repeat((size[0] * size[1]) as usize);
+        board
+            .update_shores(d, q, size, [0, 0, size[0], size[1]], &dry)
+            .unwrap();
+        let cities = serde_json::json!([0, [{"tile": town, "id": town, "tier": 3, "people": 20, "era": 2, "faction": null, "walls": 0, "approaches": 0}]]);
+        board.update_cities(&cities.to_string()).unwrap();
+        install(&mut board, d, q, "town-classical-city");
+
+        let mut straight = vec![0u8; w * h];
+        straight[town] = 63;
+        for e in 0..6 {
+            straight[noise::neighbor_index(town, e, w as i32, h as i32).unwrap()] |=
+                1 << ((e + 3) % 6);
+        }
+        let mut bent = straight.clone();
+        (bent[hill], bent[hill + 48]) = (0b100100, 0b100000);
+
+        // End-to-end: bending the neighbouring road preserves furniture indices and keeps every piece consistent with beyond_roads.
+        board.update_roads(&straight).unwrap();
+        board.prepare(d, q);
+        let before_furniture = board.towns[&(town as u32)].furniture.clone();
+        assert!(!before_furniture.is_empty());
+        let straight_beyond = board.beyond_roads(town as u32);
+
+        board.update_roads(&bent).unwrap();
+        board.prepare(d, q);
+        let bent_beyond = board.beyond_roads(town as u32);
+        {
+            let own = &board.towns[&(town as u32)];
+            assert_eq!(own.furniture, before_furniture);
+            let cleared = board
+                .cleared
+                .get(&(town as u32))
+                .map_or(&[][..], Vec::as_slice);
+            let base = own.plan.places.len();
+            for (i, (_, p)) in own.furniture.iter().enumerate() {
+                assert_eq!(
+                    cleared.contains(&(base + i)),
+                    !p.clear_of(&bent_beyond),
+                    "Classical furniture #{i} clearance mismatch"
+                );
+            }
+        }
+
+        // Find a point in the neighbouring Hill hex that is clear of the straight road but hit by the bent road,
+        // plus a second point clear of both, and verify make_way + put_together omit only the colliding piece
+        // without shifting subsequent furniture indices.
+        let (sample_name, sample_place) = before_furniture
+            .iter()
+            .copied()
+            .find(|(name, _)| *name == "olive")
+            .unwrap_or(before_furniture[0]);
+        let [tx, ty] = geom::center(town as i32 % w as i32, town as i32 / w as i32);
+        let [hx, hy] = geom::center(hill as i32 % w as i32, hill as i32 / w as i32);
+        let [dx, dy] = [hx - tx, hy - ty];
+        let mut on_bend = None;
+        let mut far_clear = None;
+        for gy in -20..=20 {
+            for gx in -20..=20 {
+                let mut probe = sample_place;
+                probe.at = [dx * 0.68 + gx as f32 * 0.75, dy * 0.68 + gy as f32 * 0.75];
+                if on_bend.is_none()
+                    && probe.clear_of(&straight_beyond)
+                    && !probe.clear_of(&bent_beyond)
+                {
+                    on_bend = Some(probe);
+                }
+                if far_clear.is_none()
+                    && probe.clear_of(&straight_beyond)
+                    && probe.clear_of(&bent_beyond)
+                {
+                    far_clear = Some(probe);
+                }
+            }
+        }
+        let on_bend = on_bend.expect("expected a point hit only by the bent neighbouring road");
+        let far_clear = far_clear.expect("expected a point clear of both neighbouring roads");
+
+        let sample_indices = board
+            .models
+            .find("town-classical-city")
+            .unwrap()
+            .1
+            .pack
+            .models[sample_name]
+            .levels[0]
+            .indices
+            .len();
+        let town_indices = |b: &Board| {
+            b.models
+                .find(&built_town(town as u32))
+                .unwrap()
+                .1
+                .pack
+                .models["town"]
+                .levels[0]
+                .indices
+                .len()
+        };
+        let base_indices = town_indices(&board);
+        let (base_places, k0, expected_furniture) = {
+            let own = board.towns.get_mut(&(town as u32)).unwrap();
+            let k0 = own.furniture.len();
+            own.furniture.push((sample_name, on_bend));
+            own.furniture.push((sample_name, far_clear));
+            (own.plan.places.len(), k0, own.furniture.clone())
+        };
+        let k1 = k0 + 1;
+
+        board.unbuilt.insert(town as u32);
+        board.make_way();
+        board.put_together(d, town as u32);
+        assert_eq!(board.towns[&(town as u32)].furniture, expected_furniture);
+        let cleared_bent = &board.cleared[&(town as u32)];
+        assert!(cleared_bent.contains(&(base_places + k0)));
+        assert!(!cleared_bent.contains(&(base_places + k1)));
+        assert_eq!(town_indices(&board), base_indices + sample_indices);
+
+        // Straightening the neighbouring road restores the cleared furniture item cleanly.
+        board.roads = straight;
+        board.unbuilt.insert(town as u32);
+        board.make_way();
+        board.put_together(d, town as u32);
+        let cleared_straight = &board.cleared[&(town as u32)];
+        assert!(!cleared_straight.contains(&(base_places + k0)));
+        assert!(!cleared_straight.contains(&(base_places + k1)));
     }
 }

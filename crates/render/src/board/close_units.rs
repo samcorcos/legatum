@@ -223,7 +223,7 @@ impl Board {
         // One in the air keeps its lighter copy, whose loose parts are told apart (`flight::aloft`).
         let poses = self.poses.iter();
         for p in poses.filter(|p| zoomed && p.fade < 1. && p.air.is_none()) {
-            let (name, _) = self.piece(p);
+            let (name, piece) = self.piece(p);
             let [x, y] = p.at;
             let middle = [x, y, self.land.at(x, y) + 20.];
             if !self.close_units.offered.contains(&name)
@@ -232,7 +232,13 @@ impl Board {
             {
                 continue;
             }
-            let large = size(middle);
+            let figure_scale = if self.wet(p.home) {
+                1.
+            } else {
+                super::squad_formation(piece, self.units[p.unit].kind, self.unit_squads)
+                    .figure_scale
+            };
+            let large = size(middle) * figure_scale;
             if large > ASK {
                 let most = near.entry(format!("{name}-close")).or_insert(large);
                 *most = most.max(large);

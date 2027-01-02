@@ -1,0 +1,345 @@
+// @vitest-environment happy-dom
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, expect, it } from 'vitest';
+import { handleOverlayKey } from '../gameplayKeys';
+import { namedPieces } from '../historyLookup';
+import { Guide } from './Guide';
+import { GuideDialog } from './GuideDialog';
+import { guideTopics } from './guideIndex';
+import { isGuideSearchShortcut } from './guideState';
+import {
+  BUILDING_KINDS,
+  FACTIONS,
+  FACTION_INFO,
+  IMPROVEMENT_KINDS,
+  RULES,
+  TERRAIN_NAME,
+  UNIT_KINDS,
+  availableToPlayer,
+  itemName,
+  showPeoplesRules,
+  techName,
+  treeTechs,
+} from '../data';
+import { perkName } from '../promotion';
+import { RESOURCES, RESOURCE_INFO } from '../resources';
+import { useGame } from '../store';
+import type { PlayerView, ProductionItem, VeteranPerk } from '../types';
+import { WONDERS, WONDER_INFO } from '../wonders';
+import { searchDestinations } from './commandDestinations';
+import { guideContext } from './guideContext';
+import { allReferenceEntries, findReferenceEntry, techScienceCost, unitReferenceFacts } from './guideCatalog';
+import { buildGuideSearchIndex, searchGuide } from './guideSearch';
+import { useGuide } from './guideState';
+
+const initialGame = useGame.getInitialState();
+afterEach(() => {
+  cleanup();
+  showPeoplesRules(false);
+  useGame.setState(initialGame);
+  useGuide.getState().close();
+});
+
+it('finds and explains every named thing in the rules with no game open, with no duplicate labels', () => {
+  useGame.setState({ ...initialGame, screen: 'title', views: null });
+  const ctx = guideContext();
+  expect(ctx.inGame).toBe(false);
+  expect(ctx.industry).toBe(true);
+  const index = buildGuideSearchIndex(ctx);
+  // Every named thing (including unique units, Fighter, Bomber, Combat Drone, peoples) appears once.
+  const counts = new Map<string, number>();
+  for (const item of index) {
+    const key = item.label.toLowerCase().replace(/\s+/g, ' ').trim();
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  const duplicates = [...counts.entries()].filter(([, n]) => n > 1);
+  expect(duplicates).toEqual([]);
+
+  const items: ProductionItem[] = [
+    ...UNIT_KINDS.map((unit) => ({ kind: 'Unit', unit }) as const),
+    ...BUILDING_KINDS.map((building) => ({ kind: 'Building', building }) as const),
+    ...IMPROVEMENT_KINDS.map((improvement) => ({ kind: 'Improvement', improvement, tile: { q: 0, r: 0 } }) as const),
+  ];
+  const names = [
+    ...treeTechs(true).map((t) => techName(t, true)),
+    ...RESOURCES.map((r) => RESOURCE_INFO[r].name),
+    'Steel', 'Munitions', 'Machines', 'Microchips',
+    ...Object.values(TERRAIN_NAME),
+    ...FACTIONS.flatMap((f) => items.filter((it) => availableToPlayer(f, it, true)).map((it) => itemName(it, f))),
+    ...FACTIONS.map((f) => FACTION_INFO[f].name),
+    ...WONDERS.map((w) => WONDER_INFO[w].name),
+    ...(Object.keys(RULES.promotion.perks) as VeteranPerk[]).map(perkName),
+    'Siege',
+  ];
+  const missing = names.filter((name) => {
+    const hits = searchGuide(index, name);
+    return !hits.some((r) => r.label.toLowerCase() === name.toLowerCase() && r.text?.some((line) => line.length > 6));
+  });
+  expect(missing).toEqual([]);
+});
+
+it('searches Guide rules and peoples inside the rendered dialog without breaking command bar rules search', async () => {
+  useGame.setState({ ...initialGame, screen: 'title', views: null });
+  useGuide.getState().show('history');
+  render(<GuideDialog />);
+  await act(async () => { await new Promise((r) => setTimeout(r, 10)); });
+
+  const input = screen.getByRole('combobox', { name: 'Search How to Play' });
+  for (const [query, expected] of [
+    ['Open Borders', 'Open Borders'],
+    ['Roads', 'Roads'],
+    ['Fortify', 'Fortify'],
+    ['Veterans', 'Veterans'],
+    ['Switzerland', 'Switzerland'],
+  ] as const) {
+    fireEvent.change(input, { target: { value: query } });
+    const options = screen.getAllByRole('option').map((el) => el.textContent ?? '');
+    expect(options.some((t) => t.includes(expected)), `expected ${expected} for "${query}"`).toBe(true);
+  }
+
+  // Opening the Guide must never poison the shared `guideTopics()` cache used by the in-game command bar.
+  const topics = guideTopics();
+  expect(topics.length).toBeGreaterThan(100);
+  expect(searchDestinations(topics, 'open borders').some((r) => r.label === 'Open Borders')).toBe(true);
+});
+
+it('does not open the Guide on ? when another dialog traps keys', () => {
+  useGame.setState({ ...initialGame, screen: 'game', views: [] });
+  render(
+    <>
+      <Guide />
+      <dialog open onKeyDown={(e) => e.stopPropagation()}>
+        <button type="button">Inside dialog</button>
+      </dialog>
+    </>,
+  );
+  const btn = screen.getByRole('button', { name: 'Inside dialog' });
+  fireEvent.keyDown(btn, { key: '?' });
+  expect(useGuide.getState().open).toBe(false);
+});
+
+it('gives every unique unit accurate live copy without contradicting itself or repeating stats', () => {
+  const ctx = guideContext();
+  const uniqueUnits = namedPieces.filter(
+    (p): p is typeof p & { item: { kind: 'Unit'; unit: (typeof UNIT_KINDS)[number] } } => p.item.kind === 'Unit',
+  );
+  expect(uniqueUnits).toHaveLength(FACTIONS.length);
+  for (const piece of uniqueUnits) {
+    const facts = unitReferenceFacts(piece.item.unit, piece.people, ctx);
+    expect(facts.blurb.length, piece.name).toBeGreaterThan(10);
+    expect(facts.factionNote, piece.name).not.toContain('unique unit.');
+    expect(facts.blurb, piece.name).not.toMatch(/^\d+ strength/);
+  }
+  const elephant = unitReferenceFacts('Knight', 'India', ctx);
+  expect(elephant.blurb).not.toContain('charging a city');
+  expect(elephant.factionNote).toContain('no penalty charging a city');
+
+  const gaesatae = unitReferenceFacts('Phalangite', 'Celts', ctx);
+  expect(gaesatae.blurb).toContain('Celtic charge infantry');
+
+  const warakaq = unitReferenceFacts('Archer', 'Inca', ctx);
+  expect(warakaq.blurb).toContain('Inca slinger');
+
+  const hoplite = unitReferenceFacts('Spearman', 'Sparta', ctx);
+  expect(hoplite.blurb).toContain('+40% strength against mounted units');
+  expect(hoplite.blurb).toContain('Agoge');
+  expect(hoplite.blurb).not.toContain('20 strength');
+
+  const tagmatic = unitReferenceFacts('Pikeman', 'Byzantium', ctx);
+  expect(tagmatic.blurb).toContain('+40% strength against mounted units');
+  expect(tagmatic.blurb).toContain('Phalangite upgrade costs');
+  expect(tagmatic.blurb).not.toContain('36 strength');
+
+  const legionary = unitReferenceFacts('Phalangite', 'Rome', ctx);
+  expect(legionary.factionNote).toContain(': a city it founds');
+
+  const keshig = unitReferenceFacts('Knight', 'Mongols', ctx);
+  expect(keshig.factionNote).not.toContain('20 ranged');
+  expect(keshig.factionNote).not.toContain('range 2');
+  expect(keshig.factionNote).toContain('shoots or charges each turn');
+});
+
+it('refreshes live Guide search numbers when researched technologies change while the dialog stays mounted', async () => {
+  const baseView = {
+    me: 0,
+    players: [{ id: 0, faction: 'Rome' }],
+    rule_experiments: { industry: true },
+    research: { known: [], catalog: [], unlocks: [] },
+  } as unknown as PlayerView;
+  useGame.setState({ ...initialGame, screen: 'game', seat: 0, views: [baseView] });
+  useGuide.getState().show('history');
+  render(<GuideDialog />);
+  await act(async () => { await new Promise((r) => setTimeout(r, 10)); });
+
+  const input = screen.getByRole('combobox', { name: 'Search How to Play' });
+  fireEvent.change(input, { target: { value: 'wheat' } });
+  expect(screen.getAllByRole('option')[0]?.textContent).toContain('+2 Food with a Farm');
+
+  // Close the Guide (dialog stays mounted), research Crop Rotation, reopen and search again.
+  act(() => { useGuide.getState().close(); });
+  act(() => {
+    useGame.setState({
+      views: [{ ...baseView, research: { known: ['CropRotation'], catalog: [], unlocks: [] } } as unknown as PlayerView],
+    });
+    useGuide.getState().show('history');
+  });
+  await act(async () => { await new Promise((r) => setTimeout(r, 10)); });
+
+  fireEvent.change(input, { target: { value: 'wheat' } });
+  expect(screen.getAllByRole('option')[0]?.textContent).toContain('+3 Food with a Farm');
+});
+
+it('finds Combat Drones once with no duplicate History row and opens its Reference entry', () => {
+  useGame.setState({ ...initialGame, screen: 'title', views: null });
+  const navigated: { section: string; heading: string | null }[] = [];
+  const index = buildGuideSearchIndex(guideContext(), (t) => navigated.push(t));
+  const hits = searchGuide(index, 'combat drones');
+  expect(hits[0]?.label).toBe('Combat Drone');
+  expect(hits.filter((h) => h.target.heading === 'History of the Combat Drone')).toHaveLength(1);
+  hits[0]!.go();
+  expect(navigated).toEqual([{ section: 'history', heading: 'History of the Combat Drone' }]);
+});
+
+it('ignores stale views and peoples_test from a left game on the title screen, while using live people in a game', () => {
+  const mongolStandard = {
+    me: 0,
+    players: [{ id: 0, faction: 'Mongols' }],
+    rule_experiments: { industry: false, peoples_test: true },
+    research: { known: [], catalog: [], unlocks: [] },
+  } as unknown as PlayerView;
+
+  // In a game as Mongols (Standard + peoples_test): Combat Drone has 4 moves, Silicon, and Conscript replaces Cossack.
+  useGame.setState({ ...initialGame, screen: 'game', seat: 0, views: [mongolStandard] });
+  const inGameFacts = unitReferenceFacts('CombatDrone', undefined, guideContext());
+  expect(inGameFacts.moves).toBe(4);
+  expect(inGameFacts.materials.map((m) => `${m.amount} ${m.kind}`)).toEqual(['10 Silicon']);
+  expect(allReferenceEntries(guideContext()).some((e) => e.name === 'Cossack')).toBe(false);
+  // Conscript search resolves to the Musketman unit page rather than a generic chapter.
+  const conscriptHit = searchGuide(buildGuideSearchIndex(guideContext()), 'Conscript')[0];
+  expect(conscriptHit?.target).toEqual({ section: 'history', heading: 'History of the Musketman' });
+
+  // Leave the game (views still cached for Resume, screen back to title): reverts to Industry defaults, 3 moves, and all 13 unique units including Cossack.
+  useGame.setState({ screen: 'title' });
+  const titleCtx = guideContext();
+  expect(titleCtx.inGame).toBe(false);
+  expect(titleCtx.industry).toBe(true);
+  expect(titleCtx.faction).toBeUndefined();
+  expect(allReferenceEntries(titleCtx).filter((e) => e.kind === 'unit' && e.people)).toHaveLength(FACTIONS.length);
+  expect(allReferenceEntries(titleCtx).some((e) => e.name === 'Cossack')).toBe(true);
+  const titleFacts = unitReferenceFacts('CombatDrone', undefined, titleCtx);
+  expect(titleFacts.cost).toBe(560);
+  expect(titleFacts.costUnit).toBe('Production');
+  expect(titleFacts.moves).toBe(3);
+  expect(titleFacts.materials.map((m) => `${m.amount} ${m.kind}`)).toEqual(['30 Microchips']);
+  expect(titleFacts.requiresTech?.label).toBe('Autonomous Systems');
+  expect(titleFacts.upgradesFrom.map((u) => u.label)).toEqual(['Rocket Artillery']);
+});
+
+it('resolves every Reference entry by both its History title and plain name', () => {
+  const ctx = guideContext();
+  expect(findReferenceEntry('History of the Combat Drone', ctx)?.name).toBe('Combat Drone');
+  expect(findReferenceEntry('Combat Drone', ctx)?.id).toBe('History of the Combat Drone');
+  expect(findReferenceEntry('History of Autonomous Systems', ctx)?.name).toBe('Autonomous Systems');
+  expect(findReferenceEntry('History of Karakorum', ctx)?.name).toBe('Karakorum');
+});
+
+it('pushes Back steps on links and clears them on sidebar navigation or close', () => {
+  const guide = useGuide.getState();
+  guide.show('history');
+  guide.setCategory('units', 'Ranged');
+  guide.visit({ section: 'history', heading: 'History of the Combat Drone' }, { scrollTop: 140 });
+  guide.visit({ section: 'history', heading: 'History of Autonomous Systems' }, { scrollTop: 32 });
+  expect(useGuide.getState().history).toHaveLength(2);
+
+  useGuide.getState().back();
+  expect(useGuide.getState()).toMatchObject({
+    section: 'history',
+    heading: 'History of the Combat Drone',
+    restoreScroll: 32,
+  });
+  expect(useGuide.getState().history).toHaveLength(1);
+
+  useGuide.getState().back();
+  expect(useGuide.getState()).toMatchObject({
+    section: 'history',
+    heading: null,
+    category: 'units',
+    filter: 'Ranged',
+    restoreScroll: 140,
+  });
+  expect(useGuide.getState().history).toHaveLength(0);
+
+  // Sidebar click clears any remaining steps.
+  useGuide.getState().visit({ section: 'history', heading: 'History of the Combat Drone' }, { scrollTop: 20 });
+  expect(useGuide.getState().history).toHaveLength(1);
+  useGuide.getState().show('combat');
+  expect(useGuide.getState().history).toHaveLength(0);
+});
+
+it('clears search on the first Escape and closes the Guide on the second, in and out of a game', () => {
+  useGame.setState({ ...initialGame, screen: 'game', views: [] });
+  useGuide.getState().show('history');
+  render(<GuideDialog />);
+  const input = screen.getByRole('combobox', { name: 'Search How to Play' });
+  fireEvent.change(input, { target: { value: 'combat' } });
+  expect(useGuide.getState().open).toBe(true);
+
+  // Simulate the window capture-phase overlay handler used in GameScreen.
+  const firstEsc = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+  handleOverlayKey(firstEsc);
+  expect(useGuide.getState().open).toBe(true);
+
+  // GuideDialog clears the query on first Escape.
+  fireEvent.keyDown(input, { key: 'Escape' });
+  expect((input as HTMLInputElement).value).toBe('');
+  expect(useGuide.getState().open).toBe(true);
+
+  // Second Escape closes the Guide.
+  fireEvent.keyDown(input, { key: 'Escape' });
+  expect(useGuide.getState().open).toBe(false);
+});
+
+it('shows live technology Science costs for Industry and Standard rules', () => {
+  expect(techScienceCost('Currency', true)).toBe(28);
+  expect(techScienceCost('Currency', false)).toBe(32);
+  expect(techScienceCost('GuidedMissiles', true)).toBe(880);
+  expect(techScienceCost('GuidedMissiles', false)).toBe(1010);
+
+  // Verify the rendered Technologies tab reflects Industry (28 Science) on the title screen
+  // and Standard (32 Science) inside a Standard-mode game.
+  useGame.setState({ ...initialGame, screen: 'title', views: null });
+  useGuide.getState().show('history');
+  useGuide.getState().setCategory('technologies');
+  render(<GuideDialog />);
+  expect(screen.getByRole('button', { name: /Currency/ }).textContent).toContain('28 Science');
+
+  cleanup();
+  const standardView = {
+    me: 0,
+    players: [{ id: 0, faction: 'Rome' }],
+    rule_experiments: { industry: false },
+    research: { known: [], catalog: [], unlocks: [] },
+  } as unknown as PlayerView;
+  useGame.setState({ ...initialGame, screen: 'game', seat: 0, views: [standardView] });
+  render(<GuideDialog />);
+  expect(screen.getByRole('button', { name: /Currency/ }).textContent).toContain('32 Science');
+});
+
+it('allows ⌘K / Ctrl+K from Guide search but not from other inputs', () => {
+  const guideInput = document.createElement('input');
+  guideInput.setAttribute('data-guide-search', '');
+  const otherInput = document.createElement('input');
+  document.body.append(guideInput, otherInput);
+  try {
+    const onGuide = new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true });
+    Object.defineProperty(onGuide, 'target', { value: guideInput });
+    expect(isGuideSearchShortcut(onGuide)).toBe(true);
+
+    const onOther = new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true });
+    Object.defineProperty(onOther, 'target', { value: otherInput });
+    expect(isGuideSearchShortcut(onOther)).toBe(false);
+  } finally {
+    guideInput.remove();
+    otherInput.remove();
+  }
+});

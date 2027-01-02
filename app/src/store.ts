@@ -3830,7 +3830,9 @@ export const pendingAlarms = (s: Pick<State, 'report' | 'seat' | 'alarmSeen' | '
 // Empire colours follow the faction: tell the colour helpers who is who before any component renders the new views.
 useGame.subscribe((state, previous) => {
   const view = state.views?.[state.seat] ?? state.views?.[0];
-  if (state.views !== previous.views || state.screen !== previous.screen) showPeoplesRules(!!view?.rule_experiments?.peoples_test);
+  if (state.views !== previous.views || state.screen !== previous.screen) {
+    showPeoplesRules(state.screen === 'game' && !!view?.rule_experiments?.peoples_test);
+  }
   if (view?.players && (state.views !== previous.views || state.seat !== previous.seat)) {
     setSeatFactions(view.players.map((p) => p.faction), unmetSeats(view), colorsOf(view.players));
   }

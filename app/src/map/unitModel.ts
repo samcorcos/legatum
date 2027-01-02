@@ -13,7 +13,7 @@ import { mapFactionColor } from './style';
 export type UnitColor = [number, number, number, number];
 /** Matches legatum_render::board::packets::Unit. `faction` is null for barbarians (`raider`), and for an empire this seat has not met. `gear` is
  * the siege gear the 2D map draws beside it. */
-export interface UnitPiece { id: number; kind: UnitKind; faction: Faction | null; color: UnitColor; gear?: SiegeProp; raider?: true }
+export interface UnitPiece { id: number; kind: UnitKind; faction: Faction | null; color: UnitColor; gear?: SiegeProp; raider?: true; hp?: number }
 
 /** The neutral owner's blood red. */
 export const RAIDER_COLOR: UnitColor = [0x9a, 0x33, 0x22, 255];
@@ -49,7 +49,8 @@ export function ownerColor(view: PlayerView, owner: number): [number, number, nu
 
 export function unitPiece(view: PlayerView, unit: UnitView): UnitPiece {
   const { id, kind, owner } = unit, met = ownersOf(view).get(owner), gear = siegePropFor(view, unit);
-  return { id, kind, faction: met?.faction ?? null, color: met?.color ?? (isBarbarian(owner) ? RAIDER_COLOR : UNMET_COLOR), ...(gear && { gear }), ...(isBarbarian(owner) && { raider: true as const }) };
+  const hp = typeof unit.hp === 'number' && Number.isFinite(unit.hp) ? Math.max(0, Math.min(100, Math.round(unit.hp))) : 100;
+  return { id, kind, faction: met?.faction ?? null, color: met?.color ?? (isBarbarian(owner) ? RAIDER_COLOR : UNMET_COLOR), ...(gear && { gear }), ...(isBarbarian(owner) && { raider: true as const }), ...(hp < 100 && { hp }) };
 }
 
 /**

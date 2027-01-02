@@ -1,7 +1,7 @@
 import { feel, useCombatFx, useHaptics, useSound } from '../feel';
 import { hapticsAvailable } from '../feel/haptics';
 import { fullscreenSupported, installApp, runningInstalled, setFullscreen, useDisplay } from '../platform/display';
-import { chooseMap, chooseQuality, gpuSupported, previewEnabled, useMapDisplay } from '../platform/mapDisplay';
+import { chooseMap, chooseQuality, chooseUnitSquads, gpuSupported, previewEnabled, useMapDisplay } from '../platform/mapDisplay';
 import { useAdvisor } from './advisorModel';
 import { ASK_URL, useAskClaude } from './ask/askClaude';
 import type { Destination } from './commandDestinations';
@@ -38,6 +38,7 @@ export function useSettingRows(openSettings: () => void): Destination[] {
       label: 'Set graphics quality to ' + next, detail: 'Settings · 3D map', aliases: 'performance graphics quality speed detail',
       go: () => { feel.select(); chooseQuality(next); },
     });
+    rows.push(toggle('3D unit squads (Beta)', 'squads formations beta 3d units figures', map.unitSquads, (on) => { feel.select(); chooseUnitSquads(on); }));
   }
   rows.push(
     // Turning him off takes a visit to Settings (Sam, 2027-01-01, #5279); hearing less, or having him back, is one press.
