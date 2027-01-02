@@ -319,15 +319,15 @@ describe('lobby', () => {
     return { shown: [...shown].sort(), started: [...started].sort() };
   };
 
-  it('Random can draw every faction', () => {
-    const all = [...FACTIONS].sort();
-    expect(drawn()).toEqual({ shown: all, started: all });
+  it('Random can draw every non-beta faction and skips beta factions', () => {
+    const nonBeta = FACTIONS.filter((f) => !FACTION_SHEETS[f].beta).sort();
+    expect(drawn()).toEqual({ shown: nonBeta, started: nonBeta });
   });
 
   it('the lobby preview skips a beta faction', () => {
     FACTION_SHEETS.Athens.beta = true;
     try {
-      expect(drawn().shown).toEqual(FACTIONS.filter((f) => f !== 'Athens').sort());
+      expect(drawn().shown).toEqual(FACTIONS.filter((f) => !FACTION_SHEETS[f].beta).sort());
     } finally {
       delete FACTION_SHEETS.Athens.beta;
     }

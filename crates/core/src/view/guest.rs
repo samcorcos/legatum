@@ -539,6 +539,7 @@ fn stranger(p: &PlayerPublic) -> PlayerPublic {
         faction_goal_done: false,
         tomb_work: false,
         tomb_turns: 0,
+        hajj_turns: 0,
         era: 0,
         gold: 0,
         economy: 0,
@@ -753,6 +754,8 @@ fn hide_in_event(
         | Event::TombStarted { player, .. }
         | Event::TombPaused { player, .. }
         | Event::TombRaised { player, .. }
+        | Event::HajjStarted { player }
+        | Event::HajjEnded { player, .. }
         | Event::WildCalled { player, .. } => seats.player(player),
         Event::FreeTechsChosen {
             from: Some(from), ..

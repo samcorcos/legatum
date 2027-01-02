@@ -454,6 +454,8 @@ pub fn visible_events(
                 | Event::TombStarted { .. }
                 | Event::TombPaused { .. }
                 | Event::TombRaised { .. }
+                | Event::HajjStarted { .. }
+                | Event::HajjEnded { .. }
                 | Event::SignalBroadcast { .. }
                 | Event::RoadsLaid { .. }
                 | Event::WildCalled { .. }
@@ -604,6 +606,7 @@ pub fn visible_events(
                 | Event::ResourcesRevealed { player, .. }
                 | Event::DepositLow { player, .. }
                 | Event::DepositEmpty { player, .. }
+                | Event::MandekaluLoot { player, .. }
                 | Event::ResearchQueueAdvanced { player, .. }
                 | Event::OrderFailed { player, .. } => teammates.contains(player),
             };

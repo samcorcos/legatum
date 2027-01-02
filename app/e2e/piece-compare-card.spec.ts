@@ -158,6 +158,7 @@ const PICKER_SAYS: Record<(typeof FACTIONS)[number], string[]> = {
   Egypt: ['Royal Granary replaces Granary', 'Chariot Archer replaces Archer'],
   Russia: ['Zemstvo replaces Mill', 'Cossack replaces Cavalry'],
   Inca: ['Tambos replaces Roadworks', "Warak'aq replaces Archer"],
+  Mali: ['Sankore Madrasa replaces University', 'Mandekalu Cavalry replaces Knight'],
 };
 
 for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }]) {

@@ -164,6 +164,6 @@ describe('every building of every people', () => {
       if (new Set(t.tip).size !== t.tip.length) wrong.push(`${where}repeats: ${t.tip.join(' ')}`);
     }
     expect([...new Set(wrong)]).toEqual([]);
-    expect(new Set(cases.map(([f]) => f)).size).toBe(13);
+    expect(new Set(cases.map(([f]) => f)).size).toBe(14);
   });
 });

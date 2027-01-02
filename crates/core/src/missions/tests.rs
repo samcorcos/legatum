@@ -172,11 +172,14 @@ fn problems(f: Faction) -> Vec<String> {
         if m.deeds.is_empty() || m.deeds.len() > 3 || m.site.is_empty() {
             say("needs one to three deeds and a site".into());
         }
-        // Something must happen after it begins. Rome founds its Colonia only while this mission is
-        // under way; other great deeds may be done already.
-        let colonia = goals::default_rule(f) == goals::GoalRule::Colonia;
+        // Something must happen after it begins. Rome founds its Colonia and Mali runs its Great
+        // Hajj only while this mission is under way; other great deeds may be done already.
+        let starts_in_mission = matches!(
+            goals::default_rule(f),
+            goals::GoalRule::Colonia | goals::GoalRule::Hajj
+        );
         if m.deeds.iter().all(|d| {
-            !(colonia && *d == Deed::GreatDeed)
+            !(starts_in_mission && *d == Deed::GreatDeed)
                 && matches!(
                     d,
                     Deed::Fortify(_)
@@ -481,6 +484,7 @@ tree_tests! {
     tree_germany Germany
     tree_inca Inca
     tree_india India
+    tree_mali Mali
     tree_mongols Mongols
     tree_rome Rome
     tree_russia Russia
@@ -524,6 +528,7 @@ const PRIZE_PLURALS: &[(&str, &str)] = &[
     ("Knight", "Knights"),
     ("Legionary", "Legionaries"),
     ("Main Battle Tank", "Main Battle Tanks"),
+    ("Mandekalu Cavalry", "Mandekalu Cavalry"),
     ("Mechanised Infantry", "Mechanised Infantry"),
     ("Panzer", "Panzers"),
     ("Phalangite", "Phalangites"),

@@ -106,7 +106,7 @@ Everything here is recorded from the running game. The close-up shots hide the l
     <td width="50%" valign="top"><picture>
     <source type="image/avif" srcset="docs/media/loop-factions.avif">
     <img src="docs/media/loop-factions.jpg" alt="The people picker, with each people's strengths and drawbacks." width="100%">
-  </picture><br><sub><b>Thirteen peoples.</b> Every strength has a price.</sub></td>
+  </picture><br><sub><b>Fourteen peoples.</b> Every strength has a price.</sub></td>
     <td width="50%" valign="top"><picture>
     <source type="image/avif" srcset="docs/media/loop-diplomacy.avif">
     <img src="docs/media/loop-diplomacy.jpg" alt="A rival's answer to an offer, with the reasons for and against." width="100%">
@@ -133,7 +133,7 @@ If you have played *Civilization*, *Old World* or *Humankind*, you already know 
 - **You have to fight for it.** Points come from missions in your people's real history and from rival capitals a Peace gives you. A team that has never fought a rival can't win.
 - **No dice and no hidden maths.** The forecast shows the exact result of an attack. Yields, costs and combat strengths open into a breakdown.
 - **An AI that plays by your rules.** It gets no bonuses on any level and sees only what a player in its seat would see. Every level is the same AI. On Very Easy and Easy its cities make less, and AI and barbarian units are weaker. [How the AI works](ARCHITECTURE.md#what-the-ai-can-see-and-do).
-- **Thirteen peoples, each with its own way to play.** Switzerland, India, Byzantium, Germany, the Celts, the Mongols, Sparta, Athens, the Aztecs, Egypt, Rome, Russia and the Inca each have a signature strength, a drawback that pays for it, and 16 missions drawn from their real history. <!-- peoples-count -->
+- **Fourteen peoples, each with its own way to play.** Switzerland, India, Byzantium, Germany, the Celts, the Mongols, Sparta, Athens, the Aztecs, Egypt, Rome, Russia, the Inca and Mali each have a signature strength, a drawback that pays for it, and 16 missions drawn from their real history. <!-- peoples-count -->
 - **No single best plan.** Rushing, expanding and building an economy are each meant to have a counter. Growing, by settling or by conquest, is the heart of the game.
 
 ## What is in the game
@@ -152,7 +152,7 @@ A full game takes three to six hours. It saves as you go.
 
 ## Play it
 
-**[Play in your browser](https://playlegatum.com).** It's free, there is nothing to install, and you can start without an account. A free account opens all 13 factions, Large maps and games with up to 8 empires. Legatum is made for a laptop or desktop and tested most in Chrome. Tablets work; phones don't. The 3D map needs a browser with WebGPU, and others get the 2D map.
+**[Play in your browser](https://playlegatum.com).** It's free, there is nothing to install, and you can start without an account. A free account opens all 14 factions, Large maps and games with up to 8 empires. Legatum is made for a laptop or desktop and tested most in Chrome. Tablets work; phones don't. The 3D map needs a browser with WebGPU, and others get the 2D map.
 
 **With friends:** choose Multiplayer, then Host Game, and send them the invite link. The game runs in the host's browser tab, so the host keeps it open while you play. To stop and carry on later, the host saves the game to a file and hosts it again.
 

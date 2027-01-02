@@ -394,7 +394,7 @@ it('limits a guest without an account to the starters only when the host has non
     };
     const locks = () => host.querySelectorAll('.seat-row.mine .fs-tile-lock').length;
     show(false);
-    expect(locks()).toBe(7);
+    expect(locks()).toBe(8);
     show(true);
     expect(locks()).toBe(0);
   } finally {

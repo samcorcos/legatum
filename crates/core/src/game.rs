@@ -53,6 +53,8 @@ pub fn blank_game(setup: &GameSetup, map: Map) -> GameState {
             tomb_work: false,
             tomb_turns: 0,
             tomb_city: None,
+            hajj_turns: 0,
+            hajj_last_paid: Default::default(),
             free_techs_pending: 0,
             free_techs_from: None,
             free_techs_captured: None,

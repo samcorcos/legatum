@@ -50,6 +50,9 @@ pub enum GoalRule {
     Tomb,
     /// Inca: hold at least +100 net Food surplus per turn across all owned cities (Live).
     ImperialGranaries,
+    /// Mali: The Great Hajj — for 10 consecutive turns while active in the mission's city, all
+    /// Gold earned by Malian cities and deposits goes equally to met Gold-using rivals (Permanent).
+    Hajj,
 }
 
 /// Switzerland: the treasury a hoard needs.
@@ -74,6 +77,8 @@ pub const COLONIA_BORDER_REACH: i32 = 2;
 pub const TOMB_TURNS: u32 = 15;
 /// Inca, The Imperial Granaries: net Food surplus per turn across all owned cities combined.
 pub const INCA_GRANARIES_NET_FOOD: i32 = 100;
+/// Mali, The Great Hajj: consecutive turns of diverting all city and deposit Gold to met rivals.
+pub const HAJJ_TURNS: u32 = 10;
 
 /// The rules facts of a great deed. Text (names, rule sentences) lives in the app's
 /// `FACTION_GOAL`, which reads these numbers from the generated rules.
@@ -101,6 +106,7 @@ pub fn default_rule(faction: Faction) -> GoalRule {
         Faction::Egypt => GoalRule::Tomb,
         Faction::Rome => GoalRule::Colonia,
         Faction::Inca => GoalRule::ImperialGranaries,
+        Faction::Mali => GoalRule::Hajj,
         // No mission of the Aztecs or Russia asks for one.
         _ => GoalRule::None,
     }
@@ -139,6 +145,7 @@ pub fn goal_switch(rule: GoalRule) -> Option<FactionRule> {
         GoalRule::Colonia => Some(FactionRule::RomeGoal),
         GoalRule::Tomb => Some(FactionRule::EgyptGoal),
         GoalRule::ImperialGranaries => Some(FactionRule::IncaGoal),
+        GoalRule::Hajj => Some(FactionRule::MaliGoal),
     }
 }
 
@@ -192,6 +199,12 @@ pub fn spec_for(rule: GoalRule) -> GoalSpec {
             GoalKind::Live,
             INCA_GRANARIES_NET_FOOD,
             "net Food surplus per turn",
+        ),
+        // The Great Hajj: permanent, 10 consecutive turns sending all city and deposit Gold to met rivals.
+        GoalRule::Hajj => goal(
+            GoalKind::Permanent,
+            HAJJ_TURNS as i32,
+            "consecutive turns of the Great Hajj",
         ),
     }
 }
@@ -250,8 +263,8 @@ pub fn met(state: &GameState, p: PlayerId) -> bool {
     match rule(state, p) {
         GoalRule::None => false,
         GoalRule::Hoard => player.gold >= rule_target(GoalRule::Hoard),
-        // Actions: the action itself sets `faction_goal_done`.
-        GoalRule::Broadcast | GoalRule::Retire => player.faction_goal_done,
+        // Actions & sequential deeds: completion sets `faction_goal_done`.
+        GoalRule::Broadcast | GoalRule::Retire | GoalRule::Hajj => player.faction_goal_done,
         GoalRule::Diwan => diwan_holder(state, p) == Some(p) && occupied_site(state, p).is_none(),
         GoalRule::Walls => constantinople_walls_city(state, p).is_some(),
         GoalRule::Factories => {
@@ -508,6 +521,62 @@ pub fn tomb_turn_end(state: &mut GameState, p: PlayerId) -> Option<CityId> {
     player.tomb_turns = 0;
     player.tomb_city = Some(site);
     Some(site)
+}
+
+/// Met rivals of `p` who can receive Gold from Mali's Great Hajj: living empires on another team
+/// that `p` has met and that can hold Gold (excluding teammates and no-Gold empires like Inca).
+pub fn hajj_recipients(state: &GameState, p: PlayerId) -> Vec<PlayerId> {
+    let off = state.setup.rule_experiments.faction_rules_off;
+    let team = state.team_of(p);
+    state
+        .players
+        .iter()
+        .filter(|q| {
+            q.alive
+                && q.team != team
+                && !data::no_gold_rules(off, q.faction)
+                && state.diplomacy.as_ref().is_none_or(|d| d.met(team, q.team))
+        })
+        .map(|q| q.id)
+        .collect()
+}
+
+/// Whether empire `p`'s Great Hajj is actively running this turn: its Great Deed mission is active
+/// in a city `p` still owns (not occupied), the deed is not done or ablated, and at least one
+/// eligible met rival exists to receive the Gold.
+pub fn hajj_active(state: &GameState, p: PlayerId) -> bool {
+    !p.is_barbarian()
+        && rule(state, p) == GoalRule::Hajj
+        && !state.player(p).faction_goal_done
+        && !switched_off(state, p)
+        && crate::missions::great_deed_city(state, p)
+            .and_then(|id| state.cities.get(&id))
+            .is_some_and(|c| crate::limited_wars::owns(state, p, c))
+        && !hajj_recipients(state, p).is_empty()
+}
+
+/// End of turn for Mali's Great Hajj: increments consecutive turns while active; resets to 0 if
+/// interrupted or no eligible rival exists. Returns `Some(true)` on completing `HAJJ_TURNS`,
+/// `Some(false)` when an active Hajj ends before finishing, or `None` otherwise.
+pub fn hajj_turn_end(state: &mut GameState, p: PlayerId, started_this_turn: bool) -> Option<bool> {
+    if rule(state, p) != GoalRule::Hajj || state.player(p).faction_goal_done {
+        return None;
+    }
+    if !state.player(p).alive || !hajj_active(state, p) {
+        let was_running = state.player(p).hajj_turns > 0 || started_this_turn;
+        let player = state.player_mut(p);
+        player.hajj_turns = 0;
+        player.hajj_last_paid.clear();
+        return was_running.then_some(false);
+    }
+    let player = state.player_mut(p);
+    player.hajj_turns += 1;
+    if player.hajj_turns >= HAJJ_TURNS {
+        player.faction_goal_done = true;
+        player.hajj_last_paid.clear();
+        return Some(true);
+    }
+    None
 }
 
 /// Every standing royal tomb, for the public view.
@@ -797,6 +866,15 @@ pub fn view(state: &GameState, p: PlayerId) -> Option<FactionGoalView> {
                     )
                 }
             }
+        }
+        GoalRule::Hajj => {
+            let target = HAJJ_TURNS as i32;
+            let n = if player.faction_goal_done {
+                target
+            } else {
+                player.hajj_turns.min(HAJJ_TURNS) as i32
+            };
+            (n, target, format!("The Great Hajj · {n} of {target} turns"))
         }
     };
     Some(FactionGoalView {

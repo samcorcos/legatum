@@ -170,4 +170,17 @@ export const namedUnitHistory: Record<string, HistoryReading> = {
       { label: 'World History Encyclopedia: weapons in Inca armies', url: 'https://www.worldhistory.org/Inca_Warfare/' },
     ],
   },
+  'Mandekalu Cavalry': {
+    title: 'History of Mandekalu Cavalry', place: 'The Mali Empire, West Africa', period: '1200s to 1400s',
+    summary: 'Heavy cavalry formed the striking arm of the Mali Empire across the open grasslands of the Sahel. Rulers imported North African warhorses across the Sahara using bullion from Bambuk and Buré, equipping noble riders with iron spears, swords and padded or mail armour. These horsemen guarded caravan towns such as Timbuktu and Gao and extended imperial rule along the Niger bend.',
+    more: [
+      'Maintaining horses south of the Sahara was costly because tsetse flies limited breeding in the wetter forests. Importing mounts and trappings bound Mali’s military power directly to its trans-Saharan trade.',
+      'Legatum gives Mandekalu Cavalry the place of the Knight and lets it carry off the materials of the units it destroys.',
+    ],
+    related: ['History of Mali', 'History of the Knight'],
+    sources: [
+      { label: 'Encyclopædia Britannica: Mali Empire', url: 'https://www.britannica.com/place/Mali-historical-empire-Africa' },
+      { label: 'Encyclopædia Britannica: Musa I of Mali', url: 'https://www.britannica.com/biography/Musa-I-of-Mali' },
+    ],
+  },
 };

@@ -176,6 +176,7 @@ const CASES: Record<Event['type'], [string, Event, Tone][]> = {
     ['theirs', ev({ type: 'ProvinceFormed', owner: 2, city: 5, name: 'Far', at }), 'neutral'],
   ],
   FlowerWars: [['yours', ev({ type: 'FlowerWars', city: 1, owner: 0, population: 3 }), 'good'], ['theirs', ev({ type: 'FlowerWars', city: 1, owner: 2, population: 3 }), 'neutral']],
+  MandekaluLoot: [['yours', ev({ type: 'MandekaluLoot', player: 0, victim: 'Knight', at, materials: [['Steel', 10]] }), 'good'], ['theirs', ev({ type: 'MandekaluLoot', player: 2, victim: 'Knight', at, materials: [['Steel', 10]] }), 'neutral']],
   CityGrew: [['yours', ev({ type: 'CityGrew', city: 1, owner: 0, population: 3 }), 'good']],
   CityStarved: [['yours', ev({ type: 'CityStarved', city: 1, owner: 0, population: 2 }), 'bad']],
   CityLiberated: [
@@ -305,6 +306,16 @@ const CASES: Record<Event['type'], [string, Event, Tone][]> = {
   TombRaised: [
     ['yours', ev({ type: 'TombRaised', player: 0, city: 1, name: 'Thebes', at: { q: 3, r: 3 } }), 'good'],
     ['theirs', ev({ type: 'TombRaised', player: 2, city: 5, name: 'Memphis', at: { q: 3, r: 3 } }), 'neutral'],
+  ],
+  HajjStarted: [
+    ['yours', ev({ type: 'HajjStarted', player: 0 }), 'neutral'],
+    ['theirs', ev({ type: 'HajjStarted', player: 2 }), 'neutral'],
+  ],
+  HajjEnded: [
+    ['yours completed', ev({ type: 'HajjEnded', player: 0, completed: true }), 'good'],
+    ['yours interrupted', ev({ type: 'HajjEnded', player: 0, completed: false }), 'bad'],
+    ['theirs completed', ev({ type: 'HajjEnded', player: 2, completed: true }), 'neutral'],
+    ['theirs interrupted', ev({ type: 'HajjEnded', player: 2, completed: false }), 'neutral'],
   ],
   VeteranRetired: [['yours', ev({ type: 'VeteranRetired', player: 0, unit: 7, kind: 'Spearman', city: 1, retired: 2, of: 3 }), 'good']],
   WildCalled: [

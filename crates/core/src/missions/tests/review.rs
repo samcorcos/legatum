@@ -422,7 +422,7 @@ fn building_prizes_used_in_later_chapters() {
             }
         }
     }
-    assert_eq!(links, 6, "recheck the prize links when editing a tree");
+    assert_eq!(links, 8, "recheck the prize links when editing a tree");
 }
 
 #[test]

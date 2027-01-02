@@ -720,6 +720,53 @@ fn sim_tile_potential(
     potential
 }
 
+/// Count worked, unpillaged, non-landmark strategic deposits on `sim`'s worked land (including
+/// city centre), mirroring `legatum_core::economy::sankore_deposits`.
+fn sim_sankore_deposits(
+    view: &PlayerView,
+    sim: &SimCity<'_>,
+    edits: &SimMapEdits,
+    known_techs: &KindSet<TechId>,
+) -> i32 {
+    let c = sim.view;
+    let knows = |tech: TechId| known_techs.contains(&tech);
+    let mut count = 0;
+    for &h in &sim.territory {
+        if h.distance(c.pos) > data::CITY_WORK_RADIUS {
+            continue;
+        }
+        let Some(tile) = view.tile(h) else {
+            continue;
+        };
+        if tile.landmark.is_some() || edits.new_landmarks.contains(&h) {
+            continue;
+        }
+        let is_centre = h == c.pos;
+        if !is_centre && (tile.blocked || tile_occupied_by_enemy_view(view, edits, h)) {
+            continue;
+        }
+        let Some(r) = tile.resource.filter(|r| {
+            resources::is_strategic(*r) && resources::known(view.rule_experiments, *r, knows)
+        }) else {
+            continue;
+        };
+        let working = if is_centre {
+            true
+        } else if let Some(&(kind, is_res)) = edits.improved_tiles.get(&h) {
+            is_res || kind == improvements::kind_for(r)
+        } else if edits.cleared_improvements.contains(&h) {
+            false
+        } else {
+            tile.improvement
+                .is_some_and(|imp| !imp.pillaged && imp.kind == improvements::kind_for(r))
+        };
+        if working {
+            count += 1;
+        }
+    }
+    count
+}
+
 /// Count worked, unpillaged, non-center, non-landmark Farms in `sim`'s territory (mirrors
 /// `legatum_core::economy::fertilizer_farms`).
 fn sim_working_farms(view: &PlayerView, sim: &SimCity<'_>, edits: &SimMapEdits) -> i32 {
@@ -895,6 +942,16 @@ fn sim_city_yields_with_tile_bonus(
     } else {
         0
     };
+    let sankore_deposits = if data::is_sankore_rules(
+        view.rule_experiments.faction_rules_off,
+        faction,
+        BuildingKind::University,
+    ) && data::has_building(&sim.buildings, BuildingKind::University)
+    {
+        sim_sankore_deposits(view, sim, edits, known_techs)
+    } else {
+        0
+    };
     let inputs = economy::CityYieldInputs {
         rules: &view.rule_experiments,
         faction,
@@ -925,6 +982,7 @@ fn sim_city_yields_with_tile_bonus(
         inca_food_upkeep,
         corridor_export,
         fertilized_farms,
+        sankore_deposits,
         item,
         governor: sim.governed && item.is_some() && item == sim.producing,
     };

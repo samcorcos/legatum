@@ -935,15 +935,26 @@ pub(crate) fn capture_value_cached(
         *deposits.entry(r).or_default() += 1;
     }
     // What a rival's technologies add to its mines is not known.
-    let theirs = resources::mine_supply_gain(
-        view.faction_of(city.owner),
-        view.rule_experiments.faction_rules_off,
-    );
+    let rules = view.rule_experiments;
+    let me_faction = view.faction_of(view.me);
+    let owner_faction = view.faction_of(city.owner);
+    let me_gold_deposits = data::mali_deposit_gold_rules(rules.faction_rules_off, me_faction);
+    let owner_gold_deposits = data::mali_deposit_gold_rules(rules.faction_rules_off, owner_faction);
+    let known: legatum_core::kind_set::KindSet<_> = view.research.known.iter().copied().collect();
+    let theirs = resources::mine_supply_gain(owner_faction, rules.faction_rules_off);
     deposits.into_iter().fold((0, 0), |(gain, loss), (r, n)| {
-        (
-            gain + own_gain_cached(view, cache, r, n * my_supply(view, r)),
-            loss + rival_loss(view, city.owner, r, n * theirs),
-        )
+        let own_g = if me_gold_deposits {
+            // 1.5 Gold = 1 Production per turn in tile valuation.
+            n * resources::deposit_gold_gain_for(rules, me_faction, &known, r) * 2 / 3
+        } else {
+            own_gain_cached(view, cache, r, n * my_supply(view, r))
+        };
+        let rival_l = if owner_gold_deposits {
+            n * resources::deposit_gold_price(r) * 2 / 3
+        } else {
+            rival_loss(view, city.owner, r, n * theirs)
+        };
+        (gain + own_g, loss + rival_l)
     })
 }
 
@@ -955,6 +966,17 @@ pub(crate) fn site_gain(view: &PlayerView, pos: Hex) -> i32 {
 }
 
 pub(crate) fn site_gain_cached(view: &PlayerView, cache: &SupplyDemandCache, pos: Hex) -> i32 {
+    let rules = view.rule_experiments;
+    let me_faction = view.faction_of(view.me);
+    if data::mali_deposit_gold_rules(rules.faction_rules_off, me_faction) {
+        let known: legatum_core::kind_set::KindSet<_> =
+            view.research.known.iter().copied().collect();
+        return pos
+            .within_iter(data::CITY_WORK_RADIUS)
+            .filter_map(|h| view.tile(h).and_then(lasting_deposit))
+            .map(|r| resources::deposit_gold_gain_for(rules, me_faction, &known, r) * 2 / 3)
+            .sum();
+    }
     let mut income: BTreeMap<Resource, i32> = BTreeMap::new();
     for h in pos.within_iter(data::CITY_WORK_RADIUS) {
         if let Some(r) = view.tile(h).and_then(lasting_deposit) {

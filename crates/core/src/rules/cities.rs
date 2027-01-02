@@ -1854,6 +1854,25 @@ pub(crate) fn process_cities_recorded(state: &mut GameState, events: &mut Vec<Ev
         .map(|(p, _)| (*p, economy::treaty_upkeep(state, *p).total))
         .filter(|(_, gold)| *gold > 0)
         .collect();
+    // Mali's Great Hajj: compute payout and recipients ONCE beside `incomes` (before city builds
+    // finish), so finishing a Mine on the same turn can never pay rivals more than Mali was
+    // deducted in `incomes`.
+    let hajj_payouts: Vec<(PlayerId, Vec<PlayerId>, i32)> = incomes
+        .iter()
+        .filter_map(|(p, income)| {
+            let payout = economy::hajj_payout(state, *p, income.cities.gold);
+            if payout <= 0 {
+                return None;
+            }
+            let recipients = crate::goals::hajj_recipients(state, *p);
+            let share = if !recipients.is_empty() {
+                payout / recipients.len() as i32
+            } else {
+                0
+            };
+            Some((*p, recipients, share))
+        })
+        .collect();
     let mut production: BTreeMap<PlayerId, i32> = BTreeMap::new();
     for (id, y) in &yields {
         let c = &state.cities[id];
@@ -1908,6 +1927,22 @@ pub(crate) fn process_cities_recorded(state: &mut GameState, events: &mut Vec<Ev
     });
     let mut gpt_net: BTreeMap<PlayerId, i64> = BTreeMap::new();
     let mut gpt_received: BTreeMap<PlayerId, i64> = BTreeMap::new();
+    // Mali's Great Hajj: pay the exact pre-build shares computed beside `incomes` to eligible met
+    // rivals and record each recipient's last received share for next turn's forecast.
+    for player in &mut state.players {
+        player.hajj_last_paid.clear();
+    }
+    for (payer, recipients, share) in hajj_payouts {
+        if share > 0 {
+            for to in recipients {
+                if state.player(to).alive {
+                    *gpt_net.entry(to).or_default() += i64::from(share);
+                    *gpt_received.entry(to).or_default() += i64::from(share);
+                    state.player_mut(payer).hajj_last_paid.insert(to, share);
+                }
+            }
+        }
+    }
     if let Some(d) = state.diplomacy.as_mut() {
         let mut pay = |from: PlayerId, to: PlayerId, paid: i32| {
             if paid > 0 {

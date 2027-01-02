@@ -81,6 +81,7 @@ FACTION_NAMES = {
     "rome": "Rome",
     "russia": "Russia",
     "inca": "Inca",
+    "mali": "Mali",
 }
 
 

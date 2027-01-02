@@ -9,6 +9,7 @@
 // 2026-12-06: Fish resource medallion and Fishing Boats improvement icon (#932).
 // 2026-12-28: Munitions resource medallion and Munitions Works building icon (#3691).
 // 2026-12-29: Chip Fab and Microchips icons (#3954).
+// 2027-01-02: Mali heraldry glyph (`faction-mali`) refreshes Vitest’s per-file glob cache (#5329).
 const urls = {
   ...import.meta.glob<string>('./assets/icons/*.svg', { eager: true, query: '?url', import: 'default' }),
   // Faction glyphs (heraldry pass): `glyph-<faction>` for marks below ~40 px.

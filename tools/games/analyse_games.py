@@ -742,8 +742,8 @@ META_TECHS = tuple(META_TECH_ERA)
 META_SPECIAL_UNIT: dict[str, str] = {
     "Athens": "CompositeArcher", "Aztecs": "Spearman", "Byzantium": "Pikeman", "Celts": "Phalangite",
     "Egypt": "Archer", "Germany": "Tank", "Inca": "Archer", "India": "Knight",
-    "Mongols": "Knight", "Rome": "Phalangite", "Russia": "Cavalry", "Sparta": "Spearman",
-    "Switzerland": "Pikeman",
+    "Mali": "Knight", "Mongols": "Knight", "Rome": "Phalangite", "Russia": "Cavalry",
+    "Sparta": "Spearman", "Switzerland": "Pikeman",
 }
 META_FACTIONS = tuple(META_SPECIAL_UNIT)
 

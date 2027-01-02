@@ -38,7 +38,7 @@ use std::collections::{BTreeMap, BTreeSet};
 /// record keeps its counts by the deed's place and its mission by the slot, so a game begun with
 /// other trees would be misread. **Raise it whenever a tree's deeds or slots change**; a test
 /// (`the_edition_changes_with_the_deeds`) fails until you do.
-pub const EDITION: u32 = 6;
+pub const EDITION: u32 = 7;
 
 /// Why a saved game's missions can't be read here: they are of other trees than these.
 pub fn check_edition(state: &GameState) -> Result<(), String> {
@@ -101,6 +101,7 @@ impl Slot {
 pub struct GreatDeedWork {
     pub tomb_work: bool,
     pub tomb_turns: u32,
+    pub hajj_turns: u32,
     pub veterans_retired: u8,
     pub faction_goal_done: bool,
 }
@@ -114,6 +115,7 @@ impl GreatDeedWork {
         self.tomb_work = false;
         self.tomb_turns = 0;
         if !self.faction_goal_done {
+            self.hajj_turns = 0;
             self.veterans_retired = 0;
         }
     }
@@ -216,6 +218,7 @@ impl ProjectedMissions {
             .tomb
             .as_ref()
             .map_or_else(|| me.map_or(0, |p| p.tomb_turns), |t| t.turns);
+        let hajj_turns = me.map_or(0, |p| p.hajj_turns);
         let veterans_retired = view.actions.retire.as_ref().map_or(0, |r| r.retired);
         let faction_goal_done = me.is_some_and(|p| p.faction_goal_done);
         Self {
@@ -225,6 +228,7 @@ impl ProjectedMissions {
             work: GreatDeedWork {
                 tomb_work,
                 tomb_turns,
+                hajj_turns,
                 veterans_retired,
                 faction_goal_done,
             },
@@ -655,6 +659,13 @@ fn unfit_seeing(state: &GameState, seen: &Reach, slot: Slot, c: &City) -> Option
             data::building_name_for(state.player(p).faction, b)
         ));
     }
+    if mission.deeds.contains(&Deed::GreatDeed)
+        && goals::rule(state, p) == goals::GoalRule::Hajj
+        && !state.player(p).faction_goal_done
+        && goals::hajj_recipients(state, p).is_empty()
+    {
+        return Some("Needs at least one met rival who uses Gold".into());
+    }
     if let Some(Err(reason)) = demand::preview(seen, mission) {
         return Some(reason);
     }
@@ -774,9 +785,17 @@ pub(crate) fn apply_order(
                 .and_then(|_| r.done_in.clone().or_else(|| Some(here()))),
         )
     });
+    let was_hajj = crate::goals::hajj_active(state, p);
     let freed = auto::project_city(state, p, slot);
     let Some(city) = city else {
         stop(state, p, slot);
+        if was_hajj && !crate::goals::hajj_active(state, p) {
+            state.player_mut(p).hajj_last_paid.clear();
+            events.push(Event::HajjEnded {
+                player: p,
+                completed: false,
+            });
+        }
         auto::release(state, freed, planning, events);
         return;
     };
@@ -799,6 +818,18 @@ pub(crate) fn apply_order(
     });
     let auto = fresh.auto;
     state.player_mut(p).missions.insert(slot.key(), fresh);
+    let now_hajj = crate::goals::hajj_active(state, p);
+    if was_hajj && mission.deeds.contains(&Deed::GreatDeed) {
+        events.push(Event::HajjEnded {
+            player: p,
+            completed: false,
+        });
+        if now_hajj {
+            events.push(Event::HajjStarted { player: p });
+        }
+    } else if !was_hajj && now_hajj {
+        events.push(Event::HajjStarted { player: p });
+    }
     if sight.is_none() {
         for t in named {
             events.push(Event::MissionTarget {
@@ -825,12 +856,17 @@ fn drop_great_deed(state: &mut GameState, p: PlayerId, slot: Slot) {
     let mut work = GreatDeedWork {
         tomb_work: player.tomb_work,
         tomb_turns: player.tomb_turns,
+        hajj_turns: player.hajj_turns,
         veterans_retired: player.veterans_retired,
         faction_goal_done: player.faction_goal_done,
     };
     work.drop_for_slot(player.faction, slot);
     player.tomb_work = work.tomb_work;
     player.tomb_turns = work.tomb_turns;
+    player.hajj_turns = work.hajj_turns;
+    if work.hajj_turns == 0 {
+        player.hajj_last_paid.clear();
+    }
     player.veterans_retired = work.veterans_retired;
 }
 
@@ -1127,10 +1163,10 @@ fn progress_for_slot(
 /// which is not the deed, and the rest are only built or not. A tomb that stands in lost hands is
 /// retaken, not built again, so it has no turns to count (`PlayerView::royal_tombs` names its city).
 fn great_deed_total(state: &GameState, p: PlayerId) -> Option<(i32, i32)> {
-    use goals::GoalRule::{Factories, Hoard, ImperialGranaries, Retire, Tomb, Wild};
+    use goals::GoalRule::{Factories, Hajj, Hoard, ImperialGranaries, Retire, Tomb, Wild};
     if !matches!(
         goals::rule(state, p),
-        Hoard | ImperialGranaries | Factories | Wild | Retire | Tomb
+        Hoard | ImperialGranaries | Factories | Wild | Retire | Tomb | Hajj
     ) || goals::tomb_city(state, p).is_some()
     {
         return None;
@@ -1330,11 +1366,20 @@ fn at_war_with_anyone(state: &GameState, p: PlayerId) -> bool {
 /// Whether the people's own great deed (`goals`) can be worked on now: only while a mission that
 /// asks for it is under way.
 pub fn great_deed_open(state: &GameState, p: PlayerId) -> bool {
-    !p.is_barbarian()
-        && Slot::all().any(|s| {
-            record(state, p, s).is_some_and(|r| r.active)
-                && s.has_great_deed(state.player(p).faction)
-        })
+    great_deed_city(state, p).is_some()
+}
+
+/// The city where `p`'s active `GreatDeed` mission is under way, if any.
+pub fn great_deed_city(state: &GameState, p: PlayerId) -> Option<CityId> {
+    if p.is_barbarian() {
+        return None;
+    }
+    let faction = state.player(p).faction;
+    Slot::all().find_map(|s| {
+        s.has_great_deed(faction)
+            .then(|| record(state, p, s).filter(|r| r.active).map(|r| r.city))
+            .flatten()
+    })
 }
 
 /// `great_deed_open` for viewer `view.me`.

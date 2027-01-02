@@ -359,4 +359,31 @@ export const cityReadings: Record<string, HistoryReading & { people: Faction }> 
       { label: 'UNESCO', url: 'https://whc.unesco.org/en/list/274' },
     ],
   },
+  'Timbuktu': {
+    title: 'History of the city of Timbuktu', people: 'Mali',
+    place: 'Timbuktu, Mali', period: '14th to 16th centuries',
+    summary: 'Just north of the Niger River bend in Mali, Timbuktu stood where desert camel caravans met river canoes. Under the Mali and Songhai empires, its mosques at Djinguereber, Sankore and Sidi Yahia drew scholars from across West and North Africa. Families assembled private libraries of manuscripts on law, astronomy, medicine and history, funded by trans-Saharan trade in salt, bullion and paper. Centuries later, local archivists preserved hundreds of thousands of those manuscripts.',
+    sources: [
+      { label: 'UNESCO', url: 'https://whc.unesco.org/en/list/119/' },
+      { label: 'Encyclopædia Britannica: Timbuktu', url: 'https://www.britannica.com/place/Timbuktu-Mali' },
+    ],
+  },
+  'Djenné': {
+    title: 'History of the city of Djenné', people: 'Mali',
+    place: 'Djenné, Mali', period: '250 BCE to 16th century',
+    summary: 'On the Inland Niger Delta floodplain in Mali, the older mound of Djenné-Djenno grew from about 250 BCE. Its people traded river rice and dried fish for iron ore, stone and copper. Its successor town of Djenné became a major market linking southern woodlands with Timbuktu and the Sahara. Builders raised mosques and courtyard houses from sun-dried earth bricks, replastering the facades each year after seasonal rains.',
+    sources: [
+      { label: 'UNESCO', url: 'https://whc.unesco.org/en/list/116/' },
+      { label: 'Encyclopædia Britannica: Djenné', url: 'https://www.britannica.com/place/Djenne' },
+    ],
+  },
+  'Gao': {
+    title: 'History of the city of Gao', people: 'Mali',
+    place: 'Gao, Mali', period: '11th to 16th centuries',
+    summary: 'On the eastern bend of the Niger River in Mali, Gao linked trans-Saharan caravan tracks to river transport running west toward Timbuktu and Djenné. Brought into the orbit of the Mali Empire in the fourteenth century, the city later became the capital of the Songhai Empire. Its stepped mud-brick Tomb of Askia, built at the end of the fifteenth century, marks the wealth and reach of Niger-bend states.',
+    sources: [
+      { label: 'UNESCO: Tomb of Askia', url: 'https://whc.unesco.org/en/list/1139/' },
+      { label: 'Encyclopædia Britannica: Gao', url: 'https://www.britannica.com/place/Gao' },
+    ],
+  },
 };

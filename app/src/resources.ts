@@ -160,18 +160,30 @@ export const aWorks = (r: Resource): string => {
   return name.endsWith('s') ? name : withArticle(name);
 };
 
-/** What an improved deposit inside the borders gives a turn. Twice as much for Germany. */
-export const supplyPerMine = (faction?: string): number => SUPPLY_PER_MINE * (faction === 'Germany' ? 2 : 1);
+/** What an improved deposit inside the borders gives a turn. Twice as much for Germany; 0 material for Mali (which receives Gold instead). */
+export const supplyPerMine = (faction?: string): number => (faction === 'Mali' ? 0 : SUPPLY_PER_MINE * (faction === 'Germany' ? 2 : 1));
+/** Gold paid per unit dug from a Malian strategic deposit (core `resources::deposit_gold_price`). */
+const DEPOSIT_GOLD_PRICE = RULES.supply.depositGoldPrices as Partial<Record<Resource, number>>;
+export const depositGoldPrice = (r: Resource): number => DEPOSIT_GOLD_PRICE[r] ?? 0;
+/** Units dug per turn from a strategic deposit under a Mine/Well, independent of Mali's 0-material rule. */
+export const mineDigRate = (r: Resource, known: readonly TechId[], industry: boolean, left = Infinity): number =>
+  Math.min(left, SUPPLY_PER_MINE + (industry ? FASTER_DIGGING[r]?.filter((t) => known.includes(t)).length ?? 0 : 0));
+/** Gold a Malian strategic deposit earns per turn once improved (scales with Steam Power / Electricity). */
+export const maliDepositGold = (r: Resource, known: readonly TechId[], industry: boolean, left = Infinity): number =>
+  mineDigRate(r, known, industry, left) * depositGoldPrice(r);
 /** The same for one resource now, never more than the `left` in the ground: in Industry, each technology in core `resources::faster_digging` adds 1 to a Mine. */
 export const depositSupply = (r: Resource, faction: string | undefined, known: readonly TechId[], industry: boolean, left = Infinity): number =>
-  supplyPerMine(faction) / SUPPLY_PER_MINE * Math.min(left, SUPPLY_PER_MINE + (industry ? FASTER_DIGGING[r]?.filter((t) => known.includes(t)).length ?? 0 : 0));
+  supplyPerMine(faction) / SUPPLY_PER_MINE * mineDigRate(r, known, industry, left);
 const FASTER_DIGGING = RULES.industry.fasterDigging as unknown as Partial<Record<Resource, TechId[]>>;
 
 /** The yield a resource's improvement adds, named: "Production" for Iron. */
 export const bonusYieldName = (r: Resource): string => YIELD_WORD.filter(([k]) => RESOURCE_INFO[r].bonus[k]).map(([, w]) => w).join(' and ');
 
 /** "Each Iron deposit inside your borders gives 1 Iron a turn once it has a Mine." (An Oil Well for Oil.) */
-export const supplyRuleText = (r: Resource, faction: string | undefined, known: readonly TechId[], industry: boolean): string => `Each ${RESOURCE_INFO[r].name} deposit inside your borders gives ${depositSupply(r, faction, known, industry)} ${RESOURCE_INFO[r].name} a turn once it has ${aWorks(r)}.`;
+export const supplyRuleText = (r: Resource, faction: string | undefined, known: readonly TechId[], industry: boolean): string =>
+  faction === 'Mali'
+    ? `Mali extracts no ${RESOURCE_INFO[r].name} from deposits: each ${RESOURCE_INFO[r].name} deposit with ${aWorks(r)} pays +${maliDepositGold(r, known, industry)} Gold a turn instead. Buy ${RESOURCE_INFO[r].name} on the World Market or trade for it.`
+    : `Each ${RESOURCE_INFO[r].name} deposit inside your borders gives ${depositSupply(r, faction, known, industry)} ${RESOURCE_INFO[r].name} a turn once it has ${aWorks(r)}.`;
 
 /**
  * The tile card's benefits for a resource, one short line each: what it gives the tile's improvement
@@ -184,7 +196,11 @@ export function resourceBenefitLines(r: Resource, known: readonly TechId[], fact
   const bonus = YIELD_WORD.filter(([k]) => gain[k]).map(([k, word]) => `+${gain[k]} ${word}`).join(', ');
   const lines = bonus ? [`${bonus} with ${aWorks(r)}`] : info.class === 'Strategic' ? [] : [emptyBonusLine(r, faction, watching)];
   if (info.class === 'Strategic') {
-    lines.push(`+${depositSupply(r, faction, known, industry, left)} ${info.name} a turn with ${aWorks(r)}`);
+    if (faction === 'Mali') {
+      lines.push(`+${maliDepositGold(r, known, industry, left)} Gold a turn with ${aWorks(r)} (no ${info.name} extracted)`);
+    } else {
+      lines.push(`+${depositSupply(r, faction, known, industry, left)} ${info.name} a turn with ${aWorks(r)}`);
+    }
     // What the resource is for, so a first-time player can tell Niter from Coal by the card alone.
     const users = resourceUsers(r, faction, industry);
     if (users) lines.push(`Used by ${watching ? users.replace(/^your /, '') : users}`);

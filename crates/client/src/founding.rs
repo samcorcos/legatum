@@ -136,6 +136,7 @@ pub fn site_founding(
             inca_food_upkeep: 0,
             corridor_export: 0,
             fertilized_farms: 0,
+            sankore_deposits: 0,
             item: None,
             governor: false,
         };

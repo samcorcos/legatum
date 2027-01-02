@@ -90,6 +90,7 @@ const SPECIAL_BUILDINGS: Partial<Record<Faction, BuildingKind[]>> = {
   Athens: ['Library'],
   Russia: ['Mill'],
   Inca: ['Roadworks'],
+  Mali: ['University'],
 };
 
 /** Rules a card must state because its numbers cannot: the Agoge's levels. */
@@ -352,5 +353,30 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
       specialRow('Russia', 'unit-cavalry'),
     ],
     counteredBy: 'Strike frontier cities of population 1: they cannot conscript defenders. Pillage Farms and Zemstvos; avoid Cossacks near Russian borders.',
+  },
+  Mali: {
+    tier: 'account',
+    beta: true,
+    identity: 'Gold buys every arm',
+    lore: 'The Mali Empire grew rich on the goldfields of Bambuk and Buré, trading bullion across the Sahara for salt, copper, horses and fine goods. In play, your deposits pay Gold instead of strategic materials, so your war machine runs on the World Market and trade.',
+    ratings: { aggression: 3, economy: 5, complexity: 4 },
+    piecePairs: true,
+    pairs: [
+      {
+        strength: 'Your strategic deposits pay Gold instead: 4 Gold per Iron, 6 per Niter or Coal, 8 per Oil, 10 per Silicon.',
+        strengthDetail: 'Each unit dug from a working strategic deposit pays Gold at first market price (4 Gold per Iron, 6 per Niter or Coal, 8 per Oil, 10 per Silicon). Rates scale with Steam Power and Electricity. Shown outside city Gold, unaffected by city modifiers or war weariness. Blocked, pillaged and occupied deposits pay nothing.',
+        price: 'Your strategic deposits yield no Iron, Niter, Coal, Oil or Silicon.',
+        priceDetail: 'Strategic deposits in Malian land yield 0 materials while still running out as they are dug. Buy materials on the World Market (at the normal 115% price) or trade for them in direct deals.',
+        strengthIcon: 'yield-gold',
+        priceIcon: 'resource-iron',
+      },
+      {
+        strength: `Sankore Madrasa replaces the University: +4 Science, plus +${RULES.sankoreSciencePerDeposit} Science per working strategic deposit on the city’s land (up to +${RULES.sankoreDepositScienceCap}).`,
+        strengthIcon: 'building-university',
+        onCard: true,
+      },
+      specialRow('Mali', 'unit-knight'),
+    ],
+    counteredBy: 'Raid or capture Mali’s deposits, and attack while its stockpiles are low: market orders arrive next turn, at most 50 of each material a turn.',
   },
 };

@@ -588,7 +588,7 @@
     },
     {
      "k": "p",
-     "t": "Mining reveals Iron on the map. Later deposits appear with Iron Working (Coal), Gunpowder (Niter), Combustion (Oil) and Semiconductors (Silicon). Once revealed, each improved deposit inside your borders gives 1 of its resource every turn, whether or not you work it. An unimproved deposit gives nothing. Improve it with a Mine, Saltpetre Works, Oil Well or Quartz Mine. German deposits give 2. The improvement also adds its tile's yield."
+     "t": "Mining reveals Iron on the map. Later deposits appear with Iron Working (Coal), Gunpowder (Niter), Combustion (Oil) and Semiconductors (Silicon). Once revealed, each improved deposit inside your borders gives 1 of its resource every turn, whether or not you work it. An unimproved deposit gives nothing. Improve it with a Mine, Saltpetre Works, Oil Well or Quartz Mine. German deposits give 2. Malian deposits pay Gold instead of materials. The improvement also adds its tile's yield."
     },
     {
      "k": "p",
@@ -1059,6 +1059,10 @@
     {
      "k": "li",
      "t": "**Warak'aq** (Inca) replaces the Archer: Ignores Hills & Forest movement penalties; +20% ranged strength when attacking from Hills."
+    },
+    {
+     "k": "li",
+     "t": "**Mandekalu Cavalry** (Mali) replaces the Knight: When it destroys an enemy unit, Mali takes the materials that unit cost."
     },
     {
      "k": "h",
@@ -2319,6 +2323,42 @@
     {
      "k": "p",
      "t": "Missions: **Four parts, one road**. An army eats every day it stands. How much land can you hold with storehouses and no coin?"
+    },
+    {
+     "k": "h",
+     "t": "Mali"
+    },
+    {
+     "k": "q",
+     "t": "“Gold of Bambuk, trade across the desert.”"
+    },
+    {
+     "k": "p",
+     "t": "The Mali Empire grew rich on the goldfields of Bambuk and Buré, trading bullion across the Sahara for salt, copper, horses and fine goods. In play, your deposits pay Gold instead of strategic materials, so your war machine runs on the World Market and trade."
+    },
+    {
+     "k": "p",
+     "t": "**Strength:** Each unit dug from a working strategic deposit pays Gold at first market price (4 Gold per Iron, 6 per Niter or Coal, 8 per Oil, 10 per Silicon). Rates scale with Steam Power and Electricity. Shown outside city Gold, unaffected by city modifiers or war weariness. Blocked, pillaged and occupied deposits pay nothing."
+    },
+    {
+     "k": "p",
+     "t": "**Price:** Strategic deposits in Malian land yield 0 materials while still running out as they are dug. Buy materials on the World Market (at the normal 115% price) or trade for them in direct deals."
+    },
+    {
+     "k": "p",
+     "t": "**Strength:** Sankore Madrasa replaces the University: +4 Science, plus +1 Science per working strategic deposit on the city’s land (up to +3)."
+    },
+    {
+     "k": "p",
+     "t": "**Strength:** Mandekalu Cavalry replaces the Knight: When it destroys an enemy unit, Mali takes the materials that unit cost."
+    },
+    {
+     "k": "p",
+     "t": "Sankore Madrasa replaces University: 240 Production. Needs Education. Adds 1 Science per working strategic deposit on the city’s land, up to 3."
+    },
+    {
+     "k": "p",
+     "t": "Missions: **Gold of the Sahel**. Gold buys armies, iron and learning, but every mine runs dry. How long can trade hold an empire together?"
     }
    ]
   },
@@ -3412,6 +3452,14 @@
     },
     {
      "k": "h",
+     "t": "History of Mali"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Strength: Your strategic deposits pay Gold instead: 4 Gold per Iron, 6 per Niter or Coal, 8 per Oil, 10 per Silicon. Price: Your strategic deposits yield no Iron, Niter, Coal, Oil or Silicon."
+    },
+    {
+     "k": "h",
      "t": "History of the Reisläufer"
     },
     {
@@ -3580,315 +3628,19 @@
     },
     {
      "k": "h",
-     "t": "History of Karakorum"
+     "t": "History of Mandekalu Cavalry"
     },
     {
      "k": "p",
-     "t": "**In the game.** Karakorum is one of the city names for Mongols."
+     "t": "**In the game.** Mali. Mandekalu Cavalry replaces the Knight. When it destroys an enemy unit, Mali takes the materials that unit cost."
     },
     {
      "k": "h",
-     "t": "History of the city of Bern"
+     "t": "History of Sankore Madrasa"
     },
     {
      "k": "p",
-     "t": "**In the game.** Bern is one of the city names for Switzerland."
-    },
-    {
-     "k": "h",
-     "t": "History of the city of Zürich"
-    },
-    {
-     "k": "p",
-     "t": "**In the game.** Zürich is one of the city names for Switzerland."
-    },
-    {
-     "k": "h",
-     "t": "History of the city of Lucerne"
-    },
-    {
-     "k": "p",
-     "t": "**In the game.** Lucerne is one of the city names for Switzerland."
-    },
-    {
-     "k": "h",
-     "t": "History of the city of Agra"
-    },
-    {
-     "k": "p",
-     "t": "**In the game.** Agra is one of the city names for India."
-    },
-    {
-     "k": "h",
-     "t": "History of the city of Delhi"
-    },
-    {
-     "k": "p",
-     "t": "**In the game.** Delhi is one of the city names for India."
-    },
-    {
-     "k": "h",
-     "t": "History of the city of Lahore"
-    },
-    {
-     "k": "p",
-     "t": "**In the game.** Lahore is one of the city names for India."
-    },
-    {
-     "k": "h",
-     "t": "History of the city of Constantinople"
-    },
-    {
-     "k": "p",
-     "t": "**In the game.** Constantinople is one of the city names for Byzantium."
-    },
-    {
-     "k": "h",
-     "t": "History of the city of Thessalonica"
-    },
-    {
-     "k": "p",
-     "t": "**In the game.** Thessalonica is one of the city names for Byzantium."
-    },
-    {
-     "k": "h",
-     "t": "History of the city of Nicaea"
-    },
-    {
-     "k": "p",
-     "t": "**In the game.** Nicaea is one of the city names for Byzantium."
-    },
-    {
-     "k": "h",
-     "t": "History of the city of Berlin"
-    },
-    {
-     "k": "p",
-     "t": "**In the game.** Berlin is one of the city names for Germany."
-    },
-    {
-     "k": "h",
-     "t": "History of the city of Cologne"
-    },
-    {
-     "k": "p",
-     "t": "**In the game.** Cologne is one of the city names for Germany."
-    },
-    {
-     "k": "h",
-     "t": "History of the city of Hamburg"
-    },
-    {
-     "k": "p",
-     "t": "**In the game.** Hamburg is one of the city names for Germany."
-    },
-    {
-     "k": "h",
-     "t": "History of the city of Alesia"
-    },
-    {
-     "k": "p",
-     "t": "**In the game.** Alesia is one of the city names for Celts."
-    },
-    {
-     "k": "h",
-     "t": "History of the city of Bibracte"
-    },
-    {
-     "k": "p",
-     "t": "**In the game.** Bibracte is one of the city names for Celts."
-    },
-    {
-     "k": "h",
-     "t": "History of the city of Lugdunum"
-    },
-    {
-     "k": "p",
-     "t": "**In the game.** Lugdunum is one of the city names for Celts."
-    },
-    {
-     "k": "h",
-     "t": "History of the city of Sarai"
-    },
-    {
-     "k": "p",
-     "t": "**In the game.** Sarai is one of the city names for Mongols."
-    },
-    {
-     "k": "h",
-     "t": "History of the city of Khanbaliq"
-    },
-    {
-     "k": "p",
-     "t": "**In the game.** Khanbaliq is one of the city names for Mongols."
-    },
-    {
-     "k": "h",
-     "t": "History of the city of Sparta"
-    },
-    {
-     "k": "p",
-     "t": "**In the game.** Sparta is one of the city names for Sparta."
-    },
-    {
-     "k": "h",
-     "t": "History of the city of Amyclae"
-    },
-    {
-     "k": "p",
-     "t": "**In the game.** Amyclae is one of the city names for Sparta."
-    },
-    {
-     "k": "h",
-     "t": "History of the city of Therapne"
-    },
-    {
-     "k": "p",
-     "t": "**In the game.** Therapne is one of the city names for Sparta."
-    },
-    {
-     "k": "h",
-     "t": "History of the city of Athens"
-    },
-    {
-     "k": "p",
-     "t": "**In the game.** Athens is one of the city names for Athens."
-    },
-    {
-     "k": "h",
-     "t": "History of the city of Piraeus"
-    },
-    {
-     "k": "p",
-     "t": "**In the game.** Piraeus is one of the city names for Athens."
-    },
-    {
-     "k": "h",
-     "t": "History of the city of Eleusis"
-    },
-    {
-     "k": "p",
-     "t": "**In the game.** Eleusis is one of the city names for Athens."
-    },
-    {
-     "k": "h",
-     "t": "History of the city of Tenochtitlan"
-    },
-    {
-     "k": "p",
-     "t": "**In the game.** Tenochtitlan is one of the city names for Aztecs."
-    },
-    {
-     "k": "h",
-     "t": "History of the city of Texcoco"
-    },
-    {
-     "k": "p",
-     "t": "**In the game.** Texcoco is one of the city names for Aztecs."
-    },
-    {
-     "k": "h",
-     "t": "History of the city of Tlacopan"
-    },
-    {
-     "k": "p",
-     "t": "**In the game.** Tlacopan is one of the city names for Aztecs."
-    },
-    {
-     "k": "h",
-     "t": "History of the city of Memphis"
-    },
-    {
-     "k": "p",
-     "t": "**In the game.** Memphis is one of the city names for Egypt."
-    },
-    {
-     "k": "h",
-     "t": "History of the city of Thebes"
-    },
-    {
-     "k": "p",
-     "t": "**In the game.** Thebes is one of the city names for Egypt."
-    },
-    {
-     "k": "h",
-     "t": "History of the city of Heliopolis"
-    },
-    {
-     "k": "p",
-     "t": "**In the game.** Heliopolis is one of the city names for Egypt."
-    },
-    {
-     "k": "h",
-     "t": "History of the city of Rome"
-    },
-    {
-     "k": "p",
-     "t": "**In the game.** Rome is one of the city names for Rome."
-    },
-    {
-     "k": "h",
-     "t": "History of the city of Ostia"
-    },
-    {
-     "k": "p",
-     "t": "**In the game.** Ostia is one of the city names for Rome."
-    },
-    {
-     "k": "h",
-     "t": "History of the city of Capua"
-    },
-    {
-     "k": "p",
-     "t": "**In the game.** Capua is one of the city names for Rome."
-    },
-    {
-     "k": "h",
-     "t": "History of the city of Moscow"
-    },
-    {
-     "k": "p",
-     "t": "**In the game.** Moscow is one of the city names for Russia."
-    },
-    {
-     "k": "h",
-     "t": "History of the city of Saint Petersburg"
-    },
-    {
-     "k": "p",
-     "t": "**In the game.** Saint Petersburg is one of the city names for Russia."
-    },
-    {
-     "k": "h",
-     "t": "History of the city of Novgorod"
-    },
-    {
-     "k": "p",
-     "t": "**In the game.** Novgorod is one of the city names for Russia."
-    },
-    {
-     "k": "h",
-     "t": "History of the city of Cusco"
-    },
-    {
-     "k": "p",
-     "t": "**In the game.** Cusco is one of the city names for Inca."
-    },
-    {
-     "k": "h",
-     "t": "History of the city of Ollantaytambo"
-    },
-    {
-     "k": "p",
-     "t": "**In the game.** Ollantaytambo is one of the city names for Inca."
-    },
-    {
-     "k": "h",
-     "t": "History of the city of Machu Picchu"
-    },
-    {
-     "k": "p",
-     "t": "**In the game.** Machu Picchu is one of the city names for Inca."
+     "t": "**In the game.** Mali. Sankore Madrasa replaces University. +4 Science; adds 1 Science per working strategic deposit here (up to 3). Needs Education. Timbuktu mosque and centre of teaching. Adds +1 Science per working strategic deposit on the city’s land, up to +3."
     },
     {
      "k": "h",

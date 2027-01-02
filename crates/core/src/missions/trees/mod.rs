@@ -21,6 +21,7 @@ mod egypt;
 mod germany;
 mod inca;
 mod india;
+mod mali;
 mod mongols;
 mod rome;
 mod russia;
@@ -37,6 +38,7 @@ pub fn tree(faction: Faction) -> &'static Tree {
         Faction::Germany => &germany::TREE,
         Faction::Inca => &inca::TREE,
         Faction::India => &india::TREE,
+        Faction::Mali => &mali::TREE,
         Faction::Mongols => &mongols::TREE,
         Faction::Rome => &rome::TREE,
         Faction::Russia => &russia::TREE,

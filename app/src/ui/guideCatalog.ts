@@ -64,6 +64,7 @@ import {
   buildingMaterialCosts,
   depositSupply,
   isStrategic,
+  maliDepositGold,
   revealedByTech,
   unitCosts,
   unitSupplyLine,
@@ -772,6 +773,8 @@ export function buildingReferenceFacts(building: BuildingKind, people: Faction |
       : base;
   } else if (building === 'Market' && effectivePeople === 'India') {
     blurb = 'Halves corruption in this city. Only India can build the Imperial Diwan after every owned city has one.';
+  } else if (building === 'University' && effectivePeople === 'Mali') {
+    blurb = 'Adds +1 Science for each working strategic deposit on this city’s land, up to +3.';
   } else if (statsFaction === 'Germany' && isProductionBuilding(building)) {
     blurb = 'Each Production building in a German city costs 1 Food.';
   } else {
@@ -890,6 +893,7 @@ export interface ResourceReferenceFacts {
   kindLabel: string;
   isRaw: boolean;
   extractionPerTurn: number | null;
+  depositGoldPerTurn: number | null;
   improvementName: string | null;
   outputPerTurn: number | null;
   unitCostRange: string | null;
@@ -910,6 +914,7 @@ export function resourceReferenceFacts(kind: SupplyKind, ctx: GuideRulesContext)
   const kindLabel = isRaw ? 'Strategic resource' : 'Industry good';
 
   const extractionPerTurn = isRaw ? depositSupply(kind as Resource, ctx.faction, ctx.known, ctx.industry) : null;
+  const depositGoldPerTurn = isRaw && ctx.faction === 'Mali' ? maliDepositGold(kind as Resource, ctx.known, ctx.industry) : null;
   const improvementName = isRaw ? IMPROVEMENT_INFO[improvementKindFor(kind as Resource)].name : null;
   const outputPerTurn = !isRaw ? RECIPES[kind as ManufacturedGood].makes : null;
   const unitCostRange = !isRaw ? costRange(kind as ManufacturedGood) : null;
@@ -946,11 +951,13 @@ export function resourceReferenceFacts(kind: SupplyKind, ctx: GuideRulesContext)
     Microchips: 'Made by a Chip Fab. Rocket Artillery, jets, stealth aircraft, Combat Drones and Autonomous Armour cost Microchips.',
   };
   const lead = isRaw
-    ? ctx.faction === 'Germany'
-      ? 'German strategic deposits yield twice as much once improved inside your borders.'
-      : fasterDigging
-        ? 'Improved deposits inside your borders supply this resource each turn, boosted by your technologies.'
-        : 'Improved deposits inside your borders supply this resource each turn.'
+    ? ctx.faction === 'Mali'
+      ? `Malian strategic deposits pay Gold instead of ${kind}${fasterDigging ? ', boosted by your technologies' : ''}. Buy ${kind} on the World Market or trade for it.`
+      : ctx.faction === 'Germany'
+        ? 'German strategic deposits yield twice as much once improved inside your borders.'
+        : fasterDigging
+          ? 'Improved deposits inside your borders supply this resource each turn, boosted by your technologies.'
+          : 'Improved deposits inside your borders supply this resource each turn.'
     : goodLead[kind as ManufacturedGood];
 
   const revealTech = isRaw ? resourceRevealedBy(kind as Resource, ctx.industry) : null;
@@ -994,6 +1001,7 @@ export function resourceReferenceFacts(kind: SupplyKind, ctx: GuideRulesContext)
     kindLabel,
     isRaw,
     extractionPerTurn,
+    depositGoldPerTurn,
     improvementName,
     outputPerTurn,
     unitCostRange,
@@ -1030,6 +1038,9 @@ export function buildingCardSubline(building: BuildingKind, people: Faction | un
 /** Compact live subline for a Resource or Industry Good card in the Reference directory. */
 export function resourceCardSubline(kind: SupplyKind, ctx: GuideRulesContext): string {
   if ((RULES.supply.strategic as readonly string[]).includes(kind)) {
+    if (ctx.faction === 'Mali') {
+      return `Strategic · ${maliDepositGold(kind as Resource, ctx.known, ctx.industry)} Gold / turn`;
+    }
     return `Strategic · ${depositSupply(kind as Resource, ctx.faction, ctx.known, ctx.industry)} / turn`;
   }
   return `Industry good · ${RECIPES[kind as ManufacturedGood].makes} / turn`;

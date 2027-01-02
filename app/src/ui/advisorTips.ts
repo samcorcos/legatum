@@ -726,9 +726,38 @@ function firstUser(v: PlayerView, cities: readonly CityView[], r: Resource, orde
 function resourceTip(v: PlayerView, touch: boolean, selection: { kind: string; id: number } | null, orders: readonly Order[], held: readonly Order[], placingTile: number | null): Tip | null {
   const cities = buildCities(v);
   if (!cities.length) return null;
+  const faction = v.players.find((p) => p.id === v.me)?.faction;
   // What this turn's orders leave, and what they bring.
   const spend = pendingSpend(v, orders), stock = spend.spare(), ahead = spend.forecast();
   const industry = isIndustryMode(v);
+  if (faction === 'Mali') {
+    for (const r of STRATEGIC_RESOURCES) {
+      const s = stock.find((row) => row.kind === r);
+      const arrives = Math.max(0, ahead.find((row) => row.kind === r)?.coming[0] ?? 0);
+      const have = s ? freeStock(s) + arrives : 0;
+      const user = s?.revealed ? firstUser(v, cities, r, orders, have) : null;
+      if (!s || !user || !canTrade(v, r)) continue;
+      if (have >= user.amount) continue;
+      if (orders.some((o) => o.type === 'MarketBuy' && o.kind === r)) continue;
+      const need = user.kind === 'works'
+        ? `Your ${user.name} uses ${user.amount} ${r} a turn`
+        : user.tech
+          ? `Once you research ${techName(user.tech, industry)}, ${withArticle(user.name)} costs ${user.amount} ${r}`
+          : `${upperFirst(withArticle(user.name))} costs ${user.amount} ${r}`;
+      return {
+        key: 'resource:mali',
+        kind: 'resource',
+        title: `Buy ${r} on the World Market`,
+        why: `${need}, and Mali’s deposits pay Gold instead of ${r}.`,
+        detail: `Open ${r} at the top to buy a batch on the World Market, or set a standing “keep at least N” rule so the market tops up your stock automatically when the price is right.`,
+        steps: [
+          { instruction: `${click(touch)} ${r} at the top.`, target: { kind: 'control', name: 'stockpile', value: r } },
+          { instruction: `${click(touch)} Buy ${r}, or set a standing “keep at least” rule.`, target: { kind: 'control', name: 'marketBuy', value: r } },
+        ],
+      };
+    }
+    return null;
+  }
   for (const r of STRATEGIC_RESOURCES) {
     const s = stock.find((row) => row.kind === r);
     /** What a purchase or a deal of this turn brings. */

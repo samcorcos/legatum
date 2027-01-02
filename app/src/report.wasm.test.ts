@@ -11,7 +11,7 @@ import { BUILDING_NAME, IMPROVEMENT_KINDS, TECH_NAME, UNIT_NAME } from './data';
 import { contextFromViews, formatEvents, turnLines } from './format';
 import { distance, hexAt } from './hex';
 import { RESOURCE_INFO } from './resources';
-import type { BuildingKind, Event, Hex, MissionDemand, MissionDrop, PlayerId, PlayerView, ProductionItem, Resource, TechId, UnitKind, Wonder } from './types';
+import type { BuildingKind, Event, Hex, MissionDemand, MissionDrop, PlayerId, PlayerView, ProductionItem, Resource, SupplyKind, TechId, UnitKind, Wonder } from './types';
 import { WasmClient } from './wasmClient';
 import { WONDER_INFO } from './wonders';
 
@@ -260,6 +260,7 @@ const BUILD: { [T in Type]: (p: Chooser) => Omit<Of<T>, 'type'> } = {
   SettlerCaptured: (p) => ({ unit: p.unit(), from: p.player(), to: p.player(), at: p.tile() }),
   CityFounded: (p) => ({ city: p.city(), owner: p.player(false), name: 'Turin', at: p.tile() }),
   FlowerWars: (p) => ({ city: p.city(), owner: p.player(false), population: 5 }),
+  MandekaluLoot: (p) => ({ player: p.player(false), victim: 'Knight' as UnitKind, at: p.tile(), materials: [['Steel', 10]] as [SupplyKind, number][] }),
   CityGrew: (p) => ({ city: p.city(), owner: p.player(false), population: 2 + p.int(10) }),
   CityStarved: (p) => ({ city: p.city(), owner: p.player(false), population: 2 }),
   CityLiberated: (p) => ({ city: p.city(), from: p.player(), to: p.player(), at: p.tile(), ...(p.chance() ? { by: p.player() } : {}) }),
@@ -308,6 +309,8 @@ const BUILD: { [T in Type]: (p: Chooser) => Omit<Of<T>, 'type'> } = {
   TombStarted: (p) => ({ player: p.player(false), turns: p.of([0, 5, 14, 20]) }),
   TombPaused: (p) => ({ player: p.player(false), turns: 5 }),
   TombRaised: (p) => ({ player: p.player(false), city: p.city(), name: 'Memphis', at: p.tile() }),
+  HajjStarted: (p) => ({ player: p.player(false) }),
+  HajjEnded: (p) => ({ player: p.player(false), completed: p.chance() }),
   SignalBroadcast: (p) => ({ from: p.player(false), receivers: Array.from({ length: p.int(3) }, () => p.player(false)), techs_each: 2 }),
   RoadsLaid: (p) => ({ owner: p.player(false), city: p.city(), at: p.tile(), linked: 4 }),
   VeteranRetired: (p) => ({ player: p.player(false), unit: p.unit(), kind: p.kind(), city: p.city(), retired: 1 + p.int(2), of: 3 }),

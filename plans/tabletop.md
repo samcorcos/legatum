@@ -69,7 +69,7 @@ board itself puts a Pasture's fence and herd round its byre (`Feet::fence`, `Fee
 roads and rivers leave no room for all of it (`Feet::place` in `crates/render/src/board/works.rs`). What shows until a pack has loaded: `plans/map-surface.md`, "Reproduce locally".
 
 Some units have their own figure in 2D but stand as the common one in 3D, with their badge to tell them apart
-(`crates/render/src/board/cast.rs::piece`): the Russian Cossack (as the Cavalry), and the barbarian Scout, Pikeman,
+(`crates/render/src/board/cast.rs::piece`): the Russian Cossack (as the Cavalry), the Malian Mandekalu Cavalry (as the Knight), and the barbarian Scout, Pikeman,
 Crossbowman, Arquebusier, Musketman, Rifleman, Trench Infantry, Infantry, Mechanised Infantry, Field Cannon, Howitzer, Artillery and
 Rocket Artillery.
 

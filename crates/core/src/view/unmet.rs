@@ -620,6 +620,7 @@ impl Guess {
             faction_goal_done: false,
             tomb_work: false,
             tomb_turns: 0,
+            hajj_turns: 0,
             era: self.era,
             gold: living(self.gold),
             economy: living(self.economy),

@@ -62,7 +62,7 @@ import { fertilizerFarms, industryForecast, isPermanentlyUnavailable, missingFor
 import { feel } from '../feel';
 import { answerDecision } from '../notice';
 import { upperFirst } from '../plural';
-import { RESOURCE_INFO, isStrategic, itemCosts, unitSupplyLine, nileYields, depositSupply, supplyPerMine, supplyRuleText, waitingWorks, withThe } from '../resources';
+import { RESOURCE_INFO, isStrategic, itemCosts, unitSupplyLine, nileYields, depositSupply, maliDepositGold, supplyPerMine, supplyRuleText, waitingWorks, withThe } from '../resources';
 import { CostChip } from './CostChip';
 import { Amount, Amounts, Quantity } from './Amounts';
 import { ResourceReason, openResourceChip } from './ResourceReason';
@@ -892,7 +892,9 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
     const improvementTile = imp ? view.tiles[tileIndex(imp.tile, view.width, view.height)] : undefined;
     const terrainChange = terrainAuto && preview ? terrainYieldChange(owner?.faction, improvementTile?.terrain, preview.gain) : null;
     const supplyGain = imp && preview?.resource && isStrategic(preview.resource)
-      ? `+${depositSupply(preview.resource, owner?.faction, view.research.known, industryMode, improvementTile?.ground?.left)} ${RESOURCE_INFO[preview.resource].name} a turn`
+      ? owner?.faction === 'Mali'
+        ? `+${maliDepositGold(preview.resource, view.research.known, industryMode, improvementTile?.ground?.left)} Gold a turn (no ${RESOURCE_INFO[preview.resource].name})`
+        : `+${depositSupply(preview.resource, owner?.faction, view.research.known, industryMode, improvementTile?.ground?.left)} ${RESOURCE_INFO[preview.resource].name} a turn`
       : '';
     const tileProducts = tileGain ? YIELD_KEYS.filter((k) => tileGain[k]) : [];
     const changes = cityGain ?? tileGain;
@@ -1248,7 +1250,9 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
   const improvementsSubNote = `${toImprove} tile${toImprove === 1 ? '' : 's'} to improve`;
   const improvements = (city.owner === view.me && (directCards.length > 0 || terrainPlaceCards.length > 0)) ? <section aria-label="Improvements" data-testid="improvements-group">
     <Tip as="div" className="cp-sub" content={<>
-      <p>Improve resources for their tile bonuses. A strategic deposit gives {supplyPerMine(faction)} of its resource every turn once it is improved, and nothing before.</p>
+      <p>{faction === 'Mali'
+        ? 'Improve resources for their tile bonuses. Working strategic deposits pay Gold instead of materials (Iron 4, Niter and Coal 6, Oil 8, Silicon 10 per unit dug).'
+        : `Improve resources for their tile bonuses. A strategic deposit gives ${supplyPerMine(faction)} of its resource every turn once it is improved, and nothing before.`}</p>
       {(hasResourceStack || terrainPlaceCards.length > 0) && <p>A card for several tiles builds on the nearest free one.{hasResourceStack && ' If you already started one of its resource tiles, it builds there first. To choose another resource tile, pick it on the map.'} Hover a card to see its tile.</p>}
       <p>Improvements upgrade automatically with technology. Captured cities and released tiles keep their improvements.</p>
     </>}>

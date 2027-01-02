@@ -1,0 +1,23 @@
+# Mali: the mission paintings
+
+Date: 2027-01-02
+Tool: Antigravity `image-generator` (`gemini-nano-banana-3`), AspectRatio `3:2`, classical museum oil painting style anchored on `people-mali-512.png`, `mongols-2-2.webp`, and `egypt-1-1.webp`. Lanczos-resized to 768×512 WebP, quality 82, method 6. Sources and historical notes: `docs/design/missions/mali.md`.
+
+| Slot | Mission | Subject |
+| --- | --- | --- |
+| mali-1-1 | Trade down the Niger | Djenné-Djenno floodplain pirogues, mud-brick walls, iron-smelting furnace, and grain-for-ore trade |
+| mali-1-2 | Break the Sosso yoke | Backlit Malinke cavalry and spearmen rallying atop a sandstone ridge at Kirina (~1235) |
+| mali-2-1 | Walk the Great Hajj | Mansa Musa’s 1324 royal caravan winding across Saharan dunes toward desert palms |
+| mali-2-2 | Ride to Gao | Three armored Mandekalu horsemen overlooking the Niger bend toward walled Gao |
+| mali-3-1 | Copy the Sankore books | Shaded Timbuktu arcade with scholars copying manuscripts facing Sankore’s mud-brick minaret |
+| mali-3-2 | Claim the desert salt | Bright Taghaza Saharan salt flat with stacked white salt slabs and kneeling camels |
+| mali-4-1 | Answer the muskets | Savannah line of Bamana/Niger-bend matchlock musketeers firing through black-powder smoke |
+| mali-4-2 | Hold the Ségou river | Earthen crenellated river ramparts of Ségou above three Niger war canoes |
+| mali-5-1 | Defend Sikasso’s wall | Monumental tapered terracotta Tata wall of Sikasso (1898) with defenders along the parapet |
+| mali-5-2 | Lay the Niger rail | Early 20th-century steam locomotive crossing a steel truss bridge over a Niger tributary (1904) |
+| mali-6-1 | March to distant fronts | Column of Tirailleurs sénégalais marching down a rain-slicked autumn European road |
+| mali-6-2 | Divert the Niger floods | Markala irrigation barrage spilling Niger water into emerald irrigated rice paddies |
+| mali-7-1 | Proclaim the Republic | Peaceful 1960 Bamako crowd on a sunlit plaza facing an arcaded civic assembly hall |
+| mali-7-2 | Smuggle the manuscripts | Nocturnal Niger pirogue slipping past Timbuktu by lantern light with riveted manuscript trunks (2012) |
+| mali-8-1 | Guard the Sahel routes | Two unmarked olive-tan wheeled armoured patrol vehicles on a desert highway at dusk |
+| mali-8-2 | Grow the Sahel green | Kita 50 MW photovoltaic solar array beside curving Great Green Wall acacia and crop terraces |

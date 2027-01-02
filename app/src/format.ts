@@ -1,7 +1,7 @@
 import { victorySuffix } from './victoryReason';
 import { continuingWars } from './peaceScope';
 import { treatyNoun } from './deals';
-import { RESOURCE_INFO, aWorks, withArticle, withThe } from './resources';
+import { RESOURCE_INFO, aWorks, depositGoldPrice, withArticle, withThe } from './resources';
 import { concessionText } from './limitedWars';
 import { pointsText, positionParts, weightReason } from './position';
 import { WONDER_INFO, wonderBonusSentence } from './wonders';
@@ -1668,6 +1668,15 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       });
     case 'FlowerWars':
       return line('cities', `Flower Wars: ${ctx.cityName(e.city)} gains 1 population (now ${e.population})`, { at: ctx.cityPos(e.city), players: [e.owner], weight: 1, tone: toneFor(e.owner) });
+    case 'MandekaluLoot': {
+      const gained = e.materials.map(([k, n]) => `+${n} ${k}`).join(', ');
+      return line('combat', `Mandekalu Cavalry captured ${gained} from defeated ${UNIT_NAME[e.victim]}`, {
+        at: e.at,
+        players: [e.player],
+        weight: mine(e.player) ? 1 : 0,
+        tone: toneFor(e.player),
+      });
+    }
     case 'CityGrew': {
       // Name what the new population unlocks (e.g. the Settler at 2), so growth is never a surprise.
       const unlocked = mine(e.owner) ? ctx.growthUnlocks?.(e.city, e.population) : null;
@@ -2024,6 +2033,25 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       return line('victory', e.player === ctx.me ? `The Royal Tomb stands in ${e.name}: your cities build and grow again` : `${possessiveOf(who(ctx, e.player))} Royal Tomb stands in ${e.name}`, {
         at: e.at, players: [e.player], weight: 2, tone: mine(e.player) ? 'good' : 'neutral', icon: 'goal-royal-tomb',
       });
+    case 'HajjStarted':
+      return line('victory', e.player === ctx.me
+        ? `You began the Great Hajj: for ${turnsWord(RULES.hajjTurns)}, all Gold your cities and deposits earn goes equally to met rivals`
+        : `${who(ctx, e.player)} began the Great Hajj: for ${turnsWord(RULES.hajjTurns)}, all Gold its cities and deposits earn goes equally to met rivals`, {
+        players: [e.player], weight: 2, tone: 'neutral', icon: 'yield-gold',
+      });
+    case 'HajjEnded':
+      return line('victory', e.completed
+        ? (e.player === ctx.me
+          ? 'You completed the Great Hajj: your cities and deposits keep their Gold again'
+          : `${who(ctx, e.player)} completed the Great Hajj`)
+        : (e.player === ctx.me
+          ? 'Your Great Hajj ended before finishing: your cities and deposits keep their Gold again'
+          : `${possessiveOf(who(ctx, e.player))} Great Hajj ended before finishing`), {
+        players: [e.player],
+        weight: 2,
+        tone: mine(e.player) ? (e.completed ? 'good' : 'bad') : 'neutral',
+        icon: 'yield-gold',
+      });
     case 'SignalBroadcast': {
       const names = e.receivers.map((r) => who(ctx, r));
       const received = e.receivers.includes(ctx.me);
@@ -2103,18 +2131,23 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       const name = RESOURCE_INFO[e.resource].name;
       const tech = resourceRevealedBy(e.resource, ctx.industry);
       const oilCrisis = Boolean(ctx.industry && e.resource === 'Oil');
+      const mali = ctx.playerFaction?.(e.player) === 'Mali';
       return e.city === null
-        ? line('discoveries', oilCrisis
-          ? `${tech ? techName(tech, ctx.industry) : 'Research'} reveals Oil: you have no Oil deposit inside your borders yet. Tanks and aircraft cost Oil. Buy some at the World Market or claim a deposit.`
-          : `${tech ? techName(tech, ctx.industry) : 'Research'} reveals ${name}: you have no ${name} deposit inside your borders yet. Bring one inside to get ${name}.`, {
+        ? line('discoveries', mali
+          ? `${tech ? techName(tech, ctx.industry) : 'Research'} reveals ${name}: you have no ${name} deposit inside your borders yet. Your deposits pay Gold instead of ${name}; buy ${name} at the World Market or by deal.`
+          : oilCrisis
+            ? `${tech ? techName(tech, ctx.industry) : 'Research'} reveals Oil: you have no Oil deposit inside your borders yet. Tanks and aircraft cost Oil. Buy some at the World Market or claim a deposit.`
+            : `${tech ? techName(tech, ctx.industry) : 'Research'} reveals ${name}: you have no ${name} deposit inside your borders yet. Bring one inside to get ${name}.`, {
           players: [e.player],
           weight: mine(e.player) ? 1 : 0,
           tone: toneFor(e.player),
           ...(oilCrisis && mine(e.player) ? { findResource: 'Oil' as const } : {}),
         })
-        : line('economy', e.supply === 0
-          ? `${name} found near ${ctx.cityName(e.city)}. Build ${aWorks(e.resource)} on it to get ${name}.`
-          : `${name} found near ${ctx.cityName(e.city)}: +${e.supply} ${name} a turn`, {
+        : line('economy', mali
+          ? `${name} found near ${ctx.cityName(e.city)}. Build ${aWorks(e.resource)} on it to earn Gold (+${depositGoldPrice(e.resource)} Gold per unit dug); buy ${name} at the World Market.`
+          : e.supply === 0
+            ? `${name} found near ${ctx.cityName(e.city)}. Build ${aWorks(e.resource)} on it to get ${name}.`
+            : `${name} found near ${ctx.cityName(e.city)}: +${e.supply} ${name} a turn`, {
           players: [e.player],
           weight: mine(e.player) ? 2 : 0,
           tone: toneFor(e.player),

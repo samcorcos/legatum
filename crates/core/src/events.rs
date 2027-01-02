@@ -441,6 +441,13 @@ pub enum Event {
         owner: PlayerId,
         population: i32,
     },
+    /// Mali's Mandekalu Cavalry captured the materials of a destroyed enemy unit.
+    MandekaluLoot {
+        player: PlayerId,
+        victim: UnitKind,
+        at: Hex,
+        materials: Vec<(crate::industry::SupplyKind, i32)>,
+    },
     CityGrew {
         city: CityId,
         owner: PlayerId,
@@ -886,6 +893,17 @@ pub enum Event {
         city: CityId,
         name: String,
         at: Hex,
+    },
+    /// Mali began its Great Hajj: for 10 consecutive turns, all Gold earned by Malian cities and
+    /// deposits goes in equal shares to met rivals who can hold Gold. Public.
+    HajjStarted {
+        player: PlayerId,
+    },
+    /// Mali's Great Hajj ended (`completed` is true after 10 consecutive turns, false if
+    /// interrupted before finishing). Public.
+    HajjEnded {
+        player: PlayerId,
+        completed: bool,
     },
     /// The Athens broadcast (`Action::Broadcast`): `receivers` each owe `techs_each` free
     /// technologies of their own choice. Public.

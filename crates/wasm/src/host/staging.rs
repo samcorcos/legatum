@@ -35,6 +35,7 @@ pub enum FactionChoice {
     Rome,
     Russia,
     Inca,
+    Mali,
     Random,
 }
 
@@ -55,6 +56,7 @@ impl FactionChoice {
             Self::Rome => Faction::Rome,
             Self::Russia => Faction::Russia,
             Self::Inca => Faction::Inca,
+            Self::Mali => Faction::Mali,
             Self::Random => return None,
         })
     }
@@ -756,7 +758,12 @@ mod faction_tests {
             assert_eq!(room, factions(lobby::build_setup(&lobby).unwrap()));
             seen.extend(room);
         }
-        assert_eq!(seen.len(), Faction::ALL.len(), "{seen:?}");
+        assert_eq!(
+            seen.len(),
+            Faction::ALL.len() - lobby::BETA.len(),
+            "{seen:?}"
+        );
+        assert!(lobby::BETA.iter().all(|b| !seen.contains(b)), "{seen:?}");
     }
 
     #[test]

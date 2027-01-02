@@ -24,7 +24,7 @@ export type Terrain =
   | 'Tundra'
   | 'Mountains';
 
-export type Faction = 'Switzerland' | 'India' | 'Byzantium' | 'Germany' | 'Celts' | 'Mongols' | 'Sparta' | 'Athens' | 'Aztecs' | 'Egypt' | 'Rome' | 'Russia' | 'Inca';
+export type Faction = 'Switzerland' | 'India' | 'Byzantium' | 'Germany' | 'Celts' | 'Mongols' | 'Sparta' | 'Athens' | 'Aztecs' | 'Egypt' | 'Rome' | 'Russia' | 'Inca' | 'Mali';
 export type UnitKind =
   | 'Scout' | 'Settler' | 'Spearman' | 'Archer' | 'Pikeman' | 'Crossbowman' | 'Musketman'
   | 'Horseman' | 'Knight' | 'Cavalry' | 'Tank' | 'AutonomousArmour'
@@ -919,6 +919,8 @@ export interface PlayerPublic {
   tomb_work?: boolean;
   /** Turn ends of work this empire has put toward its Royal Tomb (public; kept across a pause, absent at 0). */
   tomb_turns?: number;
+  /** Consecutive turns completed on Mali's Great Hajj (public; absent at 0). */
+  hajj_turns?: number;
   /** The empire's current era, 1-based (1 Ancient .. 9 Future; core `eras::era_of`): it rises the turn the previous era's last technology lands. Public. */
   era: number;
   /** Its current Gold, public to every player (0 once dead). */
@@ -2067,12 +2069,17 @@ export type Event =
   /** `name` is the city. `vp` 0: unfinished work ended with its city (your own team only); otherwise a held mission's VP went (public). */
   | { type: 'MissionLost'; player: PlayerId; chapter: number; route: number; name: string; vp: number }
   | { type: 'FlowerWars'; city: CityId; owner: PlayerId; population: number }
+  | { type: 'MandekaluLoot'; player: PlayerId; victim: UnitKind; at: Hex; materials: [SupplyKind, number][] }
   /** Egypt started (or resumed) work on its Royal Tomb, with `turns` already counted. Public. */
   | { type: 'TombStarted'; player: PlayerId; turns: number }
   /** Egypt paused work on its Royal Tomb with `turns` counted (the count is kept). Public. */
   | { type: 'TombPaused'; player: PlayerId; turns: number }
   /** The Royal Tomb stands in `city`: 2 VP to whoever holds it. Public. */
   | { type: 'TombRaised'; player: PlayerId; city: CityId; name: string; at: Hex }
+  /** Mali began its Great Hajj: 10 consecutive turns of city and deposit Gold split among met Gold-using rivals. Public. */
+  | { type: 'HajjStarted'; player: PlayerId }
+  /** Mali's Great Hajj ended (completed after 10 consecutive turns, or interrupted early). Public. */
+  | { type: 'HajjEnded'; player: PlayerId; completed: boolean }
   | { type: 'SignalBroadcast'; from: PlayerId; receivers: PlayerId[]; techs_each: number }
   | { type: 'RoadsLaid'; owner: PlayerId; city: CityId; at: Hex; linked: number }
   | { type: 'VeteranRetired'; player: PlayerId; unit: UnitId; kind: UnitKind; city: CityId; retired: number; of: number }

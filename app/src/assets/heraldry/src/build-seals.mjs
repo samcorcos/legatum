@@ -577,6 +577,42 @@ function inca(S) {
   );
 }
 
+function mali(S) {
+  // Sahelian gold-weighing balance scales: top suspension ring, pillar on a stepped triangular foot,
+  // wide ornate balance beam, and two suspended dish pans for weighing gold dust.
+  // Top suspension ring & finial
+  S.solid(ring(256, 114, 14, 24), { halo: 3 });
+  S.cut(circle(256, 114, 19), 1.3);
+  // Central pillar & stepped pedestal foot
+  const pillar = 'M246 136H266L272 356H240Z';
+  const foot = 'M192 386L222 356H290L320 386V400H192Z';
+  S.solid(pillar, { halo: 3.2 });
+  S.shade(rect(256, 136, 18, 220), { a: 60, s: 3.2, w: 1.1 });
+  S.cut('M256 146V350', 1.4);
+  S.solid(foot, { halo: 3.6 });
+  S.cut('M206 376H306M196 392H316', 1.4);
+  S.shade('M256 356H290L320 386V400H256Z', { a: 60, s: 3.2, w: 1.1 });
+  // Balance beam with upturned scroll ends and fulcrum boss
+  const beam = 'M122 178Q188 164 256 168Q324 164 390 178L386 194Q322 182 256 186Q190 182 126 194Z';
+  S.solid(beam, { halo: 3.5 });
+  S.cut('M136 184Q194 174 256 177Q318 174 376 184', 1.4);
+  S.solid(circle(256, 177, 19), { halo: 3 });
+  S.cut(circle(256, 177, 12), 1.3);
+  S.solid(circle(124, 186, 11) + circle(388, 186, 11), { halo: 2.5 });
+  // Two suspended pans (left x=136, right x=376)
+  for (const cx of [136, 376]) {
+    const cords =
+      `M${cx - 3} 192L${cx - 52} 290L${cx - 45} 293L${cx + 4} 194Z` +
+      `M${cx + 3} 192L${cx + 52} 290L${cx + 45} 293L${cx - 4} 194Z` +
+      `M${cx - 2.5} 194H${cx + 2.5}V292H${cx - 2.5}Z`;
+    S.solid(cords, { halo: 2.4, clip: 'field' });
+    const pan = `M${cx - 56} 290H${cx + 56}C${cx + 52} 324 ${cx + 28} 342 ${cx} 342C${cx - 28} 342 ${cx - 52} 324 ${cx - 56} 290Z`;
+    S.solid(pan, { halo: 3.4, clip: 'field' });
+    S.cut(`M${cx - 48} 299H${cx + 48}M${cx - 36} 316Q${cx} 328 ${cx + 36} 316`, 1.4, { clip: 'field' });
+    S.shade(`M${cx} 290H${cx + 56}C${cx + 52} 324 ${cx + 28} 342 ${cx} 342Z`, { a: 60, s: 3.2, w: 1.1 }, { clip: 'field' });
+  }
+}
+
 const FACTIONS = {
   switzerland: ['Switzerland', switzerland],
   india: ['India', india],
@@ -591,6 +627,7 @@ const FACTIONS = {
   rome: ['Rome', rome],
   russia: ['Russia', russia],
   inca: ['Inca', inca],
+  mali: ['Mali', mali],
 };
 
 const only = process.argv[2];
@@ -707,6 +744,16 @@ const GLYPHS = {
       fill(circle(12, 12, 5.4)),
     ];
   },
+  mali: () => [
+    // Sahelian gold-weighing balance scales: top ring, wide beam, two deep suspended bowls, pedestal foot
+    fill(ring(12, 3.3, 1.0, 2.2)),
+    fill(rect(11.1, 5.2, 1.8, 15.0)),
+    fill(poly([[7.2, 22.4], [9.6, 19.6], [14.4, 19.6], [16.8, 22.4]])),
+    fill(rect(2.4, 6.4, 19.2, 1.8)),
+    strk('M4.6 7.8L1.8 14.2M4.6 7.8L7.4 14.2M19.4 7.8L16.6 14.2M19.4 7.8L22.2 14.2', 1.15),
+    fill('M1.2 14.0H8.0C7.8 17.0 6.3 18.6 4.6 18.6C2.9 18.6 1.4 17.0 1.2 14.0Z'),
+    fill('M16.0 14.0H22.8C22.6 17.0 21.1 18.6 19.4 18.6C17.7 18.6 16.2 17.0 16.0 14.0Z'),
+  ],
 };
 
 for (const [key, draw] of Object.entries(GLYPHS)) {

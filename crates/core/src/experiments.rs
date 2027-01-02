@@ -176,6 +176,15 @@ faction_rules! {
     SwissAlpinePasses => ("swiss_alpine_passes", Switzerland, Strength),
     // India's Revenue Office halves corruption in its own city (#4587).
     IndiaOfficeCorruption => ("india_office_corruption", India, Strength),
+    // Mali (#5329): strategic deposits yield 0 material (while depleting), pay Gold at base_price
+    // per unit dug, Mandekalu Cavalry loots slain units' material cost, Sankore Madrasa adds +1
+    // Science per working strategic deposit (up to +3), and The Great Hajj gives 10 turns of city
+    // and deposit Gold equally to met Gold-using rivals.
+    MaliNoExtraction => ("mali_no_extraction", Mali, Drawback),
+    MaliDepositGold => ("mali_deposit_gold", Mali, Strength),
+    MaliMandekalu => ("mali_mandekalu", Mali, Strength),
+    MaliSankore => ("mali_sankore", Mali, Strength),
+    MaliGoal => ("mali_goal", Mali, Strength),
 }
 
 impl FactionRule {

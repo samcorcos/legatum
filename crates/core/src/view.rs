@@ -1628,6 +1628,9 @@ pub struct PlayerPublic {
     /// Turn ends of work this empire has put toward its royal tomb (public).
     #[serde(default, skip_serializing_if = "crate::state::is_zero_u32")]
     pub tomb_turns: u32,
+    /// Consecutive turns completed on Mali's Great Hajj (public).
+    #[serde(default, skip_serializing_if = "crate::state::is_zero_u32")]
+    pub hajj_turns: u32,
     /// The empire's current era, **1-based** (1 Ancient .. 9 Future; `ResearchView::era` is the
     /// same era 0-based). Public. It rises the turn the previous era's last technology lands.
     #[serde(default)]
@@ -3134,6 +3137,7 @@ pub fn public_view(state: &GameState) -> PublicView {
                 faction_goal_done: p.faction_goal_done,
                 tomb_work: p.tomb_work,
                 tomb_turns: p.tomb_turns,
+                hajj_turns: p.hajj_turns,
                 era: crate::eras::age_of(state, p.id),
                 gold: if p.alive { p.gold } else { 0 },
                 economy,
@@ -3240,6 +3244,7 @@ pub fn tactical_public_view(state: &GameState) -> PublicView {
                     faction_goal_done: p.faction_goal_done,
                     tomb_work: p.tomb_work,
                     tomb_turns: p.tomb_turns,
+                    hajj_turns: p.hajj_turns,
                     era: crate::eras::age_of(state, p.id),
                     gold: 0,
                     economy: 0,

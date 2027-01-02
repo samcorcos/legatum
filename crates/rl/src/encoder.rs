@@ -67,21 +67,22 @@ fn terrain_channel(t: Terrain) -> usize {
 }
 
 #[inline]
-fn faction_index(f: Faction) -> usize {
+fn faction_index(f: Faction) -> Option<usize> {
     match f {
-        Faction::Switzerland => 0,
-        Faction::India => 1,
-        Faction::Byzantium => 2,
-        Faction::Germany => 3,
-        Faction::Celts => 4,
-        Faction::Mongols => 5,
-        Faction::Sparta => 6,
-        Faction::Athens => 7,
-        Faction::Aztecs => 8,
-        Faction::Egypt => 9,
-        Faction::Rome => 10,
-        Faction::Russia => 11,
-        Faction::Inca => 12,
+        Faction::Switzerland => Some(0),
+        Faction::India => Some(1),
+        Faction::Byzantium => Some(2),
+        Faction::Germany => Some(3),
+        Faction::Celts => Some(4),
+        Faction::Mongols => Some(5),
+        Faction::Sparta => Some(6),
+        Faction::Athens => Some(7),
+        Faction::Aztecs => Some(8),
+        Faction::Egypt => Some(9),
+        Faction::Rome => Some(10),
+        Faction::Russia => Some(11),
+        Faction::Inca => Some(12),
+        Faction::Mali => None,
     }
 }
 
@@ -309,7 +310,9 @@ pub fn encode_observation(
 
     // --- 4. Global empire vector [194] ---
     // [0..13]: Faction one-hot
-    global[faction_index(player.faction)] = 1.0;
+    if let Some(i) = faction_index(player.faction) {
+        global[i] = 1.0;
+    }
 
     // [13..23]: era, turn, gold, net-gold, science, science_stored, vp, vp-hold, own cities, own units
     let (net_gold, net_science) = if player.alive {

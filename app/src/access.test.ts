@@ -88,7 +88,7 @@ describe('what a free account opens', () => {
     expect(lockedFor({ kind: 'ai' }, STARTERS_ONLY)).toBeUndefined();
     expect(lockedFor({ kind: 'you' }, EVERYTHING)).toBeUndefined();
     const lock = lockedFor({ kind: 'human' }, STARTERS_ONLY)!;
-    expect(FACTIONS.filter(lock).sort()).toEqual(['Byzantium', 'Celts', 'Egypt', 'Inca', 'Mongols', 'Rome', 'Russia']);
+    expect(FACTIONS.filter(lock).sort()).toEqual(['Byzantium', 'Celts', 'Egypt', 'Inca', 'Mali', 'Mongols', 'Rome', 'Russia']);
   });
 
   it('tells an online room which factions its guests may pick, and only while the host has no account', () => {

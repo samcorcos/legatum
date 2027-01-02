@@ -288,13 +288,14 @@ fn six_peoples_ask_for_a_payment() {
         (Faction::Aztecs, (2, 2), Want::Tribute),
         (Faction::Byzantium, (5, 1), Want::Resource),
         (Faction::Germany, (5, 1), Want::Gold),
+        (Faction::Mali, (3, 2), Want::Resource),
         (Faction::Rome, (6, 1), Want::Richest),
         (Faction::Russia, (6, 2), Want::Resource),
         (Faction::Switzerland, (3, 1), Want::Gold),
     ] {
         assert!(asks.contains(&wanted), "{wanted:?} in {asks:?}");
     }
-    assert_eq!(asks.len(), 6);
+    assert_eq!(asks.len(), 7);
 }
 
 /// A record in the ledger of what Rome pays P0: a resource a turn, or Gold.
