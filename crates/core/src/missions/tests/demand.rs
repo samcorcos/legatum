@@ -1373,3 +1373,37 @@ fn an_imposed_peace_for_gold_each_turn_needs_no_treasury() {
     a.turn(&[(P0, order)]);
     assert!(!a.s.at_war(P0, P1) && a.demand().done);
 }
+
+#[test]
+fn concession_deed_progress_reports_city_held_before_peace() {
+    let mut a = attempt(Faction::Switzerland);
+    let deed_index = a
+        .slot
+        .mission(Faction::Switzerland)
+        .deeds
+        .iter()
+        .position(|d| matches!(d, Deed::Concession(_)))
+        .unwrap();
+    let slot = a.slot;
+    let read = |s: &GameState| {
+        let v = crate::view::player_view(s, P0);
+        let m = v
+            .missions
+            .iter()
+            .find(|m| m.player == P0 && (m.chapter, m.route) == (slot.chapter, slot.route))
+            .unwrap();
+        m.deeds[deed_index]
+    };
+
+    let d = read(&a.s);
+    assert_eq!((d.done, d.total), (false, Some((0, 2))));
+
+    a.storm();
+    let d = read(&a.s);
+    assert_eq!((d.done, d.total), (false, Some((1, 2))));
+
+    a.sign(GOLD);
+    assert!(a.demand().done);
+    let d = read(&a.s);
+    assert_eq!((d.done, d.total), (true, None));
+}
