@@ -1546,15 +1546,24 @@ pub fn spawn_neighbour_tile(
 }
 
 pub(crate) fn can_spawn_at(state: &GameState, owner: PlayerId, at: Hex, kind: UnitKind) -> bool {
-    let military = data::unit_stats(kind).military;
+    ground_open(state, owner, at, kind) && room_at(state, owner, at, kind)
+}
+
+/// Whether the land at `at` lets a new `kind` of `owner` stand there, whoever is on it.
+pub(crate) fn ground_open(state: &GameState, owner: PlayerId, at: Hex, kind: UnitKind) -> bool {
     state.map.move_cost(at).is_some()
         && state.passage_allowed(owner, kind, state.map.get(at).and_then(|t| t.owner))
         && state
             .city_at(at)
             .is_none_or(|c| state.same_team(c.owner, owner))
-        && state.units_at(at).all(|u| {
-            state.same_team(u.owner, owner) && data::unit_stats(u.kind).military != military
-        })
+}
+
+/// Whether no unit at `at` keeps a new `kind` of `owner` out.
+pub(crate) fn room_at(state: &GameState, owner: PlayerId, at: Hex, kind: UnitKind) -> bool {
+    let military = data::unit_stats(kind).military;
+    state
+        .units_at(at)
+        .all(|u| state.same_team(u.owner, owner) && data::unit_stats(u.kind).military != military)
 }
 
 /// Growth, starvation, production (spawning units), gold income and upkeep, city healing.

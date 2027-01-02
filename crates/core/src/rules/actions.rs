@@ -636,7 +636,7 @@ pub fn view(state: &GameState, me: PlayerId) -> ActionsView {
                 .collect(),
         });
     }
-    if player.faction == Faction::Celts {
+    if player.faction == Faction::Celts && !crate::hire::on(state, me) {
         let (with_camp, cities) = goals::wild_camp_cities(state, me);
         out.wild = Some(WildView {
             blocker: wild_blocker(state, me),

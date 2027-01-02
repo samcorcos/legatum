@@ -69,6 +69,9 @@ impl Planner<'_> {
             .collect();
         camps.sort();
         for (not_denial, not_legal_city, _, pos, visible) in camps {
+            if self.hires_at(pos) {
+                continue;
+            }
             let denial = !not_denial;
             let legal_city = !not_legal_city;
             if keep_own && let Some(city) = self.territory_city(pos) {
@@ -240,9 +243,10 @@ impl Planner<'_> {
         captives.sort();
         captives.dedup();
         for (_, pos) in captives {
-            let kept_camp = self.keeps_own_camps()
-                && self.view().barbarian_camps.iter().any(|c| c.pos == pos)
-                && self.territory_city(pos).is_some();
+            let kept_camp = self.hires_at(pos)
+                || self.keeps_own_camps()
+                    && self.view().barbarian_camps.iter().any(|c| c.pos == pos)
+                    && self.territory_city(pos).is_some();
             let guarded = self
                 .ctx
                 .enemy_units

@@ -209,7 +209,7 @@ impl Stock {
 }
 
 /// Drop orders the materials can't pay for, in resolution order: unit upgrades, Siege, then city
-/// orders in list order, then aircraft upgrades by aircraft id. Keeping a city's current build is
+/// orders in list order, then Celtic hires, then aircraft upgrades by aircraft id. Keeping a city's current build is
 /// free; replacing it gives back what it had set aside.
 pub(crate) fn within_budget(view: &PlayerView, orders: Vec<Order>) -> Vec<Order> {
     let (keep, _) = spend(view, &orders);
@@ -326,6 +326,11 @@ fn spend(view: &PlayerView, orders: &[Order]) -> (Vec<bool>, Stock) {
         }
         if !buy {
             *current = item;
+        }
+    }
+    for (order, keep) in orders.iter().zip(&mut keep) {
+        if let Order::HireUnit { kind: unit, .. } = order {
+            *keep = stock.pay(&item_needs(view, ProductionItem::Unit { unit: *unit }));
         }
     }
     let mut upgrades: Vec<_> = orders

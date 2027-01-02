@@ -31,6 +31,7 @@ pub mod goals;
 pub mod governor;
 pub mod handicap;
 pub mod hex;
+pub mod hire;
 pub mod history;
 pub mod improvements;
 pub mod industry;

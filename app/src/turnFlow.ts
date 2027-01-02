@@ -1,3 +1,4 @@
+import { campHex } from './hire';
 import { actHeadline } from './limitedWars';
 import type { CityView, Event, Faction, Hex, Order, OrderError, PeaceProposal, PlayerView } from './types';
 import { goldForViewer } from './deals';
@@ -23,11 +24,12 @@ import { newForgeAsks, type AskedForges } from './governorAsk';
 import { pendingSpend, type PendingSpend } from './ui/productionPurchases';
 import { FORGE } from './provinces';
 
-export type DecisionTarget = { kind: 'unit' | 'city' | 'siege' | 'promotion'; id: number } | { kind: 'air'; id: number; city?: number } | { kind: 'mission'; slot: Slot } | { kind: 'research' } | { kind: 'freeTechs' } | { kind: 'diplomacy'; id: number; team: number; /** A call to arms, not an offer. */ call?: true }
+/** A camp that hires out soldiers (`hire.ts`) is only ever where the player is, never a pending decision. */
+export type DecisionTarget = { kind: 'camp'; id: number } | { kind: 'unit' | 'city' | 'siege' | 'promotion'; id: number } | { kind: 'air'; id: number; city?: number } | { kind: 'mission'; slot: Slot } | { kind: 'research' } | { kind: 'freeTechs' } | { kind: 'diplomacy'; id: number; team: number; /** A call to arms, not an offer. */ call?: true }
   | { kind: 'treasury'; target: { kind: 'unit' | 'city'; id: number } | null };
 /** `issue`: why the unit's queued order fails; `fix`: that as one sentence naming the unit. */
 /** `healed`: a unit whose Heal order ended at full health in the turn that just resolved. */
-export type PendingDecision = DecisionTarget & { label: string; issue?: string; fix?: string; healed?: boolean;
+export type PendingDecision = Exclude<DecisionTarget, { kind: 'camp' }> & { label: string; issue?: string; fix?: string; healed?: boolean;
   /** The unit must make progress out of closed land this turn. */
   leaving?: boolean;
   /** The city whose occupation lock just lifted: this unit was holding it and asks for orders once. */
@@ -268,7 +270,7 @@ export function pendingDecisions(view: PlayerView, orders: Order[], errors: Orde
  * The queue's priority classes, lowest first. Units and aircraft share one class, so the queue never leaves an area
  * to finish every land unit before coming back for the planes based there (user, 2026-12-16).
  */
-const RANK = { diplomacy: -2, siege: -1.8, goal: -1.6, freeTechs: -1.5, promotion: -1.4, treasury: -1, unit: 0, air: 0, mission: 0.5, city: 1, research: 2 } as const;
+const RANK = { diplomacy: -2, siege: -1.8, goal: -1.6, freeTechs: -1.5, promotion: -1.4, treasury: -1, unit: 0, air: 0, mission: 0.5, city: 1, camp: 1, research: 2 } as const;
 
 /** Whether two decisions are in the same priority class (a unit and an aircraft are). */
 export const sameTier = (a: DecisionTarget | null | undefined, b: DecisionTarget | null | undefined) => !!a && !!b && RANK[a.kind] === RANK[b.kind];
@@ -278,6 +280,7 @@ export function decisionHex(view: PlayerView | undefined, d: DecisionTarget | nu
   if (!view || !d) return null;
   if (d.kind === 'unit' || d.kind === 'air' || d.kind === 'promotion') return unitOrPlaneHex(view, d.id);
   if (d.kind === 'city' || d.kind === 'siege') return view.cities.find((c) => c.id === d.id)?.pos ?? null;
+  if (d.kind === 'camp') return campHex(view, d.id);
   if (d.kind === 'treasury') return decisionHex(view, d.target);
   return null;
 }

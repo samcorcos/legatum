@@ -1539,6 +1539,177 @@ pub fn rite_plan(state: &GameState, p: PlayerId) -> Vec<(CityId, Hex)> {
     plan
 }
 
+/// Whether the next turn a camp may appear in Celtic land is this one (`hire`).
+fn land_camp_due(turn: u32) -> bool {
+    turn.is_multiple_of(CAMP_INTERVAL)
+}
+
+/// The first turn from `turn` on whose end may bring a camp to Celtic land.
+pub fn next_land_camp_turn(turn: u32) -> u32 {
+    turn.next_multiple_of(CAMP_INTERVAL)
+}
+
+/// Where a camp can appear on the land of `p`, who hires soldiers at camps (`hire`), even in
+/// sight: a free tile of its own, `CAMP_MIN_CAMP_DISTANCE` from every camp and
+/// `CAMP_MIN_CITY_DISTANCE` from every other team's city.
+pub fn land_camp_sites(state: &GameState, p: PlayerId) -> Vec<Hex> {
+    let camps = state.barbarians.iter().flat_map(|b| &b.camps);
+    let camps: Vec<Hex> = camps.map(|c| c.pos).collect();
+    land_camp_sites_with(state, p, &camps, |_| true)
+}
+
+/// [`land_camp_sites`] as far as `p` knows: only the camps and cities it has seen keep one off.
+pub fn known_land_camp_sites(state: &GameState, p: PlayerId) -> Vec<Hex> {
+    let known = (state.barbarians.iter()).filter_map(|b| b.known.get(&state.team_of(p)));
+    let camps: Vec<Hex> = known.flatten().copied().collect();
+    let explored = &state.player(p).explored;
+    land_camp_sites_with(state, p, &camps, |h| {
+        state.map.index(h).is_some_and(|i| explored.get(i))
+    })
+}
+
+fn land_camp_sites_with(
+    state: &GameState,
+    p: PlayerId,
+    camps: &[Hex],
+    counts: impl Fn(Hex) -> bool,
+) -> Vec<Hex> {
+    if !state.setup.barbarians {
+        return Vec::new();
+    }
+    (0..state.map.len())
+        .filter(|&i| state.map.tiles[i].owner == Some(p))
+        .map(|i| state.map.hex_at(i))
+        .filter(|h| can_stand(state, *h))
+        .filter(|h| {
+            (camps.iter()).all(|c| c.distance(*h) >= CAMP_MIN_CAMP_DISTANCE)
+                && state.cities.values().filter(|c| counts(c.pos)).all(|c| {
+                    state.same_team(c.owner, p) || c.pos.distance(*h) >= CAMP_MIN_CITY_DISTANCE
+                })
+        })
+        .collect()
+}
+
+/// Free ground for a camp: passable, no city, unit or ruin, and a way in.
+fn can_stand(state: &GameState, h: Hex) -> bool {
+    passable(state, h)
+        && state.map.get(h).is_some_and(|t| !t.ruin)
+        && state.city_at(h).is_none()
+        && state.units_at(h).next().is_none()
+        && h.neighbors().iter().any(|n| passable(state, *n))
+}
+
+/// Every `CAMP_INTERVAL` turns a camp appears on the land of each empire that hires soldiers at
+/// camps (`hire`), besides the camp in the fog.
+fn spawn_land_camps(state: &mut GameState, events: &mut Vec<Event>) {
+    if !land_camp_due(state.turn) {
+        return;
+    }
+    for p in hirers(state) {
+        let sites = land_camp_sites(state, p);
+        if !sites.is_empty() {
+            let mut r = rng(state, &[5295, p.0 as u64]);
+            let pos = sites[r.range(0, sites.len() as i64 - 1) as usize];
+            let camp = raise_camp(state, pos, Some(p), Vec::new(), None, events);
+            reveal_camp(state, p, camp, pos, events);
+        }
+    }
+}
+
+/// Every team that sees the new camp at `pos` knows of it at once, its host's always: the turn's
+/// sight was taken before it rose.
+fn reveal_camp(state: &mut GameState, p: PlayerId, camp: u32, at: Hex, events: &mut Vec<Event>) {
+    let Some(i) = state.map.index(at) else {
+        return;
+    };
+    let living = state.players.iter().filter(|q| q.alive);
+    let teams: BTreeSet<TeamId> = living.map(|q| q.team).collect();
+    for team in teams {
+        if team == state.team_of(p) || crate::visibility::visible_tiles(state, team).get(i) {
+            let barb = state.barbarians.as_mut().expect("just raised");
+            if barb.known.entry(team).or_default().insert(at) {
+                events.push(Event::BarbarianCampDiscovered { camp, team, at });
+            }
+        }
+    }
+}
+
+/// `p`'s team has learned that no camp stands at `at` any more.
+pub(crate) fn forget_camp(state: &mut GameState, p: PlayerId, at: Hex) {
+    let team = state.team_of(p);
+    let Some(barb) = state.barbarians.as_mut() else {
+        return;
+    };
+    if let Some(known) = barb.known.get_mut(&team) {
+        known.remove(&at);
+        if known.is_empty() {
+            barb.known.remove(&team);
+        }
+    }
+}
+
+fn hirers(state: &GameState) -> Vec<PlayerId> {
+    let living = state.players.iter().filter(|q| q.alive).map(|q| q.id);
+    living.filter(|p| crate::hire::on(state, *p)).collect()
+}
+
+/// The camp an empire that hires soldiers starts with: 3 tiles from its capital, or 2, on ground
+/// its army can reach and never on a tile that would shut the capital in.
+pub(crate) fn raise_start_camps(state: &mut GameState) {
+    if !state.setup.barbarians {
+        return;
+    }
+    for p in hirers(state) {
+        let Some(home) = state.capital_of(p).map(|c| c.pos) else {
+            continue;
+        };
+        let open = reachable(state, home, None);
+        let candidates: Vec<Hex> = (open.iter().copied())
+            .filter(|h| (2..=crate::hire::HIRE_RANGE).contains(&h.distance(home)))
+            .filter(|h| can_stand(state, *h))
+            .filter(|h| {
+                (state.map.get(*h))
+                    .is_some_and(|t| t.resource.is_none() && t.owner.is_none_or(|o| o == p))
+            })
+            .filter(|h| reachable(state, home, Some(*h)).len() + 1 == open.len())
+            .filter(|h| {
+                crate::rules::cities::spawn_neighbour_tile(state, p, *h, UnitKind::Spearman)
+                    .is_some()
+            })
+            .collect();
+        let Some(far) = candidates.iter().map(|h| h.distance(home)).max() else {
+            continue;
+        };
+        let ring: Vec<Hex> = (candidates.into_iter())
+            .filter(|h| h.distance(home) == far)
+            .collect();
+        let mut r = rng(state, &[5295, 1, p.0 as u64]);
+        let pos = ring[r.range(0, ring.len() as i64 - 1) as usize];
+        raise_rite_camp(state, p, pos, &mut Vec::new());
+        let team = state.team_of(p);
+        let barb = state.barbarians.as_mut().expect("just raised");
+        barb.known.entry(team).or_default().insert(pos);
+    }
+}
+
+/// The ground within 5 tiles an army can walk to from `home`, going round `without`.
+fn reachable(state: &GameState, home: Hex, without: Option<Hex>) -> BTreeSet<Hex> {
+    let mut seen = BTreeSet::from([home]);
+    let mut todo = vec![home];
+    while let Some(at) = todo.pop() {
+        for next in at.neighbors() {
+            if next.distance(home) <= 5
+                && passable(state, next)
+                && Some(next) != without
+                && seen.insert(next)
+            {
+                todo.push(next);
+            }
+        }
+    }
+    seen
+}
+
 /// A barbarian camp stands on `city`'s land.
 pub fn has_camp(state: &GameState, city: CityId) -> bool {
     state.barbarians.iter().flat_map(|b| &b.camps).any(|camp| {
@@ -1565,7 +1736,12 @@ pub fn call_the_wild(
 }
 
 /// Raise one camp of `p`'s rite at `pos`: the camp Call the warbands and a Celtic sack both raise.
-fn raise_rite_camp(state: &mut GameState, p: PlayerId, pos: Hex, events: &mut Vec<Event>) {
+pub(crate) fn raise_rite_camp(
+    state: &mut GameState,
+    p: PlayerId,
+    pos: Hex,
+    events: &mut Vec<Event>,
+) {
     raise_camp(state, pos, Some(p), Vec::new(), None, events);
 }
 
@@ -2091,12 +2267,13 @@ pub fn end_of_turn(before: &GameState, state: &mut GameState, events: &mut Vec<E
     prune(state, &mut barb);
     let mut kept = Vec::new();
     for camp in std::mem::take(&mut barb.camps) {
-        // A rite camp stands inside its raiser's borders by design.
+        // A rite camp stands inside its raiser's borders by design, and a people that hires
+        // soldiers at camps keeps every camp its borders reach.
         let owner = state
             .map
             .get(camp.pos)
             .and_then(|t| t.owner)
-            .filter(|_| camp.rite.is_none());
+            .filter(|o| camp.rite.is_none() && !crate::hire::on(state, *o));
         match owner {
             Some(by) => events.push(Event::BarbarianCampCleared {
                 camp: camp.id,
@@ -2114,6 +2291,7 @@ pub fn end_of_turn(before: &GameState, state: &mut GameState, events: &mut Vec<E
     spawn_camps(state, &mut barb, events);
     muster(state, &mut barb, events);
     state.barbarians = Some(barb);
+    spawn_land_camps(state, events);
 }
 
 fn spawn_camps(state: &mut GameState, barb: &mut BarbarianState, events: &mut Vec<Event>) {

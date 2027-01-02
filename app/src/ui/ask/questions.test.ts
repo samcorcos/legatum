@@ -431,3 +431,21 @@ it('says where else Iron comes from: the market, a deal, or a trade for the Inca
   c.view.players.find((p) => p.id === c.view.me)!.faction = 'Inca';
   expect(answer('iron', c).text.at(-1)).toBe('You can also trade for it in a deal with another empire.');
 });
+
+it('tells the Celts to hire a soldier for Siege, and where (#5295)', () => {
+  const c = cities(), v = c.view, city = v.cities.find((x) => x.owner === v.me)!;
+  v.units = []; v.research.known = ['Mathematics', 'BronzeWorking'];
+  v.economy.gold = 200;
+  for (const x of v.cities) if (x.detail) { x.detail.options = []; x.detail.producing = null; x.detail.production_queue = []; }
+  v.hire = { sites: [{ at: city.pos, soldier_at: city.pos, capital: true }], soldiers: [{ unit: 'Spearman', gold: 80 }] };
+  const home = answer('siege', c);
+  expect(home.text.join(' ')).toContain('You can hire these now: Spearman.');
+  expect(home.text.join(' ')).toContain(`Hire a Spearman at ${city.name}.`);
+  expect(home.show!.ring).toEqual({ kind: 'control', name: 'hire', value: 'Spearman' });
+  v.hire.sites = [{ at: { q: city.pos.q + 2, r: city.pos.r }, soldier_at: city.pos }];
+  expect(answer('siege', c).show!.label).toBe('Show me the camp');
+  v.hire.sites = [];
+  const none = answer('siege', c).text.join(' ');
+  expect(none).toContain('No camp is near your cities.');
+  expect(none).not.toContain('train');
+});

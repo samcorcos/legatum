@@ -21,6 +21,8 @@ import { SMALL_COST, amountOf } from '../../stockpile';
 import { thousands } from '../../score';
 import { effectiveProduction, effectiveResearchQueue, onTheWay as comesTo, pendingUnitOrder, productionQueue } from '../../orders';
 import type { State } from '../../store';
+import { campId, hireChoices, noCampLine, soldierName } from '../../hire';
+import { hireSteps } from '../advisorTips';
 import { pendingDecisions } from '../../turnFlow';
 import type { CityView, Order, OrderError, PlayerView, ProductionItem, ProductionOption, UnitView } from '../../types';
 import { FIGHT_RULE, FIGHT_TO_WIN, hasFought } from '../../vp';
@@ -134,6 +136,9 @@ function siege(c: AskContext): Answer {
   });
   const choices = ownCities(v).map((city) => ({ city, options: startable(c, city, pending).filter(soldier) })).filter((x) => x.options.length);
   const trains = [...new Set([...training.map((t) => t.o), ...choices.flatMap((x) => x.options)].map((o) => itemName(o.item, factionOf(v))))];
+  // The Celts hire their soldiers.
+  const hires = [...new Set((v.hire?.sites ?? []).flatMap((s) => hireChoices(v, s, orders, errors)).flatMap((h) => (h.queued ? [] : h.rows.filter((r) => !r.reason))).map((r) => soldierName(r.option.unit)))];
+  if (hires.length) text.push(`You can hire these now: ${list(hires)}.`);
   if (trains.length) text.push(`You can train these now: ${list(trains)}.`);
   const industry = isIndustryMode(v);
   const siegeMaterial = industry ? 'Steel' : 'Iron';
@@ -155,6 +160,13 @@ function siege(c: AskContext): Answer {
   }
   const equipping = army.find((u) => given.some((o) => o.type === 'UpgradeSiege' && o.unit === u.id));
   if (equipping) return { text: [...text, `Your ${where(v, equipping)} equips Siege when the turn ends.`], next };
+  if (!offers.length && !ready.length && v.hire) {
+    const home = ownCities(v).find((x) => x.is_capital) ?? ownCities(v)[0], hire = home && hireSteps(v, false, null, home.pos, orders);
+    if (!hire) return { text: [...text, v.hire.sites.length ? 'You can’t hire another soldier now.' : noCampLine(v)], next };
+    text.push(`Hire ${a(soldierName(hire.unit))} at ${hire.city ? hire.city.name : 'a barbarian camp'}.`, builtInSiege(hire.unit) ? 'It has Siege built in.' : `Then select it in your territory and choose Siege.${SIEGE_USES_IRON ? ` That costs ${SMALL_COST} ${siegeMaterial}.` : ''}`);
+    const ring = { kind: 'control' as const, name: 'hire' as const, value: hire.unit };
+    return { text, show: hire.city ? openCity(hire.city, ring) : { label: 'Show me the camp', go: (s) => s.select({ kind: 'camp', id: campId(v, hire.at) }, true), ring }, next };
+  }
   if (!offers.length && !ready.length) {
     // No soldier to equip yet: train one first. The build list folds older units under a newer one, the one waiting in the
     // queue included, so group the whole list as it does and name a soldier whose card shows.

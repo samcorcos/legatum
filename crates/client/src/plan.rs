@@ -162,6 +162,38 @@ fn is_siege_material_blocker(blocker: &str) -> bool {
     blocker.starts_with("Siege: ")
 }
 
+/// Pays for soldiers for hire after the purchases, in list order, one at each place (mirrors
+/// `legatum_core::hire::reserve_orders`), and returns the kinds hired.
+fn pay_for_hires(
+    view: &PlayerView,
+    orders: &[Order],
+    gold: &mut i32,
+    stock: &mut PlannedStock,
+) -> Vec<UnitKind> {
+    let mut hired = BTreeMap::new();
+    let Some(hire) = view.hire.as_deref() else {
+        return Vec::new();
+    };
+    for order in orders {
+        let Order::HireUnit { camp, kind } = *order else {
+            continue;
+        };
+        let offered = (hire.soldiers.iter())
+            .find(|o| o.unit == kind && (o.blocker.is_none() || o.short_of_gold));
+        if let Some(offer) = offered
+            && hire.sites.iter().any(|s| s.at == camp)
+            && !hired.contains_key(&camp)
+            && *gold >= offer.gold
+            && stock.covers(&offer.costs)
+        {
+            *gold -= offer.gold;
+            stock.pay(&offer.costs);
+            hired.insert(camp, kind);
+        }
+    }
+    hired.into_values().collect()
+}
+
 /// Apply pre-city unit-phase orders (`DisbandUnit`, `UpgradeUnit`, `UpgradeSiege`) in list order
 /// to the stockpiles and treasury, returning validly disbanded friendly ground units, disbanded
 /// friendly aircraft, upgraded unit kinds/siege state, and remaining gold (mirrors
@@ -2765,6 +2797,8 @@ fn raze_forecast_internal(
         }
     }
 
+    bought_unit_kinds.extend(pay_for_hires(view, orders, &mut gold, &mut stock));
+
     // Phase 1 actions resolve after purchases and before Phase 2 air orders and Phase 6 cities
     // (mirrors `legatum_core::rules::actions::apply_actions` and shares core's `ordered_unique_actions`,
     // and `missions::ProjectedMissions`).
@@ -4848,6 +4882,49 @@ mod tests {
             assert_eq!(forecast, !after.cities.contains_key(&dest), "{case:?}");
             let taken = if on { 2 } else { 1 };
             assert_eq!(forecast, free > 1 && population == 1 + taken, "{case:?}");
+        }
+    }
+
+    /// A hire's Gold and materials are gone before aircraft upgrades and city builds look for them.
+    #[test]
+    fn a_forecast_pays_for_each_soldier_hired() {
+        let me = PlayerId(0);
+        let mut s = game_with(
+            &[0, 1],
+            &[Faction::Celts, Faction::Rome],
+            RelationState::War,
+        );
+        s.setup.rule_experiments.peoples_test = true;
+        city(&mut s, 0, hex(4, 4));
+        city(&mut s, 1, hex(12, 8));
+        s.player_mut(me).techs.extend(TechId::ALL);
+        let camps = [hex(6, 4), hex(4, 7)];
+        s.player_mut(me).gold = 10_000;
+        stock(&mut s, 0, &SupplyKind::ALL.map(|kind| (kind, 200)));
+        let mut view = view_of(s, 0);
+        view.hire.as_mut().unwrap().sites = camps
+            .map(|at| legatum_core::hire::HireSite {
+                at,
+                capital: false,
+                soldier_at: None,
+            })
+            .to_vec();
+        let offer = (view.hire.as_ref().unwrap().soldiers.iter())
+            .find(|o| !o.costs.is_empty() && o.blocker.is_none())
+            .expect("a soldier that takes materials");
+        let order = |camp| Order::HireUnit {
+            camp,
+            kind: offer.unit,
+        };
+        let twice_here = [order(camps[0]), order(camps[0]), order(camps[1])];
+        for (purse, paid) in [(10_000, 2), (offer.gold, 1), (offer.gold - 1, 0)] {
+            let (mut gold, mut planned) = (purse, PlannedStock::from_view(&view));
+            let hired = pay_for_hires(&view, &twice_here, &mut gold, &mut planned);
+            assert_eq!(hired.len() as i32, paid);
+            assert_eq!(gold, purse - paid * offer.gold);
+            for cost in &offer.costs {
+                assert_eq!(planned.held(cost.kind), 200 - paid * cost.amount);
+            }
         }
     }
 

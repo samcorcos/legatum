@@ -1388,3 +1388,41 @@ describe('tip rationing state machine', () => {
     expect(tipRationState({ army: 10, '#army': 1 }, 'gold', 'gold', 10 + TIP_GAP)).toEqual({ status: 'ready' });
   });
 });
+
+describe('the Celts hire their soldiers (#5295)', () => {
+  const celts = async (turn: number) => {
+    const v = await game(turn), city = mine(v), at = neighbors(city.pos)[0];
+    v.players.find((p) => p.id === v.me)!.faction = 'Celts';
+    for (const c of v.cities) if (c.detail) c.detail.options = c.detail.options.filter((o) => o.item.kind !== 'Unit' || o.item.unit === 'Scout');
+    v.hire = { sites: [{ at, soldier_at: neighbors(at)[0] }], soldiers: [{ unit: 'Spearman', gold: 20 }] };
+    return { v, city, at, steps: [{ instruction: 'Click the barbarian camp.', target: { kind: 'tile', hex: at } }, { instruction: 'Click Hire on Spearman.', target: { kind: 'control', name: 'hire', value: 'Spearman' } }] };
+  };
+  const declared = (v: PlayerView): Event[] => {
+    const relation = { ...v.diplomacy.relations[0], a: v.team, b: rival(v).team, state: 'War' as const, declarers: [rival(v).team] };
+    v.diplomacy.relations = [relation];
+    return [{ type: 'WarDeclared', relation }];
+  };
+
+  it('a War leads to the camp, never to a Scout or a city that trains no soldiers', async () => {
+    for (const turn of [EARLY_WAR_TURNS - 10, EARLY_WAR_TURNS + 10]) {
+      const { v, city, at, steps } = await celts(turn);
+      const events = declared(v), tip = (orders: Order[] = [], selection: AdvisorContext['selection'] = null) => strategyTip(v, {}, false, selection, orders, null, {}, events, [])!;
+      expect(tip()).toMatchObject({ steps, current: 0 });
+      expect(tip([], { kind: 'camp', id: tileIndex(at, v.width, v.height) }).current).toBe(1);
+      // With the camp's hire ordered, Walls are next, and no step ever asks for a Scout.
+      const after = tip([{ type: 'HireUnit', camp: at, kind: 'Spearman' }]);
+      expect(JSON.stringify(after.steps)).not.toMatch(/Scout|Build a military unit|"hire"/);
+      v.hire!.sites = [{ at: city.pos, soldier_at: city.pos, capital: true }];
+      expect(tip().steps[0].target).toEqual({ kind: 'tile', hex: city.pos });
+    }
+  });
+
+  it('spare Gold hires a soldier, until one is hired this turn', async () => {
+    const { v, at, steps } = await celts(20);
+    v.economy.gold = 400;
+    const gold = (orders: Order[]) => strategyTip(v, {}, false, null, orders, null, {}, [], [], undefined, orders, new Set(['gold']));
+    expect(gold([])).toMatchObject({ title: 'Spend your Gold', steps });
+    expect(gold([])!.why).toContain('Hire a Spearman instead of saving it.');
+    expect(gold([{ type: 'HireUnit', camp: at, kind: 'Spearman' }])).toBeNull();
+  });
+});

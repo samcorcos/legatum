@@ -665,6 +665,7 @@ fn ui_rules_match_core() {
         "campClearGold": legatum_core::rules::barbarians::CAMP_CLEAR_GOLD,
         "firstCampTurn": legatum_core::rules::barbarians::FIRST_CAMP_TURN,
         "campInterval": legatum_core::rules::barbarians::CAMP_INTERVAL,
+        "celtsHireRange": legatum_core::hire::HIRE_RANGE,
         "campDistance": legatum_core::rules::barbarians::CAMP_MIN_CITY_DISTANCE,
         "campUnitDistance": legatum_core::rules::barbarians::CAMP_MIN_UNIT_DISTANCE,
         "barbarians": {

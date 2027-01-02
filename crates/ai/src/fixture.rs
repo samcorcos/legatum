@@ -340,6 +340,7 @@ impl ViewBuilder {
                 air_contacts: Vec::new(),
                 city_buys: Vec::new(),
                 cities_bought: 0,
+                hire: None,
                 byzantine_capitals: Vec::new(),
                 great_works: Vec::new(),
                 standings: Default::default(),
@@ -956,6 +957,15 @@ pub fn assert_valid(view: &PlayerView, orders: &[Order]) {
                         && b.blocker.is_none()
                         && b.price <= view.economy.gold),
                     "city purchase the view refuses: {city:?}"
+                );
+            }
+            Order::HireUnit { camp, kind: unit } => {
+                assert!(
+                    view.hire
+                        .iter()
+                        .any(|h| h.sites.iter().any(|s| s.at == *camp))
+                        && crate::hire::option(view, *unit).is_some_and(|o| o.blocker.is_none()),
+                    "hire the view refuses: {unit:?} at {camp:?}"
                 );
             }
             // Deals (rules 61): Normal's coalition Gold, only with deals on.

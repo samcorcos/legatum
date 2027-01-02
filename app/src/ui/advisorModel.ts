@@ -18,15 +18,16 @@ import { distance, hexEq, tileIndex } from '../hex';
 import { afterOrderedHits, cityExposed } from '../bombard';
 import { emptyCampAt } from '../rangedTargets';
 import { acceptedOrders, UNIT_ACTIONS, canUnitFortify, effectiveResearchQueue, pendingResearchQueue, pendingUnitOrder, researchChosen, researchGoal } from '../orders';
-import { revealedByTech, withThe } from '../resources';
+import { revealedByTech, withArticle, withThe } from '../resources';
 import { nextStep, pendingDecisions, type PendingDecision } from '../turnFlow';
 import { openForgeAsk } from '../governorAsk';
+import { campId, hireChoices, hireSiteAt, soldierName } from '../hire';
 import { tileCycle } from '../map/tileCycle';
 import { HOLD_TURNS } from '../victoryHold';
 import { techCardUnlocks, todayText } from './techCardUnlocks';
 import { YIELD_LABEL, type YieldKey } from './yieldKeys';
 import { refusedAmong, refusedBuild, refusedTechs, sameUnitOrder } from './advisorHeld';
-import { effectiveTipLog, IMPORTANT_TIPS, introducedNow, missionWonderTip, peaceUnderWay, strategyTip, supportSuggestion, tipKind, type TipKind, type TipLog } from './advisorTips';
+import { effectiveTipLog, IMPORTANT_TIPS, introducedNow, missionWonderTip, openCityStep, peaceUnderWay, strategyTip, supportSuggestion, tipKind, type TipKind, type TipLog } from './advisorTips';
 import type { LockLog } from './advisorTips';
 import { celticSack, occupiedCityName } from './forecastWarnings';
 import { heldProgress, siteOption } from './productionChoices';
@@ -46,7 +47,7 @@ export const ADVISOR_KEY = 'legatum.first-game-hints.v2';
 const WEARY_PERCENT = 15;
 /** What a province puts first, which city you run by hand, a Forge and what you buy or sell at the world market are your choices: the advisor never makes them for you. */
 export const ADVISOR_SKIP_ORDERS: ReadonlySet<Order['type']> = new Set(['SetProvinceFocus', 'JoinProvince', 'RunByHand', 'DeclineForge', 'MarketBuy', 'MarketSell', 'SetSellAbove', 'SetStandingBuy']);
-export type AdvisorTarget = { kind: 'tile'; hex: Hex } | { kind: 'control'; name: 'menu' | 'ask' | 'research' | 'turn' | 'race' | 'diplomacy' | 'rivalRow' | 'coalition' | 'found' | 'pillage' | 'promote' | 'renameVeteran' | 'fortify' | 'explore' | 'skip' | 'ranged' | 'build' | 'tech' | 'queueTech' | 'researchQueue' | 'closeResearch' | 'buyTile' | 'buyCity' | 'buyItem' | 'provinceFocus' | 'joinProvince' | 'queueBuild' | 'heal' | 'autoFire' | 'upgrade' | 'airRecon' | 'ping' | 'siege' | 'mapYields' | 'tableView' | 'cities' | 'egyptGrow' | 'openCity' | 'stockpile' | 'marketBuy' | 'marketSell' | 'missions' | 'missionTree' | 'mission' | 'wonders' | 'landmark' | 'greatDeed' | 'panelTrade' | 'panelNews'; value?: string;
+export type AdvisorTarget = { kind: 'tile'; hex: Hex } | { kind: 'control'; name: 'menu' | 'ask' | 'research' | 'turn' | 'race' | 'diplomacy' | 'rivalRow' | 'coalition' | 'found' | 'pillage' | 'promote' | 'renameVeteran' | 'fortify' | 'explore' | 'skip' | 'ranged' | 'build' | 'tech' | 'queueTech' | 'researchQueue' | 'closeResearch' | 'buyTile' | 'buyCity' | 'buyItem' | 'provinceFocus' | 'joinProvince' | 'queueBuild' | 'heal' | 'autoFire' | 'upgrade' | 'airRecon' | 'ping' | 'siege' | 'mapYields' | 'tableView' | 'cities' | 'egyptGrow' | 'openCity' | 'stockpile' | 'marketBuy' | 'marketSell' | 'missions' | 'missionTree' | 'mission' | 'wonders' | 'landmark' | 'greatDeed' | 'panelTrade' | 'panelNews' | 'hire'; value?: string;
   /** On that empire's page in the Empire view: the very button or line the step is about. */ part?: 'deal' | 'weariness' } | null;
 export interface AdvisorStep { instruction: string; key?: string; target: AdvisorTarget }
 export interface Suggestion { id: string; title: string; why: string; /** A second, quieter line: how a rule works, for the first showings. */ detail?: string; steps: AdvisorStep[]; current: number; acknowledge?: boolean; tip?: boolean;
@@ -439,6 +440,24 @@ function citySuggestion(ctx: AdvisorContext, city: CityView, order?: Extract<Ord
     current: placing ? 2 : selected(ctx, 'city', city.id) ? 1 : 0,
     steps };
 }
+/** The soldier the plan hires for the Celts (`hire.ts`): the camp, then its row. Nothing once that camp has an order. */
+function hireSuggestion(ctx: AdvisorContext, plan: Order[] | null | undefined, skipped: readonly string[]): Suggestion | null {
+  const v = ctx.view;
+  for (const o of plan ?? []) {
+    if (o.type !== 'HireUnit') continue;
+    const site = hireSiteAt(v, o.camp), id = `hire:${tileIndex(o.camp, v.width, v.height)}`;
+    if (!site || skipped.includes(id)) continue;
+    const { rows, queued, refused } = hireChoices(v, site, ctx.orders, ctx.errors);
+    if (queued || refused || rows.find((r) => r.option.unit === o.kind)?.reason !== null) continue;
+    const city = site.capital ? v.cities.find((c) => hexEq(c.pos, site.at)) : undefined;
+    const name = soldierName(o.kind), press = ctx.touch ? 'Tap' : 'Click';
+    return { id, title: `Hire ${withArticle(name)}`, why: city ? `No camp can stand in your land, so ${city.name} hires soldiers for Gold.` : 'Your cities don’t train soldiers. Barbarian camps hire them out for Gold.',
+      steps: [city ? openCityStep(v, ctx.touch, ctx.selection ?? null, city) : { instruction: `${press} the barbarian camp.`, target: tile(site.at) },
+        { instruction: `${press} Hire on ${name}.`, target: control('hire', o.kind) }],
+      current: selected(ctx, city ? 'city' : 'camp', city ? city.id : campId(v, site.at)) ? 1 : 0 };
+  }
+  return null;
+}
 function researchSuggestion(ctx: AdvisorContext, techs: TechId[], queue: TechId[]): Suggestion {
   const matched = techs.findIndex((tech, i) => queue[i] !== tech);
   const done = matched < 0 ? techs.length : matched;
@@ -775,6 +794,8 @@ function suggest(ctx: AdvisorContext, seen: readonly string[], skipped: readonly
     && !orders.some((o) => o.type === 'MoveUnit' || o.type === 'MoveUnitPath')
     && !ctx.selection && !ctx.techOpen && !ctx.placingBuild && s.current === 0 && !s.detail
     ? { ...s, detail: 'Drag to move the map. Pinch to zoom.' } : s);
+  // A camp's hire list is a decision of its own: nothing else speaks over it.
+  if (ctx.selection?.kind === 'camp' && !ctx.techOpen) return hireSuggestion(ctx, plan, skipped);
   // Follow the screen: the open Research panel or the selected city or unit is the decision in hand.
   const inHand = (d: (typeof decisions)[number]) => (d.kind === 'research' && ctx.techOpen)
     || ((d.kind === 'city' || d.kind === 'unit' || d.kind === 'promotion') && ctx.selection?.kind === (d.kind === 'promotion' ? 'unit' : d.kind) && ctx.selection.id === d.id);
@@ -831,6 +852,8 @@ function suggest(ctx: AdvisorContext, seen: readonly string[], skipped: readonly
       if (suggestion) return withTouchPanHint(suggestion);
     }
   }
+  const hire = ctx.techOpen || ctx.placingBuild ? null : hireSuggestion(ctx, plan, skipped);
+  if (hire) return withTouchPanHint(hire);
   // Return answers a governor's open question, so it does not end the turn yet.
   if (openForgeAsk(v, orders, [], ctx.selection)) return null;
   if (!decisions.length && learned(practice, 'endTurn') && !ctx.touch &&

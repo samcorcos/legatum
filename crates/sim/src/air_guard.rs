@@ -537,6 +537,7 @@ impl AirGuard {
                         Order::BuyItem { .. }
                             | Order::BuyTile { .. }
                             | Order::BuyCity { .. }
+                            | Order::HireUnit { .. }
                             | Order::UpgradeUnit { .. }
                             | Order::UpgradeSiege { .. }
                             | Order::GiveGold { .. }

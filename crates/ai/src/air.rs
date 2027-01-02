@@ -924,6 +924,9 @@ pub(crate) fn planned_gold_spent(view: &PlayerView, orders: &[Order]) -> i32 {
                 .iter()
                 .find(|b| b.city == *city && b.buyer == view.me)
                 .map_or(0, |b| b.price),
+            Order::HireUnit { kind: unit, .. } => {
+                crate::hire::option(view, *unit).map_or(0, |o| o.gold)
+            }
             Order::GiveGold { amount, .. } => (*amount).max(0),
             Order::ProposeTreaty { gold, .. } => (*gold).max(0),
             Order::ProposeSettlement {

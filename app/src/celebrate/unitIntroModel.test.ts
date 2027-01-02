@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { FixtureClient } from '../test/fixtureEngine';
 import type { Event, PlayerView, UnitKind } from '../types';
-import { baselineUnitIntros, unitIntroCopy, unitIntroMoments, unitIntroId } from './unitIntroModel';
+import { baselineUnitIntros, unitIntroCopy, unitIntroMoments, unitIntroId, unitSceneCaption } from './unitIntroModel';
 import { isAircraft, strikeRange } from '../airText';
 import { heldMoment, planMoments } from './moments';
 import { FACTIONS, NO_CLASS_BONUS, RULES, UNIT_KINDS, UNIT_STATS, unitStatsFor, itemName, itemDescription } from '../data';
@@ -38,6 +38,15 @@ it('accepts bought Musketmen and real upgrades, not other owners or unchanged un
   const upgrade: Event = { type: 'UnitUpgraded', owner: base.me, unit: 9000, to: 'Musketman', gold: 10 };
   expect(unitIntroMoments([upgrade], before, after, []).map((m) => m.unitIntro?.via)).toEqual(['upgraded']);
   expect(unitIntroMoments([upgrade], after, after, [])).toEqual([]);
+});
+it('introduces a soldier the Celts hire', () => {
+  const { after } = acquired('Spearman');
+  const before = structuredClone(base); before.units = [];
+  const hired: Event = { type: 'SoldierHired', player: base.me, unit: 9000, kind: 'Spearman', camp: { q: 1, r: 1 }, at: { q: 2, r: 1 }, gold: 40 };
+  const card = unitIntroMoments([hired], before, after, [])[0].unitIntro!;
+  expect(card.via).toBe('hired');
+  expect(unitSceneCaption(card, unitIntroCopy(card)).kicker).toBe('You hired your first');
+  expect(unitIntroMoments([{ ...hired, player: 1 }], before, after, [])).toEqual([]);
 });
 it('never calls a non-Mongol Knight a Keshig', () => {
   const { after, event } = acquired();

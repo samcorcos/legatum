@@ -320,6 +320,7 @@ export function FactionSheetView({
               key={card.name}
               faction={faction}
               piece={card.item}
+              peoplesTest={peoplesTest}
               name={card.name}
               factionName={info.name}
               replaces={card.replaces}

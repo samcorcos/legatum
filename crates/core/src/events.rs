@@ -583,6 +583,15 @@ pub enum Event {
         item: ProductionItem,
         gold: i32,
     },
+    /// The Celts hired a soldier at a camp, or at their capital (`hire`). It stands at `at`.
+    SoldierHired {
+        player: PlayerId,
+        unit: UnitId,
+        kind: UnitKind,
+        camp: Hex,
+        at: Hex,
+        gold: i32,
+    },
     /// Byzantium bought a rival's city (`Order::BuyCity`, `buy_city`): `paid` Gold went to
     /// `seller` and `city` transferred to `buyer`. Seen by both empires' teams and everyone who
     /// knows the city.

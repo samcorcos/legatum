@@ -402,9 +402,10 @@ pub struct RuleExperiments {
     /// Overseas expansion playtest (#4035).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub colonies: bool,
-    /// New rules for peoples, a playtest (#5298, #5296): Byzantium's other cities send half of what
+    /// New rules for peoples, a playtest (#5298, #5296, #5295): Byzantium's other cities send half of what
     /// they make to the capital (`capital_supply`). Russia's land soldiers cost 75% less, not 50%,
     /// and fight at −20%, not −10% (`russia_cost_percent`, `fighting_rules`).
+    /// The Celts hire their soldiers at barbarian camps (`hire`).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub peoples_test: bool,
 }

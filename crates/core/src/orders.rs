@@ -303,6 +303,12 @@ pub enum Order {
     BuyCity {
         city: CityId,
     },
+    /// Peoples test, Celts only (`hire`): pay for one soldier at `camp` (or at the capital's own
+    /// tile while no camp can stand). It appears beside the camp after combat.
+    HireUnit {
+        camp: Hex,
+        kind: UnitKind,
+    },
     /// Mission trees (`missions`): begin a mission in one of your cities, move it to another
     /// (it starts over), or stop it (`city: None`). Free, and counted from this turn.
     PursueMission {

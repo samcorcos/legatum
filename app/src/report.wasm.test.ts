@@ -278,6 +278,7 @@ const BUILD: { [T in Type]: (p: Chooser) => Omit<Of<T>, 'type'> } = {
   ItemBought: (p) => ({ city: p.city(), owner: p.player(false), item: p.item(), gold: 120 }),
   MarketBought: (p) => ({ player: p.player(false), kind: p.of(['Iron', 'Machines'] as const), amount: 50, gold: 600 }),
   MarketSold: (p) => ({ player: p.player(false), kind: 'Iron' as const, amount: 30, gold: 90, ...(p.chance() ? { standing: p.of([10, 30]) } : {}) }),
+  SoldierHired: (p) => ({ player: p.player(false), unit: p.int(9), kind: 'Spearman' as const, camp: p.tile(), at: p.tile(), gold: 40 }),
   CityBought: (p) => ({ city: p.city(), buyer: p.player(false), seller: p.player(false), paid: 800 }),
   CapitalFell: (p) => ({ player: p.player(false), captor: p.player(), capital: p.city(), cities: Array.from({ length: p.int(2) }, () => p.city()) }),
   ProductionCompleted: (p) => ({ city: p.city(), owner: p.player(false), item: p.item() }),

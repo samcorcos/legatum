@@ -128,7 +128,7 @@ impl<'v> PlannedStock<'v> {
         };
     }
 
-    fn pay(&mut self, costs: &[Cost]) {
+    pub(crate) fn pay(&mut self, costs: &[Cost]) {
         for cost in costs {
             let held = self.held.entry(cost.kind).or_default();
             *held = (*held - cost.amount).max(0);
@@ -141,6 +141,11 @@ impl<'v> PlannedStock<'v> {
 
     pub(crate) fn pay_upgrade(&mut self, from: UnitKind, to: UnitKind) {
         self.pay(&industry::upgrade_costs(self.rules, from, to));
+    }
+
+    /// Whether the stock covers `costs`, already worked out by the view.
+    pub(crate) fn covers(&self, costs: &[Cost]) -> bool {
+        self.short(costs, None).is_none()
     }
 
     pub(crate) fn pay_siege(&mut self) {

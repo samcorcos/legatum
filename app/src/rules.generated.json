@@ -1490,6 +1490,7 @@
   "campInterval": 6,
   "campUnitDistance": 3,
   "captureResistanceTurns": 6,
+  "celtsHireRange": 3,
   "celtsSackGoldPerPopulation": 60,
   "celtsWarbandFeedGold": 6,
   "celtsWarbandFeedRadius": 3,

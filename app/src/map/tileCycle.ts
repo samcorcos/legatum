@@ -4,9 +4,10 @@
  * "click the city" steps share it, so a step's click count always matches what the clicks do.
  */
 import { hexEq } from '../hex';
+import { campId, hireSiteAt } from '../hire';
 import type { Hex, PlayerView } from '../types';
 
-export type CycleEntry = { kind: 'unit' | 'air' | 'city'; id: number };
+export type CycleEntry = { kind: 'unit' | 'air' | 'city' | 'camp'; id: number };
 
 export function tileCycle(v: PlayerView, h: Hex): CycleEntry[] {
   const here = v.units.filter((u) => hexEq(u.pos, h));
@@ -18,6 +19,8 @@ export function tileCycle(v: PlayerView, h: Hex): CycleEntry[] {
     ...unitCands(true),
     ...(city && city.owner === v.me ? (v.aircraft ?? []).filter((a) => a.city === city.id).map((a) => ({ kind: 'air' as const, id: a.id })) : []),
     ...(city ? [{ kind: 'city' as const, id: city.id }] : []),
+    // A camp that hires out soldiers to you opens its list; the next click is its guard.
+    ...(!city && hireSiteAt(v, h) ? [{ kind: 'camp' as const, id: campId(v, h) }] : []),
     ...unitCands(false),
   ];
 }
