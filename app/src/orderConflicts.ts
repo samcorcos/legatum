@@ -19,7 +19,8 @@ export const isInfiniteProject = (item: ProductionItem | null | undefined): item
 /**
  * Whether index 0 of `queue` is still the province governor's own project pick.
  * Core keeps `governor_pick` when the player queues behind it or starts a mission, and `provinces::schedule`
- * drops the governor's project that same turn — so it never stalls the queue or holds up a mission.
+ * drops the governor's project that same turn (and `RunByHand` without a player production order also ends
+ * the governor's project) — so it never stalls the queue or holds up a mission.
  */
 export function isGovernorProjectHead(
   city: Pick<CityView, 'id' | 'detail'>,
@@ -28,7 +29,10 @@ export function isGovernorProjectHead(
 ): boolean {
   const d = city.detail;
   if (!d?.governed || !isInfiniteProject(d.producing)) return false;
-  if (movesThisTurn(orders, 'RunByHand', city.id)) return false;
+  const handOrdered = orders.some(
+    (o) => (o.type === 'SetProduction' || o.type === 'SetProductionQueue') && o.city === city.id,
+  );
+  if (movesThisTurn(orders, 'RunByHand', city.id) && handOrdered) return false;
   return !!queue[0] && sameItem(queue[0], d.producing);
 }
 

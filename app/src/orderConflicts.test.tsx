@@ -738,5 +738,50 @@ describe('UI integration for #5402 warnings', () => {
     act(() => root.render(<MissionCardBody view={view} node={node} tree={tree} mine orders={orders} />));
     expect(host.querySelector('[data-testid="mission-stop-project"]')).toBeNull();
     expect(host.textContent).not.toContain('This mission waits');
+
+    // RunByHand alone ends the governor's Gold project in core (`provinces::take_over`), so an active
+    // mission + RunByHand has no project hold warning or Stop project button.
+    const runByHandActive: Order[] = [{ type: 'RunByHand', city: city.id }];
+    expect(preReadyOrderWarnings(view, runByHandActive, [])).toEqual([]);
+    expect(missionCityProjectNotice(view, city.id, runByHandActive, library, false)).toBeNull();
+    useGame.setState({ orders: [runByHandActive] });
+    act(() => root.render(<CityPanel city={city} view={view} />));
+    expect(host.querySelector('[data-testid="mission-stop-project"]')).toBeNull();
+    expect(host.textContent).not.toContain('Holds up');
+    act(() => root.render(<MissionCardBody view={view} node={missionNode(view, 0, text, runByHandActive)} tree={tree} mine orders={runByHandActive} />));
+    expect(host.querySelector('[data-testid="mission-stop-project"]')).toBeNull();
+    expect(host.textContent).not.toContain('This mission waits');
+
+    // Beginning a wonder mission (wonder not chosen yet) + RunByHand on a governed city running a
+    // governor's Gold project also emits no false warning or Stop project button.
+    const wonderText = tree.missions.find((m) => m.wonder !== undefined)!;
+    const wonderView = structuredClone(view);
+    wonderView.missions = [
+      {
+        player: 0,
+        chapter: wonderText.chapter,
+        route: wonderText.route,
+        status: 'available',
+        cities: [{ city: city.id, deeds: wonderText.deeds.map(() => ({ have: 0, need: 1, done: false })) }],
+      } as never,
+    ];
+    const wonderOrders: Order[] = [
+      { type: 'RunByHand', city: city.id },
+      { type: 'PursueMission', chapter: wonderText.chapter, route: wonderText.route, city: city.id },
+    ];
+    expect(preReadyOrderWarnings(wonderView, wonderOrders, [])).toEqual([]);
+    expect(missionCityProjectNotice(wonderView, city.id, wonderOrders, undefined, false)).toBeNull();
+    useGame.setState({ views: [wonderView], orders: [wonderOrders] });
+    act(() => root.render(<CityPanel city={wonderView.cities.find((c) => c.id === city.id)!} view={wonderView} />));
+    expect(host.querySelector('[data-testid="mission-stop-project"]')).toBeNull();
+    act(() => root.render(<MissionCardBody view={wonderView} node={missionNode(wonderView, 0, wonderText, wonderOrders)} tree={tree} mine orders={wonderOrders} />));
+    expect(host.querySelector('[data-testid="mission-stop-project"]')).toBeNull();
+
+    // Contrast: RunByHand + explicit SetProduction of Gold project IS player-ordered and DOES warn.
+    const handOrderedGold: Order[] = [
+      { type: 'RunByHand', city: city.id },
+      { type: 'SetProduction', city: city.id, item: gold },
+    ];
+    expect(preReadyOrderWarnings(view, handOrderedGold, []).map((w) => w.kind)).toEqual(['mission_infinite_project']);
   });
 });
