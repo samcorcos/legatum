@@ -1,7 +1,7 @@
 import { missionTree } from '../missions/catalog';
 import { useCallback, useEffect, useRef } from 'react';
 import { FACTION_INFO } from '../data';
-import { FACTION_SHEETS } from '../factionSheets';
+import { FACTION_SHEETS, sheetPairs } from '../factionSheets';
 import { feel, useCombatFx } from '../feel';
 import { withThe } from '../resources';
 import { useGame } from '../store';
@@ -94,7 +94,7 @@ export function PeopleIntro() {
   </div>;
   const info = FACTION_INFO[faction];
   const sheet = FACTION_SHEETS[faction];
-  const rows = sheet.pairs.filter((p) => !p.onCard);
+  const rows = sheetPairs(faction, view.rule_experiments).filter((p) => !p.onCard);
   const tree = missionTree(faction);
   const art = eraArt(0);
   const reduced = motionOff || !animationsOn;

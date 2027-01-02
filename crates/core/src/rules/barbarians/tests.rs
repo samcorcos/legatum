@@ -2699,6 +2699,30 @@ fn a_shot_at_a_city_with_nothing_to_loot_is_not_worth_taking() {
     );
 }
 
+/// The new rules for peoples (#5296): barbarians weigh a Russian unit at −20%, as the fight will.
+#[test]
+fn barbarians_weigh_russian_soldiers_by_the_peoples_test() {
+    let mut s = peaceful();
+    s.players[0].faction = Faction::Russia;
+    let raider = spawn(&mut s, UnitKind::Spearman, hex(6, 5));
+    let melee = unit(&mut s, 0, UnitKind::Spearman, hex(5, 5));
+    let archer = unit(&mut s, 0, UnitKind::Archer, hex(4, 5));
+    let under = |on| {
+        let mut s = s.clone();
+        s.setup.rule_experiments.peoples_test = on;
+        let (r, at) = (&s.units[&raider], s.units[&raider].pos);
+        (
+            defence_of(&s, &s.units[&melee]),
+            blow(&s, &s.units[&melee], r, at),
+            blow(&s, &s.units[&archer], r, at),
+        )
+    };
+    let (off, on) = (under(false), under(true));
+    assert!(on.0 < off.0, "a weaker defence");
+    assert!(on.1 < off.1, "a weaker melee blow");
+    assert!(on.2 < off.2, "a weaker shot");
+}
+
 /// An easier AI's units are weaker, and barbarians weigh the strength the fight will use.
 #[test]
 fn barbarians_weigh_an_easier_ais_weaker_units() {

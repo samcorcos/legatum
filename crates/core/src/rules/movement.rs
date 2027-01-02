@@ -2821,7 +2821,7 @@ fn contest_strength(state: &GameState, u: &Unit) -> i32 {
     if !is_military(u.kind) {
         return 0;
     }
-    let off = state.setup.rule_experiments.faction_rules_off;
+    let off = state.setup.rule_experiments.fighting_rules();
     let faction = state.player(u.owner).faction;
     let made_by = state.made_by(u);
     let base = data::unit_stats_made_by_rules(off, faction, made_by, u.kind).strength;

@@ -73,9 +73,10 @@ pub fn cost_breakdown(state: &GameState, player: PlayerId, item: ProductionItem)
         );
     }
     if economy::russia_conscription_applies(state, player, item) {
+        let rules = &state.setup.rule_experiments;
         result.add(
-            "Russia: Mass Conscription −50%",
-            result.total * data::RUSSIA_CONSCRIPTION_COST_PERCENT / 100 - result.total,
+            rules.russia_cost_label(),
+            result.total * rules.russia_cost_percent() / 100 - result.total,
         );
     }
     if economy::military_science_discount(state, player, item) {

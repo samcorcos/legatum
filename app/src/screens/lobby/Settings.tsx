@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { offeredLevels, setColonies, DIFFICULTY_INFO, LEVEL_LABEL, MAP_SIZES, levelOf, mapSizeLabel, notes, setDifficulty, setMapSize, type AiLevel, type Lobby, type MapSizeId } from '../../lobby';
+import { offeredLevels, setColonies, setPeoplesTest, DIFFICULTY_INFO, LEVEL_LABEL, MAP_SIZES, levelOf, mapSizeLabel, notes, setDifficulty, setMapSize, type AiLevel, type Lobby, type MapSizeId } from '../../lobby';
 import { useAccount } from '../../platform/accounts';
 import { liveFeedbackAccess } from '../../liveFeedback';
 import { randomSeed } from './randomSeed';
@@ -45,6 +45,9 @@ function Segmented<T extends string>({
   );
 }
 
+/** What the setup option "New rules for peoples" changes; each people's sheet has the full rule. */
+const PEOPLES_TEST_TEXT = 'Byzantium’s other cities send half their Production and surplus Food to the capital. Russia’s land military units cost 75% less and fight at −20%.';
+
 /** Game settings. Without `onChange` it's read-only. */
 export function Settings({ lobby, onChange }: { lobby: Lobby; onChange?: (l: Lobby) => void }) {
   const access = useAccess();
@@ -71,6 +74,7 @@ export function Settings({ lobby, onChange }: { lobby: Lobby; onChange?: (l: Lob
   const timerText = (seconds: number) => seconds === 0 ? 'Unlimited' : seconds < 60 ? `${seconds} seconds` : `${seconds / 60} minute${seconds === 60 ? '' : 's'}`;
   const advancedSummary = [
     lobby.colonies ? 'Colonies on' : null,
+    lobby.peoplesTest ? 'New rules for peoples on' : null,
     offerFeedback && lobby.liveFeedback ? 'Live game feedback on' : null,
   ].filter(Boolean).join(' · ');
   return (
@@ -107,14 +111,18 @@ export function Settings({ lobby, onChange }: { lobby: Lobby; onChange?: (l: Lob
         />
       )}
       {anyAi && onChange && <div className="muted lobby-level-note" data-testid="ai-level-note">{DIFFICULTY_INFO[levelOf(lobby)]}</div>}
-      {!onChange && lobby.colonies && (
+      {!onChange && (lobby.colonies || lobby.peoplesTest) && (
         <div className="lobby-field" data-testid="optional-rules-readonly">
           <div className="lbl">Optional rules</div>
           <div className="lobby-mode-list">
-            <div className="lobby-mode-row on"><div className="lobby-mode-copy">
+            {lobby.colonies && <div className="lobby-mode-row on"><div className="lobby-mode-copy">
               <span className="seg-label"><b>Colonies</b><span className="seg-tag">Beta</span></span>
               <span className="lobby-mode-desc">Research Sailing and Banking to cross the Ocean east of home.</span>
-            </div></div>
+            </div></div>}
+            {lobby.peoplesTest && <div className="lobby-mode-row on"><div className="lobby-mode-copy">
+              <span className="seg-label"><b>New rules for peoples</b><span className="seg-tag">Beta</span></span>
+              <span className="lobby-mode-desc">{PEOPLES_TEST_TEXT}</span>
+            </div></div>}
           </div>
         </div>
       )}
@@ -142,6 +150,20 @@ export function Settings({ lobby, onChange }: { lobby: Lobby; onChange?: (l: Lob
                 <span className="lobby-mode-desc">
                   Research Sailing and Banking to cross the Ocean east of home. Defend rich colonies that manage their own Production.
                 </span>
+              </span>
+            </label>
+            <label className={`lobby-mode-row${lobby.peoplesTest ? ' on' : ''}`} data-testid="beta-toggle-peoples">
+              <input
+                type="checkbox"
+                checked={Boolean(lobby.peoplesTest)}
+                onChange={(e) => onChange(setPeoplesTest(lobby, e.target.checked))}
+              />
+              <span className="lobby-mode-copy">
+                <span className="seg-label">
+                  <b>New rules for peoples</b>
+                  <span className="seg-tag">Beta</span>
+                </span>
+                <span className="lobby-mode-desc">{PEOPLES_TEST_TEXT}</span>
               </span>
             </label>
           </div>

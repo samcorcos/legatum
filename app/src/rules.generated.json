@@ -14365,6 +14365,8 @@
   "romeBarbarianBonusPercent": 50,
   "russiaConscriptPenaltyPercent": 10,
   "russiaConscriptionCostPercent": 50,
+  "russiaTestCostPercent": 25,
+  "russiaTestPenaltyPercent": 20,
   "settlerCostStep": 50,
   "siege": {
     "baseGold": 0,
@@ -28236,6 +28238,7 @@
     }
   },
   "territory": {
+    "capitalReach": 5,
     "claimPullWeight": 4,
     "indiaNetworkFood": 1,
     "irrigationFood": 1,

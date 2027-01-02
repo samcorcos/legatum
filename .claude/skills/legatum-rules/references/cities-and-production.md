@@ -17,6 +17,17 @@ The network gets a bonus on the shared portion only. Sharing 10 delivers 11 by r
 
 Resistance, razing and active Egyptian legacy building conversion exclude that city. Tomb work excludes the empire. The Nile uses local surplus for construction before sharing, so imports cannot buy construction progress (`food.rs::Plan::new`, `rules/cities.rs::egypt_building`).
 
+### New rules for peoples: Byzantium feeds its capital (Beta, a test, #5298)
+
+Only with `RuleExperiments::peoples_test` on (`setup.md`), and only for Byzantium. Every other Byzantine city sends the capital half its Production and half its surplus Food each turn, rounded down for each city (`capital_supply.rs`). No road is needed and nothing turns it off. Byzantine cities have no shared road pool under this rule.
+
+- **Road bonus.** Where roads join a city to the capital, its Food earns the ordinary bonus (10%, 20% with Railways, 30% with Refrigeration). A cut road loses only the bonus.
+- **Who sends.** A city that is occupied, resisting or being razed sends nothing. Without a capital that can receive, output stays local and the ordinary rules apply, road pool included.
+- **Order.** A city's fresh Production after its own bonuses is split first. A Factory corridor lends only what its city keeps. A project earns only on what its city keeps, and at the capital on what arrives too. Food is split after the people eat and after project output. Food deals take from what is left. Stored Food, bought Food and what arrives are never split again.
+- **One calculation.** The turn, the forecasts, the governor's pick and the public economy figure all read `capital_supply` (`industry::seen_supply`, `food::Plan::new`, `economy::supplied_yields`). `crates/client/src/plan.rs` applies the same split to the orders being planned.
+- **Reach.** Byzantium's current capital works land it owns within 5 tiles (`capital_supply::CAPITAL_REACH`); every other city keeps 3. `capital_supply::reach_of` (engine), `reach_in_view` (client, AI) and `cityReach` (`app/src/capitalSupply.ts`) are the only places that say so, and yields, tile purchase, improvements, wonder sites, border claims, hostile units and camps, forecasts and the map's stripes read them. Tiles in rings 4 and 5 cost 175% and 200% of the base price. Two cities never work one tile: a tile stays with its city while that city reaches it, otherwise it goes to the nearest city of the empire that does, lowest id on ties. If the capital moves or is lost, the old one reaches 3 at once. Settling advice rates a site on the land within 3 tiles in every game.
+- **View.** `CityDetail::capital_supply` lists what a city sends, or what the capital receives from each city. The city's yields already include it.
+
 **A Settler needs city pop ≥2 to be chosen, queued, continued or bought** (as in Civ 6; user
 decision 2026-10-03, `economy.rs::production_blocker`, `buy_blocker`), and consumes 1 pop on
 completion. A pop-1 city sees it greyed out with the reason (`view.rs::CityDetail.unavailable`).

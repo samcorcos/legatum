@@ -1,10 +1,11 @@
 import { cityAfterOrders } from '../tombForecast';
 import { missionsLaid } from '../missions/model';
 import type { CityView, Faction, Hex, Order, OrderError, PlayerView, UnitKind, Yields } from '../types';
-import { alpinePassesEnabled, RULES, TERRAIN_YIELDS, FACTION_ADJECTIVE, BUILDING_NAME, WORK_RADIUS, defenseBonus, eraName, isNoGoldPlayer, viewerMoveCost, itemName, ownedName, improvementName, isGreatWork, unitEraTier } from '../data';
+import { alpinePassesEnabled, RULES, TERRAIN_YIELDS, FACTION_ADJECTIVE, BUILDING_NAME, defenseBonus, eraName, isNoGoldPlayer, viewerMoveCost, itemName, ownedName, improvementName, isGreatWork, unitEraTier } from '../data';
 import { improvementKindFor, isDormant } from '../improvements';
 import { shelterNotice } from '../path';
 import { bountyUnit, freedLine } from '../foreignCity';
+import { cityReach } from '../capitalSupply';
 import { distance, hexEq, tileIndex } from '../hex';
 import { occupiedCityAt } from '../map/occupied';
 import { handicapLevel, unitStrength } from '../map/unitEra';
@@ -133,11 +134,12 @@ export function TileCard({ view: shown, hex, anchor, routeWarning, blockedReason
   const owningCity = t.owner === view.me ? view.cities.find((c) => c.owner === view.me && holds(c)) : undefined;
   // What the dots round it mean.
   const province = owningCity && provinceOf(view, owningCity.id);
-  const outOfReach = !!owningCity && distance(owningCity.pos, hex) > WORK_RADIUS;
+  const reach = owningCity ? cityReach(view, owningCity) : 0;
+  const outOfReach = !!owningCity && distance(owningCity.pos, hex) > reach;
   const recipient = owningCity && outOfReach ? view.cities
     .filter((c) => c.owner === view.me && c.id !== owningCity.id)
     .map((c) => ({ city: c, distance: distance(c.pos, hex) }))
-    .filter(({ distance: d }) => d <= WORK_RADIUS)
+    .filter(({ city: c, distance: d }) => d <= cityReach(view, c))
     .sort((a, b) => a.distance - b.distance || a.city.id - b.city.id)[0]?.city : undefined;
   const builder = view.cities.filter((c) => c.owner === view.me)
     .sort((x, y) => Number(holds(y)) - Number(holds(x)) || distance(x.pos, hex) - distance(y.pos, hex))[0];
@@ -249,8 +251,8 @@ export function TileCard({ view: shown, hex, anchor, routeWarning, blockedReason
       {occupied && <OccupiedRow view={view} me={reader.me} city={occupied} />}
       {owningCity && outOfReach && <div className="tilecard-row muted" data-testid="tile-work-status">
         {recipient
-          ? `${owningCity.name} owns this tile beyond its ${WORK_RADIUS}-tile work radius. ${recipient.name} will take it over and work it after the next turn.`
-          : `Striped: ${owningCity.name} owns this tile beyond its ${WORK_RADIUS}-tile work radius. It gives no yield. It blocks rivals.`}
+          ? `${owningCity.name} owns this tile beyond its ${reach}-tile work radius. ${recipient.name} will take it over and work it after the next turn.`
+          : `Striped: ${owningCity.name} owns this tile beyond its ${reach}-tile work radius. It gives no yield. It blocks rivals.`}
       </div>}
       {province && !givesUp && <div className="tilecard-row muted" data-testid="tile-province">{provinceMarks(province.id)} inside the border mark {province.name}, a province. Its governor chooses builds when you give no orders.</div>}
       {barbarianHeld && <div className="tilecard-row bad" data-testid="tile-denied">Barbarians hold the tile: it yields nothing{resource && isStrategic(resource) ? ` and gives no ${RESOURCE_INFO[resource].name}` : ''}.</div>}
@@ -346,7 +348,7 @@ export function TileCard({ view: shown, hex, anchor, routeWarning, blockedReason
             const relation = team !== undefined && u.owner !== view.me && (player || declaredTeams.includes(team)) ? relationBadgeOf(u.owner, team) : null;
             // The forecast's own number for this unit defending. Terrain and resting have their own lines on this card. An empire you
             // have not met counts as fielding the ordinary unit, as on the map's strength marks: its people's own numbers would say who it is.
-            const strength = u.military ? unitStrength(u, player?.faction, 'defend').total : u.strength;
+            const strength = u.military ? unitStrength(u, player?.faction, 'defend', view.rule_experiments).total : u.strength;
             return <>{(player || isBarbarian(u.owner)) && <span className="swatch" style={{ background: playerColor(u.owner) }} />}
               {player ? <FactionSeal faction={player.faction} size={14} color={playerInk(u.owner)} /> : isBarbarian(u.owner) && <Icon name="ui-cross" size={14} color={faction === 'Celts' ? 'currentColor' : BARBARIAN_INK.blood} />}
               {' '}{u.military && <RankMark level={u.level ?? 0} faction={player?.faction} compact />}{u.name && !unmet ? <><b data-testid="tilecard-unit-name">{u.name}</b> · {name}</> : name}{relation && team !== owner?.team && <> · <RelationBadge kind={relation.kind} text={relation.text} quiet /></>}{u.military && ` · ${eraName(unitEraTier(u.kind as UnitKind))}\u00a0era`} · {u.hp} health · strength {strength}{u.military && u.handicap ? ` (${handicapLevel(u)})` : ''}</>;

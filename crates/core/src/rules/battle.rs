@@ -83,7 +83,7 @@ pub fn siege_cover(state: &GameState, u: &crate::state::Unit) -> u8 {
 
 /// `u` as it stands in the true state.
 fn fighter<'a>(state: &GameState, u: &'a crate::state::Unit) -> combat::Fighter<'a> {
-    let off = state.setup.rule_experiments.faction_rules_off;
+    let off = state.setup.rule_experiments.fighting_rules();
     let faction = state.player(u.owner).faction;
     let made_by = state.made_by(u);
     combat::Fighter {

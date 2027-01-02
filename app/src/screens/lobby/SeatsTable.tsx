@@ -84,6 +84,7 @@ export function SeatsTable({
             onRemove={() => onChange?.(removeSlot(lobby, i))}
             room={room}
             compact={compact}
+            peoplesTest={lobby.peoplesTest}
           />
         ))}
       </div>
@@ -134,7 +135,9 @@ function SeatRow({
   onRemove,
   room,
   compact = false,
+  peoplesTest,
 }: {
+  peoplesTest?: boolean;
   index: number;
   slot: Slot;
   mode: LobbyMode;
@@ -213,7 +216,7 @@ function SeatRow({
       <span>
         {/* Every player picks their faction in their own seat's row; everyone else sees it there. */}
         {!closed && (mine && room?.onMyFaction ? (
-          <FactionPicker value={slot.faction} label="Your faction" own onChange={room.onMyFaction}
+          <FactionPicker value={slot.faction} label="Your faction" own peoplesTest={peoplesTest} onChange={room.onMyFaction}
             // The host's account covers the room: only a room that lists its factions limits its guests.
             locked={guestLock(room.state, access)} randomFrom={room.state.config.human_factions?.length ? room.state.config.human_factions : undefined} />
         ) : (
@@ -221,6 +224,7 @@ function SeatRow({
           <Tip content={!readOnly && networkSeat && slot.kind === 'human' ? 'Each online player picks their own faction.' : null}>
             <FactionPicker
               value={slot.faction}
+              peoplesTest={peoplesTest}
               label={`Seat ${index + 1} faction`}
               own={slot.kind === 'you'}
               // Only your own seat: another player's faction is theirs to choose.

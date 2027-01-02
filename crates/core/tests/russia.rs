@@ -548,3 +548,54 @@ fn russia_capital_starts_at_population_2_and_can_queue_a_spearman_on_turn_1() {
     assert!(off.cities[&ru].grown_tiles.is_empty());
     assert!(economy::production_blocker(&off, &off.cities[&ru], spear, true).is_some());
 }
+
+/// The new rules for peoples (#5296): soldiers cost 75% less and fight at −20%. Every price and
+/// line says so, and nothing else about them changes.
+#[test]
+fn the_peoples_test_makes_soldiers_cheaper_and_weaker() {
+    let spearman = ProductionItem::Unit {
+        unit: UnitKind::Spearman,
+    };
+    let scout = ProductionItem::Unit {
+        unit: UnitKind::Scout,
+    };
+    let game = |on: bool| {
+        let mut s = test_game(&[(Faction::Russia, 0), (Faction::Rome, 1)]);
+        s.setup.rule_experiments.peoples_test = on;
+        let city = found(&mut s, P0, Hex::from_offset(5, 5), 2);
+        (s, city)
+    };
+    let listed = legatum_core::data::item_cost(spearman);
+    for (on, percent, line) in [(false, 50, "−50%"), (true, 25, "−75%")] {
+        let (s, id) = game(on);
+        let city = &s.cities[&id];
+        let cost = listed * percent / 100;
+        assert_eq!(economy::production_cost(&s, P0, spearman), cost);
+        assert!(economy::consumes_population(&s, P0, spearman));
+        let quote = economy::buy_quote(&s, city, spearman).expect("a price");
+        let text = format!("{quote:?}");
+        assert!(text.contains(line), "{text}");
+        let rules = s.setup.rule_experiments.fighting_rules();
+        let b = legatum_core::combat::unit_attack_strength_for_rules(
+            rules,
+            Faction::Russia,
+            Faction::Russia,
+            UnitKind::Spearman,
+            100,
+            0,
+        );
+        assert_eq!(b.total, if on { 16 } else { 18 });
+    }
+    let price = |on: bool| {
+        let (s, id) = game(on);
+        economy::buy_quote(&s, &s.cities[&id], spearman).map(|q| q.gold_price(0))
+    };
+    assert!(price(true) < price(false));
+    // Scouts and other peoples pay and fight as before.
+    let ((on, _), (off, _)) = (game(true), game(false));
+    assert_eq!(
+        economy::production_cost(&on, P0, scout),
+        economy::production_cost(&off, P0, scout)
+    );
+    assert_eq!(economy::production_cost(&on, P1, spearman), listed);
+}

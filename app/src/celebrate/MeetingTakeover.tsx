@@ -3,7 +3,7 @@ import { useEffect, useRef } from 'react';
 import { FACTION_INFO } from '../data';
 import { relationWith } from '../diplomacy';
 import { empireNameOf, knownPlayers } from '../empires';
-import { FACTION_SHEETS } from '../factionSheets';
+import { FACTION_SHEETS, sheetPairs } from '../factionSheets';
 import { feel, useCombatFx } from '../feel';
 import { useGame } from '../store';
 import { Crest } from '../brand/ornaments';
@@ -53,10 +53,10 @@ export function MeetingTakeover({ moment, dismiss }: { moment: Moment; dismiss()
   const peoples = [...new Set(card.members.map((m) => m.faction))];
   const two = peoples.length > 1;
   const about = peoples.map((f) => {
-    const sh = FACTION_SHEETS[f];
+    const pairs = sheetPairs(f, view.rule_experiments);
     // A row written for the piece's own card stays out only when it leans on that card's header ("Iron Working unlocks it").
-    const strengths = sh.pairs.filter((p) => p.strength && p.strengthIcon && !(p.onCard && /\bunlocks it\b/.test(p.strength))).slice(0, two ? 2 : 3);
-    const prices = sh.pairs.filter((p) => p.price && p.priceIcon).slice(0, two ? 1 : 2);
+    const strengths = pairs.filter((p) => p.strength && p.strengthIcon && !(p.onCard && /\bunlocks it\b/.test(p.strength))).slice(0, two ? 2 : 3);
+    const prices = pairs.filter((p) => p.price && p.priceIcon).slice(0, two ? 1 : 2);
     return { faction: f, name: FACTION_INFO[f].name, strengths, prices };
   });
   const them = view.players.filter((p) => p.team === card.team);

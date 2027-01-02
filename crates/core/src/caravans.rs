@@ -395,6 +395,7 @@ mod tests {
             sent: 50,
             received: 50 + n,
             shares: true,
+            ..Flow::default()
         };
         // As in the forecast, a city that breaks even has none.
         (1..)

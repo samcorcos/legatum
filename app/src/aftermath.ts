@@ -72,7 +72,7 @@ export function attackAftermath(view: PlayerView, unit: UnitView, defenderTile: 
   const hp = Math.max(1, hpAfter);
   // The winner has acted, so it stands unfortified; it is the only unit on its side the shots are aimed at.
   const defenceAt = (current: number) => {
-    const d = unitDefenseStrength(unit.kind, current, tile.terrain!, 0, faction, unit.level ?? 0);
+    const d = unitDefenseStrength(unit.kind, current, tile.terrain!, 0, faction, unit.level ?? 0, view.rule_experiments);
     return d.total - handicapLoss(unit, unit.strength);
   };
   const defence = (current: number, against: UnitKind, shot: boolean) => defenceAt(current) + fightClassBonus(unit.kind, against, false, shot, faction).bonus;
@@ -95,8 +95,8 @@ export function attackAftermath(view: PlayerView, unit: UnitView, defenderTile: 
     if (!shoots && !reaching.has(enemy.id)) continue;
     const eFaction = view.players.find((p) => p.id === enemy.owner)?.faction;
     const strength = shoots
-      ? unitRangedStrength(enemy.kind, enemy.hp, eFaction, enemy.level ?? 0).total - handicapLoss(enemy, enemy.ranged)
-      : unitAttackStrength(enemy.kind, enemy.hp, eFaction, enemy.level ?? 0).total - handicapLoss(enemy, enemy.strength);
+      ? unitRangedStrength(enemy.kind, enemy.hp, eFaction, enemy.level ?? 0, view.rule_experiments).total - handicapLoss(enemy, enemy.ranged)
+      : unitAttackStrength(enemy.kind, enemy.hp, eFaction, enemy.level ?? 0, view.rule_experiments).total - handicapLoss(enemy, enemy.strength);
     const bonus = fightClassBonus(enemy.kind, unit.kind, true, shoots, eFaction).bonus;
     const name = itemName({ kind: 'Unit', unit: enemy.kind }, factionIfMet(view, enemy.owner));
     const matchup = bonus > 0 ? `+${bonus} vs ${unitClass(unit.kind)?.toLowerCase() ?? 'this class'}` : undefined;

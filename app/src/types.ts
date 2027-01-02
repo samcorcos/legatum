@@ -717,9 +717,21 @@ export interface ProvincesView {
 /** Where a city founded on a tile would go (core `provinces::Joins`). A null name: the province is named after the city. */
 export type ProvinceJoins = 'HandRun' | { Province: { id: number; name: string } } | { NewProvince: { name: string | null } };
 
+/** Core `capital_supply::SupplyLine`: what goes between the capital and one other city each turn. */
+export interface SupplyLine {
+  city: CityId;
+  food: number;
+  production: number;
+  /** Roads join the two, so the Food gets the road bonus. */
+  road?: boolean;
+}
+
 export interface CityDetail {
   /** Net change from sharing and trade already included in this city's Food yield. */
   shared_food?: number;
+  /** Byzantium under `peoples_test` (core `capital_supply`): what this city sends to the capital, or what the capital
+   *  receives from each city. The yields already include it. */
+  capital_supply?: { to?: SupplyLine; from?: SupplyLine[]; road_food: number };
   /** This city's founder differs from its current owner. */
   captured?: boolean;
   original_capital?: boolean;
@@ -2236,6 +2248,8 @@ export interface RuleSwitches {
   /** Opt-in Industry (Beta) mode (#3333): uneven Coal/Oil fields, Steel & Machines chain, and road corridors. */
   industry?: boolean;
   colonies?: boolean;
+  /** New rules for peoples, a playtest (#5298, #5296). */
+  peoples_test?: boolean;
 }
 
 /** What end_turn returns. `turn` is the turn just resolved; `hash` is a u64 as a decimal string. */

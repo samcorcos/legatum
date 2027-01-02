@@ -231,6 +231,7 @@ fn forecast_cities_with_clone(
     let mut production_costs = BTreeMap::new();
     let mut completions = BTreeMap::new();
     let wonders = economy::map_wonders(state);
+    let sent = crate::industry::seen_supply(state, me);
     for city in state.cities_of(me) {
         let Some(item) = city.producing else {
             continue;
@@ -247,7 +248,8 @@ fn forecast_cities_with_clone(
         {
             continue;
         }
-        let yields = economy::city_totals_with_wonders(state, city, &wonders);
+        let mut yields = economy::city_totals_with_wonders(state, city, &wonders);
+        yields.production -= sent.get(&city.id).copied().unwrap_or(0);
         if city.production_stored + yields.production < cost {
             continue;
         }

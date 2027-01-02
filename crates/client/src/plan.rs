@@ -1,5 +1,6 @@
 //! Forecast whether razing a city could disclose hidden resources through the list of lost aircraft.
 use crate::stock::{PlannedStock, drop_bought};
+use legatum_core::capital_supply::{self, reach_in_view};
 use legatum_core::data;
 use legatum_core::economy::{self, BuyBlock};
 use legatum_core::experiments::FactionRule;
@@ -681,9 +682,10 @@ fn sim_tile_potential(
 /// `legatum_core::economy::fertilizer_farms`).
 fn sim_working_farms(view: &PlayerView, sim: &SimCity<'_>, edits: &SimMapEdits) -> i32 {
     let c = sim.view;
+    let reach = reach_in_view(view, c);
     let mut farms = 0;
     for &h in &sim.territory {
-        if h == c.pos || h.distance(c.pos) > data::CITY_WORK_RADIUS {
+        if h == c.pos || h.distance(c.pos) > reach {
             continue;
         }
         let Some(tile) = view.tile(h) else {
@@ -717,6 +719,7 @@ fn sim_working_farms(view: &PlayerView, sim: &SimCity<'_>, edits: &SimMapEdits) 
 pub(crate) fn city_tile_totals(
     view: &PlayerView,
     pos: Hex,
+    reach: i32,
     territory: &[Hex],
     faction: Faction,
     known_techs: &KindSet<TechId>,
@@ -741,7 +744,7 @@ pub(crate) fn city_tile_totals(
     }
 
     for &h in territory {
-        if h == pos || h.distance(pos) > data::CITY_WORK_RADIUS {
+        if h == pos || h.distance(pos) > reach {
             continue;
         }
         let Some(tile) = view.tile(h) else {
@@ -807,8 +810,16 @@ fn sim_city_yields_with_tile_bonus(
     if d.resistance > 0 || sim.occupied {
         return Yields::ZERO;
     }
-    let tile_totals = city_tile_totals(view, c.pos, &sim.territory, faction, known_techs, edits)
-        + extra_tile_yields;
+    let reach = reach_in_view(view, c);
+    let tile_totals = city_tile_totals(
+        view,
+        c.pos,
+        reach,
+        &sim.territory,
+        faction,
+        known_techs,
+        edits,
+    ) + extra_tile_yields;
     let wonders: Vec<legatum_core::wonders::Wonder> = sim
         .territory
         .iter()
@@ -969,8 +980,9 @@ fn hidden_tile_yield_bounds(
 
     // 2. Worked non-center tiles: only gain yield on reveal when an intact terrain improvement
     //    already matches the resource's improvement kind (e.g. a bare-Hill Mine on Iron or Coal).
+    let reach = reach_in_view(view, c);
     for &h in &sim.territory {
-        if h == c.pos || h.distance(c.pos) > data::CITY_WORK_RADIUS {
+        if h == c.pos || h.distance(c.pos) > reach {
             continue;
         }
         let Some(tile) = view.tile(h) else {
@@ -1391,7 +1403,7 @@ fn sim_apply_improvement(
 }
 
 /// Mirrors `legatum_core::rules::cities::next_release` on `PlayerView` + `SimCity`: prefers the
-/// lowest-value unworked grown tile (beyond `CITY_WORK_RADIUS`), else the most recently claimed
+/// lowest-value unworked grown tile (beyond its reach), else the most recently claimed
 /// grown tile, breaking ties toward the more recent claim.
 fn sim_next_release(
     view: &PlayerView,
@@ -1426,8 +1438,9 @@ fn sim_next_release(
             legatum_core::CityFocus::Balanced,
         ) + if strategic { 100 } else { 0 }
     };
+    let reach = reach_in_view(view, sim.view);
     held.iter()
-        .filter(|(_, h)| h.distance(sim.view.pos) > data::CITY_WORK_RADIUS)
+        .filter(|(_, h)| h.distance(sim.view.pos) > reach)
         .min_by_key(|(i, h)| (keep_value(*h), std::cmp::Reverse(*i)))
         .or(held.last())
         .map(|(_, h)| *h)
@@ -1440,6 +1453,7 @@ fn sim_next_release(
 pub(crate) fn next_claim_in_ring(
     view: &PlayerView,
     pos: Hex,
+    reach: i32,
     territory: &[Hex],
     population: i32,
     producing: Option<ProductionItem>,
@@ -1481,7 +1495,7 @@ pub(crate) fn next_claim_in_ring(
         } else if h
             .neighbors()
             .into_iter()
-            .any(|n| n.distance(pos) <= data::CITY_WORK_RADIUS && is_unclaimed_deposit(n))
+            .any(|n| n.distance(pos) <= reach && is_unclaimed_deposit(n))
         {
             resources::BORDER_PULL_NEXT
         } else {
@@ -1771,6 +1785,7 @@ impl economy::ProductionCheckEnv for SimProductionEnv<'_> {
                 building,
                 tile,
                 self.sim.view.pos,
+                reach_in_view(self.view, self.sim.view),
                 &self.sim.view.name,
                 true,
                 true,
@@ -1783,6 +1798,7 @@ impl economy::ProductionCheckEnv for SimProductionEnv<'_> {
             building,
             tile,
             self.sim.view.pos,
+            reach_in_view(self.view, self.sim.view),
             &self.sim.view.name,
             t.is_some(),
             t.and_then(|t| t.terrain).is_some_and(|ter| ter.is_land()),
@@ -1806,7 +1822,7 @@ impl economy::ProductionCheckEnv for SimProductionEnv<'_> {
             };
             let invalid = !tile_in_territory
                 || tile == self.sim.view.pos
-                || tile.distance(self.sim.view.pos) > data::CITY_WORK_RADIUS
+                || tile.distance(self.sim.view.pos) > reach_in_view(self.view, self.sim.view)
                 || self.edits.new_landmarks.contains(&tile)
                 || self
                     .edits
@@ -1825,7 +1841,9 @@ impl economy::ProductionCheckEnv for SimProductionEnv<'_> {
                 return Some(R::word(String::new));
             }
         }
-        if tile == self.sim.view.pos || tile.distance(self.sim.view.pos) > data::CITY_WORK_RADIUS {
+        if tile == self.sim.view.pos
+            || tile.distance(self.sim.view.pos) > reach_in_view(self.view, self.sim.view)
+        {
             return Some(R::word(String::new));
         }
         let Some(t) = self.view.tile(tile) else {
@@ -2774,6 +2792,7 @@ fn raze_forecast_internal(
                                 next_claim_in_ring(
                                     view,
                                     sim.view.pos,
+                                    reach_in_view(view, sim.view),
                                     &sim.territory,
                                     sim.population,
                                     sim.producing,
@@ -3122,6 +3141,9 @@ fn raze_forecast_internal(
             } else if tomb_stopped {
                 y.production = 0;
             }
+            if let Some(supply) = &d.capital_supply {
+                y.production -= supply.production();
+            }
             if tomb_toggled {
                 const TOMB_LABEL: &str = "The Royal Tomb: this city works on it";
                 if tomb_stopped {
@@ -3172,7 +3194,35 @@ fn raze_forecast_internal(
     // Mirrors `legatum_core::industry::corridor_transfers` and `process_cities_recorded`:
     // compute active road-corridor Production transfers from the post-Phase-1/2 state, then
     // conserve project output on exporting donors running Gold/Science/Food projects.
-    let (corridor_in, corridor_out): (BTreeMap<CityId, i32>, BTreeMap<CityId, i32>) = if !view
+    // Byzantium's other cities send half of what they make to the capital (`capital_supply`).
+    let supply_capital = {
+        let works = |c: &&&CityView| {
+            let sim = &sim_cities[&c.id];
+            c.detail.as_ref().is_some_and(|d| d.resistance == 0)
+                && !sim.razing
+                && !sim.occupied
+                && c.occupation_lock.is_none()
+        };
+        let mut cities = own_cities.iter().filter(works);
+        cities
+            .find(|c| c.is_capital)
+            .filter(|_| capital_supply::applies(&view.rule_experiments, faction))
+            .map(|capital| {
+                let senders: BTreeSet<CityId> =
+                    own_cities.iter().filter(works).map(|c| c.id).collect();
+                (capital.id, senders)
+            })
+    };
+    let sent: BTreeMap<CityId, i32> = supply_capital
+        .as_ref()
+        .map(|(capital, senders)| {
+            let made = senders.iter();
+            let made = made.filter_map(|id| Some((*id, pre_phase_yields.get(id)?.production)));
+            capital_supply::split(*capital, made)
+        })
+        .unwrap_or_default();
+    let sent_by = |id: &CityId| sent.get(id).copied().unwrap_or(0);
+    let (corridor_in, mut corridor_out): (BTreeMap<CityId, i32>, BTreeMap<CityId, i32>) = if !view
         .rule_experiments
         .industry
         || tomb_stopped
@@ -3202,7 +3252,8 @@ fn raze_forecast_internal(
                     let local_prod = pre_phase_yields
                         .get(&c.id)
                         .map_or(0, |y| y.production)
-                        .max(0);
+                        .max(0)
+                        - sent_by(&c.id).max(0);
                     (local_prod > 0 && view.tile(c.pos).is_some_and(|t| t.road != 0))
                         .then_some((c.id, c.pos, local_prod))
                 })
@@ -3283,7 +3334,8 @@ fn raze_forecast_internal(
                     let local_prod = pre_phase_yields
                         .get(&c.id)
                         .map_or(0, |y| y.production)
-                        .max(0);
+                        .max(0)
+                        - sent_by(&c.id);
                     let needed =
                         cost.saturating_sub(sim.production_stored.saturating_add(local_prod));
                     (needed > 0).then_some((c.id, c.pos, building, needed))
@@ -3347,9 +3399,10 @@ fn raze_forecast_internal(
             }
         }
     };
+    capital_supply::add(&mut corridor_out, &sent);
     if !view.tiles.is_empty() {
         for (&cid, &exported) in &corridor_out {
-            if exported > 0
+            if exported != 0
                 && let Some(sim) = sim_cities.get(&cid)
                 && matches!(
                     sim.producing,
@@ -3436,7 +3489,7 @@ fn raze_forecast_internal(
             }
             return out;
         }
-        if !view.tiles.iter().any(|t| t.road != 0) {
+        if supply_capital.is_none() && !view.tiles.iter().any(|t| t.road != 0) {
             return BTreeMap::new();
         }
         let mil = || {
@@ -3463,10 +3516,15 @@ fn raze_forecast_internal(
             let Some(i) = view.index(c.pos) else {
                 continue;
             };
-            if view.tiles[i].road == 0 || sim.razing || d.resistance > 0 || sim.occupied {
+            if sim.razing || d.resistance > 0 || sim.occupied {
                 continue;
             }
-            own_endpoints.push(i);
+            let supplies = supply_capital.as_ref();
+            if view.tiles[i].road != 0 {
+                own_endpoints.push(i);
+            } else if !supplies.is_some_and(|(_, senders)| senders.contains(&c.id)) {
+                continue;
+            }
             let Some(y) = yields_map.get(&c.id) else {
                 continue;
             };
@@ -3578,6 +3636,7 @@ fn raze_forecast_internal(
         food::viewer_adjustments_from(
             view.turn,
             food::bonus_percent_for_techs(&known_techs),
+            supply_capital.as_ref().map(|(capital, _)| *capital),
             &own_sources,
             &own_components,
             &own_endpoints,
@@ -4087,7 +4146,7 @@ fn raze_forecast_internal(
                 effective_conversion,
                 tomb_stopped,
                 c_inca,
-                0,
+                c_export.min(0),
                 &pre_phase6_edits,
                 max_delta,
             );
@@ -4268,7 +4327,7 @@ fn raze_forecast_internal(
             max_y.production
         };
         let min_prod = min_base_prod.saturating_sub(c_export).max(0);
-        let max_prod = max_base_prod.saturating_add(c_import);
+        let max_prod = (max_base_prod.saturating_add(c_import)).saturating_sub(c_export.min(0));
         let c_reachable = city_reveal_reachable_builds(
             view,
             c_pre,
@@ -4524,12 +4583,13 @@ fn raze_forecast_internal(
         effective_conversion,
         tomb_stopped,
         dest_inca_upkeep,
-        0,
+        dest_export.min(0),
         &pre_phase6_edits,
         dest_max_delta,
     )
     .production
-    .saturating_add(dest_import);
+    .saturating_add(dest_import)
+    .saturating_sub(dest_export.min(0));
 
     let cost_for_dest = |item: ProductionItem, settlers: i32| {
         if item == settler_item {
@@ -4697,6 +4757,49 @@ mod tests {
             let known = view.research.known.iter().copied().collect();
             project_pre_city_unit_orders(&view, &orders, faction, &known, &mut planned);
             assert_eq!(planned.can_start(home, item), errors.is_empty());
+        }
+    }
+
+    /// Byzantium's capital under the peoples test works land five tiles away, in a forecast as in the engine.
+    #[test]
+    fn a_forecast_counts_the_tiles_a_far_reaching_capital_works() {
+        let mut s = game_with(
+            &[0, 1],
+            &[Faction::Byzantium, Faction::Rome],
+            RelationState::Peace,
+        );
+        let home = city(&mut s, 0, hex(2, 2));
+        s.cities.get_mut(&home).unwrap().is_capital = true;
+        for (on, reach) in [(false, 3), (true, 5)] {
+            s.setup.rule_experiments.peoples_test = on;
+            let mut s = s.clone();
+            let totals = |s: &legatum_core::GameState| {
+                let view = view_of(s.clone(), 0);
+                let c = view.cities.iter().find(|c| c.id == home).unwrap();
+                let forecast = city_tile_totals(
+                    &view,
+                    c.pos,
+                    reach_in_view(&view, c),
+                    &c.detail.as_ref().unwrap().territory,
+                    Faction::Byzantium,
+                    &KindSet::default(),
+                    &SimMapEdits::default(),
+                );
+                (
+                    forecast.food,
+                    economy::city_totals(s, &s.cities[&home]).food,
+                )
+            };
+            for ring in 2..=6 {
+                let before = totals(&s);
+                let t = s.map.get_mut(hex(2 + ring, 2)).unwrap();
+                t.owner = Some(PlayerId(0));
+                t.city = Some(home);
+                let after = totals(&s);
+                let gain = if ring <= reach { 2 } else { 0 };
+                assert_eq!(after.0 - before.0, gain, "forecast, ring {ring}, {on}");
+                assert_eq!(after.1 - before.1, gain, "engine, ring {ring}, {on}");
+            }
         }
     }
 

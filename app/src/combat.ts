@@ -1,5 +1,5 @@
 // Combat card projections call the same Rust functions as resolution and forecasts.
-import type { Breakdown, CityView, Faction, Hex, PlayerView, TechId, Terrain, UnitKind, UnitView } from './types';
+import type { Breakdown, CityView, Faction, Hex, PlayerView, RuleSwitches, TechId, Terrain, UnitKind, UnitView } from './types';
 import { RULES, itemName } from './data';
 import { atWar } from './diplomacy';
 import { factionIfMet } from './empires';
@@ -96,16 +96,16 @@ export function addFightClassBonus(b: Breakdown, own: UnitKind, other: UnitKind,
   addPart(b, label, bonus);
 }
 
-export function unitAttackStrength(kind: UnitKind, hp: number, faction: Faction = 'India', level = 0): Breakdown {
-  return projection({ op: 'unitAttack', faction, kind, hp, level });
+export function unitAttackStrength(kind: UnitKind, hp: number, faction: Faction = 'India', level = 0, rules?: RuleSwitches): Breakdown {
+  return projection({ op: 'unitAttack', faction, kind, hp, level, peoples_test: rules?.peoples_test });
 }
 
-export function unitDefenseStrength(kind: UnitKind, hp: number, terrain: Terrain, fortify: number, faction: Faction = 'India', level = 0): Breakdown {
-  return projection({ op: 'unitDefense', faction, kind, hp, level, terrain, fortify });
+export function unitDefenseStrength(kind: UnitKind, hp: number, terrain: Terrain, fortify: number, faction: Faction = 'India', level = 0, rules?: RuleSwitches): Breakdown {
+  return projection({ op: 'unitDefense', faction, kind, hp, level, terrain, fortify, peoples_test: rules?.peoples_test });
 }
 
-export function unitRangedStrength(kind: UnitKind, hp: number, faction: Faction = 'India', level = 0): Breakdown {
-  return projection({ op: 'unitRanged', faction, kind, hp, level });
+export function unitRangedStrength(kind: UnitKind, hp: number, faction: Faction = 'India', level = 0, rules?: RuleSwitches): Breakdown {
+  return projection({ op: 'unitRanged', faction, kind, hp, level, peoples_test: rules?.peoples_test });
 }
 
 /**

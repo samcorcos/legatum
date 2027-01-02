@@ -233,6 +233,18 @@ pub struct FactionRuleSet(u128);
 
 impl FactionRuleSet {
     pub const EMPTY: FactionRuleSet = FactionRuleSet(0);
+    /// Not a rule: marks `RuleExperiments::peoples_test` in the set the strength functions read
+    /// (`RuleExperiments::fighting_rules`). It is never in a game's own set, nor saved.
+    const PEOPLES_TEST: u128 = 1 << 127;
+
+    /// The combat strength Russia's land soldiers lose, in percent.
+    pub fn russia_penalty_percent(self) -> i32 {
+        if self.0 & Self::PEOPLES_TEST != 0 {
+            crate::data::RUSSIA_TEST_PENALTY_PERCENT
+        } else {
+            crate::data::RUSSIA_CONSCRIPT_PENALTY_PERCENT
+        }
+    }
 
     const fn bit(rule: FactionRule) -> u128 {
         1u128 << (rule as u32)
@@ -385,6 +397,11 @@ pub struct RuleExperiments {
     /// Overseas expansion playtest (#4035).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub colonies: bool,
+    /// New rules for peoples, a playtest (#5298, #5296): Byzantium's other cities send half of what
+    /// they make to the capital (`capital_supply`). Russia's land soldiers cost 75% less, not 50%,
+    /// and fight at −20%, not −10% (`russia_cost_percent`, `fighting_rules`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub peoples_test: bool,
 }
 
 fn is_zero(n: &u8) -> bool {
@@ -539,6 +556,32 @@ impl RuleExperiments {
         )
     }
 
+    /// What the strength functions of `combat` read: the switched-off rules, and whether the new
+    /// rules for peoples are on.
+    pub fn fighting_rules(&self) -> FactionRuleSet {
+        let test = if self.peoples_test {
+            FactionRuleSet::PEOPLES_TEST
+        } else {
+            0
+        };
+        FactionRuleSet(self.faction_rules_off.0 | test)
+    }
+
+    /// The share of the listed price Russia pays for a land soldier, in percent.
+    pub fn russia_cost_percent(&self) -> i32 {
+        if self.peoples_test {
+            crate::data::RUSSIA_TEST_COST_PERCENT
+        } else {
+            crate::data::RUSSIA_CONSCRIPTION_COST_PERCENT
+        }
+    }
+
+    /// Its line in a price.
+    pub fn russia_cost_label(&self) -> String {
+        let less = 100 - self.russia_cost_percent();
+        format!("Russia: Mass Conscription −{less}%")
+    }
+
     /// Shared CLI parser; reject misspelled or out-of-range experiments before simulating.
     pub fn apply(&mut self, flag: &str) -> Result<(), String> {
         match flag {
@@ -551,6 +594,7 @@ impl RuleExperiments {
             "wall-masonry" => self.wall_masonry = true,
             "start-met" => self.start_met = true,
             "industry" => self.industry = true,
+            "peoples-test" => self.peoples_test = true,
             _ => {
                 let (name, value) = flag
                     .split_once('=')
