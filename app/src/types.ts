@@ -864,6 +864,8 @@ export interface CityView {
   walls_max_hp?: number;
   /** Whether the last visible observation showed a Workshop or its upgrade. */
   has_workshop?: boolean;
+  has_forge?: boolean;
+  raze_progress?: [number, number];
   /** Whether the last visible observation showed an Air Defence: it intercepts air strikes on this city (core `BuildingKind::AirDefence`). */
   has_air_defence?: boolean;
   /** Occupation lock: the civ a military unit of yours would be locked against by ending a move in this city. */
@@ -1799,7 +1801,7 @@ export type AirPick = 'strike' | 'rebase' | 'recon';
 export type Order =
   /** Mission trees: begin a mission in a city, move it to another (it starts over), or stop it (`city: null`). Free. */
   /** `undo` is the app's own, and the engine skips it: the orders a stop was given over, which "Keep going" goes back to (`missions/plan.ts`). */
-  | { type: 'PursueMission'; chapter: number; route: number; city: CityId | null }
+  | { type: 'PursueMission'; target?: CityId; chapter: number; route: number; city: CityId | null }
   | { type: 'DeclareWar'; against: TeamId; breach?: boolean }
   /** Byzantium only, at War with `to`: pay the quoted price and begin an enforced Peace this turn. */
   | { type: 'BreakTreaty'; with: TeamId; agreement: Agreement }
@@ -1876,7 +1878,7 @@ export type GameAction =
   | { action: 'Tomb'; build: boolean }
   /** Athens, Share the Learning: every rival outside the team gains free techs of its choice. */
   | { action: 'Broadcast' }
-  /** Spend a broadcast's free technologies (1 to the pending count, prerequisites known or listed first). */
+  /** Spend a broadcast's free technologies (1 to the pending count, prerequisites already known). */
   | { action: 'ChooseFreeTechs'; techs: TechId[] }
   /** Sparta, Honour the Fallen: retire a veteran standing in an own Agoge city. */
   | { action: 'RetireVeteran'; unit: UnitId }

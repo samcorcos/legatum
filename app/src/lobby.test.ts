@@ -1,6 +1,7 @@
 import { EVERYTHING, STARTERS_ONLY } from './access';
 import { teamTarget } from './gameSetup';
 import { DEFAULT_PEOPLE, FACTIONS } from './data';
+import { FACTION_SHEETS } from './factionSheets';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   addSlot,
@@ -28,6 +29,7 @@ import {
   teams,
   trimSeatName,
 } from './lobby';
+import type { Faction } from './types';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -305,17 +307,33 @@ describe('lobby', () => {
     expect(new Set(l.slots.map((s) => s.team)).size).toBe(6);
   });
 
-  it('Random skips beta factions for human and AI seats even when the host owns them', () => {
+  /** Every faction that 80 all-Random tables of eight draw: in the lobby's own preview, and in the game it starts. */
+  const drawn = () => {
+    const shown = new Set<Faction>(), started = new Set<Faction>();
     for (let seed = 1; seed <= 80; seed++) {
       let full = addSlot(addSlot(newLobby('solo', String(seed))));
       for (let i = 0; i < full.slots.length; i++) full = setSlot(full, i, { faction: 'Random' });
-      const picked = buildSetup(full, EVERYTHING).players.map((p) => p.faction);
-      expect(picked, `seed ${seed}`).not.toContain('Russia');
-      expect(picked, `seed ${seed}`).not.toContain('Inca');
+      for (const f of slotColorFactions(full, EVERYTHING)) if (f) shown.add(f);
+      for (const p of buildSetup(full, EVERYTHING).players) started.add(p.faction);
+    }
+    return { shown: [...shown].sort(), started: [...started].sort() };
+  };
+
+  it('Random can draw every faction', () => {
+    const all = [...FACTIONS].sort();
+    expect(drawn()).toEqual({ shown: all, started: all });
+  });
+
+  it('the lobby preview skips a beta faction', () => {
+    FACTION_SHEETS.Athens.beta = true;
+    try {
+      expect(drawn().shown).toEqual(FACTIONS.filter((f) => f !== 'Athens').sort());
+    } finally {
+      delete FACTION_SHEETS.Athens.beta;
     }
   });
 
-  it('requires host ownership for manual beta picks on human seats but allows them on AI seats', () => {
+  it('needs an account to play as Russia but lets an AI seat have any faction', () => {
     let manual = setSlot(newLobby('solo', '7'), 0, { faction: 'Russia' });
     manual = setSlot(manual, 1, { faction: 'Inca' });
     expect(problems(manual, STARTERS_ONLY)).toEqual(['Playing as Russia needs a free account.']);
@@ -327,8 +345,6 @@ describe('lobby', () => {
     const setup = buildSetup(manual, EVERYTHING);
     expect(setup.players[0].faction).toBe('Russia');
     expect(setup.players[1].faction).toBe('Inca');
-    expect(setup.players.slice(2).map((p) => p.faction)).not.toContain('Russia');
-    expect(setup.players.slice(2).map((p) => p.faction)).not.toContain('Inca');
   });
 
   describe('setMapSize snaps the empire count into the size range', () => {

@@ -24,7 +24,7 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1024, height: 600 }])
     const button = page.getByTestId('cities-button');
     await expect(button).toBeVisible();
     await expect(button.locator('.icon')).toBeVisible();
-    await expect(button).toHaveAttribute('title', /Every city of yours/);
+    await expect(button).toHaveAttribute('title', /^Your cities and army/);
     const box = (await button.boundingBox())!;
     expect(box.x).toBeGreaterThanOrEqual(0);
     expect(box.x + box.width).toBeLessThanOrEqual(size.width);
@@ -214,8 +214,8 @@ test(`${look} look: every faction sheet fits at 1000x600 with no internal scroll
   const hidden = await stage.locator('.fs-gallery').evaluate((el) => el.scrollHeight - el.clientHeight);
   expect(hidden, 'the list of peoples scrolls at 1000x600').toBeLessThanOrEqual(1);
   const sheet = stage.getByTestId('faction-sheet');
-  for (const faction of FACTIONS) {
-    const name = FACTION_INFO[faction].name;
+  for (const faction of ['Random', ...FACTIONS] as const) {
+    const name = faction === 'Random' ? 'Random' : FACTION_INFO[faction].name;
     // A click chooses the faction and the sheet follows; the dialog stays open.
     await page.getByRole('option', { name }).click();
     await expect(sheet.locator('.fs-sheet-name')).toContainText(name);

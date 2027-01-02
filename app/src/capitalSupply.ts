@@ -21,7 +21,7 @@ export function supplyText(view: Pick<PlayerView, 'cities'>, city: CityView): { 
     return {
       line: `Sends ${amounts(to)} to ${name(to.city)} each turn.`,
       rows: [
-        'Every Byzantine city sends half its Production and half its surplus Food to the capital.',
+        'Every other Byzantine city sends half its Production and half its surplus Food to the capital.',
         to.road ? 'Roads join the two cities, so the Food gets the road bonus.' : `Join ${city.name} to ${name(to.city)} by road for a bonus on the Food.`,
       ],
     };

@@ -2342,6 +2342,7 @@ fn raze_forecast_internal(
                 chapter,
                 route,
                 city,
+                ..
             } => {
                 projected_missions.apply_order(*chapter, *route, *city, |slot, cid| {
                     sim_mission_city_eligible(view, &sim_cities, me_team, faction, slot, cid)

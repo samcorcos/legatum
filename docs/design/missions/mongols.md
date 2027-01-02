@@ -20,11 +20,13 @@ The three or four horses, the rest each one had, and the mobility and surprise o
 
 Mongol post stations stood roughly twenty miles (about 30 kilometres) apart along major trade routes. Messengers could find food, fresh horses and a place to sleep. Merchants could use the stations too. [Columbia University, Life for Merchants](https://afe.easia.columbia.edu/mongols/history/history4_a.htm). The spacing is approximate.
 
-### Seize the craftsmen
+### Avenge the envoys
 
-The capture house by house, the more than a hundred thousand craftsmen set apart, the children and young women enslaved, the killing of the other men and the craftsmen sent to “the countries of the East” are in [Juvaini, The History of the World-Conqueror, tr. Boyle, vol. 1, pp. 127 to 128](https://archive.org/stream/historyoftheworl011691mbp/historyoftheworl011691mbp_djvu.txt). He calls the city Khorazm.
+[C. E. Bosworth, Otrār, Encyclopaedia Iranica](https://www.iranicaonline.org/articles/otrar/) describes the governor’s killing of the merchants in 1218 and the siege, capture and destruction of the defences. [The Cambridge History of the Mongol Empire, p. 64 of the preview](https://api.pageplace.de/preview/DT0400.9781009301985_A49234927/preview-9781009301985_A49234927.pdf#page=64) distinguishes the shah’s execution of the subsequent envoy from the attack on the caravan.
 
-**Disputed or uncertain** Medieval chroniclers’ figures are generally thought too high. Juvaini gives Samarkand and other cities a similar fate.
+[Juvaini, The History of the World-Conqueror, tr. Boyle, vol. 1, chapters XXVII and XXVIII](https://archive.org/stream/historyoftheworl011691mbp/historyoftheworl011691mbp_djvu.txt) describes the killing of civilians at Merv and Nishapur in 1221. The account of Nishapur describes a separate act of revenge for a commander killed there.
+
+**Disputed or uncertain** The title gives the Mongol justification for invading Khwarazm. The shah’s part in ordering the initial killings is unclear. Juvaini’s claim of over a million dead at Merv is unreliable. The painting imagines the campaign and does not reconstruct a particular city.
 
 ## Renaissance Age
 
@@ -34,11 +36,11 @@ The need to feed the capital, and rice shipments on the canal, are in [The Book 
 
 **Disputed or uncertain** Dates for the finished canal run from 1289 to 1293. Much of the canal is older than the Mongols, and the court sent more and more of its grain by sea. One course outline gives three million labourers; the card gives no number.
 
-### Ring Baghdad
+### Seize the craftsmen
 
-The wall built round the city, the bridges above and below it and the boats, the killing of the soldiers who came out, the massacre of men, women and children and the caliph’s death are in [De Re Militari, The Mongols besiege and capture Baghdad in 1258](https://www.deremilitari.org/RESOURCES/SOURCES/baghdad.htm).
+The capture house by house, the more than a hundred thousand craftsmen set apart, the children and young women enslaved, the killing of the other men and the craftsmen sent to “the countries of the East” are in [Juvaini, The History of the World-Conqueror, tr. Boyle, vol. 1, pp. 127 to 128](https://archive.org/stream/historyoftheworl011691mbp/historyoftheworl011691mbp_djvu.txt). He calls the city Khorazm.
 
-**Disputed or uncertain** This text has the caliph strangled. Others say he was rolled in cloth and beaten or trampled to death. Counts of the dead run from tens of thousands to over a million, so the card gives none.
+**Disputed or uncertain** Medieval chroniclers’ figures are generally thought too high. Juvaini gives Samarkand and other cities a similar fate.
 
 ## Industrial Age
 

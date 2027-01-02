@@ -364,8 +364,8 @@ describe.skipIf(!available)('WASM purchase behavior', () => {
     const core = makeCore(); core.load(coreFixture(s));
     const queue = ['BronzeWorking', 'Writing', 'Irrigation', 'Currency'] as const;
     const refusal = (techs: TechId[]) => core.validate(0, [{ type: 'SetResearchQueue', techs }]).map((e) => e.message);
-    expect(refusal(['Mathematics'])).toEqual(['Mathematics requires Writing, Irrigation, Iron Working queued before it']);
-    expect(refusal(['Writing', 'Mathematics'])).toEqual(['Mathematics requires Irrigation, Iron Working queued before it']);
+    expect(refusal(['Mathematics'])).toEqual(['Mathematics requires Writing, Iron Working queued before it']);
+    expect(refusal(['Writing', 'Mathematics'])).toEqual(['Mathematics requires Iron Working queued before it']);
     expect(refusal(['BronzeWorking', 'BronzeWorking'])).toHaveLength(1);
     for (let i = 0; i < queue.length; i++) {
       const result = core.endTurn(i === 0 ? { 0: [{ type: 'SetResearchQueue', techs: [...queue] }] } : {});

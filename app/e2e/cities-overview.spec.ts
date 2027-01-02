@@ -1,4 +1,4 @@
-// The Cities overview and "where to build this" (user, 2026-10-17: "to find that now I have to click on every single city to
+// The Cities section of the side panel and "where to build this" (user, 2026-10-17: "to find that now I have to click on every single city to
 // see how many turns it would take"). Five cities of yours, each different on purpose (src/test/citiesFixture.ts).
 // Shots go to test-results/cities-overview/<size>/ for the UI reviewer.
 import { mkdir } from 'node:fs/promises';
@@ -11,6 +11,7 @@ import { beginGreatDeed, beginWonder } from '../src/test/fixtureEngine';
 import { coreFixture } from '../src/test/coreFixture';
 import { citiesFixture } from '../src/test/citiesFixture';
 import type { useGame } from '../src/store';
+import { panel } from './sections';
 
 type GameWindow = Window & { legatum: typeof useGame };
 const SIZES = [{ width: 1000, height: 600 }, { width: 1024, height: 600 }, { width: 1440, height: 900 }];
@@ -20,6 +21,8 @@ async function load(page: Page, mutate?: (f: ReturnType<typeof citiesFixture>) =
   const f = citiesFixture();
   mutate?.(f);
   await openGame(page, coreFixture(f), { turn: 2, storage: { 'legatum.cities-sort.v1': null }, waitTurn: 2 });
+  // With a unit's or a city's panel open, a narrow window has no room for every column.
+  await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select(null));
 }
 
 interface CityFacts { id: number; name: string; pos: { q: number; r: number }; population: number; production: number; gl: number | null }
@@ -48,123 +51,100 @@ function bankCities(f: ReturnType<typeof citiesFixture>) {
 }
 const zurichBuilds = (f: ReturnType<typeof citiesFixture>) => { f.cities.find((c) => c.name === 'Zurich')!.producing = { kind: 'Building', building: 'StockExchange' }; };
 
-const names = (page: Page) => page.locator('[data-testid="city-row"] .co-city').allTextContents().then((t) => t.map((x) => x.trim()));
-/** A numeric cell of every row, in order: td 1 is Food, 2 Production, 3 Gold, 4 Science (td 0 is population). */
-const column = (page: Page, nth: number) => page.locator('[data-testid="city-row"]').evaluateAll((rows, nth) => rows.map((r) => parseInt(r.querySelectorAll('td')[nth].firstChild?.textContent ?? '', 10)), nth);
+const rows = (page: Page) => page.getByTestId('empire-city');
+const names = (page: Page) => rows(page).locator('.ec-name button > span:not(.icon):not(:has(.icon)):not(:empty)').allTextContents();
+/** A figure of every row, in order. */
+const column = (page: Page, key: string) => rows(page).locator(`td.ec-${key}`).evaluateAll((cells) => cells.map((c) => parseInt(c.textContent!.replace('−', '-'), 10)));
+/** Every column fits, and nothing runs off the side. */
+async function fits(page: Page) {
+  // The panel widens over a few frames.
+  await expect.poll(() => page.locator('.ep-body').evaluate((el) => el.scrollWidth - el.clientWidth), 'no sideways scroll').toBeLessThanOrEqual(1);
+}
 
-for (const size of SIZES) test.describe(`Cities overview ${size.width}x${size.height}`, () => {
+for (const size of SIZES) test.describe(`Cities section ${size.width}x${size.height}`, () => {
   test.use({ viewport: size });
 
   test('opens from the top bar and from C; lists every city; sorts by any column; a row goes to the city', async ({ page }) => {
     await load(page);
-    const sheet = page.getByTestId('cities-overview');
-    await expect(sheet).toHaveCount(0);
-    const citiesButton = page.getByTestId('cities-button');
-    await expect(citiesButton).toBeVisible();
-    await expect(citiesButton.locator('.icon')).toBeVisible();
-    await expect(citiesButton).toHaveAttribute('title', /Every city of yours/);
+    const cities = panel(page), button = page.getByTestId('cities-button');
+    await expect(cities).toBeHidden();
+    await expect(button.locator('.icon')).toBeVisible();
+    await expect(button).toHaveAttribute('title', /^Your cities and army/);
 
-    // Opens from the top bar, and C opens and closes it.
-    await citiesButton.click();
-    await expect(sheet).toBeVisible();
+    // The button and C open it; C and Escape close it.
+    await button.click();
+    await expect(cities).toBeVisible();
     await page.keyboard.press('Escape');
-    await expect(sheet).toHaveCount(0);
+    await expect(cities).toBeHidden();
     await page.locator('[data-game-map]').focus();
     await page.keyboard.press('c');
-    await expect(sheet).toBeVisible();
+    await expect(cities).toBeVisible();
     await page.keyboard.press('c');
-    await expect(sheet).toHaveCount(0);
-    await citiesButton.click();
-    await expect(sheet).toBeVisible();
+    await expect(cities).toBeHidden();
+    await button.click();
+    await expect(rows(page)).toHaveCount(5);
+    await expect(cities.locator('.ec-count')).toContainText('5 cities');
+    await expect(cities.getByRole('button', { name: 'Close', exact: true })).toBeInViewport({ ratio: 1 });
+    await cities.getByRole('button', { name: 'All columns' }).click();
+    for (const heading of ['City', 'Population', 'Food', 'Production', 'Gold', 'Science', 'Strength', 'Building']) await expect(cities.getByRole('columnheader', { name: heading })).toBeInViewport({ ratio: 1 });
+    await expect(cities).toHaveCSS('transform', 'matrix(1, 0, 0, 1, 0, 0)');
+    await fits(page);
+    // A whole row opens its city, so the name in it may be small.
+    expect((await auditLayout(page, { minTarget: 24 })).filter((i) => i.kind !== 'overlap' && !(i.kind === 'small-target' && i.where.includes('th.ec-name')))).toEqual([]);
 
-    await expect(page.getByTestId('cities-count')).toHaveText('5 cities · 1 needs a build');
-    await expect(page.getByTestId('city-row')).toHaveCount(5);
-    for (const heading of ['City', 'Population', 'Food', 'Production', 'Gold', 'Science', 'Strength', 'Building']) await expect(sheet.getByRole('columnheader', { name: heading })).toBeVisible();
-
-    // It fits: inside the window, no sideways scroll, no layout problem, the primary in view.
-    const box = (await sheet.boundingBox())!;
-    expect(box.x).toBeGreaterThanOrEqual(0); expect(box.y).toBeGreaterThanOrEqual(0);
-    expect(box.x + box.width).toBeLessThanOrEqual(size.width); expect(box.y + box.height).toBeLessThanOrEqual(size.height);
-    const fit = await page.locator('.co-scroll').evaluate((el) => ({ scrollWidth: el.scrollWidth, clientWidth: el.clientWidth, columns: [...el.querySelectorAll('thead th')].map((th) => Math.round(th.getBoundingClientRect().width)) }));
-    expect(fit.scrollWidth <= fit.clientWidth + 1, `no sideways scroll: ${JSON.stringify(fit)}`).toBe(true);
-    await expect(sheet.getByRole('button', { name: 'Close cities' })).toBeInViewport();
-    const issues = (await auditLayout(page, { minTarget: 24 })).filter((i) => i.kind !== 'overlap');
-    expect(issues).toEqual([]);
-
-    // Opens sorted by Production, highest first; the numbers are the view's own.
-    const f = await facts(page);
-    await expect(sheet.getByRole('columnheader', { name: 'Production' })).toHaveAttribute('aria-sort', 'descending');
-    const prod = await column(page, 2);
-    expect(prod).toEqual([...prod].sort((a, b) => b - a));
-    expect([...prod].sort()).toEqual(f.map((c) => c.production).sort());
-    await shot(page, size, '01-overview-by-production');
-
-    // Population, highest first; a second click flips it.
-    await sheet.locator('[data-sort="population"]').click();
-    expect(await names(page)).toEqual(['Basel', 'Bern', 'Zurich', 'Lugano', 'Geneva']);
-    await sheet.locator('[data-sort="population"]').click();
-    expect(await names(page)).toEqual(['Geneva', 'Lugano', 'Zurich', 'Bern', 'Basel']);
-    await expect(sheet.getByRole('columnheader', { name: 'Population' })).toHaveAttribute('aria-sort', 'ascending');
-    // Every other column sorts too: each one orders its own numbers.
-    for (const [key, nth] of [['food', 1], ['gold', 3], ['science', 4], ['defence', 5]] as const) {
-      await sheet.locator(`[data-sort="${key}"]`).click();
-      const values = key === 'defence'
-        ? await page.locator('[data-testid="city-row"] .co-def b').allTextContents().then((t) => t.map(Number))
-        : await column(page, nth);
+    // The idle city stands first, however the rest is sorted. They open by Production, highest first, with the view's own numbers.
+    const f = await facts(page), rest = async (key: string) => (await column(page, key)).slice(1);
+    await expect(rows(page).first()).toContainText('Geneva');
+    await expect(cities.getByRole('columnheader', { name: 'Production' })).toHaveAttribute('aria-sort', 'descending');
+    expect([...await column(page, 'production')].sort()).toEqual(f.map((c) => c.production).sort());
+    await shot(page, size, '01-by-production');
+    for (const key of ['production', 'food', 'gold', 'science', 'defence']) {
+      if (key !== 'production') await cities.locator(`[data-sort="${key}"]`).click();
+      const values = await rest(key);
       expect(values, key).toEqual([...values].sort((a, b) => b - a));
     }
-    await sheet.locator('[data-sort="name"]').click();
-    expect(await names(page)).toEqual(['Basel', 'Bern', 'Geneva', 'Lugano', 'Zurich']);
-    // The idle city is flagged, and "Building" puts it first.
-    await expect(page.locator('[data-testid="city-row"] [data-testid="city-idle"]')).toHaveCount(1);
-    await sheet.locator('[data-sort="build"]').click();
-    expect((await names(page))[0]).toBe('Geneva');
-    expect(await page.evaluate(() => localStorage.getItem('legatum.cities-sort.v1'))).toBe('{"key":"build","dir":"asc"}');
-    await shot(page, size, '02-sorted-by-building');
+    // A second click turns the order round.
+    await cities.locator('[data-sort="population"]').click();
+    expect(await names(page)).toEqual(['Geneva', 'Basel', 'Bern', 'Zurich', 'Lugano']);
+    await cities.locator('[data-sort="population"]').click();
+    expect(await names(page)).toEqual(['Geneva', 'Lugano', 'Zurich', 'Bern', 'Basel']);
+    await expect(cities.getByRole('columnheader', { name: 'Population' })).toHaveAttribute('aria-sort', 'ascending');
+    await cities.locator('[data-sort="name"]').click();
+    expect(await names(page)).toEqual(['Geneva', 'Basel', 'Bern', 'Lugano', 'Zurich']);
+    expect(await page.evaluate(() => localStorage.getItem('legatum.cities-sort.v1'))).toBe('{"key":"name","dir":"asc"}');
 
-    // A row goes to the city: the overview closes, the map centres on it and its panel opens.
-    await sheet.locator('[data-sort="production"]').click();
+    // A click anywhere in a row opens the city's own panel beside the list, and the map centres on it.
     const bern = f.find((c) => c.name === 'Bern')!;
-    await page.locator('[data-testid="city-row"]', { hasText: 'Bern' }).locator('td.co-buildcell').click();
-    await expect(sheet).toHaveCount(0);
+    await rows(page).filter({ hasText: 'Bern' }).locator('td.ec-build').click();
     await expect(page.locator('.city-panel .cp-name')).toHaveText('Bern');
+    await expect(cities).toBeVisible();
     const state = await page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return { selection: s.selection, focus: s.focus?.hex }; });
     expect(state.selection).toEqual({ kind: 'city', id: bern.id });
     expect(state.focus).toEqual(bern.pos);
     await shot(page, size, '03-after-going-to-bern');
   });
 
-  test('a damaged city keeps the table inside the window', async ({ page }) => {
+  test('a damaged city and many more: the table stays inside the panel, and its header stays put', async ({ page }) => {
     await load(page, (f) => { f.cities.find((c) => c.name === 'Zurich')!.hp = 100; });
-    await page.getByTestId('cities-button').click();
-    const sheet = page.getByTestId('cities-overview');
-    await expect(sheet.locator('.co-hurt')).toHaveCount(1);
-    expect(await sheet.locator('.co-scroll').evaluate((el) => el.scrollWidth - el.clientWidth), 'no sideways scroll').toBeLessThanOrEqual(1);
+    await page.keyboard.press('c');
+    await panel(page).getByRole('button', { name: 'All columns' }).click();
+    await expect(rows(page).filter({ hasText: 'Zurich' }).getByRole('progressbar', { name: 'City health' })).toBeVisible();
+    await fits(page);
     await shot(page, size, '05-damaged-city');
-  });
-
-  test('the header stays put while many cities scroll', async ({ page }) => {
-    await load(page);
     await page.evaluate(() => {
       const store = (window as unknown as GameWindow).legatum;
       const s = store.getState(), v = structuredClone(s.views![s.seat]);
       const base = v.cities.find((c) => c.owner === v.me && c.detail)!;
-      for (let i = 0; i < 14; i++) v.cities.push({ ...structuredClone(base), id: 800 + i, name: `Newtown ${i + 1}`, is_capital: false });
+      for (let i = 0; i < 34; i++) v.cities.push({ ...structuredClone(base), id: 800 + i, name: `Newtown ${i + 1}`, is_capital: false });
       store.setState({ views: [v] });
     });
-    await page.keyboard.press('c');
-    await expect(page.getByTestId('city-row')).toHaveCount(19);
-    const scroller = page.locator('.co-scroll');
+    await expect(rows(page)).toHaveCount(39);
+    const scroller = page.locator('.ep-body');
     expect(await scroller.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
     await scroller.evaluate((el) => { el.scrollTop = el.scrollHeight; });
-    const head = (await page.locator('.co-table thead th').first().boundingBox())!;
-    const area = (await scroller.boundingBox())!;
-    expect(Math.abs(head.y - area.y)).toBeLessThan(1.5);
-    await expect(page.locator('[data-testid="city-row"]').last()).toBeInViewport();
+    await expect.poll(async () => Math.abs((await page.locator('.ec-table thead th').first().boundingBox())!.y - (await scroller.boundingBox())!.y)).toBeLessThan(1.5);
+    await expect(rows(page).last()).toBeInViewport();
     await shot(page, size, '04-many-cities-scrolled');
-    // Return closes it (the primary), and the map has the keys again.
-    await page.keyboard.press('Enter');
-    await expect(page.getByTestId('cities-overview')).toHaveCount(0);
   });
 
   /** A tile-chosen build's placement is open: pick its first lit tile, as a click on the map would. */

@@ -3,6 +3,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { seedGame } from './autosave';
 import { resolve } from 'node:path';
 import { test, expect, type Page } from '@playwright/test';
+import { closePanel } from './sections';
 
 test.skip(process.env.LEGATUM_PERF !== '1', 'measurement only');
 test.use({ viewport: { width: 1000, height: 600 } });
@@ -183,9 +184,9 @@ test('late-game pan, zoom and heavy panels', async ({ page }) => {
   await save('map', { frame, traceJsMs: jsMs, traceEvents: js.length, traceJsP95Ms: js.map((e) => e.dur! / 1000).sort((a, b) => a - b)[Math.floor(js.length * .95)] ?? 0 });
 
   const panels = [
-    { name: 'cities', click: () => page.getByTestId('cities-button').click(), visible: '[data-testid="cities-overview"][open]', close: () => page.getByRole('button', { name: 'Close cities' }).click() },
+    { name: 'cities', click: () => page.getByTestId('cities-button').click(), visible: '.empire-panel .ec-table', close: () => closePanel(page) },
     { name: 'research', click: () => page.locator('.research-chip').click(), visible: '.tech-modal[open]', close: () => page.getByRole('button', { name: 'Close research' }).click() },
-    { name: 'diplomacy', click: async () => { await page.getByRole('button', { name: /^Diplomacy( \(\d+\))?$/ }).click(); }, visible: '.diplomacy-panel', close: () => page.getByRole('button', { name: 'Close diplomacy' }).click() },
+    { name: 'diplomacy', click: async () => { await page.getByRole('button', { name: /^Diplomacy( \(\d+\))?$/ }).click(); }, visible: '.empire-panel .diplomacy-panel', close: () => closePanel(page) },
   ];
   const panelRows = [];
   for (const panel of panels) {

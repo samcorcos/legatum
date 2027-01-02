@@ -3371,8 +3371,8 @@ mod tests {
         on_opts.determinism = true;
 
         // A seed whose AI empires deal within the 70 turns; about half do.
-        let (rec_off, tape_off) = run_game(0, 91242, &off_opts);
-        let (rec_on, tape_on) = run_game(0, 91242, &on_opts);
+        let (rec_off, tape_off) = run_game(0, 91245, &off_opts);
+        let (rec_on, tape_on) = run_game(0, 91245, &on_opts);
         assert_eq!(rec_off.panic, None);
         assert_eq!(rec_on.panic, None);
         assert!(

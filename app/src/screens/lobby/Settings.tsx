@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { offeredLevels, setColonies, setPeoplesTest, DIFFICULTY_INFO, LEVEL_LABEL, MAP_SIZES, levelOf, mapSizeLabel, notes, setDifficulty, setMapSize, type AiLevel, type Lobby, type MapSizeId } from '../../lobby';
-import { speechRecognitionSupported } from '../../liveFeedback';
+import { useAccount } from '../../platform/accounts';
+import { liveFeedbackAccess } from '../../liveFeedback';
 import { randomSeed } from './randomSeed';
 import { useAccess } from '../../access';
 import { AccountDialog } from '../../ui/AccountDialog';
@@ -45,14 +46,17 @@ function Segmented<T extends string>({
 }
 
 /** What the setup option "New rules for peoples" changes; each people's sheet has the full rule. */
-const PEOPLES_TEST_TEXT = 'Byzantium: every other city sends half its Production and half its surplus Food to the capital, which works land up to 5 tiles away (normally 3). Russia: land soldiers cost 75% less (normally 50%) and fight at −20% (normally −10%).';
+const PEOPLES_TEST_TEXT = 'Byzantium’s other cities send half their Production and surplus Food to the capital. Russia’s land military units cost 75% less and fight at −20%.';
 
 /** Game settings. Without `onChange` it's read-only. */
 export function Settings({ lobby, onChange }: { lobby: Lobby; onChange?: (l: Lobby) => void }) {
   const access = useAccess();
   const [signingUp, setSigningUp] = useState(false);
   const largeLocked = !!onChange && !access.bigGames;
-  const speechSupported = speechRecognitionSupported();
+  const offerFeedback = liveFeedbackAccess(useAccount()) === true && !lobby.observer;
+  useEffect(() => {
+    if (!offerFeedback && lobby.liveFeedback) onChange?.({ ...lobby, liveFeedback: false });
+  }, [offerFeedback, lobby, onChange]);
   const seedOk = /^\d{1,20}$/.test(lobby.seed);
   // Advanced opens itself when a seed the player typed needs fixing, and never closes itself:
   // typing the first valid digit must not snap it shut under the player's cursor.
@@ -71,7 +75,7 @@ export function Settings({ lobby, onChange }: { lobby: Lobby; onChange?: (l: Lob
   const advancedSummary = [
     lobby.colonies ? 'Colonies on' : null,
     lobby.peoplesTest ? 'New rules for peoples on' : null,
-    lobby.liveFeedback ? 'Live game feedback on' : null,
+    offerFeedback && lobby.liveFeedback ? 'Live game feedback on' : null,
   ].filter(Boolean).join(' · ');
   return (
     <>
@@ -164,13 +168,13 @@ export function Settings({ lobby, onChange }: { lobby: Lobby; onChange?: (l: Lob
             </label>
           </div>
         </div>
-        {change && !lobby.observer && (
+        {offerFeedback && (
           <Segmented label="Live game feedback" value={lobby.liveFeedback ? 'On' : 'Off'} options={[
             { id: 'Off', label: 'Off', sub: 'Play normally' },
-            { id: 'On', label: 'On', sub: speechSupported ? 'Dictate thoughts as you play' : 'Needs Chrome, Edge, or Safari', disabled: !speechSupported },
-          ]} onChange={(value: 'On' | 'Off') => onChange?.({ ...lobby, liveFeedback: value === 'On' && speechSupported })} />
+            { id: 'On', label: 'On', sub: 'Dictate thoughts as you play' },
+          ]} onChange={(value: 'On' | 'Off') => onChange?.({ ...lobby, liveFeedback: value === 'On' })} />
         )}
-        {change && !lobby.observer && lobby.liveFeedback && (
+        {offerFeedback && lobby.liveFeedback && (
           <div className="muted lobby-level-note" data-testid="live-feedback-note">
             Your browser&rsquo;s speech service turns your voice into text (in Chrome, audio goes to Google). Legatum uploads only the text with the game. Nearby voices can be picked up, and you can pause anytime.
           </div>

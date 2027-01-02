@@ -1368,6 +1368,12 @@ pub struct CityView {
     /// Whether the last visible observation showed a Workshop or its upgrade.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub has_workshop: bool,
+    /// A Forge or upgrade at the last observation, including a Ruhr Foundry.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub has_forge: bool,
+    /// Pending losses and total credit on destruction for an active razing mission.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub raze_progress: Option<(u32, u32)>,
     /// Whether the last visible observation showed an Air Defence: it intercepts air strikes on
     /// this city (`rules::air`), and an air-strike forecast says so.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -1435,6 +1441,8 @@ impl CityView {
             citadel: self.citadel,
             star_fort: self.star_fort,
             has_workshop: self.has_workshop,
+            has_forge: self.has_forge,
+            raze_progress: self.raze_progress,
             has_air_defence: self.has_air_defence,
             occupation_lock: self.occupation_lock,
             great_works: Vec::new(),
@@ -1528,6 +1536,8 @@ impl CityView {
             citadel: city.citadel,
             star_fort: city.star_fort,
             has_workshop: city.has_workshop,
+            has_forge: city.has_forge,
+            raze_progress: None,
             has_air_defence: city.has_air_defence,
             occupation_lock: None,
             great_works: Vec::new(),
@@ -4399,6 +4409,23 @@ fn add_city_facts(
         .occupied_from
         .filter(|_| crate::limited_wars::is_occupied(state, c));
     let legal = crate::limited_wars::legal_owner(state, c);
+    if c.owner == me && observed.occupied_from.is_some() && crate::missions::can_burn(state, c) {
+        let player = state.player(me);
+        observed.raze_progress = crate::missions::Slot::all().find_map(|slot| {
+            let r = player.missions.get(&slot.key())?;
+            if !r.active
+                || !slot
+                    .mission(player.faction)
+                    .deeds
+                    .iter()
+                    .any(|d| matches!(d, crate::missions::Deed::Raze(_)))
+            {
+                return None;
+            }
+            let pending = r.fires.get(&c.id).copied().unwrap_or_default();
+            Some((pending, pending.saturating_add(c.population as u32)))
+        });
+    }
     observed.last_city = !(state.cities.values())
         .any(|o| o.id != c.id && crate::limited_wars::legal_owner(state, o) == legal);
     observed.freed_for = crate::rules::occupation::freed_for(state, c, me);
@@ -6886,7 +6913,6 @@ pub(crate) mod tests {
                 TechId::Irrigation,
                 TechId::BronzeWorking,
                 TechId::Masonry,
-                TechId::Sailing,
                 TechId::Currency,
                 TechId::Writing
             ]
@@ -6920,7 +6946,7 @@ pub(crate) mod tests {
             .iter()
             .find(|t| t.tech == TechId::Writing)
             .unwrap();
-        assert!(writing.researchable, "no prerequisites inside an era");
+        assert!(writing.researchable, "Writing has no prerequisites");
         assert_eq!(
             v.research
                 .known

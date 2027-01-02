@@ -255,12 +255,13 @@ fn check_order(
         return crate::provinces::check_order(state, player, order);
     }
     if let Order::PursueMission {
+        target,
         chapter,
         route,
         city,
     } = *order
     {
-        return crate::missions::check_order(state, seen, player, chapter, route, city);
+        return crate::missions::check_order(state, seen, player, chapter, route, city, target);
     }
     match *order {
         Order::Raze { city, razing } => {
@@ -448,6 +449,7 @@ fn apply_order(
         return;
     }
     if let Order::PursueMission {
+        target,
         chapter,
         route,
         city,
@@ -460,6 +462,7 @@ fn apply_order(
             chapter,
             route,
             city,
+            target,
             planning_visible,
             events,
         );
@@ -1138,6 +1141,9 @@ pub(crate) fn process_razing(state: &mut GameState, events: &mut Vec<Event>) -> 
         };
         state.player_mut(owner).gold =
             crate::validation::credit_gold(state.player(owner).gold, gold);
+        if occupied {
+            crate::missions::note_fire(state, city);
+        }
         let pop_after = {
             let c = state.cities.get_mut(&city).expect("city exists");
             c.population -= 1;

@@ -1,4 +1,4 @@
-// The advisor's introduction to the Empire view (#4798), and on the 2D map to its five sections: once in each game for each player, even with his tips off.
+// The advisor's introduction to the Empire view (#4798), and on the 2D map to its five sections: once in each game for each player, even with the advisor turned off for that game.
 import { create } from 'zustand';
 import { useEffect } from 'react';
 import { empireSwitchOn, useEmpireOpen } from '../empireUnlock';
@@ -9,12 +9,12 @@ import { joinWords } from '../map/settleAdvice';
 import { useMapDisplay } from '../platform/mapDisplay';
 import { isReadOnlyObserver, pinKey, useGame } from '../store';
 import { pendingDecisions, type PendingDecision } from '../turnFlow';
+import { EMPIRE_INTRO, SECTIONS_INTRO } from './advisorTips';
 import type { PlayerView } from '../types';
 import type { Suggestion } from './advisorModel';
-import { useAsk, useChat } from './ask/askState';
+import { NO_CHAT, useAsk, useChat } from './ask/askState';
 
 const STORE = 'legatum.empireIntro.v1', KEPT = 60;
-export const EMPIRE_INTRO = 'moment:empire', SECTIONS_INTRO = 'moment:sections';
 /** On the screen this long, it has been seen, however it goes away. */
 export const READ_MS = 5000;
 
@@ -30,6 +30,9 @@ export function markIntroduced(key: string | null) {
   useEmpireIntroduced.setState({ seen: next });
   try { localStorage.setItem(STORE, JSON.stringify(next)); } catch { /* Without storage it may come again after a reload. */ }
 }
+
+/** Browser tests open games whose id they cannot know before. */
+const shownBefore = (seen: string[], ...keys: string[]): boolean => !!(globalThis as { __legatumEmpireIntroSeen?: boolean }).__legatumEmpireIntroSeen || keys.some((key) => seen.includes(key));
 
 /** Decisions he never stands in front of: an offer, a call to arms, a city under attack, an order that needs fixing. */
 export const cantWait = (d: PendingDecision): boolean => d.kind === 'diplomacy' || d.kind === 'siege' || !!d.issue;
@@ -55,7 +58,7 @@ function useSectionsNew(): boolean {
   const flat = useMapDisplay((s) => !s.enabled), ready = useEmpire((s) => s.ready), open = useEmpireOpen();
   const key = useGame(pinKey), watching = useGame(isReadOnlyObserver), finished = useGame((s) => !!s.views?.[s.seat]?.finished);
   const seen = useEmpireIntroduced((s) => s.seen);
-  return flat && !ready && open && !watching && !finished && !!key && !seen.includes(key) && !seen.includes(flatKey(key)!);
+  return flat && !ready && open && !watching && !finished && !!key && !shownBefore(seen, key, flatKey(key)!);
 }
 
 /** Whether the view has opened for a player who has not been shown it yet. Its button glows until then. */
@@ -63,7 +66,7 @@ export function useEmpireNew(): boolean {
   const ready = useEmpire((s) => s.ready), open = useEmpireOpen();
   const key = useGame(pinKey), watching = useGame(isReadOnlyObserver), finished = useGame((s) => !!s.views?.[s.seat]?.finished);
   const seen = useEmpireIntroduced((s) => s.seen);
-  return empireSwitchOn() && ready && open && !watching && !finished && !!key && !seen.includes(key);
+  return empireSwitchOn() && ready && open && !watching && !finished && !!key && !shownBefore(seen, key);
 }
 
 /** The introduction, when nothing that can't wait is in front of it and no unit's or city's panel is open, which he would cover. */
@@ -93,6 +96,9 @@ export function useIntroducing(): boolean {
 }
 /** Every way the player closes the conversation themselves, rather than the turn going on without it. */
 export function conversationClosed() {
-  const id = useChat.getState().advice?.id;
-  if (useAsk.getState().talking === 'audience' && (id === EMPIRE_INTRO || id === SECTIONS_INTRO)) markIntroduced(keyOf(id));
+  const { advice, past } = useChat.getState(), id = advice?.id;
+  if (useAsk.getState().talking !== 'audience' || (id !== EMPIRE_INTRO && id !== SECTIONS_INTRO)) return;
+  markIntroduced(keyOf(id));
+  // The player asked nothing yet, so there is no chat to go back to.
+  if (!past.length) useChat.setState(NO_CHAT, true);
 }

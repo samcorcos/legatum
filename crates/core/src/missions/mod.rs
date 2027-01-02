@@ -38,7 +38,7 @@ use std::collections::{BTreeMap, BTreeSet};
 /// record keeps its counts by the deed's place and its mission by the slot, so a game begun with
 /// other trees would be misread. **Raise it whenever a tree's deeds or slots change**; a test
 /// (`the_edition_changes_with_the_deeds`) fails until you do.
-pub const EDITION: u32 = 5;
+pub const EDITION: u32 = 6;
 
 /// Why a saved game's missions can't be read here: they are of other trees than these.
 pub fn check_edition(state: &GameState) -> Result<(), String> {
@@ -231,7 +231,7 @@ impl ProjectedMissions {
         }
     }
 
-    /// Apply one `Order::PursueMission { chapter, route, city }` if valid in the current
+    /// Apply one `Order::PursueMission` if valid in the current
     /// projected mission state, returning `true` when the transition took effect.
     pub fn apply_order(
         &mut self,
@@ -304,6 +304,9 @@ pub struct MissionRecord {
     /// Running or total counts, one for each deed; 0 for deeds read from the board. The most
     /// Gold saved, or the growth asked for, for a deed that stays done once reached.
     pub counts: Vec<u32>,
+    /// Population already lost in each unfinished fire during this occupation.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub fires: BTreeMap<CityId, u32>,
     /// The project its city ran this turn, from the cities' phase (`note_projects`) until `count`
     /// reads it, so it is never in a save between turns.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -688,6 +691,7 @@ fn fresh_record(state: &GameState, p: PlayerId, c: &City, mission: &Mission) -> 
 fn record_with(state: &GameState, c: &City, mission: &Mission, seen: &Reach) -> MissionRecord {
     let p = seen.p;
     MissionRecord {
+        fires: Default::default(),
         city: c.id,
         city_name: c.name.clone(),
         started: state.turn,
@@ -718,8 +722,18 @@ pub fn check_order(
     chapter: u8,
     route: u8,
     city: Option<CityId>,
+    target: Option<CityId>,
 ) -> Result<(), String> {
     let slot = Slot::new(chapter, route).ok_or("No such mission")?;
+    let mission = slot.mission(state.player(p).faction);
+    if city.is_some() && matches!(targets::take(mission), Some((_, Aim::Forge, ..))) {
+        let choices = targets::preview(&Reach::new(seen, p), mission)?;
+        if !choices.iter().any(|t| Some(t.city) == target) {
+            return Err("Choose a rival city with a Forge".into());
+        }
+    } else if target.is_some() {
+        return Err("This order needs no target".into());
+    }
     let Some(city) = city else {
         return if record(state, p, slot).is_some_and(|r| r.active) {
             Ok(())
@@ -745,6 +759,7 @@ pub(crate) fn apply_order(
     chapter: u8,
     route: u8,
     city: Option<CityId>,
+    target: Option<CityId>,
     sight: Option<&BitSet>,
     events: &mut Vec<Event>,
 ) {
@@ -767,6 +782,9 @@ pub(crate) fn apply_order(
     drop_great_deed(state, p, slot);
     let mission = slot.mission(state.player(p).faction);
     let mut fresh = record_with(state, &state.cities[&city], mission, &Reach::new(seen, p));
+    if let Some(id) = target {
+        fresh.targets.retain(|t| t.city == id);
+    }
     fresh.done = done;
     fresh.done_in = done_in;
     let named = fresh.targets.clone();
@@ -997,7 +1015,7 @@ fn progress(
                 .count() as i32,
             n,
         ),
-        Deed::Raid(n) => of(counted, n as i32),
+        Deed::Raid(n) | Deed::Raze(n) => of(counted, n as i32),
         Deed::Gift(n) => of(counted, n),
         Deed::Abroad { units, turns } => DeedProgress {
             now: Some((units_abroad(state, p), units)),
@@ -1288,8 +1306,49 @@ fn goes_on(state: &GameState, p: PlayerId, r: &MissionRecord) -> bool {
     r.active && owned(state, p, r.city) && !recovered(state, p, r)
 }
 
-/// End of turn: count, complete, and drop or restore what a lost city held. `events` are the
-/// turn's so far.
+pub(crate) fn can_burn(state: &GameState, c: &City) -> bool {
+    let p = c.owner;
+    let legal = crate::limited_wars::legal_owner(state, c);
+    !c.original_capital
+        && !legal.is_barbarian()
+        && !state.same_team(p, legal)
+        && (c.founder.is_barbarian() || !state.same_team(p, c.founder))
+        && state.at_war(p, legal)
+}
+
+/// Called for each actual loss before diplomacy, including the last population.
+pub(crate) fn note_fire(state: &mut GameState, city: CityId) {
+    let c = &state.cities[&city];
+    let p = c.owner;
+    if !can_burn(state, c) {
+        return;
+    }
+    let last = c.population == 1;
+    let player = state.player_mut(p);
+    for slot in Slot::all() {
+        let Some(r) = player.missions.get_mut(&slot.key()).filter(|r| r.active) else {
+            continue;
+        };
+        let Some(i) = slot
+            .mission(player.faction)
+            .deeds
+            .iter()
+            .position(|d| matches!(d, Deed::Raze(_)))
+        else {
+            continue;
+        };
+        let losses = r.fires.entry(city).or_default();
+        *losses = losses.saturating_add(1);
+        if last {
+            r.counts.resize(slot.mission(player.faction).deeds.len(), 0);
+            r.counts[i] = r.counts[i].saturating_add(*losses);
+            r.fires.remove(&city);
+        }
+        break;
+    }
+}
+
+/// End of turn: count, complete and update missions after changes in ownership.
 pub(crate) fn update(state: &mut GameState, events: &mut Vec<Event>) {
     let players: Vec<(PlayerId, Faction)> = state
         .players
@@ -1332,6 +1391,12 @@ pub(crate) fn update(state: &mut GameState, events: &mut Vec<Event>) {
                     continue;
                 }
                 let mission = slot.mission(faction);
+                r.fires.retain(|city, _| {
+                    state
+                        .cities
+                        .get(city)
+                        .is_some_and(|c| c.owner == p && can_burn(state, c))
+                });
                 let own_kills: Vec<Event> = events
                     .iter()
                     .filter(|e| {
@@ -1423,6 +1488,7 @@ pub(crate) fn update(state: &mut GameState, events: &mut Vec<Event>) {
                     r.active = false;
                     r.scoring = true;
                     r.counts.clear();
+                    r.fires.clear();
                     r.targets.clear();
                     r.demand = None;
                     r.cut_off = false;
@@ -1984,6 +2050,7 @@ pub(crate) fn with_great_deed(
         chapter,
         route,
         city,
+        None,
         Some(visible),
         &mut Vec::new(),
     );

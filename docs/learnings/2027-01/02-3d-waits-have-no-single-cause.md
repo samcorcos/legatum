@@ -1,0 +1,12 @@
+## 2027-01-02: No single change was shown to explain the longer graphics waits in the 3D map tests (#4925)
+
+This continues [the morning the losses began](01-3d-tests-lose-the-card-since-a-morning.md). The cause of the lost graphics cards is still not known.
+
+- **How it was measured:** two tests that often lose the card were repeated in turn on GitHub Macs, each time with a build of `master` with one change undone. The measure is the longest batch of graphics work in a round, compared by the geometric mean over rounds. The limit for calling a change a cause was set beforehand: `master` at least 25% longer than without it, in both halves of the first round (two Macs each) and on both Macs of the second.
+- **The growth is real:** on both Macs, `master` was 56% and 52% longer than the code from just before #5075 (6.0 against 3.9 seconds).
+- **Five candidates, two Macs, 52 rounds:** undoing #5112, #5113 (with #5169, #5201 and #5221, which build on it), #5181, #5202 or #5232 changed it by 10% or less. Undoing all of them gave 8%, so the planned second half of that round was dropped. Effects of up to about 20 to 30% are not ruled out.
+- **#5233 (models fetched while the shaders build) did not pass:** `master` was 11% longer than without it on one Mac and 44% on the other. It does change the order of the work. When a page opens its map again, the first batch that uses the models' shaders is sent 0.28 seconds after the first ground batch, and 2.49 seconds without #5233. On a page's first opening it is 0.42 against 0.68. These are middle values over both Macs, and say when work was sent, not when a player saw it.
+- **All six undone together:** `master` was 33% and 28% longer. No limit had been set for this version. Without the rounds that lost the card it is 25% and 15%, so this result is fragile.
+- **Shorter waits are not shown to mean fewer lost cards.** In the second round the card was lost in 2 of 12 rounds on `master`, 1 of 12 without #5233, 0 of 14 without all six, and 1 of 13 on the old code.
+- **Put the old version in every comparison.** The first round had none, so it could not show whether there was still anything to explain.
+- **`git fetch --depth 1` inside a worktree cuts the history of every worktree** that shares its `.git`. `git merge-base --is-ancestor` can then give wrong answers without a warning. `git rev-parse --is-shallow-repository` shows it, and `git fetch --unshallow` repairs it.

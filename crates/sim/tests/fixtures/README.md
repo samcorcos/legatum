@@ -14,6 +14,12 @@ AI games a branch changes, run `tools/sim/compare_games.py --base origin/master`
 The entries below that mention `pins.json` are history. That file held hashes of
 whole AI games until 2026-12-30 (#4373).
 
+## Five Ancient starting choices (2027-01-01, #5289)
+
+All three mixed tapes opened with Mining or Sailing in at least one seat.
+Those orders now need Bronze Working or Irrigation first. `tools/sim/repin.sh`
+regenerated the three tapes and left the fixed orders and hashes unchanged.
+
 ## War weariness never ends a war (2026-12-31, #4606)
 
 `tools/sim/repin.sh` rehashed `city-strike-awareness.json`, whose war used to be settled by the weariness

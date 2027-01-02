@@ -2308,7 +2308,7 @@ pub(crate) fn player_income_with_payments(
 
 /// Whether `p` runs a project whose yield falls when its Production goes to another city.
 pub(crate) fn may_export_a_project(state: &GameState, p: crate::types::PlayerId) -> bool {
-    state.setup.rule_experiments.industry
+    (state.setup.rule_experiments.industry || crate::capital_supply::capital(state, p).is_some())
         && state.cities_of(p).any(|c| {
             matches!(c.producing, Some(ProductionItem::Project { project })
                 if project != crate::types::IndustryProject::Grow)
@@ -2549,8 +2549,8 @@ pub(crate) fn tech_cost_total(
     total
 }
 
-/// Whether the player may research `tech` now: the strict era gate. It must be unknown and in
-/// the player's current era; there are no prerequisites inside an era (`crate::eras`).
+/// Whether the player may research `tech` now. It is unknown, and its prerequisites and every
+/// technology two or more eras back are known (`crate::eras`).
 pub fn tech_available(state: &GameState, p: crate::types::PlayerId, tech: TechId) -> bool {
     crate::eras::researchable(state.setup.rule_experiments, state.player(p), tech)
 }

@@ -62,11 +62,7 @@ const ROOFS: [(&str, &[Roof]); 10] = [
     ),
     (
         "town-classical-city",
-        &[
-            ("town-13", [-1.1, 3.4]),
-            ("town-16", [0.25, 1.8]),
-            ("town-23", [1.55, -5.3]),
-        ],
+        &[("town-13", [-1.1, 3.4]), ("town-16", [0., -1.54])],
     ),
     (
         "town-medieval-metropolis",

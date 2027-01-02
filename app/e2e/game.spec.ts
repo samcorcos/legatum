@@ -71,8 +71,7 @@ test('Research: an ordered queue advances through saved turns', async ({ page },
   await dialog.locator('.tree-node[data-tech="Writing"]').click({ modifiers: ['Shift'] });
   await expect(dialog.locator('.tree-node[data-tech="BronzeWorking"] [role="progressbar"]')).toBeVisible();
   await expect(dialog.locator('.tree-node[data-tech="Writing"] [data-testid="tree-order-badge"]')).toHaveText('2');
-  await dialog.locator('.tree-plan summary').click();
-  await expect(dialog.locator('.tree-plan')).toContainText('Writing');
+  await expect(dialog.getByTestId('tree-queue')).toContainText('Writing');
   // A third tech queued via the card's + button, then dropped again from its card.
   await dialog.locator('.tree-node[data-tech="Irrigation"]').hover();
   await dialog.locator('[data-tech-add="Irrigation"]').click();

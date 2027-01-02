@@ -633,3 +633,30 @@ fn settling_pictures() {
         strip.save(folder.join(name)).unwrap();
     }
 }
+
+/// The same pack draws both sizes. A kept ground page must lose the old grass.
+#[test]
+fn a_classical_city_repaints_its_yard_at_thirteen() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let town = |board: &mut Board, tier: usize| {
+        let rows = serde_json::json!([0, [[TOWN, 7, tier, 2, "Sparta", 0, 0]]]);
+        board.update_cities(&rows.to_string()).unwrap();
+    };
+    let [grown, fresh] = [2, 3].map(|tier| {
+        let mut board = land(&gpu, true);
+        town(&mut board, tier);
+        let wanted = board.packs_wanted();
+        gpu.install(&mut board, &wanted);
+        let before = look(&gpu, &mut board, 1.25, 5.);
+        town(&mut board, 3);
+        board.look_away();
+        let after = look(&gpu, &mut board, 1.25, 6.);
+        if tier == 2 {
+            assert!(differ(&before, &after) > 0);
+        }
+        after
+    });
+    assert_eq!(differ(&grown, &fresh), 0);
+}

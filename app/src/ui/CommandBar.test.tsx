@@ -71,7 +71,10 @@ it('changes an on/off setting in place, leaving the bar and the screen behind it
 it('lists Settings first, then its switches', async () => {
   await search('settings');
   expect(first().textContent).toContain('Settings');
-  expect(screen.queryByText('Turn off the advisor for this game')).not.toBeNull();
+  expect(screen.queryByText('Turn on only important tips for this game')).not.toBeNull();
+  // Turning the advisor off is only in Settings itself.
+  expect(screen.queryByText('Advisor settings')).not.toBeNull();
+  expect(screen.queryByText('Turn off the advisor for this game')).toBeNull();
   await userEvent.keyboard('{Enter}');
   expect(menu).toHaveBeenCalledWith('settings');
 });
@@ -339,7 +342,7 @@ it('finds what to use by the words for what a player wants to do', async () => {
   useGame.setState({ views: [viewFromFixture(game, 0)] });
   render(<CommandBar close={close} places={{ menu, sidebar: vi.fn() }} />);
   for (const [query, label] of [['mute', 'Turn off sound'], ['declare war', 'Diplomacy'], ['give gold', 'Diplomacy'], ['change production', 'Cities'],
-    ['next unit', 'Next decision'], ['explore', 'Auto-explore'], ['buy tile', 'Buy a tile'], ['buy', 'World market'], ['buy resources', 'Buy resources'], ['stats', 'Rivals'], ['zoom', 'Controls'], ['end turn', 'End turn'], ['orders', 'This Turn']] as const) {
+    ['next unit', 'Next decision'], ['explore', 'Auto-explore'], ['buy tile', 'Buy a tile'], ['buy', 'Buy materials'], ['buy resources', 'Buy materials'], ['world market', 'Trade'], ['quick deals', 'Diplomacy'], ['stats', 'Rivals'], ['zoom', 'Controls'], ['end turn', 'End turn'], ['orders', 'This Turn']] as const) {
     await search(query);
     expect(first().textContent, query).toContain(label);
   }

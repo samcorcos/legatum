@@ -763,6 +763,7 @@ mod tests {
                 join: true,
             },
             Order::PursueMission {
+                target: None,
                 chapter: 2,
                 route: 3,
                 city: Some(CityId(34)),

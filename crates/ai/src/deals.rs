@@ -8888,6 +8888,7 @@ mod tests {
             PlayerId(1),
             vec![
                 Order::PursueMission {
+                    target: None,
                     chapter: 2,
                     route: 1,
                     city: Some(b_city),
@@ -9350,6 +9351,7 @@ mod tests {
             PlayerId(0),
             vec![
                 Order::PursueMission {
+                    target: None,
                     chapter: 2,
                     route: 1,
                     city: Some(p0_city),

@@ -1,0 +1,1 @@
+The Mongols can earn a point for finishing fires in occupied rival cities and choose a scouted Forge city for the march home. Mission records now remember unfinished fires and city observations remember the Forge tier.

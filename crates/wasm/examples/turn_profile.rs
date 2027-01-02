@@ -65,18 +65,23 @@ fn choose_mission(state: &GameState, view: &PlayerView, orders: &mut Vec<Order>)
         }
         // A planned stop can free a slot or city. Check each start against the whole plan.
         for city in mission.cities.iter().filter(|c| !c.deeds.is_empty()) {
-            orders.push(Order::PursueMission {
-                chapter,
-                route: mission.route,
-                city: Some(city.city),
-            });
-            if !validate_orders(state, view.me, orders)
-                .iter()
-                .any(|e| e.index == index)
-            {
-                return;
+            // Most missions name their own targets. Seize the craftsmen needs one
+            // of the observed Forge cities explicitly chosen in the order.
+            for target in std::iter::once(None).chain(city.targets.iter().map(|t| Some(t.city))) {
+                orders.push(Order::PursueMission {
+                    target,
+                    chapter,
+                    route: mission.route,
+                    city: Some(city.city),
+                });
+                if !validate_orders(state, view.me, orders)
+                    .iter()
+                    .any(|e| e.index == index)
+                {
+                    return;
+                }
+                orders.pop();
             }
-            orders.pop();
         }
     }
 }

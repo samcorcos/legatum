@@ -3,9 +3,9 @@ import { expect } from './fixtures';
 import { listedGameName } from './listedName';
 import { setMapSeed } from './mapSeed';
 
-/** Host a small game from one page, seat the other as Alice, and start it: both are on turn 1. Needs the relay fixture. `query` goes on both addresses. */
-export async function startOnline(host: Page, guest: Page, turnTimer?: string, query = '') {
-  await host.goto('/?client=wasm' + query);
+/** Host a small game from one page, seat the other as Alice, and start it: both are on turn 1. Needs the relay fixture. */
+export async function startOnline(host: Page, guest: Page, turnTimer?: string) {
+  await host.goto('/?client=wasm');
   await host.getByRole('button', { name: /^Multiplayer/ }).click();
   await host.getByLabel('Your name', { exact: true }).fill('Ada');
   await host.getByRole('button', { name: /^Host Game/ }).click();
@@ -16,7 +16,7 @@ export async function startOnline(host: Page, guest: Page, turnTimer?: string, q
   await setMapSeed(host, '9001');
   if (turnTimer) await host.getByLabel('Turn timer', { exact: true }).selectOption(turnTimer);
 
-  await guest.goto('/?client=wasm' + query);
+  await guest.goto('/?client=wasm');
   await guest.getByRole('button', { name: /^Multiplayer/ }).click();
   await guest.getByRole('button', { name: /^Join Game/ }).click();
   const row = guest.locator('.online-room').filter({ hasText: await listedGameName(host) });

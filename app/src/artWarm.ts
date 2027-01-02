@@ -23,7 +23,7 @@ export const inFlightWarmCount = () => held.size;
 
 type Idle = (cb: () => void) => void;
 
-/** The small paintings, plus on a dense screen (devicePixelRatio 1.5 and up) the 128 px set the tech tree takes there. */
+/** The small paintings, plus on a dense screen (devicePixelRatio 1.5 and up) the 128 px set that 48 px pictures take there. */
 export function smallArtUrls(dense = ((globalThis as { devicePixelRatio?: number }).devicePixelRatio ?? 1) >= 1.5): string[] {
   return [...new Set([...smallUnitArtUrls(), ...thumbArtUrls(), ...resourceThumbUrls(), ...(dense ? [...midUnitArtUrls(), ...midArtUrls()] : [])])];
 }

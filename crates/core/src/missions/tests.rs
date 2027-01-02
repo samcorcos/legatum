@@ -760,6 +760,7 @@ fn the_order_begins_moves_and_stops_a_mission() {
         .find(|x| city_blocker(&s, P0, *x, town).is_none())
         .expect("a mission for the town");
     let order = |city| Order::PursueMission {
+        target: None,
         chapter: legal.chapter,
         route: legal.route,
         city,
@@ -907,7 +908,7 @@ fn giving_up_a_second_go_does_not_score_the_new_city() {
     update(&mut s, &mut Vec::new());
     for city in [Some(third), None] {
         let seen = s.clone();
-        apply_order(&mut s, &seen, P0, 4, 1, city, None, &mut Vec::new());
+        apply_order(&mut s, &seen, P0, 4, 1, city, None, None, &mut Vec::new());
         update(&mut s, &mut Vec::new());
     }
     assert_eq!(status(&s, P0, x), Status::Lost);
@@ -1134,7 +1135,7 @@ fn two_missions_at_a_time_and_no_more() {
     );
     begin(&mut s, slot(3, 2), town);
     assert_eq!(
-        check_order(&s, &s, P0, 1, 2, Some(third)).unwrap_err(),
+        check_order(&s, &s, P0, 1, 2, Some(third), None).unwrap_err(),
         "2 missions are under way: finish or stop one first"
     );
 }
@@ -1276,6 +1277,7 @@ fn stopping_a_great_deed_drops_the_work_on_it() {
         P0,
         x.chapter,
         x.route,
+        None,
         None,
         None,
         &mut Vec::new(),
@@ -1480,7 +1482,17 @@ fn the_view_says_a_lost_missions_prize_is_already_given() {
     assert!(matches!(ev[..], [Event::MissionLost { vp: 1, .. }]));
     assert_eq!((shown(&s, P0), ledger(&s)), (Some((Status::Lost, true)), 0));
     let seen = s.clone();
-    apply_order(&mut s, &seen, P0, 4, 1, Some(third), None, &mut Vec::new());
+    apply_order(
+        &mut s,
+        &seen,
+        P0,
+        4,
+        1,
+        Some(third),
+        None,
+        None,
+        &mut Vec::new(),
+    );
     assert_eq!(shown(&s, P0), Some((Status::Active, true)));
     let rival = shown(&s, P1);
     assert_eq!(
@@ -1606,6 +1618,7 @@ fn a_humans_city_starts_at_once_and_an_ais_does_not() {
             x.route,
             Some(town),
             None,
+            None,
             &mut Vec::new(),
         );
         let c = &s.cities[&town];
@@ -1707,6 +1720,7 @@ fn a_city_builds_then_runs_the_project_then_goes_back_to_its_own_work() {
         x.route,
         Some(town),
         None,
+        None,
         &mut Vec::new(),
     );
     assert_eq!(
@@ -1733,6 +1747,7 @@ fn a_city_builds_then_runs_the_project_then_goes_back_to_its_own_work() {
 fn growth_and_a_great_deed_show_the_figures_the_player_can_count() {
     let (mut s, _, town) = game();
     let r = MissionRecord {
+        fires: Default::default(),
         base_population: 6,
         ..fresh_record(
             &s,

@@ -10,6 +10,7 @@ import { test, expect } from '../fixtures';
 import { withFront } from '../limitedWarSave';
 import { dismissInterstitials } from '../turnActions';
 import { SIZES, type GameWindow } from './helpers';
+import { closePanel, openDiplomacy, panel } from '../sections';
 
 const INDIA = 2, GERMANY = 4, TURN = 119, SIGNED = TURN - 5;
 interface Extra { diplomacy: { concessions?: ConcessionRecord[] }; players: { stock: Record<string, number> }[] }
@@ -64,11 +65,11 @@ for (const { name, width, height } of SIZES) for (const side of ['winner', 'lose
   if (!wins) {
     await expect(page.locator('.supply-tip')).toBeVisible();
     await page.keyboard.press('Escape');
-    await state(page, { diplomacyOpen: true, diplomacyTeam: GERMANY });
+    await openDiplomacy(page, GERMANY);
   }
 
   // The row on their page.
-  const panel = page.getByRole('dialog', { name: 'Diplomacy', exact: true }), row = panel.getByTestId('peace-payment');
+  const row = panel(page).getByTestId('peace-payment');
   await expect(row).toContainText(wins ? 'Germany pays you 6 Iron a turn' : 'You pay Germany 6 Iron a turn');
   await expect(row).toContainText(`6 of 30 turns · ${30 + paid} of the 36 Iron due so far · ends on turn ${SIGNED + 29}`);
   await expect(row).toContainText(`Truce until turn ${SIGNED + 11}.`);
@@ -79,7 +80,8 @@ for (const { name, width, height } of SIZES) for (const side of ['winner', 'lose
   const [from, to] = wins ? [GERMANY, INDIA] : [INDIA, GERMANY], pay = { type: 'ConcessionDelivered', proposal: 0, from, to, resource: 'Iron', due: 6, paid: 6, through: SIGNED + 29 };
   const events = [{ type: 'GoldGiven', from, to, amount: 180 }, { ...pay, first: true, gold: 180 }, { ...pay, paid }, pay, { ...pay, total: 176 }, { type: 'ConcessionCancelled', proposal: 0, from, to, resource: 'Iron', left: 18 }] as Event[];
   const report = { turn: TURN, hash: '', events: [events], moments: [[]], alarms: [[]], lines: [formatEvents(events, contextFromViews(view, view))] };
-  await state(page, { diplomacyOpen: false, report, alarmSeen: [], reportOpen: true });
+  await closePanel(page);
+  await state(page, { report, alarmSeen: [], reportOpen: true });
   const drawer = page.getByRole('complementary', { name: 'Turn report' });
   await expect(drawer.locator('.rline-note')).toHaveCount(5);
   await expect(drawer).toContainText(wins ? 'War with Germany ended the Iron payments' : 'You made the last Iron payment to Germany');

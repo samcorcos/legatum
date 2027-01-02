@@ -7,9 +7,9 @@ Slot is <Age chapter 1-8>-<mission 1-2>. The older record under this section num
 | mongols-1-1 | Close the hunting ring | OpenAI (#4190) |  |
 | mongols-1-2 | Keep spare horses | existing | Spare mounts |
 | mongols-2-1 | Build the horse post | existing | A change of horses |
-| mongols-2-2 | Seize the craftsmen | existing | The captive craftsmen |
+| mongols-2-2 | Avenge the envoys | OpenAI (#5031) |  |
 | mongols-3-1 | Carry rice to the north | existing |  |
-| mongols-3-2 | Ring Baghdad | OpenAI (#4190) |  |
+| mongols-3-2 | Seize the craftsmen | existing | The captive craftsmen |
 | mongols-4-1 | Make Beijing trade | OpenAI (#4190) |  |
 | mongols-4-2 | Catch the emperor | OpenAI (#4190) |  |
 | mongols-5-1 | Win back Kyakhta | OpenAI (#4190) |  |
@@ -20,6 +20,14 @@ Slot is <Age chapter 1-8>-<mission 1-2>. The older record under this section num
 | mongols-7-2 | Find a third neighbour | OpenAI (#4190) |  |
 | mongols-8-1 | Power every tent | existing | Sunlight for the ger |
 | mongols-8-2 | Guard the gate at Hillah | OpenAI (#4190) |  |
+
+## Avenge the envoys (#5031)
+
+2027-01-01 · OpenAI built-in image_gen.imagegen, transparent_background=false. The 1536×1024 PNG master stays outside git. Lanczos to 768×512 WebP, quality 82, method 6. Style references were the original Close the hunting ring, Seize the craftsmen and Ring Baghdad paintings. The captive craftsmen moved to 3-2 unchanged. The Baghdad painting is retired.
+
+### mongols-2-2: Avenge the envoys
+Avenge the envoys. The sack of a Khwarazmian city in Central Asia, about 1220. Far across a dry plain, an extensive ochre mud-brick city with baked brick walls and a broken gate, smoke rising from several quarters merging into one towering deep charcoal plume that bends to the right against a pale luminous sky, the single dominant shape. Low flat roofs, no blue domes, no later Timurid buildings. On the lower left, three small Mongol riders in lamellar armour over belted deels, seen from behind on stocky horses, halt in silence to watch. No raised arms. Grave stillness. Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Match the three supplied paintings as style references only, same hand, refined classical naturalistic oils, finely defined silhouettes, visible directional brushwork, luminous air, warm ivory, ochre, umber, sienna, slate blue and subdued greens. Restrained clear value masses legible at 120x80. Period accurate. Anonymous clothed people from behind or distant, no likenesses, no deaths, blood, gore or nudity. No text, letters, glyphs, national cross, coat of arms or flag, insignia, makers' marks, borders or watermark. No photography, gloss, cartoon, CGI or grunge.
+No national cross, coat of arms or flag. No text, numerals, emblems, gore, frames or signatures. Anatomically natural figures. One clear silhouette readable at 300 pixels. Restrained natural colours, luminous atmosphere and subtle painterly edges like a nineteenth-century academic oil.
 
 ## OpenAI paintings for #3522
 
@@ -115,7 +123,7 @@ Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Refined
 ### mongols-1-1: Close the hunting ring
 Winter on the Mongolian steppe in the thirteenth century. Wide elevated view. Horsemen spaced far apart make a vast curved ring around a small herd of gazelles on a snow-dusted plain. Two nearby mounted hunters from behind in long brown fur-lined belted deels, fur hats and leather boots on shaggy small Mongolian horses. Recurved bows in leather cases at their hips. Pale grass and distant blue ridges. No blood, shooting or animals harmed.
 
-### mongols-3-2: Ring Baghdad
+### Former mongols-3-2: Ring Baghdad (retired in #5031)
 Baghdad on the Tigris, winter 1258 before the surrender. Quiet grim view over a long freshly dug earthen embankment with rough timber palisade curving across a flat plain to a pontoon bridge of wooden boats blocking the river. Far beyond, a sprawling low buff brick city with scattered plain brick domes and slender cylindrical minarets, groves of date palms. Two tiny Mongol sentries from behind in felt coats. Heavy grey sky. No fires, destruction, pageantry or casualties.
 
 Edit of the 768×512 painting, without the shared suffix:

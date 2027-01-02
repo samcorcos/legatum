@@ -31,7 +31,7 @@
 /* An empire's offer after other marks: its own line, so the price is never split. */
 .ed-goods .ed-notes td > span + .good { display: block; }
 .ed-goods .ed-notes td > span + .good::before { content: none; }
-.ed-goods .ed-notes .good { color: var(--good); }
+.ed-goods .ed-notes .good { color: var(--good); text-wrap: balance; }
 .ed-goods .ed-notes .bad { color: var(--bad); font-weight: 600; }
 .ed-go, .ed-row > i { padding-left: 6px; font: 700 15px/1 var(--display); }
 .ed-best { display: flex; flex-flow: row wrap; align-items: center; gap: 4px 14px; }

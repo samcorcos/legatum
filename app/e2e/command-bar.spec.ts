@@ -3,6 +3,7 @@ import { openGame } from './autosave';
 import { coreFixture } from '../src/test/coreFixture';
 import { citiesFixture } from '../src/test/citiesFixture';
 import type { useGame } from '../src/store';
+import { panel } from './sections';
 
 for (const [width, height] of [[1000, 600], [1440, 900]]) {
   test('command bar finds, explains and does things at ' + width, async ({ page }, testInfo) => {
@@ -35,27 +36,25 @@ for (const [width, height] of [[1000, 600], [1440, 900]]) {
     await expect(page.getByRole('option', { selected: true })).toContainText('How do I win?');
     await search.fill('army');
     await search.press('Enter');
-    await expect(page.getByRole('heading', { name: 'Army', exact: true })).toBeVisible();
+    const open = panel(page).locator('.ep-nav > [aria-current]');
+    await expect(open).toHaveText(/^Army/);
     await go('cities');
-    await expect(page.getByRole('heading', { name: 'Cities', exact: true })).toBeVisible();
+    await expect(open).toHaveText(/^Cities/);
     await page.keyboard.press('Control+k');
     await search.fill('zzzzzz');
     await search.press('Enter');
     await expect(search).toBeFocused();
     await expect(search).toHaveValue('zzzzzz');
     await search.press('Escape');
-    await expect(page.getByTestId('cities-overview')).toBeVisible();
+    await expect(open).toHaveText(/^Cities/);
     await go('trade');
-    await expect(page.getByTestId('diplomacy-takeover')).toBeVisible();
-    await expect(page.getByTestId('quick-trade')).toBeVisible();
-    await go('buy');
-    await expect(page.getByRole('tab', { name: 'World market' })).toHaveAttribute('aria-selected', 'true');
+    await expect(open).toHaveText(/^Trade/);
     await go('buy resources');
-    await expect(page.getByTestId('quick-deals-tab-buy')).toHaveAttribute('aria-selected', 'true');
+    await expect(open).toHaveText(/^Trade/);
     await go('relations');
-    await expect(page.getByRole('tab', { name: 'Relations' })).toHaveAttribute('aria-selected', 'true');
+    await expect(open).toHaveText(/^Diplomacy/);
+    await expect(page.getByTestId('empire-relations')).toHaveAttribute('open', '');
     await go('rome');
-    await expect(page.getByTestId('diplomacy-takeover')).toBeHidden();
     expect(await state()).toMatchObject({ orders: before.orders, turn: before.turn, selection: { kind: 'city', id: game.cities[0].id }, focus: { hex: game.cities[0].pos } });
     await go('orders');
     await expect(page.locator('.orders-toggle')).toBeFocused();

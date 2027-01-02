@@ -1,6 +1,6 @@
 ## 2026-12-31: Zooming out from the 3D map into a flat map, as one map that changes shape
 
-The zoom to the Empire map (`?empirezoom=1`, off by default, #4798). What made it look smooth, and what did not:
+The zoom to the Empire map (#4798). What made it look smooth, and what did not:
 
 - **Work everything out from one share of the zoom.** Lean, relief, paper, symbols, names and the side panel are overlapping parts of one number
   between 0 and 1 (`app/src/map/empireStages.ts`). It can stop or turn back anywhere, because no stage has its own clock.

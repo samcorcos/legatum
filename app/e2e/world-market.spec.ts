@@ -5,8 +5,15 @@ import { openGame } from './autosave';
 import { dismissInterstitials, shownReport } from './turnActions';
 import { coreFixture } from '../src/test/coreFixture';
 import { marketState } from '../src/test/marketState';
+import { openDiplomacy, panel as sections, section } from './sections';
 
 const SHOTS = process.env.LEGATUM_SHOTS;
+/** The page of a material, from the list or from another one's page. */
+async function material(page: Page, kind: string) {
+  const back = sections(page).getByRole('button', { name: 'All materials' });
+  if (await back.isVisible()) await back.click();
+  await sections(page).getByTestId(`trade-good-${kind}`).click();
+}
 /** Every other advisor lesson (`DISCOVERY_IDS`, whose module needs the app's bundler), so selling is the one left. */
 const LESSONS_BEFORE_MARKET = [
   'provinceFocus', 'joinProvince', 'autoExplore', 'tileImprovements', 'productionQueue', 'heal',
@@ -29,12 +36,12 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
     await expect(page.getByTestId('stockpile-sell-Iron')).toBeVisible();
     await shot(page, 'chip');
     await link.click();
-    const panel = page.getByRole('dialog', { name: 'Diplomacy', exact: true });
-    await expect(panel.getByRole('tab', { name: 'World market' })).toHaveAttribute('aria-selected', 'true');
-    await expect(panel.getByTestId('market-row-Iron').getByRole('button')).toHaveAttribute('aria-pressed', 'true');
+    const panel = sections(page);
+    await expect(panel.getByRole('heading', { name: 'Iron', exact: true })).toBeVisible();
+    await expect(panel.getByRole('group', { name: 'Buy or sell' }).getByRole('button', { name: 'Buy', exact: true })).toHaveAttribute('aria-pressed', 'true');
 
     // The button says what the order costs, and past the most a turn the ticket says why it is refused.
-    await panel.getByTestId('market-row-Machines').click();
+    await material(page, 'Machines');
     const amount = panel.getByRole('spinbutton', { name: 'Machines to buy' });
     await amount.fill('51');
     await expect(panel.getByRole('alert')).toContainText('You can buy 1 to 50 Machines a turn.');
@@ -48,16 +55,22 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
     await shot(page, 'ordered');
 
     // A sale and the standing rule on another material.
-    await panel.getByTestId('market-row-Iron').click();
+    await material(page, 'Iron');
     await panel.getByRole('group', { name: 'Buy or sell' }).getByRole('button', { name: 'Sell' }).click();
     await panel.getByRole('spinbutton', { name: 'Iron to sell' }).fill('30');
+    // A button that took another's place ignores clicks for a moment (`SWAP_MS`).
+    await page.waitForTimeout(450);
     await panel.getByRole('button', { name: /^Sell 30 Iron for/ }).click();
+    await expect(panel.getByTestId('market-ordered')).toContainText(/Selling\s+30\s+Iron/);
+    await page.waitForTimeout(450);
     await panel.getByRole('checkbox', { name: 'Sell extra' }).check();
     await expect(panel.getByTestId('market-standing-forecast')).toContainText('This turn:');
     await shot(page, 'sell-and-rule');
 
     // The rule that keeps a stock says what it buys this turn.
-    await panel.getByTestId('market-row-Coal').click();
+    await material(page, 'Coal');
+    await panel.getByRole('group', { name: 'Buy or sell' }).getByRole('button', { name: 'Buy' }).click();
+    await page.waitForTimeout(450);
     await panel.getByRole('checkbox', { name: 'Keep a stock' }).check();
     await panel.getByRole('spinbutton', { name: 'Keep at least this much Coal' }).fill('100');
     await expect(panel.getByTestId('market-keep-forecast')).toContainText(/This turn:\s+\d+\s+Coal/);
@@ -91,8 +104,11 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
 
     // The news names who traded what; an empire you have not met has no name.
     await dismissInterstitials(page);
-    await page.evaluate(() => (window as unknown as { legatum: { getState(): { set(s: object): void } } }).legatum.getState().set({ diplomacyOpen: true, diplomacyTab: 'market' }));
+    await openDiplomacy(page);
+    await section(page, 'Trade');
     await shot(page, 'after-trades');
+    const list = panel.getByRole('button', { name: 'All materials' });
+    if (await list.isVisible()) await list.click();
     await panel.getByRole('button', { name: 'News' }).click();
     await expect(panel.getByTestId('market-news')).toContainText(/Machines rose from [\d.]+ to [\d.]+ Gold\./);
     await expect(panel.getByTestId('market-news')).toContainText('You bought 50.');
@@ -100,19 +116,17 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
   });
 }
 
-for (const [width, height] of [[1440, 900], [1000, 600]] as const) test(`deals show the market’s price for the same amount (${width}×${height})`, async ({ page }) => {
+for (const [width, height] of [[1440, 900], [1000, 600]] as const) test(`a deal shows the market’s price for the same amount (${width}×${height})`, async ({ page }) => {
   await page.setViewportSize({ width, height });
   await openGame(page, coreFixture(marketState()), { turn: 120, waitTurn: false });
-  const set = (state: object) => page.evaluate((s) => (window as unknown as { legatum: { getState(): { set(s: object): void } } }).legatum.getState().set(s), state);
-  await set({ diplomacyOpen: true, diplomacyTab: 'trade', dealsTab: 'buy' });
-  const panel = page.getByRole('dialog', { name: 'Diplomacy', exact: true });
-  await panel.getByTestId('trade-res-machines').click();
-  await expect(panel.getByTestId('trade-market')).toContainText('World market price for');
-  // An AI empire with plenty to spare names its price.
-  await expect(panel.getByTestId('trade-res-row').first()).toContainText('Rome');
-  await expect(panel.getByTestId('trade-res-row').first()).not.toContainText('Not interested');
-  if (SHOTS) await page.screenshot({ path: `${SHOTS}/quick-deals-${width}x${height}.png`, animations: 'disabled' });
-  await set({ diplomacyTakeover: { mode: 'deal', team: 1, kind: 'Trade', gold: 0, resources: [{ resource: 'Machines', amount: -30 }, { resource: 'Iron', amount: 20 }] } });
+  await openDiplomacy(page);
+  await section(page, 'Trade');
+  await material(page, 'Machines');
+  // An AI empire with plenty to spare names its price, and how it stands beside the market's.
+  const rome = sections(page).locator('[data-testid="best-offer"], [data-testid="empire-price"]').filter({ hasText: 'Rome' });
+  await expect(rome).toContainText(/Gold (less than|better than|worse than) the market|The same as the market/);
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/trade-${width}x${height}.png`, animations: 'disabled' });
+  await page.evaluate((s) => (window as unknown as { legatum: { getState(): { set(s: object): void } } }).legatum.getState().set(s), { diplomacyTakeover: { mode: 'deal', team: 1, kind: 'Trade', gold: 0, resources: [{ resource: 'Machines', amount: -30 }, { resource: 'Iron', amount: 20 }] } });
   const table = page.locator('dialog.nt');
   await expect(table.getByTestId('term-market')).toHaveCount(2);
   await expect(table.getByTestId('term-market').first()).toBeInViewport({ ratio: 1 });
@@ -126,9 +140,13 @@ test('the Inca have no world market', async ({ page }) => {
   await page.locator('.supply-iron').first().click();
   await expect(page.getByTestId('stockpile-tip-Iron')).toBeVisible();
   await expect(page.getByTestId('stockpile-buy-Iron')).toHaveCount(0);
-  await page.evaluate(() => (window as unknown as { legatum: { getState(): { set(s: object): void } } }).legatum.getState().set({ diplomacyOpen: true, diplomacyTab: 'market' }));
-  await expect(page.getByRole('tab', { name: 'Empires' })).toHaveAttribute('aria-selected', 'true');
-  await expect(page.getByRole('tab', { name: 'World market' })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await openDiplomacy(page);
+  await section(page, 'Trade');
+  const trade = sections(page).getByTestId('empire-trade');
+  await expect(trade.getByTestId('trade-good-Iron')).toBeVisible();
+  await expect(trade.getByRole('columnheader', { name: /^Price/ })).toHaveCount(0);
+  await expect(trade.getByRole('button', { name: 'News' })).toHaveCount(0);
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/inca-1000x600.png`, animations: 'disabled' });
 });
 

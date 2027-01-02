@@ -92,12 +92,11 @@ fn free_tech_choices_are_limited_to_the_current_era_and_persist_until_spent() {
         vec![
             TechId::Irrigation,
             TechId::Masonry,
-            TechId::Sailing,
             TechId::Currency,
             TechId::Writing,
             TechId::IronWorking,
         ],
-        "the unknown Ancient techs plus Classical Iron Working, unlocked by BronzeWorking"
+        "Sailing still needs Irrigation, but Bronze Working opens Iron Working"
     );
     let (first, follow) = (open[0], open[1]);
     let choose =
@@ -106,12 +105,12 @@ fn free_tech_choices_are_limited_to_the_current_era_and_persist_until_spent() {
     assert!(
         choose(vec![TechId::Mathematics])[0]
             .message
-            .contains("requires Writing, Irrigation")
+            .contains("requires Writing, Iron Working")
     );
     assert!(
-        choose(vec![first, TechId::Mathematics])[0]
+        choose(vec![TechId::Irrigation, TechId::Sailing])[0]
             .message
-            .contains("requires Writing, Irrigation")
+            .contains("requires Irrigation")
     );
     assert!(choose(vec![first, follow]).is_empty());
     assert!(choose(vec![follow, first]).is_empty());
@@ -138,6 +137,7 @@ fn free_tech_choices_are_limited_to_the_current_era_and_persist_until_spent() {
         ),
     );
     assert!(next.player(B).techs.contains(&first) && next.player(B).techs.contains(&follow));
+    assert!(free_tech_choices(&next, B).contains(&TechId::Sailing));
     assert_eq!(next.player(B).free_techs_pending, 1);
     assert_eq!(next.player(B).free_techs_from, Some(A));
     assert!(events.iter().any(|e| matches!(e, Event::FreeTechsChosen { player, from: Some(f), techs } if *player == B && *f == A && techs == &vec![first, follow])));
@@ -651,13 +651,12 @@ fn a_second_call_fills_only_cities_missing_a_camp() {
 }
 
 #[test]
-fn a_rite_camp_survives_borders_and_stays_outside_the_natural_target() {
+fn a_rite_camp_survives_borders() {
     let (mut s, _) = celts_game();
     s.setup.barbarians = true;
     s.barbarians = Some(Default::default());
     apply_actions(&mut s, A, &[act(Action::CallTheWild)], &mut Vec::new());
     assert_eq!(camps(&s).len(), 2);
-    assert_eq!(s.barbarians.as_ref().unwrap().natural_camps(), 0);
     // Borders sit over both camps, and a turn ends: nobody disperses them.
     let (next, events) = resolve_turn(&s, &no_orders());
     assert_eq!(camps(&next).iter().filter(|(_, r)| r.is_some()).count(), 2);

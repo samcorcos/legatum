@@ -67,7 +67,7 @@ export function SettlementDetails({ site, faction, joins, reach = WORK_RADIUS }:
     <dl className="settlement-math" aria-label="Suitability calculation">{site.breakdown.filter((part) => part.value !== 0 || part.label.startsWith('India local network') || part.label.startsWith('Corruption:')).map((part, i) => <div key={i}><dt>{part.label}</dt><dd>{signed(part.value)}</dd></div>)}</dl>
     <p>Center terrain <YieldLine yields={site.center_yields} /></p>
     <p>Founding border: {site.ring_one.length ? <>{counted(site.ring_one.length, 'tile')} worked from turn one <YieldLine yields={site.ring_one.reduce((sum, t) => ({ food: sum.food + t.yields.food, production: sum.production + t.yields.production, gold: sum.gold + t.yields.gold, science: sum.science + t.yields.science }), { food: 0, production: 0, gold: 0, science: 0 })} /></> : 'no known free tile in the initial border.'}</p>
-    <p className="muted">A city here works every tile it owns within {reach}, and each population claims one more, nearest first. Terrain yields only; city income is added separately.</p>
+    <p className="muted">A city here works every tile it owns within {reach} tiles, and each population claims one more, nearest first. Terrain yields only; city income is added separately.</p>
     <p>Land within 3 tiles (outer ring at half) <YieldLine yields={site.potential_yields} /></p>
     {Object.values(site.terrain_bonus).some(Boolean) && <p>Faction terrain bonus <YieldLine yields={site.terrain_bonus} /></p>}
     <p>{site.nearest_city === null ? 'Your first city' : `${site.nearest_city} tiles to your nearest city`} · {site.travel_turns === null ? 'No known route' : counted(site.travel_turns, 'travel turn')}</p>
