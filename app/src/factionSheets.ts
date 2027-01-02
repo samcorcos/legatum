@@ -128,7 +128,7 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
     ratings: { aggression: 5, economy: 2, complexity: 5 },
     pairs: [
       { strength: 'A melee veteran at full health can become a city.', strengthDetail: 'A full-health melee veteran (level 1 or higher) can found a city; the unit is consumed.', price: 'Rome cannot train or buy Settlers.', strengthIcon: 'faction-rome', priceIcon: 'unit-settler' },
-      { strength: 'Clearing a barbarian camp can found a city there.', strengthDetail: 'Clearing a camp on a valid site founds a city instead of paying Gold.', price: 'Barbarians spawn more camps on Rome’s frontier and prefer raiding Roman cities.', strengthIcon: 'ui-camp', priceIcon: 'ui-camp' },
+      { strength: 'Clearing a barbarian camp can found a city there.', strengthDetail: 'Clearing a camp on a valid site founds a city instead of paying Gold.', price: 'Barbarians spawn more camps on Rome’s frontier and prefer raiding Roman cities.', priceDetail: `Two barbarian camps appear near Rome’s cities on turn ${RULES.firstCampTurn}. After that, whenever a new camp is due and none is near Rome’s cities, it appears there. Barbarian scouts look for Roman cities first.`, strengthIcon: 'ui-camp', priceIcon: 'ui-camp' },
       { strength: `Your units get +${RULES.romeBarbarianBonusPercent}% strength against barbarians.`, strengthIcon: 'title-strongest-army' },
       specialRow('Rome', 'unit-legionary'),
       { strength: 'Castrum replaces Walls. Upgrading a melee unit in its city restores 50 health.', strengthDetail: 'Castrum replaces Walls. Upgrading a melee unit in its city restores 50 health, up to full health, once per upgrade order.', strengthIcon: 'building-castrum', onCard: true },

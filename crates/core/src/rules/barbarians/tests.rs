@@ -234,7 +234,7 @@ fn first_camps_appear_at_the_grace_turn_in_fog_away_from_cities_and_units() {
             .collect();
         if !spawned.is_empty() {
             spawned_turn = Some(before.turn);
-            assert_eq!(spawned.len(), camp_target(&next).div_ceil(3));
+            assert_eq!(spawned.len(), 1);
             for at in spawned {
                 let i = next.map.index(at).unwrap();
                 for team in next.teams() {
@@ -258,40 +258,58 @@ fn first_camps_appear_at_the_grace_turn_in_fog_away_from_cities_and_units() {
     assert_eq!(spawned_turn, Some(first));
 }
 
-#[test]
-fn rite_camps_stand_outside_the_natural_camp_target() {
-    let setup = GameSetup::all_ai(9);
+/// A 24x16 grassland map with one city in each far corner, on the first camp turn.
+fn open_land() -> GameState {
+    let mut setup = GameSetup::all_ai(0);
+    setup.players.truncate(2);
+    (setup.width, setup.height) = (24, 16);
     let mut s = crate::new_game(&setup);
-    let first = FIRST_CAMP_TURN;
-    let target = camp_target(&s);
-    // As many rite camps as the target allows: natural camps still appear at the grace turn.
+    s.map = Map::new(24, 16, Terrain::Grassland);
+    s.cities.clear();
+    s.units.clear();
+    s.players[0].faction = Faction::Switzerland;
+    s.players[1].faction = Faction::Germany;
+    for (p, at) in [(0, hex(0, 0)), (1, hex(23, 15))] {
+        let c = city(&mut s, p, at, 1);
+        s.cities.get_mut(&c).unwrap().is_capital = true;
+    }
+    s.turn = FIRST_CAMP_TURN;
+    s.barbarians = Some(BarbarianState::default());
+    s
+}
+
+#[test]
+fn a_camp_appears_every_six_turns_until_no_tile_is_six_from_the_rest() {
+    let mut s = open_land();
     let mut barb = s.barbarians.take().unwrap();
-    for i in 0..target as u32 {
-        barb.camps.push(Camp {
-            id: 100 + i,
-            pos: hex(0, i as i32),
-            founded_turn: 1,
-            guard: None,
-            scout: None,
-            raiders: Vec::new(),
-            scout_report: None,
-            raid: None,
-            next_raid_turn: 0,
-            next_spawn_turn: 999,
-            rite: Some(PlayerId(0)),
-            plunder: 0,
-        });
+    let mut counts = Vec::new();
+    for turn in FIRST_CAMP_TURN..FIRST_CAMP_TURN + 20 * CAMP_INTERVAL {
+        s.turn = turn;
+        let before = barb.camps.len();
+        spawn_camps(&mut s, &mut barb, &mut Vec::new());
+        let new = barb.camps.len() - before;
+        assert!(new <= usize::from((turn - FIRST_CAMP_TURN).is_multiple_of(CAMP_INTERVAL)));
+        counts.push(barb.camps.len());
     }
-    barb.next_camp_id = 200;
-    s.barbarians = Some(barb);
-    assert_eq!(s.barbarians.as_ref().unwrap().natural_camps(), 0);
-    while s.turn <= first {
-        s = run(&s, &no_orders()).0;
+    // The old limit for two empires was one camp.
+    assert_eq!(counts[0], 1);
+    assert_eq!(counts[CAMP_INTERVAL as usize - 1], 1);
+    assert_eq!(counts[CAMP_INTERVAL as usize], 2);
+    assert!(*counts.last().unwrap() > 3);
+    for (i, a) in barb.camps.iter().enumerate() {
+        assert!(s.cities.values().all(|c| c.pos.distance(a.pos) >= 6));
+        assert!(barb.camps[..i].iter().all(|b| b.pos.distance(a.pos) >= 6));
     }
-    assert_eq!(
-        s.barbarians.as_ref().unwrap().natural_camps(),
-        target.div_ceil(3)
-    );
+    // A full map: the wave passes, and the next one is six turns later.
+    let last_wave = 19 * CAMP_INTERVAL as usize;
+    assert_eq!(counts[last_wave], counts[last_wave - 1]);
+    assert_eq!(barb.last_camp_turn, FIRST_CAMP_TURN + 19 * CAMP_INTERVAL);
+    barb.camps.clear();
+    spawn_camps(&mut s, &mut barb, &mut Vec::new());
+    assert!(barb.camps.is_empty());
+    s.turn += 1;
+    spawn_camps(&mut s, &mut barb, &mut Vec::new());
+    assert_eq!(barb.camps.len(), 1);
 }
 
 #[test]
@@ -1683,15 +1701,6 @@ fn an_uprising_raids_its_city_and_joins_a_camp_once_the_city_is_gone() {
 }
 
 #[test]
-fn rome_frontier_does_not_raise_camp_target() {
-    let mut base = peaceful();
-    base.players[0].faction = Faction::Switzerland;
-    let mut rome = base.clone();
-    rome.players[0].faction = Faction::Rome;
-    assert_eq!(camp_target(&rome), camp_target(&base));
-}
-
-#[test]
 fn rome_frontier_scout_prefers_visible_roman_city_and_ignores_hidden_ones() {
     // Scout at (5, 5) with UNIT_SIGHT=2: non-Roman city closer at (4, 5) (dist 1) and Roman
     // city visible at (7, 5) (dist 2). Scout prefers spotting the visible Roman city.
@@ -1967,7 +1976,7 @@ fn rome_camp_clear_founds_city_on_legal_site_and_falls_back_to_gold() {
 }
 
 #[test]
-fn rome_frontier_spawns_two_on_opening_wave_and_refreshes_when_cap_full() {
+fn rome_frontier_spawns_two_on_opening_wave_and_refreshes_beside_distant_camps() {
     let mut setup = GameSetup::all_ai(0);
     setup.players.truncate(2);
     setup.barbarians = true;
@@ -1996,15 +2005,11 @@ fn rome_frontier_spawns_two_on_opening_wave_and_refreshes_when_cap_full() {
         .count();
     assert_eq!(near, ROME_FRONTIER_OPENING_CAMPS);
 
-    // Clear all camps near Rome and fill camp_target with distant camps; on the next wave,
+    // Clear all camps near Rome and place a distant one; on the next wave,
     // Rome still gets 1 replacement camp on its frontier.
     barb.camps.clear();
     s.barbarians = Some(barb);
-    let cap = camp_target(&s);
-    for i in 0..cap {
-        let pos = hex(20 - (i as i32 * 2), 2);
-        add_camp(&mut s, pos);
-    }
+    add_camp(&mut s, hex(20, 2));
     s.turn = FIRST_CAMP_TURN + CAMP_INTERVAL;
     let mut barb = s.barbarians.take().unwrap();
     barb.last_camp_turn = FIRST_CAMP_TURN;

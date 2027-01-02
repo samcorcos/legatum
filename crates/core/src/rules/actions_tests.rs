@@ -651,13 +651,12 @@ fn a_second_call_fills_only_cities_missing_a_camp() {
 }
 
 #[test]
-fn a_rite_camp_survives_borders_and_stays_outside_the_natural_target() {
+fn a_rite_camp_survives_borders() {
     let (mut s, _) = celts_game();
     s.setup.barbarians = true;
     s.barbarians = Some(Default::default());
     apply_actions(&mut s, A, &[act(Action::CallTheWild)], &mut Vec::new());
     assert_eq!(camps(&s).len(), 2);
-    assert_eq!(s.barbarians.as_ref().unwrap().natural_camps(), 0);
     // Borders sit over both camps, and a turn ends: nobody disperses them.
     let (next, events) = resolve_turn(&s, &no_orders());
     assert_eq!(camps(&next).iter().filter(|(_, r)| r.is_some()).count(), 2);

@@ -1486,6 +1486,9 @@
     "2776 AD"
   ],
   "campClearGold": 50,
+  "campDistance": 6,
+  "campInterval": 6,
+  "campUnitDistance": 3,
   "captureResistanceTurns": 6,
   "celtsSackGoldPerPopulation": 60,
   "celtsWarbandFeedGold": 6,
