@@ -361,3 +361,10 @@ it('explains combat through a mission from each people’s own tree', () => {
   }
   expect(page.textContent).toContain('Bern conquered Vaud');
 });
+
+it('explains when a support order repeats', () => {
+  const combat = renderToStaticMarkup(<GuideContent section="combat" />);
+  const controls = renderToStaticMarkup(<GuideContent section="controls" />);
+  expect(combat).toContain('The order ends after two turns in a row in which the unit gives no support. Ranged fire against a garrisoned city does not count as support. Neither does a turn when attacks on the unit cut off all its support.');
+  expect(controls).not.toContain('support lasts one turn');
+});

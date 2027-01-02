@@ -474,6 +474,379 @@ fn supported(garrison_hp: i32, supporter_hps: &[i32], attackers: usize) -> Suppo
     }
 }
 
+// #5126. The final step into the garrisoned city is the first round a unit can support.
+// Count steps before the hit to check who actually arrived first.
+#[test]
+fn support_depends_on_who_reaches_the_city_first() {
+    for (attack, defence) in [(1, 1), (2, 2), (1, 2), (2, 1), (3, 2)] {
+        let siege = supported(100, &[100], 1);
+        let mut s = siege.s;
+        let (enemy, friend) = (siege.attackers[0], siege.supporters[0]);
+        let pikeman = s.units.get_mut(&enemy).unwrap();
+        pikeman.kind = UnitKind::Pikeman;
+        pikeman.pos = hex(5 - attack, 4);
+        if attack == 3 {
+            // The supporter marches, waits, then helps against the third-round hit.
+            crate::roads::connect(&mut s.map, pikeman.pos, &[hex(5, 4)]);
+        }
+        s.units.get_mut(&friend).unwrap().pos = hex(5 + defence, 4);
+
+        let (next, events) = resolve_units(&s, &no_orders());
+        let hit = index_of(&events, |e| {
+            matches!(e, Event::Battle { defender: Defender::Unit { unit, .. }, meeting: false, .. }
+                if *unit == siege.garrison)
+        });
+        let steps = |id| {
+            events[..hit]
+                .iter()
+                .filter(|e| matches!(e, Event::UnitMoved { unit, .. } if *unit == id))
+                .count()
+        };
+        assert_eq!(steps(enemy), (attack - 1) as usize);
+        assert_eq!(steps(friend), usize::from(defence == 2 && attack >= 2));
+        assert_eq!(next.cities[&siege.city].owner, PlayerId(1));
+        assert_eq!(next.units[&enemy].pos, hex(4, 4));
+        assert_eq!(next.units[&siege.garrison].pos, hex(5, 4));
+        assert_eq!(next.units[&friend].pos, hex(6, 4));
+        let in_time = defence <= attack;
+        let hp = |id| next.units[&id].hp;
+        assert_eq!(
+            (hp(siege.garrison), hp(friend), damage_taken(&events, enemy)),
+            if in_time { (78, 79, 42) } else { (57, 100, 21) },
+            "attacker {attack}, supporter {defence}"
+        );
+        let reports = blocked_reasons(&events, friend);
+        assert_eq!(reports.len(), 1);
+        assert_eq!(reports[0] == CITY_HELD, in_time);
+    }
+}
+
+#[test]
+fn two_waiting_defenders_share_a_third_round_assault_in_either_order() {
+    let siege = supported(100, &[100, 100], 1);
+    let mut s = siege.s;
+    let at = s.cities[&siege.city].pos;
+    let enemy = siege.attackers[0];
+    // The road gives the Spearman three moves. Keep both sides alive and able to pay upkeep.
+    s.units.get_mut(&enemy).unwrap().pos = hex(2, 4);
+    crate::roads::connect(&mut s.map, hex(2, 4), &[at]);
+    city(&mut s, 0, hex(1, 1), 1);
+    s.player_mut(PlayerId(1)).gold = 100;
+    let mut moves = Vec::new();
+    for &unit in &siege.supporters {
+        s.units.get_mut(&unit).unwrap().goto = None;
+        moves.push(Order::MoveUnit { unit, to: at });
+    }
+    let played = resolve_turn(&s, &orders(1, moves.clone()));
+    moves.reverse();
+    let reversed = orders(1, moves);
+    assert_eq!(played, resolve_turn(&s, &reversed));
+    let (next, events) = played;
+    let (tactical, _) = crate::rules::resolve_tactical_turn(&s, &reversed);
+    assert_eq!(next.units, tactical.units);
+    assert_eq!(next.units[&enemy].pos, hex(4, 4));
+    assert_eq!(damage_taken(&events, enemy), 90);
+    assert_eq!(next.units[&siege.garrison].hp, 90);
+    for id in siege.supporters {
+        assert_eq!(next.units[&id].hp, 90);
+        assert_eq!(next.units[&id].pos, s.units[&id].pos);
+        assert_eq!(blocked_reasons(&events, id), [CITY_HELD]);
+    }
+}
+
+// One step to the city across the river costs both moves. Compare starting at the bank
+// with walking there first. Both orders use a confirmed route and the same round-two attack.
+#[test]
+fn only_a_supporter_that_can_pay_for_the_crossing_can_replace_the_garrison() {
+    for at_bank in [false, true] {
+        let siege = supported(1, &[100], 1);
+        let mut s = siege.s;
+        let at = s.cities[&siege.city].pos;
+        let friend = siege.supporters[0];
+        let enemy = siege.attackers[0];
+        s.units.get_mut(&enemy).unwrap().pos = hex(3, 4);
+        s.map.set_river_edge(at, 0);
+        let u = s.units.get_mut(&friend).unwrap();
+        u.goto = None;
+        let mut path = vec![at];
+        if !at_bank {
+            u.pos = hex(7, 4);
+            path.insert(0, hex(6, 4));
+        }
+        let order = Order::MoveUnitPath {
+            unit: friend,
+            to: at,
+            path,
+            stop_on_block: true,
+        };
+        let (next, events) = resolve_units(&s, &orders(1, vec![order]));
+        assert!(
+            !events
+                .iter()
+                .any(|e| matches!(e, Event::OrderFailed { .. }))
+        );
+        assert!(!next.units.contains_key(&siege.garrison));
+        let relief = &next.units[&friend];
+        if at_bank {
+            assert_eq!(next.cities[&siege.city].owner, PlayerId(1));
+            assert_eq!(reinforced(&events), [(friend, siege.city)]);
+            assert_eq!((relief.pos, relief.moves_left), (at, 0));
+            assert!(blocked_reasons(&events, friend).is_empty());
+        } else {
+            assert_eq!(next.cities[&siege.city].owner, PlayerId(0));
+            assert_eq!(next.units[&enemy].pos, at);
+            assert_eq!(
+                (relief.pos, relief.moves_left, relief.hp),
+                (hex(6, 4), 1, 100)
+            );
+        }
+    }
+}
+
+#[test]
+fn quiet_support_stops_as_usual_even_with_unrelated_movement() {
+    for traffic in [false, true] {
+        let siege = supported(100, &[100], 0);
+        let mut s = siege.s;
+        let friend = siege.supporters[0];
+        if traffic {
+            let rider = unit(&mut s, 1, UnitKind::Horseman, hex(2, 8));
+            goto(&mut s, rider, hex(6, 8));
+        }
+        let (first, events) = resolve_units(&s, &no_orders());
+        assert_eq!(first.units[&friend].goto, Some(s.cities[&siege.city].pos));
+        assert_eq!(first.units[&friend].blocked_turns, 1);
+        let reports = blocked_reasons(&events, friend);
+        assert_eq!(reports.len(), 1);
+        assert!(reports[0].starts_with(FRIEND_BLOCK_PREFIX));
+        let (second, events) = resolve_units(&first, &no_orders());
+        assert!(second.units[&friend].needs_orders);
+        assert_eq!(second.units[&friend].goto, None);
+        assert_eq!(second.units[&friend].pos, s.units[&friend].pos);
+        assert!(
+            blocked_reasons(&events, friend)
+                .iter()
+                .any(|r| r.starts_with(MOVE_STOPPED_PREFIX))
+        );
+    }
+}
+
+#[test]
+fn an_archer_supporting_after_a_quiet_turn_gets_only_the_support_report() {
+    let siege = supported(100, &[100], 0);
+    let mut s = siege.s;
+    let friend = siege.supporters[0];
+    s.units.get_mut(&friend).unwrap().kind = UnitKind::Archer;
+    let (mut second, _) = resolve_units(&s, &no_orders());
+    assert_eq!(second.units[&friend].blocked_turns, 1);
+    let enemy = unit(&mut second, 0, UnitKind::Spearman, hex(3, 4));
+    goto(&mut second, enemy, hex(5, 4));
+    let (next, events) = resolve_units(&second, &no_orders());
+    assert_eq!(blocked_reasons(&events, friend), [CITY_HELD]);
+    assert!(next.units[&friend].hp < 100);
+}
+
+#[test]
+fn opening_fire_leaves_only_the_survivor_to_meet_a_late_attacker() {
+    for kill_guard in [false, true] {
+        let siege = supported(100, &[100], 1);
+        let mut s = siege.s;
+        let (enemy, friend) = (siege.attackers[0], siege.supporters[0]);
+        let (victim, survivor) = if kill_guard {
+            (siege.garrison, friend)
+        } else {
+            (friend, siege.garrison)
+        };
+        s.units.get_mut(&victim).unwrap().hp = 1;
+        s.units.get_mut(&enemy).unwrap().pos = hex(3, 4);
+        let target = s.units[&victim].pos;
+        let archer = unit(&mut s, 0, UnitKind::Archer, target.neighbor(2));
+        let shot = Order::RangedAttack {
+            unit: archer,
+            target,
+        };
+        let (next, events) = resolve_units(&s, &orders(0, vec![shot]));
+        assert!(!next.units.contains_key(&victim));
+        assert_eq!(next.units[&survivor].pos, hex(5, 4));
+        assert_eq!(next.units[&survivor].hp, 70);
+        assert_eq!(damage_taken(&events, enemy), 30);
+        assert!(blocked_reasons(&events, friend).is_empty());
+    }
+}
+
+#[test]
+fn sharing_a_held_shot_does_not_spend_the_reply_to_a_later_assault() {
+    let siege = supported(100, &[100, 100], 1);
+    let mut s = siege.s;
+    s.units.remove(&siege.garrison);
+    let enemy = siege.attackers[0];
+    s.units.get_mut(&enemy).unwrap().pos = hex(3, 4);
+    let target = s.cities[&siege.city].pos;
+    let archer = unit(&mut s, 0, UnitKind::Archer, target.neighbor(2));
+    let shot = Order::RangedAttack {
+        unit: archer,
+        target,
+    };
+    let (next, events) = resolve_units(&s, &orders(0, vec![shot]));
+    assert_eq!(reinforced(&events), [(siege.supporters[0], siege.city)]);
+    assert!(
+        events
+            .iter()
+            .any(|e| matches!(e, Event::Battle { ranged: true, .. }))
+    );
+    assert!(
+        damage_taken(&events, enemy) > 30,
+        "both defenders still reply"
+    );
+    for id in siege.supporters {
+        assert!(next.units[&id].hp < 85);
+    }
+}
+
+#[test]
+fn relief_waits_behind_the_guard_left_by_a_successful_or_blocked_swap() {
+    for partner in [0, 1] {
+        let siege = supported(100, &[100, 100], 1);
+        let mut s = siege.s;
+        let (first, waiting) = (siege.supporters[0], siege.supporters[1]);
+        let dest = s.units[&siege.supporters[partner]].pos;
+        goto(&mut s, siege.garrison, dest);
+        s.units.get_mut(&siege.attackers[0]).unwrap().pos = hex(3, 4);
+        let (next, events) = resolve_units(&s, &no_orders());
+        // Only the first contender can swap. Otherwise all three stay and defend.
+        let guard = if partner == 0 { first } else { siege.garrison };
+        assert_eq!(next.units[&guard].pos, hex(5, 4));
+        assert_eq!(
+            next.units[&first].pos,
+            if partner == 0 { hex(5, 4) } else { hex(6, 4) }
+        );
+        assert_eq!(
+            next.units[&siege.garrison].hp,
+            if partner == 0 { 100 } else { 90 }
+        );
+        assert_eq!(next.units[&first].hp, if partner == 0 { 85 } else { 90 });
+        assert_eq!(next.units[&waiting].hp, next.units[&first].hp);
+        assert_eq!(blocked_reasons(&events, waiting), [CITY_HELD]);
+        assert!(reinforced(&events).is_empty());
+    }
+}
+
+#[test]
+fn delayed_relief_locks_one_replacement_by_soak_then_id() {
+    for stronger in [false, true] {
+        let siege = supported(1, &[100, 100], 1);
+        let mut s = siege.s;
+        s.cities.get_mut(&siege.city).unwrap().occupied_from = Some(PlayerId(0));
+        s.units.get_mut(&siege.attackers[0]).unwrap().pos = hex(3, 4);
+        if stronger {
+            let veteran = s.units.get_mut(&siege.supporters[1]).unwrap();
+            veteran.kind = UnitKind::Rifleman;
+            veteran.hp = 80;
+        }
+        let expected = siege.supporters[usize::from(stronger)];
+        let (next, events) = resolve_units(&s, &no_orders());
+        assert_eq!(reinforced(&events), [(expected, siege.city)]);
+        assert!(crate::rules::occupation::lock(&next, &next.units[&expected]).is_some());
+        assert_one_unit_per_tile(&next);
+    }
+}
+
+#[test]
+fn a_failed_sortie_does_not_end_relief_between_two_later_waves() {
+    let siege = supported(70, &[100], 0);
+    let mut s = siege.s;
+    let at = s.cities[&siege.city].pos;
+    let friend = siege.supporters[0];
+    unit(&mut s, 0, UnitKind::Spearman, at.neighbor(5));
+    goto(&mut s, siege.garrison, at.neighbor(5));
+    crate::roads::connect(&mut s.map, hex(2, 4), &[at]);
+    for start in [at.neighbor(4).neighbor(4), hex(2, 4)] {
+        let enemy = unit(&mut s, 0, UnitKind::Spearman, start);
+        goto(&mut s, enemy, at);
+    }
+
+    let (next, events) = resolve_units(&s, &no_orders());
+    assert!(!next.units.contains_key(&siege.garrison));
+    assert_eq!(next.cities[&siege.city].owner, PlayerId(1));
+    assert_eq!(next.units[&friend].pos, at);
+    assert!(next.units[&friend].hp < 85);
+    assert_eq!(reinforced(&events), [(friend, siege.city)]);
+    assert!(blocked_reasons(&events, friend).is_empty());
+}
+
+#[test]
+fn a_later_cut_preserves_the_first_waves_support_and_resets_the_quiet_turn_count() {
+    for (hp, guard) in [(0, 100), (150, 100), (0, 25)] {
+        let (mut siege, cutter) = cut_off(2);
+        let s = &mut siege.s;
+        let at = s.cities[&siege.city].pos;
+        let friend = siege.supporters[0];
+        s.cities.get_mut(&siege.city).unwrap().hp = hp;
+        s.units.get_mut(&siege.garrison).unwrap().hp = guard;
+        s.units.get_mut(&siege.attackers[1]).unwrap().pos = at.neighbor(4).neighbor(4);
+        s.units.get_mut(&cutter).unwrap().pos = hex(8, 4);
+
+        let (next, events) = resolve_units(s, &no_orders());
+        assert!(damage_taken(&events, siege.attackers[0]) > 30);
+        assert!(next.units[&friend].hp < 100);
+        if guard == 25 {
+            assert_eq!(next.cities[&siege.city].owner, PlayerId(0));
+            assert_eq!(blocked_reasons(&events, friend), [SUPPORT_CUT]);
+            continue;
+        }
+        assert_eq!(blocked_reasons(&events, friend), [CITY_HELD]);
+        assert_eq!(next.units[&friend].blocked_turns, 0);
+        let (quiet, _) = resolve_units(&next, &no_orders());
+        assert_eq!(quiet.units[&friend].blocked_turns, 1);
+        assert_eq!(quiet.units[&friend].goto, Some(at));
+    }
+}
+
+#[test]
+fn the_second_wave_still_hurts_the_supporter_but_gets_no_second_reply() {
+    let siege = supported(25, &[100], 2);
+    let mut s = siege.s;
+    let at = s.cities[&siege.city].pos;
+    let friend = siege.supporters[0];
+    let second = siege.attackers[1];
+    s.units.get_mut(&second).unwrap().pos = at.neighbor(4).neighbor(4);
+    let (next, events) = resolve_units(&s, &no_orders());
+    assert_eq!(
+        events
+            .iter()
+            .filter(|e| matches!(e, Event::Battle { at: pos, .. } if *pos == at))
+            .count(),
+        2
+    );
+    assert!(damage_taken(&events, siege.attackers[0]) > 30);
+    assert_eq!(damage_taken(&events, second), 0);
+    assert!(!next.units.contains_key(&siege.garrison));
+    assert_eq!(next.cities[&siege.city].owner, PlayerId(1));
+    assert!(next.units[&friend].hp < 85);
+    assert_eq!(reinforced(&events), [(friend, siege.city)]);
+    assert!(blocked_reasons(&events, friend).is_empty());
+}
+
+#[test]
+fn a_supporter_cannot_reply_again_on_its_own_tile_or_as_the_new_garrison() {
+    let replies = [(100, hex(6, 4)), (1, hex(5, 4))].map(|(hp, target)| {
+        let siege = supported(hp, &[100], 1);
+        let mut s = siege.s;
+        let friend = siege.supporters[0];
+        let from = target.neighbor(2).neighbor(2);
+        let second = unit(&mut s, 0, UnitKind::Spearman, from);
+        goto(&mut s, second, target);
+        let (next, events) = resolve_units(&s, &no_orders());
+        assert_eq!(next.units[&friend].pos, target);
+        assert!(damage_taken(&events, siege.attackers[0]) > 30);
+        assert!(events.iter().any(|e| matches!(e, Event::Battle {
+            attacker: crate::events::Attacker::Unit(a), defender: Defender::Unit { unit, .. }, ..
+        } if *a == second && *unit == friend)));
+        damage_taken(&events, second)
+    });
+    assert_eq!(replies, [0, 0]);
+}
+
 #[test]
 fn supporters_share_the_hits_with_the_garrison_and_stay_on_their_tiles() {
     // Alone, the 40-HP garrison falls to two Spearmen; shared with two supporters it holds.
@@ -1002,6 +1375,8 @@ fn a_garrison_that_cannot_advance_is_not_reported_as_relieved() {
     let (next, events) = resolve_units(&s, &no_orders());
     assert_eq!(next.units[&garrison].pos, hex(5, 4), "{events:#?}");
     assert_eq!(next.cities[&c].owner, PlayerId(1));
+    assert!(next.units[&supporter].hp < 100);
+    assert_eq!(blocked_reasons(&events, supporter), [CITY_HELD]);
     assert_eq!(reinforced(&events), vec![]);
     assert!(
         !blocked_reasons(&events, captor).contains(&CITY_REINFORCED.to_string()),
@@ -1054,6 +1429,27 @@ fn cut_off(attackers: usize) -> (Supported, UnitId) {
     );
     goto(&mut f.s, cutter, sup_at);
     (f, cutter)
+}
+
+#[test]
+fn only_a_cut_in_the_assault_round_prevents_delayed_relief() {
+    for cutter_start in [8, 7] {
+        let (mut f, cutter) = cut_off(1);
+        f.s.units.get_mut(&f.attackers[0]).unwrap().pos = hex(3, 4);
+        f.s.units.get_mut(&cutter).unwrap().pos = hex(cutter_start, 4);
+        let friend = f.supporters[0];
+        let (next, events) = resolve_units(&f.s, &no_orders());
+        assert!(next.units[&friend].hp < 100);
+        assert!(damage_taken(&events, cutter) > 0);
+        if cutter_start == 8 {
+            assert_eq!(next.cities[&f.city].owner, PlayerId(0));
+            assert_eq!(blocked_reasons(&events, friend), [SUPPORT_CUT]);
+        } else {
+            assert_eq!(next.cities[&f.city].owner, PlayerId(1));
+            assert_eq!(reinforced(&events), [(friend, f.city)]);
+            assert!(blocked_reasons(&events, friend).is_empty());
+        }
+    }
 }
 
 #[test]

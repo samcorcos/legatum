@@ -231,7 +231,9 @@ function decides what an attack on a hostile city's tile damages:
   first, then the damage is spread among the units supporting the city; "it's basically the same
   result as if you put all the attacking units on one hex and all the defending units on one hex".
   - **Who supports.** All of the owner's military units stepping into their own city, ranged ones
-    included since 2026-12-31 (a plain move) in a round in which an enemy attacks that tile. Owner only. A unit an enemy
+    included since 2026-12-31. A unit can help from the round it can take the final step. If its
+    own garrison still holds the tile, it waits beside the city and supports it against later
+    assaults that turn (#5126). Arriving later cannot change an earlier hit. A unit an enemy
     attacks where it stands that round gives no support (cut support: pin it), and doesn't keep out
     the enemy that takes the city that round, garrisoned or not (#4604, #4787, `movement.rs::cut_supporters`; `MoveBlocked`
     "an enemy attack kept it out of the city"). If nobody attacks
@@ -279,8 +281,9 @@ function decides what an attack on a hostile city's tile damages:
     counterattack against the same strongest melee attacker (its
     defence on the city's terrain, unfortified, class bonuses). The replies are added and split
     among the melee attackers as in "Split counterattack" (even, remainder to the strongest).
-    Still once per turn per defender; ranged attacks still draw no reply; the wall strike is
-    unchanged. Supporters fight no Battle of their own: their replies show in the attackers'
+    A surviving supporter still shares later hits. Once it has replied, it cannot reply again
+    that turn, even if attacked directly or now the garrison. This includes bought supporters.
+    A held shot or meeting alone spends no reply. Supporters fight no Battle of their own: their replies show in the attackers'
     `damage_to_attacker`.
   - **Capture.** The city is captured that round only when every supporter is dead, the garrison is
     dead or has left, and a melee attacker took part (the usual captor choice). A supporter killed this way
@@ -296,15 +299,20 @@ function decides what an attack on a hostile city's tile damages:
     expected HP and death chance, and `reply`, the attacker's expected share of the pooled
     reply). The attacker cannot see the defender's orders, so the app's card still calls
     `forecast_city_assault_with_movement` without supporters.
-  - **UI and advisor (2026-12-02, no rule change).** There is no Support button: support is a plain move
+  - **UI and advisor (2026-12-02, updated 2027-01-01).** There is no Support button: support is a plain move
     (right-click; on touch, Move or attack, or Move for a ranged unit, then tap) into your own held city. With a military unit
     selected beside your own garrisoned city and an enemy within 3 tiles, the tile card says what
-    support does (`forecastWarnings.ts::reinforcementNote`). The report says "supported <city> from
-    beside it" (`CITY_HELD`) and, on a quiet turn, "stayed beside <city>: nobody attacked it"; the
-    second quiet turn's stop (`MOVE_BLOCKED_STOP_TURNS`) is one line ending "Needs orders"
-    (`format.ts`). The advisor suggests support when the AI plans to move a military unit
+    support does (`forecastWarnings.ts::reinforcementNote`). For a longer march, the note says
+    support depends on reaching the last step in time, and only appears if the route can reach
+    the city this turn. The report says "supported <city> from beside it" (`CITY_HELD`)
+    or "stayed beside <city> and gave no support". A regular order stops after two turns in a row
+    without support (#5126). The second report ends with "Needs orders" (`MOVE_BLOCKED_STOP_TURNS`
+    in `rules/movement.rs`). Giving support resets the count. Ranged fire alone against a garrisoned city
+    and a turn when attacks on the helper cut off all its support both count as turns without support.
+    A confirmed route set to stop on a block still asks for orders straight away.
+    The advisor suggests support when the AI plans to move a military unit
     from one tile away into its own garrisoned city and an enemy military unit is within 2 tiles
-    of the city. The tip repeats each turn until the player gives the order. It skips a unit that
+    of the city. The tip skips an order already running or queued. It skips a unit that
     city fire will destroy before it moves (#1647). The defender tip fires when only the garrison holds a city with 2+ enemies within 3 tiles and the
     AI plan builds a melee unit there (`app/src/ui/advisorTips.ts::supportTip,defenderTip`). The
     Guide's combat section has "Supporting a city".

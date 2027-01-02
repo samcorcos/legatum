@@ -564,7 +564,7 @@ const REINFORCE_THREAT_RANGE = 3;
  * that attack and becomes the garrison it meets. Into your own garrisoned city, it supports it instead.
  * Null when the rule doesn't apply: an ally's city, or no enemy near.
  * `reachTurns`: the turn the drawn route arrives (1 = this turn). A later arrival promises nothing this turn:
- * the note gives the arrival instead, and support (which needs the unit beside the city now) shows no note.
+ * the note gives the arrival for an empty city and stays silent for a garrisoned one.
  * `turnsShown`: the card already says the route's turn count, so a later arrival doesn't repeat it (#1651).
  */
 export function reinforcementNote(view: PlayerView, unit: Pick<UnitView, 'owner' | 'military' | 'ranged' | 'kind' | 'pos'>, target: Hex, reachTurns?: number, turnsShown = false): string | null {
@@ -578,9 +578,12 @@ export function reinforcementNote(view: PlayerView, unit: Pick<UnitView, 'owner'
   const held = view.units.filter((u) => u.military && hexEq(u.pos, target));
   if (held.length) {
     // Supported defence: a move into your own held city supports it instead (rules, combat "Supported defence").
-    // Only from the tile beside it: a longer move ends beside the city and supports from the next turn.
-    if (!held.some((u) => u.owner === unit.owner) || distance(unit.pos, target) > 1 || (reachTurns ?? 1) > 1) return null;
-    return `Support ${city.name}: your ${name} stays beside it, shares its damage and fights back. Support lasts one turn.`;
+    if (!held.some((u) => u.owner === unit.owner) || (reachTurns ?? 1) > 1) return null;
+    // Even a one-turn march can arrive after an attack in an earlier round.
+    if (distance(unit.pos, target) > 1) {
+      return reachTurns === 1 ? `Your ${name} can support ${city.name} this turn if it gets beside the city in time for the attack.` : null;
+    }
+    return `Support ${city.name}: your ${name} stays beside it, shares its damage and fights back. The order ends after two turns without support.`;
   }
   // The garrison promise holds only for an arrival this turn (#1647).
   if ((reachTurns ?? 1) > 1) {

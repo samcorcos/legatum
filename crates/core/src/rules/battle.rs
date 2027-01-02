@@ -231,7 +231,7 @@ pub fn apply_fights(
 ) -> BTreeSet<UnitId> {
     let carry = carried_damage(state, fights, &BTreeSet::new(), &BTreeMap::new());
     let mut owned = fights.to_vec();
-    apply_stage(state, &mut owned, &mut [], &carry, events)
+    apply_movement_fights_mut(state, &mut owned, &carry, &mut BTreeSet::new(), events)
 }
 
 /// [`apply_fights`] for a movement round: `carry` is what [`carried_damage`] planned for the
@@ -241,8 +241,10 @@ pub(crate) fn apply_movement_fights_mut(
     state: &mut GameState,
     fights: &mut [Fight],
     carry: &Carry,
+    pooled_replies: &mut BTreeSet<UnitId>,
     events: &mut Vec<Event>,
 ) -> BTreeSet<UnitId> {
+    split_counterattacks(state, fights, events, carry, pooled_replies);
     apply_stage(state, fights, &mut [], carry, events)
 }
 
@@ -598,7 +600,13 @@ fn counterattack_spent(state: &GameState, target: Target, events: &[Event]) -> b
 /// adds its own counterattack, computed the same way from the snapshot (its defence on the
 /// city's terrain, unfortified, against the same strongest attacker, with the same defender
 /// roll), once per turn; the replies are pooled and split the same way.
-fn split_counterattacks(state: &GameState, fights: &mut [Fight], events: &[Event], carry: &Carry) {
+fn split_counterattacks(
+    state: &GameState,
+    fights: &mut [Fight],
+    events: &[Event],
+    carry: &Carry,
+    pooled_replies: &mut BTreeSet<UnitId>,
+) {
     let mut groups: BTreeMap<Target, Vec<usize>> = BTreeMap::new();
     for (i, fight) in fights.iter().enumerate() {
         if fight.kind == FightKind::Melee {
@@ -616,7 +624,11 @@ fn split_counterattacks(state: &GameState, fights: &mut [Fight], events: &[Event
                 )
             })
             .expect("nonempty counterattack group");
-        let mut total = if counterattack_spent(state, target, events) {
+        // A pooled reply has no Battle naming the supporter. It counts even if the
+        // unit later becomes the garrison or is attacked on its own tile.
+        let mut total = if matches!(target, Target::Unit(id) if pooled_replies.contains(&id))
+            || counterattack_spent(state, target, events)
+        {
             0
         } else {
             fights[strongest].damage_to_attacker
@@ -625,6 +637,7 @@ fn split_counterattacks(state: &GameState, fights: &mut [Fight], events: &[Event
             for s in supporters {
                 if !state.units.contains_key(s)
                     || counterattack_spent(state, Target::Unit(*s), events)
+                    || !pooled_replies.insert(*s)
                 {
                     continue;
                 }
@@ -663,7 +676,6 @@ fn apply_stage(
         return BTreeSet::new();
     }
     let stage_start = events.len();
-    split_counterattacks(state, fights, events, carry);
     for (index, share) in &carry.hit {
         fights[*index].damage_to_defender = *share;
     }
@@ -2784,6 +2796,32 @@ mod tests {
                 .iter()
                 .any(|e| matches!(e, Event::CityCaptured { .. }))
         );
+    }
+
+    #[test]
+    fn only_a_melee_reply_spends_the_supporters_counterattack() {
+        let mut s = game(&[0, 1]);
+        let at = hex(5, 4);
+        let c = city(&mut s, 1, at, 3);
+        s.cities.get_mut(&c).unwrap().hp = 0;
+        let guard = unit(&mut s, 1, UnitKind::Spearman, at);
+        let helper = unit(&mut s, 1, UnitKind::Spearman, at.neighbor(0));
+        let enemy = unit(&mut s, 0, UnitKind::Spearman, at.neighbor(3));
+        let archer = unit(&mut s, 0, UnitKind::Archer, at.neighbor(2));
+        let mut pooled = BTreeSet::new();
+        let mut reply = |attacker, target, kind| {
+            let mut fights = [plan_fight(&s, attacker, Target::Unit(target), kind)];
+            let reserves = BTreeMap::from([(c, vec![helper])]);
+            let carry = carried_damage(&s, &fights, &BTreeSet::new(), &reserves);
+            split_counterattacks(&s, &mut fights, &[], &carry, &mut pooled);
+            fights[0].damage_to_attacker
+        };
+        assert_eq!(reply(archer, guard, FightKind::Ranged), 0);
+        assert_eq!(reply(enemy, guard, FightKind::Meeting), 30);
+        assert_eq!(reply(enemy, guard, FightKind::Melee), 60);
+        // No prior Battle events here, so the guard's own 30 still counts.
+        assert_eq!(reply(enemy, guard, FightKind::Melee), 30);
+        assert_eq!(reply(enemy, helper, FightKind::Melee), 0);
     }
 
     #[test]
