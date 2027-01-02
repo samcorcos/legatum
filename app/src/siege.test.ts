@@ -1,16 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { FixtureClient } from './test/fixtureEngine';
+import { FixtureClient, refreshVision, spawnUnit } from './test/fixtureEngine';
 import { siegeFixture } from './test/siegeFixture';
 import { playAs } from './test/playAs';
 import { alarmedCities, captureForecast, citiesUnderAttack, cityHits, forceText } from './siege';
 import { pendingDecisions, nextDecision } from './turnFlow';
 import { contextFromViews, formatEvents, groupLines } from './format';
-import { distance, fromOffset } from './hex';
+import { directionTo, distance, fromOffset, hexEq, tileIndex } from './hex';
 import { useGame } from './store';
 import { whoLine } from './ui/SiegeAlerts';
-import { unitStatsFor } from './data';
+import { HOPLITE_PHALANX_STRENGTH, unitStatsFor } from './data';
 import { armourCloseTerrainPenalty, damage, fightClassBonus, mountedCityPenalty, unitAttackStrength, unitDefenseStrength } from './combat';
-import type { Event, Faction, PlayerView, UnitKind, UnitView } from './types';
+import type { Event, Faction, PlayerView, Terrain, UnitKind, UnitView } from './types';
 
 function setup() {
   const client = new FixtureClient();
@@ -683,5 +683,448 @@ describe('the siege card line', () => {
     expect(whoLine({ ...alarm, wallsName: 'Alpine Redoubt' } as typeof alarm)).toBe('A Field Cannon from Sparta is hitting the Alpine Redoubt for about 75 a turn. One more is within 3 tiles.');
     expect(whoLine({ ...alarm, attackers: [{}, {}, {}], approaching: [], walls: 0, perTurn: 84, force: '3 Spearmen' } as unknown as typeof alarm))
       .toBe('3 Spearmen from Sparta are hitting the city for about 84 health a turn.');
+  });
+});
+
+describe('nearby turn-1 reach and Spartan Hoplite phalanx (#5247)', () => {
+  /** Build an unwalled, undefended city under attack by `attackerFaction` with custom units and terrain edits. */
+  function buildScenario(opts: {
+    attackerFaction?: Faction;
+    defenderFaction?: Faction;
+    cityHp?: number;
+    cityPop?: number;
+    cityName?: string;
+    units: { owner?: number; kind: UnitKind; at: [number, number]; hp?: number; occupationLock?: number | null }[];
+    terrain?: { at: [number, number]; terrain: Terrain; road?: number; explored?: boolean }[];
+    rivers?: [[number, number], [number, number]][];
+    factionRulesOff?: string[];
+  }) {
+    const s = siegeFixture({ fresh: true });
+    const f = s.fixture;
+    f.players[0].faction = opts.defenderFaction ?? 'India';
+    f.setup.players[0].faction = opts.defenderFaction ?? 'India';
+    f.players[1].faction = opts.attackerFaction ?? 'Sparta';
+    f.setup.players[1].faction = opts.attackerFaction ?? 'Sparta';
+    if (opts.factionRulesOff) {
+      f.setup.rule_experiments = { ...(f.setup.rule_experiments ?? {}), faction_rules_off: opts.factionRulesOff };
+    }
+    const own = f.cities.find((c) => c.id === s.own)!;
+    own.name = opts.cityName ?? 'Agra';
+    own.population = opts.cityPop ?? 3;
+    own.hp = opts.cityHp ?? 200;
+    own.buildings = [];
+    own.wallsLevel = 0;
+    own.lastAttackedTurn = f.turn - 1;
+    // Remove fixture's default attackers near `own`.
+    f.units = f.units.filter((u) => !(u.owner === 1 && distance(u.pos, own.pos) <= 4));
+    for (const u of opts.units) {
+      const spawned = spawnUnit(f, u.owner ?? 1, u.kind, fromOffset(...u.at), false);
+      if (u.hp !== undefined) spawned.hp = u.hp;
+    }
+    for (const t of opts.terrain ?? []) {
+      const i = tileIndex(fromOffset(...t.at), f.width, f.height);
+      f.terrain[i] = t.terrain;
+      if (t.road !== undefined) {
+        f.road ??= new Array(f.width * f.height).fill(0);
+        f.road[i] = t.road;
+        if (t.road) f.roaded = true;
+      }
+    }
+    if (opts.rivers?.length) {
+      if (!f.land || f.land.length !== f.width * f.height) {
+        f.land = Array.from({ length: f.width * f.height }, () => ({}));
+      }
+      for (const [aOff, bOff] of opts.rivers) {
+        const a = fromOffset(...aOff), b = fromOffset(...bOff);
+        const dir = directionTo(a, b);
+        const ai = tileIndex(a, f.width, f.height);
+        const bi = tileIndex(b, f.width, f.height);
+        const la = (f.land[ai] ?? {}) as { river?: number };
+        const lb = (f.land[bi] ?? {}) as { river?: number };
+        f.land[ai] = { ...la, river: (la.river ?? 0) | (1 << dir) };
+        f.land[bi] = { ...lb, river: (lb.river ?? 0) | (1 << ((dir + 3) % 6)) };
+      }
+    }
+    refreshVision(f);
+    const client = new FixtureClient();
+    client.load(JSON.stringify(f));
+    let view = client.view(0);
+    // Apply view-level overrides (unexplored fog or occupation_lock) if requested.
+    const unexplored = (opts.terrain ?? []).filter((t) => t.explored === false);
+    if (unexplored.length) {
+      const tiles = view.tiles.slice();
+      for (const t of unexplored) {
+        const i = tileIndex(fromOffset(...t.at), view.width, view.height);
+        tiles[i] = { ...tiles[i], explored: false, visible: false };
+      }
+      view = { ...view, tiles };
+    }
+    const locks = opts.units.filter((u) => u.occupationLock !== undefined);
+    if (locks.length) {
+      view = {
+        ...view,
+        units: view.units.map((u) => {
+          const match = locks.find((l) => hexEq(u.pos, fromOffset(...l.at)));
+          return match ? { ...u, occupation_lock: match.occupationLock ?? null } : u;
+        }),
+      };
+    }
+    return { client, view, own: s.own, cityPos: own.pos };
+  }
+
+  it('forecasts Agra falling in 2 turns to three Spartan Hoplites at 1, 2, and 3 tiles (and matches real core turns)', () => {
+    // Agra at (3,5), 200 HP, unwalled, ungarrisoned.
+    // H1 at (4,5) [dist 1], H2 at (4,3) [dist 2 from Agra, dist 2 from H1], H3 at (5,2) [dist 3 from Agra].
+    const { client, view, own, cityPos } = buildScenario({
+      attackerFaction: 'Sparta',
+      defenderFaction: 'India',
+      cityHp: 200,
+      cityName: 'Agra',
+      units: [
+        { kind: 'Spearman', at: [4, 5] },
+        { kind: 'Spearman', at: [4, 3] },
+        { kind: 'Spearman', at: [5, 2] },
+      ],
+    });
+    const hoplites = view.units.filter((u) => u.owner === 1 && u.kind === 'Spearman');
+    expect(hoplites.map((u) => distance(u.pos, cityPos)).sort()).toEqual([1, 2, 3]);
+
+    const [alarm] = citiesUnderAttack(view, null);
+    expect(alarm.name).toBe('Agra');
+    expect(alarm.attackers).toHaveLength(1);
+    expect(alarm.approaching).toHaveLength(2);
+    // H1 alone (no adjacent Hoplite at Round 1) deals ~35/turn -> 5 turns; with H2 moving+hitting on T1 (phalanx)
+    // and H3 joining on T2 (all 3 in phalanx), Agra falls in 2 turns.
+    expect(alarm.forecast.joinTurns).toBe(2);
+    expect(alarm.forecast.level).toBe('soon');
+    expect(alarm.forecast.text).toContain('falls in about 2 turns if the 2 enemy units nearby join');
+    expect(captureForecast(view, own, alarm.attackers, alarm.approaching).forecast.turns).toBe(2);
+
+    // Verify in real core WASM: order all three Hoplites onto Agra and step 2 turns.
+    const attackOrders = (v: PlayerView) => ({
+      0: [],
+      1: v.units.filter((u) => u.owner === 1 && u.kind === 'Spearman').map((u) => ({ type: 'MoveUnit' as const, unit: u.id, to: cityPos })),
+      2: [],
+    });
+    const t1 = client.endTurn(attackOrders(client.view(1)));
+    const t1CityBattles = t1.events.filter((e): e is Extract<Event, { type: 'Battle' }> => e.type === 'Battle' && e.defender.kind === 'City' && e.defender.city === own);
+    // Both H1 (dist 1) and H2 (dist 2) strike Agra on Turn 1, and H2 gets the phalanx bonus (+5).
+    expect(t1CityBattles).toHaveLength(2);
+    expect(t1CityBattles.some((b) => b.attacker_strength.parts.some(([label, n]) => /phalanx/i.test(label) && n === HOPLITE_PHALANX_STRENGTH))).toBe(true);
+    // On Turn 2, all three Hoplites strike in phalanx and capture Agra.
+    client.endTurn(attackOrders(client.view(1)));
+    const afterT2 = client.view(1).cities.find((c) => c.id === own)!;
+    expect(afterT2.owner).toBe(1);
+  });
+
+  it('applies the Spartan Hoplite +5 phalanx bonus only when another visible friendly Hoplite stands adjacent', () => {
+    // Adjacent pair of Spartan Hoplites beside the city: (4,5) and (4,4) are adjacent (distance 1).
+    const adj = buildScenario({
+      attackerFaction: 'Sparta',
+      units: [{ kind: 'Spearman', at: [4, 5] }, { kind: 'Spearman', at: [4, 4] }],
+    });
+    // Separated pair on opposite sides of the city: (4,5) and (2,5) are distance 2 apart (no phalanx).
+    const sep = buildScenario({
+      attackerFaction: 'Sparta',
+      units: [{ kind: 'Spearman', at: [4, 5] }, { kind: 'Spearman', at: [2, 5] }],
+    });
+    const adjAtk = citiesUnderAttack(adj.view, null)[0];
+    const sepAtk = citiesUnderAttack(sep.view, null)[0];
+    expect(adjAtk.perTurn).toBeGreaterThan(sepAtk.perTurn);
+    // Exact check: each adjacent Hoplite hits with strength + HOPLITE_PHALANX_STRENGTH vs city defense.
+    const city = adj.view.cities.find((c) => c.id === adj.own)!;
+    const baseStr = unitAttackStrength('Spearman', 100, 'Sparta', 1).total;
+    expect(sepAtk.perTurn).toBe(2 * damage(baseStr, city.strength, 100));
+    expect(adjAtk.perTurn).toBe(2 * damage(baseStr + HOPLITE_PHALANX_STRENGTH, city.strength, 100));
+
+    // Three adjacent Hoplites do NOT stack phalanx (+5 max, never +10).
+    const triple = buildScenario({
+      attackerFaction: 'Sparta',
+      units: [{ kind: 'Spearman', at: [4, 5] }, { kind: 'Spearman', at: [4, 4] }, { kind: 'Spearman', at: [3, 4] }],
+    });
+    expect(citiesUnderAttack(triple.view, null)[0].perTurn).toBe(3 * damage(baseStr + HOPLITE_PHALANX_STRENGTH, city.strength, 100));
+
+    // A friendly Hoplite 2 tiles from the city standing directly beside the adjacent Hoplite grants phalanx in `alone`.
+    const behind = buildScenario({
+      attackerFaction: 'Sparta',
+      units: [{ kind: 'Spearman', at: [4, 5] }, { kind: 'Spearman', at: [5, 5] }],
+    });
+    expect(citiesUnderAttack(behind.view, null)[0].perTurn).toBe(damage(baseStr + HOPLITE_PHALANX_STRENGTH, city.strength, 100));
+
+    // Upgraded Phalangite does NOT get Hoplite phalanx.
+    const phalangites = buildScenario({
+      attackerFaction: 'Sparta',
+      units: [{ kind: 'Phalangite', at: [4, 5] }, { kind: 'Phalangite', at: [4, 4] }],
+    });
+    const phalStr = unitAttackStrength('Phalangite', 100, 'Sparta', 1).total;
+    expect(citiesUnderAttack(phalangites.view, null)[0].perTurn).toBe(2 * damage(phalStr, city.strength, 100));
+
+    // Non-Spartan Spearmen do NOT get phalanx.
+    const indian = buildScenario({
+      attackerFaction: 'Byzantium',
+      units: [{ kind: 'Spearman', at: [4, 5] }, { kind: 'Spearman', at: [4, 4] }],
+    });
+    const byzStr = unitAttackStrength('Spearman', 100, 'Byzantium', 0).total;
+    expect(citiesUnderAttack(indian.view, null)[0].perTurn).toBe(2 * damage(byzStr, city.strength, 100));
+
+    // Different owners (even both Sparta) do NOT grant phalanx to each other.
+    const diffOwners = buildScenario({
+      attackerFaction: 'Sparta',
+      units: [{ owner: 1, kind: 'Spearman', at: [4, 5] }, { owner: 2, kind: 'Spearman', at: [4, 4] }],
+    });
+    const twoSpartaView: PlayerView = {
+      ...diffOwners.view,
+      players: diffOwners.view.players.map((p) => p.id === 2 ? { ...p, faction: 'Sparta' } : p),
+      units: diffOwners.view.units.map((u) => u.owner === 2 && u.kind === 'Spearman' ? { ...u, level: 1 } : u),
+    };
+    expect(citiesUnderAttack(twoSpartaView, null)[0].perTurn).toBe(2 * damage(baseStr, city.strength, 100));
+
+    // Respects `faction_rules_off: ['sparta_phalanx']`.
+    const ruleOff = buildScenario({
+      attackerFaction: 'Sparta',
+      factionRulesOff: ['sparta_phalanx'],
+      units: [{ kind: 'Spearman', at: [4, 5] }, { kind: 'Spearman', at: [4, 4] }],
+    });
+    expect(citiesUnderAttack(ruleOff.view, null)[0].perTurn).toBe(2 * damage(baseStr, city.strength, 100));
+
+    // A Spartan Hoplite garrison defending a 0-HP city also gets +5 phalanx defense beside another friendly Hoplite.
+    const guardAlone = buildScenario({
+      attackerFaction: 'Byzantium',
+      defenderFaction: 'Sparta',
+      cityHp: 0,
+      units: [
+        { owner: 1, kind: 'Spearman', at: [4, 5] },
+        { owner: 1, kind: 'Spearman', at: [4, 4] },
+        { owner: 0, kind: 'Spearman', at: [3, 5], hp: 50 },
+      ],
+    });
+    const guardPhalanx = buildScenario({
+      attackerFaction: 'Byzantium',
+      defenderFaction: 'Sparta',
+      cityHp: 0,
+      units: [
+        { owner: 1, kind: 'Spearman', at: [4, 5] },
+        { owner: 1, kind: 'Spearman', at: [4, 4] },
+        { owner: 0, kind: 'Spearman', at: [3, 5], hp: 50 },
+        { owner: 0, kind: 'Spearman', at: [2, 5] },
+      ],
+    });
+    const aloneTurns = citiesUnderAttack(guardAlone.view, null)[0].forecast.turns!;
+    const phalanxTurns = citiesUnderAttack(guardPhalanx.view, null)[0].forecast.turns!;
+    expect(phalanxTurns).toBeGreaterThan(aloneTurns);
+  });
+
+  it('respects terrain costs, rivers, obstacles, fog, and Inca rough-terrain mobility for turn-1 melee joiners', () => {
+    const joinedTurns = (v: PlayerView, id: number) => {
+      const a = citiesUnderAttack(v, null)[0];
+      return captureForecast(v, id, a.attackers, a.approaching).forecast.turns;
+    };
+    // One Byzantium Spearman beside the city (deals ~40 to a 65-HP Pop-3 city) and one at (4,3) [dist 2].
+    // With HP = 65, two hits on turn 1 take the city on turn 1; one hit on turn 1 needs turn 2.
+    const open = buildScenario({
+      attackerFaction: 'Byzantium',
+      cityHp: 65,
+      units: [{ kind: 'Spearman', at: [4, 5] }, { kind: 'Spearman', at: [4, 3] }],
+    });
+    expect(joinedTurns(open.view, open.own)).toBe(1);
+    expect(citiesUnderAttack(open.view, null)[0].forecast.joinTurns).toBe(1);
+
+    // Put Hills/Forest on both tiles adjacent to (4,3) and the city: (4,4) and (3,4).
+    // A non-Inca 2-move Spearman spends 2 moves entering Hills -> 0 moves left -> cannot attack on turn 1.
+    const hills = buildScenario({
+      attackerFaction: 'Byzantium',
+      cityHp: 65,
+      units: [{ kind: 'Spearman', at: [4, 5] }, { kind: 'Spearman', at: [4, 3] }],
+      terrain: [{ at: [4, 4], terrain: 'Hills' }, { at: [3, 4], terrain: 'Forest' }],
+    });
+    expect(joinedTurns(hills.view, hills.own)).toBe(2);
+
+    // Inca Spearman ignores Hills/Forest penalty (cost 1) -> still has 1 move left -> attacks on turn 1.
+    const inca = buildScenario({
+      attackerFaction: 'Inca',
+      cityHp: 65,
+      units: [{ kind: 'Spearman', at: [4, 5] }, { kind: 'Spearman', at: [4, 3] }],
+      terrain: [{ at: [4, 4], terrain: 'Hills' }, { at: [3, 4], terrain: 'Forest' }],
+    });
+    expect(joinedTurns(inca.view, inca.own)).toBe(1);
+
+    // Unbridged river on the attack edge into the city: attack cost 2 > 1 move left -> cannot attack on turn 1.
+    const river = buildScenario({
+      attackerFaction: 'Byzantium',
+      cityHp: 65,
+      units: [{ kind: 'Spearman', at: [4, 5] }, { kind: 'Spearman', at: [4, 3] }],
+      terrain: [{ at: [3, 4], terrain: 'Mountains' }],
+      rivers: [[[4, 4], [3, 5]]],
+    });
+    expect(joinedTurns(river.view, river.own)).toBe(2);
+
+    // Bridging both sides of that river with roads waives the crossing penalty -> attacks on turn 1.
+    const bridged = buildScenario({
+      attackerFaction: 'Byzantium',
+      cityHp: 65,
+      units: [{ kind: 'Spearman', at: [4, 5] }, { kind: 'Spearman', at: [4, 3] }],
+      terrain: [{ at: [3, 4], terrain: 'Mountains' }, { at: [4, 4], terrain: 'Plains', road: 1 }, { at: [3, 5], terrain: 'Plains', road: 1 }],
+      rivers: [[[4, 4], [3, 5]]],
+    });
+    expect(joinedTurns(bridged.view, bridged.own)).toBe(1);
+
+    // Mountains and unexplored fog blocking the only adjacent tiles prevent turn-1 reach (never peeks fog).
+    const fogged = buildScenario({
+      attackerFaction: 'Byzantium',
+      cityHp: 65,
+      units: [{ kind: 'Spearman', at: [4, 5] }, { kind: 'Spearman', at: [4, 3] }],
+      terrain: [{ at: [4, 4], terrain: 'Plains', explored: false }, { at: [3, 4], terrain: 'Mountains' }],
+    });
+    expect(joinedTurns(fogged.view, fogged.own)).toBe(2);
+  });
+
+  it('caps turn-1 joiners to distinct free tiles beside the city when multiple units compete for one slot', () => {
+    const joinedTurns = (v: PlayerView, id: number) => {
+      const a = citiesUnderAttack(v, null)[0];
+      return captureForecast(v, id, a.attackers, a.approaching).forecast.turns;
+    };
+    // City at (3,5) has 1 attacker at (4,5), Mountains on 4 sides, and ONLY ONE free tile beside it: (4,4).
+    // Two nearby Spearmen at (3,3) [can reach (4,4) and (3,4)] and (5,4) [can only reach (4,4)] both reach (4,4),
+    // but only ONE can occupy (4,4) on turn 1. At 110 HP, 2 hits (~82) leave the city standing on turn 1,
+    // while 3 hits (~123) take it on turn 1.
+    const contested = buildScenario({
+      attackerFaction: 'Byzantium',
+      cityHp: 110,
+      units: [
+        { kind: 'Spearman', at: [4, 5] },
+        { kind: 'Spearman', at: [3, 3] },
+        { kind: 'Spearman', at: [5, 4] },
+      ],
+      terrain: [
+        { at: [3, 4], terrain: 'Mountains' },
+        { at: [2, 5], terrain: 'Mountains' },
+        { at: [3, 6], terrain: 'Mountains' },
+        { at: [4, 6], terrain: 'Mountains' },
+      ],
+    });
+    // Only 1 of the 2 nearby Spearmen can use (4,4) on turn 1 -> 2 hits on turn 1 (< 110) -> falls on turn 2, NOT turn 1.
+    expect(joinedTurns(contested.view, contested.own)).toBe(2);
+    expect(citiesUnderAttack(contested.view, null)[0].forecast.joinTurns).toBe(2);
+
+    // Open a second free tile beside the city at (3,4) -> bipartite matching puts (3,3) on (3,4) and (5,4) on (4,4) -> falls on turn 1.
+    const twoSlots = buildScenario({
+      attackerFaction: 'Byzantium',
+      cityHp: 110,
+      units: [
+        { kind: 'Spearman', at: [4, 5] },
+        { kind: 'Spearman', at: [3, 3] },
+        { kind: 'Spearman', at: [5, 4] },
+      ],
+      terrain: [
+        { at: [2, 5], terrain: 'Mountains' },
+        { at: [3, 6], terrain: 'Mountains' },
+        { at: [4, 6], terrain: 'Mountains' },
+      ],
+    });
+    expect(joinedTurns(twoSlots.view, twoSlots.own)).toBe(1);
+    expect(citiesUnderAttack(twoSlots.view, null)[0].forecast.joinTurns).toBe(1);
+  });
+
+  it('handles blocking units, fast units, ranged vs melee, damaged units, and occupation lock', () => {
+    const joinedTurns = (v: PlayerView, id: number) => {
+      const a = citiesUnderAttack(v, null)[0];
+      return captureForecast(v, id, a.attackers, a.approaching).forecast.turns;
+    };
+    // Blocking own defender standing on the only free tile (4,4) blocks the nearby Spearman from striking on turn 1.
+    const blocked = buildScenario({
+      attackerFaction: 'Byzantium',
+      cityHp: 65,
+      units: [
+        { owner: 1, kind: 'Spearman', at: [4, 5] },
+        { owner: 1, kind: 'Spearman', at: [4, 3] },
+        { owner: 0, kind: 'Spearman', at: [4, 4] },
+      ],
+      terrain: [{ at: [3, 4], terrain: 'Mountains' }],
+    });
+    expect(joinedTurns(blocked.view, blocked.own)).toBe(2);
+
+    // Fast unit: a Horseman (4 moves) at distance 3 ((6,5)) crosses 2 Plains tiles and strikes on turn 1.
+    const horseman = buildScenario({
+      attackerFaction: 'Byzantium',
+      cityHp: 65,
+      units: [{ kind: 'Spearman', at: [4, 5] }, { kind: 'Horseman', at: [6, 5] }],
+    });
+    expect(joinedTurns(horseman.view, horseman.own)).toBe(1);
+
+    // Fast unit: a Tank (5 moves) at distance 3 crosses Forest (cost 2) + Plains (cost 1) and still attacks on turn 1.
+    // Place an own Scout at (6,2) so the Tank behind the Forest at (4,3) is visibly spotted (never peeks fog).
+    const tank = buildScenario({
+      attackerFaction: 'Byzantium',
+      cityHp: 120,
+      units: [
+        { kind: 'Spearman', at: [4, 5] },
+        { kind: 'Tank', at: [5, 2] },
+        { owner: 0, kind: 'Scout', at: [6, 2] },
+      ],
+      terrain: [{ at: [4, 3], terrain: 'Forest' }],
+    });
+    expect(tank.view.units.some((u) => u.kind === 'Tank')).toBe(true);
+    expect(joinedTurns(tank.view, tank.own)).toBe(1);
+
+    // Ranged unit at distance 3 (Archer, range 2) CANNOT move and shoot on turn 1 (ranged phase runs before movement).
+    const archer = buildScenario({
+      attackerFaction: 'Byzantium',
+      cityHp: 55,
+      units: [{ kind: 'Spearman', at: [4, 5] }, { kind: 'Archer', at: [6, 5] }],
+    });
+    expect(joinedTurns(archer.view, archer.own)).toBe(2);
+
+    // Keshig (mounted archer, 4 moves, attacksInMelee) at distance 3 CAN move beside the city and melee-charge on turn 1.
+    const keshig = buildScenario({
+      attackerFaction: 'Mongols',
+      cityHp: 75,
+      units: [{ kind: 'Spearman', at: [4, 5] }, { kind: 'Knight', at: [6, 5] }],
+    });
+    expect(joinedTurns(keshig.view, keshig.own)).toBe(1);
+
+    // Damaged nearby Spearman (20 HP) reaches on turn 1 with reduced damage: enough to finish a 65-HP city,
+    // not an 85-HP city (which a full-health nearby Spearman DOES finish on turn 1).
+    const woundedLow = buildScenario({
+      attackerFaction: 'Byzantium',
+      cityHp: 65,
+      units: [{ kind: 'Spearman', at: [4, 5] }, { kind: 'Spearman', at: [4, 3], hp: 20 }],
+    });
+    const woundedHigh = buildScenario({
+      attackerFaction: 'Byzantium',
+      cityHp: 85,
+      units: [{ kind: 'Spearman', at: [4, 5] }, { kind: 'Spearman', at: [4, 3], hp: 20 }],
+    });
+    const healthyHigh = buildScenario({
+      attackerFaction: 'Byzantium',
+      cityHp: 85,
+      units: [{ kind: 'Spearman', at: [4, 5] }, { kind: 'Spearman', at: [4, 3], hp: 100 }],
+    });
+    expect(joinedTurns(woundedLow.view, woundedLow.own)).toBe(1);
+    expect(joinedTurns(woundedHigh.view, woundedHigh.own)).toBe(2);
+    expect(joinedTurns(healthyHigh.view, healthyHigh.own)).toBe(1);
+
+    // Occupation-locked nearby unit cannot move to join on turn 1 or later.
+    const locked = buildScenario({
+      attackerFaction: 'Byzantium',
+      cityHp: 120,
+      units: [{ kind: 'Spearman', at: [4, 5] }, { kind: 'Spearman', at: [4, 3], occupationLock: 99 }],
+    });
+    expect(citiesUnderAttack(locked.view, null)[0].forecast.joinTurns).toBeUndefined();
+
+    // Civilians and Scouts never count as attackers or turn-1 joiners.
+    const nonCombat = buildScenario({
+      attackerFaction: 'Byzantium',
+      cityHp: 50,
+      units: [
+        { kind: 'Spearman', at: [4, 5] },
+        { kind: 'Scout', at: [4, 3] },
+        { kind: 'Settler', at: [5, 4] },
+      ],
+    });
+    const [ncAlarm] = citiesUnderAttack(nonCombat.view, null);
+    expect(ncAlarm.approaching).toHaveLength(0);
+    expect(ncAlarm.forecast.joinTurns).toBeUndefined();
+    const settler = nonCombat.view.units.find((u) => u.kind === 'Settler')!;
+    expect(captureForecast(nonCombat.view, nonCombat.own, ncAlarm.attackers, [settler]).forecast.turns).toBe(ncAlarm.forecast.turns);
   });
 });
