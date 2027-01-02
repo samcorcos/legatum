@@ -4,9 +4,9 @@
 import { act, cleanup, render, renderHook, screen } from '@testing-library/react';
 import { createRef } from 'react';
 import { afterEach, beforeAll, expect, it } from 'vitest';
-import { campClearLine, emptyCampLine } from './campPrize';
+import { campClearLine, emptyCampLine, guardedCampLine } from './campPrize';
 import { moveSelected } from './commands';
-import { distance, fromOffset, hexEq } from './hex';
+import { distance, fromOffset, hexEq, neighbors } from './hex';
 import { MapCards, useMapPreview } from './map/MapCards';
 import { clearTouch, setTapPreview, useMapTouch } from './map/mapTouch';
 import { useGame } from './store';
@@ -20,9 +20,19 @@ import { loadWasmModule } from './wasmClient';
 beforeAll(async () => { await loadWasmModule(); });
 afterEach(() => { cleanup(); clearTouch(); useGame.setState(useGame.getInitialState(), true); });
 
-function game({ guard = false, from, faction, kind, rite = false }: { guard?: boolean; from?: Hex; faction?: Faction; kind?: UnitKind; rite?: boolean } = {}) {
+function game({ guard = false, from, faction, kind, rite = false, teammate }: { guard?: boolean; from?: Hex; faction?: Faction; kind?: UnitKind; rite?: boolean; teammate?: Faction } = {}) {
   const fx = bombardFixture();
   if (faction) { fx.fixture.setup.players[0].faction = faction; fx.fixture.players[0].faction = faction; }
+  if (teammate) {
+    fx.fixture.setup.players[1].faction = teammate;
+    fx.fixture.setup.players[1].team = 0;
+    fx.fixture.players[1].faction = teammate;
+    fx.fixture.players[1].team = 0;
+    if (fx.fixture.diplomacy) {
+      fx.fixture.diplomacy.relations = fx.fixture.diplomacy.relations.filter((r) => r.a !== 1 && r.b !== 1);
+      if (fx.fixture.diplomacy.contacts) fx.fixture.diplomacy.contacts = fx.fixture.diplomacy.contacts.filter(([a, b]) => a !== 1 && b !== 1);
+    }
+  }
   if (kind) fx.fixture.units.find((u) => u.id === fx.campArcher)!.kind = kind;
   if (from) fx.fixture.units.find((u) => u.id === fx.campArcher)!.pos = from;
   if (rite) fx.fixture.barbarians!.camps[0].rite = 0; // raised by your own team, so it pays nothing
@@ -36,7 +46,7 @@ function game({ guard = false, from, faction, kind, rite = false }: { guard?: bo
   useGame.setState({ client, humans: [0], views: [view, client.view(1), client.view(2)], orders: [[], [], []], seat: 0, selection: { kind: 'unit', id: archer.id } });
   const order = () => useGame.getState().orders[0].find((o) => 'unit' in o && o.unit === archer.id);
   const gold = () => client.view(0).players[0].gold;
-  return { client, view, archer, campAt: fx.campAt, order, gold };
+  return { client, view, archer, campAt: fx.campAt, ownPos: fx.ownPos, order, gold };
 }
 
 it('walks in from beside the camp, clears it and earns its Gold', () => {
@@ -116,4 +126,21 @@ it('the hover line says nobody guards it, with the same reward', () => {
   // A Scout founds no city, so Rome's line leaves it out whichever unit is selected.
   const rome = game({ faction: 'Rome', kind: 'Scout' });
   expect(emptyCampLine(rome.view, rome.campAt)).toBe('Nobody guards it. Move in any military unit except a Scout to found a city there.');
+});
+
+it('the guarded hover line uses campPrize for Rome, the Celts, their teammates, the Inca and ordinary empires', () => {
+  const ordinary = game({ faction: 'India', guard: true });
+  expect(guardedCampLine(ordinary.view, ordinary.campAt)).toBe('Clear it with a military unit for 50 Gold once its guard is gone.');
+  // Rome on a legal city site founds a city once the guard is gone (except with a Scout); an illegal site beside a city pays 50 Gold.
+  const rome = game({ faction: 'Rome', guard: true });
+  expect(guardedCampLine(rome.view, rome.campAt)).toBe('Once its guard is gone, move in any military unit except a Scout to found a city there.');
+  expect(guardedCampLine(rome.view, neighbors(rome.ownPos)[0])).toBe('Clear it with a military unit for 50 Gold once its guard is gone.');
+  // The Celts and any teammate of the Celts get no figure because the view hides who raised a camp.
+  const celts = game({ faction: 'Celts', guard: true });
+  expect(guardedCampLine(celts.view, celts.campAt)).toBe('Clear it with a military unit once its guard is gone.');
+  const allyOfCelts = game({ faction: 'Rome', teammate: 'Celts', guard: true });
+  expect(guardedCampLine(allyOfCelts.view, allyOfCelts.campAt)).toBe('Clear it with a military unit once its guard is gone.');
+  // The Inca get Food in their nearest city while they hold an unoccupied city.
+  const inca = game({ faction: 'Inca', guard: true });
+  expect(guardedCampLine(inca.view, inca.campAt)).toBe('Clear it with a military unit for 50 Food in your nearest city once its guard is gone.');
 });
