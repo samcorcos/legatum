@@ -10,7 +10,7 @@
     "questions": "node --experimental-strip-types test/questions.ts"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "1.23.0",
+    "@anthropic-ai/sdk": "1.25.0",
     "zod": "4.6.7"
   },
   "overrides": {
@@ -19,11 +19,11 @@
     }
   },
   "devDependencies": {
-    "@cloudflare/vitest-plugin": "1.13.0",
-    "@cloudflare/workers-types": "5.20261217.1",
-    "@types/node": "22.20.8",
+    "@cloudflare/vitest-plugin": "1.13.2",
+    "@cloudflare/workers-types": "5.20261223.1",
+    "@types/node": "26.6.12",
     "typescript": "7.1.2",
     "vitest": "5.1.2",
-    "wrangler": "4.176.0"
+    "wrangler": "4.177.0"
   }
 }
