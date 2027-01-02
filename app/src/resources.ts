@@ -114,11 +114,16 @@ export function unitSupplyLine(unit: UnitKind, industry: boolean, faction: Facti
 
 const FUSION_WAIVED = new Set<BuildingKind>(['Factory', 'StockExchange', 'ResearchLab']);
 
+/** What a building costs in materials under Industry or Standard rules (core `industry::item_costs`). */
+export function buildingMaterialCosts(building: BuildingKind, industry: boolean, known: readonly TechId[] = []): readonly Cost[] {
+  if (industry) return buildingIndustryCosts(building);
+  const need = FUSION_WAIVED.has(building) && known.includes('FusionPower') ? null : BUILDING_NEEDS[building] ?? null;
+  return need ? [{ kind: need as SupplyKind, amount: SMALL_COST }] : [];
+}
+
 /** What a building costs in materials (core `industry::item_costs`). */
 function buildingCosts(view: Pick<PlayerView, 'research' | 'industry' | 'rule_experiments'>, building: BuildingKind): readonly Cost[] {
-  if (isIndustryMode(view)) return buildingIndustryCosts(building);
-  const need = FUSION_WAIVED.has(building) && view.research?.known?.includes('FusionPower') ? null : BUILDING_NEEDS[building] ?? null;
-  return need ? [{ kind: need as SupplyKind, amount: SMALL_COST }] : [];
+  return buildingMaterialCosts(building, isIndustryMode(view), view.research?.known ?? []);
 }
 
 /** What a production item costs its city's owner (`faction`, or the viewer) in materials (core `industry::item_costs`). */

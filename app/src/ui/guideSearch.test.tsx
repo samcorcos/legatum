@@ -28,7 +28,15 @@ import type { PlayerView, ProductionItem, VeteranPerk } from '../types';
 import { WONDERS, WONDER_INFO } from '../wonders';
 import { searchDestinations } from './commandDestinations';
 import { guideContext } from './guideContext';
-import { allReferenceEntries, findReferenceEntry, techScienceCost, unitReferenceFacts } from './guideCatalog';
+import {
+  allReferenceEntries,
+  buildingReferenceFacts,
+  findReferenceEntry,
+  resourceReferenceFacts,
+  techReferenceFacts,
+  techScienceCost,
+  unitReferenceFacts,
+} from './guideCatalog';
 import { buildGuideSearchIndex, searchGuide } from './guideSearch';
 import { useGuide } from './guideState';
 
@@ -323,6 +331,122 @@ it('shows live technology Science costs for Industry and Standard rules', () => 
   useGame.setState({ ...initialGame, screen: 'game', seat: 0, views: [standardView] });
   render(<GuideDialog />);
   expect(screen.getByRole('button', { name: /Currency/ }).textContent).toContain('32 Science');
+});
+
+it('builds accurate live facts and bidirectional links for technologies, buildings, wonders and resources', () => {
+  useGame.setState({ ...initialGame, screen: 'title', views: null });
+  const ctx = guideContext();
+
+  // Technology: Autonomous Systems (Industry) links prerequisites, unlocks (Combat Drone + Autonomous Armour), and live cost.
+  const auto = techReferenceFacts('AutonomousSystems', ctx);
+  expect(auto.cost).toBe(1350);
+  expect(auto.prerequisites.length).toBeGreaterThan(0);
+  expect(auto.unlocks.map((u) => u.label)).toContain('Combat Drone');
+  expect(auto.unlocks.map((u) => u.label)).toContain('Autonomous Armour');
+  // Every technology in the active tree builds facts cleanly with a positive Science cost.
+  for (const tech of treeTechs(true)) {
+    const f = techReferenceFacts(tech, ctx);
+    expect(f.cost, tech).toBeGreaterThan(0);
+  }
+  // Mining reveals Iron and leads to later technologies.
+  const mining = techReferenceFacts('Mining', ctx);
+  expect(mining.reveals.map((r) => r.label)).toEqual(['Iron']);
+  expect(mining.leadsTo.length).toBeGreaterThan(0);
+
+  // Building: Factory (Industry) has cost, materials, yields, minPopulation, Industry recipe, upgrade chain, and tech link.
+  const factory = buildingReferenceFacts('Factory', undefined, ctx);
+  expect(factory.cost).toBe(440);
+  expect(factory.costUnit).toBe('Production');
+  expect(factory.materials.map((m) => `${m.amount} ${m.kind}`)).toEqual(['50 Steel', '50 Coal']);
+  expect(factory.yields).toEqual([{ key: 'production', label: 'Production', amount: 5 }]);
+  expect(factory.minPopulation).toBe(6);
+  expect(factory.requiresTech?.label).toBe('Industrialization');
+  expect(factory.upgradesFrom?.label).toBe('Forge');
+  expect(factory.recipe?.makes.label).toBe('3 Machines');
+  expect(factory.recipe?.uses.length).toBeGreaterThan(0);
+
+  // Unique building: Ruhr Foundry (Germany) shows 180 Production in Industry (320 in Standard) and links to Forge + Germany.
+  const ruhr = buildingReferenceFacts('Forge', 'Germany', ctx);
+  expect(ruhr.cost).toBe(180);
+  expect(ruhr.yields).toEqual([{ key: 'production', label: 'Production', amount: 6 }]);
+  expect(ruhr.replaces?.label).toBe('Forge');
+  expect(ruhr.peopleLink?.label).toBe('Germany');
+  expect(ruhr.recipe?.makes.label).toBe('3 Steel');
+  expect(buildingReferenceFacts('Forge', 'Germany', { ...ctx, industry: false }).cost).toBe(320);
+
+  // Sparta pays +50% on non-military buildings (Library 80 -> 120), not on war buildings (Walls 100).
+  const spartaCtx = { ...ctx, faction: 'Sparta' as const };
+  expect(buildingReferenceFacts('Library', undefined, spartaCtx).cost).toBe(120);
+  expect(buildingReferenceFacts('Walls', undefined, spartaCtx).cost).toBe(100);
+
+  // Standard Library lists Athens's Lyceum as a unique building replacement.
+  const lib = buildingReferenceFacts('Library', undefined, ctx);
+  expect(lib.replacements.map((r) => r.label)).toContain('Lyceum');
+  expect(lib.upgradesTo?.label).toBe('University');
+
+  // World wonder: Bletchley Park links Electronics; Great Library links Philosophy + Library prerequisite.
+  const bletchley = buildingReferenceFacts('BletchleyPark', undefined, ctx);
+  expect(bletchley.isWonder).toBe(true);
+  expect(bletchley.requiresTech?.label).toBe('Electronics');
+  expect(bletchley.yields).toEqual([{ key: 'science', label: 'Science', amount: 3 }]);
+  const greatLib = buildingReferenceFacts('GreatLibrary', undefined, ctx);
+  expect(greatLib.requiresBuilding?.label).toBe('Library');
+
+  // Resource: Microchips (Industry good) links Chip Fab, Silicon & Machines recipe inputs, and Combat Drone unit user.
+  const chips = resourceReferenceFacts('Microchips', ctx);
+  expect(chips.isRaw).toBe(false);
+  expect(chips.outputPerTurn).toBe(3);
+  expect(chips.producedBy?.label).toBe('Chip Fab');
+  expect(chips.recipeUses.map((r) => r.label)).toEqual(['2 Silicon', '1 Machines']);
+  expect(chips.usedByUnits.map((u) => u.label)).toContain('Combat Drone');
+  expect(resourceReferenceFacts('Machines', ctx).usedToMake.map((g) => g.label)).toContain('Microchips');
+
+  // Strategic resource: Iron (Industry) links Mining, Steel & Munitions recipes, and Forge/Munitions Works building users.
+  const iron = resourceReferenceFacts('Iron', ctx);
+  expect(iron.isRaw).toBe(true);
+  expect(iron.extractionPerTurn).toBe(1);
+  expect(iron.improvementName).toBe('Mine');
+  expect(iron.revealedBy?.label).toBe('Mining');
+  expect(iron.usedToMake.map((g) => g.label)).toContain('Steel');
+  expect(iron.usedByBuildings.map((b) => b.label)).toContain('Forge');
+
+  // In-game Germany doubles Iron deposit yield; Egypt pays 0 Production for Workshop/Forge/Factory in Industry.
+  const germanyView = {
+    me: 0,
+    players: [{ id: 0, faction: 'Germany' }],
+    rule_experiments: { industry: true },
+    research: { known: [], catalog: [], unlocks: [] },
+  } as unknown as PlayerView;
+  useGame.setState({ ...initialGame, screen: 'game', seat: 0, views: [germanyView] });
+  expect(resourceReferenceFacts('Iron', guideContext()).extractionPerTurn).toBe(2);
+
+  const egyptView = {
+    me: 0,
+    players: [{ id: 0, faction: 'Egypt' }],
+    rule_experiments: { industry: true },
+    research: { known: [], catalog: [], unlocks: [] },
+  } as unknown as PlayerView;
+  useGame.setState({ ...initialGame, screen: 'game', seat: 0, views: [egyptView] });
+  const egyptForge = buildingReferenceFacts('Forge', undefined, guideContext());
+  expect(egyptForge.cost).toBe(0);
+  expect(egyptForge.materials).toEqual([]);
+  const egyptGranary = buildingReferenceFacts('Granary', 'Egypt', guideContext());
+  expect(egyptGranary.costUnit).toBe('Food');
+});
+
+it('filters Technologies by era and Buildings by type in the Reference directory', () => {
+  useGame.setState({ ...initialGame, screen: 'title', views: null });
+  useGuide.getState().show('history');
+  useGuide.getState().setCategory('technologies', '8');
+  render(<GuideDialog />);
+  expect(screen.getByRole('button', { name: /Autonomous Systems/ })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: /^Mining\b/ })).toBeNull();
+
+  cleanup();
+  useGuide.getState().setCategory('buildings', 'Industry');
+  render(<GuideDialog />);
+  expect(screen.getByRole('button', { name: /^Chip Fab\b/ })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: /^Library\b/ })).toBeNull();
 });
 
 it('allows ⌘K / Ctrl+K from Guide search but not from other inputs', () => {
