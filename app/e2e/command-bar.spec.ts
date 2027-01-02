@@ -5,11 +5,11 @@ import { citiesFixture } from '../src/test/citiesFixture';
 import type { useGame } from '../src/store';
 import { panel } from './sections';
 
-for (const [width, height] of [[1000, 600], [1440, 900]]) test(`This Turn opens right after a city closes the side panel at ${width}`, async ({ page }) => {
+for (const desk of [false, true]) for (const [width, height] of [[1000, 600], [1440, 900]]) test(`This Turn opens right after a city closes the side panel at ${width}${desk ? ' in the desktop frame' : ''}`, async ({ page }) => {
   await page.setViewportSize({ width, height });
   const game = citiesFixture();
   game.cities[0].name = 'Rome';
-  await openGame(page, coreFixture(game), { turn: 2, waitTurn: 2 });
+  await openGame(page, coreFixture(game), { turn: 2, waitTurn: 2, url: desk ? '/?client=wasm&desk=1' : '/?client=wasm' });
   const search = page.getByRole('combobox', { name: 'Ask a question, or find anything in the game' });
   // The panel is still sliding out when Orders is asked for: This Turn must open beside the turn button, not in the panel that goes.
   for (const q of ['relations', 'rome', 'orders']) {
@@ -20,6 +20,14 @@ for (const [width, height] of [[1000, 600], [1440, 900]]) test(`This Turn opens 
   }
   const orders = page.locator('.orders-toggle');
   await expect(panel(page)).toBeHidden();
+  if (desk) {
+    // The rail leaves out an empty list of orders, so its header takes the focus, and at once: a later move would take it from the player.
+    const rail = page.getByTestId('desk-rail');
+    await expect(rail).toHaveAccessibleName('This Turn');
+    await expect(orders).toHaveCount(0);
+    await expect(rail.getByRole('button', { name: /^Close/ })).toBeFocused({ timeout: 2_500 });
+    return;
+  }
   await expect(orders).toBeFocused();
   await expect(orders).toHaveAttribute('aria-expanded', 'true');
 });
