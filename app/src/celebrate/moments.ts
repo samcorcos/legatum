@@ -221,6 +221,7 @@ function attachNaturalWondersForTurn(out: Moment[], before: PlayerView | null, a
       details: claimed ? [bonus, wonderDiscoveryLine(wonder, true)] : [bonus],
       deltas: [],
       art: wonderArt(wonder, 'a'),
+      keepDetails: true,
       ...(claimed ? { naturalWonder: wonder, noReward: true } : {}),
     });
   }
@@ -442,6 +443,7 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
           deltas: [{ counter: e.gold ? 'gold' : 'science', amount: e.gold || e.science }],
           gains: [{ icon: e.gold ? 'yield-gold' : 'yield-science', text: reward }],
           art: wonderArt(e.wonder, 'a'),
+          keepDetails: true,
         }); break;
       }
       case 'RuinExplored': {

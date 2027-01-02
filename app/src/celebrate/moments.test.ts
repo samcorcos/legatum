@@ -160,6 +160,68 @@ describe('truthful ruin moments', () => {
   });
 });
 
+describe('natural wonder discovery details (#5457)', () => {
+  it('sets keepDetails on all three Natural Wonder forms while leaving ruin cards unchanged', () => {
+    const at: Hex = { q: 2, r: 1 };
+    const idx = tileIndex(at, view.width, view.height);
+    const hidden = structuredClone(view);
+    hidden.tiles[idx] = { ...hidden.tiles[idx], explored: false, visible: false, wonder: null, wonder_found: false };
+
+    // 1. First-finder WonderDiscovered card
+    const discoveredAfter = structuredClone(view);
+    discoveredAfter.tiles[idx] = { ...discoveredAfter.tiles[idx], explored: true, visible: true, wonder: 'HaLongBay', wonder_found: true };
+    const [discovered] = momentsForTurn(
+      [{ type: 'WonderDiscovered', owner: 0, at, wonder: 'HaLongBay', gold: 0, science: 50 }],
+      0,
+      hidden,
+      discoveredAfter,
+    );
+    expect(discovered).toMatchObject({
+      title: 'Ha Long Bay',
+      kicker: 'Natural wonder discovered',
+      naturalWonder: 'HaLongBay',
+      keepDetails: true,
+    });
+    expect(discovered.details[0]).toBe('The city that owns this tile gets +25% Food. It scores no VP.');
+
+    // 2. Map-revealed already-claimed Natural Wonder card
+    const [claimed] = momentsForTurn([], 0, hidden, discoveredAfter);
+    expect(claimed).toMatchObject({
+      title: 'Ha Long Bay',
+      kicker: 'Natural wonder discovered',
+      naturalWonder: 'HaLongBay',
+      noReward: true,
+      keepDetails: true,
+    });
+    expect(claimed.details[0]).toBe('The city that owns this tile gets +25% Food. It scores no VP.');
+
+    // 3. Map-revealed unclaimed Natural Wonder card ("Natural wonder on the map")
+    const unclaimedAfter = structuredClone(view);
+    unclaimedAfter.tiles[idx] = { ...unclaimedAfter.tiles[idx], explored: true, visible: true, wonder: 'HaLongBay', wonder_found: false };
+    const [unclaimed] = momentsForTurn([], 0, hidden, unclaimedAfter);
+    expect(unclaimed).toMatchObject({
+      title: 'Ha Long Bay',
+      kicker: 'Natural wonder on the map',
+      keepDetails: true,
+    });
+    expect(unclaimed.naturalWonder).toBeUndefined();
+    expect(unclaimed.details).toEqual(['The city that owns this tile gets +25% Food. It scores no VP.']);
+
+    // 4. Ruin cards stay unchanged (do not set keepDetails)
+    const city = view.cities.find((c) => c.owner === 0)!;
+    const ruinRewards: RuinReward[] = [
+      gold,
+      { kind: 'Science', amount: 25, research: null },
+      { kind: 'Population', city: city.id, amount: 1, population: city.population + 1, yields: { food: 1, production: 0, gold: 0, science: 0 } },
+      { kind: 'FreeScout', unit: 9 },
+    ];
+    for (const reward of ruinRewards) {
+      const [ruinCard] = map([find(reward)]);
+      expect(ruinCard.keepDetails).toBeUndefined();
+    }
+  });
+});
+
 describe('barbarian camp clearing', () => {
   const campAt: Hex = { q: 5, r: 5 };
   const cleared = (owner = 0, gold = 50): Event => ({ type: 'BarbarianCampCleared', camp: 1, at: campAt, by: owner, unit: 3, gold });
