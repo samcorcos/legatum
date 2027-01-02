@@ -15,6 +15,7 @@ import { declarationArrival, routeClears } from './movePreview';
 import { joinRoute, previewPath, shelterNotice } from './path';
 import { isExploring } from './automation';
 import { foundCityUnitBlocker } from './settlement';
+import { panelOpened } from './map/empirePanelShown';
 import { answerDecision } from './notice';
 import { headNameIfMet, nameIfMet } from './empires';
 import { withThe } from './resources';
@@ -138,8 +139,8 @@ export function declareWarAndAttack(unit: number | null, target: Hex | null, tea
   if (!attack) return;
   if (air) { st().airAnswered(attack.type === 'AirStrike' ? attack.plane : unit!); return; }
   const selected = st().selection;
-  const plan = st().orders;
-  setTimeout(() => { if (st().selection === selected && st().orders === plan) st().nextUnit(); }, 120);
+  const plan = st().orders, opened = panelOpened();
+  setTimeout(() => { if (st().selection === selected && st().orders === plan && !opened()) st().nextUnit(); }, 120);
 }
 
 /** Cancelled: keep the Peace. An attack already queued on that target (now invalid) is dropped. */
@@ -192,10 +193,10 @@ function issue(order: Order, advance = true) {
   const attack = order.type === 'RangedAttack' || ((order.type === 'MoveUnit' || order.type === 'MoveUnitPath') && view && enemyAt(view, order.to));
   st().editOrders((orders) => setUnitOrder(orders, order), attack ? 'commitAttack' : 'commit');
   if (st().mode === 'move') st().setMode('normal');
-  // Advance only if the player hasn't selected something else meanwhile (e.g. F then a quick Return).
+  // Advance only if the player hasn't selected something else (e.g. F then a quick Return) or opened the side panel meanwhile.
   const selected = st().selection;
-  const plan = st().orders;
-  if (advance) setTimeout(() => { if (st().selection === selected && st().orders === plan) st().nextUnit(); }, 120);
+  const plan = st().orders, opened = panelOpened();
+  if (advance) setTimeout(() => { if (st().selection === selected && st().orders === plan && !opened()) st().nextUnit(); }, 120);
 }
 
 /** Occupation lock: a locked unit cannot leave its city, so a move or disband is refused at the click with the reason and nothing is queued. */
@@ -380,8 +381,8 @@ export function routeStops(orders: readonly Order[], unit: number): Hex[] {
 export function finishWaypoints() {
   if (!waypointPending) return;
   waypointPending = false;
-  const selected = st().selection;
-  setTimeout(() => { if (st().selection === selected) st().nextUnit(); }, 120);
+  const selected = st().selection, opened = panelOpened();
+  setTimeout(() => { if (st().selection === selected && !opened()) st().nextUnit(); }, 120);
 }
 
 export function rangedSelected(target: Hex) {
@@ -492,10 +493,10 @@ export function foundCitySelected() {
     const tile = u.pos, settler = u.id;
     issue({ type: 'FoundCity', unit: settler }, false);
     st().set({ selection: null });
-    const plan = st().orders;
+    const plan = st().orders, opened = panelOpened();
     setTimeout(() => {
       const now = seatView();
-      if (!now || st().selection !== null || st().orders !== plan) return;
+      if (!now || st().selection !== null || st().orders !== plan || opened()) return;
       const rest = unitsNeedingOrders(now, acceptedSeatOrders()).filter((x) => !hexEq(x.pos, tile));
       const next = rest.find((x) => x.id > settler) ?? rest[0];
       if (next) st().select({ kind: 'unit', id: next.id }, true);

@@ -3,6 +3,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import DeskShell from './desktop/DeskShell';
+import { sleepSelected } from './commands';
 import { handleOverlayKey, notePointerDown, returnFocusAfterPointer } from './gameplayKeys';
 import { onGo, shareShown, useEmpire } from './map/empire';
 import { showEmpire, showGood, showTrade } from './map/empireOpen';
@@ -154,6 +155,22 @@ describe('how it closes', () => {
     act(act_);
     expect(panel().beside).toBe(false);
     act(() => useMissionsUi.setState({ picking: null }));
+  });
+  it.each([['opened after it, stays open', false], ['opened before it, closes', true]])('the game goes on to the next unit by itself after an order: a panel %s', (_, before) => {
+    vi.useFakeTimers();
+    try {
+      start(2, false);
+      const first = unit(), next = { ...first, id: 999 };
+      view = { ...view, units: [...view.units, next] };
+      act(() => useGame.setState({ views: [view] }));
+      act(() => state().select({ kind: 'unit', id: first.id }));
+      if (before) act(toggleCities);
+      act(sleepSelected);
+      if (!before) act(toggleCities);
+      act(() => { vi.advanceTimersByTime(200); });
+      expect(panel().beside).toBe(!before);
+      expect(state().selection).toEqual({ kind: 'unit', id: before ? next.id : first.id });
+    } finally { vi.useRealTimers(); }
   });
   it('when a city is chosen in a window under 960 pixels wide, unless it was open before', () => {
     const width = window.innerWidth, city = { kind: 'city' as const, id: view.cities.find((c) => c.owner === view.me)!.id };

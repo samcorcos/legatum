@@ -387,22 +387,24 @@ for (const size of [{ width: 720, height: 600 }, { width: 800, height: 600 }, { 
   }, size.width === 820);
   if (size.width === 820) await expect(page.locator('.city-panel')).toBeVisible();
   await expect(page.getByTestId('advisor')).toBeVisible();
-  // Placement holds during a pan and for 400 ms afterwards. A single clear frame can precede a collision.
+  // Placement holds during a pan and for 400 ms afterwards, and is drawn a few frames later, which a slow computer takes longer over:
+  // so half a second is also 30 frames. A single clear frame can precede a collision.
   const samples = await page.evaluate(async () => {
     const map = (window as unknown as { legatumMap: { camera: { x: number; y: number; zoom: number } } }).legatumMap;
     const positions = new Set<string>(), covered = new Set<string>();
-    let camera = '', rest = 0, start = 0;
+    let camera = '', rest = 0, frames = 0, start = 0;
     for (;;) {
       const now = await new Promise<number>((resolve) => requestAnimationFrame(resolve));
       const { x, y, zoom } = map.camera;
       if (camera !== [x, y, zoom].join()) {
         camera = [x, y, zoom].join();
         rest = now;
+        frames = 0;
         start = 0;
         positions.clear();
         covered.clear();
       }
-      if (now - rest < 500) continue;
+      if (++frames < 30 || now - rest < 500) continue;
       // His bubble grows a little as it appears: that is not a move.
       if (document.querySelector('.advisor-card')!.getAnimations().length) continue;
       start ||= now;
