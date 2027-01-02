@@ -343,8 +343,7 @@ it('a camp tile card promises Gold, or Food for the Inca unless Mit\u2019a is sw
     const v: PlayerView = { ...romeBase, barbarian_camps: [{ pos: legalSite, visible }] };
     act(() => root.render(<TileCard view={v} hex={legalSite} />));
     const card = container.querySelector('.barbarian-camp')!.textContent!;
-    expect(card).toContain('Once its guard is gone, move in any military unit except a Scout to found a city there.');
-    expect(card).not.toContain('50 Gold');
+    expect(card).toMatch(/Once the guard falls, a soldier who moves in founds a city here if the site is legal\. A Scout takes 50\s*Gold instead\./);
     const illegal: PlayerView = { ...romeBase, barbarian_camps: [{ pos: campPos, visible }] };
     act(() => root.render(<TileCard view={illegal} hex={campPos} />));
     expect(container.querySelector('.barbarian-camp')!.textContent!).toMatch(/for 50\s*Gold once its guard is gone/);

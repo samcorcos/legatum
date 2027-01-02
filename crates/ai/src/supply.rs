@@ -521,6 +521,7 @@ mod tests {
                 deeds: Vec::new(),
                 next: None,
                 stand_in: None,
+                gifts_back: Vec::new(),
                 cities: vec![MissionCity {
                     wonders: Vec::new(),
                     city: CityId(2),

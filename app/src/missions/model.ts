@@ -4,6 +4,7 @@
 import { isDeedBuild, isGreatWork, itemName, sameItem } from '../data';
 import type { CityId, CityView, DeedProgress, MissionCity, MissionDemand, MissionStatus, MissionTarget, MissionView, MissionWonderOption, Order, PlayerId, PlayerView, ProductionItem, ProductionOption, TeamId } from '../types';
 import { missionRefusal, productionQueue, refusalLine } from '../orders';
+import { movesThisTurn } from '../provinces';
 import { HOLD_TURNS } from '../victoryHold';
 import { isOccupied } from '../limitedWars';
 import { isUnseated } from '../capitalMark';
@@ -100,8 +101,8 @@ export const percentOf = (deeds: readonly DeedProgress[] | undefined): number =>
 /** A mission of yours as this turn's order leaves it: under way in the city you chose, with what that city already has, or stopped. */
 function laid(view: PlayerView, v: MissionView, order: PursueMission): MissionView {
   const at = v.cities?.find((c) => c.city === order.city);
-  return order.city === null ? { ...v, status: 'available', city: undefined, city_name: undefined, deeds: undefined, next: undefined, targets: undefined, demand: undefined, travellers: undefined }
-    : { ...v, status: 'active', city: order.city, city_name: view.cities.find((c) => c.id === order.city)?.name, since: view.turn, deeds: at?.deeds, next: at?.next, targets: order.target === undefined ? at?.targets : at?.targets?.filter((t) => t.city === order.target), travellers: undefined };
+  return order.city === null ? { ...v, status: 'available', city: undefined, city_name: undefined, deeds: undefined, next: undefined, targets: undefined, demand: undefined, travellers: undefined, gifts_back: undefined }
+    : { ...v, status: 'active', city: order.city, city_name: view.cities.find((c) => c.id === order.city)?.name, since: view.turn, deeds: at?.deeds, next: at?.next, targets: order.target === undefined ? at?.targets : at?.targets?.filter((t) => t.city === order.target), travellers: undefined, gifts_back: undefined };
 }
 
 /** One answer for a view and its orders: what hangs on the laid view is remembered with it. A laid view answers for itself. */
@@ -370,6 +371,9 @@ export function missionWork(view: PlayerView, city: CityId, orders: readonly Ord
 export function projectHolds(view: PlayerView, city: CityId, orders: readonly Order[], now: ProductionItem | null): boolean {
   if (now?.kind !== 'Project') return false;
   const d = view.cities.find((c) => c.id === city)?.detail;
+  if (d?.governed && !movesThisTurn(orders, 'RunByHand', city) && d.producing && sameItem(now, d.producing)) {
+    return false;
+  }
   const ordered = orders.some((o) => (o.type === 'SetProduction' || o.type === 'SetProductionQueue') && o.city === city);
   return ordered || !d?.governed;
 }

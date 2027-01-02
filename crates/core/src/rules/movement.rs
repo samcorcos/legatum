@@ -68,10 +68,15 @@
 //!    (`may_leave`): it holds T only if its own step fails. The last rule makes friendly chains and
 //!    cycles resolve together: every candidate starts as succeeding and failures propagate
 //!    along "depends on the unit leaving my target" links to a fixpoint, so a blocked link
-//!    blocks everything behind it while a closed cycle all moves. Two or more friendly
-//!    claimants of one tile take turns by unit id if they share an owner. Other friendly
-//!    claimants bounce except at a defeated enemy city: the healthiest eligible
-//!    teammate captures, with ties drawn from seed, turn and tile after sorting by approach.
+//!    blocks everything behind it while a closed cycle all moves. Two or more friendly claimants
+//!    of one tile take turns by unit id if they share an owner, except at a barbarian camp: when
+//!    several military units of one empire can enter the same barbarian camp in the same movement
+//!    round, a Scout enters only if no other eligible military unit of that empire can, with
+//!    lowest unit id first within each group. Other friendly claimants bounce except at a defeated
+//!    enemy city: if this stage broke the city and killed its garrison, the strongest surviving
+//!    eligible melee participant captures (ties to lowest unit id); otherwise the healthiest
+//!    eligible teammate captures, with ties broken by meeting strength then lowest unit id
+//!    (falling back to the next eligible captor if its path fails).
 //!    The owner's units stepping into their own assaulted city are not claimants but its
 //!    supporters (designer, 2026-11-15): they share with the garrison what gets past the
 //!    city's HP, each adds its counterattack, and if the garrison fell the one that can soak
@@ -294,6 +299,28 @@ fn occupancy(state: &GameState) -> Occupancy {
     let mut occ = Occupancy::new(&state.map);
     occ.rebuild(state);
     occ
+}
+
+/// Among alive, unpinned claimants of one owner for a tile in the same movement round, pick the
+/// unit that advances first. On a barbarian camp, a military Scout enters only if no other
+/// eligible military unit of that owner can; within each group, the lowest unit ID goes first.
+pub(super) fn same_owner_entrant(
+    state: &GameState,
+    to: Hex,
+    military: bool,
+    rivals: &[UnitId],
+    pinned: &BTreeSet<UnitId>,
+) -> Option<UnitId> {
+    let is_camp = military
+        && state
+            .barbarians
+            .as_ref()
+            .is_some_and(|b| b.camp_at(to).is_some());
+    rivals
+        .iter()
+        .copied()
+        .filter(|r| !pinned.contains(r))
+        .min_by_key(|r| (is_camp && state.units[r].kind == UnitKind::Scout, *r))
 }
 
 /// Phase 3: movement rounds until nobody steps.
@@ -4257,7 +4284,9 @@ fn movement_round_cached(
                     if team_captors.contains_key(&i.to) {
                         // Wait until dependencies resolve before choosing the city captor.
                     } else if rivals.iter().all(|r| state.units[r].owner == i.owner) {
-                        if rivals.iter().copied().find(|r| !pinned.contains(r)) != Some(i.unit) {
+                        if same_owner_entrant(state, i.to, military, &rivals, &pinned)
+                            != Some(i.unit)
+                        {
                             waiting.push(i.unit);
                             reasons.insert(i.unit, "waiting for another of your units".into());
                             continue;

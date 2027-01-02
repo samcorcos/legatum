@@ -3,6 +3,7 @@ import { factionIfMet, unmetPlayer } from '../empires';
 import type { BattleForecast, CityAssaultForecast, CombinedUnitForecast, Faction, Hex, PlayerView, UnitKind, UnitView } from '../types';
 import { attacksInMelee, itemName, unitClass } from '../data';
 import { hexEq } from '../hex';
+import { Amounts } from './Amounts';
 import { BreakdownTable } from './bits';
 import { RingMedallion } from './ringMedallion';
 import { VpSeal } from './vpParts';
@@ -19,7 +20,7 @@ import { unitEra } from '../map/unitEra';
 import { EraTab } from './EraTab';
 import { RankMark } from './RankMark';
 import { forecastLines, fortifyText, type WhyNote, type WhyRule } from '../forecastWhy';
-import { assaultText, capturedNow, combinedSummary, forecastModel, garrisonHealth, healthSplit, laterAttackText, laterAttackTitle, tradeMark } from '../forecastModel';
+import { assaultText, capturedNow, combinedCampEntry, combinedSummary, forecastModel, garrisonHealth, healthSplit, laterAttackText, laterAttackTitle, tradeMark } from '../forecastModel';
 
 // The forecast's words and numbers live in the shared pure module (forecastModel.ts); these names stay importable from here.
 export { assaultText, combinedSummary, forecastHeadline, forecastModel, forecastTargetName, laterAttackText, laterAttackTitle, tradeMark, winAction } from '../forecastModel';
@@ -88,8 +89,9 @@ export function shareLabel(view: PlayerView, x: { unit: number; kind: UnitKind; 
 }
 
 
-function CombinedBlock({ combined, hideTitle }: { combined: CombinedUnitForecast; hideTitle?: boolean }) {
+function CombinedBlock({ combined, view, target, selectedUnitId, hideTitle }: { combined: CombinedUnitForecast; view: PlayerView; target?: Hex; selectedUnitId?: number; hideTitle?: boolean }) {
   const s = combinedSummary(combined);
+  const campEntry = combinedCampEntry(view, target, combined, selectedUnitId);
   return (
     <div className="forecast-assault forecast-combined" data-testid="forecast-combined" data-attacks={s.totalCount} data-killed={combined.killed ? '1' : '0'}>
       {!hideTitle && (
@@ -105,6 +107,7 @@ function CombinedBlock({ combined, hideTitle }: { combined: CombinedUnitForecast
         </div>
       ))}
       <div className={`forecast-assault-capture ${s.tone}`} data-testid="forecast-combined-outcome">{s.outcome}</div>
+      {campEntry && <div className="forecast-assault-capture good" data-testid="forecast-combined-camp-entry"><Amounts text={campEntry} /></div>}
     </div>
   );
 }
@@ -124,6 +127,7 @@ export function CombinedForecastCard({
   const defFaction = factionIfMet(view, combined.defender_owner);
   const defName = itemName({ kind: 'Unit', unit: combined.defender_kind }, defFaction);
   const ownerName = unmetPlayer(view, combined.defender_owner) ? 'Unknown empire' : ownerNameOf(view, combined.defender_owner);
+  const target = view.units.find((u) => u.id === combined.defender)?.pos;
   return (
     <div className="forecast forecast-combined-card" ref={placed.ref} style={placed.style} data-testid="forecast-combined-card" data-verdict={combined.killed ? 'win' : 'even'}>
       <div className={`forecast-head ${s.tone}`}>
@@ -133,7 +137,7 @@ export function CombinedForecastCard({
           {defName} ({ownerName}): health {combined.defender_hp} → {combined.hp_after}
         </div>
       </div>
-      <CombinedBlock combined={combined} hideTitle />
+      <CombinedBlock combined={combined} view={view} target={target} hideTitle />
       <div className="forecast-foot forecast-note">Simultaneous turn: rival moves, fire, or healing can still change the result.</div>
     </div>
   );
@@ -292,7 +296,7 @@ export function ForecastCard({
       </div>
       {m.aftermath && !m.aftermath.severe && <AftermathLine m={m} />}
       {city && m.assault && <AssaultBlock m={m} view={view} unit={unit} home={homecoming(city, unit, ranged)} />}
-      {m.combinedInfo && combined && <CombinedBlock combined={combined} />}
+      {m.combinedInfo && combined && <CombinedBlock combined={combined} view={view} target={target} selectedUnitId={unit.id} />}
       {n.lock && <div className="forecast-risk bad" role="alert" data-testid="forecast-occupation-lock">{n.lock.text}</div>}
       {n['last-city'] && <div className="forecast-risk bad" role="alert" data-testid="forecast-last-city">{n['last-city'].text}</div>}
       {n.conquests && <div className="forecast-risk bad" data-testid="forecast-conquests">{n.conquests.text}</div>}
@@ -367,6 +371,7 @@ export function ForecastSummary({ compact, forecast: f, ranged, view, unit, targ
     {m.conquestWarning && <div className="forecast-summary-shield" data-testid="forecast-conquests">{m.conquestWarning}</div>}
   </>;
   const combinedText = m.combinedInfo;
+  const campEntry = combined && combinedText ? combinedCampEntry(view, target, combined, unit.id) : null;
   return (
     <div className="forecast-summary" data-testid="forecast-summary" data-verdict={m.verdict}>
       <div className="forecast-summary-line">
@@ -386,6 +391,7 @@ export function ForecastSummary({ compact, forecast: f, ranged, view, unit, targ
       {hold && warnings}
       <div className={`forecast-summary-line forecast-outcome ${m.headline.tradeTone}`}>{tradeMark(m.headline.tradeTone)}{m.headline.detail}</div>
       {combined && combinedText && <div className={`forecast-summary-shield forecast-assault-capture ${combinedText.tone}`} data-testid="forecast-combined-summary">{combinedText.title}: health {combined.defender_hp} → <b>{combined.hp_after}</b> · {combinedText.outcome}</div>}
+      {campEntry && <div className="forecast-summary-shield forecast-assault-capture good" data-testid="forecast-combined-camp-entry"><Amounts text={campEntry} /></div>}
       {m.peak && <div className="forecast-summary-shield">{m.peak}</div>}
       {m.aftermath && <div className={`forecast-summary-shield forecast-aftermath${m.aftermath.severe ? ' severe' : ''}`} data-testid="forecast-aftermath" data-risk={m.aftermath.risk}>{m.aftermath.line}</div>}
       {m.fortify && <div className="forecast-summary-shield forecast-fortify" data-testid="forecast-fortify">This assumes the {m.defName} stays fortified (+{m.fortify.bonus} strength).</div>}
