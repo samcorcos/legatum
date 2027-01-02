@@ -72,7 +72,7 @@ The fund, set up just after Caporetto to raise morale and help soldiers return t
 
 **Disputed or uncertain** The fund did give out some land later, and the Fascist government used it for its own reclamation schemes. The mission stops before that and asks the player to do what was promised.
 
-## World War Age
+## Electronic Age
 
 ### Win from the richest
 
@@ -80,7 +80,7 @@ The towns stormed in Africa and their people sold into slavery: [Polybius, Histo
 
 **Not the same as the deed** Neither author names a town that Scipio took and handed back. Rome kept Spain, and it destroyed Carthage in 146 BC.
 
-**An exception to the rule on Ages** This episode is far older than the World War Age. “Free the bay yourselves”, the other mission of the pair, tells the wartime story of Italy.
+**An exception to the rule on Ages** This episode is far older than the Electronic Age. “Free the bay yourselves”, the other mission of the pair, tells the wartime story of Italy.
 
 ### Free the bay yourselves
 

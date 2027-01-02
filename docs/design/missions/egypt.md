@@ -72,7 +72,7 @@ Peasants pulled out front teeth to avoid loading muskets. [Fahmy, The Nation and
 
 **Disputed** None on these points. The episode is about forty years earlier than the Machine Age.
 
-## World War Age
+## Electronic Age
 
 ### Lift the temples
 
