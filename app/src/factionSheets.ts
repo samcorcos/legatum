@@ -111,6 +111,10 @@ const TEST_PAIRS: Partial<Record<Faction, (pairs: FactionPair[]) => FactionPair[
     price: 'Your other cities keep only half of their Production and surplus Food.',
     priceDetail: 'You can’t turn this off, and Byzantine cities don’t share Food with each other by road.',
     priceIcon: 'ui-trend-down',
+  }, {
+    strength: `Your capital works land up to ${RULES.territory.capitalReach} tiles away.`,
+    strengthDetail: `Your capital works, buys and improves tiles up to ${RULES.territory.capitalReach} tiles away. Every other city reaches ${RULES.territory.workRadius}. Two cities never work the same tile: it stays with the city that has it while that city can reach it. If the capital moves or is lost, the old one reaches ${RULES.territory.workRadius} again at once.`,
+    strengthIcon: 'city',
   }, ...rest],
   Russia: ([cost, fight, ...rest]) => [{
     ...cost!,

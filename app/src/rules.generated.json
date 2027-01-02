@@ -28232,6 +28232,7 @@
     }
   },
   "territory": {
+    "capitalReach": 5,
     "claimPullWeight": 4,
     "indiaNetworkFood": 1,
     "irrigationFood": 1,

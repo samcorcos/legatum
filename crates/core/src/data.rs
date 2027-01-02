@@ -136,7 +136,8 @@ pub const fn min_city_gap_rules(off: FactionRuleSet, faction: Faction) -> i32 {
         MIN_CITY_GAP
     }
 }
-/// Population is territory: a city works every tile it owns within this many hexes. Tiles it
+/// Population is territory: a city works every tile it owns within this many hexes
+/// (`capital_supply::reach` is the reach of a known city: one test rule lengthens it). Tiles it
 /// claims farther out are owned but unworked (they only block rivals).
 pub const CITY_WORK_RADIUS: i32 = 3;
 /// Gold price of a tile bought for a city: base plus a step per tile the city has gained since
@@ -144,7 +145,7 @@ pub const CITY_WORK_RADIUS: i32 = 3;
 pub const TILE_GOLD_BASE: i32 = 40;
 pub const TILE_GOLD_PER_TILE: i32 = 20;
 /// A bought tile costs this much more per ring beyond the first (ring = hex distance from the
-/// city, 1 to `CITY_WORK_RADIUS`), as a percent of the base price: 100%, 125%, 150%.
+/// city, 1 to its reach), as a percent of the base price: 100%, 125%, 150%.
 pub const TILE_RING_STEP_PERCENT: i32 = 25;
 pub const CITY_CENTER_YIELDS: Yields = Yields::new(2, 1, 1, 0);
 /// Minimum production from the center and worked tiles, before buildings and faction penalties.

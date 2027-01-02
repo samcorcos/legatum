@@ -17,7 +17,7 @@
 //!   (Machinery, +1 Production), and Aquaculture on Coast (Green Revolution, +1 Food,
 //!   un-pillageable). Non-resource terrain improvements do not auto-upgrade and do not gain the
 //!   Railways Mine bonus.
-//! - The target tile belongs to the building city and lies within `CITY_WORK_RADIUS` of it (only
+//! - The target tile belongs to the building city and lies within its reach (`capital_supply::reach_of`) (only
 //!   worked tiles can be improved; tiles claimed beyond that block rivals and yield nothing).
 //! - An improved resource tile yields its resource bonus, plus its upgrade bonus once the owner
 //!   knows the improvement's upgrade technology (`upgrade_tech`).
@@ -367,11 +367,11 @@ pub fn check<R: economy::Reason>(
             format!("That tile isn't owned by {}", city.name)
         }));
     }
-    if tile == city.pos || tile.distance(city.pos) > data::CITY_WORK_RADIUS {
+    let reach = crate::capital_supply::reach_of(state, city);
+    if tile == city.pos || tile.distance(city.pos) > reach {
         return Some(R::word(|| {
             format!(
-                "Only worked tiles can be improved: within {} tiles of {}",
-                data::CITY_WORK_RADIUS,
+                "Only worked tiles can be improved: within {reach} tiles of {}",
                 city.name
             )
         }));
@@ -394,7 +394,7 @@ pub fn check<R: economy::Reason>(
 
 /// Pure tile-level improvement legality check shared by [`check`] (core) and client-side
 /// production forecasts (`crates/client/src/plan.rs`). Caller checks map bounds, city ownership,
-/// and work radius (`tile != city.pos && tile.distance(city.pos) <= CITY_WORK_RADIUS`).
+/// and work radius (`tile != city.pos && tile.distance(city.pos) <= capital_supply::reach_of(..)`).
 #[allow(clippy::too_many_arguments)]
 pub fn tile_improvement_check<R: economy::Reason>(
     terrain: Terrain,
@@ -522,7 +522,10 @@ pub fn candidates(state: &GameState, city: &City) -> Vec<ProductionItem> {
     let techs = &state.player(city.owner).techs;
     let knows = |t: TechId| techs.contains(&t);
     let mut hexes: Vec<(i32, Hex, ImprovementKind)> = Vec::new();
-    for h in city.pos.within_iter(data::CITY_WORK_RADIUS) {
+    for h in city
+        .pos
+        .within_iter(crate::capital_supply::reach_of(state, city))
+    {
         let Some(tile) = state.map.get(h) else {
             continue;
         };

@@ -1,5 +1,13 @@
-// What Byzantium's cities send to the capital under the "New rules for peoples" test (core `capital_supply`).
+// Byzantium under the "New rules for peoples" test (core `capital_supply`): what its cities send to the capital, and
+// how far the capital works its land.
+import { RULES, WORK_RADIUS } from './data';
 import type { CityView, PlayerView, SupplyLine } from './types';
+
+/** How far from its centre a city works the tiles it owns (core `capital_supply::reach`). */
+export function cityReach(view: Pick<PlayerView, 'players' | 'rule_experiments'>, city: Pick<CityView, 'owner' | 'is_capital'>): number {
+  return view.rule_experiments?.peoples_test && city.is_capital && view.players.find((p) => p.id === city.owner)?.faction === 'Byzantium'
+    ? RULES.territory.capitalReach : WORK_RADIUS;
+}
 
 const amounts = (l: Pick<SupplyLine, 'food' | 'production'>) => `${l.production} Production and ${l.food} Food`;
 

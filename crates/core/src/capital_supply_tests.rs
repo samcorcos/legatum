@@ -449,3 +449,220 @@ fn the_switch_and_the_people_decide() {
     let flows = food::forecast_flows(&s, P0, None);
     assert!(flows.values().all(|f| f.home == 0));
 }
+
+fn at(col: i32, row: i32) -> Hex {
+    Hex::from_offset(col, row)
+}
+
+fn give(s: &mut GameState, id: CityId, h: Hex) {
+    let owner = s.cities[&id].owner;
+    let t = s.map.get_mut(h).unwrap();
+    t.owner = Some(owner);
+    t.city = Some(id);
+}
+
+fn worked(s: &GameState, id: CityId) -> Vec<Hex> {
+    economy::worked_tiles(s, &s.cities[&id])
+}
+
+fn hand_over(s: &mut GameState) {
+    crate::rules::cities::reassign_workable_territory(s, &mut Vec::new());
+}
+
+#[test]
+fn only_byzantiums_current_capital_reaches_five_tiles() {
+    let mut s = world();
+    let reaches = |s: &GameState| [CAPITAL, TOWN, PORT, ROME].map(|id| reach_of(s, &s.cities[&id]));
+    assert_eq!(reaches(&s), [5, 3, 3, 3]);
+    let view = crate::player_view(&s, P0);
+    for c in &view.cities {
+        assert_eq!(reach_in_view(&view, c), reach_of(&s, &s.cities[&c.id]));
+    }
+    // Moved, then taken by Rome: the old capital is back to 3 at once.
+    s.cities.get_mut(&CAPITAL).unwrap().is_capital = false;
+    s.cities.get_mut(&TOWN).unwrap().is_capital = true;
+    assert_eq!(reaches(&s), [3, 5, 3, 3]);
+    s.cities.get_mut(&TOWN).unwrap().owner = P1;
+    assert_eq!(reaches(&s), [3, 3, 3, 3]);
+    s = world();
+    s.setup.rule_experiments.peoples_test = false;
+    assert_eq!(reaches(&s), [3, 3, 3, 3]);
+}
+
+#[test]
+fn two_cities_never_work_one_tile_and_each_keeps_what_it_reaches() {
+    let mut s = world();
+    // Four from the capital and two from the town: whichever has it keeps it.
+    let shared = at(8, 8);
+    for holder in [CAPITAL, TOWN] {
+        give(&mut s, holder, shared);
+        hand_over(&mut s);
+        assert_eq!(s.map.get(shared).unwrap().city, Some(holder));
+    }
+    // The port reaches neither tile. The nearest city that does gets each: the town, then the
+    // capital, which is the only one within reach of a tile five to its north.
+    let north = at(4, 3);
+    assert_eq!(north.distance(s.cities[&CAPITAL].pos), 5);
+    give(&mut s, PORT, shared);
+    give(&mut s, PORT, north);
+    hand_over(&mut s);
+    assert_eq!(s.map.get(shared).unwrap().city, Some(TOWN));
+    assert_eq!(s.map.get(north).unwrap().city, Some(CAPITAL));
+    assert!(worked(&s, CAPITAL).contains(&north));
+    // As near to both: the lowest id.
+    let middle = at(7, 8);
+    give(&mut s, PORT, middle);
+    hand_over(&mut s);
+    assert_eq!(s.map.get(middle).unwrap().city, Some(CAPITAL));
+
+    let all: Vec<Hex> = [CAPITAL, TOWN, PORT]
+        .iter()
+        .flat_map(|&id| worked(&s, id))
+        .collect();
+    let once: std::collections::BTreeSet<Hex> = all.iter().copied().collect();
+    assert_eq!(all.len(), once.len());
+}
+
+#[test]
+fn a_lost_or_moved_capital_stops_working_its_far_tiles_at_once() {
+    let mut s = world();
+    let (north, shared) = (at(4, 3), at(8, 8));
+    give(&mut s, CAPITAL, north);
+    give(&mut s, CAPITAL, shared);
+    let before = detail(&s, CAPITAL);
+    assert!(before.yields.worked.contains(&north));
+
+    let mut moved = s.clone();
+    moved.cities.get_mut(&CAPITAL).unwrap().is_capital = false;
+    moved.cities.get_mut(&TOWN).unwrap().is_capital = true;
+    assert_eq!(worked(&moved, CAPITAL).len(), 6);
+    hand_over(&mut moved);
+    // The town takes the tile it reaches. Nobody reaches the other: it only blocks rivals.
+    assert_eq!(moved.map.get(shared).unwrap().city, Some(TOWN));
+    assert_eq!(moved.map.get(north).unwrap().city, Some(CAPITAL));
+    assert!(!worked(&moved, CAPITAL).contains(&north));
+    forecast_is_the_result(&moved);
+
+    let mut lost = s;
+    lost.cities.get_mut(&CAPITAL).unwrap().owner = P1;
+    for h in [north, shared] {
+        give(&mut lost, CAPITAL, h);
+    }
+    assert_eq!(worked(&lost, CAPITAL).len(), 6);
+}
+
+#[test]
+fn the_capital_buys_and_improves_tiles_four_and_five_away() {
+    use crate::orders::Order;
+    use crate::rules::cities::tile_price;
+    use crate::types::ImprovementKind::Farm;
+
+    let mut s = world();
+    s.player_mut(P0)
+        .techs
+        .extend([TechId::Irrigation, TechId::Writing]);
+    for row in [5, 6] {
+        give(&mut s, CAPITAL, at(4, row));
+    }
+    for (row, ring, percent) in [(4, 4, 175), (3, 5, 200)] {
+        let tile = at(4, row);
+        let c = s.cities[&CAPITAL].clone();
+        assert_eq!(tile.distance(c.pos), ring);
+        let price = tile_price(&c, tile);
+        assert_eq!(
+            price,
+            crate::rules::cities::tile_base_price(&c) * percent / 100
+        );
+        let d = detail(&s, CAPITAL);
+        let quote = d.buyable_tiles.iter().find(|b| b.tile == tile).unwrap();
+        assert_eq!(quote.price, price);
+
+        let gold = s.player(P0).gold;
+        let orders = BTreeMap::from([(
+            P0,
+            vec![Order::BuyTile {
+                city: CAPITAL,
+                tile,
+            }],
+        )]);
+        let next = crate::rules::resolve_turn(&s, &orders).0;
+        assert_eq!(next.map.get(tile).unwrap().city, Some(CAPITAL));
+        let c = &next.cities[&CAPITAL];
+        assert!(worked(&next, CAPITAL).contains(&tile));
+        assert!(next.player(P0).gold < gold);
+        let farm = ProductionItem::Improvement {
+            improvement: Farm,
+            tile,
+        };
+        assert!(crate::improvements::candidates(&next, c).contains(&farm));
+        assert_eq!(crate::improvements::blocker(&next, c, Farm, tile), None);
+
+        // The farm adds to the capital, and the forecast is still what the turn adds.
+        let plain = economy::city_totals(&next, c).food;
+        let mut farmed = next.clone();
+        let t = farmed.map.get_mut(tile).unwrap();
+        t.improved = true;
+        t.terrain_improvement = Some(Farm);
+        assert!(economy::city_totals(&farmed, &farmed.cities[&CAPITAL]).food > plain);
+        forecast_is_the_result(&farmed);
+        s = next;
+    }
+    // Six away is out of reach, and so is four from any other city.
+    let far = at(4, 2);
+    assert!(
+        !detail(&s, CAPITAL)
+            .buyable_tiles
+            .iter()
+            .any(|b| b.tile == far)
+    );
+    for row in [4, 5, 6] {
+        give(&mut s, TOWN, at(10, row));
+    }
+    let town = &s.cities[&TOWN];
+    assert!(crate::improvements::blocker(&s, town, Farm, at(10, 4)).is_some());
+    assert!(
+        !detail(&s, TOWN)
+            .buyable_tiles
+            .iter()
+            .any(|b| b.tile == at(10, 3))
+    );
+}
+
+#[test]
+fn a_camp_or_a_raider_stops_a_far_tile() {
+    let mut s = world();
+    let (camp, raider) = (at(4, 3), at(4, 4));
+    give(&mut s, CAPITAL, camp);
+    give(&mut s, CAPITAL, raider);
+    build_libraries(&mut s);
+    let free = detail(&s, CAPITAL).yields.total;
+    assert_eq!(worked(&s, CAPITAL).len(), 8);
+    forecast_is_the_result(&s);
+
+    crate::game::spawn_unit(
+        &mut s,
+        PlayerId::BARBARIAN,
+        crate::UnitKind::Spearman,
+        raider,
+    );
+    assert!(!worked(&s, CAPITAL).contains(&raider));
+    assert_eq!(worked(&s, CAPITAL).len(), 7);
+    let barbarians = s.barbarians.get_or_insert_with(Default::default);
+    barbarians.camps.push(crate::rules::barbarians::Camp {
+        id: 1,
+        pos: camp,
+        founded_turn: 1,
+        guard: None,
+        scout: None,
+        raiders: Vec::new(),
+        scout_report: None,
+        raid: None,
+        next_raid_turn: 0,
+        next_spawn_turn: 99,
+        rite: None,
+        plunder: 0,
+    });
+    assert_eq!(worked(&s, CAPITAL).len(), 6);
+    assert!(detail(&s, CAPITAL).yields.total.food < free.food);
+    forecast_is_the_result(&s);
+}

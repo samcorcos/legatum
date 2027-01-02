@@ -6,13 +6,14 @@ use crate::purchase_defense::purchased_defender;
 use crate::scripted::{Planner, tag};
 use crate::settlement::Burnt;
 use crate::supply_value::production_worth;
+#[cfg(test)]
+use legatum_core::CityId;
+use legatum_core::capital_supply;
 use legatum_core::data;
-use legatum_core::view::{CityDetail, CityView, ProductionOption, UnitView};
+use legatum_core::view::{CityDetail, CityView, PlayerView, ProductionOption, UnitView};
 use legatum_core::{
     AiDifficulty, BuildingKind, Faction, Hex, Order, ProductionItem, SupplyKind, UnitKind,
 };
-#[cfg(test)]
-use legatum_core::{CityId, PlayerView};
 
 /// Diagnostics only (`ScriptedBrain::production_diagnosis`): what an idle city weighed and
 /// chose. Recording never changes a decision.
@@ -30,13 +31,13 @@ pub struct ProductionTrace {
 /// Decision-view Gold quote for buying `tile` from `city`: prefers the engine's explicit
 /// `buyable_tiles` quote when populated, falling back to `tile_base_price` + ring step when
 /// the compact decision view omits `buyable_tiles`.
-pub(crate) fn tile_buy_quote(city: &CityView, tile: Hex) -> Option<i32> {
+pub(crate) fn tile_buy_quote(view: &PlayerView, city: &CityView, tile: Hex) -> Option<i32> {
     let d = city.detail.as_ref()?;
     if let Some(q) = d.buyable_tiles.iter().find(|t| t.tile == tile) {
         return (q.price > 0).then_some(q.price);
     }
     let ring = city.pos.distance(tile);
-    if d.tile_base_price <= 0 || !(1..=data::CITY_WORK_RADIUS).contains(&ring) {
+    if d.tile_base_price <= 0 || !(1..=capital_supply::reach_in_view(view, city)).contains(&ring) {
         return None;
     }
     let price = d.tile_base_price * (100 + data::TILE_RING_STEP_PERCENT * (ring - 1)) / 100;
@@ -7388,9 +7389,9 @@ impl Planner<'_> {
             {
                 continue;
             }
-            for ring in 1..=data::CITY_WORK_RADIUS {
+            for ring in 1..=capital_supply::reach_in_view(v, c) {
                 for tile in c.pos.ring(ring) {
-                    let Some(price) = tile_buy_quote(c, tile) else {
+                    let Some(price) = tile_buy_quote(v, c, tile) else {
                         continue;
                     };
                     let Some(tv) = v.tile(tile) else {
@@ -11919,6 +11920,7 @@ mod coastal_fish_tests {
             }
         }
         let expected_quote = super::tile_buy_quote(
+            &peace_view,
             peace_view.cities.iter().find(|c| c.id == city_id).unwrap(),
             iron_tile,
         )

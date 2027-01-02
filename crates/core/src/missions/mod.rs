@@ -1088,7 +1088,10 @@ pub(crate) fn note_projects(state: &mut GameState) {
 
 /// Whether a world wonder `p` built, `which` or any, stands on the land of `city`.
 fn wonder_stands(state: &GameState, p: PlayerId, city: &City, which: Option<BuildingKind>) -> bool {
-    (city.pos.within_iter(data::CITY_WORK_RADIUS)).any(|h| {
+    (city
+        .pos
+        .within_iter(crate::capital_supply::reach_of(state, city)))
+    .any(|h| {
         (state.map.get(h).and_then(|t| t.landmark)).is_some_and(|l| {
             l.of == p
                 && l.city == city.id

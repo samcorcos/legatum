@@ -1018,11 +1018,13 @@ fn play_with_brains(
                 };
                 let at = s.state.map.hex_at(*i);
                 tile.owner == Some(source.owner)
-                    && at.distance(source.pos) > legatum_core::data::CITY_WORK_RADIUS
+                    && at.distance(source.pos)
+                        > legatum_core::capital_supply::reach_of(&s.state, source)
                     && s.state.cities.values().any(|other| {
                         other.owner == source.owner
                             && other.id != source.id
-                            && at.distance(other.pos) <= legatum_core::data::CITY_WORK_RADIUS
+                            && at.distance(other.pos)
+                                <= legatum_core::capital_supply::reach_of(&s.state, other)
                     })
             })
             .count() as u32;

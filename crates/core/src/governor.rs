@@ -178,7 +178,7 @@ pub(crate) fn choose(
                 .filter(|r| resources::known(rules, *r, knows))
                 .filter(|r| improvements::kind_for(*r) == improvement);
             let mut gain = Yields::ZERO;
-            if tile.distance(city.pos) <= data::CITY_WORK_RADIUS {
+            if tile.distance(city.pos) <= crate::capital_supply::reach_of(state, city) {
                 gain = match resource {
                     Some(r) => improvements::resource_yields(rules, r, knows),
                     None => improvements::terrain_yields(improvement, knows),

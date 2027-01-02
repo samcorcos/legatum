@@ -15,6 +15,7 @@ import { pointerIntent, previewDestination } from './intent';
 import { foundCityBlocker, foundCityUnitBlocker, isFounderCandidate, isReadyFounder } from '../settlement';
 import { joinsNote } from '../provinces';
 import { settleTileNote } from './settleAdvice';
+import { cityReach } from '../capitalSupply';
 import { SettlementCard, SettlementDetails } from './SettlementCard';
 import { acceptedOrders, UNIT_ACTIONS, orderUnit } from '../orders';
 import { useMediaQuery } from '../ui/useCoarsePointer';
@@ -319,7 +320,7 @@ export function MapCards({ preview, view, ownSel, seat, mode, hover, anchor, mou
           })()}</b>
           <button className="btn quiet" aria-label="Close tile actions" onClick={clearTouch}>Close</button>
         </div>
-        {inspectedSite && <div className="settlement-details" aria-label="Settlement suitability"><SettlementDetails joins={joins} faction={view?.players.find((p) => p.id === view.me)?.faction} key={`${inspectedSite.pos.q},${inspectedSite.pos.r}`} site={inspectedSite} /></div>}
+        {inspectedSite && <div className="settlement-details" aria-label="Settlement suitability"><SettlementDetails reach={view ? cityReach(view, { owner: view.me, is_capital: inspectedSite.nearest_city === null }) : undefined} joins={joins} faction={view?.players.find((p) => p.id === view.me)?.faction} key={`${inspectedSite.pos.q},${inspectedSite.pos.r}`} site={inspectedSite} /></div>}
         {siteAt(touchInfo.hex) && ownSel && isReadyFounder(view, ownSel) && !activePreview && !hexEq(ownSel.pos, touchInfo.hex) && <div className="settle-preview"><button className="btn primary" onClick={() => {
           setTapPreview({ unit: ownSel.id, seat, turn: view.turn, mode, target: touchInfo.hex });
         }}>Preview move to this site</button></div>}

@@ -1042,7 +1042,7 @@ pub struct CityDetail {
     /// Progress banked per item from earlier switches, sorted by item.
     #[serde(default)]
     pub production_banked: Vec<crate::state::BankedProduction>,
-    /// Every tile the city owns, its centre included. Those within `data::CITY_WORK_RADIUS`
+    /// Every tile the city owns, its centre included. Those within its reach (`capital_supply::reach`)
     /// are worked (`yields.worked`, plus the centre); the rest only block rivals.
     pub territory: Vec<Hex>,
     /// Tiles claimed by population growth, in claim order (purchased tiles and the founding ring
@@ -1059,7 +1059,7 @@ pub struct CityDetail {
     /// `100 + TILE_RING_STEP_PERCENT * (ring - 1)` percent.
     #[serde(default)]
     pub tile_base_price: i32,
-    /// Explored unowned tiles touching this city's borders within `data::CITY_WORK_RADIUS`,
+    /// Explored unowned tiles touching this city's borders within its reach (`capital_supply::reach`),
     /// nearest ring first, each with its price (`Order::BuyTile`). Tiles beyond the radius only
     /// come from growth. Empty in a decision view.
     #[serde(default)]
@@ -1137,7 +1137,7 @@ pub struct CityDetail {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BuyableTile {
     pub tile: Hex,
-    /// Hex distance from the city (1 to `data::CITY_WORK_RADIUS`).
+    /// Hex distance from the city (1 to the city's reach).
     pub ring: i32,
     /// Gold to buy it now.
     pub price: i32,
@@ -2921,7 +2921,8 @@ fn improvement_view(
             .and_then(|id| state.cities.get(&id))
             .is_some_and(|city| {
                 worked_at.is_some_and(|h| {
-                    h != city.pos && city.pos.distance(h) <= data::CITY_WORK_RADIUS
+                    h != city.pos
+                        && city.pos.distance(h) <= crate::capital_supply::reach_of(state, city)
                 }) && crate::resources::building_is_working(
                     state,
                     city,
@@ -5148,7 +5149,7 @@ fn city_detail(
         buyable_tiles(
             state,
             c,
-            &crate::rules::cities::buy_candidates_among(c, claims),
+            &crate::rules::cities::buy_candidates_among(state, c, claims),
         )
     });
     let growth_breakdown = economy::growth_threshold(c);
@@ -5655,7 +5656,7 @@ fn city_detail(
                 yields: state.map.get(tile).map_or(Yields::ZERO, |t| {
                     economy::owner_tile_yields(state, c.owner, t, None)
                 }),
-                worked: tile.distance(c.pos) <= data::CITY_WORK_RADIUS,
+                worked: tile.distance(c.pos) <= crate::capital_supply::reach_of(state, c),
             }),
         tile_base_price: crate::rules::cities::tile_base_price(c),
         buy_tile_blocker: if full {
@@ -5664,7 +5665,7 @@ fn city_detail(
                     format!(
                         "{} has no free tile to buy within {} tiles of the city.",
                         c.name,
-                        data::CITY_WORK_RADIUS
+                        crate::capital_supply::reach_of(state, c)
                     )
                 })
             })

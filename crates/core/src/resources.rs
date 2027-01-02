@@ -376,9 +376,10 @@ pub fn tile_potential_yields(
         })
 }
 
-/// Extra border-growth score for `h` claimed by a city at `city_pos` (see `BORDER_PULL_*`).
-pub fn border_pull(state: &GameState, owner: PlayerId, city_pos: Hex, h: Hex) -> i32 {
-    let techs = &state.player(owner).techs;
+/// Extra border-growth score for `h` claimed by `city` (see `BORDER_PULL_*`).
+pub fn border_pull(state: &GameState, city: &crate::state::City, h: Hex) -> i32 {
+    let techs = &state.player(city.owner).techs;
+    let reach = crate::capital_supply::reach_of(state, city);
     let deposit = |x: Hex| {
         state.map.get(x).is_some_and(|t| {
             t.owner.is_none()
@@ -392,7 +393,7 @@ pub fn border_pull(state: &GameState, owner: PlayerId, city_pos: Hex, h: Hex) ->
     } else if h
         .neighbors()
         .into_iter()
-        .any(|n| n.distance(city_pos) <= crate::data::CITY_WORK_RADIUS && deposit(n))
+        .any(|n| n.distance(city.pos) <= reach && deposit(n))
     {
         BORDER_PULL_NEXT
     } else {

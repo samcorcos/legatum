@@ -1,15 +1,50 @@
 //! A test rule for Byzantium (#5298), off by default: every other city sends half its Production
-//! and half its spare Food to the capital. `food::Plan` splits Food and [`production`] splits
+//! and half its spare Food to the capital, and the capital works land
+//! up to 5 tiles away. `food::Plan` splits Food and [`production`] splits
 //! Production, for the turn and for every forecast of it.
 use crate::food::Flow;
 use crate::state::{City, GameState};
 use crate::types::{CityId, Faction, PlayerId, Yields};
+use crate::view::{CityView, PlayerView};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 /// What a city sends of `amount`.
 pub fn half(amount: i32) -> i32 {
     amount.max(0) / 2
+}
+
+/// How far Byzantium's capital works its land under the rule. Every other city: `CITY_WORK_RADIUS`.
+pub const CAPITAL_REACH: i32 = 5;
+
+/// How far from its centre a city works the tiles it owns: the one place that says so.
+#[inline]
+pub fn reach(
+    rules: &crate::experiments::RuleExperiments,
+    is_capital: bool,
+    faction: impl FnOnce() -> Faction,
+) -> i32 {
+    if rules.peoples_test && is_capital && applies(rules, faction()) {
+        CAPITAL_REACH
+    } else {
+        crate::data::CITY_WORK_RADIUS
+    }
+}
+
+/// [`reach`] of `city`.
+#[inline]
+pub fn reach_of(state: &GameState, city: &City) -> i32 {
+    reach(&state.setup.rule_experiments, city.is_capital, || {
+        state.player(city.owner).faction
+    })
+}
+
+/// [`reach`] of a city a player knows.
+#[inline]
+pub fn reach_in_view(view: &PlayerView, city: &CityView) -> i32 {
+    reach(&view.rule_experiments, city.is_capital, || {
+        view.faction_of(city.owner)
+    })
 }
 
 /// Whether the rule is in this game for `faction`.

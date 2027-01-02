@@ -1,10 +1,11 @@
 import { cityAfterOrders } from '../tombForecast';
 import { missionsLaid } from '../missions/model';
 import type { CityView, Faction, Hex, Order, OrderError, PlayerView, UnitKind, Yields } from '../types';
-import { alpinePassesEnabled, RULES, TERRAIN_YIELDS, FACTION_ADJECTIVE, BUILDING_NAME, WORK_RADIUS, defenseBonus, eraName, isNoGoldPlayer, viewerMoveCost, itemName, ownedName, improvementName, isGreatWork, unitEraTier } from '../data';
+import { alpinePassesEnabled, RULES, TERRAIN_YIELDS, FACTION_ADJECTIVE, BUILDING_NAME, defenseBonus, eraName, isNoGoldPlayer, viewerMoveCost, itemName, ownedName, improvementName, isGreatWork, unitEraTier } from '../data';
 import { improvementKindFor, isDormant } from '../improvements';
 import { shelterNotice } from '../path';
 import { bountyUnit, freedLine } from '../foreignCity';
+import { cityReach } from '../capitalSupply';
 import { distance, hexEq, tileIndex } from '../hex';
 import { occupiedCityAt } from '../map/occupied';
 import { handicapLevel, unitStrength } from '../map/unitEra';
@@ -133,11 +134,12 @@ export function TileCard({ view: shown, hex, anchor, routeWarning, blockedReason
   const owningCity = t.owner === view.me ? view.cities.find((c) => c.owner === view.me && holds(c)) : undefined;
   // What the dots round it mean.
   const province = owningCity && provinceOf(view, owningCity.id);
-  const outOfReach = !!owningCity && distance(owningCity.pos, hex) > WORK_RADIUS;
+  const reach = owningCity ? cityReach(view, owningCity) : 0;
+  const outOfReach = !!owningCity && distance(owningCity.pos, hex) > reach;
   const recipient = owningCity && outOfReach ? view.cities
     .filter((c) => c.owner === view.me && c.id !== owningCity.id)
     .map((c) => ({ city: c, distance: distance(c.pos, hex) }))
-    .filter(({ distance: d }) => d <= WORK_RADIUS)
+    .filter(({ city: c, distance: d }) => d <= cityReach(view, c))
     .sort((a, b) => a.distance - b.distance || a.city.id - b.city.id)[0]?.city : undefined;
   const builder = view.cities.filter((c) => c.owner === view.me)
     .sort((x, y) => Number(holds(y)) - Number(holds(x)) || distance(x.pos, hex) - distance(y.pos, hex))[0];
@@ -249,8 +251,8 @@ export function TileCard({ view: shown, hex, anchor, routeWarning, blockedReason
       {occupied && <OccupiedRow view={view} me={reader.me} city={occupied} />}
       {owningCity && outOfReach && <div className="tilecard-row muted" data-testid="tile-work-status">
         {recipient
-          ? `${owningCity.name} owns this tile beyond its ${WORK_RADIUS}-tile work radius. ${recipient.name} will take it over and work it after the next turn.`
-          : `Striped: ${owningCity.name} owns this tile beyond its ${WORK_RADIUS}-tile work radius. It gives no yield. It blocks rivals.`}
+          ? `${owningCity.name} owns this tile beyond its ${reach}-tile work radius. ${recipient.name} will take it over and work it after the next turn.`
+          : `Striped: ${owningCity.name} owns this tile beyond its ${reach}-tile work radius. It gives no yield. It blocks rivals.`}
       </div>}
       {province && !givesUp && <div className="tilecard-row muted" data-testid="tile-province">{provinceMarks(province.id)} inside the border mark {province.name}, a province. Its governor chooses builds when you give no orders.</div>}
       {barbarianHeld && <div className="tilecard-row bad" data-testid="tile-denied">Barbarians hold the tile: it yields nothing{resource && isStrategic(resource) ? ` and gives no ${RESOURCE_INFO[resource].name}` : ''}.</div>}

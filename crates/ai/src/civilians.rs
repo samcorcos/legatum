@@ -94,11 +94,10 @@ pub(crate) fn unexplained_border_risks(view: &legatum_core::PlayerView) -> Vec<b
             continue;
         };
         let pos = hex_at(i);
-        if view
-            .cities
-            .iter()
-            .any(|c| c.owner == owner && c.pos.distance(pos) <= CITY_WORK_RADIUS)
-        {
+        if view.cities.iter().any(|c| {
+            c.owner == owner
+                && c.pos.distance(pos) <= legatum_core::capital_supply::reach_in_view(view, c)
+        }) {
             continue;
         }
         for center in pos.within_iter(CITY_WORK_RADIUS) {

@@ -703,6 +703,7 @@ fn ui_rules_match_core() {
         },
         "territory": {
             "workRadius": data::CITY_WORK_RADIUS,
+            "capitalReach": legatum_core::capital_supply::CAPITAL_REACH,
             "tileGoldBase": data::TILE_GOLD_BASE,
             "tileGoldPerTile": data::TILE_GOLD_PER_TILE,
             "tileRingStepPercent": data::TILE_RING_STEP_PERCENT,

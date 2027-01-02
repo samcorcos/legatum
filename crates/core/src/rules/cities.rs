@@ -4,6 +4,7 @@
 //! `process_research` (phase 8), `process_borders` (phase 9), then `scoring::update`.
 
 use crate::bitset::BitSet;
+use crate::capital_supply;
 use crate::data::{self, *};
 use crate::economy::{self, PlayerIncome};
 use crate::events::{Event, TileContestRule};
@@ -2703,15 +2704,16 @@ pub fn tile_price(city: &City, tile: Hex) -> i32 {
 /// Unowned tiles this city may buy: claim candidates within its work radius (tiles beyond it
 /// only come from growth). Any ring order; farther rings cost more.
 pub fn buy_candidates(state: &GameState, city: &City) -> Vec<Hex> {
-    buy_candidates_among(city, &claim_candidates(state, city))
+    buy_candidates_among(state, city, &claim_candidates(state, city))
 }
 
 /// `buy_candidates` from the city's `claim_candidates`.
-pub fn buy_candidates_among(city: &City, claims: &[Hex]) -> Vec<Hex> {
+pub fn buy_candidates_among(state: &GameState, city: &City, claims: &[Hex]) -> Vec<Hex> {
+    let reach = capital_supply::reach_of(state, city);
     claims
         .iter()
         .copied()
-        .filter(|h| h.distance(city.pos) <= CITY_WORK_RADIUS)
+        .filter(|h| h.distance(city.pos) <= reach)
         .collect()
 }
 
@@ -2760,7 +2762,7 @@ pub fn claim_score(state: &GameState, city: &City, focus: CityFocus, h: Hex) -> 
         return 0;
     };
     economy::tile_score(economy::owner_tile_potential(state, city.owner, t), focus)
-        + CLAIM_PULL_WEIGHT * crate::resources::border_pull(state, city.owner, city.pos, h)
+        + CLAIM_PULL_WEIGHT * crate::resources::border_pull(state, city, h)
         + if t.wonder.is_some() { 200 } else { 0 }
 }
 
@@ -2813,7 +2815,7 @@ pub(crate) fn claim_code_of_laws_tile(state: &mut GameState, id: CityId, events:
 }
 
 /// The grown tile this city gives up when it loses population: the worst unworked one (beyond
-/// `CITY_WORK_RADIUS`, so nothing is lost but the block), else its most recent claim. Ties go
+/// its reach, so nothing is lost but the block), else its most recent claim. Ties go
 /// to the more recent claim.
 pub fn next_release(state: &GameState, city: &City) -> Option<Hex> {
     let held: Vec<(usize, Hex)> = city
@@ -2844,8 +2846,9 @@ pub fn next_release(state: &GameState, city: &City) -> Option<Hex> {
             CityFocus::Balanced,
         ) + if strategic { 100 } else { 0 }
     };
+    let reach = capital_supply::reach_of(state, city);
     held.iter()
-        .filter(|(_, h)| h.distance(city.pos) > CITY_WORK_RADIUS)
+        .filter(|(_, h)| h.distance(city.pos) > reach)
         .min_by_key(|(i, h)| (keep_value(*h), std::cmp::Reverse(*i)))
         .or(held.last())
         .map(|(_, h)| *h)
@@ -2914,8 +2917,9 @@ pub fn buy_tile_check_among<R: crate::economy::Reason>(
     if !candidates().contains(&tile) {
         return Some(R::word(|| {
             format!(
-                "{} can buy only unowned tiles next to its borders, within {CITY_WORK_RADIUS} tiles",
-                city.name
+                "{} can buy only unowned tiles next to its borders, within {} tiles",
+                city.name,
+                capital_supply::reach_of(state, city)
             )
         }));
     }
@@ -3038,7 +3042,9 @@ pub(crate) fn reassign_workable_territory(state: &mut GameState, events: &mut Ve
             let from = tile.city?;
             let source = state.cities.get(&from)?;
             let at = state.map.hex_at(i);
-            if tile.owner != Some(source.owner) || at.distance(source.pos) <= CITY_WORK_RADIUS {
+            if tile.owner != Some(source.owner)
+                || at.distance(source.pos) <= capital_supply::reach_of(state, source)
+            {
                 return None;
             }
             let to = state
@@ -3047,7 +3053,8 @@ pub(crate) fn reassign_workable_territory(state: &mut GameState, events: &mut Ve
                 .filter(|city| city.owner == source.owner && city.id != from)
                 .filter_map(|city| {
                     let distance = at.distance(city.pos);
-                    (distance <= CITY_WORK_RADIUS).then_some((distance, city.id))
+                    (distance <= capital_supply::reach_of(state, city))
+                        .then_some((distance, city.id))
                 })
                 .min()?
                 .1;

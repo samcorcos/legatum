@@ -170,7 +170,7 @@ fn worked_tiles_for(state: &GameState, city: &City) -> Vec<Hex> {
 fn worked_tiles_squatted(state: &GameState, city: &City, squatted: &[Hex]) -> Vec<Hex> {
     let worked: Vec<Hex> = city
         .pos
-        .within_iter(CITY_WORK_RADIUS)
+        .within_iter(crate::capital_supply::reach_of(state, city))
         .filter(|h| *h != city.pos)
         .filter(|h| {
             state.map.get(*h).is_some_and(|t| t.city == Some(city.id)) && !squatted.contains(h)
@@ -196,12 +196,13 @@ pub(crate) fn map_wonders(state: &GameState) -> Vec<(usize, crate::wonders::Wond
 /// unit, or an at-War rival military unit on a non-city-centre tile. One pass over the units
 /// instead of one per tile (yield previews call this thousands of times a turn).
 pub(crate) fn denied_near(state: &GameState, city: &City) -> Vec<Hex> {
+    let reach = crate::capital_supply::reach_of(state, city);
     let mut out: Vec<Hex> = state
         .units
         .values()
         .filter(|u| {
             u.pos != city.pos
-                && u.pos.distance(city.pos) <= CITY_WORK_RADIUS
+                && u.pos.distance(city.pos) <= reach
                 && (u.owner.is_barbarian()
                     || (crate::rules::is_military(u.kind)
                         && crate::rules::hostile(state, city.owner, u.owner)))
@@ -214,7 +215,7 @@ pub(crate) fn denied_near(state: &GameState, city: &City) -> Vec<Hex> {
                 .camps
                 .iter()
                 .map(|c| c.pos)
-                .filter(|h| *h != city.pos && h.distance(city.pos) <= CITY_WORK_RADIUS),
+                .filter(|h| *h != city.pos && h.distance(city.pos) <= reach),
         );
     }
     if out.len() > 1 {
@@ -249,14 +250,15 @@ pub(crate) fn denial_sources(state: &GameState, owner: crate::types::PlayerId) -
 }
 
 /// [`denied_near`] computed from pre-collected [`denial_sources`].
-pub(crate) fn denied_near_from(city: &City, sources: &[Hex]) -> Vec<Hex> {
+pub(crate) fn denied_near_from(state: &GameState, city: &City, sources: &[Hex]) -> Vec<Hex> {
     if sources.is_empty() {
         return Vec::new();
     }
+    let reach = crate::capital_supply::reach_of(state, city);
     sources
         .iter()
         .copied()
-        .filter(|&h| h != city.pos && h.distance(city.pos) <= CITY_WORK_RADIUS)
+        .filter(|&h| h != city.pos && h.distance(city.pos) <= reach)
         .collect()
 }
 
@@ -332,7 +334,7 @@ pub(crate) fn city_totals_with_wonders_and_denials(
     wonders: &[(usize, crate::wonders::Wonder)],
     denials: &[Hex],
 ) -> Yields {
-    let squatted = denied_near_from(city, denials);
+    let squatted = denied_near_from(state, city, denials);
     debug_assert_eq!(squatted, denied_near(state, city));
     city_totals_squatted_with_wonders(state, city, city.producing, None, &squatted, Some(wonders))
 }
@@ -1254,7 +1256,10 @@ fn yields_base<const FULL: bool, const NEED_WORKED: bool>(
     }
 
     if FULL && !squatted.is_empty() {
-        for h in city.pos.within_iter(CITY_WORK_RADIUS) {
+        for h in city
+            .pos
+            .within_iter(crate::capital_supply::reach_of(state, city))
+        {
             if state.map.get(h).is_some_and(|t| t.city == Some(city.id)) && squatted.contains(&h) {
                 let barb = denied_by_barbarian(state, h);
                 y.note(|| {
@@ -1357,7 +1362,10 @@ fn yields_base<const FULL: bool, const NEED_WORKED: bool>(
             }
         }
     } else {
-        for h in city.pos.within_iter(CITY_WORK_RADIUS) {
+        for h in city
+            .pos
+            .within_iter(crate::capital_supply::reach_of(state, city))
+        {
             if h == city.pos {
                 continue;
             }

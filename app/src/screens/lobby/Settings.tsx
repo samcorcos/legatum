@@ -45,7 +45,7 @@ function Segmented<T extends string>({
 }
 
 /** What the setup option "New rules for peoples" changes; each people's sheet has the full rule. */
-const PEOPLES_TEST_TEXT = 'Byzantium: every other city sends half its Production and half its surplus Food to the capital. Russia: land soldiers cost 75% less (normally 50%) and fight at −20% (normally −10%).';
+const PEOPLES_TEST_TEXT = 'Byzantium: every other city sends half its Production and half its surplus Food to the capital, which works land up to 5 tiles away (normally 3). Russia: land soldiers cost 75% less (normally 50%) and fight at −20% (normally −10%).';
 
 /** Game settings. Without `onChange` it's read-only. */
 export function Settings({ lobby, onChange }: { lobby: Lobby; onChange?: (l: Lobby) => void }) {

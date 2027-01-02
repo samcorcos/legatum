@@ -816,7 +816,7 @@ impl RoadForecast {
                 unit: UnitKind::Scout,
             };
             let item = economy::egypt_nile_builds(c.producing).then_some(scout);
-            let squatted = economy::denied_near_from(c, &denials);
+            let squatted = economy::denied_near_from(state, c, &denials);
             let y = economy::city_totals_squatted_with_wonders(
                 &known,
                 c,

@@ -32,7 +32,7 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     await dismissInterstitials(page);
 
     // A second and a third city beside the capital, founded by the engine.
-    const { save, turn, towns, capital } = await page.evaluate(() => {
+    const { far, save, turn, towns, capital } = await page.evaluate(() => {
       const client = (window as unknown as GameWindow).legatum.getState().client!;
       const raw = client.save().replace(/([:,[]\s*)(-?\d{16,})(?=\s*[,\]}])/g, '$1"__n$2"');
       const state = JSON.parse(raw);
@@ -50,6 +50,12 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
         sites.push(pos);
       }
       const pack = () => JSON.stringify(state).replace(/"__n(-?\d+)"/g, '$1');
+      // A strip of land out to five tiles from the capital, on whichever side is free.
+      const along = (q: number, r: number, n: number) => ({ q: home.pos.q + q * n, r: home.pos.r + r * n });
+      const tileAt = (pos: { q: number; r: number }) => state.map.tiles[pos.r * state.map.width + pos.q + Math.floor(pos.r / 2)];
+      const strip = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, -1], [-1, 1]].map(([q, r]) => [2, 3, 4, 5].map((n) => along(q!, r!, n)))
+        .find((hexes) => hexes.every((h) => tileAt(h) && tileAt(h).owner == null && !sites.some((s) => far(s, h) < 2)))!;
+      for (const h of strip) Object.assign(tileAt(h), { owner: 0, city: home.id });
       const settlers = sites.map((pos) => {
         const id = ++state.next_unit_id;
         state.units[id] = { ...scout, id, kind: 'Settler', pos };
@@ -59,7 +65,7 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
       client.endTurn({ 0: settlers.map((unit) => ({ type: 'FoundCity', unit })) });
       for (let i = 0; i < 12; i++) client.endTurn({ 0: [] });
       const mine = client.view(0).cities.filter((c) => c.owner === 0);
-      return { save: client.save(), turn: client.view(0).turn, capital: home.id, towns: mine.filter((c) => c.id !== home.id).map((c) => c.id) };
+      return { far: strip[3]!, save: client.save(), turn: client.view(0).turn, capital: home.id, towns: mine.filter((c) => c.id !== home.id).map((c) => c.id) };
     });
     expect(towns.length).toBeGreaterThan(0);
     await openGame(page, save, { turn, waitTurn: false });
@@ -75,5 +81,15 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     await open(capital);
     await expect(page.getByTestId('city-supply')).toContainText(/^Receives \d+ Production and \d+ Food from /);
     await page.screenshot({ path: info.outputPath('capital.png') });
+    // It works the tile five away, and says so.
+    const works = await page.evaluate(([id, far]) => {
+      const city = (window as unknown as GameWindow).legatum.getState().views![0]!.cities.find((c) => c.id === id)!;
+      return city.detail!.yields.worked.some((h) => h.q === far.q && h.r === far.r);
+    }, [capital, far] as const);
+    expect(works).toBe(true);
+    await page.getByTestId('city-tiles').click();
+    await expect(page.locator('.cp-territory')).toContainText('within 5 tiles');
+    await page.locator('.cp-territory').scrollIntoViewIfNeeded();
+    await page.screenshot({ path: info.outputPath('reach.png') });
   });
 }
