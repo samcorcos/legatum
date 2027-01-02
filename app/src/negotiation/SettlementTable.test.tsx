@@ -214,7 +214,7 @@ it('the title, button and forecast follow the terms', () => {
 it('a refused demand for their last city still sends, and a title names it', () => {
   war({ last_cities: [2], cities: [city(10, 2, 0)] });
   view.players = view.players.filter((p) => p.team !== 1 || p.id === 2);
-  useGame.setState({ views: [view], client: Object.assign(useGame.getState().client!, { settlementAnswer: () => false }) });
+  useGame.setState({ views: [view], client: Object.assign(useGame.getState().client!, { settlementAnswer: () => ({ status: 'done' as const, value: false }) }) });
   open();
   move(10);
   expect(container.querySelector('h1')!.textContent).toMatch(/^Demand .+ surrender$/);
