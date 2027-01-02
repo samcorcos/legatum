@@ -89,6 +89,15 @@ export function hexToPixel(h: Hex, size: number): { x: number; y: number } {
   return { x: size * SQRT3 * (h.q + h.r / 2), y: size * 1.5 * h.r };
 }
 
+/** Eight-point compass direction of `from` relative to `to` (e.g. "north-east"). */
+export function compassFrom(to: Hex, from: Hex): string {
+  const a = hexToPixel(to, 1);
+  const b = hexToPixel(from, 1);
+  const deg = (Math.atan2(-(b.y - a.y), b.x - a.x) * 180) / Math.PI;
+  const words = ['east', 'north-east', 'north', 'north-west', 'west', 'south-west', 'south', 'south-east'];
+  return words[((Math.round(deg / 45) % 8) + 8) % 8] ?? 'east';
+}
+
 function hexRound(q: number, r: number): Hex {
   const s = -q - r;
   let rq = Math.round(q);

@@ -302,3 +302,191 @@ it('mixed attack preview on a guarded camp shows who enters first and what clear
   render(<CombinedForecastCard combined={mutualCombined} view={mutualView} />);
   expect(screen.queryByTestId('forecast-combined-camp-entry')).toBeNull();
 });
+
+it('empty-camp move preview reflects camp-entry priority across same round, different rounds, multi-turn and standing routes', () => {
+  const stepDir = (start: Hex, dir: number, steps: number) => {
+    let cur = start;
+    for (let i = 0; i < steps; i++) cur = neighbors(cur)[dir];
+    return cur;
+  };
+  const setupEmptyRace = (
+    faction: Faction,
+    opts: {
+      scoutSteps?: number;
+      soldierSteps?: number;
+      scoutKind?: UnitKind;
+      soldierKind?: UnitKind;
+      soldierGoto?: Hex;
+    } = {},
+  ) => {
+    const fx = bombardFixture();
+    fx.fixture.setup.players[0].faction = faction;
+    fx.fixture.players[0].faction = faction;
+    // Keep tiles on the east/west approaches flat Plains so arrival rounds match step counts.
+    for (const dir of [0, 3]) {
+      for (let d = 0; d <= 4; d++) {
+        const h = stepDir(fx.campAt, dir, d);
+        fx.fixture.terrain[idxOf(fx.fixture, h)] = 'Plains';
+      }
+    }
+    const scoutUnit = fx.fixture.units.find((u) => u.id === fx.campArcher)!;
+    scoutUnit.kind = opts.scoutKind ?? 'Scout';
+    scoutUnit.pos = stepDir(fx.campAt, 0, opts.scoutSteps ?? 1);
+    const soldierUnit = spawnUnit(
+      fx.fixture,
+      0,
+      opts.soldierKind ?? 'Horseman',
+      stepDir(fx.campAt, 3, opts.soldierSteps ?? 1),
+      false,
+    );
+    if (opts.soldierGoto) soldierUnit.goto = opts.soldierGoto;
+    refreshVision(fx.fixture);
+    const client = new FixtureClient();
+    client.load(coreFixture(fx.fixture));
+    const view = client.view(0);
+    const scout = view.units.find((u) => u.id === scoutUnit.id)!;
+    const soldier = view.units.find((u) => u.id === soldierUnit.id)!;
+    return { client, view, scout, soldier, campAt: fx.campAt };
+  };
+
+  const previewNote = (
+    client: FixtureClient,
+    view: ReturnType<FixtureClient['view']>,
+    unit: ReturnType<FixtureClient['view']>['units'][number],
+    target: Hex,
+    orders: Order[],
+  ) => {
+    useGame.setState(useGame.getInitialState(), true);
+    useGame.setState({ client, humans: [0], views: [view], orders: [orders], seat: 0, selection: { kind: 'unit', id: unit.id } });
+    function Cards() {
+      const s = useGame();
+      const input = { view, ownSel: unit, seat: 0, mode: s.mode, orders, orderErrors: undefined, client: s.client, forecastTick: 0, pingMode: false, hover: null, dragTarget: null };
+      const preview = useMapPreview(input);
+      return <MapCards preview={preview} view={view} ownSel={unit} seat={0} mode={s.mode} hover={null} anchor={null} mouse={false} gesturing={false} tileHoverReady={false}
+        inspectorRef={createRef()} lens="default" scoreUnit={null as never} siteAt={() => null as never} inspectedSite={null} canPing={false} clickHex={() => {}} confirmOrder={() => {}} />;
+    }
+    render(<Cards />);
+    act(() => {
+      setTapPreview({ unit: unit.id, seat: 0, turn: view.turn, mode: 'normal', target });
+      useMapTouch.setState({ touchInfo: { hex: target, placement: 'bottom', context: false } });
+    });
+    const text = screen.getByTestId('camp-clear-note').textContent!;
+    cleanup();
+    clearTouch();
+    return text;
+  };
+
+  // 1. Rome, same round 1 (Scout lower ID, Horseman higher ID): Horseman moves in first and founds a city.
+  const romeSame = setupEmptyRace('Rome');
+  expect(romeSame.scout.id).toBeLessThan(romeSame.soldier.id);
+  const horseQueued: Order[] = [{ type: 'MoveUnit', unit: romeSame.soldier.id, to: romeSame.campAt }];
+  expect(campClearLine(romeSame.view, romeSame.campAt, romeSame.scout, horseQueued)).toBe('Your Horseman moves in first and founds a city there.');
+  expect(previewNote(romeSame.client, romeSame.view, romeSame.scout, romeSame.campAt, horseQueued)).toBe('Your Horseman moves in first and founds a city there.');
+  const scoutQueued: Order[] = [{ type: 'MoveUnit', unit: romeSame.scout.id, to: romeSame.campAt }];
+  expect(campClearLine(romeSame.view, romeSame.campAt, romeSame.soldier, scoutQueued)).toBe('This Horseman moves in first and founds a city there.');
+  expect(previewNote(romeSame.client, romeSame.view, romeSame.soldier, romeSame.campAt, scoutQueued)).toBe('This Horseman moves in first and founds a city there.');
+  const bothSame = romeSame.client.endTurn({
+    0: [
+      { type: 'MoveUnit', unit: romeSame.scout.id, to: romeSame.campAt },
+      { type: 'MoveUnit', unit: romeSame.soldier.id, to: romeSame.campAt },
+    ],
+    1: [],
+    2: [],
+  });
+  expect(bothSame.events).toContainEqual(expect.objectContaining({ type: 'BarbarianCampCleared', unit: romeSame.soldier.id, gold: 0 }));
+  expect(romeSame.client.view(0).cities.some((c) => c.owner === 0 && hexEq(c.pos, romeSame.campAt))).toBe(true);
+
+  // 2. Non-Rome (India, Inca, Celts), same round 1: Horseman moves in first and takes that faction's reward.
+  const india = setupEmptyRace('India');
+  expect(campClearLine(india.view, india.campAt, india.scout, [{ type: 'MoveUnit', unit: india.soldier.id, to: india.campAt }]))
+    .toBe('Your Horseman moves in first and clears the camp for 50 Gold.');
+  expect(campClearLine(india.view, india.campAt, india.soldier, [{ type: 'MoveUnit', unit: india.scout.id, to: india.campAt }]))
+    .toBe('This Horseman moves in first and clears the camp for 50 Gold.');
+  const indiaRes = india.client.endTurn({
+    0: [
+      { type: 'MoveUnit', unit: india.scout.id, to: india.campAt },
+      { type: 'MoveUnit', unit: india.soldier.id, to: india.campAt },
+    ],
+    1: [],
+    2: [],
+  });
+  expect(indiaRes.events).toContainEqual(expect.objectContaining({ type: 'BarbarianCampCleared', unit: india.soldier.id, gold: 50 }));
+
+  const inca = setupEmptyRace('Inca');
+  expect(campClearLine(inca.view, inca.campAt, inca.scout, [{ type: 'MoveUnit', unit: inca.soldier.id, to: inca.campAt }]))
+    .toBe('Your Horseman moves in first and clears the camp for 50 Food in your nearest city.');
+  const celts = setupEmptyRace('Celts');
+  expect(campClearLine(celts.view, celts.campAt, celts.scout, [{ type: 'MoveUnit', unit: celts.soldier.id, to: celts.campAt }]))
+    .toBe('Your Horseman moves in first and clears the camp.');
+
+  // 3. Scout arrives earlier (round 1) than Horseman (round 2): Scout clears the camp for 50 Gold, even for Rome.
+  const scoutFirst = setupEmptyRace('Rome', { scoutSteps: 1, soldierSteps: 2 });
+  expect(campClearLine(scoutFirst.view, scoutFirst.campAt, scoutFirst.scout, [{ type: 'MoveUnit', unit: scoutFirst.soldier.id, to: scoutFirst.campAt }]))
+    .toBe('This Scout moves in first and clears the camp for 50 Gold.');
+  expect(campClearLine(scoutFirst.view, scoutFirst.campAt, scoutFirst.soldier, [{ type: 'MoveUnit', unit: scoutFirst.scout.id, to: scoutFirst.campAt }]))
+    .toBe('Your Scout moves in first and clears the camp for 50 Gold.');
+  const scoutFirstRes = scoutFirst.client.endTurn({
+    0: [
+      { type: 'MoveUnit', unit: scoutFirst.scout.id, to: scoutFirst.campAt },
+      { type: 'MoveUnit', unit: scoutFirst.soldier.id, to: scoutFirst.campAt },
+    ],
+    1: [],
+    2: [],
+  });
+  expect(scoutFirstRes.events).toContainEqual(expect.objectContaining({ type: 'BarbarianCampCleared', unit: scoutFirst.scout.id, gold: 50 }));
+  expect(scoutFirst.client.view(0).cities.some((c) => c.owner === 0 && hexEq(c.pos, scoutFirst.campAt))).toBe(false);
+
+  // 4. Scout arrives later (round 2) than Horseman (round 1): Horseman enters first and founds a city.
+  const horseFirst = setupEmptyRace('Rome', { scoutSteps: 2, soldierSteps: 1 });
+  expect(campClearLine(horseFirst.view, horseFirst.campAt, horseFirst.scout, [{ type: 'MoveUnit', unit: horseFirst.soldier.id, to: horseFirst.campAt }]))
+    .toBe('Your Horseman moves in first and founds a city there.');
+  expect(campClearLine(horseFirst.view, horseFirst.campAt, horseFirst.soldier, [{ type: 'MoveUnit', unit: horseFirst.scout.id, to: horseFirst.campAt }]))
+    .toBe('This Horseman moves in first and founds a city there.');
+  const horseFirstRes = horseFirst.client.endTurn({
+    0: [
+      { type: 'MoveUnit', unit: horseFirst.scout.id, to: horseFirst.campAt },
+      { type: 'MoveUnit', unit: horseFirst.soldier.id, to: horseFirst.campAt },
+    ],
+    1: [],
+    2: [],
+  });
+  expect(horseFirstRes.events).toContainEqual(expect.objectContaining({ type: 'BarbarianCampCleared', unit: horseFirst.soldier.id, gold: 0 }));
+  expect(horseFirst.client.view(0).cities.some((c) => c.owner === 0 && hexEq(c.pos, horseFirst.campAt))).toBe(true);
+
+  // 5. Same round 2 (both 2 tiles away from opposite sides, arriving turn 1): Horseman still beats Scout.
+  const roundTwo = setupEmptyRace('Rome', { scoutSteps: 2, soldierSteps: 2 });
+  expect(campClearLine(roundTwo.view, roundTwo.campAt, roundTwo.scout, [{ type: 'MoveUnit', unit: roundTwo.soldier.id, to: roundTwo.campAt }]))
+    .toBe('Your Horseman moves in first and founds a city there.');
+  const roundTwoRes = roundTwo.client.endTurn({
+    0: [
+      { type: 'MoveUnit', unit: roundTwo.scout.id, to: roundTwo.campAt },
+      { type: 'MoveUnit', unit: roundTwo.soldier.id, to: roundTwo.campAt },
+    ],
+    1: [],
+    2: [],
+  });
+  expect(roundTwoRes.events).toContainEqual(expect.objectContaining({ type: 'BarbarianCampCleared', unit: roundTwo.soldier.id, gold: 0 }));
+  expect(roundTwo.client.view(0).cities.some((c) => c.owner === 0 && hexEq(c.pos, roundTwo.campAt))).toBe(true);
+
+  // 6. Multi-turn asymmetry: Horseman arrives turn 1 while Scout is 2 turns away (4 tiles, 3 moves).
+  const multiTurn = setupEmptyRace('Rome', { scoutSteps: 4, soldierSteps: 1 });
+  expect(campClearLine(multiTurn.view, multiTurn.campAt, multiTurn.scout, [{ type: 'MoveUnit', unit: multiTurn.soldier.id, to: multiTurn.campAt }]))
+    .toBe('Your Horseman moves in first and founds a city there.');
+  expect(campClearLine(multiTurn.view, multiTurn.campAt, multiTurn.soldier, [{ type: 'MoveUnit', unit: multiTurn.scout.id, to: multiTurn.campAt }]))
+    .toBe('Clears the camp and founds a city there.');
+
+  // 7. Standing goto on Horseman counts when no order overrides it, and stops counting if Horseman gets SleepUnit.
+  const standing = setupEmptyRace('Rome');
+  const withGoto = setupEmptyRace('Rome', { soldierGoto: standing.campAt });
+  expect(campClearLine(withGoto.view, withGoto.campAt, withGoto.scout, []))
+    .toBe('Your Horseman moves in first and founds a city there.');
+  expect(campClearLine(withGoto.view, withGoto.campAt, withGoto.scout, [{ type: 'SleepUnit', unit: withGoto.soldier.id }]))
+    .toBe('Clears the camp for 50 Gold.');
+
+  // 8. Same-kind tie (two Horsemen in round 1): lower unit ID enters first, disambiguated by direction.
+  const twoHorses = setupEmptyRace('Rome', { scoutKind: 'Horseman', soldierKind: 'Horseman' });
+  expect(campClearLine(twoHorses.view, twoHorses.campAt, twoHorses.soldier, [{ type: 'MoveUnit', unit: twoHorses.scout.id, to: twoHorses.campAt }]))
+    .toBe('Your Horseman from the east moves in first and founds a city there.');
+  expect(campClearLine(twoHorses.view, twoHorses.campAt, twoHorses.scout, [{ type: 'MoveUnit', unit: twoHorses.soldier.id, to: twoHorses.campAt }]))
+    .toBe('This Horseman moves in first and founds a city there.');
+});

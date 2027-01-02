@@ -203,10 +203,19 @@ export function useMapPreview({ view, ownSel, seat, mode, orders: queued, orderE
     ? reinforcementAt(touchInfo.hex, true) : undefined;
   const peaceHere = !hover || !warView ? null : intent === 'peaceful' ? peacefulAt(warView, hover.hex)
     : mode === 'ranged' && ownSel?.military ? rangedPeaceAt(warView, hover.hex) : null;
+  // A soldier's move onto an empty camp clears it on arrival: the preview names the camp and whoever clears it.
+  const campClearText = useMemo(() => {
+    if (!warView || !activePreview || !ownSel?.military || previewPeace || aim === 'ranged' || previewDoomed || pathInfo?.unreachable) return null;
+    if (!emptyCampAt(warView, activePreview.target)) return null;
+    const exactPath = waypointBase?.length && previewTarget && hexEq(previewTarget, activePreview.target)
+      ? pathInfo?.steps?.map((s) => s.hex)
+      : undefined;
+    return campClearLine(warView, activePreview.target, ownSel, orders, exactPath);
+  }, [warView, activePreview, ownSel, previewPeace, aim, previewDoomed, pathInfo, waypointBase, previewTarget, orders]);
   return {
     tapPreview, touchInfo, activePreview, pendingMove, queuedWars, warView, aim, intent, previewTarget, shiftHeld, waypointBase, reachFrom,
     previewDoomed, pathInfo, reachTurnsAt, reinforcementAt, routeWarningAt, settlePreviewBlocker, pathAttack, rangedPeaceAt, previewPeace,
-    refusal, forecast, assault, combined, shotWhy, shotForecast, partners, attackView, previewReinforcement, peaceHere, warLater,
+    refusal, forecast, assault, combined, shotWhy, shotForecast, partners, attackView, previewReinforcement, peaceHere, warLater, campClearText,
   };
 }
 export type MapPreview = ReturnType<typeof useMapPreview>;
@@ -276,7 +285,7 @@ export type MapCardsProps = {
 
 export function MapCards({ preview, view, ownSel, seat, mode, hover, anchor, mouse, gesturing, tileHoverReady, inspectorRef, lens, scoreUnit, siteAt, inspectedSite, pinClick, canPing, placeNote, placeRefusal, placeLost, airForecast, airShot, blockedSiteNote, clickHex, confirmOrder }: MapCardsProps) {
   const { touchInfo, activePreview, aim, previewDoomed, pathInfo, previewTarget, reachTurnsAt, reinforcementAt, routeWarningAt, settlePreviewBlocker, pathAttack, previewPeace,
-    refusal, forecast, assault, combined, shotWhy, shotForecast, partners, attackView, previewReinforcement, peaceHere, warLater } = preview;
+    refusal, forecast, assault, combined, shotWhy, shotForecast, partners, attackView, previewReinforcement, peaceHere, warLater, campClearText } = preview;
   const shortTablet = useMediaQuery('(pointer: coarse) and (max-height: 730px)');
   const hoverTile = view && hover ? view.tiles[tileIndex(hover.hex, view.width, view.height)] : null;
   // A later-turn attack only confirms an order; a unit city fire destroys before anyone moves gets no Confirm button (#1632 item 19).
@@ -289,9 +298,7 @@ export function MapCards({ preview, view, ownSel, seat, mode, hover, anchor, mou
   );
 
   const joins = view && inspectedSite ? joinsNote(view, inspectedSite.pos) : undefined;
-  // A soldier's move onto an empty camp clears it on arrival: the preview names the camp and what clearing it gives.
-  const clearsCamp = !!view && !!activePreview && !!ownSel?.military && !previewPeace && aim !== 'ranged' && !previewDoomed && !pathInfo?.unreachable
-    && emptyCampAt(view, activePreview.target);
+  const clearsCamp = campClearText !== null;
 
   return (
     <>
@@ -341,7 +348,7 @@ export function MapCards({ preview, view, ownSel, seat, mode, hover, anchor, mou
           {previewReinforcement && (previewReinforcement.late
             ? <p className="route-warning" role="status" data-testid="reinforcement-note"><Icon name="ui-alert" size={13} className="ui-mark" /> <Amounts text={previewReinforcement.text} /></p>
             : <p className="reinforce-good" role="status" data-testid="reinforcement-note"><Amounts text={previewReinforcement.text} /></p>)}
-          {clearsCamp && <p className="reinforce-good" data-testid="camp-clear-note"><Amounts text={campClearLine(view, activePreview.target, ownSel!.kind)} /></p>}
+          {campClearText && <p className="reinforce-good" data-testid="camp-clear-note"><Amounts text={campClearText} /></p>}
           {confirmButton}
           {!refusal && !previewDoomed && <p className="muted">{mouse ? (confirmVerb === 'order' ? 'Or right-click to give this order here.' : `Or right-click to ${confirmVerb} here.`) : 'Or tap this tile again to confirm.'}</p>}
         </>}

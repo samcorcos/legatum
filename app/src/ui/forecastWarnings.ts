@@ -7,7 +7,7 @@ import { Game } from '../wasm-pkg/legatum.js';
 import { effectiveProduction } from '../orders';
 import { allyCityAt, atWar, barbariansSpareMe, isThreat } from '../diplomacy';
 import { capitalFallOf, townsTurn, townsTurnBrief } from '../buyCity';
-import { distance, hexEq, hexToPixel } from '../hex';
+import { distance, hexEq } from '../hex';
 import { formatBreakdown } from '../format';
 import { ownerName } from '../barbarians';
 import { itemCosts, withThe } from '../resources';
@@ -340,13 +340,7 @@ export function assaultShareLines(a: CityAssaultForecast, cityName: string, labe
 }
 
 /** Eight-way compass word for where `from` lies seen from `to` ("north-west"), for naming an attack by where it comes from. */
-export function compassFrom(to: Hex, from: Hex): string {
-  const a = hexToPixel(to, 1);
-  const b = hexToPixel(from, 1);
-  const deg = (Math.atan2(-(b.y - a.y), b.x - a.x) * 180) / Math.PI;
-  const words = ['east', 'north-east', 'north', 'north-west', 'west', 'south-west', 'south', 'south-east'];
-  return words[((Math.round(deg / 45) % 8) + 8) % 8] ?? 'east';
-}
+export { compassFrom } from '../hex';
 
 /**
  * What the city's Walls do to this attack (core `WallsForecast`): the Walls bar takes the hit first, at half damage unless the attacking unit

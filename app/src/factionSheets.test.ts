@@ -62,6 +62,7 @@ describe('faction sheets', () => {
     expect(FACTION_SHEETS.Rome.pairs[0].strengthDetail).toBe('A full-health melee veteran (level 1 or higher) can found a city; the unit is consumed.');
     expect(FACTION_SHEETS.Rome.pairs[0].price).toBe('Rome cannot train or buy Settlers.');
     expect(FACTION_SHEETS.Rome.pairs[1].strength).toBe('Clearing a barbarian camp can found a city there.');
+    expect(FACTION_SHEETS.Rome.pairs[1].strengthDetail).toBe('Clearing a camp on a valid site founds a city instead of paying Gold. A Scout takes Gold instead.');
     expect(FACTION_SHEETS.Rome.pairs[2].strength).toBe('Your units get +50% strength against barbarians.');
     expect(FACTION_SHEETS.Rome.pairs.slice(0, 3).some((pair) => pair.onCard)).toBe(false);
     expect(FACTION_SHEETS.Rome.pairs.slice(3).every((pair) => pair.onCard)).toBe(true);
