@@ -135,6 +135,9 @@ impl<'a> Planner<'a> {
             .iter()
             .filter_map(|id| {
                 let u = sim.units.iter().find(|u| u.id == *id)?;
+                if !data::has_siege(u.kind, u.siege) && !data::can_have_siege(u.kind) {
+                    return None;
+                }
                 Some((u.id, crate::composition::charges(u.kind)))
             })
             .collect();
@@ -311,7 +314,11 @@ impl<'a> Planner<'a> {
             return;
         }
         let (refit_gold, refitting) = self.wall_proof_refits(&force);
-        let wanted = Self::siege_wanted(force.len()) as i32;
+        let eligible_count = force
+            .iter()
+            .filter(|u| data::has_siege(u.kind, u.siege) || data::can_have_siege(u.kind))
+            .count();
+        let wanted = Self::siege_wanted(eligible_count) as i32;
         let mut have = force
             .iter()
             .filter(|u| data::has_siege(u.kind, u.siege))
@@ -643,8 +650,8 @@ mod tests {
                 .city(2, ME, off(8, 10), 3)
                 .city(9, ENEMY, off(12, 6), 3)
                 .walled(9)
-                .unit(1, ME, UnitKind::Knight, off(16, 12))
-                .unit(2, ME, UnitKind::Knight, off(8, 12))
+                .unit(1, ME, UnitKind::Pikeman, off(16, 12))
+                .unit(2, ME, UnitKind::Pikeman, off(8, 12))
                 .unit_hp(20, ENEMY, UnitKind::FieldCannon, cannon, 20)
                 .build();
             for c in view.cities.iter_mut().filter(|c| c.owner == ME) {
@@ -996,5 +1003,58 @@ mod tests {
             )),
             "queued Factory must survive final supply budgeting: {budgeted:?}"
         );
+    }
+
+    #[test]
+    fn mixed_force_with_horses_still_plans_siege_for_melee_and_ranged_while_all_horse_plans_none() {
+        let mut view = ViewBuilder::new(20, 14)
+            .known_techs(&[TechId::Masonry, TechId::Mathematics])
+            .gold(2000)
+            .city(1, ME, off(4, 6), 3)
+            .city(9, ENEMY, off(10, 6), 3)
+            .walled(9)
+            .unit(1, ME, UnitKind::Spearman, off(4, 7))
+            .unit(2, ME, UnitKind::Archer, off(5, 6))
+            .unit(3, ME, UnitKind::Horseman, off(4, 5))
+            .build();
+        for u in view
+            .units
+            .iter_mut()
+            .filter(|u| data::can_have_siege(u.kind))
+        {
+            u.siege_offer = Some(
+                SiegeOffer {
+                    price: Breakdown::default(),
+                    blocker: None,
+                    waits_for_gold: false,
+                }
+                .into(),
+            );
+        }
+        view.stockpiles.push(crate::fixture::stockpile(
+            legatum_core::SupplyKind::Iron,
+            30,
+            2,
+        ));
+        let p = planner(&view);
+        let city = view
+            .cities
+            .iter()
+            .find(|c| c.id == legatum_core::CityId(9))
+            .unwrap();
+
+        // Mixed force (Spearman + Archer + Horseman): covers the 2 eligible units without failing
+        // the all-or-nothing check on the Horseman.
+        let mut sim = view.clone();
+        let used = p.add_siege_cover(&mut sim, city, &[UnitId(1), UnitId(2), UnitId(3)], true);
+        assert_eq!(used.planned, 2);
+        assert!(sim.units.iter().find(|u| u.id == UnitId(1)).unwrap().siege);
+        assert!(sim.units.iter().find(|u| u.id == UnitId(2)).unwrap().siege);
+        assert!(!sim.units.iter().find(|u| u.id == UnitId(3)).unwrap().siege);
+
+        // All-horse force: 0 eligible units, so nothing is planned.
+        let mut sim_horses = view.clone();
+        let used_horses = p.add_siege_cover(&mut sim_horses, city, &[UnitId(3)], true);
+        assert_eq!(used_horses.planned, 0);
     }
 }

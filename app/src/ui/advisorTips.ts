@@ -126,10 +126,10 @@ const cityBuildSteps = (selection: { kind: string; id: number } | null, city: Ci
  * For the Celts, whose cities train no soldiers: the soldier to hire now at the free place nearest `near`, and the steps to it
  * (the camp, or the capital standing in for one, then its row). `wanted`: the one to name if it can be hired, else the strongest.
  */
-export function hireSteps(v: PlayerView, touch: boolean, selection: { kind: string; id: number } | null, near: Hex, orders: readonly Order[], wanted?: UnitKind): (Pick<Tip, 'steps'> & { current: number; unit: UnitKind; at: Hex; city?: CityView }) | null {
+export function hireSteps(v: PlayerView, touch: boolean, selection: { kind: string; id: number } | null, near: Hex, orders: readonly Order[], wanted?: UnitKind, allow?: (kind: UnitKind) => boolean): (Pick<Tip, 'steps'> & { current: number; unit: UnitKind; at: Hex; city?: CityView }) | null {
   const strength = (kind: UnitKind) => Math.max(UNIT_STATS[kind].strength, UNIT_STATS[kind].ranged);
   for (const site of [...v.hire?.sites ?? []].sort((a, b) => distance(a.at, near) - distance(b.at, near))) {
-    const { rows, queued } = hireChoices(v, site, orders), open = queued ? [] : rows.filter((r) => !r.reason).map((r) => r.option.unit);
+    const { rows, queued } = hireChoices(v, site, orders), open = queued ? [] : rows.filter((r) => !r.reason && (!allow || allow(r.option.unit))).map((r) => r.option.unit);
     const unit = open.find((kind) => kind === wanted) ?? [...open].sort((a, b) => strength(b) - strength(a))[0];
     if (!unit) continue;
     const city = site.capital ? v.cities.find((c) => hexEq(c.pos, site.at)) : undefined;

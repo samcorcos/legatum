@@ -917,6 +917,109 @@ fn the_mongols_buy_siege_as_soon_as_they_know_mathematics() {
 }
 
 #[test]
+fn horse_mounted_units_never_have_siege_while_melee_ranged_and_armour_do() {
+    use crate::kind_set::KindSet;
+    let all_siege_techs: KindSet<TechId> =
+        [TechId::Mathematics, TechId::Machinery, TechId::Metallurgy]
+            .into_iter()
+            .collect();
+
+    // Every horse-mounted unit (Horseman through Cavalry) never gets equipped or built-in Siege.
+    for kind in [
+        UnitKind::Horseman,
+        UnitKind::Cataphract,
+        UnitKind::Knight,
+        UnitKind::Cuirassier,
+        UnitKind::Cavalry,
+    ] {
+        assert!(!data::can_have_siege(kind), "{kind:?}");
+        assert!(!data::built_in_siege(kind), "{kind:?}");
+        assert!(!data::has_siege(kind, false), "{kind:?}");
+        assert!(!data::has_siege(kind, true), "{kind:?}");
+        assert_eq!(
+            data::siege_cover(kind, Some(&all_siege_techs)),
+            0,
+            "{kind:?}"
+        );
+    }
+
+    // Pre-Industrial melee and ranged units can equip Siege (not built in).
+    for kind in [
+        UnitKind::Spearman,
+        UnitKind::Phalangite,
+        UnitKind::Pikeman,
+        UnitKind::Musketman,
+        UnitKind::Archer,
+        UnitKind::CompositeArcher,
+        UnitKind::Crossbowman,
+        UnitKind::Arquebusier,
+    ] {
+        assert!(data::can_have_siege(kind), "{kind:?}");
+        assert!(!data::built_in_siege(kind), "{kind:?}");
+        assert!(data::has_siege(kind, true), "{kind:?}");
+        assert_eq!(
+            data::siege_cover(kind, Some(&all_siege_techs)),
+            3,
+            "{kind:?}"
+        );
+    }
+
+    // Industrial+ melee/ranged and mechanised armour (Early Tank onward) have built-in Siege.
+    for (kind, expected_tier) in [
+        (UnitKind::Rifleman, 4),
+        (UnitKind::FieldCannon, 4),
+        (UnitKind::EarlyTank, 5),
+        (UnitKind::Tank, 6),
+        (UnitKind::MainBattleTank, 7),
+        (UnitKind::AutonomousArmour, 8),
+    ] {
+        assert!(!data::can_have_siege(kind), "{kind:?}");
+        assert!(data::built_in_siege(kind), "{kind:?}");
+        assert!(data::has_siege(kind, false), "{kind:?}");
+        assert_eq!(data::siege_cover(kind, None), expected_tier, "{kind:?}");
+    }
+
+    // Order validation and view offers refuse every horse unit, including Keshig, War Elephant,
+    // and Cossack, while Egypt's Chariot Archer (ranged) stays eligible.
+    for (faction, kind, expected_name) in [
+        (Faction::Athens, UnitKind::Horseman, "Horseman"),
+        (Faction::Athens, UnitKind::Cavalry, "Cavalry"),
+        (Faction::Mongols, UnitKind::Knight, "Keshig"),
+        (Faction::India, UnitKind::Knight, "War Elephant"),
+        (Faction::Russia, UnitKind::Cavalry, "Cossack"),
+    ] {
+        let (mut s, _, _) = siege_game();
+        s.player_mut(P0).faction = faction;
+        let u = spawn_unit(&mut s, P0, kind, at(5, 6));
+        let err = validate_orders(&s, P0, &[siege(u)])
+            .first()
+            .map(|e| e.message.clone())
+            .expect("mounted Siege must be refused");
+        assert!(
+            err.contains(&format!("{expected_name} cannot have Siege")),
+            "{faction:?} {kind:?}: {err}"
+        );
+        let view = player_view(&s, P0);
+        let card = view.units.iter().find(|v| v.id == u).unwrap();
+        assert!(card.siege_offer.is_none(), "{faction:?} {kind:?}");
+    }
+
+    let (mut s, _, _) = siege_game();
+    s.player_mut(P0).faction = Faction::Egypt;
+    let chariot = spawn_unit(&mut s, P0, UnitKind::Archer, at(5, 6));
+    assert!(validate_orders(&s, P0, &[siege(chariot)]).is_empty());
+    let view = player_view(&s, P0);
+    assert!(
+        view.units
+            .iter()
+            .find(|v| v.id == chariot)
+            .unwrap()
+            .siege_offer
+            .is_some()
+    );
+}
+
+#[test]
 fn the_unit_card_offers_siege_at_zero_gold_and_reports_iron_shortage() {
     let (mut s, a, _) = siege_game();
     let scout = spawn_unit(&mut s, P0, UnitKind::Scout, at(5, 6));

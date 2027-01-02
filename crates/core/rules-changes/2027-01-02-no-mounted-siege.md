@@ -1,0 +1,1 @@
+Horse-mounted units (Horseman, Cataphract, Knight, Cuirassier, Cavalry, including Keshig, War Elephant, and Cossack) cannot equip Siege and no longer have built-in Siege (#5384). Equippable Siege is limited to pre-Industrial melee and ranged units; built-in Siege applies to Industrial+ melee and ranged units and mechanised armour from Early Tank onward.

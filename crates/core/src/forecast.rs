@@ -209,7 +209,7 @@ pub struct WallsForecast {
     pub tier: u8,
     /// The siege tier of the attacker (`data::siege_cover`), 0 when it has no Siege.
     pub covered: u8,
-    /// The attacker has Siege built in (an Industrial or later land unit, `data::built_in_siege`):
+    /// The attacker has Siege built in (Industrial+ melee/ranged or armour, `data::built_in_siege`):
     /// it covers levels through its own era tier.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub built_in: bool,

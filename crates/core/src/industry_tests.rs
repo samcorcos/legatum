@@ -2189,20 +2189,29 @@ fn classical_units_are_free_and_siege_uses_steel_until_industrial() {
             None
         );
     }
-    let cataphract = spawn_unit(&mut s, p0, UnitKind::Cataphract, Hex::from_offset(4, 4));
+    let phalangite = spawn_unit(&mut s, p0, UnitKind::Phalangite, Hex::from_offset(4, 4));
+    let cataphract = spawn_unit(&mut s, p0, UnitKind::Cataphract, Hex::from_offset(4, 5));
 
-    // Equipping Siege without a Forge/Steel is blocked for Steel.
-    let siege_order = vec![crate::Order::UpgradeSiege { unit: cataphract }];
+    // Horse-mounted units cannot equip Siege even with Steel (#5384).
+    stock(&mut s, p0, &[(SupplyKind::Steel, 10)]);
+    let mounted_siege = vec![crate::Order::UpgradeSiege { unit: cataphract }];
+    let mounted_errs = crate::rules::validate_orders(&s, p0, &mounted_siege);
+    assert_eq!(mounted_errs.len(), 1);
+    assert!(mounted_errs[0].message.contains("cannot have Siege"));
+
+    // Equipping Siege on a melee unit without a Forge/Steel is blocked for Steel.
+    s.player_mut(p0).stock.clear();
+    let siege_order = vec![crate::Order::UpgradeSiege { unit: phalangite }];
     assert!(!crate::rules::validate_orders(&s, p0, &siege_order).is_empty());
 
     // 10 Steel pay for it, once.
     stock(&mut s, p0, &[(SupplyKind::Steel, 10)]);
     assert!(crate::rules::validate_orders(&s, p0, &siege_order).is_empty());
     let (after_siege, _) = resolve_turn(&s, &BTreeMap::from([(p0, siege_order)]));
-    assert!(after_siege.units[&cataphract].siege);
+    assert!(after_siege.units[&phalangite].siege);
     assert!(after_siege.player(p0).stock.is_empty());
     let (later, _) = resolve_turn(&after_siege, &BTreeMap::new());
-    assert!(later.units[&cataphract].siege);
+    assert!(later.units[&phalangite].siege);
 }
 
 #[test]
