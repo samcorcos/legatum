@@ -72,7 +72,7 @@ The Greek Ministry of Culture covers the ruin of Mistras in 1825, the new Sparta
 
 **Disputed or uncertain** Britannica credits the plan to Baron Jochmus, and [Efimerida ton Syntakton](https://www.efsyn.gr/arheio/mnimeia-tis-polis/172574_moyseio-tis-paradosis/) to Friedrich Stauffert. A few people stayed at Mystras until the 1950s.
 
-## World War Age
+## Electronic Age
 
 ### Call the emigrants home
 

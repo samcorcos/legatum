@@ -529,7 +529,7 @@ const PRIZE_PLURALS: &[(&str, &str)] = &[
     ("Cavalry", "Cavalry"),
     ("Chariot Archer", "Chariot Archers"),
     ("Combat Drone", "Combat Drones"),
-    ("Cossack", "Cossacks"),
+    ("Conscript", "Conscripts"),
     ("Crossbowman", "Crossbowmen"),
     ("Cuirassier", "Cuirassiers"),
     ("Eagle Warrior", "Eagle Warriors"),
@@ -577,7 +577,7 @@ fn every_unit_prize_has_a_correct_plural() {
 }
 
 /// Roughly what a mission costs in Production at list prices: its building, its Walls, new units
-/// of its own Age, and 2 Gold saved for 1. Russia pays half for soldiers. Growth, roads and turns of a project are left out.
+/// of its own Age, and 2 Gold saved for 1. Russia pays a quarter for soldiers. Growth, roads and turns of a project are left out.
 fn cost(f: Faction, slot: Slot, m: &Mission) -> i32 {
     let price = |d: &Deed| match *d {
         Deed::Build(b) => data::building_stats_for(f, b).cost,
@@ -594,8 +594,8 @@ fn cost(f: Faction, slot: Slot, m: &Mission) -> i32 {
                 .filter(|u| u.requires.map_or(1, data::era_index) <= slot.age())
                 .map(|u| u.cost)
                 .max();
-            let half = if f == Faction::Russia { 2 } else { 1 };
-            one.unwrap_or(0) * units / half
+            let div = if f == Faction::Russia { 4 } else { 1 };
+            one.unwrap_or(0) * units / div
         }
         _ => 0,
     };

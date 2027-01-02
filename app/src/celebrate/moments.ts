@@ -3,7 +3,7 @@ import type { Alarm } from './alarms';
 import type { UnitIntroCard } from './unitIntroModel';
 import { pluralName, upperFirst, verbFor } from '../plural';
 import type { NamingCard } from './naming';
-import type { BuildingKind, CityView, Event, Faction, Hex, PlayerId, PlayerView, ProductionItem, Resource, RuinReward, TeamId, TileContestRule, TreatyKind, UnitKind, Wonder } from '../types';
+import type { BuildingKind, CityView, Event, Faction, Hex, PlayerId, PlayerView, ProductionItem, Resource, RuinResearch, RuinReward, TeamId, TileContestRule, TreatyKind, UnitKind, Wonder } from '../types';
 import { ageName, BUILDING_NAME, BUILDING_STATS, buildingCardStats, RULES, techName, isGreatWork, itemName, wallLevelLabel, isNoGoldPlayer, eraWords } from '../data';
 import { isIndustryMode } from '../industry';
 import { TECH_QUOTE } from '../techQuotes';
@@ -221,6 +221,7 @@ function attachNaturalWondersForTurn(out: Moment[], before: PlayerView | null, a
       details: claimed ? [bonus, wonderDiscoveryLine(wonder, true)] : [bonus],
       deltas: [],
       art: wonderArt(wonder, 'a'),
+      keepDetails: true,
       ...(claimed ? { naturalWonder: wonder, noReward: true } : {}),
     });
   }
@@ -262,7 +263,36 @@ export function tileBuyLostReason(winner: string, rule: TileContestRule): string
 /** What a failed tile purchase leaves you to do. */
 export const TILE_BUY_LOST_NEXT = 'You keep your Gold and can buy another tile next turn.';
 
-export function ruinText(reward: RuinReward, cityName: (id: number) => string, faction?: Faction, industry = false): { title: string; effect: string; lore: string; details: string[]; tier: Tier; deltas: Moment['deltas']; gains: Gain[]; emblem: Emblem } {
+function ruinResearchDetails(research: RuinResearch, amount: number, bonusScience: number, industry: boolean): string[] {
+  const total = amount + bonusScience;
+  const label = techName(research.tech, industry);
+  if (research.progress_before >= research.cost) {
+    // The bank already paid for this turn's tech (one completes per turn), so the find carries over.
+    const kept = amount > 0 && bonusScience > 0
+      ? `The +${total} Science (+${amount} from the ruin, +${bonusScience} from Athens) is kept`
+      : `The +${total} is kept`;
+    return [
+      `${label} completed this turn with Science you had stored.`,
+      `${kept}: ${research.progress_before + total - research.cost} Science stored toward your next research.`,
+    ];
+  }
+  const split = amount > 0 && bonusScience > 0 ? ` (+${amount} from the ruin, +${bonusScience} from Athens)` : '';
+  return [
+    research.completes ? `${label} completed this turn.`
+      : research.turns_saved === null ? `Stored toward ${label}; no ongoing Science income.`
+      : `${label}: ${research.turns_saved} future turn${research.turns_saved === 1 ? '' : 's'} saved at this turn’s income.`,
+    `${research.progress_before} → ${research.progress_before + total} / ${research.cost} Science before this turn’s research is counted${split}; includes ${research.income} income this turn.`,
+  ];
+}
+
+export function ruinText(
+  reward: RuinReward,
+  cityName: (id: number) => string,
+  faction?: Faction,
+  industry = false,
+  bonusScience = 0,
+  bonusResearch: RuinResearch | null = null,
+): { title: string; effect: string; lore: string; details: string[]; tier: Tier; deltas: Moment['deltas']; gains: Gain[]; emblem: Emblem } {
   const text: ReturnType<typeof ruinText> = (() => { switch (reward.kind) {
     case 'Gold': return {
       title: 'The buried hoard', effect: `+${reward.amount} Gold`,
@@ -276,17 +306,10 @@ export function ruinText(reward: RuinReward, cityName: (id: number) => string, f
     case 'Science': return {
       title: 'An archive still awake', effect: `+${reward.amount} stored Science`,
       lore: 'Beneath the dust, a voice had kept its vigil.',
-      details: reward.research ? reward.research.progress_before >= reward.research.cost ? [
-        // The bank already paid for this turn's tech (one completes per turn), so the find carries over.
-        `${techName(reward.research.tech, industry)} completed this turn with Science you had stored.`,
-        `The +${reward.amount} is kept: ${reward.research.progress_before + reward.amount - reward.research.cost} Science stored toward your next research.`,
-      ] : [
-        reward.research.completes ? `${techName(reward.research.tech, industry)} completed this turn.`
-          : reward.research.turns_saved === null ? `Stored toward ${techName(reward.research.tech, industry)}; no ongoing Science income.`
-          : `${techName(reward.research.tech, industry)}: ${reward.research.turns_saved} future turn${reward.research.turns_saved === 1 ? '' : 's'} saved at this turn’s income.`,
-        `${reward.research.progress_before} → ${reward.research.progress_before + reward.amount} / ${reward.research.cost} Science before this turn’s research is counted; includes ${reward.research.income} income this turn.`,
-      ] : ['Stored for your next research.'],
-      tier: reward.research?.completes ? 'major' : 'notable', deltas: [{ counter: 'science', amount: reward.amount }],
+      details: reward.research
+        ? ruinResearchDetails(reward.research, reward.amount, bonusScience, industry)
+        : ['Stored for your next research.'],
+      tier: reward.research?.completes ? 'major' : 'notable', deltas: [{ counter: 'science', amount: reward.amount + bonusScience }],
       gains: [{ icon: 'yield-science', text: `+${reward.amount} stored Science` }], emblem: 'ruin',
     };
     case 'Population': {
@@ -305,11 +328,19 @@ export function ruinText(reward: RuinReward, cityName: (id: number) => string, f
       gains: [{ icon: 'unit-scout', text: `+1 free ${itemName({ kind: 'Unit', unit: 'Scout' }, faction)}` }], emblem: 'ruin',
     };
   } })();
-  if (faction !== 'Athens') return text;
-  return { ...text, effect: `${text.effect} · +20 Science (Athens)`,
-    details: [...text.details, '+20 Science (Athens).'],
-    deltas: [...text.deltas, { counter: 'science', amount: 20 }],
-    gains: [...text.gains, { icon: 'yield-science', text: '+20 Science (Athens)' }] };
+  if (bonusScience <= 0) return text;
+  const bonusLabel = `+${bonusScience} Science (Athens)`;
+  const bonusDetails = reward.kind === 'Science'
+    ? (reward.research ? [] : [`${bonusLabel}.`])
+    : [`${bonusLabel}.`, ...(bonusResearch ? ruinResearchDetails(bonusResearch, 0, bonusScience, industry) : [])];
+  return {
+    ...text,
+    effect: `${text.effect} · ${bonusLabel}`,
+    tier: text.tier === 'major' || bonusResearch?.completes ? 'major' : 'notable',
+    details: [...text.details, ...bonusDetails],
+    deltas: reward.kind === 'Science' ? text.deltas : [...text.deltas, { counter: 'science', amount: bonusScience }],
+    gains: [...text.gains, { icon: 'yield-science', text: bonusLabel }],
+  };
 }
 
 /** "+1 Production in Bukhara": what a completed world wonder adds to its city, or null when it adds no yield. */
@@ -442,16 +473,31 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
           deltas: [{ counter: e.gold ? 'gold' : 'science', amount: e.gold || e.science }],
           gains: [{ icon: e.gold ? 'yield-gold' : 'yield-science', text: reward }],
           art: wonderArt(e.wonder, 'a'),
+          keepDetails: true,
         }); break;
       }
       case 'RuinExplored': {
-        const text = ruinText(e.reward, cityName, faction(e.owner), isIndustryMode(after));
+        const ownerFaction = faction(e.owner);
+        const industry = isIndustryMode(after);
+        const bonusScience = e.bonus_science ?? 0;
+        const text = ruinText(e.reward, cityName, ownerFaction, industry, bonusScience, e.bonus_research ?? null);
         if (e.owner === viewer && e.reward.kind === 'Gold') {
           const buys = after.cities.filter((c) => c.owner === viewer && c.detail?.producing && c.detail.buy_cost !== null)
             .sort((a, b) => a.detail!.buy_cost! - b.detail!.buy_cost! || a.id - b.id);
           const city = buys[0];
-          text.details.push(city ? `Current Buy: ${itemName(city.detail!.producing!, faction(city.owner))}, ${city.detail!.buy_cost} Gold in ${city.name}. ${after.economy.gold >= city.detail!.buy_cost! ? 'Affordable now.' : `${city.detail!.buy_cost! - after.economy.gold} more Gold needed.`}`
-            : 'Choose a city’s production to see its current Buy price.');
+          const affordable = e.reward.affordable && after.economy.gold >= e.reward.affordable.cost
+            ? [`Made affordable: ${itemName(e.reward.affordable.item, ownerFaction)}, ${e.reward.affordable.cost} Gold in ${cityName(e.reward.affordable.city)}.`]
+            : [];
+          const buyLine = city
+            ? `Current Buy: ${itemName(city.detail!.producing!, faction(city.owner))}, ${city.detail!.buy_cost} Gold in ${city.name}. ${after.economy.gold >= city.detail!.buy_cost! ? 'Affordable now.' : `${city.detail!.buy_cost! - after.economy.gold} more Gold needed.`}`
+            : 'Choose a city’s production to see its current Buy price.';
+          text.details = [
+            `Treasury: ${after.economy.gold} Gold.`,
+            ...affordable,
+            buyLine,
+            ...(bonusScience > 0 ? [`+${bonusScience} Science (Athens).`] : []),
+            ...(bonusScience > 0 && e.bonus_research ? ruinResearchDetails(e.bonus_research, 0, bonusScience, industry) : []),
+          ];
         }
         const reward = e.reward;
         const scout = reward.kind === 'FreeScout' ? after.units.find((u) => u.id === reward.unit) : undefined;

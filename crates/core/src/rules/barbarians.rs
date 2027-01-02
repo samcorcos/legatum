@@ -179,8 +179,9 @@ pub struct Camp {
     #[serde(default)]
     pub next_raid_turn: u32,
     pub next_spawn_turn: u32,
-    /// Raised by this empire's Call the warbands rite (`Action::CallTheWild`): an ordinary camp in
-    /// every way except that borders never disperse it and its raiser gets no Gold for clearing it.
+    /// Raised by or for this Celtic empire (starting camp, periodic land camp, or city sack):
+    /// an ordinary camp in every way except that borders never disperse it and its host gets no
+    /// Gold for clearing it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rite: Option<PlayerId>,
     /// Gold carried home from pillage, burned cities and looted capitals; the camp spends it on
@@ -747,7 +748,7 @@ fn scout_goto(
 /// Strength of empire unit `d` defending where it stands (its promotions, terrain and rest count).
 fn defence_of(state: &GameState, d: &crate::state::Unit) -> i32 {
     let terrain = state.map.get(d.pos).map_or(Terrain::Plains, |t| t.terrain);
-    let off = state.setup.rule_experiments.fighting_rules();
+    let off = state.setup.rule_experiments.faction_rules_off;
     let faction = state.player(d.owner).faction;
     let made_by = state.made_by(d);
     combat::unit_defense_total_rules(
@@ -760,13 +761,6 @@ fn defence_of(state: &GameState, d: &crate::state::Unit) -> i32 {
         d.fortify,
         super::promotion::level_for_rules(off, faction, d.xp),
     ) + combat::rome_barbarian_bonus_rules(off, faction, made_by, d.kind, false, true)
-        + combat::cossack_homeland_bonus_rules(
-            off,
-            faction,
-            made_by,
-            d.kind,
-            combat::in_or_adjacent_own_territory(state, d.owner, d.pos),
-        )
         + crate::handicap::strength_change(
             crate::handicap::of(state, d.owner).strength,
             data::unit_stats_made_by_rules(off, faction, made_by, d.kind).strength,
@@ -815,7 +809,7 @@ fn odds(u: &crate::state::Unit, attack: i32, defence: i32) -> (i32, i32) {
 
 /// Expected damage empire unit `v` deals to barbarian `u` standing at `at`.
 fn blow(state: &GameState, v: &crate::state::Unit, u: &crate::state::Unit, at: Hex) -> i32 {
-    let off = state.setup.rule_experiments.fighting_rules();
+    let off = state.setup.rule_experiments.faction_rules_off;
     let faction = state.player(v.owner).faction;
     let made_by = state.made_by(v);
     let level = super::promotion::level_for_rules(off, faction, v.xp);
@@ -828,13 +822,6 @@ fn blow(state: &GameState, v: &crate::state::Unit, u: &crate::state::Unit, at: H
     };
     let attack = total(off, faction, made_by, v.kind, v.hp, level)
         + combat::rome_barbarian_bonus_rules(off, faction, made_by, v.kind, ranged, true)
-        + combat::cossack_homeland_bonus_rules(
-            off,
-            faction,
-            made_by,
-            v.kind,
-            combat::in_or_adjacent_own_territory(state, v.owner, v.pos),
-        )
         + crate::handicap::strength_change(
             crate::handicap::of(state, v.owner).strength,
             if ranged { stats.ranged } else { stats.strength },
@@ -1480,64 +1467,8 @@ fn prowl(state: &GameState, u: &crate::state::Unit, city: &City, walled: bool) -
     beside(state, city.pos, u.pos, distance).map_or(Act::Hold, Act::Goto)
 }
 
-/// A rite camp never stands on its city's own tile; it takes the farthest free tile of the
-/// territory, which is next to a young city (its territory is the one ring) and farther out as
-/// the city grows.
-pub const RITE_MIN_CITY_DISTANCE: i32 = 1;
-/// Rite camps keep this far from every other camp.
+/// Celtic camps raised by a sack keep this far from every other camp.
 pub const RITE_MIN_CAMP_DISTANCE: i32 = 2;
-
-/// Where Call the warbands would raise a camp for `city`, or None when its territory has no valid
-/// tile: the farthest tile from the city (ties: the lowest hex, never the city's own) of its own territory,
-/// passable, free of cities, ruins, units and camps, with a passable neighbour for the scout
-/// and `RITE_MIN_CAMP_DISTANCE` from every camp (`taken` are camps raised earlier in the same
-/// call).
-fn rite_site(state: &GameState, p: PlayerId, city: &City, taken: &[Hex]) -> Option<Hex> {
-    let camps: Vec<Hex> = state
-        .barbarians
-        .iter()
-        .flat_map(|b| b.camps.iter().map(|c| c.pos))
-        .chain(taken.iter().copied())
-        .collect();
-    city.pos
-        .within(data::CITY_WORK_RADIUS)
-        .into_iter()
-        .filter(|h| {
-            let Some(t) = state.map.get(*h) else {
-                return false;
-            };
-            t.owner == Some(p)
-                && t.city == Some(city.id)
-                && !t.ruin
-                && passable(state, *h)
-                && city.pos.distance(*h) >= RITE_MIN_CITY_DISTANCE
-                && state.city_at(*h).is_none()
-                && state.units_at(*h).next().is_none()
-                && camps
-                    .iter()
-                    .all(|c| c.distance(*h) >= RITE_MIN_CAMP_DISTANCE)
-                && h.neighbors().iter().any(|n| passable(state, *n))
-        })
-        .min_by_key(|h| (std::cmp::Reverse(city.pos.distance(*h)), *h))
-}
-
-/// What Call the warbands raises now: one camp per city without a camp and with a valid tile,
-/// in city-id order.
-/// Validation, the view's preview and resolution all read this.
-pub fn rite_plan(state: &GameState, p: PlayerId) -> Vec<(CityId, Hex)> {
-    let mut taken = Vec::new();
-    let mut plan = Vec::new();
-    for city in crate::limited_wars::owned_cities(state, p) {
-        if has_camp(state, city.id) {
-            continue;
-        }
-        if let Some(h) = rite_site(state, p, city, &taken) {
-            taken.push(h);
-            plan.push((city.id, h));
-        }
-    }
-    plan
-}
 
 /// Whether the next turn a camp may appear in Celtic land is this one (`hire`).
 fn land_camp_due(turn: u32) -> bool {
@@ -1720,22 +1651,7 @@ pub fn has_camp(state: &GameState, city: CityId) -> bool {
     })
 }
 
-/// Call the warbands: raise the planned camps, each with its guard and scout, as ordinary barbarian
-/// camps. A game with barbarians off gets its camp state here (natural camps stay off).
-/// Returns what was raised.
-pub fn call_the_wild(
-    state: &mut GameState,
-    p: PlayerId,
-    events: &mut Vec<Event>,
-) -> Vec<(CityId, Hex)> {
-    let plan = rite_plan(state, p);
-    for (_, pos) in &plan {
-        raise_rite_camp(state, p, *pos, events);
-    }
-    plan
-}
-
-/// Raise one camp of `p`'s rite at `pos`: the camp Call the warbands and a Celtic sack both raise.
+/// Raise one Celtic camp at `pos`: starting camp, periodic land camp, or a Celtic sack.
 pub(crate) fn raise_rite_camp(
     state: &mut GameState,
     p: PlayerId,
@@ -1911,8 +1827,7 @@ pub const SACK_CAMP_RADIUS: i32 = 3;
 /// qualifies: a tile within `SACK_CAMP_RADIUS` of the site that is passable, free of cities,
 /// ruins, units and camps, with a passable neighbour for the scout, `RITE_MIN_CAMP_DISTANCE` from
 /// every camp, and owned by nobody or by `p`. A tile in the territory of a city of `p` that has no
-/// camp yet comes first (it completes Raise the Warbands for that city), then the nearest to the
-/// site; ties go to the lowest hex.
+/// camp yet comes first, then the nearest to the site; ties go to the lowest hex.
 pub fn sack_camp_site(state: &GameState, p: PlayerId, site: Hex) -> Option<Hex> {
     let camps: Vec<Hex> = state
         .barbarians

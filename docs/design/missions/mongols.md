@@ -70,7 +70,7 @@ Ungern’s forced recruiting in Mongolia, and the defeat of his advance force by
 
 **Disputed or uncertain** Choibalsan’s is a party account. The Red Army did most of the fighting in June.
 
-## World War Age
+## Electronic Age
 
 ### Pay for a tank brigade
 

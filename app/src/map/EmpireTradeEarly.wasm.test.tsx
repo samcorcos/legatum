@@ -21,9 +21,21 @@ it('compares an empire’s offer with the market only once there is a market pri
   const view = client.view(0), sells = (kind: 'Iron' | 'Coal') => marketPrice(view, kind, 10)!.sell;
   // For Iron the market pays more than the host's empires, for Coal less.
   const pays = { Iron: sells('Iron') - 5, Coal: sells('Coal') + 7 } as Record<string, number>;
+  const asked = new Map<string, { status: 'asking' } | { status: 'done'; value: { gold: number; acceptable: boolean; affordable: boolean } }>();
   const guest = Object.assign(Object.create(client) as FixtureClient, {
-    suggestTradeGold: undefined, canQuoteDealTrade: () => true,
-    requestDealGold: async (_from: number, _to: number, _kind: string, _gpt = 0, goods: { resource: string }[] = []) => ({ gold: -(pays[goods[0]!.resource] ?? 1), acceptable: true, affordable: true }),
+    kind: 'remote' as const,
+    dealQuoteCapabilities: () => ({ deals: true, gpt: true, trade: true, teammates: true }),
+    dealQuote: (_from: number, to: number, _kind: string, _gpt = 0, goods: { resource: string }[] = []) => {
+      const key = `${to}:${goods[0]?.resource ?? ''}`;
+      const existing = asked.get(key);
+      if (existing) return existing;
+      asked.set(key, { status: 'asking' });
+      queueMicrotask(() => {
+        asked.set(key, { status: 'done', value: { gold: -(pays[goods[0]!.resource] ?? 1), acceptable: true, affordable: true } });
+        useGame.setState((s) => ({ forecastTick: s.forecastTick + 1 }));
+      });
+      return { status: 'asking' as const };
+    },
   });
   const call = (globalThis as { __legatumClientCall?: unknown }).__legatumClientCall;
   vi.stubGlobal('__legatumClientCall', undefined);

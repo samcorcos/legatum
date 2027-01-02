@@ -94,14 +94,28 @@ it('shows refusal, waits for the one-click Drop Chalco probe, and never claims n
   const req1 = lastSent('settlement_answer')!;
   act(() => { socket.push({ type: 'settlement_answer', req_id: req1.req_id, answer: false }); });
 
-  // First probe for Drop Chalco (cities: []) is now in flight; never falsely say "won't sign any Peace".
+  // First probe for Drop Chalco (cities: []) is now in flight; show clear waiting copy and never claim "won't sign any Peace".
   expect(verdict()?.textContent).toContain('won’t sign this now');
+  expect(verdict()?.textContent).toContain('Looking for terms they would sign…');
+  expect(verdict()?.textContent).not.toContain('No reply yet.');
   expect(verdict()?.textContent).not.toContain('won’t sign any Peace this turn');
   const req2 = lastSent('settlement_answer')!;
   expect(req2.req_id).not.toBe(req1.req_id);
   expect(req2).toMatchObject({ type: 'settlement_answer', to: THEM, cities: [] });
 
-  act(() => { socket.push({ type: 'settlement_answer', req_id: req2.req_id, answer: true }); });
+  // Timeout during fix search after refusal shows non-contradictory copy + Ask again, and recovers on retry.
+  act(() => { vi.advanceTimersByTime(SETTLEMENT_TIMEOUT_MS + 10); });
+  expect(verdict()?.textContent).toContain('won’t sign this now');
+  expect(verdict()?.textContent).toContain('Couldn’t find terms they would sign.');
+  expect(verdict()?.textContent).not.toContain('No reply yet.');
+  const retryBtn = [...container.querySelectorAll('button')].find((b) => b.textContent === 'Ask again')!;
+  expect(retryBtn).toBeDefined();
+  act(() => { retryBtn.click(); });
+  expect(verdict()?.textContent).toContain('Looking for terms they would sign…');
+  const req3 = lastSent('settlement_answer')!;
+  expect(req3.req_id).not.toBe(req2.req_id);
+
+  act(() => { socket.push({ type: 'settlement_answer', req_id: req3.req_id, answer: true }); });
   expect(verdict()?.textContent).toContain('They won’t give up Chalco.');
   expect(tid('settle-fix')?.textContent).toBe('Drop Chalco');
 });
@@ -221,16 +235,17 @@ it('holds refit and fix search while an online locked-terms probe is asking or t
   const draftReq = lastSent('settlement_answer')!;
   act(() => { socket.push({ type: 'settlement_answer', req_id: draftReq.req_id, answer: false }); });
 
-  // While the locked-terms probe is in flight: never show false "Asking can change..." or offer settle-ask.
-  expect(verdict()?.textContent).toContain('Asking');
+  // While the locked-terms probe is in flight: show clear post-refusal waiting copy and never offer settle-ask.
+  expect(verdict()?.textContent).toContain('Looking for terms they would sign…');
   expect(verdict()?.textContent).not.toContain('Asking can change what you did not lock.');
   expect(tid('settle-ask')).toBeNull();
   const lockedReq1 = lastSent('settlement_answer')!;
   expect(lockedReq1.req_id).not.toBe(draftReq.req_id);
 
-  // If the locked-terms probe times out, show No reply yet. + Ask again (still no false settle-ask).
+  // If the locked-terms probe times out, show non-contradictory copy + Ask again (still no false settle-ask).
   act(() => { vi.advanceTimersByTime(SETTLEMENT_TIMEOUT_MS + 10); });
-  expect(verdict()?.textContent).toContain('No reply yet.');
+  expect(verdict()?.textContent).toContain('Couldn’t find terms they would sign.');
+  expect(verdict()?.textContent).not.toContain('No reply yet.');
   expect(verdict()?.textContent).not.toContain('Asking can change what you did not lock.');
   expect(tid('settle-ask')).toBeNull();
 
@@ -241,4 +256,60 @@ it('holds refit and fix search while an online locked-terms probe is asking or t
   expect(lockedReq2.req_id).not.toBe(lockedReq1.req_id);
   act(() => { socket.push({ type: 'settlement_answer', req_id: lockedReq2.req_id, answer: false }); });
   expect(verdict()?.textContent).toContain('Your locked terms are already too much');
+});
+
+it('returns keyboard focus cleanly when "What else can I get in payment?" re-enables or finishes online', async () => {
+  await openOnline({
+    front: { cities: [city(10, THEM, 0, 'Chalco')], payments: payments(THEM, 0) },
+    cities: false,
+    ask: null,
+  });
+  const ansReq = lastSent('settlement_answer')!;
+  act(() => { socket.push({ type: 'settlement_answer', req_id: ansReq.req_id, answer: true }); });
+
+  // 1. Timeout re-enables the payment button: focus returns cleanly from Close/body to settle-ask.
+  const askBtn = tid('settle-ask')!;
+  askBtn.focus();
+  act(() => { askBtn.click(); });
+  expect(askBtn.disabled).toBe(true);
+  // Real browsers blur a button when it becomes disabled, parking focus on Close or body.
+  const closeBtn = container.querySelector<HTMLButtonElement>('.nt-close')!;
+  closeBtn.focus();
+  expect(document.activeElement).toBe(closeBtn);
+
+  act(() => { vi.advanceTimersByTime(SETTLEMENT_TIMEOUT_MS + 10); });
+  expect(tid('settle-ask')!.disabled).toBe(false);
+  expect(document.activeElement).toBe(tid('settle-ask'));
+
+  // 2. Successful fill replaces settle-ask with the send button: focus moves cleanly to settlement-propose.
+  act(() => { tid('settle-ask')!.click(); });
+  closeBtn.focus();
+  const fillReq = lastSent('settlement_fill')!;
+  const filled: SettlementFill = {
+    kind: 'filled',
+    concession: { payer: THEM, recipient: 0, gold: 80, gold_per_turn: 0, resource: null, at_once: false },
+  };
+  act(() => { socket.push({ type: 'settlement_fill', req_id: fillReq.req_id, fill: filled }); });
+  expect(document.activeElement).toBe(tid('settlement-propose'));
+});
+
+it('does not steal keyboard focus if the player moved to another control while payment fill is in flight', async () => {
+  await openOnline({
+    front: { cities: [city(10, THEM, 0, 'Chalco')], payments: payments(THEM, 0) },
+    cities: false,
+    ask: null,
+  });
+  const ansReq = lastSent('settlement_answer')!;
+  act(() => { socket.push({ type: 'settlement_answer', req_id: ansReq.req_id, answer: true }); });
+
+  const askBtn = tid('settle-ask')!;
+  askBtn.focus();
+  act(() => { askBtn.click(); });
+
+  const goldInput = container.querySelector<HTMLInputElement>('[data-testid="pay-gold"] input')!;
+  goldInput.focus();
+  expect(document.activeElement).toBe(goldInput);
+
+  act(() => { vi.advanceTimersByTime(SETTLEMENT_TIMEOUT_MS + 10); });
+  expect(document.activeElement).toBe(goldInput);
 });

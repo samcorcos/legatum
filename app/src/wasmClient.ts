@@ -10,7 +10,7 @@
 // RuntimeError "unreachable" (real message on console.error); recreate from the last save.
 import { engineWork, type TurnFrameTime } from './frameTelemetry';
 import { perfNow, recordWasmLoadMs, recordWasmResource } from './perfTelemetry';
-import type { EndTurnAsyncOptions, EndTurnAsyncResult, GameClient, QueryResult } from './client';
+import type { DealQuoteCapabilities, EndTurnAsyncOptions, EndTurnAsyncResult, GameClient, QueryResult } from './client';
 import {
   registerLiveObserverView,
   registerLiveView,
@@ -650,11 +650,41 @@ export class WasmClient implements GameClient, TrainingEngine {
     return lost === undefined ? null : JSON.parse(lost) as number[] | null;
   }
 
-  suggestDealGold(from: number, to: number, kind: TreatyKind, goldPerTurn = 0): DealSuggestion {
-    if (typeof this.g.suggest_deal_gold !== 'function') {
-      return { acceptable: false, gold: 0, affordable: false };
+  dealQuoteCapabilities(): DealQuoteCapabilities {
+    const proto = this.currentGame ?? (this.Game.prototype as Partial<WasmGame> | undefined);
+    const deals = typeof proto?.suggest_deal_gold === 'function' || typeof proto?.suggest_trade_gold === 'function';
+    const trade = typeof proto?.suggest_trade_gold === 'function';
+    return { deals, gpt: deals, trade, teammates: deals };
+  }
+
+  dealQuote(
+    from: number,
+    to: number,
+    kind: TreatyKind,
+    goldPerTurn = 0,
+    resources: readonly import('./types').ResourceTerm[] = [],
+    foodPerTurn = 0,
+  ): QueryResult<DealSuggestion> {
+    const needsTrade = foodPerTurn !== 0 || resources.length > 0 || kind === 'Trade';
+    if (needsTrade) {
+      if (typeof this.g.suggest_trade_gold !== 'function') return { status: 'unsupported' };
+      return {
+        status: 'done',
+        value: JSON.parse(
+          this.g.suggest_trade_gold(from, to, kind, goldPerTurn, JSON.stringify(resources), foodPerTurn),
+        ) as DealSuggestion,
+      };
     }
-    return JSON.parse(this.g.suggest_deal_gold(from, to, kind, goldPerTurn)) as DealSuggestion;
+    if (typeof this.g.suggest_deal_gold === 'function') {
+      return { status: 'done', value: JSON.parse(this.g.suggest_deal_gold(from, to, kind, goldPerTurn)) as DealSuggestion };
+    }
+    if (typeof this.g.suggest_trade_gold === 'function') {
+      return {
+        status: 'done',
+        value: JSON.parse(this.g.suggest_trade_gold(from, to, kind, goldPerTurn, '[]', 0)) as DealSuggestion,
+      };
+    }
+    return { status: 'unsupported' };
   }
 
   settlementAnswer(from: number, to: number, cities: readonly number[], concession: Concession | null = null): QueryResult<boolean | null> {
@@ -665,23 +695,6 @@ export class WasmClient implements GameClient, TrainingEngine {
   settlementFill(from: number, request: SettlementFillRequest): QueryResult<SettlementFill | null> {
     if (typeof this.g.settlement_fill !== 'function') return { status: 'unsupported' };
     return { status: 'done', value: JSON.parse(this.g.settlement_fill(from, JSON.stringify(request))) as SettlementFill | null };
-  }
-
-  suggestTradeGold(
-    from: number,
-    to: number,
-    kind: TreatyKind,
-    goldPerTurn = 0,
-    resources: import('./types').ResourceTerm[] = [],
-    foodPerTurn = 0,
-  ): DealSuggestion {
-    if (typeof this.g.suggest_trade_gold === 'function') {
-      return JSON.parse(
-        this.g.suggest_trade_gold(from, to, kind, goldPerTurn, JSON.stringify(resources), foodPerTurn),
-      ) as DealSuggestion;
-    }
-    if (!foodPerTurn && resources.length === 0) return this.suggestDealGold(from, to, kind, goldPerTurn);
-    return { acceptable: false, gold: 0, affordable: false };
   }
 
   endTurn(humanOrders: Record<number, Order[]>): TurnResult {

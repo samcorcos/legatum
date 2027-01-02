@@ -2,7 +2,7 @@
 // placing a wonder or buying a tile from the city panel, an aircraft's strike, recon or rebase target, and a city's
 // improvable tiles. Each hook returns what to draw and the tile card's words; `pickerClick` acts on a click.
 import { useEffect, useMemo } from 'react';
-import type { BattleForecast, CityDetail, Hex, Order, PlayerView, ProductionItem, UnitView } from '../types';
+import type { BattleForecast, BuildingKind, CityDetail, Hex, Order, PlayerView, ProductionItem, UnitView } from '../types';
 import type { GameClient } from '../client';
 import { IDLE_AIR, useGame } from '../store';
 import { hexEq } from '../hex';
@@ -11,7 +11,7 @@ import { givesUpText } from '../cityProgress';
 import { nileYields } from '../resources';
 import { aircraftAsUnit, airOverlayFor, pickerCandidates } from '../airWing';
 import { effectiveProduction, productionQueue, queueAfterBuild, setAirOrder, toggleBuyTile } from '../orders';
-import { heldProgress, siteOption } from '../ui/productionChoices';
+import { heldProgress, prefersWaterSite, siteOption, tileBordersWater } from '../ui/productionChoices';
 import { tilePurchasePreview } from '../ui/productionPurchases';
 import { cityAfterMission, savingWarning } from '../missions/model';
 import { useMissionsUi } from '../missions/state';
@@ -65,19 +65,33 @@ export interface PlaceOverlay {
   candidates: Hex[]; hover: Hex | null; prices?: { tile: Hex; price: number; affordable: boolean }[];
   /** The tile that holds a world wonder's progress, with the chip it wears ("60/360"). */
   kept?: { tile: Hex; text: string } | null;
+  /** The suggested water-adjacent tile for a water wonder (Marib Dam, Grand Canal), when no tile already holds progress. */
+  suggested?: Hex | null;
 }
 
 type Place = ReturnType<typeof useGame.getState>['place'];
 
-/** The tile-chosen builds being placed that the city can put up now. A tile another queued wonder will stand on is left out: the
- * engine takes each only once. Build puts the new wonder in place of the current build, so that one's tile is free again. */
-function wonderSites(d: CityDetail, place: NonNullable<Place>, orders: Order[] | undefined) {
-  const queue = productionQueue(orders ?? [], place.city, d.producing, d.production_queue ?? []);
-  const sites = d.options.flatMap((o) => o.item.kind === 'Wonder' && o.item.building === place.building ? [{ option: o, item: o.item }] : []);
+/** Eligible tiles for `building` in `cityId`, excluding tiles already claimed by another queued wonder.
+ * Build puts the new wonder in place of the current build, so that one's tile is free again. */
+export function availableWonderSites(
+  d: CityDetail,
+  cityId: number,
+  building: BuildingKind,
+  intent: 'build' | 'queue' | 'buy',
+  orders: Order[] | undefined,
+) {
+  const queue = productionQueue(orders ?? [], cityId, d.producing, d.production_queue ?? []);
+  const sites = d.options.flatMap((o) => o.item.kind === 'Wonder' && o.item.building === building ? [{ option: o, item: o.item }] : []);
   if (!sites.length) return [];
-  const isThis = (x: ProductionItem) => x.kind === 'Wonder' && x.building === place.building;
-  const others = place.intent === 'build' ? queueAfterBuild(queue, effectiveProduction(orders ?? [], place.city, d.producing), sites[0]!.item).slice(1) : queue.filter((x) => !isThis(x));
+  const isThis = (x: ProductionItem) => x.kind === 'Wonder' && x.building === building;
+  const others = intent === 'build' ? queueAfterBuild(queue, effectiveProduction(orders ?? [], cityId, d.producing), sites[0]!.item).slice(1) : queue.filter((x) => !isThis(x));
   return sites.filter(({ item }) => !others.some((x) => x.kind === 'Wonder' && hexEq(x.tile, item.tile)));
+}
+
+/** The tile-chosen builds being placed that the city can put up now. */
+function wonderSites(d: CityDetail, place: NonNullable<Place>, orders: Order[] | undefined) {
+  if (!place.building || place.intent === 'tile') return [];
+  return availableWonderSites(d, place.city, place.building, place.intent, orders);
 }
 
 /** The tiles a placement offers (a wonder's site, or a tile to buy, with its price), for the selected city. */
@@ -93,13 +107,25 @@ export function placeSitesFor(view: PlayerView | null, selection: Selection, pla
     const preview = own ? tilePurchasePreview(own, view, orders ?? [], orderErrors ?? []) : null;
     return { kind: 'tile' as const, name: 'tile', city: own?.name ?? '', intent: place.intent, faction, sites: (preview?.tags ?? []).map((t) => ({ tile: t.tile, lost: null, price: t.price, ring: t.ring, reason: t.reason, base: d.tile_base_price, funds: preview!.funds, queued: t.queued })) };
   }
-  const held = siteOption(d.options.filter((o) => o.item.kind === 'Wonder' && o.item.building === place.building), () => false, d.producing);
+  const available = wonderSites(d, place, orders);
+  const waterWonder = prefersWaterSite(place.building);
+  const held = siteOption(available.map((s) => s.option), () => false, d.producing, view);
   const progress = held ? heldProgress(held, d.producing) : 0;
   const paid = (n: number) => costInFactionYield(faction ?? 'India', n);
-  const sites = wonderSites(d, place, orders).map(({ option: o, item }) => ({ tile: item.tile, lost: o.wonder ? nileYields(faction, o.wonder.lost) : null, price: 0, ring: 0, reason: null, base: 0, funds: 0, queued: false }));
+  const rawSites = available.map(({ option: o, item }) => ({
+    tile: item.tile,
+    lost: o.wonder ? nileYields(faction, o.wonder.lost) : null,
+    byWater: waterWonder && tileBordersWater(view, item.tile),
+    price: 0, ring: 0, reason: null, base: 0, funds: 0, queued: false,
+  }));
+  // Suggest water-adjacent tiles first for water wonders without forbidding inland placement.
+  const sites = waterWonder
+    ? [...rawSites.filter((s) => s.byWater), ...rawSites.filter((s) => !s.byWater)]
+    : rawSites;
   const heldTile = held?.item.kind === 'Wonder' ? held.item.tile : null;
   const kept = heldTile && progress > 0 && sites.some((x) => hexEq(x.tile, heldTile)) ? { tile: heldTile, text: `${paid(progress)}/${paid(held!.cost)}` } : null;
-  return { kind: 'wonder' as const, name: itemName({ kind: 'Building', building: place.building! }, faction), city: '', intent: place.intent, faction, sites, kept };
+  const suggested = !kept && waterWonder && heldTile && tileBordersWater(view, heldTile) ? heldTile : null;
+  return { kind: 'wonder' as const, name: itemName({ kind: 'Building', building: place.building! }, faction), city: '', intent: place.intent, faction, sites, kept, suggested };
 }
 
 type PlaceSites = ReturnType<typeof placeSitesFor>;
@@ -116,7 +142,12 @@ export function placeOverlayFor(sites: PlaceSites, hover: Hex | null | undefined
   return sites.sites.some((x) => x.price > 0)
     ? { candidates: sites.sites.filter((x) => !x.reason).map((x) => x.tile), hover: placeHover && !placeHover.reason ? placeHover.tile : null,
       prices: sites.sites.map((x) => ({ tile: x.tile, price: x.price, affordable: !x.reason })) }
-    : { candidates: sites.sites.map((x) => x.tile), hover: placeHover?.tile ?? null, ...(sites.kind === 'wonder' && sites.kept ? { kept: sites.kept } : {}) };
+    : {
+        candidates: sites.sites.map((x) => x.tile),
+        hover: placeHover?.tile ?? null,
+        ...(sites.kind === 'wonder' && sites.kept ? { kept: sites.kept } : {}),
+        ...(sites.kind === 'wonder' && sites.suggested ? { suggested: sites.suggested } : {}),
+      };
 }
 
 /** A tile-chosen build being placed from the selected city's panel: its eligible tiles, and what the hovered one gives up or adds. */

@@ -1,12 +1,11 @@
 //! One-time empire and unit actions (`Order::Action`): Athens' broadcast with its free-technology
-//! picks, Egypt's royal tomb, Sparta's retirement of veterans and the Celts' Call the warbands.
+//! picks, Egypt's royal tomb and Sparta's retirement of veterans.
 //! Validation (`validate_action`), resolution (`apply_actions`, phase 1 beside the city orders)
 //! and the `ActionsView` the UI and the AI read all share the same checks.
 
 use crate::data;
 use crate::events::Event;
 use crate::goals::{self, GoalRule};
-use crate::hex::Hex;
 use crate::orders::{Action, Order, OrderError};
 use crate::rules::promotion;
 use crate::state::GameState;
@@ -106,44 +105,6 @@ pub fn retire_blocker(state: &GameState, p: PlayerId, unit: UnitId) -> Option<St
     None
 }
 
-/// Why `p` can't raise the warbands now, or None.
-pub fn wild_blocker(state: &GameState, p: PlayerId) -> Option<String> {
-    if goals::switched_off(state, p) {
-        return Some(goals::SWITCHED_OFF.into());
-    }
-    if state.player(p).faction != Faction::Celts {
-        return Some("Only the Celts can raise the warbands".into());
-    }
-    if let Some(called) = state.player(p).wild_called_turn {
-        let ready = called + goals::WILD_COOLDOWN_TURNS;
-        if state.turn < ready {
-            let wait = ready - state.turn;
-            return Some(format!(
-                "You can raise the warbands again in {wait} turn{}",
-                if wait == 1 { "" } else { "s" }
-            ));
-        }
-    }
-    if crate::limited_wars::owned_cities(state, p).next().is_none() {
-        return Some("Raising warbands needs a city to raise its camps in".into());
-    }
-    if crate::rules::barbarians::rite_plan(state, p).is_empty() {
-        let camps = crate::limited_wars::owned_cities(state, p)
-            .filter(|c| crate::rules::barbarians::has_camp(state, c.id))
-            .count();
-        return Some(
-            if camps == crate::limited_wars::owned_cities(state, p).count() {
-                "Every city already has a wild camp".into()
-            } else if camps == 0 {
-                "No city has a free tile for a new wild camp".into()
-            } else {
-                "Your cities without a wild camp have no free tile for one".into()
-            },
-        );
-    }
-    None
-}
-
 /// Every living empire outside `p`'s team: the broadcast's receivers.
 pub fn broadcast_receivers(state: &GameState, p: PlayerId) -> Vec<PlayerId> {
     let team = state.team_of(p);
@@ -187,7 +148,6 @@ pub fn validate_action(state: &GameState, player: PlayerId, action: &Action) -> 
         Action::Tomb { build } => tomb_blocker(state, player, *build).map_or(Ok(()), Err),
         Action::Broadcast => broadcast_blocker(state, player).map_or(Ok(()), Err),
         Action::RetireVeteran { unit } => retire_blocker(state, player, *unit).map_or(Ok(()), Err),
-        Action::CallTheWild => wild_blocker(state, player).map_or(Ok(()), Err),
         Action::ChooseFreeTechs { techs } => {
             if p.free_techs_pending == 0 {
                 return Err("You have no free technologies to choose".into());
@@ -350,7 +310,6 @@ pub fn apply_actions(
             Action::Tomb { build } => tomb(state, player, *build, events),
             Action::Broadcast => broadcast(state, player, events),
             Action::RetireVeteran { unit } => retire_veteran(state, player, *unit, events),
-            Action::CallTheWild => call_the_wild(state, player, events),
             Action::ChooseFreeTechs { techs } => choose_free_techs(state, player, techs, events),
         }
     }
@@ -408,15 +367,6 @@ fn retire_veteran(state: &mut GameState, player: PlayerId, unit: UnitId, events:
     if i32::from(retired) >= goals::SPARTA_RETIRE_COUNT {
         state.player_mut(player).faction_goal_done = true;
     }
-}
-
-fn call_the_wild(state: &mut GameState, player: PlayerId, events: &mut Vec<Event>) {
-    let raised = crate::rules::barbarians::call_the_wild(state, player, events);
-    state.player_mut(player).wild_called_turn = Some(state.turn);
-    events.push(Event::WildCalled {
-        player,
-        camps: raised.len() as u32,
-    });
 }
 
 /// Drop already-known techs from `free_techs_pool` and cap/clear any grant that can no longer be
@@ -532,28 +482,6 @@ pub struct RetireView {
     pub veterans: Vec<RetireVeteranView>,
 }
 
-/// One city's wild camp, as Call the warbands would raise it now.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct WildSiteView {
-    pub city: CityId,
-    pub at: Hex,
-}
-
-/// The Celts's Call the warbands: whether it can be ordered, why not, and where it would raise camps.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct WildView {
-    pub blocker: Option<String>,
-    /// The camps the call would raise now, one per city with room.
-    pub sites: Vec<WildSiteView>,
-    /// Cities with a camp in their territory now, and cities owned.
-    pub with_camp: i32,
-    pub cities: i32,
-    /// The turn of the last call (`Player::wild_called_turn`), so a seat's search keeps its own
-    /// wait; omitted before the first call.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub called_turn: Option<u32>,
-}
-
 /// The viewer's one-time actions (their own view only).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ActionsView {
@@ -564,7 +492,6 @@ pub struct ActionsView {
     pub broadcast: Option<BroadcastView>,
     pub free_techs: Option<FreeTechsView>,
     pub retire: Option<RetireView>,
-    pub wild: Option<WildView>,
 }
 
 pub fn view(state: &GameState, me: PlayerId) -> ActionsView {
@@ -634,19 +561,6 @@ pub fn view(state: &GameState, me: PlayerId) -> ActionsView {
                     blocker: retire_blocker(state, me, u.id),
                 })
                 .collect(),
-        });
-    }
-    if player.faction == Faction::Celts && !crate::hire::on(state, me) {
-        let (with_camp, cities) = goals::wild_camp_cities(state, me);
-        out.wild = Some(WildView {
-            blocker: wild_blocker(state, me),
-            sites: crate::rules::barbarians::rite_plan(state, me)
-                .into_iter()
-                .map(|(city, at)| WildSiteView { city, at })
-                .collect(),
-            with_camp,
-            cities,
-            called_turn: player.wild_called_turn,
         });
     }
     if player.free_techs_pending > 0 {

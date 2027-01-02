@@ -573,54 +573,6 @@ pub fn add_rome_barbarian_bonus_rules(
     }
 }
 
-/// The breakdown line of Russia's Cossack homeland defence bonus.
-pub const COSSACK_HOMELAND_LABEL: &str = "Cossack: homeland defence (+20%)";
-
-/// Whether `pos` is in `owner`'s territory or adjacent to a tile owned by `owner`.
-pub fn in_or_adjacent_own_territory(
-    state: &crate::state::GameState,
-    owner: crate::types::PlayerId,
-    pos: crate::hex::Hex,
-) -> bool {
-    state.map.get(pos).is_some_and(|t| t.owner == Some(owner))
-        || pos
-            .neighbors()
-            .into_iter()
-            .any(|h| state.map.get(h).is_some_and(|t| t.owner == Some(owner)))
-}
-
-/// Strength a Russian Cossack gains when fighting in or adjacent to own territory
-/// (`data::COSSACK_HOMELAND_PERCENT` of its base strength, rounded down).
-pub fn cossack_homeland_bonus_rules(
-    off: FactionRuleSet,
-    faction: Faction,
-    made_by: Faction,
-    kind: UnitKind,
-    homeland: bool,
-) -> i32 {
-    if homeland && data::is_cossack_rules(off, made_by, kind) {
-        let stats = data::unit_stats_made_by_rules(off, faction, made_by, kind);
-        stats.strength * data::COSSACK_HOMELAND_PERCENT / 100
-    } else {
-        0
-    }
-}
-
-/// Add Russia's Cossack homeland defence bonus to a strength breakdown.
-pub fn add_cossack_homeland_bonus_rules(
-    b: &mut Breakdown,
-    off: FactionRuleSet,
-    faction: Faction,
-    made_by: Faction,
-    kind: UnitKind,
-    homeland: bool,
-) {
-    let bonus = cossack_homeland_bonus_rules(off, faction, made_by, kind, homeland);
-    if bonus != 0 {
-        b.add(COSSACK_HOMELAND_LABEL, bonus);
-    }
-}
-
 /// An attacker's own lines (`Fighter::attack` adds the rest of the fight's).
 /// `city` adds the city-specific modifiers.
 /// `faction` is the owner's (its faction-wide rules); `made_by` the faction whose version of the
@@ -920,12 +872,15 @@ pub fn unit_attack_strength_for(faction: Faction, kind: UnitKind, hp: i32, level
 }
 
 /// The breakdown line of Russia's Mass Conscription combat-strength penalty.
-pub fn russia_conscript_penalty_label(off: FactionRuleSet) -> String {
-    format!("Mass Conscription (−{}%)", off.russia_penalty_percent())
+pub fn russia_conscript_penalty_label() -> String {
+    format!(
+        "Mass Conscription (−{}%)",
+        data::RUSSIA_CONSCRIPT_PENALTY_PERCENT
+    )
 }
 
 /// Combat-strength penalty applied to Russian Mass Conscription land military units
-/// (`FactionRuleSet::russia_penalty_percent` of `base`, rounded down, negated).
+/// (`data::RUSSIA_CONSCRIPT_PENALTY_PERCENT` of `base`, rounded down, negated).
 /// Applies to Melee, Ranged, and Mounted units (not Scouts or Aircraft) when
 /// `FactionRule::RussiaConscription` is active.
 pub fn russia_conscript_penalty(
@@ -941,7 +896,7 @@ pub fn russia_conscript_penalty(
             Some(UnitClass::Melee | UnitClass::Ranged | UnitClass::Mounted)
         )
     {
-        -(base * off.russia_penalty_percent() / 100)
+        -(base * data::RUSSIA_CONSCRIPT_PENALTY_PERCENT / 100)
     } else {
         0
     }
@@ -965,7 +920,7 @@ pub fn unit_attack_strength_for_rules(
     }
     let conscript = russia_conscript_penalty(off, faction, kind, base);
     if conscript != 0 {
-        b.add(russia_conscript_penalty_label(off), conscript);
+        b.add(russia_conscript_penalty_label(), conscript);
     }
     if !data::ignores_wounds_rules(off, faction, kind) {
         wounded(&mut b, hp, UNIT_HP, 10);
@@ -1028,7 +983,7 @@ pub fn unit_defense_strength_for_rules(
     }
     let conscript = russia_conscript_penalty(off, faction, kind, base);
     if conscript != 0 {
-        b.add(russia_conscript_penalty_label(off), conscript);
+        b.add(russia_conscript_penalty_label(), conscript);
     }
     let terrain_defense = data::terrain_defense_rules(off, faction, terrain);
     if terrain_defense != 0 {
@@ -1077,7 +1032,7 @@ pub fn unit_ranged_strength_for_rules(
     promoted(&mut b, base, level);
     let conscript = russia_conscript_penalty(off, faction, kind, base);
     if conscript != 0 {
-        b.add(russia_conscript_penalty_label(off), conscript);
+        b.add(russia_conscript_penalty_label(), conscript);
     }
     if !data::ignores_wounds_rules(off, faction, kind) {
         wounded(&mut b, hp, UNIT_HP, 10);
@@ -1573,8 +1528,6 @@ pub struct Fighter<'a> {
     pub promotions: &'a [VeteranPerk],
     /// Another Hoplite of its empire stands next to it (`add_phalanx_rules`).
     pub phalanx: bool,
-    /// A Cossack in or next to its own territory (`add_cossack_homeland_bonus_rules`).
-    pub homeland: bool,
     pub barbarian: bool,
     /// Percent off its base strength on an easier level (`handicap::Handicap::strength`).
     pub handicap: i32,
@@ -1623,7 +1576,6 @@ impl Fighter<'_> {
         self.add_handicap::<PARTS>(&mut b, a.ranged);
         self.add_attack_perks(&mut b, a.ranged, a.city, a.foe);
         add_warakaq_hills_bonus_rules(&mut b, off, made_by, kind, a.ranged, a.from);
-        self.add_homeland(&mut b);
         if let Some(foe) = a.foe {
             self.add_foe(&mut b, foe, true, a.ranged);
         }
@@ -1718,21 +1670,9 @@ impl Fighter<'_> {
         );
     }
 
-    fn add_homeland(&self, b: &mut Breakdown) {
-        add_cossack_homeland_bonus_rules(
-            b,
-            self.off,
-            self.faction,
-            self.made_by,
-            self.kind,
-            self.homeland,
-        );
-    }
-
     /// A defender's lines for where it stands.
     fn add_standing(&self, b: &mut Breakdown) {
         add_phalanx_rules(b, self.off, self.made_by, self.kind, self.phalanx);
-        self.add_homeland(b);
     }
 
     /// The lines that depend on which unit it fights.
@@ -1907,13 +1847,16 @@ mod tests {
     }
 
     #[test]
-    fn russia_mass_conscription_reduces_land_military_strength_by_ten_percent() {
-        // Melee (Spearman: 20 -> 18), Mounted (Cavalry/Cossack: 48 -> 44), Ranged (Archer: 14/22 -> 13/20).
+    fn russia_mass_conscription_reduces_land_military_strength_by_twenty_percent() {
+        // Melee (Spearman: 20 -> 16), Mounted (Cavalry: -20%), Ranged (Archer: -20%).
         let spear_atk = unit_attack_strength_for(Faction::Russia, UnitKind::Spearman, 100, 0);
-        assert_eq!(spear_atk.total, 18);
-        assert!(spear_atk.parts.iter().any(|(label, value)| *label
-            == russia_conscript_penalty_label(FactionRuleSet::EMPTY)
-            && *value == -2));
+        assert_eq!(spear_atk.total, 16);
+        assert!(
+            spear_atk
+                .parts
+                .iter()
+                .any(|(label, value)| *label == russia_conscript_penalty_label() && *value == -4)
+        );
         assert_eq!(
             unit_defense_strength_for(
                 Faction::Russia,
@@ -1924,32 +1867,24 @@ mod tests {
                 0
             )
             .total,
-            18
+            16
         );
         let arch_base = unit_ranged_strength_for(Faction::India, UnitKind::Archer, 100, 0).total;
         let arch_rng = unit_ranged_strength_for(Faction::Russia, UnitKind::Archer, 100, 0);
         let arch_pen = -(arch_base * data::RUSSIA_CONSCRIPT_PENALTY_PERCENT / 100);
         assert_eq!(arch_rng.total, arch_base + arch_pen);
-        assert!(arch_rng.parts.iter().any(|(label, value)| *label
-            == russia_conscript_penalty_label(FactionRuleSet::EMPTY)
-            && *value == arch_pen));
-        // Mounted (Cossack): -10% base, and +20% homeland still stacks cleanly.
+        assert!(
+            arch_rng
+                .parts
+                .iter()
+                .any(|(label, value)| *label == russia_conscript_penalty_label()
+                    && *value == arch_pen)
+        );
+        // Mounted (ordinary Cavalry): −20% base, no homeland bonus.
         let cav_base = unit_attack_strength_for(Faction::India, UnitKind::Cavalry, 100, 0).total;
         let cav_pen = -(cav_base * data::RUSSIA_CONSCRIPT_PENALTY_PERCENT / 100);
-        let mut cossack = unit_attack_strength_for(Faction::Russia, UnitKind::Cavalry, 100, 0);
-        assert_eq!(cossack.total, cav_base + cav_pen);
-        add_cossack_homeland_bonus_rules(
-            &mut cossack,
-            FactionRuleSet::EMPTY,
-            Faction::Russia,
-            Faction::Russia,
-            UnitKind::Cavalry,
-            true,
-        );
-        assert_eq!(
-            cossack.total,
-            cav_base + cav_pen + (cav_base * data::COSSACK_HOMELAND_PERCENT / 100)
-        );
+        let cav = unit_attack_strength_for(Faction::Russia, UnitKind::Cavalry, 100, 0);
+        assert_eq!(cav.total, cav_base + cav_pen);
 
         // Scouts, Aircraft, and non-Russian factions are unaffected.
         assert_eq!(
@@ -1965,7 +1900,7 @@ mod tests {
             20
         );
 
-        // Turning off FactionRule::RussiaConscription disables the -10% penalty.
+        // Turning off FactionRule::RussiaConscription disables the −20% penalty.
         let mut off = FactionRuleSet::EMPTY;
         off.insert(crate::experiments::FactionRule::RussiaConscription);
         assert_eq!(

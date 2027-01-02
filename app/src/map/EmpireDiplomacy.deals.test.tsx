@@ -56,10 +56,10 @@ const agree = (kind: string) => act(() => {
 const propose = () => table()?.querySelector<HTMLButtonElement>('[data-testid=deal-propose]');
 const verdict = () => table()!.querySelector('[data-testid=deal-verdict]');
 function stubQuotes(impl: (from: number, to: number, kind: string, gpt?: number) => unknown) {
-  const suggestDealGold = vi.fn(impl);
+  const dealQuote = vi.fn((from: number, to: number, kind: string, gpt = 0) => ({ status: 'done' as const, value: impl(from, to, kind, gpt) }));
   const prev = useGame.getState().client!;
-  useGame.setState({ client: Object.assign(Object.create(Object.getPrototypeOf(prev)), prev, { suggestDealGold }) });
-  return suggestDealGold;
+  useGame.setState({ client: Object.assign(Object.create(Object.getPrototypeOf(prev)), prev, { dealQuote }) });
+  return dealQuote;
 }
 
 it('without deals: no Gold in deals, no Open Borders, no Give Gold to another empire', async () => {
@@ -93,17 +93,17 @@ it('shows why trade is unavailable without a road while allowing a bare Alliance
 it('quotes Food in either direction and queues only the selected shipment', async () => {
   const v = await start();
   const ai = v.players.find((p) => p.team === 1)!;
-  const quote = vi.spyOn(client, 'suggestTradeGold').mockReturnValue({ acceptable: true, gold: 0, affordable: true });
+  const quote = vi.spyOn(client, 'dealQuote').mockReturnValue({ status: 'done', value: { acceptable: true, gold: 0, affordable: true } });
   render();
   act(() => button('Make a deal')!.click());
   agree('Trade');
   const addFood = (who: string) => act(() => table()!.querySelector<HTMLButtonElement>(`[data-testid=deal-${who}-give-add-food]`)!.click());
   addFood('you');
-  expect(quote).toHaveBeenLastCalledWith(v.me, ai.id, 'Trade', 0, [], 1);
+  expect(quote).toHaveBeenLastCalledWith(v.me, ai.id, 'Trade', 0, [], 1, false);
   expect(table()!.textContent).toContain('You supply 1 Food a turn for 30 turns.');
   act(() => side('deal-you-give').querySelector<HTMLButtonElement>('.nt-term .nt-remove')!.click());
   addFood('they');
-  expect(quote).toHaveBeenLastCalledWith(v.me, ai.id, 'Trade', 0, [], -1);
+  expect(quote).toHaveBeenLastCalledWith(v.me, ai.id, 'Trade', 0, [], -1, false);
   expect(table()!.textContent).toContain('You get 1 Food a turn for 30 turns.');
   act(() => propose()!.click());
   expect(orders()).toEqual([{ type: 'ProposeTreaty', kind: 'Trade', to: 1, food_per_turn: -1 }]);
@@ -224,7 +224,7 @@ it('the live answer: below their price they want more; What would it take? fills
   render();
   act(() => button('Make a deal')!.click());
   agree('Alliance');
-  expect(quotes).toHaveBeenLastCalledWith(0, ai.id, 'Alliance', 0);
+  expect(quotes).toHaveBeenLastCalledWith(0, ai.id, 'Alliance', 0, [], 0, false);
   expect(verdict()!.getAttribute('data-verdict')).toBe('no');
   expect(verdict()!.textContent).toBe('The Athenians want more. They would sign for 60 Gold.');
   // The primary follows their answer: What would it take? while they want more, Propose once they accept.
@@ -237,7 +237,7 @@ it('the live answer: below their price they want more; What would it take? fills
   expect(propose()!.classList.contains('primary')).toBe(true);
   // Gold a turn on the table is part of the price they quote; a new term starts at what you can spare.
   addTo('deal-you-give', 'gpt');
-  expect(quotes).toHaveBeenLastCalledWith(0, ai.id, 'Alliance', 1);
+  expect(quotes).toHaveBeenLastCalledWith(0, ai.id, 'Alliance', 1, [], 0, false);
   act(() => inTable('What would it take?')!.click());
   expect(side('deal-you-give').querySelector('input')!.value).toBe('52');
   act(() => propose()!.click());
@@ -269,10 +269,10 @@ it('prices ask the living AI seat on a 2-AI team when the first seat is eliminat
   render();
   act(() => button('Make a deal')!.click());
   agree('OpenBorders');
-  expect(quotes).toHaveBeenLastCalledWith(0, livingAi.id, 'OpenBorders', 0);
+  expect(quotes).toHaveBeenLastCalledWith(0, livingAi.id, 'OpenBorders', 0, [], 0, false);
 });
 
-it('Trade agreement: blocks empty Trade, adds mutually revealed Iron, queries suggestTradeGold, and queues order', async () => {
+it('Trade agreement: blocks empty Trade, adds mutually revealed Iron, queries dealQuote, and queues order', async () => {
   const baseView = await start({ gold: 200 });
   const ai = baseView.players.find((p) => p.team === 1)!;
   const viewWithSpare: PlayerView = {
@@ -286,10 +286,10 @@ it('Trade agreement: blocks empty Trade, adds mutually revealed Iron, queries su
       },
     },
   };
-  const suggestTradeGold = vi.fn(() => ({ acceptable: true, gold: -40, affordable: true }));
+  const dealQuote = vi.fn(() => ({ status: 'done' as const, value: { acceptable: true, gold: -40, affordable: true } }));
   const prev = useGame.getState().client!;
   useGame.setState({
-    client: Object.assign(Object.create(Object.getPrototypeOf(prev)), prev, { suggestTradeGold }),
+    client: Object.assign(Object.create(Object.getPrototypeOf(prev)), prev, { dealQuote }),
     views: [viewWithSpare],
   });
   render();
@@ -302,7 +302,7 @@ it('Trade agreement: blocks empty Trade, adds mutually revealed Iron, queries su
 
   // Add Iron on our side; Niter (their spare) is available on their side.
   act(() => table()!.querySelector<HTMLButtonElement>('[data-testid=deal-add-iron]')!.click());
-  expect(suggestTradeGold).toHaveBeenLastCalledWith(0, ai.id, 'Trade', 0, [{ resource: 'Iron', amount: 10 }]);
+  expect(dealQuote).toHaveBeenLastCalledWith(0, ai.id, 'Trade', 0, [{ resource: 'Iron', amount: 10 }], 0, false);
   expect(table()!.textContent).toContain('You give 10 Iron when they accept. You have 25 free.');
   expect(table()!.querySelector('[data-testid=deal-add-niter]')).toBeTruthy();
 
@@ -318,8 +318,7 @@ it('Trade agreement: blocks empty Trade, adds mutually revealed Iron, queries su
 
 it('when only the treaty is refused, the one filled button drops it and leaves the goods', async () => {
   const v = await start({ gold: 200 });
-  stubQuotes(() => ({ acceptable: false, gold: 0, affordable: false }));
-  vi.spyOn(useGame.getState().client as typeof client, 'suggestTradeGold').mockImplementation((_f, _t, kind) => ({ acceptable: kind === 'Trade', gold: 0, affordable: true }));
+  stubQuotes((_f, _t, kind) => ({ acceptable: kind === 'Trade', gold: 0, affordable: true }));
   render();
   act(() => button('Make a deal')!.click());
   agree('OpenBorders');
@@ -455,10 +454,10 @@ it('caps resource inputs and error ranges at MAX_DEAL_RESOURCE (999) on both sid
       },
     },
   };
-  const suggestTradeGold = vi.fn(() => ({ acceptable: true, gold: 0, affordable: true }));
+  const dealQuote = vi.fn(() => ({ status: 'done' as const, value: { acceptable: true, gold: 0, affordable: true } }));
   const prev = useGame.getState().client!;
   useGame.setState({
-    client: Object.assign(Object.create(Object.getPrototypeOf(prev)), prev, { suggestTradeGold }),
+    client: Object.assign(Object.create(Object.getPrototypeOf(prev)), prev, { dealQuote }),
     views: [viewWith1000],
   });
   render();

@@ -95,8 +95,6 @@ pub struct StagingConfig {
     pub deals: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub colonies: bool,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub peoples_test: bool,
     /// The factions a human seat's Random draws from: the starters while the host plays without an
     /// account. Empty (and omitted) means every faction. Guests' browsers read it to lock their picker.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -155,8 +153,6 @@ pub struct StagingSettings {
     pub deals: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub colonies: bool,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub peoples_test: bool,
     /// The factions a human seat's Random draws from: the starters while the host plays without an
     /// account. Empty (and omitted) means every faction. Guests' browsers read it to lock their picker.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -330,7 +326,6 @@ impl Room {
                 ai_alliances: self.config.ai_alliances,
                 deals: self.config.deals,
                 colonies: self.config.colonies,
-                peoples_test: self.config.peoples_test,
                 human_factions: self.config.human_factions.clone(),
                 seats: self.config.seats.clone(),
             },
@@ -649,7 +644,6 @@ impl Room {
             ai_alliances: self.config.ai_alliances,
             rule_experiments: legatum_core::experiments::RuleExperiments {
                 colonies: self.config.colonies,
-                peoples_test: self.config.peoples_test,
                 ..legatum_core::experiments::RuleExperiments::default()
             },
             deals: self.config.deals,
@@ -701,7 +695,6 @@ mod faction_tests {
                 ai_alliances: false,
                 deals: false,
                 colonies: false,
-                peoples_test: false,
                 human_factions: vec![],
                 seats,
             },
@@ -908,7 +901,6 @@ mod faction_tests {
             ai_alliances: false,
             deals: false,
             colonies: false,
-            peoples_test: false,
             human_factions: vec![],
             seats: vec![
                 StagingSeat {

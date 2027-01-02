@@ -76,10 +76,9 @@ pub fn cost_breakdown(state: &GameState, player: PlayerId, item: ProductionItem)
         );
     }
     if economy::russia_conscription_applies(state, player, item) {
-        let rules = &state.setup.rule_experiments;
         result.add(
-            rules.russia_cost_label(),
-            result.total * rules.russia_cost_percent() / 100 - result.total,
+            economy::RUSSIA_COST_LABEL,
+            result.total * data::RUSSIA_CONSCRIPTION_COST_PERCENT / 100 - result.total,
         );
     }
     if economy::military_science_discount(state, player, item) {

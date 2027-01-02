@@ -50,7 +50,7 @@ O’Neill’s trained men with guns and the widening gaps between the regiments 
 
 ### Break the tollgates
 
-Under the test rules for peoples (#5295), its first deed is one soldier hired at a barbarian camp, in place of Raise the Warbands.
+Its first deed is one soldier hired at a barbarian camp (#5295, standard in #5343).
 
 The historian covers the disguise, the tollgates, the first attack in 1839 and the uncertain name. [Lowri Ann Rees, Bangor University](https://www.bangor.ac.uk/news/2023-12-01-why-men-in-19th-century-wales-dressed-as-women-to-protest-taxation).
 
@@ -76,7 +76,7 @@ The lost hill and the rent strike are in [High Life Highland, Agitation in the B
 
 **Disputed or uncertain** Counts of the Glasgow police run from 40 to 50. People on both sides were hurt.
 
-## World War Age
+## Electronic Age
 
 ### Raid the barracks
 

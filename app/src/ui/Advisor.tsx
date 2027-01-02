@@ -1,6 +1,6 @@
 import { productionCard } from './cityPanelScroll';
 import { campHex } from '../hire';
-import { useAdvisorQuotes } from './dealQuotes';
+import { useQuoteRetry } from './dealQuotes';
 import { keepTurns } from '../format';
 import { warForecast } from '../map/warForecast';
 import { canQuoteDeal, dealPrice } from '../quickTrade';
@@ -275,7 +275,9 @@ function controlRing(el: HTMLElement): { x: number; y: number; width: number; he
   if (!r.width || !r.height) return null;
   // Improve's rows (Upgrade, Siege) sit right under their heading in a small window: the ring lies on the button's edge.
   // A build row's Buy stands close beside its turns.
-  if (el.closest('.improve-row') || el.matches('.btn-buy')) return { x: r.left - 2, y: r.top - 2, width: r.width + 4, height: r.height + 4, inset: true };
+  // While the Empire panel is open, Turn report sits right beside the turn button, so the ring stays on its edge (#5456).
+  const turnBesidePanel = el.matches('.turn-action-dock .cta') && !!el.closest('.game')?.querySelector('.empire-panel:not([aria-hidden="true"])');
+  if (el.closest('.improve-row') || el.matches('.btn-buy') || turnBesidePanel) return { x: r.left - 2, y: r.top - 2, width: r.width + 4, height: r.height + 4, inset: true };
   // The ring stays on screen: a control at the window's edge gets a thinner gap on that side.
   const edge = 3, left = Math.max(edge, r.x - RING_GAP), top = Math.max(edge, r.y - RING_GAP);
   const right = Math.min(innerWidth - edge, r.right + RING_GAP), bottom = Math.min(innerHeight - edge, r.bottom + RING_GAP);
@@ -678,9 +680,9 @@ export function Advisor() {
   const turnLabel = document.querySelector<HTMLElement>('.seatbar .cta-label')?.textContent?.trim()
     ?? document.querySelector<HTMLElement>('[data-advisor-target="turn-next"]')?.getAttribute('aria-label')?.replace(/^Next decision: /, '') ?? undefined;
   // Nothing to plan while the card is hidden (a takeover, the Guide, a paused game) or before observeGame resets a switched game's history.
-  const hostQuote = useAdvisorQuotes(view);
+  const { retry: retryQuotes } = useQuoteRetry(view);
   const advice = view && enabled && !hidden && !awaitingGameSync ? advisorSuggestion({ view, orders: orders[seat] ?? [], errors: errors[seat], selection,
-    humans: humans.length, remote: client?.kind === 'remote', paused: gamePaused, canPing: useGame.getState().canPing(), pingArmed, openChip, canSuggestDeal: canQuoteDeal(client), dealPrice: (team, kind) => dealPrice(client, view, acceptedOrders(orders[seat] ?? [], errors[seat]), team, kind, hostQuote), discoveryTurn, importantOnly, yieldsVisible: overlays.yields, tableView: sections ? undefined : tableView, empireAvailable: empireReady && empireOpened, sections, touch, touchQueue, techOpen, mode, turnLabel, placingTile, placingBuild, local: useGame.getState(),
+    humans: humans.length, remote: client?.kind === 'remote', paused: gamePaused, canPing: useGame.getState().canPing(), pingArmed, openChip, canSuggestDeal: canQuoteDeal(client), dealPrice: (team, kind) => dealPrice(client, view, acceptedOrders(orders[seat] ?? [], errors[seat]), team, kind, retryQuotes), discoveryTurn, importantOnly, yieldsVisible: overlays.yields, tableView: sections ? undefined : tableView, empireAvailable: empireReady && empireOpened, sections, touch, touchQueue, techOpen, mode, turnLabel, placingTile, placingBuild, local: useGame.getState(),
     researchQueueDrained: report?.events[seat]?.some((event) => event.type === 'ResearchQueueAdvanced' && event.player === view.me && event.next === null),
     events: report?.turn === view.turn - 1 ? report.events[seat] : [],
     eraUp: eraEntryFromReport(report, view, seat, reportHistory),

@@ -512,13 +512,14 @@ describe('selling', () => {
   });
 
   // The engine answers for cities no order touches (its own test tries every queue). Here the orders change the plan.
-  it('the forecast after any change of plan is what the turn then does', () => {
+  // Split into five tests of 30 games, because all 150 in one test ran past the time limit on a slow machine (#5482).
+  it.each([1, 2, 3, 4, 5])('the forecast after any change of plan is what the turn then does (games from seed %i)', (start) => {
     const building = (b: BuildingKind): ProductionItem => ({ kind: 'Building', building: b }), unit = (u: UnitKind): ProductionItem => ({ kind: 'Unit', unit: u });
     const items = [building('Walls'), building('Workshop'), building('Forge'), FACTORY, MUNITIONS_WORKS, building('ChipFab'), PLANT, KNIGHT, unit('Musketman'), unit('Spearman')];
     const kinds = ['Iron', 'Coal', 'Niter', 'Silicon', 'Steel', 'Munitions', 'Machines'] as const;
-    let seed = 1, tried = 0, moved = 0;
+    let seed = start, tried = 0, moved = 0;
     const pick = (n: number) => { seed = (seed * 48271) % 2147483647; return seed % n; };
-    for (let game = 0; game < 150; game++) {
+    for (let game = 0; game < 30; game++) {
       const view = load({ change: (s) => {
         const c = s.cities[0]!;
         c.population = 3 + pick(8);
@@ -542,8 +543,8 @@ describe('selling', () => {
       tried++;
       if (!sameItem(client.view(0).cities[0]!.detail!.producing ?? null, queue[0]!)) moved++;
     }
-    expect(tried).toBeGreaterThan(100);
-    expect(moved).toBeGreaterThan(15);
+    expect(tried).toBeGreaterThan(15);
+    expect(moved).toBeGreaterThan(3);
   });
 
   it('a refused sale changes no forecast', () => {

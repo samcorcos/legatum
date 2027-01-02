@@ -226,6 +226,33 @@ it('draws the ring on an Improve button\'s edge, so it stays off the heading abo
   expect(ring.classList.contains('advisor-ring--inset')).toBe(true);
 });
 
+it('uses the inset ring on the turn button only while the Empire panel is open (issue 5456)', () => {
+  vi.stubGlobal('innerWidth', 1000);
+  vi.stubGlobal('innerHeight', 600);
+  const rect = new DOMRect(736, 534, 248, 54);
+  const renderDock = (panel: 'open' | 'hidden' | 'absent') => {
+    const mounted = render(<div className="game">
+      {panel !== 'absent' && <aside className="empire-panel" aria-hidden={panel === 'hidden' ? 'true' : 'false'} />}
+      <div className="panel seatbar"><div className="turn-action-dock"><button className="cta ready">End turn</button></div></div>
+    </div>);
+    const button = screen.getByText('End turn');
+    vi.spyOn(button, 'getBoundingClientRect').mockReturnValue(rect);
+    vi.spyOn(document, 'elementFromPoint').mockReturnValue(button);
+    const ringMount = render(<AdvisorRing target={{ kind: 'control', name: 'turn', value: 'end' }} still />);
+    const ring = screen.getByTestId('advisor-ring');
+    const result = {
+      inset: ring.classList.contains('advisor-ring--inset'),
+      box: [ring.style.left, ring.style.top, ring.style.width, ring.style.height],
+    };
+    ringMount.unmount();
+    mounted.unmount();
+    return result;
+  };
+  expect(renderDock('open')).toEqual({ inset: true, box: ['734px', '532px', '252px', '58px'] });
+  expect(renderDock('hidden')).toEqual({ inset: false, box: ['730px', '528px', '260px', '66px'] });
+  expect(renderDock('absent')).toEqual({ inset: false, box: ['730px', '528px', '260px', '66px'] });
+});
+
 it('brings out the next control of the same step too, when the page it opened cuts it off', () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame', 'performance'] });
   const scrolled = vi.fn();
@@ -615,7 +642,7 @@ it('shows reachable What would it take? deals guidance when mounted with a quote
   };
   const seenBeforeDeals = ['welcome', 'report', 'howToWin', 'cities', 'mapYields', 'diplomacy', 'autoExplore', 'tileImprovements', 'productionQueue'];
   const quoteClient = Object.assign(Object.create(Object.getPrototypeOf(client)), client, {
-    suggestDealGold: vi.fn(),
+    dealQuoteCapabilities: () => ({ deals: true, gpt: true, trade: true, teammates: true }),
   });
   act(() => {
     useGame.setState({ client: quoteClient, views: [dealView], selection: null });
@@ -627,9 +654,9 @@ it('shows reachable What would it take? deals guidance when mounted with a quote
   expect(card.textContent).toContain('What would it take?');
   expect(card.textContent).not.toContain('Step 1 of 2');
 
-  // Without suggestDealGold on the client (e.g. remote multiplayer), the mounted card omits it.
+  // Without deal quote support on the client (e.g. an older remote host), the mounted card omits it.
   const noQuoteClient = Object.assign(Object.create(Object.getPrototypeOf(client)), client, {
-    suggestDealGold: undefined,
+    dealQuoteCapabilities: () => ({ deals: false, gpt: false, trade: false, teammates: false }),
   });
   act(() => {
     useGame.setState({ client: noQuoteClient });
@@ -657,7 +684,7 @@ it('names Offer Peace in mounted deals guidance for a wartime Peace-only rival',
   };
   const seenBeforeDeals = ['welcome', 'report', 'howToWin', 'cities', 'mapYields', 'diplomacy', 'autoExplore', 'tileImprovements', 'productionQueue'];
   const quoteClient = Object.assign(Object.create(Object.getPrototypeOf(client)), client, {
-    suggestDealGold: vi.fn(),
+    dealQuoteCapabilities: () => ({ deals: true, gpt: true, trade: true, teammates: true }),
   });
   act(() => {
     useGame.setState({ client: quoteClient, views: [peaceView], selection: null });

@@ -2359,7 +2359,7 @@ fn every_turn_is_saved_and_finished_games_do_not_advance() {
     assert_eq!(server.status()["turn"], 13);
 }
 
-/// "New rules for peoples" in an online room: a guest buys two Conscripts, and the room's save keeps the rule.
+/// Russia in an online room: a guest buys two Conscripts, and the room's save keeps them.
 #[test]
 fn a_guest_buys_two_conscripts_and_the_save_keeps_the_rule() {
     let item = ProductionItem::Unit {
@@ -2367,8 +2367,7 @@ fn a_guest_buys_two_conscripts_and_the_save_keeps_the_rule() {
     };
     let root = Disk::new();
     let server = Running::start(&root);
-    let mut setup = GameSetup::standard(u64::MAX - 7, [Faction::India, Faction::Russia]);
-    setup.rule_experiments.peoples_test = true;
+    let setup = GameSetup::standard(u64::MAX - 7, [Faction::India, Faction::Russia]);
     server.create(&setup);
     let guest = PlayerId(1);
     let mut state = game_json::parse_state(&server.save()).unwrap();
@@ -2403,7 +2402,6 @@ fn a_guest_buys_two_conscripts_and_the_save_keeps_the_rule() {
     b.turn(2, 1);
     let muskets = |save: &str| {
         let state = game_json::parse_state(save).unwrap();
-        assert!(state.setup.rule_experiments.peoples_test);
         (state.units_of(guest))
             .filter(|u| u.kind == UnitKind::Musketman)
             .count()

@@ -977,8 +977,8 @@ fn faction_combat_matches_forecast_and_keeps_garrison_priority() {
                 Faction::Sparta => 22,
                 // The Eagle Warrior is 4 stronger than the Spearman (24 less 5 for wounds).
                 Faction::Aztecs => 19,
-                // Mass Conscription: -10% base strength (-2 on Spearman's 20, less 5 for wounds).
-                Faction::Russia => 13,
+                // Mass Conscription: -20% base strength (-4 on Spearman's 20, less 5 for wounds).
+                Faction::Russia => 11,
                 _ => 15,
             }
         );
@@ -1193,21 +1193,31 @@ fn athenian_ruins_keep_the_normal_reward_and_add_science() {
         let u = game::spawn_unit(&mut ordinary, P, UnitKind::Scout, h);
         let mut ordinary_events = vec![];
         rules::units::explore_ruin(&mut ordinary, u, &mut ordinary_events);
-        let athens_reward = athens_events
+        let (athens_reward, athens_bonus) = athens_events
             .iter()
             .find_map(|e| match e {
-                Event::RuinExplored { reward, .. } => Some(reward.clone()),
+                Event::RuinExplored {
+                    reward,
+                    bonus_science,
+                    ..
+                } => Some((reward.clone(), *bonus_science)),
                 _ => None,
             })
             .unwrap();
-        let ordinary_reward = ordinary_events
+        let (ordinary_reward, ordinary_bonus) = ordinary_events
             .iter()
             .find_map(|e| match e {
-                Event::RuinExplored { reward, .. } => Some(reward.clone()),
+                Event::RuinExplored {
+                    reward,
+                    bonus_science,
+                    ..
+                } => Some((reward.clone(), *bonus_science)),
                 _ => None,
             })
             .unwrap();
         assert_eq!(athens_reward, ordinary_reward);
+        assert_eq!(athens_bonus, 20);
+        assert_eq!(ordinary_bonus, 0);
         assert_eq!(athens.player(P).gold, ordinary.player(P).gold);
         assert_eq!(
             athens.player(P).science_stored,
@@ -1273,7 +1283,7 @@ fn fulfill_goal(s: &mut GameState) {
         // The broadcast and the retirement of veterans are actions: the action marks the goal done
         // (see `rules::actions` for what they require).
         Faction::Athens | Faction::Sparta => s.player_mut(P).faction_goal_done = true,
-        Faction::Aztecs | Faction::Russia => unreachable!("no great deed"),
+        Faction::Aztecs | Faction::Celts | Faction::Russia => unreachable!("no great deed"),
         Faction::Inca => {
             for i in 0..5 {
                 let c = city(s, at(4 + (i % 3) * 10, 4 + (i / 3) * 10));
@@ -1303,22 +1313,6 @@ fn fulfill_goal(s: &mut GameState) {
                 for t in h.within(1).iter().take(2) {
                     s.map.get_mut(*t).unwrap().terrain = Terrain::Hills;
                 }
-            }
-            if f == Faction::Celts {
-                // Territory three hexes out, then the rite: a camp in every city's land.
-                let ids: Vec<_> = s.cities.keys().copied().collect();
-                for id in ids {
-                    let pos = s.cities[&id].pos;
-                    for h in pos.within(3) {
-                        if let Some(t) = s.map.get_mut(h)
-                            && (t.owner.is_none() || t.city == Some(id))
-                        {
-                            t.owner = Some(P);
-                            t.city = Some(id);
-                        }
-                    }
-                }
-                rules::barbarians::call_the_wild(s, P, &mut vec![]);
             }
         }
     }

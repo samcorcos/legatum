@@ -223,7 +223,7 @@ fn hit_for(
     garrison: Option<&UnitView>,
     supporters: &[&UnitView],
 ) -> Hit {
-    let us = fighter(view, u, u.pos);
+    let us = fighter(view, u);
     let city_terrain = known_terrain(view, city.pos);
     let attack = |foe: Option<&combat::Fighter>, city_itself: bool| {
         us.attack::<false>(combat::Attack {
@@ -238,7 +238,7 @@ fn hit_for(
     };
     // This attack's strength against `d` and `d`'s defence on the city's tile against it.
     let versus = |d: &UnitView, fortify: i32| {
-        let foe = fighter(view, d, city.pos);
+        let foe = fighter(view, d);
         let terrain = known_terrain(view, city.pos);
         let defense = foe.defend::<false>(terrain, true, fortify, Some((&us, ranged)));
         (attack(Some(&foe), false), defense.total)
@@ -357,7 +357,7 @@ fn entering_guard(
             None => {
                 // A held shot alone also calls in relief. With no melee matchup,
                 // battle::soak ranks guards by HP times their unopposed defence.
-                let guard = fighter(view, supporters[s], city.pos);
+                let guard = fighter(view, supporters[s]);
                 let terrain = known_terrain(view, city.pos);
                 hp * i64::from(guard.defend::<false>(terrain, true, 0, None).total)
             }

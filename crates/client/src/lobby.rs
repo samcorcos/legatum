@@ -162,9 +162,6 @@ pub struct Lobby {
     pub observer: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub colonies: bool,
-    /// New rules for peoples, a playtest (`RuleExperiments::peoples_test`).
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub peoples_test: bool,
 }
 
 fn default_name(kind: SlotKind, index: usize) -> String {
@@ -225,7 +222,6 @@ pub fn new_lobby_with_search(
         live_feedback: false,
         observer: false,
         colonies: false,
-        peoples_test: false,
     };
     let humans = if mode == LobbyMode::Host { 2 } else { 1 };
     let seats = MapSizeId::Standard.spec().4.max(humans);
@@ -703,7 +699,6 @@ pub fn build_setup_with(
     let (width, height) = l.map_size.dimensions();
     let mut setup = GameSetup::standard(seed, [Faction::ALL[0], Faction::ALL[1]]);
     setup.rule_experiments.colonies = l.colonies;
-    setup.rule_experiments.peoples_test = l.peoples_test;
     setup.width = legatum_core::colonies::map_width(width, setup.rule_experiments.colonies);
     setup.height = height;
     setup.players = players;
@@ -752,9 +747,6 @@ pub enum Change {
     SetColonies {
         on: bool,
     },
-    SetPeoplesTest {
-        on: bool,
-    },
     SetSeed {
         seed: String,
     },
@@ -800,11 +792,6 @@ pub fn apply(l: &Lobby, change: Change) -> Lobby {
         Change::SetColonies { on } => {
             let mut next = l.clone();
             next.colonies = on;
-            next
-        }
-        Change::SetPeoplesTest { on } => {
-            let mut next = l.clone();
-            next.peoples_test = on;
             next
         }
         Change::SetSeed { seed } => {
@@ -1280,18 +1267,6 @@ mod tests {
             slot.kind = SlotKind::Ai;
         }
         assert!(build_setup(&lobby).unwrap().industry);
-    }
-
-    #[test]
-    fn the_peoples_test_changes_only_its_own_switch() {
-        let base = solo();
-        let normal = build_setup(&base).unwrap();
-        assert!(!normal.rule_experiments.peoples_test);
-        let on = apply(&base, Change::SetPeoplesTest { on: true });
-        let mut setup = build_setup(&on).unwrap();
-        assert!(setup.rule_experiments.peoples_test);
-        setup.rule_experiments.peoples_test = false;
-        assert_eq!(setup, normal);
     }
 
     #[test]

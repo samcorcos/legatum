@@ -72,7 +72,7 @@ Cendrars, the Foreign Legion and the wound of 28 September 1915 are in [Swissinf
 
 **Disputed or uncertain** Nobody knows exactly how many Swiss volunteered. Switzerland itself stayed neutral, and some Swiss served Germany.
 
-## World War
+## Electronic Age
 
 ### Man the mountain forts
 

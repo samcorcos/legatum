@@ -2182,7 +2182,7 @@ pub(crate) enum RazeForecast {
 /// pre-city upgrades (stockpiles with upgrade-target fallback, treasury), disbands (after combat), queued city orders (`SetProduction`,
 /// `SetProductionQueue`, `BuyItem`, `BuyTile`, `SetScienceConversion`), Phase 1 validated actions
 /// (`Tomb`, `RetireVeteran`, `ChooseFreeTechs` including `CodeOfLaws` claims and
-/// `FusionPower` waivers, `CallTheWild`), Phase 2 air rebases and aircraft upgrades (plus an
+/// `FusionPower` waivers), Phase 2 air rebases and aircraft upgrades (plus an
 /// optional candidate rebase `(from, to)` for forecast tests, kept separate from ordinary
 /// idle-city forecasts), and Phase 6 pre-growth yield snapshotting plus ordered city completions
 /// and queue advancement in city-id order (matching
@@ -2910,29 +2910,6 @@ fn raze_forecast_internal(
                 retired_veterans = retired_veterans.saturating_add(1);
                 if i32::from(retired_veterans) >= goals::SPARTA_RETIRE_COUNT {
                     faction_goal_done = true;
-                }
-            }
-            Action::CallTheWild => {
-                let Some(wild) = view.actions.wild.as_ref() else {
-                    continue;
-                };
-                let ablated = goals::goal_switch(goals::GoalRule::Wild)
-                    .is_some_and(|r| view.rule_experiments.rule_off(r));
-                let wild_allowed = !ablated
-                    && great_deed_allowed
-                    && wild
-                        .called_turn
-                        .is_none_or(|called| view.turn >= called + goals::WILD_COOLDOWN_TURNS)
-                    && !sim_cities.is_empty()
-                    && !wild.sites.is_empty();
-                if wild_allowed {
-                    for site in &wild.sites {
-                        if !edits.released_tiles.contains(&site.at)
-                            && !sim_cities.values().any(|s| s.view.pos == site.at)
-                        {
-                            edits.new_camps.insert(site.at);
-                        }
-                    }
                 }
             }
             Action::Broadcast => {}
@@ -4821,13 +4798,18 @@ mod tests {
             unit: UnitKind::Musketman,
         };
         let me = PlayerId(0);
-        let base = |on: bool, population: i32| {
+        let base = |conscript_on: bool, population: i32| {
             let mut s = game_with(
                 &[0, 1],
                 &[Faction::Russia, Faction::Rome],
                 RelationState::Peace,
             );
-            s.setup.rule_experiments.peoples_test = on;
+            if !conscript_on {
+                s.setup
+                    .rule_experiments
+                    .faction_rules_off
+                    .insert(legatum_core::experiments::FactionRule::RussiaConscript);
+            }
             let needs = data::unit_requires(s.setup.rule_experiments, UnitKind::Musketman);
             s.player_mut(me).techs.extend(needs);
             s.player_mut(me).gold = 100_000;
@@ -4894,7 +4876,6 @@ mod tests {
             &[Faction::Celts, Faction::Rome],
             RelationState::War,
         );
-        s.setup.rule_experiments.peoples_test = true;
         city(&mut s, 0, hex(4, 4));
         city(&mut s, 1, hex(12, 8));
         s.player_mut(me).techs.extend(TechId::ALL);
@@ -4928,7 +4909,7 @@ mod tests {
         }
     }
 
-    /// Byzantium's capital under the peoples test works land five tiles away, in a forecast as in the engine.
+    /// Byzantium's capital works land five tiles away, in a forecast as in the engine.
     #[test]
     fn a_forecast_counts_the_tiles_a_far_reaching_capital_works() {
         let mut s = game_with(
@@ -4938,9 +4919,14 @@ mod tests {
         );
         let home = city(&mut s, 0, hex(2, 2));
         s.cities.get_mut(&home).unwrap().is_capital = true;
-        for (on, reach) in [(false, 3), (true, 5)] {
-            s.setup.rule_experiments.peoples_test = on;
+        for (rule_on, reach) in [(true, 5), (false, 3)] {
             let mut s = s.clone();
+            if !rule_on {
+                s.setup
+                    .rule_experiments
+                    .faction_rules_off
+                    .insert(legatum_core::experiments::FactionRule::ByzantiumCapitalSupply);
+            }
             let totals = |s: &legatum_core::GameState| {
                 let view = view_of(s.clone(), 0);
                 let c = view.cities.iter().find(|c| c.id == home).unwrap();
@@ -4965,8 +4951,8 @@ mod tests {
                 t.city = Some(home);
                 let after = totals(&s);
                 let gain = if ring <= reach { 2 } else { 0 };
-                assert_eq!(after.0 - before.0, gain, "forecast, ring {ring}, {on}");
-                assert_eq!(after.1 - before.1, gain, "engine, ring {ring}, {on}");
+                assert_eq!(after.0 - before.0, gain, "forecast, ring {ring}, {rule_on}");
+                assert_eq!(after.1 - before.1, gain, "engine, ring {ring}, {rule_on}");
             }
         }
     }

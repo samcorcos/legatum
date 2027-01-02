@@ -4,9 +4,8 @@ import { expect, test } from './devServer';
 import { FACTIONS, GREAT_WORKS } from '../src/data';
 import manifest from '../src/assets/cinematics/manifest.json' with { type: 'json' };
 
-const expectedAcquisitionIdentities = 49;
+const expectedAcquisitionIdentities = 48;
 const acquisitionCardsAwaitingFilm = new Map([
-  ['unit/cossack', 'Cossack'],
   ['unit/warakaq', "Warak'aq"],
 ]);
 const meetingsAwaitingFilm = new Set(['Russia', 'Inca']);

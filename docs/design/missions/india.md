@@ -72,7 +72,7 @@ The Jodhpur Lancers changed direction under machine gun fire, forced the defile 
 
 **Disputed** The number of prisoners differs between sources, so the card gives none. These were troops of Indian princes, serving an empire that ruled India.
 
-## World War Age
+## Electronic Age
 
 ### Dam the mountain river
 

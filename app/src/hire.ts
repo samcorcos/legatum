@@ -1,4 +1,4 @@
-// Celtic soldiers for hire (core `hire`, the peoples test): the words and choices that the city panel, the camp's panel,
+// Celtic soldiers for hire (core `hire`): the words and choices that the city panel, the camp's panel,
 // the map and the turn report share. The core owns every rule and number and sends them in `PlayerView.hire`.
 import { itemName } from './data';
 import { freeGold } from './deals';
@@ -62,6 +62,3 @@ export function noCampLine(view: Pick<PlayerView, 'hire' | 'turn'>): string {
   return next === undefined ? 'No camp is near your cities.'
     : `No camp is near your cities. A camp may appear in your land at the end of turn ${next}.`;
 }
-
-/** The great deed's words while the Celts hire (`missions::progress`). */
-export const HIRE_DEED = 'Hire a soldier at a barbarian camp';

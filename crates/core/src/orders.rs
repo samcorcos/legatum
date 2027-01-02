@@ -303,7 +303,7 @@ pub enum Order {
     BuyCity {
         city: CityId,
     },
-    /// Peoples test, Celts only (`hire`): pay for one soldier at `camp` (or at the capital's own
+    /// Celts only (`hire`): pay for one soldier at `camp` (or at the capital's own
     /// tile while no camp can stand). It appears beside the camp after combat.
     HireUnit {
         camp: Hex,
@@ -364,9 +364,6 @@ pub enum Action {
     /// unit leaves for good and counts toward `goals::SPARTA_RETIRE_COUNT`; the last one
     /// completes the deed for good.
     RetireVeteran { unit: UnitId },
-    /// Celts, Call the warbands: raise a barbarian camp in the territory of every Celts city, once per
-    /// turn. The great deed stands while every city owned has a camp in its territory.
-    CallTheWild,
 }
 
 pub(crate) fn is_zero(n: &i32) -> bool {

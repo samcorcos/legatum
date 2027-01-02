@@ -141,6 +141,20 @@ export const namedUnitHistory: Record<string, HistoryReading> = {
       { label: 'Metropolitan Museum of Art: two horses and a charioteer at Amarna', url: 'https://www.metmuseum.org/art/collection/search/544892' },
     ],
   },
+  Conscript: {
+    title: 'History of the Conscript', place: 'Russia', period: '1700s to 1800s',
+    summary: 'In 1699 Peter the Great began building a standing army fed by annual levies of peasant recruits. Villages and estates had to hand over a set quota of men whenever the crown called for soldiers. Those chosen were forced to leave their families and serve for life, later reduced to twenty-five years. Drill and discipline turned these levies into regular infantry armed with flintlock muskets. In 1874 Dmitry Milyutin replaced the old peasant quotas with universal conscription across every class.',
+    more: [
+      'Recruit levies let the Russian Empire keep large armies in the field through decades of war. During the Great Northern War against Sweden, regular infantry raised by conscription won the sieges and field battles that carried Russia to victory at Poltava in 1709.',
+      'Communities bore the weight of every levy. Families held funeral laments when a recruit left, knowing he would rarely return home, and villages lost working hands from the fields each time a call went out. Even after service was shortened, conscription remained a forced obligation imposed by the state.',
+    ],
+    related: ['History of Russia', 'History of the Musketman'],
+    sources: [
+      { label: 'Encyclopedia of Russian History: Military, Imperial Era', url: 'https://www.encyclopedia.com/history/encyclopedias-almanacs-transcripts-and-maps/military-imperial-era' },
+      { label: 'Encyclopedia of Russian History: Peter I', url: 'https://www.encyclopedia.com/history/encyclopedias-almanacs-transcripts-and-maps/peter-i' },
+      { label: 'Encyclopedia of Russian History: Military Reforms', url: 'https://www.encyclopedia.com/history/encyclopedias-almanacs-transcripts-and-maps/military-reforms' },
+    ],
+  },
   Cossack: {
     title: 'History of the Cossack', place: 'The Don River', period: '1500s to 1700s',
     summary: 'Cossacks formed communities along the Don and Dnieper rivers. Each community of this kind was called a host. On the lower and middle Don the people who had long lived there were joined by settlers from Muscovy and Ukraine. The Don Cossacks served the princes of Moscow and later the tsars as light cavalry. In return for defending the southern frontier they kept privileges of their own. Just how much power the tsar had over them remained a matter of dispute.',

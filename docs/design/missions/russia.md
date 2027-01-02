@@ -72,7 +72,7 @@ The camels lost in 1879, the railway begun for Skobelev’s campaign and the thi
 
 **Disputed or uncertain** Russian officers denied killing women and children on purpose. About 6,500 more are said to have died inside the fort. [Radio Free Europe, Geok Tepe](https://www.rferl.org/a/qishloq-ovozi-turkmenistan-geok-tepe-massacre-memory-day/26789027.html). The storming is dated 12 January in the old calendar, 24 January in the new.
 
-## World War Age
+## Electronic Age
 
 ### Hold the ruined city
 

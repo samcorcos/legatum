@@ -69,14 +69,23 @@ for (const withCity of [false, true]) it.skipIf(!available).each(['India', 'Byza
     const finds = (events: Event[]) => events.filter((e) => e.type === 'RuinExplored');
     expect(finds(a.events)).toEqual(finds(b.events));
     expect(finds(b.events)).toMatchObject([{ owner: 0, unit: 0, at, reward: { kind } }]);
-    const reward = finds(b.events)[0].reward;
+    const found = finds(b.events)[0];
+    expect(found.bonus_science).toBe(faction === 'Athens' ? 20 : undefined);
+    const reward = found.reward;
     if (reward.kind === 'Gold') expect(reward).toMatchObject({ amount: 40, balance: s.players[0].gold + 40 });
     if (reward.kind === 'Population') expect(reward).toMatchObject({ city: s.cities[0].id, amount: 1, population: 3 });
     if (reward.kind === 'Science') {
       expect(reward.amount).toBe(25);
+      expect(found.bonus_research).toBeUndefined();
       const r = reward.research;
-      if (withCity) expect(r).toMatchObject({ tech: 'BronzeWorking', completes: r!.progress_before < r!.cost && r!.progress_before + 25 >= r!.cost });
+      const gained = 25 + (found.bonus_science ?? 0);
+      if (withCity) expect(r).toMatchObject({ tech: 'BronzeWorking', completes: r!.progress_before < r!.cost && r!.progress_before + gained >= r!.cost });
       else expect(r).toBeNull();
+    } else if (faction === 'Athens' && withCity) {
+      const r = found.bonus_research;
+      expect(r).toMatchObject({ tech: 'BronzeWorking', completes: r!.progress_before < r!.cost && r!.progress_before + 20 >= r!.cost });
+    } else {
+      expect(found.bonus_research).toBeUndefined();
     }
     // The cityless finder is still paid, then eliminated at turn end with its free Scout.
     if (!withCity) for (const r of [a, b]) expect(r.events).toContainEqual(expect.objectContaining({ type: 'PlayerEliminated', player: 0 }));

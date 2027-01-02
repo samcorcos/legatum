@@ -70,7 +70,7 @@ Haniel’s need for coke, the founding in 1847 and the closing date are in [Zoll
 
 **Disputed or uncertain** Some of the early company houses were later pulled down.
 
-## World War
+## Electronic Age
 
 ### Strike and be gone
 

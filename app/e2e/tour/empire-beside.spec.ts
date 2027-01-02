@@ -329,7 +329,7 @@ for (const size of SIZES) test.describe(`the sections beside the map ${size.name
       v.economy.gold_per_turn.total = 40; v.diplomacy.offer_gpt_cap = 40;
     });
     await page.evaluate(() => { const { client } = (window as unknown as GameWindow).legatum.getState();
-      Object.assign(client as object, { suggestTradeGold: (_me: number, _to: number, _kind: string, gpt = 0) => ({ gold: 80 - 16 * gpt, acceptable: true, affordable: true }) }); });
+      Object.assign(client as object, { dealQuote: (_me: number, _to: number, _kind: string, gpt = 0) => ({ status: 'done', value: { gold: 80 - 16 * gpt, acceptable: true, affordable: true } }) }); });
     await select(page, null);
     await page.keyboard.press('c');
     await tab(page, 'Trade');

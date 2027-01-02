@@ -129,7 +129,7 @@ function lostAircraft(view: PlayerView, cityId: number, orders: readonly Order[]
   const hasPlaneHere = (view.aircraft ?? []).some((a) => a.city === cityId)
     || orders.some((o) => o.type === 'Rebase' && o.to === cityId);
   if (!hasPlaneHere) return 0;
-  return engineWork(() => client?.razeLostAircraft?.(view.me, cityId, orders))?.length ?? null;
+  return engineWork(() => client?.razeLostAircraft(view.me, cityId, orders))?.length ?? null;
 }
 
 export function razeLosses(view: PlayerView, city: CityView, orders: readonly Order[] = [], client?: Pick<GameClient, 'razeLostAircraft'> | null): RazeLosses {

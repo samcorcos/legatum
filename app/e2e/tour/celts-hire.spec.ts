@@ -1,4 +1,4 @@
-// Screen tour, Celtic soldiers for hire (the peoples test, core `hire`; real engine): a new game's first turn with the advisor
+// Screen tour, Celtic soldiers for hire (core `hire`; real engine): a new game's first turn with the advisor
 // on, the city's soldiers leading to the camp, the camp's hire list, the hire and the soldier it brings; a later game with
 // many soldiers; and the capital hiring while no camp can stand.
 import type { Page } from '@playwright/test';
@@ -15,7 +15,6 @@ test.describe.configure({ mode: 'parallel' });
 function celtsGame(edit?: (s: MState) => void): string {
   const setup = makeStandardSetup('5295', 'Celts', 'Rome', 'You', 'AI');
   setup.players = setup.players.map((p, i) => ({ ...p, is_human: i === 0 }));
-  setup.rule_experiments = { ...setup.rule_experiments, peoples_test: true };
   const s = createState(setup);
   edit?.(s);
   return coreFixture(s);

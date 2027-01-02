@@ -162,8 +162,7 @@ for (const size of SIZES) test.describe(`deals ${size.name}`, () => {
     await page.evaluate(() => {
       const c = (window as unknown as GameWindow).legatum.getState().client as unknown as Record<string, unknown>;
       const price = (kind: string) => ({ acceptable: true, gold: kind === 'Peace' ? 20 : kind === 'Trade' ? 50 : 0, affordable: true });
-      c.suggestDealGold = (_from: number, _to: number, kind: string) => price(kind);
-      c.suggestTradeGold = (_from: number, _to: number, kind: string) => price(kind);
+      c.dealQuote = (_from: number, _to: number, kind: string) => ({ status: 'done', value: price(kind) });
     });
     const panel = await openDiplomacy(page, 1);
     await expect(panel.locator('.btn.primary')).toHaveCount(1);

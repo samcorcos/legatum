@@ -1,7 +1,7 @@
 // Quick Trade overview model (issue #562): ranks met empires by their AI deal valuation
-// (`client.suggestDealGold`) for Buy (lowest cost first) and Sell (highest Gold offer first).
+// (`client.dealQuote`) for Buy (lowest cost first) and Sell (highest Gold offer first).
 // Reuses core's `view.diplomacy.actions` and the AI's fogged valuation without duplicating rules.
-import type { GameClient } from './client';
+import type { GameClient, QueryResult } from './client';
 import { isNoGoldPlayer } from './data';
 import { ROAD_REQUIRED, roadTo, foodCapacity, giftRecipient, MAX_DEAL_FOOD, MAX_DEAL_RESOURCE, DEAL_RESOURCE_STEP, bordersOpen, clampDealGold, dealsOn, eligibleTeamRecipients, freeExportableResource, freeGpt, goldToOffer, MAX_DEAL_GPT, spareSupplyOf, withDealTerms } from './deals';
 import { pendingOutgoingResources } from './stockpile';
@@ -69,13 +69,27 @@ export const upkeepNote = (row: TradeRow): string | null =>
     : row.gold ? (row.waiver ? waivedUpkeep(row.upkeep, row.waiver) : `You pay ${upkeepPrice(row.upkeep)}`)
       : row.waiver ? row.waiver.replace(/^none for now: o/, 'O') : null;
 
+export type DealQuoteClient = Pick<GameClient, 'dealQuote' | 'dealQuoteCapabilities'>;
+
 /**
- * "What would it take?": whether this client can quote an AI's deal price. Local games ask the
- * engine at once (`suggestDealGold`); online games ask the host (`requestDealGold`).
+ * "What would it take?": whether this client can quote an AI's deal price.
  */
-export function canQuoteDeal(client: Pick<GameClient, 'suggestDealGold' | 'requestDealGold' | 'canQuoteDeals'> | null | undefined): boolean {
-  if (typeof client?.suggestDealGold === 'function') return true;
-  return typeof client?.requestDealGold === 'function' && !!client.canQuoteDeals?.();
+export function canQuoteDeal(client: Pick<GameClient, 'dealQuoteCapabilities'> | null | undefined): boolean {
+  return !!client?.dealQuoteCapabilities().deals;
+}
+
+/**
+ * Whether `client` can quote `target` on `team` (older online hosts price only a team's first living AI seat).
+ */
+export function canQuoteAiTarget(
+  client: Pick<GameClient, 'dealQuoteCapabilities'> | null | undefined,
+  view: PlayerView,
+  team: TeamId,
+  target: { id: PlayerId } | undefined,
+): boolean {
+  if (!target || !client) return false;
+  const caps = client.dealQuoteCapabilities();
+  return caps.deals && (target.id === aiDealTarget(view, team)?.id || caps.teammates);
 }
 
 /**
@@ -87,26 +101,33 @@ export function aiDealTarget(view: PlayerView, team: TeamId): PlayerView['player
   return living.length > 0 && living.every((p) => !p.is_human) ? living[0] : undefined;
 }
 
-const prices = new WeakMap<PlayerView, Map<string, DealSuggestion>>();
+const prices = new WeakMap<object, WeakMap<PlayerView, Map<string, DealSuggestion>>>();
 /**
  * What AI empire `team` asks for a `kind` offer now, as the deal page prices it: the Gold you add (0 when they take it as
  * it stands), 'refused' to skip an unaffordable, rejected or still pending tip, null for an unknown price.
  */
-export function dealPrice(client: Pick<GameClient, 'suggestDealGold'> | null | undefined, view: PlayerView, orders: readonly Order[], team: TeamId, kind: TreatyKind,
-  hostQuote?: (to: number, kind: TreatyKind) => DealSuggestion | null | undefined): number | 'refused' | null {
+export function dealPrice(
+  client: DealQuoteClient | null | undefined,
+  view: PlayerView,
+  orders: readonly Order[],
+  team: TeamId,
+  kind: TreatyKind,
+  retry = false,
+): number | 'refused' | null {
+  if (view.finished) return null;
   const target = aiDealTargetForTerms(view, team);
-  if (!target) return null;
-  let quote;
-  if (hostQuote) {
-    quote = hostQuote(target.id, kind);
-    if (quote === undefined) return 'refused'; // Hold this tip until the host answers.
-    if (quote === null) return null; // Timed out: retain the unpriced advice.
-  } else {
-    if (!client?.suggestDealGold) return null;
-    const known = prices.get(view) ?? new Map<string, DealSuggestion>();
-    prices.set(view, known);
-    const key = `${team}:${kind}`;
-    quote = known.get(key) ?? client.suggestDealGold(view.me, target.id, kind);
+  if (!target || !client || !canQuoteAiTarget(client, view, team, target)) return null;
+  let byView = prices.get(client);
+  if (!byView) { byView = new WeakMap(); prices.set(client, byView); }
+  let known = byView.get(view);
+  if (!known) { known = new Map(); byView.set(view, known); }
+  const key = `${team}:${kind}:${target.id}`;
+  let quote = known.get(key);
+  if (!quote) {
+    const res = client.dealQuote(view.me, target.id, kind, 0, [], 0, retry);
+    if (res.status === 'asking') return 'refused'; // Hold this tip until the host answers.
+    if (res.status !== 'done') return null; // Timed out or unsupported: retain unpriced advice.
+    quote = res.value;
     known.set(key, quote);
   }
   if (quote.unavailable) return null;
@@ -238,18 +259,16 @@ const SELL_RANK: Record<TradeRowStatus, number> = {
 export function buildQuickTradeRows(
   view: PlayerView,
   orders: readonly Order[],
-  client: Pick<GameClient, 'suggestDealGold'> | null | undefined,
+  client: DealQuoteClient | null | undefined,
   side: TradeSide,
   kind: TreatyKind,
-  /** Online games: the host's quotes so far (undefined = asked, not answered yet; null = no reply). */
-  hostQuote?: (to: number) => DealSuggestion | null | undefined,
   /** An order the engine or the host refused is still found here, but uses nothing. */
   errors: readonly OrderError[] = [],
+  retry = false,
 ): TradeRow[] {
   const live = acceptedOrders(orders, errors);
   const living = view.standings.filter((s) => s.team !== view.team && isTeamAlive(view, s.team));
   const metTeams = living.filter((s) => !hiddenEmpire(view, s.team));
-  const canQuery = typeof client?.suggestDealGold === 'function' || !!hostQuote;
 
   const rows = metTeams.map((standing): TradeRow => {
     const team = standing.team;
@@ -320,16 +339,15 @@ export function buildQuickTradeRows(
       return { ...row, status: 'human', reason: 'Human player. Make a deal to ask.' };
     }
 
-    if (!canQuery) {
+    if (!client || !canQuoteAiTarget(client, view, team, aiTarget)) {
       return { ...row, status: 'no_quotes', reason: 'Live quotes unavailable here.' };
     }
 
-    const quote = typeof client?.suggestDealGold === 'function'
-      ? client.suggestDealGold(view.me, aiTarget.id, kind)
-      : hostQuote!(aiTarget.id);
-    if (!quote) {
-      return { ...row, status: 'no_quotes', reason: quote === null ? NO_HOST_REPLY : ASKING_FOR_PRICE };
-    }
+    const res = client.dealQuote(view.me, aiTarget.id, kind, 0, [], 0, retry);
+    if (res.status === 'asking') return { ...row, status: 'no_quotes', reason: ASKING_FOR_PRICE };
+    if (res.status === 'no_reply') return { ...row, status: 'no_quotes', reason: NO_HOST_REPLY };
+    if (res.status === 'unsupported') return { ...row, status: 'no_quotes', reason: 'Live quotes unavailable here.' };
+    const quote = res.value;
     if (quote.unavailable) {
       return { ...row, status: 'no_quotes', reason: 'Live quotes unavailable here.' };
     }
@@ -507,9 +525,6 @@ export function buyableResources(view: PlayerView): SupplyKind[] {
 /** Where to start looking for a Gold-a-turn price: about this much lump Gold to 1 Gold a turn. A heuristic, not the AI's own valuation; it changes how many asks a price takes, never the price. */
 const GPT_LUMP_GUESS = 24;
 
-/** A resource quote: `undefined` while an online host is still asked, `null` when it did not reply. */
-export type ResourceQuote = (to: number, gpt: number, resources: ResourceTerm[], food?: number) => DealSuggestion | null | undefined;
-
 /**
  * The least whole number from `lo` to `hi` that passes `ok`, which holds from some point up and is
  * known to hold at `hi`. Searches outward from `guess`, so a close guess takes two or three asks:
@@ -537,15 +552,16 @@ function leastAccepted(lo: number, hi: number, guess: number, ok: (x: number) =>
  * Lower signed GPT is always better for the player (negative = they pay you, positive = you pay them).
  */
 function solveGptQuote(
-  quote: (gpt: number) => ReturnType<ResourceQuote>,
+  quote: (gpt: number) => QueryResult<DealSuggestion>,
   side: TradeSide,
   requesterMaxGpt: number,
 ): { status: 'willing' | 'wont_pay' | 'unaffordable' | 'no_answer' | 'no_quotes' | 'refused' | 'asking' | 'no_reply'; gpt: number | null } {
-  let missing: 'asking' | 'no_reply' = 'asking';
-  const ask = (gpt: number) => {
-    const q = quote(gpt);
-    if (!q) missing = q === null ? 'no_reply' : 'asking';
-    return q;
+  let missing: 'asking' | 'no_reply' | 'no_quotes' = 'asking';
+  const ask = (gpt: number): DealSuggestion | null => {
+    const res = quote(gpt);
+    if (res.status === 'done') return res.value;
+    missing = res.status === 'unsupported' ? 'no_quotes' : res.status;
+    return null;
   };
   const base = ask(0);
   if (!base) return { status: missing, gpt: null };
@@ -615,15 +631,14 @@ export function foodLeft(view: PlayerView, orders: readonly Order[], client: Par
 export function buildResourceTradeRows(
   view: PlayerView,
   orders: readonly Order[],
-  client: (Pick<GameClient, 'suggestTradeGold'> & Partial<Pick<GameClient, 'validate' | 'canQuoteDealTeammates'>>) | null | undefined,
+  client: (DealQuoteClient & Partial<Pick<GameClient, 'validate'>>) | null | undefined,
   side: TradeSide,
   resource: TradeItem,
   paymentMode: PaymentMode,
-  /** Online games: the host's quotes so far. */
-  hostQuote?: ResourceQuote,
   quantity = tradeStep(resource),
   /** A refused order is still shown, but uses nothing. */
   errors: readonly OrderError[] = [],
+  options?: { readonly retry?: boolean; readonly waiting?: boolean },
 ): ResourceTradeRow[] {
   if (!Number.isInteger(quantity) || quantity < 1 || quantity > (resource === 'Food' ? MAX_DEAL_FOOD : MAX_DEAL_RESOURCE)) return [];
   const living = view.standings.filter((s) => s.team !== view.team && isTeamAlive(view, s.team));
@@ -696,14 +711,20 @@ export function buildResourceTradeRows(
       continue;
     }
     // Older online hosts price only a team's first living seat (`welcome.deal_quote_teammates`).
-    const quote: ResourceQuote | undefined = client?.suggestTradeGold
-      ? (to, gpt, ...goods) => client.suggestTradeGold!(view.me, to, 'Trade', gpt, ...goods)
-      : aiTarget.id === aiDealTarget(view, team)?.id || client?.canQuoteDealTeammates?.() ? hostQuote : undefined;
-    if (!quote) {
+    const caps = client?.dealQuoteCapabilities();
+    const supported = !view.finished && !!client && !!caps?.deals && caps.trade
+      && (paymentMode !== 'gpt' || caps.gpt)
+      && (aiTarget.id === aiDealTarget(view, team)?.id || caps.teammates);
+    if (!supported) {
       rows.push({ ...baseRow, status: 'no_quotes', gold: null, gpt: null, reason: 'Live resource quotes unavailable here.' });
       continue;
     }
-    const ask = (gpt: number) => food ? quote(aiTarget.id, gpt, resources, food) : quote(aiTarget.id, gpt, resources);
+    if (options?.waiting) {
+      rows.push({ ...baseRow, status: 'no_quotes', gold: null, gpt: null, reason: ASKING_FOR_PRICE });
+      continue;
+    }
+    const ask = (gpt: number): QueryResult<DealSuggestion> =>
+      client.dealQuote(view.me, aiTarget.id, 'Trade', gpt, resources, food, options?.retry);
 
     if (paymentMode === 'gpt') {
       const cap = freeGpt(view, rest);
@@ -733,11 +754,16 @@ export function buildResourceTradeRows(
     }
 
     // Lump Gold mode.
-    const price = ask(0);
-    if (!price) {
-      rows.push({ ...baseRow, status: 'no_quotes', gold: null, gpt: null, reason: price === null ? NO_HOST_REPLY : ASKING_FOR_PRICE });
+    const priceRes = ask(0);
+    if (priceRes.status === 'asking' || priceRes.status === 'no_reply') {
+      rows.push({ ...baseRow, status: 'no_quotes', gold: null, gpt: null, reason: priceRes.status === 'no_reply' ? NO_HOST_REPLY : ASKING_FOR_PRICE });
       continue;
     }
+    if (priceRes.status === 'unsupported') {
+      rows.push({ ...baseRow, status: 'no_quotes', gold: null, gpt: null, reason: 'Live resource quotes unavailable here.' });
+      continue;
+    }
+    const price = priceRes.value;
     if (price.unavailable) {
       rows.push({ ...baseRow, status: 'no_quotes', gold: null, gpt: null, reason: 'Live resource quotes unavailable here.' });
       continue;
