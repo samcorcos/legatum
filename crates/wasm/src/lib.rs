@@ -136,6 +136,13 @@ enum CombatProjection {
         kind: legatum_core::UnitKind,
         shot: bool,
     },
+    ArmourCloseTerrainPenalty {
+        faction: Faction,
+        kind: legatum_core::UnitKind,
+        shot: bool,
+        terrain: legatum_core::Terrain,
+        in_city: bool,
+    },
     FightBonus {
         own: legatum_core::UnitKind,
         other: legatum_core::UnitKind,
@@ -364,6 +371,15 @@ fn combat_projection_json(query_json: &str) -> Result<String, String> {
             kind,
             shot,
         } => serde_json::json!(combat::mounted_city_penalty(faction, kind, shot)),
+        CombatProjection::ArmourCloseTerrainPenalty {
+            faction,
+            kind,
+            shot,
+            terrain,
+            in_city,
+        } => serde_json::json!(combat::armour_close_terrain_penalty(
+            faction, kind, shot, terrain, in_city
+        )),
         CombatProjection::FightBonus {
             own,
             other,

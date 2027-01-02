@@ -581,7 +581,7 @@ pub fn design_stats(kind: UnitKind) -> UnitStats {
             Some(UnitKind::Tank),
         ),
         UnitKind::Tank => (
-            514,
+            600,
             TANK_MOVES,
             53,
             0,
@@ -592,7 +592,7 @@ pub fn design_stats(kind: UnitKind) -> UnitStats {
         ),
         // The Main Battle Tank: the Tank's design numbers one era step up, the same 5 moves.
         UnitKind::MainBattleTank => (
-            600,
+            705,
             TANK_MOVES,
             53,
             0,
@@ -602,7 +602,7 @@ pub fn design_stats(kind: UnitKind) -> UnitStats {
             Some(UnitKind::AutonomousArmour),
         ),
         UnitKind::AutonomousArmour => (
-            700,
+            830,
             AUTONOMOUS_ARMOUR_MOVES,
             60,
             0,
@@ -2535,6 +2535,18 @@ pub fn is_horse_mounted(kind: UnitKind) -> bool {
             | UnitKind::Knight
             | UnitKind::Cuirassier
             | UnitKind::Cavalry
+    )
+}
+
+/// Mechanised armour of the mounted class (Machine Age onward): Early Tank, Tank, Main Battle
+/// Tank, and Autonomous Armour. Disjoint from [`is_horse_mounted`].
+pub fn is_armour(kind: UnitKind) -> bool {
+    matches!(
+        kind,
+        UnitKind::EarlyTank
+            | UnitKind::Tank
+            | UnitKind::MainBattleTank
+            | UnitKind::AutonomousArmour
     )
 }
 

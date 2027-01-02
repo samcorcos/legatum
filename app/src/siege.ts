@@ -4,7 +4,7 @@
 // Public numbers only: the player's fogged view (city HP and defense, visible units, war status)
 // plus last turn's visible events and `CityDetail.attacked_last_turn` (which survives a save).
 import { isThreat } from './diplomacy';
-import { CITY_HEAL, CITY_HP, cityDefenseCovered, damage, idiv, mountedCityPenalty, unitAttackStrength, unitDefenseStrength, unitRangedStrength, wallDamagePercent } from './combat';
+import { armourCloseTerrainPenalty, CITY_HEAL, CITY_HP, cityDefenseCovered, damage, idiv, mountedCityPenalty, unitAttackStrength, unitDefenseStrength, unitRangedStrength, wallDamagePercent } from './combat';
 import { attacksInMelee, builtInSiege, itemName, pluralUnit, wallTierOf } from './data';
 import { distance, hexEq, tileIndex } from './hex';
 import { handicapLoss } from './map/unitEra';
@@ -317,11 +317,12 @@ function strikeMode(u: UnitView, city: { pos: UnitView['pos'] }): 'ranged' | 'me
   return null;
 }
 
-/** A unit's strength in a strike. Charging the city itself (not its garrison), a rider pays core's mounted penalty (`combat::attack_strength_rules`). */
+/** A unit's strength in a strike on a city tile. Charging the city itself (not its garrison), a horse pays core's mounted penalty (`combat::mounted_city_penalty`); armour pays core's close-terrain penalty (`combat::armour_close_terrain_penalty`) against both the city and its garrison. */
 function strikeStrength(view: PlayerView, u: UnitView, mode: 'ranged' | 'melee', atCity: boolean): number {
   const faction = factionOf(view, u.owner);
   if (mode === 'ranged') return unitRangedStrength(u.kind, u.hp, faction, u.level ?? 0, view.rule_experiments).total - handicapLoss(u, u.ranged);
-  const penalty = atCity ? mountedCityPenalty(faction ?? 'India', u.kind, false) : 0;
+  const f = faction ?? 'India';
+  const penalty = (atCity ? mountedCityPenalty(f, u.kind, false) : 0) + armourCloseTerrainPenalty(f, u.kind, false, 'Plains', true);
   return unitAttackStrength(u.kind, u.hp, faction, u.level ?? 0, view.rule_experiments).total - penalty - handicapLoss(u, u.strength);
 }
 

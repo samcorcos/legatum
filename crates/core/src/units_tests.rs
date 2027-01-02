@@ -222,8 +222,22 @@ fn the_class_bonus_is_the_triangle_and_nothing_else() {
             Tank,
             Infantry,
         ] {
-            assert_eq!(bonus(modern, other), 0, "{modern:?} vs {other:?}");
-            assert_eq!(bonus(other, modern), 0, "{other:?} vs {modern:?}");
+            let expected_ab = if data::unit_class(modern) == Some(UnitClass::Mounted)
+                && data::unit_class(other) == Some(UnitClass::Ranged)
+            {
+                pct(modern)
+            } else {
+                0
+            };
+            let expected_ba = if data::unit_class(other) == Some(UnitClass::Mounted)
+                && data::unit_class(modern) == Some(UnitClass::Ranged)
+            {
+                pct(other)
+            } else {
+                0
+            };
+            assert_eq!(bonus(modern, other), expected_ab, "{modern:?} vs {other:?}");
+            assert_eq!(bonus(other, modern), expected_ba, "{other:?} vs {modern:?}");
         }
     }
     assert_eq!(bonus(Spearman, Spearman), 0);
@@ -658,8 +672,9 @@ fn a_citys_lines_ride_the_same_curve() {
 
 #[test]
 fn the_triangle_ends_at_the_modern_era() {
-    // User, 2026-10-20: a class bonus applies only when both units are from before the Modern
-    // era; from then on units differ by strength, cost and moves.
+    // User, 2026-10-20; revised 2027-01-01 (#5321): melee-against-mounted (+40%) applies only
+    // when both units are from before the Electronic Age, while mounted-against-ranged (+40% in
+    // melee, none under fire) remains active in every era so armour continues to overrun guns.
     let pct = |k: UnitKind| combat::class_bonus_strength(data::unit_stats(k).strength);
     let melee = combat::MELEE_VS_MOUNTED_LABEL;
     let mounted = combat::MOUNTED_VS_RANGED_LABEL;
@@ -674,18 +689,36 @@ fn the_triangle_ends_at_the_modern_era() {
     let tank_a = unit(&mut s, 0, UnitKind::Tank, hex(4, 9));
     let none = |parts: &[(String, i32)]| parts.iter().all(|(l, _)| !l.contains("against"));
 
-    // Modern or later on either side: no bonus, attacking or defending, and no forecast line.
+    // Electronic Age or later on either side: melee loses its bonus against mounted/armour.
     for (a, d) in [(infantry, tank), (infantry, cavalry), (rifle, tank)] {
         let (att, def) = strengths(&s, a, d, FightKind::Melee);
         assert!(none(&att) && none(&def), "{att:?} {def:?}");
         let (att, def) = strengths(&s, d, a, FightKind::Melee);
         assert!(none(&att) && none(&def), "{att:?} {def:?}");
     }
-    for (a, d) in [(tank_a, artillery), (charger, artillery)] {
-        let (att, def) = strengths(&s, a, d, FightKind::Melee);
-        assert!(none(&att) && none(&def), "{att:?} {def:?}");
-    }
-    // Before the Modern era the triangle is whole, in a fight and in the forecast.
+    // Mounted/armour keeps +40% charging ranged in every era (and still gets none under fire).
+    let (att, def) = strengths(&s, tank_a, artillery, FightKind::Melee);
+    assert!(
+        has(&att, mounted, pct(UnitKind::Tank)) && none(&def),
+        "{att:?} {def:?}"
+    );
+    let (att, def) = strengths(&s, charger, artillery, FightKind::Melee);
+    assert!(
+        has(&att, mounted, pct(UnitKind::Cavalry)) && none(&def),
+        "{att:?} {def:?}"
+    );
+    // Tank one-shots Artillery in open Plains (64 + 25 = 89 vs 52 => 132 dmg).
+    let tank_vs_art = plan_fight(&s, tank_a, Target::Unit(artillery), FightKind::Melee);
+    assert!(
+        tank_vs_art.damage_to_defender >= data::UNIT_HP,
+        "Tank should one-shot Artillery in the open, got {}",
+        tank_vs_art.damage_to_defender
+    );
+    // Artillery shooting Tank gives Tank no mounted-against-ranged bonus under fire.
+    let shot_fight = plan_fight(&s, artillery, Target::Unit(tank_a), FightKind::Ranged);
+    assert!(none(&shot_fight.defender_strength.parts));
+
+    // Before the Electronic Age the full triangle applies, in a fight and in the forecast.
     let (att, _) = strengths(&s, rifle, cavalry, FightKind::Melee);
     assert!(has(&att, melee, pct(UnitKind::Rifleman)), "{att:?}");
     let (_, def) = strengths(&s, cavalry, rifle, FightKind::Melee);
@@ -697,15 +730,186 @@ fn the_triangle_ends_at_the_modern_era() {
     assert_eq!(f.attacker_strength.parts, fight.attacker_strength.parts);
     let f = forecast_attack(&player_view(&s, PlayerId(0)), infantry, hex(5, 4)).unwrap();
     assert!(none(&f.attacker_strength.parts) && none(&f.defender_strength.parts));
+    let f_art = forecast_attack(&player_view(&s, PlayerId(0)), tank_a, hex(5, 8)).unwrap();
+    assert_eq!(
+        f_art.attacker_strength.parts,
+        tank_vs_art.attacker_strength.parts
+    );
     // The kind-level bonus agrees.
     assert_eq!(combat::class_bonus(UnitKind::Infantry, UnitKind::Tank).1, 0);
     assert_eq!(
         combat::class_bonus(UnitKind::Tank, UnitKind::Artillery).1,
-        0
+        pct(UnitKind::Tank)
+    );
+    assert_eq!(
+        combat::class_bonus(UnitKind::MainBattleTank, UnitKind::RocketArtillery).1,
+        pct(UnitKind::MainBattleTank)
     );
     assert_eq!(
         combat::class_bonus(UnitKind::Rifleman, UnitKind::Cavalry).1,
         pct(UnitKind::Rifleman)
+    );
+}
+
+#[test]
+fn armour_close_terrain_penalty_applies_to_cities_hills_and_forest_once() {
+    let pen = |k: UnitKind| {
+        data::unit_stats(k).strength * combat::ARMOUR_CLOSE_TERRAIN_PENALTY_PERCENT / 100
+    };
+    let label = combat::ARMOUR_CLOSE_TERRAIN_LABEL;
+
+    // All four armour kinds pay -25% attacking into Hills, Forest, or a City (including 0-HP city
+    // garrison on Plains), never double-counted when a city sits on Hills, and never in open
+    // Plains, on defense, or in a meeting engagement.
+    let mut s = game(&[0, 1]);
+    let plains_a = hex(4, 4);
+    let hills_tile = hex(5, 4);
+    let forest_tile = hex(4, 5);
+    let open_tile = hex(3, 4);
+    s.map.get_mut(hills_tile).unwrap().terrain = Terrain::Hills;
+    s.map.get_mut(forest_tile).unwrap().terrain = Terrain::Forest;
+    s.map.get_mut(open_tile).unwrap().terrain = Terrain::Plains;
+
+    let tank = unit(&mut s, 0, UnitKind::Tank, plains_a);
+    let inf_hills = unit(&mut s, 1, UnitKind::Infantry, hills_tile);
+    let inf_forest = unit(&mut s, 1, UnitKind::Infantry, forest_tile);
+    let inf_open = unit(&mut s, 1, UnitKind::Infantry, open_tile);
+
+    // Attacking into Hills or Forest: -25% applied once in both resolution and forecast.
+    for (target_id, target_hex) in [(inf_hills, hills_tile), (inf_forest, forest_tile)] {
+        let fight = plan_fight(&s, tank, Target::Unit(target_id), FightKind::Melee);
+        assert!(
+            has(&fight.attacker_strength.parts, label, -pen(UnitKind::Tank)),
+            "{:?}",
+            fight.attacker_strength.parts
+        );
+        let fc = forecast_attack(&player_view(&s, PlayerId(0)), tank, target_hex).unwrap();
+        assert_eq!(fc.attacker_strength.parts, fight.attacker_strength.parts);
+    }
+
+    // Attacking in open Plains: no close-terrain penalty.
+    let open_fight = plan_fight(&s, tank, Target::Unit(inf_open), FightKind::Melee);
+    assert!(
+        open_fight
+            .attacker_strength
+            .parts
+            .iter()
+            .all(|(l, _)| l != label)
+    );
+
+    // Meeting engagement on Hills: no close-terrain penalty.
+    let meet_fight = plan_fight(&s, tank, Target::Unit(inf_hills), FightKind::Meeting);
+    assert!(
+        meet_fight
+            .attacker_strength
+            .parts
+            .iter()
+            .all(|(l, _)| l != label)
+    );
+
+    // Defending on Hills: no close-terrain penalty on the defending Tank.
+    let tank_on_hills = unit(&mut s, 0, UnitKind::Tank, hex(6, 4));
+    s.map.get_mut(hex(6, 4)).unwrap().terrain = Terrain::Hills;
+    let inf_atk = unit(&mut s, 1, UnitKind::Infantry, hex(7, 4));
+    let def_fight = plan_fight(&s, inf_atk, Target::Unit(tank_on_hills), FightKind::Melee);
+    assert!(
+        def_fight
+            .defender_strength
+            .parts
+            .iter()
+            .all(|(l, _)| l != label)
+    );
+
+    // Attacking a Plains city directly AND attacking its garrison when the city is at 0 HP.
+    let city_pos = hex(4, 3);
+    s.map.get_mut(city_pos).unwrap().terrain = Terrain::Plains;
+    let mut events = Vec::new();
+    let city_id = crate::rules::cities::found_city_at(
+        &mut s,
+        PlayerId(1),
+        city_pos,
+        false,
+        false,
+        &mut events,
+    );
+    let city_fight = plan_fight(&s, tank, Target::City(city_id), FightKind::Melee);
+    assert!(has(
+        &city_fight.attacker_strength.parts,
+        label,
+        -pen(UnitKind::Tank)
+    ));
+    let fc_city = forecast_attack(&player_view(&s, PlayerId(0)), tank, city_pos).unwrap();
+    assert_eq!(
+        fc_city.attacker_strength.parts,
+        city_fight.attacker_strength.parts
+    );
+
+    // City at 0 HP with a garrison on Plains: Tank attacking garrison still pays -25% once.
+    s.cities.get_mut(&city_id).unwrap().hp = 0;
+    let garrison = unit(&mut s, 1, UnitKind::Infantry, city_pos);
+    let garr_fight = plan_fight(&s, tank, Target::Unit(garrison), FightKind::Melee);
+    assert_eq!(
+        garr_fight
+            .attacker_strength
+            .parts
+            .iter()
+            .filter(|(l, _)| l == label)
+            .count(),
+        1
+    );
+    assert!(has(
+        &garr_fight.attacker_strength.parts,
+        label,
+        -pen(UnitKind::Tank)
+    ));
+    let fc_garr = forecast_attack(&player_view(&s, PlayerId(0)), tank, city_pos).unwrap();
+    assert_eq!(
+        fc_garr.attacker_strength.parts,
+        garr_fight.attacker_strength.parts
+    );
+
+    // City standing on Hills: penalty is applied once, never double-counted.
+    s.map.get_mut(city_pos).unwrap().terrain = Terrain::Hills;
+    s.cities.get_mut(&city_id).unwrap().hp = data::CITY_HP;
+    let hills_city_fight = plan_fight(&s, tank, Target::City(city_id), FightKind::Melee);
+    assert_eq!(
+        hills_city_fight
+            .attacker_strength
+            .parts
+            .iter()
+            .filter(|(l, _)| l == label)
+            .count(),
+        1
+    );
+
+    // Monotonicity across upgrades: EarlyTank <= Tank <= MBT <= AutonomousArmour in close terrain.
+    let eff_close = |k: UnitKind| {
+        data::unit_stats(k).strength
+            - combat::armour_close_terrain_penalty(Faction::India, k, false, Terrain::Plains, true)
+    };
+    assert!(eff_close(UnitKind::EarlyTank) < eff_close(UnitKind::Tank));
+    assert!(eff_close(UnitKind::Tank) < eff_close(UnitKind::MainBattleTank));
+    assert!(eff_close(UnitKind::MainBattleTank) < eff_close(UnitKind::AutonomousArmour));
+    // Non-armour (horses, infantry) never pay the armour close-terrain penalty.
+    assert_eq!(
+        combat::armour_close_terrain_penalty(
+            Faction::India,
+            UnitKind::Cavalry,
+            false,
+            Terrain::Hills,
+            true
+        ),
+        0
+    );
+    assert_eq!(
+        combat::armour_close_terrain_penalty(
+            Faction::India,
+            UnitKind::Infantry,
+            false,
+            Terrain::Hills,
+            true
+        ),
+        0
     );
 }
 

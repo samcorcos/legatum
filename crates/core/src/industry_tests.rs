@@ -1441,7 +1441,7 @@ fn an_early_tank_pays_microchips_for_autonomous_armour_or_machines_for_a_main_ba
     let ok = card(&s);
     assert_eq!(ok.upgrade_to, Some(UnitKind::AutonomousArmour));
     assert_eq!(ok.upgrade_supply_blocker, None);
-    assert_eq!(ok.upgrade_cost, Some(260));
+    assert_eq!(ok.upgrade_cost, Some(390));
     assert!(crate::rules::validate_orders(&s, p0, &up).is_empty());
     let (after, _) = resolve_turn(&s, &BTreeMap::from([(p0, up.clone())]));
     assert_eq!(after.units[&early].kind, UnitKind::AutonomousArmour);

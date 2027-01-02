@@ -656,6 +656,7 @@ fn air_defence_forecast(
     let striker = plane_fighter.attack::<true>(combat::Attack {
         ranged: false,
         from: known_terrain(view, plane.pos),
+        target_ground: None,
         across_river: false,
         city: false,
         foe: Some(&interceptor),
@@ -925,16 +926,23 @@ fn forecast_attack_mode_inner<const PARTS: bool>(
         break_chance: 0,
     });
     let us = fighter(view, att, att.pos);
-    let (foe, defender_strength, defender_hp) = match defender {
+    let (foe, target_ground, defender_strength, defender_hp) = match defender {
         Defender::Unit(u) => {
             let foe = fighter(view, u, target);
+            let terrain = known_terrain(view, target);
+            let in_city = view.cities.iter().any(|c| c.pos == target);
             let strength = foe.defend::<PARTS>(
-                known_terrain(view, target),
+                terrain,
                 stands_in_city(view, u, target),
                 u.fortify,
                 Some((&us, ranged)),
             );
-            (Some(foe), strength, u.hp)
+            (
+                Some(foe),
+                (!ranged).then_some((terrain, in_city)),
+                strength,
+                u.hp,
+            )
         }
         Defender::City {
             faction,
@@ -967,12 +975,18 @@ fn forecast_attack_mode_inner<const PARTS: bool>(
                     parts: Vec::new(),
                 }
             };
-            (None, strength, hp)
+            (
+                None,
+                (!ranged).then_some((known_terrain(view, target), true)),
+                strength,
+                hp,
+            )
         }
     };
     let attacker_strength = us.attack::<PARTS>(combat::Attack {
         ranged,
         from: known_terrain(view, att.pos),
+        target_ground,
         across_river: !ranged && view.has_river_between(att.pos, target),
         city: foe.is_none(),
         foe: foe.as_ref(),

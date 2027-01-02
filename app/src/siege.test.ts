@@ -9,7 +9,7 @@ import { distance, fromOffset } from './hex';
 import { useGame } from './store';
 import { whoLine } from './ui/SiegeAlerts';
 import { unitStatsFor } from './data';
-import { damage, mountedCityPenalty, unitAttackStrength } from './combat';
+import { armourCloseTerrainPenalty, damage, mountedCityPenalty, unitAttackStrength } from './combat';
 import type { Event, Faction, PlayerView, UnitKind, UnitView } from './types';
 
 function setup() {
@@ -105,6 +105,22 @@ describe('cities under attack', () => {
       return damage(strength, Math.max(1, city.strength), 100);
     };
     const { perTurn } = captureForecast(riders, own, units);
+    expect(perTurn).toBe(units.reduce((sum, u) => sum + hit(u, true), 0));
+    expect(perTurn).toBeLessThan(units.reduce((sum, u) => sum + hit(u, false), 0));
+  });
+
+  it('armour charging the city loses the close-terrain penalty, as the engine charges it', () => {
+    const { view, own, attackers } = setup();
+    const tank = unitStatsFor('Byzantium', 'Tank');
+    const tanks = { ...view, units: view.units.map((u) => attackers.includes(u.id) ? { ...u, kind: 'Tank' as const, strength: tank.strength, ranged: tank.ranged, range: tank.range } : u) };
+    const units = tanks.units.filter((u) => attackers.includes(u.id));
+    const city = tanks.cities.find((c) => c.id === own)!;
+    const hit = (u: UnitView, penalty: boolean) => {
+      const faction = tanks.players.find((p) => p.id === u.owner)?.faction ?? 'India';
+      const strength = unitAttackStrength('Tank', u.hp, faction, u.level ?? 0).total - (penalty ? armourCloseTerrainPenalty(faction, 'Tank', false, 'Plains', true) : 0);
+      return damage(strength, Math.max(1, city.strength), 100);
+    };
+    const { perTurn } = captureForecast(tanks, own, units);
     expect(perTurn).toBe(units.reduce((sum, u) => sum + hit(u, true), 0));
     expect(perTurn).toBeLessThan(units.reduce((sum, u) => sum + hit(u, false), 0));
   });

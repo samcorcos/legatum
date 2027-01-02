@@ -27,7 +27,7 @@ A Settler taken with the city always steps out at the end of the turn.
 fortify (defender only) − wounded penalty (missing-HP/10 units, /20 cities, unless faction
 `ignores_wounds`). `UNIT_HP=100`, `CITY_HP=200`.
 
-**Melee**: stepping onto a hostile tile is the attack; both sides can take damage. **River crossing (rules 112, #1013):** melee attacks launched across a river edge (`Map::has_river_between`) lose `combat::RIVER_CROSSING_PENALTY_PERCENT` (20%) of base attack strength, rounded down (`combat::add_river_crossing_penalty_rules`, in `combat::Fighter::attack`); ranged attacks shoot across rivers without penalty. **Meeting**
+**Melee**: stepping onto a hostile tile is the attack; both sides can take damage. **River crossing (rules 112, #1013):** melee attacks launched across a river edge (`Map::has_river_between`) lose `combat::RIVER_CROSSING_PENALTY_PERCENT` (20%) of base attack strength, rounded down (`combat::add_river_crossing_penalty_rules`, in `combat::Fighter::attack`); ranged attacks shoot across rivers without penalty. **Armour in close terrain (#5321):** mechanised armour (`data::is_armour`: Early Tank through Autonomous Armour) launching a melee attack into a city (whether hitting city HP or a garrison in a 0-HP city), Hills, or Forest loses `combat::ARMOUR_CLOSE_TERRAIN_PENALTY_PERCENT` (25%) of base attack strength, rounded down, once per attack (`combat::ARMOUR_CLOSE_TERRAIN_LABEL`, `combat::add_armour_close_terrain_penalty_rules` in `combat::Fighter::attack`); never applied when defending, in meeting engagements, or to ranged shots. **Meeting**
 engagements (both sides moving into the same tile) get no terrain/fortify bonus to either side. A
 unit that fought ends its turn — no further move or re-attack.
 

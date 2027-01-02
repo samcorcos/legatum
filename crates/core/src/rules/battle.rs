@@ -141,12 +141,12 @@ fn plan_fight_inner(
     let shot = kind == FightKind::Ranged;
     let covered = siege_cover(state, a);
     let us = fighter(state, a);
-    let (at, foe, defender_strength) = match target {
+    let (at, target_ground, foe, defender_strength) = match target {
         Target::Unit(d) => {
             let d = &state.units[&d];
             let foe = fighter(state, d);
-            let strength = if kind == FightKind::Meeting {
-                foe.meet(&us)
+            let (target_ground, strength) = if kind == FightKind::Meeting {
+                (None, foe.meet(&us))
             } else {
                 let (terrain, in_city) = defend_on.unwrap_or_else(|| ground(state, d.pos));
                 let fortify = if defender_leaving || defend_on.is_some() {
@@ -154,9 +154,13 @@ fn plan_fight_inner(
                 } else {
                     d.fortify
                 };
-                foe.defend::<true>(terrain, in_city, fortify, Some((&us, shot)))
+                let tg = (kind == FightKind::Melee).then_some((terrain, in_city));
+                (
+                    tg,
+                    foe.defend::<true>(terrain, in_city, fortify, Some((&us, shot))),
+                )
             };
-            (d.pos, Some(foe), strength)
+            (d.pos, target_ground, Some(foe), strength)
         }
         Target::City(c) => {
             let c = &state.cities[&c];
@@ -169,12 +173,14 @@ fn plan_fight_inner(
                 c.hp,
                 state.era_of(c.owner),
             );
-            (c.pos, None, strength)
+            let tg = (kind == FightKind::Melee).then_some((ground(state, c.pos).0, true));
+            (c.pos, tg, None, strength)
         }
     };
     let attacker_strength = us.attack::<true>(combat::Attack {
         ranged: shot,
         from: ground(state, a.pos).0,
+        target_ground,
         across_river: kind == FightKind::Melee && state.map.has_river_between(a.pos, at),
         city: foe.is_none(),
         foe: foe.as_ref(),

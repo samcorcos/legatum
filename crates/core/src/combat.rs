@@ -38,18 +38,33 @@ pub fn class_bonus_strength(base: i32) -> i32 {
     base * CLASS_BONUS_PERCENT / 100
 }
 
-/// The unit triangle ends at the Electronic Age, the era first called Modern (user, 2026-10-20, replacing the open-ground rule of
-/// 2026-10-19): from this era tier (the Infantry's, the Tank's and the Artillery's) units have no
-/// class bonuses. A class bonus applies only when both units are from before it, so an Infantry
-/// meeting a Cavalry or a Tank gets nothing and neither does the Tank against an Artillery: from
-/// then on units differ by strength, cost and moves. The Machine Age (era tier 5, 2026-11-14)
-/// sits before it, so its units still fight in the triangle; the Modern era (2026-11-14) is after it.
+/// The melee-against-mounted leg of the unit triangle ends at the Electronic Age, the era first
+/// called Modern (user, 2026-10-20; revised 2027-01-01, #5321): from this era tier (the
+/// Infantry's, the Tank's and the Artillery's), the melee line no longer gains +40% against
+/// mounted or armour (both units must be from before it). Mounted against ranged (+40% in melee,
+/// none under fire) remains active across all eras so armour continues to overrun unscreened guns.
+/// The Machine Age (era tier 5, 2026-11-14) sits before the cutoff, so Trench Infantry still gets
+/// +40% against Early Tanks; the Modern era (2026-11-14) is after it.
 pub const TRIANGLE_END_ERA_TIER: u8 = 6;
 
-/// Whether the triangle still applies between these two units: both from before the Electronic Age.
+/// Whether the pre-Electronic Age triangle cutoff still applies between these two units: both from
+/// before the Electronic Age. Governs melee-against-mounted (and Chariot Archer volley); mounted
+/// against ranged applies in every era (`class_bonus_applies`).
 pub fn triangle_applies(own: UnitKind, other: UnitKind) -> bool {
     data::unit_era_tier(own) < TRIANGLE_END_ERA_TIER
         && data::unit_era_tier(other) < TRIANGLE_END_ERA_TIER
+}
+
+fn class_bonus_applies(
+    own: UnitKind,
+    other: UnitKind,
+    own_class: Option<UnitClass>,
+    other_class: Option<UnitClass>,
+) -> bool {
+    match (own_class, other_class) {
+        (Some(UnitClass::Mounted), Some(UnitClass::Ranged)) => true,
+        _ => triangle_applies(own, other),
+    }
 }
 
 /// A horse can escape a melee attack begun from beyond adjacency by moving away. Armour (the
@@ -63,13 +78,16 @@ pub fn outrider_blocks(attacker: UnitKind, defender: UnitKind, start_distance: i
 
 /// Strength `own` gains against `other`, and the breakdown line that says why, from `own`'s
 /// base strength without faction edges (`data::unit_stats`; the AI's estimates). A fight uses
-/// `class_bonus_for`. Nothing from the Modern era on (`triangle_applies`).
+/// `class_bonus_for`. Melee-against-mounted ends at the Electronic Age (`triangle_applies`);
+/// mounted-against-ranged applies in every era (`class_bonus_applies`).
 pub fn class_bonus(own: UnitKind, other: UnitKind) -> (&'static str, i32) {
+    let own_class = data::unit_class(own);
+    let other_class = data::unit_class(other);
     bonus_of(
         data::unit_stats(own).strength,
-        triangle_applies(own, other),
-        data::unit_class(own),
-        data::unit_class(other),
+        class_bonus_applies(own, other, own_class, other_class),
+        own_class,
+        other_class,
     )
 }
 
@@ -85,11 +103,13 @@ pub fn class_bonus_for_rules(
     own: UnitKind,
     other: UnitKind,
 ) -> (&'static str, i32) {
+    let own_class = data::unit_class(own);
+    let other_class = data::unit_class(other);
     bonus_of(
         data::unit_stats_for_rules(off, faction, own).strength,
-        triangle_applies(own, other),
-        data::unit_class(own),
-        data::unit_class(other),
+        class_bonus_applies(own, other, own_class, other_class),
+        own_class,
+        other_class,
     )
 }
 
@@ -197,14 +217,15 @@ fn fight_bonus_of(
         (false, shot)
     };
     let own_class = fight_class(own, own_shoots);
+    let other_class = fight_class(other, other_shoots);
     // A mounted unit that is the target of a shot gets no bonus: its bonus is for charging
     // (designer, 2026-11-10).
     let under_fire = shot && own_class == Some(UnitClass::Mounted);
     bonus_of(
         base,
-        triangle_applies(own, other) && !under_fire,
+        class_bonus_applies(own, other, own_class, other_class) && !under_fire,
         own_class,
-        fight_class(other, other_shoots),
+        other_class,
     )
 }
 
@@ -251,6 +272,68 @@ pub fn add_mounted_city_penalty_rules(
     let penalty = mounted_city_penalty_rules(off, faction, kind, shot);
     if penalty != 0 {
         b.add(MOUNTED_CITY_LABEL, -penalty);
+    }
+}
+
+/// Armour (Early Tank through Autonomous Armour) attacking in melee into close terrain — a city
+/// (whether hitting city HP or a garrison inside a fallen city), Hills, or Forest — loses this
+/// percent of its base strength, rounded down (maintainer, 2027-01-01, #5321). Applied once even
+/// when a city sits on Hills or Forest; never applied when defending, in meeting engagements, or
+/// to ranged attacks.
+pub const ARMOUR_CLOSE_TERRAIN_PENALTY_PERCENT: i32 = 25;
+/// The breakdown line of the armour close-terrain attack penalty (states the percentage).
+pub const ARMOUR_CLOSE_TERRAIN_LABEL: &str = "Armour attacking a city, Hills or Forest (−25%)";
+
+/// Whether a target tile counts as close terrain for attacking armour: a city, Hills, or Forest.
+pub fn is_armour_close_terrain(terrain: Terrain, in_city: bool) -> bool {
+    in_city || matches!(terrain, Terrain::Hills | Terrain::Forest)
+}
+
+/// `armour_close_terrain_penalty_rules` with every faction rule on.
+pub fn armour_close_terrain_penalty(
+    faction: Faction,
+    kind: UnitKind,
+    shot: bool,
+    terrain: Terrain,
+    in_city: bool,
+) -> i32 {
+    armour_close_terrain_penalty_rules(FactionRuleSet::EMPTY, faction, kind, shot, terrain, in_city)
+}
+
+/// Strength lost by an armour unit (`data::is_armour`) attacking in melee into a city, Hills, or
+/// Forest (`ARMOUR_CLOSE_TERRAIN_PENALTY_PERCENT` of its base strength, rounded down). Zero for
+/// shots, non-armour, or open ground outside a city.
+pub fn armour_close_terrain_penalty_rules(
+    off: FactionRuleSet,
+    faction: Faction,
+    kind: UnitKind,
+    shot: bool,
+    terrain: Terrain,
+    in_city: bool,
+) -> i32 {
+    if shot || !data::is_armour(kind) || !is_armour_close_terrain(terrain, in_city) {
+        return 0;
+    }
+    data::unit_stats_for_rules(off, faction, kind).strength * ARMOUR_CLOSE_TERRAIN_PENALTY_PERCENT
+        / 100
+}
+
+/// Add the armour close-terrain attack penalty to an attacker's breakdown when `target_ground` is
+/// `Some((terrain, in_city))` and qualifies (`None` for ranged shots and meeting engagements).
+pub fn add_armour_close_terrain_penalty_rules(
+    b: &mut Breakdown,
+    off: FactionRuleSet,
+    faction: Faction,
+    kind: UnitKind,
+    shot: bool,
+    target_ground: Option<(Terrain, bool)>,
+) {
+    let Some((terrain, in_city)) = target_ground else {
+        return;
+    };
+    let penalty = armour_close_terrain_penalty_rules(off, faction, kind, shot, terrain, in_city);
+    if penalty != 0 {
+        b.add(ARMOUR_CLOSE_TERRAIN_LABEL, -penalty);
     }
 }
 
@@ -1502,6 +1585,10 @@ pub struct Attack<'a> {
     pub ranged: bool,
     /// The terrain it attacks from.
     pub from: Terrain,
+    /// Target tile `(terrain, in_city)` for a melee attack (`None` for ranged shots, air duels,
+    /// and meeting engagements). Used for the armour close-terrain penalty so garrisons in fallen
+    /// cities and city supporters are covered without double-counting cities on Hills or Forest.
+    pub target_ground: Option<(Terrain, bool)>,
     pub across_river: bool,
     /// The target is a city, not a unit.
     pub city: bool,
@@ -1540,6 +1627,14 @@ impl Fighter<'_> {
             self.add_foe(&mut b, foe, true, a.ranged);
         }
         add_river_crossing_penalty_rules(&mut b, off, made_by, kind, a.ranged, a.across_river);
+        add_armour_close_terrain_penalty_rules(
+            &mut b,
+            off,
+            made_by,
+            kind,
+            a.ranged,
+            a.target_ground,
+        );
         b
     }
 
