@@ -1086,6 +1086,8 @@ mod tests {
                     amount: 25,
                     research: None,
                 },
+                bonus_science: 0,
+                bonus_research: None,
             },
             Event::UnitDestroyed {
                 unit: enemy,

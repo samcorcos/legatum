@@ -293,15 +293,23 @@ const BUILD: { [T in Type]: (p: Chooser) => Omit<Of<T>, 'type'> } = {
   TileReleased: (p) => ({ city: p.city(), owner: p.player(false), tile: p.tile() }),
   TilesReassigned: (p) => ({ from: p.city(), to: p.city(), owner: p.player(false), tiles: Array.from({ length: p.int(2) }, () => p.tile()) }),
   AircraftRebased: (p) => ({ plane: p.unit(), owner: p.player(false), kind: p.kind(), from: p.city(), to: p.city() }),
-  RuinExplored: (p) => ({
-    unit: p.unit(), owner: p.player(false), at: p.tile(),
-    reward: p.of([
+  RuinExplored: (p) => {
+    const reward = p.of([
       { kind: 'Gold' as const, amount: 60, balance: 90, affordable: p.maybe({ city: p.city(), item: p.item(), cost: 80 }) ?? null },
       { kind: 'Science' as const, amount: 30, research: p.maybe({ tech: p.tech(), cost: 50, progress_before: 30, income: 5, turns_saved: 2, completes: p.chance() }) ?? null },
       { kind: 'Population' as const, city: p.city(), amount: 1, population: 4, yields: { food: 1, production: 1, gold: 0, science: 0 } },
       { kind: 'FreeScout' as const, unit: p.unit() },
-    ]),
-  }),
+    ]);
+    const bonus = p.chance() ? 20 : 0;
+    const bonusResearch = bonus && reward.kind !== 'Science'
+      ? p.maybe({ tech: p.tech(), cost: 50, progress_before: 20, income: 5, turns_saved: 4, completes: p.chance() })
+      : undefined;
+    return {
+      unit: p.unit(), owner: p.player(false), at: p.tile(), reward,
+      ...(bonus ? { bonus_science: bonus } : {}),
+      ...(bonusResearch ? { bonus_research: bonusResearch } : {}),
+    };
+  },
   GreatWorkCompleted: (p) => ({ player: p.player(false), of: p.player(false), building: p.building(), again: p.chance() }),
   GreatWorkLost: (p) => ({ player: p.player(false), of: p.player(false), building: p.building() }),
   AgeBegan: (p) => ({ era: 1 + p.int(9), first: p.player(false) }),

@@ -33,11 +33,17 @@ fn pinned_ruin_rolls_match_state_and_serialize_structurally() {
             owner,
             at,
             reward,
+            bonus_science,
+            bonus_research,
         } = found
         else {
             panic!("typed find")
         };
         assert_eq!((*unit, *owner, *at), (finder, PlayerId(0), hex(5, 5)));
+        assert_eq!((*bonus_science, bonus_research.is_none()), (0, true));
+        let json = serde_json::to_value(found).unwrap();
+        assert!(json.get("bonus_science").is_none());
+        assert!(json.get("bonus_research").is_none());
         assert_eq!(reward.kind_name(), expected, "seed {seed}");
         match reward {
             RuinReward::Gold {
@@ -110,7 +116,11 @@ fn faction_identity_and_no_city_fallback() {
     ] {
         let (athens, _, events) = find(seed, Faction::Athens);
         let (ordinary, _, ordinary_events) = find(seed, Faction::Switzerland);
-        let Event::RuinExplored { reward, .. } = events
+        let Event::RuinExplored {
+            reward,
+            bonus_science,
+            ..
+        } = events
             .iter()
             .find(|e| matches!(e, Event::RuinExplored { .. }))
             .expect("Athens reward")
@@ -119,6 +129,7 @@ fn faction_identity_and_no_city_fallback() {
         };
         let Event::RuinExplored {
             reward: ordinary_reward,
+            bonus_science: ordinary_bonus,
             ..
         } = ordinary_events
             .iter()
@@ -127,6 +138,8 @@ fn faction_identity_and_no_city_fallback() {
         else {
             panic!("ordinary reward")
         };
+        assert_eq!(*bonus_science, ATHENS_RUIN_SCIENCE);
+        assert_eq!(*ordinary_bonus, 0);
         assert_eq!(reward.kind_name(), expected, "seed {seed}");
         assert_eq!(
             reward.kind_name(),
@@ -237,6 +250,8 @@ fn science_credits_the_threshold_find_with_actual_income_not_an_already_funded_t
                     amount,
                     research: None,
                 },
+                bonus_science: 0,
+                bonus_research: None,
             })
             .collect();
         super::super::test_support::process_research(&mut s, &mut es);
@@ -391,4 +406,195 @@ fn a_ruins_reward_is_fixed_by_the_seed_and_tile_not_the_turn_or_finder() {
         .map(|q| crate::rules::units::ruin_roll(4, hex(q, 5)))
         .collect();
     assert!(rolls.len() > 1);
+}
+
+#[test]
+fn athens_science_ruin_counts_bonus_in_research_report() {
+    let tech = TechId::BronzeWorking;
+    let cost = crate::economy::tech_cost(&game(&[0, 1]), PlayerId(0), tech).total;
+    assert_eq!(cost, 26);
+
+    // Issue #5451: Athens had 9 stored + 3 income = 12 before the Science ruin (cost 26).
+    // Before the fix, process_research subtracted only 25 so progress_before was 32 >= 26,
+    // reporting completes: false and turns_saved: 0.
+    let mut s = game(&[0, 1]);
+    s.setup.seed = 0; // Science ruin at (5, 5)
+    s.players[0].faction = Faction::Athens;
+    s.players[0].researching = Some(tech);
+    s.players[0].science_stored = 9;
+    s.players[0].science_history = vec![3];
+    city(&mut s, 0, hex(1, 1), 2);
+    let u = unit(&mut s, 0, UnitKind::Scout, hex(5, 5));
+    s.map.get_mut(hex(5, 5)).unwrap().ruin = true;
+    let mut es = vec![];
+    explore_ruin(&mut s, u, &mut es);
+    super::super::test_support::process_research(&mut s, &mut es);
+
+    let found = es
+        .iter()
+        .find(|e| matches!(e, Event::RuinExplored { .. }))
+        .expect("RuinExplored");
+    let Event::RuinExplored {
+        reward: RuinReward::Science { amount, research },
+        bonus_science,
+        bonus_research,
+        ..
+    } = found
+    else {
+        panic!("expected Science ruin: {found:?}");
+    };
+    assert_eq!(*amount, RUIN_SCIENCE);
+    assert_eq!(*bonus_science, ATHENS_RUIN_SCIENCE);
+    assert!(bonus_research.is_none());
+    assert_eq!(
+        *research,
+        Some(RuinResearch {
+            tech,
+            cost: 26,
+            progress_before: 12,
+            income: 3,
+            turns_saved: Some(5),
+            completes: true,
+        })
+    );
+    assert!(es.iter().any(|e| matches!(
+        e,
+        Event::TechResearched {
+            player,
+            tech: t
+        } if *player == PlayerId(0) && *t == tech
+    )));
+    // Carry-over after completing Bronze Working: 12 + 25 + 20 - 26 = 31.
+    assert_eq!(s.players[0].science_stored, 31);
+}
+
+#[test]
+fn athens_gold_ruin_records_bonus_science_and_updates_research() {
+    let tech = TechId::BronzeWorking;
+    // Completing case: 10 stored + 2 income = 12 before the Gold ruin; Athens' +20 completes 26.
+    let mut s = game(&[0, 1]);
+    s.setup.seed = 5; // Gold ruin at (5, 5)
+    s.players[0].faction = Faction::Athens;
+    s.players[0].researching = Some(tech);
+    s.players[0].science_stored = 10;
+    s.players[0].science_history = vec![2];
+    city(&mut s, 0, hex(1, 1), 2);
+    let u = unit(&mut s, 0, UnitKind::Scout, hex(5, 5));
+    s.map.get_mut(hex(5, 5)).unwrap().ruin = true;
+    let mut es = vec![];
+    explore_ruin(&mut s, u, &mut es);
+    super::super::test_support::process_research(&mut s, &mut es);
+
+    let found = es
+        .iter()
+        .find(|e| matches!(e, Event::RuinExplored { .. }))
+        .expect("RuinExplored");
+    let Event::RuinExplored {
+        reward: RuinReward::Gold { amount, .. },
+        bonus_science,
+        bonus_research,
+        ..
+    } = found
+    else {
+        panic!("expected Gold ruin: {found:?}");
+    };
+    assert_eq!(*amount, RUIN_GOLD);
+    assert_eq!(*bonus_science, ATHENS_RUIN_SCIENCE);
+    assert_eq!(
+        *bonus_research,
+        Some(RuinResearch {
+            tech,
+            cost: 26,
+            progress_before: 12,
+            income: 2,
+            turns_saved: Some(7),
+            completes: true,
+        })
+    );
+    assert!(es.iter().any(|e| matches!(
+        e,
+        Event::TechResearched {
+            player,
+            tech: t
+        } if *player == PlayerId(0) && *t == tech
+    )));
+    assert_eq!(s.players[0].science_stored, 6);
+
+    // Same-turn Gold ruin + Science ruin: the Gold ruin's +20 is accounted for before the
+    // Science ruin's progress_before.
+    let mut two = game(&[0, 1]);
+    two.players[0].faction = Faction::Athens;
+    two.players[0].researching = Some(tech);
+    two.players[0].science_stored = 0;
+    two.players[0].science_history = vec![2];
+    two.players[0].science_stored = ATHENS_RUIN_SCIENCE + RUIN_SCIENCE + ATHENS_RUIN_SCIENCE;
+    let mut two_es = vec![
+        Event::RuinExplored {
+            unit: UnitId(1),
+            owner: PlayerId(0),
+            at: hex(5, 5),
+            reward: RuinReward::Gold {
+                amount: RUIN_GOLD,
+                balance: RUIN_GOLD,
+                affordable: None,
+            },
+            bonus_science: ATHENS_RUIN_SCIENCE,
+            bonus_research: None,
+        },
+        Event::RuinExplored {
+            unit: UnitId(2),
+            owner: PlayerId(0),
+            at: hex(6, 5),
+            reward: RuinReward::Science {
+                amount: RUIN_SCIENCE,
+                research: None,
+            },
+            bonus_science: ATHENS_RUIN_SCIENCE,
+            bonus_research: None,
+        },
+    ];
+    super::super::test_support::process_research(&mut two, &mut two_es);
+    assert_eq!(
+        two_es[0],
+        Event::RuinExplored {
+            unit: UnitId(1),
+            owner: PlayerId(0),
+            at: hex(5, 5),
+            reward: RuinReward::Gold {
+                amount: RUIN_GOLD,
+                balance: RUIN_GOLD,
+                affordable: None,
+            },
+            bonus_science: ATHENS_RUIN_SCIENCE,
+            bonus_research: Some(RuinResearch {
+                tech,
+                cost: 26,
+                progress_before: 2,
+                income: 2,
+                turns_saved: Some(10),
+                completes: false,
+            }),
+        }
+    );
+    assert_eq!(
+        two_es[1],
+        Event::RuinExplored {
+            unit: UnitId(2),
+            owner: PlayerId(0),
+            at: hex(6, 5),
+            reward: RuinReward::Science {
+                amount: RUIN_SCIENCE,
+                research: Some(RuinResearch {
+                    tech,
+                    cost: 26,
+                    progress_before: 22,
+                    income: 2,
+                    turns_saved: Some(2),
+                    completes: true,
+                }),
+            },
+            bonus_science: ATHENS_RUIN_SCIENCE,
+            bonus_research: None,
+        }
+    );
 }

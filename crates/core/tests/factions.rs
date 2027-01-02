@@ -1193,21 +1193,31 @@ fn athenian_ruins_keep_the_normal_reward_and_add_science() {
         let u = game::spawn_unit(&mut ordinary, P, UnitKind::Scout, h);
         let mut ordinary_events = vec![];
         rules::units::explore_ruin(&mut ordinary, u, &mut ordinary_events);
-        let athens_reward = athens_events
+        let (athens_reward, athens_bonus) = athens_events
             .iter()
             .find_map(|e| match e {
-                Event::RuinExplored { reward, .. } => Some(reward.clone()),
+                Event::RuinExplored {
+                    reward,
+                    bonus_science,
+                    ..
+                } => Some((reward.clone(), *bonus_science)),
                 _ => None,
             })
             .unwrap();
-        let ordinary_reward = ordinary_events
+        let (ordinary_reward, ordinary_bonus) = ordinary_events
             .iter()
             .find_map(|e| match e {
-                Event::RuinExplored { reward, .. } => Some(reward.clone()),
+                Event::RuinExplored {
+                    reward,
+                    bonus_science,
+                    ..
+                } => Some((reward.clone(), *bonus_science)),
                 _ => None,
             })
             .unwrap();
         assert_eq!(athens_reward, ordinary_reward);
+        assert_eq!(athens_bonus, 20);
+        assert_eq!(ordinary_bonus, 0);
         assert_eq!(athens.player(P).gold, ordinary.player(P).gold);
         assert_eq!(
             athens.player(P).science_stored,

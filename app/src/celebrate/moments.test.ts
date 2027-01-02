@@ -33,7 +33,7 @@ beforeAll(async () => {
   for (const c of view.cities) if (c.detail) c.detail.yields.total.food = c.population * 2;
 });
 const gold: RuinReward = { kind: 'Gold', amount: 40, balance: 80, affordable: null };
-const find = (reward: RuinReward = gold, owner = 0): Event => ({ type: 'RuinExplored', unit: 1, owner, at: { q: 2, r: 2 }, reward });
+const find = (reward: RuinReward = gold, owner = 0): Extract<Event, { type: 'RuinExplored' }> => ({ type: 'RuinExplored', unit: 1, owner, at: { q: 2, r: 2 }, reward });
 const map = (events: Event[], before = view) => momentsForTurn(events, 0, before, view);
 
 describe('VP v2 moments', () => {
@@ -478,10 +478,88 @@ describe('reward emblems and gain lists', () => {
   });
 
   it('shows Athens normal ruin reward plus its Science bonus', () => {
-    const text = ruinText(gold, () => 'Home', 'Athens');
-    expect(text.effect).toContain('+40 Gold · +20 Science (Athens)');
+    const text = ruinText(gold, () => 'Home', 'Athens', false, 20);
+    expect(text.effect).toBe('+40 Gold · +20 Science (Athens)');
     expect(text.details).toContain('+20 Science (Athens).');
+    expect(text.deltas).toEqual([{ counter: 'gold', amount: 40 }, { counter: 'science', amount: 20 }]);
     expect(text.gains).toContainEqual({ icon: 'yield-science', text: '+20 Science (Athens)' });
+  });
+
+  it('reports Athens Science ruin totals and completion with the +20 Athens bonus', () => {
+    const completing: RuinReward = {
+      kind: 'Science',
+      amount: 25,
+      research: { tech: 'BronzeWorking', cost: 26, progress_before: 12, income: 3, turns_saved: 5, completes: true },
+    };
+    const after = structuredClone(view);
+    after.players.find((p) => p.id === 0)!.faction = 'Athens';
+    const [card] = momentsForTurn([{ ...find(completing), bonus_science: 20 }], 0, view, after);
+    expect(card.tier).toBe('major');
+    expect(card.effect).toBe('+25 stored Science · +20 Science (Athens)');
+    expect(card.deltas).toEqual([{ counter: 'science', amount: 45 }]);
+    expect(card.gains).toEqual([
+      { icon: 'yield-science', text: '+25 stored Science' },
+      { icon: 'yield-science', text: '+20 Science (Athens)' },
+    ]);
+    expect(card.details).toEqual([
+      'Bronze Working completed this turn.',
+      '12 → 57 / 26 Science before this turn’s research is counted (+25 from the ruin, +20 from Athens); includes 3 income this turn.',
+    ]);
+
+    const partial: RuinReward = {
+      kind: 'Science',
+      amount: 25,
+      research: { tech: 'Currency', cost: 80, progress_before: 10, income: 5, turns_saved: 9, completes: false },
+    };
+    const nonCompleting = ruinText(partial, () => 'Home', 'Athens', false, 20);
+    expect(nonCompleting.tier).toBe('notable');
+    expect(nonCompleting.details).toEqual([
+      'Currency: 9 future turns saved at this turn’s income.',
+      '10 → 55 / 80 Science before this turn’s research is counted (+25 from the ruin, +20 from Athens); includes 5 income this turn.',
+    ]);
+
+    const carried: RuinReward = {
+      kind: 'Science',
+      amount: 25,
+      research: { tech: 'BronzeWorking', cost: 26, progress_before: 30, income: 3, turns_saved: 0, completes: false },
+    };
+    expect(ruinText(carried, () => 'Home', 'Athens', false, 20).details).toEqual([
+      'Bronze Working completed this turn with Science you had stored.',
+      'The +45 Science (+25 from the ruin, +20 from Athens) is kept: 49 Science stored toward your next research.',
+    ]);
+  });
+
+  it('reports Athens Gold ruin bonus Science and promotes the card when it completes a tech', () => {
+    const after = structuredClone(view);
+    after.players.find((p) => p.id === 0)!.faction = 'Athens';
+    const completingGold: Event = {
+      ...find(gold),
+      bonus_science: 20,
+      bonus_research: { tech: 'BronzeWorking', cost: 26, progress_before: 12, income: 2, turns_saved: 7, completes: true },
+    };
+    const [card] = momentsForTurn([completingGold], 0, view, after);
+    expect(card.tier).toBe('major');
+    expect(card.effect).toBe('+40 Gold · +20 Science (Athens)');
+    expect(card.deltas).toEqual([{ counter: 'gold', amount: 40 }, { counter: 'science', amount: 20 }]);
+    expect(card.gains).toEqual([
+      { icon: 'yield-gold', text: '+40 Gold' },
+      { icon: 'yield-science', text: '+20 Science (Athens)' },
+    ]);
+    expect(card.details).toContain('+20 Science (Athens).');
+    expect(card.details).toContain('Bronze Working completed this turn.');
+    expect(card.details).toContain('12 → 32 / 26 Science before this turn’s research is counted; includes 2 income this turn.');
+
+    const partialGold = ruinText(gold, () => 'Home', 'Athens', false, 20, {
+      tech: 'BronzeWorking', cost: 26, progress_before: 4, income: 2, turns_saved: 10, completes: false,
+    });
+    expect(partialGold.tier).toBe('notable');
+    expect(partialGold.details).toContain('Bronze Working: 10 future turns saved at this turn’s income.');
+    expect(partialGold.details).toContain('4 → 24 / 26 Science before this turn’s research is counted; includes 2 income this turn.');
+
+    // When Athens' ruin bonus is off (bonus_science omitted), no bonus Science is shown.
+    const noBonus = ruinText(gold, () => 'Home', 'Athens');
+    expect(noBonus.effect).toBe('+40 Gold');
+    expect(noBonus.details.join(' ')).not.toContain('Athens');
   });
   it('each other reward kind maps to its own emblem', () => {
     const c = city();

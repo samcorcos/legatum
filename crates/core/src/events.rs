@@ -778,6 +778,15 @@ pub enum Event {
         owner: PlayerId,
         at: Hex,
         reward: RuinReward,
+        /// Extra stored Science Athens receives on every ruin (20, unless
+        /// `FactionRule::AthensRuins` is off). Omitted when 0.
+        #[serde(default, skip_serializing_if = "is_zero_i32")]
+        bonus_science: i32,
+        /// Research impact of `bonus_science` when `reward` is not `RuinReward::Science` (for a
+        /// `Science` reward, its own `research` field accounts for `amount + bonus_science`
+        /// together). Omitted when `None`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        bonus_research: Option<RuinResearch>,
     },
     GreatWorkCompleted {
         player: PlayerId,
