@@ -465,7 +465,7 @@ export function targetSeal(view: Pick<PlayerView, 'missions' | 'me' | 'team' | '
   return m ? { of: m.player } : null;
 }
 
-/** Whether Gold for `team` counts for a subsidy (core `fights_for_us`): it is at War with a rival, and you with neither. `wars`: those you join this turn. */
+/** Whether Gold for `team` counts for a subsidy (core `fights_for_us`): it is at War with another empire, and you with neither. `wars`: those you join this turn. */
 export function subsidyCounts(view: Pick<PlayerView, 'diplomacy' | 'players' | 'team'>, team: TeamId, wars: ReadonlySet<TeamId> = new Set()): boolean {
   const war = (a: TeamId, b: TeamId) => view.diplomacy.relations.some((r) => r.state === 'War' && ((r.a === a && r.b === b) || (r.a === b && r.b === a)));
   const mine = (t: TeamId) => t === view.team || wars.has(t) || war(view.team, t);

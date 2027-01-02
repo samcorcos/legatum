@@ -36,7 +36,7 @@ export function MissionGift({ view, node, orders }: { view: PlayerView; node: Mi
   const selected = targets.find((t) => t.to === choice) ?? targets.find((t) => t.queued);
   const amount = left - targets.reduce((sum, t) => sum + (t === selected ? 0 : t.arrives), 0);
   return <div className="ms-gift">
-    <p className="ms-keep">{subsidy ? 'Only an empire at War with another empire counts, while you are at Peace with both sides.' : 'Allies count.'} Teammates and deals don’t. Each team’s gifts back to yours count against what you give them.</p>
+    <p className="ms-keep">{subsidy ? 'Teammates and deals don’t count.' : 'Allies count. Teammates and deals don’t.'} Each team’s gifts back to yours count against what you give them.</p>
     {!targets.length ? <p className="ms-keep">{reason}</p> : <>
       <label>{left} Gold to go
         <select aria-label="Give Gold to" value={selected?.to ?? ''} onChange={(e) => choose(Number(e.target.value))}>
