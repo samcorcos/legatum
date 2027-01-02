@@ -1131,6 +1131,10 @@ pub struct CityDetail {
     /// in a person's own full view.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub governor_next: Option<ProductionItem>,
+    /// Provinces: the border neighbour within `governor::WALLS_BORDER_RANGE` tiles when the
+    /// governor picked Walls, so the city panel can explain why. Only in a person's own full view.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub governor_walls_neighbour: Option<PlayerId>,
     /// Provinces: the governor asks whether to build a Forge here.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub asks_forge: bool,
@@ -3330,6 +3334,7 @@ fn tactical_city_detail(state: &GameState, c: &City) -> CityDetail {
         governed: crate::provinces::boosted(c, c.producing),
         normal_speed: None,
         governor_next: None,
+        governor_walls_neighbour: None,
         asks_forge: false,
     }
 }
@@ -5777,7 +5782,12 @@ fn city_detail(
         normal_speed,
         governor_next: crate::provinces::province_of(state, c)
             .filter(|_| state.player(c.owner).is_human)
-            .and_then(|p| crate::governor::choose(state, c, p.focus, c.producing)),
+            .and_then(|p| crate::governor::choose_next(state, c, p.focus)),
+        governor_walls_neighbour: (crate::provinces::boosted(c, c.producing)
+            && c.producing == Some(crate::rules::cities::WALLS)
+            && state.player(c.owner).is_human)
+            .then(|| crate::governor::border_neighbour(state, c).map(|(p, _)| p))
+            .flatten(),
         asks_forge: crate::provinces::asks_forge(state, c),
         yields,
     }

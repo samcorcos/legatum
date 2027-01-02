@@ -1,9 +1,10 @@
-//! Provinces (#4107): the AI leaves its province cities to their governors, as people may.
-//! It still orders units, Walls, wonders and strategic buildings there, and its missions' work.
+//! Provinces (#4107, #5371): the AI leaves its province cities to their governors, as people may.
+//! Governors also build border Walls; the AI still orders units, urgent or mission Walls, wonders
+//! and strategic buildings there, and its missions' work.
 
 use crate::scripted::Planner;
-use legatum_core::view::{CityDetail, CityView};
-use legatum_core::{Order, PlayerView, ProductionItem, ProvinceFocus, TechId};
+use legatum_core::view::CityView;
+use legatum_core::{BuildingKind, Order, PlayerView, ProductionItem, ProvinceFocus, TechId};
 
 /// Whether a governor may pick `item` (`legatum_core::governor::may_pick`, read from the view).
 fn governors_work(view: &PlayerView, item: ProductionItem) -> bool {
@@ -23,11 +24,22 @@ pub(crate) fn governor_decides(view: &PlayerView, city: &CityView, item: Product
 }
 
 /// Whether the AI weighs a new build in this city: when it is idle or on a project, and when its
-/// governor has only just started something. A governor's half-built work goes on, as the AI's
-/// own does in its other cities; emergencies interrupt either.
-pub(crate) fn open_to_orders(d: &CityDetail) -> bool {
+/// governor has only just started something. A governor's half-built work goes on (including Walls
+/// whose bar has started, since Walls spend Production into the bar rather than `production_stored`),
+/// as the AI's own does in its other cities; emergencies interrupt either.
+pub(crate) fn open_to_orders(c: &CityView) -> bool {
+    let Some(d) = &c.detail else {
+        return false;
+    };
+    let walls_started = matches!(
+        d.producing,
+        Some(ProductionItem::Building {
+            building: BuildingKind::Walls
+        })
+    ) && !c.walls
+        && (c.walls_hp > 0 || c.walls_level > 0);
     matches!(d.producing, None | Some(ProductionItem::Project { .. }))
-        || d.governed && d.production_stored < d.yields.total.production.max(1)
+        || d.governed && !walls_started && d.production_stored < d.yields.total.production.max(1)
 }
 
 impl Planner<'_> {

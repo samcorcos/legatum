@@ -1,8 +1,11 @@
 // Provinces (core `provinces`): which cities you run by hand, what each province's governor puts first, and the
 // orders that change either. The view is the whole truth: a client never picks for a governor. No JSX.
 import { itemName, sameItem } from './data';
+import { empireNameOf, knownPlayers } from './empires';
 import { isOccupied } from './limitedWars';
 import { missionRefusal, productionQueue, setProductionQueue } from './orders';
+import { possessiveName } from './plural';
+import { withThe } from './resources';
 import type { CityId, CityView, Faction, Hex, Order, PlayerView, ProductionItem, Province, ProvinceFocus, ProvinceJoins } from './types';
 import { loadedWasmModule } from './wasmClient';
 
@@ -98,11 +101,27 @@ export function playerQueue(city: Pick<CityView, 'detail'>, before: readonly Pro
 export const onlyGovernor = (city: Pick<CityView, 'detail'>, queue: readonly ProductionItem[]): boolean =>
   !!city.detail?.governed && queue.length === 1 && sameItem(queue[0]!, city.detail.producing);
 
+const WALLS: ProductionItem = { kind: 'Building', building: 'Walls' };
+
 /** Beside a build the governor chose. Egypt builds with surplus Food, and its Grow project grows with it. */
 export const governedNote = (faction: Faction | undefined, item: ProductionItem | null): string => {
   const grows = item?.kind === 'Project' && item.project === 'Grow';
   return `The governor chose this: +${GOVERNOR_BOOST_PERCENT}% ${grows ? 'surplus Food' : faction === 'Egypt' ? 'build progress' : 'Production'}.`;
 };
+/** Why the governor chose Walls here: the non-allied empire whose land is within 4 tiles, or null. */
+export function governedWallsReason(
+  view: Pick<PlayerView, 'players'> & Partial<Pick<PlayerView, 'team' | 'diplomacy' | 'finished'>>,
+  city: Pick<CityView, 'owner' | 'detail'>,
+): string | null {
+  const neighbourId = city.detail?.governor_walls_neighbour;
+  if (!city.detail?.governed || neighbourId === undefined) return null;
+  const neighbour = view.players.find((p) => p.id === neighbourId);
+  if (!neighbour) return null;
+  const ownerFaction = view.players.find((p) => p.id === city.owner)?.faction;
+  const fort = itemName(WALLS, ownerFaction);
+  const name = empireNameOf([neighbour], knownPlayers(view));
+  return `${fort}: ${possessiveName(withThe(name))} land is within 4 tiles.`;
+}
 /** Over the build list of a province's city. */
 export const OWN_PICK_NOTE = 'Your choice builds at normal speed. Then the governor carries on.';
 
@@ -114,7 +133,7 @@ export const OWN_PICK_NOTE = 'Your choice builds at normal speed. Then the gover
 export function cityAfterTakeover(view: PlayerView, city: CityView, orders: readonly Order[]): CityView {
   if (!city.detail || city.owner !== view.me) return city;
   const mine = movesThisTurn(orders, 'RunByHand', city.id);
-  const d = mine ? { ...city.detail, province: undefined, governor_next: undefined } : city.detail;
+  const d = mine ? { ...city.detail, province: undefined, governor_next: undefined, governor_walls_neighbour: undefined } : city.detail;
   if (!d.governed || !d.normal_speed) return mine ? { ...city, detail: d } : city;
   const wanted = orders.some((o) => o.type === 'PursueMission' && o.city === city.id && missionRefusal(o) === undefined && sameItem(d.producing,
     view.missions?.find((m) => m.player === view.me && m.chapter === o.chapter && m.route === o.route)?.cities?.find((c) => c.city === city.id)?.next));

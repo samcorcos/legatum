@@ -2511,6 +2511,23 @@ describe('a province city', () => {
     expect(container.querySelector('[data-advisor-target="automate"]')).toBeNull();
   });
 
+  it('explains why the governor chose Walls with the faction’s fort name', async () => {
+    const made = await renderCity('Switzerland', undefined, 3);
+    const walls = { kind: 'Building', building: 'Walls' } as const;
+    const rival = { ...made.view.players[0]!, id: 1, name: 'Rome', faction: 'Rome' as const, team: 1, alive: true };
+    const detail = { ...made.city.detail!, producing: walls, production_queue: [], province: 4, governed: true, governor_walls_neighbour: 1 };
+    const city = { ...made.city, detail };
+    const view = {
+      ...made.view,
+      players: [made.view.players[0]!, rival],
+      cities: made.view.cities.map((c) => (c.id === city.id ? city : c)),
+      provinces: { hand_run: [], provinces: [{ id: 4, name: 'Raetia', focus: 'Balanced' as const, cities: [city.id] }], next_name: null, replacements: [], offer: false },
+    };
+    useGame.setState({ views: [view], orders: [[]] });
+    act(() => root.render(<CityPanel city={city} view={view} />));
+    expect(container.querySelector('[data-testid="now-governed-reason"]')?.textContent).toBe('Alpine Redoubt: Rome’s land is within 4 tiles.');
+  });
+
   it('joins a province or comes back from your Industrial era, and either can be undone', async () => {
     const { city, view } = await governed();
     const show = (own: object) => {

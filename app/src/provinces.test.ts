@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { provincePattern } from './map/provinceDots';
 import { markRefusedMissions, productionQueue } from './orders';
-import { beforeRunByHand, cityAfterTakeover, effectiveFocus, FORGE, forgeAnswer, governedNote, joinLabel, joinsText, mayJoinProvince, mayRunByHand, onlyGovernor, runByHandAnswer, withForge, withoutJoin, withoutMove, withProvinceFocus, withRunByHand } from './provinces';
+import { beforeRunByHand, cityAfterTakeover, effectiveFocus, FORGE, forgeAnswer, governedNote, governedWallsReason, joinLabel, joinsText, mayJoinProvince, mayRunByHand, onlyGovernor, runByHandAnswer, withForge, withoutJoin, withoutMove, withProvinceFocus, withRunByHand } from './provinces';
 import type { CityView, Order, PlayerView, ProductionItem, Province } from './types';
 
 const P: Province = { id: 7, name: 'Raetia', focus: 'Food', cities: [3] };
@@ -88,6 +88,24 @@ it('puts a focus and a declined Forge before the city you take over, whose provi
   const taken = withRunByHand([], 3);
   expect(withProvinceFocus(taken, P, 'Gold').map((o) => o.type)).toEqual(['SetProvinceFocus', 'RunByHand']);
   expect(beforeRunByHand(taken, { type: 'DeclineForge', city: 3 }).map((o) => o.type)).toEqual(['DeclineForge', 'RunByHand']);
+});
+
+it('explains why the governor chose Walls using each faction’s own fort name', () => {
+  const players = [
+    { id: 0, name: 'Switzerland', faction: 'Switzerland', team: 0, alive: true },
+    { id: 1, name: 'Rome', faction: 'Rome', team: 1, alive: true },
+    { id: 2, name: 'Celts', faction: 'Celts', team: 2, alive: true },
+    { id: 3, name: 'Germany', faction: 'Germany', team: 3, alive: true },
+  ] as PlayerView['players'];
+  const view = { players } as PlayerView;
+  const city = (owner: number, neighbour?: number) => ({
+    owner,
+    detail: { governed: true, governor_walls_neighbour: neighbour },
+  }) as unknown as CityView;
+  expect(governedWallsReason(view, city(0, 1))).toBe('Alpine Redoubt: Rome’s land is within 4 tiles.');
+  expect(governedWallsReason(view, city(1, 2))).toBe('Castrum: the Celts’ land is within 4 tiles.');
+  expect(governedWallsReason(view, city(3, 1))).toBe('Walls: Rome’s land is within 4 tiles.');
+  expect(governedWallsReason(view, city(3, undefined))).toBeNull();
 });
 
 it('drops the governor’s boost from a build a mission or the player takes over', () => {

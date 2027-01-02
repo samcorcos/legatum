@@ -808,6 +808,8 @@ export interface CityDetail {
   normal_speed?: { yields: CityYields; turns: number | null };
   /** What the governor builds next if nobody orders anything. */
   governor_next?: ProductionItem;
+  /** The border neighbour within 4 tiles when the governor picked Walls. */
+  governor_walls_neighbour?: PlayerId;
   /** The governor asks whether to build a Forge here. */
   asks_forge?: boolean;
 }
