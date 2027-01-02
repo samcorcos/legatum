@@ -6,8 +6,9 @@ players.
 
 - The page (`app/src/ui/ask/askClaude.ts`) sends `POST /v1/ask` with `{rules, question, facts}`, only after the player agrees,
   in solo and online games. A fact is one of the bar's own written answers (`app/src/ui/ask/questions.ts`), a line on what
-  the player has, the card of a thing the question names, or the last exchanges of the chat (`chat`). All of it is worked out
-  from what the player can see, and what they asked while Claude was off is left out. The game's state never leaves the browser.
+  the player has, their active and open missions (with progress, targets and gift eligibility), the card of a thing the
+  question names, or the last exchanges of the chat (`chat`). All of it is worked out from what the player can see, and what
+  they asked while Claude was off is left out. The game's state never leaves the browser.
 - What the advisor suggests is not a fact of its own. It is sent only as part of `chat`, when the player types a question
   in a chat that already holds it, with the names players typed for themselves taken out. The player can start that chat
   by asking about the suggestion, and at a big moment the advisor starts it unasked.

@@ -1,14 +1,15 @@
 // A mission tree as data, for the missions page, the sidebar and the city panels: each mission's words
 // joined to where it stands, with this turn's order laid over it. Pure. The rules are the engine's: what is locked,
 // which cities fit and why not, and how far each deed is all come in the view.
-import { isDeedBuild, isGreatWork, itemName, sameItem } from '../data';
-import type { CityId, CityView, DeedProgress, MissionCity, MissionDemand, MissionStatus, MissionTarget, MissionView, MissionWonderOption, Order, PlayerId, PlayerView, ProductionItem, ProductionOption, TeamId } from '../types';
-import { missionRefusal, productionQueue, refusalLine } from '../orders';
+import { isDeedBuild, isGreatWork, isNoGoldPlayer, itemName, sameItem } from '../data';
+import { canGiftTo, dealsOn, giftRecipient, queuedGift } from '../deals';
+import type { CityId, CityView, DeedProgress, MissionCity, MissionDemand, MissionStatus, MissionTarget, MissionView, MissionWonderOption, Order, OrderError, PlayerId, PlayerView, ProductionItem, ProductionOption, TeamId } from '../types';
+import { acceptedOrders, heldOrder, missionRefusal, productionQueue, refusalLine } from '../orders';
 import { HOLD_TURNS } from '../victoryHold';
 import { isOccupied } from '../limitedWars';
 import { isUnseated } from '../capitalMark';
 import { withThe } from '../resources';
-import { relationWith } from '../diplomacy';
+import { queuedWarTeams, relationWith } from '../diplomacy';
 import { empireIfMet } from '../empires';
 import { RESOURCE_INFO } from '../resources';
 import { andList } from '../rivalWin';
@@ -275,7 +276,7 @@ export interface MissionSummary {
   /** The game refused this turn's order for it: it says why, and can be cancelled. One refused a move is under way as well. */
   refused: MissionNode[];
 }
-const ownNodes = (view: PlayerView, orders: readonly Order[]): MissionNode[] => {
+export const ownNodes = (view: PlayerView, orders: readonly Order[]): MissionNode[] => {
   const faction = view.players.find((p) => p.id === view.me)?.faction;
   return (view.missions ?? []).filter((m) => m.player === view.me).flatMap((m) => {
     const text = missionText(faction, m.chapter, m.route);
@@ -470,6 +471,70 @@ export function subsidyCounts(view: Pick<PlayerView, 'diplomacy' | 'players' | '
   const war = (a: TeamId, b: TeamId) => view.diplomacy.relations.some((r) => r.state === 'War' && ((r.a === a && r.b === b) || (r.a === b && r.b === a)));
   const mine = (t: TeamId) => t === view.team || wars.has(t) || war(view.team, t);
   return !mine(team) && view.players.some((p) => p.alive && p.team !== team && !mine(p.team) && war(team, p.team));
+}
+
+const fmtCount = (x: number) => x.toLocaleString('en-US');
+
+/** "3/4", with what stands there this turn for a deed that counts turns. */
+export function deedCount(d: DeedProgress): string | null {
+  const now = d.now && !d.done ? `${fmtCount(d.now[0])}/${fmtCount(d.now[1])} there now` : null;
+  const [have, need] = d.total ?? [d.have, d.need], count = need > 1 ? `${fmtCount(Math.min(have, need))}/${fmtCount(need)}` : null;
+  return [count, now].filter(Boolean).join(' · ') || null;
+}
+
+/** How far one unfinished deed is, matching the mission card: treasury total, city population, or count/turns. */
+export function deedProgressText(
+  d: DeedProgress,
+  opts: { saving?: boolean; treasury?: { gold: number; goal: number }; grow?: boolean } = {},
+): string | null {
+  if (d.done) return null;
+  if (opts.saving && opts.treasury) return `${fmtCount(opts.treasury.gold)} of ${fmtCount(opts.treasury.goal)} Gold`;
+  if (opts.saving) return `${fmtCount(d.have)} of ${fmtCount(d.need)} Gold saved`;
+  if (opts.grow && d.total) return `${fmtCount(d.total[0])} of ${fmtCount(d.total[1])} population`;
+  return deedCount(d);
+}
+
+export interface MissionGiftTarget {
+  to: PlayerId;
+  queued: boolean;
+  promised: number;
+  arrives: number;
+}
+
+export interface MissionGiftOptions {
+  rule: string;
+  targets: MissionGiftTarget[];
+  reason: string | null;
+}
+
+/** Who can receive Gold for a gift or subsidy mission, the rule, and why nobody can when `targets` is empty. */
+export function missionGiftOptions(
+  view: PlayerView,
+  node: MissionNode,
+  orders: readonly Order[],
+  errors?: readonly OrderError[],
+): MissionGiftOptions {
+  const met = new Set(view.players.filter((p) => p.alive && p.team !== view.team &&
+    (view.diplomacy.met === undefined || view.diplomacy.met.includes(p.team))).map((p) => p.team));
+  // A surprise war also brings in defenders. Keep direct declarations even when they take effect later.
+  const live = acceptedOrders(orders, errors), wars = new Set(queuedWarTeams(view, live));
+  for (const order of live) if (order.type === 'DeclareWar') wars.add(order.against);
+  const subsidy = !!node.text.subsidy;
+  const targets = [...met].flatMap((team) => {
+    const to = giftRecipient(view, team);
+    if (to === null || !canGiftTo(view, team) || wars.has(team) || (subsidy && !subsidyCounts(view, team, wars))) return [];
+    // A refused gift keeps its place and its Cancel, but gives nothing.
+    return [{ to, queued: !!heldOrder(orders, errors, (o) => o.type === 'GiveGold' && o.to === to), ...queuedGift(view, to, live) }];
+  });
+  const reason = targets.length ? null
+    : isNoGoldPlayer(view) ? 'Your empire doesn’t use Gold.'
+    : !dealsOn(view) ? 'Gifts to other teams are off in this game.'
+    : !met.size ? 'Meet another team first.'
+    : ![...met].some((team) => giftRecipient(view, team) !== null) ? 'No other team you’ve met uses Gold.'
+    : subsidy ? 'No empire you can give Gold to is at War while you are at Peace with both sides.'
+    : 'You can’t give Gold to teams at War with you or joining a War against you.';
+  const rule = `${subsidy ? 'Only an empire at War counts, while you are at Peace with both sides.' : 'Allies count.'} Teammates and deals don’t. Each team’s gifts back to yours count against what you give them.`;
+  return { rule, targets, reason };
 }
 
 /** That the targets are set already and when one can be taken, so the player never looks for a way to choose one and never
