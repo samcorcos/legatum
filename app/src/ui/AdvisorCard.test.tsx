@@ -1562,6 +1562,42 @@ it.each(['market', 'works', 'keepStock'] as const)('has taught %s once its mater
   act(() => useEmpirePanel.setState({ shown: false, section: 'Overview' }));
 });
 
+it('gives a mission advisor card one Open mission button that opens that slot without auto-opening (#5403)', () => {
+  const city = view.cities.find((c) => c.owner === view.me)!;
+  const v: PlayerView = {
+    ...view,
+    turn: 40,
+    world_age: 2,
+    missions: [{
+      player: view.me,
+      chapter: 1,
+      route: 1,
+      status: 'active',
+      city: city.id,
+      since: 20,
+      deeds: [{ have: 0, need: 2, done: false }],
+    }],
+  };
+  act(() => {
+    useAdvisor.setState({ enabled: true, importantOnly: false, seen: ['welcome', 'report', 'howToWin', ...DISCOVERY_IDS], tips: {}, locks: {}, missions: {}, turnSkipped: EMPTY_TURN_SCOPE, discoveryTurn: -1, gameKey: advisorGameKey(client), lastObservedTurn: v.turn });
+    useGame.setState({ views: [v], seat: 0, orders: [[]], errors: [[]], selection: null, vpExpanded: false });
+    useMissionsUi.setState({ tab: 'missions', player: null, slot: null, picking: null, city: null });
+  });
+  const { container } = render(<div className="game"><section data-testid="sidebar-missions"><button data-testid="side-mission-1-1" /></section><Advisor /></div>);
+  const card = screen.getByTestId('advisor');
+  expect(card.dataset.advisorId).toBe('tip:missionRest:1-1');
+  // Does not auto-open the full-screen ObjectiveSheet modal.
+  expect(useGame.getState().vpExpanded).toBe(false);
+  // Exactly one primary button: Open mission.
+  const primaries = container.querySelectorAll('.advisor-card .btn.primary');
+  expect(primaries).toHaveLength(1);
+  const btn = screen.getByTestId('advisor-open-mission');
+  expect(btn.textContent).toBe('Open mission');
+  fireEvent.click(btn);
+  expect(useGame.getState().vpExpanded).toBe(true);
+  expect(useMissionsUi.getState().slot).toEqual({ chapter: 1, route: 1 });
+});
+
 it('hides the resting figure whenever an ordinary card stands clear of him, keeps settling/talking exceptions, and keeps him beside a bubble (#5408)', () => {
   const frames = new Map<number, FrameRequestCallback>();
   let nextFrame = 1;

@@ -1,7 +1,7 @@
 /** The advisor explains one decision from an AI plan made from this seat's own view. */
 import { buildingText } from '../buildingGain';
 import { isIndustryMode, recipeMakes, recipeUses } from '../industry';
-import { missionsLaid, missionsOpen, missionWork } from '../missions/model';
+import { deedProgressValue, missionsLaid, missionsOpen, missionWork } from '../missions/model';
 import { create } from 'zustand';
 import { accountsEnabled, getAccountSnapshot } from '../platform/accounts';
 import { localGet, localSet } from '../platform/storage';
@@ -27,8 +27,7 @@ import { HOLD_TURNS } from '../victoryHold';
 import { techCardUnlocks, todayText } from './techCardUnlocks';
 import { YIELD_LABEL, type YieldKey } from './yieldKeys';
 import { refusedAmong, refusedBuild, refusedTechs, sameUnitOrder } from './advisorHeld';
-import { effectiveTipLog, IMPORTANT_TIPS, introducedNow, missionWonderTip, openCityStep, peaceUnderWay, strategyTip, supportSuggestion, tipKind, type TipKind, type TipLog } from './advisorTips';
-import type { LockLog } from './advisorTips';
+import { effectiveTipLog, IMPORTANT_TIPS, introducedNow, missionWonderTip, openCityStep, peaceUnderWay, strategyTip, supportSuggestion, tipKind, type LockLog, type MissionProgress, type MissionProgressLog, type TipKind, type TipLog } from './advisorTips';
 import { celticSack, occupiedCityName } from './forecastWarnings';
 import { heldProgress, prefersWaterSite, siteOption, tileBordersWater } from './productionChoices';
 import { availableWonderSites } from '../map/tilePickers';
@@ -629,10 +628,10 @@ const SECTION_OF: Partial<Record<string, SectionName>> = { race: 'Overview', coa
 const urgentAdvice = (s: Suggestion): boolean => /^(answer:|peacePayment$|tip:support:|tip:war:declared)/.test(s.id);
 
 /** What to suggest now. Before the Industrial Age the panel has two sections: what needs another one waits until the panel closes, and the next suggestion has its place. */
-export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], skipped: readonly string[], practice: Practice = {}, tips: TipLog = {}, locks: LockLog = {}): Suggestion | null {
+export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], skipped: readonly string[], practice: Practice = {}, tips: TipLog = {}, locks: LockLog = {}, missionProgress: MissionProgressLog = {}): Suggestion | null {
   const waiting: string[] = [], quiet = introducedNow(tips, ctx.view.turn);
   for (;;) {
-    const s = suggest(ctx, [...seen, ...waiting], [...skipped, ...waiting], practice, tips, locks), target = s?.steps[s.current]?.target;
+    const s = suggest(ctx, [...seen, ...waiting], [...skipped, ...waiting], practice, tips, locks, missionProgress), target = s?.steps[s.current]?.target;
     const needs = target?.kind === 'control' ? SECTION_OF[target.name] : undefined;
     if (!s || (quiet ? urgentAdvice(s) : !needs || !ctx.sections || ctx.sections.includes(needs))) return s;
     if (waiting.includes(s.id)) return null;
@@ -640,7 +639,7 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
   }
 }
 
-function suggest(ctx: AdvisorContext, seen: readonly string[], skipped: readonly string[], practice: Practice, tips: TipLog, locks: LockLog): Suggestion | null {
+function suggest(ctx: AdvisorContext, seen: readonly string[], skipped: readonly string[], practice: Practice, tips: TipLog, locks: LockLog, missionProgress: MissionProgressLog): Suggestion | null {
   const began = ctx.view, v = missionsLaid(began, validOrders(ctx));
   ctx = { ...ctx, view: v };
   if (v.finished || v.players.find((p) => p.id === v.me)?.alive === false) return null;
@@ -666,7 +665,7 @@ function suggest(ctx: AdvisorContext, seen: readonly string[], skipped: readonly
   // Situational advice comes before the routine decisions, but never interrupts a unit or panel already in hand.
   const situational = (only?: ReadonlySet<TipKind>): Suggestion | null => {
     if (ctx.techOpen || ctx.placingBuild) return null;
-    const tip = strategyTip(v, tips, ctx.touch, ctx.selection, validOrders(ctx), ctx.placingTile ?? null, locks, ctx.events ?? [], plan, ctx.dealPrice, ctx.orders, only);
+    const tip = strategyTip(v, tips, ctx.touch, ctx.selection, validOrders(ctx), ctx.placingTile ?? null, locks, ctx.events ?? [], plan, ctx.dealPrice, ctx.orders, only, missionProgress);
     // Clicks on a city the tip rings select its own units and aircraft first: keep the tip up until the city opens.
     // (With one of its units in hand, the step rings that unit card's Open city link instead of the tile.)
     const first = tip?.steps[0]?.target;
@@ -756,7 +755,7 @@ function suggest(ctx: AdvisorContext, seen: readonly string[], skipped: readonly
   }
   // Everything after this is everyday advice, but for a War declared on you.
   if (introducedNow(tips, v.turn)) {
-    const war = ctx.techOpen || ctx.placingBuild || ctx.selection ? null : strategyTip(v, tips, ctx.touch, null, orders, null, locks, ctx.events ?? [], plan, ctx.dealPrice, ctx.orders);
+    const war = ctx.techOpen || ctx.placingBuild || ctx.selection ? null : strategyTip(v, tips, ctx.touch, null, orders, null, locks, ctx.events ?? [], plan, ctx.dealPrice, ctx.orders, undefined, missionProgress);
     return war && urgentAdvice(war) && !skipped.includes(war.id) ? war : null;
   }
   const garrison = ownUnits(v).find((u) => u.occupation_lock != null && !peaceUnderWay(v, orders, u.occupation_lock));
@@ -904,22 +903,23 @@ function newGameAdvisor(): boolean {
   return fixture ?? (accountsEnabled() ? getAccountSnapshot().advisorEnabled : undefined) ?? true;
 }
 
-interface AdvisorPreferences { seen: string[]; practice: Practice; tips: TipLog; locks: LockLog; gameKey: string | null }
+interface AdvisorPreferences { seen: string[]; practice: Practice; tips: TipLog; locks: LockLog; missions: MissionProgressLog; gameKey: string | null }
 export function readAdvisorPreferences(): AdvisorPreferences {
   try {
     const raw: unknown = JSON.parse(globalThis.localStorage?.getItem(ADVISOR_KEY) ?? 'null');
     if (raw && typeof raw === 'object') {
-      const p = raw as { seen?: unknown; tutorial?: unknown; practice?: unknown; tips?: unknown; locks?: unknown; gameKey?: unknown };
+      const p = raw as { seen?: unknown; tutorial?: unknown; practice?: unknown; tips?: unknown; locks?: unknown; missions?: unknown; gameKey?: unknown };
       return {
         practice: readPractice(p.practice),
         tips: readTips(p.tips),
         locks: readTips(p.locks),
+        missions: readMissionProgress(p.missions),
         seen: Array.isArray(p.seen) ? p.seen.filter((x): x is string => typeof x === 'string') : Array.isArray(p.tutorial) ? p.tutorial.filter((x): x is string => typeof x === 'string') : [],
         gameKey: typeof p.gameKey === 'string' && p.gameKey.length > 0 ? p.gameKey : null,
       };
     }
   } catch { /* Storage may be unavailable. */ }
-  return { seen: [], practice: {}, tips: {}, locks: {}, gameKey: null };
+  return { seen: [], practice: {}, tips: {}, locks: {}, missions: {}, gameKey: null };
 }
 const PRACTICE_KINDS: readonly PracticeKind[] = ['move', 'fortify', 'skip', 'explore', 'endTurn', 'closeResearch'];
 function readPractice(raw: unknown): Practice {
@@ -935,8 +935,32 @@ function readTips(raw: unknown): TipLog {
   if (!raw || typeof raw !== 'object') return {};
   return Object.fromEntries(Object.entries(raw as Record<string, unknown>).filter((e): e is [string, number] => typeof e[1] === 'number' && Number.isFinite(e[1])));
 }
-function savePreferences({ seen, practice, tips, locks, gameKey }: AdvisorPreferences) {
-  try { globalThis.localStorage?.setItem(ADVISOR_KEY, JSON.stringify({ seen, practice, tips, locks, ...(gameKey ? { gameKey } : {}) })); } catch { /* Session state still works. */ }
+function readMissionProgress(raw: unknown): MissionProgressLog {
+  if (!raw || typeof raw !== 'object') return {};
+  const out: Record<string, MissionProgress> = {};
+  for (const [key, val] of Object.entries(raw as Record<string, unknown>)) {
+    if (!val || typeof val !== 'object') continue;
+    const e = val as { since?: unknown; counts?: unknown; done?: unknown; turn?: unknown };
+    if (typeof e.since === 'number' && Number.isFinite(e.since)
+      && typeof e.done === 'number' && Number.isFinite(e.done)
+      && typeof e.turn === 'number' && Number.isFinite(e.turn)
+      && Array.isArray(e.counts) && e.counts.every((x): x is number => typeof x === 'number' && Number.isFinite(x))) {
+      out[key] = { since: e.since, counts: e.counts, done: e.done, turn: e.turn };
+    }
+  }
+  return out;
+}
+function missionProgressEqual(a: MissionProgressLog, b: MissionProgressLog): boolean {
+  const keysA = Object.keys(a), keysB = Object.keys(b);
+  if (keysA.length !== keysB.length) return false;
+  return keysA.every((k) => {
+    const x = a[k], y = b[k];
+    return !!x && !!y && x.since === y.since && x.done === y.done && x.turn === y.turn
+      && x.counts.length === y.counts.length && x.counts.every((v, i) => v === y.counts[i]);
+  });
+}
+function savePreferences({ seen, practice, tips, locks, missions, gameKey }: AdvisorPreferences) {
+  try { globalThis.localStorage?.setItem(ADVISOR_KEY, JSON.stringify({ seen, practice, tips, locks, missions, ...(gameKey ? { gameKey } : {}) })); } catch { /* Session state still works. */ }
 }
 /** Cohesive turn-tagged set so turn-scoped items can never drift out of sync with their turn. */
 export type TurnScoped<T> =
@@ -1015,6 +1039,33 @@ function observeGameState(s: AdvisorState, view: PlayerView, gameKey?: string | 
   }
   const locksChanged = Object.keys(locks).length !== Object.keys(s.locks).length
     || Object.entries(locks).some(([key, since]) => s.locks[key] !== since);
+  const missions: Record<string, MissionProgress> = {};
+  for (const m of view.missions ?? []) {
+    if (m.player !== view.me || m.status !== 'active' || !m.deeds?.length) continue;
+    const key = `${m.chapter}-${m.route}`;
+    const since = m.since ?? view.turn;
+    const counts = m.deeds.map(deedProgressValue);
+    const done = m.deeds.reduce((mask, d, i) => (d.done ? mask | (1 << i) : mask), 0);
+    const prior = switchedGame ? undefined : s.missions[key];
+    if (prior && prior.since === since && prior.turn <= view.turn && prior.counts.length === counts.length) {
+      const advanced = ((done & ~prior.done) !== 0) || counts.some((c, i) => c > prior.counts[i]!);
+      missions[key] = {
+        since,
+        counts,
+        done,
+        turn: advanced ? view.turn : prior.turn,
+      };
+    } else {
+      const untouched = m.deeds.every((d) => !d.done && d.have <= 0 && (d.total?.[0] ?? 0) <= 0);
+      missions[key] = {
+        since,
+        counts,
+        done,
+        turn: untouched && m.since !== undefined && m.since <= view.turn ? m.since : view.turn,
+      };
+    }
+  }
+  const missionsChanged = !missionProgressEqual(s.missions, missions);
   const nextTips = switchedGame
     ? (Object.keys(s.tips).length ? {} : s.tips)
     : turnRegressed
@@ -1037,10 +1088,11 @@ function observeGameState(s: AdvisorState, view: PlayerView, gameKey?: string | 
   const nextTurnPractised = newGame ? EMPTY_TURN_SCOPE : s.turnPractised;
   const sessionChanged = gameKeyChanged || s.lastObservedTurn !== view.turn
     || nextDiscoveryTurn !== s.discoveryTurn || nextTurnSkipped !== s.turnSkipped || nextTurnPractised !== s.turnPractised;
-  if (!locksChanged && !tipsChanged && !sessionChanged) return s;
+  if (!locksChanged && !missionsChanged && !tipsChanged && !sessionChanged) return s;
   const next: AdvisorState = {
     ...s,
     locks: locksChanged ? locks : s.locks,
+    missions: missionsChanged ? missions : s.missions,
     tips: nextTips,
     gameKey: nextGameKey,
     enabled,
@@ -1050,7 +1102,7 @@ function observeGameState(s: AdvisorState, view: PlayerView, gameKey?: string | 
     turnPractised: nextTurnPractised,
     lastObservedTurn: view.turn,
   };
-  if (locksChanged || tipsChanged || gameKeyChanged) savePreferences(next);
+  if (locksChanged || missionsChanged || tipsChanged || gameKeyChanged) savePreferences(next);
   return next;
 }
 

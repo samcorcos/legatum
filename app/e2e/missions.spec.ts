@@ -580,3 +580,78 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     expect(errors).toEqual([]);
   });
 });
+
+// Stalled mission advisor tip + Raid how-to + Open mission button (#5403).
+for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }]) test.describe(`stalled mission advisor ${size.width}x${size.height}`, () => {
+  test.use({ viewport: size, reducedMotion: 'reduce' });
+  test('rings the stalled Raid mission, offers Open mission without auto-opening, and shows the Raid how-to cleanly', async ({ page }) => {
+    const raidSlot = { chapter: 2, route: 2 };
+    const otherSlot = { chapter: 3, route: 2 };
+    await openMissionGame(page, {
+      faction: 'Switzerland',
+      missions: {
+        [key(1, 1)]: LATE[key(1, 1)]!,
+        [key(1, 2)]: LATE[key(1, 2)]!,
+        [key(2, 1)]: LATE[key(2, 1)]!,
+        [key(raidSlot.chapter, raidSlot.route)]: { city: 35, city_name: 'Basel', started: 180, base_population: 2, active: true, auto: true, counts: [2, 0] },
+        [key(otherSlot.chapter, otherSlot.route)]: { city: 31, city_name: 'Zürich', started: 200, base_population: 2, active: true, auto: true, counts: [0, 0] },
+      },
+    }, '/?client=wasm', {
+      hints: {
+        enabled: true,
+        seen: ['welcome', 'report', 'howToWin'],
+        practice: { move: 3, fortify: 3, skip: 3, explore: 3, endTurn: 3, closeResearch: 3 },
+        tips: {},
+        locks: {},
+        missions: { '2-2': { since: 180, counts: [2, 0], done: 1, turn: 185 } },
+      },
+    });
+    // Quiet unrelated late-save war/army/resource warnings so the stalled-mission tip is the card shown.
+    await page.evaluate(() => {
+      const g = (window as unknown as { legatum: { getState(): { seat: number; views: PlayerView[]; select(x: null): void }; setState(x: object): void } }).legatum;
+      const s = g.getState();
+      const v: PlayerView = structuredClone(s.views[s.seat]!);
+      v.players = v.players.map((p) => (p.id === v.me ? { ...p, army: 500 } : { ...p, army: 10 }));
+      v.units = v.units.filter((u) => u.owner === v.me).map((u) => ({ ...u, hp: 100, occupation_lock: null }));
+      v.economy = { ...v.economy, gold: 50 };
+      v.stockpiles = [];
+      g.setState({ views: s.views.map((x, i) => (i === s.seat ? v : x)) });
+      s.select(null);
+    });
+    const card = page.locator('[data-testid="advisor"][data-advisor-id="tip:missionStalled:2-2"]');
+    await expect(card).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByTestId('missions-page')).toHaveCount(0);
+    // Check rendered innerText (not hidden textContent) so the Raid how-to is genuinely visible in the speech bubble.
+    const visibleText = await card.innerText();
+    expect(visibleText).toContain('Still to do: Pillage 2 rival improvements.');
+    expect(visibleText).toContain('At War, move a land unit (not a Scout) onto an improved rival tile. Next turn, click Pillage.');
+    expect(visibleText).toContain('Or stop it to begin another; its count starts over.');
+    const openBtn = card.getByTestId('advisor-open-mission');
+    await expect(openBtn).toHaveText('Open mission');
+    await expect(card.locator('.btn.primary')).toHaveCount(1);
+    const sideRow = page.getByTestId('side-mission-2-2');
+    await expect(sideRow).toBeVisible();
+    await expect(page.getByTestId('advisor-ring')).toBeVisible();
+    // Card, Open mission button, and ringed sidebar row stay inside the viewport with zero overlap.
+    await expect(card).toBeInViewport({ ratio: 1 });
+    await expect(openBtn).toBeInViewport({ ratio: 1 });
+    const boxes = await Promise.all([card.boundingBox(), sideRow.boundingBox(), page.getByTestId('advisor-ring').boundingBox()]);
+    const [cBox, sBox, rBox] = boxes.map((b) => b!);
+    const overlaps = (a: { x: number; y: number; width: number; height: number }, b: { x: number; y: number; width: number; height: number }) =>
+      a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y;
+    expect(overlaps(cBox, sBox)).toBe(false);
+    expect(overlaps(cBox, rBox)).toBe(false);
+    expect(await sideways(page)).toBeLessThanOrEqual(0);
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/stalled-card-${size.width}.png` });
+    // Clicking Open mission opens the mission card on 2-2 with Raid how-to and Stop/Move controls.
+    await openBtn.click();
+    await expect(page.getByTestId('missions-page')).toBeVisible();
+    await expect(page.getByTestId('mission-2-2')).toHaveAttribute('aria-pressed', 'true');
+    const howto = page.getByTestId('mission-raid-howto');
+    await expect(howto).toHaveText('At War, move a land unit (not a Scout) onto an improved rival tile. Next turn, click Pillage.');
+    await expect(page.getByTestId('mission-stop')).toBeVisible();
+    await expect(page.getByTestId('mission-move')).toBeVisible();
+    await expect(page.getByTestId('mission-stop')).toBeInViewport({ ratio: 1 });
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/stalled-opened-${size.width}.png` });
+  });
+});

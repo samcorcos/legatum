@@ -8,15 +8,16 @@ import { isReadOnlyObserver, useGame } from '../store';
 import type { Order, PlayerView } from '../types';
 import { cancelMission } from './actions';
 import { chooseWonder } from './MissionCard';
-import { beforeMissions, cityOf, missionsOpen, missionSummary, readyLine, refusedLine, wonderToChoose, type MissionNode } from './model';
+import { beforeMissions, cityOf, deedsLeft, missionsOpen, missionSummary, readyLine, refusedLine, wonderToChoose, type MissionNode } from './model';
 import { DeedPips } from './parts';
 import { openMissions } from './state';
 
 function MissionRow({ view, node, orders, live }: { view: PlayerView; node: MissionNode; orders: readonly Order[]; live: readonly Order[] }) {
   // Until the player starts its world wonder the city goes on with its own builds, so the row asks, and takes you there.
   const wonder = wonderToChoose(view, node, orders, live) === 'now', city = cityOf(view, node.view) ?? '';
+  const left = deedsLeft(node, true);
   const place = wonder ? `Start the wonder · ${city}` : `${node.done} of ${node.view?.deeds?.length ?? node.text.deeds.length} · ${city}`;
-  return <button type="button" className={`ms-side-row${wonder ? ' wonder' : ''}`} data-testid={`side-mission-${node.chapter}-${node.route}`} onClick={() => { if (wonder) chooseWonder(view, node); else { openMissions({ slot: { chapter: node.chapter, route: node.route } }); feel.select(); } }}>
+  return <button type="button" className={`ms-side-row${wonder ? ' wonder' : ''}`} data-testid={`side-mission-${node.chapter}-${node.route}`} title={left ? `Still to do: ${left}` : undefined} onClick={() => { if (wonder) chooseWonder(view, node); else { openMissions({ slot: { chapter: node.chapter, route: node.route } }); feel.select(); } }}>
     <span className="ms-side-name"><b>{node.text.name}</b><i>{node.text.vp} VP</i></span>
     <small>{place}</small>
     <DeedPips node={node} />
