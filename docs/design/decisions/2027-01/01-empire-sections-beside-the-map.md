@@ -68,4 +68,4 @@ Where each part of the old windows went is in the pull request that turns the sw
 
 An empire's AI level, its refused offers and its betrayals moved from the list of empires to its own page. God view's list keeps the AI level.
 
-**What is left** (the last part of #5068): the files of the old windows are still there, and `?empirezoom=0` opens them. Both go together.
+**The old windows are deleted** (2027-01-01, the last part of #5068), and so is the `?empirezoom` switch. The sections are the only way to all your cities, your army, trade and diplomacy. Code they share with the negotiating table stays, such as `ui/diplomacyParts.tsx` and `ui/WorldMarket.tsx` (the market's form, standing rules and news).

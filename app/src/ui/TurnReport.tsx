@@ -358,12 +358,8 @@ export function TurnReport() {
                     {l.reopenEra && <button className="link rline-show-card" onClick={() => useGame.getState().reopenEra(l.reopenEra!.era, l.reopenEra!.first)}>Show card</button>}
                     {l.openLedger && <button className="link rline-show-card" onClick={openLedger}>Score ledger</button>}
                     {l.reopenHold && <button className="link rline-show-card" onClick={() => set({ holdReopen: l.reopenHold! })}>Show card</button>}
-                    {l.openInboxTeam !== undefined && <button className="btn" onClick={() => set({
-                      ...(showEmpire(l.openInboxTeam!) ? {} : { diplomacyOpen: true, diplomacyTeam: l.openInboxTeam! }), reportOpen: false,
-                    })}>Open Diplomacy</button>}
-                    {l.findResource && seatView?.diplomacy?.deals && <button className="btn" data-testid="report-find-resource" onClick={() => set({
-                      ...(showGood(l.findResource!, 'buy') ? {} : { diplomacyOpen: true, diplomacyTab: 'trade', dealsTab: 'buy', dealsResource: l.findResource! }), reportOpen: false, techOpen: false,
-                    })}>Find {l.findResource}</button>}
+                    {l.openInboxTeam !== undefined && <button className="btn" onClick={() => showEmpire(l.openInboxTeam!)}>Open Diplomacy</button>}
+                    {l.findResource && seatView?.diplomacy?.deals && <button className="btn" data-testid="report-find-resource" onClick={() => showGood(l.findResource!, 'buy')}>Find {l.findResource}</button>}
                     {l.details.length > 0 && (
                       <div id={detailsId} className="rline-details" hidden={!isOpen}>
                         {l.details.map((d, k) => (

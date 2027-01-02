@@ -58,8 +58,6 @@ describe('LiveFeedbackPill', () => {
       selection: null,
       techOpen: false,
       reportOpen: false,
-      citiesOpen: false,
-      diplomacyOpen: false,
       diplomacyTeam: null,
     });
   });

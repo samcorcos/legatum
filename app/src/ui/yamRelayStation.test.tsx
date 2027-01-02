@@ -6,7 +6,7 @@ import { FixtureClient } from '../test/fixtureEngine';
 import { useGame } from '../store';
 import { UnitPanel } from './UnitPanel';
 import { HALL_CARD_TEXT, hallStands } from './goalText';
-import { peaceBorders } from './DiplomacyPanel';
+import { peaceBorders } from '../diplomacyTerms';
 import { canEnter } from '../diplomacy';
 import { tileIndex } from '../hex';
 import type { PlayerView } from '../types';

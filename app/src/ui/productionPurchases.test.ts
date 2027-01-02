@@ -954,7 +954,7 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
     expect(core.validate(0, orders)).toEqual([]);
     const row = sectionGroups(view, orders, decisions, [], DEFAULT_CITY_SORT).flatMap((g) => g.rows).find((x) => x.id === 1)!;
     const inTable = cityRows(view, orders).find((r) => r.id === 1)!;
-    // The Cities window names the same build, or calls the city idle.
+    // The Cities section names the same build, or calls the city idle.
     expect(inTable.waits?.item ?? null).toEqual(waitingBuild(view, city, pendingSpend(view, orders))?.item ?? null);
     expect(inTable.idle).toBe(decisions.some((d) => d.kind === 'city' && d.id === 1));
     const said = { turn: decisions.find((d) => d.kind === 'city' && d.id === 1)?.label ?? null, warning: cityProductionWarning(city, orders, 'India', view), empire: row.need?.text ?? row.next ?? null,

@@ -1,5 +1,5 @@
 // The Diplomacy section of the Empire view's side panel (issue 4798): what needs an answer, every empire you have met with what
-// runs between you, and the next step. An empire opens its own page, with the Diplomacy window's own terms and actions; deals,
+// runs between you, and the next step. An empire opens its own page, with its terms and actions; deals,
 // Peace and War open the negotiating table.
 import { useEffect, useRef } from 'react';
 import { shownAiLevel } from '../aiLevel';
@@ -62,7 +62,7 @@ function Empires({ view, orders, errors, teams, unmet, back }: Turn & { teams: T
   }, [asked]);
   const carded = new Set([...desk.open, ...desk.sent].flatMap((p) => ('ally' in p ? [p.ally] : [p.from, p.to])));
   return <>
-    {!readOnly && <DiplomacyInbox view={view} orders={orders} desk={desk} apart />}
+    {!readOnly && <DiplomacyInbox view={view} orders={orders} desk={desk} />}
     <Refusals errors={desk.errors} />
     <section aria-label="Empires"><h3>Empires</h3>
       {teams.length === 0 && <p className="muted">No empires met yet.{!readOnly && ' Explore the map to meet them.'}</p>}
@@ -87,7 +87,7 @@ function Empires({ view, orders, errors, teams, unmet, back }: Turn & { teams: T
 
 /** What an empire has free to sell, as everybody can see. */
 const freeOf = (view: PlayerView, team: TeamId): [SupplyKind, number][] => {
-  const sold = new Set(buyableResources(view).map((r) => r.resource));
+  const sold = new Set(buyableResources(view));
   return MATERIALS.filter((k) => sold.has(k)).map((k): [SupplyKind, number] => [k, Math.max(0, ...empireMembers(view, team).map((p) => spareSupplyOf(view, p.id, k) ?? 0))]).filter(([, n]) => n > 0);
 };
 
@@ -103,10 +103,10 @@ function Empire({ view, orders, errors, team }: Turn & { team: TeamId }) {
     <header className="ed-title"><EmpireMark view={view} team={team} size={30} /><div><h3>{name}</h3>{level && <small>{level}</small>}</div>
       <RelationBadge kind={relation?.state ?? 'War'} size={15} /></header>
     <p className="ed-standing"><VpPips vp={s.vp} target={s.target} perRow={10} ink={playerInk(lead?.id ?? 0)} /> <span>{s.vp} of {s.target} VP</span></p>
-    {!readOnly && <DiplomacyInbox view={{ ...view, diplomacy: { ...view.diplomacy, superseded: [] } }} orders={orders} desk={mine} apart />}
+    {!readOnly && <DiplomacyInbox view={{ ...view, diplomacy: { ...view.diplomacy, superseded: [] } }} orders={orders} desk={mine} />}
     {watching ? <Watched view={view} team={team} />
       : <section className="ed-stands" aria-label={`Between you and ${name}`}><RelationLines view={view} team={team} /><EmpireNotes view={view} team={team} /></section>}
-    {!readOnly && <section className="ed-do" data-team={team} aria-label={`What you can do with ${name}`}><EmpireActions view={view} team={team} orders={orders} desk={{ ...desk, current: asked ? desk.current! : undefined! }} panel /></section>}
+    {!readOnly && <section className="ed-do" data-team={team} aria-label={`What you can do with ${name}`}><EmpireActions view={view} team={team} orders={orders} desk={{ ...desk, current: asked ? desk.current! : undefined! }} /></section>}
     <Refusals errors={desk.errors.filter((e) => e.team === team)} />
     {free.length > 0 && <section aria-label={`What ${name} has free to sell`}><h4>Free to sell</h4>
       <p className="ed-free">{free.map(([k, n]) => <button type="button" key={k} className="link" aria-label={`${n} ${k}. Buy ${k}`} onClick={() => showGood(k, 'buy')}><SupplyIcon resource={k} size={14} />{thousands(n)} {k}</button>)}</p></section>}

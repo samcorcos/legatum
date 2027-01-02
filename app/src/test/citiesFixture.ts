@@ -1,4 +1,4 @@
-// Five cities of yours for the Cities overview and "where to build this", each different on purpose:
+// Five cities of yours for the Cities section and "where to build this", each different on purpose:
 //   Bern    the capital, a Library, a Workshop, building a Market (the Library of Alexandria is built here)
 //   Zurich  a Library and 200 Production already banked toward the Library of Alexandria
 //   Basel   the most Production but no Library, so the Library of Alexandria is blocked here

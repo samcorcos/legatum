@@ -17,6 +17,7 @@ import { citiesFixture } from '../test/citiesFixture';
 import { viewFromFixture } from '../test/fixtureEngine';
 import { NO_CHAT, useChat } from './ask/askState';
 import { CommandBar, useCommandBar } from './CommandBar';
+import { openPanel, useEmpirePanel } from '../map/empirePanelShown';
 import { RazeConfirm } from './RazeConfirm';
 import { ImproveRow } from './UnitImprovements';
 
@@ -58,14 +59,14 @@ it('offers graphics quality only on the 3D map and changes the same setting as t
 });
 
 it('changes an on/off setting in place, leaving the bar and the screen behind it open', async () => {
-  useGame.setState({ citiesOpen: true });
+  act(() => openPanel('Cities'));
   await search('sound');
   expect(first().textContent).toContain('Turn off sound');
   await userEvent.keyboard('{Enter}');
   expect(useSound.getState().muted).toBe(true);
   expect(first().textContent).toContain('Turn on sound');
   expect(close).not.toHaveBeenCalled();
-  expect(useGame.getState().citiesOpen).toBe(true);
+  expect(useEmpirePanel.getState()).toMatchObject({ beside: true, section: 'Cities' });
 });
 
 it('lists Settings first, then its switches', async () => {

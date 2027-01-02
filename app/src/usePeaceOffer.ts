@@ -1,5 +1,5 @@
 // Which incoming offer, call to arms or manual diplomacy takeover opens now, for negotiation/PeaceTalks.tsx. The turn's story owns the screen first;
-// each pending Peace offer then opens once for this seat, unless a war prompt, Diplomacy, the Turn report or another dialog is up.
+// each pending Peace offer then opens once for this seat, unless a war prompt, the Turn report or another dialog is up.
 // Valid manually shown offers (`diplomacyTakeover`) are recorded in the shared seen set for this seat so deferring/closing them does not immediately trigger an automatic
 // reopen, while still allowing deliberate manual reopening. A new game, seat switch, or new turn clears active
 // takeovers, and an offer request whose offer has gone is dropped.
@@ -80,7 +80,6 @@ export function usePeaceOffer(storyHolds: boolean): {
   const seat = useGame((s) => s.seat);
   const client = useGame((s) => s.client);
   const warPrompt = useGame((s) => s.warPrompt);
-  const diplomacyOpen = useGame((s) => s.diplomacyOpen);
   // The player asked for the report, so an offer waits until they close it (#4132).
   const reportOpen = useGame((s) => s.reportOpen && !!s.report);
   const request = useGame((s) => s.diplomacyTakeover);
@@ -133,7 +132,7 @@ export function usePeaceOffer(storyHolds: boolean): {
   }, [automatic, request, offers, calls]);
 
   // A valid manually shown offer counts as seen for this seat so deferring it ("Decide later") does not
-  // immediately auto-open it again when Diplomacy closes, while still allowing deliberate manual reopening.
+  // immediately auto-open it again, while still allowing deliberate manual reopening.
   useEffect(() => {
     if (request?.mode === 'offer' && offers.some((p) => p.id === request.id)) {
       seenSetFor(client).add(seenOfferKey(client, seat, request.id));
@@ -143,14 +142,14 @@ export function usePeaceOffer(storyHolds: boolean): {
   useEffect(() => {
     // Recheck the live dialog query immediately before auto-opening: a sibling's layout effect can open
     // a modal dialog in the same commit before the MutationObserver state update reaches this effect.
-    if (!view || view.finished || request || automatic !== null || storyHolds || warPrompt || diplomacyOpen || reportOpen || externalDialogOpen || externalDialogQuery()) return;
+    if (!view || view.finished || request || automatic !== null || storyHolds || warPrompt || reportOpen || externalDialogOpen || externalDialogQuery()) return;
     const seen = seenSetFor(client);
     const next = offers.find((p) => isPeaceOffer(p) && !seen.has(seenOfferKey(client, seat, p.id)));
     if (next) {
       seen.add(seenOfferKey(client, seat, next.id));
       setAutomatic(next.id);
     }
-  }, [client, view, request, automatic, storyHolds, seat, offers, warPrompt, diplomacyOpen, reportOpen, externalDialogOpen]);
+  }, [client, view, request, automatic, storyHolds, seat, offers, warPrompt, reportOpen, externalDialogOpen]);
 
   const closeManual = useCallback(() => {
     useGame.getState().set({ diplomacyTakeover: null });

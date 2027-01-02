@@ -92,7 +92,7 @@ export interface ReportLine {
   /** From the viewer's side: bad (red), good (green) or neutral. Always shown with an icon too. */
   tone: Tone;
   openInboxTeam?: number;
-  /** Opens Quick deals → Buy pre-filtered to this strategic resource (e.g. Find Oil). */
+  /** Opens this strategic resource in Trade, to buy it (e.g. Find Oil). */
   findResource?: Resource;
   /** News that needs you and has no card of its own: This Turn names it in one line (`urgentNews.ts`). */
   urgent?: Urgent;

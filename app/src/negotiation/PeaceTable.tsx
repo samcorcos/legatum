@@ -15,7 +15,7 @@ import { useGame } from '../store';
 import type { CityId, ClaimView, DiplomaticAction, PeaceProposal, PlayerView, WarFront } from '../types';
 import { peaceOfferLine } from '../celebrate/greetings';
 import { Icon } from '../ui/bits';
-import { Terms } from '../ui/DiplomacyPanel';
+import { Terms } from '../ui/diplomacyParts';
 import { keepNameTogether } from '../ui/nameWrap';
 import { Tip } from '../ui/Tip';
 import { warFacts } from '../warPlate';

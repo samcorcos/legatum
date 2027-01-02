@@ -23,4 +23,4 @@ Step 3 of #4798. It carries out [zoom out to run the empire](../2026-12/31-zoom-
 - **Turning the map or changing the size of the window never starts the change**, though the land then fits at another zoom. The change begins from where the player is.
 - **Pressing the other button during the change** slows the map down and turns it back, without a stop.
 - **The bar and legend of a lens that is on stay on the Empire map**, because its colours do. The small map, where that bar usually sits, is hidden there. With the Default lens there is no bar.
-- **It is on for everyone since 2027-01-01** (#5068), once the Empire view had its controls. `?empirezoom=0` turns it off until the old windows are deleted.
+- **It is on for everyone since 2027-01-01** (#5068), once the Empire view had its controls. The `?empirezoom` switch was deleted with the old windows the same day.

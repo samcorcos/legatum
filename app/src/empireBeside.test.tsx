@@ -17,7 +17,7 @@ import { pendingDecisions } from './turnFlow';
 import type { PlayerView } from './types';
 import { stepInstruction, targetElement } from './ui/Advisor';
 import { QUESTIONS } from './ui/ask/questions';
-import { CitiesButton } from './ui/CitiesOverview';
+import { CitiesButton } from './ui/CitiesButton';
 import { destinations } from './ui/commandDestinations';
 import { SeatBar } from './ui/SeatBar';
 import { VpTrack } from './ui/VpTrack';
@@ -66,7 +66,6 @@ describe('where it opens', () => {
     expect(tabs()).toEqual(['Diplomacy', 'Trade']);
     expect([panel().section, state().marketDraft]).toEqual(['Trade', { kind: 'Iron', side: 'sell' }]);
     expect(went).not.toHaveBeenCalled();
-    expect([state().citiesOpen, state().diplomacyOpen]).toEqual([false, false]);
   });
   it('from the Medieval Age the 3D map zooms out to it, and nothing opens beside it', () => {
     start(3, true);
@@ -91,10 +90,10 @@ describe('where it opens', () => {
     expect(screen.queryByTestId('pick-an-empire')).toBeNull();
     key('c');
     expect(screen.getByTestId('pick-an-empire').textContent).toBe('Pick an empire to see its cities.');
-    expect([panel().section, state().citiesOpen]).toEqual(['Overview', false]);
+    expect(panel().section).toBe('Overview');
     act(() => { openPanel('Cities'); });
     act(toggleCities);
-    expect([panel().section, state().citiesOpen]).toEqual(['Overview', false]);
+    expect(panel().section).toBe('Overview');
     act(() => useGame.setState({ observer: { ...state().observer, perspective: 0 } }));
     expect(screen.queryByTestId('pick-an-empire')).toBeNull();
   });
@@ -104,7 +103,6 @@ describe('where it opens', () => {
     expect([panel().section, panel().relations, state().diplomacyTeam]).toEqual(['Diplomacy', true, null]);
     go('Army');
     expect(panel().section).toBe('Army');
-    expect(state().citiesOpen).toBe(false);
   });
 });
 

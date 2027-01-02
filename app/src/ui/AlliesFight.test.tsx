@@ -9,7 +9,7 @@ import { deliberateClicks } from '../test/deliberateClicks';
 import { FixtureClient } from '../test/fixtureEngine';
 import { meetAll } from '../test/fixtureEngine';
 import { useGame } from '../store';
-import { DiplomacyPanel } from './DiplomacyPanel';
+import { DiplomacySection } from '../test/sections';
 import { SeatBar } from './SeatBar';
 import { PeaceTalks } from '../negotiation/PeaceTalks';
 import { incomingCalls, incomingOffers, joinLapse, proposalCounterparty, withLocalDiplomacy } from '../diplomacy';
@@ -38,8 +38,8 @@ beforeEach(async () => {
 afterEach(() => { act(() => root.unmount()); container.remove(); vi.unstubAllGlobals(); });
 
 function show(view: PlayerView, extra: Partial<ReturnType<typeof useGame.getState>> = {}) {
-  act(() => { useGame.setState({ client, views: [view], humans: [0], orders: [[]], errors: [[]], ready: [false], seat: 0, diplomacyOpen: true, ...extra }); });
-  act(() => root.render(<><DiplomacyPanel /><PeaceTalks /></>));
+  act(() => { useGame.setState({ client, views: [view], humans: [0], orders: [[]], errors: [[]], ready: [false], seat: 0, ...extra }); });
+  act(() => root.render(<><DiplomacySection /><PeaceTalks /></>));
 }
 /** The deal table for `kind` with `team`, where an offer's consequences are listed before you send it. */
 function dealTable(team: number, kind: 'Alliance' | 'Peace') {
@@ -78,7 +78,7 @@ it('says each ally may decline when two allies are called', () => {
   for (const team of [1, 3]) Object.assign(relation(0, team), { state: 'Alliance', security: { id: team, started_turn: 1, protected_until: 11 }, effective_turn: 1 });
   client.debugState().diplomacy!.next_treaty_id = 3;
   show(client.view(0), { diplomacyTeam: 2 });
-  expect(container.querySelector('.empire-detail')!.textContent).toContain('your allies, would be asked to join this war. Each may decline.');
+  expect(container.querySelector('.diplomacy-panel')!.textContent).toContain('your allies, would be asked to join this war. Each may decline.');
 });
 
 it('says which allies defend a declaration\'s target and which of yours are asked to join', () => {
@@ -86,7 +86,7 @@ it('says which allies defend a declaration\'s target and which of yours are aske
   Object.assign(relation(2, 3), { state: 'Alliance', security: { id: 2, started_turn: 1, protected_until: 11 }, effective_turn: 1 });
   client.debugState().diplomacy!.next_treaty_id = 2;
   show(client.view(0), { diplomacyTeam: 2 });
-  const text = container.querySelector('.empire-detail')!.textContent!;
+  const text = container.querySelector('.diplomacy-panel')!.textContent!;
   expect(text).toMatch(/would defend them and be at War with you at once/);
   expect(text).toMatch(/your ally, would be asked to join this war\. They may decline\./);
 });
@@ -124,7 +124,7 @@ it('Join queues the answer; Decline queues a decline; either settles the decisio
   press('answer-accept');
   expect(useGame.getState().orders[0]).toEqual([{ type: 'RespondToProposal', proposal: 5, accept: true }]);
   expect(pendingDecisions(client.view(0), useGame.getState().orders[0], []).filter((d) => d.kind === 'diplomacy')).toEqual([]);
-  act(() => { useGame.setState({ orders: [[]], diplomacyOpen: true }); });
+  act(() => { useGame.setState({ orders: [[]] }); });
   press('answer-decline');
   expect(useGame.getState().orders[0]).toEqual([{ type: 'RespondToProposal', proposal: 5, accept: false }]);
 });
@@ -184,7 +184,6 @@ it('keeps the other call on the same target answerable and previews the first jo
   expect(first.querySelector('[data-testid=answer-accept]')!.classList.contains('primary')).toBe(false);
   act(() => { document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true, cancelable: true })); });
   expect(useGame.getState().orders[0]).toEqual([join, { ...join, proposal: 5 }]);
-  act(() => useGame.setState({ diplomacyOpen: true }));
   expect(container.querySelector('[aria-labelledby="offer-6"] .diplomacy-queued')!.textContent).toContain('won’t happen');
 });
 
@@ -321,8 +320,8 @@ it('weighs a queued Join against a teammate’s plans in every list, and skips a
   const row = (selector: string) => { const el = [...container.querySelectorAll(selector)].find((x) => /Join .+ war on/.test(x.textContent!))!; return `${el.querySelector('.ui-mark') ? '!' : ''}${el.textContent}`; };
   const lists = (orders: Order[][], errors: { index: number; message: string }[][] = [[], []]) => {
     show(views[0], { views, humans: [0, 1], ready: [false, false], orders, errors });
-    act(() => root.render(<><DiplomacyPanel /><SeatBar /></>));
-    return row(orders[0].includes(join) ? '.order-item' : '.diplo-stage p');
+    act(() => root.render(<><DiplomacySection /><SeatBar /></>));
+    return row(orders[0].includes(join) ? '.order-item' : '.diplomacy-panel p');
   };
   const starts = expect.stringMatching(new RegExp(`^[^!].*at War from turn ${views[0].turn + 1}`)), lapses = (why: string) => expect.stringMatching(new RegExp(`^!.*won’t happen, ${why}`));
   const mate = withThe(empireOfPlayer(views[0], 1));

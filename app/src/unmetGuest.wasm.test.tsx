@@ -25,7 +25,7 @@ import { formingCoalition, guestSave, openRoom, type Told } from './test/onlineG
 import type { Order, PlayerView } from './types';
 import { strategyTip } from './ui/advisorTips';
 import { CityPanel } from './ui/CityPanel';
-import { DiplomacyPanel } from './ui/DiplomacyPanel';
+import { DiplomacySection } from './test/sections';
 import { ScoreLedger } from './ui/ScoreLedger';
 import { TileCard } from './ui/TileCard';
 import { VpTrack } from './ui/VpTrack';
@@ -59,7 +59,7 @@ function draw(node: ReactNode, press?: string): string {
 
 /** Every screen that shows something of a rival, by name. */
 function screens(view: PlayerView, orders: Order[] = []): Record<string, unknown> {
-  useGame.setState({ screen: 'game', views: [view], humans: [view.me], seat: 0, orders: [orders], errors: [[]], ready: [false], diplomacyOpen: false });
+  useGame.setState({ screen: 'game', views: [view], humans: [view.me], seat: 0, orders: [orders], errors: [[]], ready: [false] });
   const out: Record<string, unknown> = {
     race: draw(<VpTrack />, '[data-testid="leader-ribbon-toggle"]'),
     score: draw(<ScoreLedger model={buildVpModel(view)} turn={view.turn} close={() => {}} closeRef={{ current: null }} />),
@@ -75,9 +75,8 @@ function screens(view: PlayerView, orders: Order[] = []): Record<string, unknown
   out.hostile = [...view.units, ...view.cities].map((x) => [x.id, atWar(projected, x.owner)]);
   const others = view.players.filter((p) => p.team !== view.team).map((p) => p.team);
   for (const team of new Set(others)) {
-    useGame.setState({ diplomacyOpen: true, diplomacyTeam: team });
-    out[`diplomacy ${team}`] = draw(<DiplomacyPanel />);
-    useGame.setState({ diplomacyOpen: false });
+    useGame.setState({ diplomacyTeam: team });
+    out[`diplomacy ${team}`] = draw(<DiplomacySection />);
     // The tree of an empire it has not met is not offered, so the page then shows the guest's own.
     useMissionsUi.setState({ player: view.players.find((p) => p.team === team)!.id });
     out[`missions ${team}`] = draw(<MissionsPage view={view} close={() => {}} closeRef={{ current: null }} ledger={null} />);
@@ -143,8 +142,8 @@ describe('an online guest', () => {
     expect.soft(hidden.length).toBeGreaterThan(0);
     expect.soft(all.first.players.some((p) => p.unmet)).toBe(false);
     if (betrayals) {
-      const panel = Object.entries(screens(told.first)).find(([name]) => name.startsWith('diplomacy'))![1] as string;
-      expect.soft(panel.match(/Betrayal on turn \d+: an unknown empire/g)).toHaveLength(3);
+      const pages = Object.entries(screens(told.first)).filter(([name]) => name.startsWith('diplomacy')).map(([, page]) => page).join('\n');
+      expect.soft(pages.match(/Betrayal on turn \d+: an unknown empire/g)).toHaveLength(3);
     }
     same(screens(told.first), screens(all.first));
     // A War queued on an empire it has not met shows its landmarks and names nobody.

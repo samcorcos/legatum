@@ -84,7 +84,7 @@ const view = (payer: number, recipient: number, amounts: number[], over: Partial
 const full = Array<number>(11).fill(4);
 
 afterEach(cleanup);
-beforeEach(() => useGame.setState({ diplomacyOpen: false, diplomacyTeam: null }));
+beforeEach(() => useGame.setState({ diplomacyTeam: null }));
 
 describe('This Turn', () => {
   it('tells the winner on the first short payment, and opens the peace terms', () => {
@@ -92,7 +92,7 @@ describe('This Turn', () => {
     expect(screen.getByRole('heading').textContent).toBe('Germany paid 2 of 4 Coal');
     expect(screen.getByText('They don’t owe you the missing 2 Coal.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'See peace terms' }));
-    expect(useGame.getState()).toMatchObject({ diplomacyOpen: true, diplomacyTeam: 3 });
+    expect(useGame.getState()).toMatchObject({ diplomacyTeam: 3 });
   });
 
   it('tells the loser, and shows the stock', () => {
@@ -110,7 +110,7 @@ describe('This Turn', () => {
     render(<PaymentAlerts view={gold([0], 121, 0)} />);
     // Gold has no stock to open.
     fireEvent.click(screen.getByRole('button', { name: 'See peace terms' }));
-    expect(useGame.getState()).toMatchObject({ diplomacyOpen: true, diplomacyTeam: 3 });
+    expect(useGame.getState()).toMatchObject({ diplomacyTeam: 3 });
   });
 
   it('shows on that one turn only', () => {

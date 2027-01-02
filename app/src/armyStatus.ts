@@ -1,5 +1,5 @@
 // What one of your units is doing this turn, in a word or two ("Idle", "Fortified", "Upgrade queued"): the Army
-// overview's status column (ui/ArmyOverview.tsx) says it from here. No JSX.
+// section (map/EmpireArmy.tsx) says it from here. No JSX.
 import { ownerName } from './barbarians';
 import { possessiveName } from './plural';
 import { withThe } from './resources';

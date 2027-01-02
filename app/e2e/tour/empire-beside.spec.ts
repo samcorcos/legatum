@@ -269,6 +269,7 @@ for (const size of SIZES) test.describe(`the sections beside the map ${size.name
     await expect(page.getByTestId('trade-good-Coal')).toContainText('Keeps at least 100');
     await expect(page.getByTestId('trade-good-Coal')).toContainText('Sells above 150');
     await expect(page.getByTestId('trade-good-Steel').locator('.ed-notes .bad')).toHaveText('Can’t keep at least 40');
+    await expect(page.getByTestId('trade-good-Steel').locator('.ed-notes .bad')).toHaveCSS('color', 'rgb(163, 57, 42)');
     await page.waitForTimeout(1200);
     await parkMouse(page);
     await shot(page, size, 'beside-trade-three-figures');
@@ -344,22 +345,7 @@ for (const size of SIZES) test.describe(`the sections beside the map ${size.name
     await shot(page, size, 'beside-material-list-long-name');
   });
 
-  test('the old World market window marks a refused rule in red on the chosen row too', async ({ page }) => {
-    await openSaveFile(page, `${LATE[0]}.current.legatum.gz`, { waitTurn: LATE[1], timeout: 90_000, url: '/?client=wasm&empirezoom=0' });
-    await clearOverlays(page);
-    await select(page, null);
-    await page.evaluate(() => { const g = (window as unknown as GameWindow).legatum, s = g.getState(), rule = { type: 'SetStandingBuy', kind: 'Steel', rule: { keep: 1000, price: 20 } };
-      g.setState({ orders: s.orders.map((o, i) => (i === s.seat ? [rule] : o)) as never, errors: s.errors.map((e, i) => (i === s.seat ? [{ index: 0, message: 'Not now.' }] : e)) }); });
-    await page.getByTestId('supply-Steel').click();
-    await page.getByTestId('stockpile-buy-Steel').click();
-    const mark = page.getByTestId('market-row-Steel').locator('small.bad');
-    await expect(mark).toHaveText('Can’t keep at least 1,000');
-    await expect(mark).toHaveCSS('color', 'rgb(255, 157, 131)');
-    await parkMouse(page);
-    await shot(page, size, 'market-window-refused-rule');
-  });
-
-  test('in the Classical Age: a treaty, Steel and a standing sale, without the old windows', async ({ page }) => {
+  test('in the Classical Age: a treaty, Steel and a standing sale', async ({ page }) => {
     await open(page, LATE);
     await changeView(page, (v) => { v.world_age = 2; });
     await select(page, null);

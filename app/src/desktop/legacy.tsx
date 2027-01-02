@@ -4,7 +4,7 @@
 import { memo } from 'react';
 import { confirmEndTurn } from '../turnReady';
 import type { PlayerView } from '../types';
-import { CitiesButton } from '../ui/CitiesOverview';
+import { CitiesButton } from '../ui/CitiesButton';
 import { EndTurnConfirmation } from '../ui/EndTurnConfirmation';
 import { HoardReadout, TombReadout } from '../ui/FactionGoalProgress';
 import { GameMenu } from '../ui/GameMenu';

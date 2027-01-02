@@ -19,7 +19,7 @@ export function showMissionCity(view: PlayerView, node: MissionNode, at = node.v
   const city = view.cities.find((c) => c.id === at);
   if (!city) return;
   const s = useGame.getState();
-  s.set({ vpExpanded: false, diplomacyOpen: false, diplomacyTeam: null });
+  s.set({ vpExpanded: false, diplomacyTeam: null });
   s.select({ kind: 'city', id: city.id });
   s.jumpTo(city.pos, true, true);
   feel.select();

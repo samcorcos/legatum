@@ -71,7 +71,7 @@ export const waitingBuilds = (view: PlayerView, spend: PendingSpend): LackingBui
 /** One click from a material's chip to the form that buys it, or sells it while there is some to sell. */
 function MarketLinks({ kind, sell }: { kind: SupplyKind; sell: boolean }) {
   const link = (side: 'buy' | 'sell') => <button type="button" className="btn" data-testid={`stockpile-${side}-${kind}`}
-    onClick={() => { if (!showGood(kind, side)) useGame.getState().set({ diplomacyOpen: true, diplomacyTab: 'market', marketDraft: { kind, side } }); }}>{side === 'buy' ? 'Buy' : 'Sell'} {kind}</button>;
+    onClick={() => showGood(kind, side)}>{side === 'buy' ? 'Buy' : 'Sell'} {kind}</button>;
   return <div className="market-links">{link('buy')}{sell && link('sell')}</div>;
 }
 

@@ -1,4 +1,4 @@
-// The Cities overview (user, 2026-10-17: "which cities have the highest population... which has the highest
+// The Cities section's rows (user, 2026-10-17: "which cities have the highest population... which has the highest
 // production"): one row per city of yours, every number read from the view, the same fields the city's own panel
 // shows. `plannedGrowth` forecasts growth once this turn's orders apply; the rest picks, words and sorts.
 import { growthProgress, nileBuildFood, projectRate, type GrowthProgress } from './cityProgress';
@@ -20,7 +20,7 @@ export type CitySortKey = 'name' | 'population' | 'food' | 'production' | 'gold'
 type SortDir = 'asc' | 'desc';
 export interface CitySort { key: CitySortKey; dir: SortDir }
 
-/** Production is the question the sheet was asked for, so it opens sorted by it. */
+/** Production is the question the list was asked for, so it opens sorted by it. */
 export const DEFAULT_CITY_SORT: CitySort = { key: 'production', dir: 'desc' };
 
 /** The direction a column starts in when first clicked: names and "next to finish" run up, the numbers down. */
@@ -190,7 +190,7 @@ export function nextSort(current: CitySort, key: CitySortKey): CitySort {
   return current.key === key ? { key, dir: current.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: firstDirection(key) };
 }
 
-/** The Cities screen's groups in a game with provinces: the cities you run, then each province; one group without a heading otherwise. */
+/** The Cities section's groups in a game with provinces: the cities you run, then each province; one group without a heading otherwise. */
 export interface CityGroup { key: string; title: string | null; province: Province | null; rows: CityRow[] }
 export function cityGroups(view: PlayerView, rows: CityRow[]): CityGroup[] {
   const provinces = view.provinces?.provinces ?? [];

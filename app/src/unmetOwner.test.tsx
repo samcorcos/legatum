@@ -18,7 +18,7 @@ import { FakeSocket } from './test/fakeSocket';
 import { playerColor, playerInk, setSeatFactions } from './theme';
 import type { CityView, Order, OrderError, PlayerView } from './types';
 import { CityPanel } from './ui/CityPanel';
-import { DiplomacyPanel } from './ui/DiplomacyPanel';
+import { DiplomacySection } from './test/sections';
 import { ForeignCityActions } from './ui/ForeignCityActions';
 import { TileCard } from './ui/TileCard';
 
@@ -450,24 +450,23 @@ function connectFakeOnline(base: PlayerView): FakeSocket {
   return socket;
 }
 
-it('the DiplomacyPanel hides an unmet empire while War on it is queued, and after a host rejection (#4553)', async () => {
+it('Diplomacy hides an unmet empire while War on it is queued, and after a host rejection (#4553)', async () => {
   const base = warFixture();
   for (const rejection of [
     [{ index: 0, message: 'Host refused War' }],
     [{ index: -1, message: 'Whole plan refused' }],
   ]) {
-    // DiplomacyPanel already open before host validation returns.
+    // Diplomacy is already open before host validation returns.
     const dSocket = connectFakeOnline(base);
     declareWarAndAttack(null, city.pos, 1);
-    useGame.setState({ diplomacyOpen: true, diplomacyTeam: 1 });
+    useGame.setState({ diplomacyTeam: 1 });
     const dRoot = createRoot(host);
-    await act(async () => dRoot.render(<DiplomacyPanel />));
+    await act(async () => dRoot.render(<DiplomacySection />));
     expect(host.textContent).not.toMatch(NAMES);
-    expect(host.textContent).toContain('1 empire not met yet');
+    expect(host.textContent).toContain('No empires met yet');
 
     await act(async () => dSocket.push({ type: 'validation', errors: rejection }));
     expect(host.textContent).not.toMatch(NAMES);
-    expect(host.textContent).toContain('1 empire not met yet');
     expect(host.textContent).toContain('No empires met yet');
     await act(async () => dRoot.unmount());
     useGame.getState().leaveOnline();
@@ -476,11 +475,11 @@ it('the DiplomacyPanel hides an unmet empire while War on it is queued, and afte
   // An unrelated order fails at index 1 while DeclareWar at index 0 is valid: still nobody is named.
   const mSocket = connectFakeOnline(base);
   declareWarAndAttack(42, city.pos, 1);
-  useGame.setState({ diplomacyOpen: true, diplomacyTeam: 1 });
+  useGame.setState({ diplomacyTeam: 1 });
   const mRoot = createRoot(host);
-  await act(async () => mRoot.render(<DiplomacyPanel />));
+  await act(async () => mRoot.render(<DiplomacySection />));
   await act(async () => mSocket.push({ type: 'validation', errors: [{ index: 1, message: 'Attack cannot reach' }] }));
-  expect(host.querySelector('[data-testid="diplomacy-takeover"]')).not.toBeNull();
+  expect(host.querySelector('[data-testid="empire-diplomacy"]')).not.toBeNull();
   expect(host.textContent).not.toMatch(NAMES);
   await act(async () => mRoot.unmount());
 });

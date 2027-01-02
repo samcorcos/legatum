@@ -83,7 +83,7 @@
 .ed-free { display: flex; flex-wrap: wrap; gap: 2px 14px; margin: 0 !important; }
 .ed-free .link { display: inline-flex; align-items: center; gap: 5px; }
 .ed-more > summary { min-height: 28px !important; font-size: 13px !important; }
-/* The market's form and the Diplomacy window's parts, in a narrow column. */
+/* The market's form and the shared Diplomacy parts, in a narrow column. */
 .ed :is(.market-form, .market-ordered) { gap: 8px; }
 .ed .market-form .trade-subtab { min-height: 28px; padding: 3px 18px; }
 .ed .market-label { min-width: 0; }
@@ -104,7 +104,6 @@
 .ed .diplo-inbox-section { gap: 0; }
 .ed .diplo-inbox-section > .answer-row + .answer-row, .ed .diplo-inbox-section + * { margin-top: 8px; }
 .diplomacy-panel.ed .answer-row h4 { font-size: 15px; }
-.ed .sent-top > .pf-roundel, .ed .sent-top > .te { display: none; }
 .ed .leader-agree-list { grid-template-columns: max-content minmax(0, 1fr); gap: 6px 10px; }
 .ed .trade-cell-btn { min-height: 34px; padding: 4px 8px; width: 100%; }
 .ed .leader-actions { flex-flow: row wrap; gap: 6px 8px; }
@@ -116,12 +115,9 @@
 .ed.diplomacy-panel .diplomacy-section { color: var(--ink); font: 700 15px/1.25 var(--display); letter-spacing: 0; text-transform: none; }
 .ed .diplomacy-rules, .ed .diplomacy-rules[open] { padding: 0; border: 0; background: none; }
 .ed .ed-stands p, .ed .ed-do p { margin: 3px 0; font-size: 12px; line-height: 1.4; }
-.ed .relations-table { min-width: 0 !important; }
 .ed .relations-table :is(th, td) { height: 28px; padding: 2px; }
 .ed .relations-table th:first-child { width: 34px; padding-left: 4px; }
 /* The column holds crests only, so its heading is for screen readers. */
 .ed .relations-table thead th:first-child { font-size: 0; }
-/* The whole table fits in the panel. */
-.ed .relations-wide { display: none; }
-.ed .relations-table tbody th > span:last-child:not(.relations-unknown), .ed .relations-view > h4 { display: none; }
+.ed .relations-table tbody th > span:last-child:not(.relations-unknown) { display: none; }
 @media (pointer: coarse) { .ed button, .ed .link { min-height: 44px !important; } }

@@ -79,7 +79,7 @@ import { TILE_RELEASE_RULE } from './cityTerritoryText';
 import { useCoarsePointer } from './useCoarsePointer';
 import { ammoniaPlant, cityCorridors, cityHasWorkingFactory, cityHasWorkingForge, corridorCityName, factoryNote, industryBuildingRecipe, isIndustryMode } from '../industry';
 import { CityRunner, FocusPicker } from './ProvinceControls';
-import { nextInCities, showCities } from '../map/empirePanelShown';
+import { nextInCities, openPanel } from '../map/empirePanelShown';
 import { isOccupied, occupiedLine, settleButton } from '../limitedWars';
 import { FORGE, foodEaten, governedNote, governorNext, mayJoinProvince, movesThisTurn, onlyGovernor, OWN_PICK_NOTE, playerQueue, provinceOf, runsItself } from '../provinces';
 
@@ -1435,7 +1435,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
             </Tip>
           </div>
         </details>
-        {!godView && city.owner === view.me && <button className="link cp-compare" onClick={showCities}>Compare cities{!watching && <> <kbd>C</kbd></>}</button>}
+        {!godView && city.owner === view.me && <button className="link cp-compare" onClick={() => openPanel('Cities')}>Compare cities{!watching && <> <kbd>C</kbd></>}</button>}
       </div>
       {/* A building city has no picker header, so the tile purchase sits right under the tile count. */}
       {!d.colony && !held && !idleChoice && buyTile('territory')}

@@ -1,0 +1,97 @@
+/* What a city is building (CityBuildCell.tsx). */
+.co-sub {
+  display: block;
+  margin-top: 2px;
+  font: 500 11.5px/1.25 var(--sans);
+  color: var(--ink-2);
+}
+.co-sub.bad {
+  color: var(--bad);
+  font-weight: 600;
+}
+.co-building {
+  display: block;
+  min-width: 0;
+}
+.co-build-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 7px;
+  min-width: 0;
+}
+.co-build-name {
+  flex: 0 1 auto;
+  min-width: min-content;
+  font-weight: 600;
+  color: var(--ink);
+  overflow-wrap: normal;
+  word-break: normal;
+}
+.co-turns {
+  flex: none;
+  margin-left: auto;
+  font: 600 12.5px/1 var(--sans);
+  font-variant-numeric: lining-nums tabular-nums;
+  color: var(--ink);
+  white-space: nowrap;
+}
+.co-pending {
+  flex: none;
+  padding: 2px 5px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--panel-3) 80%, transparent);
+  font: 700 9.5px/1 var(--sans);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+.co-bar {
+  display: block;
+  height: 5px;
+  margin: 5px 0 3px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--panel-3);
+}
+.co-bar > i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--y-production);
+}
+.co-idle {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+  padding: 4px 10px 4px 7px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--accent) 8%, var(--tip-bg));
+  border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
+  color: var(--accent);
+}
+.co-idle b {
+  font-weight: 700;
+  font-size: 12.5px;
+}
+.co-idle .co-sub {
+  display: inline;
+  margin-top: 0;
+  color: var(--ink-2);
+}
+.co-idle-mark {
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--tip-bg);
+  font: 700 11px/1 var(--sans);
+}
+
+/* Egypt's Royal Tomb: every city is stopped while the work is on. */
+.co-tomb .co-build-top svg {
+  color: var(--y-gold);
+}

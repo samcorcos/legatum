@@ -34,7 +34,6 @@ export function VpTrack({ showGoal = false, inPanel = false }: { showGoal?: bool
   const readOnly = useGame(isReadOnlyObserver);
   const setObserverPerspective = useGame((s) => s.observerSetPerspective);
   const setSpectatorPerspective = useGame((s) => s.setSpectatorPerspective);
-  const set = useGame((s) => s.set);
   const seat = useGame((s) => s.seat);
   const orders = useGame((s) => s.orders);
   const errors = useGame((s) => s.errors);
@@ -130,7 +129,7 @@ export function VpTrack({ showGoal = false, inPanel = false }: { showGoal?: bool
     }
     if (readOnly) return;
     setRivalsOpen(false);
-    if (!showEmpire(team)) set({ diplomacyOpen: true, diplomacyTeam: team });
+    showEmpire(team);
   };
   // The coalition pact against your own team (rules 97): the leader sees who has joined and how close it is to War.
   const againstYou = !readOnly && view.diplomacy?.pact ? pactAgainstYouLine(view, view.diplomacy.pact) : null;
@@ -199,7 +198,7 @@ export function VpTrack({ showGoal = false, inPanel = false }: { showGoal?: bool
           />
           {!finished && !readOnly && (
             <footer className="vp-foot rivals-foot">
-              <button type="button" className="link" onClick={() => { setRivalsOpen(false); if (!showEmpire(null)) set({ diplomacyOpen: true }); }}>
+              <button type="button" className="link" onClick={() => { setRivalsOpen(false); showEmpire(null); }}>
                 Diplomacy{incoming ? ` (${incoming})` : ''}
               </button>
               <AskNudge id="win" when={!victoryClosed && raceModel!.rows.some((r) => r.isMine && r.vp === 0)} />

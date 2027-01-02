@@ -19,7 +19,7 @@ export function UnitsInside({ view, action }: { view: PlayerView; action: Diplom
   const units = unitsInside(view, action);
   if (!units.length) return null;
   const show = (u: UnitView) => {
-    useGame.getState().set({ diplomacyTakeover: null, warPrompt: null, diplomacyOpen: false, vpExpanded: false });
+    useGame.getState().set({ diplomacyTakeover: null, warPrompt: null, vpExpanded: false });
     // Your own unit comes up selected, ready for its way out.
     if (u.owner === view.me) useGame.getState().select({ kind: 'unit', id: u.id });
     useGame.getState().jumpTo(u.pos, true);

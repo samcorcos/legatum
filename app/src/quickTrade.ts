@@ -22,7 +22,7 @@ export type PaymentMode = 'lump' | 'gpt';
 export const ASKING_FOR_PRICE = 'Asking for a price…';
 export const NO_HOST_REPLY = 'No reply yet.';
 
-/** Currently tradeable treaty items in the Quick Deals Treaties grid, in player-facing order. */
+/** The treaties an empire's page offers at a price, in player-facing order. */
 export const TRADE_TREATIES: readonly TreatyKind[] = ['OpenBorders', 'Peace', 'Alliance'];
 
 /** All agreement chips shown in the Deal Table, in player-facing order. */
@@ -385,20 +385,6 @@ export function buildQuickTradeRows(
   });
 }
 
-export interface SellableResource {
-  resource: SupplyKind;
-  /** What you can still sell, after this turn's orders. */
-  free: number;
-}
-
-export interface BuyableResource {
-  resource: SupplyKind;
-  /** What the met living rivals have free between them. */
-  totalFree: number;
-  /** Number of met living rivals with any to sell. */
-  sellerCount: number;
-}
-
 export type TradeItem = SupplyKind | 'Food';
 
 /** The step of the amount to trade, and what it starts at: Food runs each turn, a material moves once. */
@@ -433,12 +419,6 @@ export interface ResourceTradeRow {
   replaces: string | null;
   /** No price, because one of you uses no Gold: goods can still be traded. */
   noGold?: 'you' | 'they';
-}
-
-/** Materials the viewer has some of to sell (in canonical era order). */
-export function sellableResources(view: PlayerView, orders: readonly Order[]): SellableResource[] {
-  return MATERIALS.map((resource) => ({ resource, free: freeExportableResource(view, orders, resource) }))
-    .filter((r) => r.free > 0 || (spareSupplyOf(view, view.me, r.resource) ?? 0) > 0);
 }
 
 /**
@@ -519,23 +499,9 @@ export function nearestTeamCityHex(view: PlayerView, team: TeamId): Hex | null {
 }
 
 /** Materials at least one met living rival has some of to sell. */
-export function buyableResources(view: PlayerView): BuyableResource[] {
-  const living = view.standings.filter((s) => s.team !== view.team && isTeamAlive(view, s.team));
-  const metTeams = living.filter((s) => !hiddenEmpire(view, s.team));
-  const out: BuyableResource[] = [];
-  for (const resource of MATERIALS) {
-    let totalFree = 0;
-    let sellerCount = 0;
-    for (const s of metTeams) {
-      const sp = tradePartners(view, s.team, resource, -1).spare;
-      if (sp > 0) {
-        totalFree += sp;
-        sellerCount += 1;
-      }
-    }
-    if (sellerCount > 0) out.push({ resource, totalFree, sellerCount });
-  }
-  return out;
+export function buyableResources(view: PlayerView): SupplyKind[] {
+  const met = view.standings.filter((s) => s.team !== view.team && isTeamAlive(view, s.team) && !hiddenEmpire(view, s.team));
+  return MATERIALS.filter((resource) => met.some((s) => tradePartners(view, s.team, resource, -1).spare > 0));
 }
 
 /** Where to start looking for a Gold-a-turn price: about this much lump Gold to 1 Gold a turn. A heuristic, not the AI's own valuation; it changes how many asks a price takes, never the price. */
