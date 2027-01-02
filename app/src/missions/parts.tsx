@@ -4,10 +4,10 @@ import { Icon } from '../ui/bits';
 import type { DeedProgress, Faction, MissionPrize, ProductionItem } from '../types';
 import { itemArtUrl } from '../unlockArt';
 import { missionPainting, type MissionText } from './catalog';
-import type { MissionNode, NodeState } from './model';
+import { deedCount, deedProgressText, type MissionNode, type NodeState } from './model';
 import './missions.css';
 
-const n = (x: number) => x.toLocaleString('en-US');
+export { deedCount };
 
 /** The mission's painting. Until one is made: the people's seal on parchment, so it never looks broken. */
 export function MissionArt({ faction, text, eager, seal = 40, className = '' }: { faction: Faction; text: MissionText; eager?: boolean; seal?: number; className?: string }) {
@@ -33,13 +33,6 @@ export function StateMark({ state, size = 12 }: { state: NodeState; size?: numbe
   return icon ? <Icon name={icon} size={size} className={`ms-mark ${state}`} /> : null;
 }
 
-/** "3 of 4", with what stands there this turn for a deed that counts turns. */
-export function deedCount(d: DeedProgress): string | null {
-  const now = d.now && !d.done ? `${n(d.now[0])}/${n(d.now[1])} there now` : null;
-  const [have, need] = d.total ?? [d.have, d.need], count = need > 1 ? `${n(Math.min(have, need))}/${n(need)}` : null;
-  return [count, now].filter(Boolean).join(' · ') || null;
-}
-
 /** How full a deed's bar is, 0 to 100: the same on the card, the tree and the sidebar. */
 const fill = (d: DeedProgress, saving?: { gold: number; goal: number }): number => {
   const [have, need] = saving ? [saving.gold, saving.goal] : d.total ?? [d.have, d.need];
@@ -51,7 +44,7 @@ export function Deeds({ words, deeds, scored, saving, treasury, grow }: { words:
   return <ul className="ms-deeds">
     {words.map((deed, i) => {
       const d = deeds?.[i], done = scored || !!d?.done, total = i === saving ? treasury : undefined;
-      const count = d && !done ? total ? `${n(total.gold)} of ${n(total.goal)} Gold` : i === saving ? `${n(d.have)} of ${n(d.need)} Gold saved` : i === grow && d.total ? `${n(d.total[0])} of ${n(d.total[1])} population` : deedCount(d) : null;
+      const count = d && !done ? deedProgressText(d, { saving: i === saving, treasury: total, grow: i === grow }) : null;
       return <li key={i} className={`${done ? 'done' : ''}${i === saving ? ' saving' : i === grow ? ' growing' : ''}`}>
         <span className="ms-box" role="img" aria-label={done ? 'Done' : 'Not done'}>{done && <Icon name="ui-check" size={12} />}</span>
         <span className="ms-deed">{deed}

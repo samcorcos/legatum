@@ -2,6 +2,8 @@
 // The request holds the question, the chat so far, the rules version and facts already on the player's screen, never the game itself.
 import { create } from 'zustand';
 import { TECH_NAME, factionName, itemName, pluralUnit } from '../../data';
+import { empireOfPlayer } from '../../empires';
+import { cannotBegin, deedProgressText, demandWords, giftLeft, missionGiftOptions, missionsOpen, ownNodes, targetWords, type MissionNode } from '../../missions/model';
 import { inDesktopApp } from '../../platform/app';
 import { CHOICE, forgetTyped, noWaits, saveChoice, savedChoice, YES } from '../../platform/askedQuestions';
 import { RULES_VERSION } from '../../platform/online';
@@ -87,12 +89,61 @@ const clip = (text: string, most: number) => text.length > most ? whole(text.sli
 const plain = (text: string) => ` ${(text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').match(/[\p{L}\p{N}]+/gu) ?? []).join(' ')} `;
 
 /** The cards of the things these words name: "what are munitions for" sends the bar's own lines on Munitions. */
-function named(texts: string[]): Fact[] {
+function named(texts: string[], limit = 4): Fact[] {
+  if (limit <= 0) return [];
   const rows = topics(useGame.getState()).map((r) => ({ r, names: [r.label, pluralUnit(r.label), r.label.replace(/s$/, '')].map(plain) }));
   const found = texts.map(plain).flatMap((text) => rows.filter(({ names }) => names.some((n) => n.trim() && text.includes(n)))
     .sort((a, b) => b.r.label.length - a.r.label.length));
-  return [...new Set(found)].slice(0, 4).map(({ r }, i) =>
+  return [...new Set(found)].slice(0, limit).map(({ r }, i) =>
     ({ id: 'thing' + 'abcd'[i], question: clip(`What is ${r.label} (${r.detail})?`, 120), text: clip(r.text!.join(' '), 700), can_show: true }));
+}
+
+function giftNote(c: AskContext, node: MissionNode, active: boolean): string | null {
+  if (node.text.gift === undefined) return null;
+  const { rule, targets, reason } = missionGiftOptions(c.view, node, c.orders, c.errors);
+  if (!active) return `${rule} Gifts count only after the mission begins.`;
+  const left = giftLeft(node);
+  if (left <= 0) return null;
+  const who = targets.length ? `Eligible right now: ${targets.map((t) => empireOfPlayer(c.view, t.to)).join(', ')}.` : reason!;
+  return `${left.toLocaleString('en-US')} Gold still to go. ${rule} ${who}`;
+}
+
+function missionLine(c: AskContext, node: MissionNode, active: boolean): string {
+  const deeds = node.words.mine.map((word, i) => {
+    const d = active ? node.view?.deeds?.[i] : undefined;
+    if (!d) return word;
+    if (d.done) return `${word} (done)`;
+    const count = deedProgressText(d, {
+      saving: i === node.text.treasury,
+      treasury: i === node.text.treasury ? node.treasury : undefined,
+      grow: i === node.text.grow,
+    });
+    return count ? `${word} (${count})` : word;
+  });
+  const extra: string[] = [];
+  if (active && node.view?.targets?.length) {
+    extra.push(`Targets: ${node.view.targets.map((t) => `${t.name} (${targetWords(t, node.text.terms, c.view.turn)})`).join(', ')}.`);
+  }
+  if (active && node.view?.demand) extra.push(`${demandWords(c.view, node.view.demand)}.`);
+  const gift = giftNote(c, node, active);
+  if (gift) extra.push(gift);
+  if (!active) {
+    const why = cannotBegin(c.view, node, c.orders);
+    if (why) extra.push(`Cannot begin yet: ${why}.`);
+  }
+  const city = active && node.view?.city_name ? ` (in ${node.view.city_name})` : '';
+  return `${node.text.name}${city}: ${deeds.join('; ')}.${extra.length ? ` ${extra.join(' ')}` : ''}`;
+}
+
+function missions(c: AskContext): string | null {
+  if (!missionsOpen(c.view)) return null;
+  const nodes = ownNodes(c.view, c.orders);
+  const active = nodes.filter((n) => n.state === 'active');
+  const open = nodes.filter((n) => n.state === 'available' || n.state === 'lost');
+  const parts: string[] = [];
+  if (active.length) parts.push(`Active missions: ${active.map((n) => missionLine(c, n, true)).join(' ')}`);
+  if (open.length) parts.push(`Open missions: ${open.map((n) => missionLine(c, n, false)).join(' ')}`);
+  return parts.length ? parts.join(' ') : null;
 }
 
 function empire(c: AskContext, faction: Parameters<typeof itemName>[1]): string {
@@ -109,31 +160,34 @@ function empire(c: AskContext, faction: Parameters<typeof itemName>[1]): string 
   return `Your cities: ${cities.join(', ') || 'none'}. Your units: ${[...units].map(([kind, n]) => `${n} ${n === 1 ? kind : pluralUnit(kind)}`).join(', ') || 'none'}.`;
 }
 
-/** What Claude is told: where the game stands, the bar's written answers, the things the question names and the chat so far. All of it is on this player's screen already. */
+/** What Claude is told: where the game stands, your missions and their progress, the bar's written answers, the things the question names and the chat so far. All of it is on this player's screen already. */
 export function factsFor(shown: AskContext, question: string, chat: readonly Said[]): Fact[] {
   const c = unnamed(shown), past = chat.filter((p) => !p.kept);
   const { view: v } = c, faction = v.players.find((p) => p.id === v.me)?.faction;
   const known = v.research.known.filter((t) => !v.research.skipped?.includes(t)).map((t) => TECH_NAME[t]).join(', ');
-  return [
+  const missionText = missions(c);
+  const base: Fact[] = [
     { id: 'game', question: 'Where does my game stand?', text: `${faction ? `You play ${factionName(faction)}. ` : ''}It is turn ${v.turn}. Industry is ${v.industry ? 'on' : 'off'} in this game. You know these technologies: ${known || 'none yet'}.`, can_show: true },
     { id: 'empire', question: 'What do I have?', text: clip(empire(c, faction), 2000), can_show: true },
+    ...(missionText ? [{ id: 'missions', question: 'What are my missions?', text: clip(missionText, 2000), can_show: true }] : []),
     // The advisor's own suggestion goes with the chat, once the player has asked about it: the Worker takes 20 facts at most.
     ...QUESTIONS.filter((q) => q.id !== 'advice').map((q) => { const a = q.answer(c); return { id: q.id, question: q.ask(c), text: a.text.join(' '), can_show: !!a.show }; }),
-    ...named([question, past.at(-1)?.question ?? '']),
-    // A fact like the others, so the Worker needs nothing new. The end of a long chat is what a follow-up is about.
-    ...(past.length ? [{ id: 'chat', question: 'What have we said so far? The new question may follow on from this.',
-      text: whole(past.slice(-4).map((p) => `Player: ${p.told === undefined ? p.question : withoutNames(p.question, shown.view)}\nYou: ${p.told ?? p.answer}`).join('\n').slice(-2000)), can_show: true }] : []),
   ];
+  // A fact like the others, so the Worker needs nothing new. The end of a long chat is what a follow-up is about.
+  const chatFact: Fact[] = past.length ? [{ id: 'chat', question: 'What have we said so far? The new question may follow on from this.',
+    text: whole(past.slice(-4).map((p) => `Player: ${p.told === undefined ? p.question : withoutNames(p.question, shown.view)}\nYou: ${p.told ?? p.answer}`).join('\n').slice(-2000)), can_show: true }] : [];
+  const room = Math.max(0, 20 - base.length - chatFact.length);
+  return [...base, ...named([question, past.at(-1)?.question ?? ''], Math.min(4, room)), ...chatFact];
 }
 
 /** The Worker refuses a longer request (infra/ask/src). */
 export const MAX_BYTES = 16 * 1024;
 const bytes = (value: unknown) => new TextEncoder().encode(JSON.stringify(value)).length;
-/** The request as sent. Letters outside English take up to 3 bytes and some signs 6, so what the player has, the cards and the chat are cut, the longest first, until it fits. */
+/** The request as sent. Letters outside English take up to 3 bytes and some signs 6, so what the player has, their missions, the cards and the chat are cut, the longest first, until it fits. */
 export function requestFor(c: AskContext, question: string, past: readonly Said[]): string {
   const body = { rules: RULES_VERSION, question: whole(question.trim().slice(0, MAX_QUESTION)), facts: factsFor(c, question, past) };
   while (bytes(body) > MAX_BYTES) {
-    const extra = body.facts.filter((f) => /^(empire|chat|thing.)$/.test(f.id) && f.text.length > 40);
+    const extra = body.facts.filter((f) => /^(empire|missions|chat|thing.)$/.test(f.id) && f.text.length > 40);
     const longest = (extra.length ? extra : body.facts).reduce((a, b) => bytes(b.text) > bytes(a.text) ? b : a);
     const keep = Math.floor(longest.text.length * 0.8);
     // The end of the chat is what the question follows on from.

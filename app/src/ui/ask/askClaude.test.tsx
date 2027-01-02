@@ -4,7 +4,8 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.hoisted(() => { vi.stubEnv('VITE_LEGATUM_ASK_URL', 'https://ask.example/'); vi.stubEnv('VITE_LEGATUM_GAMES_URL', 'https://games.example'); });
-import { RULES as rules } from '../../data';
+import { FACTIONS, RULES as rules } from '../../data';
+import { missionTree } from '../../missions/catalog';
 import * as hosting from '../../net/hosting';
 import { askedIn } from '../../platform/askedQuestions';
 import { resetSessionUi, useGame } from '../../store';
@@ -858,6 +859,113 @@ it('tells Claude what a city builds after this turn’s orders', async () => {
   start({ views: [view], orders: [[order]] });
   await type('why am I poor?{Enter}');
   expect(fact(0, 'empire')).toMatch(/Bern \(population \d+, building Spearman|building Spearmen/);
+});
+
+it('tells Claude the player’s active and open missions, subsidy eligibility, and stays within 20 facts', async () => {
+  const base = viewFromFixture(citiesFixture(), 0), city = base.cities.find((c) => c.owner === base.me)!;
+  const players = [
+    { ...base.players[0]!, id: 0, team: 0, faction: 'Byzantium' as const, name: 'SECRET_ME', alive: true },
+    { ...base.players[1]!, id: 1, team: 1, faction: 'Rome' as const, name: 'SECRET_ROME', alive: true },
+    { ...base.players[1]!, id: 2, team: 2, faction: 'Egypt' as const, name: 'SECRET_EGYPT', alive: true },
+  ];
+  const view = {
+    ...base,
+    world_age: 2,
+    players,
+    diplomacy: {
+      ...base.diplomacy,
+      deals: true,
+      met: [1, 2],
+      relations: [
+        { a: 0, b: 1, state: 'Peace' as const, since: 1, guarantee_until: 0, effective_turn: 1, version: 1, war_id: 0, declarers: [] },
+        { a: 0, b: 2, state: 'Peace' as const, since: 1, guarantee_until: 0, effective_turn: 1, version: 1, war_id: 0, declarers: [] },
+        { a: 1, b: 2, state: 'War' as const, since: 1, guarantee_until: 0, effective_turn: 1, version: 1, war_id: 1, declarers: [1] },
+      ],
+    },
+    missions: [
+      {
+        player: 0, chapter: 1, route: 2, status: 'active' as const, city: city.id, city_name: city.name,
+        deeds: [{ have: 0, need: 100, done: false }, { have: 0, need: 1, done: false }],
+      },
+      { player: 0, chapter: 1, route: 1, status: 'available' as const },
+    ],
+  };
+  start({ views: [view] });
+  await type('who do I give gold to for set foe against foe?{Enter}');
+  await waitFor(() => expect(fetched).toHaveBeenCalledOnce());
+  const body = JSON.parse(fetched.mock.calls[0]![1].body) as { facts: { id: string; text: string }[] };
+  expect(body.facts.length).toBeLessThanOrEqual(20);
+  const m = body.facts.find((f) => f.id === 'missions')?.text ?? '';
+  expect(m).toContain('Set foe against foe');
+  expect(m).toContain(`(in ${city.name})`);
+  expect(m).toContain('0/100');
+  expect(m).toContain('100 Gold still to go.');
+  expect(m).toContain('Only an empire at War counts, while you are at Peace with both sides.');
+  expect(m).toContain('Each team’s gifts back to yours count against what you give them.');
+  expect(m).toContain('Eligible right now: Rome, Egypt.');
+  expect(m).not.toContain('(0/1)');
+  expect(m).toContain('Open missions: Win back Carthage');
+  expect(fetched.mock.calls[0]![1].body).not.toMatch(/SECRET_ME|SECRET_ROME|SECRET_EGYPT/);
+
+  // Deals off reports the real reason instead of "none"; an open subsidy mission warns gifts count only after beginning.
+  const noDeals = { ...view, diplomacy: { ...view.diplomacy, deals: false } };
+  const noDealsMission = (JSON.parse(requestFor({ view: noDeals, orders: [], errors: [], city }, 'set foe', [])) as { facts: { id: string; text: string }[] })
+    .facts.find((f) => f.id === 'missions')!.text;
+  expect(noDealsMission).toContain('Gifts to other teams are off in this game.');
+  expect(noDealsMission).not.toContain('Eligible right now:');
+
+  const openSubsidy = { ...view, missions: [{ player: 0, chapter: 1, route: 2, status: 'available' as const }] };
+  const openText = (JSON.parse(requestFor({ view: openSubsidy, orders: [], errors: [], city }, 'set foe', [])) as { facts: { id: string; text: string }[] })
+    .facts.find((f) => f.id === 'missions')!.text;
+  expect(openText).toContain('Gifts count only after the mission begins.');
+  expect(openText).not.toContain('Eligible right now:');
+
+  // Even with missions + chat history + many named topics, facts never exceed the Worker's 20-fact limit.
+  const c = { view, orders: [], errors: [], city };
+  const past = [{ question: 'granaries spearmen archers walls', answer: 'ok', claude: true }];
+  const parsed = JSON.parse(requestFor(c, 'granaries spearmen archers walls library market', past)) as { facts: { id: string }[] };
+  expect(parsed.facts.length).toBeLessThanOrEqual(20);
+  expect(parsed.facts.some((f) => f.id === 'missions')).toBe(true);
+});
+
+it('matches the mission card’s deed counts for treasury, growth, great deed totals, and current counts', () => {
+  const base = viewFromFixture(citiesFixture(), 0), city = base.cities.find((c) => c.owner === base.me)!;
+  const find = (pred: (m: NonNullable<ReturnType<typeof missionTree>>['missions'][number]) => boolean) =>
+    FACTIONS.flatMap((f) => (missionTree(f)?.missions ?? []).filter(pred).map((m) => [f, m] as const))[0]!;
+
+  const askMission = (faction: typeof FACTIONS[number], m: { chapter: number; route: number }, deeds: unknown[], gold = base.economy.gold) => {
+    const view = {
+      ...base,
+      world_age: 6,
+      economy: { ...base.economy, gold },
+      players: base.players.map((p) => (p.id === base.me ? { ...p, faction } : p)),
+      missions: [{ player: base.me, chapter: m.chapter, route: m.route, status: 'active' as const, city: city.id, city_name: city.name, deeds }],
+    };
+    useGame.setState({ ...useGame.getInitialState(), views: [view as never], seat: 0 });
+    const parsed = JSON.parse(requestFor({ view: view as never, orders: [], errors: [], city }, 'my mission', [])) as { facts: { id: string; text: string }[] };
+    return parsed.facts.find((f) => f.id === 'missions')!.text;
+  };
+
+  // Saving Gold (treasury): shows current treasury against total goal, not stale high-water mark.
+  const [tf, tm] = find((m) => m.treasury !== undefined);
+  const tDeeds = tm.deeds.map((_, i) => (i === tm.treasury ? { have: 300, need: 500, saved: -40, done: false } : { have: 0, need: 1, done: false }));
+  const tText = askMission(tf, tm, tDeeds, 300);
+  expect(tText).toContain('300 of 840 Gold');
+  expect(tText).not.toContain('300/500');
+
+  // City growth (grow + total): shows current and target population.
+  const [gf, gm] = find((m) => m.grow !== undefined);
+  const gDeeds = gm.deeds.map((_, i) => (i === gm.grow ? { have: 1, need: 4, done: false, total: [6, 9] } : { have: 0, need: 1, done: false }));
+  expect(askMission(gf, gm, gDeeds)).toContain('6 of 9 population');
+
+  // Great deed with total + garrison/turns with now: shows total count and "there now".
+  const [df, dm] = find((m) => m.great_deed !== undefined);
+  const dDeeds = dm.deeds.map((_, i) => (i === dm.great_deed
+    ? { have: 0, need: 1, done: false, total: [1200, 2500] }
+    : { have: 1, need: 4, done: false, now: [2, 4] }));
+  const dText = askMission(df, dm, dDeeds);
+  expect(dText).toContain('1,200/2,500');
+  if (dm.deeds.length > 1) expect(dText).toContain('1/4 · 2/4 there now');
 });
 
 describe('the questions kept for the game’s record', () => {

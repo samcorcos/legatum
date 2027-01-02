@@ -61,8 +61,8 @@
 .command-bar.beside .command-answer:not(:empty) { flex: 0 1 auto; min-height: 64px; max-height: none; padding: 8px 17px; border: 0; mask-image: linear-gradient(transparent, #000 10px, #000 calc(100% - 8px), transparent); scrollbar-width: thin; scrollbar-color: var(--rule-2) transparent; }
 .command-bar.beside .command-answer p { color: var(--ink-2); }
 .beside .command-past > div { margin: 0; padding: 0; border: 0; }
-/* The player's own words, on the right. */
-.command-bar.beside .command-answer .command-typed { width: fit-content; max-width: 88%; margin: 10px 0 10px auto; padding: 6px 11px; border-radius: 5px 5px 0 5px; background: var(--panel-3); font-size: 14px; font-weight: 600; }
+/* The player's own words, on the right. Show the whole typed question so padding never reveals a clipped line. */
+.command-bar.beside .command-answer .command-typed { display: block; -webkit-line-clamp: unset; overflow: visible; overflow-wrap: anywhere; width: fit-content; max-width: 88%; margin: 10px 0 10px auto; padding: 6px 11px; border-radius: 5px 5px 0 5px; background: var(--panel-3); font-size: 14px; font-weight: 600; }
 .command-bar.beside [role=listbox] { flex: none; max-height: 190px; padding: 0 17px; }
 .command-bar.beside [role=option] { padding: 7px 2px; border-top: 1px solid var(--rule); border-radius: 0; color: var(--accent); font-size: 13px; }
 .command-bar.beside [role=option] span:empty { display: none; }
