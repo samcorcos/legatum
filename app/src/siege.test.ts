@@ -1023,6 +1023,39 @@ describe('nearby turn-1 reach and Spartan Hoplite phalanx (#5247)', () => {
     });
     expect(joinedTurns(twoSlots.view, twoSlots.own)).toBe(1);
     expect(citiesUnderAttack(twoSlots.view, null)[0].forecast.joinTurns).toBe(1);
+
+    // Turn-2+ cap: 200-HP unwalled city with 1 attacker at (4,5), 4 Mountains leaving only 1 free adjacent tile (4,4),
+    // and 3 nearby Spearmen. Only 1 nearby Spearman can take (4,4); the other 2 get no free tile on turn 2+ either,
+    // so the city takes 2 hits/turn and falls in 3 turns (not 2), matching real core WASM turns.
+    const choke = buildScenario({
+      attackerFaction: 'Byzantium',
+      cityHp: 200,
+      units: [
+        { kind: 'Spearman', at: [4, 5] },
+        { kind: 'Spearman', at: [3, 3] },
+        { kind: 'Spearman', at: [5, 4] },
+        { kind: 'Spearman', at: [4, 2] },
+      ],
+      terrain: [
+        { at: [3, 4], terrain: 'Mountains' },
+        { at: [2, 5], terrain: 'Mountains' },
+        { at: [3, 6], terrain: 'Mountains' },
+        { at: [4, 6], terrain: 'Mountains' },
+      ],
+    });
+    expect(joinedTurns(choke.view, choke.own)).toBe(3);
+    expect(citiesUnderAttack(choke.view, null)[0].forecast.joinTurns).toBe(3);
+    // Verify against real core WASM: with all 4 Spearmen ordered at the city, it survives turn 2 and falls on turn 3.
+    const chokeOrders = (v: PlayerView) => ({
+      0: [],
+      1: v.units.filter((u) => u.owner === 1 && u.kind === 'Spearman').map((u) => ({ type: 'MoveUnit' as const, unit: u.id, to: choke.cityPos })),
+      2: [],
+    });
+    choke.client.endTurn(chokeOrders(choke.client.view(1)));
+    choke.client.endTurn(chokeOrders(choke.client.view(1)));
+    expect(choke.client.view(0).cities.find((c) => c.id === choke.own)!.owner).toBe(0);
+    choke.client.endTurn(chokeOrders(choke.client.view(1)));
+    expect(choke.client.view(1).cities.find((c) => c.id === choke.own)!.owner).toBe(1);
   });
 
   it('handles blocking units, fast units, ranged vs melee, damaged units, and occupation lock', () => {

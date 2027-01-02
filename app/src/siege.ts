@@ -5,10 +5,10 @@
 // plus last turn's visible events and `CityDetail.attacked_last_turn` (which survives a save).
 import { atWar, isThreat, relationWith } from './diplomacy';
 import { armourCloseTerrainPenalty, CITY_HEAL, CITY_HP, cityDefenseCovered, damage, fightClassBonus, idiv, mountedCityPenalty, unitAttackStrength, unitDefenseStrength, unitRangedStrength, wallDamagePercent } from './combat';
-import { attacksInMelee, builtInSiege, HOPLITE_PHALANX_STRENGTH, isWaterTerrain, itemName, pluralUnit, unitStatsFor, unitTileMoveCost, wallTierOf } from './data';
+import { attacksInMelee, builtInSiege, HOPLITE_PHALANX_STRENGTH, isWaterTerrain, itemName, pluralUnit, unitStatsFor, wallTierOf } from './data';
 import { distance, hexAt, hexEq, neighbors, tileIndex } from './hex';
 import { handicapLoss } from './map/unitEra';
-import { hasUnbridgedRiver, ignoresRoughTerrain, standingBonus } from './path';
+import { standingBonus, unitStepCost } from './path';
 import { empireOfPlayer } from './empires';
 import { isBarbarian } from './barbarians';
 import { capitalFallLine } from './buyCity';
@@ -366,32 +366,6 @@ function isFriendlyOwner(view: PlayerView, moverOwner: number, otherOwner: numbe
   return a === b || relationWith(view, b, a)?.state === 'Alliance';
 }
 
-/** Core `GameState::unit_step_cost_from` for any visible unit without peeking hidden enemy tech. */
-function unitStepCost(
-  view: PlayerView,
-  u: Pick<UnitView, 'kind' | 'owner' | 'max_moves'>,
-  from: Hex,
-  to: Hex,
-  canEmbark: boolean,
-  canOcean: boolean,
-): number | null {
-  const ti = tileIndex(to, view.width, view.height);
-  if (ti < 0 || ti >= view.tiles.length) return null;
-  const t = view.tiles[ti];
-  if (!t?.explored) return null;
-  if (t.terrain === 'Ocean') return canOcean ? 1 : null;
-  if (t.terrain === 'Coast') return canEmbark ? 1 : null;
-  const base = unitTileMoveCost(view, t.terrain, t.road, u.owner);
-  if (base === null) return null;
-  const fi = tileIndex(from, view.width, view.height);
-  const fromTile = fi >= 0 ? view.tiles[fi] : undefined;
-  // Both shore transitions (embarking onto water or disembarking onto passable land) cost 1 move.
-  if (isWaterTerrain(fromTile?.terrain)) return 1;
-  const terrainCost = ignoresRoughTerrain(view, u) && (t.terrain === 'Hills' || t.terrain === 'Forest') ? 1 : base;
-  const river = hasUnbridgedRiver(view, from, to) ? 1 : 0;
-  return terrainCost + river;
-}
-
 /**
  * Free tiles beside `cityPos` that melee joiner `u` can reach on Turn 1 and still melee-attack
  * `cityPos` in the same turn, mapped to the minimum movement steps (rounds) needed to reach each.
@@ -462,7 +436,7 @@ function turn1AdjReach(
       if (nb < 0 || nb >= view.tiles.length || tileBlocked.has(nb)) continue;
       const nbTile = view.tiles[nb];
       if (!nbTile?.explored || !canPassBorder(view, u.owner, nbTile.owner)) continue;
-      const cost = unitStepCost(view, u, fromHex, nbHex, canEmbark, canOcean);
+      const cost = unitStepCost(view, u, nbHex, fromHex, { canEmbark, canOcean });
       if (cost === null) continue;
       const pass = tilePassThrough.has(nb);
       if (cur.hopping || pass) {
@@ -475,7 +449,7 @@ function turn1AdjReach(
         if (nextSteps >= 16 || dominated(nb, nextHopping, nextSteps, left)) continue;
         best.set(key(nb, nextHopping, nextSteps), left);
         if (!nextHopping && cityAdj.has(nb)) {
-          const atkCost = unitStepCost(view, u, nbHex, cityPos, canEmbark, canOcean);
+          const atkCost = unitStepCost(view, u, cityPos, nbHex, { canEmbark, canOcean });
           if (atkCost !== null && canStep(left, maxMoves, atkCost)) {
             const prev = reach.get(nb);
             if (prev === undefined || nextSteps < prev) reach.set(nb, nextSteps);
@@ -490,7 +464,7 @@ function turn1AdjReach(
         if (nextSteps >= 16 || dominated(nb, 0, nextSteps, left)) continue;
         best.set(key(nb, 0, nextSteps), left);
         if (cityAdj.has(nb)) {
-          const atkCost = unitStepCost(view, u, nbHex, cityPos, canEmbark, canOcean);
+          const atkCost = unitStepCost(view, u, cityPos, nbHex, { canEmbark, canOcean });
           if (atkCost !== null && canStep(left, maxMoves, atkCost)) {
             const prev = reach.get(nb);
             if (prev === undefined || nextSteps < prev) reach.set(nb, nextSteps);
@@ -603,14 +577,13 @@ export function captureForecast(view: PlayerView, cityId: number, attackers: rea
     const c = turn1Candidates[ci];
     turn1Landing.set(c.u.id, { adj: hexAt(ti, view.width), steps: c.reach.get(ti)! });
   }
-  // If a melee joiner is somehow already adjacent (direct caller), treat it as attacking in Round 1.
-  const directAdjacentJoiners = joiners.filter((j) => j.mode === 'melee' && distance(j.u.pos, city.pos) === 1);
   const turn1Joiners = turn1Candidates
     .filter((c) => turn1Landing.has(c.u.id))
     .map((c) => ({ u: c.u, mode: 'melee' as const, ...turn1Landing.get(c.u.id)! }));
 
   // Turn 2+ positions: Turn-1 joiners stand on their landing tiles; remaining melee joiners take remaining free passable
-  // tiles beside the city (preferring phalanx adjacency for Hoplites).
+  // tiles beside the city (strongest first; Hoplites prefer phalanx adjacency). A nearby melee unit that gets no free
+  // tile beside the city cannot strike on turn 2+ either.
   const turn2PosById = new Map<number, Hex>();
   for (const u of allUnits) turn2PosById.set(u.id, u.pos);
   for (const j of turn1Joiners) turn2PosById.set(j.u.id, j.adj);
@@ -626,8 +599,15 @@ export function captureForecast(view: PlayerView, cityId: number, attackers: rea
     const ti = tileIndex(h, view.width, view.height);
     return ti >= 0 && ti < view.tiles.length && view.tiles[ti]?.explored;
   });
-  for (const j of joiners) {
-    if (j.mode !== 'melee' || turn1Landing.has(j.u.id) || distance(j.u.pos, city.pos) === 1 || j.u.occupation_lock != null) continue;
+  const turn2ActiveMeleeJoiners = new Set<number>(turn1Joiners.map((j) => j.u.id));
+  const laterMeleeCandidates = joiners
+    .filter((j) => j.mode === 'melee' && !turn1Landing.has(j.u.id))
+    .sort((a, b) =>
+      strikeStrength(view, b.u, 'melee', true, isHoplite(view, b.u)) - strikeStrength(view, a.u, 'melee', true, isHoplite(view, a.u))
+      || distance(a.u.pos, city.pos) - distance(b.u.pos, city.pos)
+      || a.u.id - b.u.id,
+    );
+  for (const j of laterMeleeCandidates) {
     const canEmbark = visiblyEmbarked.has(j.u.owner);
     const canOcean = visiblyOcean.has(j.u.owner);
     const free = adjHexes.filter((h) => {
@@ -637,8 +617,7 @@ export function captureForecast(view: PlayerView, cityId: number, attackers: rea
       if (!canPassBorder(view, j.u.owner, t.owner)) return false;
       if (view.cities.some((c) => hexEq(c.pos, h) && !isFriendlyOwner(view, j.u.owner, c.owner))) return false;
       if (allUnits.some((o) => o.id !== j.u.id && hexEq(o.pos, h) && !isFriendlyOwner(view, j.u.owner, o.owner))) return false;
-      // Check terrain passability of tile `h` itself (using `h` as both ends to avoid spurious river penalty).
-      return unitStepCost(view, j.u, h, h, canEmbark, canOcean) !== null;
+      return unitStepCost(view, j.u, h, undefined, { canEmbark, canOcean }) !== null;
     });
     if (!free.length) continue;
     const hop = isHoplite(view, j.u);
@@ -652,10 +631,14 @@ export function captureForecast(view: PlayerView, cityId: number, attackers: rea
     });
     turn2PosById.set(j.u.id, free[0]);
     occupiedAdjTurn2.add(tileIndex(free[0], view.width, view.height));
+    turn2ActiveMeleeJoiners.add(j.u.id);
   }
   const turn2Positions: PositionedUnit[] = allUnits.map((u) => ({ id: u.id, owner: u.owner, kind: u.kind, pos: turn2PosById.get(u.id) ?? u.pos }));
 
-  const later = [...modes, ...joiners];
+  const later = [
+    ...modes,
+    ...joiners.filter((j) => j.mode === 'ranged' || turn2ActiveMeleeJoiners.has(j.u.id)),
+  ];
   const wound = (h: number) => idiv(CITY_HP - h, 20);
   const defense = (hp: number) => Math.max(1, city.strength + wound(city.hp) - wound(hp));
   const melee = modes.some((m) => m.mode === 'melee');
@@ -739,7 +722,7 @@ export function captureForecast(view: PlayerView, cityId: number, attackers: rea
   for (let t = 1; t <= HORIZON && fell === null; t++) {
     if (t === 1) {
       applyStage(t, modes.filter((m) => m.mode === 'ranged').map((m) => ({ ...m, pos: m.u.pos })), startPositions);
-      applyStage(t, [...modes.filter((m) => m.mode === 'melee'), ...directAdjacentJoiners].map((m) => ({ ...m, pos: m.u.pos })), startPositions);
+      applyStage(t, modes.filter((m) => m.mode === 'melee').map((m) => ({ ...m, pos: m.u.pos })), startPositions);
       for (const s of turn1StepRounds) {
         if (fell !== null) break;
         const roundPositions: PositionedUnit[] = [];

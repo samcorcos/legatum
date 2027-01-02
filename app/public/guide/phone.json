@@ -408,7 +408,7 @@
     },
     {
      "k": "dd",
-     "t": "This city is under attack. Its alarm in This Turn says how long it holds. If enemy units close by but not yet beside it would take it sooner, the alarm also says how soon: units that can reach a free tile beside the city and attack this turn count from this turn, and the rest from the turn after next."
+     "t": "This city is under attack. Its alarm in This Turn says how long it holds. If enemy units nearby would take it sooner, the alarm also says how soon. Those that can reach the city and attack next turn count from next turn. The rest count from the turn after."
     },
     {
      "k": "dt",
