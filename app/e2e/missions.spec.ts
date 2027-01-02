@@ -603,7 +603,7 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
         practice: { move: 3, fortify: 3, skip: 3, explore: 3, endTurn: 3, closeResearch: 3 },
         tips: {},
         locks: {},
-        missions: { '2-2': { since: 180, best: [2, 0], done: 1, turn: 185 } },
+        missions: { '2-2': { since: 180, counts: [2, 0], done: 1, turn: 185 } },
       },
     });
     // Quiet unrelated late-save war/army/resource warnings so the stalled-mission tip is the card shown.

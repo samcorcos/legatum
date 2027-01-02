@@ -40,7 +40,7 @@ import { thousands } from '../score';
 import { canImpose, imposeButtons, isOccupied, settlementFront } from '../limitedWars';
 import { foodEaten } from '../provinces';
 import { goalRow } from '../goalActionModel';
-import { allDone, chosenMissionBuild, cityOf, deedProgressValue, deedToStart, deedsLeft, demandWords, hasRaidDeed, MAX_UNDER_WAY, missionAt, missionSummary, orList, pursuingGift, RAID_HOW_TO, sameSlot, savingFor, savingWarning, targetWords, wonderToChoose, type MissionNode } from '../missions/model';
+import { allDone, chosenMissionBuild, cityOf, deedProgressValue, deedToStart, deedsLeft, demandWords, MAX_UNDER_WAY, missionAt, missionSummary, orList, pursuingGift, raidHowTo, sameSlot, savingFor, savingWarning, targetWords, wonderToChoose, type MissionNode } from '../missions/model';
 
 /** A build a tip may name: one short of a material, or a unit with no room, can't start or be bought now. Ask it of `viewAdvised`, which counts this turn's orders. */
 const canStart = (o: ProductionOption) => !o.resource_blocker && !o.no_room;
@@ -58,10 +58,10 @@ export const MISSION_STALL_TURNS = 15;
 export type TipLog = Readonly<Record<string, number>>;
 /** First turn this browser saw each unit locked against a rival, keyed by unit and rival id. */
 export type LockLog = Readonly<Record<string, number>>;
-/** Per-game record of an active mission's highest deed counts and last-progress turn, keyed by `<chapter>-<route>`. */
+/** Per-game record of an active mission's last observed deed counts, done flags, and last-progress turn, keyed by `<chapter>-<route>`. */
 export interface MissionProgress {
   readonly since: number;
-  readonly best: readonly number[];
+  readonly counts: readonly number[];
   readonly done: number;
   readonly turn: number;
 }
@@ -937,25 +937,40 @@ function pickMission(nodes: readonly MissionNode[], log: TipLog, kind: 'missionR
   return best;
 }
 
-/** Last turn any deed of `node` advanced, reading live progress (including Take/Concession `total`). */
+/** Last turn any deed of `node` advanced, comparing live progress (including Take/Concession `total`) against the last observed counts and done flags. */
 function missionLastProgressTurn(node: MissionNode, progress: MissionProgressLog, turn: number): number {
   const deeds = node.view?.deeds;
   if (!deeds?.length) return turn;
   const since = node.view?.since;
   const entry = progress[missionSlotKey(node)];
-  if (entry && (since === undefined || entry.since === since) && entry.turn <= turn && entry.best.length === deeds.length) {
-    const advancedNow = deeds.some((d, i) => (d.done && !(entry.done & (1 << i))) || deedProgressValue(d) > entry.best[i]!);
+  if (entry && (since === undefined || entry.since === since) && entry.turn <= turn && entry.counts.length === deeds.length) {
+    const advancedNow = deeds.some((d, i) => (d.done && !(entry.done & (1 << i))) || deedProgressValue(d) > entry.counts[i]!);
     return advancedNow ? turn : entry.turn;
   }
   const untouched = deeds.every((d) => !d.done && d.have <= 0 && (d.total?.[0] ?? 0) <= 0);
   return untouched && since !== undefined && since <= turn ? since : turn;
 }
 
-/** A unit is mid-journey on an unfinished Voyage or Tour once it has reached a waypoint or far point. */
+/**
+ * A unit is mid-journey on an unfinished Voyage or Tour once it has reached a waypoint or far point.
+ * Note: on the outward leg before reaching the far distance or first stop, `travellers` holds an empty
+ * visited list (the same shape as a garrison near the city), so only units past their first waypoint are distinguished here.
+ */
 function onMissionJourney(node: MissionNode): boolean {
   const journeyIdx = node.text.deeds.findIndex((d) => d.startsWith('Send one unit from '));
   if (journeyIdx >= 0 && node.view?.deeds?.[journeyIdx]?.done) return false;
   return !!node.view?.travellers?.some(([, been]) => been.length > 0);
+}
+
+/** True while a Raze deed is unfinished and one of your cities is actively being razed (including a Raze order queued this turn). */
+function razingForMission(v: PlayerView, node: MissionNode, orders: readonly Order[]): boolean {
+  if (!node.text.raze) return false;
+  const razeIdx = node.text.deeds.findIndex((d) => d.startsWith('Finish razing '));
+  if (razeIdx >= 0 && node.view?.deeds?.[razeIdx]?.done) return false;
+  return ownCities(v).some((c) => {
+    const step = razeStep(c, orders);
+    return step === 'starting' || step === 'on';
+  });
 }
 
 /** Whether another mission could legally begin if `node` were stopped right now. */
@@ -976,6 +991,8 @@ function stalledMissions(v: PlayerView, orders: readonly Order[], progress: Miss
     if (!n.view?.deeds?.length || allDone(n.view.deeds) || n.order) return false;
     if (n.view.next || wonderToChoose(v, n, orders) === 'now' || deedWorks(v, n, orders)) return false;
     if (n.view.targets?.some((t) => !t.done && t.taken !== undefined)) return false;
+    if (n.view.demand && !n.view.demand.done && n.view.demand.taken?.length) return false;
+    if (razingForMission(v, n, orders)) return false;
     if (onMissionJourney(n)) return false;
     if (!deedsLeft(n, true) || !cityOf(v, n.view)) return false;
     if (v.turn - missionLastProgressTurn(n, progress, v.turn) < MISSION_STALL_TURNS) return false;
@@ -991,9 +1008,9 @@ function missionStalledTip(v: PlayerView, log: TipLog, touch: boolean, selection
   if (!node || !left) return null;
   const open = node.view?.targets?.filter((t) => !t.done) ?? [], named = open.find((t) => t.way) ?? open[0];
   const demand = node.view?.demand?.done ? undefined : node.view?.demand, noWay = open.length > 0 && open.every((t) => t.taken === undefined && !t.way);
-  const raidHowTo = hasRaidDeed(node, true)
-    ? ` ${touch ? RAID_HOW_TO.replace('click Pillage', 'tap Pillage') : RAID_HOW_TO}`
-    : '';
+  const firstLeftIdx = node.text.deeds.findIndex((_, i) => node.view?.deeds?.[i] && !node.view.deeds[i]!.done);
+  const namedIsRaid = firstLeftIdx >= 0 && !!node.text.deeds[firstLeftIdx]?.startsWith('Pillage ');
+  const raidLine = namedIsRaid ? ` ${raidHowTo(touch)}` : '';
   const detail = noWay ? `Your army knows no way to ${orList(open.map((t) => t.name))} now.`
     : named ? `${named.name}: ${targetWords(named, node.text.terms, v.turn)}.`
     : demand ? `${demandWords(v, demand)}.` : undefined;
@@ -1001,7 +1018,7 @@ function missionStalledTip(v: PlayerView, log: TipLog, touch: boolean, selection
     key: `missionStalled:${missionSlotKey(node)}`,
     kind: 'missionStalled',
     title: `Finish or stop “${node.text.name}”`,
-    why: `Still to do: ${left}.${raidHowTo} Or stop it to begin another; its count starts over.`,
+    why: `Still to do: ${left}.${raidLine} Or stop it to begin another; its count starts over.`,
     ...(detail ? { detail } : {}),
     steps: [{ instruction: `${click(touch)} the mission beside the map.`, target: { kind: 'control', name: 'mission', value: missionSlotKey(node) } }],
   };

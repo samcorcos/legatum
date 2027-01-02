@@ -928,12 +928,12 @@ function readMissionProgress(raw: unknown): MissionProgressLog {
   const out: Record<string, MissionProgress> = {};
   for (const [key, val] of Object.entries(raw as Record<string, unknown>)) {
     if (!val || typeof val !== 'object') continue;
-    const e = val as { since?: unknown; best?: unknown; done?: unknown; turn?: unknown };
+    const e = val as { since?: unknown; counts?: unknown; done?: unknown; turn?: unknown };
     if (typeof e.since === 'number' && Number.isFinite(e.since)
       && typeof e.done === 'number' && Number.isFinite(e.done)
       && typeof e.turn === 'number' && Number.isFinite(e.turn)
-      && Array.isArray(e.best) && e.best.every((x): x is number => typeof x === 'number' && Number.isFinite(x))) {
-      out[key] = { since: e.since, best: e.best, done: e.done, turn: e.turn };
+      && Array.isArray(e.counts) && e.counts.every((x): x is number => typeof x === 'number' && Number.isFinite(x))) {
+      out[key] = { since: e.since, counts: e.counts, done: e.done, turn: e.turn };
     }
   }
   return out;
@@ -944,7 +944,7 @@ function missionProgressEqual(a: MissionProgressLog, b: MissionProgressLog): boo
   return keysA.every((k) => {
     const x = a[k], y = b[k];
     return !!x && !!y && x.since === y.since && x.done === y.done && x.turn === y.turn
-      && x.best.length === y.best.length && x.best.every((v, i) => v === y.best[i]);
+      && x.counts.length === y.counts.length && x.counts.every((v, i) => v === y.counts[i]);
   });
 }
 function savePreferences({ seen, practice, tips, locks, missions, gameKey }: AdvisorPreferences) {
@@ -1035,19 +1035,19 @@ function observeGameState(s: AdvisorState, view: PlayerView, gameKey?: string | 
     const counts = m.deeds.map(deedProgressValue);
     const done = m.deeds.reduce((mask, d, i) => (d.done ? mask | (1 << i) : mask), 0);
     const prior = switchedGame ? undefined : s.missions[key];
-    if (prior && prior.since === since && prior.turn <= view.turn && prior.best.length === counts.length) {
-      const advanced = ((done & ~prior.done) !== 0) || counts.some((c, i) => c > prior.best[i]!);
+    if (prior && prior.since === since && prior.turn <= view.turn && prior.counts.length === counts.length) {
+      const advanced = ((done & ~prior.done) !== 0) || counts.some((c, i) => c > prior.counts[i]!);
       missions[key] = {
         since,
-        best: counts.map((c, i) => Math.max(prior.best[i]!, c)),
-        done: prior.done | done,
+        counts,
+        done,
         turn: advanced ? view.turn : prior.turn,
       };
     } else {
       const untouched = m.deeds.every((d) => !d.done && d.have <= 0 && (d.total?.[0] ?? 0) <= 0);
       missions[key] = {
         since,
-        best: counts,
+        counts,
         done,
         turn: untouched && m.since !== undefined && m.since <= view.turn ? m.since : view.turn,
       };

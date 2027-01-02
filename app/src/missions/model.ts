@@ -91,8 +91,9 @@ export interface MissionNode extends Slot {
   words: { mine: readonly string[]; rival: readonly string[] };
 }
 
-/** How a Raid deed is carried out, shown on its mission card and when the mission stalls. */
-export const RAID_HOW_TO = 'At War, move a land unit (not a Scout) onto an improved rival tile. Next turn, click Pillage.';
+/** How a Raid deed is carried out, shown on its mission card and when a Raid deed stalls. */
+export const raidHowTo = (touch = false): string =>
+  `At War, move a land unit (not a Scout) onto an improved rival tile. Next turn, ${touch ? 'tap' : 'click'} Pillage.`;
 
 /** Live count of one deed (`d.total` for multi-step/hold/growth/great-deed progress, else `d.have`), for stall tracking. */
 export const deedProgressValue = (d: DeedProgress): number => (d.total ? d.total[0] : d.have);

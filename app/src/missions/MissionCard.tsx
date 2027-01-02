@@ -9,7 +9,8 @@ import { acceptedOrders, effectiveProduction, isProductionOrder, productionQueue
 import { upperFirst } from '../plural';
 import { cancelMission, stopMission } from './actions';
 import type { MissionTreeText, PrizeText } from './catalog';
-import { allDone, cannotBegin, chosenMissionBuild, cityOf, deedToStart, hasRaidDeed, inTheWay, keepWords, LANDMARK_BUILD, projectHolds, RAID_HOW_TO, refusedLine, standWords, WONDER_LIST, wonderToChoose, worldAge, type MissionNode, type Slot } from './model';
+import { allDone, cannotBegin, chosenMissionBuild, cityOf, deedToStart, hasRaidDeed, inTheWay, keepWords, LANDMARK_BUILD, projectHolds, raidHowTo, refusedLine, standWords, WONDER_LIST, wonderToChoose, worldAge, type MissionNode, type Slot } from './model';
+import { useCoarsePointer } from '../ui/useCoarsePointer';
 import { Deeds, MissionArt, PrizeArt, StateMark } from './parts';
 import { MissionDemandRow, MissionTargets } from './MissionTargets';
 import { pickCity } from './state';
@@ -91,6 +92,7 @@ function cityWork(view: PlayerView, node: MissionNode, orders: Order[], { live, 
 }
 
 export function MissionCardBody({ view, node, tree, mine, orders = [] }: { view: PlayerView; node: MissionNode; tree: MissionTreeText; mine: boolean; orders?: Order[] }) {
+  const touch = useCoarsePointer();
   const { text } = node, site = mine ? text.site : text.rival_site;
   const city = node.state === 'active' || node.state === 'scored' || node.state === 'lost' ? cityOf(view, node.view) : null;
   const forecast = useMissionBuild(view, node, orders);
@@ -111,7 +113,7 @@ export function MissionCardBody({ view, node, tree, mine, orders = [] }: { view:
       <h4>What to do</h4>
       <Deeds words={mine ? node.words.mine : node.words.rival} deeds={node.view?.deeds} scored={node.state === 'scored'} saving={text.treasury} treasury={mine ? node.treasury : undefined} grow={text.grow} hold={text.terms?.kind === 'hold' ? text.take : undefined} steps={text.terms && text.terms.kind !== 'taken' && text.terms.kind !== 'hold' ? text.take : text.concession} />
       {(node.state === 'active' || (mine && (node.state === 'available' || node.state === 'lost'))) && <><MissionTargets view={view} node={node} /><MissionDemandRow view={view} node={node} /></>}
-      {mine && hasRaidDeed(node, true) && <p className="ms-keep" data-testid="mission-raid-howto">{RAID_HOW_TO}</p>}
+      {mine && hasRaidDeed(node, true) && <p className="ms-keep" data-testid="mission-raid-howto">{raidHowTo(touch)}</p>}
       {mine && text.raze && node.state !== 'scored' && <>
         <p className="ms-keep">Keep a garrison until the city is gone. Peace or losing the city first costs you its progress. The usual conquest points apply.</p>
         {node.state === 'active' && view.cities.filter((c) => c.raze_progress && (c.razing || c.raze_progress[0] > 0)).map((c) =>

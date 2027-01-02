@@ -4,7 +4,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ChapterTakeover } from '../celebrate/ChapterTakeover';
 import { momentPrimary } from '../celebrate/momentActions';
 import { heldMoment, momentsForTurn } from '../celebrate/moments';
@@ -35,7 +35,7 @@ import { FactionSheetView } from '../ui/FactionPicker';
 import { CHAPTERS, type MissionText, missionText, missionTree, missionTrees, ROUTES } from './catalog';
 import { MissionActions, MissionCardBody } from './MissionCard';
 import { MissionPicker } from './MissionPicker';
-import { beforeMissions, cannotBegin, cityAfterMission, cityChoices, cityMissionLines, demandNotes, demandWords, forMission, handPickNote, inTheWay, isYourMove, missionNode, missionRows, missionSeal, missionsLaid, missionSummary, missionTag, missionThen, missionWork, nameDemand, previewTargets, RAID_HOW_TO, savingWarning, standWords, stateWords, subsidyCounts, targetRule, targetSeal, targetWords, treeOwners, wayFrom, wayWords, winRule, wonderToChoose } from './model';
+import { beforeMissions, cannotBegin, cityAfterMission, cityChoices, cityMissionLines, demandNotes, demandWords, forMission, handPickNote, inTheWay, isYourMove, missionNode, missionRows, missionSeal, missionsLaid, missionSummary, missionTag, missionThen, missionWork, nameDemand, previewTargets, raidHowTo, savingWarning, standWords, stateWords, subsidyCounts, targetRule, targetSeal, targetWords, treeOwners, wayFrom, wayWords, winRule, wonderToChoose } from './model';
 import { beginIn, stopIn, withoutMission, withoutOrderAt } from './plan';
 import type { MissionStop } from './stops';
 import { DeedPips, MissionArt } from './parts';
@@ -701,8 +701,8 @@ describe('the advisor', () => {
     const d2 = text(2, 1).deeds.map(() => deed(0, 1));
     const third: Partial<MissionView> = { cities: [{ city: home, deeds: text(1, 2).deeds.map(() => deed(0, 1)) }] };
     const progress: MissionProgressLog = {
-      '1-1': { since: 10, best: d1.map((d) => d.have), done: 1, turn: 20 },
-      '2-1': { since: 10, best: d2.map((d) => d.have), done: 0, turn: 30 },
+      '1-1': { since: 10, counts: d1.map((d) => d.have), done: 1, turn: 20 },
+      '2-1': { since: 10, counts: d2.map((d) => d.have), done: 0, turn: 30 },
     };
     const full = (turn: number, extra: Record<string, [MissionStatus, Partial<MissionView>?]> = {}) => ({
       ...stand({
@@ -770,38 +770,103 @@ describe('the advisor', () => {
     });
     expect(strategyTip(voyView([[1, [home]]]), {}, false, null, [], null, {}, [], null, undefined, [], IMPORTANT_TIPS)).toBeNull();
     expect(strategyTip(voyView([[1, []]]), {}, false, null, [], null, {}, [], null, undefined, [], IMPORTANT_TIPS)?.id).toBe(`tip:missionStalled:${voyMission.chapter}-${voyMission.route}`);
-    // Raid mission stalled -> includes the 1-line Raid how-to visibly in why (so speech bubbles never hide it).
-    const [raidFaction, raidMission] = FACTIONS.flatMap((x) => missionTree(x)!.missions.filter((y) => y.deeds.some((d) => d.startsWith('Pillage '))).map((y) => [x, y] as const))[0]!;
-    const raidOthers = missionTree(raidFaction)!.missions.filter((y) => y.chapter !== raidMission.chapter || y.route !== raidMission.route);
-    const raidView = {
+    // Held Concession city (demand.taken) -> no missionStalled.
+    const [concFaction, concMission] = FACTIONS.flatMap((x) => missionTree(x)!.missions.filter((y) => y.concession !== undefined).map((y) => [x, y] as const))[0]!;
+    const concOthers = missionTree(concFaction)!.missions.filter((y) => y.chapter !== concMission.chapter || y.route !== concMission.route);
+    const concView = (taken: number[]) => ({
       ...stand({
-        [`${raidMission.chapter}.${raidMission.route}`]: ['active', { city: home, deeds: raidMission.deeds.map(() => deed(0, 2)), since: 10 }],
+        [`${concMission.chapter}.${concMission.route}`]: ['active', { city: home, deeds: concMission.deeds.map(() => deed(0, 1)), since: 10, demand: { payer: 1, gold: 100, taken } }],
+        [`${concOthers[0]!.chapter}.${concOthers[0]!.route}`]: ['active', { city: otherCity.id, deeds: concOthers[0]!.deeds.map(() => deed(0, 1)), since: 35 }],
+        [`${concOthers[1]!.chapter}.${concOthers[1]!.route}`]: ['available', { cities: [{ city: home, deeds: concOthers[1]!.deeds.map(() => deed(0, 1)) }] }],
+      }, forFaction(concFaction)),
+      turn: 40,
+    });
+    expect(strategyTip(concView([999]), {}, false, null, [], null, {}, [], null, undefined, [], IMPORTANT_TIPS)).toBeNull();
+    expect(strategyTip(concView([]), {}, false, null, [], null, {}, [], null, undefined, [], IMPORTANT_TIPS)?.id).toBe(`tip:missionStalled:${concMission.chapter}-${concMission.route}`);
+    // Active Raze city for a Raze mission -> no missionStalled (both already razing and queued Raze order).
+    const [razeFaction, razeMission] = FACTIONS.flatMap((x) => missionTree(x)!.missions.filter((y) => y.raze).map((y) => [x, y] as const))[0]!;
+    const razeOthers = missionTree(razeFaction)!.missions.filter((y) => y.chapter !== razeMission.chapter || y.route !== razeMission.route);
+    const razeBase = forFaction(razeFaction);
+    const razeView = (razing: boolean) => ({
+      ...stand({
+        [`${razeMission.chapter}.${razeMission.route}`]: ['active', { city: home, deeds: razeMission.deeds.map(() => deed(0, 4)), since: 10 }],
+        [`${razeOthers[0]!.chapter}.${razeOthers[0]!.route}`]: ['active', { city: otherCity.id, deeds: razeOthers[0]!.deeds.map(() => deed(0, 1)), since: 35 }],
+        [`${razeOthers[1]!.chapter}.${razeOthers[1]!.route}`]: ['available', { cities: [{ city: home, deeds: razeOthers[1]!.deeds.map(() => deed(0, 1)) }] }],
+      }, { ...razeBase, cities: razeBase.cities.map((c) => (c.id === otherCity.id ? { ...c, razing } : c)) }),
+      turn: 40,
+    });
+    expect(strategyTip(razeView(true), {}, false, null, [], null, {}, [], null, undefined, [], IMPORTANT_TIPS)).toBeNull();
+    expect(strategyTip(razeView(false), {}, false, null, [{ type: 'Raze', city: otherCity.id, razing: true }], null, {}, [], null, undefined, [], IMPORTANT_TIPS)).toBeNull();
+    expect(strategyTip(razeView(false), {}, false, null, [], null, {}, [], null, undefined, [], IMPORTANT_TIPS)?.id).toBe(`tip:missionStalled:${razeMission.chapter}-${razeMission.route}`);
+    // Raid mission where Raid is the second deed: omit Raid how-to while deed 0 is still named first, and include it once Raid is the named first unfinished deed.
+    const [raidFaction, raidMission] = FACTIONS.flatMap((x) => missionTree(x)!.missions.filter((y) => y.deeds.findIndex((d) => d.startsWith('Pillage ')) > 0).map((y) => [x, y] as const))[0]!;
+    const raidIdx = raidMission.deeds.findIndex((d) => d.startsWith('Pillage '));
+    const raidOthers = missionTree(raidFaction)!.missions.filter((y) => y.chapter !== raidMission.chapter || y.route !== raidMission.route);
+    const raidView = (earlierDone: boolean) => ({
+      ...stand({
+        [`${raidMission.chapter}.${raidMission.route}`]: ['active', { city: home, deeds: raidMission.deeds.map((_, i) => deed(earlierDone && i < raidIdx ? 2 : 0, 2)), since: 10 }],
         [`${raidOthers[0]!.chapter}.${raidOthers[0]!.route}`]: ['active', { city: otherCity.id, deeds: raidOthers[0]!.deeds.map(() => deed(0, 1)), since: 35 }],
         [`${raidOthers[1]!.chapter}.${raidOthers[1]!.route}`]: ['available', { cities: [{ city: home, deeds: raidOthers[1]!.deeds.map(() => deed(0, 1)) }] }],
       }, forFaction(raidFaction)),
       turn: 40,
+    });
+    const beforeRaid = strategyTip(raidView(false), {}, false, null, [], null, {}, [], null, undefined, [], IMPORTANT_TIPS);
+    expect(beforeRaid?.id).toBe(`tip:missionStalled:${raidMission.chapter}-${raidMission.route}`);
+    expect(beforeRaid?.why).not.toContain(raidHowTo(false));
+    const raidProgress: MissionProgressLog = {
+      [`${raidMission.chapter}-${raidMission.route}`]: { since: 10, counts: raidMission.deeds.map((_, i) => (i < raidIdx ? 2 : 0)), done: (1 << raidIdx) - 1, turn: 20 },
     };
-    const raidDesktop = strategyTip(raidView, {}, false, null, [], null, {}, [], null, undefined, [], IMPORTANT_TIPS);
+    const raidDesktop = strategyTip(raidView(true), {}, false, null, [], null, {}, [], null, undefined, [], IMPORTANT_TIPS, raidProgress);
     expect(raidDesktop?.id).toBe(`tip:missionStalled:${raidMission.chapter}-${raidMission.route}`);
-    expect(raidDesktop?.why).toContain(RAID_HOW_TO);
-    expect(strategyTip(raidView, {}, true, null, [], null, {}, [], null, undefined, [], IMPORTANT_TIPS)?.why).toContain(RAID_HOW_TO.replace('click Pillage', 'tap Pillage'));
+    expect(raidDesktop?.why).toContain(raidHowTo(false));
+    expect(strategyTip(raidView(true), {}, true, null, [], null, {}, [], null, undefined, [], IMPORTANT_TIPS, raidProgress)?.why).toContain(raidHowTo(true));
   });
-  it('tracks live deed progress (including Take/Concession total) in observeGame and resets across games (#5403)', () => {
+  it('tracks live deed progress (including Take/Concession total and restarting streaks) in observeGame and resets across games (#5403)', () => {
     const prior = useAdvisor.getState();
     try {
       useAdvisor.setState({ missions: {}, locks: {}, tips: {}, gameKey: null, lastObservedTurn: null });
       const at = (turn: number, deeds: DeedProgress[]) => ({ ...stand({ '1.1': ['active', { city: home, deeds, since: 10 }] }), turn });
       useAdvisor.getState().observeGame(at(10, [{ have: 0, need: 1, done: false, total: [0, 2] }]), 'campaign:stall-track');
-      expect(useAdvisor.getState().missions['1-1']).toEqual({ since: 10, best: [0], done: 0, turn: 10 });
+      expect(useAdvisor.getState().missions['1-1']).toEqual({ since: 10, counts: [0], done: 0, turn: 10 });
       // No progress on turn 18 -> last-progress turn stays 10.
       useAdvisor.getState().observeGame(at(18, [{ have: 0, need: 1, done: false, total: [0, 2] }]), 'campaign:stall-track');
       expect(useAdvisor.getState().missions['1-1']?.turn).toBe(10);
       // Concession/Take step rises via total[0] on turn 20 -> resets last-progress turn to 20.
       useAdvisor.getState().observeGame(at(20, [{ have: 0, need: 1, done: false, total: [1, 2] }]), 'campaign:stall-track');
-      expect(useAdvisor.getState().missions['1-1']).toEqual({ since: 10, best: [1], done: 0, turn: 20 });
+      expect(useAdvisor.getState().missions['1-1']).toEqual({ since: 10, counts: [1], done: 0, turn: 20 });
+      // Broken streak rises to 9 (turn 20), breaks to 0 (turn 21), then restarts 1->5 (turns 22..26):
+      // comparing against last observed count updates turn on every step so turn 36 (16 turns after old high, 10 after last rise) is NOT stalled.
+      useAdvisor.getState().observeGame(at(20, [{ have: 9, need: 10, done: false }]), 'campaign:stall-track');
+      expect(useAdvisor.getState().missions['1-1']).toEqual({ since: 10, counts: [9], done: 0, turn: 20 });
+      useAdvisor.getState().observeGame(at(21, [{ have: 0, need: 10, done: false }]), 'campaign:stall-track');
+      expect(useAdvisor.getState().missions['1-1']).toEqual({ since: 10, counts: [0], done: 0, turn: 20 });
+      useAdvisor.getState().observeGame(at(22, [{ have: 1, need: 10, done: false }]), 'campaign:stall-track');
+      expect(useAdvisor.getState().missions['1-1']).toEqual({ since: 10, counts: [1], done: 0, turn: 22 });
+      useAdvisor.getState().observeGame(at(26, [{ have: 5, need: 10, done: false }]), 'campaign:stall-track');
+      expect(useAdvisor.getState().missions['1-1']).toEqual({ since: 10, counts: [5], done: 0, turn: 26 });
+      const otherCity = { ...view.cities.find((c) => c.id === home)!, id: 902, name: 'Novgorod' };
+      const twoCityView: PlayerView = { ...view, cities: [...view.cities, otherCity] };
+      const restarting = {
+        ...stand({
+          '1.1': ['active', { city: home, deeds: [{ have: 5, need: 10, done: false }], since: 10 }],
+          '2.1': ['active', { city: otherCity.id, deeds: [deed(0, 1)], since: 30 }],
+          '1.2': ['available', { cities: [{ city: home, deeds: [deed(0, 1)] }] }],
+        }, twoCityView),
+        turn: 36,
+      };
+      expect(strategyTip(restarting, {}, false, null, [], null, {}, [], null, undefined, [], IMPORTANT_TIPS, useAdvisor.getState().missions)).toBeNull();
+      // And advancing live on the same turn from 5->6 also suppresses stall at turn 41 (15 turns after turn 26).
+      expect(strategyTip({ ...restarting, turn: 41, missions: restarting.missions!.map((m) => (m.chapter === 1 && m.route === 1 ? { ...m, deeds: [{ have: 6, need: 10, done: false }] } : m)) }, {}, false, null, [], null, {}, [], null, undefined, [], IMPORTANT_TIPS, useAdvisor.getState().missions)).toBeNull();
+      // Done flag lost and regained also resets last-progress turn.
+      useAdvisor.getState().observeGame(at(27, [{ have: 1, need: 1, done: true }]), 'campaign:stall-track');
+      expect(useAdvisor.getState().missions['1-1']).toEqual({ since: 10, counts: [1], done: 1, turn: 27 });
+      useAdvisor.getState().observeGame(at(28, [{ have: 1, need: 1, done: false }]), 'campaign:stall-track');
+      expect(useAdvisor.getState().missions['1-1']).toEqual({ since: 10, counts: [1], done: 0, turn: 27 });
+      useAdvisor.getState().observeGame(at(29, [{ have: 1, need: 1, done: true }]), 'campaign:stall-track');
+      expect(useAdvisor.getState().missions['1-1']).toEqual({ since: 10, counts: [1], done: 1, turn: 29 });
       // Switching to a different game resets the per-game record.
-      useAdvisor.getState().observeGame(at(21, [{ have: 0, need: 1, done: false, total: [1, 2] }]), 'campaign:other-game');
-      expect(useAdvisor.getState().missions['1-1']?.turn).toBe(21);
+      useAdvisor.getState().observeGame(at(30, [{ have: 1, need: 1, done: true }]), 'campaign:other-game');
+      expect(useAdvisor.getState().missions['1-1']?.turn).toBe(30);
     } finally {
       useAdvisor.setState(prior, true);
     }
@@ -1412,14 +1477,22 @@ describe('the screens', () => {
     expect(why.nextElementSibling).toBe(history);
     expect(history.nextElementSibling).toBe(prize);
   });
-  it('shows the Raid how-to on a mission card while a Raid deed remains, and hides it once done or on a rival card (#5403)', async () => {
+  it('shows the Raid how-to on a mission card while a Raid deed remains (with touch wording), and hides it once done or on a rival card (#5403)', async () => {
     const [faction, m] = FACTIONS.flatMap((x) => missionTree(x)!.missions.filter((y) => y.deeds.some((d) => d.startsWith('Pillage '))).map((y) => [x, y] as const))[0]!;
     const tree = missionTree(faction)!, raidIdx = m.deeds.findIndex((d) => d.startsWith('Pillage '));
     const base: PlayerView = { ...view, players: view.players.map((p) => (p.id === 0 ? { ...p, faction } : p)) };
     const avail = stand({ [`${m.chapter}.${m.route}`]: ['available', { cities: [{ city: home, deeds: m.deeds.map(() => deed(0, 2)) }] }] }, base);
     load(avail);
     await show(<MissionCardBody view={avail} node={missionNode(avail, 0, m)} tree={tree} mine orders={[]} />);
-    expect(by('mission-raid-howto')?.textContent).toBe(RAID_HOW_TO);
+    expect(by('mission-raid-howto')?.textContent).toBe(raidHowTo(false));
+    // Touch mode says "tap Pillage".
+    vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }));
+    try {
+      await show(<MissionCardBody key="touch" view={avail} node={missionNode(avail, 0, m)} tree={tree} mine orders={[]} />);
+      expect(by('mission-raid-howto')?.textContent).toBe(raidHowTo(true));
+    } finally {
+      vi.unstubAllGlobals();
+    }
     // Active with Raid done -> hidden.
     const doneDeeds = m.deeds.map((_, i) => deed(i === raidIdx ? 2 : 0, 2));
     const activeDone = stand({ [`${m.chapter}.${m.route}`]: ['active', { city: home, deeds: doneDeeds }] }, base);
