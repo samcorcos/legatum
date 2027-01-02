@@ -81,6 +81,29 @@ for (const size of SIZES) test.describe(`advisor tips ${size.name}`, () => {
     await shot(page, size, '03-gold-tip-dismissed');
   });
 
+  test('only important tips: he waits, smaller, and still speaks up', async ({ page }) => {
+    test.setTimeout(120_000);
+    await start(page);
+    const card = page.getByTestId('advisor'), figure = page.getByTestId('advisor-figure');
+    await expect(card).toBeVisible();
+    await park(page, size.height);
+    await shot(page, size, '20-fewer-before');
+    await card.getByRole('button', { name: 'Only important tips' }).click();
+    await expect(card).toHaveCount(0);
+    await park(page, size.height);
+    await expect.poll(async () => (await figure.boundingBox())?.width).toBeLessThan(100);
+    await shot(page, size, '21-fewer-waiting');
+    await figure.hover();
+    await shot(page, size, '22-fewer-hover');
+    await edit(page, 'gold');
+    await expect(card).toHaveAttribute('data-advisor-id', 'tip:gold');
+    await park(page, size.height);
+    await shot(page, size, '23-fewer-speaks');
+    await card.getByRole('button', { name: 'Show all tips' }).click();
+    await card.getByRole('button', { name: 'Not now' }).click();
+    await expect(card).not.toHaveAttribute('data-advisor-id', /^tip:/);
+  });
+
   test('buy the Iron tile: both steps and placement', async ({ page }) => {
     test.setTimeout(120_000);
     await start(page);

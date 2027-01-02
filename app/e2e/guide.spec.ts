@@ -77,7 +77,7 @@ test('guide chapters, focus loop and shortcuts preserve the current screen', asy
 });
 
 for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
-  test(`returning players can turn the advisor off for just one game (${width}×${height})`, async ({ page }) => {
+  test(`returning players can keep the advisor for important tips in just one game (${width}×${height})`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await page.goto('/?client=wasm');
     await page.evaluate(() => localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({
@@ -85,16 +85,24 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
     })));
     await openSolo(page);
     const card = page.getByTestId('advisor');
-    const off = card.getByRole('button', { name: 'Turn off for this game' });
-    await expect(off).toBeVisible();
+    const fewer = card.getByRole('button', { name: 'Only important tips' }), figure = page.getByTestId('advisor-figure');
+    await expect(fewer).toBeVisible();
+    await expect(card.getByRole('button', { name: /turn off/i })).toHaveCount(0);
+    const before = (await figure.boundingBox())!.width;
     await expect(card).not.toHaveAttribute('data-advisor-id', 'welcome');
-    await off.click();
+    await fewer.click();
     await expect(card).toHaveCount(0);
+    // He stays, smaller, and still answers.
+    await expect.poll(async () => (await figure.boundingBox())!.width).toBeLessThan(Math.min(before, 100));
+    await figure.locator('.advisor-hit').click();
+    await expect(page.getByTestId('advisor-talk')).toBeVisible();
+    await page.keyboard.press('Escape');
     const settings = await openGameSettings(page);
-    await expect(settings.getByLabel('Show the advisor in this game')).not.toBeChecked();
+    await expect(settings.getByLabel('Show the advisor in this game')).toBeChecked();
+    await expect(settings.getByLabel('Only important tips in this game')).toBeChecked();
     await page.keyboard.press('Escape');
     await openSolo(page, true);
-    await expect(off).toBeVisible();
+    await expect(fewer).toBeVisible();
   });
 }
 
