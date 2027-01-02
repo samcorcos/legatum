@@ -290,7 +290,7 @@
     },
     {
      "k": "p",
-     "t": "From turn 10, a new camp appears in the fog every 6 turns, at least 6 tiles from every city and every other camp. If no place fits, none appears. Each has a guard that never leaves and a scout. Barbarians are always hostile, so you never need to declare War on them."
+     "t": "From turn 10, a new camp appears in the fog every 6 turns. It is at least 6 tiles from every city and every other camp, and 3 from any empire’s unit. If no place fits, none appears. Each has a guard that never leaves and a scout. Barbarians are always hostile, so you never need to declare War on them."
     },
     {
      "k": "p",
@@ -2178,7 +2178,7 @@
     },
     {
      "k": "p",
-     "t": "**Price:** Barbarians spawn more camps on Rome’s frontier and prefer raiding Roman cities."
+     "t": "**Price:** Two barbarian camps appear near Rome’s cities on turn 10. After that, whenever a new camp is due and none is near Rome’s cities, it appears there. Barbarian scouts look for Roman cities first."
     },
     {
      "k": "p",
