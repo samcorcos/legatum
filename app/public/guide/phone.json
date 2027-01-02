@@ -298,7 +298,7 @@
     },
     {
      "k": "li",
-     "t": "**Clear a camp:** beat the guard, then move a military unit in for 50 Gold (Inca: 50 Food in the nearest city) and free Settlers. As Rome, any military unit except a Scout founds a city there instead, if the site is legal. If a Scout and another of your military units arrive together, the Scout waits. Ranged units can enter too. A Ranged Attack or air strike destroys an empty camp for no reward. So do borders that grow over any camp."
+     "t": "**Clear a camp:** beat the guard, then move a military unit in for 50 Gold (Inca: 50 Food in the nearest city) and free Settlers. As Rome, any military unit except a Scout founds a city there instead, if the site is legal. If a Scout and another of your military units arrive together, the Scout waits. Ranged units can enter too. A Ranged Attack or air strike destroys an empty camp for no reward. So do borders that grow over it, unless the Celts raised the camp or own the land."
     },
     {
      "k": "li",
