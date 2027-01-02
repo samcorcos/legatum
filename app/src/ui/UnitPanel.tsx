@@ -58,13 +58,13 @@ import { useAdvisorCardOpen } from './advisorModel';
 export function UnitPanel({ unit, view }: { unit: UnitView; view: PlayerView }) {
   const { scroll, overflow } = useScrollHint();
   useLayoutEffect(() => { if (scroll.current) scroll.current.scrollTop = 0; }, [unit.id, scroll]);
-  const { quiet: disconnected, mode, observerActive, mine, over, strengthKey, barbarianStrengthKey, onlyBarbarianStrength, onWater, ground, canFortify, closed, owner, unmet, shoots, range, cityHere, unitTile, moves, moveBonus, teammate, exploring, pending, pendingPromote, veteranName, canRename, standing, stats, bow, madeBy, fromLabel, col, veteran, retiring, locked, cityFire, doomed, lastShot, upgradeSavesIt, status, broken, why, upgradeBalance, siegeBalance, gold, siegeGold, upgrade, fireLine, siegeBlocked, movePrimary, canFound, readyToFound, foundBlocked, coloniaHere, deedView, foundLabel, healBlocked, healOffered, healForecastText, healReasonId, lead, primaryImprovement } = useUnitCard(unit, view);
+  const { quiet: disconnected, mode, observerActive, mine, over, strengthKey, barbarianStrengthKey, onlyBarbarianStrength, onWater, ground, canFortify, closed, owner, unmet, shoots, range, cityHere, unitTile, moves, moveBonus, teammate, exploring, pending, pendingPromote, veteranName, canRename, standing, stats, bow, madeBy, fromLabel, col, veteran, retiring, locked, cityFire, doomed, lastShot, upgradeSavesIt, status, broken, why, upgradeBalance, siegeBalance, gold, siegeGold, upgrade, fireLine, siegeBlocked, movePrimary, canFound, readyToFound, foundBlocked, settlerCaptureRisk, coloniaHere, deedView, foundLabel, healBlocked, healOffered, healForecastText, healReasonId, lead, primaryImprovement } = useUnitCard(unit, view);
   // One main button on the screen: while the advisor's card is open its step leads, so the main order here keeps its place
   // but not its fill (#4164).
   const advised = useAdvisorCardOpen();
   const shown = useBeforeFight(unit);
   const quiet = disconnected || advised;
-  const melee = unitStrength(unit, madeBy, 'defend', view.rule_experiments), ranged = unitStrength(unit, madeBy, 'shoot', view.rule_experiments);
+  const melee = unitStrength(unit, madeBy, 'defend'), ranged = unitStrength(unit, madeBy, 'shoot');
   // The disabled Found City button gives its own reason, so the Colonia line above it doesn't repeat it.
   const foundOffered = canFound && mine && !over && !doomed;
   const improvements = <UnitImprovements unit={unit} view={view} check={upgrade} primary={advised ? null : primaryImprovement}
@@ -183,6 +183,11 @@ export function UnitPanel({ unit, view }: { unit: UnitView; view: PlayerView }) 
             <Action label={foundLabel} hotkey="B" primary={lead === 'found' && !quiet} active={pending?.type === 'FoundCity'} onClick={foundCitySelected}
               disabled={!!foundBlocked} reason={foundBlocked ?? undefined}
               tip={coloniaHere ? `${COLONIA_SITE_LEAD} This veteran is used up.` : unit.kind === 'Settler' ? `Found a city here, on land you or nobody owns. Cities need ${minCityGap(owner?.faction ?? 'Athens')} tiles between them.` : `Found a city here and consume this level-${unit.level} veteran. Fighting happens first: if this unit is wounded or killed, the city does not appear, and a surviving unit stays. A Legionary starts the city at population 2.`} />
+          )}
+          {settlerCaptureRisk && (
+            <p className="up-status-why up-city-fire up-settler-risk" role="alert" data-testid="settler-capture-warning">
+              <Icon name="ui-alert" size={12} className="ui-mark" /> {settlerCaptureRisk.text}
+            </p>
           )}
           {readyToFound && !foundBlocked && joinsNote(view, unit.pos) && <div className="prod-upkeep" data-testid="found-city-joins">{joinsNote(view, unit.pos)}</div>}
           {unit.pillage && (() => {

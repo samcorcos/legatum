@@ -143,17 +143,6 @@ fn occupied_cities_count_for_no_great_deed() {
         assert_eq!(goals::factory_cities(&s, P0), i32::from(how == Hold::Kept));
     }
 
-    // The Celts: the rite raises no camp there, and it needs none.
-    let (mut s, capital, town) = people(Faction::Celts);
-    for how in ORDER {
-        hold(&mut s, town, how);
-        let kept = how == Hold::Kept;
-        assert_eq!(goals::wild_camp_cities(&s, P0), (0, 1 + i32::from(kept)));
-        let plan = rules::barbarians::rite_plan(&s, P0);
-        assert!(plan.iter().any(|(c, _)| *c == capital));
-        assert_eq!(plan.iter().any(|(c, _)| *c == town), kept, "{how:?}");
-    }
-
     // Egypt: the tomb rises in a city of its own, however large the occupied one is.
     let (mut s, capital, town) = people(Faction::Egypt);
     s.cities.get_mut(&capital).unwrap().is_capital = false;

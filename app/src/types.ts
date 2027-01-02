@@ -165,6 +165,7 @@ export interface CombinedUnitForecast {
   total_reply: number;
   attacks: CombinedAttacker[];
   city_fire?: CombinedCityFire[];
+  entrant?: number | null;
 }
 export type BuildingKind =
   | 'RiceStorehouse'
@@ -731,7 +732,7 @@ export interface SupplyLine {
 export interface CityDetail {
   /** Net change from sharing and trade already included in this city's Food yield. */
   shared_food?: number;
-  /** Byzantium under `peoples_test` (core `capital_supply`): what this city sends to the capital, or what the capital
+  /** Byzantium (core `capital_supply`): what this city sends to the capital, or what the capital
    *  receives from each city. The yields already include it. */
   capital_supply?: { to?: SupplyLine; from?: SupplyLine[]; road_food: number };
   /** This city's founder differs from its current owner. */
@@ -1416,19 +1417,6 @@ interface RetireView {
   /** Every unit of the required level, in id order. */
   veterans: RetireVeteranView[];
 }
-/** One city's wild camp as Call the warbands would raise it now (core `WildSiteView`). */
-interface WildSiteView { city: CityId; at: Hex }
-/** The Celts's Call the warbands (core `rules::actions::WildView`). */
-interface WildView {
-  blocker: string | null;
-  /** The camps the call would raise now, one per city with room. */
-  sites: WildSiteView[];
-  /** Cities with a camp in their territory now, and cities owned. */
-  with_camp: number;
-  cities: number;
-  /** Turn of the last call; omitted before the first. */
-  called_turn?: number;
-}
 
 /** The viewer's one-time actions (core `rules::actions::ActionsView`). */
 export interface ActionsView {
@@ -1439,7 +1427,6 @@ export interface ActionsView {
   broadcast?: BroadcastView | null;
   free_techs?: FreeTechsView | null;
   retire?: RetireView | null;
-  wild?: WildView | null;
 }
 
 /** Core-calculated own-unit contributions to the army strength. */
@@ -1600,6 +1587,8 @@ export interface MissionView {
   demand?: MissionDemand;
   /** Your units on its journey, with the cities each has been to. */
   travellers?: [UnitId, CityId[]][];
+  /** Rival teams whose gift balance is below 0, with the Gold to make up first; your own active missions only. */
+  gifts_back?: [TeamId, number][];
   /** Your team's missions under way. */
   deeds?: DeedProgress[];
   /** What its city makes next for it, by itself; your own missions under way only. */
@@ -1878,7 +1867,7 @@ export type Order =
   | { type: 'GiveGold'; to: PlayerId; amount: number }
   /** Byzantium only: buy a bordering rival non-capital city at the end of the turn (core `buy_city`). The Gold goes to the seller. */
   | { type: 'BuyCity'; city: CityId }
-  /** Celts under the peoples test: hire a soldier at a barbarian camp, or at the capital while no camp can stand (core `hire`). */
+  /** Celts only: hire a soldier at a barbarian camp, or at the capital while no camp can stand (core `hire`). */
   | { type: 'HireUnit'; camp: Hex; kind: UnitKind }
   /** Join (`join`) or leave the coalition against `against`, the race panel's coalition target (core `diplomacy::pact`, rules 97). */
   | { type: 'Coalition'; against: TeamId; join: boolean };
@@ -1895,9 +1884,7 @@ export type GameAction =
   /** Spend a broadcast's free technologies (1 to the pending count, prerequisites already known). */
   | { action: 'ChooseFreeTechs'; techs: TechId[] }
   /** Sparta, Honour the Fallen: retire a veteran standing in an own Agoge city. */
-  | { action: 'RetireVeteran'; unit: UnitId }
-  /** Celts, Call the warbands: raise a barbarian camp in the territory of every Celts city. */
-  | { action: 'CallTheWild' };
+  | { action: 'RetireVeteran'; unit: UnitId };
 
 
 export interface OrderError {
@@ -2078,7 +2065,6 @@ export type Event =
   | { type: 'SignalBroadcast'; from: PlayerId; receivers: PlayerId[]; techs_each: number }
   | { type: 'RoadsLaid'; owner: PlayerId; city: CityId; at: Hex; linked: number }
   | { type: 'VeteranRetired'; player: PlayerId; unit: UnitId; kind: UnitKind; city: CityId; retired: number; of: number }
-  | { type: 'WildCalled'; player: PlayerId; camps: number }
   | { type: 'FreeTechsChosen'; player: PlayerId; from: PlayerId | null; techs: TechId[] }
   | { type: 'UnitUpgraded'; unit: UnitId; owner: PlayerId; to: UnitKind; gold: number }
   /** A unit was given Siege (core `Event::SiegeBought`). */
@@ -2270,8 +2256,6 @@ export interface RuleSwitches {
   /** Opt-in Industry (Beta) mode (#3333): uneven Coal/Oil fields, Steel & Machines chain, and road corridors. */
   industry?: boolean;
   colonies?: boolean;
-  /** New rules for peoples, a playtest (#5298, #5296, #5308, #5295). */
-  peoples_test?: boolean;
 }
 
 /** Core `hire::HireView`. */

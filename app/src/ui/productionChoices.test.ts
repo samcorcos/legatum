@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
-import { industryForecast, nestBuildingUpgrades, progressText, queueEditBlocker, unavailableText, unitLines, withUnavailable } from './productionChoices';
+import { industryForecast, nestBuildingUpgrades, prefersWaterSite, progressText, queueEditBlocker, siteOption, tileBordersWater, unavailableText, unitLines, withUnavailable } from './productionChoices';
 import { itemName } from '../data';
-import type { ProductionItem, ProductionOption, UnavailableOption, UnitKind } from '../types';
+import type { PlayerView, ProductionItem, ProductionOption, UnavailableOption, UnitKind } from '../types';
 it('forecasts every worked Farm, and the Steel and road capacity lost to synthetic Niter', () => {
   const works = { item: { kind: 'Building', building: 'FertilizerWorks' }, fertilizer_food: 12,
     fertilizer_farms: Array.from({ length: 6 }, (_, q) => ({ q, r: 0 })) } as ProductionOption;
@@ -246,4 +246,39 @@ it('blocks queue moves and removes that strand dependent buildings while preserv
   expect(queueEditBlocker({ ...idleFactoryCtx, producing: tank }, [tank, tank, scout], [scout, tank], { kind: 'remove', index: 0 })).toBeNull();
   expect(queueEditBlocker(idleFactoryCtx, [spear, tank], [tank, spear], { kind: 'move' }))
     .toBe('Tank can’t be built here: needs a working Factory. Remove Tank first.');
+});
+
+it('prefers river or coast tiles for Marib Dam and Grand Canal in siteOption without blocking inland sites', () => {
+  expect(prefersWaterSite('MaribDam')).toBe(true);
+  expect(prefersWaterSite('GrandCanal')).toBe(true);
+  expect(prefersWaterSite('GreatLibrary')).toBe(false);
+
+  const tiles = Array.from({ length: 6 * 6 }, () => ({ terrain: 'Plains' as string, river: 0 }));
+  // axial {q: 3, r: 2} -> offset (4, 2) -> index 16
+  tiles[16]!.river = 1;
+  // axial {q: 1, r: 2} -> offset (2, 2) -> index 14; neighbour east is (3, 2) -> index 15
+  tiles[15]!.terrain = 'Coast';
+  const view = { width: 6, height: 6, tiles } as unknown as PlayerView;
+
+  expect(tileBordersWater(view, { q: 3, r: 2 })).toBe(true);
+  expect(tileBordersWater(view, { q: 1, r: 2 })).toBe(true);
+  expect(tileBordersWater(view, { q: 0, r: 0 })).toBe(false);
+
+  const mk = (building: 'MaribDam' | 'GrandCanal' | 'GreatLibrary', q: number, r: number, lostFood = 0, banked = 0) => ({
+    item: { kind: 'Wonder', building, tile: { q, r } },
+    wonder: { tile: { q, r }, lost: { food: lostFood, production: 0, gold: 0, science: 0 } },
+    cost: 360, production_stored: banked, production_banked: banked,
+  }) as ProductionOption;
+
+  // Water tile beats dry tile when tied on progress; lower yield loss breaks ties among water tiles.
+  const picked = siteOption([mk('MaribDam', 0, 0, 0), mk('MaribDam', 3, 2, 3), mk('MaribDam', 1, 2, 1)], () => false, null, view);
+  expect(picked?.item).toEqual({ kind: 'Wonder', building: 'MaribDam', tile: { q: 1, r: 2 } });
+
+  // Banked progress on a dry tile still wins.
+  const kept = siteOption([mk('GrandCanal', 0, 0, 0, 50), mk('GrandCanal', 3, 2, 0, 0)], () => false, null, view);
+  expect(kept?.item).toEqual({ kind: 'Wonder', building: 'GrandCanal', tile: { q: 0, r: 0 } });
+
+  // Non-water wonder keeps the first tile.
+  const lib = siteOption([mk('GreatLibrary', 0, 0, 0), mk('GreatLibrary', 3, 2, 0)], () => false, null, view);
+  expect(lib?.item).toEqual({ kind: 'Wonder', building: 'GreatLibrary', tile: { q: 0, r: 0 } });
 });

@@ -62,7 +62,7 @@ fn step(s: GameState, orders: BTreeMap<PlayerId, Vec<Order>>) -> (GameState, Vec
 }
 
 #[test]
-fn mass_conscription_halves_land_military_cost_and_leaves_scouts_and_aircraft_alone() {
+fn mass_conscription_cuts_land_military_cost_by_75_percent_and_leaves_scouts_and_aircraft_alone() {
     let mut s = test_game(&[(Faction::Russia, 0), (Faction::Germany, 1)]);
     let c_ru = found(&mut s, P0, Hex::from_offset(4, 4), 3);
     let _c_de = found(&mut s, P1, Hex::from_offset(12, 10), 3);
@@ -72,13 +72,17 @@ fn mass_conscription_halves_land_military_cost_and_leaves_scouts_and_aircraft_al
         let item = ProductionItem::Unit { unit: kind };
         let base = data::unit_stats(kind).cost;
         let ru_prod = economy::production_cost(&s, P0, item);
-        assert_eq!(ru_prod, base / 2, "{kind:?} should cost 50% Prod");
+        assert_eq!(ru_prod, base * 25 / 100, "{kind:?} should cost 25% Prod");
         let ru_buy = economy::buy_cost_for(&s, &s.cities[&c_ru], item).unwrap();
-        assert_eq!(ru_buy, (base / 2) * 2, "{kind:?} should cost 50% Gold");
+        assert_eq!(
+            ru_buy,
+            (base * 25 / 100) * 2,
+            "{kind:?} should cost 25% Gold"
+        );
         assert!(economy::consumes_population(&s, P0, item));
     }
 
-    // Check Cossack (Cavalry, Industrial) and modern units with all techs except discounts.
+    // Check ordinary Cavalry (Industrial) and modern units with all techs except discounts.
     for tech in TechId::ALL {
         s.player_mut(P0).techs.insert(tech);
         s.player_mut(P1).techs.insert(tech);
@@ -93,7 +97,7 @@ fn mass_conscription_halves_land_military_cost_and_leaves_scouts_and_aircraft_al
     };
     assert_eq!(
         economy::production_cost(&s, P0, cav),
-        data::unit_stats(UnitKind::Cavalry).cost / 2
+        data::unit_stats(UnitKind::Cavalry).cost * 25 / 100
     );
     assert!(economy::consumes_population(&s, P0, cav));
 
@@ -193,74 +197,6 @@ fn mass_conscription_requires_pop_2_consumes_pop_on_train_and_buy_and_banks_on_p
 }
 
 #[test]
-fn cossack_gets_homeland_bonus_in_and_adjacent_to_own_territory() {
-    let mut s = test_game(&[(Faction::Russia, 0), (Faction::Germany, 1)]);
-    let c_ru = found(&mut s, P0, Hex::from_offset(4, 4), 2);
-    let _c_de = found(&mut s, P1, Hex::from_offset(14, 10), 2);
-    let center = s.cities[&c_ru].pos;
-
-    let in_own = center;
-    let adj_own = center.neighbors()[0].neighbors()[0];
-    assert_eq!(s.map.get(adj_own).unwrap().owner, None);
-    assert!(combat::in_or_adjacent_own_territory(&s, P0, in_own));
-    assert!(combat::in_or_adjacent_own_territory(&s, P0, adj_own));
-
-    let far = Hex::from_offset(11, 8);
-    assert!(!combat::in_or_adjacent_own_territory(&s, P0, far));
-
-    let target_hex = adj_own
-        .neighbors()
-        .into_iter()
-        .find(|h| *h != center && s.map.get(*h).is_some_and(|t| t.owner.is_none()))
-        .unwrap();
-    let ru_cossack = game::spawn_unit(&mut s, P0, UnitKind::Cavalry, adj_own);
-    let de_cav = game::spawn_unit(&mut s, P1, UnitKind::Cavalry, target_hex);
-
-    let view = player_view(&s, P0);
-    let fc = forecast_attack(&view, ru_cossack, target_hex).expect("forecast");
-    let expected_bonus =
-        data::unit_stats(UnitKind::Cavalry).strength * data::COSSACK_HOMELAND_PERCENT / 100;
-    assert!(
-        fc.attacker_strength
-            .parts
-            .iter()
-            .any(|(label, val)| label == combat::COSSACK_HOMELAND_LABEL && *val == expected_bonus),
-        "expected Cossack homeland line, got {:?}",
-        fc.attacker_strength.parts
-    );
-
-    // Move Cossack far from own territory: bonus disappears.
-    s.units.get_mut(&ru_cossack).unwrap().pos = far;
-    let far_target = far.neighbors()[0];
-    s.units.get_mut(&de_cav).unwrap().pos = far_target;
-    let view_far = player_view(&s, P0);
-    let fc_far = forecast_attack(&view_far, ru_cossack, far_target).expect("forecast far");
-    assert!(
-        !fc_far
-            .attacker_strength
-            .parts
-            .iter()
-            .any(|(label, _)| label == combat::COSSACK_HOMELAND_LABEL),
-        "Cossack bonus should not apply far from own territory"
-    );
-
-    // Ablation switch disables Cossack bonus.
-    s.units.get_mut(&ru_cossack).unwrap().pos = adj_own;
-    s.units.get_mut(&de_cav).unwrap().pos = target_hex;
-    s.setup.rule_experiments.faction_rules_off =
-        FactionRuleSet::from_iter([FactionRule::RussiaCossack]);
-    let view_off = player_view(&s, P0);
-    let fc_off = forecast_attack(&view_off, ru_cossack, target_hex).expect("forecast off");
-    assert!(
-        !fc_off
-            .attacker_strength
-            .parts
-            .iter()
-            .any(|(label, _)| label == combat::COSSACK_HOMELAND_LABEL)
-    );
-}
-
-#[test]
 fn zemstvo_replaces_mill_with_4_food_and_1_prod_and_respects_ablation() {
     assert_eq!(
         data::building_name_for(Faction::Russia, BuildingKind::Mill),
@@ -291,93 +227,6 @@ fn russia_ablation_switches_work() {
         data::unit_stats(UnitKind::Spearman).cost
     );
     assert!(economy::production_blocker(&s, &s.cities[&c], spear, true).is_none());
-}
-
-#[test]
-fn cossack_grouped_city_assault_matches_resolution_as_attacker_and_defender() {
-    // Part A: Russian Cossack attacking a German city from adjacent to Russian territory.
-    let mut s = test_game(&[(Faction::Russia, 0), (Faction::Germany, 1)]);
-    let c_ru = found(&mut s, P0, Hex::from_offset(4, 4), 2);
-    let c_de = found(&mut s, P1, Hex::from_offset(8, 4), 2);
-    let bridge = Hex::from_offset(6, 4);
-    s.map.get_mut(bridge).unwrap().owner = Some(P0);
-    s.map.get_mut(bridge).unwrap().city = Some(c_ru);
-    let de_pos = s.cities[&c_de].pos;
-    // Pick a tile adjacent to de_pos that is also adjacent to Russian territory.
-    let atk_pos = de_pos
-        .neighbors()
-        .into_iter()
-        .find(|&h| combat::in_or_adjacent_own_territory(&s, P0, h) && s.city_at(h).is_none())
-        .expect("homeland attack hex");
-    let cossack = game::spawn_unit(&mut s, P0, UnitKind::Cavalry, atk_pos);
-    let view = player_view(&s, P0);
-    let fc = forecast_city_assault(&view, cossack, de_pos, AttackMode::Melee, &[])
-        .expect("assault forecast");
-    let mut orders = BTreeMap::new();
-    orders.insert(
-        P0,
-        vec![Order::MoveUnit {
-            unit: cossack,
-            to: de_pos,
-        }],
-    );
-    orders.insert(P1, vec![]);
-    let (after, _) = step(s, orders);
-    assert_eq!(
-        fc.city_hp_after, after.cities[&c_de].hp,
-        "grouped assault forecast must match resolution for Cossack attacker"
-    );
-    let _ = c_ru;
-
-    // Part B: German attackers assaulting a Russian city defended by a Cossack garrison + Cossack supporter.
-    let mut s = test_game(&[(Faction::Russia, 0), (Faction::Germany, 1)]);
-    let c_ru = found(&mut s, P0, Hex::from_offset(6, 5), 2);
-    let _c_de = found(&mut s, P1, Hex::from_offset(13, 9), 2);
-    let ru_pos = s.cities[&c_ru].pos;
-    let neighbors = ru_pos.neighbors();
-    let ru_garrison = game::spawn_unit(&mut s, P0, UnitKind::Cavalry, ru_pos);
-    let ru_support = game::spawn_unit(&mut s, P0, UnitKind::Cavalry, neighbors[0]);
-    let de_a1 = game::spawn_unit(&mut s, P1, UnitKind::Rifleman, neighbors[2]);
-    // Put Russian city at 1 HP so a single hit overflows cleanly into both Cossack defenders.
-    s.cities.get_mut(&c_ru).unwrap().hp = 1;
-
-    let view = player_view(&s, P1);
-    let fc = forecast::forecast_city_assault_supported(
-        &view,
-        de_a1,
-        ru_pos,
-        AttackMode::Melee,
-        &[],
-        &[ru_support],
-    )
-    .expect("assault forecast vs Cossack defenders");
-    let mut orders = BTreeMap::new();
-    orders.insert(
-        P0,
-        vec![Order::MoveUnit {
-            unit: ru_support,
-            to: ru_pos,
-        }],
-    );
-    orders.insert(
-        P1,
-        vec![Order::MoveUnit {
-            unit: de_a1,
-            to: ru_pos,
-        }],
-    );
-    let (after, _) = step(s, orders);
-    let gar_hp_after = after.units.get(&ru_garrison).map_or(0, |u| u.hp);
-    let sup_hp_after = after.units.get(&ru_support).map_or(0, |u| u.hp);
-    assert_eq!(
-        fc.garrison.as_ref().unwrap().hp_after,
-        gar_hp_after,
-        "Cossack garrison HP in grouped assault forecast must not double-count homeland bonus"
-    );
-    assert_eq!(
-        fc.supporters[0].hp_after, sup_hp_after,
-        "Cossack supporter HP in grouped assault forecast must not double-count homeland bonus"
-    );
 }
 
 #[test]
@@ -549,65 +398,53 @@ fn russia_capital_starts_at_population_2_and_can_queue_a_spearman_on_turn_1() {
     assert!(economy::production_blocker(&off, &off.cities[&ru], spear, true).is_some());
 }
 
-/// The new rules for peoples (#5296): soldiers cost 75% less and fight at −20%. Every price and
-/// line says so, and nothing else about them changes.
+/// Mass Conscription (#5296, #5343): soldiers cost 75% less and fight at −20%.
 #[test]
-fn the_peoples_test_makes_soldiers_cheaper_and_weaker() {
+fn mass_conscription_makes_soldiers_cheaper_and_weaker() {
     let spearman = ProductionItem::Unit {
         unit: UnitKind::Spearman,
     };
     let scout = ProductionItem::Unit {
         unit: UnitKind::Scout,
     };
-    let game = |on: bool| {
-        let mut s = test_game(&[(Faction::Russia, 0), (Faction::Rome, 1)]);
-        s.setup.rule_experiments.peoples_test = on;
-        let city = found(&mut s, P0, Hex::from_offset(5, 5), 2);
-        (s, city)
-    };
+    let mut s = test_game(&[(Faction::Russia, 0), (Faction::Rome, 1)]);
+    let id = found(&mut s, P0, Hex::from_offset(5, 5), 2);
     let listed = legatum_core::data::item_cost(spearman);
-    for (on, percent, line) in [(false, 50, "−50%"), (true, 25, "−75%")] {
-        let (s, id) = game(on);
-        let city = &s.cities[&id];
-        let cost = listed * percent / 100;
-        assert_eq!(economy::production_cost(&s, P0, spearman), cost);
-        assert!(economy::consumes_population(&s, P0, spearman));
-        let quote = economy::buy_quote(&s, city, spearman).expect("a price");
-        let text = format!("{quote:?}");
-        assert!(text.contains(line), "{text}");
-        let rules = s.setup.rule_experiments.fighting_rules();
-        let b = legatum_core::combat::unit_attack_strength_for_rules(
-            rules,
-            Faction::Russia,
-            Faction::Russia,
-            UnitKind::Spearman,
-            100,
-            0,
-        );
-        assert_eq!(b.total, if on { 16 } else { 18 });
-    }
-    let price = |on: bool| {
-        let (s, id) = game(on);
-        economy::buy_quote(&s, &s.cities[&id], spearman).map(|q| q.gold_price(0))
-    };
-    assert!(price(true) < price(false));
-    // Scouts and other peoples pay and fight as before.
-    let ((on, _), (off, _)) = (game(true), game(false));
-    assert_eq!(
-        economy::production_cost(&on, P0, scout),
-        economy::production_cost(&off, P0, scout)
+    let cost = listed * 25 / 100;
+    assert_eq!(economy::production_cost(&s, P0, spearman), cost);
+    assert!(economy::consumes_population(&s, P0, spearman));
+    let quote = economy::buy_quote(&s, &s.cities[&id], spearman).expect("a price");
+    let text = format!("{quote:?}");
+    assert!(text.contains("−75%"), "{text}");
+    let b = legatum_core::combat::unit_attack_strength_for_rules(
+        s.setup.rule_experiments.faction_rules_off,
+        Faction::Russia,
+        Faction::Russia,
+        UnitKind::Spearman,
+        100,
+        0,
     );
-    assert_eq!(economy::production_cost(&on, P1, spearman), listed);
+    assert_eq!(b.total, 16);
+    assert_eq!(
+        economy::production_cost(&s, P0, scout),
+        legatum_core::data::item_cost(scout)
+    );
+    assert_eq!(economy::production_cost(&s, P1, spearman), listed);
 }
 
 const CONSCRIPT: ProductionItem = ProductionItem::Unit {
     unit: UnitKind::Musketman,
 };
 
-/// A Russian city of `pop` at (5, 5) that knows Gunpowder and has the materials for many soldiers.
-fn conscripts_game(on: bool, pop: i32) -> (GameState, CityId) {
+/// A Russian city of `pop` at (5, 5) that knows Pike and Shot and has the materials for many soldiers.
+fn conscripts_game(ablated: bool, pop: i32) -> (GameState, CityId) {
     let mut s = test_game(&[(Faction::Russia, 0), (Faction::Rome, 1)]);
-    s.setup.rule_experiments.peoples_test = on;
+    if ablated {
+        s.setup
+            .rule_experiments
+            .faction_rules_off
+            .insert(FactionRule::RussiaConscript);
+    }
     s.setup.rule_experiments.industry = true;
     let city = found(&mut s, P0, Hex::from_offset(5, 5), pop);
     found(&mut s, P1, Hex::from_offset(14, 10), 2);
@@ -643,12 +480,9 @@ fn crowd(s: &mut GameState, city: CityId, free: usize) {
 
 #[test]
 fn one_purchase_gives_two_conscripts_for_one_price_and_two_population() {
-    let price = |on: bool| {
-        let (s, c) = conscripts_game(on, 5);
-        economy::buy_cost_for(&s, &s.cities[&c], CONSCRIPT).expect("a price")
-    };
-    for (on, units) in [(false, 1), (true, 2)] {
-        let (s, c) = conscripts_game(on, 5);
+    for (ablated, units) in [(true, 1), (false, 2)] {
+        let (s, c) = conscripts_game(ablated, 5);
+        let price = economy::buy_cost_for(&s, &s.cities[&c], CONSCRIPT).expect("a price");
         let view = player_view(&s, P0);
         let detail = view
             .cities
@@ -687,7 +521,7 @@ fn one_purchase_gives_two_conscripts_for_one_price_and_two_population() {
         let both = [pos, beside[0]];
         assert_eq!(muskets(&after), both[..units as usize]);
         assert_eq!(after.cities[&c].population, 5 - units);
-        assert_eq!(gold - after.player(P0).gold, price(on));
+        assert_eq!(gold - after.player(P0).gold, price);
         for need in &option.supply_needs {
             let left = after.player(P0).stock.get(&need.kind).copied().unwrap_or(0);
             assert_eq!(
@@ -702,14 +536,12 @@ fn one_purchase_gives_two_conscripts_for_one_price_and_two_population() {
         let paid = economy::upkeep(&after, P0) - economy::upkeep(&s, P0);
         assert_eq!(view.economy.gold_per_turn.total - shown, paid);
     }
-    // Two for one price, and that price is below the ordinary Musketman's.
-    assert!(price(true) < price(false));
 }
 
 #[test]
 fn one_build_gives_two_conscripts_and_needs_population_3() {
-    for (on, units) in [(false, 1), (true, 2)] {
-        let (mut s, c) = conscripts_game(on, 3);
+    for (ablated, units) in [(true, 1), (false, 2)] {
+        let (mut s, c) = conscripts_game(ablated, 3);
         let cost = economy::production_cost(&s, P0, CONSCRIPT);
         let city = s.cities.get_mut(&c).unwrap();
         city.producing = Some(CONSCRIPT);
@@ -736,7 +568,7 @@ fn one_build_gives_two_conscripts_and_needs_population_3() {
         assert_eq!(counted, units as i32, "both are in the upkeep forecast");
     }
     // At 2 it takes too many people; the ordinary soldier still trains.
-    let (s, c) = conscripts_game(true, 2);
+    let (s, c) = conscripts_game(false, 2);
     let city = &s.cities[&c];
     let words = "Conscript needs population 3 (Mass Conscription; currently 2)";
     assert_eq!(
@@ -751,7 +583,7 @@ fn one_build_gives_two_conscripts_and_needs_population_3() {
         unit: UnitKind::Spearman,
     };
     assert!(economy::production_blocker(&s, city, spearman, true).is_none());
-    let (s, c) = conscripts_game(false, 2);
+    let (s, c) = conscripts_game(true, 2);
     assert!(economy::production_blocker(&s, &s.cities[&c], CONSCRIPT, true).is_none());
 }
 
@@ -759,10 +591,10 @@ fn one_build_gives_two_conscripts_and_needs_population_3() {
 fn conscripts_wait_until_both_have_room_and_materials() {
     let refusal = |s: &GameState, c: CityId| economy::buy_blocker(s, &s.cities[&c], CONSCRIPT);
     // Room for one: refused in the words one unit gets with no room at all.
-    let (mut full, c) = conscripts_game(false, 5);
+    let (mut full, c) = conscripts_game(true, 5);
     crowd(&mut full, c, 0);
     let no_room = refusal(&full, c).expect("no room");
-    let (mut s, c) = conscripts_game(true, 5);
+    let (mut s, c) = conscripts_game(false, 5);
     crowd(&mut s, c, 1);
     assert_eq!(refusal(&s, c), Some(no_room));
     let cost = economy::production_cost(&s, P0, CONSCRIPT);
@@ -785,38 +617,44 @@ fn conscripts_wait_until_both_have_room_and_materials() {
     assert_eq!(muskets(&after).len(), 2);
 
     // Materials for one are not enough for two.
-    let (mut s, c) = conscripts_game(true, 5);
+    let (mut s, c) = conscripts_game(false, 5);
     for held in s.player_mut(P0).stock.values_mut() {
         *held /= 2;
     }
     let blocked = refusal(&s, c).expect("short of materials");
     assert!(blocked.starts_with("Needs "), "{blocked}");
-    s.setup.rule_experiments.peoples_test = false;
+    s.setup
+        .rule_experiments
+        .faction_rules_off
+        .insert(FactionRule::RussiaConscript);
     assert_eq!(refusal(&s, c), None);
 }
 
 #[test]
-fn the_cossack_is_ordinary_cavalry_and_upgrades_stay_one_for_one() {
-    let (on, _) = conscripts_game(true, 5);
-    let (off, _) = conscripts_game(false, 5);
+fn russia_trains_ordinary_cavalry_and_upgrades_stay_one_for_one() {
+    let (on, _) = conscripts_game(false, 5);
+    let (off, _) = conscripts_game(true, 5);
     let (on, off) = (on.setup.rule_experiments, off.setup.rule_experiments);
     let name = |rules: &experiments::RuleExperiments, kind| rules.unit_name(Faction::Russia, kind);
     assert_eq!(name(&on, UnitKind::Musketman), "Conscript");
     assert_eq!(name(&on, UnitKind::Cavalry), "Cavalry");
     assert_eq!(name(&off, UnitKind::Musketman), "Musketman");
-    assert_eq!(name(&off, UnitKind::Cavalry), "Cossack");
-    for (rules, cossack) in [(on, false), (off, true)] {
-        let off = rules.fighting_rules();
-        assert_eq!(
-            data::is_cossack_rules(off, Faction::Russia, UnitKind::Cavalry),
-            cossack
-        );
-        assert!(!data::is_conscript_rules(
-            off,
-            Faction::Rome,
-            UnitKind::Musketman
-        ));
-    }
+    assert_eq!(name(&off, UnitKind::Cavalry), "Cavalry");
+    assert!(data::is_conscript_rules(
+        on.faction_rules_off,
+        Faction::Russia,
+        UnitKind::Musketman
+    ));
+    assert!(!data::is_conscript_rules(
+        off.faction_rules_off,
+        Faction::Russia,
+        UnitKind::Musketman
+    ));
+    assert!(!data::is_conscript_rules(
+        on.faction_rules_off,
+        Faction::Rome,
+        UnitKind::Musketman
+    ));
     assert_eq!(
         on.unit_name(Faction::Rome, UnitKind::Musketman),
         "Musketman"

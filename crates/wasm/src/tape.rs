@@ -179,7 +179,14 @@ pub fn removed_order(order: &Value) -> bool {
         Some("SetCityAutomation" | "SetCampaign" | "CampaignReport") => true,
         Some("Action") => matches!(
             action,
-            Some("ClaimObjective" | "PayAgeCard" | "Swarm" | "ScorchedEarth" | "Sakoku")
+            Some(
+                "ClaimObjective"
+                    | "PayAgeCard"
+                    | "Swarm"
+                    | "ScorchedEarth"
+                    | "Sakoku"
+                    | "CallTheWild"
+            )
         ),
         _ => false,
     }
@@ -559,6 +566,7 @@ mod tests {
             { "type": "Action", "action": { "action": "ClaimObjective", "card": 0, "era": 6 } },
             { "type": "Action", "action": { "action": "PayAgeCard", "era": 6, "units": [4] } },
             { "type": "Action", "action": { "action": "Swarm" } },
+            { "type": "Action", "action": { "action": "CallTheWild" } },
             { "type": "SetCampaign", "city": 19, "members": [3, 4] },
             { "type": "CampaignReport", "groups": [] },
             { "type": "SleepUnit", "unit": 3 }

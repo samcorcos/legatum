@@ -319,7 +319,6 @@ const BUILD: { [T in Type]: (p: Chooser) => Omit<Of<T>, 'type'> } = {
   SignalBroadcast: (p) => ({ from: p.player(false), receivers: Array.from({ length: p.int(3) }, () => p.player(false)), techs_each: 2 }),
   RoadsLaid: (p) => ({ owner: p.player(false), city: p.city(), at: p.tile(), linked: 4 }),
   VeteranRetired: (p) => ({ player: p.player(false), unit: p.unit(), kind: p.kind(), city: p.city(), retired: 1 + p.int(2), of: 3 }),
-  WildCalled: (p) => ({ player: p.player(false), camps: 1 + p.int(2) }),
   FreeTechsChosen: (p) => ({ player: p.player(false), from: p.chance() ? p.player(false) : null, techs: Array.from({ length: 1 + p.int(1) }, () => p.tech()) }),
   UnitUpgraded: (p) => ({ unit: p.unit(), owner: p.player(false), to: p.chance() ? p.of(p.units).kind : p.kind(), gold: 90 }),
   SiegeBought: (p) => ({ unit: p.unit(), owner: p.player(false), gold: p.of([0, 40]) }),

@@ -22,6 +22,7 @@ import { resetSessionUi, useGame } from '../store';
 import { pickerClick } from '../map/tilePickers';
 import { hideUnmetLandmarks, unmetTeam, withDeclaredWars } from '../empires';
 import { FixtureClient } from '../test/fixtureEngine';
+import { artifactsIn, copyIssuesIn } from '../test/textArtifacts';
 import type { DeedProgress, Event, Faction, ProductionItem, MissionDemand, MissionStatus, MissionTarget, MissionView, Order, PlayerView } from '../types';
 import { stepInstruction, targetElement } from '../ui/Advisor';
 import { advisorSuggestion, howToWin } from '../ui/advisorModel';
@@ -503,14 +504,14 @@ describe('the great deed', () => {
     expect(forMission(view)).toBe('Counts toward your mission');
   });
   it('is not listed at all until then, so no row says it is switched off', () => {
-    const asks = missionTrees()!.get('Celts')!.missions.find((m) => m.great_deed !== undefined)!;
-    const celts = (status: MissionStatus): PlayerView => ({ ...stand({ [`${asks.chapter}.${asks.route}`]: [status, { city: home }] }),
-      players: view.players.map((p) => (p.id === 0 ? { ...p, faction: 'Celts' as const } : p)),
-      actions: { ...view.actions!, wild: { blocker: null, sites: [], with_camp: 0, cities: 1 } } });
-    expect(goalRow(celts('available'), [])).toBeNull();
-    expect(goalRow(celts('active'), [])).toMatchObject({ kind: 'CallTheWild' });
+    const asks = missionTrees()!.get('Athens')!.missions.find((m) => m.great_deed !== undefined)!;
+    const athens = (status: MissionStatus): PlayerView => ({ ...stand({ [`${asks.chapter}.${asks.route}`]: [status, { city: home }] }),
+      players: view.players.map((p) => (p.id === 0 ? { ...p, faction: 'Athens' as const } : p)),
+      actions: { ...view.actions!, broadcast: { blocker: null, techs_each: 3, receivers: [1] } } });
+    expect(goalRow(athens('available'), [])).toBeNull();
+    expect(goalRow(athens('active'), [])).toMatchObject({ kind: 'Broadcast' });
     // Nor does the advisor ask for it while the mission's start is refused (#5077).
-    const offered = { ...stand({ [`${asks.chapter}.${asks.route}`]: ['available', { cities: [{ city: home, deeds: asks.deeds.map(() => deed(0, 1)) }] }] }, celts('available')), turn: 30 };
+    const offered = { ...stand({ [`${asks.chapter}.${asks.route}`]: ['available', { cities: [{ city: home, deeds: asks.deeds.map(() => deed(0, 1)) }] }] }, athens('available')), turn: 30 };
     const begin: Order[] = [{ type: 'PursueMission', chapter: asks.chapter, route: asks.route, city: home }], key = `tip:missionDeed:${asks.chapter}-${asks.route}`;
     expect(strategyTip(offered, {}, false, null, begin)?.id).toBe(key);
     expect(strategyTip(offered, {}, false, null, [], null, {}, [], null, undefined, begin)?.id).not.toBe(key);
@@ -529,12 +530,12 @@ describe('what missions replace', () => {
       const events: Event[] = [
         { type: 'TombStarted', player: p, turns: 0 }, { type: 'TombPaused', player: p, turns: 3 } as Event, { type: 'SignalBroadcast', from: p, receivers: [1 - p], techs_each: 3 },
         { type: 'RoadsLaid', owner: p, city: home, at: { q: 0, r: 0 }, linked: 2 } as Event, { type: 'VeteranRetired', player: p, unit: 1, kind: 'Hoplite' as never, city: home, retired: 3, of: 3 },
-        { type: 'VeteranRetired', player: p, unit: 1, kind: 'Hoplite' as never, city: home, retired: 1, of: 3 }, { type: 'WildCalled', player: p, camps: 2 },
+        { type: 'VeteranRetired', player: p, unit: 1, kind: 'Hoplite' as never, city: home, retired: 1, of: 3 },
       ];
       said.push(...formatEvents(events, contextFromViews(view, view)).flatMap((l) => [l.text, ...l.details ?? []]));
       for (const m of momentsForTurn(events, 0, view, view)) said.push(m.title, m.effect, ...m.details);
     }
-    for (const action of [{ action: 'Broadcast' }, { action: 'CallTheWild' }, { action: 'Tomb', build: true }] as const) said.push(describeOrder({ type: 'Action', action }, view));
+    for (const action of [{ action: 'Broadcast' }, { action: 'Tomb', build: true }] as const) said.push(describeOrder({ type: 'Action', action }, view));
     for (const building of ['ImperialDiwan', 'WallsOfConstantinople', 'YamRelayStation', 'Agoge'] as const) {
       const unlock = { tech: 'Currency', item: { kind: 'Building', building } };
       const h = unlockHover({ kind: 'unlock', label: building, item: unlock.item, unlock } as never, 'India') as BuildingHover;
@@ -880,6 +881,95 @@ describe('the screens', () => {
     expect(choices()).toBeNull();
     await card({ ...v, missions: v.missions!.map((x) => ({ ...x, deeds: x.deeds?.map(() => deed(100, 100)) })) });
     expect(host.querySelector('.ms-gift')).toBeNull();
+  });
+
+  it('suggests enough Gold to cover a negative gift balance and explains why', async () => {
+    const tree = missionTree('Switzerland')!;
+    const giftMission = tree.missions.find((t) => t.gift !== undefined && !t.subsidy)!;
+    const subsidyMission = tree.missions.find((t) => t.subsidy)!;
+    const [p1, p2] = [...new Map(view.players.filter((p) => p.team !== view.team).map((p) => [p.team, p])).values()];
+    const india = { ...p1!, faction: 'India' as Faction };
+    const egypt = { ...p2!, faction: 'Egypt' as Faction };
+    const rel = view.diplomacy.relations[0]!;
+    const makeView = (m: MissionText, gold: number, giftsBack: [number, number][], rivalFaction: Faction = 'India', subsidyWar = false, have = 0): PlayerView => ({
+      ...holding(stand({ [`${m.chapter}.${m.route}`]: ['active', { city: home, deeds: m.deeds.map(() => deed(have, 100)), gifts_back: giftsBack }] }), gold),
+      players: [{ ...view.players[0]!, faction: 'Switzerland' }, { ...india, faction: rivalFaction }, egypt],
+      diplomacy: {
+        ...view.diplomacy,
+        deals: true,
+        met: [india.team, egypt.team],
+        relations: [
+          { ...rel, a: view.team, b: india.team, state: 'Peace' },
+          { ...rel, a: view.team, b: egypt.team, state: 'Peace' },
+          { ...rel, a: india.team, b: egypt.team, state: subsidyWar ? 'War' : 'Peace' },
+        ],
+      },
+    });
+    const renderCard = (game: PlayerView, m: MissionText, orders: Order[] = [], mine = true) =>
+      show(<MissionCardBody view={game} node={missionNode(game, 0, m, orders)} tree={tree} mine={mine} orders={orders} />);
+    const pick = async (playerId: number) => {
+      const sel = host.querySelector<HTMLSelectElement>('.ms-gift select')!;
+      await act(async () => {
+        sel.value = String(playerId);
+        sel.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+    };
+
+    // Choosing India (balance -19) fills 119 and explains why; switching to Egypt (0) fills 100 with no note.
+    const v = makeView(giftMission, 250, [[india.team, 19]]);
+    await renderCard(v, giftMission);
+    await pick(india.id);
+    expect(host.querySelector('input')?.value).toBe('119');
+    const note = host.querySelector('[data-testid="gift-back"]')?.textContent;
+    expect(note).toBe('19 Gold from India counts against your gift, so it takes 119.');
+    expect(artifactsIn(note!)).toEqual([]);
+    expect(copyIssuesIn(note!)).toEqual([]);
+
+    await pick(egypt.id);
+    expect(host.querySelector('input')?.value).toBe('100');
+    expect(host.querySelector('[data-testid="gift-back"]')).toBeNull();
+
+    // Updating progress without unmounting refreshes the suggested amount for the same recipient.
+    await renderCard(makeView(giftMission, 250, [[india.team, 19]], 'India', false, 81), giftMission);
+    expect(host.querySelector('input')?.value).toBe('19');
+
+    // Treasury below 119 clamps the input to free Gold, while the note still states the full 119 needed.
+    await renderCard(makeView(giftMission, 50, [[india.team, 19]]), giftMission);
+    await pick(india.id);
+    expect(host.querySelector('input')?.value).toBe('50');
+    expect(host.querySelector('[data-testid="gift-back"]')?.textContent)
+      .toBe('19 Gold from India counts against your gift, so it takes 119.');
+
+    // Plural people take "the".
+    await renderCard(makeView(giftMission, 250, [[india.team, 19]], 'Aztecs'), giftMission);
+    await pick(india.id);
+    expect(host.querySelector('[data-testid="gift-back"]')?.textContent)
+      .toBe('19 Gold from the Aztecs counts against your gift, so it takes 119.');
+
+    // A queued gift to India (50) only contributes 31 after its -19 balance, so Egypt still needs 69.
+    await renderCard(v, giftMission, [{ type: 'GiveGold', to: india.id, amount: 50 }]);
+    await pick(egypt.id);
+    expect(host.querySelector('input')?.value).toBe('69');
+    expect(host.querySelector('[data-testid="gift-back"]')).toBeNull();
+
+    // Once Egypt already has 100 queued, picking India reports that enough is queued rather than asking for 19.
+    await renderCard(v, giftMission, [{ type: 'GiveGold', to: egypt.id, amount: 100 }]);
+    await pick(india.id);
+    expect(host.querySelector('[data-testid="gift-back"]')).toBeNull();
+    expect(host.textContent).toContain('You’ve already queued at least 100 Gold in gifts.');
+
+    // A subsidy mission also covers a negative balance for an eligible recipient.
+    const sub = makeView(subsidyMission, 250, [[india.team, 19]], 'India', true);
+    await renderCard(sub, subsidyMission);
+    await pick(india.id);
+    expect(host.querySelector('input')?.value).toBe('119');
+    expect(host.querySelector('[data-testid="gift-back"]')?.textContent)
+      .toBe('19 Gold from India counts against your gift, so it takes 119.');
+
+    // A rival's card never shows the gift balance.
+    await renderCard(v, giftMission, [], false);
+    expect(host.querySelector('.ms-gift')).toBeNull();
+    expect(host.querySelector('[data-testid="gift-back"]')).toBeNull();
   });
 
   it('the card reads the live need, not the number in the rule', async () => {

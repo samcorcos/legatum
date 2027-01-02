@@ -6,6 +6,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AlarmScreen } from '../celebrate/AlarmScreen';
 import { MeetingTakeover } from '../celebrate/MeetingTakeover';
+import { MissionGift } from '../missions/MissionGift';
 import { empireTitle } from '../empires';
 import { EMPIRE_AGE } from '../empireUnlock';
 import { openShortPayment } from '../openPayment';
@@ -71,6 +72,18 @@ const WAYS: Record<string, Way[]> = {
     act(() => useGame.setState({ report: { turn: 119, hash: '', lines: [[]], events: [[]], moments: [[]], alarms: [[{ kind: 'war', team: 1, events: [], line: { icon: 'war', tone: 'bad', text: 'Rome declared War', details: [], players: [1], weight: 9, category: 'diplomacy' } }]] } as never }));
     show(<AlarmScreen />);
     press('Open diplomacy');
+  } }],
+  'missions/MissionGift.tsx': [{ from: 'a subsidy mission with no eligible war targets', section: 'Diplomacy', player: true, go: () => {
+    const v: PlayerView = { ...view(), diplomacy: { ...view().diplomacy, deals: true, legacy: false, relations: view().diplomacy.relations.map((r) => ({ ...r, state: 'Peace' })) } };
+    act(() => useGame.setState({ views: [v] }));
+    const node = {
+      chapter: 1, route: 2, state: 'active' as const, was: 'active' as const, percent: 0, done: 0,
+      text: { chapter: 1, route: 2, age: 2, age_name: 'Classical', held: false, name: 'Set foe against foe', vp: 1, why: '', history: '', site: [], rival_site: [], deeds: ['Give 100 Gold'], rival_deeds: ['Give 100 Gold'], prize: { kind: 'Gold' as const, amount: 50, name: 'Gold', rule: '' }, gift: 0, subsidy: true },
+      words: { mine: ['Give 100 Gold'], rival: ['Give 100 Gold'] },
+      view: { player: 0, chapter: 1, route: 2, status: 'active' as const, deeds: [{ have: 0, need: 100, done: false }] },
+    };
+    show(<MissionGift view={v} node={node} orders={[]} />);
+    press('See Wars and Alliances');
   } }],
 };
 function race() {

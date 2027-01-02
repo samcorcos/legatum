@@ -19,6 +19,7 @@ import { useConnectionOver, useUnitCardLeads } from './turnLead';
 import { useAdvisor } from './advisorModel';
 import { attackableEnemies } from '../map/unitEra';
 import { foundCityUnitBlocker, isFounderCandidate, isReadyFounder, settlementSite } from '../settlement';
+import { settlerFoundCaptureRisk, settlerMoveCaptureRisk } from '../settlerRisk';
 import { COLONIA_FOUND_LABEL, coloniaView, isColoniaFounder } from '../goalCities';
 import { siegeBlocker, upgradeCheck } from './UnitImprovements';
 import { pendingSpend } from './productionPurchases';
@@ -164,6 +165,13 @@ export function useUnitCard(unit: UnitView, view: PlayerView) {
   const canFound = mine && isFounderCandidate(view, unit);
   const readyToFound = mine && isReadyFounder(view, unit);
   const foundBlocked = canFound ? foundCityUnitBlocker(view, unit) : null;
+  // Unescorted Settler capture-on-found / exposed-move warning (#5402): Phase 3-4 Movement resolves before Phase 5 FoundCity.
+  const settlerCaptureRisk = !mine || over || doomed || unit.kind !== 'Settler' ? null
+    : !broken && pending && (pending.type === 'MoveUnit' || pending.type === 'MoveUnitPath')
+      ? settlerMoveCaptureRisk(view, unit, pending, orders, errors)
+      : canFound && !foundBlocked
+        ? settlerFoundCaptureRisk(view, unit, orders, errors)
+        : null;
   // Rome's Colonia Victrix: a level 3 melee veteran on a site that counts founds it, and the button says so.
   const deedView = coloniaView(view, orders);
   const coloniaHere = canFound && !foundBlocked && coloniaSiteHere(deedView, unit);
@@ -178,5 +186,5 @@ export function useUnitCard(unit: UnitView, view: PlayerView) {
   const lead = closed ? (movePrimary && !pending ? 'move' : null) : unitLead({ leads: leads && !pending, scout: unit.kind === 'Scout', roleAction, canFound, coloniaHere, improvePrimary, movePrimary,
     preferShot, canExplore: canAutoExplore(unit.kind), locked, moveLessonTile });
   const primaryImprovement = lead === 'upgrade' || lead === 'siege' ? lead : null;
-  return { orders, leads, quiet, errors, mode, observerActive, mine, over, strengthTargets, strengthKey, barbarianStrengthKey, onlyBarbarianStrength, unitTile, onWater, ground, canFortify, closed, owner, unmet, shoots, range, cityHere, moves, moveBonus, level, teammate, exploring, pending, pendingPromote, pendingRename, veteranName, canRename, healedLastTurn, releasedFrom, released, standing, errs, stats, bow, madeBy, fromLabel, col, veteran, retiring, locked, cityFire, doomed, canShoot, lastShot, upgradeSavesIt, pendingText, status, broken, why, spend, upgradeOrder, siegeOrder, upgradeAt, siegeAt, upgradeBalance, siegeBalance, gold, siegeGold, upgrade, fireLine, siegeBlocked, roleAction, improvePrimary, movePrimary, canFound, readyToFound, foundBlocked, coloniaHere, deedView, foundLabel, healBlocked, healOffered, healForecastText, healReasonId, moveLessonTile, lead, primaryImprovement };
+  return { orders, leads, quiet, errors, mode, observerActive, mine, over, strengthTargets, strengthKey, barbarianStrengthKey, onlyBarbarianStrength, unitTile, onWater, ground, canFortify, closed, owner, unmet, shoots, range, cityHere, moves, moveBonus, level, teammate, exploring, pending, pendingPromote, pendingRename, veteranName, canRename, healedLastTurn, releasedFrom, released, standing, errs, stats, bow, madeBy, fromLabel, col, veteran, retiring, locked, cityFire, doomed, canShoot, lastShot, upgradeSavesIt, pendingText, status, broken, why, spend, upgradeOrder, siegeOrder, upgradeAt, siegeAt, upgradeBalance, siegeBalance, gold, siegeGold, upgrade, fireLine, siegeBlocked, roleAction, improvePrimary, movePrimary, canFound, readyToFound, foundBlocked, settlerCaptureRisk, coloniaHere, deedView, foundLabel, healBlocked, healOffered, healForecastText, healReasonId, moveLessonTile, lead, primaryImprovement };
 }

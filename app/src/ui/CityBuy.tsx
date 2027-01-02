@@ -19,6 +19,7 @@ import {
   PRIOR_PURCHASE_PERCENT, buyChoice, buyIsPrimary, myCityBuy, priceLines, publicCityBuy,
   renameSeats, withBuy, withoutBuy,
 } from '../buyCity';
+import { buyCityMissionConflict } from '../orderConflicts';
 import './CityBuy.css';
 
 const NO_ORDERS: Order[] = [];
@@ -49,11 +50,13 @@ export function CityBuy({ view, city }: { view: PlayerView; city: CityView }) {
     const undo = () => edit((os) => withoutBuy(os));
     const owner = empireOfPlayer(view, city.owner);
     const label = `Buy ${city.name} (${thousands(choice.price)} Gold)`;
+    const missionConflict = buyCityMissionConflict(view, city.id, orders, errors);
     return <section className="city-buy" data-testid="city-buy">
       <Tip as="div" content={<BreakdownTable b={{ total: buy.price, parts: priceLines(buy.breakdown) }} title={`Price of ${city.name}`} unit="Gold" />}>
         <div className="city-buy-title"><Icon name="yield-gold" size={16} /> Buy for <Amount n={choice.price} unit="Gold" /></div>
       </Tip>
       {choice.reason && !choice.queued && <p className="city-buy-why" role="note" data-testid="buy-city-why">{choice.reason}.</p>}
+      {missionConflict && <p className="city-buy-refused city-buy-mission-warning" role="alert" data-testid="buy-city-mission-warning"><Icon name="ui-alert" size={13} className="ui-mark" /> {missionConflict.text}</p>}
       <div ref={button} className="foreign-city-buttons">
         <button className={`btn${choice.reason || choice.queued || quiet ? '' : ' primary'}`} data-testid="buy-city-offer"
           aria-pressed={choice.queued && !choice.refused} disabled={!!choice.refused || (!!choice.reason && !choice.queued)} onClick={choice.queued ? undo : buyNow}>

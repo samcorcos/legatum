@@ -18,7 +18,7 @@ function fixture(first: Faction, second: Faction) {
   setup.width = setup.height = 20;
   setup.players = setup.players.slice(0, 2).map((p, team) => ({ ...p, team, is_human: true }));
   const s = createState(setup);
-  s.units = []; s.nextUnitId = 0; s.cities = []; s.nextCityId = 0;
+  s.units = []; s.nextUnitId = 0; s.cities = []; s.nextCityId = 0; s.barbarians = undefined;
   blankMap(s, 'Grassland'); s.ruin.fill(0); s.owner.fill(-1); s.tileCity.fill(-1);
   for (const relation of s.diplomacy?.relations ?? []) relation.state = 'Peace';
   return s;

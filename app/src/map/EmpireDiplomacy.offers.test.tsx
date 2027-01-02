@@ -198,3 +198,26 @@ it('gives a reply one plain line and keeps the AI score, in plain words, behind 
   expect(item.querySelector('strong')!.textContent).toMatch(/ declined your Alliance offer · turn 3$/);
   expect(item.querySelector('strong .neg')).not.toBeNull();
 });
+
+it('warns on an accepted Peace when an arriving melee order targets that empire’s city (#5446)', async () => {
+  const target = { q: 4, r: 2 };
+  await start({
+    edit: (v) => {
+      Object.assign(v.diplomacy.relations.find((r) => (r.a === 0 && r.b === 1) || (r.a === 1 && r.b === 0))!, { state: 'War', effective_turn: 1 });
+      const enemyId = v.players.find((p) => p.team === 1)!.id;
+      v.cities.push({ id: 91, name: 'Ariminum', owner: enemyId, pos: target, population: 3, hp: 50, max_hp: 200, strength: 15, is_capital: false, walls: false, great_works: [] } as never);
+      v.units.push({ id: 901, owner: 0, kind: 'Spearman', military: true, pos: { q: 3, r: 2 }, max_moves: 2 } as never, { id: 902, owner: 0, kind: 'Archer', military: true, pos: { q: 2, r: 2 }, max_moves: 2 } as never);
+      v.diplomacy.proposals = [{ id: 55, kind: 'Peace', from: 1, to: 0, proposer: enemyId, created_turn: 1, respond_by: 4, relation_version: 0, consents: [1], settlement: { cities: [], claims: [] } }];
+      v.diplomacy.actions.push({ order: { type: 'RespondToProposal', proposal: 55, accept: true }, cost: 0, effective_turn: 2, blocked_reason: null });
+    },
+  });
+  act(() => useGame.setState({ orders: [[{ type: 'RespondToProposal', proposal: 55, accept: true }, { type: 'MoveUnit', unit: 901, to: target }]], errors: [[]] }));
+  render();
+  expect(container.querySelector('[data-testid=answer-row] [data-testid=peace-capture-warning]')?.textContent).toContain('If you take Ariminum this turn, this Peace is cancelled.');
+  act(() => useGame.setState({ orders: [[{ type: 'RespondToProposal', proposal: 55, accept: true }, { type: 'RangedAttack', unit: 902, target }]], errors: [[]] }));
+  expect(container.querySelector('[data-testid=peace-capture-warning]')).toBeNull();
+  act(() => useGame.setState({ orders: [[{ type: 'RespondToProposal', proposal: 55, accept: true }, { type: 'MoveUnit', unit: 901, to: target }]], errors: [[{ index: 1, message: 'Blocked' }]] }));
+  expect(container.querySelector('[data-testid=peace-capture-warning]')).toBeNull();
+  act(() => useGame.setState({ orders: [[{ type: 'ProposeSettlement', to: 1, cities: [91] }, { type: 'MoveUnit', unit: 901, to: target }]], errors: [[]] }));
+  expect(container.querySelector('[data-testid=peace-capture-warning]')).toBeNull();
+});

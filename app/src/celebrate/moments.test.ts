@@ -87,6 +87,7 @@ describe('truthful ruin moments', () => {
   it('uses the owner faction for production, captured buildings and ruin purchases', () => {
     const after = structuredClone(view);
     after.players.find((p) => p.id === 0)!.faction = 'Athens';
+    after.economy.gold = 80;
     const city = after.cities.find((c) => c.owner === 0)!;
     city.detail!.buildings = ['Library'];
     const item = { kind: 'Building' as const, building: 'Library' as const };
@@ -157,6 +158,190 @@ describe('truthful ruin moments', () => {
   });
   it('keeps lore free of fabricated numerical effects', () => {
     expect(ruinText(gold, () => 'Home').lore).not.toMatch(/\d/);
+  });
+
+  describe('gold ruin card current treasury arithmetic (#5455)', () => {
+    const setupGoldTurn = (afterGold: number, buyCost: number | null) => {
+      const after = structuredClone(view);
+      after.economy.gold = afterGold;
+      const city = after.cities.find((c) => c.owner === 0)!;
+      city.name = 'Agra';
+      city.detail!.producing = buyCost === null ? null : { kind: 'Unit', unit: 'Spearman' };
+      city.detail!.buy_cost = buyCost;
+      return { after, city };
+    };
+
+    it('uses current treasury with positive income shortfall and drops the banked line', () => {
+      const { after } = setupGoldTurn(107, 160);
+      const reward: RuinReward = { kind: 'Gold', amount: 40, balance: 106, affordable: null };
+      const [card] = momentsForTurn([find(reward)], 0, view, after);
+      expect(card.details).toEqual([
+        'Treasury: 107 Gold.',
+        'Current Buy: Spearman, 160 Gold in Agra. 53 more Gold needed.',
+      ]);
+      // Shown treasury + Gold needed = Buy cost (107 + 53 = 160)
+      const shown = Number(card.details[0].match(/Treasury: (\d+) Gold\./)![1]);
+      const needed = Number(card.details[1].match(/(\d+) more Gold needed\./)![1]);
+      expect(shown + needed).toBe(160);
+      expect(card.details.join(' ')).not.toContain('Banked for your next Buy order.');
+      expect(card.details.join(' ')).not.toContain('Treasury at discovery');
+    });
+
+    it('shows Affordable now when post-income treasury reaches Buy cost', () => {
+      const { after } = setupGoldTurn(160, 160);
+      const reward: RuinReward = { kind: 'Gold', amount: 40, balance: 155, affordable: null };
+      const [card] = momentsForTurn([find(reward)], 0, view, after);
+      expect(card.details).toEqual([
+        'Treasury: 160 Gold.',
+        'Current Buy: Spearman, 160 Gold in Agra. Affordable now.',
+      ]);
+    });
+
+    it('keeps Made affordable only when current treasury still covers the cost', () => {
+      const item = { kind: 'Unit' as const, unit: 'Spearman' as const };
+      const { after: keptAfter, city: keptCity } = setupGoldTurn(165, 160);
+      const reward: RuinReward = { kind: 'Gold', amount: 40, balance: 162, affordable: { city: keptCity.id, item, cost: 160 } };
+      const [keptCard] = momentsForTurn([find(reward)], 0, view, keptAfter);
+      expect(keptCard.details).toEqual([
+        'Treasury: 165 Gold.',
+        'Made affordable: Spearman, 160 Gold in Agra.',
+        'Current Buy: Spearman, 160 Gold in Agra. Affordable now.',
+      ]);
+
+      // Negative income or later spending drops treasury below 160: omit Made affordable
+      const { after: undoneAfter } = setupGoldTurn(152, 160);
+      const [undoneCard] = momentsForTurn([find(reward)], 0, view, undoneAfter);
+      expect(undoneCard.details).toEqual([
+        'Treasury: 152 Gold.',
+        'Current Buy: Spearman, 160 Gold in Agra. 8 more Gold needed.',
+      ]);
+      const shown = Number(undoneCard.details[0].match(/Treasury: (\d+) Gold\./)![1]);
+      const needed = Number(undoneCard.details[1].match(/(\d+) more Gold needed\./)![1]);
+      expect(shown + needed).toBe(160);
+      expect(undoneCard.details.join(' ')).not.toContain('Made affordable');
+    });
+
+    it('keeps Athens bonus line on own Gold ruin card while dropping banked line', () => {
+      const { after } = setupGoldTurn(107, 160);
+      after.players.find((p) => p.id === 0)!.faction = 'Athens';
+      const reward: RuinReward = { kind: 'Gold', amount: 40, balance: 106, affordable: null };
+      const [card] = momentsForTurn([{ ...find(reward), bonus_science: 20 }], 0, view, after);
+      expect(card.details).toEqual([
+        'Treasury: 107 Gold.',
+        'Current Buy: Spearman, 160 Gold in Agra. 53 more Gold needed.',
+        '+20 Science (Athens).',
+      ]);
+    });
+
+    it('keeps treasury, buy, Athens, and research lines together on own Athens Gold ruin card', () => {
+      const { after } = setupGoldTurn(107, 160);
+      after.players.find((p) => p.id === 0)!.faction = 'Athens';
+      const reward: RuinReward = { kind: 'Gold', amount: 40, balance: 106, affordable: null };
+      const [card] = momentsForTurn([{
+        ...find(reward),
+        bonus_science: 20,
+        bonus_research: { tech: 'BronzeWorking', cost: 26, progress_before: 12, income: 2, turns_saved: 7, completes: true },
+      }], 0, view, after);
+      expect(card.tier).toBe('major');
+      expect(card.details).toEqual([
+        'Treasury: 107 Gold.',
+        'Current Buy: Spearman, 160 Gold in Agra. 53 more Gold needed.',
+        '+20 Science (Athens).',
+        'Bronze Working completed this turn.',
+        '12 → 32 / 26 Science before this turn’s research is counted; includes 2 income this turn.',
+      ]);
+    });
+
+    it('omits the Athens line on own Athens Gold ruin card when bonus_science is 0', () => {
+      const { after } = setupGoldTurn(107, 160);
+      after.players.find((p) => p.id === 0)!.faction = 'Athens';
+      const reward: RuinReward = { kind: 'Gold', amount: 40, balance: 106, affordable: null };
+      const [card] = momentsForTurn([{ ...find(reward), bonus_science: 0 }], 0, view, after);
+      expect(card.details).toEqual([
+        'Treasury: 107 Gold.',
+        'Current Buy: Spearman, 160 Gold in Agra. 53 more Gold needed.',
+      ]);
+      expect(card.details.join(' ')).not.toContain('Athens');
+    });
+
+    it('leaves ruinText (Turn report) and ally Gold ruin cards unchanged', () => {
+      const reward: RuinReward = { kind: 'Gold', amount: 40, balance: 106, affordable: null };
+      expect(ruinText(reward, () => 'Agra').details).toEqual([
+        'Treasury at discovery: 106 Gold.',
+        'Banked for your next Buy order.',
+      ]);
+      const { after } = setupGoldTurn(107, 160);
+      const ally = after.players.find((p) => p.id === 1)!;
+      ally.team = after.team;
+      const [allyCard] = momentsForTurn([find(reward, 1)], 0, view, after);
+      expect(allyCard.partner).toBe(true);
+      expect(allyCard.details).toEqual([
+        'Treasury at discovery: 106 Gold.',
+        'Banked for your next Buy order.',
+      ]);
+    });
+  });
+});
+
+describe('natural wonder discovery details (#5457)', () => {
+  it('sets keepDetails on all three Natural Wonder forms while leaving ruin cards unchanged', () => {
+    const at: Hex = { q: 2, r: 1 };
+    const idx = tileIndex(at, view.width, view.height);
+    const hidden = structuredClone(view);
+    hidden.tiles[idx] = { ...hidden.tiles[idx], explored: false, visible: false, wonder: null, wonder_found: false };
+
+    // 1. First-finder WonderDiscovered card
+    const discoveredAfter = structuredClone(view);
+    discoveredAfter.tiles[idx] = { ...discoveredAfter.tiles[idx], explored: true, visible: true, wonder: 'HaLongBay', wonder_found: true };
+    const [discovered] = momentsForTurn(
+      [{ type: 'WonderDiscovered', owner: 0, at, wonder: 'HaLongBay', gold: 0, science: 50 }],
+      0,
+      hidden,
+      discoveredAfter,
+    );
+    expect(discovered).toMatchObject({
+      title: 'Ha Long Bay',
+      kicker: 'Natural wonder discovered',
+      naturalWonder: 'HaLongBay',
+      keepDetails: true,
+    });
+    expect(discovered.details[0]).toBe('The city that owns this tile gets +25% Food. It scores no VP.');
+
+    // 2. Map-revealed already-claimed Natural Wonder card
+    const [claimed] = momentsForTurn([], 0, hidden, discoveredAfter);
+    expect(claimed).toMatchObject({
+      title: 'Ha Long Bay',
+      kicker: 'Natural wonder discovered',
+      naturalWonder: 'HaLongBay',
+      noReward: true,
+      keepDetails: true,
+    });
+    expect(claimed.details[0]).toBe('The city that owns this tile gets +25% Food. It scores no VP.');
+
+    // 3. Map-revealed unclaimed Natural Wonder card ("Natural wonder on the map")
+    const unclaimedAfter = structuredClone(view);
+    unclaimedAfter.tiles[idx] = { ...unclaimedAfter.tiles[idx], explored: true, visible: true, wonder: 'HaLongBay', wonder_found: false };
+    const [unclaimed] = momentsForTurn([], 0, hidden, unclaimedAfter);
+    expect(unclaimed).toMatchObject({
+      title: 'Ha Long Bay',
+      kicker: 'Natural wonder on the map',
+      keepDetails: true,
+    });
+    expect(unclaimed.naturalWonder).toBeUndefined();
+    expect(unclaimed.details).toEqual(['The city that owns this tile gets +25% Food. It scores no VP.']);
+
+    // 4. Ruin cards stay unchanged (do not set keepDetails)
+    const city = view.cities.find((c) => c.owner === 0)!;
+    const ruinRewards: RuinReward[] = [
+      gold,
+      { kind: 'Science', amount: 25, research: null },
+      { kind: 'Population', city: city.id, amount: 1, population: city.population + 1, yields: { food: 1, production: 0, gold: 0, science: 0 } },
+      { kind: 'FreeScout', unit: 9 },
+    ];
+    for (const reward of ruinRewards) {
+      const [ruinCard] = map([find(reward)]);
+      expect(ruinCard.keepDetails).toBeUndefined();
+    }
   });
 });
 

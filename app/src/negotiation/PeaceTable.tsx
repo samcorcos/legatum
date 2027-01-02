@@ -3,6 +3,7 @@
 // With an offer of theirs open it is your counter-offer; with no free city left to them, it imposes Peace.
 import { useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { concessionText, dealText, fallenLines, garrisonsText, IMPOSE_WHEN, imposeText, offerBacklash, offerClaims, ours, riskOf, wearinessCost } from '../limitedWars';
+import { peaceCaptureWarning } from '../peaceCaptureWarning';
 import { useSettlementDraft } from '../settlementDraft';
 import { goldTerm } from '../deals';
 import { offerForecast, offerHeadline, respondToOffer } from '../diplomacyTerms';
@@ -69,6 +70,9 @@ export function PeaceTable({ view, front, offer, asking = false, ask: first, cha
   const risk = riskOf(view, front, riskTeam, effect.find((b) => b.team === riskTeam), d.impose || reading ? 'at_signing' : 'at_answer'), crosses = risk.over && risk.now < risk.line && riskTeam === view.team;
 
   const accept = offer && replyAction(view, offer.id, true), decline = offer && replyAction(view, offer.id, false);
+  const orders = useGame((s) => s.orders[s.seat]), errors = useGame((s) => s.errors[s.seat]);
+  const captureWarning = (reading ? !accept?.blocked_reason : d.impose && !blocked)
+    ? peaceCaptureWarning(view, team, orders, errors) : null;
   const reply = (a: DiplomaticAction) => { close(); respondToOffer(offer!, a, plannedView(view), chain); };
   const back = () => { typed.clear(); next(); if (asking) toDeal(); else { d.reset(); stop(); } };
   const mission = peaceTerms(view, team);
@@ -156,6 +160,7 @@ export function PeaceTable({ view, front, offer, asking = false, ask: first, cha
         {fallen.map((line) => <p key={line} className="nt-fallen" data-testid="settle-fallen">{line}</p>)}
         {reading && accept?.blocked_reason && <p className="nt-blocked" data-testid="answer-blocked">Can’t accept now: {sentence(accept.blocked_reason)}</p>}
         {!reading && blocked && <p className="nt-blocked" role={invalid ? 'alert' : undefined}>{sentence(blocked)}</p>}
+        {captureWarning && <p className="nt-joins" role="status" data-testid="peace-capture-warning"><Icon name="ui-alert" size={14} />{captureWarning}</p>}
         {reading ? <ReplyActs key={offer.id} accept={accept} decline={decline} onAnswer={reply} onLater={close} onChange={!readOnly && !changing && (known.length > 0 || asked.length > 0) ? changeTerms : undefined} /> : <div className={`nt-acts${left ? ' pt-acts' : ''}`}>
           {left}
           <Act ref={step === 'send' ? primary : undefined} primary={step === 'send' && !refused} data-testid="settlement-propose" disabled={!!blocked} onClick={send}>{d.button}</Act>

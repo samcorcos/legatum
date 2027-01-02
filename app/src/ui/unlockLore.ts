@@ -54,6 +54,7 @@ export const PIECE_LORE: Record<string, string> = {
   'Reisläufer': 'Swiss mercenaries took service with rulers abroad. The king of France chose Swiss soldiers to guard him and his palace.',
   Panzer: 'In 1940 many French tanks matched German ones in armour or guns. Few French command tanks had a radio the crew could speak over.',
   'Chariot Archer': 'One man drove an Egyptian war chariot while the other shot arrows. The archer also carried a spear.',
+  Conscript: 'From 1699 Russian villages had to furnish quotas of peasant men forced to leave their homes and serve in regular musket regiments.',
   Cossack: 'The Don Cossacks served the tsars as light cavalry on the southern frontier and fought to keep their own privileges.',
   'Warak\'aq': 'An Inca slinger swung a stone in a woven band and let go of one end to send the stone flying.',
   Keshig: 'The keshig guarded the Mongol khan. Young men in the guard learnt how to move and supply an army.',

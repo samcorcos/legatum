@@ -115,7 +115,7 @@ export function factionText(): TextGroup[] {
 
 /** Every faction sheet as rendered (all eight peoples: piece card, goals, hall). */
 export function renderedSheetText(): TextGroup[] {
-  return FACTIONS.map((f) => ({ label: `sheet ${f}`, blocks: [true, false].flatMap((test) => htmlBlocks(renderToStaticMarkup(<FactionSheetView faction={f} sheetId={`sheet-${f}`} peoplesTest={test} />))) }));
+  return FACTIONS.map((f) => ({ label: `sheet ${f}`, blocks: htmlBlocks(renderToStaticMarkup(<FactionSheetView faction={f} sheetId={`sheet-${f}`} />)) }));
 }
 
 /** The Guide, section by section, as rendered. */

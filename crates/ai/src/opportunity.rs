@@ -270,7 +270,6 @@ impl Planner<'_> {
             + if last_city { base } else { 0 }
             + city.capture_bounty.unwrap_or(0) / 4
             + self.sack_gold_value(city) / 4
-            + 400 * self.sack_camp_vp(city)
             + self.mission_denial_value(city)
             + self.greece_captive_tech_value(city)
             + 100 * (self.capital_capture_vp(city) + self.capital_race_vp(city))

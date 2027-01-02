@@ -110,13 +110,26 @@ for (const size of SIZES as readonly Size[]) test.describe(`the advisor is a per
     await expect(card).toBeVisible();
     // Every frame: is he drawn, and where is the card?
     await page.evaluate(() => {
-      const log = { gone: 0, moves: {} as Record<string, string[]>, on: true };
+      const log = { gone: 0, flash: 0, cardSettle: 0, moves: {} as Record<string, string[]>, on: true };
       Object.assign(window, { advisorLog: log });
+      let lastForm: 'figure' | 'card' | null = null;
       const look = () => {
         const drawn = (el: Element | null) => !!el && el.getBoundingClientRect().width > 0 && getComputedStyle(el).visibility !== 'hidden';
+        const figure = document.querySelector('[data-testid=advisor-figure]');
         const aside = document.querySelector<HTMLElement>('[data-testid=advisor]');
-        if (!drawn(document.querySelector('[data-testid=advisor-figure]')) && !drawn(aside)) log.gone++;
-        if (aside && drawn(aside)) {
+        const hasFigure = drawn(figure), hasCard = drawn(aside), settlingCard = !!aside && aside.classList.contains('settling');
+        if (hasFigure) {
+          // While settling after an ordinary card (which hides the resting figure), he must not flash in (#5408).
+          if (lastForm === 'card' && settlingCard) log.flash++;
+          lastForm = 'figure';
+        } else if (aside && hasCard) {
+          lastForm = aside.classList.contains('beside') ? 'figure' : 'card';
+        } else if (lastForm === 'card' && settlingCard) {
+          log.cardSettle++;
+        } else {
+          log.gone++;
+        }
+        if (aside && hasCard) {
           const id = `${aside.dataset.advisorId}:${aside.querySelector('.advisor-step')?.textContent ?? ''}`, at = `${Math.round(aside.offsetLeft / 8)},${Math.round((aside.offsetTop + aside.offsetHeight) / 8)}`;
           const seen = log.moves[id] ??= [];
           if (seen.at(-1) !== at) seen.push(at);
@@ -131,11 +144,14 @@ for (const size of SIZES as readonly Size[]) test.describe(`the advisor is a per
       await page.waitForTimeout(2200);
       if (!await card.isVisible() || before === await card.getAttribute('data-advisor-id')) break;
     }
-    const log = await page.evaluate(() => { const l = (window as unknown as { advisorLog: { gone: number; moves: Record<string, string[]>; on: boolean } }).advisorLog; l.on = false; return l; });
+    const log = await page.evaluate(() => { const l = (window as unknown as { advisorLog: { gone: number; flash: number; cardSettle: number; moves: Record<string, string[]>; on: boolean } }).advisorLog; l.on = false; return l; });
     expect(Object.keys(log.moves).length).toBeGreaterThan(1);
     // Two places at most: where it opened, and one move when the map or a panel changes.
     for (const [id, places] of Object.entries(log.moves)) expect(places.length, `${id}: ${places.join(' ')}`).toBeLessThanOrEqual(2);
+    expect(log.flash).toBe(0);
     expect(log.gone).toBeLessThanOrEqual(2);
+    // Ordinary-card transitions stay brief (~100 ms per step while settling) and never leave the screen blank indefinitely.
+    expect(log.cardSettle).toBeLessThanOrEqual(60);
   });
   test('opens with his advice, not with a flash of his label or his bubble\'s tail', async ({ page }) => {
     await page.addInitScript(() => {

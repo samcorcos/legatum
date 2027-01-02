@@ -558,25 +558,10 @@ export const uniquePieceGain = (faction: Faction, sameAs?: string): string => {
   return piece ? [sameAs ? `${piece.effect}, ${sameAs}` : piece.effect, ...piece.rules.map((r) => r.replace(/\.$/, ''))].join('. ') : '';
 };
 const BYZANTIUM_LEGIONARY = uniquePieceText(UNIQUE_PIECE.Byzantium);
-/** Byzantium's rule break, Buy a city (core `buy_city`, rules 85): the card's rule; the Guide prints `byzantiumBuyCityDetail`. */
+/** Byzantium's rule break, Buy a city (core `buy_city`, rules 85); full pricing lives in the Guide under Cities & research. */
 export const BYZANTIUM_BUY_CITY = 'Buy a bordering rival city with Gold. The Gold goes to its owner.';
 /** Its price, the fall of Constantinople (core `buy_city::collapse`). */
 export const BYZANTIUM_COLLAPSE = 'Lose your capital and your empire falls. Armies keep the cities they hold; the rest become barbarian camps that raid the conqueror.';
-/** The fine print of Buy a city, from core's constants (the Guide and the faction tooltip). */
-export const byzantiumBuyCityDetail = (): string => {
-  const b = RULES.buyCity;
-  return [
-    'Buy a rival’s city that touches your land while you are at Peace or allied with its owner.',
-    'Capitals and original capitals are never for sale, nor is a city still resisting its capture.',
-    `The price is ${b.base} Gold, plus ${b.perPopulation} per population and ${b.buildingPercent}% of the Gold price of its buildings.`,
-    `Each Walls level adds ${b.wallsPercent}%, and each military unit of the owner’s team in or next to the city adds ${b.guardPercent}%.`,
-    'A city that holds VP costs double.',
-    `Each city you have already bought raises future prices by ${b.priorPurchasePercent}%.`,
-    'The sale completes when the turn ends: the city is yours with its population, buildings and land, and its owner gets the Gold.',
-    'You can buy one city per turn.',
-  ].join(' ');
-};
-export const BYZANTIUM_COLLAPSE_DETAIL = 'If a rival captures your capital and you don’t hold it again when that turn’s fighting ends, you are out of the game. Each army keeps the Byzantine cities it holds. Every other Byzantine city becomes a barbarian camp that raids the captor. The bigger the city, the more raiders its camp can hire.';
 export const SWISS_PASSES = 'Swiss units cross Mountains at the same movement cost as Hills.';
 export const SWISS_CHEAP_BUYS = 'You buy buildings and units at 175% of their Production cost in Gold (others pay 200%).';
 export const SWISS_CAPTURE_RULE = 'Lose a city and its captor takes that city’s share of your treasury, by population (twice that for your capital).';
@@ -616,7 +601,7 @@ const CARD_SUMMARY: Partial<Record<Faction, Partial<Record<string, string>>>> = 
   Mongols: { [`u:${KESHIG_KIND}`]: `Charges or shoots at range ${RULES.keshig.range}. A shot cannot take a city` },
   Athens: { 'b:Library': '+5 Science', 'b:Market': '+1 Gold' },
   Egypt: { 'b:Granary': '+3 Food', 'u:Archer': `${RULES.specialUnitNumbers.chariotArcherMoves} moves, +${RULES.specialUnitNumbers.chariotArcherVolleyPercent}% shooting melee units; Forest or Hills take its whole turn` },
-  Russia: { 'b:Mill': '+4 Food, +1 Production; upgrades your Granary', 'u:Cavalry': `+${RULES.cossackHomelandPercent}% combat strength in or next to own territory` },
+  Russia: { 'b:Mill': '+4 Food, +1 Production; upgrades your Granary' },
   Inca: {
     'u:Archer': `Hills & Forest cost 1 move; +${RULES.specialUnitNumbers.warakaqHillsBonusPercent}% ranged strength from Hills`,
     'b:Roadworks': `+1 Food; links cities within ${RULES.tambosRange} tiles (${RULES.railwaysTambosRange} with Railways)`,
@@ -645,14 +630,13 @@ export const GREAT_DEED = {
   India: { name: 'The Imperial Diwan', icon: 'building-imperialdiwan', rule: () => 'Build a Revenue Office in each of your cities, then the Imperial Diwan' },
   Byzantium: { name: 'The Walls of Constantinople', icon: 'building-wallsofconstantinople', rule: () => 'Build the Walls of Constantinople in your first capital' },
   Germany: { name: 'Ruhr Foundries', icon: 'building-foundry', rule: () => `Have a Ruhr Foundry in every city you own (at least ${deedTarget('Germany')} cities)` },
-  Celts: { name: 'Raise the Warbands', icon: 'ui-camp', action: 'Raise the Warbands', rule: () => 'Keep a warband camp in the territory of each of your cities' },
   Mongols: { name: 'The Yam Network', icon: 'building-yamrelaystation', rule: () => 'Build the Yam Relay Station on a tile you choose' },
   Sparta: { name: 'Honour the Veterans', icon: 'building-agoge', unitAction: 'Retire this veteran', rule: () => `Retire ${deedTarget('Sparta')} veterans of level ${RULES.spartaRetireLevel} or higher in a city with an Agoge` },
   Athens: { name: 'Share the Learning', icon: 'building-lyceum', action: 'Share the Learning', rule: () => `Share your learning once: every rival gains ${RULES.signalFreeTechs} free technologies of its choice` },
   Rome: { name: 'Colonia Victrix', icon: 'goal-colonia', rule: () => `Found a city with a level ${RULES.coloniaLevel} melee veteran within ${RULES.coloniaBorderReach} tiles of a rival's land` },
   Inca: { name: 'The Imperial Granaries', icon: 'yield-food', rule: () => `Make at least ${RULES.incaGranariesNetFood} surplus Food a turn across your cities` },
 } satisfies Partial<Record<Faction, GreatDeed>>;
-/** The faction's great deed; undefined for the Aztecs and Russia, whose trees ask for none. */
+/** The faction's great deed; undefined for the Aztecs, the Celts, and Russia, whose trees ask for none. */
 export const greatDeed = (faction: Faction): GreatDeed | undefined => (GREAT_DEED as Partial<Record<Faction, GreatDeed>>)[faction];
 
 const fmtInt = (n: number) => n.toLocaleString('en-US');
@@ -671,12 +655,12 @@ export const FACTION_INFO: Record<Faction, FactionInfo> = {
   India: factionInfo("india", "India", "Akbar's regional courts bind a populous empire.", `Cities can be founded 3 tiles apart. +1 Food in every city. Each other Indian city within ${RULES.indiaNetworkRadius} tiles adds ${RULES.indiaNetworkPercentPerCity}% to Food and Production. A Revenue Office halves the corruption rate in its city.`, uniquePieceText(UNIQUE_PIECE.India), `Corruption cuts all four city yields by ${RULES.indiaYieldPercentPerHex}% per tile beyond ${RULES.indiaCapitalRadius} from the capital, up to 100%. Production never falls below 3.`),
   Byzantium: factionInfo("byzantium", "Byzantium", "Hold Constantinople.", BYZANTIUM_BUY_CITY, BYZANTIUM_LEGIONARY, BYZANTIUM_COLLAPSE),
   Germany: factionInfo("germany", "Germany", "Coal, steel, and skilled hands.", `Your strategic deposits give twice as much. Your Gold and Science projects pay more: ${RULES.germanyProjectGoldPercent}% and ${RULES.germanyProjectSciencePercent}% of a city’s Production. Other empires get ${RULES.projectGoldPercent}% and ${RULES.projectSciencePercent}%.`, uniquePieceText(UNIQUE_PIECE.Germany), 'Each Production building in a German city costs 1 Food.'),
-  Celts: factionInfo("celts", "Celts", "Raid, burn and move on.", `A sack takes ${RULES.celtsSackGoldPerPopulation} Gold per population and raises a warband camp. Barbarians don't attack the Celts.`, '', `Celts burn the cities they capture, except original capitals. A city you founded comes home intact when you retake it. Each barbarian camp within ${RULES.celtsWarbandFeedRadius} tiles of your cities costs ${RULES.celtsWarbandFeedGold} Gold a turn.`),
+  Celts: factionInfo("celts", "Celts", "Raid, burn and move on.", `Hire soldiers with Gold at barbarian camps in or near your land. A sack takes ${RULES.celtsSackGoldPerPopulation} Gold per population and raises a warband camp. Barbarians don't attack the Celts.`, '', `Your cities can’t train or buy land soldiers. Celts burn the cities they capture, except original capitals. A city you founded comes home intact when you retake it.`),
   Mongols: factionInfo("mongols", "Mongols", "Across the steppe, news travels.", "Military units, Scouts too, get +1 move. Settlers keep 2 moves. Start with a Horseman instead of a Spearman. Horse-mounted units cost 33% less Production and Gold. Each city joined by road to another of your cities earns +1 Gold.", uniquePieceText(UNIQUE_PIECE.Mongols), "Mongol military units get no defence bonus from terrain, though fortifying still works. The Mongols never build or upgrade Walls, and a city they capture loses its Walls."),
   Sparta: factionInfo("sparta", "Sparta", "Train in the agoge. Hold the line.", `Spartan military units start at level 1, gain experience 50% faster, and alone can reach level 6, Spartan Veteran. Each level adds ${RULES.promotion.strengthPercent}% to a unit's strength. Hoplites gain +${HOPLITE_PHALANX_STRENGTH} strength next to another Hoplite. The melee line fights at full strength when wounded. Capturing a city fully heals Spartan melee units within 2 tiles.`, uniquePieceText(UNIQUE_PIECE.Sparta), `Settlers and non-military buildings cost 50% more Production, except Walls and its upgrades and the Agoge.`),
   Athens: factionInfo("athens", "Athens", "Debate in the agora. Study at the Lyceum.", "Every ruin also gives you 20 Science.", uniquePieceText(UNIQUE_PIECE.Athens), `Markets yield only +1 Gold instead of +3, at the normal ${RULES.buildingStats.Market.cost} Production cost. A rival that captures one of your cities gets one free technology you know and it lacks (once per city for each rival).`),
   Rome: factionInfo('rome', 'Rome', 'Serve the legion. Earn the land.', 'A full-health melee veteran (level 1 or higher) can found a city; the unit is consumed.', 'Legionary replaces the Phalangite: a city it founds starts at population 2. ' + uniquePieceText(UNIQUE_PIECE.Rome), 'Rome cannot train or buy Settlers.'),
-  Russia: factionInfo('russia', 'Russia', 'Endless land. Endless levies.', 'Mass Conscription: land military units (melee, ranged, mounted; not Scouts or Aircraft) cost 50% Production and 50% Gold.', `Cossack replaces Cavalry: +${RULES.cossackHomelandPercent}% combat strength in or next to own territory. ` + uniquePieceText(UNIQUE_PIECE.Russia), `Every land military unit requires city population 2+, consumes 1 population on training or purchase, and fights at −${RULES.russiaConscriptPenaltyPercent}% combat strength.`),
+  Russia: factionInfo('russia', 'Russia', 'Endless land. Endless levies.', `Mass Conscription: land military units (melee, ranged, mounted; not Scouts or Aircraft) cost ${RULES.russiaConscriptionCostPercent}% Production and ${RULES.russiaConscriptionCostPercent}% Gold.`, uniquePieceText(UNIQUE_PIECE.Russia), `Every land military unit requires city population 2+, consumes 1 population on training or purchase, and fights at −${RULES.russiaConscriptPenaltyPercent}% combat strength.`),
   Inca: factionInfo('inca', 'Inca', 'Stone, roads, and full granaries — no coin.', `Mit'a moneyless economy: unit upgrades cost 0 Gold, and zero Gold upkeep for armies or Alliances. Start with a Warak'aq instead of a Spearman. All Inca units spend 1 move to enter Hills or Forest, plus any river crossing cost.`, `Warak'aq replaces the Archer: +${RULES.specialUnitNumbers.warakaqHillsBonusPercent}% ranged strength from Hills. ` + uniquePieceText(UNIQUE_PIECE.Inca), `The Inca use no Gold. Each military unit beyond the first two costs ${RULES.incaMitaArmyFoodUpkeep} Food per turn from their cities.`),
 
 };
@@ -742,26 +726,14 @@ export const FACTION_ADJECTIVE: Record<Faction, string> = {
 
 /** Faction replacement names, generated from core (`data::building_name_for`, `unit_name_for`). */
 const FACTION_NAMES = RULES.factionNames as Record<Faction, Partial<Record<BuildingKind | UnitKind, string>>>;
-/** The unit names that "New rules for peoples" changes (core `data::unit_name_rules`). */
-const TEST_NAMES = RULES.peoplesTestUnitNames as Partial<Record<Faction, Partial<Record<BuildingKind | UnitKind, string>>>>;
-
-let peoplesRules = false;
-/**
- * Whether the game on screen, or the setup whose people are shown, plays "New rules for peoples" (core
- * `RuleExperiments::peoples_test`). Names and special units follow it. Set by the store whenever the game on screen
- * changes, and by the faction sheet in the setup.
- */
-export function showPeoplesRules(on: boolean) { peoplesRules = on; }
 
 export function factionItemName(faction: Faction, kind: BuildingKind | UnitKind): string | undefined {
-  const changed = peoplesRules ? TEST_NAMES[faction]?.[kind] : undefined;
-  if (!changed) return FACTION_NAMES[faction]?.[kind];
-  return changed === UNIT_NAME[kind as UnitKind] ? undefined : changed;
+  return FACTION_NAMES[faction]?.[kind];
 }
 
 /** How many units one build or purchase gives `faction`, or the viewer: two Conscripts, else one (core `economy::units_made`). */
-export const unitsMade = (view: { rule_experiments?: { peoples_test?: boolean }; players?: readonly { id: number; faction: Faction }[]; me?: number }, item: ProductionItem | null | undefined, faction = view.players?.find((p) => p.id === view.me)?.faction): number =>
-  item?.kind === 'Unit' && item.unit === 'Musketman' && view.rule_experiments?.peoples_test && faction === 'Russia'
+export const unitsMade = (view: { rule_experiments?: { faction_rules_off?: string[] }; players?: readonly { id: number; faction: Faction }[]; me?: number }, item: ProductionItem | null | undefined, faction = view.players?.find((p) => p.id === view.me)?.faction): number =>
+  item?.kind === 'Unit' && item.unit === 'Musketman' && faction === 'Russia' && !view.rule_experiments?.faction_rules_off?.includes('russia_conscript')
     ? RULES.conscriptsPerBuild : 1;
 /** "2 Conscripts" for a unit that comes in pairs, else its name: what a finished build or purchase gave. */
 export function builtItemName(item: ProductionItem, faction?: Faction): string {
@@ -770,7 +742,7 @@ export function builtItemName(item: ProductionItem, faction?: Faction): string {
 }
 /** Whether the item is Russia's Conscript, which comes in pairs. */
 export const isConscript = (item: ProductionItem, faction?: Faction): boolean =>
-  peoplesRules && faction === 'Russia' && item.kind === 'Unit' && item.unit === 'Musketman';
+  faction === 'Russia' && item.kind === 'Unit' && item.unit === 'Musketman';
 /** What the Conscript changes against the Musketman, on its cards, the faction sheet and in the Guide. */
 export const CONSCRIPT_EDGE = 'one build or purchase gives two, for 2 population, and each costs its own materials';
 
@@ -982,8 +954,7 @@ export function itemSummary(item: ProductionItem, faction?: Faction, industry = 
     return '0 Production (Egypt); unlocks Steel, Machines, tanks and aircraft';
   }
   if (isConscript(item, faction)) return 'One build or purchase gives two';
-  const plain = peoplesRules && faction === 'Russia' && item.kind === 'Unit';
-  const override = faction && !plain && CARD_SUMMARY[faction]?.[itemKey(item)];
+  const override = faction && CARD_SUMMARY[faction]?.[itemKey(item)];
   if (override) return override;
   if (item.kind === 'Unit') {
     const { summary, moves } = UNIT_STATS[item.unit];
@@ -1182,12 +1153,17 @@ export function terrainYieldsFor(faction: Faction, terrain: Terrain): Yields {
 export function unitStatsFor(faction: Faction, kind: UnitKind) {
   return { ...UNIT_STATS[kind], ...factionUnitStats[faction][kind] };
 }
-/** The Production cost `faction` pays to build `kind` before city/tech modifiers (core `economy::production_cost`: Mongols horse discount). */
+/** The Production cost `faction` pays to build `kind` before city/tech modifiers (core `economy::production_cost`: Mongols horse discount and Russia Mass Conscription). */
 export function effectiveUnitCost(faction: Faction, kind: UnitKind): number {
   const base = unitStatsFor(faction, kind).cost;
-  return faction === 'Mongols' && HORSE_MOUNTED.includes(kind)
-    ? Math.floor((base * RULES.mongolsHorseCostPercent) / 100)
-    : base;
+  if (faction === 'Mongols' && HORSE_MOUNTED.includes(kind)) {
+    return Math.floor((base * RULES.mongolsHorseCostPercent) / 100);
+  }
+  const cls = unitClass(kind);
+  if (faction === 'Russia' && (cls === 'Melee' || cls === 'Ranged' || cls === 'Mounted')) {
+    return Math.floor((base * RULES.russiaConscriptionCostPercent) / 100);
+  }
+  return base;
 }
 /** The standard unit as `faction` would field it with only its faction-wide rules: what a faction piece is compared against ("Archer: 15 ranged"). */
 export function standardUnitStatsFor(faction: Faction, kind: UnitKind) {
@@ -1195,13 +1171,12 @@ export function standardUnitStatsFor(faction: Faction, kind: UnitKind) {
 }
 /** The unit each faction's special unit replaces (core `data::special_unit`): every faction has one. */
 export const SPECIAL_UNIT: Record<Faction, UnitKind> = RULES.specialUnits as Record<Faction, UnitKind>;
-/** The same under the rules on screen: with "New rules for peoples" Russia's is the Conscript. */
-export const specialUnit = (faction: Faction): UnitKind => peoplesRules && faction === 'Russia' ? 'Musketman' : SPECIAL_UNIT[faction];
+/** The faction's special unit (core `data::special_unit`). */
+export const specialUnit = (faction: Faction): UnitKind => SPECIAL_UNIT[faction];
 /** A faction's special unit, as its own people name it ("Eagle Warrior"). */
 export const specialUnitName = (faction: Faction): string => itemName({ kind: 'Unit', unit: specialUnit(faction) }, faction);
-/** The Guide's line on a faction's own pieces, under the rules on screen. */
-export const factionUnique = (faction: Faction): string => peoplesRules && faction === 'Russia'
-  ? `Conscript replaces Musketman: ${CONSCRIPT_EDGE}. ${uniquePieceText(UNIQUE_PIECE.Russia)}` : FACTION_INFO[faction].unique;
+/** The Guide's line on a faction's own pieces. */
+export const factionUnique = (faction: Faction): string => FACTION_INFO[faction].unique;
 /** What sets the special unit apart from the plain unit it replaces, in words and from the core's numbers (the stat line shows the rest). */
 /** Guide-only fine print for a special unit, a sentence or ''. The card says the short rule (specialUnitEdge). */
 export function specialUnitGuideNote(faction: Faction): string {
@@ -1224,7 +1199,7 @@ export function specialUnitEdge(faction: Faction): string {
     case 'Mongols': return `${own.ranged} ranged · range ${own.range}: shoots or charges each turn`;
     case 'Byzantium': return `+${own.strength - plain.strength} strength, +${own.cost - plain.cost} Production`;
     case 'Rome': return 'A city it founds starts at population 2';
-    case 'Russia': return peoplesRules ? CONSCRIPT_EDGE : `+${RULES.cossackHomelandPercent}% combat strength in or next to own territory`;
+    case 'Russia': return CONSCRIPT_EDGE;
     case 'Inca': return `Ignores Hills & Forest movement penalties; +${n.warakaqHillsBonusPercent}% ranged strength when attacking from Hills`;
   }
 }

@@ -337,6 +337,38 @@ describe('urgent news in This Turn (#4132)', () => {
     expect(label(ended(team, other, 'Relationship changed or a unilateral exit was ordered'))).toBeUndefined();
   });
 
+  it('shows Peace cancelled by a city capture as an urgent notice only when you accepted it (#5446)', () => {
+    const { team } = view, rival = view.players.find((p) => p.team !== team)!;
+    const before = structuredClone(view), after = structuredClone(view);
+    const city = (id: number, name: string, owner: number, q: number, occupied_from?: number) => ({ id, name, owner, occupied_from, pos: { q, r: 3 }, population: 3, hp: 50, max_hp: 200, strength: 15, is_capital: false, walls: false, great_works: [] }) as never;
+    before.cities.push(city(70, 'Ariminum', rival.id, 3), city(71, 'Ostia', rival.id, 4, view.me));
+    after.cities.push(city(70, 'Ariminum', view.me, 3, rival.id), city(71, 'Ostia', view.me, 4));
+    const invalidated = (from: number, to: number, cities: number[] = []): Event => ({
+      type: 'ProposalInvalidated', effective_turn: 4, reason: 'The war moved on: cities changed hands',
+      proposal: { id: 12, kind: 'Peace', from, to, proposer: rival.id, created_turn: 3, respond_by: 5, relation_version: 1, consents: [from], settlement: { cities, claims: cities.map((c) => ({ city: c, legal: view.me, holder: rival.id })) } },
+    });
+    const captured: Event = { type: 'CityCaptured', city: 70, from: rival.id, to: view.me };
+    const lines = turnLines([captured, invalidated(rival.team, team, [71])], before, after, false, [12]);
+    const peace = lines.find((l) => l.urgent?.label === 'Peace not signed')!;
+    expect(peace.text).toMatch(/^Peace with .+ was not signed: Ariminum changed hands$/);
+    expect(peace.details).toEqual(['The War goes on.']);
+    expect(peace.openInboxTeam).toBe(rival.team);
+    const freed = turnLines([{ type: 'CityLiberated', city: 71, from: rival.id, to: view.me, at: { q: 4, r: 3 }, by: view.me }, invalidated(rival.team, team)], before, after, false, [12]).find((l) => l.urgent?.label === 'Peace not signed')!;
+    expect(freed.text).toMatch(/was not signed: Ostia changed hands$/);
+    // Declined or unanswered offers (not in acceptedProposals), other pairs, and watcher views stay plain.
+    for (const otherLines of [
+      turnLines([captured, invalidated(rival.team, team)], before, after, false, []),
+      turnLines([captured, invalidated(90, 91)], before, after, false, [12]),
+      turnLines([captured, invalidated(rival.team, team)], before, after, true, [12]),
+    ]) expect(otherLines.some((l) => l.urgent || l.openInboxTeam !== undefined)).toBe(false);
+    render();
+    act(() => useGame.setState({ views: [after], report: { turn: 4, hash: 'h4', lines: [lines], events: [[captured, invalidated(rival.team, team)]] } }));
+    expect($('.urgent-label')?.textContent).toBe('Peace not signed');
+    click('.urgent-first');
+    expect($('.rline.asked')?.textContent).toContain('was not signed: Ariminum changed hands');
+    expect($('.rline.asked button.btn')?.textContent).toBe('Open Diplomacy');
+  });
+
   it("leaves out another empire's news", () => {
     render(); news([{ ...failed, player: 1 }, { ...taken, from: 1, to: 0 }]);
     expect($('.urgent-news')).toBeNull();

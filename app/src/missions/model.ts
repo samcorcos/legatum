@@ -4,6 +4,7 @@
 import { isDeedBuild, isGreatWork, itemName, sameItem } from '../data';
 import type { CityId, CityView, DeedProgress, MissionCity, MissionDemand, MissionStatus, MissionTarget, MissionView, MissionWonderOption, Order, PlayerId, PlayerView, ProductionItem, ProductionOption, TeamId } from '../types';
 import { missionRefusal, productionQueue, refusalLine } from '../orders';
+import { movesThisTurn } from '../provinces';
 import { HOLD_TURNS } from '../victoryHold';
 import { isOccupied } from '../limitedWars';
 import { isUnseated } from '../capitalMark';
@@ -13,7 +14,6 @@ import { empireIfMet } from '../empires';
 import { RESOURCE_INFO } from '../resources';
 import { andList } from '../rivalWin';
 import { upperFirst } from '../plural';
-import { HIRE_DEED } from '../hire';
 import { askWords, CHAPTERS, ROUTES, missionText, type MissionText, type MissionTreeText } from './catalog';
 
 /** The first chapter whose missions score only while their city is held (the tree's `held`, for the map, which draws before the words load). */
@@ -100,8 +100,8 @@ export const percentOf = (deeds: readonly DeedProgress[] | undefined): number =>
 /** A mission of yours as this turn's order leaves it: under way in the city you chose, with what that city already has, or stopped. */
 function laid(view: PlayerView, v: MissionView, order: PursueMission): MissionView {
   const at = v.cities?.find((c) => c.city === order.city);
-  return order.city === null ? { ...v, status: 'available', city: undefined, city_name: undefined, deeds: undefined, next: undefined, targets: undefined, demand: undefined, travellers: undefined }
-    : { ...v, status: 'active', city: order.city, city_name: view.cities.find((c) => c.id === order.city)?.name, since: view.turn, deeds: at?.deeds, next: at?.next, targets: order.target === undefined ? at?.targets : at?.targets?.filter((t) => t.city === order.target), travellers: undefined };
+  return order.city === null ? { ...v, status: 'available', city: undefined, city_name: undefined, deeds: undefined, next: undefined, targets: undefined, demand: undefined, travellers: undefined, gifts_back: undefined }
+    : { ...v, status: 'active', city: order.city, city_name: view.cities.find((c) => c.id === order.city)?.name, since: view.turn, deeds: at?.deeds, next: at?.next, targets: order.target === undefined ? at?.targets : at?.targets?.filter((t) => t.city === order.target), travellers: undefined, gifts_back: undefined };
 }
 
 /** One answer for a view and its orders: what hangs on the laid view is remembered with it. A laid view answers for itself. */
@@ -239,10 +239,7 @@ export function missionNode(view: PlayerView, player: PlayerId, text: MissionTex
   const names = orList(v?.targets?.filter((t) => !t.done).map((t) => t.name) ?? []);
   const asks = v?.status === 'active' ? v.demand : undefined;
   const city = v?.status === 'active' ? cityOf(view, v) : null;
-  // Under the peoples test the Celts hire a soldier where the rite was (core `hire`).
-  const hires = at !== undefined && !!view.rule_experiments?.peoples_test && view.players.find((p) => p.id === player)?.faction === 'Celts';
-  const say = (words: readonly string[]) => lost || muster || names || asks || city || hires ? words.map((said, i) => {
-    if (hires && i === at) return HIRE_DEED;
+  const say = (words: readonly string[]) => lost || muster || names || asks || city ? words.map((said, i) => {
     const w = (city ? inCity(said, city) : said).replace('the rival city', () => names || 'the rival city');
     if (asks && i === text.concession) return `Take a city from ${withThe(empireIfMet(view, asks.payer))}, then give it back in a Peace that pays ${words === text.deeds ? 'you' : 'them'} ${sumWords(asks)}`;
     if (names && i === text.take) return `${w}: ${names}`;
@@ -370,6 +367,9 @@ export function missionWork(view: PlayerView, city: CityId, orders: readonly Ord
 export function projectHolds(view: PlayerView, city: CityId, orders: readonly Order[], now: ProductionItem | null): boolean {
   if (now?.kind !== 'Project') return false;
   const d = view.cities.find((c) => c.id === city)?.detail;
+  if (d?.governed && !movesThisTurn(orders, 'RunByHand', city) && d.producing && sameItem(now, d.producing)) {
+    return false;
+  }
   const ordered = orders.some((o) => (o.type === 'SetProduction' || o.type === 'SetProductionQueue') && o.city === city);
   return ordered || !d?.governed;
 }

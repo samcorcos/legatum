@@ -357,22 +357,28 @@ fn muster_counts_each_unit_in_its_era_and_keeps_earlier_credit() {
     ));
 }
 
-/// One build of Russia's Conscript gives two, and a Muster counts both (#5308).
+/// One build of Russia's Conscript gives two, and a Muster counts both (#5308, #5343).
 #[test]
 fn muster_counts_both_conscripts_of_one_build() {
     let (mut s, capital, _) = game();
-    for (faction, on, expected) in [
-        (Faction::Russia, false, 1),
-        (Faction::Russia, true, 2),
-        (Faction::Rome, true, 1),
+    for (faction, ablated, expected) in [
+        (Faction::Russia, true, 1),
+        (Faction::Russia, false, 2),
+        (Faction::Rome, false, 1),
     ] {
         s.player_mut(P0).faction = faction;
-        s.setup.rule_experiments.peoples_test = on;
+        s.setup.rule_experiments.faction_rules_off = if ablated {
+            crate::experiments::FactionRuleSet::from_iter([
+                crate::experiments::FactionRule::RussiaConscript,
+            ])
+        } else {
+            crate::experiments::FactionRuleSet::EMPTY
+        };
         let events = [trained(capital, UnitKind::Musketman)];
         assert_eq!(
             super::super::trained(&s, &events, P0, capital, UnitClass::Melee),
             expected,
-            "{faction:?} {on}"
+            "{faction:?} ablated={ablated}"
         );
     }
 }

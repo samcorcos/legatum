@@ -547,7 +547,6 @@ fn stranger(p: &PlayerPublic) -> PlayerPublic {
         science: 0,
         power: 0,
         lead_percent: 0,
-        wild_called_turn: None,
     }
 }
 
@@ -752,8 +751,7 @@ fn hide_in_event(
         | Event::AgeBegan { first: player, .. }
         | Event::TombStarted { player, .. }
         | Event::TombPaused { player, .. }
-        | Event::TombRaised { player, .. }
-        | Event::WildCalled { player, .. } => seats.player(player),
+        | Event::TombRaised { player, .. } => seats.player(player),
         Event::FreeTechsChosen {
             from: Some(from), ..
         } => seats.player(from),

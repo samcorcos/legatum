@@ -11,7 +11,7 @@ import type { ImproveOverlay } from './render';
 const hxCenter = (hx: Hex) => hexToPixel(hx, HEX_SIZE);
 const same = (a: Hex | null | undefined, b: Hex) => !!a && a.q === b.q && a.r === b.r;
 
-export interface PlaceMarks { candidates: Hex[]; hover: Hex | null; prices?: { tile: Hex; price: number; affordable: boolean }[] }
+export interface PlaceMarks { candidates: Hex[]; hover: Hex | null; prices?: { tile: Hex; price: number; affordable: boolean }[]; suggested?: Hex | null }
 
 /** Improvements: the selected city's improvable tiles are outlined (dashed, translucent); tiles it is
  *  already improving read solid; placed wonders are gilt. The hovered and clicked tiles come later (`drawImproveHot`). */
@@ -99,6 +99,19 @@ export function drawPlaceTiles(ctx: CanvasRenderingContext2D, pl: PlaceMarks, S:
     drawTileCandidates(ctx, pl.prices.filter((t) => !t.affordable).map((t) => t.tile), null, S.tone.ink, px, 0, 1.4);
   }
   drawTileCandidates(ctx, pl.candidates, null, S.tone.gold, px, 0.3, 4.2);
+  if (pl.suggested) {
+    const p = hxCenter(pl.suggested);
+    ctx.save();
+    ctx.beginPath();
+    hexPath(ctx, p.x, p.y, HEX_SIZE * 0.72);
+    ctx.strokeStyle = rgba(S.tone.paper, 0.95);
+    ctx.lineWidth = 3.6 * px;
+    ctx.stroke();
+    ctx.strokeStyle = rgba(S.tone.gold, 1);
+    ctx.lineWidth = 1.8 * px;
+    ctx.stroke();
+    ctx.restore();
+  }
 }
 
 /** A purchase queued this turn: the tile washed and ringed in the seat's colour. */

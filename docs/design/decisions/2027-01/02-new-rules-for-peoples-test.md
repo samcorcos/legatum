@@ -1,3 +1,5 @@
+> **Superseded (2027-01-02):** These rules are now standard in every game and the setup switch is removed; see [02-new-peoples-rules-standard.md](02-new-peoples-rules-standard.md).
+
 # A setup option to playtest new rules for peoples
 
 2027-01-02, the user ([#5298](https://github.com/samcorcos/legatum/issues/5298), [#5296](https://github.com/samcorcos/legatum/issues/5296), [#5308](https://github.com/samcorcos/legatum/issues/5308)).

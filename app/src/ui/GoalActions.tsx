@@ -1,21 +1,20 @@
-// The great deeds that are one-time actions: Athens' broadcast, the Celts' warbands, Egypt's Royal Tomb (built and paused)
+// The great deeds that are one-time actions: Athens' broadcast, Egypt's Royal Tomb (built and paused)
 // and Sparta's retirement of a veteran. The sidebar's missions carry the action row (Sparta also offers retirement on the
 // veteran itself), a confirm dialog says what the action does and costs before it is ordered (and the map marks it), and
 // the order stays pending, undoable, until the turn ends. Rules live in the core (`rules::actions`); every number here
 // comes from the view, and the wording of the deed from `GREAT_DEED`.
 import { forMission, greatDeedOpen, missionsLaid } from '../missions/model';
 import { useEffect, useId, useRef } from 'react';
-import { FACTION_INFO, GREAT_DEED, RULES, greatDeed, itemName } from '../data';
+import { FACTION_INFO, GREAT_DEED, greatDeed, itemName } from '../data';
 import { empireOfPlayer, unmetPlayer } from '../empires';
 import { answerDecision } from '../notice';
-import { clearAction, pendingRetire, retireEntry, retireProgress, wildRows } from '../goalActions';
+import { clearAction, pendingRetire, retireEntry, retireProgress } from '../goalActions';
 import { effectiveProduction } from '../orders';
 import { tombSiteName } from '../goalCities';
 import { useGame } from '../store';
 import { goalActionState, goalRow, goalDialogAvailable, goalDialogBlocker, goalDialogButton, goalDialogFor, goalDialogHeading, goalDialogOrder, standingTomb } from '../goalActionModel';
 import { playerColor } from '../theme';
 import type { PlayerView } from '../types';
-import { Amount } from './Amounts';
 import { Kbd } from './bits';
 import { ForYouLine } from './CostChip';
 import { PortraitFrame, PortraitRoundel, Ribbon } from './premium';
@@ -40,7 +39,7 @@ export function GoalActionRow() {
   if (!view || !me || view.finished || !me.alive || !greatDeedOpen(view)) return null;
   const st = goalActionState(view, orders);
   if (!st) return view.actions?.retire ? <RetireProgressRow view={view} orders={orders} /> : null;
-  const wild = view.actions?.wild, tomb = view.actions?.tomb;
+  const tomb = view.actions?.tomb;
   // A standing tomb has nothing to build: one line and Show on map, like Rome's held Colonia Victrix.
   const standing = st.kind === 'Tomb' && tomb?.tomb != null ? (view.royal_tombs ?? []).find((g) => g.of === view.me) : undefined;
   if (standing) return <TombStandingRow view={view} tomb={standing} />;
@@ -65,7 +64,6 @@ export function GoalActionRow() {
         </button>}
     </Tip>
     {tomb && <TombMeter view={view} />}
-    {wild && <p className="goal-action-note goal-action-progress" data-testid="wild-progress">{progress}</p>}
     {st.ordered && <p className="goal-action-note" role="status">Ordered: it happens when the turn ends.</p>}
     {/* A short window shows the reason in the button's place, so it carries the button's hover. */}
     {why && <Tip as="div" className="goal-action-why" content={buttonTip}>{why}</Tip>}
@@ -187,7 +185,7 @@ export function useGoalActionKey() {
   }, [set]);
 }
 
-/** The confirm: what the action does, per city for the warbands, per receiver for the broadcast, the progress for a retirement, the mission it is for and what it costs. */
+/** The confirm: what the action does, per receiver for the broadcast, the progress for a retirement, the mission it is for and what it costs. */
 export function GoalActionDialog() {
   const kind = useGame((s) => s.goalDialog);
   const unitId = useGame((s) => s.goalDialogUnit);
@@ -227,8 +225,6 @@ export function GoalActionDialog() {
     const order = goalDialogOrder(view, kind, unitId);
     if (order) answerDecision(order.message, order.edit, undefined, 'commit');
   };
-  const wildSites = kind === 'CallTheWild' ? wildRows(view) : [];
-  const noRoom = kind === 'CallTheWild' ? view.cities.filter((c) => c.owner === view.me && !isOccupied(c) && !wildSites.some((r) => r.city.id === c.id)) : [];
   const receivers = (broadcast?.receivers ?? []).map((id) => ({ id, p: view.players.find((p) => p.id === id)! })).filter((r) => r.p);
   const heading = goalDialogHeading(view, kind);
   const buttonLabel = goalDialogButton(view, kind);
@@ -247,24 +243,12 @@ export function GoalActionDialog() {
           ? <>Stop the work on the tomb. The count is kept: <b data-testid="tomb-count">{tomb!.turns} of {tomb!.target} turns</b> stay done.</>
           : kind === 'Broadcast'
             ? <>Broadcast once: every empire outside your team gains {broadcast!.techs_each} free technologies of its own choice, at once.</>
-            : kind === 'CallTheWild'
-              ? <>Raise a warband camp in the territory of {wildSites.length === 1 ? 'your city' : `each of ${wildSites.length} of your cities`}.</>
-              : <>Retire this veteran: <b data-testid="retire-progress-line">{progress?.after} of {progress?.target}</b> toward {goal.name}. {retireName.charAt(0).toUpperCase()}{retireName.slice(1)}{retiree ? `, promotion level ${entry?.level}` : ''}{retireCity ? `, in ${retireCity.name}` : ''}.</>}</p>
+            : <>Retire this veteran: <b data-testid="retire-progress-line">{progress?.after} of {progress?.target}</b> toward {goal.name}. {retireName.charAt(0).toUpperCase()}{retireName.slice(1)}{retiree ? `, promotion level ${entry?.level}` : ''}{retireCity ? `, in ${retireCity.name}` : ''}.</>}</p>
         {kind === 'RetireVeteran' && progress && <ol className="goal-pips" aria-label={`${progress.retired} of ${progress.target} veterans retired`}>
           {Array.from({ length: progress.target }, (_, i) => <li key={i} className={i < progress.retired ? 'done' : i === progress.retired ? 'next' : ''}>
             {i < progress.retired ? 'Retired' : i === progress.retired ? 'This veteran' : 'To retire'}
           </li>)}
         </ol>}
-        {kind === 'CallTheWild' && <table className="goal-rows" aria-label="The camp each city gets">
-          <thead><tr><th scope="col">City</th><th scope="col">Camp</th></tr></thead>
-          <tbody>
-            {wildSites.map((r) => <tr key={r.city.id}>
-              <th scope="row">{r.city.name}</th>
-              <td className="cost"><b>+1 camp</b> <span>{r.hexes} {r.hexes === 1 ? 'tile' : 'tiles'} out</span></td>
-            </tr>)}
-            {noRoom.map((c) => <tr key={c.id}><th scope="row">{c.name}</th><td><span className="muted">no free tile of its territory for a camp</span></td></tr>)}
-          </tbody>
-        </table>}
         {kind === 'Tomb' && <table className="goal-rows" aria-label="What each city stops while the work is on">
           <thead><tr><th scope="col">City</th><th scope="col">While the work is on</th></tr></thead>
           <tbody>{tombCities.map((c) => <tr key={c.id}>
@@ -291,12 +275,6 @@ export function GoalActionDialog() {
           {kind === 'Tomb' && <ForYouLine tone="note">You may pause at any time: the count is kept.</ForYouLine>}
           {kind === 'TombPause' && <ForYouLine tone="cost">The tomb waits: {tombLeft} {tombLeft === 1 ? 'turn' : 'turns'} of work still to do.</ForYouLine>}
           {kind === 'Broadcast' && <ForYouLine tone="cost">Every rival learns {broadcast!.techs_each} technologies without paying for them: {receivers.length} {receivers.length === 1 ? 'empire' : 'empires'} are stronger for it.</ForYouLine>}
-          {kind === 'CallTheWild' && <>
-            <ForYouLine tone="gain">Barbarians don't attack the Celts.</ForYouLine>
-            {wildSites.length > 0 && <ForYouLine tone="cost">Feeding the warbands: <Amount sign="−" n={wildSites.length * RULES.celtsWarbandFeedGold} unit="Gold" /> a turn ({RULES.celtsWarbandFeedGold} for each new camp).</ForYouLine>}
-            <ForYouLine tone="cost">The tile a camp stands on, and any tile a barbarian unit holds, gives no yield.</ForYouLine>
-            <ForYouLine tone="cost">A rival that clears a camp takes the usual Gold. You get no Gold for clearing the camps you raised, and a city founded later has none until you call again.</ForYouLine>
-          </>}
           {kind === 'RetireVeteran' && retiree && <ForYouLine tone="cost">Your {retireName} (level {entry?.level}, {retiree.hp} health) leaves the army for good. It cannot be brought back, and the army is weaker by that veteran.</ForYouLine>}
           <ForYouLine tone="note">It happens when the turn ends. Until then you can cancel it from {kind === 'RetireVeteran' ? 'the unit panel' : 'the Victory race'}.</ForYouLine>
         </ul></div>

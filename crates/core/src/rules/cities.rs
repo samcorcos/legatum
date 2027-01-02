@@ -786,8 +786,8 @@ pub fn projected_raze_lost_aircraft(
     let sim_base = pre_city.after_units.as_ref().unwrap_or(state);
     let (_, mut sim) = validate_city_orders_visible(sim_base, player, &prospective, Some(&visible));
     // Phase 1 actions resolve after purchases and before rebases/cities (`rules::resolve_turn`):
-    // reuse the engine's validated action phase so Royal Tomb, RetireVeteran,
-    // ChooseFreeTechs and CallTheWild all match turn resolution identically.
+    // reuse the engine's validated action phase so Royal Tomb, RetireVeteran, and
+    // ChooseFreeTechs all match turn resolution identically.
     super::actions::apply_actions(&mut sim, player, &prospective, &mut Vec::new());
     // Phase 2 rebases and aircraft upgrades resolve in deterministic aircraft-id order BEFORE
     // ordinary city production (so a size-2 razing city completing a Settler still accepts an

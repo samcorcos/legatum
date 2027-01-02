@@ -56,7 +56,13 @@ Checked for [#4945](https://github.com/samcorcos/legatum/issues/4945) on 2027-01
 - [World History Encyclopedia, Egyptian warfare](https://www.worldhistory.org/Egyptian_Warfare/) describes the lighter Egyptian chariot with a driver and a fighter carrying a bow, arrows and a spear. This division of work supports the unlock line. It places chariot forces in the New Kingdom army that fought the Hittites under Ramesses II at Kadesh around 1274 BC.
 - [Metropolitan Museum of Art, *Heads of Two Horses and a Charioteer*](https://www.metmuseum.org/art/collection/search/544892) dates the fragment to about 1347–1330 BC and identifies two horses being reined in. Other scenes at Amarna show the king and queen driving to the Great Temple themselves. These are court scenes, so do not treat them as pictures of the standard battle crew.
 
-## Cossack (Russia, Cavalry)
+## Conscript (Russia, Musketman)
+
+- [Encyclopedia of Russian History, Military, Imperial Era](https://www.encyclopedia.com/history/encyclopedias-almanacs-transcripts-and-maps/military-imperial-era) describes Peter the Great's 1699 standing-army levy of peasant recruits, noble officers, drill and discipline, and Great Northern War victories including Poltava in 1709.
+- [Encyclopedia of Russian History, Peter I](https://www.encyclopedia.com/history/encyclopedias-almanacs-transcripts-and-maps/peter-i) describes the intensive recruitment of the servile peasant population that kept Russian armies in the field over decades of war and imposed heavy burdens on villages.
+- [Encyclopedia of Russian History, Military Reforms](https://www.encyclopedia.com/history/encyclopedias-almanacs-transcripts-and-maps/military-reforms) covers Dmitry Milyutin's 1874 Universal Conscription Act, replacing estate-based peasant quotas with universal military service.
+
+## Cossack (retired as Russia's special unit in #5343; retained as historical note)
 
 - [Encyclopedia of Ukraine, Don region](https://www.encyclopediaofukraine.com/display.asp?linkpath=pagesD%5CO%5CDonregion) places the Don Host on the lower and middle Don, describes light cavalry serving neighbouring rulers, settlers from both Muscovy and Ukraine and the southern frontier defended for Moscow. The tsars recognised privileges in exchange for service. The Don Host swore allegiance in 1671 and later revolts defended its privileges. This supports a short line about Don riders serving the tsars.
 - [William & Mary, Russia’s Periphery](https://russiasperiphery.pages.wm.edu/russias-north-siberia-and-the-steppe/general/cossacks/) describes partly self-governing communities along the Don and Dnieper, the term “host”, frontier outposts and service on distant campaigns. Distinguish the Don Host from the many Cossack communities.

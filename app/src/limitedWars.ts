@@ -12,6 +12,9 @@ import { thousands } from './score';
 import { pointsText, positionOf, positionParts, standingsAfter, weighed, weightReason } from './position';
 import type { CityId, CityView, ClaimView, Concession, DiplomaticAction, LimitedWarsView, Order, PeaceProposal, PlayerId, PlayerView, Position, TeamId, WarFront, Weariness } from './types';
 
+/** Core `limited_wars::WAR_MOVED_ON`: a Peace lapses when cities between the two sides change hands. */
+export const WAR_MOVED_ON = 'The war moved on: cities changed hands';
+
 export const limitedWars = (view: PlayerView): LimitedWarsView | undefined => view.diplomacy?.limited;
 export const warFront = (view: PlayerView, enemy: TeamId): WarFront | undefined => limitedWars(view)?.wars?.find((w) => w.enemy === enemy);
 /** You can end the War with `team` on your terms: they have no free city. */

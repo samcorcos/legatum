@@ -35,8 +35,6 @@ pub enum GoalRule {
     Walls,
     /// Germany: Ruhr Foundry in every city, at least 4 cities (Live).
     Factories,
-    /// Celts: a wild camp in every city (Live).
-    Wild,
     /// Sparta: retire veterans (Permanent, an action).
     Retire,
     /// Mongols: hold the Yam Relay Station (Held).
@@ -58,8 +56,6 @@ pub const SWISS_HOARD_GOLD: i32 = 5_000;
 pub const SIGNAL_FREE_TECHS: u8 = 3;
 /// Sparta, Honour the Fallen: veterans to retire in an Agoge city.
 pub const SPARTA_RETIRE_COUNT: i32 = 3;
-/// Turns the Celts wait after raising the warbands before they can raise them again.
-pub const WILD_COOLDOWN_TURNS: u32 = 10;
 /// Sparta, Honour the Fallen: the promotion level a retiring veteran needs.
 pub const SPARTA_RETIRE_LEVEL: u8 = 3;
 
@@ -94,14 +90,14 @@ pub fn default_rule(faction: Faction) -> GoalRule {
         Faction::India => GoalRule::Diwan,
         Faction::Byzantium => GoalRule::Walls,
         Faction::Germany => GoalRule::Factories,
-        Faction::Celts => GoalRule::Wild,
         Faction::Sparta => GoalRule::Retire,
         Faction::Mongols => GoalRule::Hall,
         Faction::Athens => GoalRule::Broadcast,
         Faction::Egypt => GoalRule::Tomb,
         Faction::Rome => GoalRule::Colonia,
         Faction::Inca => GoalRule::ImperialGranaries,
-        // No mission of the Aztecs or Russia asks for one.
+        // No mission of the Aztecs, Celts or Russia asks for a goal action/landmark here (the Celts
+        // hire a soldier at a barbarian camp for "Break the tollgates").
         _ => GoalRule::None,
     }
 }
@@ -132,7 +128,6 @@ pub fn goal_switch(rule: GoalRule) -> Option<FactionRule> {
         GoalRule::Diwan => Some(FactionRule::IndiaGoal),
         GoalRule::Walls => Some(FactionRule::ByzantiumGoal),
         GoalRule::Factories => Some(FactionRule::GermanyGoal),
-        GoalRule::Wild => Some(FactionRule::CeltsGoal),
         GoalRule::Hall => Some(FactionRule::MongolsGoal),
         GoalRule::Retire => Some(FactionRule::SpartaGoal),
         GoalRule::Broadcast => Some(FactionRule::AthensGoal),
@@ -151,7 +146,6 @@ fn ablated(rules: RuleExperiments, rule: GoalRule) -> bool {
 /// an ablation switched it off.
 pub fn switched_off(state: &GameState, p: PlayerId) -> bool {
     ablated(state.setup.rule_experiments, rule(state, p))
-        || crate::hire::on(state, p)
         || !crate::missions::great_deed_open(state, p)
 }
 
@@ -176,8 +170,6 @@ pub fn spec_for(rule: GoalRule) -> GoalSpec {
         GoalRule::Walls => goal(GoalKind::Live, 1, "Walls of Constantinople standing"),
         // Five owned cities with a Ruhr Foundry; other cities do not affect the goal.
         GoalRule::Factories => goal(GoalKind::Live, data::GERMANY_GOAL_CITIES, "Ruhr Foundries"),
-        // Call the warbands: live, a wild camp in the territory of every city owned (no minimum).
-        GoalRule::Wild => goal(GoalKind::Live, 1, "cities with a wild camp"),
         // Honour the Fallen: three veterans retired in an Agoge city.
         GoalRule::Retire => goal(GoalKind::Permanent, SPARTA_RETIRE_COUNT, "veterans retired"),
         // The Yam Relay Station: held, not counted.
@@ -258,10 +250,6 @@ pub fn met(state: &GameState, p: PlayerId) -> bool {
             let cities = crate::limited_wars::owned_cities(state, p).count() as i32;
             cities >= data::GERMANY_GOAL_CITIES && factory_cities(state, p) == cities
         }
-        GoalRule::Wild => {
-            let (with_camp, owned) = wild_camp_cities(state, p);
-            owned >= 1 && with_camp == owned
-        }
         GoalRule::Hall => hall_holder(state, p) == Some(p) && occupied_site(state, p).is_none(),
         GoalRule::Colonia => {
             colonia_holder(state, p) == Some(p) && occupied_site(state, p).is_none()
@@ -280,28 +268,6 @@ pub fn inca_net_food(state: &GameState, p: PlayerId) -> i32 {
         .filter(|c| c.resistance == 0 && !crate::limited_wars::is_occupied(state, c))
         .map(|c| crate::economy::city_totals(state, c).food - data::FOOD_PER_POP * c.population)
         .sum()
-}
-
-/// Celts, Call the warbands: `(cities of `p` with a barbarian camp in their territory, cities owned)`.
-/// Natural camps never stand inside borders, so a camp in a city's territory is a rite camp.
-pub fn wild_camp_cities(state: &GameState, p: PlayerId) -> (i32, i32) {
-    let camps: Vec<_> = state
-        .barbarians
-        .iter()
-        .flat_map(|b| b.camps.iter().map(|c| c.pos))
-        .collect();
-    let mut with_camp = 0;
-    let mut owned = 0;
-    for c in crate::limited_wars::owned_cities(state, p) {
-        owned += 1;
-        if camps
-            .iter()
-            .any(|h| state.map.get(*h).is_some_and(|t| t.city == Some(c.id)))
-        {
-            with_camp += 1;
-        }
-    }
-    (with_camp, owned)
 }
 
 /// Cities of `p` with a Ruhr Foundry standing, including cities in resistance.
@@ -681,15 +647,6 @@ pub fn view(state: &GameState, p: PlayerId) -> Option<FactionGoalView> {
                 factories,
                 target,
                 format!("{factories} of {target} Ruhr Foundries"),
-            )
-        }
-        GoalRule::Wild => {
-            let (with_camp, owned) = wild_camp_cities(state, p);
-            let target = owned.max(1);
-            (
-                with_camp,
-                target,
-                format!("{with_camp} of {target} cities with a wild camp in their territory"),
             )
         }
         GoalRule::Hall => {

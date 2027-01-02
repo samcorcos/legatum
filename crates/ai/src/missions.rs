@@ -1404,7 +1404,6 @@ impl Planner<'_> {
                         | Deed::Link(_)
                         | Deed::Improve(..)
                         | Deed::Friends(_)
-                        | Deed::Veterans { .. }
                 )
         })
     }
@@ -2260,7 +2259,10 @@ impl Planner<'_> {
             if p.done
                 && matches!(
                     d,
-                    Deed::Garrison { .. } | Deed::Encamp { .. } | Deed::Ring(_)
+                    Deed::Garrison { .. }
+                        | Deed::Encamp { .. }
+                        | Deed::Ring(_)
+                        | Deed::Veterans { .. }
                 )
             {
                 continue;
