@@ -78,7 +78,8 @@
 /* What he says, as a bubble whose tail comes from his mouth. How it works is one question away. */
 .advisor-card:not(.beside) .advisor-show { display: none; }
 /* Named like the question beside it, as in the conversation. */
-.advisor-show { text-transform: none; letter-spacing: normal; }
+.advisor-show, .advisor-open { text-transform: none; letter-spacing: normal; }
+.advisor-card:has(.advisor-open) .advisor-reply { order: 0; flex: 0 1 auto; }
 /* One filled button: Got it, where there is one. */
 .advisor-show:has(~ .btn.primary), .advisor-show:has(~ .btn.primary):hover:not(:disabled) { border-color: var(--accent); background: var(--panel); color: var(--accent); box-shadow: none; outline: none; }
 .advisor-card.beside .advisor-seal, .advisor-card.beside .advisor-detail.told, .advisor-card.beside.bare .advisor-fewer { display: none; }

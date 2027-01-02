@@ -40,7 +40,7 @@ import { thousands } from '../score';
 import { canImpose, imposeButtons, isOccupied, settlementFront } from '../limitedWars';
 import { foodEaten } from '../provinces';
 import { goalRow } from '../goalActionModel';
-import { allDone, chosenMissionBuild, cityOf, deedToStart, deedsLeft, demandWords, missionAt, missionSummary, orList, pursuingGift, savingFor, savingWarning, targetWords, wonderToChoose, type MissionNode } from '../missions/model';
+import { allDone, chosenMissionBuild, cityOf, deedProgressValue, deedToStart, deedsLeft, demandWords, hasRaidDeed, MAX_UNDER_WAY, missionAt, missionSummary, orList, pursuingGift, RAID_HOW_TO, sameSlot, savingFor, savingWarning, targetWords, wonderToChoose, type MissionNode } from '../missions/model';
 
 /** A build a tip may name: one short of a material, or a unit with no room, can't start or be bought now. Ask it of `viewAdvised`, which counts this turn's orders. */
 const canStart = (o: ProductionOption) => !o.resource_blocker && !o.no_room;
@@ -49,20 +49,30 @@ const canStart = (o: ProductionOption) => !o.resource_blocker && !o.no_room;
  * Turns before a tip of the same kind may show again (and only if its situation still holds). Each repeat of a kind
  * doubles its wait, so advice the player chose not to follow fades instead of nagging.
  */
-export const TIP_COOLDOWN = { mission: 25, missionWonder: 10, missionDeed: 10, missionRest: 25, army: 25, war: 30, airDefense: 25, heal: 15, food: 20, growth: 20, resource: 20, gold: 20, buy: 20, upgrade: 20, offer: 1, garrison: 25, defender: 20, siege: 25, peace: 25, ally: 25, aid: 20, support: 0 } as const;
+export const TIP_COOLDOWN = { mission: 25, missionWonder: 10, missionDeed: 10, missionStalled: 25, missionRest: 25, army: 25, war: 30, airDefense: 25, heal: 15, food: 20, growth: 20, resource: 20, gold: 20, buy: 20, upgrade: 20, offer: 1, garrison: 25, defender: 20, siege: 25, peace: 25, ally: 25, aid: 20, support: 0 } as const;
 /** Turns between any two different tips, so advice never piles up. (An enemy army at a city is This Turn's alarm, not a tip.) */
 export const TIP_GAP = 4;
+/** Turns with no deed count rising before an active mission counts as stalled. */
+export const MISSION_STALL_TURNS = 15;
 /** Turn last shown, per tip key; `#<kind>` counts how often that kind has shown this game. */
 export type TipLog = Readonly<Record<string, number>>;
 /** First turn this browser saw each unit locked against a rival, keyed by unit and rival id. */
 export type LockLog = Readonly<Record<string, number>>;
+/** Per-game record of an active mission's highest deed counts and last-progress turn, keyed by `<chapter>-<route>`. */
+export interface MissionProgress {
+  readonly since: number;
+  readonly best: readonly number[];
+  readonly done: number;
+  readonly turn: number;
+}
+export type MissionProgressLog = Readonly<Record<string, MissionProgress>>;
 export const tipKind = (key: string) => key.split(':')[0];
 export type TipKind = keyof typeof TIP_COOLDOWN;
 /**
  * What “Only important tips” still says (#5279): a problem or an opening the player could miss. Advice on how to play
  * well stays out, and so does what This Turn or a unit's card already shows.
  */
-export const IMPORTANT_TIPS: ReadonlySet<TipKind> = new Set(['war', 'army', 'airDefense', 'siege', 'food', 'growth', 'resource', 'gold', 'mission', 'missionWonder', 'missionDeed']);
+export const IMPORTANT_TIPS: ReadonlySet<TipKind> = new Set(['war', 'army', 'airDefense', 'siege', 'food', 'growth', 'resource', 'gold', 'mission', 'missionWonder', 'missionDeed', 'missionStalled']);
 /** Explicit rationing decision for a tip on a given turn. */
 export type TipRationState =
   | { readonly status: 'active-this-turn' }
@@ -911,21 +921,111 @@ function deedWorks(v: PlayerView, node: MissionNode, orders: readonly Order[]): 
   return !!deedToStart(v, node, orders) || (row?.type === 'action' && (!row.why || row.dialog === 'TombPause'));
 }
 
+const missionSlotKey = (n: Pick<MissionNode, 'chapter' | 'route'>) => `${n.chapter}-${n.route}`;
+
+/** Keep the mission already shown this turn; otherwise pick the one shown longest ago, breaking ties by `missionSummary().active` order. */
+function pickMission(nodes: readonly MissionNode[], log: TipLog, kind: 'missionRest' | 'missionStalled', turn: number): MissionNode | undefined {
+  const key = (n: MissionNode) => `${kind}:${missionSlotKey(n)}`;
+  const active = nodes.find((n) => log[key(n)] === turn);
+  if (active) return active;
+  let best: MissionNode | undefined;
+  let oldest = Infinity;
+  for (const n of nodes) {
+    const at = log[key(n)] ?? -Infinity;
+    if (at < oldest) { oldest = at; best = n; }
+  }
+  return best;
+}
+
+/** Last turn any deed of `node` advanced, reading live progress (including Take/Concession `total`). */
+function missionLastProgressTurn(node: MissionNode, progress: MissionProgressLog, turn: number): number {
+  const deeds = node.view?.deeds;
+  if (!deeds?.length) return turn;
+  const since = node.view?.since;
+  const entry = progress[missionSlotKey(node)];
+  if (entry && (since === undefined || entry.since === since) && entry.turn <= turn && entry.best.length === deeds.length) {
+    const advancedNow = deeds.some((d, i) => (d.done && !(entry.done & (1 << i))) || deedProgressValue(d) > entry.best[i]!);
+    return advancedNow ? turn : entry.turn;
+  }
+  const untouched = deeds.every((d) => !d.done && d.have <= 0 && (d.total?.[0] ?? 0) <= 0);
+  return untouched && since !== undefined && since <= turn ? since : turn;
+}
+
+/** A unit is mid-journey on an unfinished Voyage or Tour once it has reached a waypoint or far point. */
+function onMissionJourney(node: MissionNode): boolean {
+  const journeyIdx = node.text.deeds.findIndex((d) => d.startsWith('Send one unit from '));
+  if (journeyIdx >= 0 && node.view?.deeds?.[journeyIdx]?.done) return false;
+  return !!node.view?.travellers?.some(([, been]) => been.length > 0);
+}
+
+/** Whether another mission could legally begin if `node` were stopped right now. */
+function canBeginAnotherIfStopped(v: PlayerView, node: MissionNode, orders: readonly Order[]): boolean {
+  const trial: Order[] = [
+    ...orders.filter((o) => !(o.type === 'PursueMission' && sameSlot(o, node))),
+    { type: 'PursueMission', chapter: node.chapter, route: node.route, city: null },
+  ];
+  return missionSummary(v, trial).ready.some((n) => !sameSlot(n, node));
+}
+
+/** Active missions that have made no deed progress for `MISSION_STALL_TURNS` while both slots are full and another mission could begin if stopped. */
+function stalledMissions(v: PlayerView, orders: readonly Order[], progress: MissionProgressLog): MissionNode[] {
+  if (v.finished) return [];
+  const { active } = missionSummary(v, orders);
+  if (active.length < MAX_UNDER_WAY) return [];
+  return active.filter((n) => {
+    if (!n.view?.deeds?.length || allDone(n.view.deeds) || n.order) return false;
+    if (n.view.next || wonderToChoose(v, n, orders) === 'now' || deedWorks(v, n, orders)) return false;
+    if (n.view.targets?.some((t) => !t.done && t.taken !== undefined)) return false;
+    if (onMissionJourney(n)) return false;
+    if (!deedsLeft(n, true) || !cityOf(v, n.view)) return false;
+    if (v.turn - missionLastProgressTurn(n, progress, v.turn) < MISSION_STALL_TURNS) return false;
+    return canBeginAnotherIfStopped(v, n, orders);
+  });
+}
+
+/** A mission with no progress for 15 turns while both slots are full and another mission can begin: say how to finish first, then Stop. */
+function missionStalledTip(v: PlayerView, log: TipLog, touch: boolean, selection: { kind: string } | null, stalled: readonly MissionNode[]): Tip | null {
+  if (v.finished || selection?.kind === 'city' || !stalled.length) return null;
+  const node = pickMission(stalled, log, 'missionStalled', v.turn);
+  const left = node && deedsLeft(node, true);
+  if (!node || !left) return null;
+  const open = node.view?.targets?.filter((t) => !t.done) ?? [], named = open.find((t) => t.way) ?? open[0];
+  const demand = node.view?.demand?.done ? undefined : node.view?.demand, noWay = open.length > 0 && open.every((t) => t.taken === undefined && !t.way);
+  const raidHowTo = hasRaidDeed(node, true)
+    ? ` ${touch ? RAID_HOW_TO.replace('click Pillage', 'tap Pillage') : RAID_HOW_TO}`
+    : '';
+  const detail = noWay ? `Your army knows no way to ${orList(open.map((t) => t.name))} now.`
+    : named ? `${named.name}: ${targetWords(named, node.text.terms, v.turn)}.`
+    : demand ? `${demandWords(v, demand)}.` : undefined;
+  return {
+    key: `missionStalled:${missionSlotKey(node)}`,
+    kind: 'missionStalled',
+    title: `Finish or stop “${node.text.name}”`,
+    why: `Still to do: ${left}.${raidHowTo} Or stop it to begin another; its count starts over.`,
+    ...(detail ? { detail } : {}),
+    steps: [{ instruction: `${click(touch)} the mission beside the map.`, target: { kind: 'control', name: 'mission', value: missionSlotKey(node) } }],
+  };
+}
+
 /** Its city has done what it can: what is left of a mission is said once in a while, with the way to its card, where it is moved or stopped. */
-function missionRestTip(v: PlayerView, touch: boolean, orders: readonly Order[], selection: { kind: string } | null): Tip | null {
+function missionRestTip(v: PlayerView, log: TipLog, touch: boolean, orders: readonly Order[], selection: { kind: string } | null, stalledKeys: ReadonlySet<string>): Tip | null {
   // The missions it points at are off the screen while a city is open.
   if (v.finished || selection?.kind === 'city') return null;
-  const node = missionSummary(v, orders).active.find((n) => n.view?.deeds?.length && !allDone(n.view.deeds) && !n.view.next && !n.order && wonderToChoose(v, n, orders) !== 'now' && !deedWorks(v, n, orders));
+  const candidates = missionSummary(v, orders).active.filter((n) =>
+    !stalledKeys.has(missionSlotKey(n)) && n.view?.deeds?.length && !allDone(n.view.deeds) && !n.view.next && !n.order
+    && wonderToChoose(v, n, orders) !== 'now' && !deedWorks(v, n, orders)
+    && !!deedsLeft(n, true) && !!cityOf(v, n.view));
+  const node = pickMission(candidates, log, 'missionRest', v.turn);
   const left = node && deedsLeft(node, true), city = node && cityOf(v, node.view);
-  if (!left || !city) return null;
+  if (!node || !left || !city) return null;
   // A city already taken comes first: its Peace or its hold is the next thing to do.
   const open = node.view?.targets?.filter((t) => !t.done) ?? [], named = open.find((t) => t.taken !== undefined) ?? open.find((t) => t.way) ?? open[0];
   const demand = node.view?.demand?.done ? undefined : node.view?.demand, noWay = open.length > 0 && open.every((t) => t.taken === undefined && !t.way);
-  return { key: `missionRest:${node.chapter}-${node.route}`, kind: 'missionRest', title: `Finish “${node.text.name}”`,
+  return { key: `missionRest:${missionSlotKey(node)}`, kind: 'missionRest', title: `Finish “${node.text.name}”`,
     why: `${city} has nothing to build for it now. Still to do: ${left}.`,
     detail: noWay ? `Your army knows no way to ${orList(open.map((t) => t.name))} now. Wait for one to open, or stop the mission from its card.`
       : named ? `${named.name}: ${targetWords(named, node.text.terms, v.turn)}.` : demand ? `${demandWords(v, demand)}.` : 'You can move or stop the mission from its card.',
-    steps: [{ instruction: `${click(touch)} the mission beside the map.`, target: { kind: 'control', name: 'mission', value: `${node.chapter}-${node.route}` } }] };
+    steps: [{ instruction: `${click(touch)} the mission beside the map.`, target: { kind: 'control', name: 'mission', value: missionSlotKey(node) } }] };
 }
 
 /** An order to `team` is queued this turn. Pass every queued order: a refused one still takes its place. */
@@ -1071,7 +1171,7 @@ export function supportSuggestion(view: PlayerView, saved: TipLog, touch = false
 /** The tip to show now, or null. A tip already shown this turn keeps showing until the player dismisses it.
  *  `orders` are the accepted ones, for what you can afford; `held` adds the refused ones, which still take their places.
  *  `only`: the kinds to choose from. */
-export function strategyTip(view: PlayerView, saved: TipLog, touch = false, selection: { kind: string; id: number } | null = null, orders: readonly Order[] = [], placingTile: number | null = null, locks: LockLog = {}, events: readonly Event[] = [], plan: readonly Order[] | null = null, dealPrice: DealPrice = unknownPrice, held: readonly Order[] = orders, only?: ReadonlySet<TipKind>): Suggestion | null {
+export function strategyTip(view: PlayerView, saved: TipLog, touch = false, selection: { kind: string; id: number } | null = null, orders: readonly Order[] = [], placingTile: number | null = null, locks: LockLog = {}, events: readonly Event[] = [], plan: readonly Order[] | null = null, dealPrice: DealPrice = unknownPrice, held: readonly Order[] = orders, only?: ReadonlySet<TipKind>, missionProgress: MissionProgressLog = {}): Suggestion | null {
   if (view.turn < 3) return null;
   // A log from a later turn than now belongs to another game: start clean (noteTip clears it when the next tip shows).
   const log = effectiveTipLog(saved, view.turn);
@@ -1082,7 +1182,9 @@ export function strategyTip(view: PlayerView, saved: TipLog, touch = false, sele
   // `live`: what each city can still pay for. `open`: that, without the builds a refused order already holds.
   const refused = refusedAmong(held, orders), live = viewAdvised(view, orders), open = withoutRefusedBuilds(live, refused);
   const early = earlyWarTip(open, touch, selection, events, plan, orders);
-  const tips = [missionTip(view, touch, orders, held, selection), missionWonderTip(view, touch, selection, orders), missionDeedTip(view, touch, selection, orders, held), garrisonTip(view, locks, orders), armyTip(view), warTip(open, touch, selection, events, plan, orders), airDefenseTip(open, touch, selection, orders, held, events), defenderTip(live, touch, selection, orders, held, plan), healTip(view, touch, selection, orders, held), siegeTip(view, touch, selection, orders, held), foodTip(open, touch, selection, orders), only ? growthTip(open, touch, selection, orders) : null, resourceTip(view, touch, selection, orders, held, placingTile), missionRestTip(view, touch, orders, selection), upgradeTip(view, touch, selection, orders, held, plan), peaceTip(view, touch, held, plan, dealPrice), allyTip(view, touch, held, plan, dealPrice), aidTip(view, touch, orders, held, plan), buyTip(view, touch, selection, orders, held), goldTip(view, touch, selection, orders, held, plan)].filter((t): t is Tip => !!t && (!only || only.has(t.kind)));
+  const stalled = selection?.kind === 'city' ? [] : stalledMissions(view, orders, missionProgress);
+  const stalledKeys = new Set(stalled.map(missionSlotKey));
+  const tips = [missionTip(view, touch, orders, held, selection), missionWonderTip(view, touch, selection, orders), missionDeedTip(view, touch, selection, orders, held), garrisonTip(view, locks, orders), armyTip(view), warTip(open, touch, selection, events, plan, orders), airDefenseTip(open, touch, selection, orders, held, events), defenderTip(live, touch, selection, orders, held, plan), healTip(view, touch, selection, orders, held), siegeTip(view, touch, selection, orders, held), foodTip(open, touch, selection, orders), only ? growthTip(open, touch, selection, orders) : null, resourceTip(view, touch, selection, orders, held, placingTile), missionStalledTip(view, log, touch, selection, stalled), missionRestTip(view, log, touch, orders, selection, stalledKeys), upgradeTip(view, touch, selection, orders, held, plan), peaceTip(view, touch, held, plan, dealPrice), allyTip(view, touch, held, plan, dealPrice), aidTip(view, touch, orders, held, plan), buyTip(view, touch, selection, orders, held), goldTip(view, touch, selection, orders, held, plan)].filter((t): t is Tip => !!t && (!only || only.has(t.kind)));
   const tip = early
     ?? tips.find((t) => tipRationState(log, t.key, t.kind, view.turn).status === 'active-this-turn')
     ?? tips.find((t) => tipRationState(log, t.key, t.kind, view.turn).status === 'ready');

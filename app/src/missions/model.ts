@@ -91,6 +91,16 @@ export interface MissionNode extends Slot {
   words: { mine: readonly string[]; rival: readonly string[] };
 }
 
+/** How a Raid deed is carried out, shown on its mission card and when the mission stalls. */
+export const RAID_HOW_TO = 'At War, move a land unit (not a Scout) onto an improved rival tile. Next turn, click Pillage.';
+
+/** Live count of one deed (`d.total` for multi-step/hold/growth/great-deed progress, else `d.have`), for stall tracking. */
+export const deedProgressValue = (d: DeedProgress): number => (d.total ? d.total[0] : d.have);
+
+/** Whether `node` has a Raid (pillage) deed; with `remainingOnly`, only while it is still unfinished. */
+export const hasRaidDeed = (node: MissionNode, remainingOnly = false): boolean =>
+  node.text.deeds.some((w, i) => w.startsWith('Pillage ') && (!remainingOnly || (node.state !== 'scored' && !node.view?.deeds?.[i]?.done)));
+
 export const percentOf = (deeds: readonly DeedProgress[] | undefined): number => !deeds?.length ? 0
   : Math.floor(deeds.reduce((sum, d) => {
     const [have, need] = d.total ?? [d.have, d.need];

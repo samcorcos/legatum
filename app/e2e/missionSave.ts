@@ -2,7 +2,7 @@
 // changed, and some missions already begun or done. The game's JSON holds u64 words a JavaScript number would round, so
 // its text is edited in place and never re-serialized.
 import type { Page } from '@playwright/test';
-import { readSaveFile, seedSave } from './autosave';
+import { readSaveFile, seedSave, type SeedStorageOptions } from './autosave';
 
 export interface MissionTargetRecord { city: number; name: string; owner: number; own?: true; taken?: number; captor?: number; ringed?: true; done?: true }
 export interface MissionRecord { city: number; city_name: string; started: number; base_population: number; base_gold?: number; active?: true; auto?: true; done?: number; scoring?: true; counts: number[]; targets?: MissionTargetRecord[] }
@@ -70,8 +70,8 @@ export function missionSave({ faction = 'Russia', deals = false, missions = LATE
   return JSON.stringify({ ...file, game });
 }
 
-export async function openMissionGame(page: Page, save: Parameters<typeof missionSave>[0] = {}, url = '/?client=wasm') {
-  await seedSave(page, missionSave(save));
+export async function openMissionGame(page: Page, save: Parameters<typeof missionSave>[0] = {}, url = '/?client=wasm', options?: SeedStorageOptions) {
+  await seedSave(page, missionSave(save), options);
   await page.goto(url);
   const go = page.getByRole('button', { name: /^Continue/ }).first();
   await go.click();

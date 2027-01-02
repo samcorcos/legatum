@@ -8,8 +8,8 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProp
 import { createPortal } from 'react-dom';
 import { useCelebration } from '../celebrate/MomentLane';
 import { useLossesShown } from '../celebrate/LossesCard';
-import { useMissionsUi } from '../missions/state';
-import { useCombatFx } from '../feel';
+import { openMissions, useMissionsUi } from '../missions/state';
+import { feel, useCombatFx } from '../feel';
 import { mapPressed, mapTaken, mapViewport, slideMap } from '../map/camera';
 import { useMapTouch } from '../map/mapTouch';
 import { tileOnScreen } from '../map/screenPos';
@@ -651,7 +651,7 @@ export function Advisor() {
   const pickingMission = useMissionsUi((s) => !!s.picking);
   // Your fights playing one at a time (#2097): the card would cover the playback strip and its Skip.
   const fightsPlaying = useFightsPlaying();
-  const { enabled, importantOnly, setImportantOnly, seen, turnSkipped, practice, tips, locks, discoveryTurn, gameKey: advisorGame, lastObservedTurn, markSeen, skip, noteTip, observeGame } = useAdvisor();
+  const { enabled, importantOnly, setImportantOnly, seen, turnSkipped, practice, tips, locks, missions, discoveryTurn, gameKey: advisorGame, lastObservedTurn, markSeen, skip, noteTip, observeGame } = useAdvisor();
   // Establish game scope before practice/discovery effects run so switching with restored orders records into the new game.
   const gameKey = advisorGameKey(client);
   const awaitingGameSync = Boolean(view && (lastObservedTurn === null || gameKey !== advisorGame || isNewGameScope({ gameKey: advisorGame, lastObservedTurn, discoveryTurn, tips }, view.turn, gameKey)));
@@ -686,7 +686,7 @@ export function Advisor() {
     eraUp: eraEntryFromReport(report, view, seat, reportHistory),
     // This turn's surprise wars count (#2099), so the reason line states real odds on the turn War is declared.
     forecast: client ? warForecast(client, view, orders[seat] ?? []).forecast : undefined }, seen,
-    itemsForTurn(turnSkipped, view.turn), practice, tips, locks) : null;
+    itemsForTurn(turnSkipped, view.turn), practice, tips, locks, missions) : null;
   // While map placement is open, only the suggestion guiding that placement keeps showing (its current step rings the tile).
   const placeStep = (a: typeof advice) => a?.steps[a.current]?.target?.kind === 'tile';
   const suggestion = placingTile !== null
@@ -1104,6 +1104,12 @@ export function Advisor() {
   if (hidden || !suggestion || !carded) return figure || null;
   const step = suggestion.steps[suggestion.current];
   const opensCity = step?.target?.kind === 'control' && step.target.name === 'openCity';
+  const missionSlot = step?.target?.kind === 'control' && step.target.name === 'mission' && step.target.value
+    ? (() => {
+      const [chapter, route] = step.target.value.split('-').map(Number);
+      return chapter !== undefined && route !== undefined && Number.isFinite(chapter) && Number.isFinite(route) ? { chapter, route } : null;
+    })()
+    : null;
   const welcome = suggestion.id === 'welcome';
   const lesson = suggestion.acknowledge && !welcome;
   const ask = () => openAsk(more ? 'advice' : undefined);
@@ -1141,6 +1147,7 @@ export function Advisor() {
       <div className="advisor-actions">
         {/* The bubble's own parts are always here, so the card can be measured as one (`besideHim`): the styles show each where it belongs. */}
         {!compact && !inPlacement && !modal && step?.target?.kind === 'tile' && <button type="button" className="btn primary advisor-show" data-testid="advisor-show" onClick={() => showTile(step.target)}>Show me</button>}
+        {!compact && !inPlacement && !modal && missionSlot && <button type="button" className="btn primary advisor-open" data-testid="advisor-open-mission" onClick={() => { openMissions({ slot: missionSlot }); feel.select(); }}>Open mission</button>}
         {reply}
         {foot && <button className="advisor-link" aria-expanded={foot.expanded}
           onClick={() => setFoot({ ...foot, expanded: !foot.expanded })}>Why?</button>}
