@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
-// Diplomacy polish from live play: empires not met stay hidden (as in the rivals table), a waiting offer says whose
-// answer it waits for, a turned-down or lapsed offer stays on its empire's row for a few turns, and an offer button
+// Offers in the Diplomacy section: empires not met stay hidden (as in the rivals table), a waiting offer says whose
+// answer it waits for, a turned-down or lapsed offer stays on its empire's page for a few turns, and an offer button
 // says which queued order it would replace (one diplomatic order per empire per turn).
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { deliberateClicks } from '../test/deliberateClicks';
 import { FixtureClient, meetAll } from '../test/fixtureEngine';
 import { useGame, type TurnReport } from '../store';
-import { DiplomacyPanel } from './DiplomacyPanel';
+import { DiplomacySection } from '../test/sections';
 import { PeaceTalks } from '../negotiation/PeaceTalks';
 import { empireTitle } from '../empires';
 import { hiddenEmpire, pendingOfferReason, recentOfferOutcomes, replacesText } from '../offerStatus';
@@ -27,7 +27,7 @@ async function start({ proposals = [] as PeaceProposal[], edit = (_: PlayerView)
   for (const p of s.players) p.gold = 120;
   const view = client.view(0);
   edit(view);
-  useGame.setState({ client, views: [view], humans: [0], orders: [[]], errors: [[]], ready: [false], seat: 0, diplomacyOpen: true, diplomacyTeam: 1 });
+  useGame.setState({ client, views: [view], humans: [0], orders: [[]], errors: [[]], ready: [false], seat: 0, diplomacyTeam: 1 });
   return view;
 }
 beforeEach(() => {
@@ -37,8 +37,8 @@ beforeEach(() => {
   useGame.setState(useGame.getInitialState(), true);
 });
 afterEach(() => { act(() => root.unmount()); container.remove(); vi.unstubAllGlobals(); });
-const render = () => act(() => root.render(<DiplomacyPanel />));
-const rowNames = () => [...container.querySelectorAll('.empire-pick-name')].map((e) => e.textContent);
+const render = () => act(() => root.render(<DiplomacySection />));
+const rowNames = () => [...container.querySelectorAll('.ed-met .ed-who b')].map((e) => e.textContent);
 const unmet = (view: PlayerView, ...teams: number[]) => { view.diplomacy.met = view.diplomacy.met!.filter((t) => !teams.includes(t)); };
 
 describe('empires not met yet', () => {
@@ -48,9 +48,9 @@ describe('empires not met yet', () => {
     render();
     expect(rowNames()).not.toContain(name);
     expect(container.textContent).not.toContain(name);
-    expect(container.querySelector('[data-testid=unmet-empires]')!.textContent).toBe('?1 empire not met yet. Explore to meet them: offers need contact first.');
-    // The panel opens on a met empire instead of the hidden one it was asked for.
-    expect(container.querySelector('.empire-row.open .empire-pick-name')!.textContent).not.toBe(name);
+    expect(container.querySelector('[data-testid=unmet-empires]')!.textContent).toBe('1 empire not met yet.');
+    // It was asked for the hidden one, and shows the list of those you have met.
+    expect(rowNames().length).toBeGreaterThan(0);
     expect(hiddenEmpire(view, 1)).toBe(true);
     expect(hiddenEmpire(view, view.team)).toBe(false);
   });
@@ -82,7 +82,7 @@ describe('an offer waiting for an answer', () => {
     render();
     const them = possessiveName(empireTitle(view, 1));
     expect(pendingOfferReason(view, 1)).toBe(`Waiting for ${them} answer to your Open Borders offer, due turn\u00a06.`);
-    expect(container.querySelector('.empire-detail .diplomacy-unavailable')!.textContent)
+    expect(container.querySelector('.diplomacy-unavailable')!.textContent)
       .toBe(`Not now: Alliance, Open Borders. Waiting for ${them} answer to your Open Borders offer, due turn\u00a06.`);
     expect(container.textContent).not.toContain('open offer with them');
   });
@@ -102,7 +102,7 @@ describe('a turned-down or lapsed offer', () => {
   const report = (turn: number, events: Event[]): TurnReport => ({ turn, hash: '', lines: [[]], events: [events] });
   const offer = (kind: PeaceProposal['kind'], turn: number): PeaceProposal => ({ id: 7, kind, from: 0, to: 1, proposer: 0, created_turn: turn - 2, respond_by: turn - 1, relation_version: 0 });
 
-  it('shows on its empire row for a few turns', async () => {
+  it('shows on that empire’s page for a few turns', async () => {
     const view = await start();
     const t = view.turn;
     useGame.setState({ reportHistory: [
@@ -110,10 +110,10 @@ describe('a turned-down or lapsed offer', () => {
       report(t, [{ type: 'ProposalExpired', proposal: offer('Alliance', t), effective_turn: t }]),
     ] });
     render();
-    const lines = [...container.querySelectorAll('.empire-row [data-testid=offer-outcome]')].map((e) => e.textContent);
+    const lines = [...container.querySelectorAll('[data-testid=offer-outcome]')].map((e) => e.textContent);
     expect(lines).toEqual([`Didn’t answer your Alliance offer · turn\u00a0${t}`, `Declined your Open Borders offer · turn\u00a0${t - 1}`]);
-    // On that empire's row only.
-    expect(container.querySelector('.empire-row.open [data-testid=offer-outcome]')).not.toBeNull();
+    act(() => useGame.setState({ diplomacyTeam: 2 }));
+    expect(container.querySelector('[data-testid=offer-outcome]')).toBeNull();
   });
 
   it('says why an AI turned it down, on a line of its own', async () => {
@@ -121,7 +121,7 @@ describe('a turned-down or lapsed offer', () => {
     const proposal = { ...offer('Alliance', view.turn), explanation: { score: -45, reasons: ['Base score: -10', 'Wars we give up: -35'] } };
     useGame.setState({ reportHistory: [report(view.turn, [{ type: 'ProposalRejected', proposal, effective_turn: view.turn }])] });
     render();
-    expect(container.querySelector('.empire-row.open [data-testid=offer-outcome]')!.innerHTML)
+    expect(container.querySelector('[data-testid=offer-outcome]')!.innerHTML)
       .toBe(`Declined your Alliance offer · turn&nbsp;${view.turn}<br>They want to stay free to attack you.`);
   });
 
@@ -149,11 +149,11 @@ describe('a turned-down or lapsed offer', () => {
 describe('one diplomatic order per empire per turn', () => {
   it('with an offer queued, the other offers say they replace it', async () => {
     const view = await start();
-    act(() => root.render(<><DiplomacyPanel /><PeaceTalks /></>));
+    act(() => root.render(<><DiplomacySection /><PeaceTalks /></>));
     act(() => useGame.getState().editOrders(() => [{ type: 'ProposeTreaty', to: 1, kind: 'OpenBorders' }]));
     // The queued offer shows as queued in its price; Declare War says it replaces it.
     expect(container.querySelector('[data-testid=leader-agree] [data-status=queued]')).not.toBeNull();
-    const war = [...container.querySelectorAll('.empire-detail .diplomacy-action')].find((a) => a.querySelector('button')?.textContent?.startsWith('Declare War'));
+    const war = [...container.querySelectorAll('.diplomacy-action')].find((a) => a.querySelector('button')?.textContent?.startsWith('Declare War'));
     expect(war?.querySelector('[data-testid=diplomacy-replaces]')?.textContent).toBe(' Replaces your Open Borders offer');
     // A deal for another agreement says so before it is proposed, and proposing it replaces the queued one.
     act(() => useGame.getState().set({ diplomacyTakeover: { mode: 'deal', team: 1, kind: 'Alliance' } }));
@@ -168,6 +168,7 @@ describe('one diplomatic order per empire per turn', () => {
 it('opening the replies brings the newest into view; closing them, or opening a score inside, does not scroll', async () => {
   const proposal: PeaceProposal = { id: 1, kind: 'Alliance', from: 0, to: 1, proposer: 0, created_turn: 2, respond_by: 5, relation_version: 0 };
   await start({ edit: (v) => { v.diplomacy.replies = [{ accepted: false, effective_turn: 3, proposal: { ...proposal, explanation: { score: -10, reasons: ['Base score: -10'] } } }, { accepted: false, effective_turn: 4, proposal: { ...proposal, id: 2 } }]; } });
+  act(() => useGame.setState({ diplomacyTeam: null }));
   render();
   const replies = container.querySelector<HTMLDetailsElement>('.diplomatic-replies')!, newest = replies.querySelector('article')!;
   const scroll = newest.scrollIntoView = vi.fn();
@@ -185,6 +186,7 @@ it('opening the replies brings the newest into view; closing them, or opening a 
 it('gives a reply one plain line and keeps the AI score, in plain words, behind How they decided', async () => {
   const explanation = { score: -45, reasons: ['Base score: -10', 'Wars we give up: -35', 'Final score -45; accept at zero or higher'] };
   await start({ edit: (v) => { v.diplomacy.replies = [{ accepted: false, effective_turn: 3, proposal: { id: 1, kind: 'Alliance', from: 0, to: 1, proposer: 0, created_turn: 2, respond_by: 5, relation_version: 0, explanation } }]; } });
+  act(() => useGame.setState({ diplomacyTeam: null }));
   render();
   const item = container.querySelector('.diplomatic-replies article')!;
   expect([...item.querySelectorAll(':scope > p')].map((p) => p.textContent)).toEqual(['They want to stay free to attack you.']);
@@ -195,11 +197,4 @@ it('gives a reply one plain line and keeps the AI score, in plain words, behind 
   expect(why.querySelector('p')!.textContent).toBe('They accept at 0 or more.');
   expect(item.querySelector('strong')!.textContent).toMatch(/ declined your Alliance offer · turn 3$/);
   expect(item.querySelector('strong .neg')).not.toBeNull();
-  // While the replies are closed, Tab goes round past the scoring they hide.
-  const tabs = container.querySelector<HTMLElement>('[role=tab]')!, replies = container.querySelector<HTMLElement>('.diplomatic-replies > summary')!;
-  const tab = (from: HTMLElement, shiftKey: boolean) => act(() => { from.focus(); from.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey, bubbles: true, cancelable: true })); });
-  tab(replies, false);
-  expect(document.activeElement).toBe(tabs);
-  tab(tabs, true);
-  expect(document.activeElement).toBe(replies);
 });

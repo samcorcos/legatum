@@ -13,7 +13,7 @@ export function siegeNote(view: PlayerView, unit: Pick<UnitView, 'kind' | 'owner
   return `Siege: full damage to Walls up to level ${SIEGE_REACH[Math.max(1, tier)]}.`;
 }
 
-/** The unit's class and what it does in the triangle. The triangle ends at the World War era (core
+/** The unit's class and what it does in the triangle. The triangle ends at the Electronic Age (core
  * `combat::TRIANGLE_END_ERA_TIER`): from then a unit has no class bonus, and the rule says only that. Null for a unit with no class. */
 export function classRule(kind: UnitKind): { name: string; rule: string } | null {
   const cls = unitClass(kind);
@@ -22,7 +22,7 @@ export function classRule(kind: UnitKind): { name: string; rule: string } | null
   return { name: CLASS_NAME[cls], rule: CLASS_NOTE[cls] };
 }
 
-/** A melee-line or mounted unit from the World War era on: its class bonus has ended, and a card with no class line of
+/** A melee-line or mounted unit from the Electronic Age on: its class bonus has ended, and a card with no class line of
  * its own must say so. A ranged unit gets no class bonus in any era, so it never needs the line. */
 export function lostClassBonus(kind: UnitKind): boolean {
   const cls = unitClass(kind);

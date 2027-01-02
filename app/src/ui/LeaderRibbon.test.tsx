@@ -341,7 +341,7 @@ it('updates the rendered Advisor card instruction in lockstep when the live ring
     const skipOrders = readyView.units.filter((u) => u.owner === readyView.me).map((u) => ({ type: 'SkipUnit' as const, unit: u.id }));
     act(() => {
       useAdvisor.setState({ enabled: true, seen: ['welcome', 'report', 'howToWin', 'move', 'build', 'research', 'endTurn', 'cities', 'mapYields', 'autoExplore'], turnSkipped: EMPTY_TURN_SCOPE });
-      useGame.setState({ views: [readyView], orders: [skipOrders], selection: null, diplomacyOpen: false, techOpen: false, reportOpen: false });
+      useGame.setState({ views: [readyView], orders: [skipOrders], selection: null, techOpen: false, reportOpen: false });
       root.render(<div className="game"><div data-game-map="" tabIndex={-1} /><VpTrack /><Advisor /></div>);
     });
 

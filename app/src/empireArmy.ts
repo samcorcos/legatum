@@ -122,7 +122,7 @@ export function undoRest(orders: Order[], units: readonly ArmyUnit[]): Order[] {
   return units.filter((u) => restedOrder(orders, u)).reduce(takeBack, { orders, errors: [] } as OrderList).orders;
 }
 
-/** Below this health the old Army window marks a unit red. */
+/** Below this health a unit is marked red. */
 export const HURT_BELOW = 60;
 /** `need`: no heading, but what the player can act on first. */
 export type ArmySortKey = 'need' | 'name' | 'count' | 'waiting' | 'worst' | 'class' | 'era';

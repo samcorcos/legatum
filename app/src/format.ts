@@ -17,7 +17,7 @@ import type { Breakdown, CityView, Event, Faction, Hex, MissionPrize, PeacePropo
 import { techCardUnlocks, techUnlockSummary } from './ui/techCardUnlocks';
 import { eraName } from './ui/eraResearch';
 import { CITY_HEAL, CITY_HP, CONSTANTINOPLE_WALLS_RECOVERY_PERCENT, WALLS_REPAIR_PER_TURN, cityCanFire } from './combat';
-import { ageName, BUILDING_NAME, UNIT_STATS, unitIconName, GREAT_DEED, RULES, CAPTURE_RESISTANCE_TURNS, UNIT_NAME, itemName, pluralUnit, techName, wallsUpgradeName, WALL_UPGRADE_BONUS_PERCENT, MAX_WALL_UPGRADES, wallLevelLabel, theName, isNoGoldPlayer, resourceRevealedBy } from './data';
+import { ageName, BUILDING_NAME, UNIT_STATS, unitIconName, GREAT_DEED, RULES, CAPTURE_RESISTANCE_TURNS, UNIT_NAME, itemName, pluralUnit, techName, wallsUpgradeName, WALL_UPGRADE_BONUS_PERCENT, MAX_WALL_UPGRADES, wallLevelLabel, theName, isNoGoldPlayer, resourceRevealedBy, eraWords } from './data';
 import { isIndustryMode } from './industry';
 import { unseated } from './capitalMark';
 import { bearing, empireIfMet, empireNameOf, empireOfPlayer, empireTitle, placeName, possessiveOf, UNKNOWN_EMPIRE, unmetFaction, unmetPlayer, unmetTeam, upkeepWaiver } from './empires';
@@ -92,7 +92,7 @@ export interface ReportLine {
   /** From the viewer's side: bad (red), good (green) or neutral. Always shown with an icon too. */
   tone: Tone;
   openInboxTeam?: number;
-  /** Opens Quick deals → Buy pre-filtered to this strategic resource (e.g. Find Oil). */
+  /** Opens this strategic resource in Trade, to buy it (e.g. Find Oil). */
   findResource?: Resource;
   /** News that needs you and has no card of its own: This Turn names it in one line (`urgentNews.ts`). */
   urgent?: Urgent;
@@ -1842,12 +1842,12 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       // Public, 1-based era (2 Classical .. 9 Future), sent the turn the previous era's last technology landed: every
       // player sees it, the first empire into an era is a notable line for all; the Age it begins has its own line (`AgeBegan`).
       const era = eraName(e.era - 1);
-      const text = `${e.player === ctx.me ? 'You' : who(ctx, e.player)} entered the ${era} era${e.first ? ' first' : ''}`;
+      const text = `${e.player === ctx.me ? 'You' : who(ctx, e.player)} entered the ${eraWords(era)}${e.first ? ' first' : ''}`;
       return line('victory', text, {
         players: [e.player],
         weight: e.first || mine(e.player) ? 2 : 1,
         tone: toneFor(e.player),
-        details: e.first ? [`${e.player === ctx.me ? 'You are' : `${cap(who(ctx, e.player))} ${isOrAre(who(ctx, e.player))}`} the first empire into the ${era} era.`] : [],
+        details: e.first ? [`${e.player === ctx.me ? 'You are' : `${cap(who(ctx, e.player))} ${isOrAre(who(ctx, e.player))}`} the first empire into the ${eraWords(era)}.`] : [],
         ...(e.player === ctx.me ? { reopenEra: { era: e.era, first: e.first } } : {}),
       });
     }
@@ -1855,7 +1855,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       // World Ages: the engine's one announcement of an Age. It names no player, so every report filter shows it. It stands in for the first empire's `EraEntered` line (`formatEvents`).
       const era = eraName(e.era - 1);
       const mineFirst = e.first === ctx.me;
-      return line('victory', `The ${ageName(era)} began: ${mineFirst ? 'You' : who(ctx, e.first)} entered the ${era} era first.`, {
+      return line('victory', `The ${ageName(era)} began: ${mineFirst ? 'You' : who(ctx, e.first)} entered the ${eraWords(era)} first.`, {
         players: [], weight: 2, tone: toneFor(e.first), ...(mineFirst ? { reopenEra: { era: e.era, first: true } } : {}),
       });
     }

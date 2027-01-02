@@ -50,7 +50,7 @@ fn one_new_bomber_never_destroys_new_infantry_and_two_bombers_take_most_of_it() 
         assert!(one < UNIT_HP, "{bomber:?}");
         assert!(2 * one >= 85, "{bomber:?}: two strikes deal {}", 2 * one);
     }
-    // Two new Bombers still destroy new Infantry of the World War era in one turn.
+    // Two new Bombers still destroy new Infantry of the Electronic Age in one turn.
     assert_eq!(strike(UnitKind::Bomber, 0, UnitKind::Infantry, 0), 50);
 }
 

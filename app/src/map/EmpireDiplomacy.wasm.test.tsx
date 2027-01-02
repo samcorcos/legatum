@@ -7,10 +7,10 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { deliberateClicks } from '../test/deliberateClicks';
 import { WasmClient } from '../wasmClient';
 import { useGame } from '../store';
-import { DiplomacyPanel } from './DiplomacyPanel';
+import { DiplomacySection } from '../test/sections';
 import { CelebrationProvider } from '../celebrate/MomentLane';
 import { PeaceTalks } from '../negotiation/PeaceTalks';
-import { VpTrack } from './VpTrack';
+import { VpTrack } from '../ui/VpTrack';
 import { contextFromViews, formatEvents } from '../format';
 import { createState, meetAll } from '../test/fixtureEngine';
 import { coreFixture } from '../test/coreFixture';
@@ -43,8 +43,8 @@ describe.skipIf(!available)('diplomacy controls on the Rust engine', () => {
     // The same seeded start, in first contact: these tests are about treaties, not exploration.
     const state = createState(setup); meetAll(state); client.load(coreFixture(state));
     useGame.setState({ client, humans: [0, 1], views: [client.view(0), client.view(1)], seat: 0,
-      orders: [[], []], errors: [[], []], ready: [false, false], diplomacyOpen: true, diplomacyTeam: 1 });
-    act(() => root.render(<CelebrationProvider><VpTrack /><DiplomacyPanel /><PeaceTalks /></CelebrationProvider>));
+      orders: [[], []], errors: [[], []], ready: [false, false], diplomacyTeam: 1 });
+    act(() => root.render(<CelebrationProvider><VpTrack /><DiplomacySection /><PeaceTalks /></CelebrationProvider>));
     return client;
   }
   function click(text: string) {
@@ -54,7 +54,7 @@ describe.skipIf(!available)('diplomacy controls on the Rust engine', () => {
     act(() => button!.click());
   }
   function refresh(client: WasmClient, seat = 0) {
-    act(() => useGame.setState({ views: [client.view(0), client.view(1)], seat, orders: [[], []], errors: [[], []], diplomacyOpen: true, diplomacyTeam: seat === 0 ? 1 : 0 }));
+    act(() => useGame.setState({ views: [client.view(0), client.view(1)], seat, orders: [[], []], errors: [[], []], diplomacyTeam: seat === 0 ? 1 : 0 }));
   }
   it('forecasts a queued surprise declaration that takes effect this turn (G20)', async () => {
     const client = await start();
@@ -83,7 +83,7 @@ describe.skipIf(!available)('diplomacy controls on the Rust engine', () => {
     client.endTurn({ 0: sent }); refresh(client, 1);
     expect(container.textContent).toContain('India offers Peace');
     expect(container.textContent).toContain('Answer by turn 5');
-    click('Answer');
+    // A Peace offer opens by itself.
     expect(container.textContent).toContain('Peace guaranteed through turn 13');
     click('Accept');
     const accepted = useGame.getState().orders[1];
@@ -99,7 +99,6 @@ describe.skipIf(!available)('diplomacy controls on the Rust engine', () => {
     const client = await start();
     client.endTurn({ 0: [{ type: 'DeclareWar', against: 1 }] });
     client.endTurn({ 0: [{ type: 'ProposeTreaty', to: 1, kind: 'Peace' }] }); refresh(client, 1);
-    click('Answer');
     click('Decline');
     const result = client.endTurn({ 1: useGame.getState().orders[1] }); refresh(client, 1);
     expect(result.events.some((e) => e.type === 'ProposalRejected')).toBe(true);
@@ -118,8 +117,8 @@ describe.skipIf(!available)('diplomacy controls on the Rust engine', () => {
     for (const p of state.players) p.gold = 1000;
     client.load(coreFixture(state));
     useGame.setState({ client, humans: [0, 1], views: [client.view(0), client.view(1)], seat: 0,
-      orders: [[], []], errors: [[], []], ready: [false, false], diplomacyOpen: true, diplomacyTeam: 1 });
-    act(() => root.render(<><VpTrack /><DiplomacyPanel /><PeaceTalks /></>));
+      orders: [[], []], errors: [[], []], ready: [false, false], diplomacyTeam: 1 });
+    act(() => root.render(<><VpTrack /><DiplomacySection /><PeaceTalks /></>));
     click('Make a deal');
     // With Gold trades off an Alliance is all two empires at Peace can sign.
     expect(container.querySelector('[data-testid="deal-table"]')!.textContent).toContain(`Upkeep ${upkeep} Gold a turn`);

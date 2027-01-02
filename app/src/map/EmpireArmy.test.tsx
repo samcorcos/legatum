@@ -872,3 +872,13 @@ it('ticks a rested type of aircraft once', () => {
   expect(rest('air-Biplane')).toBe(' | Undo | Air superiority: 4');
   expect(host.querySelectorAll('.ea-table .ui-mark')).toHaveLength(1);
 });
+
+it('the moneyless Inca upgrade for materials alone, or for nothing, and no price names Gold', () => {
+  view.players.find((p) => p.id === view.me)!.faction = 'Inca';
+  view.research.known.push('Mathematics');
+  add('Spearman', 1, 'Phalangite');
+  Object.assign(view.units.at(-1)!, { upgrade_cost: 0, upgrade_breakdown: null, upgrade_supply_needs: [] });
+  draw();
+  expect(host.querySelector('.ea-up')!.textContent).toContain('No cost');
+  expect(host.textContent).not.toMatch(/\d Gold/);
+});

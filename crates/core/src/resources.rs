@@ -2,7 +2,7 @@
 //!
 //! Wheat, Cattle, Stone and Copper are *bonus* resources (always visible, a tile bonus once improved).
 //! Strategic resources begin in the Classical era (`ERA_RESOURCES`): Iron (Classical and Medieval),
-//! Niter, Coal, Oil (Machine Age, World War and Modern) and Silicon, each hidden until its owner knows its revealing technology.
+//! Niter, Coal, Oil (Machine Age, Electronic Age and Modern) and Silicon, each hidden until its owner knows its revealing technology.
 //!
 //! **Stockpiles** (maintainer, 2026-12-30, #4200). Each known strategic deposit inside an empire's
 //! borders pays `SUPPLY_PER_MINE` of its resource a turn once it has its improvement (a Mine, an Oil
@@ -64,7 +64,7 @@ impl Resource {
 }
 
 /// Each era's resource, by 0-based era (`eras::current_era`): none in Ancient, Classical and
-/// Medieval Iron, Renaissance Niter, Industrial Coal, Machine Age, World War and Modern Oil
+/// Medieval Iron, Renaissance Niter, Industrial Coal, Machine Age, Electronic Age and Modern Oil
 /// (user, 2026-11-14: "it's ok if oil covers 2 eras"; the Modern era, added the same day as a
 /// placeholder, makes it three), Future Silicon.
 pub const ERA_RESOURCES: [Option<Resource>; crate::eras::ERA_COUNT] = [

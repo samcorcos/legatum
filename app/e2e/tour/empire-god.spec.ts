@@ -9,13 +9,13 @@ import { parkMouse, shot, SIZES, type GameWindow } from './helpers';
 
 const panel = (page: Page) => page.locator('.empire-panel'), tabs = (page: Page) => page.locator('.ep-nav > [data-section]');
 const tab = (page: Page, name: string) => page.locator(`.ep-nav > [data-section="${name}"]`).click();
-/** Nothing in the panel is called "yours", nothing in it gives an order or runs off its side, and no old window is open. */
+/** Nothing in the panel is called "yours", and nothing in it gives an order or runs off its side. */
 async function clean(page: Page) {
   const body = page.locator('.ep-body');
   await expect(body).not.toContainText(/\byou(rs?)?\b/i);
   await expect(body.getByRole('button', { name: /^(Buy|Sell|Offer|Upgrade|Declare|Make|Propose|Leave)/ })).toHaveCount(0);
   expect(await body.evaluate((b) => b.scrollWidth - b.clientWidth)).toBe(0);
-  expect(await page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return [s.orders[s.seat]?.length ?? 0, s.citiesOpen, s.diplomacyOpen]; })).toEqual([0, false, false]);
+  expect(await page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return s.orders[s.seat]?.length ?? 0; })).toBe(0);
 }
 /** The three sections, each looked at. */
 async function everyone(page: Page, size: (typeof SIZES)[number], name: string) {

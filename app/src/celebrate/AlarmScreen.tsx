@@ -184,7 +184,7 @@ export function AlarmScreen() {
         {warByYouFocus && <button className="btn alarm-diplomacy" onClick={() => jumpToMap(warByYouFocus)}>Show on map</button>}
         {diplomacyTeam !== null && <button className="btn alarm-diplomacy" onClick={() => {
           close();
-          useGame.getState().set({ ...(showEmpire(diplomacyTeam) ? {} : { diplomacyOpen: true, diplomacyTeam }), reportOpen: false });
+          showEmpire(diplomacyTeam);
         }}>Open diplomacy</button>}
       </div>
       <div className="alarm-body">

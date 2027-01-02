@@ -261,7 +261,7 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
   });
 
   test('the refusal and its Cancel show in the Empire view’s Overview', async ({ page }) => {
-    await openMissionGame(page, { missions: { ...LATE, [key(3, 1)]: active(28, 'Bern', 2, [0, 0, 0]) } }, '/?client=wasm&empirezoom=1');
+    await openMissionGame(page, { missions: { ...LATE, [key(3, 1)]: active(28, 'Bern', 2, [0, 0, 0]) } }, '/?client=wasm');
     await page.getByTestId('cities-button').click();
     await page.locator('.ep-nav > [data-section="Overview"]').click();
     // No mission can begin, so nothing but the refusal keeps the list there in a short window.

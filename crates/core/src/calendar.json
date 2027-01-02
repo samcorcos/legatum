@@ -7,7 +7,7 @@
     { "turn": 90, "year": 1400, "era": "Renaissance" },
     { "turn": 120, "year": 1750, "era": "Industrial" },
     { "turn": 150, "year": 1880, "era": "Machine Age" },
-    { "turn": 180, "year": 1914, "era": "World War" },
+    { "turn": 180, "year": 1914, "era": "Electronic Age" },
     { "turn": 210, "year": 1950, "era": "Modern" },
     { "turn": 240, "year": 2010, "era": "Future" },
     { "turn": 250, "year": 2026, "era": "Future" },

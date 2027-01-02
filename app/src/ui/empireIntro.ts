@@ -1,7 +1,7 @@
 // The advisor's introduction to the Empire view (#4798), and on the 2D map to its five sections: once in each game for each player, even with the advisor turned off for that game.
 import { create } from 'zustand';
 import { useEffect } from 'react';
-import { empireSwitchOn, useEmpireOpen } from '../empireUnlock';
+import { useEmpireOpen } from '../empireUnlock';
 import { goTo, useEmpire } from '../map/empire';
 import { managed } from '../map/EmpirePanel';
 import { openPanel, useEmpirePanel } from '../map/empirePanelShown';
@@ -66,7 +66,7 @@ export function useEmpireNew(): boolean {
   const ready = useEmpire((s) => s.ready), open = useEmpireOpen();
   const key = useGame(pinKey), watching = useGame(isReadOnlyObserver), finished = useGame((s) => !!s.views?.[s.seat]?.finished);
   const seen = useEmpireIntroduced((s) => s.seen);
-  return empireSwitchOn() && ready && open && !watching && !finished && !!key && !shownBefore(seen, key);
+  return ready && open && !watching && !finished && !!key && !shownBefore(seen, key);
 }
 
 /** The introduction, when nothing that can't wait is in front of it and no unit's or city's panel is open, which he would cover. */

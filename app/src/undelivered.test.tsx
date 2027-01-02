@@ -15,7 +15,7 @@ const view = (over: object = food): PlayerView => ({
   diplomacy: { met: [1, 2], relations: [], blocked_partners: [1], ...over },
 } as unknown as PlayerView);
 
-beforeEach(() => useGame.setState({ diplomacyOpen: false, diplomacyTeam: null }));
+beforeEach(() => useGame.setState({ diplomacyTeam: null }));
 
 it('names the goods, the partner and the cut, and leads to the deal', () => {
   const v = view({ ...food, gpt_deals: [{ from: 0, to: 1, gold_per_turn: 6, turns_left: 9 }] });
@@ -23,7 +23,7 @@ it('names the goods, the partner and the cut, and leads to the deal', () => {
   expect(screen.getByRole('heading').textContent).toBe('4 Food a turn not arriving');
   expect(screen.getByTestId('trade-alerts').textContent).toContain('The road to Byzantium is blocked. Neither side gets its shipment.');
   fireEvent.click(screen.getByRole('button', { name: 'See the deal' }));
-  expect(useGame.getState()).toMatchObject({ diplomacyOpen: true, diplomacyTeam: 1 });
+  expect(useGame.getState()).toMatchObject({ diplomacyTeam: 1 });
 });
 
 it('says what a one-way deal costs you', () => {

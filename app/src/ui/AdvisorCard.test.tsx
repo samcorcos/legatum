@@ -23,7 +23,7 @@ import { TableControls } from '../map/TableControls';
 import { setMapProjector } from '../map/screenPos';
 import { NORMAL, setStance, useStance } from '../map/stance';
 import { useAsk } from './ask/askState';
-import { CitiesButton } from './CitiesOverview';
+import { CitiesButton } from './CitiesButton';
 import { CityPanel } from './CityPanel';
 import { UnitPanel } from './UnitPanel';
 import { TechTree } from './TechTree';
@@ -564,7 +564,7 @@ it('shows reachable What would it take? deals guidance when mounted with a quote
     suggestDealGold: vi.fn(),
   });
   act(() => {
-    useGame.setState({ client: quoteClient, views: [dealView], selection: null, diplomacyOpen: false });
+    useGame.setState({ client: quoteClient, views: [dealView], selection: null });
     useAdvisor.setState({ enabled: true, seen: seenBeforeDeals, turnSkipped: EMPTY_TURN_SCOPE, discoveryTurn: -1 });
   });
   const mounted = render(<div className="game"><Advisor /></div>);
@@ -606,7 +606,7 @@ it('names Offer Peace in mounted deals guidance for a wartime Peace-only rival',
     suggestDealGold: vi.fn(),
   });
   act(() => {
-    useGame.setState({ client: quoteClient, views: [peaceView], selection: null, diplomacyOpen: false });
+    useGame.setState({ client: quoteClient, views: [peaceView], selection: null });
     useAdvisor.setState({ enabled: true, seen: seenBeforeDeals, turnSkipped: EMPTY_TURN_SCOPE, discoveryTurn: -1 });
   });
   const mounted = render(<div className="game"><Advisor /></div>);

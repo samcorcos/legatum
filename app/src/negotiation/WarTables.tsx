@@ -12,7 +12,7 @@ import { thousands } from '../score';
 import { useGame } from '../store';
 import type { PlayerView, TeamId, WarCall } from '../types';
 import { Icon } from '../ui/bits';
-import { Terms } from '../ui/DiplomacyPanel';
+import { Terms } from '../ui/diplomacyParts';
 import { keepNameTogether } from '../ui/nameWrap';
 import { UnitsInside, unitsInside } from '../ui/UnitsInside';
 import { armyRows, warFacts, warPlateTerms } from '../warPlate';

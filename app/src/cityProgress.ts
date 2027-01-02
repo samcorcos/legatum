@@ -202,7 +202,7 @@ export function productionProgress(city: CityView, faction?: Faction): Productio
 }
 
 /**
- * A project's per-turn result, shared by the city panel, the Cities overview and the tile card so they cannot drift:
+ * A project's per-turn result, shared by the city panel, the Cities section and the tile card so they cannot drift:
  * the Gold, Science or Food it makes from the city's Production, or how soon Grow grows the city.
  * The amount is the core's own "<Kind> project (N% of …)" breakdown line: the core takes it from Production before
  * Science converted to Production, so the final Production total would overstate it.

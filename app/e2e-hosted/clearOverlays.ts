@@ -19,7 +19,7 @@ const OVERLAY_DISMISS_SELECTORS = [
   'dialog[open] button:has-text("Keep looking at the map")',
   '.menu[data-game-overlay] > button[aria-label="Menu"]',
 ] as const;
-const MODAL_FLAGS = ['techOpen', 'citiesOpen', 'diplomacyOpen', 'vpExpanded', 'diplomacyTakeover', 'freeTechsOpen'] as const;
+const MODAL_FLAGS = ['techOpen', 'vpExpanded', 'diplomacyTakeover', 'freeTechsOpen'] as const;
 
 type ModalFlag = (typeof MODAL_FLAGS)[number];
 type OverlayState = Partial<Record<ModalFlag, unknown>>;

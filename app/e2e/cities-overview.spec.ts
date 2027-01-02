@@ -1,6 +1,6 @@
 // The Cities section of the side panel and "where to build this" (user, 2026-10-17: "to find that now I have to click on every single city to
 // see how many turns it would take"). Five cities of yours, each different on purpose (src/test/citiesFixture.ts).
-// Shots go to test-results/cities-overview/<size>/ for the UI reviewer.
+// Shots go to test-results/cities-section/<size>/ for the UI reviewer.
 import { mkdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import type { Page } from '@playwright/test';
@@ -15,7 +15,7 @@ import { panel } from './sections';
 
 type GameWindow = Window & { legatum: typeof useGame };
 const SIZES = [{ width: 1000, height: 600 }, { width: 1024, height: 600 }, { width: 1440, height: 900 }];
-const out = fileURLToPath(new URL('../test-results/cities-overview/', import.meta.url));
+const out = fileURLToPath(new URL('../test-results/cities-section/', import.meta.url));
 
 async function load(page: Page, mutate?: (f: ReturnType<typeof citiesFixture>) => void) {
   const f = citiesFixture();

@@ -352,15 +352,8 @@ export interface State {
   techOpen: boolean;
   /** A technology for Research to show as it opens; a new object each time, so the same one can be asked for again. */
   techFocus: { tech: TechId } | null;
-  /** The Cities overview (every city of yours in one table). */
-  citiesOpen: boolean;
-  citiesTab: 'cities' | 'army';
-  diplomacyTab: 'inbox' | 'trade' | 'market' | 'relations';
-  /** What the world market opens on, or null for its first material. */
+  /** The material, or Food, whose page is open in the Trade section, and what its form opens on. Null for the list. */
   marketDraft: { kind: import('./types').SupplyKind | 'Food'; side?: 'buy' | 'sell'; amount?: number } | null;
-  dealsTab: 'treaties' | 'sell' | 'buy';
-  /** Optional strategic resource pre-filtered in Quick deals (e.g. 'Oil' from Find Oil). */
-  dealsResource: import('./types').Resource | null;
   /**
    * The city territory summary and the tile highlighted when the growth bar is hovered.
    */
@@ -384,7 +377,6 @@ export interface State {
   air: { plane: number | null; what: AirPick | null; hover: Hex | null };
   /** Per player: the aircraft kept as they are this turn (a Fighter stays on guard, a Bomber holds), so they stop asking in the Return queue. */
   airHeld: Record<number, Hold>;
-  diplomacyOpen: boolean;
   diplomacyTeam: number | null;
   /** Outcome dismissal belongs to the installed save/session, not the mounted game screen. */
   outcomeDismissed: boolean;
@@ -706,13 +698,7 @@ export function resetTransientOverlays(): Partial<State> {
     reportFocus: undefined,
     techOpen: false,
     techFocus: null,
-    citiesOpen: false,
-    citiesTab: 'cities',
-    diplomacyTab: 'inbox',
-    dealsTab: 'treaties',
-    dealsResource: null,
     marketDraft: null,
-    diplomacyOpen: false,
     diplomacyTeam: null,
     diplomacyTakeover: null,
     vpExpanded: false,
@@ -2493,18 +2479,12 @@ export const useGame = create<State>((put, get, api) => {
     holdReopen: null,
     techOpen: false,
     techFocus: null,
-    citiesOpen: false,
-    citiesTab: 'cities',
-    diplomacyTab: 'inbox',
-    dealsTab: 'treaties',
-    dealsResource: null,
     marketDraft: null,
     territory: { open: false, claimHover: false },
     improve: { hover: null, pick: null },
     place: null,
     air: { plane: null, what: null, hover: null },
     airHeld: {},
-    diplomacyOpen: false,
     diplomacyTeam: null,
     diplomacyTakeover: null,
     outcomeDismissed: false, outcomeStage: 'reveal',
@@ -2988,9 +2968,7 @@ export const useGame = create<State>((put, get, api) => {
 
     set: (p) => {
       const normalized = normalizeMapToolPatch(p, get());
-      // A link to an empire always opens its inbox, even after browsing Quick deals.
-      if (normalized.diplomacyTeam != null) set({ diplomacyTab: 'inbox', ...normalized });
-      else if (Object.keys(normalized).length > 0) set(normalized);
+      if (Object.keys(normalized).length > 0) set(normalized);
     },
 
     startGame: async (setup, options) => {
@@ -3321,7 +3299,7 @@ export const useGame = create<State>((put, get, api) => {
       // In the Empire view, a city opens beside the map the player is looking at (issue 4798).
       const jump = !useEmpire.getState().empire || needsCloseMap(decision);
       // An offer or a call to arms opens on its own table.
-      if (decision.kind === 'diplomacy') set({ selection: null, ...mapToolFields({ kind: 'idle' }), diplomacyOpen: false, diplomacyTakeover: { mode: 'offer', id: decision.id }, reportOpen: false, techOpen: false });
+      if (decision.kind === 'diplomacy') set({ selection: null, ...mapToolFields({ kind: 'idle' }), diplomacyTakeover: { mode: 'offer', id: decision.id }, reportOpen: false, techOpen: false });
       else if (decision.kind === 'mission') {
         set({ selection: null, ...mapToolFields({ kind: 'idle' }), reportOpen: false, techOpen: false });
         openMissions({ slot: decision.slot });
@@ -3762,9 +3740,8 @@ export const useGame = create<State>((put, get, api) => {
         reportOpen: report ? get().reportOpen : false,
         anim: null,
         ...(hex ? { focus: { hex, seq: ++focusSeq } } : {}),
-        // Close single-empire modals when switching to God view so stale tech/city views don't linger.
+        // Close single-empire modals when switching to God view so a stale tech view doesn't linger.
         techOpen: perspective === 'god' ? false : get().techOpen,
-        citiesOpen: perspective === 'god' ? false : get().citiesOpen,
       });
     },
 

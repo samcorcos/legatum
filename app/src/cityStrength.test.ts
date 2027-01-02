@@ -37,7 +37,7 @@ describe('the parts of a city\'s strength', () => {
     expect(labels).toEqual(['City', '1 population', 'Walls']);
   });
 
-  it('scales the whole population at once: 48 at population 20 in the World War era, not 20 shares rounded to 2', () => {
+  it('scales the whole population at once: 48 at population 20 in the Electronic Age, not 20 shares rounded to 2', () => {
     expect(cityStrengthParts(view('India', 6), city({ population: 20 })).parts[1]).toEqual(['20 population', 48]);
   });
 });

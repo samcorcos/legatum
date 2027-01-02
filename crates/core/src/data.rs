@@ -54,8 +54,8 @@ const fn melee_line() -> [i32; CURVE_ERAS] {
 /// those relations and puts them on the new curve, so same-era balance is unchanged and only the
 /// gap between eras grows. The Machine Age, inserted later, takes 49: between its neighbours, and
 /// the one value that puts its units on the proposal's numbers (Trench Infantry 74, Howitzer
-/// 62/80, EarlyTank 86, Biplane 60). The Modern era takes 50 like the World War era before it, so
-/// each Modern unit keeps its World War line's design number and stands one 20% step above it.
+/// 62/80, EarlyTank 86, Biplane 60). The Modern era takes 50 like the Electronic Age before it, so
+/// each Modern unit keeps its Electronic Age line's design number and stands one 20% step above it.
 pub const DESIGN_MELEE_LINE: [i32; CURVE_ERAS] = [20, 26, 32, 38, 44, 49, 50, 50, 56];
 
 /// Pre-Modern mounted units stand this percent of their era's melee line (user, 2026-10-31, the

@@ -1,4 +1,4 @@
-// Upgrading your army from a list (the Army overview, ui/ArmyOverview.tsx): each unit's and aircraft's upgrade, priced from the view with the same
+// Upgrading your army from a list (the Army section, map/EmpireArmy.tsx): each unit's and aircraft's upgrade, priced from the view with the same
 // reservations as the unit cards, and the guarded order that queues one. No JSX.
 import { aircraftStatus, exitStatus, unitStatus } from './armyStatus';
 import { isNoGoldPlayer, itemName, unitClass, unitEraTier, unitStatsFor } from './data';

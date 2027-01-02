@@ -6,7 +6,6 @@ import { mayJoinProvince, movesThisTurn, provinceFocuses } from '../provinces';
 import { RECURSIVE_AI_PERCENT, canCrossMountains, improvementName, isGrow, isHorseMounted, isNoGoldPlayer, itemKey, itemName, siegeExplained, unitClass } from '../data';
 import { defenderAt, siegeTier } from '../combat';
 import { dealsOn, eligibleTeamRecipients, FOOD_DEAL_TURNS, roadTo } from '../deals';
-import { empireSwitchOn } from '../empireUnlock';
 import { proposeAction } from '../quickTrade';
 import { empireOfPlayer, empireTitle, headNameIfMet } from '../empires';
 import { itemCosts, waitingWorks, withThe } from '../resources';
@@ -275,7 +274,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
       ctx.openChip === short ? 1 : 0);
   }
   // Another empire moved a price enough to notice: why prices change, and where to read it.
-  if (empireSwitchOn() && !ctx.placingBuild && !ctx.selection && available('marketNews')) {
+  if (!ctx.placingBuild && !ctx.selection && available('marketNews')) {
     const moved = (v.market ?? []).filter((m) => canTrade(v, m.kind)).flatMap((m) => {
       const n = m.news?.[0], most = n && [...n.trades].sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))[0];
       return n && most && most[0] !== v.me && most[0] !== null && n.turn === v.turn - 1 && Math.abs(n.to - n.from) * 100 >= n.from * NOTABLE_MOVE && most[1] > 0 === n.to > n.from
@@ -441,7 +440,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
         && (a.order.kind === 'OpenBorders' || a.order.kind === 'Peace' || a.order.kind === 'Alliance'));
     });
     // Prices are compared in Trade. That needs a market, and a material to open there.
-    if (empireSwitchOn() && aiDealRivals.length >= 2 && hasMarket(v) && v.market!.some((m) => !m.blocked)) return lesson('quickTrade', 'Compare prices in Trade', 'Choose a material to compare the market’s price with what each empire pays or asks.',
+    if (aiDealRivals.length >= 2 && hasMarket(v) && v.market!.some((m) => !m.blocked)) return lesson('quickTrade', 'Compare prices in Trade', 'Choose a material to compare the market’s price with what each empire pays or asks.',
       [ctx.sections ? { instruction: 'Open Trade in the panel, then choose a material.', target: control('panelTrade') }
         : { instruction: `Open Rivals in the leader ribbon, ${click.toLowerCase()} Diplomacy, then open Trade and choose a material.`, target: control('diplomacy') }], 0);
   }

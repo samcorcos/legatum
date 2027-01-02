@@ -1,4 +1,4 @@
-// The Cities section of the Empire view (`map/EmpireCities.tsx`): the rows of the Cities window, with those that need a choice first.
+// The Cities section of the Empire view (`map/EmpireCities.tsx`): the rows of `citiesOverview.ts`, with those that need a choice first.
 import { cityGroups, cityRows, sortRows, type CityGroup, type CityRow, type CitySort, type CitySortKey } from './citiesOverview';
 import { itemName } from './data';
 import { forgeAsks } from './governorAsk';
@@ -53,7 +53,7 @@ const needsOf = (view: PlayerView, orders: Order[], rows: CityRow[], decisions: 
 /** How many rows of the section are marked. `orders` here and below: those the game accepted. */
 export const needyCities = (view: PlayerView, orders: Order[], decisions: Waiting, alarms: readonly CityAlarm[] = [], watching = false): number => needsOf(view, orders, cityRows(view, orders), decisions, alarms, watching).size;
 
-/** The cities that need a choice, then the Cities window's own groups without them, each in the order the player sorts by. */
+/** The cities that need a choice, then who runs the rest, each in the order the player sorts by. */
 export function sectionGroups(view: PlayerView, orders: Order[], decisions: Waiting, alarms: readonly CityAlarm[], sort: CitySort, watching = false): SectionGroup[] {
   const rows = sortRows(cityRows(view, orders), sort), needs = needsOf(view, orders, rows, decisions, alarms, watching);
   const spend = pendingSpend(view, orders), groups = cityGroups(view, rows), faction = view.players.find((p) => p.id === view.me)?.faction;

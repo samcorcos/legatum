@@ -1,7 +1,7 @@
 // The Cities section of the Empire view's side panel (issue 4798): every city of yours in one table. A row opens the city's own panel
 // beside the flat map, where its build, its province and everything else is chosen, so there is one way to each order.
 import { useMemo, useState } from 'react';
-import { cityRows, DEFAULT_CITY_SORT, nextSort, replacementRows, type CitySortKey } from '../citiesOverview';
+import { cityRows, DEFAULT_CITY_SORT, nextSort, replacementRows, type CitySort, type CitySortKey } from '../citiesOverview';
 import { isNoGoldPlayer } from '../data';
 import { sectionColumns, sectionGroups, shortBuild, type NeedyRow, type SectionGroup } from '../empireCities';
 import { feel } from '../feel';
@@ -13,7 +13,7 @@ import { thousands } from '../score';
 import { isReadOnlyObserver, useGame } from '../store';
 import type { Faction, Order, OrderError, PlayerView } from '../types';
 import { Icon, signed, YieldIcon } from '../ui/bits';
-import { BuildCell, COLUMNS, loadSort, saveSort } from '../ui/CitiesOverview';
+import { BuildCell } from '../ui/CityBuildCell';
 import { CityMeter } from '../ui/CityMeter';
 import { CityStrengthTip } from '../ui/CityStrengthTip';
 import { FocusPicker, ReplacementChoice } from '../ui/ProvinceControls';
@@ -23,7 +23,31 @@ import { useEmpirePanel, useWideFits } from './empirePanelShown';
 import { useDecisions } from './useDecisions';
 
 const NO_ORDERS: Order[] = [], NO_ERRORS: OrderError[] = [];
-/** The window's hints, without what this table shows only on hover. */
+const SORT_KEY = 'legatum.cities-sort.v1';
+
+function loadSort(): CitySort {
+  try {
+    const raw = JSON.parse(localStorage.getItem(SORT_KEY) ?? 'null') as CitySort | null;
+    if (raw && COLUMNS.some((c) => c.key === raw.key) && (raw.dir === 'asc' || raw.dir === 'desc')) return raw;
+  } catch { /* storage blocked: the default stands */ }
+  return DEFAULT_CITY_SORT;
+}
+function saveSort(sort: CitySort) {
+  try { localStorage.setItem(SORT_KEY, JSON.stringify(sort)); } catch { /* storage blocked */ }
+}
+
+const COLUMNS: { key: CitySortKey; label: string; yield?: 'food' | 'production' | 'gold' | 'science'; hint: string }[] = [
+  { key: 'name', label: 'City', hint: 'Sort by name' },
+  { key: 'population', label: 'Population', hint: 'Sort by population, with the turns to the next growth' },
+  { key: 'food', label: 'Food', yield: 'food', hint: 'Sort by Food' },
+  { key: 'production', label: 'Production', yield: 'production', hint: 'Sort by Production' },
+  { key: 'gold', label: 'Gold', yield: 'gold', hint: 'Sort by Gold' },
+  { key: 'science', label: 'Science', yield: 'science', hint: 'Sort by Science' },
+  { key: 'defence', label: 'Strength', hint: "Sort by city strength. Its Walls are named under it" },
+  { key: 'build', label: 'Building', hint: 'Sort by what needs you most: cities that need a build first, then the nearest to finishing' },
+];
+
+/** Without what the table shows only on hover. */
 const hint = (key: CitySortKey, all: boolean) => (key === 'defence' ? 'Sort by city strength' : key === 'population' && !all ? 'Sort by population' : COLUMNS.find((c) => c.key === key)!.hint);
 const cities = (n: number) => `${n} ${n === 1 ? 'city' : 'cities'}`;
 

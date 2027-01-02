@@ -1,5 +1,5 @@
 // AI deal prices for the Diplomacy screens ("What would it take?", the deal table's live answer,
-// the leader screen and Quick deals). Local games ask the engine at once; online games ask the
+// and the Diplomacy and Trade sections). Local games ask the engine at once; online games ask the
 // host (`requestDealGold`) and show each price when it arrives.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { aiDealTargetForTerms, ASKING_FOR_PRICE, buildQuickTradeRows, canQuoteDeal, NO_HOST_REPLY, TRADE_TREATIES, type ResourceQuote, type TradeRow } from '../quickTrade';

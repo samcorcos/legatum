@@ -17,7 +17,7 @@
 //! - What each era's units cost, [`unit_amount`] of each good:
 //!   - Ancient & Classical units are free; pre-Industrial `Siege` costs Steel.
 //!   - Medieval: `Pikeman` free; `Crossbowman` & `Knight` cost Steel.
-//!   - Renaissance through World War: gunpowder infantry and guns cost Munitions, mounted units
+//!   - Renaissance through Electronic Age: gunpowder infantry and guns cost Munitions, mounted units
 //!     through Cavalry cost Steel, armour and aircraft cost Machines.
 //!   - Armour through Main Battle Tank, Mechanised Infantry and Hunter-Killers cost Machines.
 //!   - Jets, stealth aircraft, Combat Drone, Autonomous Armour and Rocket Artillery cost

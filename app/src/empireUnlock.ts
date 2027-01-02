@@ -6,20 +6,13 @@ import type { PlayerView } from './types';
 /** The World Age that opens the Empire view for every empire at once: the Medieval Age. */
 export const EMPIRE_AGE = 3;
 
-let asked: boolean | undefined;
-/** Whether this page has the Empire view at all: yes, unless it was opened with `?empirezoom=0`. Read once. That way back goes when the
- *  old Cities, Army and Diplomacy windows are deleted (#5068, part 3). */
-export function empireSwitchOn(): boolean {
-  return asked ??= typeof window === 'undefined' || new URLSearchParams(window.location.search).get('empirezoom') !== '0';
-}
-
 type Seen = Pick<State, 'observer' | 'spectator' | 'views' | 'seat'>;
 /** Whether the view is open in this game now. Someone who only watches, an eliminated player included, never waits for it. */
 export function empireOpenIn(s: Seen): boolean {
   return isReadOnlyObserver(s) || (s.views?.[s.seat]?.world_age ?? 1) >= EMPIRE_AGE;
 }
-export const empireOpen = (): boolean => empireSwitchOn() && empireOpenIn(useGame.getState());
-export const useEmpireOpen = (): boolean => useGame(empireOpenIn) && empireSwitchOn();
+export const empireOpen = (): boolean => empireOpenIn(useGame.getState());
+export const useEmpireOpen = (): boolean => useGame(empireOpenIn);
 
 /** Why the Empire button is locked. */
 export const empireLockText = (view: Pick<PlayerView, 'world_age'>): string =>

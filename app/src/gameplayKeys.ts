@@ -63,13 +63,11 @@ export function gameplayKeyAllowed(e: KeyboardEvent): boolean {
  * Shared between capture-phase `handleOverlayKey` and bubble-phase `handleGameKey` so Escape always
  * peels overlays in one canonical order across normal, observer, and spectator modes.
  */
-export type DismissibleOverlay = 'guide' | 'research' | 'cities' | 'diplomacy' | 'victory' | 'report' | 'panel';
+export type DismissibleOverlay = 'guide' | 'research' | 'victory' | 'report' | 'panel';
 
 export const OVERLAY_DISMISS_ORDER: readonly DismissibleOverlay[] = [
   'guide',
   'research',
-  'cities',
-  'diplomacy',
   'victory',
   'report',
   'panel',
@@ -79,8 +77,6 @@ export function closeDismissibleOverlay(name: DismissibleOverlay): void {
   switch (name) {
     case 'guide': useGuide.getState().close(); return;
     case 'research': useGame.getState().set({ techOpen: false }); return;
-    case 'cities': useGame.getState().set({ citiesOpen: false }); return;
-    case 'diplomacy': useGame.getState().set({ diplomacyOpen: false }); return;
     case 'victory': useGame.getState().set({ vpExpanded: false }); return;
     case 'report': useGame.getState().set({ reportOpen: false }); return;
     case 'panel': closePanel(); return;
@@ -89,14 +85,12 @@ export function closeDismissibleOverlay(name: DismissibleOverlay): void {
 
 /** Topmost open dismissible overlay from store/guide state, in the canonical `OVERLAY_DISMISS_ORDER`. */
 export function topOpenOverlay(
-  s: Pick<State, 'techOpen' | 'citiesOpen' | 'diplomacyOpen' | 'vpExpanded' | 'reportOpen' | 'report'> = useGame.getState(),
+  s: Pick<State, 'techOpen' | 'vpExpanded' | 'reportOpen' | 'report'> = useGame.getState(),
   guideOpen = useGuide.getState().open,
 ): DismissibleOverlay | null {
   for (const name of OVERLAY_DISMISS_ORDER) {
     if (name === 'guide' && guideOpen) return name;
     if (name === 'research' && s.techOpen) return name;
-    if (name === 'cities' && s.citiesOpen) return name;
-    if (name === 'diplomacy' && s.diplomacyOpen) return name;
     if (name === 'victory' && s.vpExpanded) return name;
     if (name === 'report' && s.reportOpen && s.report) return name;
     if (name === 'panel' && useEmpirePanel.getState().beside) return name;

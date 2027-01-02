@@ -13,7 +13,7 @@ function showCity(view: PlayerView, id: number): void {
   const city = view.cities.find((c) => c.id === id);
   if (!city) return;
   const s = useGame.getState();
-  s.set({ vpExpanded: false, diplomacyOpen: false, diplomacyTeam: null });
+  s.set({ vpExpanded: false, diplomacyTeam: null });
   s.select({ kind: 'city', id: city.id });
   s.jumpTo(city.pos, true, true);
   feel.select();

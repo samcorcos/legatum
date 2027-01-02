@@ -1,4 +1,4 @@
-// The unit triangle ends at the World War era (user, 2026-10-20; core combat::triangle_applies): a class bonus
+// The unit triangle ends at the Electronic Age (user, 2026-10-20; core combat::triangle_applies): a class bonus
 // needs both units from before it. WASM checks of the forecast and the armour's moves.
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';

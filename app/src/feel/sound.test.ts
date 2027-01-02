@@ -140,7 +140,7 @@ describe('event -> sound mapping', () => {
       expect(sparta.length).toBeGreaterThanOrEqual(8);
       expect(sound.musicPool({ mood: 'war', people: 'Sparta', era })).toEqual(['music/war.m4a', 'music/battle.m4a', 'music/sea-fight.m4a']);
     }
-    // The Machine Age and the World War era have orchestral music of their own.
+    // The Machine Age and the Electronic Age have orchestral music of their own.
     for (const era of [6, 7]) {
       expect(sound.musicPool({ mood: 'peace', people: 'Sparta', era })).toEqual(['music/only-300-stood.m4a', 'music/atlas.m4a',
         'music/new-world-largo.m4a', 'music/mahler-adagietto.m4a', 'music/brahms-symphony-3-andante.m4a']);

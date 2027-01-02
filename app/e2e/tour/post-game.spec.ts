@@ -93,7 +93,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await page.getByTestId('cities-button').click();
     await expect(panel(page).getByRole('table', { name: 'Your cities' })).toBeVisible();
     await page.mouse.move(5, size.height / 2);
-    await shot(page, size, '97a-cities-overview');
+    await shot(page, size, '97a-cities');
     await page.keyboard.press('Escape');
     await expect(panel(page)).toBeHidden();
     // Yields stacks over the default lens.
