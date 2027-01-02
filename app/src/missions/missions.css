@@ -242,4 +242,7 @@
 .ms-city-line { display: block; width: 100%; }
 
 .ms-gift label { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 8px; font-size: 14px; }
-.ms-gift select { max-width: 100%; padding: 6px; font: inherit; }
+.ms-gift select { max-width: 100%; min-width: 0; padding: 6px; font: inherit; text-overflow: ellipsis; }
+.ms-gift-war { margin: 4px 0 0; font-size: 13px; color: var(--ink-2); }
+.ms-gift-rel { margin: 4px 0 0; }
+.ms-gift-rel .link { font-size: 14px; }
