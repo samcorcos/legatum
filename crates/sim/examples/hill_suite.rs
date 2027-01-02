@@ -2249,6 +2249,7 @@ mod tests {
                 proximity: 100,
                 busy_elsewhere: false,
                 race: 0,
+                recent_bought_own: 0,
             },
         );
         let row = science_trace_line(&view, &memory, &[]);

@@ -326,10 +326,27 @@ fn a_rollout_keeps_our_provinces_and_the_governors_pick() {
 #[test]
 fn the_ai_steps_in_only_as_the_governor_starts_something() {
     let mut v = province_view();
-    let d = v.cities[1].detail.as_mut().unwrap();
-    d.yields.total.production = 5;
+    v.cities[1].detail.as_mut().unwrap().yields.total.production = 5;
     for (stored, open) in [(0, true), (4, true), (5, false)] {
-        d.production_stored = stored;
-        assert_eq!(super::open_to_orders(d), open);
+        v.cities[1].detail.as_mut().unwrap().production_stored = stored;
+        assert_eq!(super::open_to_orders(&v.cities[1]), open);
     }
+    // Unfinished Walls spend Production into the bar instead of `production_stored`, so a started
+    // bar counts as work under way and the AI does not replace it without an emergency.
+    let walls = ProductionItem::Building {
+        building: BuildingKind::Walls,
+    };
+    let c = &mut v.cities[1];
+    c.detail.as_mut().unwrap().producing = Some(walls);
+    c.detail.as_mut().unwrap().production_stored = 0;
+    c.walls = false;
+    c.walls_level = 0;
+    c.walls_hp = 0;
+    assert!(super::open_to_orders(c), "brand-new Walls can still yield");
+    c.walls_level = 1;
+    c.walls_hp = 12;
+    assert!(
+        !super::open_to_orders(c),
+        "half-built governor Walls stay under way"
+    );
 }

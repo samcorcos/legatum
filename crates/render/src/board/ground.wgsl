@@ -694,20 +694,17 @@ fn lived_in(paint: vec4f, p: vec2f, at: vec2f, hex: vec4u, road: Course, edge: f
         yard = textureSampleLevel(yards,clamped,at/ROUND+.5,YARDS+(hex.w>>8u)-1u,0.);
         own = beaten(paint.rgb*paint.rgb,p,yard,hex,scale,1.);
     }
+    if own.a <= 0. { return paint.rgb; }
     // It goes out of sight with the land round it.
-    let earth = remembered(own.rgb,p,in_sight(p),0.,scale);
+    let earth = remembered(own.rgb,in_sight(p));
     // A garden keeps its own look.
     share *= 1.-smoothstep(-.8,.1,in_garden(at,hex.w));
-    return mix(paint.rgb,sqrt(earth),.97*share*own.a);
+    return mix(paint.rgb,sqrt(max(earth,vec3(0.))),.97*share*own.a);
 }
 fn lay_at(p: vec2f, scale: f32) -> vec4f {
     let e = 1./(scale*vec2f(textureDimensions(lay)));
     let s = textureSampleGrad(lay,clamped,(p+MARGIN)/vec2f(textureDimensions(lay)),vec2(e.x,0.),vec2(0.,e.y));
     return vec4(normalize(s.xyz*2.-1.),s.w);
-}
-fn hatched(p: vec2f, scale: f32) -> f32 {
-    let across = abs(fract((p.x+p.y)/8.+.5)-.5)*8.*.70711;
-    return clamp((.32-across)*scale+.5,0.,min(1.,.64*scale));
 }
 
 // ---- the paint: brush strokes over the painted map's own grounds. Colours here are
@@ -1099,38 +1096,17 @@ fn wondered(ground: vec3f, at: vec2f, wonder: u32, scale: f32) -> vec3f {
 
 // How much of the land round a place is in sight, from 0 where it is all remembered. What is in sight goes over into the rest
 // across part of a hex on an uneven line, so that no hex stands out by its sides. The middle of a hex is always its own.
-// Then how much of what lies close by is unknown.
-fn in_sight(p: vec2f) -> vec2f {
-    let row = i32(round(p.y/DOWN));
-    var seen = 0.;
-    var known = 0.;
-    var all = 0.;
-    for (var r = row-1; r <= row+1; r++) {
-        let col = i32(round(p.x/ACROSS-.5*f32(r&1)));
-        for (var c = col-1; c <= col+1; c++) {
-            let off = p-middle(vec2(c,r));
-            // As far as `SIGHT_REACH` in board.rs.
-            let near_by = max(1.-dot(off,off)/3844.,0.);
-            let share = near_by*near_by*near_by;
-            let hex = hex_at(vec2(c,r)).x&3u;
-            all += share;
-            known += select(share,0.,hex == 0u);
-            seen += select(0.,share,hex == 2u);
-        }
-    }
-    let part = seen/max(known,.0001);
+fn in_sight(p: vec2f) -> f32 {
+    let part = seen_part(p);
     let drift = raw_swell(p*.024+17.).x+.6*raw_swell(p*.061+4.).x+.35*raw_swell(p*.15).x;
-    return vec2(smoothstep(.2,.8,part+drift*part*(1.-part)),1.-known/all);
+    return smoothstep(.2,.8,part+drift*part*(1.-part));
 }
 
-// A colour as it shows with so much of the land round it in sight (`in_sight`), `sea` how much of it is water.
-fn remembered(known: vec3f, p: vec2f, sight: vec2f, sea: f32, scale: f32) -> vec3f {
-    let past = washed(known);
-    // The strokes stand at their full strength as soon as the wash is half in, so that it reads at once. They are stronger where
-    // they are hard to see: on pale sand and snow, and on the sea beside the fog.
-    let pale = smoothstep(.72,.84,dot(sqrt(past),vec3(.3,.59,.11)));
-    let stroke = .26+.12*max(pale,sea*smoothstep(0.,.12,sight.y));
-    return mix(past,known,sight.x)*(1.-stroke*hatched(p,scale)*smoothstep(.15,.5,1.-sight.x));
+// A colour as it shows with so much of the land round it in sight (`in_sight`).
+// Keeps the biome's natural hue softly cooled; the rolling valley mist itself floats over the lit scene (`valley_fog`).
+fn remembered(known: vec3f, sight: f32) -> vec3f {
+    if sight >= 1. { return known; }
+    return max(mix(washed(known),known,sight),vec3(0.));
 }
 
 // The board's paint at one place, as the square root of its colour, then how much of it is water. `sways` is how much of a gust it
@@ -1190,7 +1166,7 @@ fn painted(p: vec2f, scale: f32) -> Painted {
         gates = min(gates,from_walls(p-middle(beside),town));
     }
     let sight = in_sight(p);
-    var road = roaded(base,p,p-middle(hex),n.hex,wonder,scale,gates,1.-sight.x);
+    var road = roaded(base,p,p-middle(hex),n.hex,wonder,scale,gates,1.-sight);
     base = mix(road.rgb,base,paving);
     if town_here && (n.hex.x&COBBLES) == 0u { road.a *= 1.-trodden.a; }
     var river = River(base,vec3(0.),1e3,0.);
@@ -1230,7 +1206,7 @@ fn painted(p: vec2f, scale: f32) -> Painted {
     // The line round each hex: just enough to count hexes by. Plain water shows it more than land does, so it is fainter there.
     base *= 1.-mix(.15,0.,sea)*(1.-river.wet)*(1.-smoothstep(.16,.42+.5*pixel,n.apart))*min(1.,.5*scale);
     let known = max(base,vec3(.0005));
-    let land = remembered(known,p,sight,sea,scale);
+    let land = remembered(known,sight);
     // Mark the sand that the wash can reach, including its dry part.
     let wash = .02*step(here.inland,3.6)*step(held,.5)*step(bare,.01);
     let paint = vec4(sqrt(land),max(max(water,river.wet),wash));
@@ -1456,6 +1432,7 @@ fn eased(n: vec3f, rock: f32) -> vec4f {
     let sand = smoothstep(.01,.06,base.r-base.g)*smoothstep(.0,.25,dot(slope_.xy,normalize(board.sun.xy)));
     base *= mix(vec3(1.),vec3(1.06,.985,.89),sand*ease.w/6.);
     var color = lit(base*base,n,vec3(p,v.at.z+ease.w),v.clip.xy,mix(.9,.34,gloss),.03,1.);
+    color = valley_fog(color,vec3(p,v.at.z),own.hex.x);
     let fogs = fogs_on(p,own);
     let veil = fogs.x;
     var away = vec3f(0.);

@@ -944,6 +944,43 @@ impl Planner<'_> {
             .is_some_and(|(t, w)| self.wary_draw(4, u64::from(t.0), w))
     }
 
+    /// Bit 4: waive the bloc-size cost when the whole merged bloc is wary of the same empire
+    /// (`runaway_bloc_waives_size`), or when both we and the proposing partner `other` face the
+    /// same runaway/coalition leader (outside `merged`) that `other` is actively fighting or
+    /// within reach of. Prevents an unrelated existing ally or an RNG `wary_draw` miss from
+    /// deadlocking an anti-leader coalition.
+    pub(crate) fn runaway_bloc_waives_size_for(&self, other: TeamId, merged: &[TeamId]) -> bool {
+        if !self.runaway_gene(4) {
+            return false;
+        }
+        if self.runaway_bloc_waives_size(merged) {
+            return true;
+        }
+        let v = self.view();
+        let runaway_team = self
+            .runaway_read()
+            .filter(|r| r.score >= 45)
+            .map(|r| r.team);
+        let holders = v
+            .standings
+            .iter()
+            .filter(|s| s.team != v.team && crate::hold::rival_hold_of(v, s.team).is_some())
+            .map(|s| s.team);
+        [self.diplomatic_target(), runaway_team]
+            .into_iter()
+            .flatten()
+            .chain(holders)
+            .any(|leader| {
+                alive(v, leader)
+                    && !merged.contains(&leader)
+                    && (v.teams_at_war(other, leader)
+                        || self.helper_reach_percent(other, leader) > 0)
+                    && (v.teams_at_war(v.team, leader)
+                        || self.helper_reach_percent(v.team, leader) > 0
+                        || self.wariness(v.team, leader) > 0)
+            })
+    }
+
     /// Bit 32: more home troops while wary, in proportion: one extra defender per city of ours
     /// within 10 tiles of the empire we fear most, drawn by wariness (seeded).
     pub(crate) fn wary_guard(&self) -> i32 {
