@@ -404,6 +404,14 @@ class EvaluationTests(unittest.TestCase):
             self.assertIn("--no-textconv", args)
             self.assertIn("--no-ext-diff", args)
 
+    def test_invalid_utf8_in_git_metadata_still_fails(self):
+        with patch.object(gate.subprocess, "run") as process:
+            process.return_value.returncode = 0
+            process.return_value.stdout = b"bad\x86"
+            for args in [("diff", "--name-only", "-z", BASE, HEAD), ("rev-parse", "HEAD")]:
+                with self.subTest(args=args), self.assertRaises(UnicodeDecodeError):
+                    gate.strict_git(".", *args)
+
     def test_real_git_classifies_data_without_executing_pr_code(self):
         with tempfile.TemporaryDirectory() as directory:
             source = Path(directory) / "source"
@@ -444,6 +452,15 @@ class EvaluationTests(unittest.TestCase):
             self.assertIn("legatum-plain-language-reviewer", roles)
             self.assertEqual(git(checkout, "rev-parse", "HEAD"), trusted)
             self.assertFalse((checkout / "tools/gates/check.py").exists())
+
+            # Git includes raw bytes without a NUL in the patch alongside the player text.
+            git(source, "checkout", "chatgpt/test")
+            (source / "cliff.u8").write_bytes(b"\x86\xff\n")
+            git(source, "add", "cliff.u8")
+            git(source, "commit", "-m", "Add raw height data")
+            row["head"]["sha"] = git(source, "rev-parse", "HEAD")
+            git(source, "update-ref", "refs/pull/381/head", row["head"]["sha"])
+            self.assertEqual(gate.required_roles(row, 381, str(checkout)), roles)
 
     def test_classifier_uses_strict_git_and_restores_helper(self):
         original = gate.common.git

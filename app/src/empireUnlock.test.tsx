@@ -6,18 +6,20 @@ import { EMPIRE_AGE, empireLockText, empireOpen } from './empireUnlock';
 import { useCombatFx } from './feel';
 import { onGo, useEmpire } from './map/empire';
 import { EmpireView } from './map/EmpireView';
+import { closePanel, openPanel, resetPanel, useEmpirePanel } from './map/empirePanelShown';
+import { useMapDisplay } from './platform/mapDisplay';
 import { useGame } from './store';
 import { citiesFixture } from './test/citiesFixture';
 import { viewFromFixture } from './test/fixtureEngine';
 import type { PlayerView } from './types';
-import { Advisor } from './ui/Advisor';
+import { Advisor, advisorGameKey } from './ui/Advisor';
 import { useAdvisor } from './ui/advisorModel';
-import { NO_CHAT, useAsk, useChat } from './ui/ask/askState';
+import { tipRationState } from './ui/advisorTips';
+import { NO_CHAT, openAsk, useAsk, useChat } from './ui/ask/askState';
 import { CommandBar, useCommandBar } from './ui/CommandBar';
 import { destinations } from './ui/commandDestinations';
 import { READ_MS, useEmpireIntroduced } from './ui/empireIntro';
 
-vi.hoisted(() => { window.history.replaceState(null, '', '/?empirezoom=1'); });
 const KEY = 'game:0';
 vi.mock('./store', async (original) => ({ ...await original<typeof import('./store')>(), pinKey: (s: { views: unknown[] | null }) => s.views ? 'game:0' : null }));
 vi.mock('./ui/advisorStage', async (original) => {
@@ -49,8 +51,10 @@ beforeEach(() => {
   useAsk.setState({ talking: null });
   useEmpireIntroduced.setState({ seen: [] });
   useEmpire.setState({ ready: true, empire: false, under: false });
+  useMapDisplay.setState({ enabled: false });
+  resetPanel();
   useCombatFx.setState({ enabled: true });
-  useAdvisor.setState({ enabled: false, tips: {}, seen: [] });
+  useAdvisor.setState({ enabled: false, tips: {}, seen: [], gameKey: advisorGameKey(null), lastObservedTurn: view.turn });
   useGame.setState({ ...useGame.getInitialState(), seat: 0, humans: [0], orders: [[]], errors: [[]], ready: [false] });
   went.mockClear(); onGo(went);
 });
@@ -124,6 +128,9 @@ describe('the introduction', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     expect(talk()).toBeNull();
     expect(JSON.parse(localStorage.getItem('legatum.empireIntro.v1')!)).toEqual([KEY]);
+    // It holds back no tip, as advice would for some turns, and leaves no chat to go back to.
+    expect(tipRationState(useAdvisor.getState().tips, 'gold', 'gold', view.turn)).toEqual({ status: 'ready' });
+    expect(useChat.getState()).toEqual(NO_CHAT);
     change({ world_age: 2, turn: view.turn - 1 });
     expect(empire()).toBeNull();
     change({ world_age: 3, turn: view.turn + 1 });
@@ -187,13 +194,70 @@ describe('the introduction', () => {
     wait(900);
     expect(talk()).not.toBeNull();
   });
-  it.each(['watching', 'out of the game', 'after the end', 'on the flat map', 'found already'])('never comes to a player %s', (who) => {
+  it.each(['watching', 'out of the game', 'after the end', 'whose 3D map is still starting', 'found already'])('never comes to a player %s', (who) => {
     if (who === 'watching') useGame.setState({ observer: { ...useGame.getState().observer, active: true } });
-    if (who === 'on the flat map') useEmpire.setState({ ready: false });
+    if (who === 'whose 3D map is still starting') { useEmpire.setState({ ready: false }); useMapDisplay.setState({ enabled: true }); }
     if (who === 'found already') useEmpire.setState({ empire: true });
     start(who === 'out of the game' ? { players: view.players.map((p) => p.id === view.me ? { ...p, alive: false } : p) } : who === 'after the end' ? { finished: true } as never : {});
     expect(talk()).toBeNull();
     act(() => useEmpire.setState({ empire: false }));
+    wait(900);
+    expect(talk()).toBeNull();
+  });
+  it('on the 2D map tells of the five sections instead, once, and leaves the Empire view to be introduced', () => {
+    useEmpire.setState({ ready: false });
+    start({ world_age: 2 });
+    expect(talk()).toBeNull();
+    change({ world_age: 3, turn: view.turn + 1 });
+    wait(900);
+    expect(talk()!.textContent).toContain('The side panel now has five sections');
+    expect(talk()!.textContent).not.toContain('Empire view');
+    fireEvent.click(screen.getByRole('option', { name: 'Open the panel' }));
+    expect(useEmpirePanel.getState()).toMatchObject({ beside: true, section: 'Overview' });
+    expect(went).not.toHaveBeenCalled();
+    expect(talk()).toBeNull();
+    act(() => closePanel());
+    change({ turn: view.turn + 1 });
+    wait(900);
+    expect(talk()).toBeNull();
+    // They change to the 3D map.
+    act(() => useEmpire.setState({ ready: true }));
+    wait(900);
+    expect(talk()!.textContent).toContain('You can now use the Empire view');
+  });
+  it('stops speaking when the player opens the panel themselves, and his ordinary advice comes back the next turn', () => {
+    useEmpire.setState({ ready: false });
+    useAdvisor.setState({ enabled: true });
+    start();
+    expect(talk()!.textContent).toContain('The side panel now has five sections');
+    act(() => { openPanel('Cities'); });
+    // Gone, not only out of sight, with the panel still open.
+    expect(talk()).toBeNull();
+    expect(useAsk.getState().talking).toBeNull();
+    act(() => closePanel());
+    wait(900);
+    expect(talk()).toBeNull();
+    expect(useEmpireIntroduced.getState().seen).toEqual([`${KEY}:2d`]);
+    // His ordinary advice waits for the next turn.
+    expect(screen.queryByTestId('advisor')).toBeNull();
+    act(() => useGame.setState((s) => ({ views: [{ ...s.views![0]!, turn: s.views![0]!.turn + 1 }] })));
+    wait(900);
+    expect(screen.queryByTestId('advisor')).not.toBeNull();
+    // A question asked beside him goes the same way: he has no place beside that panel.
+    act(() => openAsk('win'));
+    expect(talk()).not.toBeNull();
+    act(() => { openPanel('Cities'); });
+    expect(talk()).toBeNull();
+  });
+  it('says nothing of the sections to a player who has them open when they come, or knows the Empire view', () => {
+    useEmpire.setState({ ready: false });
+    useEmpirePanel.setState({ beside: true });
+    start();
+    act(() => closePanel());
+    wait(900);
+    expect(talk()).toBeNull();
+    expect(useEmpireIntroduced.getState().seen).toEqual([`${KEY}:2d`]);
+    act(() => useEmpireIntroduced.setState({ seen: [KEY] }));
     wait(900);
     expect(talk()).toBeNull();
   });

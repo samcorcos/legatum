@@ -1,7 +1,9 @@
 import { expect, test } from './devServer';
-import { openSave, readSaveFile } from './autosave';
+import { expectAllInView } from './layoutAudit';
+import { disableHints, openSave, readSaveFile } from './autosave';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
+import { panel } from './sections';
 
 // A turn of losses (#2097): rival air strikes destroy two of your units. The strikes fly as aircraft, and the Losses
 // card names what you lost; it stays until closed, and Show losses on map leaves the lost unit's tile clear of the card.
@@ -86,9 +88,7 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
   test(`${width}: the story card waits for the fights`, async ({ page }) => {
     test.setTimeout(180_000);
     await page.setViewportSize({ width, height });
-    await page.addInitScript(() => {
-      if (location.protocol.startsWith('http')) localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: ['welcome'] }));
-    });
+    await disableHints(page, ['welcome']);
     await page.goto('/?client=wasm');
     await expect(page.getByRole('button', { name: /^Single Player/ })).toBeVisible({ timeout: 60_000 });
     await mkdir(art, { recursive: true });
@@ -166,9 +166,7 @@ for (const [width, height] of [[720, 600], [800, 600], [960, 700]] as const) {
   test(`${width}: the Losses card and the turn report stay clear of the race sidebar`, async ({ page }) => {
     test.setTimeout(180_000);
     await page.setViewportSize({ width, height });
-    await page.addInitScript(() => {
-      if (location.protocol.startsWith('http')) localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: ['welcome'] }));
-    });
+    await disableHints(page, ['welcome']);
     await page.goto('/?client=wasm');
     await expect(page.getByRole('button', { name: /^Single Player/ })).toBeVisible({ timeout: 60_000 });
     await mkdir(art, { recursive: true });
@@ -196,12 +194,14 @@ for (const [width, height] of [[720, 600], [800, 600], [960, 700]] as const) {
     await expect(card.getByRole('button', { name: 'Show losses on map' })).toBeHidden();
     await expect(card.locator('.losses-list button').first()).toBeVisible();
     await page.screenshot({ path: `${art}/${width}x${height}-20-narrow-card.png` });
+    await expectAllInView(page, '20-narrow-card');
     await page.keyboard.press('l');
     await expect(report).toBeVisible();
     await clear(report, 'the turn report');
     await expect(city, 'no part of the city panel shows round the report').toBeHidden();
     await expect(page.locator('.game .minimap'), 'nor of the minimap').toBeHidden();
     await page.screenshot({ path: `${art}/${width}x${height}-21-narrow-report.png` });
+    await expectAllInView(page, '21-narrow-report');
     await page.keyboard.press('l');
     await expect(city).toBeVisible();
     // The report hides the panel, so choosing what the panel shows closes the report, even the city already selected.
@@ -228,6 +228,7 @@ for (const [width, height] of [[720, 600], [800, 600], [960, 700]] as const) {
     await report.getByRole('button', { name: 'Close report' }).click({ trial: true, timeout: 3_000 });
     await expect(notice).toBeHidden();
     await page.screenshot({ path: `${art}/${width}x${height}-22-narrow-report-notice.png` });
+    await expectAllInView(page, '22-narrow-report-notice');
     // The same in a wider window, where the report's title is under the notice's place too (#2428).
     await page.setViewportSize({ width: 1000, height });
     await report.getByRole('button', { name: 'Close report' }).click({ trial: true, timeout: 3_000 });
@@ -283,7 +284,7 @@ for (const [width, height] of [[1000, 600], [900, 760]] as const) test(`${width}
   await skip.dblclick({ delay: 40 });
   await expect(strip).toHaveCount(0);
   await page.waitForTimeout(300);
-  expect(await page.evaluate(() => (window as unknown as { legatum: typeof import('../src/store').useGame }).legatum.getState().diplomacyOpen)).toBe(false);
+  await expect(panel(page)).toBeHidden();
 });
 
 // With the report open, Skip pressed twice in a hurry skips the fights and leaves the report, which moves up under the
@@ -291,9 +292,7 @@ for (const [width, height] of [[1000, 600], [900, 760]] as const) test(`${width}
 test('1000: a double click on Skip, or one Esc, leaves the turn report open', async ({ page }) => {
   test.setTimeout(180_000);
   await page.setViewportSize({ width: 1000, height: 600 });
-  await page.addInitScript(() => {
-    if (location.protocol.startsWith('http')) localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: ['welcome'] }));
-  });
+  await disableHints(page, ['welcome']);
   await page.goto('/?client=wasm');
   await expect(page.getByRole('button', { name: /^Single Player/ })).toBeVisible({ timeout: 60_000 });
   await inject(page);

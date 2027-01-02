@@ -1,6 +1,6 @@
 // The Yam Relay Station on the map (Portolan rose, art decision 2026-10-07): a compass-rose plaque on the
 // Station's city with its four intercardinal points in the holder's seat tint, faint rhumb lines
-// fanning out across the holder's land (stopping at its border: the open road), and, zoomed out, a
+// fanning out across the holder's land, and, zoomed out, a
 // gilt-ringed badge beside the city seal. Everything is ink on vellum in the map's pen weights; the
 // tint is the holder's, so a captured Station changes colour with its city. Every viewer who knows the
 // city sees it, remembered cities included (faded), as `view.courier_halls` is public.

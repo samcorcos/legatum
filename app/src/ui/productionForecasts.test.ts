@@ -59,10 +59,10 @@ it('stacks the closed-territory warning with unit hints without promising healin
     root.render(createElement(UnitPanel, { unit: view.units.find((u) => u.id === unit.id)!, view }));
   });
   const hints = container.querySelector('.up-hints')!;
-  expect(hints.textContent).toContain('Closed foreign territory: no attacks, healing or fortification.');
+  expect(container.querySelector('[data-testid="leave-land"]')?.textContent).toContain('At Peace, leave ');
   // Sight is a stat beside HP and Moves, not a note under the map.
   expect(container.querySelector('.up-stats')!.textContent).toContain('Sight');
-  const move = [...container.querySelectorAll<HTMLButtonElement>('button.act')].find((b) => b.textContent === 'Move or attack')!;
+  const move = [...container.querySelectorAll<HTMLButtonElement>('button.act')].find((b) => b.textContent === 'Move')!;
   expect(move).toBeDefined();
   // The explicit movement control carries the help; the warning stack stays about this unit's situation.
   await act(async () => move.focus());

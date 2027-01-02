@@ -1,20 +1,18 @@
-// The world market tab of Diplomacy (#4202, #4641, #4768): what you have of every material, what each turn brings and its
-// price on the left, and one ticket on the right to buy or sell the chosen one, now or every turn. The price shown is the
-// price paid, and every order is filled. News lists who traded what.
+// The world market's parts on a material's page in the Trade section (#4202, #4641, #4768; `map/EmpireTrade.tsx`): buy or sell it by hand,
+// the rules that run every turn, its price, and who traded what. The price shown is the price paid, and every order is filled.
 import { useEffect, useState, type ReactNode } from 'react';
 import { empireOfPlayer } from '../empires';
-import { buyRule, freeNow, goldFor, handOrder, isHandOrder, MAX_KEPT, MOST_A_TURN, rulePurchases, ruleSale, sellAbove, sellable, sellsAbove, setBuyRule, setHandOrder, setSellAbove, standingQuote, tradeQuote, withoutHandOrder, type HandOrder } from '../market';
+import { buyRule, goldFor, handOrder, isHandOrder, MAX_KEPT, MOST_A_TURN, refusedRules, rulePurchases, ruleSale, sellAbove, sellable, sellsAbove, setBuyRule, setHandOrder, setSellAbove, standingQuote, tradeQuote, withoutHandOrder, type HandOrder } from '../market';
 import { acceptedOrders, heldOrder } from '../orders';
+import { upperFirst } from '../plural';
+import { withThe } from '../resources';
 import { thousands } from '../score';
 import { isReadOnlyObserver, useGame } from '../store';
-import { YIELD_COLORS } from '../theme';
-import type { BuyRule, MarketView, Order, OrderError, PlayerView, SupplyKind } from '../types';
-import { loadWasmModule } from '../wasmClient';
-import { useAdvisor } from './advisorModel';
+import type { BuyRule, MarketNews, MarketView, Order, OrderError, PlayerView, SupplyKind } from '../types';
 import { Amounts } from './Amounts';
-import { Icon, signed } from './bits';
+import { Icon } from './bits';
 import { GoldStepper } from './GoldStepper';
-import { pendingSpend } from './productionPurchases';
+import { saleStopsBuilds } from './forecastWarnings';
 import { SupplyIcon } from './SupplyChips';
 import './WorldMarket.css';
 
@@ -24,89 +22,47 @@ const price = (hundredths: number): string => (hundredths < 10_000 ? String(Math
 /** The price once `net` more of it is bought. */
 const priceAfter = (row: MarketView, net: number): number => tradeQuote({ kind: row.kind, q: row.q + net }, 1)?.price ?? row.buy_price;
 /** An order by hand in words: "Buying 10", or "Can’t buy 10" when it is refused. */
-export const handText = (order: HandOrder, refused: unknown): string =>
+const handText = (order: HandOrder, refused: unknown): string =>
   `${order.type === 'MarketBuy' ? (refused ? 'Can’t buy' : 'Buying') : refused ? 'Can’t sell' : 'Selling'} ${order.amount}`;
 export const wholeNumber = (text: string): number | null => (/^\d+$/.test(text.trim()) ? Number(text) : null);
 
-export function WorldMarket({ view, orders, errors }: { view: PlayerView; orders: Order[]; errors: OrderError[] }) {
-  const draft = useGame((s) => s.marketDraft);
-  const readOnly = useGame(isReadOnlyObserver) || view.finished;
-  // Prices for an amount come from the engine, which an online game can still be loading.
-  const [, loaded] = useState(0);
-  useEffect(() => {
-    let live = true;
-    void loadWasmModule().then(() => { if (live) loaded((n) => n + 1); }, () => undefined);
-    return () => { live = false; };
-  }, []);
-  const rows = view.market ?? [];
-  const open = rows.filter((r) => !r.blocked);
-  const chosen = open.find((r) => r.kind === draft?.kind) ?? open[0];
-  const stock = pendingSpend(view, orders, errors).forecast(), live = acceptedOrders(orders, errors);
-  const [news, setNews] = useState(false);
-  const pick = (kind: SupplyKind) => kind !== chosen?.kind && useGame.getState().set({ marketDraft: { kind } });
-  return <div className="market-tab">
-    <div className="trade-subtabs" role="group" aria-label="World market">
-      {[false, true].map((n) => <button type="button" key={String(n)} className={`trade-subtab${news === n ? ' on' : ''}`} aria-pressed={news === n} onClick={() => {
-        setNews(n);
-        if (n) useAdvisor.getState().markSeen('marketNews', view.turn);
-      }}>{n ? 'News' : 'Trade'}</button>)}
-    </div>
-    {news ? <News view={view} rows={rows} /> : <div className="market" data-testid="world-market">
-    <table className="market-list">
-      <caption className="sr-only">World market prices in Gold</caption>
-      <thead><tr><th scope="col">Material</th><th scope="col">Free</th><th scope="col">Each turn</th><th scope="col">Price <Icon name="yield-gold" size={12} color={YIELD_COLORS.gold} /></th></tr></thead>
-      <tbody>{rows.map((row) => {
-        if (row.blocked) return <tr key={row.kind} className="market-closed" data-testid={`market-row-${row.kind}`}>
-          <th scope="row"><span className="market-name"><SupplyIcon resource={row.kind} size={24} />{row.kind}</span></th>
-          <td colSpan={3}>{row.blocked}</td>
-        </tr>;
-        const hand = heldOrder(orders, errors, isHandOrder(row.kind)), order = hand?.order, refused = hand?.refused;
-        const mark = order ? handText(order, refused) : ruleMarks(row, live)[0];
-        const income = stock.find((s) => s.kind === row.kind)?.income.total ?? 0, last = row.news?.[0];
-        const moved = last && last.turn === view.turn - 1 ? last.to - last.from : 0;
-        return <tr key={row.kind} className={row === chosen ? 'on' : undefined} data-testid={`market-row-${row.kind}`} onClick={() => pick(row.kind)}>
-          <th scope="row"><button type="button" className="market-name" aria-pressed={row === chosen}>
-            <SupplyIcon resource={row.kind} size={24} /><span>{row.kind}{mark && <small className={refused ? 'bad' : undefined}>{mark}</small>}</span>
-          </button></th>
-          <td>{thousands(freeNow(view, orders, errors, row.kind, stock))}</td>
-          <td>{signed(income)}</td>
-          <td className="market-price">{moved !== 0 && <span className="market-moved" role="img" aria-label={moved > 0 ? 'Rose last turn' : 'Fell last turn'}>{moved > 0 ? '▲' : '▼'}</span>}{price(row.buy_price)}</td>
-        </tr>;
-      })}</tbody>
-    </table>
-    {chosen ? <section className="market-ticket" aria-label={chosen.kind}>
-      <h3><SupplyIcon resource={chosen.kind} size={32} />{chosen.kind}</h3>
-      <Trade key={`${view.turn}-${chosen.kind}-${requestKey(draft)}`} view={view} row={chosen} orders={orders} errors={errors} readOnly={readOnly}
-        side={draft?.kind === chosen.kind ? draft.side : undefined} amount={draft?.kind === chosen.kind ? draft.amount : undefined} />
-      <Standing key={chosen.kind} view={view} row={chosen} orders={orders} errors={errors} readOnly={readOnly} />
-    </section> : <p className="market-none">You can trade a material here once you know the technology for it.</p>}
-    </div>}
-  </div>;
+const turnName = (view: PlayerView, turn: number) => (turn === view.turn - 1 ? 'Last turn' : `Turn ${turn}`);
+/** What a turn's trades did to the price of a material, and who made them, the largest first. `watching`: nobody is "you". */
+function told(view: PlayerView, kind: SupplyKind, n: MarketNews, watching: boolean): { price: string; trades: string } {
+  const from = price(n.from), to = price(n.to), direction = n.to > n.from ? 'rose' : 'fell';
+  const name = (id: number | null) => (id === null ? watching ? 'An empire not met yet' : 'An empire you have not met' : id === view.me && !watching ? 'You' : upperFirst(withThe(empireOfPlayer(view, id))));
+  return {
+    price: n.from === n.to ? `${kind} still costs ${to} Gold.` : from === to ? `${kind} ${direction} slightly, to ${to} Gold.` : `${kind} ${direction} from ${from} to ${to} Gold.`,
+    trades: [...n.trades].sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).map(([id, amount]) => `${name(id)} ${amount > 0 ? 'bought' : 'sold'} ${Math.abs(amount)}.`).join(' '),
+  };
 }
 
 /** Who traded what, and what it did to the price: newest turn first, and the largest trades first within one. */
-function News({ view, rows }: { view: PlayerView; rows: MarketView[] }) {
-  const all = rows.flatMap((row) => (row.news ?? []).map((n) => ({ ...n, kind: row.kind, units: n.trades.reduce((sum, [, amount]) => sum + Math.abs(amount), 0) })));
-  const turns = [...new Set(all.map((n) => n.turn))].sort((a, b) => b - a);
-  const name = (id: number | null) => (id === null ? 'An empire you have not met' : id === view.me ? 'You' : empireOfPlayer(view, id));
+export function News({ view, rows }: { view: PlayerView; rows: readonly MarketView[] }) {
+  const watching = useGame(isReadOnlyObserver);
+  const all = rows.flatMap((row) => (row.news ?? []).map((n) => ({ n, kind: row.kind, units: n.trades.reduce((sum, [, amount]) => sum + Math.abs(amount), 0) })));
+  const turns = [...new Set(all.map(({ n }) => n.turn))].sort((a, b) => b - a);
   return <div className="market-news" data-testid="market-news">
     {!turns.length && <p className="market-none">Nobody has traded at the world market lately.</p>}
     {turns.map((turn) => <section key={turn}>
-      <h3>{turn === view.turn - 1 ? 'Last turn' : `Turn ${turn}`}</h3>
-      <ul>{all.filter((n) => n.turn === turn).sort((a, b) => b.units - a.units).map((n) => {
-        const from = price(n.from), to = price(n.to);
-        const direction = n.to > n.from ? 'rose' : 'fell';
-        const headline = n.from === n.to ? `${n.kind} still costs ${to} Gold.`
-          : from === to ? `${n.kind} ${direction} slightly, to ${to} Gold.`
-          : `${n.kind} ${direction} from ${from} to ${to} Gold.`;
-        return <li key={n.kind}><SupplyIcon resource={n.kind} size={24} /><div>
-          <strong>{headline}</strong>
-          <p>{[...n.trades].sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).map(([id, amount]) => `${name(id)} ${amount > 0 ? 'bought' : 'sold'} ${Math.abs(amount)}.`).join(' ')}</p>
-        </div></li>;
+      <h3>{turnName(view, turn)}</h3>
+      <ul>{all.filter(({ n }) => n.turn === turn).sort((a, b) => b.units - a.units).map(({ n, kind }) => {
+        const line = told(view, kind, n, watching);
+        return <li key={kind}><SupplyIcon resource={kind} size={24} /><div><strong>{line.price}</strong><p>{line.trades}</p></div></li>;
       })}</ul>
     </section>)}
   </div>;
 }
+
+/** The last turns a material was traded in, on its own page. */
+export function LatestTrades({ view, row }: { view: PlayerView; row: MarketView }) {
+  const watching = useGame(isReadOnlyObserver);
+  if (!row.news?.length) return null;
+  return <section className="market-latest" aria-label="Latest trades" data-testid="market-latest"><h4>Latest trades</h4>
+    {row.news.slice(0, LATEST).map((n) => { const line = told(view, row.kind, n, watching); return <p key={n.turn}><b>{turnName(view, n.turn)}.</b> {line.price} {line.trades}</p>; })}
+  </section>;
+}
+const LATEST = 3;
 
 /** A number for each time something asks for the market's form: asked again, the form opens as asked, whatever the player chose in it since. */
 export const requestKey = (draft: object | null): number => {
@@ -117,23 +73,33 @@ export const requestKey = (draft: object | null): number => {
 const requests = new WeakMap<object, number>();
 let asked = 0;
 
-/** Buy or sell the material by hand: the form, or the order once it is given. The Empire view's Trade section shows it too, with what the empires pay for the same trade (`onDraft`). */
+/** What a sale starts at: ten, or all you have free when that is less. */
+export const sellStart = (free: number, step = 10) => Math.max(1, Math.min(step, free));
+
+/** Buy or sell the material by hand: the form, or the order once it is given, with what the empires pay for the same trade (`onDraft`). */
 export function Trade({ view, row, orders, errors, readOnly, side: side0, amount: amount0, onDraft, better }: {
-  view: PlayerView; row: MarketView; orders: Order[]; errors: OrderError[]; readOnly: boolean; side?: Side; amount?: number; onDraft?: (side: Side, amount: number) => void;
-  /** In the Empire view: an offer that beats the market for this amount, shown before the market's own button, which is then quiet. Null while there is none. */ better?: ReactNode;
+  view: PlayerView; row: MarketView; orders: Order[]; errors: OrderError[]; readOnly: boolean; side?: Side; amount?: number; /** `ordered`: it is an order already given, not the form. */ onDraft: (side: Side, amount: number, ordered: boolean) => void;
+  /** An offer that beats the market for this amount, shown before the market's own button, which is then quiet. Null while there is none. */ better: ReactNode;
 }) {
-  const { kind } = row, title = better !== undefined && <h4>World market</h4>;
+  const { kind } = row, title = <h4>World market</h4>;
   const hand = heldOrder(orders, errors, isHandOrder(kind)), order = hand?.order, refusal = hand?.refused;
   const placed: Side | null = !order ? null : order.type === 'MarketSell' ? 'sell' : 'buy';
   // Opened with an amount to trade, or to do the opposite of the order: the form, even over an order.
   const other = !!side0 && !!placed && side0 !== placed;
   const [editing, setEditing] = useState(amount0 !== undefined || other);
   const [side, setSide] = useState<Side>(side0 ?? placed ?? 'buy');
-  const [amountText, setAmount] = useState(String(amount0 ?? (other ? 10 : order?.amount ?? 10)));
+  const free = sellable(view, orders, errors, row);
+  // Until the player gives an amount: what the order has, or ten, or all there is to sell. Chosen once, when the form opens or changes side: an offer takes from what is free, and must not change the amount it was made for.
+  const startAt = (s: Side) => String(order && s === placed ? order.amount : s === 'sell' ? sellStart(free) : 10);
+  const [amountText, setText] = useState(() => (amount0 === undefined ? startAt(side) : String(amount0)));
+  const [typed, setTyped] = useState(amount0 !== undefined);
+  const setAmount = (text: string) => { setText(text); setTyped(true); };
+  const turnTo = (s: Side) => { if (s !== side && !typed) setText(startAt(s)); setSide(s); };
   const edit = (change: (orders: Order[]) => Order[]) => useGame.getState().editOrders(change);
   const live = acceptedOrders(orders, errors);
   const shown = order && !editing ? order.amount : wholeNumber(amountText) ?? 0, shownSide = order && !editing ? placed! : side;
-  useEffect(() => { onDraft?.(shownSide, shown); }, [shownSide, shown]); // eslint-disable-line react-hooks/exhaustive-deps
+  const ordered = !!order && !editing;
+  useEffect(() => { onDraft(shownSide, shown, ordered); }, [shownSide, shown, ordered]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (order && !editing) {
     const buying = order.type === 'MarketBuy', quote = tradeQuote(row, order.amount), gold = quote && (buying ? quote.cost : quote.receipt);
@@ -145,7 +111,7 @@ export function Trade({ view, row, orders, errors, readOnly, side: side0, amount
       {!readOnly && <div className="market-actions">
         <button type="button" className="btn" onClick={() => {
           setSide(placed!);
-          setAmount(String(order.amount));
+          setText(String(order.amount));
           setEditing(true);
         }}>Change</button>
         <button type="button" className="btn quiet" onClick={() => edit((os) => withoutHandOrder(os, kind))}>Cancel order</button>
@@ -154,7 +120,6 @@ export function Trade({ view, row, orders, errors, readOnly, side: side0, amount
   }
   if (readOnly) return null;
 
-  const free = sellable(view, orders, errors, row);
   const most = side === 'sell' ? Math.min(free, MOST_A_TURN) : MOST_A_TURN;
   const amount = wholeNumber(amountText);
   const quote = amount !== null && amount >= 1 && amount <= MOST_A_TURN ? tradeQuote(row, amount) : null;
@@ -167,6 +132,7 @@ export function Trade({ view, row, orders, errors, readOnly, side: side0, amount
   const why = amount === null || amount < 1 || amount > MOST_A_TURN ? `You can ${side} 1 to ${MOST_A_TURN} ${kind} a turn.`
     : side === 'sell' ? (amount > free ? `You have ${thousands(free)} ${kind} free to sell.` : null)
       : quote && (quote.cost === null || quote.cost > gold) ? `${amount} ${kind} costs ${quote.cost === null ? 'more Gold than anyone has' : `${thousands(quote.cost)} Gold`}. You have ${thousands(gold)} free.` : null;
+  const stops = side === 'sell' && next && !why ? saleStopsBuilds(view, live, next) : null;
   const send = () => {
     if (!next || why) return;
     edit((os) => setHandOrder(os, next));
@@ -178,16 +144,17 @@ export function Trade({ view, row, orders, errors, readOnly, side: side0, amount
   return <form className="market-form" data-testid="market-form" onSubmit={(e) => { e.preventDefault(); if (!better) send(); }}>
     <div className="trade-subtabs" role="group" aria-label="Buy or sell">
       {(['buy', 'sell'] as const).map((s) => <button type="button" key={s} className={`trade-subtab${side === s ? ' on' : ''}`} aria-pressed={side === s}
-        onClick={() => setSide(s)}>{s === 'buy' ? 'Buy' : 'Sell'}</button>)}
+        onClick={() => turnTo(s)}>{s === 'buy' ? 'Buy' : 'Sell'}</button>)}
     </div>
     <div className="market-field">
       <span className="market-label">Amount</span>
       <GoldStepper value={amountText} onChange={setAmount} grouped max={Math.max(1, most)} label={`${kind} to ${side}`} resource={kind} />
-      {most > 0 && amount !== most && <button type="button" className="link" onClick={() => setAmount(String(most))}>{side === 'sell' && free <= MOST_A_TURN ? `All ${free} free` : `${better === undefined ? '' : side === 'buy' ? 'Buy ' : 'Sell '}${MOST_A_TURN}, the most a turn`}</button>}
+      {most > 0 && amount !== most && <button type="button" className="link" onClick={() => setAmount(String(most))}>{side === 'sell' && free <= MOST_A_TURN ? `All ${free} free` : `${side === 'buy' ? 'Buy' : 'Sell'} ${MOST_A_TURN}, the most a turn`}</button>}
     </div>
     {better}{title}
     {why ? <p className="market-refused" role="alert"><Icon name="ui-alert" size={14} className="ui-mark" /> <Amounts text={why} /></p>
       : quote && <p className="market-move">{side === 'buy' ? 'Buying raises' : 'Selling lowers'} the price: next turn {kind} costs {price(priceAfter(row, side === 'buy' ? amount! : -amount! - byRule))} Gold, if nobody else trades it.</p>}
+    {stops && <p className="market-stops" data-testid="market-stops"><Amounts text={stops} /></p>}
     {order && side !== placed && <p className="market-replaces" data-testid="market-replaces"><Amounts text={`This replaces your order to ${placed} ${order.amount} ${kind}.`} /></p>}
     {order && <Arrives side={side} />}
     <div className="market-actions">
@@ -202,13 +169,27 @@ export function Trade({ view, row, orders, errors, readOnly, side: side0, amount
 
 const Arrives = ({ side }: { side: Side }) => <p className="market-arrives">{side === 'buy' ? 'Arrives next turn, even if no empire sells any.' : 'The Gold arrives next turn.'}</p>;
 
-/** The rules in force for a material, in the words its row shows. */
-export const ruleMarks = (row: MarketView, live: readonly Order[]): string[] => {
-  const keep = buyRule(row, live), above = sellsAbove(row, live);
-  return [...(keep ? [`Keeps at least ${thousands(keep.keep)}`] : []), ...(above !== null ? [`Sells above ${thousands(above)}`] : [])];
+interface Mark { text: string; bad?: boolean }
+/** What its row says of a material in the list: the order by hand, and each standing rule. What was refused is in red, and a rule refused this turn leaves the one before it in force. */
+export const rowMarks = (row: MarketView, orders: readonly Order[], errors: readonly OrderError[]): Mark[] => {
+  const live = acceptedOrders(orders, errors), hand = heldOrder(orders, errors, isHandOrder(row.kind)), keep = buyRule(row, live), above = sellsAbove(row, live);
+  const refused = (type: Order['type']) => refusedRules(orders, errors, row.kind).filter((r) => r.order.type === type).map(({ text }) => ({ text, bad: true }));
+  return [
+    ...(hand ? [{ text: handText(hand.order, hand.refused), bad: !!hand.refused }] : []),
+    ...refused('SetStandingBuy'),
+    ...(keep ? [{ text: `Keeps at least ${thousands(keep.keep)}` }] : []),
+    ...refused('SetSellAbove'),
+    ...(above !== null ? [{ text: `Sells above ${thousands(above)}` }] : []),
+  ];
 };
 
-/** The rules that trade the material every turn, apart from the order above. `side`: in the Empire view, only the one that trades that way. */
+/** What one costs, with an arrow when last turn's trades moved it. */
+export function Price({ row, turn }: { row: MarketView; turn: number }) {
+  const last = row.news?.[0], moved = last && last.turn === turn - 1 ? last.to - last.from : 0;
+  return <>{moved !== 0 && <span className="market-moved" role="img" aria-label={moved > 0 ? 'Rose last turn' : 'Fell last turn'}>{moved > 0 ? '▲' : '▼'}</span>}{price(row.buy_price)}</>;
+}
+
+/** The rules that trade the material every turn, apart from the order above. `side`: only the one that trades that way; without it, both. */
 export function Standing({ view, row, orders, errors, readOnly, side }: { view: PlayerView; row: MarketView; orders: Order[]; errors: OrderError[]; readOnly: boolean; side?: Side }) {
   const { kind } = row;
   // A refused order neither trades nor pauses a rule.
@@ -259,7 +240,7 @@ function KeepRule({ view, row, orders, errors, readOnly, order, refusal, edit }:
           : now.interest ? 'Paused to protect your interest while you offer Gold each turn.'
             : now.spare === 0 ? now.reserve ? `Waiting: you need ${thousands(now.reserve)} Gold for upkeep and payments.` : 'Waiting: you have no Gold to spare.' : `Waiting: ${one}, and you have ${thousands(now.spare)} to spare.`;
   return <div className="market-rule" data-testid="market-keep">
-    <label><input type="checkbox" checked={!!rule} disabled={readOnly} onChange={(e) => set(e.target.checked ? read(keepText, priceText) ?? start : null)} /> Keep a stock</label>
+    <label><input type="checkbox" checked={!!rule} disabled={readOnly} onChange={(e) => { set(e.target.checked ? read(keepText, priceText) ?? start : null); bringOut(e.target); }} /> Keep a stock</label>
     {rule && <div className="market-field market-limit">
       <span>At least</span>
       {readOnly ? <strong>{thousands(rule.keep)}</strong>
@@ -270,6 +251,9 @@ function KeepRule({ view, row, orders, errors, readOnly, order, refusal, edit }:
     <RuleLine refusal={refusal} text={text} testid="market-keep-forecast" />
   </div>;
 }
+
+/** A rule just switched on grows by its amounts and its forecast, which could be below the fold. */
+const bringOut = (box: HTMLElement) => { requestAnimationFrame(() => box.closest('.market-rule')?.scrollIntoView?.({ block: 'nearest' })); };
 
 /** "All above 50": sells a surplus. */
 function SellRule({ view, row, orders, errors, readOnly, order, refusal, edit }: RuleProps) {
@@ -295,7 +279,7 @@ function SellRule({ view, row, orders, errors, readOnly, order, refusal, edit }:
           : `This turn: ${thousands(quote.sold)} ${kind} for ${thousands(quote.gold)} Gold.${left && byHand + quote.sold === MOST_A_TURN ? ` ${MOST_A_TURN} is the most you can sell in a turn.` : left ? ` You keep the other ${thousands(left)}, because ${left === 1 ? 'it' : 'they'} would sell for less than 1 Gold${left === 1 ? '' : ' each'}.` : ''}${kept && ` ${kept}`}`;
   return <div className="market-rule" data-testid="market-sell">
     <label><input type="checkbox" checked={above !== null} disabled={readOnly}
-      onChange={(e) => set(e.target.checked ? typed !== null && typed <= MAX_KEPT ? typed : 50 : null)} /> Sell extra</label>
+      onChange={(e) => { set(e.target.checked ? typed !== null && typed <= MAX_KEPT ? typed : 50 : null); bringOut(e.target); }} /> Sell extra</label>
     {above !== null && <div className="market-field market-limit">
       <span>All above</span>
       {readOnly ? <strong>{thousands(above)}</strong>

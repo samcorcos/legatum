@@ -146,6 +146,7 @@ fn a_queued_war_sends_the_missions_and_tomb_of_the_cities_on_the_map() {
     let done = s.player(UNMET).missions.values().next().unwrap().clone();
     let slot = |chapter| crate::missions::Slot { chapter, route: 2 }.key();
     let under_way = crate::missions::MissionRecord {
+        fires: Default::default(),
         active: true,
         done: None,
         scoring: false,
@@ -1186,6 +1187,7 @@ fn a_guest_is_sent_what_a_mission_asks_only_between_empires_it_knows() {
             done: true,
         };
         let r = crate::missions::MissionRecord {
+            fires: Default::default(),
             city: home,
             city_name: home_name,
             active: true,

@@ -9,14 +9,14 @@ import type { PlayerView } from '../types';
 import { Icon } from '../ui/bits';
 import { beginMission } from './actions';
 import { missionText } from './catalog';
-import { allDone, cityChoices, missionNode, nameDemand, nameTargets, previewTargets, TARGET_ICON, type CityChoice } from './model';
+import { allDone, cityChoices, empireOf, wayWords, missionNode, nameDemand, nameTargets, previewTargets, TARGET_ICON, type CityChoice } from './model';
 import { openMissions, stopPicking, useMissionsUi } from './state';
 
 export function MissionPicker({ view }: { view: PlayerView }) {
   const { picking, city: pointed, tapped, keys, set } = useMissionsUi();
   const orders = useGame((s) => s.orders[s.seat]) ?? [];
   const selection = useGame((s) => s.selection);
-  const covered = useGame((s) => s.vpExpanded || s.diplomacyOpen || s.techOpen);
+  const covered = useGame((s) => s.vpExpanded || s.techOpen);
   const readOnly = useGame(isReadOnlyObserver);
   const faction = view.players.find((p) => p.id === view.me)?.faction;
   const text = picking ? missionText(faction, picking.chapter, picking.route) : null;
@@ -27,16 +27,19 @@ export function MissionPicker({ view }: { view: PlayerView }) {
   const look = (id: number, clear = false) => { const pos = view.cities.find((c) => c.id === id)?.pos; if (pos) useGame.getState().jumpTo(pos, clear); };
   // The city already on it is no choice, begun this turn too.
   const isHere = (c: CityChoice) => node?.state === 'active' && c.city === node.view?.city;
-  const choose = (c: CityChoice) => {
-    look(c.city, true);
-    if (!c.blocker && !isHere(c) && node && beginMission(node, c, faction)) { stopPicking(); return; }
+  const host = cities.find((c) => !c.blocker && !isHere(c));
+  const options = node?.text.choose_target && host ? previewTargets(node) : [];
+  const choose = (c: CityChoice, target?: number) => {
+    if (node?.text.choose_target && target === undefined && !c.blocker && !isHere(c)) return;
+    look(target ?? c.city, true);
+    if (!c.blocker && !isHere(c) && node && beginMission(node, c, faction, target)) { stopPicking(); return; }
     set({ city: c.city });
     feel.invalid();
     list.current?.querySelector(`[data-city="${c.city}"]`)?.scrollIntoView({ block: 'nearest' });
   };
   // A turn that ends, a page over the map or a mission that can no longer be begun puts the picker away.
   useEffect(() => { if (picking && (!open || covered)) stopPicking(); }, [picking, open, covered]);
-  useEffect(() => { if (open && cities[0]) look(cities[0].city, true); }, [open, picking?.chapter, picking?.route]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (open && cities[0]) look(options[0]?.city ?? cities[0].city, true); }, [open, picking?.chapter, picking?.route]); // eslint-disable-line react-hooks/exhaustive-deps
   // Opened from the keyboard, it starts on the first city that can take it.
   useEffect(() => { if (open && keys) list.current?.querySelector<HTMLElement>('button[aria-disabled="false"]')?.focus({ preventScroll: true }); }, [open, keys, picking?.chapter, picking?.route]);
   useEffect(() => { if (!open) return; set({ live: true }); return () => set({ live: false }); }, [open, set]);
@@ -44,6 +47,7 @@ export function MissionPicker({ view }: { view: PlayerView }) {
   useEffect(() => {
     if (!open || tapped === null) return;
     set({ tapped: null });
+    if (host && options.some((t) => t.city === tapped)) { choose(host, tapped); return; }
     const c = cities.find((x) => x.city === tapped);
     if (c) choose(c);
   }, [open, tapped]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -61,12 +65,16 @@ export function MissionPicker({ view }: { view: PlayerView }) {
   return <section className="ms-pick panel" aria-label={`${text.name}: choose a city`} data-testid="mission-picker">
     <header>
       <h3>{text.name}</h3>
-      <p>{fits ? moving ? 'Choose its new city. The mission starts over there.' : 'Choose a city. It starts on the mission at once.' : 'No city of yours can take it now.'}</p>
-      {!moving && names.length > 0 && <p className="ms-has" data-testid="mission-names"><Icon name={TARGET_ICON} size={12} /> {nameTargets(view, names)}</p>}
+      <p>{options.length ? `Choose one Forge city to take. ${host?.name} starts the mission.` : fits ? moving ? 'Choose its new city. The mission starts over there.' : 'Choose a city. It starts on the mission at once.' : 'No city of yours can take it now.'}</p>
+      {!moving && !options.length && names.length > 0 && <p className="ms-has" data-testid="mission-names"><Icon name={TARGET_ICON} size={12} /> {nameTargets(view, names)}</p>}
       {!moving && node.view?.demand && <p className="ms-has" data-testid="mission-asks"><Icon name="ui-tally-city" size={12} /> {nameDemand(view, node.view.demand)}</p>}
     </header>
     <ul ref={list} className="ms-cities">
-      {cities.map((c) => {
+      {options.length && host ? options.map((t) => <li key={t.city}>
+        <button type="button" aria-disabled="false" data-testid={`choose-target-${t.city}`} onPointerEnter={() => look(t.city)} onClick={() => choose(host, t.city)}>
+          <span><b>{t.name}</b><small>{empireOf(view, t.owner)} · {wayWords(view, t)}</small></span><span className="ms-choose">Choose</span>
+        </button>
+      </li>) : cities.map((c) => {
         const here = isHere(c), no = here || !!c.blocker, has = c.blocker ? [] : text.deeds.filter((_, i) => c.deeds?.[i]?.done);
         return <li key={c.city} className={`${c.city === pointed ? 'on' : ''}${no ? ' blocked' : ''}`}>
           <button type="button" data-city={c.city} aria-disabled={no} data-testid={`mission-city-${c.city}`} onClick={() => choose(c)} onPointerEnter={(e) => { if (e.pointerType === 'mouse') look(c.city); }}>

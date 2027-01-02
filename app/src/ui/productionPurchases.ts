@@ -1,7 +1,7 @@
 import { isOccupied } from '../limitedWars';
 import { missionsLaid } from '../missions/model';
 import type { GameClient } from '../client';
-import { BUILDING_STATS, buildingFamily, greatWorkRequirement, isNoGoldPlayer, industryProduct, isWallsWork, itemKey, RULES, sameItem, SIEGE_USES_IRON, UNIT_STATS, unitRequires } from '../data';
+import { BUILDING_STATS, buildingFamily, greatWorkRequirement, isNoGoldPlayer, industryProduct, waitsUnderAttack, itemKey, RULES, sameItem, SIEGE_USES_IRON, UNIT_STATS, unitRequires, unitsMade } from '../data';
 import { isAircraft } from '../airText';
 import { hexEq, tileIndex } from '../hex';
 import { isPurchase, orderUnit, pendingTile, queuedAircraftDisbands, UNIT_ACTIONS } from '../orders';
@@ -309,7 +309,8 @@ export function pendingSpend(began: PlayerView, orders: readonly Order[], errors
     const rawNoRoom = opt
       ? Boolean(opt.no_room)
       : item.kind === 'Unit' && Boolean(c.detail?.options.some((o) => {
-          if (o.item.kind !== 'Unit' || !o.no_room) return false;
+          // No room for two Conscripts can still be room for one other unit.
+          if (o.item.kind !== 'Unit' || !o.no_room || (o.units ?? 1) > unitsMade(view, item)) return false;
           const air = isAircraft(item.unit);
           return isAircraft(o.item.unit) === air && (air || UNIT_STATS[o.item.unit].military === UNIT_STATS[item.unit].military);
         }));
@@ -397,7 +398,7 @@ export function pendingSpend(began: PlayerView, orders: readonly Order[], errors
   /** What each city completes at the end of this turn (core `rules::cities::finishing`). */
   const finishing = (c: CityView): ProductionItem | null => {
     const item = effectiveProducing.get(c.id);
-    if (!item || item.kind === 'Project' || (c.detail!.walls_blocked && isWallsWork(item))) return null;
+    if (!item || item.kind === 'Project' || (c.detail!.walls_blocked && waitsUnderAttack(item))) return null;
     const turns = sameItem(item, c.detail!.producing ?? null) ? c.detail!.turns_to_complete : c.detail!.options.find((o) => sameItem(o.item, item))?.turns;
     return turns === 1 ? item : null;
   };
@@ -431,7 +432,7 @@ export function pendingSpend(began: PlayerView, orders: readonly Order[], errors
       if (idle) {
         next.forEach((n, i) => {
           const q = all[i]!;
-          if (n.start !== 'Ready' || option(q)?.turns !== 1 || (c.detail!.walls_blocked && isWallsWork(q))) return;
+          if (n.start !== 'Ready' || option(q)?.turns !== 1 || (c.detail!.walls_blocked && waitsUnderAttack(q))) return;
           n.then = withBuilt(q, () => all.filter((_, j) => j > i || (j < i && next[j]!.start !== 'Never')).map(queued));
         });
       }
@@ -445,7 +446,7 @@ export function pendingSpend(began: PlayerView, orders: readonly Order[], errors
   const forecast = (): StockpileView[] => {
     if (outlook || !orders.length) return outlook ?? stock;
     const plan = planCities();
-    return (outlook = stockForecast(view, orders, errors, stock, nextBuilds(plan), plan));
+    return (outlook = stockForecast(view, orders, errors, stock, nextBuilds(plan), plan, effectiveProducing));
   };
   /** Rows of another moment this turn, with the same outlook. */
   const withOutlook = (rows: StockpileView[]): StockpileView[] => rows.map((s) => {
@@ -534,22 +535,28 @@ export function pendingSpend(began: PlayerView, orders: readonly Order[], errors
   const keptFor = (rows: Stock, costs: readonly Cost[]): Stock => rows.map((s) => (amountOf(costs, s.kind) ? { ...s, set_aside: (s.set_aside ?? 0) + amountOf(costs, s.kind) } : s));
   /**
    * The cities at the end of the turn, in the order of their ids: each starts the first build in its queue that it can pay for. `seen`:
-   * what is left when each looks. `takes`: what each starts with. `left`: what there is before the first.
+   * what is left when each looks. `takes`: what each starts with. `starts`: what each starts. `left`: what there is before the first.
    */
   const startQueues = (left: Stock) => {
-    const seen = new Map<number, Stock>(), takes: (Cost & { city: number })[] = [];
+    const seen = new Map<number, Stock>(), takes: (Cost & { city: number })[] = [], begun: { city: number; item: ProductionItem }[] = [];
     for (const c of planCities()) {
       seen.set(c.id, left = givenBack(left, c.returns ?? []));
+      // The plan has the queue's builds in order, after a build under way that has no room and goes back to the front.
+      let items = effectiveQueue.get(c.id) ?? [];
+      if ((c.next?.length ?? 0) > items.length) items = [effectiveProducing.get(c.id)!, ...items];
       for (let queue: readonly QueuedBuild[] | null | undefined = c.next; queue;) {
-        const starts: QueuedBuild | undefined = queue.find((q) => q.start === 'Ready' && !materialShortage(left, q.costs));
+        const now: readonly QueuedBuild[] = queue, at = now.findIndex((q) => q.start === 'Ready' && !materialShortage(left, q.costs)), starts: QueuedBuild | undefined = now[at];
         if (starts) {
+          begun.push({ city: c.id, item: items[at]! });
+          // A build done at once leaves the rest, without what could never start (core `stockpile::left_queued`).
+          items = items.filter((_, i) => i > at || (i < at && now[i]!.start !== 'Never'));
           takes.push(...starts.costs.map((cost) => ({ ...cost, city: c.id })));
           left = keptFor(left, starts.costs);
         }
         queue = starts?.then;
       }
     }
-    return { seen, takes };
+    return { seen, takes, begun };
   };
   let started: ReturnType<typeof startQueues> | undefined, unsold: ReturnType<typeof startQueues> | undefined;
   const queues = () => (started ??= startQueues(afterSales()));
@@ -568,6 +575,10 @@ export function pendingSpend(began: PlayerView, orders: readonly Order[], errors
     }
     return materialShortage(afterSales(), [cost]) ? null : shortageText(row, cost.amount, "your other cities' builds");
   };
+  /** The queued builds that start when the turn ends, and where. */
+  const starts = () => queues().begun;
+  /** How much of `kind` the builds that wait take when the turn ends. */
+  const buildsTake = (kind: SupplyKind): number => queues().takes.reduce((n, t) => (t.kind === kind ? n + t.amount : n), 0);
   /**
    * What advice may use: what `freeNow` calls free, so never what a sale, an offer (also an open one from an earlier turn) or a deal is to pay with, nor what the queues of other cities start
    * with when the turn ends. `city`: the one whose queue the advice replaces.
@@ -587,7 +598,7 @@ export function pendingSpend(began: PlayerView, orders: readonly Order[], errors
   /** Whether this turn's orders buy `item` in `city` and can pay for it, so that it leaves the queue. A unit bought is an extra one: the same unit in the queue still has to be paid for. */
   const buysFromQueue = (city: number, item: ProductionItem): boolean =>
     isConstructedItem(item) && orders.some((o, i) => affordableSpend.has(i) && o.type === 'BuyItem' && o.city === city && sameItem(o.item, item));
-  return { gold, stock, forecast, entries, before, available, disbandedAircraft, effectiveProducing, atQueue, takenAtQueue, spare, waitingQueue, startAfterBuying, buysFromQueue, promised: (kind: SupplyKind) => promisedNow(view, orders, errors, kind) };
+  return { gold, stock, forecast, entries, before, available, disbandedAircraft, effectiveProducing, atQueue, takenAtQueue, starts, buildsTake, spare, waitingQueue, startAfterBuying, buysFromQueue, promised: (kind: SupplyKind) => promisedNow(view, orders, errors, kind) };
 }
 export type PendingSpend = ReturnType<typeof pendingSpend>;
 /** How a shortage that only this turn's sales cause ends. */

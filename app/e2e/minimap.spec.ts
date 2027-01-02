@@ -1,3 +1,4 @@
+import { disableHints } from './autosave';
 import { expectRaceWhole, meetEveryone } from './tour/helpers';
 import type { Browser, Page } from '@playwright/test';
 import type { useGame } from '../src/store';
@@ -19,10 +20,7 @@ async function start(browser: Browser, baseURL: string | undefined, watchErrors:
   watchErrors(context);
   // A context of its own: it needs the shared setup that skips the people's introduction, as the page fixture does.
   await context.addInitScript(skipPeopleIntro);
-  await context.addInitScript(() => {
-    if (!location.protocol.startsWith('http')) return;
-    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-  });
+  await disableHints(context);
   const page = await context.newPage();
   await page.goto('/?client=wasm');
   const press = (name: RegExp) => touch ? page.getByRole('button', { name }).tap() : page.getByRole('button', { name }).click();

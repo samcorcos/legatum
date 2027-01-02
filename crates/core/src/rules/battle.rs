@@ -83,7 +83,7 @@ pub fn siege_cover(state: &GameState, u: &crate::state::Unit) -> u8 {
 
 /// `u` as it stands in the true state.
 fn fighter<'a>(state: &GameState, u: &'a crate::state::Unit) -> combat::Fighter<'a> {
-    let off = state.setup.rule_experiments.faction_rules_off;
+    let off = state.setup.rule_experiments.fighting_rules();
     let faction = state.player(u.owner).faction;
     let made_by = state.made_by(u);
     combat::Fighter {
@@ -164,7 +164,7 @@ fn plan_fight_inner(
                 state.setup.rule_experiments,
                 state.player(c.owner).faction,
                 c.population,
-                c.wall_tier(),
+                c.wall_defense(),
                 covered,
                 c.hp,
                 state.era_of(c.owner),
@@ -510,6 +510,7 @@ pub fn soak(state: &GameState, unit: UnitId, attackers: &[UnitId], terrain: Terr
 pub fn destroy_walls(city: &mut crate::state::City) {
     city.buildings.retain(|b| !data::is_walls_line(*b));
     city.walls_level = 0;
+    city.walls_fraction = 0;
     city.walls_upgrades = 0;
     city.walls_damage = 0;
     city.walls_breached_by = None;
@@ -928,6 +929,12 @@ fn apply_stage(
     dead
 }
 
+/// Direct hits count throughout the turn. Damage aimed at the city only counts in
+/// the stage that kills the garrison, even if an earlier hit spilled past the city.
+pub(crate) fn counts_for_kill(damaged: bool, aimed_at_city: bool, lethal_stage: bool) -> bool {
+    damaged && (!aimed_at_city || lethal_stage)
+}
+
 /// Battle events include earlier stages of this turn, so a ranged hit can share a later kill.
 /// All stage damage has landed before this runs; fallen attackers cannot receive healing.
 /// A garrison killed by overflow damage (user decision 2026-10-04) is a kill by everyone who
@@ -958,10 +965,9 @@ fn kill_participants(
             continue;
         };
         if let Defender::City { owner, .. } = defender
-            && index >= city_since
             && *owner == victim_owner
             && *at == victim_at
-            && *damage_to_defender > 0
+            && counts_for_kill(*damage_to_defender > 0, true, index >= city_since)
         {
             participants.insert((*attacker_owner, attacker.unit()));
         }
@@ -976,7 +982,7 @@ fn kill_participants(
         }
         if let Defender::Unit { unit, .. } = defender
             && *unit == victim_id
-            && *damage_to_defender > 0
+            && counts_for_kill(*damage_to_defender > 0, false, index >= city_since)
         {
             participants.insert((*attacker_owner, attacker.unit()));
         }
@@ -988,6 +994,24 @@ fn kill_participants(
         }
     }
     participants
+}
+
+/// The victim is a military unit. Damage and survival depend on the whole combat stage.
+pub(crate) fn flower_wars_eligible(
+    rules: crate::experiments::RuleExperiments,
+    faction: Faction,
+    owner: PlayerId,
+    kind: UnitKind,
+    victim_owner: PlayerId,
+    victim_kind: UnitKind,
+) -> bool {
+    faction == Faction::Aztecs
+        && !owner.is_barbarian()
+        && owner != victim_owner
+        && !victim_owner.is_barbarian()
+        && victim_kind != UnitKind::Scout
+        && !rules.rule_off(FactionRule::AztecsFlowerWars)
+        && data::unit_class(kind) == Some(UnitClass::Melee)
 }
 
 /// One population per slain military unit per participating Aztec empire, never per attacker.
@@ -1003,9 +1027,6 @@ fn flower_wars(
     stage_start: usize,
     chained: Option<usize>,
 ) {
-    if victim_owner.is_barbarian() || victim_kind == UnitKind::Scout {
-        return;
-    }
     let owners: BTreeSet<_> = kill_participants(
         events,
         victim_id,
@@ -1018,14 +1039,14 @@ fn flower_wars(
     .filter_map(|(_, id)| state.units.get(&id?))
     .filter(|u| {
         u.hp > 0
-            && !u.owner.is_barbarian()
-            && u.owner != victim_owner
-            && state.player(u.owner).faction == Faction::Aztecs
-            && !state
-                .setup
-                .rule_experiments
-                .rule_off(FactionRule::AztecsFlowerWars)
-            && data::unit_class(u.kind) == Some(crate::types::UnitClass::Melee)
+            && flower_wars_eligible(
+                state.setup.rule_experiments,
+                state.player(u.owner).faction,
+                u.owner,
+                u.kind,
+                victim_owner,
+                victim_kind,
+            )
     })
     .map(|u| u.owner)
     .collect();
@@ -1161,7 +1182,7 @@ fn ranged_reach(
         state
             .cities
             .values()
-            .any(|c| c.owner == u.owner && c.pos == u.pos && c.wall_tier() > 0),
+            .any(|c| c.owner == u.owner && c.pos == u.pos && c.walls_complete()),
         u.pos,
         target,
         |h| state.map.get(h).map(|t| t.terrain),
@@ -1673,11 +1694,15 @@ pub fn capture_city(
     }
     // A capture destroys the Walls of Constantinople and the Walls they kept (rules 81, #487):
     // no captor inherits them or their goal, and a retaken city must build them again.
-    if slight_walls || c.buildings.remove(&BuildingKind::WallsOfConstantinople) {
+    if c.buildings.remove(&BuildingKind::WallsOfConstantinople)
+        || slight_walls
+        || !c.walls_complete()
+    {
         destroy_walls(c);
     }
     c.walls_breached_by = None;
     c.occupied_from = occupied_from;
+    c.walls_fraction = 0;
     c.owner = captor;
     c.razing = false;
     c.governor_pick = None;
@@ -1810,6 +1835,64 @@ mod tests {
     use crate::orders::Order;
 
     #[test]
+    fn flower_wars_forecast_matches_the_played_turn() {
+        use crate::forecast::{AttackMode, forecast_attack, forecast_attack_mode_quiet};
+        let mut s = game(&[0, 1]);
+        let me = PlayerId(0);
+        let target = hex(5, 4);
+        let a = unit(&mut s, 0, UnitKind::Spearman, hex(4, 4));
+        let v = unit(&mut s, 1, UnitKind::Spearman, target);
+        s.units.get_mut(&v).unwrap().hp = 19;
+        city(&mut s, 1, hex(10, 8), 1);
+        let occupied = city(&mut s, 0, hex(6, 4), 1);
+        s.cities.get_mut(&occupied).unwrap().occupied_from = Some(PlayerId(1));
+        s.player_mut(me).faction = Faction::Aztecs;
+        let predict = |s: &mut GameState| {
+            visibility::update_explored(s);
+            let view = crate::view::player_view(s, me);
+            forecast_attack(&view, a, target).unwrap().flower_wars_city
+        };
+        assert_eq!(predict(&mut s), None);
+        let first = city(&mut s, 0, hex(2, 4), 1);
+        city(&mut s, 0, hex(8, 4), 1);
+        s.player_mut(me).faction = Faction::Sparta;
+        assert_eq!(predict(&mut s), None);
+        s.player_mut(me).faction = Faction::Aztecs;
+        s.setup.rule_experiments.faction_rules_off =
+            [FactionRule::AztecsFlowerWars].into_iter().collect();
+        assert_eq!(predict(&mut s), None);
+        s.setup.rule_experiments = Default::default();
+        let hash = s.hash();
+        let predicted = predict(&mut s);
+        assert_eq!(predicted, Some(first));
+        let view = crate::view::player_view(&s, me);
+        assert_eq!(
+            forecast_attack_mode_quiet(&view, a, target, AttackMode::Melee)
+                .unwrap()
+                .flower_wars_city,
+            None
+        );
+        assert_eq!(hash, s.hash());
+        let (_, events) = crate::rules::resolve_turn(
+            &s,
+            &orders(
+                0,
+                vec![Order::MoveUnit {
+                    unit: a,
+                    to: target,
+                }],
+            ),
+        );
+        assert_eq!(
+            events.iter().find_map(|e| match e {
+                Event::FlowerWars { city, .. } => Some(*city),
+                _ => None,
+            }),
+            predicted
+        );
+    }
+
+    #[test]
     fn flower_wars_grows_nearest_city_once_and_claims_a_tile() {
         let mut s = game(&[0, 1]);
         s.player_mut(PlayerId(0)).faction = Faction::Aztecs;
@@ -1853,6 +1936,16 @@ mod tests {
             let v = unit(&mut s, 1, victim_kind, hex(4, 3));
             if barbarian {
                 s.units.get_mut(&v).unwrap().owner = PlayerId::BARBARIAN;
+            }
+            if taken == 0 {
+                visibility::update_explored(&mut s);
+                let view = crate::view::player_view(&s, PlayerId(0));
+                assert_eq!(
+                    crate::forecast::forecast_attack(&view, a, hex(4, 3))
+                        .unwrap()
+                        .flower_wars_city,
+                    None
+                );
             }
             let hit = forced_hit(&s, a, v, 100, taken);
             let mut events = vec![];

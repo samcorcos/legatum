@@ -600,6 +600,94 @@ impl OrderCheckViews {
     }
 }
 
+/// At the boundary clear jobs a stranded unit cannot keep. At movement
+/// time reserve a walk even for a seat that submitted no orders.
+pub(super) fn prepare_exits(state: &mut GameState, moving: bool) -> BTreeMap<PlayerId, PlayerView> {
+    let mut views = BTreeMap::new();
+    for u in state
+        .units
+        .values()
+        .filter(|u| !u.owner.is_barbarian() && !state.unit_in_open_land(u))
+    {
+        views
+            .entry(u.owner)
+            .or_insert_with(|| crate::view::order_check_view(state, u.owner));
+    }
+    for view in views.values() {
+        for (id, plan) in super::movement::exit_plans(view) {
+            let u = state.units.get_mut(&id).expect("own unit");
+            u.fortify = 0;
+            u.standing_order = None;
+            u.automation = None;
+            u.attack_target = None;
+            u.blocked_turns = 0;
+            u.needs_orders = !plan.keep_route;
+            if !plan.keep_route {
+                u.path = if moving { plan.path } else { Vec::new() };
+                u.goto = u.path.last().copied();
+                u.path_stop_on_block = !u.path.is_empty();
+            }
+        }
+    }
+    views
+}
+
+const LEAVE: &str = "Move closer to an exit from closed foreign territory";
+
+/// Check the first landing, including hops across friends, on the mover's
+/// own map. A distant destination does not excuse a first step it cannot take.
+fn check_exit(
+    view: &PlayerView,
+    id: UnitId,
+    order: &Order,
+    orders: &[Order],
+) -> Result<(), String> {
+    let u = view.units.iter().find(|u| u.id == id).ok_or(NO_SUCH_UNIT)?;
+    if view
+        .tile(u.pos)
+        .is_some_and(|t| view.passage_allowed(u.owner, u.kind, t.owner))
+        || matches!(order, Order::DisbandUnit { .. })
+    {
+        return Ok(());
+    }
+    let route;
+    let path = match order {
+        Order::MoveUnitPath { to, path, .. } => {
+            check_known_path(view, u.kind, u.pos, *to, path)?;
+            path.as_slice()
+        }
+        Order::MoveUnit { to, .. } => {
+            route = view
+                .movement_path(u.owner, u.kind, u.pos, *to)
+                .ok_or(LEAVE)?;
+            &route
+        }
+        _ => return Err(LEAVE.into()),
+    };
+    // Do not depend on order-list order. A departing friend is a possible
+    // landing, even if another unit later wins the tile in movement.
+    let plans = std::cell::OnceCell::new();
+    let gone = |o: &crate::view::UnitView| {
+        if o.owner != view.me || !path.contains(&o.pos) {
+            return false;
+        }
+        let next = orders.iter().find(|order| order_unit(order) == Some(o.id));
+        if let Some(Order::MoveUnit { to, .. } | Order::MoveUnitPath { to, .. }) = next {
+            return *to != o.pos;
+        }
+        if next.is_none() && super::movement::continuing_outside(view, o) {
+            return true;
+        }
+        plans
+            .get_or_init(|| super::movement::exit_plans(view))
+            .get(&o.id)
+            .is_some_and(|p| !p.path.is_empty())
+    };
+    super::movement::first_landing(view, u, path, gone)
+        .map(|_| ())
+        .ok_or_else(|| LEAVE.into())
+}
+
 /// Validation for one unit-action order. `acted` tracks units already ordered in this list,
 /// `gold` the treasury left after earlier upgrades in the list, and `projected` the lazy
 /// post-order state reflecting earlier accepted upgrades, Siege purchases, and disbands in list
@@ -611,6 +699,7 @@ pub(crate) fn validate_unit_order(
     state: &GameState,
     player: PlayerId,
     order: &Order,
+    orders: &[Order],
     declared: &BTreeSet<TeamId>,
     at_war_now: &[TeamId],
     acted: &mut BTreeSet<UnitId>,
@@ -630,7 +719,10 @@ pub(crate) fn validate_unit_order(
         } else {
             Err(format!(
                 "Your {} already has an order this turn (one per aircraft)",
-                data::unit_name_for(state.player(player).faction, aircraft.kind)
+                state
+                    .setup
+                    .rule_experiments
+                    .unit_name(state.player(player).faction, aircraft.kind)
             ))
         };
     }
@@ -642,8 +734,14 @@ pub(crate) fn validate_unit_order(
     if !acted.insert(id) {
         return Err(format!(
             "Your {} already has an order this turn (one per unit)",
-            data::unit_name_for(state.player(player).faction, u.kind)
+            state
+                .setup
+                .rule_experiments
+                .unit_name(state.player(player).faction, u.kind)
         ));
+    }
+    if !state.unit_in_open_land(u) {
+        check_exit(views.at_war(state, player, at_war_now), id, order, orders)?;
     }
     // The soldier that freed an ally's city may stay (`occupation::make_way`).
     if let Some(city) = state
@@ -655,7 +753,10 @@ pub(crate) fn validate_unit_order(
     {
         return Err(format!(
             "{} is in allied city {}; it must move out this turn",
-            data::unit_name_for(state.made_by(u), u.kind),
+            state
+                .setup
+                .rule_experiments
+                .unit_name(state.made_by(u), u.kind),
             city.name
         ));
     }
@@ -1404,6 +1505,10 @@ pub fn apply_unit_orders(
             }
         }
     }
+    // Surprise wars and promotions already took effect. Reserve an ordinary
+    // confirmed route even for a seat that sent no orders. A legal new order
+    // replaces it below. An invalid or stale one cannot cancel it.
+    let exits = prepare_exits(state, true);
     let mut terrain_regions = [None, None];
     for (&player, os) in orders {
         let mut acted = BTreeSet::new();
@@ -1445,6 +1550,13 @@ pub fn apply_unit_orders(
                 continue;
             };
             if let Some(reason) = occupation_refusal(state, u, order) {
+                events.push(fail(reason));
+                continue;
+            }
+            if let Some(exit_view) = exits.get(&player)
+                && !state.unit_in_open_land(u)
+                && let Err(reason) = check_exit(exit_view, id, order, os)
+            {
                 events.push(fail(reason));
                 continue;
             }
@@ -2791,8 +2903,7 @@ mod tests {
     }
 
     #[test]
-    fn a_heal_order_wakes_when_closed_borders_stop_healing_while_sleep_and_full_hp_keep_their_rules()
-     {
+    fn heal_notices_distinguish_closed_borders_from_full_health() {
         let mut s = game(&[0, 1]);
         // Switzerland avoids Byzantium camping and Celts attrition.
         s.player_mut(PlayerId(0)).faction = crate::Faction::Switzerland;
@@ -2817,7 +2928,8 @@ mod tests {
         s.units.get_mut(&sleeper).unwrap().standing_order = Some(StandingOrder::Sleep);
         s.units.get_mut(&sleeper).unwrap().needs_orders = false;
 
-        let (s, events) = resolve_units(&s, &no_orders());
+        let mut events = vec![];
+        wake_healed(&mut s, &mut events);
         assert_eq!(s.units[&wounded].hp, 65);
         assert_eq!(s.units[&wounded].standing_order, None);
         assert!(s.units[&wounded].needs_orders);
@@ -2846,7 +2958,7 @@ mod tests {
             Event::HealStopped { unit, .. } if *unit == full
         )));
 
-        // Ordinary Sleep stays asleep.
+        // Healing notices alone do not wake a sleeper. The border check does.
         assert_eq!(s.units[&sleeper].standing_order, Some(StandingOrder::Sleep));
         assert!(!s.units[&sleeper].needs_orders);
     }

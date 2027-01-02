@@ -46,7 +46,7 @@ export function ForeignCityActions({ city, view }: { city: CityView; view: Playe
     if (ranged) rangedSelected(city.pos);
     else moveSelected(city.pos);
   };
-  const diplomacy = () => useGame.getState().set({ ...(showEmpire(team) ? {} : { diplomacyOpen: true, diplomacyTeam: team }), reportOpen: false, techOpen: false });
+  const diplomacy = () => showEmpire(team);
   const standing = atWar ? `At War with ${them}${relation && relation.effective_turn ? ` since turn ${relation.effective_turn}` : ''}.`
     : declared ? `War declared on ${them} this turn; it starts ${starts}.`
     : unmet ? "You haven't met this empire yet."

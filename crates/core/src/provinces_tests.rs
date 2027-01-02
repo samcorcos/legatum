@@ -235,6 +235,7 @@ fn a_mission_takes_over_what_the_governor_was_already_making() {
     );
     assert_eq!(without.normal_speed, None);
     let begin = Order::PursueMission {
+        target: None,
         chapter: slot.chapter,
         route: slot.route,
         city: Some(city),

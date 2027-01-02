@@ -231,6 +231,10 @@ fn projects_buildings_growth_roads_and_walls_follow_the_city_quote() {
     let mut v = fixture(|d| matches!(d, Deed::Fortify(1)));
     assert_eq!(build(&v), Some(building(B::Walls)));
     v.cities[0].walls_level = 1;
+    v.cities[0].walls_hp = 50;
+    v.cities[0].walls_max_hp = 100;
+    assert_eq!(build(&v), Some(building(B::Walls)));
+    v.cities[0].walls = true;
     assert_eq!(build(&v), Some(building(B::UpgradeWalls)));
     v.cities[0].hp = 1;
     assert_eq!(build(&v), None);
@@ -571,6 +575,7 @@ fn the_only_frontier_city_is_left_for_the_branch_that_needs_it() {
     assert_eq!(p.orders.len(), 2);
     for (m, id) in v.missions.iter().zip([3, 1]) {
         assert!(p.orders.contains(&Order::PursueMission {
+            target: None,
             route: m.route,
             chapter: m.chapter,
             city: Some(CityId(id))
@@ -885,8 +890,8 @@ fn a_stalled_mission_yields_only_when_something_else_can_be_done() {
     assert!(!stops(&v));
 }
 
-#[test]
-fn a_wonder_is_only_ever_the_work_of_a_mission() {
+/// A wonder's mission with every supporting building up.
+fn wonder_host() -> PlayerView {
     let mut v = fixture(|d| matches!(d, Deed::Wonder(_)));
     v.turn = 90;
     let city = &mut v.cities[0];
@@ -904,6 +909,185 @@ fn a_wonder_is_only_ever_the_work_of_a_mission() {
             detail.buildings.push(b);
         }
     }
+    v
+}
+
+/// The mission's wonder open on several tiles. Each site is its tile, the Food it costs and the
+/// Production already there; `active` is the site being built, else `spare` is unassigned.
+fn wonder_sites(sites: &[(Hex, i32, i32)], active: Option<usize>, spare: i32) -> (PlayerView, B) {
+    let mut v = wonder_host();
+    let detail = v.cities[0].detail.as_mut().unwrap();
+    let mut option = detail.options[0].clone();
+    (option.turns, option.cost) = (12, 400);
+    for building in data::GREAT_WORKS {
+        for (i, &(tile, food, work)) in sites.iter().enumerate() {
+            option.item = Item::Wonder { building, tile };
+            option.wonder = Some(legatum_core::view::WonderPreview {
+                tile,
+                lost: legatum_core::Yields::new(food, 0, 0, 0),
+            });
+            option.production_stored = work + spare;
+            option.production_banked = if active == Some(i) { 0 } else { work };
+            detail.options.push(option.clone());
+        }
+    }
+    let building = normal(&v).work_plan().unwrap().building;
+    let detail = v.cities[0].detail.as_mut().unwrap();
+    detail.producing = active.map(|i| Item::Wonder {
+        building,
+        tile: sites[i].0,
+    });
+    detail.production_stored = active.map_or(spare, |i| sites[i].2);
+    (v, building)
+}
+
+fn wonder_tile(sites: &[(Hex, i32, i32)], active: Option<usize>, spare: i32) -> Hex {
+    let (v, building) = wonder_sites(sites, active, spare);
+    let wish = normal(&v).mission_wish(0, &v.cities[0]);
+    let Some(Item::Wonder { building: b, tile }) = wish else {
+        panic!("the wonder comes first: {wish:?}");
+    };
+    assert_eq!(b, building);
+    tile
+}
+
+#[test]
+fn a_half_built_wonder_stays_on_its_tile() {
+    let (a, b, c) = (off(3, 4), off(2, 3), off(4, 3));
+    // Under way, or banked while the city builds something else.
+    assert_eq!(wonder_tile(&[(a, 9, 101), (b, 0, 0)], Some(0), 0), a);
+    assert_eq!(wonder_tile(&[(a, 9, 101), (b, 0, 0)], None, 30), a);
+    // The most work wins, active or banked.
+    assert_eq!(
+        wonder_tile(&[(a, 0, 26), (b, 9, 101), (c, 3, 52)], Some(0), 0),
+        b
+    );
+    assert_eq!(wonder_tile(&[(a, 9, 101), (b, 0, 52)], Some(0), 0), a);
+    // Equal work: the one being built, so the work is not split.
+    assert_eq!(wonder_tile(&[(a, 9, 101), (b, 0, 101)], Some(0), 0), a);
+    assert_eq!(wonder_tile(&[(a, 9, 101), (b, 0, 101)], None, 0), b);
+    // No work yet: unassigned Production belongs to no tile, so the cheapest tile wins.
+    assert_eq!(wonder_tile(&[(a, 9, 0), (b, 0, 0)], None, 50), b);
+    assert_eq!(wonder_tile(&[(a, 9, 0), (b, 0, 0)], Some(0), 0), b);
+}
+
+fn orders(v: &PlayerView) -> Vec<Order> {
+    use crate::Brain;
+    let faction = v.players[0].faction;
+    crate::ScriptedBrain::with_difficulty(faction, 7, ME, AiDifficulty::Normal).orders(v)
+}
+
+fn moves_build(orders: &[Order]) -> Option<Item> {
+    orders.iter().find_map(|o| match o {
+        Order::SetProduction { city, item } if city.0 == 1 => Some(*item),
+        _ => None,
+    })
+}
+
+#[test]
+fn the_last_point_does_not_move_a_begun_wonder() {
+    let (begun, free) = (off(3, 4), off(2, 3));
+    // Little work against none, and a tie close to the end.
+    for (here, there, turns) in [(4, 0, 20), (350, 350, 3)] {
+        let (mut v, _) = wonder_sites(&[(free, 0, there), (begun, 9, here)], Some(1), 0);
+        let detail = v.cities[0].detail.as_mut().unwrap();
+        for o in &mut detail.options {
+            if matches!(o.item, Item::Wonder { .. }) {
+                o.turns = turns;
+            }
+        }
+        detail.turns_to_complete = Some(turns);
+        v.standings = vec![legatum_core::view::TeamStanding {
+            team: v.team,
+            members: vec![ME],
+            vp: 19,
+            target: 20,
+            victory_hold: None,
+            fought: true,
+        }]
+        .into();
+        assert!(normal(&v).pursuing_victory());
+        let orders = orders(&v);
+        assert_eq!(moves_build(&orders), None, "{orders:?}");
+    }
+}
+
+#[test]
+fn a_troop_paused_for_gold_gives_way_to_the_begun_wonder() {
+    let (begun, free) = (off(3, 4), off(2, 3));
+    let (mut v, building) = wonder_sites(&[(free, 0, 0), (begun, 9, 4)], None, 0);
+    let troop = Item::Unit {
+        unit: UnitKind::Spearman,
+    };
+    (v.economy.gold, v.economy.gold_per_turn.total) = (5, -3);
+    let detail = v.cities[0].detail.as_mut().unwrap();
+    (detail.producing, detail.turns_to_complete) = (Some(troop), Some(2));
+    (detail.options).retain(|o| {
+        o.item == troop || matches!(o.item, Item::Wonder { building: b, .. } if b == building)
+    });
+    let orders = orders(&v);
+    let wonder = Item::Wonder {
+        building,
+        tile: begun,
+    };
+    assert_eq!(moves_build(&orders), Some(wonder), "{orders:?}");
+}
+
+#[test]
+fn a_nearly_done_wonder_gives_way_only_to_its_own_better_tile() {
+    let (a, b) = (off(3, 4), off(2, 3));
+    let (mut v, building) = wonder_sites(&[(a, 0, 350), (b, 9, 390)], Some(0), 0);
+    let detail = v.cities[0].detail.as_mut().unwrap();
+    detail.turns_to_complete = Some(3);
+    for o in &mut detail.options {
+        if let Item::Wonder { tile, .. } = o.item {
+            o.turns = if tile == a { 3 } else { 1 };
+        }
+    }
+    let better = Item::Wonder { building, tile: b };
+    assert_eq!(moves_build(&orders(&v)), Some(better));
+    // Any other build this close to done is finished first.
+    let detail = v.cities[0].detail.as_mut().unwrap();
+    detail.producing = Some(Item::Building {
+        building: B::University,
+    });
+    assert_eq!(build(&v), None);
+}
+
+#[test]
+fn a_wonder_leaves_a_tile_that_is_no_longer_legal() {
+    let mut v = wonder_host();
+    let (lost, open) = (off(3, 4), off(2, 3));
+    let detail = v.cities[0].detail.as_mut().unwrap();
+    let mut option = detail.options[0].clone();
+    option.turns = 12;
+    for building in data::GREAT_WORKS {
+        option.item = Item::Wonder {
+            building,
+            tile: open,
+        };
+        detail.options.push(option.clone());
+    }
+    let building = normal(&v).work_plan().unwrap().building;
+    let detail = v.cities[0].detail.as_mut().unwrap();
+    detail.producing = Some(Item::Wonder {
+        building,
+        tile: lost,
+    });
+    detail.production_stored = 101;
+    assert_eq!(
+        build(&v),
+        Some(Item::Wonder {
+            building,
+            tile: open
+        })
+    );
+}
+
+#[test]
+fn a_wonder_is_only_ever_the_work_of_a_mission() {
+    let mut v = wonder_host();
+    let detail = v.cities[0].detail.as_mut().unwrap();
     let mut option = detail.options[0].clone();
     let tile = off(3, 4);
     let f = v.players[0].faction;
@@ -1134,6 +1318,7 @@ fn a_mission_with_everything_done_is_begun_and_kept() {
     let mut p = normal(&v);
     p.choose_missions();
     let begun = Order::PursueMission {
+        target: None,
         chapter: s.chapter,
         route: s.route,
         city: Some(CityId(1)),
@@ -1201,6 +1386,7 @@ fn crowded_city_muster_mission_reads_no_room_in_decision_view() {
     s.player_mut(p0).missions.insert(
         slot.key(),
         MissionRecord {
+            fires: Default::default(),
             city: city_id,
             city_name,
             started,
@@ -1327,17 +1513,7 @@ fn a_closed_way_lowers_the_campaign_and_then_ends_the_mission() {
         )
     });
     v.units.extend(army.build().units);
-    v.diplomacy.relations = vec![legatum_core::diplomacy::Relation {
-        a: v.team,
-        b: v.team_of(ENEMY),
-        state: legatum_core::diplomacy::RelationState::War,
-        effective_turn: 1,
-        guarantee_until: 0,
-        version: 1,
-        security: None,
-        war_id: Some(1),
-        declarers: Vec::new(),
-    }];
+    at_war_with_enemy(&mut v);
     let campaign = |v: &PlayerView| {
         let p = normal(v);
         let target = |k: &PlanKind| {
@@ -1504,6 +1680,7 @@ fn a_station_ordered_with_its_mission_is_kept() {
     let (chapter, route) = (v.missions[0].chapter, v.missions[0].route);
     v.missions.clear();
     let begin = Order::PursueMission {
+        target: None,
         chapter,
         route,
         city: Some(CityId(1)),
@@ -1536,6 +1713,7 @@ fn sarai_cannot_start_or_buy_the_station_after_stopping_its_mission() {
     let build = Order::SetProduction { city, item };
     let buy = Order::BuyItem { city, item };
     let stop = Order::PursueMission {
+        target: None,
         chapter: v.missions[0].chapter,
         route: v.missions[0].route,
         city: None,
@@ -1575,6 +1753,7 @@ fn sarai_cannot_start_or_buy_the_station_after_stopping_its_mission() {
     second.city = Some(CityId(2));
     v.missions.push(second);
     let unrelated = Order::PursueMission {
+        target: None,
         chapter: s.chapter,
         route: s.route,
         city: None,
@@ -1599,6 +1778,7 @@ fn a_wonder_follows_its_mission_to_the_new_host() {
     };
     for host in [None, Some(city)] {
         let change = Order::PursueMission {
+            target: None,
             chapter: m.chapter,
             route: m.route,
             city: host,
@@ -1639,6 +1819,7 @@ fn dropping_a_refused_diwan_changes_only_the_failure_event() {
         .find(|s| s.has_great_deed(Faction::India))
         .unwrap();
     let stop = Order::PursueMission {
+        target: None,
         chapter: s.chapter,
         route: s.route,
         city: None,
@@ -1659,4 +1840,111 @@ fn dropping_a_refused_diwan_changes_only_the_failure_event() {
     assert_eq!(events.len(), kept.len() + 1);
     events.retain(|e| !matches!(e, Event::OrderFailed { player: ME, .. }));
     assert_eq!(events, kept);
+}
+
+#[test]
+fn the_mongols_wait_for_a_mission_fire_but_not_for_an_ordinary_city() {
+    let mut v = fixture(|d| matches!(d, Deed::Raze(_)));
+    let enemy = v.team_of(ENEMY);
+    v.cities[1].owner = ME;
+    v.cities[1].occupied_from = Some(ENEMY);
+    v.cities[1].razing = true;
+    assert!(!normal(&v).mission_holds_out(enemy));
+    v.cities[1].raze_progress = Some((1, 4));
+    assert!(normal(&v).mission_holds_out(enemy));
+    assert!(normal(&v).burn_for_mission(&v.cities[1]));
+    v.missions[0].status = Status::Scored;
+    assert!(!normal(&v).burn_for_mission(&v.cities[1]));
+}
+
+#[test]
+fn craftsmen_orders_choose_a_forge_and_wait_without_one() {
+    let mut v = fixture(|d| {
+        matches!(
+            d,
+            Deed::Take {
+                aim: missions::Aim::Forge,
+                ..
+            }
+        )
+    });
+    let targets = naming(|t| t == Terms::Triumph, None)
+        .missions
+        .remove(0)
+        .targets;
+    let m = &mut v.missions[0];
+    m.status = Status::Available;
+    m.city = None;
+    m.cities.push(MissionCity {
+        targets: Vec::new(),
+        wonders: Vec::new(),
+        next: None,
+        city: CityId(1),
+        blocker: None,
+        deeds: m.deeds.clone(),
+    });
+    let mut p = normal(&v);
+    p.choose_missions();
+    assert!(p.orders.is_empty());
+    v.missions[0].cities[0].targets = targets;
+    let mut p = normal(&v);
+    p.choose_missions();
+    assert!(matches!(
+        p.orders.as_slice(),
+        [Order::PursueMission {
+            target: Some(CityId(2)),
+            city: Some(CityId(1)),
+            ..
+        }]
+    ));
+}
+
+fn at_war_with_enemy(v: &mut PlayerView) {
+    v.diplomacy.relations = vec![legatum_core::diplomacy::Relation {
+        a: v.team,
+        b: v.team_of(ENEMY),
+        state: legatum_core::diplomacy::RelationState::War,
+        effective_turn: 1,
+        guarantee_until: 0,
+        version: 1,
+        security: None,
+        war_id: Some(1),
+        declarers: Vec::new(),
+    }];
+}
+
+#[test]
+fn the_mongols_need_enough_population_within_reach_to_start_razing() {
+    let mut v = fixture(|d| matches!(d, Deed::Raze(_)));
+    offer(&mut v, 2, 2, 0);
+    v.missions.remove(0);
+    v.missions[0].cities[0].deeds[0].need = 8;
+    let starts = |v: &PlayerView| {
+        let mut p = normal(v);
+        p.choose_missions();
+        p.orders.iter().any(|o| {
+            matches!(
+                o,
+                Order::PursueMission {
+                    chapter: 2,
+                    route: 2,
+                    city: Some(_),
+                    ..
+                }
+            )
+        })
+    };
+    v.cities[1].population = 16;
+    assert!(!starts(&v));
+    at_war_with_enemy(&mut v);
+    assert!(!starts(&v));
+    v.units[0].pos = off(14, 3);
+    v.units[1].pos = off(15, 4);
+    v.cities[1].original_capital = true;
+    assert!(!starts(&v));
+    v.cities[1].original_capital = false;
+    v.cities[1].population = 12;
+    assert!(!starts(&v));
+    v.cities[1].population = 16;
+    assert!(starts(&v));
 }

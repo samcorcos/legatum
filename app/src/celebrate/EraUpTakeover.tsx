@@ -1,3 +1,4 @@
+import { eraWords } from '../data';
 import { useCallback, useEffect, useRef } from 'react';
 import { feel, useCombatFx } from '../feel';
 import { Icon } from '../ui/bits';
@@ -59,9 +60,9 @@ export function EraUpTakeover({ moment, dismiss }: { moment: Moment; dismiss(): 
   const to = card.cities.to, from = card.cities.from;
   const urlOf = (era: number) => { const stem = cityStem(era, tier); return stem ? cityUrl(stem, 128) : null; };
   const toUrl = urlOf(to.era), fromUrl = from ? urlOf(from.era) : null;
-  return <div key={moment.id} className={`era-takeover ${reduced ? 'reduced' : ''} ${playing ? 'filming' : ''}`} data-settling={settling || undefined} role="dialog" aria-modal="true" aria-label={`The ${card.eraName} era begins`}
+  return <div key={moment.id} className={`era-takeover ${reduced ? 'reduced' : ''} ${playing ? 'filming' : ''}`} data-settling={settling || undefined} role="dialog" aria-modal="true" aria-label={`The ${eraWords(card.eraName)} begins`}
     data-testid="era-takeover" data-era={card.era} data-primary={card.primary} data-tier={moment.tier}>
-    {playing && playingUrl && <Cinematic src={playingUrl} started={markPlayed} testId="era-cinematic" kicker={ERA_FILM_KICKER} title={`The ${card.eraName} Era`} done={finish} />}
+    {playing && playingUrl && <Cinematic src={playingUrl} started={markPlayed} testId="era-cinematic" kicker={ERA_FILM_KICKER} title={`The ${eraWords(card.eraName, 'Era')}`} done={finish} />}
     <div className="et-art" aria-hidden="true">
       {art && <img src={art.small} srcSet={`${art.small} 1280w, ${art.large} 1920w`} sizes="100vw" alt="" draggable={false} />}
     </div>
@@ -73,7 +74,7 @@ export function EraUpTakeover({ moment, dismiss }: { moment: Moment; dismiss(): 
     <header className="et-head">
       <div className="et-seal" aria-hidden="true"><span className="et-rays" /><span className="et-numeral">{card.numeral}</span></div>
       {card.first && <div className="et-kicker">You are the first empire into this era</div>}
-      <h2 className="et-title">The {card.eraName} Era</h2>
+      <h2 className="et-title">The {eraWords(card.eraName, 'Era')}</h2>
       <div className="et-rule" aria-hidden="true"><svg width="12" height="12" viewBox="-5.5 -5.5 11 11"><path d="M0 -5L.95 -.95L5 0L.95 .95L0 5L-.95 .95L-5 0L-.95 -.95Z" fill="currentColor" /></svg></div>
     </header>
     <section className="et-changes" aria-label="What changes">

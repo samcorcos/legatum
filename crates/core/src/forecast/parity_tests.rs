@@ -270,7 +270,10 @@ fn a_fight_between_units_has_the_turns_lines() {
     let (mut d, _) = Duel::new(Mongols, crate::data::KESHIG_KIND, Ranged).against(India, Spearman);
     d.single("Keshig shoots", &[]);
     let (mut d, _) = Duel::new(Russia, Spearman, Melee).against(Russia, Spearman);
-    d.single("Mass Conscription", &["Mass Conscription"]);
+    d.single("Mass Conscription", &["Mass Conscription (−10%)"]);
+    let (mut d, _) = Duel::new(Russia, Spearman, Melee).against(Russia, Spearman);
+    d.s.setup.rule_experiments.peoples_test = true;
+    d.single("The peoples test", &["Mass Conscription (−20%)"]);
 }
 
 #[test]
@@ -370,6 +373,30 @@ fn barbarians_have_the_turns_lines_on_an_easier_level() {
             let named = |(l, _): &(String, i32)| l.contains("Easy level");
             assert!(weaker.parts.iter().any(named), "{level:?}");
         }
+    }
+}
+
+#[test]
+fn half_built_walls_absorb_hits_and_add_half_strength_without_firing() {
+    for (kind, mode) in [(Horseman, AttackMode::Melee), (Archer, AttackMode::Ranged)] {
+        let (mut d, id) = Duel::new(Faction::Mongols, kind, mode).at_city(200, 0);
+        d.s.player_mut(P2).faction = Faction::India;
+        let c = d.s.cities.get_mut(&id).unwrap();
+        c.walls_level = 1;
+        c.walls_damage = 50;
+        let v = d.view();
+        let town = v.cities.iter().find(|c| c.id == id).unwrap();
+        assert!(!city_fires(town));
+        assert_eq!(town.walls_hp, 50);
+        let fight = d.fight();
+        assert_eq!(fight.wall_percent, 50);
+        assert!(
+            fight
+                .defender_strength
+                .parts
+                .contains(&("Walls".to_string(), 5))
+        );
+        d.both("half-built Walls", &["Walls"]);
     }
 }
 
@@ -1400,5 +1427,95 @@ fn every_small_assault_ends_as_forecast() {
         "{} wrong:\n{}",
         wrong.len(),
         wrong[..wrong.len().min(400)].join("\n")
+    );
+}
+
+#[test]
+fn flower_wars_counts_city_hits_only_in_the_round_the_guard_dies() {
+    for (guard_hp, rear_kind, paid) in [
+        (45, Horseman, false),
+        (15, Horseman, true),
+        (45, Spearman, true),
+    ] {
+        let (mut duel, _) = Duel::new(Faction::Aztecs, Spearman, AttackMode::Melee).at_city(10, 0);
+        duel.s.players[0].gold = 100;
+        let home = add_city(&mut duel.s, P0, at(1, 1), 2);
+        let front = duel.a;
+        let guard = spawn_unit(&mut duel.s, P2, Spearman, TO);
+        duel.unit(guard).hp = guard_hp;
+        let via = TO.neighbor(2);
+        let rear = spawn_unit(&mut duel.s, P0, rear_kind, via.neighbor(2));
+        let view = duel.view();
+        let movement = AssaultMovement {
+            routes: vec![AssaultRoute {
+                unit: rear,
+                path: vec![via, TO],
+            }],
+            departing: vec![rear],
+        };
+        let mut predicted = false;
+        for (unit, other) in [(front, rear), (rear, front)] {
+            let mode = AttackMode::Melee;
+            let single = forecast_attack_mode(&view, unit, TO, mode).unwrap();
+            let assault = forecast_city_assault_with_movement(
+                &view,
+                unit,
+                TO,
+                mode,
+                &[AlongsideAttack { unit: other, mode }],
+                Some(&movement),
+            )
+            .unwrap();
+            let share = assault.shares.iter().find(|x| x.unit == unit).unwrap();
+            assert_eq!(assault.garrison.unwrap().hp_after, 0);
+            predicted |=
+                single.flower_wars_city == Some(home) && share.garrison_kill && assault.reply < 100;
+        }
+        duel.unit(front).goto = Some(TO);
+        duel.unit(rear).goto = Some(TO);
+        duel.unit(rear).path = vec![via, TO];
+        let mut events = vec![];
+        crate::rules::movement::resolve_movement(&mut duel.s, &mut events);
+        assert!(!duel.s.units.contains_key(&guard));
+        let award = events
+            .iter()
+            .any(|e| matches!(e, Event::FlowerWars {city, ..} if *city == home));
+        assert_eq!(award, paid);
+        assert_eq!(predicted, award);
+    }
+}
+
+#[test]
+fn flower_wars_counts_a_simultaneous_hit_even_when_no_health_is_left() {
+    let (mut duel, _) = Duel::new(Faction::Aztecs, Horseman, AttackMode::Melee).at_city(10, 0);
+    duel.s.players[0].gold = 100;
+    let home = add_city(&mut duel.s, P0, at(1, 1), 2);
+    let horse = duel.a;
+    let guard = spawn_unit(&mut duel.s, P2, Spearman, TO);
+    duel.unit(guard).hp = 15;
+    let spear = spawn_unit(&mut duel.s, P0, Spearman, TO.neighbor(2));
+    let view = duel.view();
+    let mode = AttackMode::Melee;
+    let assault = forecast_city_assault(
+        &view,
+        spear,
+        TO,
+        mode,
+        &[AlongsideAttack { unit: horse, mode }],
+    )
+    .unwrap();
+    let share = |unit| assault.shares.iter().find(|x| x.unit == unit).unwrap();
+    assert_eq!(share(spear).defenders, 0);
+    assert!(share(horse).garrison_kill);
+    assert!(share(spear).garrison_kill);
+    for unit in [horse, spear] {
+        duel.unit(unit).goto = Some(TO);
+    }
+    let mut events = vec![];
+    crate::rules::movement::resolve_movement(&mut duel.s, &mut events);
+    assert!(
+        events
+            .iter()
+            .any(|e| matches!(e, Event::FlowerWars {city, ..} if *city == home))
     );
 }

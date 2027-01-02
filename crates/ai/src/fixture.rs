@@ -277,6 +277,7 @@ impl ViewBuilder {
                 barbarian_camps: Vec::new(),
                 players: players.into(),
                 economy: EconomyView {
+                    gold_forecast: None,
                     military_purchases: 0,
                     gold: 100,
                     gold_per_turn: Breakdown {
@@ -324,6 +325,7 @@ impl ViewBuilder {
                 development: None,
                 faction_goal: None,
                 missions: Vec::new(),
+                mission_choice: None,
                 actions: Default::default(),
                 deed_preview: None,
                 courier_halls: Vec::new(),
@@ -494,6 +496,7 @@ impl ViewBuilder {
     pub fn unit_hp(mut self, id: u32, owner: PlayerId, kind: UnitKind, pos: Hex, hp: i32) -> Self {
         let s = data::unit_stats_for(self.view.faction_of(owner), kind);
         self.view.units.push(UnitView {
+            exit_path: None,
             upgrade_to: None,
             upgrade_steps: Vec::new(),
             upgrade_breakdown: None,
@@ -599,6 +602,8 @@ impl ViewBuilder {
             citadel: false,
             star_fort: false,
             has_workshop: false,
+            has_forge: false,
+            raze_progress: None,
             has_air_defence: false,
             occupation_lock: foreign_team.then_some(owner),
             occupied_from: None,
@@ -684,6 +689,7 @@ impl ViewBuilder {
         let production = 4;
         CityDetail {
             shared_food: 0,
+            capital_supply: None,
             silk_road: false,
             captured: false,
             original_capital: false,
@@ -777,6 +783,7 @@ impl ViewBuilder {
                         upkeep: None,
                         improvement: None,
                         consumes_population: false,
+                        units: 1,
                     }
                 })
                 .collect(),
@@ -792,6 +799,7 @@ impl ViewBuilder {
             heal_blocked: false,
             attacked_last_turn: false,
             walls_blocked: false,
+            wall_work:None,
             walls_repair_in: None,
             walls_repair_blocked: false,
             population_unlocks: Vec::new(),

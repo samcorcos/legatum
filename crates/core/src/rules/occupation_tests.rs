@@ -658,6 +658,7 @@ fn returns_resolve_in_city_order_and_preserve_the_surviving_city() {
     let c = s.cities.get_mut(&id).unwrap();
     c.razing = true;
     c.hp = 8;
+    c.buildings.insert(crate::BuildingKind::Walls);
     c.walls_level = 2;
     c.walls_damage = 50;
     c.walls_breached_by = Some(PlayerId(0));
@@ -1523,10 +1524,9 @@ fn breaking(s: &mut GameState, with: u8) -> Order {
     }
 }
 
-/// An attack shows the attacked empire where the attacker ended the turn (#4204), and a guard whose
-/// Alliance ends that turn ends it outside the city.
+/// The attacker is visible for one turn (#4204), including in the returned city.
 #[test]
-fn a_guard_that_attacked_and_left_is_seen_where_it_went() {
+fn a_guard_that_attacked_leaves_when_movement_resumes() {
     for shot in [false, true] {
         let (mut f, mut both) = if shot {
             let (mut f, at) = guarded(&[0, 1, 2]);
@@ -1550,58 +1550,32 @@ fn a_guard_that_attacked_and_left_is_seen_where_it_went() {
         }
         let (next, events) = resolve_turn(&f.s, &both);
         let (at, now) = (next.cities[&f.city].pos, next.units[&f.friend].pos);
-        assert_ne!(now, at, "it left: {events:#?}");
+        assert_eq!(now, at, "the border just closed: {events:#?}");
         let seen = crate::player_view(&next, PlayerId(0));
         let guard = seen.units.iter().find(|u| u.id == f.friend);
         assert_eq!(guard.map(|u| u.pos), Some(now), "shot: {shot}");
         // For one turn only.
         let (later, _) = resolve_turn(&next, &no_orders());
+        assert_ne!(later.units[&f.friend].pos, at);
         let seen = crate::player_view(&later, PlayerId(0));
         assert!(seen.units.iter().all(|u| u.id != f.friend), "shot: {shot}");
     }
 }
 
 #[test]
-fn the_report_of_a_guard_leaving_never_names_a_tile_its_reader_cannot_see() {
-    for lost in [false, true] {
-        let (mut f, at) = guarded(&[0, 1, 2]);
-        // Four rings of Coast it can't cross, then land; or no land at all.
-        f.s.units.retain(|id, _| *id == f.friend);
-        let tiles: Vec<Hex> = f.s.map.hexes().filter(|h| *h != at).collect();
-        for h in tiles {
-            if lost || h.distance(at) <= 4 {
-                f.s.map.get_mut(h).unwrap().terrain = Terrain::Coast;
-            }
-        }
-        let end = breaking(&mut f.s, 1);
-        assert_eq!(
-            validate_orders(&f.s, PlayerId(2), std::slice::from_ref(&end)),
-            vec![]
-        );
-        let (next, events) = resolve_turn(&f.s, &orders(2, vec![end]));
-        let away = next.units.get(&f.friend).map(|u| u.pos);
-        assert_eq!(away.is_none(), lost, "{events:#?}");
-        for reader in [PlayerId(1), PlayerId(2)] {
-            let before = crate::player_view(&f.s, reader);
-            let after = crate::player_view(&next, reader);
-            let seen = crate::event_visibility::visible_events(&events, &before, &after);
-            let told: Vec<serde_json::Value> = seen
-                .iter()
-                .map(|e| serde_json::to_value(e).unwrap())
-                .filter(|e| e["type"] == "GuardLeft")
-                .collect();
-            assert_eq!(told.len(), 1, "{seen:#?}");
-            // Both read why it left, whether it was lost, and which city; never where it went.
-            assert_eq!(told[0]["why"], "AllianceEnded");
-            assert_eq!(told[0]["at"], serde_json::to_value(at).unwrap());
-            assert_eq!(told[0]["lost"], lost);
-            assert!(told[0].get("to").is_none(), "{told:?}");
-            // The city's owner really can't see it there.
-            if let Some(h) = away.filter(|_| reader == PlayerId(1)) {
-                assert!(after.units.iter().all(|u| u.pos != h));
-            }
-        }
+fn a_guard_cut_off_by_water_is_never_relocated_or_lost_when_the_alliance_ends() {
+    let (mut f, at) = guarded(&[0, 1, 2]);
+    f.s.units.retain(|id, _| *id == f.friend);
+    for h in at.neighbors() {
+        f.s.map.get_mut(h).unwrap().terrain = Terrain::Coast;
     }
+    let end = breaking(&mut f.s, 1);
+    let (next, events) = resolve_turn(&f.s, &orders(2, vec![end]));
+    assert!(!events.iter().any(|e| matches!(e, Event::GuardLeft { .. })));
+    let (later, _) = resolve_turn(&next, &no_orders());
+    assert_eq!(later.units[&f.friend].pos, at);
+    // The last allied turn can heal the guard. Waiting in closed land cannot.
+    assert_eq!(later.units[&f.friend].hp, next.units[&f.friend].hp);
 }
 
 #[test]

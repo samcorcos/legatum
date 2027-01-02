@@ -19,7 +19,7 @@ import type { DiplomaticAction, PeaceProposal, PlayerView, ResourceTerm, TeamId,
 import { peaceOfferLine } from '../celebrate/greetings';
 import { Amounts } from '../ui/Amounts';
 import { Icon } from '../ui/bits';
-import { Terms } from '../ui/DiplomacyPanel';
+import { Terms } from '../ui/diplomacyParts';
 import { keepNameTogether } from '../ui/nameWrap';
 import { Tip } from '../ui/Tip';
 import { TreatyEmblem } from '../ui/ringMedallion';
@@ -51,7 +51,7 @@ const NO_DEALS = 'Gold trades are off in this game.';
 export interface AskedTerms { kind?: TreatyKind | null; gold?: number; gpt?: number; food?: number; resources?: ResourceTerm[] }
 
 export function DealTable({ view, team: asTeam, asked, offer, chain = false, close }: {
-  view: PlayerView; team?: TeamId; /** Terms asked for from Quick deals or the leader screen: the table opens on them. */ asked?: AskedTerms;
+  view: PlayerView; team?: TeamId; /** Terms asked for from Trade or an empire's page: the table opens on them. */ asked?: AskedTerms;
   offer?: PeaceProposal; /** Go on to the next offer after answering; an offer that opened by itself doesn't. */ chain?: boolean; close(): void;
 }) {
   const team = offer ? proposalCounterparty(view, offer, view.team) : asTeam!;

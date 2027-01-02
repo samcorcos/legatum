@@ -10,7 +10,7 @@ for (const size of SIZES) test(`multiplayer turn timer ${size.name}`, async ({ p
   try {
     for (const p of [host, guest]) await p.addInitScript(() => {
       localStorage.setItem('legatum.intro.v1', 'off');
-      localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
+      Object.assign(globalThis, { __legatumAdvisorEnabled: false });
     });
     await host.goto('/');
     await host.getByRole('button', { name: /^Multiplayer/ }).click();

@@ -1,10 +1,10 @@
 name: E2E nightly
 
-# The full Playwright suite (app/e2e) on master every night, on the built site with the real relay. Pull requests
+# The full Playwright suite (app/e2e) on master every four hours, on the built site with the real relay. Pull requests
 # run only the smoke subset (ci.yml, e2e-smoke), so this is what catches a spec drifting from the app.
 on:
   schedule:
-    - cron: '17 9 * * *' # 09:17 UTC, after the Pacific evening's merges
+    - cron: '17 1-21/4 * * *' # every four hours from 01:17 UTC, so a red run has few merges to suspect (tools/ci/why_red.py)
   workflow_dispatch:
 
 permissions:

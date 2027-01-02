@@ -91,7 +91,8 @@ fn industry_tree() -> Value {
         .into_iter()
         .map(|building| {
             let item = legatum_core::ProductionItem::Building { building };
-            let costs = legatum_core::industry::item_costs(industry, &no_techs, item);
+            let costs =
+                legatum_core::industry::item_costs(industry, Faction::Switzerland, &no_techs, item);
             (format!("{building:?}"), costs)
         })
         .filter(|(_, costs)| !costs.is_empty())
@@ -236,6 +237,23 @@ fn ui_rules_match_core() {
             )
         })
         .into_iter()
+        .collect::<BTreeMap<_, _>>();
+    // The unit names that the setup option "New rules for peoples" changes.
+    let new_rules = legatum_core::experiments::RuleExperiments {
+        peoples_test: true,
+        ..Default::default()
+    };
+    let test_unit_names = Faction::ALL
+        .into_iter()
+        .filter_map(|faction| {
+            let names = ui_units()
+                .filter_map(|u| {
+                    let name = new_rules.unit_name(faction, u);
+                    (name != data::unit_name_for(faction, u)).then(|| (format!("{u:?}"), name))
+                })
+                .collect::<BTreeMap<_, _>>();
+            (!names.is_empty()).then(|| (format!("{faction:?}"), names))
+        })
         .collect::<BTreeMap<_, _>>();
     // The technology table, so the app does not hand-mirror it (era overhaul).
     let techs = TechId::ALL
@@ -595,6 +613,10 @@ fn ui_rules_match_core() {
         "romeBarbarianBonusPercent": data::ROME_BARBARIAN_BONUS_PERCENT,
         "russiaConscriptionCostPercent": data::RUSSIA_CONSCRIPTION_COST_PERCENT,
         "russiaConscriptPenaltyPercent": data::RUSSIA_CONSCRIPT_PENALTY_PERCENT,
+        "russiaTestCostPercent": data::RUSSIA_TEST_COST_PERCENT,
+        "russiaTestPenaltyPercent": data::RUSSIA_TEST_PENALTY_PERCENT,
+        "conscriptsPerBuild": data::CONSCRIPTS_PER_BUILD,
+        "peoplesTestUnitNames": test_unit_names,
         "aiHandicap": BTreeMap::from([AiDifficulty::VeryEasy, AiDifficulty::Easy].map(|level| {
             let h = legatum_core::handicap::Handicap::of(level);
             // Keyed by the stored name, which is what the app receives.
@@ -642,6 +664,9 @@ fn ui_rules_match_core() {
         "aiAllianceAfterTurn": legatum_ai::ALLIANCE_ACQUAINTANCE_TURNS,
         "campClearGold": legatum_core::rules::barbarians::CAMP_CLEAR_GOLD,
         "firstCampTurn": legatum_core::rules::barbarians::FIRST_CAMP_TURN,
+        "campInterval": legatum_core::rules::barbarians::CAMP_INTERVAL,
+        "campDistance": legatum_core::rules::barbarians::CAMP_MIN_CITY_DISTANCE,
+        "campUnitDistance": legatum_core::rules::barbarians::CAMP_MIN_UNIT_DISTANCE,
         "barbarians": {
             "restedHp": legatum_core::rules::barbarians::RESTED_HP,
             "armyCap": legatum_core::rules::barbarians::MAX_ARMY,
@@ -701,6 +726,7 @@ fn ui_rules_match_core() {
         },
         "territory": {
             "workRadius": data::CITY_WORK_RADIUS,
+            "capitalReach": legatum_core::capital_supply::CAPITAL_REACH,
             "tileGoldBase": data::TILE_GOLD_BASE,
             "tileGoldPerTile": data::TILE_GOLD_PER_TILE,
             "tileRingStepPercent": data::TILE_RING_STEP_PERCENT,

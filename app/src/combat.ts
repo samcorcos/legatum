@@ -1,5 +1,5 @@
 // Combat card projections call the same Rust functions as resolution and forecasts.
-import type { Breakdown, CityView, Faction, Hex, PlayerView, TechId, Terrain, UnitKind, UnitView } from './types';
+import type { Breakdown, CityView, Faction, Hex, PlayerView, RuleSwitches, TechId, Terrain, UnitKind, UnitView } from './types';
 import { RULES, itemName } from './data';
 import { atWar } from './diplomacy';
 import { factionIfMet } from './empires';
@@ -96,16 +96,16 @@ export function addFightClassBonus(b: Breakdown, own: UnitKind, other: UnitKind,
   addPart(b, label, bonus);
 }
 
-export function unitAttackStrength(kind: UnitKind, hp: number, faction: Faction = 'India', level = 0): Breakdown {
-  return projection({ op: 'unitAttack', faction, kind, hp, level });
+export function unitAttackStrength(kind: UnitKind, hp: number, faction: Faction = 'India', level = 0, rules?: RuleSwitches): Breakdown {
+  return projection({ op: 'unitAttack', faction, kind, hp, level, peoples_test: rules?.peoples_test });
 }
 
-export function unitDefenseStrength(kind: UnitKind, hp: number, terrain: Terrain, fortify: number, faction: Faction = 'India', level = 0): Breakdown {
-  return projection({ op: 'unitDefense', faction, kind, hp, level, terrain, fortify });
+export function unitDefenseStrength(kind: UnitKind, hp: number, terrain: Terrain, fortify: number, faction: Faction = 'India', level = 0, rules?: RuleSwitches): Breakdown {
+  return projection({ op: 'unitDefense', faction, kind, hp, level, terrain, fortify, peoples_test: rules?.peoples_test });
 }
 
-export function unitRangedStrength(kind: UnitKind, hp: number, faction: Faction = 'India', level = 0): Breakdown {
-  return projection({ op: 'unitRanged', faction, kind, hp, level });
+export function unitRangedStrength(kind: UnitKind, hp: number, faction: Faction = 'India', level = 0, rules?: RuleSwitches): Breakdown {
+  return projection({ op: 'unitRanged', faction, kind, hp, level, peoples_test: rules?.peoples_test });
 }
 
 /**
@@ -190,8 +190,9 @@ const CITY_STRENGTH_LABEL: Record<string, (city: CityView) => string> = {
  */
 export function cityStrengthParts(view: Pick<PlayerView, 'players' | 'team' | 'diplomacy' | 'rule_experiments'>, city: CityView): Breakdown {
   const owner = view.players.find((p) => p.id === city.owner);
-  const tier = Number(city.walls) + Math.max(0, (city.walls_level ?? 0) - 1);
-  const b: Breakdown = projection({ op: 'cityDefense', faction: owner?.faction ?? 'India', population: city.population, tier, covered: 0, hp: city.hp, era: (owner?.era ?? 1) - 1, rules: view.rule_experiments ?? {} });
+  const tier = city.walls_level || Number(city.walls);
+  const unfinished_hp = !city.walls && tier > 0 ? city.walls_hp : undefined;
+  const b: Breakdown = projection({ op: 'cityDefense', faction: owner?.faction ?? 'India', population: city.population, tier, unfinished_hp, covered: 0, hp: city.hp, era: (owner?.era ?? 1) - 1, rules: view.rule_experiments ?? {} });
   const ownWalls = itemName({ kind: 'Building', building: 'Walls' }, owner?.faction);
   const word = (label: string) => CITY_STRENGTH_LABEL[label]?.(city) ?? (label === ownWalls && !factionIfMet(view, city.owner) ? 'Walls' : label);
   // An online guest is not told an unmet empire's people, so its people's Walls are the rest of the strength the host sent.

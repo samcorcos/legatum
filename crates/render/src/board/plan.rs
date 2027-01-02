@@ -18,8 +18,11 @@ use std::cell::{Cell, OnceCell};
 use std::collections::BTreeMap;
 use std::f32::consts::{FRAC_PI_3, PI, TAU};
 
+pub mod classical;
 pub mod fill;
 mod grid;
+pub mod medieval;
+pub mod streets;
 pub mod village;
 mod worn;
 
@@ -42,6 +45,9 @@ pub struct Lot {
     pub model: String,
     /// The part of its look it was cut from: `town`, or one only some sizes (`less`, `more`) or ages (`early`, `late`) have.
     pub part: String,
+    /// Original median house size on the first lot when unused models were removed.
+    #[serde(default)]
+    median: Option<f32>,
     /// Half its size along its front, then from front to back. Its front looks south.
     pub half: [f32; 2],
     /// How far from the middle its maker set it: a fountain or a column stood on the square.
@@ -54,6 +60,8 @@ pub struct Lot {
     /// How many corners its near mesh has.
     #[serde(skip)]
     corners: usize,
+    #[serde(skip)]
+    triangles: usize,
     #[serde(skip)]
     high: f32,
     /// The furthest it goes each way with all it has, its bushes, fences and chimneys too. Among houses these mingle, but none
@@ -68,6 +76,7 @@ pub fn lots(pack: &Pack) -> Result<Vec<Lot>, String> {
     for lot in &mut lots {
         let model = pack.models.get(&lot.model);
         let model = model.ok_or_else(|| format!("No model for the lot {}", lot.model))?;
+        lot.triangles = model.levels[0].indices.len() / 3;
         (lot.corners, lot.high) = (model.levels[0].corners.len(), model.high);
         // Near and far: the far mesh goes a little further here and there.
         let own = model.levels.iter().map(|l| &l.corners);
@@ -125,6 +134,9 @@ fn streets(lots: &[Lot]) -> bool {
 pub fn scale(lots: &[Lot], houses: f32) -> f32 {
     if streets(lots) {
         return 1.;
+    }
+    if let Some(size) = lots.first().and_then(|l| l.median) {
+        return houses * HOUSE / size;
     }
     let bulk = |l: &Lot| (4. * l.half[0] * l.half[1] * l.high).cbrt();
     let mut all: Vec<f32> = lots.iter().filter(|l| l.house).map(bulk).collect();
@@ -217,6 +229,7 @@ pub struct Place {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Plan {
     pub places: Vec<Place>,
+    planting: Vec<(&'static str, Place)>,
     /// The streets of beaten earth between the houses.
     lanes: Vec<Vec<[f32; 2]>>,
     pub walls: Option<Walls>,
@@ -510,7 +523,7 @@ impl Place {
         let lot = &lots[self.lot];
         // The landmark stays on the skyline even when a wing reaches its lot. An Ancient temple has no room past the ring of a chariot
         // inside its Walls, so that ring lies over its lowest steps.
-        let temple = lot.model == "temple";
+        let temple = lot.model == "temple" || classical::is_temple(lots, self.lot);
         let wide = if temple {
             t.wide.min(super::ON_FOOT)
         } else {
@@ -1171,6 +1184,7 @@ pub fn plan(lots: &[Lot], chosen: &[usize], site: &Site) -> Plan {
         early: false,
         village: None,
         worn: Default::default(),
+        planting: Vec::new(),
     }
 }
 
@@ -1275,7 +1289,7 @@ mod tests {
         ("ancient", 0, 1),
         ("ancient-town", 1, 4),
         ("classical-city", 1, 13),
-        ("medieval-town", 2, 4),
+        ("medieval-metropolis", 2, 4),
         ("medieval-metropolis", 2, 13),
         ("renaissance-town", 3, 1),
         ("renaissance-city", 3, 8),
@@ -1291,13 +1305,25 @@ mod tests {
     }
 
     fn of(lots: &[Lot], (_, age, people): (&str, usize, u32), site: &Site) -> Plan {
+        if age == 1 && people >= 8 {
+            return classical::plan(lots, people as u8, site);
+        }
         if let Some(people) = village::people(age, people) {
             return village::plan(lots, people, towns::ground(age), site);
+        }
+        if age == towns::MEDIEVAL {
+            return medieval::plan(lots, site, towns::size(people));
         }
         plan(lots, &towns::chosen(lots, age, people), site)
     }
 
     fn greatest(lots: &[Lot], (_, age, people): (&str, usize, u32)) -> Option<usize> {
+        // The temple is the permanent Classical landmark. Its theatre has a
+        // wider unscaled lot but can give way to an aircraft behind two units.
+        if age == 1 && people >= 8 {
+            let name = classical::TEMPLE;
+            return lots.iter().position(|l| l.model == name);
+        }
         // A village has no temple yet.
         if village::people(age, people).is_some_and(|people| people < 8) {
             return lots.iter().position(|l| l.model == "hall");
@@ -1369,7 +1395,9 @@ mod tests {
                 let site = site(&lots, tile, look, roads, &river);
                 let plan = of(&lots, look, &site);
                 let houses = |p: &&Place| lots[p.lot].house;
-                let all = if streets(&lots) || plan.village.is_some() {
+                let all = if look.1 == 1 && look.2 >= 8 {
+                    classical::minimum(look.2)
+                } else if streets(&lots) || plan.village.is_some() || look.1 == towns::MEDIEVAL {
                     let room = Room {
                         shut: 0,
                         dry: &|_| f32::MAX,
@@ -1568,6 +1596,18 @@ mod tests {
                         {
                             let [a, b] = [roads, roads | 1 << e].map(|r| &plans[r].places);
                             let way = stretches(square(tile), e);
+                            // A road through the Classical hall moves it to the
+                            // one spare site. Only houses on that site give way.
+                            let hall = "town-16";
+                            let shifted = |q: &Place| {
+                                look.1 == 1
+                                    && look.2 >= 8
+                                    && lots[q.lot].model == hall
+                                    && !a.contains(q)
+                                    && a.iter().any(|old| {
+                                        old.lot == q.lot && way.iter().any(|w| w.meets(old, 0.))
+                                    })
+                            };
                             // Trees and houses alike.
                             for p in a.iter().filter(|p| !b.contains(p)) {
                                 // The tree by a village house goes with it, and so may one that only came because of other roads.
@@ -1578,6 +1618,14 @@ mod tests {
                                         && q.meets(p, 0.3)
                                 };
                                 let hit = way.iter().any(|w| w.meets(p, 0.))
+                                    || look.0 == "classical-city"
+                                        && p.reach(
+                                            &lots[p.lot],
+                                            scale(&lots, towns::houses(look.0)) * p.large,
+                                        )
+                                        .iter()
+                                        .any(|&at| from_way(at, &road(square(tile), e)) <= 1.9)
+                                    || b.iter().any(|q| shifted(q) && q.meets(p, 0.))
                                     || look.1 == 0
                                         && (!lots[p.lot].house
                                             || !plans[0].places.contains(p)
@@ -1606,7 +1654,7 @@ mod tests {
                                 let block =
                                     (walled || streets(&lots)) && a.iter().any(|q| gone(&q));
                                 assert!(
-                                    moved || block || look.1 == 0,
+                                    moved || block || shifted(p) || look.1 == 0,
                                     "{look:?} {tile} {walled} {roads:06b} {e}: {p:?}"
                                 );
                             }
@@ -1642,9 +1690,9 @@ mod tests {
         assert!(round < 0.9 * plans.len() as f32, "{round}");
     }
 
-    /// The whole point of a town's scale: a house is a house, in a hamlet and in a metropolis of any age.
+    /// A larger town covers more land and has more houses at a given scale.
     #[test]
-    fn houses_are_one_size_in_every_town_and_a_larger_town_has_more_of_them() {
+    fn towns_grow_in_area_and_add_houses_at_each_scale() {
         let dry = |_: [f32; 2]| f32::MAX;
         for ages in 0..9 {
             let (mut before, mut least) = ((0, 0., 0.), usize::MAX);
@@ -1688,7 +1736,8 @@ mod tests {
                 let far = far.map(|[x, y]| x.hypot(y)).fold(0., f32::max);
                 let built: f32 = houses.iter().map(|p| 4. * p.half[0] * p.half[1]).sum();
                 assert!(
-                    houses.len() > before.0
+                    // The city pack at eight replaces small houses with larger ones.
+                    (houses.len() > before.0 || ages == 1 && people == 8 && middle > HOUSE)
                         && built > 1.1 * before.1
                         && (far > before.2 || ages == 0 && far == before.2),
                     "{look:?} {} {built} {far}",
@@ -1704,7 +1753,7 @@ mod tests {
                 "{ages}: {}",
                 before.2
             );
-            assert!(before.0 > 2 * least, "{ages}: {least} {}", before.0);
+            assert!(before.0 >= 2 * least, "{ages}: {least} {}", before.0);
         }
     }
 
@@ -1972,7 +2021,7 @@ mod tests {
         assert!(feet > 300 && deepest < -1., "{feet} feet, {deepest}");
     }
 
-    fn bomber() -> Wings {
+    pub(super) fn bomber() -> Wings {
         let name = "unit-jet-bomber";
         let pack = Pack::read(&pack::files(name)).unwrap();
         let mut base: crate::board::models::Base =

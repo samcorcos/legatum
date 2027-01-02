@@ -43,7 +43,7 @@ const standardBuildingStats = RULES.standardBuildingStats as Record<Faction, Rec
 export const interceptRule = (kind: UnitKind = 'Fighter'): string =>
   `intercepts enemy air strikes within ${RULES.unitStats[kind].range} tiles of its city, ${kind === 'StealthFighter' ? 'a Stealth Bomber\u2019s included' : 'except a Stealth Bomber\u2019s'}. Fighters duel first. Each remaining Fighter stops one Bomber without taking damage`;
 const CALENDAR_LABELS = RULES.calendarLabels as readonly string[];
-/** The display year of a turn, "1040 AD" (core `calendar::calendar_label`, exported with the rules; display only, never a rule). */
+/** The display year of a turn, "1130 AD" (core `calendar::calendar_label`, exported with the rules; display only, never a rule). */
 export const calendarLabel = (turn: number): string => CALENDAR_LABELS[Math.min(Math.max(0, Math.floor(turn)), CALENDAR_LABELS.length - 1)];
 /** The one plain line that explains the year wherever it is shown. */
 export const CALENDAR_NOTE = 'The year follows the turn number and changes nothing in the game.';
@@ -53,11 +53,11 @@ export const ignoresWounds = (faction: Faction | undefined, kind: UnitKind): boo
 
 /** Every unit kind in core `UnitKind::ALL` order (exported with the rules). */
 export const UNIT_KINDS: UnitKind[] = RULES.unitOrder as UnitKind[];
-/** The class rule on a unit from the World War era or later (core `combat::triangle_applies`: both units must be from before it). */
+/** The class rule on a unit from the Electronic Age or later (core `combat::triangle_applies`: both units must be from before it). */
 export const NO_CLASS_BONUS = 'No class bonuses for or against it.';
 /** The class bonus (core `combat::CLASS_BONUS_PERCENT`): the percent of its base strength a unit gains against the class it beats. */
 export const CLASS_BONUS_PERCENT: number = RULES.classBonusPercent;
-/** Core `combat::MOUNTED_CITY_PENALTY_PERCENT`: the percent of its base strength a pre-World War mounted unit loses charging a city. */
+/** Core `combat::MOUNTED_CITY_PENALTY_PERCENT`: the percent of its base strength a pre-Electronic Age mounted unit loses charging a city. */
 export const MOUNTED_CITY_PENALTY_PERCENT: number = RULES.mountedCityPenaltyPercent;
 /** Display names of every unit kind (core `data::unit_name`). An identifier is the PascalCase of its display name. */
 export const UNIT_NAME = RULES.unitNames as Record<UnitKind, string>;
@@ -209,7 +209,7 @@ export const HARRYING_HEADLINE = 'Harrying: a charge on a reachable enemy overta
 
 const MELEE_NOTE = `+${CLASS_BONUS_PERCENT}% strength against mounted units.`;
 /** A horse unit's card line: its era, then the class rule, in two sentences. */
-const mountedNote = (era: string) => `Riders of the ${era} era: +${CLASS_BONUS_PERCENT}% strength charging ranged units, −${MOUNTED_CITY_PENALTY_PERCENT}% charging a city. Harrying: charges overtake fleeing enemies.`;
+const mountedNote = (era: string) => `Riders of the ${eraWords(era)}: +${CLASS_BONUS_PERCENT}% strength charging ranged units, −${MOUNTED_CITY_PENALTY_PERCENT}% charging a city. Harrying: charges overtake fleeing enemies.`;
 /** What a whole class does. A build row names the class instead and leaves this to its details (`rowSummary`). */
 const MELEE_SUMMARY = 'Holds ground and takes cities; beats mounted units';
 const RANGED_SUMMARY = "Strikes from 2 tiles away, and the target can't hit back";
@@ -225,7 +225,7 @@ const UNIT_COPY: Record<UnitKind, { summary: string; blurb: string }> = {
   Musketman: { summary: MELEE_SUMMARY, blurb: `The musket line of the Renaissance. ${MELEE_NOTE}` },
   Rifleman: { summary: MELEE_SUMMARY, blurb: `The rifle line of the Industrial era. ${MELEE_NOTE}` },
   TrenchInfantry: { summary: MELEE_SUMMARY, blurb: `The trench line of the Machine Age. ${MELEE_NOTE}` },
-  Infantry: { summary: 'World War infantry; takes cities', blurb: 'Stronger than Trench Infantry.' },
+  Infantry: { summary: 'Electronic Age infantry; takes cities', blurb: 'Stronger than Trench Infantry.' },
   MechanisedInfantry: { summary: `Infantry with ${RULES.mechanisedInfantryMoves} moves, keeping pace with armour; takes cities`, blurb: 'Modern infantry in armoured carriers.' },
   HunterKiller: { summary: 'Armed autonomous ground robot; takes cities', blurb: 'A four-legged armed autonomous robot.' },
   Archer: { summary: RANGED_SUMMARY, blurb: "Strikes from 2 tiles away, and the target can't hit back." },
@@ -234,7 +234,7 @@ const UNIT_COPY: Record<UnitKind, { summary: string; blurb: string }> = {
   Arquebusier: { summary: RANGED_SUMMARY, blurb: "Renaissance gunpowder line. Strikes from 2 tiles away, and the target can't hit back." },
   FieldCannon: { summary: RANGED_SUMMARY, blurb: "Industrial gun line. Strikes from 2 tiles away, and the target can't hit back." },
   Howitzer: { summary: 'Indirect fire and built-in Siege', blurb: 'Machine Age gun line. Fires over terrain from 2 tiles away. Its built-in Siege does full damage to Walls up to level V.' },
-  Artillery: { summary: 'Indirect fire and built-in Siege', blurb: 'World War gun line. Fires over terrain at visible targets. Its built-in Siege does full damage to Walls up to level VI.' },
+  Artillery: { summary: 'Indirect fire and built-in Siege', blurb: 'Electronic Age gun line. Fires over terrain at visible targets. Its built-in Siege does full damage to Walls up to level VI.' },
   RocketArtillery: { summary: `Indirect fire from ${RULES.rocketArtilleryRange} tiles away; built-in Siege`, blurb: `Modern rocket launchers. Fire over terrain from ${RULES.rocketArtilleryRange} tiles away. Their built-in Siege does full damage to Walls up to level VII.` },
   CombatDrone: { summary: 'Quick indirect fire and built-in Siege', blurb: 'Future strike drones. Quick, and fire over terrain at visible targets. Their built-in Siege does full damage to Walls up to level VIII.' },
   Horseman: { summary: FAST_RIDERS_SUMMARY, blurb: mountedNote('Ancient') },
@@ -243,7 +243,7 @@ const UNIT_COPY: Record<UnitKind, { summary: string; blurb: string }> = {
   Cuirassier: { summary: ARMOURED_RIDERS_SUMMARY, blurb: mountedNote('Renaissance') },
   Cavalry: { summary: FAST_RIDERS_SUMMARY, blurb: mountedNote('Industrial') },
   EarlyTank: { summary: `Slow first armour, ${EARLY_TANK_MOVES} moves; beats ranged units`, blurb: `The first armour, of the Machine Age. +${CLASS_BONUS_PERCENT}% strength charging ranged units, with no penalty charging a city.` },
-  Tank: { summary: `Heavy armour with ${TANK_MOVES} moves`, blurb: 'Armour of the World War era.' },
+  Tank: { summary: `Heavy armour with ${TANK_MOVES} moves`, blurb: 'Armour of the Electronic Age.' },
   MainBattleTank: { summary: `Modern armour with ${TANK_MOVES} moves`, blurb: 'Armour of the Modern era, stronger than the Tank.' },
   AutonomousArmour: { summary: `Unmanned armour with ${AUTONOMOUS_ARMOUR_MOVES} moves`, blurb: 'Armour of the Future era, stronger than the Main Battle Tank.' },
   Biplane: { summary: `Sees ${RULES.aircraftSight} tiles around its city, strikes ${RULES.biplaneStrikeRange} tiles away and guards as far`, blurb: `Its targets can't hit back, but it does ${RULES.biplaneCityDamagePercent}% damage to city health. Stays in a city's hangar.` },
@@ -345,7 +345,7 @@ export const HOPLITE_PHALANX_STRENGTH: number = RULES.hoplitePhalanxStrength;
 /** Era names in order. */
 export const ERA_NAMES = RULES.eraNames as readonly string[];
 /** An era in a sentence: "the Industrial era", but "the Machine Age" for an era whose name is already an Age. */
-export const eraWords = (name: string): string => (/\bAge$/.test(name) ? name : `${name} era`);
+export function eraWords(name: string, word: 'era' | 'Era' = 'era'): string { return /\bAge$/.test(name) ? name : `${name} ${word}`; }
 export const ERA_COUNT = ERA_NAMES.length;
 export const eraName = (era: number): string => ERA_NAMES[Math.min(Math.max(0, era), ERA_COUNT - 1)];
 /** An Age's name from its era's name: "Medieval Age"; "Machine Age" stays as it is, because that era's name already ends in Age. */
@@ -737,7 +737,37 @@ export const FACTION_ADJECTIVE: Record<Faction, string> = {
 
 /** Faction replacement names, generated from core (`data::building_name_for`, `unit_name_for`). */
 const FACTION_NAMES = RULES.factionNames as Record<Faction, Partial<Record<BuildingKind | UnitKind, string>>>;
-export const factionItemName = (faction: Faction, kind: BuildingKind | UnitKind): string | undefined => FACTION_NAMES[faction]?.[kind];
+/** The unit names that "New rules for peoples" changes (core `data::unit_name_rules`). */
+const TEST_NAMES = RULES.peoplesTestUnitNames as Partial<Record<Faction, Partial<Record<BuildingKind | UnitKind, string>>>>;
+
+let peoplesRules = false;
+/**
+ * Whether the game on screen, or the setup whose people are shown, plays "New rules for peoples" (core
+ * `RuleExperiments::peoples_test`). Names and special units follow it. Set by the store whenever the game on screen
+ * changes, and by the faction sheet in the setup.
+ */
+export function showPeoplesRules(on: boolean) { peoplesRules = on; }
+
+export function factionItemName(faction: Faction, kind: BuildingKind | UnitKind): string | undefined {
+  const changed = peoplesRules ? TEST_NAMES[faction]?.[kind] : undefined;
+  if (!changed) return FACTION_NAMES[faction]?.[kind];
+  return changed === UNIT_NAME[kind as UnitKind] ? undefined : changed;
+}
+
+/** How many units one build or purchase gives `faction`, or the viewer: two Conscripts, else one (core `economy::units_made`). */
+export const unitsMade = (view: { rule_experiments?: { peoples_test?: boolean }; players?: readonly { id: number; faction: Faction }[]; me?: number }, item: ProductionItem | null | undefined, faction = view.players?.find((p) => p.id === view.me)?.faction): number =>
+  item?.kind === 'Unit' && item.unit === 'Musketman' && view.rule_experiments?.peoples_test && faction === 'Russia'
+    ? RULES.conscriptsPerBuild : 1;
+/** "2 Conscripts" for a unit that comes in pairs, else its name: what a finished build or purchase gave. */
+export function builtItemName(item: ProductionItem, faction?: Faction): string {
+  const name = itemName(item, faction);
+  return isConscript(item, faction) ? `${RULES.conscriptsPerBuild} ${pluralUnit(name)}` : name;
+}
+/** Whether the item is Russia's Conscript, which comes in pairs. */
+export const isConscript = (item: ProductionItem, faction?: Faction): boolean =>
+  peoplesRules && faction === 'Russia' && item.kind === 'Unit' && item.unit === 'Musketman';
+/** What the Conscript changes against the Musketman, on its cards, the faction sheet and in the Guide. */
+export const CONSCRIPT_EDGE = 'one build or purchase gives two, for 2 population, and each costs its own materials';
 
 /** Core `data::MONGOL_WALLS_REASON`. */
 const MONGOL_WALLS_REASON: string = RULES.mongolWallsReason;
@@ -946,7 +976,9 @@ export function itemSummary(item: ProductionItem, faction?: Faction, industry = 
   if (industry && faction === 'Egypt' && item.kind === 'Building' && isWorkshopLine(item.building)) {
     return '0 Production (Egypt); unlocks Steel, Machines, tanks and aircraft';
   }
-  const override = faction && CARD_SUMMARY[faction]?.[itemKey(item)];
+  if (isConscript(item, faction)) return 'One build or purchase gives two';
+  const plain = peoplesRules && faction === 'Russia' && item.kind === 'Unit';
+  const override = faction && !plain && CARD_SUMMARY[faction]?.[itemKey(item)];
   if (override) return override;
   if (item.kind === 'Unit') {
     const { summary, moves } = UNIT_STATS[item.unit];
@@ -981,7 +1013,7 @@ export function itemDescription(item: ProductionItem, faction?: Faction, industr
   if (item.kind === 'Project') return projectCopy(item.project, faction).blurb;
   if (industry && faction === 'Germany' && item.kind === 'Building' && item.building === 'Forge') return foundryInIndustry(`: ${UNIQUE_PIECE.Germany.effect}`);
   const piece = faction ? FACTION_PIECES[faction] : null;
-  const pieceText = faction && (PIECE_TEXT[faction]?.[itemKey(item)] ?? (piece && sameItem(item, piece.item) ? FACTION_INFO[faction].unique : undefined));
+  const pieceText = faction && (PIECE_TEXT[faction]?.[itemKey(item)] ?? (piece && sameItem(item, piece.item) ? factionUnique(faction) : undefined));
   if (faction && pieceText) return pieceText;
   if (faction === 'Sparta' && item.kind === 'Building' && item.building === 'Agoge') return BUILDING_STATS.Agoge.blurb;
   if (faction === 'Athens' && item.kind === 'Building' && item.building === 'Market') return `Athens Markets yield +${buildingStatsFor('Athens', 'Market').yields.gold ?? 0} Gold instead of +${BUILDING_STATS.Market.yields.gold ?? 0}.`;
@@ -1134,9 +1166,9 @@ export function buildingFamily(building: BuildingKind): BuildingKind {
   const previous = BUILDING_STATS[building]?.predecessor;
   return previous ? buildingFamily(previous) : building;
 }
-/** Walls, their upgrades and the Walls of Constantinople: held back while the city is under attack (core `rules::cities::walls_work_blocked`). */
-export const isWallsWork = (item: ProductionItem | null | undefined): boolean =>
-  item?.kind === 'Building' && (item.building === 'UpgradeWalls' || item.building === 'WallsOfConstantinople' || buildingFamily(item.building) === 'Walls');
+/** Only upgrades and the Walls of Constantinople are held back while the city is under attack (core `rules::cities::walls_work_blocked`). */
+export const waitsUnderAttack = (item: ProductionItem | null | undefined): boolean =>
+  item?.kind === 'Building' && (item.building === 'UpgradeWalls' || item.building === 'WallsOfConstantinople');
 export function terrainYieldsFor(faction: Faction, terrain: Terrain): Yields {
   void faction;
   return TERRAIN_YIELDS[terrain];
@@ -1158,8 +1190,13 @@ export function standardUnitStatsFor(faction: Faction, kind: UnitKind) {
 }
 /** The unit each faction's special unit replaces (core `data::special_unit`): every faction has one. */
 export const SPECIAL_UNIT: Record<Faction, UnitKind> = RULES.specialUnits as Record<Faction, UnitKind>;
+/** The same under the rules on screen: with "New rules for peoples" Russia's is the Conscript. */
+export const specialUnit = (faction: Faction): UnitKind => peoplesRules && faction === 'Russia' ? 'Musketman' : SPECIAL_UNIT[faction];
 /** A faction's special unit, as its own people name it ("Eagle Warrior"). */
-export const specialUnitName = (faction: Faction): string => itemName({ kind: 'Unit', unit: SPECIAL_UNIT[faction] }, faction);
+export const specialUnitName = (faction: Faction): string => itemName({ kind: 'Unit', unit: specialUnit(faction) }, faction);
+/** The Guide's line on a faction's own pieces, under the rules on screen. */
+export const factionUnique = (faction: Faction): string => peoplesRules && faction === 'Russia'
+  ? `Conscript replaces Musketman: ${CONSCRIPT_EDGE}. ${uniquePieceText(UNIQUE_PIECE.Russia)}` : FACTION_INFO[faction].unique;
 /** What sets the special unit apart from the plain unit it replaces, in words and from the core's numbers (the stat line shows the rest). */
 /** Guide-only fine print for a special unit, a sentence or ''. The card says the short rule (specialUnitEdge). */
 export function specialUnitGuideNote(faction: Faction): string {
@@ -1168,8 +1205,8 @@ export function specialUnitGuideNote(faction: Faction): string {
 
 export function specialUnitEdge(faction: Faction): string {
   const n = RULES.specialUnitNumbers;
-  const own = unitStatsFor(faction, SPECIAL_UNIT[faction]);
-  const plain = UNIT_STATS[SPECIAL_UNIT[faction]];
+  const own = unitStatsFor(faction, specialUnit(faction));
+  const plain = UNIT_STATS[specialUnit(faction)];
   switch (faction) {
     case 'Aztecs': return `+${n.eagleWarriorStrength} strength, +${n.eagleWarriorCost} Production`;
     case 'Celts': return `+${n.gaesataeAttack} strength attacking, −${-n.gaesataeDefense} defending`;
@@ -1182,7 +1219,7 @@ export function specialUnitEdge(faction: Faction): string {
     case 'Mongols': return `${own.ranged} ranged · range ${own.range}: shoots or charges each turn`;
     case 'Byzantium': return `+${own.strength - plain.strength} strength, +${own.cost - plain.cost} Production`;
     case 'Rome': return 'A city it founds starts at population 2';
-    case 'Russia': return `+${RULES.cossackHomelandPercent}% combat strength in or next to own territory`;
+    case 'Russia': return peoplesRules ? CONSCRIPT_EDGE : `+${RULES.cossackHomelandPercent}% combat strength in or next to own territory`;
     case 'Inca': return `Ignores Hills & Forest movement penalties; +${n.warakaqHillsBonusPercent}% ranged strength when attacking from Hills`;
   }
 }
@@ -1249,16 +1286,8 @@ export function wallTierOf(c: { walls: boolean; walls_level?: number }): number 
 
 /** A Walls level as a Roman numeral ("III"). */
 export const wallLevelLabel = (level: number): string => WALL_LEVEL_NUMERALS[level] ?? String(level);
-/** Production for Upgrade Walls when the city already has `upgrades` stacks (core `data::upgrade_walls_cost`): 240, 320, 400, 480, 560; a repair at the cap costs 560. */
+/** Production for Upgrade Walls when the city already has `upgrades` stacks (core `data::upgrade_walls_cost`): 240, 320, 400, 480, 560. */
 export const upgradeWallsCost = (upgrades: number): number => 80 * (Math.min(upgrades, MAX_WALL_UPGRADES - 1) + 3);
 /** The build list name of Upgrade Walls for a city with `upgrades` stacks (0..MAX_WALL_UPGRADES). */
-export const wallsUpgradeName = (upgrades = 0, walls = 'Walls', repair = false): string =>
-  repair ? `Repair ${walls}` : upgrades >= MAX_WALL_UPGRADES ? `Upgrade ${walls} (max +${MAX_WALL_UPGRADES * WALL_UPGRADE_BONUS_PERCENT}%)` : `Upgrade ${walls} (+${(upgrades + 1) * WALL_UPGRADE_BONUS_PERCENT}%)`;
-/**
- * Upgrade Walls repairs instead of adding a stack: the bar is damaged and the city is already at
- * `MAX_WALL_UPGRADES` (+50%). Core `rules::cities::complete_item`.
- */
-export const wallsRepairing = (city: { walls_level?: number; walls_upgrades?: number; walls_hp?: number; walls_max_hp?: number }, _era?: number): boolean => {
-  const level = city.walls_level ?? 0;
-  return level > 0 && (city.walls_hp ?? 0) < (city.walls_max_hp ?? 0) && (city.walls_upgrades ?? 0) >= MAX_WALL_UPGRADES;
-};
+export const wallsUpgradeName = (upgrades = 0, walls = 'Walls'): string =>
+  upgrades >= MAX_WALL_UPGRADES ? `Upgrade ${walls} (max +${MAX_WALL_UPGRADES * WALL_UPGRADE_BONUS_PERCENT}%)` : `Upgrade ${walls} (+${(upgrades + 1) * WALL_UPGRADE_BONUS_PERCENT}%)`;

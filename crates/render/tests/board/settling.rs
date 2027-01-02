@@ -239,7 +239,7 @@ fn a_town_waiting_at_a_rewind_stays_solid_and_changes_without_dust() {
     };
     let mut board = land(&gpu, true);
     let town = |board: &mut Board, tier| {
-        let rows = serde_json::json!([0, [[TOWN, 7, tier, 3, "Sparta", 0, 0]]]);
+        let rows = serde_json::json!([0, [[TOWN, 7, tier, 4, "Sparta", 0, 0]]]);
         board.update_cities(&rows.to_string()).unwrap();
     };
     town(&mut board, 1);
@@ -272,9 +272,9 @@ fn dust_that_waits_for_its_pack_ends_with_what_it_was_for() {
     let Some(gpu) = gpu() else {
         return eprintln!("skipped: no graphics here");
     };
-    // The second and the third size of a Medieval town have a pack each.
+    // The second and the third size of a Renaissance town have a pack each.
     let town = |board: &mut Board, tier: usize| {
-        let rows = serde_json::json!([0, [[TOWN, 7, tier + 1, 3, "Sparta", 0, 0]]]);
+        let rows = serde_json::json!([0, [[TOWN, 7, tier + 1, 4, "Sparta", 0, 0]]]);
         board.update_cities(&rows.to_string()).unwrap();
     };
     // Both boards have one history, and one of them is told that nothing is new.
@@ -632,4 +632,31 @@ fn settling_pictures() {
         let name = format!("settling-{zoom}.png");
         strip.save(folder.join(name)).unwrap();
     }
+}
+
+/// The same pack draws both sizes. A kept ground page must lose the old grass.
+#[test]
+fn a_classical_city_repaints_its_yard_at_thirteen() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let town = |board: &mut Board, tier: usize| {
+        let rows = serde_json::json!([0, [[TOWN, 7, tier, 2, "Sparta", 0, 0]]]);
+        board.update_cities(&rows.to_string()).unwrap();
+    };
+    let [grown, fresh] = [2, 3].map(|tier| {
+        let mut board = land(&gpu, true);
+        town(&mut board, tier);
+        let wanted = board.packs_wanted();
+        gpu.install(&mut board, &wanted);
+        let before = look(&gpu, &mut board, 1.25, 5.);
+        town(&mut board, 3);
+        board.look_away();
+        let after = look(&gpu, &mut board, 1.25, 6.);
+        if tier == 2 {
+            assert!(differ(&before, &after) > 0);
+        }
+        after
+    });
+    assert_eq!(differ(&grown, &fresh), 0);
 }

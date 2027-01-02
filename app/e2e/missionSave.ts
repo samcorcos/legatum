@@ -20,7 +20,9 @@ export const RIVAL: Record<number, MissionRecord> = { [key(1, 1)]: done(2, 'Delh
 
 /** The save's text with these missions given to `seat`, and the World Age that opens them. */
 export function withMissions(game: string, seat: number, missions: Record<number, MissionRecord>, worldAge: number): string {
-  let at = game.indexOf('"players":[{') + '"players":['.length;
+  // The setup lists the players too, and comes first in some saves.
+  const setup = game.indexOf('"setup":{'), end = setup + 8 + objectAt(game, setup + 8).length, first = game.indexOf('"players":[{');
+  let at = (first > setup && first < end ? game.indexOf('"players":[{', end) : first) + '"players":['.length;
   for (let i = 0; i < seat; i++) at += objectAt(game, at).length + 1;
   return `${game.slice(0, at)}{"missions":${JSON.stringify(missions)},${game.slice(at + 1)}`.replace(/"world_age":\d+/, `"world_age":${worldAge}`);
 }
@@ -67,9 +69,9 @@ export function missionSave({ faction = 'Russia', deals = false, missions = LATE
   return JSON.stringify({ ...file, game });
 }
 
-export async function openMissionGame(page: Page, save: Parameters<typeof missionSave>[0] = {}) {
+export async function openMissionGame(page: Page, save: Parameters<typeof missionSave>[0] = {}, url = '/?client=wasm') {
   await seedSave(page, missionSave(save));
-  await page.goto('/?client=wasm');
+  await page.goto(url);
   const go = page.getByRole('button', { name: /^Continue/ }).first();
   await go.click();
   await page.waitForFunction(() => !!(window as unknown as { legatum?: { getState(): { views: unknown[] | null } } }).legatum?.getState().views && !document.querySelector('.loading-screen'), undefined, { timeout: 60_000 });

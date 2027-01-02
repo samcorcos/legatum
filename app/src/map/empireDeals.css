@@ -11,7 +11,7 @@
 .ed .bad { color: var(--bad); }
 .ed .strong { color: var(--ink); font-weight: 600; }
 .ed button.link { min-height: 24px; white-space: nowrap; }
-.ed-gold { margin: 0 0 4px !important; }
+.ed-gold { display: flex; align-items: baseline; justify-content: space-between; margin: 0 0 4px !important; }
 .ed-goods { width: 100%; border-collapse: collapse; font-variant-numeric: lining-nums tabular-nums; }
 .ed-goods :is(td, thead th) { padding: 0 0 0 8px; text-align: right; white-space: nowrap; }
 .ed-goods thead th { padding-bottom: 2px; font: 500 11px var(--sans); color: var(--ink-2); vertical-align: bottom; }
@@ -26,15 +26,20 @@
 .ed-closed li { display: flex; align-items: center; gap: 6px; min-height: 22px; }
 .ed.diplomacy-panel details > summary { min-height: 28px; color: var(--ink); font: 600 13px/1.3 var(--sans); cursor: pointer; }
 .ed-goods .ed-notes td { padding: 0 0 4px 22px; text-align: left; white-space: normal; font-size: 12px; line-height: 1.25; color: var(--ink-2); }
-.ed-goods .ed-notes span + span::before { content: ' · '; color: var(--ink-2); }
-.ed-goods .ed-notes .good { color: var(--good); }
+/* Only between marks: an amount inside one is a span too. */
+.ed-goods .ed-notes td > span + span::before { content: ' · '; color: var(--ink-2); }
+/* An empire's offer after other marks: its own line, so the price is never split. */
+.ed-goods .ed-notes td > span + .good { display: block; }
+.ed-goods .ed-notes td > span + .good::before { content: none; }
+.ed-goods .ed-notes .good { color: var(--good); text-wrap: balance; }
 .ed-goods .ed-notes .bad { color: var(--bad); font-weight: 600; }
 .ed-go, .ed-row > i { padding-left: 6px; font: 700 15px/1 var(--display); }
 .ed-best { display: flex; flex-flow: row wrap; align-items: center; gap: 4px 14px; }
-.ed-best > span { flex: 1 1 100%; }
+/* Words that wrap line up with the name, not with the crest before it. */
+.ed-best > span { flex: 1 1 100%; padding-left: 30px; }
 .ed-best b { font-weight: 700; }
-.ed-best .empire-mark { vertical-align: middle; margin-right: 8px; }
-.ed-best small { display: block; padding-left: 34px; font-size: 12px; line-height: 1.35; color: var(--ink-2); }
+.ed-best .empire-mark { vertical-align: middle; margin: 0 8px 0 -30px; }
+.ed-best small { display: block; font-size: 12px; line-height: 1.35; color: var(--ink-2); }
 .ed-best small.good { color: var(--good); font-weight: 600; }
 .ed-best .btn { min-height: 34px; }
 .ed-best + h4 { margin-top: 6px !important; }
@@ -47,20 +52,22 @@
 .ed-list > li .btn { min-height: 30px; padding: 3px 10px; font-size: 12px; letter-spacing: .02em; text-transform: none; }
 .ed-list > li > span:first-child { flex: 1; min-width: 0; }
 .ed-list small { display: block; font-size: 12px; line-height: 1.35; color: var(--ink-2); }
-.ed-list span > .empire-mark ~ small { padding-left: 27px; }
+.ed-list > li > span:not(.ed-offer-top):has(> .empire-mark) { padding-left: 27px; }
 .ed-list > .ed-offer { display: block; }
 .ed-offer-top { display: flex; align-items: center; gap: 8px; }
 .ed-offer-top > .link { margin-left: auto; }
 .ed-list small.good { color: var(--good); }
 .ed-list small.bad, .ed-list .refused :is(small, b, .ui-mark) { color: var(--bad); }
 .ed-list .empire-mark { vertical-align: middle; margin-right: 6px; }
+.ed-list > li > span:not(.ed-offer-top) > .empire-mark { margin-left: -27px; }
 .ed-list > li:has(> .ed-row) { padding: 0; }
 .ed-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 38px; padding: 5px 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .ed-row:hover { background: var(--panel-2); }
 .ed-row > span:not(.empire-mark) { flex: 1; min-width: 0; }
 .ed-who { display: flex; align-items: center; gap: 8px; }
 .ed-who b { font: 700 15px/1.2 var(--display); }
-.ed-who .empire-relation { font-size: 11px; }
+:is(.ed-who, .ed-best, .ed-list) .empire-relation { font-size: 11px; }
+:is(.ed-best, .ed-list) .empire-relation { margin-left: 3px; vertical-align: middle; }
 .ed-vp { margin-left: auto; font-weight: 600; white-space: nowrap; }
 .ed-acts { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; flex: none; }
 .ed-acts .btn { min-height: 28px; padding: 3px 14px; }
@@ -76,7 +83,7 @@
 .ed-free { display: flex; flex-wrap: wrap; gap: 2px 14px; margin: 0 !important; }
 .ed-free .link { display: inline-flex; align-items: center; gap: 5px; }
 .ed-more > summary { min-height: 28px !important; font-size: 13px !important; }
-/* The market's form and the Diplomacy window's parts, in a narrow column. */
+/* The market's form and the shared Diplomacy parts, in a narrow column. */
 .ed :is(.market-form, .market-ordered) { gap: 8px; }
 .ed .market-form .trade-subtab { min-height: 28px; padding: 3px 18px; }
 .ed .market-label { min-width: 0; }
@@ -85,11 +92,18 @@
 .ed .market-actions { gap: 6px 12px; }
 .ed .market-actions .btn { min-height: 34px; }
 .ed .market-standing { padding-top: 10px; margin-top: 12px; font-size: 13px; }
+/* The list above ends in a line of its own. */
+.ed section:has(> .ed-list) + .market-standing { margin-top: 0; border-top: 0; }
+.ed .market-news { margin-top: 8px; padding: 0; font-size: 13px; }
+.ed .market-latest p { margin: 3px 0; font-size: 12px; line-height: 1.4; color: var(--ink-2); }
+.ed .market-latest b { color: var(--ink); font-weight: 600; }
+/* A note with no cost or gain beside it needs no mark. */
+.ed .for-you-list:not(:has(.term-md)) .for-you-line.term.note { grid-template-columns: minmax(0, 1fr); }
+.ed .for-you-list:not(:has(.term-md)) .for-you-mark { display: none; }
 .ed .answer-row { gap: 14px; padding: 8px; }
 .ed .diplo-inbox-section { gap: 0; }
 .ed .diplo-inbox-section > .answer-row + .answer-row, .ed .diplo-inbox-section + * { margin-top: 8px; }
 .diplomacy-panel.ed .answer-row h4 { font-size: 15px; }
-.ed .sent-top > .pf-roundel, .ed .sent-top > .te { display: none; }
 .ed .leader-agree-list { grid-template-columns: max-content minmax(0, 1fr); gap: 6px 10px; }
 .ed .trade-cell-btn { min-height: 34px; padding: 4px 8px; width: 100%; }
 .ed .leader-actions { flex-flow: row wrap; gap: 6px 8px; }
@@ -101,8 +115,9 @@
 .ed.diplomacy-panel .diplomacy-section { color: var(--ink); font: 700 15px/1.25 var(--display); letter-spacing: 0; text-transform: none; }
 .ed .diplomacy-rules, .ed .diplomacy-rules[open] { padding: 0; border: 0; background: none; }
 .ed .ed-stands p, .ed .ed-do p { margin: 3px 0; font-size: 12px; line-height: 1.4; }
-.ed .relations-table { min-width: 0 !important; }
 .ed .relations-table :is(th, td) { height: 28px; padding: 2px; }
 .ed .relations-table th:first-child { width: 34px; padding-left: 4px; }
-.ed .relations-table tbody th > span:last-child:not(.relations-unknown), .ed .relations-view > h4 { display: none; }
+/* The column holds crests only, so its heading is for screen readers. */
+.ed .relations-table thead th:first-child { font-size: 0; }
+.ed .relations-table tbody th > span:last-child:not(.relations-unknown) { display: none; }
 @media (pointer: coarse) { .ed button, .ed .link { min-height: 44px !important; } }

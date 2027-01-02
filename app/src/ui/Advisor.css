@@ -28,6 +28,7 @@
 }
 .advisor-card.in-dialog .advisor-copy, .advisor-card.in-placement .advisor-copy { display: none; }
 .advisor-card.in-dialog .advisor-step, .advisor-card.in-placement .advisor-step { margin: 0; flex: 1; min-width: 0; flex-wrap: nowrap; overflow: hidden; white-space: nowrap; }
+.advisor-card.in-placement .advisor-step { white-space: normal; }
 .advisor-card.in-dialog .advisor-step strong, .advisor-card.in-placement .advisor-step strong { font-size: 12px; font-weight: 500; }
 .advisor-card.in-dialog .advisor-dialog-why { min-width: 0; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .advisor-card.in-dialog .advisor-count, .advisor-card.in-dialog .advisor-step kbd,
@@ -80,13 +81,14 @@
 .advisor-show { text-transform: none; letter-spacing: normal; }
 /* One filled button: Got it, where there is one. */
 .advisor-show:has(~ .btn.primary), .advisor-show:has(~ .btn.primary):hover:not(:disabled) { border-color: var(--accent); background: var(--panel); color: var(--accent); box-shadow: none; outline: none; }
-.advisor-card.beside .advisor-seal, .advisor-card.beside .advisor-detail.told, .advisor-card.beside:not(.welcome) .advisor-off { display: none; }
-.advisor-card.beside { width: 386px; padding: 13px 17px 12px; border: 1px solid var(--rule-2); border-radius: 7px; }
+.advisor-card.beside .advisor-seal, .advisor-card.beside .advisor-detail.told, .advisor-card.beside.bare .advisor-fewer { display: none; }
+.advisor-card.beside { width: 400px; padding: 13px 17px 12px; border: 1px solid var(--rule-2); border-radius: 7px; }
 .advisor-card.beside.slim { width: 332px; }
 .advisor-card.beside h3 { min-height: 0; margin-bottom: 5px; }
 .advisor-card.beside .advisor-actions { justify-content: flex-start; margin-top: 11px; padding-top: 0; border-top: 0; }
 .advisor-card.beside .advisor-reply { order: 0; flex: none; padding: 7px 13px; border-color: var(--accent); border-radius: 3px; }
-.advisor-card.beside .advisor-link { padding: 7px 6px; font-size: 13px; font-weight: 600; color: var(--ink-2); text-decoration: none; }
+/* A link that opens a row lines up with the words above. */
+.advisor-card.beside .advisor-link { margin-left: -6px; padding: 7px 6px; font-size: 13px; font-weight: 600; color: var(--ink-2); text-decoration: none; }
 .advisor-card.beside .advisor-link:hover { color: var(--ink); text-decoration: underline; }
 .advisor-tail { position: fixed; inset: 0; z-index: 65; width: 100%; height: 100%; pointer-events: none; }
 .advisor-tail path { fill: var(--tip-bg); stroke: var(--rule-2); }
@@ -156,8 +158,10 @@
 
 .hint-settings { padding: 12px; border-top: 1px solid var(--rule); text-align: left; }
 .hint-settings label { display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 12px; }
+.hint-settings label + label { margin-top: 10px; }
 .hint-settings input { margin: 0; accent-color: var(--accent); }
 .hint-settings-foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px; padding-top: 8px; font-size: 10px; color: var(--ink-2); }
+.hint-settings-foot [role="alert"] { color: var(--bad); }
 .hint-settings-foot button, .menu-pop .hint-settings-foot button { padding: 4px 0; font-size: 11px; text-decoration: underline; text-underline-offset: 3px; color: var(--accent); }
 /* The Empire view hides the small map, so the card has the room under it too. */
 .game:has(.empire-panel:not([aria-hidden="true"])) .advisor-card { max-height: calc(100% - 88px); }

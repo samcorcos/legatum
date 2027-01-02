@@ -15,6 +15,7 @@ import { pointerIntent, previewDestination } from './intent';
 import { foundCityBlocker, foundCityUnitBlocker, isFounderCandidate, isReadyFounder } from '../settlement';
 import { joinsNote } from '../provinces';
 import { settleTileNote } from './settleAdvice';
+import { cityReach } from '../capitalSupply';
 import { SettlementCard, SettlementDetails } from './SettlementCard';
 import { acceptedOrders, UNIT_ACTIONS, orderUnit } from '../orders';
 import { useMediaQuery } from '../ui/useCoarsePointer';
@@ -31,7 +32,7 @@ import { TileCard } from '../ui/TileCard';
 import { plannedRoute, routeClears } from '../movePreview';
 import { battleRouteRisk, useBattlePreview } from './battlePreview';
 import { gameplayKeyAllowed } from '../gameplayKeys';
-import { allyCityRefusal, queuedWarTeams, relationWith, warQueuedLater, withQueuedWars } from '../diplomacy';
+import { allyCityRefusal, automaticExit, queuedWarTeams, relationWith, warQueuedLater, withQueuedWars } from '../diplomacy';
 import { sameOrderContext, type TapOrder } from './tapOrders';
 import { clearTouch, setTapPreview, useMapTouch } from './mapTouch';
 import type { useMapLens } from './useMapLens';
@@ -58,7 +59,8 @@ export type MapPreviewInput = {
 };
 
 /** What the selected unit would do at the hovered, tapped or dragged-to tile: its route, the forecast, the Peace question. */
-export function useMapPreview({ view, ownSel, seat, mode, orders, orderErrors, client, forecastTick, pingMode, hover, dragTarget }: MapPreviewInput) {
+export function useMapPreview({ view, ownSel, seat, mode, orders: queued, orderErrors, client, forecastTick, pingMode, hover, dragTarget }: MapPreviewInput) {
+  const orders = useMemo(() => acceptedOrders(queued ?? [], orderErrors), [queued, orderErrors]);
   const tapPreview = useMapTouch((s) => s.tapPreview);
   const touchInfo = useMapTouch((s) => s.touchInfo);
   const selection = useGame((s) => s.selection);
@@ -119,10 +121,17 @@ export function useMapPreview({ view, ownSel, seat, mode, orders, orderErrors, c
   const previewDoomed = !!fireView && !!ownSel && aim !== 'ranged' && cityFireIsLethal(fireView, ownSel);
   // Battle forecast when hovering/inspecting an enemy (with a military unit selected, or showing combined queued attacks).
   const forecastTarget = pingMode ? undefined : activePreview?.target ?? touchInfo?.hex ?? hover?.hex;
-  const { blockedShot, forecast, assault, combined, shotWhy, shotForecast, partners, attackView } = useBattlePreview(client, view, ownSel, forecastTarget, aim, orders, forecastTick, orderErrors);
+  const { blockedShot, forecast, assault, combined, shotWhy, shotForecast, partners, attackView } = useBattlePreview(client, view, ownSel, forecastTarget, aim, queued, forecastTick, orderErrors);
   // The route follows a War declared this turn too (#2099): its target's units are enemies to path to, not Peace blockers.
   const pathInfo = useMemo(() => {
-    if (!warView || !fireView || !ownSel || !previewTarget || hexEq(previewTarget, ownSel.pos)) return null;
+    if (!warView || !fireView || !ownSel) return null;
+    if (!previewTarget || hexEq(previewTarget, ownSel.pos)) {
+      if (previewDoomed) return null;
+      const path = automaticExit(warView, ownSel);
+      if (!path?.length || pingMode || orders.some((o) => orderUnit(o) === ownSel.id)) return null;
+      const steps = path.map((hex, i) => ({ hex, turn: 1, endsTurn: i === path.length - 1 }));
+      return { steps, unreachable: null, risk: null, warning: null };
+    }
     if (previewDoomed) return { steps: null, unreachable: null, risk: null, warning: unitCityFireText(fireView, ownSel) };
     let exact: Hex[] | undefined;
     if (waypointBase?.length) {
@@ -138,7 +147,7 @@ export function useMapPreview({ view, ownSel, seat, mode, orders, orderErrors, c
     const risk = hexEq(previewTarget, forecastTarget) ? battleRouteRisk(routeRisk, ownSel.id, combined, assault) : routeRisk;
     if (!steps) return { steps: null as PathStep[] | null, unreachable: previewTarget, risk: null as RouteRisk | null, warning: null as string | null };
     return { steps, unreachable: null, risk, warning: [routeCityFireText(fireView, ownSel, steps, (steps.at(-1)?.turn ?? 1) <= 1 ? previewTarget : null), civilianCaptureRace(warView, ownSel, previewTarget, steps.length), risk && routeRiskText(warView, risk), danger && routeDangerText(danger)].filter(Boolean).join(' ') || null };
-  }, [warView, fireView, queuedWars, ownSel, previewTarget, orders, waypointBase, previewDoomed, forecastTarget, combined, assault]);
+  }, [warView, fireView, queuedWars, ownSel, previewTarget, orders, waypointBase, previewDoomed, pingMode, forecastTarget, combined, assault]);
   /** The turn the previewed route reaches `h` (1 = this turn): a melee attack that lands later shows no fight this turn (#1551). */
   const reachTurnsAt = (h: Hex | null | undefined) => (h && previewTarget && hexEq(h, previewTarget) ? pathInfo?.steps?.at(-1)?.turn : undefined);
   /** Route turns to each hovered own city, for the reinforcement note: hovering your own city with a unit selected
@@ -180,7 +189,7 @@ export function useMapPreview({ view, ownSel, seat, mode, orders, orderErrors, c
     return peace && !warQueuedNow(v, orders, peace.team) ? peace : null;
   };
   /** Your War on them waits for next turn: no attack now. A declaration the game refuses starts nothing. */
-  const warLater = (team: number) => !!view && warQueuedLater(view, acceptedOrders(orders ?? [], orderErrors), team);
+  const warLater = (team: number) => !!view && warQueuedLater(view, orders, team);
   const previewPeace = warView && activePreview && ownSel?.military
     ? aim !== 'ranged' ? peacefulAt(warView, activePreview.target)
       : rangedPeaceAt(warView, activePreview.target)
@@ -312,7 +321,7 @@ export function MapCards({ preview, view, ownSel, seat, mode, hover, anchor, mou
           })()}</b>
           <button className="btn quiet" aria-label="Close tile actions" onClick={clearTouch}>Close</button>
         </div>
-        {inspectedSite && <div className="settlement-details" aria-label="Settlement suitability"><SettlementDetails joins={joins} faction={view?.players.find((p) => p.id === view.me)?.faction} key={`${inspectedSite.pos.q},${inspectedSite.pos.r}`} site={inspectedSite} /></div>}
+        {inspectedSite && <div className="settlement-details" aria-label="Settlement suitability"><SettlementDetails reach={view ? cityReach(view, { owner: view.me, is_capital: inspectedSite.nearest_city === null }) : undefined} joins={joins} faction={view?.players.find((p) => p.id === view.me)?.faction} key={`${inspectedSite.pos.q},${inspectedSite.pos.r}`} site={inspectedSite} /></div>}
         {siteAt(touchInfo.hex) && ownSel && isReadyFounder(view, ownSel) && !activePreview && !hexEq(ownSel.pos, touchInfo.hex) && <div className="settle-preview"><button className="btn primary" onClick={() => {
           setTapPreview({ unit: ownSel.id, seat, turn: view.turn, mode, target: touchInfo.hex });
         }}>Preview move to this site</button></div>}

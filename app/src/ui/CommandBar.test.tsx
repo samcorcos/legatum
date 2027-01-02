@@ -17,6 +17,7 @@ import { citiesFixture } from '../test/citiesFixture';
 import { viewFromFixture } from '../test/fixtureEngine';
 import { NO_CHAT, useChat } from './ask/askState';
 import { CommandBar, useCommandBar } from './CommandBar';
+import { openPanel, useEmpirePanel } from '../map/empirePanelShown';
 import { RazeConfirm } from './RazeConfirm';
 import { ImproveRow } from './UnitImprovements';
 
@@ -58,20 +59,23 @@ it('offers graphics quality only on the 3D map and changes the same setting as t
 });
 
 it('changes an on/off setting in place, leaving the bar and the screen behind it open', async () => {
-  useGame.setState({ citiesOpen: true });
+  act(() => openPanel('Cities'));
   await search('sound');
   expect(first().textContent).toContain('Turn off sound');
   await userEvent.keyboard('{Enter}');
   expect(useSound.getState().muted).toBe(true);
   expect(first().textContent).toContain('Turn on sound');
   expect(close).not.toHaveBeenCalled();
-  expect(useGame.getState().citiesOpen).toBe(true);
+  expect(useEmpirePanel.getState()).toMatchObject({ beside: true, section: 'Cities' });
 });
 
 it('lists Settings first, then its switches', async () => {
   await search('settings');
   expect(first().textContent).toContain('Settings');
-  expect(screen.queryByText('Turn off the advisor')).not.toBeNull();
+  expect(screen.queryByText('Turn on only important tips for this game')).not.toBeNull();
+  // Turning the advisor off is only in Settings itself.
+  expect(screen.queryByText('Advisor settings')).not.toBeNull();
+  expect(screen.queryByText('Turn off the advisor for this game')).toBeNull();
   await userEvent.keyboard('{Enter}');
   expect(menu).toHaveBeenCalledWith('settings');
 });
@@ -339,7 +343,7 @@ it('finds what to use by the words for what a player wants to do', async () => {
   useGame.setState({ views: [viewFromFixture(game, 0)] });
   render(<CommandBar close={close} places={{ menu, sidebar: vi.fn() }} />);
   for (const [query, label] of [['mute', 'Turn off sound'], ['declare war', 'Diplomacy'], ['give gold', 'Diplomacy'], ['change production', 'Cities'],
-    ['next unit', 'Next decision'], ['explore', 'Auto-explore'], ['buy tile', 'Buy a tile'], ['buy', 'World market'], ['buy resources', 'Buy resources'], ['stats', 'Rivals'], ['zoom', 'Controls'], ['end turn', 'End turn'], ['orders', 'This Turn']] as const) {
+    ['next unit', 'Next decision'], ['explore', 'Auto-explore'], ['buy tile', 'Buy a tile'], ['buy', 'Buy materials'], ['buy resources', 'Buy materials'], ['world market', 'Trade'], ['quick deals', 'Diplomacy'], ['stats', 'Rivals'], ['zoom', 'Controls'], ['end turn', 'End turn'], ['orders', 'This Turn']] as const) {
     await search(query);
     expect(first().textContent, query).toContain(label);
   }

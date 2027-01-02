@@ -8,7 +8,7 @@ import { deliberateClicks } from '../test/deliberateClicks';
 import { connectForTrade, FixtureClient, meetAll } from '../test/fixtureEngine';
 import { pendingDecisions } from '../turnFlow';
 import { useGame } from '../store';
-import { DiplomacyPanel } from '../ui/DiplomacyPanel';
+import { DiplomacySection } from '../test/sections';
 import type { PeaceProposal } from '../types';
 import { PeaceTalks } from './PeaceTalks';
 
@@ -33,7 +33,7 @@ async function start(offer: Partial<PeaceProposal>) {
   s.diplomacy!.proposals = [{ id: 7, kind: 'OpenBorders', from: 1, to: 0, proposer: 2, created_turn: 1, respond_by: 3, relation_version: 0, consents: [1], ...offer }];
   const priced = Object.assign(Object.create(Object.getPrototypeOf(client)), client, { suggestDealGold: () => quote });
   const view = client.view(0);
-  useGame.setState({ client: priced, views: [view], humans: [0], orders: [[]], errors: [[]], ready: [false], seat: 0, diplomacyOpen: true, diplomacyTeam: 1 });
+  useGame.setState({ client: priced, views: [view], humans: [0], orders: [[]], errors: [[]], ready: [false], seat: 0, diplomacyTeam: 1 });
   return view;
 }
 const $ = (id: string) => host.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`);
@@ -47,7 +47,7 @@ const orders = () => useGame.getState().orders[0];
 it('a counter-offer: their terms, changed, are sent as an offer to them; the row says so and Cancel brings theirs back', async () => {
   const view = await start({ kind: 'Peace', gold: -40 });
   quote = { acceptable: true, gold: 20, affordable: true };
-  act(() => root.render(<><DiplomacyPanel /><PeaceTalks /></>));
+  act(() => root.render(<><DiplomacySection /><PeaceTalks /></>));
   click('answer-open');
   // Nothing changed yet: their Gold is on the table, and there is nothing to send.
   expect($('deal-you-give')!.querySelector('.nt-amount')!.textContent).toBe('40');
@@ -69,7 +69,6 @@ it('a counter-offer: their terms, changed, are sent as an offer to them; the row
   expect(useGame.getState().notice?.text).toMatch(/^Counter-offer to .+: sent when you end the turn$/);
   // Countered, their offer no longer asks for an answer.
   expect(pendingDecisions(view, orders()).some((d) => d.kind === 'diplomacy')).toBe(false);
-  act(() => useGame.setState({ diplomacyOpen: true }));
   const row = host.querySelector('.answer-row')!;
   expect(row.textContent).toContain('sent when you end the turn. Their offer then ends.');
   expect($('answer-open')).toBeNull();
@@ -109,7 +108,7 @@ it('a refusal beside their own offer is of the change, not of the agreement', as
 
 it('Make a deal with an empire whose offer is open answers that offer', async () => {
   await start({ kind: 'OpenBorders' });
-  act(() => root.render(<><DiplomacyPanel /><PeaceTalks /></>));
+  act(() => root.render(<><DiplomacySection /><PeaceTalks /></>));
   click('make-deal');
   expect($('answer-table')).not.toBeNull();
 });
@@ -121,7 +120,7 @@ it('the second click of a double click never answers the next offer unread', asy
   const reply = view.diplomacy.actions.filter((a) => a.order.type === 'RespondToProposal' && a.order.proposal === 7);
   const twice = { ...view, diplomacy: { ...view.diplomacy, proposals: [view.diplomacy.proposals[0]!, next],
     actions: [...view.diplomacy.actions, ...reply.map((a) => ({ ...a, order: { ...a.order, proposal: 8 } as typeof a.order }))] } };
-  useGame.setState({ views: [twice], diplomacyOpen: false, diplomacyTakeover: { mode: 'offer', id: 7 } });
+  useGame.setState({ views: [twice], diplomacyTakeover: { mode: 'offer', id: 7 } });
   act(() => root.render(<PeaceTalks />));
   now.mockReturnValue(1_000_500);
   click('answer-decline');
@@ -141,7 +140,7 @@ it('when their offer can’t be accepted, nothing points back to accepting it', 
   const accept = view.diplomacy.actions.find((a) => a.order.type === 'RespondToProposal' && a.order.accept)!;
   accept.blocked_reason = 'Accepting this offer costs 40 Gold; you have 30';
   quote = { acceptable: false, gold: 0, affordable: true };
-  act(() => root.render(<><DiplomacyPanel /><PeaceTalks /></>));
+  act(() => root.render(<><DiplomacySection /><PeaceTalks /></>));
   click('answer-open');
   expect($('answer-blocked')!.textContent).toBe('Can’t accept now: Accepting this offer costs 40 Gold; you have 30.');
   expect(primaries()).toEqual([]);

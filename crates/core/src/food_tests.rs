@@ -631,6 +631,7 @@ fn a_bonus_earned_out_of_sight_counts_in_the_sale() {
     let client = viewer_adjustments_from(
         s.turn,
         bonus_percent(&s, A),
+        None,
         &sources,
         &sight.components(&s, A, A),
         &ends,

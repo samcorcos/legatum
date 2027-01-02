@@ -201,6 +201,8 @@ pub struct Board {
     dust: Vec<dust::Cloud>,
     /// The towns that have changed and the works that were there before, which show until the dust hides them.
     outgrown: BTreeSet<u32>,
+    /// Streets under the old Medieval town until its buildings change under the dust.
+    old_yards: BTreeMap<u32, OldYard>,
     replaced: BTreeMap<u32, Option<(Work, f32)>>,
     rising: bool,
     /// What grows on each hex, and the hexes that have to be planted again.
@@ -271,12 +273,17 @@ struct WaitingTown {
     quiet: bool,
 }
 
+/// The yard layer carries a signed distance to the edge of Medieval paving.
+const COBBLES: u16 = 128;
+type OldYard = (usize, Vec<[u8; 4]>);
+
 /// One town as it is laid out: what that follows from, the plan, and the map of its ground (`works::yard`).
 struct Town {
     of: Look,
     /// The land under it has changed since.
     stale: bool,
     plan: plan::Plan,
+    furniture: Vec<(&'static str, plan::Place)>,
     roofs: Vec<[f32; 3]>,
     yard: Vec<[u8; 4]>,
 }
@@ -764,6 +771,7 @@ impl Board {
             close_units: Default::default(),
             dust: Vec::new(),
             outgrown: BTreeSet::new(),
+            old_yards: BTreeMap::new(),
             replaced: BTreeMap::new(),
             rising: false,
             growth: vec![],
@@ -861,6 +869,7 @@ impl Board {
             self.work_z.clear();
             self.turns.clear();
             self.layouts.clear();
+            self.old_yards.clear();
             let gone = std::mem::take(&mut self.towns).into_keys();
             for tile in gone.chain(std::mem::take(&mut self.unbuilt)) {
                 self.models.raze(d, &built_town(tile));
@@ -1047,7 +1056,7 @@ impl Board {
         }
         if cities != self.cities {
             // A new age that leaves a town its pack ends no dust: its houses stay, or a few change under it.
-            let one = |c: &City| (c.tile, c.id, c.faction, c.tier, village(c), town(c));
+            let one = |c: &City| (c.tile, c.id, c.faction, c.tier, growth_stage(c), town(c));
             let look = |c: &[City]| c.iter().map(one).collect::<Vec<_>>();
             let other = changed(&look(&self.cities), &look(&cities), |c| c.0);
             self.settling.end(Kind::Town, other);
@@ -1236,7 +1245,7 @@ impl Board {
             };
             let roads = self.roads[city.tile as usize];
             let shut = self.shut(city);
-            let size = (city.tier.min(3), village(city));
+            let size = (city.tier.min(3), growth_stage(city));
             let of = (look, age(city), size.0, city.walls, roads, shut, size.1);
             let old = before.remove(&city.tile);
             let keeps = |old: &Town| !old.stale && (old.of == of || same_but_walls(&old.of, &of));
@@ -1274,8 +1283,14 @@ impl Board {
             });
             let plan = |city: &City| {
                 let site = site(city);
+                if classical_city(city) {
+                    return plan::classical::plan(lots, growth_stage(city).unwrap(), &site);
+                }
                 if let (Some(people), Some(layout)) = (village(city), layout) {
                     return layout.show(lots, people, towns::ground(age(city)), &site);
+                }
+                if age(city) == towns::MEDIEVAL {
+                    return plan::medieval::plan(lots, &site, city.tier as usize);
                 }
                 let chosen = towns::chosen(lots, age(city), population(city));
                 plan::plan(lots, &chosen, &site)
@@ -1303,23 +1318,40 @@ impl Board {
                     let plan = plan(city);
                     // A road that meets no house still opens a gate.
                     let same = old.as_ref().is_some_and(|o| {
-                        let walls = o.of.3 == of.3 && (of.3 == 0 || o.of.4 == of.4);
+                        let paved = of.1 == towns::MEDIEVAL || classical_city(city);
+                        let walls = o.of.3 == of.3 && ((!paved && of.3 == 0) || o.of.4 == of.4);
                         walls && !o.stale && (&o.plan, &o.of.0, o.of.1) == (&plan, &of.0, of.1)
                     });
                     match old {
                         Some(old) if same => Town { of, ..old },
-                        _ => {
+                        previous => {
+                            // Further packets can change the destination while the first
+                            // town is still visible. Keep the original ground with it.
+                            if let Some(previous) = previous
+                                && age(city) == towns::MEDIEVAL
+                                && self.settling.town(city.tile).is_some()
+                            {
+                                self.old_yards
+                                    .entry(city.tile)
+                                    .or_insert((previous.of.1, previous.yard));
+                            }
                             anew.insert(city.tile);
                             let walls = plan.walls.as_ref();
                             let yard = match &plan.village {
                                 Some(own) => {
                                     works::map(works::TOWN, |at| plan.village_ground(own, at))
                                 }
+                                None if classical_city(city) => {
+                                    plan::classical::yard(&plan, city.tile as _)
+                                }
                                 None if village(city).is_some() && walls.is_some() => {
                                     let (walls, dark) =
                                         (plan.walls.as_ref(), towns::ground(age(city)));
                                     let at = |at| plan.walled_ground(walls.unwrap(), dark, at);
                                     works::map(works::TOWN, at)
+                                }
+                                None if age(city) == towns::MEDIEVAL => {
+                                    plan.cobbles(lots, &site(city))
                                 }
                                 None => works::yard(
                                     works::TOWN,
@@ -1329,7 +1361,13 @@ impl Board {
                                     |at| plan.paved(at),
                                 ),
                             };
+                            let furniture = if classical_city(city) {
+                                plan::classical::furnish(&plan, size.1.unwrap(), &site(city))
+                            } else {
+                                vec![]
+                            };
                             Town {
+                                furniture,
                                 of,
                                 stale: false,
                                 plan,
@@ -1445,7 +1483,20 @@ impl Board {
             let cleared = self.cleared.get(&tile).map_or(&[][..], |c| c);
             let places = own.plan.places.iter().enumerate();
             let places = places.filter(|(k, _)| !cleared.contains(k));
-            let houses: Vec<_> = places.map(|(_, p)| (&lots[p.lot].model[..], *p)).collect();
+            let mut houses: Vec<_> = places.map(|(_, p)| (&lots[p.lot].model[..], *p)).collect();
+            let built = houses.len();
+            if age == 1 && tier >= 2 {
+                for (name, p) in &mut houses {
+                    *name = plan::classical::roof(name, p);
+                }
+                houses.extend(
+                    own.furniture
+                        .iter()
+                        .enumerate()
+                        .filter(|(k, _)| !cleared.contains(&(own.plan.places.len() + k)))
+                        .map(|(_, piece)| *piece),
+                );
+            }
             let walls = |pieces| own.plan.walls.as_ref().map(|w| (w, pieces));
             let ring = walls(towns::ring(walled, roads).collect());
             let scale = plan::scale(lots, towns::houses(&from));
@@ -1456,6 +1507,7 @@ impl Board {
                 self.flags.set_aside(tile);
             }
             let mesh = (self.models).build(d, &name, &from, &houses, ring, scale, &ground);
+            houses.truncate(built);
             let ringed = (own.plan.walls.as_ref()).filter(|_| towns::walled(walled));
             let many = tier >= flags::CITY;
             let spots = flags::spots(tile, &from, &houses, ringed, (scale, many), &mesh);
@@ -1563,7 +1615,14 @@ impl Board {
                     room.iter().any(|t| p.under_piece(t, lots))
                 })
             };
-            let now: Vec<_> = (0..places.len()).filter(|&k| under(&places[k])).collect();
+            let mut now: Vec<_> = (0..places.len()).filter(|&k| under(&places[k])).collect();
+            if let Some(town) = town {
+                for (i, (_, p)) in town.furniture.iter().enumerate() {
+                    if room.iter().any(|t| p.under(t)) {
+                        now.push(places.len() + i);
+                    }
+                }
+            }
             if self.cleared.get(&tile).map_or(&[][..], |c| c) != now {
                 self.unbuilt.insert(tile);
                 self.cleared.insert(tile, now);
@@ -1575,8 +1634,10 @@ impl Board {
     /// The ground round each kind of land work, then under each town.
     fn send_yards(&mut self, d: &Device, q: &Queue) {
         let mut maps = self.trodden.clone();
-        let towns = self.towns.values().take(MOST_YARDS);
-        maps.extend(towns.flat_map(|t| &t.yard));
+        let towns = self.towns.iter().take(MOST_YARDS);
+        maps.extend(
+            towns.flat_map(|(tile, t)| self.old_yards.get(tile).map_or(&t.yard, |(_, yard)| yard)),
+        );
         self.ground.yards(d, q, &maps);
     }
 
@@ -2627,7 +2688,17 @@ impl Board {
                     let early = 32 * u16::from(early.contains(&(i as u32)));
                     // `RANGE` there.
                     let range = 64 * u16::from(self.land.high(i as u32));
-                    let seen = 1 + u16::from(live) + burnt + edge + bare + early + range;
+                    // COBBLES in ground.wgsl. Read the age of the installed plan.
+                    let tile = i as u32;
+                    let paving = COBBLES
+                        * u16::from(
+                            town != 0
+                                && self.towns.get(&tile).is_some_and(|t| {
+                                    self.old_yards.get(&tile).map_or(t.of.1, |old| old.0)
+                                        == towns::MEDIEVAL
+                                }),
+                        );
+                    let seen = 1 + u16::from(live) + burnt + edge + bare + early + range + paving;
                     let yard = work.map_or(0, |w| works::worn(w.model, w.turn));
                     let roads = u16::from(self.roads[i] & 63);
                     let square = match town {
@@ -3030,6 +3101,25 @@ impl Board {
         let settling = &self.settling;
         (self.replaced).retain(|&tile, _| settling.came(Kind::Work, tile).is_some());
         let over = |t: &u32| !hidden(Kind::Town, *t);
+        // Use the buildings' clock, including when motion is off or the town
+        // has left sight. Replace only this layer of the ground texture.
+        let mut changed_surface = false;
+        for (tile, (age, _)) in self.old_yards.extract_if(.., |t, _| over(t)) {
+            if let Some((index, (_, town))) = self
+                .towns
+                .iter()
+                .take(MOST_YARDS)
+                .enumerate()
+                .find(|(_, (t, _))| **t == tile)
+            {
+                if (age == towns::MEDIEVAL) != (town.of.1 == towns::MEDIEVAL) {
+                    self.hexes[tile as usize][0] ^= COBBLES;
+                    changed_surface = true;
+                }
+                self.ground.write_yard(q, index, &town.yard);
+                self.pages.change(land::around(tile, w, TOWN));
+            }
+        }
         for tile in self.outgrown.extract_if(.., over) {
             self.models.raze(d, &old_town(tile));
             self.models.raze(d, &old_walls(tile));
@@ -3040,6 +3130,8 @@ impl Board {
         let unveiled = (self.unveil).frame(&self.hexes, [w, h], seconds, units, seen);
         if let Some(hexes) = unveiled {
             self.ground.write_hexes(q, &hexes);
+        } else if changed_surface {
+            self.ground.write_hexes(q, &self.hexes);
         }
         self.caravans.go(seconds);
         self.close_units(d, &view, density, &sees);
@@ -4568,6 +4660,22 @@ fn population(city: &City) -> u32 {
     towns::SIZES[usize::from(city.tier).min(3)]
 }
 
+fn classical_city(city: &City) -> bool {
+    age(city) == 1 && city.tier >= 2
+}
+
+/// Only the Classical size above the last tier needs its exact population.
+fn growth_stage(city: &City) -> Option<u8> {
+    if classical_city(city) {
+        return Some(if city.tier >= 3 && city.people >= 20 {
+            20
+        } else {
+            population(city) as u8
+        });
+    }
+    village(city)
+}
+
 /// The people of a city that shows as a village. A page that does not say has the middle of its size.
 fn village(city: &City) -> Option<u8> {
     // Its size is what the rest of the board goes by.
@@ -5388,6 +5496,46 @@ mod tests {
         board.update(d, &land(1)).unwrap();
         assert!(board.waiting_towns.is_empty());
         assert!(board.towns().is_empty());
+        // The Medieval town uses one pack throughout. The old street map
+        // must change on exactly the frame that releases its old houses.
+        board.update(d, &land(0)).unwrap();
+        install(&mut board, "town-medieval-metropolis");
+        let medieval = |b: &mut Board, tier: u8, walls: u8| {
+            let cities = serde_json::json!([0, [[40, 1, tier, 3, "Rome", walls, 0]]]);
+            b.update_cities(&cities.to_string()).unwrap();
+        };
+        let together = |b: &Board, old: bool| {
+            assert_eq!(b.old_yards.contains_key(&40), old);
+            assert_eq!(bytes(b, old_town(40)) > 0, old);
+        };
+        medieval(&mut board, 1, 0);
+        draw(&mut board, 102.);
+        together(&board, false);
+        let first = board.towns[&40].yard.clone();
+        medieval(&mut board, 2, 0);
+        draw(&mut board, 103.);
+        together(&board, true);
+        assert!(board.old_yards[&40].1 == first);
+        let middle = board.towns[&40].yard.clone();
+        assert!(first != middle);
+        medieval(&mut board, 3, 2);
+        draw(&mut board, 103.05);
+        together(&board, true);
+        assert!(board.old_yards[&40].1 == first);
+        let newest = board.towns[&40].yard.clone();
+        assert!(newest != middle);
+        draw(&mut board, 103.3);
+        together(&board, false);
+        assert!(board.towns[&40].yard == newest);
+        board.look_away();
+        medieval(&mut board, 1, 0);
+        draw(&mut board, 105.);
+        together(&board, false);
+        assert!(board.towns[&40].yard == first);
+        medieval(&mut board, 3, 2);
+        draw(&mut board, 0.);
+        together(&board, false);
+        assert!(board.towns[&40].yard == newest);
     }
 
     /// A wonder keeps its hex to itself, whether its pack or the town's comes first. A garrison stands on its own hex from
@@ -5518,7 +5666,7 @@ mod tests {
         let size = [293u32, 252];
         let dry = [255, 0, 0, 58].repeat((size[0] * size[1]) as usize);
         let (old, new) = (
-            towns::pack(towns::look(1, 13)),
+            towns::pack(towns::look(3, 13)),
             towns::pack(towns::look(0, 13)),
         );
         let [x, y] = geom::center(4, 4);
@@ -5535,9 +5683,8 @@ mod tests {
             install(&mut board, &old);
             if !late {
                 install(&mut board, &new);
-                assert!(board.lots[&old].len() > board.lots[&new].len());
             }
-            board.update_cities(&cities(2)).unwrap();
+            board.update_cities(&cities(4)).unwrap();
             board.draw(d, q, &screen, [128, 128], 1.);
             assert!(board.towns.values().all(|t| t.of.0 == old));
             if back {
@@ -5549,6 +5696,14 @@ mod tests {
                 board.draw(d, q, &screen, [128, 128], 2.);
                 board.update(d, &land(false)).unwrap();
                 install(&mut board, &new);
+            }
+            assert!(board.lots[&old].len() > board.lots[&new].len());
+            // A rewind without the new pack clears the old towns. Otherwise
+            // force a rebuild before the old places catch up with the new era.
+            if !(back && late) {
+                let places = &board.towns[&24].plan.places;
+                assert!(places.iter().any(|p| p.lot >= board.lots[&new].len()));
+                board.put_together(d, 24);
             }
             let steps = (1..400).find(|_| board.get_ready(d, q));
             let named = format!("{back} {late} {steps:?}");

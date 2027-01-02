@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
 import { openGame } from './autosave';
-import { auditLayout, type LayoutIssue } from './layoutAudit';
+import { auditLayout, blocking } from './layoutAudit';
 import { FACTIONS, FACTION_INFO } from '../src/data';
 import { coreFixture } from '../src/test/coreFixture';
 import { citiesFixture } from '../src/test/citiesFixture';
@@ -24,16 +24,32 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1024, height: 600 }])
     const button = page.getByTestId('cities-button');
     await expect(button).toBeVisible();
     await expect(button.locator('.icon')).toBeVisible();
-    await expect(button).toHaveAttribute('title', /Every city of yours/);
+    await expect(button).toHaveAttribute('title', /^Your cities and army/);
     const box = (await button.boundingBox())!;
     expect(box.x).toBeGreaterThanOrEqual(0);
     expect(box.x + box.width).toBeLessThanOrEqual(size.width);
   });
 }
 
-/** Problems that mean something can't be seen or reached. */
-const BLOCKING: LayoutIssue['kind'][] = ['offscreen', 'clipped', 'h-overflow', 'text-clipped'];
-const blocking = (issues: LayoutIssue[]) => issues.filter((i) => BLOCKING.includes(i.kind));
+test('the audit sees one thing lying over another, and a part squeezed to nothing', async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 600 });
+  const found = async (html: string) => {
+    await page.setContent(`<style>* { box-sizing: border-box } button, p { position: fixed; left: 100px; top: 100px; width: 120px; height: 40px; margin: 0; padding: 0 }</style>${html}`);
+    await page.evaluate(() => document.querySelector('dialog')?.showModal());
+    return (await auditLayout(page)).filter((i) => ['covered', 'small-target'].includes(i.kind)).map((i) => `${i.kind} ${i.detail}`);
+  };
+  const two = '<button id="under">Under</button><p class="note" style="background: #fff">Over</p>';
+  const covered = [expect.stringMatching(/^covered .*p\.note "Over" lies over .*button "Under"/)];
+  expect(await found(two)).toEqual(covered);
+  // A dialog may cover the page, but a part of a full-window dialog may not cover another part of it.
+  const full = 'style="position: fixed; inset: 0; width: 100vw; height: 100vh; max-width: none; max-height: none; border: 0"';
+  expect(await found(`<dialog ${full}>${two}</dialog>`)).toEqual(covered);
+  expect(await found(`<button>Under</button><div role="dialog" ${full}><p>Over</p></div>`)).toEqual([]);
+  // A line scrolled almost out of view ends at the footer, on a fraction of a pixel; the footer does not cover it.
+  expect(await found(`<dialog ${full}><div style="position: absolute; top: 0; height: 300.4px; overflow-y: auto"><div style="height: 296px"></div><h3 style="margin: 0">Cut by the list</h3></div><footer style="position: absolute; top: 300.4px; width: 100%; height: 60px"></footer></dialog>`)).toEqual([]);
+  expect(await found('<button style="width: 1px">Squeezed</button>')).toEqual([expect.stringMatching(/^small-target /)]);
+  expect(await found('<p style="width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%)">For screen readers</p>')).toEqual([]);
+});
 
 async function openTitle(page: Page) {
   await page.goto('/?client=wasm');
@@ -198,8 +214,8 @@ test(`${look} look: every faction sheet fits at 1000x600 with no internal scroll
   const hidden = await stage.locator('.fs-gallery').evaluate((el) => el.scrollHeight - el.clientHeight);
   expect(hidden, 'the list of peoples scrolls at 1000x600').toBeLessThanOrEqual(1);
   const sheet = stage.getByTestId('faction-sheet');
-  for (const faction of FACTIONS) {
-    const name = FACTION_INFO[faction].name;
+  for (const faction of ['Random', ...FACTIONS] as const) {
+    const name = faction === 'Random' ? 'Random' : FACTION_INFO[faction].name;
     // A click chooses the faction and the sheet follows; the dialog stays open.
     await page.getByRole('option', { name }).click();
     await expect(sheet.locator('.fs-sheet-name')).toContainText(name);

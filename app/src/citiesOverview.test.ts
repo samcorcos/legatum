@@ -17,6 +17,13 @@ const row = (id: number, name: string, over: Partial<CityRow> = {}): CityRow => 
 });
 
 describe('the rows', () => {
+  it('distinguishes unfinished defenses from a completed Redoubt', () => {
+    const view = fixtureView();
+    const town = view.cities.find((c) => c.owner === view.me)!;
+    Object.assign(town, { walls: false, walls_level: 1, walls_hp: 50, walls_max_hp: 100 });
+    expect(cityRows(view, []).find((r) => r.id === town.id)?.fort).toBe('Unfinished Alpine Redoubt');
+  });
+
   it('has one row per city of yours with the numbers the city panel shows', () => {
     const view = fixtureView();
     const rows = cityRows(view, []);

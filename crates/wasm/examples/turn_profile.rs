@@ -8,7 +8,9 @@
 //! With an orders file, the human's per-turn orders JSON are written one per line, so
 //! `scripts/perf-wasm-turns.mjs` replays the same game through the WASM build.
 //! Prints one summary row per bucket of turns (or one CSV row per turn with `csv`).
-use legatum_core::{GameSetup, PlayerId, player_view};
+use legatum_core::{
+    GameSetup, GameState, Order, PlayerId, PlayerView, player_view, validate_orders,
+};
 use legatum_wasm::Game;
 use legatum_wasm::session::{BrainKind, OrderMap, Session, make_brain};
 use std::time::Instant;
@@ -41,6 +43,47 @@ fn setup_json(seed: u64, players: usize) -> String {
         "barbarians": true, "players": seats,
     })
     .to_string()
+}
+
+/// The scripted brain can pass on a mission, but the human seat in the browser must choose.
+/// Record the choice before timing the turn so both native games and the replay submit it.
+fn choose_mission(state: &GameState, view: &PlayerView, orders: &mut Vec<Order>) {
+    let Some(chapter) = view.mission_choice else {
+        return;
+    };
+    let errors = validate_orders(state, view.me, orders);
+    if orders.iter().enumerate().any(|(i, order)| {
+        matches!(order, Order::PursueMission { chapter: c, city: Some(_), .. } if *c == chapter)
+            && !errors.iter().any(|e| e.index == i)
+    }) {
+        return;
+    }
+    let index = orders.len();
+    for mission in &view.missions {
+        if mission.player != view.me || mission.chapter != chapter {
+            continue;
+        }
+        // A planned stop can free a slot or city. Check each start against the whole plan.
+        for city in mission.cities.iter().filter(|c| !c.deeds.is_empty()) {
+            // Most missions name their own targets. Seize the craftsmen needs one
+            // of the observed Forge cities explicitly chosen in the order.
+            for target in std::iter::once(None).chain(city.targets.iter().map(|t| Some(t.city))) {
+                orders.push(Order::PursueMission {
+                    target,
+                    chapter,
+                    route: mission.route,
+                    city: Some(city.city),
+                });
+                if !validate_orders(state, view.me, orders)
+                    .iter()
+                    .any(|e| e.index == index)
+                {
+                    return;
+                }
+                orders.pop();
+            }
+        }
+    }
 }
 
 #[derive(Default, Clone)]
@@ -78,7 +121,9 @@ fn main() {
     let mut human = make_brain(BrainKind::Scripted, &shadow.state, PlayerId(0));
     let mut rows: Vec<Row> = Vec::new();
     for t in 1..=turns {
-        let mine = human.orders(&player_view(&shadow.state, PlayerId(0)));
+        let seat = player_view(&shadow.state, PlayerId(0));
+        let mut mine = human.orders(&seat);
+        choose_mission(&shadow.state, &seat, &mut mine);
         let mut human_orders = OrderMap::new();
         human_orders.insert(PlayerId(0), mine);
         let human_json = serde_json::to_string(&human_orders).expect("orders");

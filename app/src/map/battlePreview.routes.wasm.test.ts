@@ -8,7 +8,7 @@ import { clearUnitOrder } from '../orders';
 import { previewPath } from '../path';
 import { assaultFixture } from '../test/assaultFixture';
 import { coreFixture } from '../test/coreFixture';
-import { spawnUnit } from '../test/fixtureEngine';
+import { idxOf, refreshVision, spawnUnit } from '../test/fixtureEngine';
 import type { Hex, Order } from '../types';
 import { Game } from '../wasm-pkg/legatum.js';
 import { WasmClient } from '../wasmClient';
@@ -71,6 +71,40 @@ function battle({ fixture, open, garrison }: ReturnType<typeof assaultFixture>, 
   }
   return { client, view, open, garrison, saved, target, move, preview, follow, third, card, play };
 }
+
+it('reserves the automatic exit before counting attacks through that tile', () => {
+  const game = assaultFixture();
+  const { fixture, open, garrison } = game;
+  const target = open.pos;
+  const at = (q: number, r: number) => ({ q: target.q + q, r: target.r + r });
+  const front = fixture.units.find((u) => u.id === open.first)!;
+  front.pos = at(0, -1);
+  fixture.units.find((u) => u.id === open.second)!.pos = at(-2, 0);
+  fixture.units.find((u) => u.id === garrison)!.hp = 45;
+  fixture.cities.find((c) => c.id === open.city)!.hp = 10;
+  const third = spawnUnit(fixture, 0, 'Spearman', at(1, 0), false).id;
+  // Switzerland is at Peace. The only free way out leads onto the second Spearman's approach.
+  const via = at(-1, 0);
+  for (const r of fixture.diplomacy!.relations) if (r.a === 2 || r.b === 2) r.state = 'Peace';
+  for (const h of [front.pos, ...neighbors(front.pos)]) {
+    if (!hexEq(h, target) && !hexEq(h, via)) fixture.owner[idxOf(fixture, h)] = 2;
+  }
+  refreshVision(fixture);
+  const { view, card, play } = battle(game, target);
+  expect(view.units.find((u) => u.id === front.id)!.exit_path).toEqual([via]);
+  const orders: Order[] = [
+    { type: 'MoveUnitPath', unit: open.second, to: target, path: [via, target], stop_on_block: true },
+    { type: 'MoveUnit', unit: third, to: target },
+  ];
+  const forecast = card(third, orders);
+  const { hp, city } = play(orders);
+  expect(hp(open.second)).toBe(100);
+  expect(hp(garrison)).toBeGreaterThan(0);
+  expect(forecast.hpAfter).toBe(hp(third));
+  expect(forecast.assault).toMatchObject({
+    attacks: 1, garrison: { hp_after: hp(garrison) }, capture_chance: city.owner === 0 ? 100 : 0,
+  });
+});
 
 it('matches capture, garrison and both losses with one new charge and one saved route (#5010)', () => {
   const { client, view, open, garrison, saved, target, move, preview } = attack();
@@ -497,4 +531,65 @@ it('reserves the detour of an earlier saved charge when planning the next city a
   const { assault } = preview(front.id, []);
   const { hp } = play([{ type: 'MoveUnit', unit: front.id, to: target }]);
   expect(assault).toMatchObject({ attacks: 3, garrison: { hp_after: hp(garrison) } });
+});
+
+it.each([
+  { route: 'drawn past an idle friend', saved: false, closed: -1, strict: false },
+  { route: 'saved past an idle friend', saved: true, closed: -1, strict: false },
+  { route: 'saved with a closed first step', saved: true, closed: 0, strict: false },
+  { route: 'saved with a closed second step', saved: true, closed: 1, strict: false },
+  { route: 'saved to stop at a closed border', saved: true, closed: 0, strict: true },
+])('matches a field attack $route (#5194)', ({ saved, closed, strict }) => {
+  const game = assaultFixture();
+  const { fixture, open, garrison } = game;
+  const target = { q: 9, r: 6 }, via = { q: 10, r: 6 };
+  fixture.units.find((u) => u.id === garrison)!.pos = target;
+  fixture.units.find((u) => u.id === open.second)!.pos = { q: 8, r: 6 };
+  const rear = fixture.units.find((u) => u.id === open.first)!;
+  rear.pos = { q: 10, r: 5 };
+  const path = [via, target];
+  // A Horseman can still reach the defender after an open first step.
+  if (closed === 1 || strict) {
+    rear.kind = 'Horseman';
+    rear.pos = { q: 12, r: strict ? 6 : 5 };
+    path.unshift({ q: 11, r: rear.pos.r });
+  }
+  if (closed >= 0) {
+    fixture.diplomacy!.relations.find((r) => r.a === 0 && r.b === 2)!.state = 'Peace';
+    fixture.owner[idxOf(fixture, path[closed])] = 2;
+  } else spawnUnit(fixture, 0, 'Spearman', via, false);
+  const orders: Order[] = [{ type: 'MoveUnit', unit: open.second, to: target }];
+  if (saved) Object.assign(rear, { goto: target, path, path_stop_on_block: strict });
+  else orders.push({ type: 'MoveUnitPath', unit: rear.id, to: target, path });
+  const { card, play, client, view } = battle(game, target);
+  expect(client.validate(0, orders)).toEqual([]);
+  if (closed >= 0) expect(view.tiles[idxOf(fixture, path[closed])].owner).toBe(2);
+  const forecast = card(open.second, orders);
+  const { hp } = play(orders);
+  expect(hp(garrison)).toBe(strict ? 73 : 46);
+  expect(forecast.defAfter).toBe(hp(garrison));
+});
+
+it.each([false, true])('keeps the Horseman behind a blocked approach (charging friend: %s, #5194)', (charging) => {
+  const game = assaultFixture();
+  const { fixture, open, garrison } = game;
+  const target = { q: 9, r: 6 }, first = { q: 7, r: 8 }, second = { q: 8, r: 7 };
+  fixture.units.find((u) => u.id === garrison)!.pos = target;
+  fixture.units.find((u) => u.id === open.second)!.pos = { q: 8, r: 6 };
+  Object.assign(fixture.units.find((u) => u.id === open.first)!, { kind: 'Horseman', pos: { q: 7, r: 9 } });
+  const friend = spawnUnit(fixture, 0, 'Spearman', charging ? first : second, false);
+  const orders: Order[] = [
+    { type: 'MoveUnit', unit: open.second, to: target },
+    { type: 'MoveUnitPath', unit: open.first, to: target, path: charging ? [first, second, target] : [{ q: 6, r: 9 }, first, second, target] },
+  ];
+  if (charging) {
+    const other = spawnUnit(fixture, 1, 'Spearman', { q: 6, r: 8 }, false);
+    orders.push({ type: 'MoveUnit', unit: friend.id, to: other.pos });
+  }
+  const { card, play, client } = battle(game, target);
+  expect(client.validate(0, orders)).toEqual([]);
+  const forecast = card(open.second, orders);
+  const { hp } = play(orders);
+  expect(hp(garrison)).toBe(73);
+  expect(forecast.defAfter).toBe(hp(garrison));
 });

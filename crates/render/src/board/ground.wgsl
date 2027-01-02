@@ -448,7 +448,7 @@ fn worn(land: vec3f, p: vec2f, at: vec2f, hex: vec4u, scale: f32) -> vec4f {
     let ways = hex.w;
     let yard = ways>>8u;
     if yard == 0u { return vec4(land,0.); }
-    if (ways&TOWN) != 0u { return vec4(settled(land,p,at,hex,scale),1.); }
+    if (ways&TOWN) != 0u { return settled(land,p,at,hex,scale); }
     let turn = (f32(yard&7u)-1.)*1.0471976;
     let q = vec2(cos(turn)*at.x+sin(turn)*at.y,cos(turn)*at.y-sin(turn)*at.x);
     // Its margins are as much smaller than they are written here as the works are (`SIZE` in works.py).
@@ -542,9 +542,8 @@ fn burnt(ground: vec3f, p: vec2f, at: vec2f, hex: vec4u, scale: f32) -> vec3f {
 // edge of its own: it gives out in tongues, and grass grows through it wherever nobody walks. `near_` is 1 for its look from close
 // by, where the houses have yards and awnings between them (close.rs): it is trodden bare there, and shows more of its stones.
 // The last value is how far it covers the ground.
-fn beaten(ground: vec3f, p: vec2f, at: vec2f, hex: vec4u, scale: f32, near_: f32) -> vec4f {
+fn beaten(ground: vec3f, p: vec2f, own: vec4f, hex: vec4u, scale: f32, near_: f32) -> vec4f {
     let town = hex.w;
-    let own = textureSampleLevel(yards,clamped,at/ROUND+.5,YARDS+(town>>8u)-1u,0.);
     // The kept paint is seen a little blurred, and this never is: its finest strokes need more pixels before they show.
     let calm = scale*mix(1.,.45,near_);
     let loose = 2.6*grain(p,.11,scale)+1.7*grain(p,.4,scale)+.8*grain(p,1.3,calm);
@@ -564,6 +563,13 @@ fn beaten(ground: vec3f, p: vec2f, at: vec2f, hex: vec4u, scale: f32, near_: f32
     let stone = stones(p,scale);
     earth *= 1.+.17*grain(p,.3,scale)+.15*grain(p,1.6,calm)+.07*grass.shade*grass.cover;
     earth = mix(earth,mix(vec3(140.,135.,124.),vec3(196.,190.,176.),stone.z)/255.*(1.+.22*stone.y),mix(.6,.85,near_)*(1.-.6*path)*stone.x);
+    // A Classical yard reserves the second channel's zero for the forum plan.
+    if own.y < .001 && own.w > .01 {
+        let slab = slabs(p*.23,scale*2.);
+        let rim = 1.-smoothstep(.42,.64,own.w+.11*loose);
+        let marble = vec3(.91,.855,.75)*(.80+.19*slab.x+.09*slab.y-.18*rim);
+        earth = mix(earth,marble,smoothstep(.12,.52,own.w+.1*rough));
+    }
     if near_ > 0. {
         // The open ways are paved (`Plan::paved`), worn bare in places. It shows once a stone is a few pixels wide.
         let worn_ = smoothstep(-.35,.25,grain(p,.19,scale)+.5*grain(p,.7,scale)+.1);
@@ -577,6 +583,61 @@ fn beaten(ground: vec3f, p: vec2f, at: vec2f, hex: vec4u, scale: f32, near_: f32
         earth = 1.12*pow(earth,vec3(1.5));
     }
     return vec4(pow(earth,vec3(2.2)),trodden);
+}
+const COBBLES = 128u;
+fn street(own: vec4f) -> f32 { return (128.-255.*own.w)/48.; }
+// A few stones remain among the wheel tracks at an open entrance.
+// The same broken edge controls the road on the page and the close-up paving.
+fn missing(own: vec4f, hex: vec4u) -> f32 {
+    if (hex.w&WALLED) != 0u { return 0.; }
+    return 1.-smoothstep(.03,.38,own.y);
+}
+fn street_cover(own: vec4f, hex: vec4u, p: vec2f, scale: f32) -> f32 {
+    if (hex.x&COBBLES) == 0u { return 0.; }
+    let end = missing(own,hex);
+    var cover = 1.-smoothstep(.32,1.13,street(own));
+    if end > 0. && cover > 0. {
+        let chips = grain(p,.91,scale)+.54*grain(p,.47,scale);
+        cover *= 1.-smoothstep(.12,.88,end+.98*chips);
+    }
+    return cover;
+}
+// The yard fades into grass. Street edges have a narrow gutter and a worn lip.
+// The same outline goes on the ground page and under the finer stones close by.
+fn cobbled(ground: vec3f, p: vec2f, own: vec4f, hex: vec4u, scale: f32, near_: f32) -> vec4f {
+    let far = own.x*18.214-2.;
+    if far > 5. { return vec4(0.); }
+    let calm = scale*mix(1.,.55,near_);
+    let dust = grain(p,.32,scale);
+    let grit = grain(p,1.3,calm);
+    let loose = 1.8*grain(p,.11,scale)+dust+.55*grit;
+    let yard = 1.-smoothstep(.15,3.1,far+loose-.25*near_);
+    let edge = street(own)+.49*dust+.31*grit;
+    let pixel = .06+.55/scale;
+    let paving = 1.-smoothstep(-pixel,pixel,edge);
+    var earth = vec3(151.,125.,94.)/255.;
+    earth = mix(earth,sqrt(ground),.15)*(1.+.11*dust+.12*grit);
+    if near_ > 0. && paving < 1. {
+        let stone = stones(p,scale);
+        earth *= 1.+stone.x*(.12+.17*stone.y);
+    }
+    if edge < .62+pixel {
+        let gutter = 1.-smoothstep(.23-pixel,.49+pixel,abs(edge-.22));
+        let enclosed = (hex.w&WALLED) != 0u;
+        if enclosed { earth *= 1.-.23*gutter; }
+        var flags = mix(vec3(190.,178.,155.),vec3(202.,191.,168.),smoothstep(1.7,2.6,-edge))/255.;
+        let margin = smoothstep(-1.85,-.05,edge);
+        flags *= 1.04+.088*dust+.09*grit-.12*margin;
+        let detail = smoothstep(2.2,5.8,scale);
+        if near_ > 0. && detail > 0. && paving > 0. {
+            let slab = slabs(p*.66,scale/.66);
+            let joint = mix(.80*flags,.83*earth,margin);
+            let face = flags*(1.025+.16*slab.y);
+            flags = mix(flags,mix(joint,face,slab.x),detail);
+        }
+        earth = mix(earth,flags,paving);
+    }
+    return vec4(pow(earth,vec3(2.2)),max(yard,paving));
 }
 // How deep a place lies in the nearest garden of a village (`Plan::village_ground`), less than 0 outside.
 fn in_garden(at: vec2f, town: u32) -> f32 {
@@ -596,9 +657,17 @@ fn gardened(ground: vec3f, p: vec2f, at: vec2f, town: u32, scale: f32) -> vec3f 
     let bed = planted(p,dot(at,side),side,crop_at(2u+(kind&7u)),max(inside,0.)+.6,5.,false,scale);
     return mix(ground,pow(max(bed,vec3(0.)),vec3(2.2)),.95*smoothstep(-.6,.3,inside));
 }
-fn settled(ground: vec3f, p: vec2f, at: vec2f, hex: vec4u, scale: f32) -> vec3f {
-    let own = beaten(ground,p,at,hex,scale,0.);
-    return gardened(mix(ground*(1.-.16*own.a*(1.-own.a)*4.),own.rgb,.9*own.a),p,at,hex.w,scale);
+// The last value keeps the dirt road off the paving, including beyond a hex side.
+fn settled(ground: vec3f, p: vec2f, at: vec2f, hex: vec4u, scale: f32) -> vec4f {
+    let yard = textureSampleLevel(yards,clamped,at/ROUND+.5,YARDS+(hex.w>>8u)-1u,0.);
+    if (hex.x&COBBLES) == 0u {
+        let own = beaten(ground,p,yard,hex,scale,0.);
+        let forum = select(0.,smoothstep(.05,.7,yard.w),yard.y < .001);
+        return vec4(gardened(mix(ground*(1.-.16*own.a*(1.-own.a)*4.),own.rgb,.9*own.a),p,at,hex.w,scale),forum);
+    }
+    let own = cobbled(ground,p,yard,hex,scale,0.);
+    let earth = mix(ground*(1.-.16*own.a*(1.-own.a)*4.),own.rgb,.96*own.a);
+    return vec4(earth,street_cover(yard,hex,p,scale));
 }
 // How near a place is, as `close.rs` counts it for the houses, and between which two the ground of a town turns to its look from
 // close by. It is laid over the kept paint anew in every frame, since that is painted once for a whole range of zooms: the
@@ -612,12 +681,19 @@ fn nearness(p: vec3f) -> f32 {
 // large town goes on into the next hex the look has worn off.
 fn lived_in(paint: vec4f, p: vec2f, at: vec2f, hex: vec4u, road: Course, edge: f32, scale: f32, near_: f32) -> vec3f {
     var share = near_*(1.-smoothstep(27.,31.,edge))*(1.-smoothstep(0.,.05,paint.a));
-    share *= 1.-road.on*(1.-smoothstep(road.half_+.8,road.half_+3.4,road.way));
+    var yard = vec4f(0.);
+    if (hex.x&COBBLES) != 0u { yard = textureSampleLevel(yards,clamped,at/ROUND+.5,YARDS+(hex.w>>8u)-1u,0.); }
+    share *= 1.-road.on*(1.-smoothstep(road.half_+.8,road.half_+3.4,road.way))*(1.-street_cover(yard,hex,p,scale));
     let here = shore_at(p);
     share *= smoothstep(1.,4.,here.inland);
     if here.half_width > 0. { share *= smoothstep(1.,3.5,from_river(here,half_river(here))); }
     if share <= 0. { return paint.rgb; }
-    let own = beaten(paint.rgb*paint.rgb,p,at,hex,scale,1.);
+    var own: vec4f;
+    if (hex.x&COBBLES) != 0u { own = cobbled(paint.rgb*paint.rgb,p,yard,hex,scale,1.); }
+    else {
+        yard = textureSampleLevel(yards,clamped,at/ROUND+.5,YARDS+(hex.w>>8u)-1u,0.);
+        own = beaten(paint.rgb*paint.rgb,p,yard,hex,scale,1.);
+    }
     // It goes out of sight with the land round it.
     let earth = remembered(own.rgb,p,in_sight(p),0.,scale);
     // A garden keeps its own look.
@@ -1093,6 +1169,8 @@ fn painted(p: vec2f, scale: f32) -> Painted {
     }
     let trodden = worn(base,p,p-middle(hex),n.hex,scale);
     base = trodden.rgb;
+    let town_here = (n.hex.w&TOWN) != 0u && n.hex.w>>8u != 0u;
+    var paving = select(0.,trodden.a,town_here);
     if (n.hex.x&BURNT) != 0u { base = burnt(base,p,p-middle(hex),n.hex,scale); }
     // A large town in a hex beside this one goes on into it.
     var gates = from_walls(p-middle(hex),n.hex);
@@ -1104,12 +1182,15 @@ fn painted(p: vec2f, scale: f32) -> Painted {
         let town = hex_at(beside);
         let yard = town.w>>8u;
         if (town.w&TOWN) == 0u || yard == 0u || all(beside == n.at) || any(abs(p-middle(beside)) > vec2(.5*ROUND)) { continue; }
-        base = settled(base,p,p-middle(beside),town,scale);
+        let settled_ = settled(base,p,p-middle(beside),town,scale);
+        base = settled_.rgb;
+        paving = max(paving,settled_.a);
         gates = min(gates,from_walls(p-middle(beside),town));
     }
     let sight = in_sight(p);
-    let road = roaded(base,p,p-middle(hex),n.hex,wonder,scale,gates,1.-sight.x);
-    base = road.rgb;
+    var road = roaded(base,p,p-middle(hex),n.hex,wonder,scale,gates,1.-sight.x);
+    base = mix(road.rgb,base,paving);
+    if town_here && (n.hex.x&COBBLES) == 0u { road.a *= 1.-trodden.a; }
     var river = River(base,vec3(0.),1e3,0.);
     if here.half_width > 0. {
         // It ends where it meets the sea.
@@ -1156,7 +1237,7 @@ fn painted(p: vec2f, scale: f32) -> Painted {
     // Mark the sand that the wash can reach, including its dry part.
     let wash = .02*step(here.inland,3.6)*step(held,.5)*step(bare,.01);
     let paint = vec4(sqrt(land),max(max(water,river.wet),wash));
-    return Painted(paint,dry.a*clear_of(p,n,trodden.a,here,scale));
+    return Painted(paint,dry.a*clear_of(p,n,select(trodden.a,1.,town_here),here,scale));
 }
 
 // ---- painted once: a page, its place on the sheet, its left and top on the map, its width there, its texels to a unit

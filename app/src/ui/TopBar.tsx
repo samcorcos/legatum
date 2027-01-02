@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, type RefObject } from 'react';
 import { endTurn } from '../gameOutcome';
 import { CounterDelta } from '../celebrate/MomentLane';
 import { isReadOnlyObserver, useGame } from '../store';
-import { CALENDAR_NOTE, effectiveTurnLimit, showsTurnLimit, calendarLabel, techName } from '../data';
+import { CALENDAR_NOTE, effectiveTurnLimit, showsTurnLimit, calendarLabel, techName, eraWords } from '../data';
 import { isIndustryMode } from '../industry';
 import { acceptedOrders, effectiveResearchQueue, pendingResearchQueue, researchGoal } from '../orders';
 import { firstScienceForecast } from '../research';
@@ -18,7 +18,7 @@ import { bankruptcyWarning, FORECAST_ASSUMPTIONS } from './forecastWarnings';
 import { ScienceHoverSummary } from './ScienceHover';
 import { Amount, Amounts, Quantity } from './Amounts';
 import { AskNudge } from './ask/AskLink';
-import { CitiesButton } from './CitiesOverview';
+import { CitiesButton } from './CitiesButton';
 import { HoardReadout, TombReadout } from './FactionGoalProgress';
 import { pendingSpend } from './productionPurchases';
 import { TrainingLine, TrainingTip } from './Training';
@@ -33,6 +33,7 @@ import { thousands } from '../score';
  * Desktop and tablet top bar compaction, in order: each step hides more secondary text (all of it
  * stays in the tooltips, except the population and an online game's connection word) until the totals fit and the research cell shows its text in full.
  * "Pop." goes first. Egypt's Royal Tomb readout shortens to "6/15" before the brand goes.
+ * The brand goes before the era's ring and count. The small label "Research" goes before the word on the Cities button, which the Guide and the advisor name; its icon always stays (#5252).
  * Gold's income moves under its figure, then the resource names disappear together and each chip's income does the same. Icons identify the resources and an alert marks one that something you chose is waiting for.
  * The 'words' step, needed mostly on a touch tablet about 800 px wide, drops the population, "of 300", the words "Treasury" and "Turn"
  * (T12) and, beside a treasury warning, the Gold loss.
@@ -43,7 +44,7 @@ import { thousands } from '../score';
  * The research cell truncates only after the last step. Measured, not media queries, because what the
  * bar holds varies (0 to 9 material chips, the treasury warning, a one- or two-line research plan).
  */
-const TOP_BAR_COMPACTION = ['counts', 'cities', 'tomb', 'warning', 'tight', 'era', 'brand', 'online', 'incomes', 'hoard', 'art', 'names', 'label', 'eraname', 'erachip', 'words', 'ask', 'marks', 'year', 'chips'] as const;
+const TOP_BAR_COMPACTION = ['counts', 'tomb', 'warning', 'tight', 'brand', 'era', 'online', 'incomes', 'hoard', 'art', 'label', 'cities', 'names', 'eraname', 'erachip', 'words', 'ask', 'marks', 'year', 'chips'] as const;
 
 const compactSteps = TOP_BAR_COMPACTION.map((key, i) => ({
   key, value: TOP_BAR_COMPACTION.slice(0, i + 1).join(' '),
@@ -186,10 +187,10 @@ export function TopBar() {
         <SupplyChips view={view} orders={orders} errors={errors} />
         <Tip hoverOnly content="Total population in your cities"><span className="population-counter" data-celebration-counter="population"><Icon name="title-most-populous" size={12} className="count-icon ui-mark" label="Population" /><span className="count-label">Pop. </span><b><Roll value={view.cities.filter((c) => c.owner === view.me && c.detail).reduce((n, c) => n + c.population, 0)} format={thousands} /></b><CounterDelta counter="population" /></span></Tip>
         <Tip content={<>
-          <div className="bd-title">{eraName(r.era)} era</div>
+          <div className="bd-title">{eraWords(eraName(r.era))}</div>
           <div>{r.era_known} of {r.era_total} {eraName(r.era)} technologies known. Finishing all technologies in this era enters the next era.</div>
-        </>} summary={`${eraName(r.era)} era: ${r.era_known} of ${r.era_total} technologies known`} className="era-chip-tip">
-          <span className="era-chip" data-testid="era-chip" aria-label={`${eraName(r.era)} era, ${r.era_known} of ${r.era_total} technologies known`}>
+        </>} summary={`${eraWords(eraName(r.era))}: ${r.era_known} of ${r.era_total} technologies known`} className="era-chip-tip">
+          <span className="era-chip" data-testid="era-chip" aria-label={`${eraWords(eraName(r.era))}, ${r.era_known} of ${r.era_total} technologies known`}>
             <span className="era-chip-numeral" aria-hidden="true">{eraNumeral(r.era)}</span>
             <span className="era-chip-name">{eraName(r.era)}</span>
             <small className="era-chip-count">{r.era_known}/{r.era_total}</small>

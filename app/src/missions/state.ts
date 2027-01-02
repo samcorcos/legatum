@@ -26,18 +26,18 @@ interface MissionsUi {
 const CLOSED = { tab: 'missions', player: null, slot: null, picking: null, city: null, tapped: null, keys: false } as const;
 export const useMissionsUi = create<MissionsUi>((set) => ({ ...CLOSED, live: false, set }));
 // Nothing chosen or half chosen carries into another game, or to the next player on a shared screen.
-useGame.subscribe((s, before) => { if (s.sessionResets !== before.sessionResets || s.seat !== before.seat) useMissionsUi.setState(CLOSED); });
+export const resetMissions = () => useMissionsUi.setState(CLOSED);
 
 /** Open the page on your own tree, or on `player`'s, with a mission selected when one is named. */
 export function openMissions({ player = null, slot = null }: { player?: PlayerId | null; slot?: Slot | null } = {}): void {
   useMissionsUi.setState({ tab: 'missions', player, slot, picking: null, city: null });
-  useGame.getState().set({ vpExpanded: true, diplomacyOpen: false, diplomacyTeam: null });
+  useGame.getState().set({ vpExpanded: true, diplomacyTeam: null });
 }
 /** Leave the page for the map, to choose the mission's city there. `keys`: a key pressed the button. */
 export function pickCity(slot: Slot, keys = false): void {
   useGame.getState().select(null);
   useMissionsUi.setState({ player: null, slot, picking: slot, city: null, tapped: null, keys });
-  useGame.getState().set({ vpExpanded: false, diplomacyOpen: false, diplomacyTeam: null, reportOpen: false });
+  useGame.getState().set({ vpExpanded: false, diplomacyTeam: null, reportOpen: false });
 }
 /** The score ledger itself: links that say "Score ledger" open that tab, not the tree. */
 export function openLedger(): void {

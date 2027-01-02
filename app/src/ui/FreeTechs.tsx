@@ -6,7 +6,7 @@
 // `Action::ChooseFreeTechs`, which resolves when the turn ends.
 import { useEffect, useId, useRef, useState } from 'react';
 import { PlayerBadge } from './PlayerBadge';
-import { techName, FACTION_INFO } from '../data';
+import { techName, FACTION_INFO, eraWords } from '../data';
 import { isIndustryMode } from '../industry';
 import { empireOfPlayer, empireTitle, unmetPlayer } from '../empires';
 import { chooseFreeTechs, freeTechAllowed, freeTechGrant, freeTechTarget, pickState, togglePick } from '../goalActions';
@@ -164,8 +164,8 @@ export function FreeTechPicker() {
       {eras.map((era) => {
         const eraTechs = visibleCatalog.filter((o) => o.era === era && (era === research.era || o.researchable));
         const knownInEra = eraTechs.filter((o) => research.known.includes(o.tech)).length;
-        return <section key={era} className="ftp-era" aria-label={`${eraName(era)} era`}>
-          <h3>{eraName(era)} era <span className="muted">· {era === research.era ? `${research.era_known} of ${research.era_total} known` : `${knownInEra} known · open by branch`}</span></h3>
+        return <section key={era} className="ftp-era" aria-label={eraWords(eraName(era))}>
+          <h3>{eraWords(eraName(era))} <span className="muted">· {era === research.era ? `${research.era_known} of ${research.era_total} known` : `${knownInEra} known · open by branch`}</span></h3>
           <div className="ftp-list">
             {eraTechs.map(({ tech: t, researchable }) => {
               const state = pickState(research, chosen, t, allowed);

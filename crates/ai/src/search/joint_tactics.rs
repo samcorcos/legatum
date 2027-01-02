@@ -502,7 +502,7 @@ impl Arena {
             .collect();
 
         // A non-combatant's land is opened in the arena only when BOTH combatants may legally
-        // enter it (Alliance, Open Borders, Yam Relay Station / CourierHall, or co-belligerent war
+        // enter it (Alliance, Open Borders, or co-belligerent war
         // passage). Opened tiles have `tile.owner = None` (unpillageable per
         // `pillage_blocker`, exact `HEAL_FIELD` parity per `resting_heal`).
         let mutually_passable = |o: PlayerId| {
@@ -1253,7 +1253,7 @@ fn fast_tactical_orders_inner(
                         state.setup.rule_experiments,
                         state.player(c.owner).faction,
                         c.population,
-                        c.wall_tier(),
+                        c.wall_defense(),
                         0,
                         c.hp,
                         legatum_core::eras::era_of(state, c.owner),
@@ -1297,7 +1297,7 @@ fn fast_tactical_orders_inner(
             && state
                 .cities
                 .values()
-                .any(|c| c.owner == me && c.pos == u.pos && c.wall_tier() > 0);
+                .any(|c| c.owner == me && c.pos == u.pos && c.walls_complete());
         let can_fire = |target| {
             can_fire_from_state(state, u, stats.range, knows_steel, walled_garrison, target)
         };
@@ -1637,7 +1637,7 @@ fn fast_tactical_orders_state_v2(
                 state.setup.rule_experiments,
                 c_faction,
                 c.population,
-                wall_tier,
+                c.wall_defense(),
                 0,
                 c.hp,
                 c_era,
@@ -1647,7 +1647,7 @@ fn fast_tactical_orders_state_v2(
                     state.setup.rule_experiments,
                     c_faction,
                     c.population,
-                    wall_tier,
+                    c.wall_defense(),
                     1,
                     c.hp,
                     c_era,
@@ -1705,7 +1705,7 @@ fn fast_tactical_orders_state_v2(
             && state
                 .cities
                 .values()
-                .any(|c| c.owner == me && c.pos == u.pos && c.wall_tier() > 0);
+                .any(|c| c.owner == me && c.pos == u.pos && c.walls_complete());
         let can_fire = |target| {
             can_fire_from_state(state, u, stats.range, knows_steel, walled_garrison, target)
         };
@@ -2920,6 +2920,7 @@ fn reset_arena_state(dst: &mut GameState, src: &GameState, dice_seed: u64) {
             buy_rules,
             cities_bought,
             wild_called_turn,
+            stopped_mission_chapter,
             mission_cities,
         } = sp;
         dp.alive = *alive;
@@ -2970,6 +2971,7 @@ fn reset_arena_state(dst: &mut GameState, src: &GameState, dice_seed: u64) {
             dp.power_history.clone_from(power_history);
         }
         dp.missions.clone_from(missions);
+        dp.stopped_mission_chapter = *stopped_mission_chapter;
         if dp.mission_cities != *mission_cities {
             dp.mission_cities.clone_from(mission_cities);
         }
@@ -12637,7 +12639,7 @@ mod tests {
         }
         let _my_city = place_test_city(&mut st, PlayerId(0), off(3, 6));
         let _foe_city = place_test_city(&mut st, PlayerId(1), off(12, 6));
-        // P4 holds a Yam Relay Station (CourierHall) -> open to every empire.
+        // P4 holds a Yam Relay Station (CourierHall) and still has closed borders.
         let p4_city = place_test_city(&mut st, PlayerId(4), off(14, 2));
         st.cities
             .get_mut(&p4_city)
@@ -12683,7 +12685,7 @@ mod tests {
         assert_eq!(tile_open(cobell_hex).terrain, Terrain::Plains);
         assert_eq!(tile_open(cobell_hex).owner, None);
         assert_eq!(tile_open(alliance_hex).terrain, Terrain::Plains);
-        assert_eq!(tile_open(courier_hex).terrain, Terrain::Plains);
+        assert_eq!(tile_open(courier_hex).terrain, Terrain::Ocean);
         assert!(
             arena_open.state.map.has_river_between(
                 arena_open.to_arena(cobell_hex).unwrap(),
@@ -12751,7 +12753,7 @@ mod tests {
                         st.setup.rule_experiments,
                         st.player(foe).faction,
                         c.population,
-                        c.wall_tier(),
+                        c.wall_defense(),
                         covered,
                         c.hp,
                         st.era_of(foe),
@@ -12889,7 +12891,7 @@ mod tests {
                     st.setup.rule_experiments,
                     st.player(foe).faction,
                     c.population,
-                    c.wall_tier(),
+                    c.wall_defense(),
                     cov,
                     chp,
                     st.era_of(foe),
@@ -12931,7 +12933,7 @@ mod tests {
                 st.setup.rule_experiments,
                 st.player(foe).faction,
                 c.population,
-                c.wall_tier(),
+                c.wall_defense(),
                 0,
                 c.hp,
                 st.era_of(foe),

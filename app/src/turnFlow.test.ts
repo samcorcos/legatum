@@ -1,5 +1,6 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { cancelWarPrompt, sleepSelected } from './commands';
+import { fromOffset } from './hex';
 import * as cityFire from './cityFire';
 import * as rangedTargets from './rangedTargets';
 import { pendingDecisions, nextDecision, nextStep } from './turnFlow';
@@ -30,6 +31,28 @@ it('starts a new game with capital production as the first decision', async () =
   expect(decisions[0]).toMatchObject({ id: opening.cities.find((c) => c.owner === opening.me)!.id });
   expect(nextDecision(decisions, decisions[0])?.kind).toBe('unit');
   expect(opening.units.filter((u) => u.owner === opening.me && u.kind === 'Settler')).toHaveLength(0);
+});
+
+it('a boxed unit waits without holding up End turn when a friend moves', () => {
+  const [rear, front] = unitsNeedingOrders(view, []);
+  rear.exit_path = [];
+  const move: Order = { type: 'MoveUnit', unit: front.id, to: fromOffset(5, 4) };
+  const asks = (orders: Order[]) => pendingDecisions(view, orders).find((d) => d.kind === 'unit' && d.id === rear.id);
+  expect(asks([])).toBeUndefined();
+  expect(asks([move])).toBeUndefined();
+  rear.exit_path = [front.pos];
+  expect(asks([])?.label).toContain('must leave closed land');
+});
+
+it('offers to fix a refused replacement until the saved exit resumes', () => {
+  const [unit] = unitsNeedingOrders(view, []);
+  const exit = fromOffset(5, 4);
+  Object.assign(unit, { goto: exit, exit_path: [exit], needs_orders: false });
+  const move: Order = { type: 'MoveUnit', unit: unit.id, to: unit.pos };
+  const error = { index: 0, message: 'Move closer to an exit from closed land.' };
+  const list = pendingDecisions(view, [move], [error]);
+  expect(nextStep(list, null, view).next).toMatchObject({ kind: 'unit', id: unit.id, leaving: true, issue: error.message });
+  expect(pendingDecisions(view, []).some((d) => d.kind === 'unit' && d.id === unit.id)).toBe(false);
 });
 
 it('cycles every pending unit, then idle cities, then research, and wraps without readying', () => {
@@ -235,7 +258,7 @@ it('incoming offers lead the decision cycle; only a valid team response clears t
   ]);
   expect(nextDecision(pending(), { kind: 'unit', id: 0 })?.kind).toBe('diplomacy');
   useGame.getState().nextDecision();
-  expect(useGame.getState()).toMatchObject({ diplomacyTakeover: { mode: 'offer', id: 30 }, diplomacyOpen: false, ready: [false] });
+  expect(useGame.getState()).toMatchObject({ diplomacyTakeover: { mode: 'offer', id: 30 }, ready: [false] });
   const response: Order = { type: 'RespondToProposal', proposal: 30, accept: true };
   // Named by the empire that sent it, never by the internal offer id.
   expect(describeOrder(response, view)).toMatch(/^Accept Alliance offer from [A-Z][^#]+ · takes effect turn \d+$/);

@@ -1,4 +1,4 @@
-//! The Modern era (user, 2026-11-14, 1950 to 2010): the ninth era, between the World War era (the
+//! The Modern era (user, 2026-11-14, 1950 to 2010): the ninth era, between the Electronic Age (the
 //! era first called Modern) and the Future. Five techs, the Mechanised Infantry, Main Battle Tank,
 //! Rocket Artillery, Jet Fighter and Jet Bomber, and the Supermarket and the Air Defence. The Air
 //! Defence's duel is tested with the air rules (`rules::air`).
@@ -25,8 +25,8 @@ fn a_nine_era_game_researches_every_tech_in_order() {
     }
     assert_eq!(s.era_of(P0), eras::LAST_ERA);
     assert_eq!(eras::era_name(7), "Modern");
-    assert_eq!(eras::era_name(6), "World War");
-    // Mechanised Warfare requires both World War prerequisites.
+    assert_eq!(eras::era_name(6), "Electronic Age");
+    // Mechanised Warfare requires both Electronic Age prerequisites.
     let mut early = game(&[0]);
     for tech in TechId::ALL
         .into_iter()

@@ -1,11 +1,13 @@
 // An enemy's Peace offer on the negotiating table, played on the real engine: a save laid over with a war fought to a
 // standstill (limitedWarSave.ts), and an offer that asks for a city of yours nobody has occupied.
+import { chooseMission } from './turnActions';
 import type { Locator, Page } from '@playwright/test';
 import type { useGame } from '../src/store';
 import { openGame, readSaveFile } from './autosave';
 import { test, expect } from './fixtures';
 import { INDIA_SPARTA, withFront, withTrade } from './limitedWarSave';
 import { SIZES } from './tour/helpers';
+import { openDiplomacy } from './sections';
 
 const SPARTA = 7, INDIA = 2, KASHI = 25, MATHURA = 9;
 /** Sparta offers Peace for Kashi, which you hold, and for Mathura, which it occupies. Your two gains go back to it. */
@@ -79,9 +81,10 @@ const STATES: Record<string, State> = {
 };
 const SENDS = ['answer-accept', 'answer-decline', 'answer-later', 'deal-propose', 'settlement-propose'];
 /** The game with one of those tables: the orders it has queued, and opening it afresh with none. */
-async function atTable(page: Page, { width, height }: { width: number; height: number }, { game, takeover, prep = [], has }: State) {
+async function atTable(page: Page, { width, height }: { width: number; height: number }, { game, takeover, prep = [], has }: State, beforeTable?: (page: Page) => Promise<void>) {
   await page.setViewportSize({ width, height });
   await openGame(page, game(), { turn: 119 });
+  await beforeTable?.(page);
   const table = page.locator('dialog.nt');
   const orders = () => page.evaluate(() => { const s = (window as unknown as { legatum: typeof useGame }).legatum.getState(); return (s.orders[s.seat] ?? []).filter((o) => /^(RespondToProposal|Propose)/.test(o.type)); });
   const open = async () => {
@@ -122,10 +125,9 @@ for (const size of SIZES) for (const [state, at] of Object.entries(STATES)) test
   expect(sent).toBeGreaterThan(0);
 
   // The sending button itself: one order, and the second click never reaches the screen behind the closed table.
-  await page.evaluate(() => (window as unknown as { legatum: typeof useGame }).legatum.setState({ diplomacyTakeover: null, diplomacyOpen: true }));
+  await page.evaluate(() => (window as unknown as { legatum: typeof useGame }).legatum.setState({ diplomacyTakeover: null }));
   await expect(table).toHaveCount(0);
-  // Its code loads on first use: opened any later, it would stand over the table.
-  await expect(page.locator('dialog.diplomacy-takeover')).toBeVisible();
+  await openDiplomacy(page);
   await open();
   await page.evaluate(() => { const w = window as unknown as { clicks: number }; w.clicks = 0; document.addEventListener('click', () => { w.clicks++; }); });
   await page.mouse.dblclick(...(await middle(table.locator('[data-testid="answer-accept"], [data-testid$="-propose"]'))));
@@ -189,7 +191,7 @@ for (const second of ['a second click a little to the side', 'a double click']) 
     for (const u of mine(s.units)) delete u.xp;
     for (const c of mine(s.cities)) c.producing = { kind: 'Unit', unit: 'Crossbowman' };
   } });
-  const { table, orders } = await atTable(page, SIZES[0], { game: quiet, takeover: { mode: 'deal', team: SPARTA, kind: 'Peace' }, has: 'deal-propose' });
+  const { table, orders } = await atTable(page, SIZES[0], { game: quiet, takeover: { mode: 'deal', team: SPARTA, kind: 'Peace' }, has: 'deal-propose' }, chooseMission);
   const turn = () => page.evaluate(() => { const s = (window as unknown as { legatum: typeof useGame }).legatum.getState(); return s.views![s.seat]!.turn; });
   await page.evaluate(() => { const s = (window as unknown as { legatum: typeof useGame }).legatum.getState(); s.editOrders((list) => [...list, { type: 'SetResearch', tech: s.views![s.seat]!.research.available.find((t) => t.researchable)!.tech }]); });
   const end = page.locator('.seatbar .cta');

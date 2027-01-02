@@ -207,9 +207,9 @@ describe('buildResourceTradeRows without a road', () => {
     expect(reasonFor(view, 'sell', 1)).toBe('At War: make Peace first.');
   });
 
-  it('keeps a seller without a road on the Buy tab, with no offer to send', () => {
+  it('keeps a seller without a road in the list, with no offer to send', () => {
     const view = roadless([]);
-    expect(buyableResources(view)).toEqual([{ resource: 'Iron', totalFree: 20, sellerCount: 1 }]);
+    expect(buyableResources(view)).toEqual(['Iron']);
     const rows = buildResourceTradeRows(view, [], client, 'buy', 'Iron', 'lump');
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ team: 1, status: 'unavailable', theirSpare: 20, reason: ROAD_REQUIRED, canQuickOffer: false, canOpenDeal: false });
@@ -226,7 +226,7 @@ describe('buildResourceTradeRows without a road', () => {
     view.players[2].team = 1;
     const why = 'You need a road to their teammate who can trade Iron.';
     expect(reasonFor(view, 'sell', 1)).toBe(why);
-    expect(buyableResources(view)).toEqual([{ resource: 'Iron', totalFree: 20, sellerCount: 1 }]);
+    expect(buyableResources(view)).toEqual(['Iron']);
     const [row] = buildResourceTradeRows(view, [], client, 'buy', 'Iron', 'lump');
     expect(row).toMatchObject({ reason: why, canQuickOffer: false, canOpenDeal: false });
   });

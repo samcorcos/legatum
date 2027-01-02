@@ -1,36 +1,39 @@
 // The Trade section of the Empire view's side panel (issue 4798): every material with its market price, this turn's trades apart
 // from the offers that wait, and the deals that run. A material opens its own page: the market's form, what each empire
-// pays or asks for the same amount, the standing sale and the known deposits. Orders are the World market's and Quick deals' own.
+// pays or asks for the same amount, the standing sale and the known deposits. Orders are made in `market.ts` and `quickTrade.ts`.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { isNoGoldPlayer } from '../data';
-import { FOOD_DEAL_TURNS, freeGpt, GPT_DEAL_TURNS, MAX_DEAL_FOOD, MAX_DEAL_RESOURCE, ROAD_REQUIRED, withDealTerms } from '../deals';
+import { FOOD_DEAL_TURNS, freeGpt, GPT_DEAL_TURNS, gptTotal, MAX_DEAL_FOOD, MAX_DEAL_RESOURCE, ROAD_REQUIRED, withDealTerms } from '../deals';
 import { incomingOffers, queueDiplomacy, sameDiplomaticAction, withoutOrdersTo } from '../diplomacy';
 import { empireTitle } from '../empires';
 import { goldNextTurn, materialRow, uncounted } from '../empireOverview';
-import { buyRule, freeNow, hasMarket, isHandOrder, marketPrice, MOST_A_TURN, offered, sellsAbove, tradeQuote, withoutHandOrder } from '../market';
+import { buyRule, freeNow, hasMarket, isHandOrder, marketPrice, MOST_A_TURN, offered, sellsAbove, withoutHandOrder } from '../market';
 import { ASKING_FOR_PRICE, buildResourceTradeRows, knownResourceDeposits, nearestTeamCityHex, tradeStep, tradeTerms, type PaymentMode, type ResourceTradeRow, type TradeItem } from '../quickTrade';
 import { acceptedOrders, heldOrder, orderTitle, refusalOf } from '../orders';
 import { pluralName, verbFor } from '../plural';
 import { YIELD_COLORS } from '../theme';
 import { withThe } from '../resources';
 import { thousands } from '../score';
-import { isReadOnlyObserver, useGame } from '../store';
+import { isGodView, isReadOnlyObserver, useGame } from '../store';
 import { SMALL_COST } from '../stockpile';
-import type { MarketView, Order, OrderError, PlayerView, SupplyKind } from '../types';
+import type { Order, OrderError, PlayerView, SupplyKind } from '../types';
 import { undeliveredTrades } from '../undelivered';
+import { useAdvisor } from '../ui/advisorModel';
 import { Amounts } from '../ui/Amounts';
-import { BreakdownTable, Icon } from '../ui/bits';
+import { BreakdownTable, Icon, signed } from '../ui/bits';
 import { useHostResourceQuotes } from '../ui/dealQuotes';
 import { diplomacyDesk } from '../ui/diplomacyParts';
 import { AnswerRow } from '../ui/AnswerRow';
 import { EmpireMark } from '../ui/EmpireIdentity';
 import { FORECAST_ASSUMPTIONS } from '../ui/forecastWarnings';
 import { GoldStepper } from '../ui/GoldStepper';
-import { shortFor, SupplyIcon } from '../ui/SupplyChips';
+import { RelationBadge } from '../ui/ringMedallion';
+import { pendingSpend } from '../ui/productionPurchases';
+import { BUILDS_TAKE, shortFor, SupplyIcon } from '../ui/SupplyChips';
 import { guardOrderClick } from '../ui/swallowSecondClick';
 import { Tip } from '../ui/Tip';
 import { TradeIcon } from '../ui/TradeIcon';
-import { handText, requestKey, ruleMarks, Standing, Trade, wholeNumber, type Side } from '../ui/WorldMarket';
+import { LatestTrades, News, Price, requestKey, rowMarks, sellStart, Standing, Trade, wholeNumber, type Side } from '../ui/WorldMarket';
 import { loadedWasmModule, loadWasmModule } from '../wasmClient';
 import { imposedPeace, metEmpires, offerAtRisk, runningWith, sureTrades, tradedKinds, tradesFood, turnsLeft, waitingTrades, type WaitingTrade } from './empireDeals';
 import { showEmpire } from './empireOpen';
@@ -41,35 +44,73 @@ import './empireDeals.css';
 const NO_ORDERS: Order[] = [], NO_ERRORS: OrderError[] = [];
 const edit = (change: (orders: Order[]) => Order[]) => useGame.getState().editOrders(change);
 
-/** The list prices this many, the least anything costs: one alone would round to a price no larger order pays. */
+/** What an empire is said to pay for, and the amount a sale to it starts at: the least anything costs. */
 const LOT = SMALL_COST;
-const lotPrice = (row: Pick<MarketView, 'kind' | 'q'>, side: Side): string => {
-  const quote = tradeQuote(row, LOT), gold = quote && (side === 'buy' ? quote.cost : quote.receipt);
-  return gold === null ? '—' : thousands(gold);
-};
 
 /** How long the buttons that move under a click take no other there (#2421). */
 const SWAP_MS = 400;
+/** The page last open, for the way back to the list. */
+type Opened = TradeItem | 'news' | null;
 interface Turn { view: PlayerView; orders: Order[]; errors: OrderError[]; readOnly: boolean }
 
-export default function EmpireTrade({ view }: { view: PlayerView }) {
-  const orders = useGame((s) => s.orders[s.seat]) ?? NO_ORDERS, errors = useGame((s) => s.errors[s.seat]) ?? NO_ERRORS;
-  const readOnly = useGame(isReadOnlyObserver) || !!view.finished, draft = useGame((s) => s.marketDraft);
-  // Prices for an amount come from the engine, which an online game can still be loading.
-  const [, loaded] = useState(0);
+/** Prices for an amount, and forecasts, come from the engine, which an online game can still be loading. Changes once it has: what was worked out without it is worked out again. */
+function useEngine(): number {
+  const [engine, loaded] = useState(0);
   useEffect(() => {
     if (loadedWasmModule()) return;
     let live = true;
     void loadWasmModule().then(() => { if (live) loaded((n) => n + 1); }, () => undefined);
     return () => { live = false; };
   }, []);
-  const kinds = tradedKinds(view), turn = { view, orders, errors, readOnly };
+  return engine;
+}
+
+export default function EmpireTrade({ view }: { view: PlayerView }) {
+  const orders = useGame((s) => s.orders[s.seat]) ?? NO_ORDERS, errors = useGame((s) => s.errors[s.seat]) ?? NO_ERRORS;
+  const readOnly = useGame(isReadOnlyObserver) || !!view.finished, draft = useGame((s) => s.marketDraft);
+  useEngine();
+  const god = useGame(isGodView), kinds = tradedKinds(view), turn = { view, orders, errors, readOnly };
   const good = draft && (draft.kind === 'Food' ? tradesFood(view) : kinds.some((k) => k.kind === draft.kind && !k.blocked)) ? draft.kind : null;
-  const last = useRef<TradeItem | null>(null);
-  useEffect(() => { if (good) last.current = good; }, [good]);
+  const last = useRef<Opened>(null);
+  const news = useEmpirePanel((s) => !!s.news) && (god ? pricesShown(view) : hasMarket(view));
+  const page = good && !god ? good : news ? 'news' : null;
+  useEffect(() => { if (page) last.current = page; }, [page]);
+  if (page === 'news') return <div className="ed diplomacy-panel" data-testid="empire-trade">
+    <Back onClick={() => useEmpirePanel.setState({ news: false })}>All materials</Back>
+    <News view={view} rows={view.market!} />
+  </div>;
+  if (god) return <div className="ed diplomacy-panel" data-testid="empire-trade"><Prices view={view} back={last.current} /></div>;
   return <div className="ed diplomacy-panel" data-testid="empire-trade" onClickCapture={(e) => guardOrderClick(e, SWAP_MS)}>
     {good ? <Good key={`${good}-${requestKey(draft)}`} {...turn} good={good} side={draft!.side} amount={draft!.amount} /> : <Goods {...turn} kinds={kinds} back={last.current} />}
   </div>;
+}
+
+/** Whether the game has a market to show somebody who sees the whole map. The empire it is seen from may use no Gold, which says nothing of the rest. */
+const pricesShown = (view: PlayerView) => !!view.market?.length;
+
+/** The world market for someone who sees the whole map: the prices, which are the same for everyone. */
+function Prices({ view, back }: { view: PlayerView; back: Opened }) {
+  if (!pricesShown(view)) return <p className="muted">This game has no world market.</p>;
+  return <>
+    <p className="ed-gold"><span /><NewsLink view={view} back={back} /></p>
+    <table className="ed-goods">
+      <caption className="sr-only">Materials and their world market prices in Gold</caption>
+      <thead><tr><th scope="col"><h3>Materials</h3></th><th scope="col">Price {COIN}</th></tr></thead>
+      {view.market!.map((row) => <tbody key={row.kind} data-good={row.kind} className="plain"><tr>
+        <th scope="row"><span><SupplyIcon resource={row.kind} size={16} />{row.kind}</span></th><td><Price row={row} turn={view.turn} /></td></tr></tbody>)}
+    </table>
+  </>;
+}
+const COIN = <Icon name="yield-gold" size={11} color={YIELD_COLORS.gold} />;
+
+/** The way to who traded what. Opened, its lesson is learned. */
+function NewsLink({ view, back }: { view: PlayerView; back: Opened }) {
+  const at = useRef<HTMLButtonElement>(null);
+  useEffect(() => { if (back === 'news' && usingTab()) at.current?.focus(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  return <button ref={at} type="button" className="link ed-news-link" onClick={() => {
+    useEmpirePanel.setState({ news: true });
+    useAdvisor.getState().markSeen('marketNews', view.turn);
+  }}>News</button>;
 }
 
 /** Back from a page to its list. It takes the keyboard of a player who uses it, and the list gives it to the row the page was opened from. */
@@ -79,43 +120,41 @@ export function Back({ children, onClick }: { children: string; onClick: () => v
   return <button ref={at} type="button" className="link ed-back" onClick={onClick}>‹ {children}</button>;
 }
 
-function Goods({ view, orders, errors, readOnly, kinds, back }: Turn & { kinds: ReturnType<typeof tradedKinds>; back: TradeItem | null }) {
+function Goods({ view, orders, errors, readOnly, kinds, back }: Turn & { kinds: ReturnType<typeof tradedKinds>; back: Opened }) {
   const side = useEmpirePanel((s) => s.side);
   const market = hasMarket(view), list = useRef<HTMLTableElement>(null), closed = kinds.filter((k) => k.blocked), food = tradesFood(view);
   useEffect(() => { if (back && usingTab()) list.current?.querySelector<HTMLElement>(`[data-good="${back}"] button`)?.focus(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const best = useBestOffers(view, orders, errors, kinds, !readOnly), live = acceptedOrders(orders, errors);
   // A row that names a buyer opens on that sale, and one that sells every turn on selling, unless the player asked to buy or to sell.
   const open = (kind: TradeItem, sells?: { amount?: number }) => useGame.getState().set({ marketDraft: { kind, ...(sells && side !== 'buy' ? { side: 'sell' as const, ...sells } : side ? { side } : {}) } });
-  const coin = <Icon name="yield-gold" size={11} color={YIELD_COLORS.gold} />;
   const next = goldNextTurn(view, orders, errors), foodName = <><TradeIcon item="Food" size={16} />Food</>;
   return <>
     {!readOnly && <Offers view={view} orders={orders} errors={errors} />}
-    {!isNoGoldPlayer(view) && <p className="ed-gold"><Tip summary={`Gold next turn: ${thousands(next.total)}`} content={<><BreakdownTable b={next} title="Gold next turn" />
+    {(market || !isNoGoldPlayer(view)) && <p className="ed-gold">{isNoGoldPlayer(view) ? <span /> : <Tip summary={`Gold next turn: ${thousands(next.total)}`} content={<><BreakdownTable b={next} title="Gold next turn" />
         {uncounted(orders, errors) && <div className="bd-note">{uncounted(orders, errors)}</div>}
-        <div className="bd-note">{FORECAST_ASSUMPTIONS}</div></>}>Gold next turn <b className={next.total < 0 ? 'neg' : undefined}>{thousands(next.total)}</b></Tip></p>}
+        <div className="bd-note">{FORECAST_ASSUMPTIONS}</div></>}>Gold next turn <b className={next.total < 0 ? 'neg' : undefined}>{thousands(next.total)}</b></Tip>}{market && <NewsLink view={view} back={back} />}</p>}
     {(food || closed.length < kinds.length) && <table ref={list} className="ed-goods">
       <caption className="sr-only">Materials{market ? ' and their world market prices in Gold' : ''}</caption>
-      <thead><tr><th scope="col"><h3>Materials</h3></th><th scope="col">Free</th><th scope="col">Next turn</th>{market && <><th scope="col">Buy {LOT} {coin}</th><th scope="col">Sell {LOT} {coin}</th></>}<th aria-hidden="true" /></tr></thead>
+      <thead><tr><th scope="col"><h3>Materials</h3></th><th scope="col">Free</th><th scope="col">A turn</th>{market && <th scope="col">Price {COIN}</th>}<th aria-hidden="true" /></tr></thead>
       {kinds.filter((k) => !k.blocked).map(({ kind }) => {
         const row = view.market?.find((m) => m.kind === kind);
-        const m = view.stockpiles?.some((s) => s.kind === kind) ? materialRow(view, orders, errors, kind) : { next: 0 };
-        const lacks = readOnly ? [] : shortFor(view, orders, errors, kind), hand = heldOrder(orders, errors, isHandOrder(kind)), above = row ? sellsAbove(row, live) : null, rules = row ? ruleMarks(row, live) : [], offer = best.get(kind);
+        const m = view.stockpiles?.some((s) => s.kind === kind) ? materialRow(view, orders, errors, kind) : { income: 0 };
+        const lacks = readOnly ? [] : shortFor(view, orders, errors, kind), hand = heldOrder(orders, errors, isHandOrder(kind)), above = row ? sellsAbove(row, live) : null, marks = row ? rowMarks(row, orders, errors) : [], offer = best.get(kind);
         const notes = [
           ...lacks.slice(0, 1).map((l) => ({ text: `${l.what.split(':')[0]} needs ${l.short} more`, tone: 'bad' })),
-          ...(hand ? [{ text: handText(hand.order, hand.refused), tone: hand.refused ? 'bad' : '' }] : []),
-          ...rules.map((text) => ({ text, tone: '' })),
-          ...(offer && !hand ? [{ text: `${offer.name} ${verbFor(offer.name, 'pay')} ${thousands(offer.gold)} Gold for ${LOT}`, tone: 'good' }] : []),
+          ...marks.map((mark) => ({ text: mark.text, tone: mark.bad ? 'bad' : '' })),
+          ...(offer && !hand ? [{ text: `${offer.name} ${verbFor(offer.name, 'pay')} ${thousands(offer.gold)} Gold for ${LOT}, ${thanMarket(offer.gain, 'sell')}`, tone: 'good' }] : []),
         ];
         // For somebody who only watches, a page that says nothing more is no page.
-        const more = !readOnly || !!hand || rules.length > 0 || knownResourceDeposits(view, kind).length > 0, name = <><SupplyIcon resource={kind} size={16} />{kind}</>;
+        const more = !readOnly || marks.length > 0 || !!row?.news?.length || knownResourceDeposits(view, kind).length > 0, name = <><SupplyIcon resource={kind} size={16} />{kind}</>;
         return <tbody key={kind} data-good={kind} data-testid={`trade-good-${kind}`} className={more ? undefined : 'plain'} onClick={!more ? undefined : () => open(kind, offer && !hand ? { amount: LOT } : above !== null && !hand ? {} : undefined)}>
           <tr><th scope="row">{more ? <button type="button">{name}</button> : <span>{name}</span>}</th>
-            <td>{thousands(freeNow(view, orders, errors, kind))}</td><td><b>{thousands(m.next)}</b></td>{market && row && <><td>{lotPrice(row, 'buy')}</td><td>{lotPrice(row, 'sell')}</td></>}<td className="ed-go" aria-hidden="true">{more && '›'}</td></tr>
-          {notes.length > 0 && <tr className="ed-notes"><td colSpan={6}>{notes.map((n) => <span key={n.text} className={n.tone}><Amounts text={n.text} /></span>)}</td></tr>}
+            <td>{thousands(freeNow(view, orders, errors, kind))}</td><td>{m.income ? signed(m.income) : '–'}</td>{market && <td>{row && <Price row={row} turn={view.turn} />}</td>}<td className="ed-go" aria-hidden="true">{more && '›'}</td></tr>
+          {notes.length > 0 && <tr className="ed-notes"><td colSpan={5}>{notes.map((n) => <span key={n.text} className={n.tone}><Amounts text={n.text} /></span>)}</td></tr>}
         </tbody>;
       })}
       {food && <tbody data-good="Food" data-testid="trade-good-Food" className={readOnly ? 'plain' : undefined} onClick={readOnly ? undefined : () => open('Food')}>
-        <tr><th scope="row">{readOnly ? <span>{foodName}</span> : <button type="button">{foodName}</button>}</th><td colSpan={market ? 4 : 2}>Only in a deal</td><td className="ed-go" aria-hidden="true">{!readOnly && '›'}</td></tr>
+        <tr><th scope="row">{readOnly ? <span>{foodName}</span> : <button type="button">{foodName}</button>}</th><td colSpan={market ? 3 : 2}>Only in a deal</td><td className="ed-go" aria-hidden="true">{!readOnly && '›'}</td></tr>
       </tbody>}
     </table>}
     {closed.length > 0 && <details className="ed-closed" open={closed.length === kinds.length || undefined}><summary>{closed.length === 1 ? '1 material' : `${closed.length} materials`} {readOnly ? 'not open to trade yet' : 'you can’t trade yet'}</summary>
@@ -138,8 +177,8 @@ function Offers({ view, orders, errors }: Omit<Turn, 'readOnly'>) {
   </section>;
 }
 export function useDesk(view: PlayerView, orders: Order[], errors: OrderError[], page?: number) {
-  const humans = useGame((s) => s.humans), all = useGame((s) => s.orders), allErrors = useGame((s) => s.errors);
-  return useMemo(() => diplomacyDesk(view, orders, errors, { humans, orders: all, errors: allErrors }, page), [view, orders, errors, humans, all, allErrors, page]);
+  const humans = useGame((s) => s.humans), all = useGame((s) => s.orders), allErrors = useGame((s) => s.errors), engine = useEngine();
+  return useMemo(() => diplomacyDesk(view, orders, errors, { humans, orders: all, errors: allErrors }, page), [view, orders, errors, humans, all, allErrors, page, engine]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
 /** An offer's terms for somebody who only watches: no "you". */
@@ -192,26 +231,33 @@ function Deals({ view }: { view: PlayerView }) {
     </button></li>)}</ul></section>;
 }
 
+/** `gain`: how much more than the market pays for the same amount, which the list's price, the cost of buying, does not tell. */
+interface BestOffer { name: string; gold: number; gain: number }
 /** The empire that pays most for ten of each material you have ten of, where that beats the market. */
-function useBestOffers(view: PlayerView, orders: Order[], errors: OrderError[], kinds: { kind: SupplyKind; blocked?: string }[], on: boolean): Map<SupplyKind, { name: string; gold: number }> {
-  const client = useGame((s) => s.client), quote = useHostResourceQuotes(view, false, LOT), names = kinds.filter((k) => !k.blocked).map((k) => k.kind).join();
+function useBestOffers(view: PlayerView, orders: Order[], errors: OrderError[], kinds: { kind: SupplyKind; blocked?: string }[], on: boolean): Map<SupplyKind, BestOffer> {
+  const client = useGame((s) => s.client), quote = useHostResourceQuotes(view, false, LOT), names = kinds.filter((k) => !k.blocked).map((k) => k.kind).join(), engine = useEngine();
   return useMemo(() => {
-    const out = new Map<SupplyKind, { name: string; gold: number }>();
+    const out = new Map<SupplyKind, BestOffer>();
     if (!on || !tradesFood(view) || isNoGoldPlayer(view)) return out;
     for (const kind of names ? names.split(',') as SupplyKind[] : []) {
+      // No quote yet is no answer: an offer can't beat a price nobody has worked out.
+      const market = marketPrice(view, kind, LOT);
+      if (!market) continue;
       const row = buildResourceTradeRows(view, orders, client, 'sell', kind, 'lump', quote, LOT, errors).filter((r) => r.status === 'willing').sort((a, b) => a.gold! - b.gold!)[0];
-      if (row && -row.gold! > (marketPrice(view, kind, LOT)?.sell ?? 0)) out.set(kind, { name: empireTitle(view, row.team), gold: -row.gold! });
+      const gold = row ? -row.gold! : 0;
+      if (row && gold > market.sell) out.set(kind, { name: empireTitle(view, row.team), gold, gain: gold - market.sell });
     }
     return out;
-  }, [view, orders, errors, client, quote, names, on]);
+  }, [view, orders, errors, client, quote, names, on, engine]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
 /** One material, or Food: trade it at the market, or with an empire. */
 function Good({ view, orders, errors, readOnly, good, side: side0, amount: amount0 }: Turn & { good: TradeItem; side?: Side; amount?: number }) {
   const food = good === 'Food', row = food || !hasMarket(view) ? undefined : view.market!.find((m) => m.kind === good);
-  const [now, setNow] = useState<{ side: Side; amount: number }>({ side: side0 ?? 'buy', amount: amount0 ?? tradeStep(good) });
   const m = !food && view.stockpiles?.some((s) => s.kind === good) ? materialRow(view, orders, errors, good) : null;
+  const [now, setNow] = useState<{ side: Side; amount: number; ordered?: boolean }>({ side: side0 ?? 'buy', amount: amount0 ?? (side0 === 'sell' && m ? sellStart(freeNow(view, orders, errors, m.kind)) : tradeStep(good)) });
   const promised = m ? offered(view, orders, errors, m.kind) : 0, lacks = food || readOnly ? [] : shortFor(view, orders, errors, good), trades = !readOnly && tradesFood(view);
+  const taken = m && !readOnly ? pendingSpend(view, orders, errors).buildsTake(m.kind) : 0;
   const deal = { view, orders, errors, good, side: now.side, amount: now.amount };
   // With no market to beat, the list below already has the best first.
   const lump = useEmpirePrices(deal, 'lump', trades), best = trades && row ? bestRow(lump, deal) : null;
@@ -224,29 +270,33 @@ function Good({ view, orders, errors, readOnly, good, side: side0, amount: amoun
     <Back onClick={() => useGame.getState().set({ marketDraft: null })}>All materials</Back>
     <header className="ed-title"><TradeIcon item={good} size={30} /><h3>{good}</h3>{m && <span>Free <b>{thousands(freeNow(view, orders, errors, m.kind))}</b> · next turn <b>{thousands(m.next)}</b></span>}</header>
     {promised > 0 && <p className="ed-hint">{thousands(promised)} promised in offers.</p>}
+    {taken > 0 && <p className="ed-hint" data-testid="builds-take">{BUILDS_TAKE} {thousands(taken)}.</p>}
     {lacks.map((l) => <p key={l.what} className="bad ed-lack">{l.what} · {l.short} {good} short</p>)}
     {row ? <section aria-label="Trade">
-      <Trade key={view.turn} view={view} row={row} orders={orders} errors={errors} readOnly={readOnly} side={side0} amount={amount0} onDraft={(side, amount) => setNow({ side, amount })}
+      <Trade key={view.turn} view={view} row={row} orders={orders} errors={errors} readOnly={readOnly} side={side0} amount={amount0} onDraft={(side, amount, ordered) => setNow({ side, amount, ordered })}
         better={best ? <Best {...deal} row={best.row} gain={best.gain} risk={bestRisk} /> : null} />
       {risk && <p className="ed-hint">{risk}</p>}
-    </section> : !readOnly && <Amount good={good} side={now.side} start={now.amount} onChange={(side, amount) => setNow({ side, amount })} />}
-    {row && now.side === 'buy' && !readOnly && above !== null && <p className="ed-hint ed-sale" data-testid="buying-over-sale">You sell all {good} above {thousands(above)} every turn{hand?.order.type === 'MarketBuy' && !hand.refused ? ', but not this turn' : ''}. <button type="button" className="link" onClick={() => useGame.getState().set({ marketDraft: { kind: row.kind, side: 'sell' } })}>Change the sale</button></p>}
+    </section> : !readOnly && <Amount good={good} turn={view.turn} side={now.side} amount={now.amount} asked={amount0 !== undefined} free={m ? freeNow(view, orders, errors, m.kind) : undefined} onChange={(side, amount) => setNow({ side, amount })} />}
+    {row && now.side === 'buy' && !now.ordered && !readOnly && above !== null && <p className="ed-hint ed-sale" data-testid="buying-over-sale">You sell all {good} above {thousands(above)} every turn{hand?.order.type === 'MarketBuy' && !hand.refused ? ', but not this turn' : ''}. <button type="button" className="link" onClick={() => useGame.getState().set({ marketDraft: { kind: row.kind, side: 'sell' } })}>Change the sale</button></p>}
     {trades && <Empires {...deal} lump={lump} shown={best?.row.team ?? null} warned={!!(bestRisk || risk)} />}
-    {row && !readOnly && <Standing key={now.side} side={now.side} view={view} row={row} orders={orders} errors={errors} readOnly={false} />}
+    {row && !readOnly && <Standing key={now.ordered ? 'both' : now.side} side={now.ordered ? undefined : now.side} view={view} row={row} orders={orders} errors={errors} readOnly={false} />}
     {row && readOnly && keep && <p>Every turn, {good} is bought to keep at least {thousands(keep.keep)}, for up to {thousands(keep.price)} Gold each.</p>}
     {row && readOnly && above !== null && <p>Every turn, all {good} above {thousands(above)} is sold.</p>}
+    {row && <LatestTrades view={view} row={row} />}
     {!food && now.side === 'buy' && <Deposits view={view} kind={good} />}
   </>;
 }
 
 /** Which way and how much, for what the market does not trade. */
-function Amount({ good, side, start, onChange }: { good: TradeItem; side: Side; start: number; onChange: (side: Side, amount: number) => void }) {
-  const [text, setText] = useState(String(start)), most = good === 'Food' ? MAX_DEAL_FOOD : MAX_DEAL_RESOURCE;
-  const pass = (s: Side, t: string) => onChange(s, wholeNumber(t) ?? 0);
+function Amount({ good, turn, side, amount, asked, free, onChange }: { good: TradeItem; turn: number; side: Side; amount: number; /** Opened with this amount. */ asked: boolean; /** What there is to sell of a material. */ free?: number; onChange: (side: Side, amount: number) => void }) {
+  // Until the player gives an amount, a sale starts at what there is, as at the market: chosen when the form opens, changes side or meets a new turn, never because an offer took from what is free.
+  const [text, setText] = useState(String(amount)), [typed, setTyped] = useState(asked), startAt = (s: Side) => String(s === 'sell' && free !== undefined ? sellStart(free, tradeStep(good)) : tradeStep(good)), most = good === 'Food' ? MAX_DEAL_FOOD : MAX_DEAL_RESOURCE;
+  const pass = (s: Side, t: string) => { setText(t); onChange(s, wholeNumber(t) ?? 0); }, opened = useRef(turn);
+  useEffect(() => { if (opened.current !== turn && !typed) pass(side, startAt(side)); opened.current = turn; }, [turn]); // eslint-disable-line react-hooks/exhaustive-deps
   return <div className="market-form">
-    <div className="trade-subtabs" role="group" aria-label="Buy or sell">{(['buy', 'sell'] as const).map((s) => <button type="button" key={s} className={`trade-subtab${side === s ? ' on' : ''}`} aria-pressed={side === s} onClick={() => pass(s, text)}>{s === 'buy' ? 'Buy' : 'Sell'}</button>)}</div>
+    <div className="trade-subtabs" role="group" aria-label="Buy or sell">{(['buy', 'sell'] as const).map((s) => <button type="button" key={s} className={`trade-subtab${side === s ? ' on' : ''}`} aria-pressed={side === s} onClick={() => { if (s !== side) pass(s, typed ? text : startAt(s)); }}>{s === 'buy' ? 'Buy' : 'Sell'}</button>)}</div>
     <div className="market-field"><span className="market-label">{good === 'Food' ? 'Food a turn' : 'Amount'}</span>
-      <GoldStepper value={text} onChange={(t) => { setText(t); pass(side, t); }} max={most} step={tradeStep(good)} label={`${good} to ${side}`} resource={good === 'Food' ? undefined : good} food={good === 'Food'} /></div>
+      <GoldStepper value={text} onChange={(t) => { setTyped(true); pass(side, t); }} max={most} step={tradeStep(good)} label={`${good} to ${side}`} resource={good === 'Food' ? undefined : good} food={good === 'Food'} /></div>
     {good === 'Food' && <p className="market-move">For {FOOD_DEAL_TURNS} turns.</p>}
   </div>;
 }
@@ -264,8 +314,8 @@ function marketGold(deal: Deal): number | null {
 /** What each empire pays or asks for the amount, the best first. */
 function useEmpirePrices(deal: Deal, mode: PaymentMode, on = true): ResourceTradeRow[] {
   const { view, orders, errors, side, good, amount } = deal, client = useGame((s) => s.client), valid = on && validFor(deal);
-  const quote = useHostResourceQuotes(view, mode === 'gpt', valid ? amount : 0);
-  return useMemo(() => (valid ? buildResourceTradeRows(view, orders, client, side, good, mode, quote, amount, errors) : []), [view, orders, errors, client, side, good, mode, quote, amount, valid]);
+  const quote = useHostResourceQuotes(view, mode === 'gpt', valid ? amount : 0), engine = useEngine();
+  return useMemo(() => (valid ? buildResourceTradeRows(view, orders, client, side, good, mode, quote, amount, errors) : []), [view, orders, errors, client, side, good, mode, quote, amount, valid, engine]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 /** How much better than the market an empire's price at once is, in Gold: below 0 is worse. */
 function gainOf(r: ResourceTradeRow, deal: Deal): number | null {
@@ -305,18 +355,24 @@ function Acts({ deal, row: r, lead = false }: { deal: Deal; row: ResourceTradeRo
 const takeKeys = (b: HTMLButtonElement | null) => { if (b && document.activeElement === document.body) b.focus(); };
 const sentLine = (r: ResourceTradeRow, view: PlayerView) => `${r.queuedOrder ? orderTitle(r.queuedOrder, view) : 'Your offer'}: sent when you end the turn.`;
 
+/** War, Peace or Alliance, right after the empire's name. */
+const Relation = ({ row }: { row: ResourceTradeRow }) => <RelationBadge kind={row.relation?.state ?? 'War'} size={13} />;
+
 /** How much more you could buy from them, or how much Food the road carries. */
 const spareLine = (r: ResourceTradeRow, { side, good, amount }: Deal, name: string) => (good === 'Food'
   ? side === 'sell' && r.ourSpare >= amount && <small>You can send up to {thousands(r.ourSpare)} Food a turn</small>
   : side === 'buy' && r.theirSpare > 0 && <small>{name} {pluralName(name) ? 'have' : 'has'} {thousands(r.theirSpare)} to sell</small>);
+
+/** How an offer that beats the market compares with it, on the page and in the list. `gain`: null where the market can't trade that many, which only the page's larger amounts can be. */
+const thanMarket = (gain: number | null, side: Side): string => (gain === null ? 'The market can’t trade this many now' : `${thousands(gain)} Gold ${side === 'sell' ? 'more' : 'less'} than the market`);
 
 /** The offer that beats the market, before the market's own button. */
 function Best({ row: r, gain, risk, ...deal }: Deal & { row: ResourceTradeRow; gain: number | null; risk: string | null }) {
   const { view, side, good, amount } = deal, name = empireTitle(view, r.team);
   return <div className="ed-best" data-testid="best-offer" data-team={r.team}>
     <span><EmpireMark view={view} team={r.team} size={22} />
-      <b><Amounts text={`${name} ${side === 'sell' ? verbFor(name, 'pay') : verbFor(name, 'ask')} ${thousands(Math.abs(r.gold ?? 0))} Gold`} /></b> for {thousands(amount)} {good}
-          <small className="good">{gain === null ? 'The market can’t trade this many now' : `${thousands(gain)} Gold ${side === 'sell' ? 'more' : 'less'} than the market`}</small>
+      <b>{name}</b> <Relation row={r} /> <b><Amounts text={`${side === 'sell' ? verbFor(name, 'pay') : verbFor(name, 'ask')} ${thousands(Math.abs(r.gold ?? 0))} Gold`} /></b> for {thousands(amount)} {good}
+          <small className="good">{thanMarket(gain, side)}</small>
           {spareLine(r, deal, name)}
           {r.replaces && <small>{r.replaces}.</small>}
           {risk && <small>{risk}</small>}</span>
@@ -341,7 +397,7 @@ function Empires({ shown, lump, warned, ...deal }: Deal & { lump: ResourceTradeR
     const more = gainOf(r, deal);
     const road = r.reason === ROAD_REQUIRED ? nearestTeamCityHex(view, r.team) : null;
     return <li key={r.team} data-testid="empire-price" data-team={r.team} data-status={r.status}>
-      <span><EmpireMark view={view} team={r.team} size={18} /> <b>{name}</b>
+      <span><EmpireMark view={view} team={r.team} size={18} /> <b>{name}</b> <Relation row={r} />
         {/* Refused, this very offer has its reason and its Cancel, and nothing that says it goes. */}
         {!(refused && r.status === 'queued') && <>
           <small className={said.strong ? 'strong' : undefined}><Amounts text={said.text} /></small>
@@ -378,7 +434,7 @@ function answerOf(r: ResourceTradeRow, side: Side): { text: string; strong?: boo
   if (r.status === 'unaffordable' && r.gold) return { text: `Asks ${thousands(r.gold)} Gold. ${r.reason}` };
   if (r.noGold) return { text: `${r.noGold === 'you' ? 'You' : 'They'} use no Gold. Change the terms to trade goods instead.` };
   if (r.reason) return { text: r.reason === ASKING_FOR_PRICE || /[.!?]$/.test(r.reason) ? r.reason : `${r.reason}.` };
-  const n = Math.abs((r.paymentMode === 'gpt' ? r.gpt : r.gold) ?? 0), unit = r.paymentMode === 'gpt' ? ' a turn' : '';
+  const n = Math.abs((r.paymentMode === 'gpt' ? r.gpt : r.gold) ?? 0), unit = r.paymentMode === 'gpt' ? ` a turn, ${gptTotal(r.gpt ?? 0)}` : '';
   return { text: n ? `${side === 'sell' ? 'Pays' : 'Asks'} ${thousands(n)} Gold${unit}` : 'Free', strong: true };
 }
 

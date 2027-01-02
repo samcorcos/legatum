@@ -56,6 +56,7 @@ fn stopping_or_moving_a_mission_gives_the_city_back_its_queue() {
             x.route,
             to,
             None,
+            None,
             &mut Vec::new(),
         );
         assert_eq!(s.cities[&town].producing, Some(mine), "{to:?}");
@@ -70,6 +71,7 @@ fn stopping_or_moving_a_mission_gives_the_city_back_its_queue() {
         P0,
         x.chapter,
         x.route,
+        None,
         None,
         None,
         &mut Vec::new(),
@@ -169,6 +171,7 @@ fn an_egyptian_city_grows_for_its_mission() {
         x.route,
         Some(town),
         None,
+        None,
         &mut Vec::new(),
     );
     for _ in 0..120 {
@@ -199,7 +202,17 @@ fn retaking_the_city_ends_the_second_go() {
     s.cities.get_mut(&town).unwrap().owner = P1;
     update(&mut s, &mut Vec::new());
     let seen = s.clone();
-    apply_order(&mut s, &seen, P0, 4, 1, Some(third), None, &mut Vec::new());
+    apply_order(
+        &mut s,
+        &seen,
+        P0,
+        4,
+        1,
+        Some(third),
+        None,
+        None,
+        &mut Vec::new(),
+    );
     update(&mut s, &mut Vec::new());
     assert_eq!(status(&s, P0, x), Status::Active);
     s.cities.get_mut(&town).unwrap().owner = P0;
@@ -281,6 +294,7 @@ fn a_level_two_veteran_founds_the_colonia_and_not_on_the_turn_it_begins() {
     }
     let host = found(&mut s, P0, at(4, 9));
     let c = s.cities.get_mut(&host).unwrap();
+    c.buildings.insert(BuildingKind::Walls);
     (c.walls_level, c.walls_upgrades) = (1, 1);
     let id = crate::game::spawn_unit(&mut s, P0, UnitKind::Spearman, at(8, 14));
     s.units.get_mut(&id).unwrap().xp = rules::promotion::threshold(goals::COLONIA_LEVEL).unwrap();
@@ -288,6 +302,7 @@ fn a_level_two_veteran_founds_the_colonia_and_not_on_the_turn_it_begins() {
     assert!(!goals::founds_colonia(&s, &s.units[&id]), "no mission yet");
     crate::visibility::update_explored(&mut s);
     let pursue = Order::PursueMission {
+        target: None,
         chapter: x.chapter,
         route: x.route,
         city: Some(host),
@@ -340,6 +355,26 @@ fn muster_counts_each_unit_in_its_era_and_keeps_earlier_credit() {
         UnitClass::Mounted,
         8
     ));
+}
+
+/// One build of Russia's Conscript gives two, and a Muster counts both (#5308).
+#[test]
+fn muster_counts_both_conscripts_of_one_build() {
+    let (mut s, capital, _) = game();
+    for (faction, on, expected) in [
+        (Faction::Russia, false, 1),
+        (Faction::Russia, true, 2),
+        (Faction::Rome, true, 1),
+    ] {
+        s.player_mut(P0).faction = faction;
+        s.setup.rule_experiments.peoples_test = on;
+        let events = [trained(capital, UnitKind::Musketman)];
+        assert_eq!(
+            super::super::trained(&s, &events, P0, capital, UnitClass::Melee),
+            expected,
+            "{faction:?} {on}"
+        );
+    }
 }
 
 #[test]
@@ -411,6 +446,7 @@ fn starting_a_mission_offers_the_same_wonder_sites_as_an_active_mission() {
         assert!(!offered.is_empty(), "{f:?}");
         let orders = vec![
             Order::PursueMission {
+                target: None,
                 chapter: x.chapter,
                 route: x.route,
                 city: Some(city),
@@ -583,6 +619,7 @@ fn moving_the_mission_releases_the_old_wonder_before_the_new_build() {
     let item = host.wonders[0].option.item;
     let orders = vec![
         Order::PursueMission {
+            target: None,
             chapter: x.chapter,
             route: x.route,
             city: Some(other),
@@ -743,6 +780,7 @@ fn before_the_deed(f: Faction) -> (GameState, CityId, CityId, Slot) {
         c.population = 8;
         c.buildings
             .extend([BuildingKind::Market, BuildingKind::Library]);
+        c.buildings.insert(BuildingKind::Walls);
         (c.walls_level, c.walls_upgrades) = (1, 1);
     }
     crate::visibility::update_explored(&mut s);
@@ -751,6 +789,7 @@ fn before_the_deed(f: Faction) -> (GameState, CityId, CityId, Slot) {
 
 fn pursue(x: Slot, city: Option<CityId>) -> Order {
     Order::PursueMission {
+        target: None,
         chapter: x.chapter,
         route: x.route,
         city,
@@ -766,6 +805,29 @@ fn host_of(v: &crate::view::PlayerView, x: Slot) -> CityId {
         .find(|c| c.blocker.is_none())
         .unwrap_or_else(|| panic!("no city can host: {:?}", m.cities))
         .city
+}
+
+#[test]
+fn only_the_owner_sees_the_station_and_exit_previews() {
+    let (mut s, _, _, _) = before_the_deed(Faction::Mongols);
+    for r in &mut s.diplomacy.as_mut().unwrap().relations {
+        r.state = crate::diplomacy::RelationState::Peace;
+    }
+    let scout = crate::game::spawn_unit(&mut s, P0, UnitKind::Scout, at(4, 13));
+    crate::visibility::update_explored(&mut s);
+    let mine = crate::view::player_view(&s, P0);
+    assert!(mine.deed_preview.is_some());
+    let unit = mine.units.iter().find(|u| u.id == scout).unwrap();
+    assert!(!unit.exit_path.as_ref().unwrap().is_empty());
+    for view in [
+        crate::view::player_view(&s, P1),
+        crate::view::watched_view(&s, P0),
+        crate::view::observer_view_for(&s, P0),
+    ] {
+        assert!(view.deed_preview.is_none());
+        let unit = view.units.iter().find(|u| u.id == scout).unwrap();
+        assert!(unit.exit_path.is_none());
+    }
 }
 
 /// #5028: the Station, the Diwan and the Walls of Constantinople can be chosen the turn their

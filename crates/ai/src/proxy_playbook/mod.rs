@@ -1600,7 +1600,9 @@ impl Plan<'_> {
             .tile(u.pos)
             .and_then(|t| t.terrain)
             .unwrap_or(Terrain::Grassland);
-        let defense = legatum_core::combat::unit_defense_total(
+        let defense = legatum_core::combat::unit_defense_total_rules(
+            crate::strength::rules(self.ctx.view),
+            self.ctx.view.faction_of(u.owner),
             self.ctx.view.faction_of(u.owner),
             u.kind,
             u.hp,
@@ -1615,7 +1617,9 @@ impl Plan<'_> {
             .filter(|e| e.ranged > 0 && e.pos.distance(u.pos) <= e.range)
             .map(|e| {
                 legatum_core::combat::damage(
-                    legatum_core::combat::unit_ranged_total(
+                    legatum_core::combat::unit_ranged_total_rules(
+                        crate::strength::rules(self.ctx.view),
+                        self.ctx.view.faction_of(e.owner),
                         self.ctx.view.faction_of(e.owner),
                         e.kind,
                         e.hp,
@@ -1636,7 +1640,9 @@ impl Plan<'_> {
             .tile(h)
             .and_then(|t| t.terrain)
             .unwrap_or(Terrain::Grassland);
-        let defense = legatum_core::combat::unit_defense_total(
+        let defense = legatum_core::combat::unit_defense_total_rules(
+            crate::strength::rules(self.ctx.view),
+            self.ctx.view.faction_of(u.owner),
             self.ctx.view.faction_of(u.owner),
             u.kind,
             u.hp,
@@ -1663,7 +1669,9 @@ impl Plan<'_> {
                 let hp = e.hp - self.damage.get(&e.pos).copied().unwrap_or(0);
                 let faction = self.ctx.view.faction_of(e.owner);
                 if e.ranged > 0 && e.pos.distance(h) <= e.range && (hp > 0 || h == u.pos) {
-                    let attack = legatum_core::combat::unit_ranged_total(
+                    let attack = legatum_core::combat::unit_ranged_total_rules(
+                        crate::strength::rules(self.ctx.view),
+                        faction,
                         faction,
                         e.kind,
                         if h == u.pos { e.hp } else { hp },
@@ -1701,9 +1709,14 @@ impl Plan<'_> {
                     })
                 });
                 if reachable {
-                    let attack =
-                        legatum_core::combat::unit_attack_total(faction, e.kind, hp, e.level)
-                            + easier_ai(e, e.strength);
+                    let attack = legatum_core::combat::unit_attack_total_rules(
+                        crate::strength::rules(self.ctx.view),
+                        faction,
+                        faction,
+                        e.kind,
+                        hp,
+                        e.level,
+                    ) + easier_ai(e, e.strength);
                     let (to_unit, to_city) = worst(attack, attack);
                     (to_unit, to_city, false)
                 } else {

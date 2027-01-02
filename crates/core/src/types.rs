@@ -255,7 +255,7 @@ pub enum UnitKind {
     #[serde(alias = "Landship")]
     EarlyTank,
     Biplane,
-    /// The Modern era (1950 to 2010, user, 2026-11-14): one upgrade of the World War unit of
+    /// The Modern era (1950 to 2010, user, 2026-11-14): one upgrade of the Electronic Age unit of
     /// each class, and the jets. Mechanised Infantry (3 moves), Main Battle Tank, Rocket
     /// Artillery (range 3), Jet Fighter and Jet Bomber.
     MechanisedInfantry,
@@ -419,10 +419,7 @@ pub enum BuildingKind {
     VenetianArsenal,
     #[serde(alias = "InferenceCore")]
     ResearchLab,
-    /// Mongols's Yam Relay Station: a pricey landmark, one per Mongols empire. While it stands,
-    /// its holder (whoever owns its city) scores the Mongols goal and every empire crosses
-    /// the holder's land at Peace (`goals`, `GameState::passage_allowed`). Only Mongols can
-    /// build it.
+    /// One Yam Relay Station per Mongol empire. Holding it can complete a mission.
     #[serde(alias = "CourierHall")]
     YamRelayStation,
     /// Akbar's Imperial Diwan; its founding city carries the held goal.
@@ -444,7 +441,7 @@ pub enum BuildingKind {
     /// recovers after two turns without attack; a breach knocks the Walls down but not these,
     /// and a capture destroys them. While they stand Byzantium holds its goal (`goals`).
     WallsOfConstantinople,
-    /// Bletchley Park (World War): a world wonder.
+    /// Bletchley Park (Electronic Age): a world wonder.
     BletchleyPark,
     /// Kennedy Space Center (Modern): a world wonder.
     KennedySpaceCenter,

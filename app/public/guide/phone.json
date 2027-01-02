@@ -94,7 +94,7 @@
     },
     {
      "k": "p",
-     "t": "On turn 1, Return starts with your capital's build, then steps through units and research. Later it steps through units and aircraft, then idle cities, then research. In each group it goes to the nearest one next, starting from the west, so you work your way across the map. When every decision is made, Return ends the turn. Choosing Build by mouse, touch or keyboard advances to the next decision. Reopen the city from Cities to inspect it or edit its plan. Shift+click (on a touch screen, + Queue) keeps the panel open."
+     "t": "On turn 1, Return starts with your capital's build, then steps through units and research. On later turns it goes through units and aircraft, any new mission choice, idle cities and research. In each group it goes to the nearest one next, starting from the west, so you work your way across the map. When every decision is made, Return ends the turn. Choosing Build by mouse, touch or keyboard advances to the next decision. Reopen the city from Cities to inspect it or edit its plan. Shift+click (on a touch screen, + Queue) keeps the panel open."
     },
     {
      "k": "h",
@@ -110,7 +110,7 @@
     },
     {
      "k": "p",
-     "t": "The This Turn panel helps you find missing orders. In solo play, End turn plays out the turn once you confirm any pending decisions. In multiplayer, Ready locks in your plan, and the turn ends when every human seat is ready or the host’s turn timer runs out. Shift+Return, End Turn and Ready anyway list your unfinished decisions so you can confirm them. Return steps through pending decisions, including the selected unit or city. Once every unit has orders, every city is building something and research is chosen, Return ends the turn or readies your seat."
+     "t": "This Turn lists your unfinished decisions. If it says “Choose a mission”, begin one before you can end your turn or mark yourself Ready. Return steps through the list. Shift+Return opens it if you try to end your turn early. You can leave other decisions for later by confirming End turn anyway. In multiplayer, Ready locks in your plan. The turn ends when every human player is ready or the host’s timer runs out."
     },
     {
      "k": "p",
@@ -142,6 +142,38 @@
     },
     {
      "k": "h",
+     "t": "The Empire view"
+    },
+    {
+     "k": "p",
+     "t": "Five sections help you run your whole empire, in a panel at the right of the map. Before the Medieval Age you see two at a time: Cities with Army, or Diplomacy with Trade. When that Age begins, every empire gets all five."
+    },
+    {
+     "k": "li",
+     "t": "**Overview**: the Victory race, what needs you this turn, your missions, Gold and materials."
+    },
+    {
+     "k": "li",
+     "t": "**Cities**: every city, those that need a choice first."
+    },
+    {
+     "k": "li",
+     "t": "**Army**: your units by type. Upgrade a whole type at once, or give its waiting units one order, such as Fortify."
+    },
+    {
+     "k": "li",
+     "t": "**Trade**: the world market, and the price each empire pays or asks."
+    },
+    {
+     "k": "li",
+     "t": "**Diplomacy**: every empire you have met."
+    },
+    {
+     "k": "p",
+     "t": "Click Cities in the top bar (C) to open Cities. Click a rival in the leader ribbon to open Diplomacy, with Trade beside it. For one material, click it in the top bar, then Buy or Sell. A number beside a section counts what needs you there. Press Esc or click × to close a panel beside the map."
+    },
+    {
+     "k": "h",
      "t": "Diplomacy: Peace, Alliance or War"
     },
     {
@@ -158,11 +190,11 @@
     },
     {
      "k": "p",
-     "t": "Peace keeps borders closed to foreign units, except an ally’s, an empire you have Open Borders with, and the land of whoever holds a Yam Relay Station. Crossing like this is not a provocation. If Peace leaves your units inside closed land, they may stay, but can’t attack, heal or fortify there. Each move must bring them closer to an exit."
+     "t": "At Peace you need an Alliance or Open Borders to cross another empire’s land. If the border closes or grows over a unit, it must move closer to an exit each turn. Select it to see the route it will take if you end the turn without orders. You can choose another way out. A blocked unit waits until it can move. It can’t attack, heal or fortify there."
     },
     {
      "k": "p",
-     "t": "**Deals.** Peace, Alliance, Open Borders and **Trade** deals can include Gold now, **Gold a turn for 30 turns**, **Food a turn for 30 turns**, and **resources and goods**. Once either side occupies a city in a War, Peace decides who keeps the cities, and can include a payment for one handed back. You can sell surplus Food from cities connected to the buyer. You cannot resell imports. A smaller harvest can reduce deliveries even while the buyer keeps paying. You can sell Iron, Niter, Coal, Oil or Silicon once both sides have revealed it, and Steel, Munitions, Machines or Microchips once both sides know the technology for it. The deal table and Quick deals show the world market’s price for the same amount. You can’t sell what a build in progress has set aside or another open offer of yours promises. Resources and lump Gold move once, when the deal is signed. You can only offer Gold a turn up to what you earn each turn. Deals end if the partners go to War with each other or either empire falls. Declaring War on a partner you owe Gold a turn counts as a betrayal. If either side cannot meet the terms when the deal starts, nothing is signed."
+     "t": "**Deals.** Peace, Alliance, Open Borders and **Trade** deals can include Gold now, **Gold a turn for 30 turns**, **Food a turn for 30 turns**, and **resources and goods**. Once either side occupies a city in a War, Peace decides who keeps the cities, and can include a payment for one handed back. You can sell surplus Food from cities connected to the buyer. You cannot resell imports. A smaller harvest can reduce deliveries even while the buyer keeps paying. You can sell Iron, Niter, Coal, Oil or Silicon once both sides have revealed it, and Steel, Munitions, Machines or Microchips once both sides know the technology for it. The deal table and Trade show the world market’s price for the same amount. You can’t sell what a build in progress has set aside or another open offer of yours promises. Resources and lump Gold move once, when the deal is signed. You can only offer Gold a turn up to what you earn each turn. Deals end if the partners go to War with each other or either empire falls. Declaring War on a partner you owe Gold a turn counts as a betrayal. If either side cannot meet the terms when the deal starts, nothing is signed."
     },
     {
      "k": "p",
@@ -170,11 +202,15 @@
     },
     {
      "k": "p",
-     "t": "**Make a deal** opens the deal table. Pick a treaty, or none for a Trade. Under each side is what it can put in: Gold, Gold a turn, Food a turn or resources and goods. Click one to add it, and its × to take it out. An offer they made you shows only its own terms. Press **Change terms** to answer it with a counter-offer. The table says at once whether an AI rival would accept now. An AI rival normally has 3 turns to answer. It answers from what it holds on the turn it answers, so battles and spending in between can change its answer. When it wants more, **What would it take?** fills in its lowest price. **Quick deals** in Diplomacy shows available prices for Open Borders, Peace and an Alliance. Click a price to open that deal. On **Sell** or **Buy**, choose Food or a resource and enter how much you want to trade. Food is the amount each turn for 30 turns. Anything else arrives once. Compare offers in Lump Gold or Gold a turn, then click **Propose** or **Customize**. A price can change by next turn, because wars, stockpiles and treasuries change."
+     "t": "**Make a deal** opens the deal table. Pick a treaty, or none for a Trade. Under each side is what it can put in: Gold, Gold a turn, Food a turn or resources and goods. Click one to add it, and its × to take it out. An offer they made you shows only its own terms. Press **Change terms** to answer it with a counter-offer. The table says at once whether an AI rival would accept now. An AI rival normally has 3 turns to answer. It answers from what it holds on the turn it answers, so battles and spending in between can change its answer. When it wants more, **What would it take?** fills in its lowest price. Diplomacy lists the empires you have met, and says what each would agree to now. Click an empire, then a price, to open that deal. A price can change by next turn, because wars, stockpiles and treasuries change."
     },
     {
      "k": "p",
-     "t": "You can also give Gold to any empire you have met and are not at War with, from its row in Diplomacy. Both empires must use Gold (the Inca use no Gold). It arrives next turn, after this turn’s purchases and fighting."
+     "t": "To buy or sell goods, open Trade and choose a material or Food. Choose Buy or Sell, then how much. Food is the amount each turn for 30 turns. Anything else arrives once. The page lists what each empire pays or asks. An offer that beats the world market’s price comes first. Compare Gold at once with Gold a turn, then click **Offer** or **Change terms**."
+    },
+    {
+     "k": "p",
+     "t": "You can also give Gold to any empire you have met and are not at War with, from its page in Diplomacy. Both empires must use Gold (the Inca use no Gold). It arrives next turn, after this turn’s purchases and fighting."
     },
     {
      "k": "p",
@@ -182,19 +218,19 @@
     },
     {
      "k": "p",
-     "t": "For other diplomacy, you can queue one order per empire each turn. A new offer, declaration or reply to an offer replaces the previous order for that empire. While your offer to an empire waits for an answer, you can’t send it another. If an empire has made you an offer, you can send a counter-offer. Any new offer you send them ends theirs. Diplomacy shows an offer they turned down or left unanswered on their row for 5 turns. Empires you haven’t met stay hidden there until you meet them."
+     "t": "For other diplomacy, you can queue one order per empire each turn. A new offer, declaration or reply to an offer replaces the previous order for that empire. While your offer to an empire waits for an answer, you can’t send it another. If an empire has made you an offer, you can send a counter-offer. Any new offer you send them ends theirs. An empire’s page in Diplomacy shows an offer it turned down or left unanswered for 5 turns. Empires you haven’t met stay hidden there until you meet them."
     },
     {
      "k": "p",
-     "t": "**Open Borders** let each side’s units enter the other’s land at Peace. They share no sight. Either side can close them for free, and they also end if the two go to War or sign an Alliance. Units left inside may stay, but can’t attack, heal or fortify there."
+     "t": "**Open Borders** let each side’s units enter the other’s land at Peace. They share no sight. Either side can close them for free, and they also end if the two go to War or sign an Alliance. Units left inside must walk out. The Army button that rests a whole type leaves them out."
     },
     {
      "k": "p",
-     "t": "You cannot attack a rival you are at Peace with. Declaring War while at Peace is a surprise war. It starts at once. Your units can attack this turn if they can reach the target. Until the turn ends, **Cancel War** in This Turn takes the declaration back, along with any attack or move that needed it. If the coalition card names that empire, use Cancel War on that card. Signing Peace after War starts a 10-turn truce between the two teams. Neither may declare War on the other or be pulled back into that war by an ally until the shown end turn has passed. Permanent teammates share vision and victory. You can give Gold to a teammate from the Your team section of the diplomacy panel. It arrives next turn, after this turn's purchases and fighting, and you can give at most the Gold you had at the start of the turn. Alliances with other teams do not combine victory scores."
+     "t": "You cannot attack a rival you are at Peace with. Declaring War while at Peace is a surprise war. It starts at once. Your units can attack this turn if they can reach the target. Until the turn ends, **Cancel War** in This Turn takes the declaration back, along with any attack or move that needed it. If the coalition card names that empire, use Cancel War on that card. Signing Peace after War starts a 10-turn truce between the two teams. Neither may declare War on the other or be pulled back into that war by an ally until the shown end turn has passed. Permanent teammates share vision and victory. You can give Gold to a teammate from Your team in Diplomacy. It arrives next turn, after this turn's purchases and fighting, and you can give at most the Gold you had at the start of the turn. Alliances with other teams do not combine victory scores."
     },
     {
      "k": "p",
-     "t": "**Units inside.** You can’t declare War on an empire while you or a teammate have units in its territory. The territory of an ally who would defend it counts too. Move the units out first, or disband them. A guard in a city you freed for an ally must also leave before you can declare War on that ally. The same goes for joining an ally’s War or a coalition’s, and for an Alliance that would start a War. A unit that their borders grew over doesn’t count until it moves."
+     "t": "**Units inside.** You can’t declare War on an empire while you or a teammate have units in its territory. The territory of an ally who would defend it counts too. Move the units out first, or disband them. A guard in a city you freed for an ally must also leave before you can declare War on that ally. The same goes for joining an ally’s War or a coalition’s, and for an Alliance that would start a War. A unit that their borders grew over doesn’t count while it waits or walks out through their closed land."
     },
     {
      "k": "p",
@@ -226,7 +262,7 @@
     },
     {
      "k": "p",
-     "t": "A Peace offer is between two teams. Both must agree. It ends only the war between them. Wars with their allies go on, and both Alliances stay. Making Peace on your own is not a betrayal. An incoming Peace offer opens full-screen peace talks once; choose Decide later to leave it under Empires in Diplomacy, where Answer brings it back. At War, Make a deal opens the table to make Peace. Declaring War opens a full-screen declaration that names who joins and who is asked to join."
+     "t": "A Peace offer is between two teams. Both must agree. It ends only the war between them. Wars with their allies go on, and both Alliances stay. Making Peace on your own is not a betrayal. An incoming Peace offer opens full-screen peace talks once; choose Decide later to leave it in Diplomacy, where Answer brings it back. At War, Make a deal opens the table to make Peace. Declaring War opens a full-screen declaration that names who joins and who is asked to join."
     },
     {
      "k": "p",
@@ -238,7 +274,7 @@
     },
     {
      "k": "p",
-     "t": "The Relations tab in Diplomacy shows every met empire’s Peace, Alliance and War relationships in one table."
+     "t": "At the foot of Diplomacy, click “Wars and Alliances between all empires” to see in one table who is at War, allied or at Peace."
     },
     {
      "k": "h",
@@ -254,7 +290,7 @@
     },
     {
      "k": "p",
-     "t": "Camps appear in the fog from turn 10, away from cities and units. Each has a guard that never leaves and a scout. Barbarians are always hostile, so you never need to declare War on them."
+     "t": "From turn 10, a new camp appears in the fog every 6 turns. It is at least 6 tiles from every city and every other camp, and 3 from any empire’s unit. If no place fits, none appears. Each has a guard that never leaves and a scout. Barbarians are always hostile, so you never need to declare War on them."
     },
     {
      "k": "p",
@@ -536,7 +572,7 @@
     },
     {
      "k": "row",
-     "t": "World War · **Oil** · Tanks and Fighters cost Machines and Oil. Infantry and Artillery cost Munitions. Bombers cost all three · Combustion"
+     "t": "Electronic Age · **Oil** · Tanks and Fighters cost Machines and Oil. Infantry and Artillery cost Munitions. Bombers cost all three · Combustion"
     },
     {
      "k": "row",
@@ -572,11 +608,11 @@
     },
     {
      "k": "p",
-     "t": "**The world market.** Open Diplomacy, then World market, or click a material’s chip in the top bar and choose Buy or Sell. You can trade any material whose technology you know, at any time. You need no road and no Peace. What you buy, and the Gold for what you sell, arrive next turn. You can buy or sell up to 50 of each material a turn."
+     "t": "**The world market.** Open Trade and choose a material, or click a material’s chip in the top bar and choose Buy or Sell. You can trade any material whose technology you know, at any time. You need no road and no Peace. What you buy, and the Gold for what you sell, arrive next turn. You can buy or sell up to 50 of each material a turn."
     },
     {
      "k": "p",
-     "t": "The price you see is the price you pay. You pay at once, and an order always fills, whatever other empires buy that turn. The market supplies what you buy, even when no empire sells it. Buying raises the price for the next turn, and selling lowers it. Prices move only when someone trades. Buying costs about a third more than selling the same amount pays, so buying to sell again pays only after the price has risen by more than that. News, beside Trade, shows who bought and sold what in the last 20 turns."
+     "t": "The price you see is the price you pay. You pay at once, and an order always fills, whatever other empires buy that turn. The market supplies what you buy, even when no empire sells it. Buying raises the price for the next turn, and selling lowers it. Prices move only when someone trades. Buying costs about a third more than selling the same amount pays, so buying to sell again pays only after the price has risen by more than that. News, in Trade, shows who bought and sold what in the last 20 turns."
     },
     {
      "k": "p",
@@ -680,7 +716,7 @@
     },
     {
      "k": "p",
-     "t": "**Provinces.** You run your first five cities. Later cities go to provinces, whose governors choose what they build. A new city joins the nearest province with room if one of its cities is within six tiles. Otherwise it starts a new province. Each province holds up to five cities. On the map, dots or dashes run just inside each province’s border. In one of its cities or on the Cities screen, choose what each governor puts first: Food, Industry, Gold, Science or a balance. The Inca can’t choose Gold, and Egypt can’t choose Industry. What a governor chooses gets +10% Production; Egypt gets +10% build progress, or +10% surplus Food on Grow. You can order anything in a province city at normal speed, and the governor carries on when your queue is empty. A governor builds a Factory when you have the Steel for it. Governors never build units, Walls or wonders, and they ask you before they build a Forge. The question opens on the city’s build list, like any choice of what to build."
+     "t": "**Provinces.** You run your first five cities. Later cities go to provinces, whose governors choose what they build. A new city joins the nearest province with room if one of its cities is within six tiles. Otherwise it starts a new province. Each province holds up to five cities. On the map, dots or dashes run just inside each province’s border. In one of its cities or in Cities, choose what each governor puts first: Food, Industry, Gold, Science or a balance. The Inca can’t choose Gold, and Egypt can’t choose Industry. What a governor chooses gets +10% Production; Egypt gets +10% build progress, or +10% surplus Food on Grow. You can order anything in a province city at normal speed, and the governor carries on when your queue is empty. A governor builds a Factory when you have the Steel for it. Governors never build units, Walls or wonders, and they ask you before they build a Forge. The question opens on the city’s build list, like any choice of what to build."
     },
     {
      "k": "p",
@@ -724,11 +760,11 @@
     },
     {
      "k": "p",
-     "t": "There are nine eras: Ancient, Classical, Medieval, Renaissance, Industrial, Machine Age, World War, Modern and Future, with five to seven technologies each. Researching a technology requires its direct prerequisites and every technology two or more eras back. You can research into the next era along an unlocked branch before finishing your current era. If a technology gives your people nothing, you skip it. You know it from the start, and it counts as met for later branches. Egypt can research Bronze Working and Assembly Line and use its Workshops and Factories for industry. Egypt’s Markets start at 2 Gold and its Banks add 3. Guilds adds 1 Gold per Market and Assembly Line adds 1 per Bank, including upgraded buildings. A technology lists a wonder only if one of your missions can ask for it and you can build any building it needs. The Aztecs skip Chivalry because they have no horses. They still research Horsemanship because it improves Pastures and Ranches. Finishing the last technology of an era enters the next era that turn, and every empire sees it. Research opens a full-screen tree. Each card lists everything the technology gives you. Click a card to switch your research path to it; if it needs other technologies first, they are queued ahead of it. That works for a technology several eras ahead too: one click sets the path through every technology on the way, cheapest first. Lines connect prerequisites, and numbered cards show your research order. With a mouse, hover a card to preview the path a click would switch to and when it would finish. Hover its + button, or hold Shift, to preview adding it to your queue."
+     "t": "There are nine eras: Ancient, Classical, Medieval, Renaissance, Industrial, Machine Age, Electronic Age, Modern and Future, with five to seven technologies each. Researching a technology requires its direct prerequisites and every technology two or more eras back. You can research into the next era along an unlocked branch before finishing your current era. If a technology gives your people nothing, you skip it. You know it from the start, and it counts as met for later branches. Egypt can research Bronze Working and Assembly Line and use its Workshops and Factories for industry. Egypt’s Markets start at 2 Gold and its Banks add 3. Guilds adds 1 Gold per Market and Assembly Line adds 1 per Bank, including upgraded buildings. A technology lists a wonder only if one of your missions can ask for it and you can build any building it needs. The Aztecs skip Chivalry because they have no horses. They still research Horsemanship because it improves Pastures and Ranches. Finishing the last technology of an era enters the next era that turn, and every empire sees it. Research opens a full-screen tree. Cards show available and queued technologies, with a picture of each thing they give. Pictures without a card show later technologies. Small discs show what you know. Click a technology to switch your research path to it; if it needs other technologies first, they are queued ahead of it. That works for a technology several eras ahead too: one click sets the path through every technology on the way, cheapest first. Lines join a technology to what it needs. Numbered cards, and the row along the bottom, show your research order. Hover a technology to read what it gives, what it needs and what it leads to. It also previews the path a click would switch to, and when it would finish. Hover its + button, or hold Shift, to preview adding it to your queue."
     },
     {
      "k": "p",
-     "t": "The queue can span eras. Clicking a new technology switches your research path to it; Shift+click or the card’s + button adds it (and anything it needs) to the end of your queue instead. Click a queued technology, then choose Research now to move it to the front, or Remove from queue to drop it. Hide details puts the side panel away so more of the tree fits. The queue carries on as technologies finish."
+     "t": "The queue can span eras. Clicking a new technology switches your research path to it; Shift+click or the card’s + button adds it (and anything it needs) to the end of your queue instead. In the row along the bottom, × removes a technology. Hover one that needs nothing more and choose Research now to move it to the front. Show details opens a side panel with forecasts for your cities and units, and Research now is there while it is open. Drag the tree or turn the mouse wheel to move along it. The queue carries on as technologies finish."
     },
     {
      "k": "p",
@@ -776,7 +812,7 @@
     },
     {
      "k": "dd",
-     "t": "Rifling unlocks Riflemen. Military Science makes land units cost 10% less Production. Ballistics unlocks Field Cannons and gives ranged land units 1 more experience per shot at a unit. Industrialization unlocks Factories and Fertilizer Works. Steam Power unlocks the Suez Canal and adds 1 Production to resource Mines. Railways gives units starting on roads +2 moves and extends Roadworks links to 12 tiles. It raises the shared Food bonus from 10% to 20%. Machine Age: Replaceable Parts unlocks Trench Infantry. Assembly Line unlocks the Highland Park Ford Plant and adds 2 Production per Factory. Combustion reveals Oil and adds 1 Gold per Oil Well. Automobile unlocks Early Tanks. Indirect Fire unlocks Howitzers. Flight unlocks Biplanes and lets cities see 1 tile farther. Electricity unlocks Stock Exchanges and adds 1 Science for each University and Research Lab. World War: Mass Mobilisation unlocks Infantry and Artillery, and heals aircraft 10 more in their hangar. Penicillin helps resting land units heal 10 more in your territory and 5 more outside it. Armoured Warfare unlocks Tanks. Air Power unlocks Fighters and Bombers. Electronics unlocks Research Labs and Bletchley Park. Refrigeration raises the shared Food bonus to 30%. Modern: Mechanised Warfare unlocks Mechanised Infantry (3 moves) and Main Battle Tanks. Semiconductors reveals Silicon and unlocks the Chip Fab. Guided Missiles unlocks Rocket Artillery (range 3), Air Defence and Kennedy Space Center. Jet Engines unlocks Jet Fighters and Jet Bombers, and Green Revolution unlocks Supermarkets and Aquaculture. Future: Autonomous Systems unlocks Combat Drones and Autonomous Armour. Robotics unlocks Hunter-Killers and Fab 18. Stealth Technology unlocks Stealth Fighters and Bombers and lets hangars hold 3 aircraft. Fusion Power adds 5 Production in every city. Recursive AI reveals the map to your team and adds 10% Production in every city, and can be researched again after the last technology. Egypt has no Production, so it gets none of these Production bonuses, except that Recursive AI makes Food that builds 10% more effective."
+     "t": "Rifling unlocks Riflemen. Military Science makes land units cost 10% less Production. Ballistics unlocks Field Cannons and gives ranged land units 1 more experience per shot at a unit. Industrialization unlocks Factories and Fertilizer Works. Steam Power unlocks the Suez Canal and adds 1 Production to resource Mines. Railways gives units starting on roads +2 moves and extends Roadworks links to 12 tiles. It raises the shared Food bonus from 10% to 20%. Machine Age: Replaceable Parts unlocks Trench Infantry. Assembly Line unlocks the Highland Park Ford Plant and adds 2 Production per Factory. Combustion reveals Oil and adds 1 Gold per Oil Well. Automobile unlocks Early Tanks. Indirect Fire unlocks Howitzers. Flight unlocks Biplanes and lets cities see 1 tile farther. Electricity unlocks Stock Exchanges and adds 1 Science for each University and Research Lab. Electronic Age: Mass Mobilisation unlocks Infantry and Artillery, and heals aircraft 10 more in their hangar. Penicillin helps resting land units heal 10 more in your territory and 5 more outside it. Armoured Warfare unlocks Tanks. Air Power unlocks Fighters and Bombers. Electronics unlocks Research Labs and Bletchley Park. Refrigeration raises the shared Food bonus to 30%. Modern: Mechanised Warfare unlocks Mechanised Infantry (3 moves) and Main Battle Tanks. Semiconductors reveals Silicon and unlocks the Chip Fab. Guided Missiles unlocks Rocket Artillery (range 3), Air Defence and Kennedy Space Center. Jet Engines unlocks Jet Fighters and Jet Bombers, and Green Revolution unlocks Supermarkets and Aquaculture. Future: Autonomous Systems unlocks Combat Drones and Autonomous Armour. Robotics unlocks Hunter-Killers and Fab 18. Stealth Technology unlocks Stealth Fighters and Bombers and lets hangars hold 3 aircraft. Fusion Power adds 5 Production in every city. Recursive AI reveals the map to your team and adds 10% Production in every city, and can be researched again after the last technology. Egypt has no Production, so it gets none of these Production bonuses, except that Recursive AI makes Food that builds 10% more effective."
     },
     {
      "k": "p",
@@ -1050,7 +1086,7 @@
     },
     {
      "k": "p",
-     "t": "The matchup is a number, never hidden. While both units are from before the World War era, the melee line gets +40% of its strength before bonuses against mounted. Mounted gets the same bonus charging ranged units, but none when they shoot at it. The forecast lists it as its own line. A newer unit can outweigh a counter's bonus, so keep your counter units up to date. Ranged has no class bonus: its range is its edge."
+     "t": "The matchup is a number, never hidden. While both units are from before the Electronic Age, the melee line gets +40% of its strength before bonuses against mounted. Mounted gets the same bonus charging ranged units, but none when they shoot at it. The forecast lists it as its own line. A newer unit can outweigh a counter's bonus, so keep your counter units up to date. Ranged has no class bonus: its range is its edge."
     },
     {
      "k": "p",
@@ -1058,7 +1094,7 @@
     },
     {
      "k": "p",
-     "t": "From the World War era on, there are no class bonuses, for or against. Units differ by strength, moves, range and cost."
+     "t": "From the Electronic Age on, there are no class bonuses, for or against. Units differ by strength, moves, range and cost."
     },
     {
      "k": "p",
@@ -1094,7 +1130,7 @@
     },
     {
      "k": "p",
-     "t": "Flight unlocks the Biplane. Air Power, in the World War era, unlocks the Fighter and the Bomber. Jet Engines, in the Modern era, unlocks the Jet Fighter and the Jet Bomber. A Biplane costs 20 Machines, 10 Oil. A Fighter costs 30 Machines, 10 Oil. A Bomber costs 30 Machines, 30 Munitions, 10 Oil. A Jet Fighter costs 30 Microchips, 10 Oil. A Jet Bomber costs 30 Microchips, 30 Munitions, 10 Oil. A Stealth Fighter costs 30 Microchips, 10 Oil. A Stealth Bomber costs 30 Microchips, 30 Munitions, 10 Oil. You build aircraft like units, but they live in a city's hangar (2 per city). Select one from the city's Hangar line or the unit rotation to see its side card and its art on the city. They are never a garrison, cannot be attacked on a tile, never capture and cost no Gold upkeep. They are lost with their city when it is destroyed, unless you queue a Rebase to another of your cities with hangar room on its final turn. If the destination is full or also being destroyed this turn, they are lost with the city. The map rings what they cover while the aircraft or city is selected. When one is built, a card says what it does."
+     "t": "Flight unlocks the Biplane. Air Power, in the Electronic Age, unlocks the Fighter and the Bomber. Jet Engines, in the Modern era, unlocks the Jet Fighter and the Jet Bomber. A Biplane costs 20 Machines, 10 Oil. A Fighter costs 30 Machines, 10 Oil. A Bomber costs 30 Machines, 30 Munitions, 10 Oil. A Jet Fighter costs 30 Microchips, 10 Oil. A Jet Bomber costs 30 Microchips, 30 Munitions, 10 Oil. A Stealth Fighter costs 30 Microchips, 10 Oil. A Stealth Bomber costs 30 Microchips, 30 Munitions, 10 Oil. You build aircraft like units, but they live in a city's hangar (2 per city). Select one from the city's Hangar line or the unit rotation to see its side card and its art on the city. They are never a garrison, cannot be attacked on a tile, never capture and cost no Gold upkeep. They are lost with their city when it is destroyed, unless you queue a Rebase to another of your cities with hangar room on its final turn. If the destination is full or also being destroyed this turn, they are lost with the city. The map rings what they cover while the aircraft or city is selected. When one is built, a card says what it does."
     },
     {
      "k": "p",
@@ -1150,7 +1186,7 @@
     },
     {
      "k": "p",
-     "t": "Entering a road tile costs 1 move, whatever the terrain. A unit that starts its turn on a road has +1 move that turn, or +2 with Railways. Those extra moves can carry a unit past a friendly unit of the same class if it can reach a free tile beyond. Roadworks link cities within 8 tiles, or 12 once their owner knows Railways. Everyone may use every road, rivals and enemies too. A road never opens a border, though. Peace still keeps foreign armies out, except inside the land of whoever holds a Yam Relay Station."
+     "t": "Entering a road tile costs 1 move, whatever the terrain. A unit that starts its turn on a road has +1 move that turn, or +2 with Railways. Those extra moves can carry a unit past a friendly unit of the same class if it can reach a free tile beyond. Roadworks link cities within 8 tiles, or 12 once their owner knows Railways. Everyone may use every road, rivals and enemies too. Roads never open borders."
     },
     {
      "k": "p",
@@ -1270,7 +1306,15 @@
     },
     {
      "k": "p",
-     "t": "Standing Walls repair 20 a turn after 5 quiet turns with no enemy military unit next to the city. You can also restore a damaged bar right away with Upgrade Walls, or Repair Walls at maximum fortification (+50%). Broken Walls never regrow: build Walls again to restore your era’s base bar (upgrades reset on breach). None of these can be finished or bought while the city is under attack: hit this turn or last turn, or with an enemy military unit next to it. The build waits. A city can be captured only at 0 health, so a captured city never has Walls."
+     "t": "Build Walls even during a siege. Work happens after combat. Half-built Walls absorb hits and give half their strength bonus, but the city can’t fire until you finish. Hits destroy progress even if you switch builds."
+    },
+    {
+     "k": "p",
+     "t": "Choose Reinforce Walls before an attack to spend the city’s output on repairs after combat. If the Walls fall, the city starts again without upgrades. Upgrade Walls and the Walls of Constantinople must wait."
+    },
+    {
+     "k": "p",
+     "t": "Completed Walls keep their strength and fire until breached. They recover 20 health a turn after 5 quiet turns with no enemy military unit next to the city. Broken Walls need new construction."
     },
     {
      "k": "p",
@@ -1290,7 +1334,7 @@
     },
     {
      "k": "p",
-     "t": "A city without Walls cannot fire at all. Only its city health and its garrison defend it, which is why an early rush works. Walls are the counter. The Walls are drawn around the city on the map, and the city panel says whether it can fire. When your unit starts within range of a walled city, the forecast for attacking that city shows the expected shot."
+     "t": "A city needs completed Walls to fire. The Walls are drawn around the city on the map, and the city panel says whether it can fire. When your unit starts within range of a walled city, the forecast for attacking that city shows the expected shot."
     },
     {
      "k": "p",
@@ -1346,7 +1390,7 @@
     },
     {
      "k": "p",
-     "t": "**Freeing a city.** Take back a city your ally or teammate lost, and it returns to them at once with all its people and buildings. You get no capture reward. In an ally’s city, the unit that freed it may stay on guard. Once it leaves, it can’t come back, and no other unit of yours can take its place. The guard leaves in three other cases. Your ally sends in a soldier who stands beside the city, and the two change places. An empire you are at Peace with attacks the city. Your Alliance ends. The turn report says which. Teammates’ units come and go freely."
+     "t": "**Freeing a city.** Take back a city your ally or teammate lost, and it returns to them at once with all its people and buildings. You get no capture reward. In an ally’s city, the unit that freed it may stay on guard. Once it leaves, it can’t come back, and no other unit of yours can take its place. Your ally can send a soldier from a neighboring tile to change places with the guard. The guard moves out at once if an empire you are at Peace with attacks the city. If your Alliance ends and the border closes, the guard starts walking out next turn. If you sign Open Borders while it is still there, it moves out at once. It also moves out at once if War begins with the city’s owner while the guard is boxed in. Teammates’ units come and go freely."
     },
     {
      "k": "h",
@@ -1358,7 +1402,7 @@
     },
     {
      "k": "p",
-     "t": "Skip (Space) lasts one turn: the unit does nothing and asks for orders again next turn. Military units on land can Fortify (F). Civilians, Scouts and units at sea can Sleep (F). Heal (H) is for a damaged unit. It rests and heals at the usual rate; the Heal button shows the rate and the turns to full. The turn the unit is at full health the order ends, a notice says so and the unit asks for orders. A unit that takes damage gets no healing from resting that turn. It wakes early for a new enemy like Fortify and Sleep. It heals nothing in closed foreign land, where the button is off. If Peace or expanding borders close the land under a healing unit, the order ends with a notice and it asks for orders again. An enemy military unit wakes either order once, with a notice, when it comes into sight within the unit’s full movement range. It counts whether the enemy arrives or walks closer. Sight shared by your team counts, but explored fog does not. Enemies already that close when you choose the order do not wake it again unless they leave that range and return. A different enemy arriving also wakes it. A waiting ranged unit does not fire, and any new order replaces Fortify, Sleep or Heal. Units left without orders stay put and return next turn."
+     "t": "Skip (Space) lasts one turn: the unit does nothing and asks for orders again next turn. Military units on land can Fortify (F). Civilians, Scouts and units at sea can Sleep (F). Heal (H) is for a damaged unit. It rests and heals at the usual rate; the Heal button shows the rate and the turns to full. The turn the unit is at full health the order ends, a notice says so and the unit asks for orders. A unit that takes damage gets no healing from resting that turn. It wakes early for a new enemy like Fortify and Sleep. It heals nothing in closed foreign land, where it must move out. If Peace or expanding borders close the land under a healing unit, the order ends with a notice and it asks for orders again. An enemy military unit wakes either order once, with a notice, when it comes into sight within the unit’s full movement range. It counts whether the enemy arrives or walks closer. Sight shared by your team counts, but explored fog does not. Enemies already that close when you choose the order do not wake it again unless they leave that range and return. A different enemy arriving also wakes it. A waiting ranged unit does not fire, and any new order replaces Fortify, Sleep or Heal. Units left without orders stay put unless they must leave closed land."
     },
     {
      "k": "p",
@@ -1460,11 +1504,23 @@
     },
     {
      "k": "p",
+     "t": "**Choosing a mission.** When a new pair opens, you must begin one of those missions in a city before you can end your turn. If neither can begin, the choice waits. If you undo the order this turn, you still have to choose. You can stop the mission on a later turn without choosing a replacement. After victory, missions are optional."
+    },
+    {
+     "k": "p",
      "t": "**Fighting.** At least seven missions in every tree require combat. Some ask you to take a city, defeat rival units or win a payment in a peace agreement. Without a War you can score nine at most, so no empire wins in peace."
     },
     {
      "k": "p",
-     "t": "**Named cities.** The card of a mission to take a city shows its target cities, up to three. You don’t choose between them. From the turn after you begin, taking any one counts. A city you take on the turn you begin doesn’t. Select a target to see it on the map. They are the nearest that fit the card, counted by the moves your army needs from any of your cities. If no city fits, it names the nearest of any kind. You must have explored them and met their owners. They are never a teammate’s or an ally’s."
+     "t": "**Mongol missions.** For Avenge the envoys, finish razing occupied rival cities until your fires have removed 8 population. Pausing keeps the count. Peace or losing an unfinished city clears its count. The last loss comes before Peace. Capture and bombardment losses, first capitals and cities your team founded or owns never count. Each destruction carries the usual conquest points."
+    },
+    {
+     "k": "p",
+     "t": "For Seize the craftsmen, choose one reachable rival city where you have seen a Forge, Ruhr Foundry or Factory. Scout if none are known. Only the chosen city counts, even if its buildings change. Take it after the turn you begin, make Peace and bring a unit that held it to your capital or a tile next to it."
+    },
+    {
+     "k": "p",
+     "t": "**Named cities.** Usually the card of a mission to take a city shows its target cities, up to three. You don’t choose between them. From the turn after you begin, taking any one counts. A city you take on the turn you begin doesn’t. Select a target to see it on the map. They are the nearest that fit the card, counted by the moves your army needs from any of your cities. If no city fits, it names the nearest of any kind. You must have explored them and met their owners. They are never a teammate’s or an ally’s."
     },
     {
      "k": "p",
@@ -1560,7 +1616,7 @@
     },
     {
      "k": "li",
-     "t": "World War: Bletchley Park (Electronics, +3 Science)."
+     "t": "Electronic Age: Bletchley Park (Electronics, +3 Science)."
     },
     {
      "k": "li",
@@ -1620,7 +1676,7 @@
     },
     {
      "k": "p",
-     "t": "**The Yam Network (Mongols):** build the Yam Relay Station on an owned land tile within three tiles of its city. It replaces that tile’s yield and improvement, and costs 600 Production, or Gold. Finishing it lays roads between every city on the map and the station’s city, including enemy cities (see Roads). Whoever holds its tile opens their land at Peace to all empires’ units. Capturing the city takes the tile and the open road; a Celtic sack destroys the station. When the holder changes, units standing on land that has just closed must move out."
+     "t": "**The Yam Network (Mongols):** build the Yam Relay Station on an owned land tile within three tiles of its city. It replaces that tile’s yield and improvement, and costs 600 Production, or Gold. Finishing it lays roads between every city on the map and the station’s city, including enemy cities (see Roads). Capturing the city takes the Station. A Celtic sack destroys it."
     },
     {
      "k": "p",
@@ -2122,7 +2178,7 @@
     },
     {
      "k": "p",
-     "t": "**Price:** Barbarians spawn more camps on Rome’s frontier and prefer raiding Roman cities."
+     "t": "**Price:** Two barbarian camps appear near Rome’s cities on turn 10. After that, whenever a new camp is due and none is near Rome’s cities, it appears there. Barbarian scouts look for Roman cities first."
     },
     {
      "k": "p",
@@ -3140,7 +3196,7 @@
     },
     {
      "k": "p",
-     "t": "**In the game.** Needs Mass Mobilisation. 52 strength, 66 ranged · range 2, 2 moves. World War gun line. Fires over terrain at visible targets. Its built-in Siege does full damage to Walls up to level VI."
+     "t": "**In the game.** Needs Mass Mobilisation. 52 strength, 66 ranged · range 2, 2 moves. Electronic Age gun line. Fires over terrain at visible targets. Its built-in Siege does full damage to Walls up to level VI."
     },
     {
      "k": "h",
@@ -3148,7 +3204,7 @@
     },
     {
      "k": "p",
-     "t": "**In the game.** Needs Armoured Warfare. 64 strength, 5 moves. Armour of the World War era."
+     "t": "**In the game.** Needs Armoured Warfare. 64 strength, 5 moves. Armour of the Electronic Age."
     },
     {
      "k": "h",
@@ -3962,7 +4018,7 @@
     },
     {
      "k": "dd",
-     "t": "In setup, switch Seat 1 from You to AI to watch an AI-only match. Use the playback bar to step backward or forward, and press Space to play or pause. Press F to fit the whole map, H to hide the panels for a clean view, choose 8× to skip turn animations, or click Rec to save a map video. Switch between God view and any empire’s fogged view from the bar or the rivals list, and press L for the Turn report. The advisor stays off because spectators give no orders."
+     "t": "In setup, switch Seat 1 from You to AI to watch an AI-only match. Use the playback bar to step backward or forward, and press Space to play or pause. Press F to fit the whole map, H to hide the panels for a clean view, choose 8× to skip turn animations, or click Rec to save a map video. Switch between God view and any empire’s fogged view from the bar or the rivals list. Press C for the cities of the empire you watch and L for the Turn report. The advisor stays off because spectators give no orders."
     },
     {
      "k": "dt",
@@ -3986,7 +4042,7 @@
     },
     {
      "k": "dd",
-     "t": "Click a technology to switch your research path to it, with anything it needs queued ahead of it. Shift+click or click + to add it to your queue. Its details open beside the tree."
+     "t": "Click a technology to switch your research path to it, with anything it needs queued ahead of it. Shift+click or click + to add it to your queue. Choose Show details to open the side panel."
     },
     {
      "k": "dt",
@@ -4050,7 +4106,7 @@
     },
     {
      "k": "dd",
-     "t": "Open the Cities overview: every city of yours with its population, Food, Production, Gold, Science, defence and what it is building. Click a heading to sort, click a city to go to it. World wonders and costly buildings say which city builds them fastest, wherever you choose them."
+     "t": "Open Cities: every city of yours with its population, Production, Gold and what it is building. Click a heading to sort, click a city to open it. All columns adds Food, Science and strength, if the window is wide enough. Press C again to go back. World wonders and costly buildings say which city builds them fastest, wherever you choose them."
     },
     {
      "k": "dt",
@@ -4066,7 +4122,7 @@
     },
     {
      "k": "dd",
-     "t": "First closes whatever covers the map (Turn report, Diplomacy, Research, How to Play). Then cycles pending decisions: units and aircraft, then idle cities, then research. In each group it goes to the nearest one next. When none remain, end the turn or Ready. Choosing Build advances to the next decision, with mouse, touch or keyboard. To reopen the city, use the Cities overview (C). Shift+click (on a touch screen, + Queue) keeps the panel open. Escape from a focused control returns to the map."
+     "t": "First closes whatever covers the map (Turn report, Research, How to Play). Then it steps through units and aircraft, any new mission choice, idle cities and research. In each group it goes to the nearest one next. When none remain, it closes the panel of sections beside the map, if that is open. Then it ends the turn or readies your seat. Choosing Build advances to the next decision, with mouse, touch or keyboard. To reopen the city, open Cities (C). Shift+click (on a touch screen, + Queue) keeps the panel open. Escape from a focused control returns to the map."
     },
     {
      "k": "dt",
@@ -4074,7 +4130,7 @@
     },
     {
      "k": "dd",
-     "t": "End turn or Ready. If decisions remain, review the list and confirm once or go to the first decision. The End Turn button and Ready anyway use the same review."
+     "t": "End turn or Ready. If the list says “Choose a mission”, pick one and its city first. You can review or skip other unfinished decisions."
     },
     {
      "k": "dt",
@@ -4210,7 +4266,15 @@
     },
     {
      "k": "p",
-     "t": "Not now moves the advisor to its next decision. You can turn the advisor off in Settings. Once you have done a routine step on 3 different turns, the advisor stops pointing at it. Routine steps are moving a unit, Fortify, Sleep, Skip, Auto-explore, End turn and Close Research. It still recommends builds, research, new cities and attacks. It teaches the research queue once. To see routine pointers again, use Show every step again in Settings."
+     "t": "Not now moves the advisor to its next decision."
+    },
+    {
+     "k": "p",
+     "t": "Choose Only important tips to hear less in this game. The advisor then waits at a smaller size, and you can still ask questions. It speaks up only about something important you may have missed, such as a city losing Food, an enemy near an undefended city or a city that could grow faster. Choose Show all tips to hear the rest again. You can also change this in Settings."
+    },
+    {
+     "k": "p",
+     "t": "Once you have done a routine step on 3 different turns, the advisor stops pointing at it. Routine steps are moving a unit, Fortify, Sleep, Skip, Auto-explore, End turn and Close Research. It still recommends builds, research, new cities and attacks. It teaches the research queue once. To see routine pointers again, use Show every step again in Settings."
     },
     {
      "k": "p",
@@ -4408,7 +4472,7 @@
     },
     {
      "k": "p",
-     "t": "Machine Age and World War music uses Public Domain and CC0 orchestral recordings from Musopen (https://musopen.org/) and the Peabody Symphony Orchestra (Wikimedia Commons (https://commons.wikimedia.org/)), edited for Legatum."
+     "t": "Machine Age and Electronic Age music uses Public Domain and CC0 orchestral recordings from Musopen (https://musopen.org/) and the Peabody Symphony Orchestra (Wikimedia Commons (https://commons.wikimedia.org/)), edited for Legatum."
     },
     {
      "k": "li",

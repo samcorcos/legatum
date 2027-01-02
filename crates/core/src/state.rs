@@ -699,7 +699,10 @@ pub struct City {
     #[serde(default)]
     pub bought: Option<ProductionPurchase>,
     pub buildings: KindSet<BuildingKind>,
-    /// Completed Walls level, 0 when unwalled. Scales automatically with the owner's era.
+    /// Fraction of a point of wall health, in units of 1 / Walls cost.
+    #[serde(default, skip_serializing_if = "is_zero_i32")]
+    pub walls_fraction: i32,
+    /// Physical Walls level, including partial construction. The building unlocks fire. Scales automatically with the owner's era.
     #[serde(default, skip_serializing_if = "is_zero_u8")]
     pub walls_level: u8,
     /// Stackable `UpgradeWalls` fortification count (0..=`data::MAX_WALL_UPGRADES`); each adds
@@ -754,6 +757,19 @@ pub struct City {
 }
 
 impl City {
+    pub fn wall_defense(&self) -> crate::combat::WallDefense {
+        crate::combat::WallDefense {
+            tier: self.wall_tier(),
+            complete: self.walls_complete(),
+            hp: self.walls_hp(),
+            max: self.walls_max_hp(),
+        }
+    }
+
+    pub fn walls_complete(&self) -> bool {
+        crate::data::has_building(&self.buildings, BuildingKind::Walls)
+    }
+
     pub fn wall_tier(&self) -> u8 {
         crate::data::wall_tier(self)
     }
@@ -961,6 +977,9 @@ pub struct CityMemory {
     /// Public observation of the Workshop line, used to reconstruct a city under fog.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub has_workshop: bool,
+    /// A Forge or upgrade at the last observation, including a Ruhr Foundry.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub has_forge: bool,
     /// Public observation of an Air Defence (`BuildingKind::AirDefence`): an attacker's forecast
     /// shows it, as it shows Walls.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -996,12 +1015,13 @@ impl From<&City> for CityMemory {
             name: city.name.clone(),
             population: city.population,
             hp: city.hp,
-            walls: city.wall_tier() > 0,
+            walls: city.walls_complete(),
             walls_level: city.wall_tier(),
             walls_upgrades: city.walls_upgrades,
             walls_damage: city.walls_damage,
             citadel: city.wall_tier() >= 2,
             star_fort: city.wall_tier() >= 3,
+            has_forge: crate::data::has_building(&city.buildings, BuildingKind::Forge),
             has_workshop: city
                 .buildings
                 .iter()
@@ -1035,6 +1055,7 @@ impl CityMemory {
                 citadel: false,
                 star_fort: false,
                 has_workshop: false,
+                has_forge: false,
                 has_air_defence: false,
                 walls_breached_by: None,
                 constantinople_walls: false,
@@ -1070,6 +1091,7 @@ impl CityMemory {
             citadel,
             star_fort,
             has_workshop,
+            has_forge,
             has_air_defence,
             walls_breached_by,
             constantinople_walls,
@@ -1083,12 +1105,13 @@ impl CityMemory {
         }
         *population = city.population;
         *hp = city.hp;
-        *walls = wall_tier > 0;
+        *walls = city.walls_complete();
         *walls_level = wall_tier;
         *walls_upgrades = city.walls_upgrades;
         *walls_damage = city.walls_damage;
         *citadel = wall_tier >= 2;
         *star_fort = wall_tier >= 3;
+        *has_forge = crate::data::has_building(&city.buildings, BuildingKind::Forge);
         *has_workshop = city
             .buildings
             .iter()
@@ -1116,6 +1139,7 @@ impl CityMemory {
             citadel: false,
             star_fort: false,
             has_workshop: false,
+            has_forge: false,
             has_air_defence: false,
             walls_breached_by: None,
             constantinople_walls: false,
@@ -1225,6 +1249,9 @@ pub struct Player {
     /// Mission trees: the missions this empire has begun, by `missions::Slot::key`.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub missions: BTreeMap<u8, crate::missions::MissionRecord>,
+    /// Highest chapter where an unfinished mission stopped and its record was removed.
+    #[serde(default, skip_serializing_if = "is_zero_u8")]
+    pub stopped_mission_chapter: u8,
     /// Mission trees: the rival cities a `Take` was credited with, and in which War
     /// (`missions::targets`): one city counts once in each War.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -1561,6 +1588,7 @@ static BARBARIAN_PLAYER: std::sync::LazyLock<Player> = std::sync::LazyLock::new(
         offer: false,
     },
     missions: Default::default(),
+    stopped_mission_chapter: 0,
     mission_cities: BTreeMap::new(),
     faction_goal_done: false,
     hall_city: None,

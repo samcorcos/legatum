@@ -813,13 +813,27 @@ pub struct MarketView {
     pub news: Vec<MarketNews>,
 }
 
-/// The news of `kind` that `p` may read.
+/// The news of `kind` that `p` may read: an empire it has not met has no name.
 fn news(state: &GameState, p: PlayerId, kind: SupplyKind) -> Vec<MarketNews> {
     let mine = state.player(p).team;
-    let known = |other: PlayerId| {
+    news_naming(state, kind, |other| {
         let team = state.player(other).team;
         team == mine || state.diplomacy.as_ref().is_none_or(|d| d.met(mine, team))
-    };
+    })
+}
+
+/// The news with every trader named, for the view that hides nothing (`view::observer_view_for`).
+pub(crate) fn name_every_trader(state: &GameState, rows: &mut [MarketView]) {
+    for row in rows {
+        row.news = news_naming(state, row.kind, |_| true);
+    }
+}
+
+fn news_naming(
+    state: &GameState,
+    kind: SupplyKind,
+    known: impl Fn(PlayerId) -> bool,
+) -> Vec<MarketNews> {
     let mut after = traded(state, kind);
     let mut news: Vec<MarketNews> = Vec::new();
     let trades: Vec<&Trade> = (state.market_trades.iter())

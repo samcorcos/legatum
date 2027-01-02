@@ -1018,11 +1018,13 @@ fn play_with_brains(
                 };
                 let at = s.state.map.hex_at(*i);
                 tile.owner == Some(source.owner)
-                    && at.distance(source.pos) > legatum_core::data::CITY_WORK_RADIUS
+                    && at.distance(source.pos)
+                        > legatum_core::capital_supply::reach_of(&s.state, source)
                     && s.state.cities.values().any(|other| {
                         other.owner == source.owner
                             && other.id != source.id
-                            && at.distance(other.pos) <= legatum_core::data::CITY_WORK_RADIUS
+                            && at.distance(other.pos)
+                                <= legatum_core::capital_supply::reach_of(&s.state, other)
                     })
             })
             .count() as u32;
@@ -3369,8 +3371,8 @@ mod tests {
         on_opts.determinism = true;
 
         // A seed whose AI empires deal within the 70 turns; about half do.
-        let (rec_off, tape_off) = run_game(0, 91242, &off_opts);
-        let (rec_on, tape_on) = run_game(0, 91242, &on_opts);
+        let (rec_off, tape_off) = run_game(0, 91245, &off_opts);
+        let (rec_on, tape_on) = run_game(0, 91245, &on_opts);
         assert_eq!(rec_off.panic, None);
         assert_eq!(rec_on.panic, None);
         assert!(

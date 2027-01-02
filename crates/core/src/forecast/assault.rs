@@ -85,6 +85,9 @@ pub struct AssaultShare {
     /// Expected damage that gets past the city to the garrison and supporters.
     #[serde(default)]
     pub defenders: i32,
+    /// This hit counts toward the death of the visible garrison.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub garrison_kill: bool,
     /// Population lost to this hit: ranged fire always leaves the last one.
     #[serde(default, skip_serializing_if = "crate::state::is_zero_u32")]
     pub population: u32,
@@ -104,6 +107,7 @@ impl AssaultShare {
             walls: 0,
             city_hp: 0,
             defenders: 0,
+            garrison_kill: false,
             population: 0,
             intercepted: false,
         }
@@ -239,7 +243,7 @@ fn hit_for(
     };
     let (to_garrison, garrison_defense) =
         garrison.map_or_else(|| (attack(None, false), 0), |g| versus(g, g.fortify));
-    let tier = u8::from(city.walls) + city.fort_tier();
+    let tier = city.wall_defense().tier;
     let covered = siege_cover(view, u);
     let air = crate::data::is_aircraft(u.kind);
     Hit {
@@ -258,7 +262,7 @@ fn hit_for(
             view.rule_experiments,
             view.faction_of(city.owner),
             city.population,
-            tier,
+            city.wall_defense(),
             covered,
             city.hp,
             view.era_of(city.owner),
@@ -529,6 +533,11 @@ fn run(
                 let d = direct_g.expect("a hit on a fallen city's guard");
                 (d, d, false)
             };
+            // The battle event credits the full hit, even when another simultaneous
+            // attack used up the last health. The displayed shares stay capped.
+            if garrison_alive_before {
+                shares[i].garrison_kill = shares[i].walls + shares[i].city_hp + past > 0;
+            }
             if past <= 0 || base <= 0 {
                 continue;
             }
@@ -581,6 +590,17 @@ fn run(
                 shares[i].bombard(&mut population);
             }
             shares[i].defenders += dealt_past;
+        }
+        if garrison_alive_before {
+            let lethal = g.is_some_and(|hp| hp <= 0);
+            for &(i, _) in &stage {
+                let share = &mut shares[i];
+                share.garrison_kill = crate::rules::battle::counts_for_kill(
+                    share.garrison_kill,
+                    city_at_front,
+                    lethal,
+                );
+            }
         }
         if ranged {
             resnapshot = stage.len() > held.len();
@@ -658,6 +678,11 @@ fn run(
             let hit = combat::city_hit(walls, 0, h.city_damage(), h.percent);
             walls -= hit.walls;
             shares[i].walls = hit.walls;
+        }
+    }
+    if g.is_some_and(|hp| hp > 0) {
+        for share in &mut shares {
+            share.garrison_kill = false;
         }
     }
     Outcome {

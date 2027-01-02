@@ -34,7 +34,7 @@ import { BANNER_BOTTOM, CITY_UNIT_DROP, HEX_SIZE, K, PIP_HALF, sealRadius, bound
 import { computeLabels, type MapLabel } from './labels';
 import { reachTiles } from './reach';
 import { cueBox, cueSpot, lossAlpha, spreadCues, tableCueSpot, townCueSpot, type MapCue, type ReportArrow } from './cues';
-import { drawPopulationNotches, drawSiegeBadge, drawSiegeBar, drawSiegeRing, drawSiegeSealRing, SIEGE_BAR_GAP, SIEGE_BAR_H, siegeBadgeBox, siegeRingBox, siegeSealRingBox, WALLS_STONE, WALLS_TRACK } from './siegeMark';
+import { stripeWall, drawPopulationNotches, drawSiegeBadge, drawSiegeBar, drawSiegeRing, drawSiegeSealRing, SIEGE_BAR_GAP, SIEGE_BAR_H, siegeBadgeBox, siegeRingBox, siegeSealRingBox, WALLS_STONE, WALLS_TRACK } from './siegeMark';
 import { cityExposed } from '../bombard';
 import type { SiegeLevel } from '../siege';
 import { embarkHullImage } from '../unitArt';
@@ -244,11 +244,8 @@ export function defenderAtContact(inp: RenderInput, blow: FxClash | FxShot, gone
   return contactPlace(inp, blow, 'defender');
 }
 
-export interface RenderInput {
-  /** The map is on its way to the Empire map, which draws the units' badges itself (`empireMap.ts`). */
-  empire?: boolean;
-  /** While the host is occupied, leave room for its next view. */
-  hostBusy?: boolean;
+/** What the 3D board says about the picture it has just shown. The page's marks need all of it in every frame, also in one that leaves the 3D picture alone. */
+export interface Stands {
   /** Every unit standing in 3D on this presented surface, living or falling, and where, in world pixels, and on which tile (`home`): on its way that is not yet where it is going. */
   modeledUnits?: ReadonlyMap<number, { x: number; y: number; home?: number; boarding?: Boarding }>;
   /** What machines on the move raise behind them (`Poses`). */
@@ -261,8 +258,6 @@ export interface RenderInput {
   paintedWoods?: boolean;
   /** The solid ruins are still being fetched for this presented surface, so none is painted for a moment only. */
   ruinsOnTheirWay?: boolean;
-  /** Units gliding outside a fight, on the same eased clock as `unitPos`. */
-  walks?: ReadonlyMap<number, import('./unitPoses').Walk>;
   /** Visible towns standing in 3D on this presented surface only. */
   modeledCities?: ReadonlySet<number>;
   /** Land works, camps, ruins and Royal Tombs standing in 3D on this presented surface only. */
@@ -273,6 +268,21 @@ export interface RenderInput {
   modeledLandmarks?: ReadonlySet<number>;
   /** Natural wonders with ground of their own on the 3D board, which need no painting. */
   modeledWonders?: ReadonlySet<number>;
+}
+/** Those facts alone. A new one that is missing here does not compile: marks drawn without it would jump on every hover. */
+export const standsOf = ({ modeledUnits, dust, paintedUnits, flyers, paintedWoods, ruinsOnTheirWay, modeledCities, modeledImprovements, workSides, modeledLandmarks, modeledWonders }: Stands): { [K in keyof Required<Stands>]: Stands[K] } =>
+  ({ modeledUnits, dust, paintedUnits, flyers, paintedWoods, ruinsOnTheirWay, modeledCities, modeledImprovements, workSides, modeledLandmarks, modeledWonders });
+
+/** What the 3D board is given to draw. It may answer only with `Stands`, which every later frame keeps. */
+export type BoardInput = Readonly<Omit<RenderInput, keyof Stands>> & Stands;
+
+export interface RenderInput extends Stands {
+  /** The map is on its way to the Empire map, which draws the units' badges itself (`empireMap.ts`). */
+  empire?: boolean;
+  /** While the host is occupied, leave room for its next view. */
+  hostBusy?: boolean;
+  /** Units gliding outside a fight, on the same eased clock as `unitPos`. */
+  walks?: ReadonlyMap<number, import('./unitPoses').Walk>;
   view: PlayerView;
   /** What this seat saw happen in the turn that just ended, one list a turn. */
   events?: readonly Event[];
@@ -507,13 +517,13 @@ export const perf = {
 
 // ---- movement reach for the selected unit ----
 
-let reachCache: { view: PlayerView; key: string; tiles: Set<number> } | null = null;
-export function reachOf(view: PlayerView, u: UnitView, from?: { pos: Hex; moves: number } | null): Set<number> {
+let reachCache: { view: PlayerView; key: string; tiles: Set<number>; pending?: ReadonlyMap<number, PendingMark> } | null = null;
+export function reachOf(view: PlayerView, u: UnitView, from?: { pos: Hex; moves: number } | null, pending?: ReadonlyMap<number, PendingMark>): Set<number> {
   const at = from ? { ...u, pos: from.pos } : u;
   const key = `${u.id}|${at.pos.q},${at.pos.r}|${from?.moves ?? 'full'}|${view.turn}|${view.me}`;
-  if (reachCache && reachCache.key === key && reachCache.view === view) return reachCache.tiles;
-  const tiles = reachTiles(view, at, from?.moves);
-  reachCache = { view, key, tiles };
+  if (reachCache && reachCache.key === key && reachCache.view === view && reachCache.pending === pending) return reachCache.tiles;
+  const tiles = reachTiles(view, at, from?.moves, pending);
+  reachCache = { view, key, tiles, pending };
   return tiles;
 }
 
@@ -1181,7 +1191,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { labelRe
     if (motion && motion.sx !== 1) ctx.restore();
     if (siege.has(c.id)) {
       const bar = cityBar(c);
-      drawSiegeBar(ctx, far.x, far.y - far.seal.ay + far.seal.h + 2, Math.max(30, far.seal.w), bar.value, bar.max, FONTS[look].sans, false, bar.walls, cityExposed(view, c) ? c.population : 0);
+      drawSiegeBar(ctx, far.x, far.y - far.seal.ay + far.seal.h + 2, Math.max(30, far.seal.w), bar.value, bar.max, FONTS[look].sans, false, bar.walls, cityExposed(view, c) ? c.population : 0, undefined, !c.walls);
     }
   }
 
@@ -1312,8 +1322,8 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { labelRe
         if (!edged?.get(u.id)?.gone && !veilOf(u.id)) unitHits.push({ id: u.id, hex: u.pos, rect: badgeRect(badge, r, u, faction, !!order, !!left) });
         if (target) {
           tableStrengthMarks.push({
-            theirs: matchupStrength(u, faction, strengthCue!.sel, false),
-            yours: matchupStrength(strengthCue!.sel, strengthCue!.selFaction, u, true),
+            theirs: matchupStrength(u, faction, strengthCue!.sel, false, view.rule_experiments),
+            yours: matchupStrength(strengthCue!.sel, strengthCue!.selFaction, u, true, view.rule_experiments),
             // Beside the cloth, never over its symbol.
             x: badge.x + box.half + (far ? 9 : 18),
             y: top,
@@ -1377,7 +1387,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { labelRe
       // Far zoom keeps only the strength cue's direction: a small rising or falling mark beside the roundel, in place of a rank badge,
       // deferred until after all unit roundels so a unit directly to the right never covers it.
       if (strengthCue?.targets.has(u.id)) {
-        const theirs = matchupStrength(u, factionOf.get(u.owner), strengthCue.sel, false), yours = matchupStrength(strengthCue.sel, strengthCue.selFaction, u, true);
+        const theirs = matchupStrength(u, factionOf.get(u.owner), strengthCue.sel, false, view.rule_experiments), yours = matchupStrength(strengthCue.sel, strengthCue.selFaction, u, true, view.rule_experiments);
         strengthMarks.push({ theirs, yours, x: x + tw + 6, y: y - tw, scale: 0.8, markOnly: true, neutral: strengthCue.neutralBarbarians && isBarbarian(u.owner) });
       }
       return;
@@ -1392,8 +1402,8 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { labelRe
     drawUnit(ctx, look, u, x, y, tw, dpr, u.owner === view.me, inp.pendingMarks.get(u.id), faction, !!siegePropFor(view, u), u.owner === view.me && isColoniaFounder(view, u.id), embarked, nameRoom ? { hexPx, out: ribbons } : null, doomed, isUnmet(u.owner));
     if (strengthCue?.targets.has(u.id)) {
       strengthMarks.push({
-        theirs: matchupStrength(u, faction, strengthCue.sel, false),
-        yours: matchupStrength(strengthCue.sel, strengthCue.selFaction, u, true),
+        theirs: matchupStrength(u, faction, strengthCue.sel, false, view.rule_experiments),
+        yours: matchupStrength(strengthCue.sel, strengthCue.selFaction, u, true, view.rule_experiments),
         x: x + tw * 0.95 + 5,
         y: y - tw * 0.85 - 5,
         scale: 1,
@@ -1446,7 +1456,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { labelRe
     if (open > 0) faded(r.id, () => drawVeteranName(ctx, layout, open));
   }
 
-  const pinHits = drawCityPins(ctx, inp.cityPins ?? [], (h) => vc.byTile.has(`${h.q},${h.r}`), S2, hexPx);
+  const pinHits = drawCityPins(ctx, inp.cityPins ?? [], (h) => vc.byTile.get(`${h.q},${h.r}`)?.sorted.length ?? 0, S2, hexPx, cam.table?.lean);
 
   // Team pings sit above the tokens and under every city banner. Armed, the hovered tile shows a ghost ring.
   if (inp.pings?.length) drawPings(ctx, inp.pings, S2, hexPx, S.tone.vellum, !!inp.reducedMotion);
@@ -1504,7 +1514,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { labelRe
         const barY = r.y + r.h + SIEGE_BAR_GAP;
         const bar = cityBar(c);
         ctx.globalAlpha = healthAlpha;
-        drawSiegeBar(ctx, x, barY, Math.min(Math.max(r.w - 8, 64), 128), bar.value, bar.max, FONTS[look].sans, true, bar.walls, cityExposed(view, c) ? c.population : 0, itemName({ kind: 'Building', building: 'Walls' }, view.players.find((p) => p.id === c.owner)?.faction));
+        drawSiegeBar(ctx, x, barY, Math.min(Math.max(r.w - 8, 64), 128), bar.value, bar.max, FONTS[look].sans, true, bar.walls, cityExposed(view, c) ? c.population : 0, itemName({ kind: 'Building', building: 'Walls' }, view.players.find((p) => p.id === c.owner)?.faction), !c.walls);
         if (meters.length) {
           ctx.globalAlpha = metersAlpha;
           drawBannerMeters(ctx, look, meters, x, barY + SIEGE_BAR_H + 4, dpr);
@@ -1531,6 +1541,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { labelRe
           // A Walls bar sits on a dark track with a small tower at its left end, so a rival's stone fill never reads as empty (UI review, PR 212).
           ctx.fillStyle = bar.walls ? WALLS_TRACK : TOKEN_INK.atlas.paper; ctx.fillRect(bx, by, bw, 4);
           ctx.fillStyle = bar.walls ? WALLS_STONE : healthColor(f); ctx.fillRect(bx, by, bw * f, 4);
+          if (bar.walls && !c.walls) stripeWall(ctx, bx, by, bw * f, 4);
           // Rules 141: at 0 health with nobody inside, the empty bar shows the population the next hits kill.
           if (!bar.walls && cityExposed(view, c)) drawPopulationNotches(ctx, bx, by, bw, 4, c.population);
           ctx.strokeStyle = TOKEN_INK.atlas.ink; ctx.lineWidth = 0.8; ctx.strokeRect(bx, by, bw, 4);
@@ -2034,7 +2045,7 @@ function drawLandMarks(ctx: CanvasRenderingContext2D, inp: RenderInput, z: numbe
 
   // Movement reach: a wash plus an edge.
   if ((!inp.lens || inp.lens === 'default') && ownSel && !inp.rangedTiles && ownSel.max_moves > 0 && !inp.unitPos.size) {
-    const reach = reachOf(view, ownSel, inp.reachFrom);
+    const reach = reachOf(view, ownSel, inp.reachFrom, ownSel.exit_path ? inp.pendingMarks : undefined);
     if (reach.size) {
       ctx.beginPath();
       for (const i of reach) hexPath(ctx, centerX(i, W), centerY(i, W), HEX_SIZE - 2 * K);
@@ -2062,7 +2073,7 @@ function drawLandMarks(ctx: CanvasRenderingContext2D, inp: RenderInput, z: numbe
   if (table) drawOccupied(ctx, view, px);
 
   if (vc.provinces.length) {
-    const settling = ownSel?.kind === 'Settler';
+    const settling = ownSel?.kind === 'Settler' && !ownSel.exit_path;
     drawProvinceDots(ctx, vc.provinces, W, H, px, (p) => settling || (inp.selectedCity !== null && p.cities.includes(inp.selectedCity)), { dot: S.ink.reachEdge, halo: S.ink.markerFill });
   }
 
@@ -2237,7 +2248,7 @@ function drawLandMarks(ctx: CanvasRenderingContext2D, inp: RenderInput, z: numbe
   }
 
   // Proposed city: a dashed ring around where a settler will found.
-  if (ownSel?.kind === 'Settler') {
+  if (ownSel?.kind === 'Settler' && !ownSel.exit_path) {
     const target = inp.pendingMarks.get(ownSel.id) === 'found' ? ownSel.pos : inp.path?.length ? inp.path[inp.path.length - 1].hex : null;
     const ti = target ? tileIndex(target, W, H) : -1;
     if (ti >= 0) {
@@ -2736,7 +2747,7 @@ export function hoverClipBoxes(inp: Pick<RenderInput, 'view' | 'cam' | 'width' |
   if (inp.pathRisk) out.push(around(inp.pathRisk, hexPx + 4));
   if (inp.pathUnreachable) out.push(around(inp.pathUnreachable, Math.max(12, hexPx)));
   // A Settler's proposed city: the dashed ring around the target tile and its six neighbours.
-  if (unit?.kind === 'Settler' && unit.owner === view.me) {
+  if (unit?.kind === 'Settler' && !unit.exit_path && unit.owner === view.me) {
     const target = inp.pendingMarks.get(unit.id) === 'found' ? unit.pos : inp.path?.length ? inp.path[inp.path.length - 1].hex : null;
     if (target) out.push(around(target, hexPx * 2.75 + 4));
   }

@@ -44,6 +44,8 @@ enum CombatProjection {
         kind: legatum_core::UnitKind,
         hp: i32,
         level: u8,
+        #[serde(default)]
+        peoples_test: bool,
     },
     UnitDefense {
         faction: Faction,
@@ -52,12 +54,16 @@ enum CombatProjection {
         level: u8,
         terrain: legatum_core::Terrain,
         fortify: i32,
+        #[serde(default)]
+        peoples_test: bool,
     },
     UnitRanged {
         faction: Faction,
         kind: legatum_core::UnitKind,
         hp: i32,
         level: u8,
+        #[serde(default)]
+        peoples_test: bool,
     },
     CityCanFire {
         walls: bool,
@@ -84,6 +90,8 @@ enum CombatProjection {
         faction: Faction,
         population: i32,
         tier: u8,
+        #[serde(default)]
+        unfinished_hp: Option<u16>,
         covered: u8,
         hp: i32,
         era: u8,
@@ -160,6 +168,15 @@ enum CombatProjection {
     },
 }
 
+/// Every faction rule on, with the new rules for peoples or without.
+fn rules_of(peoples_test: bool) -> legatum_core::experiments::FactionRuleSet {
+    legatum_core::experiments::RuleExperiments {
+        peoples_test,
+        ..Default::default()
+    }
+    .fighting_rules()
+}
+
 fn check_i32_range(name: &str, value: i32, lo: i32, hi: i32) -> Result<(), String> {
     if (lo..=hi).contains(&value) {
         Ok(())
@@ -186,9 +203,17 @@ fn combat_projection_json(query_json: &str) -> Result<String, String> {
             kind,
             hp,
             level,
+            peoples_test,
         } => {
             check_i32_range("hp", hp, -10_000, 10_000)?;
-            serde_json::json!(combat::unit_attack_strength_for(faction, kind, hp, level))
+            serde_json::json!(combat::unit_attack_strength_for_rules(
+                rules_of(peoples_test),
+                faction,
+                faction,
+                kind,
+                hp,
+                level
+            ))
         }
         CombatProjection::UnitDefense {
             faction,
@@ -197,11 +222,19 @@ fn combat_projection_json(query_json: &str) -> Result<String, String> {
             level,
             terrain,
             fortify,
+            peoples_test,
         } => {
             check_i32_range("hp", hp, -10_000, 10_000)?;
             check_i32_range("fortify", fortify, -10_000, 10_000)?;
-            serde_json::json!(combat::unit_defense_strength_for(
-                faction, kind, hp, terrain, fortify, level
+            serde_json::json!(combat::unit_defense_strength_for_rules(
+                rules_of(peoples_test),
+                faction,
+                faction,
+                kind,
+                hp,
+                terrain,
+                fortify,
+                level
             ))
         }
         CombatProjection::UnitRanged {
@@ -209,9 +242,17 @@ fn combat_projection_json(query_json: &str) -> Result<String, String> {
             kind,
             hp,
             level,
+            peoples_test,
         } => {
             check_i32_range("hp", hp, -10_000, 10_000)?;
-            serde_json::json!(combat::unit_ranged_strength_for(faction, kind, hp, level))
+            serde_json::json!(combat::unit_ranged_strength_for_rules(
+                rules_of(peoples_test),
+                faction,
+                faction,
+                kind,
+                hp,
+                level
+            ))
         }
         CombatProjection::CityCanFire { walls, hp } => {
             serde_json::json!(combat::city_can_fire(walls, hp))
@@ -233,6 +274,7 @@ fn combat_projection_json(query_json: &str) -> Result<String, String> {
             faction,
             population,
             tier,
+            unfinished_hp,
             covered,
             hp,
             era,
@@ -245,8 +287,17 @@ fn combat_projection_json(query_json: &str) -> Result<String, String> {
                     "combat projection era out of range (0..=20): {era}"
                 ));
             }
+            let walls = match unfinished_hp {
+                Some(health) => combat::WallDefense {
+                    tier,
+                    complete: false,
+                    hp: i32::from(health).min(combat::walls_max_hp(tier)),
+                    max: combat::walls_max_hp(tier),
+                },
+                None => tier.into(),
+            };
             serde_json::json!(combat::city_defense_vs(
-                *rules, faction, population, tier, covered, hp, era
+                *rules, faction, population, walls, covered, hp, era
             ))
         }
         CombatProjection::ExactOdds {
@@ -3033,13 +3084,13 @@ mod tests {
         for (legacy_experimental, pinned_initial, pinned_turn3) in [
             (
                 false,
-                3_672_687_905_370_826_782u64,
-                17_053_502_563_069_293_583u64,
+                3_673_532_330_301_103_605u64,
+                18_204_297_772_112_689_734u64,
             ),
             (
                 true,
-                3_847_784_275_975_169_762u64,
-                2_146_827_726_411_032_811u64,
+                3_848_910_175_882_268_601u64,
+                2_732_720_599_017_668_626u64,
             ),
         ] {
             let mut setup = GameSetup::all_ai(7_100_010);
@@ -3397,7 +3448,9 @@ mod tests {
             );
             found_city(s, settler, &mut Vec::new()).unwrap()
         });
-        s.cities.get_mut(&city).unwrap().walls_level = 1;
+        let town = s.cities.get_mut(&city).unwrap();
+        town.walls_level = 1;
+        town.buildings.insert(legatum_core::BuildingKind::Walls);
         // Hurt, so the city picks it; whole and in range; out of range.
         let [hurt, near, far] = [8, 12, 15]
             .map(|c| spawn_unit(s, PlayerId(0), UnitKind::Spearman, Hex::from_offset(c, 5)));

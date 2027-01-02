@@ -12,7 +12,7 @@ import { endsTheirOffer, pendingOfferReason, replacesText } from '../offerStatus
 import { offerDecisionLabel } from '../turnFlow';
 import { useGame } from '../store';
 import type { ClaimView, PeaceProposal, PlayerView, WarFront } from '../types';
-import { DiplomacyPanel } from '../ui/DiplomacyPanel';
+import { DiplomacySection } from '../test/sections';
 import { PeaceTalks } from './PeaceTalks';
 
 let container: HTMLDivElement, root: Root, view: PlayerView;
@@ -151,8 +151,8 @@ it('has no such button with nothing to ask for', () => {
 
 // From the rival's page to the queued order, whatever closes the ordinary offer.
 const empirePage = () => act(() => {
-  useGame.setState({ views: [view], diplomacyOpen: true, diplomacyTeam: 1 });
-  root.render(<><DiplomacyPanel /><PeaceTalks /></>);
+  useGame.setState({ views: [view], diplomacyTeam: 1 });
+  root.render(<><DiplomacySection /><PeaceTalks /></>);
 });
 const onScreen = (id: string) => document.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`)!;
 const outstanding = 'An offer is already outstanding.';
@@ -222,29 +222,30 @@ it('a refused demand for their last city still sends, and a title names it', () 
   expect(tid('settlement-propose').textContent).toMatch(/^Demand .+ surrender$/);
 });
 
-// Quick deals: the same table, whatever closes the ordinary offer.
-it.each([[outstanding, []], ['You already have an open offer with them', [sent]]] as const)('Quick deals imposes Peace though "%s"', (blocked, proposals) => {
+// From the empire's page in Diplomacy: the same table, whatever closes the ordinary offer.
+it.each([[outstanding, []], ['You already have an open offer with them', [sent]]] as const)('its page imposes Peace though "%s"', (blocked, proposals) => {
   war({ impose: true, cities: [city(10, 2, 0), city(11, 2, 0)] });
   view.diplomacy.actions[0]!.blocked_reason = blocked;
   view.diplomacy.proposals = [...proposals];
-  dealsPage();
-  const cell = [...document.querySelectorAll<HTMLElement>('button[data-testid="trade-cell"]')].find((b) => b.textContent!.includes('Impose Peace'))!;
-  act(() => cell.click());
+  theirPage();
+  expect(onScreen('make-deal').disabled).toBe(false);
+  act(() => onScreen('make-deal').click());
   quick('Keep all');
   act(() => onScreen('settlement-propose').click());
   expect(useGame.getState().orders[0]).toEqual([{ type: 'ProposeSettlement', to: 1, cities: [10, 11], impose: true }]);
 });
-it('Quick deals keeps an ordinary blocked Peace blocked', () => {
+it('its page keeps an ordinary blocked Peace blocked', () => {
   war({ cities: [city(10, 2, 0)] });
   view.diplomacy.actions[0]!.blocked_reason = outstanding;
-  dealsPage();
+  theirPage();
+  expect(onScreen('make-deal').disabled).toBe(true);
   expect(document.querySelector('button[data-testid="trade-cell"]')).toBeNull();
 });
 
-const dealsPage = () => act(() => {
+const theirPage = () => act(() => {
   view.diplomacy.deals = true;
-  useGame.setState({ views: [view], diplomacyOpen: true, diplomacyTeam: 1, diplomacyTab: 'trade' });
-  root.render(<><DiplomacyPanel /><PeaceTalks /></>);
+  useGame.setState({ views: [view], diplomacyTeam: 1 });
+  root.render(<><DiplomacySection /><PeaceTalks /></>);
 });
 const theirs = (): PeaceProposal => ({ ...sent, from: 1, to: 0, proposer: 2, settlement: { cities: [20], claims: [{ city: 20, legal: 0, holder: 2 }] } });
 it('names demands as demands wherever an offer is named', () => {

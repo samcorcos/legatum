@@ -492,6 +492,7 @@ pub(crate) fn determinize_with(
                     production_stored: 0,
                     producing: None,
                     production_banked: Vec::new(),
+                    walls_fraction: 0,
                     production_queue: Vec::new(),
                     production_queue_notified: BTreeSet::new(),
                     last_purchase_turn: None,
@@ -1102,6 +1103,7 @@ fn finished_mission(
     view: &PlayerView,
 ) -> legatum_core::missions::MissionRecord {
     legatum_core::missions::MissionRecord {
+        fires: Default::default(),
         city,
         city_name,
         started: since.unwrap_or(view.turn),
@@ -1163,6 +1165,7 @@ fn memory_of(c: &CityView, state: &GameState) -> CityMemory {
         citadel: c.citadel,
         star_fort: c.star_fort,
         has_workshop: c.has_workshop,
+        has_forge: c.has_forge,
         has_air_defence: c.has_air_defence,
         walls_breached_by: live.and_then(|l| l.walls_breached_by),
         constantinople_walls: c.constantinople_walls,
@@ -1221,7 +1224,9 @@ pub(crate) fn city_from_view(c: &CityView, turn: u32, me: PlayerId) -> City {
     if c.walls {
         buildings.insert(BuildingKind::Walls);
     }
-    if c.has_workshop {
+    if c.has_forge {
+        buildings.insert(BuildingKind::Forge);
+    } else if c.has_workshop {
         buildings.insert(BuildingKind::Workshop);
     }
     if c.has_air_defence {
@@ -1242,6 +1247,7 @@ pub(crate) fn city_from_view(c: &CityView, turn: u32, me: PlayerId) -> City {
         production_stored: 0,
         producing: None,
         production_banked: Vec::new(),
+        walls_fraction: 0,
         production_queue: Vec::new(),
         production_queue_notified: BTreeSet::new(),
         last_purchase_turn: None,

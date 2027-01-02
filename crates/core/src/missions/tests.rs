@@ -751,12 +751,16 @@ fn one_mission_at_a_time_in_a_city() {
 /// The order goes through a real turn.
 #[test]
 fn the_order_begins_moves_and_stops_a_mission() {
-    let (s, _, town) = game();
+    let (mut s, _, town) = game();
+    s.player_mut(P0).is_human = true;
+    let choice = |s: &GameState| crate::view::player_view(s, P0).mission_choice;
+    assert_eq!(choice(&s), Some(1));
     let legal = Slot::all()
         .filter(|x| x.chapter == 1)
         .find(|x| city_blocker(&s, P0, *x, town).is_none())
         .expect("a mission for the town");
     let order = |city| Order::PursueMission {
+        target: None,
         chapter: legal.chapter,
         route: legal.route,
         city,
@@ -765,8 +769,36 @@ fn the_order_begins_moves_and_stops_a_mission() {
     assert_eq!(validate_orders(&s, P0, &[order(None)]).len(), 1);
     let (next, _) = resolve_turn(&s, &BTreeMap::from([(P0, vec![order(Some(town))])]));
     assert_eq!(status(&next, P0, legal), Status::Active);
+    assert_eq!(choice(&next), None);
     let (next, _) = resolve_turn(&next, &BTreeMap::from([(P0, vec![order(None)])]));
     assert_eq!(status(&next, P0, legal), Status::Available);
+    assert_eq!(choice(&next), None);
+    let mut loaded: GameState =
+        serde_json::from_slice(&serde_json::to_vec(&next).unwrap()).unwrap();
+    assert_eq!(choice(&loaded), None);
+    open_age(&mut loaded, 4);
+    assert_eq!(choice(&loaded), Some(2));
+}
+
+#[test]
+fn the_turn_asks_only_for_the_newest_pair_that_has_opened_for_this_player() {
+    let (mut s, capital, town) = game();
+    s.player_mut(P0).is_human = true;
+    s.player_mut(P1).is_human = false;
+    let choice = |s: &GameState| crate::view::player_view(s, P0).mission_choice;
+    assert_eq!(crate::view::player_view(&s, P1).mission_choice, None);
+    open_age(&mut s, 3);
+    assert_eq!(choice(&s), Some(1));
+    begin(&mut s, slot(1, 2), town);
+    assert_eq!(choice(&s), None);
+    finish(&mut s, slot(1, 2), town);
+    assert_eq!(choice(&s), Some(2));
+    finish(&mut s, slot(2, 1), capital);
+    assert_eq!(choice(&s), None);
+    open_age(&mut s, 9);
+    assert_eq!(choice(&s), Some(7));
+    finish(&mut s, slot(7, 1), town);
+    assert_eq!(choice(&s), Some(8));
 }
 
 #[test]
@@ -781,6 +813,7 @@ fn completing_needs_every_deed_and_scores_once() {
     // and the board for a mission of Grow and Garrison only.
     let c = s.cities.get_mut(&town).unwrap();
     c.population += 20;
+    c.buildings.insert(BuildingKind::Walls);
     c.walls_level = 1;
     c.walls_upgrades = 5;
     let r = s.player_mut(P0).missions.get_mut(&x.key()).unwrap();
@@ -875,7 +908,7 @@ fn giving_up_a_second_go_does_not_score_the_new_city() {
     update(&mut s, &mut Vec::new());
     for city in [Some(third), None] {
         let seen = s.clone();
-        apply_order(&mut s, &seen, P0, 4, 1, city, None, &mut Vec::new());
+        apply_order(&mut s, &seen, P0, 4, 1, city, None, None, &mut Vec::new());
         update(&mut s, &mut Vec::new());
     }
     assert_eq!(status(&s, P0, x), Status::Lost);
@@ -971,12 +1004,14 @@ fn only_an_enemy_you_fought_counts_as_destroyed() {
 #[test]
 fn losing_the_city_ends_an_unfinished_mission() {
     let (mut s, _, town) = game();
+    s.player_mut(P0).is_human = true;
     begin(&mut s, slot(1, 1), town);
     s.cities.get_mut(&town).unwrap().owner = P1;
     let mut ev = Vec::new();
     update(&mut s, &mut ev);
     assert!(matches!(ev[..], [Event::MissionLost { vp: 0, .. }]));
     assert!(record(&s, P0, slot(1, 1)).is_none());
+    assert_eq!(crate::view::player_view(&s, P0).mission_choice, None);
 }
 
 #[test]
@@ -1100,7 +1135,7 @@ fn two_missions_at_a_time_and_no_more() {
     );
     begin(&mut s, slot(3, 2), town);
     assert_eq!(
-        check_order(&s, &s, P0, 1, 2, Some(third)).unwrap_err(),
+        check_order(&s, &s, P0, 1, 2, Some(third), None).unwrap_err(),
         "2 missions are under way: finish or stop one first"
     );
 }
@@ -1139,6 +1174,7 @@ fn a_colonia_is_the_city_that_keeps_the_points() {
     begin(&mut s, x, host);
     s.player_mut(P0).colonia_city = Some(colonia);
     let c = s.cities.get_mut(&host).unwrap();
+    c.buildings.insert(BuildingKind::Walls);
     c.walls_level = 1;
     c.walls_upgrades = 5;
     update(&mut s, &mut Vec::new());
@@ -1241,6 +1277,7 @@ fn stopping_a_great_deed_drops_the_work_on_it() {
         P0,
         x.chapter,
         x.route,
+        None,
         None,
         None,
         &mut Vec::new(),
@@ -1445,7 +1482,17 @@ fn the_view_says_a_lost_missions_prize_is_already_given() {
     assert!(matches!(ev[..], [Event::MissionLost { vp: 1, .. }]));
     assert_eq!((shown(&s, P0), ledger(&s)), (Some((Status::Lost, true)), 0));
     let seen = s.clone();
-    apply_order(&mut s, &seen, P0, 4, 1, Some(third), None, &mut Vec::new());
+    apply_order(
+        &mut s,
+        &seen,
+        P0,
+        4,
+        1,
+        Some(third),
+        None,
+        None,
+        &mut Vec::new(),
+    );
     assert_eq!(shown(&s, P0), Some((Status::Active, true)));
     let rival = shown(&s, P1);
     assert_eq!(
@@ -1571,6 +1618,7 @@ fn a_humans_city_starts_at_once_and_an_ais_does_not() {
             x.route,
             Some(town),
             None,
+            None,
             &mut Vec::new(),
         );
         let c = &s.cities[&town];
@@ -1672,6 +1720,7 @@ fn a_city_builds_then_runs_the_project_then_goes_back_to_its_own_work() {
         x.route,
         Some(town),
         None,
+        None,
         &mut Vec::new(),
     );
     assert_eq!(
@@ -1698,6 +1747,7 @@ fn a_city_builds_then_runs_the_project_then_goes_back_to_its_own_work() {
 fn growth_and_a_great_deed_show_the_figures_the_player_can_count() {
     let (mut s, _, town) = game();
     let r = MissionRecord {
+        fires: Default::default(),
         base_population: 6,
         ..fresh_record(
             &s,

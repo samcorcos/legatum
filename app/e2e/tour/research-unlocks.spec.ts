@@ -158,9 +158,8 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await research.locator('.tree-inspector summary').filter({ hasText: /^Research cost$/ }).click();
     // gate-allow: data.ts still says it
     await expect(research.locator('.tree-inspector')).toContainText(/Tech diffusion/);
-    await research.locator('.tree-plan summary').click();
-    await expect(research.locator('.tree-plan li')).toHaveCount(2);
-    await expect(research.locator('.tree-plan li small').first()).toHaveText(/^Done turn \d+$/);
+    await expect(research.getByTestId('tree-queue').locator('li')).toHaveCount(2);
+    await expect(research.getByTestId('tree-queue').locator('li small').first()).toHaveText(/^Done turn \d+$/);
     await shot(page, size, '90-research-forecast');
     await research.getByRole('button', { name: 'Close research', exact: true }).click();
 
@@ -368,10 +367,10 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
   });
 
 
-  test('Egypt starts with Bronze Working known: five Ancient choices, its unlock and era-up cards', async ({ page, browser, baseURL }) => {
+  test('Egypt starts with Bronze Working known: four Ancient choices, its unlock and era-up cards', async ({ page, browser, baseURL }) => {
     test.setTimeout(150_000);
     const research = page.locator('dialog.tech-modal');
-    // Egypt starts with Bronze Working known, leaving five available Ancient technologies. It can also research
+    // Egypt starts with Bronze Working known, leaving four available Ancient technologies. It can also research
     // Iron Working, which needs only Bronze Working (Horsemanship also needs Iron Working).
     const egypt = researchFixture('Egypt');
     egypt.players[0].techs = ['BronzeWorking'];
@@ -380,15 +379,15 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await shot(page, size, '93-egypt-topbar');
     await page.locator('.topbar .research-chip').click();
     await expect(research).toBeVisible();
-    await expect(research.locator('.tree-node.available')).toHaveCount(eraTechs(0).length - 1 + 1);
-    await expect(research.locator('.tree-node.available[data-tech="Sailing"]')).toHaveCount(1);
+    await expect(research.locator('.tree-node.available')).toHaveCount(5);
+    await expect(research.locator('.tree-node.locked[data-tech="Sailing"]')).toHaveCount(1);
     await expect(research.locator('.tree-node.available[data-tech="IronWorking"]')).toHaveCount(1);
     await expect(research.locator('.tree-node.available[data-tech="Horsemanship"]')).toHaveCount(0);
     await expect(research.locator('.tree-node[data-tech="BronzeWorking"]')).toHaveCount(0);
     await expect(research).not.toContainText('No benefit');
     await page.mouse.move(5, size.height / 2);
     await shot(page, size, '93-research-egypt-turn1');
-    await research.getByRole('button', { name: 'Later eras' }).click();
+    await research.locator('[data-era-jump="1"]').click();
     await shot(page, size, '93b-research-egypt-later-eras');
     // Compare: India on turn 1 with nothing known.
     {
@@ -400,7 +399,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
         await loadFixture(p, coreFixture(india), 2);
         await shot(p, size, '94-india-topbar');
         await p.locator('.topbar .research-chip').click();
-        await expect(p.locator('dialog.tech-modal[open] .tree-node.available')).toHaveCount(eraTechs(0).length);
+        await expect(p.locator('dialog.tech-modal[open] .tree-node.available')).toHaveCount(5);
         await p.mouse.move(5, size.height / 2);
         await shot(p, size, '94-research-india-turn1');
       } finally { await context.close(); }
@@ -455,8 +454,8 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     const guide = page.getByRole('dialog', { name: 'How to Play', exact: true });
     await guide.getByRole('button', { name: /Cities & research/ }).click();
     const h = guide.locator('.guide-page').getByRole('heading', { name: /^Eras and prerequisites/ });
-    await h.scrollIntoViewIfNeeded();
-    await h.evaluate((el) => el.scrollIntoView({ block: 'start' }));
+    // Scroll only the page of the Guide: scrollIntoView also moves the whole dialog, its title out of the window.
+    await h.evaluate((el) => { const page = el.closest('.guide-page')!; page.scrollTop += el.getBoundingClientRect().top - page.getBoundingClientRect().top; });
     await page.mouse.move(5, size.height / 2);
     await shot(page, size, '98-guide-eras');
   });

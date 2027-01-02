@@ -17,7 +17,7 @@ import type { Breakdown, CityView, Event, Faction, Hex, MissionPrize, PeacePropo
 import { techCardUnlocks, techUnlockSummary } from './ui/techCardUnlocks';
 import { eraName } from './ui/eraResearch';
 import { CITY_HEAL, CITY_HP, CONSTANTINOPLE_WALLS_RECOVERY_PERCENT, WALLS_REPAIR_PER_TURN, cityCanFire } from './combat';
-import { ageName, BUILDING_NAME, UNIT_STATS, unitIconName, GREAT_DEED, RULES, CAPTURE_RESISTANCE_TURNS, UNIT_NAME, itemName, pluralUnit, techName, wallsUpgradeName, WALL_UPGRADE_BONUS_PERCENT, MAX_WALL_UPGRADES, wallLevelLabel, theName, isNoGoldPlayer, resourceRevealedBy } from './data';
+import { ageName, builtItemName, BUILDING_NAME, UNIT_STATS, unitIconName, GREAT_DEED, RULES, CAPTURE_RESISTANCE_TURNS, UNIT_NAME, itemName, pluralUnit, techName, wallsUpgradeName, WALL_UPGRADE_BONUS_PERCENT, MAX_WALL_UPGRADES, wallLevelLabel, theName, isNoGoldPlayer, resourceRevealedBy, eraWords } from './data';
 import { isIndustryMode } from './industry';
 import { unseated } from './capitalMark';
 import { bearing, empireIfMet, empireNameOf, empireOfPlayer, empireTitle, placeName, possessiveOf, UNKNOWN_EMPIRE, unmetFaction, unmetPlayer, unmetTeam, upkeepWaiver } from './empires';
@@ -92,7 +92,7 @@ export interface ReportLine {
   /** From the viewer's side: bad (red), good (green) or neutral. Always shown with an icon too. */
   tone: Tone;
   openInboxTeam?: number;
-  /** Opens Quick deals → Buy pre-filtered to this strategic resource (e.g. Find Oil). */
+  /** Opens this strategic resource in Trade, to buy it (e.g. Find Oil). */
   findResource?: Resource;
   /** News that needs you and has no card of its own: This Turn names it in one line (`urgentNews.ts`). */
   urgent?: Urgent;
@@ -538,6 +538,7 @@ export function wallsBarRule(city?: CityView, walls = 'Walls'): string {
   // with the level line in front (#2103); the Guide and the Walls build card keep the rule.
   // It follows the level line, which names the bar ("Alpine Redoubt 100 of 120 (…). Hits land on it first."); `walls`
   // is the owner's name for them, so the pronoun agrees.
+  if (city && !city.walls && (city.walls_hp ?? 0) > 0) return 'Unfinished walls absorb hits. The city fires once construction finishes.';
   return wallsRepairStatus(city) ?? `Hits land on ${walls === 'Walls' ? 'them' : 'it'} first.`;
 }
 function wallsRepairStatus(city?: CityView): string | null {
@@ -546,7 +547,7 @@ function wallsRepairStatus(city?: CityView): string | null {
   const breachedConstantinople = constantinople && (city?.walls_max_hp ?? 0) === 0;
   const damaged = city && (city.walls_max_hp ?? 0) > 0 && (city.walls_hp ?? 0) < (city.walls_max_hp ?? 0);
   if (!city || !d || (!damaged && !breachedConstantinople)) return null;
-  if (d.walls_repair_blocked) return 'Repair paused: an enemy military unit is next to the city.';
+  if (d.walls_repair_blocked) return 'An adjacent enemy stops automatic repair.';
   if (d.walls_repair_in === 0) {
     if (breachedConstantinople) return `Rebuilding at ${CONSTANTINOPLE_WALLS_RECOVERY_PERCENT}% this turn.`;
     const rate = constantinople
@@ -555,7 +556,7 @@ function wallsRepairStatus(city?: CityView): string | null {
     return `${constantinople ? 'Mending' : 'Repairing'} +${rate} a turn.`;
   }
   if (typeof d.walls_repair_in === 'number' && d.walls_repair_in > 0) {
-    const verb = breachedConstantinople ? 'Rebuild' : 'Repair';
+    const verb = breachedConstantinople ? 'Rebuild' : 'Automatic repair';
     return `${verb} starts ${d.walls_repair_in === 1 ? 'next turn' : `in ${d.walls_repair_in} turns`}.`;
   }
   return null;
@@ -596,6 +597,7 @@ export function cityFireStatus(view: PlayerView, city: CityView): { fires: boole
   // Before you meet its owner, the city's Walls go by their plain name and its people's own rule stays unsaid.
   const faction = unmetPlayer(view, city.owner) ? undefined : view.players.find((p) => p.id === city.owner)?.faction;
   const wall = itemName({ kind: 'Building', building: 'Walls' }, faction);
+  if (!city.walls && (city.walls_hp ?? 0) > 0) return { fires: false, text: `Finish ${wall} to fire` };
   // Core `data::never_walls`: a Mongol city never has Walls, so the status names the rule, not a fix.
   if (!city.walls) return { fires: false, text: faction === 'Mongols' ? "Can't fire: the Mongols never build Walls" : `No ${wall}: can't fire` };
   if (!cityCanFire(city.walls, city.hp)) return { fires: false, text: "0 health: can't fire" };
@@ -1148,7 +1150,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         : e.reason.startsWith('They signed an Alliance') ? 'the Alliance includes them.' : 'an empire fell.';
       const text = closed && ours ? why : `Open Borders ${between(e.a, e.b)} end: ${why}`;
       return diplomacyLine(text, { weight: 2, treaty: 'OpenBorders',
-        ...(ours && closed ? { details: ['Units already inside may stay, but can’t attack, heal or fortify there.'] } : {}) });
+        ...(ours && closed ? { details: ['Units already inside must walk out. They can’t attack, heal or fortify there.'] } : {}) });
     }
     case 'TreatyEnded': {
       // "<team> left the Alliance": named from the viewer's side. An ally leaving you is bad news.
@@ -1298,7 +1300,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       const team = (id: number) => withThe(ctx.teamName?.(id) ?? `Team ${id}`);
       return diplomacyLine(`Peace: ${both(team(r.a), team(r.b))} · begins turn ${r.effective_turn}`, {
         weight: 2, details: [`Guaranteed through turn ${r.guarantee_until - 1}. Earliest new War: turn ${r.guarantee_until}.`,
-          'Borders are closed. Units left inside may stay, but can’t attack, heal or fortify there. Each move must bring them closer to an exit.'],
+          'Borders are closed. Units left inside must walk out. They can’t attack, heal or fortify there.'],
       });
     }
     case 'WarSettled': {
@@ -1605,7 +1607,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       const guard = cap(unitLabel(ctx, e.unit, e.owner, e.unit_kind));
       const why = e.why === 'Relieved' ? `: ${possessive(ctx, e.city_owner).replace(/^Your$/, 'your')} soldier took its place`
         : e.why === 'Attacked' ? `: it can't fight an attacker at Peace with ${whom(ctx, e.owner)}`
-          : ': the Alliance ended';
+          : e.why === 'WarBegan' ? ': War began' : ': the Alliance ended';
       return line('combat', `${guard} left ${ctx.cityName(e.city)}${why}${e.lost ? '. No tile was free, so it disbanded' : ''}`, {
         at: e.at, players: [e.owner, e.city_owner], weight: 1, tone: e.lost ? toneFor(e.owner, false) : 'neutral',
         ...(e.lost ? urgent(e.owner, 'disbanded', `${unitName(ctx, e.unit, e.owner, e.unit_kind)} disbanded`) : {}),
@@ -1645,7 +1647,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
     case 'WallsBreached': {
       const by = e.by ?? null;
       const text = mine(e.owner)
-        ? `${ctx.cityName(e.city)}'s Walls fell. Build Walls again when the attack is over.`
+        ? `${ctx.cityName(e.city)}'s Walls fell. You can start rebuilding now.`
         : by != null && mine(by)
           ? `You broke ${ctx.cityName(e.city)}'s Walls. ${ctx.cityName(e.city)} can no longer fire.`
           : `${ctx.cityName(e.city)}'s Walls fell.`;
@@ -1840,12 +1842,12 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       // Public, 1-based era (2 Classical .. 9 Future), sent the turn the previous era's last technology landed: every
       // player sees it, the first empire into an era is a notable line for all; the Age it begins has its own line (`AgeBegan`).
       const era = eraName(e.era - 1);
-      const text = `${e.player === ctx.me ? 'You' : who(ctx, e.player)} entered the ${era} era${e.first ? ' first' : ''}`;
+      const text = `${e.player === ctx.me ? 'You' : who(ctx, e.player)} entered the ${eraWords(era)}${e.first ? ' first' : ''}`;
       return line('victory', text, {
         players: [e.player],
         weight: e.first || mine(e.player) ? 2 : 1,
         tone: toneFor(e.player),
-        details: e.first ? [`${e.player === ctx.me ? 'You are' : `${cap(who(ctx, e.player))} ${isOrAre(who(ctx, e.player))}`} the first empire into the ${era} era.`] : [],
+        details: e.first ? [`${e.player === ctx.me ? 'You are' : `${cap(who(ctx, e.player))} ${isOrAre(who(ctx, e.player))}`} the first empire into the ${eraWords(era)}.`] : [],
         ...(e.player === ctx.me ? { reopenEra: { era: e.era, first: e.first } } : {}),
       });
     }
@@ -1853,7 +1855,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       // World Ages: the engine's one announcement of an Age. It names no player, so every report filter shows it. It stands in for the first empire's `EraEntered` line (`formatEvents`).
       const era = eraName(e.era - 1);
       const mineFirst = e.first === ctx.me;
-      return line('victory', `The ${ageName(era)} began: ${mineFirst ? 'You' : who(ctx, e.first)} entered the ${era} era first.`, {
+      return line('victory', `The ${ageName(era)} began: ${mineFirst ? 'You' : who(ctx, e.first)} entered the ${eraWords(era)} first.`, {
         players: [], weight: 2, tone: toneFor(e.first), ...(mineFirst ? { reopenEra: { era: e.era, first: true } } : {}),
       });
     }
@@ -2599,7 +2601,7 @@ function builtName(item: ProductionItem, ctx: Pick<ReportContext, 'cityPos' | 'c
     return wallsUpgradeName(upgrades ?? 0, itemName({ kind: 'Building', building: 'Walls' }, faction));
   }
   const pos = item.kind === 'Improvement' ? ctx.cityPos(city) : null;
-  return item.kind === 'Improvement' && pos ? improvementTitle(item, pos, null) : itemName(item, faction);
+  return item.kind === 'Improvement' && pos ? improvementTitle(item, pos, null) : builtItemName(item, faction);
 }
 
 const isWallsUpgrade = (item: ProductionItem): boolean => item.kind === 'Building' && item.building === 'UpgradeWalls';

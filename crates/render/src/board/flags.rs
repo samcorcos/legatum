@@ -24,7 +24,7 @@ type Roof = (&'static str, [f32; 2]);
 /// Where a pole can stand on each kind of town: a building's model, then the place on it. The first is the best. In the
 /// older towns they are picked by eye, because the highest thing on a lot is often a tree, a chimney or the cross of a church.
 /// The late cities have the clear level roofs of their landmarks, then of other buildings, then of houses.
-const ROOFS: [(&str, &[Roof]); 11] = [
+const ROOFS: [(&str, &[Roof]); 10] = [
     (
         "town-ancient",
         &[
@@ -62,24 +62,17 @@ const ROOFS: [(&str, &[Roof]); 11] = [
     ),
     (
         "town-classical-city",
-        &[
-            ("town-13", [-1.1, 3.4]),
-            ("town-16", [0.25, 1.8]),
-            ("town-23", [1.55, -5.3]),
-        ],
-    ),
-    (
-        "town-medieval-town",
-        &[
-            ("town-07", [-2.7, -1.7]),
-            ("more-03", [-1.7, 0.]),
-            ("town-14", [-0.7, 0.]),
-        ],
+        &[("town-13", [-1.1, 3.4]), ("town-16", [0., -1.54])],
     ),
     (
         "town-medieval-metropolis",
         &[
             ("town-36", [-3.1, 0.1]),
+            ("town-17", [0., 0.]),
+            ("town-16", [0., 0.]),
+            ("town-25", [0., 0.]),
+            ("town-12", [0., 0.]),
+            ("town-23", [0., 0.]),
             ("town-10", [1.2, 0.]),
             ("town-06", [0., -1.]),
             ("town-05", [-0.19, 0.04]),

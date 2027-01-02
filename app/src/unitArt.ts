@@ -2,7 +2,7 @@
 // for the normal map zoom and the unit panel, and a class roundel (silhouette plus owner rim) for
 // the far zoom. Everything falls back to the engraved glyph token while an image loads.
 import type { Faction, UnitKind } from './types';
-import { KESHIG_KIND } from './data';
+import { KESHIG_KIND, specialUnit } from './data';
 import { iconLoaded } from './icons';
 
 const miniatureUrls = import.meta.glob<string>('./assets/units/*-256.png', { eager: true, query: '?url', import: 'default' });
@@ -54,7 +54,7 @@ const FACTION_ART: Partial<Record<Faction, Partial<Record<UnitKind, string>>>> =
 };
 
 export function unitArtSlug(kind: UnitKind, faction?: Faction): string {
-  return (faction && FACTION_ART[faction]?.[kind]) || UNIT_ART[kind];
+  return (faction && kind === specialUnit(faction) && FACTION_ART[faction]?.[kind]) || UNIT_ART[kind];
 }
 
 /** The 64 px miniature, for small badges (the unit panel's head, production cards). */

@@ -4,6 +4,7 @@ import { thousands } from './score';
 // production/buy per city, one research choice) hold before validate() is even called.
 import type {
   AircraftView,
+  CityDetail,
   CityId,
   Hex,
   Order,
@@ -38,6 +39,7 @@ import { actTitle, demandName, ourAct, paidText, settledCount, weDemand } from '
 import { perkName } from './promotion';
 import { sweepNext } from './sweep';
 import { missionText } from './missions/catalog';
+import { standingView } from './missions/model';
 
 export const UNIT_ACTIONS = new Set<Order['type']>([
   'SetAutomation',
@@ -259,6 +261,14 @@ export function effectiveProduction(orders: readonly Order[], city: CityId, curr
   return productionQueue(orders, city, current)[0] ?? null;
 }
 
+/** The engine quotes each active build separately, including the idle city when a queue is cleared. */
+export function productionYields(detail: CityDetail, producing: ProductionItem | null) {
+  const changed = producing !== detail.producing && !sameItem(producing, detail.producing);
+  const option = producing ? detail.options.find((o) => sameItem(o.item, producing)) : undefined;
+  const planned = changed ? (producing ? option?.yields ?? detail.yields : detail.idle_yields ?? detail.yields) : detail.yields;
+  return { changed, option, planned };
+}
+
 export function pendingProduction(orders: Order[], city: CityId): ProductionItem | null {
   const o = orders.findLast((x) => (x.type === 'SetProduction' || x.type === 'SetProductionQueue') && x.city === city);
   return o?.type === 'SetProduction' ? o.item : o?.type === 'SetProductionQueue' ? o.queue[0] ?? null : null;
@@ -304,6 +314,28 @@ export const acceptedOrders = (orders: readonly Order[], errors: readonly OrderE
 /** Why `order`, one of `orders`, is refused; undefined when it is not. */
 export const refusalOf = (orders: readonly Order[] | undefined, errors: readonly OrderError[] | undefined, order: Order | undefined): string | undefined =>
   (order && orders ? errors?.find((e) => orders[e.index] === order)?.message : undefined);
+/**
+ * A refused mission order carries its reason itself, under a key that no save, server or engine ever sees. The store marks it with every
+ * list of errors it takes (`markRefusedMissions`), so the missions laid over the view leave it out on every screen, and the list is a new
+ * one whenever that changes.
+ */
+const REFUSED = Symbol('refused');
+type Marked = Order & { [REFUSED]?: string };
+/** Why the game refused this mission order; undefined when it did not. */
+export const missionRefusal = (order: Order | undefined): string | undefined => (order as Marked | undefined)?.[REFUSED];
+/** The same list unless a mission's order became refused or accepted. With no errors, nothing in it is refused. */
+export function markRefusedMissions(orders: Order[], errors: readonly OrderError[] = []): Order[] {
+  let changed = false;
+  const marked = orders.map((o, i): Order => {
+    if (o?.type !== 'PursueMission') return o;
+    const why = errors.find((e) => e.index === i)?.message;
+    if (why === missionRefusal(o)) return o;
+    changed = true;
+    const { [REFUSED]: _, ...plain } = o as Marked;
+    return why === undefined ? plain as Order : Object.assign(plain as Order, { [REFUSED]: why });
+  });
+  return changed ? marked : orders;
+}
 /** What holds a place: the first queued order that `is` the one meant, accepted or not, with the reason if it is refused. */
 export function heldOrder<T extends Order>(orders: readonly Order[] | undefined, errors: readonly OrderError[] | undefined, is: (o: Order) => o is T): { order: T; refused?: string } | undefined;
 export function heldOrder(orders: readonly Order[] | undefined, errors: readonly OrderError[] | undefined, is: (o: Order) => boolean): { order: Order; refused?: string } | undefined;
@@ -357,7 +389,7 @@ export function removeOrderAt(orders: Order[], index: number): Order[] {
 export function unitsNeedingOrders(view: PlayerView, orders: Order[], failedActions?: ReadonlyMap<UnitId, OrderError>): UnitView[] {
   const fire = cityFireView(view, orders);
   let spend: ReturnType<typeof pendingSpend> | null = null;
-  return view.units
+  return fire.units
     .filter((u) => {
       if (u.owner !== view.me) return false;
       const pending = pendingUnitOrder(orders, u.id);
@@ -377,6 +409,7 @@ export function unitsNeedingOrders(view: PlayerView, orders: Order[], failedActi
       }
       // A standing order can keep running after its replacement fails. Give the player a chance to fix it.
       if (failedActions?.has(u.id)) return true;
+      if (u.exit_path) return !u.goto && u.exit_path.length > 0;
       return u.standing_order === 'AutoFire' ? false : u.needs_orders || (!u.automation && !u.goto && !u.standing_order);
     })
     .sort((a, b) => a.id - b.id);
@@ -597,7 +630,8 @@ function orderWords(o: Order, view: PlayerView, orders: readonly Order[] = []): 
       return `${city(o.city)}: build ${itemName(o.item, cityFaction(o.city))}`;
     case 'PursueMission': {
       const text = missionText(view.players.find((p) => p.id === view.me)?.faction, o.chapter, o.route), name = text ? `the mission “${text.name}”` : 'a mission';
-      const now = view.missions?.find((m) => m.player === view.me && m.chapter === o.chapter && m.route === o.route && m.status === 'active');
+      // Read from the turn's start: a view with the order laid over it already has the mission under way.
+      const now = standingView(view).missions?.find((m) => m.player === view.me && m.chapter === o.chapter && m.route === o.route && m.status === 'active');
       if (o.city === null) return `${now?.city !== undefined ? `${city(now.city)}: ` : ''}stop ${name}`;
       return `${city(o.city)}: ${now ? 'move' : 'begin'} ${name}${now ? ' here' : ''}`;
     }

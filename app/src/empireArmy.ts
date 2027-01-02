@@ -4,7 +4,8 @@ import { aircraftNeedingOrders, type Hold } from './airWing';
 import { isFighter } from './airText';
 import { OTHER_ORDERS, armyRows, giveOrder, givenBy, orderOf, takeBack, type ArmyOffer, type ArmyUnitRow, type OrderList } from './armyUpgrades';
 import { placeBy } from './decisionLabel';
-import { isThreat, queuedWarTeams, relationWith, withQueuedWars } from './diplomacy';
+import { leaveLandText } from './armyStatus';
+import { closedLandOwner, isThreat, queuedWarTeams, relationWith, withQueuedWars } from './diplomacy';
 import { distance } from './hex';
 import { canUnitFortify, pendingAirOrder } from './orders';
 import { amountOf, freeStock, shortKind } from './stockpile';
@@ -16,16 +17,16 @@ import { hurtNearEnemies } from './ui/advisorTips';
 import { pendingSpend } from './ui/productionPurchases';
 import { UPGRADE_INCA_CITY, UPGRADE_TERRITORY } from './ui/UnitImprovements';
 
-export interface ArmyUnit extends ArmyUnitRow { place: string | null; level: number; /** A veteran's own name. */ own?: string | null; /** What Return asks about it. */ waits?: PendingDecision; /** Badly hurt with an enemy near. */ danger: boolean; /** Why the engine refused its upgrade. */ refused?: string }
+export interface ArmyUnit extends ArmyUnitRow { withdrawal?: string; place: string | null; level: number; /** A veteran's own name. */ own?: string | null; /** What Return asks about it. */ waits?: PendingDecision; /** Badly hurt with an enemy near. */ danger: boolean; /** Why the engine refused its upgrade. */ refused?: string }
 /** Why some units of a type stay as they are: "15 more" + Munitions + "needed for the other 2". `kind`: the material to buy. */
-export interface UpgradeGap { text: string; kind?: SupplyKind; after?: string; /** An amount of Gold or a material, and how many units it is for. */ lacks?: number; /** No click here changes it: where nothing can upgrade, it is said once the type is open. */ quiet?: boolean }
+export interface UpgradeGap { text: string; kind?: SupplyKind; after?: string; /** An amount of Gold or a material, and how many units it is for. */ lacks?: number; /** Of several that lack Gold, the one it is for. */ who?: string; /** No click here changes it: where nothing can upgrade, it is said once the type is open. */ quiet?: boolean }
 /** What one click upgrades, its whole price, and what keeps the others from it. */
 export interface TypeUpgrade { to: string; gain?: string; /** How many of `offers` wait for orders or a promotion, and whether a badly hurt one near an enemy is among them. */ waiting: number; danger: boolean; offers: ArmyOffer[]; gold: number; needs: Cost[]; /** Units with this upgrade, those it can't pay for too. */ of: number; gaps: UpgradeGap[]; /** No click here can change what it lacks: a technology, a place or another order. */ locked: boolean }
 /** The order that rests a type, as its unit card names it. `Rest`: some fortify, and those at sea sleep. */
 export type RestOrder = 'Fortify' | 'Rest' | 'Sleep' | 'Skip' | 'Air superiority' | 'Wait for target';
 /** What one click rests, and why the other units that wait for orders are left to the player. */
 export interface TypeRest { order: RestOrder; units: ArmyUnit[]; /** Of `units`: those at sea, when the others fortify. */ atSea: number; /** All that wait for orders. */ of: number; /** Left out: an enemy is near, or an aircraft has a target. */ near: number; /** Left out: the order given failed. A refused upgrade has its own line. */ failed: number;
-  /** Of `units`: those that heal as they rest, and hurt ones that can't. */ heal: number; noHeal: number }
+  /** Left out because they must leave closed land. */ leaving: number; /** Of `units`: those that heal as they rest. */ heal: number }
 /** What the button rested. */
 export type TypeRested = Pick<TypeRest, 'order' | 'units' | 'atSea'>;
 export interface ArmyType { key: string; air: boolean; kind: ArmyUnitRow['kind']; name: string; class: string; era: number; units: ArmyUnit[]; waiting: number; /** Units with a promotion to choose, and of them those that wait for nothing else. */ promote: { all: number; only: number }; worst: number; danger: boolean; /** Null when none waits for orders. */ rest: TypeRest | null; /** What the button rested this turn: what its Undo takes back. */ rested: TypeRested | null;
@@ -79,7 +80,11 @@ function planUpgrade(view: PlayerView, orders: Order[], errors: OrderError[], un
   function gapOf(key: string, rows: typeof rest): UpgradeGap {
     const left = spend.available(rows[0]!.offer.order), n = rows.length, why = rows[0]!.why, kind = shortKind(why);
     if (kind) { const s = left.stock.find((x) => x.kind === kind); return { kind, lacks: n, after: ` needed${whom(n)}`, text: `${Math.max(1, rows.reduce((sum, r) => sum + amountOf(r.offer.needs, kind), 0) - Math.max(0, s ? freeStock(s) : 0))} more ` }; }
-    if (key === 'Gold') return { text: `${Math.max(1, rows.reduce((sum, r) => sum + (r.offer.cost ?? 0), 0) - left.gold)} more Gold`, lacks: n, after: ` needed${whom(n)}` };
+    if (key === 'Gold') {
+      // The price of them all would hide that one is nearly paid for.
+      const costs = rows.map((r) => r.offer.cost ?? 0), least = Math.min(...costs), who = n === 1 ? undefined : costs.every((c) => c === least) ? 'one' : 'the cheapest';
+      return { text: `${Math.max(1, least - left.gold)} more Gold`, lacks: n, who, after: ` needed${who ? ` for ${some && who === 'one' ? 'one more' : who === 'one' ? 'one of them' : who}` : whom(n)}` };
+    }
     if (why === UPGRADE_TERRITORY) return { text: `${n} ${is(n)} outside your territory` };
     if (why === UPGRADE_INCA_CITY) return { text: `${n} ${is(n)} outside your cities` };
     if (/occupied city/.test(why)) return { text: `${n} ${is(n)} in an occupied city` };
@@ -117,7 +122,7 @@ export function undoRest(orders: Order[], units: readonly ArmyUnit[]): Order[] {
   return units.filter((u) => restedOrder(orders, u)).reduce(takeBack, { orders, errors: [] } as OrderList).orders;
 }
 
-/** Below this health the old Army window marks a unit red. */
+/** Below this health a unit is marked red. */
 export const HURT_BELOW = 60;
 /** `need`: no heading, but what the player can act on first. */
 export type ArmySortKey = 'need' | 'name' | 'count' | 'waiting' | 'worst' | 'class' | 'era';
@@ -139,12 +144,12 @@ export function armyTypes(view: PlayerView, orders: Order[], errors: OrderError[
   for (const d of armyDecisions(decisions)) if ('id' in d && !waits.has(d.id)) waits.set(d.id, d);
   // The part of the queue that a resting order answers, and which of it needs a real decision.
   const failed = new Set(errors.flatMap((e) => orders[e.index] ?? [])), valid = orders.filter((o) => !failed.has(o));
-  const asks = new Map<number, 'rest' | 'near' | 'failed' | 'upgrade'>(), war = withQueuedWars(view, queuedWarTeams(view, valid));
+  const asks = new Map<number, 'rest' | 'near' | 'leaving' | 'failed' | 'upgrade'>(), war = withQueuedWars(view, queuedWarTeams(view, valid));
   const targets = new Set(decisions.some((d) => d.kind === 'air') ? aircraftNeedingOrders(view, valid, held).filter((a) => a.targets > 0).map((a) => a.plane.id) : []);
   const broken = (o: Order) => (o.type === 'UpgradeUnit' || o.type === 'UpgradeAircraft' ? 'upgrade' : 'failed');
   for (const d of decisions) {
     if (d.kind === 'air') { const given = pendingAirOrder(orders, d.id); asks.set(d.id, given ? broken(given) : targets.has(d.id) ? 'near' : 'rest'); }
-    if (d.kind === 'unit') { const u = view.units.find((x) => x.id === d.id); const given = [...failed].find((o) => 'unit' in o && o.unit === d.id); asks.set(d.id, given ? broken(given) : u && enemyNear(war, u) ? 'near' : 'rest'); }
+    if (d.kind === 'unit') { const u = view.units.find((x) => x.id === d.id); const given = [...failed].find((o) => 'unit' in o && o.unit === d.id); asks.set(d.id, given ? broken(given) : d.leaving ? 'leaving' : u && enemyNear(war, u) ? 'near' : 'rest'); }
   }
   const promotes = new Set(decisions.flatMap((d) => (d.kind === 'promotion' ? [d.id] : [])));
   const healing = (u: ArmyUnit) => (u.hp < 100 ? ((u.air ? view.aircraft : view.units) as { id: number; resting_heal?: { total: number } | null }[] | undefined)?.find((x) => x.id === u.id)?.resting_heal?.total ?? 0 : null);
@@ -153,7 +158,7 @@ export function armyTypes(view: PlayerView, orders: Order[], errors: OrderError[
     if (!waiting.length) return null;
     const heals = list.map(healing);
     return { ...restOrder(view, list.length ? list : waiting), units: list, of: waiting.length, near: waiting.filter((u) => asks.get(u.id) === 'near').length, failed: waiting.filter((u) => asks.get(u.id) === 'failed').length,
-      heal: heals.filter((n) => n !== null && n > 0).length, noHeal: heals.filter((n) => n !== null && n <= 0).length };
+      leaving: waiting.filter((u) => asks.get(u.id) === 'leaving').length, heal: heals.filter((n) => n !== null && n > 0).length };
   };
   const resting = (u: ArmyUnit) => {
     if (u.air) return held?.rested?.turn === view.turn && held.rested.planes.includes(u.id) && !!held.asleep?.includes(u.id) && !asks.has(u.id) && !pendingAirOrder(orders, u.id);
@@ -165,7 +170,9 @@ export function armyTypes(view: PlayerView, orders: Order[], errors: OrderError[
   for (const row of armyRows(view, orders, errors)) {
     const u = row.air ? undefined : view.units.find((x) => x.id === row.id), plane = row.air ? view.aircraft?.find((x) => x.id === row.id) : undefined;
     const base = plane && view.cities.find((c) => c.id === plane.city)?.name, key = `${row.air ? 'air' : 'land'}-${row.kind}`;
-    groups.set(key, [...(groups.get(key) ?? []), { ...row, place: u ? placeBy(view, u.pos) : base ? `in ${base}` : null, level: (u ?? plane)?.level ?? 0, own: (u ?? plane)?.name, waits: waits.get(row.id), danger: danger.has(row.id), refused: errors.find((e) => orders[e.index] && orders[e.index] === upgradeOf(orders, row))?.message }]);
+    const owner = row.leavingOwner;
+    const withdrawal = owner == null ? undefined : leaveLandText(view, owner);
+    groups.set(key, [...(groups.get(key) ?? []), { ...row, withdrawal, place: u ? placeBy(view, u.pos, closedLandOwner(view, u) ?? view.me) : base ? `in ${base}` : null, level: (u ?? plane)?.level ?? 0, own: (u ?? plane)?.name, waits: waits.get(row.id), danger: danger.has(row.id), refused: errors.find((e) => orders[e.index] && orders[e.index] === upgradeOf(orders, row))?.message }]);
   }
   return [...groups].map(([key, list]) => {
     const units = [...list].sort((a, b) => Number(!!b.waits) - Number(!!a.waits) || a.hp - b.hp || a.id - b.id), one = units[0]!;

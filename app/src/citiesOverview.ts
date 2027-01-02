@@ -1,12 +1,12 @@
-// The Cities overview (user, 2026-10-17: "which cities have the highest population... which has the highest
+// The Cities section's rows (user, 2026-10-17: "which cities have the highest population... which has the highest
 // production"): one row per city of yours, every number read from the view, the same fields the city's own panel
 // shows. `plannedGrowth` forecasts growth once this turn's orders apply; the rest picks, words and sorts.
 import { growthProgress, nileBuildFood, projectRate, type GrowthProgress } from './cityProgress';
-import { itemName, sameItem } from './data';
+import { itemName } from './data';
 import { improvementShortTitle } from './improvements';
 import { tileIndex } from './hex';
 import { cityStrengthParts } from './combat';
-import { effectiveProduction, isProductionOrder, productionQueue } from './orders';
+import { effectiveProduction, productionYields, productionQueue } from './orders';
 import { foodTakenBy, tombOnAfterOrders } from './goalCities';
 import { foodEaten, movesThisTurn, provinceOf, runsItself } from './provinces';
 import { razeStep } from './razeOrders';
@@ -20,7 +20,7 @@ export type CitySortKey = 'name' | 'population' | 'food' | 'production' | 'gold'
 type SortDir = 'asc' | 'desc';
 export interface CitySort { key: CitySortKey; dir: SortDir }
 
-/** Production is the question the sheet was asked for, so it opens sorted by it. */
+/** Production is the question the list was asked for, so it opens sorted by it. */
 export const DEFAULT_CITY_SORT: CitySort = { key: 'production', dir: 'desc' };
 
 /** The direction a column starts in when first clicked: names and "next to finish" run up, the numbers down. */
@@ -92,6 +92,7 @@ function growthText(g: GrowthProgress | null, taken: string | undefined): string
 }
 
 function fortName(city: CityView, faction: Faction | undefined): string | null {
+  if (!city.walls && city.walls_hp) return `Unfinished ${itemName({ kind: 'Building', building: 'Walls' }, faction)}`;
   const level = city.walls_level ?? Number(city.walls);
   return level ? `${itemName({ kind: 'Building', building: 'Walls' }, faction)}${level > 1 ? ` ${['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX'][level]}` : ''}` : null;
 }
@@ -102,12 +103,8 @@ function fortName(city: CityView, faction: Faction | undefined): string | null {
 export function plannedGrowth(view: PlayerView, standing: CityView, orders: readonly Order[]) {
   const city = cityAfterOrders(view, standing, orders);
   const d = city.detail!;
-  const list = [...orders];
-  const producing = effectiveProduction(list, city.id, d.producing);
-  const pending = list.some((o) => isProductionOrder(o, city.id));
-  const changed = pending && !(sameItem(producing, d.producing) || (!producing && !d.producing));
-  const option = producing ? d.options.find((o) => sameItem(o.item, producing)) : undefined;
-  const planned = changed ? (producing ? option?.yields ?? d.yields : d.idle_yields ?? d.yields) : d.yields;
+  const producing = effectiveProduction(orders, city.id, d.producing);
+  const { changed, option, planned } = productionYields(d, producing);
   const surplus = planned.total.food - foodEaten(city);
   const raze = razeStep(city, orders), razing = raze === 'starting' || raze === 'on';
   const growth = growthProgress(city, changed || razing !== !!city.razing ? {
@@ -193,7 +190,7 @@ export function nextSort(current: CitySort, key: CitySortKey): CitySort {
   return current.key === key ? { key, dir: current.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: firstDirection(key) };
 }
 
-/** The Cities screen's groups in a game with provinces: the cities you run, then each province; one group without a heading otherwise. */
+/** The Cities section's groups in a game with provinces: the cities you run, then each province; one group without a heading otherwise. */
 export interface CityGroup { key: string; title: string | null; province: Province | null; rows: CityRow[] }
 export function cityGroups(view: PlayerView, rows: CityRow[]): CityGroup[] {
   const provinces = view.provinces?.provinces ?? [];

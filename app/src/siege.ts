@@ -320,9 +320,9 @@ function strikeMode(u: UnitView, city: { pos: UnitView['pos'] }): 'ranged' | 'me
 /** A unit's strength in a strike. Charging the city itself (not its garrison), a rider pays core's mounted penalty (`combat::attack_strength_rules`). */
 function strikeStrength(view: PlayerView, u: UnitView, mode: 'ranged' | 'melee', atCity: boolean): number {
   const faction = factionOf(view, u.owner);
-  if (mode === 'ranged') return unitRangedStrength(u.kind, u.hp, faction, u.level ?? 0).total - handicapLoss(u, u.ranged);
+  if (mode === 'ranged') return unitRangedStrength(u.kind, u.hp, faction, u.level ?? 0, view.rule_experiments).total - handicapLoss(u, u.ranged);
   const penalty = atCity ? mountedCityPenalty(faction ?? 'India', u.kind, false) : 0;
-  return unitAttackStrength(u.kind, u.hp, faction, u.level ?? 0).total - penalty - handicapLoss(u, u.strength);
+  return unitAttackStrength(u.kind, u.hp, faction, u.level ?? 0, view.rule_experiments).total - penalty - handicapLoss(u, u.strength);
 }
 
 /**
@@ -348,11 +348,11 @@ export function captureForecast(view: PlayerView, cityId: number, attackers: rea
   // `wall_damage_percent` (half without Siege, more with partial Siege, all of it when Siege covers the
   // Walls). A unit's Siege tier comes from its owner's techs, which the defender cannot see, so bought
   // Siege counts as covering these Walls: the worst case. Covered attackers also skip the Walls' strength.
-  const tier = wallTierOf(city);
+  const tier = city.walls_level || wallTierOf(city);
   const owner = view.players.find((p) => p.id === city.owner);
   const wallsStrength = tier > 0
-    ? cityDefenseCovered(city.population, tier, 0, CITY_HP, owner?.faction, (owner?.era ?? 1) - 1).total
-      - cityDefenseCovered(city.population, tier, tier, CITY_HP, owner?.faction, (owner?.era ?? 1) - 1).total
+    ? city.strength
+      - cityDefenseCovered(city.population, tier, tier, city.hp, owner?.faction, (owner?.era ?? 1) - 1).total
     : 0;
   const coveredOf = (u: UnitView) => (u.siege || builtInSiege(u.kind as UnitKind) ? tier : 0);
   const hitOf = (m: { u: UnitView; mode: 'ranged' | 'melee' }, hp: number) =>
@@ -370,7 +370,7 @@ export function captureForecast(view: PlayerView, cityId: number, attackers: rea
   let walls = city.walls_hp ?? 0;
   const firstWallLoss = modes.reduce((sum, m) => sum + Math.floor((hitOf(m, city.hp) * pctOf(m.u)) / 100), 0);
   const hitGarrison = (m: { u: UnitView; mode: 'ranged' | 'melee' }, defHp: number) => {
-    const def = garrison ? unitDefenseStrength(garrison.kind, Math.max(1, defHp), garrisonTerrain, garrison.fortify, garrisonFaction, garrison.level ?? 0).total - handicapLoss(garrison, garrison.strength) : 1;
+    const def = garrison ? unitDefenseStrength(garrison.kind, Math.max(1, defHp), garrisonTerrain, garrison.fortify, garrisonFaction, garrison.level ?? 0, view.rule_experiments).total - handicapLoss(garrison, garrison.strength) : 1;
     return damage(strikeStrength(view, m.u, m.mode, false), def, 100);
   };
   for (let t = 1; t <= HORIZON && fell === null; t++) {

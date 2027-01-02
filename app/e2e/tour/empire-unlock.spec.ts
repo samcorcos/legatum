@@ -10,6 +10,7 @@ test.use({ channel: 'chromium', launchOptions: { args: MAP_ARGS } });
 for (const size of SIZES) test.describe(`the Empire view opens ${size.name}`, () => {
   test.use({ viewport: { width: size.width, height: size.height } });
   test.setTimeout(180_000);
+  test.use({ empireIntro: 'show' });
 
   test('locked, opened and introduced with tips off', async ({ page }) => {
     await openMap(page, 'p892-alliance-loop-t20', 20);

@@ -4,7 +4,7 @@ import type { UnitIntroCard } from './unitIntroModel';
 import { pluralName, upperFirst, verbFor } from '../plural';
 import type { NamingCard } from './naming';
 import type { BuildingKind, CityView, Event, Faction, Hex, PlayerId, PlayerView, ProductionItem, Resource, RuinReward, TeamId, TileContestRule, TreatyKind, UnitKind, Wonder } from '../types';
-import { ageName, BUILDING_NAME, BUILDING_STATS, buildingCardStats, RULES, techName, isGreatWork, itemName, wallLevelLabel, isNoGoldPlayer } from '../data';
+import { ageName, BUILDING_NAME, BUILDING_STATS, buildingCardStats, RULES, techName, isGreatWork, itemName, wallLevelLabel, isNoGoldPlayer, eraWords } from '../data';
 import { isIndustryMode } from '../industry';
 import { TECH_QUOTE } from '../techQuotes';
 import { claimedTile, growthUnlocks } from '../milestones';
@@ -17,7 +17,7 @@ import { allianceUpkeep } from '../treaties';
 import { unlockCardFor, type UnlockCard } from './unlockCard';
 import { eraUpCardFor, type EraUpCard } from './eraUp';
 import { droppedWords, missionText, missionTree, payerWords, prizeGiven, type MissionText } from '../missions/catalog';
-import { viewOf, winRule } from '../missions/model';
+import { missionNode, missionSummary, standWords, viewOf, winRule, type Slot } from '../missions/model';
 import { eraName } from '../ui/eraResearch';
 import { KEPT, ownHeldWith, vpCardFor, type VpCard, type VpGain } from './vpCards';
 import { WONDER_INFO, wonderArt, wonderBonusSentence, wonderDiscoveryLine, wonderRewardText } from '../wonders';
@@ -41,7 +41,9 @@ export type Emblem = 'camp' | 'hall' | 'ruin' | 'captured' | 'founded' | 'growth
 /** One thing a reward gave you: a yield or item icon (`yield-gold`, `unit-scout`) and its text ("+50 Gold"). */
 export interface Gain { icon: string; text: string }
 /** The two missions an Age brings in your people's tree. `win`: the first pair repeats how the game is won (#3566). */
-export interface ChapterCard { faction: Faction; tree: string; ageName: string; missions: MissionText[]; rule: string; win?: string }
+export interface ChapterCard { faction: Faction; tree: string; ageName: string; age: number; missions: MissionText[]; rule: string; win?: string;
+  /** The pair before, shown because the Age's own is locked: the first that can begin, and where each stands when only one can. */
+  earlier?: { first: Slot; stands?: string[] } }
 export interface Moment {
   id: string; eventIndex: number; tier: Tier; owner: PlayerId; faction: Faction;
   /** About an empire this seat has not met: the card wears a "?" in place of its crest and never names it. */
@@ -534,15 +536,15 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
         // 1-based era. Your own era-up is a held card; a teammate's is a notable card. Rivals' entries are the era notice and the report.
         const name = eraName(e.era - 1);
         if (e.player === viewer) {
-          push(i, e.player, { tier: 'major', at: capital(e.player), title: `The ${name} era`, effect: 'A new era begins', kicker: e.first ? 'First into the era' : 'A new era',
+          push(i, e.player, { tier: 'major', at: capital(e.player), title: `The ${eraWords(name)}`, effect: 'A new era begins', kicker: e.first ? 'First into the era' : 'A new era',
             lore: '', details: [], deltas: [], eraUp: eraUpCardFor(after, e.era - 1, e.first) });
         } else {
-          push(i, e.player, { tier: e.first ? 'major' : 'notable', at: capital(e.player), title: `entered the ${name} era`, effect: e.first ? 'The first empire into this era' : 'Their technologies advance',
+          push(i, e.player, { tier: e.first ? 'major' : 'notable', at: capital(e.player), title: `entered the ${eraWords(name)}`, effect: e.first ? 'The first empire into this era' : 'Their technologies advance',
             lore: 'The age turns for them as it will for you.', details: [], deltas: [], emblem: 'tech' });
         }
         break;
       }
-      // The Age that opens a chapter shows its two missions.
+      // The Age that opens a chapter shows its two missions, or the pair before while its own is locked and that one can begin.
       case 'AgeBegan': {
         const own = faction(viewer), tree = missionTree(own);
         const missions = tree?.missions.filter((m) => m.age === e.era) ?? [];
@@ -550,8 +552,16 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
         const shut = missions[0] && viewOf(after, viewer, missions[0])?.blocker;
         const later = !!missions[0] && !!tree?.missions.some((m) => m.chapter > missions[0]!.chapter);
         const rule = shut ? `${shut}.` : `Do one or both, each in its own city.${later ? ' Either one opens the next Age’s missions when that Age begins.' : ''}`;
-        if (own && tree && missions[0]) push(i, viewer, { tier: 'major', at: null, title: 'New missions', effect: shut ? 'Two missions wait for you' : 'Two missions open to you', kicker: `The ${ageName(eraName(e.era - 1))} begins`,
-          lore: '', details: [], deltas: [], chapter: { faction: own, tree: tree.title, ageName: ageName(eraName(e.era - 1)), missions, rule, ...(missions[0].chapter === 1 ? { win: winRule(after) } : {}) } });
+        const age = ageName(eraName(e.era - 1));
+        // Two Ages in one turn: the first one's card already shows the pair before.
+        const ready = missions[0] && viewOf(after, viewer, missions[0])?.status === 'locked' && !events.some((x) => x.type === 'AgeBegan' && x.era === e.era - 1)
+          ? missionSummary(after).ready.filter((n) => n.chapter === missions[0]!.chapter - 1) : [];
+        const first = ready[0], open = ready.length > 1 ? 'These two missions can begin' : 'One of these missions can begin';
+        const pair = first ? tree!.missions.filter((m) => m.chapter === first.chapter) : missions;
+        if (own && tree && missions[0]) push(i, viewer, { tier: 'major', at: null, title: first ? open : 'Two new missions', effect: first ? open : shut ? 'Two missions wait for you' : 'Two missions open to you', kicker: `The ${age} begins`,
+          lore: '', details: [], deltas: [], chapter: { faction: own, tree: tree.title, ageName: age, age: e.era, missions: pair, rule: first ? `Finish either mission above to unlock this Age’s missions${later ? `, or wait for the ${ageName(eraName(e.era))}` : ''}.` : rule,
+            ...(missions[0].chapter === 1 ? { win: winRule(after) } : {}),
+            ...(first ? { earlier: { first: { chapter: first.chapter, route: first.route }, ...(ready.length > 1 ? {} : { stands: pair.map((m) => standWords(after, missionNode(after, viewer, m), true)) }) } } : {}) } });
         break;
       }
       case 'ProductionCompleted':

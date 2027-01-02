@@ -247,11 +247,10 @@ fn answers(s: &GameState) -> Vec<Result<(), String>> {
     let cities: Vec<_> = s.cities_of(P0).map(|c| c.id).collect();
     Slot::all()
         .flat_map(|x| cities.iter().map(move |c| (x, *c)))
-        .map(|(x, c)| check_order(s, s, P0, x.chapter, x.route, Some(c)))
+        .map(|(x, c)| check_order(s, s, P0, x.chapter, x.route, Some(c), None))
         .collect()
 }
 
-/// A Yam Relay Station opens its holder's land to everybody. Of an empire never met, it says nothing.
 #[test]
 fn a_strangers_station_changes_nothing_a_player_is_told() {
     let mut f = field();
@@ -282,10 +281,9 @@ fn a_strangers_station_changes_nothing_a_player_is_told() {
     assert_eq!(told(&f.s), told(&with));
     assert_eq!(answers(&f.s), answers(&with));
     assert_eq!(way(&with, f.near), None);
-    // Of an empire it has met, the station is known and opens the way.
     assert_eq!(way(&met, f.near), None);
     build(&mut met);
-    assert_eq!(way(&met, f.near).unwrap().through, [P2]);
+    assert_eq!(way(&met, f.near), None);
 }
 
 /// A game saved and loaded each turn goes on as the one never saved: the names stay, the way is cut

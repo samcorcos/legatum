@@ -54,8 +54,8 @@ const fn melee_line() -> [i32; CURVE_ERAS] {
 /// those relations and puts them on the new curve, so same-era balance is unchanged and only the
 /// gap between eras grows. The Machine Age, inserted later, takes 49: between its neighbours, and
 /// the one value that puts its units on the proposal's numbers (Trench Infantry 74, Howitzer
-/// 62/80, EarlyTank 86, Biplane 60). The Modern era takes 50 like the World War era before it, so
-/// each Modern unit keeps its World War line's design number and stands one 20% step above it.
+/// 62/80, EarlyTank 86, Biplane 60). The Modern era takes 50 like the Electronic Age before it, so
+/// each Modern unit keeps its Electronic Age line's design number and stands one 20% step above it.
 pub const DESIGN_MELEE_LINE: [i32; CURVE_ERAS] = [20, 26, 32, 38, 44, 49, 50, 50, 56];
 
 /// Pre-Modern mounted units stand this percent of their era's melee line (user, 2026-10-31, the
@@ -136,7 +136,8 @@ pub const fn min_city_gap_rules(off: FactionRuleSet, faction: Faction) -> i32 {
         MIN_CITY_GAP
     }
 }
-/// Population is territory: a city works every tile it owns within this many hexes. Tiles it
+/// Population is territory: a city works every tile it owns within this many hexes
+/// (`capital_supply::reach` is the reach of a known city: one test rule lengthens it). Tiles it
 /// claims farther out are owned but unworked (they only block rivals).
 pub const CITY_WORK_RADIUS: i32 = 3;
 /// Gold price of a tile bought for a city: base plus a step per tile the city has gained since
@@ -144,7 +145,7 @@ pub const CITY_WORK_RADIUS: i32 = 3;
 pub const TILE_GOLD_BASE: i32 = 40;
 pub const TILE_GOLD_PER_TILE: i32 = 20;
 /// A bought tile costs this much more per ring beyond the first (ring = hex distance from the
-/// city, 1 to `CITY_WORK_RADIUS`), as a percent of the base price: 100%, 125%, 150%.
+/// city, 1 to its reach), as a percent of the base price: 100%, 125%, 150%.
 pub const TILE_RING_STEP_PERCENT: i32 = 25;
 pub const CITY_CENTER_YIELDS: Yields = Yields::new(2, 1, 1, 0);
 /// Minimum production from the center and worked tiles, before buildings and faction penalties.
@@ -196,7 +197,7 @@ pub const HEIR_COST: i32 = 800;
 /// Station's): one per Byzantium, only in its original capital, never bought.
 pub const CONSTANTINOPLE_WALLS_COST: i32 = 600;
 /// The Yam Relay Station's Production cost (provisional, to calibrate): pricey, one per Mongols
-/// empire, and it opens the holder's whole land to every empire.
+/// empire.
 pub const YAM_RELAY_STATION_COST: i32 = 600;
 /// Roadworks: Production cost, and the range in hexes of the cities its city is linked to.
 pub const ROADWORKS_COST: i32 = 140;
@@ -1654,12 +1655,20 @@ pub const ROME_BARBARIAN_BONUS_PERCENT: i32 = 50;
 /// Russia (rules 124, #1217): Mass Conscription halves Production (and therefore Gold) cost of
 /// land military units (Melee, Ranged, Mounted) while requiring city pop >= 2 and consuming 1 pop.
 pub const RUSSIA_CONSCRIPTION_COST_PERCENT: i32 = 50;
+/// The same under `RuleExperiments::peoples_test` (#5296).
+pub const RUSSIA_TEST_COST_PERCENT: i32 = 25;
 /// Russia (rules 155, #1863): Mass Conscription land military units (Melee, Ranged, Mounted)
 /// fight with this percent less base combat strength (attack, defence, and ranged), rounded down.
 pub const RUSSIA_CONSCRIPT_PENALTY_PERCENT: i32 = 10;
+/// The same under `RuleExperiments::peoples_test` (#5296).
+pub const RUSSIA_TEST_PENALTY_PERCENT: i32 = 20;
 /// Russian Cossack (replaces Cavalry): percent of base strength gained when fighting in or
 /// adjacent to own territory.
 pub const COSSACK_HOMELAND_PERCENT: i32 = 20;
+
+/// The Conscripts that one build or purchase gives (`is_conscript_rules`), each for 1 population
+/// and its own materials.
+pub const CONSCRIPTS_PER_BUILD: i32 = 2;
 
 /// Land military units subject to Russia's Mass Conscription: Melee, Ranged, and Mounted
 /// (not Scouts, Settlers, or Aircraft).
@@ -1805,6 +1814,17 @@ pub fn is_cossack_rules(off: FactionRuleSet, faction: Faction, kind: UnitKind) -
     faction == Faction::Russia
         && kind == UnitKind::Cavalry
         && !off.contains(FactionRule::RussiaCossack)
+        && !off.peoples_test()
+}
+
+/// Whether this faction's unit of this kind is a Conscript: Russia's Musketman under the new rules
+/// for peoples (#5308), so `off` must come from `RuleExperiments::fighting_rules`. One build or
+/// purchase gives `CONSCRIPTS_PER_BUILD` of them.
+pub fn is_conscript_rules(off: FactionRuleSet, faction: Faction, kind: UnitKind) -> bool {
+    faction == Faction::Russia
+        && kind == UnitKind::Musketman
+        && off.peoples_test()
+        && !off.contains(FactionRule::RussiaConscription)
 }
 
 /// Buildings a faction can never construct, with the reason shown in choices and validation.
@@ -2382,6 +2402,19 @@ pub fn paid_military_upkeep_rules(off: FactionRuleSet, faction: Faction, paid: i
     paid * military_upkeep_rules(off, faction)
 }
 
+/// `unit_name_for` under the rules in `off` (`RuleExperiments::fighting_rules`): with the new rules
+/// for peoples Russia trains the Conscript for the Musketman, and ordinary Cavalry.
+pub fn unit_name_rules(off: FactionRuleSet, faction: Faction, kind: UnitKind) -> &'static str {
+    if is_conscript_rules(off, faction, kind) {
+        "Conscript"
+    } else if off.peoples_test() && faction == Faction::Russia {
+        unit_name(kind)
+    } else {
+        unit_name_for(faction, kind)
+    }
+}
+
+/// The name under the standard rules. Use `unit_name_rules` wherever a game is at hand.
 pub fn unit_name_for(faction: Faction, kind: UnitKind) -> &'static str {
     match (faction, kind) {
         (Faction::Byzantium, UnitKind::Pikeman) => "Tagmatic Soldier",
@@ -2753,7 +2786,6 @@ pub fn tech_era(tech: TechId) -> &'static str {
 
 /// Production for the next stackable `UpgradeWalls` fortification (+10% Walls HP, up to
 /// `MAX_WALL_UPGRADES`): upgrade `k` (0-indexed) costs `80 * (k + 3)` (240, 320, 400, 480, 560).
-/// Repairing at cap uses the top upgrade cost (560).
 pub fn upgrade_walls_cost(upgrades: u8) -> i32 {
     80 * (i32::from(upgrades.min(MAX_WALL_UPGRADES.saturating_sub(1))) + 3)
 }

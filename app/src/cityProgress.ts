@@ -1,8 +1,9 @@
 // What a city is working toward, read from the core's forecasts (CityDetail). The city panel, the
 // map banners and the turn report all read these, so the numbers agree everywhere. Nothing here
 // forecasts on its own.
-import { itemName, projectPercent, sameItem, TERRAIN_NAME, terrainYieldsFor, WORK_RADIUS } from './data';
+import { itemName, projectPercent, sameItem, TERRAIN_NAME, terrainYieldsFor } from './data';
 import { bearing } from './empires';
+import { cityReach } from './capitalSupply';
 import { distance, tileIndex } from './hex';
 import { nileYields } from './resources';
 import type { CityDetail, CityView, CityYields, Faction, Hex, PlayerView, ProductionItem, ProductionStall, Terrain, Yields } from './types';
@@ -133,7 +134,7 @@ export function claimSummary(city: CityView, view: PlayerView): ClaimSummary | n
   const recipient = !claim.worked ? view.cities
     .filter((other) => other.owner === city.owner && other.id !== city.id)
     .map((other) => ({ city: other, distance: distance(claim.tile, other.pos) }))
-    .filter(({ distance: d }) => d <= WORK_RADIUS)
+    .filter(({ city: other, distance: d }) => d <= cityReach(view, other))
     .sort((a, b) => a.distance - b.distance || a.city.id - b.city.id)[0]?.city : undefined;
   // The core quotes the tile's own yields; Egypt's Nile adds 50% Food and drops its Production.
   const tileYields = nileYields(view.players.find((p) => p.id === city.owner)?.faction, claim.yields);
@@ -201,7 +202,7 @@ export function productionProgress(city: CityView, faction?: Faction): Productio
 }
 
 /**
- * A project's per-turn result, shared by the city panel, the Cities overview and the tile card so they cannot drift:
+ * A project's per-turn result, shared by the city panel, the Cities section and the tile card so they cannot drift:
  * the Gold, Science or Food it makes from the city's Production, or how soon Grow grows the city.
  * The amount is the core's own "<Kind> project (N% of …)" breakdown line: the core takes it from Production before
  * Science converted to Production, so the final Production total would overstate it.

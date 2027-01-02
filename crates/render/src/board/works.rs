@@ -419,31 +419,30 @@ impl Feet {
                 [0, 1, 2].map(|n| sum[n] + usize::from(on[n]))
             })
         };
-        // A wheel draws from the nearest clear bank. On a bend favour the eastern
-        // corner so that the wheel and house stand beside the unit's ring. Try both
-        // banks before the next side round. The unit never chooses the layout.
-        if model == "irrigated-farm" && rivers != 0 {
-            let edges = [1, 5, 0, 2, 4, 3]
+        // Try the river banks first, favouring the eastern corner on a bend.
+        // If neither layout fits at the water, place a well like any inland Farm.
+        let model = if model == "irrigated-farm" && rivers != 0 {
+            for bank in [1, 5, 0, 2, 4, 3]
                 .into_iter()
-                .filter(|e| rivers & (1 << e) != 0);
-            for step in [0, 1, 5, 2, 4, 3] {
-                for edge in edges.clone() {
-                    let bank = (edge + step) % 6;
-                    let side = ((bank + 1) % 6) as f32 * FRAC_PI_3;
-                    for name in [model, "irrigated-farm-close"] {
-                        for by in [0.30 + colour as f32 * 0.02, SWING, SWING * 0.5, 0.] {
-                            let angle = if bank == 5 { FRAC_PI_3 - by } else { by };
-                            let p = (name, side + angle, [0.; 2]);
-                            if covered(p) == [0; 3]
-                                && self.turned(p).all(|at| from_border(at, border) > half)
-                            {
-                                return p;
-                            }
+                .filter(|e| rivers & (1 << e) != 0)
+            {
+                let side = ((bank + 1) % 6) as f32 * FRAC_PI_3;
+                for name in [model, "irrigated-farm-close"] {
+                    for by in [0.30 + colour as f32 * 0.02, SWING, SWING * 0.5, 0.] {
+                        let angle = if bank == 5 { FRAC_PI_3 - by } else { by };
+                        let p = (name, side + angle, [0.; 2]);
+                        if covered(p) == [0; 3]
+                            && self.turned(p).all(|at| from_border(at, border) > half)
+                        {
+                            return p;
                         }
                     }
                 }
             }
-        }
+            "well-farm"
+        } else {
+            model
+        };
         // The first of the best, so that equal ones differ from tile to tile.
         let turns = |model, over| (0..6).map(move |k| (model, order(k) as f32 * FRAC_PI_3, over));
         let best = |model| {
@@ -752,6 +751,24 @@ mod tests {
                         .all(|at| bank(at) >= BANKS + feet.step / 2.)
                 );
             }
+        }
+    }
+
+    #[test]
+    fn a_farm_uses_its_well_when_the_only_bank_is_blocked() {
+        let pack = Pack::read(&crate::board::pack::files("works")).unwrap();
+        let feet = Feet::read(&pack).unwrap();
+        let east = 1;
+        let bank = |[x, _]: [f32; 2]| [0.866 * HEX_SIZE - 3. - x, f32::MAX];
+        // A bend from the north-east to the east crosses both wheel layouts.
+        let roads = (0b100001, [0.; 2]);
+        for tile in 0..3 {
+            let at = (tile, tile);
+            let blocked = feet.place("irrigated-farm", at, roads, east, east, bank);
+            assert_eq!(blocked, feet.place("well-farm", at, roads, east, 0, bank));
+            assert_eq!(beside_wide_unit(blocked.0), "well-farm");
+            let clear = feet.place("irrigated-farm", at, NONE, east, east, bank);
+            assert_eq!(clear.0, "irrigated-farm");
         }
     }
 
@@ -1195,10 +1212,11 @@ mod tests {
                     [wet(at), f32::MAX]
                 });
                 let built = placed.0;
-                assert!(built == name || Some(built) == close(name));
+                let well = name == "irrigated-farm" && sides > 0 && built == "well-farm";
+                assert!(built == name || Some(built) == close(name) || well);
                 let case = usize::from(sides > 0);
                 cases[case] += 1;
-                narrow[case] += usize::from(built != name);
+                narrow[case] += usize::from(Some(built) == close(name));
                 let least = |room: &dyn Fn([f32; 2]) -> f32| {
                     (feet.turned(placed)).map(room).fold(f32::MAX, f32::min)
                 };

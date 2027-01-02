@@ -16,8 +16,8 @@ type GameWindow = Window & { legatum: typeof useGame };
 const save = () => readSaveFile('p892-alliance-loop-t20.current.legatum.gz');
 const SHOTS = process.env.COALITION_SHOTS;
 
-async function open(page: Page) {
-  await seedSave(page, save());
+async function open(page: Page, seenHints?: string[]) {
+  await seedSave(page, save(), { hints: !!seenHints, seenHints });
   await page.goto('/?client=wasm');
   await page.getByRole('button', { name: /^Continue/ }).click();
   await expectGameTurn(page, 20, 90_000);
@@ -131,15 +131,8 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) test(`the pac
 
 test('the advisor points at Join the coalition the first time it appears', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await open(page);
-  // Registered after `open`'s script, so it wins on reload: the advisor is on and everything else is already learned.
-  await page.addInitScript(() => {
-    const seen = ['welcome', 'report', 'howToWin', 'autoExplore', 'tileImprovements', 'productionQueue', 'heal', 'autoFire', 'modernize', 'airOperations', 'teamPing', 'siege', 'projects', 'mapYields', 'cities', 'diplomacy', 'deals', 'quickTrade', 'egyptGrow', 'pillage', 'breachWalls', 'harrying'];
-    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: true, seen }));
-  });
-  await page.reload();
-  await page.getByRole('button', { name: /^Continue/ }).click();
-  await expect(page.getByTestId('turn-number')).toHaveText('20', { timeout: 90_000 });
+  // The advisor is on and everything else is already learned.
+  await open(page, ['welcome', 'report', 'howToWin', 'autoExplore', 'tileImprovements', 'productionQueue', 'heal', 'autoFire', 'modernize', 'airOperations', 'teamPing', 'siege', 'projects', 'mapYields', 'cities', 'diplomacy', 'deals', 'quickTrade', 'egyptGrow', 'pillage', 'breachWalls', 'harrying']);
   await stage(page);
   // No incoming offer waiting (an urgent decision comes before one-time lessons), nothing selected.
   await page.evaluate(() => {

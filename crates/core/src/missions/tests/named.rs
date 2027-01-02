@@ -224,6 +224,7 @@ fn a_mission_that_cannot_be_done_is_cancelled() {
     let slot = take_slot(&mut f.s, f.town);
     let faction = f.s.player(P0).faction;
     let title = slot.mission(faction).name;
+    f.s.player_mut(P0).is_human = true;
     begin(&mut f.s, slot, f.town);
     f.s.player_mut(P0)
         .missions
@@ -253,10 +254,11 @@ fn a_mission_that_cannot_be_done_is_cancelled() {
     }
     assert!(record(&f.s, P0, slot).is_none());
     assert_eq!(status(&f.s, P0, slot), Status::Available);
+    assert_eq!(f.s.player(P0).stopped_mission_chapter, slot.chapter);
     let why = city_blocker(&f.s, P0, slot, f.town).unwrap();
     assert!(why.contains("Explore"), "{why}");
     let later = found(&mut f.s, P1, at(16, 10));
-    assert!(check_order(&f.s, &f.s, P0, slot.chapter, slot.route, Some(f.town)).is_ok());
+    assert!(check_order(&f.s, &f.s, P0, slot.chapter, slot.route, Some(f.town), None).is_ok());
     begin(&mut f.s, slot, f.town);
     assert_eq!(names(record(&f.s, P0, slot).unwrap()), [later]);
 }
@@ -294,8 +296,18 @@ fn the_order_takes_the_names_the_player_saw() {
     let faction = f.s.player(P0).faction;
     let first = take_slot(&mut f.s, f.town);
     let go = |s: &mut GameState, seen: &GameState, x: Slot, to| {
-        check_order(s, seen, P0, x.chapter, x.route, to)?;
-        apply_order(s, seen, P0, x.chapter, x.route, to, None, &mut Vec::new());
+        check_order(s, seen, P0, x.chapter, x.route, to, None)?;
+        apply_order(
+            s,
+            seen,
+            P0,
+            x.chapter,
+            x.route,
+            to,
+            None,
+            None,
+            &mut Vec::new(),
+        );
         Ok::<(), String>(())
     };
     let seen = f.s.clone();
@@ -729,4 +741,103 @@ fn the_fall_of_constantinople_settles_the_cities_a_mission_names() {
     assert_eq!(names(&both), [f.far]);
     assert_eq!(news.len(), 1);
     assert_eq!((news[0].0.city, news[0].1), (f.near, Retarget::Gone));
+}
+
+#[test]
+fn craftsmen_need_one_chosen_observed_forge_and_never_switch() {
+    let Field {
+        mut s, near, far, ..
+    } = field();
+    s.player_mut(P0).faction = Faction::Mongols;
+    open_age(&mut s, 5);
+    let home = home(&s, P0).unwrap().id;
+    let x = slot(3, 2);
+    let check = |s: &GameState, target| check_order(s, s, P0, 3, 2, Some(home), target);
+    for (city, building) in [(near, BuildingKind::Forge), (far, BuildingKind::Factory)] {
+        s.cities.get_mut(&city).unwrap().buildings.insert(building);
+    }
+    assert!(check(&s, Some(near)).unwrap_err().contains("Forge"));
+    crate::visibility::reveal_all_to_team(&mut s, P0);
+    assert!(check(&s, None).is_err());
+    assert!(check(&s, Some(home)).is_err());
+    assert!(check(&s, Some(near)).is_ok());
+    assert!(check(&s, Some(far)).is_ok());
+    let seen = s.clone();
+    apply_order(
+        &mut s,
+        &seen,
+        P0,
+        3,
+        2,
+        Some(home),
+        Some(far),
+        None,
+        &mut Vec::new(),
+    );
+    s.cities
+        .get_mut(&far)
+        .unwrap()
+        .buildings
+        .remove(&BuildingKind::Factory);
+    crate::visibility::reveal_all_to_team(&mut s, P0);
+    s.turn += 1;
+    let capture = seize(&mut s, near);
+    update(&mut s, &mut vec![capture]);
+    let record = record(&s, P0, x).unwrap();
+    assert_eq!(names(record), vec![far]);
+    assert!(record.targets[0].taken.is_none());
+}
+
+#[test]
+fn only_our_completed_occupation_fires_count() {
+    let Field {
+        mut s, near, far, ..
+    } = field();
+    s.player_mut(P0).faction = Faction::Mongols;
+    s.setup.legacy_all_war = false;
+    let x = slot(2, 2);
+    let capital = home(&s, P0).unwrap().id;
+    begin(&mut s, x, capital);
+    let _ = seize(&mut s, near);
+    let _ = seize(&mut s, far);
+    assert!(!can_burn(&s, &s.cities[&far]));
+    let city = s.cities.get_mut(&near).unwrap();
+    city.population = 2;
+    city.razing = true;
+    let pos = city.pos;
+    crate::game::spawn_unit(&mut s, P0, UnitKind::Spearman, pos);
+    let tick = |s: &mut GameState| {
+        let mut events = Vec::new();
+        crate::rules::cities::process_razing(s, &mut events);
+        update(s, &mut events);
+    };
+    tick(&mut s);
+    let r = record(&s, P0, x).unwrap();
+    assert_eq!((r.counts[0], r.fires[&near]), (0, 1));
+    let saved = serde_json::to_string(r).unwrap();
+    assert_eq!(serde_json::from_str::<MissionRecord>(&saved).unwrap(), *r);
+    s.cities.get_mut(&near).unwrap().razing = false;
+    tick(&mut s);
+    assert_eq!(record(&s, P0, x).unwrap().fires[&near], 1);
+    for owner in [P1, P0] {
+        let mut lost = s.clone();
+        let city = lost.cities.get_mut(&near).unwrap();
+        city.owner = owner;
+        city.occupied_from = None;
+        update(&mut lost, &mut Vec::new());
+        assert!(record(&lost, P0, x).unwrap().fires.is_empty());
+        assert_eq!(record(&lost, P0, x).unwrap().counts[0], 0);
+    }
+    let mut teammate = s.clone();
+    teammate.players[1].team = teammate.team_of(P0);
+    assert!(!can_burn(&teammate, &teammate.cities[&near]));
+    set_war(&mut s, P1, None);
+    assert!(!can_burn(&s, &s.cities[&near]));
+    set_war(&mut s, P1, Some(1));
+    s.cities.get_mut(&near).unwrap().razing = true;
+    tick(&mut s);
+    assert!(!s.cities.contains_key(&near));
+    let r = record(&s, P0, x).unwrap();
+    assert!(r.fires.is_empty());
+    assert_eq!(r.counts[0], 2);
 }

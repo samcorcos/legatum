@@ -109,8 +109,8 @@ describe.skipIf(!available)('one-time actions core behavior', () => {
     for (const me of [1, 2]) {
       const prompt = core.view(me).actions!.free_techs!;
       expect(prompt).toMatchObject({ pending: 3, from: 0 });
-      // Neither rival knows anything yet, so every Ancient technology is on offer.
-      expect(prompt.choices).toEqual(TECHS.filter((t) => TECH_ERA[t] === 0));
+      // Neither rival knows anything yet, so the five Ancient technologies without prerequisites are on offer.
+      expect(prompt.choices).toEqual(['Irrigation', 'BronzeWorking', 'Masonry', 'Currency', 'Writing']);
     }
     expect(core.view(0).actions).toEqual({ broadcast: null, free_techs: null, retire: null, wild: null });
     // Nothing is chosen for a human, however many turns pass.
@@ -124,7 +124,7 @@ describe.skipIf(!available)('one-time actions core behavior', () => {
     const open = core.view(1).actions!.free_techs!.choices;
     expect(open.length).toBeGreaterThan(1);
     const first = open[0];
-    // Free picks come only from the receiver's current era: a later-era tech is refused.
+    // A free pick still requires the receiver to know its prerequisites.
     const follower = TECHS.find((t) => TECH_ERA[t] > core.view(1).research.era);
     expect(follower).toBeTruthy();
     const choose = (techs: TechId[]) => [action({ action: 'ChooseFreeTechs', techs })];
@@ -269,6 +269,8 @@ describe.skipIf(!available)('one-time actions core behavior', () => {
     s.barbarians!.next_camp_id = 1;
     const natural = spawnUnit(s, BARBARIAN, 'Spearman', fromOffset(3, 5), false);
     const rival = spawnUnit(s, 1, 'Spearman', fromOffset(4, 6), false);
+    // Otherwise the rival's exit and the natural barbarian's first step contest the same tile.
+    Object.assign(s.diplomacy!, { open_borders: [[0, 1]] });
     expect(s.tileCity[idxOf(s, campAt)]).toBe(cities[0].id);
     const core = pair(s);
     const b = core.endTurn({});
@@ -291,6 +293,7 @@ describe.skipIf(!available)('one-time actions core behavior', () => {
     s.barbarians!.next_camp_id = 2;
     spawnUnit(s, 0, 'Spearman', spots[0], false);
     spawnUnit(s, 1, 'Spearman', spots[1], false);
+    Object.assign(s.diplomacy!, { open_borders: [[0, 1]] });
     const core = pair(s);
     expect(core.view(0).faction_goal).toMatchObject({ value: 2, target: 2 });
     const goldBefore = core.view(0).economy.gold, rivalBefore = core.view(1).economy.gold;

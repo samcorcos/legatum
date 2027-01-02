@@ -1,7 +1,6 @@
 //! City/economy forecasts with current queues and positions held fixed. Pending orders,
 //! movement, combat and other empires' production are deliberately not predicted.
 
-use crate::data;
 use crate::economy::{self, PlayerIncome};
 use crate::hex::Hex;
 use crate::rules::cities;
@@ -106,6 +105,7 @@ fn clone_for_city_forecast(state: &GameState) -> GameState {
                 power_history: _,
                 provinces,
                 missions,
+                stopped_mission_chapter,
                 mission_cities,
                 faction_goal_done,
                 hall_city,
@@ -152,6 +152,7 @@ fn clone_for_city_forecast(state: &GameState) -> GameState {
                 power_history: Vec::new(),
                 provinces: provinces.clone(),
                 missions: missions.clone(),
+                stopped_mission_chapter: *stopped_mission_chapter,
                 mission_cities: mission_cities.clone(),
                 faction_goal_done: *faction_goal_done,
                 hall_city: *hall_city,
@@ -229,6 +230,7 @@ fn forecast_cities_with_clone(
     let mut production_costs = BTreeMap::new();
     let mut completions = BTreeMap::new();
     let wonders = economy::map_wonders(state);
+    let sent = crate::industry::seen_supply(state, me);
     for city in state.cities_of(me) {
         let Some(item) = city.producing else {
             continue;
@@ -245,7 +247,8 @@ fn forecast_cities_with_clone(
         {
             continue;
         }
-        let yields = economy::city_totals_with_wonders(state, city, &wonders);
+        let mut yields = economy::city_totals_with_wonders(state, city, &wonders);
+        yields.production -= sent.get(&city.id).copied().unwrap_or(0);
         if city.production_stored + yields.production < cost {
             continue;
         }
@@ -254,19 +257,21 @@ fn forecast_cities_with_clone(
         let harvest = yields.food + food.get(&city.id).copied().unwrap_or_default();
         cities::grow(sim, city.id, harvest, &mut events);
         let grown = &sim.cities[&city.id];
-        if economy::consumes_population(sim, me, item) && grown.population < data::SETTLER_MIN_POP {
+        let required = economy::min_population(sim, me, item);
+        if grown.population < required {
             stalls.insert(
                 city.id,
                 ProductionStall::Population {
-                    required: data::SETTLER_MIN_POP,
+                    required,
                     available: grown.population,
                 },
             );
-        } else if cities::spawn_tile(sim, me, city.pos, unit).is_none() {
+        } else if cities::spawn_tiles(sim, me, city.pos, unit).is_none() {
             stalls.insert(city.id, ProductionStall::SpawnBlocked);
         } else {
+            let first = sim.next_unit_id;
             cities::produce(sim, city.id, yields.production, &mut events);
-            completions.insert(UnitId(sim.next_unit_id), city.id);
+            completions.extend((first + 1..=sim.next_unit_id).map(|id| (UnitId(id), city.id)));
         }
     }
 

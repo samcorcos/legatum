@@ -17,6 +17,7 @@ import { distance, hexAt, hexEq, neighbors, tileIndex } from '../hex';
 import type { MarketView, Order, ProductionItem, SupplyKind } from '../types';
 import { treeTechs } from '../data';
 import { ARCHER_WITHOUT_STEEL, CAVALRY_TO_ROBOTS, stockRow } from '../test/stockFixture';
+import { stockpileChips } from './SupplyChips';
 
 async function fixture() {
   const client = new FixtureClient();
@@ -74,6 +75,9 @@ describe('feature discovery', () => {
     expect(pastRefused(ctx, { type: 'SetAutomation', unit: scout.id, automation: 'Explore' })).not.toBe('autoExplore');
     expect(discoverySuggestion(ctx, seen, [], { explore: 1 })?.id).not.toBe('autoExplore');
     expect(discoverySuggestion(ctx, seen, ['autoExplore'], {})?.id).not.toBe('autoExplore');
+    scout.exit_path = [neighbors(scout.pos)[0]];
+    expect(discoverySuggestion(ctx, seen, [], {})).toBeNull();
+    delete scout.exit_path;
     scout.hp = 59;
     expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('autoExplore');
     scout.hp = 100; scout.occupation_lock = 1;
@@ -316,6 +320,14 @@ describe('feature discovery', () => {
     // With that city open, choosing its build comes first.
     ctx.selection = { kind: 'city', id: city.id };
     expect(discoverySuggestion(ctx, others, [], {})?.id).not.toBe('stockpiles');
+    // A material you have none of and make nowhere has its chip only while that build waits for it (#5136).
+    ctx.selection = null; view.stockpiles = [stockRow('Munitions', 0)];
+    city.detail!.options = [{ ...option, resource_blocker: 'Needs 10 Munitions: you have 0.' }];
+    expect(stockpileChips(view).map((c) => c.kind)).toEqual(['Munitions']);
+    expect(discoverySuggestion(ctx, others, [], {})).toMatchObject({ id: 'stockpiles', title: 'You need more Munitions', steps: [{ target: { kind: 'control', name: 'stockpile', value: 'Munitions' } }] });
+    city.detail!.production_queue = [];
+    expect(stockpileChips(view)).toEqual([]);
+    expect(discoverySuggestion(ctx, others, [], {})?.id).not.toBe('stockpiles');
   });
 
   it('says what the shortage is, and where to buy the material', async () => {
@@ -420,9 +432,10 @@ describe('feature discovery', () => {
     };
     expect(show(507, rival, 50)).toMatchObject({ id: 'marketNews', title: 'Why Iron got dearer', why: expect.stringMatching(/ bought 50 Iron\. Buying raises prices and selling lowers them\.$/), steps: [{ target: { name: 'diplomacy' } }] });
     expect(show(417, rival, -50)?.title).toBe('Why Iron got cheaper');
-    // The side panel has no News yet, so the lesson waits wherever it replaces the old window.
+    // News is in the Trade section of the side panel.
     show(507, rival, 50);
-    expect(discoverySuggestion({ ...ctx, panel: true }, others, [], {})).toBeNull();
+    expect(discoverySuggestion({ ...ctx }, others, [], {})).toMatchObject({ id: 'marketNews', steps: [{ instruction: 'Open Rivals in the leader ribbon, click Diplomacy, then open Trade and News.', target: { name: 'diplomacy' } }] });
+    expect(discoverySuggestion({ ...ctx, sections: ['Diplomacy', 'Trade'] }, others, [], {})).toMatchObject({ id: 'marketNews', steps: [{ instruction: 'Open Trade in the panel, then News.', target: { name: 'panelNews' } }] });
     // A small move, your own trade, an empire you have not met, or old news.
     for (const quiet of [show(470, rival, 10), show(507, view.me, 50), show(507, null, 50), show(507, rival, 50, view.turn - 2)]) expect(quiet).toBeNull();
   });
@@ -491,6 +504,12 @@ describe('feature discovery', () => {
     view.stockpiles = [stockRow('Microchips', 9)];
     expect(offered()?.id).not.toBe('recursiveAiAgain');
     view.stockpiles = [stockRow('Microchips', 10)];
+    // Chips that an offer or a sale of this turn is to pay with are not free (#5136).
+    for (const order of [{ type: 'ProposeTreaty', to: 1, kind: 'Trade', resources: [{ resource: 'Microchips', amount: 1 }] }, { type: 'MarketSell', kind: 'Microchips', amount: 1 }] as Order[]) {
+      ctx.orders = [order];
+      expect(offered()?.id, order.type).not.toBe('recursiveAiAgain');
+    }
+    ctx.orders = [];
     for (const change of [{ under_way: true }, { gain: 0 }, { turns: null }]) {
       view.research.again = { percent: 10, cost: 1510, microchips: 10, under_way: false, gain: 12, turns: 5, ...change };
       expect(offered()?.id, JSON.stringify(change)).not.toBe('recursiveAiAgain');
@@ -929,6 +948,9 @@ describe('feature discovery', () => {
       steps: [{ target: { kind: 'tile', hex: city.pos } }],
     });
     expect(discoverySuggestion(ctx, known, ['foodSharing'], {})).toBeNull();
+    // Byzantium's cities feed the capital under the peoples test, road or not: the road lesson would be wrong.
+    city.detail!.capital_supply = { to: { city: city.id, food: 2, production: 1, road: true }, road_food: 0 };
+    expect(discoverySuggestion(ctx, known, [], {})).toBeNull();
   });
 
   it('teaches surplus Food only for a reachable buyer with a legal standalone Trade', async () => {
@@ -1171,22 +1193,8 @@ describe('feature discovery', () => {
     const afterDeals = [...seen, 'diplomacy', 'deals'];
 
     // Fires once diplomacy and deals are learned and quote support is available.
-    const advice = discoverySuggestion({ ...ctx, canSuggestDeal: true }, afterDeals, [], {});
-    expect(advice).toMatchObject({
-      id: 'quickTrade',
-      title: 'Compare prices in Quick deals',
-      current: 0,
-      acknowledge: true,
-      steps: [{ target: { kind: 'control', name: 'diplomacy' } }],
-    });
-    expect(advice!.why).toContain('available prices');
-    expect(advice!.why).toContain('Click a price to open that deal');
-    expect(advice!.why).toContain('set the amount of Food');
-    expect(advice!.steps[0].instruction).toContain('open Quick deals');
-    expect(discoverySuggestion({ ...ctx, touch: true, canSuggestDeal: true }, afterDeals, [], {})!.steps[0].instruction).toContain('tap Quick deals');
-    // The side panel compares them in its Trade section.
-    const panel = () => discoverySuggestion({ ...ctx, panel: true, sections: ['Diplomacy', 'Trade'], canSuggestDeal: true }, afterDeals, [], {});
-    const mine = view.players.find((p) => p.id === view.me)!, people = mine.faction, market = view.market;
+    const panel = () => discoverySuggestion({ ...ctx, sections: ['Diplomacy', 'Trade'], canSuggestDeal: true }, afterDeals, [], {});
+    const mine = view.players.find((p) => p.id === view.me)!, people = mine.faction;
     view.market = [{ kind: 'Iron', q: 0, can_sell: 0, blocked: 'You need Iron Working to trade Iron.' }] as never;
     expect(panel()?.id).not.toBe('quickTrade');
     view.market = [{ kind: 'Iron', q: 0, can_sell: 0 }] as never;
@@ -1195,14 +1203,15 @@ describe('feature discovery', () => {
     mine.faction = people;
     expect(panel()).toMatchObject({ id: 'quickTrade', title: 'Compare prices in Trade', steps: [{ target: { kind: 'control', name: 'panelTrade' } }] });
     // While it is closed, the way there is through Diplomacy. Nothing names the old window's tabs.
-    const closed = (touch: boolean) => discoverySuggestion({ ...ctx, touch, panel: true, canSuggestDeal: true }, afterDeals, [], {})!;
+    const closed = (touch: boolean) => discoverySuggestion({ ...ctx, touch, canSuggestDeal: true }, afterDeals, [], {})!;
     for (const touch of [false, true]) {
       expect(closed(touch)).toMatchObject({ id: 'quickTrade', title: 'Compare prices in Trade', why: panel()!.why, steps: [{ target: { kind: 'control', name: 'diplomacy' } }] });
       expect(closed(touch).steps[0].instruction).toBe(`Open Rivals in the leader ribbon, ${touch ? 'tap' : 'click'} Diplomacy, then open Trade and choose a material.`);
     }
     view.market = [{ kind: 'Iron', q: 0, can_sell: 0, blocked: 'You need Iron Working to trade Iron.' }] as never;
-    expect(discoverySuggestion({ ...ctx, panel: true, canSuggestDeal: true }, afterDeals, [], {})?.id).not.toBe('quickTrade');
-    view.market = market;
+    expect(discoverySuggestion({ ...ctx, canSuggestDeal: true }, afterDeals, [], {})?.id).not.toBe('quickTrade');
+    view.market = [{ kind: 'Iron', q: 0, can_sell: 0 }] as never;
+    expect(closed(false).id).toBe('quickTrade');
 
     // Guard: requires quote support and deals enabled.
     expect(discoverySuggestion({ ...ctx, canSuggestDeal: false }, afterDeals, [], {})?.id).not.toBe('quickTrade');
@@ -1293,10 +1302,11 @@ describe('feature discovery', () => {
     d.walls_blocked = false;
     view.actions = { ...view.actions, tomb: { working: true, turns: 1, target: 15, site: city.id, tomb: null, blocker: null } };
     expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('egyptGrow');
-    view.actions = { ...view.actions, tomb: undefined };
+    view.actions = { ...view.actions, tomb: { working: false, turns: 1, target: 15, site: city.id, tomb: null, blocker: null } };
     // Ordered this turn, the tomb takes the Food at the turn's end.
     expect(discoverySuggestion({ ...ctx, orders: [{ type: 'Action', action: { action: 'Tomb', build: true } }] }, seen, [], {})?.id).not.toBe('egyptGrow');
 
+    view.actions = { ...view.actions, tomb: undefined };
     // Priority: mandatory decisions still override egyptGrow.
     const previousActions = view.actions;
     view.actions = { ...view.actions, free_techs: { pending: 1, from: null, choices: [] } };

@@ -110,7 +110,7 @@ const surface = (page: Page) => page.locator('canvas[data-map-surface="3d"]');
 const requestMode = (page: Page, mode: '2d' | '3d') =>
   page.evaluate((detail) => window.dispatchEvent(new CustomEvent('legatum-map-mode', { detail })), mode);
 
-/** Why each page's 3D map closed by itself, for the log of a test that waited for it. */
+/** Why and when (UTC) each page's 3D map closed by itself. A test that waited for it logs this only once it gives up. */
 const closed = new WeakMap<Page, string[]>();
 
 async function mode(page: Page, expected: '2d' | '3d') {
@@ -130,7 +130,7 @@ async function watch(page: Page, baseURL: string, chosen = true) {
   closed.set(page, reasons);
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', m => {
-    if (m.text().startsWith('3D map: back to 2D.')) reasons.push(m.text());
+    if (m.text().startsWith('3D map: back to 2D.')) reasons.push(`${new Date().toISOString().slice(11, 23)} ${m.text()}`);
     if (/GPUValidationError|Error while parsing WGSL|No available adapters|uncaptured WebGPU error/i.test(m.text())) errors.push(m.text());
   });
   page.on('request', (req) => {
@@ -141,7 +141,7 @@ async function watch(page: Page, baseURL: string, chosen = true) {
   await page.route('**/*', route => [new URL(baseURL).origin, E2E_RELAY].includes(new URL(route.request().url()).origin)
     ? route.continue() : route.abort('internetdisconnected'));
   await page.addInitScript(() => {
-    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
+    Object.assign(globalThis, { __legatumAdvisorEnabled: false });
     document.addEventListener('securitypolicyviolation', e => {
       if (/\/(legatum_map|map-gpu\/)/.test(e.blockedURI) || e.blockedURI.startsWith('blob')) throw Error(e.blockedURI);
     });
@@ -345,10 +345,12 @@ test.describe('optional Rust map surface', () => {
       await picker.getByTestId('faction-confirm').click();
       await setMapSeed(page, '424260');
       // The lobby has no short game, so shorten the one it starts: 40 turns, with a head start that lets the player
-      // finish a mission in time and win on VP.
+      // finish a mission in time and win on VP. The rivals are fixed: which ones Random draws changes with the roster.
       await page.evaluate(() => {
         const store = (window as unknown as Host).legatum, start = store.getState().startGame;
+        const factions = ['Germany', 'Byzantium', 'Celts', 'Aztecs'] as const;
         store.setState({ startGame: (setup, options) => start({ ...setup, turn_limit: 40,
+          players: setup.players.map((p, i) => ({ ...p, faction: factions[i] })),
           rule_experiments: { ...setup.rule_experiments, start_settlers: 3, tech_cost_percent: 50 } }, options) });
       });
       await page.getByRole('button', { name: /^Start game/ }).click();

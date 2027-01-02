@@ -60,7 +60,7 @@ for (const size of SIZES) test.describe(`egypt-grow ${size.name}`, () => {
   });
 });
 
-// A Royal Tomb order given this turn: the panel, the Cities overview and the map banner forecast growth with it.
+// A Royal Tomb order given this turn: the panel, the Cities section and the map banner forecast growth with it.
 for (const size of SIZES) test.describe(`egypt-grow tomb order ${size.name}`, () => {
   test.use({ viewport: { width: size.width, height: size.height } });
   test('e05-egypt-tomb-ordered', async ({ page }) => {
@@ -81,9 +81,9 @@ for (const size of SIZES) test.describe(`egypt-grow tomb order ${size.name}`, ()
     await growth.click(); await page.waitForTimeout(500);
     await shot(page, size, 'e05-ordered-breakdown');
     await page.keyboard.press('Escape');
-    await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().set({ citiesOpen: true }));
-    await expect(page.getByTestId('cities-overview')).toContainText('Paused');
-    await shot(page, size, 'e05-ordered-overview');
+    await page.getByTestId('cities-button').click();
+    await expect(page.getByTestId('empire-tomb')).toBeVisible();
+    await shot(page, size, 'e05-ordered-cities');
   });
   test('e06-egypt-pause-ordered', async ({ page }) => {
     test.setTimeout(120_000);

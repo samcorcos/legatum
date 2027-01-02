@@ -160,11 +160,11 @@ fn the_price_doubles_every_doubling_and_starts_at_its_base() {
 fn a_turns_limit_covers_the_largest_cost() {
     let s = two();
     let rules = s.setup.rule_experiments;
-    let techs = &s.player(P0).techs;
+    let player = s.player(P0);
     let units = UnitKind::ALL.map(|unit| ProductionItem::Unit { unit });
     let buildings = BuildingKind::ALL.map(|building| ProductionItem::Building { building });
     let costs = (units.into_iter().chain(buildings))
-        .flat_map(|item| crate::industry::item_costs(rules, techs, item));
+        .flat_map(|item| crate::industry::item_costs(rules, player.faction, &player.techs, item));
     assert_eq!(costs.map(|c| c.amount).max(), Some(MOST_A_TURN));
     assert_eq!(buy_total(Iron, 0, MOST_A_TURN), Some(242));
     assert_eq!(sell_total(Iron, 0, MOST_A_TURN), 162);
@@ -822,6 +822,50 @@ fn bad_standing_purchases_are_refused() {
         rule: None,
     };
     assert_eq!(refusals(&early, &[clear]), []);
+}
+
+/// Russia sold 20 Iron and Germany bought 50 last turn. Athens has met Russia only.
+fn traded_between_strangers() -> GameState {
+    let mut s = game(&[Faction::Athens, Faction::Russia, Faction::Germany]);
+    stock(&mut s, P1, &[(Iron, 50)]);
+    s.diplomacy.as_mut().unwrap().contacts = Some([(TeamId(0), TeamId(1))].into());
+    let (next, _) = play(
+        &s,
+        &[
+            (P1, vec![sell(Iron, 20)]),
+            (PlayerId(2), vec![buy(Iron, 50)]),
+        ],
+    );
+    next
+}
+
+/// Someone who watches the whole game reads every name, and nothing in the game changes.
+#[test]
+fn a_watcher_of_the_whole_game_reads_every_traders_name() {
+    let s = traded_between_strangers();
+    let (hash, trades) = (s.hash(), s.market_trades.clone());
+    for p in [P0, P1, PlayerId(2)] {
+        let view = crate::view::observer_view_for(&s, p);
+        assert!(view.observer);
+        let told = &view.market[0].news[0];
+        assert_eq!(told.trades, [(Some(P1), -20), (Some(PlayerId(2)), 50)]);
+        // The prices are those the players read.
+        let own = &player_view(&s, p).market[0].news[0];
+        assert_eq!((own.from, own.to), (told.from, told.to));
+    }
+    assert_eq!((s.hash(), s.market_trades.clone()), (hash, trades));
+}
+
+/// A player's own view, also seen through by somebody else, still hides the empires that player has not met.
+#[test]
+fn a_players_own_news_still_hides_empires_it_has_not_met() {
+    let s = traded_between_strangers();
+    let own = |p| player_view(&s, p).market[0].news[0].trades.clone();
+    assert_eq!(own(P0).len(), 2);
+    assert!(own(P0).contains(&(Some(P1), -20)) && own(P0).contains(&(None, 50)));
+    assert!(own(PlayerId(2)).contains(&(None, -20)));
+    let eyes = crate::view::watched_view(&s, P0);
+    assert_eq!(eyes.market[0].news[0].trades, own(P0));
 }
 
 /// Everyone reads who traded what, except the name of an empire they have not met.

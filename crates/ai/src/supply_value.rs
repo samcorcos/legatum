@@ -252,7 +252,7 @@ fn waiting(view: &PlayerView, kind: SupplyKind) -> Option<Waiting> {
     let techs = view.research.known.iter().copied().collect();
     for building in BuildingKind::ALL {
         let item = legatum_core::ProductionItem::Building { building };
-        let costs = industry::item_costs(rules, &techs, item);
+        let costs = industry::item_costs(rules, faction, &techs, item);
         let share = |worth| Use::share(&costs, kind, worth);
         if share(1).is_none() {
             continue;
@@ -906,7 +906,7 @@ pub(crate) fn city_deposits(view: &PlayerView, city: &CityView) -> Vec<Resource>
         .map(|c| c.pos)
         .collect();
     city.pos
-        .within_iter(data::CITY_WORK_RADIUS + 1)
+        .within_iter(legatum_core::capital_supply::reach_in_view(view, city) + 1)
         .filter_map(|h| view.tile(h).map(|t| (h, t)))
         .filter(|(h, t)| {
             t.owner == Some(city.owner)

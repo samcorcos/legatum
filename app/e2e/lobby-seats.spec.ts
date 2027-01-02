@@ -5,6 +5,7 @@ import { test, expect } from './fixtures';
 import { newestAutosave } from './autosave';
 import { openRivals } from './rivalsDrawer';
 import { FACTIONS, FACTION_INFO } from '../src/data';
+import { closePanel, panel } from './sections';
 
 test('lobby: size changes reset untouched seats to 4, 6 or 8 empires, and the warning clears', async ({ page }) => {
   await page.goto('/?client=wasm');
@@ -163,12 +164,16 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
     await expect(stage).toHaveCount(0);
     await expect(seat).toHaveAccessibleName(/Mongols/);
 
-    // Tab stays inside the dialog (the button and the chosen tile are the only stops), and Return still closes.
+    // Tab stays inside the dialog (the button, what Advanced means and the chosen tile are the only stops), and Return
+    // still closes.
     await open();
     await page.keyboard.press('Tab');
-    expect(await page.evaluate(() => !!document.activeElement?.closest('dialog[open]'))).toBe(true);
+    await expect(close).toBeFocused();
     await page.keyboard.press('Tab');
-    expect(await page.evaluate(() => !!document.activeElement?.closest('dialog[open]'))).toBe(true);
+    await expect(stage.getByTestId('fs-advanced').locator('.tip-trigger')).toBeFocused();
+    await expect(page.getByRole('tooltip').filter({ hasText: 'Advanced empires change a basic rule' })).toBeVisible();
+    await page.keyboard.press('Tab');
+    await expect(tile(/Mongols/)).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(stage).toHaveCount(0);
     await expect(seat).toHaveAccessibleName(/Mongols/);
@@ -297,9 +302,9 @@ test.describe('lobby AI difficulty and training migration', () => {
     await expect(rivals.getByTestId('rivals-unmet-fold')).toContainText('3 empires');
     await expect(rivals.locator('.rv-row:not(.mine):not(.rv-unmet-fold)')).toHaveCount(0);
     await rivals.getByRole('button', { name: /^Diplomacy( \(\d+\))?$/ }).click();
-    await expect(page.locator('.empire-pick-level')).toHaveCount(0);
-    await expect(page.getByTestId('unmet-empires')).toContainText('3 empires not met yet');
-    await page.getByRole('button', { name: 'Close diplomacy' }).click();
+    await expect(panel(page).getByTestId('met-empire')).toHaveCount(0);
+    await expect(panel(page)).toContainText('No empires met yet.');
+    await closePanel(page);
     await page.getByRole('region', { name: 'Victory race', exact: true }).getByRole('button', { name: 'Score ledger', exact: true }).click();
     const ledger = page.getByTestId('objective-sheet');
     await expect(ledger).toBeVisible();

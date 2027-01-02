@@ -7,7 +7,7 @@ import { itemKey } from '../data';
 import { stockRow } from '../test/stockFixture';
 import { DISCOVERY_IDS, discoverySuggestion } from './advisorDiscovery';
 import { useMissionsUi } from '../missions/state';
-import { useEmpirePanel } from '../map/empirePanelShown';
+import { closePanel, useEmpirePanel } from '../map/empirePanelShown';
 import { useGame } from '../store';
 import type { Event, PlayerView, UnitView } from '../types';
 import { buildCombatPlan } from '../map/combatFx';
@@ -23,7 +23,7 @@ import { TableControls } from '../map/TableControls';
 import { setMapProjector } from '../map/screenPos';
 import { NORMAL, setStance, useStance } from '../map/stance';
 import { useAsk } from './ask/askState';
-import { CitiesButton } from './CitiesOverview';
+import { CitiesButton } from './CitiesButton';
 import { CityPanel } from './CityPanel';
 import { UnitPanel } from './UnitPanel';
 import { TechTree } from './TechTree';
@@ -34,13 +34,15 @@ beforeEach(async () => {
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }));
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
   vi.spyOn(HTMLElement.prototype, 'getClientRects').mockImplementation(() => [new DOMRect(0, 0, 100, 30)] as unknown as DOMRectList);
+  localStorage.removeItem('legatum.game-advisors.v1');
+  localStorage.removeItem('legatum.game-advisors-important.v1');
   client = new FixtureClient();
   await client.newGame(await client.standardSetup('4545', 'Athens', 'India', 'Ada', 'Bo'));
   view = client.view(0);
   act(() => {
     useGame.setState(useGame.getInitialState(), true);
     useGame.setState({ client, views: [view], seat: 0, humans: [view.me], orders: [[]], errors: [[]], ready: [false] });
-    useAdvisor.setState({ enabled: true, seen: [], turnSkipped: EMPTY_TURN_SCOPE, gameKey: null, lastObservedTurn: null });
+    useAdvisor.setState({ enabled: true, importantOnly: false, seen: [], turnSkipped: EMPTY_TURN_SCOPE, gameKey: advisorGameKey(client), lastObservedTurn: view.turn });
   });
 });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
@@ -224,6 +226,25 @@ it('draws the ring on an Improve button\'s edge, so it stays off the heading abo
   expect(ring.classList.contains('advisor-ring--inset')).toBe(true);
 });
 
+it('brings out the next control of the same step too, when the page it opened cuts it off', () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame', 'performance'] });
+  const scrolled = vi.fn();
+  const proto = HTMLElement.prototype as { scrollIntoView?: unknown }, before = proto.scrollIntoView;
+  proto.scrollIntoView = function (this: HTMLElement) { scrolled(this.textContent); };
+  try {
+    const { container } = render(<div className="game"><div className="ep-body"><div data-testid="empire-diplomacy"><ul className="ed-met"><li><button data-team="2">Rome</button></li></ul></div></div></div>);
+    vi.spyOn(container.querySelector('.ep-body')!, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 60, 350, 400));
+    vi.spyOn(container.querySelector('button')!, 'getBoundingClientRect').mockReturnValue(new DOMRect(10, 100, 200, 40));
+    render(<AdvisorRing target={{ kind: 'control', name: 'rivalRow', value: '2', part: 'deal' }} still />);
+    act(() => { vi.advanceTimersByTime(400); });
+    scrolled.mockClear();
+    container.querySelector('[data-testid="empire-diplomacy"]')!.innerHTML = '<section class="ed-do" data-team="2"><button data-testid="make-deal">Make a deal</button></section>';
+    vi.spyOn(container.querySelector('button')!, 'getBoundingClientRect').mockReturnValue(new DOMRect(10, 430, 200, 40));
+    act(() => { vi.advanceTimersByTime(400); });
+    expect(scrolled).toHaveBeenCalledWith('Make a deal');
+  } finally { proto.scrollIntoView = before; vi.useRealTimers(); }
+});
+
 it('points at the "Also" list when the build it recommends is folded inside it', () => {
   document.body.innerHTML = '<div class="city-panel"><details class="unit-line"><summary>Also: Spearman</summary><div class="production-choice" data-item="u:Spearman"><button class="prod">Build</button></div></details></div>';
   expect(control('build', 'u:Spearman')?.tagName).toBe('SUMMARY');
@@ -255,8 +276,12 @@ it('turns off, moves on, and pauses for busy, ready and blocking overlays', asyn
   overlay.remove();
   await act(async () => { await Promise.resolve(); });
   expect(screen.queryByTestId('advisor')).not.toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: 'Turn off' }));
+  // The card never offers to turn him off: fewer tips, and he stays.
+  expect(screen.queryByRole('button', { name: /turn off/i })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Only important tips' }));
   expect(screen.queryByTestId('advisor')).toBeNull();
+  // Chosen on the welcome, so the welcome no longer holds Return (`SeatBar.tsx`).
+  expect(useAdvisor.getState()).toMatchObject({ enabled: true, importantOnly: true, seen: ['welcome'] });
 });
 
 it('counts routine steps the player does, once per turn', () => {
@@ -393,7 +418,7 @@ it('targets Diplomacy in the rivals footer, or the toggle that opens it, and sho
   expect(stepInstruction({ ...step, instruction: 'Impose Peace on Switzerland in Diplomacy.' }, toggle)).toBe('Open Rivals, then impose Peace on Switzerland in Diplomacy.');
   // Any lesson that points into Rivals says so, whatever its verb, and only once.
   const weary = { ...step, instruction: 'Click Diplomacy to see how tired each side is.' };
-  const quick = { ...step, instruction: 'Open Rivals in the leader ribbon, click Diplomacy, then open Quick deals.' };
+  const quick = { ...step, instruction: 'Open Rivals in the leader ribbon, click Diplomacy, then open Trade and choose a material.' };
   expect(stepInstruction(weary, toggle)).toBe('Open Rivals, then click Diplomacy to see how tired each side is.');
   expect(stepInstruction(quick, toggle)).toBe(quick.instruction);
   collapsed.unmount();
@@ -478,8 +503,11 @@ it('remembers Cities and Yields use after closing them, even with advice disable
   act(() => { useAdvisor.setState({ enabled: false, seen: [], discoveryTurn: -1 }); setOverlay('yields', false); });
   const mounted = render(<><Advisor /><CitiesButton /></>);
   fireEvent.click(screen.getByTestId('cities-button'));
+  expect(useEmpirePanel.getState()).toMatchObject({ beside: true, section: 'Cities' });
+  // The panel itself says when it is on the screen (`EmpireView.tsx`).
+  act(() => useEmpirePanel.setState({ shown: true }));
   expect(readAdvisorPreferences().seen).toContain('cities');
-  act(() => { useGame.setState({ citiesOpen: false }); setOverlay('yields', true); });
+  act(() => { closePanel(); useEmpirePanel.setState({ shown: false }); setOverlay('yields', true); });
   expect(readAdvisorPreferences().seen).toContain('mapYields');
   act(() => setOverlay('yields', false));
   mounted.unmount();
@@ -536,7 +564,7 @@ it('shows reachable What would it take? deals guidance when mounted with a quote
     suggestDealGold: vi.fn(),
   });
   act(() => {
-    useGame.setState({ client: quoteClient, views: [dealView], selection: null, diplomacyOpen: false });
+    useGame.setState({ client: quoteClient, views: [dealView], selection: null });
     useAdvisor.setState({ enabled: true, seen: seenBeforeDeals, turnSkipped: EMPTY_TURN_SCOPE, discoveryTurn: -1 });
   });
   const mounted = render(<div className="game"><Advisor /></div>);
@@ -578,7 +606,7 @@ it('names Offer Peace in mounted deals guidance for a wartime Peace-only rival',
     suggestDealGold: vi.fn(),
   });
   act(() => {
-    useGame.setState({ client: quoteClient, views: [peaceView], selection: null, diplomacyOpen: false });
+    useGame.setState({ client: quoteClient, views: [peaceView], selection: null });
     useAdvisor.setState({ enabled: true, seen: seenBeforeDeals, turnSkipped: EMPTY_TURN_SCOPE, discoveryTurn: -1 });
   });
   const mounted = render(<div className="game"><Advisor /></div>);
@@ -881,6 +909,29 @@ it('models floating card placement explicitly and clears dialogRect when leaving
   }
 });
 
+it.each([['at the top', 180, null], ['below the unit, when it is too tall for the room above', 290, { x: 640, y: 360, radius: 30 }]])('stands between an open unit and the wide panel of the Empire view, not over the names in it: %s (#5111)', (_, height, at) => {
+  vi.stubGlobal('innerWidth', 1280);
+  vi.stubGlobal('innerHeight', 720);
+  const frames: FrameRequestCallback[] = [], unit = view.units.find((u) => u.owner === view.me)!, was = useGame.getState().selection;
+  vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => frames.push(cb));
+  setMapProjector(() => at);
+  const boxes = { '.unit-panel': new DOMRect(16, 76, 320, 500), '.empire-panel': new DOMRect(720, 0, 560, 720) };
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+    const box = Object.entries(boxes).find(([s]) => this.matches(s));
+    if (box) return box[1];
+    if (this.matches('.advisor-card')) return new DOMRect((parseFloat(this.style.left) || 640) - 170, parseFloat(this.style.top) || 76, 340, height);
+    return new DOMRect();
+  });
+  try {
+    useGame.setState({ selection: { kind: 'unit', id: unit.id } });
+    render(<div className="game"><div className="unit-panel" /><aside className="empire-panel" /><Advisor /></div>);
+    for (let i = 0; i < 5; i++) act(() => frames.splice(0).forEach((cb) => cb(performance.now())));
+    const card = screen.getByTestId('advisor').getBoundingClientRect();
+    if (at) expect(card.top).toBeGreaterThan(at.y + at.radius);
+    expect([card.left >= boxes['.unit-panel'].right, card.right <= boxes['.empire-panel'].left]).toEqual([true, true]);
+  } finally { setMapProjector(null); act(() => useGame.setState({ selection: was })); }
+});
+
 it('stays at the free edge when the centre would dodge a city into a panel (#3896)', () => {
   vi.stubGlobal('innerWidth', 720);
   vi.stubGlobal('innerHeight', 600);
@@ -949,7 +1000,10 @@ it('never stands on the minimap and its map buttons, though the card then hides 
   } finally { setMapProjector(null); delete (HTMLElement.prototype as Partial<HTMLElement>).getAnimations; }
 });
 
-it('keeps his bubble clear of the ring at the widest point of its pulse (#4937)', () => {
+it.each([
+  ['with its link', 167],
+  ['without the link, whose row would push it off his side (#5279)', 320],
+])('keeps his bubble clear of the ring at the widest point of its pulse (#4937), %s', (_, withLink) => {
   vi.stubGlobal('innerWidth', 1000);
   vi.stubGlobal('innerHeight', 600);
   // Measured on turn 1 at 1000x600: the ring round Granary's row pulses from 327 to 345, past the panel's edge at 336.
@@ -962,8 +1016,8 @@ it('keeps his bubble clear of the ring at the widest point of its pulse (#4937)'
   vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => frames.push(cb));
   const part = (el: Element, name: string) => el.classList.contains(name);
   HTMLElement.prototype.getAnimations = () => [];
-  vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) { return part(this, 'slim') ? 332 : part(this, 'beside') ? 386 : 320; });
-  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) { return part(this, 'beside') ? 167 : 233; });
+  vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) { return part(this, 'slim') ? 332 : part(this, 'beside') ? 400 : 320; });
+  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) { return part(this, 'beside') ? part(this, 'bare') ? 167 : withLink : 233; });
   const capital = view.cities.find((c) => c.owner === view.me)!;
   setMapProjector(({ q, r }) => q === capital.pos.q && r === capital.pos.r ? { x: 500, y: 300, radius: 32 } : null);
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
@@ -985,6 +1039,7 @@ it('keeps his bubble clear of the ring at the widest point of its pulse (#4937)'
     const card = screen.getByTestId('advisor');
     for (let i = 0; i < 5; i++) act(() => frames.splice(0).forEach((cb) => cb(performance.now())));
     expect(card.classList.contains('beside')).toBe(true);
+    expect(card.classList.contains('bare')).toBe(withLink > 167);
     expect(cardCovers([pulse, panel], card.getBoundingClientRect())).toBe(false);
   } finally { setMapProjector(null); delete (HTMLElement.prototype as Partial<HTMLElement>).getAnimations; }
 });

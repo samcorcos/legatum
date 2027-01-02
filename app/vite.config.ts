@@ -31,7 +31,7 @@ const groups = [
   { name: 'shared', priority: 4, test: files('terrain', 'HexBackdrop', 'JoinCodeField', 'HostSeatButtons', 'ReclaimSeatButton', 'openingFilm', 'momentFilms', 'cityTerritoryText', 'RivalsTable', 'artWarm') },
   { name: 'render', priority: 3, test: files('render') },
   { name: 'guide', priority: 3, test: files('GuideDialog', 'guideIndex') },
-  { name: 'game', priority: 2, test: files('GameScreen', 'PerfOverlay', 'Training', 'TechPanel', 'CitiesOverview', 'DiplomacyPanel', 'ObjectiveSheet', 'GameOver', 'PeaceTalks', 'AlarmScreen', 'DeskShell') },
+  { name: 'game', priority: 2, test: files('GameScreen', 'PerfOverlay', 'Training', 'TechPanel', 'ObjectiveSheet', 'GameOver', 'PeaceTalks', 'AlarmScreen', 'DeskShell') },
   { name: 'menus', priority: 1, test: files('LobbyScreen', 'JoinScreen', 'OnlineLobbyScreen', 'StagingScreen') },
 ];
 

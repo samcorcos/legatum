@@ -5,6 +5,7 @@ use super::plan::{Kind, Lot};
 /// The first population of each size, as on the 2D map (`cityTier` in `app/src/map/cityArt.ts`).
 pub(super) const SIZES: [u32; 4] = [1, 4, 8, 13];
 
+pub const MEDIEVAL: usize = 2;
 const INDUSTRIAL: usize = 4;
 
 /// The look of each age, Ancient first, then of each size, smallest first. A late age has one for every size: its streets hold
@@ -18,12 +19,7 @@ const LOOKS: [[&str; 4]; 9] = [
         "classical-city",
         "classical-city",
     ],
-    [
-        "medieval-town",
-        "medieval-town",
-        "medieval-metropolis",
-        "medieval-metropolis",
-    ],
+    ["medieval-metropolis"; 4],
     [
         "renaissance-town",
         "renaissance-town",
@@ -46,14 +42,17 @@ pub fn look(age: usize, population: u32) -> &'static str {
 /// age, not a map of all it had (`docs/design/decisions/2026-12/31-3d-fewer-larger-houses.md`). One number for villages and
 /// cities, so that no house shrinks as its town grows.
 pub fn houses(look: &str) -> f32 {
-    if look.trim_start_matches("town-") == "ancient" {
+    if matches!(
+        look.trim_start_matches("town-"),
+        "ancient" | "classical-city" | "medieval-metropolis"
+    ) {
         1.5
     } else {
         1.
     }
 }
 
-fn size(population: u32) -> usize {
+pub fn size(population: u32) -> usize {
     SIZES
         .iter()
         .rposition(|&from| population >= from)
@@ -68,7 +67,7 @@ pub fn reach(age: usize, population: u32, walled: bool) -> f32 {
     REACH[era][size(population)][usize::from(walled)]
 }
 
-/// That by age: up to the Renaissance, the Industrial and Machine Ages the World War Age, the Modern and the
+/// That by age: up to the Renaissance, the Industrial and Machine Ages the Electronic Age, the Modern and the
 /// Future. The page keeps the same table (`TOWN_REACH` in app/src/map/tableMarks.ts).
 const REACH: [[[f32; 2]; 4]; 5] = [
     [[22., 29.], [28., 35.], [38., 44.], [47., 51.]],
@@ -111,7 +110,7 @@ pub fn walled(walls: u8) -> bool {
 
 /// The lots a city of this age and size has, as places in its pack's list: those of `town`, and those that a city of the same
 /// look has only in some ages: where two ages share it, `early` in the first and `late` in the second. An Industrial city has no
-/// gasworks yet. The Classical city's pack still holds what the Ancient one had for its theatre. Two sizes share each look, and its edge tells
+/// gasworks yet. Two sizes share each look, and its edge tells
 /// them apart: `less` at the smaller (gardens, and small houses), `more` at the larger (close houses there instead, and in a
 /// city a second landmark).
 pub fn chosen(lots: &[Lot], age: usize, population: u32) -> Vec<usize> {
@@ -297,6 +296,34 @@ mod tests {
     fn a_small_town_never_shows_as_a_city() {
         let large = ["-city", "-metropolis"];
         for age in 0..4 {
+            if age == MEDIEVAL {
+                // All sizes share one pack. Check the buildings that actually stand.
+                use crate::board::plan::{self, Room, Site};
+                let name = look(age, 1);
+                let lots = plan::lots(&read(&pack(name))).unwrap();
+                let buildings = |people| {
+                    let site = Site {
+                        tile: 6,
+                        roads: 0,
+                        walls: None,
+                        scale: plan::scale(&lots, houses(name)),
+                        room: Room {
+                            reach: reach(age, people, false),
+                            shut: 0,
+                            dry: &|_| f32::MAX,
+                        },
+                    };
+                    plan::medieval::plan(&lots, &site, size(people))
+                        .places
+                        .len()
+                };
+                let city = buildings(8);
+                for population in 0..8 {
+                    assert_eq!(look(age, population), name);
+                    assert!(buildings(population) < city);
+                }
+                continue;
+            }
             for population in 0..8 {
                 let look = look(age, population);
                 assert!(
@@ -410,6 +437,10 @@ mod tests {
     fn every_town_has_a_pack() {
         for (age, look) in (0..9).flat_map(|age| LOOKS[age].map(|look| (age, look))) {
             let pack = read(&pack(look));
+            if look == "classical-city" {
+                super::super::plan::classical::check_pack(look, &pack);
+                continue;
+            }
             // The small Classical towns are alike but for how many houses they have. The late ages build on streets.
             let grows = look != "ancient-town" && age < INDUSTRIAL;
             let lots = crate::board::plan::lots(&pack).unwrap();

@@ -1,7 +1,7 @@
 // The Cities section of the Empire view's side panel (issue 4798): every city of yours in one table. A row opens the city's own panel
 // beside the flat map, where its build, its province and everything else is chosen, so there is one way to each order.
 import { useMemo, useState } from 'react';
-import { cityRows, DEFAULT_CITY_SORT, nextSort, replacementRows, type CitySortKey } from '../citiesOverview';
+import { cityRows, DEFAULT_CITY_SORT, nextSort, replacementRows, type CitySort, type CitySortKey } from '../citiesOverview';
 import { isNoGoldPlayer } from '../data';
 import { sectionColumns, sectionGroups, shortBuild, type NeedyRow, type SectionGroup } from '../empireCities';
 import { feel } from '../feel';
@@ -13,7 +13,7 @@ import { thousands } from '../score';
 import { isReadOnlyObserver, useGame } from '../store';
 import type { Faction, Order, OrderError, PlayerView } from '../types';
 import { Icon, signed, YieldIcon } from '../ui/bits';
-import { BuildCell, COLUMNS, loadSort, saveSort } from '../ui/CitiesOverview';
+import { BuildCell } from '../ui/CityBuildCell';
 import { CityMeter } from '../ui/CityMeter';
 import { CityStrengthTip } from '../ui/CityStrengthTip';
 import { FocusPicker, ReplacementChoice } from '../ui/ProvinceControls';
@@ -23,7 +23,31 @@ import { useEmpirePanel, useWideFits } from './empirePanelShown';
 import { useDecisions } from './useDecisions';
 
 const NO_ORDERS: Order[] = [], NO_ERRORS: OrderError[] = [];
-/** The window's hints, without what this table shows only on hover. */
+const SORT_KEY = 'legatum.cities-sort.v1';
+
+function loadSort(): CitySort {
+  try {
+    const raw = JSON.parse(localStorage.getItem(SORT_KEY) ?? 'null') as CitySort | null;
+    if (raw && COLUMNS.some((c) => c.key === raw.key) && (raw.dir === 'asc' || raw.dir === 'desc')) return raw;
+  } catch { /* storage blocked: the default stands */ }
+  return DEFAULT_CITY_SORT;
+}
+function saveSort(sort: CitySort) {
+  try { localStorage.setItem(SORT_KEY, JSON.stringify(sort)); } catch { /* storage blocked */ }
+}
+
+const COLUMNS: { key: CitySortKey; label: string; yield?: 'food' | 'production' | 'gold' | 'science'; hint: string }[] = [
+  { key: 'name', label: 'City', hint: 'Sort by name' },
+  { key: 'population', label: 'Population', hint: 'Sort by population, with the turns to the next growth' },
+  { key: 'food', label: 'Food', yield: 'food', hint: 'Sort by Food' },
+  { key: 'production', label: 'Production', yield: 'production', hint: 'Sort by Production' },
+  { key: 'gold', label: 'Gold', yield: 'gold', hint: 'Sort by Gold' },
+  { key: 'science', label: 'Science', yield: 'science', hint: 'Sort by Science' },
+  { key: 'defence', label: 'Strength', hint: "Sort by city strength. Its Walls are named under it" },
+  { key: 'build', label: 'Building', hint: 'Sort by what needs you most: cities that need a build first, then the nearest to finishing' },
+];
+
+/** Without what the table shows only on hover. */
 const hint = (key: CitySortKey, all: boolean) => (key === 'defence' ? 'Sort by city strength' : key === 'population' && !all ? 'Sort by population' : COLUMNS.find((c) => c.key === key)!.hint);
 const cities = (n: number) => `${n} ${n === 1 ? 'city' : 'cities'}`;
 
@@ -32,7 +56,7 @@ export function EmpireCities({ view }: { view: PlayerView }) {
   const openCity = useGame((s) => (s.selection?.kind === 'city' ? s.selection.id : null));
   // A refused order changes no row.
   const orders = useMemo(() => acceptedOrders(all, errors), [all, errors]);
-  const decisions = useDecisions(view), alarms = useCityAlarms(), wide = useEmpirePanel((s) => s.wide), fits = useWideFits(openCity !== null);
+  const decisions = useDecisions(view), alarms = useCityAlarms(), wide = useEmpirePanel((s) => s.wide), fits = useWideFits();
   const [sort, setSort] = useState(loadSort);
   const noGold = isNoGoldPlayer(view), by = noGold && sort.key === 'gold' ? DEFAULT_CITY_SORT : sort, tomb = tombOnAfterOrders(view, orders), work = missionsLaid(view, orders).actions?.tomb;
   const groups = useMemo(() => sectionGroups(view, orders, decisions, alarms, by, watching), [view, orders, decisions, alarms, by, watching]);
@@ -40,7 +64,8 @@ export function EmpireCities({ view }: { view: PlayerView }) {
   const faction = view.players.find((p) => p.id === view.me)?.faction;
   if (!rows.length) return <p className="ec-none">{readOnly ? 'No cities.' : 'You have no cities yet. Found one with a Settler.'}</p>;
   const sortBy = (key: CitySortKey) => { const next = nextSort(by, key); setSort(next); saveSort(next); };
-  const open = (id: number) => { useGame.getState().select({ kind: 'city', id }); feel.select(); };
+  // Beside a close map that city may be off the screen: the map goes there. The Empire view shows all of them.
+  const open = (id: number) => { useGame.getState().select({ kind: 'city', id }, useEmpirePanel.getState().beside); feel.select(); };
   const sum = (key: CitySortKey) => {
     const total = (of: (r: NeedyRow) => number) => rows.reduce((n, r) => n + of(r), 0);
     return key === 'population' ? total((r) => r.population) : key === 'food' ? signed(total((r) => r.foodNet)) : key === 'production' ? thousands(total((r) => r.production))

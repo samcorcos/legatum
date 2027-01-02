@@ -1,6 +1,7 @@
+import { missionsLaid } from '../missions/model';
 import { AskNudge, facesWalls } from './ask/AskLink';
 import { recordLine } from '../battleRecord';
-import { possessiveName } from '../plural';
+import { leaveLandText } from '../armyStatus';
 import { unseated } from '../capitalMark';
 import { classRule, siegeNote, sightSentence } from '../unitNotes';
 import { cleanUnitName, unitNameDraftOk, unitNameFits } from '../promotionChoices';
@@ -15,7 +16,7 @@ import { improvementName } from '../improvements';
 import { ignoresRoughTerrain } from '../path';
 import { MovePips } from './MovePips';
 import { movesSentence } from '../moveWords';
-import { ARTILLERY_HEADLINE, builtInSiege, canAutoExplore, firesIndirect, CLASS_NAME, attacksInMelee, eraName, HARRYING_HEADLINE, isHorseMounted, minCityGap, RULES, ignoresWounds, unitClass, unitEraTier } from '../data';
+import { ARTILLERY_HEADLINE, builtInSiege, canAutoExplore, firesIndirect, CLASS_NAME, attacksInMelee, eraName, HARRYING_HEADLINE, isHorseMounted, minCityGap, RULES, ignoresWounds, unitClass, unitEraTier, eraWords } from '../data';
 import { guardLine, occupationLead, occupationNote } from './forecastWarnings';
 import { toggleAutoExploreSelected, toggleMoveSelected, cancelSelected, disbandSelected, foundCitySelected, pillageSelected, promoteUnit, releaseHeldUnit, renameUnit, sleepSelected, healSelected, skipSelected, toggleRangedMode, toggleAutoFireSelected } from '../commands';
 import { healthColor } from '../theme';
@@ -57,13 +58,13 @@ import { useAdvisorCardOpen } from './advisorModel';
 export function UnitPanel({ unit, view }: { unit: UnitView; view: PlayerView }) {
   const { scroll, overflow } = useScrollHint();
   useLayoutEffect(() => { if (scroll.current) scroll.current.scrollTop = 0; }, [unit.id, scroll]);
-  const { quiet: disconnected, mode, observerActive, mine, over, strengthKey, barbarianStrengthKey, onlyBarbarianStrength, onWater, ground, canFortify, closed, owner, unmet, shoots, range, cityHere, roadOwner, onRoad, moves, moveBonus, teammate, exploring, pending, pendingPromote, veteranName, canRename, standing, stats, bow, madeBy, fromLabel, col, veteran, retiring, locked, cityFire, doomed, lastShot, upgradeSavesIt, status, broken, why, upgradeBalance, siegeBalance, gold, siegeGold, upgrade, fireLine, siegeBlocked, movePrimary, canFound, readyToFound, foundBlocked, coloniaHere, deedView, foundLabel, healBlocked, healOffered, healForecastText, healReasonId, lead, primaryImprovement } = useUnitCard(unit, view);
+  const { quiet: disconnected, mode, observerActive, mine, over, strengthKey, barbarianStrengthKey, onlyBarbarianStrength, onWater, ground, canFortify, closed, owner, unmet, shoots, range, cityHere, unitTile, moves, moveBonus, teammate, exploring, pending, pendingPromote, veteranName, canRename, standing, stats, bow, madeBy, fromLabel, col, veteran, retiring, locked, cityFire, doomed, lastShot, upgradeSavesIt, status, broken, why, upgradeBalance, siegeBalance, gold, siegeGold, upgrade, fireLine, siegeBlocked, movePrimary, canFound, readyToFound, foundBlocked, coloniaHere, deedView, foundLabel, healBlocked, healOffered, healForecastText, healReasonId, lead, primaryImprovement } = useUnitCard(unit, view);
   // One main button on the screen: while the advisor's card is open its step leads, so the main order here keeps its place
   // but not its fill (#4164).
   const advised = useAdvisorCardOpen();
   const shown = useBeforeFight(unit);
   const quiet = disconnected || advised;
-  const melee = unitStrength(unit, madeBy, 'defend'), ranged = unitStrength(unit, madeBy, 'shoot');
+  const melee = unitStrength(unit, madeBy, 'defend', view.rule_experiments), ranged = unitStrength(unit, madeBy, 'shoot', view.rule_experiments);
   // The disabled Found City button gives its own reason, so the Colonia line above it doesn't repeat it.
   const foundOffered = canFound && mine && !over && !doomed;
   const improvements = <UnitImprovements unit={unit} view={view} check={upgrade} primary={advised ? null : primaryImprovement}
@@ -77,7 +78,7 @@ export function UnitPanel({ unit, view }: { unit: UnitView; view: PlayerView }) 
       tip="Explore on its own. The unit steps back from known armies, rests when hurt and asks for orders when nothing is left to explore." />
   );
   const moveAction = movePrimary && !locked && (
-    <Action label={mode === 'move' ? 'Cancel targeting' : unit.military && attacksInMelee(unit.kind) ? 'Move or attack' : 'Move'}
+    <Action label={mode === 'move' ? 'Cancel targeting' : !closed && unit.military && attacksInMelee(unit.kind) ? 'Move or attack' : 'Move'}
       primary={lead === 'move' && !advised} onClick={toggleMoveSelected} active={mode === 'move'} hotkey={mode === 'move' ? 'Esc' : undefined}
       tip="Choose a tile on the map. Your route and combat forecast appear before you click. Esc cancels targeting. You can also right-click a destination, or drag from the unit to plot a path." />
   );
@@ -97,7 +98,7 @@ export function UnitPanel({ unit, view }: { unit: UnitView; view: PlayerView }) 
               {unmet ? 'Unknown empire' : <><PlayerBadge id={unit.owner} /> {ownerName(observerActive ? unseated(view) : view, unit.owner)}</>}
               {teammate && <span className="muted"> · teammate</span>}
               {unitClass(unit.kind as UnitKind) && <> · <Tip content={<ClassTip kind={unit.kind as UnitKind} bow={bow} />} className="up-class">{CLASS_NAME[unitClass(unit.kind as UnitKind)!]}</Tip></>}
-              {unit.military && <> · <Tip content={`${eraName(unitEra(unit.kind as UnitKind))} era. Select or point at a military unit on the map to see this numeral.`} className="up-era"><EraTab era={unitEra(unit.kind as UnitKind)} /></Tip></>}
+              {unit.military && <> · <Tip content={`${eraWords(eraName(unitEra(unit.kind as UnitKind)))}. Select or point at a military unit on the map to see this numeral.`} className="up-era"><EraTab era={unitEra(unit.kind as UnitKind)} /></Tip></>}
             </div>
             {!veteranName && canRename && <VeteranNameRow unitId={unit.id} canRename />}
           </div>
@@ -127,7 +128,9 @@ export function UnitPanel({ unit, view }: { unit: UnitView; view: PlayerView }) 
         {locked && <p className="up-status-why up-lock-note" data-testid="occupation-lock-note">{occupationNote(view, unit)}</p>}
         {broken && <p className="up-status-why" data-testid="unit-order-error">{why}</p>}
         {cityFire && <p className="up-status-why up-city-fire" role={doomed ? 'alert' : undefined} data-testid="unit-city-fire"><Icon name="ui-alert" size={12} className="ui-mark" /> {fireLine}</p>}
-        {onRoad && <p className="up-status-why road" data-testid="open-road-note"><Icon name="building-yamrelaystation" size={14} /> The open road: {possessiveName(ownerName(view, roadOwner!))} Yam Relay Station lets every empire cross their land at Peace. If the Station changes hands this land closes behind you.</p>}
+        {closed && unitTile?.owner != null && <p className="up-status-why up-lock" data-testid="leave-land">
+          {leaveLandText(view, unitTile.owner)}
+        </p>}
         {unit.military && unit.fortify > 0 && <Tip className="up-resting" content="Resting military units gain +3 defence per full turn without moving or fighting, up to +6. Movement or combat clears it.">Resting defence +{unit.fortify}</Tip>}
       </div>
       <div className="unit-panel-body" ref={scroll} tabIndex={overflow ? 0 : undefined} role="region" aria-label="Unit details and actions">
@@ -173,7 +176,8 @@ export function UnitPanel({ unit, view }: { unit: UnitView; view: PlayerView }) 
           {primaryImprovement && improvements}
           {unit.promotion_choices && <VeteranPromotionPicker unit={unit} pending={pendingPromote} />}
           {/* A doomed unit (city fire destroys it before anyone moves) is offered no orders: none could save it. */}
-          {!doomed && <>
+          {closed && moveAction}
+          {!closed && !doomed && <>
           {unit.kind === 'Scout' && exploreAction}
           {foundOffered && (
             <Action label={foundLabel} hotkey="B" primary={lead === 'found' && !quiet} active={pending?.type === 'FoundCity'} onClick={foundCitySelected}
@@ -214,7 +218,7 @@ export function UnitPanel({ unit, view }: { unit: UnitView; view: PlayerView }) 
           <div className="unit-orders">
             <div className={`act-pair${healOffered ? ' has-heal' : ''}`}>
               {!locked && <Action label={canFortify ? 'Fortify' : 'Sleep'} icon={canFortify ? 'fortify' : 'mark-sleep'} hotkey="F" active={standing === 'Sleep'} onClick={sleepSelected}
-                tip={`Stay here${canFortify ? ', healing and fortifying' : ', healing and resting'}, until you give another order or an enemy military unit newly comes into sight within this unit's movement range. Enemies already that close when you choose this order do not wake it again.${onWater ? ' No fortification bonus while embarked.' : ''}${closed ? ' No fortification or healing in closed foreign territory.' : ''}${unit.ranged > 0 ? ' A unit that is waiting does not fire.' : ''}`} />}
+                tip={`Stay here${canFortify ? ', healing and fortifying' : ', healing and resting'}, until you give another order or an enemy military unit newly comes into sight within this unit's movement range. Enemies already that close when you choose this order do not wake it again.${onWater ? ' No fortification bonus while embarked.' : ''}${unit.ranged > 0 ? ' A unit that is waiting does not fire.' : ''}`} />}
               {healOffered && <Action label="Heal" icon="mark-heal" hotkey="H" active={standing === 'Heal'} onClick={healSelected} disabled={!!healBlocked && standing !== 'Heal'} describedBy={healBlocked ? healReasonId : undefined}
                 tip={<>
                   <p>Rests until at full health, then asks for orders again. {healForecastText ?? 'It heals nothing where it stands.'}</p>
@@ -228,7 +232,7 @@ export function UnitPanel({ unit, view }: { unit: UnitView; view: PlayerView }) 
           {/* ...except its last shot, which lands together with the city's fire: it leads unless an upgrade saves the unit. */}
           {lastShot && rangedAction(!primaryImprovement && !quiet)}
           {/* Siege can't save a doomed unit, and Upgrade only when the upgraded unit survives the shot (#1632 item 20). */}
-          {!primaryImprovement && (!doomed || upgradeSavesIt) && improvements}
+          {!closed && !primaryImprovement && (!doomed || upgradeSavesIt) && improvements}
           {veteran && <RetireAction unit={unit} view={view} retiring={retiring} blocker={veteran.blocker} />}
           <div className="unit-dismiss">
             {!locked && <Action label="Disband" onClick={disbandSelected} danger active={pending?.type === 'DisbandUnit'} tip={disbandTip(unit.disband_saves)} quiet />}
@@ -242,7 +246,7 @@ export function UnitPanel({ unit, view }: { unit: UnitView; view: PlayerView }) 
         {isHorseMounted(unit.kind as UnitKind) && <div className="hint" data-testid="harrying-note">{HARRYING_HEADLINE}</div>}
         {(unit.siege || builtInSiege(unit.kind as UnitKind)) && <div className="hint" data-testid="siege-note">{siegeNote(view, unit)}</div>}
         {firesIndirect(unit.kind) && <div className="hint">{ARTILLERY_HEADLINE}</div>}
-        {closed && <p className="hint warn">Closed foreign territory: no attacks, healing or fortification. Every move must bring this unit closer to an exit.</p>}
+
         {mine && !exploring && !closed && !doomed && unit.resting_heal && unit.hp < 100 && <Tip as="div" className="hint" content={<BreakdownTable b={unit.resting_heal} title="Resting healing" unit="health" />}>Rest here: heal up to {Math.min(unit.resting_heal.total, 100 - unit.hp)} health this turn if you neither move nor fight.</Tip>}
         {mode === 'ranged' && <div className="hint warn">Choose a target within range <span className="mouse-only">· Esc to cancel</span><button className="link touch-only" onClick={toggleRangedMode}>Cancel targeting</button></div>}
         {teammate && (
@@ -264,7 +268,8 @@ function RetireAction({ unit, view, retiring, blocker }: { unit: UnitView; view:
   const set = useGame((s) => s.set);
   const jumpTo = useGame((s) => s.jumpTo);
   const editOrders = useGame((s) => s.editOrders);
-  const r = view.actions!.retire!;
+  // A mission begun this turn already opens its deed, as `useUnitCard` reads it.
+  const r = missionsLaid(view, useGame((st) => st.orders[st.seat]) ?? []).actions!.retire!;
   const goal = GREAT_DEED.Sparta;
   const agoge = view.cities.find((c) => r.shrines.includes(c.id));
   const reason = blocker && (agoge
@@ -428,7 +433,7 @@ export function PromotionLine({ unit, faction, inline = false }: { unit: Pick<Un
 /** The class triangle in plain words, with the unit's own role first (pillar 5: the bonus is a number, shown in every forecast). */
 function ClassTip({ kind, bow = false }: { kind: UnitKind; bow?: boolean }) {
   const cls = classRule(kind)!;
-  // The triangle ends at the World War era (unitNotes.ts::classRule): a Tank, Infantry or Combat Drone has no class bonus, so its tip says only that.
+  // The triangle ends at the Electronic Age (unitNotes.ts::classRule): a Tank, Infantry or Combat Drone has no class bonus, so its tip says only that.
   if (unitEraTier(kind) >= RULES.triangleEndsAtEraTier) return <p><b>{cls.name}.</b> {cls.rule}</p>;
   return <>
     <p><b>{cls.name}.</b> {cls.rule}</p>

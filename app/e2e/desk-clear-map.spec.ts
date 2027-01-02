@@ -1,8 +1,9 @@
 // The desktop-native frame (?desk=1, docs/design/desktop-native/02-spec.md, section 2): the map keeps its share of
 // the window on the turn, with a unit selected and with a city selected, and the frame is where the spec puts it.
+import { chooseMission } from './turnActions';
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
-import { seedSave, readSaveFile } from './autosave';
+import { disableHints, seedSave, readSaveFile } from './autosave';
 import { openLateRace } from './lateRaceSave';
 import { setMapSeed } from './mapSeed';
 import { dismissCelebrations, type GameWindow } from './tour/helpers';
@@ -39,7 +40,7 @@ for (const size of SIZES) test.describe(`desktop frame at ${size.width}×${size.
 
   test('the frame is in place and the map keeps its share of the window', async ({ page }) => {
     test.setTimeout(150_000);
-    await page.addInitScript(() => { if (location.protocol.startsWith('http')) localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] })); });
+    await disableHints(page);
     await start(page);
     const block = page.getByTestId('desk-turn-block');
     await expect(page.locator('.topbar, .right-sidebar, .seatbar .cta')).toHaveCount(0);
@@ -117,6 +118,7 @@ for (const size of SIZES) test.describe(`desktop frame at ${size.width}×${size.
     for (const part of ['.d-face.me', '.d-face:last-of-type', '[data-testid="cities-button"]', '.d-menu button:last-of-type']) expect(await inWindow(part), `${part} is inside the window`).toBe(true);
     // The turn block's count never wraps inside itself.
     expect(await page.locator('.d-turn-top > span').evaluateAll((spans) => spans.every((s) => s.getClientRects().length === 1))).toBe(true);
+    await chooseMission(page);
     // The turn report (today's panel) stops above the console, so the turn block stays whole.
     await page.keyboard.press('Shift+Enter');
     await page.locator('dialog').getByRole('button', { name: 'End turn anyway' }).click();

@@ -23,6 +23,7 @@ fn named(f: Faction, name: &str) -> Slot {
 
 fn pursue(x: Slot, city: Option<CityId>) -> Vec<Order> {
     vec![Order::PursueMission {
+        target: None,
         chapter: x.chapter,
         route: x.route,
         city,
@@ -255,6 +256,7 @@ fn a_mission_takes_one_walls_upgrade_from_the_queue() {
     };
     begin(&mut s, x, town);
     let c = s.cities.get_mut(&town).unwrap();
+    c.buildings.insert(BuildingKind::Walls);
     c.walls_level = 1;
     c.production_queue = vec![up, up, GRANARY];
     let next = play(&s, vec![]);

@@ -38,7 +38,7 @@ pub fn class_bonus_strength(base: i32) -> i32 {
     base * CLASS_BONUS_PERCENT / 100
 }
 
-/// The unit triangle ends at the World War era, the era first called Modern (user, 2026-10-20, replacing the open-ground rule of
+/// The unit triangle ends at the Electronic Age, the era first called Modern (user, 2026-10-20, replacing the open-ground rule of
 /// 2026-10-19): from this era tier (the Infantry's, the Tank's and the Artillery's) units have no
 /// class bonuses. A class bonus applies only when both units are from before it, so an Infantry
 /// meeting a Cavalry or a Tank gets nothing and neither does the Tank against an Artillery: from
@@ -46,7 +46,7 @@ pub fn class_bonus_strength(base: i32) -> i32 {
 /// sits before it, so its units still fight in the triangle; the Modern era (2026-11-14) is after it.
 pub const TRIANGLE_END_ERA_TIER: u8 = 6;
 
-/// Whether the triangle still applies between these two units: both from before the World War era.
+/// Whether the triangle still applies between these two units: both from before the Electronic Age.
 pub fn triangle_applies(own: UnitKind, other: UnitKind) -> bool {
     data::unit_era_tier(own) < TRIANGLE_END_ERA_TIER
         && data::unit_era_tier(other) < TRIANGLE_END_ERA_TIER
@@ -836,10 +836,12 @@ pub fn unit_attack_strength_for(faction: Faction, kind: UnitKind, hp: i32, level
 }
 
 /// The breakdown line of Russia's Mass Conscription combat-strength penalty.
-pub const RUSSIA_CONSCRIPT_PENALTY_LABEL: &str = "Mass Conscription (−10%)";
+pub fn russia_conscript_penalty_label(off: FactionRuleSet) -> String {
+    format!("Mass Conscription (−{}%)", off.russia_penalty_percent())
+}
 
 /// Combat-strength penalty applied to Russian Mass Conscription land military units
-/// (`data::RUSSIA_CONSCRIPT_PENALTY_PERCENT` of `base`, rounded down, negated).
+/// (`FactionRuleSet::russia_penalty_percent` of `base`, rounded down, negated).
 /// Applies to Melee, Ranged, and Mounted units (not Scouts or Aircraft) when
 /// `FactionRule::RussiaConscription` is active.
 pub fn russia_conscript_penalty(
@@ -855,7 +857,7 @@ pub fn russia_conscript_penalty(
             Some(UnitClass::Melee | UnitClass::Ranged | UnitClass::Mounted)
         )
     {
-        -(base * data::RUSSIA_CONSCRIPT_PENALTY_PERCENT / 100)
+        -(base * off.russia_penalty_percent() / 100)
     } else {
         0
     }
@@ -871,7 +873,7 @@ pub fn unit_attack_strength_for_rules(
 ) -> Breakdown {
     let mut b = Breakdown::default();
     let base = data::unit_stats_made_by_rules(off, faction, made_by, kind).strength;
-    b.add(data::unit_name_for(made_by, kind), base);
+    b.add(data::unit_name_rules(off, made_by, kind), base);
     promoted(&mut b, base, level);
     let charge = gaesatae_attack(off, made_by, kind);
     if charge != 0 {
@@ -879,7 +881,7 @@ pub fn unit_attack_strength_for_rules(
     }
     let conscript = russia_conscript_penalty(off, faction, kind, base);
     if conscript != 0 {
-        b.add(RUSSIA_CONSCRIPT_PENALTY_LABEL, conscript);
+        b.add(russia_conscript_penalty_label(off), conscript);
     }
     if !data::ignores_wounds_rules(off, faction, kind) {
         wounded(&mut b, hp, UNIT_HP, 10);
@@ -934,7 +936,7 @@ pub fn unit_defense_strength_for_rules(
 ) -> Breakdown {
     let mut b = Breakdown::default();
     let base = data::unit_stats_made_by_rules(off, faction, made_by, kind).strength;
-    b.add(data::unit_name_for(made_by, kind), base);
+    b.add(data::unit_name_rules(off, made_by, kind), base);
     promoted(&mut b, base, level);
     let no_shield_wall = gaesatae_defense(off, made_by, kind);
     if no_shield_wall != 0 {
@@ -942,7 +944,7 @@ pub fn unit_defense_strength_for_rules(
     }
     let conscript = russia_conscript_penalty(off, faction, kind, base);
     if conscript != 0 {
-        b.add(RUSSIA_CONSCRIPT_PENALTY_LABEL, conscript);
+        b.add(russia_conscript_penalty_label(off), conscript);
     }
     let terrain_defense = data::terrain_defense_rules(off, faction, terrain);
     if terrain_defense != 0 {
@@ -985,13 +987,13 @@ pub fn unit_ranged_strength_for_rules(
     let mut b = Breakdown::default();
     let base = data::unit_stats_made_by_rules(off, faction, made_by, kind).ranged;
     b.add(
-        format!("{} (ranged)", data::unit_name_for(made_by, kind)),
+        format!("{} (ranged)", data::unit_name_rules(off, made_by, kind)),
         base,
     );
     promoted(&mut b, base, level);
     let conscript = russia_conscript_penalty(off, faction, kind, base);
     if conscript != 0 {
-        b.add(RUSSIA_CONSCRIPT_PENALTY_LABEL, conscript);
+        b.add(russia_conscript_penalty_label(off), conscript);
     }
     if !data::ignores_wounds_rules(off, faction, kind) {
         wounded(&mut b, hp, UNIT_HP, 10);
@@ -1254,6 +1256,35 @@ pub fn walls_strength(off: FactionRuleSet, faction: Faction, era: u8) -> i32 {
     data::era_scaled(walls.city_strength, era)
 }
 
+/// Unfinished Walls absorb hits at their physical level. They add only the
+/// fraction of strength already built. Completed Walls keep full strength until breached.
+#[derive(Clone, Copy)]
+pub struct WallDefense {
+    pub tier: u8,
+    pub complete: bool,
+    pub hp: i32,
+    pub max: i32,
+}
+impl From<u8> for WallDefense {
+    fn from(tier: u8) -> Self {
+        Self {
+            tier,
+            complete: true,
+            hp: 0,
+            max: 0,
+        }
+    }
+}
+impl WallDefense {
+    fn bonus(self, full: i32) -> i32 {
+        if self.complete {
+            full
+        } else {
+            full * self.hp / self.max.max(1)
+        }
+    }
+}
+
 /// A city's defence against an attacker a Siege of tier `covered` covers
 /// (`wall_damage_percent`): the strength of the Walls tiers up to `covered` is left out, and
 /// the higher Walls levels still count. `wall_tier` as in `data::wall_tier`.
@@ -1261,11 +1292,13 @@ pub fn city_defense_covered_rules(
     off: FactionRuleSet,
     faction: Faction,
     population: i32,
-    wall_tier: u8,
+    walls: impl Into<WallDefense>,
     covered: u8,
     hp: i32,
     era: u8,
 ) -> Breakdown {
+    let walls = walls.into();
+    let wall_tier = walls.tier;
     let mut b = Breakdown::default();
     b.add("City", data::era_scaled(CITY_BASE_STRENGTH, era));
     b.add(
@@ -1275,7 +1308,7 @@ pub fn city_defense_covered_rules(
     if wall_tier >= 1 && covered < 1 {
         b.add(
             data::building_name_for(faction, BuildingKind::Walls),
-            walls_strength(off, faction, era),
+            walls.bonus(walls_strength(off, faction, era)),
         );
     }
     // Upgrade levels add to the Walls bar (`walls_max_hp`), not to strength.
@@ -1342,16 +1375,18 @@ pub fn city_defense_vs(
     rules: crate::experiments::RuleExperiments,
     faction: Faction,
     population: i32,
-    wall_tier: u8,
+    walls: impl Into<WallDefense>,
     covered: u8,
     hp: i32,
     era: u8,
 ) -> Breakdown {
+    let walls = walls.into();
+    let wall_tier = walls.tier;
     let mut b = city_defense_covered_rules(
         rules.faction_rules_off,
         faction,
         population,
-        wall_tier,
+        walls,
         covered,
         hp,
         era,
@@ -1363,7 +1398,7 @@ pub fn city_defense_vs(
         );
     }
     if rules.wall_masonry && wall_tier >= 1 && covered < 1 {
-        b.add("Experimental wall masonry", 8);
+        b.add("Experimental wall masonry", walls.bonus(8));
     }
     b
 }
@@ -1373,30 +1408,32 @@ pub fn city_defense_vs_total(
     rules: crate::experiments::RuleExperiments,
     faction: Faction,
     population: i32,
-    wall_tier: u8,
+    walls: impl Into<WallDefense>,
     covered: u8,
     hp: i32,
     era: u8,
 ) -> i32 {
+    let walls = walls.into();
+    let wall_tier = walls.tier;
     let mut total = data::era_scaled(CITY_BASE_STRENGTH, era)
         + data::era_scaled(CITY_STRENGTH_PER_POP * population, era);
     if wall_tier >= 1 && covered < 1 {
-        total += data::era_scaled(
+        total += walls.bonus(data::era_scaled(
             data::building_stats_for_rules(rules.faction_rules_off, faction, BuildingKind::Walls)
                 .city_strength,
             era,
-        );
+        ));
     }
     total -= (CITY_HP - hp) / 20;
     if rules.frontier_cities && wall_tier == 0 {
         total -= 4 * (4 - population).max(0);
     }
     if rules.wall_masonry && wall_tier >= 1 && covered < 1 {
-        total += 8;
+        total += walls.bonus(8);
     }
     debug_assert_eq!(
         total,
-        city_defense_vs(rules, faction, population, wall_tier, covered, hp, era).total
+        city_defense_vs(rules, faction, population, walls, covered, hp, era).total
     );
     total
 }
@@ -1778,12 +1815,9 @@ mod tests {
         // Melee (Spearman: 20 -> 18), Mounted (Cavalry/Cossack: 48 -> 44), Ranged (Archer: 14/22 -> 13/20).
         let spear_atk = unit_attack_strength_for(Faction::Russia, UnitKind::Spearman, 100, 0);
         assert_eq!(spear_atk.total, 18);
-        assert!(
-            spear_atk
-                .parts
-                .iter()
-                .any(|(label, value)| label == RUSSIA_CONSCRIPT_PENALTY_LABEL && *value == -2)
-        );
+        assert!(spear_atk.parts.iter().any(|(label, value)| *label
+            == russia_conscript_penalty_label(FactionRuleSet::EMPTY)
+            && *value == -2));
         assert_eq!(
             unit_defense_strength_for(
                 Faction::Russia,
@@ -1800,12 +1834,9 @@ mod tests {
         let arch_rng = unit_ranged_strength_for(Faction::Russia, UnitKind::Archer, 100, 0);
         let arch_pen = -(arch_base * data::RUSSIA_CONSCRIPT_PENALTY_PERCENT / 100);
         assert_eq!(arch_rng.total, arch_base + arch_pen);
-        assert!(
-            arch_rng
-                .parts
-                .iter()
-                .any(|(label, value)| label == RUSSIA_CONSCRIPT_PENALTY_LABEL && *value == arch_pen)
-        );
+        assert!(arch_rng.parts.iter().any(|(label, value)| *label
+            == russia_conscript_penalty_label(FactionRuleSet::EMPTY)
+            && *value == arch_pen));
         // Mounted (Cossack): -10% base, and +20% homeland still stacks cleanly.
         let cav_base = unit_attack_strength_for(Faction::India, UnitKind::Cavalry, 100, 0).total;
         let cav_pen = -(cav_base * data::RUSSIA_CONSCRIPT_PENALTY_PERCENT / 100);

@@ -1,12 +1,12 @@
 // What the Trade and Diplomacy sections of the Empire view say (issue 4798): the trades of this turn apart from the offers that
 // wait, what runs between you and each empire, and the next step with it. Prices, stock and forecasts come from the same
-// functions as the World market and Diplomacy windows.
+// functions as the negotiating table.
 import { bordersOpen, dealsOn, freeGold, openGoldOffers, ROAD_REQUIRED, sentOfferGold } from '../deals';
 import { incomingOffers, isOffer, offerLabel, otherTeam, relationWith, treatyLabel } from '../diplomacy';
 import { imposes, offerAccepted, offersGoods } from '../empireOverview';
 import { empireTitle, isTeamAlive, upkeepWaiver } from '../empires';
 import { concessionTerm } from '../limitedWars';
-import { buyRule, hasMarket, isHandOrder, rulePurchases, ruleSale, sellsAbove, tradeQuote } from '../market';
+import { buyRule, hasMarket, isHandOrder, refusedRules, rulePurchases, ruleSale, sellsAbove, tradeQuote } from '../market';
 import { hiddenEmpire, pendingOfferReason } from '../offerStatus';
 import { acceptedOrders, heldOrder, orderTitle, refusalOf } from '../orders';
 import { runningPayments } from '../peacePayments';
@@ -24,6 +24,13 @@ export function metEmpires(view: PlayerView): { teams: TeamId[]; unmet: number }
   const teams = [...met.filter(war), ...met.filter((t) => !war(t))];
   return { teams, unmet: living.length - teams.length };
 }
+
+/** The Wars and Alliances of a team with everyone else alive, Wars first: what someone who sees the whole map is told of it. */
+export const tiesOf = (view: PlayerView, team: TeamId): { team: TeamId; state: 'War' | 'Alliance'; since: number }[] => view.diplomacy.relations
+  .flatMap(({ a, b, state, effective_turn }) => {
+    const other = a === team ? b : b === team ? a : null;
+    return other !== null && state !== 'Peace' && isTeamAlive(view, other) ? [{ team: other, state, since: effective_turn }] : [];
+  }).sort((x, y) => Number(y.state === 'War') - Number(x.state === 'War') || x.since - y.since);
 
 /** The materials of the Trade section: the market's, or for a people without Gold every one it knows, held or not: it can ask for them in a deal. */
 export const tradedKinds = (view: PlayerView): { kind: SupplyKind; blocked?: string }[] =>
@@ -43,6 +50,7 @@ export function sureTrades(view: PlayerView, orders: readonly Order[], errors: r
         text: `${buying ? (refused ? 'Can’t buy' : 'Buying') : refused ? 'Can’t sell' : 'Selling'} ${order.amount} ${row.kind}${gold === null ? '' : ` for ${thousands(gold)} Gold`}`, note: buying ? 'Arrives next turn.' : 'The Gold arrives next turn.',
       });
     }
+    for (const r of refusedRules(orders, errors, row.kind, true)) out.push({ key: `${row.kind}-${r.order.type}`, kind: row.kind, text: r.text, note: '', refused: r.refused, cancel: drop(r.order) });
     const buy = kept?.get(row.kind), rule = buyRule(row, live);
     if (buy && rule && buy.bought > 0) out.push({ key: `${row.kind}-keep`, kind: row.kind, rule: 'buy', text: `Buying ${thousands(buy.bought)} ${row.kind} for ${thousands(buy.gold)} Gold`, note: `Keeps at least ${thousands(rule.keep)}, for up to ${thousands(rule.price)} Gold each.` });
     if (sale && sale.sold > 0) out.push({ key: `${row.kind}-above`, kind: row.kind, rule: 'sell', text: `Selling ${thousands(sale.sold)} ${row.kind} for ${thousands(sale.gold)} Gold`, note: `Every turn, all above ${thousands(sellsAbove(row, live)!)}.` });

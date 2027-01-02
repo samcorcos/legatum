@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { useEmpirePanel } from '../map/empirePanelShown';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi, onTestFinished } from 'vitest';
@@ -739,7 +740,7 @@ it('shows passive Walls repair status in the walls tooltip', async () => {
   const wallsTip = () => container.querySelector('[data-testid="city-walls-bar"]')!.closest<HTMLElement>('.tip-trigger')!;
   act(() => wallsTip().click());
   // Bar first, qualifiers in brackets, under the faction's name for its Walls; two sentences at most (UI review of PR 2118).
-  expect(document.querySelector('.tip-bubble:not([hidden])')?.textContent).toBe('Alpine Redoubt 60 of 100 (level I, 0 of 5 upgrades). Repair starts in 3 turns.');
+  expect(document.querySelector('.tip-bubble:not([hidden])')?.textContent).toBe('Alpine Redoubt 60 of 100 (level I, 0 of 5 upgrades). Automatic repair starts in 3 turns.');
 
   Object.assign(city.detail!, { walls_repair_in: 0, walls_repair_blocked: false });
   act(() => root.render(<CityPanel city={city} view={view} />));
@@ -747,7 +748,7 @@ it('shows passive Walls repair status in the walls tooltip', async () => {
 
   Object.assign(city.detail!, { walls_repair_in: 0, walls_repair_blocked: true });
   act(() => root.render(<CityPanel city={city} view={view} />));
-  expect(document.querySelector('.tip-bubble:not([hidden])')?.textContent).toContain('Repair paused: an enemy military unit is next to the city.');
+  expect(document.querySelector('.tip-bubble:not([hidden])')?.textContent).toContain('An adjacent enemy stops automatic repair.');
 });
 
 it('shows rebuild countdown and mending status for breached Walls of Constantinople without a 0/0 bar', async () => {
@@ -833,8 +834,8 @@ it('a queued Buy is named under Now producing with its price and when it arrives
 
 it('a Buy names every material it takes, but not those the build in progress already set aside', async () => {
   const { client, city, view } = await renderCity('Switzerland', 5000);
-  // As an online guest, whose prices come from the view: this engine would refuse the staged builds.
-  useGame.setState({ client: Object.create(client, { kind: { value: 'remote' } }) });
+  // The host accepts these staged purchases at the prices in the view. The local game lacks the required technology.
+  useGame.setState({ client: Object.create(client, { kind: { value: 'remote' }, validate: { value: () => [] } }) });
   const spearman = city.detail!.options.find((o) => sameItem(o.item, { kind: 'Unit', unit: 'Spearman' }))!;
   const show = (item: ProductionItem, producing = false) => {
     useGame.setState({ notice: null });
@@ -1010,7 +1011,7 @@ it('shows all four city yields outside Tiles, keeps their source tips, and opens
   expect(row.querySelectorAll('.tip-trigger')).toHaveLength(4);
   expect(container.querySelector('[data-testid="city-growth"] .pbar-foot-left')!.textContent).toContain('Next tile');
   act(() => container.querySelector<HTMLButtonElement>('.cp-compare')!.click());
-  expect(useGame.getState().citiesOpen).toBe(true);
+  expect(useEmpirePanel.getState()).toMatchObject({ beside: true, section: 'Cities' });
 });
 
 it('offers Compare cities for your own city only, with its key only where the key works', async () => {
@@ -2010,11 +2011,9 @@ it('labels each military unit in the production list with its class, and Scouts 
   expect(label('Scout')).toBeNull();
 });
 
-it('replaces the Now producing turn count with a blocked state when Walls, Walls upgrades or Alpine Redoubt are under attack, and restores it once clear', async () => {
+it('replaces the Now producing turn count with a blocked state when a Walls upgrade is under attack, and restores it once clear', async () => {
   const cases: { faction: Faction; building: 'Walls' | 'UpgradeWalls'; stored: number; cost: number; label: string }[] = [
-    { faction: 'India', building: 'Walls', stored: 108, cost: 100, label: 'Walls' },
     { faction: 'India', building: 'UpgradeWalls', stored: 250, cost: 240, label: 'Upgrade Walls (+10%)' },
-    { faction: 'Switzerland', building: 'Walls', stored: 128, cost: 120, label: 'Alpine Redoubt' },
   ];
   for (const c of cases) {
     const { client, city } = await renderCity(c.faction);
@@ -2053,7 +2052,7 @@ it('replaces the Now producing turn count with a blocked state when Walls, Walls
   }
 });
 
-it('a queued Walls row says under attack, not turns, until the attack ends (#2650)', async () => {
+it('a siege delays only the queued upgrade', async () => {
   const { client, city } = await renderCity('Switzerland');
   const state = client.debugState();
   if (!state.players[0].techs.includes('Masonry')) state.players[0].techs.push('Masonry');
@@ -2065,13 +2064,13 @@ it('a queued Walls row says under attack, not turns, until the attack ends (#265
   const rows = () => [...container.querySelectorAll('[aria-label="Production queue"] .queue-turns')].map((el) => el.textContent);
   besieged.detail!.walls_blocked = true;
   act(() => root.render(<CityPanel city={besieged} view={view} />));
-  expect(rows()).toEqual(['under attack', 'under attack', expect.stringMatching(/^\d+ turns?$/)]);
+  expect(rows()).toEqual([expect.stringMatching(/^\d+ turns?$/), 'under attack', expect.stringMatching(/^\d+ turns?$/)]);
   besieged.detail!.walls_blocked = false;
   act(() => root.render(<CityPanel city={besieged} view={view} />));
   expect(rows()).toEqual([1, 2, 3].map(() => expect.stringMatching(/^\d+ turns?$/)));
 });
 
-it('also blocks pending Walls picks while under attack, without blocking non-Walls builds', async () => {
+it('offers the Redoubt first under attack and keeps the build running', async () => {
   const { client, city } = await renderCity('Switzerland');
   const state = client.debugState();
   if (!state.players[0].techs.includes('Masonry')) state.players[0].techs.push('Masonry');
@@ -2081,13 +2080,14 @@ it('also blocks pending Walls picks while under attack, without blocking non-Wal
   const walls = { kind: 'Building' as const, building: 'Walls' as const };
   const spear = { kind: 'Unit' as const, unit: 'Spearman' as const };
 
+  act(() => root.render(<CityPanel city={besieged} view={view} />));
+  expect(container.querySelector('[data-testid="defend-walls"]')?.textContent).toContain('Build Alpine Redoubt');
   // Pending switch to Alpine Redoubt while besieged.
   useGame.setState({ orders: [[{ type: 'SetProductionQueue', city: city.id, queue: [walls] }]] });
   act(() => root.render(<CityPanel city={besieged} view={view} />));
   const pendingTurns = container.querySelector('.cp-now-turns')!.textContent!;
-  expect(pendingTurns).toContain('Blocked');
-  expect(pendingTurns).not.toMatch(/\d+ turns?/);
-  expect(container.querySelector('[data-testid="now-walls-under-attack"]')!.textContent).toBe(WALLS_UNDER_ATTACK_NOTE);
+  expect(pendingTurns).not.toContain('Blocked');
+  expect(container.querySelector('[data-testid="now-walls-under-attack"]')).toBeNull();
 
   // Active non-Walls build while besieged still shows its turn forecast.
   useGame.setState({ orders: [[]] });
@@ -2413,6 +2413,11 @@ it('says what razing an occupied city costs before the click, and lets it be sto
   useGame.setState({ orders: [[]] });
   render();
   expect(container.querySelector('[data-testid="city-raze"]')!.textContent).toContain('your army must stay');
+  const occupied = () => container.querySelector('[data-testid="occupied-city-card"]')!.textContent;
+  expect(occupied()).not.toContain('Peace before the fire ends');
+  city.raze_progress = [2, 5];
+  render();
+  expect(occupied()).toContain('Peace before the fire ends costs you credit for 5 population.');
   act(() => { button('Stop razing').click(); });
   expect(useGame.getState().orders[0]).toEqual([{ type: 'Raze', city: city.id, razing: false }]);
 });

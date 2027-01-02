@@ -3,7 +3,7 @@ import { playTurnSounds } from './celebrate/feedback';
 import { namingMoments } from './celebrate/naming';
 import { DAMAGED_SAVE_MESSAGE, loadErrorMessage, olderRulesMessage, saveHasCurrentRules, saveRulesVersion } from './saveErrors';
 import { BUILD_ID, buildForSave, buildUrl, fetchVersions, handOffSave, navigate, pageLaunch } from './platform/versions';
-import { RULES } from './data';
+import { RULES, showPeoplesRules } from './data';
 import { buildLabel } from './buildLabel';
 import { momentsForTurn, type Moment } from './celebrate/moments';
 import { alarmsForTurn, type Alarm } from './celebrate/alarms';
@@ -32,10 +32,11 @@ import type {
   TurnResult,
 } from './types';
 import { addAutomatedOrders, automatedUnits } from './automation';
-import { airOrderPlane, extendsQueue, nextUnitNeedingOrders, pendingAirOrder } from './orders';
+import { acceptedOrders, airOrderPlane, extendsQueue, markRefusedMissions, nextUnitNeedingOrders, pendingAirOrder } from './orders';
 import { peacefulRangedAt } from './diplomacy';
 import type { AskedForges } from './governorAsk';
-import { topDecision, needsCloseMap, nextDecision, pendingDecisions, type PendingDecision } from './turnFlow';
+import { openMissions, resetMissions } from './missions/state';
+import { missionDecision, topDecision, needsCloseMap, nextDecision, pendingDecisions, type PendingDecision } from './turnFlow';
 import { aircraftNeedingOrders, effectiveRange, holdAfterEdit, isFighter, restedWithout, settleHealing, withAirHealing, spotsIn, type Hold } from './airWing';
 import { releasedGarrison, type ReleasedUnit } from './releasedGarrison';
 import { movementPaths, turnLines, type HoldCard, type ReportLine, type EventCategory } from './format';
@@ -66,13 +67,13 @@ import {
 } from './remote';
 import { StagingClient, canTakeSeat, type StagingState } from './staging';
 import { rememberPlayerName, savedPlayerName, online, type OnlineInfo } from './platform/online';
-import { hostedFeedback, hostedGameSave, hostingRecord, keepHostedFeedback, startHosting, stopHosting } from './net/hosting';
+import { clearHostedFeedbackConsent, hostedFeedback, hostedGameSave, hostingRecord, keepHostedFeedback, startHosting, stopHosting } from './net/hosting';
 import { RelayRefusal } from './net/browserHost';
 import { HOST_AWAY, HOST_OFFLINE, connectionFirst, roomBase } from './platform/relayLobby';
 import { checkSaveText } from './platform/saveLimits';
 import { listAutosaves, newCampaignId, readPendingOrders, writeAutosave as keepAutosave, writePendingOrders, type AutosaveRecord, type KeptOrders } from './platform/autosaveStore';
 import { keepOnlineStops, liveStops, onlineStops, readStops, type MissionStop } from './missions/stops';
-import { adoptCloudRevision, claimNewCampaignIfSignedIn, getTabLoadedRevision, restoreTabRevisionForRecord, unsentTurn, uploadCloudSave } from './platform/accounts';
+import { adoptCloudRevision, claimNewCampaignIfSignedIn, getAccountSession, getCampaignOwner, subscribeAccount, getTabLoadedRevision, restoreTabRevisionForRecord, unsentTurn, uploadCloudSave } from './platform/accounts';
 import { abandonGameHistory, recordGameHistory } from './platform/archive';
 import { ASTRA_PLAYTEST, historyToRecord, isAstraPlaytestPage, isHistoryCheckpoint } from './platform/gameUpload';
 import { currentActivePlaySeconds, currentPlaySessionId, resetActivePlayTurn, takeOnlineTurnSeconds } from './activePlayTime';
@@ -82,7 +83,7 @@ import { addTurnIoMs, getPerfSummary, markGameReplaced, markGameStart, markGameS
 import { mapViewport } from './map/camera';
 import { useEmpire } from './map/empire';
 import { cancelTurnFeedback, feel } from './feel';
-import { MAX_LIVE_FEEDBACK, sanitizeLiveFeedback, speechRecognitionSupported, type LiveFeedbackEntry } from './liveFeedback';
+import { MAX_LIVE_FEEDBACK, sanitizeLiveFeedback, liveFeedbackAccess, type LiveFeedbackEntry } from './liveFeedback';
 import { TrainingDriver, reportLine as trainingReportLine, trainingCapMs, writeTrainingLog, type TrainingEngine, type TrainingProgress, type TrainingUi } from './training';
 import { declaredWarTeams, unmetSeats } from './empires';
 import { colorsOf, setSeatFactions } from './theme';
@@ -217,6 +218,8 @@ export interface SaveFile {
   liveFeedback?: LiveFeedbackEntry[];
   /** Whether opt-in live game feedback was enabled for this game. */
   liveFeedbackEnabled?: boolean;
+  /** Only the owner can leave consent for a later turn. Older saves require a fresh click. */
+  liveFeedbackConsented?: boolean;
   /** Every time the player went back to an earlier turn ("Load an earlier turn"), oldest first. Absent when never. */
   rewinds?: Rewind[];
   /** Orders entered during this turn when saved to file, validated on load. Absent in older saves or when empty. */
@@ -300,7 +303,9 @@ export interface State {
    * order edit, a seat change or a new turn clears it.
    */
   /** `tone: 'bad'` draws it as a warning. */
-  notice: { id: number; text: string; tone?: 'bad'; seat: Seat; before: Order[]; stops: MissionStop[]; after: Order[]; reopenOffer?: number; declaredWarTeam?: TeamId } | null;
+  notice: { id: number; text: string; tone?: 'bad'; seat: Seat; before: Order[]; stops: MissionStop[]; after: Order[]; reopenOffer?: number; declaredWarTeam?: TeamId;
+    /** The mission it is about: refused at once or later, the notice says that instead (`missions/model.ts::refusedNotice`). */
+    mission?: { chapter: number; route: number } } | null;
   selection: Selection;
   mode: 'normal' | 'ranged' | 'move';
   /** A finished technology whose unlock card was reopened from its turn-report line (null: none). */
@@ -347,15 +352,8 @@ export interface State {
   techOpen: boolean;
   /** A technology for Research to show as it opens; a new object each time, so the same one can be asked for again. */
   techFocus: { tech: TechId } | null;
-  /** The Cities overview (every city of yours in one table). */
-  citiesOpen: boolean;
-  citiesTab: 'cities' | 'army';
-  diplomacyTab: 'inbox' | 'trade' | 'market' | 'relations';
-  /** What the world market opens on, or null for its first material. */
+  /** The material, or Food, whose page is open in the Trade section, and what its form opens on. Null for the list. */
   marketDraft: { kind: import('./types').SupplyKind | 'Food'; side?: 'buy' | 'sell'; amount?: number } | null;
-  dealsTab: 'treaties' | 'sell' | 'buy';
-  /** Optional strategic resource pre-filtered in Quick deals (e.g. 'Oil' from Find Oil). */
-  dealsResource: import('./types').Resource | null;
   /**
    * The city territory summary and the tile highlighted when the growth bar is hovered.
    */
@@ -379,7 +377,6 @@ export interface State {
   air: { plane: number | null; what: AirPick | null; hover: Hex | null };
   /** Per player: the aircraft kept as they are this turn (a Fighter stays on guard, a Bomber holds), so they stop asking in the Return queue. */
   airHeld: Record<number, Hold>;
-  diplomacyOpen: boolean;
   diplomacyTeam: number | null;
   /** Outcome dismissal belongs to the installed save/session, not the mounted game screen. */
   outcomeDismissed: boolean;
@@ -701,13 +698,7 @@ export function resetTransientOverlays(): Partial<State> {
     reportFocus: undefined,
     techOpen: false,
     techFocus: null,
-    citiesOpen: false,
-    citiesTab: 'cities',
-    diplomacyTab: 'inbox',
-    dealsTab: 'treaties',
-    dealsResource: null,
     marketDraft: null,
-    diplomacyOpen: false,
     diplomacyTeam: null,
     diplomacyTakeover: null,
     vpExpanded: false,
@@ -866,7 +857,10 @@ export function saveFile(client: GameClient, views: PlayerView[], opts?: { inclu
     rulesVersion: RULES.saveVersion,
     playtest: buildLabel,
     ...(BUILD_ID ? { build: BUILD_ID } : {}),
-    ...(includeLiveFeedback && state.liveFeedbackEnabled ? { liveFeedbackEnabled: true } : {}),
+    ...(includeLiveFeedback && state.liveFeedbackEnabled ? {
+      liveFeedbackEnabled: true,
+      liveFeedbackConsented: state.liveFeedbackConsented && ownsCampaign(campaign),
+    } : {}),
     ...(includeLiveFeedback && state.liveFeedback.length ? { liveFeedback: state.liveFeedback } : {}),
     ...(state.rewinds.length ? { rewinds: state.rewinds } : {}),
     ...(pendingOrders ? { pendingOrders } : {}),
@@ -921,6 +915,7 @@ export function parseAutosave(raw: string | null): SaveFile | null {
 let campaign = newCampaignId();
 /** The id of the game on screen, for "Load an earlier turn". */
 export const currentCampaign = () => campaign;
+const ownsCampaign = (id: string) => getCampaignOwner(id) === getAccountSession()?.account.id;
 
 /** Whose city pins these are (mapPins.ts): the online game or the local campaign, and the player in this seat. */
 export function pinKey(s: Pick<State, 'client' | 'views' | 'seat'>): string | null {
@@ -1022,7 +1017,24 @@ export function introEnabled(): boolean {
   }
 }
 
-export const useGame = create<State>((set, get) => {
+/** The store's one place for refused missions: whoever sets orders or errors, each mission order says itself whether it was refused. */
+function withRefusedMissions(s: State, next: Partial<State>): Partial<State> {
+  if (!next.orders && !next.errors) return next;
+  const orders = next.orders ?? s.orders, errors = next.errors ?? s.errors;
+  const marked = orders.map((list, seat) => list && markRefusedMissions(list, errors[seat]));
+  if (marked.every((list, seat) => list === orders[seat])) return next;
+  // The notice's Undo and the end-turn review know their orders by their list.
+  const notice = next.notice === undefined ? s.notice : next.notice, seat = notice ? orders.indexOf(notice.after) : -1;
+  const review = next.endTurnConfirmation === undefined ? s.endTurnConfirmation : next.endTurnConfirmation;
+  return { ...next, orders: marked, ...(notice && seat >= 0 ? { notice: { ...notice, after: marked[seat]! } } : {}),
+    ...(review && review.orders === orders[review.seat] ? { endTurnConfirmation: { ...review, orders: marked[review.seat]! } } : {}) };
+}
+
+export const useGame = create<State>((put, get, api) => {
+  const set: typeof put = (change: State | Partial<State> | ((s: State) => State | Partial<State>), replace?: boolean) =>
+    put((s) => withRefusedMissions(s, typeof change === 'function' ? change(s) : change) as State, replace as true);
+  api.setState = set;
+
   /** Online the engine checks an edit a moment later: the edit the turn's counts still wait to hear about. */
   let uncheckedEdit: { orders: Order[]; changed: number[] } | null = null;
   let pendingPurchase: { orders: string; changed: number[] } | null = null;
@@ -1340,6 +1352,7 @@ export const useGame = create<State>((set, get) => {
     } = {},
   ) => {
     const { forkHistory = false, resume = null, rewind = null, restoreOrders = false, baseRevision } = opts;
+    const openingSession = getAccountSession();
     const wasWaitingForTraining = Boolean(get().training?.waiting);
     turnSeq++;
     stopPlanningAhead();
@@ -1382,18 +1395,19 @@ export const useGame = create<State>((set, get) => {
       set({ unitIntros: baselineUnitIntros(get().views ?? [], save.unitIntros), ...(Array.isArray(save.imposable) && save.imposable.every(Array.isArray) ? { imposable: save.imposable } : {}) });
       // Never auto-enable the mic or import notes from external save files (resume === null).
       // On rewind, preserve the current game's notes and toggle; on autosave resume, restore and sanitize.
+      const canRestore = !watched && openingSession === getAccountSession() && liveFeedbackAccess() !== false;
       if (rewind) {
-        const enabled = rewind.liveFeedbackEnabled && speechRecognitionSupported();
+        const enabled = canRestore && rewind.liveFeedbackEnabled;
         set({
           liveFeedbackEnabled: enabled,
           liveFeedbackConsented: enabled && rewind.liveFeedbackConsented,
           liveFeedback: sanitizeLiveFeedback(rewind.liveFeedback),
         });
       } else if (resume !== null && (save.liveFeedbackEnabled || Array.isArray(save.liveFeedback))) {
-        const enabled = Boolean(save.liveFeedbackEnabled) && speechRecognitionSupported();
+        const enabled = canRestore && Boolean(save.liveFeedbackEnabled);
         set({
           liveFeedbackEnabled: enabled,
-          liveFeedbackConsented: enabled,
+          liveFeedbackConsented: enabled && save.liveFeedbackConsented === true && ownsCampaign(resume),
           liveFeedback: sanitizeLiveFeedback(save.liveFeedback),
         });
       }
@@ -1907,9 +1921,9 @@ export const useGame = create<State>((set, get) => {
   /** The host's Live game feedback for the online game being shown. A guest has none. */
   const hostFeedbackState = () => {
     if (!hostingHere()) return {};
-    const { on, notes } = hostedFeedback();
-    const enabled = on && speechRecognitionSupported();
-    return { liveFeedbackEnabled: enabled, liveFeedbackConsented: enabled, liveFeedback: notes };
+    if (liveFeedbackAccess() === false) clearHostedFeedbackConsent();
+    const { on, consented, notes } = hostedFeedback();
+    return { liveFeedbackEnabled: on, liveFeedbackConsented: consented, liveFeedback: notes };
   };
   /** Change Live game feedback; an online host's copy is also kept for the game record and a reload. */
   const setFeedback = (change: (s: State) => Partial<State>) => {
@@ -2465,18 +2479,12 @@ export const useGame = create<State>((set, get) => {
     holdReopen: null,
     techOpen: false,
     techFocus: null,
-    citiesOpen: false,
-    citiesTab: 'cities',
-    diplomacyTab: 'inbox',
-    dealsTab: 'treaties',
-    dealsResource: null,
     marketDraft: null,
     territory: { open: false, claimHover: false },
     improve: { hover: null, pick: null },
     place: null,
     air: { plane: null, what: null, hover: null },
     airHeld: {},
-    diplomacyOpen: false,
     diplomacyTeam: null,
     diplomacyTakeover: null,
     outcomeDismissed: false, outcomeStage: 'reveal',
@@ -2500,7 +2508,9 @@ export const useGame = create<State>((set, get) => {
     liveFeedbackEnabled: false,
     liveFeedbackConsented: false,
     liveFeedback: [],
-    setLiveFeedbackEnabled: (enabled) => setFeedback(() => ({ liveFeedbackEnabled: enabled })),
+    setLiveFeedbackEnabled: (enabled) => setFeedback(() => ({
+      liveFeedbackEnabled: enabled && liveFeedbackAccess() === true, liveFeedbackConsented: false,
+    })),
     setLiveFeedbackConsented: (consented) => setFeedback(() => ({ liveFeedbackConsented: consented })),
     addLiveFeedback: (entry) => setFeedback((s) => ({ liveFeedback: [...s.liveFeedback, entry].slice(-MAX_LIVE_FEEDBACK) })),
     deleteLastLiveFeedback: () => setFeedback((s) => (s.liveFeedback.length ? { liveFeedback: s.liveFeedback.slice(0, -1) } : s)),
@@ -2958,12 +2968,11 @@ export const useGame = create<State>((set, get) => {
 
     set: (p) => {
       const normalized = normalizeMapToolPatch(p, get());
-      // A link to an empire always opens its inbox, even after browsing Quick deals.
-      if (normalized.diplomacyTeam != null) set({ diplomacyTab: 'inbox', ...normalized });
-      else if (Object.keys(normalized).length > 0) set(normalized);
+      if (Object.keys(normalized).length > 0) set(normalized);
     },
 
     startGame: async (setup, options) => {
+      const startingSession = getAccountSession();
       const humanCount = setup.players.filter((player) => player.is_human).length;
       if (humanCount > 1) {
         set({ error: 'Play with other people through Multiplayer, then Host Game.' });
@@ -3001,7 +3010,7 @@ export const useGame = create<State>((set, get) => {
         const first = get().views?.[0];
         const capital = first?.cities.find((city) => city.owner === first.me && city.is_capital);
         if (capital) get().select({ kind: 'city', id: capital.id }, true);
-        if (options?.liveFeedback && speechRecognitionSupported()) {
+        if (options?.liveFeedback && startingSession === getAccountSession() && liveFeedbackAccess() === true) {
           set({ liveFeedbackEnabled: true, liveFeedbackConsented: true });
         }
         set({ rewinds: [], introSeats: introEnabled() ? get().humans.map((_, i) => i) : [] });
@@ -3036,7 +3045,7 @@ export const useGame = create<State>((set, get) => {
         prior: live ? get().rewinds : newest ? saveRewinds(newest) : saveRewinds(save),
         liveFeedback: live ? get().liveFeedback : sanitizeLiveFeedback(newest?.liveFeedback ?? save.liveFeedback),
         liveFeedbackEnabled: live ? get().liveFeedbackEnabled : Boolean(newest?.liveFeedbackEnabled ?? save.liveFeedbackEnabled),
-        liveFeedbackConsented: live ? get().liveFeedbackConsented : Boolean(newest?.liveFeedbackEnabled ?? save.liveFeedbackEnabled),
+        liveFeedbackConsented: live ? get().liveFeedbackConsented : (newest ?? save).liveFeedbackConsented === true && ownsCampaign(target),
       };
       await openSave(save, { resume: target, rewind });
     },
@@ -3132,7 +3141,8 @@ export const useGame = create<State>((set, get) => {
       if (isReadOnlyObserver(s) || !view || view.finished) return;
       const curOrders = orders[seat] ?? [];
       const stops = [...(s.missionStops[seat] ?? [])];
-      const next = fn(curOrders, view, stops);
+      // An edit works on what was ordered, refused or not: stopping one mission can make room for another refused before.
+      const next = fn(markRefusedMissions(curOrders), view, stops);
       // Match the remote client's deduplication: no changed payload means the server stays Ready.
       if (JSON.stringify(next) === JSON.stringify(curOrders)) return;
       pendingPurchase = null;
@@ -3289,7 +3299,11 @@ export const useGame = create<State>((set, get) => {
       // In the Empire view, a city opens beside the map the player is looking at (issue 4798).
       const jump = !useEmpire.getState().empire || needsCloseMap(decision);
       // An offer or a call to arms opens on its own table.
-      if (decision.kind === 'diplomacy') set({ selection: null, ...mapToolFields({ kind: 'idle' }), diplomacyOpen: false, diplomacyTakeover: { mode: 'offer', id: decision.id }, reportOpen: false, techOpen: false });
+      if (decision.kind === 'diplomacy') set({ selection: null, ...mapToolFields({ kind: 'idle' }), diplomacyTakeover: { mode: 'offer', id: decision.id }, reportOpen: false, techOpen: false });
+      else if (decision.kind === 'mission') {
+        set({ selection: null, ...mapToolFields({ kind: 'idle' }), reportOpen: false, techOpen: false });
+        openMissions({ slot: decision.slot });
+      }
       else if (decision.kind === 'research') set({ selection: null, ...mapToolFields({ kind: 'idle' }), techOpen: true });
       else if (decision.kind === 'freeTechs') set({ selection: null, ...mapToolFields({ kind: 'idle' }), freeTechsOpen: true });
       else if (decision.kind === 'promotion') {
@@ -3355,21 +3369,27 @@ export const useGame = create<State>((set, get) => {
           if (get().client === client && get().busy === 'Planning automation…') set({ busy: null });
         }
       }
-      const r = [...ready];
-      if (remote && get().client === remote) {
+      // Recheck the actual plan after automation and validation. A refused start can leave
+      // the other route to choose. Taking Ready back and observer turns always go through.
+      const r = [...ready], e = [...errors], list = submitted[s] ?? [];
+      r[s] = !r[s];
+      const online = get().client === remote ? remote : null;
+      if (r[s] && !observer) {
+        if (!online) e[s] = list.length ? validateSeat(s, list) : [];
+        if (seatView.mission_choice && missionDecision(seatView, list, acceptedOrders(list, e[s]))) {
+          set({ errors: e, endTurnConfirmation: { seat: s, view: seatView, orders: list } });
+          return;
+        }
+      }
+      if (online) {
         // Online: the server resolves the turn once every human seat is Ready.
-        if (s !== 0 || remote.state !== 'open') return;
-        r[s] = !r[s];
-        remote.syncOrders(observer ? [] : withAirHealing(seatView, submitted[s] ?? [], get().airHeld[seatView.me]));
-        if (!remote.setReady(r[s])) return;
+        if (s !== 0 || online.state !== 'open') return;
+        online.syncOrders(observer ? [] : withAirHealing(seatView, list, get().airHeld[seatView.me]));
+        if (!online.setReady(r[s])) return;
         set({ ready: r, ...(observer ? { orders: [[]], errors: [[]] } : {}) });
         return;
       }
-      r[s] = !r[s];
-      const e = [...errors];
-      // Every error names an order, so a turn without orders has none. Asking would load the whole save on this thread.
-      const list = submitted[s] ?? [];
-      if (r[s]) e[s] = observer || !list.length ? [] : validateSeat(s, list);
+      if (r[s] && observer) e[s] = [];
       set({ ready: r, errors: e });
       if (allReady(views, r)) resolveTurn();
     },
@@ -3720,9 +3740,8 @@ export const useGame = create<State>((set, get) => {
         reportOpen: report ? get().reportOpen : false,
         anim: null,
         ...(hex ? { focus: { hex, seq: ++focusSeq } } : {}),
-        // Close single-empire modals when switching to God view so stale tech/city views don't linger.
+        // Close single-empire modals when switching to God view so a stale tech view doesn't linger.
         techOpen: perspective === 'god' ? false : get().techOpen,
-        citiesOpen: perspective === 'god' ? false : get().citiesOpen,
       });
     },
 
@@ -3808,6 +3827,7 @@ export const pendingAlarms = (s: Pick<State, 'report' | 'seat' | 'alarmSeen' | '
 // Empire colours follow the faction: tell the colour helpers who is who before any component renders the new views.
 useGame.subscribe((state, previous) => {
   const view = state.views?.[state.seat] ?? state.views?.[0];
+  if (state.views !== previous.views || state.screen !== previous.screen) showPeoplesRules(!!view?.rule_experiments?.peoples_test);
   if (view?.players && (state.views !== previous.views || state.seat !== previous.seat)) {
     setSeatFactions(view.players.map((p) => p.faction), unmetSeats(view), colorsOf(view.players));
   }
@@ -3821,12 +3841,24 @@ useGame.subscribe((state, previous) => {
 });
 
 useGame.subscribe((state, previous) => {
+  if (state.sessionResets !== previous.sessionResets || state.seat !== previous.seat) resetMissions();
   if (state.screen !== previous.screen || state.client !== previous.client || state.seat !== previous.seat) cancelTurnFeedback();
   if (state.endTurnConfirmation && !previous.endTurnConfirmation) workloadFor(state)?.prompted();
   if (state.selection?.kind === 'city' && (previous.selection?.kind !== 'city' || previous.selection.id !== state.selection.id)) {
     const view = state.views?.[state.seat];
     if (view?.cities.some((c) => c.id === state.selection?.id && c.owner === view.me)) workloadFor(state)?.cityOpened();
   }
+});
+
+// A different player at this browser cannot inherit permission to listen, even between games.
+let feedbackSession = getAccountSession();
+subscribeAccount(() => {
+  const previous = feedbackSession;
+  feedbackSession = getAccountSession();
+  if (previous === feedbackSession && liveFeedbackAccess() !== false) return;
+  clearHostedFeedbackConsent();
+  const state = useGame.getState();
+  if (state.liveFeedbackEnabled || state.liveFeedbackConsented) state.setLiveFeedbackEnabled(false);
 });
 
 // Orders entered for the turn in progress are kept beside its autosave, a moment after each change, and come back on Continue.

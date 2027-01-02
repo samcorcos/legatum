@@ -2,6 +2,7 @@
 // population, Science, Gold and military over time, a timeline of the landmark events, and a statistics table.
 // Everything comes from the core's recorded history (`PlayerView.history`). ChartsDialog.tsx shows the charts and the
 // statistics during play too.
+import { eraWords } from '../data';
 import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from 'react';
 import { useCoarsePointer } from './useCoarsePointer';
 import { keepNameTogether } from './nameWrap';
@@ -136,7 +137,7 @@ function TimelineTab({ pg, view }: { pg: PostGame; view: PlayerView }) {
       <div className="pg-scroll" tabIndex={0} aria-label="Events in turn order">
         {groups.map((g) => (
           <section key={g.era} className="pg-era">
-            <h3><span>{g.name} era</span><small>turns {g.from}–{g.to}</small></h3>
+            <h3><span>{eraWords(g.name)}</span><small>turns {g.from}–{g.to}</small></h3>
             <ol>
               {g.entries.map((t, i) => (
                 <li key={`${t.turn}-${i}`} className={`pg-event ${t.tone}`}>

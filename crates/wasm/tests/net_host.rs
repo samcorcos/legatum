@@ -2,7 +2,7 @@
 //! host's own connection is local, every other peer is a guest through the relay. Messages are
 //! drained after every step, as `app/src/browserHost.ts` does.
 use legatum_core::{
-    Faction, GameSetup, Order, PlayerId, PlayerView, TechId, UnitKind, player_view,
+    Faction, GameSetup, Order, PlayerId, PlayerView, ProductionItem, TechId, UnitKind, player_view,
 };
 use legatum_wasm::{
     host::net::{NetHost, PRE_JOIN_TIMEOUT_MS},
@@ -887,6 +887,7 @@ fn raze_aircraft_preserves_fog_when_free_tech_reveal_makes_raze_uncertain() {
                     bought: None,
                     production_queue: Vec::new(),
                     production_banked: Vec::new(),
+                    walls_fraction: 0,
                     production_queue_notified: Default::default(),
                     last_purchase_turn: None,
                     buildings: Default::default(),
@@ -1452,6 +1453,7 @@ fn raze_aircraft_preserves_fog_under_egypt_royal_tomb_r14() {
                         bought: None,
                         production_queue: Vec::new(),
                         production_banked: Vec::new(),
+                        walls_fraction: 0,
                         production_queue_notified: Default::default(),
                         last_purchase_turn: None,
                         buildings: Default::default(),
@@ -2015,6 +2017,7 @@ fn raze_confirmation_uses_planning_visibility_for_road_corridor_blockers_r16() {
                     bought: None,
                     production_queue: Vec::new(),
                     production_banked: Vec::new(),
+                    walls_fraction: 0,
                     production_queue_notified: Default::default(),
                     last_purchase_turn: None,
                     buildings: Default::default(),
@@ -2356,6 +2359,63 @@ fn every_turn_is_saved_and_finished_games_do_not_advance() {
     assert_eq!(server.status()["turn"], 13);
 }
 
+/// "New rules for peoples" in an online room: a guest buys two Conscripts, and the room's save keeps the rule.
+#[test]
+fn a_guest_buys_two_conscripts_and_the_save_keeps_the_rule() {
+    let item = ProductionItem::Unit {
+        unit: UnitKind::Musketman,
+    };
+    let root = Disk::new();
+    let server = Running::start(&root);
+    let mut setup = GameSetup::standard(u64::MAX - 7, [Faction::India, Faction::Russia]);
+    setup.rule_experiments.peoples_test = true;
+    server.create(&setup);
+    let guest = PlayerId(1);
+    let mut state = game_json::parse_state(&server.save()).unwrap();
+    let needs =
+        legatum_core::data::unit_requires(state.setup.rule_experiments, UnitKind::Musketman);
+    state.player_mut(guest).techs.extend(needs);
+    state.player_mut(guest).gold = 5000;
+    for cost in
+        legatum_core::industry::unit_costs(state.setup.rule_experiments, UnitKind::Musketman)
+    {
+        let held = cost.amount * 4;
+        state.player_mut(guest).stock.insert(cost.kind, held);
+    }
+    let city = state.cities_of(guest).next().unwrap().id;
+    state.cities.get_mut(&city).unwrap().population = 6;
+    assert_eq!(server.load(&game_json::state_to_json(&state)).status(), 200);
+    let (mut a, _) = server.join(0);
+    let (mut b, view) = server.join(1);
+    let option = |view: &PlayerView| {
+        let c = view.cities.iter().find(|c| c.id == city).unwrap();
+        let options = &c.detail.as_ref().unwrap().options;
+        options.iter().find(|o| o.item == item).unwrap().clone()
+    };
+    assert_eq!(option(&view).units, 2);
+    assert_eq!(
+        b.orders(&[Order::BuyItem { city, item }])["errors"],
+        json!([])
+    );
+    a.ready(true);
+    b.ready(true);
+    a.turn(2, 0);
+    b.turn(2, 1);
+    let muskets = |save: &str| {
+        let state = game_json::parse_state(save).unwrap();
+        assert!(state.setup.rule_experiments.peoples_test);
+        (state.units_of(guest))
+            .filter(|u| u.kind == UnitKind::Musketman)
+            .count()
+    };
+    assert_eq!(muskets(&server.save()), 2);
+    drop((a, b, server));
+    let restarted = Running::start(&root);
+    assert_eq!(muskets(&restarted.save()), 2);
+    let (_, view) = restarted.join(1);
+    assert_eq!(option(&view).units, 2);
+}
+
 #[test]
 fn normal_ai_stands_in_for_an_absent_player_until_they_rejoin() {
     let play = |absent: bool| {
@@ -2693,11 +2753,11 @@ fn staging_three_clients_start_in_human_order_and_resolve_native_first_turn() {
     assert_eq!(
         players.iter().map(|p| p.faction).collect::<Vec<_>>(),
         [
-            Faction::Germany,
+            Faction::Egypt,
             Faction::India,
-            Faction::Switzerland,
-            Faction::Rome,
-            Faction::Aztecs
+            Faction::Germany,
+            Faction::Athens,
+            Faction::Inca
         ]
     );
     assert_eq!(players[3].difficulty, legatum_core::AiDifficulty::VeryEasy);

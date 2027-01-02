@@ -79,7 +79,7 @@ fn the_table_has_nine_named_eras_and_every_era_has_at_least_five_techs() {
             "Renaissance",
             "Industrial",
             "Machine Age",
-            "World War",
+            "Electronic Age",
             "Modern",
             "Future"
         ]
@@ -1903,12 +1903,107 @@ fn units_have_a_class_and_an_era_tier_for_the_coming_lineage() {
 // ---------- the order of research with a real turn ----------
 
 #[test]
+fn industry_tree_fits_five_lanes() {
+    use TechId::*;
+    let [_, rules] = both_trees();
+    // One possible placement, independent of how the app chooses its rows (#5289).
+    let columns: &[&[TechId]] = &[
+        &[Irrigation, BronzeWorking, Masonry, Currency, Writing],
+        &[Mining, Sailing],
+        &[IronWorking, CodeOfLaws, Philosophy],
+        &[Mathematics, Horsemanship],
+        &[Engineering],
+        &[Feudalism, Machinery, Education],
+        &[Guilds, Chivalry],
+        &[CropRotation],
+        &[Gunpowder, PrintingPress],
+        &[PikeAndShot, Metallurgy, Banking],
+        &[ScientificMethod],
+        &[Industrialization],
+        &[Rifling, MilitaryScience, Cannonry, SteamPower],
+        &[Railways],
+        &[Combustion],
+        &[ReplaceableParts, Automobile, Steel, Electricity],
+        &[AssemblyLine],
+        &[Flight],
+        &[MassMobilisation, ArmouredWarfare, AirPower, Penicillin],
+        &[Electronics, Refrigeration],
+        &[MechanisedWarfare, Semiconductors],
+        &[GuidedMissiles, JetEngines],
+        &[GreenRevolution],
+        &[AutonomousSystems, FusionPower],
+        &[Robotics],
+        &[StealthTechnology],
+        &[RecursiveAi],
+    ];
+    let mut at = BTreeMap::new();
+    for (i, column) in columns.iter().enumerate() {
+        let era = eras::era_of_tech(column[0]);
+        if i > 0 {
+            assert!(era >= eras::era_of_tech(columns[i - 1][0]));
+        }
+        for &tech in *column {
+            assert_eq!(eras::era_of_tech(tech), era);
+            assert!(eras::in_tree(rules, tech) && at.insert(tech, i).is_none());
+        }
+    }
+
+    // One lane per source in each intervening column, however many lines it sends.
+    let mut lanes: Vec<BTreeSet<_>> = columns
+        .iter()
+        .map(|c| c.iter().copied().collect())
+        .collect();
+    for tech in TechId::ALL.into_iter().filter(|&t| eras::in_tree(rules, t)) {
+        let end = at[&tech];
+        let parents = eras::prerequisites(rules, tech);
+        if eras::era_of_tech(tech) == 0 && parents.is_empty() {
+            assert_eq!(end, 0, "{tech:?} must start in the first column");
+        }
+        for &p in parents {
+            let start = at[&p];
+            assert!(start < end, "{p:?} must precede {tech:?}");
+            if eras::foundation_era(tech).is_some_and(|e| eras::era_of_tech(p) <= e)
+                || parents.iter().any(|&q| all_needed(rules, q).contains(&p))
+            {
+                continue;
+            }
+            for column in &mut lanes[start + 1..end] {
+                column.insert(p);
+            }
+        }
+    }
+    for (i, sources) in lanes.iter().enumerate() {
+        assert!(sources.len() <= 5, "column {i} needs lanes for {sources:?}");
+    }
+}
+
+#[test]
+fn ancient_openings_and_classical_mathematics() {
+    use TechId::*;
+    let [_, industry] = both_trees();
+    assert_eq!(eras::prerequisites(industry, Mining), &[BronzeWorking]);
+    for rules in both_trees() {
+        assert_eq!(eras::prerequisites(rules, Sailing), &[Irrigation]);
+        assert_eq!(
+            eras::prerequisites(rules, Mathematics),
+            &[Writing, IronWorking]
+        );
+        let openings: Vec<_> = eras::era_techs(0)
+            .filter(|&t| eras::in_tree(rules, t) && eras::prerequisites(rules, t).is_empty())
+            .collect();
+        assert_eq!(
+            openings,
+            [Irrigation, BronzeWorking, Masonry, Currency, Writing]
+        );
+    }
+}
+
+#[test]
 fn ancient_sailing_invariants_and_faction_skips() {
     let def = eras::tech_def(Default::default(), TechId::Sailing);
     assert_eq!(def.name, "Sailing");
     assert_eq!(def.era, 0);
     assert_eq!(def.cost, 30);
-    assert!(def.prerequisites.is_empty());
     assert_eq!(data::EMBARK_TECH, TechId::Sailing);
     assert!(data::tech_card_effects(TechId::Currency).is_empty());
     assert_eq!(
@@ -2235,7 +2330,8 @@ fn industry_unlocks_require_converter_and_raw_reveal_techs() {
         for building in BuildingKind::ALL {
             let tech = data::building_requires(rules, building);
             let item = ProductionItem::Building { building };
-            for supply in (item_costs(rules, &no_techs, item).into_iter()).map(|c| c.kind) {
+            for supply in (item_costs(rules, faction, &no_techs, item).into_iter()).map(|c| c.kind)
+            {
                 check_supply(&format!("{faction:?} {building:?}"), tech, supply);
             }
         }
@@ -2301,7 +2397,7 @@ fn industry_land_unit_gaps_when_one_resource_is_missing() {
                     (_, 3.., Resource::Iron) => 2,
                     // The Aztecs have no mounted alternative to gunpowder.
                     (Faction::Aztecs, 3 | 4, Resource::Niter) => 2,
-                    // Machines need Coal. World War Infantry and Artillery can still use Munitions.
+                    // Machines need Coal. Electronic Age Infantry and Artillery can still use Munitions.
                     (_, 7 | 8, Resource::Coal) => 6,
                     _ => era.min(7),
                 };

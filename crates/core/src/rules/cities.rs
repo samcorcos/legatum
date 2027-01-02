@@ -4,6 +4,7 @@
 //! `process_research` (phase 8), `process_borders` (phase 9), then `scoring::update`.
 
 use crate::bitset::BitSet;
+use crate::capital_supply;
 use crate::data::{self, *};
 use crate::economy::{self, PlayerIncome};
 use crate::events::{Event, TileContestRule};
@@ -16,6 +17,54 @@ use crate::state::{City, GameState};
 use crate::types::*;
 use crate::visibility;
 use std::collections::{BTreeMap, BTreeSet};
+
+pub const WALLS: ProductionItem = ProductionItem::Building {
+    building: BuildingKind::Walls,
+};
+
+/// The bar itself records all spent Production, even when another item is selected.
+/// Only the fraction smaller than one health point needs separate storage.
+fn work_on_walls(state: &mut GameState, id: CityId, events: &mut Vec<Event>) -> bool {
+    let c = &state.cities[&id];
+    let price = economy::production_cost(state, c.owner, WALLS);
+    let level = era_walls_level(state, c.owner);
+    let remaining = economy::city_production_cost(state, c, WALLS);
+    let c = state.cities.get_mut(&id).unwrap();
+    let reinforcing = c.walls_complete();
+    if reinforcing && c.walls_damage == 0 {
+        // No damage landed. Bank this turn's output as if the city were idle.
+        c.production_stored = c.production_stored.min(IDLE_PRODUCTION_CAP);
+        return true;
+    }
+    let spent = c.production_stored.min(remaining);
+    if spent <= 0 {
+        return false;
+    }
+    c.production_stored -= spent;
+    if c.wall_tier() == 0 {
+        c.walls_level = level;
+        c.walls_damage = c.walls_max_hp();
+    }
+    let work = spent * c.walls_max_hp() + c.walls_fraction;
+    c.walls_damage = (c.walls_damage - work / price).max(0);
+    c.walls_fraction = work % price;
+    if c.walls_damage > 0 {
+        return false;
+    }
+    c.walls_fraction = 0;
+    if reinforcing {
+        c.production_stored = c.production_stored.min(IDLE_PRODUCTION_CAP);
+    } else {
+        economy::install_building(c, BuildingKind::Walls);
+        c.walls_breached_by = None;
+        events.push(Event::ProductionCompleted {
+            city: id,
+            owner: c.owner,
+            item: WALLS,
+        });
+    }
+    true
+}
 
 /// Validate and install one queue entry for the next entry's prerequisite checks.
 /// Only the actual head pays start costs, checked separately on the original city.
@@ -80,6 +129,26 @@ pub fn item_name_for(faction: Faction, item: ProductionItem) -> &'static str {
         }
         _ => item_name(item),
     }
+}
+
+/// `item_name_for` under a game's rules (`data::unit_name_rules`).
+pub fn item_name_rules(
+    rules: &crate::experiments::RuleExperiments,
+    faction: Faction,
+    item: ProductionItem,
+) -> &'static str {
+    match item {
+        ProductionItem::Unit { unit } => rules.unit_name(faction, unit),
+        _ => item_name_for(faction, item),
+    }
+}
+
+fn item_name_of(state: &GameState, owner: PlayerId, item: ProductionItem) -> &'static str {
+    item_name_rules(
+        &state.setup.rule_experiments,
+        state.player(owner).faction,
+        item,
+    )
 }
 
 pub fn item_name(item: ProductionItem) -> &'static str {
@@ -206,12 +275,13 @@ fn check_order(
         return crate::provinces::check_order(state, player, order);
     }
     if let Order::PursueMission {
+        target,
         chapter,
         route,
         city,
     } = *order
     {
-        return crate::missions::check_order(state, seen, player, chapter, route, city);
+        return crate::missions::check_order(state, seen, player, chapter, route, city, target);
     }
     match *order {
         Order::Raze { city, razing } => {
@@ -243,7 +313,7 @@ fn check_order(
                 return Err(format!(
                     "{} cannot produce {}: {reason}",
                     c.name,
-                    item_name_for(state.player(c.owner).faction, item)
+                    item_name_of(state, c.owner, item)
                 ));
             }
             if c.producing != Some(item)
@@ -252,7 +322,7 @@ fn check_order(
                 return Err(format!(
                     "{} cannot start {}: {reason}",
                     c.name,
-                    item_name_for(state.player(c.owner).faction, item)
+                    item_name_of(state, c.owner, item)
                 ));
             }
         }
@@ -274,7 +344,7 @@ fn check_order(
                         "Queue item {}: {} cannot produce {}: {reason}",
                         index + 1,
                         c.name,
-                        item_name_for(state.player(c.owner).faction, item)
+                        item_name_of(state, c.owner, item)
                     ));
                 }
                 // Only the head starts now; later items pay when they start.
@@ -285,7 +355,7 @@ fn check_order(
                     return Err(format!(
                         "{} cannot start {}: {reason}",
                         c.name,
-                        item_name_for(state.player(c.owner).faction, item)
+                        item_name_of(state, c.owner, item)
                     ));
                 }
                 if let ProductionItem::Wonder { tile, .. } = item
@@ -399,6 +469,7 @@ fn apply_order(
         return;
     }
     if let Order::PursueMission {
+        target,
         chapter,
         route,
         city,
@@ -411,6 +482,7 @@ fn apply_order(
             chapter,
             route,
             city,
+            target,
             planning_visible,
             events,
         );
@@ -753,11 +825,15 @@ pub fn projected_raze_lost_aircraft(
             )
         })
         .collect();
-    let (corridor_in, corridor_out) = crate::industry::transfers_from_corridors(
+    let (corridor_in, mut corridor_out) = crate::industry::transfers_from_corridors(
         &crate::industry::corridors_for_player_visible(&sim, player, &pre_phase_yields, &visible),
     );
+    crate::capital_supply::add(
+        &mut corridor_out,
+        &crate::capital_supply::production(&sim, player, &pre_phase_yields),
+    );
     for (&cid, &exported) in &corridor_out {
-        if exported > 0
+        if exported != 0
             && let Some(c) = sim.cities.get(&cid)
             && matches!(
                 c.producing,
@@ -1085,6 +1161,9 @@ pub(crate) fn process_razing(state: &mut GameState, events: &mut Vec<Event>) -> 
         };
         state.player_mut(owner).gold =
             crate::validation::credit_gold(state.player(owner).gold, gold);
+        if occupied {
+            crate::missions::note_fire(state, city);
+        }
         let pop_after = {
             let c = state.cities.get_mut(&city).expect("city exists");
             c.population -= 1;
@@ -1348,6 +1427,7 @@ pub(crate) fn found_city_at(
             bought: None,
             production_queue: Vec::new(),
             production_banked: Vec::new(),
+            walls_fraction: 0,
             production_queue_notified: Default::default(),
             last_purchase_turn: None,
             buildings: KindSet::new(),
@@ -1424,6 +1504,31 @@ pub fn spawn_tile(state: &GameState, owner: PlayerId, center: Hex, kind: UnitKin
         return Some(center);
     }
     spawn_neighbour_tile(state, owner, center, kind)
+}
+
+/// Where all the units that one build or purchase of `kind` gives (`economy::units_made`) appear:
+/// `spawn_tile` for the first, then the same rule again with the first one standing there. None
+/// when any of them has no room, so that none is lost.
+pub fn spawn_tiles(
+    state: &GameState,
+    owner: PlayerId,
+    center: Hex,
+    kind: UnitKind,
+) -> Option<Vec<Hex>> {
+    let item = ProductionItem::Unit { unit: kind };
+    let faction = state.player(owner).faction;
+    let units = economy::units_made(&state.setup.rule_experiments, faction, item) as usize;
+    if units == 1 {
+        return spawn_tile(state, owner, center, kind).map(|tile| vec![tile]);
+    }
+    let mut adjacent = center.neighbors().to_vec();
+    adjacent.sort();
+    let tiles: Vec<Hex> = std::iter::once(center)
+        .chain(adjacent)
+        .filter(|&h| can_spawn_at(state, owner, h, kind))
+        .take(units)
+        .collect();
+    (tiles.len() == units).then_some(tiles)
 }
 
 /// Ruin gifts always step out beside the finder, even when the finder is a civilian.
@@ -1562,7 +1667,8 @@ fn build_progress(
         .max(0)
 }
 
-/// What each city gets and lends by road (`industry::transfers_from_corridors`).
+/// What each city gets and lends by road (`industry::transfers_from_corridors`). What it sends to
+/// the capital counts as lent, below zero at the capital (`capital_supply::production`).
 pub(crate) type RoadFlows = (BTreeMap<CityId, i32>, BTreeMap<CityId, i32>);
 
 /// What the cities of an empire add to their builds this turn, as it sees things: roads count as its
@@ -1630,7 +1736,7 @@ impl<'a> BuildForecast<'a> {
 }
 
 /// Complete the build of city `id` in a copy of the game, for a forecast. False, and still building,
-/// when something stops it: no room for the unit, or Walls under attack.
+/// when something stops it: no room for the unit, or a Walls upgrade under attack.
 pub(crate) fn complete_build(state: &mut GameState, id: CityId) -> bool {
     let Some(item) = state.cities[&id].producing else {
         return false;
@@ -1674,7 +1780,7 @@ pub(crate) fn city_snapshot(state: &GameState) -> CitySnapshot {
     // Conserve project output: a donor city exporting Production along a road corridor converts
     // only its retained (non-exported) Production into Gold/Science/Food project output.
     for (&cid, &exported) in &corridor_out {
-        if exported > 0
+        if exported != 0
             && let Some(c) = state.cities.get(&cid)
             && matches!(
                 c.producing,
@@ -1911,7 +2017,7 @@ fn repair_walls(state: &mut GameState) {
         .values()
         .filter(|c| {
             !c.has_constantinople_walls()
-                && c.wall_tier() > 0
+                && c.walls_complete()
                 && c.walls_damage > 0
                 && walls_repair_quiet(state, c)
                 && !heal_blocked_by_adjacent_enemy(state, c)
@@ -1921,6 +2027,9 @@ fn repair_walls(state: &mut GameState) {
     for id in ids {
         let c = state.cities.get_mut(&id).expect("city exists");
         c.walls_damage = (c.walls_damage - crate::combat::WALLS_REPAIR_PER_TURN).max(0);
+        if c.walls_damage == 0 {
+            c.walls_fraction = 0;
+        }
     }
 }
 
@@ -2071,7 +2180,7 @@ pub(crate) fn advance_queue_with_planning(
                     reason: format!(
                         "{} skipped queued {}: {}{}",
                         c.name,
-                        item_name_for(state.player(c.owner).faction, item),
+                        item_name_of(state, c.owner, item),
                         reason.trim_end_matches('.'),
                         if invalid.is_none() {
                             "; kept in queue"
@@ -2140,7 +2249,7 @@ fn complete_item(
     let agoge = c.buildings.contains(&BuildingKind::Agoge);
     match item {
         ProductionItem::Unit { unit } => {
-            if economy::consumes_population(state, owner, item) && c.population < SETTLER_MIN_POP {
+            if c.population < economy::min_population(state, owner, item) {
                 return false;
             }
             if data::is_aircraft(unit) {
@@ -2155,24 +2264,31 @@ fn complete_item(
                 });
                 return true;
             }
-            let Some(tile) = spawn_tile(state, owner, c.pos, unit) else {
+            let Some(tiles) = spawn_tiles(state, owner, c.pos, unit) else {
                 return false;
             };
-            let uid = game::spawn_unit(state, owner, unit, tile);
-            if data::unit_stats(unit).military
-                && state.player(owner).faction == Faction::Sparta
-                && agoge
-            {
-                let xp = crate::rules::promotion::threshold(2).unwrap();
-                let u = state.units.get_mut(&uid).expect("just spawned");
-                u.xp = u.xp.max(xp);
+            for tile in tiles {
+                let uid = game::spawn_unit(state, owner, unit, tile);
+                if data::unit_stats(unit).military
+                    && state.player(owner).faction == Faction::Sparta
+                    && agoge
+                {
+                    let xp = crate::rules::promotion::threshold(2).unwrap();
+                    let u = state.units.get_mut(&uid).expect("just spawned");
+                    u.xp = u.xp.max(xp);
+                }
+                state.units.get_mut(&uid).expect("just spawned").moves_left = 0;
             }
-            state.units.get_mut(&uid).expect("just spawned").moves_left = 0;
             if unit == UnitKind::Settler {
                 state.cities.get_mut(&id).expect("city exists").population -= 1;
                 state.player_mut(owner).settlers_trained += 1;
             } else if economy::russia_conscription_applies(state, owner, item) {
-                state.cities.get_mut(&id).expect("city exists").population -= 1;
+                let taken = economy::population_taken_for(
+                    &state.setup.rule_experiments,
+                    state.player(owner).faction,
+                    item,
+                );
+                state.cities.get_mut(&id).expect("city exists").population -= taken;
                 shrink_territory(state, id, events);
             }
         }
@@ -2193,17 +2309,18 @@ fn complete_item(
             let era_level = era_walls_level(state, owner);
             let city = state.cities.get_mut(&id).expect("city exists");
             city.walls_level = city.wall_tier().max(era_level);
-            // Below the fortification cap it adds +10% Walls HP; at the cap it repairs (Repair Walls).
+            // Each upgrade adds 10% and repairs the bar.
             if city.walls_upgrades < data::MAX_WALL_UPGRADES {
                 city.walls_upgrades += 1;
             }
             city.walls_damage = 0;
+            city.walls_fraction = 0;
             city.walls_breached_by = None;
             city.buildings.remove(&BuildingKind::Castle);
             city.buildings.remove(&BuildingKind::StarFort);
         }
         ProductionItem::Building {
-            building: BuildingKind::Walls | BuildingKind::WallsOfConstantinople,
+            building: BuildingKind::WallsOfConstantinople,
         } if walls_work_blocked(state, &state.cities[&id]) => return false,
         ProductionItem::Building {
             building: BuildingKind::WallsOfConstantinople,
@@ -2217,6 +2334,7 @@ fn complete_item(
             city.buildings.remove(&BuildingKind::Castle);
             city.buildings.remove(&BuildingKind::StarFort);
             city.walls_damage = 0;
+            city.walls_fraction = 0;
             city.walls_breached_by = None;
         }
         ProductionItem::Building { building } | ProductionItem::Wonder { building, .. } => {
@@ -2225,8 +2343,8 @@ fn complete_item(
             if building == BuildingKind::Walls {
                 let city = state.cities.get_mut(&id).expect("city exists");
                 city.walls_level = era_level;
-                city.walls_upgrades = 0;
                 city.walls_damage = 0;
+                city.walls_fraction = 0;
                 city.walls_breached_by = None;
             }
             if let ProductionItem::Wonder { tile, .. } = item {
@@ -2332,7 +2450,7 @@ fn prepare_city_production_with_planning(
             reason: format!(
                 "{} can no longer produce {}: {reason}{kept}",
                 c.name,
-                item_name_for(state.player(c.owner).faction, item)
+                item_name_of(state, c.owner, item)
             ),
         });
         let c = state.cities.get_mut(&id).expect("city exists");
@@ -2370,7 +2488,12 @@ fn produce_with_planning(
     }
     c.production_stored = crate::validation::add_stored(c.production_stored, production);
     let cost = economy::city_production_cost(state, &state.cities[&id], item);
-    if state.cities[&id].production_stored < cost || !complete_item(state, id, item, events) {
+    if item == WALLS {
+        if !work_on_walls(state, id, events) {
+            return;
+        }
+    } else if state.cities[&id].production_stored < cost || !complete_item(state, id, item, events)
+    {
         return;
     }
     crate::stockpile::pay_item(state, state.cities[&id].owner, item);
@@ -2378,7 +2501,7 @@ fn produce_with_planning(
     let c = state.cities.get_mut(&id).expect("city exists");
     if egypt {
         c.production_stored = 0; // Food construction never overflows to the next item.
-    } else {
+    } else if item != WALLS {
         c.production_stored -= cost;
     }
     c.producing = None;
@@ -2419,15 +2542,13 @@ pub(crate) fn bankruptcy_victim(state: &GameState, p: PlayerId) -> Option<UnitId
         .map(|u| u.id)
 }
 
-/// Walls cannot be built, upgraded, repaired or bought while the city is under attack (breakable
-/// Walls, 2026-11-25): it was hit this turn or last turn, or an at-war military unit stands
-/// next to it ([`heal_blocked_by_adjacent_enemy`]). Production toward them waits.
+/// Siege blocks upgrades and the wonder. Ordinary Walls work continues.
 pub fn walls_work_blocked(state: &GameState, c: &City) -> bool {
     c.last_attacked_turn.is_some_and(|t| t + 1 >= state.turn)
         || heal_blocked_by_adjacent_enemy(state, c)
 }
 
-/// The refusal for Walls work under attack ([`walls_work_blocked`]).
+/// The refusal for upgrades under attack ([`walls_work_blocked`]).
 pub const WALLS_UNDER_ATTACK: &str = "Not while the city is under attack.";
 
 /// True when an at-war military unit stands next to the city: it regains no HP while one does.
@@ -2641,15 +2762,16 @@ pub fn tile_price(city: &City, tile: Hex) -> i32 {
 /// Unowned tiles this city may buy: claim candidates within its work radius (tiles beyond it
 /// only come from growth). Any ring order; farther rings cost more.
 pub fn buy_candidates(state: &GameState, city: &City) -> Vec<Hex> {
-    buy_candidates_among(city, &claim_candidates(state, city))
+    buy_candidates_among(state, city, &claim_candidates(state, city))
 }
 
 /// `buy_candidates` from the city's `claim_candidates`.
-pub fn buy_candidates_among(city: &City, claims: &[Hex]) -> Vec<Hex> {
+pub fn buy_candidates_among(state: &GameState, city: &City, claims: &[Hex]) -> Vec<Hex> {
+    let reach = capital_supply::reach_of(state, city);
     claims
         .iter()
         .copied()
-        .filter(|h| h.distance(city.pos) <= CITY_WORK_RADIUS)
+        .filter(|h| h.distance(city.pos) <= reach)
         .collect()
 }
 
@@ -2698,7 +2820,7 @@ pub fn claim_score(state: &GameState, city: &City, focus: CityFocus, h: Hex) -> 
         return 0;
     };
     economy::tile_score(economy::owner_tile_potential(state, city.owner, t), focus)
-        + CLAIM_PULL_WEIGHT * crate::resources::border_pull(state, city.owner, city.pos, h)
+        + CLAIM_PULL_WEIGHT * crate::resources::border_pull(state, city, h)
         + if t.wonder.is_some() { 200 } else { 0 }
 }
 
@@ -2751,7 +2873,7 @@ pub(crate) fn claim_code_of_laws_tile(state: &mut GameState, id: CityId, events:
 }
 
 /// The grown tile this city gives up when it loses population: the worst unworked one (beyond
-/// `CITY_WORK_RADIUS`, so nothing is lost but the block), else its most recent claim. Ties go
+/// its reach, so nothing is lost but the block), else its most recent claim. Ties go
 /// to the more recent claim.
 pub fn next_release(state: &GameState, city: &City) -> Option<Hex> {
     let held: Vec<(usize, Hex)> = city
@@ -2782,8 +2904,9 @@ pub fn next_release(state: &GameState, city: &City) -> Option<Hex> {
             CityFocus::Balanced,
         ) + if strategic { 100 } else { 0 }
     };
+    let reach = capital_supply::reach_of(state, city);
     held.iter()
-        .filter(|(_, h)| h.distance(city.pos) > CITY_WORK_RADIUS)
+        .filter(|(_, h)| h.distance(city.pos) > reach)
         .min_by_key(|(i, h)| (keep_value(*h), std::cmp::Reverse(*i)))
         .or(held.last())
         .map(|(_, h)| *h)
@@ -2852,8 +2975,9 @@ pub fn buy_tile_check_among<R: crate::economy::Reason>(
     if !candidates().contains(&tile) {
         return Some(R::word(|| {
             format!(
-                "{} can buy only unowned tiles next to its borders, within {CITY_WORK_RADIUS} tiles",
-                city.name
+                "{} can buy only unowned tiles next to its borders, within {} tiles",
+                city.name,
+                capital_supply::reach_of(state, city)
             )
         }));
     }
@@ -2976,7 +3100,9 @@ pub(crate) fn reassign_workable_territory(state: &mut GameState, events: &mut Ve
             let from = tile.city?;
             let source = state.cities.get(&from)?;
             let at = state.map.hex_at(i);
-            if tile.owner != Some(source.owner) || at.distance(source.pos) <= CITY_WORK_RADIUS {
+            if tile.owner != Some(source.owner)
+                || at.distance(source.pos) <= capital_supply::reach_of(state, source)
+            {
                 return None;
             }
             let to = state
@@ -2985,7 +3111,8 @@ pub(crate) fn reassign_workable_territory(state: &mut GameState, events: &mut Ve
                 .filter(|city| city.owner == source.owner && city.id != from)
                 .filter_map(|city| {
                     let distance = at.distance(city.pos);
-                    (distance <= CITY_WORK_RADIUS).then_some((distance, city.id))
+                    (distance <= capital_supply::reach_of(state, city))
+                        .then_some((distance, city.id))
                 })
                 .min()?
                 .1;

@@ -72,7 +72,7 @@ impl Planner<'_> {
         attack: i32,
         roll: i32,
     ) -> i32 {
-        let tier = u8::from(city.walls) + city.fort_tier();
+        let tier = city.wall_defense().tier;
         let covered = if data::built_in_siege(e.kind) {
             data::unit_era_tier(e.kind)
         } else if e.siege {
@@ -88,7 +88,7 @@ impl Planner<'_> {
             self.view().rule_experiments,
             self.faction,
             city.population,
-            tier,
+            city.wall_defense(),
             covered,
             city.hp,
             self.view().era_of(city.owner),
@@ -146,8 +146,9 @@ impl Planner<'_> {
             return 0;
         }
         let faction = self.view().faction_of(e.owner);
-        let melee = crate::strength::attack_total(faction, e, hp);
-        let ranged = (e.ranged > 0).then(|| crate::strength::ranged_total(faction, e, hp));
+        let melee = crate::strength::attack_total(self.view(), faction, e, hp);
+        let ranged =
+            (e.ranged > 0).then(|| crate::strength::ranged_total(self.view(), faction, e, hp));
         // Its charge when it reaches the tile, its shot when the tile is in range: (attack, shot).
         let attacks_on = |pos: Hex| {
             [
@@ -167,7 +168,7 @@ impl Planner<'_> {
                 .tile(u.pos)
                 .and_then(|t| t.terrain)
                 .unwrap_or(Terrain::Grassland);
-            crate::strength::defense_total(self.faction, u, u.hp, terrain, u.fortify)
+            crate::strength::defense_total(self.view(), self.faction, u, u.hp, terrain, u.fortify)
         };
         let mut harm = 0;
         for u in &self.ctx.own_units {
@@ -358,11 +359,12 @@ impl Planner<'_> {
                 && e.pos.distance(pos) <= e.range
                 && self.ranged_unit_clear(e, e.pos, pos))
             .then(|| {
-                crate::strength::ranged_total(faction, e, e.hp) + data::siege_city_bonus(e.kind)
+                crate::strength::ranged_total(self.view(), faction, e, e.hp)
+                    + data::siege_city_bonus(e.kind)
             });
             let charge = || {
                 (composition::charges(e.kind) && self.threat_reaches_this_turn(e, pos))
-                    .then(|| crate::strength::attack_total(faction, e, e.hp))
+                    .then(|| crate::strength::attack_total(self.view(), faction, e, e.hp))
             };
             // A unit with both (the Keshig) uses the stronger; every other unit has one.
             let attack = if composition::dual(e.kind, e.ranged) {
@@ -437,6 +439,7 @@ impl Planner<'_> {
             .unwrap_or(Terrain::Grassland);
         let defense_at = |hp| {
             crate::strength::defense_total(
+                self.view(),
                 self.faction,
                 u,
                 hp,
@@ -473,8 +476,18 @@ impl Planner<'_> {
             // Its most damaging attack here, with the class bonus of that fight (a shot fights as
             // the ranged class: the Keshig's arrows differ from its charge).
             let attack = [
-                melee.then(|| (crate::strength::attack_total(faction, e, e.hp), false)),
-                ranged.then(|| (crate::strength::ranged_total(faction, e, e.hp), true)),
+                melee.then(|| {
+                    (
+                        crate::strength::attack_total(self.view(), faction, e, e.hp),
+                        false,
+                    )
+                }),
+                ranged.then(|| {
+                    (
+                        crate::strength::ranged_total(self.view(), faction, e, e.hp),
+                        true,
+                    )
+                }),
             ]
             .into_iter()
             .flatten()
@@ -509,12 +522,17 @@ impl Planner<'_> {
                     .tile(e.pos)
                     .and_then(|t| t.terrain)
                     .unwrap_or(Terrain::Grassland);
-                let enemy_defense =
-                    crate::strength::defense_total(faction, e, e.hp, enemy_terrain, e.fortify)
-                        + fight_bonuses(u.kind, e.kind, true).1;
+                let enemy_defense = crate::strength::defense_total(
+                    self.view(),
+                    faction,
+                    e,
+                    e.hp,
+                    enemy_terrain,
+                    e.fortify,
+                ) + fight_bonuses(u.kind, e.kind, true).1;
                 // One volley, even when several enemies could attack the city.
                 counterfire = counterfire.max(expected_damage(
-                    crate::strength::ranged_total(self.faction, u, u.hp)
+                    crate::strength::ranged_total(self.view(), self.faction, u, u.hp)
                         + fight_bonuses(u.kind, e.kind, true).0,
                     enemy_defense,
                     e.hp,
@@ -623,7 +641,8 @@ impl Planner<'_> {
             .tile(u.pos)
             .and_then(|t| t.terrain)
             .unwrap_or(Terrain::Grassland);
-        let defense = crate::strength::defense_total(self.faction, u, u.hp, terrain, u.fortify);
+        let defense =
+            crate::strength::defense_total(self.view(), self.faction, u, u.hp, terrain, u.fortify);
         let mut certain = 0;
         let mut capture = false;
         for e in self.ctx.threat_units.iter().filter(|e| e.military) {
@@ -633,9 +652,9 @@ impl Planner<'_> {
                 && e.pos.distance(u.pos) <= e.range
                 && self.ranged_unit_clear(e, e.pos, u.pos);
             let attack = if melee {
-                crate::strength::attack_total(faction, e, e.hp)
+                crate::strength::attack_total(self.view(), faction, e, e.hp)
             } else if ranged && shield == CityShield::None {
-                crate::strength::ranged_total(faction, e, e.hp)
+                crate::strength::ranged_total(self.view(), faction, e, e.hp)
             } else {
                 continue;
             };
@@ -798,7 +817,7 @@ impl Planner<'_> {
                 v.rule_experiments,
                 v.faction_of(c.owner),
                 c.population,
-                u8::from(c.walls) + c.fort_tier(),
+                c.wall_defense(),
                 0,
                 c.hp,
                 v.era_of(c.owner),
@@ -824,7 +843,7 @@ impl Planner<'_> {
                         self.view().rule_experiments,
                         self.view().faction_of(c.owner),
                         c.population,
-                        u8::from(c.walls) + c.fort_tier(),
+                        c.wall_defense(),
                         0,
                         c.hp,
                         self.view().era_of(c.owner),

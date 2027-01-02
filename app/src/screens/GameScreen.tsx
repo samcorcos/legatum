@@ -6,7 +6,6 @@ import { useOpeningFilmUp } from '../celebrate/openingFilm';
 import { warmAdvisorArt, warmDiplomacyArt, warmSmallArt, warmTechTreeArt } from '../artWarm';
 import { HOST_SILENT, isReadOnlyObserver, isSeatEliminated, seatSpectator, useGame } from '../store';
 import { MapCanvas } from '../map/MapCanvas';
-import { empireSwitchOn } from '../empireUnlock';
 import { EmpireView } from '../map/EmpireView';
 
 // Heavy non-initial dialogs stay out of the initial GameScreen chunk until first opened; once
@@ -30,14 +29,6 @@ const LazyTrainingCard = lazy(() => import('../ui/Training').then((m) => ({ defa
 const MemoTechPanel = lazyPanel(
   () => useGame((s) => s.techOpen),
   () => import('../ui/TechPanel').then((m) => ({ default: m.TechPanel })),
-);
-const MemoCitiesOverview = lazyPanel(
-  () => useGame((s) => s.citiesOpen),
-  () => import('../ui/CitiesOverview').then((m) => ({ default: m.CitiesOverview })),
-);
-const MemoDiplomacyPanel = lazyPanel(
-  () => useGame((s) => s.diplomacyOpen),
-  () => import('../ui/DiplomacyPanel').then((m) => ({ default: m.DiplomacyPanel })),
 );
 const MemoPeaceTalks = lazyPanel(
   () => useGame((s) => {
@@ -283,7 +274,7 @@ export function GameScreen() {
   return (
     <CelebrationProvider><div className={`game${desk ? ' desk-game' : ''}${observerCleanHud ? ' observer-clean-hud' : ''}`} style={{ ['--seat' as string]: playerColor(me) }}>
       <MemoMapCanvas />
-      {empireSwitchOn() && <EmpireView />}
+      <EmpireView />
       <div className="seat-frame" />
       {!desk && <MemoTopBar />}
       <MemoMomentLane />
@@ -292,7 +283,6 @@ export function GameScreen() {
       {desk ? <><Suspense fallback={null}><DeskShell /></Suspense><SelectionDock /></>
         : <><RightSidebar /><SelectionDock /></>}
       <MemoTurnReport />
-      <MemoDiplomacyPanel />
       {!observerActive && <MemoDeclareWarPrompt />}
       {!observerActive && <MissionPick />}
       {!observerActive && <MemoGoalActionDialog />}
@@ -303,7 +293,6 @@ export function GameScreen() {
       <MemoTurnFailureDialog />
       <MemoEraNotice />
       <MemoTechPanel />
-      <MemoCitiesOverview />
       <MemoGameOver />
       {!observerActive && <MemoAlarmScreen />}
       {!observerActive && <MemoPeopleIntro />}

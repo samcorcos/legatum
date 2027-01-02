@@ -1,24 +1,23 @@
-// What the Diplomacy window (DiplomacyPanel.tsx) and the Empire view's Diplomacy section (map/EmpireDiplomacy.tsx) both show:
+// What the Empire view's Diplomacy section (map/EmpireDiplomacy.tsx) and the negotiating table (negotiation/) are made of:
 // offers to answer, what stands between you and an empire, and what you can do with it.
 import { useId, useState, type ReactNode, type SyntheticEvent } from 'react';
 import { useGame } from '../store';
 import { acceptedOrders, describeOrder, heldOrder, orderTitle, refusalLine, refusalOf } from '../orders';
 import { betrayalsBy, blockedByContact, counterTo, endsCall, endsOffers, incomingCalls, incomingOffers, isOffer, joinLapse, notMetText, offerEnding, offerLabel, otherTeam, proposalCounterparty, queueDiplomacy, relationWith, teamName, treatyLabel, withLocalDiplomacy, withoutOrdersTo, sameDiplomaticAction, willJoin } from '../diplomacy';
-import { activeFoodLines, activeTradeLines, canGiftTo, clampDealGold, clampDealGpt, dealsOn, goldToOffer, freeGpt, fundedExit, giftRecipient, GPT_DEAL_TURNS, sentOfferGold, withDealTerms } from '../deals';
+import { activeFoodLines, activeTradeLines, canGiftTo, dealsOn, fundedExit, giftRecipient, sentOfferGold } from '../deals';
 import { tradeRoadLines } from '../undelivered';
 import type { DiplomaticAction, Order, OrderError, PeaceProposal, PlayerView, TeamId, TreatyKind, WarCall } from '../types';
-import './DiplomacyPanel.css';
+import './diplomacyParts.css';
 import { replyReason, replyScore } from '../diplomaticReplies';
 import { actionLabel, actionLines, allianceCosts, fitsRelation, isPeace, joinWarLine, names, relationText, RESOLUTION_RULE, TEAMMATE_RULE, treatyName, warLines, type ForYou } from '../diplomacyTerms';
-import { CostChip, GainChip, diplomacySpends } from './CostChip';
+import { CostChip, diplomacySpends } from './CostChip';
 import { pendingDecisions } from '../turnFlow';
 import { Tip } from './Tip';
 import { BreakdownTable, Icon } from './bits';
-import { empireMembers, empireOfPlayer, empireTitle, isTeamAlive, UNKNOWN_EMPIRE } from '../empires';
+import { empireOfPlayer, empireTitle, isTeamAlive, UNKNOWN_EMPIRE } from '../empires';
 import { EmpireMark } from './EmpireIdentity';
 import { treatyDefinition } from '../treaties';
 import { YIELD_COLORS } from '../theme';
-import { PortraitRoundel } from './premium';
 import { RingMedallion, TreatyEmblem } from './ringMedallion';
 import { Amounts } from './Amounts';
 import { OrderText } from './OrderText';
@@ -33,7 +32,8 @@ import { pluralName, possessiveName, upperFirst } from '../plural';
 import { hiddenEmpire, OUTSTANDING, pendingOfferReason, recentOfferOutcomes, replacesText } from '../offerStatus';
 import { actHeadline, demandName, imposable, ourAct, queuedOffer, warFront, wearinessParts } from '../limitedWars';
 import { firstDealKind, TRADE_TREATIES } from '../quickTrade';
-import { TradeCell, useTradeRows } from './QuickTradeView';
+import { useTradeRows } from './dealQuotes';
+import { TradeCell } from './TradeCell';
 import { PaymentRows } from './PeacePayments';
 
 /**
@@ -54,49 +54,35 @@ export const Terms = ({ items, className }: { items: ForYou[]; className?: strin
   <ul className={`for-you-list ${className ?? ''}`}>{items.map((l) => <TermLine key={l.text} {...l}><Amounts text={l.text} /></TermLine>)}</ul>;
 
 /**
- * A diplomatic order. `compact` is used by decision cards that explain it
- * themselves. `gold` (deals) is the Gold an offer carries, from our side: positive we pay it,
- * negative we ask for it (`DealGold`).
+ * A diplomatic order, without any Gold: terms are set on the deal table. `compact` is used by decision cards that
+ * explain it themselves.
  */
-export function Action({ action, view, orders, compact = false, gold = 0, goldPerTurn = 0 }: { action: DiplomaticAction; view: PlayerView; orders: Order[]; compact?: boolean; gold?: number; goldPerTurn?: number }) {
+export function Action({ action, view, orders, compact = false }: { action: DiplomaticAction; view: PlayerView; orders: Order[]; compact?: boolean }) {
   const errors = useGame((s) => s.errors[s.seat]), held = heldOrder(orders, errors, (o) => sameDiplomaticAction(o, action.order));
   const queuedOrder = held?.order, queued = !!held, refused = held?.refused;
   const justQueued = useJustQueued(queued);
   const label = actionLabel(action, view);
   const chipId = useId();
-  const gptChipId = useId();
   const offer = action.order.type === 'ProposeTreaty';
   const offerKind = action.order.type === 'ProposeTreaty' ? action.order.kind : null;
-  const deal = offer ? clampDealGold(gold) : 0;
-  const dealGpt = offer ? clampDealGpt(goldPerTurn) : 0;
-  // Gold or GPT we would pay that exceeds treasury / net GPT: the offer can't be sent. It replaces any
-  // queued order to the same team (`queueDiplomacy`), so that order's Gold is not counted.
+  // It replaces any queued order to the same team (`queueDiplomacy`), so that order's Gold is not counted.
   const rest = withoutOrdersTo(view, acceptedOrders(orders, errors), otherTeam(view, action.order));
-  const short = (deal > 0 && deal > goldToOffer(view, rest)) || (dealGpt > 0 && dealGpt > freeGpt(view, rest));
   // Alliance costs are itemised beneath the button, once.
   const allianceOffer = action.order.type === 'ProposeTreaty' && action.order.kind === 'Alliance';
-  const spends = queued || action.blocked_reason || short ? []
-    : [...(allianceOffer ? [] : diplomacySpends(action, view, rest)), ...(deal > 0 ? [{ unit: 'Gold' as const, amount: deal }] : [])];
+  const spends = queued || action.blocked_reason || allianceOffer ? [] : diplomacySpends(action, view, rest);
   const queuedTerms = queuedOrder?.type === 'ProposeTreaty' ? sentOfferGold(queuedOrder) : null;
-  // "You ask": the Gold we would get shows as a green chip, as "You pay" shows its red one.
-  const asks = !queued && !action.blocked_reason && deal < 0 ? -deal : 0;
-  const gptChip = !queued && !action.blocked_reason && !short ? dealGpt : 0;
-  const describedBy = [spends.length ? chipId : null, gptChip !== 0 ? gptChipId : null].filter(Boolean).join(' ') || undefined;
   const cancel = () => (action.order.type === 'DeclareWar' ? cancelWar(action.order.against) : useGame.getState().editOrders((orders) => orders.filter((o) => !sameDiplomaticAction(o, action.order))));
   // Offering Peace and declaring War open their full-screen plates (PeaceTalks.tsx), which show any refusal in place.
   const opensPlate = action.order.type === 'DeclareWar' || (action.order.type === 'ProposeTreaty' && action.order.kind === 'Peace');
-  const button = <button className={`btn${spends.length || asks || gptChip !== 0 ? ' spends' : ''}`}
-    aria-label={label} aria-describedby={describedBy} disabled={view.finished || (!opensPlate && (!!action.blocked_reason || short))}
+  const button = <button className={`btn${spends.length ? ' spends' : ''}`}
+    aria-label={label} aria-describedby={spends.length ? chipId : undefined} disabled={view.finished || (!opensPlate && !!action.blocked_reason)}
     onClick={() => action.order.type === 'ProposeTreaty' && action.order.kind === 'Peace'
       ? useGame.getState().set({ diplomacyTakeover: { mode: 'deal', team: action.order.to, kind: 'Peace' } })
       : action.order.type === 'DeclareWar'
         ? useGame.getState().set({ diplomacyTakeover: { mode: 'war', team: action.order.against } })
-        : useGame.getState().editOrders((orders) => queueDiplomacy(orders, withDealTerms(action.order, deal, dealGpt), view))}>
+        : useGame.getState().editOrders((orders) => queueDiplomacy(orders, action.order, view))}>
     <span>{label}</span>
-    {asks > 0 && <GainChip amount={asks} when="if accepted" />}
     <CostChip id={chipId} spends={spends} when={offer ? 'if accepted' : undefined} />
-    {gptChip > 0 && <span id={gptChipId} className="cost-chip" data-gpt-cost-chip>−{gptChip} Gold a turn, {GPT_DEAL_TURNS} turns if accepted</span>}
-    {gptChip < 0 && <span id={gptChipId} className="cost-lead-chip gain-chip" data-gpt-gain-chip>+{Math.abs(gptChip)} Gold a turn, {GPT_DEAL_TURNS} turns if accepted</span>}
   </button>;
   const queuedLine = queued && <QueuedDiplomacyLine name={offerKind ? `${treatyLabel(offerKind)} offer` : label} onCancel={cancel} testId="diplomacy-queued" focus={justQueued} refused={refused} offer={offer}>
     <Amounts text={`${offer ? 'sent' : 'happens'} when you end the turn.${queuedTerms ? ` ${queuedTerms}` : ''}`} />
@@ -115,17 +101,17 @@ export function Action({ action, view, orders, compact = false, gold = 0, goldPe
     {replaces && <p className="diplomacy-replaces" data-testid="diplomacy-replaces"><Icon name="ui-alert" size={12} className="ui-mark" /> {replaces}</p>}
     {join && <p className="diplomacy-join-war" data-testid="join-war"><Icon name="unit-spearman" size={13} className="ui-mark" /> {join}</p>}
     {/* A blocked action's reason is stated once for its empire row, not under each button. */}
-    {!action.blocked_reason && !queued && <span>{spends.length || deal !== 0 || dealGpt !== 0 || short || (allianceOffer && (action.cost > 0 || (action.upkeep ?? 0) > 0)) ? '' : 'Free · '}{action.effective_turn === view.turn ? 'Takes effect this turn'
+    {!action.blocked_reason && !queued && <span>{spends.length || (allianceOffer && (action.cost > 0 || (action.upkeep ?? 0) > 0)) ? '' : 'Free · '}{action.effective_turn === view.turn ? 'Takes effect this turn'
       : action.order.type === 'ProposeTreaty' ? `If they accept, it can start on turn ${action.effective_turn}.` : `Takes effect turn ${action.effective_turn}`}</span>}
     {lines.length > 0 && <Terms items={lines} className="diplomacy-action-lines" />}
   </div>;
 }
 
 /**
- * The leader screen's actions (Civ 6's leader screen): Make a deal opens the deal table, Give Gold
+ * What you can do with an empire (as on Civ 6's leader screen): Make a deal opens the deal table, Give Gold
  * opens in place, ending a treaty follows, and Declare War comes last, below a rule.
  */
-function LeaderActions({ actions, view, forecastView, orders, team, waiting, panel }: { actions: DiplomaticAction[]; view: PlayerView; forecastView: PlayerView; orders: Order[]; team: TeamId; /** An offer waits for an answer: that is the filled button. */ waiting: boolean; /** In the Empire view's panel. */ panel?: boolean }) {
+function LeaderActions({ actions, view, forecastView, orders, team, waiting }: { actions: DiplomaticAction[]; view: PlayerView; forecastView: PlayerView; orders: Order[]; team: TeamId; /** An offer waits for an answer: that is the filled button. */ waiting: boolean }) {
   // Tag gift drawer openness by team + turn so changing team or turn closes it without a stale-frame flash.
   const [giftOpenFor, setGiftOpenFor] = useState<{ team: TeamId; turn: number } | null>(null);
   const giving = giftOpenFor !== null && giftOpenFor.team === team && giftOpenFor.turn === view.turn;
@@ -147,9 +133,9 @@ function LeaderActions({ actions, view, forecastView, orders, team, waiting, pan
       // So is a refused counter-offer, which the inbox has.
       const counter = row?.queuedOrder && refusalOf(orders, errors, row.queuedOrder) && answersOffer(view, row.queuedOrder, orders);
       return row && row.status !== 'unavailable' && !counter ? [[k, row] as const] : []; });
-  // In the panel a human player's two "ask them" boxes are one line, and the deal is no first choice where every answer is no.
-  const people = panel && agree.some(([, r]) => r.status === 'human'), shown = people ? agree.filter(([, r]) => r.status !== 'human') : agree;
-  const quiet = waiting || (!!panel && agree.length > 0 && agree.every(([, r]) => r.status === 'refused'));
+  // A human player's two "ask them" boxes are one line, and the deal is no first choice where every answer is no.
+  const people = agree.some(([, r]) => r.status === 'human'), shown = people ? agree.filter(([, r]) => r.status !== 'human') : agree;
+  const quiet = waiting || (agree.length > 0 && agree.every(([, r]) => r.status === 'refused'));
   return <>
     {terms?.type === 'ProposeSettlement' && act !== 'offer' && !(heldTerms?.refused && answersOffer(view, terms, orders)) && <QueuedDiplomacyLine name={queuedOffer(view, terms).name} testId="settlement-queued"
       refused={heldTerms?.refused} offer={isOffer(terms)} onCancel={() => useGame.getState().editOrders((os) => os.filter((o) => !sameDiplomaticAction(o, terms)))}>{queuedOffer(view, terms).when}</QueuedDiplomacyLine>}
@@ -202,20 +188,17 @@ function SentOffer({ p, view, forecastView, orders }: { p: PeaceProposal; view: 
   const ours = p.from === view.team;
   const other = proposalCounterparty(view, p, view.team);
   const terms = p.kind === 'Alliance' ? view.diplomacy.actions.find((a) => a.order.type === 'ProposeTreaty' && a.order.to === other && a.order.kind === 'Alliance') : undefined;
-  const lead = empireMembers(view, ours ? p.to : other)[0];
   const waiting = (p.needs ?? []).filter((t) => t !== view.team);
   const scope = isPeace(p) ? peaceScope(view, p) : null;
   const gold = ours ? sentOfferGold(p) : null;
   const sentTerms = p.kind === 'Alliance' ? [...(terms ? warLines(terms, view) : []), ...allianceCosts(terms, view, other)] : [];
   return <article className="diplomacy-item sent-offer">
     <div className="sent-top">
-      {lead && <PortraitRoundel faction={lead.faction} size={44} />}
       <div className="sent-top-text">
         <strong className="empire-line"><EmpireMark view={view} team={ours ? p.to : other} size={22} />{scope ? (ours && actHeadline(view, p)) || `${ours ? 'Offered' : 'Agreed to'} ${scope.title}` : ours ? `${offerLabel(p)} offered to ${withThe(empireTitle(view, p.to))}` : `You agreed to ${offerLabel(p)} with ${withThe(empireTitle(view, other))}`}</strong>
         {scope && <p className="offer-scope">{[scope.reason, 'Both teams must agree.'].filter(Boolean).join(' ')}</p>}
         <p>{ours ? `Answer due by turn ${p.respond_by}.` : `Waiting for the others by turn ${p.respond_by}.`}{waiting.length > 1 || (!ours && waiting.length) ? ` Still to agree: ${names(view, waiting)}.` : ''}{gold && ` ${gold}`}</p>
       </div>
-      <TreatyEmblem kind={p.kind ?? 'Peace'} size={36} />
     </div>
     {sentTerms.length > 0 && <Terms items={sentTerms} />}
     <div className="diplomacy-actions-row">
@@ -243,16 +226,15 @@ function DiplomaticReply({ view, reply }: { view: PlayerView; reply: NonNullable
   </article>;
 }
 
-export function RelationsView({ view, watching = false }: { view: PlayerView; watching?: boolean }) {
-  const model = publicRelationsModel(view);
+export function RelationsView({ view, watching }: { view: PlayerView; watching: boolean }) {
+  const model = publicRelationsModel(view, watching);
   const mark = (team: number) => model.empires.find((e) => e.team === team)?.known
     ? <EmpireMark view={view} team={team} size={24} />
     : <span className="relations-unknown" aria-hidden="true">?</span>;
   return <section className="relations-view" aria-label="Relations between empires">
-    <h4 className="diplomacy-section">Relations</h4>
     <p className="muted relations-key"><span className="relations-sample war"><TreatyEmblem kind="War" size={20} /> War</span><span className="relations-sample alliance"><TreatyEmblem kind="Alliance" size={20} /> Alliance</span><span className="relations-sample"><TreatyEmblem kind="Peace" size={20} /> Peace</span></p>
     <div className="relations-scroll" role="region" aria-label="Relations table" tabIndex={0}>
-      <table className="relations-table" style={{ minWidth: 140 + model.empires.length * 60 }}>
+      <table className="relations-table">
         <thead><tr><th scope="col">Empire</th>{model.empires.map((empire) => <th scope="col" key={empire.team} title={empire.name}>{mark(empire.team)}<span className="sr-only">{empire.name}</span></th>)}</tr></thead>
         <tbody>{model.empires.map((empire, row) => <tr key={empire.team}>
           <th scope="row" title={empire.name}>{mark(empire.team)}<span>{empire.name}</span></th>
@@ -266,7 +248,7 @@ export function RelationsView({ view, watching = false }: { view: PlayerView; wa
         </tr>)}</tbody>
       </table>
     </div>
-    <p className="muted relations-note">{view.ai_alliances && 'In this game the AI empires started allied in pairs. '}Wars and Alliances are public.{!watching && ' Unknown empires are hidden until you meet them.'}{model.empires.length > 4 && ' Scroll sideways to see every empire.'}</p>
+    <p className="muted relations-note">{view.ai_alliances && 'In this game the AI empires started allied in pairs. '}Wars and Alliances are public.{!watching && ' Unknown empires are hidden until you meet them.'}</p>
   </section>;
 }
 
@@ -313,17 +295,15 @@ export type DiplomacyDesk = ReturnType<typeof diplomacyDesk>;
 export const Refusals = ({ errors }: { errors: DiplomacyDesk['errors'] }) => <>{errors.map((e, i) => <p className="order-error" key={i}>
   <Amounts text={e.text} /> <button type="button" className="link" aria-label={`Cancel: ${e.name}`} onClick={() => useGame.getState().editOrders((os) => os.filter((o) => o !== e.order))}>Cancel</button></p>)}</>;
 
-/** What waits for your answer, what you sent, and what your teammate does. */
-export function DiplomacyInbox({ view, orders, desk, apart = false }: { view: PlayerView; orders: Order[]; desk: DiplomacyDesk; /** What you answered this turn stands below what still waits, under its own heading. */ apart?: boolean }) {
+/** What waits for your answer, what you answered this turn, what you sent, and what your teammate does. */
+export function DiplomacyInbox({ view, orders, desk }: { view: PlayerView; orders: Order[]; desk: DiplomacyDesk }) {
   const { forecastView, pending, current, ended, sent, teammates } = desk;
-  const waits = ({ id }: { id: number }) => pending.includes(id), open = apart ? desk.open.filter(waits) : desk.open, answered = apart ? desk.open.filter((x) => !waits(x)) : [];
+  const waits = ({ id }: { id: number }) => pending.includes(id), open = desk.open.filter(waits), answered = desk.open.filter((x) => !waits(x));
   const name = (p: number) => empireOfPlayer(view, p);
-  // Every reply already queued: the rows stay, to change or cancel, but nothing is asked.
-  const heading = open.some(waits) ? 'Needs your decision' : 'Your answer';
   const row = ({ id }: { id: number }) => <AnswerRow key={id} id={id} view={view} forecastView={forecastView} orders={orders} current={id === current} />;
   return <>
-    {open.length > 0 && <section className="diplo-inbox-section" aria-label={heading}>
-      <h4 className="diplomacy-section">{heading}</h4>
+    {open.length > 0 && <section className="diplo-inbox-section" aria-label="Needs your decision">
+      <h4 className="diplomacy-section">Needs your decision</h4>
       {open.map(row)}
     </section>}
     {answered.length > 0 && <section className="diplo-inbox-section" aria-label="Your answer">
@@ -402,11 +382,11 @@ export function RelationLines({ view, team }: { view: PlayerView; team: TeamId }
 }
 
 /** Everything you can do with an empire, and why the rest can't be done now. */
-export function EmpireActions({ view, team, orders, desk, panel }: { view: PlayerView; team: TeamId; orders: Order[]; desk: DiplomacyDesk; /** In the Empire view's panel. */ panel?: boolean }) {
+export function EmpireActions({ view, team, orders, desk }: { view: PlayerView; team: TeamId; orders: Order[]; desk: DiplomacyDesk }) {
   const errors = useGame((s) => s.errors[s.seat]), teamActions = actionsWith(view, team, orders, errors);
   return <>
     <Unavailable actions={teamActions.filter((a) => a.blocked_reason && !blockedByContact(a) && a.order.type === 'ProposeTreaty')} view={view} team={team} />
-    <LeaderActions key={team} team={team} actions={teamActions.filter((a) => !a.blocked_reason || a.order.type === 'DeclareWar')} view={view} forecastView={desk.forecastView} orders={orders} waiting={desk.current !== undefined} panel={panel} />
+    <LeaderActions key={team} team={team} actions={teamActions.filter((a) => !a.blocked_reason || a.order.type === 'DeclareWar')} view={view} forecastView={desk.forecastView} orders={orders} waiting={desk.current !== undefined} />
     <Unavailable actions={teamActions.filter((a) => a.blocked_reason && !blockedByContact(a) && a.order.type !== 'ProposeTreaty' && a.order.type !== 'DeclareWar')} view={view} team={team} />
   </>;
 }

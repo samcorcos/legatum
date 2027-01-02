@@ -1,5 +1,6 @@
 // Screen tour, the victory race, holdings and objective cards. One of the domain slices of the old e2e/screen-tour.spec.ts; run it alone with
 // `npx playwright test e2e/tour/victory-race`. Shots land in test-results/screen-tour/<size>/victory-race/.
+import { disableHints } from '../autosave';
 import { test, expect } from '../fixtures';
 import type { Page } from '@playwright/test';
 import { openRivals } from '../rivalsDrawer';
@@ -12,6 +13,7 @@ import { holdBroken, holdStarted, stageHoldReport } from '../holdFixture';
 import { gameOverCoreSave } from '../../src/test/gameOverFixture';
 import { SIZES, loadFixture, shot, type GameWindow } from './helpers';
 import { setMapSeed } from '../mapSeed';
+import { openDiplomacy } from '../sections';
 
 // Each test starts from its own save, so tests can run on separate workers.
 test.describe.configure({ mode: 'parallel' });
@@ -72,12 +74,11 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await shot(page, size, '77-eliminated-race-expanded');
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('objective-sheet')).toHaveCount(0);
-    await openRivals(page);
-    await rivals.getByRole('button', { name: /^Diplomacy( \(\d+\))?$/ }).click();
-    const empires = page.getByRole('list', { name: 'Empires' });
-    await expect(empires.locator('.empire-row')).toHaveCount(4);
-    await expect(empires.locator('.empire-pick-name').filter({ hasText: 'Athens' })).toHaveCount(0);
-    // Its betrayer still answers for it: other AI empires remember, so Switzerland's row says so (#4503).
+    const diplomacy = await openDiplomacy(page), met = diplomacy.getByTestId('met-empire');
+    await expect(met).toHaveCount(4);
+    await expect(met.filter({ hasText: 'Athens' })).toHaveCount(0);
+    await met.filter({ hasText: 'Switzerland' }).click();
+    // Its betrayer still answers for it: other AI empires remember, so Switzerland's page says so (#4503).
     await expect(page.locator('.betrayal-line')).toHaveText([/^\s*Betrayed Athens on turn 30\. Other AI empires remember until turn 50\.\s*$/]);
     await page.mouse.move(5, size.height / 2);
     await shot(page, size, '78-eliminated-diplomacy');
@@ -96,9 +97,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
   });
 
   test('victory race holdings with 8 empires, and a token card', async ({ page }) => {
-    await page.addInitScript(() => {
-      if (location.protocol.startsWith('http')) localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-    });
+    await disableHints(page);
     await page.goto('/?client=wasm');
     await page.getByRole('button', { name: /^Single Player/ }).click();
     await setMapSeed(page, '424242');
@@ -131,9 +130,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
   });
 
   test('score ledger with 8 empires, from the Victory race', async ({ page }) => {
-    await page.addInitScript(() => {
-      if (location.protocol.startsWith('http')) localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-    });
+    await disableHints(page);
     await page.goto('/?client=wasm');
     await page.getByRole('button', { name: /^Single Player/ }).click();
     // A new lobby has 6 empires; this shot is the full table of 8, so add the last two.

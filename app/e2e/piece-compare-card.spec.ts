@@ -6,7 +6,7 @@ import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { FACTIONS, FACTION_INFO } from '../src/data';
 import { auditBlocks } from '../src/test/textArtifacts';
-import { closePromotionCards } from './fixtures';
+import { closePromotionCards, techDetails } from './fixtures';
 import { visibleTextBlocks } from './layoutAudit';
 
 const out = process.env.PIECE_SHOTS ? path.resolve(process.env.PIECE_SHOTS) : path.resolve('test-results/piece-compare');
@@ -73,6 +73,7 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     test.setTimeout(90_000);
     await mkdir(out, { recursive: true });
     await disableHints(page);
+    await page.addInitScript(techDetails);
     await page.setViewportSize(size);
     await page.goto('/?client=wasm');
     await expect(page.getByRole('button', { name: /^Single Player/ })).toBeVisible();

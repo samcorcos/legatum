@@ -9,8 +9,10 @@ import { VpSeal } from './vpParts';
 import { captureHoldLine } from '../holdSources';
 import { playerInk } from '../theme';
 import { useGame } from '../store';
+import { acceptedOrders } from '../orders';
 import { WALLS_STONE } from '../map/siegeMark';
 import { teammateMayMeetDefence } from '../airWing';
+import { knownFighterWarning } from '../knownFighters';
 import { assaultShareLines, bombardText, compassFrom, garrisonHeadline, homecoming, liberationLine, type AssaultHealth } from './forecastWarnings';
 import { usePlacedCard, type CardAnchor } from './usePlacedCard';
 import { unitEra } from '../map/unitEra';
@@ -22,6 +24,12 @@ import { assaultText, capturedNow, combinedSummary, forecastModel, garrisonHealt
 // The forecast's words and numbers live in the shared pure module (forecastModel.ts); these names stay importable from here.
 export { assaultText, combinedSummary, forecastHeadline, forecastModel, forecastTargetName, laterAttackText, laterAttackTitle, tradeMark, winAction } from '../forecastModel';
 export type { ForecastHeadline } from '../forecastModel';
+
+function useForecastOrders() {
+  const orders = useGame((s) => s.orders[s.seat]);
+  const errors = useGame((s) => s.errors[s.seat]);
+  return acceptedOrders(orders ?? [], errors);
+}
 
 /** "If it destroys the Archer, your Horseman moves into its tile": the tile it advances into, with the risk word (p881 horseman). */
 export function AftermathLine({ m }: { m: ReturnType<typeof forecastModel> }) {
@@ -181,7 +189,7 @@ export function ForecastCard({
   /** Walled-city fire destroys the unit before anyone moves (cityFire.ts): a later attack is never promised. */
   doomed?: boolean;
 }) {
-  const orders = useGame((s) => s.orders[s.seat]) ?? [];
+  const orders = useForecastOrders();
   const placed = usePlacedCard<HTMLDivElement>(anchor, NARROW);
   // The hover card can't be clicked (`pointer-events: none`), so it leaves out the lines you open.
   const opens = !anchor;
@@ -228,6 +236,7 @@ export function ForecastCard({
         <div className={`forecast-outcome ${m.headline.tradeTone}`} data-testid="forecast-outcome">{tradeMark(m.headline.tradeTone)}{m.headline.detail}</div>
       </div>
       {shotAlt}
+      {m.flowerWars && <div className="forecast-vp" data-testid="forecast-flower-wars">{m.flowerWars}</div>}
       {n['capital-vp'] &&
         // The point a capture scores leads the card, in gilt under the header: it can decide the attack (8.9.23 review: it sat in the grey footnotes).
         <div className="forecast-vp" data-testid="forecast-capital-vp"><VpSeal vp={1} className="inline" /><span>{n['capital-vp'].text}</span></div>}
@@ -292,6 +301,7 @@ export function ForecastCard({
       {n.walls && <div className={`forecast-shield forecast-walls${n.walls.tone === 'good' ? ' good' : ''}`} data-testid="forecast-walls">{n.walls.text}</div>}
       {n['city-heal'] && <div className="forecast-foot forecast-note" data-testid="forecast-city-heal">{n['city-heal'].text}</div>}
       {n['air-defence'] && <div className={`forecast-shield${n['air-defence'].tone === 'good' ? ' good' : ''}`} data-testid="forecast-air-defence">{n['air-defence'].text}</div>}
+      {n['known-fighter'] && <div className="forecast-shield" data-testid="forecast-known-fighter">{n['known-fighter'].text}</div>}
       {n['air-superiority'] && <div className="forecast-foot forecast-note" data-testid="forecast-air-superiority">{n['air-superiority'].text}</div>}
       {n.counter && <div className="forecast-foot forecast-counter" data-testid="forecast-counter-split">{n.counter.text}</div>}
       {/* The city's shot changes the outcome, so it is a red risk row up top, never a footnote. */}
@@ -327,7 +337,7 @@ export function ForecastCard({
  * results (city fire included) and the odds, in a few lines above Confirm. The full card follows.
  */
 export function ForecastSummary({ compact, forecast: f, ranged, view, unit, target, assault, combined, partners, reachTurns, canShoot, doomed }: { compact?: boolean; forecast: BattleForecast; ranged: boolean; view: PlayerView; unit: UnitView; target: Hex; assault?: CityAssaultForecast | null; combined?: CombinedUnitForecast | null; partners?: number | null; reachTurns?: number; canShoot?: boolean; doomed?: boolean }) {
-  const orders = useGame((s) => s.orders[s.seat]) ?? [];
+  const orders = useForecastOrders();
   const bombard = bombardText(f, view.cities.find((c) => hexEq(c.pos, target))?.name ?? null, unitClass(unit.kind as UnitKind) === 'Air');
   if (bombard && assault?.sack_gold == null) {
     return (
@@ -368,6 +378,7 @@ export function ForecastSummary({ compact, forecast: f, ranged, view, unit, targ
         {/* On the shortest card an unhurt garrison shares another line (`unhurt`). */}
         {garrison && !unhurt && <span>Garrison: {garrison.after === garrison.hp ? <b>no damage</b> : <>health <b>{garrison.hp} → {garrison.after}</b></>}</span>}
       </div>
+      {m.flowerWars && <div className="forecast-vp" data-testid="forecast-flower-wars">{m.flowerWars}</div>}
       {/* This turn's cost to your unit, before the capture and occupation lines (UI review of #2114: it fell below the fold). */}
       {m.fire && m.city && <div className="forecast-summary-fire bad">{brief ? 'City' : `City fire: ${m.city.name}`} {f.walls && f.walls.covered > 0 ? 'still ' : ''}fires first, −{m.fire.fire} health{unhurt && <span className="forecast-summary-unhurt"> · garrison unhurt</span>}</div>}
       {m.otherFire && <div className="forecast-summary-fire bad">{m.otherFire}</div>}
@@ -395,7 +406,9 @@ export function ForecastSummary({ compact, forecast: f, ranged, view, unit, targ
  */
 function BombardCard({ f, view, unit, target, placed }: { f: BattleForecast; view: PlayerView; unit: UnitView; target: Hex; placed: ReturnType<typeof usePlacedCard<HTMLDivElement>> }) {
   const city = view.cities.find((c) => hexEq(c.pos, target));
-  const t = bombardText(f, city?.name ?? null, unitClass(unit.kind as UnitKind) === 'Air')!;
+  const air = unitClass(unit.kind as UnitKind) === 'Air';
+  const t = bombardText(f, city?.name ?? null, air)!;
+  const fighter = air ? knownFighterWarning(view, unit.kind as UnitKind, target) : null;
   return (
     <div className="forecast forecast-bombard" ref={placed.ref} style={placed.style} data-verdict="bombard" data-testid="forecast-bombard">
       <div className={`forecast-head ${f.bombard!.camp || f.bombard!.population_lost > 0 ? 'good' : 'even'}`}>
@@ -404,6 +417,7 @@ function BombardCard({ f, view, unit, target, placed }: { f: BattleForecast; vie
         <div className="forecast-outcome" data-testid="forecast-outcome">{f.liberated_to != null && city ? liberationLine(view, city.name, f.liberated_to) : t.detail}</div>
       </div>
       {t.note && <div className="forecast-shield" data-testid="forecast-bombard-note">{t.note}</div>}
+      {fighter && <div className="forecast-shield" data-testid="forecast-known-fighter">{fighter}.</div>}
     </div>
   );
 }

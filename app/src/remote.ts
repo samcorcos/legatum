@@ -50,6 +50,8 @@ export interface ServerStatus {
   is_local: boolean;
   /** Staging room (plans/game-protocol.md); presence of the field advertises support. */
   staging?: StagingState | null;
+  /** The game under way plays "New rules for peoples", so its seats' rules say so. */
+  peoples_test?: boolean;
 }
 
 export type ClientMsg =

@@ -5,7 +5,7 @@ use legatum_core::experiments::RuleExperiments;
 use legatum_core::industry::{self, Cost, SupplyKind};
 use legatum_core::kind_set::KindSet;
 use legatum_core::{
-    Event, GameState, PlayerId, Resource, TeamId, TechId, UnitId, UnitKind, stockpile,
+    Event, Faction, GameState, PlayerId, Resource, TeamId, TechId, UnitId, UnitKind, stockpile,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -42,7 +42,7 @@ pub struct StockRow {
 pub struct Observer {
     rules: RuleExperiments,
     teams: BTreeMap<u8, TeamId>,
-    techs: BTreeMap<u8, KindSet<TechId>>,
+    techs: BTreeMap<u8, (Faction, KindSet<TechId>)>,
     kinds: BTreeMap<UnitId, UnitKind>,
     used: BTreeMap<u8, BTreeMap<SupplyKind, u32>>,
     deals: BTreeMap<u8, [u32; 2]>,
@@ -60,7 +60,7 @@ impl Observer {
         self.techs = state
             .players
             .iter()
-            .map(|p| (p.id.0, p.techs.clone()))
+            .map(|p| (p.id.0, (p.faction, p.techs.clone())))
             .collect();
         self.kinds = (state.units.values().map(|u| (u.id, u.kind)))
             .chain(state.aircraft.iter().map(|a| (a.id, a.kind)))
@@ -75,8 +75,10 @@ impl Observer {
         let (owner, costs) = match event {
             // A purchase reports its own completion too, so each item counts once.
             Event::ProductionCompleted { owner, item, .. } => {
-                let techs = self.techs.get(&owner.0).cloned().unwrap_or_default();
-                (owner, industry::item_costs(self.rules, &techs, *item))
+                let costs = (self.techs.get(&owner.0)).map(|(faction, techs)| {
+                    industry::item_costs(self.rules, *faction, techs, *item)
+                });
+                (owner, costs.unwrap_or_default())
             }
             Event::UnitUpgraded {
                 owner, unit, to, ..
@@ -160,7 +162,7 @@ impl Observer {
 }
 
 fn short_cities(state: &GameState, seat: PlayerId) -> BTreeMap<SupplyKind, i32> {
-    let (rules, techs) = (state.setup.rule_experiments, &state.player(seat).techs);
+    let (rules, player) = (state.setup.rule_experiments, state.player(seat));
     let view = legatum_core::player_view(state, seat);
     let mut cities = BTreeMap::new();
     for d in view.cities.iter().filter_map(|c| c.detail.as_ref()) {
@@ -168,7 +170,7 @@ fn short_cities(state: &GameState, seat: PlayerId) -> BTreeMap<SupplyKind, i32> 
             .options
             .iter()
             .filter(|o| o.resource_blocker.is_some())
-            .flat_map(|o| industry::item_costs(rules, techs, o.item))
+            .flat_map(|o| industry::item_costs(rules, player.faction, &player.techs, o.item))
             .filter(|cost| stockpile::free(state, seat, cost.kind, None) < cost.amount)
             .map(|cost| cost.kind)
             .collect();

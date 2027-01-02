@@ -16,12 +16,13 @@ async function openGameSettings(page: Page) {
   return settings;
 }
 
-async function openSolo(page: Page) {
+async function openSolo(page: Page, replace = false) {
   await page.goto('/?client=wasm');
   await page.getByRole('button', { name: /^Single Player/ }).click();
   await setMapSeed(page, '424242');
   await page.getByRole('radiogroup', { name: 'Map size', exact: true }).getByRole('radio', { name: /^Small/ }).click();
   await page.getByRole('button', { name: /^Start game/ }).click();
+  if (replace) await page.getByTestId('replace-game').getByRole('button', { name: 'Start new game' }).click();
   await expect(page.getByTestId('turn-number')).toHaveText('1');
 }
 
@@ -75,6 +76,36 @@ test('guide chapters, focus loop and shortcuts preserve the current screen', asy
   await expect(seed).toHaveValue('4242');
 });
 
+for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
+  test(`returning players can keep the advisor for important tips in just one game (${width}×${height})`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto('/?client=wasm');
+    await page.evaluate(() => localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({
+      enabled: false, seen: ['welcome', 'report'], practice: { move: 3 },
+    })));
+    await openSolo(page);
+    const card = page.getByTestId('advisor');
+    const fewer = card.getByRole('button', { name: 'Only important tips' }), figure = page.getByTestId('advisor-figure');
+    await expect(fewer).toBeVisible();
+    await expect(card.getByRole('button', { name: /turn off/i })).toHaveCount(0);
+    const before = (await figure.boundingBox())!.width;
+    await expect(card).not.toHaveAttribute('data-advisor-id', 'welcome');
+    await fewer.click();
+    await expect(card).toHaveCount(0);
+    // He stays, smaller, and still answers.
+    await expect.poll(async () => (await figure.boundingBox())!.width).toBeLessThan(Math.min(before, 100));
+    await figure.locator('.advisor-hit').click();
+    await expect(page.getByTestId('advisor-talk')).toBeVisible();
+    await page.keyboard.press('Escape');
+    const settings = await openGameSettings(page);
+    await expect(settings.getByLabel('Show the advisor in this game')).toBeChecked();
+    await expect(settings.getByLabel('Only important tips in this game')).toBeChecked();
+    await page.keyboard.press('Escape');
+    await openSolo(page, true);
+    await expect(fewer).toBeVisible();
+  });
+}
+
 test('in-game guide contains keys; advisor moves on and its switch persists', async ({ page }) => {
   await openSolo(page);
   const advisor = page.getByTestId('advisor');
@@ -101,7 +132,7 @@ test('in-game guide contains keys; advisor moves on and its switch persists', as
   await expect(advisor).not.toHaveAttribute('data-advisor-id', first!);
   await expect(page.getByTestId('turn-number')).toHaveText('1');
   const settings = await openGameSettings(page);
-  const advisorSwitch = settings.getByRole('checkbox', { name: 'Show the advisor', exact: true });
+  const advisorSwitch = settings.getByRole('checkbox', { name: 'Show the advisor in this game', exact: true });
   await advisorSwitch.uncheck();
   await page.keyboard.press('Escape');
   await expect(settings).not.toBeVisible();

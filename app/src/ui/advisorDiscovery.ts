@@ -15,7 +15,7 @@ import { payLimits, payPairs } from '../settlementPayment';
 import { tombOnAfterOrders } from '../goalCities';
 import { airRestingHeal, airState, airTurnsToHeal, reconBlocker } from '../airWing';
 import { siegeBlocker, upgradeCheck, upgradePrice } from './UnitImprovements';
-import { chipStockpiles, waitingBuilds } from './SupplyChips';
+import { blockingKinds, chipStockpiles, waitingBuilds } from './SupplyChips';
 import { SMALL_COST, amountOf, materialShortage, shortKind } from '../stockpile';
 import { cityAdvised, cityNow, pendingSpend } from './productionPurchases';
 import { incomingOffers, isThreat, unqueuedTeams } from '../diplomacy';
@@ -239,7 +239,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
   if (!ctx.placingBuild && !choosing && available('stockpiles')) {
     const spend = pendingSpend(v, ctx.orders, ctx.errors ?? []);
     const short = [...waitingBuilds(v, spend), ...(openCity ? cityNow(v, openCity, spend).detail?.options ?? [] : [])].filter((o) => o.resource_blocker);
-    const chip = chipStockpiles(v, spend.forecast()).find((s) => short.some((o) => shortKind(o.resource_blocker!) === s.kind));
+    const chip = chipStockpiles(v, spend.forecast(), blockingKinds(v, ctx.errors ?? [], spend)).find((s) => short.some((o) => shortKind(o.resource_blocker!) === s.kind));
     if (chip) {
       const amount = Math.min(...short.filter((o) => shortKind(o.resource_blocker!) === chip.kind).map((o) => amountOf(itemCosts(v, o.item), chip.kind)));
       const trade = canTrade(v, chip.kind);
@@ -273,8 +273,8 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
         { instruction: `${click} Buy ${short}. Check Keep a stock, then set your stock and price limits.`, target: control('marketBuy', short) }],
       ctx.openChip === short ? 1 : 0);
   }
-  // Another empire moved a price enough to notice: why prices change, and where to read it. The side panel has no News yet (#5068).
-  if (!ctx.placingBuild && !ctx.selection && !ctx.panel && available('marketNews')) {
+  // Another empire moved a price enough to notice: why prices change, and where to read it.
+  if (!ctx.placingBuild && !ctx.selection && available('marketNews')) {
     const moved = (v.market ?? []).filter((m) => canTrade(v, m.kind)).flatMap((m) => {
       const n = m.news?.[0], most = n && [...n.trades].sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))[0];
       return n && most && most[0] !== v.me && most[0] !== null && n.turn === v.turn - 1 && Math.abs(n.to - n.from) * 100 >= n.from * NOTABLE_MOVE && most[1] > 0 === n.to > n.from
@@ -282,7 +282,8 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
     })[0];
     if (moved) return lesson('marketNews', `Why ${moved.kind} got ${moved.rose ? 'dearer' : 'cheaper'}`,
       `${moved.who} ${moved.amount > 0 ? 'bought' : 'sold'} ${Math.abs(moved.amount)} ${moved.kind}. Buying raises prices and selling lowers them.`,
-      [{ instruction: `${click} Diplomacy, then World market, then News.`, target: control('diplomacy') }], 0);
+      [ctx.sections ? { instruction: 'Open Trade in the panel, then News.', target: control('panelNews') }
+        : { instruction: `Open Rivals in the leader ribbon, ${click.toLowerCase()} Diplomacy, then open Trade and News.`, target: control('diplomacy') }], 0);
   }
   // A pile nothing waits for, so the world market pays Gold for it.
   if (!ctx.placingBuild && !ctx.selection && available('market')) {
@@ -305,7 +306,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
   // Every technology is known and there are chips to spare after this turn's orders: Science has one more use.
   const again = v.research.again;
   if (!ctx.placingBuild && !ctx.selection && available('recursiveAiAgain') && again && !again.under_way && again.gain > 0 && again.turns !== null
-    && !materialShortage(pendingSpend(v, ctx.orders, ctx.errors ?? []).stock, [{ kind: 'Microchips', amount: again.microchips }])) {
+    && !materialShortage(pendingSpend(v, ctx.orders, ctx.errors ?? []).spare(), [{ kind: 'Microchips', amount: again.microchips }])) {
     return lesson('recursiveAiAgain', 'Research Recursive AI again',
       `Each time adds ${RECURSIVE_AI_PERCENT}% ${faction === 'Egypt' ? 'to the progress Food makes on builds' : 'Production in every city'}. It costs ${again.microchips} Microchips and all your Science until it is done.`,
       [{ instruction: `${click} Research at the top to compare it with your other choices.`, target: control('research') }], 0);
@@ -367,7 +368,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
     [{ instruction: `${click} Ping, then a tile on the map.`, key: ctx.touch ? undefined : 'P', target: control('ping') },
       { instruction: `${click} a tile on the map.`, target: null }], ctx.pingArmed ? 1 : 0);
   if (!ctx.selection && available('foodSharing')) {
-    const sharing = cities.find((c) => c.detail?.shared_food && safe(c.pos));
+    const sharing = cities.find((c) => c.detail?.shared_food && !c.detail.capital_supply && safe(c.pos));
     if (sharing) return lesson('foodSharing', 'Roads carry Food',
       'Cities linked by road automatically share half their surplus Food. Railways and Refrigeration boost deliveries.',
       [{ instruction: `${click} ${sharing.name} to check its Food.`, target: { kind: 'tile', hex: sharing.pos } }], 0);
@@ -438,22 +439,10 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
       return (v.diplomacy?.actions ?? []).some((a) => !a.blocked_reason && a.order.type === 'ProposeTreaty' && a.order.to === team
         && (a.order.kind === 'OpenBorders' || a.order.kind === 'Peace' || a.order.kind === 'Alliance'));
     });
-    // With the side panel, prices are compared in its Trade section. That needs a market, and a material to open there.
-    if (aiDealRivals.length >= 2 && (!ctx.panel || (hasMarket(v) && v.market!.some((m) => !m.blocked)))) {
-      const way = `Open Rivals in the leader ribbon, ${click.toLowerCase()} Diplomacy, then open Trade and choose a material.`;
-      if (ctx.panel) return lesson('quickTrade', 'Compare prices in Trade', 'Choose a material to compare the market’s price with what each empire pays or asks.',
-        [ctx.sections ? { instruction: 'Open Trade in the panel, then choose a material.', target: control('panelTrade') } : { instruction: way, target: control('diplomacy') }], 0);
-      const instruction = ctx.touch
-        ? 'Open Rivals in the leader ribbon, tap Diplomacy, then tap Quick deals.'
-        : 'Open Rivals in the leader ribbon, click Diplomacy, then open Quick deals.';
-      return lesson(
-        'quickTrade',
-        'Compare prices in Quick deals',
-        `Compare available prices for treaties. ${click} a price to open that deal. On Sell or Buy, set the amount of Food or a material to compare offers.`,
-        [{ instruction, target: control('diplomacy') }],
-        0,
-      );
-    }
+    // Prices are compared in Trade. That needs a market, and a material to open there.
+    if (aiDealRivals.length >= 2 && hasMarket(v) && v.market!.some((m) => !m.blocked)) return lesson('quickTrade', 'Compare prices in Trade', 'Choose a material to compare the market’s price with what each empire pays or asks.',
+      [ctx.sections ? { instruction: 'Open Trade in the panel, then choose a material.', target: control('panelTrade') }
+        : { instruction: `Open Rivals in the leader ribbon, ${click.toLowerCase()} Diplomacy, then open Trade and choose a material.`, target: control('diplomacy') }], 0);
   }
   // Its button is off the screen while a city is open, so it comes with nothing selected, after the lessons about rivals.
   if (!ctx.selection && v.turn >= 12 && !ctx.sections && available('mapYields') && cities.length && cities.every((c) => safe(c.pos))) return lesson('mapYields', 'See what each tile yields',
@@ -483,8 +472,8 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
     }
   }
   const unit = ctx.selection?.kind === 'unit' ? v.units.find((u) => u.owner === v.me && u.id === ctx.selection!.id)
-    : !ctx.selection ? v.units.find((u) => u.owner === v.me && u.kind === 'Scout' && !u.goto && !u.standing_order && !isExploring(u, ctx.orders)) : undefined;
-  if (!unit) return null;
+    : !ctx.selection ? v.units.find((u) => u.owner === v.me && u.kind === 'Scout' && !u.exit_path && !u.goto && !u.standing_order && !isExploring(u, ctx.orders)) : undefined;
+  if (!unit || unit.exit_path) return null;
   const selected = ctx.selection?.kind === 'unit' && ctx.selection.id === unit.id;
   const openingScout = v.turn === 1 && unit.kind === 'Scout';
   const riversAvailable = selected && available('rivers');

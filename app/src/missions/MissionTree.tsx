@@ -30,19 +30,22 @@ const Fork = ({ way }: { way: Way }) => <><span className={`ms-fork near ${way}`
 /** Bring a mission to the middle of the tree. */
 export function reveal(slot: Slot, smooth = true) {
   const still = !smooth || matchMedia('(prefers-reduced-motion: reduce)').matches;
-  document.querySelector(`.ms-tree [data-testid="mission-${slot.chapter}-${slot.route}"]`)?.scrollIntoView({ block: 'center', behavior: still ? 'auto' : 'smooth' });
+  const button = document.querySelector<HTMLButtonElement>(`.ms-tree [data-testid="mission-${slot.chapter}-${slot.route}"]`);
+  button?.scrollIntoView({ block: 'center', behavior: still ? 'auto' : 'smooth' });
+  return button;
 }
 
 /**
  * What to do now in one row: each mission under way by name, one waiting for its world wonder first, then how many can
  * begin, and what the tree builds to. It suggests none of the open ones: the tree lights them all.
  */
-export function TreeTodo({ view, tree, rows, orders, onPick }: { view: PlayerView; tree: MissionTreeText; rows: MissionNode[][]; orders: readonly Order[]; onPick(slot: Slot): void }) {
+export function TreeTodo({ view, tree, rows, orders, live = orders, onPick }: { view: PlayerView; tree: MissionTreeText; rows: MissionNode[][]; orders: readonly Order[]; live?: readonly Order[]; onPick(slot: Slot): void }) {
   const now = rows.flat().filter((n) => isYourMove(view, n, orders)), goal = rows.flat().find(isFinish)!;
-  const waits = (n: MissionNode) => wonderToChoose(view, n, orders) === 'now', under = now.filter((n) => n.state === 'active');
-  const ready = now.filter((n) => n.state !== 'active'), first = ready[0];
+  const waits = (n: MissionNode) => wonderToChoose(view, n, orders, live) === 'now', under = now.filter((n) => n.state === 'active');
+  const ready = now.filter((n) => n.state !== 'active' && !n.refused), first = ready[0];
   return <div className="ms-todo" data-testid="mission-todo">
     <h3>To do now</h3>
+    {now.filter((n) => n.refused && n.state !== 'active').map((n) => <button key={`${n.chapter}-${n.route}`} type="button" className="refused" title={n.text.name} onClick={() => onPick({ chapter: n.chapter, route: n.route })}><span>{standWords(view, n, true)}</span> <b>{n.text.name}</b></button>)}
     {[...under.filter(waits), ...under.filter((n) => !waits(n))].map((n) => {
       const left = (n.view?.deeds?.length ?? 0) - n.done, wonder = waits(n), done = allDone(n.view?.deeds);
       return <button key={`${n.chapter}-${n.route}`} type="button" className={wonder ? 'wonder' : ''} title={n.text.name} onClick={() => onPick({ chapter: n.chapter, route: n.route })}>
@@ -60,7 +63,7 @@ export function TreeTodo({ view, tree, rows, orders, onPick }: { view: PlayerVie
   </div>;
 }
 
-export function MissionTree({ view, tree, rows, orders, mine, selected, onSelect }: { view: PlayerView; tree: MissionTreeText; rows: MissionNode[][]; orders: readonly Order[]; mine: boolean; selected: Slot | null; onSelect(slot: Slot): void }) {
+export function MissionTree({ view, tree, rows, orders, live = orders, mine, selected, onSelect }: { view: PlayerView; tree: MissionTreeText; rows: MissionNode[][]; orders: readonly Order[]; live?: readonly Order[]; mine: boolean; selected: Slot | null; onSelect(slot: Slot): void }) {
   const faction: Faction = tree.faction;
   const back = missionPainting(faction, rows.length, 2);
   return <div className="ms-tree" role="group" aria-label={tree.title} data-testid="mission-tree">
@@ -73,10 +76,10 @@ export function MissionTree({ view, tree, rows, orders, mine, selected, onSelect
         {last && <Fork way={wayDown(rows[i - 1]!)} />}
         {row.map((node) => {
           const finish = isFinish(node), on = !!selected && sameSlot(selected, node), { prize } = node.text, won = !!node.view?.prize_given, now = mine ? isYourMove(view, node, orders) : node.state === 'active';
-          const words = standWords(view, node, mine, orders);
+          const words = standWords(view, node, mine, orders, live);
           const city = node.state === 'active' || node.state === 'scored' ? cityOf(view, node.view) : null;
           const left = node.state === 'active' ? deedsLeft(node, mine) : null;
-          return <button key={node.route} type="button" className={`ms-node ${node.state}${now ? ' now' : ''}${on ? ' on' : ''}${finish ? ' finish' : ''}`} aria-pressed={on} data-testid={`mission-${node.chapter}-${node.route}`} data-state={node.state} data-at={`${finish ? i + 1 : i}-${node.route}`}
+          return <button key={node.route} type="button" className={`ms-node ${node.state}${now ? ' now' : ''}${node.refused && node.state !== 'active' ? ' refused' : ''}${on ? ' on' : ''}${finish ? ' finish' : ''}`} aria-pressed={on} data-testid={`mission-${node.chapter}-${node.route}`} data-state={node.state} data-at={`${finish ? i + 1 : i}-${node.route}`}
             aria-label={`${node.text.name}, ${node.text.vp} VP${won ? '' : ` and ${prize.name}`}. ${[words, city].filter(Boolean).join(' in ')}${left ? `. To do: ${left}` : ''}`} onClick={() => onSelect({ chapter: node.chapter, route: node.route })}>
             <MissionArt faction={faction} text={node.text} seal={48} />
             {node.state === 'scored' && <span className="ms-stamp"><Icon name="ui-check" size={20} /></span>}

@@ -78,7 +78,7 @@ Every tier of a family has its own drawing that keeps one cue of the base buildi
 | `building-venetianarsenal.svg` | World wonder (Renaissance), Venetian Arsenal: a galley's ribs on the stocks under a gabled shipyard roof. |
 | `building-suezcanal.svg` | World wonder (Industrial), Suez Canal: a steamship with funnel and two masts on a straight channel (no sail, so never the junk). |
 | `building-highlandparkfordplant.svg` | World wonder (Machine Age), Highland Park Ford Plant: a generic 1910s open touring car (low open body, windscreen, folded top, high spoked wheels) on the assembly-line bar. |
-| `building-bletchleypark.svg` | World wonder (World War), Bletchley Park: a codebreaking machine's cabinet with two rows of rotor drums. |
+| `building-bletchleypark.svg` | World wonder (Electronic Age), Bletchley Park: a codebreaking machine's cabinet with two rows of rotor drums. |
 | `building-kennedyspacecenter.svg` | World wonder (Modern), Kennedy Space Center: a rocket beside its service tower on the launch pad. |
 | `building-fab18.svg` | World wonder (Future), Fab 18: a chip with pins on every side and its die knocked out. |
 | `building-chipfab.svg` | A patterned silicon wafer on a fabrication tool. |
@@ -143,6 +143,7 @@ Replace text glyphs (they differ between macOS and Windows, and some render as c
 | File | Description |
 | --- | --- |
 | `ui-alert.svg` | Warning triangle with an exclamation mark (replaces the warning sign; also the Wake badge). |
+| `ui-eye.svg` | An open eye: a technology that reveals a resource, or lets cities see farther. |
 | `ui-siege.svg` | Two heavy crossed swords: a city under attack (the This Turn alert, the map banner's badge, the report's "Under attack" lines). Bolder than `title-strongest-army` so it holds at 14 px on a red disc. |
 | `ui-random.svg` | A die with five knocked-out pips: chance and a seed-selected faction. |
 | `ui-camp.svg` | A barbarian camp: four sharpened stakes under a pennant (Celts's Call the Wild; the same palisade-and-pennant the map inks on a camp). |

@@ -177,7 +177,7 @@ export function SeatBar({ railList = false, onDone, race }: { railList?: boolean
   const fightsFirst = useStoryWaits();
   const alarmUp = useGame((s) => pendingAlarms(s).length > 0) && !fightsFirst;
   // The hook runs on every render; the layout flags only gate its result (a flag gating the call crashed, #1926).
-  const welcomeUnseen = useAdvisor((s) => s.enabled && !s.seen.includes('welcome'));
+  const welcomeUnseen = useAdvisor((s) => s.enabled && !s.importantOnly && !s.seen.includes('welcome'));
   const advisorWelcome = !touch && welcomeUnseen && views?.[seat]?.turn === 1;
   const returnOwned = alarmUp || advisorWelcome || (!!moment && moment.tier !== 'minor' && !momentDeferred);
   const report = useGame((s) => s.report);
@@ -293,6 +293,8 @@ export function SeatBar({ railList = false, onDone, race }: { railList?: boolean
     const faction = view.players.find((p) => p.id === view.me)?.faction;
     const name = unit ? itemName({ kind: 'Unit', unit: unit.kind }, faction) : 'Veteran';
     cta = { label: 'Promote veteran', sub: `${name} · free action`, onClick: goToPending, kind: 'todo' };
+  } else if (next?.kind === 'mission') {
+    cta = { label: 'Choose a mission', sub: 'You can stop it later', onClick: goToPending, kind: 'todo' };
   } else if (next?.kind === 'research') {
     cta = { label: report?.events[seat]?.some((e) => e.type === 'ResearchQueueAdvanced' && e.player === view.me && e.next === null) ? 'Research queue finished: choose next' : 'Choose research', sub: 'Open technologies', onClick: goToPending, kind: 'todo' };
   } else {
@@ -381,7 +383,7 @@ export function SeatBar({ railList = false, onDone, race }: { railList?: boolean
               {resolvingToEnd ? 'Stop' : 'Resolve to the end'}
             </button>
           )}
-          {cta.kind === 'todo' && !ready[seat] && !view.finished && (
+          {cta.kind === 'todo' && !ready[seat] && !view.finished && !decisions.some((d) => d.kind === 'mission') && (
             <button className="ready-anyway" onClick={readyAndPass} disabled={!!busy || disconnected}>
               Ready anyway {!touch && !disconnected && <Kbd>Shift+Return</Kbd>}
             </button>

@@ -86,7 +86,7 @@ export const BANNED: CopyRule[] = [
   { pattern: /\bbinds? (allies|you)\b/i, reason: 'unclear diplomacy effect', instead: 'changes how wars work' },
   { pattern: /(?:^|\s)Live ·/, reason: 'internal VP label', instead: 'Held only while you lead' },
   { pattern: /\bsuperseded\b/i, reason: 'engine report term', instead: 'dropped' },
-  { pattern: /\boutrun units\b|\bcan.t attack a mounted unit\b/i, reason: 'Outrider is an escape when the mounted unit moves', instead: "Outrider: before the World War era, a mounted unit can ride away from a melee attacker that didn't start the turn beside it.", source: true },
+  { pattern: /\boutrun units\b|\bcan.t attack a mounted unit\b/i, reason: 'Outrider is an escape when the mounted unit moves', instead: "Outrider: before the Electronic Age, a mounted unit can ride away from a melee attacker that didn't start the turn beside it.", source: true },
   { pattern: /\(at least 1\)/i, reason: 'a fee minimum belongs in plain words', instead: 'with a minimum of 1 Gold', source: true },
   { pattern: /\(at least \d+ in total\)/i, reason: 'a fee minimum in brackets (train-1103 review: "for each city it owns (at least 1 in total)")', instead: '"for every city it owns, and never less than 1 Gold"', source: true },
   { pattern: /\bcurrent count plus one new\b/i, reason: 'code shorthand for the Hold card rule (train-1103 review)', instead: '"reach the count, with at least one you added since you entered the era or last scored"', source: true },

@@ -170,7 +170,7 @@ fn worked_tiles_for(state: &GameState, city: &City) -> Vec<Hex> {
 fn worked_tiles_squatted(state: &GameState, city: &City, squatted: &[Hex]) -> Vec<Hex> {
     let worked: Vec<Hex> = city
         .pos
-        .within_iter(CITY_WORK_RADIUS)
+        .within_iter(crate::capital_supply::reach_of(state, city))
         .filter(|h| *h != city.pos)
         .filter(|h| {
             state.map.get(*h).is_some_and(|t| t.city == Some(city.id)) && !squatted.contains(h)
@@ -196,12 +196,13 @@ pub(crate) fn map_wonders(state: &GameState) -> Vec<(usize, crate::wonders::Wond
 /// unit, or an at-War rival military unit on a non-city-centre tile. One pass over the units
 /// instead of one per tile (yield previews call this thousands of times a turn).
 pub(crate) fn denied_near(state: &GameState, city: &City) -> Vec<Hex> {
+    let reach = crate::capital_supply::reach_of(state, city);
     let mut out: Vec<Hex> = state
         .units
         .values()
         .filter(|u| {
             u.pos != city.pos
-                && u.pos.distance(city.pos) <= CITY_WORK_RADIUS
+                && u.pos.distance(city.pos) <= reach
                 && (u.owner.is_barbarian()
                     || (crate::rules::is_military(u.kind)
                         && crate::rules::hostile(state, city.owner, u.owner)))
@@ -214,7 +215,7 @@ pub(crate) fn denied_near(state: &GameState, city: &City) -> Vec<Hex> {
                 .camps
                 .iter()
                 .map(|c| c.pos)
-                .filter(|h| *h != city.pos && h.distance(city.pos) <= CITY_WORK_RADIUS),
+                .filter(|h| *h != city.pos && h.distance(city.pos) <= reach),
         );
     }
     if out.len() > 1 {
@@ -249,14 +250,15 @@ pub(crate) fn denial_sources(state: &GameState, owner: crate::types::PlayerId) -
 }
 
 /// [`denied_near`] computed from pre-collected [`denial_sources`].
-pub(crate) fn denied_near_from(city: &City, sources: &[Hex]) -> Vec<Hex> {
+pub(crate) fn denied_near_from(state: &GameState, city: &City, sources: &[Hex]) -> Vec<Hex> {
     if sources.is_empty() {
         return Vec::new();
     }
+    let reach = crate::capital_supply::reach_of(state, city);
     sources
         .iter()
         .copied()
-        .filter(|&h| h != city.pos && h.distance(city.pos) <= CITY_WORK_RADIUS)
+        .filter(|&h| h != city.pos && h.distance(city.pos) <= reach)
         .collect()
 }
 
@@ -332,7 +334,7 @@ pub(crate) fn city_totals_with_wonders_and_denials(
     wonders: &[(usize, crate::wonders::Wonder)],
     denials: &[Hex],
 ) -> Yields {
-    let squatted = denied_near_from(city, denials);
+    let squatted = denied_near_from(state, city, denials);
     debug_assert_eq!(squatted, denied_near(state, city));
     city_totals_squatted_with_wonders(state, city, city.producing, None, &squatted, Some(wonders))
 }
@@ -479,7 +481,8 @@ fn yields_in<const FULL: bool, const NEED_WORKED: bool>(
     yields_for_item::<FULL>(state, city, item, base, 0, research)
 }
 
-/// Local city totals with `corridor_export` Production exported along an `industry` road corridor
+/// Local city totals with `corridor_export` Production exported along an `industry` road corridor or
+/// to the capital (`capital_supply`; below zero at the capital, where it arrives)
 /// so a donor city running a Gold/Science/Food project converts only its retained Production.
 pub(crate) fn city_totals_with_wonders_denials_and_export(
     state: &GameState,
@@ -565,7 +568,7 @@ pub(crate) fn new_walls(state: &GameState, city: &City) -> Option<NewWalls> {
     let (owner, era) = (state.player(city.owner), state.era_of(city.owner));
     let off = state.setup.rule_experiments.faction_rules_off;
     let level = crate::rules::cities::era_walls_level(state, city.owner);
-    (city.wall_tier() == 0 && !data::never_walls(off, owner.faction)).then(|| NewWalls {
+    (!city.walls_complete() && !data::never_walls(off, owner.faction)).then(|| NewWalls {
         strength: crate::combat::walls_strength(off, owner.faction, era),
         health: crate::combat::walls_max_hp_upgraded(level, 0, city.has_constantinople_walls()),
         standard: data::era_scaled(data::building_stats(BuildingKind::Walls).city_strength, era),
@@ -579,7 +582,7 @@ pub(crate) fn walls_gain(city: &City) -> Option<WallsGain> {
         crate::combat::walls_max_hp_upgraded(city.wall_tier(), upgrades, citadel)
     };
     let now = city.walls_upgrades;
-    (city.wall_tier() > 0 && now < data::MAX_WALL_UPGRADES).then(|| WallsGain {
+    (city.walls_complete() && now < data::MAX_WALL_UPGRADES).then(|| WallsGain {
         added: bar(now + 1) - bar(now),
         most: bar(data::MAX_WALL_UPGRADES),
     })
@@ -804,12 +807,13 @@ fn yields_for_item<const FULL: bool>(
     research: Option<TechId>,
 ) -> CityYields {
     let owner = state.player(city.owner);
+    let rules = &state.setup.rule_experiments;
     let focus = auto_focus(city, item);
     let focus_reason = match item {
         _ if !FULL => String::new(),
         Some(item) => {
             let name = match item {
-                ProductionItem::Unit { unit } => data::unit_name_for(owner.faction, unit),
+                ProductionItem::Unit { unit } => rules.unit_name(owner.faction, unit),
                 ProductionItem::Building { building } | ProductionItem::Wonder { building, .. } => {
                     data::building_name_for(owner.faction, building)
                 }
@@ -942,7 +946,7 @@ fn apply_yields_item_modifiers<const FULL: bool>(
         && project != IndustryProject::Grow
     {
         let pct = rules.project_percent(faction, project);
-        let retained = (y.y.total.production - corridor_export.max(0)).max(0);
+        let retained = (y.y.total.production - corridor_export).max(0);
         let made = retained * pct / 100;
         // Egypt has no Production: its project converts the build progress its Food makes.
         let from = if faction == Faction::Egypt {
@@ -1253,7 +1257,10 @@ fn yields_base<const FULL: bool, const NEED_WORKED: bool>(
     }
 
     if FULL && !squatted.is_empty() {
-        for h in city.pos.within_iter(CITY_WORK_RADIUS) {
+        for h in city
+            .pos
+            .within_iter(crate::capital_supply::reach_of(state, city))
+        {
             if state.map.get(h).is_some_and(|t| t.city == Some(city.id)) && squatted.contains(&h) {
                 let barb = denied_by_barbarian(state, h);
                 y.note(|| {
@@ -1356,7 +1363,10 @@ fn yields_base<const FULL: bool, const NEED_WORKED: bool>(
             }
         }
     } else {
-        for h in city.pos.within_iter(CITY_WORK_RADIUS) {
+        for h in city
+            .pos
+            .within_iter(crate::capital_supply::reach_of(state, city))
+        {
             if h == city.pos {
                 continue;
             }
@@ -1966,6 +1976,101 @@ pub fn swiss_capture_bounty(state: &GameState, city: &City) -> i32 {
     .min(i64::from(state.player(city.owner).gold.max(0))) as i32
 }
 
+/// The rows after city income that can change with a production order. Interest stays
+/// between research and weariness in the breakdown.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+struct GoldRates {
+    science_to_gold: bool,
+    interest: i32,
+    weariness: i32,
+}
+
+impl GoldRates {
+    fn of(state: &GameState, p: PlayerId) -> Self {
+        let player = state.player(p);
+        let uses_gold = !data::no_gold_rules(
+            state.setup.rule_experiments.faction_rules_off,
+            player.faction,
+        );
+        Self {
+            science_to_gold: uses_gold
+                && crate::recursive_ai::converts_science(player)
+                && player.science_conversion == ScienceConversion::Gold,
+            interest: swiss_interest(state, p),
+            weariness: if uses_gold {
+                crate::limited_wars::highest_weariness(state, p)
+            } else {
+                0
+            },
+        }
+    }
+
+    fn apply(&self, gold: &mut Breakdown, gross: i32, science: i32) {
+        let cut = crate::limited_wars::cut_at_weariness(gross, self.weariness);
+        if self.science_to_gold {
+            gold.add(
+                format!(
+                    "Research after the last technology: {science} Science → {} Gold",
+                    science / 2
+                ),
+                science / 2,
+            );
+        }
+        gold.add("Switzerland: interest", self.interest);
+        gold.add(crate::limited_wars::WEARINESS_ROW, -cut);
+    }
+}
+
+/// Keep zero earners and city ids. Two cities can have the same name.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GoldForecast {
+    cities: Vec<(CityId, String, i32, i32)>,
+    rates: GoldRates,
+    fixed: Vec<(String, i32)>,
+}
+
+impl GoldForecast {
+    pub(crate) fn new(
+        state: &GameState,
+        p: PlayerId,
+        cities: &[crate::view::CityView],
+        income: &Breakdown,
+    ) -> Option<Self> {
+        let mut plan = Self {
+            cities: cities
+                .iter()
+                .filter(|c| c.owner == p)
+                .filter_map(|c| {
+                    let y = c.detail.as_ref()?.yields.total;
+                    Some((c.id, c.name.clone(), y.gold, y.science))
+                })
+                .collect(),
+            rates: GoldRates::of(state, p),
+            fixed: Vec::new(),
+        };
+        // Keep upkeep and signed payments, including zero payments, exactly as shown.
+        let prefix = plan.forecast(&Default::default());
+        plan.fixed = income.parts.strip_prefix(prefix.parts.as_slice())?.to_vec();
+        Some(plan)
+    }
+
+    pub fn forecast(&self, changes: &std::collections::BTreeMap<CityId, (i32, i32)>) -> Breakdown {
+        let mut result = Breakdown::default();
+        let mut science = 0;
+        for (id, name, gold, research) in &self.cities {
+            let (g, s) = changes.get(id).copied().unwrap_or((*gold, *research));
+            result.add(name.clone(), g);
+            science += s;
+        }
+        let gross = result.total;
+        self.rates.apply(&mut result, gross, science);
+        for (name, amount) in &self.fixed {
+            result.add_shown(name.clone(), *amount);
+        }
+        result
+    }
+}
+
 pub(crate) fn base_player_income_with_yields(
     state: &GameState,
     p: crate::types::PlayerId,
@@ -1984,6 +2089,12 @@ fn base_player_income_inner(
     let mut gold = Breakdown::default();
     let mut science = Breakdown::default();
     let mut denials: Option<Vec<Hex>> = None;
+    // A project earns only on the Production its city has left, or has received (`capital_supply`).
+    let supplied = match city_yields {
+        None => supplied_yields(state, p, wonders),
+        Some(_) => None,
+    };
+    let city_yields = city_yields.or(supplied.as_ref());
     for c in state.cities_of(p) {
         let y = match city_yields {
             Some(map) => map.get(&c.id).copied().unwrap_or_else(|| {
@@ -2000,31 +2111,7 @@ fn base_player_income_inner(
         science.add(c.name.clone(), y.science);
     }
     let upkeep = upkeep(state, p);
-    if !data::no_gold_rules(
-        state.setup.rule_experiments.faction_rules_off,
-        state.player(p).faction,
-    ) && crate::recursive_ai::converts_science(state.player(p))
-        && state.player(p).science_conversion == ScienceConversion::Gold
-    {
-        gold.add(
-            format!(
-                "Research after the last technology: {} Science → {} Gold",
-                science.total,
-                science.total / 2
-            ),
-            science.total / 2,
-        );
-    }
-    gold.add("Switzerland: interest", swiss_interest(state, p));
-    if !data::no_gold_rules(
-        state.setup.rule_experiments.faction_rules_off,
-        state.player(p).faction,
-    ) {
-        let cut = crate::limited_wars::gold_cut(state, p, cities.gold);
-        if cut > 0 {
-            gold.add(crate::limited_wars::WEARINESS_ROW, -cut);
-        }
-    }
+    GoldRates::of(state, p).apply(&mut gold, cities.gold, science.total);
     let treaties = treaty_upkeep(state, p);
     let feed_camps = warband_feed_camps(state, p);
     let feed = feed_camps * data::CELTS_WARBAND_FEED_GOLD;
@@ -2222,7 +2309,7 @@ pub(crate) fn player_income_with_payments(
 
 /// Whether `p` runs a project whose yield falls when its Production goes to another city.
 pub(crate) fn may_export_a_project(state: &GameState, p: crate::types::PlayerId) -> bool {
-    state.setup.rule_experiments.industry
+    (state.setup.rule_experiments.industry || crate::capital_supply::capital(state, p).is_some())
         && state.cities_of(p).any(|c| {
             matches!(c.producing, Some(ProductionItem::Project { project })
                 if project != crate::types::IndustryProject::Grow)
@@ -2238,12 +2325,25 @@ pub(crate) fn settled_gold_transfers(state: &GameState) -> GoldPaid {
         let mut yields = yields_with_exports(state, payer, &wonders, &none);
         if may_export_a_project(state, payer) {
             let corridors = crate::industry::corridors_for_player(state, payer, &yields);
-            let exports = crate::industry::transfers_from_corridors(&corridors).1;
+            let mut exports = crate::industry::transfers_from_corridors(&corridors).1;
+            let sent = crate::capital_supply::production(state, payer, &yields);
+            crate::capital_supply::add(&mut exports, &sent);
             yields = yields_with_exports(state, payer, &wonders, &exports);
         }
         let base = base_player_income_inner(state, payer, Some(&yields), &wonders);
         i64::from(state.player(payer).gold) + i64::from(base.gold.total)
     })
+}
+
+/// What `p`'s cities make when half of it goes to the capital first (`capital_supply`), which changes
+/// what their projects earn. None for every other empire.
+pub(crate) fn supplied_yields(
+    state: &GameState,
+    p: crate::types::PlayerId,
+    wonders: &[(usize, crate::wonders::Wonder)],
+) -> Option<std::collections::BTreeMap<crate::types::CityId, Yields>> {
+    let sent = crate::industry::seen_supply(state, p);
+    (!sent.is_empty()).then(|| yields_with_exports(state, p, wonders, &sent))
 }
 
 fn yields_with_exports(
@@ -2450,8 +2550,8 @@ pub(crate) fn tech_cost_total(
     total
 }
 
-/// Whether the player may research `tech` now: the strict era gate. It must be unknown and in
-/// the player's current era; there are no prerequisites inside an era (`crate::eras`).
+/// Whether the player may research `tech` now. It is unknown, and its prerequisites and every
+/// technology two or more eras back are known (`crate::eras`).
 pub fn tech_available(state: &GameState, p: crate::types::PlayerId, tech: TechId) -> bool {
     crate::eras::researchable(state.setup.rule_experiments, state.player(p), tech)
 }
@@ -2561,7 +2661,7 @@ pub fn production_cost_for(
     } else if mongols_horse_discount_for(rules, faction, item) {
         faction_cost * MONGOLS_HORSE_COST_PERCENT / 100
     } else if russia_conscription_applies_for(rules, faction, item) {
-        faction_cost * data::RUSSIA_CONSCRIPTION_COST_PERCENT / 100
+        faction_cost * rules.russia_cost_percent() / 100
     } else {
         faction_cost
     };
@@ -2626,7 +2726,7 @@ fn undiscounted_production_cost(
     } else if mongols_horse_discount(state, owner, item) {
         faction_cost * MONGOLS_HORSE_COST_PERCENT / 100
     } else if russia_conscription_applies(state, owner, item) {
-        faction_cost * data::RUSSIA_CONSCRIPTION_COST_PERCENT / 100
+        faction_cost * state.setup.rule_experiments.russia_cost_percent() / 100
     } else {
         faction_cost
     };
@@ -2683,6 +2783,7 @@ pub fn russia_conscription_applies_for(
 }
 
 /// Russia's Mass Conscription (#1217): halves Production (and Gold) cost of land military units
+/// (a quarter of it under `RuleExperiments::peoples_test`)
 /// (Melee, Ranged, Mounted; not Scouts, Settlers, or Aircraft), requires city population >= 2,
 /// and consumes 1 population on completion or purchase.
 pub fn russia_conscription_applies(
@@ -2708,7 +2809,60 @@ pub fn consumes_population_for(
     } || russia_conscription_applies_for(rules, faction, item)
 }
 
-/// Whether completing or buying `item` consumes 1 city population (and requires population >= 2).
+/// For a view field that is left out when it is 1, as it is in every game without Conscripts.
+pub(crate) fn one() -> i32 {
+    1
+}
+
+pub(crate) fn is_one(n: &i32) -> bool {
+    *n == 1
+}
+
+/// The units that one build or purchase of `item` gives: two Conscripts (`data::is_conscript_rules`),
+/// else one.
+pub fn units_made(
+    rules: &crate::experiments::RuleExperiments,
+    faction: Faction,
+    item: ProductionItem,
+) -> i32 {
+    match item {
+        ProductionItem::Unit { unit }
+            if data::is_conscript_rules(rules.fighting_rules(), faction, unit) =>
+        {
+            data::CONSCRIPTS_PER_BUILD
+        }
+        _ => 1,
+    }
+}
+
+/// The city population that completing or buying `item` takes: one for each unit that
+/// `consumes_population_for` covers.
+pub fn population_taken_for(
+    rules: &crate::experiments::RuleExperiments,
+    faction: Faction,
+    item: ProductionItem,
+) -> i32 {
+    if consumes_population_for(rules, faction, item) {
+        units_made(rules, faction, item)
+    } else {
+        0
+    }
+}
+
+/// The population a city needs so that `item` leaves at least 1.
+pub fn min_population(
+    state: &GameState,
+    owner: crate::types::PlayerId,
+    item: ProductionItem,
+) -> i32 {
+    1 + population_taken_for(
+        &state.setup.rule_experiments,
+        state.player(owner).faction,
+        item,
+    )
+}
+
+/// Whether completing or buying `item` consumes city population (`population_taken_for`).
 pub fn consumes_population(
     state: &GameState,
     owner: crate::types::PlayerId,
@@ -2757,6 +2911,12 @@ pub fn sparta_nonmilitary_premium(
 
 /// A purchased item's quoted cost stays fixed until it completes or the purchase is forfeited.
 pub fn city_production_cost(state: &GameState, city: &City, item: ProductionItem) -> i32 {
+    if item == crate::rules::cities::WALLS && city.wall_tier() > 0 {
+        let full = production_cost(state, city.owner, item);
+        let max = city.walls_max_hp();
+        // A full wall can still be reinforced in anticipation of damage.
+        return ((city.walls_damage * full - city.walls_fraction + max - 1) / max).max(1);
+    }
     city.bought.as_ref().filter(|b| b.item == item).map_or_else(
         || {
             if item
@@ -3065,9 +3225,10 @@ pub fn buy_quote(state: &GameState, city: &City, item: ProductionItem) -> Option
         );
     }
     if russia_conscription_applies(state, city.owner, item) {
+        let rules = &state.setup.rule_experiments;
         production.add(
-            "Russia: Mass Conscription −50%",
-            production.total * data::RUSSIA_CONSCRIPTION_COST_PERCENT / 100 - production.total,
+            rules.russia_cost_label(),
+            production.total * rules.russia_cost_percent() / 100 - production.total,
         );
     }
     if matches!(item, ProductionItem::Improvement { improvement, tile } if crate::improvements::is_repair_kind(state, tile, improvement))
@@ -3180,7 +3341,10 @@ impl CityBuyCache {
         let ProductionItem::Unit { unit } = item else {
             return true;
         };
-        if data::is_aircraft(unit) {
+        let rules = &state.setup.rule_experiments;
+        if units_made(rules, state.player(city.owner).faction, item) > 1 {
+            placement_blocker(state, city, item).is_none()
+        } else if data::is_aircraft(unit) {
             *self.spawn_aircraft.get_or_insert_with(|| {
                 crate::rules::cities::spawn_tile(state, city.owner, city.pos, unit).is_some()
             })
@@ -3206,6 +3370,7 @@ pub(crate) fn buy_check_cached<R: Reason>(
 ) -> Option<(BuyBlock, R)> {
     debug_assert_eq!(buy_cost, buy_cost_for(state, city, item));
     let owner = state.player(city.owner);
+    let rules = &state.setup.rule_experiments;
     if data::no_gold_rules(
         state.setup.rule_experiments.faction_rules_off,
         owner.faction,
@@ -3287,9 +3452,10 @@ pub(crate) fn buy_check_cached<R: Reason>(
             }),
         ));
     }
-    if consumes_population(state, city.owner, item) && city.population < SETTLER_MIN_POP {
+    let needed = min_population(state, city.owner, item);
+    if city.population < needed {
         let name = match item {
-            ProductionItem::Unit { unit } => data::unit_name_for(owner.faction, unit),
+            ProductionItem::Unit { unit } => rules.unit_name(owner.faction, unit),
             _ => "Settler",
         };
         return Some((
@@ -3306,7 +3472,7 @@ pub(crate) fn buy_check_cached<R: Reason>(
                     )
                 } else {
                     format!(
-                        "{name} needs population {SETTLER_MIN_POP} (Mass Conscription; currently {})",
+                        "{name} needs population {needed} (Mass Conscription; currently {})",
                         city.population
                     )
                 }
@@ -3330,7 +3496,7 @@ pub(crate) fn buy_check_cached<R: Reason>(
                 }
                 format!(
                     "{} cannot be bought",
-                    crate::rules::cities::item_name_for(owner.faction, item)
+                    crate::rules::cities::item_name_rules(rules, owner.faction, item)
                 )
             }),
         ));
@@ -3573,7 +3739,7 @@ pub fn building_item_check<R: Reason>(
     {
         return Some(reason);
     }
-    if env.has_building(building) {
+    if building != BuildingKind::Walls && env.has_building(building) {
         let standing = env.standing_satisfying_building(building);
         return Some(R::word(|| {
             format!(
@@ -3859,20 +4025,15 @@ pub fn production_item_check<R: Reason>(
         ProductionItem::Building {
             building: BuildingKind::UpgradeWalls,
         } => {
-            if env.wall_tier() == 0 {
+            if !env.has_building(BuildingKind::Walls) {
                 Some(R::word(|| "Build Walls first.".into()))
             } else if env.walls_upgrades() >= data::MAX_WALL_UPGRADES {
-                if env.walls_damage() > 0 {
-                    // At the cap, a damaged bar is repaired instead (Repair Walls).
-                    None
-                } else {
-                    Some(R::word(|| {
-                        format!(
-                            "Walls are at maximum fortification (+{}%).",
-                            data::WALL_UPGRADE_BONUS_PERCENT * i32::from(data::MAX_WALL_UPGRADES)
-                        )
-                    }))
-                }
+                Some(R::word(|| {
+                    format!(
+                        "Walls are at maximum fortification (+{}%).",
+                        data::WALL_UPGRADE_BONUS_PERCENT * i32::from(data::MAX_WALL_UPGRADES)
+                    )
+                }))
             } else {
                 None
             }
@@ -3898,12 +4059,13 @@ pub fn production_item_check<R: Reason>(
         })),
         ProductionItem::Unit { unit }
             if russia_conscription_applies_for(&rules, faction, item)
-                && env.population() < SETTLER_MIN_POP =>
+                && env.population() <= population_taken_for(&rules, faction, item) =>
         {
             Some(R::word(|| {
                 format!(
-                    "{} needs population {SETTLER_MIN_POP} (Mass Conscription; currently {})",
-                    data::unit_name_for(faction, unit),
+                    "{} needs population {} (Mass Conscription; currently {})",
+                    rules.unit_name(faction, unit),
+                    1 + population_taken_for(&rules, faction, item),
                     env.population()
                 )
             }))
@@ -3990,7 +4152,7 @@ pub fn upkeep_unit_count(state: &GameState, owner: PlayerId) -> usize {
 /// Temporary completion gates. Queues retain these items and try later choices.
 pub fn placement_blocker(state: &GameState, city: &City, item: ProductionItem) -> Option<String> {
     if let ProductionItem::Unit { unit } = item
-        && crate::rules::cities::spawn_tile(state, city.owner, city.pos, unit).is_none()
+        && crate::rules::cities::spawn_tiles(state, city.owner, city.pos, unit).is_none()
     {
         return Some(if data::is_aircraft(unit) {
             format!(
@@ -4074,6 +4236,28 @@ mod tests {
         assert!(y.total.food >= 0 && y.total.production >= 0 && y.total.gold >= 0);
         // The capital is unaffected.
         assert_eq!(city_yields(&s, &s.cities[&CityId(1)]).total.gold, 1);
+    }
+
+    #[test]
+    fn project_gold_forecast_restores_a_zero_city_without_replacing_its_namesake() {
+        let plan = GoldForecast {
+            cities: vec![
+                (CityId(1), "Rome".into(), 3, 0),
+                (CityId(2), "Rome".into(), 0, 0),
+            ],
+            rates: GoldRates {
+                science_to_gold: false,
+                interest: 0,
+                weariness: 0,
+            },
+            fixed: vec![("Treaty".into(), 0)],
+        };
+        let after = plan.forecast(&[(CityId(2), (4, 0))].into());
+        assert_eq!(after.total, 7);
+        assert_eq!(
+            after.parts,
+            [("Rome".into(), 3), ("Rome".into(), 4), ("Treaty".into(), 0)]
+        );
     }
 
     #[test]

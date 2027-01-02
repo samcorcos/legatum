@@ -9,6 +9,7 @@ import { auditContrast, type ContrastReading } from './contrast';
 import { coreFixture } from '../src/test/coreFixture';
 import { researchFixture } from '../src/test/researchFixture';
 import { choosePeople, setMapSeed } from './mapSeed';
+import { closePanel, panel } from './sections';
 
 // A5 (plans/playtest-feedback.md): hovering a button could wash out its label ("Found City" went
 // nearly invisible). Every control on the title, Settings, lobby and game screens is measured from
@@ -96,15 +97,15 @@ const GALLERY = `
     <button class="cta" disabled><span class="cta-label">End turn</span><span class="cta-sub">Waiting</span></button>
     <button class="cta waiting"><span class="cta-label">Waiting for Bo</span><span class="cta-sub">You are ready</span></button></div>
   <div style="position:relative;width:850px;height:140px">
-    <button class="tree-node available" style="left:0;top:0;width:200px;height:126px"><span class="tn-head"><b>Bronze Working</b><span class="tn-meta">12 turns</span></span><span class="tn-benefits"><span class="tn-chip"><span>Workshop</span></span></span></button>
-    <button class="tree-node known" style="left:210px;top:0;width:200px;height:126px"><span class="tn-head"><b>Irrigation</b><span class="tn-meta">Researched</span></span></button>
-    <button class="tree-node locked" style="left:630px;top:0;width:200px;height:126px"><span class="tn-head"><b>Feudalism</b><span class="tn-meta">120 Science</span></span><span class="tn-benefits"><span class="tn-chip"><span>Mill +3 Food</span></span></span></button>
-    <button class="tree-node researching" style="left:420px;top:0;width:200px;height:126px"><span class="tn-head"><b>Masonry</b><span class="tn-meta">12 turns</span></span><span class="tn-badge">1</span></button>
+    <button class="tree-node available" data-size="full" style="left:0;top:0;width:200px;height:126px"><span class="tn-head"><b>Bronze Working</b><span class="tn-meta">12 turns</span></span><span class="tn-benefits"><span class="tn-benefit"><span class="tn-chip">+3</span></span></span></button>
+    <button class="tree-node known" data-size="known" style="left:210px;top:0;width:200px;height:126px"><span class="tn-head"><b>Irrigation</b><span class="tn-meta">Researched</span></span></button>
+    <button class="tree-node locked" data-size="later" style="left:630px;top:0;width:200px;height:126px"><span class="tn-head"><b>Feudalism</b><span class="tn-meta">120 Science</span></span><span class="tn-benefits"><span class="tn-benefit"><span class="tn-chip">+3</span></span></span></button>
+    <button class="tree-node researching" data-size="full" style="left:420px;top:0;width:200px;height:126px"><span class="tn-head"><b>Masonry</b><span class="tn-meta">12 turns</span></span><span class="tn-badge">1</span></button>
   </div>
   <div style="position:relative;width:850px;height:140px">
-    <button class="tree-node available selected" style="left:0;top:0;width:200px;height:126px"><span class="tn-head"><b>Writing</b><span class="tn-meta">8 turns</span></span><span class="tn-benefits"><span class="tn-chip"><span>Library +3 Science</span></span></span></button>
-    <button class="tree-node known selected" style="left:210px;top:0;width:200px;height:126px"><span class="tn-head"><b>Currency</b><span class="tn-meta">Researched</span></span></button>
-    <button class="tree-node locked previewed" style="left:420px;top:0;width:200px;height:126px"><span class="tn-head"><b>Engineering</b><span class="tn-meta">48 Science</span></span><span class="tn-badge preview">3</span></button>
+    <button class="tree-node available selected" data-size="full" style="left:0;top:0;width:200px;height:126px"><span class="tn-head"><b>Writing</b><span class="tn-meta">8 turns</span></span><span class="tn-benefits"><span class="tn-benefit"><span class="tn-chip">+3</span></span></span></button>
+    <button class="tree-node known selected" data-size="known" style="left:210px;top:0;width:200px;height:126px"><span class="tn-head"><b>Currency</b><span class="tn-meta">Researched</span></span></button>
+    <button class="tree-node locked previewed" data-size="later" style="left:420px;top:0;width:200px;height:126px"><span class="tn-head"><b>Engineering</b><span class="tn-meta">48 Science</span></span><span class="tn-badge preview">3</span></button>
   </div>`;
 
 // The audit forces pseudo-states through the Chrome DevTools Protocol, which only Chromium has.
@@ -201,19 +202,24 @@ test(`${look}: game screen controls keep AA label contrast in every state`, asyn
   await expect(page.getByTestId('leader-ribbon-popover')).toBeVisible();
   readings.push(...await auditContrast(page, 'rivals popover'));
   await page.getByRole('button', { name: /^Diplomacy( \(\d+\))?$/ }).click();
-  const inbox = page.getByRole('dialog', { name: 'Diplomacy', exact: true });
+  const inbox = panel(page).getByTestId('empire-diplomacy');
   await expect(inbox).toBeVisible();
   // Audit only what the player sees once it settles: no story card over the inbox and no
   // layout still moving.
   await expect(page.locator('.moment-card')).toHaveCount(0);
-  const firstAction = inbox.locator('.diplomacy-action button, [data-testid=unmet-empires]').first();
+  const firstAction = inbox.locator('button, .muted').first();
   await expect.poll(async () => {
     const before = JSON.stringify(await firstAction.boundingBox());
     await page.waitForTimeout(250);
     return before === JSON.stringify(await firstAction.boundingBox()) && !await page.locator('.moment-card').count();
   }).toBe(true);
-  readings.push(...await auditContrast(page, 'diplomacy inbox'));
-  await page.getByRole('button', { name: 'Close diplomacy', exact: true }).click();
+  readings.push(...await auditContrast(page, 'diplomacy section'));
+  await closePanel(page);
+  await page.getByTestId('cities-button').click();
+  await expect(page.getByTestId('empire-city').first()).toBeVisible();
+  await expect(panel(page)).toHaveCSS('transform', 'matrix(1, 0, 0, 1, 0, 0)');
+  readings.push(...await auditContrast(page, 'cities section'));
+  await closePanel(page);
   await revealSidebar(page, 'turn-more');
   const city = page.locator('.city-list-items button').first();
   if (!await city.isVisible()) await page.locator('.city-list > summary').click();

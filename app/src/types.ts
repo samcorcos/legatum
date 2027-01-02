@@ -111,6 +111,8 @@ export interface AssaultShare {
   walls: number;
   city_hp: number;
   defenders?: number;
+  /** This hit counted toward the garrison kill. */
+  garrison_kill?: boolean;
   /** Population killed by this hit. Omitted at zero or on older hosts. */
   population?: number;
   /** The city's Air Defence stops this strike: it deals nothing. */
@@ -522,6 +524,8 @@ export interface UnitView {
   /** Only for this player's own units. */
   goto: Hex | null;
   path?: Hex[];
+  /** Owner only. This turn's walk out of closed land, empty if blocked. */
+  exit_path?: Hex[];
   path_stop_on_block?: boolean;
   automation?: Automation | null;
   standing_order?: StandingOrder | null;
@@ -662,8 +666,10 @@ export interface ProductionOption {
   improvement?: ImprovementPreview | null;
   /** The current tile income this wonder replaces on completion. */
   wonder?: WonderPreview | null;
-  /** True when completing or buying this item consumes 1 city population (Settlers, and Russian land military under Mass Conscription). */
+  /** True when completing or buying this item consumes city population, 1 for each of its `units` (Settlers, and Russian land military under Mass Conscription). */
   consumes_population?: boolean;
+  /** The units one build or purchase gives, when more than 1: 2 Conscripts. */
+  units?: number;
 }
 
 /** Progress a city put into an item it switched away from; it waits for that item only. */
@@ -713,9 +719,21 @@ export interface ProvincesView {
 /** Where a city founded on a tile would go (core `provinces::Joins`). A null name: the province is named after the city. */
 export type ProvinceJoins = 'HandRun' | { Province: { id: number; name: string } } | { NewProvince: { name: string | null } };
 
+/** Core `capital_supply::SupplyLine`: what goes between the capital and one other city each turn. */
+export interface SupplyLine {
+  city: CityId;
+  food: number;
+  production: number;
+  /** Roads join the two, so the Food gets the road bonus. */
+  road?: boolean;
+}
+
 export interface CityDetail {
   /** Net change from sharing and trade already included in this city's Food yield. */
   shared_food?: number;
+  /** Byzantium under `peoples_test` (core `capital_supply`): what this city sends to the capital, or what the capital
+   *  receives from each city. The yields already include it. */
+  capital_supply?: { to?: SupplyLine; from?: SupplyLine[]; road_food: number };
   /** This city's founder differs from its current owner. */
   captured?: boolean;
   original_capital?: boolean;
@@ -770,8 +788,9 @@ export interface CityDetail {
   heal_blocked?: boolean;
   /** The city took battle damage on the turn that just resolved and was already held by its owner then (own cities only); absent otherwise. Survives save and load, unlike the turn report. */
   attacked_last_turn?: boolean;
-  /** Walls, Upgrade Walls and Repair Walls cannot finish or be bought now: the city is under attack (core `rules::cities::walls_work_blocked`). */
+  /** Upgrades and the Walls of Constantinople must wait: the city is under attack (core `rules::cities::walls_work_blocked`). */
   walls_blocked?: boolean;
+  wall_work?: number | null;
   /** Quiet turns remaining before passive Walls repair starts (`0` when repairing at end of this turn, unless `walls_repair_blocked`). */
   walls_repair_in?: number | null;
   /** An at-war military unit stands next to a city with damaged standing regular Walls, pausing passive Walls repair. */
@@ -847,6 +866,8 @@ export interface CityView {
   walls_max_hp?: number;
   /** Whether the last visible observation showed a Workshop or its upgrade. */
   has_workshop?: boolean;
+  has_forge?: boolean;
+  raze_progress?: [number, number];
   /** Whether the last visible observation showed an Air Defence: it intercepts air strikes on this city (core `BuildingKind::AirDefence`). */
   has_air_defence?: boolean;
   /** Occupation lock: the civ a military unit of yours would be locked against by ending a move in this city. */
@@ -918,6 +939,8 @@ interface EconomyView {
   military_purchases?: number;
   gold: number;
   gold_per_turn: Breakdown;
+  /** Opaque inputs for the engine's Gold forecast after production orders. */
+  gold_forecast?: object | null;
   science_per_turn: Breakdown;
   upkeep: number;
   upkeep_breakdown?: Breakdown;
@@ -981,6 +1004,8 @@ export interface TechUnlock {
   upgrade_from?: UnitKind | null;
   predecessor?: BuildingKind | null;
   min_population?: number;
+  /** The units one build gives, when more than 1. */
+  units?: number;
   cities?: { city: CityId; blocker: string | null; build_turns: number | null; yields_after: CityYields; food_surplus_after: number; turns_to_six_after?: number | null; turns_to_eight_after?: number | null }[];
 }
 
@@ -1586,6 +1611,8 @@ export interface PlayerView {
   observer?: boolean;
   /** Missions (#3430): absent or empty in a game saved before they were the standard. */
   missions?: MissionView[];
+  /** Newest open chapter you have yet to start. */
+  mission_choice?: number;
   /** Your hand-run cities and provinces. */
   provinces?: ProvincesView;
   army_breakdown?: ArmyContribution[];
@@ -1628,7 +1655,7 @@ export interface PlayerView {
   actions?: ActionsView;
   /** What beginning the great deed's mission this turn would open, while a city of yours can begin it. `missionsLaid` lays it over the view. */
   deed_preview?: DeedPreview | null;
-  /** Every standing Yam Relay Station (public): whose it is, who holds it now (the owner of its city) and where. Its holder's land is open to every empire at Peace. */
+  /** Every standing Yam Relay Station (public): whose it is, who holds it now (the owner of its city) and where. */
   courier_halls?: CourierHallView[];
   imperial_diwans?: ImperialDiwanView[];
   /** Every standing Colonia Victrix (public, through fog and on unexplored land): whose goal it is, who holds it, its city, place and name. */
@@ -1778,7 +1805,7 @@ export type AirPick = 'strike' | 'rebase' | 'recon';
 export type Order =
   /** Mission trees: begin a mission in a city, move it to another (it starts over), or stop it (`city: null`). Free. */
   /** `undo` is the app's own, and the engine skips it: the orders a stop was given over, which "Keep going" goes back to (`missions/plan.ts`). */
-  | { type: 'PursueMission'; chapter: number; route: number; city: CityId | null }
+  | { type: 'PursueMission'; target?: CityId; chapter: number; route: number; city: CityId | null }
   | { type: 'DeclareWar'; against: TeamId; breach?: boolean }
   /** Byzantium only, at War with `to`: pay the quoted price and begin an enforced Peace this turn. */
   | { type: 'BreakTreaty'; with: TeamId; agreement: Agreement }
@@ -1855,7 +1882,7 @@ export type GameAction =
   | { action: 'Tomb'; build: boolean }
   /** Athens, Share the Learning: every rival outside the team gains free techs of its choice. */
   | { action: 'Broadcast' }
-  /** Spend a broadcast's free technologies (1 to the pending count, prerequisites known or listed first). */
+  /** Spend a broadcast's free technologies (1 to the pending count, prerequisites already known). */
   | { action: 'ChooseFreeTechs'; techs: TechId[] }
   /** Sparta, Honour the Fallen: retire a veteran standing in an own Agoge city. */
   | { action: 'RetireVeteran'; unit: UnitId }
@@ -1971,7 +1998,7 @@ export type Event =
   | { type: 'CityStarved'; city: CityId; owner: PlayerId; population: number }
   | { type: 'CityLiberated'; city: CityId; from: PlayerId; to: PlayerId; at: Hex; by?: PlayerId }
   /** Limited wars: a guard left its ally's freed city without an order. `at`: the city. `lost`: no tile was free, so it was disbanded. */
-  | { type: 'GuardLeft'; unit: UnitId; owner: PlayerId; unit_kind: UnitKind; city: CityId; city_owner: PlayerId; at: Hex; lost: boolean; why: 'Relieved' | 'Attacked' | 'AllianceEnded' }
+  | { type: 'GuardLeft'; unit: UnitId; owner: PlayerId; unit_kind: UnitKind; city: CityId; city_owner: PlayerId; at: Hex; lost: boolean; why: 'Relieved' | 'Attacked' | 'AllianceEnded' | 'WarBegan' }
   /** `decisive` (also on `CityRazed`): the empires your team's blow ended this turn. Core decides it from the full log. */
   | { type: 'CityCaptured'; food?: number; city: CityId; from: PlayerId; to: PlayerId; bounty?: number; decisive?: PlayerId[] }
   | { type: 'AthensCityCaptured'; city: CityId; from: PlayerId; to: PlayerId }
@@ -2070,6 +2097,8 @@ export type Event =
 // ---- forecast.rs ----
 
 export interface BattleForecast {
+  /** City that gains 1 population if this unit survives and helps kill the defender. */
+  flower_wars_city?: CityId;
   /** City forecast including other accepted strikes, attached by warForecast for the air picker. */
   air_assault?: CityAssaultForecast;
   liberated_to?: PlayerId;
@@ -2223,6 +2252,8 @@ export interface RuleSwitches {
   /** Opt-in Industry (Beta) mode (#3333): uneven Coal/Oil fields, Steel & Machines chain, and road corridors. */
   industry?: boolean;
   colonies?: boolean;
+  /** New rules for peoples, a playtest (#5298, #5296, #5308). */
+  peoples_test?: boolean;
 }
 
 /** What end_turn returns. `turn` is the turn just resolved; `hash` is a u64 as a decimal string. */

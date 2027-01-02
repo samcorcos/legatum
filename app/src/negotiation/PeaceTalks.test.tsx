@@ -33,7 +33,7 @@ beforeEach(async () => {
   Object.assign(relation, { state: 'War', war_id: 1, effective_turn: 1, version: 1, declarers: [1] });
   client.debugState().diplomacy!.proposals = [{ id: 7, kind: 'Peace', from: 1, to: 0, proposer: 2, created_turn: 1, respond_by: 3, relation_version: 1, consents: [1] }];
   const view = client.view(0);
-  useGame.setState({ client, views: [view], humans: [0], orders: [[]], errors: [[]], ready: [false], seat: 0, diplomacyOpen: false });
+  useGame.setState({ client, views: [view], humans: [0], orders: [[]], errors: [[]], ready: [false], seat: 0 });
 });
 afterEach(() => { act(() => root.unmount()); host.remove(); vi.unstubAllGlobals(); });
 
@@ -456,19 +456,14 @@ it('shares meetingPeople music ownership safely between MeetingTakeover and Peac
 });
 
 it('does not auto-reopen an offer that was opened manually and deferred first, while allowing deliberate manual reopening', () => {
-  // Diplomacy is open before the offer can auto-open.
-  useGame.setState({ diplomacyOpen: true });
+  useGame.setState({ diplomacyTakeover: { mode: 'offer', id: 7 } });
   render();
-  expect(host.querySelector('[data-testid="peace-talks"]')).toBeNull();
-
-  // Player opens peace talks manually from Diplomacy, then presses Decide later.
-  act(() => useGame.getState().set({ diplomacyTakeover: { mode: 'offer', id: 7 } }));
   expect(host.querySelector('[data-testid="peace-talks"]')).not.toBeNull();
   press('Decide later');
   expect(host.querySelector('[data-testid="peace-talks"]')).toBeNull();
 
-  // Closing Diplomacy must NOT immediately auto-open the same manually deferred offer.
-  act(() => useGame.getState().set({ diplomacyOpen: false }));
+  // Nothing opens the offer the player put off by themselves.
+  act(() => useGame.setState({ reportOpen: false }));
   expect(host.querySelector('[data-testid="peace-talks"]')).toBeNull();
 
   // Deliberate manual reopening still works.

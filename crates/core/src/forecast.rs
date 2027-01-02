@@ -96,6 +96,9 @@ pub fn project_wars_on_view(view: &mut PlayerView, declared: &[TeamId]) {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BattleForecast {
+    /// City that gains population if the attacker helps kill this defender and survives.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub flower_wars_city: Option<CityId>,
     /// Whom the city goes back to: a friend this capture frees it for, or the empire that gets it
     /// if the visible garrison falls without relief or capture.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -340,7 +343,7 @@ fn forecast_city_strike_inner<const PARTS: bool>(
 
 /// `u` as the viewer knows it, fighting on `at`: its own tile, or the city it is about to hold.
 fn fighter<'a>(view: &PlayerView, u: &'a crate::view::UnitView, at: Hex) -> combat::Fighter<'a> {
-    let off = view.rule_experiments.faction_rules_off;
+    let off = view.rule_experiments.fighting_rules();
     let made_by = view.made_by(u);
     combat::Fighter {
         off,
@@ -445,8 +448,6 @@ enum Defender<'a> {
     City {
         faction: Faction,
         population: i32,
-        walls: bool,
-        fort: u8,
         hp: i32,
         /// What is left of its Walls bar (`CityView::walls_hp`).
         walls_hp: i32,
@@ -460,6 +461,14 @@ pub enum AttackMode {
     Melee,
     /// Combat from a RangedAttack order, requiring a target within range.
     Ranged,
+}
+
+fn enemy_at(view: &PlayerView, target: Hex) -> Option<&crate::view::UnitView> {
+    // One military unit per tile; lowest id if the view somehow holds more.
+    view.units
+        .iter()
+        .filter(|u| u.pos == target && u.military && is_enemy(view, u.owner))
+        .min_by_key(|u| u.id)
 }
 
 fn is_enemy(view: &PlayerView, owner: PlayerId) -> bool {
@@ -549,6 +558,7 @@ pub(crate) fn aircraft_strike_unit(
     }
     // The plane as a temporary unit standing in its city, as resolution does.
     Some(crate::view::UnitView {
+        exit_path: None,
         id: a.id,
         owner: a.owner,
         kind: a.kind,
@@ -714,6 +724,25 @@ pub fn forecast_attack_mode(
     mode: AttackMode,
 ) -> Option<BattleForecast> {
     let mut forecast = forecast_attack_mode_inner::<true>(view, attacker, target, mode)?;
+    if mode == AttackMode::Melee
+        && let Some(att) = view.units.iter().find(|u| u.id == attacker)
+        && let Some(victim) = enemy_at(view, target)
+        && crate::rules::battle::flower_wars_eligible(
+            view.rule_experiments,
+            view.faction_of(att.owner),
+            att.owner,
+            att.kind,
+            victim.owner,
+            victim.kind,
+        )
+    {
+        forecast.flower_wars_city = view
+            .cities
+            .iter()
+            .filter(|c| c.owner == att.owner && c.occupied_from.is_none())
+            .min_by_key(|c| (c.pos.distance(target), c.id))
+            .map(|c| c.id);
+    }
     // The same staged overflow, counterattack and interception as a pooled assault.
     if view.cities.iter().any(|c| {
         c.pos == target
@@ -804,12 +833,7 @@ fn forecast_attack_mode_inner<const PARTS: bool>(
         .filter(|_| !ranged)
         .and_then(|c| sack_gold(view, c, c.population));
     let city_strike = city.and_then(|c| forecast_city_strike_inner::<PARTS>(view, c, att, att.pos));
-    // One military unit per tile; lowest id if the view somehow holds more.
-    let enemy_unit = view
-        .units
-        .iter()
-        .filter(|u| u.pos == target && u.military && is_enemy(view, u.owner))
-        .min_by_key(|u| u.id);
+    let enemy_unit = enemy_at(view, target);
     // Civ 6 (`combat::city_tile_defender`): a city with HP absorbs the attack and shields its
     // garrison; at 0 HP the garrison defends.
     let garrison = city.and_then(|c| {
@@ -834,8 +858,6 @@ fn forecast_attack_mode_inner<const PARTS: bool>(
         (None, Some(c)) => Defender::City {
             faction: view.faction_of(c.owner),
             population: c.population,
-            walls: c.walls,
-            fort: c.fort_tier(),
             hp: c.hp,
             walls_hp: c.walls_hp,
             era: view.era_of(c.owner),
@@ -866,6 +888,7 @@ fn forecast_attack_mode_inner<const PARTS: bool>(
                 city_hp_percent: None,
                 air_defence: None,
                 spill: None,
+                flower_wars_city: None,
                 liberated_to: None,
                 garrison_at_risk: false,
                 bombard: Some(BombardForecast {
@@ -879,7 +902,7 @@ fn forecast_attack_mode_inner<const PARTS: bool>(
 
     let defeated_city = matches!(defender, Defender::City { hp: 0, .. });
     let wall_tier = match defender {
-        Defender::City { walls, fort, .. } => u8::from(walls) + fort,
+        Defender::City { .. } => city.unwrap().wall_defense().tier,
         Defender::Unit(_) => 0,
     };
     let covered = siege_cover(view, att);
@@ -925,7 +948,7 @@ fn forecast_attack_mode_inner<const PARTS: bool>(
                     view.rule_experiments,
                     faction,
                     population,
-                    wall_tier,
+                    city.unwrap().wall_defense(),
                     covered,
                     hp,
                     era,
@@ -936,7 +959,7 @@ fn forecast_attack_mode_inner<const PARTS: bool>(
                         view.rule_experiments,
                         faction,
                         population,
-                        wall_tier,
+                        city.unwrap().wall_defense(),
                         covered,
                         hp,
                         era,
@@ -1013,6 +1036,7 @@ fn forecast_attack_mode_inner<const PARTS: bool>(
         city_hp_percent,
         air_defence: None,
         spill: None,
+        flower_wars_city: None,
         liberated_to: None,
         garrison_at_risk: false,
         bombard,

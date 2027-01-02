@@ -38,6 +38,8 @@ test('Shift+Return reviews every pending decision; Return on its default control
   await page.keyboard.press('Shift+Enter');
   const dialog = page.getByRole('dialog', { name: 'End turn with decisions pending?' });
   await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText('Units without orders stay put and come back next turn.');
+  await expect(dialog).not.toContainText('closed land');
   await expect(dialog).toContainText('Spearman #0: needs orders');
   await expect(dialog).toContainText('Scout #4: needs orders');
   await expect(dialog).toContainText(/Choose what .+ builds/);
@@ -95,19 +97,20 @@ test('Return ends the turn when all decisions are handled, and focused controls 
   await expect(page.locator('dialog.end-turn-confirmation')).toHaveCount(0);
 });
 
-test('mouse Build advances to research and the city remains reachable from Cities', async ({ page }) => {
+test('a build chosen from Cities stays on that list, and the city remains reachable from it', async ({ page }) => {
   // Cities in the top bar lists every city; a row goes to it.
   const openCity = async () => {
-    await page.getByTestId('cities-button').click();
-    await page.locator('[data-testid="city-row"] .co-city').first().click();
+    const city = page.getByTestId('empire-city').first().getByRole('button');
+    if (!await city.isVisible()) await page.getByTestId('cities-button').click();
+    await city.click();
   };
   await openCity();
   const build = page.getByRole('button', { name: 'Build Spearman', exact: true });
   await build.click();
   await expect(page.locator('.city-panel')).toHaveCount(0);
-  await expect(page.locator('dialog.tech-modal')).toBeVisible();
+  await expect(page.getByTestId('empire-city').first()).toBeVisible();
+  await expect(page.locator('dialog.tech-modal')).toHaveCount(0);
   await expect(page.getByTestId('turn-number')).toHaveText('2');
-  await page.keyboard.press('Escape');
   await openCity();
   await expect(build).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByTestId('queue-hint')).toHaveText('Shift+click to queue');

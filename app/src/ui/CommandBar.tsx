@@ -23,6 +23,7 @@ import { conversationClosed, useIntroducing } from './empireIntro';
 import { ASK_EVENT, chatOf, NO_CHAT, show, turnOf, useAsk, useChat, type AskRequest, type Chat } from './ask/askState';
 import { isQuestion, matchQuestions, QUESTIONS, suggested, type Answer, type AskContext } from './ask/questions';
 import { useEmpire } from '../map/empire';
+import { useEmpirePanel } from '../map/empirePanelShown';
 import { useWholeMap } from '../map/wholeMap';
 import './commandBar.css';
 
@@ -108,8 +109,10 @@ function ModalFrame({ close, input, children }: FrameProps) {
 
 /** Beside the advisor. The game stays in play round it, so it gives way to anything that opens over it. */
 function BesideFrame({ close, input, stage, children }: FrameProps & { stage: 'talk' | 'audience' }) {
-  const frame = useRef<HTMLElement>(null), layout = useStage(stage), started = useRef(useGame.getState().selection), view = useRef(useEmpire.getState().empire);
+  const frame = useRef<HTMLElement>(null), layout = useStage(stage), started = useRef(useGame.getState().selection), view = useRef(useEmpire.getState().empire), had = useRef(useEmpirePanel.getState().beside);
   const quiet = useAdvisor((s) => s.quiet), left = useEmpire((s) => s.empire !== view.current), covered = useGame((s) => s.techOpen || stage === 'audience' && (left || s.selection !== started.current));
+  // The panel beside the map takes the place he stands in: left open, he would be there unseen.
+  const opened = useEmpirePanel((s) => s.beside && !had.current);
   useEffect(() => {
     const from = document.activeElement;
     useAsk.setState({ talking: stage });
@@ -135,7 +138,7 @@ function BesideFrame({ close, input, stage, children }: FrameProps & { stage: 't
     const said = useChat.getState().advice, at = said?.steps[0]?.target;
     if (said && at?.kind === 'tile') useGame.getState().jumpTo(framing(said, at.hex), true);
   }, [placed]);
-  useEffect(() => { if (quiet || covered) close(); }, [quiet, covered]);
+  useEffect(() => { if (quiet || covered || opened) close(); }, [quiet, covered, opened]);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing || document.querySelector('dialog[open]') || document.querySelector(blockers)) return;
@@ -152,7 +155,7 @@ function BesideFrame({ close, input, stage, children }: FrameProps & { stage: 't
   }, []);
   const panel = layout?.panel;
   return createPortal(<>
-    <section ref={frame} role="dialog" aria-label="Your advisor" className={`command-bar beside ${stage}${introducing && layout?.overMap ? ' over-map' : ''}`} data-testid="advisor-talk" onKeyDown={(e) => e.stopPropagation()}
+    <section ref={frame} role="dialog" aria-label="Your advisor" className={`command-bar beside ${stage}${introducing ? ` introducing${layout?.overMap ? ' over-map' : ''}` : ''}`} data-testid="advisor-talk" onKeyDown={(e) => e.stopPropagation()}
       style={panel ? { left: panel.left, width: panel.width, bottom: innerHeight - panel.bottom, maxHeight: panel.maxHeight, paddingLeft: stage === 'audience' && layout.figure ? layout.figure.width + 14 : undefined } : { visibility: 'hidden' }}>{children}</section>
     {stage === 'talk' && <AdvisorTail of={frame} />}
   </>, document.body);

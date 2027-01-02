@@ -79,6 +79,10 @@ pub(crate) fn economy_value_with_wonders(
     p: PlayerId,
     wonders: &[(usize, crate::wonders::Wonder)],
 ) -> i32 {
+    if let Some(yields) = economy::supplied_yields(state, p, wonders) {
+        let value = |y: &crate::types::Yields| y.gold.saturating_add(y.production);
+        return yields.values().map(value).fold(0, i32::saturating_add);
+    }
     let denials = economy::denial_sources(state, p);
     state
         .cities_of(p)

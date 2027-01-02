@@ -79,7 +79,7 @@ it('opens Diplomacy when clicking a met rival medallion', () => {
   });
 
   act(() => host.querySelector<HTMLButtonElement>(`[data-testid="leader-ribbon-team-${metTeam}"]`)!.click());
-  expect(useGame.getState().diplomacyOpen).toBe(true);
+  expect(useEmpirePanel.getState()).toMatchObject({ beside: true, section: 'Diplomacy' });
   expect(useGame.getState().diplomacyTeam).toBe(metTeam);
 });
 
@@ -281,7 +281,7 @@ it('Return on a focused native button outside Rivals (e.g. Ready anyway) is not 
   }
 });
 
-it('routes Diplomacy, Deals, and Quick deals through the leader ribbon', () => {
+it('routes Diplomacy, deals and prices in Trade through the leader ribbon', () => {
   const aiRivals = base.players.filter((p) => p.team !== base.team && p.alive && !p.is_human);
   const metTeams = [base.team, ...aiRivals.map((p) => p.team)];
   const actions = aiRivals.map((p) => ({
@@ -293,6 +293,7 @@ it('routes Diplomacy, Deals, and Quick deals through the leader ribbon', () => {
   const view: PlayerView = {
     ...base,
     turn: 8,
+    market: [{ kind: 'Iron', q: 0, can_sell: 0 }] as never,
     diplomacy: { ...base.diplomacy, deals: true, met: metTeams, actions },
   };
   const baseCtx = { view, orders: [], selection: null, humans: 1, canSuggestDeal: true };
@@ -340,7 +341,7 @@ it('updates the rendered Advisor card instruction in lockstep when the live ring
     const skipOrders = readyView.units.filter((u) => u.owner === readyView.me).map((u) => ({ type: 'SkipUnit' as const, unit: u.id }));
     act(() => {
       useAdvisor.setState({ enabled: true, seen: ['welcome', 'report', 'howToWin', 'move', 'build', 'research', 'endTurn', 'cities', 'mapYields', 'autoExplore'], turnSkipped: EMPTY_TURN_SCOPE });
-      useGame.setState({ views: [readyView], orders: [skipOrders], selection: null, diplomacyOpen: false, techOpen: false, reportOpen: false });
+      useGame.setState({ views: [readyView], orders: [skipOrders], selection: null, techOpen: false, reportOpen: false });
       root.render(<div className="game"><div data-game-map="" tabIndex={-1} /><VpTrack /><Advisor /></div>);
     });
 

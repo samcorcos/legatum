@@ -270,7 +270,11 @@ fn building_gold(state: &GameState, c: &City) -> i64 {
 /// doubling.
 fn with_defences(state: &GameState, c: &City, mut b: Breakdown) -> Breakdown {
     let base = i64::from(b.total);
-    let walls = i64::from(c.walls_level) * i64::from(WALLS_PERCENT);
+    let walls = if c.walls_complete() {
+        i64::from(c.walls_level) * i64::from(WALLS_PERCENT)
+    } else {
+        0
+    };
     let guards = i64::from(guards(state, c));
     let guard_percent = guards * i64::from(GUARD_PERCENT);
     let walls_gold = base * walls / 100;
@@ -757,6 +761,8 @@ pub(crate) fn hand_over(
         }
     }
     let c = state.cities.get_mut(&city).expect("checked");
+    // Fractions use the previous owner's Walls price.
+    c.walls_fraction = 0;
     c.owner = to;
     c.razing = false;
     c.governor_pick = None;

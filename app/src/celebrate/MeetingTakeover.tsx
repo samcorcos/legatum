@@ -3,7 +3,7 @@ import { useEffect, useRef } from 'react';
 import { FACTION_INFO } from '../data';
 import { relationWith } from '../diplomacy';
 import { empireNameOf, knownPlayers } from '../empires';
-import { FACTION_SHEETS } from '../factionSheets';
+import { counteredBy, sheetPairs } from '../factionSheets';
 import { feel, useCombatFx } from '../feel';
 import { useGame } from '../store';
 import { Crest } from '../brand/ornaments';
@@ -43,7 +43,7 @@ export function MeetingTakeover({ moment, dismiss }: { moment: Moment; dismiss()
   useMeetingMusic(lead?.faction);
   if (!view || !card || !lead) return null;
   const info = FACTION_INFO[lead.faction];
-  const sheet = FACTION_SHEETS[lead.faction];
+  const counter = counteredBy(lead.faction, view.rule_experiments);
   const relation = relationWith(view, card.team)?.state ?? 'Peace';
   const greeting = relation === 'War' ? { line: MEETING_AT_WAR[lead.faction] } : GREETING[lead.faction];
   const name = empireNameOf(card.members.map((m) => view.players.find((p) => p.id === m.id)).filter((p): p is NonNullable<typeof p> => !!p), knownPlayers(view));
@@ -53,10 +53,10 @@ export function MeetingTakeover({ moment, dismiss }: { moment: Moment; dismiss()
   const peoples = [...new Set(card.members.map((m) => m.faction))];
   const two = peoples.length > 1;
   const about = peoples.map((f) => {
-    const sh = FACTION_SHEETS[f];
+    const pairs = sheetPairs(f, view.rule_experiments);
     // A row written for the piece's own card stays out only when it leans on that card's header ("Iron Working unlocks it").
-    const strengths = sh.pairs.filter((p) => p.strength && p.strengthIcon && !(p.onCard && /\bunlocks it\b/.test(p.strength))).slice(0, two ? 2 : 3);
-    const prices = sh.pairs.filter((p) => p.price && p.priceIcon).slice(0, two ? 1 : 2);
+    const strengths = pairs.filter((p) => p.strength && p.strengthIcon && !(p.onCard && /\bunlocks it\b/.test(p.strength))).slice(0, two ? 2 : 3);
+    const prices = pairs.filter((p) => p.price && p.priceIcon).slice(0, two ? 1 : 2);
     return { faction: f, name: FACTION_INFO[f].name, strengths, prices };
   });
   const them = view.players.filter((p) => p.team === card.team);
@@ -64,7 +64,7 @@ export function MeetingTakeover({ moment, dismiss }: { moment: Moment; dismiss()
   const vp = them.reduce((n, p) => n + p.vp, 0);
   const where = whereLine(card.where);
   const close = () => { feel.select(); dismiss(); showMeetingPlace(card); };
-  const diplomacy = () => { feel.select(); dismiss(); useGame.getState().set({ ...(showEmpire(card.team) ? {} : { diplomacyOpen: true, diplomacyTeam: card.team }), reportOpen: false, techOpen: false }); };
+  const diplomacy = () => { feel.select(); dismiss(); showEmpire(card.team); };
   return <div key={moment.id} className={`era-takeover meeting ${reduced ? 'reduced' : ''}`} role="dialog" aria-modal="true" aria-label={`You meet ${name}`}
     data-testid="meeting-takeover" data-people={lead.faction} data-tier={moment.tier}>
     <div className="et-art" aria-hidden="true">
@@ -103,7 +103,7 @@ export function MeetingTakeover({ moment, dismiss }: { moment: Moment; dismiss()
             {two && <h4 className="mt-people-name">{a.name}</h4>}
             {a.prices.map((p, i) => <MedallionRow key={i} icon={p.priceIcon!} tone="bad" sign="Weakness">{asTheirs(p.price!)}</MedallionRow>)}
           </div>)}
-          {!two && sheet.counteredBy && <p className="mt-counter"><b>To face them:</b> {sheet.counteredBy}</p>}
+          {!two && counter && <p className="mt-counter"><b>To face them:</b> {counter}</p>}
         </div>
         <div className="et-col mt-between" data-testid="meeting-between">
           <h3>Between you</h3>

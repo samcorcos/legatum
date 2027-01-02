@@ -17,9 +17,8 @@
 //! - **Camps** appear from turn [`FIRST_CAMP_TURN`] on unowned, passable land that
 //!   no empire can see, at least [`CAMP_MIN_CITY_DISTANCE`] tiles from every city,
 //!   [`CAMP_MIN_UNIT_DISTANCE`] from every empire's unit and [`CAMP_MIN_CAMP_DISTANCE`] from
-//!   another camp. A third of the map's camp target appears at once (Civ 6 places 33% at
-//!   the start), then one more every [`CAMP_INTERVAL`] turns while below the target (one camp
-//!   per [`LAND_TILES_PER_CAMP`] land tiles, at most one per two empires).
+//!   another camp. One appears every [`CAMP_INTERVAL`] turns, if a tile fits. There is no limit
+//!   on their number.
 //! - **Each camp** starts with a guard that never leaves and a scout. A slow timer replaces a
 //!   lost guard or scout and adds one roaming raider. Roamers wander within [`ROAM_RADIUS`] of
 //!   the camp but keep [`ROAM_CITY_DISTANCE`] from every city; only raids come close. Units
@@ -73,10 +72,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 /// First turn a camp can appear.
 pub const FIRST_CAMP_TURN: u32 = 10;
-/// Turns between new camps once the first wave is placed.
-pub const CAMP_INTERVAL: u32 = 12;
-/// Camp target: one per this many passable land tiles, at most one per two empires.
-pub const LAND_TILES_PER_CAMP: usize = 120;
+/// Turns between new camps.
+pub const CAMP_INTERVAL: u32 = 6;
 /// Civ 6 uses 4; our cities sit closer together (4 apart, 2-tile work radius), and at 4 a
 /// camp's guard pinned many capitals' first settling sites (sims: 5-7% of empires never
 /// founded a second city), so camps keep two more tiles away.
@@ -125,7 +122,7 @@ pub const BARBARIAN_XP_MAX_LEVEL: u8 = 1;
 pub const ROME_FRONTIER_RANGE: i32 = 10;
 /// Spawn-site weight multiplier for valid fogged camp tiles on Rome's frontier.
 const ROME_FRONTIER_WEIGHT: usize = 3;
-/// Natural barbarian camp target inside each living Roman empire's frontier on the opening wave.
+/// Natural barbarian camps inside each living Roman empire's frontier on the opening wave.
 pub const ROME_FRONTIER_OPENING_CAMPS: usize = 2;
 /// A barbarian below this HP stops raiding and falls back to its camp to heal (or pillages a
 /// Farm or Pasture it stands on, which heals it).
@@ -150,7 +147,7 @@ pub struct BarbarianState {
     /// Live camps in id order.
     pub camps: Vec<Camp>,
     pub next_camp_id: u32,
-    /// Turn the last camp appeared; 0 before the first wave.
+    /// Turn a camp was last due, whether or not a tile fitted; 0 before the first.
     pub last_camp_turn: u32,
     /// Last-known camp tiles per team: what each team's fog of war shows.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -183,8 +180,7 @@ pub struct Camp {
     pub next_raid_turn: u32,
     pub next_spawn_turn: u32,
     /// Raised by this empire's Call the warbands rite (`Action::CallTheWild`): an ordinary camp in
-    /// every way except that borders never disperse it, it is outside the natural camp target,
-    /// and its raiser gets no Gold for clearing it.
+    /// every way except that borders never disperse it and its raiser gets no Gold for clearing it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rite: Option<PlayerId>,
     /// Gold carried home from pillage, burned cities and looted capitals; the camp spends it on
@@ -242,11 +238,6 @@ impl BarbarianState {
 
     pub fn camp_at(&self, h: Hex) -> Option<&Camp> {
         self.camps.iter().find(|c| c.pos == h)
-    }
-
-    /// Camps the natural spawner counts toward the map's target: rite camps are outside it.
-    pub fn natural_camps(&self) -> usize {
-        self.camps.iter().filter(|c| c.rite.is_none()).count()
     }
 }
 
@@ -344,21 +335,6 @@ pub fn unit_kinds(state: &GameState) -> (UnitKind, UnitKind) {
     let melee = latest(MELEE_LINE, UnitKind::Spearman);
     let ranged = latest(RANGED_LINE, UnitKind::Archer);
     (melee, ranged)
-}
-
-/// Camps the map supports: one per `LAND_TILES_PER_CAMP` passable land tiles, at most one per
-/// two empires, at least one.
-pub fn camp_target(state: &GameState) -> usize {
-    let land = state
-        .map
-        .tiles
-        .iter()
-        .enumerate()
-        .filter(|(i, t)| t.terrain.move_cost().is_some() && !state.overseas(state.map.hex_at(*i)))
-        .count();
-    (land / LAND_TILES_PER_CAMP)
-        .min(state.players.len().div_ceil(2))
-        .max(1)
 }
 
 /// Compass direction from `from` toward `to` ("north-east", ...), for raid warnings that
@@ -771,7 +747,7 @@ fn scout_goto(
 /// Strength of empire unit `d` defending where it stands (its promotions, terrain and rest count).
 fn defence_of(state: &GameState, d: &crate::state::Unit) -> i32 {
     let terrain = state.map.get(d.pos).map_or(Terrain::Plains, |t| t.terrain);
-    let off = state.setup.rule_experiments.faction_rules_off;
+    let off = state.setup.rule_experiments.fighting_rules();
     let faction = state.player(d.owner).faction;
     let made_by = state.made_by(d);
     combat::unit_defense_total_rules(
@@ -839,7 +815,7 @@ fn odds(u: &crate::state::Unit, attack: i32, defence: i32) -> (i32, i32) {
 
 /// Expected damage empire unit `v` deals to barbarian `u` standing at `at`.
 fn blow(state: &GameState, v: &crate::state::Unit, u: &crate::state::Unit, at: Hex) -> i32 {
-    let off = state.setup.rule_experiments.faction_rules_off;
+    let off = state.setup.rule_experiments.fighting_rules();
     let faction = state.player(v.owner).faction;
     let made_by = state.made_by(v);
     let level = super::promotion::level_for_rules(off, faction, v.xp);
@@ -898,7 +874,7 @@ fn city_strength(state: &GameState, city: &City) -> i32 {
         state.setup.rule_experiments,
         state.player(city.owner).faction,
         city.population,
-        city.wall_tier(),
+        city.wall_defense(),
         0,
         city.hp,
         state.era_of(city.owner),
@@ -2146,34 +2122,15 @@ fn spawn_camps(state: &mut GameState, barb: &mut BarbarianState, events: &mut Ve
         return;
     }
     let first_wave = barb.last_camp_turn == 0;
-    let wave_due = first_wave || state.turn >= barb.last_camp_turn + CAMP_INTERVAL;
-    let target = camp_target(state);
-    let home_camps = barb
-        .camps
-        .iter()
-        .filter(|c| c.rite.is_none() && !state.overseas(c.pos))
-        .count();
-    let want = if first_wave {
-        target.div_ceil(3)
-    } else if wave_due {
-        1
-    } else {
-        0
-    };
-    let mut want = want.min(target.saturating_sub(home_camps));
-    let mut rome_players: BTreeMap<PlayerId, Vec<Hex>> = BTreeMap::new();
-    if wave_due {
-        for c in state.cities.values() {
-            if is_rome_frontier(state, c.owner) {
-                rome_players.entry(c.owner).or_default().push(c.pos);
-            }
-        }
-    }
-    if want == 0
-        && rome_players.is_empty()
-        && !(first_wave && state.setup.rule_experiments.colonies)
-    {
+    if !first_wave && state.turn < barb.last_camp_turn + CAMP_INTERVAL {
         return;
+    }
+    barb.last_camp_turn = state.turn;
+    let mut rome_players: BTreeMap<PlayerId, Vec<Hex>> = BTreeMap::new();
+    for c in state.cities.values() {
+        if is_rome_frontier(state, c.owner) {
+            rome_players.entry(c.owner).or_default().push(c.pos);
+        }
     }
     let mut seen = BitSet::new(state.map.len());
     for team in state.teams() {
@@ -2198,39 +2155,35 @@ fn spawn_camps(state: &mut GameState, barb: &mut BarbarianState, events: &mut Ve
         }
     }
     // On each camp wave, guarantee each living Roman empire plausible-city frontier camps
-    // (2 on the opening wave, 1 on subsequent waves if empty) even when distant camps already
-    // fill `camp_target`, counting against `want` so normal waves do not double-spawn.
-    if wave_due {
-        let desired = if first_wave {
-            ROME_FRONTIER_OPENING_CAMPS
-        } else {
-            1
-        };
-        for (&owner, cities) in &rome_players {
-            let mut near = barb
-                .camps
-                .iter()
-                .filter(|camp| {
-                    camp.rite.is_none()
-                        && cities
-                            .iter()
-                            .any(|rc| rc.distance(camp.pos) <= ROME_FRONTIER_RANGE)
-                })
-                .count();
-            while near < desired {
-                let Some(pos) = pick_rome_frontier_site(state, barb, &seen, owner, cities) else {
-                    break;
-                };
-                spawn_camp_at(state, barb, pos, events);
-                want = want.saturating_sub(1);
-                near += 1;
-            }
+    // (2 on the opening wave, 1 on subsequent waves if empty). If any is placed, the wave has no
+    // separate random camp.
+    let mut placed = false;
+    let desired = if first_wave {
+        ROME_FRONTIER_OPENING_CAMPS
+    } else {
+        1
+    };
+    for (&owner, cities) in &rome_players {
+        let mut near = barb
+            .camps
+            .iter()
+            .filter(|camp| {
+                camp.rite.is_none()
+                    && cities
+                        .iter()
+                        .any(|rc| rc.distance(camp.pos) <= ROME_FRONTIER_RANGE)
+            })
+            .count();
+        while near < desired {
+            let Some(pos) = pick_rome_frontier_site(state, barb, &seen, owner, cities) else {
+                break;
+            };
+            spawn_camp_at(state, barb, pos, events);
+            placed = true;
+            near += 1;
         }
     }
-    for _ in 0..want {
-        let Some(pos) = pick_site(state, barb, &seen) else {
-            break;
-        };
+    if !placed && let Some(pos) = pick_site(state, barb, &seen) {
         spawn_camp_at(state, barb, pos, events);
     }
 }
@@ -2243,7 +2196,6 @@ fn spawn_camp_at(
 ) {
     let id = barb.next_camp_id;
     barb.next_camp_id += 1;
-    barb.last_camp_turn = state.turn;
     let (melee, _) = unit_kinds(state);
     let guard = spawn(state, melee, pos);
     let scout = place_near(state, pos, true).map(|h| spawn(state, UnitKind::Scout, h));

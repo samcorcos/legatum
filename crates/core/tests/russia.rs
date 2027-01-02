@@ -548,3 +548,287 @@ fn russia_capital_starts_at_population_2_and_can_queue_a_spearman_on_turn_1() {
     assert!(off.cities[&ru].grown_tiles.is_empty());
     assert!(economy::production_blocker(&off, &off.cities[&ru], spear, true).is_some());
 }
+
+/// The new rules for peoples (#5296): soldiers cost 75% less and fight at −20%. Every price and
+/// line says so, and nothing else about them changes.
+#[test]
+fn the_peoples_test_makes_soldiers_cheaper_and_weaker() {
+    let spearman = ProductionItem::Unit {
+        unit: UnitKind::Spearman,
+    };
+    let scout = ProductionItem::Unit {
+        unit: UnitKind::Scout,
+    };
+    let game = |on: bool| {
+        let mut s = test_game(&[(Faction::Russia, 0), (Faction::Rome, 1)]);
+        s.setup.rule_experiments.peoples_test = on;
+        let city = found(&mut s, P0, Hex::from_offset(5, 5), 2);
+        (s, city)
+    };
+    let listed = legatum_core::data::item_cost(spearman);
+    for (on, percent, line) in [(false, 50, "−50%"), (true, 25, "−75%")] {
+        let (s, id) = game(on);
+        let city = &s.cities[&id];
+        let cost = listed * percent / 100;
+        assert_eq!(economy::production_cost(&s, P0, spearman), cost);
+        assert!(economy::consumes_population(&s, P0, spearman));
+        let quote = economy::buy_quote(&s, city, spearman).expect("a price");
+        let text = format!("{quote:?}");
+        assert!(text.contains(line), "{text}");
+        let rules = s.setup.rule_experiments.fighting_rules();
+        let b = legatum_core::combat::unit_attack_strength_for_rules(
+            rules,
+            Faction::Russia,
+            Faction::Russia,
+            UnitKind::Spearman,
+            100,
+            0,
+        );
+        assert_eq!(b.total, if on { 16 } else { 18 });
+    }
+    let price = |on: bool| {
+        let (s, id) = game(on);
+        economy::buy_quote(&s, &s.cities[&id], spearman).map(|q| q.gold_price(0))
+    };
+    assert!(price(true) < price(false));
+    // Scouts and other peoples pay and fight as before.
+    let ((on, _), (off, _)) = (game(true), game(false));
+    assert_eq!(
+        economy::production_cost(&on, P0, scout),
+        economy::production_cost(&off, P0, scout)
+    );
+    assert_eq!(economy::production_cost(&on, P1, spearman), listed);
+}
+
+const CONSCRIPT: ProductionItem = ProductionItem::Unit {
+    unit: UnitKind::Musketman,
+};
+
+/// A Russian city of `pop` at (5, 5) that knows Gunpowder and has the materials for many soldiers.
+fn conscripts_game(on: bool, pop: i32) -> (GameState, CityId) {
+    let mut s = test_game(&[(Faction::Russia, 0), (Faction::Rome, 1)]);
+    s.setup.rule_experiments.peoples_test = on;
+    s.setup.rule_experiments.industry = true;
+    let city = found(&mut s, P0, Hex::from_offset(5, 5), pop);
+    found(&mut s, P1, Hex::from_offset(14, 10), 2);
+    let needs = data::unit_requires(s.setup.rule_experiments, UnitKind::Musketman);
+    s.player_mut(P0).techs.extend(needs);
+    s.player_mut(P0).gold = 5000;
+    for cost in industry::unit_costs(s.setup.rule_experiments, UnitKind::Musketman) {
+        s.player_mut(P0).stock.insert(cost.kind, cost.amount * 2);
+    }
+    (s, city)
+}
+
+fn orders(mine: Vec<Order>) -> BTreeMap<PlayerId, Vec<Order>> {
+    BTreeMap::from([(P0, mine), (P1, vec![])])
+}
+
+fn muskets(s: &GameState) -> Vec<Hex> {
+    s.units_of(P0)
+        .filter(|u| u.kind == UnitKind::Musketman)
+        .map(|u| u.pos)
+        .collect()
+}
+
+/// Fill every tile around `s`'s city but `free` of them, and the city itself.
+fn crowd(s: &mut GameState, city: CityId, free: usize) {
+    let pos = s.cities[&city].pos;
+    let mut tiles = pos.neighbors().to_vec();
+    tiles.sort();
+    for tile in std::iter::once(pos).chain(tiles.into_iter().skip(free)) {
+        game::spawn_unit(s, P0, UnitKind::Spearman, tile);
+    }
+}
+
+#[test]
+fn one_purchase_gives_two_conscripts_for_one_price_and_two_population() {
+    let price = |on: bool| {
+        let (s, c) = conscripts_game(on, 5);
+        economy::buy_cost_for(&s, &s.cities[&c], CONSCRIPT).expect("a price")
+    };
+    for (on, units) in [(false, 1), (true, 2)] {
+        let (s, c) = conscripts_game(on, 5);
+        let view = player_view(&s, P0);
+        let detail = view
+            .cities
+            .iter()
+            .find(|v| v.id == c)
+            .unwrap()
+            .detail
+            .as_ref();
+        let option = detail
+            .unwrap()
+            .options
+            .iter()
+            .find(|o| o.item == CONSCRIPT)
+            .expect("offered");
+        assert_eq!(option.units, units);
+        let one = industry::unit_costs(s.setup.rule_experiments, UnitKind::Musketman);
+        assert!(!one.is_empty());
+        for (need, one) in option.supply_needs.iter().zip(&one) {
+            assert_eq!((need.kind, need.amount), (one.kind, one.amount * units));
+        }
+        let gold = s.player(P0).gold;
+        let mut after = s.clone();
+        rules::cities::apply_city_orders(
+            &mut after,
+            P0,
+            &[Order::BuyItem {
+                city: c,
+                item: CONSCRIPT,
+            }],
+            &mut Vec::new(),
+        );
+        // The city first, then the first free tile beside it, as two units bought in turn.
+        let pos = s.cities[&c].pos;
+        let mut beside = pos.neighbors().to_vec();
+        beside.sort();
+        let both = [pos, beside[0]];
+        assert_eq!(muskets(&after), both[..units as usize]);
+        assert_eq!(after.cities[&c].population, 5 - units);
+        assert_eq!(gold - after.player(P0).gold, price(on));
+        for need in &option.supply_needs {
+            let left = after.player(P0).stock.get(&need.kind).copied().unwrap_or(0);
+            assert_eq!(
+                s.player(P0).stock[&need.kind] - left,
+                need.amount,
+                "{:?}",
+                need.kind
+            );
+        }
+        // The upkeep shown counts every unit of the build.
+        let shown = option.upkeep.as_ref().expect("upkeep").gold_per_turn_after;
+        let paid = economy::upkeep(&after, P0) - economy::upkeep(&s, P0);
+        assert_eq!(view.economy.gold_per_turn.total - shown, paid);
+    }
+    // Two for one price, and that price is below the ordinary Musketman's.
+    assert!(price(true) < price(false));
+}
+
+#[test]
+fn one_build_gives_two_conscripts_and_needs_population_3() {
+    for (on, units) in [(false, 1), (true, 2)] {
+        let (mut s, c) = conscripts_game(on, 3);
+        let cost = economy::production_cost(&s, P0, CONSCRIPT);
+        let city = s.cities.get_mut(&c).unwrap();
+        city.producing = Some(CONSCRIPT);
+        city.production_stored = cost;
+        city.food_stored = 0;
+        let next = player_view(&s, P0);
+        let (after, events) = step(s, orders(vec![]));
+        assert_eq!(muskets(&after).len(), units, "{events:?}");
+        assert_eq!(after.cities[&c].population, 3 - units as i32);
+        let detail = next
+            .cities
+            .iter()
+            .find(|v| v.id == c)
+            .unwrap()
+            .detail
+            .as_ref();
+        let mut previews = detail
+            .unwrap()
+            .options
+            .iter()
+            .filter_map(|o| o.upkeep.as_ref());
+        let free = previews.next().expect("a unit with upkeep").free_slots_left;
+        let counted = data::FREE_MILITARY_UNITS - free;
+        assert_eq!(counted, units as i32, "both are in the upkeep forecast");
+    }
+    // At 2 it takes too many people; the ordinary soldier still trains.
+    let (s, c) = conscripts_game(true, 2);
+    let city = &s.cities[&c];
+    let words = "Conscript needs population 3 (Mass Conscription; currently 2)";
+    assert_eq!(
+        economy::buy_blocker(&s, city, CONSCRIPT).as_deref(),
+        Some(words)
+    );
+    assert_eq!(
+        economy::production_blocker(&s, city, CONSCRIPT, true).as_deref(),
+        Some(words)
+    );
+    let spearman = ProductionItem::Unit {
+        unit: UnitKind::Spearman,
+    };
+    assert!(economy::production_blocker(&s, city, spearman, true).is_none());
+    let (s, c) = conscripts_game(false, 2);
+    assert!(economy::production_blocker(&s, &s.cities[&c], CONSCRIPT, true).is_none());
+}
+
+#[test]
+fn conscripts_wait_until_both_have_room_and_materials() {
+    let refusal = |s: &GameState, c: CityId| economy::buy_blocker(s, &s.cities[&c], CONSCRIPT);
+    // Room for one: refused in the words one unit gets with no room at all.
+    let (mut full, c) = conscripts_game(false, 5);
+    crowd(&mut full, c, 0);
+    let no_room = refusal(&full, c).expect("no room");
+    let (mut s, c) = conscripts_game(true, 5);
+    crowd(&mut s, c, 1);
+    assert_eq!(refusal(&s, c), Some(no_room));
+    let cost = economy::production_cost(&s, P0, CONSCRIPT);
+    let city = s.cities.get_mut(&c).unwrap();
+    city.producing = Some(CONSCRIPT);
+    city.production_stored = cost;
+    let (after, _) = step(s.clone(), orders(vec![]));
+    assert!(muskets(&after).is_empty());
+    assert!(after.cities[&c].population >= 5);
+    assert!(
+        after.cities[&c].production_stored >= cost,
+        "progress is kept"
+    );
+    // A second tile frees up, and both step out.
+    let pos = after.cities[&c].pos;
+    let mut after = after;
+    let blocker = after.units_of(P0).find(|u| u.pos != pos).unwrap().id;
+    after.units.remove(&blocker);
+    let (after, _) = step(after, orders(vec![]));
+    assert_eq!(muskets(&after).len(), 2);
+
+    // Materials for one are not enough for two.
+    let (mut s, c) = conscripts_game(true, 5);
+    for held in s.player_mut(P0).stock.values_mut() {
+        *held /= 2;
+    }
+    let blocked = refusal(&s, c).expect("short of materials");
+    assert!(blocked.starts_with("Needs "), "{blocked}");
+    s.setup.rule_experiments.peoples_test = false;
+    assert_eq!(refusal(&s, c), None);
+}
+
+#[test]
+fn the_cossack_is_ordinary_cavalry_and_upgrades_stay_one_for_one() {
+    let (on, _) = conscripts_game(true, 5);
+    let (off, _) = conscripts_game(false, 5);
+    let (on, off) = (on.setup.rule_experiments, off.setup.rule_experiments);
+    let name = |rules: &experiments::RuleExperiments, kind| rules.unit_name(Faction::Russia, kind);
+    assert_eq!(name(&on, UnitKind::Musketman), "Conscript");
+    assert_eq!(name(&on, UnitKind::Cavalry), "Cavalry");
+    assert_eq!(name(&off, UnitKind::Musketman), "Musketman");
+    assert_eq!(name(&off, UnitKind::Cavalry), "Cossack");
+    for (rules, cossack) in [(on, false), (off, true)] {
+        let off = rules.fighting_rules();
+        assert_eq!(
+            data::is_cossack_rules(off, Faction::Russia, UnitKind::Cavalry),
+            cossack
+        );
+        assert!(!data::is_conscript_rules(
+            off,
+            Faction::Rome,
+            UnitKind::Musketman
+        ));
+    }
+    assert_eq!(
+        on.unit_name(Faction::Rome, UnitKind::Musketman),
+        "Musketman"
+    );
+    for (from, to) in [
+        (UnitKind::Pikeman, UnitKind::Musketman),
+        (UnitKind::Musketman, UnitKind::Rifleman),
+    ] {
+        assert_eq!(data::unit_stats(from).upgrades_to, Some(to));
+        assert_eq!(
+            industry::upgrade_costs(on, from, to),
+            industry::upgrade_costs(off, from, to)
+        );
+    }
+}

@@ -381,7 +381,7 @@ impl Planner<'_> {
                     continue;
                 }
                 let (points, delay) = self.production_points(c, opt);
-                if points == 0 {
+                if points == 0 || !self.best_wonder_site(d, opt) {
                     continue;
                 }
                 // Optional investments must not bypass the city planner's defense

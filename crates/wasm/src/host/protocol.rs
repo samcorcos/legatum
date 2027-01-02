@@ -188,6 +188,9 @@ pub struct Status {
     pub seats: Vec<SeatStatus>,
     pub is_local: bool,
     pub staging: Option<StagingState>,
+    /// The game under way plays `RuleExperiments::peoples_test`, so its seats' rules say so.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub peoples_test: bool,
 }
 
 #[derive(Clone, Debug, Serialize)]

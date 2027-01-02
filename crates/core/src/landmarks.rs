@@ -28,6 +28,7 @@ pub fn tile_landmark_check<R: economy::Reason>(
     building: BuildingKind,
     tile: Hex,
     city_pos: Hex,
+    reach: i32,
     city_name: &str,
     on_map: bool,
     is_land: bool,
@@ -42,13 +43,14 @@ pub fn tile_landmark_check<R: economy::Reason>(
     if !on_map {
         return Some(R::word(|| "That tile is off the map".into()));
     }
-    if !is_land
-        || !owned_by_city
-        || tile == city_pos
-        || tile.distance(city_pos) > data::CITY_WORK_RADIUS
-    {
+    if !is_land || !owned_by_city || tile == city_pos || tile.distance(city_pos) > reach {
         return Some(R::word(|| {
-            format!("Choose land owned by {city_name} within three tiles, outside its centre")
+            let reach = if reach == data::CITY_WORK_RADIUS {
+                "three"
+            } else {
+                "five"
+            };
+            format!("Choose land owned by {city_name} within {reach} tiles, outside its centre")
         }));
     }
     if has_landmark_or_wonder {
@@ -68,6 +70,7 @@ pub fn check<R: economy::Reason>(
         building,
         tile,
         city.pos,
+        crate::capital_supply::reach_of(state, city),
         &city.name,
         t.is_some(),
         t.is_some_and(|t| t.terrain.is_land()),
@@ -78,7 +81,7 @@ pub fn check<R: economy::Reason>(
 
 pub fn candidates(state: &GameState, city: &City, building: BuildingKind) -> Vec<ProductionItem> {
     city.pos
-        .within_iter(data::CITY_WORK_RADIUS)
+        .within_iter(crate::capital_supply::reach_of(state, city))
         .filter(|h| check::<economy::Blocked>(state, city, building, *h).is_none())
         .map(|tile| ProductionItem::Wonder { building, tile })
         .collect()

@@ -2,6 +2,7 @@
 // Web Speech API (SpeechRecognition / webkitSpeechRecognition). Only finalized text transcripts
 // (stamped with turn, ISO timestamp, and optional UI focus) are kept and uploaded with the game
 // archive; raw audio is never captured or uploaded by Legatum.
+import { accountsEnabled, getAccountSnapshot } from './platform/accounts';
 import { inDesktopApp } from './platform/app';
 
 export const MAX_LIVE_FEEDBACK = 2000;
@@ -83,6 +84,12 @@ export function getSpeechRecognitionCtor(win: unknown = typeof window !== 'undef
  * it (every attempt fails), so the option is not offered there. */
 export function speechRecognitionSupported(): boolean {
   return !inDesktopApp() && getSpeechRecognitionCtor() !== null;
+}
+
+/** An unanswered check can preserve an opt-in, but only a confirmed grant may start the mic. */
+export function liveFeedbackAccess(account = getAccountSnapshot()): boolean | undefined {
+  if (!account.session || !accountsEnabled() || !speechRecognitionSupported()) return false;
+  return account.liveFeedbackAllowed;
 }
 
 export function clipFeedbackFocus(focus?: LiveFeedbackFocus): LiveFeedbackFocus | undefined {
@@ -167,6 +174,8 @@ export interface LiveFeedbackController {
 
 export interface LiveFeedbackControllerOptions {
   ctor?: SpeechRecognitionCtor | null;
+  /** Recheck even for automatic retries and when a hidden tab becomes visible. */
+  canStart?: () => boolean;
   onState(snap: LiveFeedbackSnapshot): void;
   onFinalText(text: string): void;
   setTimer?: (fn: () => void, ms: number) => ReturnType<typeof setTimeout> | number;
@@ -409,7 +418,7 @@ export function createLiveFeedbackController(opts: LiveFeedbackControllerOptions
   const launch = () => {
     cancelRestart();
     detach();
-    if (!wanted || paused) return;
+    if (!wanted || paused || (opts.canStart && !opts.canStart())) return;
     if (!ctor) {
       fatalError = 'Browser unsupported';
       emit({ status: 'error', speaking: false, interim: '', error: fatalError, offlineSince: null });

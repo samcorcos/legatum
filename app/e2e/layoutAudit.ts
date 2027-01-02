@@ -1,8 +1,8 @@
-import type { Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 
 /** One layout problem found on the current screen. */
 export interface LayoutIssue {
-  kind: 'offscreen' | 'clipped' | 'h-overflow' | 'overlap' | 'text-clipped' | 'text-overflow' | 'small-target';
+  kind: 'offscreen' | 'clipped' | 'h-overflow' | 'overlap' | 'text-clipped' | 'text-overflow' | 'small-target' | 'covered';
   /** A short CSS-ish path to the element, plus its accessible text. */
   where: string;
   detail: string;
@@ -49,6 +49,10 @@ export async function auditOverlaySlots(page: Page): Promise<LayoutIssue[]> {
  * - overlap: two visible controls intersect.
  * - text-clipped: a text element hides overflowing text without an ellipsis or a scrollbar.
  * - text-overflow: text spills sideways out of its own box (into neighbours, or cut further up).
+ * - covered: part of a control or text lies under something that arrived by itself: a notice, the advisor, a legend,
+ *   another panel. What the player opened or aimed (a dialog, a menu, a hover card), a story card and the wait card may
+ *   cover the rest. Counted from a fifth of 15 points. Not counted: two parts of one panel that does not fill the
+ *   window (a sticky header in its list), and a cover the pointer passes through.
  * - small-target: a control smaller than `minTarget` on either side (inline text links exempt).
  */
 export async function auditLayout(page: Page, options: AuditOptions = {}): Promise<LayoutIssue[]> {
@@ -81,6 +85,8 @@ export async function auditLayout(page: Page, options: AuditOptions = {}): Promi
       if (s.visibility !== 'visible' || s.display === 'contents') return false;
       // Walk up for opacity 0 or display none (checkVisibility covers display).
       if (!el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false;
+      // Words for screen readers only are cut to nothing on purpose, by other classes than .sr-only too.
+      if (s.clipPath === 'inset(50%)' || s.clip === 'rect(0px, 0px, 0px, 0px)') return false;
       const b = el.getBoundingClientRect();
       return b.width > 0 && b.height > 0;
     };
@@ -185,6 +191,48 @@ export async function auditLayout(page: Page, options: AuditOptions = {}): Promi
       }
     }
 
+    // A player sees the topmost thing at a point, so ask the browser what that is across each control and text.
+    const covers = new Map<Element, { by: Element; what: string[] }>();
+    const fills = (el: Element) => { const b = el.getBoundingClientRect(); return b.width >= vw * 0.9 && b.height >= vh * 0.9; };
+    for (const el of meaningful) {
+      const v = visibleRect(el), w = v.right - v.left, h = v.bottom - v.top;
+      if (w < 4 || h < 4) continue;
+      // The pointer passes through a hover card, and the browser then skips it: let it answer while it is measured.
+      const style = (el as HTMLElement).style, was = [style.getPropertyValue('pointer-events'), style.getPropertyPriority('pointer-events')];
+      const through = getComputedStyle(el).pointerEvents === 'none';
+      if (through) style.setProperty('pointer-events', 'auto', 'important');
+      const over = new Map<Element, { by: Element; n: number }>(), lines = [...el.getClientRects()];
+      let points = 0;
+      for (const fx of [0.1, 0.3, 0.5, 0.7, 0.9]) for (const fy of [0.15, 0.5, 0.85]) {
+        // A pixel inside the edge: at the edge itself the browser can round to the neighbour.
+        const x = v.left + 1 + (w - 2) * fx, y = v.top + 1 + (h - 2) * fy;
+        if (x < 0 || y < 0 || x >= vw || y >= vh) continue;
+        // Words that wrap leave parts of their box empty.
+        if (!lines.some((l) => x >= l.left && x <= l.right && y >= l.top && y <= l.bottom)) continue;
+        points++;
+        const hit = document.elementFromPoint(x, y);
+        if (!hit || el.contains(hit) || hit.contains(el) || hit.closest('label')?.contains(el)) continue;
+        // A dialog may cover what is outside it, not its own contents.
+        const layer = hit.closest('dialog, [role="dialog"], [role="tooltip"], [data-game-overlay], [data-overlay-slot="story"], .busy');
+        if (layer && !layer.contains(el)) continue;
+        let top = hit;
+        while (top.parentElement && !top.parentElement.contains(el)) top = top.parentElement;
+        // Two parts of one panel are that panel's own design (a Buy button on its row, a sticky head over its list).
+        if (!top.parentElement || !fills(top.parentElement) || fills(hit)) continue;
+        over.set(top, { by: hit, n: (over.get(top)?.n ?? 0) + 1 });
+      }
+      if (through) style.setProperty('pointer-events', was[0], was[1]);
+      for (const [top, { by, n }] of over) {
+        if (n < points * 0.2) continue;
+        const entry = covers.get(top) ?? { by, what: [] };
+        entry.what.push(`${describe(el)} (${Math.round((100 * n) / points)}%)`);
+        covers.set(top, entry);
+      }
+    }
+    for (const [top, { by, what }] of covers) {
+      issues.push({ kind: 'covered', where: describe(top), detail: `${describe(by)} lies over ${what.slice(0, 4).join('; ')}${what.length > 4 ? `; and ${what.length - 4} more` : ''}` });
+    }
+
     for (const el of controls) {
       if (el.matches('a') && el.parentElement && getComputedStyle(el).display === 'inline') continue;
       // A checkbox or radio inside its label: the label is the target.
@@ -198,6 +246,19 @@ export async function auditLayout(page: Page, options: AuditOptions = {}): Promi
   }, { minTarget: options.minTarget ?? 32 }) as Promise<LayoutIssue[]>;
 }
 
+/** Problems that mean something can't be seen or reached. */
+const BLOCKING: LayoutIssue['kind'][] = ['offscreen', 'clipped', 'h-overflow', 'text-clipped', 'covered'];
+export const blocking = (issues: LayoutIssue[]) => issues.filter((i) => BLOCKING.includes(i.kind));
+
+/**
+ * Everything on screen can be seen and reached. The advisor and the map settle up to a second after a change, so a
+ * problem counts only if it is still there when the screen has had time to settle.
+ */
+export async function expectAllInView(page: Page, what: string, known: (issue: LayoutIssue) => boolean = () => false) {
+  await expect.soft.poll(async () => blocking([...await auditOverlaySlots(page), ...await auditLayout(page, { minTarget: 24 })]).filter((i) => !known(i)),
+    { message: `${what}: everything is in view`, intervals: [500, 500, 1000], timeout: 4_000 }).toEqual([]);
+}
+
 /**
  * The visible text of the current screen as blocks, cut the way a reader reads: each text node joins the
  * text of its nearest block-level element (by tag, like `htmlBlocks` in `src/test/textArtifacts.ts`, never
@@ -208,10 +269,13 @@ export async function visibleTextBlocks(page: Page): Promise<string[]> {
   return page.evaluate(() => {
     const BLOCK = 'p, div, li, ul, ol, dl, dt, dd, h1, h2, h3, h4, h5, h6, tr, td, th, table, section, article, header, footer, button, summary, details, dialog, nav, aside, figure, figcaption, select, option, label, form, blockquote';
     const blocks = new Map<Element, string>();
-    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-      const text = node.textContent ?? '';
-      const parent = node.parentElement;
+      // A number field inside a sentence reads as its number: "for up to 9 each".
+      const field = node instanceof HTMLInputElement && (node.type === 'text' || node.type === 'number') ? node : null;
+      if (node instanceof Element && !field) continue;
+      const text = field ? field.value : node.textContent ?? '';
+      const parent = field ?? node.parentElement;
       if (!text.trim() || !parent || parent.closest('script, style, noscript, [aria-hidden="true"], [inert]')) continue;
       if (!parent.checkVisibility({ visibilityProperty: true })) continue;
       const block = parent.closest(BLOCK) ?? document.body;

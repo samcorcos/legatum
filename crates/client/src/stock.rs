@@ -4,7 +4,7 @@ use legatum_core::experiments::RuleExperiments;
 use legatum_core::industry::{self, Cost, SupplyKind};
 use legatum_core::kind_set::KindSet;
 use legatum_core::stockpile::{self, Stock, StockpileView, amount_of};
-use legatum_core::types::{BuildingKind, ProductionItem};
+use legatum_core::types::{BuildingKind, Faction, ProductionItem};
 use legatum_core::view::PlayerView;
 use legatum_core::{CityId, TechId, UnitKind};
 use std::collections::BTreeMap;
@@ -12,6 +12,7 @@ use std::collections::BTreeMap;
 #[derive(Clone)]
 pub struct PlannedStock<'v> {
     rules: RuleExperiments,
+    faction: Faction,
     techs: KindSet<TechId>,
     /// The viewer's stockpiles as the turn began: their income and hint word the refusals. Empty in a view built
     /// without them, where nothing is refused.
@@ -26,6 +27,7 @@ impl<'v> PlannedStock<'v> {
         let own = view.cities.iter().filter(|c| c.owner == view.me);
         Self {
             rules: view.rule_experiments,
+            faction: view.faction_of(view.me),
             techs: view.research.known.iter().copied().collect(),
             rows: &view.stockpiles,
             held: view.stockpiles.iter().map(|s| (s.kind, s.held)).collect(),
@@ -40,7 +42,7 @@ impl<'v> PlannedStock<'v> {
     }
 
     fn costs(&self, item: ProductionItem) -> Vec<Cost> {
-        industry::item_costs(self.rules, &self.techs, item)
+        industry::item_costs(self.rules, self.faction, &self.techs, item)
     }
 
     /// Set aside for builds in progress, outside `except` (a city whose build is replaced).

@@ -5,7 +5,7 @@ import { act } from 'react';
 import { expect, it } from 'vitest';
 import { missionTree } from '../missions/catalog';
 import { PEOPLE_HISTORY } from '../peopleHistory';
-import { FACTION_INFO, RULES, WORK_RADIUS, TILE_GOLD_BASE, TILE_GOLD_PER_TILE, tileRingPercent } from '../data';
+import { FACTION_INFO, RULES, WORK_RADIUS, TILE_GOLD_BASE, TILE_GOLD_PER_TILE, tileRingPercent, eraWords } from '../data';
 import { TREATY_DEFINITION, allianceTerms } from '../treaties';
 import { eraResource } from '../resources';
 import { useGame } from '../store';
@@ -37,7 +37,10 @@ it('explains Peace, Alliance and War with Gold costs from the core snapshot', ()
   expect(turns).toContain(`A betrayed team won’t ally with the betrayer for ${terms.betrayalTurns} turns`);
   expect(turns).toContain('While the record lasts, other AI empires ask more for an Alliance and won’t lend the betrayer Gold. They ignore it if they haven’t met the betrayed empire, are at War with it, or it is close to winning or the coalition’s target. They also overlook it when the betrayer is helping to stop a leader.');
   expect(turns).toContain(`starts a ${RULES.treaty.guaranteeTurns}-turn truce`);
-  expect(turns).toContain('Quick deals</b> in Diplomacy shows available prices for Open Borders, Peace and an Alliance');
+  expect(plainTurns).toContain('Diplomacy lists the empires you have met, and says what each would agree to now.');
+  expect(plainTurns).toContain('To buy or sell goods, open Trade and choose a material or Food.');
+  // The windows the sections replaced, and the close view, which is called Tactical.
+  for (const section of GUIDE_SECTIONS) expect(renderToStaticMarkup(<GuideContent section={section.id} />), section.id).not.toMatch(/Quick deals|Cities overview|Cities screen|Relations tab|Lump Gold/);
   expect(cities).toContain('After you have researched every technology');
   expect(start + turns).not.toMatch(/Every other team is at war|no diplomacy|Pact|trust|exit notice/);
 });
@@ -46,7 +49,7 @@ it('defines Peace, Alliance and War in one line each, before the detailed rules'
   const turns = renderToStaticMarkup(<GuideContent section="turns" />);
   const ladder = turns.indexOf('guide-ladder');
   expect(ladder).toBeGreaterThan(turns.indexOf('Diplomacy: Peace, Alliance or War'));
-  expect(ladder).toBeLessThan(turns.indexOf('Peace keeps borders closed'));
+  expect(ladder).toBeLessThan(turns.indexOf('At Peace you need an Alliance or Open Borders'));
   for (const kind of ['Peace', 'Alliance', 'War'] as const) expect(turns).toContain(`<b>${kind}</b> ${TREATY_DEFINITION[kind]}`);
 });
 
@@ -89,7 +92,7 @@ it('teaches the exported era curve, pre-Modern class bonus, Keshig upgrade and b
   // The Guide gives one figure, so every step must be equal.
   expect(new Set(RULES.eraCurve.stepPercent).size).toBe(1);
   expect(combat).toContain(`The melee line grows about ${RULES.eraCurve.stepPercent[0]}% stronger each era.`);
-  expect(combat).toContain(`before the ${RULES.eraNames[RULES.triangleEndsAtEraTier]} era`);
+  expect(combat).toContain(`before the ${eraWords(RULES.eraNames[RULES.triangleEndsAtEraTier]!)}`);
   expect(combat).toContain(`+${RULES.classBonusPercent}% of its strength`);
   expect(combat).toContain('bonus, so keep your counter units up to date.');
   expect(combat).not.toMatch(/two fights in three|class bonus is larger than one era|bites the same in every era|reliable only in the early eras/);
@@ -110,7 +113,7 @@ it('names every scoring category and the current-era research queue controls', (
   expect(controls).toContain('Click a technology to switch your research path to it, with anything it needs queued ahead of it. Shift+click or click + to add it to your queue.');
   expect(controls).not.toContain('Shift+click researches');
   expect(cities).toContain('Clicking a new technology switches your research path to it; Shift+click or the card’s + button adds it (and anything it needs) to the end of your queue instead.');
-  expect(cities).toContain('hover a card to preview the path a click would switch to and when it would finish. Hover its + button, or hold Shift, to preview adding it to your queue.');
+  expect(cities).toContain('previews the path a click would switch to, and when it would finish. Hover its + button, or hold Shift, to preview adding it to your queue.');
   expect(cities).not.toContain('Each click on a new technology adds it to the end of the queue.');
   expect(cities).toContain('Once you know Education, a technology with this discount costs a further 5% less.');
   expect(cities).toContain('Electricity unlocks Stock Exchanges and adds 1 Science for each University and Research Lab.');
@@ -160,7 +163,7 @@ it('explains map resources, reveals and stockpiles (G11)', () => {
   // The era table: era, resource, what uses it, and what reveals it.
   const text = (html: string) => html.replace(/<[^>]*>/g, '').trim();
   const rows = [...cities.matchAll(/<tr>(.*?)<\/tr>/g)].filter((m) => m[1].startsWith('<td')).map((m) => [...m[1].matchAll(/<td(?: [^>]*)?>(.*?)<\/td>/g)].map((c) => text(c[1])));
-  expect(rows.map((r) => `${r[0]} ${r[1]}`)).toEqual(['Ancient None', 'Classical Iron', 'Medieval Iron', 'Renaissance Niter', 'Industrial Coal', 'Machine Age Oil', 'World War Oil', 'Modern Silicon', `Future ${eraResource(8)}`,
+  expect(rows.map((r) => `${r[0]} ${r[1]}`)).toEqual(['Ancient None', 'Classical Iron', 'Medieval Iron', 'Renaissance Niter', 'Industrial Coal', 'Machine Age Oil', 'Electronic Age Oil', 'Modern Silicon', `Future ${eraResource(8)}`,
     'Forge (Germany’s Ruhr Foundry) 40 Iron · 20 Coal', 'Munitions Works 40 Niter · 20 Iron', 'Factory (upgrades a Forge) 50 Steel · 50 Coal', 'Chip Fab 50 Silicon · 30 Machines']);
   expect(rows[3]).toEqual(['Renaissance', 'Niter', 'Musketmen and Arquebusiers cost Munitions, from a Munitions Works, which turns Niter and Iron into them. Cuirassiers cost Steel', 'Gunpowder']);
   expect(rows[4][3]).toBe('Iron Working');
@@ -269,7 +272,7 @@ it('lists the nine world wonders one per line, in era order', () => {
   const doc = document.createElement('div');
   doc.innerHTML = renderToStaticMarkup(<GuideContent section="victory" />);
   const lines = [...doc.querySelectorAll('[data-testid="guide-wonder-list"] li')].map(li => li.textContent ?? '');
-  expect(lines.map(l => l.split(':')[0])).toEqual(['Ancient', 'Classical', 'Medieval', 'Renaissance', 'Industrial', 'Machine Age', 'World War', 'Modern', 'Future']);
+  expect(lines.map(l => l.split(':')[0])).toEqual(['Ancient', 'Classical', 'Medieval', 'Renaissance', 'Industrial', 'Machine Age', 'Electronic Age', 'Modern', 'Future']);
   expect(lines[2]).toBe('Medieval: the Grand Canal (Guilds, +2 Gold, or +2 Food for the Inca).');
 });
 
