@@ -7,7 +7,7 @@
 import { canTrade, howToGet } from '../market';
 import { distance, hexAt, hexEq, neighbors, tileIndex } from '../hex';
 import { siteBlocker } from '../settlement';
-import { attacksInMelee, availableToPlayer, BUILDING_KINDS, UNIT_KINDS, buildingStatsFor, builtInSiege, costYield, hasBuilding, isNoGoldPlayer, itemKey, itemName, sameItem, techName, UNIT_STATS, unitClass, wallLevelLabel } from '../data';
+import { attacksInMelee, availableToPlayer, BUILDING_KINDS, UNIT_KINDS, buildingStatsFor, builtInSiege, canHaveSiege, costYield, hasBuilding, isNoGoldPlayer, itemKey, itemName, sameItem, techName, UNIT_STATS, unitClass, wallLevelLabel } from '../data';
 import { siegeTier } from '../combat';
 import { airState, airUpgrades, guardRange } from '../airWing';
 import { cityFireView, cityFireIsLethal, upgradeSaves } from '../cityFire';
@@ -417,6 +417,7 @@ function siegeTip(v: PlayerView, touch: boolean, selection: { kind: string; id: 
   const key = `siege:${target.owner}`;
   const reach = siegeTier(v.research.known);
   if (reach === 0) {
+    if (!mine.some((u) => canHaveSiege(u.kind as UnitKind))) return null;
     if (v.research.current === 'Mathematics' || v.research.queue?.includes('Mathematics') || refusedTechs(refusedAmong(held, orders)).includes('Mathematics')) return null;
     const open = v.research.available.some((t) => t.tech === 'Mathematics');
     const mathLabel = techName('Mathematics', isIndustryMode(v));

@@ -6,7 +6,7 @@ import { liberationLine } from './ui/forecastWarnings';
 import { isFighter } from './airText';
 import { knownFighterWarning } from './knownFighters';
 import { CITY_HEAL, outriderBlocks, siegeTier } from './combat';
-import { attacksInMelee, itemName, RULES, unitClass } from './data';
+import { attacksInMelee, canHaveSiege, itemName, RULES, unitClass } from './data';
 import { capitalFallOf } from './buyCity';
 import { factionIfMet, unmetPlayer } from './empires';
 import { airDefenceSpentText, capturedNow, capturePointFor, type forecastModel } from './forecastModel';
@@ -89,7 +89,7 @@ export function forecastLines(f: BattleForecast, m: Model, view: PlayerView, uni
   // A strike Air Defence stops never reaches the Walls: no Walls line, so no "This hit breaks them".
   // The city's Walls under its owner's name ("Bern's Alpine Redoubt. This hit breaks it."; #2183).
   const cityWalls = city ? itemName({ kind: 'Building', building: 'Walls' }, factionIfMet(view, city.owner)) : 'Walls';
-  const walls = city && !f.air_defence ? wallsLine(f, city.name, m.unitLabel, siegeTier(view.research.known), m.dealt, cityWalls) : null;
+  const walls = city && !f.air_defence ? wallsLine(f, city.name, m.unitLabel, canHaveSiege(unit.kind as UnitKind) ? siegeTier(view.research.known) : 0, m.dealt, cityWalls) : null;
   // Your attacks break the Walls together: "halve this hit" beside "100 → 0" reads as a contradiction (#2682).
   // Every plain Walls line goes then; the full-damage Siege line stays.
   const breakTogether = m.pooledCity && m.wallsLoss > 0 && m.wallsLoss >= (f.walls?.hp ?? 0) && (f.walls?.break_chance ?? 0) < 100;

@@ -198,4 +198,27 @@ describe("the forecast's lines (issue 2142)", () => {
     for (const r of v.diplomacy.relations) r.state = 'War';
     expect(lines().notes.find((n) => n.key === 'city-fire-elsewhere')?.text).toContain('likely your Archer (40 health), not this Spearman');
   });
+
+  it('never suggests Siege to horse-mounted units in the Walls forecast (#5384)', async () => {
+    const v = await arenaView('Athens');
+    v.research.known = [...new Set([...v.research.known, 'Mathematics' as const])];
+    const city = addCity(v, 2, 'Geneva', { q: 7, r: 4 });
+    city.walls = true;
+    for (const r of v.diplomacy.relations) r.state = 'War';
+    const f = fight({
+      ranged: false,
+      defender_hp: 200,
+      expected_damage_to_attacker: 20,
+      expected_damage_to_defender: 18,
+      walls: { tier: 1, covered: 0, percent: 50, hp: 100, max_hp: 100, expected_damage: 18, break_chance: 0 },
+    });
+    const wallsText = (kind: 'Horseman' | 'Cavalry' | 'Spearman') => {
+      const u = addUnit(v, 0, kind, { q: 6, r: 4 });
+      const m = forecastModel(f, false, v, u, city.pos, []);
+      return forecastLines(f, m, v, u, city.pos, { ranged: false }).notes.find((n) => n.key === 'walls')?.text;
+    };
+    expect(wallsText('Horseman')).toBe('Level I Alpine Redoubt halves this hit.');
+    expect(wallsText('Cavalry')).toBe('Level I Alpine Redoubt halves this hit.');
+    expect(wallsText('Spearman')).toContain('with Siege');
+  });
 });

@@ -1322,7 +1322,7 @@
     },
     {
      "k": "p",
-     "t": "The answer is Siege, an upgrade you equip on a melee or ranged unit once you know Mathematics. Horse-mounted units cannot equip Siege. It costs no Gold, and the unit rests that turn. Melee and ranged units with Siege do full damage to Walls up to level I, II or III. Mathematics gives level I, Machinery level II and Metallurgy level III. It is equipped in your own territory and costs 10 Steel. The unit keeps it until you remove it, which gives the 10 Steel back. Horse-mounted units cannot equip Siege. Industrial and later melee and ranged units have Siege built in, along with armour from the Early Tank on. Built-in Siege reaches level IV in the Industrial era and one more level each later era."
+     "t": "The answer is Siege, an upgrade you equip on a melee or ranged unit once you know Mathematics. It costs no Gold, and the unit rests that turn. Melee and ranged units with Siege do full damage to Walls up to level I, II or III. Mathematics gives level I, Machinery level II and Metallurgy level III. It is equipped in your own territory and costs 10 Steel. The unit keeps it until you remove it, which gives the 10 Steel back. Horse-mounted units cannot equip Siege. Industrial and later melee and ranged units have Siege built in, along with armour from the Early Tank on. Built-in Siege reaches level IV in the Industrial era and one more level each later era."
     },
     {
      "k": "p",
@@ -1330,7 +1330,7 @@
     },
     {
      "k": "p",
-     "t": "From the Industrial era, guns break walls: Riflemen, Field Cannons, later melee and ranged units, and armour from the Early Tank on have Siege built in. They need no upgrade and pay no Steel for it. Horse-mounted units, including Industrial Cavalry, never have Siege. In the Future era built-in Siege does full damage up to level VIII, so a level IX city still slows the attack. A Siege unit that upgrades into one keeps the effect."
+     "t": "From the Industrial era, guns break walls: Riflemen, Field Cannons, later melee and ranged units, and armour from the Early Tank on have Siege built in. They need no upgrade and pay no Steel for it. Horse-mounted units, including Industrial Cavalry, never have Siege. In the Future era built-in Siege does full damage up to level VIII, so a level IX city still slows the attack. A unit with equipped Siege keeps the effect when it upgrades to a unit with built-in Siege."
     },
     {
      "k": "p",

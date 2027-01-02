@@ -195,7 +195,7 @@ export const siegeRule = (industry = false): string => {
 export const siegeGold = (kind: UnitKind): number => eraScaled(RULES.siege.baseGold, unitEraTier(kind));
 /** Core `data::SIEGE_USES_IRON`: Siege costs Iron (Steel in Industry). */
 export const SIEGE_USES_IRON: boolean = RULES.siege.usesIron;
-/** Core `data::BUILT_IN_SIEGE_ERA`: from this era (0-based unit era) land military units have Siege built in: Industrial. */
+/** Core `data::BUILT_IN_SIEGE_ERA`: from this era (0-based unit era) non-horse land military units have Siege built in: Industrial. */
 export const BUILT_IN_SIEGE_ERA: number = RULES.siege.builtInEra;
 /** Core `data::BUILT_IN_SIEGE_NOTE`: what built-in Siege does, after the unit's name. */
 export const BUILT_IN_SIEGE_NOTE: string = RULES.siege.builtInNote;

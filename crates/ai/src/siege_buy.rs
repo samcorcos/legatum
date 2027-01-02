@@ -314,11 +314,7 @@ impl<'a> Planner<'a> {
             return;
         }
         let (refit_gold, refitting) = self.wall_proof_refits(&force);
-        let eligible_count = force
-            .iter()
-            .filter(|u| data::has_siege(u.kind, u.siege) || data::can_have_siege(u.kind))
-            .count();
-        let wanted = Self::siege_wanted(eligible_count) as i32;
+        let wanted = Self::siege_wanted(force.len()) as i32;
         let mut have = force
             .iter()
             .filter(|u| data::has_siege(u.kind, u.siege))
@@ -637,7 +633,7 @@ mod tests {
     }
 
     #[test]
-    fn siege_leaves_the_elephant_that_can_stop_a_bombardment_free_to_attack() {
+    fn siege_leaves_the_pikeman_that_can_stop_a_bombardment_free_to_attack() {
         for (cannon, defender, buyer) in [
             (off(14, 11), UnitId(1), UnitId(2)),
             (off(6, 11), UnitId(2), UnitId(1)),

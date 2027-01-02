@@ -163,7 +163,7 @@ function siege(c: AskContext): Answer {
   if (equipping) return { text: [...text, `Your ${where(v, equipping)} equips Siege when the turn ends.`], next };
   if (!offers.length && !ready.length && v.hire) {
     const home = ownCities(v).find((x) => x.is_capital) ?? ownCities(v)[0], hire = home && hireSteps(v, false, null, home.pos, orders, undefined, siegeUnit);
-    if (!hire) return { text: [...text, v.hire.sites.length ? 'You can’t hire another siege-capable soldier now.' : noCampLine(v)], next };
+    if (!hire) return { text: [...text, v.hire.sites.length ? 'You can’t hire a soldier that can use Siege now.' : noCampLine(v)], next };
     text.push(`Hire ${a(soldierName(hire.unit))} at ${hire.city ? hire.city.name : 'a barbarian camp'}.`, builtInSiege(hire.unit) ? 'It has Siege built in.' : `Then select it in your territory and choose Siege.${SIEGE_USES_IRON ? ` That costs ${SMALL_COST} ${siegeMaterial}.` : ''}`);
     const ring = { kind: 'control' as const, name: 'hire' as const, value: hire.unit };
     return { text, show: hire.city ? openCity(hire.city, ring) : { label: 'Show me the camp', go: (s) => s.select({ kind: 'camp', id: campId(v, hire.at) }, true), ring }, next };
