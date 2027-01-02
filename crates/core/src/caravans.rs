@@ -21,7 +21,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 pub struct Caravan {
     /// A directed road, clipped to current sight for other empires’ traffic.
     pub path: Vec<u32>,
-    /// Own Food-equivalent load, or a coarse frequency for passing traffic.
+    /// Own Food and Production load, or a coarse frequency for passing traffic.
     pub load: i32,
     /// The sender's era, 0-based. Public.
     pub era: u8,

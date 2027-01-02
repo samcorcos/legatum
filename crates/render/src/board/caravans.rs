@@ -402,11 +402,6 @@ impl Caravans {
         self.routes.is_empty()
     }
 
-    /// Which packs its travellers need.
-    pub fn packs(&self) -> impl Iterator<Item = &'static str> + '_ {
-        (!self.routes.is_empty()).then_some(PACK).into_iter()
-    }
-
     pub fn set(&mut self, routes: Vec<Route>, shut: BTreeSet<u32>) {
         (self.stale, self.shut) = (self.stale || shut != self.shut, shut);
         if self.routes == routes {
@@ -2262,9 +2257,6 @@ mod tests {
         let kinds: Vec<_> = routes.iter().map(|r| (r.kind().0, r.load)).collect();
         assert_eq!(kinds, [("packhorse", 5)]);
         assert_eq!(shut, [1].into());
-        let mut c = Caravans::default();
-        c.set(routes, shut);
-        assert_eq!(c.packs().collect::<Vec<_>>(), [PACK]);
     }
 
     #[test]

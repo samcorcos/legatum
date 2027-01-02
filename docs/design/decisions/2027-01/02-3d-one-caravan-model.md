@@ -7,6 +7,6 @@ Sam, 2027-01-01: "having a separate thing that is not a caravan, that's like a s
 **Decided.**
 
 - Every inter-city flow along open roads on the 3D map uses the single era caravan pack (`assets/tabletop/caravans`: packhorse, wagon, lorry, semi): Food sharing and Food deals, Production sent to Byzantium's capital (#5298), active Factory road corridors (`crates/core/src/industry.rs`), and technology diffusion (`PlayerView::scholars`).
-- Overlapping flows on the same road and era sum their loads into one caravan stream (`crates/core/src/caravans.rs`, `app/src/map/improvementPacket.ts`).
+- Flows with the same path, direction and era merge into one stream; routes that share only part of a road stay separate (`crates/core/src/caravans.rs`, `app/src/map/improvementPacket.ts`).
 - The separate `scholars` donkey-cart pack, generator script (`tools/art/caravans/scholar.py`), and scholar-specific renderer branches (`crates/render/src/board/caravans.rs`) are deleted.
 - Technology-diffusion routes now show in every era (the Machine Age cutoff in `app/src/scholars.ts` is removed), keep the same known-map privacy rules (`caravans::scholars`), and keep their tile-card hover line (`app/src/ui/TileCard.tsx`).

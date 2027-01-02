@@ -279,7 +279,7 @@ One pack holds the four models (`assets/tabletop/caravans`): the packhorse to th
 the lorry through the Electronic Age and the semi after it. `tools/art/caravans/tabletop.py` builds it with Blender. The two horses walk with
 the legs of the Horseman's march, at the stride their speed asks for.
 
-All inter-city road traffic uses this single caravan pack (#5353): Food sharing and Food deals, Production sent to Byzantium's capital or over Factory corridors (`crates/core/src/caravans.rs`), and technology diffusion (`PlayerView::scholars`, `caravans::scholars`, #4757). Overlapping flows on the same road and era sum into one stream (`caravanPacket`). Tech-diffusion routes follow only what the seat knows, show on land in sight across every era, and keep their hover line on the tile card (`app/src/scholars.ts`).
+All inter-city road traffic uses this single caravan pack (#5353): Food sharing and Food deals, Production sent to Byzantium's capital or over Factory corridors (`crates/core/src/caravans.rs`), and technology diffusion (`PlayerView::scholars`, `caravans::scholars`, #4757). Flows with the same path, direction and era merge into one stream; routes that share only part of a road stay separate (`caravanPacket`). Tech-diffusion routes follow only what the seat knows, show on land in sight across every era, and keep their hover line on the tile card (`app/src/scholars.ts`).
 
 Nobody goes to or from a place that is fought over or besieged (#4465). The page works out which hexes those are from the seat's own view
 and events (`app/src/map/shutRoads.ts`) and sends them with the routes. Nobody sets off on a road through one. Whoever is on the way
