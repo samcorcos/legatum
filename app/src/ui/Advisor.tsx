@@ -10,7 +10,8 @@ import { useLossesShown } from '../celebrate/LossesCard';
 import { useMissionsUi } from '../missions/state';
 import { useCombatFx } from '../feel';
 import { mapPressed, mapTaken, mapViewport, slideMap } from '../map/camera';
-import { useMapTouch } from '../map/mapTouch';
+import { hexEq } from '../hex';
+import { clearTouch, useMapTouch } from '../map/mapTouch';
 import { tileOnScreen } from '../map/screenPos';
 import { empireOpenIn } from '../empireUnlock';
 import { currentCampaign, hasHeldReportRequest, useGame } from '../store';
@@ -713,6 +714,13 @@ export function Advisor() {
     return () => { window.clearTimeout(step); window.clearTimeout(give); };
   }, [bigId, forward]);
   const carded = !hidden && !talking && !forward;
+  // Tapping the unit or city he asked for also opens the card of its tile, which would hide his next step.
+  // A long press still opens it, and so does the Settle map.
+  const tapped = useMapTouch((s) => (s.touchInfo && !s.touchInfo.context && !s.tapPreview ? s.touchInfo.hex : null));
+  const picked = selection?.kind === 'unit' ? view?.units.find((u) => u.id === selection.id)?.pos : selection?.kind === 'city' ? view?.cities.find((c) => c.id === selection.id)?.pos : undefined;
+  const asked = carded && !!tapped && !!picked && hexEq(tapped, picked)
+    && !!suggestion?.steps.slice(0, suggestion.current + 1).some((s) => s.target?.kind === 'tile' && hexEq(s.target.hex, tapped));
+  useLayoutEffect(() => { if (asked && !document.querySelector('.map-touch-card[data-settlement="true"]')) clearTouch(); }, [asked]);
   const tipKey = carded && suggestion?.tip ? suggestion.id.slice('tip:'.length) : null;
   // A support tip's last step points at the city, which the unit panel and the card can cover: bring it to the free map.
   const supportCity = carded && suggestion?.id.startsWith('tip:support:') && suggestion.current === 1 ? suggestion.steps[1]?.target : null;
@@ -790,7 +798,9 @@ export function Advisor() {
       if (el?.getAnimations?.().length) { frame = requestAnimationFrame(measure); return; }
       if (!el) { arrived.current = null; setSettled(null); }
       else if (arrived.current?.key !== stepKey) arrived.current = { key: stepKey, at: performance.now() };
-      setAside(!!el && placementMode === 'desktop' && cardCovers(tappedCards(), el.getBoundingClientRect()));
+      // An overlap of up to 4 px hides nothing worth reading.
+      const own = el?.getBoundingClientRect();
+      setAside(!!own && placementMode === 'desktop' && cardCovers(tappedCards(), new DOMRect(own.x + 4, own.y + 4, own.width - 8, own.height - 8)));
       let nextPlacement: AdvisorPlacement = activeBaseline;
       if (placementMode === 'in-dialog' && modal) {
         const r = modal.getBoundingClientRect();

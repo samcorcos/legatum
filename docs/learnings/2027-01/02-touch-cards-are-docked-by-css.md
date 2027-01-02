@@ -9,3 +9,5 @@ or bottom of the map, set in `touch.css`, and in the Empire view in `map/empire.
 - **The advisor's tips did not know about it (#5261).** They kept clear of the tapped tile, not of its card. A tip that would cover the card is now
   hidden until the card closes, and keeps its place. The Settle map's site card is left out: it already moves clear of the tip, and the two would
   chase each other.
+- **One tap can both finish a step and open a card.** Tapping the Scout the advisor asked for also opened the card of its tile, which then hid step 2.
+  That card now closes at once, for a unit or a city. A tip that gives way to a card must be tested with the tap the tip itself asks for.

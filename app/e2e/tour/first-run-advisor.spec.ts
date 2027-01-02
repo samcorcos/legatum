@@ -48,6 +48,42 @@ for (const size of SIZES) test.describe(`first run with advisor ${size.name}`, (
     expect(Math.abs(after.x + after.width / 2 - at.x)).toBeLessThan(1);
     expect(Math.abs(after.y + after.height / 2 - at.y)).toBeLessThan(1);
   });
+  test.describe('on a touch screen', () => {
+    test.use({ hasTouch: true });
+    test('tapping the ringed Scout leaves the next step and its ring in view', async ({ page }) => {
+      test.setTimeout(120_000);
+      const game = diplomacyState(3, { strangers: true });
+      game.units = game.units.filter((u) => u.owner !== 0);
+      const scout = spawnUnit(game, 0, 'Scout', { q: 9, r: 8 }, false);
+      game.cities[0].producing = { kind: 'Building', building: 'Granary' };
+      game.players[0].research = 'Currency';
+      refreshVision(game);
+      await loadFixture(page, coreFixture(game), game.turn, true);
+      await page.evaluate((pos) => {
+        const s = (window as unknown as GameWindow).legatum.getState();
+        s.select(null);
+        s.jumpTo(pos);
+      }, scout.pos);
+      const advisor = page.getByTestId('advisor'), ring = page.getByTestId('advisor-ring');
+      // On touch two lessons come first.
+      for (const lesson of ['report', 'howToWin']) {
+        await expect(advisor).toHaveAttribute('data-advisor-id', lesson);
+        await advisor.getByRole('button', { name: /^(Got it|Not now)/ }).click();
+      }
+      await expect(advisor).toHaveAttribute('data-advisor-id', `unit:${scout.id}`);
+      await expect(advisor).toContainText('Tap your Scout.');
+      await expect(ring).toBeVisible();
+      const at = await hexPoint(page, scout.pos);
+      await page.touchscreen.tap(at.x, at.y);
+      await expect(advisor).toContainText('Step 2 of 2');
+      await page.waitForTimeout(700);
+      await expect(page.locator('.map-touch-card')).toHaveCount(0);
+      await expect(advisor).toBeVisible();
+      await expect(ring).toBeVisible();
+      await shot(page, size, '07-touch-scout-step-2');
+    });
+  });
+
   test('welcome, build, move, research and end turn', async ({ page }) => {
     await page.goto('/?client=wasm');
     await page.getByRole('button', { name: /^Single Player/ }).click();

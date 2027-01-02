@@ -16,7 +16,7 @@ import { cardCovers } from './advisorStage';
 import { AdvisorTail } from './AdvisorFigure';
 import { EMPTY_TURN_SCOPE, itemsForTurn, readAdvisorPreferences, useAdvisor } from './advisorModel';
 import { neighbors } from '../hex';
-import { setTouchInfo } from '../map/mapTouch';
+import { setTouchInfo, useMapTouch } from '../map/mapTouch';
 import { setOverlay } from '../map/overlays';
 import { noteMapTaken, registerMapCamera } from '../map/camera';
 import { TableControls } from '../map/TableControls';
@@ -791,6 +791,28 @@ it('steps aside while it would cover the card of a tapped tile, but not for a si
     rerender(stage(card));
     await vi.waitFor(() => expect(aside()).toBe(steps));
   }
+});
+
+it.each(['unit', 'city'] as const)('closes the tile card that comes with tapping the %s he asked for, but not one from a long press or elsewhere', (kind) => {
+  const unit = view.units.find((u) => u.owner === view.me && u.kind === 'Scout') ?? view.units.find((u) => u.owner === view.me)!;
+  view.units = view.units.filter((u) => u.owner !== view.me || u === unit);
+  if (kind === 'unit') view.cities = [];
+  const { id, pos } = kind === 'unit' ? unit : view.cities.find((c) => c.owner === view.me)!;
+  useAdvisor.setState({ seen: ['welcome', 'report', 'howToWin'] });
+  render(<Advisor />);
+  const tap = (hex: typeof pos, context: boolean) => act(() => {
+    useGame.setState({ selection: { kind, id } });
+    setTouchInfo({ hex, context, placement: 'top' });
+  });
+  try {
+    expect(screen.getByTestId('advisor').dataset.advisorId).toBe(`${kind}:${id}`);
+    tap(pos, true);
+    expect(useMapTouch.getState().touchInfo).not.toBeNull();
+    tap(neighbors(pos)[0], false);
+    expect(useMapTouch.getState().touchInfo).not.toBeNull();
+    tap(pos, false);
+    expect(useMapTouch.getState().touchInfo).toBeNull();
+  } finally { act(() => setTouchInfo(null)); }
 });
 
 it.each([
