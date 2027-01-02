@@ -419,16 +419,6 @@
 }
 .ref-inline-chip:hover { border-color: var(--accent); color: var(--ink); }
 
-.ref-notes { margin: 0 0 12px; }
-.guide-page p.ref-note {
-  margin: 0 0 6px;
-  padding: 7px 12px;
-  border-left: 2px solid var(--accent);
-  background: var(--panel-2);
-  font-size: 13px;
-  color: var(--ink);
-}
-
 .ref-connections {
   display: flex;
   flex-wrap: wrap;
@@ -502,8 +492,7 @@
   .guide-modes, .guide-heirs { grid-template-columns: 1fr; }
   .guide-foot { padding: 8px 16px; }
   .guide-definitions > div { grid-template-columns: 1fr; gap: 4px; }
-  .ref-hero { flex-direction: column; gap: 12px; padding: 14px; }
-  .ref-conn-group { grid-template-columns: 1fr; gap: 6px; }
+  .ref-hero { flex-direction: column; align-items: flex-start; gap: 12px; padding: 14px; }
   .ref-grid { grid-template-columns: repeat(auto-fill, minmax(156px, 1fr)); }
 }
 

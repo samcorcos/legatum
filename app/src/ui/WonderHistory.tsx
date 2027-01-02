@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { worldWonderHistory, type HistoryReading } from '../wonderHistory';
-import { useGuide } from './guideState';
+import { capturePagePosition, useGuide } from './guideState';
 import './wonderHistory.css';
 
 /** One history article: what it was, `children` for what it does in the game, then its sources. */
@@ -20,10 +20,8 @@ export function HistoryArticle({ article, icon, heading = true, children }: { ar
         {article.related.map((title) => <button key={title} className="ask-link" onClick={({ currentTarget }) => {
           const page = currentTarget.closest('.guide-page');
           const source = currentTarget.closest('section')?.querySelector('h3');
-          useGuide.getState().visit({ section: 'history', heading: title }, {
-            scrollTop: page ? page.scrollTop : undefined,
-            offset: page && source ? source.getBoundingClientRect().top - page.getBoundingClientRect().top : undefined,
-          });
+          const offset = page && source ? source.getBoundingClientRect().top - page.getBoundingClientRect().top : undefined;
+          useGuide.getState().visit({ section: 'history', heading: title }, capturePagePosition(page, offset));
         }}>{title}</button>)}
       </div>}
     </div>}
@@ -39,7 +37,7 @@ export function HistoryLink({ article }: { article?: HistoryReading }) {
   return article ? <button type="button" className="ask-link" onClick={({ currentTarget }) => {
     const page = currentTarget.closest('.guide-page');
     if (page) {
-      useGuide.getState().visit({ section: 'history', heading: article.title }, { scrollTop: page.scrollTop });
+      useGuide.getState().visit({ section: 'history', heading: article.title }, capturePagePosition(page));
     } else {
       useGuide.getState().show('history', article.title);
     }

@@ -1,7 +1,6 @@
 import {
   BUILDING_NAME,
   CLASS_NAME,
-  CLASS_NOTE,
   ERA_NAMES,
   FACTION_INFO,
   GREAT_WORKS,
@@ -20,9 +19,11 @@ import {
   eraWords,
   firesIndirect,
   hasUnlimitedAirRange,
+  itemDescription,
   itemName,
   specialUnit,
   specialUnitEdge,
+  specialUnitGuideNote,
   techName,
   treeTechs,
   unitClass,
@@ -40,7 +41,7 @@ import { UNIT_HISTORY } from '../unitHistory';
 import { buildingArtSlug, itemArtUrl, slugUrl } from '../unlockArt';
 import { unitMidUrl, unitMiniatureUrl } from '../unitArt';
 import { worldWonderHistory, type HistoryReading } from '../wonderHistory';
-import type { BuildingKind, Cost, Faction, Resource, SupplyKind, TechId, UnitClass, UnitKind } from '../types';
+import type { BuildingKind, Cost, Faction, Resource, SupplyKind, TechId, UnitKind } from '../types';
 import type { GuideRulesContext } from './guideContext';
 import type { GuideSection, ReferenceCategory } from './guideState';
 
@@ -232,7 +233,6 @@ export interface UnitReferenceFacts {
   moves: number | null;
   eraLabel: string;
   classLabel: string;
-  unitClass: UnitClass | null;
   tags: string[];
   blurb: string;
   worksNote: string | null;
@@ -328,12 +328,17 @@ export function unitReferenceFacts(unit: UnitKind, people: Faction | undefined, 
     ? 'Your people can’t train this unit.'
     : null;
 
-  const cap = (s: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
+  const formatUniqueEdge = (f: Faction): string => {
+    const rawEdge = specialUnitEdge(f).replace(/^\d+ ranged · range \d+:\s*/, '');
+    const edge = /^[A-Z][a-z]/.test(rawEdge) ? rawEdge.charAt(0).toLowerCase() + rawEdge.slice(1) : rawEdge;
+    const guideNote = specialUnitGuideNote(f);
+    return guideNote ? `${edge}. ${guideNote}` : `${edge}.`;
+  };
   const ownName = !people && ctx.faction ? itemName(item, ctx.faction) : null;
   const factionNote = people
-    ? `${FACTION_INFO[people].name} unique unit. ${cap(specialUnitEdge(people))}.`
+    ? `Replaces the ${UNIT_NAME[unit]}: ${formatUniqueEdge(people)}`
     : ownName && ownName !== UNIT_NAME[unit] && ctx.faction
-      ? `Your people train the ${ownName} instead${specialUnit(ctx.faction) === unit ? `. ${cap(specialUnitEdge(ctx.faction))}.` : '.'}`
+      ? `Your people train the ${ownName} instead${specialUnit(ctx.faction) === unit ? `: ${formatUniqueEdge(ctx.faction)}` : '.'}`
       : null;
 
   // Extract any city-building requirement (e.g. "Build or buy in a city with a working Factory.") without duplicating material amounts.
@@ -341,8 +346,15 @@ export function unitReferenceFacts(unit: UnitKind, people: Faction | undefined, 
   const worksMatch = supply?.match(/Build(?: or buy)? in a city with [^.]+\./);
   const worksNote = worksMatch ? worksMatch[0] : null;
 
-  // Base blurb without repeating numbers already shown in the stat grid.
-  const rawBlurb = UNIT_STATS[unit].blurb;
+  // Derive lead copy from live `itemDescription` (stripping stats/tech already shown above) so unique units keep
+  // their own rules (e.g. War Elephant has no city penalty; Gaesatae, Warak'aq, Tagmatic Soldier and Hoplite keep theirs).
+  const rawDesc = itemDescription(item, statsFaction, ctx.industry);
+  const withoutReplace = rawDesc.replace(/^[^:.]+ replaces [^:]+:\s*/, '');
+  const strippedDesc = withoutReplace
+    .replace(/^(?:\d+ (?:Production|Food), )?\d+ strength(?:, \d+ ranged · (?:strikes anywhere on the map|range \d+))?(?:, \d+ moves)?(?: \(\d+ (?:Production|Food)\))?\.\s*/, '')
+    .replace(/^Needs [^.]+\.\s*/, '')
+    .trim();
+  const rawBlurb = strippedDesc || UNIT_STATS[unit].blurb;
   const classExtra = cls && cls !== 'Air' && era >= 6 && !rawBlurb.includes(NO_CLASS_BONUS)
     ? ` ${NO_CLASS_BONUS}`
     : '';
@@ -372,7 +384,6 @@ export function unitReferenceFacts(unit: UnitKind, people: Faction | undefined, 
     moves: cls === 'Air' ? null : stats.moves,
     eraLabel,
     classLabel,
-    unitClass: cls,
     tags,
     blurb,
     worksNote,
@@ -401,5 +412,3 @@ export function groupByEra<T extends { eraTier: number }>(entries: readonly T[])
     .sort(([a], [b]) => a - b)
     .map(([era, items]) => ({ era, label: eraWords(ERA_NAMES[era] ?? eraName(era)), items }));
 }
-
-export { CLASS_NOTE };

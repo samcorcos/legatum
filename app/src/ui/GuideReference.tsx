@@ -20,7 +20,7 @@ import {
   type ReferenceEntry,
   type UnitLink,
 } from './guideCatalog';
-import { useGuide, type GuideSection, type ReferenceCategory } from './guideState';
+import { capturePagePosition, useGuide, type GuideSection, type ReferenceCategory } from './guideState';
 import { HistoryArticle } from './WonderHistory';
 
 function entrySubline(entry: ReferenceEntry, ctx: GuideRulesContext): string {
@@ -266,11 +266,11 @@ export function GuideReference({ pageRef }: { pageRef: RefObject<HTMLDivElement 
   const visit = useGuide((s) => s.visit);
 
   const navigate = (section: GuideSection, nextHeading: string) => {
-    visit({ section, heading: nextHeading }, { scrollTop: pageRef.current?.scrollTop ?? 0 });
+    visit({ section, heading: nextHeading }, capturePagePosition(pageRef.current));
   };
 
   const openCategory = (cat: ReferenceCategory) => {
-    visit({ section: 'history', heading: null, category: cat }, { scrollTop: pageRef.current?.scrollTop ?? 0 });
+    visit({ section: 'history', heading: null, category: cat }, capturePagePosition(pageRef.current));
   };
 
   const entry = heading ? findReferenceEntry(heading, ctx) : undefined;

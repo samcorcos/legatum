@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { FactionSeal, Wordmark } from '../brand/ornaments';
 import { Icon } from './bits';
 import { GUIDE_SECTIONS, GuideContent } from './GuideContent';
@@ -6,7 +6,7 @@ import { useGuideContext } from './guideContext';
 import { guideBlocks } from './guideExport';
 import { GuideReference } from './GuideReference';
 import { buildGuideSearchIndex, searchGuide, type GuideSearchItem } from './guideSearch';
-import { guideName, isGuideShortcut, useGuide } from './guideState';
+import { capturePagePosition, guideName, isGuideShortcut, useGuide } from './guideState';
 import { useCoarsePointer } from './useCoarsePointer';
 import { isDialogTabStopVisible, useModalDialog } from './useModalDialog';
 import './Guide.css';
@@ -19,7 +19,7 @@ export const findHeading = (page: Element, name: string): Element | undefined =>
   [...page.querySelectorAll('h3, h4, h5, summary, dt, b, strong')].find((el) => guideName(guideBlocks(el).map((b) => b.t).join(' ').replace(/\\(.)/g, '$1')) === name);
 
 export function GuideDialog() {
-  const { open, section, heading, show, visit, close, history, back, restoreScroll, restoreOffset, searchFocusTick } = useGuide();
+  const { open, section, heading, show, visit, close, history, back, restoreScroll, restoreOffset, restoreDetails, searchFocusTick } = useGuide();
   const ctx = useGuideContext();
   const page = useRef<HTMLDivElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
@@ -29,6 +29,7 @@ export function GuideDialog() {
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState(0);
   const [resultsOpen, setResultsOpen] = useState(false);
+  const [searchIndex, setSearchIndex] = useState<GuideSearchItem[]>([]);
   const listId = useId();
 
   // Reset search query when the dialog closes.
@@ -49,21 +50,36 @@ export function GuideDialog() {
     });
   }, [open, searchFocusTick]);
 
-  const navigateFromSearch = (target: { section: typeof section; heading: string | null }) => {
-    visit(target, { scrollTop: page.current?.scrollTop ?? 0 });
+  const navigateRef = useRef((target: { section: typeof section; heading: string | null }) => {
+    void target;
+  });
+  navigateRef.current = (target: { section: typeof section; heading: string | null }) => {
+    visit(target, capturePagePosition(page.current));
     setQuery('');
     setSelected(0);
     setResultsOpen(false);
     page.current?.focus({ preventScroll: true });
   };
 
-  const searchIndex = useMemo(
-    () => (open ? buildGuideSearchIndex(ctx, navigateFromSearch) : []),
-    // Rebuild only when dialog opens or active game rules change.
-    [open, ctx.inGame, ctx.faction, ctx.industry, ctx.ruleSwitches, ctx.known.includes('SteamPower')],
-  );
+  // Build the search index in a fresh macrotask outside React's render, commit and event stacks so `guideTopics()` flushes cleanly.
+  const indexKey = `${ctx.inGame}|${ctx.faction ?? ''}|${ctx.industry}|${ctx.ruleSwitches?.peoples_test ? 1 : 0}|${ctx.known.includes('SteamPower') ? 1 : 0}`;
+  const [builtKey, setBuiltKey] = useState('');
 
-  const results = useMemo(() => searchGuide(searchIndex, query).slice(0, 12), [searchIndex, query]);
+  useEffect(() => {
+    if (!open || builtKey === indexKey) return;
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      if (cancelled) return;
+      setSearchIndex(buildGuideSearchIndex(ctx, (target) => navigateRef.current(target)));
+      setBuiltKey(indexKey);
+    }, 0);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [open, indexKey, builtKey]);
+
+  const results = useMemo(() => (builtKey === indexKey ? searchGuide(searchIndex, query).slice(0, 12) : []), [searchIndex, query, builtKey, indexKey]);
   const activeIndex = results.length ? Math.min(selected, results.length - 1) : 0;
   const searchActive = query.trim().length > 0;
 
@@ -85,9 +101,14 @@ export function GuideDialog() {
     },
   });
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = page.current;
     if (!el || !open) return;
+    if (restoreDetails !== null) {
+      el.querySelectorAll('details').forEach((d, i) => {
+        d.open = restoreDetails.includes(i);
+      });
+    }
     if (restoreScroll !== null) {
       el.scrollTop = restoreScroll;
       if (heading && section !== 'history') {
@@ -104,7 +125,7 @@ export function GuideDialog() {
     for (let d = target.closest('details'); d; d = d.parentElement?.closest('details') ?? null) d.open = true;
     el.scrollTop = target.getBoundingClientRect().top - el.getBoundingClientRect().top - (restoreOffset ?? 12);
     if ((history.length > 0 || restoreOffset !== null) && target instanceof HTMLElement) target.focus({ preventScroll: true });
-  }, [section, open, heading, history.length, restoreScroll, restoreOffset]);
+  }, [section, open, heading, history.length, restoreScroll, restoreOffset, restoreDetails]);
 
   // In a narrow window the chapters are one sideways row: keep the open chapter's tab in view.
   const nav = useRef<HTMLElement>(null);
@@ -191,7 +212,7 @@ export function GuideDialog() {
               <kbd className="guide-search-kbd">{IS_MAC ? '⌘K' : 'Ctrl+K'}</kbd>
             ) : null}
           </div>
-          {resultsOpen && searchActive && (
+          {resultsOpen && searchActive && builtKey === indexKey && (
             <div id={listId} role="listbox" aria-label="Search results" className="guide-search-results">
               {results.length === 0 ? (
                 <div className="guide-search-empty">No matches for “{query.trim()}”.</div>
@@ -204,7 +225,7 @@ export function GuideDialog() {
                     role="option"
                     aria-selected={i === activeIndex}
                     className="guide-search-option"
-                    onMouseEnter={() => setSelected(i)}
+                    onMouseMove={() => { if (selected !== i) setSelected(i); }}
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={() => item.go()}
                   >

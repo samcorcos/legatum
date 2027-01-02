@@ -14,21 +14,27 @@ export function Guide() {
   if (open && !everOpened) setEverOpened(true);
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
+    // Keep `?` in the bubble phase so open modal dialogs with `trapKeys` still trap it.
+    const onHelp = (e: KeyboardEvent) => {
       if (isGuideShortcut(e)) {
         e.preventDefault();
         show();
-        return;
       }
-      // In a game, CommandBar owns ⌘K / Ctrl+K. Outside a game (title, lobby, setup), it opens Guide search.
+    };
+    // Capture `⌘K` / `Ctrl+K` outside a game (title, lobby, setup) so it opens Guide search without touching in-game CommandBar.
+    const onSearch = (e: KeyboardEvent) => {
       if (useGame.getState().screen !== 'game' && isGuideSearchShortcut(e)) {
         e.preventDefault();
         e.stopPropagation();
         openSearch();
       }
     };
-    window.addEventListener('keydown', onKey, true);
-    return () => window.removeEventListener('keydown', onKey, true);
+    window.addEventListener('keydown', onHelp);
+    window.addEventListener('keydown', onSearch, true);
+    return () => {
+      window.removeEventListener('keydown', onHelp);
+      window.removeEventListener('keydown', onSearch, true);
+    };
   }, [show, openSearch]);
 
   if (!everOpened) return null;

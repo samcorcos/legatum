@@ -1,4 +1,6 @@
+import { BUILDING_HISTORY } from '../buildingHistory';
 import { FACTION_INFO, itemName } from '../data';
+import { UNIT_HISTORY } from '../unitHistory';
 import type { Faction } from '../types';
 import { searchDestinations, type Destination } from './commandDestinations';
 import { ruleTopics } from './commandTopics';
@@ -34,6 +36,8 @@ export function buildGuideSearchIndex(
   const entries = allReferenceEntries(ctx);
   const byTitle = new Map(entries.map((e) => [norm(e.id), e]));
   const byName = new Map(entries.map((e) => [norm(e.name), e]));
+  // Capture fallback Reference targets for faction-renamed items without their own article (e.g. Russia's Conscript -> Musketman).
+  const fallbackRefByName = new Map<string, ReferenceEntry>();
 
   const ruleRows = ruleTopics(ctx, {
     guide: (section, heading) => () => navigate({ section, heading }),
@@ -52,7 +56,14 @@ export function buildGuideSearchIndex(
     item: (it, people, _requires, fallback) => {
       const name = itemName(it, people);
       const entry = byName.get(norm(name));
-      return entry ? () => navigate({ section: 'history', heading: entry.id }) : fallback;
+      if (entry) return () => navigate({ section: 'history', heading: entry.id });
+      const baseTitle = it.kind === 'Unit' ? UNIT_HISTORY[it.unit]?.title : it.kind === 'Building' ? BUILDING_HISTORY[it.building]?.title : undefined;
+      const baseEntry = baseTitle ? byTitle.get(norm(baseTitle)) : undefined;
+      if (baseEntry) {
+        fallbackRefByName.set(norm(name), baseEntry);
+        return () => navigate({ section: 'history', heading: baseEntry.id });
+      }
+      return fallback;
     },
   });
 
@@ -61,13 +72,18 @@ export function buildGuideSearchIndex(
   const items: GuideSearchItem[] = [];
 
   for (const row of ruleRows) {
-    const entry = byName.get(norm(row.label));
+    const rowKey = norm(row.label);
+    const entry = byName.get(rowKey);
+    const fallbackRef = !entry ? fallbackRefByName.get(rowKey) : undefined;
     let target: { section: GuideSection; heading: string | null };
     let matchedRef: ReferenceEntry | undefined;
     if (entry && (entry.kind === 'unit' || entry.kind === 'technology' || entry.kind === 'building' || entry.kind === 'wonder' || entry.kind === 'resource')) {
       coveredTitles.add(norm(entry.id));
       target = { section: 'history', heading: entry.id };
       matchedRef = entry;
+    } else if (fallbackRef) {
+      target = { section: 'history', heading: fallbackRef.id };
+      matchedRef = fallbackRef;
     } else {
       target = row.detail === 'Improvement'
         ? { section: 'cities', heading: 'Improvements: resources and terrain' }
@@ -109,15 +125,19 @@ export function buildGuideSearchIndex(
     });
   }
 
-  // Index items by Reference title so History article body text folds into the single entity row without duplication.
+  // Index items by Reference title AND normalized label so History headings and repeated bold bullets
+  // (e.g. "Special units" or "Aircraft" lines) fold into the single entity row without duplication.
   const itemByRefTitle = new Map<string, GuideSearchItem>();
+  const itemByName = new Map<string, GuideSearchItem>();
   for (const item of items) {
     if (item.target.section === 'history' && item.target.heading) {
       itemByRefTitle.set(norm(item.target.heading), item);
     }
+    const labelKey = norm(item.label);
+    if (!itemByName.has(labelKey)) itemByName.set(labelKey, item);
   }
 
-  // Merge Guide chapters, headings, terms, peoples and bold rules — folding History headings into their single entity row.
+  // Merge Guide chapters, headings, terms, peoples and bold rules — folding duplicates onto their single row.
   for (const g of guideTopics()) {
     const key = norm(g.label);
     const refMatch = byTitle.get(key);
@@ -133,14 +153,25 @@ export function buildGuideSearchIndex(
       }
       if (coveredTitles.has(key)) continue;
       const target = { section: 'history' as const, heading: refMatch.id };
-      items.push({
+      const added: GuideSearchItem = {
         ...g,
         label: refMatch.name,
         aliases: `${g.aliases} ${refMatch.id}`.trim(),
         art: entryArt(refMatch),
         target,
         go: () => navigate(target),
-      });
+      };
+      items.push(added);
+      itemByRefTitle.set(key, added);
+      itemByName.set(norm(added.label), added);
+      continue;
+    }
+
+    // Fold repeated named entities from prose lists (unique units under "Special units", Fighter/Bomber under "Aircraft", etc.).
+    const existingByName = g.detail !== 'Guide' ? itemByName.get(key) : undefined;
+    if (existingByName) {
+      if (g.body?.length) existingByName.body = [...(existingByName.body ?? []), ...g.body];
+      if (g.aliases) existingByName.aliases = `${existingByName.aliases} ${g.aliases}`.trim();
       continue;
     }
 
@@ -148,14 +179,16 @@ export function buildGuideSearchIndex(
     const peopleEntry = g.detail === 'People' ? byName.get(key) : undefined;
     const peopleHist = peopleEntry?.kind === 'people' ? peopleEntry.article : undefined;
     const target = { section: g.guideSection, heading: g.guideHeading };
-    items.push({
+    const added: GuideSearchItem = {
       ...g,
       aliases: peopleHist ? `${g.aliases} ${peopleHist.title}`.trim() : g.aliases,
       body: peopleHist ? [...(g.body ?? []), peopleHist.summary, ...(peopleHist.more ?? [])] : g.body,
       art: peopleEntry ? entryArt(peopleEntry) : undefined,
       target,
       go: () => navigate(target),
-    });
+    };
+    items.push(added);
+    if (!itemByName.has(key)) itemByName.set(key, added);
   }
 
   return items;

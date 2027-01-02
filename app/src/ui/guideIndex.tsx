@@ -43,7 +43,8 @@ export function guideTopics(): GuideTopic[] {
     rows.push(...chapterTopics(page.cloneNode(true) as Element, id, label));
   }
   root.unmount();
-  kept = { key, rows };
+  // Never cache an empty index (e.g. if a caller ever invoked `guideTopics()` while React could not flush).
+  if (rows.length > 0) kept = { key, rows };
   return rows;
 }
 

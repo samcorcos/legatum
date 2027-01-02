@@ -16,7 +16,7 @@ export const GUIDE_SECTIONS: { id: GuideSection; label: string }[] = [
   { id: 'credits', label: 'Credits' },
 ];
 
-/** Saved position on the Back stack: restores chapter, entry, category, filter and scroll position. */
+/** Saved position on the Back stack: restores chapter, entry, category, filter, open disclosures and scroll position. */
 export interface GuideLocation {
   section: GuideSection;
   heading: string | null;
@@ -25,10 +25,25 @@ export interface GuideLocation {
   scrollTop: number | null;
   /** Distance from a heading in prose chapters; survives expanding a disclosure above it. */
   offset: number | null;
+  /** 0-based indices of open `<details>` inside `.guide-page`, restored before setting `scrollTop`. */
+  openDetails: number[];
 }
 
-/** Legacy caller shape for `show('history', title, { heading, offset })`. */
-interface LegacyReadingPosition { heading: string; offset: number; scrollTop?: number; section?: GuideSection; category?: ReferenceCategory; filter?: string }
+export interface PageReadingPosition {
+  scrollTop?: number;
+  offset?: number;
+  openDetails?: number[];
+}
+
+/** Snapshot a `.guide-page`'s scroll position and open `<details>` disclosures before navigating away. */
+export function capturePagePosition(page: Element | null, offset?: number): PageReadingPosition {
+  if (!page) return offset !== undefined ? { offset } : {};
+  const openDetails: number[] = [];
+  page.querySelectorAll('details').forEach((d, i) => {
+    if (d.open) openDetails.push(i);
+  });
+  return { scrollTop: page.scrollTop, offset, openDetails };
+}
 
 interface GuideState {
   open: boolean;
@@ -41,10 +56,11 @@ interface GuideState {
   history: GuideLocation[];
   restoreScroll: number | null;
   restoreOffset: number | null;
+  restoreDetails: number[] | null;
   /** Incremented only by ⌘K/Ctrl+K outside a game so `?` and How to Play keep focus on Close. */
   searchFocusTick: number;
-  show(section?: GuideSection, heading?: string, previous?: LegacyReadingPosition): void;
-  visit(next: { section: GuideSection; heading?: string | null; category?: ReferenceCategory; filter?: string }, from?: { scrollTop?: number; offset?: number }): void;
+  show(section?: GuideSection, heading?: string): void;
+  visit(next: { section: GuideSection; heading?: string | null; category?: ReferenceCategory; filter?: string }, from?: PageReadingPosition): void;
   openSearch(): void;
   setCategory(category: ReferenceCategory, filter?: string): void;
   back(): void;
@@ -60,22 +76,17 @@ export const useGuide = create<GuideState>((set) => ({
   history: [],
   restoreScroll: null,
   restoreOffset: null,
+  restoreDetails: null,
   searchFocusTick: 0,
-  show: (section = 'start', heading, previous) => set((cur) => ({
+  show: (section = 'start', heading) => set({
     open: true,
     section,
     heading: heading ?? null,
-    history: previous ? [...cur.history, {
-      section: previous.section ?? cur.section,
-      heading: previous.heading,
-      category: previous.category ?? cur.category,
-      filter: previous.filter ?? cur.filter,
-      scrollTop: previous.scrollTop ?? null,
-      offset: previous.offset,
-    }] : [],
+    history: [],
     restoreScroll: null,
     restoreOffset: null,
-  })),
+    restoreDetails: null,
+  }),
   visit: (next, from) => set((cur) => ({
     open: true,
     section: next.section,
@@ -89,9 +100,11 @@ export const useGuide = create<GuideState>((set) => ({
       filter: cur.filter,
       scrollTop: from?.scrollTop ?? null,
       offset: from?.offset ?? null,
+      openDetails: from?.openDetails ?? [],
     }],
     restoreScroll: null,
     restoreOffset: null,
+    restoreDetails: null,
   })),
   openSearch: () => set((cur) => ({
     open: true,
@@ -100,6 +113,7 @@ export const useGuide = create<GuideState>((set) => ({
     history: cur.open ? cur.history : [],
     restoreScroll: null,
     restoreOffset: null,
+    restoreDetails: null,
     searchFocusTick: cur.searchFocusTick + 1,
   })),
   setCategory: (category, filter) => set((cur) => ({
@@ -109,6 +123,7 @@ export const useGuide = create<GuideState>((set) => ({
     filter: filter ?? (category === cur.category ? cur.filter : 'all'),
     restoreScroll: null,
     restoreOffset: null,
+    restoreDetails: null,
   })),
   back: () => set((cur) => {
     const prev = cur.history.at(-1);
@@ -121,9 +136,10 @@ export const useGuide = create<GuideState>((set) => ({
       history: cur.history.slice(0, -1),
       restoreScroll: prev.scrollTop,
       restoreOffset: prev.offset,
+      restoreDetails: prev.openDetails,
     };
   }),
-  close: () => set({ open: false, history: [], restoreScroll: null, restoreOffset: null }),
+  close: () => set({ open: false, history: [], restoreScroll: null, restoreOffset: null, restoreDetails: null }),
 }));
 
 /** A heading or bold term as a name: "Bombardment." is "Bombardment". */

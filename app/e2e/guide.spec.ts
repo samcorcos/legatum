@@ -180,6 +180,12 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
     await shot('guide-autonomous-systems');
     await dialog.getByRole('button', { name: 'Back', exact: true }).click();
     await expect(dialog.getByRole('heading', { name: 'Combat Drone', exact: true })).toBeVisible();
+    // Guide rules and peoples search work directly from the title screen too.
+    await search.fill('Open Borders');
+    await expect(dialog.getByRole('option', { selected: true })).toContainText('Open Borders');
+    await search.fill('Switzerland');
+    await expect(dialog.getByRole('option', { selected: true })).toContainText('Switzerland');
+    await page.keyboard.press('Escape');
     await page.keyboard.press('Escape');
     await expect(dialog).not.toBeVisible();
 
@@ -191,6 +197,7 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
     await page.keyboard.press('Meta+k');
     await expect(search).toBeFocused();
     await search.fill('combat drones');
+    await expect(dialog.getByRole('option', { selected: true })).toContainText('Combat Drone');
     await search.press('Enter');
     await expect(dialog).toContainText('560 Production');
     await expect(dialog).toContainText('30 Microchips');
@@ -216,6 +223,23 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
     await back.click();
     await expect.poll(scroll).toBe(beforeDir);
     await expect(back).toHaveCount(0);
+
+    // Open Keshig, expand Read more, scroll to the bottom, follow a related link, and verify Back restores both the open disclosure and exact scroll position.
+    await dialog.getByRole('button', { name: 'Unique', exact: true }).click();
+    await dialog.getByRole('button', { name: /^Keshig\b/ }).click();
+    const keshig = dialog.getByRole('region', { name: 'History of the Keshig', exact: true });
+    await keshig.getByText('Read more', { exact: true }).click();
+    await expect(keshig.locator('[data-history-extra] p').first()).toBeVisible();
+    await dialog.locator('.guide-page').evaluate((el) => { el.scrollTop = el.scrollHeight; });
+    const beforeKeshig = await scroll();
+    expect(beforeKeshig).toBeGreaterThan(50);
+    await keshig.getByRole('button', { name: 'History of Karakorum', exact: true }).click();
+    await expect(dialog.getByRole('region', { name: 'History of Karakorum', exact: true })).toBeVisible();
+    await back.click();
+    await expect(keshig.locator('[data-history-extra] p').first()).toBeVisible();
+    const afterKeshig = await scroll();
+    expect(Math.abs(afterKeshig - beforeKeshig)).toBeLessThanOrEqual(4);
+    await back.click();
 
     // Open Electronics, follow Bletchley Park, expand Read more, and return via Back.
     await dialog.getByRole('tab', { name: /Technologies/ }).click();
@@ -251,11 +275,13 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
     await page.keyboard.press('Escape');
     await expect(dialog).toBeVisible();
     await expect(search).toHaveValue('');
-    // With search focused in a game, ⌘K / Ctrl+K still opens the in-game Command Bar.
+    // With search focused in a game, ⌘K / Ctrl+K still opens the in-game Command Bar and finds Guide rules.
     await search.fill('combat');
     await page.keyboard.press('Control+k');
     const cmdSearch = page.getByRole('combobox', { name: 'Ask a question, or find anything in the game' });
     await expect(cmdSearch).toBeFocused();
+    await cmdSearch.fill('open borders');
+    await expect(page.getByRole('option', { selected: true })).toContainText('Open Borders');
     await page.keyboard.press('Escape');
     await expect(cmdSearch).toHaveCount(0);
     await expect(dialog).toBeVisible();
@@ -285,6 +311,7 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
     // Navigate to Steel via Guide search and verify its sources open.
     const guideSearch = guide(page).getByRole('combobox', { name: 'Search How to Play', exact: true });
     await guideSearch.fill('Steel');
+    await expect(guide(page).getByRole('option', { selected: true })).toContainText('Steel');
     await guideSearch.press('Enter');
     await article('Steel').getByText('Historical sources').click();
     await expect(article('Steel').getByRole('link').first()).toBeVisible();

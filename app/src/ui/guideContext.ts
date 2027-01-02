@@ -16,13 +16,19 @@ export interface GuideRulesContext {
 }
 
 const EMPTY_KNOWN: readonly TechId[] = [];
+const OUT_OF_GAME_CONTEXT: GuideRulesContext = {
+  inGame: false,
+  view: undefined,
+  industry: true,
+  faction: undefined,
+  ruleSwitches: undefined,
+  known: EMPTY_KNOWN,
+  unlocks: undefined,
+  noGold: false,
+};
 
-/** Single source of truth for which game's rules the Guide, Reference catalog, and search show. */
-export function guideContext(s: Pick<State, 'screen' | 'views' | 'seat'> = useGame.getState()): GuideRulesContext {
-  const view = s.screen === 'game' ? s.views?.[s.seat] : undefined;
-  if (!view) {
-    return { inGame: false, view: undefined, industry: true, faction: undefined, ruleSwitches: undefined, known: EMPTY_KNOWN, unlocks: undefined, noGold: false };
-  }
+function contextFromView(view: PlayerView | undefined): GuideRulesContext {
+  if (!view) return OUT_OF_GAME_CONTEXT;
   const faction = view.players?.find((p) => p.id === view.me)?.faction;
   return {
     inGame: true,
@@ -36,22 +42,13 @@ export function guideContext(s: Pick<State, 'screen' | 'views' | 'seat'> = useGa
   };
 }
 
+/** Single source of truth for which game's rules the Guide, Reference catalog, and search show. */
+export function guideContext(s: Pick<State, 'screen' | 'views' | 'seat'> = useGame.getState()): GuideRulesContext {
+  return contextFromView(s.screen === 'game' ? s.views?.[s.seat] : undefined);
+}
+
 /** Reactive hook for Guide views; re-renders only when the active game view or screen changes. */
 export function useGuideContext(): GuideRulesContext {
-  const screen = useGame((s) => s.screen);
   const view = useGame((s) => (s.screen === 'game' ? s.views?.[s.seat] : undefined));
-  if (screen !== 'game' || !view) {
-    return { inGame: false, view: undefined, industry: true, faction: undefined, ruleSwitches: undefined, known: EMPTY_KNOWN, unlocks: undefined, noGold: false };
-  }
-  const faction = view.players?.find((p) => p.id === view.me)?.faction;
-  return {
-    inGame: true,
-    view,
-    industry: isIndustryMode(view),
-    faction,
-    ruleSwitches: view.rule_experiments,
-    known: view.research?.known ?? EMPTY_KNOWN,
-    unlocks: view.research?.unlocks,
-    noGold: view.players ? isNoGoldPlayer(view) : false,
-  };
+  return contextFromView(view);
 }
