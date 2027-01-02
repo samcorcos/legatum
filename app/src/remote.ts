@@ -1,7 +1,7 @@
 // Online play (plans/game-protocol.md): the game runs in the host's browser tab (net/browserHost.ts);
 // each player is bound to one human seat and talks to it over a socket: guests through the relay,
 // the host through an in-tab connection.
-import type { GameClient } from './client';
+import type { GameClient, QueryResult } from './client';
 import { decodeOrders } from './orderDecoding';
 import { wrapRelaySocket } from './relaySocket';
 import type { StagingState } from './staging';
@@ -13,6 +13,7 @@ import type {
   CityAssaultForecast,
   CombinedAttackInput,
   CombinedUnitForecast,
+  Concession,
   DealSuggestion,
   Faction,
   GameSetup,
@@ -20,6 +21,8 @@ import type {
   Order,
   OrderError,
   PlayerView,
+  SettlementFill,
+  SettlementFillRequest,
   TreatyKind,
   TurnResult,
 } from './types';
@@ -72,6 +75,10 @@ export type ClientMsg =
   | { type: 'raze_aircraft'; req_id: number; city: number; orders: readonly Order[] }
   /** "What would it take?": sent only when the host's welcome said `deal_quotes`. */
   | { type: 'deal_quote'; req_id: number; to: number; kind: TreatyKind; gold_per_turn?: number; resources?: readonly import('./types').ResourceTerm[]; food_per_turn?: number }
+  /** Peace settlement answer; sent only when the host's welcome said `settlement_quotes`. */
+  | { type: 'settlement_answer'; req_id: number; to: number; cities: number[]; concession?: Concession | null }
+  /** Peace payment fill; sent only when the host's welcome said `settlement_quotes`. */
+  | { type: 'settlement_fill'; req_id: number; request: SettlementFillRequest }
   | { type: 'ping' }
   /** Pause or resume for everyone; sent only when the host's welcome said `pause`. */
   | { type: 'pause'; game_id: string; paused: boolean }
@@ -89,7 +96,7 @@ function resolvedTurn({ turn, events, hash, finished, winner }: WireTurn): TurnR
 
 export type ServerMsg =
   | { type: 'seat_token'; seat: number; game_id: string; token: string }
-  | { type: 'welcome'; seat: number; game_id: string; orders: Order[]; last_turn?: WireTurn; map_pings?: boolean; deal_quotes?: boolean; deal_quote_gpt?: boolean; deal_quote_trade?: boolean; observer_perspectives?: boolean; combined_forecast?: boolean; raze_aircraft?: boolean; pause?: boolean }
+  | { type: 'welcome'; seat: number; game_id: string; orders: Order[]; last_turn?: WireTurn; map_pings?: boolean; deal_quotes?: boolean; deal_quote_gpt?: boolean; deal_quote_trade?: boolean; observer_perspectives?: boolean; combined_forecast?: boolean; raze_aircraft?: boolean; pause?: boolean; settlement_quotes?: boolean }
   | { type: 'view'; view: PlayerView; observer?: boolean; perspective?: number | null }
   | { type: 'seats'; seats: SeatStatus[]; turn_seconds_left?: number | null; paused_by?: string | null }
   /** An older host leaves `revision` out. It answers every list in turn. */
@@ -100,6 +107,8 @@ export type ServerMsg =
   | { type: 'combined_forecast'; req_id: number; turn: number; queue_revision: number; forecast: CombinedUnitForecast | null }
   | { type: 'raze_aircraft'; req_id: number; lost: number[] | null }
   | { type: 'deal_quote'; req_id: number; quote: DealSuggestion }
+  | { type: 'settlement_answer'; req_id: number; answer: boolean | null }
+  | { type: 'settlement_fill'; req_id: number; fill: SettlementFill | null }
   | { type: 'error'; code?: string; message: string }
   | { type: 'pong' }
   | { type: 'map_ping'; from: number; hex: Hex; turn: number };
@@ -390,6 +399,63 @@ export type RemotePhase =
   | { kind: 'rate-limited'; attempts: number; timer: ReturnType<typeof setTimeout> }
   | { kind: 'taken' };
 
+/** Shared per-turn cache, timeout and retry helper for read-only host queries (`settlement_answer`, `settlement_fill`). */
+class RemoteQueryCache<T> {
+  private entries = new Map<string, { status: 'done'; value: T } | { status: 'asking'; reqId: number; timer: ReturnType<typeof setTimeout> } | { status: 'no_reply' }>();
+  private inFlight = new Map<number, string>();
+
+  constructor(
+    private readonly timers: { set: (f: () => void, ms: number) => ReturnType<typeof setTimeout>; clear: (t: ReturnType<typeof setTimeout>) => void },
+    private readonly timeoutMs: number,
+    private readonly onUpdate: () => void,
+  ) {}
+
+  query(key: string, nextId: () => number, send: (reqId: number) => boolean, retry = false): QueryResult<T> {
+    const existing = this.entries.get(key);
+    if (existing) {
+      if (existing.status === 'no_reply' && retry) {
+        this.entries.delete(key);
+      } else if (existing.status === 'done') {
+        return { status: 'done', value: existing.value };
+      } else {
+        return { status: existing.status };
+      }
+    }
+    const reqId = nextId();
+    if (!send(reqId)) return { status: 'no_reply' };
+    const timer = this.timers.set(() => {
+      if (this.inFlight.get(reqId) !== key) return;
+      this.inFlight.delete(reqId);
+      this.entries.set(key, { status: 'no_reply' });
+      this.onUpdate();
+    }, this.timeoutMs);
+    this.inFlight.set(reqId, key);
+    this.entries.set(key, { status: 'asking', reqId, timer });
+    return { status: 'asking' };
+  }
+
+  resolve(reqId: number, value: T): boolean {
+    const key = this.inFlight.get(reqId);
+    if (key === undefined) return false;
+    this.inFlight.delete(reqId);
+    const prev = this.entries.get(key);
+    if (prev?.status === 'asking') this.timers.clear(prev.timer);
+    this.entries.set(key, { status: 'done', value });
+    this.onUpdate();
+    return true;
+  }
+
+  clear(notify = false) {
+    const had = this.entries.size > 0 || this.inFlight.size > 0;
+    for (const entry of this.entries.values()) {
+      if (entry.status === 'asking') this.timers.clear(entry.timer);
+    }
+    this.entries.clear();
+    this.inFlight.clear();
+    if (notify && had) this.onUpdate();
+  }
+}
+
 /**
  * GameClient over the online game protocol. Views are cached from `view` messages; validation and
  * forecasts arrive asynchronously (validate() returns the latest known errors, forecast()
@@ -457,9 +523,13 @@ export class RemoteClient implements GameClient {
   private hostRazeAircraft = false;
   /** The host takes `pause` (omitted on older hosts). */
   private hostPause = false;
+  /** The host answers `settlement_answer` and `settlement_fill` (omitted on older hosts). */
+  private hostSettlementQuotes = false;
   /** The host unlocked full-map observer mode for this seat on the latest `view`. */
   private observerUnlocked = false;
   private dealQuotes = new Map<number, { resolve: (q: DealSuggestion) => void; reject: (e: Error) => void; timer: ReturnType<typeof setTimeout> }>();
+  private readonly settlementAnswers: RemoteQueryCache<boolean | null>;
+  private readonly settlementFills: RemoteQueryCache<SettlementFill | null>;
 
   constructor(
     seat: number,
@@ -477,6 +547,8 @@ export class RemoteClient implements GameClient {
     this.seat = seat;
     this.name = name;
     this.room = socketRoom(this.url, this.factory);
+    this.settlementAnswers = new RemoteQueryCache(this.timers, DEAL_QUOTE_TIMEOUT_MS, () => this.listeners.forecast?.());
+    this.settlementFills = new RemoteQueryCache(this.timers, DEAL_QUOTE_TIMEOUT_MS, () => this.listeners.forecast?.());
     const saved = rememberedSeatFor(this.room);
     if (saved?.seat === seat && !saved.roomId) this.token = saved.token ?? null;
   }
@@ -598,7 +670,11 @@ export class RemoteClient implements GameClient {
 
   private setState(s: ConnState) {
     this.state = s;
-    if (s !== 'open') this.dropDealQuotes();
+    if (s !== 'open') {
+      this.dropDealQuotes();
+      this.settlementAnswers.clear(true);
+      this.settlementFills.clear(true);
+    }
     this.listeners.connection?.(s);
   }
 
@@ -734,6 +810,7 @@ export class RemoteClient implements GameClient {
         this.hostCombinedForecast = msg.combined_forecast === true;
         this.hostRazeAircraft = msg.raze_aircraft === true;
         this.hostPause = msg.pause === true;
+        this.hostSettlementQuotes = msg.settlement_quotes === true;
         this.observerUnlocked = false;
         const prev = this._phase;
         this.clearPhaseTimer(prev);
@@ -774,6 +851,8 @@ export class RemoteClient implements GameClient {
         this.combinedReq.clear();
         this.razeLosses.clear();
         this.razeReq.clear();
+        this.settlementAnswers.clear();
+        this.settlementFills.clear();
         if (resetOrders) this.combinedQueueRev = 0;
         if (resync && !ended) {
           // Only deliberate unsent edits for this same game/turn can replace the snapshot.
@@ -894,6 +973,12 @@ export class RemoteClient implements GameClient {
         pending.resolve(msg.quote);
         break;
       }
+      case 'settlement_answer':
+        this.settlementAnswers.resolve(msg.req_id, msg.answer);
+        break;
+      case 'settlement_fill':
+        this.settlementFills.resolve(msg.req_id, msg.fill);
+        break;
       case 'error': {
         this.unsure ||= this.unjudged.some((l) => l.waiting);
         if (msg.code === 'seat_taken') {
@@ -1139,6 +1224,32 @@ export class RemoteClient implements GameClient {
       if (this.send({ type: 'raze_aircraft', req_id, city, orders })) this.razeReq.set(req_id, key);
     }
     return null;
+  }
+
+  settlementAnswer(_from: number, to: number, cities: readonly number[], concession: Concession | null = null, retry = false): QueryResult<boolean | null> {
+    if (!this.hostSettlementQuotes) return { status: 'unsupported' };
+    if (this.state !== 'open') return { status: 'no_reply' };
+    const sorted = [...cities].sort((a, b) => a - b);
+    const key = JSON.stringify([to, sorted, concession ?? null]);
+    return this.settlementAnswers.query(
+      key,
+      () => this.nextReq++,
+      (req_id) => this.send({ type: 'settlement_answer', req_id, to, cities: sorted, ...(concession ? { concession } : {}) }),
+      retry,
+    );
+  }
+
+  settlementFill(_from: number, request: SettlementFillRequest, retry = false): QueryResult<SettlementFill | null> {
+    if (!this.hostSettlementQuotes) return { status: 'unsupported' };
+    if (this.state !== 'open') return { status: 'no_reply' };
+    const normalized: SettlementFillRequest = { ...request, cities: [...request.cities].sort((a, b) => a - b) };
+    const key = JSON.stringify(normalized);
+    return this.settlementFills.query(
+      key,
+      () => this.nextReq++,
+      (req_id) => this.send({ type: 'settlement_fill', req_id, request: normalized }),
+      retry,
+    );
   }
 
   endTurn(): TurnResult {
