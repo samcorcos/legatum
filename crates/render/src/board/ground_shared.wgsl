@@ -4,7 +4,7 @@
 
 // A hex: 0 unknown, 1 remembered or 2 in sight, with `BURNT` where its work was pillaged, `EDGE` beside land the seat does
 // not know or the end of the map, `BARE_SEA` on water where nothing stands, `EARLY` under a town whose paths are worn by
-// feet, and `RANGE` on a mountain of a high range. Its painted ground (`NONE` at sea). `WOOD`, `HILLS` or `PEAKS`, and four times its
+// feet, `RANGE` on a mountain of a high range, and `SIGHT_EDGE` where any known neighbour has a different live-vision state. Its painted ground (`NONE` at sea). `WOOD`, `HILLS` or `PEAKS`, and four times its
 // field: 1 a farm, 2 a watered farm, 3 grazing. Sixteen times its natural wonder, from 1, and 512 times
 // how much of it has yet to come out of the fog (`LATE` in unveil.rs). Its roads, a bit for each edge
 // from the east clockwise, with `TOWN` and `WALLED`, and 256 times its yard: which way its land work is turned, from 1, and
@@ -29,6 +29,7 @@ const EDGE = 8u;
 const BARE_SEA = 16u;
 const EARLY = 32u;
 const RANGE = 64u;
+const SIGHT_EDGE = 256u;
 
 // ---- where things are
 fn middle(t: vec2i) -> vec2f { return vec2((f32(t.x)+.5*f32(t.y&1))*ACROSS,f32(t.y)*DOWN); }
@@ -164,6 +165,71 @@ fn fogs_on(p: vec2f, n: Near) -> vec2f {
     let sea = smoothstep(vec2(.3),vec2(.8),water/max(all.y-vec2(hidden.y,unknown.y),vec2(.0001)));
     return mix(vec2(now.x,rest.x),vec2(now.y,rest.y),sea);
 }
+// How much of the known land round a place is currently in sight, from 0 (all remembered) to 1 (all live).
+fn seen_part(p: vec2f) -> f32 {
+    let row = i32(round(p.y/DOWN));
+    var seen = 0.;
+    var known = 0.;
+    for (var r = row-1; r <= row+1; r++) {
+        let col = i32(round(p.x/ACROSS-.5*f32(r&1)));
+        for (var c = col-1; c <= col+1; c++) {
+            let off = p-middle(vec2(c,r));
+            // As far as `SIGHT_REACH` in board.rs.
+            let near_by = max(1.-dot(off,off)/3844.,0.);
+            let share = near_by*near_by*near_by;
+            let hex = hex_at(vec2(c,r)).x&3u;
+            known += select(share,0.,hex == 0u);
+            seen += select(0.,share,hex == 2u);
+        }
+    }
+    return seen/max(known,.0001);
+}
+// Billowy low-altitude valley mist: four domain-warped octaves.
+fn mist_billow(q0: vec2f) -> f32 {
+    let w = 14.*vec2(raw_swell(q0*.017).x,raw_swell(q0.yx*.017+vec2(13.7,5.2)).x);
+    var q = q0+w;
+    var v = 0.;
+    var a = .50;
+    var f = .024;
+    for (var i = 0; i < 4; i++) {
+        v += a*(.5+raw_swell(q*f).x);
+        q = vec2(.8*q.x-.6*q.y,.6*q.x+.8*q.y)+vec2(41.,-23.);
+        f *= 2.05;
+        a *= .52;
+    }
+    return clamp(v,0.,1.);
+}
+// Rolling white valley fog over remembered land: hugs flat plains and curls softly along the live-vision border while
+// hills, trees, and towns rise clearer through the mist. Skips interior live-vision hexes and the Empire paper map.
+fn valley_fog(col_in: vec3f, p3: vec3f, own_hex: u32) -> vec3f {
+    let state = own_hex&3u;
+    let on_edge = (own_hex&SIGHT_EDGE) != 0u;
+    if state == 0u || (state == 2u && !on_edge) || board.empire.z >= 1. { return col_in; }
+    let p_seen = select(0.,seen_part(p3.xy),on_edge);
+    let ray = p3-board.eye;
+    let t = (10.-board.eye.z)/min(ray.z,-.05);
+    let qc = board.eye.xy+ray.xy*clamp(t,0.,1.2);
+    let drift = .12*raw_swell(p3.xy*.025+3.).x+.06*raw_swell(p3.xy*.06+11.).x;
+    let s = p_seen+drift*p_seen*(1.-p_seen);
+    let rem = 1.-smoothstep(.24,.76,s);
+    let front = smoothstep(.10,.44,s)*(1.-smoothstep(.44,.74,s));
+    if rem <= .001 && front <= .001 { return col_in; }
+    let sun2 = normalize(board.sun.xy);
+    let n0 = mist_billow(qc);
+    let n1 = mist_billow(qc+sun2*7.);
+    let valley = 1.-.42*smoothstep(3.,14.,p3.z);
+    let billow = smoothstep(.28,.76,n0);
+    let front_puff = smoothstep(.28,.68,n0)*front;
+    let lit_c = clamp(.60+2.0*(n0-n1)+.20*billow,0.,1.);
+    // Over bright snow, cool the mist troughs slightly so the rolling fog stays visible against white ground.
+    let pale = smoothstep(.74,.88,dot(col_in,vec3(.3,.59,.11)));
+    let trough = mix(vec3(.78,.81,.85),vec3(.65,.71,.79),pale);
+    let fcol = mix(trough,vec3(.98,.975,.95),lit_c);
+    var col = col_in*(1.-.14*front_puff*(1.-smoothstep(.40,.58,s)));
+    let alpha = clamp((.20+.27*billow)*rem*valley+.26*front_puff,0.,.72)*(1.-board.empire.z);
+    return mix(col,fcol,alpha);
+}
+
 // The same on the plain plot of a wonder on unknown land, `at` from its middle. It ends in fog all round.
 fn fog_on_plot(at: vec3f, p: vec2f) -> f32 {
     let far = max(abs(at.x),max(abs(dot(at.xy,vec2(.5,.8660254))),abs(dot(at.xy,vec2(.5,-.8660254)))));

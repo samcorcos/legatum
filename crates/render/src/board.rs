@@ -275,6 +275,8 @@ struct WaitingTown {
 
 /// The yard layer carries a signed distance to the edge of Medieval paving.
 const COBBLES: u16 = 128;
+/// `SIGHT_EDGE` in ground_shared.wgsl: set on a known hex whose live-vision state differs from any known neighbour.
+const SIGHT_EDGE: u16 = 256;
 type OldYard = (usize, Vec<[u8; 4]>);
 
 /// One town as it is laid out: what that follows from, the plan, and the map of its ground (`works::yard`).
@@ -2698,7 +2700,21 @@ impl Board {
                                         == towns::MEDIEVAL
                                 }),
                         );
-                    let seen = 1 + u16::from(live) + burnt + edge + bare + early + range + paving;
+                    let sight_edge = SIGHT_EDGE
+                        * u16::from((0..6).any(|e| {
+                            noise::neighbor_index(i, e, sight.size[0], sight.size[1])
+                                .and_then(|j| sight.tiles[j])
+                                .is_some_and(|(_, other_live, _)| other_live != live)
+                        }));
+                    let seen = 1
+                        + u16::from(live)
+                        + burnt
+                        + edge
+                        + bare
+                        + early
+                        + range
+                        + paving
+                        + sight_edge;
                     let yard = work.map_or(0, |w| works::worn(w.model, w.turn));
                     let roads = u16::from(self.roads[i] & 63);
                     let square = match town {

@@ -1317,14 +1317,14 @@ fn a_remembered_wonder_looks_remembered() {
     for (tile, name, stage) in all {
         let own = &pixels[&(tile as u32)];
         assert!(own.len() > 150, "{name} {stage}: {} pixels", own.len());
-        // About as `washed` in light.wgsl pales a colour, before any light falls on it.
+        // About as remembered valley mist pales a colour, before any light falls on it.
         let washed = |c: [f32; 3]| {
             let grey = 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2];
             let t = ((grey - 0.35) / 0.27).clamp(0., 1.);
-            let own = 0.33 * (1. - t * t * (3. - 2. * t));
-            [(0, 0.76), (1, 0.75), (2, 0.68)].map(|(k, paper)| {
-                let paper = paper * (1. - own + own * c[k] / grey.max(0.05));
-                (0.9 * c[k] + 0.1 * grey) * 0.6 + 0.4 * paper
+            let own = 0.30 * (1. - t * t * (3. - 2. * t));
+            [(0, 0.85), (1, 0.88), (2, 0.90)].map(|(k, mist)| {
+                let mist = mist * (1. - own + own * c[k] / grey.max(0.05));
+                (0.88 * c[k] + 0.12 * grey) * 0.65 + 0.35 * mist
             })
         };
         let far = |a: [f32; 3], b: [f32; 3]| (0..3).map(|k| (a[k] - b[k]).abs()).sum::<f32>();
@@ -4121,9 +4121,7 @@ fn a_road_goes_softly_out_of_sight() {
             b.update_roads(&roads).unwrap();
             see(&gpu, b, [side, y, 4.8, 90., 0.])
         });
-        // How far the road has gone from in sight to remembered, in a strip a unit wide, so many units past the side. The
-        // strokes over remembered land are left out (`hatched` in ground.wgsl): they come in sooner than the wash, and one
-        // strip has more of them than the next.
+        // How far the road has gone from in sight to remembered, in a strip a unit wide, so many units past the side.
         let at = |past: f32| {
             let [mut on, mut all] = [0.; 2];
             for i in 0..9 {
