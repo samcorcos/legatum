@@ -948,8 +948,8 @@ interface AdvisorState extends AdvisorPreferences {
   importantOnly: boolean;
   /** The suggestion the card shows now (null when none), so other parts of the layout can make room for it. */
   showing: string | null;
-  /** True when the active advisor step rings a map tile (so a unit card does not fill a competing button). */
-  tileTarget: boolean;
+  /** The tile the active advisor step rings (so a unit card does not fill a competing button, and a tap there opens no card over the next step). */
+  tileTarget: Hex | null;
   /** True while the advisor is off or must stay silent (paused, the Guide, a takeover, a celebration, no game). */
   quiet: boolean;
   /** Turn-tagged suggestions dismissed with "Not now" for the active turn. */
@@ -1048,7 +1048,7 @@ export const useAdvisor = create<AdvisorState>((set) => ({
   enabled: true,
   importantOnly: false,
   showing: null,
-  tileTarget: false,
+  tileTarget: null,
   quiet: true,
   discoveryTurn: -1,
   turnSkipped: EMPTY_TURN_SCOPE,

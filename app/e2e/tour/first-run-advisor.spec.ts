@@ -55,6 +55,7 @@ for (const size of SIZES) test.describe(`first run with advisor ${size.name}`, (
       const game = diplomacyState(3, { strangers: true });
       game.units = game.units.filter((u) => u.owner !== 0);
       const scout = spawnUnit(game, 0, 'Scout', { q: 9, r: 8 }, false);
+      const other = spawnUnit(game, 0, 'Archer', { q: 9, r: 9 }, false);
       game.cities[0].producing = { kind: 'Building', building: 'Granary' };
       game.players[0].research = 'Currency';
       refreshVision(game);
@@ -81,6 +82,18 @@ for (const size of SIZES) test.describe(`first run with advisor ${size.name}`, (
       await expect(advisor).toBeVisible();
       await expect(ring).toBeVisible();
       await shot(page, size, '07-touch-scout-step-2');
+      // Tapped again, to read its tile; and another unit than the one he asks for.
+      const card = page.locator('.map-touch-card');
+      await page.touchscreen.tap(at.x, at.y);
+      await expect(card).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(card).toHaveCount(0);
+      await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select(null));
+      await expect(advisor).toContainText('Tap your Scout.');
+      const warrior = await hexPoint(page, other.pos);
+      await page.touchscreen.tap(warrior.x, warrior.y);
+      await expect.poll(() => page.evaluate(() => (window as unknown as GameWindow).legatum.getState().selection)).toEqual({ kind: 'unit', id: other.id });
+      await expect(card).toBeVisible();
     });
   });
 

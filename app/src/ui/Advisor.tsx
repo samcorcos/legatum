@@ -11,8 +11,7 @@ import { useLossesShown } from '../celebrate/LossesCard';
 import { useMissionsUi } from '../missions/state';
 import { useCombatFx } from '../feel';
 import { mapPressed, mapTaken, mapViewport, slideMap } from '../map/camera';
-import { hexEq } from '../hex';
-import { clearTouch, useMapTouch } from '../map/mapTouch';
+import { useMapTouch } from '../map/mapTouch';
 import { tileOnScreen } from '../map/screenPos';
 import { empireOpenIn } from '../empireUnlock';
 import { currentCampaign, hasHeldReportRequest, useGame } from '../store';
@@ -716,21 +715,14 @@ export function Advisor() {
     return () => { window.clearTimeout(step); window.clearTimeout(give); };
   }, [bigId, forward]);
   const carded = !hidden && !talking && !forward;
-  // Tapping the unit or city he asked for also opens the card of its tile, which would hide his next step.
-  // A long press still opens it, and so does the Settle map.
-  const tapped = useMapTouch((s) => (s.touchInfo && !s.touchInfo.context && !s.tapPreview ? s.touchInfo.hex : null));
-  const picked = selection?.kind === 'unit' ? view?.units.find((u) => u.id === selection.id)?.pos : selection?.kind === 'city' ? view?.cities.find((c) => c.id === selection.id)?.pos : undefined;
-  const asked = carded && !!tapped && !!picked && hexEq(tapped, picked)
-    && !!suggestion?.steps.slice(0, suggestion.current + 1).some((s) => s.target?.kind === 'tile' && hexEq(s.target.hex, tapped));
-  useLayoutEffect(() => { if (asked && !document.querySelector('.map-touch-card[data-settlement="true"]')) clearTouch(); }, [asked]);
   const tipKey = carded && suggestion?.tip ? suggestion.id.slice('tip:'.length) : null;
   // A support tip's last step points at the city, which the unit panel and the card can cover: bring it to the free map.
   const supportCity = carded && suggestion?.id.startsWith('tip:support:') && suggestion.current === 1 ? suggestion.steps[1]?.target : null;
   useEffect(() => { if (supportCity?.kind === 'tile') useGame.getState().jumpTo(supportCity.hex); }, [supportCity?.kind === 'tile' ? `${supportCity.hex.q},${supportCity.hex.r}` : null]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (tipKey && view) noteTip(tipKey, view.turn); }, [tipKey, view?.turn, noteTip]);
   const showing = carded && suggestion ? suggestion.id : null;
-  const tileTarget = carded && activeStep?.target?.kind === 'tile';
-  useEffect(() => { useAdvisor.setState({ showing, tileTarget }); return () => useAdvisor.setState({ showing: null, tileTarget: false }); }, [showing, tileTarget]);
+  const tileTarget = carded && activeStep?.target?.kind === 'tile' ? activeStep.target.hex : null;
+  useEffect(() => { useAdvisor.setState({ showing, tileTarget }); return () => useAdvisor.setState({ showing: null, tileTarget: null }); }, [showing, tileTarget?.q, tileTarget?.r]); // eslint-disable-line react-hooks/exhaustive-deps
   // What the player may ask about. It outlasts the card while something covers it, so the command bar opens on it.
   useEffect(() => {
     if (!hidden) useAsk.setState({ advice: suggestion && askable(suggestion) && saysMore(suggestion) ? { at: turnOf(useGame.getState()), said: suggestion } : null });

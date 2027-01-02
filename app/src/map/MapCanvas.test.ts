@@ -16,7 +16,9 @@ import { getPerfSummary } from '../perfTelemetry';
 import { useMapDisplay } from '../platform/mapDisplay';
 import { DisplaySettings } from '../ui/DisplaySettings';
 import * as cityFire from '../cityFire';
-import { FixtureClient, spawnUnit, blankMap, keepAliveCity } from '../test/fixtureEngine';
+import { FixtureClient, spawnUnit, blankMap, keepAliveCity, refreshVision } from '../test/fixtureEngine';
+import { clearTouch } from './mapTouch';
+import { useAdvisor } from '../ui/advisorModel';
 import { CelebrationProvider, MomentLane } from '../celebrate/MomentLane';
 import { celebrationFixture } from '../test/celebrationFixture';
 import { cancelFeedback, useCombatFx } from '../feel';
@@ -986,6 +988,37 @@ it.each([[1, 'Confirm attack'], [4, 'Confirm order']] as const)('a melee attack 
   tap(defender.pos);
   expect(document.querySelector('.forecast-kind')?.textContent).toBe('Attack');
   expect(document.querySelector('.confirm-order')?.textContent).toBe(label);
+});
+
+it('a tap that selects what the advisor asks for opens no tile card; any other tap does', () => {
+  vi.useFakeTimers(); capture();
+  const client = useGame.getState().client as FixtureClient, state = client.debugState();
+  const scout = state.units.find((u) => u.owner === 0)!, city = state.cities.find((c) => c.owner === 0)!;
+  state.units = [scout]; blankMap(state, 'Grassland');
+  scout.pos = { q: 5, r: 5 }; city.pos = { q: 8, r: 5 };
+  const other = spawnUnit(state, 0, 'Archer', { q: 5, r: 7 }, false), guard = spawnUnit(state, 0, 'Archer', { q: 8, r: 5 }, false);
+  refreshVision(state);
+  const card = () => document.querySelector('.map-touch-card');
+  const tapAsked = (asked: { q: number; r: number } | null, at: { q: number; r: number }) => {
+    act(() => { clearTouch(); useAdvisor.setState({ tileTarget: asked }); });
+    vi.advanceTimersByTime(1000);
+    tap(at);
+    return { selected: useGame.getState().selection, card: !!card() };
+  };
+  act(() => useGame.setState({ views: [client.view(0)], mode: 'normal', selection: null }));
+  expect(tapAsked(scout.pos, scout.pos)).toEqual({ selected: { kind: 'unit', id: scout.id }, card: false });
+  // The same Scout again, to read its tile: he now asks for somewhere else, or still for this tile.
+  expect(tapAsked({ q: 6, r: 5 }, scout.pos)).toEqual({ selected: { kind: 'unit', id: scout.id }, card: true });
+  expect(tapAsked(scout.pos, scout.pos).card).toBe(true);
+  // Another waiting unit than the one he asked for.
+  act(() => useGame.setState({ selection: null }));
+  expect(tapAsked(scout.pos, other.pos)).toEqual({ selected: { kind: 'unit', id: other.id }, card: true });
+  // A city tapped several times to reach a unit in it.
+  act(() => useGame.setState({ selection: null }));
+  const reached = [tapAsked(city.pos, city.pos), tapAsked(city.pos, city.pos)];
+  expect(reached.map((r) => r.card)).toEqual([false, false]);
+  expect(reached.map((r) => r.selected!.id).sort()).toEqual([city.id, guard.id].sort());
+  act(() => { clearTouch(); useAdvisor.setState({ tileTarget: null }); });
 });
 
 /** Our Spearman 2 tiles from an enemy Spearman at Peace, our Archer between them; `relation` is our standing with them. */

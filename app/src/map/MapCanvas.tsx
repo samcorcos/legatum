@@ -16,6 +16,7 @@ import { visibleTimeout } from './visibleTimeout';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { exploredBounds, knownBounds } from './knownBounds';
 import { useIntroducing } from '../ui/empireIntro';
+import { useAdvisor } from '../ui/advisorModel';
 import { useEmpireOpen } from '../empireUnlock';
 import { isReadOnlyObserver, useGame } from '../store';
 import type { Hex, PlayerView, UnitView } from '../types';
@@ -2577,7 +2578,12 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       return;
     }
     // Long-press inspects without executing a ranged order or cycling away from the selected unit.
+    const wanted = context ? null : useAdvisor.getState().tileTarget, before = s.selection;
     if (!context) clickHex(hex, false);
+    // This tap has just selected the unit or city the advisor was asking for: a card of its tile would hide his next step.
+    const picked = useGame.getState().selection;
+    if (wanted && hexEq(wanted, hex) && picked && (picked.kind !== before?.kind || picked.id !== before.id)
+      && (picked.kind === 'unit' ? v.units.filter((u) => u.owner === v.me) : v.cities).some((o) => o.id === picked.id && hexEq(o.pos, hex))) { clearTouch(); return; }
     setTouch({ hex, context, placement: point.y <= size.current.h / 2 ? 'bottom' : 'top' });
   };
 

@@ -16,7 +16,7 @@ import { cardCovers } from './advisorStage';
 import { AdvisorTail } from './AdvisorFigure';
 import { EMPTY_TURN_SCOPE, itemsForTurn, readAdvisorPreferences, useAdvisor } from './advisorModel';
 import { neighbors } from '../hex';
-import { setTouchInfo, useMapTouch } from '../map/mapTouch';
+import { setTouchInfo } from '../map/mapTouch';
 import { setOverlay } from '../map/overlays';
 import { noteMapTaken, registerMapCamera } from '../map/camera';
 import { TableControls } from '../map/TableControls';
@@ -793,26 +793,15 @@ it('steps aside while it would cover the card of a tapped tile, but not for a si
   }
 });
 
-it.each(['unit', 'city'] as const)('closes the tile card that comes with tapping the %s he asked for, but not one from a long press or elsewhere', (kind) => {
-  const unit = view.units.find((u) => u.owner === view.me && u.kind === 'Scout') ?? view.units.find((u) => u.owner === view.me)!;
-  view.units = view.units.filter((u) => u.owner !== view.me || u === unit);
-  if (kind === 'unit') view.cities = [];
-  const { id, pos } = kind === 'unit' ? unit : view.cities.find((c) => c.owner === view.me)!;
+it('says which tile he asks for, and moves on to the next step once it is selected', () => {
+  const scout = view.units.find((u) => u.owner === view.me && u.kind === 'Scout')!;
+  view.units = view.units.filter((u) => u.owner !== view.me || u === scout);
+  view.cities = [];
   useAdvisor.setState({ seen: ['welcome', 'report', 'howToWin'] });
   render(<Advisor />);
-  const tap = (hex: typeof pos, context: boolean) => act(() => {
-    useGame.setState({ selection: { kind, id } });
-    setTouchInfo({ hex, context, placement: 'top' });
-  });
-  try {
-    expect(screen.getByTestId('advisor').dataset.advisorId).toBe(`${kind}:${id}`);
-    tap(pos, true);
-    expect(useMapTouch.getState().touchInfo).not.toBeNull();
-    tap(neighbors(pos)[0], false);
-    expect(useMapTouch.getState().touchInfo).not.toBeNull();
-    tap(pos, false);
-    expect(useMapTouch.getState().touchInfo).toBeNull();
-  } finally { act(() => setTouchInfo(null)); }
+  expect(useAdvisor.getState().tileTarget).toEqual(scout.pos);
+  act(() => useGame.setState({ selection: { kind: 'unit', id: scout.id } }));
+  expect(useAdvisor.getState().tileTarget).not.toEqual(scout.pos);
 });
 
 it.each([
@@ -1141,7 +1130,7 @@ it('never clears an open map legend by covering the tile the step is about (#482
       <div className="turn-action-dock" /><Advisor />
     </div>);
     const card = screen.getByTestId('advisor');
-    expect(useAdvisor.getState().tileTarget).toBe(true);
+    expect(useAdvisor.getState().tileTarget).not.toBeNull();
     for (let i = 0; i < 5; i++) {
       expect(cardCovers([new DOMRect(528, 278, 64, 64)], card.getBoundingClientRect())).toBe(false);
       act(() => frames.splice(0).forEach((cb) => cb(performance.now())));
