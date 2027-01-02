@@ -366,7 +366,7 @@ it('a camp tile card promises Gold, or Food for the Inca unless Mit\u2019a is sw
 
 it('shows public identity but no remembered city health or population under fog', async () => {
   const { city, view } = await renderCity();
-  const fogged = { ...city, id: 90, owner: 2, name: 'Waypost Seven', visible: false,
+  const fogged = { ...city, id: 90, owner: 2, name: 'Waypost Seven', visible: false, population_known: false,
     population: 7, hp: 17, strength: 99, walls: true, detail: null };
   const i = tileIndex(city.pos, view.width, view.height);
   view.tiles[i] = { ...view.tiles[i], visible: false, owner: 2 };
@@ -389,7 +389,7 @@ it('names a fogged rival\'s Walls with its own name on the panel and the tile ca
   swiss.faction = 'Switzerland';
   // An empire you have not met keeps its own names hidden (unmetOwner.test.tsx).
   view.diplomacy = { ...view.diplomacy, met: [swiss.team] };
-  const fogged = { ...city, id: 91, owner: swiss.id, name: 'Thun', visible: false, walls: true, walls_level: 2, detail: null };
+  const fogged = { ...city, id: 91, owner: swiss.id, name: 'Thun', visible: false, population_known: false, walls: true, walls_level: 2, detail: null };
   const i = tileIndex(city.pos, view.width, view.height);
   view.tiles[i] = { ...view.tiles[i], visible: false, owner: swiss.id };
   view.cities = [fogged];
@@ -397,6 +397,46 @@ it('names a fogged rival\'s Walls with its own name on the panel and the tile ca
   expect(container.querySelector('[data-testid="city-fog-walls"]')?.textContent).toBe('Alpine Redoubt II. ');
   act(() => root.render(<TileCard view={view} hex={city.pos} />));
   expect(container.textContent).toContain('Thun · Alpine Redoubt II · out of sight');
+});
+
+it('shows current population under fog when population_known is true without leaking health or strength', async () => {
+  const { city, view } = await renderCity();
+  const fogged = { ...city, id: 92, owner: 2, name: 'Pressburg', visible: false, population_known: true,
+    population: 7, hp: 17, strength: 99, walls: true, detail: null };
+  const i = tileIndex(city.pos, view.width, view.height);
+  view.tiles[i] = { ...view.tiles[i], visible: false, owner: 2 };
+  view.cities = [fogged];
+  act(() => root.render(<CityPanel city={fogged} view={view} />));
+  expect(container.textContent).toContain('Pressburg');
+  expect(container.querySelector('.cp-population')?.textContent).toContain('7');
+  expect(container.textContent).not.toContain('99');
+  expect(container.querySelector('[data-testid="city-fire"]')).toBeNull();
+  act(() => root.render(<TileCard view={view} hex={city.pos} />));
+  expect(container.textContent).toContain('Pressburg · pop 7 · Walls I · out of sight');
+  expect(container.textContent).not.toContain('strength 99');
+});
+
+it('shows teammate Printing Press fog wording on met tiles without a city and on met cities', async () => {
+  const { city, view } = await renderCity('India');
+  const rival = view.players.find((p) => p.team !== view.team)!;
+  view.diplomacy = { ...view.diplomacy, met: [rival.team] };
+  // Teammate shares Printing Press via map_expansion without knowing PrintingPress personally.
+  view.research = { ...view.research, known: view.research.known.filter((t) => t !== 'PrintingPress') };
+  view.map_expansion = { radius: 5, turns_to_next_ring: 4 };
+  const openTileHex = neighbors(city.pos)[0]!;
+  const openIdx = tileIndex(openTileHex, view.width, view.height);
+  view.tiles[openIdx] = { ...view.tiles[openIdx], explored: true, visible: false, owner: rival.id };
+  view.cities = [];
+  act(() => root.render(<TileCard view={view} hex={openTileHex} />));
+  expect(container.textContent).toContain('Out of sight: owner and improvements are current; other details may be old.');
+  expect(container.textContent).not.toContain('population');
+
+  const fogCity = { ...city, id: 93, owner: rival.id, name: 'Kazan', visible: false, population_known: true, population: 6, detail: null };
+  const cityIdx = tileIndex(city.pos, view.width, view.height);
+  view.tiles[cityIdx] = { ...view.tiles[cityIdx], explored: true, visible: false, owner: rival.id };
+  view.cities = [fogCity];
+  act(() => root.render(<TileCard view={view} hex={city.pos} />));
+  expect(container.textContent).toContain('Out of sight: owner, population, improvements and Walls are current; other details may be old.');
 });
 
 it('labels the Walls bar with the owner\'s own name in the stat row (#2176)', async () => {

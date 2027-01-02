@@ -658,6 +658,9 @@ pub fn resolve_turn_with_upkeep(
         seen_end.as_ref(),
         &mut events,
     );
+    // Printing Press passive map expansion runs once borders are final (after conquest,
+    // treaties, purchases and razing) and before barbarians act at turn end.
+    visibility::apply_printing_press_expansion(&mut s);
     barbarians::end_of_turn(state, &mut s, &mut events);
     crate::diplomacy::prune_grown_over(&mut s);
     // A new border cancels even a sleeping unit's orders. Report interrupted

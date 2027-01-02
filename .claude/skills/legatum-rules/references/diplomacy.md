@@ -97,12 +97,11 @@ paths, which do not depend on `score`), and the AI's `plan.rs::new_war_terms` (`
 When both allies declare a breach in the same turn, each pays the protected-window cost and gets
 their own betrayal record; the shared Alliance ends once (`diplomacy::resolve_boundary`).
 
-**First contact (2026-10-03)**: an Alliance can be neither offered nor accepted until the two
+**First contact (2026-10-03; updated 2027-01-02 for Printing Press, #5341)**: an Alliance can be neither offered nor accepted until the two
 teams have **met**: one team's own units or cities have seen a unit, city or owned tile of the
-other. Contact is mutual and permanent; only native sight counts (an ally's borrowed sight
-introduces nobody) and barbarians never count. Peace and War don't
+other, **or** a team's Printing Press passive map expansion reach (`visibility::apply_printing_press_expansion`) covers an owned tile or city tile of a living rival team (ignoring units; checked across all tiles in reach including previously-explored land, collected from the same pre-update snapshot across all teams so seat order cannot matter). Contact is mutual and permanent; only native sight (never an ally's borrowed sight) or Printing Press owned/city reach counts, fog elsewhere and Recursive AI still create no contact, and barbarians never count. Peace and War don't
 need it. Recorded at game start and at the end of every resolution
-(`crates/core/src/visibility.rs::contact_pairs,update_explored`) into `DiplomacyState::contacts`;
+(`crates/core/src/visibility.rs::contact_pairs,update_explored,apply_printing_press_expansion`) into `DiplomacyState::contacts`;
 checked in `crates/core/src/diplomacy.rs::check_order` (ProposeTreaty and accepting
 RespondToProposal, error `diplomacy::NOT_MET`) via `DiplomacyState::met`; views list met teams in
 `DiplomacyView::met`. Saves from before the rule have no record (`contacts: None`) and treat every

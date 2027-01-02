@@ -142,6 +142,9 @@ pub(crate) fn remember_threats(state: &mut GameState) {
 
 /// Cartography explores terrain and ruins without creating contact. Once a tile is explored,
 /// public ownership and city identity are available in views; units and private facts are not.
+/// (Printing Press passive map expansion uses its own [`apply_printing_press_expansion`] step,
+/// which touches only newly explored tiles and establishes contact on owned/city tiles in reach;
+/// `reveal_map`, fog elsewhere, and Recursive AI still create no contact.)
 pub fn reveal_map(state: &mut GameState, owner: crate::PlayerId, at: Hex, radius: i32) -> u32 {
     let indices: Vec<_> = at
         .within_iter(radius)
@@ -1173,6 +1176,242 @@ pub(crate) fn update_explored_and_seen_incremental(
         }
         seen_out
     })
+}
+
+/// Whether any living member of `team` knows `Printing Press`.
+pub fn team_knows_printing_press(state: &GameState, team: TeamId) -> bool {
+    team != TeamId::BARBARIAN
+        && state.players.iter().any(|p| {
+            p.team == team && p.alive && p.techs.contains(&crate::types::TechId::PrintingPress)
+        })
+}
+
+/// Current Printing Press map-expansion radius (in hexes beyond owned borders) during resolution
+/// of `turn`, given the team's clock `start_turn`: 5 hexes on start, then +1 every 5 turns.
+pub fn printing_press_radius(start_turn: u32, turn: u32) -> u32 {
+    crate::data::PRINTING_PRESS_INITIAL_RADIUS
+        + turn.saturating_sub(start_turn) / crate::data::PRINTING_PRESS_RING_INTERVAL
+}
+
+/// Current Printing Press map-expansion reach and turns until the next +1 hex ring, as shown on
+/// planning turn `planning_turn` (after `start_turn` has resolved at least once).
+pub fn printing_press_status(start_turn: u32, planning_turn: u32) -> crate::view::MapExpansionView {
+    let interval = crate::data::PRINTING_PRESS_RING_INTERVAL;
+    let resolved = planning_turn.saturating_sub(1);
+    let steps = resolved.saturating_sub(start_turn) / interval;
+    let radius = crate::data::PRINTING_PRESS_INITIAL_RADIUS + steps;
+    let next_resolve = start_turn.saturating_add((steps + 1) * interval);
+    let turns_to_next_ring = next_resolve
+        .saturating_sub(planning_turn)
+        .saturating_add(1)
+        .clamp(1, interval);
+    crate::view::MapExpansionView {
+        radius,
+        turns_to_next_ring,
+    }
+}
+
+/// Invert [`printing_press_status`] so search determinization preserves the exact clock start turn.
+pub fn printing_press_start_from_view(
+    planning_turn: u32,
+    radius: u32,
+    turns_to_next_ring: u32,
+) -> u32 {
+    let interval = crate::data::PRINTING_PRESS_RING_INTERVAL;
+    let steps = radius.saturating_sub(crate::data::PRINTING_PRESS_INITIAL_RADIUS);
+    let next_resolve = planning_turn
+        .saturating_add(turns_to_next_ring.max(1))
+        .saturating_sub(1);
+    next_resolve.saturating_sub((steps + 1) * interval)
+}
+
+/// All tiles on `state.map` within `radius` hexes of any tile currently owned by `team`
+/// (allies' land excluded). Computed in O(W * H) via multi-source BFS on the convex hex grid.
+pub(crate) fn tiles_within_owned_borders(state: &GameState, team: TeamId, radius: u32) -> BitSet {
+    let map = &state.map;
+    let map_len = map.len();
+    let mut reached = BitSet::new(map_len);
+    if map_len == 0 {
+        return reached;
+    }
+    let max_dist = radius.min(u32::from(u16::MAX - 1)) as u16;
+    let mut member = [false; 256];
+    for p in &state.players {
+        if p.team == team {
+            member[p.id.0 as usize] = true;
+        }
+    }
+    let mut dist = vec![u16::MAX; map_len];
+    let mut queue = Vec::new();
+    for (i, tile) in map.tiles.iter().enumerate() {
+        if let Some(owner) = tile.owner
+            && !owner.is_barbarian()
+            && member[owner.0 as usize]
+        {
+            dist[i] = 0;
+            reached.set(i);
+            queue.push(i);
+        }
+    }
+    if queue.is_empty() || max_dist == 0 {
+        return reached;
+    }
+    let width = map.width;
+    let height = map.height;
+    let fast_grid = width > 0 && height > 0 && map_len == (width as usize) * (height as usize);
+    let mut head = 0usize;
+    while head < queue.len() {
+        let idx = queue[head];
+        head += 1;
+        let d = dist[idx];
+        if d >= max_dist {
+            continue;
+        }
+        let next_d = d + 1;
+        if fast_grid {
+            let row = (idx as i32) / width;
+            let col = (idx as i32) - row * width;
+            let offsets = if (row & 1) == 0 {
+                &EVEN_ROW_OFFSETS
+            } else {
+                &ODD_ROW_OFFSETS
+            };
+            for &(dc, dr) in offsets {
+                let nc = col + dc;
+                let nr = row + dr;
+                if nc >= 0 && nc < width && nr >= 0 && nr < height {
+                    let nb = (nr * width + nc) as usize;
+                    if dist[nb] == u16::MAX {
+                        dist[nb] = next_d;
+                        reached.set(nb);
+                        queue.push(nb);
+                    }
+                }
+            }
+        } else {
+            for h in map.hex_at(idx).neighbors() {
+                if let Some(nb) = map.index(h)
+                    && dist[nb] == u16::MAX
+                {
+                    dist[nb] = next_d;
+                    reached.set(nb);
+                    queue.push(nb);
+                }
+            }
+        }
+    }
+    reached
+}
+
+/// Mark only newly explored tiles in `tiles` as explored for every member of `team`.
+/// Already-explored tiles are left completely untouched so remembered ruins, pillage state,
+/// and city damage are never refreshed by passive map expansion.
+fn explore_new_tiles_for_team(
+    state: &mut GameState,
+    team: TeamId,
+    tiles: &BitSet,
+    city_by_tile: &BTreeMap<usize, crate::types::CityId>,
+) {
+    let map_len = state.map.len();
+    let map_tiles = &state.map.tiles;
+    let cities = &state.cities;
+    for player in state.players.iter_mut().filter(|p| p.team == team) {
+        if player.tile_memory.len() != map_len {
+            player.tile_memory.resize(map_len, None);
+        }
+        for i in tiles.iter_ones() {
+            if player.explored.get(i) || player.tile_memory[i].is_some() {
+                continue;
+            }
+            player.explored.set(i);
+            let tile = &map_tiles[i];
+            player.tile_memory[i] = Some(TileMemory {
+                owner: tile.owner,
+                ruin: tile.ruin,
+                improved: false,
+                terrain_improvement: None,
+                pillaged: false,
+                city: city_by_tile
+                    .get(&i)
+                    .and_then(|cid| cities.get(cid))
+                    .map(CityMemory::with_public_identity_from_city),
+            });
+        }
+    }
+}
+
+/// End-of-turn Printing Press passive map expansion and automatic contact.
+///
+/// Runs once per turn in `resolve_turn` after borders are final and before `barbarians::end_of_turn`:
+/// 1. Starts the team's clock at `state.turn` the first time any living member knows `Printing Press`.
+/// 2. Computes tiles within `5 + (turn - start) / 5` hexes of the team's currently owned land
+///    (excluding allies' land).
+/// 3. Collects mutual contacts across all teams from the same pre-update snapshot (checking every
+///    tile in reach for owned tiles and city tiles ONLY — never units, never `native_visible_tiles`,
+///    skipping dead teams, barbarians, and `contacts: None`) so seat order cannot matter.
+/// 4. Marks only newly explored tiles as explored (leaving already-explored tiles untouched).
+pub fn apply_printing_press_expansion(state: &mut GameState) {
+    let teams: Vec<TeamId> = state
+        .teams()
+        .into_iter()
+        .filter(|&t| state.team_alive(t) && team_knows_printing_press(state, t))
+        .collect();
+    if teams.is_empty() {
+        return;
+    }
+    let mut reaches: Vec<(TeamId, BitSet)> = Vec::with_capacity(teams.len());
+    for team in teams {
+        let start = *state.printing_press_start.entry(team).or_insert(state.turn);
+        let radius = printing_press_radius(start, state.turn);
+        let reach = tiles_within_owned_borders(state, team, radius);
+        reaches.push((team, reach));
+    }
+    // Collect contacts across all teams from the same pre-update snapshot.
+    let mut new_contacts = std::collections::BTreeSet::new();
+    if state
+        .diplomacy
+        .as_ref()
+        .and_then(|d| d.contacts.as_ref())
+        .is_some()
+    {
+        for &(team, ref reach) in &reaches {
+            for city in state.cities.values() {
+                if city.owner.is_barbarian() {
+                    continue;
+                }
+                let other = state.team_of(city.owner);
+                if other != team
+                    && state.team_alive(other)
+                    && state.map.index(city.pos).is_some_and(|i| reach.get(i))
+                {
+                    new_contacts.insert((team.min(other), team.max(other)));
+                }
+            }
+            for i in reach.iter_ones() {
+                if let Some(owner) = state.map.tiles[i].owner
+                    && !owner.is_barbarian()
+                {
+                    let other = state.team_of(owner);
+                    if other != team && state.team_alive(other) {
+                        new_contacts.insert((team.min(other), team.max(other)));
+                    }
+                }
+            }
+        }
+    }
+    let city_by_tile: BTreeMap<usize, crate::types::CityId> = state
+        .cities
+        .values()
+        .filter_map(|c| state.map.index(c.pos).map(|i| (i, c.id)))
+        .collect();
+    for (team, reach) in &reaches {
+        explore_new_tiles_for_team(state, *team, reach, &city_by_tile);
+    }
+    if !new_contacts.is_empty()
+        && let Some(known) = state.diplomacy.as_mut().and_then(|d| d.contacts.as_mut())
+    {
+        known.extend(new_contacts);
+    }
 }
 
 #[cfg(test)]

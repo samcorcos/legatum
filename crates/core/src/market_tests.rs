@@ -827,6 +827,10 @@ fn bad_standing_purchases_are_refused() {
 /// Russia sold 20 Iron and Germany bought 50 last turn. Athens has met Russia only.
 fn traded_between_strangers() -> GameState {
     let mut s = game(&[Faction::Athens, Faction::Russia, Faction::Germany]);
+    // Keep Printing Press off so close test capitals do not auto-meet via passive map reach.
+    for p in &mut s.players {
+        p.techs.remove(&TechId::PrintingPress);
+    }
     stock(&mut s, P1, &[(Iron, 50)]);
     s.diplomacy.as_mut().unwrap().contacts = Some([(TeamId(0), TeamId(1))].into());
     let (next, _) = play(
@@ -1136,6 +1140,10 @@ fn a_standing_purchase_buys_no_more_than_fits() {
 #[test]
 fn the_news_lists_unnamed_empires_in_no_telling_order() {
     let mut s = game(&[Faction::Athens, Faction::Russia, Faction::Germany]);
+    // Keep Printing Press off so close test capitals do not auto-meet via passive map reach.
+    for p in &mut s.players {
+        p.techs.remove(&TechId::PrintingPress);
+    }
     s.diplomacy.as_mut().unwrap().contacts = Some(Default::default());
     let news = |a, b| {
         let orders = [(P1, vec![buy(Iron, a)]), (PlayerId(2), vec![buy(Iron, b)])];

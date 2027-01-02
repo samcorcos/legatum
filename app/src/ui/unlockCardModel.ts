@@ -253,6 +253,7 @@ const EFFECT_WHY: [RegExp, string][] = [
   [/^(?:Units|Resting land units) heal 5 more outside/, 'When a unit can rest outside your territory, it heals an extra 5 health each turn.'],
   [/^(?:Units|Resting land units) heal 10 more in your/, 'When a unit can rest in your territory, it heals an extra 10 health each turn.'],
   [/^Cities see 1 tile farther$/, 'Your cities see one tile farther, so you can spot an approaching army earlier.'],
+  [/^Reveals the map 5 tiles beyond your borders/, 'Reaching an empire’s land or city establishes contact. Enemy units, aircraft and city health stay hidden in fog, and pillage damage stays as last seen.'],
   [/(?:per University family|for each University and Research Lab)/, 'Each {University} adds 1 Science.'],
   [/Oil Wells/, 'Your Oil Wells add Gold without being rebuilt.'],
   [/Roadworks link/, 'Your existing Roadworks reach more cities each turn.'],
