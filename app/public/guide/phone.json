@@ -1400,7 +1400,7 @@
     },
     {
      "k": "p",
-     "t": "**Fighting.** At least seven missions in every tree require combat: taking a city, defeating rival units or winning a Peace payment. Without a War you can score at most nine, so no empire wins in peace."
+     "t": "**Fighting.** At least seven missions in every tree require combat, except Byzantium (four, since it can buy three target cities). Some ask you to take a city, defeat rival units or win a payment in Peace. No empire wins without fighting."
     },
     {
      "k": "p",
@@ -1420,11 +1420,11 @@
     },
     {
      "k": "p",
-     "t": "**Fixed once begun.** Targets can change each turn until you begin, then stay fixed. Each wears the mission’s mark and warns its owner. A city drops off if destroyed, taken in a way that doesn’t count, or if its owner becomes your ally. If too few remain, the mission cancels and its progress is lost; you can start again with new targets. If a closed border cuts off your route, the mission continues and warns you once. One capture counts for one mission, and your own army must take the city."
+     "t": "**Fixed once begun.** Targets can change each turn until you begin, then stay fixed. Each wears the mission’s mark and warns its owner. A city drops off if destroyed, taken in a way that doesn’t count, or if its owner becomes your ally. If too few remain, the mission cancels and its progress is lost; you can start again with new targets. If a closed border cuts off your route, the mission continues and warns you once. One capture or purchase never counts for two missions. Your own army must take the city. Byzantium can also buy it, unless the mission asks you to give the city back."
     },
     {
      "k": "p",
-     "t": "**After the capture.** To hold a city, keep your army in charge for those turns in a row. To keep it, still own it after the War. To give it back, return it in a Peace. To bring a unit home, make Peace and march the unit that held it to your capital."
+     "t": "**After the capture.** To hold a city, keep control of it for those turns in a row. To keep it, still own it after the War. To give it back, return it in a Peace. To bring a unit home, make Peace and march the unit that held it to your capital."
     },
     {
      "k": "p",

@@ -1752,7 +1752,7 @@ it('never tells the player to skip: a planned skip falls back to an order card, 
   view.units = [...view.units.filter((u) => u.owner !== view.me), settler];
   const card = advisorSuggestion(ctx([plan[0], plan[2]], null, [plan[0], { type: 'SkipUnit', unit: settler.id }, plan[2]]), ['welcome'], []);
   expect(card).toMatchObject({ id: `unit:${settler.id}`, title: 'Move your Settler to a city site', why: 'A Settler founds a new city, and more cities grow your empire.',
-    steps: [{ target: { kind: 'tile', hex: settler.pos } }, { instruction: 'Move it to a safe city site and found a city there. If the map marks a Best spot, try that first.', target: null }] });
+    steps: [{ target: { kind: 'tile', hex: settler.pos } }, { instruction: 'Move your Settler to a safe city site and found a city there. If the map marks a Best spot, try that first.', target: null }] });
 });
 
 it('the Settler card never promises a Best spot marker, since the map shows none when no safe site is reachable', async () => {
@@ -1762,7 +1762,7 @@ it('the Settler card never promises a Best spot marker, since the map shows none
   for (const p of [[plan[0], { type: 'SkipUnit', unit: settler.id } as Order, plan[2]], []]) {
     const step = advisorSuggestion(ctx([plan[0], plan[2]], null, p), ['welcome'], [])?.steps[1];
     expect(step?.target).toBeNull();
-    expect(step?.instruction).toMatch(/^Move it to a safe city site and found a city there\. If the map marks a Best spot/);
+    expect(step?.instruction).toMatch(/^Move your Settler to a safe city site and found a city there\. If the map marks a Best spot/);
   }
 });
 
