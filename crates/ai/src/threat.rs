@@ -33,8 +33,12 @@ pub const NEAR_RADIUS: i32 = 6;
 #[serde(default)]
 pub struct ConquestRecord {
     /// Turns of inferred city captures (public city-count transfers between empires at war,
-    /// or known cities seen changing owner).
+    /// peaceful Byzantine city buyouts, public capital/occupied-city gains, or known cities
+    /// seen changing owner).
     pub captures: Vec<u32>,
+    /// Turns when this rival peacefully bought one of our own cities (`CityBought`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub bought_own_cities: Vec<u32>,
     /// Empires this rival eliminated (or most plausibly eliminated).
     pub eliminations: Vec<PlayerId>,
     /// (turn, public city count), oldest first, bounded.
@@ -103,6 +107,12 @@ pub struct ThreatTracker {
     /// seeded conquest record is not a newly observed neighbour fall.
     pub(crate) seeded_turn: Option<u32>,
     last_cities: BTreeMap<PlayerId, u32>,
+    /// Public occupied-city counts of met empires when this brain last read its view.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    last_occupied_cities: BTreeMap<PlayerId, u32>,
+    /// Public rival original capitals held by met empires when this brain last read its view.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    last_capitals_taken: BTreeMap<PlayerId, BTreeSet<CityId>>,
     last_alive: BTreeSet<PlayerId>,
     last_wars: BTreeSet<(TeamId, TeamId)>,
     /// Owner of each city when this brain last read its view.
@@ -309,12 +319,13 @@ impl ThreatTracker {
             .filter(|p| p.alive)
             .map(|p| p.id)
             .collect();
-        if first {
+        let (mut credited_captures, mut credited_bought_own) = if first {
             self.seeded_turn = Some(view.turn);
             self.seed(view, &now_wars);
+            (BTreeMap::new(), BTreeMap::new())
         } else {
-            self.attribute_transfers(view, &now_wars, &alive);
-        }
+            self.attribute_transfers(view, &now_wars, &alive)
+        };
         let own_positions: Vec<_> = view
             .cities
             .iter()
@@ -357,7 +368,9 @@ impl ThreatTracker {
         self.approach_sightings
             .retain(|_, (_, turn)| view.turn.saturating_sub(*turn) <= 20);
         let near_ours = |at: Hex| own_positions.iter().any(|h| h.distance(at) <= 18);
-        // Known cities seen changing owner: the strongest evidence of a capture.
+        // Known cities seen changing owner: the strongest evidence of a capture or peaceful buyout.
+        let mut observed_peaceful: BTreeMap<PlayerId, i32> = BTreeMap::new();
+        let mut observed_bought_own: BTreeMap<PlayerId, i32> = BTreeMap::new();
         for city in &view.cities {
             if grey(city.owner) {
                 self.city_owner.remove(&city.id);
@@ -372,9 +385,44 @@ impl ThreatTracker {
                 if old != view.me && near_ours(city.pos) {
                     self.fallen_fronts.push((city.owner, city.pos, view.turn));
                 }
+                if !first {
+                    let old_team = view.team_of(old);
+                    let new_team = view.team_of(city.owner);
+                    let at_war = self.last_wars.contains(&pair(old_team, new_team))
+                        || now_wars.contains(&pair(old_team, new_team));
+                    if old_team != new_team && !at_war {
+                        *observed_peaceful.entry(city.owner).or_insert(0) += 1;
+                        if old == view.me {
+                            *observed_bought_own.entry(city.owner).or_insert(0) += 1;
+                        }
+                    }
+                }
             }
             self.city_owner.insert(city.id, city.owner);
         }
+        for (buyer, count) in observed_peaceful {
+            let already = credited_captures.get(&buyer).copied().unwrap_or(0);
+            let extra = (count - already).max(0);
+            if extra > 0 {
+                let record = self.records.entry(buyer).or_default();
+                record
+                    .captures
+                    .extend(std::iter::repeat_n(view.turn, extra as usize));
+                *credited_captures.entry(buyer).or_insert(0) += extra;
+            }
+        }
+        for (buyer, count) in observed_bought_own {
+            let already = credited_bought_own.get(&buyer).copied().unwrap_or(0);
+            let extra = (count - already).max(0);
+            if extra > 0 {
+                let record = self.records.entry(buyer).or_default();
+                record
+                    .bought_own_cities
+                    .extend(std::iter::repeat_n(view.turn, extra as usize));
+                *credited_bought_own.entry(buyer).or_insert(0) += extra;
+            }
+        }
+        self.observe_public_conquests(view, first, &alive, &mut credited_captures);
         if !first {
             for dead in view
                 .players
@@ -455,6 +503,18 @@ impl ThreatTracker {
             .filter(|p| !p.unmet)
             .map(|p| (p.id, p.cities))
             .collect();
+        self.last_occupied_cities = view
+            .players
+            .iter()
+            .filter(|p| !p.unmet)
+            .map(|p| (p.id, p.occupied_cities))
+            .collect();
+        self.last_capitals_taken = view
+            .players
+            .iter()
+            .filter(|p| !p.unmet)
+            .map(|p| (p.id, Self::capitals_held(p)))
+            .collect();
         self.last_alive = alive;
         self.last_wars = now_wars;
         self.observed_turn = Some(view.turn);
@@ -515,25 +575,112 @@ impl ThreatTracker {
             .collect()
     }
 
-    /// Public city counts move between empires at war: credit the gainers.
+    /// Public rival original capitals currently held by a met empire (from `capitals_taken` and
+    /// `VpSource::CapitalTaken`).
+    fn capitals_held(p: &legatum_core::view::PlayerPublic) -> BTreeSet<CityId> {
+        p.capitals_taken
+            .iter()
+            .map(|(id, _)| *id)
+            .chain(p.vp_sources.iter().filter_map(|(src, _)| match src {
+                legatum_core::VpSource::CapitalTaken { capital } => Some(*capital),
+                _ => None,
+            }))
+            .collect()
+    }
+
+    /// Track public conquest evidence (`occupied_cities` and `capitals_taken`) on met rivals even
+    /// when their victim is unmet (and therefore hidden from `last_cities` and `relations`).
+    fn observe_public_conquests(
+        &mut self,
+        view: &PlayerView,
+        first: bool,
+        alive: &BTreeSet<PlayerId>,
+        credited_captures: &mut BTreeMap<PlayerId, i32>,
+    ) {
+        let unmet_died = view
+            .players
+            .iter()
+            .filter(|p| p.unmet && self.last_alive.contains(&p.id) && !alive.contains(&p.id))
+            .count();
+        for p in view
+            .players
+            .iter()
+            .filter(|p| p.alive && !p.unmet && p.team != view.team)
+        {
+            let now_caps = Self::capitals_held(p);
+            if !first && let Some(&prev_occ) = self.last_occupied_cities.get(&p.id) {
+                let prev_caps = self.last_capitals_taken.get(&p.id);
+                let new_caps = now_caps
+                    .iter()
+                    .filter(|id| prev_caps.is_none_or(|s| !s.contains(id)))
+                    .count() as i32;
+                let occ_gain = p.occupied_cities.saturating_sub(prev_occ) as i32;
+                let city_gain = (p.cities as i32
+                    - self.last_cities.get(&p.id).copied().unwrap_or(p.cities) as i32)
+                    .max(0);
+                let mut public_captures = new_caps.max(occ_gain);
+                if unmet_died > 0
+                    && city_gain > public_captures
+                    && (new_caps > 0 || prev_occ > p.occupied_cities)
+                {
+                    public_captures = city_gain;
+                }
+                let already = credited_captures.get(&p.id).copied().unwrap_or(0);
+                let extra = (public_captures - already).max(0);
+                if extra > 0 {
+                    let record = self.records.entry(p.id).or_default();
+                    record
+                        .captures
+                        .extend(std::iter::repeat_n(view.turn, extra as usize));
+                    *credited_captures.entry(p.id).or_insert(0) += extra;
+                }
+            } else {
+                // First turn, newly met rival, or older save lacking snapshot fields: credit only
+                // what exceeds captures already recorded so loaded saves never double-count.
+                let implied = (now_caps.len() as i32).max(p.occupied_cities as i32);
+                let existing = self
+                    .records
+                    .get(&p.id)
+                    .map_or(0, |r| r.captures.len() as i32);
+                let extra = (implied - existing).max(0);
+                if extra > 0 {
+                    let record = self.records.entry(p.id).or_default();
+                    record
+                        .captures
+                        .extend(std::iter::repeat_n(view.turn, extra as usize));
+                    *credited_captures.entry(p.id).or_insert(0) += extra;
+                }
+            }
+        }
+    }
+
+    /// Public city counts move between empires at war (or via peaceful Byzantine `CityBought`):
+    /// credit the gainers and return per-gainer `(captures, bought_own_cities)` credited this turn.
     fn attribute_transfers(
         &mut self,
         view: &PlayerView,
         now_wars: &BTreeSet<(TeamId, TeamId)>,
         alive: &BTreeSet<PlayerId>,
-    ) {
+    ) -> (BTreeMap<PlayerId, i32>, BTreeMap<PlayerId, i32>) {
         let delta = |p: &legatum_core::view::PlayerPublic| {
-            p.cities as i32 - self.last_cities.get(&p.id).copied().unwrap_or(p.cities) as i32
+            if p.unmet {
+                0
+            } else {
+                p.cities as i32 - self.last_cities.get(&p.id).copied().unwrap_or(p.cities) as i32
+            }
         };
         let mut gains: BTreeMap<PlayerId, i32> = view
             .players
             .iter()
-            .filter(|p| p.alive && delta(p) > 0)
+            .filter(|p| p.alive && !p.unmet && delta(p) > 0)
             .map(|p| (p.id, delta(p)))
             .collect();
         let at_war = |a: TeamId, b: TeamId| {
             self.last_wars.contains(&pair(a, b)) || now_wars.contains(&pair(a, b))
         };
+        let mut credited_captures: BTreeMap<PlayerId, i32> = BTreeMap::new();
+        let mut credited_bought_own: BTreeMap<PlayerId, i32> = BTreeMap::new();
+        let mut peaceful_losses: Vec<(PlayerId, TeamId, i32)> = Vec::new();
         for loser in view.players.iter() {
             let lost = -delta(loser);
             let died = self.last_alive.contains(&loser.id) && !alive.contains(&loser.id);
@@ -554,6 +701,7 @@ impl ThreatTracker {
                 *gain -= n;
                 remaining -= n;
                 credited.push(*gainer);
+                *credited_captures.entry(*gainer).or_insert(0) += n;
                 let record = self.records.entry(*gainer).or_default();
                 record
                     .captures
@@ -570,20 +718,64 @@ impl ThreatTracker {
                     let record = self.records.entry(killer).or_default();
                     record.eliminations.push(loser.id);
                     if credited.is_empty() {
+                        *credited_captures.entry(killer).or_insert(0) += 1;
                         record.captures.push(view.turn);
                     }
                 }
             } else if remaining > 0 && credited.is_empty() {
-                // Lost cities with no gainer (razed): credit a lone war partner that declared.
+                // Lost cities with no war gainer: credit a lone war partner (razed), or hold for
+                // peaceful Byzantine buyout matching below.
                 let partners = Self::war_partners(view, now_wars, loser.team);
                 if let [only] = partners.as_slice() {
+                    *credited_captures.entry(*only).or_insert(0) += remaining;
                     let record = self.records.entry(*only).or_default();
                     record
                         .captures
                         .extend(std::iter::repeat_n(view.turn, remaining as usize));
+                } else if !loser.unmet {
+                    peaceful_losses.push((loser.id, loser.team, remaining));
+                }
+            } else if remaining > 0 && !loser.unmet {
+                peaceful_losses.push((loser.id, loser.team, remaining));
+            }
+        }
+        // Peaceful Byzantine city buyout (`CityBought`): match remaining met-loser drops to a met
+        // Byzantium gaining cities at Peace.
+        for (loser_id, loser_team, mut remaining) in peaceful_losses {
+            for (gainer, gain) in gains.iter_mut() {
+                if remaining == 0 {
+                    break;
+                }
+                if *gain <= 0 {
+                    continue;
+                }
+                let is_byzantium = view.players.iter().any(|p| {
+                    p.id == *gainer
+                        && p.alive
+                        && !p.unmet
+                        && p.faction == legatum_core::Faction::Byzantium
+                });
+                let g = view.team_of(*gainer);
+                if !is_byzantium || g == loser_team || at_war(g, loser_team) {
+                    continue;
+                }
+                let n = remaining.min(*gain);
+                *gain -= n;
+                remaining -= n;
+                *credited_captures.entry(*gainer).or_insert(0) += n;
+                let record = self.records.entry(*gainer).or_default();
+                record
+                    .captures
+                    .extend(std::iter::repeat_n(view.turn, n as usize));
+                if loser_id == view.me {
+                    *credited_bought_own.entry(*gainer).or_insert(0) += n;
+                    record
+                        .bought_own_cities
+                        .extend(std::iter::repeat_n(view.turn, n as usize));
                 }
             }
         }
+        (credited_captures, credited_bought_own)
     }
 
     /// Gene `hollow_read`: enter the hollow read at `HOLLOW_ENTER`, leave it below `HOLLOW_KEEP`.
@@ -815,7 +1007,13 @@ impl ThreatTracker {
                 } else {
                     0
                 };
-                let score = (conquest + momentum) * proximity / 100 + army + race;
+                let recent_bought_own = record
+                    .bought_own_cities
+                    .iter()
+                    .filter(|t| view.turn.saturating_sub(**t) <= recent)
+                    .count() as u32;
+                let grievance = 50 * recent_bought_own.min(2) as i32;
+                let score = (conquest + momentum) * proximity / 100 + army + race + grievance;
                 self.scores.insert(
                     p.id,
                     RivalThreat {
@@ -2642,6 +2840,174 @@ mod tests {
         assert!(
             genuine_threat.score > base_threat.score,
             "four genuine declarations must raise threat above two: {genuine_threat:?} vs {base_threat:?}"
+        );
+    }
+
+    #[test]
+    fn peaceful_city_bought_of_own_city_spikes_threat_and_closes_open_borders() {
+        let mut v = ViewBuilder::new(30, 16)
+            .city(1, ME, off(4, 8), 5)
+            .city(2, ME, off(8, 8), 9)
+            .city(3, ENEMY, off(12, 8), 5)
+            .city(4, THIRD, off(22, 8), 4)
+            .build();
+        v.turn = 137;
+        v.diplomacy.legacy = false;
+        v.diplomacy.deals = true;
+        let (me_team, byz_team, third_team) = (v.team, v.team_of(ENEMY), v.team_of(THIRD));
+        v.players
+            .iter_mut()
+            .find(|p| p.id == ENEMY)
+            .unwrap()
+            .faction = Faction::Byzantium;
+        for p in &mut v.players {
+            p.cities = v.cities.iter().filter(|c| c.owner == p.id).count() as u32;
+        }
+        v.diplomacy.relations = vec![
+            relation(me_team.0, byz_team.0, RelationState::Peace, &[]),
+            relation(me_team.0, third_team.0, RelationState::Peace, &[]),
+            relation(byz_team.0, third_team.0, RelationState::Peace, &[]),
+        ];
+        v.diplomacy.open_borders.push((me_team, byz_team));
+        let mut model = OpponentAssessments::default();
+        model.update(&v);
+        assert_eq!(model.threats.get(ENEMY).unwrap().captures, 0);
+        assert!(model.threats.top().is_none());
+        let p_before = planner(&v, &model, Faction::Germany);
+        assert!(p_before.borders_to_close().is_empty());
+
+        // Turn 138: Byzantium peacefully buys our pop-9 city #2 at Peace (`CityBought`).
+        capture(&mut v, 2, ENEMY);
+        model.update(&v);
+        let t = model.threats.get(ENEMY).unwrap();
+        assert_eq!(t.captures, 1, "peaceful CityBought must register a capture");
+        assert_eq!(
+            model.threats.records[&ENEMY].bought_own_cities,
+            vec![138],
+            "buying our own city must record a territorial grievance"
+        );
+        assert_eq!(model.threats.captured_cities[&CityId(2)], (ENEMY, 138));
+        assert!(
+            t.score >= TOP_THREAT,
+            "buying our own city must spike threat >= TOP_THREAT ({TOP_THREAT}), got {}",
+            t.score
+        );
+        assert_eq!(model.threats.top().map(|top| top.rival), Some(ENEMY));
+
+        let p_after = planner(&v, &model, Faction::Germany);
+        assert!(
+            p_after.borders_to_close().contains(&byz_team),
+            "Open Borders must be closed against the buyer of our city"
+        );
+        assert!(
+            p_after.open_borders_score_with_veto(byz_team).is_err(),
+            "new Open Borders with the buyer of our city must be refused"
+        );
+        assert!(
+            p_after
+                .recently_captured_by_threat(v.cities.iter().find(|c| c.id == CityId(2)).unwrap()),
+            "bought city must be marked recently captured for reclaim priority"
+        );
+
+        // Turn 139: Byzantium peacefully buys a met third party's city at Peace: records capture
+        // without adding an own-city grievance.
+        let mut third_buy = v.clone();
+        third_buy
+            .cities
+            .iter_mut()
+            .find(|c| c.id == CityId(4))
+            .unwrap()
+            .owner = ENEMY;
+        third_buy
+            .players
+            .iter_mut()
+            .find(|p| p.id == THIRD)
+            .unwrap()
+            .cities = 0;
+        third_buy
+            .players
+            .iter_mut()
+            .find(|p| p.id == ENEMY)
+            .unwrap()
+            .cities += 1;
+        third_buy.turn += 1;
+        model.update(&third_buy);
+        assert_eq!(model.threats.get(ENEMY).unwrap().captures, 2);
+        assert_eq!(model.threats.records[&ENEMY].bought_own_cities, vec![138]);
+    }
+
+    #[test]
+    fn met_rival_public_conquests_are_tracked_even_when_victim_is_unmet() {
+        let mut v = ViewBuilder::new(30, 16)
+            .city(1, ME, off(4, 8), 3)
+            .city(2, ENEMY, off(14, 8), 3)
+            .city(3, ENEMY, off(16, 4), 2)
+            .city(4, THIRD, off(24, 8), 3)
+            .build();
+        v.turn = 80;
+        v.diplomacy.legacy = false;
+        // THIRD is unmet: relations between ENEMY and THIRD are hidden as Peace, and THIRD's
+        // city count is a stand-in guess rather than its real count.
+        v.diplomacy.relations = vec![
+            relation(0, 2, RelationState::Peace, &[]),
+            relation(0, 3, RelationState::Peace, &[]),
+            relation(2, 3, RelationState::Peace, &[]),
+        ];
+        for p in &mut v.players {
+            p.cities = v.cities.iter().filter(|c| c.owner == p.id).count() as u32;
+            p.unmet = p.id == THIRD;
+        }
+        v.cities.retain(|c| c.owner != THIRD);
+
+        let mut model = OpponentAssessments::default();
+        model.update(&v);
+        assert_eq!(model.threats.get(ENEMY).unwrap().captures, 0);
+
+        // Turn 81: met ENEMY conquers a non-capital city from unmet THIRD (`occupied_cities` +1).
+        v.turn = 81;
+        let byz = v.players.iter_mut().find(|p| p.id == ENEMY).unwrap();
+        byz.cities += 1;
+        byz.occupied_cities = 1;
+        model.update(&v);
+        assert_eq!(
+            model.threats.get(ENEMY).unwrap().captures,
+            1,
+            "met rival's public occupied_cities gain must count as a capture even with unmet victim"
+        );
+
+        // Turn 82: met ENEMY founds a peaceful city with a Settler (no occupied/capital gain).
+        v.turn = 82;
+        v.players.iter_mut().find(|p| p.id == ENEMY).unwrap().cities += 1;
+        model.update(&v);
+        assert_eq!(
+            model.threats.get(ENEMY).unwrap().captures,
+            1,
+            "peaceful Settler founding must not increment captures"
+        );
+
+        // Turn 83: met ENEMY captures unmet THIRD's capital and eliminates THIRD.
+        v.turn = 83;
+        {
+            let byz = v.players.iter_mut().find(|p| p.id == ENEMY).unwrap();
+            byz.cities += 1;
+            byz.occupied_cities = 0;
+            byz.vp += 1;
+            byz.capitals_taken.push((CityId(4), "Delhi".into()));
+            byz.vp_sources.push((
+                legatum_core::VpSource::CapitalTaken { capital: CityId(4) },
+                1,
+            ));
+        }
+        {
+            let victim = v.players.iter_mut().find(|p| p.id == THIRD).unwrap();
+            victim.alive = false;
+            victim.cities = 0;
+        }
+        model.update(&v);
+        assert_eq!(
+            model.threats.get(ENEMY).unwrap().captures,
+            2,
+            "met rival's public capital capture must be tracked even when victim is unmet"
         );
     }
 }
