@@ -9,7 +9,7 @@ import { distance, fromOffset } from './hex';
 import { useGame } from './store';
 import { whoLine } from './ui/SiegeAlerts';
 import { unitStatsFor } from './data';
-import { armourCloseTerrainPenalty, damage, mountedCityPenalty, unitAttackStrength } from './combat';
+import { armourCloseTerrainPenalty, damage, fightClassBonus, mountedCityPenalty, unitAttackStrength, unitDefenseStrength } from './combat';
 import type { Event, Faction, PlayerView, UnitKind, UnitView } from './types';
 
 function setup() {
@@ -219,13 +219,21 @@ describe('cities under attack', () => {
     });
     const probe = walledBreak(1, 15, 100);
     const baseHit = captureForecast(probe, own, citiesUnderAttack(probe, null)[0].attackers).perTurn;
-    const directHit = damage(tankStats.strength - armourCloseTerrainPenalty('Byzantium', 'EarlyTank', false, 'Plains', true), trenchStats.strength, 100);
     // Spend half of baseHit on Walls and a quarter on city HP -> 25% carries over (core), vs 50% if dividing by post-wall remainder.
     const wallCost = Math.floor(baseHit / 2);
     const hpCost = Math.floor(baseHit / 4);
+    const midGarrisonHp = 5;
+    const defStrength = unitDefenseStrength('TrenchInfantry', midGarrisonHp, 'Plains', 0, 'India', 0).total
+      + fightClassBonus('TrenchInfantry', 'EarlyTank', false, false, 'India').bonus;
+    const directHit = damage(
+      tankStats.strength - armourCloseTerrainPenalty('Byzantium', 'EarlyTank', false, 'Plains', true),
+      defStrength,
+      100,
+    );
     const carried = Math.floor((directHit * (baseHit - wallCost - hpCost)) / baseHit);
-    const midGarrisonHp = carried + 5;
-    expect(midGarrisonHp).toBeLessThan(Math.floor((directHit * (baseHit - wallCost - hpCost)) / (baseHit - wallCost)));
+    const wrongCarried = Math.floor((directHit * (baseHit - wallCost - hpCost)) / (baseHit - wallCost));
+    expect(carried).toBeLessThan(midGarrisonHp);
+    expect(wrongCarried).toBeGreaterThanOrEqual(midGarrisonHp);
     const holdsWalls = walledBreak(wallCost, hpCost, midGarrisonHp);
     expect(captureForecast(holdsWalls, own, citiesUnderAttack(holdsWalls, null)[0].attackers).forecast.turns).toBe(2);
     // Breaking Walls at 0 city HP with no remainder left deals 0 garrison damage on that strike.

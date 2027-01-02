@@ -103,14 +103,12 @@ export function unitMatchup(cls: UnitClass | null, bow = false, modern = false, 
     return { line: `${NO_CLASS_BONUS} Ranged units still shoot it down.`, beats: [], weakTo: [WORDS.Ranged] };
   }
   if (armour) {
-    const line = modern
-      ? `Overruns ranged units in a charge (${b} against them, none under their fire); −${ARMOUR_CLOSE_TERRAIN_PENALTY_PERCENT}% attacking cities, Hills or Forest.`
-      : `Overruns ranged units in a charge (${b} against them, none under their fire); −${ARMOUR_CLOSE_TERRAIN_PENALTY_PERCENT}% attacking cities, Hills or Forest. The melee line holds it off.`;
+    const line = `${b} charging ranged units. −${ARMOUR_CLOSE_TERRAIN_PENALTY_PERCENT}% attacking cities, Hills or Forest.`;
     return { line, beats: [WORDS.Ranged], weakTo: modern ? [] : [WORDS.Melee] };
   }
   const { beats, weakTo } = MATCHUP[cls];
   const line = cls === 'Melee' ? `Holds off mounted units (${b} against them). Ranged units shoot it down.`
-    : cls === 'Ranged' ? `Shoots the melee line from range with no reply. Mounted units and armour overrun it in a charge (${b} against it), but get no bonus under its fire.`
+    : cls === 'Ranged' ? `Shoots without taking damage in return. Mounted units and armour gain ${b} charging it.`
     : bow ? `Charges get ${b} against ranged units and −${MOUNTED_CITY_PENALTY_PERCENT}% against cities. The melee line gets no bonus against its arrows.`
     : `Rides down ranged units in a charge (${b} against them, none under their fire), ${MOUNTED_MOVES} moves; −${MOUNTED_CITY_PENALTY_PERCENT}% charging a city. The melee line holds it off.`;
   return { line, beats: beats.map((c) => WORDS[c]), weakTo: weakTo.map((c) => WORDS[c]) };
