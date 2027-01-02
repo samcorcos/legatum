@@ -32,7 +32,7 @@ test('guide chapters, focus loop and shortcuts preserve the current screen', asy
   await expect(guide(page)).toBeVisible();
   const chapters = guide(page).getByRole('navigation', { name: 'How to Play chapters' }).getByRole('button');
   await expect(chapters).toHaveCount(9);
-  for (const label of ['Your first turns', 'Cities & research', 'Simultaneous combat', 'The victory race', 'The peoples', 'History', 'Controls & saves', 'Credits']) {
+  for (const label of ['Your first turns', 'Cities & research', 'Simultaneous combat', 'The victory race', 'The peoples', 'Reference', 'Controls & saves', 'Credits']) {
     await chapters.filter({ hasText: label }).click();
     await expect(guide(page).getByRole('heading', { name: label, exact: true })).toBeVisible();
   }
@@ -150,30 +150,119 @@ test('in-game guide contains keys; advisor moves on and its switch persists', as
 });
 
 for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
+  test(`title-screen ⌘K searches Combat Drones, links Autonomous Systems, and ignores a left game (${width}×${height})`, async ({ page }) => {
+    const shot = async (name: string) => { if (process.env.LEGATUM_SHOTS) await page.screenshot({ path: `${process.env.LEGATUM_SHOTS}/${name}-${width}x${height}.png`, animations: 'disabled' }); };
+    await page.setViewportSize({ width, height });
+    await page.goto('/?client=wasm');
+    await expect(page.getByRole('button', { name: /^Single Player/ })).toBeVisible();
+    await page.keyboard.press('Control+k');
+    const dialog = guide(page);
+    await expect(dialog).toBeVisible();
+    // All nine sidebar rows fit without scrolling at 1000×600 and 1440×900.
+    const nav = dialog.getByRole('navigation', { name: 'How to Play chapters' });
+    expect(await nav.evaluate((el) => el.scrollHeight <= el.clientHeight)).toBe(true);
+    const search = dialog.getByRole('combobox', { name: 'Search How to Play', exact: true });
+    await expect(search).toBeFocused();
+    await shot('guide-reference-units');
+    await search.fill('combat drones');
+    await expect(dialog.getByRole('option', { selected: true })).toContainText('Combat Drone');
+    await shot('guide-search-combat-drones');
+    await search.press('Enter');
+    const stats = dialog.getByRole('definition');
+    await expect(dialog.getByRole('heading', { name: 'Combat Drone', exact: true })).toBeVisible();
+    await expect(dialog).toContainText('560 Production');
+    await expect(dialog).toContainText('30 Microchips');
+    await expect(stats.first()).toBeVisible();
+    await shot('guide-combat-drone');
+    // Click Autonomous Systems, then Back.
+    await dialog.getByRole('button', { name: /Autonomous Systems/ }).click();
+    await expect(dialog.getByRole('heading', { name: 'History of Autonomous Systems', exact: true })).toBeVisible();
+    await shot('guide-autonomous-systems');
+    await dialog.getByRole('button', { name: 'Back', exact: true }).click();
+    await expect(dialog.getByRole('heading', { name: 'Combat Drone', exact: true })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(dialog).not.toBeVisible();
+
+    // Open a game as Mongols under Standard rules, then return to Title Screen and confirm defaults stay Industry + 3 moves.
+    const state = marketState({ faction: 'Mongols' });
+    await openGame(page, coreFixture(state), { turn: 120, waitTurn: false });
+    await page.evaluate(() => (window as unknown as { legatum: { getState(): { goto(s: string): void } } }).legatum.getState().goto('title'));
+    await expect(page.getByRole('button', { name: /^Single Player/ })).toBeVisible();
+    await page.keyboard.press('Meta+k');
+    await expect(search).toBeFocused();
+    await search.fill('combat drones');
+    await search.press('Enter');
+    await expect(dialog).toContainText('560 Production');
+    await expect(dialog).toContainText('30 Microchips');
+    const movesStat = dialog.locator('.ref-stat', { hasText: 'Moves' });
+    await expect(movesStat).toContainText('3');
+  });
+
   test(`a related history article and Back preserve the reading position (${width}×${height})`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await openGame(page, coreFixture(marketState()), { turn: 120, waitTurn: false });
     await page.keyboard.type('?');
     const dialog = guide(page);
-    await dialog.getByRole('navigation').getByRole('button', { name: /History/ }).click();
+    await dialog.getByRole('navigation').getByRole('button', { name: /Reference/ }).click();
+    // Scroll the Units directory, open Combat Drone, and verify Back restores exact scrollTop.
+    const scroll = () => dialog.locator('.guide-page').evaluate((el) => el.scrollTop);
+    const droneCard = dialog.getByRole('button', { name: /Combat Drone/ });
+    await droneCard.scrollIntoViewIfNeeded();
+    const beforeDir = await scroll();
+    expect(beforeDir).toBeGreaterThan(0);
+    await droneCard.click();
+    await expect(dialog.getByRole('heading', { name: 'Combat Drone', exact: true })).toBeVisible();
+    const back = dialog.getByRole('button', { name: 'Back', exact: true });
+    await back.click();
+    await expect.poll(scroll).toBe(beforeDir);
+    await expect(back).toHaveCount(0);
+
+    // Open Electronics, follow Bletchley Park, expand Read more, and return via Back.
+    await dialog.getByRole('tab', { name: /Technologies/ }).click();
+    await dialog.getByRole('button', { name: /^Electronics\b/ }).click();
     const electronics = dialog.getByRole('region', { name: 'History of Electronics', exact: true });
     const park = dialog.getByRole('region', { name: 'History of Bletchley Park', exact: true });
     const link = electronics.getByRole('button', { name: 'Bletchley Park', exact: true });
-    const scroll = () => dialog.locator('.guide-page').evaluate((el) => el.scrollTop);
-    await link.scrollIntoViewIfNeeded();
-    const before = await scroll();
     await link.click();
     await expect(park.getByRole('heading')).toBeInViewport({ ratio: 1 });
     await park.getByText('Read more', { exact: true }).click();
     await expect(park.locator('[data-history-extra] p').first()).toBeVisible();
     if (process.env.LEGATUM_SHOTS) await page.screenshot({ path: `${process.env.LEGATUM_SHOTS}/history-bletchley-${width}x${height}.png`, animations: 'disabled' });
-    const back = dialog.getByRole('button', { name: 'Back', exact: true });
     await back.click();
-    await expect.poll(scroll).toBe(before);
-    await expect(back).toHaveCount(0);
+    await expect(electronics.getByRole('heading')).toBeInViewport({ ratio: 1 });
     await link.click();
     await park.getByRole('button', { name: 'History of Electronics', exact: true }).click();
     await expect(electronics.getByRole('heading')).toBeInViewport({ ratio: 1 });
+    await page.keyboard.press('Escape');
+    await expect(dialog).not.toBeVisible();
+  });
+
+  test(`in a game with Guide search focused, ⌘K opens the command bar and Esc clears search first (${width}×${height})`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await openGame(page, coreFixture(marketState()), { turn: 120, waitTurn: false });
+    await page.keyboard.type('?');
+    const dialog = guide(page);
+    await expect(dialog).toBeVisible();
+    const search = dialog.getByRole('combobox', { name: 'Search How to Play', exact: true });
+    await search.click();
+    await search.fill('combat');
+    await expect(search).toHaveValue('combat');
+    // First Escape clears the search query without closing the Guide.
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeVisible();
+    await expect(search).toHaveValue('');
+    // With search focused in a game, ⌘K / Ctrl+K still opens the in-game Command Bar.
+    await search.fill('combat');
+    await page.keyboard.press('Control+k');
+    const cmdSearch = page.getByRole('combobox', { name: 'Ask a question, or find anything in the game' });
+    await expect(cmdSearch).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(cmdSearch).toHaveCount(0);
+    await expect(dialog).toBeVisible();
+    // Clear search with first Escape, then close Guide with second Escape.
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeVisible();
+    await expect(search).toHaveValue('');
     await page.keyboard.press('Escape');
     await expect(dialog).not.toBeVisible();
   });
@@ -193,9 +282,12 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
     await expect(article('Iron').getByRole('heading', { level: 3 })).toBeInViewport({ ratio: 1 });
     await expect(article('Iron')).toContainText('gives 6 Iron a turn');
     await shot('history-iron');
+    // Navigate to Steel via Guide search and verify its sources open.
+    const guideSearch = guide(page).getByRole('combobox', { name: 'Search How to Play', exact: true });
+    await guideSearch.fill('Steel');
+    await guideSearch.press('Enter');
     await article('Steel').getByText('Historical sources').click();
     await expect(article('Steel').getByRole('link').first()).toBeVisible();
-    await article('Steel').scrollIntoViewIfNeeded();
     await shot('history-steel-sources');
     expect(await guide(page).locator('.guide-nav').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
     await page.keyboard.press('Escape');

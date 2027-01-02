@@ -20,9 +20,10 @@ export function HistoryArticle({ article, icon, heading = true, children }: { ar
         {article.related.map((title) => <button key={title} className="ask-link" onClick={({ currentTarget }) => {
           const page = currentTarget.closest('.guide-page');
           const source = currentTarget.closest('section')?.querySelector('h3');
-          useGuide.getState().show('history', title, page && source ? {
-            heading: article.title, offset: source.getBoundingClientRect().top - page.getBoundingClientRect().top,
-          } : undefined);
+          useGuide.getState().visit({ section: 'history', heading: title }, {
+            scrollTop: page ? page.scrollTop : undefined,
+            offset: page && source ? source.getBoundingClientRect().top - page.getBoundingClientRect().top : undefined,
+          });
         }}>{title}</button>)}
       </div>}
     </div>}
@@ -35,7 +36,14 @@ export function HistoryArticle({ article, icon, heading = true, children }: { ar
 
 /** One click from a card to its article in How to Play; nothing while there is no article. */
 export function HistoryLink({ article }: { article?: HistoryReading }) {
-  return article ? <button type="button" className="ask-link" onClick={() => useGuide.getState().show('history', article.title)}>{article.title}</button> : null;
+  return article ? <button type="button" className="ask-link" onClick={({ currentTarget }) => {
+    const page = currentTarget.closest('.guide-page');
+    if (page) {
+      useGuide.getState().visit({ section: 'history', heading: article.title }, { scrollTop: page.scrollTop });
+    } else {
+      useGuide.getState().show('history', article.title);
+    }
+  }}>{article.title}</button> : null;
 }
 
 /** A world wonder's article, for its reveal and the permanent rulebook entry. */
