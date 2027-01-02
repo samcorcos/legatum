@@ -161,6 +161,21 @@ export function shelterNotice(view: PlayerView, h: Hex): string | null {
     ? 'The Settler is sheltered in the Mountains. Only Swiss units can capture it there.' : null;
 }
 
+/** Why `mover` cannot enter or attack `h` because of its terrain, or null when the terrain does not refuse it. */
+export function impassableNotice(
+  view: PlayerView,
+  mover: Pick<Mover, 'kind' | 'max_moves'> & { owner?: number },
+  h: Hex,
+): string | null {
+  const tile = view.tiles?.[tileIndex(h, view.width, view.height)];
+  if (!tile?.explored) return null;
+  if (unitTileMoveCost(view, tile.terrain, tile.road, mover.owner) !== null) return null;
+  if (peakAttackCost(view, mover, h) !== null) return null;
+  return isWaterTerrain(tile.terrain)
+    ? "This unit can't cross this water yet. Choose another tile."
+    : "This unit can't enter Mountains. Choose another tile.";
+}
+
 /** Price the final melee attack only. It never makes a peak available as a waypoint. */
 export function peakAttackCost(view: PlayerView, mover: Pick<Mover, 'kind' | 'max_moves'> & { owner?: number }, h: Hex, from?: Hex): number | null {
   const tile = view.tiles?.[tileIndex(h, view.width, view.height)];
