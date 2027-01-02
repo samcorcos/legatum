@@ -381,7 +381,7 @@ pub(crate) fn determinize_with(
             next_id: (view.provinces.provinces.iter())
                 .map(|p| p.id + 1)
                 .max()
-                .unwrap_or(0),
+                .unwrap_or(u32::from(view.provinces.free_choice)),
             offer: view.provinces.offer,
         };
         // Raise the Warbands' wait is our own: a rollout must not re-raise before it ends.

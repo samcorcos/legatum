@@ -1645,7 +1645,7 @@ describe('feature discovery', () => {
     me.faction = people;
     expect(discoveriesUsed([{ type: 'SetProvinceFocus', province: 0, focus: 'Industry' }])).toContain('provinceFocus');
     expect(discoverySuggestion(ctx, left, ['provinceFocus'], {})?.id).not.toBe('provinceFocus');
-    // The Industrial era: a city you run may join a province.
+    // Once a province exists: a city you run may join a province.
     const later = seen.filter((id) => id !== 'joinProvince');
     view.provinces = { ...view.provinces, hand_run: [city.id], provinces: [] };
     expect(discoverySuggestion(ctx, later, [], {})?.id).not.toBe('joinProvince');

@@ -708,11 +708,11 @@ export interface ProvincesView {
   provinces: Province[];
   /** The name the next new province takes; null when the list has run out. */
   next_name: string | null;
-  /** Province cities that may take an empty hand-run place, largest first. */
+  /** Bordering province cities offered by the post-loss card, largest first. Empty when no offer is pending. */
   replacements: CityId[];
-  /** Ask about `replacements` now. After a no they stay available without a prompt. */
+  /** Ask about `replacements` now. After a no, any province city can still be taken in its own panel. */
   offer: boolean;
-  /** From your Industrial era: any city you run may join a province, and any province city may fill an empty place. */
+  /** Once you have formed a province: any city you run may join a province, and any province city may fill an empty place. */
   free_choice?: boolean;
 }
 
