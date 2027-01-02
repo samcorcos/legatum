@@ -336,7 +336,7 @@
     },
     {
      "k": "p",
-     "t": "Population is territory. A city works every owned tile within 3 tiles automatically, and each population above 1 claims one more tile. Military units and world wonders steer claims toward Production, a Settler below population 2 toward Food, and everything else toward balance; Egypt always favours Food. Each population eats 2 Food a turn, surplus Food grows the city, and starvation stops at 1 population."
+     "t": "Population is territory. A city works every owned tile within 3 tiles automatically, and each population above 1 claims one more tile. Military units (not Scouts) and world wonders steer claims toward Production. A Settler in a city below population 2 favours Food, and everything else favours a balance. Egyptian cities always favour Food. Each population eats 2 Food a turn, surplus Food grows the city, and starvation stops at 1 population."
     },
     {
      "k": "p",
@@ -344,7 +344,7 @@
     },
     {
      "k": "p",
-     "t": "Walls cost 100 Production (Switzerland’s Alpine Redoubt: 120) and cannot be bought; city banners show Food, Production, Walls level (II–IX) and 5 Upgrade Walls squares. Growth that unlocks something shows a card, and claimed or released tiles show on the map."
+     "t": "Walls cost 100 Production (Switzerland’s Alpine Redoubt costs 120) and cannot be bought. Upgrade Walls can be built or bought with Gold. City banners show Food, Production, Walls level (II–IX) and 5 Upgrade Walls squares. Growth that unlocks something shows a card, and claimed or released tiles show on the map."
     },
     {
      "k": "p",
@@ -428,7 +428,7 @@
     },
     {
      "k": "p",
-     "t": "Your first two military units are free; each extra costs 1 Gold a turn (Switzerland: 3). Scouts and Settlers are always free and don’t use free units. Every empire starts with 60 Gold. Switzerland’s income: Each city earns +1 Gold for every 2 population. Every 100 Gold in your treasury earns +1 Gold a turn in interest. Capturing a Swiss city steals its population’s share of their treasury (doubled for a capital, capped at the treasury). The Inca receive Food in their nearest unoccupied city."
+     "t": "Your first two military units cost no upkeep. Each extra one costs 1 Gold a turn (3 for Switzerland). Scouts and Settlers cost no upkeep and never use a free unit. Every empire starts with 60 Gold. Switzerland’s income: Each city earns +1 Gold for every 2 population. Every 100 Gold in your treasury earns +1 Gold a turn in interest. Capturing a Swiss city steals its population’s share of their treasury (doubled for a capital, capped at the treasury). The Inca receive Food in their nearest unoccupied city."
     },
     {
      "k": "p",
@@ -444,7 +444,7 @@
     },
     {
      "k": "p",
-     "t": "Population is territory. A new city owns and works its centre and neighbouring tiles. Each growth claims one unowned tile next to its border, filling each ring before the next and favouring the city’s focus, natural wonders and known strategic deposits. A city only works tiles within 3 tiles. At turn end, farther tiles transfer to any closer friendly city that can work them, or stay yours unworked to block rivals."
+     "t": "Population is territory. A new city owns and works its centre and neighbouring tiles. Each growth claims one unowned tile next to its border, filling each ring before the next and favouring the city’s focus, natural wonders and known strategic deposits. A city only works tiles within 3 tiles. At turn end, out-of-reach tiles go to your nearest city that can work them, or stay yours unworked to block rivals."
     },
     {
      "k": "p",
@@ -476,7 +476,7 @@
     },
     {
      "k": "p",
-     "t": "At turn end, the seller gets the Gold and the city joins Byzantium with its population, buildings, progress and land, no resistance and no VP. Its build list trims to Byzantine items; foreign units inside move to a free city or tile (or vanish if trapped). A same-turn War cancels the sale."
+     "t": "At turn end, the seller gets the Gold and the city joins Byzantium with its population, buildings, progress and land, no resistance and no VP. Its build list keeps only what Byzantium can build. Other empires’ units inside it move to a free city or tile, and are lost only if there is nowhere to go. A same-turn War cancels the sale."
     },
     {
      "k": "p",
@@ -484,7 +484,7 @@
     },
     {
      "k": "p",
-     "t": "**Camps of the fallen cities.** Each camp raids the captor for up to 36 turns, sending up to three raiders (including the former garrison). It also hires raiders up to 6 at once using Gold for one per former population. The raid ends early if all raiders die and Gold runs out, or shifts if the target city falls. Afterwards it becomes an ordinary camp keeping leftover Gold; clearing it pays the usual reward and wipes its Gold."
+     "t": "**Camps of the fallen cities.** Each camp raids the captor for up to 36 turns, sending up to three raiders (including the former garrison). It also has enough Gold to hire one raider per former population, up to 6 at once. The raid ends early if all raiders die and Gold runs out, or shifts if the target city falls. Afterwards it becomes an ordinary camp keeping leftover Gold; clearing it pays the usual reward and wipes its Gold."
     },
     {
      "k": "p",
@@ -564,7 +564,7 @@
     },
     {
      "k": "p",
-     "t": "**Stockpiles.** Stockpiles have no limit. Each thing you build costs its resources once. Only the buildings that make goods go on using them. Units cost 10 each through Renaissance, 20 in Industrial and Machine Age, and 30 later (Oil is always 10); factories and plants cost the most. Losing a deposit stops only its income. Builds set resources aside at start and spend them on completion. Switch the city to something else and you get them back. Buying, upgrading and equipping Siege pay at once. Removing Siege refunds its cost. Disbanding a unit gives nothing back."
+     "t": "**Stockpiles.** Stockpiles have no limit. Each thing you build costs its resources once. Only the buildings that make goods go on using them. Units cost 10 each through the Renaissance, 20 in the Industrial and Machine Age, and 30 later (Oil is always 10). The buildings that make goods cost the most. Losing a deposit stops only its income. Builds set resources aside at start and spend them on completion. Switch the city to something else and you get them back. Buying, upgrading and equipping Siege pay at once. Removing Siege refunds its cost. Disbanding a unit gives nothing back."
     },
     {
      "k": "p",
@@ -644,11 +644,11 @@
     },
     {
      "k": "p",
-     "t": "**Occupied cities and Peace.** Captured cities are occupied, not yours: they produce nothing, give no VP, can’t start missions and don’t count as owned (taking or holding them still counts for missions). On the map they wear stripes in their owner’s colour. You can raze an occupied city from the turn after capture (see Raze a captured city); destroying it counts as a conquest and releases its tiles. Peace names which cities each side keeps and returns the rest. You may also demand uncaptured non-capital cities even when none are occupied, and taking an empire’s last city demands surrender."
+     "t": "**Occupied cities and Peace.** Captured cities are occupied, not yours: they produce nothing, give no VP, can’t build or grow, can’t start missions and don’t count as owned. Taking or holding them still counts for missions. On the map they wear stripes in their owner’s colour. You can raze an occupied city from the turn after capture (see Raze a captured city); destroying it counts as a conquest and releases its tiles. Peace names which cities each side keeps and returns the rest. You may also demand uncaptured non-capital cities even when none are occupied, and taking an empire’s last city demands surrender."
     },
     {
      "k": "p",
-     "t": "**Conquests.** Each foreign city kept at Peace or destroyed in War normally brings 4 conquest points (8 for an original capital or uncaptured city). At 12 points neighbours may form a coalition, attacking once nearby members match your strength (an empire near victory comes first). Points fade after 20 turns."
+     "t": "**Conquests.** Each foreign city kept at Peace or destroyed in War normally brings 4 conquest points (8 for an original capital or uncaptured city). At 12 points neighbours may form a coalition, attacking once two or more nearby members together match your strength (an empire near victory comes first). Points fade after 20 turns."
     },
     {
      "k": "p",
@@ -656,7 +656,7 @@
     },
     {
      "k": "p",
-     "t": "**Payments for Peace.** Returning a city lets you ask its owner for Gold, one strategic resource both know, or both—at once or per turn for 30 turns. Caps per returned city: 5 Gold a turn, or 4 resource a turn (never above their post-Peace income minus existing debts, counting returned cities and not kept ones). Payments bring 1 conquest point. They bring 2 for over 200 Gold (counting all 30 turns), 3 or more resource a turn, over 20 at once, or both Gold and a resource."
+     "t": "**Payments for Peace.** Returning a city lets you ask its owner for Gold, one strategic resource both know, or both—at once or per turn for 30 turns. Caps per returned city: 5 Gold a turn, or 4 resource a turn (never above their post-Peace income minus existing debts, counting returned cities and not kept ones). Payments bring 1 conquest point. They bring 2 for over 200 Gold (counting all 30 turns), 3 or more of a resource a turn, over 20 at once, or both Gold and a resource."
     },
     {
      "k": "p",
@@ -664,15 +664,15 @@
     },
     {
      "k": "p",
-     "t": "**The Peace table.** Occupied cities start as Give back except the city you opened from (or none chosen for Imposed Peace). Switch cities to Keep, set payments, and lock fixed terms. Select “What else can I get in payment?” to fill what they’ll accept without changing cities or crossing 12 conquest points."
+     "t": "**The Peace table.** Every occupied city starts as Give back except the one you opened the table from. When you impose Peace, you choose Keep or Give back for each city yourself. Switch cities to Keep, set payments, and lock fixed terms. Select “What else can I get in payment?” to fill what they’ll accept without changing cities or crossing 12 conquest points."
     },
     {
      "k": "p",
-     "t": "**War weariness.** Each War adds 3 weariness per turn, 4 per lost unit and 15 per city occupied or destroyed, up to 150. Only your highest War counts. Cities make 1% less Gold per 2 weariness (up to 75%); Inca armies eat 1% more Food per 2 weariness instead. Warnings fire at 50, 100 and 150. Weariness never ends a War on its own."
+     "t": "**War weariness.** Each side gains 3 weariness a turn, 4 for each unit it loses and 15 for each of its cities the enemy occupies or destroys, up to 150. Only your highest War counts. Your cities make 1% less Gold for every 2 weariness, up to 75% less; Inca armies eat 1% more Food for every 2 weariness instead. Warnings fire at 50, 100 and 150. Weariness never ends a War on its own."
     },
     {
      "k": "p",
-     "t": "**Imposed Peace.** Once every enemy city is occupied, This Turn or Diplomacy offers Impose Peace (Annex if it eliminates the team). Your team needs a free city and at least one occupied enemy city. Choose Keep or Give back per occupied city (the city you opened from starts as Keep). Third-party occupations stay occupied. They can’t refuse, and War ends that turn; regaining or founding a free city cancels it. Neither side can impose Peace while either holds its victory target."
+     "t": "**Imposed Peace.** Once every enemy city is occupied, This Turn or Diplomacy offers Impose Peace (Annex if it eliminates the team). Your team needs a free city and at least one occupied enemy city. Choose Keep or Give back for each occupied city (the city you opened from starts as Keep). Third-party occupations stay occupied. They can’t refuse, and War ends that turn; regaining or founding a free city cancels it. Neither side can impose Peace while either holds its victory target."
     },
     {
      "k": "p",
@@ -740,7 +740,7 @@
     },
     {
      "k": "dd",
-     "t": "Mathematics (Phalangites, Siege). Engineering (Composite Archers, Roadworks). Iron Working (reveals Coal, Forges, Deep Mines). Horsemanship (Cataphracts, +1 Production on Pastures/Ranches). Code of Laws (claims each city’s best tile 2 tiles out). Philosophy (Library of Alexandria, +1 Science per city)."
+     "t": "Mathematics unlocks Phalangites (from Spearmen) and Siege. Engineering unlocks Composite Archers (from Archers) and Roadworks. Iron Working reveals Coal, unlocks Forges and improves Mines. Horsemanship unlocks Cataphracts (from Horsemen) and adds 1 Production to Pastures and Ranches. Code of Laws claims every city’s best tile 2 tiles out. Philosophy unlocks the Library of Alexandria and adds 1 Science in every city."
     },
     {
      "k": "dt",
@@ -748,7 +748,7 @@
     },
     {
      "k": "dd",
-     "t": "Feudalism (Pikemen, Mills). Machinery (Crossbowmen, Lumber Mills, Siege full damage to level II Walls). Guilds (Grand Canal, +1 Production per Workshop/Forge/Factory). Chivalry (Knights, Sparta’s Agoge). Education (Universities, extra 5% road discount). Crop Rotation (Irrigated Farms, Ranches, +1 Food per Granary)."
+     "t": "Feudalism unlocks Pikemen (from Phalangites) and Mills. Machinery unlocks Crossbowmen and Lumber Mills, and lets Siege do full damage to Walls up to level II. Guilds unlocks the Grand Canal and adds 1 Production for each Workshop, Forge and Factory. Chivalry unlocks Knights and Sparta’s Agoge. Education unlocks Universities and takes a further 5% off technologies that trade roads make cheaper. Crop Rotation upgrades Farms and Pastures and adds 1 Food per Granary."
     },
     {
      "k": "dt",
@@ -756,7 +756,7 @@
     },
     {
      "k": "dd",
-     "t": "Gunpowder (reveals Niter, Munitions Works). Pike and Shot (Musketmen, Arquebusiers). Metallurgy (Venetian Arsenal, Siege full damage to level III Walls). Banking (Banks, half unit-upgrade Gold, −10% Gold purchases). Scientific Method (+10% Science with a University). Printing Press (+1 Science per Library, +1 Gold per Market, map expansion)."
+     "t": "Gunpowder reveals Niter and unlocks Munitions Works. Pike and Shot unlocks Musketmen and Arquebusiers. Metallurgy unlocks the Venetian Arsenal and lets Siege do full damage to Walls up to level III. Banking unlocks Banks, halves the Gold cost of upgrading units and makes production Gold purchases 10% cheaper. Scientific Method adds 10% Science in cities with a University. Printing Press gives 1 Science per Library and 1 Gold per Market, and expands your map."
     },
     {
      "k": "dt",
@@ -764,7 +764,7 @@
     },
     {
      "k": "dd",
-     "t": "Rifling (Riflemen). Military Science (−10% land unit Production). Ballistics unlocks Field Cannons and gives ranged land units 1 more experience per shot at a unit. Industrialization (Factories, Fertilizer Works). Steam Power (Suez Canal, +1 Production on resource Mines). Railways (+2 road moves, 12-tile Roadworks, 20% shared Food). Machine Age: Replaceable Parts (Trench Infantry). Assembly Line (Highland Park Ford Plant, +2 Production per Factory). Combustion (reveals Oil, +1 Gold per Oil Well). Automobile (Early Tanks). Indirect Fire (Howitzers). Flight (Biplanes, +1 city sight). Electricity unlocks Stock Exchanges and adds 1 Science for each University and Research Lab. Electronic Age: Mass Mobilisation (Infantry, Artillery range 3, +10 hangar heal). Penicillin (+10 resting heal inside borders, +5 outside). Armoured Warfare (Tanks). Air Power (Fighters, Bombers). Electronics (Research Labs, Bletchley Park). Refrigeration (30% shared Food). Modern: Mechanised Warfare (Mechanised Infantry with 3 moves, Main Battle Tanks). Semiconductors (reveals Silicon, Chip Fab). Guided Missiles (Rocket Artillery, Air Defence, Kennedy Space Center). Jet Engines (Jet Fighters, Jet Bombers). Green Revolution (Supermarkets, Aquaculture). Future: Autonomous Systems (Combat Drones, Autonomous Armour). Robotics (Hunter-Killers, Fab 18). Stealth Technology (Stealth aircraft, 3-aircraft hangars). Fusion Power (+5 Production per city). Recursive AI (reveals map, +10% Production per city, repeatable). Egypt gets no Production bonuses, except Recursive AI boosts Food-made build progress by 10%."
+     "t": "Rifling unlocks Riflemen. Military Science makes land units cost 10% less Production. Ballistics unlocks Field Cannons and gives ranged land units 1 more experience per shot at a unit. Industrialization unlocks Factories and Fertilizer Works. Steam Power unlocks the Suez Canal and adds 1 Production to resource Mines. Railways gives units starting on roads +2 moves and extends Roadworks links to 12 tiles. It raises the shared Food bonus from 10% to 20%. Machine Age: Replaceable Parts unlocks Trench Infantry. Assembly Line unlocks the Highland Park Ford Plant and adds 2 Production per Factory. Combustion reveals Oil and adds 1 Gold per Oil Well. Automobile unlocks Early Tanks. Indirect Fire unlocks Howitzers. Flight unlocks Biplanes and lets cities see 1 tile farther. Electricity unlocks Stock Exchanges and adds 1 Science for each University and Research Lab. Electronic Age: Mass Mobilisation unlocks Infantry and Artillery (range 3), and heals aircraft 10 more in their hangar. Penicillin helps resting land units heal 10 more in your territory and 5 more outside it. Armoured Warfare unlocks Tanks. Air Power unlocks Fighters and Bombers. Electronics unlocks Research Labs and Bletchley Park. Refrigeration raises the shared Food bonus to 30%. Modern: Mechanised Warfare unlocks Mechanised Infantry (3 moves) and Main Battle Tanks. Semiconductors reveals Silicon and unlocks the Chip Fab. Guided Missiles unlocks Rocket Artillery, Air Defence and Kennedy Space Center. Jet Engines unlocks Jet Fighters and Jet Bombers, and Green Revolution unlocks Supermarkets and Aquaculture. Future: Autonomous Systems unlocks Combat Drones and Autonomous Armour. Robotics unlocks Hunter-Killers and Fab 18. Stealth Technology unlocks Stealth Fighters and Bombers and lets hangars hold 3 aircraft. Fusion Power adds 5 Production in every city. Recursive AI reveals the map to your team and adds 10% Production in every city, and can be researched again after the last technology. Egypt has no Production, so it gets none of these Production bonuses, except that Recursive AI makes Food that builds 10% more effective."
     },
     {
      "k": "p",
@@ -950,7 +950,7 @@
     },
     {
      "k": "p",
-     "t": "Mongols upgrade Horsemen to Cataphracts with Horsemanship, and Chivalry lets them upgrade Cataphracts to Keshigs. The Keshig replaces the Knight. Each turn it charges or shoots, never both. To charge, right-click an enemy (can capture cities). To shoot, press R and click a target within 2 tiles: 20 ranged, with no return fire, no movement and no capture. When both are possible, the forecast shows the charge with the shot below its heading. Shots count as ranged and charges as mounted, so neither melee nor mounted bonuses apply to its arrows. Its next upgrade is a Cuirassier, losing the bow."
+     "t": "Mongols upgrade Horsemen to Cataphracts with Horsemanship, and Chivalry lets them upgrade Cataphracts to Keshigs. The Keshig replaces the Knight. Each turn it charges or shoots, never both. To charge, right-click an enemy; a charge can capture a city. To shoot, press R and click a target within 2 tiles: 20 ranged, with no return fire, no movement and no capture. When both are possible, the forecast shows the charge with the shot below its heading. Shots count as ranged and charges as mounted, so neither melee nor mounted bonuses apply to its arrows. Its next upgrade is a Cuirassier, losing the bow."
     },
     {
      "k": "h",
@@ -1046,7 +1046,7 @@
     },
     {
      "k": "p",
-     "t": "**Outrider:** before Early Tank, a horse that moves escapes a melee attacker that didn’t start beside it. A horse that stays is hit, and melee starting beside it still strikes. Ranged, city and mounted attacks work normally."
+     "t": "**Outrider:** a horse (Horseman to Cavalry) that moves escapes a melee attacker that didn’t start beside it; armour can’t. A horse that stays is hit, and melee starting beside it still strikes. Ranged, city and mounted attacks work normally."
     },
     {
      "k": "p",
@@ -1058,11 +1058,11 @@
     },
     {
      "k": "p",
-     "t": "Select or point at a military unit for its era numeral (I–IX; always shown on 2D). Selecting yours puts strength-difference chips on reachable enemies (red up-triangle = stronger, green down-triangle = weaker, counting class bonus only; full numbers are in the forecast)."
+     "t": "Select or point at a military unit to see its era numeral (I to IX; always shown on the 2D map). When you select one of yours, reachable enemies show a strength-difference chip. A red rising triangle means the enemy is stronger and a green falling triangle means it is weaker, counting the class bonus only; the forecast gives the full numbers."
     },
     {
      "k": "p",
-     "t": "Mix classes to answer rivals: Spearmen stop horse, archers punish spears, and horse catch exposed archers. Upgrade units in your own territory for Gold plus added resource costs (Inca: free in own cities only)."
+     "t": "Mix classes to answer rivals: Spearmen hold off horse, archers punish spears, and horses catch exposed archers. In your own territory, units upgrade along their line for Gold plus any added resource costs. The Inca upgrade only in their own cities, and pay the resources but no Gold."
     },
     {
      "k": "h",
@@ -1098,7 +1098,7 @@
     },
     {
      "k": "p",
-     "t": "**Jet Fighter and Jet Bomber.** Fighters upgrade to Jet Fighters (range 6, 75 strike, 84 air combat). Bombers upgrade to Jet Bombers (range 16, +39 against city health)."
+     "t": "**Jet Fighter and Jet Bomber.** Fighters upgrade to Jet Fighters, which strike and guard 6 tiles around their city (strength 75 on strikes, 84 in air combat). Bombers upgrade to Jet Bombers, which strike up to 16 tiles away with +39 against city health."
     },
     {
      "k": "p",
@@ -1110,7 +1110,7 @@
     },
     {
      "k": "p",
-     "t": "**Sight and Recon.** Every aircraft reveals all tiles within 4 tiles of its city regardless of terrain. Beyond that, order Recon (press A, click a highlighted tile; Esc cancels) to reveal 2 tiles around the target next turn (Fighters still guard). Strikes reveal the same area next turn."
+     "t": "**Sight and Recon.** Every aircraft reveals all tiles within 4 tiles of its city regardless of terrain. To strike farther out, pick any tile within that aircraft’s range for Recon (press A, click a highlighted tile; Esc cancels). It reveals 2 tiles around the target next turn only. An aircraft that scouts cannot strike that turn, though a Fighter still guards. Strikes reveal the same area next turn."
     },
     {
      "k": "h",
@@ -1130,7 +1130,7 @@
     },
     {
      "k": "p",
-     "t": "Entering a road costs 1 move on any terrain, and starting on one gives +1 move (+2 with Railways). Extra moves can pass through same-class allies to a free tile beyond. Roadworks link cities within 8 tiles (12 with Railways). Anyone can use roads, though roads never open borders."
+     "t": "Entering a road costs 1 move on any terrain, and starting on one gives +1 move (+2 with Railways). Extra moves can carry a unit past friendly units of the same class to a free tile beyond. Roadworks link cities within 8 tiles (12 with Railways). Anyone can use roads, though roads never open borders."
     },
     {
      "k": "p",
@@ -1194,7 +1194,7 @@
     },
     {
      "k": "p",
-     "t": "Surviving fights earns experience: more for melee than ranged, attacking and stronger foes. A kill earns extra experience. Barbarians give full experience until the first promotion, at 16 experience, and half experience after that. Levels trigger automatically at 16, 46, 90, 150, 226 experience (up to level 5), healing up to 20 health and adding +10% starting strength per level. At levels 1–3, land military units pick a free permanent perk without spending their turn. Chevrons and rockers show level; upgrades keep levels, perks, battle records and the perk-3 name. Rename it from the unit card; zoomed in, it shows on a map ribbon. Spartan units start at level 1, earn experience 50% faster, and reach level 6 (Spartan Veteran)."
+     "t": "Surviving fights earns experience: more for melee than ranged, attacking and stronger foes. A kill earns extra experience. Barbarians give full experience until the first promotion, at 16 experience, and half experience after that. Levels trigger automatically at 16, 46, 90, 150, 226 experience (up to level 5), healing up to 20 health and adding +10% starting strength per level. At levels 1–3, land military units pick a free permanent perk without spending their turn. Chevrons and rockers show the level. Every land and sea military unit keeps a battle record of battles fought, enemies destroyed and cities taken. Its third perk earns it a name from that record, editable from its unit card and shown on a map ribbon when zoomed in. Upgrades keep levels, perks, battle records and names. Spartan units start at level 1, earn experience 50% faster, and reach level 6 (Spartan Veteran)."
     },
     {
      "k": "p",
@@ -1214,7 +1214,7 @@
     },
     {
      "k": "p",
-     "t": "Before movement each turn, every city with completed Walls (including Alpine Redoubt) fires once at the weakest visible enemy military unit within two tiles, ignoring terrain. The city takes no damage, neither side earns experience, and broken Walls stop firing."
+     "t": "Before movement each turn, every city with completed Walls (including Alpine Redoubt) fires once at the visible enemy military unit with the least health within two tiles, ignoring terrain. The city takes no damage, neither side earns experience, and broken Walls stop firing."
     },
     {
      "k": "h",
@@ -1242,7 +1242,7 @@
     },
     {
      "k": "p",
-     "t": "Equip **Siege** on a land military unit after Mathematics (no Gold; unit rests that turn). A unit with Siege does full damage to Walls up to level I, II or III. Mathematics gives level I, Machinery level II and Metallurgy level III. It is equipped in your own territory and costs 10 Steel. The unit keeps it until you remove it, which gives the 10 Steel back. Industrial and later units have it built in. Their Siege reaches level IV in the Industrial era and one more level in each later era. Siege removes Walls’ city-strength bonus and deals full damage up to its level (75% above it), though cities still fire back. From the Industrial era, all land units have built-in Siege free (full damage up to level VIII in the Future era), kept on upgrade. Pre-Industrial Siege units show visible siege gear on the map."
+     "t": "Equip **Siege** on a land military unit after Mathematics (no Gold; unit rests that turn). A unit with Siege does full damage to Walls up to level I, II or III. Mathematics gives level I, Machinery level II and Metallurgy level III. It is equipped in your own territory and costs 10 Steel. The unit keeps it until you remove it, which gives the 10 Steel back. Industrial and later units have it built in. Their Siege reaches level IV in the Industrial era and one more level in each later era. Siege removes Walls’ city-strength bonus and deals full damage up to its level (75% above it), though cities still fire back. Riflemen, Cavalry, Field Cannons and every later land military unit have Siege built in. In the Future era it does full damage up to level VIII, and upgrading into one keeps the effect. Pre-Industrial Siege units show visible siege gear on the map."
     },
     {
      "k": "p",
@@ -1270,11 +1270,11 @@
     },
     {
      "k": "p",
-     "t": "A city loses half its population the first time it falls in a War (down to 1). Retaking a city you founded keeps its people and resists for 6 turns without producing. Foreign captures are occupied until Peace."
+     "t": "A city loses half its population the first time it falls in a War, but never drops below 1. A city its founder takes back keeps its people. It is occupied and makes nothing until Peace decides whose it is. A city of your own that you retake is yours at once, but resists for 6 turns and makes nothing until then."
     },
     {
      "k": "p",
-     "t": "**Elimination.** An empire falls when it owns no city (occupied cities still count as owned, so it falls when Peace gives away, razes, sacks or burns its last city). Non-combat units, units in cities and units on allied tiles disband. Other military units turn barbarian (unless barbarians are off), keeping health and promotions and raiding their nearest former city."
+     "t": "**Elimination.** An empire is eliminated when it owns no city, even if it still has Settlers. Occupied cities still count as owned, so it falls when a Peace gives its last city away, or that city is razed, sacked or burned. Non-combat units, units in cities and units sharing a tile with an ally’s unit disband. Other military units turn barbarian, keeping health and promotions and raiding their nearest former city. When barbarians are off, every remaining unit disbands."
     },
     {
      "k": "p",
@@ -1302,7 +1302,7 @@
     },
     {
      "k": "p",
-     "t": "Each tile holds one military and one civilian unit; teammates contesting the same tile both stop. A departing unit attacked on exit fights without fortification and finishes moving if it survives; a melee attacker takes its old tile. Attack orders last one attack, and blocked attackers stop instead of routing away."
+     "t": "Each tile holds one military and one civilian unit; teammates contesting the same tile both stop. A departing unit attacked on exit fights without fortification and finishes moving if it survives; a melee attacker takes its old tile. Each attack order is one attack, and blocked attackers stop instead of routing away."
     },
     {
      "k": "p",
@@ -1332,7 +1332,7 @@
     },
     {
      "k": "p",
-     "t": "A strip marks any rival leading by 3+ VP, holding 3+ conquests, or close to winning (the leader). Joining enters the coalition against it. If others already fight it, **Declare War and join** declares War and offers each fighter without a pending offer an Alliance at usual cost. Otherwise you join next turn without War. The leader sees its coalition on its race panel."
+     "t": "A strip marks any rival leading by 3 or more VP, holding 3 or more conquests, or close to winning (the leader). Joining enters the coalition against it. If others already fight it, **Declare War and join** declares War and offers each fighter without a pending offer an Alliance at usual cost. Otherwise you join next turn without War. The leader sees its coalition on its race panel."
     },
     {
      "k": "h",
@@ -1344,7 +1344,7 @@
     },
     {
      "k": "p",
-     "t": "Every able member declares War before movement if nearby members match the leader’s army points, the leader starts holding its target, or the leader attacks a member. If you join after the coalition has gone to War, you declare War when your next turn ends, if you can. If you’re still at Peace at the end of that turn, you leave the coalition. Members may make Peace and leave; coalitions dissolve when the target changes or empties."
+     "t": "Every able member declares War before movement when two or more members at War with or able to declare War on the leader together match its nearby army points. They also declare War if the leader starts holding its target or declares War on a member. If you join after the coalition has gone to War, you declare War when your next turn ends, if you can. If you’re still at Peace at the end of that turn, you leave the coalition. Members may make Peace and leave; coalitions dissolve when the target changes or empties."
     },
     {
      "k": "p",
@@ -1376,7 +1376,7 @@
     },
     {
      "k": "p",
-     "t": "A team **holds its own** while any member’s original capital remains owned by the team (occupied still counts). Peace transfers it, retaking restores it, and original capitals can’t be razed. A team that has fought a rival wins at turn end when it is the only team holding its own. Losing your capital still allows a VP win; if no team holds its own, play continues."
+     "t": "The first city an empire founds is its original capital. A team **holds its own** while any member’s original capital remains owned by that team (occupied still counts). Peace transfers it, retaking restores it, and original capitals can’t be razed. A team that has fought a rival wins at turn end when it is the only team holding its own. Losing your capital still allows a VP win; if no team holds its own, play continues."
     },
     {
      "k": "h",
@@ -1468,7 +1468,7 @@
     },
     {
      "k": "p",
-     "t": "Keep a rival’s original capital at Peace for 1 VP while you hold it (occupied scores nothing; founders never score their own). Losing or having it occupied drops the VP that turn and can break a hold; retaking restores it. A star in the founder’s colour marks every original capital (hollow if you hold it); replacement capitals have no star and score nothing. Hover a starred city for the rule."
+     "t": "The first city an empire founds is its original capital. Keep a rival’s original capital at Peace for 1 VP while you hold it (occupied scores nothing; founders never score their own). Losing or having it occupied drops the VP that turn and can break a hold; retaking restores it. A star in the founder’s colour marks every original capital (hollow if you hold it); replacement capitals have no star and score nothing. Hover a starred city for the rule."
     },
     {
      "k": "h",
@@ -1544,7 +1544,7 @@
     },
     {
      "k": "p",
-     "t": "**Honour the Veterans (Sparta):** build an Agoge and retire 3 level 3+ veterans there (marked on the map); each leaves your army for good."
+     "t": "**Honour the Veterans (Sparta):** build an Agoge and retire 3 veterans of level 3 or higher there (marked on the map); each leaves your army for good."
     },
     {
      "k": "p",
