@@ -1,9 +1,9 @@
-// The sections on the 3D map (issue 5068): beside the close map before the Medieval Age, in the Empire view after it, and kept when the map changes.
+// The sections on the 3D map (issue 5068, #5368): beside the close map before the Industrial Age, in the Empire view after it, and kept when the map changes.
 // `empire-beside.spec.ts` has the 2D map. This needs a graphics card.
 import type { Page } from '@playwright/test';
 import { test, expect } from '../fixtures';
 import { everyday } from './empireEveryday';
-import { beginMedievalAge, changeView, MAP_ARGS, needsTheMap, openMap, share, zoom } from './empireMap';
+import { beginIndustrialAge, changeView, MAP_ARGS, needsTheMap, openMap, share, zoom } from './empireMap';
 import { parkMouse, shot, SIZES, type GameWindow } from './helpers';
 
 needsTheMap();
@@ -30,7 +30,7 @@ for (const size of SIZES) test.describe(`the sections on the 3D map ${size.name}
   test.use({ viewport: { width: size.width, height: size.height } });
   test.setTimeout(180_000);
 
-  test('beside the close map first, in the Empire view from the Medieval Age', async ({ page }) => {
+  test('beside the close map first, in the Empire view from the Industrial Age', async ({ page }) => {
     await openMap(page, 'trade-t120', 120);
     await changeView(page, (v) => { v.world_age = 2; });
     await nothingSelected(page);
@@ -54,8 +54,8 @@ for (const size of SIZES) test.describe(`the sections on the 3D map ${size.name}
     await shot(page, size, 'beside-material-3d');
     await page.getByRole('button', { name: 'Close', exact: true }).click();
 
-    // From the Medieval Age the same button goes to the Empire view, and Tactical back to where the player was.
-    await beginMedievalAge(page);
+    // From the Industrial Age the same button goes to the Empire view, and Tactical back to where the player was.
+    await beginIndustrialAge(page);
     await steel(page);
     await expect.poll(() => share(page), { timeout: 20_000 }).toBe(1);
     await expect(tabs(page)).toHaveCount(5);
@@ -123,7 +123,7 @@ for (const size of SIZES) test.describe(`the sections on the 3D map ${size.name}
 
   test('Rivals in the command bar leads from the Empire view to the table beside the close map', async ({ page }) => {
     await openMap(page, 'trade-t120', 120);
-    await beginMedievalAge(page);
+    await beginIndustrialAge(page);
     await nothingSelected(page);
     for (const from of ['Army', 'Overview']) {
       await page.getByRole('button', { name: 'Empire', exact: true }).click();
@@ -143,14 +143,14 @@ for (const size of SIZES) test.describe(`the sections on the 3D map ${size.name}
     }
   });
 
-  for (const age of ['Classical', 'Medieval'] as const) test(`an ordinary turn in the ${age} Age: Gold given, Iron bought, cities compared, a unit upgraded`, async ({ page }) => {
+  for (const age of ['Classical', 'Industrial'] as const) test(`an ordinary turn in the ${age} Age: Gold given, Iron bought, cities compared, a unit upgraded`, async ({ page }) => {
     await openMap(page, 'trade-t120', 120);
     await everyday(page, age, (name) => shot(page, size, `${name}-${age.toLowerCase()}`));
   });
 
   test('M goes there and back for someone who watches a game between AI empires', async ({ page }) => {
     await openMap(page, 'trade-t120', 120);
-    await beginMedievalAge(page);
+    await beginIndustrialAge(page);
     await nothingSelected(page);
     await page.evaluate(() => (window as unknown as GameWindow).legatum.setState((s) => ({ observer: { ...s.observer, active: true } })));
     // The view is open once its button says so: before that, M still shows the whole map.
@@ -171,7 +171,7 @@ for (const size of SIZES) test.describe(`the sections on the 3D map ${size.name}
       const card = page.locator('.map-touch-card'), talk = page.getByTestId('advisor-talk');
       await page.touchscreen.tap(size.width * 0.4, size.height * 0.4);
       await expect(card).toBeVisible();
-      await beginMedievalAge(page);
+      await beginIndustrialAge(page);
       await expect(talk).toBeVisible();
       await page.waitForTimeout(700);
       await shot(page, size, 'introduced-after-a-tap');

@@ -182,7 +182,7 @@ export function GuideContent({ section }: { section: GuideSection }) {
       </ol>
       <div className="guide-note">Your opponents’ current positions are visible where you have vision. Their orders are hidden. A unit that pulls back from an enemy next to it can still be hit as it leaves, but it completes its move if it survives. A melee attacker then takes the tile that unit left. Armies can collide on an empty tile.</div>
       <h3>The Empire view</h3>
-      <p>Five sections help you run your whole empire, in a panel at the right of the map. Before the Medieval Age you see two at a time: Cities with Army, or Diplomacy with Trade. When that Age begins, every empire gets all five.</p>
+      <p>Five sections help you run your whole empire, in a panel at the right of the map. Before the Industrial Age you see two at a time: Cities with Army, or Diplomacy with Trade. When that Age begins, every empire gets all five.</p>
       <ul>
         <li><b>Overview</b>: the Victory race, what needs you this turn, your missions, Gold and materials.{map3d && ' In the Empire view it takes the place of This Turn.'}</li>
         <li><b>Cities</b>: every city, those that need a choice first.</li>
@@ -191,7 +191,7 @@ export function GuideContent({ section }: { section: GuideSection }) {
         <li><b>Diplomacy</b>: every empire you have met.</li>
       </ul>
       <p>{tap} Cities in the top bar{key('C')} to open Cities. {tap} a rival in the leader ribbon to open Diplomacy, with Trade beside it. For one material, {tapLower} it in the top bar, then Buy or Sell. A number beside a section counts what needs you there. {touch ? 'Tap ×' : <>Press <kbd>Esc</kbd> or click ×</>} to close a panel beside the map.</p>
-      {map3d && <p>On the 3D map, the Medieval Age also opens the Empire view: a flat map of all the land you have explored, with the five sections beside it. Zoom all the way out or {tapLower} Empire{key('M')} to go there. Opening a section takes you there too.</p>}
+      {map3d && <p>On the 3D map, the Industrial Age also opens the Empire view: a flat map of all the land you have explored, with the five sections beside it. Zoom all the way out or {tapLower} Empire{key('M')} to go there. Opening a section takes you there too.</p>}
       {map3d && <p>To come back, zoom in or {tapLower} Tactical, or {touch ? 'double-tap' : 'double-click'} a tile.</p>}
       {map3d && <p>The 2D map has no Empire view. Its panel opens beside the map.</p>}
       <h3>Diplomacy: Peace, Alliance or War</h3>

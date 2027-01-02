@@ -333,7 +333,7 @@ it('always shows the column the table is sorted by', () => {
 
 it('C opens the section, and closes it again', () => {
   useEmpire.setState({ ready: true, empire: true });
-  useGame.setState({ views: [{ ...view, world_age: 3 }] });
+  useGame.setState({ views: [{ ...view, world_age: 5 }] });
   openPanel('Cities');
   expect(inCities()).toBe(true);
   toggleCities();
