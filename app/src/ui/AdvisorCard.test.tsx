@@ -779,6 +779,20 @@ it('rings a tile only where the map itself is on top', () => {
   document.body.innerHTML = '';
 });
 
+it('steps aside while it would cover the card of a tapped tile, but not for a site card', async () => {
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+    return this.classList.contains('advisor-card') ? new DOMRect(innerWidth / 2 - 170, parseFloat((this as HTMLElement).style.top) || 76, 340, 180)
+      : this.classList.contains('map-touch-card') ? new DOMRect(innerWidth / 2 - 160, 72, 320, 210) : new DOMRect(0, 0, 0, 0);
+  });
+  const stage = (card?: 'tile' | 'site') => <div className="game"><Advisor />{card && <div className="map-touch-card" data-settlement={card === 'site'} />}</div>;
+  const { rerender } = render(stage());
+  const aside = () => screen.getByTestId('advisor').classList.contains('aside');
+  for (const [card, steps] of [['tile', true], [undefined, false], ['site', false]] as const) {
+    rerender(stage(card));
+    await vi.waitFor(() => expect(aside()).toBe(steps));
+  }
+});
+
 it.each([
   ['keeps the card off the tile an open site card describes', 40, false],
   ['keeps the card off the selected tile when it cannot also clear the described one', 2000, true],

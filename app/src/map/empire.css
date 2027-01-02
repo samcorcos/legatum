@@ -197,6 +197,15 @@
 .game:has(.empire-panel:not([aria-hidden='true'])) .map-touch-card:not([data-settlement='true'][data-beside='true']) { left: calc((100% - var(--ep-beside, 352px)) / 2); }
 /* Over the two map buttons, which it would cover in a small window. */
 .game:has(.empire-switch) .map-touch-card.at-bottom:not([data-settlement='true']) { bottom: 76px; max-height: calc(50% - 92px); }
+/* Beside an open unit or city, whose orders it would cover: between the two panels, narrower if it must be. Where even
+   280px won't fit, over the Empire view's panel. `--dock-end`: the right edge of `.left-dock`. */
+.game { --dock-end: 336px; }
+@media (min-width: 1281px) and (pointer: fine) { .game { --dock-end: 368px; } }
+.game:has(.empire-panel:not([aria-hidden='true'])):has(.left-dock > :is(.unit-panel, .city-panel)) .map-touch-card:not([data-settlement='true']) {
+  --card-w: min(320px, max(280px, 100% - var(--ep-beside, 352px) - var(--dock-end) - 24px));
+  width: var(--card-w);
+  left: max((100% - var(--ep-beside, 352px)) / 2, var(--dock-end) + 12px + var(--card-w) / 2);
+}
 /* What someone who only watches controls stands over the two map buttons, clear of the panel. */
 .game:has(.empire-switch):has(.observer-bar:not(.clean)) { --obs-bar-room: 98px; }
 .game:has(.empire-switch) .observer-bar:not(.clean) { left: auto; right: calc(var(--ep-beside, 352px) + 16px); bottom: 62px; max-width: calc(100% - var(--ep-beside, 352px) - 32px); }

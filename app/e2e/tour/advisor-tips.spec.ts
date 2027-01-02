@@ -81,6 +81,48 @@ for (const size of SIZES) test.describe(`advisor tips ${size.name}`, () => {
     await shot(page, size, '03-gold-tip-dismissed');
   });
 
+  test.describe('on a touch screen', () => {
+    test.use({ hasTouch: true });
+    test('a tip steps aside for the card of a tapped tile', async ({ page }) => {
+      test.setTimeout(120_000);
+      await page.addInitScript(() => localStorage.setItem('legatum.map-view.v1', '2d'));
+      await start(page);
+      await edit(page, 'gold');
+      const tip = page.locator('[data-testid="advisor"][data-advisor-id="tip:gold"]'), card = page.locator('.map-touch-card');
+      await expect(tip).toBeVisible();
+      await tip.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+      const first = (await tip.boundingBox())!;
+      // Explored tiles in the open, in both halves of the window: the card opens at the top for one and at the bottom for the other.
+      const spots = await page.evaluate(() => {
+        const w = window as unknown as GameWindow, s = w.legatum.getState(), v = s.views![s.seat]!, canvas = document.querySelector('canvas.map-canvas')!, map = canvas.getBoundingClientRect();
+        const open = v.tiles.flatMap((t, i) => {
+          const r = Math.floor(i / v.width), h = { q: i % v.width - (r - (r & 1)) / 2, r }, p = w.legatumMap.toScreen(h), x = map.left + p.x, y = map.top + p.y;
+          const taken = [...v.units, ...v.cities].some((o) => o.pos.q === h.q && o.pos.r === h.r);
+          return t.explored && !taken && document.elementFromPoint(x, y) === canvas ? [{ x, y }] : [];
+        });
+        return [open.find((p) => p.y < innerHeight / 2 - 20), open.find((p) => p.y > innerHeight / 2 + 20)];
+      });
+      let hidden = 0;
+      for (const [i, at] of spots.entries()) {
+        expect(at).toBeTruthy();
+        await page.touchscreen.tap(at!.x, at!.y);
+        await expect(card).toBeVisible();
+        await shot(page, size, `04-gold-tip-tapped-tile-${i ? 'low' : 'high'}`);
+        if (await tip.isVisible()) {
+          const a = (await tip.boundingBox())!, b = (await card.boundingBox())!;
+          expect(a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y, JSON.stringify([a, b])).toBe(false);
+        } else hidden++;
+        await page.keyboard.press('Escape');
+        await expect(card).toHaveCount(0);
+        // It comes back where it was.
+        await expect(tip).toBeVisible();
+        expect(await tip.boundingBox()).toEqual(first);
+      }
+      // The small window has no room for both.
+      if (size.width === 1000) expect(hidden).toBeGreaterThan(0);
+    });
+  });
+
   test('only important tips: he waits, smaller, and still speaks up', async ({ page }) => {
     test.setTimeout(120_000);
     await start(page);
