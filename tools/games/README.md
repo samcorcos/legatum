@@ -116,9 +116,11 @@ Run this from the repository root with one save per game. It reads files locally
 python3 tools/games/analyse_games.py workload game.legatum.json record.json.gz
 ```
 
-In a JSON save, parse the `game` string and inspect `archive.turn_times[].workload`. In a game record start at `turn_times`.
+In a JSON save, parse the `game` string and inspect `archive.turn_times[].workload` (solo or online host) and
+`archive.guest_workloads[]` (online guests, keyed by `turn` and `player`). In a game record start at `turn_times` and
+`guest_workloads`.
 Each row belongs to the turn the player just finished. It shares the existing turn number, era and active seconds.
-Solo turns count, and in an online game the host's own turns. Observers, several people at one browser and
+Solo turns and every connected human seat (host and guests) in an online game count. Observers, several people at one browser and
 continued play after victory are excluded. Continue and loading a save restart the counters for the current turn.
 That row carries `workload.partial: true` because inputs before the load are unknown. The report omits partial and
 missing measurements from all totals, turn counts and percentiles. Fully measured turns with zero inputs still count.
@@ -127,12 +129,15 @@ reject a save containing a field they do not know.
 
 In an online game:
 
-- **Guests are not counted.** The host's browser writes the record, and no message carries a guest's counts to it.
-  Counting them would need a new message of totals from guest to host, checked by the host, and a row per seat
-  instead of one per turn.
-- The first turn after hosting starts, or after the host reloads the page, is partial. A reload can also lose
-  the row of the turn before it: the saved game gets that row only when the game is next saved.
-- Inputs and active seconds run until the turn resolves, so they include what the host does while waiting for others.
+- **Guests submit compact totals on Ready.** Each guest sends its current turn's `active_seconds` and `workload`
+  counts alongside its `ready` message. The host validates and bounds every field (dropping malformed payloads without
+  blocking Ready), overwrites the staged counts on un-ready/re-ready, drops them on disconnect or AI stand-in, and
+  writes them into `guest_workloads` when the turn resolves. Older saves without `guest_workloads` still load and
+  report the host's rows as before.
+- The first turn after joining or hosting starts, or after reloading the page, is partial. A host reload can also lose
+  the host's `turn_times` row of the turn before it: the saved game gets that row only when the game is next saved.
+- The host's inputs and active seconds run until the turn resolves, so they include what the host does while waiting for
+  others; a guest's counts cover planning up to its latest Ready on that turn.
 
 | Measure | What it counts |
 | --- | --- |
@@ -158,7 +163,9 @@ In an online game:
 
 The kinds are set in `DECISION_KIND` in `app/src/turnWorkload.ts`.
 
-The report covers all measured turns (`all_cities`), groups them by empire size, and repeats both within each era. It
+The report covers all measured turns (`all_cities`), groups them by empire size, and repeats both within each era.
+When guest workloads are recorded, it pools all measured human seat-turns in the top-level totals and adds a `by_seat`
+list with the same breakdown per recorded human `player` id. It
 gives the median and 90th percentile per turn (nearest rank) of inputs, of clicks and taps, and of decisions, in total
 and by kind. `decisions.turns` is how many of the turns had decisions counted. Other counts are totals. Divide by `turns` (decision totals by `decisions.turns`) for per-turn rates,
 or divide `city_inputs` by `cities` for interactions per owned city per turn. `cities` and `units` sum the player's

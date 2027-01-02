@@ -5,6 +5,7 @@ import type { GameClient, QueryResult } from './client';
 import { decodeOrders } from './orderDecoding';
 import { wrapRelaySocket } from './relaySocket';
 import type { StagingState } from './staging';
+import type { GuestReadyWorkload, TurnWorkloadSummary } from './turnWorkload';
 import type {
   AttackMode,
   AlongsideAttack,
@@ -67,7 +68,7 @@ export type ClientMsg =
   | { type: 'end_game'; game_id: string }
   /** `revision` numbers the list; the host's `validation` gives it back. */
   | { type: 'orders'; game_id: string; turn: number; revision: number; orders: Order[] }
-  | { type: 'ready'; game_id: string; turn: number; ready: boolean }
+  | { type: 'ready'; game_id: string; turn: number; ready: boolean; active_seconds?: number; workload?: TurnWorkloadSummary }
   | { type: 'forecast'; req_id: number; unit: number; target: Hex; mode: AttackMode }
   | { type: 'assault'; req_id: number; unit: number; target: Hex; mode: AttackMode; alongside: AlongsideAttack[]; movement?: AssaultMovement }
   | { type: 'combined_forecast'; req_id: number; turn: number; queue_revision: number; target: Hex; attacks: CombinedAttackInput[]; departing?: number[] }
@@ -1066,10 +1067,16 @@ export class RemoteClient implements GameClient {
     this.pushOrders();
   }
 
-  setReady(ready: boolean): boolean {
+  setReady(ready: boolean, workload?: GuestReadyWorkload): boolean {
     if (this._phase.kind !== 'open' || !this.cachedView || !this.gameId) return false;
     this.pushOrders();
-    return this.send({ type: 'ready', game_id: this.gameId, turn: this.cachedView.turn, ready });
+    return this.send({
+      type: 'ready',
+      game_id: this.gameId,
+      turn: this.cachedView.turn,
+      ready,
+      ...(ready && workload ? { active_seconds: workload.active_seconds, workload: workload.workload } : {}),
+    });
   }
 
   /** Whether this host can pause the game for everyone. */

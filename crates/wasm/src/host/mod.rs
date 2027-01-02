@@ -222,6 +222,8 @@ struct Seat {
     last_turn: Option<TurnReport>,
     /// The planning turn and how many map pings this seat has sent in it.
     pings: (u32, u32),
+    /// Staged guest workload `(active_seconds, workload)` from `Ready`, flushed on resolution.
+    pending_workload: Option<(u32, crate::history::TurnWorkload)>,
 }
 
 impl Seat {
@@ -298,6 +300,7 @@ impl Seat {
     }
 
     fn disconnect(&mut self) {
+        self.pending_workload = None;
         if matches!(self.state, SeatState::Connected { .. }) {
             let SeatState::Connected { token, .. } =
                 std::mem::replace(&mut self.state, SeatState::Closed { ever_joined: true })
@@ -318,6 +321,7 @@ impl Seat {
         self.state = SeatState::Open { ever_joined };
         self.last_turn = None;
         self.orders.clear();
+        self.pending_workload = None;
         Ok(())
     }
 
@@ -328,6 +332,7 @@ impl Seat {
         self.state = SeatState::Open { ever_joined: false };
         self.last_turn = None;
         self.orders.clear();
+        self.pending_workload = None;
         previous
     }
 
@@ -337,6 +342,7 @@ impl Seat {
         self.state = SeatState::Closed { ever_joined: true };
         self.last_turn = None;
         self.orders.clear();
+        self.pending_workload = None;
         previous
     }
 
@@ -348,6 +354,7 @@ impl Seat {
         self.state = SeatState::Reserved { token, ever_joined };
         self.last_turn = None;
         self.orders.clear();
+        self.pending_workload = None;
         previous
     }
 }
@@ -496,6 +503,32 @@ const MAX_STAGED_ORDERS: usize = 2000;
 const MAX_PINGS_PER_TURN: u32 = 24;
 /// Most validation errors sent back in one reply.
 const MAX_VALIDATION_ERRORS: usize = 100;
+/// Most top-level keys accepted in a guest's optional `Ready` workload object.
+const MAX_GUEST_WORKLOAD_KEYS: usize = 32;
+
+/// Validates and bounds an untrusted guest's optional `Ready` workload payload.
+/// Malformed or out-of-range telemetry is silently dropped so it can never block `Ready`.
+fn parse_guest_workload(
+    workload: Option<serde_json::Value>,
+    active_seconds: Option<serde_json::Value>,
+) -> Option<(u32, crate::history::TurnWorkload)> {
+    let serde_json::Value::Object(map) = workload? else {
+        return None;
+    };
+    if map.len() > MAX_GUEST_WORKLOAD_KEYS {
+        return None;
+    }
+    let seconds = match active_seconds {
+        None => 0,
+        Some(v) => v
+            .as_u64()
+            .filter(|&s| s <= u64::from(crate::history::MAX_TURN_ACTIVE_SECONDS))?
+            as u32,
+    };
+    let parsed: crate::history::TurnWorkload =
+        serde_json::from_value(serde_json::Value::Object(map)).ok()?;
+    parsed.valid().then_some((seconds, parsed))
+}
 
 struct Game {
     session: Session,
@@ -531,6 +564,7 @@ impl Game {
                 orders: Vec::new(),
                 last_turn: None,
                 pings: (0, 0),
+                pending_workload: None,
             })
             .collect();
         Ok(Self {
@@ -1220,6 +1254,7 @@ impl Host {
             for seat in &mut game.seats {
                 seat.set_ready(false);
                 seat.orders.clear();
+                seat.pending_workload = None;
             }
             game.turn_timer.pause();
             self.save = Some(game.save_json());
@@ -1490,6 +1525,7 @@ impl Host {
                 let seat = &mut game.seats[seat_index];
                 seat.orders = orders;
                 seat.set_ready(false);
+                seat.pending_workload = None;
                 let player = seat.player;
                 // A War queued on an unmet empire shows its landmarks, and cancelling it hides them again.
                 let seat = &game.seats[seat_index];
@@ -1520,11 +1556,25 @@ impl Host {
                     self.send(connection, &view);
                 }
             }
-            ClientMessage::Ready { ready, .. } => {
+            ClientMessage::Ready {
+                ready,
+                active_seconds,
+                workload,
+                ..
+            } => {
                 if game.session.state.finished {
                     return Err("The game is finished".into());
                 }
-                game.seats[seat_index].set_ready(ready);
+                let player = game.seats[seat_index].player;
+                let alive = game.session.state.player(player).alive;
+                let continued = game.session.state.continued_after_victory;
+                let seat = &mut game.seats[seat_index];
+                seat.set_ready(ready);
+                seat.pending_workload = if ready && !local && alive && !continued {
+                    parse_guest_workload(workload, active_seconds)
+                } else {
+                    None
+                };
             }
             ClientMessage::Pause { game_id, paused } => {
                 if game_id != game.id {
@@ -1851,8 +1901,30 @@ impl Host {
             .collect();
         let mut orders = game.session.take_ai_orders();
         let mut stood_in = Vec::new();
+        let mut guest_workloads = Vec::new();
+        let turn = game.session.state.turn;
+        let continued = game.session.state.continued_after_victory;
         for i in 0..game.seats.len() {
-            let staged = if game.stand_in(&game.seats[i]) {
+            let stood_in_seat = game.stand_in(&game.seats[i]);
+            let pending_workload = game.seats[i].pending_workload.take();
+            if !stood_in_seat
+                && !continued
+                && game.seats[i].is_connected()
+                && game.session.state.player(game.seats[i].player).alive
+                && let Some((active_seconds, workload)) = pending_workload
+            {
+                let era = (legatum_core::eras::era_of(&game.session.state, game.seats[i].player)
+                    + 1)
+                .clamp(1, legatum_core::eras::ERA_COUNT as u8);
+                guest_workloads.push(crate::history::GuestTurnWorkload {
+                    turn,
+                    player: game.seats[i].player.0,
+                    active_seconds,
+                    era,
+                    workload,
+                });
+            }
+            let staged = if stood_in_seat {
                 stood_in.push(game.seats[i].player.0);
                 game.session.stand_in_orders(game.seats[i].player)
             } else {
@@ -1862,10 +1934,12 @@ impl Host {
             game.seats[i].set_ready(false);
         }
         game.turn_timer.pause();
-        let turn = game.session.state.turn;
         let events = game.session.step(&orders);
         if let Some(history) = &mut game.session.history {
             history.record_stand_ins(turn, stood_in);
+            for entry in guest_workloads {
+                let _ = history.record_guest_workload(entry);
+            }
         }
         self.resolved_turn = Some(turn);
         let state = &game.session.state;
@@ -2627,6 +2701,8 @@ mod tests {
             game_id: game.id.clone(),
             turn: game.session.state.turn,
             ready,
+            active_seconds: None,
+            workload: None,
         }
     }
 
@@ -5999,6 +6075,175 @@ mod tests {
         assert_eq!(
             ask_fill(&mut host, PlayerId(1), PlayerId(0), vec![]),
             Value::Null
+        );
+    }
+
+    #[test]
+    fn guest_ready_workload_records_overwrites_on_reready_and_drops_malformed_or_disconnected() {
+        use crate::history::{
+            GuestTurnWorkload, MAX_TURN_ACTIVE_SECONDS, MAX_WORKLOAD_COUNT, Recording,
+            TurnDecisions, TurnWorkload,
+        };
+        let mut setup = GameSetup::standard(73, [Faction::India, Faction::Byzantium]);
+        setup.players.truncate(2);
+        setup.players[0].is_human = true;
+        setup.players[1].is_human = true;
+        let mut host = Host::new(None, 5).unwrap();
+        host.new_game(setup).unwrap();
+        let (a, _ra) = peer(&mut host); // local host, seat 0
+        let (b, _rb) = guest(&mut host); // remote guest, seat 1
+        join(&mut host, a, 0);
+        join(&mut host, b, 1);
+
+        let wl_json = |clicks: u32, edits: u32| {
+            serde_json::to_value(TurnWorkload {
+                cities: 1,
+                units: 2,
+                clicks,
+                order_edits: edits,
+                decisions: Some(TurnDecisions {
+                    units: edits,
+                    ..Default::default()
+                }),
+                ..Default::default()
+            })
+            .unwrap()
+        };
+        let ready_with = |host: &Host,
+                          is_ready: bool,
+                          active_seconds: Option<Value>,
+                          workload: Option<Value>| {
+            let game = host.game.as_ref().unwrap();
+            ClientMessage::Ready {
+                game_id: game.id.clone(),
+                turn: game.session.state.turn,
+                ready: is_ready,
+                active_seconds,
+                workload,
+            }
+        };
+
+        // Turn 1: guest readies with W1, un-readies, then re-readies with W2; host sends workload on local
+        // connection (ignored so host is never duplicated into guest_workloads).
+        host.message(
+            b,
+            ready_with(
+                &host,
+                true,
+                Some(serde_json::json!(12)),
+                Some(wl_json(4, 1)),
+            ),
+        )
+        .unwrap();
+        host.message(b, ready_with(&host, false, None, None))
+            .unwrap();
+        host.message(
+            b,
+            ready_with(
+                &host,
+                true,
+                Some(serde_json::json!(25)),
+                Some(wl_json(9, 2)),
+            ),
+        )
+        .unwrap();
+        host.message(
+            a,
+            ready_with(
+                &host,
+                true,
+                Some(serde_json::json!(10)),
+                Some(wl_json(3, 1)),
+            ),
+        )
+        .unwrap();
+        assert_eq!(host.take_resolved_turn(), Some(1));
+
+        // Turn 2: malformed / out-of-bounds guest payloads must NOT break Ready and must NOT record a row.
+        for (bad_sec, bad_wl) in [
+            (Some(serde_json::json!(-1)), Some(wl_json(2, 1))),
+            (
+                Some(serde_json::json!(MAX_TURN_ACTIVE_SECONDS + 1)),
+                Some(wl_json(2, 1)),
+            ),
+            (
+                Some(serde_json::json!(5)),
+                Some(wl_json(MAX_WORKLOAD_COUNT + 1, 1)),
+            ),
+            (Some(serde_json::json!(5)), Some(serde_json::json!("bad"))),
+            (
+                Some(serde_json::json!(5)),
+                Some(serde_json::json!({"clicks": 1, "unknown_key": 99})),
+            ),
+        ] {
+            host.message(b, ready_with(&host, true, bad_sec, bad_wl))
+                .unwrap();
+            host.message(b, ready_with(&host, false, None, None))
+                .unwrap();
+        }
+        // Final Ready on turn 2 with huge object (>32 keys) also succeeds without recording.
+        let mut oversized = serde_json::Map::new();
+        for i in 0..40 {
+            oversized.insert(format!("k{i}"), serde_json::json!(1));
+        }
+        host.message(
+            b,
+            ready_with(
+                &host,
+                true,
+                Some(serde_json::json!(7)),
+                Some(Value::Object(oversized)),
+            ),
+        )
+        .unwrap();
+        host.message(a, ready(&host, true)).unwrap();
+        assert_eq!(host.take_resolved_turn(), Some(2));
+
+        // Turn 3: guest submits valid workload on Ready, then disconnects before host readies (AI stand-in).
+        // Disconnected/AI-taken-over turn must NOT record stale guest data.
+        host.message(
+            b,
+            ready_with(
+                &host,
+                true,
+                Some(serde_json::json!(15)),
+                Some(wl_json(7, 2)),
+            ),
+        )
+        .unwrap();
+        host.disconnect(b);
+        host.message(a, ready(&host, true)).unwrap();
+        assert_eq!(host.take_resolved_turn(), Some(3));
+
+        // Inspect saved archive: only turn 1's overwritten W2 for guest player 1 is recorded.
+        let saved: Value = serde_json::from_str(&host.save_game().unwrap()).unwrap();
+        let rec: Recording = serde_json::from_value(saved["archive"].clone()).unwrap();
+        rec.validate().unwrap();
+        rec.replay().unwrap();
+        assert_eq!(
+            rec.guest_workloads,
+            vec![GuestTurnWorkload {
+                turn: 1,
+                player: 1,
+                active_seconds: 25,
+                era: 1,
+                workload: TurnWorkload {
+                    cities: 1,
+                    units: 2,
+                    clicks: 9,
+                    order_edits: 2,
+                    decisions: Some(TurnDecisions {
+                        units: 2,
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                },
+            }]
+        );
+        assert!(
+            rec.stand_ins
+                .iter()
+                .any(|s| s.turn == 3 && s.seats == vec![1])
         );
     }
 }

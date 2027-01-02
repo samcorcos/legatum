@@ -170,6 +170,10 @@ pub struct Recording {
     /// How smoothly the browser ran each turn (client telemetry, never in replay hashes): read by the perf supervisor.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub frame_times: Vec<TurnFrameTime>,
+    /// Online: compact per-turn planning telemetry submitted by human guest seats alongside Ready.
+    /// Absent in solo games and older saves; never participates in replay hashes.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub guest_workloads: Vec<GuestTurnWorkload>,
 }
 
 /// The seats (player ids) a Normal AI played on one turn (`Recording::stand_ins`).
@@ -232,6 +236,10 @@ impl TurnFrameTime {
 
 /// The last era in a turn play time's 1-based `era` (`eras::era_of`): Future.
 const LAST_ERA_1_BASED: u8 = legatum_core::eras::ERA_COUNT as u8;
+/// Upper bound on any single `TurnWorkload` or `TurnDecisions` counter (matches `tools/games/analyse_games.py`).
+pub const MAX_WORKLOAD_COUNT: u32 = 1_000_000;
+/// Upper bound on `active_seconds` or `empire_seconds` for a single turn (24 hours).
+pub const MAX_TURN_ACTIVE_SECONDS: u32 = 86_400;
 
 /// Order changes by the kind of decision, from `DECISION_KIND` in `app/src/turnWorkload.ts`. One change
 /// counts once for each kind it touches, so ordering a group is one decision.
@@ -250,8 +258,26 @@ pub struct TurnDecisions {
     pub strategy: u32,
 }
 
-/// Counts from a single human planning a turn: a solo player, or the host of an online game. No event
-/// stream or user-supplied strings. Absent on old recordings and when the client cannot attribute the turn.
+impl TurnDecisions {
+    pub fn valid(&self) -> bool {
+        [
+            self.builds,
+            self.purchases,
+            self.units,
+            self.attacks,
+            self.research,
+            self.diplomacy,
+            self.missions,
+            self.strategy,
+        ]
+        .into_iter()
+        .all(|n| n <= MAX_WORKLOAD_COUNT)
+    }
+}
+
+/// Counts from a single human planning a turn: a solo player, or any human seat (host or guest) in an
+/// online game. No event stream or user-supplied strings. Absent on old recordings and when the client
+/// cannot attribute the turn.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TurnWorkload {
@@ -283,6 +309,50 @@ pub struct TurnWorkload {
     /// Seconds in the Empire view (#4798). Nothing fills it until that view ships.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub empire_seconds: Option<u32>,
+}
+
+impl TurnWorkload {
+    pub fn valid(&self) -> bool {
+        [
+            self.cities,
+            self.units,
+            self.clicks,
+            self.taps,
+            self.key_presses,
+            self.city_inputs,
+            self.unit_inputs,
+            self.map_inputs,
+            self.report_inputs,
+            self.city_opens,
+            self.order_edits,
+            self.production_edits,
+            self.purchase_edits,
+            self.unit_edits,
+            self.skips,
+            self.cancellations,
+            self.invalid_edits,
+            self.end_turn_prompts,
+            self.automated_orders,
+        ]
+        .into_iter()
+        .all(|n| n <= MAX_WORKLOAD_COUNT)
+            && self.decisions.as_ref().is_none_or(TurnDecisions::valid)
+            && self
+                .empire_seconds
+                .is_none_or(|s| s <= MAX_TURN_ACTIVE_SECONDS)
+    }
+}
+
+/// One online guest seat's planning counts for a resolved turn (`Recording::guest_workloads`).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GuestTurnWorkload {
+    pub turn: u32,
+    /// Player id (`Seat::player`) of the human guest seat that submitted these counts.
+    pub player: u8,
+    pub active_seconds: u32,
+    pub era: u8,
+    pub workload: TurnWorkload,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -456,6 +526,7 @@ impl Recording {
             turn_times: vec![],
             stand_ins: vec![],
             frame_times: vec![],
+            guest_workloads: vec![],
         };
         this.update_metadata(state);
         this.telemetry
@@ -532,6 +603,38 @@ impl Recording {
         } else {
             self.frame_times.push(time);
             self.frame_times.sort_by_key(|t| t.turn);
+        }
+        Ok(())
+    }
+
+    pub fn record_guest_workload(&mut self, entry: GuestTurnWorkload) -> Result<(), String> {
+        let end_turn = self
+            .metadata
+            .first_turn
+            .checked_add(self.metadata.turn_count)
+            .ok_or("invalid guest workload")?;
+        if entry.turn < self.metadata.first_turn
+            || entry.turn >= end_turn
+            || !self
+                .metadata
+                .seats
+                .get(entry.player as usize)
+                .is_some_and(|seat| seat.human)
+            || entry.active_seconds > MAX_TURN_ACTIVE_SECONDS
+            || !(1..=LAST_ERA_1_BASED).contains(&entry.era)
+            || !entry.workload.valid()
+        {
+            return Err("invalid guest workload".into());
+        }
+        if let Some(existing) = self
+            .guest_workloads
+            .iter_mut()
+            .find(|g| g.turn == entry.turn && g.player == entry.player)
+        {
+            *existing = entry;
+        } else {
+            self.guest_workloads.push(entry);
+            self.guest_workloads.sort_by_key(|g| (g.turn, g.player));
         }
         Ok(())
     }
@@ -692,6 +795,23 @@ impl Recording {
                 return Err("invalid archive frame times".into());
             }
             previous_turn = Some(time.turn);
+        }
+        let mut previous_guest = None;
+        for entry in &self.guest_workloads {
+            if entry.turn < m.first_turn
+                || entry.turn >= m.first_turn + m.turn_count
+                || !m
+                    .seats
+                    .get(entry.player as usize)
+                    .is_some_and(|seat| seat.human)
+                || entry.active_seconds > MAX_TURN_ACTIVE_SECONDS
+                || !(1..=LAST_ERA_1_BASED).contains(&entry.era)
+                || !entry.workload.valid()
+                || previous_guest.is_some_and(|prev| prev >= (entry.turn, entry.player))
+            {
+                return Err("invalid archive guest workloads".into());
+            }
+            previous_guest = Some((entry.turn, entry.player));
         }
         for (i, frame) in self.telemetry.iter().enumerate() {
             if frame.turn != m.first_turn - 1 + i as u32
@@ -1176,6 +1296,144 @@ mod tests {
         let old = Session::from_save_json(&old_save.to_string(), |_| BrainKind::Scripted).unwrap();
         assert!(old.history.as_ref().unwrap().frame_times.is_empty());
         assert!(!old.save_json().contains("frame_times"));
+    }
+
+    #[test]
+    fn guest_workloads_round_trip_validate_bounds_and_default_empty_on_old_saves() {
+        let mut setup = GameSetup::standard(42, [Faction::India, Faction::Byzantium]);
+        setup.players.truncate(3);
+        setup.players[0].is_human = true;
+        setup.players[1].is_human = true;
+        setup.players[2].is_human = false;
+        let mut session = Session::new(&setup, |_| BrainKind::Scripted);
+        session.step(&OrderMap::new());
+        let before = session.state.hash();
+
+        // Solo/empty guest_workloads is omitted when serialized.
+        assert!(!session.save_json().contains("guest_workloads"));
+
+        let history = session.history.as_mut().unwrap();
+
+        let valid_entry = |clicks: u32| GuestTurnWorkload {
+            turn: 1,
+            player: 1,
+            active_seconds: 37,
+            era: 1,
+            workload: TurnWorkload {
+                cities: 1,
+                units: 2,
+                clicks,
+                order_edits: 3,
+                decisions: Some(TurnDecisions {
+                    units: 2,
+                    builds: 1,
+                    ..Default::default()
+                }),
+                ..Default::default()
+            },
+        };
+
+        // Initial record, then upsert on the same (turn, player) overwrites cleanly.
+        history.record_guest_workload(valid_entry(5)).unwrap();
+        history.record_guest_workload(valid_entry(9)).unwrap();
+        assert_eq!(history.guest_workloads, vec![valid_entry(9)]);
+
+        // Bounds and seat checks reject bad entries.
+        assert!(
+            history
+                .record_guest_workload(GuestTurnWorkload {
+                    player: 2, // AI seat
+                    ..valid_entry(1)
+                })
+                .is_err()
+        );
+        assert!(
+            history
+                .record_guest_workload(GuestTurnWorkload {
+                    turn: 2, // out of range
+                    ..valid_entry(1)
+                })
+                .is_err()
+        );
+        assert!(
+            history
+                .record_guest_workload(GuestTurnWorkload {
+                    active_seconds: MAX_TURN_ACTIVE_SECONDS + 1,
+                    ..valid_entry(1)
+                })
+                .is_err()
+        );
+        assert!(
+            history
+                .record_guest_workload(GuestTurnWorkload {
+                    era: 0,
+                    ..valid_entry(1)
+                })
+                .is_err()
+        );
+        assert!(
+            history
+                .record_guest_workload(GuestTurnWorkload {
+                    era: LAST_ERA_1_BASED + 1,
+                    ..valid_entry(1)
+                })
+                .is_err()
+        );
+        assert!(
+            history
+                .record_guest_workload(GuestTurnWorkload {
+                    workload: TurnWorkload {
+                        clicks: MAX_WORKLOAD_COUNT + 1,
+                        ..Default::default()
+                    },
+                    ..valid_entry(1)
+                })
+                .is_err()
+        );
+        assert!(
+            history
+                .record_guest_workload(GuestTurnWorkload {
+                    workload: TurnWorkload {
+                        decisions: Some(TurnDecisions {
+                            attacks: MAX_WORKLOAD_COUNT + 1,
+                            ..Default::default()
+                        }),
+                        ..Default::default()
+                    },
+                    ..valid_entry(1)
+                })
+                .is_err()
+        );
+        assert!(
+            history
+                .record_guest_workload(GuestTurnWorkload {
+                    workload: TurnWorkload {
+                        empire_seconds: Some(MAX_TURN_ACTIVE_SECONDS + 1),
+                        ..Default::default()
+                    },
+                    ..valid_entry(1)
+                })
+                .is_err()
+        );
+
+        let saved = session.save_json();
+        let loaded = Session::from_save_json(&saved, |_| BrainKind::Scripted).unwrap();
+        assert_eq!(loaded.state.hash(), before);
+        assert_eq!(
+            loaded.history.as_ref().unwrap().guest_workloads,
+            vec![valid_entry(9)]
+        );
+        loaded.history.as_ref().unwrap().replay().unwrap();
+
+        // Older saves without `guest_workloads` load cleanly and omit the field on re-save.
+        let mut old_save: serde_json::Value = serde_json::from_str(&saved).unwrap();
+        old_save["archive"]
+            .as_object_mut()
+            .unwrap()
+            .remove("guest_workloads");
+        let old = Session::from_save_json(&old_save.to_string(), |_| BrainKind::Scripted).unwrap();
+        assert!(old.history.as_ref().unwrap().guest_workloads.is_empty());
+        assert!(!old.save_json().contains("guest_workloads"));
     }
 
     #[test]

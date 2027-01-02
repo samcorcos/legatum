@@ -1,9 +1,8 @@
-// One person's planning at this browser: a solo player, or the host of an online game (a guest's counts have no way
-// into the record, which the host's tab writes). Save totals, never UI events, key values or pointer locations.
+// One person's planning at this browser: a solo player, or any human seat (host or guest) in an online game.
+// Save totals, never UI events, key values or pointer locations.
 import type { State } from './store';
 import type { Order, PlayerView } from './types';
 import { atWar, peacefulAt } from './diplomacy';
-import { hostingHere } from './remote';
 
 type Input = 'clicks' | 'taps' | 'key_presses';
 
@@ -99,13 +98,20 @@ export class TurnWorkload {
   }
 }
 
+export type TurnWorkloadSummary = ReturnType<TurnWorkload['summary']>;
+
+export interface GuestReadyWorkload {
+  active_seconds: number;
+  workload: TurnWorkloadSummary;
+}
+
 // A local view lives for one planning turn. Failed resolutions keep it, while loading,
 // rewinding and advancing all replace it, even at the same turn number. An online host sends
 // new views within a turn: `continueWorkload` hands the counts on.
 const byView = new WeakMap<PlayerView, TurnWorkload>();
 export function workloadFor(s: State): TurnWorkload | undefined {
   const view = s.views?.[s.seat];
-  if (s.screen !== 'game' || !s.client || (s.client.kind === 'remote' && !hostingHere()) || s.observer.active || s.spectator.watching
+  if (s.screen !== 'game' || !s.client || s.observer.active || s.spectator.watching
     || !view || view.finished || view.continued_after_victory || s.humans.length !== 1 || s.humans[0] !== view.me
     || !view.players.some((p) => p.id === view.me && p.alive && p.is_human)) return;
   let workload = byView.get(view);

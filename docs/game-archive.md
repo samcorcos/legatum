@@ -106,7 +106,9 @@ per such turn (`seats` are player ids; absent when it never happened). The seat 
 so analysis of human play skips those seats on those turns.
 
 Client telemetry rides in the recording but never in a hash: `turn_times` (active play seconds per turn and
-session, with the turn's `workload` counts; in an online game only the host's own, see
+session, with the turn's `workload` counts for solo play or the online host), `guest_workloads` (optional per-turn
+`{turn, player, active_seconds, era, workload}` rows submitted by online human guest seats with `Ready`, validated and
+bounded on the host, omitted when empty; see
 [Measuring turn workload](../tools/games/README.md#measuring-turn-workload)) and `frame_times` (`TurnFrameTime` in `crates/wasm/src/history.rs`, filled by `app/src/frameTelemetry.ts`).
 `frame_times` has one row per turn the player viewed: `frames`, `frame_p50_ms10` and `frame_p95_ms10` (gaps in
 tenths of ms), `frame_max_ms`, `slow_frames` (gaps over 50 ms), `inputs`, `input_p95_ms`, `input_max_ms`,
@@ -118,8 +120,9 @@ optional and default-empty (omitted when empty), added in 2026-11 without a `RUL
 before it still load; it is uploaded with the game and summarised by `tools/games/analyse_games.py`.
 
 The online game menu shows active play measured in the current browser for that game and seat.
-The browser keeps this total across reloads and rejoins. The total is local to the browser and is
-outside the game archive, which has only the host's active seconds per turn (`turn_times`).
+The browser keeps this total across reloads and rejoins. The menu total is local to the browser;
+the archive stores per-turn active seconds and workload counts for the host (`turn_times`) and
+connected guests (`guest_workloads`).
 
 Each telemetry snapshot has `turn` and `players`. Player rows contain `player`, `vp`, `cities`,
 `population`, `science` (produced in that resolved turn), `science_stored`, `gold` (treasury),

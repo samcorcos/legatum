@@ -77,6 +77,69 @@ class TurnWorkload(unittest.TestCase):
             with mock.patch.object(ag.Path, "read_bytes", return_value=data):
                 self.assertEqual(ag.workload_archive("test"), archive)
 
+    def test_online_guest_workloads_pool_and_report_by_seat_while_older_saves_stay_compatible(self):
+        def guest(turn, player, era=2, active_seconds=20, **counts):
+            return {"turn": turn, "player": player, "era": era, "active_seconds": active_seconds,
+                    "workload": {**dict.fromkeys(ag.WORKLOAD_FIELDS, 0), **counts}}
+
+        # Older save with only host turn_times has no by_seat key.
+        old_only = {"turn_times": [self.row(2, cities=5, clicks=4)]}
+        self.assertNotIn("by_seat", ag.workload_report([old_only]))
+
+        online = {
+            "metadata": {
+                "game_id": "web-online", "outcome": "vp", "turn_count": 5, "engine_commit": "abc",
+                "created_at": "2027-01-02T12:00:00Z", "winner": 0,
+                "seats": [
+                    {"player": 0, "name": "Player 1", "faction": "Rome", "difficulty": "Hard", "human": True, "team": 0},
+                    {"player": 1, "name": "Player 2", "faction": "Switzerland", "difficulty": "Hard", "human": True, "team": 0},
+                    {"player": 2, "name": "AI 3", "faction": "Egypt", "difficulty": "Hard", "human": False, "team": 1},
+                ],
+            },
+            "turn_times": [
+                self.row(2, era=2, cities=5, clicks=4),
+                self.row(3, era=2, cities=11, clicks=8),
+            ],
+            "guest_workloads": [
+                guest(1, 1, era=2, partial=True, clicks=99),  # partial: excluded
+                guest(2, 1, era=2, active_seconds=30, cities=6, clicks=10, taps=2, label="ignore me"),
+                guest(2, 1, era=2, active_seconds=5, cities=6, clicks=500),  # duplicate (turn, player): ignored
+                guest(3, 1, era=3, active_seconds=45, cities=12, clicks=18),
+                guest(4, 1, era=3, active_seconds=15, cities=12, clicks=20),  # stand-in turn: excluded
+                guest(2, 2, era=2, active_seconds=10, cities=5, clicks=99),  # AI seat: excluded
+                guest(2, 0, era=2, active_seconds=10, cities=5, clicks=99),  # host duplicate: excluded
+                guest(5, 1, era=3, active_seconds=10, clicks="bad"),  # malformed: excluded
+            ],
+            "stand_ins": [{"turn": 4, "seats": [1]}],
+        }
+        report = ag.workload_report([online])
+        self.assertEqual(report["measured_turns"], 4)
+        self.assertEqual(report["all_cities"]["inputs"], 4 + 8 + 12 + 18)
+        self.assertEqual(report["cities_10_plus"]["turns"], 2)
+        self.assertEqual([s["player"] for s in report["by_seat"]], [0, 1])
+        host_seat, guest_seat = report["by_seat"]
+        self.assertEqual((host_seat["all_cities"]["turns"], host_seat["all_cities"]["inputs"]), (2, 12))
+        self.assertEqual((guest_seat["all_cities"]["turns"], guest_seat["all_cities"]["inputs"],
+                          guest_seat["all_cities"]["active_seconds"]), (2, 30, 75))
+        self.assertEqual([e["era"] for e in guest_seat["by_era"]], [2, 3])
+        self.assertNotIn("ignore me", json.dumps(report))
+
+        # telemetry_numbers includes guest workload and stays strictly numeric.
+        numbers = ag.telemetry_numbers(online)
+        self.assertEqual(numbers["workload"]["cities_10_plus"]["turns"], 2)
+        self.assertNotIn("ignore me", json.dumps(numbers))
+
+        # Guest-only record (e.g. host eliminated/observing) still yields guest rows.
+        guest_only = {"guest_workloads": [guest(2, 1, era=2, cities=10, clicks=14)]}
+        guest_only_report = ag.workload_report([guest_only])
+        self.assertEqual(guest_only_report["measured_turns"], 1)
+        self.assertEqual([s["player"] for s in guest_only_report["by_seat"]], [1])
+
+        # build_facts prints both pooled and per-seat workload lines.
+        facts = ag.build_facts(online)
+        self.assertIn("Turn workload (Rome (human), 10+ cities, 1 measured turns):", facts)
+        self.assertIn("Turn workload (Switzerland (human), 10+ cities, 1 measured turns):", facts)
+
 
 def entry(**kw):
     e = {"etag": "e1", "turns": "40", "outcome": "vp", "uploaded": "2026-11-22T17:00:00Z", "seats": "Rome*:Hard Celts:Hard"}

@@ -6,7 +6,9 @@ use flate2::{Compression, write::GzEncoder};
 use legatum_archive::{Archive, Recording, encode, outside_repo, read};
 use legatum_core::GameSetup;
 use legatum_core::rng::Rng;
-use legatum_wasm::history::StandInTurn;
+use legatum_wasm::history::{
+    GuestTurnWorkload, MAX_TURN_ACTIVE_SECONDS, MAX_WORKLOAD_COUNT, StandInTurn, TurnWorkload,
+};
 use legatum_wasm::session::{BrainKind, OrderMap, Session};
 use serde_json::{Value, json};
 use std::fs;
@@ -135,7 +137,7 @@ fn adversarial_metadata_extreme_turns_and_stand_in_edge_cases_are_rejected() {
     let base: Value = serde_json::to_value(&rec).unwrap();
 
     type Mutator = fn(&mut Value);
-    let mutations: [(&str, Mutator); 23] = [
+    let mutations: &[(&str, Mutator)] = &[
         ("schema_version=0", |v| {
             v["metadata"]["schema_version"] = json!(0);
         }),
@@ -205,6 +207,18 @@ fn adversarial_metadata_extreme_turns_and_stand_in_edge_cases_are_rejected() {
         ("bad_frame_time_p50_gt_p95", |v| {
             v["frame_times"] = json!([{"turn": 1, "frames": 60, "frame_p50_ms10": 500, "frame_p95_ms10": 100, "frame_max_ms": 50, "slow_frames": 0, "inputs": 0, "input_p95_ms": 0, "input_max_ms": 0, "long_tasks": 0, "long_task_ms": 0, "map_draws": 1, "map_draw_mean_ms10": 1, "map_draw_max_ms": 1, "units": 1, "cities": 1, "zoom100": 100, "canvas_mp10": 10}]);
         }),
+        ("ai_seat_in_guest_workloads", |v| {
+            v["guest_workloads"] = json!([{"turn": 1, "player": 0, "active_seconds": 10, "era": 1, "workload": serde_json::to_value(TurnWorkload::default()).unwrap()}]);
+        }),
+        ("oob_turn_in_guest_workloads", |v| {
+            v["guest_workloads"] = json!([{"turn": 999, "player": 0, "active_seconds": 10, "era": 1, "workload": serde_json::to_value(TurnWorkload::default()).unwrap()}]);
+        }),
+        ("huge_active_seconds_in_guest_workloads", |v| {
+            v["guest_workloads"] = json!([{"turn": 1, "player": 0, "active_seconds": MAX_TURN_ACTIVE_SECONDS + 1, "era": 1, "workload": serde_json::to_value(TurnWorkload::default()).unwrap()}]);
+        }),
+        ("huge_clicks_in_guest_workloads", |v| {
+            v["guest_workloads"] = json!([{"turn": 1, "player": 0, "active_seconds": 10, "era": 1, "workload": serde_json::to_value(TurnWorkload { clicks: MAX_WORKLOAD_COUNT + 1, ..Default::default() }).unwrap()}]);
+        }),
     ];
 
     let path = dir.path().join("adversarial.json");
@@ -234,6 +248,25 @@ fn adversarial_metadata_extreme_turns_and_stand_in_edge_cases_are_rejected() {
         .as_mut()
         .unwrap()
         .record_stand_ins(1, vec![0, 1]);
+    let guest_row = GuestTurnWorkload {
+        turn: 1,
+        player: 1,
+        active_seconds: 18,
+        era: 1,
+        workload: TurnWorkload {
+            cities: 1,
+            units: 2,
+            clicks: 7,
+            order_edits: 2,
+            ..Default::default()
+        },
+    };
+    session
+        .history
+        .as_mut()
+        .unwrap()
+        .record_guest_workload(guest_row.clone())
+        .unwrap();
     session.step(&OrderMap::new());
     let rec = session.history.as_ref().unwrap();
     assert_eq!(
@@ -243,6 +276,7 @@ fn adversarial_metadata_extreme_turns_and_stand_in_edge_cases_are_rejected() {
             seats: vec![0, 1]
         }]
     );
+    assert_eq!(rec.guest_workloads, vec![guest_row]);
     let archive = Archive::open(dir.path().join("store")).unwrap();
     let written = archive.write(rec).unwrap();
     let loaded = read(&written).unwrap();
