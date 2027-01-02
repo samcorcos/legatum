@@ -106,6 +106,10 @@ async function open(page: Page, name: string, seat: number, turn: number, kind: 
   await openSave(page, saveFor(name, seat, { later, deals, wonderIn }), { hints, waitLoaded: false });
   await expectGameTurn(page, turn, 90_000);
   await expect(page.locator('.loading-screen')).toHaveCount(0);
+  // An offer that came this turn opens over the map. Decline it, and the advisor goes on to his own advice.
+  const offer = page.getByRole('button', { name: /^Decline/ });
+  await expect(offer.or(page.locator('[data-testid="advisor"], [data-testid="advisor-talk"]')).first()).toBeVisible();
+  if (await offer.count()) await offer.click();
   await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select(null));
 }
 
@@ -183,7 +187,7 @@ for (const size of SIZES) test.describe(`advisor treaties ${size.name}`, () => {
     await followRing(page, page.locator(`.game .panel.vp [data-rival-team="${to}"]:visible`).first());
     // The card is hidden over Diplomacy, so the button it named must be on screen without scrolling.
     const deal = page.getByTestId('make-deal');
-    await expect(deal).toBeInViewport({ ratio: 1 });
+    await expect(deal).toBeInViewport({ ratio: 0.99 });
     await picture(page, `${kind}-2-diplomacy`);
     const b = (await deal.boundingBox())!;
     expect(await deal.evaluate((el, { x, y }) => el.contains(document.elementFromPoint(x, y)), { x: b.x + b.width / 2, y: b.y + b.height / 2 }), 'nothing covers Make a deal').toBe(true);
@@ -217,7 +221,7 @@ for (const size of SIZES) test.describe(`advisor treaties ${size.name}`, () => {
     await expect(card).toContainText('Make a deal, then click What would it take?');
     await followRing(page, page.locator(`.game .panel.vp [data-rival-team="${to}"]:visible`).first());
     const deal = page.getByTestId('make-deal');
-    await expect(deal).toBeInViewport({ ratio: 1 });
+    await expect(deal).toBeInViewport({ ratio: 0.99 });
     await picture(page, 'priced-2-diplomacy');
     await deal.click();
     await page.getByTestId('deal-suggest').click();

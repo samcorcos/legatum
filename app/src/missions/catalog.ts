@@ -37,6 +37,8 @@ export interface MissionText {
   grow?: number;
   /** Which of `deeds` names rival cities to take; absent when none does. */
   take?: number;
+  choose_target?: boolean;
+  raze?: boolean;
   /** Which of `deeds` asks a rival for a payment in a Peace; absent when none does. */
   concession?: number;
   /** What must happen to them once taken. */

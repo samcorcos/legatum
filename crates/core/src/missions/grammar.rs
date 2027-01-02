@@ -90,6 +90,8 @@ pub enum Deed {
     Link(i32),
     /// Rival tile improvements pillaged.
     Raid(u32),
+    /// Population lost to our own fires in occupied rival cities we finish razing.
+    Raze(u32),
     /// Gold sent to other teams as gifts. Gold paid in a deal buys something, so it is no gift.
     Gift(i32),
     /// At least `units` military units on land of a team you have Open Borders or an Alliance
@@ -108,7 +110,7 @@ impl Deed {
     pub fn fights(self) -> bool {
         matches!(
             self,
-            Deed::Take { .. } | Deed::Concession(_) | Deed::Rout { .. }
+            Deed::Take { .. } | Deed::Raze(_) | Deed::Concession(_) | Deed::Rout { .. }
         )
     }
 }
@@ -134,6 +136,8 @@ pub enum Want {
 #[serde(rename_all = "lowercase")]
 pub enum Aim {
     Nearest,
+    /// Choose a single city where a Forge was seen. No substitute.
+    Forge,
     /// On or next to the Coast.
     Port,
     /// A river runs along its tile.

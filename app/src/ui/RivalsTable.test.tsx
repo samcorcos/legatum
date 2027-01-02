@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { useEmpirePanel } from '../map/empirePanelShown';
 import { empireTitle } from '../empires';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -65,7 +66,7 @@ it('each met rival says Peace or War on its row, and a click opens Diplomacy wit
   expect(rival.querySelector('.rv-rel')!.textContent).toMatch(/^(Peace|War|Alliance)/);
   expect(rival.querySelector('.rv-rel .te')).not.toBeNull();
   act(() => rival.click());
-  expect(useGame.getState().diplomacyOpen).toBe(true);
+  expect(useEmpirePanel.getState()).toMatchObject({ beside: true, section: 'Diplomacy' });
   expect(useGame.getState().diplomacyTeam).not.toBeUndefined();
 });
 

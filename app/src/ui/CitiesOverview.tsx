@@ -212,13 +212,13 @@ export function CitiesOverview() {
   );
 }
 
-/** The top bar's entry: opens the overview, or the Cities section in the Empire view. The shortcut is C, for someone who plays. */
+/** The top bar's entry: opens the overview, or the Cities section in the Empire view. The shortcut is C. */
 export function CitiesButton() {
   const empire = useEmpire((s) => s.empire), panel = useEmpirePanel((s) => s.beside && s.section === 'Cities'), section = useEmpirePanel((s) => s.section === 'Cities'), inPanel = empireSwitchOn();
   const windowOpen = useGame((s) => s.citiesOpen), open = panel || (empire ? section : windowOpen), watching = useGame(isReadOnlyObserver);
   return (
-    <button className="tb-nav tb-nav-cities" data-testid="cities-button" aria-haspopup={inPanel ? undefined : 'dialog'} aria-expanded={open} aria-keyshortcuts={watching ? undefined : 'C'} aria-label="Cities"
-      title={inPanel ? (watching ? 'This empire’s cities and army' : 'Your cities and army (C)') : watching ? 'Every city of this empire, plus its army and upgrades' : 'Every city of yours, plus your army and upgrades (C)'} onClick={toggleCities}>
+    <button className="tb-nav tb-nav-cities" data-testid="cities-button" aria-haspopup={inPanel ? undefined : 'dialog'} aria-expanded={open} aria-keyshortcuts="C" aria-label="Cities"
+      title={inPanel ? (watching ? 'This empire’s cities and army (C)' : 'Your cities and army (C)') : watching ? 'Every city of this empire, plus its army and upgrades (C)' : 'Every city of yours, plus your army and upgrades (C)'} onClick={toggleCities}>
       <Icon name="city" size={15} /><span className="tb-label">Cities</span>
     </button>
   );

@@ -336,6 +336,9 @@ pub fn deed(whose: Whose, faction: Faction, deed: Deed) -> String {
                 whose.pick("other cities of yours", "other cities of theirs")
             )
         ),
+        Deed::Raze(n) => {
+            format!("Finish razing occupied rival cities. Remove {n} population in all with Raze")
+        }
         Deed::Raid(n) => format!(
             "Pillage {}",
             count(n as i32, "rival improvement", "rival improvements")
@@ -429,6 +432,7 @@ pub fn target_rule(whose: Whose, aim: Aim, cities: u8) -> String {
     };
     let nearest = format!("{n} of the nearest");
     let which = match aim {
+        Aim::Forge => return "the rival Forge city chosen at the start".into(),
         Aim::Nearest => format!("{nearest} rival cities"),
         Aim::Port => format!("{nearest} rival cities on the coast"),
         Aim::River => format!("{nearest} rival cities on a river"),
@@ -533,6 +537,8 @@ pub struct MissionText {
     /// Which deed names rival cities, if one does (`MissionView::targets`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub take: Option<usize>,
+    pub choose_target: bool,
+    pub raze: bool,
     /// Which deed asks a rival for a payment, if one does (`MissionView::demand`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub concession: Option<usize>,
@@ -591,6 +597,16 @@ pub fn tree(faction: Faction) -> TreeText {
                         .position(|d| matches!(d, Deed::Gift(_) | Deed::Subsidy(_))),
                     subsidy: m.deeds.iter().any(|d| matches!(d, Deed::Subsidy(_))),
                     grow: m.deeds.iter().position(|d| matches!(d, Deed::Grow(_))),
+                    choose_target: m.deeds.iter().any(|d| {
+                        matches!(
+                            d,
+                            Deed::Take {
+                                aim: Aim::Forge,
+                                ..
+                            }
+                        )
+                    }),
+                    raze: m.deeds.iter().any(|d| matches!(d, Deed::Raze(_))),
                     take: m.deeds.iter().position(|d| matches!(d, Deed::Take { .. })),
                     concession: demand::want(m).map(|(i, _)| i),
                     terms: m.deeds.iter().find_map(|d| match d {

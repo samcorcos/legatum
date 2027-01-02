@@ -575,6 +575,7 @@ fn the_only_frontier_city_is_left_for_the_branch_that_needs_it() {
     assert_eq!(p.orders.len(), 2);
     for (m, id) in v.missions.iter().zip([3, 1]) {
         assert!(p.orders.contains(&Order::PursueMission {
+            target: None,
             route: m.route,
             chapter: m.chapter,
             city: Some(CityId(id))
@@ -1317,6 +1318,7 @@ fn a_mission_with_everything_done_is_begun_and_kept() {
     let mut p = normal(&v);
     p.choose_missions();
     let begun = Order::PursueMission {
+        target: None,
         chapter: s.chapter,
         route: s.route,
         city: Some(CityId(1)),
@@ -1384,6 +1386,7 @@ fn crowded_city_muster_mission_reads_no_room_in_decision_view() {
     s.player_mut(p0).missions.insert(
         slot.key(),
         MissionRecord {
+            fires: Default::default(),
             city: city_id,
             city_name,
             started,
@@ -1510,17 +1513,7 @@ fn a_closed_way_lowers_the_campaign_and_then_ends_the_mission() {
         )
     });
     v.units.extend(army.build().units);
-    v.diplomacy.relations = vec![legatum_core::diplomacy::Relation {
-        a: v.team,
-        b: v.team_of(ENEMY),
-        state: legatum_core::diplomacy::RelationState::War,
-        effective_turn: 1,
-        guarantee_until: 0,
-        version: 1,
-        security: None,
-        war_id: Some(1),
-        declarers: Vec::new(),
-    }];
+    at_war_with_enemy(&mut v);
     let campaign = |v: &PlayerView| {
         let p = normal(v);
         let target = |k: &PlanKind| {
@@ -1687,6 +1680,7 @@ fn a_station_ordered_with_its_mission_is_kept() {
     let (chapter, route) = (v.missions[0].chapter, v.missions[0].route);
     v.missions.clear();
     let begin = Order::PursueMission {
+        target: None,
         chapter,
         route,
         city: Some(CityId(1)),
@@ -1719,6 +1713,7 @@ fn sarai_cannot_start_or_buy_the_station_after_stopping_its_mission() {
     let build = Order::SetProduction { city, item };
     let buy = Order::BuyItem { city, item };
     let stop = Order::PursueMission {
+        target: None,
         chapter: v.missions[0].chapter,
         route: v.missions[0].route,
         city: None,
@@ -1758,6 +1753,7 @@ fn sarai_cannot_start_or_buy_the_station_after_stopping_its_mission() {
     second.city = Some(CityId(2));
     v.missions.push(second);
     let unrelated = Order::PursueMission {
+        target: None,
         chapter: s.chapter,
         route: s.route,
         city: None,
@@ -1782,6 +1778,7 @@ fn a_wonder_follows_its_mission_to_the_new_host() {
     };
     for host in [None, Some(city)] {
         let change = Order::PursueMission {
+            target: None,
             chapter: m.chapter,
             route: m.route,
             city: host,
@@ -1822,6 +1819,7 @@ fn dropping_a_refused_diwan_changes_only_the_failure_event() {
         .find(|s| s.has_great_deed(Faction::India))
         .unwrap();
     let stop = Order::PursueMission {
+        target: None,
         chapter: s.chapter,
         route: s.route,
         city: None,
@@ -1842,4 +1840,111 @@ fn dropping_a_refused_diwan_changes_only_the_failure_event() {
     assert_eq!(events.len(), kept.len() + 1);
     events.retain(|e| !matches!(e, Event::OrderFailed { player: ME, .. }));
     assert_eq!(events, kept);
+}
+
+#[test]
+fn the_mongols_wait_for_a_mission_fire_but_not_for_an_ordinary_city() {
+    let mut v = fixture(|d| matches!(d, Deed::Raze(_)));
+    let enemy = v.team_of(ENEMY);
+    v.cities[1].owner = ME;
+    v.cities[1].occupied_from = Some(ENEMY);
+    v.cities[1].razing = true;
+    assert!(!normal(&v).mission_holds_out(enemy));
+    v.cities[1].raze_progress = Some((1, 4));
+    assert!(normal(&v).mission_holds_out(enemy));
+    assert!(normal(&v).burn_for_mission(&v.cities[1]));
+    v.missions[0].status = Status::Scored;
+    assert!(!normal(&v).burn_for_mission(&v.cities[1]));
+}
+
+#[test]
+fn craftsmen_orders_choose_a_forge_and_wait_without_one() {
+    let mut v = fixture(|d| {
+        matches!(
+            d,
+            Deed::Take {
+                aim: missions::Aim::Forge,
+                ..
+            }
+        )
+    });
+    let targets = naming(|t| t == Terms::Triumph, None)
+        .missions
+        .remove(0)
+        .targets;
+    let m = &mut v.missions[0];
+    m.status = Status::Available;
+    m.city = None;
+    m.cities.push(MissionCity {
+        targets: Vec::new(),
+        wonders: Vec::new(),
+        next: None,
+        city: CityId(1),
+        blocker: None,
+        deeds: m.deeds.clone(),
+    });
+    let mut p = normal(&v);
+    p.choose_missions();
+    assert!(p.orders.is_empty());
+    v.missions[0].cities[0].targets = targets;
+    let mut p = normal(&v);
+    p.choose_missions();
+    assert!(matches!(
+        p.orders.as_slice(),
+        [Order::PursueMission {
+            target: Some(CityId(2)),
+            city: Some(CityId(1)),
+            ..
+        }]
+    ));
+}
+
+fn at_war_with_enemy(v: &mut PlayerView) {
+    v.diplomacy.relations = vec![legatum_core::diplomacy::Relation {
+        a: v.team,
+        b: v.team_of(ENEMY),
+        state: legatum_core::diplomacy::RelationState::War,
+        effective_turn: 1,
+        guarantee_until: 0,
+        version: 1,
+        security: None,
+        war_id: Some(1),
+        declarers: Vec::new(),
+    }];
+}
+
+#[test]
+fn the_mongols_need_enough_population_within_reach_to_start_razing() {
+    let mut v = fixture(|d| matches!(d, Deed::Raze(_)));
+    offer(&mut v, 2, 2, 0);
+    v.missions.remove(0);
+    v.missions[0].cities[0].deeds[0].need = 8;
+    let starts = |v: &PlayerView| {
+        let mut p = normal(v);
+        p.choose_missions();
+        p.orders.iter().any(|o| {
+            matches!(
+                o,
+                Order::PursueMission {
+                    chapter: 2,
+                    route: 2,
+                    city: Some(_),
+                    ..
+                }
+            )
+        })
+    };
+    v.cities[1].population = 16;
+    assert!(!starts(&v));
+    at_war_with_enemy(&mut v);
+    assert!(!starts(&v));
+    v.units[0].pos = off(14, 3);
+    v.units[1].pos = off(15, 4);
+    v.cities[1].original_capital = true;
+    assert!(!starts(&v));
+    v.cities[1].original_capital = false;
+    v.cities[1].population = 12;
+    assert!(!starts(&v));
+    v.cities[1].population = 16;
+    assert!(starts(&v));
 }

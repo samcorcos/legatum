@@ -589,7 +589,9 @@ impl Planner<'_> {
                 && !cities.contains(&c.city)
         });
         let give = if returns { 0 } else { o.weariness / 5 };
-        (self.terms_value(o, &o.default_cities) - give) * GOLD_PER_VALUE
+        let fire = o.team == self.view().team && self.mission_fire(o.front.enemy);
+        (self.terms_value(o, &o.default_cities) - give + i32::from(fire) * MISSION_CITY)
+            * GOLD_PER_VALUE
     }
 
     /// Whether these terms must be refused, or signed, whatever they are worth. `None` leaves it to
@@ -1140,7 +1142,8 @@ impl Planner<'_> {
     pub(crate) fn settlement_offer(&self, enemy: TeamId) -> Option<Order> {
         let v = self.view();
         let front = self.war_front(enemy)?;
-        let vetoed = self.settlement_vetoed(enemy);
+        let vetoed = self.settlement_vetoed(enemy)
+            || (front.mine.total < GIVES_UP_AT && self.mission_fire(enemy));
         if !self.settles_for_team() || (vetoed && !front.impose) {
             return None;
         }
