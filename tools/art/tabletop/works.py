@@ -242,6 +242,11 @@ def saltpetre(w, more):
         if not w.close:
             leach(w, 5, False)
         sweep(w, np.array([3.6 if w.close else 0., 0, 0]), np.array([x, 0, 0]))
+        if w.close and more:
+            # Compact boiling hearth and stone chimney so upgraded works stay distinct on tight sites.
+            w.box((-4.4, -1.6, -1), (2.4, 2.4, 3.2), 'rubble', tint=.92)
+            w.box((-4.4, -1.6, 2.0), (1.4, 1.4, 6.8), 'rubble', tint=.95)
+            w.box((-4.4, -1.6, 8.6), (1.7, 1.7, .45), 'ashlar', tint=.9)
     with w.loose():
         with w.placed(ring(-45, 21.6)[:2], SIZE * 1.5, -.85):
             w.house((0, 0, 0), (10, 7, 3.8, 2.6), 'board', 'thatch', open_=True, chimney=more)
