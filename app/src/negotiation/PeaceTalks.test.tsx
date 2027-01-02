@@ -494,3 +494,42 @@ it('defers auto-opening when a sibling opens a modal dialog in a layout effect i
   expect(host.querySelector('[data-testid="peace-talks"]')).not.toBeNull();
 });
 
+it('warns on the Peace and settlement tables when an accepted melee order targets that empire’s city (#5446)', () => {
+  const view = structuredClone(useGame.getState().views![0]!);
+  const enemyId = view.players.find((p) => p.team === 1)!.id;
+  const target = { q: 5, r: 3 };
+  view.cities.push({ id: 88, name: 'Ariminum', owner: enemyId, pos: target, population: 3, hp: 50, max_hp: 200, strength: 15, is_capital: false, walls: false, great_works: [] } as never);
+  view.units.push(
+    { id: 801, owner: 0, kind: 'Spearman', military: true, pos: { q: 4, r: 3 }, hp: 100, max_hp: 100, moves: 2, max_moves: 2, strength: 20, ranged: 0, range: 0 } as never,
+    { id: 802, owner: 0, kind: 'Archer', military: true, pos: { q: 3, r: 3 }, hp: 100, max_hp: 100, moves: 2, max_moves: 2, strength: 15, ranged: 25, range: 2 } as never,
+  );
+  view.diplomacy.proposals[0]!.settlement = { cities: [], claims: [] };
+  useGame.setState({ views: [view], orders: [[{ type: 'MoveUnit', unit: 801, to: target }]], errors: [[]], diplomacyTakeover: { mode: 'offer', id: 7 } });
+  render();
+  expect(host.querySelector('[data-testid=peace-capture-warning]')?.textContent)
+    .toContain('If you take Ariminum this turn, this Peace is cancelled.');
+
+  // Ranged fire alone does not warn.
+  act(() => useGame.setState({ orders: [[{ type: 'RangedAttack', unit: 802, target }]], errors: [[]] }));
+  expect(host.querySelector('[data-testid=peace-capture-warning]')).toBeNull();
+
+  // Settlement table (PeaceTable) shows the same warning when drafting a settlement.
+  const tired = { turns: 0, units: 0, cities: 0, total: 0 };
+  const settleView: PlayerView = {
+    ...view,
+    diplomacy: {
+      ...view.diplomacy,
+      proposals: [],
+      limited: { target: 1200, memory: 20, gold_percent: 0, conquests: [], wars: [{ enemy: 1, mine: tired, theirs: tired, joiners: [], enemy_joiners: [], cities: [{ city: 88, name: 'Ariminum', legal: enemyId, holder: enemyId, points: 800 }] }] },
+    },
+  };
+  act(() => useGame.setState({
+    views: [settleView],
+    orders: [[{ type: 'MoveUnit', unit: 801, to: target }]],
+    errors: [[]],
+    diplomacyTakeover: { mode: 'deal', team: 1, kind: 'Peace', cities: true, ask: 88 },
+  }));
+  expect(host.querySelector('[data-testid=settlement-table] [data-testid=peace-capture-warning]')?.textContent)
+    .toContain('If you take Ariminum this turn, this Peace offer is cancelled.');
+});
+

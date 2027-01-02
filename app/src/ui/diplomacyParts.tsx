@@ -30,7 +30,7 @@ import { peaceScope } from '../peaceScope';
 import { withThe } from '../resources';
 import { pluralName, possessiveName, upperFirst } from '../plural';
 import { hiddenEmpire, OUTSTANDING, pendingOfferReason, recentOfferOutcomes, replacesText } from '../offerStatus';
-import { actHeadline, demandName, imposable, ourAct, queuedOffer, warFront, wearinessParts } from '../limitedWars';
+import { actHeadline, demandName, imposable, ourAct, peaceCaptureWarning, queuedOffer, warFront, wearinessParts } from '../limitedWars';
 import { firstDealKind, TRADE_TREATIES } from '../quickTrade';
 import { useTradeRows } from './dealQuotes';
 import { TradeCell } from './TradeCell';
@@ -136,9 +136,15 @@ function LeaderActions({ actions, view, forecastView, orders, team, waiting }: {
   // A human player's two "ask them" boxes are one line, and the deal is no first choice where every answer is no.
   const people = agree.some(([, r]) => r.status === 'human'), shown = people ? agree.filter(([, r]) => r.status !== 'human') : agree;
   const quiet = waiting || (agree.length > 0 && agree.every(([, r]) => r.status === 'refused'));
+  const settlementRisk = terms?.type === 'ProposeSettlement' && !heldTerms?.refused
+    ? peaceCaptureWarning(view, team, orders, errors, { cities: terms.cities, concession: terms.concession, offer: !terms.impose })
+    : null;
   return <>
-    {terms?.type === 'ProposeSettlement' && act !== 'offer' && !(heldTerms?.refused && answersOffer(view, terms, orders)) && <QueuedDiplomacyLine name={queuedOffer(view, terms).name} testId="settlement-queued"
-      refused={heldTerms?.refused} offer={isOffer(terms)} onCancel={() => useGame.getState().editOrders((os) => os.filter((o) => !sameDiplomaticAction(o, terms)))}>{queuedOffer(view, terms).when}</QueuedDiplomacyLine>}
+    {terms?.type === 'ProposeSettlement' && act !== 'offer' && !(heldTerms?.refused && answersOffer(view, terms, orders)) && <>
+      <QueuedDiplomacyLine name={queuedOffer(view, terms).name} testId="settlement-queued"
+        warn={!!settlementRisk} refused={heldTerms?.refused} offer={isOffer(terms)} onCancel={() => useGame.getState().editOrders((os) => os.filter((o) => !sameDiplomaticAction(o, terms)))}>{queuedOffer(view, terms).when}</QueuedDiplomacyLine>
+      {settlementRisk && <p role="status" className="diplomacy-peace-risk" data-testid="peace-capture-warning"><Icon name="ui-alert" size={12} className="ui-mark" /> {settlementRisk}</p>}
+    </>}
     {people && <p data-testid="human-rival">{upperFirst(withThe(name))} {pluralName(name) ? 'are' : 'is'} {name.includes(' & ') ? 'human players' : 'a human player'}. Make a deal to ask.</p>}
     {shown.length > 0 && <section className="leader-agree" aria-label={people ? 'Your offer' : `What ${withThe(name)} would agree to now`} data-testid="leader-agree">
       {!people && <h4 className="diplomacy-section">What {withThe(name)} would agree to now</h4>}
@@ -190,6 +196,9 @@ function SentOffer({ p, view, forecastView, orders }: { p: PeaceProposal; view: 
   const terms = p.kind === 'Alliance' ? view.diplomacy.actions.find((a) => a.order.type === 'ProposeTreaty' && a.order.to === other && a.order.kind === 'Alliance') : undefined;
   const waiting = (p.needs ?? []).filter((t) => t !== view.team);
   const scope = isPeace(p) ? peaceScope(view, p) : null;
+  const errors = useGame((s) => s.errors[s.seat]);
+  const withdrawing = orders.some((o) => o.type === 'WithdrawProposal' && o.proposal === p.id);
+  const sentRisk = isPeace(p) && !withdrawing ? peaceCaptureWarning(view, other, orders, errors, { ...p.settlement, offer: ours }) : null;
   const gold = ours ? sentOfferGold(p) : null;
   const sentTerms = p.kind === 'Alliance' ? [...(terms ? warLines(terms, view) : []), ...allianceCosts(terms, view, other)] : [];
   return <article className="diplomacy-item sent-offer">
@@ -198,6 +207,7 @@ function SentOffer({ p, view, forecastView, orders }: { p: PeaceProposal; view: 
         <strong className="empire-line"><EmpireMark view={view} team={ours ? p.to : other} size={22} />{scope ? (ours && actHeadline(view, p)) || `${ours ? 'Offered' : 'Agreed to'} ${scope.title}` : ours ? `${offerLabel(p)} offered to ${withThe(empireTitle(view, p.to))}` : `You agreed to ${offerLabel(p)} with ${withThe(empireTitle(view, other))}`}</strong>
         {scope && <p className="offer-scope">{[scope.reason, 'Both teams must agree.'].filter(Boolean).join(' ')}</p>}
         <p>{ours ? `Answer due by turn ${p.respond_by}.` : `Waiting for the others by turn ${p.respond_by}.`}{waiting.length > 1 || (!ours && waiting.length) ? ` Still to agree: ${names(view, waiting)}.` : ''}{gold && ` ${gold}`}</p>
+        {sentRisk && <p role="status" className="diplomacy-peace-risk" data-testid="peace-capture-warning"><Icon name="ui-alert" size={12} className="ui-mark" /> {sentRisk}</p>}
       </div>
     </div>
     {sentTerms.length > 0 && <Terms items={sentTerms} />}

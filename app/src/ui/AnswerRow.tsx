@@ -3,7 +3,7 @@
 import { counterTo, incomingCalls, isOffer, offerEnding, plannedByTeammate, proposalCounterparty, sameDiplomaticAction } from '../diplomacy';
 import { callHeadline, callOutlook, endingText, offerHeadline, queuedCallText, treatyName } from '../diplomacyTerms';
 import { empireMembers, empireTitle } from '../empires';
-import { demandName, queuedOffer } from '../limitedWars';
+import { demandName, peaceCaptureWarning, queuedOffer } from '../limitedWars';
 import { heldOrder } from '../orders';
 import { useGame } from '../store';
 import { playerInk } from '../theme';
@@ -32,6 +32,13 @@ export function AnswerRow({ id, view, forecastView, orders, current }: {
   const ending = p && offerEnding(view, forecastView.diplomacy.queued, p);
   const ended = ending ? `${endingText(ending, empireTitle(view, team), plannedByTeammate(forecastView, ending))}. You don’t need to reply.` : outlook?.ended ? outlook.line : null;
   const lapses = !!accepting && !!ended;
+  const captureWarning = p && !call && queued && !refused && !lapses
+    ? accepting && (p.kind ?? 'Peace') === 'Peace'
+      ? peaceCaptureWarning(view, team, orders, errors, { ...p.settlement, offer: false })
+      : counter && !reply && (counter.type === 'ProposeSettlement' || (counter.type === 'ProposeTreaty' && counter.kind === 'Peace'))
+        ? peaceCaptureWarning(view, team, orders, errors, counter.type === 'ProposeSettlement' ? { cities: counter.cities, concession: counter.concession, offer: !counter.impose } : { offer: true })
+        : null
+    : null;
   const name = counter && !reply ? queuedOffer(view, counter, true).name
     : call ? queuedCallText(!!accepting, call, view) : `${accepting ? 'Accept' : 'Decline'} ${demandName(view, p!) ?? treatyName(p!)}`;
   const cancel = () => useGame.getState().editOrders((os) => os.filter((o) => !sameDiplomaticAction(o, queued!)));
@@ -39,10 +46,11 @@ export function AnswerRow({ id, view, forecastView, orders, current }: {
     <EmpireMark view={view} team={call ? team : p!.from} size={30} />
     <div className="answer-row-text">
       <h4 id={`offer-${id}`}>{call ? <Icon name="unit-spearman" size={18} /> : <TreatyEmblem kind={p!.kind ?? 'Peace'} size={18} />}{call ? callHeadline(call, view) : offerHeadline(p!, view)}</h4>
-      {queued ? <QueuedDiplomacyLine name={name} testId="diplomacy-queued" focus={just} lapses={lapses} refused={refused} offer={!reply && !!counter && isOffer(counter)} onCancel={cancel}>
+      {queued ? <QueuedDiplomacyLine name={name} testId="diplomacy-queued" focus={just} lapses={lapses} warn={!!captureWarning} refused={refused} offer={!reply && !!counter && isOffer(counter)} onCancel={cancel}>
         {lapses ? 'won’t happen.' : counter && !reply ? `${queuedOffer(view, counter, true).when.replace(/\.$/, '')}. Their offer then ends.` : 'when you end the turn.'}
       </QueuedDiplomacyLine>
         : <p role={ended ? 'status' : undefined}>{ended ?? `${outlook?.line ? `${outlook.line} ` : ''}Answer by turn ${call?.respond_by ?? p!.respond_by}`}</p>}
+      {captureWarning && <p role="status" className="diplomacy-peace-risk" data-testid="peace-capture-warning"><Icon name="ui-alert" size={12} className="ui-mark" /> {captureWarning}</p>}
       {queued && ended && <p role="status">{ended}</p>}
     </div>
     {!queued && !ended && <button type="button" className={`btn${current ? ' primary' : ''}`} data-testid="answer-open" disabled={view.finished}

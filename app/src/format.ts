@@ -2,7 +2,7 @@ import { victorySuffix } from './victoryReason';
 import { continuingWars } from './peaceScope';
 import { treatyNoun } from './deals';
 import { RESOURCE_INFO, aWorks, withArticle, withThe } from './resources';
-import { concessionText } from './limitedWars';
+import { concessionText, demanded, isOccupied, offerAct, WAR_MOVED_ON, type Demanded, type PeaceAct } from './limitedWars';
 import { pointsText, positionParts, weightReason } from './position';
 import { WONDER_INFO, wonderBonusSentence } from './wonders';
 import { diplomaticTeams, offerLabel } from './diplomacy';
@@ -34,7 +34,6 @@ import { HOLD_TURNS, holdRule, turnsWord } from './victoryHold';
 import { isAircraft, isDogfight, isFighter, readyNotice } from './airText';
 import { othersLost, renameSeats } from './buyCity';
 import { pluralName, pluralPeople, possessiveName, upperFirst, verbFor } from './plural';
-import { demanded, isOccupied, offerAct, type Demanded, type PeaceAct } from './limitedWars';
 import { askWords, droppedWords, missionText, payerWords, prizeGiven } from './missions/catalog';
 import { SMALL_COST } from './stockpile';
 import { endedNote, endedText, isShort, paidGoods, paymentNote, paymentText, type PaidGood } from './peacePayments';
@@ -208,6 +207,8 @@ export interface ReportContext {
   cityFounder?(id: number): PlayerId | null;
   /** Whether an army holds the city without owning it (Limited wars). */
   cityOccupied?(id: number): boolean;
+  /** The city's legal owner (`occupied_from ?? owner`), when known from the views before/after the turn. */
+  cityLegal?(id: number): PlayerId | undefined;
   /** The name of the viewer's own city on this tile after the turn, or null: a move into it was support. */
   ownCityAt?(hex: Hex): string | null;
   /** A city's HP at the start of the turn that resolved, when the view before it is known. */
@@ -234,13 +235,13 @@ export function contextFromViews(before: PlayerView | null, after: PlayerView): 
   const players = new Map(after.players.map((p) => [p.id, p]));
   const units = new Map<number, UnitKind>();
   const unitPos = new Map<number, Hex>();
-  const cities = new Map<number, { name: string; pos: Hex }>();
+  const cities = new Map<number, { name: string; pos: Hex; legal: PlayerId }>();
   const treaties = new Map<number, 'Alliance'>();
   for (const v of [before, after]) {
     if (!v) continue;
     for (const u of v.units) { units.set(u.id, u.kind); unitPos.set(u.id, u.pos); }
     for (const a of v.aircraft ?? []) units.set(a.id, a.kind);
-    for (const c of v.cities) cities.set(c.id, { name: c.name, pos: c.pos });
+    for (const c of v.cities) cities.set(c.id, { name: c.name, pos: c.pos, legal: c.occupied_from ?? c.owner });
     for (const r of v.diplomacy?.relations ?? []) {
       if (r.security && r.state === 'Alliance') treaties.set(r.security.id, r.state);
     }
@@ -291,6 +292,7 @@ export function contextFromViews(before: PlayerView | null, after: PlayerView): 
     cityAt: (hex) => [...cities.values()].some((c) => hexEq(c.pos, hex)),
     cityFounder: (id) => (after.cities.find((c) => c.id === id) ?? before?.cities.find((c) => c.id === id))?.founder ?? null,
     cityOccupied: (id) => after.cities.some((c) => c.id === id && isOccupied(c)),
+    cityLegal: (id) => cities.get(id)?.legal,
     cityHpBefore: (id) => before?.cities.find((c) => c.id === id)?.hp ?? null,
     cityWallsBefore: (id) => {
       const c = before?.cities.find((x) => x.id === id);
@@ -1426,9 +1428,22 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         return diplomacyLine(`${us ? 'you' : empire(to)} surrendered to ${from === ctx.teamId ? 'you' : empire(from)} · turn ${e.effective_turn}`, { weight: 2, tone: us ? 'bad' : 'good', details: peaceDetails(e.proposal, true) });
       }
       return diplomacyLine(`${(e.type !== 'ProposalAccepted' && demands(e.proposal)) || offer(e.proposal)} ${e.type === 'ProposalRejected' ? 'declined' : e.type.slice(8).toLowerCase()}${e.type === 'ProposalAccepted' && e.proposal.kind === 'Peace' && e.proposal.required_teams?.length ? ` · ended ${peaceWar(e.proposal)}` : ''} · turn ${e.effective_turn}`, { weight: 1, details: e.type === 'ProposalAccepted' ? peaceDetails(e.proposal, true) : [] });
-    case 'ProposalInvalidated': return diplomacyLine(e.reason === COUNTERED ? `${demands(e.proposal) ?? offerFrom(e.proposal)} answered with a counter-offer` : `${demands(e.proposal) ?? offer(e.proposal)} ended: ${rename(e.reason)}`, { weight: 1,
-      // Accepted, then held up by units inside a rival's land: neither side has the Alliance it agreed to.
-      ...(e.reason === ALLIANCE_WAR_WAITS && [e.proposal.from, e.proposal.to].includes(ctx.teamId ?? -1) ? urgent(ctx.me, 'failed', 'Alliance not signed') : {}) });
+    case 'ProposalInvalidated': {
+      const ours = [e.proposal.from, e.proposal.to].includes(ctx.teamId ?? -1);
+      if ((e.proposal.kind ?? 'Peace') === 'Peace' && e.reason === WAR_MOVED_ON && ours) {
+        const moved = peaceMovedCities(e.proposal, ctx);
+        const why = moved.length ? `${andList(moved)} changed hands` : rename(e.reason);
+        return diplomacyLine(`${demands(e.proposal) ?? offer(e.proposal)} ended: ${why}`, {
+          weight: 2,
+          details: ['The War goes on. Offer new terms in Diplomacy if you still want Peace.'],
+          ...urgent(ctx.me, 'failed', 'Peace not signed'),
+          ...(other !== undefined && !ctx.watching ? { openInboxTeam: other } : {}),
+        });
+      }
+      return diplomacyLine(e.reason === COUNTERED ? `${demands(e.proposal) ?? offerFrom(e.proposal)} answered with a counter-offer` : `${demands(e.proposal) ?? offer(e.proposal)} ended: ${rename(e.reason)}`, { weight: 1,
+        // Accepted, then held up by units inside a rival's land: neither side has the Alliance it agreed to.
+        ...(e.reason === ALLIANCE_WAR_WAITS && ours ? urgent(ctx.me, 'failed', 'Alliance not signed') : {}) });
+    }
     case 'OrderSuperseded': return diplomacyLine(`${possessive(ctx, e.decision.player)} diplomatic order was dropped; ${whom(ctx, e.decision.winner)} gave the order that was used`, {
       weight: 1, players: [e.decision.player, e.decision.winner], details: [
         `The lower-numbered seat's order is used. ${e.decision.winner_order.type} was used; ${e.decision.order.type} was dropped.`,
@@ -2308,6 +2323,40 @@ const plainBlocker = (reason: string) => reason
 
 /** Core `diplomacy::ALLIANCE_WAR_WAITS`: it doesn't say whose units are in the way. */
 const ALLIANCE_WAR_WAITS = "This Alliance would start a War that can't begin yet";
+
+/** Cities whose change of hands this turn cancelled `p` (`WAR_MOVED_ON`), from the turn's events. */
+function peaceMovedCities(p: PeaceProposal, ctx: ReportContext): string[] {
+  const sideA = new Set(ctx.teamPlayers?.(p.from) ?? []);
+  const sideB = new Set(ctx.teamPlayers?.(p.to) ?? []);
+  const betweenSides = (a: PlayerId, b: PlayerId) => (sideA.has(a) && sideB.has(b)) || (sideB.has(a) && sideA.has(b));
+  const claimed = new Set([...(p.settlement?.claims.map((c) => c.city) ?? []), ...(p.settlement?.cities ?? [])]);
+  const seen = new Set<number>();
+  const names: string[] = [];
+  const add = (id: number, fallback?: string) => {
+    if (seen.has(id)) return;
+    seen.add(id);
+    const name = ctx.cityName(id);
+    const resolved = name === 'a city' ? fallback : name;
+    if (resolved) names.push(resolved);
+  };
+  for (const ev of ctx.events ?? []) {
+    if (ev.type === 'CityCaptured') {
+      const legal = ctx.cityLegal?.(ev.city) ?? ev.from;
+      if (claimed.has(ev.city) || betweenSides(legal, ev.to)) add(ev.city);
+    } else if (ev.type === 'CityLiberated') {
+      if (claimed.has(ev.city) || betweenSides(ev.from, ev.to)) add(ev.city);
+    } else if (ev.type === 'CityRazed' && claimed.has(ev.city)) {
+      add(ev.city);
+    } else if (ev.type === 'CityBought' && (claimed.has(ev.city) || betweenSides(ev.seller, ev.buyer))) {
+      add(ev.city);
+    } else if (ev.type === 'WarSettled') {
+      for (const row of [...ev.ceded, ...ev.returned]) {
+        if (claimed.has(row.city)) add(row.city, row.name);
+      }
+    }
+  }
+  return names;
+}
 
 /** A failed order's name in This Turn: whose it was, or what didn't happen. The report has the reason. */
 function failedOrderLabel(reason: string, unit: (id: number) => string): string {
