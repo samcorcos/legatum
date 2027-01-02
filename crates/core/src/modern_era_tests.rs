@@ -275,49 +275,61 @@ fn jets_reach_farther_and_stealth_still_reaches_farther_than_jets() {
 }
 
 #[test]
-fn rocket_artillery_shoots_three_tiles_and_artillery_two() {
+fn artillery_and_rocket_artillery_shoot_three_tiles_and_howitzer_two() {
     assert_eq!(data::unit_stats(UnitKind::RocketArtillery).range, 3);
-    assert_eq!(data::unit_stats(UnitKind::Artillery).range, 2);
+    assert_eq!(data::unit_stats(UnitKind::Artillery).range, 3);
+    assert_eq!(data::unit_stats(UnitKind::Howitzer).range, 2);
+    assert!(data::indirect_fire(UnitKind::Artillery, true));
     assert!(data::indirect_fire(UnitKind::RocketArtillery, true));
     assert!(data::built_in_siege(UnitKind::RocketArtillery));
     let mut s = game(&[0, 1]);
     let rocket = unit(&mut s, 0, UnitKind::RocketArtillery, hex(4, 4));
     let gun = unit(&mut s, 0, UnitKind::Artillery, hex(4, 6));
+    let howitzer = unit(&mut s, 0, UnitKind::Howitzer, hex(4, 8));
     let near = unit(&mut s, 1, UnitKind::Spearman, hex(7, 4));
-    unit(&mut s, 1, UnitKind::Spearman, hex(4, 9));
-    // Scouts so that both targets are seen: only the range is in question.
+    let art_target = unit(&mut s, 1, UnitKind::Spearman, hex(7, 6));
+    unit(&mut s, 1, UnitKind::Spearman, hex(7, 8));
+    // Scouts so that all targets are seen: only the range is in question.
     unit(&mut s, 0, UnitKind::Scout, hex(5, 4));
-    unit(&mut s, 0, UnitKind::Scout, hex(4, 8));
+    unit(&mut s, 0, UnitKind::Scout, hex(5, 6));
+    unit(&mut s, 0, UnitKind::Scout, hex(5, 8));
     assert_eq!(hex(4, 4).distance(hex(7, 4)), 3);
-    let (next, events) = resolve_units(
-        &s,
-        &orders(
-            0,
-            vec![Order::RangedAttack {
-                unit: rocket,
-                target: hex(7, 4),
-            }],
-        ),
-    );
-    assert!(
-        !events
-            .iter()
-            .any(|e| matches!(e, crate::Event::OrderFailed { .. })),
-        "{events:?}"
-    );
-    assert!(
-        next.units.get(&near).is_none_or(|u| u.hp < 100),
-        "the rocket hit at 3 tiles"
-    );
-    assert_eq!(next.units[&rocket].hp, 100, "no retaliation");
-    // The Artillery, three tiles from its target, is refused with the range in the reason.
+    assert_eq!(hex(4, 6).distance(hex(7, 6)), 3);
+    assert_eq!(hex(4, 8).distance(hex(7, 8)), 3);
+    for (shooter, target, target_id, label) in [
+        (rocket, hex(7, 4), near, "rocket"),
+        (gun, hex(7, 6), art_target, "artillery"),
+    ] {
+        let (next, events) = resolve_units(
+            &s,
+            &orders(
+                0,
+                vec![Order::RangedAttack {
+                    unit: shooter,
+                    target,
+                }],
+            ),
+        );
+        assert!(
+            !events
+                .iter()
+                .any(|e| matches!(e, crate::Event::OrderFailed { .. })),
+            "{label}: {events:?}"
+        );
+        assert!(
+            next.units.get(&target_id).is_none_or(|u| u.hp < 100),
+            "{label} hit at 3 tiles"
+        );
+        assert_eq!(next.units[&shooter].hp, 100, "no retaliation");
+    }
+    // The Howitzer, three tiles from its target, is refused with the range in the reason.
     let (_, events) = resolve_units(
         &s,
         &orders(
             0,
             vec![Order::RangedAttack {
-                unit: gun,
-                target: hex(4, 9),
+                unit: howitzer,
+                target: hex(7, 8),
             }],
         ),
     );

@@ -640,6 +640,7 @@ fn ui_rules_match_core() {
         "jetFighterStrikeRange": data::JET_FIGHTER_STRIKE_RANGE,
         "jetBomberRange": data::JET_BOMBER_RANGE,
         "stealthBomberRange": data::STEALTH_BOMBER_RANGE,
+        "artilleryRange": data::ARTILLERY_RANGE,
         "rocketArtilleryRange": data::ROCKET_ARTILLERY_RANGE,
         "mechanisedInfantryMoves": data::MECHANISED_INFANTRY_MOVES,
         "biplaneStrikeRange": data::BIPLANE_STRIKE_RANGE,

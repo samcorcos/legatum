@@ -1519,3 +1519,41 @@ fn flower_wars_counts_a_simultaneous_hit_even_when_no_health_is_left() {
             .any(|e| matches!(e, Event::FlowerWars {city, ..} if *city == home))
     );
 }
+
+#[test]
+fn armour_close_terrain_penalty_matches_across_fight_forecast_and_assault() {
+    // Tank attacking Hills, Forest, a city with HP, and a 0-HP city garrison all match across
+    // resolution (`plan_fight`), single forecast (`forecast_attack_mode`), and city assault.
+    for terrain in [Terrain::Hills, Terrain::Forest] {
+        let (mut duel, _) =
+            Duel::new(Faction::India, Tank, AttackMode::Melee).against(Faction::India, Infantry);
+        duel.terrain(TO, terrain);
+        let fight = duel.fight();
+        let view = duel.view();
+        let fc = forecast_attack_mode(&view, duel.a, TO, AttackMode::Melee).unwrap();
+        assert_eq!(fc.attacker_strength, fight.attacker_strength);
+        assert_eq!(fc.defender_strength, fight.defender_strength);
+        assert_eq!(fc.expected_damage_to_defender, fight.damage_to_defender);
+    }
+    for (hp, with_guard) in [(data::CITY_HP, false), (0, true)] {
+        let (mut duel, _) = Duel::new(Faction::India, Tank, AttackMode::Melee).at_city(hp, 0);
+        duel.terrain(TO, Terrain::Plains);
+        if with_guard {
+            spawn_unit(&mut duel.s, P2, Infantry, TO);
+        }
+        let fight = duel.fight();
+        let view = duel.view();
+        let fc = forecast_attack_mode(&view, duel.a, TO, AttackMode::Melee).unwrap();
+        let assault = forecast_city_assault(&view, duel.a, TO, AttackMode::Melee, &[]).unwrap();
+        assert_eq!(fc.attacker_strength, fight.attacker_strength);
+        assert_eq!(fc.expected_damage_to_defender, fight.damage_to_defender);
+        if hp > 0 {
+            assert_eq!(
+                assault.city_hp - assault.city_hp_after,
+                fight.damage_to_defender
+            );
+        } else {
+            assert_eq!(assault.shares[0].defenders, fight.damage_to_defender);
+        }
+    }
+}

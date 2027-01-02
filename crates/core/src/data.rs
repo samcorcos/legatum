@@ -488,13 +488,13 @@ pub fn design_stats(kind: UnitKind) -> UnitStats {
             2,
             43,
             55,
-            2,
+            ARTILLERY_RANGE,
             true,
             Some(TechId::Rocketry),
             Some(UnitKind::RocketArtillery),
         ),
-        // Rocket Artillery: the Artillery's design numbers one era step up, and one more tile
-        // of range (`ROCKET_ARTILLERY_RANGE`). It fires indirectly like the guns before it.
+        // Rocket Artillery: the Artillery's design numbers one era step up, keeping range 3
+        // (`ROCKET_ARTILLERY_RANGE`). It fires indirectly like the guns before it.
         UnitKind::RocketArtillery => (
             495,
             2,
@@ -803,7 +803,8 @@ pub const FIGHTER_STRIKE_RANGE: i32 = 5;
 pub const JET_FIGHTER_STRIKE_RANGE: i32 = 6;
 pub const JET_BOMBER_RANGE: i32 = 16;
 pub const STEALTH_BOMBER_RANGE: i32 = 20;
-/// Rocket Artillery (Guided Missiles): a shot one tile farther than the Artillery's 2.
+/// Artillery (Electronic Age) and Rocket Artillery (Modern) both fire 3 tiles indirectly.
+pub const ARTILLERY_RANGE: i32 = 3;
 pub const ROCKET_ARTILLERY_RANGE: i32 = 3;
 /// Mechanised Infantry (Mechanised Warfare): the infantry that keeps up with armour.
 pub const MECHANISED_INFANTRY_MOVES: i32 = 3;
@@ -1125,7 +1126,7 @@ pub fn tech_card_effect_list(
             ("Trench Infantry can upgrade to Infantry", Other),
             ("Units heal 10 more in your territory", Other),
         ],
-        Rocketry => &[("Howitzers can upgrade to Artillery", Other)],
+        Rocketry => &[("Howitzers can upgrade to Artillery: range 3", Other)],
         ArmouredWarfare => &[("Early Tanks can upgrade to Tanks", Other)],
         AirPower => &[("Each Biplane can upgrade to either one, your choice", Other)],
         MechanisedWarfare => &[(
@@ -1133,7 +1134,7 @@ pub fn tech_card_effect_list(
             Other,
         )],
         CompositeArmour => &[("Tanks can upgrade to Main Battle Tanks", Other)],
-        GuidedMissiles => &[("Artillery can upgrade to Rocket Artillery: range 3", Other)],
+        GuidedMissiles => &[("Artillery can upgrade to Rocket Artillery", Other)],
         JetEngines => &[
             ("Fighters can upgrade to Jet Fighters", Other),
             ("Bombers can upgrade to Jet Bombers", Other),
@@ -1219,7 +1220,7 @@ fn industry_card_effects(tech: TechId) -> Option<&'static [(&'static str, CardEf
         Automobile => &[("Cavalry can upgrade to Early Tanks", HorseUpgrade)],
         MassMobilisation => &[
             ("Trench Infantry can upgrade to Infantry", Other),
-            ("Howitzers can upgrade to Artillery", Other),
+            ("Howitzers can upgrade to Artillery: range 3", Other),
             ("Aircraft heal 10 more in their hangar", Other),
         ],
         Penicillin => &[

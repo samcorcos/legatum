@@ -22,8 +22,9 @@ it('a first Archer reads as the approved scene', () => {
 
 it('guns and aircraft are built, a purchase is bought, an upgrade is neither, and an aircraft says where it is', () => {
   expect(scene({ id: 'artillery', kind: 'Artillery', faction: 'Rome' }).kicker).toBe('You built your first');
-  // The rule does not say how far it shoots, so the numbers do.
-  expect(numbers({ id: 'artillery', kind: 'Artillery', faction: 'Rome' })).toContain('2 range');
+  // The rule does not say how far a Howitzer shoots, so the numbers do.
+  expect(numbers({ id: 'howitzer', kind: 'Howitzer', faction: 'Rome' })).toContain('2 range');
+  expect(scene({ id: 'artillery', kind: 'Artillery', faction: 'Rome' }).line).toContain('3 tiles');
   expect(scene({ id: 'musketman', kind: 'Musketman', faction: 'Rome', via: 'upgraded' }).kicker).toBe('You now have your first');
   expect(scene({ id: 'artillery', kind: 'Artillery', faction: 'Rome', via: 'bought' }).kicker).toBe('You bought your first');
   const bomber = { id: 'bomber', kind: 'Bomber', faction: 'Rome' } as const;

@@ -236,7 +236,7 @@ const UNIT_COPY: Record<UnitKind, { summary: string; blurb: string }> = {
   Arquebusier: { summary: RANGED_SUMMARY, blurb: "Renaissance gunpowder line. Strikes from 2 tiles away, and the target can't hit back." },
   FieldCannon: { summary: RANGED_SUMMARY, blurb: "Industrial gun line. Strikes from 2 tiles away, and the target can't hit back." },
   Howitzer: { summary: 'Indirect fire and built-in Siege', blurb: 'Machine Age gun line. Fires over terrain from 2 tiles away. Its built-in Siege does full damage to Walls up to level V.' },
-  Artillery: { summary: 'Indirect fire and built-in Siege', blurb: 'Electronic Age gun line. Fires over terrain at visible targets. Its built-in Siege does full damage to Walls up to level VI.' },
+  Artillery: { summary: `Indirect fire from ${RULES.artilleryRange} tiles away; built-in Siege`, blurb: `Electronic Age gun line. Fires over terrain from ${RULES.artilleryRange} tiles away. Its built-in Siege does full damage to Walls up to level VI.` },
   RocketArtillery: { summary: `Indirect fire from ${RULES.rocketArtilleryRange} tiles away; built-in Siege`, blurb: `Modern rocket launchers. Fire over terrain from ${RULES.rocketArtilleryRange} tiles away. Their built-in Siege does full damage to Walls up to level VII.` },
   CombatDrone: { summary: 'Quick indirect fire and built-in Siege', blurb: 'Future strike drones. Quick, and fire over terrain at visible targets. Their built-in Siege does full damage to Walls up to level VIII.' },
   Horseman: { summary: FAST_RIDERS_SUMMARY, blurb: mountedNote('Ancient') },
