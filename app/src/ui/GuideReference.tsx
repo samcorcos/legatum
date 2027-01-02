@@ -1,6 +1,5 @@
 import type { ReactNode, RefObject } from 'react';
-import { FACTION_INFO, RULES, unitClass, unitStatsFor, UNIT_STATS } from '../data';
-import type { TechId } from '../types';
+import { FACTION_INFO, unitClass, unitStatsFor, UNIT_STATS } from '../data';
 import { buildingInGame } from '../buildingHistory';
 import { resourceInGame } from '../resourceHistory';
 import { techInGame } from '../technologyHistory';
@@ -17,6 +16,7 @@ import {
   entryCategory,
   findReferenceEntry,
   groupByEra,
+  techScienceCost,
   unitReferenceFacts,
   type ReferenceEntry,
   type UnitLink,
@@ -39,7 +39,7 @@ function entrySubline(entry: ReferenceEntry, ctx: GuideRulesContext): string {
     case 'wonder':
       return 'World wonder';
     case 'technology': {
-      const cost = (RULES.techs as Partial<Record<TechId, { cost: number }>>)[entry.tech]?.cost;
+      const cost = techScienceCost(entry.tech, ctx.industry);
       return cost ? `${cost} Science` : entry.article.period;
     }
     case 'resource':

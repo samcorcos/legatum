@@ -28,7 +28,7 @@ import type { PlayerView, ProductionItem, VeteranPerk } from '../types';
 import { WONDERS, WONDER_INFO } from '../wonders';
 import { searchDestinations } from './commandDestinations';
 import { guideContext } from './guideContext';
-import { allReferenceEntries, findReferenceEntry, unitReferenceFacts } from './guideCatalog';
+import { allReferenceEntries, findReferenceEntry, techScienceCost, unitReferenceFacts } from './guideCatalog';
 import { buildGuideSearchIndex, searchGuide } from './guideSearch';
 import { useGuide } from './guideState';
 
@@ -297,6 +297,32 @@ it('clears search on the first Escape and closes the Guide on the second, in and
   // Second Escape closes the Guide.
   fireEvent.keyDown(input, { key: 'Escape' });
   expect(useGuide.getState().open).toBe(false);
+});
+
+it('shows live technology Science costs for Industry and Standard rules', () => {
+  expect(techScienceCost('Currency', true)).toBe(28);
+  expect(techScienceCost('Currency', false)).toBe(32);
+  expect(techScienceCost('GuidedMissiles', true)).toBe(880);
+  expect(techScienceCost('GuidedMissiles', false)).toBe(1010);
+
+  // Verify the rendered Technologies tab reflects Industry (28 Science) on the title screen
+  // and Standard (32 Science) inside a Standard-mode game.
+  useGame.setState({ ...initialGame, screen: 'title', views: null });
+  useGuide.getState().show('history');
+  useGuide.getState().setCategory('technologies');
+  render(<GuideDialog />);
+  expect(screen.getByRole('button', { name: /Currency/ }).textContent).toContain('28 Science');
+
+  cleanup();
+  const standardView = {
+    me: 0,
+    players: [{ id: 0, faction: 'Rome' }],
+    rule_experiments: { industry: false },
+    research: { known: [], catalog: [], unlocks: [] },
+  } as unknown as PlayerView;
+  useGame.setState({ ...initialGame, screen: 'game', seat: 0, views: [standardView] });
+  render(<GuideDialog />);
+  expect(screen.getByRole('button', { name: /Currency/ }).textContent).toContain('32 Science');
 });
 
 it('allows ⌘K / Ctrl+K from Guide search but not from other inputs', () => {

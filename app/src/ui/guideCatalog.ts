@@ -74,6 +74,13 @@ export const UNIT_CLASS_FILTERS: { id: string; label: string }[] = [
 
 const normalizeKey = (s: string) => s.toLowerCase().replace(/\s+/g, ' ').trim();
 
+/** Live Science cost of a technology under Industry or Standard rules (matches core `eras::tech_def`). */
+export function techScienceCost(tech: TechId, industry: boolean): number | undefined {
+  const ind = RULES.industry.techs as Partial<Record<TechId, { cost: number }>>;
+  const base = RULES.techs as Partial<Record<TechId, { cost: number }>>;
+  return ((industry ? ind[tech] : undefined) ?? base[tech])?.cost;
+}
+
 function buildingEraTier(building: BuildingKind, industry: boolean): number {
   const req = (industry && (RULES.industry.requires as Partial<Record<BuildingKind, TechId>>)[building])
     || (RULES.buildingStats as Record<BuildingKind, { requires: TechId | null }>)[building]?.requires;
