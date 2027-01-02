@@ -8,6 +8,7 @@ import { test, expect } from './fixtures';
 import { openGame } from './autosave';
 import { auditLayout } from './layoutAudit';
 import { beginGreatDeed, beginWonder } from '../src/test/fixtureEngine';
+import { neighbor, neighbors, tileIndex } from '../src/hex';
 import { coreFixture } from '../src/test/coreFixture';
 import { citiesFixture } from '../src/test/citiesFixture';
 import type { useGame } from '../src/store';
@@ -210,12 +211,30 @@ for (const size of SIZES) test.describe(`Cities section ${size.width}x${size.hei
 
   test('two queued wonders never take the same tile: the second is not offered the first one\'s', async ({ page }) => {
     await load(page, (f) => {
-      beginWonder(f, 0, f.cities.find((c) => c.name === 'Bern')!.id);
+      const bernCity = f.cities.find((c) => c.name === 'Bern')!;
+      beginWonder(f, 0, bernCity.id);
       f.players[0].techs.push('Guilds');
+      // Give two of Bern's owned adjacent tiles a symmetric river edge so both water wonders
+      // suggest a river tile and the second must move its suggestion off the first one's tile (#4542).
+      f.land ??= [];
+      const addRiver = (h: { q: number; r: number }, dir: number) => {
+        const a = tileIndex(h, f.width, f.height);
+        const b = tileIndex(neighbor(h, dir), f.width, f.height);
+        if (a < 0 || b < 0) return;
+        f.land![a] = { ...f.land![a], river: ((f.land![a]?.river as number | undefined) ?? 0) | (1 << dir) };
+        f.land![b] = { ...f.land![b], river: ((f.land![b]?.river as number | undefined) ?? 0) | (1 << ((dir + 3) % 6)) };
+      };
+      const owned = neighbors(bernCity.pos).filter((h) => {
+        const i = tileIndex(h, f.width, f.height);
+        return i >= 0 && f.tileCity[i] === bernCity.id && f.terrain[i] !== 'Coast' && f.terrain[i] !== 'Ocean';
+      });
+      if (owned[0]) addRiver(owned[0], 0);
+      if (owned[1]) addRiver(owned[1], 0);
     });
     const bern = (await facts(page)).find((c) => c.name === 'Bern')!;
     const card = (building: string) => page.locator(`.cp-great-works .production-choice[data-item^="w:${building}:"]`).first().locator('button.prod');
     const lit = () => page.evaluate(() => (window as unknown as { legatumMap: { place: { candidates: { q: number; r: number }[] } | null } }).legatumMap.place!.candidates.map(({ q, r }) => ({ q, r })));
+    const suggested = () => page.evaluate(() => (window as unknown as { legatumMap: { place: { suggested?: { q: number; r: number } | null } | null } }).legatumMap.place?.suggested ?? null);
     /** A real click on a tile of the map. */
     const click = async (h: { q: number; r: number }) => {
       const at = await page.evaluate((h) => {
@@ -233,8 +252,13 @@ for (const size of SIZES) test.describe(`Cities section ${size.width}x${size.hei
     await expect(page.getByTestId('city-placement')).toBeVisible();
     await page.waitForTimeout(500); // the camera settles on the city
     const before = await lit();
+    const firstSuggested = await suggested();
+    expect(firstSuggested).not.toBeNull();
+    const firstNote = await page.getByTestId('placement-suggested').textContent();
+    expect(firstNote).toMatch(/^Suggested beside water:/);
     let taken: { q: number; r: number } | undefined;
-    for (const h of before) if (await click(h)) { taken = h; break; }
+    // Place Marib Dam on the suggested river tile if unobstructed, else the first clickable tile.
+    for (const h of [firstSuggested!, ...before]) if (await click(h)) { taken = h; break; }
     expect(taken).toBeDefined();
     await expect.poll(wonders).toEqual([{ building: 'MaribDam', tile: taken }]);
 
@@ -244,6 +268,13 @@ for (const size of SIZES) test.describe(`Cities section ${size.width}x${size.hei
     await page.waitForTimeout(500);
     const after = await lit();
     expect(after).toEqual(before.filter((h) => h.q !== taken!.q || h.r !== taken!.r));
+    // The second wonder's map suggestion and panel note must never suggest the tile already taken by Marib Dam.
+    const secondSuggested = await suggested();
+    expect(secondSuggested).not.toBeNull();
+    expect(secondSuggested).not.toEqual(taken);
+    const secondNote = await page.getByTestId('placement-suggested').textContent();
+    expect(secondNote).toMatch(/^Suggested beside water:/);
+    if (taken!.q === firstSuggested!.q && taken!.r === firstSuggested!.r) expect(secondNote).not.toBe(firstNote);
     await shot(page, size, '08-second-wonder-tile-picker');
     // A click on the first wonder's tile chooses nothing.
     expect(await click(taken!)).toBe(true);
@@ -251,7 +282,7 @@ for (const size of SIZES) test.describe(`Cities section ${size.width}x${size.hei
     // Any lit tile still works, and the engine accepts the queue.
     if (!await page.getByTestId('city-placement').isVisible()) { await select(page, bern.id); await card('GrandCanal').click({ modifiers: ['Shift'] }); await page.waitForTimeout(500); }
     let second: { q: number; r: number } | undefined;
-    for (const h of after) if (await click(h)) { second = h; break; }
+    for (const h of [secondSuggested!, ...after]) if (await click(h)) { second = h; break; }
     await expect.poll(wonders).toEqual([{ building: 'MaribDam', tile: taken }, { building: 'GrandCanal', tile: second }]);
     expect(await page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return Object.values(s.errors[s.seat] ?? {}).filter(Boolean); })).toEqual([]);
   });

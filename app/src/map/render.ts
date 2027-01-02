@@ -370,7 +370,7 @@ export interface RenderInput extends Stands {
   /** The selected own city's improvable tiles (map-first picker for the Improvements group). */
   improve?: ImproveOverlay | null;
   /** A tile-chosen build being placed: every eligible tile, and the one under the pointer. */
-  place?: { candidates: Hex[]; hover: Hex | null; /** Buying a tile: a price on every buyable tile, greyed when unaffordable; the rest of the map is dimmed. */ prices?: { tile: Hex; price: number; affordable: boolean }[]; /** The tile that holds a wonder's progress, and its chip. */ kept?: { tile: Hex; text: string } | null } | null;
+  place?: { candidates: Hex[]; hover: Hex | null; /** Buying a tile: a price on every buyable tile, greyed when unaffordable; the rest of the map is dimmed. */ prices?: { tile: Hex; price: number; affordable: boolean }[]; /** The tile that holds a wonder's progress, and its chip. */ kept?: { tile: Hex; text: string } | null; /** The suggested water-adjacent tile for a water wonder. */ suggested?: Hex | null } | null;
   /** Tiles with a queued purchase, each marked with its price. */
   tileBuys?: { tile: Hex; price: number }[];
   /** The selected own city's aircraft: their range rings, and the open strike or rebase picker's candidates. */
@@ -1825,6 +1825,8 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { labelRe
   // The tile that holds the progress of the wonder being placed, above the counters too.
   const kept = inp.place?.kept, keptAt = kept && hexPx >= 22 ? S2(kept.tile) : null;
   if (kept && keptAt) drawKeptChip(ctx, kept.text, keptAt, hexPx, inp.seatColor, S, FONTS[look].sans);
+  const suggested = !kept ? inp.place?.suggested : null, suggestedAt = suggested && hexPx >= 22 ? S2(suggested) : null;
+  if (suggestedAt) drawKeptChip(ctx, 'By water', suggestedAt, hexPx, S.tone.gold, S, FONTS[look].sans);
 
   // Planned air strikes and recons: the aircraft stays home, so the order's mark is on its target, above the unit
   // counters so the unit struck never hides it. A strike wears a reticle, a recon a plain ring.

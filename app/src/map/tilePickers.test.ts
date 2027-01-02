@@ -162,6 +162,73 @@ describe('the tile that holds a wonder\'s progress', () => {
   });
 });
 
+describe('water wonder site suggestion (#4542)', () => {
+  const makeView = (options: unknown[], setup?: (tiles: { terrain: string; river?: number }[]) => void) => {
+    const tiles = Array.from({ length: 6 * 6 }, () => ({ terrain: 'Plains' as string, river: 0 }));
+    setup?.(tiles);
+    return {
+      me: 0, finished: false, width: 6, height: 6, tiles,
+      players: [{ id: 0, faction: 'India' }],
+      cities: [{ id: 1, owner: 0, pos: { q: 2, r: 2 }, detail: { producing: null, production_queue: [], options } }],
+    } as unknown as PlayerView;
+  };
+  const opt = (building: string, tile: Hex, lostFood = 0, banked = 0) => ({
+    item: { kind: 'Wonder', building, tile },
+    wonder: { tile, lost: { food: lostFood, production: 0, gold: 0, science: 0 } },
+    cost: 360, production_stored: banked, production_banked: banked,
+  });
+
+  it.each(['MaribDam', 'GrandCanal'] as const)('orders river and coast tiles first and suggests one for %s without forbidding inland tiles', (building) => {
+    const dry = { q: 1, r: 2 };
+    const river = { q: 3, r: 2 };
+    const view = makeView([opt(building, dry, 0), opt(building, river, 2)], (tiles) => {
+      // offset (3, 2) -> axial (2, 2) is center, axial (3, 2) is offset (4, 2) => index 2*6+4 = 16
+      tiles[2 * 6 + 4]!.river = 1;
+    });
+    const place = { city: 1, building, intent: 'build' as const, pick: null };
+    const sites = placeSitesFor(view, { kind: 'city', id: 1 }, place, [], []);
+    const overlay = placeOverlayFor(sites, null)!;
+    // Water-adjacent tile comes first and is suggested, while the inland tile remains legal.
+    expect(overlay.candidates).toEqual([river, dry]);
+    expect(overlay.suggested).toEqual(river);
+
+    // Coast adjacency works the same way.
+    const coastView = makeView([opt(building, dry, 0), opt(building, river, 1)], (tiles) => {
+      // East neighbour of offset (4, 2) is offset (5, 2) => index 2*6+5 = 17
+      tiles[2 * 6 + 5]!.terrain = 'Coast';
+    });
+    const coastOverlay = placeOverlayFor(placeSitesFor(coastView, { kind: 'city', id: 1 }, place, [], []), null)!;
+    expect(coastOverlay.candidates).toEqual([river, dry]);
+    expect(coastOverlay.suggested).toEqual(river);
+
+    // Banked progress on an inland tile keeps its progress chip and suppresses the water suggestion.
+    const bankedView = makeView([opt(building, dry, 0, 60), opt(building, river, 0)], (tiles) => {
+      tiles[2 * 6 + 4]!.river = 1;
+    });
+    const bankedOverlay = placeOverlayFor(placeSitesFor(bankedView, { kind: 'city', id: 1 }, place, [], []), null)!;
+    expect(bankedOverlay.kept).toEqual({ tile: dry, text: '60/360' });
+    expect(bankedOverlay.suggested).toBeUndefined();
+
+    // Inland fallback: when no tile borders water, all tiles remain legal with no water suggestion.
+    const dryView = makeView([opt(building, dry, 0), opt(building, river, 1)]);
+    const dryOverlay = placeOverlayFor(placeSitesFor(dryView, { kind: 'city', id: 1 }, place, [], []), null)!;
+    expect(dryOverlay.candidates).toEqual([dry, river]);
+    expect(dryOverlay.suggested).toBeUndefined();
+  });
+
+  it('does not reorder or tag water sites for non-water wonders', () => {
+    const dry = { q: 1, r: 2 };
+    const river = { q: 3, r: 2 };
+    const view = makeView([opt('GreatLibrary', dry, 0), opt('GreatLibrary', river, 0)], (tiles) => {
+      tiles[2 * 6 + 4]!.river = 1;
+    });
+    const place = { city: 1, building: 'GreatLibrary' as const, intent: 'build' as const, pick: null };
+    const overlay = placeOverlayFor(placeSitesFor(view, { kind: 'city', id: 1 }, place, [], []), null)!;
+    expect(overlay.candidates).toEqual([dry, river]);
+    expect(overlay.suggested).toBeUndefined();
+  });
+});
+
 describe('pickerClick off-candidate dismissal', () => {
   it('clears an open air picker when clicking off-candidate tiles, matching place dismissal', () => {
     const view = {
