@@ -13,8 +13,8 @@ describe('siege gear belongs to the unit\'s own era (user, 2026-10-28)', () => {
     expect(siegePropFor(view(...all), unit('Crossbowman'))).toBe('trebuchet');
     expect(siegePropFor(view('Mathematics'), unit('Crossbowman'))).toBe('catapult');
     expect(siegePropFor(view('Mathematics'), unit('Spearman'))).toBe('ladders');
-    expect(siegePropFor(view(...all), unit('Knight'))).toBe('siege-tower');
-    expect(siegePropFor(view(...all), unit('Knight', false))).toBeNull();
+    expect(siegePropFor(view(...all), unit('Pikeman'))).toBe('siege-tower');
+    expect(siegePropFor(view(...all), unit('Pikeman', false))).toBeNull();
   });
   it('the prop is capped by the unit\'s own era, whatever the tier (designer, 2026-10-28)', () => {
     for (const kind of ['Archer', 'CompositeArcher'] as const) {
@@ -43,8 +43,8 @@ describe('siege gear belongs to the unit\'s own era (user, 2026-10-28)', () => {
     const rivalUnit = (kind: UnitKind, siege = true) => ({ owner: 1, kind, military: true, siege }) as unknown as UnitView;
     expect(siegePropFor(rivalView, rivalUnit('Archer'))).toBe('catapult');
     expect(siegePropFor(rivalView, rivalUnit('CompositeArcher'))).toBe('catapult');
-    expect(siegePropFor(rivalView, rivalUnit('Cataphract'))).toBe('ladders');
-    expect(siegePropFor(rivalView, rivalUnit('Horseman'))).toBe('ladders');
+    expect(siegePropFor(rivalView, rivalUnit('Phalangite'))).toBe('ladders');
+    expect(siegePropFor(rivalView, rivalUnit('Spearman'))).toBe('ladders');
     expect(siegePropFor(rivalView, rivalUnit('Archer', false))).toBeNull();
   });
 });

@@ -998,11 +998,14 @@ fn mongols_can_buy_siege_in_ancient_era_like_every_other_empire() {
         PlayerId(0),
         &[(crate::industry::SupplyKind::Iron, 10)],
     );
-    let u = unit(&mut s, 0, UnitKind::Horseman, pos);
+    let spear = unit(&mut s, 0, UnitKind::Spearman, pos);
+    let horse = unit(&mut s, 0, UnitKind::Horseman, hex(3, 4));
     assert!(s.era_of(PlayerId(0)) < 2, "still before Medieval era");
-    let check = crate::rules::siege::check(&s, PlayerId(0), u, 500);
+    let check = crate::rules::siege::check(&s, PlayerId(0), spear, 500);
     assert!(
         check.is_ok(),
-        "Mongols can buy Siege before Medieval era: {check:?}"
+        "Mongols can buy Siege before Medieval era on melee units: {check:?}"
     );
+    let horse_check = crate::rules::siege::check(&s, PlayerId(0), horse, 500);
+    assert_eq!(horse_check, Err("Horseman cannot have Siege".to_string()));
 }

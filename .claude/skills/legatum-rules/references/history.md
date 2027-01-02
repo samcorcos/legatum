@@ -4,6 +4,8 @@ Part of the Legatum rules reference (index: `index.md`). Answers: How did save c
 Entries written before 2026-12-31 use the old AI level names: Hard is today's Normal, Normal is Easy, and Easy is Very Easy.
 Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the original section headings are kept inside.
 
+**No Siege on horse-mounted units (2027-01-02, #5384).** Horse-mounted units (Horseman through Cavalry, including Keshig, War Elephant, and Cossack) cannot equip Siege (`data::can_have_siege`) and no longer receive built-in Siege (`data::built_in_siege`). Equippable Siege is limited to pre-Industrial melee and ranged units; built-in Siege applies to Industrial+ melee/ranged units and mechanised armour from Early Tank onward. The save format is unchanged; older saves are refused on the new rules version. See `units.md` and `combat.md`.
+
 **Celts hire at camps, a test (2027-01-02, #5295).** Off by default (`RuleExperiments::peoples_test`). Adds `Order::HireUnit` and `Event::SoldierHired`. The save format is unchanged. See `barbarians.md`.
 
 **A barbarian camp every 6 turns (2027-01-01, #5302).** The limit on the number of camps and the larger first wave are gone. The save format is unchanged. See `barbarians.md`.

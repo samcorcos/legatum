@@ -189,13 +189,13 @@ export const siegeExplained = (reach: number): string =>
   `Without Siege, attacks do half damage to Walls. With Siege, this unit does full damage to Walls up to level ${wallLevelLabel(reach)}.`;
 export const siegeRule = (industry = false): string => {
   const mat = industry ? 'Steel' : 'Iron';
-  return `A unit with Siege does full damage to Walls up to level I, II or III. Mathematics gives level I, Machinery level II and Metallurgy level III. It is equipped in your own territory and costs ${SMALL_COST} ${mat}. The unit keeps it until you remove it, which gives the ${SMALL_COST} ${mat} back. Industrial and later units have it built in. Their Siege reaches level IV in the Industrial era and one more level in each later era.`;
+  return `Melee and ranged units with Siege do full damage to Walls up to level I, II or III. Mathematics gives level I, Machinery level II and Metallurgy level III. It is equipped in your own territory and costs ${SMALL_COST} ${mat}. The unit keeps it until you remove it, which gives the ${SMALL_COST} ${mat} back. Horse-mounted units cannot equip Siege. Industrial and later melee and ranged units have Siege built in, along with armour from the Early Tank on. Built-in Siege reaches level IV in the Industrial era and one more level each later era.`;
 };
 /** Core `data::siege_gold`: Gold for Siege on a unit of this kind, the base price scaled by the unit's era. */
 export const siegeGold = (kind: UnitKind): number => eraScaled(RULES.siege.baseGold, unitEraTier(kind));
 /** Core `data::SIEGE_USES_IRON`: Siege costs Iron (Steel in Industry). */
 export const SIEGE_USES_IRON: boolean = RULES.siege.usesIron;
-/** Core `data::BUILT_IN_SIEGE_ERA`: from this era (0-based unit era) land military units have Siege built in: Industrial. */
+/** Core `data::BUILT_IN_SIEGE_ERA`: from this era (0-based unit era) non-horse land military units have Siege built in: Industrial. */
 export const BUILT_IN_SIEGE_ERA: number = RULES.siege.builtInEra;
 /** Core `data::BUILT_IN_SIEGE_NOTE`: what built-in Siege does, after the unit's name. */
 export const BUILT_IN_SIEGE_NOTE: string = RULES.siege.builtInNote;
@@ -203,8 +203,10 @@ export const BUILT_IN_SIEGE_NOTE: string = RULES.siege.builtInNote;
 export const landMilitary = (kind: UnitKind): boolean => UNIT_STATS[kind].military && kind !== 'Scout' && unitClass(kind) !== 'Air';
 /** Core `data::can_auto_explore`: a Scout or any land military unit (designer, 2026-11-14); civilians and aircraft never. */
 export const canAutoExplore = (kind: UnitKind): boolean => kind === 'Scout' || landMilitary(kind);
-/** Core `data::built_in_siege`: an Industrial or later land military unit ignores every Walls tier without buying Siege (designer, 2026-10-28). */
-export const builtInSiege = (kind: UnitKind): boolean => landMilitary(kind) && unitEraTier(kind) >= BUILT_IN_SIEGE_ERA;
+/** Core `data::built_in_siege`: Industrial+ melee/ranged units and mechanised armour (Early Tank onward) ignore Walls up to their own era tier without buying Siege; horse-mounted units never have Siege (#5384). */
+export const builtInSiege = (kind: UnitKind): boolean => landMilitary(kind) && !isHorseMounted(kind) && unitEraTier(kind) >= BUILT_IN_SIEGE_ERA;
+/** Core `data::can_have_siege`: pre-Industrial melee and ranged units can equip Siege (not Scouts, aircraft, or horse-mounted units; #5384). */
+export const canHaveSiege = (kind: UnitKind): boolean => landMilitary(kind) && !isHorseMounted(kind) && !builtInSiege(kind);
 
 /** Harrying on a card or tip: pre-Modern mounted melee charges overtake fleeing enemies. */
 export const HARRYING_HEADLINE = 'Harrying: a charge on a reachable enemy overtakes it if it flees.';

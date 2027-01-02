@@ -159,8 +159,9 @@ export function siegeTier(techs: readonly TechId[]): number {
 }
 
 /**
- * Core `data::siege_cover`: the Walls tier an attack by a unit of `kind` ignores. An Industrial or later land unit has Siege built in and
- * covers levels through the unit's own era; one that bought Siege (`siege`) reaches its owner's siege tier (`techs`); aircraft and the rest 0.
+ * Core `data::siege_cover`: the Walls tier an attack by a unit of `kind` ignores. Industrial+ melee/ranged units and mechanised
+ * armour (Early Tank onward) have Siege built in and cover levels through their own era; pre-Industrial melee/ranged units that
+ * bought Siege (`siege`) reach their owner's siege tier (`techs`); horse-mounted units, Scouts, and aircraft get 0.
  */
 export function siegeCover(kind: UnitKind, siege: boolean, techs: readonly TechId[]): number {
   return projection({ op: 'siegeCover', kind, siege, techs });

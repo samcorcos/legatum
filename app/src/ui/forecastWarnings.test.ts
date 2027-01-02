@@ -715,17 +715,22 @@ describe('wallsLine', () => {
   });
 });
 
-describe('built-in Siege mirrors core data::siege_cover (designer, 2026-10-28)', () => {
-  it('Industrial and later land units cover their own era tier; earlier ones need to buy it', () => {
-    for (const kind of ['Rifleman', 'Cavalry', 'FieldCannon', 'Infantry', 'Tank', 'Artillery'] as const) {
+describe('built-in Siege mirrors core data::siege_cover (designer, 2026-10-28; #5384)', () => {
+  it('Industrial+ melee/ranged and armour cover their own era tier; pre-Industrial melee/ranged buy it; horses never have Siege', () => {
+    for (const [kind, tier] of [['Rifleman', 4], ['FieldCannon', 4], ['EarlyTank', 5], ['Infantry', 6], ['Tank', 6], ['Artillery', 6], ['MainBattleTank', 7], ['AutonomousArmour', 8]] as const) {
       expect(builtInSiege(kind), kind).toBe(true);
-      expect(siegeCover(kind, false, []), kind).toBe(kind === 'Infantry' || kind === 'Tank' || kind === 'Artillery' ? 6 : 4);
+      expect(siegeCover(kind, false, []), kind).toBe(tier);
       expect(wallDamagePercent(3, siegeCover(kind, false, [])), kind).toBe(100);
     }
-    for (const kind of ['Spearman', 'Musketman', 'Arquebusier', 'Cuirassier'] as const) {
+    for (const kind of ['Spearman', 'Musketman', 'Archer', 'Arquebusier'] as const) {
       expect(builtInSiege(kind), kind).toBe(false);
       expect(siegeCover(kind, false, ['Mathematics', 'Machinery', 'Metallurgy']), kind).toBe(0);
       expect(siegeCover(kind, true, ['Mathematics', 'Machinery']), kind).toBe(2);
+    }
+    for (const kind of ['Horseman', 'Cataphract', 'Knight', 'Cuirassier', 'Cavalry'] as const) {
+      expect(builtInSiege(kind), kind).toBe(false);
+      expect(siegeCover(kind, false, ['Mathematics', 'Machinery', 'Metallurgy']), kind).toBe(0);
+      expect(siegeCover(kind, true, ['Mathematics', 'Machinery', 'Metallurgy']), kind).toBe(0);
     }
     expect(builtInSiege('Bomber')).toBe(false);
     expect(siegeCover('Bomber', true, ['Metallurgy'])).toBe(0);

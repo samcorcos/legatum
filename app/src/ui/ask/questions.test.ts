@@ -449,3 +449,21 @@ it('tells the Celts to hire a soldier for Siege, and where (#5295)', () => {
   expect(none).toContain('No camp is near your cities.');
   expect(none).not.toContain('train');
 });
+
+it('never recommends training or hiring horse-mounted units for Siege (#5384)', () => {
+  const horse: ProductionItem = { kind: 'Unit', unit: 'Horseman' };
+  const cav: ProductionItem = { kind: 'Unit', unit: 'Cavalry' };
+  const spear: ProductionItem = { kind: 'Unit', unit: 'Spearman' };
+  const c = withIron(), city = c.view.cities.find((x) => x.owner === c.view.me && x.detail)!;
+  c.view.cities = [city];
+  c.view.units = [];
+  city.detail!.producing = null;
+  city.detail!.production_queue = [];
+  city.detail!.options = [horse, cav, spear].map((item) => ({ item, cost: 80, turns: 4, blocker: null, resource_blocker: null, no_room: false }) as never);
+  const res = answer('siege', c);
+  const joined = res.text.join(' ');
+  expect(joined).toContain('You can train these now: Spearman.');
+  expect(joined).not.toContain('Horseman');
+  expect(joined).not.toContain('Cavalry');
+  expect(res.show?.ring).toEqual({ kind: 'control', name: 'build', value: itemKey(spear) });
+});

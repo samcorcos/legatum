@@ -7,7 +7,7 @@
 import { canTrade, howToGet } from '../market';
 import { distance, hexAt, hexEq, neighbors, tileIndex } from '../hex';
 import { siteBlocker } from '../settlement';
-import { attacksInMelee, availableToPlayer, BUILDING_KINDS, UNIT_KINDS, buildingStatsFor, builtInSiege, costYield, hasBuilding, isNoGoldPlayer, itemKey, itemName, sameItem, techName, UNIT_STATS, unitClass, wallLevelLabel } from '../data';
+import { attacksInMelee, availableToPlayer, BUILDING_KINDS, UNIT_KINDS, buildingStatsFor, builtInSiege, canHaveSiege, costYield, hasBuilding, isNoGoldPlayer, itemKey, itemName, sameItem, techName, UNIT_STATS, unitClass, wallLevelLabel } from '../data';
 import { siegeTier } from '../combat';
 import { airState, airUpgrades, guardRange } from '../airWing';
 import { cityFireView, cityFireIsLethal, upgradeSaves } from '../cityFire';
@@ -126,10 +126,10 @@ const cityBuildSteps = (selection: { kind: string; id: number } | null, city: Ci
  * For the Celts, whose cities train no soldiers: the soldier to hire now at the free place nearest `near`, and the steps to it
  * (the camp, or the capital standing in for one, then its row). `wanted`: the one to name if it can be hired, else the strongest.
  */
-export function hireSteps(v: PlayerView, touch: boolean, selection: { kind: string; id: number } | null, near: Hex, orders: readonly Order[], wanted?: UnitKind): (Pick<Tip, 'steps'> & { current: number; unit: UnitKind; at: Hex; city?: CityView }) | null {
+export function hireSteps(v: PlayerView, touch: boolean, selection: { kind: string; id: number } | null, near: Hex, orders: readonly Order[], wanted?: UnitKind, allow?: (kind: UnitKind) => boolean): (Pick<Tip, 'steps'> & { current: number; unit: UnitKind; at: Hex; city?: CityView }) | null {
   const strength = (kind: UnitKind) => Math.max(UNIT_STATS[kind].strength, UNIT_STATS[kind].ranged);
   for (const site of [...v.hire?.sites ?? []].sort((a, b) => distance(a.at, near) - distance(b.at, near))) {
-    const { rows, queued } = hireChoices(v, site, orders), open = queued ? [] : rows.filter((r) => !r.reason).map((r) => r.option.unit);
+    const { rows, queued } = hireChoices(v, site, orders), open = queued ? [] : rows.filter((r) => !r.reason && (!allow || allow(r.option.unit))).map((r) => r.option.unit);
     const unit = open.find((kind) => kind === wanted) ?? [...open].sort((a, b) => strength(b) - strength(a))[0];
     if (!unit) continue;
     const city = site.capital ? v.cities.find((c) => hexEq(c.pos, site.at)) : undefined;
@@ -417,6 +417,7 @@ function siegeTip(v: PlayerView, touch: boolean, selection: { kind: string; id: 
   const key = `siege:${target.owner}`;
   const reach = siegeTier(v.research.known);
   if (reach === 0) {
+    if (!mine.some((u) => canHaveSiege(u.kind as UnitKind))) return null;
     if (v.research.current === 'Mathematics' || v.research.queue?.includes('Mathematics') || refusedTechs(refusedAmong(held, orders)).includes('Mathematics')) return null;
     const open = v.research.available.some((t) => t.tech === 'Mathematics');
     const mathLabel = techName('Mathematics', isIndustryMode(v));

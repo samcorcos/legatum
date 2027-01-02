@@ -2,8 +2,9 @@
 //! equipped in the owner's own territory like a unit upgrade (`Order::UpgradeSiege`), that makes
 //! one land military unit ignore enemy Walls when it attacks a city.
 //!
-//! - **Who.** Any land military unit except a Scout (`data::can_have_siege`), once its owner knows
-//!   Mathematics (`data::siege_tier` > 0).
+//! - **Who.** Pre-Industrial melee and ranged units (`data::can_have_siege`), once their owner
+//!   knows Mathematics (`data::siege_tier` > 0). Horse-mounted units (`data::is_horse_mounted`),
+//!   Scouts, and aircraft cannot equip Siege (#5384).
 //! - **What.** `battle::siege_cover`: the unit's attacks on a city fight as if the city had no
 //!   Walls up to the tier of its owner's technology (Mathematics level I, Machinery II,
 //!   Metallurgy III). The tier follows the technology, so nothing is equipped twice.
@@ -12,9 +13,10 @@
 //! - **Kept** through unit upgrades; the unit cannot act on the turn it equips Siege.
 //! - **Removable** (user, 2026-12-28, #3692; `Order::RemoveSiege`): in the owner's own territory,
 //!   for the unit's turn and no Gold. Its materials go back to the stockpile.
-//! - **Built in from the Industrial era** (designer, 2026-10-28; `data::built_in_siege`): an
-//!   Industrial or later land unit ignores every Walls tier without equipping anything, so it is not
-//!   offered Siege, and a Siege unit that upgrades into one drops the bought flag.
+//! - **Built in from the Industrial era** (designer, 2026-10-28; horse-mounted units excluded,
+//!   #5384; `data::built_in_siege`): Industrial+ melee and ranged units and mechanised armour from
+//!   Early Tank onward ignore Walls up to their own era tier without equipping anything, so they
+//!   are not offered Siege, and a Siege unit that upgrades into one drops the bought flag.
 
 use crate::data;
 use crate::state::GameState;

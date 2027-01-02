@@ -5,7 +5,7 @@ import { canTrade, freeNow, goldLedger, howToGet } from '../../market';
 import { isExploring } from '../../automation';
 import { siegeTier } from '../../combat';
 import { plannedGrowth } from '../../citiesOverview';
-import { builtInSiege, itemKey, itemName, isNoGoldPlayer, landMilitary, sameItem, SIEGE_USES_IRON, techName } from '../../data';
+import { builtInSiege, canHaveSiege, itemKey, itemName, isNoGoldPlayer, sameItem, SIEGE_USES_IRON, techName } from '../../data';
 import { RECIPES, buildingIndustryCosts, isIndustryMode } from '../../industry';
 import { atWar } from '../../diplomacy';
 import { empireTitle } from '../../empires';
@@ -24,7 +24,7 @@ import type { State } from '../../store';
 import { campId, hireChoices, noCampLine, soldierName } from '../../hire';
 import { hireSteps } from '../advisorTips';
 import { pendingDecisions } from '../../turnFlow';
-import type { CityView, Order, OrderError, PlayerView, ProductionItem, ProductionOption, UnitView } from '../../types';
+import type { CityView, Order, OrderError, PlayerView, ProductionItem, ProductionOption, UnitKind, UnitView } from '../../types';
 import { FIGHT_RULE, FIGHT_TO_WIN, hasFought } from '../../vp';
 import { holdOf, holdRule, HOLD_TURNS } from '../../victoryHold';
 import type { AdvisorTarget, Suggestion } from '../advisorModel';
@@ -122,14 +122,15 @@ const openCity = (c: CityView, ring?: AdvisorTarget): Show => ({ label: `Show me
 
 function siege(c: AskContext): Answer {
   const { view: v, orders, errors } = c;
-  const text = ['Land units with Siege. Without it, their attacks do half damage to a city’s Walls. A city with no Walls needs no Siege.'];
+  const text = ['Melee, ranged, and armoured units with Siege. Without it, attacks do half damage to a city’s Walls. A city with no Walls needs no Siege.'];
   const next = ['capture', 'war', 'iron'];
-  const army = ownUnits(v).filter((u) => landMilitary(u.kind));
+  const siegeUnit = (kind: UnitKind) => canHaveSiege(kind) || builtInSiege(kind);
+  const army = ownUnits(v).filter((u) => siegeUnit(u.kind));
   const ready = army.filter((u) => u.siege || builtInSiege(u.kind));
   if (ready.length) text.push(`You already have ${list([...new Set(ready.map((u) => a(unitName(v, u))))].slice(0, 3))} with Siege.`);
   // What a city of yours can train now, by today's technology and materials.
   const pending = pendingSpend(v, orders, errors);
-  const soldier = (o: ProductionOption | undefined) => o?.item.kind === 'Unit' && landMilitary(o.item.unit);
+  const soldier = (o: ProductionOption | undefined) => o?.item.kind === 'Unit' && siegeUnit(o.item.unit);
   const training = ownCities(v).flatMap((city) => {
     const o = building(c, city, pending);
     return o && soldier(o) ? [{ city, o }] : [];
@@ -137,7 +138,7 @@ function siege(c: AskContext): Answer {
   const choices = ownCities(v).map((city) => ({ city, options: startable(c, city, pending).filter(soldier) })).filter((x) => x.options.length);
   const trains = [...new Set([...training.map((t) => t.o), ...choices.flatMap((x) => x.options)].map((o) => itemName(o.item, factionOf(v))))];
   // The Celts hire their soldiers.
-  const hires = [...new Set((v.hire?.sites ?? []).flatMap((s) => hireChoices(v, s, orders, errors)).flatMap((h) => (h.queued ? [] : h.rows.filter((r) => !r.reason))).map((r) => soldierName(r.option.unit)))];
+  const hires = [...new Set((v.hire?.sites ?? []).flatMap((s) => hireChoices(v, s, orders, errors)).flatMap((h) => (h.queued ? [] : h.rows.filter((r) => !r.reason && siegeUnit(r.option.unit)))).map((r) => soldierName(r.option.unit)))];
   if (hires.length) text.push(`You can hire these now: ${list(hires)}.`);
   if (trains.length) text.push(`You can train these now: ${list(trains)}.`);
   const industry = isIndustryMode(v);
@@ -145,7 +146,7 @@ function siege(c: AskContext): Answer {
   if (!siegeTier(v.research.known)) {
     const mathLabel = techName('Mathematics', industry);
     text.push(effectiveResearchQueue(accepted(c), v.research)[0] === 'Mathematics' ? `You are researching ${mathLabel}.`
-      : `Research ${mathLabel} first.`, `Then a soldier in your own territory can equip Siege${SIEGE_USES_IRON ? ` for ${SMALL_COST} ${siegeMaterial}` : ''}. Scouts can’t.`);
+      : `Research ${mathLabel} first.`, `Then a melee or ranged unit in your own territory can equip Siege${SIEGE_USES_IRON ? ` for ${SMALL_COST} ${siegeMaterial}` : ''}. Scouts and horse-mounted units can’t.`);
     return { text, show: tech('Mathematics'), next };
   }
   const spend = pendingSpend(v, orders, errors), given = accepted(c);
@@ -161,8 +162,8 @@ function siege(c: AskContext): Answer {
   const equipping = army.find((u) => given.some((o) => o.type === 'UpgradeSiege' && o.unit === u.id));
   if (equipping) return { text: [...text, `Your ${where(v, equipping)} equips Siege when the turn ends.`], next };
   if (!offers.length && !ready.length && v.hire) {
-    const home = ownCities(v).find((x) => x.is_capital) ?? ownCities(v)[0], hire = home && hireSteps(v, false, null, home.pos, orders);
-    if (!hire) return { text: [...text, v.hire.sites.length ? 'You can’t hire another soldier now.' : noCampLine(v)], next };
+    const home = ownCities(v).find((x) => x.is_capital) ?? ownCities(v)[0], hire = home && hireSteps(v, false, null, home.pos, orders, undefined, siegeUnit);
+    if (!hire) return { text: [...text, v.hire.sites.length ? 'You can’t hire a soldier that can use Siege now.' : noCampLine(v)], next };
     text.push(`Hire ${a(soldierName(hire.unit))} at ${hire.city ? hire.city.name : 'a barbarian camp'}.`, builtInSiege(hire.unit) ? 'It has Siege built in.' : `Then select it in your territory and choose Siege.${SIEGE_USES_IRON ? ` That costs ${SMALL_COST} ${siegeMaterial}.` : ''}`);
     const ring = { kind: 'control' as const, name: 'hire' as const, value: hire.unit };
     return { text, show: hire.city ? openCity(hire.city, ring) : { label: 'Show me the camp', go: (s) => s.select({ kind: 'camp', id: campId(v, hire.at) }, true), ring }, next };
@@ -176,7 +177,7 @@ function siege(c: AskContext): Answer {
     if (!start) {
       const queued = ownCities(v).filter((x) => !noBuilds(c, x)).flatMap((x) => {
         const head = waitingBuild(v, x, pending);
-        return head?.item.kind === 'Unit' && landMilitary(head.item.unit) ? [{ x, head }] : [];
+        return head?.item.kind === 'Unit' && siegeUnit(head.item.unit) ? [{ x, head }] : [];
       })[0];
       const held = ownCities(v).some((x) => !noBuilds(c, x) && x.detail!.options.some((o) => soldier(o) && !o.no_room && !liveResourceBlocker(v, x, o, pending)));
       if (!queued) return { text: [...text, held ? 'This turn’s orders leave too little for another soldier.' : 'None of your cities can train a soldier now.'], next: ['production', ...next.slice(0, 2)] };

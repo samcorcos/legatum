@@ -1,11 +1,11 @@
-// The siege gear a Siege unit shows on the map (siege study 2026-10-18; Siege upgrade 2026-10-22): a military unit that bought
-// Siege fights a city as if it had no Walls, and wears the era's engine beside it so that reads at a glance. Archers get
-// a catapult, trebuchet or bombard by the siege tier; every other unit gets scaling ladders (tier 1) or a siege
-// tower (tiers 2 and 3). The tier mirrors core `data::siege_tier`: exact for your own empire (its technologies are in
+// The siege gear a Siege unit shows on the map (siege study 2026-10-18; Siege upgrade 2026-10-22; melee and ranged only #5384):
+// a melee or ranged unit that bought Siege fights a city as if it had no Walls, and wears the era's engine beside it so that
+// reads at a glance. Archers get a catapult, trebuchet or bombard by the siege tier; melee units get scaling ladders (tier 1)
+// or a siege tower (tiers 2 and 3). The tier mirrors core `data::siege_tier`: exact for your own empire (its technologies are in
 // the view), and from a rival's era for the rest (a rival's technologies are private).
 // The gear also belongs to the unit's own period (user, 2026-10-28: a Rifleman beside a siege tower, a Field Cannon beside a
-// bombard): the gear is capped by the unit's own era (see `siegePropFor`); Renaissance units get the bombard or ladders. Industrial and later units have Siege built in (core
-// `data::built_in_siege`, designer 2026-10-28) and wear no gear: nothing is drawn for it.
+// bombard): the gear is capped by the unit's own era (see `siegePropFor`); Renaissance units get the bombard or ladders.
+// Industrial+ melee/ranged units and armour have Siege built in (core `data::built_in_siege`, designer 2026-10-28) and wear no gear: nothing is drawn for it.
 import { siegeTier } from './combat';
 import { BUILT_IN_SIEGE_ERA, unitClass, unitEraTier } from './data';
 import type { PlayerView, UnitKind, UnitView } from './types';

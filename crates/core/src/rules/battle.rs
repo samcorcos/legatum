@@ -76,9 +76,10 @@ pub fn has_phalanx_neighbour(state: &GameState, u: &crate::state::Unit) -> bool 
         })
 }
 
-/// The siege tier of `u`, the Walls its attacks on a city ignore (`data::siege_cover`): every
-/// tier for an Industrial or later land unit, the highest siege technology its owner knows when
-/// the unit has bought Siege, 0 otherwise.
+/// The siege tier of `u`, the Walls its attacks on a city ignore (`data::siege_cover`): the
+/// unit's own era tier for Industrial+ melee/ranged units and mechanised armour
+/// (`data::built_in_siege`), the highest siege technology its owner knows when an eligible unit
+/// has bought Siege, 0 otherwise.
 pub fn siege_cover(state: &GameState, u: &crate::state::Unit) -> u8 {
     data::siege_cover(u.kind, u.siege.then(|| &state.player(u.owner).techs))
 }

@@ -6,7 +6,7 @@ import type { PlayerView, Terrain, UnitKind, UnitView } from './types';
 const SIEGE_REACH = ['', 'I', 'II', 'III'];
 
 /** What Siege does for this unit today: its owner's technology sets how high it reaches (core `data::siege_tier`); a
- * rival's is private. An Industrial or later unit has it built in (core `data::built_in_siege`). */
+ * rival's is private. Industrial+ melee/ranged units and mechanised armour (Early Tank onward) have it built in (core `data::built_in_siege`). */
 export function siegeNote(view: PlayerView, unit: Pick<UnitView, 'kind' | 'owner'>): string {
   if (builtInSiege(unit.kind as UnitKind)) return `Siege built in: full damage to Walls up to level ${wallLevelLabel(unitEraTier(unit.kind as UnitKind))}.`;
   const tier = unit.owner === view.me ? siegeTier(view.research.known) : 0;

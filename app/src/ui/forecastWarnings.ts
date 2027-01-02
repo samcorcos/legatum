@@ -350,8 +350,9 @@ export function compassFrom(to: Hex, from: Hex): string {
 
 /**
  * What the city's Walls do to this attack (core `WallsForecast`): the Walls bar takes the hit first, at half damage unless the attacking unit
- * has Siege. An Industrial or later land unit has Siege built in at its own era tier. `siegeTier` is the viewer's own siege tier (core `data::siege_tier`), so the hint to buy Siege is shown only to a
- * player who knows Mathematics. Null when the target has no Walls.
+ * has Siege. Industrial+ melee/ranged units and mechanised armour (Early Tank onward) have Siege built in at their own era tier; horse-mounted
+ * units never have Siege. `siegeTier` is the viewer's own siege tier (core `data::siege_tier`, or 0 when the unit cannot equip Siege), so the
+ * hint to buy Siege is shown only to a player who knows Mathematics and for an eligible unit. Null when the target has no Walls.
  */
 /** The tech whose Siege reaches the next Walls level, keyed by the level bought Siege covers now. */
 const NEXT_SIEGE_TECH: Record<number, string> = { 1: 'Machinery', 2: 'Metallurgy' };

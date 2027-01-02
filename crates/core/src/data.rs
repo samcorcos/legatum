@@ -1533,9 +1533,10 @@ pub fn available_to_player_for(
     available_to_faction_for(rules, faction, item)
 }
 
-/// The first era (0-based, `unit_era_tier`) whose land military units have Siege built in:
-/// Industrial (designer, 2026-10-28). Rifleman, Cavalry, Field Cannon and every later land unit
-/// cover Walls levels through their own 0-based era tier, whatever their owner knows.
+/// The first era (0-based, `unit_era_tier`) whose non-horse land military units have Siege built
+/// in: Industrial (designer, 2026-10-28; horse-mounted units excluded, maintainer 2027-01-02,
+/// #5384). Rifleman, Field Cannon, armour from Early Tank on, and every later melee or ranged
+/// unit cover Walls levels through their own 0-based era tier, whatever their owner knows.
 pub const BUILT_IN_SIEGE_ERA: u8 = 4;
 
 /// The highest Walls level (`wall_tier`): level IX.
@@ -1568,10 +1569,13 @@ pub fn can_auto_explore(kind: UnitKind) -> bool {
     kind == UnitKind::Scout || land_military(kind)
 }
 
-/// Whether a unit of this kind has Siege built in: a land military unit of the Industrial era
-/// or later (`BUILT_IN_SIEGE_ERA`). It is never bought, uses no Iron, and covers the unit’s own era tier.
+/// Whether a unit of this kind has Siege built in: a non-horse land military unit of the
+/// Industrial era or later (`BUILT_IN_SIEGE_ERA`) — Industrial+ melee and ranged units, plus
+/// mechanised armour from Early Tank onward (#5384). Horse-mounted units (`is_horse_mounted`,
+/// including Industrial Cavalry) never have Siege. It is never bought, uses no Iron/Steel, and
+/// covers the unit’s own era tier.
 pub fn built_in_siege(kind: UnitKind) -> bool {
-    land_military(kind) && unit_era_tier(kind) >= BUILT_IN_SIEGE_ERA
+    land_military(kind) && !is_horse_mounted(kind) && unit_era_tier(kind) >= BUILT_IN_SIEGE_ERA
 }
 
 /// Steel's gun line can fire over terrain when its team sees the target.
@@ -1586,27 +1590,30 @@ pub fn indirect_fire(kind: UnitKind, knows_steel: bool) -> bool {
         )
 }
 
-/// Units that can be given Siege: land military units (not Scouts, not aircraft) before the
-/// Industrial era. Later ones have it built in (`built_in_siege`).
+/// Units that can be given Siege: pre-Industrial melee and ranged units (not Scouts, not aircraft,
+/// not horse-mounted units; #5384). Industrial+ melee/ranged and mechanised armour have it built
+/// in (`built_in_siege`); horse-mounted units never have Siege.
 pub fn can_have_siege(kind: UnitKind) -> bool {
-    land_military(kind) && !built_in_siege(kind)
+    land_military(kind) && !is_horse_mounted(kind) && !built_in_siege(kind)
 }
 
-/// Whether a unit fights walled cities with Siege: built in, or bought (`bought`, `Unit::siege`).
+/// Whether a unit fights walled cities with Siege: built in, or bought on an eligible unit
+/// (`bought`, `Unit::siege`).
 pub fn has_siege(kind: UnitKind, bought: bool) -> bool {
-    built_in_siege(kind) || (bought && !is_aircraft(kind))
+    built_in_siege(kind) || (bought && can_have_siege(kind))
 }
 
 /// The Walls tier a unit's attacks on a city ignore, the one source for the rule
 /// (`rules::battle::siege_cover`, `forecast::siege_cover`, the AI): the unit’s era tier for built-in
-/// Siege, else the owner's siege tier (`siege_tier`) when the unit bought Siege (`bought_with`
-/// holds the owner's technologies then, `None` when it has none), else 0. Aircraft get 0.
+/// Siege, else the owner's siege tier (`siege_tier`) when an eligible unit bought Siege
+/// (`bought_with` holds the owner's technologies then, `None` when it has none), else 0.
+/// Horse-mounted units, Scouts, and aircraft get 0.
 pub fn siege_cover(kind: UnitKind, bought_with: Option<&KindSet<TechId>>) -> u8 {
     if built_in_siege(kind) {
         unit_era_tier(kind)
     } else {
         bought_with
-            .filter(|_| !is_aircraft(kind))
+            .filter(|_| can_have_siege(kind))
             .map_or(0, siege_tier)
     }
 }
