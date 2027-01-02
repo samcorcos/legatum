@@ -17,7 +17,7 @@ export function showTrade(side?: 'buy' | 'sell') {
 }
 /** An empire in the Diplomacy section, or the list of them. `stay`: switch inside an already-open panel without zooming out. */
 export function showEmpire(team: TeamId | null, stay = false) {
-  if (stay) openSection('Diplomacy'); else openPanel('Diplomacy');
+  if (stay && useEmpirePanel.getState().beside) openSection('Diplomacy'); else openPanel('Diplomacy');
   useGame.getState().set({ diplomacyTeam: team });
 }
 /** The Relations tab of the Diplomacy section: active Wars, Alliances and the full table. */
