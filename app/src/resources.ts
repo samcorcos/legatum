@@ -41,6 +41,8 @@ export const SUPPLY_PER_MINE: number = RULES.supply.perMine;
 /** What a full Medium deposit adds to a site's quality; bigger ones add more (core `resources::site_value`). */
 export const DEPOSIT_SITE_VALUE: number = RULES.supply.depositSiteValue;
 export const LOW_DEPOSIT_TURNS: number = RULES.supply.lowDepositTurns;
+/** Reserves added to each matching owned deposit by a replenishment technology in Industry mode. */
+export const REPLENISH_AMOUNT: number = RULES.supply.replenishAmount;
 /** What each size of deposit holds at first. */
 export const DEPOSIT_HOLDS = Object.fromEntries(RULES.supply.deposits.map((d) => [d.size, d.holds])) as Record<DepositSize, number>;
 /** The part of a deposit still in the ground, 0 to 1. */

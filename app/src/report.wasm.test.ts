@@ -323,6 +323,7 @@ const BUILD: { [T in Type]: (p: Chooser) => Omit<Of<T>, 'type'> } = {
   BarbarianCampCleared: (p) => ({ camp: 1, at: p.tile(), by: p.player(false), unit: p.chance(0.8) ? p.unit() : null, gold: p.of([0, 50]), ...(p.chance(0.2) ? { bombed: true } : {}), ...(p.chance(0.2) ? { food: p.food() } : {}) }),
   DepositLow: (p) => ({ player: p.player(false), resource: p.of(RESOURCES), city: p.chance() ? p.city() : null, at: p.tile(), left: 10, turns: p.chance() ? 10 : 1 }),
   DepositEmpty: (p) => ({ player: p.player(false), resource: p.of(RESOURCES), city: p.chance() ? p.city() : null, at: p.tile() }),
+  DepositsReplenished: (p) => { const deposits = 1 + p.int(2); return { player: p.player(false), tech: p.of(['Metallurgy', 'SteamPower', 'Electricity'] as const), resource: p.of(['Iron', 'Coal'] as const), deposits, revived: p.int(deposits + 1), amount: 50 }; },
   ResourcesRevealed: (p) => ({ player: p.player(false), resource: p.of(RESOURCES), city: p.chance() ? p.city() : null, sources: 1, supply: 2 }),
   UnitPromoted: (p) => ({ unit: p.unit(), owner: p.player(), unit_kind: p.kind(), level: 1 + p.int(3), healed: p.of([0, 20]), at: p.tile() }),
   UnitSpecialized: (p) => ({ unit: p.unit(), owner: p.player(), unit_kind: p.kind(), perk: p.of(['Vanguard', 'FieldBattery', 'Raider'] as const), at: p.tile() }),

@@ -429,6 +429,56 @@ impl Planner<'_> {
         gain.min(140)
     }
 
+    /// One-time value of the reserves `tech` adds to owned deposits — including empty ones
+    /// ([`resources::replenish_resources`]). Valued as a one-time amount rather than per-turn
+    /// income: ore dug within the horizon counts in full, reserves beyond it at a quarter.
+    fn replenish_deposits_value(&self, tech: TechId) -> i32 {
+        use legatum_core::resources;
+        let v = self.view();
+        if !v.rule_experiments.industry {
+            return 0;
+        }
+        let affected = resources::replenish_resources(tech);
+        if affected.is_empty() {
+            return 0;
+        }
+        let double = self.faction == Faction::Germany
+            && self.rule_on(legatum_core::experiments::FactionRule::GermanyDoubleSupply);
+        let mult = if double { 2 } else { 1 };
+        let mut after_techs: legatum_core::kind_set::KindSet<TechId> =
+            v.research.known.iter().copied().collect();
+        after_techs.insert(tech);
+        let gain: i32 = affected
+            .iter()
+            .map(|&r| {
+                let rate = resources::dig_rate(v.rule_experiments, &after_techs, r, true);
+                let horizon_cap = rate * crate::supply_value::HORIZON;
+                let effective: i32 = v
+                    .tiles
+                    .iter()
+                    .filter(|t| t.owner == Some(v.me))
+                    .filter_map(|t| {
+                        if t.resource == Some(r) {
+                            Some(t.ground.map_or(0, |g| g.left))
+                        } else if t.resource.is_none() && t.emptied == Some(r) {
+                            Some(0)
+                        } else {
+                            None
+                        }
+                    })
+                    .map(|left| {
+                        let near = (left + resources::REPLENISH_AMOUNT).min(horizon_cap)
+                            - left.min(horizon_cap);
+                        let far = resources::REPLENISH_AMOUNT - near;
+                        (near + far / 4) * mult
+                    })
+                    .sum();
+                crate::supply_value::own_lump_gain(v, r, effective)
+            })
+            .sum();
+        gain.min(140)
+    }
+
     fn mongol_iron_push(&self) -> bool {
         let known = &self.view().research.known;
         self.mongol_horde()
@@ -916,11 +966,12 @@ impl Planner<'_> {
                 TechId::Industrialization => {
                     100 + k.economy + k.military / 2 + self.decisions.industry_tech_bonus
                 }
-                // The Suez Canal, +1 Production from Mines on a resource, and faster digging.
+                // The Suez Canal, +1 Production from Mines on a resource, faster digging and replenishment.
                 TechId::SteamPower => {
                     35 + k.economy / 2
                         + self.ctx.own_cities.len() as i32 * 6
                         + self.faster_digging_value(tech)
+                        + self.replenish_deposits_value(tech)
                 }
                 TechId::Railways => 35 + k.aggression / 2 + k.economy / 4,
                 TechId::MilitaryScience => {
@@ -943,12 +994,13 @@ impl Planner<'_> {
                 TechId::AssemblyLine => 45 + k.economy + self.ctx.own_cities.len() as i32 * 8,
                 TechId::Combustion => 45 + k.military / 2 + k.economy / 2,
                 // The Stock Exchange, the Gold line's third building.
-                // The Stock Exchange, +1 Science per University family, and faster digging.
+                // The Stock Exchange, +1 Science per University family, faster digging and replenishment.
                 TechId::Electricity => {
                     80 + k.economy
                         + k.science / 2
                         + if broke { 120 } else { 0 }
                         + self.faster_digging_value(tech)
+                        + self.replenish_deposits_value(tech)
                 }
                 // The Research Lab.
                 TechId::Electronics => 100 + k.economy + k.science,
@@ -979,9 +1031,13 @@ impl Planner<'_> {
                             .map(|d| d.yields.total.production / 5)
                             .sum::<i32>()
                 }
+                TechId::Metallurgy => {
+                    20 + k.military / 2
+                        + if arms_race { 60 } else { 0 }
+                        + self.replenish_deposits_value(tech)
+                }
                 // Unit lineages that arrive with the units update: wanted for the army.
-                TechId::Metallurgy
-                | TechId::ReplaceableParts
+                TechId::ReplaceableParts
                 | TechId::Rifling
                 | TechId::Cannonry
                 | TechId::Automobile
@@ -1674,5 +1730,93 @@ mod tests {
                 "Normal Athens should add +120 science/air-line priority to {tech:?} over Easy"
             );
         }
+    }
+
+    #[test]
+    fn replenish_deposits_adds_value_for_owned_and_emptied_deposits_in_industry() {
+        let known: Vec<TechId> = TechId::ALL
+            .into_iter()
+            .filter(|t| eras::era_of_tech(*t) <= 2)
+            .collect();
+        let make = |industry: bool, emptied_iron: bool, emptied_coal: bool| {
+            let mut v = ViewBuilder::new(16, 12)
+                .faction(Faction::India)
+                .known_techs(&known)
+                .city(1, ME, off(5, 5), 6)
+                .build();
+            v.rule_experiments.industry = industry;
+            if industry {
+                v.industry = Some(legatum_core::industry::IndustryView {
+                    forge_cities: vec![legatum_core::CityId(1)],
+                    ..Default::default()
+                });
+            }
+            for kind in [
+                legatum_core::SupplyKind::Iron,
+                legatum_core::SupplyKind::Coal,
+                legatum_core::SupplyKind::Steel,
+            ] {
+                v.stockpiles.push(crate::fixture::stockpile(kind, 0, 0));
+            }
+            if emptied_iron {
+                let i = v.index(off(6, 5)).unwrap();
+                v.tiles[i].owner = Some(ME);
+                v.tiles[i].emptied = Some(legatum_core::resources::Resource::Iron);
+            }
+            if emptied_coal {
+                let i = v.index(off(5, 6)).unwrap();
+                v.tiles[i].owner = Some(ME);
+                v.tiles[i].emptied = Some(legatum_core::resources::Resource::Coal);
+            }
+            v
+        };
+
+        let none = make(true, false, false);
+        let iron = make(true, true, false);
+        let coal = make(true, false, true);
+        let non_ind = make(false, true, true);
+
+        let p_none = Planner::new(&none, Knobs::for_faction(Faction::India), Faction::India, 7);
+        let p_iron = Planner::new(&iron, Knobs::for_faction(Faction::India), Faction::India, 7);
+        let p_coal = Planner::new(&coal, Knobs::for_faction(Faction::India), Faction::India, 7);
+        let p_non = Planner::new(
+            &non_ind,
+            Knobs::for_faction(Faction::India),
+            Faction::India,
+            7,
+        );
+
+        assert_eq!(p_none.replenish_deposits_value(TechId::Metallurgy), 0);
+        assert!(
+            p_iron.replenish_deposits_value(TechId::Metallurgy) > 0,
+            "emptied Iron deposit must raise Metallurgy value"
+        );
+        assert!(
+            p_iron.tech_value(TechId::Metallurgy) > p_none.tech_value(TechId::Metallurgy),
+            "Metallurgy tech_value should rise with an emptied Iron deposit"
+        );
+        assert!(
+            p_coal.replenish_deposits_value(TechId::SteamPower) > 0,
+            "emptied Coal deposit must raise Steam Power value"
+        );
+        assert!(
+            p_coal.replenish_deposits_value(TechId::Electricity) > 0,
+            "emptied Coal deposit must raise Electricity value"
+        );
+        assert_eq!(
+            p_coal.replenish_deposits_value(TechId::Metallurgy),
+            0,
+            "Metallurgy does not replenish Coal"
+        );
+        assert_eq!(
+            p_non.replenish_deposits_value(TechId::Metallurgy),
+            0,
+            "non-Industry mode gets no replenishment value"
+        );
+        assert_eq!(
+            p_non.replenish_deposits_value(TechId::SteamPower),
+            0,
+            "non-Industry mode gets no replenishment value"
+        );
     }
 }

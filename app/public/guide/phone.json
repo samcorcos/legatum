@@ -556,7 +556,7 @@
     },
     {
      "k": "p",
-     "t": "**Deposits run out.** Deposits hold 50 (Small), 100 (Medium), 200 (Large) or 400 (Vast). Extraction depletes them (half rate for Germany). Medallion size and ring show remaining life, warning in the report at 10 turns; click a top-bar resource for details. Empty deposits become ordinary land."
+     "t": "**Deposits run out.** Deposits hold 50 (Small), 100 (Medium), 200 (Large) or 400 (Vast). Extraction depletes them (half rate for Germany). Medallion size and ring show remaining life, warning in the report at 10 turns; click a top-bar resource for details. Empty deposits become ordinary land. Finishing Metallurgy adds 50 to each Iron deposit in your borders, and Steam Power and Electricity add 50 to each Iron and Coal deposit, even empty ones. An empty deposit on Hills keeps its Mine and pays again at once; one on Forest or Tundra needs a new Mine."
     },
     {
      "k": "p",
@@ -2472,7 +2472,7 @@
     },
     {
      "k": "p",
-     "t": "**In the game.** Unlocks Venetian Arsenal and Cuirassier. Knights can upgrade to Cuirassiers. Siege: full damage to Walls up to level III."
+     "t": "**In the game.** Unlocks Venetian Arsenal and Cuirassier. Knights can upgrade to Cuirassiers. Siege: full damage to Walls up to level III. Adds 50 Iron to each Iron deposit in your borders, even empty ones."
     },
     {
      "k": "h",
@@ -2536,7 +2536,7 @@
     },
     {
      "k": "p",
-     "t": "**In the game.** Unlocks Suez Canal. Mines on a resource +1 Production. Iron and Coal Mines give 1 more a turn."
+     "t": "**In the game.** Unlocks Suez Canal. Mines on a resource +1 Production. Iron and Coal Mines give 1 more a turn. Adds 50 to each Iron and Coal deposit in your borders, even empty ones."
     },
     {
      "k": "h",
@@ -2600,7 +2600,7 @@
     },
     {
      "k": "p",
-     "t": "**In the game.** Unlocks Stock Exchange. +1 Science for each University and Research Lab. Every Mine and Oil Well on a deposit gives 1 more a turn."
+     "t": "**In the game.** Unlocks Stock Exchange. +1 Science for each University and Research Lab. Every Mine and Oil Well on a deposit gives 1 more a turn. Adds 50 to each Iron and Coal deposit in your borders, even empty ones."
     },
     {
      "k": "h",

@@ -56,6 +56,9 @@ pub const DEPOSITS_PER_POCKET: usize = 4;
 pub const POCKET_SPACING: i32 = 5;
 /// Land tiles per deposit of each strategic resource, guaranteed ones included.
 pub const LAND_TILES_PER_DEPOSIT: usize = 45;
+/// Land tiles per Iron deposit, guaranteed ones included (Iron feeds both Forges and Munitions
+/// Works from the Classical era on; maintainer, 2027-01-02, #5398).
+pub const IRON_LAND_TILES_PER_DEPOSIT: usize = 36;
 
 /// Resources that can guarantee a start's Food/Production without tilting quality.
 const START_BONUS_TYPES: [Resource; 3] = [Resource::Wheat, Resource::Cattle, Resource::Stone];
@@ -203,7 +206,12 @@ pub fn place(
     // 4. Extra Copper and Iron on their own terrain away from the starts.
     for (step, (resource, _, _)) in GUARANTEES.into_iter().enumerate() {
         let mut rng = stream(4 + 16 * step as u64);
-        let target = (land / LAND_TILES_PER_DEPOSIT).max(starts.len());
+        let per_deposit = if resource == Resource::Iron {
+            IRON_LAND_TILES_PER_DEPOSIT
+        } else {
+            LAND_TILES_PER_DEPOSIT
+        };
+        let target = (land / per_deposit).max(starts.len());
         let mut placed = count(map, resource);
         let open: Vec<Hex> = map
             .hexes()

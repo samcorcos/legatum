@@ -1370,12 +1370,16 @@ pub fn tech_card_effects_in(
         return effects;
     }
     match tech {
+        TechId::Metallurgy => {
+            effects.push("Adds 50 Iron to each Iron deposit in your borders, even empty ones.");
+        }
         TechId::SteamPower => {
             effects.push(if faction == Faction::Germany {
                 "Iron and Coal Mines give 2 more a turn"
             } else {
                 "Iron and Coal Mines give 1 more a turn"
             });
+            effects.push("Adds 50 to each Iron and Coal deposit in your borders, even empty ones.");
         }
         TechId::Electricity => {
             effects.push(if faction == Faction::Germany {
@@ -1383,6 +1387,7 @@ pub fn tech_card_effects_in(
             } else {
                 "Every Mine and Oil Well on a deposit gives 1 more a turn"
             });
+            effects.push("Adds 50 to each Iron and Coal deposit in your borders, even empty ones.");
         }
         TechId::FusionPower => {
             effects.retain(|line| !line.contains("Coal or Oil"));

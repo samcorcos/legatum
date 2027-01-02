@@ -692,6 +692,9 @@ pub fn learn(
     if first_time && tech == TechId::RecursiveAi {
         crate::visibility::reveal_all_to_team(state, player);
     }
+    if first_time {
+        crate::resources::replenish_on_tech(state, player, tech, events);
+    }
     let after = current_era(&state.player(player).techs);
     for era in before + 1..=after {
         let first = !state.era_firsts.contains_key(&era);

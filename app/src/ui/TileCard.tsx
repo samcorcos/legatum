@@ -180,7 +180,7 @@ export function TileCard({ view: shown, hex, anchor, routeWarning, blockedReason
           <div>
             <b className="tilecard-lead-name">{RESOURCE_INFO[resource].name}</b>
             <span className={`tilecard-lead-kind ${isStrategic(resource) ? 'strategic' : 'bonus'}`}>{isStrategic(resource) ? 'Strategic' : 'Bonus'} resource</span>
-            {t.ground && <span className={`tilecard-ground${runningLow(t.ground, digRate(view, resource, t.owner)) ? ' low' : ''}`} data-testid="tile-ground">{t.ground.size} deposit: {t.ground.left} of {DEPOSIT_HOLDS[t.ground.size]} left</span>}
+            {t.ground && <span className={`tilecard-ground${runningLow(t.ground, digRate(view, resource, t.owner)) ? ' low' : ''}`} data-testid="tile-ground">{t.ground.size} deposit: {t.ground.left > DEPOSIT_HOLDS[t.ground.size] ? `${t.ground.left} left` : `${t.ground.left} of ${DEPOSIT_HOLDS[t.ground.size]} left`}</span>}
             {city ? null : <span className="muted tilecard-lead-place">{placeName(view, hex)}</span>}
           </div>
         </div>

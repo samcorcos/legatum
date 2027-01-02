@@ -193,6 +193,21 @@ it('a resource leads its tile with a big medallion, short benefit lines, then th
   await act(async () => root.unmount());
 });
 
+it('shows only the total left when replenishment pushes a deposit above its starting size', async () => {
+  const v = view('India');
+  const i = tileIndex({ q: 1, r: 1 }, v.width, v.height);
+  (v.tiles[i] as { terrain: string }).terrain = 'Hills';
+  (v.tiles[i] as { resource?: string }).resource = 'Iron';
+  v.tiles[i]!.ground = { size: 'Medium', left: 150 };
+  (v as unknown as { research: { known: string[] } }).research = { known: ['Mining'] };
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  const host = document.createElement('div'); document.body.append(host);
+  const root = createRoot(host);
+  await act(async () => root.render(createElement(TileCard, { view: v, hex: { q: 1, r: 1 } })));
+  expect(host.querySelector('[data-testid="tile-ground"]')!.textContent).toBe('Medium deposit: 150 left');
+  await act(async () => root.unmount());
+});
+
 /** A minimal own or foreign city at (1,1), for the tile card's production line. */
 function cardWithCity(owner: number, detail: CityDetail | null) {
   const city = {

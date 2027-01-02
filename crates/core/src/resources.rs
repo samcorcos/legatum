@@ -209,6 +209,9 @@ pub fn is_strategic(resource: Resource) -> bool {
 pub const SUPPLY_PER_MINE: i32 = 1;
 /// The turn report warns when a deposit has this many turns left.
 pub const LOW_DEPOSIT_TURNS: i32 = 10;
+/// Reserves added to each matching deposit inside an empire's borders when it finishes a
+/// replenishment technology in Industry mode (`replenish_resources`; maintainer, 2027-01-02, #5398).
+pub const REPLENISH_AMOUNT: i32 = 50;
 
 /// How much a strategic deposit holds when the game starts.
 #[derive(
@@ -262,11 +265,39 @@ pub fn ground(tile: &Tile) -> Option<Ground> {
     })
 }
 
+/// Strategic resources whose owned deposits (active and emptied) gain [`REPLENISH_AMOUNT`]
+/// when an empire finishes `tech` in Industry mode (maintainer, 2027-01-02, #5398).
+pub fn replenish_resources(tech: TechId) -> &'static [Resource] {
+    match tech {
+        TechId::Metallurgy => &[Resource::Iron],
+        TechId::SteamPower | TechId::Electricity => &[Resource::Iron, Resource::Coal],
+        _ => &[],
+    }
+}
+
+/// Technologies that add [`REPLENISH_AMOUNT`] to owned deposits of `resource` in Industry mode.
+pub fn replenish_techs(resource: Resource) -> &'static [TechId] {
+    match resource {
+        Resource::Iron => &[TechId::Metallurgy, TechId::SteamPower, TechId::Electricity],
+        Resource::Coal => &[TechId::SteamPower, TechId::Electricity],
+        _ => &[],
+    }
+}
+
+/// Lowest `tile.dug` a game with `players` empires can reach for `resource`: each empire may
+/// refill a deposit once per technology in [`replenish_techs`], and a captured deposit can be
+/// refilled again by its new owner's research.
+pub(crate) fn min_dug(resource: Resource, players: usize) -> i32 {
+    -REPLENISH_AMOUNT * replenish_techs(resource).len() as i32 * players as i32
+}
+
 /// Whether the tile's record of its deposit agrees with itself: something is left in a strategic
-/// deposit, and land without one, or worked out, holds nothing.
-pub(crate) fn ground_holds(tile: &Tile) -> bool {
-    if tile.resource.is_some_and(is_strategic) {
-        (0..tile.deposit_size.holds()).contains(&tile.dug) && tile.emptied.is_none()
+/// deposit (negative `dug` allowed down to [`min_dug`] from replenishment technologies), and land
+/// without one, or worked out, holds nothing.
+pub(crate) fn ground_holds(tile: &Tile, players: usize) -> bool {
+    if let Some(r) = tile.resource.filter(|r| is_strategic(*r)) {
+        (min_dug(r, players)..tile.deposit_size.holds()).contains(&tile.dug)
+            && tile.emptied.is_none()
     } else {
         tile.dug == 0
             && tile.deposit_size.is_medium()
@@ -607,6 +638,62 @@ fn exhaust(tile: &mut Tile, resource: Resource) {
     tile.deposit_size = DepositSize::default();
     tile.low_warned = None;
     tile.emptied = Some(resource);
+}
+
+/// One-time deposit replenishment when `player` finishes `tech` for the first time in Industry
+/// mode: every active or emptied deposit of each resource in [`replenish_resources`] inside
+/// `player`'s borders gains [`REPLENISH_AMOUNT`]. Emits one [`Event::DepositsReplenished`] per
+/// resource that changed at least one deposit.
+pub(crate) fn replenish_on_tech(
+    state: &mut GameState,
+    player: PlayerId,
+    tech: TechId,
+    events: &mut Vec<Event>,
+) {
+    let rules = state.setup.rule_experiments;
+    if !rules.industry {
+        return;
+    }
+    let resources = replenish_resources(tech);
+    if resources.is_empty() {
+        return;
+    }
+    let techs = state.player(player).techs.clone();
+    for &resource in resources {
+        if !known_to(rules, resource, &techs) {
+            continue;
+        }
+        let mut deposits = 0u32;
+        let mut revived = 0u32;
+        for tile in &mut state.map.tiles {
+            if tile.owner != Some(player) {
+                continue;
+            }
+            if tile.resource == Some(resource) {
+                tile.dug -= REPLENISH_AMOUNT;
+                tile.low_warned = None;
+                deposits += 1;
+            } else if tile.resource.is_none() && tile.emptied == Some(resource) {
+                tile.resource = Some(resource);
+                tile.emptied = None;
+                tile.deposit_size = DepositSize::Small;
+                tile.dug = 0;
+                tile.low_warned = None;
+                deposits += 1;
+                revived += 1;
+            }
+        }
+        if deposits > 0 {
+            events.push(Event::DepositsReplenished {
+                player,
+                tech,
+                resource,
+                deposits,
+                revived,
+                amount: REPLENISH_AMOUNT,
+            });
+        }
+    }
 }
 
 pub fn mine_supply_gain(faction: Faction, off: crate::experiments::FactionRuleSet) -> i32 {
@@ -964,6 +1051,13 @@ pub(crate) fn inactive_advice(
 pub type SourceCounts = BTreeMap<(PlayerId, Resource, Option<CityId>), (u32, i32)>;
 
 pub fn source_counts(state: &GameState) -> SourceCounts {
+    source_counts_with(state, |_, _, _| false)
+}
+
+fn source_counts_with(
+    state: &GameState,
+    skip: impl Fn(usize, PlayerId, Resource) -> bool,
+) -> SourceCounts {
     let mut counts = SourceCounts::new();
     let mut alive = [false; 256];
     for p in &state.players {
@@ -979,7 +1073,7 @@ pub fn source_counts(state: &GameState) -> SourceCounts {
         let Some(owner) = t.owner else {
             continue;
         };
-        if !alive[owner.0 as usize] {
+        if !alive[owner.0 as usize] || skip(i, owner, r) {
             continue;
         }
         let player = state.player(owner);
@@ -1003,9 +1097,29 @@ pub fn source_counts(state: &GameState) -> SourceCounts {
 }
 
 /// Team-private report lines: "Iron found near Brasslock: +2 Iron a turn", and a reveal
-/// with no deposit inside your borders yet.
-pub fn announce(before: &SourceCounts, state: &GameState, events: &mut Vec<Event>) {
-    let after = source_counts(state);
+/// with no deposit inside your borders yet. Deposits revived by replenishment this turn are
+/// skipped so they are reported once through [`Event::DepositsReplenished`].
+pub fn announce(
+    before: &SourceCounts,
+    start: &GameState,
+    state: &GameState,
+    events: &mut Vec<Event>,
+) {
+    let replenished: Vec<(PlayerId, Resource)> = events
+        .iter()
+        .filter_map(|e| match e {
+            Event::DepositsReplenished {
+                player, resource, ..
+            } => Some((*player, *resource)),
+            _ => None,
+        })
+        .collect();
+    let after = source_counts_with(state, |i, owner, r| {
+        let before_tile = &start.map.tiles[i];
+        before_tile.resource.is_none()
+            && before_tile.emptied == Some(r)
+            && replenished.contains(&(owner, r))
+    });
     for (&(player, resource, city), &(n, supply)) in &after {
         let (old, old_supply) = before
             .get(&(player, resource, city))

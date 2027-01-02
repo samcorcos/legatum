@@ -2136,6 +2136,21 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         tone: toneFor(e.player, false),
       });
     }
+    case 'DepositsReplenished': {
+      const name = RESOURCE_INFO[e.resource].name;
+      const tech = techName(e.tech, ctx.industry);
+      const target = e.deposits === 1 ? `1 ${name} deposit` : `each of ${e.deposits} ${name} deposits`;
+      const revived = e.revived === 0
+        ? ''
+        : e.deposits === 1
+          ? ' (was empty)'
+          : ` (${e.revived} ${e.revived === 1 ? 'was' : 'were'} empty)`;
+      return line('economy', `${tech} added ${e.amount} ${name} to ${target} in ${possessive(ctx, e.player).replace(/^Your$/, 'your')} borders${revived}`, {
+        players: [e.player],
+        weight: mine(e.player) ? 2 : 0,
+        tone: toneFor(e.player),
+      });
+    }
     case 'SiegeBought':
       return line('economy', e.gold > 0
         ? `${unitLabel(ctx, e.unit, e.owner)} bought Siege for ${e.gold} Gold: full damage to Walls`

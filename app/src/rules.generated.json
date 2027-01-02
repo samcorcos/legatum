@@ -12388,7 +12388,8 @@
         "CompositeArmour": [],
         "Electricity": [
           "+1 Science per University family",
-          "Every Mine and Oil Well on a deposit gives 1 more a turn"
+          "Every Mine and Oil Well on a deposit gives 1 more a turn",
+          "Adds 50 to each Iron and Coal deposit in your borders, even empty ones."
         ],
         "FusionPower": [
           "+5 Production in every city"
@@ -12402,6 +12403,11 @@
         "MechanisedWarfare": [
           "Infantry can upgrade to Mechanised Infantry: 3 moves",
           "Tanks can upgrade to Main Battle Tanks"
+        ],
+        "Metallurgy": [
+          "Knights can upgrade to Cuirassiers",
+          "Siege: full damage to Walls up to level III",
+          "Adds 50 Iron to each Iron deposit in your borders, even empty ones."
         ],
         "MilitaryEngineering": [],
         "Penicillin": [
@@ -12431,7 +12437,8 @@
         ],
         "SteamPower": [
           "Mines on a resource +1 Production",
-          "Iron and Coal Mines give 1 more a turn"
+          "Iron and Coal Mines give 1 more a turn",
+          "Adds 50 to each Iron and Coal deposit in your borders, even empty ones."
         ]
       },
       "Aztecs": {
@@ -12442,7 +12449,8 @@
         "CompositeArmour": [],
         "Electricity": [
           "+1 Science per University family",
-          "Every Mine and Oil Well on a deposit gives 1 more a turn"
+          "Every Mine and Oil Well on a deposit gives 1 more a turn",
+          "Adds 50 to each Iron and Coal deposit in your borders, even empty ones."
         ],
         "FusionPower": [
           "+5 Production in every city"
@@ -12456,6 +12464,10 @@
         "MechanisedWarfare": [
           "Infantry can upgrade to Mechanised Infantry: 3 moves",
           "Tanks can upgrade to Main Battle Tanks"
+        ],
+        "Metallurgy": [
+          "Siege: full damage to Walls up to level III",
+          "Adds 50 Iron to each Iron deposit in your borders, even empty ones."
         ],
         "MilitaryEngineering": [],
         "Penicillin": [
@@ -12485,7 +12497,8 @@
         ],
         "SteamPower": [
           "Mines on a resource +1 Production",
-          "Iron and Coal Mines give 1 more a turn"
+          "Iron and Coal Mines give 1 more a turn",
+          "Adds 50 to each Iron and Coal deposit in your borders, even empty ones."
         ]
       },
       "Byzantium": {
@@ -12502,7 +12515,8 @@
         "CompositeArmour": [],
         "Electricity": [
           "+1 Science per University family",
-          "Every Mine and Oil Well on a deposit gives 1 more a turn"
+          "Every Mine and Oil Well on a deposit gives 1 more a turn",
+          "Adds 50 to each Iron and Coal deposit in your borders, even empty ones."
         ],
         "FusionPower": [
           "+5 Production in every city"
@@ -12516,6 +12530,11 @@
         "MechanisedWarfare": [
           "Infantry can upgrade to Mechanised Infantry: 3 moves",
           "Tanks can upgrade to Main Battle Tanks"
+        ],
+        "Metallurgy": [
+          "Knights can upgrade to Cuirassiers",
+          "Siege: full damage to Walls up to level III",
+          "Adds 50 Iron to each Iron deposit in your borders, even empty ones."
         ],
         "MilitaryEngineering": [],
         "Penicillin": [
@@ -12545,7 +12564,8 @@
         ],
         "SteamPower": [
           "Mines on a resource +1 Production",
-          "Iron and Coal Mines give 1 more a turn"
+          "Iron and Coal Mines give 1 more a turn",
+          "Adds 50 to each Iron and Coal deposit in your borders, even empty ones."
         ]
       },
       "Celts": {
@@ -12562,7 +12582,8 @@
         "CompositeArmour": [],
         "Electricity": [
           "+1 Science per University family",
-          "Every Mine and Oil Well on a deposit gives 1 more a turn"
+          "Every Mine and Oil Well on a deposit gives 1 more a turn",
+          "Adds 50 to each Iron and Coal deposit in your borders, even empty ones."
         ],
         "FusionPower": [
           "+5 Production in every city"
@@ -12576,6 +12597,11 @@
         "MechanisedWarfare": [
           "Infantry can upgrade to Mechanised Infantry: 3 moves",
           "Tanks can upgrade to Main Battle Tanks"
+        ],
+        "Metallurgy": [
+          "Knights can upgrade to Cuirassiers",
+          "Siege: full damage to Walls up to level III",
+          "Adds 50 Iron to each Iron deposit in your borders, even empty ones."
         ],
         "MilitaryEngineering": [],
         "Penicillin": [
@@ -12605,7 +12631,8 @@
         ],
         "SteamPower": [
           "Mines on a resource +1 Production",
-          "Iron and Coal Mines give 1 more a turn"
+          "Iron and Coal Mines give 1 more a turn",
+          "Adds 50 to each Iron and Coal deposit in your borders, even empty ones."
         ]
       },
       "Egypt": {
@@ -12622,7 +12649,8 @@
         "CompositeArmour": [],
         "Electricity": [
           "+1 Science per University family",
-          "Every Mine and Oil Well on a deposit gives 1 more a turn"
+          "Every Mine and Oil Well on a deposit gives 1 more a turn",
+          "Adds 50 to each Iron and Coal deposit in your borders, even empty ones."
         ],
         "FusionPower": [],
         "Gunpowder": [],
@@ -12634,6 +12662,11 @@
         "MechanisedWarfare": [
           "Infantry can upgrade to Mechanised Infantry: 3 moves",
           "Tanks can upgrade to Main Battle Tanks"
+        ],
+        "Metallurgy": [
+          "Knights can upgrade to Cuirassiers",
+          "Siege: full damage to Walls up to level III",
+          "Adds 50 Iron to each Iron deposit in your borders, even empty ones."
         ],
         "MilitaryEngineering": [],
         "Penicillin": [
@@ -12662,7 +12695,8 @@
           "Hangars hold 3 aircraft"
         ],
         "SteamPower": [
-          "Iron and Coal Mines give 1 more a turn"
+          "Iron and Coal Mines give 1 more a turn",
+          "Adds 50 to each Iron and Coal deposit in your borders, even empty ones."
         ]
       },
       "Germany": {
@@ -12679,7 +12713,8 @@
         "CompositeArmour": [],
         "Electricity": [
           "+1 Science per University family",
-          "Every Mine and Oil Well on a deposit gives 2 more a turn"
+          "Every Mine and Oil Well on a deposit gives 2 more a turn",
+          "Adds 50 to each Iron and Coal deposit in your borders, even empty ones."
         ],
         "FusionPower": [
           "+5 Production in every city"
@@ -12693,6 +12728,11 @@
         "MechanisedWarfare": [
           "Infantry can upgrade to Mechanised Infantry: 3 moves",
           "Tanks can upgrade to Main Battle Tanks"
+        ],
+        "Metallurgy": [
+          "Knights can upgrade to Cuirassiers",
+          "Siege: full damage to Walls up to level III",
+          "Adds 50 Iron to each Iron deposit in your borders, even empty ones."
         ],
         "MilitaryEngineering": [],
         "Penicillin": [
@@ -12722,7 +12762,8 @@
         ],
         "SteamPower": [
           "Mines on a resource +1 Production",
-          "Iron and Coal Mines give 2 more a turn"
+          "Iron and Coal Mines give 2 more a turn",
+          "Adds 50 to each Iron and Coal deposit in your borders, even empty ones."
         ]
       },
       "Inca": {
@@ -12733,7 +12774,8 @@
         "CompositeArmour": [],
         "Electricity": [
           "+1 Science per University family",
-          "Every Mine and Oil Well on a deposit gives 1 more a turn"
+          "Every Mine and Oil Well on a deposit gives 1 more a turn",
+          "Adds 50 to each Iron and Coal deposit in your borders, even empty ones."
         ],
         "FusionPower": [
           "+5 Production in every city"
@@ -12747,6 +12789,11 @@
         "MechanisedWarfare": [
           "Infantry can upgrade to Mechanised Infantry: 3 moves",
           "Tanks can upgrade to Main Battle Tanks"
+        ],
+        "Metallurgy": [
+          "Knights can upgrade to Cuirassiers",
+          "Siege: full damage to Walls up to level III",
+          "Adds 50 Iron to each Iron deposit in your borders, even empty ones."
         ],
         "Penicillin": [
           "Resting land units heal 10 more in your territory",
@@ -12775,7 +12822,8 @@
         ],
         "SteamPower": [
           "Mines on a resource +1 Production",
-          "Iron and Coal Mines give 1 more a turn"
+          "Iron and Coal Mines give 1 more a turn",
+          "Adds 50 to each Iron and Coal deposit in your borders, even empty ones."
         ]
       },
       "India": {
@@ -12792,7 +12840,8 @@
         "CompositeArmour": [],
         "Electricity": [
           "+1 Science per University family",
-          "Every Mine and Oil Well on a deposit gives 1 more a turn"
+          "Every Mine and Oil Well on a deposit gives 1 more a turn",
+          "Adds 50 to each Iron and Coal deposit in your borders, even empty ones."
         ],
         "FusionPower": [
           "+5 Production in every city"
@@ -12806,6 +12855,11 @@
         "MechanisedWarfare": [
           "Infantry can upgrade to Mechanised Infantry: 3 moves",
           "Tanks can upgrade to Main Battle Tanks"
+        ],
+        "Metallurgy": [
+          "Knights can upgrade to Cuirassiers",
+          "Siege: full damage to Walls up to level III",
+          "Adds 50 Iron to each Iron deposit in your borders, even empty ones."
         ],
         "MilitaryEngineering": [],
         "Penicillin": [
@@ -12835,7 +12889,8 @@
         ],
         "SteamPower": [
           "Mines on a resource +1 Production",
-          "Iron and Coal Mines give 1 more a turn"
+          "Iron and Coal Mines give 1 more a turn",
+          "Adds 50 to each Iron and Coal deposit in your borders, even empty ones."
         ]
       },
       "Mongols": {
@@ -12852,7 +12907,8 @@
         "CompositeArmour": [],
         "Electricity": [
           "+1 Science per University family",
-          "Every Mine and Oil Well on a deposit gives 1 more a turn"
+          "Every Mine and Oil Well on a deposit gives 1 more a turn",
+          "Adds 50 to each Iron and Coal deposit in your borders, even empty ones."
         ],
         "FusionPower": [
           "+5 Production in every city"
@@ -12866,6 +12922,11 @@
         "MechanisedWarfare": [
           "Infantry can upgrade to Mechanised Infantry: 3 moves",
           "Tanks can upgrade to Main Battle Tanks"
+        ],
+        "Metallurgy": [
+          "Knights can upgrade to Cuirassiers",
+          "Siege: full damage to Walls up to level III",
+          "Adds 50 Iron to each Iron deposit in your borders, even empty ones."
         ],
         "MilitaryEngineering": [],
         "Penicillin": [
@@ -12895,7 +12956,8 @@
         ],
         "SteamPower": [
           "Mines on a resource +1 Production",
-          "Iron and Coal Mines give 1 more a turn"
+          "Iron and Coal Mines give 1 more a turn",
+          "Adds 50 to each Iron and Coal deposit in your borders, even empty ones."
         ]
       },
       "Rome": {
@@ -12912,7 +12974,8 @@
         "CompositeArmour": [],
         "Electricity": [
           "+1 Science per University family",
-          "Every Mine and Oil Well on a deposit gives 1 more a turn"
+          "Every Mine and Oil Well on a deposit gives 1 more a turn",
+          "Adds 50 to each Iron and Coal deposit in your borders, even empty ones."
         ],
         "FusionPower": [
           "+5 Production in every city"
@@ -12926,6 +12989,11 @@
         "MechanisedWarfare": [
           "Infantry can upgrade to Mechanised Infantry: 3 moves",
           "Tanks can upgrade to Main Battle Tanks"
+        ],
+        "Metallurgy": [
+          "Knights can upgrade to Cuirassiers",
+          "Siege: full damage to Walls up to level III",
+          "Adds 50 Iron to each Iron deposit in your borders, even empty ones."
         ],
         "MilitaryEngineering": [],
         "Penicillin": [
@@ -12955,7 +13023,8 @@
         ],
         "SteamPower": [
           "Mines on a resource +1 Production",
-          "Iron and Coal Mines give 1 more a turn"
+          "Iron and Coal Mines give 1 more a turn",
+          "Adds 50 to each Iron and Coal deposit in your borders, even empty ones."
         ]
       },
       "Russia": {
@@ -12972,7 +13041,8 @@
         "CompositeArmour": [],
         "Electricity": [
           "+1 Science per University family",
-          "Every Mine and Oil Well on a deposit gives 1 more a turn"
+          "Every Mine and Oil Well on a deposit gives 1 more a turn",
+          "Adds 50 to each Iron and Coal deposit in your borders, even empty ones."
         ],
         "FusionPower": [
           "+5 Production in every city"
@@ -12986,6 +13056,11 @@
         "MechanisedWarfare": [
           "Infantry can upgrade to Mechanised Infantry: 3 moves",
           "Tanks can upgrade to Main Battle Tanks"
+        ],
+        "Metallurgy": [
+          "Knights can upgrade to Cuirassiers",
+          "Siege: full damage to Walls up to level III",
+          "Adds 50 Iron to each Iron deposit in your borders, even empty ones."
         ],
         "MilitaryEngineering": [],
         "Penicillin": [
@@ -13015,7 +13090,8 @@
         ],
         "SteamPower": [
           "Mines on a resource +1 Production",
-          "Iron and Coal Mines give 1 more a turn"
+          "Iron and Coal Mines give 1 more a turn",
+          "Adds 50 to each Iron and Coal deposit in your borders, even empty ones."
         ]
       },
       "Sparta": {
@@ -13032,7 +13108,8 @@
         "CompositeArmour": [],
         "Electricity": [
           "+1 Science per University family",
-          "Every Mine and Oil Well on a deposit gives 1 more a turn"
+          "Every Mine and Oil Well on a deposit gives 1 more a turn",
+          "Adds 50 to each Iron and Coal deposit in your borders, even empty ones."
         ],
         "FusionPower": [
           "+5 Production in every city"
@@ -13046,6 +13123,11 @@
         "MechanisedWarfare": [
           "Infantry can upgrade to Mechanised Infantry: 3 moves",
           "Tanks can upgrade to Main Battle Tanks"
+        ],
+        "Metallurgy": [
+          "Knights can upgrade to Cuirassiers",
+          "Siege: full damage to Walls up to level III",
+          "Adds 50 Iron to each Iron deposit in your borders, even empty ones."
         ],
         "MilitaryEngineering": [],
         "Penicillin": [
@@ -13075,7 +13157,8 @@
         ],
         "SteamPower": [
           "Mines on a resource +1 Production",
-          "Iron and Coal Mines give 1 more a turn"
+          "Iron and Coal Mines give 1 more a turn",
+          "Adds 50 to each Iron and Coal deposit in your borders, even empty ones."
         ]
       },
       "Switzerland": {
@@ -13092,7 +13175,8 @@
         "CompositeArmour": [],
         "Electricity": [
           "+1 Science per University family",
-          "Every Mine and Oil Well on a deposit gives 1 more a turn"
+          "Every Mine and Oil Well on a deposit gives 1 more a turn",
+          "Adds 50 to each Iron and Coal deposit in your borders, even empty ones."
         ],
         "FusionPower": [
           "+5 Production in every city"
@@ -13106,6 +13190,11 @@
         "MechanisedWarfare": [
           "Infantry can upgrade to Mechanised Infantry: 3 moves",
           "Tanks can upgrade to Main Battle Tanks"
+        ],
+        "Metallurgy": [
+          "Knights can upgrade to Cuirassiers",
+          "Siege: full damage to Walls up to level III",
+          "Adds 50 Iron to each Iron deposit in your borders, even empty ones."
         ],
         "MilitaryEngineering": [],
         "Penicillin": [
@@ -13135,7 +13224,8 @@
         ],
         "SteamPower": [
           "Mines on a resource +1 Production",
-          "Iron and Coal Mines give 1 more a turn"
+          "Iron and Coal Mines give 1 more a turn",
+          "Adds 50 to each Iron and Coal deposit in your borders, even empty ones."
         ]
       }
     },
@@ -24514,6 +24604,7 @@
     "marketNewsTurns": 20,
     "marketReserveTurns": 2,
     "perMine": 1,
+    "replenishAmount": 50,
     "strategic": [
       "Iron",
       "Niter",

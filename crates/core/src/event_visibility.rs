@@ -603,6 +603,7 @@ pub fn visible_events(
                 | Event::ResourcesRevealed { player, .. }
                 | Event::DepositLow { player, .. }
                 | Event::DepositEmpty { player, .. }
+                | Event::DepositsReplenished { player, .. }
                 | Event::ResearchQueueAdvanced { player, .. }
                 | Event::OrderFailed { player, .. } => teammates.contains(player),
             };

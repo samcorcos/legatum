@@ -634,6 +634,7 @@ fn ui_rules_match_core() {
             "perMine": resources::SUPPLY_PER_MINE,
             "deposits": DepositSize::ALL.map(|s| json!({ "size": s, "holds": s.holds() })),
             "lowDepositTurns": resources::LOW_DEPOSIT_TURNS,
+            "replenishAmount": resources::REPLENISH_AMOUNT,
             "depositSiteValue": resources::site_value(DepositSize::Medium.holds()),
             "unitNeeds": unit_needs,
             "buildingNeeds": building_needs,

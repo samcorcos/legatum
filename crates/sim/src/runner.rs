@@ -3373,9 +3373,24 @@ mod tests {
         on_opts.deals = true;
         on_opts.determinism = true;
 
-        // A seed whose AI empires deal within the 70 turns; about half do.
-        let (rec_off, tape_off) = run_game(0, 91245, &off_opts);
-        let (rec_on, tape_on) = run_game(0, 91245, &on_opts);
+        // Pick the first seed in this window whose AI empires deal within 70 turns (about half do).
+        let (rec_off, tape_off, rec_on, tape_on, deal_orders_on) = (91245..91255)
+            .find_map(|seed| {
+                let (rec_on, tape_on) = run_game(0, seed, &on_opts);
+                let tape_on = tape_on.unwrap();
+                let deals = tape_on
+                    .turns
+                    .iter()
+                    .flat_map(|t| t.orders.values().flatten())
+                    .filter(|o| is_deal_only_order(o))
+                    .count();
+                if deals == 0 {
+                    return None;
+                }
+                let (rec_off, tape_off) = run_game(0, seed, &off_opts);
+                Some((rec_off, tape_off.unwrap(), rec_on, tape_on, deals))
+            })
+            .expect("at least one seed in 91245..91255 must emit diplomatic deal orders");
         assert_eq!(rec_off.panic, None);
         assert_eq!(rec_on.panic, None);
         assert!(
@@ -3384,8 +3399,6 @@ mod tests {
             rec_on.determinism
         );
 
-        let tape_off = tape_off.unwrap();
-        let tape_on = tape_on.unwrap();
         assert!(!tape_off.setup.deals);
         assert!(tape_on.setup.deals);
         assert_eq!(
@@ -3395,12 +3408,6 @@ mod tests {
         );
 
         let deal_orders_off = tape_off
-            .turns
-            .iter()
-            .flat_map(|t| t.orders.values().flatten())
-            .filter(|o| is_deal_only_order(o))
-            .count();
-        let deal_orders_on = tape_on
             .turns
             .iter()
             .flat_map(|t| t.orders.values().flatten())

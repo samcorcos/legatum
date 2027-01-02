@@ -1017,6 +1017,16 @@ pub enum Event {
         city: Option<CityId>,
         at: Hex,
     },
+    /// A technology added reserves to the empire's deposits of `resource`
+    /// (`resources::replenish_on_tech`). Team-private.
+    DepositsReplenished {
+        player: PlayerId,
+        tech: TechId,
+        resource: crate::resources::Resource,
+        deposits: u32,
+        revived: u32,
+        amount: i32,
+    },
     /// A unit's combat experience reached a new promotion level (see rules::promotion).
     UnitPromoted {
         unit: UnitId,

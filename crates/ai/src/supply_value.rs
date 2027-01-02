@@ -27,7 +27,7 @@ use legatum_core::{
 use std::collections::BTreeMap;
 
 /// Turns over which a deposit's income is counted.
-const HORIZON: i32 = 30;
+pub(crate) const HORIZON: i32 = 30;
 /// Units an empire may train per city over the horizon, and so the goods it can use.
 const UNITS_PER_CITY: usize = 3;
 
@@ -823,6 +823,16 @@ impl SupplyDemandCache {
 /// Production per turn that `per_turn` more income of `resource` is worth to this seat.
 pub(crate) fn own_gain(view: &PlayerView, resource: Resource, per_turn: i32) -> i32 {
     own_gain_cached(view, &SupplyDemandCache::default(), resource, per_turn)
+}
+
+/// Production per turn that a one-time `amount` of `resource` added to the empire's deposits is
+/// worth over [`HORIZON`] (not a recurring income each turn).
+pub(crate) fn own_lump_gain(view: &PlayerView, resource: Resource, amount: i32) -> i32 {
+    if amount <= 0 {
+        return 0;
+    }
+    let cache = SupplyDemandCache::default();
+    cache.with(view, resource, |p| p.income(p.horizon, p.horizon + amount))
 }
 
 pub(crate) fn own_gain_cached(

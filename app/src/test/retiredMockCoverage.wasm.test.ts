@@ -148,6 +148,10 @@ it('WASM map generation pins resource and wonder placement for a seed', () => {
           "Cattle",
         ],
         [
+          296,
+          "Iron",
+        ],
+        [
           299,
           "Wheat",
         ],
