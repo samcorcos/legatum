@@ -79,7 +79,10 @@ it('keeps every value of a played game when its save becomes an editable fixture
   setup.players = setup.players.map((p) => ({ ...p, difficulty: p.difficulty ?? 'Hard' }));
   const game = new FixtureClient(), back = new FixtureClient();
   await game.newGame(setup);
-  for (let turn = 0; turn < 60; turn++) game.endTurn({});
+  for (let turn = 0; turn < 100; turn++) {
+    game.endTurn({});
+    if (turn >= 59 && game.save().includes('"terrain_improvement"')) break;
+  }
   const played = game.save();
   // Compared as the core writes it, so a default the fixture writes out equals one the save leaves out.
   back.load(coreFixture(stateFromCore(played)));

@@ -331,6 +331,7 @@ const CASES: Record<Event['type'], [string, Event, Tone][]> = {
   BarbarianCampCleared: [['you cleared it', ev({ type: 'BarbarianCampCleared', camp: 1, at, by: 0, unit: 7, gold: 50 }), 'good']],
   DepositLow: [['yours', ev({ type: 'DepositLow', player: 0, resource: 'Iron', city: 1, at: { q: 0, r: 0 }, left: 10, turns: 10 }), 'bad']],
   DepositEmpty: [['yours', ev({ type: 'DepositEmpty', player: 0, resource: 'Iron', city: 1, at: { q: 0, r: 0 } }), 'bad']],
+  DepositsReplenished: [['yours', ev({ type: 'DepositsReplenished', player: 0, tech: 'Metallurgy', resource: 'Iron', deposits: 2, revived: 1, amount: 50 }), 'good']],
   ResourcesRevealed: [['yours', ev({ type: 'ResourcesRevealed', player: 0, resource: 'Iron', city: 1, sources: 1, supply: 2 }), 'good']],
   MarketBought: [
     ['yours', ev({ type: 'MarketBought', player: 0, kind: 'Iron', amount: 10, gold: 60 }), 'neutral'],

@@ -15,6 +15,7 @@ const NAMED_ICONS: [string, string][] = [
  * shows what changes (a Library, Scouts, cheaper tiles) rather than a generic mark. */
 function effectIcon(label: string) {
   if (/^Stealth aircraft cost Silicon/.test(label)) return 'resource-silicon';
+  if (/^Adds \d+ .*Iron\b/.test(label)) return 'resource-iron';
   // Siege lines name Walls levels: the glyph is Siege's own.
   if (/\bSiege\b/.test(label)) return 'ui-siege';
   const named = NAMED_ICONS.map(([name, icon]) => ({ at: label.search(new RegExp(`\\b${name}`)), name, icon }))

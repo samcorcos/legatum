@@ -1087,6 +1087,11 @@ it('warns before a deposit runs out, and says when it has', () => {
   const at = { q: 0, r: 0 };
   expect(formatEvent({ type: 'DepositLow', player: 0, resource: 'Iron', city: 1, at, left: 20, turns: 10 }, ctx).text).toMatch(/^The Iron near .+ runs out in 10 turns \(20 left\)$/);
   expect(formatEvent({ type: 'DepositEmpty', player: 0, resource: 'Coal', city: null, at }, ctx).text).toBe('The Coal in your land has run out');
+  const rep = formatEvent({ type: 'DepositsReplenished', player: 0, tech: 'Metallurgy', resource: 'Iron', deposits: 2, revived: 1, amount: 50 }, ctx);
+  expect(rep.text).toBe('Metallurgy added 50 Iron to 2 Iron deposits in your borders (1 revived)');
+  expect(rep.icon).toBe('resource-iron');
+  expect(formatEvent({ type: 'DepositsReplenished', player: 0, tech: 'SteamPower', resource: 'Coal', deposits: 1, revived: 0, amount: 50 }, ctx).text)
+    .toBe('Steam Power added 50 Coal to 1 Coal deposit in your borders');
 });
 
 it('explains a Settler whose destination can no longer hold a city, from what the player knows', async () => {

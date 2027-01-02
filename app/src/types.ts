@@ -2089,6 +2089,8 @@ export type Event =
   | { type: 'DepositLow'; player: PlayerId; resource: Resource; city: CityId | null; at: Hex; left: number; turns: number }
   /** A deposit the empire mined ran out this turn. */
   | { type: 'DepositEmpty'; player: PlayerId; resource: Resource; city: CityId | null; at: Hex }
+  /** A technology added reserves to the empire's deposits of `resource`. */
+  | { type: 'DepositsReplenished'; player: PlayerId; tech: TechId; resource: Resource; deposits: number; revived: number; amount: number }
   | { type: 'UnitPromoted'; unit: UnitId; owner: PlayerId; unit_kind: UnitKind; level: number; healed: number; at: Hex }
   | { type: 'UnitSpecialized'; unit: UnitId; owner: PlayerId; unit_kind: UnitKind; perk: VeteranPerk; at: Hex }
   | { type: 'UnitNamed'; unit: UnitId; owner: PlayerId; unit_kind: UnitKind; name: string; deed: NameDeed; place: string; at: Hex }

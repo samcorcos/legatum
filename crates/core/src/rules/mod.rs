@@ -570,7 +570,7 @@ pub fn resolve_turn_with_upkeep(
     cities::process_borders(&mut s, &mut events);
     crate::roads::extend(&mut s, &mut events);
     crate::roads::extend_roadworks_after_production(&mut s, &events);
-    crate::resources::announce(&resource_sources, &s, &mut events);
+    crate::resources::announce(&resource_sources, state, &s, &mut events);
     let need_seen_mid = units::has_sleeping_units(&s);
     let seen_mid = visibility::update_explored_and_seen(&mut s, need_seen_mid, true);
     crate::wonders::discover(&mut s, &mut events);

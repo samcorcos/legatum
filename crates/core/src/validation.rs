@@ -278,7 +278,10 @@ pub fn check_state(state: &GameState) -> Result<(), String> {
     }) {
         return Err(damaged("a map tile names an unknown owner or city"));
     }
-    if map.tiles.iter().any(|t| !crate::resources::ground_holds(t))
+    if map
+        .tiles
+        .iter()
+        .any(|t| !crate::resources::ground_holds(t, state.players.len()))
         || map
             .tiles
             .iter()
@@ -834,8 +837,9 @@ mod tests {
 
     #[test]
     fn a_deposit_that_disagrees_with_itself_is_refused() {
-        use crate::resources::{DepositSize, Resource::*};
+        use crate::resources::{DepositSize, REPLENISH_AMOUNT, Resource::*, replenish_techs};
         let base: GameState = serde_json::from_value(saved()).unwrap();
+        let players = base.players.len() as i32;
         let with = |resource, size, dug, emptied| {
             let mut state = base.clone();
             let t = &mut state.map.tiles[0];
@@ -843,9 +847,30 @@ mod tests {
             check_state(&state).is_ok()
         };
         let (medium, small) = (DepositSize::Medium, DepositSize::Small);
+        let iron_min = -REPLENISH_AMOUNT * replenish_techs(Iron).len() as i32 * players;
+        let coal_min = -REPLENISH_AMOUNT * replenish_techs(Coal).len() as i32 * players;
         assert!(with(Some(Iron), medium, 99, None));
+        assert!(with(Some(Iron), medium, -REPLENISH_AMOUNT, None));
+        assert!(with(Some(Iron), medium, iron_min, None));
+        assert!(
+            !with(Some(Iron), medium, iron_min - 1, None),
+            "below Iron bound"
+        );
+        assert!(with(Some(Coal), medium, coal_min, None));
+        assert!(
+            !with(Some(Coal), medium, coal_min - 1, None),
+            "below Coal bound"
+        );
+        assert!(
+            !with(Some(Niter), medium, -1, None),
+            "Niter never replenishes"
+        );
+        assert!(!with(Some(Oil), medium, -1, None), "Oil never replenishes");
+        assert!(
+            !with(Some(Silicon), medium, -1, None),
+            "Silicon never replenishes"
+        );
         assert!(!with(Some(Iron), medium, 100, None), "nothing left");
-        assert!(!with(Some(Iron), medium, -1, None), "more than it holds");
         assert!(
             !with(Some(Iron), medium, 0, Some(Iron)),
             "both there and gone"

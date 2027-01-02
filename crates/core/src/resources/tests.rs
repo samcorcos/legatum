@@ -1144,3 +1144,251 @@ fn every_map_has_one_vast_deposit_of_each_kind_and_pockets_outside_the_fields() 
         }
     }
 }
+
+fn industry_iron_game(left: i32, terrain: Terrain) -> (GameState, CityId, Hex) {
+    let (mut s, id, iron) = nearly_dug(left);
+    s.setup.rule_experiments.industry = true;
+    s.player_mut(P0).techs.insert(TechId::Mining);
+    s.player_mut(P0).techs.insert(TechId::IronWorking);
+    s.map.get_mut(iron).unwrap().terrain = terrain;
+    (s, id, iron)
+}
+
+#[test]
+fn partly_dug_deposit_gains_50_and_resets_low_warning() {
+    let (mut s, id, iron) = industry_iron_game(8, Terrain::Hills);
+    s.map.get_mut(iron).unwrap().low_warned = Some(P0);
+
+    let mut events = Vec::new();
+    crate::eras::learn(&mut s, P0, TechId::Metallurgy, &mut events);
+
+    let t = s.map.get(iron).unwrap();
+    assert_eq!(t.dug, DepositSize::Medium.holds() - 8 - REPLENISH_AMOUNT);
+    assert_eq!(ground(t).unwrap().left, 58);
+    assert_eq!(t.low_warned, None, "10-turn warning resets on replenish");
+    assert!(events.contains(&Event::DepositsReplenished {
+        player: P0,
+        tech: TechId::Metallurgy,
+        resource: Resource::Iron,
+        deposits: 1,
+        revived: 0,
+        amount: REPLENISH_AMOUNT,
+    }));
+
+    // Later, when it drops to 10 left again, DepositLow fires anew.
+    s.map.get_mut(iron).unwrap().dug = DepositSize::Medium.holds() - 11;
+    let (_, events) = next(&s);
+    assert!(events.contains(&Event::DepositLow {
+        player: P0,
+        resource: Resource::Iron,
+        city: Some(id),
+        at: iron,
+        left: 10,
+        turns: 10,
+    }));
+}
+
+#[test]
+fn empty_deposit_on_hills_revives_and_pays_at_once_without_duplicate_reveal() {
+    let (s, id, iron) = industry_iron_game(1, Terrain::Hills);
+    // Exhaust the deposit on turn 1.
+    let (mut s, _) = next(&s);
+    let t = s.map.get(iron).unwrap();
+    assert_eq!(
+        (t.resource, t.emptied, t.improved),
+        (None, Some(Resource::Iron), true)
+    );
+
+    // Finish Metallurgy during resolve_turn so announce() also runs.
+    for tech in TechId::ALL {
+        if crate::eras::era_of_tech(tech) < crate::eras::era_of_tech(TechId::Metallurgy) {
+            s.player_mut(P0).techs.insert(tech);
+        }
+    }
+    s.player_mut(P0).researching = Some(TechId::Metallurgy);
+    s.player_mut(P0).science_stored = 10_000;
+    let before_iron = self::iron(&s);
+    let (s, events) = next(&s);
+
+    let t = s.map.get(iron).unwrap();
+    assert_eq!(t.resource, Some(Resource::Iron));
+    assert_eq!(t.emptied, None);
+    assert_eq!(t.deposit_size, DepositSize::Small);
+    // Paid 1 Iron at the end of the very same turn (50 revived - 1 dug = 49 left).
+    assert_eq!(self::iron(&s), before_iron + 1);
+    assert_eq!(ground(t).unwrap().left, DepositSize::Small.holds() - 1);
+    assert!(events.contains(&Event::DepositsReplenished {
+        player: P0,
+        tech: TechId::Metallurgy,
+        resource: Resource::Iron,
+        deposits: 1,
+        revived: 1,
+        amount: REPLENISH_AMOUNT,
+    }));
+    assert!(
+        !events.iter().any(|e| matches!(
+            e,
+            Event::ResourcesRevealed {
+                player,
+                resource: Resource::Iron,
+                city,
+                ..
+            } if *player == P0 && *city == Some(id)
+        )),
+        "revived deposit must not emit duplicate ResourcesRevealed: {events:?}"
+    );
+}
+
+#[test]
+fn empty_deposit_on_forest_or_tundra_revives_and_waits_for_mine() {
+    for (terrain, resource, tech) in [
+        (Terrain::Tundra, Resource::Iron, TechId::Metallurgy),
+        (Terrain::Forest, Resource::Coal, TechId::SteamPower),
+    ] {
+        let (mut s, _, h) = industry_iron_game(1, terrain);
+        s.map.get_mut(h).unwrap().resource = Some(resource);
+        let (mut s, _) = next(&s);
+        let t = s.map.get(h).unwrap();
+        assert_eq!(
+            (t.resource, t.emptied, t.improved),
+            (None, Some(resource), false)
+        );
+
+        let mut events = Vec::new();
+        crate::eras::learn(&mut s, P0, tech, &mut events);
+        let t = s.map.get(h).unwrap();
+        assert_eq!(t.resource, Some(resource));
+        assert_eq!(t.emptied, None);
+        assert_eq!(t.deposit_size, DepositSize::Small);
+        assert_eq!(t.dug, 0);
+        assert!(!t.improved);
+
+        let kind = SupplyKind::from_resource(resource).unwrap();
+        let before = held(s.player(P0), kind);
+        let (s, _) = next(&s);
+        assert_eq!(
+            held(s.player(P0), kind),
+            before,
+            "{terrain:?} {resource:?} must wait for a new Mine"
+        );
+        assert_eq!(ground(s.map.get(h).unwrap()).unwrap().left, 50);
+    }
+}
+
+#[test]
+fn untouched_deposit_goes_above_its_size_and_survives_save_load() {
+    let (mut s, _, iron) = industry_iron_game(DepositSize::Medium.holds(), Terrain::Hills);
+    s.map.get_mut(iron).unwrap().improved = false;
+    assert_eq!(s.map.get(iron).unwrap().dug, 0);
+
+    let mut events = Vec::new();
+    crate::eras::learn(&mut s, P0, TechId::Metallurgy, &mut events);
+    crate::eras::learn(&mut s, P0, TechId::SteamPower, &mut events);
+    crate::eras::learn(&mut s, P0, TechId::Electricity, &mut events);
+
+    let t = s.map.get(iron).unwrap();
+    assert_eq!(t.dug, -3 * REPLENISH_AMOUNT);
+    assert_eq!(
+        ground(t).unwrap().left,
+        DepositSize::Medium.holds() + 3 * REPLENISH_AMOUNT
+    );
+
+    // Save/load round-trip and validation must accept negative dug.
+    let json = serde_json::to_string(&s).unwrap();
+    let loaded: GameState = serde_json::from_str(&json).unwrap();
+    crate::validation::check_state(&loaded).expect("negative dug from replenishment validates");
+    assert_eq!(
+        ground(loaded.map.get(iron).unwrap()).unwrap(),
+        Ground {
+            size: DepositSize::Medium,
+            left: 250,
+        }
+    );
+
+    // Captured untouched deposit refilled by a second owner also validates.
+    let mut captured = loaded;
+    captured.map.get_mut(iron).unwrap().owner = Some(P1);
+    captured.player_mut(P1).techs.insert(TechId::Mining);
+    crate::eras::learn(&mut captured, P1, TechId::Metallurgy, &mut Vec::new());
+    assert_eq!(captured.map.get(iron).unwrap().dug, -4 * REPLENISH_AMOUNT);
+    crate::validation::check_state(&captured).expect("captured refilled deposit validates");
+}
+
+#[test]
+fn replenish_tech_never_applies_twice_and_skips_non_industry_and_oil() {
+    let (mut s, id, iron) = industry_iron_game(DepositSize::Medium.holds(), Terrain::Hills);
+    s.map.get_mut(iron).unwrap().improved = false;
+    let city_pos = s.cities[&id].pos;
+    let oil = s
+        .map
+        .hexes()
+        .find(|&h| {
+            let t = s.map.get(h).unwrap();
+            t.owner == Some(P0) && t.resource.is_none() && h != city_pos
+        })
+        .expect("owned tile");
+    s.player_mut(P0).techs.insert(TechId::Combustion);
+    let ot = s.map.get_mut(oil).unwrap();
+    ot.resource = Some(Resource::Oil);
+    ot.deposit_size = DepositSize::Medium;
+    ot.dug = 20;
+
+    // Applying Electricity twice for the same empire only adds 50 once, and never touches Oil.
+    let mut e1 = Vec::new();
+    crate::eras::learn(&mut s, P0, TechId::Electricity, &mut e1);
+    assert_eq!(s.map.get(iron).unwrap().dug, -REPLENISH_AMOUNT);
+    assert_eq!(s.map.get(oil).unwrap().dug, 20, "Oil is not replenished");
+    assert_eq!(
+        e1.iter()
+            .filter(|e| matches!(e, Event::DepositsReplenished { .. }))
+            .count(),
+        1
+    );
+
+    let mut e2 = Vec::new();
+    crate::eras::learn(&mut s, P0, TechId::Electricity, &mut e2);
+    assert_eq!(
+        s.map.get(iron).unwrap().dug,
+        -REPLENISH_AMOUNT,
+        "same tech must never apply twice"
+    );
+    assert!(
+        !e2.iter()
+            .any(|e| matches!(e, Event::DepositsReplenished { .. }))
+    );
+
+    // Non-industry mode does not replenish.
+    let (mut non_ind, _, iron2) = nearly_dug(60);
+    non_ind.setup.rule_experiments.industry = false;
+    let before_dug = non_ind.map.get(iron2).unwrap().dug;
+    crate::eras::learn(&mut non_ind, P0, TechId::Metallurgy, &mut Vec::new());
+    assert_eq!(non_ind.map.get(iron2).unwrap().dug, before_dug);
+}
+
+#[test]
+fn standard_maps_average_around_18_to_19_iron_deposits_at_36_tiles_per_deposit() {
+    let mut total = 0usize;
+    let seeds = 20u64;
+    for seed in 0..seeds {
+        let mut setup = GameSetup::all_ai(seed);
+        setup.width = 48;
+        setup.height = 32;
+        let state = crate::game::new_game(&setup);
+        let iron = state
+            .map
+            .tiles
+            .iter()
+            .filter(|t| t.resource == Some(Resource::Iron))
+            .count();
+        assert!(
+            (13..=22).contains(&iron),
+            "seed {seed}: unexpected Iron count {iron}"
+        );
+        total += iron;
+    }
+    let avg = total as f64 / seeds as f64;
+    assert!(
+        (17.5..=20.0).contains(&avg),
+        "expected ~18.8 avg Iron deposits at 36 tiles/deposit, got {avg:.2}"
+    );
+}

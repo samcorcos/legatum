@@ -653,6 +653,19 @@ pub(crate) fn own_gain(view: &PlayerView, resource: Resource, per_turn: i32) -> 
     own_gain_cached(view, &SupplyDemandCache::default(), resource, per_turn)
 }
 
+/// Horizon over which a one-time deposit replenishment is valued.
+pub(crate) const REPLENISH_HORIZON: i32 = HORIZON;
+
+/// Production per turn that a one-time `amount` of `resource` added to the empire's deposits is
+/// worth over [`HORIZON`] (not a recurring income each turn).
+pub(crate) fn own_lump_gain(view: &PlayerView, resource: Resource, amount: i32) -> i32 {
+    if amount <= 0 {
+        return 0;
+    }
+    let cache = SupplyDemandCache::default();
+    cache.with(view, resource, |p| p.income(p.horizon, p.horizon + amount))
+}
+
 pub(crate) fn own_gain_cached(
     view: &PlayerView,
     cache: &SupplyDemandCache,
