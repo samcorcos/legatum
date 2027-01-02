@@ -1,0 +1,1 @@
+Standing Walls of Constantinople satisfy any mission Fortify deed, including deeds asking for Walls upgrades, because cities with the Walls of Constantinople cannot build Upgrade Walls. Breached Walls of Constantinople do not satisfy Fortify until they rise again.
