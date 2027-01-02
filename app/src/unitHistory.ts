@@ -1,6 +1,6 @@
 import { earlyUnitReading } from './earlyUnitReading';
 import { modernUnitReading } from './modernUnitReading';
-import { SPECIAL_UNIT, availableToPlayer, itemDescription, itemName, specialUnitEdge, techName, unitRequires } from './data';
+import { availableToPlayer, itemDescription, itemName, specialUnit, specialUnitEdge, techName, unitRequires } from './data';
 import type { Faction, UnitKind } from './types';
 import type { HistoryReading } from './wonderHistory';
 
@@ -352,9 +352,10 @@ export function unitInGame(unit: UnitKind, faction: Faction | undefined, industr
   if (faction && !availableToPlayer(faction, item, industry)) return 'Your people can’t train it.';
   const own = itemName(item, faction);
   const tech = unitRequires(unit, industry);
+  const edge = faction && specialUnit(faction) === unit ? specialUnitEdge(faction) : '';
   const text = itemDescription(item, faction, industry).replace(`${own} replaces ${itemName(item)}: `, '').replace(/^0 strength, /, '');
   return [
-    ...(own === itemName(item) ? [] : [`Your people train the ${own} instead`, ...(faction && SPECIAL_UNIT[faction] === unit ? [specialUnitEdge(faction)] : [])]),
+    ...(own === itemName(item) ? [] : [`Your people train the ${own} instead`, ...(edge ? [edge.charAt(0).toUpperCase() + edge.slice(1)] : [])]),
     ...(tech && !text.includes(`Needs ${techName(tech, industry)}`) ? [`Needs ${techName(tech, industry)}`] : []),
     text,
   ].map((line) => line.endsWith('.') ? line : `${line}.`).join(' ');

@@ -783,6 +783,7 @@ impl ViewBuilder {
                         upkeep: None,
                         improvement: None,
                         consumes_population: false,
+                        units: 1,
                     }
                 })
                 .collect(),

@@ -1696,7 +1696,7 @@ fn oil_trace_line(state: &GameState, seat: PlayerId, orders: &[Order]) -> Value 
     let player = state.player(seat);
     let rules = state.setup.rule_experiments;
     let uses_oil = |item| {
-        let costs = industry::item_costs(rules, &player.techs, item);
+        let costs = industry::item_costs(rules, player.faction, &player.techs, item);
         stockpile::amount_of(&costs, SupplyKind::Oil) > 0
     };
     let mut building: BTreeMap<String, u32> = BTreeMap::new();

@@ -252,7 +252,7 @@ fn waiting(view: &PlayerView, kind: SupplyKind) -> Option<Waiting> {
     let techs = view.research.known.iter().copied().collect();
     for building in BuildingKind::ALL {
         let item = legatum_core::ProductionItem::Building { building };
-        let costs = industry::item_costs(rules, &techs, item);
+        let costs = industry::item_costs(rules, faction, &techs, item);
         let share = |worth| Use::share(&costs, kind, worth);
         if share(1).is_none() {
             continue;

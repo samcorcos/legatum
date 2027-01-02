@@ -237,9 +237,14 @@ impl FactionRuleSet {
     /// (`RuleExperiments::fighting_rules`). It is never in a game's own set, nor saved.
     const PEOPLES_TEST: u128 = 1 << 127;
 
+    /// Whether the new rules for peoples are on, in a set made by `RuleExperiments::fighting_rules`.
+    pub fn peoples_test(self) -> bool {
+        self.0 & Self::PEOPLES_TEST != 0
+    }
+
     /// The combat strength Russia's land soldiers lose, in percent.
     pub fn russia_penalty_percent(self) -> i32 {
-        if self.0 & Self::PEOPLES_TEST != 0 {
+        if self.peoples_test() {
             crate::data::RUSSIA_TEST_PENALTY_PERCENT
         } else {
             crate::data::RUSSIA_CONSCRIPT_PENALTY_PERCENT
@@ -565,6 +570,11 @@ impl RuleExperiments {
             0
         };
         FactionRuleSet(self.faction_rules_off.0 | test)
+    }
+
+    /// The unit's name for `faction` under these rules (`data::unit_name_rules`).
+    pub fn unit_name(&self, faction: Faction, kind: crate::types::UnitKind) -> &'static str {
+        crate::data::unit_name_rules(self.fighting_rules(), faction, kind)
     }
 
     /// The share of the listed price Russia pays for a land soldier, in percent.

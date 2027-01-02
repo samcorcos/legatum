@@ -1,6 +1,6 @@
 import {
   ageName, BUILDING_KINDS, BUILDING_NAME, buildingRequires, FACTIONS, FACTION_INFO, IMPROVEMENT_INFO, IMPROVEMENT_KINDS, siegeRule, TECH_ERA, TERRAIN_NAME,
-  RULES, UNIT_KINDS, UNIT_NAME, unitRequires, availableToPlayer, defenseBonus, eraName, eraWords, isGreatWork, isNoGoldPlayer, itemDescription, itemName, itemSummary, pluralUnit, resourceRevealedBy, techName, terrainYieldsFor, treeTechs, viewerMoveCost,
+  RULES, UNIT_KINDS, UNIT_NAME, unitRequires, availableToPlayer, CONSCRIPT_EDGE, defenseBonus, eraName, eraWords, isConscript, isGreatWork, isNoGoldPlayer, itemDescription, itemName, itemSummary, pluralUnit, resourceRevealedBy, techName, terrainYieldsFor, treeTechs, viewerMoveCost,
 } from '../data';
 import { buildingIndustryCosts, MACHINES_UNITS, MICROCHIP_UNITS, MUNITIONS_UNITS, STEEL_UNITS, isIndustryMode } from '../industry';
 import { perkName, perkSummary } from '../promotion';
@@ -9,6 +9,7 @@ import { MACHINES_RULE, MICROCHIPS_RULE, MUNITIONS_RULE, RESOURCES, STEEL_RULE, 
 import { missionTree } from '../missions/catalog';
 import { cityOf, keepWords, missionNode, missionsOpen } from '../missions/model';
 import { openMissions } from '../missions/state';
+import { upperFirst } from '../plural';
 import { andList } from '../rivalWin';
 import type { State } from '../store';
 import type { ProductionItem, SupplyKind, TechId, Terrain, UnitKind, VeteranPerk } from '../types';
@@ -84,8 +85,9 @@ export function topics(s: State): Destination[] {
       named.add(name);
       const own = name === mine, standard = it.kind === 'Unit' ? UNIT_NAME[it.unit] : it.kind === 'Building' ? BUILDING_NAME[it.building] : name;
       const summary = itemSummary(it, people, industry, research.known), full = itemDescription(it, people, industry);
-      const supply = it.kind === 'Unit' ? unitSupplyLine(it.unit, industry, { canBuy: !isNoGoldPlayer(view) }) : null;
+      const supply = it.kind === 'Unit' ? unitSupplyLine(it.unit, industry, people, { canBuy: !isNoGoldPlayer(view) }) : null;
       rows.push(topic(name, name === standard ? detail : `${detail} · ${FACTION_INFO[people].name}`, own ? `${standard} ${aliases}` : '', [
+        ...(isConscript(it, people) ? [upperFirst(CONSCRIPT_EDGE)] : []),
         ...(supply ? [supply] : []),
         // An improvement's description leaves out what it gives.
         ...(it.kind === 'Building' && TWO_LINES.has(it.building) ? [summary, full] : it.kind !== 'Improvement' ? [full] : improvementUseless(people, it.improvement) ? [`Gives you nothing: you have no ${people === 'Inca' ? 'Gold' : 'Production'}`] : [summary, full]),

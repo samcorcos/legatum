@@ -1,6 +1,6 @@
 import { tombOnAfterOrders } from '../goalCities';
 import { nileBuildFood } from '../cityProgress';
-import { isGrow, itemKey, itemName, sameItem } from '../data';
+import { builtItemName, isConscript, isGrow, itemKey, itemName, sameItem } from '../data';
 import { missionWork } from '../missions/model';
 import { nileYields } from '../resources';
 import { cityAdvised, cityAtTurnEnd, pendingSpend } from './productionPurchases';
@@ -31,7 +31,8 @@ export function productionAdvice({ view, cityId, orders, errors, surplus, factio
   const next = producing ?? queue[0];
   const bought = (item: ProductionItem) => orders.some(order =>
     order.type === 'BuyItem' && order.city === cityId && sameItem(order.item, item));
-  const purchase = next && bought(next) ? 'You bought the ' + itemName(next, faction) + ' with Gold. It arrives when the turn ends.' : null;
+  const purchase = next && bought(next) ? isConscript(next, faction) ? 'You bought ' + builtItemName(next, faction) + ' with Gold. They arrive when the turn ends.'
+    : 'You bought the ' + itemName(next, faction) + ' with Gold. It arrives when the turn ends.' : null;
   // The Nile line is gross Food converted to progress. The tomb takes it back,
   // even when Build was just ordered. Only a fully funded build can finish.
   if (egypt && tombOnAfterOrders(view, orders)) {

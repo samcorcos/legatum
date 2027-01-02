@@ -246,6 +246,7 @@ impl StockTracker {
 fn item_costs(state: &GameState, player: PlayerId, item: ProductionItem) -> Vec<Cost> {
     industry::item_costs(
         state.setup.rule_experiments,
+        state.player(player).faction,
         &state.player(player).techs,
         item,
     )

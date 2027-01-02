@@ -3,7 +3,7 @@ import { PEOPLE_HISTORY } from './peopleHistory';
 import { namedUnitHistory } from './namedUnitHistory';
 import { namedBuildingHistory } from './namedBuildingHistory';
 import { BUILDING_HISTORY } from './buildingHistory';
-import { FACTIONS, SPECIAL_UNIT, BUILDING_KINDS, factionItemName, itemName } from './data';
+import { FACTIONS, SPECIAL_UNIT, BUILDING_KINDS, factionItemName, itemName, specialUnit } from './data';
 import { karakorum, keshig } from './pilotHistory';
 import type { Faction, ProductionItem } from './types';
 import { UNIT_HISTORY } from './unitHistory';
@@ -29,7 +29,9 @@ export const cityHistory = new Map<string, HistoryReading & { people: Faction }>
 ]);
 
 export function peopleReading(people: Faction): HistoryReading {
-  const pieces = namedPieces.filter(p => p.people === people).map(p => p.article.title);
+  const pieces = namedPieces
+    .filter(p => p.people === people && (p.item.kind !== 'Unit' || p.item.unit === specialUnit(people)))
+    .map(p => p.article.title);
   const cities = [...cityHistory.values()].filter(c => c.people === people).map(c => c.title);
   return { ...PEOPLE_HISTORY[people], related: [...pieces, ...cities] };
 }

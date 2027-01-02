@@ -27,7 +27,13 @@ pub fn held(player: &Player, kind: SupplyKind) -> i32 {
 }
 
 fn item_costs(state: &GameState, p: PlayerId, item: ProductionItem) -> Vec<Cost> {
-    industry::item_costs(state.setup.rule_experiments, &state.player(p).techs, item)
+    let player = state.player(p);
+    industry::item_costs(
+        state.setup.rule_experiments,
+        player.faction,
+        &player.techs,
+        item,
+    )
 }
 
 /// How much of `kind` is among `costs`.

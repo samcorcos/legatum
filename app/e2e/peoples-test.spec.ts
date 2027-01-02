@@ -1,14 +1,22 @@
+import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
 import { openGame } from './autosave';
 import { dismissInterstitials } from './turnActions';
 import type { useGame } from '../src/store';
 type GameWindow = Window & { legatum: typeof useGame };
 
+/** The maps are random, so an empire at war may offer peace over the panel being read. */
+async function setPeaceOffersAside(page: Page) {
+  const talks = page.getByTestId('peace-talks');
+  await page.addLocatorHandler(talks, () => talks.getByRole('button', { name: 'Decide later' }).click());
+}
+
 // The setup option "New rules for peoples" (#5298, #5296): chosen in the setup, then read on the city panels.
 for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }]) {
   test(`New rules for peoples reach the game and the city panels at ${size.width}`, async ({ page }, info) => {
     await page.setViewportSize(size);
     await page.emulateMedia({ reducedMotion: 'reduce' });
+    await setPeaceOffersAside(page);
     await page.goto('/?client=wasm');
     await page.getByRole('button', { name: /^Single Player/ }).click();
     await page.locator('details.lobby-advanced summary').click();
@@ -91,5 +99,81 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     await expect(page.locator('.cp-territory')).toContainText('within 5 tiles');
     await page.locator('.cp-territory').scrollIntoViewIfNeeded();
     await page.screenshot({ path: info.outputPath('reach.png') });
+  });
+}
+
+// Russia's Conscript (#5308): two for one price, read on the faction sheet, the city panel, the unit's card and the Guide.
+for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }]) {
+  test(`Russia trains Conscripts two at a time at ${size.width}`, async ({ page }, info) => {
+    await page.setViewportSize(size);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await setPeaceOffersAside(page);
+    await page.goto('/?client=wasm');
+    await page.getByRole('button', { name: /^Single Player/ }).click();
+    await page.locator('details.lobby-advanced summary').click();
+    await page.getByTestId('beta-toggle-peoples').locator('input').check();
+    await page.locator('.faction-current').first().click();
+    await page.locator('dialog[open] button[data-faction="Russia"]').click();
+    const sheet = page.locator('dialog[open]').getByTestId('faction-sheet');
+    await expect(sheet).toHaveAttribute('data-faction', 'Russia');
+    await expect(sheet).toContainText('Conscript');
+    await expect(sheet).not.toContainText('Cossack');
+    await sheet.locator('.fs-pieces-band').scrollIntoViewIfNeeded();
+    await page.screenshot({ path: info.outputPath('conscript-sheet.png') });
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: /^Start game/ }).click();
+    await expect.poll(() => page.evaluate(() => (window as unknown as GameWindow).legatum.getState().views?.[0]?.rule_experiments?.peoples_test)).toBe(true);
+    await dismissInterstitials(page);
+
+    // The same game with Pike and Shot, a city of 6, Gold and materials for two lots of two.
+    const { save, turn, capital } = await page.evaluate(() => {
+      const client = (window as unknown as GameWindow).legatum.getState().client!;
+      const raw = client.save().replace(/([:,[]\s*)(-?\d{16,})(?=\s*[,\]}])/g, '$1"__n$2"');
+      const state = JSON.parse(raw);
+      delete state.archive;
+      const me = state.players[0], home = client.view(0).cities.find((c) => c.is_capital && c.owner === 0)!;
+      me.techs = [...new Set([...me.techs, 'PikeAndShot'])].sort();
+      me.gold = 2000;
+      me.stock = { ...me.stock, Munitions: 60, Niter: 60 };
+      state.cities[home.id].population = 6;
+      return { save: JSON.stringify(state).replace(/"__n(-?\d+)"/g, '$1'), turn: client.view(0).turn, capital: home.id };
+    });
+    await openGame(page, save, { turn, waitTurn: false });
+    await dismissInterstitials(page);
+    const select = (kind: 'city' | 'unit', id: number) => page.evaluate(([kind, id]) => {
+      const game = (window as unknown as GameWindow).legatum.getState();
+      game.set({ techOpen: false });
+      game.select({ kind, id }, true);
+    }, [kind, id] as const);
+    await select('city', capital);
+    const row = page.locator('.production-choice[data-item="u:Musketman"]');
+    await expect(row).toContainText('Conscript');
+    await expect(row).toContainText('One build or purchase gives two');
+    await expect(row.getByTestId('conscription-pop-cost')).toContainText('−2 pop');
+    await row.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: info.outputPath('conscript-row.png') });
+    await row.locator('button.prod').hover();
+    await page.waitForTimeout(700);
+    await page.screenshot({ path: info.outputPath('conscript-row-details.png') });
+    await row.locator('.btn-buy').hover();
+    await page.waitForTimeout(700);
+    await page.screenshot({ path: info.outputPath('conscript-buy.png') });
+    await row.locator('.btn-buy').click();
+    await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().toggleReady(0));
+    await expect.poll(() => page.evaluate(() => (window as unknown as GameWindow).legatum.getState().views?.[0]?.turn)).toBe(turn + 1);
+    await page.waitForTimeout(1500);
+    await page.screenshot({ path: info.outputPath('conscript-bought.png') });
+    await dismissInterstitials(page);
+    const soldiers = await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().views![0]!.units.filter((u) => u.owner === 0 && u.kind === 'Musketman').map((u) => u.id));
+    expect(soldiers).toHaveLength(2);
+    await select('unit', soldiers[0]!);
+    await expect(async () => {
+      await dismissInterstitials(page);
+      const first = page.getByRole('button', { name: /^Continue/ });
+      if (await first.isVisible()) await first.click();
+      await expect(first).toHaveCount(0);
+    }).toPass();
+    await expect(page.locator('body')).toContainText('Conscript');
+    await page.screenshot({ path: info.outputPath('conscript-unit.png') });
   });
 }

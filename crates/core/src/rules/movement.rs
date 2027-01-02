@@ -1096,10 +1096,15 @@ fn finish_pursuits(
         if p.outrider.contains(&id) && start.is_some_and(|h| h != target_pos) {
             let (target_owner, target_kind, _) = target_now.expect("escaping target");
             let target_faction = state.player(target_owner).faction;
-            let name = crate::data::unit_name_for(target_faction, target_kind);
+            let name = state
+                .setup
+                .rule_experiments
+                .unit_name(target_faction, target_kind);
             let adjective = crate::data::faction_adjective(target_faction);
-            let attacker_name =
-                crate::data::unit_name_for(state.player(owner).faction, state.units[&id].kind);
+            let attacker_name = state
+                .setup
+                .rule_experiments
+                .unit_name(state.player(owner).faction, state.units[&id].kind);
             end_pursuit(state, id);
             events.push(Event::MoveBlocked {
                 unit: id,
@@ -1142,10 +1147,15 @@ fn finish_pursuits(
         {
             let (target_owner, target_kind, _) = target_now.expect("sheltered target");
             let target_faction = state.player(target_owner).faction;
-            let name = crate::data::unit_name_for(target_faction, target_kind);
+            let name = state
+                .setup
+                .rule_experiments
+                .unit_name(target_faction, target_kind);
             let adjective = crate::data::faction_adjective(target_faction);
-            let attacker_name =
-                crate::data::unit_name_for(state.player(owner).faction, state.units[&id].kind);
+            let attacker_name = state
+                .setup
+                .rule_experiments
+                .unit_name(state.player(owner).faction, state.units[&id].kind);
             events.push(Event::MoveBlocked {
                 unit: id,
                 owner,
@@ -1223,7 +1233,7 @@ fn stop_blocked_moves(
                 format!(
                     "blocked by {}'s {} at {col},{row}",
                     p.name,
-                    data::unit_name_for(p.faction, b.kind)
+                    state.setup.rule_experiments.unit_name(p.faction, b.kind)
                 )
             }
             None => format!("blocked at {col},{row}"),
@@ -1267,7 +1277,7 @@ fn stayed_reason(state: &GameState, friend: UnitId, fought: bool) -> String {
     format!(
         "{FRIEND_BLOCK_PREFIX}{}'s {}, which {why}",
         p.name,
-        data::unit_name_for(p.faction, b.kind)
+        state.setup.rule_experiments.unit_name(p.faction, b.kind)
     )
 }
 
@@ -2907,7 +2917,10 @@ fn settle_peaceful_contest(
             format!(
                 "{}'s {}",
                 p.name,
-                data::unit_name_for(p.faction, state.units[lead].kind)
+                state
+                    .setup
+                    .rule_experiments
+                    .unit_name(p.faction, state.units[lead].kind)
             ),
             "is",
         )
@@ -3279,7 +3292,7 @@ fn movement_round_cached(
                 format!(
                     "{PEACE_BLOCK_PREFIX}{}'s {}",
                     p.name,
-                    data::unit_name_for(p.faction, b.kind)
+                    state.setup.rule_experiments.unit_name(p.faction, b.kind)
                 )
             } else if peaceful_city {
                 "at Peace: foreign city occupied".into()

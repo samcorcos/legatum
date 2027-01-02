@@ -91,7 +91,7 @@ export function techCardUnlocks(research: ResearchView, tech: TechId, faction: F
     // The Nile: Egypt has no Production, so a building's or wonder's Production is not shown to it.
     yields: YIELD_KEYS.filter((k) => unlock.yields[k] && !(k === 'production' && faction === 'Egypt') && !(k === 'gold' && faction === 'Inca')).map((k) => [k, unlock.yields[k]]),
     unlock,
-    supply: unlock.item.kind === 'Unit' ? unitSupplyLine(unlock.item.unit, industry)
+    supply: unlock.item.kind === 'Unit' ? unitSupplyLine(unlock.item.unit, industry, faction)
       : industry && unlock.item.kind === 'Building' && industryProduct(unlock.item.building) ? `${needText(buildingIndustryCosts(unlock.item.building))}. ${industryBuildingRecipe(unlock.item.building)}.`
       : null,
     strength: unlock.unit_ranged ? `${unlock.unit_ranged} ranged` : unlock.unit_strength ? `${unlock.unit_strength} strength` : unlock.city_strength ? `+${unlock.city_strength} city strength` : null,

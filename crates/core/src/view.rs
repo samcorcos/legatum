@@ -881,10 +881,13 @@ pub struct ProductionOption {
     /// For a tile wonder: the yield replaced on completion.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wonder: Option<WonderPreview>,
-    /// True when completing or buying this item consumes 1 city population (Settlers, and Russian
-    /// land military under Mass Conscription).
+    /// True when completing or buying this item consumes city population, 1 for each of its `units`
+    /// (Settlers, and Russian land military under Mass Conscription).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub consumes_population: bool,
+    /// The units one build or purchase gives: 2 Conscripts, else 1 (`economy::units_made`).
+    #[serde(default = "economy::one", skip_serializing_if = "economy::is_one")]
+    pub units: i32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1178,10 +1181,11 @@ pub fn item_min_population(item: ProductionItem) -> i32 {
 }
 
 /// The population `item` needs in `owner`'s city, including Russian Mass Conscription's pop >= 2 gate
+/// (3 for Conscripts)
 /// and Industry (Beta) Forge's pop 3 gate.
 pub fn item_min_population_for(state: &GameState, owner: PlayerId, item: ProductionItem) -> i32 {
     if economy::consumes_population(state, owner, item) {
-        data::SETTLER_MIN_POP
+        economy::min_population(state, owner, item)
     } else if let ProductionItem::Building { building } | ProductionItem::Wonder { building, .. } =
         item
     {
@@ -4841,7 +4845,7 @@ fn unit_view(
     }
 }
 
-/// The upkeep effect of building one more of `item` now, given `military_units` (the player's
+/// The upkeep effect of one more build of `item` now, given `military_units` (the player's
 /// current upkeep-paying land unit count, including anything the core forecast has completing this
 /// turn) and the player's actual current `gold_per_turn`. None for civilians, buildings and
 /// projects, which have no upkeep.
@@ -4859,15 +4863,26 @@ fn unit_upkeep_preview(
         return None;
     }
     let before = economy::upkeep_breakdown_with_military(state, c.owner, military_units).total;
-    let after = economy::upkeep_breakdown_with_military(state, c.owner, military_units + 1).total;
+    let units = economy::units_made(
+        &state.setup.rule_experiments,
+        state.player(c.owner).faction,
+        item,
+    );
+    let after =
+        economy::upkeep_breakdown_with_military(state, c.owner, military_units + units).total;
     let delta = after - before;
     Some(UpkeepPreview {
         free: delta == 0,
         free_slots_left: (data::FREE_MILITARY_UNITS - military_units).max(0),
-        rate: data::military_upkeep_rules(
-            state.setup.rule_experiments.faction_rules_off,
-            state.player(c.owner).faction,
-        ),
+        // What the whole build adds: two Conscripts can be one free unit and one paid one.
+        rate: if units > 1 {
+            delta
+        } else {
+            data::military_upkeep_rules(
+                state.setup.rule_experiments.faction_rules_off,
+                state.player(c.owner).faction,
+            )
+        },
         gold_per_turn_after: gold_per_turn - delta,
     })
 }
@@ -5338,8 +5353,12 @@ fn city_detail(
         let preview = yields_for(Some(item));
         let supply_need =
             crate::resources::item_need_in(state.setup.rule_experiments, owner_player, item);
-        let supply_needs =
-            crate::industry::item_costs(state.setup.rule_experiments, &owner_player.techs, item);
+        let supply_needs = crate::industry::item_costs(
+            state.setup.rule_experiments,
+            owner_player.faction,
+            &owner_player.techs,
+            item,
+        );
         let works = matches!(
             item,
             ProductionItem::Building {
@@ -5413,6 +5432,7 @@ fn city_detail(
                 _ => None,
             },
             consumes_population: economy::consumes_population(state, c.owner, item),
+            units: economy::units_made(&state.setup.rule_experiments, owner_player.faction, item),
         }
     };
     for &(item, blocked) in &checked_items {

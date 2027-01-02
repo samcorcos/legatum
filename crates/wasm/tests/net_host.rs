@@ -2,7 +2,7 @@
 //! host's own connection is local, every other peer is a guest through the relay. Messages are
 //! drained after every step, as `app/src/browserHost.ts` does.
 use legatum_core::{
-    Faction, GameSetup, Order, PlayerId, PlayerView, TechId, UnitKind, player_view,
+    Faction, GameSetup, Order, PlayerId, PlayerView, ProductionItem, TechId, UnitKind, player_view,
 };
 use legatum_wasm::{
     host::net::{NetHost, PRE_JOIN_TIMEOUT_MS},
@@ -2357,6 +2357,63 @@ fn every_turn_is_saved_and_finished_games_do_not_advance() {
             .contains("finished")
     );
     assert_eq!(server.status()["turn"], 13);
+}
+
+/// "New rules for peoples" in an online room: a guest buys two Conscripts, and the room's save keeps the rule.
+#[test]
+fn a_guest_buys_two_conscripts_and_the_save_keeps_the_rule() {
+    let item = ProductionItem::Unit {
+        unit: UnitKind::Musketman,
+    };
+    let root = Disk::new();
+    let server = Running::start(&root);
+    let mut setup = GameSetup::standard(u64::MAX - 7, [Faction::India, Faction::Russia]);
+    setup.rule_experiments.peoples_test = true;
+    server.create(&setup);
+    let guest = PlayerId(1);
+    let mut state = game_json::parse_state(&server.save()).unwrap();
+    let needs =
+        legatum_core::data::unit_requires(state.setup.rule_experiments, UnitKind::Musketman);
+    state.player_mut(guest).techs.extend(needs);
+    state.player_mut(guest).gold = 5000;
+    for cost in
+        legatum_core::industry::unit_costs(state.setup.rule_experiments, UnitKind::Musketman)
+    {
+        let held = cost.amount * 4;
+        state.player_mut(guest).stock.insert(cost.kind, held);
+    }
+    let city = state.cities_of(guest).next().unwrap().id;
+    state.cities.get_mut(&city).unwrap().population = 6;
+    assert_eq!(server.load(&game_json::state_to_json(&state)).status(), 200);
+    let (mut a, _) = server.join(0);
+    let (mut b, view) = server.join(1);
+    let option = |view: &PlayerView| {
+        let c = view.cities.iter().find(|c| c.id == city).unwrap();
+        let options = &c.detail.as_ref().unwrap().options;
+        options.iter().find(|o| o.item == item).unwrap().clone()
+    };
+    assert_eq!(option(&view).units, 2);
+    assert_eq!(
+        b.orders(&[Order::BuyItem { city, item }])["errors"],
+        json!([])
+    );
+    a.ready(true);
+    b.ready(true);
+    a.turn(2, 0);
+    b.turn(2, 1);
+    let muskets = |save: &str| {
+        let state = game_json::parse_state(save).unwrap();
+        assert!(state.setup.rule_experiments.peoples_test);
+        (state.units_of(guest))
+            .filter(|u| u.kind == UnitKind::Musketman)
+            .count()
+    };
+    assert_eq!(muskets(&server.save()), 2);
+    drop((a, b, server));
+    let restarted = Running::start(&root);
+    assert_eq!(muskets(&restarted.save()), 2);
+    let (_, view) = restarted.join(1);
+    assert_eq!(option(&view).units, 2);
 }
 
 #[test]

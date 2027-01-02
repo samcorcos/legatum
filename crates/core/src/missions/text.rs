@@ -210,7 +210,7 @@ pub(super) fn muster(state: &GameState, p: PlayerId, mission: &Mission) -> Optio
         .into_iter()
         .filter(|&unit| qualifies_for_muster(unit, class, era))
         .min_by_key(|&unit| data::unit_era_tier(unit))?;
-    let name = data::unit_name_for(player.faction, unit);
+    let name = rules.unit_name(player.faction, unit);
     let mut needs = Vec::new();
     if let Some(tech) = data::unit_requires(rules, unit)
         && !player.techs.contains(&tech)

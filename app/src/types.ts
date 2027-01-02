@@ -666,8 +666,10 @@ export interface ProductionOption {
   improvement?: ImprovementPreview | null;
   /** The current tile income this wonder replaces on completion. */
   wonder?: WonderPreview | null;
-  /** True when completing or buying this item consumes 1 city population (Settlers, and Russian land military under Mass Conscription). */
+  /** True when completing or buying this item consumes city population, 1 for each of its `units` (Settlers, and Russian land military under Mass Conscription). */
   consumes_population?: boolean;
+  /** The units one build or purchase gives, when more than 1: 2 Conscripts. */
+  units?: number;
 }
 
 /** Progress a city put into an item it switched away from; it waits for that item only. */
@@ -1002,6 +1004,8 @@ export interface TechUnlock {
   upgrade_from?: UnitKind | null;
   predecessor?: BuildingKind | null;
   min_population?: number;
+  /** The units one build gives, when more than 1. */
+  units?: number;
   cities?: { city: CityId; blocker: string | null; build_turns: number | null; yields_after: CityYields; food_surplus_after: number; turns_to_six_after?: number | null; turns_to_eight_after?: number | null }[];
 }
 
@@ -2248,7 +2252,7 @@ export interface RuleSwitches {
   /** Opt-in Industry (Beta) mode (#3333): uneven Coal/Oil fields, Steel & Machines chain, and road corridors. */
   industry?: boolean;
   colonies?: boolean;
-  /** New rules for peoples, a playtest (#5298, #5296). */
+  /** New rules for peoples, a playtest (#5298, #5296, #5308). */
   peoples_test?: boolean;
 }
 

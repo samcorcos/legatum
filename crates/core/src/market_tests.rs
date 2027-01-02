@@ -160,11 +160,11 @@ fn the_price_doubles_every_doubling_and_starts_at_its_base() {
 fn a_turns_limit_covers_the_largest_cost() {
     let s = two();
     let rules = s.setup.rule_experiments;
-    let techs = &s.player(P0).techs;
+    let player = s.player(P0);
     let units = UnitKind::ALL.map(|unit| ProductionItem::Unit { unit });
     let buildings = BuildingKind::ALL.map(|building| ProductionItem::Building { building });
     let costs = (units.into_iter().chain(buildings))
-        .flat_map(|item| crate::industry::item_costs(rules, techs, item));
+        .flat_map(|item| crate::industry::item_costs(rules, player.faction, &player.techs, item));
     assert_eq!(costs.map(|c| c.amount).max(), Some(MOST_A_TURN));
     assert_eq!(buy_total(Iron, 0, MOST_A_TURN), Some(242));
     assert_eq!(sell_total(Iron, 0, MOST_A_TURN), 162);

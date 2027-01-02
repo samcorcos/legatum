@@ -328,7 +328,7 @@ impl AirGuard {
             data::unit_requires(state.setup.rule_experiments, kind)
                 .is_none_or(|t| player.techs.contains(&t))
         };
-        let item_costs = |item| industry::item_costs(rules, &player.techs, item);
+        let item_costs = |item| industry::item_costs(rules, player.faction, &player.techs, item);
         let unit_costs = |unit| item_costs(ProductionItem::Unit { unit });
         let new_kind = if knows(UnitKind::StealthFighter)
             && left.count(&unit_costs(UnitKind::StealthFighter)) > 0

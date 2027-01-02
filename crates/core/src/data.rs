@@ -1666,6 +1666,10 @@ pub const RUSSIA_TEST_PENALTY_PERCENT: i32 = 20;
 /// adjacent to own territory.
 pub const COSSACK_HOMELAND_PERCENT: i32 = 20;
 
+/// The Conscripts that one build or purchase gives (`is_conscript_rules`), each for 1 population
+/// and its own materials.
+pub const CONSCRIPTS_PER_BUILD: i32 = 2;
+
 /// Land military units subject to Russia's Mass Conscription: Melee, Ranged, and Mounted
 /// (not Scouts, Settlers, or Aircraft).
 pub fn is_conscript_unit(kind: UnitKind) -> bool {
@@ -1810,6 +1814,17 @@ pub fn is_cossack_rules(off: FactionRuleSet, faction: Faction, kind: UnitKind) -
     faction == Faction::Russia
         && kind == UnitKind::Cavalry
         && !off.contains(FactionRule::RussiaCossack)
+        && !off.peoples_test()
+}
+
+/// Whether this faction's unit of this kind is a Conscript: Russia's Musketman under the new rules
+/// for peoples (#5308), so `off` must come from `RuleExperiments::fighting_rules`. One build or
+/// purchase gives `CONSCRIPTS_PER_BUILD` of them.
+pub fn is_conscript_rules(off: FactionRuleSet, faction: Faction, kind: UnitKind) -> bool {
+    faction == Faction::Russia
+        && kind == UnitKind::Musketman
+        && off.peoples_test()
+        && !off.contains(FactionRule::RussiaConscription)
 }
 
 /// Buildings a faction can never construct, with the reason shown in choices and validation.
@@ -2387,6 +2402,19 @@ pub fn paid_military_upkeep_rules(off: FactionRuleSet, faction: Faction, paid: i
     paid * military_upkeep_rules(off, faction)
 }
 
+/// `unit_name_for` under the rules in `off` (`RuleExperiments::fighting_rules`): with the new rules
+/// for peoples Russia trains the Conscript for the Musketman, and ordinary Cavalry.
+pub fn unit_name_rules(off: FactionRuleSet, faction: Faction, kind: UnitKind) -> &'static str {
+    if is_conscript_rules(off, faction, kind) {
+        "Conscript"
+    } else if off.peoples_test() && faction == Faction::Russia {
+        unit_name(kind)
+    } else {
+        unit_name_for(faction, kind)
+    }
+}
+
+/// The name under the standard rules. Use `unit_name_rules` wherever a game is at hand.
 pub fn unit_name_for(faction: Faction, kind: UnitKind) -> &'static str {
     match (faction, kind) {
         (Faction::Byzantium, UnitKind::Pikeman) => "Tagmatic Soldier",

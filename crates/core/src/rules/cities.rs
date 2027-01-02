@@ -131,6 +131,26 @@ pub fn item_name_for(faction: Faction, item: ProductionItem) -> &'static str {
     }
 }
 
+/// `item_name_for` under a game's rules (`data::unit_name_rules`).
+pub fn item_name_rules(
+    rules: &crate::experiments::RuleExperiments,
+    faction: Faction,
+    item: ProductionItem,
+) -> &'static str {
+    match item {
+        ProductionItem::Unit { unit } => rules.unit_name(faction, unit),
+        _ => item_name_for(faction, item),
+    }
+}
+
+fn item_name_of(state: &GameState, owner: PlayerId, item: ProductionItem) -> &'static str {
+    item_name_rules(
+        &state.setup.rule_experiments,
+        state.player(owner).faction,
+        item,
+    )
+}
+
 pub fn item_name(item: ProductionItem) -> &'static str {
     match item {
         ProductionItem::Unit { unit } => data::unit_name(unit),
@@ -293,7 +313,7 @@ fn check_order(
                 return Err(format!(
                     "{} cannot produce {}: {reason}",
                     c.name,
-                    item_name_for(state.player(c.owner).faction, item)
+                    item_name_of(state, c.owner, item)
                 ));
             }
             if c.producing != Some(item)
@@ -302,7 +322,7 @@ fn check_order(
                 return Err(format!(
                     "{} cannot start {}: {reason}",
                     c.name,
-                    item_name_for(state.player(c.owner).faction, item)
+                    item_name_of(state, c.owner, item)
                 ));
             }
         }
@@ -324,7 +344,7 @@ fn check_order(
                         "Queue item {}: {} cannot produce {}: {reason}",
                         index + 1,
                         c.name,
-                        item_name_for(state.player(c.owner).faction, item)
+                        item_name_of(state, c.owner, item)
                     ));
                 }
                 // Only the head starts now; later items pay when they start.
@@ -335,7 +355,7 @@ fn check_order(
                     return Err(format!(
                         "{} cannot start {}: {reason}",
                         c.name,
-                        item_name_for(state.player(c.owner).faction, item)
+                        item_name_of(state, c.owner, item)
                     ));
                 }
                 if let ProductionItem::Wonder { tile, .. } = item
@@ -1486,6 +1506,31 @@ pub fn spawn_tile(state: &GameState, owner: PlayerId, center: Hex, kind: UnitKin
     spawn_neighbour_tile(state, owner, center, kind)
 }
 
+/// Where all the units that one build or purchase of `kind` gives (`economy::units_made`) appear:
+/// `spawn_tile` for the first, then the same rule again with the first one standing there. None
+/// when any of them has no room, so that none is lost.
+pub fn spawn_tiles(
+    state: &GameState,
+    owner: PlayerId,
+    center: Hex,
+    kind: UnitKind,
+) -> Option<Vec<Hex>> {
+    let item = ProductionItem::Unit { unit: kind };
+    let faction = state.player(owner).faction;
+    let units = economy::units_made(&state.setup.rule_experiments, faction, item) as usize;
+    if units == 1 {
+        return spawn_tile(state, owner, center, kind).map(|tile| vec![tile]);
+    }
+    let mut adjacent = center.neighbors().to_vec();
+    adjacent.sort();
+    let tiles: Vec<Hex> = std::iter::once(center)
+        .chain(adjacent)
+        .filter(|&h| can_spawn_at(state, owner, h, kind))
+        .take(units)
+        .collect();
+    (tiles.len() == units).then_some(tiles)
+}
+
 /// Ruin gifts always step out beside the finder, even when the finder is a civilian.
 pub fn spawn_neighbour_tile(
     state: &GameState,
@@ -2135,7 +2180,7 @@ pub(crate) fn advance_queue_with_planning(
                     reason: format!(
                         "{} skipped queued {}: {}{}",
                         c.name,
-                        item_name_for(state.player(c.owner).faction, item),
+                        item_name_of(state, c.owner, item),
                         reason.trim_end_matches('.'),
                         if invalid.is_none() {
                             "; kept in queue"
@@ -2204,7 +2249,7 @@ fn complete_item(
     let agoge = c.buildings.contains(&BuildingKind::Agoge);
     match item {
         ProductionItem::Unit { unit } => {
-            if economy::consumes_population(state, owner, item) && c.population < SETTLER_MIN_POP {
+            if c.population < economy::min_population(state, owner, item) {
                 return false;
             }
             if data::is_aircraft(unit) {
@@ -2219,24 +2264,31 @@ fn complete_item(
                 });
                 return true;
             }
-            let Some(tile) = spawn_tile(state, owner, c.pos, unit) else {
+            let Some(tiles) = spawn_tiles(state, owner, c.pos, unit) else {
                 return false;
             };
-            let uid = game::spawn_unit(state, owner, unit, tile);
-            if data::unit_stats(unit).military
-                && state.player(owner).faction == Faction::Sparta
-                && agoge
-            {
-                let xp = crate::rules::promotion::threshold(2).unwrap();
-                let u = state.units.get_mut(&uid).expect("just spawned");
-                u.xp = u.xp.max(xp);
+            for tile in tiles {
+                let uid = game::spawn_unit(state, owner, unit, tile);
+                if data::unit_stats(unit).military
+                    && state.player(owner).faction == Faction::Sparta
+                    && agoge
+                {
+                    let xp = crate::rules::promotion::threshold(2).unwrap();
+                    let u = state.units.get_mut(&uid).expect("just spawned");
+                    u.xp = u.xp.max(xp);
+                }
+                state.units.get_mut(&uid).expect("just spawned").moves_left = 0;
             }
-            state.units.get_mut(&uid).expect("just spawned").moves_left = 0;
             if unit == UnitKind::Settler {
                 state.cities.get_mut(&id).expect("city exists").population -= 1;
                 state.player_mut(owner).settlers_trained += 1;
             } else if economy::russia_conscription_applies(state, owner, item) {
-                state.cities.get_mut(&id).expect("city exists").population -= 1;
+                let taken = economy::population_taken_for(
+                    &state.setup.rule_experiments,
+                    state.player(owner).faction,
+                    item,
+                );
+                state.cities.get_mut(&id).expect("city exists").population -= taken;
                 shrink_territory(state, id, events);
             }
         }
@@ -2398,7 +2450,7 @@ fn prepare_city_production_with_planning(
             reason: format!(
                 "{} can no longer produce {}: {reason}{kept}",
                 c.name,
-                item_name_for(state.player(c.owner).faction, item)
+                item_name_of(state, c.owner, item)
             ),
         });
         let c = state.cities.get_mut(&id).expect("city exists");

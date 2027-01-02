@@ -3,7 +3,7 @@ import { useEffect, useRef } from 'react';
 import { FACTION_INFO } from '../data';
 import { relationWith } from '../diplomacy';
 import { empireNameOf, knownPlayers } from '../empires';
-import { FACTION_SHEETS, sheetPairs } from '../factionSheets';
+import { counteredBy, sheetPairs } from '../factionSheets';
 import { feel, useCombatFx } from '../feel';
 import { useGame } from '../store';
 import { Crest } from '../brand/ornaments';
@@ -43,7 +43,7 @@ export function MeetingTakeover({ moment, dismiss }: { moment: Moment; dismiss()
   useMeetingMusic(lead?.faction);
   if (!view || !card || !lead) return null;
   const info = FACTION_INFO[lead.faction];
-  const sheet = FACTION_SHEETS[lead.faction];
+  const counter = counteredBy(lead.faction, view.rule_experiments);
   const relation = relationWith(view, card.team)?.state ?? 'Peace';
   const greeting = relation === 'War' ? { line: MEETING_AT_WAR[lead.faction] } : GREETING[lead.faction];
   const name = empireNameOf(card.members.map((m) => view.players.find((p) => p.id === m.id)).filter((p): p is NonNullable<typeof p> => !!p), knownPlayers(view));
@@ -103,7 +103,7 @@ export function MeetingTakeover({ moment, dismiss }: { moment: Moment; dismiss()
             {two && <h4 className="mt-people-name">{a.name}</h4>}
             {a.prices.map((p, i) => <MedallionRow key={i} icon={p.priceIcon!} tone="bad" sign="Weakness">{asTheirs(p.price!)}</MedallionRow>)}
           </div>)}
-          {!two && sheet.counteredBy && <p className="mt-counter"><b>To face them:</b> {sheet.counteredBy}</p>}
+          {!two && counter && <p className="mt-counter"><b>To face them:</b> {counter}</p>}
         </div>
         <div className="et-col mt-between" data-testid="meeting-between">
           <h3>Between you</h3>
