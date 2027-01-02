@@ -31,7 +31,7 @@ import { loadErrorMessage, parseSaveFile, saveHasCurrentRules } from '../saveErr
 import { exportRetainedHistories } from '../platform/archive';
 import { onlinePlayTimeKey, startActivePlayClock } from '../activePlayTime';
 import { RemoteClient } from '../remote';
-import { speechRecognitionSupported } from '../liveFeedback';
+import { liveFeedbackAccess } from '../liveFeedback';
 import { canPause, isPaused, setPaused } from '../pause';
 import { canSendFeedback } from '../sendFeedback';
 
@@ -183,7 +183,7 @@ export function GameMenu({ openRail }: { openRail?: (page: 'turn' | 'race') => v
   const liveFeedbackEnabled = useGame((s) => s.liveFeedbackEnabled);
   const setLiveFeedbackEnabled = useGame((s) => s.setLiveFeedbackEnabled);
   // In an online game only the host is offered it: the notes go in the game record, which the host's browser keeps.
-  const feedbackOffered = useGame((s) => (s.client?.kind === 'remote' ? !!s.net?.status.is_local : s.net === null)) && !readOnly && speechRecognitionSupported();
+  const feedbackOffered = useGame((s) => (s.client?.kind === 'remote' ? !!s.net?.status.is_local : s.net === null)) && !readOnly && liveFeedbackAccess(accountNow) === true;
   const pausable = useGame(canPause);
   const paused = useGame((s) => isPaused(s.net));
   useActivePlayClock();
