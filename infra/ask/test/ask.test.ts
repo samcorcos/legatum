@@ -1,7 +1,7 @@
 import { env as workerEnv } from "cloudflare:workers";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import guide from "../../../app/public/guide/phone.json";
-import { SITE } from "../src/guide";
+import { REPO, SITE } from "../src/guide";
 import worker, { type Env } from "../src/index";
 import { MODEL, check as checkWith, type Ask, type Reply } from "../src/model";
 import { sectionsOf, systemFor } from "../src/prompt";
@@ -18,13 +18,26 @@ const facts = [
 const good: Reply = { answer: "Units with Siege. It uses 1 Iron.", sources: ["siege"], show: "siege", next: ["gold", "made-up"] };
 
 let sent: { url: string; body: any }[] = [];
-// The live site: the builds `versions.json` names, one for each read (the last one stays), and every file read.
-let builds: { id: string; rules: number }[] = [], read: string[] = [], file: unknown = guide;
+// The live site and repository: the builds `versions.json` names (one snapshot per read; the last one stays), every file read, and optional commit Guides.
+let builds: { id: string; rules: number; commit?: string }[][] = [], read: string[] = [], file: unknown = guide, commits: Record<string, unknown> = {};
 const claude = (answer: (request: Request) => Promise<Response>) => vi.stubGlobal("fetch", async (url: any, init: any) => {
   const request = new Request(url, init);
-  if (!request.url.startsWith(SITE)) return answer(request);
-  read.push(request.url.slice(SITE.length + 1));
-  return Response.json(read.at(-1) === "versions.json" ? { builds: [builds.length > 1 ? builds.shift() : builds[0]] } : file);
+  if (request.url.startsWith(SITE)) {
+    const path = request.url.slice(SITE.length + 1);
+    read.push(path);
+    if (path === "versions.json") return Response.json({ builds: builds.length > 1 ? builds.shift() : builds[0] });
+    return Response.json(file);
+  }
+  if (request.url.startsWith(REPO)) {
+    const path = request.url.slice(REPO.length + 1);
+    read.push(`repo:${path}`);
+    const m = /^([0-9a-f]+)\/app\/public\/guide\/phone\.json$/.exec(path);
+    const entry = m?.[1] ? commits[m[1]] : undefined;
+    if (entry instanceof Response) return entry;
+    if (entry === undefined) return new Response("not found", { status: 404 });
+    return Response.json(entry);
+  }
+  return answer(request);
 });
 const model = (reply: unknown, stop_reason = "end_turn") => claude(async (request) => {
   sent.push({ url: request.url, body: await request.json() });
@@ -36,7 +49,7 @@ const post = (body: unknown, { origin = ORIGIN, ip = `203.0.${++caller}.1`, e = 
   method: "POST", headers: { Origin: origin, "CF-Connecting-IP": ip }, body: typeof body === "string" ? body : JSON.stringify({ rules: RULES, ...(body as object) }),
 }), e);
 
-beforeEach(() => { sent = []; read = []; file = guide; builds = [{ id: "a", rules: RULES }]; model(good); });
+beforeEach(() => { sent = []; read = []; file = guide; commits = {}; builds = [[{ id: "a", rules: RULES, commit: "aaaa111" }]]; model(good); });
 afterEach(() => vi.unstubAllGlobals());
 
 describe("asking", () => {
@@ -120,7 +133,7 @@ describe("asking", () => {
 
   it("reads the Guide again when the site changes, and only then", async () => {
     const ask = async (rules: number) => (await post({ rules, question: "q", facts })).status;
-    builds = [{ id: "b", rules: RULES + 1 }];
+    builds = [[{ id: "b", rules: RULES + 1 }]];
     file = { chapters: [{ id: "new", label: "New rules", blocks: [{ k: "p", t: "Siege is free." }] }] };
     expect(await ask(RULES + 1)).toBe(200);
     expect(sent[0]!.body.system[0].text).toContain("Siege is free.");
@@ -129,9 +142,43 @@ describe("asking", () => {
     expect(read).toEqual(["versions.json", "guide/phone.json", "versions.json", "versions.json", "versions.json"]);
   });
 
+  it("answers kept earlier rules versions from their commit’s exact Guide, and caches it", async () => {
+    const ask = async (rules: number) => (await post({ rules, question: "q", facts })).status;
+    builds = [[{ id: "new1", rules: RULES + 2, commit: "1111aaa" }, { id: "old1", rules: RULES + 1, commit: "2222bbb" }]];
+    file = { chapters: [{ id: "new", label: "Latest", blocks: [{ k: "p", t: "Latest rules text." }] }] };
+    commits = { "2222bbb": { chapters: [{ id: "old", label: "Older", blocks: [{ k: "p", t: "Older rules text." }] }] } };
+    expect(await ask(RULES + 1)).toBe(200);
+    expect(sent[0]!.body.system[0].text).toContain("Older rules text.");
+    expect(sent[0]!.body.system[0].text).not.toContain("Latest rules text.");
+    expect(await ask(RULES + 1)).toBe(200);
+    expect(read).toEqual(["versions.json", "repo:2222bbb/app/public/guide/phone.json", "versions.json"]);
+  });
+
+  it("refuses retired, missing-guide, or invalid-commit builds with 409 without using quota, and gives 503 on transient commit fetch errors", async () => {
+    const e = { ...env, MAX_QUESTIONS_PER_DAY: "1000" }, ip = "198.51.100.88";
+    builds = [[
+      { id: "new2", rules: RULES + 4, commit: "3333ccc" },
+      { id: "old2", rules: RULES + 3, commit: "4444ddd" },
+      { id: "badc", rules: RULES + 2, commit: "../evil" },
+    ]];
+    // Retired rules version (not listed while other older versions are) gets 409 without spending quota.
+    for (let i = 0; i < 41; i++) expect((await post({ rules: RULES - 5, question: "q", facts }, { ip, e })).status).toBe(409);
+    // Listed older build whose commit has no Guide (404) or invalid commit hash gets 409, never newer rules.
+    expect((await post({ rules: RULES + 3, question: "q", facts }, { ip, e })).status).toBe(409);
+    expect((await post({ rules: RULES + 2, question: "q", facts }, { ip, e })).status).toBe(409);
+    expect(read).not.toContain("repo:../evil/app/public/guide/phone.json");
+    expect(sent).toEqual([]);
+    // Transient upstream failure fetching an older commit's Guide returns 503.
+    commits = { "4444ddd": new Response("boom", { status: 500 }) };
+    const r = await post({ rules: RULES + 3, question: "q", facts }, { ip, e });
+    expect([r.status, await r.json()]).toEqual([503, { error: "guide" }]);
+    // Quota was untouched by all 409/503 responses above.
+    expect((await post({ rules: RULES + 4, question: "q", facts }, { ip, e })).status).toBe(200);
+  });
+
   it("asks and counts nothing when the site changes under it or can't be read", async () => {
     const e = { ...env, MAX_QUESTIONS_PER_DAY: "1000" }, ip = "198.51.100.55";
-    builds = [{ id: "c", rules: RULES }, { id: "d", rules: RULES + 1 }];
+    builds = [[{ id: "c", rules: RULES }], [{ id: "d", rules: RULES + 1 }]];
     const r = await post({ question: "q", facts }, { ip, e });
     expect([r.status, await r.json()]).toEqual([503, { error: "guide" }]);
     file = { chapters: [] };
