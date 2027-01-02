@@ -1,7 +1,7 @@
 // The Cities section of the Empire view's side panel (issue 4798): every city of yours in one table. A row opens the city's own panel
 // beside the flat map, where its build, its province and everything else is chosen, so there is one way to each order.
 import { useMemo, useState } from 'react';
-import { cityRows, DEFAULT_CITY_SORT, nextSort, replacementRows, type CitySort, type CitySortKey } from '../citiesOverview';
+import { DEFAULT_CITY_SORT, nextSort, type CitySort, type CitySortKey } from '../citiesOverview';
 import { isNoGoldPlayer } from '../data';
 import { sectionColumns, sectionGroups, shortBuild, type NeedyRow, type SectionGroup } from '../empireCities';
 import { feel } from '../feel';
@@ -16,7 +16,7 @@ import { Icon, signed, YieldIcon } from '../ui/bits';
 import { BuildCell } from '../ui/CityBuildCell';
 import { CityMeter } from '../ui/CityMeter';
 import { CityStrengthTip } from '../ui/CityStrengthTip';
-import { FocusPicker, ReplacementChoice } from '../ui/ProvinceControls';
+import { FocusPicker } from '../ui/ProvinceControls';
 import { Tip } from '../ui/Tip';
 import { useCityAlarms } from '../ui/useCityAlarms';
 import { useEmpirePanel, useWideFits } from './empirePanelShown';
@@ -72,7 +72,6 @@ export function EmpireCities({ view }: { view: PlayerView }) {
       : key === 'gold' ? thousands(total((r) => r.gold)) : key === 'science' ? thousands(total((r) => r.science)) : null;
   };
   return <>
-    {!view.provinces?.free_choice && !readOnly && <Replacements view={view} orders={all} />}
     <p className="ec-count"><span>{cities(rows.length)}{tomb && work && <> · <span data-testid="empire-tomb">{tombCities(work, rows.some((r) => r.growth?.state === 'growing'))}</span></>}</span>{fits && <button type="button" className="link" onClick={() => useEmpirePanel.setState({ wide: !wide })}>{wide ? 'Fewer columns' : 'All columns'}</button>}</p>
     <table className={`ec-table${wide && fits ? ' all' : ''}`} aria-label={watching ? 'Cities' : 'Your cities'}>
       <thead><tr>{keys.map((key) => {
@@ -125,13 +124,4 @@ function GroupHead({ g, faction, orders, watching, readOnly, wide }: { g: Sectio
     {p && !readOnly && !wide && <button type="button" className="ec-focus" aria-expanded={choosing} onClick={() => setChoosing(!choosing)}>{focus}{focus !== 'Balanced' && ' first'} <Icon name={choosing ? 'ui-chevron-up' : 'ui-chevron-down'} size={9} /></button>}
     {p && !readOnly && (wide || choosing) && <FocusPicker province={p} faction={faction} orders={orders} disabled={false} />}
   </div>;
-}
-
-/** A place among the cities you run is free: which province city takes it. */
-function Replacements({ view, orders }: { view: PlayerView; orders: Order[] }) {
-  const rows = useMemo(() => replacementRows(view, cityRows(view, orders)), [view, orders]);
-  if (!rows.length) return null;
-  const chosen = orders.some((o) => o.type === 'RunByHand' && o.city !== null);
-  if (chosen) return <div className="ec-replace"><ReplacementChoice view={view} rows={rows} orders={orders} disabled={false} /></div>;
-  return <details className="ec-replace"><summary>You can run one more city yourself</summary><ReplacementChoice view={view} rows={rows} orders={orders} disabled={false} /></details>;
 }

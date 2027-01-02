@@ -222,7 +222,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
       { instruction: `${click} what comes first.`, target: control('provinceFocus') },
     ],
     ctx.selection?.kind === 'city' && ctx.selection.id === governed.id ? 1 : 0);
-  // The Industrial era: the cities the player has run since the start may join provinces too.
+  // Once a province exists: the cities the player has run since the start may join provinces too.
   const giving = !ctx.placingBuild && available('joinProvince') && cities.find((c) => mayJoinProvince(v, c.id) && c.detail?.resistance === 0 && c.occupation_lock == null && !isOccupied(c)
     && !movesThisTurn(held, 'JoinProvince', c.id) && safe(c.pos) && (!ctx.selection || (ctx.selection.kind === 'city' && ctx.selection.id === c.id)));
   if (giving) return lesson('joinProvince', 'Your own cities can join provinces',

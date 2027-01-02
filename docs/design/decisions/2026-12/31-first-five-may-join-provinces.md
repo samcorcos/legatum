@@ -1,5 +1,7 @@
 # How the first five cities join provinces (2026-12-31)
 
+*Changed on 2027-01-01: this unlocks [as soon as you have a province](../2027-01/02-first-five-join-once-a-province-exists.md), instead of waiting for the Industrial Age (#5373).*
+
 **Decided by the maintainer:** from the Industrial Age, the first five cities may join provinces, as the player's choice. ([From tactics to grand strategy](31-from-tactical-to-grand-strategy.md): "sure, that seems fine to me.")
 
 **Chosen by the agent, open to his correction:**

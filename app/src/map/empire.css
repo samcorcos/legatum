@@ -123,8 +123,6 @@
 .ec-group .pv-focus button { min-height: 24px; padding: 2px 7px; }
 .ec-table tfoot :is(td, th) { border-bottom: 0; font-weight: 700; }
 .ec-none { margin: 8px 0; }
-.ec-replace { margin-bottom: 8px; }
-.ec-replace summary { font-weight: 600; cursor: pointer; }
 .ec-more { max-width: 260px; }
 .ec-more p { margin: 0 0 6px; }
 /* Army: the Cities table's look, a type to a row, with what it can upgrade to under it. */

@@ -2318,7 +2318,7 @@ describe('a province city', () => {
     expect(container.querySelector('[data-advisor-target="automate"]')).toBeNull();
   });
 
-  it('joins a province or comes back from your Industrial era, and either can be undone', async () => {
+  it('joins a province or comes back once a province exists, and either can be undone', async () => {
     const { city, view } = await governed();
     const show = (own: object) => {
       const next = { ...view, provinces: { ...view.provinces, ...own } };

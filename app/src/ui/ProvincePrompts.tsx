@@ -48,6 +48,6 @@ function Offer({ view }: { view: PlayerView }) {
     <h3>Run another city yourself?</h3>
     <p className="pv-note">You lost a city you ran. Choose one to take its place.</p>
     <ReplacementChoice view={view} rows={rows} orders={orders} disabled={false} />
-    <button type="button" className="btn" onClick={() => answerDecision(`Governors keep these cities. You can still choose one ${view.provinces?.free_choice ? 'in its city panel' : 'in Cities'}.`, (list) => withRunByHand(list, null), undefined, 'commit')}>No, leave them to governors</button>
+    <button type="button" className="btn" onClick={() => answerDecision('Governors keep these cities. You can still choose one in its city panel.', (list) => withRunByHand(list, null), undefined, 'commit')}>No, leave them to governors</button>
   </section>;
 }

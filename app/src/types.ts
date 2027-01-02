@@ -712,7 +712,7 @@ export interface ProvincesView {
   replacements: CityId[];
   /** Ask about `replacements` now. After a no they stay available without a prompt. */
   offer: boolean;
-  /** From your Industrial era: any city you run may join a province, and any province city may fill an empty place. */
+  /** Once you have formed a province: any city you run may join a province, and any province city may fill an empty place. */
   free_choice?: boolean;
 }
 
