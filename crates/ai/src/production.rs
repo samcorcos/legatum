@@ -148,6 +148,116 @@ mod wonder_tile_tests {
             }
         }
     }
+
+    #[test]
+    fn water_wonders_prefer_river_and_coast_sites_without_forbidding_inland() {
+        let dry = off(5, 6);
+        let river = off(7, 6);
+        let coast_tile = off(6, 7);
+        let sea = coast_tile.neighbor(0);
+        let mut view = ViewBuilder::new(24, 24)
+            .city(1, ME, off(6, 6), 4)
+            .city(2, ENEMY, off(18, 18), 4)
+            .terrain(sea, legatum_core::Terrain::Coast)
+            .build();
+        let idx = view.index(river).unwrap();
+        view.tiles[idx].river = 1;
+
+        let make_opt = |building: BuildingKind, tile: Hex, food_lost: i32, banked: i32| {
+            let mut opt = view.cities[0].detail.as_ref().unwrap().options[0].clone();
+            opt.item = ProductionItem::Wonder { building, tile };
+            opt.wonder = Some(WonderPreview {
+                tile,
+                lost: legatum_core::Yields::new(food_lost, 0, 0, 0),
+            });
+            opt.production_banked = banked;
+            opt.production_stored = banked;
+            opt
+        };
+
+        // 1. Marib Dam & Grand Canal prefer a river or coast tile over a cheaper inland tile.
+        for building in [BuildingKind::MaribDam, BuildingKind::GrandCanal] {
+            let mut v = view.clone();
+            let d = v.cities[0].detail.as_mut().unwrap();
+            d.options = vec![
+                make_opt(building, dry, 0, 0),
+                make_opt(building, river, 3, 0),
+            ];
+            let p = Planner::new(&v, Knobs::for_faction(Faction::India), Faction::India, 7);
+            let detail = v.cities[0].detail.as_ref().unwrap();
+            assert!(!p.best_wonder_site(detail, &detail.options[0]));
+            assert!(p.best_wonder_site(detail, &detail.options[1]));
+
+            // Coast works just like a river.
+            let mut v_coast = view.clone();
+            let dc = v_coast.cities[0].detail.as_mut().unwrap();
+            dc.options = vec![
+                make_opt(building, dry, 0, 0),
+                make_opt(building, coast_tile, 3, 0),
+            ];
+            let pc = Planner::new(
+                &v_coast,
+                Knobs::for_faction(Faction::India),
+                Faction::India,
+                7,
+            );
+            let dc_ref = v_coast.cities[0].detail.as_ref().unwrap();
+            assert!(!pc.best_wonder_site(dc_ref, &dc_ref.options[0]));
+            assert!(pc.best_wonder_site(dc_ref, &dc_ref.options[1]));
+
+            // Banked progress on a dry tile still wins so work is never abandoned.
+            let mut v_banked = view.clone();
+            let db = v_banked.cities[0].detail.as_mut().unwrap();
+            db.options = vec![
+                make_opt(building, dry, 0, 40),
+                make_opt(building, river, 0, 0),
+            ];
+            let pb = Planner::new(
+                &v_banked,
+                Knobs::for_faction(Faction::India),
+                Faction::India,
+                7,
+            );
+            let db_ref = v_banked.cities[0].detail.as_ref().unwrap();
+            assert!(pb.best_wonder_site(db_ref, &db_ref.options[0]));
+            assert!(!pb.best_wonder_site(db_ref, &db_ref.options[1]));
+
+            // Inland fallback: when no site borders water, ordinary penalty chooses the cheaper dry tile.
+            let mut v_dry = view.clone();
+            let dry2 = off(5, 5);
+            let dd = v_dry.cities[0].detail.as_mut().unwrap();
+            dd.options = vec![
+                make_opt(building, dry, 3, 0),
+                make_opt(building, dry2, 0, 0),
+            ];
+            let pd = Planner::new(
+                &v_dry,
+                Knobs::for_faction(Faction::India),
+                Faction::India,
+                7,
+            );
+            let dd_ref = v_dry.cities[0].detail.as_ref().unwrap();
+            assert!(!pd.best_wonder_site(dd_ref, &dd_ref.options[0]));
+            assert!(pd.best_wonder_site(dd_ref, &dd_ref.options[1]));
+        }
+
+        // 2. Non-water wonders (e.g. Great Library) still prefer the cheaper dry tile.
+        let mut v_lib = view.clone();
+        let dl = v_lib.cities[0].detail.as_mut().unwrap();
+        dl.options = vec![
+            make_opt(BuildingKind::GreatLibrary, dry, 0, 0),
+            make_opt(BuildingKind::GreatLibrary, river, 3, 0),
+        ];
+        let pl = Planner::new(
+            &v_lib,
+            Knobs::for_faction(Faction::India),
+            Faction::India,
+            7,
+        );
+        let dl_ref = v_lib.cities[0].detail.as_ref().unwrap();
+        assert!(pl.best_wonder_site(dl_ref, &dl_ref.options[0]));
+        assert!(!pl.best_wonder_site(dl_ref, &dl_ref.options[1]));
+    }
 }
 
 #[cfg(test)]
@@ -4366,9 +4476,44 @@ impl Planner<'_> {
         }
     }
 
+    /// Water wonders whose placement prefers a legal tile beside a river or the sea first.
+    /// Does not forbid inland placement when no water-adjacent site is available.
+    pub(crate) fn wonder_prefers_water(building: BuildingKind) -> bool {
+        matches!(building, BuildingKind::MaribDam | BuildingKind::GrandCanal)
+    }
+
+    /// Whether `tile` borders a river edge or an adjacent Coast/Ocean hex in the player's view.
+    pub(crate) fn tile_borders_water(&self, tile: Hex) -> bool {
+        let view = self.view();
+        if view.tile(tile).is_some_and(|t| t.river != 0) {
+            return true;
+        }
+        tile.neighbors().into_iter().any(|h| {
+            view.tile(h).is_some_and(|t| {
+                matches!(
+                    t.terrain,
+                    Some(legatum_core::Terrain::Coast | legatum_core::Terrain::Ocean)
+                )
+            })
+        })
+    }
+
+    /// Ordering key for choosing among legal sites for a wonder: water-adjacent tiles first for
+    /// water wonders, then the lowest `wonder_tile_penalty`.
+    pub(crate) fn wonder_site_rank(&self, opt: &ProductionOption) -> (bool, i32) {
+        let away_from_water = match opt.item {
+            ProductionItem::Wonder { building, tile } if Self::wonder_prefers_water(building) => {
+                !self.tile_borders_water(tile)
+            }
+            _ => false,
+        };
+        (away_from_water, self.wonder_tile_penalty(opt))
+    }
+
     /// Whether this is the tile to use for its wonder in this city: the legal tile with the most
-    /// Production already there (the one being built wins a tie), then the lowest
-    /// `wonder_tile_penalty`. Progress does not move between tiles. True for anything but a wonder.
+    /// Production already there (the one being built wins a tie), then a water-adjacent tile first
+    /// for water wonders (`MaribDam`, `GrandCanal`), then the lowest `wonder_tile_penalty`.
+    /// Progress does not move between tiles. True for anything but a wonder.
     pub(crate) fn best_wonder_site(&self, d: &CityDetail, opt: &ProductionOption) -> bool {
         let ProductionItem::Wonder { building, .. } = opt.item else {
             return true;
@@ -4383,7 +4528,7 @@ impl Planner<'_> {
                 (
                     std::cmp::Reverse(progress),
                     progress == 0 || d.producing != Some(o.item),
-                    self.wonder_tile_penalty(o),
+                    self.wonder_site_rank(o),
                 )
             })
             .is_some_and(|o| o.item == opt.item)
@@ -7604,7 +7749,7 @@ impl Planner<'_> {
                         && o.turns > 1 && o.buy_block.is_none())
                     .filter_map(|o| o.buy_cost.map(|cost| (o, cost)))
                     .filter(|(_, cost)| self.gold_left - *cost >= reserve)
-                    .min_by_key(|(o, _)| self.wonder_tile_penalty(o))
+                    .min_by_key(|(o, _)| self.wonder_site_rank(o))
                     .map(|(o, cost)| (o.item, cost)) {
                     self.gold_left -= cost;
                     self.orders.push(Order::BuyItem { city, item });

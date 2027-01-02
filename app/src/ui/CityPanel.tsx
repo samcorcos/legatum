@@ -58,7 +58,7 @@ import { buildingText, corruptionRule, corruptionText, shortRecipe } from '../bu
 import { foodHelp, foodHelpShort } from './foodHelp';
 import { ClassLabel, classSentence, classWord } from './ClassLabel';
 import './CityPanel.css';
-import { fertilizerFarms, industryForecast, isPermanentlyUnavailable, missingForQueue, heldProgress, nestBuildingUpgrades, progressText, queueEditBlocker, siteOption, unavailableText, unitLines, withUnavailable, type BuildingLineNode } from './productionChoices';
+import { fertilizerFarms, industryForecast, isPermanentlyUnavailable, missingForQueue, heldProgress, nestBuildingUpgrades, prefersWaterSite, progressText, queueEditBlocker, siteOption, tileBordersWater, unavailableText, unitLines, withUnavailable, type BuildingLineNode } from './productionChoices';
 import { feel } from '../feel';
 import { answerDecision } from '../notice';
 import { upperFirst } from '../plural';
@@ -715,7 +715,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
   const siteOptions = (building: BuildingKind) => d.options.filter((o) => o.item.kind === 'Wonder' && o.item.building === building);
   const siteChosen = (o: ProductionOption) => queue.some((item) => sameItem(item, o.item)) || (orders ?? []).some((x) => x.type === 'BuyItem' && x.city === city.id && sameItem(x.item, o.item));
   /** One building's card: the tile already in the queue, else the one holding its progress, else any, standing for them all. */
-  const siteCard = (building: BuildingKind) => siteOption(siteOptions(building), siteChosen, d.producing);
+  const siteCard = (building: BuildingKind) => siteOption(siteOptions(building), siteChosen, d.producing, view);
   /** "Plains, Wheat, 3 tiles SW": the chosen tile, as the card names it. */
   const sitePlace = (tile: CityView['pos']) => { const t = view.tiles[tileIndex(tile, view.width, view.height)]; return [t?.terrain ? TERRAIN_NAME[t.terrain] : null, t?.resource ? RESOURCE_INFO[t.resource].name : null, wonderWhere(tile)].filter(Boolean).join(', '); };
   const yamCard = listOptions.some((o) => o.item.kind === 'Wonder' && o.item.building === 'YamRelayStation') ? siteCard('YamRelayStation') : undefined;
@@ -1284,6 +1284,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
       <p className="city-placement-kicker">{city.name} · {place.intent === 'buy' ? 'Buy' : place.intent === 'queue' ? 'Queue' : 'Build'} {named}</p>
       <p className="city-placement-instruction">Choose a tile for {named}: {tap ? 'tap' : 'click'} a highlighted tile near {city.name}</p>
       {held?.item.kind === 'Wonder' && banked > 0 && <p className="city-placement-note" data-testid="placement-banked">{banked}/{held.cost} is kept on {sitePlace(held.item.tile)}.</p>}
+      {held?.item.kind === 'Wonder' && banked === 0 && prefersWaterSite(place.building) && tileBordersWater(view, held.item.tile) && <p className="city-placement-note" data-testid="placement-suggested">Suggested beside water: {sitePlace(held.item.tile)}.</p>}
       {!tap && <p className="city-placement-note">Hover a highlighted tile to see what it gives up.</p>}
       <button type="button" className="btn city-placement-cancel" onClick={() => useGame.getState().set({ place: null })}>Cancel <kbd>Esc</kbd></button>
     </section>;

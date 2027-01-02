@@ -1,8 +1,9 @@
 import { BUILDING_KINDS, UNIT_KINDS, UNIT_STATS, availableToPlayer, itemName, sameItem, unitStatsFor } from '../data';
 import type { GrowthProgress } from '../cityProgress';
+import { neighbors, tileIndex } from '../hex';
 import { recipeMakes, recipeUses } from '../industry';
 import { vowelSound } from '../plural';
-import type { BuildingKind, CityId, Faction, IndustryView, ProductionItem, ProductionOption, UnavailableOption, UnitKind } from '../types';
+import type { BuildingKind, CityId, Faction, Hex, IndustryView, PlayerView, ProductionItem, ProductionOption, UnavailableOption, UnitKind } from '../types';
 import { shortReason } from '../whereToBuild';
 
 /**
@@ -178,13 +179,56 @@ export function progressText(stored: number, banked: number, cost: number, activ
 export const heldProgress = (o: ProductionOption, active: ProductionItem | null | undefined): number =>
   sameItem(o.item, active) || (o.production_banked ?? 0) > 0 ? o.production_stored : 0;
 
+/** Water wonders whose placement suggests a tile beside a river or the sea first (no rule forbids inland placement). */
+export const prefersWaterSite = (building: BuildingKind | null | undefined): boolean =>
+  building === 'MaribDam' || building === 'GrandCanal';
+
+/** Whether `tile` borders a river edge or an adjacent Coast/Ocean hex in `view`. */
+export function tileBordersWater(
+  view: Pick<PlayerView, 'width' | 'height' | 'tiles'> | null | undefined,
+  tile: Hex,
+): boolean {
+  if (!view?.tiles?.length || !view.width || !view.height) return false;
+  const idx = tileIndex(tile, view.width, view.height);
+  if (idx < 0) return false;
+  if ((view.tiles[idx]?.river ?? 0) !== 0) return true;
+  return neighbors(tile).some((nb) => {
+    const ni = tileIndex(nb, view.width, view.height);
+    const terrain = ni >= 0 ? view.tiles[ni]?.terrain : undefined;
+    return terrain === 'Coast' || terrain === 'Ocean';
+  });
+}
+
 /**
  * A tile-placed build (a world wonder) is one card per building, and progress belongs to one tile. The option the card
- * stands for: the tile already chosen, else the one holding the most progress, else any eligible tile.
+ * stands for: the tile already chosen, else the one holding the most progress, else (for water wonders when `view` is
+ * supplied) a legal tile beside a river or the sea first, else any eligible tile.
  */
-export function siteOption(options: ProductionOption[], chosen: (o: ProductionOption) => boolean, active: ProductionItem | null | undefined): ProductionOption | undefined {
-  return options.find(chosen)
-    ?? options.reduce<ProductionOption | undefined>((best, o) => best && heldProgress(best, active) >= heldProgress(o, active) ? best : o, undefined);
+export function siteOption(
+  options: ProductionOption[],
+  chosen: (o: ProductionOption) => boolean,
+  active: ProductionItem | null | undefined,
+  view?: Pick<PlayerView, 'width' | 'height' | 'tiles'> | null,
+): ProductionOption | undefined {
+  const picked = options.find(chosen);
+  if (picked) return picked;
+  const byWater = (o: ProductionOption) =>
+    o.item.kind === 'Wonder' && prefersWaterSite(o.item.building) && tileBordersWater(view, o.item.tile);
+  const lostWeight = (o: ProductionOption) => {
+    const l = o.wonder?.lost;
+    return l ? l.food * 3 + l.production * 4 + l.gold * 2 + l.science * 4 : 0;
+  };
+  return options.reduce<ProductionOption | undefined>((best, o) => {
+    if (!best) return o;
+    const bestProg = heldProgress(best, active);
+    const curProg = heldProgress(o, active);
+    if (curProg !== bestProg) return curProg > bestProg ? o : best;
+    const bestWater = byWater(best);
+    const curWater = byWater(o);
+    if (curWater !== bestWater) return curWater ? o : best;
+    if (curWater && lostWeight(o) < lostWeight(best)) return o;
+    return best;
+  }, undefined);
 }
 
 export interface QueueEditContext {

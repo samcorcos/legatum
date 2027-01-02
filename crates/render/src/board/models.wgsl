@@ -558,15 +558,19 @@ fn water_paint(uv: vec2f, falls: bool, live: bool, pixel: f32) -> vec3f {
 }
 // The paint of a built wonder's water, whose `mark` landmark_water.py gives it: its own, with light that slides along a canal or a
 // basin and threads that run down a spillway. It moves both ways about its own tone, so that far off it is only itself.
-fn stirred(own: vec3f, mark: f32, p: vec3f, pixel: f32) -> vec3f {
+fn stirred(own: vec3f, mark: f32, p: vec3f, foot: vec3f, turn: f32, pixel: f32) -> vec3f {
     if mark < .5 { return own; }
+    let rel = p.xy-foot.xy;
+    let c = cos(turn);
+    let s = sin(turn);
+    let local = vec2(c*rel.x+s*rel.y,-s*rel.x+c*rel.y);
     if mark > 254.5 {
-        return own*(1.+1.1*(rushing(vec2(p.x,-p.z),5.*board.seconds,vec2(1.1,2.9),pixel)-.5));
+        return own*(1.+1.1*(rushing(vec2(local.x,-p.z),5.*board.seconds,vec2(1.1,2.9),pixel)-.5));
     }
     let painted = mark > 127.5;
     let bearing = 6.2831853/127.*(mark-select(1.,128.,painted));
     let way = vec2(cos(bearing),sin(bearing));
-    let at = vec2(dot(p.xy,vec2(-way.y,way.x)),dot(p.xy,way));
+    let at = vec2(dot(local,vec2(-way.y,way.x)),dot(local,way));
     // Two sets of ripples, one a little across the other, so that the light breaks up instead of sliding by whole.
     let one = rushing(at*vec2(1.,2.6),1.7*board.seconds,vec2(.62,1.5),pixel);
     let two = rushing((at+vec2(.22*at.y,31.))*vec2(1.,2.2),-.8*board.seconds,vec2(.5,1.3),pixel);
@@ -625,7 +629,10 @@ fn coloured_whole(v: Solid, own: vec4f, coarse_uv: vec2f, blend: f32, growing: b
         c = select(own.rgb,wet,v.extra.x > .25);
     } else if (fires&65535u) == BASIN {
         c = own.rgb;
-        if fires != BASIN { c = stirred(c,v.extra.x*255.,v.p,1./(v.clip.w*board.reach.w)); }
+        if (fires&0x10000u) != 0u {
+            let turn = f32((fires>>17u)&1023u)*(6.2831853/1024.);
+            c = stirred(c,v.extra.x*255.,v.p,foot,turn,1./(v.clip.w*board.reach.w));
+        }
     } else if fires == GIFTS {
         if tint.w > .5 { fire = gilt(v.extra.y,v.p-foot,foot,c); }
     } else if fires == SNOWY {

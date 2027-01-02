@@ -1,6 +1,7 @@
 //! The lie of the land: a height, and a share of bare rock, for every map unit the seat knows. Everything that stands,
 //! rolls or is picked reads it. Nothing in it comes from a hex the seat has not explored.
 use super::kinds;
+use super::landmarks::{self, Channel, Facing, Landmark};
 use super::packets::{Known, Sight};
 use super::peaks::{Mountain, Mountains, Rise};
 use super::relief::{Hill, KINDS, ON, from_units, smooth, swell};
@@ -209,6 +210,102 @@ impl Bay {
         }
         texels
     }
+
+    fn over_radius(tile: u32, width: i32, shores: &Shores, reach: f32) -> Self {
+        let [x0, y0, x1, y1] = around(tile, width, reach);
+        let ([i0, j0], [i1, j1]) = (shores.texel(x0, y0), shores.texel(x1, y1));
+        let [x, y] = [i0 as usize, j0 as usize];
+        let place = [x, y, i1 as usize + 1 - x, j1 as usize + 1 - y];
+        Self {
+            place,
+            raw: shores.read(place),
+        }
+    }
+
+    /// Sample `[inland, river_from]` from the uncut `raw` shores at world `(wx, wy)`, or `None` if
+    /// outside this patch.
+    fn raw_at(&self, wx: f32, wy: f32) -> Option<[f32; 2]> {
+        let u = (wx + geom::HEX_W / 2.) / 2. - 0.5 - self.place[0] as f32;
+        let v = (wy + geom::HEX_SIZE) / 2. - 0.5 - self.place[1] as f32;
+        if u < 0. || v < 0. || u > (self.place[2] - 1) as f32 || v > (self.place[3] - 1) as f32 {
+            return None;
+        }
+        let i = (u.round() as usize).min(self.place[2] - 1);
+        let j = (v.round() as usize).min(self.place[3] - 1);
+        let t = self.raw[j * self.place[2] + i];
+        let inland = (f32::from(t[0]) - 128.) / 8.;
+        let half = f32::from(t[3]) / 32.;
+        let river = if half == 0. {
+            DRY[1]
+        } else {
+            let wide = (1.2 * half).max(0.75 + 1.41 * smooth(0.45, 1.25, half));
+            half - wide - (f32::from(t[1]) - 128.) / 16.
+        };
+        Some([inland, river])
+    }
+
+    /// The shores with a water wonder's connecting channel(s) carved into known land.
+    fn carved(&self, tile: u32, sight: &Sight, channels: &[Option<Channel>; 2]) -> Vec<[u8; 4]> {
+        let [w, h] = sight.size;
+        let [cx, cy] = geom::center(tile as i32 % w, tile as i32 / w);
+        let mut texels = self.raw.clone();
+        for (k, t) in texels.iter_mut().enumerate() {
+            let [i, j] = [k % self.place[2], k / self.place[2]];
+            let wx = 2. * (self.place[0] + i) as f32 + 1. - geom::HEX_W / 2.;
+            let wy = 2. * (self.place[1] + j) as f32 + 1. - geom::HEX_SIZE;
+            // Fog-of-war invariant: never modify a texel inside an unexplored hex.
+            let (col, row) = geom::tile_at(wx, wy);
+            if !(0..w).contains(&col)
+                || !(0..h).contains(&row)
+                || sight.tile((row * w + col) as u32).is_none()
+            {
+                continue;
+            }
+            let (x, y) = (wx - cx, wy - cy);
+            for ch in channels.iter().flatten() {
+                let [ax, ay] = ch.from;
+                let [bx, by] = ch.to;
+                let [dx, dy] = [bx - ax, by - ay];
+                let len2 = dx * dx + dy * dy;
+                if len2 < 1e-4 {
+                    continue;
+                }
+                let s = ((x - ax) * dx + (y - ay) * dy) / len2;
+                let clamped = s.clamp(0., 1.);
+                let dist = (x - (ax + clamped * dx)).hypot(y - (ay + clamped * dy));
+                // Keep the channel tucked behind `from` without cutting back under the wonder core.
+                if s < -0.15 || dist > ch.half_width + 7.5 {
+                    continue;
+                }
+                let hw = ch.half_width;
+                let our_wide = (1.2 * hw).max(0.75 + 1.41 * smooth(0.45, 1.25, hw));
+                let our_inside = hw - dist;
+                let our_far = hw - our_wide - our_inside;
+
+                let cur_hw = f32::from(t[3]) / 32.;
+                let cur_far = if cur_hw > 0. {
+                    let cur_wide = (1.2 * cur_hw).max(0.75 + 1.41 * smooth(0.45, 1.25, cur_hw));
+                    cur_hw - cur_wide - (f32::from(t[1]) - 128.) / 16.
+                } else {
+                    DRY[1]
+                };
+                if our_far < cur_far {
+                    let river_byte =
+                        (128. + 16. * our_inside.max(-8.)).round().clamp(0., 255.) as u8;
+                    let width_byte = (hw * 32.).round().clamp(1., 255.) as u8;
+                    t[1] = river_byte;
+                    t[3] = width_byte;
+                    if t[0] >= CLEAR_OF_SEA && river_byte > 80 {
+                        let flow = ch.flow.rem_euclid(std::f32::consts::TAU);
+                        t[2] = (flow / std::f32::consts::TAU * 255.)
+                            .round()
+                            .clamp(0., 255.) as u8;
+                    }
+                }
+            }
+        }
+        texels
+    }
 }
 
 /// Ground made level for a town or a land work.
@@ -333,6 +430,10 @@ pub struct Land {
     pub reshaped: BTreeSet<u32>,
     /// The bays opened into the shores, by their hex.
     bays: BTreeMap<u32, Bay>,
+    /// Water-wonder channels carved into the shores, by their hex.
+    channels: BTreeMap<u32, Bay>,
+    /// Cached orientation and channels for finished water wonders on known hexes.
+    facings: BTreeMap<u32, Facing>,
     /// The hexes with level ground, and how high it lies. Not a number until it is worked out.
     level: BTreeMap<u32, (Yard, f32)>,
     /// Natural land has changed since those heights were worked out.
@@ -642,6 +743,9 @@ impl Land {
         for bay in self.bays.values_mut() {
             bay.told(place, &new);
         }
+        for channel in self.channels.values_mut() {
+            channel.told(place, &new);
+        }
         let mut place = place;
         if !fresh {
             // Far from what is new hardly any of the line moves. Only what did is drawn again.
@@ -704,10 +808,88 @@ impl Land {
         new.retain(|(place, texels)| self.shores.read(*place) != *texels);
         for (place, texels) in &new {
             self.shores.write(*place, texels);
+            for channel in self.channels.values_mut() {
+                channel.told(*place, texels);
+            }
             self.mark(shore_part(*place), false);
         }
         let places = new.into_iter();
         places.map(|(p, t)| (p.map(|v| v as u32), t)).collect()
+    }
+
+    /// Orient finished water wonders (`MaribDam`, `GrandCanal`) toward adjacent rivers or Coast/Ocean
+    /// and carve short connecting channels into the shores. Returns any changed shore rectangles.
+    pub fn open_channels(&mut self, landmarks: &[Landmark]) -> Vec<([u32; 4], Vec<[u8; 4]>)> {
+        let Some(sight) = self.sight.take() else {
+            self.facings.clear();
+            return vec![];
+        };
+        let has_shores = !self.shores.texels.is_empty();
+        let [w, h] = sight.size;
+        let mut active: BTreeMap<u32, Facing> = BTreeMap::new();
+        let mut new = vec![];
+        for mark in landmarks {
+            if mark.2 != 0 || !landmarks::joins_water(mark.1) || sight.tile(mark.0).is_none() {
+                continue;
+            }
+            let [cx, cy] = geom::center(mark.0 as i32 % w, mark.0 as i32 / w);
+            let facing = if has_shores {
+                let cut = self
+                    .channels
+                    .entry(mark.0)
+                    .or_insert_with(|| Bay::over_radius(mark.0, w, &self.shores, 50.));
+                landmarks::facing(&sight, mark, |dx, dy| {
+                    let (wx, wy) = (cx + dx, cy + dy);
+                    let (col, row) = geom::tile_at(wx, wy);
+                    if !(0..w).contains(&col)
+                        || !(0..h).contains(&row)
+                        || sight.tile((row * w + col) as u32).is_none()
+                    {
+                        return None;
+                    }
+                    cut.raw_at(wx, wy)
+                })
+            } else {
+                landmarks::facing(&sight, mark, |_, _| None)
+            };
+            if let Some(facing) = facing {
+                active.insert(mark.0, facing);
+            }
+        }
+
+        if has_shores {
+            let gone: Vec<u32> = self
+                .channels
+                .keys()
+                .copied()
+                .filter(|t| !active.contains_key(t))
+                .collect();
+            for tile in gone {
+                let cut = self.channels.remove(&tile).unwrap();
+                new.push((cut.place, cut.raw));
+            }
+            for (&tile, facing) in &active {
+                if let Some(cut) = self.channels.get(&tile) {
+                    new.push((cut.place, cut.carved(tile, &sight, &facing.channels)));
+                }
+            }
+        }
+
+        self.facings = active;
+        self.sight = Some(sight);
+        new.retain(|(place, texels)| self.shores.read(*place) != *texels);
+        for (place, texels) in &new {
+            self.shores.write(*place, texels);
+            self.mark(shore_part(*place), false);
+        }
+        new.into_iter()
+            .map(|(p, t)| (p.map(|v| v as u32), t))
+            .collect()
+    }
+
+    /// Clockwise rotation (radians) of the landmark standing on `tile`, or `0.` if unrotated.
+    pub fn landmark_turn(&self, tile: u32) -> f32 {
+        self.facings.get(&tile).map_or(0., |f| f.turn)
     }
 
     /// Take the roads: a wonder's bridge or approach may move with them.
@@ -2093,5 +2275,49 @@ mod tests {
         assert!(!another);
         assert!(changed.iter().all(|&(_, new)| !new));
         assert!(changed.contains(&(4, false)));
+    }
+
+    #[test]
+    fn water_wonder_channels_carve_idempotently_restore_and_respect_fog() {
+        use legatum_core::types::BuildingKind;
+        let mut s = sight([5, 5], |c, r| {
+            // Leave far-east column unexplored to verify fog-of-war safety.
+            if c == 4 && r == 2 {
+                None
+            } else {
+                Some(Terrain::Plains)
+            }
+        });
+        let tile = 2 * 5 + 2; // (col 2, row 2)
+        // Put a river on edge 0 (East) of tile (2, 2).
+        s.tiles[tile as usize] = Some((Terrain::Plains, true, 1 << 0));
+        let mut land = Land::default();
+        land.see(s);
+
+        let w_px = (geom::HEX_W * 5.5 / 2.).ceil() as u32;
+        let h_px = ((geom::ROW_H * 4. + 2. * geom::HEX_SIZE) / 2.).ceil() as u32;
+        let dry_shores = [255u8, 0, 90, 0].repeat((w_px * h_px) as usize);
+        land.shores([w_px, h_px], [0, 0, w_px, h_px], &dry_shores)
+            .unwrap();
+
+        let dam = [Landmark(tile, BuildingKind::MaribDam, 0)];
+        let [cx, cy] = geom::center(2, 2);
+        // Before carving, the point just outside the dam's east rim is dry.
+        assert!(land.river_from(cx + 26., cy) > 10.);
+
+        // First call carves the channel and turns the dam toward the East river.
+        let first = land.open_channels(&dam);
+        assert_eq!(first.len(), 1);
+        assert!((land.landmark_turn(tile) - (-std::f32::consts::FRAC_PI_2)).abs() < 0.05);
+        assert!(land.river_from(cx + 26., cy) < 0.);
+
+        // Second call is completely idempotent.
+        assert!(land.open_channels(&dam).is_empty());
+
+        // Removing the landmark restores the original dry shore and resets turn to 0.
+        let restored = land.open_channels(&[]);
+        assert_eq!(restored.len(), 1);
+        assert_eq!(land.landmark_turn(tile), 0.);
+        assert!(land.river_from(cx + 26., cy) > 10.);
     }
 }

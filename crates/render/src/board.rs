@@ -2550,7 +2550,15 @@ impl Board {
         let natural = sight.flat_map(|s| self.land.wonders.all(s));
         let natural = natural.map(|(t, k)| (t, Place(wonders::stand(k), wonders::sunk(k))));
         let built = self.landmarks.iter();
-        natural.chain(built.filter_map(|l| Some((l.0, *self.places.get(&l.pack())?))))
+        natural.chain(built.filter_map(|l| {
+            let place = *self.places.get(&l.pack())?;
+            let turn = if l.2 == 0 {
+                self.land.landmark_turn(l.0)
+            } else {
+                0.
+            };
+            Some((l.0, place.turned(turn)))
+        }))
     }
 
     // ---- a frame
@@ -2615,7 +2623,9 @@ impl Board {
         // The line first, and then the bays that are cut into it.
         self.send_shores(d, q);
         if std::mem::take(&mut self.unsettled) {
-            for (place, texels) in self.land.open_bays() {
+            let mut cuts = self.land.open_bays();
+            cuts.extend(self.land.open_channels(&self.landmarks));
+            for (place, texels) in cuts {
                 let size = self.land.shore_size();
                 let bytes = texels.as_flattened();
                 self.ground.write_shore(d, q, size, place, bytes);
@@ -4198,14 +4208,23 @@ impl Board {
                 continue;
             };
             if let Some(model) = loaded.pack.models.get(&mark.model(known)) {
-                let mut here = Stand::new([x, y, z], 0., live(*tile));
+                let turn = if known && mark.2 == 0 {
+                    land.landmark_turn(*tile)
+                } else {
+                    0.
+                };
+                let mut here = Stand::new([x, y, z], turn, live(*tile));
                 if !known {
                     here.rows[0] = landmarks::PLOT;
                 }
                 let seen = live(*tile) && landmarks::stirs(near([x, y, z]));
                 let stirs = mark.wet() && seen && self.drawn > 0.;
                 if known && mark.wet() {
-                    here.rows = [landmarks::WATER, u16::from(stirs)];
+                    let angle_bits =
+                        ((turn.rem_euclid(std::f32::consts::TAU) / std::f32::consts::TAU * 1024.)
+                            .round() as u16)
+                            & 1023;
+                    here.rows = [landmarks::WATER, u16::from(stirs) | (angle_bits << 1)];
                 }
                 if let Some(boats) = loaded.pack.round.filter(|_| stirs) {
                     here.blend = works::moved(boats, *tile, self.drawn);
