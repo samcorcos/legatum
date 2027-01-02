@@ -899,7 +899,7 @@ pub(crate) fn planned_gold_spent(view: &PlayerView, orders: &[Order]) -> i32 {
                 .cities
                 .iter()
                 .find(|c| c.id == *city && c.owner == view.me)
-                .and_then(|c| crate::production::tile_buy_quote(c, *tile))
+                .and_then(|c| crate::production::tile_buy_quote(view, c, *tile))
                 .unwrap_or(0),
             Order::UpgradeUnit { unit } => view
                 .units

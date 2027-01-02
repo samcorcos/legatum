@@ -79,7 +79,7 @@ fn the_table_has_nine_named_eras_and_every_era_has_at_least_five_techs() {
             "Renaissance",
             "Industrial",
             "Machine Age",
-            "World War",
+            "Electronic Age",
             "Modern",
             "Future"
         ]
@@ -2330,7 +2330,8 @@ fn industry_unlocks_require_converter_and_raw_reveal_techs() {
         for building in BuildingKind::ALL {
             let tech = data::building_requires(rules, building);
             let item = ProductionItem::Building { building };
-            for supply in (item_costs(rules, &no_techs, item).into_iter()).map(|c| c.kind) {
+            for supply in (item_costs(rules, faction, &no_techs, item).into_iter()).map(|c| c.kind)
+            {
                 check_supply(&format!("{faction:?} {building:?}"), tech, supply);
             }
         }
@@ -2396,7 +2397,7 @@ fn industry_land_unit_gaps_when_one_resource_is_missing() {
                     (_, 3.., Resource::Iron) => 2,
                     // The Aztecs have no mounted alternative to gunpowder.
                     (Faction::Aztecs, 3 | 4, Resource::Niter) => 2,
-                    // Machines need Coal. World War Infantry and Artillery can still use Munitions.
+                    // Machines need Coal. Electronic Age Infantry and Artillery can still use Munitions.
                     (_, 7 | 8, Resource::Coal) => 6,
                     _ => era.min(7),
                 };

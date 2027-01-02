@@ -6,8 +6,8 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { useMissionTree } from '../missions/catalog';
 import { MISSION_ICON } from '../missions/model';
-import { FACTIONS, FACTION_INFO } from '../data';
-import { FACTION_SHEETS, sheetCards } from '../factionSheets';
+import { FACTIONS, FACTION_INFO, showPeoplesRules } from '../data';
+import { FACTION_SHEETS, counteredBy, sheetCards, sheetPairs } from '../factionSheets';
 import type { FactionChoice } from '../lobby';
 import type { Faction } from '../types';
 import { Icon, InfoMark, Kbd } from './bits';
@@ -47,6 +47,7 @@ export function FactionPicker({
   disabled,
   locked,
   randomFrom = FACTIONS,
+  peoplesTest,
 }: {
   value: FactionChoice;
   onChange: (f: FactionChoice) => void;
@@ -59,6 +60,8 @@ export function FactionPicker({
   locked?: (f: Faction) => boolean;
   /** What this seat's Random draws from. An online room's list, whatever the guest's own account opens. */
   randomFrom?: readonly Faction[];
+  /** The setup option "New rules for peoples" is on, so the sheets say its rules. */
+  peoplesTest?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   /** A faction that needs an account, opened to read its sheet: shown, never chosen. */
@@ -245,7 +248,7 @@ export function FactionPicker({
               </section>
             </div>
           ) : (
-            <FactionSheetView faction={shown} sheetId={sheetId} onSignUp={shownLocked ? () => setSigningUp(true) : undefined} />
+            <FactionSheetView faction={shown} sheetId={sheetId} peoplesTest={peoplesTest} onSignUp={shownLocked ? () => setSigningUp(true) : undefined} />
           )}
         </div>
       </dialog>
@@ -262,14 +265,20 @@ export function FactionSheetView({
   faction,
   sheetId,
   onSignUp,
+  peoplesTest,
 }: {
   faction: Exclude<FactionChoice, 'Random'>;
   sheetId: string;
   /** A faction that needs an account: a line under the name says so, with the button that opens the sign-up form. */
   onSignUp?: () => void;
+  peoplesTest?: boolean;
 }) {
+  // The pieces below read their names and pictures from it. The store sets it again for the game on screen.
+  showPeoplesRules(!!peoplesTest);
   const info = FACTION_INFO[faction];
   const sheet = FACTION_SHEETS[faction];
+  const counter = counteredBy(faction, { peoples_test: peoplesTest });
+  const pairs = sheetPairs(faction, { peoples_test: peoplesTest }).filter((p) => !p.onCard);
   const cards = sheetCards(faction);
   const tree = useMissionTree(faction);
   return (
@@ -296,11 +305,11 @@ export function FactionSheetView({
       <div className="fs-pairs">
         <div className="fs-col fs-col-good" data-testid="fs-strengths">
           <span className="fs-col-lbl good">Strengths</span>
-          {sheet.pairs.filter((p) => !p.onCard).map((p, i) => p.strength && p.strengthIcon && <MedallionRow key={i} icon={p.strengthIcon} tone="good" sign="Strength" className="fs-trait">{p.strength}</MedallionRow>)}
+          {pairs.map((p, i) => p.strength && p.strengthIcon && <MedallionRow key={i} icon={p.strengthIcon} tone="good" sign="Strength" className="fs-trait">{p.strength}</MedallionRow>)}
         </div>
         <div className="fs-col fs-col-bad" data-testid="fs-prices">
           <span className="fs-col-lbl bad">Drawbacks</span>
-          {sheet.pairs.filter((p) => !p.onCard).map((p, i) => p.price && p.priceIcon && <MedallionRow key={i} icon={p.priceIcon} tone="bad" sign="Price" className="fs-trait">{p.price}</MedallionRow>)}
+          {pairs.map((p, i) => p.price && p.priceIcon && <MedallionRow key={i} icon={p.priceIcon} tone="bad" sign="Price" className="fs-trait">{p.price}</MedallionRow>)}
         </div>
       </div>
       <div className="fs-lower">
@@ -326,7 +335,7 @@ export function FactionSheetView({
               <p>{tree.ambition}</p>
             </div>
           )}
-          {(sheet.counteredBy || sheet.lose) && (
+          {(counter || sheet.lose) && (
             <div className="fs-facts-col">
               {sheet.lose && (
                 <div className="fs-fact">
@@ -334,10 +343,10 @@ export function FactionSheetView({
                   <p><Amounts text={sheet.lose} /></p>
                 </div>
               )}
-              {sheet.counteredBy && (
+              {counter && (
                 <div className="fs-fact">
                   <span className="lbl"><Icon name={FACT_ICONS.counter} size={13} />Countered by</span>
-                  <p><Amounts text={sheet.counteredBy} /></p>
+                  <p><Amounts text={counter} /></p>
                 </div>
               )}
             </div>

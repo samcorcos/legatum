@@ -51,7 +51,12 @@ pub(crate) fn check_reason<R: crate::economy::Reason>(
     let Some(u) = state.units.get(&unit) else {
         return Err(R::word(|| "no such unit".into()));
     };
-    let name = || data::unit_name_for(state.player(player).faction, u.kind);
+    let name = || {
+        state
+            .setup
+            .rule_experiments
+            .unit_name(state.player(player).faction, u.kind)
+    };
     if data::built_in_siege(u.kind) {
         return Err(R::word(|| {
             format!(
@@ -107,7 +112,10 @@ pub(crate) fn check_remove(
     if !u.siege {
         return Err(format!(
             "{} has no Siege to remove",
-            data::unit_name_for(state.player(player).faction, u.kind)
+            state
+                .setup
+                .rule_experiments
+                .unit_name(state.player(player).faction, u.kind)
         ));
     }
     if crate::limited_wars::in_occupied_territory(state, player, u.pos) {

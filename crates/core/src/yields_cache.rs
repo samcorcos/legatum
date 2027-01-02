@@ -13,7 +13,6 @@
 //!
 //! Debug builds recompute every cached read from scratch and assert equality, so a missing
 //! input fails loudly in tests instead of drifting silently.
-use crate::data::CITY_WORK_RADIUS;
 use crate::economy;
 use crate::flat_map::FlatMap;
 use crate::hex::Hex;
@@ -144,7 +143,7 @@ impl CityKey {
             && self.silk_road == economy::silk_road(state, city)
             && self.tiles.iter().copied().eq(city
                 .pos
-                .within_iter(CITY_WORK_RADIUS)
+                .within_iter(crate::capital_supply::reach_of(state, city))
                 .map(|h| tile_key(state, city, h)))
             && self
                 .wonders
@@ -157,7 +156,7 @@ impl CityKey {
                 .copied()
                 .eq(state.cities_of(city.owner).map(|c| empire_key(state, c)))
             && {
-                let squatted = economy::denied_near_from(city, denials);
+                let squatted = economy::denied_near_from(state, city, denials);
                 debug_assert_eq!(squatted, economy::denied_near(state, city));
                 self.squatted == squatted
                     && self.squatted_barbarian.iter().copied().eq(squatted
@@ -173,7 +172,7 @@ impl CityKey {
         denials: &[Hex],
     ) -> Self {
         let owner = state.player(city.owner);
-        let squatted = economy::denied_near_from(city, denials);
+        let squatted = economy::denied_near_from(state, city, denials);
         debug_assert_eq!(squatted, economy::denied_near(state, city));
         let squatted_barbarian = squatted
             .iter()
@@ -198,7 +197,7 @@ impl CityKey {
             silk_road: economy::silk_road(state, city),
             tiles: city
                 .pos
-                .within_iter(CITY_WORK_RADIUS)
+                .within_iter(crate::capital_supply::reach_of(state, city))
                 .map(|h| tile_key(state, city, h))
                 .collect(),
             wonders: city_wonders_iter(state, city, wonders).collect(),

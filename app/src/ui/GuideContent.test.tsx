@@ -5,7 +5,7 @@ import { act } from 'react';
 import { expect, it } from 'vitest';
 import { missionTree } from '../missions/catalog';
 import { PEOPLE_HISTORY } from '../peopleHistory';
-import { FACTION_INFO, RULES, WORK_RADIUS, TILE_GOLD_BASE, TILE_GOLD_PER_TILE, tileRingPercent } from '../data';
+import { FACTION_INFO, RULES, WORK_RADIUS, TILE_GOLD_BASE, TILE_GOLD_PER_TILE, tileRingPercent, eraWords } from '../data';
 import { TREATY_DEFINITION, allianceTerms } from '../treaties';
 import { eraResource } from '../resources';
 import { useGame } from '../store';
@@ -92,7 +92,7 @@ it('teaches the exported era curve, pre-Modern class bonus, Keshig upgrade and b
   // The Guide gives one figure, so every step must be equal.
   expect(new Set(RULES.eraCurve.stepPercent).size).toBe(1);
   expect(combat).toContain(`The melee line grows about ${RULES.eraCurve.stepPercent[0]}% stronger each era.`);
-  expect(combat).toContain(`before the ${RULES.eraNames[RULES.triangleEndsAtEraTier]} era`);
+  expect(combat).toContain(`before the ${eraWords(RULES.eraNames[RULES.triangleEndsAtEraTier]!)}`);
   expect(combat).toContain(`+${RULES.classBonusPercent}% of its strength`);
   expect(combat).toContain('bonus, so keep your counter units up to date.');
   expect(combat).not.toMatch(/two fights in three|class bonus is larger than one era|bites the same in every era|reliable only in the early eras/);
@@ -163,7 +163,7 @@ it('explains map resources, reveals and stockpiles (G11)', () => {
   // The era table: era, resource, what uses it, and what reveals it.
   const text = (html: string) => html.replace(/<[^>]*>/g, '').trim();
   const rows = [...cities.matchAll(/<tr>(.*?)<\/tr>/g)].filter((m) => m[1].startsWith('<td')).map((m) => [...m[1].matchAll(/<td(?: [^>]*)?>(.*?)<\/td>/g)].map((c) => text(c[1])));
-  expect(rows.map((r) => `${r[0]} ${r[1]}`)).toEqual(['Ancient None', 'Classical Iron', 'Medieval Iron', 'Renaissance Niter', 'Industrial Coal', 'Machine Age Oil', 'World War Oil', 'Modern Silicon', `Future ${eraResource(8)}`,
+  expect(rows.map((r) => `${r[0]} ${r[1]}`)).toEqual(['Ancient None', 'Classical Iron', 'Medieval Iron', 'Renaissance Niter', 'Industrial Coal', 'Machine Age Oil', 'Electronic Age Oil', 'Modern Silicon', `Future ${eraResource(8)}`,
     'Forge (Germany’s Ruhr Foundry) 40 Iron · 20 Coal', 'Munitions Works 40 Niter · 20 Iron', 'Factory (upgrades a Forge) 50 Steel · 50 Coal', 'Chip Fab 50 Silicon · 30 Machines']);
   expect(rows[3]).toEqual(['Renaissance', 'Niter', 'Musketmen and Arquebusiers cost Munitions, from a Munitions Works, which turns Niter and Iron into them. Cuirassiers cost Steel', 'Gunpowder']);
   expect(rows[4][3]).toBe('Iron Working');
@@ -272,7 +272,7 @@ it('lists the nine world wonders one per line, in era order', () => {
   const doc = document.createElement('div');
   doc.innerHTML = renderToStaticMarkup(<GuideContent section="victory" />);
   const lines = [...doc.querySelectorAll('[data-testid="guide-wonder-list"] li')].map(li => li.textContent ?? '');
-  expect(lines.map(l => l.split(':')[0])).toEqual(['Ancient', 'Classical', 'Medieval', 'Renaissance', 'Industrial', 'Machine Age', 'World War', 'Modern', 'Future']);
+  expect(lines.map(l => l.split(':')[0])).toEqual(['Ancient', 'Classical', 'Medieval', 'Renaissance', 'Industrial', 'Machine Age', 'Electronic Age', 'Modern', 'Future']);
   expect(lines[2]).toBe('Medieval: the Grand Canal (Guilds, +2 Gold, or +2 Food for the Inca).');
 });
 

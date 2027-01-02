@@ -260,7 +260,7 @@ describe('one decision at a time', () => {
     view.research.unlocks = view.research.unlocks.slice(0, 1);
     expect(advisorSuggestion(next, ['welcome', 'report', 'howToWin'], [])?.why).toBe('This era brings Spearman.');
     view.research.known = view.research.known.filter((known) => known !== tech);
-    expect(advisorSuggestion(next, ['welcome', 'report', 'howToWin'], [])?.why).toBe('Choose a Classical era technology.');
+    expect(advisorSuggestion(next, ['welcome', 'report', 'howToWin'], [])?.why).toBe('Choose a technology from the Classical era.');
   });
 
   it('points at Research when the AI\'s plan starts with a new-era technology', async () => {
@@ -381,7 +381,7 @@ describe('one decision at a time', () => {
         why: 'Your next technology is Code of Laws.', steps: [{ instruction: 'Click Research to review Code of Laws.' }],
       });
       expect(card({ plan: [], orders: [clear] })).toMatchObject({
-        why: 'Choose a Classical era technology.', steps: [{ instruction: 'Click Research to choose a technology.' }],
+        why: 'Choose a technology from the Classical era.', steps: [{ instruction: 'Click Research to choose a technology.' }],
       });
     });
 

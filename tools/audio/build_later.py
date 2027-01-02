@@ -39,7 +39,7 @@ UH_CREDIT = f'from Unknown Horizons (https://unknown-horizons.org/), CC BY-SA 3.
 
 # Eras are 1-based (1 Ancient .. 9 Future). The ancient-world music holds the first three; from the
 # Renaissance the age-of-sail pieces take over, for two eras (a people's opening track stays in rotation all
-# game). The Machine Age and the World War era have their own music (tools/audio/build_pd_audio.py).
+# game). The Machine Age and the Electronic Age have their own music (tools/audio/build_pd_audio.py).
 LATER = [4, 5]
 # The Modern and Future eras have electronic scores of their own (Warzone 2100's community soundtracks).
 MODERN = [8, 9]

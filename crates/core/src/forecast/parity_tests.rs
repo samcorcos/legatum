@@ -270,7 +270,10 @@ fn a_fight_between_units_has_the_turns_lines() {
     let (mut d, _) = Duel::new(Mongols, crate::data::KESHIG_KIND, Ranged).against(India, Spearman);
     d.single("Keshig shoots", &[]);
     let (mut d, _) = Duel::new(Russia, Spearman, Melee).against(Russia, Spearman);
-    d.single("Mass Conscription", &["Mass Conscription"]);
+    d.single("Mass Conscription", &["Mass Conscription (−10%)"]);
+    let (mut d, _) = Duel::new(Russia, Spearman, Melee).against(Russia, Spearman);
+    d.s.setup.rule_experiments.peoples_test = true;
+    d.single("The peoples test", &["Mass Conscription (−20%)"]);
 }
 
 #[test]

@@ -6,7 +6,7 @@
 import {
   FLOWER_WARS, AZTEC_NO_HORSES, BUILDING_STATS, INDIA_CAPITAL_RADIUS, INDIA_NETWORK_PERCENT_PER_CITY, INDIA_NETWORK_RADIUS, INDIA_YIELD_PERCENT_PER_HEX, MONGOLS_SILK_ROAD,
   GERMANY_PROJECT_GOLD_PERCENT, GERMANY_PROJECT_SCIENCE_PERCENT, PROJECT_GOLD_PERCENT, PROJECT_SCIENCE_PERCENT, EGYPT_NILE_BUILD_PERCENT,
-  KESHIG_KIND, RULES, effectiveUnitCost, BYZANTIUM_BUY_CITY, BYZANTIUM_COLLAPSE, BYZANTIUM_COLLAPSE_DETAIL, byzantiumBuyCityDetail, SPECIAL_UNIT, TECH_NAME, UNIT_NAME, UNIT_STATS, specialUnitEdge, specialUnitName, itemName, swissInterestRule, swissTollRule, SWISS_CHEAP_BUYS, SWISS_CAPTURE_RULE, SWISS_PASSES, unitStatsFor,
+  KESHIG_KIND, RULES, effectiveUnitCost, BYZANTIUM_BUY_CITY, BYZANTIUM_COLLAPSE, BYZANTIUM_COLLAPSE_DETAIL, byzantiumBuyCityDetail, SPECIAL_UNIT, TECH_NAME, UNIT_NAME, unitRequires, specialUnit, specialUnitEdge, specialUnitName, CONSCRIPT_EDGE, itemName, swissInterestRule, swissTollRule, SWISS_CHEAP_BUYS, SWISS_CAPTURE_RULE, SWISS_PASSES, unitStatsFor,
 } from './data';
 import { pieceAgainst } from './pieceCompare';
 import type { BuildingKind, Faction, ProductionItem, TechId } from './types';
@@ -63,6 +63,12 @@ export interface FactionSheet {
   counteredBy?: string;
 }
 
+/** What Mass Conscription costs Russia's soldiers in strength. */
+const russiaFights = (percent: number) => ({
+  price: `Your land military units fight at −${percent}% combat strength.`,
+  priceDetail: `All your land military units fight at −${percent}% combat strength, except Scouts and Aircraft.`,
+});
+
 /** A special unit or building shown as a painted card on the sheet. */
 export interface SheetCard {
   item: ProductionItem;
@@ -96,10 +102,47 @@ const sheetCard = (faction: Faction, item: ProductionItem, text: string[]): Shee
   return { item, name: itemName(item, faction), replaces: against ? itemName(against) : null, text: text.join(' ') };
 };
 
+/** What the setup option "New rules for peoples" adds to a people's rows (core `RuleExperiments::peoples_test`, a test). */
+const TEST_PAIRS: Partial<Record<Faction, (pairs: FactionPair[]) => FactionPair[]>> = {
+  // Its first row is its special power, then what that costs, as on every sheet.
+  Byzantium: ([buy, ...rest]) => [buy!, {
+    strength: 'Your capital receives half the Production and half the surplus Food of every other city.',
+    strengthDetail: 'Each turn, every other Byzantine city sends half its Production and half the Food left after its people eat to the capital. No road is needed. If roads join a city to the capital, the Food it sends gets the usual road bonus. A city that is occupied, resisting or being razed sends nothing. If you have no capital that can receive it, each city keeps what it makes.',
+    strengthIcon: 'yield-production',
+    price: 'Your other cities keep only half of their Production and surplus Food.',
+    priceDetail: 'You can’t turn this off, and Byzantine cities don’t share Food with each other by road.',
+    priceIcon: 'ui-trend-down',
+  }, {
+    strength: `Your capital works land up to ${RULES.territory.capitalReach} tiles away.`,
+    strengthDetail: `Your capital works, buys and improves tiles up to ${RULES.territory.capitalReach} tiles away. Every other city reaches ${RULES.territory.workRadius} tiles. Two cities never work the same tile: it stays with the city that has it while that city can reach it. If the capital moves or is lost, the old one reaches ${RULES.territory.workRadius} tiles again at once.`,
+    strengthIcon: 'city',
+  }, ...rest],
+  Russia: ([cost, fight, ...rest]) => [{
+    ...cost!,
+    priceDetail: `${cost!.priceDetail} Two Conscripts come together and take 2, so the city needs 3.`,
+    strength: `Your land military units cost ${100 - RULES.russiaTestCostPercent}% less.`,
+    strengthDetail: `Mass Conscription takes ${100 - RULES.russiaTestCostPercent}% off the Production and Gold cost of land military units (melee, ranged and mounted; Scouts and Aircraft are unaffected).`,
+  }, { ...fight!, ...russiaFights(RULES.russiaTestPenaltyPercent) }, ...rest.slice(0, -1), {
+    strength: `Conscript replaces the Musketman: ${CONSCRIPT_EDGE}.`, strengthIcon: 'unit-musketman', onCard: true,
+  }],
+};
+
+/** A people's rows under the rules of this game or lobby. */
+export const sheetPairs = (faction: Faction, rules?: { peoples_test?: boolean }): FactionPair[] => {
+  const { pairs } = FACTION_SHEETS[faction];
+  return rules?.peoples_test ? TEST_PAIRS[faction]?.(pairs) ?? pairs : pairs;
+};
+
+/** How to beat a people, under the rules of this game or lobby: Russia has no Cossacks to avoid with the new ones. */
+export const counteredBy = (faction: Faction, rules?: { peoples_test?: boolean }): string | undefined =>
+  rules?.peoples_test && faction === 'Russia'
+    ? 'Strike frontier cities of population 1: they cannot conscript defenders. Pillage Farms and Zemstvos.'
+    : FACTION_SHEETS[faction].counteredBy;
+
 /** The cards under a faction's traits: its special unit first, then its special buildings (none for most). */
 export function sheetCards(faction: Faction): SheetCard[] {
-  const unit = SPECIAL_UNIT[faction];
-  const cards = [sheetCard(faction, { kind: 'Unit', unit }, requiresText(UNIT_STATS[unit].requires))];
+  const unit = specialUnit(faction);
+  const cards = [sheetCard(faction, { kind: 'Unit', unit }, requiresText(unitRequires(unit, true)))];
   for (const building of SPECIAL_BUILDINGS[faction] ?? []) {
     const rule = BUILDING_RULE[building];
     cards.push(sheetCard(faction, { kind: 'Building', building }, [...requiresText(BUILDING_STATS[building].requires), ...(rule ? [`${rule}.`] : [])]));
@@ -280,8 +323,7 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
         priceIcon: 'milestone-twenty-population',
       },
       {
-        price: `Your land military units fight at −${RULES.russiaConscriptPenaltyPercent}% combat strength.`,
-        priceDetail: `All your land military units fight at −${RULES.russiaConscriptPenaltyPercent}% combat strength, except Scouts and Aircraft.`,
+        ...russiaFights(RULES.russiaConscriptPenaltyPercent),
         priceIcon: 'title-strongest-army',
       },
       {

@@ -689,6 +689,7 @@ impl ViewBuilder {
         let production = 4;
         CityDetail {
             shared_food: 0,
+            capital_supply: None,
             silk_road: false,
             captured: false,
             original_capital: false,
@@ -782,6 +783,7 @@ impl ViewBuilder {
                         upkeep: None,
                         improvement: None,
                         consumes_population: false,
+                        units: 1,
                     }
                 })
                 .collect(),

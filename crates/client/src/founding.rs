@@ -54,6 +54,7 @@ fn land(
         territory.extend(plan::next_claim_in_ring(
             view,
             pos,
+            legatum_core::data::CITY_WORK_RADIUS,
             &territory,
             POPULATION,
             None,
@@ -71,7 +72,15 @@ fn land(
     let wonders = (territory.iter())
         .filter_map(|&h| view.tile(h).and_then(|t| t.wonder))
         .collect();
-    let tiles = plan::city_tile_totals(view, pos, &territory, faction, known, &edits);
+    let tiles = plan::city_tile_totals(
+        view,
+        pos,
+        legatum_core::data::CITY_WORK_RADIUS,
+        &territory,
+        faction,
+        known,
+        &edits,
+    );
     Some((tiles, wonders))
 }
 

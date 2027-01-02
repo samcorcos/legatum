@@ -287,7 +287,10 @@ pub(super) fn relief_blocker(
     Some(format!(
         "{}'s {} guards {} and can't change places with this unit here{}",
         state.player(g.owner).name,
-        crate::data::unit_name_for(state.made_by(g), g.kind),
+        state
+            .setup
+            .rule_experiments
+            .unit_name(state.made_by(g), g.kind),
         state.cities[&city].name,
         if crowd {
             ": the tile is shared"
@@ -431,7 +434,10 @@ pub fn refusal(state: &GameState, unit: &Unit) -> Option<String> {
     lock(state, unit).map(|(city, from)| {
         format!(
             "{} is garrisoning {} and cannot leave {}",
-            crate::data::unit_name_for(state.made_by(unit), unit.kind),
+            state
+                .setup
+                .rule_experiments
+                .unit_name(state.made_by(unit), unit.kind),
             city.name,
             held_until(state, city, from)
         )
@@ -443,7 +449,10 @@ pub fn ranged_refusal(state: &GameState, unit: &Unit) -> Option<String> {
     lock(state, unit).map(|(city, from)| {
         format!(
             "{} is garrisoning {}: no shooting {}",
-            crate::data::unit_name_for(state.made_by(unit), unit.kind),
+            state
+                .setup
+                .rule_experiments
+                .unit_name(state.made_by(unit), unit.kind),
             city.name,
             held_until(state, city, from)
         )

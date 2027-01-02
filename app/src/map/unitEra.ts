@@ -6,7 +6,7 @@
 //   - the strength cue: with one of your military units selected, each enemy it could attack this turn carries how much
 //     stronger (red, rising mark) or weaker (green, falling mark) it is in that fight, class bonus counted; far out, only
 //     the mark. The attack forecast leads with "Phalangite, one era newer: 26 vs your 22".
-import type { Breakdown, Faction, PlayerView, UnitKind, UnitView } from '../types';
+import type { Breakdown, Faction, PlayerView, RuleSwitches, UnitKind, UnitView } from '../types';
 import { isWaterTerrain, attacksInMelee, itemName, RULES, SPECIAL_UNIT, unitEraTier, unitStatsFor } from '../data';
 import { addFightClassBonus, addPart, unitAttackStrength, unitDefenseStrength, unitRangedStrength } from '../combat';
 import { isBarbarian } from '../barbarians';
@@ -20,7 +20,7 @@ import { ATLAS } from './style';
 export const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX'];
 
 /** The plaque's fill per era: one metal each, mostly alternating in lightness. The Machine Age's blued steel (VI, placeholder
- * until its art pass) is dark like the World War era's olive (VII) beside it, told apart by hue; the Modern era's teal (VIII,
+ * until its art pass) is dark like the Electronic Age's olive (VII) beside it, told apart by hue; the Modern era's teal (VIII,
  * a placeholder too) is dark as well. */
 export const ERA_METAL = ['#a8692a', '#5c5853', '#aeb9c4', '#2f2c2a', '#c9a23a', '#3e4c57', '#6b7044', '#2f6f6a', '#e6f0f2'];
 export const DARK_METAL = new Set([0, 1, 3, 5, 6, 7]);
@@ -47,13 +47,13 @@ const peopleOf = (u: UnitView, faction: Faction | undefined): Faction =>
  * A unit's own strength, line by line as the forecast lists it: base, promotions, its people's rules, wounds and an easier level's cut.
  * What depends on the fight (terrain, resting, class, chosen promotions) is left out.
  */
-export function unitStrength(u: UnitView, faction: Faction | undefined, how: 'attack' | 'defend' | 'shoot'): Breakdown {
+export function unitStrength(u: UnitView, faction: Faction | undefined, how: 'attack' | 'defend' | 'shoot', rules?: RuleSwitches): Breakdown {
   const f = peopleOf(u, faction);
   const kind = u.kind as UnitKind;
   const level = shownLevel(u.level ?? 0, faction);
-  const b = how === 'shoot' ? unitRangedStrength(kind, u.hp, f, level)
-    : how === 'attack' ? unitAttackStrength(kind, u.hp, f, level)
-    : unitDefenseStrength(kind, u.hp, 'Grassland', 0, f, level);
+  const b = how === 'shoot' ? unitRangedStrength(kind, u.hp, f, level, rules)
+    : how === 'attack' ? unitAttackStrength(kind, u.hp, f, level, rules)
+    : unitDefenseStrength(kind, u.hp, 'Grassland', 0, f, level, rules);
   addPart(b, `${handicapLevel(u)} (−${u.handicap ?? 0}%)`, -handicapLoss(u, b.parts[0]?.[1] ?? 0));
   return b;
 }
@@ -62,15 +62,15 @@ const MATCHUP_CACHE_LIMIT = 2048;
 const matchupCache = new Map<string, number>();
 
 /** A unit's strength in a fight against `other`, as the forecast's first lines count it (base, promotion, wounds, class bonus); no terrain or fortify. */
-export function matchupStrength(u: UnitView, faction: Faction | undefined, other: UnitView, attacking: boolean): number {
+export function matchupStrength(u: UnitView, faction: Faction | undefined, other: UnitView, attacking: boolean, rules?: RuleSwitches): number {
   const f = peopleOf(u, faction);
   const kind = u.kind as UnitKind;
   const level = shownLevel(u.level ?? 0, faction);
   const shot = shoots(attacking ? u : other, attacking ? other : u);
-  const key = `${f}|${kind}|${u.hp}|${level}|${u.handicap ?? 0}|${other.kind}|${attacking ? 1 : 0}|${shot ? 1 : 0}`;
+  const key = `${f}|${kind}|${u.hp}|${level}|${u.handicap ?? 0}|${other.kind}|${attacking ? 1 : 0}|${shot ? 1 : 0}|${rules?.peoples_test ? 1 : 0}`;
   const hit = matchupCache.get(key);
   if (hit !== undefined) return hit;
-  const b = unitStrength({ ...u, level }, f, !attacking ? 'defend' : shot ? 'shoot' : 'attack');
+  const b = unitStrength({ ...u, level }, f, !attacking ? 'defend' : shot ? 'shoot' : 'attack', rules);
   addFightClassBonus(b, kind, other.kind as UnitKind, attacking, shot, f);
   if (matchupCache.size >= MATCHUP_CACHE_LIMIT) {
     const oldest = matchupCache.keys().next().value;

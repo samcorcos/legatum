@@ -343,7 +343,7 @@ fn forecast_city_strike_inner<const PARTS: bool>(
 
 /// `u` as the viewer knows it, fighting on `at`: its own tile, or the city it is about to hold.
 fn fighter<'a>(view: &PlayerView, u: &'a crate::view::UnitView, at: Hex) -> combat::Fighter<'a> {
-    let off = view.rule_experiments.faction_rules_off;
+    let off = view.rule_experiments.fighting_rules();
     let made_by = view.made_by(u);
     combat::Fighter {
         off,

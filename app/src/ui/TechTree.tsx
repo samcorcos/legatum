@@ -1,7 +1,7 @@
 // Inspect a technology, trace its core-exported prerequisites, then commit its research path.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type Ref } from 'react';
 import { isIndustryMode } from '../industry';
-import { techName, effectiveTurnLimit, itemKey } from '../data';
+import { techName, effectiveTurnLimit, itemKey, eraWords } from '../data';
 import { thousands } from '../score';
 import type { Faction, PlayerView, ResearchView, TechId } from '../types';
 import { eraName, queueRemovalHint, queueThrough, queueSchedule, researchCatalog, arrivalText, techTurns, turnsText, type QueueSlot } from './eraResearch';
@@ -274,7 +274,7 @@ export function TechTree({ view, faction, queue, schedule, goal, locked, complet
         ? <><b>Click to switch to {hoverAdds.length === 1 ? tName(hoverUnqueued!) : `${tName(hoverUnqueued!)} (${hoverAdds.length} technologies)`}</b>{hoverArrival ? ` (${arrivalText(hoverArrival, lastTurn)})` : ''} · Shift+click to queue</>
         : <><b>Click to research {hoverAdds.length === 1 ? tName(hoverUnqueued!) : `${hoverAdds.length} technologies`}</b>{hoverArrival ? ` (${arrivalText(hoverArrival, lastTurn)})` : ''}</>
     : null;
-  const eyebrow = !option ? '' : known ? 'Researched' : index === 0 ? 'Researching now\u00a0·\u00a01' : index > 0 ? `Research order\u00a0·\u00a0${index + 1}` : option.researchable ? 'Available to research' : `${eraName(option.era)} era`;
+  const eyebrow = !option ? '' : known ? 'Researched' : index === 0 ? 'Researching now\u00a0·\u00a01' : index > 0 ? `Research order\u00a0·\u00a0${index + 1}` : option.researchable ? 'Available to research' : `${eraWords(eraName(option.era))}`;
   // A date after the last turn says only that: no length beside it (issue 2133).
   const costArrival = slot?.arrivalTurn ?? pathArrival;
   const discount = option && !known ? techDiscountText(view, option) : null;

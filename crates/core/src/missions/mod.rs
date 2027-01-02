@@ -1106,7 +1106,10 @@ pub(crate) fn note_projects(state: &mut GameState) {
 
 /// Whether a world wonder `p` built, `which` or any, stands on the land of `city`.
 fn wonder_stands(state: &GameState, p: PlayerId, city: &City, which: Option<BuildingKind>) -> bool {
-    (city.pos.within_iter(data::CITY_WORK_RADIUS)).any(|h| {
+    (city
+        .pos
+        .within_iter(crate::capital_supply::reach_of(state, city)))
+    .any(|h| {
         (state.map.get(h).and_then(|t| t.landmark)).is_some_and(|l| {
             l.of == p
                 && l.city == city.id
@@ -1814,7 +1817,14 @@ pub fn qualifies_for_muster(unit: UnitKind, class: UnitClass, era: u8) -> bool {
 
 /// Walk back from the present era. A free technology can fall between a purchase
 /// and production, and ordinary research happens after both. EraEntered is one-based.
-fn trained(events: &[Event], p: PlayerId, city: CityId, class: UnitClass, mut era: u8) -> u32 {
+fn trained(
+    state: &GameState,
+    events: &[Event],
+    p: PlayerId,
+    city: CityId,
+    class: UnitClass,
+) -> u32 {
+    let mut era = state.era_of(p);
     let mut total = 0;
     for event in events.iter().rev() {
         match *event {
@@ -1828,8 +1838,11 @@ fn trained(events: &[Event], p: PlayerId, city: CityId, class: UnitClass, mut er
             Event::ProductionCompleted {
                 city: at,
                 owner,
-                item: ProductionItem::Unit { unit },
-            } if at == city && owner == p && qualifies_for_muster(unit, class, era) => total += 1,
+                item: item @ ProductionItem::Unit { unit },
+            } if at == city && owner == p && qualifies_for_muster(unit, class, era) => {
+                let rules = &state.setup.rule_experiments;
+                total += crate::economy::units_made(rules, state.player(p).faction, item) as u32;
+            }
             _ => {}
         }
     }
@@ -1938,7 +1951,7 @@ fn count(
             }
             Deed::Treasury(need) => n.max(saved(state, p, r).clamp(0, need) as u32),
             // Trained or bought in this city: a prize or a unit from elsewhere is not.
-            Deed::Muster { class, .. } => n + trained(events, p, r.city, class, state.era_of(p)),
+            Deed::Muster { class, .. } => n + trained(state, events, p, r.city, class),
             // Once reached it stays, whatever hunger or a new Settler takes away.
             Deed::Grow(need) => {
                 if c.population - r.base_population >= need {

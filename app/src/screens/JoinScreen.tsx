@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import { useGame } from '../store';
 import { keptSeat, rememberSeat, rememberedSeatFor, serverBase } from '../remote';
 import { FACTION_INFO } from '../data';
-import { FACTION_SHEETS } from '../factionSheets';
+import { sheetPairs } from '../factionSheets';
 import { colorFactions, factionColor } from '../theme';
 import { missionTree, useMissionTree } from '../missions/catalog';
 import { FactionMark } from '../ui/bits';
@@ -103,7 +103,7 @@ export function JoinScreen() {
         <div className="join-seats">
           {listed.map((s) => {
             const info = FACTION_INFO[s.faction];
-            const { pairs } = FACTION_SHEETS[s.faction];
+            const pairs = sheetPairs(s.faction, net.status);
             const wasMine = s === own;
             const needsCode = !!net.locked && !codeText && !(wasMine && held);
             const reserved = isReserved(s);

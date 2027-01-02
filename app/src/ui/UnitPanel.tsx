@@ -16,7 +16,7 @@ import { improvementName } from '../improvements';
 import { ignoresRoughTerrain } from '../path';
 import { MovePips } from './MovePips';
 import { movesSentence } from '../moveWords';
-import { ARTILLERY_HEADLINE, builtInSiege, canAutoExplore, firesIndirect, CLASS_NAME, attacksInMelee, eraName, HARRYING_HEADLINE, isHorseMounted, minCityGap, RULES, ignoresWounds, unitClass, unitEraTier } from '../data';
+import { ARTILLERY_HEADLINE, builtInSiege, canAutoExplore, firesIndirect, CLASS_NAME, attacksInMelee, eraName, HARRYING_HEADLINE, isHorseMounted, minCityGap, RULES, ignoresWounds, unitClass, unitEraTier, eraWords } from '../data';
 import { guardLine, occupationLead, occupationNote } from './forecastWarnings';
 import { toggleAutoExploreSelected, toggleMoveSelected, cancelSelected, disbandSelected, foundCitySelected, pillageSelected, promoteUnit, releaseHeldUnit, renameUnit, sleepSelected, healSelected, skipSelected, toggleRangedMode, toggleAutoFireSelected } from '../commands';
 import { healthColor } from '../theme';
@@ -64,7 +64,7 @@ export function UnitPanel({ unit, view }: { unit: UnitView; view: PlayerView }) 
   const advised = useAdvisorCardOpen();
   const shown = useBeforeFight(unit);
   const quiet = disconnected || advised;
-  const melee = unitStrength(unit, madeBy, 'defend'), ranged = unitStrength(unit, madeBy, 'shoot');
+  const melee = unitStrength(unit, madeBy, 'defend', view.rule_experiments), ranged = unitStrength(unit, madeBy, 'shoot', view.rule_experiments);
   // The disabled Found City button gives its own reason, so the Colonia line above it doesn't repeat it.
   const foundOffered = canFound && mine && !over && !doomed;
   const improvements = <UnitImprovements unit={unit} view={view} check={upgrade} primary={advised ? null : primaryImprovement}
@@ -98,7 +98,7 @@ export function UnitPanel({ unit, view }: { unit: UnitView; view: PlayerView }) 
               {unmet ? 'Unknown empire' : <><PlayerBadge id={unit.owner} /> {ownerName(observerActive ? unseated(view) : view, unit.owner)}</>}
               {teammate && <span className="muted"> · teammate</span>}
               {unitClass(unit.kind as UnitKind) && <> · <Tip content={<ClassTip kind={unit.kind as UnitKind} bow={bow} />} className="up-class">{CLASS_NAME[unitClass(unit.kind as UnitKind)!]}</Tip></>}
-              {unit.military && <> · <Tip content={`${eraName(unitEra(unit.kind as UnitKind))} era. Select or point at a military unit on the map to see this numeral.`} className="up-era"><EraTab era={unitEra(unit.kind as UnitKind)} /></Tip></>}
+              {unit.military && <> · <Tip content={`${eraWords(eraName(unitEra(unit.kind as UnitKind)))}. Select or point at a military unit on the map to see this numeral.`} className="up-era"><EraTab era={unitEra(unit.kind as UnitKind)} /></Tip></>}
             </div>
             {!veteranName && canRename && <VeteranNameRow unitId={unit.id} canRename />}
           </div>
@@ -433,7 +433,7 @@ export function PromotionLine({ unit, faction, inline = false }: { unit: Pick<Un
 /** The class triangle in plain words, with the unit's own role first (pillar 5: the bonus is a number, shown in every forecast). */
 function ClassTip({ kind, bow = false }: { kind: UnitKind; bow?: boolean }) {
   const cls = classRule(kind)!;
-  // The triangle ends at the World War era (unitNotes.ts::classRule): a Tank, Infantry or Combat Drone has no class bonus, so its tip says only that.
+  // The triangle ends at the Electronic Age (unitNotes.ts::classRule): a Tank, Infantry or Combat Drone has no class bonus, so its tip says only that.
   if (unitEraTier(kind) >= RULES.triangleEndsAtEraTier) return <p><b>{cls.name}.</b> {cls.rule}</p>;
   return <>
     <p><b>{cls.name}.</b> {cls.rule}</p>

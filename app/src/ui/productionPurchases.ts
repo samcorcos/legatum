@@ -1,7 +1,7 @@
 import { isOccupied } from '../limitedWars';
 import { missionsLaid } from '../missions/model';
 import type { GameClient } from '../client';
-import { BUILDING_STATS, buildingFamily, greatWorkRequirement, isNoGoldPlayer, industryProduct, waitsUnderAttack, itemKey, RULES, sameItem, SIEGE_USES_IRON, UNIT_STATS, unitRequires } from '../data';
+import { BUILDING_STATS, buildingFamily, greatWorkRequirement, isNoGoldPlayer, industryProduct, waitsUnderAttack, itemKey, RULES, sameItem, SIEGE_USES_IRON, UNIT_STATS, unitRequires, unitsMade } from '../data';
 import { isAircraft } from '../airText';
 import { hexEq, tileIndex } from '../hex';
 import { isPurchase, orderUnit, pendingTile, queuedAircraftDisbands, UNIT_ACTIONS } from '../orders';
@@ -309,7 +309,8 @@ export function pendingSpend(began: PlayerView, orders: readonly Order[], errors
     const rawNoRoom = opt
       ? Boolean(opt.no_room)
       : item.kind === 'Unit' && Boolean(c.detail?.options.some((o) => {
-          if (o.item.kind !== 'Unit' || !o.no_room) return false;
+          // No room for two Conscripts can still be room for one other unit.
+          if (o.item.kind !== 'Unit' || !o.no_room || (o.units ?? 1) > unitsMade(view, item)) return false;
           const air = isAircraft(item.unit);
           return isAircraft(o.item.unit) === air && (air || UNIT_STATS[o.item.unit].military === UNIT_STATS[item.unit].military);
         }));

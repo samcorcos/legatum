@@ -49,6 +49,8 @@ export function projectedPopulationForRaze(
   tombStopped = false,
   view?: PlayerView,
 ): number {
+  /** The population a build or purchase takes: 1 for each unit it gives. */
+  const takes = (o: ProductionOption) => o.consumes_population ? o.units ?? 1 : 0;
   let pop = city.population;
   let extraSettlers = 0;
   for (const o of orders) {
@@ -56,8 +58,8 @@ export function projectedPopulationForRaze(
     if (o.item.kind === 'Unit' && o.item.unit === 'Settler') extraSettlers += 1;
     if (o.city !== city.id) continue;
     const opt = city.detail?.options.find((x) => sameItem(x.item, o.item));
-    const consumesPop = opt ? !!opt.consumes_population : (o.item.kind === 'Unit' && o.item.unit === 'Settler');
-    if (consumesPop && pop >= 2) pop -= 1;
+    const taken = opt ? takes(opt) : Number(o.item.kind === 'Unit' && o.item.unit === 'Settler');
+    if (pop > taken) pop -= taken;
   }
   const effectiveCity = view && 'owner' in city ? cityAfterOrders(view, city as CityView, orders) : city;
   const production = (o: ProductionOption) => tombStopped ? 0 : o.yields.total.production;
@@ -67,7 +69,7 @@ export function projectedPopulationForRaze(
     const producing = effectiveProduction([...orders], effectiveCity.id, d.producing);
     if (producing) {
       const opt = d.options.find((x) => sameItem(x.item, producing));
-      if (opt?.consumes_population) {
+      if (opt && takes(opt) && pop > takes(opt)) {
         const isSettler = producing.kind === 'Unit' && producing.unit === 'Settler';
         if (isSettler && view) {
           // Account for earlier own cities (lower id) completing a Settler this turn, escalating cost.
@@ -100,7 +102,7 @@ export function projectedPopulationForRaze(
             : nextTurn(opt);
           if (completes) pop -= 1;
         } else if (nextTurn(opt)) {
-          pop -= 1;
+          pop -= takes(opt);
         }
       }
     }

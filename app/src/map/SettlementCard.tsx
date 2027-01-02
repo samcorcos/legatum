@@ -6,6 +6,7 @@ import { Icon, YieldIcon, signed } from '../ui/bits';
 import { Amounts } from '../ui/Amounts';
 import { scrollToTopWithin } from '../diplomacyTerms';
 import { COLONIA_SITE_LEAD } from '../goalCities';
+import { WORK_RADIUS } from '../data';
 import { counted } from '../plural';
 import { usePlacedCard, type CardAnchor } from '../ui/usePlacedCard';
 import { bandRange, bandTitle, qualityLines, qualityParts, settleSummary, siteVerdict, SETTLE_BANDS } from './settleAdvice';
@@ -50,7 +51,7 @@ function revealDetails(details: HTMLDetailsElement) {
   const first = details.querySelector('.settlement-score')!, r = first.getBoundingClientRect();
   if (!first.contains(document.elementFromPoint(r.left + r.width / 2, r.bottom - 1))) scrollToTopWithin(details);
 }
-export function SettlementDetails({ site, faction, joins }: { site: SettlementSite; faction?: string; joins?: string }) {
+export function SettlementDetails({ site, faction, joins, reach = WORK_RADIUS }: { site: SettlementSite; reach?: number; faction?: string; joins?: string }) {
   const [expanded, setExpanded] = useState(false);
   return <>
     <SettlementSummary site={site} faction={faction} joins={joins} />
@@ -66,7 +67,7 @@ export function SettlementDetails({ site, faction, joins }: { site: SettlementSi
     <dl className="settlement-math" aria-label="Suitability calculation">{site.breakdown.filter((part) => part.value !== 0 || part.label.startsWith('India local network') || part.label.startsWith('Corruption:')).map((part, i) => <div key={i}><dt>{part.label}</dt><dd>{signed(part.value)}</dd></div>)}</dl>
     <p>Center terrain <YieldLine yields={site.center_yields} /></p>
     <p>Founding border: {site.ring_one.length ? <>{counted(site.ring_one.length, 'tile')} worked from turn one <YieldLine yields={site.ring_one.reduce((sum, t) => ({ food: sum.food + t.yields.food, production: sum.production + t.yields.production, gold: sum.gold + t.yields.gold, science: sum.science + t.yields.science }), { food: 0, production: 0, gold: 0, science: 0 })} /></> : 'no known free tile in the initial border.'}</p>
-    <p className="muted">A city works every tile it owns within 3, and each population claims one more, nearest first. Terrain yields only; city income is added separately.</p>
+    <p className="muted">A city here works every tile it owns within {reach} tiles, and each population claims one more, nearest first. Terrain yields only; city income is added separately.</p>
     <p>Land within 3 tiles (outer ring at half) <YieldLine yields={site.potential_yields} /></p>
     {Object.values(site.terrain_bonus).some(Boolean) && <p>Faction terrain bonus <YieldLine yields={site.terrain_bonus} /></p>}
     <p>{site.nearest_city === null ? 'Your first city' : `${site.nearest_city} tiles to your nearest city`} · {site.travel_turns === null ? 'No known route' : counted(site.travel_turns, 'travel turn')}</p>

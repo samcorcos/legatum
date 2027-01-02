@@ -19,7 +19,7 @@ fn can_start(state: &GameState, c: &City, item: ProductionItem) -> bool {
 fn tiles(state: &GameState, c: &City) -> Vec<Hex> {
     let mut out: Vec<Hex> = c
         .pos
-        .within_iter(data::CITY_WORK_RADIUS)
+        .within_iter(crate::capital_supply::reach_of(state, c))
         .filter(|h| state.map.get(*h).is_some_and(|t| t.city == Some(c.id)))
         .collect();
     out.sort_by_key(|h| (h.distance(c.pos), *h));
@@ -106,7 +106,7 @@ pub(super) fn next_item(
                 && !match **d {
                     Deed::Muster { class, units } => {
                         r.counts.get(*i).copied().unwrap_or(0)
-                            + trained(news, p, r.city, class, state.era_of(p))
+                            + trained(state, news, p, r.city, class)
                             >= units as u32
                     }
                     _ => progress(state, p, r, *i, **d, sight).done,

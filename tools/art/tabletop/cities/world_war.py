@@ -1,4 +1,4 @@
-"""The World War Age (about 1914 to 1945): set-back towers of greyed limestone and buff brick with stepped crowns, brown brick
+"""The Electronic Age (about 1914 to 1945): set-back towers of greyed limestone and buff brick with stepped crowns, brown brick
 blocks with water tanks and fire stairs, and brick and stucco houses under tiled roofs. A little sombre.
 
 Painted and modelled here from scratch, after no one building."""

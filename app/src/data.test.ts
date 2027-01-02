@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import {
-  ERA_NAMES, FACTIONS, ageName, BUILDING_KINDS, BUILDING_STATS, RULES, buildingStatsFor, itemDescription, itemSummary, isProductionBuilding, itemName, pluralUnit,
+  ERA_NAMES, FACTIONS, ageName, eraWords, BUILDING_KINDS, BUILDING_STATS, RULES, buildingStatsFor, itemDescription, itemSummary, isProductionBuilding, itemName, pluralUnit,
 } from './data';
 
 it('writes unit plurals the way the turn report and alarms say them', () => {
@@ -70,11 +70,12 @@ it('the building price table is the core price table', () => {
   }
 });
 
-it('an Age is named once: the Machine Age era is not the "Machine Age Age"', () => {
+it('an Age is named once: the Machine Age is not the "Machine Age Age"', () => {
   expect(ageName('Medieval')).toBe('Medieval Age');
   expect(ageName('Machine Age')).toBe('Machine Age');
   expect(ERA_NAMES).toContain('Machine Age');
   for (const era of ERA_NAMES) expect(ageName(era)).not.toMatch(/Age Age/);
+  for (const era of ERA_NAMES) expect(eraWords(era)).not.toMatch(/Age era/);
 });
 
 it('shows Egypt’s base Gold on both trade cards and descriptions', () => {

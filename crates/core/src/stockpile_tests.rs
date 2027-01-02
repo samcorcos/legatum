@@ -316,7 +316,12 @@ fn works_leave_alone_what_builds_and_queues_need() {
         building: BuildingKind::Factory,
     };
     let coal = stockpile::amount_of(
-        &industry::item_costs(s.setup.rule_experiments, &s.player(P0).techs, factory),
+        &industry::item_costs(
+            s.setup.rule_experiments,
+            s.player(P0).faction,
+            &s.player(P0).techs,
+            factory,
+        ),
         Coal,
     );
     s.cities.get_mut(&a).unwrap().producing = Some(WALLS);

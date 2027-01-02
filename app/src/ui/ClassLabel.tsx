@@ -18,7 +18,7 @@ const LINE: Partial<Record<UnitClass, string>> = {
 export function classSentence(kind: UnitKind): string | null {
   const cls = unitClass(kind);
   if (!cls || cls === 'Air') return null;
-  // The triangle ends at the World War era (core `combat::TRIANGLE_END_ERA_TIER`).
+  // The triangle ends at the Electronic Age (core `combat::TRIANGLE_END_ERA_TIER`).
   if (unitEraTier(kind) >= RULES.triangleEndsAtEraTier) return `${CLASS_NAME[cls]}. ${NO_CLASS_BONUS}`;
   return LINE[cls] ? `${CLASS_NAME[cls]}. ${LINE[cls]}` : null;
 }

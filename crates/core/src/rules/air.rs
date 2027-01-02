@@ -212,10 +212,10 @@ pub(crate) fn validate_orders_with_evacuations(
                 index,
                 message: format!(
                     "Your {} already has an order this turn (one per aircraft)",
-                    find(state, plane).map_or("aircraft", |a| crate::data::unit_name_for(
-                        state.player(player).faction,
-                        a.kind
-                    ))
+                    find(state, plane).map_or("aircraft", |a| state
+                        .setup
+                        .rule_experiments
+                        .unit_name(state.player(player).faction, a.kind))
                 ),
             });
             continue;

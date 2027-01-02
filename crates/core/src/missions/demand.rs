@@ -284,7 +284,7 @@ fn shortages(state: &GameState, p: PlayerId) -> Vec<(Resource, i32)> {
     let era = state.era_of(p);
     let mut most: BTreeMap<SupplyKind, i32> = BTreeMap::new();
     for item in data::production_items() {
-        let costs = industry::item_costs(rules, &player.techs, item);
+        let costs = industry::item_costs(rules, player.faction, &player.techs, item);
         let known = |c: &Cost| most.get(&c.kind).is_some_and(|n| *n >= c.amount);
         if costs.iter().all(known) {
             continue;

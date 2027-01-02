@@ -324,7 +324,8 @@ impl BarbarianTelemetry {
                         cities.iter().any(|c| {
                             c.id == id
                                 && c.pos != **h
-                                && c.pos.distance(**h) <= legatum_core::data::CITY_WORK_RADIUS
+                                && c.pos.distance(**h)
+                                    <= legatum_core::capital_supply::reach_of(state, c)
                         })
                     })
                 })

@@ -1,5 +1,6 @@
 // What a rival did this turn that the banners over the map tell: a victory point gained (who, how, the new count) and an
 // era entered. Pure, from the viewer's public events; drawn by the banner (`ui/EraNotice.tsx`). The turn report keeps every line.
+import { eraWords } from './data';
 import { empireIfMet, empireOfPlayer, headNameIfMet, UNKNOWN_EMPIRE, unmetTeam } from './empires';
 import { upperFirst } from './plural';
 import { withThe } from './resources';
@@ -62,7 +63,7 @@ export function rivalPointNotices(events: readonly Event[], view: PlayerView, tu
 export function rivalEraNotices(events: readonly Event[], view: PlayerView, turn: number): EraNoticeLine[] {
   const team = new Set(view.players.filter((p) => p.team === view.team).map((p) => p.id));
   return events.flatMap((e, i) => e.type === 'EraEntered' && !team.has(e.player) && !e.first
-    ? [{ key: `${turn}:${i}`, era: e.era, first: e.first, text: `${upperFirst(withThe(empireIfMet(view, e.player)))} entered the ${eraName(e.era - 1)} era${e.first ? ' first' : ''}` }] : [])
+    ? [{ key: `${turn}:${i}`, era: e.era, first: e.first, text: `${upperFirst(withThe(empireIfMet(view, e.player)))} entered the ${eraWords(eraName(e.era - 1))}${e.first ? ' first' : ''}` }] : [])
     .sort((a, b) => Number(b.first) - Number(a.first));
 }
 

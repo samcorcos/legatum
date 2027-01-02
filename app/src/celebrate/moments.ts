@@ -4,7 +4,7 @@ import type { UnitIntroCard } from './unitIntroModel';
 import { pluralName, upperFirst, verbFor } from '../plural';
 import type { NamingCard } from './naming';
 import type { BuildingKind, CityView, Event, Faction, Hex, PlayerId, PlayerView, ProductionItem, Resource, RuinReward, TeamId, TileContestRule, TreatyKind, UnitKind, Wonder } from '../types';
-import { ageName, BUILDING_NAME, BUILDING_STATS, buildingCardStats, RULES, techName, isGreatWork, itemName, wallLevelLabel, isNoGoldPlayer } from '../data';
+import { ageName, BUILDING_NAME, BUILDING_STATS, buildingCardStats, RULES, techName, isGreatWork, itemName, wallLevelLabel, isNoGoldPlayer, eraWords } from '../data';
 import { isIndustryMode } from '../industry';
 import { TECH_QUOTE } from '../techQuotes';
 import { claimedTile, growthUnlocks } from '../milestones';
@@ -536,10 +536,10 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
         // 1-based era. Your own era-up is a held card; a teammate's is a notable card. Rivals' entries are the era notice and the report.
         const name = eraName(e.era - 1);
         if (e.player === viewer) {
-          push(i, e.player, { tier: 'major', at: capital(e.player), title: `The ${name} era`, effect: 'A new era begins', kicker: e.first ? 'First into the era' : 'A new era',
+          push(i, e.player, { tier: 'major', at: capital(e.player), title: `The ${eraWords(name)}`, effect: 'A new era begins', kicker: e.first ? 'First into the era' : 'A new era',
             lore: '', details: [], deltas: [], eraUp: eraUpCardFor(after, e.era - 1, e.first) });
         } else {
-          push(i, e.player, { tier: e.first ? 'major' : 'notable', at: capital(e.player), title: `entered the ${name} era`, effect: e.first ? 'The first empire into this era' : 'Their technologies advance',
+          push(i, e.player, { tier: e.first ? 'major' : 'notable', at: capital(e.player), title: `entered the ${eraWords(name)}`, effect: e.first ? 'The first empire into this era' : 'Their technologies advance',
             lore: 'The age turns for them as it will for you.', details: [], deltas: [], emblem: 'tech' });
         }
         break;

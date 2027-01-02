@@ -67,7 +67,7 @@ pub fn reach(age: usize, population: u32, walled: bool) -> f32 {
     REACH[era][size(population)][usize::from(walled)]
 }
 
-/// That by age: up to the Renaissance, the Industrial and Machine Ages the World War Age, the Modern and the
+/// That by age: up to the Renaissance, the Industrial and Machine Ages the Electronic Age, the Modern and the
 /// Future. The page keeps the same table (`TOWN_REACH` in app/src/map/tableMarks.ts).
 const REACH: [[[f32; 2]; 4]; 5] = [
     [[22., 29.], [28., 35.], [38., 44.], [47., 51.]],

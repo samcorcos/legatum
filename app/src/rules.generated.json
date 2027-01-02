@@ -1573,7 +1573,7 @@
     "Renaissance",
     "Industrial",
     "Machine Age",
-    "World War",
+    "Electronic Age",
     "Modern",
     "Future"
   ],
@@ -14365,6 +14365,15 @@
   "romeBarbarianBonusPercent": 50,
   "russiaConscriptPenaltyPercent": 10,
   "russiaConscriptionCostPercent": 50,
+  "russiaTestCostPercent": 25,
+  "russiaTestPenaltyPercent": 20,
+  "conscriptsPerBuild": 2,
+  "peoplesTestUnitNames": {
+    "Russia": {
+      "Cavalry": "Cavalry",
+      "Musketman": "Conscript"
+    }
+  },
   "settlerCostStep": 50,
   "siege": {
     "baseGold": 0,
@@ -28236,6 +28245,7 @@
     }
   },
   "territory": {
+    "capitalReach": 5,
     "claimPullWeight": 4,
     "indiaNetworkFood": 1,
     "irrigationFood": 1,

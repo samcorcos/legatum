@@ -7,8 +7,8 @@
 // nearest finished size), and while an image is still decoding the caller draws nothing for that frame and is told
 // to repaint (`onCityArtLoad`), the same contract as the icon loader.
 
-// The Machine Age's city sprites are sepia-tinted Industrial ones until its own art (increment 2). `modern` is the World War
-// era's; the Modern era (`contemporary`) has no sprites yet and falls back to the nearest finished era, the World War one.
+// The Machine Age's city sprites are sepia-tinted Industrial ones until its own art (increment 2). `modern` is the Electronic Age
+// era's; the Modern era (`contemporary`) has no sprites yet and falls back to the nearest finished era, the Electronic Age one.
 import { unmetSeats } from '../empires';
 import type { CityView, PlayerView } from '../types';
 import { sitesOf } from './constructionSites';
@@ -47,7 +47,7 @@ export function cityBannerRise(scale: number): number {
   return Math.max(18, 50 * scale + 3);
 }
 
-// Machine Age, World War, Modern and Future wall families added 2026-11-16; refresh the shared glob transform cache.
+// Machine Age, Electronic Age, Modern and Future wall families added 2026-11-16; refresh the shared glob transform cache.
 const urls = import.meta.glob<string>('../assets/cities/**/*.png', { eager: true, query: '?url', import: 'default' });
 /** `ancient-hamlet-128` style key (path below `assets/cities/`, no extension) to URL. */
 const byKey = new Map<string, string>();
@@ -122,7 +122,7 @@ export function cityStem(era: number, tier: CityTier, cityIdOrExists?: number | 
   return variants[idx];
 }
 
-/** The wall overlay stem for an era: the era's own, else the nearest finished one (World War, Modern and Future share the last). */
+/** The wall overlay stem for an era: the era's own, else the nearest finished one (Electronic Age, Modern and Future share the last). */
 export function wallStem(era: number, bastion: boolean, exists: Has = has): string | null {
   const e = clampEra(era);
   const ok = (name: string) => exists(`${name}-walls`, 128) || exists(`${name}-walls`, 512);

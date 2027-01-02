@@ -8,7 +8,7 @@ import { localGet, localSet } from '../platform/storage';
 import { settlerErrand, siteRank, suggestedSite } from './ask/advice';
 import { DISCOVERY_IDS, discoverySuggestion, paymentFrom } from './advisorDiscovery';
 import { advisorOrders } from '../automation';
-import { attacksInMelee, buildingStatsFor, costYield, effectiveTurnLimit, EMBARK_TECH, improvementName, isNoGoldPlayer, waitsUnderAttack, itemKey, itemName, itemSummary, techName, wallsUpgradeName } from '../data';
+import { attacksInMelee, buildingStatsFor, costYield, effectiveTurnLimit, EMBARK_TECH, improvementName, isNoGoldPlayer, waitsUnderAttack, itemKey, itemName, itemSummary, techName, wallsUpgradeName, eraWords } from '../data';
 import { cityFireView, cityFireIsLethal } from '../cityFire';
 import { placeName, unmetPlayer } from '../empires';
 import { atWar, automaticExit, closedLandOwner, isThreat, peacefulAt, queuedWarTeams, relationKindOf, withQueuedWars } from '../diplomacy';
@@ -571,8 +571,8 @@ function newEraSuggestion(ctx: AdvisorContext, plan: Order[] | null): Suggestion
     : tech && researchNames.length ? `Research ${tName(tech)} for ${joinNames(researchNames)}.${extraNames.length ? ` This era also brings ${joinNames(extraNames)}.` : ''}`
       : tech ? effect ? `Research ${tName(tech)}: ${effect}.` : `Research ${tName(tech)} next.`
         : names.length ? `This era brings ${joinNames(names)}.`
-          : queuedTech ? `Your next technology is ${tName(queuedTech)}.` : `Choose a ${v.research.era_name} era technology.`;
-  return { id: `era:${v.me}:${eraUp.era}:${eraUp.hash}`, title: `${v.research.era_name} era: what's new`, why,
+          : queuedTech ? `Your next technology is ${tName(queuedTech)}.` : `Choose a technology from the ${eraWords(v.research.era_name)}.`;
+  return { id: `era:${v.me}:${eraUp.era}:${eraUp.hash}`, title: `${eraWords(v.research.era_name)}: what's new`, why,
     steps: [city && buildName ? { instruction: `${verb} ${city.name} to build ${buildName}.`, target: tile(city.pos) }
       : { instruction: researchStep, target: control('research') }],
     current: 0, acknowledge: true };

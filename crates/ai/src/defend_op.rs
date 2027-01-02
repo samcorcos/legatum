@@ -1847,7 +1847,12 @@ impl<'a> Planner<'a> {
                         .iter()
                         .filter(|e| e.owner == *owner)
                         .map(|e| {
-                            crate::strength::attack_total(self.view().faction_of(e.owner), e, e.hp)
+                            crate::strength::attack_total(
+                                self.view(),
+                                self.view().faction_of(e.owner),
+                                e,
+                                e.hp,
+                            )
                         })
                         .sum::<i32>(),
                     Reverse(*owner),

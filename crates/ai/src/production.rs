@@ -6,13 +6,14 @@ use crate::purchase_defense::purchased_defender;
 use crate::scripted::{Planner, tag};
 use crate::settlement::Burnt;
 use crate::supply_value::production_worth;
+#[cfg(test)]
+use legatum_core::CityId;
+use legatum_core::capital_supply;
 use legatum_core::data;
-use legatum_core::view::{CityDetail, CityView, ProductionOption, UnitView};
+use legatum_core::view::{CityDetail, CityView, PlayerView, ProductionOption, UnitView};
 use legatum_core::{
     AiDifficulty, BuildingKind, Faction, Hex, Order, ProductionItem, SupplyKind, UnitKind,
 };
-#[cfg(test)]
-use legatum_core::{CityId, PlayerView};
 
 /// Diagnostics only (`ScriptedBrain::production_diagnosis`): what an idle city weighed and
 /// chose. Recording never changes a decision.
@@ -30,13 +31,13 @@ pub struct ProductionTrace {
 /// Decision-view Gold quote for buying `tile` from `city`: prefers the engine's explicit
 /// `buyable_tiles` quote when populated, falling back to `tile_base_price` + ring step when
 /// the compact decision view omits `buyable_tiles`.
-pub(crate) fn tile_buy_quote(city: &CityView, tile: Hex) -> Option<i32> {
+pub(crate) fn tile_buy_quote(view: &PlayerView, city: &CityView, tile: Hex) -> Option<i32> {
     let d = city.detail.as_ref()?;
     if let Some(q) = d.buyable_tiles.iter().find(|t| t.tile == tile) {
         return (q.price > 0).then_some(q.price);
     }
     let ring = city.pos.distance(tile);
-    if d.tile_base_price <= 0 || !(1..=data::CITY_WORK_RADIUS).contains(&ring) {
+    if d.tile_base_price <= 0 || !(1..=capital_supply::reach_in_view(view, city)).contains(&ring) {
         return None;
     }
     let price = d.tile_base_price * (100 + data::TILE_RING_STEP_PERCENT * (ring - 1)) / 100;
@@ -304,6 +305,31 @@ mod purchase_scorer_tests {
                     v.cities[0].pos
                 )
         );
+    }
+
+    #[test]
+    fn a_price_that_gives_two_units_is_worth_twice_as_much() {
+        let score = |on: bool| {
+            let mut v = quoted(
+                ViewBuilder::new(24, 16)
+                    .known_techs(&TechId::ALL)
+                    .gold(10_000)
+                    .city(1, ME, Hex::new(6, 6), 4)
+                    .build(),
+                &[UnitKind::Musketman],
+            );
+            v.players.iter_mut().find(|p| p.id == ME).unwrap().faction = Faction::Russia;
+            v.rule_experiments.peoples_test = on;
+            // Plain strength, so the test reads the price alone.
+            let mut p = planner(&v);
+            p.difficulty = AiDifficulty::Easy;
+            let strength = p.purchase_combat_strength(UnitKind::Musketman, v.cities[0].pos);
+            let score = p.military_purchase_score(UnitKind::Musketman, 200, v.cities[0].pos);
+            (strength, score)
+        };
+        let ((off, one), (on, two)) = (score(false), score(true));
+        assert_eq!(one, off * 1000 / 200);
+        assert_eq!(two, on * 1000 / 100);
     }
 
     #[test]
@@ -798,6 +824,13 @@ impl Planner<'_> {
                 return -1_000_000;
             }
         }
+        // One price can give two units, so judge each by its share of it.
+        let cost = cost
+            / legatum_core::economy::units_made(
+                &self.view().rule_experiments,
+                self.faction,
+                ProductionItem::Unit { unit: kind },
+            );
         if self.difficulty != AiDifficulty::Normal || data::is_aircraft(kind) {
             return self.purchase_combat_strength(kind, pos).max(0) * 1000 / cost.max(1);
         }
@@ -1340,12 +1373,18 @@ impl Planner<'_> {
     pub(crate) fn planned_military_purchases(&self) -> i32 {
         self.orders
             .iter()
-            .filter(|order| {
-                matches!(order,
-                    Order::BuyItem { item: ProductionItem::Unit { unit }, .. }
-                    if legatum_core::data::pays_upkeep(*unit))
+            .map(|order| match *order {
+                Order::BuyItem {
+                    item: item @ ProductionItem::Unit { unit },
+                    ..
+                } if legatum_core::data::pays_upkeep(unit) => legatum_core::economy::units_made(
+                    &self.view().rule_experiments,
+                    self.faction,
+                    item,
+                ),
+                _ => 0,
             })
-            .count() as i32
+            .sum()
     }
 
     fn military_upkeep_at(&self, units: i32) -> i32 {
@@ -1591,19 +1630,17 @@ impl Planner<'_> {
         self.disband_if_this_turn_overspent();
     }
 
-    /// Whether `item` consumes 1 city population in `city` (Settler, or Russian Mass Conscription
-    /// land military). Falls back to `UnitKind::Settler` when a synthetic test view omits
-    /// `ProductionOption::consumes_population`.
-    fn item_consumes_population(detail: &CityDetail, item: ProductionItem) -> bool {
-        matches!(
-            item,
-            ProductionItem::Unit {
-                unit: UnitKind::Settler,
-            }
-        ) || detail
-            .options
-            .iter()
-            .any(|o| o.item == item && o.consumes_population)
+    /// The population `item` takes from its city (Settler, or Russian Mass Conscription land
+    /// military, 1 for each unit). Falls back to `UnitKind::Settler` when a synthetic test view
+    /// omits `ProductionOption::consumes_population`.
+    fn population_taken(detail: &CityDetail, item: ProductionItem) -> i32 {
+        let taken = (detail.options.iter())
+            .find(|o| o.item == item && o.consumes_population)
+            .map_or(0, |o| o.units);
+        let settler = ProductionItem::Unit {
+            unit: UnitKind::Settler,
+        };
+        taken.max(i32::from(item == settler))
     }
 
     /// Whether `Order::SetProduction { city: city_id, item }` is invalidated by surviving
@@ -1654,9 +1691,7 @@ impl Planner<'_> {
             if buy_city != city_id {
                 continue;
             }
-            if Self::item_consumes_population(detail, bought) {
-                pop_after_buys -= 1;
-            }
+            pop_after_buys -= Self::population_taken(detail, bought);
             match bought {
                 ProductionItem::Building {
                     building: BuildingKind::UpgradeWalls,
@@ -1726,7 +1761,8 @@ impl Planner<'_> {
         {
             return true;
         }
-        if Self::item_consumes_population(detail, item) && pop_after_buys < data::SETTLER_MIN_POP {
+        let taken = Self::population_taken(detail, item);
+        if taken > 0 && pop_after_buys <= taken {
             return true;
         }
         if let ProductionItem::Building { building } | ProductionItem::Wonder { building, .. } =
@@ -5230,12 +5266,12 @@ impl Planner<'_> {
                         && opt.consumes_population
                         && !threatened
                         && self.ctx.threat[ci] == 0
-                        && ((c.population <= 2
+                        && ((c.population <= 1 + opt.units
                             && !data::has_building(&d.buildings, BuildingKind::Granary)
                             && t.army >= cities)
                             || (self.difficulty == AiDifficulty::Normal
                                 && t.army >= cities + 2
-                                && c.population <= 5
+                                && c.population <= 4 + opt.units
                                 && d.options.iter().any(|o| {
                                     matches!(
                                         o.item,
@@ -6469,7 +6505,7 @@ impl Planner<'_> {
             Melee => s[2] - s[1],
             Ranged => s[0] - s[2],
             _ if bow => s[1],
-            // Past the triangle (World War onward), armour is no longer countered by infantry
+            // Past the triangle (Electronic Age onward), armour is no longer countered by infantry
             // and outclasses it directly; do not penalize Tank+ builds against enemy melee.
             _ if post_triangle => s[1] + s[0] / 2,
             // A horse can ride away from a distant spear, while a stationary horse is
@@ -6609,8 +6645,11 @@ impl Planner<'_> {
             + class(
                 self.faction == Faction::Russia
                     && self.difficulty == AiDifficulty::Normal
-                    && unit == UnitKind::Cavalry
-                    && self.rule_on(legatum_core::experiments::FactionRule::RussiaCossack),
+                    && data::is_cossack_rules(
+                        self.view().rule_experiments.fighting_rules(),
+                        self.faction,
+                        unit,
+                    ),
                 220,
             )
             + class(
@@ -7388,9 +7427,9 @@ impl Planner<'_> {
             {
                 continue;
             }
-            for ring in 1..=data::CITY_WORK_RADIUS {
+            for ring in 1..=capital_supply::reach_in_view(v, c) {
                 for tile in c.pos.ring(ring) {
-                    let Some(price) = tile_buy_quote(c, tile) else {
+                    let Some(price) = tile_buy_quote(v, c, tile) else {
                         continue;
                     };
                     let Some(tv) = v.tile(tile) else {
@@ -7823,7 +7862,7 @@ impl Planner<'_> {
                             && self.difficulty == AiDifficulty::Normal
                             && o.consumes_population
                             && !exposed
-                            && c.population <= 4)
+                            && c.population <= 3 + o.units)
                     {
                         continue;
                     }
@@ -11919,6 +11958,7 @@ mod coastal_fish_tests {
             }
         }
         let expected_quote = super::tile_buy_quote(
+            &peace_view,
             peace_view.cities.iter().find(|c| c.id == city_id).unwrap(),
             iron_tile,
         )

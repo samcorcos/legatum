@@ -18,7 +18,12 @@ pub(crate) const PLAN_TURNS: i32 = 10;
 
 /// What the view's owner pays for `item`.
 pub(crate) fn item_needs(view: &PlayerView, item: ProductionItem) -> Vec<Cost> {
-    industry::item_costs(view.rule_experiments, &techs_for(view, item), item)
+    industry::item_costs(
+        view.rule_experiments,
+        view.faction_of(view.me),
+        &techs_for(view, item),
+        item,
+    )
 }
 
 pub(crate) fn needs_kind(view: &PlayerView, item: ProductionItem, kind: SupplyKind) -> bool {

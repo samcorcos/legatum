@@ -948,6 +948,9 @@ describe('feature discovery', () => {
       steps: [{ target: { kind: 'tile', hex: city.pos } }],
     });
     expect(discoverySuggestion(ctx, known, ['foodSharing'], {})).toBeNull();
+    // Byzantium's cities feed the capital under the peoples test, road or not: the road lesson would be wrong.
+    city.detail!.capital_supply = { to: { city: city.id, food: 2, production: 1, road: true }, road_food: 0 };
+    expect(discoverySuggestion(ctx, known, [], {})).toBeNull();
   });
 
   it('teaches surplus Food only for a reachable buyer with a legal standalone Trade', async () => {
