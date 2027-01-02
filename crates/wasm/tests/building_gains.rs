@@ -193,14 +193,42 @@ fn quiet(save: &[u8]) -> GameState {
     state
 }
 
+/// A saved game with one standard-building empire switched to Mali so Mali's buildings (including
+/// Sankore Madrasa) are checked against real turn resolution alongside the older saves.
+fn quiet_mali(save: &[u8]) -> GameState {
+    let mut state = quiet(save);
+    let idx = state
+        .players
+        .iter()
+        .position(|p| {
+            matches!(
+                p.faction,
+                Faction::Germany | Faction::Athens | Faction::Celts | Faction::Russia
+            )
+        })
+        .expect("save must have a standard-building empire to play as Mali");
+    state.players[idx].faction = Faction::Mali;
+    state.setup.players[idx].faction = Faction::Mali;
+    state
+}
+
 /// Runs `check` on every save, four at a time, and adds up what they found.
 fn on_every_save(check: impl Fn(&str, GameState) -> Tally + Sync) -> Tally {
     let next = AtomicUsize::new(0);
+    let total = SAVES.len() + 1;
     let tallies: Vec<Tally> = std::thread::scope(|scope| {
         let run = || {
             let mut out = Vec::new();
-            while let Some((name, save)) = SAVES.get(next.fetch_add(1, Ordering::Relaxed)) {
-                out.push(check(name, quiet(save)));
+            loop {
+                let i = next.fetch_add(1, Ordering::Relaxed);
+                if i >= total {
+                    break;
+                }
+                if let Some((name, save)) = SAVES.get(i) {
+                    out.push(check(name, quiet(save)));
+                } else {
+                    out.push(check("t210-mali", quiet_mali(SAVES[4].1)));
+                }
             }
             out
         };

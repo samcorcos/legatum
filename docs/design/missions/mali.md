@@ -72,7 +72,7 @@ The Kayes–Koulikoro section of the Dakar–Niger Railway reached Bamako in 190
 
 **Disputed** None on these points.
 
-## World War Age
+## Electronic Age
 
 ### March to distant fronts
 

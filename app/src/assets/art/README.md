@@ -20,7 +20,7 @@ Three historical candidates were painted: A (the Old World at dusk), B (the grea
 
 ## Historical people portraits (2026-10-10)
 
-Paired, unnamed adult portraits, one for each of the thirteen peoples (`Faction::ALL`; Russia and the Inca painted 2026-12-08). Every faction has one, with no single-leader fallback (user, 2026-11-01: "every portrait is supposed to be a representative man and woman"); the app uses each faction's 360 px derivative, and the 112 px one in round portraits where the screen needs no more, through `leaderPortraitUrl` in `src/brand/ornaments.tsx`, and `src/portraits.test.ts` fails if a playable faction lacks one.
+Paired, unnamed adult portraits, one for each of the fourteen peoples (`Faction::ALL`; Russia and the Inca painted 2026-12-08, Mali painted 2027-01-02). Every faction has one, with no single-leader fallback (user, 2026-11-01: "every portrait is supposed to be a representative man and woman"); the app uses each faction's 360 px derivative, and the 112 px one in round portraits where the screen needs no more, through `leaderPortraitUrl` in `src/brand/ornaments.tsx`, and `src/portraits.test.ts` fails if a playable faction lacks one.
 
 | Existing faction ID | Historical people | Portrait era |
 | --- | --- | --- |

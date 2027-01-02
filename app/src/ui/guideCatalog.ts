@@ -772,6 +772,8 @@ export function buildingReferenceFacts(building: BuildingKind, people: Faction |
       : base;
   } else if (building === 'Market' && effectivePeople === 'India') {
     blurb = 'Halves corruption in this city. Only India can build the Imperial Diwan after every owned city has one.';
+  } else if (building === 'University' && effectivePeople === 'Mali') {
+    blurb = 'Adds +1 Science for each working strategic deposit on this city’s land, up to +3.';
   } else if (statsFaction === 'Germany' && isProductionBuilding(building)) {
     blurb = 'Each Production building in a German city costs 1 Food.';
   } else {

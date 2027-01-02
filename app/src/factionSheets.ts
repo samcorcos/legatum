@@ -362,8 +362,8 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
     ratings: { aggression: 3, economy: 5, complexity: 4 },
     pairs: [
       {
-        strength: 'Your strategic deposits pay Gold instead: Iron 4, Niter and Coal 6, Oil 8, Silicon 10 for each unit dug.',
-        strengthDetail: 'Each unit dug from a working strategic deposit pays Gold at first market price (Iron 4, Niter and Coal 6, Oil 8, Silicon 10). Rates scale with Steam Power and Electricity. Shown outside city Gold, unaffected by city modifiers or war weariness. Blocked, pillaged and occupied deposits pay nothing.',
+        strength: 'Your strategic deposits pay Gold instead: 4 Gold per Iron, 6 per Niter or Coal, 8 per Oil, 10 per Silicon.',
+        strengthDetail: 'Each unit dug from a working strategic deposit pays Gold at first market price (4 Gold per Iron, 6 per Niter or Coal, 8 per Oil, 10 per Silicon). Rates scale with Steam Power and Electricity. Shown outside city Gold, unaffected by city modifiers or war weariness. Blocked, pillaged and occupied deposits pay nothing.',
         price: 'Your strategic deposits yield no Iron, Niter, Coal, Oil or Silicon.',
         priceDetail: 'Strategic deposits in Malian land yield 0 materials while still running out as they are dug. Buy materials on the World Market (at the normal 115% price) or trade for them in direct deals.',
         strengthIcon: 'yield-gold',

@@ -24,7 +24,7 @@ export function coreFixture(s: MState): string {
   const leftOut = (s.setup as { rule_experiments?: { industry?: boolean } }).rule_experiments?.industry ? RULES.industry.techsLeftOut : RULES.techsLeftOut;
   const orNone = <T>(v: T | null | undefined) => v ?? undefined;
   return JSON.stringify({
-    save_version: RULES.saveVersion, mission_edition: 6,
+    save_version: RULES.saveVersion, mission_edition: 7,
     world_age: s.world_age ?? 1,
     ...(s.barbarians ? { barbarians: s.barbarians } : {}),
     diplomacy: s.diplomacy,

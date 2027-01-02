@@ -2338,7 +2338,7 @@
     },
     {
      "k": "p",
-     "t": "**Strength:** Each unit dug from a working strategic deposit pays Gold at first market price (Iron 4, Niter and Coal 6, Oil 8, Silicon 10). Rates scale with Steam Power and Electricity. Shown outside city Gold, unaffected by city modifiers or war weariness. Blocked, pillaged and occupied deposits pay nothing."
+     "t": "**Strength:** Each unit dug from a working strategic deposit pays Gold at first market price (4 Gold per Iron, 6 per Niter or Coal, 8 per Oil, 10 per Silicon). Rates scale with Steam Power and Electricity. Shown outside city Gold, unaffected by city modifiers or war weariness. Blocked, pillaged and occupied deposits pay nothing."
     },
     {
      "k": "p",
@@ -3464,7 +3464,7 @@
     },
     {
      "k": "p",
-     "t": "**In the game.** Strength: Your strategic deposits pay Gold instead: Iron 4, Niter and Coal 6, Oil 8, Silicon 10 for each unit dug. Price: Your strategic deposits yield no Iron, Niter, Coal, Oil or Silicon."
+     "t": "**In the game.** Strength: Your strategic deposits pay Gold instead: 4 Gold per Iron, 6 per Niter or Coal, 8 per Oil, 10 per Silicon. Price: Your strategic deposits yield no Iron, Niter, Coal, Oil or Silicon."
     },
     {
      "k": "h",
