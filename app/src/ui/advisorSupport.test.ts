@@ -244,6 +244,7 @@ describe('advisor: supporting a city', () => {
     expect(strategyTip(v, {}, false, null, [], null, {}, [], scoutBuy)?.id).not.toBe(`tip:defender:${city.id}`);
 
     // One enemy Scout plus one enemy Spearman within 3 tiles gives no tip:defender.
+    garrison.kind = 'Spearman'; // a Scout garrison would show tip:war first and hide this check
     enemies[1].kind = 'Scout';
     expect(strategyTip(v, {}, false, null, [], null, {}, [], spearmanBuild)?.id).not.toBe(`tip:defender:${city.id}`);
   });
