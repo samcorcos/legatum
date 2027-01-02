@@ -22,6 +22,7 @@ import { isIndustryMode } from './industry';
 import { unseated } from './capitalMark';
 import { bearing, empireIfMet, empireNameOf, empireOfPlayer, empireTitle, placeName, possessiveOf, UNKNOWN_EMPIRE, unmetFaction, unmetPlayer, unmetTeam, upkeepWaiver } from './empires';
 import { CAMP_CLEAR_GOLD, isBarbarian } from './barbarians';
+import { campPrize } from './campPrize';
 import { STRENGTH_PERCENT, perkName, perkSummary } from './promotion';
 import { distance, hexEq } from './hex';
 import { releasedGarrison } from './releasedGarrison';
@@ -193,6 +194,8 @@ export interface ReportContext {
   turn?: number;
   /** Whether the viewer knows a barbarian camp on this tile. */
   campAt?(hex: Hex): boolean;
+  /** What clearing a barbarian camp on this tile gives the viewer (`campPrize.campPrize`). */
+  campPrize?(hex: Hex): 'city' | string | null;
   /** Whether this unit of the viewer's own waits for a new order after the turn. */
   needsOrders?(id: number): boolean;
   /** Where the viewer last saw one of its units (before or after the turn), for naming it by place. */
@@ -280,6 +283,7 @@ export function contextFromViews(before: PlayerView | null, after: PlayerView): 
     unitKind: (id) => units.get(id) ?? null,
     turn: before?.turn ?? after.turn - 1,
     campAt: (hex) => [before, after].some((v) => v?.barbarian_camps?.some((c) => hexEq(c.pos, hex))),
+    campPrize: (hex) => campPrize(after, hex),
     needsOrders: (id) => after.units.some((u) => u.id === id && u.owner === after.me && !!u.needs_orders),
     unitPos: (id) => unitPos.get(id) ?? null,
     cityName: (id) => cities.get(id)?.name ?? `a city`,
@@ -312,7 +316,7 @@ export function watcherContext(before: PlayerView | null, after: PlayerView): Re
   const ctx = contextFromViews(before, after);
   const reader = unseated(after);
   return {
-    ...ctx, watching: true, me: reader.me, team: [], teamId: reader.team, noGold: false, teamName: ctx.empireName,
+    ...ctx, watching: true, me: reader.me, team: [], teamId: reader.team, noGold: false, campPrize: undefined, teamName: ctx.empireName,
     allied: () => false, ownCityAt: () => null, needsOrders: () => false,
     renamePlayers: (text) => renamePlayers(reader, text, empireOfPlayer), renameSubject: (text) => renameSubject(reader, text, empireOfPlayer),
   };
@@ -1381,10 +1385,10 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         if (supported && (e.reason.startsWith(MOVE_STOPPED_PREFIX) || e.reason.startsWith(FRIEND_BLOCK_PREFIX))) {
           // It asks for orders after a second quiet turn, or at once when it was sent on a confirmed route.
           const stopped = e.reason.startsWith(MOVE_STOPPED_PREFIX) || !!ctx.needsOrders?.(e.unit);
-          return line('orders', `${unitLabel(ctx, e.unit, e.owner)} stayed beside ${supported}: nobody attacked it${stopped ? '. Needs orders' : ''}`, {
+          return line('orders', `${unitLabel(ctx, e.unit, e.owner)} stayed beside ${supported} and gave no support${stopped ? '. Needs orders' : ''}`, {
             at: e.at, players: [e.owner], weight: stopped ? 2 : 1, tone: 'neutral',
-            details: [stopped ? 'Support lasts one turn. Order it again while enemies can reach the city.'
-              : 'Support lasts one turn. The order ends after a second quiet turn.'],
+            details: [stopped ? 'Order it again while enemies can reach the city.'
+              : 'One more turn without support ends the order.'],
             ...(stopped ? urgent(e.owner, 'stopped', `${unitName(ctx, e.unit, e.owner)} stopped supporting ${supported}`) : {}),
           });
         }
@@ -2119,13 +2123,18 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       return line('victory', `The game ends in a draw: ${e.reason}`, { weight: 2, tone: 'neutral' });
     case 'BarbarianCampSpawned':
       return line('combat', `A barbarian camp appeared ${at(ctx, e.at)}`, { at: e.at });
-    case 'BarbarianCampDiscovered':
+    case 'BarbarianCampDiscovered': {
+      const prize = ctx.campPrize ? ctx.campPrize(e.at) : ctx.noGold ? `${CAMP_CLEAR_GOLD} Food if you have an unoccupied city` : `${CAMP_CLEAR_GOLD} Gold`;
+      const reward = prize === 'city'
+        ? 'move any military unit except a Scout onto the camp to found a city there'
+        : `move a military unit onto the camp ${prize ? `for ${ctx.noGold ? `${CAMP_CLEAR_GOLD} Food if you have an unoccupied city` : prize}` : 'to clear it'}`;
       return line('discoveries', `Barbarian camp sighted ${at(ctx, e.at)}`, {
         at: e.at,
         players: ctx.team,
         weight: 1,
-        details: [`Destroy its guard, then move a military unit onto the camp for ${CAMP_CLEAR_GOLD} ${ctx.noGold ? 'Food if you have an unoccupied city' : 'Gold'}. ${ctx.playerFaction?.(ctx.me) === 'Celts' ? "Barbarians don't attack you." : 'Its scouts bring raiders to cities they find.'}`],
+        details: [`Destroy its guard, then ${reward}. ${ctx.playerFaction?.(ctx.me) === 'Celts' ? "Barbarians don't attack you." : 'Its scouts bring raiders to cities they find.'}`],
       });
+    }
     case 'BarbarianScoutSpotted':
       // A scout destroyed the same turn takes its report with it: keep the history, drop the chase.
       if ((ctx.events ?? []).some((x) => x.type === 'UnitDestroyed' && x.unit === e.unit)) {
@@ -2183,7 +2192,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
  */
 export function plainOrderError(message: string): string {
   const m = /^(?:Queue item \d+: )?(.+?) cannot produce (.+?): (.+)$/s.exec(message);
-  if (!m) return message;
+  if (!m) return message ? `${message[0].toUpperCase()}${message.slice(1)}` : message;
   const [, city, item, why] = m;
   // The commonest refusal, said in the fewest words: "Bern needs 4 population for Field Cannon (has 2)."
   const pop = POPULATION_GATE.exec(why);

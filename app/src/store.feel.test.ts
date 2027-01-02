@@ -322,3 +322,149 @@ it.each([{ q: -9999, r: -9999 }, { q: -1, r: 0 }, { q: 0, r: -1 }])('a click off
   expect(useGame.getState().selection).toEqual({ kind: 'unit', id: settler.id });
   expect(feel.commit).not.toHaveBeenCalled();
 });
+
+// #5339: right-clicking or Shift+right-clicking impassable terrain refuses cleanly without replacing an existing order.
+it('refuses explored Mountain, Coast, and Ocean clicks (and Shift+right-click with no route) while keeping any earlier valid move (#5339)', async () => {
+  const client = await localGame();
+  const view = structuredClone(client.view(0));
+  const unit = view.units.find((u) => u.owner === 0 && u.military)!;
+  const adj = neighbors(unit.pos).filter((h) => tileIndex(h, view.width, view.height) >= 0);
+  const [validHex, blockedHex] = adj;
+  expect(validHex).toBeDefined();
+  expect(blockedHex).toBeDefined();
+  const validTile = view.tiles[tileIndex(validHex!, view.width, view.height)]!;
+  const blockedTile = view.tiles[tileIndex(blockedHex!, view.width, view.height)]!;
+  validTile.explored = true; validTile.visible = true; validTile.terrain = 'Grassland';
+  blockedTile.explored = true; blockedTile.visible = true;
+
+  useGame.setState({ views: [view], orders: [[]], errors: [[]], error: null });
+  useGame.getState().select({ kind: 'unit', id: unit.id });
+
+  const cases: Array<['Mountains' | 'Coast' | 'Ocean', string]> = [
+    ['Mountains', "This unit can't enter Mountains. Choose another tile."],
+    ['Coast', "This unit can't cross this water yet. Choose another tile."],
+    ['Ocean', "This unit can't cross this water yet. Choose another tile."],
+  ];
+
+  // With no route yet: both right-click and Shift+right-click refuse and queue nothing.
+  for (const [terrain, expected] of cases) {
+    blockedTile.terrain = terrain;
+    for (const click of [moveSelected, addWaypointSelected]) {
+      useGame.setState({ orders: [[]], errors: [[]], error: null, selection: { kind: 'unit', id: unit.id } });
+      vi.mocked(feel.invalid).mockClear();
+      vi.mocked(feel.commit).mockClear();
+      click(blockedHex!);
+      expect(useGame.getState().orders[0]).toEqual([]);
+      expect(useGame.getState().error).toBe(expected);
+      expect(useGame.getState().selection).toEqual({ kind: 'unit', id: unit.id });
+      expect(feel.invalid).toHaveBeenCalledTimes(1);
+      expect(feel.commit).not.toHaveBeenCalled();
+    }
+  }
+
+  // With an earlier valid move already queued: right-clicking an impassable tile keeps it intact.
+  const earlier: import('./types').Order[] = [{ type: 'MoveUnit', unit: unit.id, to: validHex! }];
+  for (const [terrain, expected] of cases) {
+    blockedTile.terrain = terrain;
+    useGame.setState({ orders: [earlier], errors: [[]], error: null, selection: { kind: 'unit', id: unit.id } });
+    moveSelected(blockedHex!);
+    expect(useGame.getState().orders[0]).toEqual(earlier);
+    expect(useGame.getState().error).toBe(expected);
+    expect(useGame.getState().selection).toEqual({ kind: 'unit', id: unit.id });
+  }
+});
+
+it('still accepts unexplored tiles, attacks on visible Mountains at War, Swiss Mountains, and embarked Coast (#5339)', async () => {
+  const client = await localGame();
+  const base = structuredClone(client.view(0));
+  const unit = base.units.find((u) => u.owner === 0 && u.military)!;
+  const target = neighbors(unit.pos).find((h) => tileIndex(h, base.width, base.height) >= 0)!;
+  const idx = tileIndex(target, base.width, base.height);
+  vi.spyOn(client, 'validate').mockReturnValue([]);
+
+  // 1. Unexplored tile is accepted as exploration.
+  const unexplored = structuredClone(base);
+  unexplored.tiles[idx]!.explored = false;
+  unexplored.tiles[idx]!.visible = false;
+  unexplored.tiles[idx]!.terrain = 'Mountains';
+  useGame.setState({ views: [unexplored], orders: [[]], errors: [[]], error: null, selection: { kind: 'unit', id: unit.id } });
+  moveSelected(target);
+  expect(useGame.getState().orders[0]).toEqual([{ type: 'MoveUnit', unit: unit.id, to: target }]);
+
+  // 2. Enemy soldier and enemy Scout on a visible Mountain at War are both legally attackable.
+  for (const enemyKind of ['Spearman', 'Scout'] as const) {
+    const warView = structuredClone(base);
+    const rival = warView.players.find((p) => p.team !== warView.team)!;
+    warView.tiles[idx]!.explored = true;
+    warView.tiles[idx]!.visible = true;
+    warView.tiles[idx]!.terrain = 'Mountains';
+    warView.diplomacy.relations = warView.diplomacy.relations.map((r) =>
+      (r.a === warView.team && r.b === rival.team) || (r.b === warView.team && r.a === rival.team) ? { ...r, state: 'War' } : r,
+    );
+    warView.units.push({ ...unit, id: 999, owner: rival.id, kind: enemyKind, pos: target, military: true });
+    useGame.setState({ views: [warView], orders: [[]], errors: [[]], error: null, selection: { kind: 'unit', id: unit.id } });
+    moveSelected(target);
+    expect(useGame.getState().orders[0]).toEqual([{ type: 'MoveUnit', unit: unit.id, to: target }]);
+  }
+
+  // 3. Swiss unit entering a Mountain is accepted.
+  const swiss = structuredClone(base);
+  swiss.players.find((p) => p.id === swiss.me)!.faction = 'Switzerland';
+  swiss.tiles[idx]!.explored = true;
+  swiss.tiles[idx]!.visible = true;
+  swiss.tiles[idx]!.terrain = 'Mountains';
+  useGame.setState({ views: [swiss], orders: [[]], errors: [[]], error: null, selection: { kind: 'unit', id: unit.id } });
+  moveSelected(target);
+  expect(useGame.getState().orders[0]).toEqual([{ type: 'MoveUnit', unit: unit.id, to: target }]);
+
+  // 4. Coast once the unit can embark (Sailing known) is accepted.
+  const sailing = structuredClone(base);
+  sailing.research = { ...sailing.research, known: [...sailing.research.known, 'Sailing'] };
+  sailing.tiles[idx]!.explored = true;
+  sailing.tiles[idx]!.visible = true;
+  sailing.tiles[idx]!.terrain = 'Coast';
+  useGame.setState({ views: [sailing], orders: [[]], errors: [[]], error: null, selection: { kind: 'unit', id: unit.id } });
+  moveSelected(target);
+  expect(useGame.getState().orders[0]).toEqual([{ type: 'MoveUnit', unit: unit.id, to: target }]);
+});
+
+it('refuses explored unreachable clicks via orderProblem locally, and refuses Mountain clicks in online games (#5339)', async () => {
+  // Local game: explored tile with no route (e.g. closed borders) asks orderProblem and refuses without dropping an earlier move.
+  const client = await localGame();
+  const view = structuredClone(client.view(0));
+  const unit = view.units.find((u) => u.owner === 0 && u.military)!;
+  const rival = view.players.find((p) => p.team !== view.team)!;
+  const [validHex, closedHex] = neighbors(unit.pos).filter((h) => tileIndex(h, view.width, view.height) >= 0);
+  const validTile = view.tiles[tileIndex(validHex!, view.width, view.height)]!;
+  const closedTile = view.tiles[tileIndex(closedHex!, view.width, view.height)]!;
+  validTile.explored = true; validTile.visible = true; validTile.terrain = 'Grassland';
+  closedTile.explored = true; closedTile.visible = true; closedTile.terrain = 'Grassland'; closedTile.owner = rival.id;
+  const earlier: import('./types').Order[] = [{ type: 'MoveUnit', unit: unit.id, to: validHex! }];
+  vi.spyOn(client, 'validate').mockReturnValue([{ index: 0, message: 'destination cannot be reached with the current borders' }]);
+  useGame.setState({ views: [view], orders: [earlier], errors: [[]], error: null, selection: { kind: 'unit', id: unit.id } });
+  moveSelected(closedHex!);
+  expect(useGame.getState().orders[0]).toEqual(earlier);
+  expect(useGame.getState().error).toBe('destination cannot be reached with the current borders.');
+
+  // Lowercase engine validation error stored raw is still cleared by reconcileValidationError on cancel.
+  vi.spyOn(client, 'validate').mockReturnValue([{ index: 0, message: 'destination is impassable' }]);
+  useGame.setState({ orders: [[]], errors: [[]], error: null, selection: { kind: 'unit', id: unit.id } });
+  useGame.getState().editOrders(() => [{ type: 'MoveUnit', unit: unit.id, to: closedHex! }], 'commit');
+  expect(useGame.getState().error).toBe('destination is impassable');
+  vi.spyOn(client, 'validate').mockReturnValue([]);
+  cancelSelected();
+  expect(useGame.getState().error).toBeNull();
+
+  // Online game: refuses the same Mountain click before queuing (orderProblem is unavailable online).
+  const { view: remoteView } = await onlineGame();
+  const onlineView = structuredClone(remoteView);
+  const remoteUnit = onlineView.units.find((u) => u.owner === onlineView.me && u.military)!;
+  const mountainHex = neighbors(remoteUnit.pos).find((h) => tileIndex(h, onlineView.width, onlineView.height) >= 0)!;
+  const mountainTile = onlineView.tiles[tileIndex(mountainHex, onlineView.width, onlineView.height)]!;
+  mountainTile.explored = true; mountainTile.visible = true; mountainTile.terrain = 'Mountains';
+  useGame.setState({ views: [onlineView], orders: [[]], errors: [[]], error: null, selection: { kind: 'unit', id: remoteUnit.id } });
+  moveSelected(mountainHex);
+  expect(useGame.getState().orders[0]).toEqual([]);
+  expect(useGame.getState().error).toBe("This unit can't enter Mountains. Choose another tile.");
+  expect(useGame.getState().selection).toEqual({ kind: 'unit', id: remoteUnit.id });
+});

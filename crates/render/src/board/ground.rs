@@ -40,6 +40,7 @@ pub struct Ground {
     halve_srgb: Option<RenderPipeline>,
     find_lines: RenderPipeline,
     pub layouts: [BindGroupLayout; 2],
+    own_layouts: [BindGroupLayout; 2],
     heights: Texture,
     lay: Texture,
     /// Another map's lie of the land, with nothing in it yet.
@@ -61,8 +62,10 @@ pub struct Ground {
     shared: bool,
     clamped: wgpu::Sampler,
     repeated: wgpu::Sampler,
-    /// Rebuilt when any texture above is replaced.
+    /// Rebuilt when any texture above is replaced. `groups` holds the slimmed shared bindings
+    /// for models, fish, afloat and rings; `own_groups` holds the full bindings for ground.wgsl.
     pub groups: Option<[BindGroup; 2]>,
+    own_groups: Option<[BindGroup; 2]>,
     /// What only the painting of pages reads: the scanned rock. It is made together with `groups`.
     rock: (BindGroupLayout, Option<BindGroup>),
     page: RenderPipeline,
@@ -173,6 +176,41 @@ impl super::Board {
     }
 }
 
+fn layout_at(d: &Device, entries: &[(u32, wgpu::BindingType)]) -> BindGroupLayout {
+    let entries: Vec<_> = entries
+        .iter()
+        .map(|&(binding, ty)| wgpu::BindGroupLayoutEntry {
+            binding,
+            visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
+            ty,
+            count: None,
+        })
+        .collect();
+    d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        label: None,
+        entries: &entries,
+    })
+}
+
+fn bind_at(
+    d: &Device,
+    layout: &BindGroupLayout,
+    entries: &[(u32, BindingResource<'_>)],
+) -> BindGroup {
+    let entries: Vec<_> = entries
+        .iter()
+        .map(|(binding, r)| wgpu::BindGroupEntry {
+            binding: *binding,
+            resource: r.clone(),
+        })
+        .collect();
+    d.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: None,
+        layout,
+        entries: &entries,
+    })
+}
+
 impl Ground {
     pub fn new(d: &Device, light: &BindGroupLayout, blind: &BindGroupLayout) -> Self {
         use TextureViewDimension::{D2, D2Array};
@@ -188,7 +226,8 @@ impl Ground {
             picture.make(d)
         };
         let plain = TextureFormat::Rgba8Unorm;
-        let layouts = [
+        // Full bindings for ground.wgsl (14 sampled textures total including light + crops).
+        let own_layouts = [
             gpu::layout(
                 d,
                 &[
@@ -213,6 +252,29 @@ impl Ground {
                 ],
             ),
         ];
+        // Slimmed read-only board bindings for models, fish, afloat and rings: keeps exact
+        // ground_shared.wgsl binding numbers while omitting the 5 ground-painting-only textures
+        // (lay, grounds, wonders, yards, lines) so models.wgsl stays well under WebGPU's 16-texture limit.
+        let layouts = [
+            layout_at(
+                d,
+                &[
+                    (0, gpu::float(D2)),
+                    (2, gpu::INTEGER),
+                    (3, gpu::float(D2)),
+                    (4, gpu::FILTERING),
+                    (6, gpu::FILTERING),
+                ],
+            ),
+            layout_at(
+                d,
+                &[
+                    (0, gpu::float(D2Array)),
+                    (1, gpu::INTEGER),
+                    (2, gpu::float(D2)),
+                ],
+            ),
+        ];
         let rock = gpu::layout(d, &[gpu::float(D2), gpu::float(D2)]);
         let crops = Crops::new(d, SHEET, PAGE_LEVELS);
         let code = wgsl();
@@ -233,7 +295,7 @@ impl Ground {
         let draw = |vertex, fragment, buffers, strip| {
             Draw {
                 module: &module,
-                groups: &[light, &layouts[0], &layouts[1], &crops.layout],
+                groups: &[light, &own_layouts[0], &own_layouts[1], &crops.layout],
                 vertex,
                 fragment,
                 buffers,
@@ -241,7 +303,7 @@ impl Ground {
             }
             .pipeline(d, Into::Picture)
         };
-        let (shape, brushes) = ([blind, &layouts[0]], [blind, &layouts[0], &rock]);
+        let (shape, brushes) = ([blind, &own_layouts[0]], [blind, &own_layouts[0], &rock]);
         // The sun's own pass has no picture of the sun to read, and pages are painted without light.
         let unlit = |groups, vertex, fragment, buffers, strip, into| {
             Draw {
@@ -259,7 +321,7 @@ impl Ground {
             // Keep ground_sun two-sided so explored-boundary mountain back-slopes still cast shadows.
             ground: Draw {
                 module: &module,
-                groups: &[light, &layouts[0], &layouts[1], &crops.layout],
+                groups: &[light, &own_layouts[0], &own_layouts[1], &crops.layout],
                 vertex: "ground",
                 fragment: Some("ground_color"),
                 buffers: &hexes,
@@ -326,6 +388,7 @@ impl Ground {
             clamped: gpu::sampler(d, AddressMode::ClampToEdge, 8),
             repeated: gpu::sampler(d, AddressMode::Repeat, 8),
             groups: None,
+            own_groups: None,
             rock: (rock, None),
             page,
             crops,
@@ -334,6 +397,7 @@ impl Ground {
             meshes: CUTS.map(|n| Mesh::hex(d, n)),
             pipes,
             layouts,
+            own_layouts,
         }
     }
 
@@ -372,6 +436,7 @@ impl Ground {
         let table = [pages[0], pages[1] * pages::LEVELS as u32];
         self.ready = data(d, "page table", table, TextureFormat::Rgba8Uint);
         self.groups = None;
+        self.own_groups = None;
     }
 
     /// Send the land that has changed, at most so many squares of it, and give back its rectangles.
@@ -446,6 +511,7 @@ impl Ground {
         if [self.shore.width(), self.shore.height()] != size {
             self.shore = data(d, "shores", size, TextureFormat::Rgba8Unorm);
             self.groups = None;
+            self.own_groups = None;
         }
         gpu::write(q, &self.shore, place, bytes);
     }
@@ -509,7 +575,7 @@ impl Ground {
             self.halver.run(d, &mut encoder, halve, &paint, layer, None);
         }
         q.submit([encoder.finish()]);
-        (self.wonders, self.groups) = (paint, None);
+        (self.wonders, self.groups, self.own_groups) = (paint, None, None);
         Ok(())
     }
 
@@ -530,7 +596,7 @@ impl Ground {
         self.halver
             .run(d, &mut encoder, &self.halve, &paint, 0, None);
         q.submit([encoder.finish()]);
-        (self.cliff, self.groups) = (paint, None);
+        (self.cliff, self.groups, self.own_groups) = (paint, None, None);
         Ok(())
     }
 
@@ -554,7 +620,7 @@ impl Ground {
         };
         let bytes = bytemuck::cast_slice(maps);
         q.write_texture(yards.as_image_copy(), bytes, rows, yards.size());
-        (self.yards, self.groups) = (yards, None);
+        (self.yards, self.groups, self.own_groups) = (yards, None, None);
     }
 
     /// One town has reached the same point in its transition as its houses.
@@ -596,6 +662,7 @@ impl Ground {
                 old.destroy();
             }
             self.groups = None;
+            self.own_groups = None;
         }
         copy(self.marks.as_image_copy());
         self.read_marks(d, q, texel);
@@ -624,6 +691,7 @@ impl Ground {
         self.drop_own(&[&marks, &lines]);
         (self.marks, self.lines) = (marks, lines);
         self.groups = None;
+        self.own_groups = None;
     }
 
     /// Free the marks that show if nothing keeps them, before others than `next` take their place.
@@ -651,6 +719,7 @@ impl Ground {
         self.drop_own(&[&marks]);
         self.marks = marks;
         self.groups = None;
+        self.own_groups = None;
         self.read_marks(d, q, texel);
     }
 
@@ -674,6 +743,7 @@ impl Ground {
             };
             self.lines = lines.make(d);
             self.groups = None;
+            self.own_groups = None;
         }
         let above = BindingResource::TextureView(&gpu::level(&self.marks, 0, from));
         let group = gpu::bind(d, &self.halver.layout, &[above]);
@@ -712,15 +782,31 @@ impl Ground {
             TextureView(&wonders),
             TextureView(&yards),
         ];
-        let store = [
+        let own_store = [
             TextureView(&store),
             TextureView(&ready),
             TextureView(&marks),
             TextureView(&lines),
         ];
+        let shared_land = [
+            (0, TextureView(&heights)),
+            (2, TextureView(&hexes)),
+            (3, TextureView(&shore)),
+            (4, Sampler(&self.clamped)),
+            (6, Sampler(&self.repeated)),
+        ];
+        let shared_store = [
+            (0, TextureView(&store)),
+            (1, TextureView(&ready)),
+            (2, TextureView(&marks)),
+        ];
         self.groups = Some([
-            gpu::bind(d, &self.layouts[0], &land),
-            gpu::bind(d, &self.layouts[1], &store),
+            bind_at(d, &self.layouts[0], &shared_land),
+            bind_at(d, &self.layouts[1], &shared_store),
+        ]);
+        self.own_groups = Some([
+            gpu::bind(d, &self.own_layouts[0], &land),
+            gpu::bind(d, &self.own_layouts[1], &own_store),
         ]);
         self.rock.1 = Some(gpu::bind(
             d,
@@ -736,6 +822,7 @@ impl Ground {
         self.fill_sheet(d, q, encoder, blind, &[((0, 0, 0), 0)]);
         // The map's own textures are still to come.
         self.groups = None;
+        self.own_groups = None;
     }
 
     /// Paint these pages side by side on the sheet.
@@ -747,7 +834,10 @@ impl Ground {
         blind: &BindGroup,
         list: &[(Key, u32)],
     ) {
-        let (Some([land, _]), Some(rock)) = (&self.groups, &self.rock.1) else {
+        let (Some([land, _]), Some(rock)) = (
+            self.own_groups.as_ref().filter(|_| self.groups.is_some()),
+            &self.rock.1,
+        ) else {
             return;
         };
         let across = (SHEET[0] / PAGE) as usize;
@@ -851,7 +941,7 @@ impl Ground {
 
     /// Draw the hexes, and for the eye the fog past them.
     pub fn draw(&self, pass: &mut RenderPass, shown: &Shown, sun: bool) {
-        let Some([land, store]) = &self.groups else {
+        let Some([land, store]) = self.own_groups.as_ref().filter(|_| self.groups.is_some()) else {
             return;
         };
         pass.set_bind_group(1, land, &[]);
@@ -1016,5 +1106,56 @@ mod tests {
                 assert!(cross < -1e-3, "n={n} tri={t:?} cross={cross}");
             }
         }
+    }
+
+    /// Shared read-only board bindings omit the 5 ground-painting-only textures so models.wgsl
+    /// stays well under WebGPU's 16 sampled-texture-per-stage limit.
+    #[test]
+    fn shared_board_shaders_stay_within_slimmed_bindings_and_texture_limit() {
+        let shared = [
+            ("ground_shared.wgsl", include_str!("ground_shared.wgsl")),
+            ("models.wgsl", include_str!("models.wgsl")),
+            ("fish.wgsl", include_str!("fish.wgsl")),
+            ("afloat.wgsl", include_str!("afloat.wgsl")),
+            ("rings.wgsl", include_str!("rings.wgsl")),
+        ];
+        let allowed_g1 = [0u32, 2, 3, 4, 6];
+        let allowed_g2 = [0u32, 1, 2];
+        for (file, src) in shared {
+            for line in src.lines() {
+                let Some(rest) = line.trim().strip_prefix("@group(") else {
+                    continue;
+                };
+                let (g, rest) = rest.split_once(") @binding(").unwrap();
+                let (b, _) = rest.split_once(')').unwrap();
+                let (g, b): (u32, u32) = (g.parse().unwrap(), b.parse().unwrap());
+                if g == 1 {
+                    assert!(
+                        allowed_g1.contains(&b),
+                        "{file} uses @group(1) @binding({b}) outside slimmed shared layout"
+                    );
+                } else if g == 2 {
+                    assert!(
+                        allowed_g2.contains(&b),
+                        "{file} uses @group(2) @binding({b}) outside slimmed shared layout"
+                    );
+                }
+            }
+        }
+        // Count every texture binding across light.wgsl + ground_shared.wgsl + models.wgsl.
+        let models_all = [
+            include_str!("light.wgsl"),
+            include_str!("ground_shared.wgsl"),
+            include_str!("models.wgsl"),
+        ]
+        .join("\n");
+        let textures = models_all
+            .lines()
+            .filter(|l| l.trim_start().starts_with("@group(") && l.contains(": texture_"))
+            .count();
+        assert_eq!(
+            textures, 13,
+            "models pipeline should sample 13 textures (<= 16 WebGPU default), found {textures}"
+        );
     }
 }

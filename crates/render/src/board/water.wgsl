@@ -27,19 +27,21 @@ fn beached(ground: vec3f, p: vec2f, here: Shore, clear: f32, ice: f32, scale: f3
     let mid = grain(p,.21,scale);
     let fine = grain(p,.8,scale);
     let stroke = brushed_on(p,normalize(coast.along+vec2(.02,0.)),vec2(5.,.7),.16,67u,scale);
+    let brush = stroke.shade*stroke.cover;
     // Broad sand lies in some bays, and elsewhere the grass comes almost to the water.
     // Use the same reach as Land::off_sand, independent of nearby farms.
     let rocky = smoothstep(.08,.34,grain(p.yx+vec2(3.,151.),.011,scale)+.08*grain(p,.06,scale))*(1.-land.biome.z);
     let reach = max(5.6+19.*grain(p+vec2(40.,9.),.013,scale),1.5);
     let beach = mix(reach,1.6,rocky);
-    let wide = mix(mix(beach,3.8+3.*mid,crag),2.+3.5*ice+2.*mid,ice);
-    let far = here.inland+2.2*mid+1.1*fine+.7*stroke.shade*stroke.cover;
+    let wide = mix(mix(beach,3.8+3.*mid,crag),4.6+.15*beach+2.*mid,ice);
+    let far = here.inland+2.2*mid+1.1*fine+.7*brush;
+    let fade = clear*(1.-smoothstep(14.,15.75,here.inland));
     // Leave sand under the whole wash and one extra page texel for filtering.
     let washed_ = (1.-smoothstep(3.6,4.7,here.inland-.9*max(mid,0.)-1./scale))*(1.-max(crag,ice));
-    let cover = max(washed_,1.-smoothstep(wide-1.,wide+1.,far))*clear*(1.-smoothstep(14.,15.75,here.inland));
+    let cover = max(washed_,1.-smoothstep(wide-1.,wide+1.,far))*fade;
     let b = land.biome;
     var sand = pigment(208.,194.,152.)*b.x+pigment(204.,193.,154.)*b.y+pigment(222.,203.,158.)*b.z+pigment(200.,216.,220.)*b.w;
-    sand *= 1.+.22*grain(p,.09,scale)+.14*fine+.13*stroke.shade*stroke.cover+.1*stroke.light;
+    sand *= 1.+.22*grain(p,.09,scale)+.14*fine+.13*brush+.1*stroke.light;
     sand = mix(sand,pigment(128.,121.,108.)*(1.+.5*mid+.4*fine),crag);
     let stone = stones(p*.42,scale/.42);
     sand = mix(sand,mix(pigment(92.,88.,82.),pigment(158.,152.,140.),stone.z)*(1.+.5*stone.y),stone.x*crag);
@@ -49,17 +51,20 @@ fn beached(ground: vec3f, p: vec2f, here: Shore, clear: f32, ice: f32, scale: f3
     let wet = 1.-smoothstep(1.,2.1,here.inland+.8*mid);
     sand *= mix(vec3(1.),vec3(.52,.55,.58),wet);
     if ice > 0. {
-        // A pale cap over a chipped blue-grey face. Short fissures run in from the lip.
-        let slab = grain(p+vec2(51.,7.),.094,scale);
-        let rim = here.inland+1.4*mid+.55*fine;
-        let face = 1.-smoothstep(.15,1.1,rim-1.6*slab);
-        let split = (1.-smoothstep(.01,.033+.018/scale,abs(slab+.16*mid)))
-            *smoothstep(-.04,.21,mid)*(1.-smoothstep(1.6,4.6,rim));
-        let frost = mix(pigment(249.,252.,255.),pigment(196.,216.,225.),max(face,.86*split));
-        sand = mix(sand,frost*(1.+.22*mid+.11*fine+.14*slab),ice);
+        // Sculpted glacial shelf: cool wind-drifted snow ridges, stepped blue-grey ice face,
+        // scattered frosted ice hummocks (reusing `stone`), and jagged stress fractures across the shelf.
+        let slab = grain(p+vec2(40.,9.),.09,scale);
+        let face = 1.-smoothstep(.15,1.25,here.inland+1.4*(mid-slab)+.5*fine);
+        let ridge = smoothstep(-.3,.3,slab+.6*mid+.35*brush);
+        // Roughened fractures broken up by grain across the shelf width without smooth closed loops.
+        let split = (1.-smoothstep(.01,.03+.02/scale,abs(slab+.35*mid+.3*fine)))*smoothstep(0.,.25,mid+.5*fine);
+        // Keep shadowed drift troughs cool blue-grey and crests crisp white below clip.
+        var frost = mix(vec3(.62,.75,.85),vec3(.9,.93,.95),ridge)*(1.+.2*mid+.14*fine+.2*stone.x*stone.y);
+        frost = mix(frost,vec3(.34,.5,.62),max(face,.62*split));
+        sand = mix(sand,frost,ice);
     }
     // The grass thins and pales before the sand begins.
-    let edge = (1.-smoothstep(wide,wide+2.,far))*clear*(1.-ice)*(1.-smoothstep(14.,15.75,here.inland));
+    let edge = (1.-smoothstep(wide,wide+2.,far))*fade*(1.-ice);
     return mix(mix(ground,ground*vec3(1.12,1.06,.86),.6*edge),sand,cover);
 }
 // On a long spit the bent biome lookup can miss the land entirely and
@@ -68,19 +73,20 @@ fn beached(ground: vec3f, p: vec2f, here: Shore, clear: f32, ice: f32, scale: f3
 fn frozen_bank(p: vec2f) -> f32 {
     let row = i32(round(p.y/DOWN));
     var cold = 0.;
-    var warm = 0.;
+    var all_ = 0.;
     for (var r = row-1; r <= row+1; r++) {
         let col = i32(round(p.x/ACROSS-.5*f32(r&1)));
         for (var c = col-1; c <= col+1; c++) {
             let t = vec2(c,r);
             let h = hex_at(t);
             if (h.x&3u) == 0u || (h.y&255u) > 3u { continue; }
-            let weight = max(80.-distance(p,middle(t)),0.);
-            if (h.y&255u) == 3u { cold = max(cold,weight); }
-            else { warm = max(warm,weight); }
+            let off = p-middle(t);
+            let w = exp(-.0008*dot(off,off));
+            all_ += w;
+            if (h.y&255u) == 3u { cold += w; }
         }
     }
-    return smoothstep(-6.,6.,cold-warm)*smoothstep(0.,5.,cold);
+    return smoothstep(.2,.8,cold/max(all_,1e-6))*smoothstep(.001,.01,all_);
 }
 struct Bank { crag: f32, ice: f32, sand: f32 }
 fn bank_at(p: vec2f) -> Bank {
@@ -151,7 +157,7 @@ fn sea_at(p: vec2f, here: Shore, frost: f32, scale: f32) -> vec3f {
         // exposed stretches get a second breaker.
         let exposed = clamp(.45*coast.point+.55*crag+1.1*broad,0.,1.);
         let gaps = smoothstep(.13,.33,large+.22*mid+.14*fine+.27*(exposed-.45));
-        let lip = 1.-smoothstep(.22,1.05+.35/scale,abs(wash-1.6-1.4*large));
+        let lip = 1.-smoothstep(.22,1.05+.35/scale,abs(wash-2.2-1.4*large));
         let crest = 1.-smoothstep(.16,.88+.35/scale,abs(wash-5.3-5.*large-3.*broad));
         let open = select(1.,smoothstep(1.,5.,from_river(here,half_river(here))),here.half_width > 0.);
         let foam = max(lip,.74*crest*exposed)*gaps*open*crag;

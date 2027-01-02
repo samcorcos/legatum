@@ -120,10 +120,13 @@
 .ms-card { container: ms-card / size; display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--ink); background: var(--tip-bg); }
 .ms-card-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
 .ms-art.big { height: clamp(104px, 19vh, 260px); border-bottom: 1px solid var(--ink); }
-@media (min-height: 800px) { .ms-card .ms-art.big { height: auto; aspect-ratio: 3 / 2; } }
+@media (min-height: 800px) { .ms-card .ms-art.big { width: 100%; height: 220px; } }
+@media (min-height: 1000px) { .ms-card .ms-art.big { height: auto; aspect-ratio: 3 / 2; } }
 /* A short card leaves the painting to the tree beside it, so what to do comes first. */
-@container ms-card (max-height: 560px) { .ms-art.big { display: none; } }
-.ms-card-text { padding: 10px 18px 14px; font: 500 14px/1.4 var(--sans); }
+@container ms-card (max-height: 560px) {
+  .ms-art.big { display: none; }
+}
+.ms-card-text { display: flex; flex-direction: column; padding: 10px 18px 14px; font: 500 14px/1.4 var(--sans); }
 .ms-card-text h3 { margin: 0; font: 600 25px/1.05 var(--display); }
 .ms-card-text h4 { margin: 10px 0 2px; font: 600 17px/1.2 var(--display); }
 .ms-line { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; margin: 5px 0 0; font-weight: 600; font-size: 13px; }
@@ -132,7 +135,11 @@
 .ms-state.lost { color: var(--accent); }
 .ms-state.refused, .ms-todo > .refused > span, .ms-node.now.refused .ms-word { color: var(--bad); }
 .ms-why-text { margin: 8px 0 0; font: 500 17px/1.25 var(--display); }
-.ms-history { margin: 10px 0 0; padding-top: 8px; border-top: 1px solid var(--rule); font: italic 500 15px/1.3 var(--display); color: var(--ink-2); }
+.ms-history { margin: 8px 0 0; padding: 3px 0 3px 10px; border-left: 2px solid var(--rule-2); font: italic 500 14.5px/1.32 var(--display); color: var(--ink-2); }
+/* Below 730px, move history below the deeds so What to do and the first deed stay visible without scrolling. */
+@container ms-card (max-height: 730px) {
+  .ms-history { order: 1; margin-top: 10px; padding: 8px 0 0; border-left: 0; border-top: 1px solid var(--rule); }
+}
 .ms-prize { display: flex; align-items: center; gap: 12px; margin-top: 9px; padding: 6px 12px 6px 8px; border: 1px solid var(--rule); border-radius: 3px; background: var(--panel-2); text-align: left; }
 .ms-prize .ms-prize-art { flex: none; }
 .ms-prize svg.ms-prize-art { margin: 6px; }

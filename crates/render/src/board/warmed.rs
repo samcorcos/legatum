@@ -38,6 +38,9 @@ fn items(list: &str) -> Vec<&str> {
 
 /// What one entry of a group holds, in the page's words.
 fn listed(item: &str) -> String {
+    if item == "null" {
+        return String::new();
+    }
     let text = match item.starts_with('{') {
         true => item,
         false => between(PAGE, &format!("const {item} = "), ";\n"),

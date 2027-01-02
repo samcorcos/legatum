@@ -302,7 +302,11 @@ it('speaks to a touch screen in touch words: no keys, no clicks, no hover', asyn
 
 it('explains healing and Egypt’s research by the rules of the game being played', () => {
   const text = (industry?: boolean) => {
-    useGame.setState({ seat: 0, views: industry === undefined ? [] : [{ rule_experiments: { industry } } as PlayerView] });
+    useGame.setState({
+      screen: industry === undefined ? 'title' : 'game',
+      seat: 0,
+      views: industry === undefined ? [] : [{ rule_experiments: { industry } } as PlayerView],
+    });
     const host = document.body.appendChild(document.createElement('div'));
     const root = createRoot(host);
     act(() => root.render(<>{GUIDE_SECTIONS.map((s) => <GuideContent key={s.id} section={s.id} />)}</>));
@@ -311,7 +315,7 @@ it('explains healing and Egypt’s research by the rules of the game being playe
     host.remove();
     return shown;
   };
-  const { views, seat } = useGame.getState();
+  const { screen, views, seat } = useGame.getState();
   try {
     expect(text()).toContain('Penicillin helps resting land units heal');
     const beta = text(true), standard = text(false);
@@ -322,7 +326,7 @@ it('explains healing and Egypt’s research by the rules of the game being playe
     expect(standard).toContain('it skips Bronze Working and its Workshop');
     expect(standard).not.toContain('Penicillin');
   } finally {
-    useGame.setState({ views, seat });
+    useGame.setState({ screen, views, seat });
   }
 });
 
@@ -333,11 +337,11 @@ it('says what a member that joins after the War has started does, and promises n
 });
 
 it.each([false, true])('every related article has one destination with industry=%s', (industry) => {
-  const { views, seat } = useGame.getState();
+  const { screen, views, seat } = useGame.getState();
   const host = document.createElement('div');
   const root = createRoot(host);
   try {
-    useGame.setState({ seat: 0, views: [{ rule_experiments: { industry } } as PlayerView] });
+    useGame.setState({ screen: 'game', seat: 0, views: [{ rule_experiments: { industry } } as PlayerView] });
     act(() => root.render(<GuideContent section="history" />));
     const headings = [...host.querySelectorAll('h3')].map((h) => h.textContent);
     const titles = [...host.querySelectorAll('.history-related button')].map((b) => b.textContent);
@@ -345,7 +349,7 @@ it.each([false, true])('every related article has one destination with industry=
     expect(titles.filter((title) => headings.filter((h) => h === title).length !== 1)).toEqual([]);
   } finally {
     act(() => root.unmount());
-    useGame.setState({ views, seat });
+    useGame.setState({ screen, views, seat });
   }
 });
 
@@ -360,4 +364,11 @@ it('explains combat through a mission from each people’s own tree', () => {
     expect(fights.some(m => section.textContent?.includes(m.history))).toBe(true);
   }
   expect(page.textContent).toContain('Bern conquered Vaud');
+});
+
+it('explains when a support order repeats', () => {
+  const combat = renderToStaticMarkup(<GuideContent section="combat" />);
+  const controls = renderToStaticMarkup(<GuideContent section="controls" />);
+  expect(combat).toContain('The order ends after two turns in a row in which the unit gives no support. Ranged fire against a garrisoned city does not count as support. Neither does a turn when attacks on the unit cut off all its support.');
+  expect(controls).not.toContain('support lasts one turn');
 });

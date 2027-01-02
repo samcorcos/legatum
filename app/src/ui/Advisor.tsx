@@ -22,7 +22,7 @@ import { loadWasmModule, loadedWasmModule } from '../wasmClient';
 import { accountsEnabled, saveAdvisorDefault, useAccount } from '../platform/accounts';
 import { AdvisorFace, AdvisorFigure, AdvisorTail } from './AdvisorFigure';
 import { quietly, sectionsNow, useEmpirePanel } from '../map/empirePanelShown';
-import { bubbleSpots, cardCovers, readScreen, stageLayout } from './advisorStage';
+import { bubbleSpots, cardCovers, readScreen, stageLayout, tappedCards } from './advisorStage';
 import { bigMoment, momentShown } from './ask/moments';
 import { useEmpireIntro } from './empireIntro';
 import { Kbd } from './index';
@@ -721,8 +721,8 @@ export function Advisor() {
   useEffect(() => { if (supportCity?.kind === 'tile') useGame.getState().jumpTo(supportCity.hex); }, [supportCity?.kind === 'tile' ? `${supportCity.hex.q},${supportCity.hex.r}` : null]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (tipKey && view) noteTip(tipKey, view.turn); }, [tipKey, view?.turn, noteTip]);
   const showing = carded && suggestion ? suggestion.id : null;
-  const tileTarget = carded && activeStep?.target?.kind === 'tile';
-  useEffect(() => { useAdvisor.setState({ showing, tileTarget }); return () => useAdvisor.setState({ showing: null, tileTarget: false }); }, [showing, tileTarget]);
+  const tileTarget = carded && activeStep?.target?.kind === 'tile' ? activeStep.target.hex : null;
+  useEffect(() => { useAdvisor.setState({ showing, tileTarget }); return () => useAdvisor.setState({ showing: null, tileTarget: null }); }, [showing, tileTarget?.q, tileTarget?.r]); // eslint-disable-line react-hooks/exhaustive-deps
   // What the player may ask about. It outlasts the card while something covers it, so the command bar opens on it.
   useEffect(() => {
     if (!hidden) useAsk.setState({ advice: suggestion && askable(suggestion) && saysMore(suggestion) ? { at: turnOf(useGame.getState()), said: suggestion } : null });
@@ -746,6 +746,8 @@ export function Advisor() {
   // The step whose card has its place. Before that the card is not drawn: it never opens in one place and moves to another.
   const [settled, setSettled] = useState<string | null>(null);
   const arrived = useRef<{ key: string; at: number; done?: boolean } | null>(null);
+  // Out of sight while it would cover the card of a tile the player tapped (#5261). It keeps its place for when that card closes.
+  const [aside, setAside] = useState(false);
   const [placement, setPlacement] = useState<AdvisorPlacement>(() => initialPlacement(placementMode));
   // Measure the full card once per layout. Measuring the strip as a new candidate would
   // immediately make the collision disappear and alternate between the two layouts.
@@ -790,6 +792,9 @@ export function Advisor() {
       if (el?.getAnimations?.().length) { frame = requestAnimationFrame(measure); return; }
       if (!el) { arrived.current = null; setSettled(null); }
       else if (arrived.current?.key !== stepKey) arrived.current = { key: stepKey, at: performance.now() };
+      // An overlap of up to 4 px hides nothing worth reading.
+      const own = el?.getBoundingClientRect();
+      setAside(!!own && placementMode === 'desktop' && cardCovers(tappedCards(), new DOMRect(own.x + 4, own.y + 4, own.width - 8, own.height - 8)));
       let nextPlacement: AdvisorPlacement = activeBaseline;
       if (placementMode === 'in-dialog' && modal) {
         const r = modal.getBoundingClientRect();
@@ -1115,7 +1120,7 @@ export function Advisor() {
     {/* Inside a dialog, only ring a control in that dialog: anything behind it can't be clicked. */}
     <AdvisorRing target={pointing || modal && !(step?.target?.kind === 'control' && modal.contains(resolvedStepTarget)) ? null : step?.target ?? null} still={!animationsOn} placed={inPlacement && step?.target?.kind === 'tile'} onTargetKind={setLiveAnchorKind}
       onDockOverflow={compact && step?.target?.kind === 'control' ? showFullCard : undefined} />
-    <aside ref={card} className={`advisor-card${animationsOn ? '' : ' still'}${settling ? ' settling' : ''}${welcome ? ' welcome' : ''}${modal ? ' in-dialog' : ''}${compact ? ' in-placement dock-foot' : inPlacement ? ' in-placement' : ''}${beside ? ' beside' : ''}${beside && placement.kind === 'desktop' && placement.slim ? ' slim' : ''}${beside && placement.kind === 'desktop' && placement.bare ? ' bare' : ''}`}
+    <aside ref={card} className={`advisor-card${animationsOn ? '' : ' still'}${settling ? ' settling' : ''}${aside ? ' aside' : ''}${welcome ? ' welcome' : ''}${modal ? ' in-dialog' : ''}${compact ? ' in-placement dock-foot' : inPlacement ? ' in-placement' : ''}${beside ? ' beside' : ''}${beside && placement.kind === 'desktop' && placement.slim ? ' slim' : ''}${beside && placement.kind === 'desktop' && placement.bare ? ' bare' : ''}`}
       style={cardStyle}
       data-overlay-slot="story-hint" data-testid="advisor" data-advisor-id={suggestion.id} data-advisor-control={step?.target?.kind === 'control' ? step.target.name : undefined} aria-label="Advisor" onKeyDown={(e) => e.stopPropagation()}>
       {person}

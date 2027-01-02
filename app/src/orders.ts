@@ -582,7 +582,7 @@ function orderWords(o: Order, view: PlayerView, orders: readonly Order[] = []): 
       return `${unit(o.unit)}: ${o.automation ? 'exploring by itself' : 'stop auto-explore'}${o.path?.length ? ` → ${coord(o.path[o.path.length - 1])}` : ''}`;
     case 'SetAutoFire': return `${unit(o.unit)}: ${o.enabled ? 'auto-fire from city' : 'stop auto-fire'}`;
     case 'MoveUnitPath': case 'MoveUnit': {
-      const place = view.cities.find((c) => hexEq(c.pos, o.to))?.name ?? placeName(view, o.to) ?? coord(o.to);
+      const place = view.cities.find((c) => hexEq(c.pos, o.to))?.name ?? placeName(view, o.to, Infinity) ?? 'its destination';
       const foe = attackTargetName(withQueuedWars(view, queuedWarTeams(view, orders)), o.unit, o.to);
       // An attack names its target and keeps the place, so it never reads like a reposition (#1597).
       return foe ? `${unit(o.unit)}: attack ${foe}${foe === place ? '' : ` (${place})`}` : `${unit(o.unit)}: move to ${place}`;

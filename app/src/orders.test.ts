@@ -279,6 +279,11 @@ describe('errors, pruning, descriptions', () => {
   it('describes orders in plain words', () => {
     const v = view([unit(1)], [{ id: 5, owner: 0, name: 'Tithe' }]);
     expect(describeOrder({ type: 'MoveUnit', unit: 1, to: { q: 0, r: 2 } }, v)).toBe('Spearman: move to 2 tiles SE of Tithe');
+    // Beyond 6 tiles from every known city: still named from the city, never raw coordinates (#5339).
+    expect(describeOrder({ type: 'MoveUnit', unit: 1, to: { q: 10, r: 0 } }, v)).toBe('Spearman: move to 10 tiles E of Tithe');
+    expect(describeOrder({ type: 'MoveUnitPath', unit: 1, to: { q: 10, r: 0 }, path: [{ q: 10, r: 0 }] }, v)).toBe('Spearman: move to 10 tiles E of Tithe');
+    // With no cities known at all, falls back to plain English, never coordinates.
+    expect(describeOrder({ type: 'MoveUnit', unit: 1, to: { q: 10, r: 0 } }, view([unit(1)]))).toBe('Spearman: move to its destination');
     expect(describeOrder({ type: 'Raze', city: 5, razing: true }, v)).toBe('Raze Tithe');
     expect(describeOrder({ type: 'Raze', city: 5, razing: false }, v)).toBe('Stop razing Tithe');
     expect(describeOrder({ type: 'SetProduction', city: 5, item: { kind: 'Building', building: 'GreatLibrary' } }, v)).toBe(

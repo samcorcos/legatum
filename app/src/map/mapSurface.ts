@@ -16,7 +16,7 @@ import { Board, type TableRenderer } from './view';
 
 export interface MapSurface {
   /** False once it is over. 'defer' holds both layers for a tick. */
-  draw(input: BoardInput, quality?: MapQuality): boolean | 'defer';
+  draw(input: BoardInput, quality?: MapQuality, squads?: boolean): boolean | 'defer';
   /** Whether the screen has shown the land with all its solid pieces, once. */
   complete(): boolean;
   dispose(): void;
@@ -58,6 +58,7 @@ interface WebMap extends TableRenderer, PageHost {
   /** Does a small part of the work a new map brings, and says whether all of it is done. */
   get_ready(): boolean;
   set_low_quality(low: boolean): void;
+  set_unit_squads(enabled: boolean): void;
   draw_view(width: number, height: number, seconds: number): boolean;
   painting(): boolean;
   /** Dust rises round something just built: the next frame should follow at once. */
@@ -303,8 +304,10 @@ function precompileHeavyShaders(renderer: RendererModule, closeUps: boolean, wai
       device.pushErrorScope('validation');
       // GPUShaderStage.VERTEX (1) | GPUShaderStage.FRAGMENT (2), matching `board/gpu.rs::layout`.
       const BOTH = 3;
-      const bgl = (entries: Record<string, unknown>[]) =>
-        device.createBindGroupLayout({ entries: entries.map((e, binding) => ({ binding, visibility: BOTH, ...e })) });
+      const bgl = (entries: (Record<string, unknown> | null)[]) =>
+        device.createBindGroupLayout({
+          entries: entries.flatMap((e, binding) => (e ? [{ binding, visibility: BOTH, ...e }] : [])),
+        });
       // `board.rs::Uniform`: 3 mat4x4f + 2*(vec3f+f32) + 4*vec4f + 64*vec4f = 1312 bytes.
       const boardUniform = { buffer: { type: 'uniform', hasDynamicOffset: false, minBindingSize: 1312 } };
       const f2d = { texture: { sampleType: 'float', viewDimension: '2d', multisampled: false } };
@@ -320,9 +323,11 @@ function precompileHeavyShaders(renderer: RendererModule, closeUps: boolean, wai
         f2d,
         filtering,
       ]);
-      // `board/ground.rs::Ground::new` (`layouts[0]`, `layouts[1]`).
+      // `board/ground.rs::Ground::new` (`own_layouts` for ground.wgsl, slimmed `layouts` for models/fish/afloat/rings).
       const g0 = bgl([f2d, f2d, u2d, f2d, filtering, f2dArray, filtering, f2dArray, f2dArray]);
       const g1 = bgl([f2dArray, u2d, f2d, f2d]);
+      const g0Shared = bgl([f2d, null, u2d, f2d, filtering, null, filtering]);
+      const g1Shared = bgl([f2dArray, u2d, f2d]);
       // `rock` there: only the painting of pages reads it.
       const rock = bgl([f2d, f2d]);
       // `board/crops.rs::Crops::new`, `board/models.rs::Models::new`, `light.rs::Casters::new`,
@@ -331,6 +336,8 @@ function precompileHeavyShaders(renderer: RendererModule, closeUps: boolean, wai
       const modelBind = bgl([
         f2d,
         { texture: { sampleType: 'unfilterable-float', viewDimension: '2d', multisampled: false } },
+        f2d,
+        f2d,
         f2d,
       ]);
       const castersBind = bgl([
@@ -349,8 +356,8 @@ function precompileHeavyShaders(renderer: RendererModule, closeUps: boolean, wai
       const groundSunLayout = device.createPipelineLayout({ bindGroupLayouts: [blind, g0] });
       const pageLayout = device.createPipelineLayout({ bindGroupLayouts: [blind, g0, rock] });
       const groundLayout = device.createPipelineLayout({ bindGroupLayouts: [lit, g0, g1, crops] });
-      const modelsLayout = device.createPipelineLayout({ bindGroupLayouts: [lit, g0, g1, modelBind] });
-      const modelsSunLayout = device.createPipelineLayout({ bindGroupLayouts: [blind, g0, g1, modelBind] });
+      const modelsLayout = device.createPipelineLayout({ bindGroupLayouts: [lit, g0Shared, g1Shared, modelBind] });
+      const modelsSunLayout = device.createPipelineLayout({ bindGroupLayouts: [blind, g0Shared, g1Shared, modelBind] });
       const castersLayout = device.createPipelineLayout({ bindGroupLayouts: [blind, castersBind] });
       const halveLayout = device.createPipelineLayout({ bindGroupLayouts: [halveBind] });
       const finishLayout = device.createPipelineLayout({ bindGroupLayouts: [lit, finishBind] });
@@ -640,8 +647,9 @@ const SLOW_MS = 3000;
 
 export async function createMapSurface(
   canvas: HTMLCanvasElement, lost: (reason: string) => void, owner: AbortSignal,
-  { quality = 'high', known, pack = fetchPack, hold = holdPack, redraw = () => {}, slow = () => {}, runtime = { load, wasm } }: {
+  { quality = 'high', squads = false, known, pack = fetchPack, hold = holdPack, redraw = () => {}, slow = () => {}, runtime = { load, wasm } }: {
     quality?: MapQuality;
+    squads?: boolean;
     /** What the seat knows as the map starts. */
     known?: RenderInput['view'];
     pack?: (name: string, owner: AbortSignal) => Promise<PackFiles>;
@@ -687,6 +695,7 @@ export async function createMapSurface(
   // The canvas goes back to nothing at once, and does not wait for the browser to tidy up.
   const release = () => { disposed = true; line.cut(); canvas.width = canvas.height = 0; };
   const map = await renderer.open_map(canvas, line.tell, quality === 'low');
+  if (squads) map.set_unit_squads(true);
   // An outstanding device request cannot be canceled. Until the handle is
   // returned, its release belongs here, even if the canvas has been retired.
   if (owner.aborted) {
@@ -837,7 +846,7 @@ export async function createMapSurface(
 
   return {
     board,
-    draw(input, level = quality) {
+    draw(input, level = quality, unitSquads = squads) {
       if (disposed || owner.aborted) return false;
       const { view, cam } = input;
       if (map.busy()) {
@@ -855,6 +864,10 @@ export async function createMapSurface(
       if (changed) {
         map.set_low_quality(level === 'low');
         quality = level;
+      }
+      if (unitSquads !== squads) {
+        map.set_unit_squads(unitSquads);
+        squads = unitSquads;
       }
       if (fresh) send(view, told = events, ended = settled);
       const hold = input.moments?.hold.sig ?? '';

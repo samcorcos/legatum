@@ -458,6 +458,14 @@ describe('event formatting', () => {
     expect(once.category).toBe('movement');
   });
 
+  it('distinguishes a continuing support order from one that has stopped', () => {
+    const quiet = (reason: string) => formatEvent({ type: 'MoveBlocked', unit: 7, owner: 0,
+      at: { q: 1, r: 1 }, toward: { q: 2, r: 1 }, reason }, { ...ctx, ownCityAt: () => 'Bern' });
+    const block = "blocked by Ana's Spearman, which did not move";
+    expect(quiet(block).details).toEqual(['One more turn without support ends the order.']);
+    expect(quiet(MOVE_STOPPED_PREFIX + block).details).toEqual(['Order it again while enemies can reach the city.']);
+  });
+
   it('names a blocked move that asks for orders at once, in one neutral line, and leaves a wait alone (#4132)', () => {
     const waits = { ...ctx, needsOrders: (id: number) => id === 7 };
     const block = (reason: string, unit = 7): Event => ({ type: 'MoveBlocked', unit, owner: 0, at: { q: 1, r: 1 }, toward: { q: 2, r: 1 }, reason });
@@ -1043,6 +1051,8 @@ it('words a refused build in about 12 words, the population gate shortest (#2131
   expect(plainOrderError('Queue item 2: Bern cannot produce Settler: Requires population 2 (currently 1)')).toBe('Bern needs 2 population for Settler (has 1).');
   expect(plainOrderError("Thun cannot produce Castle: Build Upgrade Walls instead.")).toBe("Thun can't build Castle: build Upgrade Walls instead.");
   expect(plainOrderError('War with Sparta starts next turn. You can attack then.')).toBe('War with Sparta starts next turn. You can attack then.');
+  expect(plainOrderError('destination is impassable')).toBe('Destination is impassable');
+  expect(plainOrderError('destination cannot be reached with the current borders')).toBe('Destination cannot be reached with the current borders');
 });
 
 it('reads a city that had to stop or skip a build as city news with what happens next, never "Order failed"', () => {

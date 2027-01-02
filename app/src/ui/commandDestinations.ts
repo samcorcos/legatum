@@ -175,7 +175,8 @@ export function destinations(s: State, menu: (page: MenuPage) => void, sidebar: 
   for (const lens of LENSES) rows.push(row(LENS_NAMES[lens] + ' lens', 'Map', lens === 'settle' ? 'settlement sites' : '', () =>
     window.dispatchEvent(new CustomEvent('legatum:choose-lens', { detail: lens }))));
   for (const overlay of OVERLAYS) rows.push(row(OVERLAY_NAMES[overlay], 'Toggle map overlay', 'tiles', () => toggleOverlay(overlay)));
-  for (const section of GUIDE_SECTIONS) rows.push(row(section.label, 'Guide', section.id === 'controls' ? 'keyboard shortcuts hotkeys keys zoom' : '',
+  for (const section of GUIDE_SECTIONS) rows.push(row(section.label, 'Guide',
+    section.id === 'controls' ? 'keyboard shortcuts hotkeys keys zoom' : section.id === 'history' ? 'history encyclopedia units buildings technologies resources' : '',
     () => useGuide.getState().show(section.id)));
   for (const city of view.cities) rows.push(row(city.name, (city.owner === view.me ? 'Your city' : 'City') + ' · ' + city.pos.q + ', ' + city.pos.r,
     city.is_capital ? 'capital' : '', () => s.select({ kind: 'city', id: city.id }, true)));

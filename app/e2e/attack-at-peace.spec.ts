@@ -131,7 +131,8 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     }, { archer, city: CITY });
     const cta = page.locator('.seatbar .cta');
     await expect(cta.locator('.cta-label')).toHaveText('Fix order');
-    await expect(cta).toContainText(/Archer #\d+: you are not at War with its owner; declare War first to attack there\./);
+    await expect(cta).toContainText('Archer: you are not at War with its owner; declare War first to attack there.');
+    await expect(cta).not.toContainText('#');
     await expect(cta).toHaveClass(/cta-long/);
     // Sentence case body text, inside the notched button, clear of the key hint.
     const fit = await cta.evaluate((button) => {

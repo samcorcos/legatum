@@ -30,6 +30,8 @@ const ABOVE = '.game .leader-ribbon, .game .lr-popover, .game .sidebar-scroll > 
 const boxes = (selector: string) => [...document.querySelectorAll(selector)].map((el) => el.getBoundingClientRect()).filter((r) => r.width > 1 && r.height > 1);
 
 export const pinnedCards = () => boxes('.game .map-touch-card');
+/** Without the Settle map's site card, which finds a place clear of his words by itself. */
+export const tappedCards = () => boxes('.game .map-touch-card:not([data-settlement="true"])');
 
 /** Whether the card covers any of `rects`. */
 export function cardCovers(rects: DOMRect[], card: Box): boolean {

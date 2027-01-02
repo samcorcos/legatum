@@ -61,7 +61,7 @@ export function useCommandBar(openMenu: (page: MenuPage | 'none') => void) {
     const key = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.isComposing || e.altKey || e.shiftKey || !(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'k') return;
       if (seat === null && (available === null || document.querySelector(blockers) ||
-        (e.target instanceof Element && e.target.closest('input, textarea, select, [contenteditable]')))) return;
+        (e.target instanceof Element && e.target.closest('input, textarea, select, [contenteditable]') && !e.target.closest('[data-guide-search]')))) return;
       e.preventDefault();
       e.stopPropagation();
       if (!e.repeat) { if (seat === null) open(); else { conversationClosed(); close(); } }

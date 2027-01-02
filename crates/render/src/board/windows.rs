@@ -196,5 +196,12 @@ mod tests {
     fn the_shader_has_the_same_numbers() {
         assert!(include_str!("light.wgsl").contains(&format!("windows: array<vec4f,{MOST}>")));
         assert!(include_str!("windows.wgsl").contains(&format!("smoothstep(1.,{EDGE},off)")));
+        // Town windows own `Solid.packed.w` exclusively (never overwritten by units or bit-flagged).
+        let packed_w_writes = include_str!("models.wgsl")
+            .lines()
+            .filter(|l| l.contains(".packed.w ="))
+            .count();
+        assert_eq!(packed_w_writes, 1, "only stood() should write packed.w");
+        const { assert!(MOST <= 0x7fff && EACH <= 0x7fff) };
     }
 }

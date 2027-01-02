@@ -566,6 +566,11 @@ mod wasm {
             self.board.set_low_quality(&self.device, low);
         }
 
+        /// Toggle opt-in multi-figure unit squads without rebuilding the board or reloading packs.
+        pub fn set_unit_squads(&mut self, enabled: bool) {
+            self.board.set_unit_squads(enabled);
+        }
+
         /// Draw one frame as `set_view` last said, `w` by `h` device pixels. False when it has to wait.
         pub fn draw_view(&mut self, w: u32, h: u32, seconds: f32) -> Result<bool, JsValue> {
             let DrawDecision::Draw([w, h]) =

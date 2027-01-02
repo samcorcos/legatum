@@ -31,3 +31,12 @@ it('gives raiders their own colour and no people', () => {
 it('knows what rolls or is carried from what walks', () => {
   expect((['Artillery', 'Spearman', 'Knight', 'Settler'] as const).map((k) => isRigid(k, 'Rome'))).toEqual([true, false, false, false]);
 });
+
+it('sends wounded unit health clamped to 0..100 and omits it at full health', () => {
+  const view = seats(seat(0, 'Rome'));
+  expect(unitPiece(view, { ...unit('Spearman', 0), hp: 100 })).not.toHaveProperty('hp');
+  expect(unitPiece(view, { ...unit('Spearman', 0), hp: 60 }).hp).toBe(60);
+  expect(unitPiece(view, { ...unit('Spearman', 0), hp: 0 }).hp).toBe(0);
+  expect(unitPiece(view, { ...unit('Spearman', 0), hp: -10 }).hp).toBe(0);
+  expect(unitPiece(view, { ...unit('Spearman', 0), hp: 140 })).not.toHaveProperty('hp');
+});

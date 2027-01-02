@@ -68,6 +68,8 @@ it('a broken unit order leads the CTA even when a faction action first becomes r
   act(() => useGame.setState({ client, views: [view], humans: [0], seat: 0, ready: [false],
     orders: [[{ type: 'SleepUnit', unit: unit.id }]], errors: [[{ index: 0, message: 'Invalid order' }]], selection: { kind: 'unit', id: unit.id } }));
   expect(host.querySelector('.cta-label')?.textContent).toBe('Fix order');
+  expect(host.querySelector('.cta-sub')?.textContent).not.toContain('#');
+  expect(host.querySelector('.cta-sub')?.textContent).toMatch(/^[A-Z][^#]+: Invalid order\./);
 });
 
 it('the incoming-offer primary action and End Turn review open the offer', () => {
