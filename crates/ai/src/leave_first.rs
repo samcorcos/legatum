@@ -177,22 +177,33 @@ pub(crate) fn leave_first(view: &PlayerView, plan: Option<&PlanKind>, orders: &m
     if leaving.is_empty() && staging.is_none() && pledged.is_none() {
         return;
     }
-    // Nothing walks into the land, or strikes it, before the War. An army that is only waiting
-    // for its moment gathers outside the border, so it never has to walk out again.
+    // Nothing walks into or through the land, or strikes it, before the War (`MoveUnitPath`
+    // checks every step in `path`; `MoveUnit` checks its destination `to`). An army that is only
+    // waiting for its moment gathers outside the border, so it never has to walk out again.
     orders.retain(|o| {
-        let (at, moves) = match o {
-            Order::MoveUnit { to, .. } | Order::MoveUnitPath { to, .. } => (*to, true),
+        let (steps, moves): (&[Hex], bool) = match o {
+            Order::MoveUnit { to, .. } => (std::slice::from_ref(to), true),
+            Order::MoveUnitPath { to, path, .. } => (
+                if path.is_empty() {
+                    std::slice::from_ref(to)
+                } else {
+                    path.as_slice()
+                },
+                true,
+            ),
             Order::RangedAttack { target, .. } | Order::AirStrike { target, .. } => {
-                (*target, false)
+                (std::slice::from_ref(target), false)
             }
             _ => return true,
         };
         let theirs = |t: TeamId| {
-            land_of(at) == Some(t)
-                || view
-                    .units
-                    .iter()
-                    .any(|u| u.pos == at && view.team_of(u.owner) == t)
+            steps.iter().any(|&at| {
+                land_of(at) == Some(t)
+                    || view
+                        .units
+                        .iter()
+                        .any(|u| u.pos == at && view.team_of(u.owner) == t)
+            })
         };
         let army = || {
             order_unit(o).is_some_and(|id| {
@@ -1866,6 +1877,41 @@ mod tests {
             given_up > 50 && walked > 200 && timed > 100 && slow > 20 && road_crossings > 5,
             "{given_up} given up, {walked} walked, {timed} timed, {slow} over a turn, \
              {road_crossings} crossings on a road's extra moves"
+        );
+    }
+
+    #[test]
+    fn leave_first_drops_move_unit_path_crossing_held_enemy_land() {
+        let mut s = open_land();
+        // Unit inside RIVAL land holds up the War declaration.
+        spawn_unit(&mut s, ME, UnitKind::Spearman, h(8, 5));
+        // Second unit outside RIVAL land with a MoveUnitPath that steps through RIVAL land
+        // (`h(8, 4)`) to an unowned destination (`h(7, 4)`): once DeclareWar is retracted,
+        // crossing closed RIVAL borders must be dropped even though `to` is outside RIVAL land.
+        s.diplomacy.as_mut().unwrap().open_borders.clear();
+        let crosser = spawn_unit(&mut s, ME, UnitKind::Horseman, h(9, 4));
+        s.map.get_mut(h(9, 4)).unwrap().owner = None;
+        s.map.get_mut(h(8, 4)).unwrap().owner = Some(RIVAL);
+        s.map.get_mut(h(7, 4)).unwrap().owner = None;
+        let view = player_view(&s, ME);
+        let mut orders = vec![
+            declare(),
+            Order::MoveUnitPath {
+                unit: crosser,
+                to: h(7, 4),
+                path: vec![h(8, 4), h(7, 4)],
+                stop_on_block: true,
+            },
+        ];
+        leave_first(&view, None, &mut orders);
+        assert!(
+            !orders.iter().any(|o| order_unit(o) == Some(crosser)),
+            "MoveUnitPath stepping through held enemy land must be dropped: {orders:?}"
+        );
+        assert!(
+            validate_orders(&s, ME, &orders).is_empty(),
+            "surviving orders must validate cleanly: {:?}",
+            validate_orders(&s, ME, &orders)
         );
     }
 }

@@ -1153,7 +1153,7 @@ impl Board {
             let towns: Vec<_> = next_door.map(|c| (c.tile, reach(c))).collect();
             let colour = works::colour(tile, w as u32);
             let afloat = matches!(terrain, Terrain::Ocean | Terrain::Coast);
-            let edge = match works::swings(model, colour) {
+            let edge = match works::swings(model, colour) || works::dug(model) {
                 true => self.borders[tile as usize],
                 false => 0,
             };
@@ -1886,7 +1886,7 @@ impl Board {
             self.replant(tile as u32, 1);
             // A work may stand in the line's way.
             let colour = works::colour(tile as u32, wide);
-            let minds = |t: &Turned| works::swings(t.0.0, colour);
+            let minds = |t: &Turned| works::swings(t.0.0, colour) || works::dug(t.0.0);
             self.unsettled |= self.turns.get(&(tile as u32)).is_some_and(minds);
         }
         Ok(())
@@ -3717,6 +3717,15 @@ impl Board {
                     match (p.clip, p.steps) {
                         (Some("fall"), 1.) => lean::RIDES_LEFT,
                         _ => lean::RIDES,
+                    }
+                } else if matches!(piece, "cataphract" | "keshig" | "cuirassier") {
+                    lean::RIDES_LEFT
+                } else if piece == "rider" {
+                    match (p.clip, p.steps) {
+                        // Facing NE (steps == 3), the Knight's cast shadow is short and contact shade
+                        // makes up a larger share, so it sinks evenly instead of capping on frame 1.
+                        (Some("fall"), 3.) => lean::RIDES,
+                        _ => lean::RIDES_LOW,
                     }
                 } else {
                     lean::STANDS

@@ -113,7 +113,7 @@ it('returns a garrison the occupation lock held to the queue once, when its city
   const released = releasedGarrison(before, after);
   const local = { humans: [0], orders: [[]], errors: [[]], seat: 0, report: { events: [[]], released: [released] } };
   const queued = (l: Parameters<typeof pendingDecisions>[3], orders: Order[] = []) => pendingDecisions(after, orders, [], l).filter((d) => d.kind === 'unit' && d.id === held.id);
-  expect(queued(local)).toEqual([expect.objectContaining({ released: city.name, label: expect.stringMatching(new RegExp(`#${held.id}: ${city.name} is secure, needs orders$`)) })]);
+  expect(queued(local)).toEqual([expect.objectContaining({ released: city.name, label: `Spearman: ${city.name} is secure, needs orders` })]);
   // Any order answers it: Fortify, Skip this turn or a move.
   for (const answer of [{ type: 'SleepUnit', unit: held.id }, { type: 'SkipUnit', unit: held.id }] as Order[]) expect(queued(local, [answer])).toEqual([]);
   // Only this seat's own released units, and only the turn the lock lifted.
@@ -479,4 +479,26 @@ it('a forecast disband is a pending decision until production or upkeep changes'
   // An existing unit at risk targets that unit.
   v.economy.bankruptcy.disband = { unit: unit.id, kind: unit.kind, pos: unit.pos, city: null };
   expect(pendingDecisions(v, []).find((d) => d.kind === 'treasury')).toMatchObject({ target: { kind: 'unit', id: unit.id } });
+});
+
+it('omits internal unit IDs from unit decision labels and keeps two units of one type separate', () => {
+  const city = view.cities.find((c) => c.owner === view.me)!;
+  const base = view.units.find((u) => u.owner === view.me && u.kind === 'Spearman')!;
+  const second = { ...structuredClone(base), id: 901, pos: fromOffset(5, 4), needs_orders: true };
+  const leaving = { ...structuredClone(base), id: 902, pos: fromOffset(5, 5), exit_path: [fromOffset(5, 4)], needs_orders: true };
+  const healed = { ...structuredClone(base), id: 903, pos: fromOffset(5, 6), hp: 100, needs_orders: true };
+  const released = { ...structuredClone(base), id: 904, pos: city.pos, standing_order: 'Sleep' as const, needs_orders: false, occupation_lock: null };
+  const v = structuredClone(view);
+  v.units = [base, second, leaving, healed, released];
+  const healEvent: Event = { type: 'UnitHealed', unit: healed.id, owner: v.me, unit_kind: 'Spearman', at: healed.pos };
+  const local = { humans: [0], orders: [[]], errors: [[]], seat: 0, report: { events: [[healEvent]], released: [[{ unit: released.id, city: city.name }]] } };
+  const unitDecisions = pendingDecisions(v, [], [], local).flatMap((d) => (d.kind === 'unit' ? [d] : []));
+  expect(unitDecisions.map((d) => [d.id, d.label])).toEqual([
+    [base.id, 'Spearman: needs orders'],
+    [second.id, 'Spearman: needs orders'],
+    [leaving.id, 'Spearman: must leave closed land'],
+    [healed.id, 'Spearman: healed to full, needs orders'],
+    [released.id, `Spearman: ${city.name} is secure, needs orders`],
+  ]);
+  for (const d of unitDecisions) expect(d.label).not.toMatch(/#\d+/);
 });

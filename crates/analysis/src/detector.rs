@@ -1,5 +1,6 @@
 use crate::report::{
-    self, Behavior, Context, Counts, Incident, LocalCity, LocalUnit, Report, Seat, Turn,
+    self, ActorFaction, Behavior, Context, Counts, Incident, LocalCity, LocalUnit, Report, Seat,
+    Turn,
 };
 use legatum_core::{
     AttackMode, CityId, Event, Faction, GameState, Hex, Order, PlayerId, PlayerView,
@@ -26,7 +27,7 @@ impl Default for Config {
 
 pub(crate) struct Detector {
     report: Report,
-    counts: BTreeMap<(Faction, Behavior, Option<Faction>), Counts>,
+    counts: BTreeMap<(Faction, Behavior, Option<ActorFaction>), Counts>,
     streaks: BTreeMap<(PlayerId, Behavior, u32), (u32, u32)>,
     positions: BTreeMap<(PlayerId, UnitId), (u32, VecDeque<Hex>)>,
     /// Per Settler: (last observed turn, turns it moved, turns it ended parked in an own city).
@@ -40,6 +41,22 @@ struct Frame<'a> {
     orders: &'a [Order],
     valid: BTreeSet<usize>,
     events: &'a [Event],
+}
+
+fn actor_faction_view(view: &PlayerView, owner: PlayerId) -> ActorFaction {
+    if owner.is_barbarian() {
+        ActorFaction::Barbarians
+    } else {
+        ActorFaction::Faction(view.faction_of(owner))
+    }
+}
+
+fn actor_faction_state(state: &GameState, owner: PlayerId) -> ActorFaction {
+    if owner.is_barbarian() {
+        ActorFaction::Barbarians
+    } else {
+        ActorFaction::Faction(state.player(owner).faction)
+    }
 }
 
 impl Frame<'_> {
@@ -150,7 +167,7 @@ impl Frame<'_> {
         unit: Option<UnitId>,
         city: Option<CityId>,
         ranged_only: bool,
-    ) -> Vec<Faction> {
+    ) -> Vec<ActorFaction> {
         self.events
             .iter()
             .filter_map(|e| {
@@ -176,7 +193,7 @@ impl Frame<'_> {
                     && (matches_unit || matches_city)
                     && (!ranged_only || *ranged)
                     && hostile(self.before, self.view.me, *attacker_owner))
-                .then(|| self.before.player(*attacker_owner).faction)
+                .then(|| actor_faction_state(self.before, *attacker_owner))
             })
             .collect::<BTreeSet<_>>()
             .into_iter()
@@ -234,7 +251,7 @@ impl Frame<'_> {
                 .map(|u| LocalUnit {
                     unit: u.id.0,
                     player: u.owner.0,
-                    faction: self.view.faction_of(u.owner),
+                    faction: actor_faction_view(self.view, u.owner),
                     kind: u.kind,
                     at: u.pos,
                     hp: u.hp,
@@ -316,7 +333,7 @@ impl Detector {
         behavior: Behavior,
         unit: Option<UnitId>,
         city: Option<CityId>,
-        attackers: Vec<Faction>,
+        attackers: Vec<ActorFaction>,
         consecutive: u32,
         flagged: bool,
         evidence: String,
@@ -422,7 +439,7 @@ impl Detector {
                 {
                     let factions = enemies
                         .iter()
-                        .map(|e| f.view.faction_of(e.owner))
+                        .map(|e| actor_faction_view(f.view, e.owner))
                         .collect::<BTreeSet<_>>()
                         .into_iter()
                         .collect();

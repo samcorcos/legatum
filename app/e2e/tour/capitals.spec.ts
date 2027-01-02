@@ -195,7 +195,7 @@ for (const size of SIZES) test.describe(`original capitals ${size.name}`, () => 
     const heading = guide.locator('.guide-page').getByRole('heading', { name: /^Original capitals/ });
     await heading.scrollIntoViewIfNeeded();
     await expect(heading).toContainText('+1');
-    await expect(guide.locator('.guide-page')).toContainText('A hollow star means you hold it now.');
+    await expect(guide.locator('.guide-page')).toContainText('(hollow if you hold it)');
     await page.mouse.move(5, size.height / 2);
     await shot(page, size, 'c30-guide-original-capitals');
   });

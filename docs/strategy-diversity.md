@@ -42,6 +42,8 @@ hybrid strategies and miss failed attempts. Inspect the raw evidence and confusi
 before attributing a result to game design. If thresholds change, increment the classifier
 version; do not silently relabel earlier studies.
 
+> **Correction, 2027-01-02 (#5417).** Before this fix, `Evidence::great_works` left out world wonders placed on tiles. Reports made before the fix can therefore label a Turtle/Wonder empire as Economic or Generalist. The thresholds did not change, so the classifier version is still 2. Do not compare archetype counts, win rates, matchups or winner entropy from before and after this fix without running the older games again.
+
 ## Report definitions
 
 Both Markdown and JSON (`summary.diversity`) contain:

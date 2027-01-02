@@ -216,11 +216,11 @@ impl Collector {
                             BuildingKind::Walls => e.defense_cost += cost,
                             _ => {}
                         }
-                        if data::is_great_work(*building) {
-                            e.great_works += 1;
-                        }
                     }
                     _ => {}
+                }
+                if data::is_great_work_item(*item) {
+                    e.great_works += 1;
                 }
             }
             _ => {}
@@ -686,4 +686,88 @@ pub fn render_markdown(s: &DiversitySummary, check: &Guardrail, label: &str) -> 
         o += &format!("\n- {reason}\n");
     }
     o
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use legatum_core::{CityId, Hex, PlayerId};
+
+    #[test]
+    fn great_works_counts_tile_and_city_wonders_and_excludes_non_great_works() {
+        let city = CityId(1);
+        let owner = PlayerId(0);
+        let mut c = Collector::new();
+
+        // Tile-placed Great Work increments great_works and enables Turtle classification.
+        c.observe_event(
+            80,
+            &Event::ProductionCompleted {
+                city,
+                owner,
+                item: ProductionItem::Wonder {
+                    building: BuildingKind::GrandCanal,
+                    tile: Hex::new(1, 2),
+                },
+            },
+        );
+        let e = &c.telemetry.empires[&0];
+        assert_eq!(e.great_works, 1);
+        let mut classified = e.clone();
+        classified.walls = 2;
+        assert_eq!(classify(&classified), Archetype::Turtle);
+
+        // City-slot Great Work also increments great_works.
+        c.observe_event(
+            100,
+            &Event::ProductionCompleted {
+                city,
+                owner,
+                item: ProductionItem::Building {
+                    building: BuildingKind::GreatLibrary,
+                },
+            },
+        );
+        assert_eq!(c.telemetry.empires[&0].great_works, 2);
+
+        // Non-Great-Work tile project and ordinary buildings do not increment great_works.
+        let mut non_gw = Collector::new();
+        for item in [
+            ProductionItem::Wonder {
+                building: BuildingKind::YamRelayStation,
+                tile: Hex::new(2, 3),
+            },
+            ProductionItem::Building {
+                building: BuildingKind::Granary,
+            },
+            ProductionItem::Building {
+                building: BuildingKind::Library,
+            },
+        ] {
+            non_gw.observe_event(80, &Event::ProductionCompleted { city, owner, item });
+        }
+        let e = &non_gw.telemetry.empires[&0];
+        assert_eq!(e.great_works, 0);
+        assert_eq!(
+            e.science_cost,
+            data::building_stats(BuildingKind::Library).cost as u64
+        );
+        let mut classified = e.clone();
+        classified.walls = 2;
+        assert_eq!(classify(&classified), Archetype::Generalist);
+
+        // Tile-placed Great Work after the development horizon is ignored.
+        non_gw.observe_event(
+            241,
+            &Event::ProductionCompleted {
+                city,
+                owner,
+                item: ProductionItem::Wonder {
+                    building: BuildingKind::GrandCanal,
+                    tile: Hex::new(3, 4),
+                },
+            },
+        );
+        assert_eq!(non_gw.telemetry.empires[&0].great_works, 0);
+    }
 }

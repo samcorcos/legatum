@@ -211,8 +211,8 @@ function cityPlan(view: PlayerView, unitId: number, target: Hex, plan: readonly 
   return { alongside, movement };
 }
 
-/** Friendly military units leaving their tile before contact, including automatic withdrawals. */
-export function departingFriendlyUnits(view: PlayerView, orders: readonly Order[]): number[] {
+/** Friendly military units leaving their tile before contact, optionally including automatic withdrawals. */
+export function departingFriendlyUnits(view: PlayerView, orders: readonly Order[], includeAutoExits = true): number[] {
   const isHostileAt = (h: Hex) =>
     view.units.some((v) => hexEq(v.pos, h) && v.military && v.hp > 0 && atWar(view, v.owner))
     || view.cities.some((c) => hexEq(c.pos, h) && atWar(view, c.owner));
@@ -229,6 +229,7 @@ export function departingFriendlyUnits(view: PlayerView, orders: readonly Order[
     if (distance(u.pos, o.to) === 1 && view.cities.some((c) => hexEq(c.pos, o.to) && atWar(view, c.owner))) continue;
     out.push(u.id);
   }
+  if (!includeAutoExits) return out;
   // An automatic exit clears the starting tile just like an ordered march.
   // It has no attack target. A queued order or a continuing route takes priority.
   for (const u of view.units) {
@@ -335,8 +336,9 @@ export function useBattlePreview(
       : null;
     const attacks = combinedAttacksAt(view, target, plan, hovered);
     if (attacks.length === 0) return null;
-    // The hovered attack replaces this unit's march. Core checks whether the attack itself moves it.
-    const departing = departingFriendlyUnits(view, plan).filter((id) => id !== hovered?.unit);
+    // The hovered attack replaces this unit's march. Core models idle automatic exits itself,
+    // so only pass units with an accepted move order here.
+    const departing = departingFriendlyUnits(view, plan, false).filter((id) => id !== hovered?.unit);
     try {
       const res = client.combinedForecast(view.me, target, attacks, queueRev, departing, ...extra());
       if (!res) return null;
