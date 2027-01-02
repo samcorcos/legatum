@@ -4267,8 +4267,19 @@ fn build_player_view(
             .get_or_init(|| {
                 let trades = crate::caravans::trades(me, food_legs);
                 let sight = crate::roads::CommercialSight::with_visible(state, me, visible.clone());
-                let own =
-                    crate::caravans::caravans(state, me, &sight, &food, &trades, &known_cities);
+                let corridors = industry_view
+                    .as_ref()
+                    .map_or(&[][..], |iv| iv.active_corridors.as_slice());
+                let own = crate::caravans::caravans(
+                    state,
+                    me,
+                    &sight,
+                    &food,
+                    &trades,
+                    &sent,
+                    corridors,
+                    &known_cities,
+                );
                 crate::caravans::Traffic::new(given, visible_map, me, own)
             })
             .visible(me, |i| visible.get(i))

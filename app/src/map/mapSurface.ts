@@ -104,7 +104,7 @@ function borders({ view: { tiles, width, height }, moments }: RenderInput) {
 }
 
 /** The form of all the packets: `FORMAT` in crates/render/src/board/packets.rs. Whoever changes what one of them holds raises both together. */
-const FORMAT = 7;
+const FORMAT = 8;
 const NO_EVENTS: NonNullable<RenderInput['events']> = [];
 
 /** Surface resources drawn by the 3D board (the `resources` allow-list). */
