@@ -2725,6 +2725,18 @@ fn going<'a>(
     kind: &str,
     color: [u8; 4],
     clip: f32,
+    way: (f32, f32),
+    contact_shade: bool,
+) -> impl FnMut(f32) -> image::RgbaImage + 'a {
+    going_with(gpu, kind, None, color, clip, way, contact_shade)
+}
+
+fn going_with<'a>(
+    gpu: &'a Gpu,
+    kind: &str,
+    faction: Option<&str>,
+    color: [u8; 4],
+    clip: f32,
     (facing, fall): (f32, f32),
     contact_shade: bool,
 ) -> impl FnMut(f32) -> image::RgbaImage + 'a {
@@ -2735,7 +2747,10 @@ fn going<'a>(
     if !contact_shade {
         board.without_contact_shade();
     }
-    let unit = serde_json::json!({"id": 1, "kind": kind, "color": color});
+    let unit = match faction {
+        Some(f) => serde_json::json!({"id": 1, "kind": kind, "faction": f, "color": color}),
+        None => serde_json::json!({"id": 1, "kind": kind, "color": color}),
+    };
     board
         .update_units(&serde_json::json!([0, [unit]]).to_string())
         .unwrap();
@@ -2984,13 +2999,24 @@ fn the_shadow_of_the_fallen_neither_jumps_nor_shows_through_him() {
     };
     let sum = |p: &image::Rgba<u8>| p.0[..3].iter().map(|&v| f32::from(v)).sum::<f32>();
     let mut wrong = vec![];
-    let others = ["Spearman", "Tank", "MechanisedInfantry"].map(|kind| (kind, AHEAD));
-    // A rider's fall goes by the way he faces. No unit faces the camera, but that view of the fall to his left is the darkest.
-    let rides = ["Horseman", "Cavalry"]
+    let machines = ["Tank", "MechanisedInfantry"]
         .into_iter()
-        .flat_map(|kind| (FACINGS.into_iter().chain([(0., 1.)])).map(move |way| (kind, way)));
-    for (kind, way) in others.into_iter().chain(rides) {
-        let mut draw = going(&gpu, kind, TEAL, 4., way, true);
+        .map(|kind| (kind, kind, None, AHEAD));
+    let foot = (FACINGS.into_iter().chain([AHEAD])).map(|way| ("Spearman", "Spearman", None, way));
+    // A rider's fall goes by the way he faces. No unit faces the camera, but that view of the fall to his left is the darkest.
+    let riders: [(&str, &str, Option<&str>); 6] = [
+        ("Horseman", "Horseman", None),
+        ("Cavalry", "Cavalry", None),
+        ("Cataphract", "Cataphract", None),
+        ("Keshig", "Knight", Some("Mongols")),
+        ("Knight", "Knight", None),
+        ("Cuirassier", "Cuirassier", None),
+    ];
+    let rides = riders.into_iter().flat_map(|(label, kind, faction)| {
+        (FACINGS.into_iter().chain([(0., 1.)])).map(move |way| (label, kind, faction, way))
+    });
+    for (label, kind, faction, way) in machines.chain(foot).chain(rides) {
+        let mut draw = going_with(&gpu, kind, faction, TEAL, 4., way, true);
         let shots: Vec<_> = (0..=frames).map(|k| draw(share(k))).collect();
         let (whole, gone, last) = (&shots[0], &shots[frames], draw(0.95));
         // Where a trace of him is left at the end he lay himself. The rest that was darker lay in his shadow.
@@ -3016,12 +3042,12 @@ fn the_shadow_of_the_fallen_neither_jumps_nor_shows_through_him() {
             patch = patch.max(dark.count() as f32 / body.len() as f32);
         }
         eprintln!(
-            "drew a {kind} {way:?}: its shadow goes by {most} in one frame at most, and lies on {patch} of it, {} and {} places",
+            "drew a {label} {way:?}: its shadow goes by {most} in one frame at most, and lies on {patch} of it, {} and {} places",
             body.len(),
             shade.len()
         );
         if body.len() < 500 || shade.len() < 500 || most > 0.35 || patch > 0.05 {
-            wrong.push((kind, way));
+            wrong.push((label, way));
         }
     }
     assert!(wrong.is_empty(), "{wrong:?}");
