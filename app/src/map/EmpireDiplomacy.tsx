@@ -68,10 +68,10 @@ function Empires({ view, orders, errors, teams, unmet, back }: Turn & { teams: T
   const hasAbove = (!readOnly && (desk.open.length > 0 || desk.ended.length > 0 || desk.sent.length > 0 || desk.teammates.length > 0)) || desk.errors.length > 0;
   return <>
     <div className="ed-subtabs" role="tablist" aria-label="Diplomacy views" onKeyDown={onTabKey}>
-      <button ref={empTab} id="ed-tab-empires" type="button" role="tab" aria-selected={!showRelations} aria-controls="ed-panel-empires" tabIndex={showRelations ? -1 : 0} onClick={() => selectTab(undefined)}>Empires</button>
-      <button ref={relTab} id="ed-tab-relations" type="button" role="tab" aria-selected={showRelations} aria-controls="ed-panel-relations" tabIndex={showRelations ? 0 : -1} onClick={() => selectTab(true)}>Relations</button>
+      <button ref={empTab} id="ed-tab-empires" type="button" role="tab" aria-selected={!showRelations} aria-controls={!showRelations ? 'ed-panel-empires' : undefined} tabIndex={showRelations ? -1 : 0} onClick={() => selectTab(undefined)}>Empires</button>
+      <button ref={relTab} id="ed-tab-relations" type="button" role="tab" aria-selected={showRelations} aria-controls={showRelations ? 'ed-panel-relations' : undefined} tabIndex={showRelations ? 0 : -1} onClick={() => selectTab(true)}>Relations</button>
     </div>
-    {showRelations ? <RelationsTab view={view} watching={watching} teams={teams} unmet={unmet} /> : <div id="ed-panel-empires" role="tabpanel" aria-labelledby="ed-tab-empires">
+    {showRelations ? <RelationsTab view={view} watching={watching} teams={teams} unmet={unmet} /> : <div id="ed-panel-empires" className="ed-empires" role="tabpanel" aria-labelledby="ed-tab-empires">
       {!readOnly && <DiplomacyInbox view={view} orders={orders} desk={desk} />}
       <Refusals errors={desk.errors} />
       <section aria-label="Empires">{hasAbove && <h3>Empires</h3>}
@@ -114,9 +114,9 @@ function RelationsTab({ view, watching, teams, unmet }: { view: PlayerView; watc
         : <button type="button" className="link" onClick={() => openEmpireFromTab(team)}>{label}</button>}
     </span>;
   };
-  const toggle = fits && <button type="button" className="link" onClick={() => useEmpirePanel.setState({ wide: !wide })}>{wide ? 'Hide names' : 'Show names'}</button>;
+  const toggle = fits ? <button type="button" className="link" onClick={() => useEmpirePanel.setState({ wide: !wide })}>{wide ? 'Hide names' : 'Show names'}</button> : undefined;
   return <div id="ed-panel-relations" role="tabpanel" aria-labelledby="ed-tab-relations" className={wide && fits ? 'ed-rel-wide' : undefined} data-testid="empire-relations">
-    {(empty || toggle) && <p className="ec-count"><span>{empty ?? ''}</span>{toggle}</p>}
+    {empty && <p className="muted">{empty}</p>}
     {wars.length > 0 && <section aria-label="Active Wars"><h4>Active Wars</h4>
       <ul className="ed-list ed-pairs">{wars.map((p) => <li key={`war-${p.a}-${p.b}`}>
         <span className="ed-pair-who">{side(p.a)}<TreatyEmblem kind="War" size={14} />{side(p.b)}</span>
@@ -130,7 +130,7 @@ function RelationsTab({ view, watching, teams, unmet }: { view: PlayerView; watc
       </li>)}</ul>
     </section>}
     {unmet > 0 && teams.length > 0 && <p className="muted">{unmet === 1 ? '1 empire' : `${unmet} empires`} not met yet.</p>}
-    <RelationsView view={view} watching={watching} />
+    <RelationsView view={view} watching={watching} action={toggle} />
   </div>;
 }
 

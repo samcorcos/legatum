@@ -358,7 +358,7 @@ test.describe('relations overview, alliance loop, and alliance upkeep/betrayal',
       await expect(tableRegion.locator('.relations-cell.alliance')).not.toHaveCount(0);
       await mkdir(relShots, { recursive: true });
       await page.screenshot({ path: `${relShots}/${size.name}.png`, animations: 'disabled' });
-      // Full table toggle widens the panel and displays full empire names cleanly.
+      // Show names toggle widens the panel and displays full empire names cleanly.
       const showNames = panel(page).getByRole('button', { name: 'Show names' });
       if (size.width >= 1440) {
         await expect(showNames).toBeVisible();
@@ -403,6 +403,17 @@ test.describe('relations overview, alliance loop, and alliance upkeep/betrayal',
     if (process.env.LEGATUM_SHOTS) {
       await mkdir(process.env.LEGATUM_SHOTS, { recursive: true });
       await page.screenshot({ path: `${process.env.LEGATUM_SHOTS}/1000x600-six-empires.png`, animations: 'disabled' });
+      // Also capture the Empires tab with a human teammate (Your team / TeamGifts spacing check).
+      await page.evaluate(() => {
+        const store = (window as unknown as GameWindow).legatum;
+        const base = structuredClone(store.getState().views![0]);
+        base.players = [...base.players, { ...base.players[0], id: 6, team: 0, name: 'Bo', faction: 'Athens', is_human: true, alive: true }];
+        store.setState({ views: [base] });
+      });
+      await panel(page).getByRole('tab', { name: 'Empires' }).click();
+      await expect(panel(page).getByText('Your team')).toBeVisible();
+      await page.screenshot({ path: `${process.env.LEGATUM_SHOTS}/1000x600-teammate.png`, animations: 'disabled' });
+      await panel(page).getByRole('tab', { name: 'Relations' }).click();
     }
     // Single-empire observer mode hides unmet empires and uses no "you"/"your".
     await page.evaluate(() => {
