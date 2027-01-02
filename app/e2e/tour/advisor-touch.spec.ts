@@ -91,10 +91,16 @@ for (const size of SIZES) test(`a lesson that starts at its second step still sa
   test.skip(!await page.evaluate(async () => !!await (navigator as unknown as { gpu?: { requestAdapter(): Promise<unknown> } }).gpu?.requestAdapter()), 'no graphics card');
   await expect(page.locator('canvas.map-canvas')).toHaveAttribute('data-map-mode', '3d', { timeout: 60_000 });
   const advisor = page.getByTestId('advisor');
+  await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select(null));
   for (const lesson of ['report', 'howToWin']) {
     await expect(advisor).toHaveAttribute('data-advisor-id', lesson);
     await advisor.getByRole('button', { name: /^(Got it|Not now)/ }).click();
   }
+  await page.evaluate((u) => {
+    const s = (window as unknown as GameWindow).legatum.getState();
+    s.jumpTo(u.pos);
+    s.select({ kind: 'unit', id: u.id });
+  }, { id: scout.id, pos: scout.pos });
   await expect(advisor).toHaveAttribute('data-advisor-id', 'heal');
   await expect(advisor).toContainText('Step 2 of 2');
   await expect(advisor).toBeVisible();
