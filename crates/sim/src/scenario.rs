@@ -701,6 +701,20 @@ pub fn describe(state: &GameState, order: &Order) -> (String, String) {
         ),
         Order::JoinProvince { city: c } => (city(c), "join a province".into()),
         Order::DeclineForge { city: c } => (city(c), "no Forge".into()),
+        Order::FormArmy { goal, .. } => ("Army".into(), format!("form ({goal:?})")),
+        Order::SetArmyGoal { formation, goal } => {
+            (format!("Army {}", formation.0), format!("goal {goal:?}"))
+        }
+        Order::ReinforceArmy { formation, units } => (
+            format!("Army {}", formation.0),
+            format!("+{} units", units.len()),
+        ),
+        Order::RemoveFromArmy { formation, units } => (
+            format!("Army {}", formation.0),
+            format!("-{} units", units.len()),
+        ),
+        Order::DissolveArmy { formation } => (format!("Army {}", formation.0), "dissolve".into()),
+        Order::FormationReport { .. } => ("Armies".into(), "host report".into()),
         Order::SetProductionQueue { city: c, queue } => (
             city(c),
             format!(

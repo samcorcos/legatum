@@ -64,6 +64,9 @@ pub fn blank_game(setup: &GameSetup, map: Map) -> GameState {
             buy_rules: Default::default(),
             cities_bought: 0,
             wild_called_turn: None,
+            formations: Vec::new(),
+            next_formation_id: 0,
+            fallen_generals: Vec::new(),
         })
         .collect();
     GameState {

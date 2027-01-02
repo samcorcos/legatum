@@ -329,6 +329,26 @@ pub fn validate_orders(state: &GameState, player: PlayerId, orders: &[Order]) ->
         crate::market::validate_orders(state, &after_upgrades, player, orders, &refused.collect());
     errors.extend(market_errors);
     errors.extend(diplomacy_errors);
+    if orders.iter().any(|o| {
+        matches!(
+            o,
+            Order::FormArmy { .. }
+                | Order::SetArmyGoal { .. }
+                | Order::ReinforceArmy { .. }
+                | Order::RemoveFromArmy { .. }
+                | Order::DissolveArmy { .. }
+        )
+    }) {
+        errors.extend(crate::formations::current(&crate::player_view(given, player), orders).2);
+    }
+    for (index, o) in orders.iter().enumerate() {
+        if matches!(o, Order::FormationReport { .. }) {
+            errors.push(OrderError {
+                index,
+                message: "Only the host can resolve Named Armies".into(),
+            });
+        }
+    }
     errors.sort_by_key(|e| e.index);
     errors
 }
@@ -418,6 +438,22 @@ pub fn resolve_turn_with_upkeep(
     crate::wonders::discover(&mut s, &mut events);
     // A coalition pact that is due launches now: its members' declarations join their orders.
     let orders = live_orders(&s, orders);
+    if s.setup.rule_experiments.formations {
+        for (&p, os) in &orders {
+            if let Some(Order::FormationReport {
+                formations,
+                next_id,
+            }) = os
+                .iter()
+                .rev()
+                .find(|o| matches!(o, Order::FormationReport { .. }))
+            {
+                let pl = s.player_mut(p);
+                pl.formations.clone_from(formations);
+                pl.next_formation_id = *next_id;
+            }
+        }
+    }
     let launched = crate::diplomacy::pact::launch(&mut s, &orders, &mut events);
     let orders = launched.as_ref().map_or(orders, |o| live_orders(&s, o));
 
@@ -547,6 +583,7 @@ pub fn resolve_turn_with_upkeep(
     units::check_elimination(&mut s, &mut events);
     // What a player gives up leaves only after combat, so it cannot be used to dodge a loss.
     units::leave_disbanded(&mut s, &plan.disband, &mut events);
+    crate::formations::resolve_after_combat(&mut s);
     gifts::apply_gifts(&mut s, &orders, &mut events);
     units::heal_and_fortify(&mut s);
     units::wake_healed(&mut s, &mut events);

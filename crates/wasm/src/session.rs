@@ -505,8 +505,15 @@ impl Session {
                 AiDifficulty::Normal,
             ))
         });
-        let mut orders = brain.orders(&legatum_core::ai_view(state, player));
+        let view = legatum_core::ai_view(state, player);
+        let mut orders = brain.orders(&view);
         orders.retain(stand_in_may_order);
+        if state.setup.rule_experiments.formations && !state.player(player).formations.is_empty() {
+            let assigned = legatum_core::formations::all_assigned_units(&view);
+            orders.retain(|o| {
+                legatum_core::rules::units::order_unit(o).is_none_or(|id| !assigned.contains(&id))
+            });
+        }
         orders
     }
 
@@ -1007,6 +1014,29 @@ impl Session {
                 {
                     *target = legatum_ai::automatic_garrison_target(&view, *unit);
                 }
+            }
+        }
+        for os in effective.values_mut() {
+            os.retain(|o| !matches!(o, Order::FormationReport { .. }));
+        }
+        if self.state.setup.rule_experiments.formations {
+            for p in self.state.players.iter().filter(|p| p.alive) {
+                let os = effective.entry(p.id).or_default();
+                let has_formation_order = os.iter().any(|o| {
+                    matches!(
+                        o,
+                        Order::FormArmy { .. }
+                            | Order::SetArmyGoal { .. }
+                            | Order::ReinforceArmy { .. }
+                            | Order::RemoveFromArmy { .. }
+                            | Order::DissolveArmy { .. }
+                    )
+                });
+                if p.formations.is_empty() && !has_formation_order {
+                    continue;
+                }
+                let view = legatum_core::player_view(&self.state, p.id);
+                crate::formations::expand(&view, os);
             }
         }
         let (next, events, alliance_upkeep) =

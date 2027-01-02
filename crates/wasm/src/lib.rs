@@ -6,6 +6,7 @@
 
 #[cfg(feature = "browser")]
 pub mod client;
+pub mod formations;
 pub mod history;
 #[cfg(feature = "browser")]
 pub mod host;
@@ -4304,4 +4305,15 @@ pub fn province_joins_json(view_json: &str, q: i32, r: i32) -> Result<String, St
 #[wasm_bindgen]
 pub fn province_joins(view_json: &str, q: i32, r: i32) -> Result<String, BindErr> {
     js(guard(|| province_joins_json(view_json, q, r)))
+}
+
+/// Preview this turn's Named Armies and the unit orders their shared planner will issue alongside
+/// `orders_json`. Works strictly from the seat's `PlayerView`.
+#[wasm_bindgen]
+pub fn formations_preview(view_json: &str, orders_json: &str) -> Result<String, BindErr> {
+    js(guard(|| {
+        let view = parse_planning_view(view_json)?;
+        let orders: Vec<Order> = serde_json::from_str(orders_json).map_err(|e| e.to_string())?;
+        to_json(&formations::preview(&view, &orders))
+    }))
 }

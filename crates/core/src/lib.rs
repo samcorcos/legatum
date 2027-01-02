@@ -25,6 +25,7 @@ pub mod experiments;
 pub mod flat_map;
 pub mod food;
 pub mod forecast;
+pub mod formations;
 pub mod game;
 pub mod goals;
 pub mod governor;

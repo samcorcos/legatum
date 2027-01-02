@@ -216,6 +216,8 @@ pub struct ScriptedBrain {
     /// never affects decisions).
     #[doc(hidden)]
     pub last_allied_route_queries: usize,
+    /// Set only while planning Named Armies (`army_plan.rs`).
+    pub(crate) goal: Option<crate::army_plan::ArmyGoal>,
 }
 
 #[cfg(test)]
@@ -591,6 +593,7 @@ impl ScriptedBrain {
             jta_held_planes: None,
             op_ranker: None,
             last_allied_route_queries: 0,
+            goal: None,
         }
     }
 
@@ -686,6 +689,7 @@ impl ScriptedBrain {
             // Rollouts never start new ranked operations; keep lookahead copies non-recursive.
             op_ranker: None,
             last_allied_route_queries: 0,
+            goal: None,
         }
     }
 
@@ -831,6 +835,9 @@ impl ScriptedBrain {
         let knobs = crate::plan::Posture::apply(self.campaigns.plan.posture, self.adapted_knobs());
         let mut p = Planner::new(view, knobs, self.faction, self.seed);
         p.personality_aggression = self.knobs.aggression;
+        if let Some(goal) = &self.goal {
+            let _ = p.conquest_city.set(goal.target);
+        }
         p.campaigns = self.campaigns.clone();
         p.allocation = self.allocation.clone();
         p.opponents = Some(&self.opponents);
@@ -1154,6 +1161,7 @@ impl ScriptedBrain {
             jta_held_planes: self.jta_held_planes.clone(),
             op_ranker: self.op_ranker,
             last_allied_route_queries: 0,
+            goal: self.goal.clone(),
         }
     }
 

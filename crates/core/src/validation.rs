@@ -103,6 +103,31 @@ pub fn check_state(state: &GameState) -> Result<(), String> {
         return Err(damaged("the market's trades are out of range"));
     }
     for p in &state.players {
+        if !p.formations.is_empty() {
+            let mut seen_ids = BTreeSet::new();
+            let mut seen_units = BTreeSet::new();
+            for f in &p.formations {
+                if f.owner != p.id
+                    || f.id.0 >= p.next_formation_id
+                    || !seen_ids.insert(f.id)
+                    || f.general_slot
+                        .is_some_and(|s| s >= crate::formations::GENERALS_PER_FACTION)
+                {
+                    return Err(damaged("a Named Army record is out of range"));
+                }
+                for &uid in &f.units {
+                    if !seen_units.insert(uid) {
+                        return Err(damaged("a unit appears in more than one Named Army"));
+                    }
+                }
+            }
+        }
+        if p.fallen_generals
+            .iter()
+            .any(|&s| s >= crate::formations::GENERALS_PER_FACTION)
+        {
+            return Err(damaged("a fallen General slot is out of range"));
+        }
         if crate::missions::demand::missing_demand(p) {
             return Err(damaged("an active payment mission has no demand"));
         }

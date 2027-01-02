@@ -334,6 +334,38 @@ pub enum Order {
     DeclineForge {
         city: CityId,
     },
+    /// Named Armies (#4845): create a persistent Army from unassigned land combat units.
+    FormArmy {
+        units: Vec<UnitId>,
+        goal: crate::formations::FormationGoal,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        name: Option<String>,
+    },
+    /// Named Armies (#4845): set an Army's goal (`Assault` or `Hold`) and clear any pending prompt.
+    SetArmyGoal {
+        formation: crate::formations::FormationId,
+        goal: crate::formations::FormationGoal,
+    },
+    /// Named Armies (#4845): add unassigned land combat units to an existing Army.
+    ReinforceArmy {
+        formation: crate::formations::FormationId,
+        units: Vec<UnitId>,
+    },
+    /// Named Armies (#4845): remove units from an Army after this turn's combat resolves.
+    RemoveFromArmy {
+        formation: crate::formations::FormationId,
+        units: Vec<UnitId>,
+    },
+    /// Named Armies (#4845): dissolve an Army after this turn's combat resolves.
+    DissolveArmy {
+        formation: crate::formations::FormationId,
+    },
+    /// Host-only Named Armies report carrying the seat's updated formations into `resolve_turn`.
+    /// Refused if submitted by a player.
+    FormationReport {
+        formations: Vec<crate::formations::Formation>,
+        next_id: u32,
+    },
 }
 
 /// The one-time actions an empire can order (`Order::Action`). One order variant carries them

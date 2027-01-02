@@ -225,6 +225,9 @@ impl ViewBuilder {
                 army_breakdown: Vec::new(),
                 replay_terrain: Vec::new(),
                 provinces: Default::default(),
+                formations: Vec::new(),
+                next_formation_id: 0,
+                fallen_generals: Vec::new(),
                 rule_experiments: legatum_core::experiments::RuleExperiments::default(),
                 ai_alliances: false,
                 // Existing tactical fixtures explicitly model the legacy all-war rules.
@@ -1248,6 +1251,12 @@ pub fn assert_valid(view: &PlayerView, orders: &[Order]) {
             Order::RunByHand { city: None } | Order::DeclineForge { .. } => {
                 panic!("the AI turns down no province offer")
             }
+            Order::FormArmy { .. }
+            | Order::SetArmyGoal { .. }
+            | Order::ReinforceArmy { .. }
+            | Order::RemoveFromArmy { .. }
+            | Order::DissolveArmy { .. }
+            | Order::FormationReport { .. } => {}
         }
     }
     assert!(research <= 1, "more than one research order");

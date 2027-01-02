@@ -3130,6 +3130,21 @@ fn movement_round_cached(
             stopped.insert(id);
             continue;
         };
+        if at(to)
+            .city
+            .is_some_and(|c| crate::formations::barred(state, u, &state.cities[&c]))
+        {
+            events.push(Event::MoveBlocked {
+                unit: id,
+                owner: u.owner,
+                at: u.pos,
+                toward: to,
+                reason: "your Army was not told to take this city".into(),
+            });
+            end_pursuit(state, id);
+            stopped.insert(id);
+            continue;
+        }
         // A route that starts across friends that stay put hops over them in one move and
         // lands on the first tile beyond, paying every tile it crossed (Civ 6, user
         // 2026-10-21): a unit never ends a move on a friend. A hop it cannot pay for this

@@ -1869,6 +1869,13 @@ pub struct PlayerView {
         skip_serializing_if = "crate::provinces::ProvincesView::is_empty"
     )]
     pub provinces: crate::provinces::ProvincesView,
+    /// The viewer's own Named Armies (`formations`, #4845). Private to the viewer.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub formations: Vec<crate::formations::Formation>,
+    #[serde(default, skip_serializing_if = "is_zero_u32")]
+    pub next_formation_id: u32,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub fallen_generals: Vec<u8>,
     /// Explored, otherwise-foundable tiles inside the real founding gap of any city. Only the blocked tile is exposed;
     /// a city on unexplored land contributes no identity, owner or center position to the view.
     #[serde(default, skip_serializing_if = "shared_set_is_empty")]
@@ -2172,6 +2179,9 @@ impl PlayerView {
             cities: Shared::from(cities),
             failed_city_sites: BTreeSet::new(),
             provinces: Default::default(),
+            formations: Vec::new(),
+            next_formation_id: 0,
+            fallen_generals: Vec::new(),
             city_gap_blocked: Shared::default(),
             observed_threats: Vec::new(),
             barbarian_camps: Vec::new(),
@@ -3933,6 +3943,9 @@ fn build_player_view(
             cities: cities.into(),
             failed_city_sites: Default::default(),
             provinces: Default::default(),
+            formations: Vec::new(),
+            next_formation_id: 0,
+            fallen_generals: Vec::new(),
             city_gap_blocked,
             observed_threats: Vec::new(),
             barbarian_camps: Vec::new(),
@@ -4262,6 +4275,9 @@ fn build_player_view(
         cities: cities.into(),
         failed_city_sites: player.failed_city_sites.clone(),
         provinces: crate::provinces::view(state, me),
+        formations: player.formations.clone(),
+        next_formation_id: player.next_formation_id,
+        fallen_generals: player.fallen_generals.clone(),
         city_gap_blocked,
         observed_threats: visibility::threat_observations(state, me, visible),
         barbarian_camps: state

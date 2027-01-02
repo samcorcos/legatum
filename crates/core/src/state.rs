@@ -1323,6 +1323,16 @@ pub struct Player {
     /// `goals::WILD_COOLDOWN_TURNS` after it (`actions::wild_blocker`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wild_called_turn: Option<u32>,
+    /// Named persistent Armies (`formations`, #4845). Omitted when empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub formations: Vec<crate::formations::Formation>,
+    /// Monotonic counter for allocating `FormationId` values on this player.
+    #[serde(default, skip_serializing_if = "is_zero_u32")]
+    pub next_formation_id: u32,
+    /// Historical General slots (`0..GENERALS_PER_FACTION`) permanently lost when their Army was
+    /// wiped out in combat.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub fallen_generals: Vec<u8>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1609,6 +1619,9 @@ static BARBARIAN_PLAYER: std::sync::LazyLock<Player> = std::sync::LazyLock::new(
     buy_rules: std::collections::BTreeMap::new(),
     cities_bought: 0,
     wild_called_turn: None,
+    formations: Vec::new(),
+    next_formation_id: 0,
+    fallen_generals: Vec::new(),
 });
 
 impl GameState {

@@ -385,6 +385,9 @@ pub struct RuleExperiments {
     /// Overseas expansion playtest (#4035).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub colonies: bool,
+    /// Named persistent Armies led by faction Generals (#4845).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub formations: bool,
 }
 
 fn is_zero(n: &u8) -> bool {
@@ -551,6 +554,7 @@ impl RuleExperiments {
             "wall-masonry" => self.wall_masonry = true,
             "start-met" => self.start_met = true,
             "industry" => self.industry = true,
+            "formations" => self.formations = true,
             _ => {
                 let (name, value) = flag
                     .split_once('=')

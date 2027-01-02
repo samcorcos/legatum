@@ -435,6 +435,12 @@ pub(crate) mod tests {
             | Order::JoinProvince { .. }
             | Order::RunByHand { .. }
             | Order::DeclineForge { .. }
+            | Order::FormArmy { .. }
+            | Order::SetArmyGoal { .. }
+            | Order::ReinforceArmy { .. }
+            | Order::RemoveFromArmy { .. }
+            | Order::DissolveArmy { .. }
+            | Order::FormationReport { .. }
             | Order::PursueMission { .. } => false,
         }
     }

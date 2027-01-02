@@ -91,6 +91,12 @@ fn order_tag(order: &Order) -> &'static str {
         Order::JoinProvince { .. } => "JoinProvince",
         Order::RunByHand { .. } => "RunByHand",
         Order::DeclineForge { .. } => "DeclineForge",
+        Order::FormArmy { .. } => "FormArmy",
+        Order::SetArmyGoal { .. } => "SetArmyGoal",
+        Order::ReinforceArmy { .. } => "ReinforceArmy",
+        Order::RemoveFromArmy { .. } => "RemoveFromArmy",
+        Order::DissolveArmy { .. } => "DissolveArmy",
+        Order::FormationReport { .. } => "FormationReport",
     }
 }
 

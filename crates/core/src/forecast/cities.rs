@@ -126,6 +126,9 @@ fn clone_for_city_forecast(state: &GameState) -> GameState {
                 buy_rules: _,
                 cities_bought,
                 wild_called_turn,
+                formations: _,
+                next_formation_id: _,
+                fallen_generals: _,
             } = p;
             crate::state::Player {
                 id: *id,
@@ -173,6 +176,9 @@ fn clone_for_city_forecast(state: &GameState) -> GameState {
                 buy_rules: Default::default(),
                 cities_bought: *cities_bought,
                 wild_called_turn: *wild_called_turn,
+                formations: Vec::new(),
+                next_formation_id: 0,
+                fallen_generals: Vec::new(),
             }
         })
         .collect();

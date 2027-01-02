@@ -777,6 +777,30 @@ mod tests {
                 city: Some(CityId(35)),
             },
             Order::DeclineForge { city: CityId(36) },
+            Order::FormArmy {
+                units: vec![UnitId(3), UnitId(4)],
+                goal: legatum_core::formations::FormationGoal::Assault { city: CityId(36) },
+                name: Some("First Army".into()),
+            },
+            Order::SetArmyGoal {
+                formation: legatum_core::formations::FormationId(0),
+                goal: legatum_core::formations::FormationGoal::Hold { city: CityId(35) },
+            },
+            Order::ReinforceArmy {
+                formation: legatum_core::formations::FormationId(0),
+                units: vec![UnitId(5)],
+            },
+            Order::RemoveFromArmy {
+                formation: legatum_core::formations::FormationId(0),
+                units: vec![UnitId(5)],
+            },
+            Order::DissolveArmy {
+                formation: legatum_core::formations::FormationId(0),
+            },
+            Order::FormationReport {
+                formations: Vec::new(),
+                next_id: 1,
+            },
             Order::ProposeSettlement {
                 to: TeamId(1),
                 cities: vec![CityId(36)],
@@ -796,7 +820,7 @@ mod tests {
         ]
     }
 
-    const ORDER_VARIANTS: usize = 48;
+    const ORDER_VARIANTS: usize = 54;
 
     fn variant_index(order: &Order) -> usize {
         match order {
@@ -848,6 +872,12 @@ mod tests {
             Order::MarketBuy { .. } => 45,
             Order::MarketSell { .. } => 15,
             Order::SetStandingBuy { .. } => 47,
+            Order::FormArmy { .. } => 48,
+            Order::SetArmyGoal { .. } => 49,
+            Order::ReinforceArmy { .. } => 50,
+            Order::RemoveFromArmy { .. } => 51,
+            Order::DissolveArmy { .. } => 52,
+            Order::FormationReport { .. } => 53,
         }
     }
 

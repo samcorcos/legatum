@@ -18,6 +18,7 @@ pub mod allocation;
 mod analysis;
 mod arena;
 mod army_commit;
+pub mod army_plan;
 #[doc(hidden)]
 pub mod assembly_trace;
 mod barbarians;

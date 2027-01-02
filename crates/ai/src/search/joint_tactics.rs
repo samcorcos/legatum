@@ -231,10 +231,22 @@ fn most_common_owner(owners: impl Iterator<Item = PlayerId>) -> Option<PlayerId>
 /// Enemy cities belonging to a team in `peace_teams` are excluded from `Attack` theater creation
 /// *before* Field-clash deduplication, `max_theaters` capping, and unit assignment so skipping a
 /// Peace-turn siege never suppresses nearby Field clashes or starves theaters against other rivals.
+#[cfg(test)]
 fn find_theaters(
     view: &PlayerView,
     profile: TacticsProfile,
     peace_teams: &BTreeSet<legatum_core::TeamId>,
+) -> Vec<Theater> {
+    find_theaters_for(view, profile, peace_teams, None)
+}
+
+/// `goal`: when planning Named Armies, only Attack theaters for enemy cities authorized by the
+/// seat's active Armies are created.
+fn find_theaters_for(
+    view: &PlayerView,
+    profile: TacticsProfile,
+    peace_teams: &BTreeSet<legatum_core::TeamId>,
+    goal: Option<&crate::army_plan::ArmyGoal>,
 ) -> Vec<Theater> {
     let me = view.me;
     let mine: Vec<&UnitView> = view
@@ -309,6 +321,7 @@ fn find_theaters(
             && c.owner != me
             && view.at_war(me, c.owner)
             && !peace_teams.contains(&view.team_of(c.owner))
+            && goal.is_none_or(|g| g.open.contains(&c.id))
     }) {
         let near_mine = mine
             .iter()
@@ -2920,6 +2933,9 @@ fn reset_arena_state(dst: &mut GameState, src: &GameState, dice_seed: u64) {
             buy_rules,
             cities_bought,
             wild_called_turn,
+            formations: _,
+            next_formation_id: _,
+            fallen_generals: _,
             stopped_mission_chapter,
             mission_cities,
         } = sp;
@@ -5142,7 +5158,7 @@ pub(crate) fn choose_with_air(
     // Compute peace_teams BEFORE find_theaters so Attack theaters against a Peace-turn rival are
     // skipped before Field-clash deduplication, theater capping, and unit assignment.
     let peace_teams = peace_teams_for_turn(view, &scripted, profile);
-    let theaters = find_theaters(view, profile, &peace_teams);
+    let theaters = find_theaters_for(view, profile, &peace_teams, brain.goal.as_ref());
     if theaters.is_empty() {
         return (scripted, None);
     }
