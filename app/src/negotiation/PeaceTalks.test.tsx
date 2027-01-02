@@ -262,13 +262,13 @@ it('the live answer and What would it take? follow their price, and stay quiet f
   client.debugState().players[0].gold = 100;
   const aiPlayer = client.debugState().players.find((p) => p.team === 1)!;
   let price = { acceptable: true, gold: 40, affordable: true } as { acceptable: boolean; gold: number; affordable: boolean; no_answer?: boolean; reason?: string };
-  const suggestDealGold = vi.fn(() => price);
-  const stubClient = Object.assign(Object.create(Object.getPrototypeOf(client)), client, { suggestDealGold });
+  const dealQuote = vi.fn(() => ({ status: 'done' as const, value: price }));
+  const stubClient = Object.assign(Object.create(Object.getPrototypeOf(client)), client, { dealQuote });
   const view = client.view(0);
   useGame.setState({ client: stubClient, views: [view], diplomacyTakeover: { mode: 'deal', team: 1, kind: 'Peace' } });
   render();
   const verdict = () => host.querySelector('[data-testid=deal-verdict]');
-  expect(suggestDealGold).toHaveBeenLastCalledWith(0, aiPlayer.id, 'Peace', 0);
+  expect(dealQuote).toHaveBeenLastCalledWith(0, aiPlayer.id, 'Peace', 0, [], 0, false);
   expect(verdict()?.textContent).toBe('The Athenians want more. They would sign for 40 Gold.');
   act(() => inTable('What would it take?')!.click());
   expect(host.querySelector<HTMLInputElement>('[data-testid=deal-you-give] input')?.value).toBe('40');
@@ -307,28 +307,39 @@ it('the live answer works in an online game by asking the host', async () => {
     client.debugState().setup.deals = true;
     client.debugState().players[0].gold = 100;
     const aiPlayer = client.debugState().players.find((p) => p.team === 1)!;
-    let answer: (q: { acceptable: boolean; gold: number; affordable: boolean }) => void = () => {};
-    let fail: (e: Error) => void = () => {};
-    const requestDealGold = vi.fn(() => new Promise((resolve, reject) => { answer = resolve; fail = reject; }));
+    const replies = new Map<string, { status: 'asking' } | { status: 'done'; value: { acceptable: boolean; gold: number; affordable: boolean } } | { status: 'no_reply' }>();
+    let lastKey = '';
+    const dealQuote = vi.fn((_from: number, to: number, kind: string, gpt = 0, _res?: unknown, _food = 0, retry = false) => {
+      const key = `${to}:${kind}:${gpt}`;
+      lastKey = key;
+      const existing = replies.get(key);
+      if (existing && !(existing.status === 'no_reply' && retry)) return existing;
+      replies.set(key, { status: 'asking' });
+      return { status: 'asking' as const };
+    });
+    const bump = () => useGame.setState((s) => ({ forecastTick: s.forecastTick + 1 }));
     let gpt = false;
     connectForTrade(client.debugState());
     const online = Object.assign(Object.create(Object.getPrototypeOf(client)), client, {
-      suggestDealGold: undefined, requestDealGold, canQuoteDeals: () => true, canQuoteDealGpt: () => gpt,
+      kind: 'remote' as const,
+      dealQuote,
+      dealQuoteCapabilities: () => ({ deals: true, gpt, trade: false, teammates: true }),
     });
     const view = client.view(0);
     useGame.setState({ client: online, views: [view], diplomacyTakeover: { mode: 'deal', team: 1, kind: 'Peace' } });
     render();
     const verdict = () => host.querySelector('[data-testid=deal-verdict]');
     await act(async () => { vi.advanceTimersByTime(300); });
-    expect(requestDealGold).toHaveBeenLastCalledWith(0, aiPlayer.id, 'Peace', 0);
+    expect(dealQuote).toHaveBeenLastCalledWith(0, aiPlayer.id, 'Peace', 0, [], 0, false);
     expect(verdict()?.textContent).toBe('Asking the Athenians…');
-    await act(async () => answer({ acceptable: true, gold: 80, affordable: true }));
+    act(() => { replies.set(lastKey, { status: 'done', value: { acceptable: true, gold: 80, affordable: true } }); bump(); });
     expect(verdict()?.textContent).toBe('The Athenians want more. They would sign for 80 Gold.');
 
     // A host that can't price Gold a turn is not asked about it.
     addTo('deal-you-give', 'gpt');
     expect(verdict()?.textContent).toBe('This game can’t price Gold a turn. Remove it to see their answer.');
     act(() => host.querySelector<HTMLButtonElement>('[data-testid=deal-you-give] .nt-remove')!.click());
+    await act(async () => { vi.advanceTimersByTime(300); });
     expect(verdict()?.textContent).toContain('They would sign for 80 Gold.');
 
     // No reply: say so, and ask again on request.
@@ -337,12 +348,14 @@ it('the live answer works in an online game by asking the host', async () => {
     await act(async () => { vi.advanceTimersByTime(300); });
     const gptOnTable = Number(host.querySelector<HTMLInputElement>('[data-testid=deal-you-give] input')!.value);
     expect(gptOnTable).toBeGreaterThan(0);
-    expect(requestDealGold).toHaveBeenLastCalledWith(0, aiPlayer.id, 'Peace', gptOnTable);
-    await act(async () => fail(new Error('No answer from the host')));
+    expect(dealQuote).toHaveBeenLastCalledWith(0, aiPlayer.id, 'Peace', gptOnTable, [], 0, false);
+    act(() => { replies.set(lastKey, { status: 'no_reply' }); bump(); });
     expect(verdict()?.textContent).toContain('No reply yet.');
+    const callsBeforeRetry = dealQuote.mock.calls.length;
     act(() => [...host.querySelectorAll<HTMLButtonElement>('[data-testid=deal-verdict] button')][0].click());
-    await act(async () => { vi.advanceTimersByTime(300); });
-    expect(requestDealGold).toHaveBeenCalledTimes(3);
+    expect(dealQuote.mock.calls.length).toBeGreaterThan(callsBeforeRetry);
+    expect(dealQuote).toHaveBeenLastCalledWith(0, aiPlayer.id, 'Peace', gptOnTable, [], 0, true);
+    expect(verdict()?.textContent).toBe('Asking the Athenians…');
   } finally {
     vi.useRealTimers();
   }

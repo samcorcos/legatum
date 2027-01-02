@@ -29,12 +29,25 @@ export type QueryResult<T> =
   | { readonly status: 'no_reply' }
   | { readonly status: 'unsupported' };
 
+/** Which deal-price features this client can answer now. */
+export interface DealQuoteCapabilities {
+  /** Whether deal quotes can be answered now (local engine, or connected online host with `deal_quotes`). */
+  readonly deals: boolean;
+  /** Whether quotes count an offer's Gold a turn (`deal_quote_gpt`). */
+  readonly gpt: boolean;
+  /** Whether quotes price standalone Trade, strategic resources, and Food (`deal_quote_trade`). */
+  readonly trade: boolean;
+  /** Whether quotes accept any living AI seat on a met AI-only team (`deal_quote_teammates`). */
+  readonly teammates: boolean;
+}
+
 /** Required host-authoritative gameplay queries shared by `WasmClient` and `RemoteClient` (`validate` differs online by design). */
 export type RequiredParityQuery =
   | 'forecast'
   | 'assault'
   | 'combinedForecast'
   | 'razeLostAircraft'
+  | 'dealQuote'
   | 'settlementAnswer'
   | 'settlementFill';
 
@@ -104,28 +117,25 @@ export interface GameClient {
    */
   razeLostAircraft(player: number, city: number, orders: readonly Order[]): number[] | null;
   /**
-   * Ask an AI player the exact Gold threshold at which it accepts a treaty offer from `from` that
-   * already carries `goldPerTurn` (30 turns; positive: `from` pays it; default none).
-   */
-  suggestDealGold?(from: number, to: number, kind: TreatyKind, goldPerTurn?: number): DealSuggestion;
-  /**
    * Ask an AI player the exact Gold threshold at which it accepts a treaty or standalone Trade
-   * offer from `from` carrying `goldPerTurn` and strategic `resources` (positive: `from` supplies).
+   * offer from `from` carrying `goldPerTurn` (30 turns; positive: `from` pays), strategic
+   * `resources`, and `foodPerTurn` (positive: `from` supplies).
    */
-  suggestTradeGold?(from: number, to: number, kind: TreatyKind, goldPerTurn?: number, resources?: import('./types').ResourceTerm[], foodPerTurn?: number): DealSuggestion;
+  dealQuote(
+    from: number,
+    to: number,
+    kind: TreatyKind,
+    goldPerTurn?: number,
+    resources?: readonly import('./types').ResourceTerm[],
+    foodPerTurn?: number,
+    retry?: boolean,
+  ): QueryResult<DealSuggestion>;
+  /** Which deal-price features this client can answer now. */
+  dealQuoteCapabilities(): DealQuoteCapabilities;
   /** Whether AI empire `to` would sign Peace with `from` on these cities and this payment now. */
   settlementAnswer(from: number, to: number, cities: readonly number[], concession?: Concession | null, retry?: boolean): QueryResult<boolean | null>;
   /** "What else can I get in payment?": the best payment the AI would sign that keeps what is locked. */
   settlementFill(from: number, request: SettlementFillRequest, retry?: boolean): QueryResult<SettlementFill | null>;
-  /** The same quote asked of an online game's host (online games only; see `canQuoteDeals`). */
-  requestDealGold?(from: number, to: number, kind: TreatyKind, goldPerTurn?: number, resources?: readonly import('./types').ResourceTerm[], foodPerTurn?: number): Promise<DealSuggestion>;
-  /** Whether `requestDealGold` can be answered now (the host supports it and is connected). */
-  canQuoteDeals?(): boolean;
-  /** Whether the host's quote counts an offer's Gold a turn (older hosts quote Gold alone). */
-  canQuoteDealGpt?(): boolean;
-  canQuoteDealTrade?(): boolean;
-  /** Whether the host's `deal_quote` accepts any living AI seat on a met AI-only team (older hosts accept only the first living seat). */
-  canQuoteDealTeammates?(): boolean;
   /** Human orders keyed by seat; the client adds the AI orders and resolves the turn. */
   endTurn(humanOrders: Record<number, Order[]>): TurnResult;
   /** Resume a won single-player game after victory ("One more turn"). Local engine only; online, the host uses `RemoteClient.continueGame`. */
@@ -179,8 +189,6 @@ type AllowedOptionalGameClientKeys =
   | 'usesWorker' | 'workerSynced' | 'warm'
   | 'observerView' | 'observerViewFor' | 'hash'
   | 'settlementSites' | 'settlementSite' | 'siteBlocker'
-  // Named exception (#5383): deal-price unification is tracked separately.
-  | 'suggestDealGold' | 'suggestTradeGold' | 'requestDealGold' | 'canQuoteDeals' | 'canQuoteDealGpt' | 'canQuoteDealTrade' | 'canQuoteDealTeammates'
   | 'continueAfterVictory' | 'endEarly'
   | 'planAhead' | 'planAheadAsync' | 'endTurnAsync' | 'cancelPending'
   | 'cachedSave' | 'saveAsync'

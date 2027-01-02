@@ -103,7 +103,7 @@ export function JoinScreen() {
         <div className="join-seats">
           {listed.map((s) => {
             const info = FACTION_INFO[s.faction];
-            const pairs = sheetPairs(s.faction, net.status);
+            const pairs = sheetPairs(s.faction);
             const wasMine = s === own;
             const needsCode = !!net.locked && !codeText && !(wasMine && held);
             const reserved = isReserved(s);

@@ -3,11 +3,11 @@ import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { BuildingKind, Faction } from '../types';
-import { fromOffset, neighbors, within } from '../hex';
+import { fromOffset, within } from '../hex';
 import { WasmClient } from '../wasmClient';
 import { coreFixture } from './coreFixture';
 import { beginGreatDeed, idxOf, refreshVision, blankMap } from './fixtureEngine';
-import { createState, makeStandardSetup, newBarbarians } from './fixtureEngine';
+import { createState, makeStandardSetup } from './fixtureEngine';
 import type { MCity, MState } from './fixtureState';
 
 const available = existsSync(fileURLToPath(new URL('../wasm-pkg/legatum.js', import.meta.url)));
@@ -46,7 +46,6 @@ const FACTIONS: [Faction, [number, number], [number, number], boolean][] = [
   ['India', [0, 1], [0, 1], false],
   ['Byzantium', [0, 1], [0, 1], true],
   ['Germany', [0, 4], [2, 4], true],
-  ['Celts', [0, 1], [1, 3], true], // one camp per city
   ['Mongols', [0, 1], [0, 1], false],
   ['Sparta', [0, 3], [2, 3], false],
   ['Athens', [0, 1], [0, 1], false],
@@ -75,11 +74,6 @@ describe.skipIf(!available)('faction goal progress: core behavior', () => {
       city(own, 0, 4, 14, 5, ['Granary', 'Market']);
       const mine = own.cities.filter((c) => c.owner === 0);
       if (faction === 'Germany') for (const c of mine.slice(0, 2)) c.buildings.push('Forge');
-      if (faction === 'Celts') {
-        own.barbarians = newBarbarians();
-        own.barbarians.camps.push({ id: 0, pos: neighbors(mine[0].pos)[0], founded_turn: 1, guard: null, scout: null, raiders: [], scout_report: null, raid: null, next_raid_turn: 99, next_spawn_turn: 99 });
-        own.barbarians.next_camp_id = 1;
-      }
       if (faction === 'Sparta') own.players[0].veteransRetired = 2;
       if (faction === 'Athens') own.players[0].techs = ['Philosophy'];
       own.players[0].gold = 123;
@@ -92,4 +86,12 @@ describe.skipIf(!available)('faction goal progress: core behavior', () => {
       expect(core.view(1).faction_goal?.label).not.toBe(part.label);
     });
   }
+
+  it('Celts: has no separate great deed tracker (hiring at camps completes its mission directly)', () => {
+    const s = fixture('Celts');
+    city(s, 1, 36, 36, 2, [], true);
+    city(s, 0, 30, 10, 1, [], true);
+    beginGreatDeed(s, 0);
+    expect(load(s).view(0).faction_goal).toBeNull();
+  });
 });

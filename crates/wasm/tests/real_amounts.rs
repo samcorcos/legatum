@@ -331,11 +331,11 @@ fn a_technology_quotes_what_it_really_adds() {
     for (tech, expected, compared, skipped) in [
         (
             TechId::ScientificMethod,
-            36,
-            66,
-            [(CHANGED, 14), (RAIDED, 1)],
+            37,
+            67,
+            [(CHANGED, 13), (RAIDED, 1)],
         ),
-        (TechId::RecursiveAi, 62, 65, [(CHANGED, 13), (RAIDED, 3)]),
+        (TechId::RecursiveAi, 63, 66, [(CHANGED, 12), (RAIDED, 3)]),
     ] {
         let mut paid = 0;
         let mut tally = Tally::default();

@@ -1,4 +1,4 @@
-//! Faction-goal decisions for Sparta's Honour the Fallen and the Celts' Call the Wild (fogged view).
+//! Faction-goal decisions for Sparta's Honour the Fallen and rival denial of Celtic camps (fogged view).
 
 use crate::goal_actions;
 use crate::scripted::Planner;
@@ -10,7 +10,7 @@ const RETIRED_FULL_GARRISON: i32 = 3;
 const RETIRED_VALUE_PER_MISSING_UNIT: i32 = 45;
 /// Production preference for a military unit in an Agoge city while Honour the Fallen is open.
 const AGOGE_TRAINING_BONUS: i32 = 60;
-/// A rival goes this much farther for a camp whose clearing undoes a Celts empire's Raise the Warbands.
+/// A rival goes this much farther to clear a camp that arms a Celtic enemy.
 pub(crate) const DENIAL_CAMP_RANGE: i32 = 4;
 /// The longest walk to a Celts's camp, and the health a unit must have to go.
 const WILD_APPROACH_STEPS: i32 = 8;
@@ -269,73 +269,14 @@ impl Planner<'_> {
         (RETIRED_FULL_GARRISON - garrison).max(0) * RETIRED_VALUE_PER_MISSING_UNIT
     }
 
-    // ---------- Celts: Call the Wild ----------
+    // ---------- Celts: rival camp denial ----------
 
-    /// The Celts want their camps now: the Wild decides the game (or it is late). While true
-    /// they keep one camp in every city and settle nothing new.
-    pub(crate) fn wild_wanted(&self) -> bool {
-        self.faction == Faction::Celts
-            && (self.orders.iter().any(|o| {
-                matches!(
-                    o,
-                    Order::Action {
-                        action: legatum_core::orders::Action::CallTheWild,
-                    }
-                )
-            }) || goal_actions::wild_window(
-                self.view(),
-                &self.decisions,
-                self.difficulty == legatum_core::AiDifficulty::Normal,
-            ))
-    }
-
-    /// Whether this empire may found another city without lapsing an active Wild hold.
-    pub(crate) fn wild_allows_settling(&self) -> bool {
-        // Gene `celts_playbook` part 2: the next call covers a new city, so founding only waits
-        // while the goal decides the hold (the new city would lapse it below the target).
-        if self.celts_playbook(crate::celts_playbook::WILD) {
-            let v = self.view();
-            let held = v.faction_goal.as_ref().is_some_and(|g| g.done);
-            return !(held && goal_actions::standing(v).is_some_and(|(vp, target)| vp >= target));
-        }
-        !(self.wild_wanted()
-            && self
-                .view()
-                .actions
-                .wild
-                .as_ref()
-                .is_some_and(|w| w.with_camp > 0))
-    }
-
-    /// Rival Celts camp whose clearing denies or blocks Raise the Warbands, or leaves the Celts a
-    /// place less to hire soldiers.
+    /// Rival Celts camp whose clearing leaves the Celts a place less to hire soldiers.
     pub(crate) fn wild_camp_denial(&self, camp: Hex) -> bool {
-        let v = self.view();
-        if crate::hire::arms_a_rival(v, camp) {
-            return true;
-        }
-        let Some(owner) = v.tile(camp).and_then(|t| t.owner) else {
-            return false;
-        };
-        v.team_of(owner) != v.team
-            && v.players
-                .iter()
-                .any(|p| p.id == owner && p.faction == Faction::Celts && self.wild_goal_near(p))
+        crate::hire::arms_a_rival(self.view(), camp)
     }
 
-    /// A Celts empire one camp short of Call the Wild: the camps we know in its territory number at
-    /// least its cities less one. Public information only (its cities, tile owners, camps seen).
-    fn wild_goal_near(&self, celts: &legatum_core::view::PlayerPublic) -> bool {
-        let v = self.view();
-        let known = v
-            .barbarian_camps
-            .iter()
-            .filter(|c| v.tile(c.pos).and_then(|t| t.owner) == Some(celts.id))
-            .count() as i64;
-        celts.cities > 0 && known >= i64::from(celts.cities) - 1
-    }
-
-    /// The next step toward a camp in a Celts's land, for a rival undoing the deed: a short
+    /// The next step toward a camp that arms a rival Celts: a short
     /// walk of at most `WILD_APPROACH_STEPS` steps by a unit that is healthy enough to fight there.
     pub(crate) fn wild_camp_approach(&self, u: &UnitView, to: Hex) -> Option<Hex> {
         let path = legatum_core::path::find_path(self.movement_map(), u.pos, to, |h| {
@@ -347,17 +288,6 @@ impl Planner<'_> {
             return None;
         }
         path.first().copied()
-    }
-
-    /// The city of ours whose territory holds `at`: the city the goal counts a camp there for
-    /// (`goals::wild_camp_cities`). The nearest city is not the same: territory is claimed, not
-    /// drawn by distance, and clearing a camp on that guess left cities with none.
-    pub(crate) fn territory_city(&self, at: Hex) -> Option<legatum_core::CityId> {
-        self.ctx
-            .own_cities
-            .iter()
-            .find(|c| c.detail.as_ref().is_some_and(|d| d.territory.contains(&at)))
-            .map(|c| c.id)
     }
 }
 

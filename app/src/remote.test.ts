@@ -26,49 +26,62 @@ function setup() {
 }
 
 describe('RemoteClient', () => {
-  it('asks the host "What would it take?" only when its welcome offers it, and matches replies by id', async () => {
+  it('asks the host "What would it take?" only when its welcome offers it, caches replies by id, and supports retry', () => {
     vi.useFakeTimers();
     try {
-      const { client, sockets } = setup();
+      const { client, sockets, log } = setup();
       client.connect();
       sockets[0].open();
       sockets[0].push({ type: 'welcome', seat: 1, game_id: 'g1', orders: [] });
       sockets[0].push({ type: 'view', view: view(4) });
-      expect(client.canQuoteDeals()).toBe(false);
-      await expect(client.requestDealGold(1, 4, 'Peace')).rejects.toThrow();
+      expect(client.dealQuoteCapabilities()).toEqual({ deals: false, gpt: false, trade: false, teammates: false });
+      expect(client.dealQuote(1, 4, 'Peace')).toEqual({ status: 'unsupported' });
 
       sockets[0].push({ type: 'welcome', seat: 1, game_id: 'g1', orders: [], deal_quotes: true });
       sockets[0].push({ type: 'view', view: view(4) });
-      expect(client.canQuoteDeals()).toBe(true);
-      const quote = client.requestDealGold(1, 4, 'Peace');
+      expect(client.dealQuoteCapabilities()).toEqual({ deals: true, gpt: false, trade: false, teammates: false });
+      expect(client.dealQuote(1, 4, 'Peace')).toEqual({ status: 'asking' });
+      // Deduplicates in-flight queries.
+      expect(client.dealQuote(1, 4, 'Peace')).toEqual({ status: 'asking' });
       const ask = sockets[0].sent.at(-1)!;
       expect(ask).toMatchObject({ type: 'deal_quote', to: 4, kind: 'Peace' });
       sockets[0].push({ type: 'deal_quote', req_id: (ask.req_id as number) + 99, quote: { acceptable: false, gold: 0, affordable: false } });
+      expect(client.dealQuote(1, 4, 'Peace')).toEqual({ status: 'asking' });
       sockets[0].push({ type: 'deal_quote', req_id: ask.req_id as number, quote: { acceptable: true, gold: 80, affordable: true } });
-      await expect(quote).resolves.toEqual({ acceptable: true, gold: 80, affordable: true });
+      expect(client.dealQuote(1, 4, 'Peace')).toEqual({ status: 'done', value: { acceptable: true, gold: 80, affordable: true } });
+      expect(log).toContain('forecast');
 
-      await expect(client.requestDealGold(1, 4, 'Trade', 0, [], -3)).rejects.toThrow('cannot price');
-      expect(client.canQuoteDealTeammates()).toBe(false);
-      sockets[0].push({ type: 'welcome', seat: 1, game_id: 'g1', orders: [], deal_quotes: true, deal_quote_trade: true, deal_quote_teammates: true });
+      expect(client.dealQuote(1, 4, 'Trade', 0, [], -3)).toEqual({ status: 'unsupported' });
+      expect(client.dealQuote(1, 4, 'Peace', 2)).toEqual({ status: 'unsupported' });
+      sockets[0].push({ type: 'welcome', seat: 1, game_id: 'g1', orders: [], deal_quotes: true, deal_quote_gpt: true, deal_quote_trade: true, deal_quote_teammates: true });
       sockets[0].push({ type: 'view', view: view(4) });
-      expect(client.canQuoteDealTeammates()).toBe(true);
-      const food = client.requestDealGold(1, 4, 'Trade', 0, [{ resource: 'Iron', amount: 1 }], -3);
+      expect(client.dealQuoteCapabilities()).toEqual({ deals: true, gpt: true, trade: true, teammates: true });
+      expect(client.dealQuote(1, 4, 'Trade', 0, [{ resource: 'Iron', amount: 1 }], -3)).toEqual({ status: 'asking' });
       const request = sockets[0].sent.at(-1)!;
       expect(request).toMatchObject({
         type: 'deal_quote', to: 4, kind: 'Trade', resources: [{ resource: 'Iron', amount: 1 }], food_per_turn: -3,
       });
       sockets[0].push({ type: 'deal_quote', req_id: request.req_id as number, quote: { acceptable: true, gold: 3, affordable: true } });
-      await expect(food).resolves.toMatchObject({ acceptable: true, gold: 3 });
+      expect(client.dealQuote(1, 4, 'Trade', 0, [{ resource: 'Iron', amount: 1 }], -3)).toEqual({
+        status: 'done',
+        value: { acceptable: true, gold: 3, affordable: true },
+      });
 
-      const silent = client.requestDealGold(1, 4, 'Alliance');
+      expect(client.dealQuote(1, 4, 'Alliance')).toEqual({ status: 'asking' });
+      const silentReq = sockets[0].sent.at(-1)!.req_id as number;
       vi.advanceTimersByTime(8000);
-      await expect(silent).rejects.toThrow('No answer from the host');
+      expect(client.dealQuote(1, 4, 'Alliance')).toEqual({ status: 'no_reply' });
+      // Retry re-asks cleanly and clears the cached timeout.
+      expect(client.dealQuote(1, 4, 'Alliance', 0, [], 0, true)).toEqual({ status: 'asking' });
+      const retryReq = sockets[0].sent.at(-1)!.req_id as number;
+      expect(retryReq).not.toBe(silentReq);
+      sockets[0].push({ type: 'deal_quote', req_id: retryReq, quote: { acceptable: true, gold: 15, affordable: true } });
+      expect(client.dealQuote(1, 4, 'Alliance')).toEqual({ status: 'done', value: { acceptable: true, gold: 15, affordable: true } });
 
-      const dropped = client.requestDealGold(1, 4, 'Peace');
+      expect(client.dealQuote(1, 4, 'OpenBorders')).toEqual({ status: 'asking' });
       sockets[0].close();
-      await expect(dropped).rejects.toThrow('Not connected');
-      expect(client.canQuoteDeals()).toBe(false);
-      expect(client.canQuoteDealTeammates()).toBe(false);
+      expect(client.dealQuoteCapabilities()).toEqual({ deals: false, gpt: false, trade: false, teammates: false });
+      expect(client.dealQuote(1, 4, 'OpenBorders')).toEqual({ status: 'no_reply' });
     } finally {
       vi.useRealTimers();
     }

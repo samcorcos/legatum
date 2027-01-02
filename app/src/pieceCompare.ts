@@ -5,7 +5,7 @@
 // hovercard, the Guide) renders this one comparison, so they never disagree. Legatum-ui: a unique piece always
 // says how it differs from what it replaces, and never restates what the replaced item also does.
 import {
-  HOPLITE_PHALANX_STRENGTH, KESHIG_CHOICE, KESHIG_KIND, RULES, effectiveUnitCost, itemKey, itemName, standardBuildingStatsFor, standardUnitStatsFor, buildingStatsFor, unitStatsFor, specialUnit, theName,
+  HOPLITE_PHALANX_STRENGTH, KESHIG_CHOICE, KESHIG_KIND, RULES, effectiveUnitCost, itemKey, itemName, standardBuildingStatsFor, standardUnitStatsFor, buildingStatsFor, unitStatsFor, theName,
 } from './data';
 import { YIELD_KEYS, YIELD_LABEL, type YieldKey } from './ui/yieldKeys';
 import type { BuildingKind, Faction, ProductionItem, UnitKind } from './types';
@@ -89,9 +89,13 @@ const PIECES: Partial<Record<Faction, Record<string, PieceSpec>>> = {
   Athens: { 'b:Library': { against: building('Library') }, 'u:CompositeArcher': { against: unit('CompositeArcher') } },
   Russia: {
     'b:Mill': { against: building('Mill') },
-    'u:Cavalry': {
-      against: unit('Cavalry'),
-      rules: [{ text: `+${RULES.cossackHomelandPercent}% combat strength in or next to own territory.`, tone: 'good' }],
+    'u:Musketman': {
+      against: unit('Musketman'),
+      rules: [
+        { text: 'One build or purchase gives two.', tone: 'good' },
+        { text: 'The two take 2 population, so the city needs 3.', tone: 'bad' },
+        { text: 'Each costs its own materials.', tone: 'bad' },
+      ],
     },
   },
   Inca: {
@@ -111,20 +115,7 @@ const PIECES: Partial<Record<Faction, Record<string, PieceSpec>>> = {
   },
 };
 
-/** Russia's pieces under "New rules for peoples": the Conscript, and no Cossack. */
-const TEST_RUSSIA: Record<string, PieceSpec> = {
-  'b:Mill': { against: building('Mill') },
-  'u:Musketman': {
-    against: unit('Musketman'),
-    rules: [
-      { text: 'One build or purchase gives two.', tone: 'good' },
-      { text: 'The two take 2 population, so the city needs 3.', tone: 'bad' },
-      { text: 'Each costs its own materials.', tone: 'bad' },
-    ],
-  },
-};
-const piecesOf = (faction: Faction): Record<string, PieceSpec> =>
-  (faction === 'Russia' && specialUnit(faction) === 'Musketman' ? TEST_RUSSIA : PIECES[faction]) ?? {};
+const piecesOf = (faction: Faction): Record<string, PieceSpec> => PIECES[faction] ?? {};
 
 /** The item keys that have a comparison for `faction`. */
 const comparedPieces = (faction: Faction): string[] => Object.keys(piecesOf(faction));
@@ -284,9 +275,10 @@ export function standardText(c: PieceComparison): string {
 export function comparisonSentence(c: PieceComparison): string {
   if (c.mode === 'adds') return `${c.name}: ${addsText(c).replace(/^Not a replacement: a/, 'not a replacement, a')}`;
   if (c.same) return `${c.name}: ${sameText(c).replace(/^Same/, 'same')}`;
-  // The numbers and the first rule read as one list; each further rule gets its own clause, so a sentence holds at most one semicolon per extra rule.
+  // The numbers and the first rule read as one list; one extra rule joins with a semicolon, and multiple extra rules become separate sentences.
   const [first, ...rest] = c.rules.map(ruleClause);
   const head = [...inGoodFirstOrder(c.diffs).map(deltaText), ...(first ? [first] : [])].join(', ');
+  if (rest.length > 1) return `${c.name} compared with ${the(c.against)}: ${head}. ${c.rules.slice(1).map((r) => r.text).join(' ')}`;
   return `${c.name} compared with ${the(c.against)}: ${[head, ...rest].join('; ')}.`;
 }
 

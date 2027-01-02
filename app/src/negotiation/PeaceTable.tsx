@@ -1,7 +1,7 @@
 // Limited wars: the peace table. At War the only deal is a Peace, and it settles cities: one list, a switch each, then what is
 // paid for the ones handed back, the coalition risk, and their answer (settlementDraft.ts, peaceParts.tsx).
 // With an offer of theirs open it is your counter-offer; with no free city left to them, it imposes Peace.
-import { useEffect, useMemo, useRef, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
 import { concessionText, dealText, fallenLines, garrisonsText, IMPOSE_WHEN, imposeText, offerBacklash, offerClaims, ours, riskOf, wearinessCost } from '../limitedWars';
 import { peaceCaptureWarning } from '../peaceCaptureWarning';
 import { useSettlementDraft } from '../settlementDraft';
@@ -81,6 +81,15 @@ export function PeaceTable({ view, front, offer, asking = false, ask: first, cha
   const fallen = reading ? (offer.settlement ? fallenLines(view, team, { ...offer.settlement, proposer: offer.proposer }).map((l) => l.text) : []) : d.fallen;
   const at = d.title.indexOf(them), answers = `${They} ${pluralName(name) ? 'have' : 'has'} up to 3 turns to answer.`;
   useEffect(() => { if (!reading) focusStep(primary.current); }, []);
+  const filling = useRef(false);
+  useLayoutEffect(() => {
+    const was = filling.current;
+    filling.current = d.filling;
+    if (!was || d.filling) return;
+    const active = document.activeElement;
+    const closeBtn = primary.current?.closest('dialog')?.querySelector('.nt-close') ?? null;
+    if (!active || active === document.body || active === closeBtn) focusStep(primary.current);
+  }, [d.filling]);
   const send = () => { if (!invalid && d.propose()) close(); };
   const lead = empireMembers(view, team)[0], gold = offer ? goldTerm(offer, view) : [];
 
@@ -107,11 +116,11 @@ export function PeaceTable({ view, front, offer, asking = false, ask: first, cha
     if (d.answer === 'unsupported') return { head: `Live answers aren’t available for ${them} in this mode.` };
     if (d.lockedTooMuch) return { tone: 'no', head: 'Your locked terms are already too much', text: `${They} won’t sign them, so nothing was added.` };
     if (refused) {
-      if (d.lockedState === 'asking') return { tone: 'no', head: `${They} won’t sign this now`, text: `Asking ${them}…` };
-      if (d.lockedState === 'no_reply') return { tone: 'no', head: `${They} won’t sign this now`, text: 'No reply yet.', retry: true };
+      if (d.lockedState === 'asking') return { tone: 'no', head: `${They} won’t sign this now`, text: 'Looking for terms they would sign…' };
+      if (d.lockedState === 'no_reply') return { tone: 'no', head: `${They} won’t sign this now`, text: 'Couldn’t find terms they would sign.', retry: true };
       if (refit) return { tone: 'no', head: `${They} won’t sign this now`, text: 'Asking can change what you did not lock.' };
-      if (refitAnswer === 'asking' || fixSearch?.status === 'asking') return { tone: 'no', head: `${They} won’t sign this now`, text: `Asking ${them}…` };
-      if (refitAnswer === 'no_reply' || fixSearch?.status === 'no_reply') return { tone: 'no', head: `${They} won’t sign this now`, text: 'No reply yet.', retry: true };
+      if (refitAnswer === 'asking' || fixSearch?.status === 'asking') return { tone: 'no', head: `${They} won’t sign this now`, text: 'Looking for terms they would sign…' };
+      if (refitAnswer === 'no_reply' || fixSearch?.status === 'no_reply') return { tone: 'no', head: `${They} won’t sign this now`, text: 'Couldn’t find terms they would sign.', retry: true };
       if (fix) return { tone: 'no', head: `${They} won’t sign this now`, text: changedPay && fix.reason === 'They want more.' ? `${offered()} They want more.` : fix.reason };
       // Only claim they won't sign any Peace when the search completed cleanly.
       return { tone: 'no', head: `${They} won’t sign this now`, text: fixSearch?.status === 'none' ? 'They won’t sign any Peace this turn.' : undefined };

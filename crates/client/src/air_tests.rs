@@ -740,7 +740,7 @@ mod rebase {
         });
 
         let tank_cost = legatum_core::economy::production_cost(&s, p0, early_tank);
-        assert_eq!(tank_cost, 220);
+        assert_eq!(tank_cost, 110);
         {
             let c = s.cities.get_mut(&dest).unwrap();
             c.resistance = 0;

@@ -1,4 +1,4 @@
-//! Celtic soldiers for hire (`legatum_core::hire`, the peoples test). An AI Celtic empire hires
+//! Celtic soldiers for hire (`legatum_core::hire`). An AI Celtic empire hires
 //! toward the army it wants, keeps the Gold for the next soldier and spares the camps that hire
 //! them out. Rivals go farther to clear such a camp (`Planner::wild_camp_denial`).
 use crate::composition::{is_combat, is_melee_line, is_mounted, is_ranged_line};
@@ -31,6 +31,15 @@ impl Planner<'_> {
     /// Whether we hire soldiers at the camp at `pos`, so it is never cleared.
     pub(crate) fn hires_at(&self, pos: Hex) -> bool {
         (self.view().hire.iter()).any(|h| h.sites.iter().any(|s| s.at == pos))
+    }
+
+    /// Drop barbarian guards of camps that hire out our soldiers from `enemy_units`.
+    pub(crate) fn spare_own_camp_guards(&mut self) {
+        if let Some(hire) = self.view().hire.as_deref() {
+            self.ctx
+                .enemy_units
+                .retain(|u| !(u.owner.is_barbarian() && hire.sites.iter().any(|s| s.at == u.pos)));
+        }
     }
 
     /// Our soldiers of the kinds `of` accepts, with the ones hired this turn.

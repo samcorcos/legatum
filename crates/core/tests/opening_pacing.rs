@@ -103,8 +103,16 @@ fn first_units_finish_on_time_with_automatic_tile_priorities() {
     for seed in SEEDS {
         let state = capitals(seed);
         for id in state.cities.keys().copied() {
+            let faction = state.player(state.cities[&id].owner).faction;
             // The capital bonus and Standard opening prices shorten initial builds.
             for (unit, target) in [(UnitKind::Spearman, 6..=18), (UnitKind::Settler, 10..=28)] {
+                if legatum_core::hire::refuses(
+                    state.setup.rule_experiments,
+                    faction,
+                    ProductionItem::Unit { unit },
+                ) {
+                    continue;
+                }
                 let turns = build_turns(state.clone(), id, unit);
                 if !target.contains(&turns) {
                     outside_target.push(format!("seed {seed}, {id:?}: first {unit:?} completed in {turns} turns (expected {target:?})"));

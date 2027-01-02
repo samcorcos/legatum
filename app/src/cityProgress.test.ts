@@ -159,13 +159,13 @@ it('production meter flags a stall in red, with the stall reason for the tooltip
   expect(bannerMeters(city).find((m) => m.kind === 'production')).toMatchObject({ kind: 'production', bad: true, paused: false, text: '–', icon: 'unit-settler' });
 
   // A stalled Russian conscript names the unit (or faction replacement), never "Settler".
-  const cavalry = { kind: 'Unit' as const, unit: 'Cavalry' as const };
+  const musket = { kind: 'Unit' as const, unit: 'Musketman' as const };
   const { city: rusCity } = cityWithDetail({
-    producing: cavalry, production_stored: 10, production_cost: 120, turns_to_complete: null,
-    production_stall: { kind: 'Population', required: 2, available: 1 },
+    producing: musket, production_stored: 10, production_cost: 120, turns_to_complete: null,
+    production_stall: { kind: 'Population', required: 3, available: 1 },
   });
   const rusProgress = productionProgress(rusCity, 'Russia')!;
-  expect(rusProgress.stallText).toBe('Build stalled: Cossack needs population 2 (1 after growth next turn). Its progress is kept; grow the city or choose another build.');
+  expect(rusProgress.stallText).toBe('Build stalled: Conscript needs population 3 (1 after growth next turn). Its progress is kept; grow the city or choose another build.');
   expect(rusProgress.stallText).not.toContain('Settler');
 });
 

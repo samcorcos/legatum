@@ -688,7 +688,6 @@ mod tests {
     #[test]
     fn production_to_byzantine_capital_and_factory_corridors_merge_into_one_caravan_stream() {
         let (mut s, sight) = fork([A; 4]);
-        s.setup.rule_experiments.peoples_test = true;
         s.player_mut(A).faction = crate::types::Faction::Byzantium;
         // City 2 sends 6 Food + 8 Production to capital (City 1): summed into one stream of load 14.
         // City 3 sends 0 Food + 5 Production to capital: emits its own Production caravan of load 5.

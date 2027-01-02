@@ -1,4 +1,4 @@
-//! Byzantium's test rule (#5298): what moves to the capital, and that every forecast says the same.
+//! Byzantium's capital supply (#5298, #5343): what moves to the capital, and that every forecast says the same.
 use super::*;
 use crate::diplomacy::{ActiveFoodDeal, RelationState};
 use crate::game::blank_game;
@@ -36,7 +36,6 @@ fn world() -> GameState {
     setup.industry = true;
     setup.barbarians = false;
     setup.deals = true;
-    setup.rule_experiments.peoples_test = true;
     let mut s = blank_game(
         &industry::apply(&setup),
         Map::new(40, 16, Terrain::Grassland),
@@ -409,7 +408,10 @@ fn without_a_capital_at_work_every_city_keeps_what_it_makes() {
     join(&mut s);
     let ordinary = {
         let mut off = s.clone();
-        off.setup.rule_experiments.peoples_test = false;
+        off.setup
+            .rule_experiments
+            .faction_rules_off
+            .insert(crate::experiments::FactionRule::ByzantiumCapitalSupply);
         off
     };
     let breaks: [fn(&mut crate::state::City); 3] = [
@@ -429,7 +431,7 @@ fn without_a_capital_at_work_every_city_keeps_what_it_makes() {
 }
 
 #[test]
-fn the_switch_and_the_people_decide() {
+fn the_ablation_switch_and_the_people_decide() {
     let mut s = world();
     build_libraries(&mut s);
     join(&mut s);
@@ -437,15 +439,14 @@ fn the_switch_and_the_people_decide() {
     assert_eq!(capital(&s, P1), None);
     assert_eq!(capital(&s, PlayerId::BARBARIAN), None);
 
-    // Off is the default, and says nothing in a save.
-    let setup = GameSetup::all_ai(3);
-    assert!(!setup.rule_experiments.peoples_test);
-    assert!(!serde_json::to_string(&setup).unwrap().contains("peoples"));
-    s.setup.rule_experiments.peoples_test = false;
+    s.setup
+        .rule_experiments
+        .faction_rules_off
+        .insert(crate::experiments::FactionRule::ByzantiumCapitalSupply);
     assert_eq!(capital(&s, P0), None);
     assert!(industry::seen_supply(&s, P0).is_empty());
     let view = serde_json::to_string(&crate::player_view(&s, P0)).unwrap();
-    assert!(!view.contains("capital_supply"));
+    assert!(!view.contains("\"capital_supply\""));
     let flows = food::forecast_flows(&s, P0, None);
     assert!(flows.values().all(|f| f.home == 0));
 }
@@ -485,7 +486,10 @@ fn only_byzantiums_current_capital_reaches_five_tiles() {
     s.cities.get_mut(&TOWN).unwrap().owner = P1;
     assert_eq!(reaches(&s), [3, 3, 3, 3]);
     s = world();
-    s.setup.rule_experiments.peoples_test = false;
+    s.setup
+        .rule_experiments
+        .faction_rules_off
+        .insert(crate::experiments::FactionRule::ByzantiumCapitalSupply);
     assert_eq!(reaches(&s), [3, 3, 3, 3]);
 }
 

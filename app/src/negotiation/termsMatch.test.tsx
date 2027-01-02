@@ -43,8 +43,10 @@ async function start({ offer, war, edit, answer = () => true }: { offer?: Partia
   for (const a of view.diplomacy.actions) if (a.order.type === 'RespondToProposal') a.blocked_reason = null;
   if (war) view.diplomacy.limited = { target: 1200, memory: 20, gold_percent: 0, conquests: [], wars: [{ enemy: 1, mine: tired, theirs: tired, joiners: [], enemy_joiners: [], cities: [], ...war }] };
   edit?.(view);
-  const suggest = (_me: number, _to: number, kind: TreatyKind) => quote(kind);
-  const priced = Object.assign(Object.create(Object.getPrototypeOf(client)), client, { suggestDealGold: suggest, suggestTradeGold: suggest, settlementAnswer: (_me: number, _to: number, cities: number[]) => ({ status: 'done' as const, value: answer(cities) }) });
+  const priced = Object.assign(Object.create(Object.getPrototypeOf(client)), client, {
+    dealQuote: (_me: number, _to: number, kind: TreatyKind) => ({ status: 'done' as const, value: quote(kind) }),
+    settlementAnswer: (_me: number, _to: number, cities: number[]) => ({ status: 'done' as const, value: answer(cities) }),
+  });
   useGame.setState({ client: priced, views: [view], humans: [0], orders: [[]], errors: [[]], ready: [false], seat: 0,
     diplomacyTakeover: offer ? { mode: 'offer', id: 7 } : { mode: 'deal', team: 1, ...(war ? { kind: 'Peace' as const } : {}) } });
   act(() => root.render(<PeaceTalks />));

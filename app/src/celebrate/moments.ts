@@ -221,6 +221,7 @@ function attachNaturalWondersForTurn(out: Moment[], before: PlayerView | null, a
       details: claimed ? [bonus, wonderDiscoveryLine(wonder, true)] : [bonus],
       deltas: [],
       art: wonderArt(wonder, 'a'),
+      keepDetails: true,
       ...(claimed ? { naturalWonder: wonder, noReward: true } : {}),
     });
   }
@@ -442,16 +443,28 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
           deltas: [{ counter: e.gold ? 'gold' : 'science', amount: e.gold || e.science }],
           gains: [{ icon: e.gold ? 'yield-gold' : 'yield-science', text: reward }],
           art: wonderArt(e.wonder, 'a'),
+          keepDetails: true,
         }); break;
       }
       case 'RuinExplored': {
-        const text = ruinText(e.reward, cityName, faction(e.owner), isIndustryMode(after));
+        const ownerFaction = faction(e.owner);
+        const text = ruinText(e.reward, cityName, ownerFaction, isIndustryMode(after));
         if (e.owner === viewer && e.reward.kind === 'Gold') {
           const buys = after.cities.filter((c) => c.owner === viewer && c.detail?.producing && c.detail.buy_cost !== null)
             .sort((a, b) => a.detail!.buy_cost! - b.detail!.buy_cost! || a.id - b.id);
           const city = buys[0];
-          text.details.push(city ? `Current Buy: ${itemName(city.detail!.producing!, faction(city.owner))}, ${city.detail!.buy_cost} Gold in ${city.name}. ${after.economy.gold >= city.detail!.buy_cost! ? 'Affordable now.' : `${city.detail!.buy_cost! - after.economy.gold} more Gold needed.`}`
-            : 'Choose a city’s production to see its current Buy price.');
+          const affordable = e.reward.affordable && after.economy.gold >= e.reward.affordable.cost
+            ? [`Made affordable: ${itemName(e.reward.affordable.item, ownerFaction)}, ${e.reward.affordable.cost} Gold in ${cityName(e.reward.affordable.city)}.`]
+            : [];
+          const buyLine = city
+            ? `Current Buy: ${itemName(city.detail!.producing!, faction(city.owner))}, ${city.detail!.buy_cost} Gold in ${city.name}. ${after.economy.gold >= city.detail!.buy_cost! ? 'Affordable now.' : `${city.detail!.buy_cost! - after.economy.gold} more Gold needed.`}`
+            : 'Choose a city’s production to see its current Buy price.';
+          text.details = [
+            `Treasury: ${after.economy.gold} Gold.`,
+            ...affordable,
+            buyLine,
+            ...(ownerFaction === 'Athens' ? ['+20 Science (Athens).'] : []),
+          ];
         }
         const reward = e.reward;
         const scout = reward.kind === 'FreeScout' ? after.units.find((u) => u.id === reward.unit) : undefined;

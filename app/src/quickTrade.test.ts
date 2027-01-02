@@ -1,8 +1,33 @@
 import { describe, expect, it } from 'vitest';
+import type { DealQuoteCapabilities, QueryResult } from './client';
 import { ROAD_REQUIRED } from './deals';
-import { aiDealTargetForTerms, buildQuickTradeRows, buildResourceTradeRows, buyableResources, canQuoteDeal, dealPrice } from './quickTrade';
-import type { Order, PlayerView, TreatyKind } from './types';
+import { aiDealTargetForTerms, buildQuickTradeRows, buildResourceTradeRows, buyableResources, canQuoteDeal, dealPrice, type DealQuoteClient } from './quickTrade';
+import type { DealSuggestion, Order, PlayerView, ResourceTerm, TreatyKind } from './types';
 import { priceSummary } from './ui/dealQuotes';
+
+const ALL_CAPS: DealQuoteCapabilities = { deals: true, gpt: true, trade: true, teammates: true };
+
+function quoteClient(
+  fn: (
+    from: number,
+    to: number,
+    kind: TreatyKind,
+    gpt?: number,
+    resources?: readonly ResourceTerm[],
+    food?: number,
+    retry?: boolean,
+  ) => DealSuggestion | QueryResult<DealSuggestion>,
+  caps: Partial<DealQuoteCapabilities> = {},
+): DealQuoteClient {
+  const fullCaps: DealQuoteCapabilities = { ...ALL_CAPS, ...caps };
+  return {
+    dealQuoteCapabilities: () => fullCaps,
+    dealQuote: (from, to, kind, gpt = 0, resources = [], food = 0, retry = false) => {
+      const res = fn(from, to, kind, gpt, resources, food, retry);
+      return 'status' in res ? res : { status: 'done', value: res };
+    },
+  };
+}
 
 function makeView(gold = 100): PlayerView {
   return {
@@ -55,7 +80,7 @@ it('Limited wars: quotes no Gold for a Peace that settles occupied cities', () =
   const view = makeView();
   view.diplomacy.relations[0].state = 'War';
   view.diplomacy.actions = [{ order: { type: 'ProposeTreaty', to: 1, kind: 'Peace' }, effective_turn: 11, cost: 0, blocked_reason: null }] as never;
-  const client = { suggestDealGold: () => ({ acceptable: true, gold: -42, affordable: true }) };
+  const client = quoteClient(() => ({ acceptable: true, gold: -42, affordable: true }));
   const row = () => buildQuickTradeRows(view, [], client, 'buy', 'Peace').find((r) => r.team === 1)!;
   expect(row()).toMatchObject({ status: 'willing', gold: -42 });
   view.diplomacy.limited = { target: 3, memory: 20, gold_percent: 0, wars: [{ enemy: 1, cities: [{ city: 9, name: 'Bern', legal: 1, holder: 0, points: 1 }] }] } as never;
@@ -67,18 +92,31 @@ it('Limited wars: quotes no Gold for a Peace that settles occupied cities', () =
   expect(buildQuickTradeRows(view, [sent], client, 'buy', 'Peace').find((r) => r.team === 1)).toMatchObject({ status: 'queued', queuedOrder: sent });
 });
 
-it('asks the connected teammate for paid Alliance and Open Borders prices', () => {
+it('asks the connected teammate for paid Alliance and Open Borders prices, and guards older hosts without teammates support', () => {
   const view = makeView();
   view.players[2].team = 1;
   view.diplomacy.commercial_partners = [2];
-  const client = { suggestDealGold: (_from: number, to: number) => ({
+  const client = quoteClient((_from, to) => ({
     acceptable: to === 2, gold: 10, affordable: true,
-  }) };
+  }));
   for (const kind of ['Alliance', 'OpenBorders'] as const) {
     expect(dealPrice(client, view, [], 1, kind)).toBe(10);
     const rows = buildQuickTradeRows(view, [], client, 'buy', kind);
     expect(rows.find((r) => r.team === 1)?.status).toBe('willing');
   }
+
+  // Older host (`teammates: false`): never queries the secondary seat and never reports a false refusal.
+  const asked: number[] = [];
+  const oldHost = quoteClient((_from, to) => {
+    asked.push(to);
+    return { acceptable: false, gold: 0, affordable: false };
+  }, { teammates: false });
+  for (const kind of ['Alliance', 'OpenBorders'] as const) {
+    expect(dealPrice(oldHost, view, [], 1, kind)).toBeNull();
+    const row = buildQuickTradeRows(view, [], oldHost, 'buy', kind).find((r) => r.team === 1);
+    expect(row).toMatchObject({ status: 'no_quotes', reason: 'Live quotes unavailable here.', canOpenDeal: true });
+  }
+  expect(asked).toEqual([]);
 });
 
 describe('buildQuickTradeRows target-specific replacement budget', () => {
@@ -87,12 +125,10 @@ describe('buildQuickTradeRows target-specific replacement budget', () => {
     const orders: Order[] = [
       { type: 'ProposeTreaty', to: 1, kind: 'OpenBorders', gold: 80 },
     ];
-    const client = {
-      suggestDealGold: (_from: number, to: number, kind: TreatyKind) => {
-        if (to === 1 && kind === 'Alliance') return { acceptable: true, gold: 50, affordable: true };
-        return { acceptable: false, gold: 0, affordable: false };
-      },
-    };
+    const client = quoteClient((_from, to, kind) => {
+      if (to === 1 && kind === 'Alliance') return { acceptable: true, gold: 50, affordable: true };
+      return { acceptable: false, gold: 0, affordable: false };
+    });
 
     const rows = buildQuickTradeRows(view, orders, client, 'buy', 'Alliance');
     const row1 = rows.find((r) => r.team === 1)!;
@@ -109,12 +145,10 @@ describe('buildQuickTradeRows target-specific replacement budget', () => {
       { type: 'ProposeTreaty', to: 1, kind: 'OpenBorders', gold: 80 },
       { type: 'ProposeTreaty', to: 2, kind: 'OpenBorders', gold: 60 },
     ];
-    const client = {
-      suggestDealGold: (_from: number, to: number, kind: TreatyKind) => {
-        if (to === 1 && kind === 'Alliance') return { acceptable: true, gold: 50, affordable: true };
-        return { acceptable: false, gold: 0, affordable: false };
-      },
-    };
+    const client = quoteClient((_from, to, kind) => {
+      if (to === 1 && kind === 'Alliance') return { acceptable: true, gold: 50, affordable: true };
+      return { acceptable: false, gold: 0, affordable: false };
+    });
 
     // Replacing team 1's 80-Gold offer leaves 100 - 60 = 40 Gold (team 2's offer stays).
     const rows = buildQuickTradeRows(view, orders, client, 'buy', 'Alliance');
@@ -135,15 +169,11 @@ describe('buildQuickTradeRows target-specific replacement budget', () => {
 });
 
 describe('canQuoteDeal', () => {
-  it('is true for a local engine, and online only while the host answers quotes', () => {
-    const quote = () => ({ acceptable: true, gold: 0, affordable: true });
+  it('reads dealQuoteCapabilities().deals cleanly for local and online clients', () => {
     expect(canQuoteDeal(null)).toBe(false);
     expect(canQuoteDeal(undefined)).toBe(false);
-    expect(canQuoteDeal({ suggestDealGold: quote })).toBe(true);
-    const ask = () => Promise.resolve(quote());
-    expect(canQuoteDeal({ requestDealGold: ask, canQuoteDeals: () => true })).toBe(true);
-    expect(canQuoteDeal({ requestDealGold: ask, canQuoteDeals: () => false })).toBe(false);
-    expect(canQuoteDeal({ requestDealGold: ask })).toBe(false);
+    expect(canQuoteDeal({ dealQuoteCapabilities: () => ALL_CAPS })).toBe(true);
+    expect(canQuoteDeal({ dealQuoteCapabilities: () => ({ ...ALL_CAPS, deals: false }) })).toBe(false);
   });
 });
 
@@ -165,9 +195,7 @@ describe('buildResourceTradeRows unavailable quotes', () => {
         ],
       },
     } as unknown as PlayerView;
-    const client = {
-      suggestTradeGold: () => ({ acceptable: false, gold: 0, affordable: false, unavailable: true }),
-    };
+    const client = quoteClient(() => ({ acceptable: false, gold: 0, affordable: false, unavailable: true }));
 
     for (const side of ['sell', 'buy'] as const) {
       for (const paymentMode of ['lump', 'gpt'] as const) {
@@ -184,7 +212,7 @@ describe('buildResourceTradeRows unavailable quotes', () => {
 });
 
 describe('buildResourceTradeRows without a road', () => {
-  const client = { suggestTradeGold: () => ({ acceptable: true, gold: 0, affordable: true }) };
+  const client = quoteClient(() => ({ acceptable: true, gold: 0, affordable: true }));
   const roadless = (partners: number[]): PlayerView => {
     const view = makeView();
     view.diplomacy.commercial_partners = partners;
@@ -236,32 +264,29 @@ describe('buildResourceTradeRows without a road', () => {
     view.players[2].team = 1;
     view.diplomacy.spare_supply = { 0: { Iron: 40 }, 2: { Iron: 20 } };
     const asked: number[] = [];
-    const host = (to: number, gpt = 0) => {
+    // Older host (null / teammates: false): never asks the secondary seat, keeps Change terms open.
+    const oldHost = quoteClient((_from, to, _kind, gpt = 0) => {
       asked.push(to);
       return { acceptable: true, gold: -40 - gpt * 24, affordable: true };
-    };
-    // Older host (no `canQuoteDealTeammates` / false): never asks the secondary seat, keeps Change terms open.
-    for (const oldClient of [null, { canQuoteDealTeammates: () => false }] as const) {
+    }, { teammates: false });
+    for (const oldClient of [null, oldHost] as const) {
       for (const side of ['sell', 'buy'] as const) for (const mode of ['lump', 'gpt'] as const) {
-        const row = buildResourceTradeRows(view, [], oldClient, side, 'Iron', mode, host).find((r) => r.team === 1);
+        const row = buildResourceTradeRows(view, [], oldClient, side, 'Iron', mode).find((r) => r.team === 1);
         expect(row).toMatchObject({ status: 'no_quotes', reason: 'Live resource quotes unavailable here.', canQuickOffer: false, canOpenDeal: true });
       }
     }
     expect(asked).toEqual([]);
     // Newer host advertising `deal_quote_teammates`: prices the secondary AI teammate just like a local engine.
-    const newClient = { canQuoteDealTeammates: () => true };
     for (const side of ['sell', 'buy'] as const) for (const mode of ['lump', 'gpt'] as const) {
-      const onlineHost = (to: number, gpt = 0) => {
+      const onlineClient = quoteClient((_from, to, _kind, gpt = 0) => {
         asked.push(to);
         return { acceptable: true, gold: (side === 'sell' ? -40 : 40) - gpt * 24, affordable: true };
-      };
-      const localClient = {
-        suggestTradeGold: (_from: number, to: number, _kind: TreatyKind, gpt = 0) => {
-          expect(to).toBe(2);
-          return { acceptable: true, gold: (side === 'sell' ? -40 : 40) - gpt * 24, affordable: true };
-        },
-      };
-      const onlineRow = buildResourceTradeRows(view, [], newClient, side, 'Iron', mode, onlineHost).find((r) => r.team === 1);
+      });
+      const localClient = quoteClient((_from, to, _kind, gpt = 0) => {
+        expect(to).toBe(2);
+        return { acceptable: true, gold: (side === 'sell' ? -40 : 40) - gpt * 24, affordable: true };
+      });
+      const onlineRow = buildResourceTradeRows(view, [], onlineClient, side, 'Iron', mode).find((r) => r.team === 1);
       const localRow = buildResourceTradeRows(view, [], localClient, side, 'Iron', mode).find((r) => r.team === 1);
       expect(onlineRow).toEqual(localRow);
       expect(onlineRow?.status).toBe('willing');
@@ -277,11 +302,11 @@ describe('Quick deals quantities', () => {
     view.players.push({ ...view.players[1], id: 3 });
     view.diplomacy.spare_supply = { 0: { Coal: 0 }, 1: { Coal: 10 }, 2: { Coal: 20 }, 3: { Coal: 40 } };
     const seen: number[] = [];
-    const rows = buildResourceTradeRows(view, [], { suggestTradeGold: (_, to, kind, gpt, terms) => {
+    const rows = buildResourceTradeRows(view, [], quoteClient((_, to, kind, gpt, terms) => {
       seen.push(to);
       expect([kind, gpt, terms]).toEqual(['Trade', 0, [{ resource: 'Coal', amount: -30 }]]);
       return { acceptable: true, gold: 72, affordable: true };
-    } }, 'buy', 'Coal', 'lump', undefined, 30);
+    }), 'buy', 'Coal', 'lump', 30);
     expect(seen).toEqual([3]);
     expect(rows[0]).toMatchObject({ team: 1, gold: 72, canQuickOffer: true });
     expect(rows[1]).toMatchObject({ team: 2, reason: 'They have only 20 Coal free.', canQuickOffer: false });
@@ -292,20 +317,20 @@ describe('Quick deals quantities', () => {
     view.players.push({ ...view.players[1], id: 3 });
     view.diplomacy.commercial_partners = [1, 2, 3];
     view.diplomacy.exportable_food = [[1, 1], [2, 2], [3, 5]];
-    const rows = buildResourceTradeRows(view, [], { suggestTradeGold: (_, to, kind, gpt = 0, terms, food) => {
+    const rows = buildResourceTradeRows(view, [], quoteClient((_, to, kind, gpt = 0, terms, food) => {
       expect([to, kind, terms, food]).toEqual([3, 'Trade', [], 4]);
       return { acceptable: true, gold: -80 - gpt * 24, affordable: true };
-    } }, 'sell', 'Food', 'gpt', undefined, 4);
+    }), 'sell', 'Food', 'gpt', 4);
     expect(rows[0]).toMatchObject({ team: 1, gpt: -3, canQuickOffer: true });
     expect(rows[1]).toMatchObject({ team: 2, reason: 'You can supply up to 2 Food a turn.', canQuickOffer: false });
-    const onlineOld = buildResourceTradeRows(view, [], null, 'sell', 'Food', 'lump',
-      () => { throw Error('Older host cannot quote a secondary seat'); }, 4);
+    const onlineOld = buildResourceTradeRows(view, [], quoteClient(() => {
+      throw Error('Older host cannot quote a secondary seat');
+    }, { teammates: false }), 'sell', 'Food', 'lump', 4);
     expect(onlineOld.find((r) => r.team === 1)).toMatchObject({ status: 'no_quotes', canOpenDeal: true });
-    const onlineNew = buildResourceTradeRows(view, [], { canQuoteDealTeammates: () => true }, 'sell', 'Food', 'gpt',
-      (to, gpt = 0, terms, food) => {
-        expect([to, terms, food]).toEqual([3, [], 4]);
-        return { acceptable: true, gold: -80 - gpt * 24, affordable: true };
-      }, 4);
+    const onlineNew = buildResourceTradeRows(view, [], quoteClient((_, to, _kind, gpt = 0, terms, food) => {
+      expect([to, terms, food]).toEqual([3, [], 4]);
+      return { acceptable: true, gold: -80 - gpt * 24, affordable: true };
+    }), 'sell', 'Food', 'gpt', 4);
     expect(onlineNew[0]).toEqual(rows[0]);
   });
 
@@ -314,7 +339,7 @@ describe('Quick deals quantities', () => {
       const view = makeView();
       view.players[id].faction = 'Inca';
       view.diplomacy.met = [0, 1];
-      const [row] = buildResourceTradeRows(view, [], { suggestTradeGold: () => { throw Error('Gold quote'); } }, 'buy', 'Food', 'lump');
+      const [row] = buildResourceTradeRows(view, [], quoteClient(() => { throw Error('Gold quote'); }), 'buy', 'Food', 'lump');
       expect(row).toMatchObject({ gold: null, canOpenDeal: true, canQuickOffer: false });
       expect(row.reason).toContain('no Gold');
     }

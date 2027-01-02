@@ -628,7 +628,6 @@ impl Guess {
             science: living(self.science),
             power: living(self.power),
             lead_percent: 0,
-            wild_called_turn: None,
         }
     }
 }

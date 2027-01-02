@@ -913,12 +913,6 @@ pub enum Event {
         retired: u8,
         of: u8,
     },
-    /// The Celts called the warbands (`Action::CallTheWild`): `camps` new wild camps stand in their
-    /// territory (each also has a full-log `BarbarianCampSpawned`). Public.
-    WildCalled {
-        player: PlayerId,
-        camps: u32,
-    },
     /// An empire spent a broadcast's free technologies (`Action::ChooseFreeTechs`). Each also
     /// has its own `TechResearched` line. Visible to the chooser's team.
     FreeTechsChosen {

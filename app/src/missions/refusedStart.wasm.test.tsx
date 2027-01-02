@@ -124,9 +124,9 @@ describe('a refused start', () => {
   });
 
   it('asks for no great deed', () => {
-    const m = missionTrees()!.get('Celts')!.missions.find((x) => x.great_deed !== undefined)!, base = stand('Celts', m, 'available');
-    const wild = { with_camp: 0, cities: 1, blocker: null } as never;
-    const v = { ...base, deed_preview: { chapter: m.chapter, route: m.route, actions: { wild } } } as unknown as PlayerView;
+    const m = missionTrees()!.get('Athens')!.missions.find((x) => x.great_deed !== undefined)!, base = stand('Athens', m, 'available');
+    const broadcast = { blocker: null } as never;
+    const v = { ...base, deed_preview: { chapter: m.chapter, route: m.route, actions: { broadcast } } } as unknown as PlayerView;
     const orders: Order[] = [{ type: 'PursueMission', chapter: m.chapter, route: m.route, city: home }];
     useGame.setState({ client, views: [v], humans: [0], seat: 0, orders: [orders], errors: [[]] });
     render(<><SidebarMissions view={v} /><div data-testid="deed"><GoalActionRow /></div></>);

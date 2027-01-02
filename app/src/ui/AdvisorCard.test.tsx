@@ -615,7 +615,7 @@ it('shows reachable What would it take? deals guidance when mounted with a quote
   };
   const seenBeforeDeals = ['welcome', 'report', 'howToWin', 'cities', 'mapYields', 'diplomacy', 'autoExplore', 'tileImprovements', 'productionQueue'];
   const quoteClient = Object.assign(Object.create(Object.getPrototypeOf(client)), client, {
-    suggestDealGold: vi.fn(),
+    dealQuoteCapabilities: () => ({ deals: true, gpt: true, trade: true, teammates: true }),
   });
   act(() => {
     useGame.setState({ client: quoteClient, views: [dealView], selection: null });
@@ -627,9 +627,9 @@ it('shows reachable What would it take? deals guidance when mounted with a quote
   expect(card.textContent).toContain('What would it take?');
   expect(card.textContent).not.toContain('Step 1 of 2');
 
-  // Without suggestDealGold on the client (e.g. remote multiplayer), the mounted card omits it.
+  // Without deal quote support on the client (e.g. an older remote host), the mounted card omits it.
   const noQuoteClient = Object.assign(Object.create(Object.getPrototypeOf(client)), client, {
-    suggestDealGold: undefined,
+    dealQuoteCapabilities: () => ({ deals: false, gpt: false, trade: false, teammates: false }),
   });
   act(() => {
     useGame.setState({ client: noQuoteClient });
@@ -657,7 +657,7 @@ it('names Offer Peace in mounted deals guidance for a wartime Peace-only rival',
   };
   const seenBeforeDeals = ['welcome', 'report', 'howToWin', 'cities', 'mapYields', 'diplomacy', 'autoExplore', 'tileImprovements', 'productionQueue'];
   const quoteClient = Object.assign(Object.create(Object.getPrototypeOf(client)), client, {
-    suggestDealGold: vi.fn(),
+    dealQuoteCapabilities: () => ({ deals: true, gpt: true, trade: true, teammates: true }),
   });
   act(() => {
     useGame.setState({ client: quoteClient, views: [peaceView], selection: null });

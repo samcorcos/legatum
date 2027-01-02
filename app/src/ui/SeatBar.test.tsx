@@ -9,7 +9,7 @@ import { readyAndPass, confirmEndTurn, requestReady, SeatBar } from './SeatBar';
 import { turnFlowFixture } from '../test/turnFlowFixture';
 import { skipSelected, sleepSelected } from '../commands';
 import { decodeOrders } from '../orderDecoding';
-import { wildState } from '../test/goalActionsFixture';
+import { broadcastState } from '../test/goalActionsFixture';
 import { empireTitle } from '../empires';
 import { withThe } from '../resources';
 import { teamName } from '../diplomacy';
@@ -63,7 +63,7 @@ function soloFixture() {
 }
 
 it('a broken unit order leads the CTA even when a faction action first becomes ready', () => {
-  const client = new FixtureClient(); client.load(JSON.stringify(wildState()));
+  const client = new FixtureClient(); client.load(JSON.stringify(broadcastState()));
   const view = client.view(0), unit = view.units.find((u) => u.owner === view.me)!;
   act(() => useGame.setState({ client, views: [view], humans: [0], seat: 0, ready: [false],
     orders: [[{ type: 'SleepUnit', unit: unit.id }]], errors: [[{ index: 0, message: 'Invalid order' }]], selection: { kind: 'unit', id: unit.id } }));

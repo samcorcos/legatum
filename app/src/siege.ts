@@ -480,11 +480,11 @@ function turn1AdjReach(
 /** A unit's strength in a strike on a city tile. Charging the city itself (not its garrison), a horse pays core's mounted penalty (`combat::mounted_city_penalty`); armour pays core's close-terrain penalty (`combat::armour_close_terrain_penalty`) against both the city and its garrison; a Spartan Hoplite beside another friendly Hoplite adds `HOPLITE_PHALANX_STRENGTH`. */
 function strikeStrength(view: PlayerView, u: UnitView, mode: 'ranged' | 'melee', atCity: boolean, phalanx = false): number {
   const faction = factionOf(view, u.owner);
-  if (mode === 'ranged') return unitRangedStrength(u.kind, u.hp, faction, u.level ?? 0, view.rule_experiments).total - handicapLoss(u, u.ranged);
+  if (mode === 'ranged') return unitRangedStrength(u.kind, u.hp, faction, u.level ?? 0).total - handicapLoss(u, u.ranged);
   const f = faction ?? 'India';
   const penalty = (atCity ? mountedCityPenalty(f, u.kind, false) : 0) + armourCloseTerrainPenalty(f, u.kind, false, 'Plains', true);
   const bonus = phalanx && isHoplite(view, u) ? HOPLITE_PHALANX_STRENGTH : 0;
-  return unitAttackStrength(u.kind, u.hp, faction, u.level ?? 0, view.rule_experiments).total + bonus - penalty - handicapLoss(u, u.strength);
+  return unitAttackStrength(u.kind, u.hp, faction, u.level ?? 0).total + bonus - penalty - handicapLoss(u, u.strength);
 }
 
 /**
@@ -672,7 +672,7 @@ export function captureForecast(view: PlayerView, cityId: number, attackers: rea
     const atkBonus = fightClassBonus(m.u.kind, garrison.kind, true, shot, factionOf(view, m.u.owner)).bonus;
     const defBonus = fightClassBonus(garrison.kind, m.u.kind, false, shot, garrisonFaction).bonus
       + (defPhalanx ? HOPLITE_PHALANX_STRENGTH : 0);
-    const def = unitDefenseStrength(garrison.kind, Math.max(1, defHp), garrisonTerrain, garrison.fortify, garrisonFaction, garrison.level ?? 0, view.rule_experiments).total - handicapLoss(garrison, garrison.strength) + defBonus;
+    const def = unitDefenseStrength(garrison.kind, Math.max(1, defHp), garrisonTerrain, garrison.fortify, garrisonFaction, garrison.level ?? 0).total - handicapLoss(garrison, garrison.strength) + defBonus;
     return damage(strikeStrength(view, m.u, m.mode, false, atkPhalanx) + atkBonus, def, 100);
   };
   const applyStage = (

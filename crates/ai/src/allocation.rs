@@ -390,10 +390,7 @@ pub(crate) mod tests {
             | Order::UpgradeAircraft { plane, .. } => *plane == uid,
             Order::Action { action } => match action {
                 Action::RetireVeteran { unit } => *unit == uid,
-                Action::Tomb { .. }
-                | Action::Broadcast
-                | Action::ChooseFreeTechs { .. }
-                | Action::CallTheWild => false,
+                Action::Tomb { .. } | Action::Broadcast | Action::ChooseFreeTechs { .. } => false,
             },
             Order::DeclareWar { .. }
             | Order::BreakTreaty { .. }

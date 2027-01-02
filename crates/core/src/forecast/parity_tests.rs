@@ -245,16 +245,6 @@ fn a_fight_between_units_has_the_turns_lines() {
         assert!(side.parts.iter().any(|(l, _)| l == combat::PHALANX_LABEL));
     }
 
-    // Cossacks at home, attacking and defending.
-    let (mut d, _) = Duel::new(Russia, Cavalry, Melee).against(India, Musketman);
-    d.s.map.get_mut(at(4, 5)).unwrap().owner = Some(P0);
-    d.single("Cossack attacks", &["homeland"]);
-    d.river();
-    d.single("Cossack attacks over a river", &["homeland"]);
-    let (mut d, _) = Duel::new(India, Musketman, Melee).against(Russia, Cavalry);
-    d.s.map.get_mut(at(7, 5)).unwrap().owner = Some(P2);
-    d.single("Cossack defends", &["homeland"]);
-
     // The faction units' own lines.
     let (mut d, _) = Duel::new(Switzerland, Pikeman, Melee).against(India, Knight);
     d.single("Reisläufer attacks", &["Reisläufer"]);
@@ -270,10 +260,7 @@ fn a_fight_between_units_has_the_turns_lines() {
     let (mut d, _) = Duel::new(Mongols, crate::data::KESHIG_KIND, Ranged).against(India, Spearman);
     d.single("Keshig shoots", &[]);
     let (mut d, _) = Duel::new(Russia, Spearman, Melee).against(Russia, Spearman);
-    d.single("Mass Conscription", &["Mass Conscription (−10%)"]);
-    let (mut d, _) = Duel::new(Russia, Spearman, Melee).against(Russia, Spearman);
-    d.s.setup.rule_experiments.peoples_test = true;
-    d.single("The peoples test", &["Mass Conscription (−20%)"]);
+    d.single("Mass Conscription", &["Mass Conscription (−20%)"]);
 }
 
 #[test]
@@ -442,7 +429,7 @@ fn an_attack_on_a_city_has_the_turns_lines_and_damage_in_both_forecasts() {
             (India, FieldCannon, Ranged, vec![], ""),
             (India, Artillery, Ranged, vec![], ""),
             (Celts, Phalangite, Melee, vec![], "furious charge"),
-            (Russia, Cavalry, Melee, vec![], "homeland"),
+            (Russia, Cavalry, Melee, vec![], "Mass Conscription"),
         ] {
             for river in [false, true] {
                 let (mut d, _) = Duel::new(faction, kind, mode).at_city(200, walls);
@@ -688,7 +675,7 @@ fn a_citys_own_shot_has_the_turns_lines_and_damage() {
     for (faction, kind, perks, expect) in [
         (India, Spearman, vec![], "Fortified"),
         (Sparta, Spearman, vec![], "Phalanx"),
-        (Russia, Cavalry, vec![], "homeland"),
+        (Russia, Cavalry, vec![], "Mass Conscription"),
         (Celts, Phalangite, vec![], "no shield wall"),
         (India, Spearman, vec![Bulwark, HoldTheLine], "Bulwark"),
         (India, Horseman, vec![Charge, HeavyArmour], "Heavy Armour"),

@@ -21,7 +21,7 @@ import { undeliveredTrades } from '../undelivered';
 import { useAdvisor } from '../ui/advisorModel';
 import { Amounts } from '../ui/Amounts';
 import { BreakdownTable, Icon, signed } from '../ui/bits';
-import { useHostResourceQuotes } from '../ui/dealQuotes';
+import { useResourceQuoteOptions } from '../ui/dealQuotes';
 import { diplomacyDesk } from '../ui/diplomacyParts';
 import { AnswerRow } from '../ui/AnswerRow';
 import { EmpireMark } from '../ui/EmpireIdentity';
@@ -237,7 +237,7 @@ function Deals({ view }: { view: PlayerView }) {
 interface BestOffer { name: string; gold: number; gain: number }
 /** The empire that pays most for ten of each material you have ten of, where that beats the market. */
 function useBestOffers(view: PlayerView, orders: Order[], errors: OrderError[], kinds: { kind: SupplyKind; blocked?: string }[], on: boolean): Map<SupplyKind, BestOffer> {
-  const client = useGame((s) => s.client), quote = useHostResourceQuotes(view, false, LOT), names = kinds.filter((k) => !k.blocked).map((k) => k.kind).join(), engine = useEngine();
+  const client = useGame((s) => s.client), quote = useResourceQuoteOptions(view, LOT), names = kinds.filter((k) => !k.blocked).map((k) => k.kind).join(), engine = useEngine();
   return useMemo(() => {
     const out = new Map<SupplyKind, BestOffer>();
     if (!on || !tradesFood(view) || isNoGoldPlayer(view)) return out;
@@ -245,12 +245,12 @@ function useBestOffers(view: PlayerView, orders: Order[], errors: OrderError[], 
       // No quote yet is no answer: an offer can't beat a price nobody has worked out.
       const market = marketPrice(view, kind, LOT);
       if (!market) continue;
-      const row = buildResourceTradeRows(view, orders, client, 'sell', kind, 'lump', quote, LOT, errors).filter((r) => r.status === 'willing').sort((a, b) => a.gold! - b.gold!)[0];
+      const row = buildResourceTradeRows(view, orders, client, 'sell', kind, 'lump', LOT, errors, quote).filter((r) => r.status === 'willing').sort((a, b) => a.gold! - b.gold!)[0];
       const gold = row ? -row.gold! : 0;
       if (row && gold > market.sell) out.set(kind, { name: empireTitle(view, row.team), gold, gain: gold - market.sell });
     }
     return out;
-  }, [view, orders, errors, client, quote, names, on, engine]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [view, orders, errors, client, quote.tick, quote.retry, quote.waiting, names, on, engine]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
 /** One material, or Food: trade it at the market, or with an empire. */
@@ -336,8 +336,8 @@ function marketGold(deal: Deal): number | null {
 /** What each empire pays or asks for the amount, the best first. */
 function useEmpirePrices(deal: Deal, mode: PaymentMode, on = true): ResourceTradeRow[] {
   const { view, orders, errors, side, good, amount } = deal, client = useGame((s) => s.client), valid = on && validFor(deal);
-  const quote = useHostResourceQuotes(view, mode === 'gpt', valid ? amount : 0), engine = useEngine();
-  return useMemo(() => (valid ? buildResourceTradeRows(view, orders, client, side, good, mode, quote, amount, errors) : []), [view, orders, errors, client, side, good, mode, quote, amount, valid, engine]); // eslint-disable-line react-hooks/exhaustive-deps
+  const quote = useResourceQuoteOptions(view, valid ? amount : 0), engine = useEngine();
+  return useMemo(() => (valid ? buildResourceTradeRows(view, orders, client, side, good, mode, amount, errors, quote) : []), [view, orders, errors, client, side, good, mode, amount, valid, engine, quote.tick, quote.retry, quote.waiting]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 /** How much better than the market an empire's price at once is, in Gold: below 0 is worse. */
 function gainOf(r: ResourceTradeRow, deal: Deal): number | null {

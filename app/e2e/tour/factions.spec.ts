@@ -10,10 +10,10 @@ import { coreFixture } from '../../src/test/coreFixture';
 import { improvementCity } from '../../src/test/improvementsFixture';
 import { wallsFixture } from '../../src/test/wallsFixture';
 import { forgeWallsFixture } from '../../src/test/forgeWallsFixture';
-import { broadcastCoreSave, freeTechsCoreSave, retireCoreSave, wildClearedCoreSave, wildCoreSave, wildState } from '../../src/test/goalActionsFixture';
+import { broadcastCoreSave, freeTechsCoreSave, retireCoreSave } from '../../src/test/goalActionsFixture';
 import { meetAll } from '../../src/test/fixtureEngine';
 import { researchFixture } from '../../src/test/researchFixture';
-import { SIZES, centred, dismissCelebrations, expectDockWhole, expectRaceWhole, frameHall, loadFixture, openReport, parkMouse, selectThing, shot, stageHallReport, type GameWindow } from './helpers';
+import { SIZES, centred, dismissCelebrations, expectRaceWhole, frameHall, loadFixture, openReport, parkMouse, selectThing, shot, stageHallReport, type GameWindow } from './helpers';
 
 // Each test starts from its own save, so tests can run on separate workers.
 test.describe.configure({ mode: 'parallel' });
@@ -221,49 +221,6 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
       await expect(p.getByRole('complementary', { name: 'Turn report' })).toContainText('3 of 3 toward Honour the Veterans');
       await shot(p, size, '93g-retire-goal-report');
     } finally { await done.close(); }
-
-    // The Celts: Call the Wild in the race panel, the confirm, the camps ghosted on the map.
-    const wild = await soloContext(browser, { baseURL, viewport: { width: size.width, height: size.height } });
-    try {
-      const p = await wild.newPage();
-      await loadFixture(p, wildCoreSave(), 100);
-      await revealSidebar(p, 'goal');
-      const wrow = p.locator('[data-goal-action="CallTheWild"]');
-      await expect(wrow).toContainText('0 of 3 cities have a wild camp');
-      await p.mouse.move(5, size.height / 2);
-      await expectRaceWhole(p);
-      await expectDockWhole(p);
-      await shot(p, size, '93h-wild-action-row');
-      await wrow.getByRole('button', { name: /^Raise the Warbands/ }).click();
-      const wd = p.locator('dialog[data-goal-dialog="CallTheWild"][open]');
-      await expect(wd.locator('tbody tr')).toHaveCount(3);
-      await expect(wd.getByRole('button', { name: 'Raise the Warbands' })).toBeFocused();
-      await p.mouse.move(5, size.height / 2);
-      await shot(p, size, '93i-wild-confirm');
-      await wd.getByRole('button', { name: 'Raise the Warbands' }).click();
-      await expect(wrow).toContainText('Ordered');
-      await p.evaluate(() => { const g = (window as unknown as GameWindow).legatum.getState(); g.select(null); g.jumpTo({ q: 9, r: 11 }); });
-      await p.mouse.move(5, size.height / 2);
-      await shot(p, size, '93j-wild-ordered-camps-marked');
-      await endPlanning(p);
-      await expect(p.getByTestId('turn-number')).toHaveText('101');
-      await dismissCelebrations(p);
-      await expect(wrow).toContainText('3 of 3 cities have a wild camp');
-      await p.mouse.move(5, size.height / 2);
-      await shot(p, size, '93l-wild-camps-standing');
-    } finally { await wild.close(); }
-
-    // A rival clears a camp: the count of cities with one drops.
-    const cleared = await soloContext(browser, { baseURL, viewport: { width: size.width, height: size.height } });
-    try {
-      const p = await cleared.newPage();
-      await loadFixture(p, wildClearedCoreSave(), 101);
-      await endPlanning(p);
-      await expect(p.getByTestId('turn-number')).toHaveText('102');
-      await dismissCelebrations(p);
-      await expect(p.locator('[data-goal-action="CallTheWild"]')).toContainText('2 of 3 cities have a wild camp');
-      await shot(p, size, '93n-wild-camp-cleared');
-    } finally { await cleared.close(); }
   });
 
   test('Athens sheet states the drawback', async ({ page }) => {
@@ -362,14 +319,5 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await expect(flowerCard).toContainText('gains 1 population');
     await expect(flowerCard.locator('.moment-vignette')).toHaveAttribute('src', /moment-growth-104/);
     await shot(page, size, '04-flower-wars');
-  });
-
-  test('Celts: warbands action is visible', async ({ page }) => {
-    const state = wildState();
-    await loadFixture(page, coreFixture(state), state.turn);
-    const button = page.locator('[data-goal-action="CallTheWild"] .goal-action-btn');
-    await expect(button).toBeEnabled();
-    await button.scrollIntoViewIfNeeded();
-    await shot(page, size, '04-celts-war-bands');
   });
 });

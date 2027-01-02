@@ -3,7 +3,7 @@ import { coreFixture } from './coreFixture';
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { BUILDING_NAME, BUILDING_STATS, FACTIONS, GREAT_WORKS, TECHS, UNIT_KINDS, greatWorkRequirement, unitStatsFor } from '../data';
+import { BUILDING_NAME, BUILDING_STATS, FACTIONS, GREAT_WORKS, TECHS, UNIT_KINDS, costInFactionYield, effectiveUnitCost, greatWorkRequirement, unitStatsFor } from '../data';
 import { fromOffset, hexEq, within } from '../hex';
 import type { Breakdown, BuildingKind, Event, Order, ProductionItem, TechId, UnitKind } from '../types';
 import { WasmClient } from '../wasmClient';
@@ -386,7 +386,7 @@ describe.skipIf(!available)('WASM purchase behavior', () => {
     expect(core.view(0).research.queue).toEqual([]);
   });
 
-  it.each(FACTIONS.filter((f) => f !== 'Egypt' && f !== 'Inca'))('Inheritance purchases and infantry upgrades retain %s', (faction) => {
+  it.each(FACTIONS.filter((f) => f !== 'Egypt' && f !== 'Inca' && f !== 'Celts'))('Inheritance purchases and infantry upgrades retain %s', (faction) => {
     const { s, a, b } = fixture();
     s.players[0].faction = faction;
     // Keep the unit line at Musketman while retaining the Research Lab unlocks.
@@ -395,8 +395,8 @@ describe.skipIf(!available)('WASM purchase behavior', () => {
     a.buildings = ['University'];
     a.producing = null;
     b.producing = null;
-    // The Research Lab costs 10 Oil, the Pikeman’s upgrade 10 Niter, and the Musketman 10 for the build and 10 for the one bought beside it.
-    s.players[0].stock = { Niter: 30, Oil: 10 };
+    // The Research Lab costs 10 Oil, the Pikeman’s upgrade 10 Niter, and the Musketman 10 for the build and 10 for the one bought beside it (Russia’s Conscript trains two at a time, so 20 each).
+    s.players[0].stock = { Niter: faction === 'Russia' ? 50 : 30, Oil: 10 };
     const infantry = spawnUnit(s, 0, 'Pikeman', b.pos, false);
     const coreItem = { kind: 'Building', building: 'ResearchLab' } as const;
     const assault = { kind: 'Unit', unit: 'Musketman' } as const;
@@ -877,6 +877,36 @@ describe.skipIf(!available)('WASM purchase behavior', () => {
       expect(detail.production_stored).toBe(stored);
       expect(detail.idle_production_cap).toBe(cap);
       expect(detail.idle_production_waste).toBe(Math.min(detail.yields.total.production, Math.max(0, detail.yields.total.production - (cap - stored))));
+    }
+  });
+
+  it('effectiveUnitCost matches core city build costs for Russia (including Conscript) and every other people', () => {
+    for (const faction of FACTIONS) {
+      const { s, a } = fixture();
+      s.players[0].faction = faction;
+      // Know every tech except MilitaryScience (-10% non-air discount) so every unit appears at its base faction price.
+      s.players[0].techs = TECHS.filter((t) => t !== 'MilitaryScience');
+      a.population = 8;
+      a.buildings = ['Workshop', 'Forge', 'Factory', 'MunitionsWorks', 'ChipFab', 'HaberBoschPlant'];
+      a.producing = null;
+      const core = makeCore();
+      core.load(coreFixture(s));
+      const options = core.view(0).cities.find((c) => c.id === a.id)!.detail!.options;
+      const unitOptions = options.filter((o) => o.item.kind === 'Unit' && o.item.unit !== 'Settler');
+      expect(unitOptions.length, faction).toBeGreaterThan(0);
+      for (const opt of unitOptions) {
+        if (opt.item.kind !== 'Unit') continue;
+        // Sparta charges a 1.5x non-military premium on Scouts (outside effectiveUnitCost).
+        if (faction === 'Sparta' && opt.item.unit === 'Scout') continue;
+        const expected = costInFactionYield(faction, effectiveUnitCost(faction, opt.item.unit));
+        expect(opt.cost, `${faction} ${opt.item.unit}`).toBe(expected);
+      }
+      if (faction === 'Russia') {
+        expect(effectiveUnitCost('Russia', 'Musketman')).toBe(52);
+        expect(effectiveUnitCost('Russia', 'Spearman')).toBe(20);
+        expect(effectiveUnitCost('Russia', 'Scout')).toBe(unitStatsFor('Russia', 'Scout').cost);
+        expect(effectiveUnitCost('Russia', 'Fighter')).toBe(unitStatsFor('Russia', 'Fighter').cost);
+      }
     }
   });
 

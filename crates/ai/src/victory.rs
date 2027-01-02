@@ -6,7 +6,6 @@
 //! Only our fogged view, public standings and the same faction rules available to players
 //! enter the estimates. The opening and tactical defense keep their existing priorities.
 
-use crate::goal_actions::GREAT_DEED_WEIGHT;
 use crate::scripted::Planner;
 use legatum_core::data;
 use legatum_core::missions::MISSION_VP;
@@ -162,49 +161,8 @@ impl Planner<'_> {
             && self.rule_on(legatum_core::experiments::FactionRule::CeltsNoKeep)
     }
 
-    /// VP a sack of `city` brings through the warband camp it raises: the camp stands on a free
-    /// tile within `SACK_CAMP_RADIUS` of the ruins, and it completes Raise the Warbands when it
-    /// lands in the territory of the one city of ours that has no camp yet while the goal is not
-    /// held. Zero otherwise; the camp's raids and denied tiles are not priced.
-    pub(crate) fn sack_camp_vp(&self, city: &CityView) -> i32 {
-        use legatum_core::rules::barbarians::{RITE_MIN_CAMP_DISTANCE, SACK_CAMP_RADIUS};
-        let v = self.view();
-        if !self.sacks_city(city)
-            || !self.rule_on(legatum_core::experiments::FactionRule::CeltsSack)
-            || v.faction_goal.as_ref().is_none_or(|g| g.done)
-        {
-            return 0;
-        }
-        let camps: Vec<legatum_core::Hex> = v.barbarian_camps.iter().map(|c| c.pos).collect();
-        let campless: Vec<&CityView> = self
-            .ctx
-            .own_cities
-            .iter()
-            .copied()
-            .filter(|c| {
-                c.detail
-                    .as_ref()
-                    .is_some_and(|d| !d.territory.iter().any(|h| camps.contains(h)))
-            })
-            .collect();
-        let [last] = campless.as_slice() else {
-            return 0;
-        };
-        let reaches = last.detail.as_ref().is_some_and(|d| {
-            d.territory.iter().any(|h| {
-                h.distance(city.pos) <= SACK_CAMP_RADIUS
-                    && *h != city.pos
-                    && camps
-                        .iter()
-                        .all(|c| c.distance(*h) >= RITE_MIN_CAMP_DISTANCE)
-            })
-        });
-        if reaches { GREAT_DEED_WEIGHT as i32 } else { 0 }
-    }
-
     /// Gene `sack_commit`: a Celtic Contain war is declared only with a funded siege route to a
-    /// named city, as Sparta's is (`contain_commit`): a war the Celts cannot pay for in
-    /// sacks costs them their Raise the Warbands camps and their cities for nothing.
+    /// named city, as Sparta's is (`contain_commit`).
     pub(crate) fn sack_commits(&self) -> bool {
         self.sacks() && self.decisions.sack_commit > 0
     }

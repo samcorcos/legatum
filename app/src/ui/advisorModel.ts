@@ -30,7 +30,8 @@ import { refusedAmong, refusedBuild, refusedTechs, sameUnitOrder } from './advis
 import { effectiveTipLog, IMPORTANT_TIPS, introducedNow, missionWonderTip, openCityStep, peaceUnderWay, strategyTip, supportSuggestion, tipKind, type TipKind, type TipLog } from './advisorTips';
 import type { LockLog } from './advisorTips';
 import { celticSack, occupiedCityName } from './forecastWarnings';
-import { heldProgress, siteOption } from './productionChoices';
+import { heldProgress, prefersWaterSite, siteOption, tileBordersWater } from './productionChoices';
+import { availableWonderSites } from '../map/tilePickers';
 import type { Show } from './ask/questions';
 import { perkName } from '../promotion';
 import { possessiveName } from '../plural';
@@ -410,16 +411,25 @@ function advisorUnitLabel(v: PlayerView, u: UnitView): string {
 }
 const selected = (ctx: AdvisorContext, kind: string, id: number) => ctx.selection?.kind === kind && ctx.selection.id === id;
 
-/** The AI's plan can pick a world wonder's tile that isn't the one holding its progress. The advisor names the tile that holds it, as the build card and the map's chip do. */
-function onHeldTile(city: CityView, item: ProductionItem): ProductionItem {
+/**
+ * The AI's plan can pick a world wonder's tile that differs from the tile holding its progress or
+ * (for Marib Dam and Grand Canal) the map's `"By water"` suggestion. Keep the advisor's ringed tile
+ * aligned with the build card and placement overlay, excluding tiles already claimed by another queued wonder.
+ */
+function onHeldTile(view: PlayerView, city: CityView, item: ProductionItem, orders: Order[]): ProductionItem {
   if (item.kind !== 'Wonder' || !city.detail) return item;
-  const held = siteOption(city.detail.options.filter((o) => o.item.kind === 'Wonder' && o.item.building === item.building), () => false, city.detail.producing);
-  return held && heldProgress(held, city.detail.producing) > 0 ? held.item : item;
+  const available = availableWonderSites(city.detail, city.id, item.building, 'build', orders).map((s) => s.option);
+  const pool = available.length ? available : city.detail.options.filter((o) => o.item.kind === 'Wonder' && o.item.building === item.building);
+  const picked = siteOption(pool, () => false, city.detail.producing, view);
+  if (!picked || picked.item.kind !== 'Wonder') return item;
+  if (heldProgress(picked, city.detail.producing) > 0) return picked.item;
+  if (prefersWaterSite(item.building) && tileBordersWater(view, picked.item.tile)) return picked.item;
+  return item;
 }
 
 function citySuggestion(ctx: AdvisorContext, city: CityView, order?: Extract<Order, { type: 'SetProduction' | 'SetProductionQueue' }>, refused = false): Suggestion {
   const planned = order?.type === 'SetProduction' ? order.item : order?.queue[0];
-  const item = planned && onHeldTile(city, planned);
+  const item = planned && onHeldTile(ctx.view, city, planned, ctx.orders);
   const upgradeWalls = item?.kind === 'Building' && item.building === 'UpgradeWalls';
   const repairsWalls = city.walls && item?.kind === 'Building' && item.building === 'Walls';
   const name = item && (upgradeWalls ? wallsUpgradeName(city.walls_upgrades ?? 0, itemName({ kind: 'Building', building: 'Walls' }, factionOf(ctx.view))) : itemName(item, factionOf(ctx.view)));

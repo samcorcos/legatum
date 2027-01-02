@@ -12,18 +12,18 @@ import { clearUnitOrder } from './orders';
 import { empireHolds } from './resources';
 import type { GoalCityView, Hex, Order, PlayerView, UnitId } from './types';
 
-export type GoalKind = 'Broadcast' | 'CallTheWild' | 'Tomb';
+export type GoalKind = 'Broadcast' | 'Tomb';
 /** What the confirm weighs (the store's `goalDialog`). */
-type GoalDialog = 'Broadcast' | 'CallTheWild' | 'RetireVeteran' | 'Tomb' | 'TombPause';
+type GoalDialog = 'Broadcast' | 'RetireVeteran' | 'Tomb' | 'TombPause';
 
 /** Which of the viewer's goal actions exists (the faction's) and whether it can be ordered, with its mission begun this turn too. */
 export function goalActionState(standing: PlayerView, orders: readonly Order[]): { kind: GoalKind; blocker: string | null; ordered: boolean } | null {
   const view = missionsLaid(standing, orders);
   if (!greatDeedOpen(view)) return null;
-  const broadcast = view.actions?.broadcast, wild = view.actions?.wild, tomb = view.actions?.tomb;
-  const kind: GoalKind | null = broadcast ? 'Broadcast' : wild ? 'CallTheWild' : tomb ? 'Tomb' : null;
+  const broadcast = view.actions?.broadcast, tomb = view.actions?.tomb;
+  const kind: GoalKind | null = broadcast ? 'Broadcast' : tomb ? 'Tomb' : null;
   if (!kind) return null;
-  const blocker = (broadcast ?? wild ?? tomb)?.blocker ?? null;
+  const blocker = (broadcast ?? tomb)?.blocker ?? null;
   return { kind, blocker, ordered: !!pendingAction(orders, kind) };
 }
 
@@ -37,7 +37,6 @@ export function goalDialogAvailable(view: PlayerView, dialog: GoalDialog, unit: 
   const a = view.actions;
   switch (dialog) {
     case 'Broadcast': return !!a?.broadcast;
-    case 'CallTheWild': return !!a?.wild;
     case 'RetireVeteran': return unit !== null && !!retireEntry(view, unit);
     case 'Tomb': return !!a?.tomb && !a.tomb.working;
     case 'TombPause': return !!a?.tomb?.working;
@@ -49,7 +48,6 @@ export function goalDialogBlocker(view: PlayerView, dialog: GoalDialog, unit: Un
   const a = view.actions;
   switch (dialog) {
     case 'Broadcast': return a?.broadcast?.blocker ?? null;
-    case 'CallTheWild': return a?.wild?.blocker ?? null;
     case 'Tomb': case 'TombPause': return a?.tomb?.blocker ?? null;
     case 'RetireVeteran': return (unit !== null ? retireEntry(view, unit)?.blocker : null) ?? null;
   }
@@ -62,7 +60,6 @@ export function goalDialogHeading(view: PlayerView, dialog: GoalDialog): string 
     case 'Tomb': return resume ? 'Resume the Royal Tomb?' : 'Build the Royal Tomb?';
     case 'TombPause': return 'Pause the Royal Tomb?';
     case 'Broadcast': return 'Share the Learning?';
-    case 'CallTheWild': return 'Raise the Warbands?';
     case 'RetireVeteran': return 'Retire this veteran?';
   }
 }
@@ -74,7 +71,6 @@ export function goalDialogButton(view: PlayerView, dialog: GoalDialog): string {
     case 'TombPause': return 'Pause the Royal Tomb';
     case 'RetireVeteran': return GREAT_DEED.Sparta.unitAction;
     case 'Broadcast': return GREAT_DEED.Athens.action;
-    case 'CallTheWild': return GREAT_DEED.Celts.action;
   }
 }
 
@@ -91,8 +87,7 @@ export function goalDialogOrder(view: PlayerView, dialog: GoalDialog, unit: Unit
     return { message: dialog === 'Tomb' ? 'Work on the Royal Tomb is ordered: it starts when the turn ends' : 'The pause is ordered: your cities build and grow again when the turn ends',
       edit: (o) => setAction(o, { action: 'Tomb', build: dialog === 'Tomb' }) };
   }
-  const message = dialog === 'Broadcast' ? 'Share the Learning is ordered: it goes out when the turn ends' : 'Raise the Warbands is ordered: camps rise when the turn ends';
-  return { message, edit: (o) => setAction(o, { action: dialog }) };
+  return { message: 'Share the Learning is ordered: it goes out when the turn ends', edit: (o) => setAction(o, { action: dialog }) };
 }
 
 /** Egypt's standing tomb: whether it counts, and who has it. One in a city your army only occupies waits for a Peace. */
@@ -123,7 +118,7 @@ export function goalRow(standing: PlayerView, orders: readonly Order[]): GoalRow
       : r.veterans[0]?.blocker ?? (r.shrines.length ? `Promote a veteran to level ${r.level} and move it to an Agoge city.` : 'Build an Agoge and promote a veteran.');
     return { type: 'retire', icon: goal.icon, goalName: goal.name, unit: free[0]?.unit ?? null, again: ordered > 0, retired: r.retired, target: r.target, why };
   }
-  const tomb = view.actions?.tomb, wild = view.actions?.wild;
+  const tomb = view.actions?.tomb;
   const tombCity: GoalCityView | undefined = st.kind === 'Tomb' && tomb?.tomb != null ? (view.royal_tombs ?? []).find((g) => g.of === view.me) : undefined;
   if (tombCity) {
     return { type: 'standing', icon: goal.icon, goalName: goal.name, at: tombCity.at, ...standingTomb(view, tombCity) };
@@ -131,7 +126,6 @@ export function goalRow(standing: PlayerView, orders: readonly Order[]): GoalRow
   const why = st.blocker && !st.ordered ? (st.kind === 'Tomb' ? tombBlockerPhrase(st.blocker) : st.blocker) : null;
   const label = st.kind === 'Tomb' && tomb?.working ? 'Pause the Royal Tomb' : st.kind === 'Tomb' && (tomb?.turns ?? 0) > 0 ? 'Resume the Royal Tomb' : goal.action ?? '';
   const dialog = goalDialogFor(view, st.kind);
-  const progress = st.kind === 'Tomb' ? view.faction_goal?.label ?? null
-    : wild ? `${wild.with_camp} of ${wild.cities} ${wild.cities === 1 ? 'city has' : 'cities have'} a wild camp in ${wild.cities === 1 ? 'its' : 'their'} territory.` : null;
+  const progress = st.kind === 'Tomb' ? view.faction_goal?.label ?? null : null;
   return { type: 'action', kind: st.kind, dialog, icon: goal.icon, goalName: goal.name, label, ordered: st.ordered, why, progress };
 }
