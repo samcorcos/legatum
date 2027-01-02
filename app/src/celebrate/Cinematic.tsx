@@ -206,8 +206,8 @@ function Film({ src, title, kicker, note, scene, done, started, testId = 'cinema
         </div>
       </div>
       <div className="et-cine-acts">
-        {scene?.onGuide && phase === 'held' && <button className="btn quiet et-cine-guide" data-unit-intro-guide onClick={scene.onGuide}>How to Play</button>}
-        <button ref={skip} className="btn quiet et-skip" onClick={(e) => { e.stopPropagation(); press(false); }}>{sceneReady ? <>Continue <span className="kbd">Return</span></> : <>Skip <span className="kbd">Esc</span></>}</button>
+        {scene?.onGuide && phase === 'held' && <button className="btn et-cine-guide" data-unit-intro-guide onClick={scene.onGuide}>How to Play</button>}
+        <button ref={skip} className="btn et-skip" onClick={(e) => { e.stopPropagation(); press(false); }}>{sceneReady ? <>Continue <span className="kbd">Return</span></> : <>Skip <span className="kbd">Esc</span></>}</button>
       </div>
     </div>
   </div>;
