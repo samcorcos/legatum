@@ -67,10 +67,13 @@ for (const size of SIZES) test.describe(`the sections on the 3D map ${size.name}
     await page.getByRole('button', { name: 'Close', exact: true }).click();
     await expect(panel(page)).toBeHidden();
 
-    // A second C goes back to the close map, and from elsewhere in the view it stays there.
+    // Pressing C while Trade is open beside the close map still zooms out to the Empire view, and a second C goes back.
+    await steel(page);
+    expect(await share(page)).toBe(0);
     await page.keyboard.press('c');
     await expect.poll(() => share(page), { timeout: 20_000 }).toBe(1);
     await expect(open(page)).toHaveText(/^Cities/);
+    await expect(panel(page)).not.toHaveAttribute('data-beside');
     await page.keyboard.press('c');
     await expect.poll(() => share(page), { timeout: 20_000 }).toBe(0);
     await expect(panel(page)).toBeHidden();

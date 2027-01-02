@@ -287,7 +287,21 @@ for (const size of SIZES) test.describe(`the sections beside the map ${size.name
     await expect(page.getByTestId('market-news').locator('li')).toHaveCount(5);
     await shot(page, size, 'beside-trade-news');
     await page.getByRole('button', { name: /All materials/ }).click();
+    await page.getByTestId('trade-good-Machines').click();
+    await page.getByRole('group', { name: 'Buy or sell' }).getByRole('button', { name: 'Buy', exact: true }).click();
+    await expect(page.getByTestId('best-offer')).toBeVisible();
+    await expect(page.getByTestId('market-order')).toBeInViewport({ ratio: 1 });
+    await shot(page, size, 'beside-trade-material-buy-best');
+    await page.getByRole('button', { name: /All materials/ }).click();
     await page.getByTestId('trade-good-Iron').click();
+    // With a Best empire offer showing, the world market's Buy and Sell buttons still stay fully in view at 1000×600 (#5361).
+    await expect(page.getByTestId('market-order')).toBeInViewport({ ratio: 1 });
+    await page.getByRole('group', { name: 'Buy or sell' }).getByRole('button', { name: 'Sell', exact: true }).click();
+    await expect(page.getByTestId('best-offer')).toBeVisible();
+    await expect(page.getByTestId('market-order')).toBeInViewport({ ratio: 1 });
+    await shot(page, size, 'beside-trade-material-sell-best');
+    await page.getByRole('group', { name: 'Buy or sell' }).getByRole('button', { name: 'Buy', exact: true }).click();
+    await expect(page.getByTestId('market-order')).toBeInViewport({ ratio: 1 });
     const latest = page.getByTestId('market-latest');
     await expect(latest.locator('p')).toHaveCount(3);
     await shot(page, size, 'beside-trade-material');

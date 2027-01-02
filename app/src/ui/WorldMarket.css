@@ -19,16 +19,15 @@ p.market-none { margin: 0; padding: 24px 28px; font-size: 15px; }
 .market-spark.flat .market-spark-line { stroke: var(--ink-2); }
 .market-spark.flat .market-spark-dot { fill: var(--ink-2); }
 
-/* Compact price strip right under the material heading, and 20-turn price + buy/sell volume chart below the trade form. */
-.market-strip-top { padding: 4px 0 6px; margin-bottom: 4px; border-bottom: 1px solid var(--rule); font-variant-numeric: lining-nums tabular-nums; }
+/* 20-turn price + buy/sell volume chart card below the trade form, with its Buy/Sell/Normal strip. */
 .market-chart { margin: 10px 0 4px; padding: 7px 10px 7px; border: 1px solid var(--rule); border-radius: 4px; background: color-mix(in srgb, var(--panel-2) 55%, var(--tip-bg)); font-variant-numeric: lining-nums tabular-nums; }
-.market-chart-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 2px; }
+.market-chart-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
 .market-chart-head h4 { margin: 0 !important; font: 700 12.5px/1.2 var(--display) !important; }
 .market-chart-legend { display: inline-flex; align-items: center; gap: 5px; font-size: 10.5px; color: var(--ink-2); }
 .market-chart-legend i { display: inline-block; width: 7px; height: 7px; border-radius: 1px; }
 .market-chart-legend i.up { background: var(--good); opacity: 0.75; }
 .market-chart-legend i.down { background: var(--bad); opacity: 0.75; }
-.market-strip { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 8px; }
+.market-strip { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 8px; margin-bottom: 4px; }
 .market-strip-prices { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; font-size: 12px; color: var(--ink-2); }
 .market-strip-prices b { color: var(--ink); font-size: 13px; font-weight: 700; }
 .market-strip-norm { font-size: 11px; }
@@ -38,6 +37,7 @@ p.market-none { margin: 0; padding: 24px 28px; font-size: 15px; }
 .market-pill.down { color: var(--bad); background: color-mix(in srgb, var(--bad) 12%, transparent); }
 .market-pill.flat { color: var(--ink-2); background: color-mix(in srgb, var(--ink-2) 10%, transparent); }
 .market-svg { display: block; width: 100%; height: auto; cursor: crosshair; }
+.market-svg:focus-visible { outline: 2px solid var(--focus-ring, var(--ink)); outline-offset: 2px; border-radius: 2px; }
 .market-grid { stroke: var(--rule); stroke-width: 0.75; }
 .market-axis { fill: var(--ink-2); font: 500 9.5px var(--sans); }
 .market-base-line { stroke: var(--ink-2); stroke-width: 0.9; stroke-dasharray: 3 3; opacity: .55; }

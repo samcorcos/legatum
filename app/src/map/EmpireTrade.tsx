@@ -34,7 +34,8 @@ import { guardOrderClick } from '../ui/swallowSecondClick';
 import { Tip } from '../ui/Tip';
 import { TradeIcon } from '../ui/TradeIcon';
 import { LatestTrades, News, Price, requestKey, rowMarks, sellStart, Standing, Trade, wholeNumber, type Side } from '../ui/WorldMarket';
-import { MarketPriceChart, MarketPriceStrip, MarketSparkline } from '../ui/MarketChart';
+import { formatMarketDelta, formatMarketPrice, marketMetrics } from '../marketHistory';
+import { MarketPriceChart, MarketSparkline } from '../ui/MarketChart';
 import { loadedWasmModule, loadWasmModule } from '../wasmClient';
 import { imposedPeace, metEmpires, offerAtRisk, runningWith, sureTrades, tradedKinds, tradesFood, turnsLeft, waitingTrades, type WaitingTrade } from './empireDeals';
 import { showEmpire } from './empireOpen';
@@ -267,13 +268,31 @@ function Good({ view, orders, errors, readOnly, good, side: side0, amount: amoun
   const fails = !!hand?.refused && hand.order.type === 'MarketBuy' && hand.order.amount === now.amount;
   // The whole price of what the form or the order buys, in place of the order it changes. Said once on the page, by the first price it is true of.
   const bestRisk = best && riskOf(deal, best.row), risk = bestRisk || readOnly || !row || fails || now.side !== 'buy' ? null : offerAtRisk(view, withoutHandOrder(live, row.kind), marketGold(deal) ?? 0, true);
+  const priceMeta = row ? marketMetrics(row, view.turn) : null;
   return <>
     <Back onClick={() => useGame.getState().set({ marketDraft: null })}>All materials</Back>
-    <header className="ed-title"><TradeIcon item={good} size={30} /><h3>{good}</h3>{m && <span>Free <b>{thousands(freeNow(view, orders, errors, m.kind))}</b> · next turn <b>{thousands(m.next)}</b></span>}</header>
+    <header className="ed-title">
+      <TradeIcon item={good} size={30} />
+      <h3>{good}</h3>
+      {(m || row) && (
+        <span className="ed-title-meta">
+          {m && <span>Free <b>{thousands(freeNow(view, orders, errors, m.kind))}</b> · next turn <b>{thousands(m.next)}</b></span>}
+          {row && (
+            <span className="ed-title-price" data-testid="market-header-price">
+              <span>Buy <b>{formatMarketPrice(row.buy_price)}</b> · Sell <b>{formatMarketPrice(row.sell_price)}</b></span>
+              {priceMeta && priceMeta.lastDelta !== 0 && (
+                <span className={`market-delta ${priceMeta.lastDelta > 0 ? 'up' : 'down'}`}>
+                  {priceMeta.lastDelta > 0 ? '▲' : '▼'} {formatMarketDelta(priceMeta.lastDelta)}
+                </span>
+              )}
+            </span>
+          )}
+        </span>
+      )}
+    </header>
     {promised > 0 && <p className="ed-hint">{thousands(promised)} promised in offers.</p>}
     {taken > 0 && <p className="ed-hint" data-testid="builds-take">{BUILDS_TAKE} {thousands(taken)}.</p>}
     {lacks.map((l) => <p key={l.what} className="bad ed-lack">{l.what} · {l.short} {good} short</p>)}
-    {row && <MarketPriceStrip row={row} turn={view.turn} />}
     {row ? <section aria-label="Trade">
       <Trade key={view.turn} view={view} row={row} orders={orders} errors={errors} readOnly={readOnly} side={side0} amount={amount0} onDraft={(side, amount, ordered) => setNow({ side, amount, ordered })}
         better={best ? <Best {...deal} row={best.row} gain={best.gain} risk={bestRisk} /> : null} />

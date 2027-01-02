@@ -3,7 +3,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { formatMarketDelta, formatMarketPrice, marketMetrics, priceSeries, vsBasePercent } from './marketHistory';
-import { MarketPriceChart, MarketPriceStrip, MarketSparkline } from './ui/MarketChart';
+import { MarketPriceChart, MarketSparkline } from './ui/MarketChart';
 import { Price } from './ui/WorldMarket';
 import { coreFixture } from './test/coreFixture';
 import { FixtureClient } from './test/fixtureEngine';
@@ -101,7 +101,6 @@ describe('MarketPriceChart and Price UI', () => {
       <>
         <Price row={row} turn={view.turn} />
         <MarketSparkline row={row} turn={view.turn} />
-        <MarketPriceStrip row={row} turn={view.turn} />
         <MarketPriceChart view={view} row={row} />
       </>,
     );
@@ -115,10 +114,50 @@ describe('MarketPriceChart and Price UI', () => {
     expect(screen.getByTestId('market-move-badge').textContent).toBe('▲ +0.6 last turn');
     expect(screen.getByTestId('market-chart-foot').textContent).toContain('Last 5 turns: 40 bought, 10 sold.');
 
-    // Hovering the latest turn column shows that turn's price move and who traded.
+    // Mouse hover shows that turn's price move and who traded; clicking pins it even after pointer leaves.
     const hits = container.querySelectorAll('.market-hit');
-    act(() => { fireEvent.mouseEnter(hits[hits.length - 1]!); });
+    const lastHit = hits[hits.length - 1]!;
+    const svg = container.querySelector('.market-svg')!;
+    act(() => { fireEvent.pointerEnter(lastHit, { pointerType: 'mouse' }); });
     expect(screen.getByTestId('market-chart-foot').textContent).toContain('Last turn: 8.7 Gold (+0.6) · Rome bought 40, You sold 10');
+    act(() => { fireEvent.click(lastHit); });
+    act(() => { fireEvent.pointerLeave(svg, { pointerType: 'mouse' }); });
+    expect(screen.getByTestId('market-chart-foot').textContent).toContain('Last turn: 8.7 Gold (+0.6)');
+    // Clicking again unpins it back to the summary.
+    act(() => { fireEvent.click(lastHit); });
+    expect(screen.getByTestId('market-chart-foot').textContent).toContain('Last 5 turns: 40 bought, 10 sold.');
+
+    // Touch tap fires pointerEnter(touch) then click: first tap selects the turn instead of toggling it off.
+    act(() => {
+      fireEvent.pointerEnter(lastHit, { pointerType: 'touch' });
+      fireEvent.click(lastHit);
+    });
+    expect(screen.getByTestId('market-chart-foot').textContent).toContain('Last turn: 8.7 Gold (+0.6) · Rome bought 40, You sold 10');
+    // Escape clears the pinned turn.
+    act(() => { fireEvent.keyDown(svg, { key: 'Escape' }); });
+    expect(screen.getByTestId('market-chart-foot').textContent).toContain('Last 5 turns: 40 bought, 10 sold.');
+    // Arrow keys step through turns on the chart.
+    act(() => { fireEvent.keyDown(svg, { key: 'ArrowLeft' }); });
+    expect(screen.getByTestId('market-chart-foot').textContent).toContain('Last turn: 8.7 Gold (+0.6)');
+  });
+
+  it('uses plain wording for 5-turn move badges and unmet empires', () => {
+    const client = new FixtureClient();
+    client.load(coreFixture(marketState()));
+    const view = client.view(0);
+    useGame.setState({ ...useGame.getInitialState(), client, views: [view], seat: 0, humans: [0] });
+    const iron = view.market!.find((m) => m.kind === 'Iron')!;
+    const row: MarketView = {
+      ...iron,
+      buy_price: 510,
+      sell_price: 377,
+      news: [{ turn: view.turn - 3, from: 460, to: 510, trades: [[null, 20]] }],
+    };
+    const { container } = render(<MarketPriceChart view={view} row={row} />);
+    expect(screen.getByTestId('market-move-badge').textContent).toBe('▲ +0.5 in 5 turns');
+    const hits = container.querySelectorAll('.market-hit');
+    act(() => { fireEvent.click(hits[hits.length - 3]!); });
+    expect(screen.getByTestId('market-chart-foot').textContent).toContain('An empire you have not met bought 20');
   });
 
   it('shows red falling arrow and delta when price dropped', () => {

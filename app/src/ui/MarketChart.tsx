@@ -1,5 +1,5 @@
 // Sparklines and interactive 20-turn price + volume charts for the world market (#5361).
-import { useId, useState } from 'react';
+import { useId, useState, type KeyboardEvent } from 'react';
 import { empireOfPlayer } from '../empires';
 import { formatMarketDelta, formatMarketPrice, marketMetrics, priceSeries, RECENT_ACTIVITY_TURNS, type PricePoint } from '../marketHistory';
 import { upperFirst } from '../plural';
@@ -7,6 +7,7 @@ import { withThe } from '../resources';
 import { thousands } from '../score';
 import { isReadOnlyObserver, useGame } from '../store';
 import type { MarketView, PlayerView } from '../types';
+import { useCoarsePointer } from './useCoarsePointer';
 
 const toneClass = (d: -1 | 0 | 1) => (d > 0 ? 'up' : d < 0 ? 'down' : 'flat');
 
@@ -42,14 +43,14 @@ export function MarketSparkline({ row, turn }: { row: MarketView; turn: number }
 /** One turn's traders as short plain words: "Rome bought 30, Egypt sold 10". */
 function tradersText(view: PlayerView, pt: PricePoint, watching: boolean): string {
   const name = (id: number | null) =>
-    (id === null ? (watching ? 'Unknown empire' : 'Unmet empire') : id === view.me && !watching ? 'You' : upperFirst(withThe(empireOfPlayer(view, id))));
+    (id === null ? (watching ? 'An empire not met yet' : 'An empire you have not met') : id === view.me && !watching ? 'You' : upperFirst(withThe(empireOfPlayer(view, id))));
   return [...pt.trades]
     .sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))
     .map(([id, amount]) => `${name(id)} ${amount > 0 ? 'bought' : 'sold'} ${thousands(Math.abs(amount))}`)
     .join(', ');
 }
 
-/** Compact price strip shown right under a material's heading: Buy, Sell, Normal, % vs normal and last-turn move. */
+/** Price strip shown inside the price history card: Buy, Sell, Normal, % vs normal and recent move. */
 export function MarketPriceStrip({ row, turn }: { row: MarketView; turn: number }) {
   const m = marketMetrics(row, turn);
   const vsBaseLabel = m.vsBasePct === null ? null
@@ -59,10 +60,10 @@ export function MarketPriceStrip({ row, turn }: { row: MarketView; turn: number 
   const moveLabel = m.lastDelta !== 0
     ? { dir: m.lastDelta > 0 ? 'up' : 'down', text: `${m.lastDelta > 0 ? '▲' : '▼'} ${formatMarketDelta(m.lastDelta)} last turn` }
     : m.recentDelta !== 0
-      ? { dir: m.recentDelta > 0 ? 'up' : 'down', text: `${m.recentDelta > 0 ? '▲' : '▼'} ${formatMarketDelta(m.recentDelta)} (${RECENT_ACTIVITY_TURNS}t)` }
+      ? { dir: m.recentDelta > 0 ? 'up' : 'down', text: `${m.recentDelta > 0 ? '▲' : '▼'} ${formatMarketDelta(m.recentDelta)} in ${RECENT_ACTIVITY_TURNS} turns` }
       : null;
   return (
-    <div className="market-strip market-strip-top" data-testid="market-price-strip">
+    <div className="market-strip" data-testid="market-price-strip">
       <div className="market-strip-prices">
         <span>Buy <b>{formatMarketPrice(row.buy_price)}</b></span>
         <span>Sell <b>{formatMarketPrice(row.sell_price)}</b></span>
@@ -79,7 +80,9 @@ export function MarketPriceStrip({ row, turn }: { row: MarketView; turn: number 
 /** Interactive 20-turn price and buy/sell volume chart for one material. */
 export function MarketPriceChart({ view, row }: { view: PlayerView; row: MarketView }) {
   const watching = useGame(isReadOnlyObserver);
+  const touch = useCoarsePointer();
   const [hovered, setHovered] = useState<number | null>(null);
+  const [pinned, setPinned] = useState<number | null>(null);
   const gradId = useId();
   const series = priceSeries(row, view.turn);
   const m = marketMetrics(row, view.turn, series);
@@ -108,8 +111,24 @@ export function MarketPriceChart({ view, row }: { view: PlayerView; row: MarketV
   const maxVol = Math.max(1, ...series.map((p) => Math.max(p.bought, p.sold)));
   const volMid = volTop + volH / 2;
   const barW = Math.max(3, Math.min(9, plotW / Math.max(1, series.length) - 2));
-  const activeIdx = hovered !== null && hovered >= 0 && hovered < series.length ? hovered : null;
+  const chosen = pinned ?? hovered;
+  const activeIdx = chosen !== null && chosen >= 0 && chosen < series.length ? chosen : null;
   const activePt = activeIdx !== null ? series[activeIdx]! : null;
+
+  const onKeyDown = (e: KeyboardEvent<SVGSVGElement>) => {
+    if (!series.length) return;
+    if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      setPinned((cur) => Math.max(0, (cur ?? activeIdx ?? series.length) - 1));
+    } else if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      setPinned((cur) => (cur === null && activeIdx === null ? series.length - 1 : Math.min(series.length - 1, (cur ?? activeIdx ?? -1) + 1)));
+    } else if (e.key === 'Escape' && pinned !== null) {
+      e.preventDefault();
+      e.stopPropagation();
+      setPinned(null);
+    }
+  };
 
   const pulseSummary = () => {
     if (m.recentBought > 0 || m.recentSold > 0) {
@@ -136,12 +155,16 @@ export function MarketPriceChart({ view, row }: { view: PlayerView; row: MarketV
         <span className="market-chart-legend"><i className="up" />Bought <i className="down" />Sold</span>
       </div>
 
+      <MarketPriceStrip row={row} turn={view.turn} />
+
       <svg
         className={`market-svg ${tone}`}
         viewBox={`0 0 ${W} ${H}`}
         role="img"
+        tabIndex={0}
         aria-label={`${row.kind} buy price over the last ${series.length} turns: currently ${formatMarketPrice(lastPrice)} Gold`}
-        onMouseLeave={() => setHovered(null)}
+        onPointerLeave={(e) => { if (e.pointerType === 'mouse' || !e.pointerType) setHovered(null); }}
+        onKeyDown={onKeyDown}
       >
         <defs>
           <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
@@ -200,14 +223,14 @@ export function MarketPriceChart({ view, row }: { view: PlayerView; row: MarketV
               y={padT}
               width={Math.max(4, w)}
               height={H - padT}
-              onMouseEnter={() => setHovered(i)}
-              onClick={() => setHovered((cur) => (cur === i ? null : i))}
+              onPointerEnter={(e) => { if (e.pointerType === 'mouse') setHovered(i); }}
+              onClick={() => setPinned((cur) => (cur === i ? null : i))}
             />
           );
         })}
       </svg>
 
-      <p className="market-chart-foot" data-testid="market-chart-foot">
+      <p className="market-chart-foot" data-testid="market-chart-foot" aria-live="polite">
         {activePt ? (
           <>
             <b>{turnLabel(activePt.turn)}</b>: {formatMarketPrice(activePt.price)} Gold
@@ -221,7 +244,7 @@ export function MarketPriceChart({ view, row }: { view: PlayerView; row: MarketV
         ) : (
           <>
             {pulseSummary()}
-            {m.windowBought > 0 || m.windowSold > 0 ? <span className="market-chart-hint"> Hover chart for turns.</span> : null}
+            {m.windowBought > 0 || m.windowSold > 0 ? <span className="market-chart-hint"> {touch ? 'Tap chart for turns.' : 'Hover chart for turns.'}</span> : null}
           </>
         )}
       </p>

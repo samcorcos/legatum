@@ -76,9 +76,12 @@
 .ed-pay { display: flex; gap: 14px; }
 .ed-pay button { padding: 2px 0; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--ink-2); font: 500 12px var(--sans); cursor: pointer; }
 .ed-pay button[aria-pressed='true'] { border-bottom-color: var(--ink); color: var(--ink); font-weight: 600; }
-.ed-title { display: flex; align-items: center; gap: 10px; margin: 2px 0 6px; }
+.ed-title { display: flex; align-items: center; gap: 8px; margin: 2px 0 6px; }
 .ed-title h3 { font-size: 20px; }
 .ed-title > :last-child:not(div, h3) { margin-left: auto; }
+.ed-title-meta { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; line-height: 1.2; font-size: 11.5px; color: var(--ink-2); white-space: nowrap; font-variant-numeric: lining-nums tabular-nums; }
+.ed-title-meta b { color: var(--ink); font-weight: 600; }
+.ed-title-price { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; }
 .ed-title small { color: var(--ink-2); font-size: 12px; }
 .ed-lack { margin: 0 0 4px !important; font-weight: 600; }
 .ed-standing { display: flex; align-items: center; gap: 8px; margin: 0 0 6px !important; }

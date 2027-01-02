@@ -60,7 +60,7 @@ export function openPanel(section: SectionName) {
   }
   closeTips();
   s.set(CLEAR);
-  if (ready && empireOpenIn(s) && !beside && (empire || section !== 'Trade')) {
+  if (ready && empireOpenIn(s) && (empire || section !== 'Trade')) {
     openSection(section);
     if (!empire) goTo(true);
     return;

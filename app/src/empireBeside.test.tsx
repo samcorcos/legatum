@@ -68,12 +68,28 @@ describe('where it opens', () => {
     expect([panel().section, state().marketDraft]).toEqual(['Trade', { kind: 'Iron', side: 'sell' }]);
     expect(went).not.toHaveBeenCalled();
   });
-  it('from the Medieval Age the 3D map zooms out for Diplomacy, while Trade stays beside the close map', () => {
+  it('from the Medieval Age the 3D map zooms out for Diplomacy and Cities, while Trade stays beside the close map', () => {
     start(3, true);
     act(() => { showGood('Iron', 'sell'); });
     expect(went).not.toHaveBeenCalled();
     expect([panel().section, panel().beside, state().marketDraft]).toEqual(['Trade', true, { kind: 'Iron', side: 'sell' }]);
     expect(tabs()).toEqual(['Overview', 'Cities', 'Army', 'Trade', 'Diplomacy']);
+    // Switching tabs inside the open side panel stays beside the map.
+    fireEvent.click(document.querySelector<HTMLElement>('.ep-nav [data-section="Diplomacy"]')!);
+    expect(went).not.toHaveBeenCalled();
+    expect([panel().section, panel().beside]).toEqual(['Diplomacy', true]);
+    // Asking for Cities or Diplomacy from outside the panel zooms out even while Trade is open beside the map.
+    act(() => { showGood('Iron', 'sell'); });
+    expect(panel().beside).toBe(true);
+    act(toggleCities);
+    expect(went).toHaveBeenCalledWith(true);
+    expect(panel().section).toBe('Cities');
+    went.mockClear();
+    act(() => { showGood('Iron', 'sell'); });
+    act(() => { showEmpire(1); });
+    expect(went).toHaveBeenCalledWith(true);
+    expect([panel().section, state().diplomacyTeam]).toEqual(['Diplomacy', 1]);
+    went.mockClear();
     act(closePanel);
     act(() => { showEmpire(1); });
     expect(went).toHaveBeenCalledWith(true);
