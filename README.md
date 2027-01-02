@@ -2,7 +2,7 @@
   <img src="docs/media/banner.jpg" alt="Legatum. Empires rise and fall. Some are remembered." width="100%">
 </p>
 
-<h3 align="center">A free historical 4X strategy game on a living 3D map.</h3>
+<h3 align="center">A historical 4X strategy game on a living 3D map.</h3>
 
 <p align="center">
   Lead a real people from their first city to the modern age. Play solo, or online with friends.<br>
@@ -152,7 +152,7 @@ A full game takes three to six hours. It saves as you go.
 
 ## Play it
 
-**[Play in your browser](https://playlegatum.com).** It's free, there is nothing to install, and you can start without an account. A free account opens all 13 factions, Large maps and games with up to 8 empires. Legatum is made for a laptop or desktop and tested most in Chrome. Tablets work; phones don't. The 3D map needs a browser with WebGPU, and others get the 2D map.
+**[Play in your browser](https://playlegatum.com).** There is nothing to install, and you can start without an account. Legatum is made for a laptop or desktop and tested most in Chrome. Tablets work; phones don't. The 3D map needs a browser with WebGPU, and others get the 2D map.
 
 **With friends:** choose Multiplayer, then Host Game, and send them the invite link. The game runs in the host's browser tab, so the host keeps it open while you play. To stop and carry on later, the host saves the game to a file and hosts it again.
 
