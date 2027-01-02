@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { unitTileMoveCost } from './data';
 import { fromOffset, tileIndex } from './hex';
 import { reachTiles } from './map/reach';
-import { peakAttackCost, planTurns, previewPath, shelterNotice, suresToClear } from './path';
+import { impassableNotice, peakAttackCost, planTurns, previewPath, shelterNotice, suresToClear } from './path';
 import { addUnit, arenaView } from './test/arenaView';
 
 describe('Alpine Passes', () => {
@@ -75,5 +75,49 @@ describe('Alpine Passes', () => {
     expect(reach.has(i)).toBe(true);
     expect(reach.has(tileIndex(beyond, v.width, v.height))).toBe(false);
     expect(suresToClear(v, () => { throw Error('unexpected forecast'); })(u, peak)).toBe(false);
+  });
+
+  it('refuses explored impassable terrain unless enterable or legally attackable (#5339)', async () => {
+    const v = await arenaView('Rome');
+    const u = addUnit(v, 0, 'Spearman', start);
+    const tile = v.tiles[tileIndex(peak, v.width, v.height)];
+    tile.explored = true;
+    tile.visible = true;
+
+    // Empty Mountain, Coast, and Ocean are refused with plain wording.
+    tile.terrain = 'Mountains';
+    expect(impassableNotice(v, u, peak)).toBe("This unit can't enter Mountains. Choose another tile.");
+    tile.terrain = 'Coast';
+    expect(impassableNotice(v, u, peak)).toBe("This unit can't cross this water yet. Choose another tile.");
+    tile.terrain = 'Ocean';
+    expect(impassableNotice(v, u, peak)).toBe("This unit can't cross this water yet. Choose another tile.");
+
+    // Unexplored terrain is never refused (accepted as an exploration move).
+    tile.explored = false;
+    tile.visible = false;
+    tile.terrain = 'Mountains';
+    expect(impassableNotice(v, u, peak)).toBeNull();
+
+    // Enemy soldier or Scout on a visible Mountain at War is legally attackable.
+    tile.explored = true;
+    tile.visible = true;
+    const enemy = addUnit(v, 2, 'Scout', peak);
+    expect(impassableNotice(v, u, peak)).toBeNull();
+    enemy.kind = 'Spearman';
+    expect(impassableNotice(v, u, peak)).toBeNull();
+    v.units = v.units.filter((x) => x.id !== enemy.id);
+
+    // Swiss unit can enter Mountains; Sailing allows Coast; Desert (e.g. Uluru) is passable.
+    const swiss = await arenaView('Switzerland');
+    const su = addUnit(swiss, 0, 'Spearman', start);
+    swiss.tiles[tileIndex(peak, swiss.width, swiss.height)].terrain = 'Mountains';
+    expect(impassableNotice(swiss, su, peak)).toBeNull();
+
+    tile.terrain = 'Coast';
+    v.research = { ...v.research, known: [...v.research.known, 'Sailing'] };
+    expect(impassableNotice(v, u, peak)).toBeNull();
+
+    tile.terrain = 'Desert';
+    expect(impassableNotice(v, u, peak)).toBeNull();
   });
 });

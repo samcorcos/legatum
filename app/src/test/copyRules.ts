@@ -217,6 +217,7 @@ export const LONG_CORE_STRINGS: { text: string; why: string }[] = [
   { text: 'mapgen: no valid', why: 'a map generator failure for developers' },
   { text: 'outer ring at half', why: 'the Settle lens breakdown, not a refusal' },
   { text: 'Bring another {r} deposit', why: 'how to earn a material, in its tip and after a refusal, not the refusal' },
+  { text: 'at War with another empire, while', why: 'a mission deed instruction on the mission card, not a refusal' },
 ];
 
 /** A sentence with this many semicolons stacks too many ideas. */

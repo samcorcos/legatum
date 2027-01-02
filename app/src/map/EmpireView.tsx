@@ -69,9 +69,9 @@ export function EmpireView() {
   // Another game starts with the panel as it first was.
   const client = useGame((s) => s.client);
   useEffect(() => () => { resetPanel(); setPanelWidth(PANEL_W); }, [client]);
-  // Every column of the Cities or the Army table takes a wider panel. The map makes room as it grows, in the same frame.
-  const god = useGame(isGodView), fits = useWideFits();
-  const wide = useEmpirePanel((s) => s.wide && (s.section === 'Cities' || s.section === 'Army')) && fits && !god;
+  // Every column of Cities, Army, or the Diplomacy Relations table takes a wider panel. The map makes room as it grows, in the same frame.
+  const god = useGame(isGodView), fits = useWideFits(), diploTeam = useGame((s) => s.diplomacyTeam);
+  const wide = useEmpirePanel((s) => s.wide && (s.section === 'Cities' || s.section === 'Army' || (s.section === 'Diplomacy' && !!s.relations && diploTeam === null))) && fits && !god;
   useEffect(() => {
     const from = panelWidth(), to = wide ? WIDE_W : PANEL_W, began = performance.now(), still = !shown || matchMedia('(prefers-reduced-motion: reduce)').matches;
     let frame = 0;
@@ -121,7 +121,7 @@ export function EmpireView() {
       {ask && god && <div className="toast pick-empire" role="status" data-testid="pick-an-empire">{ask}</div>}
       {ready && <div className="empire-switch" role="group" aria-label="Map view" data-tip-avoid>
         <button type="button" aria-pressed={!empire} aria-keyshortcuts={empire ? 'M' : undefined} title={empire && !touch ? 'Back to the close view (M)' : undefined} onClick={() => goTo(false)}>Tactical</button>
-        {open ? <button type="button" aria-pressed={empire} aria-keyshortcuts={empire ? undefined : 'M'} title={!empire && !touch ? 'All the land you have explored, and your whole empire (M)' : undefined} data-new={fresh || introducing ? moves ? 'moves' : 'still' : undefined} onClick={() => goTo(true)}>Empire</button>
+        {open ? <button type="button" data-testid="empire-view-button" aria-pressed={empire} aria-keyshortcuts={empire ? undefined : 'M'} title={!empire && !touch ? 'All the land you have explored, and your whole empire (M)' : undefined} data-new={fresh || introducing ? moves ? 'moves' : 'still' : undefined} onClick={() => goTo(true)}>Empire</button>
           : <Tip className="empire-locked" placement="top" content={empireLockText(view)}>
             <svg width="11" height="11" viewBox="0 0 12 12" aria-hidden="true"><path d="M3.5 5V3.5a2.5 2.5 0 0 1 5 0V5" fill="none" stroke="currentColor" strokeWidth="1.3" /><rect x="2" y="5" width="8" height="6" rx="0.8" fill="currentColor" /></svg>
             Empire<span className="sr-only">, locked</span>

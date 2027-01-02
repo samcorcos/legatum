@@ -650,5 +650,9 @@ it('says what a scholar on the road brings, on the 3D map alone', async () => {
     expect(await card(v)).toContain('Knowledge of Writing from the Mongols. 3 empires together make it 50% cheaper.');
     v.scholars = [comes(1, 50, [0, 1])];
     expect(await card(v)).not.toContain('Knowledge');
+    // Tech-diffusion hover text also works in later eras (Machine Age and beyond).
+    v.scholars = [{ from: 1, path: [here, here + 1], era: 6, percent: 20 }];
+    from([1]);
+    expect(await card(v)).toContain('Knowledge of Writing from the Mongols: 20% cheaper.');
   } finally { useMapDisplay.setState({ solid: false }); }
 });

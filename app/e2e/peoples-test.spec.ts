@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
 import { openGame } from './autosave';
+import { setMapSeed } from './mapSeed';
 import { dismissInterstitials } from './turnActions';
 import type { useGame } from '../src/store';
 type GameWindow = Window & { legatum: typeof useGame };
@@ -19,7 +20,7 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     await setPeaceOffersAside(page);
     await page.goto('/?client=wasm');
     await page.getByRole('button', { name: /^Single Player/ }).click();
-    await page.locator('details.lobby-advanced summary').click();
+    await setMapSeed(page, '424242');
     const toggle = page.getByTestId('beta-toggle-peoples').locator('input');
     await expect(toggle).not.toBeChecked();
     await toggle.check();

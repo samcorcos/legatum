@@ -104,6 +104,7 @@ export function MissionCardBody({ view, node, tree, mine, orders = [] }: { view:
       <p className="ms-line"><b className="ms-gilt">{text.vp} VP</b><span className={`ms-state ${node.state}${refused && node.state !== 'active' ? ' refused' : ''}`}><StateMark state={node.state} />{standWords(view, node, mine, orders, forecast.live)}</span>{city && <span>{node.state === 'lost' ? 'Last in' : ''} {city}</span>}</p>
       {refused && <p className="order-error" role="alert" data-testid="mission-refused">{refused}</p>}
       <p className="ms-why-text">{text.why}</p>
+      <p className="ms-history">{text.history}</p>
       <PrizeRow prize={text.prize} faction={tree.faction} rule={!node.view?.prize_given ? text.prize.rule : mine ? 'You already got this prize.' : 'They already got this prize.'} />
       {node.state !== 'active' && <><h4>Where to begin</h4>
         <ul className="ms-site">{(site.length ? site : [`any city of ${mine ? 'yours' : 'theirs'}`]).map((s) => <li key={s}>{upperFirst(s)}</li>)}</ul></>}
@@ -119,7 +120,6 @@ export function MissionCardBody({ view, node, tree, mine, orders = [] }: { view:
       {home && <p className="ms-keep" data-testid="mission-home">{home} counts as your capital.</p>}
       {work && <p className={forecast.refused ? 'order-error' : 'ms-keep'} role={forecast.refused ? 'alert' : undefined} data-testid="mission-work">{work}</p>}
       <p className="ms-keep">{keepWords(text, city, mine)}</p>
-      <p className="ms-history">{text.history}</p>
     </div>
   </div>;
 }

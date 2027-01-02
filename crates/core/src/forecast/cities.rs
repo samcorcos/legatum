@@ -75,6 +75,7 @@ fn clone_for_city_forecast(state: &GameState) -> GameState {
         air_contacts: _,
         history: _,
         mission_edition,
+        printing_press_start: _,
     } = state;
     let players = players
         .iter()
@@ -202,6 +203,7 @@ fn clone_for_city_forecast(state: &GameState) -> GameState {
         air_contacts: Default::default(),
         history: Default::default(),
         mission_edition: *mission_edition,
+        printing_press_start: BTreeMap::new(),
     }
 }
 

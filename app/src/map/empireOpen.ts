@@ -20,7 +20,7 @@ export function showEmpire(team: TeamId | null) {
   openPanel('Diplomacy');
   useGame.getState().set({ diplomacyTeam: team });
 }
-/** The wars and Alliances between all empires, at the foot of that list. */
+/** The Relations tab of the Diplomacy section: active Wars, Alliances and the full table. */
 export function showRelations() {
   showEmpire(null);
   useEmpirePanel.setState({ relations: true });

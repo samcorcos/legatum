@@ -373,7 +373,7 @@ export function drawEmpire(ctx: CanvasRenderingContext2D, inp: RenderInput, e: n
   for (const c of mineLast) {
     const mine = c.owner === view.me, end = spot(c.pos);
     if (off(end, 160)) continue;
-    const live = down < 1 ? sign.get(c.id)?.parts[0] : undefined, r1 = discRadius(c, mine), counted = c.visible;
+    const live = down < 1 ? sign.get(c.id)?.parts[0] : undefined, r1 = discRadius(c, mine), counted = Boolean(c.visible || c.population_known);
     if (live) signsAt.set(c.id, { x: live.x - end.x, y: live.y - end.y, w: live.w, h: live.h });
     const kept = down < 1 ? signsAt.get(c.id) : undefined, s = kept && { ...kept, x: kept.x + end.x, y: kept.y + end.y };
     // On the sign the number stands in a square after the three heads (`atlasBanner`).

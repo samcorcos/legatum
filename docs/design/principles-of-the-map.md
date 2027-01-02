@@ -25,7 +25,7 @@ These are the enduring principles behind how Legatum generates maps, places empi
    - *Settles:* space rival human capitals apart and keep teammates together before applying faction terrain preferences. Nearby AI rivals are still fine; nobody is guaranteed a safe opening.
 
 5. **Fog of war hides armies and plans, not borders, cities, or walls.**
-   In explored land, you stay updated on terrain, borders, roads, wonders, city ownership, and city walls, including walls and wonders being built. The total strength of each empire you have met is public, but not where its armies are. Enemy armies, movements, tile improvements, and wall damage stay as last seen until you have live vision.
+   In explored land, you stay updated on terrain, borders, roads, wonders, city ownership, and city walls, including walls and wonders being built. The total strength of each empire you have met is public, but not where its armies are. Enemy armies, movements, tile improvements, and wall damage stay as last seen until you have live vision. Once you know Printing Press, the population and tile improvements of empires you have met also stay current. Pillage damage does not.
    - *Teaches:* scout before invading or leaving a border undefended, even in territory you explored earlier.
    - *Settles:* keep explored terrain, borders, roads, wonders, city ownership, and city walls current through fog, while hiding enemy units and movements outside live vision. Make live vision clearly distinct from remembered fog.
 

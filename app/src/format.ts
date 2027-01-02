@@ -2200,7 +2200,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
  */
 export function plainOrderError(message: string): string {
   const m = /^(?:Queue item \d+: )?(.+?) cannot produce (.+?): (.+)$/s.exec(message);
-  if (!m) return message;
+  if (!m) return message ? `${message[0].toUpperCase()}${message.slice(1)}` : message;
   const [, city, item, why] = m;
   // The commonest refusal, said in the fewest words: "Bern needs 4 population for Field Cannon (has 2)."
   const pop = POPULATION_GATE.exec(why);
