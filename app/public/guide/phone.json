@@ -716,15 +716,15 @@
     },
     {
      "k": "p",
-     "t": "**Provinces.** You run your first five cities. Later cities go to provinces, whose governors choose what they build. A new city joins the nearest province with room if one of its cities is within six tiles. Otherwise it starts a new province. Each province holds up to five cities. On the map, dots or dashes run just inside each province’s border. In one of its cities or in Cities, choose what each governor puts first: Food, Industry, Gold, Science or a balance. The Inca can’t choose Gold, and Egypt can’t choose Industry. What a governor chooses gets +10% Production; Egypt gets +10% build progress, or +10% surplus Food on Grow. You can order anything in a province city at normal speed, and the governor carries on when your queue is empty. A governor builds a Factory when you have the Steel for it. Governors never build units, Walls or wonders, and they ask you before they build a Forge. The question opens on the city’s build list, like any choice of what to build."
+     "t": "**Provinces.** You run your first five cities; later ones join provinces whose governors choose their builds. A city joins the nearest province with room (up to five cities) within six tiles of one of its cities, or starts a new one. Dots or dashes mark province borders on the map. In one of its cities or in Cities, choose what a governor puts first: Food, Industry, Gold, Science or a balance (no Gold for the Inca, no Industry for Egypt). Governor picks gain +10% Production (for Egypt, +10% build progress, or +10% surplus Food on Grow). You can order anything in a province city at normal speed; the governor resumes when your queue empties. Governors build a Factory once you have the Steel. They build Walls within four tiles of land you know another empire owns, unless it is your ally. At War with it, Walls come first. At Peace, cheaper buildings such as a Library usually do. If a Mine, Quarry or other Production build won’t delay the next build, they build it first (never in Egypt, and never delaying Walls under attack). Governors never build units or wonders, never upgrade or reinforce finished Walls, and ask on the build list before building a Forge."
     },
     {
      "k": "p",
-     "t": "You can start a mission in a province city. The governor then builds what the mission needs first, at normal speed. If you run five cities and lose one, the game offers you a neighbouring province city in its place."
+     "t": "Missions in a province city build their required items first, at normal speed. If you run five cities and lose one, the game offers a neighbouring province city instead."
     },
     {
      "k": "p",
-     "t": "Once you have a province, a city you run can join a province too. Select the city: the button names the province it would join, the nearest within six tiles with room, or the new one it would start. Any build in progress finishes first. A project stops, so the governor can choose. To run any province city yourself, select it and choose Run this city yourself. You can run up to five. If you already do, give one to a province first. You can do both in the same turn."
+     "t": "Once you have a province, a city you run can join one too: its button names the province it would join or start. Builds in progress finish first; a project stops so the governor can pick. To run any province city yourself (up to five), select it and choose Run this city yourself; you can hand one away and take another back in the same turn."
     },
     {
      "k": "h",
