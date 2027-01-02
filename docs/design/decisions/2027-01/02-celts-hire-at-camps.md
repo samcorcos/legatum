@@ -1,3 +1,5 @@
+> **Superseded (2027-01-02):** These rules are now standard in every game and the setup switch is removed; see [02-new-peoples-rules-standard.md](02-new-peoples-rules-standard.md).
+
 # 2027-01-02: Playtest: the Celts hire their soldiers at barbarian camps
 
 **Decision (Sam, [#5295](https://github.com/samcorcos/legatum/issues/5295)).** Build a version of the Celts to play against the standard one. It is off by default, behind the setup option ["New rules for peoples"](02-new-rules-for-peoples-test.md). It is not yet the standard rule.

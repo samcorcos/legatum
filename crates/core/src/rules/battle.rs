@@ -85,7 +85,7 @@ pub fn siege_cover(state: &GameState, u: &crate::state::Unit) -> u8 {
 
 /// `u` as it stands in the true state.
 fn fighter<'a>(state: &GameState, u: &'a crate::state::Unit) -> combat::Fighter<'a> {
-    let off = state.setup.rule_experiments.fighting_rules();
+    let off = state.setup.rule_experiments.faction_rules_off;
     let faction = state.player(u.owner).faction;
     let made_by = state.made_by(u);
     combat::Fighter {
@@ -97,8 +97,6 @@ fn fighter<'a>(state: &GameState, u: &'a crate::state::Unit) -> combat::Fighter<
         level: promotion::level_for_rules(off, faction, u.xp),
         promotions: &u.promotions,
         phalanx: has_phalanx_neighbour(state, u),
-        homeland: data::is_cossack_rules(off, made_by, u.kind)
-            && combat::in_or_adjacent_own_territory(state, u.owner, u.pos),
         barbarian: u.owner.is_barbarian(),
         handicap: crate::handicap::of(state, u.owner).strength,
     }
@@ -3559,7 +3557,7 @@ mod tests {
     }
 
     #[test]
-    fn a_sack_camp_in_a_celtic_citys_land_completes_its_warbands() {
+    fn a_sack_camp_prefers_a_celtic_city_without_a_camp() {
         let mut s = game(&[0, 1]);
         s.player_mut(PlayerId(0)).faction = Faction::Celts;
         let home = city(&mut s, 0, hex(8, 5), 3);
@@ -3572,10 +3570,10 @@ mod tests {
                 t.city = Some(home);
             }
         }
-        assert_eq!(crate::goals::wild_camp_cities(&s, PlayerId(0)), (0, 1));
+        assert!(!crate::rules::barbarians::has_camp(&s, home));
         let mut events = Vec::new();
         capture_city(&mut s, victim, PlayerId(0), &mut events);
-        assert_eq!(crate::goals::wild_camp_cities(&s, PlayerId(0)), (1, 1));
+        assert!(crate::rules::barbarians::has_camp(&s, home));
     }
     fn off(rule: FactionRule) -> crate::experiments::RuleExperiments {
         let mut r = crate::experiments::RuleExperiments::default();

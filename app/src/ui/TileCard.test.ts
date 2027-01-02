@@ -609,7 +609,7 @@ it("counts a rival's own numbers only once you have met it (#4553)", async () =>
     } as unknown as PlayerView);
     return Number(/strength (\d+)/.exec(text)![1]);
   };
-  expect(await strength('Russia', 'Spearman', 0, true)).toBe(18);
+  expect(await strength('Russia', 'Spearman', 0, true)).toBe(16);
   expect(await strength('Russia', 'Spearman', 0, false)).toBe(20);
   // An ordinary Knight, never India's War Elephant, whoever fields it.
   for (const f of ['India', 'Rome'] as const) expect(await strength(f, 'Knight', 0, false)).toBe(UNIT_STATS.Knight.strength);

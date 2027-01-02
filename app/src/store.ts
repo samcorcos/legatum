@@ -3,7 +3,7 @@ import { playTurnSounds } from './celebrate/feedback';
 import { namingMoments } from './celebrate/naming';
 import { DAMAGED_SAVE_MESSAGE, loadErrorMessage, olderRulesMessage, saveHasCurrentRules, saveRulesVersion } from './saveErrors';
 import { BUILD_ID, buildForSave, buildUrl, fetchVersions, handOffSave, navigate, pageLaunch } from './platform/versions';
-import { RULES, showPeoplesRules } from './data';
+import { RULES } from './data';
 import { buildLabel } from './buildLabel';
 import { momentsForTurn, type Moment } from './celebrate/moments';
 import { alarmsForTurn, type Alarm } from './celebrate/alarms';
@@ -404,7 +404,7 @@ export interface State {
   resolvingToEnd: boolean;
   vpExpanded: boolean;
   /** The goal action being confirmed (the Great Migration or the broadcast): the dialog, and the map's preview of what it does. */
-  goalDialog: 'Broadcast' | 'CallTheWild' | 'RetireVeteran' | 'Tomb' | 'TombPause' | null;
+  goalDialog: 'Broadcast' | 'RetireVeteran' | 'Tomb' | 'TombPause' | null;
   /** The veteran whose retirement the confirm weighs (`goalDialog === 'RetireVeteran'`). */
   goalDialogUnit: number | null;
   /** Per player, the first ready faction-goal decision was opened or deferred. */
@@ -1702,8 +1702,9 @@ export const useGame = create<State>((put, get, api) => {
     const alarms = next.map((v, i) => (obs.active || isSeatEliminated(v, specFor(i))) ? [] : alarmsForTurn(events[i] ?? [], prev[i] ?? null, v, (submitted[i] ?? []).flatMap((o) => o.type === 'DeclareWar' ? [o.against] : [])));
     const lines = next.map((v, i) => {
       const trained = trainedThisTurn ? trainingReportLine(trainedThisTurn, v) : null;
+      const accepted = (submitted[i] ?? []).flatMap((o) => (o.type === 'RespondToProposal' && o.accept ? [o.proposal] : []));
       // A team two VP short of its target leads the report: it is the turn's biggest news.
-      return [...(alarms[i] ?? []).filter((a) => a.kind === 'victoryNear').map((a) => a.line), ...turnLines(events[i] ?? [], prev[i] ?? null, v, obs.active || v.me !== seatPlayerId(v, specFor(i))), ...(trained ? [trained] : [])];
+      return [...(alarms[i] ?? []).filter((a) => a.kind === 'victoryNear').map((a) => a.line), ...turnLines(events[i] ?? [], prev[i] ?? null, v, obs.active || v.me !== seatPlayerId(v, specFor(i)), accepted), ...(trained ? [trained] : [])];
     });
     const seatEvents = events[seat] ?? [];
     const paths = movementPaths(seatEvents);
@@ -3831,9 +3832,6 @@ export const pendingAlarms = (s: Pick<State, 'report' | 'seat' | 'alarmSeen' | '
 // Empire colours follow the faction: tell the colour helpers who is who before any component renders the new views.
 useGame.subscribe((state, previous) => {
   const view = state.views?.[state.seat] ?? state.views?.[0];
-  if (state.views !== previous.views || state.screen !== previous.screen) {
-    showPeoplesRules(state.screen === 'game' && !!view?.rule_experiments?.peoples_test);
-  }
   if (view?.players && (state.views !== previous.views || state.seat !== previous.seat)) {
     setSeatFactions(view.players.map((p) => p.faction), unmetSeats(view), colorsOf(view.players));
   }

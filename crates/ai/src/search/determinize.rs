@@ -384,8 +384,6 @@ pub(crate) fn determinize_with(
                 .unwrap_or(u32::from(view.provinces.free_choice)),
             offer: view.provinces.offer,
         };
-        // Raise the Warbands' wait is our own: a rollout must not re-raise before it ends.
-        player.wild_called_turn = view.actions.wild.as_ref().and_then(|w| w.called_turn);
     }
 
     // Rival treasuries (public) and technology, from public facts.

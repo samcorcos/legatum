@@ -401,6 +401,23 @@ fn a_needed_guard_serves_only_the_mission_where_it_stands() {
 }
 
 #[test]
+fn veterans_deed_releases_defenders_once_done() {
+    let mut v = fixture(|d| matches!(d, Deed::Veterans { .. }));
+    v.units[1].level = 4;
+    for d in &mut v.missions[0].deeds {
+        d.have = d.need;
+        d.done = true;
+    }
+    let mut p = normal(&v);
+    p.mission_troops(&[&v.units[1]], &[]);
+    assert!(
+        !p.orders
+            .iter()
+            .any(|o| matches!(o, Order::MoveUnit { unit, .. } if *unit == v.units[1].id))
+    );
+}
+
+#[test]
 fn abroad_sends_a_unit_into_an_open_border() {
     let mut v = fixture(|d| matches!(d, Deed::Abroad { .. }));
     let target = off(8, 3);

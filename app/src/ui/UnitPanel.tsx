@@ -64,7 +64,7 @@ export function UnitPanel({ unit, view }: { unit: UnitView; view: PlayerView }) 
   const advised = useAdvisorCardOpen();
   const shown = useBeforeFight(unit);
   const quiet = disconnected || advised;
-  const melee = unitStrength(unit, madeBy, 'defend', view.rule_experiments), ranged = unitStrength(unit, madeBy, 'shoot', view.rule_experiments);
+  const melee = unitStrength(unit, madeBy, 'defend'), ranged = unitStrength(unit, madeBy, 'shoot');
   // The disabled Found City button gives its own reason, so the Colonia line above it doesn't repeat it.
   const foundOffered = canFound && mine && !over && !doomed;
   const improvements = <UnitImprovements unit={unit} view={view} check={upgrade} primary={advised ? null : primaryImprovement}

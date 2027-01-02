@@ -314,15 +314,19 @@ for (const size of SIZES) test.describe(`score ledger ${size.name}`, () => {
   // The player's people and missions are staged; the race is the real one.
   // Each mission is in a city that meets its rules: Athens is the capital, Piraeus is on the coast, Eleusis is neither.
   const ATHENS = [7, 'Athens'] as const, PIRAEUS = [9, 'Piraeus'] as const, ELEUSIS = [15, 'Eleusis'] as const;
-  type Act = { faction: string; chapter: number; cities: (readonly [id: number, name: string])[]; turn: RaceTurn; name: string; wildCalled?: number };
-  const celts = { faction: 'Celts', chapter: 4, cities: [ELEUSIS, PIRAEUS] }, acts: Act[] = [{ ...celts, turn: 283, name: 'one-hold' }, { ...celts, turn: 285, name: 'two-holds' },
-    { ...celts, cities: [ELEUSIS], turn: 285, name: 'two-holds-one-ready' }, { ...celts, turn: 285, name: 'cooldown', wildCalled: 284 },
-    { faction: 'Athens', chapter: 4, cities: [ELEUSIS, ATHENS], turn: 285, name: 'athens' }, { faction: 'Sparta', chapter: 7, cities: [ELEUSIS, PIRAEUS], turn: 285, name: 'sparta' }];
-  for (const { faction, chapter, cities, turn, name, wildCalled } of acts) test(`a city under attack, rivals holding and missions under way: every mission control stays (${name})`, async ({ page }) => {
+  type Act = { faction: string; chapter: number; cities: (readonly [id: number, name: string])[]; routes?: number[]; turn: RaceTurn; name: string };
+  const athens = { faction: 'Athens', chapter: 4, cities: [ELEUSIS, ATHENS] }, acts: Act[] = [
+    { ...athens, turn: 283, name: 'one-hold' },
+    { ...athens, turn: 285, name: 'two-holds' },
+    { ...athens, cities: [ATHENS], routes: [2], turn: 285, name: 'two-holds-one-ready' },
+    { faction: 'Sparta', chapter: 7, cities: [ELEUSIS, PIRAEUS], turn: 285, name: 'sparta' },
+  ];
+  for (const { faction, chapter, cities, routes, turn, name } of acts) test(`a city under attack, rivals holding and missions under way: every mission control stays (${name})`, async ({ page }) => {
+    const slots = routes ?? cities.map((_, i) => i + 1);
     const past = (c: number) => ({ city: PIRAEUS[0], city_name: PIRAEUS[1], started: 30 * c + 10, base_population: 2, done: 30 * c + 35, scoring: true as const, counts: [] });
     const missions = Object.fromEntries([...Array.from({ length: chapter - 1 }, (_, i) => [key(i + 1, 1), past(i + 1)] as const),
-      ...cities.map(([id, city], i) => [key(chapter, i + 1), { ...active(id, city, 2, [0, 0, 0]), started: 270 }] as const)]);
-    await openRace(page, turn, SEAT.athens, { faction, missions, ...(wildCalled && { wildCalled }) });
+      ...cities.map(([id, city], i) => [key(chapter, slots[i]!), { ...active(id, city, 2, [0, 0, 0]), started: 270 }] as const)]);
+    await openRace(page, turn, SEAT.athens, { faction, missions });
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
     await expect(page.locator('.lr-coalition-card')).toBeVisible();
     const card = page.getByTestId('sidebar-missions');
@@ -338,16 +342,16 @@ for (const size of SIZES) test.describe(`score ledger ${size.name}`, () => {
       }
     };
     await bars();
-    const controls = async () => { for (const control of [card.getByTestId('open-missions'), card.getByTestId(`side-mission-${chapter}-1`), card.getByTestId(cities.length < 2 ? 'mission-ready' : `side-mission-${chapter}-2`)]) await control.click({ trial: true }); };
+    const controls = async () => { for (const control of [card.getByTestId('open-missions'), card.getByTestId(`side-mission-${chapter}-${slots[0]!}`), card.getByTestId(cities.length < 2 ? 'mission-ready' : `side-mission-${chapter}-${slots[1]!}`)]) await control.click({ trial: true }); };
     await controls();
     // An act that can't be done yet gives its button's place to the reason, which has the button's hover.
     const act = card.locator('.goal-action-btn'), why = card.locator('.goal-action-why');
-    if (faction !== 'Sparta' && !wildCalled) await act.click({ trial: true });
+    if (faction !== 'Sparta') await act.click({ trial: true });
     else {
       await expect(act).toBeHidden();
       await expect(why).toBeInViewport({ ratio: 1 });
       await why.hover();
-      await expect(page.locator('.tip-bubble:visible')).toContainText(wildCalled ? /cities have a wild camp in their territory/ : /of 3 veterans retired/);
+      await expect(page.locator('.tip-bubble:visible')).toContainText(/of 3 veterans retired/);
       await page.mouse.move(4, 300);
     }
     await wholeBesideAlert(page, name);
@@ -369,8 +373,8 @@ for (const size of SIZES) test.describe(`score ledger ${size.name}`, () => {
   // A refused order comes with its reason, so the card folds even a single one (#4798).
   for (const given of ['War', 'an Alliance, already at War'] as const) test(`a city under attack and a refused offer of ${given}: every mission control stays`, async ({ page }) => {
     const missions = { ...Object.fromEntries([1, 2, 3].map((c) => [key(c, 1), { city: PIRAEUS[0], city_name: PIRAEUS[1], started: 30 * c + 10, base_population: 2, done: 30 * c + 35, scoring: true as const, counts: [] }])),
-      ...Object.fromEntries(celts.cities.map(([id, city], i) => [key(4, i + 1), { ...active(id, city, 2, [0, 0, 0]), started: 270 }])) };
-    await openRace(page, 285, SEAT.athens, { faction: 'Celts', missions });
+      ...Object.fromEntries(athens.cities.map(([id, city], i) => [key(4, i + 1), { ...active(id, city, 2, [0, 0, 0]), started: 270 }])) };
+    await openRace(page, 285, SEAT.athens, { faction: 'Athens', missions });
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
     await page.evaluate((war) => {
       const store = (window as unknown as GameWindow).legatum, s = store.getState(), v = structuredClone(s.views![s.seat]), d = v.diplomacy!, leader = d.pact!.target;

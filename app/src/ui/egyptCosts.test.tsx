@@ -17,9 +17,8 @@ it('shows Egypt’s piece prices in Food and every other faction’s in Producti
   expect(FACTION_INFO.Egypt.unique).toMatch(/: \d+ Food,/);
 });
 
-it('shows the Gaesatae’s price in Gold only while the Celts hire their soldiers', () => {
-  const card = (peoplesTest: boolean) => renderToStaticMarkup(<PieceCard faction="Celts" piece={{ kind: 'Unit', unit: 'Phalangite' }} name="Gaesatae" factionName="Celts" replaces="Phalangite" text="" peoplesTest={peoplesTest} />);
-  expect(card(true)).toMatch(/<b>110<\/b><small>Gold<\/small>/);
-  expect(card(true)).not.toMatch(/Production/);
-  expect(card(false)).toMatch(/<b>110<\/b><small>Production<\/small>/);
+it('shows the Gaesatae’s price in Gold because the Celts hire their soldiers', () => {
+  const card = renderToStaticMarkup(<PieceCard faction="Celts" piece={{ kind: 'Unit', unit: 'Phalangite' }} name="Gaesatae" factionName="Celts" replaces="Phalangite" text="" />);
+  expect(card).toMatch(/<b>110<\/b><small>Gold<\/small>/);
+  expect(card).not.toMatch(/Production/);
 });

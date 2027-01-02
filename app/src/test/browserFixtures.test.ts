@@ -74,7 +74,7 @@ function values(save: string): Map<string, string> {
 }
 
 it('keeps every value of a played game when its save becomes an editable fixture', async () => {
-  const setup = makeStandardSetup('7', 'Athens', 'India', 'A', 'B');
+  const setup = makeStandardSetup('5', 'Athens', 'India', 'A', 'B');
   // The fixture names a level for every seat (see `coreFixture`).
   setup.players = setup.players.map((p) => ({ ...p, difficulty: p.difficulty ?? 'Hard' }));
   const game = new FixtureClient(), back = new FixtureClient();

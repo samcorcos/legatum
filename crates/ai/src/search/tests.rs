@@ -478,23 +478,6 @@ fn a_determinized_state_shows_the_seat_exactly_what_it_knows() {
 }
 
 #[test]
-fn a_determinized_celtic_seat_keeps_its_raise_the_warbands_wait() {
-    use legatum_core::rules::actions::wild_blocker;
-    let mut state = game_at(3_600_001, 30);
-    let me = PlayerId(0);
-    state.player_mut(me).faction = legatum_core::Faction::Celts;
-    state.player_mut(me).wild_called_turn = Some(state.turn - 3);
-    legatum_core::missions::fixture::begin_great_deed(&mut state, me);
-    let view = player_view(&state, me);
-    let mut det = determinize(&view, &prior_map(&view, 9), 17);
-    // A rollout begins its own missions, so the work under way is put back to read the wait.
-    legatum_core::missions::fixture::begin_great_deed(&mut det, me);
-    assert_eq!(det.player(me).wild_called_turn, Some(state.turn - 3));
-    assert_eq!(wild_blocker(&det, me), wild_blocker(&state, me));
-    assert!(wild_blocker(&det, me).is_some_and(|b| b.contains("7 turns")));
-}
-
-#[test]
 fn a_determinized_state_never_depends_on_hidden_state() {
     // Two true states that differ only where seat 0 can't see give the same determinization.
     let state = game_at(3_600_002, 25);

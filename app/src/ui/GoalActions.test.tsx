@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { RULES } from '../data';
 import { FixtureClient } from '../test/fixtureEngine';
-import { broadcastState, freeTechsState, retireState, tombState, wildCalledState, wildState } from '../test/goalActionsFixture';
+import { broadcastState, freeTechsState, retireState, tombState } from '../test/goalActionsFixture';
 import { UnitPanel } from './UnitPanel';
 import { useGame } from '../store';
 import type { MState } from '../test/fixtureState';
@@ -88,7 +88,7 @@ it('Athens see Share the Learning; nobody else sees an action row', () => {
   act(() => root.render(<div />));
   seat(freeTechsState());
   render(<GoalActionRow />);
-  // The Celts's own action is Raise the Warbands (below); nobody else's goal has a row without an action.
+  // Nobody else's goal has an action row.
   expect(host.querySelector('[data-goal-action="Broadcast"]')).toBeNull();
 });
 
@@ -149,43 +149,6 @@ it('a received broadcast: the prompt comes back each turn, the picker lights eli
   expect(orders[0]).toMatchObject({ type: 'Action', action: { action: 'ChooseFreeTechs' } });
   expect(orders[0].type === 'Action' && orders[0].action.action === 'ChooseFreeTechs' && orders[0].action.techs).toHaveLength(3);
   expect(useGame.getState().freeTechsOpen).toBe(false);
-});
-
-it('the Celts see Raise the Warbands: the confirm names each camp, the order is undoable, and the row counts the camps', () => {
-  seat(wildState());
-  render(<><GoalActionRow /><GoalActionDialog /></>);
-  const row = host.querySelector('[data-goal-action="CallTheWild"]')!;
-  expect(row).not.toBeNull();
-  expect(row.querySelector('[data-testid="wild-progress"]')!.textContent).toBe('0 of 3 cities have a wild camp in their territory.');
-  const button = row.querySelector('button.goal-action-btn') as HTMLButtonElement;
-  expect(button.textContent).toContain('Raise the Warbands');
-  press(button);
-  expect(useGame.getState().goalDialog).toBe('CallTheWild');
-  const dialog = host.querySelector('dialog[data-goal-dialog="CallTheWild"]')!;
-  expect(dialog.hasAttribute('open')).toBe(true);
-  const rows = [...dialog.querySelectorAll('tbody tr')].map((r) => r.textContent);
-  expect(rows).toHaveLength(3);
-  expect(rows[0]).toMatch(/Greenhold\+1 camp\s?\d tiles? out/);
-  expect(dialog.textContent).toContain('no Gold for clearing the camps you raised');
-  press([...dialog.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === 'Raise the Warbands') ?? null);
-  expect(useGame.getState().orders[0]).toEqual([{ type: 'Action', action: { action: 'CallTheWild' } }]);
-  expect(host.querySelector('[data-goal-action]')!.textContent).toContain('Ordered');
-  press([...host.querySelectorAll('[data-goal-action] button')].find((b) => b.textContent === 'Cancel the order') ?? null);
-  expect(useGame.getState().orders[0]).toEqual([]);
-});
-
-it('after the call the row reports full coverage and offers no redundant camp order', () => {
-  // Right after the call the wait stops another; once it is over, there is no city left to raise a camp in.
-  for (const [later, why] of [[0, 'You can raise the warbands again in 9 turns'], [9, 'Every city already has a wild camp']] as const) {
-    const state = wildCalledState();
-    state.turn += later;
-    seat(state);
-    render(<GoalActionRow key={later} />);
-    const row = host.querySelector('[data-goal-action="CallTheWild"]')!;
-    expect(row.querySelector('[data-testid="wild-progress"]')!.textContent).toBe('3 of 3 cities have a wild camp in their territory.');
-    expect((row.querySelector('button.goal-action-btn') as HTMLButtonElement).disabled).toBe(true);
-    expect(row.textContent).toContain(why);
-  }
 });
 
 /** Select an Sparta unit by id and render its panel. */
@@ -290,18 +253,16 @@ it('the Royal Tomb confirm names the build a city was given this turn, and opens
   expect(rowText()).toBe('No growth');
 });
 
-it('a city you only occupy is not one that stops for the Tomb or lacks a camp tile', () => {
-  for (const [dialog, state] of [['Tomb', tombState()], ['CallTheWild', wildState()]] as const) {
-    seat(state);
-    const view = useGame.getState().views![0], own = view.cities.find((c) => c.owner === view.me)!;
-    render(<GoalActionDialog />);
-    const text = (cities: PlayerView['cities']) => {
-      act(() => useGame.setState({ views: [{ ...view, cities }], goalDialog: dialog }));
-      return host.textContent!;
-    };
-    const more = (occupied_from: number | null) => [...view.cities, { ...own, id: 990, name: 'Sardis', occupied_from }] as PlayerView['cities'];
-    expect(text(more(null)), dialog).toContain('Sardis');
-    expect(text(more(1)), dialog).toBe(text(view.cities));
-    act(() => useGame.setState({ goalDialog: null }));
-  }
+it('a city you only occupy is not one that stops for the Tomb', () => {
+  seat(tombState());
+  const view = useGame.getState().views![0], own = view.cities.find((c) => c.owner === view.me)!;
+  render(<GoalActionDialog />);
+  const text = (cities: PlayerView['cities']) => {
+    act(() => useGame.setState({ views: [{ ...view, cities }], goalDialog: 'Tomb' }));
+    return host.textContent!;
+  };
+  const more = (occupied_from: number | null) => [...view.cities, { ...own, id: 990, name: 'Sardis', occupied_from }] as PlayerView['cities'];
+  expect(text(more(null)), 'Tomb').toContain('Sardis');
+  expect(text(more(1)), 'Tomb').toBe(text(view.cities));
+  act(() => useGame.setState({ goalDialog: null }));
 });

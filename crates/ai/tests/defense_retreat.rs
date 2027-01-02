@@ -61,13 +61,14 @@ fn advance(state: &GameState, blocked: bool) -> GameState {
     let mut orders = skip_all_units(state);
     orders.insert(ME, ours);
     let (next, events) = resolve_turn(state, &orders);
-    // Other archived seats can hit old production orders: India's retired Rice Storehouse does
-    // not concern this seat's defender movement.
+    // Other archived seats can hit old production orders: India's retired Rice Storehouse and the
+    // Celts' city-trained Archer (replaced by camp hiring) do not concern this defender movement.
     assert!(
         !events
             .iter()
             .any(|e| matches!(e, Event::OrderFailed { reason, .. }
-            if !reason.contains("No people can build the Rice Storehouse yet"))),
+            if !reason.contains("No people can build the Rice Storehouse yet")
+                && !reason.contains("Hire soldiers at a barbarian camp instead"))),
         "{events:?}"
     );
     next

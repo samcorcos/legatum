@@ -2,7 +2,7 @@ import { victorySuffix } from './victoryReason';
 import { continuingWars } from './peaceScope';
 import { treatyNoun } from './deals';
 import { RESOURCE_INFO, aWorks, withArticle, withThe } from './resources';
-import { concessionText } from './limitedWars';
+import { concessionText, demanded, isOccupied, offerAct, WAR_MOVED_ON, type Demanded, type PeaceAct } from './limitedWars';
 import { pointsText, positionParts, weightReason } from './position';
 import { WONDER_INFO, wonderBonusSentence } from './wonders';
 import { diplomaticTeams, offerLabel } from './diplomacy';
@@ -34,7 +34,6 @@ import { HOLD_TURNS, holdRule, turnsWord } from './victoryHold';
 import { isAircraft, isDogfight, isFighter, readyNotice } from './airText';
 import { othersLost, renameSeats } from './buyCity';
 import { pluralName, pluralPeople, possessiveName, upperFirst, verbFor } from './plural';
-import { demanded, isOccupied, offerAct, type Demanded, type PeaceAct } from './limitedWars';
 import { askWords, droppedWords, missionText, payerWords, prizeGiven } from './missions/catalog';
 import { SMALL_COST } from './stockpile';
 import { endedNote, endedText, isShort, paidGoods, paymentNote, paymentText, type PaidGood } from './peacePayments';
@@ -208,6 +207,8 @@ export interface ReportContext {
   cityFounder?(id: number): PlayerId | null;
   /** Whether an army holds the city without owning it (Limited wars). */
   cityOccupied?(id: number): boolean;
+  /** Proposals this seat accepted on the turn that resolved (`RespondToProposal`, `accept: true`). */
+  acceptedProposals?: readonly number[];
   /** The name of the viewer's own city on this tile after the turn, or null: a move into it was support. */
   ownCityAt?(hex: Hex): string | null;
   /** A city's HP at the start of the turn that resolved, when the view before it is known. */
@@ -1426,9 +1427,22 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         return diplomacyLine(`${us ? 'you' : empire(to)} surrendered to ${from === ctx.teamId ? 'you' : empire(from)} · turn ${e.effective_turn}`, { weight: 2, tone: us ? 'bad' : 'good', details: peaceDetails(e.proposal, true) });
       }
       return diplomacyLine(`${(e.type !== 'ProposalAccepted' && demands(e.proposal)) || offer(e.proposal)} ${e.type === 'ProposalRejected' ? 'declined' : e.type.slice(8).toLowerCase()}${e.type === 'ProposalAccepted' && e.proposal.kind === 'Peace' && e.proposal.required_teams?.length ? ` · ended ${peaceWar(e.proposal)}` : ''} · turn ${e.effective_turn}`, { weight: 1, details: e.type === 'ProposalAccepted' ? peaceDetails(e.proposal, true) : [] });
-    case 'ProposalInvalidated': return diplomacyLine(e.reason === COUNTERED ? `${demands(e.proposal) ?? offerFrom(e.proposal)} answered with a counter-offer` : `${demands(e.proposal) ?? offer(e.proposal)} ended: ${rename(e.reason)}`, { weight: 1,
-      // Accepted, then held up by units inside a rival's land: neither side has the Alliance it agreed to.
-      ...(e.reason === ALLIANCE_WAR_WAITS && [e.proposal.from, e.proposal.to].includes(ctx.teamId ?? -1) ? urgent(ctx.me, 'failed', 'Alliance not signed') : {}) });
+    case 'ProposalInvalidated': {
+      const ours = [e.proposal.from, e.proposal.to].includes(ctx.teamId ?? -1);
+      if ((e.proposal.kind ?? 'Peace') === 'Peace' && e.reason === WAR_MOVED_ON && ours && ctx.acceptedProposals?.includes(e.proposal.id)) {
+        const moved = peaceMovedCities(e.proposal, ctx);
+        const why = moved.length ? `${andList(moved)} changed hands` : rename(e.reason);
+        return diplomacyLine(`${offer(e.proposal)} was not signed: ${why}`, {
+          weight: 2,
+          details: ['The War goes on.'],
+          ...urgent(ctx.me, 'failed', 'Peace not signed'),
+          ...(other !== undefined && !ctx.watching ? { openInboxTeam: other } : {}),
+        });
+      }
+      return diplomacyLine(e.reason === COUNTERED ? `${demands(e.proposal) ?? offerFrom(e.proposal)} answered with a counter-offer` : `${demands(e.proposal) ?? offer(e.proposal)} ended: ${rename(e.reason)}`, { weight: 1,
+        // Accepted, then held up by units inside a rival's land: neither side has the Alliance it agreed to.
+        ...(e.reason === ALLIANCE_WAR_WAITS && ours ? urgent(ctx.me, 'failed', 'Alliance not signed') : {}) });
+    }
     case 'OrderSuperseded': return diplomacyLine(`${possessive(ctx, e.decision.player)} diplomatic order was dropped; ${whom(ctx, e.decision.winner)} gave the order that was used`, {
       weight: 1, players: [e.decision.player, e.decision.winner], details: [
         `The lower-numbered seat's order is used. ${e.decision.winner_order.type} was used; ${e.decision.order.type} was dropped.`,
@@ -2058,14 +2072,6 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         tone: 'good',
       });
     }
-    case 'WildCalled':
-      return line('victory', e.player === ctx.me || ctx.team.includes(e.player)
-        ? `${e.player === ctx.me ? 'You' : who(ctx, e.player)} called the warbands: ${e.camps} wild ${e.camps === 1 ? 'camp now stands' : 'camps now stand'} in ${e.camps === 1 ? 'your territory' : 'your cities'}`
-        : `${who(ctx, e.player)} called the warbands: ${e.camps} wild ${e.camps === 1 ? 'camp now stands' : 'camps now stand'} in its land. Clearing one pays the usual Gold`, {
-        players: [e.player],
-        weight: 2,
-        tone: e.player === ctx.me || ctx.team.includes(e.player) ? 'good' : 'neutral',
-      });
     case 'FreeTechsChosen':
       return line('science', `${who(ctx, e.player)} chose ${e.techs.length} free ${e.techs.length === 1 ? 'technology' : 'technologies'}: ${e.techs.map((t) => techName(t, ctx.industry)).join(', ')}${e.from !== null ? ` (from ${possessiveOf(who(ctx, e.from))} broadcast)` : ''}`, {
         players: [e.player],
@@ -2323,6 +2329,22 @@ const plainBlocker = (reason: string) => reason
 
 /** Core `diplomacy::ALLIANCE_WAR_WAITS`: it doesn't say whose units are in the way. */
 const ALLIANCE_WAR_WAITS = "This Alliance would start a War that can't begin yet";
+
+/** Cities whose change of hands this turn cancelled `p` (`WAR_MOVED_ON`). */
+function peaceMovedCities(p: PeaceProposal, ctx: ReportContext): string[] {
+  const sideA = new Set(ctx.teamPlayers?.(p.from) ?? []), sideB = new Set(ctx.teamPlayers?.(p.to) ?? []);
+  const pair = (a: PlayerId, b: PlayerId) => (sideA.has(a) && sideB.has(b)) || (sideB.has(a) && sideA.has(b));
+  const claimed = new Set([...(p.settlement?.claims.map((c) => c.city) ?? []), ...(p.settlement?.cities ?? [])]);
+  const seen = new Set<number>(), names: string[] = [];
+  for (const ev of ctx.events ?? []) {
+    if (ev.type !== 'CityCaptured' && ev.type !== 'CityLiberated' && ev.type !== 'CityRazed') continue;
+    if (!(ev.type === 'CityRazed' ? claimed.has(ev.city) : claimed.has(ev.city) || pair(ev.from, ev.to)) || seen.has(ev.city)) continue;
+    seen.add(ev.city);
+    const name = ctx.cityName(ev.city);
+    if (name !== 'a city') names.push(name);
+  }
+  return names;
+}
 
 /** A failed order's name in This Turn: whose it was, or what didn't happen. The report has the reason. */
 function failedOrderLabel(reason: string, unit: (id: number) => string): string {
@@ -2646,13 +2668,14 @@ export function releasedGarrisonLines(before: PlayerView | null, after: PlayerVi
 }
 
 /** One turn's report lines. A watcher's name every empire, are good or bad news for nobody, and leave out what only a player can act on. */
-export function turnLines(events: Event[], before: PlayerView | null, after: PlayerView, watching: boolean): ReportLine[] {
+export function turnLines(events: Event[], before: PlayerView | null, after: PlayerView, watching: boolean, acceptedProposals?: readonly number[]): ReportLine[] {
   if (watching) {
     const plain = (hp?: HpMark[]) => hp?.map((m) => ({ ...m, tone: 'neutral' as const }));
     // OrderFailed is written to whoever gave the order (it also carries a city's forced production changes).
     return formatEvents(events.filter((e) => e.type !== 'OrderFailed'), watcherContext(before ?? after, after)).map((l) => ({ ...l, tone: 'neutral', hp: plain(l.hp) }));
   }
-  const ctx = contextFromViews(before ?? after, after);
+  const base = contextFromViews(before ?? after, after);
+  const ctx = acceptedProposals?.length ? { ...base, acceptedProposals } : base;
   return [...formatEvents(events, ctx), ...releasedGarrisonLines(before, after, ctx), ...settlerSiteLines(before, after, ctx)];
 }
 

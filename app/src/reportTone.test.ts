@@ -307,10 +307,6 @@ const CASES: Record<Event['type'], [string, Event, Tone][]> = {
     ['theirs', ev({ type: 'TombRaised', player: 2, city: 5, name: 'Memphis', at: { q: 3, r: 3 } }), 'neutral'],
   ],
   VeteranRetired: [['yours', ev({ type: 'VeteranRetired', player: 0, unit: 7, kind: 'Spearman', city: 1, retired: 2, of: 3 }), 'good']],
-  WildCalled: [
-    ['yours', ev({ type: 'WildCalled', player: 0, camps: 3 }), 'good'],
-    ['theirs', ev({ type: 'WildCalled', player: 2, camps: 3 }), 'neutral'],
-  ],
   SignalBroadcast: [
     ['yours', ev({ type: 'SignalBroadcast', from: 0, receivers: [2], techs_each: 3 }), 'good'],
     ['you receive', ev({ type: 'SignalBroadcast', from: 2, receivers: [0], techs_each: 3 }), 'good'],

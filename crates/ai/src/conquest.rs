@@ -5,9 +5,16 @@ use legatum_core::{Faction, Order, TeamId, UnitKind, path::find_path_by_index, v
 
 impl Planner<'_> {
     pub(crate) fn conquest_city(&self) -> Option<&CityView> {
-        let id = *self
-            .conquest_city
-            .get_or_init(|| self.choose_conquest_city(true));
+        let id = if let Some(&cached) = self.conquest_city.get() {
+            cached
+        } else if self.evaluating_conquest_city.get() {
+            return None;
+        } else {
+            self.evaluating_conquest_city.set(true);
+            let chosen = self.choose_conquest_city(true);
+            self.evaluating_conquest_city.set(false);
+            *self.conquest_city.get_or_init(|| chosen)
+        };
         self.view().cities.iter().find(|c| Some(c.id) == id)
     }
 

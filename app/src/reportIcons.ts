@@ -49,7 +49,6 @@ export function eventIcon(e: Event, faction?: (player: number) => Faction | unde
     case 'SignalBroadcast': return 'building-lyceum';
     case 'RoadsLaid': return 'building-yamrelaystation';
     case 'VeteranRetired': return 'building-agoge';
-    case 'WildCalled': return 'ui-camp';
     case 'FreeTechsChosen': return 'emblem-tech';
     case 'RuinExplored': return 'emblem-ruin';
     case 'WonderDiscovered': return `wonder:${e.wonder}`;

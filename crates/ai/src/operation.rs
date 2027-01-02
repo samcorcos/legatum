@@ -2376,7 +2376,7 @@ mod tests {
     fn strike_ring_two_melee_closes_to_ring_one_when_solo_too_risky() {
         let target = off(18, 5);
         let mut v = ViewBuilder::new(40, 20)
-            .faction(Faction::Russia)
+            .faction(Faction::Germany)
             .city(1, ME, off(3, 5), 3)
             .city(2, ENEMY, target, 4)
             // One Pikeman on ring 1 (round 1), one on ring 2 (round 2): neither round has 2
@@ -2417,7 +2417,12 @@ mod tests {
             20,
         );
         op.phase = Phase::Strike;
-        let mut p = Planner::new(&v, Knobs::for_faction(Faction::Russia), Faction::Russia, 1);
+        let mut p = Planner::new(
+            &v,
+            Knobs::for_faction(Faction::Germany),
+            Faction::Germany,
+            1,
+        );
         p.difficulty = AiDifficulty::Normal;
         p.plan_routing = true;
         p.decisions.operations = 1;

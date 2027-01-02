@@ -44,7 +44,7 @@ const goneOrder = (x: unknown): boolean => {
   switch (o.action?.action) {
     case 'Tomb': return typeof o.action.build === 'boolean';
     case 'RetireVeteran': return whole(o.action.unit);
-    case 'Broadcast': case 'CallTheWild': return true;
+    case 'Broadcast': return true;
     default: return false;
   }
 };

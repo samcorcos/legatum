@@ -370,7 +370,7 @@ export interface RenderInput extends Stands {
   /** The selected own city's improvable tiles (map-first picker for the Improvements group). */
   improve?: ImproveOverlay | null;
   /** A tile-chosen build being placed: every eligible tile, and the one under the pointer. */
-  place?: { candidates: Hex[]; hover: Hex | null; /** Buying a tile: a price on every buyable tile, greyed when unaffordable; the rest of the map is dimmed. */ prices?: { tile: Hex; price: number; affordable: boolean }[]; /** The tile that holds a wonder's progress, and its chip. */ kept?: { tile: Hex; text: string } | null } | null;
+  place?: { candidates: Hex[]; hover: Hex | null; /** Buying a tile: a price on every buyable tile, greyed when unaffordable; the rest of the map is dimmed. */ prices?: { tile: Hex; price: number; affordable: boolean }[]; /** The tile that holds a wonder's progress, and its chip. */ kept?: { tile: Hex; text: string } | null; /** The suggested water-adjacent tile for a water wonder. */ suggested?: Hex | null } | null;
   /** Tiles with a queued purchase, each marked with its price. */
   tileBuys?: { tile: Hex; price: number }[];
   /** The selected own city's aircraft: their range rings, and the open strike or rebase picker's candidates. */
@@ -1322,8 +1322,8 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { labelRe
         if (!edged?.get(u.id)?.gone && !veilOf(u.id)) unitHits.push({ id: u.id, hex: u.pos, rect: badgeRect(badge, r, u, faction, !!order, !!left) });
         if (target) {
           tableStrengthMarks.push({
-            theirs: matchupStrength(u, faction, strengthCue!.sel, false, view.rule_experiments),
-            yours: matchupStrength(strengthCue!.sel, strengthCue!.selFaction, u, true, view.rule_experiments),
+            theirs: matchupStrength(u, faction, strengthCue!.sel, false),
+            yours: matchupStrength(strengthCue!.sel, strengthCue!.selFaction, u, true),
             // Beside the cloth, never over its symbol.
             x: badge.x + box.half + (far ? 9 : 18),
             y: top,
@@ -1387,7 +1387,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { labelRe
       // Far zoom keeps only the strength cue's direction: a small rising or falling mark beside the roundel, in place of a rank badge,
       // deferred until after all unit roundels so a unit directly to the right never covers it.
       if (strengthCue?.targets.has(u.id)) {
-        const theirs = matchupStrength(u, factionOf.get(u.owner), strengthCue.sel, false, view.rule_experiments), yours = matchupStrength(strengthCue.sel, strengthCue.selFaction, u, true, view.rule_experiments);
+        const theirs = matchupStrength(u, factionOf.get(u.owner), strengthCue.sel, false), yours = matchupStrength(strengthCue.sel, strengthCue.selFaction, u, true);
         strengthMarks.push({ theirs, yours, x: x + tw + 6, y: y - tw, scale: 0.8, markOnly: true, neutral: strengthCue.neutralBarbarians && isBarbarian(u.owner) });
       }
       return;
@@ -1402,8 +1402,8 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { labelRe
     drawUnit(ctx, look, u, x, y, tw, dpr, u.owner === view.me, inp.pendingMarks.get(u.id), faction, !!siegePropFor(view, u), u.owner === view.me && isColoniaFounder(view, u.id), embarked, nameRoom ? { hexPx, out: ribbons } : null, doomed, isUnmet(u.owner));
     if (strengthCue?.targets.has(u.id)) {
       strengthMarks.push({
-        theirs: matchupStrength(u, faction, strengthCue.sel, false, view.rule_experiments),
-        yours: matchupStrength(strengthCue.sel, strengthCue.selFaction, u, true, view.rule_experiments),
+        theirs: matchupStrength(u, faction, strengthCue.sel, false),
+        yours: matchupStrength(strengthCue.sel, strengthCue.selFaction, u, true),
         x: x + tw * 0.95 + 5,
         y: y - tw * 0.85 - 5,
         scale: 1,
@@ -1825,6 +1825,8 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { labelRe
   // The tile that holds the progress of the wonder being placed, above the counters too.
   const kept = inp.place?.kept, keptAt = kept && hexPx >= 22 ? S2(kept.tile) : null;
   if (kept && keptAt) drawKeptChip(ctx, kept.text, keptAt, hexPx, inp.seatColor, S, FONTS[look].sans);
+  const suggested = !kept ? inp.place?.suggested : null, suggestedAt = suggested && hexPx >= 22 ? S2(suggested) : null;
+  if (suggestedAt) drawKeptChip(ctx, 'By water', suggestedAt, hexPx, S.tone.gold, S, FONTS[look].sans);
 
   // Planned air strikes and recons: the aircraft stays home, so the order's mark is on its target, above the unit
   // counters so the unit struck never hides it. A strike wears a reticle, a recon a plain ring.
@@ -2157,61 +2159,20 @@ function drawLandMarks(ctx: CanvasRenderingContext2D, inp: RenderInput, z: numbe
 
   if (inp.rangedTiles) drawTargets(ctx, view, inp.rangedTiles, S, px, table);
 
-  // A great deed's cities in a heavier red ring (legatum-ui: special actions show where they act).
-  if (inp.goalPreview) {
-    if (inp.goalPreview.cities.length && !inp.goalPreview.camps.length) {
-      ctx.beginPath();
-      for (const hx of inp.goalPreview.cities) {
-        const p = hxCenter(hx);
-        hexPath(ctx, p.x, p.y, HEX_SIZE * 1.02);
-      }
-      ctx.strokeStyle = rgba(S.tone.bad, 0.95);
-      ctx.lineWidth = 3 * px;
-      ctx.stroke();
+  // A one-time unit action (retiring a veteran): the cities where it is valid, in a gold ring over a translucent wash.
+  if (inp.goalPreview?.places.length) {
+    ctx.beginPath();
+    for (const hx of inp.goalPreview.places) {
+      const p = hxCenter(hx);
+      hexPath(ctx, p.x, p.y, HEX_SIZE * 1.55);
     }
-    // Call the warbands: each camp it would raise (dashed blood-red hex, like a camp) joined to its city by a thin line.
-    if (inp.goalPreview.camps.length) {
-      ctx.beginPath();
-      for (const hx of inp.goalPreview.camps) {
-        const p = hxCenter(hx);
-        hexPath(ctx, p.x, p.y, HEX_SIZE * 0.9);
-      }
-      ctx.fillStyle = rgba(S.barb.ink, 0.22);
-      ctx.fill();
-      ctx.setLineDash([5 * px, 3 * px]);
-      ctx.strokeStyle = rgba(S.barb.blood, 0.95);
-      ctx.lineWidth = 2.2 * px;
-      ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.beginPath();
-      inp.goalPreview.cities.forEach((city, i) => {
-        const camp = inp.goalPreview!.camps[i];
-        if (!camp) return;
-        const a = hxCenter(city), b = hxCenter(camp);
-        ctx.moveTo(a.x, a.y);
-        ctx.lineTo(b.x, b.y);
-      });
-      ctx.strokeStyle = rgba(S.barb.blood, 0.55);
-      ctx.lineWidth = 1.5 * px;
-      ctx.setLineDash([2 * px, 4 * px]);
-      ctx.stroke();
-      ctx.setLineDash([]);
-    }
-    // A one-time unit action (retiring a veteran): the cities where it is valid, in a gold ring over a translucent wash.
-    if (inp.goalPreview.places.length) {
-      ctx.beginPath();
-      for (const hx of inp.goalPreview.places) {
-        const p = hxCenter(hx);
-        hexPath(ctx, p.x, p.y, HEX_SIZE * 1.55);
-      }
-      ctx.fillStyle = rgba(S.tone.gold, 0.2);
-      ctx.fill();
-      ctx.strokeStyle = rgba(S.tone.gold, 0.98);
-      ctx.lineWidth = 4 * px;
-      ctx.setLineDash([9 * px, 5 * px]);
-      ctx.stroke();
-      ctx.setLineDash([]);
-    }
+    ctx.fillStyle = rgba(S.tone.gold, 0.2);
+    ctx.fill();
+    ctx.strokeStyle = rgba(S.tone.gold, 0.98);
+    ctx.lineWidth = 4 * px;
+    ctx.setLineDash([9 * px, 5 * px]);
+    ctx.stroke();
+    ctx.setLineDash([]);
   }
 
   // Barbarian camp tiles: a faint ink wash inside a dashed accent-red hex, so the camp reads even

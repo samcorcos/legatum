@@ -238,23 +238,6 @@ fn ui_rules_match_core() {
         })
         .into_iter()
         .collect::<BTreeMap<_, _>>();
-    // The unit names that the setup option "New rules for peoples" changes.
-    let new_rules = legatum_core::experiments::RuleExperiments {
-        peoples_test: true,
-        ..Default::default()
-    };
-    let test_unit_names = Faction::ALL
-        .into_iter()
-        .filter_map(|faction| {
-            let names = ui_units()
-                .filter_map(|u| {
-                    let name = new_rules.unit_name(faction, u);
-                    (name != data::unit_name_for(faction, u)).then(|| (format!("{u:?}"), name))
-                })
-                .collect::<BTreeMap<_, _>>();
-            (!names.is_empty()).then(|| (format!("{faction:?}"), names))
-        })
-        .collect::<BTreeMap<_, _>>();
     // The technology table, so the app does not hand-mirror it (era overhaul).
     let techs = TechId::ALL
         .into_iter()
@@ -457,8 +440,6 @@ fn ui_rules_match_core() {
         "armour": ui_units().filter(|u| data::is_armour(*u)).collect::<Vec<_>>(),
         "celtsSackGoldPerPopulation": legatum_core::economy::SACK_GOLD_PER_POPULATION,
         "razeGoldPerPopulation": data::RAZE_GOLD_PER_POP,
-        "celtsWarbandFeedGold": data::CELTS_WARBAND_FEED_GOLD,
-        "celtsWarbandFeedRadius": data::CELTS_WARBAND_FEED_RADIUS,
         "spartaRetireLevel": goals::SPARTA_RETIRE_LEVEL,
         "coloniaLevel": goals::COLONIA_LEVEL,
         "coloniaBorderReach": goals::COLONIA_BORDER_REACH,
@@ -470,7 +451,6 @@ fn ui_rules_match_core() {
         "tambosRange": data::TAMBOS_RANGE,
         "railwaysTambosRange": data::RAILWAYS_TAMBOS_RANGE,
         "tambosHealBonus": data::TAMBOS_HEAL_BONUS,
-        "wildCooldownTurns": goals::WILD_COOLDOWN_TURNS,
         "buyCity": {
             "base": legatum_core::buy_city::BASE,
             "perPopulation": legatum_core::buy_city::PER_POP,
@@ -616,17 +596,13 @@ fn ui_rules_match_core() {
         "romeBarbarianBonusPercent": data::ROME_BARBARIAN_BONUS_PERCENT,
         "russiaConscriptionCostPercent": data::RUSSIA_CONSCRIPTION_COST_PERCENT,
         "russiaConscriptPenaltyPercent": data::RUSSIA_CONSCRIPT_PENALTY_PERCENT,
-        "russiaTestCostPercent": data::RUSSIA_TEST_COST_PERCENT,
-        "russiaTestPenaltyPercent": data::RUSSIA_TEST_PENALTY_PERCENT,
         "conscriptsPerBuild": data::CONSCRIPTS_PER_BUILD,
-        "peoplesTestUnitNames": test_unit_names,
         "aiHandicap": BTreeMap::from([AiDifficulty::VeryEasy, AiDifficulty::Easy].map(|level| {
             let h = legatum_core::handicap::Handicap::of(level);
             // Keyed by the stored name, which is what the app receives.
             let stored = json!(level).as_str().unwrap().to_string();
             (stored, json!({ "yields": h.yields, "strength": h.strength }))
         })),
-        "cossackHomelandPercent": data::COSSACK_HOMELAND_PERCENT,
         "tankMoves": data::TANK_MOVES,
         "earlyTankMoves": data::EARLY_TANK_MOVES,
         "indirectFire": ui_units()

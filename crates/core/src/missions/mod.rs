@@ -302,7 +302,7 @@ pub struct MissionRecord {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub scoring: bool,
     /// Running or total counts, one for each deed; 0 for deeds read from the board. The most
-    /// Gold saved, or the growth asked for, for a deed that stays done once reached.
+    /// Gold saved, or the growth or veterans asked for, for a deed that stays done once reached.
     pub counts: Vec<u32>,
     /// Population already lost in each unfinished fire during this occupation.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -927,6 +927,15 @@ fn units_at(
         .count() as i32
 }
 
+/// Military units of `p` at `level` or higher standing in or next to `c`.
+fn veterans_at(state: &GameState, p: PlayerId, c: &City, level: u8) -> i32 {
+    let off = state.setup.rule_experiments.faction_rules_off;
+    let faction = state.player(p).faction;
+    units_at(state, p, c, |u| {
+        rules::promotion::level_for_rules(off, faction, u.xp) >= level
+    })
+}
+
 /// Progress of deed `index` of a mission recorded as `r`. `sight` limits what blocks a road to
 /// what the empire sees; None reads the true board (turn resolution).
 fn progress(
@@ -991,16 +1000,7 @@ fn progress_for_slot(
             ..of(counted, turns as i32)
         },
         Deed::Muster { units, .. } => of(counted, units),
-        Deed::Veterans { level, units } => {
-            let off = state.setup.rule_experiments.faction_rules_off;
-            let faction = state.player(p).faction;
-            of(
-                units_at(state, p, c, |u| {
-                    rules::promotion::level_for_rules(off, faction, u.xp) >= level
-                }),
-                units,
-            )
-        }
+        Deed::Veterans { level, units } => of(veterans_at(state, p, c, level).max(counted), units),
         Deed::Peace(turns) => of(counted, turns as i32),
         Deed::Friends(n) => of(friends(state, p), n.min(rival_teams(state, p)).max(1)),
         Deed::Found(n) | Deed::Work(_, n) | Deed::Buy(n) => of(counted, n as i32),
@@ -1106,7 +1106,7 @@ fn progress_for_slot(
                 .count() as i32,
             n,
         ),
-        // While the Celts hire their soldiers, one hire stands in for Raise the Warbands.
+        // The Celts' great deed is hiring a soldier at a barbarian camp.
         Deed::GreatDeed if crate::hire::on(state, p) => of(counted, 1),
         Deed::GreatDeed => {
             let met = goals::met(state, p);
@@ -1127,10 +1127,10 @@ fn progress_for_slot(
 /// which is not the deed, and the rest are only built or not. A tomb that stands in lost hands is
 /// retaken, not built again, so it has no turns to count (`PlayerView::royal_tombs` names its city).
 fn great_deed_total(state: &GameState, p: PlayerId) -> Option<(i32, i32)> {
-    use goals::GoalRule::{Factories, Hoard, ImperialGranaries, Retire, Tomb, Wild};
+    use goals::GoalRule::{Factories, Hoard, ImperialGranaries, Retire, Tomb};
     if !matches!(
         goals::rule(state, p),
-        Hoard | ImperialGranaries | Factories | Wild | Retire | Tomb
+        Hoard | ImperialGranaries | Factories | Retire | Tomb
     ) || goals::tomb_city(state, p).is_some()
     {
         return None;
@@ -2028,6 +2028,14 @@ fn count(
             Deed::Grow(need) => {
                 if c.population - r.base_population >= need {
                     need as u32
+                } else {
+                    n
+                }
+            }
+            // Once reached it stays, so the veterans can march away.
+            Deed::Veterans { level, units } => {
+                if veterans_at(state, p, c, level) >= units {
+                    units.max(0) as u32
                 } else {
                     n
                 }

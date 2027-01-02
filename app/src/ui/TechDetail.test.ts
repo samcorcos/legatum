@@ -22,13 +22,13 @@ describe('research forecast', () => {
 });
 
 describe('a great work', () => {
-  it('goes within 3 tiles of a city, and 5 of the capital of Byzantium under the peoples test', () => {
+  it('goes within 3 tiles of a city, and 5 of Byzantium’s capital', () => {
     const work = { ...unlock, item: { kind: 'Building', building: 'SuezCanal' }, name: 'Suez Canal', cities: [] } as unknown as TechUnlock;
-    const words = (faction: string, on: boolean) => renderToStaticMarkup(createElement(UnlockDetail, {
-      view: { ...view, players: [{ id: 0, faction }], rule_experiments: on ? { peoples_test: true } : {} } as unknown as PlayerView, unlock: work, turns: null,
+    const words = (faction: string, ruleOff = false) => renderToStaticMarkup(createElement(UnlockDetail, {
+      view: { ...view, players: [{ id: 0, faction }], rule_experiments: ruleOff ? { faction_rules_off: ['byzantium_capital_supply'] } : {} } as unknown as PlayerView, unlock: work, turns: null,
     })).replace(/<[^>]+>/g, '');
-    expect(words('Byzantium', true)).toContain('within 3 tiles of the city (5 for your capital).');
-    for (const [faction, on] of [['Byzantium', false], ['Rome', true]] as const) expect(words(faction, on)).toContain('within 3 tiles of the city.');
+    expect(words('Byzantium', false)).toContain('within 3 tiles of the city (5 for your capital).');
+    for (const [faction, ruleOff] of [['Byzantium', true], ['Rome', false]] as const) expect(words(faction, ruleOff)).toContain('within 3 tiles of the city.');
   });
 });
 

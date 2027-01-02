@@ -44,8 +44,6 @@ export interface Lobby {
   /** AI-vs-AI observer mode: every seat is AI-controlled (solo lobby only). */
   observer?: boolean;
   colonies?: boolean;
-  /** New rules for peoples, a playtest (`RuleExperiments::peoples_test`). */
-  peoplesTest?: boolean;
 }
 
 export const MIN_SEATS = 2;
@@ -250,12 +248,6 @@ export function setColonies(l: Lobby, on: boolean): Lobby {
   if (on === !!l.colonies) return l;
   const next = applyLobbyChange(l, { m: 'set_colonies', on });
   return on ? next : { ...next, colonies: false };
-}
-
-export function setPeoplesTest(l: Lobby, on: boolean): Lobby {
-  if (on === !!l.peoplesTest) return l;
-  const next = applyLobbyChange(l, { m: 'set_peoples_test', on });
-  return on ? next : { ...next, peoplesTest: false };
 }
 
 function sizeFits(size: MapSizeId, players: number): boolean {

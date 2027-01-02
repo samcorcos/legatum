@@ -349,7 +349,7 @@ export function TileCard({ view: shown, hex, anchor, routeWarning, blockedReason
             const relation = team !== undefined && u.owner !== view.me && (player || declaredTeams.includes(team)) ? relationBadgeOf(u.owner, team) : null;
             // The forecast's own number for this unit defending. Terrain and resting have their own lines on this card. An empire you
             // have not met counts as fielding the ordinary unit, as on the map's strength marks: its people's own numbers would say who it is.
-            const strength = u.military ? unitStrength(u, player?.faction, 'defend', view.rule_experiments).total : u.strength;
+            const strength = u.military ? unitStrength(u, player?.faction, 'defend').total : u.strength;
             return <>{(player || isBarbarian(u.owner)) && <span className="swatch" style={{ background: playerColor(u.owner) }} />}
               {player ? <FactionSeal faction={player.faction} size={14} color={playerInk(u.owner)} /> : isBarbarian(u.owner) && <Icon name="ui-cross" size={14} color={faction === 'Celts' ? 'currentColor' : BARBARIAN_INK.blood} />}
               {' '}{u.military && <RankMark level={u.level ?? 0} faction={player?.faction} compact />}{u.name && !unmet ? <><b data-testid="tilecard-unit-name">{u.name}</b> · {name}</> : name}{relation && team !== owner?.team && <> · <RelationBadge kind={relation.kind} text={relation.text} quiet /></>}{u.military && ` · ${eraName(unitEraTier(u.kind as UnitKind))}\u00a0era`} · {u.hp} health · strength {strength}{u.military && u.handicap ? ` (${handicapLevel(u)})` : ''}</>;

@@ -67,7 +67,7 @@ describe.skipIf(!available)('faction goal WASM behavior', () => {
   });
 
   it('every faction goal starts unmet and says whether it can be lost, as its rule does', () => {
-    for (const f of ['India', 'Germany', 'Celts', 'Mongols', 'Sparta', 'Athens', 'Byzantium', 'Switzerland'] as Faction[]) {
+    for (const f of ['India', 'Germany', 'Mongols', 'Sparta', 'Athens', 'Byzantium', 'Switzerland'] as Faction[]) {
       const s = fixture(f, f === 'Mongols' ? 'India' : 'Mongols');
       city(s, 0, 4, 4); city(s, 1, 16, 16);
       beginGreatDeed(s, 0);
@@ -76,6 +76,10 @@ describe.skipIf(!available)('faction goal WASM behavior', () => {
       expect(goal.value, f).toBeLessThan(goal.target);
       expect(goal.label, f).not.toBe('');
     }
+    const celts = fixture('Celts', 'Mongols');
+    city(celts, 0, 4, 4); city(celts, 1, 16, 16);
+    beginGreatDeed(celts, 0);
+    expect(load(celts).view(0).faction_goal).toBeNull();
   });
 
   it('a barbarian unit or camp on a worked tile removes its yields', () => {
