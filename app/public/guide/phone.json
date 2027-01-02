@@ -254,7 +254,7 @@
     },
     {
      "k": "p",
-     "t": "Camps appear in the fog from turn 10, away from cities and units. Each has a guard that never leaves and a scout. Barbarians are always hostile, so you never need to declare War on them."
+     "t": "From turn 10, a new camp appears in the fog every 6 turns, at least 6 tiles from every city and every other camp. If no place fits, none appears. Each has a guard that never leaves and a scout. Barbarians are always hostile, so you never need to declare War on them."
     },
     {
      "k": "p",
