@@ -187,7 +187,8 @@ fn step_move_cost(view: &PlayerView, u: &UnitView, from: Hex, to: Hex, target: H
 }
 
 /// Whether `next` holds a visible non-friendly unit or city that blocks stepping onto `next`
-/// (excluding units destroyed in Wave 1).
+/// (excluding units destroyed in Wave 1). Hostile civilians block intermediate tiles on the way to
+/// another target, matching `RoundOcc::bits_for` and `enemy_on_route` in `rules::movement`.
 fn blocked_by_other(
     view: &PlayerView,
     owner: PlayerId,
@@ -199,7 +200,6 @@ fn blocked_by_other(
             && unit_hp.get(&o.id).copied().unwrap_or(o.hp) > 0
             && !view.same_team(owner, o.owner)
             && !view.allied(owner, o.owner)
-            && (o.military || !is_enemy(view, o.owner))
     }) || view
         .cities
         .iter()
@@ -394,8 +394,10 @@ fn simulate_melee_movement(
     }
 
     // Idle friendly military units in closed land withdraw automatically along `exit_plans(view)`.
+    // Units attacking this target or listed in `departing` already have an accepted move order and
+    // do not follow the default automatic exit.
     for (unit_id, plan) in exit_plans {
-        if attacker_ids.contains(&unit_id) || plan.path.is_empty() {
+        if attacker_ids.contains(&unit_id) || departing.contains(&unit_id) || plan.path.is_empty() {
             continue;
         }
         let Some((view_idx, u)) = view.units.iter().enumerate().find(|(_, u)| {
@@ -783,6 +785,10 @@ fn simulate_melee_movement(
 /// Whether `att`, starting in closed foreign territory, can legally leave closed land and make
 /// melee contact with `target` in the same turn.
 pub(super) fn can_leave_closed_and_attack(view: &PlayerView, att: &UnitView, target: Hex) -> bool {
+    let start_moves = view.next_turn_moves(att, att.pos);
+    if start_moves <= 0 || att.pos.distance(target) > start_moves {
+        return false;
+    }
     let sim = simulate_melee_movement(
         view,
         target,
@@ -808,9 +814,10 @@ pub fn forecast_combined_attack(
     forecast_combined_attack_with_departing(view, target, attacks, &[])
 }
 
-/// Like [`forecast_combined_attack`], but also accepts `departing`: viewer units with queued
-/// non-attack moves away from their starting tiles this turn so friendly-hop timing does not treat
-/// vacating tiles as stationary occupancy.
+/// Like [`forecast_combined_attack`], but also accepts `departing`: viewer units with an accepted
+/// non-attack move order away from their starting tiles this turn, so friendly-hop timing does not
+/// treat vacating tiles as stationary occupancy and closed-land units with their own move order do
+/// not follow the default automatic exit.
 pub fn forecast_combined_attack_with_departing(
     view: &PlayerView,
     target: Hex,
@@ -3312,45 +3319,40 @@ mod tests {
                     path: path.clone(),
                 },
             ];
-            // Test both with empty `departing` and with `departing = &[withdrawer]` (as the UI
-            // passes from `departingFriendlyUnits`).
-            for departing in [&[][..], &[withdrawer][..]] {
-                let forecast =
-                    forecast_combined_attack_with_departing(&view, target, &inputs, departing)
-                        .expect("front attacker still reaches");
-                assert_eq!(
-                    forecast.attacks.len(),
-                    1,
-                    "withdrawing friend on detour must exclude rear attacker (explicit={explicit}, departing={departing:?})"
-                );
-                assert_eq!(forecast.attacks[0].unit, front);
-                let orders = vec![
-                    Order::MoveUnit {
-                        unit: front,
+            let forecast = forecast_combined_attack(&view, target, &inputs)
+                .expect("front attacker still reaches");
+            assert_eq!(
+                forecast.attacks.len(),
+                1,
+                "withdrawing friend on detour must exclude rear attacker (explicit={explicit})"
+            );
+            assert_eq!(forecast.attacks[0].unit, front);
+            let orders = vec![
+                Order::MoveUnit {
+                    unit: front,
+                    to: target,
+                },
+                if explicit {
+                    Order::MoveUnitPath {
+                        unit: rear,
                         to: target,
-                    },
-                    if explicit {
-                        Order::MoveUnitPath {
-                            unit: rear,
-                            to: target,
-                            path: path.clone(),
-                            stop_on_block: true,
-                        }
-                    } else {
-                        Order::MoveUnit {
-                            unit: rear,
-                            to: target,
-                        }
-                    },
-                ];
-                resolve_and_check_battles(
-                    &s,
-                    orders,
-                    defender,
-                    Some(&forecast),
-                    "same-round withdrawal onto detour",
-                );
-            }
+                        path: path.clone(),
+                        stop_on_block: true,
+                    }
+                } else {
+                    Order::MoveUnit {
+                        unit: rear,
+                        to: target,
+                    }
+                },
+            ];
+            resolve_and_check_battles(
+                &s,
+                orders,
+                defender,
+                Some(&forecast),
+                "same-round withdrawal onto detour",
+            );
         }
     }
 
@@ -3426,8 +3428,7 @@ mod tests {
                 },
             ];
             let forecast =
-                forecast_combined_attack_with_departing(&view, target, &inputs, &[withdrawer])
-                    .expect("front still attacks");
+                forecast_combined_attack(&view, target, &inputs).expect("front still attacks");
             assert_eq!(
                 forecast.attacks.len(),
                 1,
@@ -3589,7 +3590,8 @@ mod tests {
         explore_all(&mut s4);
 
         let view4 = player_view(&s4, P0);
-        let forecast4 = forecast_combined_attack_with_departing(
+        let _ = doomed_w;
+        let forecast4 = forecast_combined_attack(
             &view4,
             target4,
             &[
@@ -3604,7 +3606,6 @@ mod tests {
                     path: vec![detour4, target4],
                 },
             ],
-            &[doomed_w],
         )
         .expect("both attackers reach after city fire kills withdrawer");
         assert_eq!(
@@ -3633,13 +3634,231 @@ mod tests {
     }
 
     #[test]
+    fn closed_land_friend_with_queued_move_elsewhere_does_not_block_detour_matching_resolve_turn() {
+        use crate::view::tests::P1;
+
+        // A friend in closed land has two legal adjacent open exits: `detour` (which `exit_plans`
+        // picks as its default automatic exit) and `other_exit` (away from the battle). When the
+        // player queues an accepted MoveUnit onto `other_exit` and lists the friend in `departing`,
+        // it must not be simulated as withdrawing onto `detour` and blocking the rear attacker.
+        let mut s = closed_border_state();
+        let target = at(8, 6);
+        let front_pos = at(7, 6);
+        let rear_pos = at(9, 5);
+        let shared: Vec<Hex> = rear_pos
+            .neighbors()
+            .into_iter()
+            .filter(|&h| h.distance(target) == 1)
+            .collect();
+        assert_eq!(shared.len(), 2);
+        let blocked_tile = shared[0];
+        let detour = shared[1];
+        let friend_pos = detour
+            .neighbors()
+            .into_iter()
+            .find(|&h| {
+                h != target
+                    && h != rear_pos
+                    && h != blocked_tile
+                    && h != front_pos
+                    && h.distance(target) >= 2
+            })
+            .expect("friend start tile");
+        let other_exit = friend_pos
+            .neighbors()
+            .into_iter()
+            .find(|&h| {
+                h != detour
+                    && h != target
+                    && h != rear_pos
+                    && h != blocked_tile
+                    && h != front_pos
+                    && h.distance(target) >= 3
+            })
+            .expect("alternate open exit");
+
+        for nb in friend_pos.neighbors() {
+            if nb != detour && nb != other_exit {
+                s.map.get_mut(nb).unwrap().owner = Some(P1);
+            }
+        }
+        for nb in rear_pos.neighbors() {
+            if nb != detour && nb != target {
+                s.map.get_mut(nb).unwrap().owner = Some(P1);
+            }
+        }
+        s.map.get_mut(blocked_tile).unwrap().owner = Some(P1);
+        s.map.get_mut(friend_pos).unwrap().owner = Some(P1);
+        for open in [target, front_pos, rear_pos, detour, other_exit] {
+            s.map.get_mut(open).unwrap().owner = None;
+        }
+        // Make `other_exit` Hills so `exit_plans` deterministically prefers `detour` (Grassland)
+        // as the default automatic exit while `other_exit` remains a valid 1-step MoveUnit exit.
+        s.map.get_mut(other_exit).unwrap().terrain = Terrain::Hills;
+
+        let defender = spawn(&mut s, P2, UnitKind::Spearman, target, 100);
+        let friend = spawn(&mut s, P0, UnitKind::Spearman, friend_pos, 100);
+        let front = spawn(&mut s, P0, UnitKind::Spearman, front_pos, 100);
+        let rear = spawn(&mut s, P0, UnitKind::Spearman, rear_pos, 100);
+        explore_all(&mut s);
+
+        let view = player_view(&s, P0);
+        assert_eq!(
+            view.units
+                .iter()
+                .find(|u| u.id == friend)
+                .unwrap()
+                .exit_path
+                .as_deref(),
+            Some(&[detour][..]),
+            "default automatic exit must target `detour`"
+        );
+
+        let inputs = [
+            CombinedAttackInput {
+                unit: front,
+                kind: CombinedAttackKind::Melee,
+                path: Vec::new(),
+            },
+            CombinedAttackInput {
+                unit: rear,
+                kind: CombinedAttackKind::Melee,
+                path: vec![detour, target],
+            },
+        ];
+        // Idle friend (empty `departing`) blocks `rear`:
+        let idle_forecast = forecast_combined_attack(&view, target, &inputs).expect("front hits");
+        assert_eq!(idle_forecast.attacks.len(), 1);
+
+        // Ordered friend (`departing = &[friend]`) moves to `other_exit`, leaving `detour` clear:
+        let ordered_forecast =
+            forecast_combined_attack_with_departing(&view, target, &inputs, &[friend])
+                .expect("both attackers hit");
+        assert_eq!(
+            ordered_forecast.attacks.len(),
+            2,
+            "friend with accepted move elsewhere must not withdraw onto detour"
+        );
+        let orders = vec![
+            Order::MoveUnit {
+                unit: friend,
+                to: other_exit,
+            },
+            Order::MoveUnit {
+                unit: front,
+                to: target,
+            },
+            Order::MoveUnitPath {
+                unit: rear,
+                to: target,
+                path: vec![detour, target],
+                stop_on_block: true,
+            },
+        ];
+        assert!(crate::validate_orders(&s, P0, &orders).is_empty());
+        resolve_and_check_battles(
+            &s,
+            orders,
+            defender,
+            Some(&ordered_forecast),
+            "closed-land friend with queued move elsewhere",
+        );
+    }
+
+    #[test]
+    fn enemy_civilian_blocks_intermediate_melee_path_matching_resolve_turn() {
+        use crate::view::tests::P1;
+
+        // Enemy Settler on the only open intermediate tile between `attacker` and `defender`
+        // blocks both pathless `MoveUnit` and explicit `MoveUnitPath`, matching `resolve_turn`.
+        let mut s = closed_border_state();
+        let target = at(8, 6);
+        let att_pos = at(9, 5);
+        let shared: Vec<Hex> = att_pos
+            .neighbors()
+            .into_iter()
+            .filter(|&h| h.distance(target) == 1)
+            .collect();
+        assert_eq!(shared.len(), 2);
+        let mid = shared[0];
+        let alt_mid = shared[1];
+        for nb in att_pos.neighbors() {
+            if nb != mid {
+                s.map.get_mut(nb).unwrap().owner = Some(P1);
+            }
+        }
+        let defender = spawn(&mut s, P2, UnitKind::Spearman, target, 100);
+        let _enemy_civ = spawn(&mut s, P2, UnitKind::Settler, mid, 100);
+        let attacker = spawn(&mut s, P0, UnitKind::Spearman, att_pos, 100);
+        explore_all(&mut s);
+
+        let view = player_view(&s, P0);
+        for path in [Vec::new(), vec![mid, target]] {
+            let forecast = forecast_combined_attack(
+                &view,
+                target,
+                &[CombinedAttackInput {
+                    unit: attacker,
+                    kind: CombinedAttackKind::Melee,
+                    path: path.clone(),
+                }],
+            );
+            assert!(
+                forecast.is_none(),
+                "enemy civilian on intermediate tile must block melee reach (path={path:?})"
+            );
+            let orders = vec![if path.is_empty() {
+                Order::MoveUnit {
+                    unit: attacker,
+                    to: target,
+                }
+            } else {
+                Order::MoveUnitPath {
+                    unit: attacker,
+                    to: target,
+                    path,
+                    stop_on_block: true,
+                }
+            }];
+            resolve_and_check_battles(&s, orders, defender, None, "blocked by enemy civilian");
+        }
+
+        // Open a second intermediate neighbor so pathless `MoveUnit` detours around the enemy
+        // civilian while explicit `MoveUnitPath` through the civilian remains blocked.
+        s.map.get_mut(alt_mid).unwrap().owner = None;
+        explore_all(&mut s);
+        let view2 = player_view(&s, P0);
+        let detour_forecast = forecast_combined_attack(
+            &view2,
+            target,
+            &[CombinedAttackInput {
+                unit: attacker,
+                kind: CombinedAttackKind::Melee,
+                path: Vec::new(),
+            }],
+        )
+        .expect("pathless move detours around enemy civilian");
+        resolve_and_check_battles(
+            &s,
+            vec![Order::MoveUnit {
+                unit: attacker,
+                to: target,
+            }],
+            defender,
+            Some(&detour_forecast),
+            "detour around enemy civilian",
+        );
+    }
+
+    #[test]
     fn randomized_field_battles_with_closed_land_withdrawals_match_resolve_turn() {
         use crate::view::tests::P1;
 
         // Deterministic PRNG (xorshift64) testing 400 randomized field-battle layouts with
         // closed-land territory, attackers starting in closed land, idle friends withdrawing
-        // automatically, mixed unit kinds (Spearman, Horseman, Archer, Keshig), stationary
-        // friends, and randomized unit-ID ordering.
+        // automatically, friends with accepted move orders elsewhere, nearby enemy civilians,
+        // mixed unit kinds (Spearman, Horseman, Archer, Keshig), stationary friends, and
+        // randomized unit-ID ordering.
         let mut rng: u64 = 0x5234_2027_0102_cafe;
         let mut next_u64 = || -> u64 {
             rng ^= rng << 13;
@@ -3669,6 +3888,8 @@ mod tests {
 
         let mut cases_with_closed_attacker = 0usize;
         let mut cases_with_withdrawer = 0usize;
+        let mut cases_with_ordered_friend = 0usize;
+        let mut cases_with_enemy_civilian = 0usize;
         let mut cases_with_actual_battle = 0usize;
 
         for trial in 0..400 {
@@ -3697,8 +3918,26 @@ mod tests {
             let defender = spawn(&mut s, P2, def_kind, target, 100);
             let mut used: BTreeSet<Hex> = BTreeSet::from([target]);
 
-            // Decide unit slots (attackers + idle friends) in randomized spawn order so both
-            // withdrawer.id < attacker.id and withdrawer.id > attacker.id occur naturally.
+            // Occasionally place a nearby enemy civilian (Settler) on ring1/ring2 so enemy
+            // civilian blocking is continuously fuzz-tested.
+            let mut has_enemy_civ = false;
+            if next_usize(3) == 0 {
+                let civ_pool: Vec<Hex> = ring1
+                    .iter()
+                    .chain(ring2.iter())
+                    .copied()
+                    .filter(|h| !used.contains(h))
+                    .collect();
+                if !civ_pool.is_empty() {
+                    let pos = civ_pool[next_usize(civ_pool.len())];
+                    used.insert(pos);
+                    spawn(&mut s, P2, UnitKind::Settler, pos, 100);
+                    has_enemy_civ = true;
+                }
+            }
+
+            // Decide unit slots (attackers + friends) in randomized spawn order so both
+            // friend.id < attacker.id and friend.id > attacker.id occur naturally.
             let n_attackers = 1 + next_usize(3);
             let n_friends = next_usize(3);
             let mut roles: Vec<bool> = Vec::with_capacity(n_attackers + n_friends);
@@ -3710,9 +3949,10 @@ mod tests {
                 roles.swap(i, j);
             }
 
-            let mut candidate_orders: Vec<(UnitId, CombinedAttackKind, Order)> = Vec::new();
+            let mut candidate_orders: Vec<(UnitId, Option<CombinedAttackKind>, Order)> = Vec::new();
             let mut has_closed_att = false;
             let mut idle_friends: Vec<UnitId> = Vec::new();
+            let mut ordered_friend_dests: BTreeSet<Hex> = BTreeSet::new();
 
             for is_attacker in roles {
                 if is_attacker {
@@ -3762,10 +4002,10 @@ mod tests {
                             to: target,
                         }
                     };
-                    candidate_orders.push((uid, attack_kind, order));
+                    candidate_orders.push((uid, Some(attack_kind), order));
                 } else {
-                    // Place an idle friendly Spearman in ring1..ring2 (preferring closed land so
-                    // automatic withdrawals onto detours happen frequently).
+                    // Place a friendly Spearman in ring1..ring2 (preferring closed land so
+                    // automatic withdrawals and queued-exit moves happen frequently).
                     let mut closed_candidates: Vec<Hex> = ring1
                         .iter()
                         .chain(ring2.iter())
@@ -3786,7 +4026,35 @@ mod tests {
                     let pos = closed_candidates[next_usize(closed_candidates.len())];
                     used.insert(pos);
                     let fid = spawn(&mut s, P0, UnitKind::Spearman, pos, 100);
-                    idle_friends.push(fid);
+                    // Sometimes queue an explicit MoveUnit to a safe open neighbor outside
+                    // ring1..ring2 (so it departs away from the battle instead of using its
+                    // default automatic exit).
+                    let safe_dests: Vec<Hex> = pos
+                        .neighbors()
+                        .into_iter()
+                        .filter(|&h| {
+                            s.map.contains(h)
+                                && h.distance(target) >= 3
+                                && !used.contains(&h)
+                                && !ordered_friend_dests.contains(&h)
+                                && s.map.get(h).unwrap().owner.is_none()
+                                && s.map.get(h).unwrap().city.is_none()
+                        })
+                        .collect();
+                    if next_usize(3) == 0 && !safe_dests.is_empty() {
+                        let dest = safe_dests[next_usize(safe_dests.len())];
+                        ordered_friend_dests.insert(dest);
+                        candidate_orders.push((
+                            fid,
+                            None,
+                            Order::MoveUnit {
+                                unit: fid,
+                                to: dest,
+                            },
+                        ));
+                    } else {
+                        idle_friends.push(fid);
+                    }
                 }
             }
 
@@ -3798,16 +4066,20 @@ mod tests {
 
             let mut accepted_orders: Vec<Order> = Vec::new();
             let mut inputs: Vec<CombinedAttackInput> = Vec::new();
+            let mut ordered_departing: Vec<UnitId> = Vec::new();
             for (idx, (uid, kind, order)) in candidate_orders.into_iter().enumerate() {
                 if refused.contains(&idx) {
                     continue;
                 }
                 accepted_orders.push(order);
-                inputs.push(CombinedAttackInput {
-                    unit: uid,
-                    kind,
-                    path: Vec::new(),
-                });
+                match kind {
+                    Some(attack_kind) => inputs.push(CombinedAttackInput {
+                        unit: uid,
+                        kind: attack_kind,
+                        path: Vec::new(),
+                    }),
+                    None => ordered_departing.push(uid),
+                }
             }
 
             let view = player_view(&s, P0);
@@ -3816,38 +4088,35 @@ mod tests {
             if !view.units.iter().any(|u| u.id == defender) {
                 continue;
             }
-            let auto_departing: Vec<UnitId> = idle_friends
-                .iter()
-                .copied()
-                .filter(|&fid| {
-                    view.units
-                        .iter()
-                        .find(|u| u.id == fid)
-                        .is_some_and(|u| u.exit_path.as_ref().is_some_and(|p| !p.is_empty()))
-                })
-                .collect();
+            let has_idle_withdrawer = idle_friends.iter().any(|&fid| {
+                view.units
+                    .iter()
+                    .find(|u| u.id == fid)
+                    .is_some_and(|u| u.exit_path.as_ref().is_some_and(|p| !p.is_empty()))
+            });
             if has_closed_att && !inputs.is_empty() {
                 cases_with_closed_attacker += 1;
             }
-            if !auto_departing.is_empty() && !inputs.is_empty() {
+            if has_idle_withdrawer && !inputs.is_empty() {
                 cases_with_withdrawer += 1;
             }
+            if !ordered_departing.is_empty() && !inputs.is_empty() {
+                cases_with_ordered_friend += 1;
+            }
+            if has_enemy_civ && !inputs.is_empty() {
+                cases_with_enemy_civilian += 1;
+            }
 
-            let forecast_plain = forecast_combined_attack(&view, target, &inputs);
-            let forecast_with_dep =
-                forecast_combined_attack_with_departing(&view, target, &inputs, &auto_departing);
-            assert_eq!(
-                forecast_plain, forecast_with_dep,
-                "trial {trial}: forecast must be identical whether automatic withdrawers are listed in departing or not"
-            );
-            if forecast_plain.is_some() {
+            let forecast =
+                forecast_combined_attack_with_departing(&view, target, &inputs, &ordered_departing);
+            if forecast.is_some() {
                 cases_with_actual_battle += 1;
             }
             resolve_and_check_battles(
                 &s,
                 accepted_orders,
                 defender,
-                forecast_plain.as_ref(),
+                forecast.as_ref(),
                 &format!("random trial {trial}"),
             );
         }
@@ -3859,6 +4128,14 @@ mod tests {
         assert!(
             cases_with_withdrawer >= 30,
             "fuzz test should cover many automatic withdrawals (got {cases_with_withdrawer})"
+        );
+        assert!(
+            cases_with_ordered_friend >= 20,
+            "fuzz test should cover many ordered friend moves (got {cases_with_ordered_friend})"
+        );
+        assert!(
+            cases_with_enemy_civilian >= 30,
+            "fuzz test should cover many enemy civilians (got {cases_with_enemy_civilian})"
         );
         assert!(
             cases_with_actual_battle >= 80,
