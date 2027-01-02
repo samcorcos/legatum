@@ -2324,36 +2324,24 @@ const plainBlocker = (reason: string) => reason
 /** Core `diplomacy::ALLIANCE_WAR_WAITS`: it doesn't say whose units are in the way. */
 const ALLIANCE_WAR_WAITS = "This Alliance would start a War that can't begin yet";
 
-/** Cities whose change of hands this turn cancelled `p` (`WAR_MOVED_ON`), from the turn's events. */
+/** Cities whose change of hands this turn cancelled `p` (`WAR_MOVED_ON`). */
 function peaceMovedCities(p: PeaceProposal, ctx: ReportContext): string[] {
-  const sideA = new Set(ctx.teamPlayers?.(p.from) ?? []);
-  const sideB = new Set(ctx.teamPlayers?.(p.to) ?? []);
-  const betweenSides = (a: PlayerId, b: PlayerId) => (sideA.has(a) && sideB.has(b)) || (sideB.has(a) && sideA.has(b));
+  const sideA = new Set(ctx.teamPlayers?.(p.from) ?? []), sideB = new Set(ctx.teamPlayers?.(p.to) ?? []);
+  const pair = (a: PlayerId, b: PlayerId) => (sideA.has(a) && sideB.has(b)) || (sideB.has(a) && sideA.has(b));
   const claimed = new Set([...(p.settlement?.claims.map((c) => c.city) ?? []), ...(p.settlement?.cities ?? [])]);
-  const seen = new Set<number>();
-  const names: string[] = [];
+  const seen = new Set<number>(), names: string[] = [];
   const add = (id: number, fallback?: string) => {
     if (seen.has(id)) return;
     seen.add(id);
-    const name = ctx.cityName(id);
-    const resolved = name === 'a city' ? fallback : name;
+    const name = ctx.cityName(id), resolved = name === 'a city' ? fallback : name;
     if (resolved) names.push(resolved);
   };
   for (const ev of ctx.events ?? []) {
-    if (ev.type === 'CityCaptured') {
-      const legal = ctx.cityLegal?.(ev.city) ?? ev.from;
-      if (claimed.has(ev.city) || betweenSides(legal, ev.to)) add(ev.city);
-    } else if (ev.type === 'CityLiberated') {
-      if (claimed.has(ev.city) || betweenSides(ev.from, ev.to)) add(ev.city);
-    } else if (ev.type === 'CityRazed' && claimed.has(ev.city)) {
-      add(ev.city);
-    } else if (ev.type === 'CityBought' && (claimed.has(ev.city) || betweenSides(ev.seller, ev.buyer))) {
-      add(ev.city);
-    } else if (ev.type === 'WarSettled') {
-      for (const row of [...ev.ceded, ...ev.returned]) {
-        if (claimed.has(row.city)) add(row.city, row.name);
-      }
-    }
+    if (ev.type === 'CityCaptured' && (claimed.has(ev.city) || pair(ctx.cityLegal?.(ev.city) ?? ev.from, ev.to))) add(ev.city);
+    else if (ev.type === 'CityLiberated' && (claimed.has(ev.city) || pair(ev.from, ev.to))) add(ev.city);
+    else if (ev.type === 'CityRazed' && claimed.has(ev.city)) add(ev.city);
+    else if (ev.type === 'CityBought' && (claimed.has(ev.city) || pair(ev.seller, ev.buyer))) add(ev.city);
+    else if (ev.type === 'WarSettled') for (const row of [...ev.ceded, ...ev.returned]) if (claimed.has(row.city)) add(row.city, row.name);
   }
   return names;
 }

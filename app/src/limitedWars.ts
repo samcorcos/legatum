@@ -48,69 +48,7 @@ export const ours = (view: PlayerView, player: number) => teamOf(view, player) =
 const list = (names: string[]) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
 const orList = (names: string[]) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}`);
 
-/** Whether a capture by `view.me` burns `city` instead of occupying it (core `battle::celts_sack` + `limited_wars::liberates`). */
-function willSack(view: PlayerView, warView: PlayerView, city: CityView): boolean {
-  const me = view.players.find((p) => p.id === view.me);
-  if (me?.faction !== 'Celts' || view.rule_experiments?.faction_rules_off?.includes('celts_no_keep')) return false;
-  if (city.original_capital || city.founder === view.me) return false;
-  return !(city.occupied_from != null && !atWar(warView, city.occupied_from));
-}
-
-/** Whether a per-turn resource payment from `city`'s owner draws on a deposit within this city's reach. */
-function paysResourceFrom(view: PlayerView, city: CityView, concession: Concession | null | undefined): boolean {
-  if (!concession?.resource || concession.at_once || concession.payer !== city.owner) return false;
-  if (!view.width || !view.height || !view.tiles?.length) return false;
-  return within(city.pos, WORK_RADIUS).some((h) => {
-    const i = tileIndex(h, view.width, view.height);
-    const t = i >= 0 ? view.tiles[i] : undefined;
-    return t?.owner === city.owner && t.resource === concession.resource!.resource;
-  });
-}
-
-export interface PeaceCaptureRisk { city: CityView; sack: boolean; retake: boolean }
-
-/**
- * Held, accepted orders sending one of your soldiers into a city whose capture this turn would cancel
- * a Peace with `enemy` (`WAR_MOVED_ON` in core `limited_wars::stale` / `terms`, or elimination).
- * Only melee moves onto the city's tile count, never ranged fire alone; a free city the Celts burn
- * without touching the offer's terms or ending the empire does not cancel it.
- */
-export function peaceCaptureCities(
-  view: PlayerView,
-  enemy: TeamId,
-  orders: readonly Order[] = [],
-  errors: readonly OrderError[] = [],
-  terms?: { cities?: readonly CityId[]; concession?: Concession | null },
-): PeaceCaptureRisk[] {
-  if (view.diplomacy?.legacy) return [];
-  const accepted = errors.length ? orders.filter((_, i) => !errors.some((e) => e.index === i)) : orders;
-  const warView = withQueuedWars(view, queuedWarTeams(view, accepted));
-  const seen = new Set<CityId>();
-  const out: PeaceCaptureRisk[] = [];
-  for (const o of accepted) {
-    if (o.type !== 'MoveUnit' && o.type !== 'MoveUnitPath') continue;
-    const unit = view.units.find((u) => u.id === o.unit);
-    if (!unit || unit.owner !== view.me || !unit.military || !attacksInMelee(unit.kind)) continue;
-    const city = view.cities.find((c) => hexEq(c.pos, o.to));
-    if (!city || seen.has(city.id) || !atWar(warView, city.owner)) continue;
-    const holderTeam = teamOf(view, city.owner);
-    const legalTeam = teamOf(view, city.occupied_from ?? city.owner);
-    if (holderTeam === undefined || holderTeam === view.team) continue;
-    const sack = willSack(view, warView, city);
-    const retake = holderTeam === enemy && legalTeam === view.team;
-    const cancels = sack
-      ? (terms?.cities ?? []).includes(city.id)
-        || (!!city.last_city && legalTeam === enemy)
-        || paysResourceFrom(view, city, terms?.concession)
-      : retake || legalTeam === enemy;
-    if (!cancels) continue;
-    seen.add(city.id);
-    out.push({ city, sack, retake });
-  }
-  return out;
-}
-
-/** One-line warning before the turn ends when your accepted orders could cancel this Peace: "If you take Ariminum this turn, this Peace is cancelled." */
+/** One-line warning before the turn ends when an accepted melee order could cancel a Peace (`WAR_MOVED_ON` in core `limited_wars`). */
 export function peaceCaptureWarning(
   view: PlayerView,
   enemy: TeamId,
@@ -118,11 +56,36 @@ export function peaceCaptureWarning(
   errors: readonly OrderError[] = [],
   terms?: { cities?: readonly CityId[]; concession?: Concession | null; offer?: boolean },
 ): string | null {
-  const hits = peaceCaptureCities(view, enemy, orders, errors, terms);
+  if (view.diplomacy?.legacy) return null;
+  const accepted = errors.length ? orders.filter((_, i) => !errors.some((e) => e.index === i)) : orders;
+  const warView = withQueuedWars(view, queuedWarTeams(view, accepted));
+  const celtic = view.players.find((p) => p.id === view.me)?.faction === 'Celts'
+    && !view.rule_experiments?.faction_rules_off?.includes('celts_no_keep');
+  const seen = new Set<CityId>();
+  const hits: { name: string; sack: boolean; retake: boolean }[] = [];
+  for (const o of accepted) {
+    if (o.type !== 'MoveUnit' && o.type !== 'MoveUnitPath') continue;
+    const u = view.units.find((x) => x.id === o.unit);
+    if (!u || u.owner !== view.me || !u.military || !attacksInMelee(u.kind)) continue;
+    const c = view.cities.find((x) => hexEq(x.pos, o.to));
+    if (!c || seen.has(c.id) || !atWar(warView, c.owner)) continue;
+    const holder = teamOf(view, c.owner), legal = teamOf(view, c.occupied_from ?? c.owner);
+    if (holder === undefined || holder === view.team) continue;
+    // Celts burn foreign non-capitals they do not liberate, which leaves occupations unchanged unless terms or survival depend on it.
+    const sack = celtic && !c.original_capital && c.founder !== view.me && !(c.occupied_from != null && !atWar(warView, c.occupied_from));
+    const retake = holder === enemy && legal === view.team;
+    const res = terms?.concession && !terms.concession.at_once && terms.concession.payer === c.owner ? terms.concession.resource?.resource : undefined;
+    const fundsPayment = !!res && !!view.width && !!view.height && within(c.pos, WORK_RADIUS).some((h) => {
+      const t = view.tiles[tileIndex(h, view.width, view.height)];
+      return t?.owner === c.owner && t.resource === res;
+    });
+    if (!(sack ? (terms?.cities ?? []).includes(c.id) || (!!c.last_city && legal === enemy) || fundsPayment : retake || legal === enemy)) continue;
+    seen.add(c.id);
+    hits.push({ name: c.name, sack, retake });
+  }
   if (!hits.length) return null;
   const verb = hits.every((h) => h.sack) ? 'sack' : hits.every((h) => h.retake) ? 'retake' : 'take';
-  const what = terms?.offer ? 'this Peace offer' : 'this Peace';
-  return `If you ${verb} ${orList(hits.map((h) => h.city.name))} this turn, ${what} is cancelled.`;
+  return `If you ${verb} ${orList(hits.map((h) => h.name))} this turn, ${terms?.offer ? 'this Peace offer' : 'this Peace'} is cancelled.`;
 }
 
 /** "Limited wars": a team's remembered conquest points, in hundredths. */

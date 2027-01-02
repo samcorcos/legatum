@@ -196,9 +196,6 @@ function SentOffer({ p, view, forecastView, orders }: { p: PeaceProposal; view: 
   const terms = p.kind === 'Alliance' ? view.diplomacy.actions.find((a) => a.order.type === 'ProposeTreaty' && a.order.to === other && a.order.kind === 'Alliance') : undefined;
   const waiting = (p.needs ?? []).filter((t) => t !== view.team);
   const scope = isPeace(p) ? peaceScope(view, p) : null;
-  const errors = useGame((s) => s.errors[s.seat]);
-  const withdrawing = orders.some((o) => o.type === 'WithdrawProposal' && o.proposal === p.id);
-  const sentRisk = isPeace(p) && !withdrawing ? peaceCaptureWarning(view, other, orders, errors, { ...p.settlement, offer: ours }) : null;
   const gold = ours ? sentOfferGold(p) : null;
   const sentTerms = p.kind === 'Alliance' ? [...(terms ? warLines(terms, view) : []), ...allianceCosts(terms, view, other)] : [];
   return <article className="diplomacy-item sent-offer">
@@ -207,7 +204,6 @@ function SentOffer({ p, view, forecastView, orders }: { p: PeaceProposal; view: 
         <strong className="empire-line"><EmpireMark view={view} team={ours ? p.to : other} size={22} />{scope ? (ours && actHeadline(view, p)) || `${ours ? 'Offered' : 'Agreed to'} ${scope.title}` : ours ? `${offerLabel(p)} offered to ${withThe(empireTitle(view, p.to))}` : `You agreed to ${offerLabel(p)} with ${withThe(empireTitle(view, other))}`}</strong>
         {scope && <p className="offer-scope">{[scope.reason, 'Both teams must agree.'].filter(Boolean).join(' ')}</p>}
         <p>{ours ? `Answer due by turn ${p.respond_by}.` : `Waiting for the others by turn ${p.respond_by}.`}{waiting.length > 1 || (!ours && waiting.length) ? ` Still to agree: ${names(view, waiting)}.` : ''}{gold && ` ${gold}`}</p>
-        {sentRisk && <p role="status" className="diplomacy-peace-risk" data-testid="peace-capture-warning"><Icon name="ui-alert" size={12} className="ui-mark" /> {sentRisk}</p>}
       </div>
     </div>
     {sentTerms.length > 0 && <Terms items={sentTerms} />}

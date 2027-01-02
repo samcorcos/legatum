@@ -338,46 +338,25 @@ describe('urgent news in This Turn (#4132)', () => {
   });
 
   it('shows Peace cancelled by a city capture as an urgent notice naming the city and opening Diplomacy (#5446)', () => {
-    const { team } = view;
-    const rival = view.players.find((p) => p.team !== team)!;
-    const third = view.players.find((p) => p.team !== team && p.team !== rival.team)!;
+    const { team } = view, rival = view.players.find((p) => p.team !== team)!, third = view.players.find((p) => p.team !== team && p.team !== rival.team)!;
     const before = structuredClone(view), after = structuredClone(view);
-    before.cities.push(
-      { id: 70, name: 'Ariminum', owner: rival.id, pos: { q: 3, r: 3 }, population: 3, hp: 50, max_hp: 200, strength: 15, is_capital: false, walls: false, great_works: [] } as never,
-      { id: 71, name: 'Ostia', owner: rival.id, occupied_from: view.me, pos: { q: 4, r: 3 }, population: 3, hp: 50, max_hp: 200, strength: 15, is_capital: false, walls: false, great_works: [] } as never,
-      { id: 72, name: 'Memphis', owner: rival.id, occupied_from: third.id, pos: { q: 5, r: 3 }, population: 3, hp: 50, max_hp: 200, strength: 15, is_capital: false, walls: false, great_works: [] } as never,
-    );
-    after.cities.push(
-      { id: 70, name: 'Ariminum', owner: view.me, occupied_from: rival.id, pos: { q: 3, r: 3 }, population: 2, hp: 0, max_hp: 200, strength: 15, is_capital: false, walls: false, great_works: [] } as never,
-      { id: 71, name: 'Ostia', owner: view.me, pos: { q: 4, r: 3 }, population: 3, hp: 0, max_hp: 200, strength: 15, is_capital: false, walls: false, great_works: [] } as never,
-      { id: 72, name: 'Memphis', owner: view.me, occupied_from: third.id, pos: { q: 5, r: 3 }, population: 3, hp: 0, max_hp: 200, strength: 15, is_capital: false, walls: false, great_works: [] } as never,
-    );
+    const city = (id: number, name: string, owner: number, q: number, occupied_from?: number) => ({ id, name, owner, occupied_from, pos: { q, r: 3 }, population: 3, hp: 50, max_hp: 200, strength: 15, is_capital: false, walls: false, great_works: [] }) as never;
+    before.cities.push(city(70, 'Ariminum', rival.id, 3), city(71, 'Ostia', rival.id, 4, view.me), city(72, 'Memphis', rival.id, 5, third.id));
+    after.cities.push(city(70, 'Ariminum', view.me, 3, rival.id), city(71, 'Ostia', view.me, 4), city(72, 'Memphis', view.me, 5, third.id));
     const invalidated = (from: number, to: number): Event => ({
       type: 'ProposalInvalidated', effective_turn: 4, reason: 'The war moved on: cities changed hands',
       proposal: { id: 12, kind: 'Peace', from, to, proposer: rival.id, created_turn: 3, respond_by: 5, relation_version: 1, consents: [from], settlement: { cities: [], claims: [] } },
     });
     const captured: Event = { type: 'CityCaptured', city: 70, from: rival.id, to: view.me };
-    const thirdCity: Event = { type: 'CityCaptured', city: 72, from: rival.id, to: view.me };
-    const lines = turnLines([captured, thirdCity, invalidated(rival.team, team)], before, after, false);
+    const lines = turnLines([captured, { type: 'CityCaptured', city: 72, from: rival.id, to: view.me }, invalidated(rival.team, team)], before, after, false);
     const peace = lines.find((l) => l.urgent?.label === 'Peace not signed')!;
-    expect(peace).toBeDefined();
     expect(peace.text).toContain('Ariminum changed hands');
     expect(peace.text).not.toContain('Memphis');
     expect(peace.openInboxTeam).toBe(rival.team);
-
-    // Retaking your own occupied city (CityLiberated) names that city too.
-    const freed: Event = { type: 'CityLiberated', city: 71, from: rival.id, to: view.me, at: { q: 4, r: 3 }, by: view.me };
-    const freedLine = turnLines([freed, invalidated(rival.team, team)], before, after, false).find((l) => l.urgent?.label === 'Peace not signed')!;
-    expect(freedLine.text).toContain('Ostia changed hands');
-    expect(freedLine.openInboxTeam).toBe(rival.team);
-
-    // Another pair's Peace or watcher view is never urgent and never opens Diplomacy.
+    const freed = turnLines([{ type: 'CityLiberated', city: 71, from: rival.id, to: view.me, at: { q: 4, r: 3 }, by: view.me }, invalidated(rival.team, team)], before, after, false).find((l) => l.urgent?.label === 'Peace not signed')!;
+    expect(freed.text).toContain('Ostia changed hands');
     expect(turnLines([captured, invalidated(90, 91)], before, after, false).some((l) => l.urgent?.label === 'Peace not signed')).toBe(false);
-    const watched = turnLines([captured, invalidated(rival.team, team)], before, after, true);
-    expect(watched.some((l) => l.urgent)).toBe(false);
-    expect(watched.some((l) => l.openInboxTeam !== undefined)).toBe(false);
-
-    // UrgentNews renders "Peace not signed" and See why opens the report with the Open Diplomacy button.
+    expect(turnLines([captured, invalidated(rival.team, team)], before, after, true).some((l) => l.urgent || l.openInboxTeam !== undefined)).toBe(false);
     render();
     act(() => useGame.setState({ views: [after], report: { turn: 4, hash: 'h4', lines: [lines], events: [[captured, invalidated(rival.team, team)]] } }));
     expect($('.urgent-label')?.textContent).toBe('Peace not signed');
