@@ -913,13 +913,26 @@ fn war_walls_beat_repairs_and_peace_walls_follow_priority_order() {
         governor::choose(&s, &city, ProvinceFocus::Balanced, None),
         Some(WALLS)
     );
-    // Peace Walls is not multiplied by focus: Science focus still puts University first, while
-    // Industry focus (which has no remaining Production buildings here) still builds Walls before
-    // University/Bank/Mill/Farm.
+    // Peace Walls is not multiplied by focus: Science puts University first, Gold puts Bank first,
+    // Food puts plain-land Farm / Mill first, while Industry (no remaining Production buildings
+    // here) and Balanced build Walls before University, Bank, Mill and plain-land Farms.
     assert_eq!(
         governor::choose(&s, &city, ProvinceFocus::Science, None),
         Some(ProductionItem::Building {
             building: BuildingKind::University
+        })
+    );
+    assert_eq!(
+        governor::choose(&s, &city, ProvinceFocus::Gold, None),
+        Some(ProductionItem::Building {
+            building: BuildingKind::Bank
+        })
+    );
+    assert_eq!(
+        governor::choose(&s, &city, ProvinceFocus::Food, None),
+        Some(ProductionItem::Improvement {
+            improvement: ImprovementKind::Farm,
+            tile: ring[5]
         })
     );
     assert_eq!(
@@ -1202,6 +1215,27 @@ fn mongols_constantinople_and_egypt_border_walls_rules() {
             ProvinceFocus::Balanced,
             None
         ),
+        Some(WALLS)
+    );
+
+    // Constantinople with the Walls of Constantinople never picks ordinary Walls.
+    let mut byz = world(Faction::Byzantium);
+    byz.player_mut(ME).techs.insert(TechId::Masonry);
+    let cap = add_city(&mut byz, ME, (5, 9), 4);
+    economy::install_building(
+        byz.cities.get_mut(&cap).unwrap(),
+        BuildingKind::WallsOfConstantinople,
+    );
+    let pos = byz.cities[&cap].pos;
+    remember_owner(
+        &mut byz,
+        ME,
+        Hex::from_offset(pos.to_offset().0 + 3, pos.to_offset().1),
+        FOE,
+    );
+    war(&mut byz, true);
+    assert_ne!(
+        governor::choose(&byz, &byz.cities[&cap], ProvinceFocus::Balanced, None),
         Some(WALLS)
     );
 

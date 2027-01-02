@@ -6,7 +6,9 @@ use crate::scripted::Planner;
 use legatum_core::view::CityView;
 use legatum_core::{BuildingKind, Order, PlayerView, ProductionItem, ProvinceFocus, TechId};
 
-/// Whether a governor may pick `item` (`legatum_core::governor::may_pick`, read from the view).
+/// Economic development that the AI hands off completely to governors (`governor::develops`, read
+/// from the view). Deliberately leaves out `Walls` even though `governor::may_pick` now allows
+/// border Walls, so `leave_to_governors` never drops the AI's own urgent or mission Walls orders.
 fn governors_work(view: &PlayerView, item: ProductionItem) -> bool {
     match item {
         ProductionItem::Building { building } => {

@@ -1,7 +1,7 @@
 // Provinces (core `provinces`): which cities you run by hand, what each province's governor puts first, and the
 // orders that change either. The view is the whole truth: a client never picks for a governor. No JSX.
 import { itemName, sameItem } from './data';
-import { empireNameOf, knownPlayers } from './empires';
+import { empireOfPlayer } from './empires';
 import { isOccupied } from './limitedWars';
 import { missionRefusal, productionQueue, setProductionQueue } from './orders';
 import { possessiveName } from './plural';
@@ -115,11 +115,10 @@ export function governedWallsReason(
 ): string | null {
   const neighbourId = city.detail?.governor_walls_neighbour;
   if (!city.detail?.governed || neighbourId === undefined) return null;
-  const neighbour = view.players.find((p) => p.id === neighbourId);
-  if (!neighbour) return null;
+  if (!view.players.some((p) => p.id === neighbourId)) return null;
   const ownerFaction = view.players.find((p) => p.id === city.owner)?.faction;
   const fort = itemName(WALLS, ownerFaction);
-  const name = empireNameOf([neighbour], knownPlayers(view));
+  const name = empireOfPlayer(view, neighbourId);
   return `${fort}: ${possessiveName(withThe(name))} land is within 4 tiles.`;
 }
 /** Over the build list of a province's city. */
