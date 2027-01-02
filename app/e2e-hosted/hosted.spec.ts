@@ -242,6 +242,42 @@ test('an autosave from older rules continues in the build that made it', async (
   expect(problems).toEqual([]);
 });
 
+test('an automated browser session uploads nothing to the games store', async ({ page, baseURL, request }) => {
+  test.skip(!gamesOrigin, 'Requires a build with LEGATUM_GAMES_URL');
+  const dropped = new Set<string>();
+  const problems = watch(page, new URL(baseURL!).origin, undefined, dropped);
+  const uploads: string[] = [];
+  await page.route(`${gamesOrigin}/**`, (route) => {
+    uploads.push(`${route.request().method()} ${route.request().url()}`);
+    return route.fulfill({
+      status: route.request().method() === 'OPTIONS' ? 204 : 200,
+      headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'PUT, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type, X-Upload-Key' },
+      body: route.request().method() === 'OPTIONS' ? '' : '{}',
+    });
+  });
+
+  await disableHints(page);
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Legatum', exact: true })).toBeVisible({ timeout: 60_000 });
+  await expect(page.locator('.title-upload-note')).toHaveCount(0);
+  await page.getByRole('button', { name: /^Single Player/ }).click();
+  await expect(page.getByRole('heading', { name: 'Single Player', exact: true })).toBeVisible({ timeout: 60_000 });
+  await page.getByRole('radiogroup', { name: 'Map size', exact: true }).getByRole('radio', { name: /^Small/ }).click();
+  await page.getByRole('radiogroup', { name: 'AI level', exact: true }).getByRole('radio', { name: /^Easy/ }).click();
+  await setMapSeed(page, '424242');
+  await page.getByRole('button', { name: /^Start game/ }).click();
+  await expect(page.getByTestId('turn-number')).toHaveText('1', { timeout: 60_000 });
+  await skipOpeningFilm(page);
+  await page.getByTestId('people-intro').getByRole('button', { name: /^Begin/ }).click();
+  await endTurn(page);
+  // Allow the post-turn autosave and history flush microtasks to settle before asserting no request left the page.
+  await page.waitForTimeout(500);
+
+  problems.push(...await droppedThatDoNotLoad(request, dropped));
+  expect(uploads, 'automated browser sessions must send nothing to the upload Worker').toEqual([]);
+  expect(problems).toEqual([]);
+});
+
 test('a visitor plays: title, a people, turns, a second city, save and load, with no server', async ({ page, baseURL, request }) => {
   test.setTimeout(300_000);
   let reloading = false;
@@ -262,6 +298,11 @@ test('a visitor plays: title, a people, turns, a second city, save and load, wit
         body: route.request().method() === 'OPTIONS' ? '' : '{}',
       });
     });
+    // Automated browsers suppress uploads by default (gameUpload.ts); opt back in on loopback only after
+    // intercepting the upload origin above so this test still verifies the upload path end to end.
+    await page.addInitScript((origin) => {
+      (globalThis as Record<string, unknown>).__legatumAllowTestUpload = origin;
+    }, gamesOrigin);
   }
 
   // The host: security headers, the engine's MIME type, a real 404, the link-preview card.

@@ -3,8 +3,8 @@ import { ageName, eraName } from './data';
 import { isReadOnlyObserver, useGame, type State } from './store';
 import type { PlayerView } from './types';
 
-/** The World Age that opens the Empire view for every empire at once: the Medieval Age. */
-export const EMPIRE_AGE = 3;
+/** The World Age that opens the Empire view for every empire at once: the Industrial Age. */
+export const EMPIRE_AGE = 5;
 
 type Seen = Pick<State, 'observer' | 'spectator' | 'views' | 'seat'>;
 /** Whether the view is open in this game now. Someone who only watches, an eliminated player included, never waits for it. */

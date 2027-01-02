@@ -80,8 +80,8 @@ impl Planner<'_> {
     /// Gold-equivalent worth of a buyable city (see the module doc).
     pub(crate) fn city_buy_worth(&self, buy: &CityBuyView, city: &CityView) -> i32 {
         let founding = self.settler_gold() * if self.count_good_sites(1) == 0 { 2 } else { 1 };
-        // A mission that asks for a bought city is worth a goal's VP.
-        let wanted = self.mission_buys_city();
+        // A mission that asks for a bought city, or names this city to take, is worth a goal's VP.
+        let wanted = self.mission_buys_city() || self.mission_buys_target(city.id);
         let goal = if buy.holds_goal || wanted {
             GOAL_GOLD
         } else {

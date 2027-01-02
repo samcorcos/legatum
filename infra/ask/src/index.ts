@@ -6,7 +6,7 @@
  */
 import { originAllowed } from "../../games/src/index";
 import { Quota, capFrom, clientIp } from "../../games/src/quota";
-import { liveGuide } from "./guide.ts";
+import { guideFor } from "./guide.ts";
 import { Ask, askModel, check, troubleOf } from "./model.ts";
 
 export { Quota };
@@ -36,15 +36,16 @@ async function ask(request: Request, env: Env): Promise<Response> {
   const { rules, ...question } = Object(body) as Record<string, unknown>;
   const parsed = Ask.safeParse(question);
   if (!parsed.success) return json({ error: "bad question" }, 422);
-  const guide = await liveGuide().catch(() => null);
-  if (!guide) return json({ error: "guide" }, 503);
-  // An older build, kept so that a saved game can be finished, has other rules than the live Guide.
-  if (rules !== guide.rules) return json({ error: "rules" }, 409);
+  if (typeof rules !== "number" || !Number.isInteger(rules)) return json({ error: "rules" }, 409);
+  let sections: Awaited<ReturnType<typeof guideFor>>;
+  try { sections = await guideFor(rules); } catch { return json({ error: "guide" }, 503); }
+  // Retired or unknown rules versions are no longer among the builds the site serves.
+  if (!sections) return json({ error: "rules" }, 409);
   const taken = await env.QUOTA.getByName("quota").take(
     clientIp(request), QUESTIONS_PER_ADDRESS, Date.now(), capFrom(env.MAX_QUESTIONS_PER_DAY, DEFAULT_QUESTIONS_PER_DAY));
   if (!taken.ok) return json({ error: "today", retry_after: taken.retryAfter }, 429, { "Retry-After": String(taken.retryAfter) });
   try {
-    const checked = check(await askModel(env.ANTHROPIC_API_KEY, parsed.data, guide.sections), parsed.data.facts, guide.sections);
+    const checked = check(await askModel(env.ANTHROPIC_API_KEY, parsed.data, sections), parsed.data.facts, sections);
     return typeof checked === "string" ? json({ error: "answer", why: checked }, 502) : json(checked);
   } catch (e) {
     // Not logged: the SDK's error can hold the request.

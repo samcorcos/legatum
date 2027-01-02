@@ -47,11 +47,11 @@ const fill = (d: DeedProgress, saving?: { gold: number; goal: number }): number 
 };
 
 /** The checklist: every deed as an instruction, ticked when done, with its live number. */
-export function Deeds({ words, deeds, scored, saving, treasury, grow }: { words: readonly string[]; deeds?: readonly DeedProgress[]; scored?: boolean; /** Which deed saves Gold. */ saving?: number; /** Your treasury and the total that deed must bring it to; none for a rival. */ treasury?: { gold: number; goal: number }; /** Which deed is the city's growth. */ grow?: number }) {
+export function Deeds({ words, deeds, scored, saving, treasury, grow, hold, steps }: { words: readonly string[]; deeds?: readonly DeedProgress[]; scored?: boolean; /** Which deed saves Gold. */ saving?: number; /** Your treasury and the total that deed must bring it to; none for a rival. */ treasury?: { gold: number; goal: number }; /** Which deed is the city's growth. */ grow?: number; /** Which deed holds a named city for a run of turns. */ hold?: number; /** Which deed takes a city and settles it in Peace (or brings its victor home). */ steps?: number }) {
   return <ul className="ms-deeds">
     {words.map((deed, i) => {
       const d = deeds?.[i], done = scored || !!d?.done, total = i === saving ? treasury : undefined;
-      const count = d && !done ? total ? `${n(total.gold)} of ${n(total.goal)} Gold` : i === saving ? `${n(d.have)} of ${n(d.need)} Gold saved` : i === grow && d.total ? `${n(d.total[0])} of ${n(d.total[1])} population` : deedCount(d) : null;
+      const count = d && !done ? total ? `${n(total.gold)} of ${n(total.goal)} Gold` : i === saving ? `${n(d.have)} of ${n(d.need)} Gold saved` : i === grow && d.total ? `${n(d.total[0])} of ${n(d.total[1])} population` : i === hold && d.total ? `${n(Math.min(d.total[0], d.total[1]))}/${n(d.total[1])} turns` : i === steps && d.total ? `${n(Math.min(d.total[0], d.total[1]))}/${n(d.total[1])} steps` : deedCount(d) : null;
       return <li key={i} className={`${done ? 'done' : ''}${i === saving ? ' saving' : i === grow ? ' growing' : ''}`}>
         <span className="ms-box" role="img" aria-label={done ? 'Done' : 'Not done'}>{done && <Icon name="ui-check" size={12} />}</span>
         <span className="ms-deed">{deed}

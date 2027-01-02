@@ -483,7 +483,7 @@ it('a turn just outside the change does not begin it', () => {
   vi.mocked(empireZoomOn).mockReturnValue(false);
 });
 
-it('stays the 3D map until the Medieval Age, opens without starting the zoom itself, and locks again in an earlier turn', async () => {
+it('stays the 3D map until the Industrial Age, opens without starting the zoom itself, and locks again in an earlier turn', async () => {
   const at = { x: W / 2, y: H / 2 }, share = () => hook().camera.table!.empire ?? 0;
   const age = (world_age: number) => { act(() => useGame.setState((s) => ({ views: s.views!.map((v) => ({ ...v, world_age })) }))); rest(); };
   const out = () => { for (let i = 0; i < 40; i++) { wheel(at, 100); rest(); } };

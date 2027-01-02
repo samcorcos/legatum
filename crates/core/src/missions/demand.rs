@@ -340,7 +340,9 @@ pub(super) fn impossible(state: &GameState, p: PlayerId, d: &Demand) -> Option<R
 /// needs none.
 pub(super) fn cut_off(reach: &Reach, slot: Slot, d: &Demand) -> bool {
     let (state, p) = (reach.state, reach.p);
-    !d.done && held(state, p, slot, d).0.is_empty() && approach(state, p, reach, d.payer).is_none()
+    !d.done
+        && held(state, p, Some(slot), d).0.is_empty()
+        && approach(state, p, reach, d.payer).is_none()
 }
 
 /// The nearest known city of `payer`'s the army can get to.
@@ -367,16 +369,18 @@ pub(super) fn approaches(
 
 /// The payer's cities `p`'s army holds now that can pay for `slot`'s mission, and those that a
 /// mission begun earlier waits to give back, whichever of them this one took.
-fn held(
+pub(super) fn held(
     state: &GameState,
     p: PlayerId,
-    slot: Slot,
+    slot: Option<Slot>,
     d: &Demand,
 ) -> (BTreeSet<CityId>, BTreeSet<CityId>) {
     let here = |city: &CityId| {
         (state.cities.get(city)).is_some_and(|c| c.owner == p && c.occupied_from == Some(d.payer))
     };
-    let mut claimed = older_claims(state, p, slot, d.payer);
+    let mut claimed = slot
+        .map(|s| older_claims(state, p, s, d.payer))
+        .unwrap_or_default();
     claimed.retain(here);
     let used = &state.player(p).mission_cities;
     let pays = |c: &CityId| here(c) && used.get(c) != d.war.as_ref() && !claimed.contains(c);
@@ -689,7 +693,7 @@ pub(super) fn view(
     let city = ways.first().copied();
     let (taken, claimed) = slot
         .filter(|_| ours && !d.done)
-        .map(|s| held(state, of, s, d))
+        .map(|s| held(state, of, Some(s), d))
         .unwrap_or_default();
     Some(DemandView {
         payer: d.payer,

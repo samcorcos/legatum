@@ -16,6 +16,7 @@ import { panelWidth, shareShown, useEmpire } from './empire';
 import { EmpireCities } from './EmpireCities';
 import { EmpirePanel } from './EmpirePanel';
 import { EmpireView } from './EmpireView';
+import { EMPIRE_AGE } from '../empireUnlock';
 import { inCities, openPanel, resetPanel, toggleCities, useEmpirePanel } from './empirePanelShown';
 
 let root: Root, host: HTMLDivElement, view: PlayerView;
@@ -322,7 +323,7 @@ it('always shows the column the table is sorted by', () => {
 
 it('C opens the section, and closes it again', () => {
   useEmpire.setState({ ready: true, empire: true });
-  useGame.setState({ views: [{ ...view, world_age: 3 }] });
+  useGame.setState({ views: [{ ...view, world_age: EMPIRE_AGE }] });
   openPanel('Cities');
   expect(inCities()).toBe(true);
   toggleCities();

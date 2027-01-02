@@ -50,7 +50,7 @@ run always builds both from source.
 | `CLOUDFLARE_ACCOUNT_ID` | secret | The Cloudflare account that owns the Pages project. |
 | `CLOUDFLARE_PAGES_PROJECT` | variable, optional | The Pages project name. Default `legatum-game` (`legatum` belongs to someone else). Project names are unique across Cloudflare: if `legatum-game` is taken, creation fails with a clear message; set this to a free name. The address becomes `https://<name>.pages.dev`. |
 | `LEGATUM_SITE_URL` | variable, optional | The public address used in the link-preview tags, for a custom domain. Default: `homepage` in `app/package.json`. |
-| `LEGATUM_GAMES_URL` | variable, optional | The game-upload Worker (`infra/games`, deployed separately). Set, every game played on the site is uploaded there and the page may connect to it; unset, no game records are uploaded. A custom domain must also be added to `ALLOWED_ORIGINS` in `infra/games/wrangler.jsonc`, or the Worker refuses its uploads (they stay queued in the browser). |
+| `LEGATUM_GAMES_URL` | variable, optional | The game-upload Worker (`infra/games`, deployed separately). Set, every game played on the site except automated sessions is uploaded there and the page may connect to it; unset, no game records are uploaded. A custom domain must also be added to `ALLOWED_ORIGINS` in `infra/games/wrangler.jsonc`, or the Worker refuses its uploads (they stay queued in the browser). |
 | `LEGATUM_ACCOUNTS_URL` | variable, optional | The accounts Worker, deployed separately. Set, players can sign in and sync their saves; unset, there is no sign-in. See `infra/accounts/README.md`. |
 | `LEGATUM_ASK_URL` | variable, optional | The typed-questions Worker (`infra/ask`, deployed separately): `https://ask.playlegatum.com`. Set, a player who agrees can have Claude answer questions typed in the command bar, and the page may connect to it; unset, the bar gives only its written answers and sends nothing. Set it only after the steps in `infra/ask/README.md`. |
 | `LEGATUM_FEEDBACK_URL` | variable, optional | The feedback Worker (`infra/feedback`, deployed separately): `https://feedback.playlegatum.com`. Set, the game offers Send feedback, which posts public issues, and the page may connect to it; unset, nothing offers it. Set it only after the steps in `infra/feedback/README.md`. |
@@ -67,7 +67,7 @@ autosave (browser storage) and Save to file / Load Game (download and upload) wo
 compresses for the 3D map's binary files (a new kind of file there needs its own rule); `app/hosted/404.html`
 answers unknown addresses. The title screen shows `Version <app version> · web <commit>`, and a production build adds ` · Last updated <date time>` on the same line: the build's UTC time (`__BUILD_TIME__` in `app/vite.config.ts`, `LEGATUM_BUILD_TIME` overrides it), shown in the player's own time zone (`app/src/buildTime.ts`). Each kept build (`tools/release/keep-builds.mjs`) carries its own time. Dev builds leave it off.
 
-With `LEGATUM_GAMES_URL` set, the build uploads every game's record (names removed) to that Worker, the
+With `LEGATUM_GAMES_URL` set, the build uploads every game's record except automated sessions (names removed) to that Worker, the
 title screen says so in one line, and `_headers` adds the Worker to `connect-src`. See `infra/games/README.md`.
 
 To build and check it locally:
@@ -77,7 +77,7 @@ scripts/build-web.sh
 cd app && npm run e2e:hosted
 ```
 
-When the build has `LEGATUM_GAMES_URL`, the hosted test answers requests to that Worker itself (no test game reaches the real bucket) and fails if no upload was sent. To check that path locally, build with any URL, for example `LEGATUM_GAMES_URL=https://legatum-games.example.workers.dev scripts/build-web.sh`, then run `npm run e2e:hosted`.
+When the build has `LEGATUM_GAMES_URL`, automated browsers suppress uploads by default (`app/src/platform/gameUpload.ts`). The hosted test checks both that an automated session sends nothing and (via a loopback-only test opt-in after intercepting the upload origin) that the upload path still sends a game to the Worker without reaching the real bucket. To check that path locally, build with any URL, for example `LEGATUM_GAMES_URL=https://legatum-games.example.workers.dev scripts/build-web.sh`, then run `npm run e2e:hosted`.
 
 ### Games left open across a deploy
 

@@ -98,6 +98,8 @@ const ownCities = (v: PlayerView) => v.cities.filter((c) => c.owner === v.me);
 // You may order a build in a province's city. A colony takes none.
 const buildCities = (v: PlayerView) => ownCities(v).filter((c) => !c.detail?.colony && !isOccupied(c));
 const rivalTeam = (v: PlayerView, owner: number) => v.players.find((p) => p.id === owner)?.team !== v.team;
+/** Military and not a Scout: a Scout alone can't take a healthy city or hold one off. */
+const isCombat = (u: UnitView | UnitKind) => (typeof u === 'string' ? UNIT_STATS[u].military && u !== 'Scout' : u.military && u.kind !== 'Scout');
 const nearest = <T extends { pos: Hex }>(items: T[], at: Hex) => [...items].sort((a, b) => distance(a.pos, at) - distance(b.pos, at))[0];
 const click = (touch: boolean) => (touch ? 'Tap' : 'Click');
 
@@ -163,12 +165,12 @@ function warTip(v: PlayerView, touch: boolean, selection: { kind: string; id: nu
   const alarmed = new Set(citiesUnderAttack(v, null).map((a) => a.cityId));
   const eligible = cities.filter((city) => !alarmed.has(city.id));
   const exposed = eligible.filter((city) =>
-    !v.units.some((u) => u.military && v.players.some((p) => p.id === u.owner && p.team === v.team) && hexEq(u.pos, city.pos)));
+    !v.units.some((u) => isCombat(u) && v.players.some((p) => p.id === u.owner && p.team === v.team) && hexEq(u.pos, city.pos)));
   if (!eligible.length) return null;
   const declaration = events.find((e) => e.type === 'WarDeclared' && [e.relation.a, e.relation.b].includes(v.team)
     && !e.relation.declarers.includes(v.team) && e.relation.declarers.length > 0);
   const declaredTeam = declaration?.type === 'WarDeclared' ? declaration.relation.declarers[0] : null;
-  const enemies = v.units.filter((u) => u.military && u.hp > 0 && isThreat(v, u.owner) && v.players.some((p) => p.id === u.owner && p.team !== v.team));
+  const enemies = v.units.filter((u) => isCombat(u) && u.hp > 0 && isThreat(v, u.owner) && v.players.some((p) => p.id === u.owner && p.team !== v.team));
   const threats = exposed.flatMap((city) => enemies.filter((u) => distance(u.pos, city.pos) <= 6)
     .map((u) => ({ city, unit: u, d: distance(u.pos, city.pos) })));
   if (!declaration && !threats.length) return null;
@@ -181,9 +183,9 @@ function warTip(v: PlayerView, touch: boolean, selection: { kind: string; id: nu
   const count = enemies.filter((u) => v.players.find((p) => p.id === u.owner)?.team === v.players.find((p) => p.id === owner)?.team
     && distance(u.pos, city.pos) <= 6).length;
   const item = plan?.flatMap((o) => (o.type === 'SetProduction' || o.type === 'SetProductionQueue') && o.city === city.id
-    ? o.type === 'SetProduction' ? [o.item] : o.queue : []).find((i) => i.kind === 'Unit' && UNIT_STATS[i.unit].military);
-  const build = item?.kind === 'Unit' && UNIT_STATS[item.unit].military && city.detail?.options.some((o) => itemKey(o.item) === itemKey(item) && canStart(o)) ? item : null;
-  const fallback = city.detail?.options.find((o) => o.item.kind === 'Unit' && UNIT_STATS[o.item.unit].military && canStart(o))?.item;
+    ? o.type === 'SetProduction' ? [o.item] : o.queue : []).find((i) => i.kind === 'Unit' && isCombat(i.unit));
+  const build = item?.kind === 'Unit' && isCombat(item.unit) && city.detail?.options.some((o) => itemKey(o.item) === itemKey(item) && canStart(o)) ? item : null;
+  const fallback = city.detail?.options.find((o) => o.item.kind === 'Unit' && isCombat(o.item.unit) && canStart(o))?.item;
   return { key: `war:${city.id}`, kind: 'war', title: closest ? `Defend ${city.name}` : `${People} declared war`,
     why: count === 0 ? `${People} declared war on your team. Defend ${city.name}.`
       : `${People} ${pluralName(people) ? 'have' : 'has'} ${count} military ${count === 1 ? 'unit' : 'units'} near ${city.name}.`,
@@ -217,7 +219,7 @@ export function warDeclared(v: PlayerView, touch: boolean, selection: { kind: st
   if (declaration?.type !== 'WarDeclared') return null;
   const enemy = declaration.relation.declarers[0];
   const teamOf = (owner: number) => v.players.find((p) => p.id === owner)?.team;
-  const army = v.units.filter((u) => u.military && u.kind !== 'Scout' && u.hp > 0 && teamOf(u.owner) === enemy);
+  const army = v.units.filter((u) => isCombat(u) && u.hp > 0 && teamOf(u.owner) === enemy);
   // The visible army decides which city it threatens; its known cities stand in only when no army is in sight.
   const marks = army.length ? army : v.cities.filter((c) => teamOf(c.owner) === enemy);
   const reach = (city: CityView) => Math.min(Infinity, ...marks.map((m) => distance(m.pos, city.pos)));
@@ -230,14 +232,14 @@ export function warDeclared(v: PlayerView, touch: boolean, selection: { kind: st
   const ring = neighbors(city.pos);
   const { forecast } = captureForecast(v, city.id, near.map((u, i) => ({ ...u, pos: ring[i % ring.length] ?? city.pos })));
   // One military unit per tile: a city holds one defender, so only units outside it count, and the rest stand beside it.
-  const mine = v.units.filter((u) => u.military && u.kind !== 'Scout' && teamOf(u.owner) === v.team && distance(u.pos, city.pos) <= EARLY_WAR_OWN_RANGE);
+  const mine = v.units.filter((u) => isCombat(u) && teamOf(u.owner) === v.team && distance(u.pos, city.pos) <= EARLY_WAR_OWN_RANGE);
   const garrisoned = mine.some((u) => distance(u.pos, city.pos) === 0);
   const own = mine.filter((u) => distance(u.pos, city.pos) > 0).length;
   const pull = !own ? `Move military units toward ${city.name}.`
     : `You have ${own} military ${own === 1 ? 'unit' : 'units'} within ${EARLY_WAR_OWN_RANGE} tiles: ${garrisoned ? `move ${own === 1 ? 'it' : 'them'} beside ${city.name}.`
       : own === 1 ? `move it into ${city.name}.` : `move one into ${city.name} and the rest beside it.`}`;
   const startable = (item: ProductionItem) => city.detail?.options.some((o) => itemKey(o.item) === itemKey(item) && canStart(o));
-  const defends = (item: ProductionItem) => (item.kind === 'Unit' && UNIT_STATS[item.unit].military && item.unit !== 'Scout') || (item.kind === 'Building' && item.building === 'Walls');
+  const defends = (item: ProductionItem) => (item.kind === 'Unit' && isCombat(item.unit)) || (item.kind === 'Building' && item.building === 'Walls');
   const planned = plan?.flatMap((o) => (o.type === 'SetProduction' || o.type === 'SetProductionQueue') && o.city === city.id
     ? o.type === 'SetProduction' ? [o.item] : o.queue : []).find((i) => defends(i) && startable(i));
   const options = (city.detail?.options ?? []).filter((o) => canStart(o) && defends(o.item)).map((o) => o.item);
@@ -285,7 +287,7 @@ function healTip(v: PlayerView, touch: boolean, selection: { kind: string; id: n
 
 /** A walled enemy city this close to one of your land units, or to one of your cities, is a siege you are facing. */
 export const SIEGE_TIP_RANGE = 8;
-const landMilitary = (u: UnitView) => u.military && u.kind !== 'Scout' && unitClass(u.kind) !== 'Air';
+const landMilitary = (u: UnitView) => isCombat(u) && unitClass(u.kind) !== 'Air';
 const hasSiege = (u: UnitView) => !!u.siege || builtInSiege(u.kind);
 
 const FIGHTER_KINDS = new Set(['Biplane', 'Fighter', 'JetFighter', 'StealthFighter']);
@@ -536,9 +538,9 @@ function growthTip(v: PlayerView, touch: boolean, selection: { kind: string; id:
   return null;
 }
 
-/** Hostile military units within two tiles of a city: the ones that can strike it this turn. */
+/** Hostile military units (Scouts excluded) within two tiles of a city: the ones that can strike it this turn. */
 function strikers(v: PlayerView, city: CityView, range = 2) {
-  return v.units.filter((u) => u.military && u.hp > 0 && isThreat(v, u.owner) && rivalTeam(v, u.owner) && distance(u.pos, city.pos) <= range);
+  return v.units.filter((u) => isCombat(u) && u.hp > 0 && isThreat(v, u.owner) && rivalTeam(v, u.owner) && distance(u.pos, city.pos) <= range);
 }
 /** "Rome has 3 military units", or "3 enemy military units" when more than one empire is there. */
 function enemyCount(v: PlayerView, units: { owner: number }[]): string {
@@ -550,6 +552,7 @@ function enemyCount(v: PlayerView, units: { owner: number }[]): string {
   const owner = empireOfPlayer(v, onlyOwner);
   return `${upperFirst(withThe(owner))} ${pluralName(owner) ? 'have' : 'has'} ${n} ${noun}`;
 }
+// Any military unit, including a Scout, holds the city tile so units moving in support it.
 const garrisoned = (v: PlayerView, city: CityView, except?: number) =>
   v.units.some((u) => u.owner === v.me && u.military && u.id !== except && hexEq(u.pos, city.pos));
 /** Turns this kind has shown before (the count `noteTip` keeps), not counting this turn's showing. */
@@ -607,9 +610,9 @@ function defenderTip(v: PlayerView, touch: boolean, selection: { kind: string; i
     if (city.occupation_lock != null || !garrisoned(v, city)) continue;
     const enemies = strikers(v, city, 3);
     if (enemies.length < 2) continue;
-    if (v.units.some((u) => u.owner === v.me && u.military && distance(u.pos, city.pos) === 1)) continue;
+    if (v.units.some((u) => u.owner === v.me && isCombat(u) && distance(u.pos, city.pos) === 1)) continue;
     const bought = plan?.flatMap((o) => (o.type === 'BuyItem' && o.city === city.id ? [o.item] : []))[0];
-    if (bought?.kind === 'Unit' && UNIT_STATS[bought.unit].military && attacksInMelee(bought.unit) && mayAdviseBuying(v, city, bought, orders.filter((o) => !isPurchase(o, city.id)))) {
+    if (bought?.kind === 'Unit' && isCombat(bought.unit) && attacksInMelee(bought.unit) && mayAdviseBuying(v, city, bought, orders.filter((o) => !isPurchase(o, city.id)))) {
       if (held.some((o) => isPurchase(o, city.id))) continue;
       const name = itemName(bought, v.players.find((p) => p.id === v.me)?.faction);
       return { key: `defender:${city.id}`, kind: 'defender', title: `Buy a defender for ${city.name}`,
@@ -619,7 +622,7 @@ function defenderTip(v: PlayerView, touch: boolean, selection: { kind: string; i
     }
     const planned = plan?.flatMap((o) => (o.type === 'SetProduction' || o.type === 'SetProductionQueue') && o.city === city.id
       ? o.type === 'SetProduction' ? [o.item] : o.queue.slice(0, 1) : [])[0];
-    if (planned?.kind !== 'Unit' || !UNIT_STATS[planned.unit].military || !attacksInMelee(planned.unit)) continue;
+    if (planned?.kind !== 'Unit' || !isCombat(planned.unit) || !attacksInMelee(planned.unit)) continue;
     if (!city.detail?.options.some((o) => itemKey(o.item) === itemKey(planned) && canStart(o))) continue;
     const current = effectiveProduction([...orders], city.id, city.detail?.producing ?? null);
     const refused = refusedBuild(refusedAmong(held, orders), city.id);

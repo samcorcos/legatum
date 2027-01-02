@@ -289,6 +289,9 @@ mod tests {
             air_strike: false,
             meeting: false,
             defender_leaving: false,
+            support_shared: 0,
+            support_reply: 0,
+            garrison_loss: 0,
         };
         let mut v = Visibility::default();
         v.resolve(&before, &after, &[capture, hit], PlayerId(0), 120);

@@ -61,7 +61,7 @@ beforeEach(() => {
 afterEach(() => { cleanup(); onGo(null); vi.useRealTimers(); });
 
 describe('the rule', () => {
-  it.each([[1, false], [2, false], [3, true], [7, true]])('in World Age %i it is %s', (world_age, open) => {
+  it.each([[1, false], [2, false], [4, false], [5, true], [7, true]])('in World Age %i it is %s', (world_age, open) => {
     useGame.setState({ views: [{ ...view, world_age }] });
     expect(empireOpen()).toBe(open);
   });
@@ -77,38 +77,38 @@ describe('the rule', () => {
 
 describe('the locked button', () => {
   it('says when it opens, to the keyboard and a tap, and does nothing', () => {
-    start({ world_age: 2 });
+    start({ world_age: EMPIRE_AGE - 1 });
     expect(empire()).toBeNull();
     const locked = document.querySelector<HTMLElement>('.empire-locked')!;
     expect(locked.tabIndex).toBe(0);
     fireEvent.click(locked);
-    expect(document.body.textContent).toContain('Opens for everyone when the Medieval Age begins. The world is now in the Classical Age.');
+    expect(document.body.textContent).toContain('Opens for everyone when the Industrial Age begins. The world is now in the Renaissance Age.');
     expect(went).not.toHaveBeenCalled();
     expect(talk()).toBeNull();
   });
   it('names the first Age too', () => expect(empireLockText({ world_age: 1 })).toContain('now in the Ancient Age'));
   it('unlocks where it stands, with a ring that keeps still when animations are off', () => {
-    start({ world_age: 2 });
-    change({ world_age: 3 });
+    start({ world_age: EMPIRE_AGE - 1 });
+    change({ world_age: EMPIRE_AGE });
     expect(empire()!.dataset.new).toBe('moves');
     act(() => useCombatFx.setState({ enabled: false }));
     expect(empire()!.dataset.new).toBe('still');
   });
   it('is in the command bar, locked or open', () => {
     const row = (world_age: number) => destinations({ ...useGame.getState(), views: [{ ...view, world_age }] }, () => {}, () => {}).find((r) => r.label === 'Empire view')!;
-    row(2).go();
+    row(EMPIRE_AGE - 1).go();
     expect(went).not.toHaveBeenCalled();
-    expect(row(2).text).toEqual([empireLockText({ world_age: 2 })]);
-    row(3).go();
+    expect(row(EMPIRE_AGE - 1).text).toEqual([empireLockText({ world_age: EMPIRE_AGE - 1 })]);
+    row(EMPIRE_AGE).go();
     expect(went).toHaveBeenCalledWith(true);
   });
 });
 
 describe('the introduction', () => {
   it('comes with tips off, says how to get there and back, and goes only when asked', () => {
-    start({ world_age: 2 });
+    start({ world_age: EMPIRE_AGE - 1 });
     expect(talk()).toBeNull();
-    change({ world_age: 3, turn: view.turn + 1 });
+    change({ world_age: EMPIRE_AGE, turn: view.turn + 1 });
     wait(900);
     expect(talk()!.textContent).toContain('You can now use the Empire view');
     expect(talk()!.textContent).toContain('The panel beside it has an overview of your empire, and your cities, army, trade and diplomacy.');
@@ -131,9 +131,9 @@ describe('the introduction', () => {
     // It holds back no tip, as advice would for some turns, and leaves no chat to go back to.
     expect(tipRationState(useAdvisor.getState().tips, 'gold', 'gold', view.turn)).toEqual({ status: 'ready' });
     expect(useChat.getState()).toEqual(NO_CHAT);
-    change({ world_age: 2, turn: view.turn - 1 });
+    change({ world_age: EMPIRE_AGE - 1, turn: view.turn - 1 });
     expect(empire()).toBeNull();
-    change({ world_age: 3, turn: view.turn + 1 });
+    change({ world_age: EMPIRE_AGE, turn: view.turn + 1 });
     wait(900);
     expect(empire()!.dataset.new).toBeUndefined();
     expect(talk()).toBeNull();
@@ -162,9 +162,9 @@ describe('the introduction', () => {
   });
   it.each(['city', 'unit'] as const)('waits while a %s’s panel is open, and comes once it is closed', (kind) => {
     const id = kind === 'city' ? view.cities.find((c) => c.owner === view.me)!.id : view.units.find((u) => u.owner === view.me)!.id;
-    start({ world_age: 2 });
+    start({ world_age: EMPIRE_AGE - 1 });
     act(() => useGame.setState({ selection: { kind, id } }));
-    change({ world_age: 3, turn: view.turn + 1 });
+    change({ world_age: EMPIRE_AGE, turn: view.turn + 1 });
     wait(3000);
     expect(talk()).toBeNull();
     expect(empire()!.dataset.new).toBe('moves');
@@ -206,9 +206,9 @@ describe('the introduction', () => {
   });
   it('on the 2D map tells of the five sections instead, once, and leaves the Empire view to be introduced', () => {
     useEmpire.setState({ ready: false });
-    start({ world_age: 2 });
+    start({ world_age: EMPIRE_AGE - 1 });
     expect(talk()).toBeNull();
-    change({ world_age: 3, turn: view.turn + 1 });
+    change({ world_age: EMPIRE_AGE, turn: view.turn + 1 });
     wait(900);
     expect(talk()!.textContent).toContain('The side panel now has five sections');
     expect(talk()!.textContent).not.toContain('Empire view');
@@ -262,7 +262,7 @@ describe('the introduction', () => {
     expect(talk()).toBeNull();
   });
   it('leaves his other advice off', () => {
-    start({ world_age: 2 });
+    start({ world_age: EMPIRE_AGE - 1 });
     expect(screen.queryByTestId('advisor')).toBeNull();
     expect(document.querySelector('.advisor-figure')).toBeNull();
   });
