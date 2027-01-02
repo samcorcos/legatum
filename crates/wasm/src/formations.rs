@@ -254,4 +254,21 @@ mod tests {
                 .all(|o| !matches!(o, Order::FormationReport { .. }))
         );
     }
+
+    #[test]
+    fn ai_view_and_full_player_view_produce_identical_formation_previews() {
+        let s = germany_war();
+        let target = vesontio(&s);
+        let units = eligible_units(&s);
+        let form = vec![Order::FormArmy {
+            units,
+            goal: FormationGoal::Assault { city: target },
+            name: None,
+        }];
+        let full = preview(&player_view(&s, ME), &form);
+        let light = preview(&legatum_core::ai_view(&s, ME), &form);
+        assert_eq!(full.formations, light.formations);
+        assert_eq!(full.orders, light.orders);
+        assert_eq!(full.next_id, light.next_id);
+    }
 }

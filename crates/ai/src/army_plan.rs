@@ -34,13 +34,12 @@ pub struct ArmyGoal {
     pub open: BTreeSet<CityId>,
 }
 
-/// Bounded tactical look-ahead profile for Named Armies: matches the fast 2-turn joint-tactics
-/// profile so full-seat planning stays well under 100 ms in WASM (including cold first call) and
-/// full-turn overhead stays within 10%.
+/// Bounded 3-turn tactical look-ahead profile for Named Armies: retains multi-turn siege
+/// coordination (10 units/theater, 3 foe modes) while keeping planning fast in WASM.
 fn tactics_config() -> SearchConfig {
     SearchConfig {
-        joint_tactics_depth: 0,
-        joint_tactics_budget: 112,
+        joint_tactics_depth: 1,
+        joint_tactics_budget: 140,
         ..SearchConfig::experimental_tactics()
     }
 }
@@ -110,13 +109,20 @@ pub fn plan_formations(view: &PlayerView, formations: &[Formation], fixed: &[Ord
             if c.owner != v.me || c.occupied_from.is_none() {
                 return false;
             }
-            if own_threatened.contains(&c.id) {
+            let close_foe = v.units.iter().any(|e| {
+                e.military
+                    && !data::is_aircraft(e.kind)
+                    && e.owner != v.me
+                    && v.at_war(v.me, e.owner)
+                    && e.pos.distance(c.pos) <= 3
+            });
+            if close_foe {
                 return true;
             }
             let garrison = v.units.iter().find(|u| u.owner == v.me && u.pos == c.pos);
             match garrison {
                 None => true,
-                Some(g) => g.hp < 50,
+                Some(g) => g.hp < 55,
             }
         })
         .map(|c| c.id)
@@ -473,6 +479,37 @@ fn coordinate_hold(
         }
     }
 
+    // 1.5. Counter-attack enemy raiders within 3 tiles of anchor_pos with idle ranged units.
+    let terrain = |h| v.tile(h).and_then(|t| t.terrain);
+    let clear = |a, b| legatum_core::los::visible(a, b, terrain);
+    for &uid in &spec.units {
+        let u = &v.units[unit_by_id[&uid]];
+        if u.ranged == 0 || !is_idle(army_out.get(&u.id)) {
+            continue;
+        }
+        let target = v
+            .units
+            .iter()
+            .filter(|e| {
+                e.military
+                    && !data::is_aircraft(e.kind)
+                    && e.owner != v.me
+                    && v.at_war(v.me, e.owner)
+                    && e.pos.distance(anchor_pos) <= 3
+                    && u.pos.distance(e.pos) <= u.range
+                    && v.tile(e.pos).is_some_and(|t| t.visible)
+                    && clear(u.pos, e.pos)
+            })
+            .min_by_key(|e| (e.pos.distance(anchor_pos), e.hp, e.id))
+            .map(|e| e.pos);
+        if let Some(target) = target {
+            let o = Order::RangedAttack { unit: u.id, target };
+            if army_allowed(v, &spec.units, &spec.open, own_threatened, &o) {
+                army_out.insert(u.id, o);
+            }
+        }
+    }
+
     // 2. Gather idle fit units into defensive rings [1, 2] around anchor_pos.
     let mut idle: Vec<&UnitView> = spec
         .units
@@ -626,7 +663,7 @@ fn coordinate_assault(
                 .iter()
                 .any(|c| v.at_war(v.me, c.owner) && c.pos.distance(*h) <= 3)
         };
-        let spot = staging_rings
+        let mut candidates: Vec<Hex> = staging_rings
             .into_iter()
             .flat_map(|r| city.pos.ring(r))
             .filter(|h| {
@@ -638,14 +675,16 @@ fn coordinate_assault(
                     && !v.cities.iter().any(|c| c.pos == *h)
                     && !v.units.iter().any(|other| other.pos == *h)
             })
-            .min_by_key(|h| (h.distance(u.pos), h.q, h.r));
-        if let Some(to) = spot {
+            .collect();
+        candidates.sort_by_key(|h| (h.distance(u.pos), h.q, h.r));
+        for to in candidates.into_iter().take(12) {
             let o = Order::MoveUnit { unit: u.id, to };
             if v.movement_path(v.me, u.kind, u.pos, to).is_some()
                 && army_allowed(v, &spec.units, &spec.open, own_threatened, &o)
             {
                 reserved_tiles.insert(to);
                 army_out.insert(u.id, o);
+                break;
             }
         }
     }
@@ -661,7 +700,7 @@ fn strong_safe(v: &PlayerView, city: &CityView, group: &[&UnitView]) -> bool {
     let power = crate::strength::power;
     let ours: i32 = group
         .iter()
-        .filter(|u| u.hp >= 60 && u.pos.distance(city.pos) <= 6)
+        .filter(|u| u.hp >= 50 && u.pos.distance(city.pos) <= 6)
         .map(|u| power(u))
         .sum();
     if ours == 0 {

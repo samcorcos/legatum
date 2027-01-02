@@ -1881,6 +1881,21 @@ impl Game {
         js(guard(|| self.validate_json(player, orders_json)))
     }
 
+    /// Preview this turn's Named Armies and planned unit orders directly from the in-memory
+    /// session state (avoids serializing and re-parsing `PlayerView` JSON on every click).
+    pub fn formations_preview(&self, player: u8, orders_json: &str) -> Result<String, BindErr> {
+        js(guard(|| {
+            let pid = PlayerId(player);
+            if (player as usize) >= self.session.state.players.len() {
+                return Err(format!("unknown player {player}"));
+            }
+            let orders: Vec<Order> =
+                serde_json::from_str(orders_json).map_err(|e| e.to_string())?;
+            let view = legatum_core::ai_view(&self.session.state, pid);
+            to_json(&formations::preview(&view, &orders))
+        }))
+    }
+
     /// BattleForecast JSON for mode `Melee` or `Ranged`, or `null` when there is nothing to attack.
     #[allow(clippy::too_many_arguments)]
     pub fn forecast(

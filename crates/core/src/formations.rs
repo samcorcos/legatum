@@ -268,10 +268,8 @@ fn advance_one(mut f: Formation, v: &PlayerView) -> Option<Formation> {
         }
         FormationGoal::Hold { city } => {
             f.quiet = 0;
-            // A Finished prompt asks once on the turn of capture / war end, then clears.
-            if f.ask == Some(FormationAsk::Finished) {
-                f.ask = None;
-            }
+            // Keep `FormationAsk::Finished` visible through this planning turn; it clears at the
+            // end of the turn inside `resolve_after_combat` if the player gives no new goal.
             let exists = v.cities.iter().any(|c| c.id == city);
             if !exists && let Some(home) = nearest_friendly_city(v, &f.units) {
                 f.goal = FormationGoal::Hold { city: home };
@@ -616,6 +614,12 @@ pub(crate) fn resolve_after_combat(state: &mut GameState) {
             }
             if f.units.is_empty() {
                 continue;
+            }
+            // A Finished prompt that was already visible on Hold for this full planning turn
+            // clears now so the Army asks once rather than repeating every turn.
+            if matches!(f.goal, FormationGoal::Hold { .. }) && f.ask == Some(FormationAsk::Finished)
+            {
+                f.ask = None;
             }
             if let FormationGoal::Assault { city } = f.goal
                 && state.cities.get(&city).is_some_and(|c| c.owner == pid)

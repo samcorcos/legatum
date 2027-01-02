@@ -674,12 +674,13 @@ fn run_formations(p: &Pos, seed: u64, peace_mode: u8, out: &mut String) -> RunRe
 }
 
 /// Baseline full-turn time run (formations OFF, plain AI) including both `ai_orders()` and
-/// `step()` so Item 5 measures true end-to-end full-turn overhead.
-fn run_baseline_time(p: &Pos, seed: u64) -> (f64, u32) {
+/// `step()`. When `me_human == true`, measures the real human-game turn (7 AI seats + resolve);
+/// when `me_human == false`, measures all-AI parity (all 8 AI seats + resolve).
+fn run_baseline_time(p: &Pos, seed: u64, me_human: bool) -> (f64, u32) {
     let me = p.me;
     let mut s = p.state.clone();
     s.setup.seed = s.setup.seed.wrapping_add(seed * 1_000_003);
-    s.player_mut(me).is_human = false;
+    s.player_mut(me).is_human = me_human;
     let mut sess = Session::from_state(s, |_| BrainKind::Scripted);
     sess.history = None;
     let mut total_ms = 0.0;
@@ -687,6 +688,63 @@ fn run_baseline_time(p: &Pos, seed: u64) -> (f64, u32) {
     for _ in 0..p.turns.min(8) {
         let t0 = std::time::Instant::now();
         let orders = sess.ai_orders();
+        sess.step(&orders);
+        total_ms += t0.elapsed().as_secs_f64() * 1000.0;
+        turns += 1;
+        if !sess.state.player(me).alive {
+            break;
+        }
+    }
+    (total_ms, turns)
+}
+
+/// Real human-game turn time with Named Armies ON (`me.is_human = true`, so NO ScriptedBrain runs
+/// for `me` — only the 7 other AI seats + `formations::expand(me)` + `resolve_turn`).
+fn run_human_formations_time(p: &Pos, seed: u64) -> (f64, u32) {
+    let me = p.me;
+    let mut s = p.state.clone();
+    s.setup.seed = s.setup.seed.wrapping_add(seed * 1_000_003);
+    s.setup.rule_experiments.formations = true;
+    s.player_mut(me).is_human = true;
+    let mut sess = Session::from_state(s, |_| BrainKind::Scripted);
+    sess.history = None;
+    let mut total_ms = 0.0;
+    let mut turns = 0u32;
+    for _ in 0..p.turns.min(8) {
+        let v = legatum_core::ai_view(&sess.state, me);
+        let (active_fs, _, _) = formations::current(&v, &[]);
+        let mut form_orders = Vec::new();
+        if active_fs.is_empty() {
+            let free: Vec<UnitId> = v
+                .units
+                .iter()
+                .filter(|u| formations::eligible(me, u) && u.occupation_lock.is_none())
+                .map(|u| u.id)
+                .collect();
+            if !free.is_empty()
+                && let Some(city) = next_target(p, &v, &free)
+            {
+                form_orders.push(Order::FormArmy {
+                    units: free,
+                    goal: FormationGoal::Assault { city },
+                    name: Some("Strike Army".into()),
+                });
+            }
+        } else {
+            for f in &active_fs {
+                if f.ask == Some(FormationAsk::Finished)
+                    && let Some(city) = next_target(p, &v, &f.units)
+                {
+                    form_orders.push(Order::SetArmyGoal {
+                        formation: f.id,
+                        goal: FormationGoal::Assault { city },
+                    });
+                }
+            }
+        }
+        let t0 = std::time::Instant::now();
+        let mut orders = sess.ai_orders();
+        orders.insert(me, form_orders);
         sess.step(&orders);
         total_ms += t0.elapsed().as_secs_f64() * 1000.0;
         turns += 1;
@@ -825,10 +883,14 @@ fn dump_for_timing_and_turn_overhead() {
     let dir = root().join("out-4845-timing");
     std::fs::create_dir_all(&dir).unwrap();
     let ps = positions();
-    let mut base_ms = 0.0;
-    let mut base_turns = 0u32;
-    let mut fm_ms = 0.0;
-    let mut fm_turns = 0u32;
+    let mut base_human_ms = 0.0;
+    let mut base_human_turns = 0u32;
+    let mut fm_human_ms = 0.0;
+    let mut fm_human_turns = 0u32;
+    let mut base_ai_ms = 0.0;
+    let mut base_ai_turns = 0u32;
+    let mut fm_ai_ms = 0.0;
+    let mut fm_ai_turns = 0u32;
 
     for p in &ps {
         if p.id.starts_with("PERM") || p.unseen {
@@ -862,12 +924,22 @@ fn dump_for_timing_and_turn_overhead() {
         )
         .unwrap();
 
-        // Measure full-turn time comparison (baseline vs formations) on first 8 turns.
-        let (bm, bt) = run_baseline_time(p, 0);
-        base_ms += bm;
-        base_turns += bt;
+        // (a) Honest human-seat full-turn overhead: 7 AI seats + formations::expand(me) + resolve
+        // vs 7 AI seats + resolve (no double ScriptedBrain for `me`).
+        let (bhm, bht) = run_baseline_time(p, 0, true);
+        base_human_ms += bhm;
+        base_human_turns += bht;
+        let (fhm, fht) = run_human_formations_time(p, 0);
+        fm_human_ms += fhm;
+        fm_human_turns += fht;
+
+        // (b) Honest AI-parity full-turn overhead: all 8 seats AI, `me`'s ScriptedBrain skips
+        // Army units via `protected_units` while `formations::expand` plans them.
+        let (bam, bat) = run_baseline_time(p, 0, false);
+        base_ai_ms += bam;
+        base_ai_turns += bat;
         let mut log = String::new();
-        let mut p_short = Pos {
+        let p_short = Pos {
             id: p.id.clone(),
             state: p.state.clone(),
             me: p.me,
@@ -878,18 +950,27 @@ fn dump_for_timing_and_turn_overhead() {
             unseen: false,
         };
         let r = run_formations(&p_short, 0, 2, &mut log);
-        fm_ms += r.turn_ms_total;
-        fm_turns += r.turns_played;
-        let _ = &mut p_short;
+        fm_ai_ms += r.turn_ms_total;
+        fm_ai_turns += r.turns_played;
     }
-    let base_avg = base_ms / base_turns.max(1) as f64;
-    let fm_avg = fm_ms / fm_turns.max(1) as f64;
-    let pct = if base_avg > 0.0 {
-        (fm_avg - base_avg) / base_avg * 100.0
+    let bh_avg = base_human_ms / base_human_turns.max(1) as f64;
+    let fh_avg = fm_human_ms / fm_human_turns.max(1) as f64;
+    let bh_pct = if bh_avg > 0.0 {
+        (fh_avg - bh_avg) / bh_avg * 100.0
+    } else {
+        0.0
+    };
+    let ba_avg = base_ai_ms / base_ai_turns.max(1) as f64;
+    let fa_avg = fm_ai_ms / fm_ai_turns.max(1) as f64;
+    let ba_pct = if ba_avg > 0.0 {
+        (fa_avg - ba_avg) / ba_avg * 100.0
     } else {
         0.0
     };
     println!(
-        "TURN_OVERHEAD baseline_avg_ms={base_avg:.2} ({base_turns} turns) formations_avg_ms={fm_avg:.2} ({fm_turns} turns) delta_pct={pct:+.1}%"
+        "TURN_OVERHEAD_HUMAN baseline_avg_ms={bh_avg:.2} ({base_human_turns} turns) formations_avg_ms={fh_avg:.2} ({fm_human_turns} turns) delta_pct={bh_pct:+.1}%"
+    );
+    println!(
+        "TURN_OVERHEAD_AI_PARITY baseline_avg_ms={ba_avg:.2} ({base_ai_turns} turns) formations_avg_ms={fa_avg:.2} ({fm_ai_turns} turns) delta_pct={ba_pct:+.1}%"
     );
 }

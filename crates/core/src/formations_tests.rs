@@ -226,3 +226,97 @@ fn stall_switches_to_ask_without_disbanding_and_fourth_army_gets_unnamed_command
     assert_eq!(fs2[3].units, vec![u4]);
     assert_eq!(fs2[3].authorized_enemy_city(), None);
 }
+
+#[test]
+fn capture_shows_finished_on_next_turn_and_clears_after_one_turn() {
+    let mut s = game(&[0, 1]);
+    s.setup.rule_experiments.formations = true;
+    let _home = city(&mut s, 0, hex(1, 1), 3);
+    let target1 = city(&mut s, 1, hex(6, 5), 3);
+    let target2 = city(&mut s, 1, hex(10, 8), 3);
+    s.cities.get_mut(&target1).unwrap().hp = 0;
+    let u = unit(&mut s, 0, UnitKind::Spearman, hex(5, 5));
+    crate::visibility::update_explored(&mut s);
+    for h in [hex(6, 5), hex(10, 8)] {
+        let idx = s.map.index(h).unwrap();
+        s.player_mut(P0).explored.set(idx);
+    }
+
+    // Turn T: Army assaults and captures `target1`.
+    let formation = Formation {
+        id: FormationId(0),
+        owner: P0,
+        general_slot: Some(0),
+        name: "Army 1".into(),
+        units: vec![u],
+        goal: FormationGoal::Assault { city: target1 },
+        by_hand: vec![],
+        starting_size: 1,
+        lost: 0,
+        quiet: 0,
+        ask: None,
+        pending_dissolve: false,
+        pending_remove: vec![],
+    };
+    let (after_capture, _) = resolve_turn(
+        &s,
+        &BTreeMap::from([(
+            P0,
+            vec![
+                Order::MoveUnit {
+                    unit: u,
+                    to: hex(6, 5),
+                },
+                Order::FormationReport {
+                    formations: vec![formation],
+                    next_id: 1,
+                },
+            ],
+        )]),
+    );
+    assert_eq!(after_capture.cities[&target1].owner, P0);
+
+    // Turn T+1 planning: `Finished` MUST remain visible in both view and `current(&v, &[])`.
+    let v_t1 = player_view(&after_capture, P0);
+    assert_eq!(
+        v_t1.formations[0].goal,
+        FormationGoal::Hold { city: target1 }
+    );
+    assert_eq!(v_t1.formations[0].ask, Some(FormationAsk::Finished));
+    let (fs_t1, next_id, errs) = current(&v_t1, &[]);
+    assert!(errs.is_empty());
+    assert_eq!(fs_t1[0].goal, FormationGoal::Hold { city: target1 });
+    assert_eq!(fs_t1[0].ask, Some(FormationAsk::Finished));
+
+    // Path 1: Player assigns a new Assault goal on Turn T+1 -> clears `Finished` cleanly.
+    let assign_next = Order::SetArmyGoal {
+        formation: FormationId(0),
+        goal: FormationGoal::Assault { city: target2 },
+    };
+    let (fs_reassigned, _, errs2) = current(&v_t1, &[assign_next]);
+    assert!(errs2.is_empty(), "{errs2:?}");
+    assert_eq!(
+        fs_reassigned[0].goal,
+        FormationGoal::Assault { city: target2 }
+    );
+    assert_eq!(fs_reassigned[0].ask, None);
+
+    // Path 2: Player gives no new goal on Turn T+1 -> `Finished` clears at end of Turn T+1 so
+    // Turn T+2 does not repeat the prompt.
+    let (after_t1, _) = resolve_turn(
+        &after_capture,
+        &BTreeMap::from([(
+            P0,
+            vec![Order::FormationReport {
+                formations: fs_t1,
+                next_id,
+            }],
+        )]),
+    );
+    let v_t2 = player_view(&after_t1, P0);
+    assert_eq!(
+        v_t2.formations[0].goal,
+        FormationGoal::Hold { city: target1 }
+    );
+    assert_eq!(v_t2.formations[0].ask, None);
+}

@@ -1035,7 +1035,7 @@ impl Session {
                 if p.formations.is_empty() && !has_formation_order {
                     continue;
                 }
-                let view = legatum_core::player_view(&self.state, p.id);
+                let view = legatum_core::ai_view(&self.state, p.id);
                 crate::formations::expand(&view, os);
             }
         }

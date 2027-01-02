@@ -840,6 +840,13 @@ impl ScriptedBrain {
         }
         p.campaigns = self.campaigns.clone();
         p.allocation = self.allocation.clone();
+        // When Named Armies are active and this seat has Armies, skip planning those land units
+        // inside ScriptedBrain (and its joint_tactics) so they are planned once by `army_plan`.
+        if view.rule_experiments.formations && !view.formations.is_empty() {
+            p.allocation
+                .protected_units
+                .extend(legatum_core::formations::all_assigned_units(view));
+        }
         p.opponents = Some(&self.opponents);
         p.difficulty = self.difficulty;
         p.decisions = self.planner_decisions();
