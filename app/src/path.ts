@@ -187,26 +187,55 @@ export function peakAttackCost(view: PlayerView, mover: Pick<Mover, 'kind' | 'ma
   return pricedStep(view, h, from, cost, isChariotArcher(view, unit) ? unit.max_moves : undefined);
 }
 
+/** Optional water-passage overrides for visible non-viewer units (never peeks hidden enemy tech). */
+export interface StepCostOptions {
+  canEmbark?: boolean;
+  canOcean?: boolean;
+}
+
 function pricedStep(view: PlayerView, h: Hex, from: Hex | undefined, cost: number, chariotMoves?: number): number {
   if (from && isWaterTerrain(view.tiles[tileIndex(from, view.width, view.height)]?.terrain)) return 1;
   const river = from && hasUnbridgedRiver(view, from, h) ? 1 : 0;
   return (chariotMoves === undefined ? cost : chariotStepCost(cost, chariotMoves)!) + river;
 }
 
+/**
+ * Core `GameState::unit_step_cost_from`: movement cost for `mover` (if given; otherwise plain terrain)
+ * to step onto explored tile `to` from adjacent `from`, or `null` when off-map, unexplored, or impassable.
+ * `water` lets callers pass observed water passage for non-viewer units without peeking hidden enemy tech.
+ */
+export function unitStepCost(
+  view: PlayerView,
+  mover: (Pick<Mover, 'kind' | 'max_moves'> & { owner?: number }) | undefined,
+  to: Hex,
+  from?: Hex,
+  water?: StepCostOptions,
+): number | null {
+  const ti = tileIndex(to, view.width, view.height);
+  if (ti < 0 || ti >= view.tiles.length) return null;
+  const t = view.tiles[ti];
+  if (!t?.explored) return null;
+  let base: number | null;
+  if (water && t.terrain === 'Ocean') base = water.canOcean ? 1 : null;
+  else if (water && t.terrain === 'Coast') base = water.canEmbark ? 1 : null;
+  else base = unitTileMoveCost(view, t.terrain, t.road, mover?.owner);
+  if (base === null) return null;
+  if (isWaterTerrain(t.terrain)) return 1;
+  const owned = mover && mover.owner !== undefined ? { kind: mover.kind, owner: mover.owner, max_moves: mover.max_moves } : undefined;
+  const terrainCost = owned && ignoresRoughTerrain(view, owned) && (t.terrain === 'Hills' || t.terrain === 'Forest') ? 1 : base;
+  return pricedStep(view, to, from, terrainCost, owned && isChariotArcher(view, owned) ? owned.max_moves : undefined);
+}
+
 /** Movement over explored tiles of a view, for `mover` when given (core `GameState::unit_step_cost_from`). */
 function viewCost(view: PlayerView, mover?: Mover, target?: Hex): CostFn {
-  const chariot = !!mover && isChariotArcher(view, mover);
-  const ignoresRough = !!mover && ignoresRoughTerrain(view, mover);
   return (h, from) => {
     const i = tileIndex(h, view.width, view.height);
     if (i < 0) return null;
     const t = view.tiles[i];
     if (!t.explored || neutralBlocker(view, h)) return null;
-    const cost = unitTileMoveCost(view, t.terrain, t.road, mover?.owner);
+    const cost = unitStepCost(view, mover, h, from);
     if (cost === null) return mover && target && hexEq(h, target) ? peakAttackCost(view, mover, h, from) : null;
-    if (isWaterTerrain(t.terrain)) return 1;
-    const terrainCost = ignoresRough && (t.terrain === 'Hills' || t.terrain === 'Forest') ? 1 : cost;
-    return pricedStep(view, h, from, terrainCost, chariot ? mover.max_moves : undefined);
+    return cost;
   };
 }
 
