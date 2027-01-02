@@ -785,31 +785,32 @@ mod tests {
             p.orders
         );
 
-        // 2. A 0-turn non-project option must also be excluded even when walls are not intact.
-        let mut zero_turn = view.clone();
-        zero_turn.cities[0].walls = false;
-        zero_turn.cities[0].walls_hp = 0;
-        zero_turn.cities[0].walls_max_hp = 0;
-        for o in &mut zero_turn.cities[0].detail.as_mut().unwrap().options {
+        // 2. An unfinishable non-project option (`turns == -1` from core `turns_needed`) must
+        //    also be excluded even when walls are not intact.
+        let mut unfinishable = view.clone();
+        unfinishable.cities[0].walls = false;
+        unfinishable.cities[0].walls_hp = 0;
+        unfinishable.cities[0].walls_max_hp = 0;
+        for o in &mut unfinishable.cities[0].detail.as_mut().unwrap().options {
             if o.item == walls {
-                o.turns = 0;
+                o.turns = -1;
             }
         }
-        let mut p_zero = Planner::new(
-            &zero_turn,
+        let mut p_unfin = Planner::new(
+            &unfinishable,
             Knobs::for_faction(Faction::India),
             Faction::India,
             7,
         );
-        p_zero.difficulty = AiDifficulty::Normal;
-        p_zero.fund_production_runway();
+        p_unfin.difficulty = AiDifficulty::Normal;
+        p_unfin.fund_production_runway();
         assert!(
-            p_zero.orders.contains(&Order::SetProduction {
-                city: zero_turn.cities[0].id,
+            p_unfin.orders.contains(&Order::SetProduction {
+                city: unfinishable.cities[0].id,
                 item: granary,
             }),
-            "gold-pause swap must skip 0-turn no-op options: {:?}",
-            p_zero.orders
+            "gold-pause swap must skip unfinishable (-1 turn) non-project options: {:?}",
+            p_unfin.orders
         );
 
         // 3. Damaged Walls (`walls_hp < walls_max_hp`, turns > 0) remain eligible for repair.

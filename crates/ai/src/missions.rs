@@ -1648,6 +1648,13 @@ impl Planner<'_> {
 
     /// What city `i` should make for the missions under way, best first choice only.
     fn mission_wish(&self, i: usize, c: &CityView) -> Option<Item> {
+        self.mission_wish_for(i, c, true)
+    }
+
+    /// What city `i` should make for active missions. When `include_garrison` is false (used by
+    /// `mission_buys`), units needed only for `Deed::Garrison` are omitted so spare Gold does not
+    /// buy routine garrison units while still funding `Deed::Muster` and mission buildings.
+    fn mission_wish_for(&self, i: usize, c: &CityView, include_garrison: bool) -> Option<Item> {
         use crate::victory::goals::GoalNeed;
         let v = self.view();
         let detail = c.detail.as_ref()?;
@@ -1772,19 +1779,20 @@ impl Planner<'_> {
                 }
                 // Troops that stand here or near: the rest of the army has other work.
                 Deed::Garrison { units, .. }
-                    if self
-                        .ctx
-                        .own_units
-                        .iter()
-                        .filter(|u| {
-                            u.military
-                                && (u.pos.distance(c.pos) <= 1
-                                    || (u.pos.distance(c.pos) <= 4
-                                        && u.goto.is_some_and(|h| h.distance(c.pos) <= 1)
-                                        && !Self::stuck(u)))
-                        })
-                        .count()
-                        < units as usize =>
+                    if include_garrison
+                        && self
+                            .ctx
+                            .own_units
+                            .iter()
+                            .filter(|u| {
+                                u.military
+                                    && (u.pos.distance(c.pos) <= 1
+                                        || (u.pos.distance(c.pos) <= 4
+                                            && u.goto.is_some_and(|h| h.distance(c.pos) <= 1)
+                                            && !Self::stuck(u)))
+                            })
+                            .count()
+                            < units as usize =>
                 {
                     let floor = self.city_combat_floor(c);
                     let candidates: Vec<_> = detail
@@ -1803,19 +1811,23 @@ impl Planner<'_> {
                             _ => None,
                         })
                         .collect();
-                    let has_modern = candidates
+                    let modern: Vec<_> = candidates
                         .iter()
-                        .any(|&(_, unit)| data::unit_era_tier(unit) >= floor);
-                    if let Some((best, _)) = candidates
-                        .into_iter()
-                        .filter(|&(_, unit)| !has_modern || data::unit_era_tier(unit) >= floor)
-                        .max_by_key(|&(o, unit)| {
+                        .copied()
+                        .filter(|&(_, unit)| data::unit_era_tier(unit) >= floor)
+                        .collect();
+                    if !modern.is_empty() {
+                        for (o, _) in modern {
+                            want(o.item, 70);
+                        }
+                    } else if let Some((best, _)) =
+                        candidates.into_iter().max_by_key(|&(o, unit)| {
                             let stats = v.rule_experiments.unit_stats_for(self.faction, unit);
                             (
                                 data::unit_era_tier(unit),
                                 !self.obsolete(unit),
-                                stats.strength.max(stats.ranged),
                                 -o.turns,
+                                stats.strength.max(stats.ranged),
                                 std::cmp::Reverse(unit),
                             )
                         })
@@ -1898,14 +1910,13 @@ impl Planner<'_> {
     }
 
     /// Spare Gold finishes what a mission waits for: one purchase a turn, the slowest first.
+    /// Excludes units wanted only for `Deed::Garrison` (which cities train with Production)
+    /// while still funding `Deed::Muster` units and mission buildings.
     pub(crate) fn mission_buys(&mut self) {
         if self.no_gold()
             || self
                 .mission_need(|d| matches!(d, Deed::Gift(_) | Deed::Subsidy(_) | Deed::Treasury(_)))
                 > 0
-            || (self.faction == Faction::Switzerland
-                && self.saving_for_goal()
-                && !self.hoard_held())
         {
             return;
         }
@@ -1922,7 +1933,7 @@ impl Planner<'_> {
                     .any(|o| matches!(o, Order::BuyItem { city, .. } if *city == c.id))
             })
             .filter_map(|(i, &c)| {
-                let item = self.mission_wish(i, c)?;
+                let item = self.mission_wish_for(i, c, false)?;
                 let o = c.detail.as_ref()?.options.iter().find(|o| o.item == item)?;
                 let cost = o.buy_cost.filter(|_| o.buy_block.is_none())?;
                 // The last few turns are cheaper to wait for.

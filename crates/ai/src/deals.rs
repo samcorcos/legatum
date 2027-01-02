@@ -11965,7 +11965,7 @@ mod tests {
             "declaring war must hold the war chest instead of dumping 41g to a mission gift"
         );
 
-        // 2. Active war with low treasury (41g or 120g) pauses Deed::Gift instead of dribbling.
+        // 2. Active war with low treasury (4g, 41g, or 100g) pauses Deed::Gift instead of dribbling.
         let mut s_war = s.clone();
         for r in &mut s_war.diplomacy.as_mut().unwrap().relations {
             if r.between(TeamId(0), TeamId(2)) {

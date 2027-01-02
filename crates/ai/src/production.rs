@@ -4288,9 +4288,11 @@ impl Planner<'_> {
     /// cut AI Egypt's win rate from 27% to 6% in the all-Normal sims).
     ///
     /// Intact Walls (`c.walls && c.walls_hp >= c.walls_max_hp`) stay offered for reinforcement
-    /// (`cost == 1`), which core `work_on_walls` clears immediately to `producing = None` when no
-    /// damage lands, so exclude intact Walls, blocked walls work, resource-blocked/unplaceable
-    /// items, and non-project options with `turns <= 0`.
+    /// (`cost == 1`, `turns == 1`), which core `work_on_walls` clears immediately to
+    /// `producing = None` when no damage lands. Exclude intact Walls, blocked walls work,
+    /// resource-blocked or unplaceable items, and unfinishable non-project options (core
+    /// `turns_needed` returns `>= 1` or `-1` when an item cannot finish; `turns <= 0` rejects
+    /// `-1` unfinishable builds).
     pub(crate) fn gold_swap_allows(
         &self,
         c: &CityView,
