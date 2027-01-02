@@ -1572,26 +1572,44 @@ describe('supported defence report details (#5148)', () => {
     expect(withSupport.text).toBe(plain.text);
     expect(withSupport.details).toEqual([
       ...plain.details,
-      '1 supporting unit shared the damage. Support dealt 34 of the 69 health lost.',
+      '1 supporting unit shared the damage. Support dealt 34 of the 69 damage taken.',
     ]);
   });
 
   it('shows each half only when above zero, handles plural, and handles all-support reply', () => {
     const plural = formatEvent(supportedHit({ support_shared: 2, support_reply: 48 }), baseCtx);
-    expect(plural.details.at(-1)).toBe('2 supporting units shared the damage. Support dealt 48 of the 69 health lost.');
+    expect(plural.details.at(-1)).toBe('2 supporting units shared the damage. Support dealt 48 of the 69 damage taken.');
 
     const shareOnly = formatEvent(supportedHit({ support_shared: 1 }), baseCtx);
     expect(shareOnly.details.at(-1)).toBe('1 supporting unit shared the damage.');
 
     const replyOnly = formatEvent(supportedHit({ support_reply: 34 }), baseCtx);
-    expect(replyOnly.details.at(-1)).toBe('Support dealt 34 of the 69 health lost.');
+    expect(replyOnly.details.at(-1)).toBe('Support dealt 34 of the 69 damage taken.');
 
     const allSupport = formatEvent(supportedHit({ damage_to_attacker: 34, support_reply: 34 }), baseCtx);
-    expect(allSupport.details.at(-1)).toBe('Support dealt all 34 health lost.');
+    expect(allSupport.details.at(-1)).toBe('Support dealt all 34 damage taken.');
 
     // Unsupported or older event without the fields keeps exact current text.
     const legacy = formatEvent(supportedHit(), baseCtx);
     expect(legacy.details.join(' ')).not.toMatch(/support/i);
+  });
+
+  it('says damage taken when a dead attacker took more damage than its remaining health, alone and in a combined assault', () => {
+    const woundedCtx: ReportContext = { ...baseCtx, unitHpBefore: (id) => (id === 7 ? 59 : id === 8 ? 20 : null) };
+    const deadSolo = formatEvent(
+      supportedHit({ damage_to_defender: 40, damage_to_attacker: 63, attacker_hp_after: 0, support_reply: 40 }),
+      woundedCtx,
+    );
+    expect(deadSolo.text).toContain('−59 health');
+    expect(deadSolo.details.at(-1)).toBe('Support dealt 40 of the 63 damage taken.');
+
+    const deadCombined = formatEvents([
+      supportedHit({ attacker: 7, damage_to_attacker: 32, attacker_hp_after: 27, support_shared: 1, support_reply: 20 }),
+      supportedHit({ attacker: 8, damage_to_attacker: 31, attacker_hp_after: 0, support_shared: 1, support_reply: 20 }),
+    ], woundedCtx);
+    expect(deadCombined[0].details.at(-1)).toBe(
+      '1 supporting unit shared the damage. Support dealt 40 of the 63 damage taken.',
+    );
   });
 
   it('shows the support line across attacker, defender and onlooker on Mine, Team and Everyone filters', () => {
@@ -1608,7 +1626,7 @@ describe('supported defence report details (#5148)', () => {
         const shown = filterLines(lines, f, v.context);
         expect(shown, `${v.label}/${f}`).toHaveLength(1);
         expect(shown[0].details.at(-1), `${v.label}/${f}`).toBe(
-          '1 supporting unit shared the damage. Support dealt 34 of the 69 health lost.',
+          '1 supporting unit shared the damage. Support dealt 34 of the 69 damage taken.',
         );
       }
     }
@@ -1628,7 +1646,7 @@ describe('supported defence report details (#5148)', () => {
     expect(supLine.text).toBe(plainLine.text);
     expect(supLine.details).toEqual([
       ...plainLine.details,
-      '1 supporting unit shared the damage. Support dealt 34 of the 69 health lost.',
+      '1 supporting unit shared the damage. Support dealt 34 of the 69 damage taken.',
     ]);
   });
 });
@@ -1706,7 +1724,7 @@ describe('city hit garrison loss wording (#5155)', () => {
     );
   });
 
-  it('3. capture details: uses the shared city-hit wording with garrison loss', () => {
+  it('3. capture details: uses shared wording only with garrison_loss and keeps legacy capture lines identical', () => {
     const scout = cityHit({ attacker: 1, damage_to_defender: 27, damage_to_attacker: 8 });
     const eagle = cityHit({ attacker: 2, damage_to_defender: 45, damage_to_attacker: 8, garrison_loss: 11 });
     const capEv: Event = { type: 'CityCaptured', city: 1, from: 2, to: 0 };
@@ -1714,14 +1732,34 @@ describe('city hit garrison loss wording (#5155)', () => {
     expect(captured.details[0]).toBe('Your Scout dealt 27 and took 8.');
     expect(captured.details[1]).toBe('Your Eagle Warrior dealt 30 to city health and 11 to its garrison, and took 8.');
 
-    // Older event without garrison_loss and unknown starting HP keeps exact existing text.
+    // Legacy captures (no garrison_loss) keep exact prior text with known health, Walls, or 0 health.
+    const plainEagle = cityHit({ attacker: 2, damage_to_defender: 45, damage_to_attacker: 8 });
+    const [legacyKnownHp] = formatEvents([scout, plainEagle, capEv], alesiaCtx);
+    expect(legacyKnownHp.details.slice(0, 2)).toEqual([
+      'Your Scout dealt 27 and took 8.',
+      'Your Eagle Warrior dealt 45 and took 8.',
+    ]);
+
+    const wallsCtx = { ...alesiaCtx, cityHpBefore: () => 30, cityWallsBefore: () => 20 };
+    const [legacyWalls] = formatEvents([scout, plainEagle, capEv], wallsCtx);
+    expect(legacyWalls.details.slice(0, 2)).toEqual([
+      'Your Scout dealt 27 and took 8.',
+      'Your Eagle Warrior dealt 45 and took 8.',
+    ]);
+
+    const zeroCtx = { ...alesiaCtx, cityHpBefore: () => 0, cityWallsBefore: () => 0 };
+    const [legacyZero] = formatEvents([scout, plainEagle, capEv], zeroCtx);
+    expect(legacyZero.details.slice(0, 2)).toEqual([
+      'Your Scout dealt 27 and took 8.',
+      'Your Eagle Warrior dealt 45 and took 8.',
+    ]);
+
     const oldCtx = { ...alesiaCtx, cityHpBefore: undefined, cityWallsBefore: undefined };
-    const [legacyCap] = formatEvents(
-      [scout, cityHit({ attacker: 2, damage_to_defender: 45, damage_to_attacker: 8 }), capEv],
-      oldCtx,
-    );
-    expect(legacyCap.details[0]).toBe('Your Scout dealt 27 and took 8.');
-    expect(legacyCap.details[1]).toBe('Your Eagle Warrior dealt 45 and took 8.');
+    const [legacyUnknown] = formatEvents([scout, plainEagle, capEv], oldCtx);
+    expect(legacyUnknown.details.slice(0, 2)).toEqual([
+      'Your Scout dealt 27 and took 8.',
+      'Your Eagle Warrior dealt 45 and took 8.',
+    ]);
   });
 
   it('4. ranged volley details: uses the shared city-hit wording with garrison loss', () => {
@@ -1739,6 +1777,53 @@ describe('city hit garrison loss wording (#5155)', () => {
       alesiaCtx,
     );
     expect(legacyVolley.details[1]).toBe('Your Archer: 45 damage (strength 24 (Base 24) vs 16 (Base 16)).');
+  });
+
+  it('keeps the plain total with a separate garrison-loss sentence when city starting health is unknown or stale', () => {
+    const unknownCtx: ReportContext = { ...alesiaCtx, cityHpBefore: undefined, cityWallsBefore: undefined };
+    // Stale remembered fog health (200 HP) makes allocateCityDamage produce past === 0 for a 45-damage hit.
+    const staleCtx: ReportContext = { ...alesiaCtx, cityHpBefore: () => 200, cityWallsBefore: () => 0 };
+
+    for (const [label, c] of [['unknown', unknownCtx], ['stale', staleCtx]] as const) {
+      const scout = cityHit({ attacker: 1, damage_to_defender: 27, damage_to_attacker: 8 });
+      const eagle = cityHit({ attacker: 2, damage_to_defender: 45, damage_to_attacker: 8, garrison_loss: 11 });
+      const capEv: Event = { type: 'CityCaptured', city: 1, from: 2, to: 0 };
+
+      // Combined assault
+      const [combined] = formatEvents([scout, eagle], c);
+      expect(combined.details[1], `${label} combined`).toBe(
+        'Your Eagle Warrior dealt 45 and took 8. The garrison lost 11 health.',
+      );
+
+      // Capture details
+      const [captured] = formatEvents([scout, eagle, capEv], c);
+      expect(captured.details[1], `${label} capture`).toBe(
+        'Your Eagle Warrior dealt 45 and took 8. The garrison lost 11 health.',
+      );
+
+      // Single melee attack
+      const singleMelee = formatEvent(eagle, c);
+      expect(singleMelee.details[1], `${label} single melee`).toBe(
+        'Your Eagle Warrior dealt 45 and took 8. The garrison lost 11 health.',
+      );
+
+      // Single ranged attack
+      const singleRanged = formatEvent(
+        cityHit({ attacker: 3, ranged: true, damage_to_defender: 45, damage_to_attacker: 0, garrison_loss: 11 }),
+        c,
+      );
+      expect(singleRanged.details[1], `${label} single ranged`).toBe(
+        "Your Archer dealt 45 damage. The garrison lost 11 health. A ranged attack, so the target couldn't hit back.",
+      );
+
+      // Ranged volley
+      const shot1 = cityHit({ attacker: 3, ranged: true, damage_to_defender: 27, damage_to_attacker: 0 });
+      const shot2 = cityHit({ attacker: 4, ranged: true, damage_to_defender: 45, damage_to_attacker: 0, garrison_loss: 11 });
+      const [volley] = formatEvents([shot1, shot2], c);
+      expect(volley.details[1], `${label} volley`).toBe(
+        'Your Archer: 45 damage (strength 24 (Base 24) vs 16 (Base 16)). The garrison lost 11 health.',
+      );
+    }
   });
 
   it('handles a second hit reaching the garrison after the city is already at 0 health', () => {

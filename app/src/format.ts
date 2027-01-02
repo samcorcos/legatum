@@ -426,13 +426,13 @@ function wallsLoss(amount: number, owner: PlayerId, other: PlayerId, mine: Mine,
 }
 
 /** Supported defence (#5148): one detail sentence when supporters shared damage or replied. */
-function supportDetail(shared: number, reply: number, totalLost: number): string | null {
+function supportDetail(shared: number, reply: number, totalTaken: number): string | null {
   const parts: string[] = [];
   if (shared > 0) parts.push(`${shared} ${shared === 1 ? 'supporting unit' : 'supporting units'} shared the damage.`);
   if (reply > 0) {
-    parts.push(reply >= totalLost
-      ? `Support dealt all ${totalLost} health lost.`
-      : `Support dealt ${reply} of the ${totalLost} health lost.`);
+    parts.push(reply >= totalTaken
+      ? `Support dealt all ${totalTaken} damage taken.`
+      : `Support dealt ${reply} of the ${totalTaken} damage taken.`);
   }
   return parts.length ? parts.join(' ') : null;
 }
@@ -441,28 +441,27 @@ function supportDetail(shared: number, reply: number, totalLost: number): string
 function groupSupportDetail(group: readonly Battle[]): string | null {
   const maxShared = Math.max(0, ...group.map((b) => b.support_shared ?? 0));
   const totalReply = group.reduce((sum, b) => sum + (b.support_reply ?? 0), 0);
-  const totalLost = group.reduce((sum, b) => sum + b.damage_to_attacker, 0);
-  return supportDetail(maxShared, totalReply, totalLost);
+  const totalTaken = group.reduce((sum, b) => sum + b.damage_to_attacker, 0);
+  return supportDetail(maxShared, totalReply, totalTaken);
 }
 
 /**
  * Shared wording for a hit on a city that reached its garrison (#5155):
  * "30 to city health and 11 to its garrison" (or with Walls, or garrison alone).
+ * Returns null when the city split is unknown or out of date (`strike.past <= 0`),
+ * so callers keep the plain total and append "The garrison lost N health." instead.
  */
 function cityHitWithGarrison(
-  e: Battle,
   alloc: { splitKnown: boolean; strike: CityStrikeAllocation } | null,
+  garrisonLoss: number,
   wallsWord: string,
-): { dealt: string; multi: boolean } {
-  const g = e.garrison_loss ?? 0;
-  if (!alloc || !alloc.splitKnown) {
-    return { dealt: `${e.damage_to_defender} (${g} to its garrison)`, multi: false };
-  }
+): { dealt: string; multi: boolean } | null {
+  if (!alloc || !alloc.splitKnown || alloc.strike.past <= 0) return null;
   const st = alloc.strike;
   const parts: string[] = [];
   if (st.walls > 0) parts.push(`${st.walls} to ${wallsWord}`);
   if (st.hp > 0) parts.push(`${st.hp} to city health`);
-  parts.push(`${g} to its garrison`);
+  parts.push(`${garrisonLoss} to its garrison`);
   return { dealt: andList(parts), multi: parts.length > 1 };
 }
 
@@ -473,9 +472,12 @@ function meleeHitDetail(
   alloc: { splitKnown: boolean; strike: CityStrikeAllocation } | null,
   wallsWord: string,
 ): string {
-  if ((b.garrison_loss ?? 0) > 0) {
-    const { dealt, multi } = cityHitWithGarrison(b, alloc, wallsWord);
-    return `${attacker} dealt ${dealt}${multi ? ',' : ''} and took ${b.damage_to_attacker}.`;
+  const g = b.garrison_loss ?? 0;
+  if (g > 0) {
+    const split = cityHitWithGarrison(alloc, g, wallsWord);
+    return split
+      ? `${attacker} dealt ${split.dealt}${split.multi ? ',' : ''} and took ${b.damage_to_attacker}.`
+      : `${attacker} dealt ${b.damage_to_defender} and took ${b.damage_to_attacker}. The garrison lost ${g} health.`;
   }
   if (alloc && alloc.splitKnown) {
     const st = alloc.strike;
@@ -848,10 +850,16 @@ function battleLine(e: Battle, ctx: ReportContext, mine: Mine): ReportLine {
   const carryNote = s && s.past > 0 ? ` (${s.past} carried past 0 health)` : '';
   const damageDetail = (e.garrison_loss ?? 0) > 0 && d.kind === 'City'
     ? (() => {
-        const { dealt, multi } = cityHitWithGarrison(e, cityAlloc, wallsWord);
+        const g = e.garrison_loss!;
+        const split = cityHitWithGarrison(cityAlloc, g, wallsWord);
+        if (!split) {
+          return e.ranged
+            ? `${cap(atk)} dealt ${e.damage_to_defender} damage. The garrison lost ${g} health. A ranged attack, so the target couldn't hit back.`
+            : `${cap(atk)} dealt ${e.damage_to_defender} and took ${e.damage_to_attacker}. The garrison lost ${g} health.`;
+        }
         return e.ranged
-          ? `${cap(atk)} dealt ${dealt}. A ranged attack, so the target couldn't hit back.`
-          : `${cap(atk)} dealt ${dealt}${multi ? ',' : ''} and took ${e.damage_to_attacker}.`;
+          ? `${cap(atk)} dealt ${split.dealt}. A ranged attack, so the target couldn't hit back.`
+          : `${cap(atk)} dealt ${split.dealt}${split.multi ? ',' : ''} and took ${e.damage_to_attacker}.`;
       })()
     : totalOnly
       ? `Dealt ${e.damage_to_defender} damage${harmless || cityAlloc!.splitKnown ? ' (city already at 0 health)' : ''}${tail}`
@@ -1718,9 +1726,12 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         weight: 2,
         tone: mine(e.to) ? 'good' : mine(e.from) ? 'bad' : 'neutral',
         details: [
-          ...(assault ?? []).map((b) =>
-            meleeHitDetail(cap(unitLabel(ctx, b.attacker as number, b.attacker_owner)), b, cityBattleAllocation(b, ctx), captureWalls),
-          ),
+          ...(assault ?? []).map((b) => {
+            const attacker = cap(unitLabel(ctx, b.attacker as number, b.attacker_owner));
+            return (b.garrison_loss ?? 0) > 0
+              ? meleeHitDetail(attacker, b, cityBattleAllocation(b, ctx), captureWalls)
+              : `${attacker} dealt ${b.damage_to_defender} and took ${b.damage_to_attacker}.`;
+          }),
           ...(captureSupport ? [captureSupport] : []),
           // One line, always last: an alarm lists it after the assault's battles.
           [
@@ -2499,9 +2510,12 @@ export function formatEvents(events: Event[], ctx: ReportContext): ReportLine[] 
               : unitLabel(ctx, b.attacker as number, b.attacker_owner));
             const str = `strength ${formatBreakdown(b.attacker_strength)} vs ${formatBreakdown(b.defender_strength)}`;
             if (d.kind === 'City' && (b.garrison_loss ?? 0) > 0) {
+              const g = b.garrison_loss!;
               const alloc = cityAlloc ? { splitKnown: cityAlloc.splitKnown, strike: cityAlloc.strikes[i] } : null;
-              const { dealt } = cityHitWithGarrison(b, alloc, wallsWord);
-              return `${atk} dealt ${dealt} (${str}).`;
+              const split = cityHitWithGarrison(alloc, g, wallsWord);
+              return split
+                ? `${atk} dealt ${split.dealt} (${str}).`
+                : `${atk}: ${b.damage_to_defender} damage (${str}). The garrison lost ${g} health.`;
             }
             const st = cityAlloc?.splitKnown && cityAlloc.wallsLost > 0 ? cityAlloc.strikes[i] : null;
             if (st) {
