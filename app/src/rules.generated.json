@@ -14367,6 +14367,13 @@
   "russiaConscriptionCostPercent": 50,
   "russiaTestCostPercent": 25,
   "russiaTestPenaltyPercent": 20,
+  "conscriptsPerBuild": 2,
+  "peoplesTestUnitNames": {
+    "Russia": {
+      "Cavalry": "Cavalry",
+      "Musketman": "Conscript"
+    }
+  },
   "settlerCostStep": 50,
   "siege": {
     "baseGold": 0,

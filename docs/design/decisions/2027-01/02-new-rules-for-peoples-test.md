@@ -1,6 +1,6 @@
 # A setup option to playtest new rules for peoples
 
-2027-01-02, the user ([#5298](https://github.com/samcorcos/legatum/issues/5298), [#5296](https://github.com/samcorcos/legatum/issues/5296)).
+2027-01-02, the user ([#5298](https://github.com/samcorcos/legatum/issues/5298), [#5296](https://github.com/samcorcos/legatum/issues/5296), [#5308](https://github.com/samcorcos/legatum/issues/5308)).
 
 **Decided.** One setup option, "New rules for peoples", turns on test rules for Byzantium and Russia. It is off by default. The Celts may follow. These rules are a test. They are not approved as the standard rules, and the user decides after playing them.
 
@@ -11,5 +11,9 @@
 **Russia.** Two numbers change. Land soldiers cost 75% less Production and Gold, not 50% less, and fight at −20%, not −10%. They still cost 1 population. An earlier idea, free soldiers that never heal, was dropped.
 
 **Why.** Russia should feel different in every war: many more soldiers, each clearly weaker. At half price and −10% a whole game can pass without the player noticing.
+
+**The Conscript** (agreed with the user, 2027-01-02, #5308). Russia's special unit becomes the Conscript, in place of the Cossack. The Cossack "is a unique unit and feels important in history but it doesn't push russia further into its play style". The Conscript replaces the Musketman, with the same strength, moves and technology. One build or purchase gives two for one price. It takes 2 population, so the city needs 3, and each Conscript costs its own materials. Russia builds ordinary Cavalry, and Cossacks stay in the missions.
+
+**Settled while building it.** The second Conscript stands where a second unit bought right after the first would stand. If there is no room for both, the build waits or the purchase is refused, in the same words as for one unit, so the second is never lost. Upgrades stay one for one. It uses the Musketman's picture until the user has played it.
 
 **How.** One switch for all of them, so that a playtest needs one choice. With it off, every game, save and recorded game is unchanged.

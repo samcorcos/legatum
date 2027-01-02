@@ -6,7 +6,7 @@
 import {
   FLOWER_WARS, AZTEC_NO_HORSES, BUILDING_STATS, INDIA_CAPITAL_RADIUS, INDIA_NETWORK_PERCENT_PER_CITY, INDIA_NETWORK_RADIUS, INDIA_YIELD_PERCENT_PER_HEX, MONGOLS_SILK_ROAD,
   GERMANY_PROJECT_GOLD_PERCENT, GERMANY_PROJECT_SCIENCE_PERCENT, PROJECT_GOLD_PERCENT, PROJECT_SCIENCE_PERCENT, EGYPT_NILE_BUILD_PERCENT,
-  KESHIG_KIND, RULES, effectiveUnitCost, BYZANTIUM_BUY_CITY, BYZANTIUM_COLLAPSE, BYZANTIUM_COLLAPSE_DETAIL, byzantiumBuyCityDetail, SPECIAL_UNIT, TECH_NAME, UNIT_NAME, UNIT_STATS, specialUnitEdge, specialUnitName, itemName, swissInterestRule, swissTollRule, SWISS_CHEAP_BUYS, SWISS_CAPTURE_RULE, SWISS_PASSES, unitStatsFor,
+  KESHIG_KIND, RULES, effectiveUnitCost, BYZANTIUM_BUY_CITY, BYZANTIUM_COLLAPSE, BYZANTIUM_COLLAPSE_DETAIL, byzantiumBuyCityDetail, SPECIAL_UNIT, TECH_NAME, UNIT_NAME, unitRequires, specialUnit, specialUnitEdge, specialUnitName, CONSCRIPT_EDGE, itemName, swissInterestRule, swissTollRule, SWISS_CHEAP_BUYS, SWISS_CAPTURE_RULE, SWISS_PASSES, unitStatsFor,
 } from './data';
 import { pieceAgainst } from './pieceCompare';
 import type { BuildingKind, Faction, ProductionItem, TechId } from './types';
@@ -119,9 +119,12 @@ const TEST_PAIRS: Partial<Record<Faction, (pairs: FactionPair[]) => FactionPair[
   }, ...rest],
   Russia: ([cost, fight, ...rest]) => [{
     ...cost!,
+    priceDetail: `${cost!.priceDetail} Two Conscripts come together and take 2, so the city needs 3.`,
     strength: `Your land military units cost ${100 - RULES.russiaTestCostPercent}% less.`,
     strengthDetail: `Mass Conscription takes ${100 - RULES.russiaTestCostPercent}% off the Production and Gold cost of land military units (melee, ranged and mounted; Scouts and Aircraft are unaffected).`,
-  }, { ...fight!, ...russiaFights(RULES.russiaTestPenaltyPercent) }, ...rest],
+  }, { ...fight!, ...russiaFights(RULES.russiaTestPenaltyPercent) }, ...rest.slice(0, -1), {
+    strength: `Conscript replaces the Musketman: ${CONSCRIPT_EDGE}.`, strengthIcon: 'unit-musketman', onCard: true,
+  }],
 };
 
 /** A people's rows under the rules of this game or lobby. */
@@ -130,10 +133,16 @@ export const sheetPairs = (faction: Faction, rules?: { peoples_test?: boolean })
   return rules?.peoples_test ? TEST_PAIRS[faction]?.(pairs) ?? pairs : pairs;
 };
 
+/** How to beat a people, under the rules of this game or lobby: Russia has no Cossacks to avoid with the new ones. */
+export const counteredBy = (faction: Faction, rules?: { peoples_test?: boolean }): string | undefined =>
+  rules?.peoples_test && faction === 'Russia'
+    ? 'Strike frontier cities of population 1: they cannot conscript defenders. Pillage Farms and Zemstvos.'
+    : FACTION_SHEETS[faction].counteredBy;
+
 /** The cards under a faction's traits: its special unit first, then its special buildings (none for most). */
 export function sheetCards(faction: Faction): SheetCard[] {
-  const unit = SPECIAL_UNIT[faction];
-  const cards = [sheetCard(faction, { kind: 'Unit', unit }, requiresText(UNIT_STATS[unit].requires))];
+  const unit = specialUnit(faction);
+  const cards = [sheetCard(faction, { kind: 'Unit', unit }, requiresText(unitRequires(unit, true)))];
   for (const building of SPECIAL_BUILDINGS[faction] ?? []) {
     const rule = BUILDING_RULE[building];
     cards.push(sheetCard(faction, { kind: 'Building', building }, [...requiresText(BUILDING_STATS[building].requires), ...(rule ? [`${rule}.`] : [])]));

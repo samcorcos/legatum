@@ -17,7 +17,7 @@ import type { Breakdown, CityView, Event, Faction, Hex, MissionPrize, PeacePropo
 import { techCardUnlocks, techUnlockSummary } from './ui/techCardUnlocks';
 import { eraName } from './ui/eraResearch';
 import { CITY_HEAL, CITY_HP, CONSTANTINOPLE_WALLS_RECOVERY_PERCENT, WALLS_REPAIR_PER_TURN, cityCanFire } from './combat';
-import { ageName, BUILDING_NAME, UNIT_STATS, unitIconName, GREAT_DEED, RULES, CAPTURE_RESISTANCE_TURNS, UNIT_NAME, itemName, pluralUnit, techName, wallsUpgradeName, WALL_UPGRADE_BONUS_PERCENT, MAX_WALL_UPGRADES, wallLevelLabel, theName, isNoGoldPlayer, resourceRevealedBy, eraWords } from './data';
+import { ageName, builtItemName, BUILDING_NAME, UNIT_STATS, unitIconName, GREAT_DEED, RULES, CAPTURE_RESISTANCE_TURNS, UNIT_NAME, itemName, pluralUnit, techName, wallsUpgradeName, WALL_UPGRADE_BONUS_PERCENT, MAX_WALL_UPGRADES, wallLevelLabel, theName, isNoGoldPlayer, resourceRevealedBy, eraWords } from './data';
 import { isIndustryMode } from './industry';
 import { unseated } from './capitalMark';
 import { bearing, empireIfMet, empireNameOf, empireOfPlayer, empireTitle, placeName, possessiveOf, UNKNOWN_EMPIRE, unmetFaction, unmetPlayer, unmetTeam, upkeepWaiver } from './empires';
@@ -2601,7 +2601,7 @@ function builtName(item: ProductionItem, ctx: Pick<ReportContext, 'cityPos' | 'c
     return wallsUpgradeName(upgrades ?? 0, itemName({ kind: 'Building', building: 'Walls' }, faction));
   }
   const pos = item.kind === 'Improvement' ? ctx.cityPos(city) : null;
-  return item.kind === 'Improvement' && pos ? improvementTitle(item, pos, null) : itemName(item, faction);
+  return item.kind === 'Improvement' && pos ? improvementTitle(item, pos, null) : builtItemName(item, faction);
 }
 
 const isWallsUpgrade = (item: ProductionItem): boolean => item.kind === 'Building' && item.building === 'UpgradeWalls';

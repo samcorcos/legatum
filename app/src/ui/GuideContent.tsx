@@ -12,7 +12,7 @@ import { PEOPLE_HISTORY, peopleInGame } from '../peopleHistory';
 import { UNIT_HISTORY, unitInGame } from '../unitHistory';
 import { STRONG_ARMY_RATIO } from './RivalsTable';
 import { COALITION_LEAD } from '../rivalWin';
-import { treeTechs, ageName, uniquePieceBare, artilleryRule, siegeRule, interceptRule, siegeBonusOf, unitStatsFor, KESHIG_KIND, TANK_MOVES, EARLY_TANK_MOVES, AUTONOMOUS_ARMOUR_MOVES, swissInterestRule, swissTollRule, BUILDING_STATS, COAST_MOVES, UNIT_STATS, UNIT_NAME, itemKey, CLASS_BONUS_PERCENT, MOUNTED_CITY_PENALTY_PERCENT, FIRST_GROWTH, MOUNTED_MOVES, START_GOLD, IMPROVEMENT_INFO, FACTIONS, FACTION_INFO, RULES, techName, buildingStatsFor, CAPTURE_RESISTANCE_TURNS, SETTLER_COST_STEP, WORK_RADIUS, TILE_GOLD_BASE, TILE_GOLD_PER_TILE, tileRingPercent, TECH_DIFFUSION_EDUCATION, TECH_DIFFUSION_MAX, TECH_DIFFUSION_PER_EMPIRE, RECURSIVE_AI_PERCENT, GREAT_WORKS, buildingIconName, HOPLITE_PHALANX_STRENGTH, SPECIAL_UNIT, specialUnitName, specialUnitEdge, specialUnitGuideNote, MAX_WALL_UPGRADES, resourceRevealedBy, eraName, eraWords } from '../data';
+import { treeTechs, specialUnit, factionUnique, ageName, uniquePieceBare, artilleryRule, siegeRule, interceptRule, siegeBonusOf, unitStatsFor, KESHIG_KIND, TANK_MOVES, EARLY_TANK_MOVES, AUTONOMOUS_ARMOUR_MOVES, swissInterestRule, swissTollRule, BUILDING_STATS, COAST_MOVES, UNIT_STATS, UNIT_NAME, itemKey, CLASS_BONUS_PERCENT, MOUNTED_CITY_PENALTY_PERCENT, FIRST_GROWTH, MOUNTED_MOVES, START_GOLD, IMPROVEMENT_INFO, FACTIONS, FACTION_INFO, RULES, techName, buildingStatsFor, CAPTURE_RESISTANCE_TURNS, SETTLER_COST_STEP, WORK_RADIUS, TILE_GOLD_BASE, TILE_GOLD_PER_TILE, tileRingPercent, TECH_DIFFUSION_EDUCATION, TECH_DIFFUSION_MAX, TECH_DIFFUSION_PER_EMPIRE, RECURSIVE_AI_PERCENT, GREAT_WORKS, buildingIconName, HOPLITE_PHALANX_STRENGTH, specialUnitName, specialUnitEdge, specialUnitGuideNote, MAX_WALL_UPGRADES, resourceRevealedBy, eraName, eraWords } from '../data';
 import { FACTION_SHEETS, sheetPairs } from '../factionSheets';
 import { OUTCOME_TURNS } from '../offerStatus';
 import { comparedItems, comparisonSentence, pieceComparison } from '../pieceCompare';
@@ -391,7 +391,7 @@ export function GuideContent({ section }: { section: GuideSection }) {
       <h3>Special units</h3>
       <p>Every empire fields one special unit that replaces a plain unit for its people only. Each is a plain unit with one edge, and every number shows in the unit’s strength breakdown.</p>
       <ul data-testid="guide-special-units">
-        {FACTIONS.map((f) => <li key={f}><b>{specialUnitName(f)}</b> ({FACTION_INFO[f].name}) replaces the {UNIT_NAME[SPECIAL_UNIT[f]]}: {specialUnitEdge(f)}.{specialUnitGuideNote(f) && ` ${specialUnitGuideNote(f)}`}</li>)}
+        {FACTIONS.map((f) => <li key={f}><b>{specialUnitName(f)}</b> ({FACTION_INFO[f].name}) replaces the {UNIT_NAME[specialUnit(f)]}: {specialUnitEdge(f)}.{specialUnitGuideNote(f) && ` ${specialUnitGuideNote(f)}`}</li>)}
       </ul>
       <h3>Three classes, one triangle</h3>
       <p>Every military unit on land belongs to one of three classes. Each class has one unit per era, listed here oldest first.</p>
@@ -549,7 +549,7 @@ export function GuideContent({ section }: { section: GuideSection }) {
             <p>{FACTION_SHEETS[faction].lore} <HistoryLink article={PEOPLE_HISTORY[faction]} /></p>
             {sheetPairs(faction, ruleSwitches).map((pair, i) => <Fragment key={i}>{pair.strength && <p><b>Strength:</b> <Amounts text={pair.strengthDetail ?? pair.strength} /></p>}{pair.price && <p><b>Price:</b> <Amounts text={pair.priceDetail ?? pair.price} /></p>}</Fragment>)}
             {/* A sheet whose pair lines already carry the piece's numbers and its comparison (Germany's Foundry) says them once. */}
-            {info.unique && <p><Amounts text={FACTION_SHEETS[faction].piecePairs ? uniquePieceBare(faction, industry) : info.unique} /></p>}
+            {info.unique && <p><Amounts text={FACTION_SHEETS[faction].piecePairs ? uniquePieceBare(faction, industry) : factionUnique(faction)} /></p>}
             {!FACTION_SHEETS[faction].piecePairs && comparedItems(faction).map((item) => {
               const c = pieceComparison(faction, item);
               return c && <p key={itemKey(item)} className="guide-piece-vs"><Amounts text={comparisonSentence(c)} /></p>;
@@ -574,7 +574,7 @@ export function GuideContent({ section }: { section: GuideSection }) {
         <p><b>In the game.</b> {unitInGame(unit, faction, industry)}</p>
       </HistoryArticle>)}
       {(Object.keys(PEOPLE_HISTORY) as Faction[]).map(people => <PeopleReading key={people} people={people} />)}
-      {namedPieces.map(({ name, people, item, article }) => <HistoryArticle key={name} article={article}>
+      {namedPieces.filter(({ people, item }) => item.kind !== 'Unit' || item.unit === specialUnit(people)).map(({ name, people, item, article }) => <HistoryArticle key={name} article={article}>
         <p><b>In the game.</b> {FACTION_INFO[people].name}. {item.kind === 'Unit'
           ? <>{name} replaces the {UNIT_NAME[item.unit]}. {specialUnitEdge(people)}.</>
           : buildingInGame(item.building, people, industry)}</p>

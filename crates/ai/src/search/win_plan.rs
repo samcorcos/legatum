@@ -1246,7 +1246,7 @@ fn refine_gold_spending(
                     || unit == UnitKind::Scout
                     || (faction == Faction::Russia
                         && opt.consumes_population
-                        && c.population <= 4
+                        && c.population <= 3 + opt.units
                         && c.hp >= c.max_hp)
                     || ((is_swiss || use_fresh_mil)
                         && data::unit_era_tier(unit) + 1 < view.era_of(me))
@@ -1260,7 +1260,7 @@ fn refine_gold_spending(
                 let Some(cost) = opt.buy_cost else {
                     continue;
                 };
-                let extra_units = i32::from(data::pays_upkeep(unit));
+                let extra_units = i32::from(data::pays_upkeep(unit)) * opt.units;
                 if opt.buy_block.is_some()
                     || opt.resource_blocker.is_some()
                     || available_gold - cost < mil_buy_reserve
@@ -1291,7 +1291,7 @@ fn refine_gold_spending(
                 {
                     power = power * 125 / 100;
                 }
-                let score = power * 1000 / i64::from(cost.max(1));
+                let score = power * i64::from(opt.units) * 1000 / i64::from(cost.max(1));
                 let cand = (score, cost, c.id, opt.item);
                 if best_mil.is_none_or(|b| cand.0 > b.0) {
                     best_mil = Some(cand);
@@ -2517,6 +2517,7 @@ mod tests {
             upgrade_from: None,
             predecessor: None,
             min_population: 0,
+            units: 1,
             cities: Vec::new(),
         };
         v.research.unlocks.push(mk_unlock(
@@ -2680,6 +2681,7 @@ mod tests {
         mill.buy_block = None;
         mill.upkeep = None;
         mill.consumes_population = false;
+        mill.units = 1;
         detail.options = vec![mill];
         detail.yields.total = Yields::new(12, 8, 6, 4);
 

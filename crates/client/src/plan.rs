@@ -98,22 +98,32 @@ fn can_spawn_at_view(
             .all(|&(_, owner, _, u_mil)| view.team_of(owner) == my_team && u_mil != military)
 }
 
-/// Mirrors `legatum_core::rules::cities::spawn_tile` for non-aircraft units over a `PlayerView`.
-fn spawn_tile_view(
+/// The units one build or purchase of `kind` gives the viewer (`economy::units_made`).
+fn units_made_view(view: &PlayerView, kind: UnitKind) -> usize {
+    economy::units_made(
+        &view.rule_experiments,
+        view.faction_of(view.me),
+        ProductionItem::Unit { unit: kind },
+    ) as usize
+}
+
+/// Mirrors `legatum_core::rules::cities::spawn_tiles` for non-aircraft units over a `PlayerView`.
+fn spawn_tiles_view(
     view: &PlayerView,
     units: &[(Option<UnitId>, PlayerId, Hex, bool)],
     edits: &SimMapEdits,
     center: Hex,
     kind: UnitKind,
-) -> Option<Hex> {
-    if can_spawn_at_view(view, units, edits, center, kind) {
-        return Some(center);
-    }
+) -> Option<Vec<Hex>> {
+    let made = units_made_view(view, kind);
     let mut adjacent = center.neighbors().to_vec();
     adjacent.sort();
-    adjacent
-        .into_iter()
-        .find(|&h| can_spawn_at_view(view, units, edits, h, kind))
+    let tiles: Vec<Hex> = std::iter::once(center)
+        .chain(adjacent)
+        .filter(|&h| can_spawn_at_view(view, units, edits, h, kind))
+        .take(made)
+        .collect();
+    (tiles.len() == made).then_some(tiles)
 }
 
 fn count_spawn_tiles_view(
@@ -1307,7 +1317,8 @@ fn city_reveal_reachable_builds(
                     ));
             // An earlier city can still spend the same materials first.
             let definitely_paid = !unpaid
-                && industry::item_costs(view.rule_experiments, known_techs, q_item).is_empty();
+                && industry::item_costs(view.rule_experiments, faction, known_techs, q_item)
+                    .is_empty();
             if !possibly_invalid && definitely_paid && !placement_risk {
                 return;
             }
@@ -2052,7 +2063,7 @@ fn sim_placement_blocked(
             .and_then(|d| d.options.iter().find(|o| o.item == item))
             .is_some_and(|o| o.no_room);
     }
-    spawn_tile_view(view, units, edits, sim.view.pos, unit).is_none()
+    spawn_tiles_view(view, units, edits, sim.view.pos, unit).is_none()
 }
 
 /// Whether `sim` can't start `item` for want of materials, or of the working Factory a Haber–Bosch
@@ -2558,9 +2569,8 @@ fn raze_forecast_internal(
                         unit: UnitKind::Settler
                     }
                 );
-                let consumes_pop =
-                    economy::consumes_population_for(&view.rule_experiments, faction, *item);
-                if consumes_pop && sim.population < data::SETTLER_MIN_POP {
+                let taken = economy::population_taken_for(&view.rule_experiments, faction, *item);
+                if sim.population <= taken {
                     continue;
                 }
                 if lacks_plant_factory(view, sim, *item) || !stock.can_buy(*cid, *item) {
@@ -2607,11 +2617,11 @@ fn raze_forecast_internal(
                         }
                         None
                     } else if !view.tiles.is_empty() {
-                        let Some(h) = spawn_tile_view(view, &units, &edits, sim.view.pos, unit)
+                        let Some(at) = spawn_tiles_view(view, &units, &edits, sim.view.pos, unit)
                         else {
                             continue;
                         };
-                        Some((h, data::unit_stats(unit).military))
+                        Some((at, data::unit_stats(unit).military))
                     } else if opt.is_some_and(|o| o.no_room) {
                         continue;
                     } else {
@@ -2623,21 +2633,21 @@ fn raze_forecast_internal(
                 gold -= cost;
                 bought.insert(*cid);
                 if let ProductionItem::Unit { unit } = *item {
-                    bought_unit_kinds.push(unit);
+                    bought_unit_kinds.extend(vec![unit; units_made_view(view, unit)]);
                     if data::is_aircraft(unit) {
                         *aircraft_counts.entry(*cid).or_insert(0) += 1;
                     }
                 }
-                if let Some((h, military)) = spawned {
-                    units.push((None, view.me, h, military));
+                if let Some((at, military)) = spawned {
+                    units.extend(at.into_iter().map(|h| (None, view.me, h, military)));
                 }
                 let is_russia_conscription = economy::russia_conscription_applies_for(
                     &view.rule_experiments,
                     faction,
                     *item,
                 );
-                if consumes_pop && sim.population >= data::SETTLER_MIN_POP {
-                    sim.population -= 1;
+                if taken > 0 {
+                    sim.population -= taken;
                     if is_russia_conscription {
                         sim_shrink_territory(
                             view,
@@ -3854,12 +3864,12 @@ fn raze_forecast_internal(
                 if sim.production_stored >= cost {
                     let completed = match producing {
                         ProductionItem::Unit { unit } => {
-                            let consumes_pop = economy::consumes_population_for(
+                            let taken = economy::population_taken_for(
                                 &view.rule_experiments,
                                 faction,
                                 producing,
                             );
-                            if consumes_pop && sim.population < data::SETTLER_MIN_POP {
+                            if sim.population <= taken {
                                 false
                             } else if data::is_aircraft(unit) {
                                 if aircraft_counts.get(&c.id).copied().unwrap_or(0) >= air_cap {
@@ -3869,18 +3879,16 @@ fn raze_forecast_internal(
                                     true
                                 }
                             } else {
-                                let spawn_hex = if view.tiles.is_empty() {
-                                    opt.is_none_or(|o| !o.no_room).then_some(c.pos)
+                                let spawned = if view.tiles.is_empty() {
+                                    opt.is_none_or(|o| !o.no_room).then(|| vec![c.pos])
                                 } else {
-                                    spawn_tile_view(view, &units, &edits, c.pos, unit)
+                                    spawn_tiles_view(view, &units, &edits, c.pos, unit)
                                 };
-                                if let Some(spawn_hex) = spawn_hex {
-                                    units.push((
-                                        None,
-                                        view.me,
-                                        spawn_hex,
-                                        data::unit_stats(unit).military,
-                                    ));
+                                if let Some(spawned) = spawned {
+                                    let military = data::unit_stats(unit).military;
+                                    units.extend(
+                                        spawned.into_iter().map(|h| (None, view.me, h, military)),
+                                    );
                                     if c.id < city.id {
                                         earlier_land_spawners.insert(c.id);
                                     }
@@ -3895,7 +3903,7 @@ fn raze_forecast_internal(
                                         faction,
                                         producing,
                                     ) {
-                                        sim.population -= 1;
+                                        sim.population -= taken;
                                         sim_shrink_territory(
                                             view,
                                             sim,
@@ -4084,13 +4092,21 @@ fn raze_forecast_internal(
             RazeForecast::Razed
         };
     }
-    if dest_pre.population != 2
+    // One build can take the city to population 1: a Settler or a soldier from 2, and two
+    // Conscripts from 3.
+    let conscripts = units_made_view(view, UnitKind::Musketman) > 1;
+    if !(dest_pre.population == 2 || (conscripts && dest_pre.population == 3))
         || city.occupation_lock.is_some()
         || dest_detail.resistance > 0
         || dest_pre.occupied
     {
         return RazeForecast::Survives;
     }
+
+    let empties_city = |item: ProductionItem| {
+        economy::population_taken_for(&view.rule_experiments, faction, item)
+            == dest_pre.population - 1
+    };
 
     let settler_item = ProductionItem::Unit {
         unit: UnitKind::Settler,
@@ -4402,9 +4418,7 @@ fn raze_forecast_internal(
             if data::is_aircraft(unit) {
                 return false;
             }
-            if economy::consumes_population_for(&view.rule_experiments, faction, it)
-                && pop_max < data::SETTLER_MIN_POP
-            {
+            if pop_max <= economy::population_taken_for(&view.rule_experiments, faction, it) {
                 return false;
             }
             let (c_lo, _) = item_cost_bounds(it);
@@ -4431,9 +4445,7 @@ fn raze_forecast_internal(
                 if data::is_aircraft(unit) {
                     return false;
                 }
-                if economy::consumes_population_for(&view.rule_experiments, faction, it)
-                    && pop_min < data::SETTLER_MIN_POP
-                {
+                if pop_min <= economy::population_taken_for(&view.rule_experiments, faction, it) {
                     return false;
                 }
                 let (_, c_hi) = item_cost_bounds(it);
@@ -4463,6 +4475,11 @@ fn raze_forecast_internal(
     }
 
     let dest_units = dest_pre_step_units.as_deref().unwrap_or(&pre_phase6_units);
+    let most_made = if conscripts {
+        data::CONSCRIPTS_PER_BUILD as usize
+    } else {
+        1
+    };
     let extra_adj_spawners = own_cities
         .iter()
         .filter(|o| {
@@ -4471,7 +4488,8 @@ fn raze_forecast_internal(
                 && !earlier_land_spawners.contains(&o.id)
                 && earlier_can_spawn_land.contains(&o.id)
         })
-        .count();
+        .count()
+        * most_made;
     let dest_adj_could_remove_blocker = own_cities.iter().any(|o| {
         o.id < city.id
             && o.pos.distance(city.pos) <= 2
@@ -4485,8 +4503,12 @@ fn raze_forecast_internal(
                 dest_units,
                 &pre_phase6_edits,
                 city.pos,
-                UnitKind::Settler,
-            ) <= extra_adj_spawners);
+                if dest_pre.population == 3 {
+                    UnitKind::Musketman
+                } else {
+                    UnitKind::Settler
+                },
+            ) < extra_adj_spawners + most_made);
     let dest_adj_uncertain = dest_adj_could_add_blocker || dest_adj_could_remove_blocker;
 
     let dest_empire = SimEmpireContext::for_city(
@@ -4501,7 +4523,7 @@ fn raze_forecast_internal(
     let dest_reachable = city_reveal_reachable_builds(
         view,
         dest_pre,
-        (2, 2),
+        (dest_pre.population, dest_pre.population),
         faction,
         &newly_revealed,
         &known_techs,
@@ -4516,9 +4538,7 @@ fn raze_forecast_internal(
 
     if view.tiles.is_empty() {
         if !base_razed {
-            return if dest_reachable.items.iter().any(|&(it, _)| {
-                economy::consumes_population_for(&view.rule_experiments, faction, it)
-            }) {
+            return if dest_reachable.items.iter().any(|&(it, _)| empties_city(it)) {
                 RazeForecast::Uncertain
             } else {
                 RazeForecast::Survives
@@ -4527,7 +4547,7 @@ fn raze_forecast_internal(
         let has_non_pop = dest_reachable
             .items
             .iter()
-            .any(|&(it, _)| !economy::consumes_population_for(&view.rule_experiments, faction, it));
+            .any(|&(it, _)| !empties_city(it));
         let settler_cost_could_rise = dest_reachable
             .items
             .iter()
@@ -4609,7 +4629,7 @@ fn raze_forecast_internal(
     if !base_razed {
         let mut uncertain = false;
         for &(cand_item, avail_stored) in &dest_reachable.items {
-            if !economy::consumes_population_for(&view.rule_experiments, faction, cand_item) {
+            if !empties_city(cand_item) {
                 continue;
             }
             if sim_placement_blocked(
@@ -4640,7 +4660,7 @@ fn raze_forecast_internal(
     } else {
         let mut uncertain = false;
         for &(cand_item, avail_stored) in &dest_reachable.items {
-            if !economy::consumes_population_for(&view.rule_experiments, faction, cand_item) {
+            if !empties_city(cand_item) {
                 uncertain = true;
                 break;
             }
@@ -4757,6 +4777,77 @@ mod tests {
             let known = view.research.known.iter().copied().collect();
             project_pre_city_unit_orders(&view, &orders, faction, &known, &mut planned);
             assert_eq!(planned.can_start(home, item), errors.is_empty());
+        }
+    }
+
+    /// Two Conscripts take 2 population, so they end a razed city of 3, and only when both have room.
+    #[test]
+    fn a_raze_forecast_counts_both_conscripts() {
+        let conscript = ProductionItem::Unit {
+            unit: UnitKind::Musketman,
+        };
+        let me = PlayerId(0);
+        let base = |on: bool, population: i32| {
+            let mut s = game_with(
+                &[0, 1],
+                &[Faction::Russia, Faction::Rome],
+                RelationState::Peace,
+            );
+            s.setup.rule_experiments.peoples_test = on;
+            let needs = data::unit_requires(s.setup.rule_experiments, UnitKind::Musketman);
+            s.player_mut(me).techs.extend(needs);
+            s.player_mut(me).gold = 100_000;
+            let costs =
+                legatum_core::industry::unit_costs(s.setup.rule_experiments, UnitKind::Musketman);
+            for cost in costs {
+                stock(&mut s, 0, &[(cost.kind, cost.amount * 2)]);
+            }
+            city(&mut s, 0, hex(2, 2));
+            city(&mut s, 1, hex(10, 8));
+            let dest = city(&mut s, 1, hex(6, 6));
+            legatum_core::rules::battle::capture_city(&mut s, dest, me, &mut Vec::new());
+            let c = s.cities.get_mut(&dest).unwrap();
+            (c.occupied_from, c.resistance, c.razing) = (None, 0, true);
+            c.population = population;
+            c.food_stored = 0;
+            (s, dest)
+        };
+        for (on, population, free, built) in [
+            (true, 3, 7, false),
+            (true, 3, 7, true),
+            (true, 3, 1, false),
+            (true, 4, 7, false),
+            (true, 2, 7, false),
+            (false, 3, 7, false),
+            (false, 2, 7, true),
+        ] {
+            let (mut s, dest) = base(on, population);
+            let pos = s.cities[&dest].pos;
+            let mut tiles = pos.neighbors().to_vec();
+            tiles.push(pos);
+            for &at in tiles.iter().skip(free) {
+                crate::tests::unit(&mut s, 0, UnitKind::Spearman, at);
+            }
+            let orders = if built {
+                let cost = economy::production_cost(&s, me, conscript);
+                let c = s.cities.get_mut(&dest).unwrap();
+                (c.producing, c.production_stored) = (Some(conscript), cost);
+                vec![]
+            } else {
+                vec![Order::BuyItem {
+                    city: dest,
+                    item: conscript,
+                }]
+            };
+            legatum_core::visibility::update_explored(&mut s);
+            let view = legatum_core::player_view(&s, me);
+            let c = view.cities.iter().find(|c| c.id == dest).unwrap();
+            let forecast = is_razing_final_turn(&view, c, &orders);
+            let (after, _) = legatum_core::resolve_turn(&s, &BTreeMap::from([(me, orders)]));
+            let case = (on, population, free, built);
+            assert_eq!(forecast, !after.cities.contains_key(&dest), "{case:?}");
+            let taken = if on { 2 } else { 1 };
+            assert_eq!(forecast, free > 1 && population == 1 + taken, "{case:?}");
         }
     }
 

@@ -106,7 +106,7 @@ pub(super) fn next_item(
                 && !match **d {
                     Deed::Muster { class, units } => {
                         r.counts.get(*i).copied().unwrap_or(0)
-                            + trained(news, p, r.city, class, state.era_of(p))
+                            + trained(state, news, p, r.city, class)
                             >= units as u32
                     }
                     _ => progress(state, p, r, *i, **d, sight).done,

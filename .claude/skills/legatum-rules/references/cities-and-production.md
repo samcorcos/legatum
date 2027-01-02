@@ -28,6 +28,10 @@ Only with `RuleExperiments::peoples_test` on (`setup.md`), and only for Byzantiu
 - **Reach.** Byzantium's current capital works land it owns within 5 tiles (`capital_supply::CAPITAL_REACH`); every other city keeps 3. `capital_supply::reach_of` (engine), `reach_in_view` (client, AI) and `cityReach` (`app/src/capitalSupply.ts`) are the only places that say so, and yields, tile purchase, improvements, wonder sites, border claims, hostile units and camps, forecasts and the map's stripes read them. Tiles in rings 4 and 5 cost 175% and 200% of the base price. Two cities never work one tile: a tile stays with its city while that city reaches it, otherwise it goes to the nearest city of the empire that does, lowest id on ties. If the capital moves or is lost, the old one reaches 3 at once. Settling advice rates a site on the land within 3 tiles in every game.
 - **View.** `CityDetail::capital_supply` lists what a city sends, or what the capital receives from each city. The city's yields already include it.
 
+### New rules for peoples: Russia's Conscripts (Beta, a test, #5308)
+
+Only with the same option on. One build or purchase of the Musketman gives Russia two Conscripts for one price, 2 population (the city needs 3) and two lots of materials. It waits or is refused unless both have room (`factions.md`).
+
 **A Settler needs city pop ≥2 to be chosen, queued, continued or bought** (as in Civ 6; user
 decision 2026-10-03, `economy.rs::production_blocker`, `buy_blocker`), and consumes 1 pop on
 completion. A pop-1 city sees it greyed out with the reason (`view.rs::CityDetail.unavailable`).

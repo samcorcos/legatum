@@ -536,6 +536,7 @@ fn normal_byzantium_production_chooser_enforces_walls_start_threshold_and_keeps_
         upkeep: None,
         wonder: None,
         consumes_population: false,
+        units: 1,
     };
 
     let mut v = ViewBuilder::new(20, 12)
@@ -632,6 +633,7 @@ fn normal_byzantium_capital_guard_does_not_reward_delay_and_respects_hangar_cap(
         upkeep: None,
         wonder: None,
         consumes_population: false,
+        units: 1,
     };
 
     // Part 1: Two modern defenders (both >= 70% of reference value) with different build times,

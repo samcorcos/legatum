@@ -572,9 +572,10 @@ fn only_the_two_sides_are_told() {
 /// Something a city can build for 10 Iron.
 fn iron_build(s: &GameState) -> ProductionItem {
     let uses = |item: &ProductionItem| {
-        let techs = &s.player(B).techs;
+        let b = s.player(B);
         {
-            let costs = crate::industry::item_costs(s.setup.rule_experiments, techs, *item);
+            let costs =
+                crate::industry::item_costs(s.setup.rule_experiments, b.faction, &b.techs, *item);
             crate::stockpile::amount_of(&costs, IRON) == crate::industry::SMALL_COST
         }
     };

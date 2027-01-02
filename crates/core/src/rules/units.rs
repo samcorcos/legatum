@@ -719,7 +719,10 @@ pub(crate) fn validate_unit_order(
         } else {
             Err(format!(
                 "Your {} already has an order this turn (one per aircraft)",
-                data::unit_name_for(state.player(player).faction, aircraft.kind)
+                state
+                    .setup
+                    .rule_experiments
+                    .unit_name(state.player(player).faction, aircraft.kind)
             ))
         };
     }
@@ -731,7 +734,10 @@ pub(crate) fn validate_unit_order(
     if !acted.insert(id) {
         return Err(format!(
             "Your {} already has an order this turn (one per unit)",
-            data::unit_name_for(state.player(player).faction, u.kind)
+            state
+                .setup
+                .rule_experiments
+                .unit_name(state.player(player).faction, u.kind)
         ));
     }
     if !state.unit_in_open_land(u) {
@@ -747,7 +753,10 @@ pub(crate) fn validate_unit_order(
     {
         return Err(format!(
             "{} is in allied city {}; it must move out this turn",
-            data::unit_name_for(state.made_by(u), u.kind),
+            state
+                .setup
+                .rule_experiments
+                .unit_name(state.made_by(u), u.kind),
             city.name
         ));
     }

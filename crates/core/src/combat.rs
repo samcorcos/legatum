@@ -873,7 +873,7 @@ pub fn unit_attack_strength_for_rules(
 ) -> Breakdown {
     let mut b = Breakdown::default();
     let base = data::unit_stats_made_by_rules(off, faction, made_by, kind).strength;
-    b.add(data::unit_name_for(made_by, kind), base);
+    b.add(data::unit_name_rules(off, made_by, kind), base);
     promoted(&mut b, base, level);
     let charge = gaesatae_attack(off, made_by, kind);
     if charge != 0 {
@@ -936,7 +936,7 @@ pub fn unit_defense_strength_for_rules(
 ) -> Breakdown {
     let mut b = Breakdown::default();
     let base = data::unit_stats_made_by_rules(off, faction, made_by, kind).strength;
-    b.add(data::unit_name_for(made_by, kind), base);
+    b.add(data::unit_name_rules(off, made_by, kind), base);
     promoted(&mut b, base, level);
     let no_shield_wall = gaesatae_defense(off, made_by, kind);
     if no_shield_wall != 0 {
@@ -987,7 +987,7 @@ pub fn unit_ranged_strength_for_rules(
     let mut b = Breakdown::default();
     let base = data::unit_stats_made_by_rules(off, faction, made_by, kind).ranged;
     b.add(
-        format!("{} (ranged)", data::unit_name_for(made_by, kind)),
+        format!("{} (ranged)", data::unit_name_rules(off, made_by, kind)),
         base,
     );
     promoted(&mut b, base, level);

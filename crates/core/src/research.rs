@@ -39,6 +39,9 @@ pub struct TechUnlock {
     pub upgrade_from: Option<UnitKind>,
     pub predecessor: Option<BuildingKind>,
     pub min_population: i32,
+    /// The units one build gives (`economy::units_made`).
+    #[serde(default = "economy::one", skip_serializing_if = "economy::is_one")]
+    pub units: i32,
     pub cities: Vec<UnlockCity>,
 }
 
@@ -153,6 +156,7 @@ pub(crate) fn tech_unlocks_for(
                 upgrade_from: None,
                 predecessor: None,
                 min_population: 0,
+                units: 1,
                 cities: Vec::new(),
             };
             match item {
@@ -178,7 +182,11 @@ pub(crate) fn tech_unlocks_for(
                 ProductionItem::Unit { unit } => {
                     let stats = state.setup.rule_experiments.unit_stats_for(p.faction, unit);
                     if full {
-                        unlock.name = data::unit_name_for(p.faction, unit).into();
+                        unlock.name = state
+                            .setup
+                            .rule_experiments
+                            .unit_name(p.faction, unit)
+                            .into();
                         unlock.upgrade_from = UnitKind::ALL
                             .into_iter()
                             .find(|base| data::unit_stats(*base).upgrades_to == Some(unit));
@@ -193,8 +201,10 @@ pub(crate) fn tech_unlocks_for(
                     unlock.unit_moves =
                         state.setup.rule_experiments.unit_moves_for(p.faction, unit);
                     unlock.siege_bonus = data::siege_city_bonus(unit);
+                    unlock.units =
+                        economy::units_made(&state.setup.rule_experiments, p.faction, item);
                     if economy::consumes_population(state, player, item) {
-                        unlock.min_population = 2;
+                        unlock.min_population = economy::min_population(state, player, item);
                     }
                 }
             }
@@ -241,10 +251,13 @@ pub(crate) fn tech_unlocks_for(
                                     crate::industry::factory_blocker(state, city, unit)
                                 {
                                     Some(reason.into())
-                                } else if economy::consumes_population(state, city.owner, item)
-                                    && city.population < 2
+                                } else if city.population
+                                    < economy::min_population(state, city.owner, item)
                                 {
-                                    Some("Needs population 2".into())
+                                    Some(format!(
+                                        "Needs population {}",
+                                        economy::min_population(state, city.owner, item)
+                                    ))
                                 } else {
                                     None
                                 }

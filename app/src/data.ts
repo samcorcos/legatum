@@ -737,7 +737,37 @@ export const FACTION_ADJECTIVE: Record<Faction, string> = {
 
 /** Faction replacement names, generated from core (`data::building_name_for`, `unit_name_for`). */
 const FACTION_NAMES = RULES.factionNames as Record<Faction, Partial<Record<BuildingKind | UnitKind, string>>>;
-export const factionItemName = (faction: Faction, kind: BuildingKind | UnitKind): string | undefined => FACTION_NAMES[faction]?.[kind];
+/** The unit names that "New rules for peoples" changes (core `data::unit_name_rules`). */
+const TEST_NAMES = RULES.peoplesTestUnitNames as Partial<Record<Faction, Partial<Record<BuildingKind | UnitKind, string>>>>;
+
+let peoplesRules = false;
+/**
+ * Whether the game on screen, or the setup whose people are shown, plays "New rules for peoples" (core
+ * `RuleExperiments::peoples_test`). Names and special units follow it. Set by the store whenever the game on screen
+ * changes, and by the faction sheet in the setup.
+ */
+export function showPeoplesRules(on: boolean) { peoplesRules = on; }
+
+export function factionItemName(faction: Faction, kind: BuildingKind | UnitKind): string | undefined {
+  const changed = peoplesRules ? TEST_NAMES[faction]?.[kind] : undefined;
+  if (!changed) return FACTION_NAMES[faction]?.[kind];
+  return changed === UNIT_NAME[kind as UnitKind] ? undefined : changed;
+}
+
+/** How many units one build or purchase gives `faction`, or the viewer: two Conscripts, else one (core `economy::units_made`). */
+export const unitsMade = (view: { rule_experiments?: { peoples_test?: boolean }; players?: readonly { id: number; faction: Faction }[]; me?: number }, item: ProductionItem | null | undefined, faction = view.players?.find((p) => p.id === view.me)?.faction): number =>
+  item?.kind === 'Unit' && item.unit === 'Musketman' && view.rule_experiments?.peoples_test && faction === 'Russia'
+    ? RULES.conscriptsPerBuild : 1;
+/** "2 Conscripts" for a unit that comes in pairs, else its name: what a finished build or purchase gave. */
+export function builtItemName(item: ProductionItem, faction?: Faction): string {
+  const name = itemName(item, faction);
+  return isConscript(item, faction) ? `${RULES.conscriptsPerBuild} ${pluralUnit(name)}` : name;
+}
+/** Whether the item is Russia's Conscript, which comes in pairs. */
+export const isConscript = (item: ProductionItem, faction?: Faction): boolean =>
+  peoplesRules && faction === 'Russia' && item.kind === 'Unit' && item.unit === 'Musketman';
+/** What the Conscript changes against the Musketman, on its cards, the faction sheet and in the Guide. */
+export const CONSCRIPT_EDGE = 'one build or purchase gives two, for 2 population, and each costs its own materials';
 
 /** Core `data::MONGOL_WALLS_REASON`. */
 const MONGOL_WALLS_REASON: string = RULES.mongolWallsReason;
@@ -946,7 +976,9 @@ export function itemSummary(item: ProductionItem, faction?: Faction, industry = 
   if (industry && faction === 'Egypt' && item.kind === 'Building' && isWorkshopLine(item.building)) {
     return '0 Production (Egypt); unlocks Steel, Machines, tanks and aircraft';
   }
-  const override = faction && CARD_SUMMARY[faction]?.[itemKey(item)];
+  if (isConscript(item, faction)) return 'One build or purchase gives two';
+  const plain = peoplesRules && faction === 'Russia' && item.kind === 'Unit';
+  const override = faction && !plain && CARD_SUMMARY[faction]?.[itemKey(item)];
   if (override) return override;
   if (item.kind === 'Unit') {
     const { summary, moves } = UNIT_STATS[item.unit];
@@ -981,7 +1013,7 @@ export function itemDescription(item: ProductionItem, faction?: Faction, industr
   if (item.kind === 'Project') return projectCopy(item.project, faction).blurb;
   if (industry && faction === 'Germany' && item.kind === 'Building' && item.building === 'Forge') return foundryInIndustry(`: ${UNIQUE_PIECE.Germany.effect}`);
   const piece = faction ? FACTION_PIECES[faction] : null;
-  const pieceText = faction && (PIECE_TEXT[faction]?.[itemKey(item)] ?? (piece && sameItem(item, piece.item) ? FACTION_INFO[faction].unique : undefined));
+  const pieceText = faction && (PIECE_TEXT[faction]?.[itemKey(item)] ?? (piece && sameItem(item, piece.item) ? factionUnique(faction) : undefined));
   if (faction && pieceText) return pieceText;
   if (faction === 'Sparta' && item.kind === 'Building' && item.building === 'Agoge') return BUILDING_STATS.Agoge.blurb;
   if (faction === 'Athens' && item.kind === 'Building' && item.building === 'Market') return `Athens Markets yield +${buildingStatsFor('Athens', 'Market').yields.gold ?? 0} Gold instead of +${BUILDING_STATS.Market.yields.gold ?? 0}.`;
@@ -1158,8 +1190,13 @@ export function standardUnitStatsFor(faction: Faction, kind: UnitKind) {
 }
 /** The unit each faction's special unit replaces (core `data::special_unit`): every faction has one. */
 export const SPECIAL_UNIT: Record<Faction, UnitKind> = RULES.specialUnits as Record<Faction, UnitKind>;
+/** The same under the rules on screen: with "New rules for peoples" Russia's is the Conscript. */
+export const specialUnit = (faction: Faction): UnitKind => peoplesRules && faction === 'Russia' ? 'Musketman' : SPECIAL_UNIT[faction];
 /** A faction's special unit, as its own people name it ("Eagle Warrior"). */
-export const specialUnitName = (faction: Faction): string => itemName({ kind: 'Unit', unit: SPECIAL_UNIT[faction] }, faction);
+export const specialUnitName = (faction: Faction): string => itemName({ kind: 'Unit', unit: specialUnit(faction) }, faction);
+/** The Guide's line on a faction's own pieces, under the rules on screen. */
+export const factionUnique = (faction: Faction): string => peoplesRules && faction === 'Russia'
+  ? `Conscript replaces Musketman: ${CONSCRIPT_EDGE}. ${uniquePieceText(UNIQUE_PIECE.Russia)}` : FACTION_INFO[faction].unique;
 /** What sets the special unit apart from the plain unit it replaces, in words and from the core's numbers (the stat line shows the rest). */
 /** Guide-only fine print for a special unit, a sentence or ''. The card says the short rule (specialUnitEdge). */
 export function specialUnitGuideNote(faction: Faction): string {
@@ -1168,8 +1205,8 @@ export function specialUnitGuideNote(faction: Faction): string {
 
 export function specialUnitEdge(faction: Faction): string {
   const n = RULES.specialUnitNumbers;
-  const own = unitStatsFor(faction, SPECIAL_UNIT[faction]);
-  const plain = UNIT_STATS[SPECIAL_UNIT[faction]];
+  const own = unitStatsFor(faction, specialUnit(faction));
+  const plain = UNIT_STATS[specialUnit(faction)];
   switch (faction) {
     case 'Aztecs': return `+${n.eagleWarriorStrength} strength, +${n.eagleWarriorCost} Production`;
     case 'Celts': return `+${n.gaesataeAttack} strength attacking, −${-n.gaesataeDefense} defending`;
@@ -1182,7 +1219,7 @@ export function specialUnitEdge(faction: Faction): string {
     case 'Mongols': return `${own.ranged} ranged · range ${own.range}: shoots or charges each turn`;
     case 'Byzantium': return `+${own.strength - plain.strength} strength, +${own.cost - plain.cost} Production`;
     case 'Rome': return 'A city it founds starts at population 2';
-    case 'Russia': return `+${RULES.cossackHomelandPercent}% combat strength in or next to own territory`;
+    case 'Russia': return peoplesRules ? CONSCRIPT_EDGE : `+${RULES.cossackHomelandPercent}% combat strength in or next to own territory`;
     case 'Inca': return `Ignores Hills & Forest movement penalties; +${n.warakaqHillsBonusPercent}% ranged strength when attacking from Hills`;
   }
 }

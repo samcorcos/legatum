@@ -1,6 +1,6 @@
 // Map resources (G11 increment 1): display data exported from crates/core/src/resources.rs by
 // crates/ai/tests/ui_rules.rs, plus the words the UI uses for them. The core is authoritative.
-import { IMPROVEMENT_INFO, RULES, TECH_NAME, factionName, forgesName, itemName, resourceRevealedBy } from './data';
+import { IMPROVEMENT_INFO, RULES, TECH_NAME, factionName, forgesName, isConscript, itemName, resourceRevealedBy, unitsMade } from './data';
 import { RECIPES, WORKS_OF, buildingIndustryCosts, isIndustryMode, recipeMakes, recipeUses, unitIndustryCosts } from './industry';
 import { improvementGain, improvementKindFor, improvementProductionBonusTech, improvementUpgradeYields } from './improvements';
 import { PEOPLE_NAME, UNKNOWN_EMPIRE } from './empires';
@@ -103,9 +103,10 @@ export function upgradeCosts(from: UnitKind, to: UnitKind, industry: boolean): C
   return unitCosts(to, industry).map((c) => ({ ...c, amount: c.amount - amountOf(had, c.kind) })).filter((c) => c.amount > 0);
 }
 
-/** "Costs 10 Iron", or null. With `details`, a sentence, and where to make a unit that costs Machines. */
-export function unitSupplyLine(unit: UnitKind, industry: boolean, details?: { canBuy: boolean }): string | null {
-  const needs = unitCosts(unit, industry);
+/** "Costs 10 Iron", or null; for a Conscript, what the two of one build cost. With `details`, a sentence, and where to make a unit that costs Machines. */
+export function unitSupplyLine(unit: UnitKind, industry: boolean, faction: Faction | undefined, details?: { canBuy: boolean }): string | null {
+  const units = isConscript({ kind: 'Unit', unit }, faction) ? RULES.conscriptsPerBuild : 1;
+  const needs = unitCosts(unit, industry).map((c) => ({ ...c, amount: c.amount * units }));
   const cost = needText(needs);
   if (!cost || !details || !industry) return cost;
   return `${cost}.${amountOf(needs, 'Machines') ? ` ${details.canBuy ? 'Build or buy' : 'Build'} in a city with a working Factory.` : ''}`;
@@ -120,9 +121,12 @@ function buildingCosts(view: Pick<PlayerView, 'research' | 'industry' | 'rule_ex
   return need ? [{ kind: need as SupplyKind, amount: SMALL_COST }] : [];
 }
 
-/** What a production item costs in materials (core `industry::item_costs`). */
-export function itemCosts(view: Pick<PlayerView, 'research' | 'industry' | 'rule_experiments'>, item: ProductionItem | null | undefined): readonly Cost[] {
-  if (item?.kind === 'Unit') return unitCosts(item.unit, isIndustryMode(view));
+/** What a production item costs its city's owner (`faction`, or the viewer) in materials (core `industry::item_costs`). */
+export function itemCosts(view: Pick<PlayerView, 'research' | 'industry' | 'rule_experiments'> & Partial<Pick<PlayerView, 'players' | 'me'>>, item: ProductionItem | null | undefined, faction?: Faction): readonly Cost[] {
+  if (item?.kind === 'Unit') {
+    const one = unitCosts(item.unit, isIndustryMode(view)), units = unitsMade(view, item, faction);
+    return units === 1 ? one : one.map((c) => ({ ...c, amount: c.amount * units }));
+  }
   return item?.kind === 'Building' ? buildingCosts(view, item.building) : [];
 }
 

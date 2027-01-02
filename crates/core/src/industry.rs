@@ -410,14 +410,21 @@ pub(crate) fn building_costs(building: BuildingKind) -> Vec<Cost> {
         .collect()
 }
 
-/// What `item` costs under `rules` given known `techs`.
+/// What one build or purchase of `item` costs `faction` under `rules` given known `techs`. Each
+/// unit it gives costs its own materials (`economy::units_made`).
 pub fn item_costs(
     rules: RuleExperiments,
+    faction: Faction,
     techs: &KindSet<TechId>,
     item: ProductionItem,
 ) -> Vec<Cost> {
     match item {
-        ProductionItem::Unit { unit } => unit_costs(rules, unit),
+        ProductionItem::Unit { unit } => {
+            let units = crate::economy::units_made(&rules, faction, item);
+            let mut costs = unit_costs(rules, unit);
+            costs.iter_mut().for_each(|cost| cost.amount *= units);
+            costs
+        }
         ProductionItem::Building { building } if rules.industry => building_costs(building),
         ProductionItem::Building { building } => {
             resources::building_need_with(rules, techs, building)

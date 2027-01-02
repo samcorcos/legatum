@@ -807,12 +807,13 @@ fn yields_for_item<const FULL: bool>(
     research: Option<TechId>,
 ) -> CityYields {
     let owner = state.player(city.owner);
+    let rules = &state.setup.rule_experiments;
     let focus = auto_focus(city, item);
     let focus_reason = match item {
         _ if !FULL => String::new(),
         Some(item) => {
             let name = match item {
-                ProductionItem::Unit { unit } => data::unit_name_for(owner.faction, unit),
+                ProductionItem::Unit { unit } => rules.unit_name(owner.faction, unit),
                 ProductionItem::Building { building } | ProductionItem::Wonder { building, .. } => {
                     data::building_name_for(owner.faction, building)
                 }
@@ -2808,7 +2809,60 @@ pub fn consumes_population_for(
     } || russia_conscription_applies_for(rules, faction, item)
 }
 
-/// Whether completing or buying `item` consumes 1 city population (and requires population >= 2).
+/// For a view field that is left out when it is 1, as it is in every game without Conscripts.
+pub(crate) fn one() -> i32 {
+    1
+}
+
+pub(crate) fn is_one(n: &i32) -> bool {
+    *n == 1
+}
+
+/// The units that one build or purchase of `item` gives: two Conscripts (`data::is_conscript_rules`),
+/// else one.
+pub fn units_made(
+    rules: &crate::experiments::RuleExperiments,
+    faction: Faction,
+    item: ProductionItem,
+) -> i32 {
+    match item {
+        ProductionItem::Unit { unit }
+            if data::is_conscript_rules(rules.fighting_rules(), faction, unit) =>
+        {
+            data::CONSCRIPTS_PER_BUILD
+        }
+        _ => 1,
+    }
+}
+
+/// The city population that completing or buying `item` takes: one for each unit that
+/// `consumes_population_for` covers.
+pub fn population_taken_for(
+    rules: &crate::experiments::RuleExperiments,
+    faction: Faction,
+    item: ProductionItem,
+) -> i32 {
+    if consumes_population_for(rules, faction, item) {
+        units_made(rules, faction, item)
+    } else {
+        0
+    }
+}
+
+/// The population a city needs so that `item` leaves at least 1.
+pub fn min_population(
+    state: &GameState,
+    owner: crate::types::PlayerId,
+    item: ProductionItem,
+) -> i32 {
+    1 + population_taken_for(
+        &state.setup.rule_experiments,
+        state.player(owner).faction,
+        item,
+    )
+}
+
+/// Whether completing or buying `item` consumes city population (`population_taken_for`).
 pub fn consumes_population(
     state: &GameState,
     owner: crate::types::PlayerId,
@@ -3287,7 +3341,10 @@ impl CityBuyCache {
         let ProductionItem::Unit { unit } = item else {
             return true;
         };
-        if data::is_aircraft(unit) {
+        let rules = &state.setup.rule_experiments;
+        if units_made(rules, state.player(city.owner).faction, item) > 1 {
+            placement_blocker(state, city, item).is_none()
+        } else if data::is_aircraft(unit) {
             *self.spawn_aircraft.get_or_insert_with(|| {
                 crate::rules::cities::spawn_tile(state, city.owner, city.pos, unit).is_some()
             })
@@ -3313,6 +3370,7 @@ pub(crate) fn buy_check_cached<R: Reason>(
 ) -> Option<(BuyBlock, R)> {
     debug_assert_eq!(buy_cost, buy_cost_for(state, city, item));
     let owner = state.player(city.owner);
+    let rules = &state.setup.rule_experiments;
     if data::no_gold_rules(
         state.setup.rule_experiments.faction_rules_off,
         owner.faction,
@@ -3394,9 +3452,10 @@ pub(crate) fn buy_check_cached<R: Reason>(
             }),
         ));
     }
-    if consumes_population(state, city.owner, item) && city.population < SETTLER_MIN_POP {
+    let needed = min_population(state, city.owner, item);
+    if city.population < needed {
         let name = match item {
-            ProductionItem::Unit { unit } => data::unit_name_for(owner.faction, unit),
+            ProductionItem::Unit { unit } => rules.unit_name(owner.faction, unit),
             _ => "Settler",
         };
         return Some((
@@ -3413,7 +3472,7 @@ pub(crate) fn buy_check_cached<R: Reason>(
                     )
                 } else {
                     format!(
-                        "{name} needs population {SETTLER_MIN_POP} (Mass Conscription; currently {})",
+                        "{name} needs population {needed} (Mass Conscription; currently {})",
                         city.population
                     )
                 }
@@ -3437,7 +3496,7 @@ pub(crate) fn buy_check_cached<R: Reason>(
                 }
                 format!(
                     "{} cannot be bought",
-                    crate::rules::cities::item_name_for(owner.faction, item)
+                    crate::rules::cities::item_name_rules(rules, owner.faction, item)
                 )
             }),
         ));
@@ -4000,12 +4059,13 @@ pub fn production_item_check<R: Reason>(
         })),
         ProductionItem::Unit { unit }
             if russia_conscription_applies_for(&rules, faction, item)
-                && env.population() < SETTLER_MIN_POP =>
+                && env.population() <= population_taken_for(&rules, faction, item) =>
         {
             Some(R::word(|| {
                 format!(
-                    "{} needs population {SETTLER_MIN_POP} (Mass Conscription; currently {})",
-                    data::unit_name_for(faction, unit),
+                    "{} needs population {} (Mass Conscription; currently {})",
+                    rules.unit_name(faction, unit),
+                    1 + population_taken_for(&rules, faction, item),
                     env.population()
                 )
             }))
@@ -4092,7 +4152,7 @@ pub fn upkeep_unit_count(state: &GameState, owner: PlayerId) -> usize {
 /// Temporary completion gates. Queues retain these items and try later choices.
 pub fn placement_blocker(state: &GameState, city: &City, item: ProductionItem) -> Option<String> {
     if let ProductionItem::Unit { unit } = item
-        && crate::rules::cities::spawn_tile(state, city.owner, city.pos, unit).is_none()
+        && crate::rules::cities::spawn_tiles(state, city.owner, city.pos, unit).is_none()
     {
         return Some(if data::is_aircraft(unit) {
             format!(

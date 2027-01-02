@@ -2330,7 +2330,8 @@ fn industry_unlocks_require_converter_and_raw_reveal_techs() {
         for building in BuildingKind::ALL {
             let tech = data::building_requires(rules, building);
             let item = ProductionItem::Building { building };
-            for supply in (item_costs(rules, &no_techs, item).into_iter()).map(|c| c.kind) {
+            for supply in (item_costs(rules, faction, &no_techs, item).into_iter()).map(|c| c.kind)
+            {
                 check_supply(&format!("{faction:?} {building:?}"), tech, supply);
             }
         }

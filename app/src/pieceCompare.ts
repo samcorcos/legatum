@@ -5,7 +5,7 @@
 // hovercard, the Guide) renders this one comparison, so they never disagree. Legatum-ui: a unique piece always
 // says how it differs from what it replaces, and never restates what the replaced item also does.
 import {
-  HOPLITE_PHALANX_STRENGTH, KESHIG_CHOICE, KESHIG_KIND, RULES, effectiveUnitCost, itemKey, itemName, standardBuildingStatsFor, standardUnitStatsFor, buildingStatsFor, unitStatsFor, theName,
+  HOPLITE_PHALANX_STRENGTH, KESHIG_CHOICE, KESHIG_KIND, RULES, effectiveUnitCost, itemKey, itemName, standardBuildingStatsFor, standardUnitStatsFor, buildingStatsFor, unitStatsFor, specialUnit, theName,
 } from './data';
 import { YIELD_KEYS, YIELD_LABEL, type YieldKey } from './ui/yieldKeys';
 import type { BuildingKind, Faction, ProductionItem, UnitKind } from './types';
@@ -111,8 +111,23 @@ const PIECES: Partial<Record<Faction, Record<string, PieceSpec>>> = {
   },
 };
 
+/** Russia's pieces under "New rules for peoples": the Conscript, and no Cossack. */
+const TEST_RUSSIA: Record<string, PieceSpec> = {
+  'b:Mill': { against: building('Mill') },
+  'u:Musketman': {
+    against: unit('Musketman'),
+    rules: [
+      { text: 'One build or purchase gives two.', tone: 'good' },
+      { text: 'The two take 2 population, so the city needs 3.', tone: 'bad' },
+      { text: 'Each costs its own materials.', tone: 'bad' },
+    ],
+  },
+};
+const piecesOf = (faction: Faction): Record<string, PieceSpec> =>
+  (faction === 'Russia' && specialUnit(faction) === 'Musketman' ? TEST_RUSSIA : PIECES[faction]) ?? {};
+
 /** The item keys that have a comparison for `faction`. */
-const comparedPieces = (faction: Faction): string[] => Object.keys(PIECES[faction] ?? {});
+const comparedPieces = (faction: Faction): string[] => Object.keys(piecesOf(faction));
 
 interface Numbers { cost: number; moves?: number; strength?: number; ranged?: number; range?: number; cityStrength?: number; yields: Partial<Record<YieldKey, number>> }
 
@@ -130,7 +145,7 @@ function numbersOf(item: ProductionItem, faction: Faction, own: boolean): Number
 const better = (id: DiffId, now: number, was: number): boolean => (id === 'cost' ? now < was : now > was);
 
 /** The standard item a faction's piece is measured against (so a caller can look up its quoted cost); null for an item that is no piece. */
-export const pieceAgainst = (faction: Faction, item: ProductionItem): ProductionItem | null => PIECES[faction]?.[itemKey(item)]?.against ?? null;
+export const pieceAgainst = (faction: Faction, item: ProductionItem): ProductionItem | null => piecesOf(faction)[itemKey(item)]?.against ?? null;
 
 /** What a city says right now: `now` for the piece, `was` for the item it is measured against. */
 export interface Quoted { now: number; was: number }
@@ -142,7 +157,7 @@ export interface Quoted { now: number; was: number }
  * Walls, whose strength grows with the era.
  */
 export function pieceComparison(faction: Faction, item: ProductionItem, quoted?: Quoted | null, cityStrength: Quoted | null = null): PieceComparison | null {
-  const spec = PIECES[faction]?.[itemKey(item)];
+  const spec = piecesOf(faction)[itemKey(item)];
   if (!spec) return null;
   const now = numbersOf(item, faction, true);
   const was = numbersOf(spec.against, faction, false);
