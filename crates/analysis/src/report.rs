@@ -49,11 +49,37 @@ impl Behavior {
     }
 }
 
+/// Faction label for a visible unit or attacker in analysis reports: either a playable empire
+/// or Barbarians (`PlayerId::BARBARIAN`, `255`), which have no empire faction.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum ActorFaction {
+    Faction(Faction),
+    Barbarians,
+}
+
+impl ActorFaction {
+    pub fn label(self) -> String {
+        match self {
+            Self::Faction(f) => format!("{f:?}"),
+            Self::Barbarians => "Barbarians".into(),
+        }
+    }
+}
+
+impl Serialize for ActorFaction {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match self {
+            Self::Faction(f) => f.serialize(serializer),
+            Self::Barbarians => serializer.serialize_str("Barbarians"),
+        }
+    }
+}
+
 #[derive(Clone, Debug, Serialize)]
 pub struct LocalUnit {
     pub unit: u32,
     pub player: u8,
-    pub faction: Faction,
+    pub faction: ActorFaction,
     pub kind: UnitKind,
     pub at: Hex,
     pub hp: i32,
@@ -93,7 +119,7 @@ pub struct Incident {
     pub consecutive_turns: u32,
     pub evidence: String,
     /// Outcome attribution, not a claim that the AI saw these attackers before choosing orders.
-    pub attacker_factions: Vec<Faction>,
+    pub attacker_factions: Vec<ActorFaction>,
     pub context: Context,
 }
 
@@ -112,8 +138,8 @@ impl Counts {
 pub struct Rate {
     pub faction: Faction,
     pub behavior: Behavior,
-    /// Some = exposures involving this opposing faction; None = all exposures.
-    pub attacker_faction: Option<Faction>,
+    /// Some = exposures involving this opposing faction (or Barbarians); None = all exposures.
+    pub attacker_faction: Option<ActorFaction>,
     #[serde(flatten)]
     pub counts: Counts,
     pub incident_percent: Option<f64>,
@@ -319,7 +345,7 @@ impl Aggregate {
                 r.faction,
                 r.behavior.name(),
                 r.attacker_faction
-                    .map_or_else(|| "all".into(), |f| format!("{f:?}")),
+                    .map_or_else(|| "all".into(), ActorFaction::label),
                 r.counts.incidents,
                 r.counts.opportunities,
                 pct
@@ -329,7 +355,9 @@ impl Aggregate {
     }
 }
 
-pub(crate) fn rates(counts: BTreeMap<(Faction, Behavior, Option<Faction>), Counts>) -> Vec<Rate> {
+pub(crate) fn rates(
+    counts: BTreeMap<(Faction, Behavior, Option<ActorFaction>), Counts>,
+) -> Vec<Rate> {
     counts
         .into_iter()
         .map(|((faction, behavior, attacker_faction), counts)| Rate {

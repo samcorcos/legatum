@@ -292,6 +292,9 @@ pub(crate) const GIFT_PERCENT: i32 = 10;
 /// ...at most this much, and at least `MIN_GIFT`.
 pub(crate) const GIFT_MAX: i32 = 50;
 pub(crate) const MIN_GIFT: i32 = 10;
+/// Minimum treasury kept during active war before paying mission `Deed::Gift` / `Deed::Subsidy`
+/// so war chests are not drained to zero.
+pub(crate) const WAR_GIFT_RESERVE: i32 = 100;
 /// Open Borders score (`plan_diplomacy` sends any Peace or Alliance offer first).
 const OPEN_BORDERS_SCORE: i32 = 5;
 /// Gold paid for Open Borders when a mission needs a friend: an empire that gains nothing from
@@ -2547,13 +2550,29 @@ impl Planner<'_> {
             return None;
         }
         let off = v.rule_experiments.faction_rules_off;
-        let spare = self.gold_left - self.gold_reserve();
+        // Everyone at War with us before the Gold moves, by our orders or our coalition's.
+        let mut declaring_wars = declaring.to_vec();
+        declaring_wars.extend(self.coalition_wars_due());
+        let at_war_now = !self.active_war_teams().is_empty() || !declaring_wars.is_empty();
+        // While at War (including on the turn we declare war), hold a war chest before spending
+        // on mission Gold gifts so active wars never drain the treasury to zero.
+        let war_reserve = if gift > 0 && at_war_now {
+            WAR_GIFT_RESERVE.max(self.upkeep_runway())
+        } else {
+            0
+        };
+        let spare = self.gold_left - self.gold_reserve().max(war_reserve);
         let base_amount = if gift > 0 {
             gift.min(spare)
         } else {
             (spare * GIFT_PERCENT / 100).min(GIFT_MAX)
         };
-        if base_amount < if gift > 0 { 1 } else { MIN_GIFT } {
+        let min_chunk = if gift > 0 {
+            MIN_GIFT.min(gift)
+        } else {
+            MIN_GIFT
+        };
+        if base_amount < min_chunk {
             return None;
         }
         let target = self.diplomatic_target().filter(|t| *t != v.team);
@@ -2582,9 +2601,6 @@ impl Planner<'_> {
                     .iter()
                     .any(|r| r.between(v.team, t) && r.state == RelationState::Alliance)
             };
-            // Everyone at War with us before the Gold moves, by our orders or our coalition's.
-            let mut declaring = declaring.to_vec();
-            declaring.extend(self.coalition_wars_due());
             // The living empires `t` is fighting.
             let foes = |t: TeamId| {
                 v.standings.iter().map(|s| s.team).filter(move |&e| {
@@ -2601,14 +2617,14 @@ impl Planner<'_> {
                 .filter_map(|t| {
                     if t == v.team
                         || v.teams_at_war(v.team, t)
-                        || declaring.contains(&t)
+                        || declaring_wars.contains(&t)
                         || foes(t).any(|e| allied(e) || allying.contains(&e))
                         // As core's `fights_for_us` will see it once our declarations stand.
                         || (subsidy > 0
                             && !foes(t).any(|e| {
                                 e != v.team
                                     && !v.teams_at_war(v.team, e)
-                                    && !declaring.contains(&e)
+                                    && !declaring_wars.contains(&e)
                             }))
                     {
                         return None;
@@ -11868,5 +11884,167 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn mission_gift_holds_war_chest_and_avoids_dribbling_during_war() {
+        let mut s = peaceful_deals_game(3);
+        s.players[0].faction = Faction::India;
+        s.players[1].faction = Faction::Germany;
+        s.players[2].faction = Faction::Byzantium;
+
+        let make_view = |state: &GameState, gold: i32, gpt: i32, need: i32| {
+            let mut v = player_view(state, PlayerId(0));
+            v.economy.gold = gold;
+            v.economy.gold_per_turn.total = gpt;
+            v.economy.bankruptcy = None;
+            v.diplomacy.met = vec![TeamId(1), TeamId(2)];
+            let slot = legatum_core::missions::Slot::new(2, 1).unwrap();
+            let deeds = slot
+                .mission(Faction::India)
+                .deeds
+                .iter()
+                .map(|d| match d {
+                    legatum_core::missions::Deed::Gift(_) => legatum_core::missions::DeedProgress {
+                        have: 0,
+                        need,
+                        done: false,
+                        now: None,
+                        saved: None,
+                        total: None,
+                    },
+                    _ => legatum_core::missions::DeedProgress {
+                        have: 1,
+                        need: 1,
+                        done: true,
+                        now: None,
+                        saved: None,
+                        total: None,
+                    },
+                })
+                .collect();
+            v.missions.push(legatum_core::missions::MissionView {
+                player: PlayerId(0),
+                chapter: 2,
+                route: 1,
+                status: legatum_core::missions::Status::Active,
+                blocker: None,
+                city: v
+                    .cities
+                    .iter()
+                    .find(|c| c.owner == PlayerId(0))
+                    .map(|c| c.id),
+                city_name: None,
+                since: Some(20),
+                prize_given: false,
+                muster: None,
+                prize_use: None,
+                demand: None,
+                targets: Vec::new(),
+                travellers: Default::default(),
+                deeds,
+                stand_in: None,
+                next: None,
+                cities: Vec::new(),
+            });
+            v
+        };
+
+        // 1. Declaring war this turn with only 41g must NOT dump treasury to Germany.
+        let v_decl = make_view(&s, 41, 3, 100);
+        let mut p_decl = Planner::new(
+            &v_decl,
+            Knobs::for_faction(Faction::India),
+            Faction::India,
+            1,
+        );
+        p_decl.difficulty = legatum_core::AiDifficulty::Normal;
+        assert_eq!(
+            p_decl.plan_coalition_gift_with(&[TeamId(2)], &[]),
+            None,
+            "declaring war must hold the war chest instead of dumping 41g to a mission gift"
+        );
+
+        // 2. Active war with low treasury (41g or 120g) pauses Deed::Gift instead of dribbling.
+        let mut s_war = s.clone();
+        for r in &mut s_war.diplomacy.as_mut().unwrap().relations {
+            if r.between(TeamId(0), TeamId(2)) {
+                r.state = RelationState::War;
+                r.effective_turn = s_war.turn;
+            }
+        }
+        for low_gold in [4, 41, WAR_GIFT_RESERVE] {
+            let v_war = make_view(&s_war, low_gold, 3, 100);
+            let mut p_war = Planner::new(
+                &v_war,
+                Knobs::for_faction(Faction::India),
+                Faction::India,
+                1,
+            );
+            p_war.difficulty = legatum_core::AiDifficulty::Normal;
+            assert_eq!(
+                p_war.plan_coalition_gift(&[]),
+                None,
+                "active war with {low_gold}g must hold the war chest and pause Deed::Gift"
+            );
+        }
+
+        // 3. Active war with surplus above the war chest sends only the surplus and keeps the reserve.
+        let v_rich_war = make_view(&s_war, 300, 10, 100);
+        let mut p_rich_war = Planner::new(
+            &v_rich_war,
+            Knobs::for_faction(Faction::India),
+            Faction::India,
+            1,
+        );
+        p_rich_war.difficulty = legatum_core::AiDifficulty::Normal;
+        let order = p_rich_war
+            .plan_coalition_gift(&[])
+            .expect("surplus above wartime reserve may still advance Deed::Gift");
+        match order {
+            Order::GiveGold { to, amount } => {
+                assert_eq!(to, PlayerId(1));
+                assert!(amount >= MIN_GIFT);
+                assert!(
+                    p_rich_war.gold_left >= WAR_GIFT_RESERVE,
+                    "wartime gift must preserve at least WAR_GIFT_RESERVE, left {}",
+                    p_rich_war.gold_left
+                );
+            }
+            other => panic!("expected GiveGold, got {other:?}"),
+        }
+
+        // 4. Even at Peace, never dribble 1..MIN_GIFT gold when the remaining mission need >= MIN_GIFT.
+        let v_dribble = make_view(&s, 4, 3, 50);
+        let mut p_dribble = Planner::new(
+            &v_dribble,
+            Knobs::for_faction(Faction::India),
+            Faction::India,
+            1,
+        );
+        p_dribble.difficulty = legatum_core::AiDifficulty::Normal;
+        assert_eq!(
+            p_dribble.plan_coalition_gift(&[]),
+            None,
+            "must not dribble 4g/turn toward a 50g Deed::Gift"
+        );
+
+        // 5. At Peace, a final remainder smaller than MIN_GIFT still completes the mission.
+        let v_finish = make_view(&s, 4, 3, 4);
+        let mut p_finish = Planner::new(
+            &v_finish,
+            Knobs::for_faction(Faction::India),
+            Faction::India,
+            1,
+        );
+        p_finish.difficulty = legatum_core::AiDifficulty::Normal;
+        assert_eq!(
+            p_finish.plan_coalition_gift(&[]),
+            Some(Order::GiveGold {
+                to: PlayerId(1),
+                amount: 4,
+            }),
+            "final < MIN_GIFT remainder at peace must still finish Deed::Gift"
+        );
     }
 }

@@ -405,7 +405,7 @@ impl Planner<'_> {
                 .options
                 .iter()
                 .filter(|o| !matches!(o.item, ProductionItem::Unit { .. }))
-                .filter(|o| self.gold_swap_allows(o.item) && self.best_wonder_site(d, o))
+                .filter(|o| self.gold_swap_allows(c, d, o) && self.best_wonder_site(d, o))
                 .filter(|o| pause || o.yields.total.gold > current_gold)
                 .max_by_key(|o| {
                     (
@@ -414,7 +414,8 @@ impl Planner<'_> {
                         std::cmp::Reverse(o.item),
                     )
                 })
-                .map(|o| o.item);
+                .map(|o| o.item)
+                .or_else(|| pause.then(|| self.idle_project(d, None)).flatten());
             let Some(best) = best.filter(|b| Some(*b) != item) else {
                 continue;
             };
@@ -704,5 +705,162 @@ mod tests {
         let expected = p.deficit_reserve();
         assert!(expected > 0);
         assert!(p.ordinary_gold_reserve() >= expected);
+    }
+
+    #[test]
+    fn gold_pause_skips_intact_walls_and_zero_turn_noops() {
+        use legatum_core::{BuildingKind, IndustryProject};
+
+        let troop = ProductionItem::Unit {
+            unit: UnitKind::Spearman,
+        };
+        let walls = ProductionItem::Building {
+            building: BuildingKind::Walls,
+        };
+        let granary = ProductionItem::Building {
+            building: BuildingKind::Granary,
+        };
+        let gold_project = ProductionItem::Project {
+            project: IndustryProject::Gold,
+        };
+
+        let mut view = ViewBuilder::new(20, 16)
+            .faction(Faction::India)
+            .known_techs(&[legatum_core::TechId::Masonry])
+            .city_with_detail(1, ME, off(5, 5), 4)
+            .unit(1, ME, UnitKind::Spearman, off(5, 5))
+            .unit(2, ME, UnitKind::Spearman, off(6, 5))
+            .gold(0)
+            .build();
+        view.economy.gold_per_turn.total = 0;
+
+        // City has intact Walls (`walls == true`, `walls_hp == walls_max_hp`), yet core still
+        // offers `BuildingKind::Walls` for 1-prod/1-turn reinforcement (or 0-turn no-op).
+        view.cities[0].walls = true;
+        view.cities[0].walls_hp = 200;
+        view.cities[0].walls_max_hp = 200;
+        {
+            let d = view.cities[0].detail.as_mut().unwrap();
+            d.producing = Some(troop);
+            d.turns_to_complete = Some(1);
+            d.options.retain(|o| {
+                matches!(
+                    o.item,
+                    ProductionItem::Unit {
+                        unit: UnitKind::Spearman
+                    } | ProductionItem::Building {
+                        building: BuildingKind::Walls | BuildingKind::Granary
+                    } | ProductionItem::Project {
+                        project: IndustryProject::Gold
+                    }
+                )
+            });
+            assert!(
+                d.options.iter().any(|o| o.item == walls)
+                    && d.options.iter().any(|o| o.item == granary)
+                    && d.options.iter().any(|o| o.item == gold_project),
+                "fixture must include Walls, Granary, and Gold project: {:?}",
+                d.options.iter().map(|o| o.item).collect::<Vec<_>>()
+            );
+            for o in &mut d.options {
+                if o.item == walls {
+                    o.cost = 1;
+                    o.turns = 1;
+                } else if o.item == granary {
+                    o.turns = 6;
+                }
+            }
+        }
+
+        // 1. Intact Walls (turns == 1) must be excluded; swap picks Granary instead.
+        let mut p = Planner::new(&view, Knobs::for_faction(Faction::India), Faction::India, 7);
+        p.difficulty = AiDifficulty::Normal;
+        p.fund_production_runway();
+        assert!(
+            p.orders.contains(&Order::SetProduction {
+                city: view.cities[0].id,
+                item: granary,
+            }),
+            "gold-pause swap must pick Granary over intact Walls reinforcement: {:?}",
+            p.orders
+        );
+
+        // 2. A 0-turn non-project option must also be excluded even when walls are not intact.
+        let mut zero_turn = view.clone();
+        zero_turn.cities[0].walls = false;
+        zero_turn.cities[0].walls_hp = 0;
+        zero_turn.cities[0].walls_max_hp = 0;
+        for o in &mut zero_turn.cities[0].detail.as_mut().unwrap().options {
+            if o.item == walls {
+                o.turns = 0;
+            }
+        }
+        let mut p_zero = Planner::new(
+            &zero_turn,
+            Knobs::for_faction(Faction::India),
+            Faction::India,
+            7,
+        );
+        p_zero.difficulty = AiDifficulty::Normal;
+        p_zero.fund_production_runway();
+        assert!(
+            p_zero.orders.contains(&Order::SetProduction {
+                city: zero_turn.cities[0].id,
+                item: granary,
+            }),
+            "gold-pause swap must skip 0-turn no-op options: {:?}",
+            p_zero.orders
+        );
+
+        // 3. Damaged Walls (`walls_hp < walls_max_hp`, turns > 0) remain eligible for repair.
+        let mut damaged = view.clone();
+        damaged.cities[0].walls_hp = 100;
+        for o in &mut damaged.cities[0].detail.as_mut().unwrap().options {
+            if o.item == walls {
+                o.turns = 2;
+            }
+        }
+        let mut p_dmg = Planner::new(
+            &damaged,
+            Knobs::for_faction(Faction::India),
+            Faction::India,
+            7,
+        );
+        p_dmg.difficulty = AiDifficulty::Normal;
+        p_dmg.fund_production_runway();
+        assert!(
+            p_dmg.orders.contains(&Order::SetProduction {
+                city: damaged.cities[0].id,
+                item: walls,
+            }),
+            "damaged Walls repair should stay eligible: {:?}",
+            p_dmg.orders
+        );
+
+        // 4. When only intact Walls + Units + Projects remain under pause, fall back to Gold
+        //    project rather than intact Walls or keeping the insolvent troop.
+        let mut only_intact_walls = view.clone();
+        only_intact_walls.cities[0]
+            .detail
+            .as_mut()
+            .unwrap()
+            .options
+            .retain(|o| o.item != granary);
+        let mut p_proj = Planner::new(
+            &only_intact_walls,
+            Knobs::for_faction(Faction::India),
+            Faction::India,
+            7,
+        );
+        p_proj.difficulty = AiDifficulty::Normal;
+        p_proj.fund_production_runway();
+        assert!(
+            p_proj.orders.contains(&Order::SetProduction {
+                city: only_intact_walls.cities[0].id,
+                item: gold_project,
+            }),
+            "mature walled city with no other buildings should fall back to Gold project: {:?}",
+            p_proj.orders
+        );
     }
 }

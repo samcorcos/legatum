@@ -1948,3 +1948,75 @@ fn the_mongols_need_enough_population_within_reach_to_start_razing() {
     v.cities[1].population = 16;
     assert!(starts(&v));
 }
+
+#[test]
+fn garrison_mission_respects_combat_floor_and_prefers_modern_units() {
+    let mut v = fixture(|d| matches!(d, Deed::Garrison { .. }));
+    // Clear existing units so the city needs a garrison unit.
+    v.units.clear();
+    // Era 5 (1-indexed `era = 5` => 0-indexed `era_of(me) = 4`, so `city_combat_floor >= 3`).
+    v.players[0].era = 5;
+    v.research.known = vec![
+        TechId::BronzeWorking,
+        TechId::IronWorking,
+        TechId::Feudalism,
+        TechId::Gunpowder,
+        TechId::PikeAndShot,
+        TechId::Rifling,
+    ];
+    assert_eq!(v.era_of(v.me), 4);
+    let make_opt = |base: &legatum_core::view::ProductionOption,
+                    unit: UnitKind,
+                    turns: i32,
+                    blocker: Option<&str>| {
+        let mut o = base.clone();
+        o.item = Item::Unit { unit };
+        o.turns = turns;
+        o.resource_blocker = blocker.map(str::to_string);
+        o.no_room = false;
+        o
+    };
+    let template = v.cities[0].detail.as_ref().unwrap().options[0].clone();
+    // Spearman (era 0, 2t), Phalangite (era 1, 3t), Pikeman (era 2, 4t),
+    // Musketman (era 3, 5t), Rifleman (era 4, 6t).
+    v.cities[0].detail.as_mut().unwrap().options = vec![
+        make_opt(&template, UnitKind::Spearman, 2, None),
+        make_opt(&template, UnitKind::Phalangite, 3, None),
+        make_opt(&template, UnitKind::Pikeman, 4, None),
+        make_opt(&template, UnitKind::Musketman, 5, None),
+        make_opt(&template, UnitKind::Rifleman, 6, None),
+    ];
+
+    // 1. Era-5 city picks modern Rifleman, not cheap Ancient/Classical fodder.
+    assert_eq!(
+        build(&v),
+        Some(Item::Unit {
+            unit: UnitKind::Rifleman
+        }),
+        "Deed::Garrison must prefer modern Era-5 unit over cheap Ancient/Classical fodder"
+    );
+
+    // 2. When Rifleman is resource-blocked, Musketman (era 3 >= floor 3) beats Spearman/Phalangite.
+    let mut blocked_rifle = v.clone();
+    blocked_rifle.cities[0].detail.as_mut().unwrap().options[4].resource_blocker =
+        Some("Needs Steel".into());
+    assert_eq!(
+        build(&blocked_rifle),
+        Some(Item::Unit {
+            unit: UnitKind::Musketman
+        }),
+        "Deed::Garrison must honor city_combat_floor and pick Musketman over Spearman/Phalangite"
+    );
+
+    // 3. When every unit >= floor is blocked, fall back gracefully to the highest-era buildable unit.
+    let mut fallback = blocked_rifle.clone();
+    fallback.cities[0].detail.as_mut().unwrap().options[3].resource_blocker =
+        Some("Needs Niter".into());
+    assert_eq!(
+        build(&fallback),
+        Some(Item::Unit {
+            unit: UnitKind::Pikeman
+        }),
+        "Deed::Garrison fallback must pick highest-era buildable military unit"
+    );
+}

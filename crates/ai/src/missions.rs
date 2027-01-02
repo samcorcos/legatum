@@ -1786,10 +1786,41 @@ impl Planner<'_> {
                         .count()
                         < units as usize =>
                 {
-                    for o in &detail.options {
-                        if crate::production::is_military_unit(o.item) {
-                            want(o.item, 70)
-                        }
+                    let floor = self.city_combat_floor(c);
+                    let candidates: Vec<_> = detail
+                        .options
+                        .iter()
+                        .filter_map(|o| match o.item {
+                            Item::Unit { unit }
+                                if crate::production::is_military_unit(o.item)
+                                    && o.resource_blocker.is_none()
+                                    && !o.no_room
+                                    && o.turns > 0
+                                    && !self.troop_unfunded(i, c, unit) =>
+                            {
+                                Some((o, unit))
+                            }
+                            _ => None,
+                        })
+                        .collect();
+                    let has_modern = candidates
+                        .iter()
+                        .any(|&(_, unit)| data::unit_era_tier(unit) >= floor);
+                    if let Some((best, _)) = candidates
+                        .into_iter()
+                        .filter(|&(_, unit)| !has_modern || data::unit_era_tier(unit) >= floor)
+                        .max_by_key(|&(o, unit)| {
+                            let stats = v.rule_experiments.unit_stats_for(self.faction, unit);
+                            (
+                                data::unit_era_tier(unit),
+                                !self.obsolete(unit),
+                                stats.strength.max(stats.ranged),
+                                -o.turns,
+                                std::cmp::Reverse(unit),
+                            )
+                        })
+                    {
+                        want(best.item, 70);
                     }
                 }
                 // The Grow project is Egypt's Food project, and counts as one.
@@ -1872,6 +1903,9 @@ impl Planner<'_> {
             || self
                 .mission_need(|d| matches!(d, Deed::Gift(_) | Deed::Subsidy(_) | Deed::Treasury(_)))
                 > 0
+            || (self.faction == Faction::Switzerland
+                && self.saving_for_goal()
+                && !self.hoard_held())
         {
             return;
         }
