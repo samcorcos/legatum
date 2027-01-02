@@ -1013,7 +1013,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
       {!noGold && refusedWalls && reason &&
         <div className="production-refusal"><Amounts text={reason} /></div>}
       {o.item.kind === 'Building' && !asked && <WhereToBuild item={o.item} here={city.id} onEdit={keepInPlace} />}
-      {cardFlash && <span className="sr-only" role="status">{cardFlash.label.startsWith('Queued') ? `${cardFlash.name ?? name}: ${cardFlash.label} in the queue` : `${cardFlash.name ?? name}: ${cardFlash.label}`}</span>}
+      {cardFlash && <span className="sr-only" role="status">{(() => { const flashName = cardFlash.key !== key ? cardFlash.name ?? name : name; return cardFlash.label.startsWith('Queued') ? `${flashName}: ${cardFlash.label} in the queue` : `${flashName}: ${cardFlash.label}`; })()}</span>}
       {allFlash && <span className="sr-only" role="status">{allFlash.startsWith('Queued') ? `${allFlash} in the queue` : allFlash}</span>}
     </div>;
     return choice;
@@ -1242,9 +1242,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
   const improvements = (city.owner === view.me && (directCards.length > 0 || terrainPlaceCards.length > 0)) ? <section aria-label="Improvements" data-testid="improvements-group">
     <Tip as="div" className="cp-sub" content={<>
       <p>Improve resources for their tile bonuses. A strategic deposit gives {supplyPerMine(faction)} of its resource every turn once it is improved, and nothing before.</p>
-      {hasResourceStack
-        ? <p>Shared cards pick kept progress first, else the nearest free tile (or a free resource tile you click on the map). Hover a card to see its tile.</p>
-        : terrainPlaceCards.length > 0 && <p>Each terrain card builds on the nearest free tile. Hover a card to see it on the map.</p>}
+      {(hasResourceStack || terrainPlaceCards.length > 0) && <p>A card for several tiles builds on the nearest free one.{hasResourceStack && ' If you already started one of its resource tiles, it builds there first. To choose another resource tile, pick it on the map.'} Hover a card to see its tile.</p>}
       <p>Improvements upgrade automatically with technology. Captured cities and released tiles keep their improvements.</p>
     </>}>
       Improvements <span className="cp-sub-note">· {improvementsSubNote}</span>

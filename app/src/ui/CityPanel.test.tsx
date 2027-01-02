@@ -15,7 +15,7 @@ import { fromOffset, neighbors, tileIndex } from '../hex';
 import { siteBlocker } from '../settlement';
 import { FixtureClient, beginGreatDeed, beginWonder, idxOf, keepAliveCity } from '../test/fixtureEngine';
 import { useGame } from '../store';
-import { FIRST_GROWTH, TECHS, sameItem, upgradeWallsCost } from '../data';
+import { FIRST_GROWTH, TECHS, itemName, sameItem, upgradeWallsCost } from '../data';
 import { projectRate } from '../cityProgress';
 import { WALLS_UNDER_ATTACK_NOTE } from '../format';
 import { TILE_RELEASE_RULE } from './cityTerritoryText';
@@ -702,6 +702,28 @@ it('confirms queueing one tile on a stacked improvement card and keeps Queue all
   const queued = order && order.type === 'SetProductionQueue' ? order.queue : [];
   expect(queued).toHaveLength(3);
   expect(queued[0]).toEqual({ kind: 'Improvement', improvement: 'Farm', tile: nearWheat });
+
+  // Non-stacked cards keep their card-specific screen-reader name on queue flash (e.g. Reinforce Walls, not Walls).
+  act(() => useGame.setState({ orders: [[]] }));
+  const baseOpt = c.detail!.options[0]!;
+  const walledCity = {
+    ...c,
+    walls: true,
+    walls_level: 1,
+    walls_hp: 60,
+    walls_max_hp: 100,
+    detail: {
+      ...c.detail!,
+      options: [
+        ...c.detail!.options.filter((o) => !(o.item.kind === 'Building' && o.item.building === 'Walls')),
+        { ...baseOpt, item: { kind: 'Building' as const, building: 'Walls' as const }, cost: 100, turns: 4 },
+      ],
+    },
+  };
+  act(() => root.render(<CityPanel city={walledCity} view={view} />));
+  const reinforceCard = container.querySelector<HTMLElement>('[data-item="b:Walls"]')!;
+  act(() => reinforceCard.querySelector<HTMLButtonElement>('button.prod')!.dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true })));
+  expect(reinforceCard.querySelector('.sr-only[role="status"]')?.textContent).toBe(`Reinforce ${itemName({ kind: 'Building', building: 'Walls' }, view.players[0]!.faction)}: Queued #1 in the queue`);
 });
 
 it('keeps distinct resource improvements separate (different resources, repairs, or yield-changing replacements)', async () => {
