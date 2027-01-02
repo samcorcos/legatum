@@ -177,7 +177,8 @@ pub(crate) fn leave_first(view: &PlayerView, plan: Option<&PlanKind>, orders: &m
     if leaving.is_empty() && staging.is_none() && pledged.is_none() {
         return;
     }
-    // Nothing walks into or through the land, or strikes it, before the War. An army that is only
+    // Nothing walks into or through the land, or strikes it, before the War (`MoveUnitPath`
+    // checks every step in `path`; `MoveUnit` checks its destination `to`). An army that is only
     // waiting for its moment gathers outside the border, so it never has to walk out again.
     orders.retain(|o| {
         let (steps, moves): (&[Hex], bool) = match o {

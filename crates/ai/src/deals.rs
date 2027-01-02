@@ -2554,14 +2554,15 @@ impl Planner<'_> {
         let mut declaring_wars = declaring.to_vec();
         declaring_wars.extend(self.coalition_wars_due());
         let at_war_now = !self.active_war_teams().is_empty() || !declaring_wars.is_empty();
-        // While at War (including on the turn we declare war), hold a war chest before spending
-        // on mission Gold gifts so active wars never drain the treasury to zero.
+        // While at War (including on the turn we declare war), hold a war chest on top of the
+        // normal reserve before spending on mission Gold gifts so active wars never cannibalize
+        // siege/buy/upgrade savings or drain the treasury to zero.
         let war_reserve = if gift > 0 && at_war_now {
             WAR_GIFT_RESERVE.max(self.upkeep_runway())
         } else {
             0
         };
-        let spare = self.gold_left - self.gold_reserve().max(war_reserve);
+        let spare = self.gold_left - (self.gold_reserve() + war_reserve);
         let base_amount = if gift > 0 {
             gift.min(spare)
         } else {
@@ -12046,5 +12047,43 @@ mod tests {
             }),
             "final < MIN_GIFT remainder at peace must still finish Deed::Gift"
         );
+
+        // 6. At War with a non-zero normal reserve (150g), `war_reserve` (100g) stacks on top of
+        //    `gold_reserve()` so total held is 250g: 200g gifts 0, while 270g gifts 20.
+        let v_stacked_low = make_view(&s_war, 200, 10, 100);
+        let mut p_stacked_low = Planner::new(
+            &v_stacked_low,
+            Knobs::for_faction(Faction::India),
+            Faction::India,
+            1,
+        );
+        p_stacked_low.difficulty = legatum_core::AiDifficulty::Normal;
+        p_stacked_low.siege_savings = 150;
+        assert_eq!(p_stacked_low.gold_reserve(), 150);
+        assert_eq!(
+            p_stacked_low.plan_coalition_gift(&[]),
+            None,
+            "200g with 150g normal reserve + 100g war reserve must hold 250g and gift 0"
+        );
+
+        let v_stacked_hi = make_view(&s_war, 270, 10, 100);
+        let mut p_stacked_hi = Planner::new(
+            &v_stacked_hi,
+            Knobs::for_faction(Faction::India),
+            Faction::India,
+            1,
+        );
+        p_stacked_hi.difficulty = legatum_core::AiDifficulty::Normal;
+        p_stacked_hi.siege_savings = 150;
+        assert_eq!(p_stacked_hi.gold_reserve(), 150);
+        assert_eq!(
+            p_stacked_hi.plan_coalition_gift(&[]),
+            Some(Order::GiveGold {
+                to: PlayerId(1),
+                amount: 20,
+            }),
+            "270g with 150g normal reserve + 100g war reserve must gift exactly 20g"
+        );
+        assert_eq!(p_stacked_hi.gold_left, 250);
     }
 }
