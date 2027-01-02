@@ -158,8 +158,9 @@
   50% { box-shadow: inset 0 0 12px 3px color-mix(in srgb, var(--gilt) 50%, transparent); }
 }
 
-/* Only the next step, on a touch screen where the whole card would cover the map's panels or what it is about. */
-.advisor-card.brief:not(.beside, .in-dialog, .in-placement) :is(.advisor-copy, .advisor-seal) { display: none; }
+/* Only his face, the next step and a “Why?”, on a touch screen where the whole card would cover the map's panels or what it is about. */
+.advisor-card.brief:not(.beside, .in-dialog, .in-placement) .advisor-copy { display: none; }
+.advisor-card.brief:not(.beside, .in-dialog, .in-placement) .advisor-seal { margin: 0 10px 0 -6px; }
 .advisor-card.brief:not(.beside, .in-dialog, .in-placement) { padding-block: 10px 4px; }
 .advisor-card.brief:not(.beside, .in-dialog, .in-placement) .advisor-step { margin-top: 0; }
 .advisor-card.brief:not(.beside, .in-dialog, .in-placement) .advisor-actions { margin-top: 4px; padding-top: 0; border-top: 0; }

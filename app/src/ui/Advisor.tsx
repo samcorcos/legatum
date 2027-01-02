@@ -22,6 +22,7 @@ import { loadWasmModule, loadedWasmModule } from '../wasmClient';
 import { accountsEnabled, saveAdvisorDefault, useAccount } from '../platform/accounts';
 import { AdvisorFace, AdvisorFigure, AdvisorTail } from './AdvisorFigure';
 import { quietly, sectionsNow, useEmpirePanel } from '../map/empirePanelShown';
+import { useEmpire } from '../map/empire';
 import { bubbleSpots, cardCovers, readScreen, stageLayout, tappedCards } from './advisorStage';
 import { bigMoment, momentShown } from './ask/moments';
 import { useEmpireIntro } from './empireIntro';
@@ -116,6 +117,8 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
     case 'mapYields': return first('.map-lenses [data-overlay="yields"]', '.map-lenses .lens-toggle');
     // Reset view shows only once the player has leaned or turned the 3D map.
     case 'tableView': return first('.table-controls .table-reset', '.table-controls');
+    case 'empireView': return first('[data-testid="empire-view-button"]', '.empire-switch button:nth-child(2)');
+    case 'wholeMap': return first('[data-testid="whole-map"]');
     case 'airRecon': return action(/^Recon/i);
     case 'ping': return first('[data-testid="ping-button"]');
     case 'autoFire': return action(/^Auto-fire from city/i);
@@ -655,7 +658,7 @@ export function Advisor() {
   useLayoutEffect(() => { if (view) observeGame(view, gameKey); }, [view, gameKey, awaitingGameSync, observeGame]);
   usePractice(gameKey);
   const overlays = useOverlays();
-  const tableView = useStance(tableViewOf), empireOpened = useGame(empireOpenIn), section = useEmpirePanel((s) => (s.shown ? s.section : null)), sections = section ? sectionsNow(section, empireOpened) : undefined;
+  const tableView = useStance(tableViewOf), empireOpened = useGame(empireOpenIn), empireReady = useEmpire((s) => s.ready), section = useEmpirePanel((s) => (s.shown ? s.section : null)), sections = section ? sectionsNow(section, empireOpened) : undefined;
   // Touch skips the welcome card; record it seen right away so later lessons and Return ownership stay in sync.
   useEffect(() => {
     if (touch && enabled && view?.turn === 1 && !seen.includes('welcome')) markSeen('welcome');
@@ -677,7 +680,7 @@ export function Advisor() {
   // Nothing to plan while the card is hidden (a takeover, the Guide, a paused game) or before observeGame resets a switched game's history.
   const hostQuote = useAdvisorQuotes(view);
   const advice = view && enabled && !hidden && !awaitingGameSync ? advisorSuggestion({ view, orders: orders[seat] ?? [], errors: errors[seat], selection,
-    humans: humans.length, remote: client?.kind === 'remote', paused: gamePaused, canPing: useGame.getState().canPing(), pingArmed, openChip, canSuggestDeal: canQuoteDeal(client), dealPrice: (team, kind) => dealPrice(client, view, acceptedOrders(orders[seat] ?? [], errors[seat]), team, kind, hostQuote), discoveryTurn, importantOnly, yieldsVisible: overlays.yields, tableView: sections ? undefined : tableView, sections, touch, touchQueue, techOpen, mode, turnLabel, placingTile, placingBuild, local: useGame.getState(),
+    humans: humans.length, remote: client?.kind === 'remote', paused: gamePaused, canPing: useGame.getState().canPing(), pingArmed, openChip, canSuggestDeal: canQuoteDeal(client), dealPrice: (team, kind) => dealPrice(client, view, acceptedOrders(orders[seat] ?? [], errors[seat]), team, kind, hostQuote), discoveryTurn, importantOnly, yieldsVisible: overlays.yields, tableView: sections ? undefined : tableView, empireAvailable: empireReady && empireOpened, sections, touch, touchQueue, techOpen, mode, turnLabel, placingTile, placingBuild, local: useGame.getState(),
     researchQueueDrained: report?.events[seat]?.some((event) => event.type === 'ResearchQueueAdvanced' && event.player === view.me && event.next === null),
     events: report?.turn === view.turn - 1 ? report.events[seat] : [],
     eraUp: eraEntryFromReport(report, view, seat, reportHistory),
@@ -749,7 +752,9 @@ export function Advisor() {
   // Out of sight while it would cover the card of a tile the player tapped (#5261). It keeps its place for when that card closes.
   const [aside, setAside] = useState(false);
   // The step that says only what to do next, because on a touch screen the whole card would cover what it is about or a panel.
-  const [briefStep, setBriefStep] = useState<string | null>(null), brief = briefStep === stepKey;
+  // “Why?” opens the rest. Measured afresh for each step and each kind of pointer.
+  const [cut, setCut] = useState<{ open: boolean } | null>(null), shortened = touch && !!cut, brief = shortened && !cut.open;
+  useLayoutEffect(() => { setCut(null); }, [stepKey, touch]);
   const [placement, setPlacement] = useState<AdvisorPlacement>(() => initialPlacement(placementMode));
   // Measure the full card once per layout. Measuring the strip as a new candidate would
   // immediately make the collision disappear and alternate between the two layouts.
@@ -947,7 +952,8 @@ export function Advisor() {
         // It is drawn once its place has stopped changing: a bubble that finds no clear place becomes a card for a frame before it takes a looser one.
         const settle = (at: AdvisorPlacement) => {
           const age = performance.now() - arrived.current!.at;
-          if (age > 1600 || !panning && age > 100 && placementEqual(committedPlacement.current, at)) {
+          // The map makes room for a selected unit 420 ms after the tap, and would slide it under a short card that is already out.
+          if (age > 1600 || !panning && age > (brief ? 600 : 100) && placementEqual(committedPlacement.current, at)) {
             // At rest until the map moves again, though the wait after a move is longer from here.
             if (!panning && !arrived.current!.done) moved.current.at = -Infinity;
             arrived.current!.done = true;
@@ -1058,8 +1064,7 @@ export function Advisor() {
         }
         if (nextLeft === null && slot < centre) nextLeft = slot + box.width / 2;
         const full = new DOMRect((nextLeft ?? innerWidth / 2) - box.width / 2, next ?? home, box.width, box.height);
-        // The first step has already said why (#5346).
-        if (touch && suggestion.current > 0 && !panning && cardCovers([...every.filter(isMust), ...panels], full)) setBriefStep(stepKey);
+        if (touch && suggestion.current > 0 && !panning && cardCovers([...every.filter(isMust), ...panels], full)) setCut((c) => c ?? { open: false }); // #5346
         const screen = readScreen(), man = screen && stageLayout('rest', screen).figure;
         const over = !!man && cardCovers([new DOMRect(man.left, man.top, man.width, man.height)], full);
         // The bubble gives up a city's banner where the card does. Never the minimap: the map's buttons stand on it (#4780).
@@ -1145,6 +1150,7 @@ export function Advisor() {
         {reply}
         {foot && <button className="advisor-link" aria-expanded={foot.expanded}
           onClick={() => setFoot({ ...foot, expanded: !foot.expanded })}>Why?</button>}
+        {shortened && !beside && !modal && !inPlacement && <button className="advisor-link" aria-expanded={cut.open} onClick={() => setCut({ open: !cut.open })}>Why?</button>}
         {welcome ? <button className="btn primary" onClick={() => markSeen('welcome')}>Continue {!touch && <Kbd>Return</Kbd>}</button>
           : suggestion.tip ? (suggestion.steps.some((st) => st.target)
               // A ring is the call to action; dismissing it stays a quiet link.

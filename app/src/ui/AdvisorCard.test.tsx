@@ -643,6 +643,7 @@ it('rings terrain-improvement and wonder Build/Queue cards even when the AI pick
   const firstMill = { q: city.pos.q + 1, r: city.pos.r };
   const secondMill = { q: city.pos.q + 2, r: city.pos.r };
   const ironMine = { q: city.pos.q, r: city.pos.r + 1 };
+  const secondIronMine = { q: city.pos.q, r: city.pos.r + 2 };
   const firstBareMine = { q: city.pos.q - 1, r: city.pos.r };
   const secondBareMine = { q: city.pos.q - 2, r: city.pos.r };
   const firstWonder = { q: city.pos.q, r: city.pos.r - 1 };
@@ -656,6 +657,7 @@ it('rings terrain-improvement and wonder Build/Queue cards even when the AI pick
         { ...base, item: { kind: 'Improvement' as const, tile: firstMill, improvement: 'LumberMill' as const }, improvement: { tile: firstMill, resource: null, gain: { ...zeroYields, production: 1 }, repair: false } },
         { ...base, item: { kind: 'Improvement' as const, tile: secondMill, improvement: 'LumberMill' as const }, improvement: { tile: secondMill, resource: null, gain: { ...zeroYields, production: 1 }, repair: false } },
         { ...base, item: { kind: 'Improvement' as const, tile: ironMine, improvement: 'Mine' as const }, improvement: { tile: ironMine, resource: 'Iron' as const, gain: { ...zeroYields, production: 2 }, repair: false } },
+        { ...base, item: { kind: 'Improvement' as const, tile: secondIronMine, improvement: 'Mine' as const }, improvement: { tile: secondIronMine, resource: 'Iron' as const, gain: { ...zeroYields, production: 2 }, repair: false } },
         { ...base, item: { kind: 'Improvement' as const, tile: firstBareMine, improvement: 'Mine' as const }, improvement: { tile: firstBareMine, resource: null, gain: { ...zeroYields, production: 1 }, repair: false } },
         { ...base, item: { kind: 'Improvement' as const, tile: secondBareMine, improvement: 'Mine' as const }, improvement: { tile: secondBareMine, resource: null, gain: { ...zeroYields, production: 1 }, repair: false } },
         { ...base, item: { kind: 'Wonder' as const, tile: firstWonder, building: 'GreatLibrary' as const }, wonder: { tile: firstWonder, lost: zeroYields } },
@@ -672,12 +674,16 @@ it('rings terrain-improvement and wonder Build/Queue cards even when the AI pick
   const millQueue = targetElement({ kind: 'control', name: 'queueBuild', value: millKey });
   expect(millQueue).toBeInstanceOf(HTMLButtonElement);
   expect(millQueue?.closest<HTMLElement>('.production-choice')?.dataset.terrainPlace).toBe('LumberMill');
-  // Bare-hill Mine target lands on the terrain-place Mine card, not the direct Iron Mine card.
+  // Bare-hill Mine target lands on the terrain-place Mine card, not the stacked Iron Mine card.
   const bareMineKey = itemKey({ kind: 'Improvement', tile: secondBareMine, improvement: 'Mine' });
   expect(control('build', bareMineKey)?.closest<HTMLElement>('.production-choice')?.dataset.terrainPlace).toBe('Mine');
-  // Direct resource Mine target still hits its exact card.
+  // Both tiles of a stacked resource Mine hit the stacked Iron Mine card, never the bare-hill Mine card.
   const ironMineKey = itemKey({ kind: 'Improvement', tile: ironMine, improvement: 'Mine' });
+  const secondIronMineKey = itemKey({ kind: 'Improvement', tile: secondIronMine, improvement: 'Mine' });
   expect(control('build', ironMineKey)?.closest<HTMLElement>('.production-choice')?.dataset.terrainPlace).toBeUndefined();
+  expect(control('build', ironMineKey)?.closest<HTMLElement>('.production-choice')?.dataset.resourceStack).toBe('Mine:Iron');
+  expect(control('build', secondIronMineKey)?.closest<HTMLElement>('.production-choice')?.dataset.terrainPlace).toBeUndefined();
+  expect(control('build', secondIronMineKey)?.closest<HTMLElement>('.production-choice')?.dataset.resourceStack).toBe('Mine:Iron');
   // World wonder target for a non-first site tile lands on the Great Library card.
   const wonderKey = itemKey({ kind: 'Wonder', tile: secondWonder, building: 'GreatLibrary' });
   const wonderBuild = control('build', wonderKey);
@@ -804,22 +810,48 @@ it('says which tile he asks for, and moves on to the next step once it is select
   expect(useAdvisor.getState().tileTarget).not.toEqual(scout.pos);
 });
 
-it.each([true, false])('from the second step, a card over a panel keeps only the step on a touch screen (touch: %s)', async (touch) => {
-  vi.stubGlobal('matchMedia', () => ({ matches: touch, addEventListener: () => {}, removeEventListener: () => {} }));
+it('on a touch screen, a second step over a panel is cut to the step and a way to the reason, afresh for each step and pointer', async () => {
+  let touch = true, room = false;
+  const listeners = new Set<() => void>();
+  vi.stubGlobal('matchMedia', () => ({ get matches() { return touch; }, addEventListener: (_: string, f: () => void) => listeners.add(f), removeEventListener: (_: string, f: () => void) => listeners.delete(f) }));
   const scout = view.units.find((u) => u.owner === view.me && u.kind === 'Scout')!;
   view.units = view.units.filter((u) => u.owner !== view.me || u === scout);
   view.cities = [];
   useAdvisor.setState({ seen: ['welcome', 'report', 'howToWin'] });
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
-    return this.classList.contains('advisor-card') ? new DOMRect(innerWidth / 2 - 170, 76, 340, 280) : this.classList.contains('unit-panel') ? new DOMRect(0, 60, innerWidth, 300) : new DOMRect();
+    return this.classList.contains('advisor-card') ? new DOMRect(innerWidth / 2 - 170, 76, 340, 280) : this.classList.contains('unit-panel') && !room ? new DOMRect(0, 60, innerWidth, 300) : new DOMRect();
   });
-  render(<div className="game"><div className="unit-panel" /><Advisor /></div>);
+  const select = (on: boolean) => act(() => useGame.setState({ selection: on ? { kind: 'unit', id: scout.id } : null }));
   const settle = () => act(() => new Promise((r) => setTimeout(r, 400))), brief = () => screen.getByTestId('advisor').classList.contains('brief');
+  const why = () => screen.queryByRole('button', { name: 'Why?', hidden: true });
+  // The lesson starts at its second step: the player never saw the first.
+  select(true);
+  render(<div className="game"><div className="unit-panel" /><Advisor /></div>);
+  await settle();
+  expect(screen.getByTestId('advisor').textContent).toContain('Step 2 of 2');
+  expect(brief()).toBe(true);
+  fireEvent.click(why()!);
+  await settle();
+  expect([brief(), why()!.getAttribute('aria-expanded')]).toEqual([false, 'true']);
+  fireEvent.click(why()!);
+  expect(brief()).toBe(true);
+  // The same step again, now with room for the whole card.
+  select(false); room = true;
   await settle();
   expect(brief()).toBe(false);
-  act(() => useGame.setState({ selection: { kind: 'unit', id: scout.id } }));
+  select(true);
   await settle();
-  expect(brief()).toBe(touch);
+  expect([brief(), why()]).toEqual([false, null]);
+  // Without room again, then with a mouse, and back.
+  room = false;
+  await settle();
+  expect(brief()).toBe(true);
+  for (const on of [false, true]) {
+    touch = on;
+    act(() => listeners.forEach((f) => f()));
+    await settle();
+    expect([brief(), !!why()]).toEqual([on, on]);
+  }
 });
 
 it.each([

@@ -36,6 +36,16 @@ for (const size of SIZES) for (const map of ['2d', '3d'] as const) for (const ki
   }
   await expect(advisor).toContainText(`Tap your ${kind}.`);
   const at = await hexPoint(page, unit.pos);
+  await page.evaluate(() => {
+    const places = new Set<string>();
+    Object.assign(window, { shortTipPlaces: places });
+    const look = () => {
+      const tip = document.querySelector('.advisor-card.brief:not(.settling)')?.getBoundingClientRect();
+      if (tip) places.add(`${Math.round(tip.x)},${Math.round(tip.y)}`);
+      requestAnimationFrame(look);
+    };
+    look();
+  });
   await page.touchscreen.tap(at.x, at.y);
   await expect(advisor).toContainText('Step 2 of 2');
   /** What the tip covers, by more than the 4 px that hide nothing. */
@@ -47,14 +57,54 @@ for (const size of SIZES) for (const map of ['2d', '3d'] as const) for (const ki
       for (const el of await page.locator(part).all()) if (await el.isVisible() && over((await el.boundingBox())!)) found.push(part);
     return found;
   };
-  await shot(page, size, `${kind}-step-2-${map}`);
   await expect(advisor).toBeVisible();
+  await shot(page, size, `${kind}-step-2-${map}`);
   await expect.poll(covered).toEqual([]);
+  if (size.width === 1000 && map === '3d') {
+    await expect(advisor).toHaveClass(/ brief/);
+    await expect(advisor.getByRole('button', { name: 'Ask your advisor' })).toBeVisible();
+    // It opens in its final place, once the map has made room for the unit.
+    await page.waitForTimeout(700);
+    expect(await page.evaluate(() => [...(window as unknown as { shortTipPlaces: Set<string> }).shortTipPlaces])).toHaveLength(1);
+  }
   if (kind === 'Scout') return;
   await page.getByRole('button', { name: 'Best spot' }).tap();
   await expect(site).toContainText('Place for a city');
-  await shot(page, size, `site-card-${map}`);
   await expect(advisor).toBeVisible();
+  await shot(page, size, `site-card-${map}`);
   await expect.poll(covered).toEqual([]);
   expect((await site.boundingBox())!.height).toBeGreaterThanOrEqual(160);
+});
+
+for (const size of SIZES) test(`a lesson that starts at its second step still says why ${size.name}`, async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: size.width, height: size.height });
+  await page.addInitScript(() => localStorage.setItem('legatum.map-view.v1', '3d'));
+  const game = diplomacyState(3, { strangers: true });
+  game.units = game.units.filter((u) => u.owner !== 0);
+  const scout = spawnUnit(game, 0, 'Scout', { q: 9, r: 8 }, false);
+  scout.hp = 50;
+  game.cities[0].producing = { kind: 'Building', building: 'Granary' };
+  game.players[0].research = 'Currency';
+  refreshVision(game);
+  await loadFixture(page, coreFixture(game), game.turn, true);
+  test.skip(!await page.evaluate(async () => !!await (navigator as unknown as { gpu?: { requestAdapter(): Promise<unknown> } }).gpu?.requestAdapter()), 'no graphics card');
+  await expect(page.locator('canvas.map-canvas')).toHaveAttribute('data-map-mode', '3d', { timeout: 60_000 });
+  const advisor = page.getByTestId('advisor');
+  for (const lesson of ['report', 'howToWin']) {
+    await expect(advisor).toHaveAttribute('data-advisor-id', lesson);
+    await advisor.getByRole('button', { name: /^(Got it|Not now)/ }).click();
+  }
+  await expect(advisor).toHaveAttribute('data-advisor-id', 'heal');
+  await expect(advisor).toContainText('Step 2 of 2');
+  await expect(advisor).toBeVisible();
+  await shot(page, size, 'heal-step-2');
+  const why = advisor.getByRole('button', { name: 'Why?' }), reason = advisor.getByText('This unit asks for orders at full health');
+  if (size.width === 1000) {
+    await expect(reason).toBeHidden();
+    await why.tap();
+  }
+  await expect(reason).toBeVisible();
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: test.info().outputPath('heal-why.png') });
 });
