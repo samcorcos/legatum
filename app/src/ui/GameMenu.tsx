@@ -139,8 +139,9 @@ function showSidebar(page: 'turn' | 'race', openRail?: (page: 'turn' | 'race') =
   const find = () => {
     if (leaving && !useEmpire.getState().empire) { leaving = false; openRail?.(page); }
     const button = [...document.querySelectorAll<HTMLButtonElement>(`button[aria-controls="${id}"]`)].find((b) => inPanel || !b.closest('.empire-panel'));
-    // They come back once a panel that closes has slid out, or the map has zoomed in. The rail is whole at once, and leaves out an empty list.
-    if (!button && !document.querySelector(`.d-rail[data-list="${page}"]`) && performance.now() - asked < wait) { requestAnimationFrame(find); return; }
+    // They come back once a panel that closes has slid out, or the map has zoomed in. The desktop rail's This Turn
+    // is whole at once, and leaves out an empty list; its race waits for the panel like the rest.
+    if (!button && !(page === 'turn' && document.querySelector('.d-rail[data-list="turn"]')) && performance.now() - asked < wait) { requestAnimationFrame(find); return; }
     const details = button?.closest('details');
     if (details) details.open = true;
     if (button?.getAttribute('aria-expanded') === 'false') button.click();

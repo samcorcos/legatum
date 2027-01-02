@@ -32,6 +32,25 @@ for (const desk of [false, true]) for (const [width, height] of [[1000, 600], [1
   await expect(orders).toHaveAttribute('aria-expanded', 'true');
 });
 
+for (const [width, height] of [[1000, 600], [1440, 900]]) test(`Rivals opens right after a city closes the side panel at ${width} in the desktop frame`, async ({ page }) => {
+  await page.setViewportSize({ width, height });
+  const game = citiesFixture();
+  game.cities[0].name = 'Rome';
+  await openGame(page, coreFixture(game), { turn: 2, waitTurn: 2, url: '/?client=wasm&desk=1' });
+  const search = page.getByRole('combobox', { name: 'Ask a question, or find anything in the game' });
+  // The race is drawn only once the side panel has slid out, so its rail stands empty for a moment.
+  for (const q of ['relations', 'rome', 'rivals']) {
+    await page.keyboard.press('Control+k');
+    await search.fill(q);
+    await expect(page.getByRole('option', { selected: true })).toBeVisible();
+    await search.press('Enter');
+    await expect(search).toHaveCount(0);
+  }
+  await expect(page.getByTestId('desk-rail')).toHaveAccessibleName('Victory race');
+  await expect(page.getByTestId('leader-ribbon-popover')).toBeVisible();
+  await expect(page.locator('#leader-ribbon-drawer button').first()).toBeFocused();
+});
+
 for (const [width, height] of [[1000, 600], [1440, 900]]) {
   test('command bar finds, explains and does things at ' + width, async ({ page }, testInfo) => {
     test.slow(); // A long tour: on a busy machine it passes the usual limit with every step passing.
