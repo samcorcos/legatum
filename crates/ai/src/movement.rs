@@ -293,11 +293,12 @@ impl Planner<'_> {
                         let base = view.tile_move_cost_for(u.owner, h);
                         base.filter(|_| {
                             view.index(h).is_some_and(|i| {
-                                !view.tile(h).is_some_and(|tile| {
-                                    tile.owner.is_some_and(|owner| {
-                                        view.at_war(u.owner, owner)
-                                            || declared.contains(&view.team_of(owner))
-                                    })
+                                view.tile(h).is_some_and(|tile| {
+                                    view.passage_allowed(u.owner, u.kind, tile.owner)
+                                        && !tile.owner.is_some_and(|owner| {
+                                            view.at_war(u.owner, owner)
+                                                || declared.contains(&view.team_of(owner))
+                                        })
                                 }) && !self.ctx.hostile_at[i]
                                     && !self.ctx.neutral_at[i]
                             })
