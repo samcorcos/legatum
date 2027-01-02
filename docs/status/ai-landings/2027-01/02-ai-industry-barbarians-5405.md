@@ -1,6 +1,6 @@
-# Normal AI Industry, Barbarian Camps, and Adaptation, 2 January 2027
+# AI Industry, Barbarian Camps, and Adaptation, 2 January 2027
 
-For [#5405](https://github.com/samcorcos/legatum/issues/5405), Normal AI now:
+For [#5405](https://github.com/samcorcos/legatum/issues/5405), the AI, at every level, now:
 
 - Scores the empire's first two `Factory` and `MunitionsWorks` builds on military and technology unlock value and lifts the food-surplus zeroing gate on `Factory` while owning fewer than two.
 - Suppresses redundant `Forge` builds and Forge-driven raw `Iron` buying when `Steel > 80` or when `AztecsNoHorses` holds no `Factory`, while keeping `Forge` priority and `Iron` demand intact for a needed second `Factory` prerequisite and for Germany's pending Ruhr Foundries goal.
