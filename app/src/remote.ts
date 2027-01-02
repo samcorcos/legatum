@@ -70,7 +70,7 @@ export type ClientMsg =
   | { type: 'ready'; game_id: string; turn: number; ready: boolean }
   | { type: 'forecast'; req_id: number; unit: number; target: Hex; mode: AttackMode }
   | { type: 'assault'; req_id: number; unit: number; target: Hex; mode: AttackMode; alongside: AlongsideAttack[]; movement?: AssaultMovement }
-  | { type: 'combined_forecast'; req_id: number; turn: number; queue_revision: number; target: Hex; attacks: CombinedAttackInput[]; departing?: number[] }
+  | { type: 'combined_forecast'; req_id: number; turn: number; queue_revision: number; target: Hex; attacks: CombinedAttackInput[]; departing?: number[]; staying?: number[] }
   /** Aircraft a raze would destroy; sent only when the host's welcome said `raze_aircraft`. */
   | { type: 'raze_aircraft'; req_id: number; city: number; orders: readonly Order[] }
   /** "What would it take?": sent only when the host's welcome said `deal_quotes`. */
@@ -1202,7 +1202,7 @@ export class RemoteClient implements GameClient {
     return null;
   }
 
-  combinedForecast(_player: number, target: Hex, attacks: CombinedAttackInput[], queueRevision = 0, departing: number[] = [], pendingPromotions: import('./types').PendingPromotion[] = [], pendingWars: number[] = []): CombinedUnitForecast | null {
+  combinedForecast(_player: number, target: Hex, attacks: CombinedAttackInput[], queueRevision = 0, departing: number[] = [], pendingPromotions: import('./types').PendingPromotion[] = [], pendingWars: number[] = [], staying: number[] = []): CombinedUnitForecast | null {
     if (!this.hostCombinedForecast) return null;
     const turn = this.cachedView?.turn ?? 0;
     if (queueRevision > this.combinedQueueRev) {
@@ -1212,12 +1212,12 @@ export class RemoteClient implements GameClient {
     }
     const rev = this.combinedQueueRev;
     const promoKey = pendingPromotions.map((p) => `${p.unit}=${p.perk}`).join(',');
-    const key = `${turn}:${rev}:${target.q},${target.r}:${attacks.map((a) => `${a.kind[0]}${a.unit}${a.path?.length ? `@${a.path.map((h) => `${h.q}.${h.r}`).join(';')}` : ''}`).join(',')}:${departing.join(',')}:${promoKey}:${pendingWars.join(',')}`;
+    const key = `${turn}:${rev}:${target.q},${target.r}:${attacks.map((a) => `${a.kind[0]}${a.unit}${a.path?.length ? `@${a.path.map((h) => `${h.q}.${h.r}`).join(';')}` : ''}${a.stop_on_block ? '!' : ''}`).join(',')}:${departing.join(',')}:${staying.join(',')}:${promoKey}:${pendingWars.join(',')}`;
     if (this.combinedForecasts.has(key)) return this.combinedForecasts.get(key) ?? null;
     if (![...this.combinedReq.values()].some((p) => p.key === key)) {
       const req_id = this.nextReq++;
       this.combinedReq.set(req_id, { key, turn, queue_revision: rev });
-      this.send({ type: 'combined_forecast', req_id, turn, queue_revision: rev, target, attacks, ...(departing.length > 0 ? { departing } : {}), ...(pendingPromotions.length > 0 ? { pending_promotions: pendingPromotions } : {}), ...(pendingWars.length > 0 ? { pending_wars: pendingWars } : {}) });
+      this.send({ type: 'combined_forecast', req_id, turn, queue_revision: rev, target, attacks, ...(departing.length > 0 ? { departing } : {}), ...(staying.length > 0 ? { staying } : {}), ...(pendingPromotions.length > 0 ? { pending_promotions: pendingPromotions } : {}), ...(pendingWars.length > 0 ? { pending_wars: pendingWars } : {}) });
     }
     return null;
   }

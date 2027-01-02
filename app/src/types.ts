@@ -124,6 +124,8 @@ export interface CombinedAttackInput {
   kind: CombinedAttackKind;
   /** Confirmed movement waypoints for a queued MoveUnitPath melee order. */
   path?: Hex[];
+  /** Stop instead of rerouting when `path` becomes blocked partway (`MoveUnitPath.stop_on_block`). */
+  stop_on_block?: boolean;
 }
 export interface CombinedAttacker {
   unit: number;

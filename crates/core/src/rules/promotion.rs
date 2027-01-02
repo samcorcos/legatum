@@ -1280,6 +1280,7 @@ mod tests {
                 unit: a,
                 kind: crate::forecast::CombinedAttackKind::Melee,
                 path: Vec::new(),
+                stop_on_block: false,
             }],
         )
         .expect("combined forecast");
@@ -1343,11 +1344,13 @@ mod tests {
                     unit: archer,
                     kind: crate::forecast::CombinedAttackKind::Ranged,
                     path: Vec::new(),
+                    stop_on_block: false,
                 },
                 crate::forecast::CombinedAttackInput {
                     unit: a,
                     kind: crate::forecast::CombinedAttackKind::Melee,
                     path: Vec::new(),
+                    stop_on_block: false,
                 },
             ],
         )

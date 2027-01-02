@@ -16,6 +16,7 @@ pub use cities::{BankruptcyForecast, DisbandForecast, ProductionStall};
 pub use combined::{
     CombinedAttackInput, CombinedAttackKind, CombinedAttacker, CombinedCityFire,
     CombinedUnitForecast, forecast_combined_attack, forecast_combined_attack_with_departing,
+    forecast_combined_attack_with_staying,
 };
 
 use crate::combat;
