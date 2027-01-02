@@ -1174,7 +1174,7 @@
     },
     {
      "k": "p",
-     "t": "**Hiring soldiers.** Select one of your camps or a soldier in a city’s build list to hire out one soldier per camp per turn. The soldier appears beside it after combat (refunded if cleared or blocked). See Celts for prices and when camps appear. Clearing camps in your land pays nothing; rivals still earn Gold."
+     "t": "**Hiring soldiers.** To hire, select one of your camps, or a soldier in a city’s build list. Each camp hires out one soldier a turn. The soldier appears beside the camp after combat (refunded if the camp is cleared or no tile beside it is free). See Celts for prices and when camps appear. You get no Gold for clearing a camp that appeared in your land or after your sack; rivals still do."
     },
     {
      "k": "p",
