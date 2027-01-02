@@ -30,7 +30,7 @@ import { createMapSurface, type MapSurface } from './mapSurface';
 import { MAX_ZOOM, MIN_ZOOM } from './gestures';
 import { useMapTouch } from './mapTouch';
 import { playedBoard } from './playedBoard';
-import { draw, perf } from './render';
+import { draw, perf, standsOf } from './render';
 import { dragged, LEAN_MAX, LEAN_MIN, NORMAL, setStance, useStance } from './stance';
 import { MapControls, TableControls } from './TableControls';
 import { tableStandIn } from './tableStandIn';
@@ -1940,6 +1940,25 @@ it('repaints the 2D overlay unclipped on plain 3D hover and order-confirm ripple
   expect(clip).not.toHaveBeenCalled();
   expect(vi.mocked(draw).mock.calls.length).toBeGreaterThan(0);
   expect(perf.overlayOnlyFrames).toBeGreaterThan(beforeOverlay);
+});
+
+it('a hover keeps everything the 3D board said about its picture, so no mark moves until the next full frame', () => {
+  const said = Object.fromEntries(Object.keys(standsOf({})).map((name) => [name, new Map()]));
+  vi.spyOn(surface, 'draw').mockImplementation((input) => { Object.assign(input, said); return true; });
+  rest();
+  act(() => hook().redraw());
+  frame();
+  const full = vi.mocked(draw).mock.lastCall![1];
+  perf.reset();
+  const at = hook().toScreen({ q: 7, r: 9 });
+  press('pointermove', at.x, at.y);
+  frame();
+  expect(perf.overlayOnlyFrames).toBe(1);
+  const quick = vi.mocked(draw).mock.lastCall![1];
+  expect(quick.hover).toEqual({ q: 7, r: 9 });
+  expect(quick.workSides).toBe(said.workSides);
+  const facts = standsOf(quick);
+  for (const [name, value] of Object.entries(standsOf(full))) expect(facts[name as keyof typeof facts], name).toBe(value);
 });
 
 it('still submits a 3D frame when a selected Settler hover changes its TablePage founding ring, or during recording / deferred retry', () => {
