@@ -178,8 +178,8 @@ fn pay_for_hires(
         let Order::HireUnit { camp, kind } = *order else {
             continue;
         };
-        let offered = (hire.soldiers.iter())
-            .find(|o| o.unit == kind && (o.blocker.is_none() || o.short_of_gold));
+        let offered =
+            (hire.soldiers.iter()).find(|o| o.unit == kind && (o.blocker.is_none() || o.short));
         if let Some(offer) = offered
             && hire.sites.iter().any(|s| s.at == camp)
             && !hired.contains_key(&camp)

@@ -51,6 +51,16 @@ describe('Celtic soldiers for hire', () => {
     expect(goldAfterPurchases({ ...rich, economy: { ...rich.economy, gold: 60 } }, two)).toBe(20);
     expect(goldAfterPurchases(rich, two, [{ index: 0, message: 'Refused' }])).toBe(70);
   });
+  it('a material freed this turn is there for a hire, and one still short says so', () => {
+    const at = (held: number) => {
+      const v = view();
+      v.hire!.soldiers = [{ unit: 'Phalangite', gold: 50, costs: [{ kind: 'Iron', amount: 10 }], blocker: 'Needs 10 Iron: you have 0', short: true }];
+      v.stockpiles = [{ kind: 'Iron', held, set_aside: 0, income: 0, coming: [], works: [], hint: '' }] as unknown as PlayerView['stockpiles'];
+      return hireChoices(v, v.hire!.sites[0], []).rows[0].reason;
+    };
+    expect(at(10)).toBeNull();
+    expect(at(0)).toContain('Iron');
+  });
   it('the capital’s own reason names the city', () => {
     const v = view(200);
     v.hire!.sites = [{ at: camp, capital: true }];

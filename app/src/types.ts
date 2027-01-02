@@ -2285,8 +2285,8 @@ export interface HireOption {
   costs?: { kind: SupplyKind; amount: number }[];
   /** Why it can't be hired now, before this turn's orders. */
   blocker?: string;
-  /** Only Gold is missing. */
-  short_of_gold?: boolean;
+  /** Only Gold or materials are missing, which this turn's orders may change. */
+  short?: boolean;
 }
 
 /** What end_turn returns. `turn` is the turn just resolved; `hash` is a u64 as a decimal string. */
