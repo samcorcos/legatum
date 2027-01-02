@@ -558,25 +558,10 @@ export const uniquePieceGain = (faction: Faction, sameAs?: string): string => {
   return piece ? [sameAs ? `${piece.effect}, ${sameAs}` : piece.effect, ...piece.rules.map((r) => r.replace(/\.$/, ''))].join('. ') : '';
 };
 const BYZANTIUM_LEGIONARY = uniquePieceText(UNIQUE_PIECE.Byzantium);
-/** Byzantium's rule break, Buy a city (core `buy_city`, rules 85): the card's rule; the Guide prints `byzantiumBuyCityDetail`. */
+/** Byzantium's rule break, Buy a city (core `buy_city`, rules 85); full pricing lives in the Guide under Cities & research. */
 export const BYZANTIUM_BUY_CITY = 'Buy a bordering rival city with Gold. The Gold goes to its owner.';
 /** Its price, the fall of Constantinople (core `buy_city::collapse`). */
 export const BYZANTIUM_COLLAPSE = 'Lose your capital and your empire falls. Armies keep the cities they hold; the rest become barbarian camps that raid the conqueror.';
-/** The fine print of Buy a city, from core's constants (the Guide and the faction tooltip). */
-export const byzantiumBuyCityDetail = (): string => {
-  const b = RULES.buyCity;
-  return [
-    'Buy a rival’s city that touches your land while you are at Peace or allied with its owner.',
-    'Capitals and original capitals are never for sale, nor is a city still resisting its capture.',
-    `The price is ${b.base} Gold, plus ${b.perPopulation} per population and ${b.buildingPercent}% of the Gold price of its buildings.`,
-    `Each Walls level adds ${b.wallsPercent}%, and each military unit of the owner’s team in or next to the city adds ${b.guardPercent}%.`,
-    'A city that holds VP costs double.',
-    `Each city you have already bought raises future prices by ${b.priorPurchasePercent}%.`,
-    'The sale completes when the turn ends: the city is yours with its population, buildings and land, and its owner gets the Gold.',
-    'You can buy one city per turn.',
-  ].join(' ');
-};
-export const BYZANTIUM_COLLAPSE_DETAIL = 'If a rival captures your capital and you don’t hold it again when that turn’s fighting ends, you are out of the game. Each army keeps the Byzantine cities it holds. Every other Byzantine city becomes a barbarian camp that raids the captor. The bigger the city, the more raiders its camp can hire.';
 export const SWISS_PASSES = 'Swiss units cross Mountains at the same movement cost as Hills.';
 export const SWISS_CHEAP_BUYS = 'You buy buildings and units at 175% of their Production cost in Gold (others pay 200%).';
 export const SWISS_CAPTURE_RULE = 'Lose a city and its captor takes that city’s share of your treasury, by population (twice that for your capital).';
@@ -675,7 +660,7 @@ export const FACTION_INFO: Record<Faction, FactionInfo> = {
   Sparta: factionInfo("sparta", "Sparta", "Train in the agoge. Hold the line.", `Spartan military units start at level 1, gain experience 50% faster, and alone can reach level 6, Spartan Veteran. Each level adds ${RULES.promotion.strengthPercent}% to a unit's strength. Hoplites gain +${HOPLITE_PHALANX_STRENGTH} strength next to another Hoplite. The melee line fights at full strength when wounded. Capturing a city fully heals Spartan melee units within 2 tiles.`, uniquePieceText(UNIQUE_PIECE.Sparta), `Settlers and non-military buildings cost 50% more Production, except Walls and its upgrades and the Agoge.`),
   Athens: factionInfo("athens", "Athens", "Debate in the agora. Study at the Lyceum.", "Every ruin also gives you 20 Science.", uniquePieceText(UNIQUE_PIECE.Athens), `Markets yield only +1 Gold instead of +3, at the normal ${RULES.buildingStats.Market.cost} Production cost. A rival that captures one of your cities gets one free technology you know and it lacks (once per city for each rival).`),
   Rome: factionInfo('rome', 'Rome', 'Serve the legion. Earn the land.', 'A full-health melee veteran (level 1 or higher) can found a city; the unit is consumed.', 'Legionary replaces the Phalangite: a city it founds starts at population 2. ' + uniquePieceText(UNIQUE_PIECE.Rome), 'Rome cannot train or buy Settlers.'),
-  Russia: factionInfo('russia', 'Russia', 'Endless land. Endless levies.', `Mass Conscription: land military units (melee, ranged, mounted; not Scouts or Aircraft) cost ${RULES.russiaConscriptionCostPercent}% Production and ${RULES.russiaConscriptionCostPercent}% Gold.`, `Conscript replaces Musketman: one build or purchase gives two, for 2 population, and each costs its own materials. ` + uniquePieceText(UNIQUE_PIECE.Russia), `Every land military unit requires city population 2+, consumes 1 population on training or purchase, and fights at −${RULES.russiaConscriptPenaltyPercent}% combat strength.`),
+  Russia: factionInfo('russia', 'Russia', 'Endless land. Endless levies.', `Mass Conscription: land military units (melee, ranged, mounted; not Scouts or Aircraft) cost ${RULES.russiaConscriptionCostPercent}% Production and ${RULES.russiaConscriptionCostPercent}% Gold.`, uniquePieceText(UNIQUE_PIECE.Russia), `Every land military unit requires city population 2+, consumes 1 population on training or purchase, and fights at −${RULES.russiaConscriptPenaltyPercent}% combat strength.`),
   Inca: factionInfo('inca', 'Inca', 'Stone, roads, and full granaries — no coin.', `Mit'a moneyless economy: unit upgrades cost 0 Gold, and zero Gold upkeep for armies or Alliances. Start with a Warak'aq instead of a Spearman. All Inca units spend 1 move to enter Hills or Forest, plus any river crossing cost.`, `Warak'aq replaces the Archer: +${RULES.specialUnitNumbers.warakaqHillsBonusPercent}% ranged strength from Hills. ` + uniquePieceText(UNIQUE_PIECE.Inca), `The Inca use no Gold. Each military unit beyond the first two costs ${RULES.incaMitaArmyFoodUpkeep} Food per turn from their cities.`),
 
 };

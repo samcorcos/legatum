@@ -6,7 +6,7 @@
 import {
   FLOWER_WARS, AZTEC_NO_HORSES, BUILDING_STATS, INDIA_CAPITAL_RADIUS, INDIA_NETWORK_PERCENT_PER_CITY, INDIA_NETWORK_RADIUS, INDIA_YIELD_PERCENT_PER_HEX, MONGOLS_SILK_ROAD,
   GERMANY_PROJECT_GOLD_PERCENT, GERMANY_PROJECT_SCIENCE_PERCENT, PROJECT_GOLD_PERCENT, PROJECT_SCIENCE_PERCENT, EGYPT_NILE_BUILD_PERCENT,
-  KESHIG_KIND, RULES, effectiveUnitCost, BYZANTIUM_BUY_CITY, BYZANTIUM_COLLAPSE, BYZANTIUM_COLLAPSE_DETAIL, byzantiumBuyCityDetail, SPECIAL_UNIT, TECH_NAME, UNIT_NAME, unitRequires, specialUnit, specialUnitEdge, specialUnitName, itemName, swissInterestRule, swissTollRule, SWISS_CHEAP_BUYS, SWISS_CAPTURE_RULE, SWISS_PASSES, unitStatsFor,
+  KESHIG_KIND, RULES, effectiveUnitCost, BYZANTIUM_BUY_CITY, BYZANTIUM_COLLAPSE, SPECIAL_UNIT, TECH_NAME, UNIT_NAME, unitRequires, specialUnit, specialUnitEdge, specialUnitName, itemName, swissInterestRule, swissTollRule, SWISS_CHEAP_BUYS, SWISS_CAPTURE_RULE, SWISS_PASSES, unitStatsFor,
 } from './data';
 import { pieceAgainst } from './pieceCompare';
 import type { BuildingKind, Faction, ProductionItem, TechId } from './types';
@@ -66,7 +66,6 @@ export interface FactionSheet {
 /** What Mass Conscription costs Russia's soldiers in strength. */
 const russiaFights = (percent: number) => ({
   price: `Your land military units fight at −${percent}% combat strength.`,
-  priceDetail: `All your land military units fight at −${percent}% combat strength, except Scouts and Aircraft.`,
 });
 
 /** A special unit or building shown as a painted card on the sheet. */
@@ -205,18 +204,24 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
     lore: 'The eastern Roman Empire held Constantinople for a thousand years. It took the Armenian kingdoms of Vaspurakan in 1021 and Ani in 1045 when their kings ceded them for estates and titles.',
     ratings: { aggression: 2, economy: 3, complexity: 4 },
     pairs: [
-      { strength: BYZANTIUM_BUY_CITY, strengthDetail: byzantiumBuyCityDetail(), price: BYZANTIUM_COLLAPSE, priceDetail: BYZANTIUM_COLLAPSE_DETAIL, strengthIcon: 'yield-gold', priceIcon: 'capital' },
+      {
+        strength: BYZANTIUM_BUY_CITY,
+        strengthDetail: `${BYZANTIUM_BUY_CITY} See Buying a city (Byzantium) under Cities & research for prices and limits.`,
+        price: BYZANTIUM_COLLAPSE,
+        strengthIcon: 'yield-gold',
+        priceIcon: 'capital',
+      },
       {
         strength: 'Your capital receives half the Production and half the surplus Food of every other city.',
-        strengthDetail: 'Each turn, every other Byzantine city sends half its Production and half the Food left after its people eat to the capital. No road is needed. If roads join a city to the capital, the Food it sends gets the usual road bonus. A city that is occupied, resisting or being razed sends nothing. If you have no capital that can receive it, each city keeps what it makes.',
+        strengthDetail: 'Every other city sends half its Production and half its surplus Food to the capital each turn, with no road needed. Roads to the capital add the usual Food bonus. Occupied, resisting and razed cities send nothing, and without a capital each city keeps what it makes.',
         strengthIcon: 'yield-production',
         price: 'Your other cities keep only half of their Production and surplus Food.',
-        priceDetail: 'You can’t turn this off, and Byzantine cities don’t share Food with each other by road.',
+        priceDetail: 'This stays on, and Byzantine cities don’t share Food with each other.',
         priceIcon: 'ui-trend-down',
       },
       {
         strength: `Your capital works land up to ${RULES.territory.capitalReach} tiles away.`,
-        strengthDetail: `Your capital works, buys and improves tiles up to ${RULES.territory.capitalReach} tiles away. Every other city reaches ${RULES.territory.workRadius} tiles. Two cities never work the same tile: it stays with the city that has it while that city can reach it. If the capital moves or is lost, the old one reaches ${RULES.territory.workRadius} tiles again at once.`,
+        strengthDetail: `Your capital works, buys and improves tiles up to ${RULES.territory.capitalReach} tiles away; other cities reach ${RULES.territory.workRadius}. A tile stays with its city while in reach, and a former capital drops back to ${RULES.territory.workRadius} tiles at once.`,
         strengthIcon: 'city',
       },
       specialRow('Byzantium', 'unit-tagmatic'),
@@ -246,7 +251,7 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
     pairs: [
       {
         strength: 'Hire soldiers with Gold at barbarian camps in or near your land.',
-        strengthDetail: `A camp in your land, or within ${RULES.celtsHireRange} tiles of one of your cities, hires out one soldier a turn of any kind you know. You pay 1 Gold per Production, plus the usual materials. The soldier appears beside the camp after combat and can act next turn. If it can’t appear, you pay nothing. You start with one camp. Every ${RULES.campInterval} turns another appears in your land if a free tile is at least ${RULES.campDistance} tiles from every other camp and every rival city. With no camp and no such tile, your capital hires one soldier a turn instead.`,
+        strengthDetail: `Each known camp in your land or within ${RULES.celtsHireRange} tiles of your city hires one land soldier a turn for 1 Gold per Production plus materials. It appears beside the camp after combat and acts next turn; if the camp is cleared or no tile beside it is free, you get everything back. You start with one camp, and another appears in your land every ${RULES.campInterval} turns at least ${RULES.campDistance} tiles from other camps and rival cities. With none and no room, your capital hires instead.`,
         strengthIcon: 'unit-spearman',
         price: 'Your cities can’t train or buy soldiers.',
         priceDetail: 'Your cities can’t train or buy soldiers. They still build Scouts, Settlers and aircraft. Rivals can clear your camps.',
@@ -258,7 +263,7 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
         strengthIcon: 'ui-camp',
         priceIcon: 'ui-trend-down',
       },
-      { strength: `Burning a city pays you ${RULES.celtsSackGoldPerPopulation} Gold per population and raises a warband camp.`, strengthDetail: `A sack carries off ${RULES.celtsSackGoldPerPopulation} Gold per population and raises a warband camp near the ruins.`, price: 'Celts burn the cities they capture, except original capitals.', priceDetail: 'Celts burn the cities they capture, except original capitals, which they keep. A city you founded comes home intact when you retake it.', strengthIcon: 'yield-gold', priceIcon: 'city' },
+      { strength: `Burning a city pays you ${RULES.celtsSackGoldPerPopulation} Gold per population and raises a warband camp.`, price: 'Celts burn the cities they capture, except original capitals.', strengthIcon: 'yield-gold', priceIcon: 'city' },
       specialRow('Celts', 'unit-gaesatae'),
     ],
     counteredBy: 'Garrison your cities and build Walls: a sacked city is gone, but a held one costs the Celts their army.',
@@ -311,9 +316,9 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
     pairs: [
       {
         strength: `Your land military units cost ${100 - RULES.russiaConscriptionCostPercent}% less.`,
-        strengthDetail: `Mass Conscription takes ${100 - RULES.russiaConscriptionCostPercent}% off the Production and Gold cost of land military units (melee, ranged and mounted; Scouts and Aircraft are unaffected).`,
+        strengthDetail: `Land military units cost ${100 - RULES.russiaConscriptionCostPercent}% less Production and Gold (melee, ranged and mounted; Scouts and Aircraft are unaffected).`,
         price: 'Each land military unit costs 1 population.',
-        priceDetail: 'A city needs population 2 or more to train or buy a land military unit, which takes 1 population. Two Conscripts come together and take 2, so the city needs 3.',
+        priceDetail: 'A city needs population 2 or more to train or buy a land military unit, which takes 1 population.',
         strengthIcon: 'unit-spearman',
         priceIcon: 'milestone-twenty-population',
       },
@@ -331,7 +336,6 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
         strengthIcon: 'building-mill',
         onCard: true,
       },
-      specialRow('Russia', 'unit-musketman'),
     ],
     counteredBy: 'Strike frontier cities of population 1: they cannot conscript defenders. Pillage Farms and Zemstvos.',
   },

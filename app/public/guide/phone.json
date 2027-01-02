@@ -352,7 +352,7 @@
     },
     {
      "k": "p",
-     "t": "**Sharing Food.** Your cities linked by road automatically share half the Food left after feeding their people. Shared Food gets a 10% bonus. Railways raises it to 20% and Refrigeration to 30%. The hungriest cities get Food first. All connected cities split what remains equally for growth. A city’s Food breakdown lists what it sent by road and what it received. Each city keeps its own reserves. A city that grows on imports may starve if its supply is cut. Byzantium’s other cities instead send half their Production and half their surplus Food straight to the capital, and the capital works land up to 5 tiles away."
+     "t": "**Sharing Food.** Your cities linked by road automatically share half the Food left after feeding their people. Shared Food gets a 10% bonus. Railways raises it to 20% and Refrigeration to 30%. The hungriest cities get Food first. All connected cities split what remains equally for growth. A city’s Food breakdown lists what it sent by road and what it received. Each city keeps its own reserves. A city that grows on imports may starve if its supply is cut. Byzantium sends supply to its capital instead."
     },
     {
      "k": "p",
@@ -1238,7 +1238,7 @@
     },
     {
      "k": "p",
-     "t": "**Hiring soldiers.** To hire, select one of your camps, or a soldier in a city’s build list. Each camp hires out one soldier a turn. The soldier appears beside the camp after combat. If the camp is cleared that turn, or no tile beside it is free, you get everything back. Clearing a camp that appeared in your land pays you nothing. Rivals still earn the usual Gold for it."
+     "t": "**Hiring soldiers.** Select one of your camps, or a soldier in a city’s build list, to hire; see Celts for prices and camp spawns. Clearing a camp that appeared in your land pays you nothing, while rivals still earn the usual Gold."
     },
     {
      "k": "p",
@@ -1246,7 +1246,7 @@
     },
     {
      "k": "p",
-     "t": "A sack also raises a Celtic warband camp, with its guard and scout, on a free tile within 3 tiles of the ruins, in unowned land or Celtic territory. A tile in the territory of a Celtic city that has no camp yet comes first. If the camp is in your land or within 3 tiles of your city, it hires out soldiers to you. If there is no such tile, there is no camp."
+     "t": "A sack also raises a warband camp on a free unowned or Celtic tile within 3 tiles of the ruins, preferring a Celtic city with no camp. If no tile fits, none appears."
     },
     {
      "k": "p",
@@ -1826,23 +1826,23 @@
     },
     {
      "k": "p",
-     "t": "**Strength:** Buy a rival’s city that touches your land while you are at Peace or allied with its owner. Capitals and original capitals are never for sale, nor is a city still resisting its capture. The price is 75 Gold, plus 25 per population and 20% of the Gold price of its buildings. Each Walls level adds 25%, and each military unit of the owner’s team in or next to the city adds 20%. A city that holds VP costs double. Each city you have already bought raises future prices by 50%. The sale completes when the turn ends: the city is yours with its population, buildings and land, and its owner gets the Gold. You can buy one city per turn."
+     "t": "**Strength:** Buy a bordering rival city with Gold. The Gold goes to its owner. See Buying a city (Byzantium) under Cities & research for prices and limits."
     },
     {
      "k": "p",
-     "t": "**Price:** If a rival captures your capital and you don’t hold it again when that turn’s fighting ends, you are out of the game. Each army keeps the Byzantine cities it holds. Every other Byzantine city becomes a barbarian camp that raids the captor. The bigger the city, the more raiders its camp can hire."
+     "t": "**Price:** Lose your capital and your empire falls. Armies keep the cities they hold; the rest become barbarian camps that raid the conqueror."
     },
     {
      "k": "p",
-     "t": "**Strength:** Each turn, every other Byzantine city sends half its Production and half the Food left after its people eat to the capital. No road is needed. If roads join a city to the capital, the Food it sends gets the usual road bonus. A city that is occupied, resisting or being razed sends nothing. If you have no capital that can receive it, each city keeps what it makes."
+     "t": "**Strength:** Every other city sends half its Production and half its surplus Food to the capital each turn, with no road needed. Roads to the capital add the usual Food bonus. Occupied, resisting and razed cities send nothing, and without a capital each city keeps what it makes."
     },
     {
      "k": "p",
-     "t": "**Price:** You can’t turn this off, and Byzantine cities don’t share Food with each other by road."
+     "t": "**Price:** This stays on, and Byzantine cities don’t share Food with each other."
     },
     {
      "k": "p",
-     "t": "**Strength:** Your capital works, buys and improves tiles up to 5 tiles away. Every other city reaches 3 tiles. Two cities never work the same tile: it stays with the city that has it while that city can reach it. If the capital moves or is lost, the old one reaches 3 tiles again at once."
+     "t": "**Strength:** Your capital works, buys and improves tiles up to 5 tiles away; other cities reach 3. A tile stays with its city while in reach, and a former capital drops back to 3 tiles at once."
     },
     {
      "k": "p",
@@ -1914,7 +1914,7 @@
     },
     {
      "k": "p",
-     "t": "**Strength:** A camp in your land, or within 3 tiles of one of your cities, hires out one soldier a turn of any kind you know. You pay 1 Gold per Production, plus the usual materials. The soldier appears beside the camp after combat and can act next turn. If it can’t appear, you pay nothing. You start with one camp. Every 6 turns another appears in your land if a free tile is at least 6 tiles from every other camp and every rival city. With no camp and no such tile, your capital hires one soldier a turn instead."
+     "t": "**Strength:** Each known camp in your land or within 3 tiles of your city hires one land soldier a turn for 1 Gold per Production plus materials. It appears beside the camp after combat and acts next turn; if the camp is cleared or no tile beside it is free, you get everything back. You start with one camp, and another appears in your land every 6 turns at least 6 tiles from other camps and rival cities. With none and no room, your capital hires instead."
     },
     {
      "k": "p",
@@ -1930,11 +1930,11 @@
     },
     {
      "k": "p",
-     "t": "**Strength:** A sack carries off 60 Gold per population and raises a warband camp near the ruins."
+     "t": "**Strength:** Burning a city pays you 60 Gold per population and raises a warband camp."
     },
     {
      "k": "p",
-     "t": "**Price:** Celts burn the cities they capture, except original capitals, which they keep. A city you founded comes home intact when you retake it."
+     "t": "**Price:** Celts burn the cities they capture, except original capitals."
     },
     {
      "k": "p",
@@ -2238,15 +2238,15 @@
     },
     {
      "k": "p",
-     "t": "**Strength:** Mass Conscription takes 75% off the Production and Gold cost of land military units (melee, ranged and mounted; Scouts and Aircraft are unaffected)."
+     "t": "**Strength:** Land military units cost 75% less Production and Gold (melee, ranged and mounted; Scouts and Aircraft are unaffected)."
     },
     {
      "k": "p",
-     "t": "**Price:** A city needs population 2 or more to train or buy a land military unit, which takes 1 population. Two Conscripts come together and take 2, so the city needs 3."
+     "t": "**Price:** A city needs population 2 or more to train or buy a land military unit, which takes 1 population."
     },
     {
      "k": "p",
-     "t": "**Price:** All your land military units fight at −20% combat strength, except Scouts and Aircraft."
+     "t": "**Price:** Your land military units fight at −20% combat strength."
     },
     {
      "k": "p",
@@ -2258,11 +2258,7 @@
     },
     {
      "k": "p",
-     "t": "**Strength:** Conscript replaces the Musketman: one build or purchase gives two, for 2 population, and each costs its own materials."
-    },
-    {
-     "k": "p",
-     "t": "Conscript replaces Musketman: one build or purchase gives two, for 2 population, and each costs its own materials. Zemstvo replaces Mill: 200 Production, +4 Food, +1 Production. Needs Feudalism."
+     "t": "Zemstvo replaces Mill: 200 Production, +4 Food, +1 Production. Needs Feudalism."
     },
     {
      "k": "p",
