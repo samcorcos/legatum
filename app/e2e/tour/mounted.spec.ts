@@ -216,9 +216,9 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     const guide = page.getByRole('dialog', { name: 'How to Play', exact: true });
     await expect(guide).toBeVisible();
     await guide.getByRole('navigation', { name: 'How to Play chapters' }).getByRole('button').filter({ hasText: 'Simultaneous combat' }).click();
-    const p = guide.locator('p', { hasText: 'The matchup is a number' });
+    const p = guide.locator('p', { hasText: 'A newer unit can outweigh' });
     await p.scrollIntoViewIfNeeded();
-    await expect(p).toContainText('Mounted units and armour get +40% charging ranged units in every era, but get no bonus when ranged units shoot at them');
+    await expect(p).toContainText('Mounted units and armour get +40% charging ranged units in every era (not when shot at)');
     await saveText(size, '40-guide-class-section', await p.evaluate((el) => {
       let text = '';
       // The heading above the paragraph, if any, and the paragraphs around it.
@@ -229,7 +229,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await page.evaluate((txt) => {
       const el = [...document.querySelectorAll('dialog p')].find((x) => x.textContent?.includes(txt as string));
       el?.scrollIntoView({ block: 'center' });
-    }, 'The matchup is a number');
+    }, 'A newer unit can outweigh');
     await shot(page, size, '40-guide-class-section');
   });
 });

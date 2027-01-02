@@ -15,8 +15,10 @@ it('counts a default withdrawal as a departure, never a charge or a second move'
   const to = neighbors(unit.pos)[0];
   unit.exit_path = [to];
   expect(departingFriendlyUnits(view, [])).toEqual([unit.id]);
+  expect(departingFriendlyUnits(view, [], false)).toEqual([]);
   expect(assaultAlongside(view, -1, to, [])).toEqual([]);
   expect(departingFriendlyUnits(view, [{ type: 'MoveUnit', unit: unit.id, to }])).toEqual([unit.id]);
+  expect(departingFriendlyUnits(view, [{ type: 'MoveUnit', unit: unit.id, to }], false)).toEqual([unit.id]);
   expect(departingFriendlyUnits(view, [{ type: 'DisbandUnit', unit: unit.id }])).toEqual([]);
   unit.exit_path = [];
   expect(departingFriendlyUnits(view, [])).toEqual([]);

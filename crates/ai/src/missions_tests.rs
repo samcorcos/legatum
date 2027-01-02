@@ -285,7 +285,7 @@ fn muster_trains_what_is_missing_and_lets_the_units_leave() {
     assert_eq!(build(&late), None, "obsolete options cannot advance Muster");
     // The units need not stay: nobody is called back to the city.
     let mut p = normal(&v);
-    p.mission_troops(&[&v.units[0], &v.units[1]]);
+    p.mission_troops(&[&v.units[0], &v.units[1]], &[]);
     assert!(p.orders.is_empty());
     for d in &mut v.missions[0].deeds {
         (d.have, d.done) = (d.need, true);
@@ -311,13 +311,92 @@ fn garrison_home_defence_and_veterans_draw_defenders() {
         let mut v = fixture(test);
         v.units[1].level = 4;
         let mut p = normal(&v);
-        p.mission_troops(&[&v.units[1]]);
+        p.mission_troops(&[&v.units[1]], &[]);
         assert!(
             p.orders
                 .iter()
                 .any(|o| matches!(o,Order::MoveUnit{to,..} if to.distance(v.cities[0].pos)<=1))
         );
     }
+}
+
+/// Our city 9 beside the mission's city 1, and the soldiers in `at` instead of the fixture's.
+fn two_cities(test: fn(Deed) -> bool, at: &[Hex]) -> PlayerView {
+    let mut v = fixture(test);
+    let (mut city, soldier) = (v.cities[0].clone(), v.units[1].clone());
+    (city.id, city.pos) = (CityId(9), off(7, 3));
+    v.cities.push(city);
+    v.units = (at.iter().zip(10..))
+        .map(|(&pos, id)| {
+            let mut u = soldier.clone();
+            (u.id, u.pos) = (UnitId(id), pos);
+            u
+        })
+        .collect();
+    v
+}
+
+/// The soldiers that may leave and those posted, when `city` faces `percent` of one's strength.
+fn soldiers(v: &PlayerView, city: u32, percent: i32) -> (Vec<u32>, Vec<u32>) {
+    let mut p = normal(v);
+    let own = crate::analysis::defense_power(v, &v.units[0]);
+    for i in 0..p.ctx.own_cities.len() {
+        p.ctx.threat[i] = i32::from(p.ctx.own_cities[i].id == CityId(city)) * own * percent / 100;
+    }
+    let army: Vec<_> = v.units.iter().collect();
+    let (spare, posted) = p.mission_soldiers(&army);
+    let ids = |us: Vec<&UnitView>| us.iter().map(|u| u.id.0).collect();
+    (ids(spare), ids(posted))
+}
+
+/// A threatened city keeps the soldier it needs, whether that soldier already stands beside it or
+/// is one step away. Otherwise a mission calls it off and the city calls it back, turn after turn.
+#[test]
+fn a_soldier_a_city_needs_is_not_spare_on_either_side_of_the_walk() {
+    let garrison = |d| matches!(d, Deed::Garrison { .. });
+    for pos in [off(6, 3), off(5, 3), off(4, 3)] {
+        let (spare, _) = soldiers(&two_cities(garrison, &[pos]), 9, 50);
+        assert!(spare.is_empty(), "needed at {pos:?}");
+        let (spare, _) = soldiers(&two_cities(garrison, &[pos, off(7, 3)]), 9, 50);
+        assert_eq!(spare, [10], "another soldier holds it, {pos:?}");
+    }
+}
+
+#[test]
+fn two_soldiers_do_not_both_leave_on_the_others_account() {
+    let garrison = |d| matches!(d, Deed::Garrison { .. });
+    let v = two_cities(garrison, &[off(6, 3), off(7, 3), off(8, 3)]);
+    assert_eq!(soldiers(&v, 9, 80), (vec![10, 11], vec![12]));
+    assert_eq!(soldiers(&v, 9, 180), (vec![10], vec![11, 12]));
+    assert_eq!(soldiers(&v, 9, 0), (vec![10, 11, 12], vec![]));
+    // Nobody is pinned to a city that falls even with them: the defence decides.
+    assert_eq!(soldiers(&v, 9, 400), (vec![], vec![]));
+}
+
+/// The guard of a threatened mission city serves that mission, and no other mission takes it.
+#[test]
+fn a_needed_guard_serves_only_the_mission_where_it_stands() {
+    let v = two_cities(|d| matches!(d, Deed::Garrison { .. }), &[off(4, 3)]);
+    assert_eq!(soldiers(&v, 1, 50), (vec![], vec![10]));
+    let moved = |city| {
+        let mut v = v.clone();
+        v.missions[0].city = Some(CityId(city));
+        let mut p = normal(&v);
+        p.mission_troops(&[], &[&v.units[0]]);
+        (p.has_acted(UnitId(10)), p.orders)
+    };
+    let (held, orders) = moved(1);
+    assert!(held, "on guard for the mission here");
+    assert!(
+        !orders
+            .iter()
+            .any(|o| matches!(o, Order::MoveUnit { .. } | Order::MoveUnitPath { .. }))
+    );
+    assert_eq!(
+        moved(9),
+        (false, vec![]),
+        "not fetched by the mission elsewhere"
+    );
 }
 
 #[test]
@@ -329,7 +408,7 @@ fn veterans_deed_releases_defenders_once_done() {
         d.done = true;
     }
     let mut p = normal(&v);
-    p.mission_troops(&[&v.units[1]]);
+    p.mission_troops(&[&v.units[1]], &[]);
     assert!(
         !p.orders
             .iter()
@@ -1964,4 +2043,282 @@ fn the_mongols_need_enough_population_within_reach_to_start_razing() {
     assert!(!starts(&v));
     v.cities[1].population = 16;
     assert!(starts(&v));
+}
+
+#[test]
+fn garrison_mission_respects_combat_floor_and_weighs_build_time() {
+    let mut v = fixture(|d| matches!(d, Deed::Garrison { .. }));
+    // Clear existing units so the city needs a garrison unit.
+    v.units.clear();
+    // Era 5 (1-indexed `era = 5` => 0-indexed `era_of(me) = 4`, so `city_combat_floor >= 3`).
+    v.players[0].era = 5;
+    v.research.known = vec![
+        TechId::BronzeWorking,
+        TechId::IronWorking,
+        TechId::Feudalism,
+        TechId::Gunpowder,
+        TechId::PikeAndShot,
+        TechId::Rifling,
+    ];
+    assert_eq!(v.era_of(v.me), 4);
+    let make_opt = |base: &legatum_core::view::ProductionOption,
+                    unit: UnitKind,
+                    turns: i32,
+                    blocker: Option<&str>| {
+        let mut o = base.clone();
+        o.item = Item::Unit { unit };
+        o.turns = turns;
+        o.resource_blocker = blocker.map(str::to_string);
+        o.no_room = false;
+        o
+    };
+    let template = v.cities[0].detail.as_ref().unwrap().options[0].clone();
+    // Spearman (era 0, 2t), Phalangite (era 1, 3t), Pikeman (era 2, 4t),
+    // Musketman (era 3, 3t), Cavalry (era 4, 15t), Rifleman (era 4, 40t).
+    v.cities[0].detail.as_mut().unwrap().options = vec![
+        make_opt(&template, UnitKind::Spearman, 2, None),
+        make_opt(&template, UnitKind::Phalangite, 3, None),
+        make_opt(&template, UnitKind::Pikeman, 4, None),
+        make_opt(&template, UnitKind::Musketman, 3, None),
+        make_opt(&template, UnitKind::Cavalry, 15, None),
+        make_opt(&template, UnitKind::Rifleman, 40, None),
+    ];
+
+    // 1. Among units passing `city_combat_floor` (era >= 3), a fast 3-turn Musketman beats both
+    //    cheaper obsolete fodder (Spearman/Phalangite/Pikeman) and much slower top-era units
+    //    (15-turn Cavalry, 40-turn Rifleman).
+    assert_eq!(
+        build(&v),
+        Some(Item::Unit {
+            unit: UnitKind::Musketman
+        }),
+        "Deed::Garrison must prefer fast floor-passing Musketman over obsolete fodder and 15t/40t units"
+    );
+
+    // 2. When Musketman is resource-blocked, 15-turn Cavalry beats 40-turn Rifleman while still
+    //    excluding obsolete Spearman/Phalangite/Pikeman.
+    let mut blocked_musket = v.clone();
+    blocked_musket.cities[0].detail.as_mut().unwrap().options[3].resource_blocker =
+        Some("Needs Niter".into());
+    assert_eq!(
+        build(&blocked_musket),
+        Some(Item::Unit {
+            unit: UnitKind::Cavalry
+        }),
+        "Deed::Garrison must prefer faster eligible Cavalry over 40-turn Rifleman and obsolete fodder"
+    );
+
+    // 3. When every unit >= floor is blocked, fall back gracefully to the highest-era buildable unit.
+    let mut fallback = blocked_musket.clone();
+    fallback.cities[0].detail.as_mut().unwrap().options[4].resource_blocker =
+        Some("Needs Horses".into());
+    fallback.cities[0].detail.as_mut().unwrap().options[5].resource_blocker =
+        Some("Needs Steel".into());
+    assert_eq!(
+        build(&fallback),
+        Some(Item::Unit {
+            unit: UnitKind::Pikeman
+        }),
+        "Deed::Garrison fallback must pick highest-era buildable military unit"
+    );
+}
+
+#[test]
+fn mission_buys_skips_garrison_units_but_buys_swiss_mission_buildings_and_muster() {
+    // (a) A non-Swiss faction must NOT spend Gold in `mission_buys` on a `Deed::Garrison`-only unit,
+    //     even when it takes >3 turns and Gold is plentiful (production still trains it).
+    let (gar_faction, gar_slot) = Faction::ALL
+        .into_iter()
+        .filter(|&f| f != Faction::Switzerland)
+        .find_map(|f| {
+            Slot::all()
+                .find(|s| {
+                    s.mission(f)
+                        .deeds
+                        .iter()
+                        .any(|d| matches!(d, Deed::Garrison { .. }))
+                })
+                .map(|s| (f, s))
+        })
+        .expect("non-Swiss mission with Deed::Garrison");
+    let mut v_gar = fixture(|d| matches!(d, Deed::Garrison { .. }));
+    v_gar.units.clear();
+    v_gar.players[0].faction = gar_faction;
+    v_gar.economy.gold = 3000;
+    v_gar.missions[0].chapter = gar_slot.chapter;
+    v_gar.missions[0].route = gar_slot.route;
+    v_gar.missions[0].deeds = gar_slot
+        .mission(gar_faction)
+        .deeds
+        .iter()
+        .map(|d| DeedProgress {
+            have: if matches!(d, Deed::Garrison { .. }) {
+                0
+            } else {
+                1
+            },
+            need: 1,
+            done: !matches!(d, Deed::Garrison { .. }),
+            now: None,
+            saved: None,
+            total: None,
+        })
+        .collect();
+    let template = v_gar.cities[0].detail.as_ref().unwrap().options[0].clone();
+    let mut unit_opt = template.clone();
+    unit_opt.item = Item::Unit {
+        unit: UnitKind::Pikeman,
+    };
+    unit_opt.turns = 10;
+    unit_opt.buy_cost = Some(200);
+    unit_opt.buy_block = None;
+    unit_opt.resource_blocker = None;
+    unit_opt.no_room = false;
+    v_gar.cities[0].detail.as_mut().unwrap().options = vec![unit_opt];
+    let mut p_gar = normal(&v_gar);
+    p_gar.mission_buys();
+    assert!(
+        !p_gar
+            .orders
+            .iter()
+            .any(|o| matches!(o, Order::BuyItem { .. })),
+        "mission_buys must not buy a unit wanted only for Deed::Garrison: {:?}",
+        p_gar.orders
+    );
+    assert_eq!(
+        build(&v_gar),
+        Some(Item::Unit {
+            unit: UnitKind::Pikeman
+        }),
+        "mission_production must still train the Deed::Garrison unit"
+    );
+
+    // (b) Switzerland at War (hoard released by `swiss_hoard_any_war`, still below 5,000 Gold)
+    //     must still be able to buy a mission building in `mission_buys`.
+    let (swiss_slot, building_kind) = Slot::all()
+        .find_map(|s| {
+            s.mission(Faction::Switzerland)
+                .deeds
+                .iter()
+                .find_map(|d| match *d {
+                    Deed::Build(b) if b != B::Walls && !data::is_great_work(b) => Some((s, b)),
+                    _ => None,
+                })
+        })
+        .expect("Switzerland mission with buyable Deed::Build");
+    let mut v_swiss = ViewBuilder::new(24, 12)
+        .faction(Faction::Switzerland)
+        .known_techs(&TechId::ALL)
+        .gold(3000)
+        .city_with_detail(1, ME, off(3, 3), 12)
+        .city(2, ME, off(9, 3), 5)
+        .city(3, ENEMY, off(19, 3), 4)
+        .build();
+    v_swiss.players[0].faction_goal_done = false;
+    v_swiss.turn = 80;
+    v_swiss.economy.gold_per_turn.total = 100;
+    v_swiss.diplomacy.legacy = false;
+    v_swiss.diplomacy.deals = true;
+    v_swiss.diplomacy.met = vec![TeamId(2)];
+    at_war_with_enemy(&mut v_swiss);
+    v_swiss.missions.push(MissionView {
+        targets: Vec::new(),
+        demand: None,
+        travellers: Default::default(),
+        player: ME,
+        chapter: swiss_slot.chapter,
+        route: swiss_slot.route,
+        status: Status::Active,
+        blocker: None,
+        city: Some(CityId(1)),
+        city_name: None,
+        since: Some(12),
+        prize_given: false,
+        prize_use: None,
+        muster: None,
+        deeds: swiss_slot
+            .mission(Faction::Switzerland)
+            .deeds
+            .iter()
+            .map(|d| DeedProgress {
+                have: if matches!(d, Deed::Build(_)) { 0 } else { 1 },
+                need: 1,
+                done: !matches!(d, Deed::Build(_)),
+                now: None,
+                saved: None,
+                total: None,
+            })
+            .collect(),
+        stand_in: None,
+        next: None,
+        cities: Vec::new(),
+    });
+    // Also attach Switzerland's Great Deed mission so `saving_for_goal()` is true while
+    // `hoard_spent_at_war()` releases the reserve during war.
+    crate::fixture::begin_great_deed(&mut v_swiss);
+    let mut b_opt = v_swiss.cities[0].detail.as_ref().unwrap().options[0].clone();
+    b_opt.item = Item::Building {
+        building: building_kind,
+    };
+    b_opt.turns = 10;
+    b_opt.buy_cost = Some(200);
+    b_opt.buy_block = None;
+    b_opt.resource_blocker = None;
+    b_opt.no_room = false;
+    v_swiss.cities[0].detail.as_mut().unwrap().options = vec![b_opt];
+    let mut p_swiss = normal(&v_swiss);
+    p_swiss.decisions.swiss_hoard_any_war = 1;
+    assert!(
+        p_swiss.saving_for_goal() && p_swiss.hoard_spent_at_war(),
+        "test requires Switzerland to be saving for its hoard with wartime release active"
+    );
+    p_swiss.mission_buys();
+    assert!(
+        p_swiss.orders.contains(&Order::BuyItem {
+            city: CityId(1),
+            item: Item::Building {
+                building: building_kind
+            },
+        }),
+        "Switzerland at war must still buy a mission building via mission_buys: {:?}",
+        p_swiss.orders
+    );
+
+    // (c) `Deed::Muster` unit purchases remain allowed in `mission_buys`.
+    let mut v_muster = fixture(|d| matches!(d, Deed::Muster { .. }));
+    v_muster.economy.gold = 3000;
+    let era = v_muster.era_of(v_muster.me);
+    let m = &v_muster.missions[0];
+    let class = Slot::new(m.chapter, m.route)
+        .unwrap()
+        .mission(v_muster.faction_of(v_muster.me))
+        .deeds
+        .iter()
+        .find_map(|d| match *d {
+            Deed::Muster { class, .. } => Some(class),
+            _ => None,
+        })
+        .unwrap();
+    let muster_unit = UnitKind::ALL
+        .into_iter()
+        .find(|&u| missions::qualifies_for_muster(u, class, era))
+        .expect("qualifying muster unit");
+    let mut m_opt = v_muster.cities[0].detail.as_ref().unwrap().options[0].clone();
+    m_opt.item = Item::Unit { unit: muster_unit };
+    m_opt.turns = 10;
+    m_opt.buy_cost = Some(200);
+    m_opt.buy_block = None;
+    m_opt.resource_blocker = None;
+    m_opt.no_room = false;
+    v_muster.cities[0].detail.as_mut().unwrap().options = vec![m_opt];
+    let mut p_muster = normal(&v_muster);
+    p_muster.mission_buys();
+    assert!(
+        p_muster.orders.contains(&Order::BuyItem {
+            city: CityId(1),
+            item: Item::Unit { unit: muster_unit },
+        }),
+        "Deed::Muster unit purchases must remain enabled in mission_buys: {:?}",
+        p_muster.orders
+    );
 }
