@@ -71,10 +71,18 @@ The Walls' damage stays as last seen, but a remembered breach (`walls_breached_b
 affected). `TileMemory` retains last-seen private facts
 (improvements and city population, HP and defenses); a newly public city with no observation
 uses a neutral 1-population, full-HP estimate until sighted. Units remain sight-limited. Fogged city
-banners and cards omit population, HP and production (the Walls ring still shows) (`app/src/map/render.ts::cityBanners`,
-`app/src/ui/CityPanel.tsx`, `app/src/ui/TileCard.tsx`).
-`visibility.rs::contact_pairs` still uses native sight only: public changes under fog never create
-contact. The AI reads this same `PlayerView`, except that for an empire it has not met it is given only the seat, whether it is alive
+banners and cards omit population, HP and production (the Walls ring still shows) unless `CityView.population_known` is true (`app/src/map/render.ts::cityBanners`,
+`app/src/map/empireMap.ts`, `app/src/ui/CityPanel.tsx`, `app/src/ui/TileCard.tsx`).
+
+**Printing Press passive map expansion and fogged details (2027-01-02, #5341; `docs/design/decisions/2027-01/02-printing-press-map-expansion.md`).**
+Once any living member of a team knows `Printing Press`, `visibility::apply_printing_press_expansion` runs once per turn in `resolve_turn` after borders are final (after the last `update_explored_and_seen_incremental` and before `barbarians::end_of_turn`):
+- **Clock and geometry:** Records the team's start turn in `GameState::printing_press_start` (covering normal research, free techs, captured Athens techs, and pre-rule saves). Reach is `5 + (turn - start) / 5` hexes from any tile currently owned by the team (`PRINTING_PRESS_INITIAL_RADIUS = 5`, `PRINTING_PRESS_RING_INTERVAL = 5`; allies' land does not count; explored land stays explored if borders shrink).
+- **Exploration:** Marks only newly explored tiles in reach as explored for every member of the team (`explore_new_tiles_for_team`); already-explored tiles are untouched so remembered ruins, pillage state, and city damage are never refreshed.
+- **Contact:** Checks every tile in reach (not only newly explored ones) for owned tiles and city tiles only (never units, aircraft, or barbarian camps; rings are never added to `native_visible_tiles`). Collects contacts across all qualifying teams from the same pre-update snapshot and applies them mutually so seat order cannot matter. Dead teams, barbarians, and `contacts: None` saves are skipped.
+- **Live fogged details (met empires only):** In `view.rs::build_player_view`, when the viewer's team knows `Printing Press`, explored fogged cities of empires the team knows (`DiplomacyState::knows`) overlay live `population` before `CityView::observed` (setting `CityView::population_known = true`, so fogged city strength and Empire/2D/3D city displays match), and explored fogged tiles owned by known empires overlay live improvement kind while strictly keeping remembered `pillaged` state. City buildings/Works, units, aircraft, barbarian camps, city HP, and Walls damage stay hidden. Unmet empires receive no live overlay in human, AI, or guest views.
+- **View and AI search:** `PlayerView::map_expansion` exposes `{ radius, turns_to_next_ring }` for the viewer's team, and `crates/ai/src/search/determinize.rs` restores `printing_press_start` from it so search rollouts never restart the clock.
+
+`visibility.rs::contact_pairs` still uses native sight only: public changes under fog outside Printing Press reach (and Recursive AI's reveal) never create contact. The AI reads this same `PlayerView`, except that for an empire it has not met it is given only the seat, whether it is alive
 and its VP, as the screens show (`view/unmet.rs::hide_unmet`, #4157). The other numbers are the average of the
 empires it knows and `PlayerPublic::unmet` is set. Its AI level, which sets the handicap (`setup.md`), is taken to be the strongest among the AI empires it knows. It is assumed to hold its original capital, unless no
 known empire holds one and no original capital appears on the map (an old save can record none). A treaty forecast or coalition member it has not met is replaced by one of the

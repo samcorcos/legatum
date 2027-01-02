@@ -336,19 +336,95 @@ test.describe('relations overview, alliance loop, and alliance upkeep/betrayal',
       await page.setViewportSize({ width: size.width, height: size.height });
       await loadFixture(page, allianceCoreSave(), 50);
       await openDiplomacy(page);
-      await panel(page).getByText('Wars and Alliances between all empires').click();
+      // Empires list shows third-party Wars/Alliances inline on each empire row.
+      await expect(panel(page).getByTestId('empire-third-party-ties').first()).toBeVisible();
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
+      if (process.env.LEGATUM_SHOTS) {
+        await mkdir(process.env.LEGATUM_SHOTS, { recursive: true });
+        await page.screenshot({ path: `${process.env.LEGATUM_SHOTS}/${size.name}-empires.png`, animations: 'disabled' });
+      }
+      // Opening Byzantium's page shows its third-party Alliances.
+      await panel(page).locator('[data-testid="met-empire"][data-team="2"]').click();
+      await expect(panel(page).getByTestId('empire-other-ties')).toContainText('Allied with');
+      if (process.env.LEGATUM_SHOTS) await page.screenshot({ path: `${process.env.LEGATUM_SHOTS}/${size.name}-detail.png`, animations: 'disabled' });
+      await panel(page).getByRole('button', { name: /All empires/ }).click();
+      // Relations tab shows Active Wars & Alliances list plus the full matrix.
+      await panel(page).getByRole('tab', { name: 'Relations' }).click();
       const tableRegion = panel(page).getByRole('region', { name: 'Relations table' });
       await expect(tableRegion).toBeVisible();
       await expect(tableRegion.locator('tbody tr')).toHaveCount(4);
       expect(await tableRegion.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
       await expect(tableRegion.locator('.relations-cell.war')).not.toHaveCount(0);
       await expect(tableRegion.locator('.relations-cell.alliance')).not.toHaveCount(0);
-      await tableRegion.scrollIntoViewIfNeeded();
-      await page.evaluate(() => document.fonts.ready.then(() => undefined));
       await mkdir(relShots, { recursive: true });
       await page.screenshot({ path: `${relShots}/${size.name}.png`, animations: 'disabled' });
+      // Show names toggle widens the panel and displays full empire names cleanly.
+      const showNames = panel(page).getByRole('button', { name: 'Show names' });
+      if (size.width >= 1440) {
+        await expect(showNames).toBeVisible();
+        await showNames.click();
+        await page.waitForTimeout(300);
+        const panelWidth = await panel(page).evaluate((el) => el.getBoundingClientRect().width);
+        expect(panelWidth).toBeGreaterThan(400);
+        await expect(tableRegion.locator('tbody th').filter({ hasText: 'Byzantium' }).locator('span').last()).toBeVisible();
+        expect(await tableRegion.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+        if (process.env.LEGATUM_SHOTS) await page.screenshot({ path: `${process.env.LEGATUM_SHOTS}/${size.name}-wide.png`, animations: 'disabled' });
+        await panel(page).getByRole('button', { name: 'Hide names' }).click();
+      }
     });
   }
+
+  test('relations tab: six empires and single-empire observer at 1000x600', async ({ page }) => {
+    await page.setViewportSize({ width: 1000, height: 600 });
+    await loadFixture(page, allianceCoreSave(), 50);
+    // Stage a 6-empire view (5 met, 1 unmet) with third-party wars and alliances.
+    await page.evaluate(() => {
+      const store = (window as unknown as GameWindow).legatum;
+      const base = structuredClone(store.getState().views![0]);
+      const extra = (id: number, name: string, faction: 'Rome' | 'Egypt') => ({ ...base.players[1], id, team: id, name, faction, alive: true });
+      base.players = [...base.players, extra(4, 'Rome', 'Rome'), extra(5, 'Egypt', 'Egypt')];
+      base.standings = [0, 1, 2, 3, 4, 5].map((team) => ({ ...base.standings[0], team, vp: team, target: 10 }));
+      base.diplomacy.met = [1, 2, 3, 4]; // Team 5 (Egypt) is unmet.
+      base.diplomacy.relations = [
+        ...base.diplomacy.relations,
+        { a: 1, b: 4, state: 'War', effective_turn: 45, guarantee_until: 0, declarers: [4], version: 1, war_id: 9 },
+        { a: 3, b: 4, state: 'Alliance', effective_turn: 38, guarantee_until: 0, declarers: [], version: 1, war_id: null },
+        { a: 4, b: 5, state: 'War', effective_turn: 46, guarantee_until: 0, declarers: [5], version: 1, war_id: 10 },
+      ];
+      store.setState({ views: [base] });
+    });
+    await openDiplomacy(page);
+    await panel(page).getByRole('tab', { name: 'Relations' }).click();
+    const tableRegion = panel(page).getByRole('region', { name: 'Relations table' });
+    await expect(tableRegion.locator('tbody tr')).toHaveCount(6);
+    expect(await tableRegion.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+    await expect(panel(page)).not.toContainText('Egypt');
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    if (process.env.LEGATUM_SHOTS) {
+      await mkdir(process.env.LEGATUM_SHOTS, { recursive: true });
+      await page.screenshot({ path: `${process.env.LEGATUM_SHOTS}/1000x600-six-empires.png`, animations: 'disabled' });
+      // Also capture the Empires tab with a human teammate (Your team / TeamGifts spacing check).
+      await page.evaluate(() => {
+        const store = (window as unknown as GameWindow).legatum;
+        const base = structuredClone(store.getState().views![0]);
+        base.players = [...base.players, { ...base.players[0], id: 6, team: 0, name: 'Bo', faction: 'Athens', is_human: true, alive: true }];
+        store.setState({ views: [base] });
+      });
+      await panel(page).getByRole('tab', { name: 'Empires' }).click();
+      await expect(panel(page).getByText('Your team')).toBeVisible();
+      await page.screenshot({ path: `${process.env.LEGATUM_SHOTS}/1000x600-teammate.png`, animations: 'disabled' });
+      await panel(page).getByRole('tab', { name: 'Relations' }).click();
+    }
+    // Single-empire observer mode hides unmet empires and uses no "you"/"your".
+    await page.evaluate(() => {
+      const store = (window as unknown as GameWindow).legatum;
+      store.setState({ observer: { ...store.getState().observer, active: true, perspective: 0 } });
+    });
+    const rel = panel(page).getByTestId('empire-relations');
+    await expect(rel).not.toContainText('Egypt');
+    await expect(rel).not.toContainText(/\byou(rs?)?\b/i);
+    if (process.env.LEGATUM_SHOTS) await page.screenshot({ path: `${process.env.LEGATUM_SHOTS}/1000x600-observer.png`, animations: 'disabled' });
+  });
 
   test('declining Switzerland’s Alliance, then declaring War and attacking, never brings the offer back or drops the attack', async ({ page }) => {
     const SPEARMAN = 3;

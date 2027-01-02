@@ -48,14 +48,9 @@ export function CityRunner({ view, city, orders, disabled }: { view: PlayerView;
   </div>;
 }
 
-/** The rows a player picks a city to run by hand from, or those chosen this turn, each with its Undo. */
-export function ReplacementChoice({ view, rows, orders, disabled }: { view: PlayerView; rows: CityRow[]; orders: readonly Order[]; disabled: boolean }) {
+/** The bordering province cities offered on the post-loss card. */
+export function ReplacementChoice({ rows }: { rows: CityRow[] }) {
   const { editOrders } = useGame.getState();
-  const chosen = orders.flatMap((o) => (o.type === 'RunByHand' && o.city !== null ? [o.city] : []));
-  if (chosen.length) return <>{chosen.map((id) => <p key={id} className="pv-chosen" role="status" data-testid="run-by-hand-chosen">
-    <span>You run <b>{view.cities.find((c) => c.id === id)?.name}</b> from next turn.</span>
-    <button type="button" className="btn" disabled={disabled} onClick={() => { editOrders((list) => withoutMove(list, 'RunByHand', id)); feel.select(); }}>Undo</button>
-  </p>)}</>;
   return <ul className="pv-replacements">
     {rows.map((r) => <li key={r.id} data-testid="replacement" data-city={r.id}>
       <span className="pv-rep-name"><b>{r.name}</b> <small>{r.population} population</small></span>
@@ -63,7 +58,7 @@ export function ReplacementChoice({ view, rows, orders, disabled }: { view: Play
         <span><YieldIcon k="food" size={13} />{signed(r.foodNet)}</span><span><YieldIcon k="production" size={13} />{r.production}</span>
         <span><YieldIcon k="gold" size={13} />{r.gold}</span><span><YieldIcon k="science" size={13} />{r.science}</span>
       </span>
-      <button type="button" className="btn" disabled={disabled} aria-label={`Run ${r.name} yourself`} onClick={() => { editOrders((list) => withRunByHand(list, r.id), 'commit'); feel.commit(); }}>Run it</button>
+      <button type="button" className="btn" aria-label={`Run ${r.name} yourself`} onClick={() => { editOrders((list) => withRunByHand(list, r.id), 'commit'); feel.commit(); }}>Run it</button>
     </li>)}
   </ul>;
 }

@@ -310,6 +310,13 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
       </div>
       {city.owner !== view.me && city.has_forge && <small>{city.visible ? 'Has a Forge or its upgrade' : 'Had a Forge or its upgrade when last seen'}</small>}
       <div className="cp-name">{cityArticle ? <button className="city-history" aria-label={cityArticle.title} onClick={() => useGuide.getState().show('history', cityArticle.title)}>{city.name}</button> : city.name}</div>
+      {!city.visible && city.population_known && (
+        <div className="cp-meta">
+          <span className="cp-population" title={`${city.population} population`}>
+            <span className="cp-pop" style={{ color: inkOn(col) }}>{city.population}</span> population
+          </span>
+        </div>
+      )}
       {city.visible && (() => {
         const hasWallsBar = (city.walls_max_hp ?? 0) > 0;
         // Only Byzantium's Walls read "Breached", so before contact the row stays out (#2805).
@@ -421,7 +428,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
               Managed by {owner?.name}.{' '}
             </>
           ) : (
-            <>{city.walls && <span data-testid="city-fog-walls">{baseItemName({ kind: 'Building', building: 'Walls' }, shownFaction)} {wallLevelLabel(Math.max(1, city.walls_level ?? 1))}. </span>}Out of sight: other details may be old.</>
+            <>{city.walls && <span data-testid="city-fog-walls">{baseItemName({ kind: 'Building', building: 'Walls' }, shownFaction)} {wallLevelLabel(Math.max(1, city.walls_level ?? 1))}. </span>}{city.population_known ? 'Out of sight: owner, population and Walls are current; other details may be old.' : 'Out of sight: other details may be old.'}</>
           )}
         </div>}
         {!teammate && !observerActive && <ForeignCityActions city={city} view={view} />}

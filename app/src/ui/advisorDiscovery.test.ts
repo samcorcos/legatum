@@ -1645,7 +1645,7 @@ describe('feature discovery', () => {
     me.faction = people;
     expect(discoveriesUsed([{ type: 'SetProvinceFocus', province: 0, focus: 'Industry' }])).toContain('provinceFocus');
     expect(discoverySuggestion(ctx, left, ['provinceFocus'], {})?.id).not.toBe('provinceFocus');
-    // The Industrial era: a city you run may join a province.
+    // Once a province exists: a city you run may join a province.
     const later = seen.filter((id) => id !== 'joinProvince');
     view.provinces = { ...view.provinces, hand_run: [city.id], provinces: [] };
     expect(discoverySuggestion(ctx, later, [], {})?.id).not.toBe('joinProvince');
@@ -1657,5 +1657,33 @@ describe('feature discovery', () => {
     // Refused, the city's panel has Undo in the button's place (#5077).
     expect(discoverySuggestion({ ...ctx, orders: [{ type: 'JoinProvince', city: city.id }], errors: [{ index: 0, message: 'Refused' }] }, later, [], {})?.id).not.toBe('joinProvince');
     view.turn = 120;
+  });
+
+  it('points to Empire on the 3D map and Whole map on the 2D map after the first Printing Press reveal', async () => {
+    const { ctx, view } = await fixture();
+    const learned = DISCOVERY_IDS.filter((id) => id !== 'printingPressMap');
+    expect(discoverySuggestion(ctx, learned, [], {})).toBeNull();
+    view.map_expansion = { radius: 5, turns_to_next_ring: 5 };
+    // 3D map with Empire view available -> rings Empire (key M).
+    const card3d = discoverySuggestion({ ...ctx, empireAvailable: true }, learned, [], {});
+    expect(card3d).toMatchObject({
+      id: 'printingPressMap',
+      title: 'Printing Press expands your map',
+      steps: [{ key: 'M', target: { kind: 'control', name: 'empireView' } }],
+    });
+    expect(card3d?.steps[0]?.instruction).toContain('Empire');
+    expect(card3d?.why).toContain('5 tiles');
+    expect(card3d?.why).toContain('enemy units stay hidden');
+    // 2D map (no Empire button) -> rings Whole map (key M).
+    const card2d = discoverySuggestion({ ...ctx, empireAvailable: false }, learned, [], {});
+    expect(card2d).toMatchObject({
+      id: 'printingPressMap',
+      steps: [{ key: 'M', target: { kind: 'control', name: 'wholeMap' } }],
+    });
+    expect(card2d?.steps[0]?.instruction).toContain('Whole map');
+    // Side panel already open -> plain zoom-out guidance with no control ring.
+    const cardOpen = discoverySuggestion({ ...ctx, empireAvailable: true, sections: ['Overview'] }, learned, [], {});
+    expect(cardOpen?.steps[0]?.target).toBeNull();
+    expect(discoverySuggestion({ ...ctx, empireAvailable: true }, [...learned, 'printingPressMap'], [], {})).toBeNull();
   });
 });

@@ -224,6 +224,7 @@ impl ViewBuilder {
             view: PlayerView {
                 army_breakdown: Vec::new(),
                 replay_terrain: Vec::new(),
+                map_expansion: None,
                 provinces: Default::default(),
                 rule_experiments: legatum_core::experiments::RuleExperiments::default(),
                 ai_alliances: false,
@@ -643,6 +644,7 @@ impl ViewBuilder {
             walls_breached: false,
             razing: false,
             visible: true,
+            population_known: true,
             detail: detail.map(Into::into),
         });
     }

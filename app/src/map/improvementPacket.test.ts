@@ -2,7 +2,6 @@ import { expect, it } from 'vitest';
 import { neighbors, tileIndex } from '../hex';
 import { leaks } from '../test/surfaceAudit';
 import type { Event, PlayerView } from '../types';
-import { ownerColor } from './unitModel';
 import { caravanPacket, fishPacket, improvementPacket, landmarkPacket, sitePacket } from './improvementPacket';
 import { shutTiles } from './shutRoads';
 
@@ -140,22 +139,30 @@ it('sends a caravan only along roads the view has, and the audit catches any oth
   expect(caravanPacket(view), 'not laid yet').toEqual([]);
 });
 
-it('sends a scholar in the colour of his empire while goods go by horse, and the audit catches any other', () => {
+it('sends tech-diffusion routes as standard caravans across all eras, merges shared roads, and the audit catches any other', () => {
   const view = land(), way = { path: [0, 1], era: 4 };
   view.tiles.forEach((t) => { t.road = 0; });
   view.tiles[0].road = 1; view.tiles[1].road = 1 << 3;
   view.players = [0, 1].map((id) => ({ id, team: id, name: '', alive: true, faction: id ? 'Rome' : 'Athens' })) as unknown as PlayerView['players'];
   view.scholars = [{ ...way, from: 1, percent: 10 }];
   const told = (rows: unknown[]) => leaks(view, 'update_caravans', [JSON.stringify([0, rows])]);
-  const row = { ...way, load: 1, scholar: ownerColor(view, 1) };
+  const row = { ...way, load: 1 };
   expect(caravanPacket(view)).toEqual([row]);
   expect(told([row])).toEqual([]);
-  expect(told([{ ...row, percent: 10 }]), 'more than his road and colour').toHaveLength(1);
-  expect(told([{ ...way, load: 1 }]), 'goods that nobody sends').toHaveLength(1);
+  expect(told([{ ...row, percent: 10 }]), 'more than its road and load').toHaveLength(1);
+  expect(told([{ ...row, scholar: [200, 40, 40] }]), 'retired scholar field').toHaveLength(1);
+  // Shared road merges Food/Production and tech diffusion into one stream.
+  view.caravans = [{ ...way, load: 4 }];
+  expect(caravanPacket(view)).toEqual([{ ...way, load: 5 }]);
+  expect(told([{ ...way, load: 5 }])).toEqual([]);
+  expect(told([{ ...way, load: 4 }]), 'unmerged load').toHaveLength(1);
+  view.caravans = [];
   view.diplomacy = { met: [], relations: [] } as unknown as PlayerView['diplomacy'];
   expect(told([row]), 'an empire not met').toHaveLength(1);
+  // Later eras (lorries, semis) also send standard caravans with no Machine Age cutoff.
+  view.diplomacy = { met: [0, 1], relations: [] } as unknown as PlayerView['diplomacy'];
   view.scholars[0].era = 5;
-  expect(caravanPacket(view), 'an age of lorries').toEqual([]);
+  expect(caravanPacket(view), 'an age of lorries').toEqual([{ path: [0, 1], era: 5, load: 1 }]);
 });
 
 it('lets an army close a town to caravans only if it is at War with the owner, and the audit catches any other', () => {

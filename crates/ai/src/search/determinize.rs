@@ -304,6 +304,14 @@ pub(crate) fn determinize_with(
         }
     }
     state.turn = view.turn;
+    if let Some(exp) = view.map_expansion {
+        let start = legatum_core::visibility::printing_press_start_from_view(
+            view.turn,
+            exp.radius,
+            exp.turns_to_next_ring,
+        );
+        state.printing_press_start.insert(team, start);
+    }
     if !view.air_contacts.is_empty() {
         state.air_contacts.insert(me, view.air_contacts.clone());
     }
@@ -373,7 +381,7 @@ pub(crate) fn determinize_with(
             next_id: (view.provinces.provinces.iter())
                 .map(|p| p.id + 1)
                 .max()
-                .unwrap_or(0),
+                .unwrap_or(u32::from(view.provinces.free_choice)),
             offer: view.provinces.offer,
         };
         // Raise the Warbands' wait is our own: a rollout must not re-raise before it ends.
@@ -1992,5 +2000,52 @@ mod tests {
                 price(&pv, tech).cheaper_from
             );
         }
+    }
+
+    /// A search world keeps the exact Printing Press radius and next-ring countdown,
+    /// without restarting the clock when resolving rollout turns.
+    #[test]
+    fn determinize_preserves_printing_press_radius_and_next_ring_turn() {
+        let mut real = game::new_game(&GameSetup::all_ai(42));
+        let me = PlayerId(0);
+        let team = real.team_of(me);
+        real.turn = 108;
+        real.player_mut(me).techs.insert(TechId::PrintingPress);
+        real.printing_press_start.insert(team, 100);
+
+        let pv = view::player_view(&real, me);
+        assert_eq!(
+            pv.map_expansion,
+            Some(legatum_core::view::MapExpansionView {
+                radius: 6,
+                turns_to_next_ring: 3,
+            })
+        );
+        let sampled = determinize(&pv, &prior_map(&pv, 7), 7);
+        assert_eq!(sampled.printing_press_start.get(&team), Some(&100));
+        let sampled_view = view::player_view(&sampled, me);
+        assert_eq!(sampled_view.map_expansion, pv.map_expansion);
+
+        // Resolving 3 turns (108, 109, 110 -> planning turn 111) advances radius 6 -> 7 on turn 110.
+        let mut cur = sampled;
+        for expected_next in [2, 1] {
+            cur = legatum_core::resolve_turn(&cur, &Default::default()).0;
+            assert_eq!(cur.printing_press_start.get(&team), Some(&100));
+            assert_eq!(
+                view::player_view(&cur, me).map_expansion,
+                Some(legatum_core::view::MapExpansionView {
+                    radius: 6,
+                    turns_to_next_ring: expected_next,
+                })
+            );
+        }
+        cur = legatum_core::resolve_turn(&cur, &Default::default()).0;
+        assert_eq!(
+            view::player_view(&cur, me).map_expansion,
+            Some(legatum_core::view::MapExpansionView {
+                radius: 7,
+                turns_to_next_ring: 5,
+            })
+        );
     }
 }

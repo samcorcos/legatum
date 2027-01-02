@@ -2,7 +2,7 @@
 
 *Changed on 2026-12-31: provinces are [the rule in every game](31-provinces-standard.md), and Automate is deleted.*
 
-*Changed on 2026-12-31: from the Industrial Age the first five [may join provinces too](31-from-tactical-to-grand-strategy.md), if the player chooses.*
+*Changed on 2026-12-31: from the Industrial Age the first five [may join provinces too](31-from-tactical-to-grand-strategy.md), if the player chooses. Changed on 2027-01-01: unlocked [as soon as you have a province](../2027-01/02-first-five-join-once-a-province-exists.md) (#5373).*
 
 *Changed on 2027-01-02: governors [build border Walls and free Production boosters](../2027-01/02-provinces-build-walls.md); Walls upgrades, units, wonders and strategic buildings stay with the player.*
 

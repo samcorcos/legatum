@@ -508,9 +508,10 @@ fn drawn(s: &GameState, y: &Harvest) -> Vec<(u32, u32, i32)> {
     };
     let ends = |r: &Caravan| (city(r.path[0]), city(*r.path.last().unwrap()), r.load);
     let trades = trades(A, legs);
-    let mut rows: Vec<_> = (caravans(s, A, &sight, &own, &trades, &known).iter())
-        .map(|s| ends(&s.caravan))
-        .collect();
+    let mut rows: Vec<_> = (caravans(s, A, &sight, &own, &trades, &BTreeMap::new(), &[], &known)
+        .iter())
+    .map(|s| ends(&s.caravan))
+    .collect();
     rows.sort_unstable();
     rows
 }

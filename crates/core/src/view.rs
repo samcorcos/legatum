@@ -1413,6 +1413,10 @@ pub struct CityView {
     pub razing: bool,
     /// Currently in sight (otherwise only identity and ownership are current).
     pub visible: bool,
+    /// True when `population` is current (the city is in sight, or the viewer's team knows
+    /// Printing Press and has met the city's owner). Screens check this instead of guessing.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub population_known: bool,
     pub detail: Option<Shared<CityDetail>>,
 }
 
@@ -1460,6 +1464,7 @@ impl CityView {
             constantinople_walls_stage: self.constantinople_walls_stage,
             razing: self.razing,
             visible: self.visible,
+            population_known: self.population_known,
             detail: None,
         }
     }
@@ -1555,6 +1560,7 @@ impl CityView {
             constantinople_walls_stage: 0,
             razing: city.razing,
             visible,
+            population_known: visible,
             detail: detail.map(Shared::from),
         }
     }
@@ -1844,6 +1850,15 @@ pub struct GoalCityView {
     pub name: String,
 }
 
+/// Passive Printing Press map expansion reach for the viewer's team.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MapExpansionView {
+    /// Current reveal reach in hexes beyond the team's owned borders (starts at 5, +1 every 5 turns).
+    pub radius: u32,
+    /// Turns until the reveal reach grows by 1 hex (1..=5).
+    pub turns_to_next_ring: u32,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PlayerView {
     #[serde(
@@ -1997,6 +2012,9 @@ pub struct PlayerView {
     /// the game is finished and the view is `Full` (zero fog-of-war leakage during live play).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub replay_terrain: Vec<Terrain>,
+    /// Printing Press passive map expansion progress for the viewer's team, once started.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub map_expansion: Option<MapExpansionView>,
 }
 
 /// A barbarian camp as the viewer knows it: seen now, or remembered where last seen.
@@ -2227,6 +2245,7 @@ impl PlayerView {
             ended_early: self.ended_early,
             history: None,
             replay_terrain: Vec::new(),
+            map_expansion: self.map_expansion,
         }
     }
 
@@ -3610,6 +3629,12 @@ fn build_player_view(
     }
     let known_res = |r: crate::resources::Resource| known_res_mask & (1u32 << (r as u32)) != 0;
     let has_discovered_wonders = !state.wonders_discovered.is_empty();
+    let team_has_printing_press = player.techs.contains(&TechId::PrintingPress)
+        || visibility::team_knows_printing_press(state, team);
+    let map_expansion = state
+        .printing_press_start
+        .get(&team)
+        .map(|&start| visibility::printing_press_status(start, state.turn));
 
     let prepack = !lightweight;
     let mut packed_tiles = if prepack {
@@ -3687,9 +3712,17 @@ fn build_player_view(
                     blocked,
                 }
             } else {
-                let imp_state = memory.map(|m| (m.improved, m.terrain_improvement, m.pillaged));
+                let live_improvement = team_has_printing_press
+                    && t.owner
+                        .is_some_and(|o| !o.is_barbarian() && knows(state, team, state.team_of(o)));
+                let imp_state = if live_improvement {
+                    let remembered_pillaged = memory.is_some_and(|m| m.pillaged);
+                    Some((t.improved, t.terrain_improvement, remembered_pillaged))
+                } else {
+                    memory.map(|m| (m.improved, m.terrain_improvement, m.pillaged))
+                };
                 let improvement = match imp_state {
-                    Some((false, None, _)) | None => None,
+                    Some((false, _, _)) | None => None,
                     other => improvement_view(state, me, t, other, None),
                 };
                 let tv = TileView {
@@ -3862,6 +3895,10 @@ fn build_player_view(
                     .and_then(|m| m.city.as_ref())
             });
             let current = CityMemory::from(c);
+            let live_pop = vis
+                || (team_has_printing_press
+                    && !c.owner.is_barbarian()
+                    && knows(state, team, state.team_of(c.owner)));
             let observation = if vis {
                 current
             } else {
@@ -3882,6 +3919,11 @@ fn build_player_view(
                 // Rebuilt Walls are public too: a remembered breach ends with them.
                 if current.walls_breached_by.is_none() {
                     seen.walls_breached_by = None;
+                }
+                // Printing Press keeps city population current through fog for met empires.
+                // Overlay before `CityView::observed` so fogged city strength matches.
+                if live_pop {
+                    seen.population = current.population;
                 }
                 seen
             };
@@ -3927,6 +3969,7 @@ fn build_player_view(
                 state.setup.rule_experiments,
                 state.era_of(c.owner),
             );
+            observed.population_known = live_pop;
             observed.walls_breached = observation
                 .walls_breached_by
                 .is_some_and(|by| state.team_of(by) == team);
@@ -4012,6 +4055,7 @@ fn build_player_view(
             ended_early: state.ended_early(),
             history: None,
             replay_terrain: Vec::new(),
+            map_expansion,
         };
     };
     let cache = cache.expect("full/decisions view needs cache");
@@ -4228,8 +4272,19 @@ fn build_player_view(
             .get_or_init(|| {
                 let trades = crate::caravans::trades(me, food_legs);
                 let sight = crate::roads::CommercialSight::with_visible(state, me, visible.clone());
-                let own =
-                    crate::caravans::caravans(state, me, &sight, &food, &trades, &known_cities);
+                let corridors = industry_view
+                    .as_ref()
+                    .map_or(&[][..], |iv| iv.active_corridors.as_slice());
+                let own = crate::caravans::caravans(
+                    state,
+                    me,
+                    &sight,
+                    &food,
+                    &trades,
+                    &sent,
+                    corridors,
+                    &known_cities,
+                );
                 crate::caravans::Traffic::new(given, visible_map, me, own)
             })
             .visible(me, |i| visible.get(i))
@@ -4397,6 +4452,7 @@ fn build_player_view(
         } else {
             Vec::new()
         },
+        map_expansion,
     }
 }
 
