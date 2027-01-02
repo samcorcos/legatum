@@ -1,0 +1,7 @@
+# Byzantium, Russia and the Celts: new rules are standard
+
+The setup option "New rules for peoples" (`RuleExperiments::peoples_test`) is removed; the rules it tested are now the only rules in every game (#5343):
+
+- **Byzantium** (`FactionRule::ByzantiumCapitalSupply`): every other Byzantine city sends half its Production and half its spare Food to the capital each turn (`capital_supply.rs`), and the capital works, buys and improves owned tiles up to 5 tiles away.
+- **Russia** (`FactionRule::RussiaConscription`, `FactionRule::RussiaConscript`): land soldiers cost 25% of the listed Production and Gold (not 50%) and fight at −20% strength (not −10%). The Conscript replaces the Musketman (two units for one price, 2 population from a city of at least 3, and two lots of materials). The Cossack (`FactionRule::RussiaCossack`) and its homeland bonus are removed; Russia builds ordinary Cavalry.
+- **Celts** (`FactionRule::CeltsCampHire`): Celtic cities cannot train or buy land soldiers and instead hire them with Gold at barbarian camps on Celtic land or within 3 tiles of a Celtic city (`hire.rs`). Feeding the warbands (`FactionRule::CeltsFeedWarbands`, 6 Gold a turn per camp) and Raise the Warbands (`Action::CallTheWild`, `GoalRule::Wild`, `FactionRule::CeltsGoal`, `Event::WildCalled`, `Player::wild_called_turn`) are removed; "Break the tollgates" asks for a soldier hired at a barbarian camp and a second raid.

@@ -25,7 +25,6 @@ pub mod buy_trace;
 mod byzantium;
 mod campaign;
 mod capitals;
-mod celts_playbook;
 mod civilians;
 mod composition;
 mod cover_fallen;
@@ -405,13 +404,7 @@ pub trait Brain: Send {
         let view = supply::affordable(view);
         let mut orders = self.plan(&view);
         let protected = self.protected_units(&view);
-        goal_actions::with_goal_actions_for_difficulty(
-            &view,
-            &mut orders,
-            &DecisionParams::default(),
-            false,
-            &protected,
-        );
+        goal_actions::with_goal_actions_for_difficulty(&view, &mut orders, false, &protected);
         self.add_air_orders(&view, &mut orders);
         let mut orders = supply::within_budget(&view, orders);
         route_around_own_locked_cities(&view, &mut orders);
@@ -432,15 +425,76 @@ pub trait Brain: Send {
     }
 }
 
+/// Project this submission's immediate surprise War declarations (including direct defensive
+/// allies that join at once) onto `view`, matching `core`'s `validate_unit_order` / `check_exit`
+/// (`views.at_war`).
+fn exit_view<'a>(view: &'a PlayerView, orders: &[Order]) -> std::borrow::Cow<'a, PlayerView> {
+    let alive = |t: legatum_core::TeamId| view.players.iter().any(|p| p.alive && p.team == t);
+    let our_side: std::collections::BTreeSet<_> = view
+        .diplomacy
+        .alliances
+        .iter()
+        .find(|side| side.contains(&view.team))
+        .into_iter()
+        .flatten()
+        .copied()
+        .collect();
+    let mut at_war_now = std::collections::BTreeSet::new();
+    for o in orders {
+        let Order::DeclareWar {
+            against,
+            breach: false,
+        } = *o
+        else {
+            continue;
+        };
+        if !alive(against)
+            || !view
+                .diplomacy
+                .relations
+                .iter()
+                .find(|r| r.between(view.team, against))
+                .is_some_and(|r| legatum_core::diplomacy::surprise_war(r, view.turn))
+        {
+            continue;
+        }
+        at_war_now.insert(against);
+        for r in &view.diplomacy.relations {
+            if r.state == legatum_core::diplomacy::RelationState::Alliance
+                && (r.a == against || r.b == against)
+            {
+                let ally = if r.a == against { r.b } else { r.a };
+                if alive(ally) && ally != view.team && !our_side.contains(&ally) {
+                    at_war_now.insert(ally);
+                }
+            }
+        }
+    }
+    if at_war_now.is_empty() {
+        return std::borrow::Cow::Borrowed(view);
+    }
+    let mut projected = view.clone();
+    let teams: Vec<_> = at_war_now.into_iter().collect();
+    legatum_core::forecast::project_wars_on_view(&mut projected, &teams);
+    std::borrow::Cow::Owned(projected)
+}
+
 /// Closed borders override routine jobs, including a planner's choice to
 /// disband a trapped unit to start a War. Never spend a unit on withdrawal.
 pub(crate) fn plan_exits(view: &PlayerView, orders: &mut Vec<Order>) {
-    for (unit, plan) in legatum_core::rules::movement::exit_plans(view) {
+    let view = exit_view(view, orders);
+    let view = view.as_ref();
+    let plans = legatum_core::rules::movement::exit_plans(view);
+    for &unit in plans.keys() {
         orders.retain(|o| legatum_core::rules::units::order_unit(o) != Some(unit));
+    }
+    let mut added = Vec::new();
+    for (unit, plan) in plans {
         if !plan.keep_route
             && let Some(&to) = plan.path.last()
         {
             let path = plan.path;
+            added.push(unit);
             orders.push(Order::MoveUnitPath {
                 unit,
                 to,
@@ -448,6 +502,53 @@ pub(crate) fn plan_exits(view: &PlayerView, orders: &mut Vec<Order>) {
                 stop_on_block: true,
             });
         }
+    }
+    // `exit_plans` assumes an outside friend with a stored `goto` will keep walking, but an
+    // explicit non-move order in `orders` overrides that and would make core's `check_exit` reject
+    // a landing on its tile. Drop any added exit `MoveUnitPath` whose landing holds a friend that
+    // `orders` stops from leaving (repeating to fixpoint for columns).
+    let mut dropped = std::collections::BTreeSet::new();
+    loop {
+        let mut drop = std::collections::BTreeSet::new();
+        for &id in &added {
+            let Some(u) = view.units.iter().find(|u| u.id == id) else {
+                continue;
+            };
+            let Some(Order::MoveUnitPath { to, .. }) = orders
+                .iter()
+                .find(|o| legatum_core::rules::units::order_unit(o) == Some(id))
+            else {
+                continue;
+            };
+            let blocked = view.units.iter().any(|other| {
+                other.id != u.id
+                    && other.owner == view.me
+                    && other.military == u.military
+                    && other.pos == *to
+                    && (dropped.contains(&other.id)
+                        || match orders
+                            .iter()
+                            .find(|o| legatum_core::rules::units::order_unit(o) == Some(other.id))
+                        {
+                            Some(
+                                Order::MoveUnit { to: d, .. } | Order::MoveUnitPath { to: d, .. },
+                            ) => *d == other.pos,
+                            Some(_) => true,
+                            None => false,
+                        })
+            });
+            if blocked {
+                drop.insert(id);
+            }
+        }
+        if drop.is_empty() {
+            break;
+        }
+        orders.retain(|o| {
+            legatum_core::rules::units::order_unit(o).is_none_or(|id| !drop.contains(&id))
+        });
+        added.retain(|id| !drop.contains(id));
+        dropped.extend(drop);
     }
 }
 
@@ -1035,5 +1136,138 @@ mod automatic_garrison_tests {
         let mut walled = view;
         walled.cities[0].walls = true;
         assert_eq!(automatic_garrison_target(&walled, UnitId(10)), Some(enemy));
+    }
+
+    /// `plan_exits` drops an exit move whose landing tile holds a friend stopped by an explicit
+    /// non-move order, and cascades to any column member behind it on closed land.
+    #[test]
+    fn plan_exits_drops_exit_onto_friend_with_non_move_order() {
+        use crate::fixture::{ENEMY, ME, ViewBuilder, off};
+        // A 1-hex east-west corridor surrounded by ocean: (5,5) and (6,5) are closed enemy
+        // land, (7,5) is open exit ground, and (8,5) is where the outside friend's stored goto
+        // points (`continuing_outside` = true). Forest on (6,5) and (7,5) costs 2 moves so each
+        // Spearman stops on the next tile instead of marching two tiles past it.
+        let mut b = ViewBuilder::new(12, 10)
+            .faction(legatum_core::Faction::Athens)
+            .city(1, ME, off(1, 1), 2)
+            .city(2, ENEMY, off(6, 7), 2)
+            .unit(10, ME, UnitKind::Spearman, off(5, 5))
+            .unit(11, ME, UnitKind::Spearman, off(6, 5))
+            .unit(12, ME, UnitKind::Spearman, off(7, 5));
+        for col in 0..12 {
+            for row in 0..10 {
+                let h = off(col, row);
+                if !(row == 5 && (5..=8).contains(&col)) && h != off(1, 1) && h != off(6, 7) {
+                    b = b.terrain(h, legatum_core::Terrain::Ocean);
+                }
+            }
+        }
+        b = b
+            .terrain(off(6, 5), legatum_core::Terrain::Forest)
+            .terrain(off(7, 5), legatum_core::Terrain::Forest);
+        let mut view = b.build();
+        // Disable legacy all-war so ENEMY's tiles are closed borders (Peace).
+        view.diplomacy.legacy = false;
+        for r in &mut view.diplomacy.relations {
+            r.state = legatum_core::diplomacy::RelationState::Peace;
+        }
+        for col in [5, 6] {
+            let idx = view.index(off(col, 5)).unwrap();
+            view.tiles[idx].owner = Some(ENEMY);
+        }
+        // Unit 12 stands on the open landing tile (7,5) with a stored goto to (8,5), so
+        // `exit_plans` expects it to vacate (7,5) and plans exits for unit 11 -> (7,5) and
+        // unit 10 -> (6,5).
+        let outside = view.units.iter_mut().find(|u| u.id == UnitId(12)).unwrap();
+        outside.goto = Some(off(8, 5));
+        outside.path = vec![off(8, 5)];
+        // Sanity check: core's exit_plans really does plan exits for units 10 and 11.
+        let plans = legatum_core::rules::movement::exit_plans(&view);
+        assert_eq!(plans[&UnitId(11)].path.last(), Some(&off(7, 5)));
+        assert_eq!(plans[&UnitId(10)].path.last(), Some(&off(6, 5)));
+
+        // An explicit non-move order keeps unit 12 on (7,5): plan_exits must drop unit 11's exit
+        // onto (7,5) and cascade to drop unit 10's exit onto (6,5).
+        let mut orders = vec![Order::SkipUnit { unit: UnitId(12) }];
+        plan_exits(&view, &mut orders);
+        assert_eq!(orders, vec![Order::SkipUnit { unit: UnitId(12) }]);
+    }
+
+    /// A surprise War declared in the same order list opens the target's borders before movement
+    /// and shrinks exit distances on adjacent closed land. `plan_exits` must project those wars
+    /// so it emits routes core's `check_exit` accepts.
+    #[test]
+    fn plan_exits_projects_same_turn_surprise_wars() {
+        use crate::fixture::{ENEMY, ME, ViewBuilder, off};
+        let third = PlayerId(3);
+        let third_team = legatum_core::TeamId(3);
+        let mut b = ViewBuilder::new(12, 10)
+            .faction(legatum_core::Faction::Athens)
+            .city(1, ME, off(1, 1), 2)
+            .city(2, ENEMY, off(6, 8), 2)
+            .city(3, third, off(1, 8), 2)
+            .unit(10, ME, UnitKind::Spearman, off(5, 5));
+        for col in 0..12 {
+            for row in 0..10 {
+                let h = off(col, row);
+                if !(row == 5 && (4..=7).contains(&col))
+                    && h != off(1, 1)
+                    && h != off(6, 8)
+                    && h != off(1, 8)
+                {
+                    b = b.terrain(h, legatum_core::Terrain::Ocean);
+                }
+            }
+        }
+        let mut view = b.build();
+        view.diplomacy.legacy = false;
+        view.diplomacy.relations = [legatum_core::TeamId(2), third_team]
+            .into_iter()
+            .map(|other| legatum_core::diplomacy::Relation {
+                a: legatum_core::TeamId(0),
+                b: other,
+                state: legatum_core::diplomacy::RelationState::Peace,
+                effective_turn: 1,
+                guarantee_until: 0,
+                version: 0,
+                security: None,
+                war_id: None,
+                declarers: Vec::new(),
+            })
+            .collect();
+        // Corridor: (4,5) belongs to `third`, (5,5) and (6,5) belong to ENEMY, (7,5) is open.
+        for (col, owner) in [(4, third), (5, ENEMY), (6, ENEMY)] {
+            let idx = view.index(off(col, 5)).unwrap();
+            view.tiles[idx].owner = Some(owner);
+        }
+
+        // Without DeclareWar, (4,5) is closed, so exit goes east via (6,5) -> (7,5).
+        let mut peace_orders = Vec::new();
+        plan_exits(&view, &mut peace_orders);
+        assert!(
+            matches!(
+                peace_orders.as_slice(),
+                [Order::MoveUnitPath { unit: UnitId(10), to, path, .. }]
+                    if *to == off(7, 5) && path == &[off(6, 5), off(7, 5)]
+            ),
+            "peace exit should go east: {peace_orders:?}"
+        );
+
+        // With DeclareWar on `third`, (4,5) opens at once, making (5,5) distance 1 from open land:
+        // stepping east onto (6,5) (also distance 1) would cross closed borders, so plan_exits
+        // must exit west onto (4,5) instead.
+        let mut war_orders = vec![Order::DeclareWar {
+            against: third_team,
+            breach: false,
+        }];
+        plan_exits(&view, &mut war_orders);
+        assert!(
+            war_orders.iter().any(|o| matches!(
+                o,
+                Order::MoveUnitPath { unit: UnitId(10), to, path, .. }
+                    if *to == off(4, 5) && path == &[off(4, 5)]
+            )),
+            "war exit should step into newly opened land: {war_orders:?}"
+        );
     }
 }

@@ -156,7 +156,7 @@ const PICKER_SAYS: Record<(typeof FACTIONS)[number], string[]> = {
   Sparta: ['+5 strength next to another Hoplite (the phalanx).', 'It is lost on upgrade.', 'Agoge only Sparta can build it', 'start one level higher'],
   Athens: ['(Library: 80)', '(Library: +3)', 'Peltast replaces Composite Archer', '(Composite Archer: 2)'],
   Egypt: ['Royal Granary replaces Granary', 'Chariot Archer replaces Archer'],
-  Russia: ['Zemstvo replaces Mill', 'Cossack replaces Cavalry'],
+  Russia: ['Zemstvo replaces Mill', 'Conscript replaces Musketman'],
   Inca: ['Tambos replaces Roadworks', "Warak'aq replaces Archer"],
 };
 

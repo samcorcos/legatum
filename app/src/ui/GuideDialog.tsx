@@ -80,7 +80,7 @@ export function GuideDialog() {
 
   // Build the search index in a fresh macrotask outside React's render, commit and event stacks so `guideTopics()` flushes cleanly.
   // Include the full `ctx.known` list so researched technologies refresh live ruleTopics() figures while the dialog stays mounted.
-  const indexKey = `${ctx.inGame}|${ctx.faction ?? ''}|${ctx.industry}|${ctx.ruleSwitches?.peoples_test ? 1 : 0}|${ctx.known.join(',')}`;
+  const indexKey = `${ctx.inGame}|${ctx.faction ?? ''}|${ctx.industry}|${ctx.known.join(',')}`;
   const [builtKey, setBuiltKey] = useState('');
 
   useEffect(() => {
@@ -137,7 +137,7 @@ export function GuideDialog() {
       }
       return { section, items };
     });
-  }, [open, section, ctx.industry, ctx.ruleSwitches?.peoples_test, hasMissions]);
+  }, [open, section, ctx.industry, hasMissions]);
 
   useLayoutEffect(() => {
     const el = page.current;

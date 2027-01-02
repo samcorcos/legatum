@@ -161,7 +161,10 @@ fn every_buildable_buys_at_its_faction_percent_of_the_production_cost() {
                 0
             };
             let buy = economy::buy_cost(&s, &s.cities[&city]);
-            if data::is_great_work_item(item) || economy::is_unbuyable(item) {
+            if data::is_great_work_item(item)
+                || economy::is_unbuyable(item)
+                || crate::hire::refuses(s.setup.rule_experiments, faction, item)
+            {
                 assert_eq!(buy, None);
             } else {
                 assert_eq!(

@@ -36,7 +36,7 @@ export function buildGuideSearchIndex(
   const entries = allReferenceEntries(ctx);
   const byTitle = new Map(entries.map((e) => [norm(e.id), e]));
   const byName = new Map(entries.map((e) => [norm(e.name), e]));
-  // Capture fallback Reference targets for faction-renamed items without their own article (e.g. Russia's Conscript -> Musketman).
+  // Capture fallback Reference targets for any faction-renamed items without their own article.
   const fallbackRefByName = new Map<string, ReferenceEntry>();
 
   const ruleRows = ruleTopics(ctx, {

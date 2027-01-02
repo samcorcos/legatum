@@ -82,7 +82,6 @@ fn order_tag(order: &Order) -> &'static str {
             Action::Broadcast => "Action::Broadcast",
             Action::ChooseFreeTechs { .. } => "Action::ChooseFreeTechs",
             Action::RetireVeteran { .. } => "Action::RetireVeteran",
-            Action::CallTheWild => "Action::CallTheWild",
         },
         Order::GiveGold { .. } => "GiveGold",
         Order::BuyCity { .. } => "BuyCity",
@@ -140,7 +139,6 @@ const ALL_ORDER_TAGS: &[&str] = &[
     "Action::Broadcast",
     "Action::ChooseFreeTechs",
     "Action::RetireVeteran",
-    "Action::CallTheWild",
     "GiveGold",
     "BuyCity",
     "HireUnit",
@@ -1448,7 +1446,6 @@ fn generate_exhaustive_fuzz_orders(
                     .collect(),
             },
             Action::RetireVeteran { unit: sample_unit },
-            Action::CallTheWild,
         ];
         for action in actions {
             list.push(Order::Action { action });
@@ -2690,7 +2687,7 @@ fn determinism_across_repeated_runs_and_view_consistency_and_privacy() {
 /// 6. Active valid execution of advanced mid/late-game mechanics (diplomatic deals with GPT +
 ///    resource deals, air strikes/recon/rebase/upgrade/promotions/renaming, siege,
 ///    pillage, gradual razing, gifts, faction rites: Tomb, Broadcast + ChooseFreeTechs,
-///    RetireVeteran, CallTheWild, ScienceConversion) followed by save/load
+///    RetireVeteran, ScienceConversion) followed by save/load
 ///    JSON round-trip and multi-turn continuation equivalence.
 #[test]
 fn active_execution_of_advanced_mechanics_and_save_load_roundtrip() {
@@ -2701,7 +2698,7 @@ fn active_execution_of_advanced_mechanics_and_save_load_roundtrip() {
         Faction::Egypt,   // P1 (Team 0): Tomb, GiveGold teammate
         Faction::Athens,  // P2 (Team 1): Broadcast -> ChooseFreeTechs
         Faction::Sparta,  // P3 (Team 2): RetireVeteran
-        Faction::Celts,   // P4 (Team 3): CallTheWild
+        Faction::Celts,   // P4 (Team 3): bystander
         Faction::Russia,  // P5 (Team 4): bystander
         Faction::India,   // P6 (Team 5): bystander
         Faction::Germany, // P7 (Team 6): Pillage/Air target
@@ -2793,8 +2790,8 @@ fn active_execution_of_advanced_mechanics_and_save_load_roundtrip() {
         }
     }
 
-    // Tomb, Broadcast, RetireVeteran and CallTheWild need the mission that asks for them.
-    for p in 1..=4 {
+    // Tomb, Broadcast, and RetireVeteran need the mission that asks for them.
+    for p in 1..=3 {
         legatum_core::missions::fixture::begin_great_deed(&mut state, PlayerId(p));
     }
 
@@ -2963,12 +2960,6 @@ fn active_execution_of_advanced_mechanics_and_save_load_roundtrip() {
                 action: Action::RetireVeteran { unit: p3_vet },
             }],
         ),
-        (
-            PlayerId(4),
-            vec![Order::Action {
-                action: Action::CallTheWild,
-            }],
-        ),
     ]);
 
     for (&p, list) in &turn1_orders {
@@ -2993,10 +2984,6 @@ fn active_execution_of_advanced_mechanics_and_save_load_roundtrip() {
     assert!(
         state1.player(PlayerId(3)).veterans_retired == 1,
         "Sparta RetireVeteran failed"
-    );
-    assert!(
-        state1.player(PlayerId(4)).wild_called_turn.is_some(),
-        "Celts CallTheWild failed"
     );
     assert!(state1.units[&p0_vet].siege, "UpgradeSiege did not apply");
     assert_eq!(state1.units[&p0_vet].name.as_deref(), Some("Eagle Guard"));

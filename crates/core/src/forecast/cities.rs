@@ -125,7 +125,6 @@ fn clone_for_city_forecast(state: &GameState) -> GameState {
                 sell_above: _,
                 buy_rules: _,
                 cities_bought,
-                wild_called_turn,
             } = p;
             crate::state::Player {
                 id: *id,
@@ -172,7 +171,6 @@ fn clone_for_city_forecast(state: &GameState) -> GameState {
                 sell_above: Default::default(),
                 buy_rules: Default::default(),
                 cities_bought: *cities_bought,
-                wild_called_turn: *wild_called_turn,
             }
         })
         .collect();

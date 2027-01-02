@@ -88,7 +88,7 @@ describe('faction sheets', () => {
     const prices = FACTION_SHEETS.Russia.pairs.filter((p) => !p.onCard && p.price);
     expect(prices.map((p) => p.price)).toEqual([
       'Each land military unit costs 1 population.',
-      'Your land military units fight at −10% combat strength.',
+      'Your land military units fight at −20% combat strength.',
     ]);
     expect(prices.map((p) => p.priceIcon)).toEqual([
       'milestone-twenty-population',

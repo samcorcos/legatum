@@ -1,4 +1,4 @@
-// Celtic soldiers for hire (core `hire`, the peoples test). Two places show the same list:
+// Celtic soldiers for hire (core `hire`). Two places show the same list:
 // - a selected camp's own panel: each soldier with its price, one a turn, and where it will appear;
 // - a Celtic city, which trains no soldiers: each row leads to the nearest camp. The capital hires by itself while no camp can stand.
 import { useGame } from '../store';

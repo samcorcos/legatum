@@ -1,7 +1,7 @@
 import { fromOffset, within } from '../hex';
 import { coreFixture } from './coreFixture';
 import { createState, makeStandardSetup, spawnUnit, blankMap } from './fixtureEngine';
-import { beginGreatDeed, resolveFixture } from './fixtureEngine';
+import { beginGreatDeed } from './fixtureEngine';
 import { thresholdsFor } from '../promotion';
 import { idxOf, refreshVision } from './fixtureEngine';
 import type { Faction, TechId } from '../types';
@@ -111,43 +111,6 @@ export function retireState(retired = 0): MState {
   return s;
 }
 
-/** The Celts with three cities whose territory reaches three hexes out: Call the warbands is available, no camp stands. */
-export function wildState(): MState {
-  const s = base('710105', 'Celts', [{ faction: 'Mongols', name: 'AI 2' }]);
-  const cities = [city(s, 0, 8, 7, 'Greenhold', 8, true), city(s, 0, 17, 9, 'Thornwatch', 8), city(s, 0, 11, 16, 'Mossfen', 8)];
-  for (const c of cities) for (const h of within(c.pos, 3)) { const i = idxOf(s, h); if (s.owner[i] < 0 || s.tileCity[i] === c.id) { s.owner[i] = 0; s.tileCity[i] = c.id; } }
-  city(s, 1, 26, 4, 'Waystation', 4, true);
-  spawnUnit(s, 0, 'Spearman', fromOffset(8, 8), false);
-  s.turn = 100;
-  beginGreatDeed(s, 0);
-  refreshVision(s);
-  return s;
-}
-
-/** The Celts after the call: a camp in every city (guards and scouts too) and the great deed done. */
-export function wildCalledState(): MState {
-  const s = wildState();
-  s.barbarians = { camps: [], next_camp_id: 0, last_camp_turn: 0, known: {} };
-  return resolveFixture(s, { 0: [{ type: 'Action', action: { action: 'CallTheWild' } }] });
-}
-
-/** The Celts's camp in Greenhold's land has just lost its guard to a rival soldier standing on it: the next turn clears it, and the rival is paid. */
-function wildClearedState(): MState {
-  const s = wildCalledState();
-  const camp = s.barbarians!.camps[0];
-  // The scout goes too: with a barbarian beside it, the rival attacks and steps off the camp before it is cleared.
-  s.units = s.units.filter((u) => u.id !== camp.guard && u.id !== camp.scout);
-  camp.guard = null;
-  camp.scout = null;
-  // At Peace a rival must leave closed Celts land; at war it may stand and clear the camp.
-  for (const relation of s.diplomacy?.relations ?? []) relation.state = 'War';
-  spawnUnit(s, 1, 'Spearman', camp.pos, false);
-  refreshVision(s);
-  return s;
-}
-
 export const retireCoreSave = (retired = 0) => coreFixture(retireState(retired));
-export const wildCoreSave = () => coreFixture(wildState());
-export const wildClearedCoreSave = () => coreFixture(wildClearedState());
 export const broadcastCoreSave = () => coreFixture(broadcastState());
 export const freeTechsCoreSave = () => coreFixture(freeTechsState());

@@ -309,7 +309,7 @@ mod purchase_scorer_tests {
 
     #[test]
     fn a_price_that_gives_two_units_is_worth_twice_as_much() {
-        let score = |on: bool| {
+        let score = |conscript_on: bool| {
             let mut v = quoted(
                 ViewBuilder::new(24, 16)
                     .known_techs(&TechId::ALL)
@@ -319,7 +319,11 @@ mod purchase_scorer_tests {
                 &[UnitKind::Musketman],
             );
             v.players.iter_mut().find(|p| p.id == ME).unwrap().faction = Faction::Russia;
-            v.rule_experiments.peoples_test = on;
+            if !conscript_on {
+                v.rule_experiments
+                    .faction_rules_off
+                    .insert(legatum_core::experiments::FactionRule::RussiaConscript);
+            }
             // Plain strength, so the test reads the price alone.
             let mut p = planner(&v);
             p.difficulty = AiDifficulty::Easy;
@@ -5037,7 +5041,7 @@ impl Planner<'_> {
                                 && cities + t.settler_pipeline >= 6
                                 && self.view().turn < 150)
                         }
-                    } && self.wild_allows_settling();
+                    };
                     // Production, a short journey, founding, then a few turns to contribute.
                     // Do not consume population on a settler that cannot repay it this game.
                     let time = opt.turns >= 0 && opt.turns + 24 < self.turns_remaining();
@@ -6884,16 +6888,6 @@ impl Planner<'_> {
                 200,
             )
             + class(self.chariot_archer(unit), d.chariot_archer_bonus)
-            + class(
-                self.faction == Faction::Russia
-                    && self.difficulty == AiDifficulty::Normal
-                    && data::is_cossack_rules(
-                        self.view().rule_experiments.fighting_rules(),
-                        self.faction,
-                        unit,
-                    ),
-                220,
-            )
             + class(
                 self.faction == Faction::Russia
                     && self.difficulty == AiDifficulty::Normal

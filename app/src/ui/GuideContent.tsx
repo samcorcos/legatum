@@ -184,13 +184,12 @@ function MissionPeople({ faction }: { faction: Faction }) {
 
 /** Show a real example from the same mission tree the player sees. */
 export function PeopleReading({ people }: { people: Faction }) {
-  const { ruleSwitches: rules } = useGuideContext();
   const tree = useMissionTree(people);
   const fights = tree?.missions.filter(m => m.fights) ?? [];
   // The Swiss campaign in Vaud connects military action with income.
   const example = (people === 'Switzerland' && fights.find(m => m.concession !== undefined)) || fights[0];
   return <HistoryArticle article={peopleReading(people)} icon={<FactionSeal faction={people} size={28} />}>
-    <p><b>In the game.</b> {peopleInGame(people, rules)}</p>
+    <p><b>In the game.</b> {peopleInGame(people)}</p>
     {tree && example && <details data-history-extra>
       <summary>Why fight? {fights.length} of {tree.missions.length} missions require combat</summary>
       <p><b>{example.name}.</b> {example.history}</p>
@@ -295,13 +294,12 @@ export function GuideContent({ section }: { section: GuideSection }) {
         <li><b>Clear a camp:</b> beat the guard, then move a military unit in for <Amount n={RULES.campClearGold} unit="Gold" /> (Inca: <Amount n={RULES.campClearGold} unit="Food" /> in the nearest city) and free Settlers. As Rome, any military unit except a Scout founds a city there instead, if the site is legal. If a Scout and another of your military units arrive together, the Scout waits. Ranged units can enter too. A Ranged Attack or air strike destroys an empty camp for no reward. So do borders that grow over any camp.</li>
         <li><b>The Celts</b> are never attacked or raided by barbarians (see <GuideLink section="combat" heading="The Celts">The Celts</GuideLink>).</li>
       </ul>
-      {!ruleSwitches?.peoples_test && <p>In older saves with barbarians off, Raise the Warbands still raises camps, borders never disperse them, and Celts get no Gold for clearing them.</p>}
     </>;
     case 'cities': return <>
       <h3>Raze a captured city</h3>
       <p>From the turn after capture, turn Raze on in any held city you didn’t found, except original capitals. Occupied cities need your army inside. Razing pauses growth, removes 1 population each turn after combat, and pays 10 Gold per population (Inca: 10 Food in their nearest unoccupied, unrazed city). At 0 population the city is destroyed along with any world wonder, Imperial Diwan or Yam Relay Station, releasing its tiles and losing any mission VP requiring it. Turning Raze off stops further loss. Retaking, freeing or buying the city stops Raze with no loss or reward that turn; Peace stops it after that turn’s loss and reward. Visible cities show a razing countdown. The Celts burn non-original, non-founded cities automatically on capture for a larger sack.</p>
       <h3>Growth and production</h3>
-      <p><b>Sharing Food.</b> Road-linked cities automatically share half the Food left after feeding their people. Shared Food gets a 10% bonus. Railways raises it to 20% and Refrigeration to 30%. Hungriest cities eat first, and connected cities split the rest equally for growth. Each city keeps its own reserves, and Food breakdowns list road transfers. A city growing on imports may starve if its road is cut.</p>
+      <p><b>Sharing Food.</b> Road-linked cities automatically share half the Food left after feeding their people. Shared Food gets a 10% bonus. Railways raises it to 20% and Refrigeration to 30%. Hungriest cities eat first, and connected cities split the rest equally for growth. Each city keeps its own reserves, and Food breakdowns list road transfers. A city growing on imports may starve if its road is cut. <GuideLink section="factions" heading="Byzantium">Byzantium</GuideLink>’s cities send Food and Production to their capital instead.</p>
       <p>Egypt uses its own Food to build before sharing; imported Food cannot build, and sharing stops during the Royal Tomb.</p>
       <p>Population is territory. A city works every owned tile within {WORK_RADIUS} tiles automatically, and each population above 1 claims one more tile. Military units (not Scouts) and world wonders steer claims toward Production. A Settler in a city below population 2 favours Food, and everything else favours a balance. Egyptian cities always favour Food. Each population eats 2 Food a turn, surplus Food grows the city, and starvation stops at 1 population.</p>
       <p>In the city panel, Food, Production, Gold and Science per turn are always shown under population and strength; select any yield for its breakdown. Compare cities (C) opens the table of your cities. The Growth bar shows stored Food, turns to growth (or starvation in red), unlocks and the next claimed tile. “Next tile” under the bar gives that tile’s yield, or “blocks rivals” beyond {WORK_RADIUS} tiles.</p>
@@ -492,10 +490,9 @@ export function GuideContent({ section }: { section: GuideSection }) {
       <p>Send a Settler (or a full-health Roman level 1 melee veteran) east across the Ocean to found a 2-population colony on the new continent. Normal Settler costs apply, deposits feed your stockpile, and the colony always picks its own builds even if captured; you can’t buy units, buildings or tiles there.</p>
       <h3>The Celts</h3>
       <p><b>Barbarians don't attack the Celts.</b> No camp, scout or raider attacks, raids, wakes or alarms Celtic units, cities or Settlers (including raised camps; teammates and allies aren’t protected). In return, Celtic walled cities and Auto-fire never shoot barbarians, though Celts can still attack or clear camps manually (camp tiles still yield nothing).</p>
-      {!ruleSwitches?.peoples_test && <p><b>Feeding the warbands.</b> Celts pay {RULES.celtsWarbandFeedGold} Gold a turn per barbarian camp within {RULES.celtsWarbandFeedRadius} tiles of their cities (paid once if near two, ended by clearing; listed as Feeding the warbands).</p>}
-      {ruleSwitches?.peoples_test && <p><b>Hiring soldiers (test rule).</b> Select one of your camps or a soldier in a city’s build list to hire one soldier per camp per turn, appearing beside it after combat (refunded if cleared or blocked). Clearing camps in your land pays nothing; rivals still earn Gold.</p>}
+      <p><b>Hiring soldiers.</b> To hire, select one of your camps, or a soldier in a city’s build list. Each camp hires out one soldier a turn. The soldier appears beside the camp after combat (refunded if the camp is cleared or no tile beside it is free). See <GuideLink section="factions" heading="Celts">Celts</GuideLink> for prices and when camps appear. You get no Gold for clearing a camp that appeared in your land or after your sack; rivals still do.</p>
       <p>Celts automatically sack and burn captured cities for {RULES.celtsSackGoldPerPopulation} Gold per population, except original capitals (occupied as normal) and cities they founded (returned intact).</p>
-      <p>Each sack raises a Celtic warband camp on a free unowned or Celtic tile within 3 tiles of the ruins. A Celtic city’s territory with no camp yet comes first{ruleSwitches?.peoples_test ? <> (hiring out soldiers if in your land or within {RULES.celtsHireRange} tiles)</> : <>, which can finish <b>Raise the Warbands</b> for that city</>}. If no tile fits, no camp rises.</p>
+      <p>Each sack raises a Celtic warband camp on a free unowned or Celtic tile within 3 tiles of the ruins. A Celtic city’s territory with no camp yet comes first (hiring out soldiers if in your land or within {RULES.celtsHireRange} tiles). If no tile fits, no camp rises.</p>
       
       <p>Combat has no luck: the same matchup always deals the same damage. Forecasts show the visible outcome, damage and strength breakdown, assuming fortified defenders stay fortified (firing clears fortification). Winning melee attacks also list reachable enemies and walled cities waiting on that tile next turn (Safe, Exposed, Likely lost). Equal-length routes avoid known enemy strikes when possible, or warn you.</p>
       <h3>Veterans</h3>
@@ -569,7 +566,6 @@ export function GuideContent({ section }: { section: GuideSection }) {
       <p><b>The Royal Tomb (Egypt):</b> {RULES.tombTurns} turns of work from the Victory race (G). While active, cities make no build progress and grow only from stored Food (finished builds still complete; Gold, Science, Gold purchases and starvation continue). Pause any time; if razed or sacked, start again.</p>
       <p><b><RefBuilding building="ImperialDiwan" industry={industry} label="The Imperial Diwan" /> (India):</b> build a <RefBuilding building="Market" people="India" industry={industry} label="Revenue Office" /> in every owned city to unlock it.</p>
       <p><b>Honour the Veterans (Sparta):</b> build an <RefBuilding building="Agoge" industry={industry} /> and retire {RULES.factionGoals.Sparta.target} veterans of level {RULES.spartaRetireLevel} or higher there (marked on the map); each leaves your army for good.</p>
-      {!ruleSwitches?.peoples_test && <p><b>Raise the Warbands (Celts):</b> raise a warband camp (costing {RULES.celtsWarbandFeedGold} Gold a turn, {RULES.wildCooldownTurns}-turn cooldown) on the farthest free tile of each Celtic city with none. It raids rivals only, resists border dispersal, yields nothing, and pays rivals Gold if cleared.</p>}
       <p><b>Ruhr Foundries (Germany):</b> build a <RefBuilding building="Forge" people="Germany" industry={industry} label="Ruhr Foundry" /> in every owned city, with at least {RULES.factionGoals.Germany.target} cities.</p>
       <p><b><RefBuilding building="WallsOfConstantinople" industry={industry} label="The Walls of Constantinople" /> (Byzantium):</b> built only in your first capital ({BUILDING_STATS.WallsOfConstantinople.cost} Production, <RefTech tech="Engineering" industry={industry} />, can’t be bought). Replaces Walls and fires like them, with an era-scaling bar ({CONSTANTINOPLE_WALLS_HP[1]} Classical, {CONSTANTINOPLE_WALLS_HP[4]} Industrial, {CONSTANTINOPLE_WALLS_HP[8]} Future; damage stays on era-up).</p>
       <p>After {CONSTANTINOPLE_WALLS_QUIET_TURNS} quiet turns without a hit, it mends {CONSTANTINOPLE_WALLS_RECOVERY_PERCENT}% of full health per turn—even rebuilding from breach at {CONSTANTINOPLE_WALLS_RECOVERY_PERCENT}%. Capture destroys them.</p>
@@ -589,7 +585,7 @@ export function GuideContent({ section }: { section: GuideSection }) {
             <div className="guide-heir-head"><FactionSeal faction={faction} size={44} /><h3>{info.name}</h3></div>
             <blockquote>“{info.motto}”</blockquote>
             <p>{FACTION_SHEETS[faction].lore} <HistoryLink article={PEOPLE_HISTORY[faction]} /></p>
-            {sheetPairs(faction, ruleSwitches).map((pair, i) => <Fragment key={i}>{pair.strength && <p><b>Strength:</b> <Amounts text={pair.strengthDetail ?? pair.strength} /></p>}{pair.price && <p><b>Price:</b> <Amounts text={pair.priceDetail ?? pair.price} /></p>}</Fragment>)}
+            {sheetPairs(faction).map((pair, i) => <Fragment key={i}>{pair.strength && <p><b>Strength:</b> <Amounts text={pair.strengthDetail ?? pair.strength} /></p>}{pair.price && <p><b>Price:</b> <Amounts text={pair.priceDetail ?? pair.price} /></p>}</Fragment>)}
             {/* A sheet whose pair lines already carry the piece's numbers and its comparison (Germany's Foundry) says them once. */}
             {info.unique && <p><Amounts text={FACTION_SHEETS[faction].piecePairs ? uniquePieceBare(faction, industry) : factionUnique(faction)} /></p>}
             {!FACTION_SHEETS[faction].piecePairs && comparedItems(faction).map((item) => {
@@ -618,7 +614,7 @@ export function GuideContent({ section }: { section: GuideSection }) {
       {(Object.keys(PEOPLE_HISTORY) as Faction[]).map(people => <PeopleReading key={people} people={people} />)}
       {namedPieces.filter(({ people, item }) => item.kind !== 'Unit' || item.unit === specialUnit(people)).map(({ name, people, item, article }) => <HistoryArticle key={name} article={article}>
         <p><b>In the game.</b> {FACTION_INFO[people].name}. {item.kind === 'Unit'
-          ? <>{name} replaces the {UNIT_NAME[item.unit]}. {specialUnitEdge(people)}.</>
+          ? <>{name} replaces the {UNIT_NAME[item.unit]}. {specialUnitEdge(people).replace(/^[a-z]/, (c) => c.toUpperCase())}.</>
           : buildingInGame(item.building, people, industry)}</p>
       </HistoryArticle>)}
       {[...cityHistory].map(([name, article]) => <HistoryArticle key={name} article={article}>

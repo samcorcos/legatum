@@ -456,7 +456,6 @@ pub fn visible_events(
                 | Event::TombRaised { .. }
                 | Event::SignalBroadcast { .. }
                 | Event::RoadsLaid { .. }
-                | Event::WildCalled { .. }
                 | Event::MegaprojectStarted { .. }
                 | Event::ProductionCompleted {
                     item:

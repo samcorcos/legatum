@@ -184,7 +184,7 @@ it('a damaged note is dropped by itself, and the pending orders stay (#5028)', a
     ...[{ type: 'SetProductionQueue', city }, { type: 'SetProductionQueue', city, queue: [{ kind: 'Unit' }] }, { type: 'SetProductionQueue', city, queue: [{ kind: 'Unit', unit: 'Dragon' }] }, { type: 'SetProductionQueue', city, queue: [item] },
       { type: 'SetProductionQueue', city: city + 1, queue: [] }, { type: 'SetProduction', city }, { type: 'BuyItem', city }, { type: 'BuyTile', city, tile: {} }].flatMap((order) => [
       { ...kept[0]!, cities: [{ city, had: [{ at: 0, order }], left: [] }] }, { ...kept[0]!, cities: [{ city, had: [], left: [order] }] }]),
-    ...[-1, 1.5, null, '0'].map((at) => ({ ...kept[0]!, gone: [{ at, order: { type: 'Action', action: { action: 'CallTheWild' } } }] })),
+    ...[-1, 1.5, null, '0'].map((at) => ({ ...kept[0]!, gone: [{ at, order: { type: 'Action', action: { action: 'Broadcast' } } }] })),
     { ...kept[0]!, cities: null }, { ...kept[0]!, gone: undefined }, { ...kept[0]!, chapter: 'x' }, null, 3,
   ];
   for (const note of bad) expect(readStops([note, kept[1]], list), JSON.stringify(note)).toEqual([kept[1]]);

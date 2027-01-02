@@ -19,7 +19,7 @@ it.each([
   ['Cavalry', 'Cavalry'],
   ['Chariot Archer', 'Chariot Archers'],
   ['Combat Drone', 'Combat Drones'],
-  ['Cossack', 'Cossacks'],
+  ['Conscript', 'Conscripts'],
   ['Crossbowman', 'Crossbowmen'],
   ['Cuirassier', 'Cuirassiers'],
   ['Eagle Warrior', 'Eagle Warriors'],

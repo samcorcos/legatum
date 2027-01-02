@@ -174,7 +174,7 @@ it('shows a later accepted order after a refusal in the same city', () => {
 it('forecasts the automatic build when a hand-picked build is refused', () => {
   const { client, view, thun } = position('Russia');
   const orders = setProductionQueue([], thun.id, [musket]), errors = client.validate(0, orders);
-  expect(errors[0].message).toContain('Needs 10 Niter');
+  expect(errors[0].message).toContain('Needs 20 Niter');
   show(client, view, orders, errors, thun.id);
   expect(work()).toBe('Thun works on: Market.');
   client.endTurn({ 0: orders });

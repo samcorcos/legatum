@@ -188,7 +188,6 @@ export function PieceCard({
   factionName,
   replaces,
   text,
-  peoplesTest = false,
 }: {
   faction: Faction;
   piece: ProductionItem;
@@ -196,15 +195,13 @@ export function PieceCard({
   factionName: string;
   replaces?: string | null;
   text: string;
-  /** "New rules for peoples" is on. */
-  peoplesTest?: boolean;
 }) {
   const replacedIcon = replaces ? itemIcon(piece) : null;
   const art = itemArtUrl(piece, faction, 256);
   const comparison = pieceComparison(faction, piece);
   // The price stays first; after it the gains lead and the losses come last (the order of `inGoodFirstOrder`).
   const rank = (id: DiffId) => { const tone = comparison?.diffs.find((x) => x.id === id)?.tone; return tone === 'good' ? 0 : tone === 'bad' ? 2 : 1; };
-  const stats = pieceStats(piece, faction, peoplesTest && faction === 'Celts').map((st, i) => ({ st, i })).sort((a, b) => (a.st.id === 'cost' ? -1 : b.st.id === 'cost' ? 1 : rank(a.st.id) - rank(b.st.id) || a.i - b.i)).map(({ st }) => st);
+  const stats = pieceStats(piece, faction, faction === 'Celts').map((st, i) => ({ st, i })).sort((a, b) => (a.st.id === 'cost' ? -1 : b.st.id === 'cost' ? 1 : rank(a.st.id) - rank(b.st.id) || a.i - b.i)).map(({ st }) => st);
   // A difference with no pair of its own (a number the piece lost) still reads, as a line.
   const unpaired = comparison?.diffs.filter((d) => !stats.some((st) => st.id === d.id)) ?? [];
   return (

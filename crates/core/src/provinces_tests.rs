@@ -1174,7 +1174,6 @@ fn free_acceleration_lookahead_and_exceptions() {
 #[test]
 fn byzantium_governed_rate_matches_real_turn_progress() {
     let mut s = world(Faction::Byzantium);
-    s.setup.rule_experiments.peoples_test = true;
     s.player_mut(ME).techs.insert(TechId::Masonry);
     let ids: Vec<CityId> = (0..6)
         .map(|i| add_city(&mut s, ME, (3 + 3 * i, 3 + 3 * (i / 5)), 4))

@@ -79,8 +79,8 @@ faction_rules! {
     CeltsSack = 26 => ("celts_sack", Celts, Strength),
     CeltsBarbarianPeace => ("celts_barbarian_peace", Celts, Strength),
     CeltsNoKeep => ("celts_no_keep", Celts, Drawback),
-    CeltsGoal => ("celts_goal", Celts, Strength),
-    MongolsMoves => ("mongols_moves", Mongols, Strength),
+    // Keep bit 29 vacant: retired Celts Raise the Warbands goal.
+    MongolsMoves = 30 => ("mongols_moves", Mongols, Strength),
     // Keep bit 31 vacant: retired Mongol Peace passage.
     MongolsSilkRoad = 32 => ("mongols_silk_road", Mongols, Strength),
     MongolsKeshig => ("mongols_keshig", Mongols, Strength),
@@ -135,21 +135,19 @@ faction_rules! {
     // Mongols' 33% discount on pre-Modern horse-mounted units (#463): Horseman through Cavalry
     // cost 67% Production to train and Gold to buy (naturally expiring at Early Tank).
     MongolsHorseDiscount => ("mongols_horse_discount", Mongols, Strength),
-    // Feed the warbands (rules 101): the Celts pay Gold each turn for every barbarian camp near
-    // one of their cities (`economy::warband_feed`), the price of barbarian peace.
-    CeltsFeedWarbands => ("celts_feed_warbands", Celts, Drawback),
+    // Keep bit 73 vacant: retired Celts warband feeding (replaced by hiring at camps, #5343).
     // Roman frontier bonus (rules 117, #1092): Roman units gain +50% combat strength when fighting
     // Barbarians, both attacking and defending (`combat::rome_barbarian_bonus_rules`).
-    RomeBarbarianBonus => ("rome_barbarian_bonus", Rome, Strength),
+    RomeBarbarianBonus = 74 => ("rome_barbarian_bonus", Rome, Strength),
     // Mongols start with a Horseman instead of a Spearman (rules 124, #1204): the starting
     // escort in `game::try_new_game` is a Horseman alongside the Scout.
     MongolsStartHorseman => ("mongols_start_horseman", Mongols, Strength),
-    // Russia (rules 125, #1217): Mass Conscription halves land military Production/Gold cost and
-    // consumes 1 population (pop >= 2 gate); Cossack (+20% in/adjacent own territory); Zemstvo
-    // (+4 Food, +1 Production).
+    // Russia (rules 125, #1217; updated #5296/#5343): Mass Conscription cuts Production and Gold
+    // cost of land military units by 75% and combat strength by 20%, requiring city pop >= 2 and
+    // consuming 1 population; Zemstvo (+4 Food, +1 Production).
     RussiaConscription => ("russia_conscription", Russia, Strength),
-    RussiaCossack => ("russia_cossack", Russia, Strength),
-    RussiaZemstvo => ("russia_zemstvo", Russia, Strength),
+    // Keep bit 77 vacant: retired Russian Cossack (replaced by the Conscript, #5308/#5343).
+    RussiaZemstvo = 78 => ("russia_zemstvo", Russia, Strength),
     // Keep bit 79 vacant: retired Scorched Earth goal.
     // Inca Mit'a moneyless economy (rules 126, #1218): 0 Gold, 0 Gold upgrades and
     // upkeep, army upkeep paid in Food (-3 Food/turn per military unit beyond 2).
@@ -176,6 +174,15 @@ faction_rules! {
     SwissAlpinePasses => ("swiss_alpine_passes", Switzerland, Strength),
     // India's Revenue Office halves corruption in its own city (#4587).
     IndiaOfficeCorruption => ("india_office_corruption", India, Strength),
+    // Byzantium (#5298/#5343): every other city sends half its Production and half its spare Food
+    // to the capital, and the capital works land up to 5 tiles away (`capital_supply`).
+    ByzantiumCapitalSupply => ("byzantium_capital_supply", Byzantium, Strength),
+    // Russia (#5308/#5343): Conscript replaces Musketman; one build or purchase gives two for one
+    // price, taking 2 population and two lots of materials (`data::is_conscript_rules`).
+    RussiaConscript => ("russia_conscript", Russia, Strength),
+    // Celts (#5295/#5343): cities can't train or buy land soldiers; hire them with Gold at
+    // barbarian camps in or near Celtic land (`hire`).
+    CeltsCampHire => ("celts_camp_hire", Celts, Strength),
 }
 
 impl FactionRule {
@@ -233,23 +240,6 @@ pub struct FactionRuleSet(u128);
 
 impl FactionRuleSet {
     pub const EMPTY: FactionRuleSet = FactionRuleSet(0);
-    /// Not a rule: marks `RuleExperiments::peoples_test` in the set the strength functions read
-    /// (`RuleExperiments::fighting_rules`). It is never in a game's own set, nor saved.
-    const PEOPLES_TEST: u128 = 1 << 127;
-
-    /// Whether the new rules for peoples are on, in a set made by `RuleExperiments::fighting_rules`.
-    pub fn peoples_test(self) -> bool {
-        self.0 & Self::PEOPLES_TEST != 0
-    }
-
-    /// The combat strength Russia's land soldiers lose, in percent.
-    pub fn russia_penalty_percent(self) -> i32 {
-        if self.peoples_test() {
-            crate::data::RUSSIA_TEST_PENALTY_PERCENT
-        } else {
-            crate::data::RUSSIA_CONSCRIPT_PENALTY_PERCENT
-        }
-    }
 
     const fn bit(rule: FactionRule) -> u128 {
         1u128 << (rule as u32)
@@ -327,6 +317,9 @@ impl<'de> Deserialize<'de> for FactionRuleSet {
                     | "byzantium_levy"
                     | "aztecs_goal"
                     | "russia_goal"
+                    | "celts_goal"
+                    | "celts_feed_warbands"
+                    | "russia_cossack"
             ) {
                 continue;
             }
@@ -402,12 +395,6 @@ pub struct RuleExperiments {
     /// Overseas expansion playtest (#4035).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub colonies: bool,
-    /// New rules for peoples, a playtest (#5298, #5296, #5295): Byzantium's other cities send half of what
-    /// they make to the capital (`capital_supply`). Russia's land soldiers cost 75% less, not 50%,
-    /// and fight at −20%, not −10% (`russia_cost_percent`, `fighting_rules`).
-    /// The Celts hire their soldiers at barbarian camps (`hire`).
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub peoples_test: bool,
 }
 
 fn is_zero(n: &u8) -> bool {
@@ -562,35 +549,9 @@ impl RuleExperiments {
         )
     }
 
-    /// What the strength functions of `combat` read: the switched-off rules, and whether the new
-    /// rules for peoples are on.
-    pub fn fighting_rules(&self) -> FactionRuleSet {
-        let test = if self.peoples_test {
-            FactionRuleSet::PEOPLES_TEST
-        } else {
-            0
-        };
-        FactionRuleSet(self.faction_rules_off.0 | test)
-    }
-
     /// The unit's name for `faction` under these rules (`data::unit_name_rules`).
     pub fn unit_name(&self, faction: Faction, kind: crate::types::UnitKind) -> &'static str {
-        crate::data::unit_name_rules(self.fighting_rules(), faction, kind)
-    }
-
-    /// The share of the listed price Russia pays for a land soldier, in percent.
-    pub fn russia_cost_percent(&self) -> i32 {
-        if self.peoples_test {
-            crate::data::RUSSIA_TEST_COST_PERCENT
-        } else {
-            crate::data::RUSSIA_CONSCRIPTION_COST_PERCENT
-        }
-    }
-
-    /// Its line in a price.
-    pub fn russia_cost_label(&self) -> String {
-        let less = 100 - self.russia_cost_percent();
-        format!("Russia: Mass Conscription −{less}%")
+        crate::data::unit_name_rules(self.faction_rules_off, faction, kind)
     }
 
     /// Shared CLI parser; reject misspelled or out-of-range experiments before simulating.
@@ -605,7 +566,6 @@ impl RuleExperiments {
             "wall-masonry" => self.wall_masonry = true,
             "start-met" => self.start_met = true,
             "industry" => self.industry = true,
-            "peoples-test" => self.peoples_test = true,
             _ => {
                 let (name, value) = flag
                     .split_once('=')

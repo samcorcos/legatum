@@ -18,7 +18,6 @@ import {
   UNIT_KINDS,
   availableToPlayer,
   itemName,
-  showPeoplesRules,
   techName,
   treeTechs,
 } from '../data';
@@ -46,7 +45,6 @@ import { useGuide } from './guideState';
 const initialGame = useGame.getInitialState();
 afterEach(() => {
   cleanup();
-  showPeoplesRules(false);
   useGame.setState(initialGame);
   useGuide.getState().close();
 });
@@ -211,32 +209,32 @@ it('finds Combat Drones once with no duplicate History row and opens its Referen
   expect(navigated).toEqual([{ section: 'history', heading: 'History of the Combat Drone' }]);
 });
 
-it('ignores stale views and peoples_test from a left game on the title screen, while using live people in a game', () => {
+it('ignores stale views from a left game on the title screen, while using live people in a game', () => {
   const mongolStandard = {
     me: 0,
     players: [{ id: 0, faction: 'Mongols' }],
-    rule_experiments: { industry: false, peoples_test: true },
+    rule_experiments: { industry: false },
     research: { known: [], catalog: [], unlocks: [] },
   } as unknown as PlayerView;
 
-  // In a game as Mongols (Standard + peoples_test): Combat Drone has 4 moves, Silicon, and Conscript replaces Cossack.
+  // In a game as Mongols (Standard): Combat Drone has 4 moves, Silicon, and Conscript is Russia's unique unit.
   useGame.setState({ ...initialGame, screen: 'game', seat: 0, views: [mongolStandard] });
   const inGameFacts = unitReferenceFacts('CombatDrone', undefined, guideContext());
   expect(inGameFacts.moves).toBe(4);
   expect(inGameFacts.materials.map((m) => `${m.amount} ${m.kind}`)).toEqual(['10 Silicon']);
-  expect(allReferenceEntries(guideContext()).some((e) => e.name === 'Cossack')).toBe(false);
-  // Conscript search resolves to the Musketman unit page rather than a generic chapter.
+  expect(allReferenceEntries(guideContext()).some((e) => e.name === 'Conscript')).toBe(true);
+  // Conscript search resolves to its own Reference entry rather than a generic chapter.
   const conscriptHit = searchGuide(buildGuideSearchIndex(guideContext()), 'Conscript')[0];
-  expect(conscriptHit?.target).toEqual({ section: 'history', heading: 'History of the Musketman' });
+  expect(conscriptHit?.target).toEqual({ section: 'history', heading: 'History of the Conscript' });
 
-  // Leave the game (views still cached for Resume, screen back to title): reverts to Industry defaults, 3 moves, and all 13 unique units including Cossack.
+  // Leave the game (views still cached for Resume, screen back to title): reverts to Industry defaults, 3 moves, and all 13 unique units including Conscript.
   useGame.setState({ screen: 'title' });
   const titleCtx = guideContext();
   expect(titleCtx.inGame).toBe(false);
   expect(titleCtx.industry).toBe(true);
   expect(titleCtx.faction).toBeUndefined();
   expect(allReferenceEntries(titleCtx).filter((e) => e.kind === 'unit' && e.people)).toHaveLength(FACTIONS.length);
-  expect(allReferenceEntries(titleCtx).some((e) => e.name === 'Cossack')).toBe(true);
+  expect(allReferenceEntries(titleCtx).some((e) => e.name === 'Conscript')).toBe(true);
   const titleFacts = unitReferenceFacts('CombatDrone', undefined, titleCtx);
   expect(titleFacts.cost).toBe(560);
   expect(titleFacts.costUnit).toBe('Production');
@@ -546,14 +544,13 @@ it('allows ⌘K / Ctrl+K from Guide search but not from other inputs', () => {
 });
 
 it.each([
-  { industry: true, peoplesTest: false },
-  { industry: false, peoplesTest: false },
-  { industry: true, peoplesTest: true },
-])('every inline chapter link points to a valid Reference entry or heading (industry=$industry, peoplesTest=$peoplesTest)', ({ industry, peoplesTest }) => {
+  { industry: true },
+  { industry: false },
+])('every inline chapter link points to a valid Reference entry or heading (industry=$industry)', ({ industry }) => {
   const view = {
     me: 0,
     players: [{ id: 0, faction: 'Rome' }],
-    rule_experiments: { industry, peoples_test: peoplesTest },
+    rule_experiments: { industry },
     research: { known: [], catalog: [], unlocks: [] },
   } as unknown as PlayerView;
   useGame.setState({ ...initialGame, screen: 'game', seat: 0, views: [view] });

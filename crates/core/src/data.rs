@@ -1488,11 +1488,6 @@ pub fn is_walls_line(building: BuildingKind) -> bool {
     building == BuildingKind::UpgradeWalls || building_family(building) == BuildingKind::Walls
 }
 
-/// Feed the warbands (Celts, rules 101): Gold a turn per barbarian camp within
-/// `CELTS_WARBAND_FEED_RADIUS` tiles of a Celtic city (`economy::warband_feed_camps`).
-pub const CELTS_WARBAND_FEED_GOLD: i32 = 6;
-pub const CELTS_WARBAND_FEED_RADIUS: i32 = 3;
-
 /// Whether `faction` may never have the Walls line (rules 57, user 2026-11-22: "no walls ever"):
 /// the Mongols, unless the ablation switch turns the rule off. Every wall level, every era.
 pub fn never_walls(off: FactionRuleSet, faction: Faction) -> bool {
@@ -1662,19 +1657,13 @@ pub const PANZER_MOVES: i32 = 1;
 /// Rome (rules 117, #1092): percent of base strength (or ranged strength when shooting) gained by
 /// Roman units when fighting Barbarians, both attacking and defending.
 pub const ROME_BARBARIAN_BONUS_PERCENT: i32 = 50;
-/// Russia (rules 124, #1217): Mass Conscription halves Production (and therefore Gold) cost of
-/// land military units (Melee, Ranged, Mounted) while requiring city pop >= 2 and consuming 1 pop.
-pub const RUSSIA_CONSCRIPTION_COST_PERCENT: i32 = 50;
-/// The same under `RuleExperiments::peoples_test` (#5296).
-pub const RUSSIA_TEST_COST_PERCENT: i32 = 25;
-/// Russia (rules 155, #1863): Mass Conscription land military units (Melee, Ranged, Mounted)
+/// Russia (#5296, #5343): Mass Conscription cuts Production (and therefore Gold) cost of
+/// land military units (Melee, Ranged, Mounted) to 25% while requiring city pop >= 2 and consuming
+/// 1 pop (3 pop / 2 pop for Conscripts).
+pub const RUSSIA_CONSCRIPTION_COST_PERCENT: i32 = 25;
+/// Russia (#5296, #5343): Mass Conscription land military units (Melee, Ranged, Mounted)
 /// fight with this percent less base combat strength (attack, defence, and ranged), rounded down.
-pub const RUSSIA_CONSCRIPT_PENALTY_PERCENT: i32 = 10;
-/// The same under `RuleExperiments::peoples_test` (#5296).
-pub const RUSSIA_TEST_PENALTY_PERCENT: i32 = 20;
-/// Russian Cossack (replaces Cavalry): percent of base strength gained when fighting in or
-/// adjacent to own territory.
-pub const COSSACK_HOMELAND_PERCENT: i32 = 20;
+pub const RUSSIA_CONSCRIPT_PENALTY_PERCENT: i32 = 20;
 
 /// The Conscripts that one build or purchase gives (`is_conscript_rules`), each for 1 population
 /// and its own materials.
@@ -1703,7 +1692,7 @@ pub fn special_unit(faction: Faction) -> UnitKind {
         Faction::Athens => UnitKind::CompositeArcher,
         Faction::Egypt => UnitKind::Archer,
         Faction::Rome => UnitKind::Phalangite,
-        Faction::Russia => UnitKind::Cavalry,
+        Faction::Russia => UnitKind::Musketman,
         Faction::Inca => UnitKind::Archer,
     }
 }
@@ -1818,23 +1807,12 @@ pub fn is_panzer_rules(off: FactionRuleSet, faction: Faction, kind: UnitKind) ->
         && !off.contains(FactionRule::GermanyPanzer)
 }
 
-/// Whether this faction's unit of this kind is a Russian Cossack (replaces Cavalry: +20% combat
-/// strength when fighting in or adjacent to own territory).
-pub fn is_cossack_rules(off: FactionRuleSet, faction: Faction, kind: UnitKind) -> bool {
-    faction == Faction::Russia
-        && kind == UnitKind::Cavalry
-        && !off.contains(FactionRule::RussiaCossack)
-        && !off.peoples_test()
-}
-
-/// Whether this faction's unit of this kind is a Conscript: Russia's Musketman under the new rules
-/// for peoples (#5308), so `off` must come from `RuleExperiments::fighting_rules`. One build or
-/// purchase gives `CONSCRIPTS_PER_BUILD` of them.
+/// Whether this faction's unit of this kind is a Conscript: Russia's Musketman (#5308, #5343).
+/// One build or purchase gives `CONSCRIPTS_PER_BUILD` of them.
 pub fn is_conscript_rules(off: FactionRuleSet, faction: Faction, kind: UnitKind) -> bool {
     faction == Faction::Russia
         && kind == UnitKind::Musketman
-        && off.peoples_test()
-        && !off.contains(FactionRule::RussiaConscription)
+        && !off.contains(FactionRule::RussiaConscript)
 }
 
 /// Buildings a faction can never construct, with the reason shown in choices and validation.
@@ -2412,12 +2390,13 @@ pub fn paid_military_upkeep_rules(off: FactionRuleSet, faction: Faction, paid: i
     paid * military_upkeep_rules(off, faction)
 }
 
-/// `unit_name_for` under the rules in `off` (`RuleExperiments::fighting_rules`): with the new rules
-/// for peoples Russia trains the Conscript for the Musketman, and ordinary Cavalry.
+/// `unit_name_for` with `off` applied (ablation): when `RussiaConscript` is off, Russia's
+/// Musketman keeps its ordinary name.
 pub fn unit_name_rules(off: FactionRuleSet, faction: Faction, kind: UnitKind) -> &'static str {
-    if is_conscript_rules(off, faction, kind) {
-        "Conscript"
-    } else if off.peoples_test() && faction == Faction::Russia {
+    if faction == Faction::Russia
+        && kind == UnitKind::Musketman
+        && !is_conscript_rules(off, faction, kind)
+    {
         unit_name(kind)
     } else {
         unit_name_for(faction, kind)
@@ -2438,7 +2417,7 @@ pub fn unit_name_for(faction: Faction, kind: UnitKind) -> &'static str {
         (Faction::Switzerland, UnitKind::Pikeman) => "Reisläufer",
         (Faction::Germany, UnitKind::Tank) => "Panzer",
         (Faction::Egypt, UnitKind::Archer) => "Chariot Archer",
-        (Faction::Russia, UnitKind::Cavalry) => "Cossack",
+        (Faction::Russia, UnitKind::Musketman) => "Conscript",
         (Faction::Inca, UnitKind::Archer) => "Warak'aq",
         _ => unit_name(kind),
     }

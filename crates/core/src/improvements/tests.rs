@@ -81,9 +81,9 @@ fn only_owned_worked_known_matching_tiles_can_be_improved() {
         .extend([TechId::BronzeWorking, TechId::IronWorking]);
     let c = s.cities[&id].clone();
     assert_eq!(blocker(&s, &c, ImprovementKind::Mine, at(7, 5)), None);
-    // Owned but beyond the work radius: claimed to block rivals only.
-    let far = at(9, 5);
-    assert_eq!(far.distance(c.pos), 4);
+    // Owned but beyond the work radius: claimed to block rivals only (Byzantium's capital reaches 5).
+    let far = at(11, 5);
+    assert_eq!(far.distance(c.pos), 6);
     s.map.get_mut(far).unwrap().resource = Some(Resource::Wheat);
     {
         let t = s.map.get_mut(far).unwrap();
