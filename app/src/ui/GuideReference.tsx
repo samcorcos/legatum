@@ -1,8 +1,5 @@
-import type { ReactNode, RefObject } from 'react';
+import type { RefObject } from 'react';
 import { FACTION_INFO, unitClass, unitStatsFor, UNIT_STATS } from '../data';
-import { buildingInGame } from '../buildingHistory';
-import { resourceInGame } from '../resourceHistory';
-import { techInGame } from '../technologyHistory';
 import { FactionSeal } from '../brand/ornaments';
 import { Amounts } from './Amounts';
 import { Icon, YieldIcon } from './bits';
@@ -10,16 +7,24 @@ import { PeopleReading } from './GuideContent';
 import { useGuideContext, type GuideRulesContext } from './guideContext';
 import {
   REFERENCE_CATEGORIES,
+  TECH_ERA_FILTERS,
   UNIT_CLASS_FILTERS,
+  buildingCardSubline,
+  buildingReferenceFacts,
+  buildingTypeFilters,
   categoryEntries,
   entryArtUrl,
   entryCategory,
   findReferenceEntry,
   groupByEra,
+  matchesBuildingFilter,
+  resourceCardSubline,
+  resourceReferenceFacts,
+  techReferenceFacts,
   techScienceCost,
   unitReferenceFacts,
   type ReferenceEntry,
-  type UnitLink,
+  type ReferenceLink,
 } from './guideCatalog';
 import { capturePagePosition, useGuide, type GuideSection, type ReferenceCategory } from './guideState';
 import { HistoryArticle } from './WonderHistory';
@@ -35,15 +40,15 @@ function entrySubline(entry: ReferenceEntry, ctx: GuideRulesContext): string {
       return `${head} · ${power}`;
     }
     case 'building':
-      return entry.people ? FACTION_INFO[entry.people].name : 'Building';
+      return buildingCardSubline(entry.building, entry.people, ctx);
     case 'wonder':
-      return 'World wonder';
+      return buildingCardSubline(entry.building, undefined, ctx);
     case 'technology': {
       const cost = techScienceCost(entry.tech, ctx.industry);
       return cost ? `${cost} Science` : entry.article.period;
     }
     case 'resource':
-      return entry.article.period;
+      return resourceCardSubline(entry.resource, ctx);
     case 'people':
       return 'People';
     case 'city':
@@ -59,15 +64,24 @@ function EntryThumb({ entry, size = 48 }: { entry: ReferenceEntry; size?: number
   return null;
 }
 
-function LinkChip({ link, onNavigate }: { link: UnitLink; onNavigate: (section: GuideSection, heading: string) => void }) {
-  return (
-    <button type="button" className="ref-link-chip" onClick={() => onNavigate(link.section, link.heading)}>
+function LinkChip({ link, onNavigate }: { link: ReferenceLink; onNavigate: (section: GuideSection, heading: string) => void }) {
+  const inner = (
+    <>
       {link.img && <img src={link.img} alt="" width={24} height={24} />}
       {link.icon && <Icon name={link.icon} size={18} />}
       <span className="ref-link-chip-text">
         <span className="ref-link-chip-label">{link.label}</span>
         {link.sublabel && <span className="ref-link-chip-sub">{link.sublabel}</span>}
       </span>
+    </>
+  );
+  if (!link.heading) {
+    return <span className="ref-link-chip ref-link-static">{inner}</span>;
+  }
+  const heading = link.heading;
+  return (
+    <button type="button" className="ref-link-chip" onClick={() => onNavigate(link.section, heading)}>
+      {inner}
     </button>
   );
 }
@@ -125,7 +139,7 @@ function UnitEntryPage({ entry, ctx, onNavigate }: {
             <dd className="ref-stat-materials">
               {facts.materialLinks.length > 0 ? (
                 facts.materialLinks.map((m) => (
-                  <button key={m.heading} type="button" className="ref-inline-chip" onClick={() => onNavigate(m.section, m.heading)}>
+                  <button key={m.heading ?? m.label} type="button" className="ref-inline-chip" onClick={() => m.heading && onNavigate(m.section, m.heading)}>
                     <Amounts text={m.label} />
                   </button>
                 ))
@@ -218,7 +232,371 @@ function UnitEntryPage({ entry, ctx, onNavigate }: {
   );
 }
 
-function GenericEntryPage({ entry, ctx }: { entry: Exclude<ReferenceEntry, { kind: 'unit' }>; ctx: GuideRulesContext }) {
+function TechEntryPage({ entry, ctx, onNavigate }: {
+  entry: Extract<ReferenceEntry, { kind: 'technology' }>;
+  ctx: GuideRulesContext;
+  onNavigate: (section: GuideSection, heading: string) => void;
+}) {
+  const facts = techReferenceFacts(entry.tech, ctx);
+
+  return (
+    <div className="ref-entry">
+      <div className="ref-hero">
+        <div className="ref-hero-copy">
+          <div className="ref-hero-eyebrow">
+            <span>{facts.eraLabel}</span>
+            <span>Technology</span>
+            {facts.known && <span className="ref-badge-faction">Researched</span>}
+          </div>
+          <h2 className="ref-entry-title">{entry.name}</h2>
+          {facts.unavailableNote && <p className="ref-hero-note">{facts.unavailableNote}</p>}
+          {facts.effects.length > 0 && (
+            <ul className="ref-effects-list">
+              {facts.effects.map((effect) => (
+                <li key={effect}>{effect}</li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </div>
+
+      {facts.cost !== undefined && (
+        <dl className="ref-stats" aria-label={`${entry.name} stats`}>
+          <div className="ref-stat">
+            <dt>Cost</dt>
+            <dd>
+              <span className="ref-stat-value">
+                <YieldIcon k="science" size={15} />
+                {facts.cost} Science
+              </span>
+            </dd>
+          </div>
+        </dl>
+      )}
+
+      <div className="ref-connections">
+        {facts.prerequisites.length > 0 && (
+          <div className="ref-conn-group">
+            <span className="ref-conn-label">Requires</span>
+            <div className="ref-conn-list">
+              {facts.prerequisites.map((p) => <LinkChip key={p.heading ?? p.label} link={p} onNavigate={onNavigate} />)}
+            </div>
+          </div>
+        )}
+        {facts.unlocks.length > 0 && (
+          <div className="ref-conn-group">
+            <span className="ref-conn-label">Unlocks</span>
+            <div className="ref-conn-list">
+              {facts.unlocks.map((u) => <LinkChip key={u.heading} link={u} onNavigate={onNavigate} />)}
+            </div>
+          </div>
+        )}
+        {facts.reveals.length > 0 && (
+          <div className="ref-conn-group">
+            <span className="ref-conn-label">Reveals</span>
+            <div className="ref-conn-list">
+              {facts.reveals.map((r) => <LinkChip key={r.heading} link={r} onNavigate={onNavigate} />)}
+            </div>
+          </div>
+        )}
+        {facts.leadsTo.length > 0 && (
+          <div className="ref-conn-group">
+            <span className="ref-conn-label">Leads to</span>
+            <div className="ref-conn-list">
+              {facts.leadsTo.map((t) => <LinkChip key={t.heading ?? t.label} link={t} onNavigate={onNavigate} />)}
+            </div>
+          </div>
+        )}
+        {facts.ruleLinks.length > 0 && (
+          <div className="ref-conn-group">
+            <span className="ref-conn-label">Rules</span>
+            <div className="ref-conn-list">
+              {facts.ruleLinks.map((r) => <LinkChip key={r.heading} link={r} onNavigate={onNavigate} />)}
+            </div>
+          </div>
+        )}
+      </div>
+
+      <HistoryArticle article={entry.article} />
+    </div>
+  );
+}
+
+function BuildingEntryPage({ entry, ctx, onNavigate }: {
+  entry: Extract<ReferenceEntry, { kind: 'building' | 'wonder' }>;
+  ctx: GuideRulesContext;
+  onNavigate: (section: GuideSection, heading: string) => void;
+}) {
+  const people = entry.kind === 'building' ? entry.people : undefined;
+  const facts = buildingReferenceFacts(entry.building, people, ctx);
+  const heroArt = entryArtUrl(entry, 256);
+  const badgePeople = people ?? (entry.building === 'Agoge' ? 'Sparta' : undefined);
+
+  return (
+    <div className="ref-entry">
+      <div className="ref-hero">
+        {heroArt && (
+          <div className="ref-hero-art">
+            <img src={heroArt} alt="" width={112} height={112} />
+          </div>
+        )}
+        <div className="ref-hero-copy">
+          <div className="ref-hero-eyebrow">
+            <span>{facts.eraLabel}</span>
+            <span>{facts.kindLabel}</span>
+            {badgePeople && <span className="ref-badge-faction">{FACTION_INFO[badgePeople].name}</span>}
+          </div>
+          <h2 className="ref-entry-title">{entry.name}</h2>
+          {facts.blurb && <p className="ref-entry-lead"><Amounts text={facts.blurb} /></p>}
+          {(facts.unavailableNote || facts.factionNote || facts.recipe?.note) && (
+            <p className="ref-hero-note">
+              {[facts.unavailableNote, facts.factionNote, facts.recipe?.note].filter(Boolean).join(' ')}
+            </p>
+          )}
+        </div>
+      </div>
+
+      <dl className="ref-stats" aria-label={`${entry.name} stats`}>
+        <div className="ref-stat">
+          <dt>Cost</dt>
+          <dd>
+            <span className="ref-stat-value">
+              <YieldIcon k={facts.costUnit === 'Food' ? 'food' : 'production'} size={15} />
+              {facts.cost} {facts.costUnit}
+            </span>
+          </dd>
+        </div>
+        {facts.materials.length > 0 && (
+          <div className="ref-stat">
+            <dt>Materials</dt>
+            <dd className="ref-stat-materials">
+              {facts.materialLinks.length > 0 ? (
+                facts.materialLinks.map((m) => (
+                  <button key={m.heading ?? m.label} type="button" className="ref-inline-chip" onClick={() => m.heading && onNavigate(m.section, m.heading)}>
+                    <Amounts text={m.label} />
+                  </button>
+                ))
+              ) : (
+                <Amounts text={facts.materials.map((m) => `${m.amount} ${m.kind}`).join(' · ')} />
+              )}
+            </dd>
+          </div>
+        )}
+        {facts.yields.map((y) => (
+          <div key={y.key} className="ref-stat">
+            <dt>Yield</dt>
+            <dd>
+              <span className="ref-stat-value">
+                <YieldIcon k={y.key} size={15} />
+                {y.amount > 0 ? `+${y.amount}` : y.amount} {y.label}
+              </span>
+            </dd>
+          </div>
+        ))}
+        {facts.cityStrength > 0 && (
+          <div className="ref-stat">
+            <dt>City strength</dt>
+            <dd className="ref-stat-value">+{facts.cityStrength}</dd>
+          </div>
+        )}
+        {facts.minPopulation > 0 && (
+          <div className="ref-stat">
+            <dt>Min population</dt>
+            <dd className="ref-stat-value">{facts.minPopulation}</dd>
+          </div>
+        )}
+      </dl>
+
+      <div className="ref-connections">
+        {facts.requiresTech && (
+          <div className="ref-conn-group">
+            <span className="ref-conn-label">Technology</span>
+            <div className="ref-conn-list">
+              <LinkChip link={facts.requiresTech} onNavigate={onNavigate} />
+            </div>
+          </div>
+        )}
+        {facts.requiresBuilding && (
+          <div className="ref-conn-group">
+            <span className="ref-conn-label">Prerequisite</span>
+            <div className="ref-conn-list">
+              <LinkChip link={facts.requiresBuilding} onNavigate={onNavigate} />
+            </div>
+          </div>
+        )}
+        {facts.recipe && (
+          <div className="ref-conn-group">
+            <span className="ref-conn-label">Each turn</span>
+            <div className="ref-conn-list ref-recipe-flow">
+              {facts.recipe.uses.map((u) => <LinkChip key={u.heading} link={u} onNavigate={onNavigate} />)}
+              <span className="ref-recipe-arrow" aria-label="makes">→</span>
+              <LinkChip link={facts.recipe.makes} onNavigate={onNavigate} />
+            </div>
+          </div>
+        )}
+        {facts.upgradesFrom && (
+          <div className="ref-conn-group">
+            <span className="ref-conn-label">Upgrades from</span>
+            <div className="ref-conn-list">
+              <LinkChip link={facts.upgradesFrom} onNavigate={onNavigate} />
+            </div>
+          </div>
+        )}
+        {facts.upgradesTo && (
+          <div className="ref-conn-group">
+            <span className="ref-conn-label">Upgrades to</span>
+            <div className="ref-conn-list">
+              <LinkChip link={facts.upgradesTo} onNavigate={onNavigate} />
+            </div>
+          </div>
+        )}
+        {(facts.replaces || facts.peopleLink) && (
+          <div className="ref-conn-group">
+            <span className="ref-conn-label">{facts.replaces ? 'Replaces' : 'People'}</span>
+            <div className="ref-conn-list">
+              {facts.replaces && <LinkChip link={facts.replaces} onNavigate={onNavigate} />}
+              {facts.peopleLink && <LinkChip link={facts.peopleLink} onNavigate={onNavigate} />}
+            </div>
+          </div>
+        )}
+        {facts.replacements.length > 0 && (
+          <div className="ref-conn-group">
+            <span className="ref-conn-label">Unique buildings</span>
+            <div className="ref-conn-list">
+              {facts.replacements.map((b) => <LinkChip key={b.heading} link={b} onNavigate={onNavigate} />)}
+            </div>
+          </div>
+        )}
+        {facts.ruleLinks.length > 0 && (
+          <div className="ref-conn-group">
+            <span className="ref-conn-label">Rules</span>
+            <div className="ref-conn-list">
+              {facts.ruleLinks.map((r) => <LinkChip key={r.heading} link={r} onNavigate={onNavigate} />)}
+            </div>
+          </div>
+        )}
+      </div>
+
+      <HistoryArticle article={entry.article} />
+    </div>
+  );
+}
+
+function ResourceEntryPage({ entry, ctx, onNavigate }: {
+  entry: Extract<ReferenceEntry, { kind: 'resource' }>;
+  ctx: GuideRulesContext;
+  onNavigate: (section: GuideSection, heading: string) => void;
+}) {
+  const facts = resourceReferenceFacts(entry.resource, ctx);
+
+  return (
+    <div className="ref-entry">
+      <div className="ref-hero">
+        <div className="ref-hero-art ref-hero-art-icon">
+          <Icon name={`resource-${entry.resource.toLowerCase()}`} size={48} />
+        </div>
+        <div className="ref-hero-copy">
+          <div className="ref-hero-eyebrow">
+            <span>{facts.eraLabel}</span>
+            <span>{facts.kindLabel}</span>
+          </div>
+          <h2 className="ref-entry-title">{entry.name}</h2>
+          <p className="ref-entry-lead">{facts.lead}</p>
+        </div>
+      </div>
+
+      <dl className="ref-stats" aria-label={`${entry.name} stats`}>
+        {facts.extractionPerTurn !== null && (
+          <div className="ref-stat">
+            <dt>Per deposit</dt>
+            <dd className="ref-stat-value">{facts.extractionPerTurn} {entry.name} / turn</dd>
+          </div>
+        )}
+        {facts.improvementName && (
+          <div className="ref-stat">
+            <dt>Improvement</dt>
+            <dd className="ref-stat-value">{facts.improvementName}</dd>
+          </div>
+        )}
+        {facts.outputPerTurn !== null && (
+          <div className="ref-stat">
+            <dt>Output</dt>
+            <dd className="ref-stat-value">{facts.outputPerTurn} {entry.name} / turn</dd>
+          </div>
+        )}
+        {facts.unitCostRange && (
+          <div className="ref-stat">
+            <dt>Unit cost</dt>
+            <dd className="ref-stat-value">{facts.unitCostRange}</dd>
+          </div>
+        )}
+      </dl>
+
+      <div className="ref-connections">
+        {facts.revealedBy && (
+          <div className="ref-conn-group">
+            <span className="ref-conn-label">Revealed by</span>
+            <div className="ref-conn-list">
+              <LinkChip link={facts.revealedBy} onNavigate={onNavigate} />
+            </div>
+          </div>
+        )}
+        {facts.producedBy && (
+          <div className="ref-conn-group">
+            <span className="ref-conn-label">Made by</span>
+            <div className="ref-conn-list">
+              <LinkChip link={facts.producedBy} onNavigate={onNavigate} />
+            </div>
+          </div>
+        )}
+        {facts.recipeUses.length > 0 && (
+          <div className="ref-conn-group">
+            <span className="ref-conn-label">Recipe inputs</span>
+            <div className="ref-conn-list">
+              {facts.recipeUses.map((r) => <LinkChip key={r.heading} link={r} onNavigate={onNavigate} />)}
+            </div>
+          </div>
+        )}
+        {facts.usedToMake.length > 0 && (
+          <div className="ref-conn-group">
+            <span className="ref-conn-label">Used to make</span>
+            <div className="ref-conn-list">
+              {facts.usedToMake.map((r) => <LinkChip key={r.heading} link={r} onNavigate={onNavigate} />)}
+            </div>
+          </div>
+        )}
+        {facts.usedByBuildings.length > 0 && (
+          <div className="ref-conn-group">
+            <span className="ref-conn-label">Used by buildings</span>
+            <div className="ref-conn-list">
+              {facts.usedByBuildings.map((b) => <LinkChip key={b.heading} link={b} onNavigate={onNavigate} />)}
+            </div>
+          </div>
+        )}
+        {facts.usedByUnits.length > 0 && (
+          <div className="ref-conn-group">
+            <span className="ref-conn-label">Used by units</span>
+            <div className="ref-conn-list">
+              {facts.usedByUnits.map((u) => <LinkChip key={u.heading} link={u} onNavigate={onNavigate} />)}
+            </div>
+          </div>
+        )}
+        {facts.ruleLinks.length > 0 && (
+          <div className="ref-conn-group">
+            <span className="ref-conn-label">Rules</span>
+            <div className="ref-conn-list">
+              {facts.ruleLinks.map((r) => <LinkChip key={r.heading} link={r} onNavigate={onNavigate} />)}
+            </div>
+          </div>
+        )}
+      </div>
+
+      <HistoryArticle article={entry.article} />
+    </div>
+  );
+}
+
+function GenericEntryPage({ entry }: { entry: Extract<ReferenceEntry, { kind: 'people' | 'city' }> }) {
   if (entry.kind === 'people') {
     return (
       <div className="ref-entry ref-entry-plain">
@@ -226,35 +604,10 @@ function GenericEntryPage({ entry, ctx }: { entry: Exclude<ReferenceEntry, { kin
       </div>
     );
   }
-  const art = entryArtUrl(entry, 256);
-  const icon = art
-    ? <img className="ref-entry-icon" src={art} alt="" width={56} height={56} />
-    : entry.kind === 'resource'
-      ? <Icon name={`resource-${entry.resource.toLowerCase()}`} size={32} />
-      : undefined;
-  let inGame: ReactNode;
-  switch (entry.kind) {
-    case 'technology':
-      inGame = <p><b>In the game.</b> {techInGame(entry.tech, ctx.faction, ctx.industry, ctx.unlocks)}</p>;
-      break;
-    case 'building':
-      inGame = <p><b>In the game.</b> {entry.people ? `${FACTION_INFO[entry.people].name}. ` : ''}{buildingInGame(entry.building, entry.people ?? ctx.faction, ctx.industry)}</p>;
-      break;
-    case 'wonder':
-      inGame = <p><b>In the game.</b> {buildingInGame(entry.building, ctx.faction, ctx.industry)}</p>;
-      break;
-    case 'resource':
-      inGame = <p><b>In the game.</b> {resourceInGame(entry.resource, ctx.faction, ctx.industry, ctx.known)}</p>;
-      break;
-    case 'city':
-      inGame = <p><b>In the game.</b> {entry.city} is one of the city names for {FACTION_INFO[entry.people].name}.</p>;
-      break;
-  }
-
   return (
     <div className="ref-entry ref-entry-plain">
-      <HistoryArticle article={entry.article} icon={icon}>
-        {inGame}
+      <HistoryArticle article={entry.article}>
+        <p><b>In the game.</b> {entry.city} is one of the city names for {FACTION_INFO[entry.people].name}.</p>
       </HistoryArticle>
     </div>
   );
@@ -307,9 +660,17 @@ export function GuideReference({ pageRef }: { pageRef: RefObject<HTMLDivElement 
           <span aria-hidden="true">/</span>
           <span className="ref-crumb-current">{entry.name}</span>
         </nav>
-        {entry.kind === 'unit'
-          ? <UnitEntryPage key={entry.id} entry={entry} ctx={ctx} onNavigate={navigate} />
-          : <GenericEntryPage key={entry.id} entry={entry} ctx={ctx} />}
+        {entry.kind === 'unit' ? (
+          <UnitEntryPage key={entry.id} entry={entry} ctx={ctx} onNavigate={navigate} />
+        ) : entry.kind === 'technology' ? (
+          <TechEntryPage key={entry.id} entry={entry} ctx={ctx} onNavigate={navigate} />
+        ) : entry.kind === 'building' || entry.kind === 'wonder' ? (
+          <BuildingEntryPage key={entry.id} entry={entry} ctx={ctx} onNavigate={navigate} />
+        ) : entry.kind === 'resource' ? (
+          <ResourceEntryPage key={entry.id} entry={entry} ctx={ctx} onNavigate={navigate} />
+        ) : (
+          <GenericEntryPage key={entry.id} entry={entry} />
+        )}
       </>
     );
   }
@@ -324,7 +685,11 @@ export function GuideReference({ pageRef }: { pageRef: RefObject<HTMLDivElement 
         if (filter === 'Civilian') return cls === null;
         return cls === filter;
       })
-    : rawItems;
+    : category === 'technologies' && filter !== 'all'
+      ? rawItems.filter((e) => e.kind === 'technology' && String(e.eraTier) === filter)
+      : category === 'buildings' && filter !== 'all'
+        ? rawItems.filter((e): e is Extract<ReferenceEntry, { kind: 'building' }> => e.kind === 'building' && matchesBuildingFilter(e, filter, ctx.industry))
+        : rawItems;
 
   const standardUnits = category === 'units'
     ? filtered.filter((e): e is Extract<ReferenceEntry, { kind: 'unit' }> => e.kind === 'unit' && !e.people)
@@ -351,6 +716,8 @@ export function GuideReference({ pageRef }: { pageRef: RefObject<HTMLDivElement 
       ))}
     </div>
   );
+
+  const bFilters = category === 'buildings' ? buildingTypeFilters(ctx.industry) : null;
 
   return (
     <div className="ref-directory">
@@ -382,6 +749,38 @@ export function GuideReference({ pageRef }: { pageRef: RefObject<HTMLDivElement 
               aria-pressed={filter === f.id}
               className="ref-filter"
               onClick={() => setCategory('units', f.id)}
+            >
+              {f.label}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {category === 'technologies' && (
+        <div className="ref-filters" role="group" aria-label="Filter technologies by era">
+          {TECH_ERA_FILTERS.map((f) => (
+            <button
+              key={f.id}
+              type="button"
+              aria-pressed={filter === f.id}
+              className="ref-filter"
+              onClick={() => setCategory('technologies', f.id)}
+            >
+              {f.label}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {bFilters && (
+        <div className="ref-filters" role="group" aria-label="Filter buildings by type">
+          {bFilters.map((f) => (
+            <button
+              key={f.id}
+              type="button"
+              aria-pressed={filter === f.id}
+              className="ref-filter"
+              onClick={() => setCategory('buildings', f.id)}
             >
               {f.label}
             </button>

@@ -178,6 +178,8 @@ it.each([
   const list = pendingDecisions(view, [move], [error]);
   const forUnit = (d: (typeof list)[number]) => d.kind === 'unit' && d.id === unit.id;
   expect(list.filter(forUnit)).toEqual([expect.objectContaining({ issue: error.message })]);
+  expect(list.find(forUnit)?.fix).not.toContain('#');
+  expect(list.find(forUnit)?.label).not.toContain('#');
   expect(nextStep(list, null, view).next).toBe(list.find(forUnit));
   const hold: Order = { type: 'SkipUnit', unit: unit.id };
   expect(pendingDecisions(view, []).some(forUnit)).toBe(false);

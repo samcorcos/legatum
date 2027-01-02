@@ -7,7 +7,7 @@
 import { canTrade, howToGet } from '../market';
 import { distance, hexAt, hexEq, neighbors, tileIndex } from '../hex';
 import { siteBlocker } from '../settlement';
-import { attacksInMelee, availableToPlayer, BUILDING_KINDS, UNIT_KINDS, buildingStatsFor, builtInSiege, costYield, isNoGoldPlayer, itemKey, itemName, sameItem, techName, UNIT_STATS, unitClass, wallLevelLabel } from '../data';
+import { attacksInMelee, availableToPlayer, BUILDING_KINDS, UNIT_KINDS, buildingStatsFor, builtInSiege, costYield, hasBuilding, isNoGoldPlayer, itemKey, itemName, sameItem, techName, UNIT_STATS, unitClass, wallLevelLabel } from '../data';
 import { siegeTier } from '../combat';
 import { airState, airUpgrades, guardRange } from '../airWing';
 import { cityFireView, cityFireIsLethal, upgradeSaves } from '../cityFire';
@@ -24,7 +24,7 @@ import { pluralName, upperFirst, verbFor } from '../plural';
 import { isBarbarian, ownerName } from '../barbarians';
 import { atWar, isThreat, relationWith, unqueuedTeams } from '../diplomacy';
 import { captureForecast, citiesUnderAttack, forceText } from '../siege';
-import type { CityView, Event, Hex, Order, PlayerView, ProductionItem, ProductionOption, Resource, TeamId, TeamStanding, TreatyKind, UnitKind, UnitView } from '../types';
+import type { BuildingKind, CityView, Event, Hex, ManufacturedGood, Order, PlayerView, ProductionItem, ProductionOption, Resource, TeamId, TeamStanding, TechId, TreatyKind, UnitKind, UnitView } from '../types';
 import type { AdvisorStep, Suggestion } from './advisorModel';
 import { goldForCity, queuedBuy } from '../buyCity';
 import { freeGold } from '../deals';
@@ -35,7 +35,7 @@ import { razeStep } from '../razeOrders';
 import { missionDecision } from '../turnFlow';
 import { plannedGrowth } from '../citiesOverview';
 import { foodComing, foodHelp, foodHelpFull } from './foodHelp';
-import { isIndustryMode } from '../industry';
+import { RECIPES, ammoniaPlant, isIndustryMode } from '../industry';
 import { thousands } from '../score';
 import { canImpose, imposeButtons, isOccupied, settlementFront } from '../limitedWars';
 import { foodEaten } from '../provinces';
@@ -655,14 +655,69 @@ function garrisonTip(v: PlayerView, locks: LockLog, orders: readonly Order[]): T
     steps: [{ instruction: `Consider Peace with ${people} in Diplomacy.`, target: { kind: 'control', name: 'diplomacy', value: String(team) } }] };
 }
 
-/** The cheapest thing that takes `r`: one a city can start, else any this people builds. Null when nothing does. */
-function firstUser(v: PlayerView, cities: readonly CityView[], r: Resource): { name: string; amount: number } | null {
+type ResourceUser =
+  | { kind: 'build'; name: string; amount: number; tech: TechId | null }
+  | { kind: 'works'; name: string; amount: number };
+
+const WORKS_BUILDINGS: readonly BuildingKind[] = ['Forge', 'MunitionsWorks', 'Factory', 'HaberBoschPlant', 'ChipFab'];
+
+/** Recipes a single building runs each turn in `city` (core `stockpile::WorksCity::makes`, `industry.ts::factoryNote`). */
+function buildingRecipes(city: CityView, building: BuildingKind, orders: readonly Order[]): readonly (ManufacturedGood | 'Niter')[] {
+  const buildings = city.detail?.buildings ?? [];
+  const producing = effectiveProduction(orders, city.id, city.detail?.producing ?? null);
+  switch (building) {
+    case 'Forge':
+      // Once upgraded to a Factory, the Factory runs Steel itself below unless diverted to a Haber–Bosch Plant.
+      return buildings.includes('Forge') && !ammoniaPlant(city, producing) ? ['Steel'] : [];
+    case 'MunitionsWorks':
+      return hasBuilding(buildings, 'MunitionsWorks') ? ['Munitions'] : [];
+    case 'Factory':
+      if (!hasBuilding(buildings, 'Factory')) return [];
+      return ammoniaPlant(city, producing) ? ['Machines'] : ['Machines', 'Steel'];
+    case 'HaberBoschPlant':
+      return hasBuilding(buildings, 'HaberBoschPlant') && hasBuilding(buildings, 'Factory') ? ['Niter'] : [];
+    case 'ChipFab':
+      return hasBuilding(buildings, 'ChipFab') ? ['Microchips'] : [];
+    default:
+      return [];
+  }
+}
+
+/**
+ * Why this empire wants `r`: first the cheapest item a city can start now; else in Industry, an owned works that uses
+ * `r` each turn (`RECIPES`, summing every recipe that building runs in its city); else the earliest-era unlockable item
+ * (then cheapest) not already built in every city. Null when nothing this people builds or owns takes `r`.
+ */
+function firstUser(v: PlayerView, cities: readonly CityView[], r: Resource, orders: readonly Order[], have: number): ResourceUser | null {
   const faction = v.players.find((p) => p.id === v.me)?.faction ?? 'India';
+  const industry = isIndustryMode(v);
+  const startable = cities.flatMap((c) => c.detail?.options ?? [])
+    .map((o) => ({ kind: 'build' as const, name: itemName(o.item, faction), amount: amountOf(itemCosts(v, o.item), r), tech: null }))
+    .filter((u) => u.amount > 0)
+    .sort((a, b) => a.amount - b.amount)[0];
+  if (startable) return startable;
+  if (industry) {
+    const active = cities.filter((c) => !c.detail?.resistance);
+    const works = WORKS_BUILDINGS.flatMap((building) => {
+      const amount = Math.max(0, ...active.map((c) =>
+        buildingRecipes(c, building, orders).reduce((sum, made) => sum + amountOf(RECIPES[made].uses, r), 0)));
+      return amount > 0 ? [{ kind: 'works' as const, name: itemName({ kind: 'Building', building }, faction), amount }] : [];
+    });
+    const pick = works.find((w) => have < w.amount) ?? works[0];
+    if (pick) return pick;
+  }
+  const allHave = (item: ProductionItem) => cities.length > 0 && item.kind === 'Building'
+    && cities.every((c) => hasBuilding(c.detail?.buildings ?? [], item.building));
+  const unlockOf = (item: ProductionItem): TechId | null => v.research.unlocks.find((u) => sameItem(u.item, item))?.tech ?? null;
+  const eraOf = (tech: TechId | null): number => (tech ? v.research.catalog.find((t) => t.tech === tech)?.era : undefined) ?? Infinity;
+  const known = new Set(v.research.known);
   const every: ProductionItem[] = [...BUILDING_KINDS.map((building) => ({ kind: 'Building', building }) as const), ...UNIT_KINDS.map((unit) => ({ kind: 'Unit', unit }) as const)]
-    .filter((it) => availableToPlayer(faction, it, isIndustryMode(v)));
-  const users = (items: readonly ProductionItem[]) => items.map((item) => ({ name: itemName(item, faction), amount: amountOf(itemCosts(v, item), r) }))
-    .filter((u) => u.amount > 0).sort((a, b) => a.amount - b.amount);
-  return users(cities.flatMap((c) => c.detail?.options ?? []).map((o) => o.item))[0] ?? users(every)[0] ?? null;
+    .filter((it) => availableToPlayer(faction, it, industry) && !allHave(it));
+  const fallback = every.map((item) => {
+    const tech = unlockOf(item);
+    return { name: itemName(item, faction), amount: amountOf(itemCosts(v, item), r), era: eraOf(tech), tech: tech && !known.has(tech) ? tech : null };
+  }).filter((u) => u.amount > 0).sort((a, b) => a.era - b.era || a.amount - b.amount)[0];
+  return fallback ? { kind: 'build', name: fallback.name, amount: fallback.amount, tech: fallback.tech } : null;
 }
 
 function resourceTip(v: PlayerView, touch: boolean, selection: { kind: string; id: number } | null, orders: readonly Order[], held: readonly Order[], placingTile: number | null): Tip | null {
@@ -670,17 +725,26 @@ function resourceTip(v: PlayerView, touch: boolean, selection: { kind: string; i
   if (!cities.length) return null;
   // What this turn's orders leave, and what they bring.
   const spend = pendingSpend(v, orders), stock = spend.spare(), ahead = spend.forecast();
+  const industry = isIndustryMode(v);
   for (const r of STRATEGIC_RESOURCES) {
     const s = stock.find((row) => row.kind === r);
-    const user = s?.revealed ? firstUser(v, cities, r) : null;
-    if (!s || !user) continue;
     /** What a purchase or a deal of this turn brings. */
     const arrives = Math.max(0, ahead.find((row) => row.kind === r)?.coming[0] ?? 0);
+    const have = s ? freeStock(s) + arrives : 0;
+    const user = s?.revealed ? firstUser(v, cities, r, orders, have) : null;
+    if (!s || !user) continue;
     // Its deposits are all about to run out: find the next one while there is time.
     const ending = s.deposits?.length && s.deposits.every((d) => d.turns_left && d.turns_left <= LOW_DEPOSIT_TURNS)
       ? Math.max(...s.deposits.map((d) => d.turns_left!)) : null;
-    if (!ending && (s.deposits?.length || s.income.total > 0 || freeStock(s) + arrives >= user.amount)) continue;
-    const reason = ending ? `Your last ${r} deposit runs out in ${ending} ${ending === 1 ? 'turn' : 'turns'}.` : `${upperFirst(withArticle(user.name))} costs ${user.amount} ${r}, and you don’t have enough${canTrade(v, r) ? '; the world market sells it' : ''}.`;
+    if (!ending && (s.deposits?.length || s.income.total > 0 || have >= user.amount)) continue;
+    const market = canTrade(v, r) ? '; the world market sells it' : '';
+    const reason = ending
+      ? `Your last ${r} deposit runs out in ${ending} ${ending === 1 ? 'turn' : 'turns'}.`
+      : user.kind === 'works'
+        ? `Your ${user.name} uses ${user.amount} ${r} a turn, and you don’t have enough${market}.`
+        : user.tech
+          ? `Once you research ${techName(user.tech, industry)}, ${withArticle(user.name)} costs ${user.amount} ${r}, and you don’t have enough${market}.`
+          : `${upperFirst(withArticle(user.name))} costs ${user.amount} ${r}, and you don’t have enough${market}.`;
     const free = v.tiles.map((t, i) => ({ t, pos: hexAt(i, v.width) })).filter(({ t }) => t.explored && t.resource === r && t.owner === null);
     // Buying a tile beside a city is the quickest way; the cheapest offer wins.
     // Only a purchase the city can make now: Gold in hand, no blocker, no tile already ordered there.

@@ -1339,29 +1339,38 @@ impl Board {
                                     .or_insert((previous.of.1, previous.yard));
                             }
                             anew.insert(city.tile);
-                            let walls = plan.walls.as_ref();
-                            let yard = match &plan.village {
-                                Some(own) => {
-                                    works::map(works::TOWN, |at| plan.village_ground(own, at))
-                                }
+                            let ground_plan = if plan::wide(reach(city)) {
+                                let mut trimmed = plan.clone();
+                                trimmed.clear_beyond(self.beyond_roads(city.tile));
+                                Some(trimmed)
+                            } else {
+                                None
+                            };
+                            let ground_plan = ground_plan.as_ref().unwrap_or(&plan);
+                            let walls = ground_plan.walls.as_ref();
+                            let yard = match &ground_plan.village {
+                                Some(own) => works::map(works::TOWN, |at| {
+                                    ground_plan.village_ground(own, at)
+                                }),
                                 None if classical_city(city) => {
-                                    plan::classical::yard(&plan, city.tile as _)
+                                    plan::classical::yard(ground_plan, city.tile as _)
                                 }
                                 None if village(city).is_some() && walls.is_some() => {
                                     let (walls, dark) =
-                                        (plan.walls.as_ref(), towns::ground(age(city)));
-                                    let at = |at| plan.walled_ground(walls.unwrap(), dark, at);
+                                        (ground_plan.walls.as_ref(), towns::ground(age(city)));
+                                    let at =
+                                        |at| ground_plan.walled_ground(walls.unwrap(), dark, at);
                                     works::map(works::TOWN, at)
                                 }
                                 None if age(city) == towns::MEDIEVAL => {
-                                    plan.cobbles(lots, &site(city))
+                                    ground_plan.cobbles(lots, &site(city))
                                 }
                                 None => works::yard(
                                     works::TOWN,
                                     towns::ground(age(city)),
-                                    |at| plan.distance(at),
+                                    |at| ground_plan.distance(at),
                                     |at| walls.map_or(f32::MAX, |w| w.outside(at)),
-                                    |at| plan.paved(at),
+                                    |at| ground_plan.paved(at),
                                 ),
                             };
                             let furniture = if classical_city(city) {
@@ -1604,7 +1613,13 @@ impl Board {
     /// building is put together again.
     fn make_way(&mut self) {
         let taken = self.takes();
-        let either: BTreeSet<u32> = self.taken.keys().chain(taken.keys()).copied().collect();
+        let either: BTreeSet<u32> = self
+            .taken
+            .keys()
+            .chain(taken.keys())
+            .chain(self.unbuilt.iter())
+            .copied()
+            .collect();
         for tile in either {
             if taken.get(&tile) == self.taken.get(&tile) && !self.unbuilt.contains(&tile) {
                 continue;
@@ -1612,16 +1627,24 @@ impl Board {
             let town = self.towns.get(&tile);
             let places = town.map_or(&[][..], |t| &t.plan.places);
             let room = taken.get(&tile).map_or(&[][..], |r| r.as_slice());
+            let beyond = self
+                .cities
+                .iter()
+                .any(|c| c.tile == tile && plan::wide(reach(c)))
+                .then(|| self.beyond_roads(tile));
             let under = |p: &plan::Place| {
-                town.is_some_and(|city| {
-                    let lots = &self.lots[&city.of.0];
-                    room.iter().any(|t| p.under_piece(t, lots))
-                })
+                beyond.as_ref().is_some_and(|off| !p.clear_of(off))
+                    || town.is_some_and(|city| {
+                        let lots = &self.lots[&city.of.0];
+                        room.iter().any(|t| p.under_piece(t, lots))
+                    })
             };
             let mut now: Vec<_> = (0..places.len()).filter(|&k| under(&places[k])).collect();
             if let Some(town) = town {
                 for (i, (_, p)) in town.furniture.iter().enumerate() {
-                    if room.iter().any(|t| p.under(t)) {
+                    if beyond.as_ref().is_some_and(|off| !p.clear_of(off))
+                        || room.iter().any(|t| p.under(t))
+                    {
                         now.push(places.len() + i);
                     }
                 }
@@ -1826,6 +1849,15 @@ impl Board {
                     let beside = self.beside(tile as u32, e);
                     let Some(beside) = beside else { continue };
                     self.start_over(beside);
+                    if self
+                        .cities
+                        .iter()
+                        .any(|c| c.tile == beside && plan::wide(reach(c)))
+                        && let Some(town) = self.towns.get_mut(&beside)
+                    {
+                        town.stale = true;
+                        self.unbuilt.insert(beside);
+                    }
                     if let Some(own) = self.closeups.get_mut(&beside) {
                         own.stale = true;
                     }

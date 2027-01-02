@@ -929,7 +929,7 @@ fn stony(p: vec2f, risen: f32, scale: f32) -> f32 {
 }
 
 // Dry land, in the screen's own colours. The last value is how much of a gust its crops show.
-fn land(p: vec2f, hex: vec2i, info: vec4u, lie: vec4f, scale: f32) -> vec4f {
+fn land(p: vec2f, hex: vec2i, info: vec4u, lie: vec4f, inland: f32, scale: f32) -> vec4f {
     let here = grounds_at(p,scale);
     let steep = length(lie.xy)/max(lie.z,.05);
     let rock = stony(p,lie.w,scale);
@@ -1040,25 +1040,27 @@ fn land(p: vec2f, hex: vec2i, info: vec4u, lie: vec4f, scale: f32) -> vec4f {
     }
     c *= 1.-.27*foot*vec3(1.,.94,.82);
     if farmland { c = mix(c,farm.color,farm.cover); }
+    let boulder = smoothstep(.55,.7,lie.w);
+    let sea_cliff = (1.-smoothstep(5.,8.,inland))*(1.-boulder);
     let shade = facing+.24*grain(q,.27,scale)+.12*grain(q,.8,scale);
     if rock > 0. {
-        let s = crag(p,lie,facing,over.shade,b,here.ranged,scale);
+        let s = crag(p,lie,facing,over.shade,b,here.ranged,sea_cliff,scale);
         // Rocks at a river's source on a Hill take the stone of its own ground, and carry no snow. That goes by the hex
         // itself, or the side of a mountain by a Hill turns grey.
         let stone = mat3x3f(vec3(99.,101.,94.),vec3(127.,129.,118.),vec3(151.,153.,139.))*(b.x+b.y)
             +mat3x3f(vec3(120.,96.,72.),vec3(160.,130.,98.),vec3(188.,158.,122.))*b.z
             +mat3x3f(vec3(132.,135.,133.),vec3(158.,161.,158.),vec3(182.,185.,181.))*b.w;
         let low = mix(mix(stone[0],stone[1],smoothstep(.34,.42,shade)),stone[2],smoothstep(.82,.92,shade))/255.;
-        // The ledges on a Hill are of the same beds as a mountain, but in the warm colour of its own ground.
+        // The ledges on a Hill are of the same beds as a mountain, in the warm colour of its ground; sea cliffs keep scanned rock.
         let ledge = mix(s,low,.35)*mix(vec3(1.05,1.01,.94)*mix(1.,.86,b.z),vec3(1.),b.w);
-        let hill = mix(ledge,low,smoothstep(.45,.55,lie.w));
-        c = mix(c,mix(s,hill,f32((info.z&3u) == HILLS)*(1.-smoothstep(0.,.3,here.peaks))),rock);
+        let hill = mix(ledge,low,boulder);
+        c = mix(c,mix(s,hill,f32((info.z&3u) == HILLS)*(1.-smoothstep(0.,.3,here.peaks))*(1.-sea_cliff)),rock);
     }
     // Dark strokes under, then own colour and pale ones over them, each with a little of its own.
     let bold = mix(.095*(b.x+b.y)+.03*b.z+.065*b.w,.07,rock)*(1.-.5*farm.cover);
     let deep = smoothstep(.35,.9,abs(over.shade))*sign(over.shade);
     c *= 1.-.09*under.cover*mix(1.,.3,b.z)*bare+.05*under.shade;
-    c *= 1.+over.cover*(bold*deep+.02*over.shade+mix(.07,.2,rock)*over.light);
+    c *= 1.+over.cover*(1.-.7*rock*sea_cliff)*(bold*deep+.02*over.shade+mix(.07,.2,rock)*over.light);
     // The lumps of the ground catch the light, less under a crop.
     c *= 1.+clamp(lumps.light*mix(1.,.55,b.z),-.32,.30)*bare*(1.-.8*farm.cover);
     // Hollows go dark and warm, ridges catch the light.
@@ -1147,7 +1149,7 @@ fn painted(p: vec2f, scale: f32) -> Painted {
     }
     var chip = 0.;
     if abs(here.inland) < 3. {
-        chip = frost*(1.-smoothstep(0.,.25,here.half_width))*(1.-smoothstep(1.5,3.,abs(here.inland)))*(2.4*grain(p,.13,scale)+.6*grain(p,.4,scale));
+        chip = frost*(1.-smoothstep(0.,.25,here.half_width))*(1.-smoothstep(1.5,3.,abs(here.inland)))*(1.8*grain(p,.16,scale)+grain(p,.5,scale));
     }
     let wet = clamp(.7-(here.inland+chip)/4.2,0.,1.);
     let wonder = wonder_of(n.hex);
@@ -1159,7 +1161,7 @@ fn painted(p: vec2f, scale: f32) -> Painted {
     let sea = smoothstep(.62,.9,wet)*(1.-bare);
     // Open sea covers its bed whole, so nothing is painted on that.
     var dry = vec4f(0.);
-    if sea < 1. { dry = land(p,hex,n.hex,lie,scale); }
+    if sea < 1. { dry = land(p,hex,n.hex,lie,here.inland,scale); }
     var base = pow(dry.rgb,vec3(2.2));
     var held = 0.;
     if wonder != 0u && wonder != BAY && wonder != REEF && wonder != BUILT {
@@ -1215,20 +1217,15 @@ fn painted(p: vec2f, scale: f32) -> Painted {
             water *= 1.-smoothstep(.85,1.,textureSampleLevel(wonders,clamped,(p-middle(hex))/72.+.5,wonder-1u,0.).a);
         }
     }
-    // Round a rock in the surf the water is dark, then breaks white a little further out.
+    // Round a rock in the surf the water is dark, then breaks white at its foot.
     if sea > 0. && bare < 1. && here.inland > -9. && wonder == 0u && scale > 1. {
         let by = textureSampleLevel(lay,clamped,(p+MARGIN)/vec2f(textureDimensions(lay)),1.6).w;
-        let foam = smoothstep(.015,.05,by)*(1.-smoothstep(.07,.13,by))*smoothstep(-.12,.10,grain(p,.7,scale)+.5*grain(p,1.7,scale));
-        base = mix(base*(1.-.5*sea*smoothstep(.05,.16,by)),vec3(.72,.78,.76),.6*foam*sea*(1.-bare));
+        let foam = smoothstep(.02,.1,by)*(1.-smoothstep(.25,.4,by))*smoothstep(-.16,.08,grain(p,.7,scale)+.5*grain(p,1.7,scale));
+        base = mix(base*(1.-.4*sea*smoothstep(.12,.3,by)),vec3(.8,.88,.86),.8*foam*sea*(1.-bare));
     }
-    // Darken the grooves down the face and the wet foot of the cliff.
-    if bare > 0. && here.inland < 8.5 && wonder == 0u {
-        let z = height_at(p);
-        let side = vec2(-lie.y,lie.x)/max(.1,length(lie.xy));
-        let groove = .5*(height_at(p+side*1.6)+height_at(p-side*1.6))-z;
-        let wet_foot = .5*smoothstep(.5,.7,wet)*(1.-smoothstep(-1.2,.2,z));
-        let crack = .38*smoothstep(.25,1.15,groove)*smoothstep(-.8,1.,z)*(1.-smoothstep(5.,8.5,here.inland));
-        base *= 1.-bare*(wet_foot+crack);
+    // A rock in the surf is wet and dark at its foot.
+    if bare > 0. && wet > .35 && wonder == 0u {
+        base *= 1.-.5*bare*smoothstep(.35,.7,wet)*(1.-smoothstep(-1.2,.35,height_at(p)));
     }
     // The line round each hex: just enough to count hexes by. Plain water shows it more than land does, so it is fainter there.
     base *= 1.-mix(.15,0.,sea)*(1.-river.wet)*(1.-smoothstep(.16,.42+.5*pixel,n.apart))*min(1.,.5*scale);
@@ -1439,12 +1436,13 @@ fn eased(n: vec3f, rock: f32) -> vec4f {
         let mouth = select(1.,smoothstep(1.,5.,from_river(here,half_river(here))),here.half_width > 0.);
         if here.inland < 3.6 && here.inland > -15.9 && mouth > 0. {
             let bank = bank_at(p);
-            let open = mouth*smoothstep(0.,.06,bank.sand)*(1.-smoothstep(.0,.25,max(bank.crag,bank.ice)));
+            // Sand gets full swash; icy bays keep offshore breakers on open water without washing over the ice.
+            let open = mouth*max(smoothstep(0.,.06,bank.sand)*(1.-bank.ice),.52*bank.ice*smoothstep(.35,.95,c.a))*(1.-smoothstep(0.,.25,bank.crag));
             if open > 0. {
                 var surf = surf_at(p,here,live,zoom);
                 // It goes round a wonder's isles.
                 if wonder_of(own.hex) != 0u { surf.x *= 1.-(1.-c.a)*smoothstep(.8,1.6,-here.inland); }
-                let film = surf.y*(1.-c.a)*open;
+                let film = surf.y*(1.-c.a)*open*(1.-bank.ice);
                 base = mix(base,base*.8+vec3(.10,.16,.15),.6*film);
                 base *= 1.+.045*surf.z*open;
                 let foam = mix(vec3(.80,.79,.74),vec3(.93,.96,.94),seen);

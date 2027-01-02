@@ -537,6 +537,19 @@ impl Place {
                     .is_some_and(|w| w.meets(self, t.at, lot.high)))
     }
 
+    /// Whether all corners, edge midpoints and centre of this place stay clear of roads in neighbouring hexes.
+    pub fn clear_of(&self, beyond: &impl Fn([f32; 2]) -> f32) -> bool {
+        let c = self.corners(0.);
+        let mids = [0, 1, 2, 3].map(|i| {
+            let (a, b) = (c[i], c[(i + 1) % 4]);
+            [0.5 * (a[0] + b[0]), 0.5 * (a[1] + b[1])]
+        });
+        c.iter()
+            .chain(&mids)
+            .chain([&self.at])
+            .all(|&at| beyond(at) > ROAD)
+    }
+
     /// How far a place lies from its walls, 0 inside them.
     fn distance(&self, at: [f32; 2]) -> f32 {
         let [x, y] = self.outside(at);
@@ -809,6 +822,40 @@ fn least<T>(all: impl Iterator<Item = (f32, T)>) -> Option<(f32, T)> {
 
 /// Every road that can come.
 const ALL: u8 = 63;
+
+/// Place a square piece beside the roads when any road reaches the square, still near the middle of the town.
+/// Returns `None` if no clean spot fits.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn beside_square(
+    lot: usize,
+    half: [f32; 2],
+    tile: usize,
+    middle: [f32; 2],
+    ways: &[[Place; 3]; 6],
+    roads: u8,
+    clear: impl Fn(&Place) -> bool,
+    off_lanes: impl Fn(&Place) -> bool,
+) -> Option<Place> {
+    let max_half = half[0].max(half[1]);
+    let start = (rnd(tile as i64, 0, 941) * 24.) as usize;
+    let off_roads =
+        |p: &Place| (0..6).all(|e| roads >> e & 1 == 0 || !ways[e].iter().any(|w| w.meets(p, 0.)));
+    let try_pass = |need_off_lanes: bool| {
+        for ring in 0..12 {
+            let far = ROAD + max_half + 0.35 + 0.7 * ring as f32;
+            for step in 0..24 {
+                let a = ((start + step) % 24) as f32 * TAU / 24.;
+                let at = [middle[0] + far * a.cos(), middle[1] + far * a.sin()];
+                let place = Place::new(lot, at, 0., half);
+                if clear(&place) && (!need_off_lanes || off_lanes(&place)) && off_roads(&place) {
+                    return Some(place);
+                }
+            }
+        }
+        None
+    };
+    try_pass(true).or_else(|| try_pass(false))
+}
 
 /// The stretches of a road, each as a long thin house: the two in its hex, and the one before them in the next hex, which
 /// bends a little already.
@@ -1172,10 +1219,38 @@ pub fn plan(lots: &[Lot], chosen: &[usize], site: &Site) -> Plan {
     // Now the roads come. What has no place left is gone.
     let stands = |p: &&Place| town.across(p) & site.roads == 0;
     let left = spots.iter().filter_map(|own| own.iter().find(stands));
-    let centre = town.places.iter().take(1).filter(|p| Some(p.lot) == square);
+    let centre = town
+        .places
+        .first()
+        .filter(|p| Some(p.lot) == square)
+        .copied()
+        .and_then(|old| {
+            if site.roads == 0 {
+                return Some(old);
+            }
+            let max_half = old.half[0].max(old.half[1]);
+            beside_square(
+                old.lot,
+                old.half,
+                site.tile,
+                town.square,
+                &town.ways,
+                site.roads,
+                |p| {
+                    town.room(p)
+                        && !town.places[1..].iter().any(|o| o.meets(p, APART))
+                        && !blocks.iter().any(|(_, b)| b.meets(p, APART))
+                },
+                |p| lanes.iter().all(|w| from_way(p.at, w) > LANE + max_half),
+            )
+        });
     let new = blocks.iter().filter(|(way, _)| way & site.roads != 0);
     let new = new.map(|(_, place)| place).filter(stands);
-    let places = centre.chain(left).chain(new).copied().collect();
+    let places = centre
+        .into_iter()
+        .chain(left.copied())
+        .chain(new.copied())
+        .collect();
     Plan {
         places,
         lanes,
@@ -1189,6 +1264,16 @@ pub fn plan(lots: &[Lot], chosen: &[usize], site: &Site) -> Plan {
 }
 
 impl Plan {
+    /// Remove any building, tree, planting or garden that stands on a bent road in a neighbouring hex.
+    /// Walls and every other building keep their exact place.
+    pub fn clear_beyond(&mut self, beyond: impl Fn([f32; 2]) -> f32) {
+        self.places.retain(|p| p.clear_of(&beyond));
+        self.planting.retain(|(_, p)| p.clear_of(&beyond));
+        if let Some(village) = &mut self.village {
+            village.gardens.retain(|g| g.bed.clear_of(&beyond));
+        }
+    }
+
     /// A number for each of its places, by its lot and how many of the same stand before it: a town that has grown keeps those
     /// it had, as many of each as there were.
     pub fn numbers(&self) -> Vec<usize> {
@@ -1445,7 +1530,7 @@ mod tests {
                     assert!(!others.iter().any(|o| o.meets(p, apart)), "{look:?} {tile}");
                     for c in p.corners(0.) {
                         assert!(site.room.inside(c) > EDGE - 0.01 && river(c) > BANK);
-                        if n > 0 && lots[p.lot].house {
+                        if roads != 0 && (lots[p.lot].house || lots[p.lot].from < 3.5) {
                             assert!(
                                 from_roads(c, square(tile), roads) > ROAD - 0.01,
                                 "{look:?} {roads:b}"
@@ -1467,7 +1552,7 @@ mod tests {
     ) -> Vec<(usize, Place)> {
         let mut own = fill::Filling::new(plan, small.to_vec(), site.scale);
         while !own.go_on(plan, site, tries) {}
-        own.standing(plan, beyond)
+        own.standing(plan, beyond, &[])
     }
 
     /// What a near view adds stays off everything a player reads: houses, lanes, roads, the wall and the water.
@@ -1647,8 +1732,10 @@ mod tests {
                             // What is new was in the way itself.
                             for p in b.iter().filter(|p| !a.contains(p)) {
                                 let moved = a.iter().any(|q| q.lot == p.lot && !b.contains(q));
-                                // Inside Walls only the greatest has another place.
-                                let moved = moved && (!walled || Some(p.lot) == greatest);
+                                // Inside Walls only the greatest building and the square piece have another place.
+                                let on_square = !lots[p.lot].house && lots[p.lot].from < 3.5;
+                                let moved =
+                                    moved && (!walled || Some(p.lot) == greatest || on_square);
                                 // Or it stands on the ground of a building that was.
                                 let gone = |q: &&Place| !b.contains(q) && q.distance(p.at) == 0.;
                                 let block =
@@ -2289,5 +2376,328 @@ mod tests {
                 });
             }
         });
+    }
+
+    /// Across every era, town size and road set (0..64), no square piece overlaps a road or caravan path,
+    /// roadless towns keep their well on the square unchanged, and through-road towns still place their well nearby.
+    #[test]
+    fn no_square_piece_overlaps_a_road_and_roadless_towns_keep_their_well() {
+        let dry = |_: [f32; 2]| f32::MAX;
+        let groups: [&[usize]; 4] = [&[0, 1], &[2, 3], &[4, 5], &[6, 7, 8]];
+        let placed_beside = std::sync::atomic::AtomicUsize::new(0);
+        let checked_through = std::sync::atomic::AtomicUsize::new(0);
+        std::thread::scope(|scope| {
+            for &ages in &groups {
+                let placed_beside = &placed_beside;
+                let checked_through = &checked_through;
+                scope.spawn(move || {
+                    for &age in ages {
+                        let sizes: &[u32] = if age < 4 { &towns::SIZES } else { &[1, 13] };
+                        for &people in sizes {
+                            let look = (towns::look(age, people), age, people);
+                            let lots = town(look.0);
+                            let is_square = |lot: usize| {
+                                !lots[lot].house
+                                    && lots[lot].from < 3.5
+                                    && lots[lot].kind.is_none()
+                            };
+                            let cases: &[(usize, bool)] = if age == 0 || (age == 3 && people < 8) {
+                                &[(3, false), (14, true), (68, true), (75, true)]
+                            } else {
+                                &[(3, false), (68, true)]
+                            };
+                            for &(tile, ringed) in cases {
+                                let middle = square(tile);
+                                let own_site = |roads: u8| {
+                                    let s = site(&lots, tile, look, roads, &dry);
+                                    if ringed { walled(look, s) } else { s }
+                                };
+                                let village_layout = village::people(age, people)
+                                    .map(|_| village::Layout::new(&lots, &own_site(0)));
+                                let make_plan = |s: &Site| {
+                                    if let (Some(p), Some(layout)) =
+                                        (village::people(age, people), village_layout.as_ref())
+                                    {
+                                        layout.show(&lots, p, towns::ground(age), s)
+                                    } else {
+                                        of(&lots, look, s)
+                                    }
+                                };
+                                let roadless = make_plan(&own_site(0));
+                                // Roadless Ancient and small Renaissance towns keep their well on the square.
+                                if age == 0 || (age == 3 && people < 8) {
+                                    let sq = roadless.places.iter().find(|p| is_square(p.lot));
+                                    assert!(
+                                        sq.is_some_and(|p| p.at == middle),
+                                        "roadless well moved: {look:?} {tile} {ringed}"
+                                    );
+                                }
+                                for roads in 1..64u8 {
+                                    let s = own_site(roads);
+                                    let plan = make_plan(&s);
+                                    let ways: Vec<_> = (0..6)
+                                        .filter(|e| roads >> e & 1 == 1)
+                                        .map(|e| stretches(middle, e))
+                                        .collect();
+                                    let check_piece = |p: &Place, label: &str| {
+                                        for w in ways.iter().flatten() {
+                                            assert!(
+                                                !w.meets(p, 0.),
+                                                "{label} hits road stretch: {look:?} {tile} {ringed} {roads:06b} {p:?}"
+                                            );
+                                        }
+                                        let c = p.corners(0.);
+                                        let mids = [0, 1, 2, 3].map(|i| {
+                                            let (a, b) = (c[i], c[(i + 1) % 4]);
+                                            [0.5 * (a[0] + b[0]), 0.5 * (a[1] + b[1])]
+                                        });
+                                        const { assert!(ROAD - 0.01 > caravans::WIDE) };
+                                        for &pt in c.iter().chain(&mids).chain([&p.at]) {
+                                            let d = from_roads(pt, middle, roads);
+                                            assert!(
+                                                d > ROAD - 0.01,
+                                                "{label} too close to road/caravan ({d}): {look:?} {tile} {ringed} {roads:06b} {p:?}"
+                                            );
+                                        }
+                                    };
+                                    for (i, p) in plan.places.iter().enumerate() {
+                                        if is_square(p.lot) {
+                                            check_piece(p, "square piece");
+                                            for (j, o) in plan.places.iter().enumerate() {
+                                                if i != j {
+                                                    assert!(
+                                                        !o.meets(p, 0.),
+                                                        "square piece overlaps {j}: {look:?} {tile} {ringed} {roads:06b}"
+                                                    );
+                                                }
+                                            }
+                                            if let Some(walls) = &plan.walls {
+                                                let own = p.reach(
+                                                    &lots[p.lot],
+                                                    s.scale * p.large,
+                                                );
+                                                assert!(
+                                                    own.iter().all(|&c| walls.holds(c)),
+                                                    "square piece outside walls: {look:?} {tile} {roads:06b}"
+                                                );
+                                            }
+                                        }
+                                    }
+                                    if age == 1 && people >= 8 {
+                                        for (name, p) in classical::furnish(&plan, people as u8, &s)
+                                        {
+                                            check_piece(&p, name);
+                                        }
+                                    }
+                                    if roads == 0b001001 && (age == 0 || (age == 3 && people < 8)) {
+                                        checked_through
+                                            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                                        if let Some(p) =
+                                            plan.places.iter().find(|p| is_square(p.lot))
+                                        {
+                                            let off = (p.at[0] - middle[0])
+                                                .hypot(p.at[1] - middle[1]);
+                                            assert!(
+                                                off > ROAD && off < 14.,
+                                                "well not beside square ({off}): {look:?} {tile} {ringed}"
+                                            );
+                                            placed_beside
+                                                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                });
+            }
+        });
+        let placed = placed_beside.load(std::sync::atomic::Ordering::Relaxed);
+        let checked = checked_through.load(std::sync::atomic::Ordering::Relaxed);
+        assert!(
+            placed * 5 >= checked * 4,
+            "too few wells placed beside through-roads: {placed}/{checked}"
+        );
+    }
+
+    /// Across every era's large town, no house, tree, planting or garden stands on a bent road in a neighbouring hex,
+    /// walls stay unchanged, landmarks survive, and houses away from the bent road are untouched.
+    #[test]
+    fn no_large_town_house_overlaps_a_bent_road_in_a_neighbouring_hex() {
+        let dry = |_: [f32; 2]| f32::MAX;
+        let groups: [&[usize]; 4] = [&[0, 1], &[2, 3], &[4, 5], &[6, 7, 8]];
+        let hit_houses = std::sync::atomic::AtomicUsize::new(0);
+        std::thread::scope(|scope| {
+            for &ages in &groups {
+                let hit_houses = &hit_houses;
+                scope.spawn(move || {
+                    for &age in ages {
+                        for people in [8u32, 13] {
+                            let look = (towns::look(age, people), age, people);
+                            let lots = town(look.0);
+                            for (tile, ringed) in
+                                [(105, false), (106, true), (112, false), (117, true)]
+                            {
+                                let roads = 63u8;
+                                let s = site(&lots, tile, look, roads, &dry);
+                                let s = Site {
+                                    room: Room { shut: 0, ..s.room },
+                                    ..s
+                                };
+                                let s = if ringed { walled(look, s) } else { s };
+                                // Every neighbouring hex has a road bending over a hill.
+                                let next: Vec<_> = (0..6)
+                                    .filter_map(|e| {
+                                        let back = (e + 3) % 6;
+                                        let bend = 1 << back | 1 << ((back + 4) % 6);
+                                        let t = noise::neighbor_index(tile, e, 48, 6)?;
+                                        let at = gate(e).map(|v| 2. * v);
+                                        Some((at, bend, scatter::strays(t, bend, true)))
+                                    })
+                                    .collect();
+                                let beyond = |[x, y]: [f32; 2]| {
+                                    let near = |[i, j]: [f32; 2]| {
+                                        (x * i + y * j) / HEX_W > 0.5 * HEX_W - 12.
+                                    };
+                                    next.iter()
+                                        .filter(|(at, ..)| near(*at))
+                                        .map(|([a, b], road, strays)| {
+                                            scatter::from_road([x - a, y - b], *road, *strays)
+                                        })
+                                        .fold(f32::MAX, f32::min)
+                                };
+                                let before = of(&lots, look, &s);
+                                let mut after = before.clone();
+                                after.clear_beyond(beyond);
+                                assert_eq!(before.walls, after.walls, "{look:?} {tile} {ringed}");
+                                let min_beyond = |p: &Place| {
+                                    let c = p.corners(0.);
+                                    let mids = [0, 1, 2, 3].map(|i| {
+                                        let (a, b) = (c[i], c[(i + 1) % 4]);
+                                        [0.5 * (a[0] + b[0]), 0.5 * (a[1] + b[1])]
+                                    });
+                                    c.iter()
+                                        .chain(&mids)
+                                        .chain([&p.at])
+                                        .map(|&pt| beyond(pt))
+                                        .fold(f32::MAX, f32::min)
+                                };
+                                for p in &before.places {
+                                    let d = min_beyond(p);
+                                    if d <= ROAD {
+                                        if lots[p.lot].house {
+                                            hit_houses
+                                                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                                        }
+                                        assert!(
+                                            !after.places.contains(p),
+                                            "house still on bent road ({d}): {look:?} {tile} {ringed}"
+                                        );
+                                    } else {
+                                        assert!(
+                                            after.places.contains(p),
+                                            "clear house removed ({d}): {look:?} {tile} {ringed}"
+                                        );
+                                    }
+                                }
+                                for p in &after.places {
+                                    assert!(
+                                        min_beyond(p) > ROAD,
+                                        "remaining place on bent road: {look:?} {tile} {ringed}"
+                                    );
+                                }
+                                for (_, p) in &after.planting {
+                                    assert!(
+                                        min_beyond(p) > ROAD,
+                                        "planting on bent road: {look:?} {tile} {ringed}"
+                                    );
+                                }
+                                if let Some(v) = &after.village {
+                                    for g in &v.gardens {
+                                        assert!(
+                                            min_beyond(&g.bed) > ROAD,
+                                            "garden on bent road: {look:?} {tile} {ringed}"
+                                        );
+                                    }
+                                }
+                                // Landmark must survive.
+                                let landmark = |p: &Place| match lots[p.lot].kind {
+                                    Some(kind) => kind == Kind::Peak,
+                                    None => Some(p.lot) == greatest(&lots, look),
+                                };
+                                if before.places.iter().any(landmark) {
+                                    assert!(
+                                        after.places.iter().any(landmark),
+                                        "landmark lost: {look:?} {tile} {ringed}"
+                                    );
+                                }
+                            }
+                        }
+                    }
+                });
+            }
+        });
+        assert!(
+            hit_houses.load(std::sync::atomic::Ordering::Relaxed) > 0,
+            "expected at least one large-town house to hit a bent neighbour road before clearing"
+        );
+    }
+
+    /// Relocating or omitting the square well keeps every unrelated house's joined room identical.
+    #[test]
+    fn relocating_or_omitting_well_preserves_unrelated_rooms() {
+        let dry = |_: [f32; 2]| f32::MAX;
+        let look = ("ancient", 0, 1);
+        let lots = town(look.0);
+        let fine = Pack::read(&pack::files("town-ancient-close")).unwrap();
+        let small = fill::small(&fine).unwrap();
+        let tile = 68;
+        let roads = 0b001001;
+        let s = walled(look, site(&lots, tile, look, roads, &dry));
+        let moved_plan = of(&lots, look, &s);
+        let well_lot = lots.iter().position(|l| l.model == "well").unwrap();
+        assert_eq!(
+            moved_plan.places.first().map(|p| p.lot),
+            Some(well_lot),
+            "relocated well must stay at slot 0"
+        );
+        let moved_well = moved_plan.places[0];
+        let old_well = Place::new(well_lot, square(tile), 0., moved_well.half);
+
+        // Hypothetical pre-fix plan (well on the square at slot 0) and omitted-well plan (slot 0 removed).
+        let mut on_square_plan = moved_plan.clone();
+        on_square_plan.places[0] = old_well;
+        let mut omitted_plan = moved_plan.clone();
+        omitted_plan.places.remove(0);
+
+        let rooms_of = |plan: &Plan| -> Vec<(usize, [i32; 2], i32)> {
+            let far = |p: &Place| p.distance(old_well.at) > 4. && p.distance(moved_well.at) > 4.;
+            let mut out: Vec<_> = gaps(plan, &small, &s, usize::MAX, |_| f32::MAX)
+                .into_iter()
+                .map(|(_, p)| p)
+                .filter(|p| small[p.lot].joins && far(p))
+                .map(|p| {
+                    (
+                        p.lot,
+                        p.at.map(|v| (v * 100.).round() as i32),
+                        (p.turn * 1000.).round() as i32,
+                    )
+                })
+                .collect();
+            out.sort();
+            out
+        };
+        let baseline = rooms_of(&on_square_plan);
+        assert!(baseline.len() >= 4, "expected joined rooms away from well");
+        assert_eq!(
+            rooms_of(&moved_plan),
+            baseline,
+            "relocating well shifted unrelated joined rooms"
+        );
+        assert_eq!(
+            rooms_of(&omitted_plan),
+            baseline,
+            "omitting well shifted unrelated joined rooms"
+        );
     }
 }

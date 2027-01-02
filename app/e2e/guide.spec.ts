@@ -151,7 +151,14 @@ test('in-game guide contains keys; advisor moves on and its switch persists', as
 
 for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
   test(`title-screen ⌘K searches Combat Drones, links Autonomous Systems, and ignores a left game (${width}×${height})`, async ({ page }) => {
-    const shot = async (name: string) => { if (process.env.LEGATUM_SHOTS) await page.screenshot({ path: `${process.env.LEGATUM_SHOTS}/${name}-${width}x${height}.png`, animations: 'disabled' }); };
+    const shot = async (name: string) => {
+      if (!process.env.LEGATUM_SHOTS) return;
+      await page.locator('.guide-page img').evaluateAll((imgs) => Promise.all(imgs.map((img) => {
+        const el = img as HTMLImageElement;
+        return el.complete && el.naturalWidth > 0 ? Promise.resolve() : new Promise((r) => { el.addEventListener('load', r, { once: true }); el.addEventListener('error', r, { once: true }); });
+      })));
+      await page.screenshot({ path: `${process.env.LEGATUM_SHOTS}/${name}-${width}x${height}.png`, animations: 'disabled' });
+    };
     await page.setViewportSize({ width, height });
     await page.goto('/?client=wasm');
     await expect(page.getByRole('button', { name: /^Single Player/ })).toBeVisible();
@@ -174,10 +181,25 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
     await expect(dialog).toContainText('30 Microchips');
     await expect(stats.first()).toBeVisible();
     await shot('guide-combat-drone');
-    // Click Autonomous Systems, then Back.
+    // Click Autonomous Systems -> verify live tech facts & unlocks -> click Microchips via Back -> follow resource -> Chip Fab -> Back.
     await dialog.getByRole('button', { name: /Autonomous Systems/ }).click();
-    await expect(dialog.getByRole('heading', { name: 'History of Autonomous Systems', exact: true })).toBeVisible();
+    await expect(dialog.getByRole('heading', { name: 'Autonomous Systems', exact: true })).toBeVisible();
+    await expect(dialog).toContainText('1350 Science');
+    await expect(dialog.getByRole('button', { name: /Combat Drone/ })).toBeVisible();
     await shot('guide-autonomous-systems');
+    await dialog.getByRole('button', { name: 'Back', exact: true }).click();
+    await expect(dialog.getByRole('heading', { name: 'Combat Drone', exact: true })).toBeVisible();
+    // Follow Microchips material chip -> verify resource facts & Chip Fab link -> click Chip Fab -> Back twice.
+    await dialog.getByRole('button', { name: /30 Microchips/ }).click();
+    await expect(dialog.getByRole('heading', { name: 'Microchips', exact: true })).toBeVisible();
+    await expect(dialog).toContainText('3 Microchips / turn');
+    await shot('guide-microchips');
+    await dialog.getByRole('button', { name: /^Chip Fab\b/ }).click();
+    await expect(dialog.getByRole('heading', { name: 'Chip Fab', exact: true })).toBeVisible();
+    await expect(dialog).toContainText('400 Production');
+    await shot('guide-chip-fab');
+    await dialog.getByRole('button', { name: 'Back', exact: true }).click();
+    await expect(dialog.getByRole('heading', { name: 'Microchips', exact: true })).toBeVisible();
     await dialog.getByRole('button', { name: 'Back', exact: true }).click();
     await expect(dialog.getByRole('heading', { name: 'Combat Drone', exact: true })).toBeVisible();
     // Pressing `?` after clicking Back or a Reference card closes How to Play cleanly (focus stays inside the dialog).
@@ -307,7 +329,14 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
   });
 
   test(`the cards of a resource, a technology and a building open their history articles (${width}×${height})`, async ({ page }) => {
-    const shot = async (name: string) => { if (process.env.LEGATUM_SHOTS) await page.screenshot({ path: `${process.env.LEGATUM_SHOTS}/${name}-${width}x${height}.png`, animations: 'disabled' }); };
+    const shot = async (name: string) => {
+      if (!process.env.LEGATUM_SHOTS) return;
+      await page.locator('.guide-page img').evaluateAll((imgs) => Promise.all(imgs.map((img) => {
+        const el = img as HTMLImageElement;
+        return el.complete && el.naturalWidth > 0 ? Promise.resolve() : new Promise((r) => { el.addEventListener('load', r, { once: true }); el.addEventListener('error', r, { once: true }); });
+      })));
+      await page.screenshot({ path: `${process.env.LEGATUM_SHOTS}/${name}-${width}x${height}.png`, animations: 'disabled' });
+    };
     await page.setViewportSize({ width, height });
     await openGame(page, coreFixture(marketState()), { turn: 120, waitTurn: false });
     await page.locator('.supply-iron').first().click();
@@ -319,7 +348,8 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
     await link.click();
     const article = (name: string) => guide(page).getByRole('region', { name: `History of ${name}`, exact: true });
     await expect(article('Iron').getByRole('heading', { level: 3 })).toBeInViewport({ ratio: 1 });
-    await expect(article('Iron')).toContainText('gives 6 Iron a turn');
+    await expect(guide(page)).toContainText('6 Iron / turn');
+    await expect(guide(page).getByRole('button', { name: /^Mining\b/ })).toBeVisible();
     await shot('history-iron');
     // Navigate to Steel via Guide search and verify its sources open.
     const guideSearch = guide(page).getByRole('combobox', { name: 'Search How to Play', exact: true });
@@ -342,7 +372,8 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
     await shot('history-tech-card');
     await techLink.click();
     await expect(article('Masonry').getByRole('heading', { level: 3 })).toBeInViewport({ ratio: 1 });
-    await expect(article('Masonry')).toContainText('Unlocks');
+    await expect(guide(page)).toContainText('Unlocks');
+    await expect(guide(page).getByRole('button', { name: /^Walls\b/ })).toBeVisible();
     await shot('history-masonry');
     await page.keyboard.press('Escape');
     await expect(guide(page)).toBeHidden();
@@ -356,7 +387,7 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
     await shot('history-building-card');
     await buildingLink.click();
     await expect(article('the Library').getByRole('heading', { level: 3 })).toBeInViewport({ ratio: 1 });
-    await expect(article('the Library')).toContainText('Needs Writing.');
+    await expect(guide(page).getByRole('button', { name: /^Writing\b/ })).toBeVisible();
     await shot('history-library');
   });
 }

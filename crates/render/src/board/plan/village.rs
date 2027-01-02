@@ -74,7 +74,7 @@ struct Spoken<T> {
 /// A bed of one crop.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Garden {
-    bed: Place,
+    pub(super) bed: Place,
     crop: u8,
     turn: u8,
 }
@@ -1195,7 +1195,8 @@ impl Layout {
         let mut places = vec![];
         let on_square = |l: &Lot| !l.house && l.from < 3.5 && l.half[0] * l.half[1] < 4.;
         let middle = square(site.tile);
-        if let Some(lot) = lots.iter().position(on_square)
+        if site.roads == 0
+            && let Some(lot) = lots.iter().position(on_square)
             && town.land(middle, 0, 0.)
         {
             places.push(town.place(lot, middle, 0., 1.));
@@ -1273,6 +1274,54 @@ impl Layout {
             let open = stands(tree.across, tree.past) && within(&tree.own) && free(&tree.own);
             if there && open {
                 places.push(tree.own);
+            }
+        }
+        if site.roads != 0
+            && let Some(lot) = lots.iter().position(on_square)
+        {
+            let half = lots[lot].half.map(|h| h * site.scale);
+            let max_half = half[0].max(half[1]);
+            // Check against every building, garden and tree that can ever stand on these roads
+            // so the well keeps one fixed place as the town grows from 1 to 20 people.
+            let spare = &self.inside(lots, site).spare;
+            let clear = |p: &Place| {
+                p.corners(0.)
+                    .iter()
+                    .chain([&p.at])
+                    .all(|&c| town.land(c, 0, 0.))
+                    && town.small(p)
+                    && within(p)
+                    && free(p)
+                    && !places.iter().any(|o| o.meets(p, 0.35))
+                    && !self
+                        .houses
+                        .iter()
+                        .filter(|h| stands(h.across, h.past))
+                        .any(|h| h.own.meets(p, 0.35))
+                    && !spare
+                        .iter()
+                        .filter(|(h, open)| (walled || *open) && stands(h.across, h.past))
+                        .any(|(h, _)| h.own.meets(p, 0.35))
+                    && !self
+                        .gardens
+                        .iter()
+                        .flatten()
+                        .filter(|g| stands(g.across, g.past))
+                        .any(|g| g.own.bed.meets(p, 0.35))
+                    && !trees
+                        .iter()
+                        .filter(|t| stands(t.tree.across, t.tree.past))
+                        .any(|t| t.tree.own.meets(p, 0.35))
+            };
+            let off_lanes = |p: &Place| {
+                town.lanes
+                    .iter()
+                    .all(|l| from_way(p.at, l) > super::worn::PATH + max_half)
+            };
+            if let Some(well) = beside_square(
+                lot, half, site.tile, middle, &town.ways, site.roads, clear, off_lanes,
+            ) {
+                places.insert(0, well);
             }
         }
         let mut lanes = town.lanes;

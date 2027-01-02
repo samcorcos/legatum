@@ -12,7 +12,7 @@ import { cityFireAdvice, cityFireIsLethal, cityFireView, declarationFire, lethal
 import { feel } from './feel';
 import { itemName, isWaterTerrain, attacksInMelee, canAutoExplore } from './data';
 import { declarationArrival, routeClears } from './movePreview';
-import { joinRoute, previewPath, shelterNotice } from './path';
+import { impassableNotice, joinRoute, previewPath, shelterNotice } from './path';
 import { isExploring } from './automation';
 import { foundCityUnitBlocker } from './settlement';
 import { answerDecision } from './notice';
@@ -262,6 +262,8 @@ export function moveSelected(to: Hex, waypoint = false) {
   const shelter = shelterNotice(planned, to);
   if (shelter) return refuse(shelter);
   const peace = u.military ? peacefulAt(planned, to) : null;
+  const impassable = impassableNotice(peace ? withQueuedWars(planned, [peace.team]) : planned, u, to);
+  if (impassable) return refuse(impassable);
   if (peace) {
     // An ally's city is a place to pass through, not a target: say so. War on an ally is declared in Diplomacy.
     const ally = allyCityRefusal(view, to);
@@ -279,6 +281,10 @@ export function moveSelected(to: Hex, waypoint = false) {
   // but feeding that old path back into previewPath would make a detour impossible to correct.
   const otherOrders = acceptedSeatOrders().filter((o) => !('unit' in o && o.unit === u.id));
   const path = previewPath(view, u.pos, to, otherOrders, u.id, { avoidEnemyReach: true, clears: routeClears(view) });
+  if (!path && view.tiles[tileIndex(to, view.width, view.height)]?.explored) {
+    const problem = orderProblem({ type: 'MoveUnit', unit: u.id, to });
+    if (problem) return refuse(problem);
+  }
   if (waypoint && path?.length) {
     // The unit stays selected while Shift is held so more stops can be added (finishWaypoints advances on release).
     stopsByUnit.set(u.id, [to]);

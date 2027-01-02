@@ -833,10 +833,10 @@ describe('the screens', () => {
     const card = (v: PlayerView) => show(<MissionCardBody view={v} node={missionNode(v, 0, m, [])} tree={tree} mine orders={[]} />);
     await card(at('Peace'));
     expect(host.querySelector('.ms-gift select')).toBeNull();
-    expect(host.textContent).toContain('No empire you can give Gold to is at War');
+    expect(host.textContent).toContain('No empire you can give Gold to is at War with another empire');
     await card(at('War'));
     expect(host.querySelector<HTMLSelectElement>('.ms-gift select')?.options.length).toBe(2);
-    expect(host.textContent).toContain('Only an empire at War counts');
+    expect(host.textContent).toContain('Teammates and deals don’t count.');
   });
   it('offers a gift to a known ally, respects free Gold and never exposes excluded recipients', async () => {
     const tree = missionTree('Switzerland')!, m = tree.missions.find((t) => t.gift !== undefined && !t.subsidy)!;
@@ -1260,5 +1260,15 @@ describe('the screens', () => {
     await act(async () => by(`mission-city-${home}`)!.click());
     expect(useGame.getState().orders[0]).toEqual([]);
     expect(useMissionsUi.getState().picking).not.toBeNull();
+  });
+  it('places the mission history directly under why and above the prize (#5330)', async () => {
+    const tree = missionTree('Russia')!, m = text(1, 1), v = stand({ '1.1': ['available', open()] });
+    load(v);
+    await show(<MissionCardBody view={v} node={missionNode(v, 0, m)} tree={tree} mine orders={[]} />);
+    const why = host.querySelector('.ms-why-text')!;
+    const history = host.querySelector('.ms-history')!;
+    const prize = by('mission-prize')!;
+    expect(why.nextElementSibling).toBe(history);
+    expect(history.nextElementSibling).toBe(prize);
   });
 });
