@@ -19,7 +19,6 @@ import type { GameClient } from '../client';
 import type { Hex } from '../types';
 import { loadWasmModule, loadedWasmModule } from '../wasmClient';
 import { accountsEnabled, saveAdvisorDefault, useAccount } from '../platform/accounts';
-import { AccountDialog } from './AccountDialog';
 import { AdvisorFace, AdvisorFigure, AdvisorTail } from './AdvisorFigure';
 import { quietly, sectionsNow, useEmpirePanel } from '../map/empirePanelShown';
 import { bubbleSpots, cardCovers, readScreen, stageLayout } from './advisorStage';
@@ -340,7 +339,7 @@ export type AdvisorPlacement =
   | { readonly kind: 'in-dialog'; readonly rect: DialogBox | null }
   | { readonly kind: 'in-placement'; readonly rect: PlacementBox | null }
   | { readonly kind: 'desktop'; readonly top: number | null; readonly left: number | null;
-    /** Speaking as a bubble from the figure, drawn large, or small where the large one would cover what he is talking about. */ readonly beside?: 'large' | 'small'; /** A narrower bubble, where a panel is open. */ readonly slim?: boolean; /** It may cover a city's banner, because the card would too. */ readonly loose?: boolean;
+    /** Speaking as a bubble from the figure, drawn large, or small where the large one would cover what he is talking about. */ readonly beside?: 'large' | 'small'; /** A narrower bubble, where a panel is open. */ readonly slim?: boolean; /** A bubble without its “Only important tips” link, where it fits only without that row. */ readonly bare?: boolean; /** It may cover a city's banner, because the card would too. */ readonly loose?: boolean;
     /** The card had to stand where he does: his face on it speaks for him. */ readonly over?: boolean };
 
 export type AdvisorPlacementMode = AdvisorPlacement['kind'];
@@ -383,7 +382,7 @@ export function placementEqual(a: AdvisorPlacement, b: AdvisorPlacement): boolea
     }
     case 'desktop': {
       const bd = b as Extract<AdvisorPlacement, { kind: 'desktop' }>;
-      return a.top === bd.top && a.left === bd.left && a.beside === bd.beside && !!a.slim === !!bd.slim && !!a.loose === !!bd.loose && !!a.over === !!bd.over;
+      return a.top === bd.top && a.left === bd.left && a.beside === bd.beside && !!a.slim === !!bd.slim && !!a.bare === !!bd.bare && !!a.loose === !!bd.loose && !!a.over === !!bd.over;
     }
   }
 }
@@ -581,7 +580,7 @@ function usePractice(gameKey: string | null) {
  * The bubble's place beside the figure: where it is while that is clear, else the nearest clear one. He stands smaller where
  * his full size would cover what he is talking about. Null where neither fits: the card then finds a place by itself.
  */
-function besideHim(el: HTMLElement, box: DOMRect, subject: DOMRect[], clear: DOMRect[], was: { beside?: 'large' | 'small'; slim?: boolean }, moving: boolean): { at: DOMRect; size: 'large' | 'small'; slim: boolean } | null {
+function besideHim(el: HTMLElement, box: DOMRect, subject: DOMRect[], clear: DOMRect[], was: { beside?: 'large' | 'small'; slim?: boolean; bare?: boolean }, moving: boolean): { at: DOMRect; size: 'large' | 'small'; slim: boolean; bare: boolean } | null {
   const screen = readScreen();
   if (!screen || moving && !was.beside) return null;
   const men = (['large', 'small'] as const).flatMap((size) => {
@@ -589,15 +588,16 @@ function besideHim(el: HTMLElement, box: DOMRect, subject: DOMRect[], clear: DOM
     return man && !cardCovers(subject, new DOMRect(man.left + man.width * 0.15, man.top, man.width * 0.85, man.height)) ? [{ size, man }] : [];
   });
   const now = men.find((m) => m.size === was.beside)?.man;
-  if (now && box.left >= 12 && box.top >= 64 && box.bottom <= screen.foot - 4 && box.right <= now.left && now.left - box.right < 140 && !cardCovers(clear, box)) return { at: box, size: was.beside!, slim: !!was.slim };
+  if (now && box.left >= 12 && box.top >= 64 && box.bottom <= screen.foot - 4 && box.right <= now.left && now.left - box.right < 140 && !cardCovers(clear, box)) return { at: box, size: was.beside!, slim: !!was.slim, bare: !!was.bare };
   // A bubble is wider and lower than the card, so it is measured as one.
-  const classes = el.className, sizes = [false, true].map((slim) => {
-    el.classList.add('beside'); el.classList.toggle('slim', slim);
-    return { slim, width: el.offsetWidth, height: el.offsetHeight };
-  });
+  const classes = el.className, sizes = [false, true].flatMap((bare) => [false, true].map((slim) => {
+    el.classList.add('beside'); el.classList.toggle('slim', slim); el.classList.toggle('bare', bare);
+    return { bare, slim, width: el.offsetWidth, height: el.offsetHeight };
+  }));
   el.className = classes;
-  for (const { size, man } of men) for (const { slim, width, height } of sizes)
-    for (const at of bubbleSpots(man, screen.dock, screen.foot, width, height)) if (!cardCovers(clear, at)) return { at, size, slim };
+  // The link goes before the words have to leave his side.
+  for (const bare of [false, true]) for (const { size, man } of men) for (const { slim, width, height } of sizes.filter((s) => s.bare === bare))
+    for (const at of bubbleSpots(man, screen.dock, screen.foot, width, height)) if (!cardCovers(clear, at)) return { at, size, slim, bare };
   return null;
 }
 
@@ -649,7 +649,7 @@ export function Advisor() {
   const pickingMission = useMissionsUi((s) => !!s.picking);
   // Your fights playing one at a time (#2097): the card would cover the playback strip and its Skip.
   const fightsPlaying = useFightsPlaying();
-  const { enabled, seen, turnSkipped, practice, tips, locks, discoveryTurn, gameKey: advisorGame, lastObservedTurn, markSeen, skip, setEnabled, noteTip, observeGame } = useAdvisor();
+  const { enabled, importantOnly, setImportantOnly, seen, turnSkipped, practice, tips, locks, discoveryTurn, gameKey: advisorGame, lastObservedTurn, markSeen, skip, noteTip, observeGame } = useAdvisor();
   // Establish game scope before practice/discovery effects run so switching with restored orders records into the new game.
   const gameKey = advisorGameKey(client);
   const awaitingGameSync = Boolean(view && (lastObservedTurn === null || gameKey !== advisorGame || isNewGameScope({ gameKey: advisorGame, lastObservedTurn, discoveryTurn, tips }, view.turn, gameKey)));
@@ -678,7 +678,7 @@ export function Advisor() {
   // Nothing to plan while the card is hidden (a takeover, the Guide, a paused game) or before observeGame resets a switched game's history.
   const hostQuote = useAdvisorQuotes(view);
   const advice = view && enabled && !hidden && !awaitingGameSync ? advisorSuggestion({ view, orders: orders[seat] ?? [], errors: errors[seat], selection,
-    humans: humans.length, remote: client?.kind === 'remote', paused: gamePaused, canPing: useGame.getState().canPing(), pingArmed, openChip, canSuggestDeal: canQuoteDeal(client), dealPrice: (team, kind) => dealPrice(client, view, acceptedOrders(orders[seat] ?? [], errors[seat]), team, kind, hostQuote), discoveryTurn, yieldsVisible: overlays.yields, tableView: sections ? undefined : tableView, sections, touch, touchQueue, techOpen, mode, turnLabel, placingTile, placingBuild, local: useGame.getState(),
+    humans: humans.length, remote: client?.kind === 'remote', paused: gamePaused, canPing: useGame.getState().canPing(), pingArmed, openChip, canSuggestDeal: canQuoteDeal(client), dealPrice: (team, kind) => dealPrice(client, view, acceptedOrders(orders[seat] ?? [], errors[seat]), team, kind, hostQuote), discoveryTurn, importantOnly, yieldsVisible: overlays.yields, tableView: sections ? undefined : tableView, sections, touch, touchQueue, techOpen, mode, turnLabel, placingTile, placingBuild, local: useGame.getState(),
     researchQueueDrained: report?.events[seat]?.some((event) => event.type === 'ResearchQueueAdvanced' && event.player === view.me && event.next === null),
     events: report?.turn === view.turn - 1 ? report.events[seat] : [],
     eraUp: eraEntryFromReport(report, view, seat, reportHistory),
@@ -953,7 +953,7 @@ export function Advisor() {
           if (compact || !el.getAnimations) return null;
           const clear = panning ? every.filter(isMust) : [...every, ...panels];
           const spot = besideHim(el, box, [control ?? target, selectedTile, inspectedTile, heldTile, ...race].filter((r): r is DOMRect => !!r && r.width > 0), loose ? clear.filter((r) => !ownCities.includes(r)) : clear, was, panning);
-          return spot && { kind: 'desktop' as const, top: Math.round(spot.at.top), left: Math.round(spot.at.left + spot.at.width / 2), beside: spot.size, slim: spot.slim, loose };
+          return spot && { kind: 'desktop' as const, top: Math.round(spot.at.top), left: Math.round(spot.at.left + spot.at.width / 2), beside: spot.size, slim: spot.slim, bare: spot.bare, loose };
         };
         const spot = bubble(was.beside && was.loose);
         if (spot) {
@@ -1092,7 +1092,7 @@ export function Advisor() {
   if (!settling) stood.current = { beside: carded ? beside : undefined, over };
   const now = stood.current;
   const more = !!suggestion && askable(suggestion) && saysMore(suggestion);
-  const figure = !takenOver && (enabled || talking) && !modal && !(now.over && !talking && !settling) && <AdvisorFigure key="figure" stage={talking ?? (now.beside === 'large' ? 'speak' : 'rest')} speaking={!!now.beside || settling} said={hidden ? undefined : suggestion?.id} about={!hidden && more} />;
+  const figure = !takenOver && (enabled || talking) && !modal && !(now.over && !talking && !settling) && <AdvisorFigure key="figure" stage={talking ?? (now.beside === 'large' ? 'speak' : 'rest')} speaking={!!now.beside || (settling && !!suggestion)} tucked={importantOnly} said={hidden ? undefined : suggestion?.id} about={!hidden && more} />;
   if (hidden || !suggestion || !carded) return figure || null;
   const step = suggestion.steps[suggestion.current];
   const opensCity = step?.target?.kind === 'control' && step.target.name === 'openCity';
@@ -1115,7 +1115,7 @@ export function Advisor() {
     {/* Inside a dialog, only ring a control in that dialog: anything behind it can't be clicked. */}
     <AdvisorRing target={pointing || modal && !(step?.target?.kind === 'control' && modal.contains(resolvedStepTarget)) ? null : step?.target ?? null} still={!animationsOn} placed={inPlacement && step?.target?.kind === 'tile'} onTargetKind={setLiveAnchorKind}
       onDockOverflow={compact && step?.target?.kind === 'control' ? showFullCard : undefined} />
-    <aside ref={card} className={`advisor-card${animationsOn ? '' : ' still'}${settling ? ' settling' : ''}${welcome ? ' welcome' : ''}${modal ? ' in-dialog' : ''}${compact ? ' in-placement dock-foot' : inPlacement ? ' in-placement' : ''}${beside ? ' beside' : ''}${beside && placement.kind === 'desktop' && placement.slim ? ' slim' : ''}`}
+    <aside ref={card} className={`advisor-card${animationsOn ? '' : ' still'}${settling ? ' settling' : ''}${welcome ? ' welcome' : ''}${modal ? ' in-dialog' : ''}${compact ? ' in-placement dock-foot' : inPlacement ? ' in-placement' : ''}${beside ? ' beside' : ''}${beside && placement.kind === 'desktop' && placement.slim ? ' slim' : ''}${beside && placement.kind === 'desktop' && placement.bare ? ' bare' : ''}`}
       style={cardStyle}
       data-overlay-slot="story-hint" data-testid="advisor" data-advisor-id={suggestion.id} data-advisor-control={step?.target?.kind === 'control' ? step.target.name : undefined} aria-label="Advisor" onKeyDown={(e) => e.stopPropagation()}>
       {person}
@@ -1143,7 +1143,7 @@ export function Advisor() {
               : <button className="btn primary" onClick={() => skip(suggestion.id, view!.turn)}>Got it</button>)
             : lesson && !inPlacement ? <button className="btn primary" onClick={() => markSeen(suggestion.id, view!.turn)}>Got it</button>
             : <button className="advisor-link" onClick={() => skip(suggestion.id, view!.turn)}>Not now</button>}
-        {!compact && <button className={`advisor-link advisor-off${view!.turn === 1 ? ' opening' : ''}`} onClick={() => setEnabled(false)}>Turn off for this game</button>}
+        {!compact && <button className="advisor-link advisor-fewer" onClick={() => setImportantOnly(!importantOnly)}>{importantOnly ? 'Show all tips' : 'Only important tips'}</button>}
       </div>
     </aside>
   </>;
@@ -1151,31 +1151,21 @@ export function Advisor() {
 }
 
 export function AdvisorSettings({ inGame }: { inGame: boolean }) {
-  const { enabled, setEnabled, practice, resetPractice } = useAdvisor();
+  const { enabled, setEnabled, importantOnly, setImportantOnly, practice, resetPractice } = useAdvisor();
   const { session, advisorEnabled, savingAdvisor, advisorSaveFailed } = useAccount();
-  const [signingIn, setSigningIn] = useState(false);
-  const futureSwitch = useRef<HTMLInputElement>(null);
-  const closeSignIn = () => setSigningIn(false);
-  const signedIn = () => {
-    closeSignIn();
-    requestAnimationFrame(() => futureSwitch.current?.focus());
-  };
   const practised = Object.values(practice).some((n) => (n ?? 0) > 0);
   const [reset, setReset] = useState(false);
   useEffect(() => { if (!reset) return; const t = window.setTimeout(() => setReset(false), 2500); return () => window.clearTimeout(t); }, [reset]);
   return <div className="hint-settings" onKeyDown={(e) => { if (e.key !== 'Escape') e.stopPropagation(); }}>
     {inGame && <label><input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />Show the advisor in this game</label>}
+    {inGame && enabled && <label><input type="checkbox" checked={importantOnly} onChange={(e) => setImportantOnly(e.target.checked)} />Only important tips in this game</label>}
     {accountsEnabled() && session && advisorEnabled !== undefined &&
-      <label><input type="checkbox" ref={futureSwitch} checked={advisorEnabled} aria-disabled={savingAdvisor}
+      <label><input type="checkbox" checked={advisorEnabled} aria-disabled={savingAdvisor}
         onChange={(e) => void saveAdvisorDefault(e.target.checked)} />Show the advisor in new games</label>}
-    {accountsEnabled() && !session && <div className="hint-settings-foot">
-      <span><button type="button" onClick={() => setSigningIn(true)}>Sign in or create a free account</button> to hide advice in new games.</span>
-    </div>}
-    {signingIn && createPortal(<AccountDialog onClose={closeSignIn} onSignedIn={signedIn} />, document.body)}
     <div className="hint-settings-foot">
       {savingAdvisor ? <span role="status">Saving…</span>
         : advisorSaveFailed ? <span role="alert">Couldn’t save your choice. Try again.</span>
-        : <span>The advisor stops explaining steps you already know.</span>}
+        : <span>{inGame && enabled && importantOnly ? 'The advisor speaks up only about something important you may have missed.' : 'The advisor stops explaining steps you already know.'}</span>}
       {practised ? <button onClick={() => { resetPractice(); setReset(true); }}>Show every step again</button>
         : reset && <span role="status">Every step will show again.</span>}</div>
   </div>;

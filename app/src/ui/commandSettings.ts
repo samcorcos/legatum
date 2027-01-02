@@ -40,7 +40,9 @@ export function useSettingRows(openSettings: () => void): Destination[] {
     });
   }
   rows.push(
-    toggle('the advisor for this game', 'advisor hints tips tutorial', advisor.enabled, advisor.setEnabled),
+    // Turning him off takes a visit to Settings (Sam, 2027-01-01, #5279); hearing less, or having him back, is one press.
+    ...(advisor.enabled ? [toggle('only important tips for this game', 'advisor hints tutorial quiet minimize fewer', advisor.importantOnly, advisor.setImportantOnly), blocked('Advisor settings', 'advisor hints tips tutorial')]
+      : [toggle('the advisor for this game', 'advisor hints tips tutorial', false, advisor.setEnabled)]),
     toggle('sound', 'audio mute unmute', !sound.muted, (on) => sound.update({ muted: !on })),
     reduced ? blocked('Map animations', 'motion combat')
       : toggle('map animations', 'motion combat', animations.enabled, (enabled) => animations.update({ enabled })));

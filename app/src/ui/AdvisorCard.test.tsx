@@ -35,13 +35,14 @@ beforeEach(async () => {
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
   vi.spyOn(HTMLElement.prototype, 'getClientRects').mockImplementation(() => [new DOMRect(0, 0, 100, 30)] as unknown as DOMRectList);
   localStorage.removeItem('legatum.game-advisors.v1');
+  localStorage.removeItem('legatum.game-advisors-important.v1');
   client = new FixtureClient();
   await client.newGame(await client.standardSetup('4545', 'Athens', 'India', 'Ada', 'Bo'));
   view = client.view(0);
   act(() => {
     useGame.setState(useGame.getInitialState(), true);
     useGame.setState({ client, views: [view], seat: 0, humans: [view.me], orders: [[]], errors: [[]], ready: [false] });
-    useAdvisor.setState({ enabled: true, seen: [], turnSkipped: EMPTY_TURN_SCOPE, gameKey: advisorGameKey(client), lastObservedTurn: view.turn });
+    useAdvisor.setState({ enabled: true, importantOnly: false, seen: [], turnSkipped: EMPTY_TURN_SCOPE, gameKey: advisorGameKey(client), lastObservedTurn: view.turn });
   });
 });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
@@ -275,8 +276,12 @@ it('turns off, moves on, and pauses for busy, ready and blocking overlays', asyn
   overlay.remove();
   await act(async () => { await Promise.resolve(); });
   expect(screen.queryByTestId('advisor')).not.toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: 'Turn off for this game' }));
+  // The card never offers to turn him off: fewer tips, and he stays.
+  expect(screen.queryByRole('button', { name: /turn off/i })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Only important tips' }));
   expect(screen.queryByTestId('advisor')).toBeNull();
+  // Chosen on the welcome, so the welcome no longer holds Return (`SeatBar.tsx`).
+  expect(useAdvisor.getState()).toMatchObject({ enabled: true, importantOnly: true, seen: ['welcome'] });
 });
 
 it('counts routine steps the player does, once per turn', () => {
@@ -995,7 +1000,10 @@ it('never stands on the minimap and its map buttons, though the card then hides 
   } finally { setMapProjector(null); delete (HTMLElement.prototype as Partial<HTMLElement>).getAnimations; }
 });
 
-it('keeps his bubble clear of the ring at the widest point of its pulse (#4937)', () => {
+it.each([
+  ['with its link', 167],
+  ['without the link, whose row would push it off his side (#5279)', 320],
+])('keeps his bubble clear of the ring at the widest point of its pulse (#4937), %s', (_, withLink) => {
   vi.stubGlobal('innerWidth', 1000);
   vi.stubGlobal('innerHeight', 600);
   // Measured on turn 1 at 1000x600: the ring round Granary's row pulses from 327 to 345, past the panel's edge at 336.
@@ -1008,8 +1016,8 @@ it('keeps his bubble clear of the ring at the widest point of its pulse (#4937)'
   vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => frames.push(cb));
   const part = (el: Element, name: string) => el.classList.contains(name);
   HTMLElement.prototype.getAnimations = () => [];
-  vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) { return part(this, 'slim') ? 332 : part(this, 'beside') ? 386 : 320; });
-  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) { return part(this, 'beside') ? 167 : 233; });
+  vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) { return part(this, 'slim') ? 332 : part(this, 'beside') ? 400 : 320; });
+  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) { return part(this, 'beside') ? part(this, 'bare') ? 167 : withLink : 233; });
   const capital = view.cities.find((c) => c.owner === view.me)!;
   setMapProjector(({ q, r }) => q === capital.pos.q && r === capital.pos.r ? { x: 500, y: 300, radius: 32 } : null);
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
@@ -1031,6 +1039,7 @@ it('keeps his bubble clear of the ring at the widest point of its pulse (#4937)'
     const card = screen.getByTestId('advisor');
     for (let i = 0; i < 5; i++) act(() => frames.splice(0).forEach((cb) => cb(performance.now())));
     expect(card.classList.contains('beside')).toBe(true);
+    expect(card.classList.contains('bare')).toBe(withLink > 167);
     expect(cardCovers([pulse, panel], card.getBoundingClientRect())).toBe(false);
   } finally { setMapProjector(null); delete (HTMLElement.prototype as Partial<HTMLElement>).getAnimations; }
 });

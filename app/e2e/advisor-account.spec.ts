@@ -47,16 +47,22 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
     await expect(current).toHaveCount(0);
     await expect(future).toHaveCount(0);
     await shot('guest');
-    await page.getByRole('button', { name: 'Sign in or create a free account' }).click();
+    // Nothing in Settings invites a guest to hide him in new games (#5279).
+    await expect(page.getByText(/hide advice in new games/)).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await page.getByTestId('title-account-btn').click();
     const dialog = page.getByTestId('account-dialog');
     await dialog.getByLabel('Email address').fill('player@example.invalid');
     await page.keyboard.press('Enter');
     await dialog.getByLabel(/code/).fill('123456');
     await page.keyboard.press('Enter');
+    await expect(page.getByTestId('title-account-btn')).toContainText('player@example.invalid');
+    await page.keyboard.press('Escape');
     await expect(dialog).toHaveCount(0);
+    await settings.click();
     await expect(future).toBeChecked();
     await shot('signed-in');
-    await expect(future).toBeFocused();
+    await future.focus();
     await page.keyboard.press('Space');
     await expect(page.getByRole('alert')).toContainText('Couldn’t save');
     await expect(future).toBeChecked();
@@ -76,16 +82,16 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
     await expect(future).not.toBeChecked();
     await shot('game');
     await page.keyboard.press('Escape');
-    await page.getByRole('button', { name: 'Turn off for this game' }).click();
-    expect(writes).toEqual([false]);
     await page.getByRole('button', { name: 'Menu', exact: true }).click();
     await settings.click();
+    await current.uncheck();
+    expect(writes).toEqual([false]);
     await future.click();
     await expect(future).toBeChecked();
     await expect(current).not.toBeChecked();
     await page.keyboard.press('Escape');
     await start(true);
-    await expect(page.getByRole('button', { name: 'Turn off for this game' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Only important tips' })).toBeVisible();
     expect(writes).toEqual([false, true]);
   });
 }
