@@ -1828,6 +1828,7 @@ pub fn warband_feed_camps(state: &GameState, p: PlayerId) -> i32 {
             .setup
             .rule_experiments
             .rule_off(FactionRule::CeltsFeedWarbands)
+        || crate::hire::on(state, p)
     {
         return 0;
     }
@@ -3568,6 +3569,10 @@ pub trait ProductionCheckEnv {
     fn city_name(&self) -> &str;
     /// Held in a limited war, not owned.
     fn occupied(&self) -> bool;
+    /// The soldier is hired at a camp (`hire`), not trained in the city.
+    fn hiring(&self) -> bool {
+        false
+    }
     fn population(&self) -> i32;
     fn wall_tier(&self) -> u8;
     fn walls_upgrades(&self) -> u8;
@@ -3600,9 +3605,13 @@ struct CoreProductionEnv<'a> {
     state: &'a GameState,
     city: &'a City,
     era: u8,
+    hiring: bool,
 }
 
 impl ProductionCheckEnv for CoreProductionEnv<'_> {
+    fn hiring(&self) -> bool {
+        self.hiring
+    }
     fn rules(&self) -> crate::experiments::RuleExperiments {
         self.state.setup.rule_experiments
     }
@@ -3815,6 +3824,7 @@ fn building_check_at_era<R: Reason>(
     era: u8,
 ) -> Option<R> {
     let env = CoreProductionEnv {
+        hiring: false,
         state,
         city,
         era,
@@ -4004,6 +4014,9 @@ pub fn production_item_check<R: Reason>(
             )
         }));
     }
+    if crate::hire::refuses(rules, faction, item) && !env.hiring() {
+        return Some(R::word(|| crate::hire::REFUSAL.into()));
+    }
     if !data::available_to_player_for(rules, faction, era, item) {
         return Some(R::word(|| {
             data::player_unavailable_reason_for(rules, item, faction, era)
@@ -4093,12 +4106,29 @@ pub(crate) fn production_check_at_era<R: Reason>(
     era: u8,
 ) -> Option<R> {
     let env = CoreProductionEnv {
+        hiring: false,
         state,
         city,
         era,
         mission: None,
     };
     production_item_check(&env, item, starting)
+}
+
+/// [`production_check`] for a soldier hired at a camp (`hire`): what `city` could train.
+pub(crate) fn hire_check<R: Reason>(
+    state: &GameState,
+    city: &City,
+    item: ProductionItem,
+) -> Option<R> {
+    let env = CoreProductionEnv {
+        hiring: true,
+        state,
+        city,
+        era: state.era_of(city.owner),
+        mission: None,
+    };
+    production_item_check(&env, item, true)
 }
 
 /// Building-level eligibility for a landmark wonder, independent of the chosen map tile.
@@ -4134,6 +4164,7 @@ pub(crate) fn wonder_building_allowed_at_era(
             city,
             era,
             mission,
+            hiring: false,
         },
         building,
         true,

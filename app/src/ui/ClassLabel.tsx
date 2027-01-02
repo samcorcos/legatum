@@ -1,4 +1,4 @@
-import { CLASS_NAME, NO_CLASS_BONUS, RULES, unitClass, unitEraTier } from '../data';
+import { ARMOUR_CLOSE_TERRAIN_PENALTY_PERCENT, CLASS_NAME, isArmour, NO_CLASS_BONUS, RULES, unitClass, unitEraTier } from '../data';
 import type { UnitClass, UnitKind } from '../types';
 
 /** The unit's class word ("Ranged"), or null for Scouts and civilians. */
@@ -18,8 +18,14 @@ const LINE: Partial<Record<UnitClass, string>> = {
 export function classSentence(kind: UnitKind): string | null {
   const cls = unitClass(kind);
   if (!cls || cls === 'Air') return null;
-  // The triangle ends at the Electronic Age (core `combat::TRIANGLE_END_ERA_TIER`).
-  if (unitEraTier(kind) >= RULES.triangleEndsAtEraTier) return `${CLASS_NAME[cls]}. ${NO_CLASS_BONUS}`;
+  const postTriangle = unitEraTier(kind) >= RULES.triangleEndsAtEraTier;
+  if (cls === 'Melee' && postTriangle) return `${CLASS_NAME[cls]}. ${NO_CLASS_BONUS} Weak to ranged units.`;
+  if (isArmour(kind)) {
+    const weakness = postTriangle
+      ? `−${ARMOUR_CLOSE_TERRAIN_PENALTY_PERCENT}% attacking cities, Hills or Forest.`
+      : `Weak to the melee line; −${ARMOUR_CLOSE_TERRAIN_PENALTY_PERCENT}% attacking cities, Hills or Forest.`;
+    return `${CLASS_NAME[cls]}. Beats ranged units; ${weakness}`;
+  }
   return LINE[cls] ? `${CLASS_NAME[cls]}. ${LINE[cls]}` : null;
 }
 

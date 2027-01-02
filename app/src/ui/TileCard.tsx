@@ -29,6 +29,7 @@ import { useMapDisplay } from '../platform/mapDisplay';
 import { scholarLine } from '../scholars';
 import { BARBARIAN_INK, campAt, CAMP_CLEAR_GOLD, isBarbarian } from '../barbarians';
 import { emptyCampLine, guardedCampLine } from '../campPrize';
+import { hireSiteAt } from '../hire';
 import { emptyCampAt } from '../rangedTargets';
 import { isReadOnlyObserver, useGame } from '../store';
 import { buildingIconName, isGrow, sameItem, wallLevelLabel, wonderTileText, MAX_WALL_UPGRADES } from '../data';
@@ -284,7 +285,7 @@ export function TileCard({ view: shown, hex, anchor, routeWarning, blockedReason
         <div className="tilecard-row barbarian-camp">
           <span className="swatch" style={{ background: BARBARIAN_INK.blood }} /> <b>Barbarian camp</b>
           {!camp.visible && <span className="muted"> · last seen</span>}
-          <div className="muted" data-testid="camp-prize">{emptyCampAt(view, hex)
+          <div className="muted" data-testid="camp-prize">{hireSiteAt(view, hex) ? 'Hires out soldiers to you. Select it to hire one.' : emptyCampAt(view, hex)
             ? watching ? <>Nobody guards it. Clearing it pays <Amount n={CAMP_CLEAR_GOLD} unit="Gold" after="." /></> : <Amounts text={emptyCampLine(view, hex)} />
             : watching ? <>Clearing it pays <Amount n={CAMP_CLEAR_GOLD} unit="Gold" /> once its guard is gone.</> : <Amounts text={guardedCampLine(view, hex)} />}</div>
         </div>

@@ -7,7 +7,7 @@ const ORDER_KINDS = new Set<Order['type']>([
   'DisbandUnit', 'SetProduction', 'SetProductionQueue', 'BuyItem', 'BuyTile',
   'PursueMission', 'SetProvinceFocus', 'JoinProvince', 'RunByHand', 'DeclineForge',
   'SetResearch', 'SetResearchQueue', 'SetResearchGoal', 'SetScienceConversion', 'MarketBuy', 'MarketSell', 'SetSellAbove', 'SetStandingBuy', 'RangedAttack', 'AirStrike', 'AirHeal', 'AirRecon', 'Rebase', 'UpgradeAircraft',
-  'UpgradeUnit', 'UpgradeSiege', 'RemoveSiege', 'PromoteUnit', 'RenameUnit', 'Pillage', 'Raze', 'Action', 'GiveGold', 'BuyCity', 'Coalition',
+  'UpgradeUnit', 'UpgradeSiege', 'RemoveSiege', 'PromoteUnit', 'RenameUnit', 'Pillage', 'Raze', 'Action', 'GiveGold', 'BuyCity', 'HireUnit', 'Coalition',
 ]);
 
 export function isKnownOrderKind(kind: unknown): kind is Order['type'] {

@@ -80,6 +80,7 @@ import { currentActivePlaySeconds, currentPlaySessionId, resetActivePlayTurn, ta
 import { continueWorkload, workloadFor } from './turnWorkload';
 import { takeTurnFrameTime } from './frameTelemetry';
 import { addTurnIoMs, getPerfSummary, markGameReplaced, markGameStart, markGameStartEnded, perfNow, recordEndTurn, recordNewGameMs, recordStartToTurn1Ms, resetGamePerf } from './perfTelemetry';
+import { campHex, hireSiteAt } from './hire';
 import { mapViewport } from './map/camera';
 import { useEmpire } from './map/empire';
 import { cancelTurnFeedback, feel } from './feel';
@@ -113,7 +114,7 @@ type OrderFeedback = 'commit' | 'commitAttack' | 'queue' | 'purchase';
 
 /** Index into this browser's human views (`humans`); not a player id. */
 export type Seat = number;
-type Selection = { kind: 'unit' | 'air'; id: number } | { kind: 'city'; id: number } | null;
+type Selection = { kind: 'unit' | 'air'; id: number } | { kind: 'city'; id: number } | { kind: 'camp'; id: number } | null;
 type Screen = 'title' | 'setup' | 'join' | 'staging' | 'game' | 'online';
 /** What the setup screen is for: a solo game or hosting an online game. */
 type SetupMode = 'solo' | 'host';
@@ -1807,6 +1808,7 @@ export const useGame = create<State>((put, get, api) => {
     const sel = get().selection;
     if (sel?.kind === 'city' && !seatView.cities.some((c) => c.id === sel.id)) set({ selection: null });
     if (sel?.kind === 'unit' && !seatView.units.some((u) => u.id === sel.id)) set({ selection: null });
+    if (sel?.kind === 'camp' && !hireSiteAt(seatView, campHex(seatView, sel.id))) set({ selection: null });
     if (sel?.kind === 'air' && !seatView.aircraft?.some((a) => a.id === sel.id)) set({ selection: null });
     if (obs.active) return;
     if (seatView.finished) stopResolving();
@@ -3122,6 +3124,7 @@ export const useGame = create<State>((put, get, api) => {
       if (jump && sel) {
         const v = get().views?.[get().seat];
         const pos = sel.kind === 'unit' ? v?.units.find((u) => u.id === sel.id)?.pos
+          : sel.kind === 'camp' ? v && campHex(v, sel.id)
           : sel.kind === 'air' ? v?.cities.find((c) => c.id === v?.aircraft?.find((a) => a.id === sel.id)?.city)?.pos
             : v?.cities.find((c) => c.id === sel.id)?.pos;
         if (pos) get().jumpTo(pos);

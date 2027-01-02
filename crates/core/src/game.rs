@@ -288,6 +288,7 @@ pub fn try_new_game(setup: &GameSetup) -> Result<GameState, String> {
             return Err("not enough connected land for starting Settlers".into());
         }
     }
+    crate::rules::barbarians::raise_start_camps(&mut state);
     state.history.first_turn = 1;
     state.history.empires = vec![crate::history::EmpireHistory::default(); state.players.len()];
     visibility::update_explored(&mut state);

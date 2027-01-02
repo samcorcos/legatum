@@ -28,7 +28,7 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     await page.screenshot({ path: info.outputPath('setup.png') });
 
     await page.locator('.faction-current').first().click();
-    for (const people of ['Byzantium', 'Russia']) {
+    for (const people of ['Byzantium', 'Celts', 'Russia']) {
       await page.locator(`dialog[open] button[data-faction="${people}"]`).click();
       await expect(page.locator('dialog[open]').getByTestId('faction-sheet')).toHaveAttribute('data-faction', people);
       await page.screenshot({ path: info.outputPath(`sheet-${people}.png`) });

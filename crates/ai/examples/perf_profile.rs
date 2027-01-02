@@ -69,6 +69,7 @@ fn encode(order: &Order) -> Vec<i32> {
         Order::DisbandUnit { unit } => [3, unit.0 as i32, 0, 0],
         Order::Raze { city, razing } => [92, city.0 as i32, i32::from(razing), 0],
         Order::BuyCity { city } => [93, city.0 as i32, 0, 0],
+        Order::HireUnit { camp, kind: unit } => [95, camp.q, camp.r, unit as i32],
         Order::Coalition { against, join } => [94, i32::from(against.0), i32::from(join), 0],
         Order::SetProduction { city, item } => match item {
             ProductionItem::Unit { unit } => [4, city.0 as i32, 0, unit as i32],

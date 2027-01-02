@@ -1,7 +1,7 @@
 import { victorySuffix } from './victoryReason';
 import { continuingWars } from './peaceScope';
 import { treatyNoun } from './deals';
-import { RESOURCE_INFO, aWorks, withThe } from './resources';
+import { RESOURCE_INFO, aWorks, withArticle, withThe } from './resources';
 import { concessionText } from './limitedWars';
 import { pointsText, positionParts, weightReason } from './position';
 import { WONDER_INFO, wonderBonusSentence } from './wonders';
@@ -199,6 +199,8 @@ export interface ReportContext {
   unitPos?(id: number): Hex | null;
   cityName(id: number): string;
   cityPos(id: number): Hex | null;
+  /** Whether a city stands on this tile. */
+  cityAt?(hex: Hex): boolean;
   /** The empire that founded a known city (`CityView::founder`), when known. */
   cityFounder?(id: number): PlayerId | null;
   /** Whether an army holds the city without owning it (Limited wars). */
@@ -282,6 +284,7 @@ export function contextFromViews(before: PlayerView | null, after: PlayerView): 
     unitPos: (id) => unitPos.get(id) ?? null,
     cityName: (id) => cities.get(id)?.name ?? `a city`,
     cityPos: (id) => cities.get(id)?.pos ?? null,
+    cityAt: (hex) => [...cities.values()].some((c) => hexEq(c.pos, hex)),
     cityFounder: (id) => (after.cities.find((c) => c.id === id) ?? before?.cities.find((c) => c.id === id))?.founder ?? null,
     cityOccupied: (id) => after.cities.some((c) => c.id === id && isOccupied(c)),
     cityHpBefore: (id) => before?.cities.find((c) => c.id === id)?.hp ?? null,
@@ -1676,6 +1679,10 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         players: [e.owner],
         weight: 1,
         tone: toneFor(e.owner, false),
+      });
+    case 'SoldierHired':
+      return line('cities', `${who(ctx, e.player)} hired ${withArticle(itemName({ kind: 'Unit', unit: e.kind }, 'Celts'))} at a ${ctx.cityAt?.(e.camp) ? 'city' : 'barbarian camp'}${mine(e.player) ? ` for ${e.gold} Gold` : ''}`, {
+        at: e.at, players: [e.player], weight: mine(e.player) ? 1 : 0, tone: toneFor(e.player),
       });
     case 'CityBought': case 'CapitalFell':
       return buyCityLine(e, ctx, mine);

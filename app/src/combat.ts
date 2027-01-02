@@ -72,11 +72,15 @@ export function classBonus(own: UnitKind, other: UnitKind, faction?: Faction): {
 
 export const MELEE_VS_MOUNTED_LABEL = RULES.meleeVsMountedLabel;
 export const MOUNTED_VS_RANGED_LABEL = RULES.mountedVsRangedLabel;
+export const ARMOUR_CLOSE_TERRAIN_LABEL = RULES.armourCloseTerrainLabel;
 /** Core `combat::class_bonus_strength`, used by card copy and tests. */
 export const classBonusStrength = (base: number): number => projection({ op: 'classBonusStrength', base });
 /** Core's pre-Modern mounted penalty when charging a city; shots pay none. */
 export const mountedCityPenalty = (faction: Faction, kind: UnitKind, shot: boolean): number =>
   projection({ op: 'mountedCityPenalty', faction, kind, shot });
+/** Core's armour penalty when attacking in melee into a city, Hills, or Forest; shots pay none. */
+export const armourCloseTerrainPenalty = (faction: Faction, kind: UnitKind, shot: boolean, terrain: Terrain, inCity: boolean): number =>
+  projection({ op: 'armourCloseTerrainPenalty', faction, kind, shot, terrain, in_city: inCity });
 
 /** Core `combat::outrider_blocks`: a horse outruns a melee attacker that was not adjacent at turn start. */
 export const outriderBlocks = (attacker: UnitKind, defender: UnitKind, startDistance: number): boolean =>

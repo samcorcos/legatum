@@ -299,7 +299,7 @@ pub fn validate_orders(state: &GameState, player: PlayerId, orders: &[Order]) ->
     } = project_unit_orders_before_cities(given, state, player, orders);
     // The city check also projects the state after the valid unit and city orders, which aircraft
     // upgrades (paid later, in the ranged phase) spend from.
-    let (city_errors, after_cities, evacuated) = cities::validate_city_orders_with_evacuations(
+    let (city_errors, mut after_cities, evacuated) = cities::validate_city_orders_with_evacuations(
         after_units.as_ref().unwrap_or(state),
         player,
         orders,
@@ -308,6 +308,12 @@ pub fn validate_orders(state: &GameState, player: PlayerId, orders: &[Order]) ->
     // Actions resolve after the city orders, so one may come with the mission that asks for it.
     errors.extend(actions::validate_actions(&after_cities, player, orders));
     errors.extend(gifts::validate_gifts(state, player, orders));
+    // A soldier for hire is paid after the turn's purchases too.
+    errors.extend(crate::hire::validate_orders(
+        &mut after_cities,
+        player,
+        orders,
+    ));
     // A city offer is paid after the turn's purchases, so it sees the Gold they leave.
     errors.extend(crate::buy_city::validate_orders(
         &after_cities,
@@ -478,6 +484,7 @@ pub fn resolve_turn_with_upkeep(
     }
     // Reserve Gold for city purchases before gifts and upkeep so a validated purchase forecast
     // holds even under negative net income; transfer and seller payout settle after diplomacy.
+    let hired = crate::hire::reserve_orders(&mut s, &orders, &mut events);
     let reserved_city_buys = crate::buy_city::reserve_orders(state, &mut s, &orders, &mut events);
     // 2. Ranged attacks.
     let held = air::resolve_ranged_phase_with_evacuations(
@@ -513,6 +520,7 @@ pub fn resolve_turn_with_upkeep(
     );
     occupation::return_unrelieved(&mut s, &mut events);
     barbarians::clear_camps(&mut s, &mut events);
+    crate::hire::settle_orders(&mut s, hired, &mut events);
     // 4.5. Pillaging: surviving raiders pillage their tile before cities/supply resolve.
     units::resolve_pillage(&mut s, &plan.pillage, &mut events);
     // 4.6. The fall of Constantinople, once every army stands where it ends the turn: a town

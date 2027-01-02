@@ -1678,6 +1678,8 @@ export interface PlayerView {
   /** Byzantium's Buy a city (core `buy_city::buy_views`): a Byzantine viewer gets every known rival city with its own refusal; any other viewer gets the cities a met Byzantium could buy now, and its own cities that touch Byzantine land. Absent with the rule off. */
   city_buys?: CityBuyView[];
   cities_bought?: number;
+  /** Where the Celts can hire soldiers, and whom (core `hire::view`). Absent for a people that trains its own. */
+  hire?: HireView;
   /** Each living Byzantium's capital, public (core `buy_city::capital_views`). Absent with the fall of Constantinople off. */
   byzantine_capitals?: CapitalFallView[];
   standings: TeamStanding[];
@@ -1870,6 +1872,8 @@ export type Order =
   | { type: 'GiveGold'; to: PlayerId; amount: number }
   /** Byzantium only: buy a bordering rival non-capital city at the end of the turn (core `buy_city`). The Gold goes to the seller. */
   | { type: 'BuyCity'; city: CityId }
+  /** Celts under the peoples test: hire a soldier at a barbarian camp, or at the capital while no camp can stand (core `hire`). */
+  | { type: 'HireUnit'; camp: Hex; kind: UnitKind }
   /** Join (`join`) or leave the coalition against `against`, the race panel's coalition target (core `diplomacy::pact`, rules 97). */
   | { type: 'Coalition'; against: TeamId; join: boolean };
 
@@ -1939,6 +1943,8 @@ export type Event =
   | { type: 'CallLapsed'; call: WarCall; effective_turn: number; reason: string }
   /** Byzantium bought a rival's city: `paid` Gold went to `seller` and `city` transferred to `buyer`. */
   | { type: 'CityBought'; city: CityId; buyer: PlayerId; seller: PlayerId; paid: number }
+  /** A Celtic soldier hired at the camp (or capital) on `camp`, now standing at `at` (core `hire`). */
+  | { type: 'SoldierHired'; player: PlayerId; unit: UnitId; kind: UnitKind; camp: Hex; at: Hex; gold: number }
   /** The fall of Constantinople: `captor` took Byzantium's capital and ended the empire; every city in `cities` is destroyed (each also has its `CityRazed`), and `camps` says barbarian camps stand there. */
   | { type: 'CapitalFell'; player: PlayerId; captor: PlayerId; capital: CityId; cities: CityId[]; camps?: boolean }
   | { type: 'TreatyActivated'; relation: Relation }
@@ -2252,8 +2258,35 @@ export interface RuleSwitches {
   /** Opt-in Industry (Beta) mode (#3333): uneven Coal/Oil fields, Steel & Machines chain, and road corridors. */
   industry?: boolean;
   colonies?: boolean;
-  /** New rules for peoples, a playtest (#5298, #5296, #5308). */
+  /** New rules for peoples, a playtest (#5298, #5296, #5308, #5295). */
   peoples_test?: boolean;
+}
+
+/** Core `hire::HireView`. */
+export interface HireView {
+  sites: HireSite[];
+  /** Every soldier whose technology is known, the oldest first. */
+  soldiers: HireOption[];
+  /** The turn at whose end a camp may appear in your land, while you know of room for one. */
+  next_camp?: number;
+  /** What one more soldier of any kind adds to upkeep. */
+  upkeep?: UpkeepPreview;
+}
+export interface HireSite {
+  at: Hex;
+  /** The capital, hiring while no camp can stand. */
+  capital?: boolean;
+  /** Where the soldier would appear as things stand. Absent with no free tile. */
+  soldier_at?: Hex;
+}
+export interface HireOption {
+  unit: UnitKind;
+  gold: number;
+  costs?: { kind: SupplyKind; amount: number }[];
+  /** Why it can't be hired now, before this turn's orders. */
+  blocker?: string;
+  /** Only Gold or materials are missing, which this turn's orders may change. */
+  short?: boolean;
 }
 
 /** What end_turn returns. `turn` is the turn just resolved; `hash` is a u64 as a decimal string. */

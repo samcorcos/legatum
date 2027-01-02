@@ -50,6 +50,8 @@ O’Neill’s trained men with guns and the widening gaps between the regiments 
 
 ### Break the tollgates
 
+Under the test rules for peoples (#5295), its first deed is one soldier hired at a barbarian camp, in place of Raise the Warbands.
+
 The historian covers the disguise, the tollgates, the first attack in 1839 and the uncertain name. [Lowri Ann Rees, Bangor University](https://www.bangor.ac.uk/news/2023-12-01-why-men-in-19th-century-wales-dressed-as-women-to-protest-taxation).
 
 **Disputed or uncertain** The verse is Genesis 24:60. The historian says nobody really knows why the name was chosen.

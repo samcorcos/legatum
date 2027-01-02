@@ -18,7 +18,14 @@ impl Planner<'_> {
     }
 
     /// Part 2: drop own camp guards from `enemy_units` while holding or calling the Wild.
+    /// The camps that hire out its soldiers are always spared (`crate::hire`).
     pub(crate) fn spare_own_camp_guards(&mut self) {
+        if let Some(hire) = self.view().hire.as_deref() {
+            self.ctx
+                .enemy_units
+                .retain(|u| !(u.owner.is_barbarian() && hire.sites.iter().any(|s| s.at == u.pos)));
+            return;
+        }
         if !self.celts_playbook(WILD) {
             return;
         }

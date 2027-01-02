@@ -1,4 +1,5 @@
 import { productionCard } from './cityPanelScroll';
+import { campHex } from '../hire';
 import { useAdvisorQuotes } from './dealQuotes';
 import { keepTurns } from '../format';
 import { warForecast } from '../map/warForecast';
@@ -136,6 +137,7 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
     case 'greatDeed': return first('.goal-action .goal-action-btn:not(:disabled)');
     case 'egyptGrow': return first('.city-panel [data-testid="egypt-grow-instead"]', '.city-panel .production-choice[data-item="p:Grow"] button.prod');
     case 'ranged': return action(/^Ranged attack/i);
+    case 'hire': return first(`.hire-row[data-hire="${target.value}"] button.prod`);
     case 'build':
     case 'buyItem':
     case 'queueBuild': {
@@ -859,7 +861,8 @@ export function Advisor() {
         }
         let selectedTile: DOMRect | null = null;
         if (selection) {
-          const entity = selection.kind === 'unit' ? view?.units.find((u) => u.id === selection.id) : selection.kind === 'city' ? view?.cities.find((c) => c.id === selection.id) : null;
+          const entity = selection.kind === 'unit' ? view?.units.find((u) => u.id === selection.id) : selection.kind === 'city' ? view?.cities.find((c) => c.id === selection.id)
+            : selection.kind === 'camp' && view ? { pos: campHex(view, selection.id) } : null;
           const p = entity && tileOnScreen(entity.pos);
           if (p) selectedTile = new DOMRect(p.x - p.radius, p.y - p.radius, 2 * p.radius, 2 * p.radius);
         }

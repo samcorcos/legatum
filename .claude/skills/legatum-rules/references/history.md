@@ -4,6 +4,8 @@ Part of the Legatum rules reference (index: `index.md`). Answers: How did save c
 Entries written before 2026-12-31 use the old AI level names: Hard is today's Normal, Normal is Easy, and Easy is Very Easy.
 Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the original section headings are kept inside.
 
+**Celts hire at camps, a test (2027-01-02, #5295).** Off by default (`RuleExperiments::peoples_test`). Adds `Order::HireUnit` and `Event::SoldierHired`. The save format is unchanged. See `barbarians.md`.
+
 **A barbarian camp every 6 turns (2027-01-01, #5302).** The limit on the number of camps and the larger first wave are gone. The save format is unchanged. See `barbarians.md`.
 
 **Ancient prerequisites (2027-01-01, #5289).** Mining needs Bronze Working and Sailing needs Irrigation. Mathematics needs only Writing and Iron Working. The rules version changes because older games could already be researching or queuing Mining or Sailing without the prerequisite. Loading an older save is refused.

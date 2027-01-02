@@ -167,7 +167,12 @@ pub(crate) fn projected_net_gold_for(
             Order::BuyItem {
                 item: ProductionItem::Unit { unit },
                 ..
-            } if legatum_core::data::pays_upkeep(*unit) => purchased += 1,
+            }
+            | Order::HireUnit { kind: unit, .. }
+                if legatum_core::data::pays_upkeep(*unit) =>
+            {
+                purchased += 1
+            }
             Order::DisbandUnit { .. } => has_disband = true,
             Order::SetProduction { .. } => has_set_production = true,
             Order::RespondToProposal { accept: true, .. } | Order::ProposeTreaty { .. } => {

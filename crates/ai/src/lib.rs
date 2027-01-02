@@ -59,6 +59,7 @@ mod diplomacy;
 mod door;
 mod dual;
 mod focus;
+pub mod hire;
 pub mod hold;
 mod investment;
 mod knobs;

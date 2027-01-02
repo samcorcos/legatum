@@ -17,7 +17,7 @@ diplomacy (`DeclareWar{against,breach}`, `BreakTreaty` = leave an Alliance or Op
 `Raze{city,razing}`, plus the provinces orders `SetProvinceFocus{province,focus}`, `JoinProvince{city}`, `RunByHand{city}` and `DeclineForge{city}`); research (`SetResearch`, `SetResearchQueue`, `SetResearchGoal`,
 `SetScienceConversion` after the last technology);
 the world market (`MarketBuy{kind,amount}`, `MarketSell{kind,amount}`, `SetSellAbove{kind,above}`, `SetStandingBuy{kind,rule}`; economy-and-purchases.md "World market");
-Byzantium's city purchase (`BuyCity{city}`, rules 85, `buy_city`: factions.md "Buy a city and the fall of Constantinople"; validated after the turn's city orders, Gold reserved in step 1 after city orders and actions at the start-of-turn quoted price, and settled once at the end of the turn after diplomacy with full refund if blocked);
+the Celts' hire (`HireUnit{camp, kind}`, only under the peoples test: `barbarians.md`, "Celts hire at camps"); Byzantium's city purchase (`BuyCity{city}`, rules 85, `buy_city`: factions.md "Buy a city and the fall of Constantinople"; validated after the turn's city orders, Gold reserved in step 1 after city orders and actions at the start-of-turn quoted price, and settled once at the end of the turn after diplomacy with full refund if blocked);
 and **one-time empire actions** through a single variant, `Action { action }` (`orders.rs::Action`,
 serde tag `"action"`: `{"type":"Action","action":{"action":"Tomb","build":true}}`): `Tomb{build}` (Egypt starts or pauses work on the Royal Tomb, rules 54), `Broadcast`,
 `ChooseFreeTechs{techs}`, `RetireVeteran{unit}` (a unit action: several veterans may retire in one turn,

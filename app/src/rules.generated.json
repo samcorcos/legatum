@@ -12,7 +12,16 @@
   },
   "airBaseCap": 2,
   "aircraftSight": 4,
+  "armour": [
+    "Tank",
+    "AutonomousArmour",
+    "EarlyTank",
+    "MainBattleTank"
+  ],
+  "armourCloseTerrainLabel": "Armour attacking a city, Hills or Forest (−25%)",
+  "armourCloseTerrainPenaltyPercent": 25,
   "armyStrengthReference": 20,
+  "artilleryRange": 3,
   "autonomousArmourMoves": 6,
   "aztecNoHorses": "The Aztecs cannot train horse-mounted units; Early Tanks, Tanks and later armour are allowed",
   "barbarians": {
@@ -1490,6 +1499,7 @@
   "campInterval": 6,
   "campUnitDistance": 3,
   "captureResistanceTurns": 6,
+  "celtsHireRange": 3,
   "celtsSackGoldPerPopulation": 60,
   "celtsWarbandFeedGold": 6,
   "celtsWarbandFeedRadius": 3,
@@ -1513,6 +1523,7 @@
   "classBonusPercent": 40,
   "coloniaBorderReach": 2,
   "coloniaLevel": 2,
+  "conscriptsPerBuild": 2,
   "constantinopleWallsHp": [
     1000,
     1500,
@@ -7064,14 +7075,14 @@
         "cost": 440,
         "military": true,
         "moves": 2,
-        "range": 2,
+        "range": 3,
         "ranged": 66,
         "requires": "Rocketry",
         "strength": 52,
         "upgradesTo": "RocketArtillery"
       },
       "AutonomousArmour": {
-        "cost": 700,
+        "cost": 830,
         "military": true,
         "moves": 6,
         "range": 0,
@@ -7261,7 +7272,7 @@
         "upgradesTo": "Cuirassier"
       },
       "MainBattleTank": {
-        "cost": 600,
+        "cost": 705,
         "military": true,
         "moves": 5,
         "range": 0,
@@ -7381,7 +7392,7 @@
         "upgradesTo": null
       },
       "Tank": {
-        "cost": 514,
+        "cost": 600,
         "military": true,
         "moves": 5,
         "range": 0,
@@ -7426,14 +7437,14 @@
         "cost": 440,
         "military": true,
         "moves": 2,
-        "range": 2,
+        "range": 3,
         "ranged": 66,
         "requires": "Rocketry",
         "strength": 52,
         "upgradesTo": "RocketArtillery"
       },
       "AutonomousArmour": {
-        "cost": 700,
+        "cost": 830,
         "military": true,
         "moves": 6,
         "range": 0,
@@ -7623,7 +7634,7 @@
         "upgradesTo": "Cuirassier"
       },
       "MainBattleTank": {
-        "cost": 600,
+        "cost": 705,
         "military": true,
         "moves": 5,
         "range": 0,
@@ -7743,7 +7754,7 @@
         "upgradesTo": null
       },
       "Tank": {
-        "cost": 514,
+        "cost": 600,
         "military": true,
         "moves": 5,
         "range": 0,
@@ -7788,14 +7799,14 @@
         "cost": 440,
         "military": true,
         "moves": 2,
-        "range": 2,
+        "range": 3,
         "ranged": 66,
         "requires": "Rocketry",
         "strength": 52,
         "upgradesTo": "RocketArtillery"
       },
       "AutonomousArmour": {
-        "cost": 700,
+        "cost": 830,
         "military": true,
         "moves": 6,
         "range": 0,
@@ -7985,7 +7996,7 @@
         "upgradesTo": "Cuirassier"
       },
       "MainBattleTank": {
-        "cost": 600,
+        "cost": 705,
         "military": true,
         "moves": 5,
         "range": 0,
@@ -8105,7 +8116,7 @@
         "upgradesTo": null
       },
       "Tank": {
-        "cost": 514,
+        "cost": 600,
         "military": true,
         "moves": 5,
         "range": 0,
@@ -8150,14 +8161,14 @@
         "cost": 440,
         "military": true,
         "moves": 2,
-        "range": 2,
+        "range": 3,
         "ranged": 66,
         "requires": "Rocketry",
         "strength": 52,
         "upgradesTo": "RocketArtillery"
       },
       "AutonomousArmour": {
-        "cost": 700,
+        "cost": 830,
         "military": true,
         "moves": 6,
         "range": 0,
@@ -8347,7 +8358,7 @@
         "upgradesTo": "Cuirassier"
       },
       "MainBattleTank": {
-        "cost": 600,
+        "cost": 705,
         "military": true,
         "moves": 5,
         "range": 0,
@@ -8467,7 +8478,7 @@
         "upgradesTo": null
       },
       "Tank": {
-        "cost": 514,
+        "cost": 600,
         "military": true,
         "moves": 5,
         "range": 0,
@@ -8512,14 +8523,14 @@
         "cost": 440,
         "military": true,
         "moves": 2,
-        "range": 2,
+        "range": 3,
         "ranged": 66,
         "requires": "Rocketry",
         "strength": 52,
         "upgradesTo": "RocketArtillery"
       },
       "AutonomousArmour": {
-        "cost": 700,
+        "cost": 830,
         "military": true,
         "moves": 6,
         "range": 0,
@@ -8709,7 +8720,7 @@
         "upgradesTo": "Cuirassier"
       },
       "MainBattleTank": {
-        "cost": 600,
+        "cost": 705,
         "military": true,
         "moves": 5,
         "range": 0,
@@ -8829,7 +8840,7 @@
         "upgradesTo": null
       },
       "Tank": {
-        "cost": 514,
+        "cost": 600,
         "military": true,
         "moves": 5,
         "range": 0,
@@ -8874,14 +8885,14 @@
         "cost": 440,
         "military": true,
         "moves": 2,
-        "range": 2,
+        "range": 3,
         "ranged": 66,
         "requires": "Rocketry",
         "strength": 52,
         "upgradesTo": "RocketArtillery"
       },
       "AutonomousArmour": {
-        "cost": 700,
+        "cost": 830,
         "military": true,
         "moves": 6,
         "range": 0,
@@ -9071,7 +9082,7 @@
         "upgradesTo": "Cuirassier"
       },
       "MainBattleTank": {
-        "cost": 600,
+        "cost": 705,
         "military": true,
         "moves": 5,
         "range": 0,
@@ -9191,7 +9202,7 @@
         "upgradesTo": null
       },
       "Tank": {
-        "cost": 514,
+        "cost": 600,
         "military": true,
         "moves": 6,
         "range": 0,
@@ -9236,14 +9247,14 @@
         "cost": 440,
         "military": true,
         "moves": 2,
-        "range": 2,
+        "range": 3,
         "ranged": 66,
         "requires": "Rocketry",
         "strength": 52,
         "upgradesTo": "RocketArtillery"
       },
       "AutonomousArmour": {
-        "cost": 700,
+        "cost": 830,
         "military": true,
         "moves": 6,
         "range": 0,
@@ -9433,7 +9444,7 @@
         "upgradesTo": "Cuirassier"
       },
       "MainBattleTank": {
-        "cost": 600,
+        "cost": 705,
         "military": true,
         "moves": 5,
         "range": 0,
@@ -9553,7 +9564,7 @@
         "upgradesTo": null
       },
       "Tank": {
-        "cost": 514,
+        "cost": 600,
         "military": true,
         "moves": 5,
         "range": 0,
@@ -9598,14 +9609,14 @@
         "cost": 440,
         "military": true,
         "moves": 2,
-        "range": 2,
+        "range": 3,
         "ranged": 66,
         "requires": "Rocketry",
         "strength": 52,
         "upgradesTo": "RocketArtillery"
       },
       "AutonomousArmour": {
-        "cost": 700,
+        "cost": 830,
         "military": true,
         "moves": 6,
         "range": 0,
@@ -9795,7 +9806,7 @@
         "upgradesTo": "Cuirassier"
       },
       "MainBattleTank": {
-        "cost": 600,
+        "cost": 705,
         "military": true,
         "moves": 5,
         "range": 0,
@@ -9915,7 +9926,7 @@
         "upgradesTo": null
       },
       "Tank": {
-        "cost": 514,
+        "cost": 600,
         "military": true,
         "moves": 5,
         "range": 0,
@@ -9960,14 +9971,14 @@
         "cost": 440,
         "military": true,
         "moves": 3,
-        "range": 2,
+        "range": 3,
         "ranged": 66,
         "requires": "Rocketry",
         "strength": 52,
         "upgradesTo": "RocketArtillery"
       },
       "AutonomousArmour": {
-        "cost": 700,
+        "cost": 830,
         "military": true,
         "moves": 7,
         "range": 0,
@@ -10157,7 +10168,7 @@
         "upgradesTo": "Cuirassier"
       },
       "MainBattleTank": {
-        "cost": 600,
+        "cost": 705,
         "military": true,
         "moves": 6,
         "range": 0,
@@ -10277,7 +10288,7 @@
         "upgradesTo": null
       },
       "Tank": {
-        "cost": 514,
+        "cost": 600,
         "military": true,
         "moves": 6,
         "range": 0,
@@ -10322,14 +10333,14 @@
         "cost": 440,
         "military": true,
         "moves": 2,
-        "range": 2,
+        "range": 3,
         "ranged": 66,
         "requires": "Rocketry",
         "strength": 52,
         "upgradesTo": "RocketArtillery"
       },
       "AutonomousArmour": {
-        "cost": 700,
+        "cost": 830,
         "military": true,
         "moves": 6,
         "range": 0,
@@ -10519,7 +10530,7 @@
         "upgradesTo": "Cuirassier"
       },
       "MainBattleTank": {
-        "cost": 600,
+        "cost": 705,
         "military": true,
         "moves": 5,
         "range": 0,
@@ -10639,7 +10650,7 @@
         "upgradesTo": null
       },
       "Tank": {
-        "cost": 514,
+        "cost": 600,
         "military": true,
         "moves": 5,
         "range": 0,
@@ -10684,14 +10695,14 @@
         "cost": 440,
         "military": true,
         "moves": 2,
-        "range": 2,
+        "range": 3,
         "ranged": 66,
         "requires": "Rocketry",
         "strength": 52,
         "upgradesTo": "RocketArtillery"
       },
       "AutonomousArmour": {
-        "cost": 700,
+        "cost": 830,
         "military": true,
         "moves": 6,
         "range": 0,
@@ -10881,7 +10892,7 @@
         "upgradesTo": "Cuirassier"
       },
       "MainBattleTank": {
-        "cost": 600,
+        "cost": 705,
         "military": true,
         "moves": 5,
         "range": 0,
@@ -11001,7 +11012,7 @@
         "upgradesTo": null
       },
       "Tank": {
-        "cost": 514,
+        "cost": 600,
         "military": true,
         "moves": 5,
         "range": 0,
@@ -11046,14 +11057,14 @@
         "cost": 440,
         "military": true,
         "moves": 2,
-        "range": 2,
+        "range": 3,
         "ranged": 66,
         "requires": "Rocketry",
         "strength": 52,
         "upgradesTo": "RocketArtillery"
       },
       "AutonomousArmour": {
-        "cost": 700,
+        "cost": 830,
         "military": true,
         "moves": 6,
         "range": 0,
@@ -11243,7 +11254,7 @@
         "upgradesTo": "Cuirassier"
       },
       "MainBattleTank": {
-        "cost": 600,
+        "cost": 705,
         "military": true,
         "moves": 5,
         "range": 0,
@@ -11363,7 +11374,7 @@
         "upgradesTo": null
       },
       "Tank": {
-        "cost": 514,
+        "cost": 600,
         "military": true,
         "moves": 5,
         "range": 0,
@@ -11408,14 +11419,14 @@
         "cost": 440,
         "military": true,
         "moves": 2,
-        "range": 2,
+        "range": 3,
         "ranged": 66,
         "requires": "Rocketry",
         "strength": 52,
         "upgradesTo": "RocketArtillery"
       },
       "AutonomousArmour": {
-        "cost": 700,
+        "cost": 830,
         "military": true,
         "moves": 6,
         "range": 0,
@@ -11605,7 +11616,7 @@
         "upgradesTo": "Cuirassier"
       },
       "MainBattleTank": {
-        "cost": 600,
+        "cost": 705,
         "military": true,
         "moves": 5,
         "range": 0,
@@ -11725,7 +11736,7 @@
         "upgradesTo": null
       },
       "Tank": {
-        "cost": 514,
+        "cost": 600,
         "military": true,
         "moves": 5,
         "range": 0,
@@ -12388,7 +12399,7 @@
         "Gunpowder": [],
         "MassMobilisation": [
           "Trench Infantry can upgrade to Infantry",
-          "Howitzers can upgrade to Artillery",
+          "Howitzers can upgrade to Artillery: range 3",
           "Aircraft heal 10 more in their hangar"
         ],
         "MechanisedWarfare": [
@@ -12442,7 +12453,7 @@
         "Gunpowder": [],
         "MassMobilisation": [
           "Trench Infantry can upgrade to Infantry",
-          "Howitzers can upgrade to Artillery",
+          "Howitzers can upgrade to Artillery: range 3",
           "Aircraft heal 10 more in their hangar"
         ],
         "MechanisedWarfare": [
@@ -12502,7 +12513,7 @@
         "Gunpowder": [],
         "MassMobilisation": [
           "Trench Infantry can upgrade to Infantry",
-          "Howitzers can upgrade to Artillery",
+          "Howitzers can upgrade to Artillery: range 3",
           "Aircraft heal 10 more in their hangar"
         ],
         "MechanisedWarfare": [
@@ -12562,7 +12573,7 @@
         "Gunpowder": [],
         "MassMobilisation": [
           "Trench Infantry can upgrade to Infantry",
-          "Howitzers can upgrade to Artillery",
+          "Howitzers can upgrade to Artillery: range 3",
           "Aircraft heal 10 more in their hangar"
         ],
         "MechanisedWarfare": [
@@ -12620,7 +12631,7 @@
         "Gunpowder": [],
         "MassMobilisation": [
           "Trench Infantry can upgrade to Infantry",
-          "Howitzers can upgrade to Artillery",
+          "Howitzers can upgrade to Artillery: range 3",
           "Aircraft heal 10 more in their hangar"
         ],
         "MechanisedWarfare": [
@@ -12679,7 +12690,7 @@
         "Gunpowder": [],
         "MassMobilisation": [
           "Trench Infantry can upgrade to Infantry",
-          "Howitzers can upgrade to Artillery",
+          "Howitzers can upgrade to Artillery: range 3",
           "Aircraft heal 10 more in their hangar"
         ],
         "MechanisedWarfare": [
@@ -12733,7 +12744,7 @@
         "Gunpowder": [],
         "MassMobilisation": [
           "Trench Infantry can upgrade to Infantry",
-          "Howitzers can upgrade to Artillery",
+          "Howitzers can upgrade to Artillery: range 3",
           "Aircraft heal 10 more in their hangar"
         ],
         "MechanisedWarfare": [
@@ -12792,7 +12803,7 @@
         "Gunpowder": [],
         "MassMobilisation": [
           "Trench Infantry can upgrade to Infantry",
-          "Howitzers can upgrade to Artillery",
+          "Howitzers can upgrade to Artillery: range 3",
           "Aircraft heal 10 more in their hangar"
         ],
         "MechanisedWarfare": [
@@ -12852,7 +12863,7 @@
         "Gunpowder": [],
         "MassMobilisation": [
           "Trench Infantry can upgrade to Infantry",
-          "Howitzers can upgrade to Artillery",
+          "Howitzers can upgrade to Artillery: range 3",
           "Aircraft heal 10 more in their hangar"
         ],
         "MechanisedWarfare": [
@@ -12912,7 +12923,7 @@
         "Gunpowder": [],
         "MassMobilisation": [
           "Trench Infantry can upgrade to Infantry",
-          "Howitzers can upgrade to Artillery",
+          "Howitzers can upgrade to Artillery: range 3",
           "Aircraft heal 10 more in their hangar"
         ],
         "MechanisedWarfare": [
@@ -12972,7 +12983,7 @@
         "Gunpowder": [],
         "MassMobilisation": [
           "Trench Infantry can upgrade to Infantry",
-          "Howitzers can upgrade to Artillery",
+          "Howitzers can upgrade to Artillery: range 3",
           "Aircraft heal 10 more in their hangar"
         ],
         "MechanisedWarfare": [
@@ -13032,7 +13043,7 @@
         "Gunpowder": [],
         "MassMobilisation": [
           "Trench Infantry can upgrade to Infantry",
-          "Howitzers can upgrade to Artillery",
+          "Howitzers can upgrade to Artillery: range 3",
           "Aircraft heal 10 more in their hangar"
         ],
         "MechanisedWarfare": [
@@ -13092,7 +13103,7 @@
         "Gunpowder": [],
         "MassMobilisation": [
           "Trench Infantry can upgrade to Infantry",
-          "Howitzers can upgrade to Artillery",
+          "Howitzers can upgrade to Artillery: range 3",
           "Aircraft heal 10 more in their hangar"
         ],
         "MechanisedWarfare": [
@@ -13579,6 +13590,12 @@
   "mountedMoves": 4,
   "mountedStrengthPercent": 130,
   "mountedVsRangedLabel": "Mounted against ranged (+40%)",
+  "peoplesTestUnitNames": {
+    "Russia": {
+      "Cavalry": "Cavalry",
+      "Musketman": "Conscript"
+    }
+  },
   "phalanxLabel": "Phalanx: next to another Hoplite",
   "phalanxUnits": {
     "Athens": {
@@ -14367,13 +14384,6 @@
   "russiaConscriptionCostPercent": 50,
   "russiaTestCostPercent": 25,
   "russiaTestPenaltyPercent": 20,
-  "conscriptsPerBuild": 2,
-  "peoplesTestUnitNames": {
-    "Russia": {
-      "Cavalry": "Cavalry",
-      "Musketman": "Conscript"
-    }
-  },
   "settlerCostStep": 50,
   "siege": {
     "baseGold": 0,
@@ -19786,14 +19796,14 @@
         "cost": 440,
         "military": true,
         "moves": 2,
-        "range": 2,
+        "range": 3,
         "ranged": 66,
         "requires": "Rocketry",
         "strength": 52,
         "upgradesTo": "RocketArtillery"
       },
       "AutonomousArmour": {
-        "cost": 700,
+        "cost": 830,
         "military": true,
         "moves": 6,
         "range": 0,
@@ -19983,7 +19993,7 @@
         "upgradesTo": "Cuirassier"
       },
       "MainBattleTank": {
-        "cost": 600,
+        "cost": 705,
         "military": true,
         "moves": 5,
         "range": 0,
@@ -20103,7 +20113,7 @@
         "upgradesTo": null
       },
       "Tank": {
-        "cost": 514,
+        "cost": 600,
         "military": true,
         "moves": 5,
         "range": 0,
@@ -20148,14 +20158,14 @@
         "cost": 440,
         "military": true,
         "moves": 2,
-        "range": 2,
+        "range": 3,
         "ranged": 66,
         "requires": "Rocketry",
         "strength": 52,
         "upgradesTo": "RocketArtillery"
       },
       "AutonomousArmour": {
-        "cost": 700,
+        "cost": 830,
         "military": true,
         "moves": 6,
         "range": 0,
@@ -20345,7 +20355,7 @@
         "upgradesTo": "Cuirassier"
       },
       "MainBattleTank": {
-        "cost": 600,
+        "cost": 705,
         "military": true,
         "moves": 5,
         "range": 0,
@@ -20465,7 +20475,7 @@
         "upgradesTo": null
       },
       "Tank": {
-        "cost": 514,
+        "cost": 600,
         "military": true,
         "moves": 5,
         "range": 0,
@@ -20510,14 +20520,14 @@
         "cost": 440,
         "military": true,
         "moves": 2,
-        "range": 2,
+        "range": 3,
         "ranged": 66,
         "requires": "Rocketry",
         "strength": 52,
         "upgradesTo": "RocketArtillery"
       },
       "AutonomousArmour": {
-        "cost": 700,
+        "cost": 830,
         "military": true,
         "moves": 6,
         "range": 0,
@@ -20707,7 +20717,7 @@
         "upgradesTo": "Cuirassier"
       },
       "MainBattleTank": {
-        "cost": 600,
+        "cost": 705,
         "military": true,
         "moves": 5,
         "range": 0,
@@ -20827,7 +20837,7 @@
         "upgradesTo": null
       },
       "Tank": {
-        "cost": 514,
+        "cost": 600,
         "military": true,
         "moves": 5,
         "range": 0,
@@ -20872,14 +20882,14 @@
         "cost": 440,
         "military": true,
         "moves": 2,
-        "range": 2,
+        "range": 3,
         "ranged": 66,
         "requires": "Rocketry",
         "strength": 52,
         "upgradesTo": "RocketArtillery"
       },
       "AutonomousArmour": {
-        "cost": 700,
+        "cost": 830,
         "military": true,
         "moves": 6,
         "range": 0,
@@ -21069,7 +21079,7 @@
         "upgradesTo": "Cuirassier"
       },
       "MainBattleTank": {
-        "cost": 600,
+        "cost": 705,
         "military": true,
         "moves": 5,
         "range": 0,
@@ -21189,7 +21199,7 @@
         "upgradesTo": null
       },
       "Tank": {
-        "cost": 514,
+        "cost": 600,
         "military": true,
         "moves": 5,
         "range": 0,
@@ -21234,14 +21244,14 @@
         "cost": 440,
         "military": true,
         "moves": 2,
-        "range": 2,
+        "range": 3,
         "ranged": 66,
         "requires": "Rocketry",
         "strength": 52,
         "upgradesTo": "RocketArtillery"
       },
       "AutonomousArmour": {
-        "cost": 700,
+        "cost": 830,
         "military": true,
         "moves": 6,
         "range": 0,
@@ -21431,7 +21441,7 @@
         "upgradesTo": "Cuirassier"
       },
       "MainBattleTank": {
-        "cost": 600,
+        "cost": 705,
         "military": true,
         "moves": 5,
         "range": 0,
@@ -21551,7 +21561,7 @@
         "upgradesTo": null
       },
       "Tank": {
-        "cost": 514,
+        "cost": 600,
         "military": true,
         "moves": 5,
         "range": 0,
@@ -21596,14 +21606,14 @@
         "cost": 440,
         "military": true,
         "moves": 2,
-        "range": 2,
+        "range": 3,
         "ranged": 66,
         "requires": "Rocketry",
         "strength": 52,
         "upgradesTo": "RocketArtillery"
       },
       "AutonomousArmour": {
-        "cost": 700,
+        "cost": 830,
         "military": true,
         "moves": 6,
         "range": 0,
@@ -21793,7 +21803,7 @@
         "upgradesTo": "Cuirassier"
       },
       "MainBattleTank": {
-        "cost": 600,
+        "cost": 705,
         "military": true,
         "moves": 5,
         "range": 0,
@@ -21913,7 +21923,7 @@
         "upgradesTo": null
       },
       "Tank": {
-        "cost": 514,
+        "cost": 600,
         "military": true,
         "moves": 5,
         "range": 0,
@@ -21958,14 +21968,14 @@
         "cost": 440,
         "military": true,
         "moves": 2,
-        "range": 2,
+        "range": 3,
         "ranged": 66,
         "requires": "Rocketry",
         "strength": 52,
         "upgradesTo": "RocketArtillery"
       },
       "AutonomousArmour": {
-        "cost": 700,
+        "cost": 830,
         "military": true,
         "moves": 6,
         "range": 0,
@@ -22155,7 +22165,7 @@
         "upgradesTo": "Cuirassier"
       },
       "MainBattleTank": {
-        "cost": 600,
+        "cost": 705,
         "military": true,
         "moves": 5,
         "range": 0,
@@ -22275,7 +22285,7 @@
         "upgradesTo": null
       },
       "Tank": {
-        "cost": 514,
+        "cost": 600,
         "military": true,
         "moves": 5,
         "range": 0,
@@ -22320,14 +22330,14 @@
         "cost": 440,
         "military": true,
         "moves": 2,
-        "range": 2,
+        "range": 3,
         "ranged": 66,
         "requires": "Rocketry",
         "strength": 52,
         "upgradesTo": "RocketArtillery"
       },
       "AutonomousArmour": {
-        "cost": 700,
+        "cost": 830,
         "military": true,
         "moves": 6,
         "range": 0,
@@ -22517,7 +22527,7 @@
         "upgradesTo": "Cuirassier"
       },
       "MainBattleTank": {
-        "cost": 600,
+        "cost": 705,
         "military": true,
         "moves": 5,
         "range": 0,
@@ -22637,7 +22647,7 @@
         "upgradesTo": null
       },
       "Tank": {
-        "cost": 514,
+        "cost": 600,
         "military": true,
         "moves": 5,
         "range": 0,
@@ -22682,14 +22692,14 @@
         "cost": 440,
         "military": true,
         "moves": 3,
-        "range": 2,
+        "range": 3,
         "ranged": 66,
         "requires": "Rocketry",
         "strength": 52,
         "upgradesTo": "RocketArtillery"
       },
       "AutonomousArmour": {
-        "cost": 700,
+        "cost": 830,
         "military": true,
         "moves": 7,
         "range": 0,
@@ -22879,7 +22889,7 @@
         "upgradesTo": "Cuirassier"
       },
       "MainBattleTank": {
-        "cost": 600,
+        "cost": 705,
         "military": true,
         "moves": 6,
         "range": 0,
@@ -22999,7 +23009,7 @@
         "upgradesTo": null
       },
       "Tank": {
-        "cost": 514,
+        "cost": 600,
         "military": true,
         "moves": 6,
         "range": 0,
@@ -23044,14 +23054,14 @@
         "cost": 440,
         "military": true,
         "moves": 2,
-        "range": 2,
+        "range": 3,
         "ranged": 66,
         "requires": "Rocketry",
         "strength": 52,
         "upgradesTo": "RocketArtillery"
       },
       "AutonomousArmour": {
-        "cost": 700,
+        "cost": 830,
         "military": true,
         "moves": 6,
         "range": 0,
@@ -23241,7 +23251,7 @@
         "upgradesTo": "Cuirassier"
       },
       "MainBattleTank": {
-        "cost": 600,
+        "cost": 705,
         "military": true,
         "moves": 5,
         "range": 0,
@@ -23361,7 +23371,7 @@
         "upgradesTo": null
       },
       "Tank": {
-        "cost": 514,
+        "cost": 600,
         "military": true,
         "moves": 5,
         "range": 0,
@@ -23406,14 +23416,14 @@
         "cost": 440,
         "military": true,
         "moves": 2,
-        "range": 2,
+        "range": 3,
         "ranged": 66,
         "requires": "Rocketry",
         "strength": 52,
         "upgradesTo": "RocketArtillery"
       },
       "AutonomousArmour": {
-        "cost": 700,
+        "cost": 830,
         "military": true,
         "moves": 6,
         "range": 0,
@@ -23603,7 +23613,7 @@
         "upgradesTo": "Cuirassier"
       },
       "MainBattleTank": {
-        "cost": 600,
+        "cost": 705,
         "military": true,
         "moves": 5,
         "range": 0,
@@ -23723,7 +23733,7 @@
         "upgradesTo": null
       },
       "Tank": {
-        "cost": 514,
+        "cost": 600,
         "military": true,
         "moves": 5,
         "range": 0,
@@ -23768,14 +23778,14 @@
         "cost": 440,
         "military": true,
         "moves": 2,
-        "range": 2,
+        "range": 3,
         "ranged": 66,
         "requires": "Rocketry",
         "strength": 52,
         "upgradesTo": "RocketArtillery"
       },
       "AutonomousArmour": {
-        "cost": 700,
+        "cost": 830,
         "military": true,
         "moves": 6,
         "range": 0,
@@ -23965,7 +23975,7 @@
         "upgradesTo": "Cuirassier"
       },
       "MainBattleTank": {
-        "cost": 600,
+        "cost": 705,
         "military": true,
         "moves": 5,
         "range": 0,
@@ -24085,7 +24095,7 @@
         "upgradesTo": null
       },
       "Tank": {
-        "cost": 514,
+        "cost": 600,
         "military": true,
         "moves": 5,
         "range": 0,
@@ -24130,14 +24140,14 @@
         "cost": 440,
         "military": true,
         "moves": 2,
-        "range": 2,
+        "range": 3,
         "ranged": 66,
         "requires": "Rocketry",
         "strength": 52,
         "upgradesTo": "RocketArtillery"
       },
       "AutonomousArmour": {
-        "cost": 700,
+        "cost": 830,
         "military": true,
         "moves": 6,
         "range": 0,
@@ -24327,7 +24337,7 @@
         "upgradesTo": "Cuirassier"
       },
       "MainBattleTank": {
-        "cost": 600,
+        "cost": 705,
         "military": true,
         "moves": 5,
         "range": 0,
@@ -24447,7 +24457,7 @@
         "upgradesTo": null
       },
       "Tank": {
-        "cost": 514,
+        "cost": 600,
         "military": true,
         "moves": 5,
         "range": 0,
@@ -25400,7 +25410,7 @@
         "Fishing Boats upgrade: Aquaculture (+1 Food)"
       ],
       "GuidedMissiles": [
-        "Artillery can upgrade to Rocket Artillery: range 3"
+        "Artillery can upgrade to Rocket Artillery"
       ],
       "Guilds": [
         "+1 Production per Workshop family"
@@ -25488,7 +25498,7 @@
         "Mechanised Infantry can upgrade to Hunter-Killers"
       ],
       "Rocketry": [
-        "Howitzers can upgrade to Artillery"
+        "Howitzers can upgrade to Artillery: range 3"
       ],
       "Sailing": [
         "Units can embark onto Coast"
@@ -25574,7 +25584,7 @@
         "Fishing Boats upgrade: Aquaculture (+1 Food)"
       ],
       "GuidedMissiles": [
-        "Artillery can upgrade to Rocket Artillery: range 3"
+        "Artillery can upgrade to Rocket Artillery"
       ],
       "Guilds": [
         "+1 Production per Workshop family"
@@ -25659,7 +25669,7 @@
         "Mechanised Infantry can upgrade to Hunter-Killers"
       ],
       "Rocketry": [
-        "Howitzers can upgrade to Artillery"
+        "Howitzers can upgrade to Artillery: range 3"
       ],
       "Sailing": [
         "Units can embark onto Coast"
@@ -25748,7 +25758,7 @@
         "Fishing Boats upgrade: Aquaculture (+1 Food)"
       ],
       "GuidedMissiles": [
-        "Artillery can upgrade to Rocket Artillery: range 3"
+        "Artillery can upgrade to Rocket Artillery"
       ],
       "Guilds": [
         "+1 Production per Workshop family"
@@ -25836,7 +25846,7 @@
         "Mechanised Infantry can upgrade to Hunter-Killers"
       ],
       "Rocketry": [
-        "Howitzers can upgrade to Artillery"
+        "Howitzers can upgrade to Artillery: range 3"
       ],
       "Sailing": [
         "Units can embark onto Coast"
@@ -25925,7 +25935,7 @@
         "Fishing Boats upgrade: Aquaculture (+1 Food)"
       ],
       "GuidedMissiles": [
-        "Artillery can upgrade to Rocket Artillery: range 3"
+        "Artillery can upgrade to Rocket Artillery"
       ],
       "Guilds": [
         "+1 Production per Workshop family"
@@ -26013,7 +26023,7 @@
         "Mechanised Infantry can upgrade to Hunter-Killers"
       ],
       "Rocketry": [
-        "Howitzers can upgrade to Artillery"
+        "Howitzers can upgrade to Artillery: range 3"
       ],
       "Sailing": [
         "Units can embark onto Coast"
@@ -26099,7 +26109,7 @@
         "Fishing Boats upgrade: Aquaculture (+1 Food)"
       ],
       "GuidedMissiles": [
-        "Artillery can upgrade to Rocket Artillery: range 3"
+        "Artillery can upgrade to Rocket Artillery"
       ],
       "Guilds": [
         "+1 Gold per Market family"
@@ -26182,7 +26192,7 @@
         "Mechanised Infantry can upgrade to Hunter-Killers"
       ],
       "Rocketry": [
-        "Howitzers can upgrade to Artillery"
+        "Howitzers can upgrade to Artillery: range 3"
       ],
       "Sailing": [
         "Units can embark onto Coast"
@@ -26269,7 +26279,7 @@
         "Fishing Boats upgrade: Aquaculture (+1 Food)"
       ],
       "GuidedMissiles": [
-        "Artillery can upgrade to Rocket Artillery: range 3"
+        "Artillery can upgrade to Rocket Artillery"
       ],
       "Guilds": [
         "+1 Production per Workshop family"
@@ -26357,7 +26367,7 @@
         "Mechanised Infantry can upgrade to Hunter-Killers"
       ],
       "Rocketry": [
-        "Howitzers can upgrade to Artillery"
+        "Howitzers can upgrade to Artillery: range 3"
       ],
       "Sailing": [
         "Units can embark onto Coast"
@@ -26443,7 +26453,7 @@
         "Fishing Boats upgrade: Aquaculture (+1 Food)"
       ],
       "GuidedMissiles": [
-        "Artillery can upgrade to Rocket Artillery: range 3"
+        "Artillery can upgrade to Rocket Artillery"
       ],
       "Guilds": [
         "+1 Production per Workshop family"
@@ -26528,7 +26538,7 @@
         "Mechanised Infantry can upgrade to Hunter-Killers"
       ],
       "Rocketry": [
-        "Howitzers can upgrade to Artillery"
+        "Howitzers can upgrade to Artillery: range 3"
       ],
       "Sailing": [
         "Units can embark onto Coast"
@@ -26617,7 +26627,7 @@
         "Fishing Boats upgrade: Aquaculture (+1 Food)"
       ],
       "GuidedMissiles": [
-        "Artillery can upgrade to Rocket Artillery: range 3"
+        "Artillery can upgrade to Rocket Artillery"
       ],
       "Guilds": [
         "+1 Production per Workshop family"
@@ -26705,7 +26715,7 @@
         "Mechanised Infantry can upgrade to Hunter-Killers"
       ],
       "Rocketry": [
-        "Howitzers can upgrade to Artillery"
+        "Howitzers can upgrade to Artillery: range 3"
       ],
       "Sailing": [
         "Units can embark onto Coast"
@@ -26794,7 +26804,7 @@
         "Fishing Boats upgrade: Aquaculture (+1 Food)"
       ],
       "GuidedMissiles": [
-        "Artillery can upgrade to Rocket Artillery: range 3"
+        "Artillery can upgrade to Rocket Artillery"
       ],
       "Guilds": [
         "+1 Production per Workshop family"
@@ -26882,7 +26892,7 @@
         "Mechanised Infantry can upgrade to Hunter-Killers"
       ],
       "Rocketry": [
-        "Howitzers can upgrade to Artillery"
+        "Howitzers can upgrade to Artillery: range 3"
       ],
       "Sailing": [
         "Units can embark onto Coast"
@@ -26971,7 +26981,7 @@
         "Fishing Boats upgrade: Aquaculture (+1 Food)"
       ],
       "GuidedMissiles": [
-        "Artillery can upgrade to Rocket Artillery: range 3"
+        "Artillery can upgrade to Rocket Artillery"
       ],
       "Guilds": [
         "+1 Production per Workshop family"
@@ -27059,7 +27069,7 @@
         "Mechanised Infantry can upgrade to Hunter-Killers"
       ],
       "Rocketry": [
-        "Howitzers can upgrade to Artillery"
+        "Howitzers can upgrade to Artillery: range 3"
       ],
       "Sailing": [
         "Units can embark onto Coast"
@@ -27148,7 +27158,7 @@
         "Fishing Boats upgrade: Aquaculture (+1 Food)"
       ],
       "GuidedMissiles": [
-        "Artillery can upgrade to Rocket Artillery: range 3"
+        "Artillery can upgrade to Rocket Artillery"
       ],
       "Guilds": [
         "+1 Production per Workshop family"
@@ -27236,7 +27246,7 @@
         "Mechanised Infantry can upgrade to Hunter-Killers"
       ],
       "Rocketry": [
-        "Howitzers can upgrade to Artillery"
+        "Howitzers can upgrade to Artillery: range 3"
       ],
       "Sailing": [
         "Units can embark onto Coast"
@@ -27325,7 +27335,7 @@
         "Fishing Boats upgrade: Aquaculture (+1 Food)"
       ],
       "GuidedMissiles": [
-        "Artillery can upgrade to Rocket Artillery: range 3"
+        "Artillery can upgrade to Rocket Artillery"
       ],
       "Guilds": [
         "+1 Production per Workshop family"
@@ -27413,7 +27423,7 @@
         "Mechanised Infantry can upgrade to Hunter-Killers"
       ],
       "Rocketry": [
-        "Howitzers can upgrade to Artillery"
+        "Howitzers can upgrade to Artillery: range 3"
       ],
       "Sailing": [
         "Units can embark onto Coast"
@@ -27502,7 +27512,7 @@
         "Fishing Boats upgrade: Aquaculture (+1 Food)"
       ],
       "GuidedMissiles": [
-        "Artillery can upgrade to Rocket Artillery: range 3"
+        "Artillery can upgrade to Rocket Artillery"
       ],
       "Guilds": [
         "+1 Production per Workshop family"
@@ -27590,7 +27600,7 @@
         "Mechanised Infantry can upgrade to Hunter-Killers"
       ],
       "Rocketry": [
-        "Howitzers can upgrade to Artillery"
+        "Howitzers can upgrade to Artillery: range 3"
       ],
       "Sailing": [
         "Units can embark onto Coast"
@@ -28381,7 +28391,7 @@
       "eraTier": 6,
       "military": true,
       "moves": 2,
-      "range": 2,
+      "range": 3,
       "ranged": 66,
       "requires": "Rocketry",
       "siegeBonus": 0,
@@ -28390,7 +28400,7 @@
     },
     "AutonomousArmour": {
       "class": "Mounted",
-      "cost": 700,
+      "cost": 830,
       "designRanged": 0,
       "designStrength": 60,
       "eraTier": 8,
@@ -28675,7 +28685,7 @@
     },
     "MainBattleTank": {
       "class": "Mounted",
-      "cost": 600,
+      "cost": 705,
       "designRanged": 0,
       "designStrength": 53,
       "eraTier": 7,
@@ -28855,7 +28865,7 @@
     },
     "Tank": {
       "class": "Mounted",
-      "cost": 514,
+      "cost": 600,
       "designRanged": 0,
       "designStrength": 53,
       "eraTier": 6,

@@ -114,7 +114,7 @@ export async function expectDockWhole(page: Page) {
   expect(await cta.evaluate(el => { const b = el.getBoundingClientRect(); return el.contains(document.elementFromPoint(b.x + b.width / 2, b.bottom - 2)); })).toBe(true);
 }
 
-export async function loadFixture(page: Page, game: string, turn: number, hints = false) {
+export async function loadFixture(page: Page, game: string, turn: number, hints: boolean | Record<string, unknown> = false) {
   await seedGame(page, game, { turn, hints });
   await page.goto('/?client=wasm');
   await page.getByRole('button', { name: /^Continue/ }).click();

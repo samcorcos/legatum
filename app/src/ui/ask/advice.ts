@@ -81,8 +81,8 @@ function siteLines(v: PlayerView, orders: Order[], id: number, pos: Hex): string
   const other = scores.filter((s) => s.rank !== null && !hexEq(s.pos, pos)).sort((a, b) => a.rank! - b.rank!)[0];
   const there = other && describe(other.pos), place = other && placeName(v, other.pos, Infinity);
   if (there) text.push(`${other.rank === 1 ? 'The map marks another spot as best' : 'The next best spot is'}${place ? `${other.rank === 1 ? ',' : ''} ${place}` : other.rank === 1 ? '' : ' nearby'}. It is ${/^[ae]/.test(there.band) ? 'an' : 'a'} ${there.band} spot${there.turns ? `, ${counted(there.turns, 'turn')} away` : ''}. ${sentence(there.land)}`);
-  if (other?.rank === 1) text.push('I look at more than the map’s mark, so my pick can differ.');
-  text.push('The best spot can change as you explore and move.');
+  // One paragraph, so that the longest answer still fits a 1000x600 window.
+  text.push(`${other?.rank === 1 ? 'I look at more than the map’s mark, so my pick can differ. ' : ''}The best spot can change as you explore and move.`);
   return text;
 }
 

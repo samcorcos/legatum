@@ -151,6 +151,7 @@ fn ablated(rules: RuleExperiments, rule: GoalRule) -> bool {
 /// an ablation switched it off.
 pub fn switched_off(state: &GameState, p: PlayerId) -> bool {
     ablated(state.setup.rule_experiments, rule(state, p))
+        || crate::hire::on(state, p)
         || !crate::missions::great_deed_open(state, p)
 }
 

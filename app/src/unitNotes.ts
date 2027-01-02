@@ -1,6 +1,6 @@
 // A unit's rules text in plain words (ui/UnitPanel.tsx).
 import { siegeTier } from './combat';
-import { builtInSiege, CLASS_NAME, CLASS_NOTE, NO_CLASS_BONUS, RULES, unitClass, unitEraTier, wallLevelLabel } from './data';
+import { ARMOUR_CLOSE_TERRAIN_PENALTY_PERCENT, builtInSiege, CLASS_BONUS_PERCENT, CLASS_NAME, CLASS_NOTE, isArmour, NO_CLASS_BONUS, RULES, unitClass, unitEraTier, wallLevelLabel } from './data';
 import type { PlayerView, Terrain, UnitKind, UnitView } from './types';
 
 const SIEGE_REACH = ['', 'I', 'II', 'III'];
@@ -13,20 +13,29 @@ export function siegeNote(view: PlayerView, unit: Pick<UnitView, 'kind' | 'owner
   return `Siege: full damage to Walls up to level ${SIEGE_REACH[Math.max(1, tier)]}.`;
 }
 
-/** The unit's class and what it does in the triangle. The triangle ends at the Electronic Age (core
- * `combat::TRIANGLE_END_ERA_TIER`): from then a unit has no class bonus, and the rule says only that. Null for a unit with no class. */
+/** The unit's class and what it does in the triangle. From the Electronic Age on (`combat::TRIANGLE_END_ERA_TIER`),
+ * the melee line loses its bonus against mounted/armour, while mounted/armour keeps +40% charging ranged units in every era.
+ * Armour pays −25% attacking cities, Hills, or Forest. Null for a unit with no class. */
 export function classRule(kind: UnitKind): { name: string; rule: string } | null {
   const cls = unitClass(kind);
   if (!cls) return null;
-  if (unitEraTier(kind) >= RULES.triangleEndsAtEraTier) return { name: CLASS_NAME[cls], rule: NO_CLASS_BONUS };
+  if (isArmour(kind)) {
+    return {
+      name: CLASS_NAME[cls],
+      rule: `Beats ranged: +${CLASS_BONUS_PERCENT}% strength charging ranged units; −${ARMOUR_CLOSE_TERRAIN_PENALTY_PERCENT}% attacking cities, Hills or Forest.`,
+    };
+  }
+  if (cls === 'Melee' && unitEraTier(kind) >= RULES.triangleEndsAtEraTier) {
+    return { name: CLASS_NAME[cls], rule: NO_CLASS_BONUS };
+  }
   return { name: CLASS_NAME[cls], rule: CLASS_NOTE[cls] };
 }
 
-/** A melee-line or mounted unit from the Electronic Age on: its class bonus has ended, and a card with no class line of
- * its own must say so. A ranged unit gets no class bonus in any era, so it never needs the line. */
+/** A melee-line unit from the Electronic Age on: its bonus against mounted/armour has ended, and a card with no class line of
+ * its own must say so. Mounted/armour keeps +40% charging ranged units in every era, and ranged units get no class bonus in any era. */
 export function lostClassBonus(kind: UnitKind): boolean {
   const cls = unitClass(kind);
-  return (cls === 'Melee' || cls === 'Mounted') && unitEraTier(kind) >= RULES.triangleEndsAtEraTier;
+  return cls === 'Melee' && unitEraTier(kind) >= RULES.triangleEndsAtEraTier;
 }
 
 /** How far a unit sees. The figure already counts the Hills or Mountain it stands on, so the line says so. */

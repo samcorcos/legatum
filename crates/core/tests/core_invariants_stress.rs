@@ -86,6 +86,7 @@ fn order_tag(order: &Order) -> &'static str {
         },
         Order::GiveGold { .. } => "GiveGold",
         Order::BuyCity { .. } => "BuyCity",
+        Order::HireUnit { .. } => "HireUnit",
         Order::PursueMission { .. } => "PursueMission",
         Order::SetProvinceFocus { .. } => "SetProvinceFocus",
         Order::JoinProvince { .. } => "JoinProvince",
@@ -142,6 +143,7 @@ const ALL_ORDER_TAGS: &[&str] = &[
     "Action::CallTheWild",
     "GiveGold",
     "BuyCity",
+    "HireUnit",
     "PursueMission",
     "SetProvinceFocus",
     "JoinProvince",
@@ -1462,6 +1464,10 @@ fn generate_exhaustive_fuzz_orders(
         });
         list.push(Order::BuyCity {
             city: pick_city(&mut rng, &own_cities),
+        });
+        list.push(Order::HireUnit {
+            camp: pick_hex(&mut rng, None),
+            kind: pick(&mut rng, &UnitKind::ALL),
         });
 
         for o in &list {

@@ -580,6 +580,9 @@ pub fn visible_events(
                     teammates.contains(owner)
                 }
                 Event::BarbarianCampSpawned { .. } => false,
+                Event::SoldierHired {
+                    player, at: pos, ..
+                } => teammates.contains(player) || at(*pos),
                 Event::BarbarianCampDiscovered { team, .. } => *team == before.team,
                 Event::BarbarianScoutSpotted { owner, at: pos, .. } => {
                     teammates.contains(owner) && at(*pos)

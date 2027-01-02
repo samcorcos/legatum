@@ -2,7 +2,7 @@
 
 2027-01-02, the user ([#5298](https://github.com/samcorcos/legatum/issues/5298), [#5296](https://github.com/samcorcos/legatum/issues/5296), [#5308](https://github.com/samcorcos/legatum/issues/5308)).
 
-**Decided.** One setup option, "New rules for peoples", turns on test rules for Byzantium and Russia. It is off by default. The Celts may follow. These rules are a test. They are not approved as the standard rules, and the user decides after playing them.
+**Decided.** One setup option, "New rules for peoples", turns on test rules for Byzantium and Russia. It is off by default. The Celts [have joined it](02-celts-hire-at-camps.md). These rules are a test. They are not approved as the standard rules, and the user decides after playing them.
 
 **Byzantium.** Every city except the capital sends half its Production and half its surplus Food to the capital. It needs no road and can't be turned off. A road joined to the capital adds the ordinary bonus to the Food. The capital also works land up to 5 tiles away; every other city keeps 3 (added by the user, 2027-01-01). A tile stays with the city that has it while that city can reach it.
 

@@ -1114,6 +1114,8 @@ impl Planner<'_> {
                 },
                 Deed::Friends(_) => n * 10,
 
+                // One hire at a camp (`legatum_core::hire`).
+                Deed::GreatDeed if v.hire.is_some() => 2,
                 Deed::GreatDeed => crate::goal_sparta_wild::retire_turns(v, |id| {
                     self.unit_protected_by_allocation(id)
                 })

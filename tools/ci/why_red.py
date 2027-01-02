@@ -23,7 +23,7 @@ import argparse, collections, concurrent.futures as cf, json, math, re, subproce
 REPO, WORKFLOW = "samcorcos/legatum", "e2e-nightly.yml"
 RUNS = 25  # Finished runs to read: enough to see a test that fails now and then.
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
-FAILED = re.compile(r"^\s+\[[\w-]+\] › (e2e/\S+?\.ts):\d+:\d+ › (.+?)\s*$")
+FAILED = re.compile(r"^\s+\[[\w-]+\] › (e2e/\S+?\.ts):\d+:\d+ › (.+?)[\s─]*$")  # Some names end in the dashes of a heading.
 WORD = re.compile(r"[A-Za-z0-9’'+−-]+[:.,]?")
 ID = re.compile(r"[a-zA-Z][a-zA-Z0-9]*(?:-[a-zA-Z0-9]+)+|\b[a-z]+[A-Z][A-Za-z]+\b")
 LITERAL = re.compile(r"'(?:[^'\\\n]|\\.)*'|\"(?:[^\"\\\n]|\\.)*\"|`(?:[^`\\]|\\.)*`|(?<=[(,=:\s])/(?![/*])(?:[^/\\\n]|\\.)+/")

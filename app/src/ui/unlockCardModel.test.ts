@@ -65,6 +65,10 @@ describe('unit hovercard', () => {
     expect(unitMatchup('Air')).toBeNull();
     expect(unitMatchup(null)).toBeNull();
     expect(unitMatchup('Melee')?.line).toMatch(/\+\d+% strength/);
+    expect(unitMatchup('Melee', false, true)?.beats).toEqual([]);
+    expect(unitMatchup('Melee', false, true)?.weakTo).toEqual(['ranged units']);
+    expect(unitMatchup('Mounted', false, true, true)?.beats).toEqual(['ranged units']);
+    expect(unitMatchup('Mounted', false, true, true)?.line).toMatch(/−25% attacking cities, Hills or Forest/);
   });
 
   it('a faction piece keeps its own name and history', () => {

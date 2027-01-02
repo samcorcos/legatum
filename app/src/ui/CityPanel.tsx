@@ -70,6 +70,9 @@ import type { AmountUnit } from './amountParts';
 import { ForeignCityActions } from './ForeignCityActions';
 import { CityBuy } from './CityBuy';
 import { capitalFallLine } from '../buyCity';
+import { isHired } from '../hire';
+import { CityHire } from './HirePanel';
+import { RowDetails } from './RowDetails';
 import { CityBorders } from './CityBorders';
 import { airHeadline, airState } from '../airWing';
 import { ProgressBar } from './ProgressBar';
@@ -574,7 +577,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
   const listOptions = cityNow(view, city, spend).detail!.options;
   const askedForge = asking ? listOptions.find((o) => sameItem(o.item, FORGE)) : undefined;
   const forgeName = itemName(FORGE, owner?.faction);
-  const listUnavailable = unavailable;
+  const listUnavailable = unavailable.filter((u) => !isHired(view, u));
   const permanentLine = (items: UnavailableOption[], options: ProductionOption[] = []) => {
     const excluded = items.filter((u) => isPermanentlyUnavailable(u, faction, industryMode));
     const hasAztecHorse = faction === 'Aztecs' && [...items.map((u) => u.item), ...options.map((o) => o.item), ...d.options.map((o) => o.item)].some((item) => item.kind === 'Unit' && HORSE_MOUNTED.includes(item.unit));
@@ -1575,6 +1578,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
           {r.row.older.length > 0 && <details className="unit-line"><summary>Also: {r.row.older.map((o) => itemName(o.item, owner?.faction)).join(', ')}</summary>{r.row.older.map((o) => renderOption(o))}</details>}
         </div> : renderUnavailable(r.unavailable))}{permanentLine(listUnavailable.filter((u) => u.item.kind === 'Unit'), listOptions.filter((o) => o.item.kind === 'Unit')) && <p className="prod-faction-rule" role="note">{permanentLine(listUnavailable.filter((u) => u.item.kind === 'Unit'), listOptions.filter((o) => o.item.kind === 'Unit'))}</p>}
       </div>
+      <CityHire view={view} city={city} />
       <div className="cp-sub">Buildings</div>
       <div className={`prod-list ${producing ? '' : 'choosing'}`}>{renderBuildingPicker(listOptions.filter((o) => o.item.kind === 'Building' && o !== askedForge), listUnavailable.filter((u) => u.item.kind === 'Building'))}</div>
       {permanentLine(listUnavailable.filter((u) => u.item.kind === 'Building'), listOptions.filter((o) => o.item.kind === 'Building')) && <p className="prod-faction-rule" role="note">{permanentLine(listUnavailable.filter((u) => u.item.kind === 'Building'), listOptions.filter((o) => o.item.kind === 'Building'))}</p>}
@@ -1609,12 +1613,4 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
       ))}
     </div>
   );
-}
-
-const plain = (text: string) => text.toLowerCase().replace(/[.\s]+$/, '');
-/** A build row's details: each line once, dropping one that a longer line already says. */
-function RowDetails({ lines, children }: { lines: (string | null | undefined)[]; children?: ReactNode }) {
-  const said = lines.filter((line): line is string => !!line);
-  const kept = said.filter((line, i) => !said.some((other, j) => j !== i && `. ${plain(other)}`.includes(`. ${plain(line)}`) && (plain(other) !== plain(line) || j < i)));
-  return <>{kept.map((line) => <p key={line}><Amounts text={line} /></p>)}{children}</>;
 }

@@ -307,9 +307,13 @@ impl Planner<'_> {
                 .is_some_and(|w| w.with_camp > 0))
     }
 
-    /// Rival Celts camp whose clearing denies or blocks Raise the Warbands.
+    /// Rival Celts camp whose clearing denies or blocks Raise the Warbands, or leaves the Celts a
+    /// place less to hire soldiers.
     pub(crate) fn wild_camp_denial(&self, camp: Hex) -> bool {
         let v = self.view();
+        if crate::hire::arms_a_rival(v, camp) {
+            return true;
+        }
         let Some(owner) = v.tile(camp).and_then(|t| t.owner) else {
             return false;
         };

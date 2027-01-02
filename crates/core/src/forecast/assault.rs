@@ -224,10 +224,12 @@ fn hit_for(
     supporters: &[&UnitView],
 ) -> Hit {
     let us = fighter(view, u, u.pos);
+    let city_terrain = known_terrain(view, city.pos);
     let attack = |foe: Option<&combat::Fighter>, city_itself: bool| {
         us.attack::<false>(combat::Attack {
             ranged,
             from: known_terrain(view, u.pos),
+            target_ground: (!ranged).then_some((city_terrain, true)),
             across_river: !ranged && view.has_river_between(u.pos, city.pos),
             city: city_itself,
             foe,

@@ -715,6 +715,9 @@ pub fn describe(state: &GameState, order: &Order) -> (String, String) {
         Order::BuyItem { city: c, item: i } => (city(c), format!("buy {}", item(i))),
         Order::BuyTile { city: c, tile } => (city(c), format!("buy the tile at {}", place(tile))),
         Order::BuyCity { city: c } => ("Empire".into(), format!("buy {}", city(c))),
+        Order::HireUnit { camp, kind: unit } => {
+            ("Empire".into(), format!("hire {unit:?} at {}", place(camp)))
+        }
         Order::Action { action } => ("Empire".into(), format!("{action:?}")),
         Order::Coalition { against, join } => (
             "Diplomacy".into(),

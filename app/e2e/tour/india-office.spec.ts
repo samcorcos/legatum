@@ -11,7 +11,13 @@ import { SIZES, loadFixture, selectThing, shot, type GameWindow } from './helper
 
 /** Rest the mouse on the bare stretch of the top bar: the usual corner opens the Gold tooltip over the city panel. */
 async function parkMouse(page: Page) {
-  await page.mouse.move(page.viewportSize()!.width * 0.63, 25);
+  // What the bar holds moves the bare stretch, so look for it.
+  const bare = await page.evaluate(() => Array.from({ length: innerWidth / 4 }, (_, i) => i * 4).find((x) => [x - 4, x, x + 4].every((at) => {
+    const el = document.elementFromPoint(at, 25);
+    return !!el?.closest('.topbar') && !el.closest('.tip-trigger, button');
+  })));
+  expect(bare, 'the top bar has a bare stretch').toBeDefined();
+  await page.mouse.move(bare!, 25);
   await expect(page.locator('.tip-bubble:visible')).toHaveCount(0);
 }
 
