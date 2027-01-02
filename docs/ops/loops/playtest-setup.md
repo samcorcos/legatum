@@ -46,7 +46,7 @@ Use the local URL printed by this preview. Stop it after the session, delete `$s
 
 Leave `LEGATUM_GAMES_URL` and `VITE_LEGATUM_GAMES_URL` unset so local builds upload nothing. Use `LEGATUM_RELAY_URL=none` for solo play. Record the commit (`git rev-parse --short HEAD`) and the rules version in the checkpoint. If `RULES_VERSION` moves and an old save no longer loads, start a fresh campaign on current `origin/master` (or rebuild the old commit only to finish a specific reproduction).
 
-**Production (`https://playlegatum.com/`).** A runner's network proxy may reach `archive.playlegatum.com` or `games.playlegatum.com`, so an unblocked production game would upload as if a real player had played it. Before creating or loading any game on production:
+**Production (`https://playlegatum.com/`).** Headless browsers no longer upload games (`app/src/platform/gameUpload.ts`), but a visible browser driven by an agent still can, so keep both blocks. Before creating or loading any game on production:
 
 1. Use a fresh browser profile and route both `https://archive.playlegatum.com/**` and `https://games.playlegatum.com/**` to abort (`context.route(...)`). A route lives only while the script that set it is attached, so every step script must set it again before touching the page.
 2. Verify both blocks from the page: `fetch('https://archive.playlegatum.com/v1/games/x', {method: 'HEAD'})` and `fetch('https://games.playlegatum.com/v1/games/x', {method: 'HEAD'})` must both fail (`Failed to fetch`). Log every request to those hosts for the whole session.

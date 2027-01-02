@@ -4038,8 +4038,8 @@ impl Planner<'_> {
             .filter(alive)
             .collect();
         let merged: Vec<TeamId> = merged.into_iter().collect();
-        // Gene `runaway_coalition` bit 4: a bloc of teams all within reach of the runaway is free.
-        if self.runaway_bloc_waives_size(&merged) {
+        // Gene `runaway_coalition` bit 4: a bloc facing a shared runaway leader is free.
+        if self.runaway_bloc_waives_size_for(other, &merged) {
             return 0;
         }
         self.decisions.bloc_size_penalty * (merged.len() as i32 - 2).max(0)
@@ -4356,6 +4356,12 @@ impl Planner<'_> {
                     .filter(|u| u.military && u.kind != UnitKind::Scout)
                     .count();
                 let unready = (self.ctx.own_cities.len() + 1).saturating_sub(field) as i32;
+                let runaway_bloc = self.runaway_bloc_value(other);
+                let runaway_ally = self.runaway_alliance_value(other);
+                let other_allied_to_leader =
+                    leader.is_some_and(|l| v.diplomacy.side(other).contains(&l));
+                let shared_vision_waived = shared_leader.is_some()
+                    || (!other_allied_to_leader && (coalition || runaway_ally > 0));
                 let terms = [
                     ("Base score", -10),
                     (
@@ -4403,13 +4409,14 @@ impl Planner<'_> {
                             / 100,
                     ),
                     ("Wars we give up", -opportunity),
-                    (
-                        "Coalition against a runaway leader",
-                        self.runaway_bloc_value(other),
-                    ),
+                    ("Coalition against a runaway leader", runaway_bloc),
                     (
                         "Shared vision",
-                        -self.decisions.ally_vision_cost * self.ctx.own_cities.len() as i32 / 2,
+                        if shared_vision_waived {
+                            0
+                        } else {
+                            -self.decisions.ally_vision_cost * self.ctx.own_cities.len() as i32 / 2
+                        },
                     ),
                     (
                         "Military passage",
@@ -4425,10 +4432,7 @@ impl Planner<'_> {
                         -TREATY_HELD_PENALTY * budget.held,
                     ),
                     ("Alliance size", -self.bloc_size_cost(other)),
-                    (
-                        "Ally against a runaway leader",
-                        self.runaway_alliance_value(other),
-                    ),
+                    ("Ally against a runaway leader", runaway_ally),
                     ("Unprepared for war", -warning.min(100) * unready),
                 ];
                 if let Some(details) = explanation {
@@ -7156,6 +7160,298 @@ mod tests {
             });
         let p = planner_for(&bigger);
         assert_eq!(p.bloc_size_cost(TeamId(3)), p.decisions.bloc_size_penalty);
+    }
+
+    #[test]
+    fn anti_leader_alliance_waives_shared_vision_and_unrelated_bloc_size() {
+        // Germany (ME, 7 cities) already allied to faraway Switzerland (PlayerId(4)), while
+        // Byzantium (ENEMY, 6/10 VP) is the runaway coalition target and India (PlayerId(3))
+        // borders Byzantium and proposes an Alliance.
+        let mut v = ViewBuilder::new(40, 24)
+            .city(1, ME, off(4, 6), 4)
+            .city(2, ME, off(4, 10), 4)
+            .city(3, ME, off(4, 14), 4)
+            .city(4, ME, off(8, 6), 4)
+            .city(5, ME, off(8, 10), 4)
+            .city(6, ME, off(8, 14), 4)
+            .city(7, ME, off(12, 10), 4)
+            .city(8, ENEMY, off(18, 10), 5)
+            .city(9, PlayerId(3), off(22, 10), 4)
+            .build();
+        for (id, team, pos) in [
+            (PlayerId(4), TeamId(4), off(38, 22)),
+            (PlayerId(5), TeamId(5), off(38, 2)),
+        ] {
+            let mut p = v
+                .players
+                .iter()
+                .find(|p| p.id == PlayerId(3))
+                .unwrap()
+                .clone();
+            p.id = id;
+            p.name = format!("P{}", id.0);
+            p.team = team;
+            v.players.push(p);
+            let mut city = v
+                .cities
+                .iter()
+                .find(|c| c.owner == PlayerId(3))
+                .unwrap()
+                .clone();
+            city.id = legatum_core::CityId(10 + u32::from(id.0));
+            city.owner = id;
+            city.pos = pos;
+            v.cities.push(city);
+        }
+        for p in &mut v.players {
+            p.cities = v.cities.iter().filter(|c| c.owner == p.id).count() as u32;
+        }
+        crate::fixture::set_armies(
+            &mut v,
+            &[
+                (ME, 100),
+                (ENEMY, 220),
+                (PlayerId(3), 100),
+                (PlayerId(4), 60),
+                (PlayerId(5), 60),
+            ],
+        );
+        v.turn = 167;
+        v.economy.gold = 2000;
+        v.diplomacy.legacy = false;
+        let (me, leader, partner, existing_ally, far_rival) = (
+            v.team,
+            v.team_of(ENEMY),
+            v.team_of(PlayerId(3)),
+            v.team_of(PlayerId(4)),
+            v.team_of(PlayerId(5)),
+        );
+        v.standings = [
+            (me, ME, 3),
+            (leader, ENEMY, 7),
+            (partner, PlayerId(3), 2),
+            (existing_ally, PlayerId(4), 2),
+            (far_rival, PlayerId(5), 2),
+        ]
+        .map(|(team, member, vp)| TeamStanding {
+            team,
+            members: vec![member],
+            vp,
+            target: 10,
+            victory_hold: None,
+            fought: true,
+        })
+        .to_vec()
+        .into();
+        let rel = |x, y, state| {
+            let (a, b) = if x <= y { (x, y) } else { (y, x) };
+            legatum_core::diplomacy::Relation {
+                a,
+                b,
+                state,
+                effective_turn: 40,
+                guarantee_until: 0,
+                version: 1,
+                security: None,
+                war_id: None,
+                declarers: Vec::new(),
+            }
+        };
+        v.diplomacy.relations = vec![
+            rel(me, existing_ally, RelationState::Alliance),
+            rel(me, partner, RelationState::Peace),
+            rel(me, leader, RelationState::Peace),
+            rel(partner, leader, RelationState::Peace),
+            rel(me, far_rival, RelationState::Peace),
+            rel(far_rival, leader, RelationState::Peace),
+        ];
+        let mut p = Planner::new(
+            &v,
+            Knobs::for_faction(Faction::Germany),
+            Faction::Germany,
+            1,
+        );
+        p.difficulty = legatum_core::AiDifficulty::Normal;
+        assert_eq!(p.diplomatic_target(), Some(leader));
+        // Partner borders the runaway leader: Alliance size is waived despite unrelated existing ally.
+        assert_eq!(
+            p.bloc_size_cost(partner),
+            0,
+            "bloc size must be waived for a partner bordering the runaway leader"
+        );
+        // Faraway rival neither fighting nor within reach of the leader still pays bloc size.
+        assert_eq!(
+            p.bloc_size_cost(far_rival),
+            p.decisions.bloc_size_penalty,
+            "unrelated faraway partner must not get free bloc size"
+        );
+        // Anti-leader Alliance waives Shared vision and scores >= 0 (accepted).
+        let order = Order::ProposeTreaty {
+            to: partner,
+            kind: TreatyKind::Alliance,
+            gold: 0,
+            gold_per_turn: 0,
+            food_per_turn: 0,
+            resources: Vec::new(),
+        };
+        let mut explanation = AllianceExplanation::default();
+        let score = p
+            .treaty_score_with_veto(
+                partner,
+                TreatyKind::Alliance,
+                &order,
+                &TreatyBudget::of(&v),
+                Some(&mut explanation),
+            )
+            .expect("affordable anti-leader alliance");
+        assert!(
+            !explanation
+                .terms
+                .iter()
+                .any(|(name, _)| *name == "Shared vision"),
+            "Shared vision must be waived against a shared coalition target: {:?}",
+            explanation.terms
+        );
+        assert!(
+            score >= 0,
+            "anti-leader alliance should be accepted, got {score}: {:?}",
+            explanation.terms
+        );
+        // Without a coalition target or runaway threat, Shared vision still applies in peacetime.
+        let mut peaceful = v.clone();
+        crate::fixture::set_armies(
+            &mut peaceful,
+            &[
+                (ME, 100),
+                (ENEMY, 100),
+                (PlayerId(3), 100),
+                (PlayerId(4), 100),
+                (PlayerId(5), 100),
+            ],
+        );
+        peaceful.standings = [
+            (me, ME, 2),
+            (leader, ENEMY, 2),
+            (partner, PlayerId(3), 2),
+            (existing_ally, PlayerId(4), 2),
+            (far_rival, PlayerId(5), 2),
+        ]
+        .map(|(team, member, vp)| TeamStanding {
+            team,
+            members: vec![member],
+            vp,
+            target: 10,
+            victory_hold: None,
+            fought: true,
+        })
+        .to_vec()
+        .into();
+        let mut p_peace = Planner::new(
+            &peaceful,
+            Knobs::for_faction(Faction::Germany),
+            Faction::Germany,
+            1,
+        );
+        p_peace.difficulty = legatum_core::AiDifficulty::Normal;
+        let mut peace_exp = AllianceExplanation::default();
+        let _ = p_peace.treaty_score_with_veto(
+            partner,
+            TreatyKind::Alliance,
+            &order,
+            &TreatyBudget::of(&peaceful),
+            Some(&mut peace_exp),
+        );
+        assert!(
+            peace_exp
+                .terms
+                .iter()
+                .any(|(name, val)| *name == "Shared vision" && *val < 0),
+            "Shared vision penalty must remain active without a coalition target: {:?}",
+            peace_exp.terms
+        );
+
+        // Peacetime smooth defensive_bloc ramp (3rd empire army 105..150 vs our 100, no coalition
+        // target): Shared vision must NOT be waived and must not create a 35-point cliff.
+        let peace_score_at = |third_army: i32| {
+            let mut v_ramp = peaceful.clone();
+            crate::fixture::set_armies(
+                &mut v_ramp,
+                &[
+                    (ME, 100),
+                    (ENEMY, third_army),
+                    (PlayerId(3), 100),
+                    (PlayerId(4), 100),
+                    (PlayerId(5), 100),
+                ],
+            );
+            let mut p_ramp = Planner::new(
+                &v_ramp,
+                Knobs::for_faction(Faction::Germany),
+                Faction::Germany,
+                1,
+            );
+            p_ramp.difficulty = legatum_core::AiDifficulty::Normal;
+            let mut exp = AllianceExplanation::default();
+            let s = p_ramp
+                .treaty_score_with_veto(
+                    partner,
+                    TreatyKind::Alliance,
+                    &order,
+                    &TreatyBudget::of(&v_ramp),
+                    Some(&mut exp),
+                )
+                .expect("peacetime ramp alliance");
+            (s, exp)
+        };
+        let (s100, exp100) = peace_score_at(100);
+        let (s105, exp105) = peace_score_at(105);
+        let (_s150, exp150) = peace_score_at(150);
+        for (label, exp) in [("100", &exp100), ("105", &exp105), ("150", &exp150)] {
+            assert!(
+                exp.terms
+                    .iter()
+                    .any(|(name, val)| *name == "Shared vision" && *val == -35),
+                "peacetime army {label} must keep Shared vision (-35): {:?}",
+                exp.terms
+            );
+        }
+        assert!(
+            s105 - s100 < 15,
+            "peacetime army 100 -> 105 must not cause a Shared vision cliff: s100={s100}, s105={s105}"
+        );
+
+        // A partner allied to our coalition leader must NEVER get Shared vision waived.
+        let mut leader_ally_v = v.clone();
+        leader_ally_v
+            .diplomacy
+            .relations
+            .iter_mut()
+            .find(|r| r.between(partner, leader))
+            .unwrap()
+            .state = RelationState::Alliance;
+        let mut p_la = Planner::new(
+            &leader_ally_v,
+            Knobs::for_faction(Faction::Germany),
+            Faction::Germany,
+            1,
+        );
+        p_la.difficulty = legatum_core::AiDifficulty::Normal;
+        let mut la_exp = AllianceExplanation::default();
+        let _ = p_la.treaty_score_with_veto(
+            partner,
+            TreatyKind::Alliance,
+            &order,
+            &TreatyBudget::of(&leader_ally_v),
+            Some(&mut la_exp),
+        );
+        assert!(
+            la_exp
+                .terms
+                .iter()
+                .any(|(name, val)| *name == "Shared vision" && *val == -35),
+            "partner allied to the coalition leader must still pay Shared vision: {:?}",
+            la_exp.terms
+        );
     }
 
     /// A partner past 60% is still an ally against a leader ten points further ahead.

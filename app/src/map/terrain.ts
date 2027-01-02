@@ -192,7 +192,7 @@ export class TableLand {
   }
 
   /** The flat marks alone, for the 3D table's page: `dpr` device px per screen px. The table has the ground, rivers and fog,
-   * whose edge is soft. No line runs along that, nor along the edge of sight: remembered land is washed out and hatched. */
+   * whose edge is soft. No line runs along that, nor along the edge of sight: remembered land sits under rolling valley fog. */
   drawMarks(g: CanvasRenderingContext2D, cam: FrameCam, w: number, h: number, dpr: number) {
     const s = dpr * cam.zoom, px = 1 / cam.zoom;
     const x = cam.x - w * px / 2, y = cam.y - h * px / 2;

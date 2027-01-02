@@ -4,6 +4,6 @@
 
 Online, the host's tab runs the engine and each guest has only its own fogged `PlayerView`. Any feature that asks the engine or an AI brain a question (a quote, a forecast, a plan) needs its own host message (`ClientMessage`/`ServerMessage` in `crates/wasm/src/host/protocol.rs`), a `welcome` flag so older hosts are never sent it, and an async path in the UI. Features computed from the view alone (advisor plans via `advisor_orders`, settlement hints) already work online.
 
-When adding an optional `GameClient` method, decide in the same change what online games do, and test the online path (a client stub with the method missing).
+When adding a host-authoritative gameplay query to `GameClient`, make it a **required** method implemented on both `WasmClient` and `RemoteClient` (not an optional `?` method), add it to `RequiredParityQuery` and `app/src/net/queryParity.wasm.test.ts`, and test the online states (waiting, timeout/retry, older host). `app/src/client.ts` enforces an explicit compile-time list (`AllowedOptionalGameClientKeys`) so new optional `GameClient` methods fail `tsc` unless explicitly listed (#5383).
 
 Still local-only (deliberately): "One more turn" after victory and the training coach's why questions.

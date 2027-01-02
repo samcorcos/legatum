@@ -1032,6 +1032,12 @@ pub(crate) fn production_value_with_policy(
     production_value_with_prizes(view, city, unit, defense, orders, false)
 }
 
+/// Whether `city` can accept an incoming aircraft rebase (`rules::air::validate_rebase`):
+/// own cities that are neither occupied nor finishing razing this turn.
+pub(crate) fn can_base_incoming(view: &PlayerView, city: &legatum_core::view::CityView) -> bool {
+    city.owner == view.me && city.occupied_from.is_none() && !(city.razing && city.population <= 1)
+}
+
 pub(crate) fn city_has_hangar_space(
     view: &PlayerView,
     city: &legatum_core::view::CityView,
@@ -2628,6 +2634,332 @@ mod tests {
                 }
             )),
             "second Biplane splits into a Bomber when bomber_split is active: {orders:?}"
+        );
+    }
+
+    #[test]
+    fn two_aircraft_do_not_rebase_into_occupied_front_city_until_kept_at_peace() {
+        use legatum_core::diplomacy::RelationState;
+        use legatum_core::game::{new_game, spawn_unit};
+        use legatum_core::rules::air::base_new;
+        use legatum_core::rules::cities::found_city;
+        use legatum_core::{CityId, GameSetup, Hex, TeamId, Terrain, player_view, resolve_turn};
+
+        let mut setup = GameSetup::all_ai(42);
+        setup.legacy_all_war = false;
+        setup.barbarians = false;
+        setup.width = 30;
+        setup.height = 16;
+        setup.players.truncate(3);
+        for (i, (player, faction)) in setup
+            .players
+            .iter_mut()
+            .zip([Faction::India, Faction::Rome, Faction::Germany])
+            .enumerate()
+        {
+            player.name = format!("P{i}");
+            player.faction = faction;
+            player.is_human = false;
+            player.difficulty = legatum_core::AiDifficulty::Normal;
+            player.team = TeamId(i as u8);
+        }
+        let mut state = new_game(&setup);
+        state.cities.clear();
+        state.units.clear();
+        state.aircraft.clear();
+        for tile in &mut state.map.tiles {
+            tile.terrain = Terrain::Plains;
+            tile.owner = None;
+            tile.city = None;
+            tile.ruin = false;
+            tile.wonder = None;
+            tile.landmark = None;
+        }
+        let (p0, p1, p2) = (PlayerId(0), PlayerId(1), PlayerId(2));
+        for p in [p0, p1, p2] {
+            for t in legatum_core::eras::TECHS.iter().filter(|t| t.era <= 6) {
+                state.player_mut(p).techs.insert(t.id);
+            }
+            state.player_mut(p).gold = 2000;
+            for i in 0..state.map.tiles.len() {
+                state.player_mut(p).explored.set(i);
+            }
+        }
+        let mut add_city = |owner: PlayerId, pos: Hex| -> CityId {
+            let settler = spawn_unit(&mut state, owner, UnitKind::Settler, pos);
+            found_city(&mut state, settler, &mut Vec::new()).expect("found city")
+        };
+        let home_pos = Hex::new(2, 8);
+        let front_pos = Hex::new(11, 8);
+        let p1_cap_pos = Hex::new(20, 4);
+        let p2_city_pos = Hex::new(17, 8);
+        let home = add_city(p0, home_pos);
+        let front_city = add_city(p0, front_pos);
+        let _p1_cap = add_city(p1, p1_cap_pos);
+        let _p2_city = add_city(p2, p2_city_pos);
+        // Mark `front_city` as captured from P1 (occupied) and garrisoned by P0.
+        state.cities.get_mut(&front_city).unwrap().occupied_from = Some(p1);
+        let _garrison = spawn_unit(&mut state, p0, UnitKind::Infantry, front_pos);
+        // Spot P2's city and place an enemy garrison there so Bombers want to rebase to `front_city`.
+        let _scout = spawn_unit(&mut state, p0, UnitKind::Scout, Hex::new(15, 8));
+        let _enemy_unit = spawn_unit(&mut state, p2, UnitKind::Infantry, p2_city_pos);
+        // Two aircraft in the rear hangar: one Bomber (value/forward rebase) and one Fighter (guard/front rebase).
+        base_new(&mut state, home, UnitKind::Bomber);
+        let bomber = state.aircraft.last().unwrap().id;
+        base_new(&mut state, home, UnitKind::Fighter);
+        let fighter = state.aircraft.last().unwrap().id;
+        // Meet everyone and put P0 at War with both P1 and P2.
+        if let Some(d) = state.diplomacy.as_mut() {
+            d.meet_all(&[TeamId(0), TeamId(1), TeamId(2)]);
+            for r in &mut d.relations {
+                if r.between(TeamId(0), TeamId(1)) || r.between(TeamId(0), TeamId(2)) {
+                    r.state = RelationState::War;
+                    r.effective_turn = 1;
+                    r.war_id = Some(if r.between(TeamId(0), TeamId(1)) {
+                        1
+                    } else {
+                        2
+                    });
+                    r.declarers = vec![TeamId(0)];
+                }
+            }
+        }
+        state.turn = 20;
+        let policy = FrontPolicy {
+            by_era: 2,
+            rebase: true,
+            ..Default::default()
+        };
+
+        // Turn 20: `front_city` is occupied, so core refuses rebasing into it and AI emits no rebase there.
+        let view = player_view(&state, p0);
+        let front_view = view.cities.iter().find(|c| c.id == front_city).unwrap();
+        assert_eq!(front_view.occupied_from, Some(p1));
+        assert_eq!(front_view.occupation_lock, Some(p1));
+        assert!(
+            !legatum_core::validate_orders(
+                &state,
+                p0,
+                &[Order::Rebase {
+                    plane: bomber,
+                    to: front_city,
+                }],
+            )
+            .is_empty(),
+            "core must refuse rebasing into an occupied city"
+        );
+        let orders = air_orders_with_offense(
+            &view,
+            true,
+            true,
+            &[],
+            100,
+            true,
+            true,
+            true,
+            policy.clone(),
+        );
+        assert!(
+            !orders
+                .iter()
+                .any(|o| matches!(o, Order::Rebase { to, .. } if *to == front_city)),
+            "neither aircraft may rebase into occupied front city: {orders:?}"
+        );
+        assert!(
+            legatum_core::validate_orders(&state, p0, &orders).is_empty(),
+            "all emitted air orders must be valid while front city is occupied: {orders:?}"
+        );
+
+        // Settle Peace between P0 and P1 with P0 keeping `front_city`.
+        let propose = Order::ProposeSettlement {
+            to: TeamId(1),
+            cities: vec![front_city],
+            impose: false,
+            concession: None,
+        };
+        assert!(
+            legatum_core::validate_orders(&state, p0, std::slice::from_ref(&propose)).is_empty()
+        );
+        let (state_offered, _) = resolve_turn(&state, &BTreeMap::from([(p0, vec![propose])]));
+        let proposal_id = state_offered
+            .diplomacy
+            .as_ref()
+            .unwrap()
+            .proposals
+            .iter()
+            .find(|p| p.from == TeamId(0) && p.to == TeamId(1))
+            .expect("settlement proposal")
+            .id;
+        let accept = Order::RespondToProposal {
+            proposal: proposal_id,
+            accept: true,
+            explanation: None,
+        };
+        assert!(
+            legatum_core::validate_orders(&state_offered, p1, std::slice::from_ref(&accept))
+                .is_empty()
+        );
+        let (state_peace, _) = resolve_turn(&state_offered, &BTreeMap::from([(p1, vec![accept])]));
+        assert_eq!(state_peace.cities[&front_city].owner, p0);
+        assert_eq!(state_peace.cities[&front_city].occupied_from, None);
+
+        // Next turn: now kept at Peace, `front_city` becomes an eligible base for both aircraft.
+        let peace_view = player_view(&state_peace, p0);
+        let kept_view = peace_view
+            .cities
+            .iter()
+            .find(|c| c.id == front_city)
+            .unwrap();
+        assert_eq!(kept_view.occupied_from, None);
+        assert_eq!(kept_view.occupation_lock, None);
+        let next_orders =
+            air_orders_with_offense(&peace_view, true, true, &[], 100, true, true, true, policy);
+        assert!(
+            next_orders.contains(&Order::Rebase {
+                plane: bomber,
+                to: front_city,
+            }),
+            "Bomber should rebase into kept front city: {next_orders:?}"
+        );
+        assert!(
+            next_orders.contains(&Order::Rebase {
+                plane: fighter,
+                to: front_city,
+            }),
+            "Fighter should rebase into kept front city: {next_orders:?}"
+        );
+        assert!(
+            legatum_core::validate_orders(&state_peace, p0, &next_orders).is_empty(),
+            "post-peace rebase orders must validate cleanly: {next_orders:?}"
+        );
+        let (after_rebase, _) = resolve_turn(&state_peace, &BTreeMap::from([(p0, next_orders)]));
+        for plane in [bomber, fighter] {
+            assert_eq!(
+                after_rebase
+                    .aircraft
+                    .iter()
+                    .find(|a| a.id == plane)
+                    .map(|a| a.city),
+                Some(front_city),
+                "aircraft {plane:?} should arrive in kept city {front_city:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn forward_rebase_and_evacuation_skip_occupied_cities() {
+        use legatum_core::CityId;
+        let mut view = ViewBuilder::new(40, 16)
+            .faction(Faction::India)
+            .city(1, ME, off(2, 8), 3)
+            .city(2, ME, off(12, 8), 3)
+            .city(3, ME, off(8, 8), 3)
+            .city(4, RIVAL, off(30, 8), 3)
+            .aircraft(30, UnitKind::Bomber, 1)
+            .aircraft(31, UnitKind::Bomber, 1)
+            .build();
+        assert!(view.at_war(ME, RIVAL));
+        // City 2 is closer to RIVAL than city 3, but occupied.
+        view.cities[1].occupied_from = Some(RIVAL);
+        view.cities[1].occupation_lock = Some(RIVAL);
+        let orders = air_orders_with_offense(
+            &view,
+            true,
+            true,
+            &[],
+            100,
+            true,
+            true,
+            true,
+            FrontPolicy::default(),
+        );
+        assert_eq!(
+            orders,
+            vec![
+                Order::Rebase {
+                    plane: UnitId(30),
+                    to: CityId(3),
+                },
+                Order::Rebase {
+                    plane: UnitId(31),
+                    to: CityId(3),
+                },
+            ],
+            "idle forward-staging Bombers must skip occupied city 2 and use unoccupied city 3"
+        );
+
+        // Evacuation from an endangered base skips occupied city 2, then uses it once cleared.
+        let mut evac = ViewBuilder::new(40, 16)
+            .faction(Faction::India)
+            .city(1, ME, off(2, 8), 3)
+            .city(2, ME, off(12, 8), 3)
+            .city(4, RIVAL, off(18, 8), 3)
+            .unit(9, RIVAL, UnitKind::Spearman, off(3, 8))
+            .aircraft(30, UnitKind::Bomber, 1)
+            .build();
+        assert!(evac.at_war(ME, RIVAL));
+        evac.cities[0].hp = 40;
+        evac.cities[1].occupied_from = Some(RIVAL);
+        evac.cities[1].occupation_lock = Some(RIVAL);
+        let evac_orders = air_orders_with_offense(
+            &evac,
+            true,
+            true,
+            &[],
+            100,
+            true,
+            true,
+            true,
+            FrontPolicy::default(),
+        );
+        assert!(
+            !evac_orders
+                .iter()
+                .any(|o| matches!(o, Order::Rebase { to: CityId(2), .. })),
+            "evacuating aircraft must not rebase into occupied city 2: {evac_orders:?}"
+        );
+
+        // Once city 2 is no longer occupied, the endangered Bomber evacuates there.
+        evac.cities[1].occupied_from = None;
+        evac.cities[1].occupation_lock = None;
+        let evac_after_peace = air_orders_with_offense(
+            &evac,
+            true,
+            true,
+            &[],
+            100,
+            true,
+            true,
+            true,
+            FrontPolicy::default(),
+        );
+        assert!(
+            evac_after_peace.contains(&Order::Rebase {
+                plane: UnitId(30),
+                to: CityId(2),
+            }),
+            "endangered Bomber must evacuate to city 2 once unoccupied: {evac_after_peace:?}"
+        );
+
+        // A city finishing razing this turn (population <= 1) is also refused as a rebase base.
+        evac.cities[1].razing = true;
+        evac.cities[1].population = 1;
+        let evac_razing = air_orders_with_offense(
+            &evac,
+            true,
+            true,
+            &[],
+            100,
+            true,
+            true,
+            true,
+            FrontPolicy::default(),
+        );
+        assert!(
+            !evac_razing
+                .iter()
+                .any(|o| matches!(o, Order::Rebase { to: CityId(2), .. })),
+            "evacuating aircraft must not rebase into a city finishing razing: {evac_razing:?}"
         );
     }
 }

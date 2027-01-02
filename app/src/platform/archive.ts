@@ -106,13 +106,14 @@ export function retryGameHistory(): Promise<void> {
 
 /** Static-host fallback: gzip when available, plain portable JSON on older browsers. */
 export async function exportGameHistory(json: string): Promise<void> {
-  const recording = JSON.parse(json) as History & { coach_answers?: unknown; live_feedback?: unknown; rewinds?: unknown; perf?: unknown; playtest?: unknown };
-  if (recording.coach_answers !== undefined || recording.live_feedback !== undefined || recording.rewinds !== undefined || recording.perf !== undefined || recording.playtest !== undefined) {
+  const recording = JSON.parse(json) as History & { coach_answers?: unknown; live_feedback?: unknown; rewinds?: unknown; perf?: unknown; playtest?: unknown; automated?: unknown };
+  if (recording.coach_answers !== undefined || recording.live_feedback !== undefined || recording.rewinds !== undefined || recording.perf !== undefined || recording.playtest !== undefined || recording.automated !== undefined) {
     delete recording.coach_answers;
     delete recording.live_feedback;
     delete recording.rewinds;
     delete recording.perf;
     delete recording.playtest;
+    delete recording.automated;
     json = JSON.stringify(recording);
   }
   let blob = new Blob([json], { type: 'application/json' });

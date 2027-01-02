@@ -29,7 +29,7 @@ function preview(v: PlayerView, orders: Order[], f = fake, errors?: { index: num
   const forecast = vi.fn(() => f);
   let out: BattlePreview | null = null;
   function Probe() {
-    out = useBattlePreview({ forecast }, v, v.units[0], v.units[1].pos, 'normal', orders, 0, errors);
+    out = useBattlePreview({ forecast, assault: () => null, combinedForecast: () => null }, v, v.units[0], v.units[1].pos, 'normal', orders, 0, errors);
     return null;
   }
   const root = createRoot(document.createElement('div'));
