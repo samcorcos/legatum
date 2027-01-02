@@ -126,20 +126,22 @@ function useActivePlayClock() {
 function showSidebar(page: 'turn' | 'race', openRail?: (page: 'turn' | 'race') => void) {
   // The side panel takes the place of both. Beside a map it goes away. In the Empire view its Overview has This Turn, and only the
   // close map has the table of rivals.
-  const { shown, beside } = useEmpirePanel.getState();
-  let leaving = page === 'race' && useEmpire.getState().empire;
-  const wait = leaving ? 5000 : 1000;
+  const { shown, beside } = useEmpirePanel.getState(), { empire } = useEmpire.getState();
+  let leaving = page === 'race' && empire;
+  // Beside a map the panel is `shown` until it has slid out, and what it holds goes with it.
+  const inPanel = shown && empire && !leaving, wait = shown && !inPanel ? 5000 : 1000;
   if (leaving) goTo(false);
   else {
     openRail?.(page);
-    if (shown && beside) closePanel(); else if (shown) openSection('Overview');
+    if (beside) closePanel(); else if (inPanel) openSection('Overview');
   }
   const id = page === 'turn' ? 'pending-orders' : 'leader-ribbon-drawer', asked = performance.now();
   const find = () => {
     if (leaving && !useEmpire.getState().empire) { leaving = false; openRail?.(page); }
-    const button = document.querySelector<HTMLButtonElement>(`button[aria-controls="${id}"]`);
-    // They come back once a panel that closes has slid out, or the map has zoomed in.
-    if (!button && performance.now() - asked < wait) { requestAnimationFrame(find); return; }
+    const button = [...document.querySelectorAll<HTMLButtonElement>(`button[aria-controls="${id}"]`)].find((b) => inPanel || !b.closest('.empire-panel'));
+    // They come back once a panel that closes has slid out, or the map has zoomed in. The desktop rail's This Turn
+    // is whole at once, and leaves out an empty list; its race waits for the panel like the rest.
+    if (!button && !(page === 'turn' && document.querySelector('.d-rail[data-list="turn"]')) && performance.now() - asked < wait) { requestAnimationFrame(find); return; }
     const details = button?.closest('details');
     if (details) details.open = true;
     if (button?.getAttribute('aria-expanded') === 'false') button.click();

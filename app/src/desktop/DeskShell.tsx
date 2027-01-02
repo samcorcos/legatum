@@ -44,7 +44,7 @@ export default function DeskShell() {
   return (
     <div className="d-shell">
       <Strip view={view} menu={<><LegacyCities /><LegacyMenu openRail={(page) => page === 'turn' ? openTurn() : showRace()} /></>} extras={<LegacyReadouts view={view} />} onOpenRace={openRace} />
-      {rail && <aside className="d-rail d-chrome" aria-label={rail === 'race' ? 'Victory race' : 'This Turn'} data-testid="desk-rail">
+      {rail && <aside className="d-rail d-chrome" aria-label={rail === 'race' ? 'Victory race' : 'This Turn'} data-testid="desk-rail" data-list={rail}>
         <header><h3>{rail === 'race' ? 'Victory race' : 'This Turn'}</h3><button type="button" className="d-link" onClick={close}>Close <Kbd>Esc</Kbd></button></header>
         <div className="d-rail-body">{rail === 'race' ? <LegacyRace /> : <LegacyThisTurn onDone={close} />}</div>
       </aside>}
