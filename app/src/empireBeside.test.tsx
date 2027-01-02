@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import DeskShell from './desktop/DeskShell';
 import { sleepSelected } from './commands';
+import { EMPIRE_AGE } from './empireUnlock';
 import { handleOverlayKey, notePointerDown, returnFocusAfterPointer } from './gameplayKeys';
 import { onGo, shareShown, useEmpire } from './map/empire';
 import { showEmpire, showGood, showTrade } from './map/empireOpen';
@@ -58,8 +59,8 @@ afterEach(() => {
 });
 
 describe('where it opens', () => {
-  it.each([['3D', true], ['2D', false]])('before the Medieval Age, two sections beside the %s map', (_, ready) => {
-    start(2, ready);
+  it.each([['3D', true], ['2D', false]])('before the Industrial Age, two sections beside the %s map', (_, ready) => {
+    start(EMPIRE_AGE - 1, ready);
     expect(screen.getByTestId('cities-button').title).toBe('Your cities and army (C)');
     key('c');
     expect(tabs()).toEqual(['Cities', 'Army']);
@@ -68,14 +69,14 @@ describe('where it opens', () => {
     expect([panel().section, state().marketDraft]).toEqual(['Trade', { kind: 'Iron', side: 'sell' }]);
     expect(went).not.toHaveBeenCalled();
   });
-  it('from the Medieval Age the 3D map zooms out to it, and nothing opens beside it', () => {
-    start(3, true);
+  it('from the Industrial Age the 3D map zooms out to it, and nothing opens beside it', () => {
+    start(EMPIRE_AGE, true);
     act(() => { showEmpire(1); });
     expect(went).toHaveBeenCalledWith(true);
     expect([panel().section, panel().beside, state().diplomacyTeam]).toEqual(['Diplomacy', false, 1]);
   });
   it('on the 2D map it has all five then', () => {
-    start(3, false);
+    start(EMPIRE_AGE, false);
     key('c');
     expect(went).not.toHaveBeenCalled();
     expect(tabs()).toEqual(['Overview', 'Cities', 'Army', 'Trade', 'Diplomacy']);
@@ -99,7 +100,7 @@ describe('where it opens', () => {
     expect(screen.queryByTestId('pick-an-empire')).toBeNull();
   });
   it('the command bar opens the table of wars and Alliances, and the army', () => {
-    start(3, false);
+    start(EMPIRE_AGE, false);
     go('Wars and Alliances');
     expect([panel().section, panel().relations, state().diplomacyTeam]).toEqual(['Diplomacy', true, null]);
     go('Army');
@@ -190,7 +191,7 @@ describe('how it closes', () => {
     } finally { window.innerWidth = width; }
   });
   it('C goes back to the close map it was pressed on, and to the Overview from a list reached in the Empire view', () => {
-    start(3, true);
+    start(EMPIRE_AGE, true);
     act(toggleCities);
     expect(went).toHaveBeenLastCalledWith(true);
     act(() => useEmpire.setState({ empire: true }));
@@ -263,7 +264,7 @@ describe('Return', () => {
 
 describe('from one map to the other', () => {
   it('keeps what is open there when the 2D map takes over, and gives it to the Empire view once that is in', () => {
-    start(3, true);
+    start(EMPIRE_AGE, true);
     act(() => { shareShown(1); });
     act(() => { showGood('Iron', 'sell'); });
     act(() => { keepPanel(); shareShown(0); useEmpire.setState({ ready: false }); });
@@ -300,7 +301,7 @@ describe('beside the desktop frame’s rail', () => {
     expect([!!rail(), panel().beside]).toEqual([true, false]);
   });
   it('in the Empire view its lists are in the Overview', () => {
-    desk(3, true);
+    desk(EMPIRE_AGE, true);
     act(() => { useEmpire.setState({ empire: true }); shareShown(1); });
     act(() => { openPanel('Army'); });
     list();
@@ -309,14 +310,14 @@ describe('beside the desktop frame’s rail', () => {
 });
 
 describe('the advisor’s way to Trade', () => {
-  it('leads from the closed panel through Diplomacy to a material, before and after the Medieval Age', () => {
+  it('leads from the closed panel through Diplomacy to a material, before and after the Industrial Age', () => {
     const rects = vi.spyOn(HTMLElement.prototype, 'getClientRects').mockReturnValue([new DOMRect(0, 0, 100, 30)] as unknown as DOMRectList);
     const control = (name: 'diplomacy' | 'panelTrade') => ({ kind: 'control', name }) as const;
     const closed = { instruction: 'Open Rivals in the leader ribbon, click Diplomacy, then open Trade and choose a material.', target: control('diplomacy') };
     const open = { instruction: 'Open Trade in the panel, then choose a material.', target: control('panelTrade') };
     const says = (step: typeof closed | typeof open) => stepInstruction(step, targetElement(step.target));
     const press = (step: typeof closed | typeof open) => act(() => { fireEvent.click(targetElement(step.target)!); });
-    for (const age of [2, 3]) {
+    for (const age of [EMPIRE_AGE - 1, EMPIRE_AGE]) {
       start(age, false, true);
       expect(says(closed)).toBe(closed.instruction);
       press(closed);
@@ -335,7 +336,7 @@ describe('the advisor’s way to Trade', () => {
   it('leads to News from another section, from a material’s page and from the list', () => {
     const rects = vi.spyOn(HTMLElement.prototype, 'getClientRects').mockReturnValue([new DOMRect(0, 0, 100, 30)] as unknown as DOMRectList);
     view = { ...view, market: view.market!.map((m) => ({ ...m, blocked: null })) };
-    start(3, false, true);
+    start(EMPIRE_AGE, false, true);
     const step = { instruction: 'Open Trade in the panel, then News.', target: { kind: 'control', name: 'panelNews' } as const };
     const says = () => stepInstruction(step, targetElement(step.target)), press = () => act(() => { fireEvent.click(targetElement(step.target)!); });
     act(() => { openPanel('Diplomacy'); });

@@ -4,7 +4,7 @@ import { openRivals } from './rivalsDrawer';
 
 export type Section = 'Overview' | 'Cities' | 'Army' | 'Trade' | 'Diplomacy';
 export const panel = (page: Page): Locator => page.locator('.empire-panel');
-/** Another section of the open panel. Before the Medieval Age only the other one of the pair is there. */
+/** Another section of the open panel. Before the Industrial Age only the other one of the pair is there. */
 export const section = (page: Page, name: Section) => panel(page).locator(`.ep-nav > [data-section="${name}"]`).click();
 export async function closePanel(page: Page) {
   await panel(page).getByRole('button', { name: 'Close', exact: true }).click();

@@ -1,5 +1,7 @@
 # The Empire view opens in the Medieval Age
 
+> **Superseded (2027-01-02):** the unlock moved to the Industrial Age ([02-empire-view-opens-in-the-industrial-age.md](02-empire-view-opens-in-the-industrial-age.md), [#5368](https://github.com/samcorcos/legatum/issues/5368)).
+
 2027-01-01, [#4798](https://github.com/samcorcos/legatum/issues/4798), step 6. On for everyone since 2027-01-01 (#5068). Sam asked for a game that can "gracefully transition over the course of a game from tactical stuff into grand strategy", with this view as "the entry point to start nudging people towards that". The Age, and that it opens for everyone at once, were decided in `docs/design/decisions/2026-12/31-zoom-out-to-the-empire-view.md`. How it opens is Claude's choice.
 
 - **It opens for everyone in the same turn**, when the World Age reaches the Medieval. The World Age is the newest Age any empire has entered, and it opens missions the same way. An empire's own research does not matter, so nobody in an online game is ahead.

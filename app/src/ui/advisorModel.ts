@@ -618,7 +618,7 @@ const SECTION_OF: Partial<Record<string, SectionName>> = { race: 'Overview', coa
 /** Advice that can't wait: a decision that comes before the units and the cities, a city to support, and a War declared on you. */
 const urgentAdvice = (s: Suggestion): boolean => /^(answer:|peacePayment$|tip:support:|tip:war:declared)/.test(s.id);
 
-/** What to suggest now. Before the Medieval Age the panel has two sections: what needs another one waits until the panel closes, and the next suggestion has its place. */
+/** What to suggest now. Before the Industrial Age the panel has two sections: what needs another one waits until the panel closes, and the next suggestion has its place. */
 export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], skipped: readonly string[], practice: Practice = {}, tips: TipLog = {}, locks: LockLog = {}): Suggestion | null {
   const waiting: string[] = [], quiet = introducedNow(tips, ctx.view.turn);
   for (;;) {

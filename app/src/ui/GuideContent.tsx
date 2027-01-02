@@ -245,7 +245,7 @@ export function GuideContent({ section }: { section: GuideSection }) {
       </ol>
       <div className="guide-note">Your opponents’ current positions are visible where you have vision. Their orders are hidden. A unit that pulls back from an enemy next to it can still be hit as it leaves, but it completes its move if it survives. A melee attacker then takes the tile that unit left. Armies can collide on an empty tile.</div>
       <h3>The Empire view</h3>
-      <p>Five sections help you run your whole empire, in a panel at the right of the map. Before the Medieval Age you see two at a time: Cities with Army, or Diplomacy with Trade. When that Age begins, every empire gets all five.</p>
+      <p>Five sections help you run your whole empire, in a panel at the right of the map. Before the Industrial Age you see two at a time: Cities with Army, or Diplomacy with Trade. When that Age begins, every empire gets all five.</p>
       <ul>
         <li><b>Overview</b>: the Victory race, what needs you this turn, your missions, Gold and materials.{map3d && ' In the Empire view it takes the place of This Turn.'}</li>
         <li><b>Cities</b>: every city, those that need a choice first.</li>
@@ -254,7 +254,7 @@ export function GuideContent({ section }: { section: GuideSection }) {
         <li><b>Diplomacy</b>: every empire you have met.</li>
       </ul>
       <p>{tap} Cities in the top bar{key('C')} to open Cities. {tap} a rival in the leader ribbon to open Diplomacy, with Trade beside it. For one material, {tapLower} it in the top bar, then Buy or Sell. A number beside a section counts what needs you there. {touch ? 'Tap ×' : <>Press <kbd>Esc</kbd> or click ×</>} to close a panel beside the map.</p>
-      {map3d && <p>On the 3D map, the Medieval Age also opens the Empire view: a flat map of all the land you have explored, with the five sections beside it. Zoom all the way out or {tapLower} Empire{key('M')} to go there. Opening a section takes you there too.</p>}
+      {map3d && <p>On the 3D map, the Industrial Age also opens the Empire view: a flat map of all the land you have explored, with the five sections beside it. Zoom all the way out or {tapLower} Empire{key('M')} to go there. Opening a section takes you there too.</p>}
       {map3d && <p>To come back, zoom in or {tapLower} Tactical, or {touch ? 'double-tap' : 'double-click'} a tile.</p>}
       {map3d && <p>The 2D map has no Empire view. Its panel opens beside the map.</p>}
       <h3>Diplomacy: Peace, Alliance or War</h3>
@@ -666,7 +666,7 @@ export function GuideContent({ section }: { section: GuideSection }) {
           <div><dt>Cities</dt><dd>Every city of yours with its population, Production, Gold and what it is building. Tap a column heading to sort them; tap a city to open it. All columns adds Food, Science and strength, if the window is wide enough.</dd></div>
           <div><dt>Next decision and End turn</dt><dd>Next decision steps through what is left this turn: units and aircraft, then idle cities, then research, nearest first. End turn finishes the turn, or shows what is still waiting.</dd></div>
         </>}
-        {touch && <div><dt>Whole map button (under the minimap)</dt><dd>Show all the land you have explored on one screen. Tap Go back to return to where you were.{map3d && ' On the 3D map, Empire takes its place from the Medieval Age.'}</dd></div>}
+        {touch && <div><dt>Whole map button (under the minimap)</dt><dd>Show all the land you have explored on one screen. Tap Go back to return to where you were.{map3d && ' On the 3D map, Empire takes its place from the Industrial Age.'}</dd></div>}
         {touch && <div><dt>AI vs AI observer</dt><dd>In setup, switch Seat 1 from You to AI to watch an AI-only match. The playback bar steps back, plays or pauses and steps forward. Switch between God view and any empire’s view from the bar. The advisor stays off because spectators give no orders.</dd></div>}
         {/* Keys and the mouse: nothing here applies to a touch screen. */}
         {!touch && <>
@@ -693,7 +693,7 @@ export function GuideContent({ section }: { section: GuideSection }) {
         <div><dt>Return</dt><dd>First closes whatever covers the map (Turn report, Research, How to Play). Then it steps through units and aircraft, any new mission choice, idle cities and research. In each group it goes to the nearest one next. When none remain, it closes the panel of sections beside the map, if that is open. Then it ends the turn or readies your seat. Choosing Build advances to the next decision, with mouse, touch or keyboard. To reopen the city, open Cities (<kbd>C</kbd>). Shift+click (on a touch screen, + Queue) keeps the panel open. Escape from a focused control returns to the map.</dd></div>
         <div><dt>Shift+Return</dt><dd>End turn or Ready. If the list says “Choose a mission”, pick one and its city first. You can review or skip other unfinished decisions.</dd></div>
         <div><dt>Backspace / Delete</dt><dd>Cancel the selected unit’s pending order.</dd></div>
-        <div><dt>M</dt><dd>Show all the land you have explored on one screen. Press M again to go back to where you were. The Whole map button under the minimap does the same.{map3d && ' On the 3D map from the Medieval Age, M goes to the Empire view and back instead, and there is no Whole map button.'}</dd></div>
+        <div><dt>M</dt><dd>Show all the land you have explored on one screen. Press M again to go back to where you were. The Whole map button under the minimap does the same.{map3d && ' On the 3D map from the Industrial Age, M goes to the Empire view and back instead, and there is no Whole map button.'}</dd></div>
         <div><dt>N</dt><dd>Pins: mark tiles for your next cities. Click a green tile to pin it, or a pin to remove it. Press N or Escape when you are done.</dd></div>
         <div><dt>P</dt><dd>Ping: mark a tile for your teammate. Press P, then click the tile. Escape cancels. Works only when you have a human teammate.</dd></div>
         <div><dt>Shift+P</dt><dd>Pillage the enemy improvement under the selected military unit.</dd></div>
