@@ -105,8 +105,25 @@ pub enum Deed {
 }
 
 impl Deed {
-    /// Whether it can only be done by fighting a rival empire: taking a city or destroying an
-    /// army. Pillage, a camp in enemy land and training do not count.
+    /// Whether Byzantium's Buy a city can satisfy this deed (`targets::judge`, `text::take`).
+    pub fn buyable_by(self, faction: Faction) -> bool {
+        faction == Faction::Byzantium
+            && matches!(
+                self,
+                Deed::Take { aim, terms, .. } if aim != Aim::Capital && terms.buyable()
+            )
+    }
+
+    /// Whether this deed can only be done by fighting a rival empire (taking a city in War or
+    /// destroying an army). For Byzantium, a `Take` that can be bought does not require a fight.
+    /// Pillage, a camp in enemy land and training do not count.
+    pub fn fights_for(self, faction: Faction) -> bool {
+        self.fights() && !self.buyable_by(faction)
+    }
+
+    /// Whether this deed is a combat or conquest deed in the mission grammar (used for unit-prize
+    /// eligibility and generic tree structure). For faction-accurate "requires combat", use
+    /// `fights_for(faction)`.
     pub fn fights(self) -> bool {
         matches!(
             self,
@@ -167,6 +184,13 @@ pub enum Terms {
     Return,
     /// Peace, and then the unit that held it comes home to your capital.
     Triumph,
+}
+
+impl Terms {
+    /// Whether Byzantium buying a named rival city satisfies these terms.
+    pub const fn buyable(self) -> bool {
+        matches!(self, Terms::Taken | Terms::Hold(_) | Terms::Keep)
+    }
 }
 
 /// Where a `Rout` counts.

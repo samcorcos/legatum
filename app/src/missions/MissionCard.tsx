@@ -5,7 +5,9 @@ import { feel } from '../feel';
 import { useGame } from '../store';
 import type { Faction, Order, PlayerView } from '../types';
 import { ageName, itemName, sameItem } from '../data';
-import { acceptedOrders, effectiveProduction, isProductionOrder, productionQueue, refusalLine, refusalOf, shortRefusal } from '../orders';
+import { acceptedOrders, effectiveProduction, isProductionOrder, productionQueue, refusalLine, refusalOf, setProductionQueue, shortRefusal } from '../orders';
+import { infiniteProjectHoldsMission, queueAfterStoppingProject } from '../orderConflicts';
+import { playerQueue } from '../provinces';
 import { upperFirst } from '../plural';
 import { cancelMission, stopMission } from './actions';
 import type { MissionTreeText, PrizeText } from './catalog';
@@ -99,6 +101,24 @@ export function MissionCardBody({ view, node, tree, mine, orders = [] }: { view:
   const refused = mine ? refusedLine(view, node) : null;
   const work = mine ? cityWork(view, node, orders, forecast) : null;
   const home = mine && node.state !== 'scored' ? view.cities.find((c) => c.id === node.view?.stand_in)?.name : undefined;
+  const hostCity = mine && !view.finished && node.state === 'active'
+    ? view.cities.find((c) => c.id === node.view?.city && c.owner === view.me && !!c.detail)
+    : undefined;
+  const hostNow = hostCity?.detail ? effectiveProduction(forecast.live, hostCity.id, hostCity.detail.producing) : null;
+  const projectHolding = !!hostCity
+    && infiniteProjectHoldsMission(view, hostCity, forecast.live, hostNow)
+    && (!!node.view?.next || !!forecast.build || !!wonderToChoose(view, node, orders));
+  const stopHostProject = () => {
+    if (!hostCity) return;
+    const stopped = queueAfterStoppingProject(hostCity, orders);
+    if (!stopped) return;
+    const before = productionQueue(orders, hostCity.id, hostCity.detail!.producing, hostCity.detail!.production_queue);
+    useGame.getState().editOrders(
+      (os) => setProductionQueue(os, hostCity.id, playerQueue(hostCity, before, stopped.queue), stopped.standing),
+      'queue',
+    );
+    feel.select();
+  };
   return <div className="ms-card-body">
     <MissionArt faction={tree.faction} text={text} eager seal={84} className="big" />
     <div className="ms-card-text">
@@ -121,7 +141,12 @@ export function MissionCardBody({ view, node, tree, mine, orders = [] }: { view:
       </>}
       {mine && !view.finished && text.gift !== undefined && <MissionGift view={view} node={node} orders={orders} />}
       {home && <p className="ms-keep" data-testid="mission-home">{home} counts as your capital.</p>}
-      {work && <p className={forecast.refused ? 'order-error' : 'ms-keep'} role={forecast.refused ? 'alert' : undefined} data-testid="mission-work">{work}</p>}
+      {work && (projectHolding && !forecast.refused
+        ? <div className="ms-project-hold" role="status" data-testid="mission-work">
+            <span>{work}</span>
+            <button type="button" className="btn" data-testid="mission-stop-project" onClick={stopHostProject}>Stop project</button>
+          </div>
+        : <p className={forecast.refused ? 'order-error' : 'ms-keep'} role={forecast.refused ? 'alert' : undefined} data-testid="mission-work">{work}</p>)}
       <p className="ms-keep">{keepWords(text, city, mine)}</p>
     </div>
   </div>;

@@ -40,8 +40,8 @@ test('Shift+Return reviews every pending decision; Return on its default control
   await expect(dialog).toBeVisible();
   await expect(dialog).toContainText('Units without orders stay put and come back next turn.');
   await expect(dialog).not.toContainText('closed land');
-  await expect(dialog).toContainText('Spearman #0: needs orders');
-  await expect(dialog).toContainText('Scout #4: needs orders');
+  await expect(dialog).toContainText('Spearman: needs orders');
+  await expect(dialog).toContainText('Scout: needs orders');
   await expect(dialog).toContainText(/Choose what .+ builds/);
   await expect(dialog).toContainText('Choose research');
   await expect(dialog.getByRole('button', { name: 'Give the Spearman orders' })).toBeFocused();

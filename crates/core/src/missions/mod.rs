@@ -1429,6 +1429,7 @@ pub(crate) fn update(state: &mut GameState, events: &mut Vec<Event>) {
     for (p, faction) in players {
         let counted = demand::follow(state, p, events);
         let claims = rout_claims(state, p, faction, events);
+        let buy_claims = targets::buy_claims(state, p, faction, events);
         for slot in Slot::all() {
             let Some(r) = record(state, p, slot) else {
                 continue;
@@ -1463,18 +1464,20 @@ pub(crate) fn update(state: &mut GameState, events: &mut Vec<Event>) {
                         .get(city)
                         .is_some_and(|c| c.owner == p && can_burn(state, c))
                 });
-                let own_kills: Vec<Event> = events
+                let own_events: Vec<Event> = events
                     .iter()
                     .filter(|e| {
                         !matches!(e, Event::UnitDestroyed { unit, .. }
                             if claims.get(unit).is_some_and(|by| *by != slot))
+                            && !matches!(e, Event::CityBought { city, buyer, .. }
+                                if *buyer == p && buy_claims.contains(city))
                     })
                     .cloned()
                     .collect();
-                let seen = if claims.is_empty() {
+                let seen = if claims.is_empty() && buy_claims.is_empty() {
                     &*events
                 } else {
-                    &own_kills
+                    &own_events
                 };
                 count(state, p, &mut r, mission, seen);
                 let before: Vec<CityId> = r
@@ -2199,6 +2202,11 @@ pub struct MissionView {
     /// A list, since a view inside a tagged request can't be read back with numbers as keys.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub travellers: Vec<(UnitId, BTreeSet<CityId>)>,
+    /// Rival teams whose gift balance is below 0, with the Gold to make up before gifts to them
+    /// count. Your own active missions only.
+    /// A list, since a view inside a tagged request can't be read back with numbers as keys.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub gifts_back: Vec<(TeamId, u32)>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub deeds: Vec<DeedProgress>,
     /// What its city builds next for it, by itself. Your own missions only.
@@ -2328,6 +2336,16 @@ pub fn views(state: &GameState, me: PlayerId, visible: &BitSet) -> Vec<MissionVi
                 travellers: r
                     .filter(|r| own && r.active)
                     .map(|r| r.travellers.clone().into_iter().collect())
+                    .unwrap_or_default(),
+                gifts_back: r
+                    .filter(|r| own && r.active)
+                    .map(|r| {
+                        r.gifts
+                            .iter()
+                            .filter(|&(_, &net)| net < 0)
+                            .map(|(&rival, &net)| (rival, net.unsigned_abs()))
+                            .collect()
+                    })
                     .unwrap_or_default(),
                 deeds,
                 stand_in: own.then(|| stand_in(state, me, mission)).flatten(),

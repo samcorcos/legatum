@@ -1306,7 +1306,7 @@ impl Planner<'_> {
                 .options
                 .iter()
                 .filter(|o| !matches!(o.item, ProductionItem::Unit { .. }))
-                .filter(|o| self.gold_swap_allows(o.item) && self.best_wonder_site(d, o))
+                .filter(|o| self.gold_swap_allows(c, d, o) && self.best_wonder_site(d, o))
                 .filter(|o| {
                     o.yields.total.gold > d.yields.total.gold
                         || finishing_troop
@@ -1514,7 +1514,7 @@ impl Planner<'_> {
         let spare_oil = self.stock_left().uses(SupplyKind::Oil);
         let can_assign = |c: &CityView| {
             c.detail.as_ref().is_some_and(|d| {
-                crate::provinces::open_to_orders(d)
+                crate::provinces::open_to_orders(c)
                     && d.resistance <= 0
                     && !self
                         .orders
@@ -1579,7 +1579,7 @@ impl Planner<'_> {
                 && matches!(d.producing, Some(ProductionItem::Building { .. }))
                 && d.yields.total.food <= 2 * c.population;
             if (reconsider || abandon_wonder || egypt_stalled
-                || crate::provinces::open_to_orders(d))
+                || crate::provinces::open_to_orders(c))
                 && d.resistance <= 0
                 && !self
                     .orders
@@ -2510,7 +2510,10 @@ impl Planner<'_> {
                             return;
                         }
                         visited[i] = true;
-                        if ctx.site_score.get(i).is_some_and(|s| s >= min_score) {
+                        let h = ctx.hex_at(i);
+                        if !self.active_raiding_camp_near(h)
+                            && ctx.site_score.get(i).is_some_and(|s| s >= min_score)
+                        {
                             found = true;
                         }
                     });
@@ -2550,10 +2553,12 @@ impl Planner<'_> {
                         return;
                     }
                     visited[i] = true;
-                    if let Some(s) = ctx.site_score.get(i)
+                    let h = ctx.hex_at(i);
+                    if !self.active_raiding_camp_near(h)
+                        && let Some(s) = ctx.site_score.get(i)
                         && s >= min_score
                     {
-                        sites.push((s, ctx.hex_at(i)));
+                        sites.push((s, h));
                     }
                 });
             }
@@ -3365,7 +3370,7 @@ impl Planner<'_> {
                 .filter(|o| {
                     !matches!(o.item, ProductionItem::Unit { .. })
                         && o.item != diwan
-                        && self.gold_swap_allows(o.item)
+                        && self.gold_swap_allows(c, detail, o)
                         && self.best_wonder_site(detail, o)
                 })
                 .max_by_key(|o| (o.yields.total.gold, -o.turns, std::cmp::Reverse(o.item)))
@@ -4280,15 +4285,48 @@ impl Planner<'_> {
         store_full.then(|| self.idle_project(d, None)).flatten()
     }
 
-    /// Whether a Gold-seeking swap (a campaign's Gold clock, a paused troop) may pick `item`. A
+    /// Whether a Gold-seeking swap (a campaign's Gold clock, a paused troop) may pick `o`. A
     /// swapped-out build keeps its banked Production but a project banks nothing, so only
     /// Germany's projects (twice everyone's rate) are worth it; every other empire runs a
     /// project only when nothing is worth building (`idle_project`). Egypt's Grow is not a Gold
     /// or Science project and stays a choice, as before projects opened to everyone (excluding it
     /// cut AI Egypt's win rate from 27% to 6% in the all-Normal sims).
-    pub(crate) fn gold_swap_allows(&self, item: ProductionItem) -> bool {
-        !matches!(item, ProductionItem::Project { project } if project != legatum_core::IndustryProject::Grow)
-            || self.faction == Faction::Germany
+    ///
+    /// Intact Walls (`c.walls && c.walls_hp >= c.walls_max_hp`) stay offered for reinforcement
+    /// (`cost == 1`, `turns == 1`), which core `work_on_walls` clears immediately to
+    /// `producing = None` when no damage lands. Exclude intact Walls, blocked walls work,
+    /// resource-blocked or unplaceable items, and unfinishable non-project options (core
+    /// `turns_needed` returns `>= 1` or `-1` when an item cannot finish; `turns <= 0` rejects
+    /// `-1` unfinishable builds).
+    pub(crate) fn gold_swap_allows(
+        &self,
+        c: &CityView,
+        d: &legatum_core::view::CityDetail,
+        o: &ProductionOption,
+    ) -> bool {
+        if matches!(o.item, ProductionItem::Project { project } if project != legatum_core::IndustryProject::Grow)
+            && self.faction != Faction::Germany
+        {
+            return false;
+        }
+        if matches!(
+            o.item,
+            ProductionItem::Building {
+                building: BuildingKind::Walls
+            }
+        ) && c.walls
+            && c.walls_hp >= c.walls_max_hp
+        {
+            return false;
+        }
+        if (d.walls_blocked && is_walls_work(o.item))
+            || o.resource_blocker.is_some()
+            || o.no_room
+            || (!matches!(o.item, ProductionItem::Project { .. }) && o.turns <= 0)
+        {
+            return false;
+        }
+        true
     }
 
     /// What a city with nothing worth building runs instead (Sam, 2026-11-22: never junk such as
@@ -4342,7 +4380,7 @@ impl Planner<'_> {
                 return false;
             };
             if d.resistance > 0
-                || !(crate::provinces::open_to_orders(d)
+                || !(crate::provinces::open_to_orders(other)
                     || d.producing == Some(opt.item)
                     || self.orders.iter().any(|order| {
                         matches!(order, Order::SetProduction { city, item }
@@ -4658,9 +4696,119 @@ impl Planner<'_> {
         }
     }
 
+    /// Count own cities that already have `building` (or a building satisfying it), plus other
+    /// own cities (`city.id != except`) currently producing or buying it this turn.
+    fn count_buildings_or_pending(
+        &self,
+        except: legatum_core::CityId,
+        building: BuildingKind,
+    ) -> usize {
+        let item = ProductionItem::Building { building };
+        self.ctx
+            .own_cities
+            .iter()
+            .filter(|city| {
+                city.detail.as_ref().is_some_and(|cd| {
+                    cd.buildings
+                        .iter()
+                        .any(|b| data::building_satisfies(*b, building))
+                }) || (city.id != except
+                    && (crate::supply_value::effective_city_producing(city, &self.orders)
+                        == Some(item)
+                        || self.orders.iter().any(|o| {
+                            matches!(
+                                o,
+                                Order::BuyItem { city: oid, item: bought }
+                                    if *oid == city.id && *bought == item
+                            )
+                        })))
+            })
+            .count()
+    }
+
+    /// True in Industry mode when building another Forge would waste Iron/Coal while Steel is
+    /// already abundant (`> 80`) or stranded for `AztecsNoHorses` without a Factory.
+    ///
+    /// Exempts Germany's pending Ruhr Foundries goal and any Forge needed as the missing
+    /// prerequisite for a wanted first/second Factory (`factories_total < 2`, Industrialization
+    /// known or near, city able to reach pop 6).
+    fn redundant_forge(&self, c: &CityView, factories_total: usize) -> bool {
+        let v = self.view();
+        if !v.rule_experiments.industry {
+            return false;
+        }
+        if self.faction == Faction::Germany
+            && self.goal_pending()
+            && self.factory_goal_stage_value(c, BuildingKind::Forge, 1) > 0
+        {
+            return false;
+        }
+        let forges_total = self.count_buildings_or_pending(c.id, BuildingKind::Forge);
+        if forges_total == 0 {
+            return false;
+        }
+        // Exempt a Forge that is the missing prerequisite for a wanted Factory (< 2 Factories)
+        // when Industrialization is known or near and this city can reach Factory pop (6).
+        let ind_tech = legatum_core::TechId::Industrialization;
+        let industrial_near = v.research.known.contains(&ind_tech)
+            || v.research.current == Some(ind_tech)
+            || v.research.queue.contains(&ind_tech)
+            || v.era_of(v.me) + 1 >= legatum_core::eras::era_of_tech(ind_tech);
+        let factory_pop = v
+            .rule_experiments
+            .building_min_population(BuildingKind::Factory);
+        if factories_total < 2 && industrial_near && c.population >= factory_pop - 1 {
+            let capable_forges_without_factory = self
+                .ctx
+                .own_cities
+                .iter()
+                .filter(|other| {
+                    other.id != c.id && other.population >= factory_pop - 1 && {
+                        let has_forge = other.detail.as_ref().is_some_and(|cd| {
+                            cd.buildings
+                                .iter()
+                                .any(|b| data::building_satisfies(*b, BuildingKind::Forge))
+                        }) || crate::supply_value::effective_city_producing(
+                            other,
+                            &self.orders,
+                        ) == Some(ProductionItem::Building {
+                            building: BuildingKind::Forge,
+                        });
+                        let has_factory = other.detail.as_ref().is_some_and(|cd| {
+                            cd.buildings
+                                .iter()
+                                .any(|b| data::building_satisfies(*b, BuildingKind::Factory))
+                        }) || crate::supply_value::effective_city_producing(
+                            other,
+                            &self.orders,
+                        ) == Some(ProductionItem::Building {
+                            building: BuildingKind::Factory,
+                        });
+                        has_forge && !has_factory
+                    }
+                })
+                .count();
+            if (factories_total >= 1 || capable_forges_without_factory == 0)
+                && capable_forges_without_factory < 2 - factories_total
+            {
+                return false;
+            }
+        }
+        let steel_free = self.stock_left().free(SupplyKind::Steel);
+        let aztec_no_horses = self.faction == Faction::Aztecs
+            && self.rule_on(legatum_core::experiments::FactionRule::AztecsNoHorses);
+        steel_free > 80 || (aztec_no_horses && factories_total == 0)
+    }
+
     /// Start one works before its first units unlock. Another pays only while the goods in stock run
     /// short.
-    fn converter_value(&self, c: &CityView, threatened: bool, building: BuildingKind) -> i32 {
+    fn converter_value(
+        &self,
+        c: &CityView,
+        threatened: bool,
+        undefended: bool,
+        building: BuildingKind,
+    ) -> i32 {
         use legatum_core::industry;
         let v = self.view();
         let Some(ind) = &v.industry else {
@@ -4687,14 +4835,30 @@ impl Planner<'_> {
             .all(|cost| stock.free_soon(cost.kind) >= cost.amount * crate::supply::PLAN_TURNS);
         let cities = self.ctx.own_cities.len() as i32;
         let k = self.knobs;
+        let munitions_urgent = good == SupplyKind::Munitions
+            && (stock.free_soon(SupplyKind::Munitions) < 20
+                || crate::supply_value::has_era_lag_munitions_upgrades(v));
+        let unlock_boost = if works == 0 && munitions_urgent {
+            500
+        } else if works == 1 && munitions_urgent && fed {
+            350
+        } else {
+            0
+        };
         if works > 0 && (!fed || stock.uses_with(good, coming) >= cities) {
             0
-        } else if threatened {
+        } else if threatened && undefended {
             320 + k.military * 2
+        } else if threatened {
+            if works == 0 {
+                1000 + k.military * 4 + unlock_boost
+            } else {
+                450 + k.military * 2 + unlock_boost / 2
+            }
         } else if works == 0 {
-            1400 + k.military * 4 + k.economy * 2
+            1600 + k.military * 4 + k.economy * 2 + unlock_boost
         } else {
-            650 + k.military * 3 + k.economy * 2
+            700 + k.military * 3 + k.economy * 2 + unlock_boost
         }
     }
 
@@ -4995,13 +5159,16 @@ impl Planner<'_> {
                                         return;
                                     }
                                     visited[i] = true;
-                                    if let Some(raw) = self.ctx.site_score.get(i) {
-                                        let val = self.india_site_value(self.ctx.hex_at(i), raw);
+                                    let h = self.ctx.hex_at(i);
+                                    if !self.active_raiding_camp_near(h)
+                                        && let Some(raw) = self.ctx.site_score.get(i)
+                                    {
+                                        let val = self.india_site_value(h, raw);
                                         if val >= min_score {
                                             best_site = Some(best_site.map_or(val, |b| b.max(val)));
                                             if self.plays_missions() {
-                                                mission_site = mission_site
-                                                    .max(self.mission_site(self.ctx.hex_at(i)));
+                                                mission_site =
+                                                    mission_site.max(self.mission_site(h));
                                             }
                                         }
                                     }
@@ -5009,12 +5176,30 @@ impl Planner<'_> {
                             );
                         }
                     }
-                    let room = best_site.is_some();
                     let sites = if t.sites < 0 {
                         self.count_good_sites(4)
                     } else {
                         t.sites
                     };
+                    // Verify at least one reachable valid founding site actually exists for a
+                    // Settler starting from this city (avoiding war tiles, remembered borders,
+                    // active raiding camps, and unreachable pockets behind closed borders).
+                    let reachable_sites = if best_site.is_some()
+                        && sites > t.settler_pipeline
+                        && !threatened
+                        && !local_siege
+                        && pop_ok
+                        && want
+                        && time
+                        && developed
+                        && army_ok
+                        && pipeline_ok
+                    {
+                        self.reachable_valid_settler_sites(c.pos, t.settler_pipeline + 1)
+                    } else {
+                        0
+                    };
+                    let room = best_site.is_some() && reachable_sites > t.settler_pipeline;
                     let mut gates = SettlerGates {
                         threatened,
                         pop_ok,
@@ -5023,7 +5208,8 @@ impl Planner<'_> {
                         room,
                         developed,
                         army_ok,
-                        sites_ok: sites > t.settler_pipeline,
+                        sites_ok: sites > t.settler_pipeline
+                            && reachable_sites > t.settler_pipeline,
                         pipeline_ok,
                         value: 0,
                     };
@@ -5653,6 +5839,14 @@ impl Planner<'_> {
                                 | Faction::Germany
                         ))
                     || (rome_normal && cities >= 2);
+                let factories_total = if matches!(building, B::Forge | B::Factory) {
+                    self.count_buildings_or_pending(c.id, B::Factory)
+                } else {
+                    0
+                };
+                if building == B::Forge && self.redundant_forge(c, factories_total) {
+                    return 0;
+                }
                 let want_core = match building {
                     B::Workshop
                     | B::Forge
@@ -5710,7 +5904,7 @@ impl Planner<'_> {
                                 * if threatened { 30 } else { 90 }
                         }
                         B::MunitionsWorks | B::ChipFab => {
-                            self.converter_value(c, threatened, building)
+                            self.converter_value(c, threatened, undefended, building)
                         }
                         BuildingKind::Mill | BuildingKind::Supermarket => {
                             let inca_granaries = self.no_gold()
@@ -5759,8 +5953,27 @@ impl Planner<'_> {
                                             .max(0)
                                     },
                                 );
-                            // Valued by Production gained unless city growth has stalled.
-                            let supply = if threatened || d.yields.total.food - 2 * c.population < 4
+                            let era = self.view().era_of(self.view().me);
+                            let industrial_unlock = self
+                                .view()
+                                .research
+                                .known
+                                .contains(&legatum_core::TechId::Industrialization)
+                                || self
+                                    .view()
+                                    .research
+                                    .known
+                                    .contains(&legatum_core::TechId::Combustion)
+                                || era >= 4;
+                            let factory_unlock_needed =
+                                building == BuildingKind::Factory && factories_total < 2;
+                            // Valued by Production gained unless city growth has stalled; never
+                            // zero the first 1-2 Factories on food surplus when unlocking
+                            // Industrial/Machine-Age units and Machines.
+                            let supply = if (threatened
+                                && !(factory_unlock_needed && factories_total == 0 && !undefended))
+                                || (!factory_unlock_needed
+                                    && d.yields.total.food - 2 * c.population < 4)
                             {
                                 0
                             } else {
@@ -5775,17 +5988,55 @@ impl Planner<'_> {
                                     .view()
                                     .industry
                                     .as_ref()
-                                    .map_or(0, |ind| ind.factory_cities.len());
+                                    .map_or(factories_total, |ind| ind.factory_cities.len())
+                                    .max(factories_total);
                                 let stock = self.stock_left();
                                 let machines_tight = stock.uses_soon(SupplyKind::Machines) <= 1;
-                                let era = self.view().era_of(self.view().me);
                                 let zero_yield_boost = if gain == 0 { 450 } else { 0 };
+                                let machine_age_boost = if self
+                                    .view()
+                                    .research
+                                    .known
+                                    .contains(&legatum_core::TechId::Combustion)
+                                    || self
+                                        .view()
+                                        .research
+                                        .known
+                                        .contains(&legatum_core::TechId::Flight)
+                                {
+                                    400
+                                } else {
+                                    0
+                                };
                                 match building {
                                     BuildingKind::Factory => {
                                         // Factories unlock Steel, Machines, Armour & Aircraft
                                         // (including for Egypt whose Production yield is 0).
-                                        let unlock = if !threatened && factories == 0 {
-                                            1400 + k.economy * 4 + k.military * 3 + zero_yield_boost
+                                        let unlock = if factories == 0 {
+                                            if !threatened {
+                                                1800 + k.economy * 4
+                                                    + k.military * 4
+                                                    + zero_yield_boost
+                                                    + machine_age_boost
+                                            } else if !undefended {
+                                                1200 + k.economy * 3
+                                                    + k.military * 4
+                                                    + zero_yield_boost
+                                                    + machine_age_boost / 2
+                                            } else {
+                                                600 + k.economy * 2 + k.military * 3
+                                            }
+                                        } else if factories == 1 {
+                                            if !threatened {
+                                                1200 + k.economy * 4
+                                                    + k.military * 3
+                                                    + zero_yield_boost
+                                                    + machine_age_boost / 2
+                                            } else if !undefended {
+                                                700 + k.economy * 3 + k.military * 3
+                                            } else {
+                                                400 + k.economy * 2 + k.military * 2
+                                            }
                                         } else if !threatened && (factories < 3 || machines_tight) {
                                             900 + k.economy * 4 + k.military * 3 + zero_yield_boost
                                         } else if factories < 3 || machines_tight {
@@ -5798,25 +6049,9 @@ impl Planner<'_> {
                                     BuildingKind::Forge => {
                                         // Forges make Steel from Iron Working (Classical) on,
                                         // unlocking Siege, Crossbowmen, mounted units and
-                                        // later Factories.
+                                        // later Factories. Redundant Forges already returned 0.
                                         let forges_total = self
-                                            .ctx
-                                            .own_cities
-                                            .iter()
-                                            .filter(|city| {
-                                                city.detail.as_ref().is_some_and(|cd| {
-                                                    cd.buildings.iter().any(|b| {
-                                                        data::building_satisfies(
-                                                            *b,
-                                                            BuildingKind::Forge,
-                                                        )
-                                                    }) || cd.producing
-                                                        == Some(ProductionItem::Building {
-                                                            building: BuildingKind::Forge,
-                                                        })
-                                                })
-                                            })
-                                            .count();
+                                            .count_buildings_or_pending(c.id, BuildingKind::Forge);
                                         let steel_tight = stock.uses_soon(SupplyKind::Steel) <= 1;
                                         let prep = if !threatened && forges_total == 0 {
                                             820 + k.economy * 3 + k.military * 3 + zero_yield_boost
@@ -5835,6 +6070,13 @@ impl Planner<'_> {
                                     }
                                     _ => {}
                                 }
+                            } else if factory_unlock_needed && industrial_unlock && !undefended {
+                                let unlock = if factories_total == 0 {
+                                    800 + k.economy * 3 + k.military * 3
+                                } else {
+                                    400 + k.economy * 2 + k.military * 2
+                                };
+                                score += if threatened { unlock / 2 } else { unlock };
                             }
                             score
                         }
@@ -7011,7 +7253,7 @@ impl Planner<'_> {
                 && let Some(opt) = d
                     .options
                     .iter()
-                    .filter(|o| self.gold_swap_allows(o.item) && self.best_wonder_site(d, o))
+                    .filter(|o| self.gold_swap_allows(c, d, o) && self.best_wonder_site(d, o))
                     .filter(|o| {
                         !matches!(
                             o.item,
@@ -8078,7 +8320,7 @@ mod bombardment_purchase_tests {
         let value = |view: &PlayerView, orders| {
             let mut p = Planner::new(view, Knobs::for_faction(Faction::India), Faction::India, 1);
             p.orders = orders;
-            p.converter_value(&view.cities[0], false, BuildingKind::MunitionsWorks)
+            p.converter_value(&view.cities[0], false, false, BuildingKind::MunitionsWorks)
         };
         let first = value(&v, vec![]);
         assert!(first > 0);
@@ -8112,7 +8354,7 @@ mod bombardment_purchase_tests {
         });
         let value = |view: &PlayerView| {
             let p = Planner::new(view, Knobs::for_faction(Faction::India), Faction::India, 1);
-            p.converter_value(&view.cities[0], false, BuildingKind::ChipFab)
+            p.converter_value(&view.cities[0], false, false, BuildingKind::ChipFab)
         };
         v.stockpiles = vec![
             stockpile(SupplyKind::Microchips, 0, 0),
@@ -13189,6 +13431,224 @@ mod coastal_fish_tests {
                 }
             )),
             "Normal Rome turn-85 melee buy must not displace the sole Factory: {budgeted_rome:?}"
+        );
+    }
+
+    #[test]
+    fn factory_unlock_priority_survives_low_food_surplus_and_redundant_forge_is_suppressed() {
+        use crate::fixture::{ME, ViewBuilder, off, stockpile};
+        use legatum_core::{TechId, UnitKind};
+
+        let mut v = ViewBuilder::new(20, 14)
+            .faction(Faction::Aztecs)
+            .city_with_detail(1, ME, off(4, 5), 6)
+            .city_with_detail(2, ME, off(10, 5), 6)
+            .known_techs(&[
+                TechId::IronWorking,
+                TechId::Gunpowder,
+                TechId::Industrialization,
+                TechId::Combustion,
+            ])
+            .build();
+        v.rule_experiments.industry = true;
+        v.industry = Some(legatum_core::industry::IndustryView {
+            forge_cities: vec![legatum_core::CityId(1)],
+            ..Default::default()
+        });
+        v.players[ME.0 as usize].era = 5;
+        v.stockpiles = vec![
+            stockpile(SupplyKind::Iron, 60, 2),
+            stockpile(SupplyKind::Coal, 80, 2),
+            stockpile(SupplyKind::Steel, 120, 3),
+            stockpile(SupplyKind::Niter, 60, 2),
+            stockpile(SupplyKind::Munitions, 5, 0),
+        ]
+        .into();
+        // Low food surplus (food - 2*pop = 13 - 12 = 1 < 4) in City 1, which has Forge and
+        // can build Factory or a routine Market.
+        {
+            let d = v.cities[0].detail.as_mut().unwrap();
+            d.buildings = vec![BuildingKind::Workshop, BuildingKind::Forge];
+            d.yields.total.food = 13;
+            let tpl = d.options[0].clone();
+            let mut factory = tpl.clone();
+            factory.item = ProductionItem::Building {
+                building: BuildingKind::Factory,
+            };
+            factory.cost = 240;
+            factory.turns = 6;
+            factory.resource_blocker = None;
+            factory.supply_need = None;
+            let mut market = tpl;
+            market.item = ProductionItem::Building {
+                building: BuildingKind::Market,
+            };
+            market.cost = 120;
+            market.turns = 3;
+            market.resource_blocker = None;
+            market.supply_need = None;
+            d.options = vec![market, factory];
+        }
+        // City 2 has Workshop only and could build a redundant 2nd Forge.
+        {
+            let d = v.cities[1].detail.as_mut().unwrap();
+            d.buildings = vec![BuildingKind::Workshop];
+            let tpl = d.options[0].clone();
+            let mut forge = tpl;
+            forge.item = ProductionItem::Building {
+                building: BuildingKind::Forge,
+            };
+            forge.cost = 180;
+            forge.turns = 5;
+            forge.resource_blocker = None;
+            forge.supply_need = None;
+            d.options = vec![forge];
+        }
+        let mut p = crate::scripted::Planner::new(
+            &v,
+            crate::Knobs::for_faction(Faction::Aztecs),
+            Faction::Aztecs,
+            1,
+        );
+        p.difficulty = AiDifficulty::Normal;
+        p.decisions =
+            crate::DecisionParams::builtin_for_difficulty(Faction::Aztecs, AiDifficulty::Normal);
+        let tally = super::Tally {
+            army: 4,
+            rangers: 1,
+            scouts: 0,
+            settler_pipeline: 0,
+            relay_started: false,
+            sites: -1,
+        };
+        let d0 = v.cities[0].detail.as_ref().unwrap();
+        let market_score = p.item_base_value(0, &v.cities[0], &d0.options[0], &tally);
+        let factory_score = p.item_base_value(0, &v.cities[0], &d0.options[1], &tally);
+        assert!(
+            factory_score > market_score + 1000,
+            "first Factory past Industrialization/Combustion must outbid routine builds even when food - 2*pop < 4 (factory={factory_score}, market={market_score})"
+        );
+        let d1 = v.cities[1].detail.as_ref().unwrap();
+        let redundant_forge_score = p.item_base_value(1, &v.cities[1], &d1.options[0], &tally);
+        assert_eq!(
+            redundant_forge_score, 0,
+            "redundant 2nd Forge must be suppressed when Steel > 80 / AztecsNoHorses has 0 Factories"
+        );
+        // Once City 1 completes Factory #1, City 2's Forge becomes the missing prerequisite for
+        // Factory #2 and must NOT be suppressed even with 120 Steel.
+        let mut v_second = v.clone();
+        v_second.cities[0]
+            .detail
+            .as_mut()
+            .unwrap()
+            .buildings
+            .push(BuildingKind::Factory);
+        v_second.industry.as_mut().unwrap().factory_cities = vec![legatum_core::CityId(1)];
+        let mut p_second = crate::scripted::Planner::new(
+            &v_second,
+            crate::Knobs::for_faction(Faction::Aztecs),
+            Faction::Aztecs,
+            1,
+        );
+        p_second.difficulty = AiDifficulty::Normal;
+        p_second.decisions =
+            crate::DecisionParams::builtin_for_difficulty(Faction::Aztecs, AiDifficulty::Normal);
+        let d1_second = v_second.cities[1].detail.as_ref().unwrap();
+        let prereq_forge_score =
+            p_second.item_base_value(1, &v_second.cities[1], &d1_second.options[0], &tally);
+        assert!(
+            prereq_forge_score > 0,
+            "2nd city's Forge must remain eligible as prerequisite for the 2nd Factory at 120 Steel: {prereq_forge_score}"
+        );
+        // Also verify MunitionsWorks keeps high priority under mild threat (not undefended)
+        // when works == 0 and Munitions are low.
+        let mut v_mun = v.clone();
+        v_mun.units.push(
+            ViewBuilder::new(20, 14)
+                .unit(1, ME, UnitKind::Pikeman, off(4, 5))
+                .build()
+                .units[0]
+                .clone(),
+        );
+        let p_mun = crate::scripted::Planner::new(
+            &v_mun,
+            crate::Knobs::for_faction(Faction::Aztecs),
+            Faction::Aztecs,
+            1,
+        );
+        let mun_val =
+            p_mun.converter_value(&v_mun.cities[0], true, false, BuildingKind::MunitionsWorks);
+        assert!(
+            mun_val >= 1400,
+            "first MunitionsWorks should carry strong military unlock value under defended threat: {mun_val}"
+        );
+    }
+
+    #[test]
+    fn late_game_city_does_not_train_settler_when_no_reachable_valid_site_exists() {
+        use crate::fixture::{ENEMY, ME, ViewBuilder, off};
+        use legatum_core::UnitKind;
+
+        // Compact map where our city sits at (1, 5) and a wall of enemy war territory cuts off
+        // all legal tiles on x >= 7, while the remaining corners on x <= 3 are already within
+        // spacing of another own city or enemy war territory, so military move_region can cross
+        // enemy war land to open tiles on x >= 7 but a Settler cannot reach any valid site.
+        let mut v = ViewBuilder::new(14, 10)
+            .faction(Faction::Germany)
+            .city_with_detail(1, ME, off(1, 5), 6)
+            .city_with_detail(2, ME, off(1, 1), 4)
+            .city_with_detail(3, ME, off(1, 9), 4)
+            .unit(1, ME, UnitKind::Rifleman, off(1, 5))
+            .unit(2, ME, UnitKind::Rifleman, off(2, 5))
+            .build();
+        v.turn = 140;
+        v.turn_limit = Some(250);
+        // Wall of enemy war territory across x = 4..=6 (leaving open tiles on x = 7..13 that
+        // military move_region can reach through war tiles, but a Settler cannot cross!).
+        for x in 4..=6 {
+            for y in 0..10 {
+                if let Some(i) = v.index(off(x, y)) {
+                    v.tiles[i].owner = Some(ENEMY);
+                }
+            }
+        }
+        {
+            let d = v.cities[0].detail.as_mut().unwrap();
+            d.buildings = vec![BuildingKind::Workshop, BuildingKind::Granary];
+            let mut settler = d.options[0].clone();
+            settler.item = ProductionItem::Unit {
+                unit: UnitKind::Settler,
+            };
+            settler.cost = 140;
+            settler.turns = 4;
+            d.options = vec![settler];
+        }
+        let mut p = crate::scripted::Planner::new(
+            &v,
+            crate::Knobs::for_faction(Faction::Germany),
+            Faction::Germany,
+            1,
+        );
+        p.difficulty = AiDifficulty::Normal;
+        p.decisions =
+            crate::DecisionParams::builtin_for_difficulty(Faction::Germany, AiDifficulty::Normal);
+        let tally = super::Tally {
+            army: 4,
+            rangers: 1,
+            scouts: 0,
+            settler_pipeline: 0,
+            relay_started: false,
+            sites: -1,
+        };
+        let score = p.item_base_value(
+            0,
+            &v.cities[0],
+            &v.cities[0].detail.as_ref().unwrap().options[0],
+            &tally,
+        );
+        assert_eq!(
+            score, 0,
+            "city must not train a homeless late-game Settler when no reachable valid site exists"
         );
     }
 }

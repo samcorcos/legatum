@@ -122,6 +122,10 @@ class StubGameClient implements GameClient {
   validate() { return []; }
   forecast() { return null; }
   assault() { return null; }
+  combinedForecast() { return null; }
+  razeLostAircraft() { return null; }
+  settlementAnswer() { return { status: 'done' as const, value: null }; }
+  settlementFill() { return { status: 'done' as const, value: null }; }
   endTurn(): TurnResult {
     clockMs += this.timings.endTurnMs ?? 0;
     this.turn += 1;

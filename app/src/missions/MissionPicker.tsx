@@ -10,6 +10,7 @@ import { Icon } from '../ui/bits';
 import { beginMission } from './actions';
 import { missionText } from './catalog';
 import { allDone, cityChoices, empireOf, wayWords, missionNode, nameDemand, nameTargets, previewTargets, TARGET_ICON, type CityChoice } from './model';
+import { missionCityProjectNotice } from '../orderConflicts';
 import { openMissions, stopPicking, useMissionsUi } from './state';
 
 export function MissionPicker({ view }: { view: PlayerView }) {
@@ -76,10 +77,12 @@ export function MissionPicker({ view }: { view: PlayerView }) {
         </button>
       </li>) : cities.map((c) => {
         const here = isHere(c), no = here || !!c.blocker, has = c.blocker ? [] : text.deeds.filter((_, i) => c.deeds?.[i]?.done);
+        const projectNotice = !no ? missionCityProjectNotice(view, c.city, orders, c.next, allDone(c.deeds)) : null;
         return <li key={c.city} className={`${c.city === pointed ? 'on' : ''}${no ? ' blocked' : ''}`}>
           <button type="button" data-city={c.city} aria-disabled={no} data-testid={`mission-city-${c.city}`} onClick={() => choose(c)} onPointerEnter={(e) => { if (e.pointerType === 'mouse') look(c.city); }}>
             <span><b>{c.name}</b>
               <small>{here ? 'Working on it now' : c.blocker ?? (allDone(c.deeds) ? 'All done: scores next turn' : c.next ? `First: ${itemName(c.next, faction)}` : text.wonder !== undefined && !c.deeds?.[text.wonder]?.done ? 'You start the wonder' : 'Keeps its own builds')}</small>
+              {projectNotice && <small className={projectNotice.replaces ? 'ms-project-note' : 'ms-project-warn'} data-testid={`mission-city-project-${c.city}`}><Icon name="ui-alert" size={11} className="ui-mark" /> {projectNotice.text}</small>}
               {has.map((deed) => <small key={deed} className="ms-has"><Icon name="ui-check" size={12} /> {deed}</small>)}
             </span>
             {!no && <span className="ms-choose">Choose</span>}

@@ -287,3 +287,5 @@
 
 /* A fighting unit's battle record: tally marks with their counts under its perks. */
 .game .refined-unit-panel .up-record { margin: 4px 0 0; font: 500 12px/1.35 var(--sans); color: var(--ink-2); font-variant-numeric: lining-nums; }
+/* Unescorted Settler capture-on-found / exposed-move warning inside the actions column (#5402). */
+.game .refined-unit-panel .up-settler-risk { margin: 0; padding: 5px 7px; border: 1px solid color-mix(in srgb, var(--bad) 35%, var(--rule)); background: color-mix(in srgb, var(--bad) 7%, var(--panel)); border-radius: 2px; }

@@ -343,8 +343,7 @@ it('a camp tile card promises Gold, or Food for the Inca unless Mit\u2019a is sw
     const v: PlayerView = { ...romeBase, barbarian_camps: [{ pos: legalSite, visible }] };
     act(() => root.render(<TileCard view={v} hex={legalSite} />));
     const card = container.querySelector('.barbarian-camp')!.textContent!;
-    expect(card).toContain('Once its guard is gone, move in any military unit except a Scout to found a city there.');
-    expect(card).not.toContain('50 Gold');
+    expect(card).toMatch(/Once the guard falls, a soldier who moves in founds a city here if the site is legal\. A Scout takes 50\s*Gold instead\./);
     const illegal: PlayerView = { ...romeBase, barbarian_camps: [{ pos: campPos, visible }] };
     act(() => root.render(<TileCard view={illegal} hex={campPos} />));
     expect(container.querySelector('.barbarian-camp')!.textContent!).toMatch(/for 50\s*Gold once its guard is gone/);
@@ -2549,6 +2548,23 @@ describe('a province city', () => {
     expect(text).toContain('The governor chose this: +10% Production.');
     expect(text).toContain('Library');
     expect(container.querySelector('[data-advisor-target="automate"]')).toBeNull();
+  });
+
+  it('explains why the governor chose Walls with the faction’s fort name', async () => {
+    const made = await renderCity('Switzerland', undefined, 3);
+    const walls = { kind: 'Building', building: 'Walls' } as const;
+    const rival = { ...made.view.players[0]!, id: 1, name: 'Rome', faction: 'Rome' as const, team: 1, alive: true };
+    const detail = { ...made.city.detail!, producing: walls, production_queue: [], province: 4, governed: true, governor_walls_neighbour: 1 };
+    const city = { ...made.city, detail };
+    const view = {
+      ...made.view,
+      players: [made.view.players[0]!, rival],
+      cities: made.view.cities.map((c) => (c.id === city.id ? city : c)),
+      provinces: { hand_run: [], provinces: [{ id: 4, name: 'Raetia', focus: 'Balanced' as const, cities: [city.id] }], next_name: null, replacements: [], offer: false },
+    };
+    useGame.setState({ views: [view], orders: [[]] });
+    act(() => root.render(<CityPanel city={city} view={view} />));
+    expect(container.querySelector('[data-testid="now-governed-reason"]')?.textContent).toBe('Alpine Redoubt: Rome’s land is within 4 tiles.');
   });
 
   it('joins a province or comes back once a province exists, and either can be undone', async () => {

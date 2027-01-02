@@ -1,14 +1,32 @@
 // The peace table's one-click answers: the smallest change that would make them sign, and the buttons beside the list of cities.
 // The first is found by asking the same question the table asks of the terms on it.
-import type { AskTerms, SettlementDraft } from '../settlementDraft';
+import type { AskTerms, SettlementAnswer, SettlementDraft } from '../settlementDraft';
 import { capOf, concessionOf, goldCap, type Payment } from '../settlementPayment';
 import { DEAL_GOLD_STEP } from '../deals';
 import type { CityId, ClaimView } from '../types';
 
 export interface Fix { cities: CityId[]; payment: Payment; label: string; reason: string }
+export type FixSearch =
+  | { readonly status: 'found'; readonly fix: Fix }
+  | { readonly status: 'none' }
+  | { readonly status: 'asking' }
+  | { readonly status: 'no_reply' }
+  | { readonly status: 'unavailable' };
+
 type Draft = Pick<SettlementDraft, 'held' | 'lost' | 'others' | 'cities' | 'payment' | 'pair' | 'limits' | 'side'>;
 
 const names = (cs: readonly ClaimView[]) => cs.map((c) => c.name).join(' and ');
+
+/** Signal used internally to halt the search on the very first unanswered/unavailable probe without treating it as a refusal. */
+class SearchPaused {
+  constructor(readonly status: 'asking' | 'no_reply' | 'unavailable') {}
+}
+
+function checkYes(ans: SettlementAnswer): boolean {
+  if (ans === 'yes') return true;
+  if (ans === 'no') return false;
+  throw new SearchPaused(ans === 'asking' ? 'asking' : ans === 'no_reply' ? 'no_reply' : 'unavailable');
+}
 
 /** The first number of `from..=to`, counted in steps towards `to`, that `ok` accepts, if it accepts everything after it. */
 function nearest(from: number, to: number, step: number, ok: (n: number) => boolean): number | null {
@@ -23,7 +41,7 @@ function nearest(from: number, to: number, step: number, ok: (n: number) => bool
 function paymentFix(d: Draft, ask: AskTerms): Fix | null {
   const { payment: p, cities, pair, limits, side } = d;
   if (!pair || !side) return null;
-  const signed = (next: Payment) => ask(cities, concessionOf(next, pair)) === 'yes';
+  const signed = (next: Payment) => checkYes(ask(cities, concessionOf(next, pair)));
   const fix = (payment: Payment, label: string): Fix => ({ cities: [...cities], payment, label, reason: side === 'get' ? 'You ask for too much.' : 'They want more.' });
   const word = (locked: boolean) => (locked ? 'locked ' : ''), form = p.atOnce ? 'at once' : 'a turn';
   // Amounts of Gold at once stay in tens, as the buttons set them.
@@ -40,30 +58,35 @@ function paymentFix(d: Draft, ask: AskTerms): Fix | null {
   return null;
 }
 
-/** The smallest change they would sign: a payment first, then one city, else the shortest list of cities found. */
-export function settlementFix(d: Draft, ask: AskTerms): Fix | null {
-  const on = (c: ClaimView) => d.cities.includes(c.city);
-  const paid = paymentFix(d, ask);
-  if (paid) return paid;
-  const flips = [
-    ...d.others.filter(on).map((c) => ({ c, verb: 'Drop' })),
-    ...d.held.filter(on).sort((a, b) => a.points - b.points).map((c) => ({ c, verb: 'Give back' })),
-    ...d.lost.filter((c) => !on(c)).map((c) => ({ c, verb: 'Let them keep' })),
-  ];
-  type Flip = (typeof flips)[number];
-  const after = (fs: readonly Flip[]) => fs.reduce<CityId[]>((now, { c, verb }) => (verb === 'Let them keep' ? [...now, c.city] : now.filter((id) => id !== c.city)), [...d.cities]);
-  // A city that stays with them is no longer handed back, so it can't be paid for: `ask` answers for the terms as they would be sent.
-  const signed = (fs: readonly Flip[]) => ask(after(fs), concessionOf(d.payment, d.pair)) === 'yes';
-  const fix = (fs: readonly Flip[], label: string, reason: string): Fix => ({ cities: after(fs), payment: d.payment, label, reason });
-  const one = flips.find((f) => signed([f]));
-  if (one) return fix([one], `${one.verb} ${one.c.name}`, one.verb === 'Let them keep' ? `They won’t give ${one.c.name} back.` : `They won’t give up ${one.c.name}.`);
-  const most: Flip[] = [];
-  while (most.length < flips.length && !(most.length > 1 && signed(most))) most.push(flips[most.length]!);
-  if (most.length < 2 || !signed(most)) return null;
-  // Leave out any change the answer doesn't need.
-  const need = most.reduce((kept, f) => { const less = kept.filter((x) => x !== f); return signed(less) ? less : kept; }, most);
-  const verbs = [...new Set(need.map((f) => f.verb))];
-  return fix(need, verbs.length > 1 ? `Change ${need.length} cities` : need.length > 2 ? `${verbs[0]} ${need.length} cities` : `${verbs[0]} ${names(need.map((f) => f.c))}`, 'You ask for too much.');
+/** Search for the smallest change they would sign, stopping at the first unanswered online probe instead of misreading it as a refusal. */
+export function searchSettlementFix(d: Draft, ask: AskTerms): FixSearch {
+  try {
+    const on = (c: ClaimView) => d.cities.includes(c.city);
+    const paid = paymentFix(d, ask);
+    if (paid) return { status: 'found', fix: paid };
+    const flips = [
+      ...d.others.filter(on).map((c) => ({ c, verb: 'Drop' })),
+      ...d.held.filter(on).sort((a, b) => a.points - b.points).map((c) => ({ c, verb: 'Give back' })),
+      ...d.lost.filter((c) => !on(c)).map((c) => ({ c, verb: 'Let them keep' })),
+    ];
+    type Flip = (typeof flips)[number];
+    const after = (fs: readonly Flip[]) => fs.reduce<CityId[]>((now, { c, verb }) => (verb === 'Let them keep' ? [...now, c.city] : now.filter((id) => id !== c.city)), [...d.cities]);
+    // A city that stays with them is no longer handed back, so it can't be paid for: `ask` answers for the terms as they would be sent.
+    const signed = (fs: readonly Flip[]) => checkYes(ask(after(fs), concessionOf(d.payment, d.pair)));
+    const fix = (fs: readonly Flip[], label: string, reason: string): Fix => ({ cities: after(fs), payment: d.payment, label, reason });
+    const one = flips.find((f) => signed([f]));
+    if (one) return { status: 'found', fix: fix([one], `${one.verb} ${one.c.name}`, one.verb === 'Let them keep' ? `They won’t give ${one.c.name} back.` : `They won’t give up ${one.c.name}.`) };
+    const most: Flip[] = [];
+    while (most.length < flips.length && !(most.length > 1 && signed(most))) most.push(flips[most.length]!);
+    if (most.length < 2 || !signed(most)) return { status: 'none' };
+    // Leave out any change the answer doesn't need.
+    const need = most.reduce((kept, f) => { const less = kept.filter((x) => x !== f); return signed(less) ? less : kept; }, most);
+    const verbs = [...new Set(need.map((f) => f.verb))];
+    return { status: 'found', fix: fix(need, verbs.length > 1 ? `Change ${need.length} cities` : need.length > 2 ? `${verbs[0]} ${need.length} cities` : `${verbs[0]} ${names(need.map((f) => f.c))}`, 'You ask for too much.') };
+  } catch (e) {
+    if (e instanceof SearchPaused) return { status: e.status };
+    throw e;
+  }
 }
 
 export interface QuickTreaty { label: string; cities: CityId[]; /** The cities are so already. */ on: boolean }

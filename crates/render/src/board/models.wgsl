@@ -396,15 +396,19 @@ fn sunk_back(clip: vec4f, p: vec3f, s: Stand, shown: f32, sole: f32) -> f32 {
     // little of it, or no part of him would hide the parts behind it, and they would be laid over one another.
     let ground = board.eye+(p-board.eye)*max((sole+.5-board.eye.z)/(p.z-board.eye.z),1.);
     let up = max(2.*shown-1.,0.);
-    // That brings all of him down at once, and what was too high to shade the ground comes within reach of it. A fallen horse is
-    // so big that the ground beside it would darken. So a rider sinks into the ground instead, evenly, the low parts first.
-    // In the fall to his left that shade would lie on the ground as one dark patch beside him. There all that is higher than about a unit
-    // and a half comes down to that at once, so that the shade goes first.
+    // Proportional flattening brings high parts of a fallen horse down into contact-shade reach (11 units) and darkens the
+    // ground beside it. Riders sink evenly (way 0) or cap height immediately (way 4 at 1.4, way 8 at 1.15) so high parts
+    // never linger inside contact-shade reach. On riders, blending into a 0.012 floor (mix instead of max) keeps the capped
+    // paths (way 4 and way 8) concave and strictly increasing instead of adding a convex corner at the floor, avoiding the
+    // mid-fade saddle/blanket clipping seen with a hard floor clamp. Non-riders keep the original max(left, 0.03) floor.
     let high = max(p.z-sole,.1);
-    let sunk = select(1.-40.*(1.-shown)/high,min(1.,1.6*up/high),way == 4u);
-    let left = select(up*up,sunk,(way&3u) == 0u);
+    let cap = select(1.4,1.15,way == 8u);
+    let sunk = select(1.-40.*(1.-shown)/high,min(1.,cap*up/high),way == 4u || way == 8u);
+    let ridden = (way&3u) == 0u;
+    let left = select(up*up,sunk,ridden);
     let flat_on = board.view*vec4(ground,1.);
-    return mix(flat_on.z/flat_on.w*clip.w,clip.z,max(left,.03));
+    let kept = select(max(left,.03),mix(.012,1.,max(left,0.)),ridden);
+    return mix(flat_on.z/flat_on.w*clip.w,clip.z,kept);
 }
 @vertex fn bending(c: Corner, h: Hold, s: Stand) -> Solid {
     var v = ridden(bent(h,s),c,s);
@@ -701,7 +705,8 @@ fn coloured_whole(v: Solid, own: vec4f, coarse_uv: vec2f, blend: f32, growing: b
     var veil = vec2(0.);
     if fires == TREE || fires == PROP { veil = fogs_on_growth(v.p,foot); }
     if fires == PLOT { veil = vec2(fog_on_plot(v.p-foot,v.p.xy)); }
-    let color = shade+fire*(1.-shade);
+    var color = shade+fire*(1.-shade);
+    if tint.w < .5 && fires != PLOT { color = valley_fog_model(color,v.p,foot.xy); }
     if fires == 0u && tint.w > .5 && tint.w < 1. { return vec4(color,(tint.w*255.-128.)/127.); }
     if veil.x == 0. { return vec4(mark.rgb+color*(1.-mark.a),1.); }
     // What fog lies there only while land just found comes out of it goes under the mark, and what stays goes over it.

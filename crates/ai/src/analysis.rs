@@ -1113,6 +1113,10 @@ impl HexSet {
         self.bits.get(i).copied().unwrap_or(false)
     }
 
+    pub fn iter(&self) -> impl Iterator<Item = &Hex> {
+        self.set.iter()
+    }
+
     #[cfg(test)]
     pub fn is_empty(&self) -> bool {
         self.set.is_empty()

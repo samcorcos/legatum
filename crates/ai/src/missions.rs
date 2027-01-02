@@ -1,4 +1,5 @@
 //! Mission decisions use only the engine's public slots, progress and city quotes.
+use crate::analysis::{attack_power, defense_power};
 use crate::investment::{Commission, commissioned_plan};
 use crate::scripted::Planner;
 use legatum_core::experiments::FactionRule;
@@ -95,8 +96,8 @@ fn named(v: &PlayerView) -> impl Iterator<Item = (&MissionView, &TargetView, Ter
 }
 
 /// Whether a deed asks for a fight or a raid, which takes a War.
-fn needs_war(d: Deed) -> bool {
-    d.fights()
+fn needs_war(d: Deed, faction: Faction) -> bool {
+    d.fights_for(faction)
         || matches!(
             d,
             Deed::Raid(_) | Deed::Ring(_) | Deed::Encamp { .. } | Deed::Tribute(_)
@@ -1360,7 +1361,21 @@ impl Planner<'_> {
                     && !p.done
                     && p.have == 0
                     && match d {
-                        _ if needs_war(d) => self.active_war_teams().is_empty(),
+                        // Byzantium can satisfy buyable Take targets at Peace, so only treat them
+                        // as stalled at Peace when no untaken target is buyable or saveable.
+                        Deed::Take { .. } if d.buyable_by(self.faction) => {
+                            self.active_war_teams().is_empty()
+                                && !a.targets.iter().any(|t| {
+                                    !t.done
+                                        && t.taken.is_none()
+                                        && v.city_buys.iter().any(|b| {
+                                            b.buyer == v.me
+                                                && b.city == t.city
+                                                && (b.blocker.is_none() || b.short_of_gold > 0)
+                                        })
+                                })
+                        }
+                        _ if needs_war(d, self.faction) => self.active_war_teams().is_empty(),
                         Deed::Abroad { .. } | Deed::Friends(_) => {
                             !v.players.iter().any(|q| q.alive && self.partner(q.id))
                         }
@@ -1648,6 +1663,13 @@ impl Planner<'_> {
 
     /// What city `i` should make for the missions under way, best first choice only.
     fn mission_wish(&self, i: usize, c: &CityView) -> Option<Item> {
+        self.mission_wish_for(i, c, true)
+    }
+
+    /// What city `i` should make for active missions. When `include_garrison` is false (used by
+    /// `mission_buys`), units needed only for `Deed::Garrison` are omitted so spare Gold does not
+    /// buy routine garrison units while still funding `Deed::Muster` and mission buildings.
+    fn mission_wish_for(&self, i: usize, c: &CityView, include_garrison: bool) -> Option<Item> {
         use crate::victory::goals::GoalNeed;
         let v = self.view();
         let detail = c.detail.as_ref()?;
@@ -1772,24 +1794,60 @@ impl Planner<'_> {
                 }
                 // Troops that stand here or near: the rest of the army has other work.
                 Deed::Garrison { units, .. }
-                    if self
-                        .ctx
-                        .own_units
-                        .iter()
-                        .filter(|u| {
-                            u.military
-                                && (u.pos.distance(c.pos) <= 1
-                                    || (u.pos.distance(c.pos) <= 4
-                                        && u.goto.is_some_and(|h| h.distance(c.pos) <= 1)
-                                        && !Self::stuck(u)))
-                        })
-                        .count()
-                        < units as usize =>
+                    if include_garrison
+                        && self
+                            .ctx
+                            .own_units
+                            .iter()
+                            .filter(|u| {
+                                u.military
+                                    && (u.pos.distance(c.pos) <= 1
+                                        || (u.pos.distance(c.pos) <= 4
+                                            && u.goto.is_some_and(|h| h.distance(c.pos) <= 1)
+                                            && !Self::stuck(u)))
+                            })
+                            .count()
+                            < units as usize =>
                 {
-                    for o in &detail.options {
-                        if crate::production::is_military_unit(o.item) {
-                            want(o.item, 70)
+                    let floor = self.city_combat_floor(c);
+                    let candidates: Vec<_> = detail
+                        .options
+                        .iter()
+                        .filter_map(|o| match o.item {
+                            Item::Unit { unit }
+                                if crate::production::is_military_unit(o.item)
+                                    && o.resource_blocker.is_none()
+                                    && !o.no_room
+                                    && o.turns > 0
+                                    && !self.troop_unfunded(i, c, unit) =>
+                            {
+                                Some((o, unit))
+                            }
+                            _ => None,
+                        })
+                        .collect();
+                    let modern: Vec<_> = candidates
+                        .iter()
+                        .copied()
+                        .filter(|&(_, unit)| data::unit_era_tier(unit) >= floor)
+                        .collect();
+                    if !modern.is_empty() {
+                        for (o, _) in modern {
+                            want(o.item, 70);
                         }
+                    } else if let Some((best, _)) =
+                        candidates.into_iter().max_by_key(|&(o, unit)| {
+                            let stats = v.rule_experiments.unit_stats_for(self.faction, unit);
+                            (
+                                data::unit_era_tier(unit),
+                                !self.obsolete(unit),
+                                -o.turns,
+                                stats.strength.max(stats.ranged),
+                                std::cmp::Reverse(unit),
+                            )
+                        })
+                    {
+                        want(best.item, 70);
                     }
                 }
                 // The Grow project is Egypt's Food project, and counts as one.
@@ -1867,6 +1925,8 @@ impl Planner<'_> {
     }
 
     /// Spare Gold finishes what a mission waits for: one purchase a turn, the slowest first.
+    /// Excludes units wanted only for `Deed::Garrison` (which cities train with Production)
+    /// while still funding `Deed::Muster` units and mission buildings.
     pub(crate) fn mission_buys(&mut self) {
         if self.no_gold()
             || self
@@ -1888,7 +1948,7 @@ impl Planner<'_> {
                     .any(|o| matches!(o, Order::BuyItem { city, .. } if *city == c.id))
             })
             .filter_map(|(i, &c)| {
-                let item = self.mission_wish(i, c)?;
+                let item = self.mission_wish_for(i, c, false)?;
                 let o = c.detail.as_ref()?.options.iter().find(|o| o.item == item)?;
                 let cost = o.buy_cost.filter(|_| o.buy_block.is_none())?;
                 // The last few turns are cheaper to wait for.
@@ -2126,7 +2186,46 @@ impl Planner<'_> {
         }) && u.kind != UnitKind::Scout
     }
 
-    pub(crate) fn mission_troops(&mut self, army: &[&UnitView]) {
+    /// The soldiers a mission may send away, and those a threatened city needs but that may still
+    /// serve a mission where they stand. A soldier's own strength must not count for the city: it
+    /// would leave because the city looks safe, then come back because it isn't (#5444). Each one
+    /// that may leave weakens its city for the next, so two can't both leave on the other's account.
+    pub(crate) fn mission_soldiers<'u>(
+        &self,
+        army: &[&'u UnitView],
+    ) -> (Vec<&'u UnitView>, Vec<&'u UnitView>) {
+        let (v, cities, threat) = (self.view(), &self.ctx.own_cities, &self.ctx.threat);
+        let mut defense: Vec<i32> = cities.iter().map(|c| self.local_defense(c)).collect();
+        let (mut spare, mut posted) = (Vec::new(), Vec::new());
+        for &u in army {
+            let own = defense_power(v, u).max(attack_power(v, u));
+            // What `u` adds to each city's defence, as `local_defense` counts it.
+            let share = |i: usize| {
+                if u.pos.distance(cities[i].pos) <= 2 {
+                    own
+                } else {
+                    0
+                }
+            };
+            let helps = |i: &usize| u.pos.distance(cities[*i].pos) <= u.max_moves + 1;
+            if (0..cities.len())
+                .filter(helps)
+                .all(|i| threat[i] <= defense[i] - share(i))
+            {
+                (0..cities.len()).for_each(|i| defense[i] -= share(i));
+                spare.push(u);
+            } else if (0..cities.len())
+                .filter(helps)
+                .all(|i| threat[i] <= defense[i])
+            {
+                posted.push(u);
+            }
+        }
+        (spare, posted)
+    }
+
+    /// `posted` soldiers count where they stand and go nowhere.
+    pub(crate) fn mission_troops(&mut self, army: &[&UnitView], posted: &[&UnitView]) {
         let v = self.view();
         let mut steps = self.triumphs();
         for (m, d, p) in active(v).filter(|(_, _, p)| !p.done) {
@@ -2208,7 +2307,11 @@ impl Planner<'_> {
             if targets.is_empty() {
                 continue;
             }
-            let mut troops: Vec<_> = army.iter().copied().filter(|u| qualifies(u, d)).collect();
+            let on_post = (posted.iter())
+                .filter(|u| targets.contains(&u.pos) && self.exposure_at(u.pos) < u.hp);
+            let mut troops: Vec<_> = (army.iter().chain(on_post).copied())
+                .filter(|u| qualifies(u, d))
+                .collect();
             troops.sort_by_key(|u| {
                 (
                     targets.iter().map(|h| h.distance(u.pos)).min(),
@@ -2389,6 +2492,13 @@ impl Planner<'_> {
     /// Whether a mission asks for a city bought from a rival.
     pub(crate) fn mission_buys_city(&self) -> bool {
         self.mission_need(|d| matches!(d, Deed::Buy(_))) > 0
+    }
+
+    /// Whether an active `Take` mission names `city` and buying it counts toward the mission.
+    pub(crate) fn mission_buys_target(&self, city: CityId) -> bool {
+        self.plays_missions()
+            && named(self.view())
+                .any(|(_, t, terms)| t.city == city && t.taken.is_none() && terms.buyable())
     }
 }
 

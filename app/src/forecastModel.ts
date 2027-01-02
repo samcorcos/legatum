@@ -1,8 +1,10 @@
 // The combat forecast's words and numbers, with no JSX: what a fight does, said once and shared by the forecast card
 // (ui/ForecastCard.tsx) and the air wing's target list (ui/AirWing.tsx), so they never disagree. Combat has no roll (rules 103): each
 // chance is 0 or 100.
-import { ownerName as ownerNameOf } from './barbarians';
+import { campAt, ownerName as ownerNameOf } from './barbarians';
+import { campEntryText } from './campPrize';
 import { empireIfMet, factionIfMet, unmetPlayer } from './empires';
+import { hexEq } from './hex';
 import { withThe } from './resources';
 import type { BattleForecast, CityAssaultForecast, CombinedUnitForecast, Hex, Order, PlayerView, UnitView } from './types';
 import { attacksInMelee, itemName } from './data';
@@ -14,7 +16,7 @@ import { defenderAt, exactOdds } from './combat';
 import { peakAttackCost, previewPath } from './path';
 import { attackAftermath } from './aftermath';
 import { backlashText, fallBacklash } from './limitedWars';
-import { liberationLine, assaultSummary, attackerRisk, lastCityWarning, occupationLockWarning, cityFireOutcome, cityShotTarget, cityStrikeWarning, celticSack, forecastWinLabel, homecoming, homecomingLine, type AssaultHealth } from './ui/forecastWarnings';
+import { liberationLine, assaultSummary, attackerRisk, compassFrom, lastCityWarning, occupationLockWarning, cityFireOutcome, cityShotTarget, cityStrikeWarning, celticSack, forecastWinLabel, homecoming, homecomingLine, type AssaultHealth } from './ui/forecastWarnings';
 
 /** The target's name for titles ("Attack Sunken India"), never raw coordinates. */
 export function forecastTargetName(view: PlayerView, target: Hex): string | null {
@@ -378,7 +380,8 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
     ? 'Your unit stays beside the Mountain even if it wins.' : null;
   const approach = peak ? previewPath(view, unit.pos, target, orders, unit.id) : null;
   const landing = !peak ? target : approach?.length === 1 ? unit.pos : approach?.at(-2);
-  const aftermath = ranged || !landing || loss >= 100 || skippedAfterLethal ? null
+  const entrantBlocked = !!combinedMe && !!combined?.killed && combined.entrant != null && combined.entrant !== unit.id;
+  const aftermath = ranged || !landing || loss >= 100 || skippedAfterLethal || entrantBlocked ? null
     : attackAftermath(view, unit, target, combinedMe ? { ...f, win_chance: win } : f, hpAfter, win > 0 || (unfortified ?? 0) > 0, unfortified, landing);
   // Occupation lock experiment: a capture that can happen this turn also locks the capturing unit and freezes the city.
   // Taking an empire's last city eliminates it, which lifts the occupation lock at once: only one of the two rows applies.
@@ -549,6 +552,28 @@ export function combinedSummary(c: CombinedUnitForecast) {
     });
   }
   return { title, outcome, qualifier, tone, rows, totalCount };
+}
+
+/** When combined attacks destroy a visible barbarian camp's guard, says which unit enters and what clearing it gives. */
+export function combinedCampEntry(
+  view: PlayerView,
+  target: Hex | undefined,
+  c: CombinedUnitForecast,
+  selectedUnitId?: number,
+): string | null {
+  if (!target || !c.killed || c.entrant == null || !campAt(view, target)?.visible) return null;
+  const entrant = view.units.find((u) => u.id === c.entrant);
+  if (!entrant) return null;
+  const faction = view.players.find((p) => p.id === view.me)?.faction;
+  const name = itemName({ kind: 'Unit', unit: entrant.kind }, faction);
+  const melee = c.attacks.filter((a) => a.attack_kind === 'Melee');
+  const sameKind = melee.filter((a) => a.kind === entrant.kind).length > 1;
+  const who = entrant.id === selectedUnitId
+    ? `This ${name}`
+    : sameKind && !hexEq(entrant.pos, target)
+      ? `Your ${name} from the ${compassFrom(target, entrant.pos)}`
+      : `Your ${name}`;
+  return campEntryText(view, target, entrant.kind, who, melee.length > 1);
 }
 
 /** Whether capturing this city gives the unit's owner the original-capital VP to hold: it is a rival of the founder and does not hold the city already (core `scoring::capitals_held`). */

@@ -306,6 +306,7 @@ mod late_capture_value_tests {
                 demand: None,
                 targets: Vec::new(),
                 travellers: Default::default(),
+                gifts_back: Default::default(),
                 player: ENEMY,
                 chapter: HELD_FROM,
                 route: 1,

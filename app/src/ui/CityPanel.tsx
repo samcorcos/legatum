@@ -70,6 +70,7 @@ import type { AmountUnit } from './amountParts';
 import { ForeignCityActions } from './ForeignCityActions';
 import { CityBuy } from './CityBuy';
 import { capitalFallLine } from '../buyCity';
+import { cityInfiniteProjectStall, infiniteProjectHoldsMission, queueAfterMovingProjectToEnd } from '../orderConflicts';
 import { isHired } from '../hire';
 import { CityHire } from './HirePanel';
 import { RowDetails } from './RowDetails';
@@ -85,7 +86,7 @@ import { ammoniaPlant, cityCorridors, cityHasWorkingFactory, cityHasWorkingForge
 import { CityRunner, FocusPicker } from './ProvinceControls';
 import { nextInCities, openPanel } from '../map/empirePanelShown';
 import { isOccupied, occupiedLine, settleButton } from '../limitedWars';
-import { FORGE, foodEaten, governedNote, governorNext, mayJoinProvince, movesThisTurn, onlyGovernor, OWN_PICK_NOTE, playerQueue, provinceOf, runsItself } from '../provinces';
+import { FORGE, foodEaten, governedNote, governedWallsReason, governorNext, mayJoinProvince, movesThisTurn, onlyGovernor, OWN_PICK_NOTE, playerQueue, provinceOf, runsItself } from '../provinces';
 
 const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
 
@@ -1325,6 +1326,10 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
   // The mission's work comes before the queue (core `missions::fill`): the item under way says so, or the next one heads the list.
   const missionNext = city.owner === view.me && !tombStopped ? missionThen(view, city.id, orders ?? [], producing) : null;
   const missionNote = city.owner === view.me && !missionNext ? missionTag(view, city.id, orders ?? [], producing) : null;
+  const missionHeldByProject = !!missionNote && infiniteProjectHoldsMission(view, city, orders ?? [], producing);
+  const rawProjectStall = city.owner === view.me && !tombStopped ? cityInfiniteProjectStall(view, city, orders ?? [], owner?.faction) : null;
+  // Deduplicate: if the leading project already shows the mission-hold warning with Stop project, don't repeat a head stall banner.
+  const projectStall = rawProjectStall && !(missionHeldByProject && rawProjectStall.projectIndex === 0) ? rawProjectStall : null;
   const missionFirst = missionNext && <div className="cp-mission-next" data-testid="queue-mission"><Icon name={MISSION_ICON} size={12} className="ui-mark" /><b>{placedName(missionNext.next)}</b> for “{missionNext.name}”</div>;
   const saving = city.owner === view.me && !noGold ? savingWarning(view, orders ?? []) : null;
   const buyline = <div className="cp-buyline">
@@ -1337,6 +1342,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
   const held = isOccupied(city) && city.owner === view.me;
   const province = held || city.owner !== view.me || movesThisTurn(orders, 'RunByHand', city.id) ? undefined : provinceOf(view, city.id);
   const next = province ? governorNext(view, city, orders, queue) : null;
+  const wallsReason = province ? governedWallsReason(view, city) : null;
   const tombFinishes = tombStopped && !!producing && buildTurns === 1;
   // Nothing chosen and nothing queued: the heading below asks for the choice, so the empty bar and queue line would only
   // repeat it. What the city has stored stands beside the heading, unless the waste warning already gives the number.
@@ -1385,8 +1391,11 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
           value={isWall(producing) ? wallHealth : storedProduction} max={isWall(producing) ? wallMax || 1 : waitingCap !== null ? Math.max(1, waitingCap) : pendingQueue ? producing ? option?.cost ?? d.production_cost ?? 1 : d.idle_production_cap : d.production_cost ?? d.idle_production_cap} />}
 
         {province && d.governed && !buildChanged && <div className="cp-now-mission" data-testid="now-governed">{governedNote(faction, d.producing)}</div>}
+        {province && d.governed && !buildChanged && wallsReason && <div className="cp-now-mission" data-testid="now-governed-reason">{wallsReason}</div>}
         {province && !producing && !waitingQueue && <div className="cp-now-mission">The governor picks at turn end.</div>}
-        {missionNote && <div className="cp-now-mission" data-testid="now-mission"><Icon name={MISSION_ICON} size={12} className="ui-mark" />{missionNote}</div>}
+        {missionNote && (missionHeldByProject
+          ? <div className="production-warning cp-project-stall" data-testid="now-mission" role="status"><span><Icon name="ui-alert" size={12} className="ui-mark" /> {missionNote}</span>{!view.finished && !observerActive && <button type="button" className="btn" data-testid="mission-stop-project" onClick={() => changeQueue(queue.slice(1))}>Stop project</button>}</div>
+          : <div className="cp-now-mission" data-testid="now-mission"><Icon name={MISSION_ICON} size={12} className="ui-mark" />{missionNote}</div>)}
         {wallsBlocked && !tombStopped && <div className="cp-now-blocked" data-testid="now-walls-under-attack" role="status"><Icon name="ui-alert" size={11} className="ui-mark" />{WALLS_UNDER_ATTACK_NOTE}</div>}
 
         {industryMode && !godView && city.owner === view.me && d.buildings.includes('Factory') && (cityHasWorkingFactory(view, city.id)
@@ -1553,6 +1562,20 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
             ? <p className="queue-empty"><span className="lbl">Queue</span> Nothing after this · add from the list below</p>
           : <>
             <div className="queue-head"><span className="lbl">Next in queue</span><span className="queue-count-note">{behind} item{behind === 1 ? '' : 's'} · {(missionNote || missionNext) && !projectHolds(view, city.id, orders ?? [], producing) ? 'after the mission’s work' : 'builds in this order'}</span></div>
+            {projectStall && (() => {
+              const movedQueue = queueAfterMovingProjectToEnd(queue, projectStall.projectIndex);
+              const moveBlocker = queueEditBlocker(queueEditCtx, queue, movedQueue, { kind: 'move' });
+              const removeQueue = queue.filter((_, j) => j !== projectStall.projectIndex);
+              const removeBlocker = queueEditBlocker(queueEditCtx, queue, removeQueue, { kind: 'remove', index: projectStall.projectIndex });
+              return <div className="production-warning cp-project-stall" role="status" data-testid="infinite-project-stall">
+                <span><Icon name="ui-alert" size={12} className="ui-mark" /> {projectStall.text}</span>
+                {!view.finished && !moveBlocker
+                  ? <button type="button" className="btn" data-testid="infinite-project-move-end" onClick={() => changeQueue(movedQueue)}>Move to end</button>
+                  : !view.finished && !removeBlocker
+                    ? <button type="button" className="btn" data-testid="infinite-project-stop" onClick={() => changeQueue(removeQueue)}>Stop project</button>
+                    : null}
+              </div>;
+            })()}
             {missionFirst}
             <ol aria-label="Production queue" start={2}>
               {queue.map((item, i) => {

@@ -2815,6 +2815,16 @@ dialog.settings-modal {
   grid-column: 1 / -1;
   margin: 0;
 }
+.order-item .order-warning {
+  grid-column: 1 / -1;
+  margin: 2px 0 0;
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--bad);
+}
+.order-item .order-warning svg {
+  vertical-align: -2px;
+}
 .order-item .x {
   width: 20px;
   height: 20px;
@@ -3357,6 +3367,21 @@ dialog.settings-modal {
   .forecast { width: 368px; }
   .forecast-aftermath.severe, .forecast-fortify { margin-top: 4px; }
   .forecast-strike-math { line-height: 1.2; }
+  /* A last-city or Constantinople-fall capture carries the fall warning, conquest points, and VP line together (#4123, #5269).
+     Compact the warnings, spacing, and strength table so every line — including "cannot fire back" — stays readable at 1000x600. */
+  .forecast:not(.map-touch-card *):has([data-testid='forecast-last-city']) {
+    /* Both totals already appear above the health bars; keep every modifier. */
+    .forecast-head .forecast-kind:not(:has(.forecast-key)), .forecast-bd .bd-total { display: none; }
+    .forecast-vp { padding-block: 2px; }
+    .forecast-sides { padding-block: 5px; }
+    .fside-str { margin: 2px 0; }
+    .fside-hp { margin-top: 2px; }
+    .forecast-risk { font-size: 12px; line-height: 1.2; margin-bottom: 3px; }
+    .forecast-bd { padding-block: 4px; }
+    .forecast-bd .bd-title { padding-bottom: 1px; margin-bottom: 1px; font-size: 14px; }
+    .forecast-bd .bd-row:not(.bd-total) { min-height: 16px; line-height: 16px; gap: 4px; font-size: 12px; }
+    .forecast-foot { padding-bottom: 3px; }
+  }
   /* A capture adds the VP line and the occupation warning to the whole fight: the warning is set smaller and the strength rows tighter.
      The whole fight at a walled city (its Walls bar adds two rows to the sides) is as tall, so it takes the same trims. */
   .forecast .forecast-risk[data-testid='forecast-occupation-lock'] { font-size: 12px; line-height: 1.2; padding: 2px 0; }
@@ -3384,12 +3409,8 @@ dialog.settings-modal {
   /* The walled whole fight was still about 19 px over at 1000x600: it drops two lines that repeat numbers shown beside them, the "−N Walls"
      under "Walls 100 → 68" and the attacker's city-fire/attack split (the city-fire and shared-counterattack lines say it). */
   .forecast:has(.forecast-assault):has(.fside-walls-bar) :is([data-testid='forecast-defender-walls'] + .fside-delta, .fside-split) { display: none; }
-  /* The fall of Constantinople under a list of attacks (#4123); its other trims are below, at every height. */
-  .forecast:has(.forecast-assault-shares):has([data-testid='forecast-last-city']) {
-    .forecast-bd .bd-title { padding-bottom: 1px; margin-bottom: 1px; font-size: 14px; }
-    /* The names of the neighbours who may unite can take four lines. */
-    .forecast-included, .forecast-head .forecast-kind:not(:has(.forecast-key)) { display: none; }
-  }
+  /* The fall of Constantinople under a list of attacks (#4123): the names of the neighbours who may unite can take four lines. */
+  .forecast:has(.forecast-assault-shares):has([data-testid='forecast-last-city']) .forecast-included { display: none; }
   /* Use narrow side margins even at normal desktop width. With seven attacks and long names,
      extra lines would push the last strength modifier out of the card at 1000x600 (#2539, #3903). */
   .forecast:not(.map-touch-card *):has(.forecast-assault-shares):has(.fside-walls-bar) {

@@ -176,12 +176,60 @@ struct Builder<'a> {
 impl<'a> Builder<'a> {
     fn new(lots: &'a [Lot], site: Site<'a>) -> Self {
         let middle = square(site.tile);
-        let around: Vec<_> = (STAGES.iter())
+        let scale = towns::walls("ancient");
+        let max_reach = towns::reach(0, STAGES[STAGES.len() - 1].0.into(), true);
+        let reach_8 = towns::reach(0, STAGES[2].0.into(), true);
+        let mut around: Vec<_> = (STAGES.iter())
             .map(|&(from, _)| {
                 let reach = towns::reach(0, from.into(), true);
-                Walls::widest(towns::walls("ancient"), &Room { reach, ..site.room })
+                Walls::widest(scale, &Room { reach, ..site.room })
             })
             .collect();
+        // Keep open villages (`site.walls.is_none()`) identical to their existing house plots, and
+        // keep full opposite-side depth when neighbouring sides are closed (`site.room.shut != 0`).
+        // On open-surround walled tiles, shape stage-2/3 envelopes along the village's main outgoing
+        // path while preserving north temple and pop-4/5 palace clearance, then nest every stage.
+        if site.walls.is_some() {
+            if site.room.shut == 0 {
+                let dry_max = Room {
+                    reach: max_reach,
+                    shut: 0,
+                    dry: &|_| f32::MAX,
+                };
+                let dry_8 = Room {
+                    reach: reach_8,
+                    shut: 0,
+                    dry: &|_| f32::MAX,
+                };
+                let widest_max = Walls::widest(scale, &dry_max);
+                let first = *pick(&[0, 1, 2, 3, 4, 5], rnd(site.tile as i64, 0, 2000) as f32);
+                let keep = (1u8 << 4) | (1u8 << first);
+                let temple_box = [[-7.8f32, -30.8], [7.8, -30.8], [7.8, -15.6], [-7.8, -15.6]];
+                let base =
+                    Walls::mark_out_where(site.tile, scale, &dry_max, 0.83, keep, keep, |w| {
+                        let r8 = w.fit_into(max_reach, &dry_8);
+                        w.ground() >= 0.955 * widest_max.ground()
+                            && temple_box.iter().all(|&p| r8.holds(p))
+                            && around[1].towers().iter().all(|&c| r8.outside(c) <= 0.)
+                    });
+                for (stage, &(from, _)) in STAGES.iter().enumerate().skip(2) {
+                    let reach = towns::reach(0, from.into(), true);
+                    let room = Room { reach, ..site.room };
+                    if !around[stage]
+                        .towers()
+                        .iter()
+                        .any(|&p| (site.room.dry)(p) < 5.)
+                    {
+                        around[stage] = base.fit_into(max_reach, &room);
+                    }
+                }
+            }
+            for s in (0..3).rev() {
+                let reach = towns::reach(0, STAGES[s].0.into(), true);
+                let room = Room { reach, ..site.room };
+                around[s] = around[s].within(&around[s + 1], &room);
+            }
+        }
         Builder {
             site,
             lots,
@@ -301,10 +349,15 @@ impl<'a> Builder<'a> {
         (new.across >> side & 1 == 0).then_some(new)
     }
 
-    /// Whether the Walls a town may get at this size would hold it.
+    /// Whether the Walls a town may get at this size would hold it (and every later size when walled).
     fn held(&self, p: &Place, stage: usize) -> bool {
         let own = p.reach(&self.lots[p.lot], self.site.scale * p.large);
-        own.iter().all(|&c| self.lines[stage].hold(c))
+        if self.site.walls.is_some() {
+            own.iter()
+                .all(|&c| self.lines[stage..].iter().all(|l| l.hold(c)))
+        } else {
+            own.iter().all(|&c| self.lines[stage].hold(c))
+        }
     }
 
     /// The tries for the `nth` place of a great building, without those where a garrison stands. They are the same however the paths
@@ -780,49 +833,99 @@ impl<'a> Builder<'a> {
             let inside = inside.filter(|h| !stood.iter().any(|g| g.own.meets(&h.own, 0.3)));
             let inside = inside.count();
             let most = homes(until) * WALLED / 5 + 12;
-            // First some near the Walls, so that these go further round a larger town, then along the paths, and then wherever no path
-            // comes to.
             let far = towns::reach(0, from.into(), true);
             let begun = town.houses.len();
             let many = |town: &Builder| inside + town.houses.len() - begun;
-            let few = most.min(inside + 8);
-            for k in 0..900 {
-                let (least, most) = if k < 300 { (0.44, few) } else { (0., most) };
-                if k == 300 {
-                    for (again, (s, spot)) in
-                        (3..6).flat_map(|again| spots.iter().enumerate().map(move |s| (again, s)))
-                    {
-                        if many(&town) >= most {
-                            break;
-                        }
-                        if used[s] {
-                            continue;
-                        }
-                        let n = spot.n + 100_000 * again;
-                        let lot = *pick(&plain, town.dice(17, n));
-                        let taken = &mut taken[(again - 3) * spots.len() + s];
-                        let new = town.beside(spot, lot, (n, again - 3), side, stage, taken);
-                        if let Some(own) = new.filter(|h| self.held(&h.own, stage)) {
-                            used[s] = true;
-                            town.houses.push(own);
+            if self.site.walls.is_none() {
+                // Unwalled towns keep their exact original reserve layout and order.
+                let few = most.min(inside + 8);
+                for k in 0..900 {
+                    let (least, most) = if k < 300 { (0.44, few) } else { (0., most) };
+                    if k == 300 {
+                        for (again, (s, spot)) in (3..6)
+                            .flat_map(|again| spots.iter().enumerate().map(move |s| (again, s)))
+                        {
+                            if many(&town) >= most {
+                                break;
+                            }
+                            if used[s] {
+                                continue;
+                            }
+                            let n = spot.n + 100_000 * again;
+                            let lot = *pick(&plain, town.dice(17, n));
+                            let taken = &mut taken[(again - 3) * spots.len() + s];
+                            let new = town.beside(spot, lot, (n, again - 3), side, stage, taken);
+                            if let Some(own) = new.filter(|h| self.held(&h.own, stage)) {
+                                used[s] = true;
+                                town.houses.push(own);
+                            }
                         }
                     }
+                    if many(&town) >= most {
+                        continue;
+                    }
+                    let n = 1_000_000 * (stage + 1) + k;
+                    let a = town.dice(64, n) * TAU;
+                    let out = far * (least + (1. - least) * town.dice(65, n)).sqrt();
+                    let at = [out * a.cos(), out * a.sin()];
+                    let lot = *pick(&plain, town.dice(17, n));
+                    let own = town.place(lot, at, front(a, town.dice(12, n)), 1.);
+                    let low = self.lots[lot].high * self.site.scale < LOW;
+                    if (low || own.distance([0.; 2]) > PARADE)
+                        && self.held(&own, stage)
+                        && town.clear(&own, (stage, 8.), VERGE, 0.4)
+                    {
+                        town.houses.push(town.spoken(own, &own, from));
+                    }
                 }
-                if many(&town) >= most {
-                    continue;
-                }
-                let n = 1_000_000 * (stage + 1) + k;
-                let a = town.dice(64, n) * TAU;
-                let out = far * (least + (1. - least) * town.dice(65, n)).sqrt();
-                let at = [out * a.cos(), out * a.sin()];
-                let lot = *pick(&plain, town.dice(17, n));
-                let own = town.place(lot, at, front(a, town.dice(12, n)), 1.);
-                let low = self.lots[lot].high * self.site.scale < LOW;
-                if (low || own.distance([0.; 2]) > PARADE)
-                    && self.held(&own, stage)
-                    && town.clear(&own, (stage, 8.), VERGE, 0.4)
+            } else {
+                // Walled towns fill along their own paths first, then into gaps inside the shaped wall.
+                for (again, (s, spot)) in
+                    (3..6).flat_map(|again| spots.iter().enumerate().map(move |s| (again, s)))
                 {
-                    town.houses.push(town.spoken(own, &own, from));
+                    if many(&town) >= most {
+                        break;
+                    }
+                    if used[s] {
+                        continue;
+                    }
+                    let n = spot.n + 100_000 * again;
+                    let lot = *pick(&plain, town.dice(17, n));
+                    let taken = &mut taken[(again - 3) * spots.len() + s];
+                    let new = town.beside(spot, lot, (n, again - 3), side, stage, taken);
+                    if let Some(own) = new.filter(|h| self.held(&h.own, stage)) {
+                        used[s] = true;
+                        town.houses.push(own);
+                    }
+                }
+                let stage_houses: Vec<&Spoken<Place>> = houses
+                    .iter()
+                    .filter(|h| h.from <= until && self.held(&h.own, stage))
+                    .collect();
+                for k in 0..1600 {
+                    if many(&town) >= most {
+                        break;
+                    }
+                    let n = 1_000_000 * (stage + 1) + k;
+                    let a = town.dice(64, n) * TAU;
+                    let at = if k < 1000 && !stage_houses.is_empty() {
+                        let host = stage_houses[k % stage_houses.len()].own.at;
+                        let off = 3.5 + 4.5 * town.dice(65, n);
+                        [host[0] + off * a.cos(), host[1] + off * a.sin()]
+                    } else {
+                        let cap = if k < 1300 { 0.78 } else { 0.94 };
+                        let out = far * cap * town.dice(65, n).sqrt();
+                        [out * a.cos(), out * a.sin()]
+                    };
+                    let lot = *pick(&plain, town.dice(17, n));
+                    let own = town.place(lot, at, front(a, town.dice(12, n)), 1.);
+                    let low = self.lots[lot].high * self.site.scale < LOW;
+                    if (low || own.distance([0.; 2]) > PARADE)
+                        && self.held(&own, stage)
+                        && town.clear(&own, (stage, 8.), VERGE, 0.4)
+                    {
+                        town.houses.push(town.spoken(own, &own, from));
+                    }
                 }
             }
             // Then small ones where no road can come, until there are as many of those as the town has without Walls. Its houses there
@@ -835,12 +938,23 @@ impl<'a> Builder<'a> {
             };
             let clear = town.houses[stood.len()..].iter().filter(clear);
             let mut short = homes(until).saturating_sub(clear.count());
-            for k in 1000..5000 {
+            let backup_end = if self.site.walls.is_some() {
+                12_000
+            } else {
+                5000
+            };
+            for k in 1000..backup_end {
                 if short == 0 {
                     break;
                 }
                 let n = 1_000_000 * (stage + 1) + k;
-                let (a, out) = (town.dice(64, n) * TAU, far * town.dice(65, n).sqrt());
+                let a = town.dice(64, n) * TAU;
+                let cap = if self.site.walls.is_some() && k < 5000 {
+                    0.76
+                } else {
+                    1.0
+                };
+                let out = far * cap * town.dice(65, n).sqrt();
                 let lot = *pick(&plain[..plain.len().div_ceil(3)], town.dice(17, n));
                 let own = town.place(
                     lot,
@@ -848,7 +962,12 @@ impl<'a> Builder<'a> {
                     front(a, town.dice(12, n)),
                     1.,
                 );
-                if !self.held(&own, stage) || !town.clear(&own, (stage, 8.), VERGE, 0.3) {
+                let (verge, apart) = if self.site.walls.is_some() && k >= 4500 {
+                    (0.45, 0.1)
+                } else {
+                    (VERGE, 0.3)
+                };
+                if !self.held(&own, stage) || !town.clear(&own, (stage, 8.), verge, apart) {
                     continue;
                 }
                 let new = town.spoken(own, &own, from);
@@ -1041,6 +1160,11 @@ struct Inside {
     trees: Vec<Tree>,
 }
 
+struct WalledInside {
+    inside: Inside,
+    rings: [Walls; 4],
+}
+
 /// Every place there is for a town on a hex, in the order they come. It goes by the land alone. Who lives there, the roads, the sides
 /// that are shut and the Walls only choose from it ([`Layout::show`]), so none of them moves a house.
 pub struct Layout {
@@ -1052,6 +1176,7 @@ pub struct Layout {
     gardens: Vec<Option<Spoken<Garden>>>,
     trees: Vec<Tree>,
     inside: OnceCell<Inside>,
+    walled_inside: OnceCell<WalledInside>,
 }
 
 /// The same hex, whatever comes to it.
@@ -1085,45 +1210,309 @@ impl Layout {
             gardens: town.gardens,
             trees,
             inside: OnceCell::new(),
+            walled_inside: OnceCell::new(),
         }
     }
 
     /// Whether all that a town with these roads, shut sides and Walls needs is worked out.
     pub fn knows(&self, roads: u8, shut: u8, walled: bool) -> bool {
-        (roads, shut, walled) == (0, 0, false) || self.inside.get().is_some()
+        if walled {
+            self.walled_inside.get().is_some()
+                && ((roads, shut) == (0, 0) || self.inside.get().is_some())
+        } else {
+            (roads, shut) == (0, 0) || self.inside.get().is_some()
+        }
+    }
+
+    fn build_inside(&self, lots: &[Lot], base_site: Site) -> Inside {
+        let mut town = Builder::new(lots, base_site);
+        town.lanes = self.lanes.clone();
+        let spots = town.spots();
+        let mut great = self.great.clone();
+        town.move_in(&mut great, &self.houses, true);
+        let spare = town.spare(&self.houses, &great, (self.side, &spots, &self.used));
+        town.houses = [&great.concat()[..], &self.houses, &spare].concat();
+        let trees = town.trees(great.iter().flatten().count());
+        // In the town without Walls they keep off all that could ever stand there, and near one of its houses.
+        let open = |h: &Spoken<Place>| {
+            let meets = |o: &Place| o.meets(&h.own, 0.3);
+            let near = |o: &&Spoken<Place>| o.from <= h.from && o.own.distance(h.own.at) < 6.;
+            let small = stage(h.from) < 2;
+            (h.own.corners(0.).iter()).all(|&c| town.land(c, stage(h.from), 0.))
+                && !(small && GUARDS.iter().any(|&g| h.own.distance(g) <= GUARD))
+                && self.houses.iter().any(|o| near(&o))
+                && !self.great.iter().flatten().any(|o| meets(&o.own))
+                && !self.gardens.iter().flatten().any(|g| meets(&g.own.bed))
+                && !self.trees.iter().any(|t| meets(&t.tree.own))
+                && (self.lanes.iter().flatten()).all(|&at| h.own.distance(at) > VERGE)
+        };
+        let spare = spare.into_iter().map(|h| (h, open(&h))).collect();
+        Inside {
+            great,
+            lanes: town.lanes,
+            spare,
+            trees,
+        }
     }
 
     fn inside(&self, lots: &[Lot], site: &Site) -> &Inside {
-        self.inside.get_or_init(|| {
-            let mut town = Builder::new(lots, bare(site));
-            town.lanes = self.lanes.clone();
-            let spots = town.spots();
-            let mut great = self.great.clone();
-            town.move_in(&mut great, &self.houses, true);
-            let spare = town.spare(&self.houses, &great, (self.side, &spots, &self.used));
-            town.houses = [&great.concat()[..], &self.houses, &spare].concat();
-            let trees = town.trees(great.iter().flatten().count());
-            // In the town without Walls they keep off all that could ever stand there, and near one of its houses.
-            let open = |h: &Spoken<Place>| {
-                let meets = |o: &Place| o.meets(&h.own, 0.3);
-                let near = |o: &&Spoken<Place>| o.from <= h.from && o.own.distance(h.own.at) < 6.;
-                let small = stage(h.from) < 2;
-                (h.own.corners(0.).iter()).all(|&c| town.land(c, stage(h.from), 0.))
-                    && !(small && GUARDS.iter().any(|&g| h.own.distance(g) <= GUARD))
-                    && self.houses.iter().any(|o| near(&o))
-                    && !self.great.iter().flatten().any(|o| meets(&o.own))
-                    && !self.gardens.iter().flatten().any(|g| meets(&g.own.bed))
-                    && !self.trees.iter().any(|t| meets(&t.tree.own))
-                    && (self.lanes.iter().flatten()).all(|&at| h.own.distance(at) > VERGE)
+        self.inside
+            .get_or_init(|| self.build_inside(lots, bare(site)))
+    }
+
+    fn walled_inside(&self, lots: &[Lot], site: &Site) -> &WalledInside {
+        self.walled_inside.get_or_init(|| {
+            let walled_bare = Site {
+                walls: Some(towns::walls("ancient")),
+                ..bare(site)
             };
-            let spare = spare.into_iter().map(|h| (h, open(&h))).collect();
-            Inside {
-                great,
-                lanes: town.lanes,
-                spare,
-                trees,
-            }
+            let inside = self.build_inside(lots, walled_bare);
+            let town = Builder::new(lots, walled_bare);
+            let open_inside = self.inside(lots, site);
+            let rings = self.compute_walled_rings(
+                lots,
+                &walled_bare,
+                &town,
+                &inside,
+                &inside.great,
+                open_inside,
+                &self.great,
+                3,
+            );
+            let rings: [Walls; 4] = rings.try_into().unwrap();
+            WalledInside { inside, rings }
         })
+    }
+
+    /// Sort spare and later houses by the earliest stage where they can stand.
+    fn sorted_spare<'a>(
+        &'a self,
+        inside: &'a Inside,
+        town: &Builder,
+        size: usize,
+        walled: bool,
+    ) -> Vec<(usize, &'a Spoken<Place>)> {
+        let usable = |h: &Spoken<Place>, s: usize| {
+            let held = !walled || town.held(&h.own, s);
+            let early = || walled && (s > 1 || town.small(&h.own));
+            held && (stage(h.from) <= s || early())
+        };
+        let mut list: Vec<_> = inside
+            .spare
+            .iter()
+            .filter(|(_, open)| walled || *open)
+            .map(|(h, _)| h)
+            .chain(&self.houses)
+            .filter_map(|h| Some(((0..=size).find(|&s| usable(h, s))?, h)))
+            .collect();
+        list.sort_by_key(|h| h.0);
+        list
+    }
+
+    /// Shared building-selection pass used by both `set_out` and the 64-road walled ring union.
+    #[allow(clippy::too_many_arguments)]
+    fn select_places<'a>(
+        &'a self,
+        great: &Great,
+        spare_list: Option<&[(usize, &'a Spoken<Place>)]>,
+        lazy_spare: impl FnOnce() -> Vec<(usize, &'a Spoken<Place>)>,
+        house_held: Option<&[[bool; 4]]>,
+        people: u8,
+        roads: u8,
+        shut: u8,
+        walled: bool,
+        out: &mut Vec<Place>,
+    ) {
+        let size = stage(people);
+        let stands = |across: u8, past: u8| across & roads == 0 && (walled || past & shut == 0);
+        let great_ones: Vec<Spoken<Place>> = great
+            .iter()
+            .filter_map(|all| all.iter().find(|h| stands(h.across, h.past)).copied())
+            .collect();
+        let free = |p: &Place| !great_ones.iter().any(|g| g.own.meets(p, 0.3));
+        let mut kept = Vec::new();
+        for all in great {
+            let stood = all.iter().position(|h| stands(h.across, h.past));
+            kept.extend_from_slice(&all[..stood.map_or(all.len(), |k| k + 1)]);
+        }
+        let held_at = |idx: usize, s: usize| match house_held {
+            Some(held) if walled => held[idx][s],
+            _ => true,
+        };
+        let (mut gaps, mut lost) = (0usize, 0usize);
+        for ppl in 1..=people {
+            let st = stage(ppl);
+            let mut had = 0usize;
+            let mut took = 0usize;
+            for (idx, h) in self.houses.iter().enumerate() {
+                if h.from <= ppl {
+                    if held_at(idx, st) {
+                        had += 1;
+                    }
+                    took += 1;
+                    if took == homes(ppl) {
+                        break;
+                    }
+                }
+            }
+            if walled {
+                gaps = gaps.max((homes(ppl) * WALLED / 5).saturating_sub(had));
+            }
+            let mut left = 0usize;
+            let mut taken_ok = 0usize;
+            for (idx, h) in self.houses.iter().enumerate() {
+                if h.from <= ppl && stands(h.across, h.past) {
+                    taken_ok += 1;
+                    if held_at(idx, st)
+                        && free(&h.own)
+                        && !kept.iter().any(|o| o.own.meets(&h.own, 0.3))
+                    {
+                        left += 1;
+                    }
+                    if taken_ok == homes(ppl) {
+                        break;
+                    }
+                }
+            }
+            lost = lost.max(had.saturating_sub(left));
+        }
+        let more = gaps + lost;
+        for h in &great_ones {
+            if h.from <= people {
+                out.push(h.own);
+            }
+        }
+        let mut taken_ok = 0usize;
+        for (idx, h) in self.houses.iter().enumerate() {
+            if h.from <= people && stands(h.across, h.past) {
+                taken_ok += 1;
+                if held_at(idx, size) && free(&h.own) {
+                    out.push(h.own);
+                }
+                if taken_ok == homes(people) {
+                    break;
+                }
+            }
+        }
+        if more > 0 {
+            let owned;
+            let list = match spare_list {
+                Some(list) => list,
+                None => {
+                    owned = lazy_spare();
+                    &owned
+                }
+            };
+            let here = out.len();
+            for &(_, h) in list {
+                if out.len() == here + more {
+                    break;
+                }
+                if free(&h.own) && stands(h.across, h.past) && !out.contains(&h.own) {
+                    out.push(h.own);
+                }
+            }
+        }
+    }
+
+    /// Compute nested final walls for stages `0..=max_stage` over the union of all 64 road masks,
+    /// ensuring each stage's final wall contains the previous stage's final wall and stays road-invariant.
+    #[allow(clippy::too_many_arguments)]
+    fn compute_walled_rings(
+        &self,
+        lots: &[Lot],
+        site: &Site,
+        town: &Builder,
+        walled_inside: &Inside,
+        walled_great: &Great,
+        open_inside: &Inside,
+        open_great: &Great,
+        max_stage: usize,
+    ) -> Vec<Walls> {
+        let on_square = |l: &Lot| !l.house && l.from < 3.5 && l.half[0] * l.half[1] < 4.;
+        let middle = square(site.tile);
+        let sq_place = lots
+            .iter()
+            .position(on_square)
+            .filter(|_| town.land(middle, 0, 0.))
+            .map(|lot| town.place(lot, middle, 0., 1.));
+        let house_held: Vec<[bool; 4]> = self
+            .houses
+            .iter()
+            .map(|h| std::array::from_fn(|s| town.held(&h.own, s)))
+            .collect();
+        let other = |p: &Place| !walled_great.iter().flatten().any(|g| g.own.lot == p.lot);
+        let mut rings: Vec<Walls> = Vec::with_capacity(max_stage + 1);
+        let mut buf = Vec::new();
+        for (s, &(from, _)) in STAGES.iter().enumerate().take(max_stage + 1) {
+            let until = STAGES.get(s + 1).map_or(HOMES.len() as u8, |n| n.0 - 1);
+            let walled_spare = self.sorted_spare(walled_inside, town, s, true);
+            let open_spare = self.sorted_spare(open_inside, town, s, false);
+            let mut seen: Vec<Place> = Vec::new();
+            let mut add = |p: Place| {
+                if !seen.contains(&p) {
+                    seen.push(p);
+                }
+            };
+            if let Some(p) = sq_place {
+                add(p);
+            }
+            for roads in 0..64u8 {
+                buf.clear();
+                self.select_places(
+                    walled_great,
+                    Some(&walled_spare),
+                    Vec::new,
+                    Some(&house_held),
+                    until,
+                    roads,
+                    site.room.shut,
+                    true,
+                    &mut buf,
+                );
+                for &p in &buf {
+                    add(p);
+                }
+                if (roads, site.room.shut) != (0, 0) {
+                    let g_ones: Vec<Spoken<Place>> = walled_great
+                        .iter()
+                        .filter_map(|all| all.iter().find(|h| h.across & roads == 0).copied())
+                        .collect();
+                    buf.clear();
+                    self.select_places(
+                        open_great,
+                        Some(&open_spare),
+                        Vec::new,
+                        None,
+                        until,
+                        roads,
+                        site.room.shut,
+                        false,
+                        &mut buf,
+                    );
+                    for &p in &buf {
+                        if lots[p.lot].house
+                            && other(&p)
+                            && town.held(&p, s)
+                            && !g_ones.iter().any(|g| g.own.meets(&p, 0.3))
+                        {
+                            add(p);
+                        }
+                    }
+                }
+            }
+            let all: Vec<_> = seen
+                .into_iter()
+                .flat_map(|p| p.reach(&lots[p.lot], site.scale * p.large))
+                .collect();
+            let room_s = Room {
+                reach: towns::reach(0, from.into(), true),
+                ..site.room
+            };
+            let prev = rings.last();
+            rings.push(town.around[s].clone().round_fitted(&all, &room_s, prev));
+        }
+        rings
     }
 
     /// The town that so many people have here, on ground this dark.
@@ -1138,7 +1527,7 @@ impl Layout {
         let (size, walled) = (stage(people), site.walls.is_some());
         let mut town = Builder::new(lots, *site);
         let (great, lanes, trees) = if walled {
-            let own = self.inside(lots, site);
+            let own = &self.walled_inside(lots, site).inside;
             (&own.great, &own.lanes, &own.trees)
         } else {
             (&self.great, &self.lanes, &self.trees)
@@ -1153,45 +1542,10 @@ impl Layout {
             across & site.roads == 0 && (walled || past & site.room.shut == 0)
         };
         let holds = |p: &Place, stage: usize| !walled || town.held(p, stage);
-        // Of its places each great building stands in the first that no road runs through, and keeps that ground before it comes.
         let great_ones: Vec<Spoken<Place>> = (great.iter())
             .filter_map(|all| all.iter().find(|h| stands(h.across, h.past)).copied())
             .collect();
         let free = |p: &Place| !great_ones.iter().any(|g| g.own.meets(p, 0.3));
-        // The first houses by the number of its people, with Walls or without. Those the Walls leave out are gone.
-        let houses = |people: u8| {
-            let own = self
-                .houses
-                .iter()
-                .filter(move |h| h.from <= people && stands(h.across, h.past));
-            let own = own.take(homes(people)).map(|h| h.own);
-            own.filter(move |p| holds(p, stage(people)) && free(p))
-        };
-        // Others stand in for those that a road, a side or a great building took, and fill the gaps inside Walls. There are never fewer
-        // of them in a larger town or beside a new road.
-        // A house that comes back where such a building stood before the road came still counts as taken, or another would go for it.
-        let left = |all: &Vec<Spoken<Place>>| {
-            let stood = all.iter().position(|h| stands(h.across, h.past));
-            all[..stood.map_or(all.len(), |k| k + 1)].to_vec()
-        };
-        let kept = great.each_ref().map(left).concat();
-        let (mut gaps, mut lost) = (0, 0);
-        for people in 1..=people {
-            let first = self.houses.iter().filter(|h| h.from <= people);
-            let first = first.take(homes(people));
-            let had = first.filter(|h| holds(&h.own, stage(people))).count();
-            if walled {
-                gaps = gaps.max((homes(people) * WALLED / 5).saturating_sub(had));
-            }
-            let left = houses(people).filter(|p| !kept.iter().any(|g| g.own.meets(p, 0.3)));
-            lost = lost.max(had.saturating_sub(left.count()));
-        }
-        let more = gaps + lost;
-        // Inside Walls a house that comes with a larger size may come early, if it has room in this one.
-        let usable = |h: &Spoken<Place>, size: usize| {
-            let early = || walled && (size > 1 || town.small(&h.own));
-            holds(&h.own, size) && (stage(h.from) <= size || early())
-        };
         let mut places = vec![];
         let on_square = |l: &Lot| !l.house && l.from < 3.5 && l.half[0] * l.half[1] < 4.;
         let middle = square(site.tile);
@@ -1201,42 +1555,37 @@ impl Layout {
         {
             places.push(town.place(lot, middle, 0., 1.));
         }
-        places.extend(
-            great_ones
+        let house_held: Option<Vec<[bool; 4]>> = walled.then(|| {
+            self.houses
                 .iter()
-                .filter(|h| h.from <= people)
-                .map(|h| h.own),
+                .map(|h| std::array::from_fn(|s| town.held(&h.own, s)))
+                .collect()
+        });
+        self.select_places(
+            &great,
+            None,
+            || {
+                let ins = if walled {
+                    &self.walled_inside(lots, site).inside
+                } else {
+                    self.inside(lots, site)
+                };
+                self.sorted_spare(ins, &town, size, walled)
+            },
+            house_held.as_deref(),
+            people,
+            site.roads,
+            site.room.shut,
+            walled,
+            &mut places,
         );
-        places.extend(houses(people));
-        if more > 0 {
-            // In the order of the first size whose Walls have room for them, so that none that comes late pushes out another, and last
-            // those that come with more people anyway.
-            let spare = (self.inside(lots, site).spare.iter())
-                .filter(|(_, open)| walled || *open)
-                .map(|(h, _)| h)
-                .chain(&self.houses);
-            let spare = spare.filter(|h| free(&h.own));
-            let mut spare: Vec<_> = spare
-                .filter_map(|h| Some(((0..=size).find(|&s| usable(h, s))?, h)))
-                .collect();
-            spare.sort_by_key(|h| h.0);
-            let here = places.len();
-            for (_, h) in spare {
-                if places.len() == here + more {
-                    break;
-                }
-                if stands(h.across, h.past) && !places.contains(&h.own) {
-                    places.push(h.own);
-                }
-            }
-        }
         // Those that stood in before the Walls came stay, too.
         if walled && (site.roads, site.room.shut) != (0, 0) {
-            let site = Site {
+            let open_site = Site {
                 walls: None,
                 ..*site
             };
-            let before = self.set_out(lots, people, dark, &site).places;
+            let before = self.set_out(lots, people, dark, &open_site).places;
             let other = |p: &Place| !great.iter().flatten().any(|g| g.own.lot == p.lot);
             for p in before {
                 if lots[p.lot].house
@@ -1255,15 +1604,36 @@ impl Layout {
             .map(|g| g.own)
             .filter(|g| free(&g.bed))
             .collect();
-        // Walls go round all that could stand there, so that they are the same whatever roads there are.
+        // Walls go round only the buildings that can actually stand at this stage under any road set,
+        // nested across stages so growth never moves a wall inward and adding a road never moves it.
         let walls = walled.then(|| {
-            let own = (great.iter().flatten()).filter(|h| h.from <= people && holds(&h.own, size));
-            let spare = self.inside(lots, site).spare.iter().map(|(h, _)| h);
-            let rest = self.houses.iter().chain(spare).filter(|h| usable(h, size));
-            let all: Vec<_> = (own.chain(rest).map(|h| h.own))
-                .flat_map(|p| p.reach(&lots[p.lot], site.scale * p.large))
-                .collect();
-            town.around[size].clone().round(&all, &site.room)
+            if site.room.shut == 0 {
+                self.walled_inside(lots, site).rings[size].clone()
+            } else {
+                let walled_inside = &self.walled_inside(lots, site).inside;
+                let open_inside = self.inside(lots, site);
+                let mut open_great = self.great.clone();
+                let mut open_town = Builder::new(
+                    lots,
+                    Site {
+                        walls: None,
+                        ..*site
+                    },
+                );
+                open_town.lanes = self.lanes.clone();
+                open_town.move_in(&mut open_great, &self.houses, false);
+                let mut rings = self.compute_walled_rings(
+                    lots,
+                    site,
+                    &town,
+                    walled_inside,
+                    &great,
+                    open_inside,
+                    &open_great,
+                    size,
+                );
+                rings.pop().unwrap()
+            }
         });
         let within = |p: &Place| {
             let reach = || p.reach(&lots[p.lot], site.scale * p.large);
@@ -1687,7 +2057,7 @@ mod tests {
                     let outside = |p: &Place| !walls.held(p, stage(people));
                     let great = |p: &&Place| is_great(&lots[p.lot]);
                     let all = lost(&lots, &old, &new);
-                    let temples = &layout.inside.get().unwrap().great[1];
+                    let temples = &layout.walled_inside.get().unwrap().inside.great[1];
                     for p in &all {
                         let own = match lots[p.lot].model.as_str() {
                             "hall" => 0,
@@ -1707,7 +2077,7 @@ mod tests {
                         // a road runs through every place it has inside the Walls.
                         let moved = !great(p) || new.places.iter().any(|o| o.lot == p.lot);
                         if !moved && lots[p.lot].model == "palace" {
-                            let own = &layout.inside.get().unwrap().great[2];
+                            let own = &layout.walled_inside.get().unwrap().inside.great[2];
                             // `walls` only lends its roads here.
                             let crossed =
                                 |o: &Spoken<Place>| walls.spoken(0, &o.own, 0).across & roads != 0;
@@ -1722,7 +2092,7 @@ mod tests {
                     let fewer = count(&lots, &old).saturating_sub(count(&lots, &new));
                     if fewer > 0 {
                         // Every house there is for this hex stands there, or something is in its way.
-                        let spare = &layout.inside.get().unwrap().spare;
+                        let spare = &layout.walled_inside.get().unwrap().inside.spare;
                         for h in layout.houses.iter().chain(spare.iter().map(|(h, _)| h)) {
                             let late = stage(h.from) > stage(people) && !walls.small(&h.own);
                             let mut great = full.places.iter().filter(great);

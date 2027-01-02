@@ -165,6 +165,7 @@ export interface CombinedUnitForecast {
   total_reply: number;
   attacks: CombinedAttacker[];
   city_fire?: CombinedCityFire[];
+  entrant?: number | null;
 }
 export type BuildingKind =
   | 'RiceStorehouse'
@@ -808,6 +809,8 @@ export interface CityDetail {
   normal_speed?: { yields: CityYields; turns: number | null };
   /** What the governor builds next if nobody orders anything. */
   governor_next?: ProductionItem;
+  /** The border neighbour within 4 tiles when the governor picked Walls. */
+  governor_walls_neighbour?: PlayerId;
   /** The governor asks whether to build a Forge here. */
   asks_forge?: boolean;
 }
@@ -1598,6 +1601,8 @@ export interface MissionView {
   demand?: MissionDemand;
   /** Your units on its journey, with the cities each has been to. */
   travellers?: [UnitId, CityId[]][];
+  /** Rival teams whose gift balance is below 0, with the Gold to make up first; your own active missions only. */
+  gifts_back?: [TeamId, number][];
   /** Your team's missions under way. */
   deeds?: DeedProgress[];
   /** What its city makes next for it, by itself; your own missions under way only. */

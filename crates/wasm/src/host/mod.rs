@@ -1423,10 +1423,12 @@ impl Host {
                 deal_quotes: true,
                 deal_quote_gpt: true,
                 deal_quote_trade: true,
+                deal_quote_teammates: true,
                 observer_perspectives: true,
                 combined_forecast: true,
                 raze_aircraft: true,
                 pause: true,
+                settlement_quotes: true,
             };
             let view =
                 game.seat_view_message(&game.seats[seat], is_local(&self.connections, connection));
@@ -1643,19 +1645,23 @@ impl Host {
                 food_per_turn,
             } => {
                 // Bind the offer to this connection's seat. Use that seat's view to check
-                // contact and the same living AI representative the Diplomacy screen uses.
+                // contact and allow any living AI seat on a met AI-only team.
                 let from = game.seats[seat_index].player;
                 let view = game.view(from);
                 let eligible = !view.finished
                     && view.players.iter().any(|p| p.id == from && p.alive)
                     && view.players.iter().find(|p| p.id == to).is_some_and(|p| {
-                        if !view.diplomacy.met.contains(&p.team) {
-                            return false;
-                        }
-                        let mut living =
-                            view.players.iter().filter(|q| q.team == p.team && q.alive);
-                        living.next().is_some_and(|q| q.id == to && !q.is_human)
-                            && living.all(|q| !q.is_human)
+                        p.alive
+                            && !p.is_human
+                            && p.team != view.team
+                            && view.diplomacy.met.contains(&p.team)
+                            && view
+                                .players
+                                .iter()
+                                .filter(|q| q.team == p.team && q.alive)
+                                .all(|q| {
+                                    !q.is_human && !game.seats.iter().any(|s| s.player == q.id)
+                                })
                     });
                 let quote = if eligible {
                     crate::suggest_deal_with_resources(
@@ -1679,6 +1685,67 @@ impl Host {
                     }
                 };
                 self.send(connection, &ServerMessage::DealQuote { req_id, quote });
+            }
+            ClientMessage::SettlementAnswer {
+                req_id,
+                to,
+                cities,
+                concession,
+            } => {
+                // Bind the offer to this connection's seat; validate every player id before
+                // touching `team_of` so a malformed guest frame can never panic the host.
+                let from = game.seats[seat_index].player;
+                let state = &game.session.state;
+                let valid_player = |p: PlayerId| (p.0 as usize) < state.players.len();
+                let view = game.view(from);
+                let eligible = !view.finished
+                    && valid_player(from)
+                    && state.player(from).alive
+                    && valid_player(to)
+                    && concession
+                        .as_ref()
+                        .is_none_or(|c| valid_player(c.payer) && valid_player(c.recipient))
+                    && {
+                        let target = state.player(to);
+                        target.alive
+                            && !target.is_human
+                            && !game.seats.iter().any(|s| s.player == to)
+                            && view.diplomacy.met.contains(&state.team_of(to))
+                    };
+                let answer = if eligible {
+                    crate::settlement_answer(&game.session, from, to, &cities, concession)
+                } else {
+                    None
+                };
+                self.send(
+                    connection,
+                    &ServerMessage::SettlementAnswer { req_id, answer },
+                );
+            }
+            ClientMessage::SettlementFill { req_id, request } => {
+                let from = game.seats[seat_index].player;
+                let state = &game.session.state;
+                let valid_player = |p: PlayerId| (p.0 as usize) < state.players.len();
+                let view = game.view(from);
+                let eligible = !view.finished
+                    && valid_player(from)
+                    && state.player(from).alive
+                    && valid_player(request.payer)
+                    && valid_player(request.recipient)
+                    && {
+                        let payer = state.player(request.payer);
+                        payer.alive
+                            && view.diplomacy.met.contains(&state.team_of(request.payer))
+                            && (request.impose
+                                || (!payer.is_human
+                                    && !game.seats.iter().any(|s| s.player == request.payer)))
+                    };
+                let fill = if eligible {
+                    crate::settlement_fill(&game.session, from, &request)
+                } else {
+                    None
+                };
+                self.send(connection, &ServerMessage::SettlementFill { req_id, fill });
             }
             ClientMessage::MapPing { hex } => {
                 // Team talk only: never stored, never sent to another team, off the queue of
@@ -3394,6 +3461,7 @@ mod tests {
             .unwrap();
         assert_eq!(welcome["deal_quotes"], true);
         assert_eq!(welcome["deal_quote_trade"], true);
+        assert_eq!(welcome["deal_quote_teammates"], true);
         let (hash, save) = {
             let game = host.game.as_ref().unwrap();
             (game.session.state.hash(), game.session.save_json())
@@ -3443,7 +3511,7 @@ mod tests {
 
             fn suggest_deal_gold_with_food(
                 &self,
-                _: &PlayerView,
+                view: &PlayerView,
                 from: TeamId,
                 _: TreatyKind,
                 gold_per_turn: i32,
@@ -3453,7 +3521,10 @@ mod tests {
                 _: i32,
             ) -> legatum_ai::DealSuggestion {
                 legatum_ai::DealSuggestion::Accepted {
-                    gold: 10 * i32::from(from.0) + gold_per_turn + food_per_turn,
+                    gold: 100 * i32::from(view.me.0)
+                        + 10 * i32::from(from.0)
+                        + gold_per_turn
+                        + food_per_turn,
                     affordable: true,
                 }
             }
@@ -3473,6 +3544,30 @@ mod tests {
         diplomacy.meet(TeamId(6), TeamId(0));
         diplomacy.meet(TeamId(6), TeamId(1));
         crate::tests::connect_trade_partners(&mut game.session.state);
+        // Also connect the second AI teammate (Player 3) to Player 1 by road and explore it so
+        // Player 3 can legally price food/GPT terms too.
+        let hub3 = game
+            .session
+            .state
+            .cities_of(PlayerId(3))
+            .next()
+            .unwrap()
+            .pos;
+        let p1_city = game
+            .session
+            .state
+            .cities_of(PlayerId(1))
+            .next()
+            .unwrap()
+            .pos;
+        legatum_core::roads::connect(&mut game.session.state.map, hub3, &[p1_city]);
+        for p in &mut game.session.state.players {
+            for i in 0..p.explored.len() {
+                if game.session.state.map.tiles[i].is_road() {
+                    p.explored.set(i);
+                }
+            }
+        }
         // Ensure Player 1 (Grace) has enough spare GPT to legally offer 3 GPT on an Alliance.
         if let Some(city) = game
             .session
@@ -3495,7 +3590,7 @@ mod tests {
         drain(&local_messages);
         drain(&guest_messages);
 
-        let mut ask = |connection, inbox, to| {
+        let ask = |host: &mut Host, connection, inbox: &outbox::Receiver, to| {
             host.message(
                 connection,
                 ClientMessage::DealQuote {
@@ -3516,19 +3611,228 @@ mod tests {
             answer["quote"].clone()
         };
         assert_eq!(
-            ask(guest, &guest_messages, 2),
-            serde_json::json!({"acceptable": true, "gold": 64, "affordable": true})
+            ask(&mut host, guest, &guest_messages, 2),
+            serde_json::json!({"acceptable": true, "gold": 264, "affordable": true}),
+            "first living AI teammate"
+        );
+        assert_eq!(
+            ask(&mut host, guest, &guest_messages, 3),
+            serde_json::json!({"acceptable": true, "gold": 364, "affordable": true}),
+            "second living AI teammate on met AI-only team"
         );
         let refused = serde_json::json!({"acceptable": false, "gold": 0, "affordable": false});
-        assert_eq!(ask(local, &local_messages, 2), refused, "unmet by caller");
+        assert_eq!(
+            ask(&mut host, local, &local_messages, 2),
+            refused,
+            "unmet by caller"
+        );
+        assert_eq!(
+            ask(&mut host, local, &local_messages, 3),
+            refused,
+            "second AI teammate unmet by caller"
+        );
         for (target, reason) in [
             (0, "human"),
-            (3, "other AI teammate"),
+            (1, "own human seat"),
             (4, "mixed team"),
             (200, "unknown"),
         ] {
-            assert_eq!(ask(guest, &guest_messages, target), refused, "{reason}");
+            assert_eq!(
+                ask(&mut host, guest, &guest_messages, target),
+                refused,
+                "{reason}"
+            );
         }
+        // Eliminating the second AI teammate must reject quotes targeting it while keeping the
+        // surviving AI teammate quotable.
+        host.game
+            .as_mut()
+            .unwrap()
+            .session
+            .state
+            .player_mut(PlayerId(3))
+            .alive = false;
+        assert_eq!(
+            ask(&mut host, guest, &guest_messages, 3),
+            refused,
+            "dead AI teammate"
+        );
+        assert_eq!(
+            ask(&mut host, guest, &guest_messages, 2),
+            serde_json::json!({"acceptable": true, "gold": 264, "affordable": true}),
+            "surviving AI teammate remains quotable"
+        );
+        // Eliminating the requesting player rejects all deal quotes.
+        host.game
+            .as_mut()
+            .unwrap()
+            .session
+            .state
+            .player_mut(PlayerId(1))
+            .alive = false;
+        assert_eq!(
+            ask(&mut host, guest, &guest_messages, 2),
+            refused,
+            "eliminated requester"
+        );
+    }
+
+    #[test]
+    fn deal_quote_prices_second_ai_teammate_holding_strategic_resource_and_rejects_away_stand_in() {
+        use legatum_core::{
+            PlayerView, TeamId, TechId,
+            diplomacy::{ResourceTerm, TreatyKind},
+            industry::SupplyKind,
+        };
+
+        struct ResourceQuote;
+        impl legatum_ai::Brain for ResourceQuote {
+            fn plan(&mut self, _: &PlayerView) -> Vec<Order> {
+                Vec::new()
+            }
+
+            fn suggest_deal_gold_with_food(
+                &self,
+                view: &PlayerView,
+                _: TeamId,
+                kind: TreatyKind,
+                _: i32,
+                resources: &[ResourceTerm],
+                _: i32,
+                _: i32,
+                _: i32,
+            ) -> legatum_ai::DealSuggestion {
+                assert_eq!(kind, TreatyKind::Trade);
+                let qty = resources.first().map_or(0, |r| r.amount.abs());
+                legatum_ai::DealSuggestion::Accepted {
+                    gold: 100 * i32::from(view.me.0) + qty,
+                    affordable: true,
+                }
+            }
+        }
+
+        let mut setup = GameSetup::standard(11, [Faction::India, Faction::Byzantium]);
+        setup.deals = true;
+        // Two human seats on Team 0 (0, 1) and two AI teammates on Team 1 (2, 3).
+        setup.players[0].team = TeamId(0);
+        setup.players[1].team = TeamId(0);
+        setup.players[2].team = TeamId(1);
+        setup.players[3].team = TeamId(1);
+        setup.players.truncate(4);
+        let mut host = Host::new(None, 5).unwrap();
+        host.new_game(setup).unwrap();
+        {
+            let game = host.game.as_mut().unwrap();
+            let diplomacy = game.session.state.diplomacy.as_mut().unwrap();
+            diplomacy.meet(TeamId(0), TeamId(1));
+            // Give Iron technology to everyone and put Iron stockpile ONLY on the second AI seat (Player 3).
+            for id in 0..4u8 {
+                game.session
+                    .state
+                    .player_mut(PlayerId(id))
+                    .techs
+                    .insert(TechId::IronWorking);
+            }
+            game.session
+                .state
+                .player_mut(PlayerId(3))
+                .stock
+                .insert(SupplyKind::Iron, 40);
+            // Connect Player 1 (guest) by road ONLY to Player 3 (second AI teammate).
+            let p1_city = game
+                .session
+                .state
+                .cities_of(PlayerId(1))
+                .next()
+                .unwrap()
+                .pos;
+            let p3_city = game
+                .session
+                .state
+                .cities_of(PlayerId(3))
+                .next()
+                .unwrap()
+                .pos;
+            legatum_core::roads::connect(&mut game.session.state.map, p3_city, &[p1_city]);
+            for p in &mut game.session.state.players {
+                for i in 0..p.explored.len() {
+                    if game.session.state.map.tiles[i].is_road() {
+                        p.explored.set(i);
+                    }
+                }
+            }
+            for id in [2, 3] {
+                game.session
+                    .replace_brain(PlayerId(id), Box::new(ResourceQuote));
+            }
+        }
+
+        let (local, _local_messages) = peer(&mut host);
+        let (sender, guest_messages) = outbox::channel();
+        let guest = host.connect(sender, false).unwrap();
+        join_as(&mut host, local, 0, "Ada");
+        join_as(&mut host, guest, 1, "Grace");
+        drain(&guest_messages);
+
+        // Disconnect seat 0 so a stand-in AI can cover it while away; it must still be rejected.
+        host.disconnect(local);
+        let _ = host
+            .game
+            .as_mut()
+            .unwrap()
+            .session
+            .stand_in_orders(PlayerId(0));
+
+        host.message(
+            guest,
+            ClientMessage::DealQuote {
+                req_id: serde_json::json!(12),
+                to: PlayerId(3),
+                kind: TreatyKind::Trade,
+                gold_per_turn: 0,
+                food_per_turn: 0,
+                resources: vec![ResourceTerm {
+                    resource: SupplyKind::Iron,
+                    amount: -10,
+                }],
+            },
+        )
+        .unwrap();
+        let quote = drain(&guest_messages)
+            .into_iter()
+            .find(|m| m["type"] == "deal_quote")
+            .unwrap();
+        assert_eq!(quote["req_id"], 12);
+        assert_eq!(
+            quote["quote"],
+            serde_json::json!({"acceptable": true, "gold": 310, "affordable": true})
+        );
+
+        // Away human seat with an active stand-in AI must still be rejected with an ordinary refusal.
+        host.message(
+            guest,
+            ClientMessage::DealQuote {
+                req_id: serde_json::json!(13),
+                to: PlayerId(0),
+                kind: TreatyKind::Trade,
+                gold_per_turn: 0,
+                food_per_turn: 0,
+                resources: vec![ResourceTerm {
+                    resource: SupplyKind::Iron,
+                    amount: -10,
+                }],
+            },
+        )
+        .unwrap();
+        let refused = drain(&guest_messages)
+            .into_iter()
+            .find(|m| m["type"] == "deal_quote")
+            .unwrap();
+        assert_eq!(refused["req_id"], 13);
+        assert_eq!(
+            refused["quote"],
+            serde_json::json!({"acceptable": false, "gold": 0, "affordable": false})
+        );
     }
 
     #[test]
@@ -5405,5 +5709,296 @@ mod tests {
             let answer = last_of_type(&drain(&rb), "validation");
             assert_eq!(answer.get("revision"), revision.map(Value::from).as_ref());
         }
+    }
+
+    #[test]
+    fn settlement_quotes_match_local_engine_and_change_nothing() {
+        use legatum_core::diplomacy::{RelationState, pair};
+        use legatum_core::game::spawn_unit;
+        use legatum_core::limited_wars::WarToll;
+        use legatum_core::rules::{battle::capture_city, cities::found_city};
+        use legatum_core::{CityId, TeamId, UnitKind};
+
+        let mut host = two_seat_host();
+        let ai = PlayerId(2);
+        let occupied_city = {
+            let s = &mut host.game.as_mut().unwrap().session.state;
+            let ai_team = s.team_of(ai);
+            let d = s.diplomacy.as_mut().unwrap();
+            d.meet(TeamId(0), ai_team);
+            let teams = pair(TeamId(0), ai_team);
+            if let Some(rel) = d.relations.iter_mut().find(|r| pair(r.a, r.b) == teams) {
+                rel.state = RelationState::War;
+                rel.effective_turn = 1;
+            }
+            d.limited.tolls.push(WarToll {
+                a: teams.0,
+                b: teams.1,
+                since: 1,
+                units_lost: [0; 2],
+                cities_destroyed: [0; 2],
+            });
+            // Found a second city for the AI and have player 0 occupy it.
+            let cap_pos = s.cities.values().find(|c| c.owner == ai).unwrap().pos;
+            let second_pos = cap_pos
+                .ring(4)
+                .into_iter()
+                .find(|h| {
+                    s.map.get(*h).is_some_and(|t| {
+                        !matches!(
+                            t.terrain,
+                            legatum_core::Terrain::Mountains
+                                | legatum_core::Terrain::Coast
+                                | legatum_core::Terrain::Ocean
+                        )
+                    }) && s.cities.values().all(|c| c.pos.distance(*h) >= 4)
+                })
+                .unwrap();
+            let settler = spawn_unit(s, ai, UnitKind::Settler, second_pos);
+            let id: CityId = found_city(s, settler, &mut Vec::new()).unwrap();
+            capture_city(s, id, PlayerId(0), &mut Vec::new());
+            // Explore both AI cities for seat 0.
+            for pos in [cap_pos, second_pos] {
+                if let Some(i) = s.map.index(pos) {
+                    s.player_mut(PlayerId(0)).explored.set(i);
+                }
+            }
+            s.setup.deals = true;
+            s.player_mut(ai).faction = legatum_core::Faction::Athens;
+            s.player_mut(ai).gold = 250;
+            id
+        };
+        let (a, receiver) = peer(&mut host);
+        join_as(&mut host, a, 0, "Ada");
+        let welcome = drain(&receiver)
+            .into_iter()
+            .find(|m| m["type"] == "welcome")
+            .unwrap();
+        assert_eq!(welcome["settlement_quotes"], true);
+        let (hash, save) = {
+            let game = host.game.as_ref().unwrap();
+            (game.session.state.hash(), game.session.save_json())
+        };
+
+        // SettlementAnswer for keeping the occupied city and for returning it.
+        for (req, cities) in [(11, vec![occupied_city]), (12, vec![])] {
+            host.message(
+                a,
+                ClientMessage::SettlementAnswer {
+                    req_id: serde_json::json!(req),
+                    to: ai,
+                    cities: cities.clone(),
+                    concession: None,
+                },
+            )
+            .unwrap();
+            let got: Vec<Value> = drain(&receiver)
+                .into_iter()
+                .filter(|m| m["type"] == "settlement_answer")
+                .collect();
+            assert_eq!(got.len(), 1);
+            assert_eq!(got[0]["req_id"], req);
+            let game = host.game.as_ref().unwrap();
+            let local = crate::settlement_answer(&game.session, PlayerId(0), ai, &cities, None);
+            assert!(local.is_some(), "expected a real AI settlement answer");
+            assert_eq!(got[0]["answer"], serde_json::to_value(local).unwrap());
+        }
+
+        // SettlementFill for returning the occupied city in exchange for payment.
+        let fill_req = crate::FillRequest {
+            cities: vec![],
+            payer: ai,
+            recipient: PlayerId(0),
+            impose: false,
+            locks: legatum_ai::payment::Locks::default(),
+        };
+        let expected_fill = {
+            let game = host.game.as_ref().unwrap();
+            crate::settlement_fill(&game.session, PlayerId(0), &fill_req)
+        };
+        assert!(expected_fill.is_some(), "expected a real settlement fill");
+        host.message(
+            a,
+            ClientMessage::SettlementFill {
+                req_id: serde_json::json!(13),
+                request: fill_req,
+            },
+        )
+        .unwrap();
+        let got: Vec<Value> = drain(&receiver)
+            .into_iter()
+            .filter(|m| m["type"] == "settlement_fill")
+            .collect();
+        assert_eq!(got.len(), 1);
+        assert_eq!(got[0]["req_id"], 13);
+        assert_eq!(
+            got[0]["fill"],
+            serde_json::to_value(&expected_fill).unwrap()
+        );
+
+        let game = host.game.as_ref().unwrap();
+        assert_eq!(game.session.state.hash(), hash);
+        assert_eq!(game.session.save_json(), save);
+    }
+
+    #[test]
+    fn settlement_quotes_return_none_for_hidden_human_stand_in_or_bad_ids() {
+        use legatum_core::diplomacy::{RelationState, pair};
+        use legatum_core::game::spawn_unit;
+        use legatum_core::rules::cities::found_city;
+        use legatum_core::{CityId, TeamId, UnitKind};
+
+        let mut host = two_seat_host();
+        // Put seat 1 (human) on its own team so seat 0 can be at war with it, and add an unexplored AI city.
+        let (unseen_ai_city, unmet_ai) = {
+            let s = &mut host.game.as_mut().unwrap().session.state;
+            s.players[1].team = TeamId(1);
+            let ai_met = PlayerId(2);
+            let ai_unmet = PlayerId(3);
+            let met_team = s.team_of(ai_met);
+            let d = s.diplomacy.as_mut().unwrap();
+            d.meet(TeamId(0), TeamId(1));
+            d.meet(TeamId(0), met_team);
+            for other in [TeamId(1), met_team] {
+                let teams = pair(TeamId(0), other);
+                if let Some(rel) = d.relations.iter_mut().find(|r| pair(r.a, r.b) == teams) {
+                    rel.state = RelationState::War;
+                    rel.effective_turn = 1;
+                }
+            }
+            let ai_pos = s.cities.values().find(|c| c.owner == ai_met).unwrap().pos;
+            let hidden_pos = ai_pos
+                .ring(4)
+                .into_iter()
+                .find(|h| {
+                    s.map.get(*h).is_some_and(|t| {
+                        !matches!(
+                            t.terrain,
+                            legatum_core::Terrain::Mountains
+                                | legatum_core::Terrain::Coast
+                                | legatum_core::Terrain::Ocean
+                        )
+                    }) && s.cities.values().all(|c| c.pos.distance(*h) >= 4)
+                        && s.map
+                            .index(*h)
+                            .is_some_and(|i| !s.player(PlayerId(0)).explored.get(i))
+                })
+                .unwrap();
+            let settler = spawn_unit(s, ai_met, UnitKind::Settler, hidden_pos);
+            let hidden_id = found_city(s, settler, &mut Vec::new()).unwrap();
+            (hidden_id, ai_unmet)
+        };
+        let (a, ra) = peer(&mut host);
+        let (b, _rb) = peer(&mut host);
+        join_as(&mut host, a, 0, "Ada");
+        join_as(&mut host, b, 1, "Bo");
+        drain(&ra);
+
+        let ask_answer = |host: &mut Host, to: PlayerId, cities: Vec<CityId>, concession| {
+            host.message(
+                a,
+                ClientMessage::SettlementAnswer {
+                    req_id: serde_json::json!(1),
+                    to,
+                    cities,
+                    concession,
+                },
+            )
+            .unwrap();
+            last_of_type(&drain(&ra), "settlement_answer")["answer"].clone()
+        };
+        let ask_fill =
+            |host: &mut Host, payer: PlayerId, recipient: PlayerId, cities: Vec<CityId>| {
+                host.message(
+                    a,
+                    ClientMessage::SettlementFill {
+                        req_id: serde_json::json!(2),
+                        request: crate::FillRequest {
+                            cities,
+                            payer,
+                            recipient,
+                            impose: false,
+                            locks: legatum_ai::payment::Locks::default(),
+                        },
+                    },
+                )
+                .unwrap();
+                last_of_type(&drain(&ra), "settlement_fill")["fill"].clone()
+            };
+
+        // 1. Unknown city id and unseen city both yield null.
+        assert_eq!(
+            ask_answer(&mut host, PlayerId(2), vec![CityId(9999)], None),
+            Value::Null
+        );
+        assert_eq!(
+            ask_answer(&mut host, PlayerId(2), vec![unseen_ai_city], None),
+            Value::Null
+        );
+        // 2. Unmet AI empire yields null.
+        assert_eq!(ask_answer(&mut host, unmet_ai, vec![], None), Value::Null);
+        assert_eq!(
+            ask_fill(&mut host, unmet_ai, PlayerId(0), vec![]),
+            Value::Null
+        );
+        // 3. Connected human player yields null.
+        assert_eq!(
+            ask_answer(&mut host, PlayerId(1), vec![], None),
+            Value::Null
+        );
+        assert_eq!(
+            ask_fill(&mut host, PlayerId(1), PlayerId(0), vec![]),
+            Value::Null
+        );
+        // 4. Out-of-range player ids (to, payer, recipient, concession) yield null and never panic.
+        assert_eq!(
+            ask_answer(&mut host, PlayerId(99), vec![], None),
+            Value::Null
+        );
+        assert_eq!(
+            ask_answer(
+                &mut host,
+                PlayerId(2),
+                vec![],
+                Some(legatum_core::concessions::Concession {
+                    payer: PlayerId(99),
+                    recipient: PlayerId(0),
+                    gold: 10,
+                    gold_per_turn: 0,
+                    resource: None,
+                    at_once: false,
+                })
+            ),
+            Value::Null
+        );
+        assert_eq!(
+            ask_fill(&mut host, PlayerId(99), PlayerId(0), vec![]),
+            Value::Null
+        );
+        assert_eq!(
+            ask_fill(&mut host, PlayerId(2), PlayerId(99), vec![]),
+            Value::Null
+        );
+
+        // 5. Absent human seat covered by a stand-in AI still yields null (identical to a human).
+        host.disconnect(b);
+        let ready_msg = ready(&host, true);
+        host.message(a, ready_msg).unwrap();
+        drain(&ra);
+        assert!(
+            host.game
+                .as_ref()
+                .unwrap()
+                .session
+                .has_stand_in(PlayerId(1))
+        );
+        assert_eq!(
+            ask_answer(&mut host, PlayerId(1), vec![], None),
+            Value::Null
+        );
+        assert_eq!(
+            ask_fill(&mut host, PlayerId(1), PlayerId(0), vec![]),
+            Value::Null
+        );
     }
 }

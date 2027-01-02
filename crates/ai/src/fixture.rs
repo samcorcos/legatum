@@ -704,6 +704,7 @@ impl ViewBuilder {
             governed: false,
             normal_speed: None,
             governor_next: None,
+            governor_walls_neighbour: None,
             asks_forge: false,
 
             idle_yields: None,
@@ -857,6 +858,7 @@ fn begin(view: &mut PlayerView, city: CityId, deed: impl Fn(legatum_core::missio
         demand: None,
         targets: Vec::new(),
         travellers: Default::default(),
+        gifts_back: Default::default(),
         player: view.me,
         chapter: slot.chapter,
         route: slot.route,

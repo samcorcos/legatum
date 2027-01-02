@@ -116,6 +116,22 @@ pub(crate) enum ClientMessage {
         #[serde(default)]
         food_per_turn: i32,
     },
+    /// Whether AI player `to` would sign Peace with the sender on `cities` and `concession` now.
+    /// Read-only; only sent when the host's `welcome` said `settlement_quotes`.
+    SettlementAnswer {
+        req_id: Value,
+        to: PlayerId,
+        #[serde(default)]
+        cities: Vec<CityId>,
+        #[serde(default)]
+        concession: Option<legatum_core::concessions::Concession>,
+    },
+    /// "What else can I get in payment?": best payment the AI paying would sign keeping locked
+    /// terms. Read-only; only sent when the host's `welcome` said `settlement_quotes`.
+    SettlementFill {
+        req_id: Value,
+        request: crate::FillRequest,
+    },
     Ping,
     /// Any seated player pauses or resumes the game for everyone. Names the wanted state, never a
     /// toggle, so two players pressing together agree. Only sent when `welcome` said `pause`.
@@ -227,6 +243,10 @@ pub(crate) enum ServerMessage {
         /// Quotes include strategic resource and Food terms.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         deal_quote_trade: bool,
+        /// This host's `deal_quote` accepts any living AI seat on a met AI-only team (not only the
+        /// first living seat). Omitted when false so older hosts keep the first-seat guard.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        deal_quote_teammates: bool,
         /// This host unlocks full-map observer mode and `observer_perspective` once a seat's
         /// entire team (human and AI) is eliminated.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -241,6 +261,9 @@ pub(crate) enum ServerMessage {
         /// This host takes `pause`. Omitted when false, like `map_pings`.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         pause: bool,
+        /// This host answers `settlement_answer` and `settlement_fill`. Omitted when false.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        settlement_quotes: bool,
     },
     SeatToken {
         seat: usize,
@@ -295,6 +318,14 @@ pub(crate) enum ServerMessage {
     DealQuote {
         req_id: Value,
         quote: crate::DealSuggestionJson,
+    },
+    SettlementAnswer {
+        req_id: Value,
+        answer: Option<bool>,
+    },
+    SettlementFill {
+        req_id: Value,
+        fill: Option<crate::Fill>,
     },
     Error {
         #[serde(skip_serializing_if = "Option::is_none")]

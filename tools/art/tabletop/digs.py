@@ -2,7 +2,6 @@
 2D map's own pieces (app/public/terrain/library/quarry: `cut-04` for the benches, `work-02` for the hoist, `block-01` for the stack).
 
 Turns are degrees clockwise from north, `far` is from the hex's middle, which stays free for a unit."""
-from contextlib import nullcontext
 import numpy as np
 from kit import unit
 
@@ -240,7 +239,7 @@ def small_quarry(w, deep):
     foot = ((-14, 18.4), (1, 17.2), (14, 18.6))
     benches, up = (((0, 3.9), (3.4, 7.8), (6.6, 11.4)), 11.8) if deep else (((0, 4.3), (4.2, 8.7)), 9.2)
     rise = Rise(w, -21, 21, up, (-14, 14), 25.6, 29, falls=8)
-    rise.turf(w, 'lime', .8)
+    rise.turf(w, 'lime', .8, bare=.75)
     rise.ends(w, 'cut', .9)
     cut = foot[0][0], foot[-1][0]
     warm = lambda: fresh(w)
@@ -285,7 +284,7 @@ def small_quarry(w, deep):
     with w.larger(ring(-20, 13.6)):
         stack(w, ring(-20, 13.6), -.1, ((2, 1), (1, 1)))
     with w.larger(ring(18, 14.6), 1.25):
-        hoist(w, ring(18, 14.6), .15)
+        hoist(w, ring(18, 14.6), .15, high=10.2)
     w.floor = oval((0, -17), 20, 17)
     weathered(w)
 
@@ -356,31 +355,43 @@ def rails(w, line, by=.93):
         cart(w, at(goes(0)) + [0, 0, .3], turn(goes(0)), out, lambda t: lifted(out(t), load(t)))
 
 
+def windlass(w, at, high=12.6):
+    """A timber A-frame windlass over a shaft: lower and simpler than a Deep Mine's headframe,
+    yet clearly reads as a mine from behind when the rock turns away from the viewer."""
+    x, y = at
+    for side in (-1, 1):
+        for back in (-1, 1):
+            w.beam((x + 2.1 * side, y + 2.0 * back, -1), (x + 1.8 * side, y, high), .72)
+    w.beam((x - 2.5, y, high), (x + 2.5, y, high), (.95, .85))
+    w.box((x, y, high * .46), (4.0, 1.1, 1.1), 'board', tint=.85)
+    w.beam((x, y, high * .48), (x, y, high - .2), .24, 'iron', .6)
+    w.hull([(x + r * a, y + r * b, z) for a in (-1, 1) for b in (-1, 1)
+            for r, z in ((.85, high * .60), (1.05, high * .76))], 'spoil', None, .75)
+
+
 def small_mine(w, deep):
     """The mouth and its rails alone, between two roads."""
-    # The hillside the level is driven into: grass behind, sharp broken rock over and round the mouth. The rock is pale, so
-    # that from far off the mouth is a dark hole in it.
-    up = 10.5
-    rise = Rise(w, -23, 21, up, (-18, 16), 24.6, 28, falls=7)
-    rise.turf(w, 'rock', .8, .2)
-    rise.ends(w, 'cut', .62)
-    rust = lambda: w.luck.uniform(.8, 1.15) * np.array([w.luck.uniform(1, 1.12), 1, w.luck.uniform(.86, 1.02)])
-    pale = lambda: rust() * (.67, .65, .62)
-    for t, far, size, lean in ((-22, 23, (4.8, 3.2, 7.2), 4.4), (-11.5, 24, (5., 3.2, 10), 5.), (1, 24.4, (5.6, 2.8, 10.6), 4.4), (12, 23.8, (4.8, 3.2, 9.4), 4.9),
-                               (21, 22.8, (4.2, 3.2, 6.4), 4.5)):
-        with w.loose() if abs(t) > 15 else nullcontext():
-            crag(w, ring(t, far), size, lean, 'cut', pale())
-    crag(w, ring(-1, 22.8), (6.4, 2., 11.8), w.luck.uniform(4, 5.4), 'cut', pale())
+    # Broken bedrock over and round the mouth, matching the full mine so the back never reads as a plain bank of earth.
+    pale = lambda: w.luck.uniform(.8, 1.12) * np.array([.72, .68, .63])
+    for x, y, size, lean in (
+        (-5.2, -23.0, (4.4, 3.0, 8.2), 4.9),
+        (0.2, -24.2, (5.8, 3.0, 9.2), 4.4),
+        (5.4, -22.6, (4.2, 2.9, 7.6), 4.7),
+        (-0.4, -20.5, (5.6, 2.2, 9.6), 4.5),
+    ):
+        crag(w, (x, y, 0), size, lean, 'cut', pale(), n=6)
     # The mouth: a black hole, and timber round it that stands well out from the rock. It is what tells a mine from a quarry.
     y = -18.8
     mouth(w, y, 4.9, 9.4)
     with w.larger((0, y)):
         level(w, y)
     if deep:
-        with w.larger((-6.2, -16), 1.3):
-            winding(w, (-6.2, -16), 1)
+        with w.larger((-5.8, -17.2), 1.3):
+            winding(w, (-5.8, -17.2), 1)
     else:
-        w.heap((6.6, -13.2, 0), 2.4, 2.6, 'spoil', .7)
+        with w.larger((-5.6, -16.8), 1.1):
+            windlass(w, (-5.6, -16.8))
+        w.heap((6.2, -14.2, 0), 3.3, 5.2, 'spoil', .65)
     w.floor = oval((0, -17), 20, 17)
     weathered(w)
 

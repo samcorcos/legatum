@@ -65,8 +65,11 @@ fn always_open(m: &Mission) -> bool {
 }
 
 /// Each tree has 16 VP and a win needs 10: with this many that need a War, an empire that never
-/// fights stops at nine.
+/// fights stops at nine. Byzantium is the explicit exception (4 fighting missions, because its
+/// three `Take` missions can be satisfied by Buy a city; `docs/design/decisions/2027-01/02-byzantium-buys-count-for-take.md`),
+/// while #4191's battle requirement still blocks any peaceful victory.
 const FIGHTS: usize = 7;
+const BYZANTIUM_FIGHTS: usize = 4;
 
 #[test]
 fn no_empire_wins_without_a_fight() {
@@ -74,10 +77,18 @@ fn no_empire_wins_without_a_fight() {
     let target = scoring::team_target(&s, s.team_of(P0));
     for f in Faction::ALL {
         let peace: u32 = deeds(f)
-            .filter(|(_, m)| !m.deeds.iter().any(|d| d.fights()))
+            .filter(|(_, m)| !m.deeds.iter().any(|d| d.fights_for(f)))
             .map(|(slot, _)| slot.vp())
             .sum();
-        assert!(peace < target, "{f:?}: {peace} VP in peace");
+        if f == Faction::Byzantium {
+            assert_eq!(
+                peace,
+                16 - BYZANTIUM_FIGHTS as u32,
+                "Byzantium: expected {BYZANTIUM_FIGHTS} combat-only missions (3 Take missions are buyable)"
+            );
+        } else {
+            assert!(peace < target, "{f:?}: {peace} VP in peace");
+        }
     }
 }
 
@@ -230,7 +241,8 @@ fn problems(f: Faction) -> Vec<String> {
                 _ => {}
             }
         }
-        let fight = m.deeds.iter().any(|d| d.fights());
+        let fight = m.deeds.iter().any(|d| d.fights_for(f));
+        let combat_or_take = m.deeds.iter().any(|d| d.fights());
         fights += usize::from(fight);
         fights_in[usize::from(ch - 1)] += usize::from(fight);
         keeps.extend(m.deeds.iter().filter_map(|d| match d {
@@ -263,7 +275,9 @@ fn problems(f: Faction) -> Vec<String> {
                 say("the Inca have no Gold".into());
             }
         }
-        if matches!(m.prize, Prize::Units { .. }) && !fight {
+        // Byzantium's three buyable `Take` missions keep their unit prizes
+        // (`docs/design/decisions/2027-01/02-byzantium-buys-count-for-take.md`).
+        if matches!(m.prize, Prize::Units { .. }) && !combat_or_take {
             say("units for a mission without a fight".into());
         }
         let opens = |b: BuildingKind| {
@@ -416,7 +430,12 @@ fn problems(f: Faction) -> Vec<String> {
             format!("needs two fights in too many Ages: {fights_in:?}"),
         );
     }
-    if work > 4 || garrison > 4 || great > 1 || peace > 2 || wonder != 1 || fights < FIGHTS {
+    let min_fights = if f == Faction::Byzantium {
+        BYZANTIUM_FIGHTS
+    } else {
+        FIGHTS
+    };
+    if work > 4 || garrison > 4 || great > 1 || peace > 2 || wonder != 1 || fights < min_fights {
         note(
             "",
             format!(
@@ -1953,4 +1972,135 @@ fn constantinople_walls_satisfy_fortify_deeds_while_standing() {
             ..
         }
     )));
+}
+
+#[test]
+fn mission_view_reports_negative_gift_balances_only_to_owner() {
+    let (p2, p3) = (PlayerId(2), PlayerId(3));
+    let mut s = test_game(&[
+        (Faction::Switzerland, 0),
+        (Faction::India, 1),
+        (Faction::Athens, 0),
+        (Faction::Egypt, 2),
+    ]);
+    let cap = found(&mut s, P0, at(4, 4));
+    let gift_slot = Slot::all()
+        .find(|x| {
+            x.mission(Faction::Switzerland)
+                .deeds
+                .iter()
+                .any(|d| matches!(d, Deed::Gift(_)))
+        })
+        .unwrap();
+    let subsidy_slot = Slot::all()
+        .find(|x| {
+            x.mission(Faction::Switzerland)
+                .deeds
+                .iter()
+                .any(|d| matches!(d, Deed::Subsidy(_)))
+        })
+        .unwrap();
+    open_age(&mut s, gift_slot.age().max(subsidy_slot.age()));
+    begin(&mut s, gift_slot, cap);
+
+    let view_of = |state: &GameState, viewer: PlayerId, target: Slot| {
+        crate::view::player_view(state, viewer)
+            .missions
+            .into_iter()
+            .find(|m| m.player == P0 && (m.chapter, m.route) == (target.chapter, target.route))
+            .unwrap()
+    };
+
+    // No negative balance yet: omitted from the serialized view.
+    let mv = view_of(&s, P0, gift_slot);
+    assert!(mv.gifts_back.is_empty());
+    assert!(!serde_json::to_string(&mv).unwrap().contains("gifts_back"));
+
+    // Positive balance for Egypt stays omitted; negative balance for India is exposed to the owner.
+    let gift_mission = gift_slot.mission(Faction::Switzerland);
+    let mut r = s.player(P0).missions[&gift_slot.key()].clone();
+    count(
+        &s,
+        P0,
+        &mut r,
+        gift_mission,
+        &[
+            Event::GoldGiven {
+                from: P0,
+                to: p3,
+                amount: 30,
+            },
+            Event::GoldGiven {
+                from: P1,
+                to: P0,
+                amount: 19,
+            },
+        ],
+    );
+    s.player_mut(P0).missions.insert(gift_slot.key(), r);
+
+    let owner_view = view_of(&s, P0, gift_slot);
+    assert_eq!(owner_view.gifts_back, vec![(s.team_of(P1), 19)]);
+    assert!(
+        serde_json::to_string(&owner_view)
+            .unwrap()
+            .contains("gifts_back")
+    );
+
+    // Neither a rival nor a co-op teammate sees the owner's gift balances.
+    for other in [P1, p2] {
+        let other_view = view_of(&s, other, gift_slot);
+        assert!(other_view.gifts_back.is_empty(), "viewer {other:?}");
+        assert!(
+            !serde_json::to_string(&other_view)
+                .unwrap()
+                .contains("gifts_back"),
+            "viewer {other:?}"
+        );
+    }
+
+    // Repaying the 19 Gold brings India's balance to 0 and omits the field again.
+    let mut r = s.player(P0).missions[&gift_slot.key()].clone();
+    count(
+        &s,
+        P0,
+        &mut r,
+        gift_mission,
+        &[Event::GoldGiven {
+            from: P0,
+            to: P1,
+            amount: 19,
+        }],
+    );
+    s.player_mut(P0).missions.insert(gift_slot.key(), r);
+    let cleared = view_of(&s, P0, gift_slot);
+    assert!(cleared.gifts_back.is_empty());
+    assert!(
+        !serde_json::to_string(&cleared)
+            .unwrap()
+            .contains("gifts_back")
+    );
+
+    // A subsidy mission also tracks Gold received from rivals and reports negative balances to its owner.
+    let cap2 = found(&mut s, P0, at(10, 10));
+    begin(&mut s, subsidy_slot, cap2);
+    let subsidy_mission = subsidy_slot.mission(Faction::Switzerland);
+    let mut r = s.player(P0).missions[&subsidy_slot.key()].clone();
+    count(
+        &s,
+        P0,
+        &mut r,
+        subsidy_mission,
+        &[Event::GoldGiven {
+            from: P1,
+            to: P0,
+            amount: 25,
+        }],
+    );
+    s.player_mut(P0).missions.insert(subsidy_slot.key(), r);
+    assert_eq!(
+        view_of(&s, P0, subsidy_slot).gifts_back,
+        vec![(s.team_of(P1), 25)]
+    );
+    assert!(view_of(&s, P1, subsidy_slot).gifts_back.is_empty());
 }
