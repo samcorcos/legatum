@@ -129,8 +129,11 @@ export function TechTree({ view, faction, queue, schedule, goal, locked, complet
     return () => clearTimeout(timer);
   }, [hovered, detailsHidden]);
   useLayoutEffect(() => {
-    const box = slipBox.current, card = slip && canvas.current?.querySelector(`.tree-node[data-tech="${slip}"]`)?.getBoundingClientRect();
-    if (!box || !card) return;
+    const box = slipBox.current, node = slip && canvas.current?.querySelector(`.tree-node[data-tech="${slip}"]`);
+    if (!box || !node) return;
+    // Away from a card the name is wider than its button: keep clear of both.
+    const button = node.getBoundingClientRect(), name = (node.querySelector('.tn-head b') ?? node).getBoundingClientRect();
+    const card = { left: Math.min(button.left, name.left), right: Math.max(button.right, name.right), top: button.top };
     const right = card.right + 24 + SLIP_WIDTH < window.innerWidth;
     box.style.left = `${right ? card.right + 24 : Math.max(8, Math.min(window.innerWidth - SLIP_WIDTH - 8, card.left - SLIP_WIDTH - 20))}px`;
     box.style.top = `${Math.max(8, Math.min(window.innerHeight - box.offsetHeight - 8, card.top - 20))}px`;
@@ -149,7 +152,12 @@ export function TechTree({ view, faction, queue, schedule, goal, locked, complet
       if (!at.moved) { at.moved = true; setDragging(true); setHoverState(NO_HOVER); }
       el.scrollLeft = at.left + at.x - m.clientX;
     };
-    const end = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', end); window.removeEventListener('pointercancel', end); setDragging(false); };
+    const end = (u: PointerEvent) => {
+      // The card the drag ends on is under the pointer without having been entered.
+      const under = at.moved && u.type === 'pointerup' ? document.elementFromPoint(u.clientX, u.clientY)?.closest<HTMLElement>('.tree-node')?.dataset.tech : undefined;
+      if (under) setHoverState({ kind: 'card', tech: under as TechId });
+      window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', end); window.removeEventListener('pointercancel', end); setDragging(false);
+    };
     window.addEventListener('pointermove', move); window.addEventListener('pointerup', end); window.addEventListener('pointercancel', end);
   };
   const toggleDetails = () => setDetailsHidden((was) => { try { localStorage.setItem(DETAILS_KEY, was ? 'shown' : 'hidden'); } catch { /* storage blocked */ } return !was; });
@@ -286,7 +294,7 @@ export function TechTree({ view, faction, queue, schedule, goal, locked, complet
     const showAdd = !locked && !done && n < 0 && queue.length > 0;
     const showPreview = would !== undefined && would !== n + 1;
     return <div key={t} className={`tree-node-wrap${showAdd ? ' can-add' : ''}`} style={{ left: at.x - box.width / 2, top: at.y - box.height / 2, ...box } satisfies CSSProperties}
-      onPointerEnter={(e) => { if (e.pointerType === 'mouse' && !drag.current?.moved) setHoverState({ kind: 'card', tech: t }); }}
+      onPointerEnter={(e) => { if (e.pointerType === 'mouse' && !dragging) setHoverState({ kind: 'card', tech: t }); }}
       onPointerLeave={() => { setHoverState((was) => (was.kind !== 'none' && was.tech === t ? NO_HOVER : was)); }}>
       <button type="button" className={`tree-node ${state}${choice === t && !detailsHidden ? ' selected' : ''}${would ? ' previewed' : ''}`} data-tech={t} data-size={size} data-state={state} data-enter-activates tabIndex={choice === t ? 0 : -1} aria-pressed={choice === t}
         aria-label={`${tName(t)}. ${n >= 0 ? `Research order ${n + 1}` : done ? 'Researched' : touch ? (queue.length ? 'Tap to switch research' : 'Tap to research') : queue.length ? 'Click to switch research, Shift+click to add to queue' : 'Click to research'}.`}
@@ -394,7 +402,7 @@ export function TechTree({ view, faction, queue, schedule, goal, locked, complet
       </aside>}
     </div>
     {!complete && <div className="tree-queue" data-testid="tree-queue">
-      {queue.length ? <><ol aria-label={watching ? 'Research order' : 'Your research order'}>{queue.map((t, i) => {
+      {queue.length ? <><ol aria-label={watching ? 'Research order' : 'Your research order'} onWheel={(e) => { if (!e.deltaX && !e.ctrlKey) e.currentTarget.scrollLeft += e.deltaY; }}>{queue.map((t, i) => {
         const first = unlocksOf.get(t)?.[0];
         return <li key={t}>
           <button type="button" className="tree-queue-item" data-queue-tech={t} title={`Show ${tName(t)} on the tree`} onClick={() => { select(t); showChoice(t); }}>

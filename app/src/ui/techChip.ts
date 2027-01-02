@@ -14,6 +14,7 @@ const RULES: [RegExp, (m: RegExpExecArray) => TechChip][] = [
   [/^Cities see (\d+) tiles? farther/, (m) => ({ n: `+${m[1]}`, icon: 'ui-eye' })],
   [/^Shared Food bonus rises to (\+\d+%)/, (m) => ({ n: m[1]!, unit: 'Food' })],
   [new RegExp(`([+−]\\d+%?) ${YIELD}\\b`), (m) => ({ n: m[1]!, unit: m[2] as AmountUnit })],
+  [/^Food that builds makes (\d+%) more/, (m) => ({ n: `+${m[1]}`, unit: 'Food' })],
   [/Gold purchases cost (\d+%) less/, (m) => ({ n: `−${m[1]}`, unit: 'Gold' })],
   [/^Upgrade Gold (−\d+%)/, (m) => ({ n: m[1]!, unit: 'Gold' })],
   [/^Technologies .+ cost (\d+%) less/, (m) => ({ n: `−${m[1]}`, unit: 'Science' })],

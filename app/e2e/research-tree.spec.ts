@@ -198,6 +198,82 @@ test.describe('as a new player finds it', () => {
       await ready.getByTestId('tree-queue-now').click();
       expect((await plan(page)).queue[0]).toBe('Writing');
     });
+
+    test(`hovering works again after a drag, and the wheel reaches the end of a long queue at ${size.width}x${size.height} (#5283)`, async ({ page }) => {
+      await page.setViewportSize(size);
+      await load(page, [], true);
+      const tree = page.getByTestId('tech-tree'), far = tree.locator('.tree-node[data-tech="Gunpowder"]');
+      const scroll = page.locator('.tree-scroll'), box = (await scroll.boundingBox())!;
+      const at = { x: box.x + box.width - 60, y: box.y + box.height - 8 };
+      await page.mouse.move(at.x, at.y);
+      await page.mouse.down();
+      await page.mouse.move(at.x - 360, at.y, { steps: 6 });
+      await page.mouse.up();
+      expect(await scroll.evaluate((el) => el.scrollLeft)).toBeGreaterThan(300);
+      await far.evaluate((el) => { el.closest('.tree-scroll')!.scrollLeft += el.getBoundingClientRect().left - 400; });
+      const spot = (await far.boundingBox())!;
+      await page.mouse.move(spot.x + spot.width / 2, spot.y + spot.height / 2, { steps: 4 });
+      await expect(page.getByTestId('tree-slip')).toContainText('Gunpowder');
+      await expect(page.getByTestId('tree-status')).toContainText('Click to research 16 technologies');
+      // The details keep clear of the technology's name as well as its pictures.
+      const slip = (await page.getByTestId('tree-slip').boundingBox())!, name = (await far.locator('.tn-head b').boundingBox())!;
+      expect(slip.x >= name.x + name.width || slip.x + slip.width <= name.x).toBe(true);
+      await page.mouse.down();
+      await page.mouse.up();
+      // The whole message is in view, and the bar is no taller for it.
+      const status = page.getByTestId('tree-status'), bar = await page.locator('.tree-toolbar').evaluate((el) => el.clientHeight);
+      const later = tree.locator('.tree-node[data-tech="AutonomousSystems"]');
+      await later.evaluate((el) => { el.closest('.tree-scroll')!.scrollLeft += el.getBoundingClientRect().left - 400; });
+      await later.hover();
+      await expect(status).toContainText('Shift+click to queue');
+      await shot(page, size, '12-long-message', true);
+      expect(await page.locator('.tree-toolbar').evaluate((el) => el.clientHeight)).toBe(bar);
+      expect(await status.evaluate((el) => [el.scrollWidth - el.clientWidth, el.getBoundingClientRect().bottom <= el.parentElement!.getBoundingClientRect().bottom])).toEqual([0, true]);
+      const strip = page.getByTestId('tree-queue'), row = (await strip.locator('ol').boundingBox())!;
+      await page.mouse.move(row.x + row.width / 2, row.y + 12);
+      for (let i = 0; i < 8; i++) await page.mouse.wheel(0, 600);
+      const gone = strip.getByRole('button', { name: 'Remove Gunpowder from the queue' });
+      await expect(gone).toBeInViewport({ ratio: .9 });
+      const x = (await gone.boundingBox())!;
+      await page.mouse.click(x.x + x.width / 2, x.y + x.height / 2);
+      await expect(far).toHaveAttribute('data-size', 'later');
+    });
+  }
+});
+
+test.describe('on a touch screen', () => {
+  test.use({ hasTouch: true });
+  for (const size of SIZES) {
+    test(`a tap on a far picture switches to it, and only its + adds it at ${size.width}x${size.height} (#5283)`, async ({ page }) => {
+      await page.setViewportSize(size);
+      await load(page, [], true);
+      const tree = page.getByTestId('tech-tree');
+      const tap = async (selector: string) => {
+        const el = tree.locator(selector);
+        await el.evaluate((node) => { const s = node.closest('.tree-scroll')!; s.scrollLeft += node.getBoundingClientRect().left - 200; });
+        const at = (await el.boundingBox())!;
+        await page.touchscreen.tap(at.x + at.width / 2, at.y + at.height / 2);
+      };
+      await tap('.tree-node[data-tech="Writing"]');
+      await expect.poll(async () => (await plan(page)).queue).toEqual(['Writing']);
+      // A switch takes the cheapest way there, so Writing is no longer first. An addition keeps what is under way first.
+      await tap('.tree-node[data-tech="Gunpowder"]');
+      await expect.poll(async () => (await plan(page)).queue.at(-1)).toBe('Gunpowder');
+      expect((await plan(page)).queue[0]).not.toBe('Writing');
+      const first = (await plan(page)).queue[0]!;
+      await tap('[data-tech-add="Banking"]');
+      await expect.poll(async () => (await plan(page)).queue.at(-1)).toBe('Banking');
+      expect((await plan(page)).queue[0]).toBe(first);
+      expect((await plan(page)).queue).toContain('Gunpowder');
+      await shot(page, size, '11-touch');
+      await expect(tree.locator('.tn-add-queue').first()).toBeAttached();
+      const middles = await tree.locator('.tree-node[data-size="later"]').evaluateAll((nodes) => nodes.map((node) => {
+        node.scrollIntoView({ block: 'nearest', inline: 'center' });
+        const r = node.getBoundingClientRect(), hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+        return node.contains(hit) ? '' : (node as HTMLElement).dataset.tech;
+      }));
+      expect(middles.filter(Boolean)).toEqual([]);
+    });
   }
 });
 
@@ -215,10 +291,10 @@ for (const size of SIZES) {
     await expect(queued.locator('.tn-meta[data-late]').first()).toHaveText('After the game ends');
     const heads = await queued.evaluateAll((cards) => cards.map((card) => {
       const name = card.querySelector<HTMLElement>('.tn-head b')!, list = card.querySelector<HTMLElement>('.tn-benefits')!;
-      return { tech: card.getAttribute('data-tech'), lines: Math.round(name.offsetHeight / parseFloat(getComputedStyle(name).lineHeight)), cut: list.scrollHeight - list.clientHeight };
+      return { tech: card.getAttribute('data-tech'), lines: Math.round(name.offsetHeight / parseFloat(getComputedStyle(name).lineHeight)), cut: list.scrollHeight - list.clientHeight, clipped: name.scrollWidth - name.clientWidth };
     }));
     expect(heads.length).toBeGreaterThan(30);
-    expect(heads.filter((h) => h.lines !== 1 || h.cut > 1)).toEqual([]);
+    expect(heads.filter((h) => h.lines !== 1 || h.cut > 1 || h.clipped > 0)).toEqual([]);
     await shot(page, size, '06-long-names-queued');
   });
 }
