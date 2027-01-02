@@ -58,6 +58,16 @@ it('offers graphics quality only on the 3D map and changes the same setting as t
   expect(useMapDisplay.getState().quality).toBe('low');
 });
 
+it('offers 3D unit squads (Beta) only on the 3D map and toggles it in place', async () => {
+  await search('unit squads');
+  expect(screen.queryByText('Turn on 3D unit squads (Beta)')).toBeNull();
+  act(() => useMapDisplay.setState({ enabled: true, unitSquads: false }));
+  expect(first().textContent).toContain('Turn on 3D unit squads (Beta)');
+  await userEvent.keyboard('{Enter}');
+  expect(useMapDisplay.getState().unitSquads).toBe(true);
+  expect(first().textContent).toContain('Turn off 3D unit squads (Beta)');
+});
+
 it('changes an on/off setting in place, leaving the bar and the screen behind it open', async () => {
   act(() => openPanel('Cities'));
   await search('sound');

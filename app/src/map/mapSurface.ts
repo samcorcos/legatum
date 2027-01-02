@@ -16,7 +16,7 @@ import { Board, type TableRenderer } from './view';
 
 export interface MapSurface {
   /** False once it is over. 'defer' holds both layers for a tick. */
-  draw(input: BoardInput, quality?: MapQuality): boolean | 'defer';
+  draw(input: BoardInput, quality?: MapQuality, squads?: boolean): boolean | 'defer';
   /** Whether the screen has shown the land with all its solid pieces, once. */
   complete(): boolean;
   dispose(): void;
@@ -58,6 +58,7 @@ interface WebMap extends TableRenderer, PageHost {
   /** Does a small part of the work a new map brings, and says whether all of it is done. */
   get_ready(): boolean;
   set_low_quality(low: boolean): void;
+  set_unit_squads(enabled: boolean): void;
   draw_view(width: number, height: number, seconds: number): boolean;
   painting(): boolean;
   /** Dust rises round something just built: the next frame should follow at once. */
@@ -640,8 +641,9 @@ const SLOW_MS = 3000;
 
 export async function createMapSurface(
   canvas: HTMLCanvasElement, lost: (reason: string) => void, owner: AbortSignal,
-  { quality = 'high', known, pack = fetchPack, hold = holdPack, redraw = () => {}, slow = () => {}, runtime = { load, wasm } }: {
+  { quality = 'high', squads = false, known, pack = fetchPack, hold = holdPack, redraw = () => {}, slow = () => {}, runtime = { load, wasm } }: {
     quality?: MapQuality;
+    squads?: boolean;
     /** What the seat knows as the map starts. */
     known?: RenderInput['view'];
     pack?: (name: string, owner: AbortSignal) => Promise<PackFiles>;
@@ -687,6 +689,7 @@ export async function createMapSurface(
   // The canvas goes back to nothing at once, and does not wait for the browser to tidy up.
   const release = () => { disposed = true; line.cut(); canvas.width = canvas.height = 0; };
   const map = await renderer.open_map(canvas, line.tell, quality === 'low');
+  if (squads) map.set_unit_squads(true);
   // An outstanding device request cannot be canceled. Until the handle is
   // returned, its release belongs here, even if the canvas has been retired.
   if (owner.aborted) {
@@ -837,7 +840,7 @@ export async function createMapSurface(
 
   return {
     board,
-    draw(input, level = quality) {
+    draw(input, level = quality, unitSquads = squads) {
       if (disposed || owner.aborted) return false;
       const { view, cam } = input;
       if (map.busy()) {
@@ -855,6 +858,10 @@ export async function createMapSurface(
       if (changed) {
         map.set_low_quality(level === 'low');
         quality = level;
+      }
+      if (unitSquads !== squads) {
+        map.set_unit_squads(unitSquads);
+        squads = unitSquads;
       }
       if (fresh) send(view, told = events, ended = settled);
       const hold = input.moments?.hold.sig ?? '';

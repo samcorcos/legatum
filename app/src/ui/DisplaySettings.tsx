@@ -1,4 +1,4 @@
-import { chooseMap, chooseQuality, gpuSupported, previewEnabled, useMapDisplay } from '../platform/mapDisplay';
+import { chooseMap, chooseQuality, chooseUnitSquads, gpuSupported, previewEnabled, useMapDisplay } from '../platform/mapDisplay';
 import { feel } from '../feel';
 import { inDesktopApp } from '../platform/app';
 import { fullscreenSupported, installApp, runningInstalled, setFullscreen, useDisplay } from '../platform/display';
@@ -11,7 +11,7 @@ export function DisplaySettings() {
   const fullscreen = useDisplay((s) => s.fullscreen);
   const canInstall = useDisplay((s) => s.installPrompt !== null);
   const canFullscreen = fullscreenSupported();
-  const { enabled, failed, quality } = useMapDisplay();
+  const { enabled, failed, quality, unitSquads } = useMapDisplay();
   if (!previewEnabled && !canFullscreen && !(canInstall && !runningInstalled())) return null;
   const set = (on: boolean) => { feel.select(); void setFullscreen(on); };
   return <>
@@ -36,6 +36,16 @@ export function DisplaySettings() {
         </button>)}
       </div>
       <p id="graphics-quality-help">Choose Low if the map runs slowly. It shows less detail.</p>
+    </div>}
+    {gpuSupported && enabled && <div className="settings-row map-view-row">
+      <span id="unit-squads-label" className="lbl">3D unit squads <span className="settings-beta-tag">Beta</span></span>
+      <div className="seg small" role="group" aria-labelledby="unit-squads-label" aria-describedby="unit-squads-help">
+        {[true, false].map(on => <button type="button" key={String(on)} aria-pressed={unitSquads === on}
+          className={unitSquads === on ? 'on' : ''} onClick={() => { feel.select(); chooseUnitSquads(on); }}>
+          {on ? 'On' : 'Off'}
+        </button>)}
+      </div>
+      <p id="unit-squads-help">Show soldiers and riders as small squads instead of single figures. A squad has fewer figures when the unit is hurt.</p>
     </div>}
     {canFullscreen && <div className="settings-row">
       <span id="full-screen-label" className="lbl">Full screen</span>

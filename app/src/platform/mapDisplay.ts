@@ -3,6 +3,7 @@ import { create } from 'zustand';
 
 const key = 'legatum.map-view.v1';
 const qualityKey = 'legatum.map-quality.v1';
+const squadsKey = 'legatum.map-squads.v1';
 export type MapQuality = 'high' | 'low';
 export const previewEnabled = import.meta.env.VITE_LEGATUM_MAP_PREVIEW === '1';
 export const gpuSupported = previewEnabled && typeof navigator !== 'undefined' && !!navigator.gpu;
@@ -24,6 +25,7 @@ function initialMode() {
 export const useMapDisplay = create<{
   enabled: boolean;
   quality: MapQuality;
+  unitSquads: boolean;
   failed?: 'start' | 'running';
   untold?: 'start' | 'running';
   starting: boolean;
@@ -33,12 +35,19 @@ export const useMapDisplay = create<{
   enabled: initialMode(),
   starting: false,
   quality: gpuSupported && localGet(qualityKey) === 'low' ? 'low' : 'high',
+  unitSquads: gpuSupported && localGet(squadsKey) === 'on',
 }));
 
 export function chooseQuality(quality: MapQuality) {
   if (!gpuSupported) return;
   useMapDisplay.setState({ quality });
   localSet(qualityKey, quality);
+}
+
+export function chooseUnitSquads(unitSquads: boolean) {
+  if (!gpuSupported) return;
+  useMapDisplay.setState({ unitSquads });
+  localSet(squadsKey, unitSquads ? 'on' : 'off');
 }
 
 // Only the player's own choice is remembered. The internal event can exercise the surface without changing what is saved.

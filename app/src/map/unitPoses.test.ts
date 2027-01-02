@@ -2223,3 +2223,83 @@ it('only aims at the visible defender, even beside a hidden one or after a cache
   expect(defenderAtContact({ ...input, modeledUnits: new Map() }, shot)).toBeNull();
   expect(defenderAtContact({ ...input, view: { ...f.view, me: 1 } }, shot)).toBeNull();
 });
+
+it('keeps full squad health before a blow, updates after non-lethal contact, and holds pre-lethal squad size through a fall', () => {
+  const p = plan();
+  p.hp.set('u2', [{ t: -Infinity, hp: 100 }, { t: 1700, hp: 40 }]);
+  p.hp.set('u6', [{ t: -Infinity, hp: 100 }, { t: 740, hp: 0 }]);
+  p.hp.set('u4', [{ t: -Infinity, hp: 100 }, { t: 300, hp: 60 }, { t: 1200, hp: 20 }]);
+  const f = frame(p, 0, view => {
+    // Post-turn view already reflects final post-fight HP.
+    view.units.find(u => u.id === 2)!.hp = 40;
+    view.units.find(u => u.id === 4)!.hp = 20;
+  });
+  const poser = unitPoser();
+  const hpOf = (pieces: ReturnType<typeof poser.cast>, id: number) => {
+    const piece = pieces?.find(u => u.id === id);
+    return piece ? (piece.hp ?? 100) : undefined;
+  };
+
+  // Before any blow lands (t = 0): survivor, dying unit, and twice-hit unit all start at full health (100).
+  const initial = poser.cast(f.at(0));
+  expect(initial).toBeDefined();
+  expect(hpOf(initial, 2)).toBe(100);
+  expect(hpOf(initial, 6)).toBe(100);
+  expect(hpOf(initial, 4)).toBe(100);
+
+  // While no unit crosses a squad health threshold, cast() returns undefined (no redundant update_units).
+  expect(poser.cast(f.at(200))).toBeUndefined();
+
+  // After first blow on u4 finishes draining (300 + 380 = 680): u4 is at 60 (3-figure band) while u2 and u6 stay full.
+  const afterFirstHit = poser.cast(f.at(700));
+  expect(afterFirstHit).toBeDefined();
+  expect(hpOf(afterFirstHit, 4)).toBe(60);
+  expect(hpOf(afterFirstHit, 6)).toBe(100);
+  expect(hpOf(afterFirstHit, 2)).toBe(100);
+
+  // Lethal blow on u6 (100 -> 0 at t = 740): u6 holds at 100 through its fall so all 4 soldiers fall together,
+  // and cast() sends no extra packet for its lethal drain.
+  expect(poser.cast(f.at(740))).toBeUndefined();
+  expect(poser.cast(f.at(900))).toBeUndefined();
+  expect(poser.cast(f.at(1150))).toBeUndefined();
+
+  // After second blow on u4 finishes draining (1200 + 380 = 1580): u4 drops to 20 (1-figure band),
+  // u6 still holds at 100 through its fall, and u2 still awaits its blow.
+  const afterSecondHit = poser.cast(f.at(1600));
+  expect(afterSecondHit).toBeDefined();
+  expect(hpOf(afterSecondHit, 4)).toBe(20);
+  expect(hpOf(afterSecondHit, 6)).toBe(100);
+  expect(hpOf(afterSecondHit, 2)).toBe(100);
+
+  // After blow on survivor u2 finishes draining (1700 + 380 = 2080): u2 drops to 40 (2-figure band).
+  const afterSurvivorHit = poser.cast(f.at(2100));
+  expect(afterSurvivorHit).toBeDefined();
+  expect(hpOf(afterSurvivorHit, 2)).toBe(40);
+  expect(hpOf(afterSurvivorHit, 4)).toBe(20);
+});
+
+it('drops a squad on a non-lethal hit and holds the remaining soldiers together through a later lethal fall', () => {
+  const p = plan();
+  p.deaths = [{ unit: unit(6, 'Crossbowman', 1, 42), t: 900, seed: 1 }];
+  p.hp.set('u6', [{ t: -Infinity, hp: 100 }, { t: 300, hp: 60 }, { t: 900, hp: 0 }]);
+  const f = frame(p, 0);
+  const poser = unitPoser();
+  const hpOf = (pieces: ReturnType<typeof poser.cast>, id: number) => {
+    const piece = pieces?.find(u => u.id === id);
+    return piece ? (piece.hp ?? 100) : undefined;
+  };
+
+  // Full 4-figure squad before the first blow.
+  const initial = poser.cast(f.at(0));
+  expect(hpOf(initial, 6)).toBe(100);
+
+  // Non-lethal first hit (100 -> 60 at t = 300) drops the squad to 3 figures once drained.
+  const afterWound = poser.cast(f.at(700));
+  expect(afterWound).toBeDefined();
+  expect(hpOf(afterWound, 6)).toBe(60);
+
+  // Subsequent lethal blow (60 -> 0 at t = 900) sends no further packet so all 3 surviving soldiers fall together.
+  expect(poser.cast(f.at(900))).toBeUndefined();
+  expect(poser.cast(f.at(1100))).toBeUndefined();
+  expect(poser.cast(f.at(1350))).toBeUndefined();
+});

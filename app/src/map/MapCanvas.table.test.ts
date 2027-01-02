@@ -2109,7 +2109,7 @@ it('attributes 3D surface frame reasons across load, camera, turn, idle, and hov
   expect(present).not.toHaveBeenCalled();
 });
 
-it('redraws a still 3D view at the chosen quality without replacing the board or moving the camera', () => {
+it('redraws a still 3D view at the chosen quality and squad setting without replacing the board or moving the camera', () => {
   act(() => useCombatFx.setState({ enabled: false }));
   stand({ lean: 35, turn: 40 });
   const camera = { ...hook().camera }, layer = document.querySelector('[data-map-surface="3d"]');
@@ -2118,7 +2118,15 @@ it('redraws a still 3D view at the chosen quality without replacing the board or
     draw.mockClear();
     act(() => useMapDisplay.setState({ quality }));
     frame();
-    expect(draw).toHaveBeenCalledWith(expect.anything(), quality);
+    expect(draw).toHaveBeenCalledWith(expect.anything(), quality, false);
+    expect(hook().camera).toEqual(camera);
+    expect(layer?.isConnected).toBe(true);
+  }
+  for (const unitSquads of [true, false] as const) {
+    draw.mockClear();
+    act(() => useMapDisplay.setState({ unitSquads }));
+    frame();
+    expect(draw).toHaveBeenCalledWith(expect.anything(), 'high', unitSquads);
     expect(hook().camera).toEqual(camera);
     expect(layer?.isConnected).toBe(true);
   }

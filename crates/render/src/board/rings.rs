@@ -20,6 +20,9 @@ pub const STONE: f32 = 2.772;
 /// How far out a unit looks for the highest ground to stand on, as a share of its ring: about where its feet, hooves or
 /// wheels are.
 pub const FEET: f32 = 0.45;
+/// Encoded radius threshold separating subtle squad rings (`(-AO_OFFSET, 0)`) from per-soldier
+/// ground contact AO discs (`<= -AO_OFFSET`, radius `-(r + AO_OFFSET)`), matching `rings.wgsl`.
+pub const AO_OFFSET: f32 = 500.;
 /// Steps round the ring and across it, as in rings.wgsl.
 const ROUND: u32 = 64;
 const ACROSS: u32 = 6;
@@ -151,11 +154,12 @@ pub fn shown(clip: Option<&str>, share: f32, fade: f32) -> f32 {
     (1. - fade) * (1. - falls)
 }
 
-/// The ring round one unit.
+/// The ring round one unit (or, when squads are enabled, a subtle outer squad ring or per-soldier ground contact AO disc).
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct Ring {
     pub at: [f32; 2],
+    /// Positive = standard ring, `(-AO_OFFSET, 0)` = subtle translucent squad ring, `<= -AO_OFFSET` = per-soldier contact AO disc.
     pub radius: f32,
     /// It lies on the land, but nowhere lower than this: level with a unit that crosses a bridge.
     pub floor: f32,
@@ -403,6 +407,7 @@ mod tests {
         let code = include_str!("rings.wgsl");
         assert!(code.contains(&format!("const ROUND = {ROUND}u;")));
         assert!(code.contains(&format!("const ACROSS_IT = {ACROSS}u;")));
+        assert!(code.contains(&format!("const AO_OFFSET = {AO_OFFSET}.;")));
         assert!(code.contains(&format!("const MARGIN = {}.;", super::super::land::MARGIN)));
     }
 }
