@@ -89,6 +89,8 @@ pub struct Filling {
     small: Vec<Small>,
     /// The town's own places, and then what came.
     all: Vec<Place>,
+    /// For each piece added after `plan.places`, the house index it joins (if it is a joined room).
+    hosts: Vec<Option<usize>>,
     /// The houses that count as next to a spot, and all that could be in the way of a piece there.
     houses: Blocks,
     held: Blocks,
@@ -175,6 +177,7 @@ impl Filling {
         Filling {
             small,
             all: plan.places.clone(),
+            hosts: Vec::new(),
             houses,
             held,
             furthest,
@@ -218,23 +221,30 @@ impl Filling {
         let alone = kinds(&|s| s.street);
         let last = rooms + 4 * near + street;
         for n in self.tries..last.min(self.tries.saturating_add(tries)) {
-            let new = if n < rooms {
-                self.room(&land, &joins, n / 3, n % 3)
+            let (host, new) = if n < rooms {
+                (Some(n / 3), self.room(&land, &joins, n / 3, n % 3))
             } else if n < rooms + 4 * near {
                 let (round, n) = ((n - rooms) / near, (n - rooms) % near);
-                self.gap(
-                    &land,
-                    &sizes[round / 3],
-                    4 * n + 40_000 * round,
-                    cell(out, n),
+                (
+                    None,
+                    self.gap(
+                        &land,
+                        &sizes[round / 3],
+                        4 * n + 40_000 * round,
+                        cell(out, n),
+                    ),
                 )
             } else {
                 let n = n - rooms - 4 * near;
-                self.street(&land, &alone, 3 * n + 200_000, cell(far, n))
+                (
+                    None,
+                    self.street(&land, &alone, 3 * n + 200_000, cell(far, n)),
+                )
             };
             if let Some(place) = new {
                 self.held.add(self.all.len(), &place);
                 self.all.push(place);
+                self.hosts.push(host);
             }
         }
         self.tries = last.min(self.tries.saturating_add(tries));
@@ -266,8 +276,15 @@ impl Filling {
         if joins.is_empty() || house.half[0].min(house.half[1]) < HOUSE * land.site.scale {
             return None;
         }
+        // Keep each house's room seed stable even if a square piece (e.g. a well) was omitted from slot 0.
+        let omitted = land
+            .plan
+            .places
+            .first()
+            .is_some_and(|first| first.half[0].min(first.half[1]) >= HOUSE * land.site.scale);
+        let slot = k + usize::from(omitted);
         let [x, y]: [f32; 2] = [[-1., 0.], [1., 0.], [0., -1.]][side];
-        let n = 90_000 + 4 * (4 * k + side);
+        let n = 90_000 + 4 * (4 * slot + side);
         let s = *pick(joins, land.dice(0, n));
         let half = self.half(land, s);
         // It slides along the wall, and never past the house's corners.
@@ -350,11 +367,17 @@ impl Filling {
 
     /// What came, each with a number of its own. The lot of each place is its number in `small`. `beyond` tells how far a place lies
     /// from the roads of the next hexes: a large town takes in some of those, and their roads bend. What stands on one goes last,
-    /// so that all the rest keeps its place and its number.
-    pub fn standing(&self, plan: &Plan, beyond: impl Fn([f32; 2]) -> f32) -> Vec<(usize, Place)> {
-        let clear = |(_, p): &(usize, &Place)| {
+    /// along with any joined room whose host house in `plan.places` was cleared, so that all the rest keeps its place and its number.
+    pub fn standing(
+        &self,
+        plan: &Plan,
+        beyond: impl Fn([f32; 2]) -> f32,
+        cleared: &[usize],
+    ) -> Vec<(usize, Place)> {
+        let clear = |(k, p): &(usize, &Place)| {
+            let host_ok = self.hosts[*k].is_none_or(|h| !cleared.contains(&h));
             let corners = p.corners(0.);
-            (corners.iter().chain([&p.at])).all(|&c| beyond(c) > ROAD + VERGE)
+            host_ok && (corners.iter().chain([&p.at])).all(|&c| beyond(c) > ROAD + VERGE)
         };
         let set = self.all.iter().skip(plan.places.len()).enumerate();
         set.filter(clear).map(|(k, p)| (k, *p)).collect()
