@@ -606,7 +606,7 @@ it('navigates from an inline chapter link to Reference and back, and renders On 
   expect(jumps.textContent).toContain('Aircraft (Machine Age on)');
   expect(jumps.textContent).toContain('Walls levels');
 
-  fireEvent.click(screen.getByRole('button', { name: 'Combat Drone' }));
+  fireEvent.click(screen.getByRole('link', { name: 'Combat Drone' }));
   expect(screen.getByRole('heading', { name: 'Combat Drone', level: 2 })).toBeTruthy();
   expect(screen.getByText('560 Production')).toBeTruthy();
 

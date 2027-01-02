@@ -419,7 +419,7 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
     expect(combatScroll).toBeGreaterThan(0);
     await shot('chapter-combat-links');
 
-    await dialog.getByRole('button', { name: 'Combat Drone', exact: true }).click();
+    await dialog.getByRole('link', { name: 'Combat Drone', exact: true }).click();
     await expect(dialog.getByRole('heading', { name: 'Combat Drone', level: 2 })).toBeVisible();
     await expect(dialog).toContainText('560 Production');
     const back = dialog.getByRole('button', { name: 'Back', exact: true });
@@ -437,7 +437,7 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
     await expect(dialog.getByRole('heading', { name: 'Industry', level: 3 })).toBeInViewport();
     const industryScroll = await scroll();
     await shot('chapter-industry-links');
-    await dialog.getByRole('button', { name: 'Chip Fab', exact: true }).click();
+    await dialog.getByRole('link', { name: 'Chip Fab', exact: true }).click();
     await expect(dialog.getByRole('heading', { name: 'Chip Fab', level: 2 })).toBeVisible();
     await back.click();
     expect(Math.abs((await scroll()) - industryScroll)).toBeLessThanOrEqual(4);
@@ -448,7 +448,7 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
     await expect(dialog.getByRole('heading', { name: 'World wonders', level: 3 })).toBeInViewport();
     await shot('chapter-wonders-links');
     expect(await noHorizontalOverflow()).toBe(true);
-    await dialog.locator('[data-testid="guide-wonder-list"]').getByRole('button', { name: 'Fab 18', exact: true }).click();
+    await dialog.locator('[data-testid="guide-wonder-list"]').getByRole('link', { name: 'Fab 18', exact: true }).click();
     await expect(dialog.getByRole('heading', { name: 'Fab 18', level: 2 })).toBeVisible();
     await page.keyboard.type('?');
     await expect(dialog).not.toBeVisible();

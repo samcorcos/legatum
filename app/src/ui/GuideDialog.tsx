@@ -157,7 +157,10 @@ export function GuideDialog() {
       el.scrollTop = restoreScroll;
       if (heading && section !== 'history') {
         const target = findHeading(el, heading);
-        if (target instanceof HTMLElement) target.focus({ preventScroll: true });
+        if (target instanceof HTMLElement) {
+          if (target.tabIndex < 0) target.tabIndex = -1;
+          target.focus({ preventScroll: true });
+        }
       }
       keepFocusInDialog();
       return;
@@ -175,7 +178,10 @@ export function GuideDialog() {
     }
     for (let d = target.closest('details'); d; d = d.parentElement?.closest('details') ?? null) d.open = true;
     el.scrollTop = target.getBoundingClientRect().top - el.getBoundingClientRect().top - (restoreOffset ?? 12);
-    if ((history.length > 0 || restoreOffset !== null) && target instanceof HTMLElement) target.focus({ preventScroll: true });
+    if ((history.length > 0 || restoreOffset !== null) && target instanceof HTMLElement) {
+      if (target.tabIndex < 0) target.tabIndex = -1;
+      target.focus({ preventScroll: true });
+    }
     keepFocusInDialog();
   }, [section, open, heading, category, filter, history.length, restoreScroll, restoreOffset, restoreDetails, jumps.section]);
 

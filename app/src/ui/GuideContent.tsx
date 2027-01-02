@@ -42,7 +42,7 @@ import { useCoarsePointer } from './useCoarsePointer';
 import { CONSTANTINOPLE_WALLS_HP, CONSTANTINOPLE_WALLS_QUIET_TURNS, CONSTANTINOPLE_WALLS_RECOVERY_PERCENT, WALLS_BASE_HP, WALLS_HP_PER_LEVEL, WALLS_QUIET_TURNS, WALLS_REPAIR_PER_TURN } from '../combat';
 
 
-/** Inline cross-link inside Guide prose, tables and lists. Pushes a Back step and exports as plain text for phone.json. */
+/** Inline cross-link inside Guide prose, tables and lists. Uses `<a href="#">` so prose wraps naturally and exports as plain text for phone.json. */
 function GuideLink({ section, heading, className, children }: {
   section: GuideSection;
   heading: string;
@@ -50,19 +50,20 @@ function GuideLink({ section, heading, className, children }: {
   children: ReactNode;
 }) {
   return (
-    <button
-      type="button"
+    <a
+      href="#"
       data-guide-link=""
       data-guide-section={section}
       data-guide-heading={heading}
       className={className ?? 'guide-ref-link'}
-      onClick={({ currentTarget }) => {
-        const page = currentTarget.closest('.guide-page');
+      onClick={(e) => {
+        e.preventDefault();
+        const page = e.currentTarget.closest('.guide-page');
         useGuide.getState().visit({ section, heading }, capturePagePosition(page));
       }}
     >
       {children}
-    </button>
+    </a>
   );
 }
 
@@ -107,47 +108,16 @@ function UnitList({ units }: { units: readonly UnitKind[] }) {
 }
 
 /** A row of painted unlock miniatures with their names (only the ones painted so far). */
-function GuideArtRow({ label, pieces }: { label: string; pieces: { slug: string; name: string; icon?: string; heading?: string }[] }) {
+function GuideArtRow({ label, pieces }: { label: string; pieces: { slug: string; name: string; icon?: string }[] }) {
   const shown = pieces.map((p) => ({ ...p, url: slugUrl(p.slug, 128) }));
   if (!shown.length) return null;
-  return (
-    <div className="guide-unlock-art" aria-label={label}>
-      {shown.map((p) => {
-        const inner = (
-          <figure>
-            {p.url ? <img src={p.url} alt="" width={64} height={64} /> : p.icon ? <Icon name={p.icon} size={64} /> : null}
-            <figcaption>{p.name}</figcaption>
-          </figure>
-        );
-        return p.heading ? (
-          <button
-            key={p.slug}
-            type="button"
-            className="guide-art-card"
-            data-guide-section="history"
-            data-guide-heading={p.heading}
-            onClick={({ currentTarget }) => {
-              const page = currentTarget.closest('.guide-page');
-              useGuide.getState().visit({ section: 'history', heading: p.heading! }, capturePagePosition(page));
-            }}
-          >
-            {inner}
-          </button>
-        ) : <Fragment key={p.slug}>{inner}</Fragment>;
-      })}
-    </div>
-  );
+  return <div className="guide-unlock-art" aria-label={label}>{shown.map((p) => <figure key={p.slug}>{p.url ? <img src={p.url} alt="" width={64} height={64} /> : p.icon ? <Icon name={p.icon} size={64} /> : null}<figcaption>{p.name}</figcaption></figure>)}</div>;
 }
 const IMPROVEMENT_PIECES = (['Farm', 'Pasture', 'Quarry', 'Mine', 'FishingBoats'] as ImprovementKind[]).flatMap((k) => [
   { slug: improvementArtSlug(k), name: IMPROVEMENT_INFO[k].name },
   { slug: improvementArtSlug(k, true), name: IMPROVEMENT_INFO[k].upgradedName },
 ]);
-const GREAT_WORK_PIECES = GREAT_WORKS.map((b) => ({
-  slug: buildingArtSlug(b),
-  name: RULES.buildingNames[b],
-  icon: buildingIconName(b),
-  heading: worldWonderHistory(b)?.title,
-}));
+const GREAT_WORK_PIECES = GREAT_WORKS.map((b) => ({ slug: buildingArtSlug(b), name: RULES.buildingNames[b], icon: buildingIconName(b) }));
 
 
 export { GUIDE_SECTIONS } from './guideState';
