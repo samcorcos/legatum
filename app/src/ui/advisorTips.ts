@@ -794,7 +794,9 @@ function defenderTip(v: PlayerView, touch: boolean, selection: { kind: string; i
     if (city.occupation_lock != null || !garrisoned(v, city)) continue;
     const enemies = strikers(v, city, 3);
     if (enemies.length < 2) continue;
-    if (v.units.some((u) => u.owner === v.me && isCombat(u) && distance(u.pos, city.pos) === 1)) continue;
+    const supportsHere = (u: UnitView) => attacksInMelee(u.kind)
+      || orders.some((o) => (o.type === 'MoveUnit' || o.type === 'MoveUnitPath') && o.unit === u.id && hexEq(o.to, city.pos));
+    if (v.units.some((u) => u.owner === v.me && isCombat(u) && supportsHere(u) && distance(u.pos, city.pos) === 1)) continue;
     const bought = plan?.flatMap((o) => (o.type === 'BuyItem' && o.city === city.id ? [o.item] : []))[0];
     if (bought?.kind === 'Unit' && isCombat(bought.unit) && attacksInMelee(bought.unit) && mayAdviseBuying(v, city, bought, orders.filter((o) => !isPurchase(o, city.id)))) {
       if (held.some((o) => isPurchase(o, city.id))) continue;
@@ -1266,7 +1268,7 @@ export function strategyTip(view: PlayerView, saved: TipLog, touch = false, sele
   // `live`: what each city can still pay for. `open`: that, without the builds a refused order already holds.
   const refused = refusedAmong(held, orders), live = viewAdvised(view, orders), open = withoutRefusedBuilds(live, refused);
   const early = earlyWarTip(open, touch, selection, events, plan, orders);
-  const tips = [borderTip(open, touch, selection, orders, held, plan), missionTip(view, touch, orders, held, selection), missionWonderTip(view, touch, selection, orders), missionDeedTip(view, touch, selection, orders, held), garrisonTip(view, locks, orders), armyTip(view), warTip(open, touch, selection, events, plan, orders), airDefenseTip(open, touch, selection, orders, held, events), defenderTip(live, touch, selection, orders, held, plan), healTip(view, touch, selection, orders, held), siegeTip(view, touch, selection, orders, held), foodTip(open, touch, selection, orders), only ? growthTip(open, touch, selection, orders) : null, resourceTip(view, touch, selection, orders, held, placingTile), missionRestTip(view, touch, orders, selection), upgradeTip(view, touch, selection, orders, held, plan), peaceTip(view, touch, held, plan, dealPrice), allyTip(view, touch, held, plan, dealPrice), aidTip(view, touch, orders, held, plan), buyTip(view, touch, selection, orders, held), goldTip(view, touch, selection, orders, held, plan)].filter((t): t is Tip => !!t && (!only || only.has(t.kind)));
+  const tips = [missionTip(view, touch, orders, held, selection), missionWonderTip(view, touch, selection, orders), missionDeedTip(view, touch, selection, orders, held), garrisonTip(view, locks, orders), warTip(open, touch, selection, events, plan, orders), borderTip(open, touch, selection, orders, held, plan), armyTip(view), airDefenseTip(open, touch, selection, orders, held, events), defenderTip(live, touch, selection, orders, held, plan), healTip(view, touch, selection, orders, held), siegeTip(view, touch, selection, orders, held), foodTip(open, touch, selection, orders), only ? growthTip(open, touch, selection, orders) : null, resourceTip(view, touch, selection, orders, held, placingTile), missionRestTip(view, touch, orders, selection), upgradeTip(view, touch, selection, orders, held, plan), peaceTip(view, touch, held, plan, dealPrice), allyTip(view, touch, held, plan, dealPrice), aidTip(view, touch, orders, held, plan), buyTip(view, touch, selection, orders, held), goldTip(view, touch, selection, orders, held, plan)].filter((t): t is Tip => !!t && (!only || only.has(t.kind)));
   const tip = early
     ?? tips.find((t) => tipRationState(log, t.key, t.kind, view.turn).status === 'active-this-turn')
     ?? tips.find((t) => tipRationState(log, t.key, t.kind, view.turn).status === 'ready');

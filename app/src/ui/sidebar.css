@@ -370,6 +370,17 @@
   .right-sidebar:has(.siege-alerts):has(.sidebar-scroll > :is(.lr-coalition-card, .rv-coalition-against)) .sidebar-turn-more { padding-bottom: 0; }
   .right-sidebar:has(.siege-alerts):has(.sidebar-scroll > :is(.lr-coalition-card, .rv-coalition-against)) .sidebar-turn-more summary { padding-block: 3px; }
 }
+@media (max-height: 920px) {
+  /* When a coalition card competes for vertical room above a siege alert, keep the quick-defender hint in the hover so the race column stays unclipped (#5246). */
+  .right-sidebar:has(.siege-alerts):has(.sidebar-scroll > :is(.lr-coalition-card, .rv-coalition-against)) .siege-card:has(.siege-defense) {
+    grid-template-columns: none; align-items: stretch;
+    & > :is(.siege-head, .siege-stake, .siege-compact-tip) { grid-column: auto; }
+    & .siege-defense { display: none; }
+    & .siege-compact-tip { order: 0; }
+    & .siege-compact-facts { padding-right: 40px; }
+    & .siege-foot { position: absolute; order: 0; }
+  }
+}
 /* The short window: who is at War is in the race table, the End turn button leaves the forecast to the alert above it, and
    two other cities in danger share a line, each with its forecast on hover. Any more are behind a button that lists all. */
 @media (max-height: 700px) {
@@ -381,12 +392,12 @@
   .right-sidebar:has(.siege-alerts):has(.sidebar-scroll > :is(.lr-coalition-card, .rv-coalition-against)) {
     & .cta-forecast { display: none; }
     & .turn-details > .ph { padding-block: 2px; min-height: 0; }
-    /* A Byzantine capital's warning or defender option shares its row with the Go button. */
-    & .siege-card:has(:is(.siege-stake, .siege-defense)) {
+    /* A Byzantine capital's warning shares its row with the Go button. */
+    & .siege-card:has(.siege-stake) {
       grid-template-columns: minmax(0, 1fr) auto; align-items: center;
       & > :is(.siege-head, .siege-compact-tip) { grid-column: 1 / -1; }
-      & .siege-foot { position: static; order: 2; }
-      & :is(.siege-compact-facts, .siege-defense) { padding-right: 0; }
+      & .siege-foot { position: static; }
+      & .siege-compact-facts { padding-right: 0; }
       /* One line of facts: the hover has last turn's loss and the army's units. */
       & :is(.siege-compact-lost, .siege-compact-who) { display: none; }
       & .siege-compact-army { display: inline; }

@@ -4150,7 +4150,7 @@
     },
     {
      "k": "p",
-     "t": "In the first 50 turns, when a rival declares or joins a War, one card names your closest city and forecasts enemies within 6 tiles. It counts your military units within 3 tiles and suggests moves, a defender or Walls."
+     "t": "If a rival declares War on you, or joins a War against you, in the first 50 turns, one card names your closest city. It forecasts how long the city holds against enemies within 6 tiles. It counts your military units within 3 tiles and suggests moves, a defender or Walls."
     },
     {
      "k": "h",

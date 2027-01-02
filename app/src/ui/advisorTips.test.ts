@@ -433,6 +433,33 @@ describe('situational tips', () => {
     expect(strategyTip(v, { [`border:${city.id}`]: 20, '#border': 1 }, false, null, [], null, {}, [], [])?.id).toBe(`tip:border:${city.id}`);
   });
 
+  it('prefers warTip over borderTip when an at-War enemy threatens one city while a neutral soldier stands beside another (#5246)', async () => {
+    const v = await game(60);
+    const cityA = mine(v);
+    const rivals = v.players.filter((p) => p.id !== v.me && p.team !== v.team);
+    const neutral = rivals[0]!, enemy = rivals[1] ?? { ...neutral, id: 99, team: 99, faction: 'Rome' as const, name: 'Rome' };
+    if (!v.players.some((p) => p.id === enemy.id)) v.players.push(enemy);
+    const tiles = v.tiles.map((_, i) => hexAt(i, v.width));
+    const cityBPos = tiles.find((pos) => distance(pos, cityA.pos) >= 8)!;
+    const cityB: CityView = { ...cityA, id: cityA.id + 500, name: 'Delhi', is_capital: false, pos: cityBPos, walls: false, walls_hp: 0 };
+    v.cities.push(cityB);
+    v.diplomacy.relations = [
+      { ...v.diplomacy.relations[0]!, a: v.team, b: neutral.team, state: 'Peace', declarers: [] },
+      { ...v.diplomacy.relations[0]!, a: v.team, b: enemy.team, state: 'War', declarers: [enemy.team] },
+    ];
+    const own = v.units.find((u) => u.owner === v.me && u.military && u.kind !== 'Scout')!;
+    const farOwn = tiles.find((pos) => distance(pos, cityA.pos) >= 5 && distance(pos, cityB.pos) >= 5)!;
+    v.units.filter((u) => u.owner === v.me && u.military).forEach((u) => { u.pos = farOwn; });
+    const neutralSpot = tiles.find((pos) => distance(pos, cityA.pos) === 2 && distance(pos, cityB.pos) >= 6)!;
+    const warSpot = tiles.find((pos) => distance(pos, cityB.pos) === 4 && distance(pos, cityA.pos) >= 6)!;
+    v.units.push(
+      { ...own, id: 9401, owner: neutral.id, kind: 'Spearman', hp: 100, pos: neutralSpot },
+      { ...own, id: 9402, owner: enemy.id, kind: 'Spearman', hp: 100, pos: warSpot },
+    );
+    // Real War warning on cityB must fire on T60 instead of being delayed 4 turns by neutral soldier beside cityA.
+    expect(strategyTip(v, {}, false, null, [], null, {}, [], [])?.id).toBe(`tip:war:${cityB.id}`);
+  });
+
   it('suggests Heal for a badly hurt unlocked unit near a visible enemy', async () => {
     const v = await game();
     const r = rival(v), unit = v.units.find((u) => u.owner === v.me && u.military)!;

@@ -234,6 +234,17 @@ describe('advisor: supporting a city', () => {
     const scoutBeside: UnitView = { ...supporter, id: 930, kind: 'Scout', pos: neighbors(city.pos)[0]! };
     v.units.push(scoutBeside);
     expect(strategyTip(v, {}, false, null, [], null, {}, [], spearmanBuild)?.id).toBe(`tip:defender:${city.id}`);
+    v.units = v.units.filter((u) => u.id !== 930);
+
+    // An adjacent ranged-only unit (Archer) that is not ordered into the city does not silence tip:defender (#5246),
+    // while ordering that Archer to support (#4787) or placing a melee unit (Spearman) beside the city still does.
+    const archerBeside: UnitView = { ...supporter, id: 931, kind: 'Archer', pos: neighbors(city.pos)[0]! };
+    v.units.push(archerBeside);
+    expect(strategyTip(v, {}, false, null, [], null, {}, [], spearmanBuild)?.id).toBe(`tip:defender:${city.id}`);
+    expect(strategyTip(v, {}, false, null, [{ type: 'MoveUnit', unit: archerBeside.id, to: city.pos }], null, {}, [], spearmanBuild)?.id).not.toBe(`tip:defender:${city.id}`);
+    archerBeside.kind = 'Spearman';
+    expect(strategyTip(v, {}, false, null, [], null, {}, [], spearmanBuild)?.id).not.toBe(`tip:defender:${city.id}`);
+    v.units = v.units.filter((u) => u.id !== 931);
 
     // A planned or bought Scout never appears in tip:defender.
     const scoutBuild: Order[] = [{ type: 'SetProduction', city: city.id, item: scoutOpt.item }];

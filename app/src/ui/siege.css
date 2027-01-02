@@ -92,10 +92,16 @@
   .siege-hp, .siege-forecast-tip, .siege-who { display: none; }
   .siege-foot { min-height: 20px; align-items: center; }
   .siege-card .siege-foot { position: absolute; right: 7px; bottom: 4px; min-height: 0; }
-  .siege-compact-tip { display: block; order: 1; }
+  .siege-compact-tip { display: block; }
   .siege-compact-facts { display: block; min-width: 0; margin: 0; padding-right: 40px; color: var(--ink-2); font-size: 12px; font-weight: 600; line-height: 1.25; white-space: normal; overflow-wrap: anywhere; }
-  .siege-card:has(.siege-defense) .siege-compact-facts { padding-right: 0; }
-  .siege-defense { order: 2; padding-right: 40px; font-size: 12px; line-height: 1.25; }
+  .siege-card:has(.siege-defense) {
+    grid-template-columns: minmax(0, 1fr) auto; align-items: center;
+    & > :is(.siege-head, .siege-stake, .siege-compact-tip) { grid-column: 1 / -1; }
+    & .siege-compact-tip { order: 1; }
+    & .siege-compact-facts { padding-right: 0; }
+    & .siege-defense { order: 2; font-size: 12px; line-height: 1.25; }
+    & .siege-foot { position: static; order: 2; }
+  }
   .siege-compact-facts b { color: var(--ink); font-variant-numeric: tabular-nums; }
   .siege-go { min-height: 24px; padding: 2px 7px; font-size: 12px; }
   .siege-go-full { display: none; }
