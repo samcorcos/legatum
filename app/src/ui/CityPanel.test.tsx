@@ -542,7 +542,7 @@ it('Queue all on a terrain improvement adds every free tile, nearest first, and 
   expect(after && after.type === 'SetProductionQueue' ? after.queue.length : 0).toBe(50);
 });
 
-it('Queue all on the first Saltpetre Works adds one for every Niter deposit the city can improve', async () => {
+it('Queue all on stacked Saltpetre Works renders one card and adds every Niter deposit', async () => {
   const { client, city } = await renderCity();
   const state = client.debugState();
   state.resource = state.terrain.map(() => null);
@@ -552,12 +552,126 @@ it('Queue all on the first Saltpetre Works adds one for every Niter deposit the 
   const view = client.view(0);
   const c = view.cities.find((x) => x.id === city.id)!;
   act(() => root.render(<CityPanel city={c} view={view} />));
+  const group = container.querySelector('[data-testid="improvements-group"]')!;
+  const niterCards = [...group.querySelectorAll('.production-choice')].filter((el) => el.textContent?.includes('Saltpetre Works'));
+  expect(niterCards).toHaveLength(1);
+  expect(niterCards[0]!.textContent).toContain('· 3 to improve');
   const buttons = () => [...container.querySelectorAll<HTMLButtonElement>('[data-testid="queue-all"]')].filter((b) => b.getAttribute('aria-label')!.includes('Saltpetre Works'));
   expect(buttons().map((b) => b.textContent)).toEqual(['Queue all 3']);
   act(() => buttons()[0]!.click());
   const order = useGame.getState().orders[0].find((o) => o.type === 'SetProductionQueue');
   const queued = order && order.type === 'SetProductionQueue' ? order.queue : [];
   expect(queued.map((i) => i.kind === 'Improvement' && [i.improvement, i.tile.q, i.tile.r].join()).sort()).toEqual(own.map((h) => ['SaltpetreWorks', h.q, h.r].join()).sort());
+});
+
+it('stacks identical Farm, Wheat cards into one card, advances after Build/+Queue, and respects map picks', async () => {
+  const { client, city } = await renderCity();
+  const state = client.debugState();
+  state.resource = state.terrain.map(() => null);
+  const [wheatA, wheatB] = city.detail!.territory.filter((h) => h.q !== city.pos.q || h.r !== city.pos.r).slice(0, 2);
+  for (const h of [wheatA!, wheatB!]) {
+    state.terrain[idxOf(state, h)] = 'Plains';
+    state.resource[idxOf(state, h)] = 'Wheat';
+  }
+  const view = client.view(0);
+  const c = view.cities.find((x) => x.id === city.id)!;
+  act(() => root.render(<CityPanel city={c} view={view} />));
+
+  const wheatCards = () => [...container.querySelectorAll<HTMLElement>('[data-testid="improvements-group"] .production-choice')]
+    .filter((el) => el.textContent?.includes('Farm, Wheat'));
+  expect(wheatCards()).toHaveLength(1);
+  expect(wheatCards()[0]!.dataset.resourceStack).toBe('Farm:Wheat');
+  expect(wheatCards()[0]!.dataset.terrainPlace).toBeUndefined();
+  expect(wheatCards()[0]!.textContent).toContain('· 2 to improve');
+  expect(wheatCards()[0]!.querySelector('[data-testid="queue-all"]')?.textContent).toBe('Queue all 2');
+
+  // Picking the second Wheat tile on the map switches the stacked card to that tile.
+  act(() => useGame.setState({ improve: { hover: null, pick: wheatB! } }));
+  act(() => root.render(<CityPanel city={c} view={view} />));
+  expect(wheatCards()).toHaveLength(1);
+  expect(wheatCards()[0]!.dataset.item).toBe(`i:Farm:${wheatB!.q},${wheatB!.r}`);
+  expect(wheatCards()[0]!.dataset.picked).toBe('true');
+
+  // Clicking Build queues wheatB and advances the single card to wheatA with badge 1.
+  act(() => wheatCards()[0]!.querySelector<HTMLButtonElement>('button.prod')!.click());
+  act(() => useGame.setState({ improve: { hover: null, pick: null } }));
+  act(() => root.render(<CityPanel city={c} view={view} />));
+  expect(wheatCards()).toHaveLength(1);
+  expect(wheatCards()[0]!.dataset.item).toBe(`i:Farm:${wheatA!.q},${wheatA!.r}`);
+  expect(wheatCards()[0]!.textContent).not.toContain('to improve');
+  expect(wheatCards()[0]!.querySelector('[data-testid="queue-all"]')).toBeNull();
+  expect(wheatCards()[0]!.querySelector('.queue-badge')?.textContent).toBe('1');
+
+  // Shift+clicking queues wheatA as well; card stays with ×2 and both tiles in the queue.
+  act(() => wheatCards()[0]!.querySelector<HTMLButtonElement>('button.prod')!.dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true })));
+  act(() => root.render(<CityPanel city={c} view={view} />));
+  const order = useGame.getState().orders[0].find((o) => o.type === 'SetProductionQueue');
+  const queued = order && order.type === 'SetProductionQueue' ? order.queue : [];
+  expect(queued).toEqual([
+    { kind: 'Improvement', improvement: 'Farm', tile: wheatB! },
+    { kind: 'Improvement', improvement: 'Farm', tile: wheatA! },
+  ]);
+  expect(wheatCards()).toHaveLength(1);
+  expect(wheatCards()[0]!.querySelector('.queue-badge')?.textContent).toBe('×2');
+});
+
+it('keeps distinct resource improvements separate (different resources, repairs, or yield-changing replacements)', async () => {
+  const { client, city } = await renderCity();
+  const state = client.debugState();
+  state.resource = state.terrain.map(() => null);
+  const tiles = city.detail!.territory.filter((h) => h.q !== city.pos.q || h.r !== city.pos.r).slice(0, 6);
+  const [ironTile, copperTile, coalBare, coalOnFarm, wheatFresh, wheatRepair] = tiles;
+  state.terrain[idxOf(state, ironTile!)] = 'Hills';
+  state.resource[idxOf(state, ironTile!)] = 'Iron';
+  state.terrain[idxOf(state, copperTile!)] = 'Hills';
+  state.resource[idxOf(state, copperTile!)] = 'Copper';
+  state.terrain[idxOf(state, coalBare!)] = 'Hills';
+  state.resource[idxOf(state, coalBare!)] = 'Coal';
+  state.terrain[idxOf(state, coalOnFarm!)] = 'Hills';
+  state.resource[idxOf(state, coalOnFarm!)] = 'Coal';
+  state.terrain[idxOf(state, wheatFresh!)] = 'Plains';
+  state.resource[idxOf(state, wheatFresh!)] = 'Wheat';
+  state.terrain[idxOf(state, wheatRepair!)] = 'Plains';
+  state.resource[idxOf(state, wheatRepair!)] = 'Wheat';
+  state.players[0].techs = [...new Set([...state.players[0].techs, 'Mining' as const, 'IronWorking' as const, 'Industrialization' as const])];
+  const view = client.view(0);
+  const c = view.cities.find((x) => x.id === city.id)!;
+  const zeroYields = { food: 0, production: 0, gold: 0, science: 0 };
+  // Simulate coalOnFarm replacing an existing Farm (different city gain than coalBare) and wheatRepair being pillaged.
+  const patchedCity = {
+    ...c,
+    detail: {
+      ...c.detail!,
+      options: c.detail!.options.map((o) => {
+        if (o.item.kind !== 'Improvement') return o;
+        if (o.item.tile.q === coalOnFarm!.q && o.item.tile.r === coalOnFarm!.r) {
+          return { ...o, gain: { total: { ...zeroYields, food: -1, production: 3 }, shares_food: false } };
+        }
+        if (o.item.tile.q === coalBare!.q && o.item.tile.r === coalBare!.r) {
+          return { ...o, gain: { total: { ...zeroYields, production: 3 }, shares_food: false } };
+        }
+        if (o.item.tile.q === wheatRepair!.q && o.item.tile.r === wheatRepair!.r && o.improvement) {
+          return { ...o, cost: Math.floor(o.cost / 2), improvement: { ...o.improvement, repair: true } };
+        }
+        return o;
+      }),
+    },
+  };
+  act(() => root.render(<CityPanel city={patchedCity} view={view} />));
+  const group = container.querySelector('[data-testid="improvements-group"]')!;
+  // Iron and Copper are different resources on Mine: neither stacks with the other or gets Queue all.
+  const ironCards = [...group.querySelectorAll('.production-choice')].filter((el) => el.textContent?.includes('Mine, Iron'));
+  const copperCards = [...group.querySelectorAll('.production-choice')].filter((el) => el.textContent?.includes('Mine, Copper'));
+  const coalCards = [...group.querySelectorAll('.production-choice')].filter((el) => el.textContent?.includes('Mine, Coal'));
+  const wheatCards = [...group.querySelectorAll('.production-choice')].filter((el) => el.textContent?.includes('Farm, Wheat'));
+  expect(ironCards).toHaveLength(1);
+  expect(copperCards).toHaveLength(1);
+  expect(ironCards[0]!.querySelector('[data-testid="queue-all"]')).toBeNull();
+  expect(copperCards[0]!.querySelector('[data-testid="queue-all"]')).toBeNull();
+  // Coal on bare Hills and Coal replacing a Farm have different gains: kept as two separate cards.
+  expect(coalCards).toHaveLength(2);
+  // A fresh Wheat Farm and a half-cost pillaged Wheat Farm repair stay separate.
+  expect(wheatCards).toHaveLength(2);
 });
 
 /** The claim phrase's tooltip text ("Ring N. ... Claims the nearest ring first ..."): pinned open by a click. */

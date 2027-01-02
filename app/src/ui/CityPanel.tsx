@@ -793,10 +793,15 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
     const imp = o.item.kind === 'Improvement' ? o.item : null;
     const site = o.item.kind === 'Wonder' ? o.item : null;
     const terrainAuto = !!imp && !o.improvement?.resource && !o.improvement?.repair;
-    const terrainCount = terrainAuto ? (terrainCounts.get(imp!.improvement) ?? 1) : 0;
+    const resourceStack = imp && !terrainAuto && !o.improvement?.repair ? resourceStackByItem.get(itemKey(o.item)) ?? null : null;
+    const resourceAuto = !!resourceStack && resourceStack.remaining.length > 0;
+    const stackedImprovement = terrainAuto || resourceAuto;
+    const stackCount = terrainAuto ? (terrainCounts.get(imp!.improvement) ?? 1) : resourceStack ? resourceStack.remaining.length : 0;
     const positions = terrainAuto
       ? queue.flatMap((item, i) => item.kind === 'Improvement' && item.improvement === imp!.improvement && !view.tiles[tileIndex(item.tile, view.width, view.height)]?.resource ? [i + 1] : [])
-      : queue.flatMap((item, i) => sameItem(item, o.item) ? [i + 1] : []);
+      : resourceStack
+        ? queue.flatMap((item, i) => resourceStack.items.some((stacked) => sameItem(stacked, item)) ? [i + 1] : [])
+        : queue.flatMap((item, i) => sameItem(item, o.item) ? [i + 1] : []);
     const active = !!producing && positions.includes(1);
     const chosen = pendingQueue && positions.length > 0;
     const unlock = view.research.unlocks.find((u) => sameItem(u.item, o.item));
@@ -808,7 +813,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
     const refusedWalls = purchase.reason === "Walls can't be bought." && o.item.kind === 'Building' && buildingFamily(o.item.building) === 'Walls';
     const reason = refusedWalls ? wallsRefusal(name) : purchase.reason;
     // Upgrade Walls stacks: it can be queued once per upgrade left, each copy starting when the last one completes.
-    const duplicate = !terrainAuto && (o.item.kind === 'Building' || o.item.kind === 'Improvement' || o.item.kind === 'Wonder') && positions.length >= (isUpgradeWalls(o.item) ? wallsUpgradesLeft : 1);
+    const duplicate = !stackedImprovement && (o.item.kind === 'Building' || o.item.kind === 'Improvement' || o.item.kind === 'Wonder') && positions.length >= (isUpgradeWalls(o.item) ? wallsUpgradesLeft : 1);
     // G11: an item short of its strategic resource can't start now, but can wait behind other work.
     const resourceBlocked = !!o.resource_blocker && !active;
     const headOnly = queue.length === 0;
@@ -835,19 +840,21 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
     const wallsLeft = isUpgradeWalls(o.item) ? Math.max(0, wallsUpgradesLeft - positions.length) : 0;
     const wallsUpgradeNext = o.item.kind === 'Building' && o.item.building === 'Walls' && positions.length === 0 && !city.walls
       && unavailable.some((u) => isUpgradeWalls(u.item) && u.prerequisite_building === 'Walls');
-    const resourceAll = !!imp && !terrainAuto && !o.improvement?.repair && sameItem(resourceLead.get(imp.improvement), o.item);
+    const resourceAll = !!resourceStack;
     const allItems: ProductionItem[] = view.finished || observerActive || city.owner !== view.me || unplaced || resourceBlocked || !!o.improvement?.repair ? []
       : terrainAuto ? terrainRemaining.get(imp!.improvement) ?? []
-        : resourceAll ? resourceRemaining.get(imp!.improvement) ?? []
+        : resourceStack ? resourceStack.remaining
         : wallsLeft > 0 ? Array.from({ length: wallsLeft }, () => o.item)
           : wallsUpgradeNext ? [o.item, ...Array.from({ length: wallsUpgradesLeft - queue.filter(isUpgradeWalls).length }, (): ProductionItem => ({ kind: 'Building', building: 'UpgradeWalls' }))]
             : [];
-    // Keyed by kind for terrain cards (their item changes tile once the first is claimed), by item otherwise.
-    const allKey = terrainAuto ? `all:terrain:${imp!.improvement}` : resourceAll ? `all:resource:${imp!.improvement}` : `all:${key}`;
+    // Keyed by kind/stack for stacked improvement cards (their item changes tile once the first is claimed), by item otherwise.
+    const allKey = terrainAuto ? `all:terrain:${imp!.improvement}` : resourceStack ? `all:resource:${resourceStack.key}` : `all:${key}`;
     const allFlash = flash?.key === allKey && flash.city === city.id ? flash.label : null;
     // A card whose every copy was just queued stays for the confirmation, with nothing left to click.
     const spent = !!allFlash && allItems.length === 0;
-    const allWhat = terrainAuto || resourceAll ? `${allItems.length} ${improvementName(imp!.improvement, null)}${/(s|Aquaculture)$/.test(improvementName(imp!.improvement, null)) ? '' : 's'}, nearest first,`
+    const baseImpName = imp ? improvementName(imp.improvement, null) : '';
+    const impPlural = `${baseImpName}${/(s|Aquaculture)$/.test(baseImpName) ? '' : 's'}${resourceAll && o.improvement?.resource ? ` (${RESOURCE_INFO[o.improvement.resource].name})` : ''}`;
+    const allWhat = terrainAuto || resourceAll ? `${allItems.length} ${impPlural}, nearest first,`
       : wallsUpgradeNext ? `${name} and ${allItems.length - 1} upgrade${allItems.length === 2 ? '' : 's'}` : `${allItems.length} ${fortName} upgrades`;
     // The label says what it counts where the card's name doesn't (a Walls card queues Walls and its upgrades).
     const allLabel = terrainAuto || resourceAll ? `Queue all ${allItems.length}` : wallsUpgradeNext ? `Queue ${name} + ${allItems.length - 1} upgrade${allItems.length === 2 ? '' : 's'}` : `Queue ${allItems.length} upgrades`;
@@ -925,7 +932,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
     // A build that can't start has no turns to give: the reason on the card, or the tomb line above the list, says why.
     const stopped = resourceBlocked || (!active && !!d.walls_blocked && waitsUnderAttack(o.item)) || (tombStopped && o.turns <= 0);
     // The card quotes a start now. A queued copy has its own estimate in the queue.
-    const queuedOnly = chosen && !active && !terrainAuto;
+    const queuedOnly = chosen && !active && !stackedImprovement;
     const turnLine = !stopped && !queuedOnly && <span className="prod-turns">{o.turns > 0 ? `${o.turns} turn${o.turns === 1 ? '' : 's'}` : 'No output'}</span>;
     const blockerChipTarget = resourceBlocked ? shortKind(o.resource_blocker!) : null;
     const card = <>
@@ -935,7 +942,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
         disabled={view.finished || spent} onClick={(event) => { if (asked) { answerForge(standing, true); return; } if (unplaced) { openPlace(event.shiftKey ? 'queue' : 'build'); return; } if (resourceBlocked) { if (headOnly) { if (blockerChipTarget) openResourceChip(blockerChipTarget); return; } if (!duplicate && queue.length < 50) append(o.item, event.currentTarget); return; } if (event.shiftKey) { shiftQueue(o.item, event.currentTarget, duplicate); } else if (!buildNow(o.item, event.currentTarget)) advanceAfterBuild(); }}>
         <span className="prod-icons"><ItemArt item={o.item} faction={owner?.faction} size={ROW_ART} />{imp && preview?.resource && <Icon name={`resource-${preview.resource.toLowerCase()}`} size={18} label={RESOURCE_INFO[preview.resource].name} />}</span>
         <span className="prod-text">
-        <span className="prod-head"><span className="prod-name">{imp ? <><span className="prod-what">{repair ? `Repair ${improvementName(imp.improvement, preview?.resource)}` : improvementName(imp.improvement, preview?.resource)}</span><span className="prod-where">{improvementWhere(imp, city.pos)}{terrainCount > 1 ? ` · ${terrainCount} to improve` : ''}</span></> : site ? <><span className="prod-what">{baseItemName(site, owner?.faction)}</span>{unplaced && !isGreatWork(site.building) && <span className="prod-where place-where">{placingHere ? 'Click a highlighted tile on the map' : 'Choose its tile on the map'}</span>}{!unplaced && <><span className="prod-where">{sitePlace(site.tile)}</span>{o.wonder && <span className="prod-where site-cost"><Amounts text={givesUpText(wonderLost)} /></span>}</>}</> : name} {positions.length > 1
+        <span className="prod-head"><span className="prod-name">{imp ? <><span className="prod-what">{repair ? `Repair ${improvementName(imp.improvement, preview?.resource)}` : improvementName(imp.improvement, preview?.resource)}</span><span className="prod-where">{improvementWhere(imp, city.pos)}{stackCount > 1 ? ` · ${stackCount} to improve` : ''}</span></> : site ? <><span className="prod-what">{baseItemName(site, owner?.faction)}</span>{unplaced && !isGreatWork(site.building) && <span className="prod-where place-where">{placingHere ? 'Click a highlighted tile on the map' : 'Choose its tile on the map'}</span>}{!unplaced && <><span className="prod-where">{sitePlace(site.tile)}</span>{o.wonder && <span className="prod-where site-cost"><Amounts text={givesUpText(wonderLost)} /></span>}</>}</> : name} {positions.length > 1
           ? <span className="queue-badge queue-count" title={`In the queue ${positions.length} times (positions ${positions.join(', ')})`}>×{positions.length}</span>
           : positions.map((n) => <span className="queue-badge" key={n} title={`Position ${n} in the queue`}>{n}</span>)}</span>
         {' '}{costLine}</span>
@@ -944,7 +951,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
         {o.item.kind === 'Unit' && ((!noGold && o.upkeep) || (o.consumes_population && o.item.unit !== 'Settler')) && <span className={`prod-upkeep ${!noGold && o.upkeep ? o.upkeep.free ? 'free' : 'paid' : 'none'}`}>{!noGold && o.upkeep && <Amounts text={upkeepText(o.upkeep)} />}{o.consumes_population && o.item.unit !== 'Settler' && <span className="prod-upkeep-after" data-testid="conscription-pop-cost">{`${noGold || !o.upkeep ? '' : ' · '}−${o.units ?? 1} pop`}</span>}{!noGold && o.upkeep && o.upkeep.gold_per_turn_after < 0 && <span className="prod-upkeep-after" title="Your total Gold/turn once this unit exists"> → <Amounts text={`${signed(o.upkeep.gold_per_turn_after)} Gold/turn${beforeTrades}`} /></span>}</span>}
         {repair && <span className="prod-upkeep none">Repair · half cost</span>}
         </span>
-        <span className={`prod-go${!touch && flash?.key === key && flash.city === city.id && !flash.label.startsWith('Queued') ? ' refused' : ''}`} title={chosen ? 'Chosen: it starts when the turn ends' : undefined}>{!touch && flash?.key === key && flash.city === city.id ? <>{flash.label.startsWith('Queued') && <><Icon name="ui-check" size={11} className="ui-mark" /> </>}{flash.label}</> : placingHere ? 'Cancel' : resourceBlocked ? headOnly ? 'Blocked' : 'Queue →' : chosen && !terrainAuto ? active ? 'Chosen' : 'Queued' : tombStopped ? 'Queue' : repair ? 'Repair →' : asked ? <>Build{askLeads && !touch && <Kbd>Return</Kbd>}</> : 'Build →'}</span>
+        <span className={`prod-go${!touch && flash?.key === key && flash.city === city.id && !flash.label.startsWith('Queued') ? ' refused' : ''}`} title={chosen ? 'Chosen: it starts when the turn ends' : undefined}>{!touch && flash?.key === key && flash.city === city.id ? <>{flash.label.startsWith('Queued') && <><Icon name="ui-check" size={11} className="ui-mark" /> </>}{flash.label}</> : placingHere ? 'Cancel' : resourceBlocked ? headOnly ? 'Blocked' : 'Queue →' : chosen && !stackedImprovement ? active ? 'Chosen' : 'Queued' : tombStopped ? 'Queue' : repair ? 'Repair →' : asked ? <>Build{askLeads && !touch && <Kbd>Return</Kbd>}</> : 'Build →'}</span>
         {turnLine}
       </button>
     </>;
@@ -968,7 +975,8 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
     const before = o.gain ? (d.idle_yields ?? d.yields).sources.filter((s) => !s.conversion && !/^(Sent|Received) by road$|^Sent (to|from) |^Road bonus on Food/.test(s.label)) : d.yields.sources;
     const hasBuy = !noGold && (!site || !isGreatWork(site.building));
     const hasSecondary = asked || touch || hasBuy || !!queueAll;
-    const choice = <div className={`production-choice ${picked ? ' picked' : ''}${resourceBlocked ? ' supply-blocked' : ''}${site ? ' wonder-site' : ''}${hasSecondary ? '' : ' no-secondary'}`} key={terrainAuto ? `terrain-auto:${imp!.improvement}` : key} data-item={key} data-landmark={isDeedBuild(o.item) || undefined} data-picked={picked || undefined} data-terrain-place={terrainAuto ? imp!.improvement : undefined}
+    const stackItemKeys = resourceStack && resourceStack.items.length > 1 ? resourceStack.items.map(itemKey).join(' ') : undefined;
+    const choice = <div className={`production-choice ${picked ? ' picked' : ''}${resourceBlocked ? ' supply-blocked' : ''}${site ? ' wonder-site' : ''}${hasSecondary ? '' : ' no-secondary'}`} key={terrainAuto ? `terrain-auto:${imp!.improvement}` : resourceStack ? `resource-stack:${resourceStack.key}` : key} data-item={key} data-stack-items={stackItemKeys} data-resource-stack={resourceStack && resourceStack.items.length > 1 ? `${imp!.improvement}:${o.improvement!.resource}` : undefined} data-landmark={isDeedBuild(o.item) || undefined} data-picked={picked || undefined} data-terrain-place={terrainAuto ? imp!.improvement : undefined}
       ref={picked ? (el) => el?.scrollIntoView?.({ block: 'nearest' }) : undefined} {...mapHover}>
       <Tip as="div" placement="right" info={`Details of ${name}`} summary={details} rich={!!historyOf(o.item, faction) || undefined}
         content={<>{details}{o.item.kind === 'Building' && built && YIELD_KEYS.some((k) => built.total[k] !== now[k]) && <YieldsAfter now={now} before={before} after={built} leftOver={built.total.food - 2 * city.population} basis={o.gain ? `, with nothing being built${converted ? ', before Science is converted' : ''}` : ''} />}<HistoryLink article={historyOf(o.item, faction)} /></>}>{card}</Tip>
@@ -1121,12 +1129,10 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
   const renderBuildingPicker = (options: ProductionOption[], locked: UnavailableOption[]) =>
     nestBuildingUpgrades(withUnavailable(options, (o) => o.item, locked.filter((u) => !isPermanentlyUnavailable(u, faction, industryMode)))).map((node) => renderBuildingNode(node));
 
-  /** Improvements: resources and pillaged repairs per tile, plus one auto-picked card per non-resource terrain improvement. */
+  /** Improvements: pillaged repairs per tile, identical resource improvements stacked into one card, plus one auto-picked card per non-resource terrain improvement. */
   const improvementOptions = listOptions.filter((o) => o.item.kind === 'Improvement');
   const directImprovementOptions = improvementOptions.filter((o) => !!o.improvement?.resource || !!o.improvement?.repair);
   const terrainImprovementOptions = improvementOptions.filter((o) => o.improvement && !o.improvement.resource && !o.improvement.repair);
-  // The first card of each resource improvement carries "Queue all" for the rest of its kind.
-  const resourceLead = new Map<ImprovementKind, ProductionItem>();
   const claimedImprovementTiles = new Set<string>();
   for (const item of queue) {
     if (item.kind === 'Improvement') claimedImprovementTiles.add(`${item.tile.q},${item.tile.r}`);
@@ -1136,14 +1142,69 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
       claimedImprovementTiles.add(`${ord.item.tile.q},${ord.item.tile.r}`);
     }
   }
-  const resourceRemaining = new Map<ImprovementKind, Extract<ProductionItem, { kind: 'Improvement' }>[]>();
-  for (const { item, improvement, resource_blocker } of directImprovementOptions) {
-    if (item.kind !== 'Improvement' || improvement?.repair) continue;
-    if (!resourceLead.has(item.improvement)) resourceLead.set(item.improvement, item);
-    if (resource_blocker || claimedImprovementTiles.has(`${item.tile.q},${item.tile.r}`)) continue;
-    resourceRemaining.set(item.improvement, [...resourceRemaining.get(item.improvement) ?? [], item]);
+  const resourceStackKey = (o: ProductionOption): string => {
+    if (o.item.kind !== 'Improvement' || !o.improvement?.resource || o.improvement.repair) return itemKey(o.item);
+    const tile = view.tiles[tileIndex(o.item.tile, view.width, view.height)];
+    const resource = o.improvement.resource;
+    const supply = isStrategic(resource) ? depositSupply(resource, owner?.faction, view.research.known, industryMode, tile?.ground?.left) : 0;
+    const replacing = Boolean(tile?.improvement && !tile.improvement.pillaged);
+    const g = o.gain?.total;
+    const tg = o.improvement.gain;
+    return [
+      o.item.improvement,
+      resource,
+      o.cost,
+      g ? `${g.food},${g.production},${g.gold},${g.science},${o.gain?.shares_food ? 1 : 0}` : '',
+      `${tg.food},${tg.production},${tg.gold},${tg.science}`,
+      supply,
+      replacing ? 1 : 0,
+      o.resource_blocker ?? '',
+    ].join(':');
+  };
+  const sortImprovementStack = (a: ProductionOption, b: ProductionOption) => {
+    const bankDiff = heldProgress(b, d.producing) - heldProgress(a, d.producing);
+    if (bankDiff !== 0) return bankDiff;
+    return distance(city.pos, (a.item as Extract<ProductionItem, { kind: 'Improvement' }>).tile)
+      - distance(city.pos, (b.item as Extract<ProductionItem, { kind: 'Improvement' }>).tile);
+  };
+  const resourceGroups = new Map<string, ProductionOption[]>();
+  const directOrder: ({ kind: 'repair'; option: ProductionOption } | { kind: 'resource'; stackKey: string })[] = [];
+  for (const o of directImprovementOptions) {
+    if (o.item.kind !== 'Improvement' || o.improvement?.repair || !o.improvement?.resource) {
+      directOrder.push({ kind: 'repair', option: o });
+      continue;
+    }
+    const stackKey = resourceStackKey(o);
+    const group = resourceGroups.get(stackKey);
+    if (group) group.push(o);
+    else {
+      resourceGroups.set(stackKey, [o]);
+      directOrder.push({ kind: 'resource', stackKey });
+    }
   }
-  for (const items of resourceRemaining.values()) items.sort((a, b) => distance(city.pos, a.tile) - distance(city.pos, b.tile));
+  const resourceStackByItem = new Map<string, { key: string; items: ProductionItem[]; remaining: ProductionItem[] }>();
+  const directCards: ProductionOption[] = [];
+  for (const entry of directOrder) {
+    if (entry.kind === 'repair') {
+      directCards.push(entry.option);
+      continue;
+    }
+    const all = [...resourceGroups.get(entry.stackKey)!].sort(sortImprovementStack);
+    const remaining = all.filter((o) =>
+      o.item.kind === 'Improvement' && !o.resource_blocker && !claimedImprovementTiles.has(`${o.item.tile.q},${o.item.tile.r}`),
+    );
+    const pickedMatch = (list: ProductionOption[]) =>
+      improve.pick ? list.find((o) => o.item.kind === 'Improvement' && hexEq(o.item.tile, improve.pick!)) : undefined;
+    const card = remaining.length > 0
+      ? (pickedMatch(remaining) ?? remaining[0]!)
+      : (pickedMatch(all) ?? all.find((o) => sameItem(o.item, producing)) ?? all.find((o) => queue.some((q) => sameItem(q, o.item))) ?? all[0]!);
+    resourceStackByItem.set(itemKey(card.item), {
+      key: entry.stackKey,
+      items: all.map((o) => o.item),
+      remaining: remaining.map((o) => o.item),
+    });
+    directCards.push(card);
+  }
   const terrainOrder: ImprovementKind[] = ['Farm', 'Mine', 'LumberMill', 'Aquaculture'];
   const terrainCounts = new Map<ImprovementKind, number>();
   const terrainRemaining = new Map<ImprovementKind, ProductionItem[]>();
@@ -1162,6 +1223,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
     terrainRemaining.set(kind, remaining.map((o) => o.item));
     return [firstRemaining];
   });
+  const hasStackedImprovements = terrainPlaceCards.length > 0 || [...resourceStackByItem.values()].some((s) => s.items.length > 1);
   // The same check as the map's faded medallions and the tile card: owned, known and unimproved.
   const dormant = d.territory.filter((h) => { const t = view.tiles[tileIndex(h, view.width, view.height)]; return !!t && isDormant(t, view.me, owner?.faction, view.research?.known); }).length;
   const terrainRemainingCount = terrainImprovementOptions.filter((o) =>
@@ -1170,16 +1232,16 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
   // One count: the rows below already say which tiles hold a resource and which are bare terrain.
   const toImprove = dormant + terrainRemainingCount;
   const improvementsSubNote = `${toImprove} tile${toImprove === 1 ? '' : 's'} to improve`;
-  const improvements = (city.owner === view.me && (directImprovementOptions.length > 0 || terrainPlaceCards.length > 0)) ? <section aria-label="Improvements" data-testid="improvements-group">
+  const improvements = (city.owner === view.me && (directCards.length > 0 || terrainPlaceCards.length > 0)) ? <section aria-label="Improvements" data-testid="improvements-group">
     <Tip as="div" className="cp-sub" content={<>
       <p>Improve resources for their tile bonuses. A strategic deposit gives {supplyPerMine(faction)} of its resource every turn once it is improved, and nothing before.</p>
-      {terrainPlaceCards.length > 0 && <p>Each card builds on the nearest free tile. Hover a card to see it on the map.</p>}
+      {hasStackedImprovements && <p>Each card builds on the nearest free tile. Hover a card to see it on the map.</p>}
       <p>Improvements upgrade automatically with technology. Captured cities and released tiles keep their improvements.</p>
     </>}>
       Improvements <span className="cp-sub-note">· {improvementsSubNote}</span>
     </Tip>
     <div className={`prod-list ${producing ? '' : 'choosing'}`}>
-      {directImprovementOptions.map((o) => renderOption(o))}
+      {directCards.map((o) => renderOption(o))}
       {terrainPlaceCards.map((o) => renderOption(o))}
     </div>
   </section> : null;
@@ -1371,7 +1433,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
       {status}
       {!observerActive && city.owner === view.me && !held && !runsItself(view, city) && !effectiveRazing && !view.finished && <AskCity key={city.id}
         view={view} cityId={city.id} orders={orders} surplus={surplus} faction={faction} yields={yields} idle={d.idle_yields ?? d.yields} queue={queue} producing={producing}
-        turns={buildTurns} warning={productionWarning} options={d.resistance > 0 ? [] : [...listOptions.filter(o => o.item.kind === 'Building'), ...directImprovementOptions, ...terrainPlaceCards]} />}
+        turns={buildTurns} warning={productionWarning} options={d.resistance > 0 ? [] : [...listOptions.filter(o => o.item.kind === 'Building'), ...directCards, ...terrainPlaceCards]} />}
       {askedForge && <section className="cp-ask" data-testid="forge-ask" aria-label="The governor asks">
         <div className="cp-block production-choose-block">
           <div className="cp-choose-title">The governor asks: build a {forgeName}?</div>
