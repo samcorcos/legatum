@@ -16,6 +16,7 @@ import { visibleTimeout } from './visibleTimeout';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { exploredBounds, knownBounds } from './knownBounds';
 import { useIntroducing } from '../ui/empireIntro';
+import { useAdvisor } from '../ui/advisorModel';
 import { useEmpireOpen } from '../empireUnlock';
 import { isReadOnlyObserver, useGame } from '../store';
 import type { Hex, PlayerView, UnitView } from '../types';
@@ -490,7 +491,8 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   filmUpRef.current = filmUp;
   // Ask the current surface for a fresh frame, even when animations are off.
   const quality = useMapDisplay(s => s.quality);
-  useLayoutEffect(() => { dirty.current = true; }, [quality]);
+  const unitSquads = useMapDisplay(s => s.unitSquads);
+  useLayoutEffect(() => { dirty.current = true; }, [quality, unitSquads]);
   const requested3d = useMapDisplay(s => s.enabled) && !filmUp;
   const failed = useMapDisplay(s => s.failed);
   // The Empire map is whole without the 3D land, so nothing there is waiting for it.
@@ -619,6 +621,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       if (disposed) return;
       renderer = await createMapSurface(layer, lost, activation.signal, {
         quality: useMapDisplay.getState().quality,
+        squads: useMapDisplay.getState().unitSquads,
         known: frame.current.view ?? undefined,
         redraw: () => { if (!disposed) { dirty.current = true; surfaceLoadDirty.current = true; } },
         slow: () => { if (!disposed) useMapDisplay.setState({ slow: true }); },
@@ -662,7 +665,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
         if (layer.height !== canvas.height) layer.height = canvas.height;
         let presented: boolean | 'defer';
         if (table) input.cam = { ...cam.current, table: table = tableAt(cam.current.zoom, board) };
-        try { presented = active.draw(input, useMapDisplay.getState().quality); }
+        try { presented = active.draw(input, useMapDisplay.getState().quality, useMapDisplay.getState().unitSquads); }
         catch (error) { lost(error); presented = false; }
         if (presented === 'defer' && layer.isConnected) return 'defer';
         // The flat map draws this very frame, and must not ask a renderer that may be gone where anything stands.
@@ -2577,7 +2580,12 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       return;
     }
     // Long-press inspects without executing a ranged order or cycling away from the selected unit.
+    const wanted = context ? null : useAdvisor.getState().tileTarget, before = s.selection;
     if (!context) clickHex(hex, false);
+    // This tap has just selected the unit or city the advisor was asking for: a card of its tile would hide his next step.
+    const picked = useGame.getState().selection;
+    if (wanted && hexEq(wanted, hex) && picked && (picked.kind !== before?.kind || picked.id !== before.id)
+      && (picked.kind === 'unit' ? v.units.filter((u) => u.owner === v.me) : v.cities).some((o) => o.id === picked.id && hexEq(o.pos, hex))) { clearTouch(); return; }
     setTouch({ hex, context, placement: point.y <= size.current.h / 2 ? 'bottom' : 'top' });
   };
 

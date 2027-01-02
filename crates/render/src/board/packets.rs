@@ -241,6 +241,13 @@ pub struct Unit {
     /// A barbarian's.
     #[serde(default)]
     pub raider: bool,
+    /// Remaining health percentage (`0..=100`). Older packets that omit it default to full health (`100`).
+    #[serde(default = "full_hp")]
+    pub hp: u8,
+}
+
+fn full_hp() -> u8 {
+    100
 }
 
 /// Rows of one kind for one seat, each on a tile it knows, in order.
@@ -322,5 +329,20 @@ mod tests {
         ] {
             assert!(read(bad).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn unit_packet_defaults_hp_when_omitted_and_reads_explicit_hp() {
+        let (_, units): (PlayerId, Vec<Unit>) = serde_json::from_str(
+            r#"[1,[
+                {"id":1,"kind":"Spearman","color":[20,80,100,255]},
+                {"id":2,"kind":"Scout","color":[20,80,100,255],"hp":60},
+                {"id":3,"kind":"Horseman","color":[20,80,100,255],"hp":0}
+            ]]"#,
+        )
+        .unwrap();
+        assert_eq!(units[0].hp, 100);
+        assert_eq!(units[1].hp, 60);
+        assert_eq!(units[2].hp, 0);
     }
 }

@@ -65,9 +65,9 @@ fn blended(b: vec4f, plains: vec3f, grass: vec3f, desert: vec3f, tundra: vec3f) 
 }
 
 // `lie` is the way the ground faces and its rock, `facing` how it stands to the sun, `stroke` the brush stroke here, `b` the
-// grounds round it, and `ranged` how much of the stone is of a high range. All of these change slowly from hex to hex, so that a
-// range has one stone that drifts along it.
-fn crag(p: vec2f, lie: vec4f, facing: f32, stroke: f32, b: vec4f, ranged: f32, scale: f32) -> vec3f {
+// grounds round it, `ranged` how much of the stone is of a high range, and `sea_cliff` how much is a coastal cliff face.
+// All of these change slowly from hex to hex, so that a range has one stone that drifts along it.
+fn crag(p: vec2f, lie: vec4f, facing: f32, stroke: f32, b: vec4f, ranged: f32, sea_cliff: f32, scale: f32) -> vec3f {
     let high = height_at(p);
     let steep = smoothstep(.5,1.3,length(lie.xy)/max(lie.z,.05));
     // The colour follows the form: pale on ribs and edges and toward the sun, dark and cool in the gullies. Noise only
@@ -79,17 +79,22 @@ fn crag(p: vec2f, lie: vec4f, facing: f32, stroke: f32, b: vec4f, ranged: f32, s
     var dark = blended(b,vec3(112.,103.,94.),vec3(110.,103.,94.),vec3(119.,103.,89.),vec3(103.,102.,101.));
     var own = blended(b,vec3(137.,122.,104.),vec3(135.,122.,104.),vec3(145.,124.,101.),vec3(127.,124.,117.));
     var pale = blended(b,vec3(170.,152.,129.),vec3(166.,152.,129.),vec3(178.,155.,127.),vec3(162.,158.,150.));
-    // A high range is of dark, warm grey stone. In the desert it is browner, as the sand round it is.
-    let grey = ranged*(1.-.75*b.z);
+    // A high range or sea cliff is weathered cool grey-brown stone. In the desert it stays browner.
+    let grey = max(ranged,.6*sea_cliff)*(1.-.75*b.z);
     dark = mix(dark,vec3(98.,92.,87.),grey);
     own = mix(own,vec3(118.,111.,104.),grey);
     pale = mix(pale,vec3(154.,146.,136.),grey);
     var s = mix(mix(dark,own,smoothstep(0.,.5,form)),pale,smoothstep(.5,1.,form));
+    let scan_w = max(ranged,sea_cliff);
     var scan = vec4(0.,.5,0.,0.);
-    if ranged > 0. { scan = mix(scan,scanned(false,p,high,lie.xyz,scale),ranged); }
+    if scan_w > 0. {
+        let coast_rock = sea_cliff > ranged;
+        let k = select(1.,.84,coast_rock);
+        scan = mix(scan,scanned(coast_rock,k*p,k*high,lie.xyz,scale/k),scan_w);
+    }
     // Dark cracks, and light on the edges that turn to the sun.
     let crack = 1.-smoothstep(.05,.42,scan.y);
-    s *= (1.+.5*scan.w)*(1.+clamp(1.15*scan.x,-.48,.6))*mix(vec3(1.),vec3(.58,.58,.62),crack*ranged);
+    s *= (1.+.5*scan.w)*(1.+clamp(1.15*scan.x,-.48,.6))*mix(vec3(1.),vec3(.58,.58,.62),crack*scan_w);
     // A little grit, too fine to make patches.
     s *= 1.+.2*sided(p,high,lie.xyz,1.9,scale);
     // A few long beds run across the faces, some pale and some dark, none as thick as the next.

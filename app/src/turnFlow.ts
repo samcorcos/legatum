@@ -236,8 +236,9 @@ export function pendingDecisions(view: PlayerView, orders: Order[], errors: Orde
     ...(view.turn === 1 ? idleCityDecisions : []),
     ...units.map((u): PendingDecision => {
       const issue = failedActions.get(u.id);
-      const name = `${itemName({ kind: 'Unit', unit: u.kind }, view.players.find((p) => p.id === u.owner)?.faction)} #${u.id}`;
-      const fix = issue ? `${name}: ${issue.message}${/[.!?]$/.test(issue.message) ? '' : '.'}` : undefined;
+      const unitName = itemName({ kind: 'Unit', unit: u.kind }, view.players.find((p) => p.id === u.owner)?.faction);
+      const name = `${unitName} #${u.id}`;
+      const fix = issue ? `${unitName}: ${issue.message}${/[.!?]$/.test(issue.message) ? '' : '.'}` : undefined;
       return { kind: 'unit', id: u.id, issue: issue?.message, fix, ...(u.exit_path ? { leaving: true } : {}), ...(healed.has(u.id) && !fix ? { healed: true } : {}),
         label: fix ? `${fix} Change or remove its order.` : u.exit_path ? `${name}: must leave closed land` : `${name}: ${healed.has(u.id) ? 'healed to full, needs orders' : 'needs orders'}` };
     }),

@@ -1051,6 +1051,8 @@ it('words a refused build in about 12 words, the population gate shortest (#2131
   expect(plainOrderError('Queue item 2: Bern cannot produce Settler: Requires population 2 (currently 1)')).toBe('Bern needs 2 population for Settler (has 1).');
   expect(plainOrderError("Thun cannot produce Castle: Build Upgrade Walls instead.")).toBe("Thun can't build Castle: build Upgrade Walls instead.");
   expect(plainOrderError('War with Sparta starts next turn. You can attack then.')).toBe('War with Sparta starts next turn. You can attack then.');
+  expect(plainOrderError('destination is impassable')).toBe('Destination is impassable');
+  expect(plainOrderError('destination cannot be reached with the current borders')).toBe('Destination cannot be reached with the current borders');
 });
 
 it('reads a city that had to stop or skip a build as city news with what happens next, never "Order failed"', () => {

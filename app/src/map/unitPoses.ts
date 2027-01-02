@@ -3,7 +3,7 @@ import { pixelToHex, tileIndex } from '../hex';
 import type { Hex, PlayerView, Terrain, UnitKind, UnitView } from '../types';
 import { shownPlane } from './aircraftHud';
 import { asPiece, flightHeight, flyersOf, sighted, type AirLook, type AirSpot, type Flyer } from './airFlights';
-import { deathPos, DEATH_MS, fallenAway, fallTimes, flinch, fxUnits, glideEase, lungeAmount, lungeReach, lungeTimes, SOLID_PACE, stepPos, WIND_UP_MS, world, type CombatPlan, type FxClash, type FxDeath, type FxShot, type FxStep, type Pt, type ShotKind } from './combatFx';
+import { deathPos, DEATH_MS, fallenAway, fallTimes, flinch, fxUnits, glideEase, hpAt, lungeAmount, lungeReach, lungeTimes, SOLID_PACE, stepPos, WIND_UP_MS, world, type CombatPlan, type FxClash, type FxDeath, type FxShot, type FxStep, type Pt, type ShotKind } from './combatFx';
 import { edgeOfPlan, overAt, type EdgeTimes } from './edgeOfSight';
 import { AIR_BEHIND, AIR_BESIDE, AIR_BESIDE_HEADING, BESIDE_AIR, HEX_SIZE, pieceOffset, townStack } from './grid';
 import { gunTurn, isArmourKind, isStaticMountBase, mountFactions } from './gunKind';
@@ -835,9 +835,29 @@ export interface Poses {
   settling: boolean;
 }
 
+/** Squad health bucket covering both 4-figure (75/50/25) and 3-figure (67/34) attrition thresholds. */
+function squadBand(hp: number): number {
+  if (hp < 25) return 0;
+  if (hp < 34) return 1;
+  if (hp < 50) return 2;
+  if (hp < 67) return 3;
+  if (hp < 75) return 4;
+  return 5;
+}
+
+/** Health displayed for a squad at the current frame: follows the health bar through non-lethal hits,
+ *  and holds at the pre-lethal health once the fatal blow lands so every remaining soldier falls together. */
+function displayedHp(unit: UnitView, fx?: RenderInput['fx']): number {
+  if (!fx) return unit.hp;
+  const key = `u${unit.id}`;
+  const lethal = fx.plan.hp.get(key)?.find(s => s.t > -Infinity && s.hp <= 0);
+  const t = lethal && fx.t >= lethal.t ? lethal.t - 1e-6 : fx.t;
+  return hpAt(fx.plan, key, t) ?? unit.hp;
+}
+
 /** One map's units, with what each body was doing on the last frame. */
 export function unitPoser() {
-  let shown: { view: PlayerView; edge?: EdgeTimes; plan?: CombatPlan; plane?: number; members: Member[]; flyers: Flyer[]; pieces: UnitPiece[] } | undefined;
+  let shown: { view: PlayerView; edge?: EdgeTimes; plan?: CombatPlan; plane?: number; members: Member[]; flyers: Flyer[]; pieces: UnitPiece[]; bands: number[] } | undefined;
   let looks = new Map<number, AirLook>();
   let memory = new Map<number, Memory>();
   let rooms = new Map<Beat, number>();
@@ -845,17 +865,37 @@ export function unitPoser() {
   let allied: Allied = (a, b) => a === b;
   let last = 0;
   let played: { plan: CombatPlan; t: number } | undefined;
+  const pieceFor = (view: PlayerView, u: UnitView, fx?: RenderInput['fx']) => {
+    const hp = displayedHp(u, fx);
+    return unitPiece(view, hp === u.hp ? u : { ...u, hp });
+  };
   return {
-    /** The units to name, when they differ from the last call's. */
+    /** The units to name, when they differ from the last call's or cross a squad health threshold during a replay. */
     cast(input: RenderInput): UnitPiece[] | undefined {
-      const { view } = input, plan = input.fx?.plan, plane = shownPlane(input, true);
-      if (shown?.view === view && shown.plan === plan && shown.edge === input.edge && shown.plane === plane?.id) return;
+      const { view, fx } = input, plan = fx?.plan, plane = shownPlane(input, true);
+      if (shown?.view === view && shown.plan === plan && shown.edge === input.edge && shown.plane === plane?.id) {
+        if (!fx) return;
+        let changed = false;
+        const bands = shown.members.map((m, i) => {
+          const band = squadBand(displayedHp(m.unit, fx));
+          if (band !== shown!.bands[i]) changed = true;
+          return band;
+        });
+        if (!changed) return;
+        shown.bands = bands;
+        shown.pieces = [...shown.members.map(m => pieceFor(view, m.unit, fx)), ...shown.flyers.map(f => unitPiece(view, asPiece(f)))];
+        return shown.pieces;
+      }
       if (shown?.view.me !== view.me) memory.clear();
       const ctx = plan && fightContext(view, plan, plane);
       const all = ctx ? ctx.all : members(view, undefined, plane, input.edge);
       // As with the fallen, only a fight of this seat's own events of this turn.
       const flyers = plan?.seat === view.me && plan.turn === view.turn ? flyersOf(plan) : [];
-      shown = { view, edge: input.edge, plan, plane: plane?.id, members: all, flyers, pieces: [...all.map(m => m.unit), ...flyers.map(asPiece)].map(u => unitPiece(view, u)) };
+      const bands = all.map(m => squadBand(displayedHp(m.unit, fx)));
+      shown = {
+        view, edge: input.edge, plan, plane: plane?.id, members: all, flyers, bands,
+        pieces: [...all.map(m => pieceFor(view, m.unit, fx)), ...flyers.map(f => unitPiece(view, asPiece(f)))],
+      };
       rooms = ctx ? ctx.rooms : new Map();
       allied = ctx ? ctx.allied : alliedOf(view);
       giving = ctx?.giving;

@@ -159,16 +159,20 @@ fn lit_pbr_sun(base: vec3f, flat_n: vec3f, n: vec3f, p: vec3f, shadow_raw: f32, 
     let sky = mix(mix(vec3(.56,.51,.45),vec3(.39,.42,.46),up)*sees*side,bright,on);
     let diffuse = base*(1.-m)*(sky+s_diff);
     let direct_spec = s_spec*3.14159*d*vis*f;
-    // Analytic environment reflection along reflect(-v, n): sunlit tabletop ground below, bright warm horizon band,
-    // luminous zenith sky, and broad sun/anti-sun sky lobes so vertical bronze/steel blades stay gleaming metal from all angles.
+    // Analytic environment reflection along reflect(-v, n): warm sunlit tabletop bounce below, bright warm horizon band,
+    // desaturated pale zenith sky with a subtle sun-azimuth gradient, and broad sun/anti-sun sky lobes so vertical
+    // bronze and steel stay bright from overhead without turning flat aluminum ice-blue or clipping glossy steel.
     let refl = reflect(-v,n);
     let soft = .08+.65*r;
-    let ground_env = mix(vec3(.34,.31,.23),vec3(.56,.50,.38),smoothstep(-1.,0.,refl.z));
-    let sky_dome = mix(vec3(1.18,1.10,.94),vec3(.56,.70,.88),smoothstep(.04,.75+.25*r,max(refl.z,0.)));
+    let ground_env = mix(vec3(.52,.47,.36),vec3(.78,.70,.55),smoothstep(-1.,0.,refl.z));
+    let rxy = length(refl.xy);
+    let az = (dot(refl.xy,l.xy)/(max(rxy,1e-4)*max(length(l.xy),1e-4)))*smoothstep(0.,.2,rxy);
+    let sky_base = mix(vec3(1.06,1.00,.88),vec3(.72,.74,.78),smoothstep(.04,.75+.25*r,max(refl.z,0.)));
+    let sky_dome = sky_base*(1.+.14*az*smoothstep(0.,.25,refl.z));
     var env = mix(ground_env,sky_dome,smoothstep(-soft,soft,refl.z));
-    let sun_glow = pow(max(dot(refl,l),0.),mix(10.,2.,r))*mix(.70,.16,r)*(.35+.65*shadow);
+    let sun_glow = pow(max(dot(refl,l),0.),mix(10.,2.,r))*mix(.52,.16,r)*(.35+.65*shadow);
     let fill_glow = pow(max(dot(refl,-l),0.),mix(4.,1.5,r))*.22;
-    env += sun_col*sun_glow+vec3(.62,.72,.86)*fill_glow;
+    env += sun_col*sun_glow+vec3(.70,.74,.80)*fill_glow;
     let smooth_ = 1.-r;
     let smooth2 = smooth_*smooth_;
     let fresnel_v = pow(1.-nv,5.);
@@ -176,8 +180,8 @@ fn lit_pbr_sun(base: vec3f, flat_n: vec3f, n: vec3f, p: vec3f, shadow_raw: f32, 
     let f_metal = (f0+(max(vec3(smooth_),f0)-f0)*fresnel_v)*(1.+f0*r*.85);
     // Rough dielectrics lose grazing IBL rapidly via microfacet masking, preventing chalky sheen on wood/cloth/hair.
     let f_diel = vec3(.04+.28*smooth2*fresnel_v)*(smooth2*.65);
-    let spec_ao = clamp(pow(nv+open,exp2(-16.*r-1.))-1.+open,.22,1.);
-    let env_spec = env*mix(f_diel,f_metal*1.20,m)*spec_ao+base*sky*(.14*m);
+    let spec_ao = clamp(pow(nv+open,exp2(-16.*r-1.))-1.+open,.30,1.);
+    let env_spec = env*mix(f_diel,f_metal*1.10,m)*spec_ao+base*sky*(.19*m);
     // Subtle sun/sky-tinted grazing rim tinted by albedo so dark hair/leather never wash out to grey.
     let rim_mask = pow(1.-nv,4.)*smoothstep(-.2,.55,flat_n.z)*open*(1.-.6*m);
     let rim_col = mix(vec3(.48,.56,.68),vec3(1.08,.95,.78),smoothstep(-.2,.7,nl_raw));

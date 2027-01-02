@@ -91,3 +91,36 @@ it('ignores unknown quality values and stays usable when saving is blocked', asy
   chooseQuality('low');
   expect(useMapDisplay.getState().quality).toBe('low');
 });
+
+it('defaults 3D unit squads to off and remembers a deliberate choice across failure, 2D and reload', async () => {
+  const values = new Map<string, string>();
+  getItem.mockImplementation(k => values.get(k));
+  setItem.mockImplementation((k, v) => values.set(k, v));
+  const { chooseUnitSquads, useMapDisplay, mapFailed, chooseMap } = await start(true);
+  expect(useMapDisplay.getState().unitSquads).toBe(false);
+  chooseUnitSquads(true);
+  expect(useMapDisplay.getState().unitSquads).toBe(true);
+  mapFailed('running');
+  chooseMap('2d');
+  const next = await start(true);
+  expect(next.useMapDisplay.getState()).toMatchObject({ enabled: false, unitSquads: true });
+  next.chooseMap('3d');
+  expect(next.useMapDisplay.getState().unitSquads).toBe(true);
+  next.chooseUnitSquads(false);
+  expect((await start(true)).useMapDisplay.getState().unitSquads).toBe(false);
+});
+
+it('keeps 3D unit squads off without WebGPU, ignores unknown stored values, and tolerates blocked storage', async () => {
+  getItem.mockReturnValue('on');
+  const noGpu = await start(true, false);
+  expect(noGpu.useMapDisplay.getState().unitSquads).toBe(false);
+  noGpu.chooseUnitSquads(true);
+  expect(noGpu.useMapDisplay.getState().unitSquads).toBe(false);
+
+  getItem.mockReturnValue('invalid');
+  setItem.mockImplementation(() => { throw Error('blocked'); });
+  const { chooseUnitSquads, useMapDisplay } = await start(true);
+  expect(useMapDisplay.getState().unitSquads).toBe(false);
+  chooseUnitSquads(true);
+  expect(useMapDisplay.getState().unitSquads).toBe(true);
+});

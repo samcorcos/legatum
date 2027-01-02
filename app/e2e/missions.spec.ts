@@ -121,6 +121,42 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
   });
 });
 
+for (const size of [{ width: 1000, height: 600 }, { width: 1280, height: 720 }, { width: 1440, height: 900 }]) {
+  test(`mission card keeps first deed in view and places history cleanly at ${size.width}x${size.height}`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await openMissionGame(page);
+    await page.getByTestId('open-missions').click();
+    await page.getByTestId('mission-2-2').click();
+    const layout = await page.getByTestId('mission-card').evaluate((card) => {
+      const body = card.querySelector('.ms-card-body')!.getBoundingClientRect();
+      const deed = card.querySelector('.ms-deeds li')!.getBoundingClientRect();
+      const deeds = card.querySelector('.ms-deeds')!.getBoundingClientRect();
+      const history = card.querySelector('.ms-history')!;
+      const historyRect = history.getBoundingClientRect();
+      const prize = card.querySelector('.ms-prize')?.getBoundingClientRect() ?? null;
+      const style = getComputedStyle(history);
+      return {
+        deedInBody: deed.top >= body.top - 1 && deed.bottom <= body.bottom + 1,
+        historyBelowDeeds: historyRect.top >= deeds.bottom - 1,
+        historyAbovePrize: prize ? historyRect.bottom <= prize.top + 1 : true,
+        borderLeftWidth: style.borderLeftWidth,
+        borderTopWidth: style.borderTopWidth,
+      };
+    });
+    expect(layout.deedInBody).toBe(true);
+    if (size.height < 900) {
+      expect(layout.historyBelowDeeds).toBe(true);
+      expect(layout.borderLeftWidth).toBe('0px');
+      expect(layout.borderTopWidth).toBe('1px');
+    } else {
+      expect(layout.historyAbovePrize).toBe(true);
+      expect(layout.borderLeftWidth).toBe('2px');
+      expect(layout.borderTopWidth).toBe('0px');
+    }
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/card-${size.width}x${size.height}.png` });
+  });
+}
+
 // A player once built in the wrong city for 20 turns: Show city moved the map and left another city's panel open (#4029).
 for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }]) for (const reducedMotion of ['no-preference', 'reduce'] as const) test.describe(`Show city ${size.width}x${size.height} ${reducedMotion}`, () => {
   test.use({ viewport: size, reducedMotion });

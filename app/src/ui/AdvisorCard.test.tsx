@@ -779,6 +779,31 @@ it('rings a tile only where the map itself is on top', () => {
   document.body.innerHTML = '';
 });
 
+it('steps aside while it would cover the card of a tapped tile, but not for a site card', async () => {
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+    return this.classList.contains('advisor-card') ? new DOMRect(innerWidth / 2 - 170, parseFloat((this as HTMLElement).style.top) || 76, 340, 180)
+      : this.classList.contains('map-touch-card') ? new DOMRect(innerWidth / 2 - 160, 72, 320, 210) : new DOMRect(0, 0, 0, 0);
+  });
+  const stage = (card?: 'tile' | 'site') => <div className="game"><Advisor />{card && <div className="map-touch-card" data-settlement={card === 'site'} />}</div>;
+  const { rerender } = render(stage());
+  const aside = () => screen.getByTestId('advisor').classList.contains('aside');
+  for (const [card, steps] of [['tile', true], [undefined, false], ['site', false]] as const) {
+    rerender(stage(card));
+    await vi.waitFor(() => expect(aside()).toBe(steps));
+  }
+});
+
+it('says which tile he asks for, and moves on to the next step once it is selected', () => {
+  const scout = view.units.find((u) => u.owner === view.me && u.kind === 'Scout')!;
+  view.units = view.units.filter((u) => u.owner !== view.me || u === scout);
+  view.cities = [];
+  useAdvisor.setState({ seen: ['welcome', 'report', 'howToWin'] });
+  render(<Advisor />);
+  expect(useAdvisor.getState().tileTarget).toEqual(scout.pos);
+  act(() => useGame.setState({ selection: { kind: 'unit', id: scout.id } }));
+  expect(useAdvisor.getState().tileTarget).not.toEqual(scout.pos);
+});
+
 it.each([
   ['keeps the card off the tile an open site card describes', 40, false],
   ['keeps the card off the selected tile when it cannot also clear the described one', 2000, true],
@@ -1105,7 +1130,7 @@ it('never clears an open map legend by covering the tile the step is about (#482
       <div className="turn-action-dock" /><Advisor />
     </div>);
     const card = screen.getByTestId('advisor');
-    expect(useAdvisor.getState().tileTarget).toBe(true);
+    expect(useAdvisor.getState().tileTarget).not.toBeNull();
     for (let i = 0; i < 5; i++) {
       expect(cardCovers([new DOMRect(528, 278, 64, 64)], card.getBoundingClientRect())).toBe(false);
       act(() => frames.splice(0).forEach((cb) => cb(performance.now())));

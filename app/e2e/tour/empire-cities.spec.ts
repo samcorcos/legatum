@@ -173,7 +173,25 @@ for (const size of SIZES) test.describe(`the Empire view's Cities ${size.name}`,
       }
       await expect(tile).toContainText('Move to');
       expect((await tile.boundingBox())!.y).toBeGreaterThan(at.y);
+      const clearOfOrders = async () => {
+        const orders = (await page.locator('.unit-panel').boundingBox())!, card = (await tile.boundingBox())!;
+        expect(card.x).toBeGreaterThanOrEqual(orders.x + orders.width);
+        return card;
+      };
+      const card = await clearOfOrders();
+      expect(card.x + card.width).toBeLessThanOrEqual((await panel.boundingBox())!.x);
       await shot(page, size, 'empire-touch-card-move');
+      // Beside the wide table too, which a small window doesn't offer with a unit open.
+      if (size.width > 1000) {
+        await page.getByRole('button', { name: 'All columns' }).click();
+        await expect.poll(async () => (await panel.boundingBox())!.width).toBe(560);
+        await page.waitForTimeout(500);
+        await page.touchscreen.tap(at.x, at.y);
+        await expect(tile).toBeVisible();
+        const beside = await clearOfOrders();
+        expect(beside.x + beside.width).toBeLessThanOrEqual((await panel.boundingBox())!.x);
+        await shot(page, size, 'empire-touch-card-move-wide');
+      }
     });
   });
 

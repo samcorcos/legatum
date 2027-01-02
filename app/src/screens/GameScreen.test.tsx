@@ -30,6 +30,13 @@ it('announces the error and clears it with the keyboard-reachable Dismiss button
   expect(useGame.getState().error).toBeNull();
 });
 
+it('capitalizes a raw lowercase engine error when drawn without mutating stored state (#5339)', () => {
+  useGame.setState({ error: 'destination is impassable' });
+  render(<GameErrorToast />);
+  expect(screen.getByRole('alert').textContent).toContain('Destination is impassable');
+  expect(useGame.getState().error).toBe('destination is impassable');
+});
+
 it('a closed connection says why and offers the way back in', async () => {
   const user = userEvent.setup();
   const rejoinOnline = vi.fn(), leaveOnline = vi.fn();

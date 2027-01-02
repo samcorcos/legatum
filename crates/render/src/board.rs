@@ -57,7 +57,7 @@ use crate::{forest, geom, noise, view::View};
 use glam::Mat4;
 use landmarks::{Landmark, Place};
 use legatum_core::data::unit_class;
-use legatum_core::types::{ImprovementKind, PlayerId, Terrain, UnitClass};
+use legatum_core::types::{ImprovementKind, PlayerId, Terrain, UnitClass, UnitKind};
 use models::{Crowd, Models, Stand};
 use packets::{City, Improvement, Sight, Site, Unit};
 use scatter::Tree;
@@ -197,6 +197,8 @@ pub struct Board {
     /// The units seen from close by and the finer packs of all that has one (`close_units.rs`), and whether anything may show from close
     /// by. Off, those packs are neither fetched nor drawn.
     pub close_ups: bool,
+    /// Opt-in Beta setting: render infantry and cavalry as multi-figure squads (`set_unit_squads`). Default off.
+    unit_squads: bool,
     close_units: close_units::CloseUnits,
     dust: Vec<dust::Cloud>,
     /// The towns that have changed and the works that were there before, which show until the dust hides them.
@@ -770,6 +772,7 @@ impl Board {
             close_work: Default::default(),
             took_in: false,
             close_ups: true,
+            unit_squads: false,
             close_units: Default::default(),
             dust: Vec::new(),
             outgrown: BTreeSet::new(),
@@ -1338,29 +1341,38 @@ impl Board {
                                     .or_insert((previous.of.1, previous.yard));
                             }
                             anew.insert(city.tile);
-                            let walls = plan.walls.as_ref();
-                            let yard = match &plan.village {
-                                Some(own) => {
-                                    works::map(works::TOWN, |at| plan.village_ground(own, at))
-                                }
+                            let ground_plan = if plan::wide(reach(city)) {
+                                let mut trimmed = plan.clone();
+                                trimmed.clear_beyond(self.beyond_roads(city.tile));
+                                Some(trimmed)
+                            } else {
+                                None
+                            };
+                            let ground_plan = ground_plan.as_ref().unwrap_or(&plan);
+                            let walls = ground_plan.walls.as_ref();
+                            let yard = match &ground_plan.village {
+                                Some(own) => works::map(works::TOWN, |at| {
+                                    ground_plan.village_ground(own, at)
+                                }),
                                 None if classical_city(city) => {
-                                    plan::classical::yard(&plan, city.tile as _)
+                                    plan::classical::yard(ground_plan, city.tile as _)
                                 }
                                 None if village(city).is_some() && walls.is_some() => {
                                     let (walls, dark) =
-                                        (plan.walls.as_ref(), towns::ground(age(city)));
-                                    let at = |at| plan.walled_ground(walls.unwrap(), dark, at);
+                                        (ground_plan.walls.as_ref(), towns::ground(age(city)));
+                                    let at =
+                                        |at| ground_plan.walled_ground(walls.unwrap(), dark, at);
                                     works::map(works::TOWN, at)
                                 }
                                 None if age(city) == towns::MEDIEVAL => {
-                                    plan.cobbles(lots, &site(city))
+                                    ground_plan.cobbles(lots, &site(city))
                                 }
                                 None => works::yard(
                                     works::TOWN,
                                     towns::ground(age(city)),
-                                    |at| plan.distance(at),
+                                    |at| ground_plan.distance(at),
                                     |at| walls.map_or(f32::MAX, |w| w.outside(at)),
-                                    |at| plan.paved(at),
+                                    |at| ground_plan.paved(at),
                                 ),
                             };
                             let furniture = if classical_city(city) {
@@ -1603,7 +1615,13 @@ impl Board {
     /// building is put together again.
     fn make_way(&mut self) {
         let taken = self.takes();
-        let either: BTreeSet<u32> = self.taken.keys().chain(taken.keys()).copied().collect();
+        let either: BTreeSet<u32> = self
+            .taken
+            .keys()
+            .chain(taken.keys())
+            .chain(self.unbuilt.iter())
+            .copied()
+            .collect();
         for tile in either {
             if taken.get(&tile) == self.taken.get(&tile) && !self.unbuilt.contains(&tile) {
                 continue;
@@ -1611,16 +1629,24 @@ impl Board {
             let town = self.towns.get(&tile);
             let places = town.map_or(&[][..], |t| &t.plan.places);
             let room = taken.get(&tile).map_or(&[][..], |r| r.as_slice());
+            let beyond = self
+                .cities
+                .iter()
+                .any(|c| c.tile == tile && plan::wide(reach(c)))
+                .then(|| self.beyond_roads(tile));
             let under = |p: &plan::Place| {
-                town.is_some_and(|city| {
-                    let lots = &self.lots[&city.of.0];
-                    room.iter().any(|t| p.under_piece(t, lots))
-                })
+                beyond.as_ref().is_some_and(|off| !p.clear_of(off))
+                    || town.is_some_and(|city| {
+                        let lots = &self.lots[&city.of.0];
+                        room.iter().any(|t| p.under_piece(t, lots))
+                    })
             };
             let mut now: Vec<_> = (0..places.len()).filter(|&k| under(&places[k])).collect();
             if let Some(town) = town {
                 for (i, (_, p)) in town.furniture.iter().enumerate() {
-                    if room.iter().any(|t| p.under(t)) {
+                    if beyond.as_ref().is_some_and(|off| !p.clear_of(off))
+                        || room.iter().any(|t| p.under(t))
+                    {
                         now.push(places.len() + i);
                     }
                 }
@@ -1825,6 +1851,15 @@ impl Board {
                     let beside = self.beside(tile as u32, e);
                     let Some(beside) = beside else { continue };
                     self.start_over(beside);
+                    if self
+                        .cities
+                        .iter()
+                        .any(|c| c.tile == beside && plan::wide(reach(c)))
+                        && let Some(town) = self.towns.get_mut(&beside)
+                    {
+                        town.stale = true;
+                        self.unbuilt.insert(beside);
+                    }
                     if let Some(own) = self.closeups.get_mut(&beside) {
                         own.stale = true;
                     }
@@ -2226,6 +2261,16 @@ impl Board {
                 low,
             );
         }
+    }
+
+    /// Whether infantry and cavalry render as multi-figure squads (opt-in Beta setting).
+    pub fn unit_squads(&self) -> bool {
+        self.unit_squads
+    }
+
+    /// Toggle opt-in multi-figure unit squads without rebuilding the board or reloading packs.
+    pub fn set_unit_squads(&mut self, enabled: bool) {
+        self.unit_squads = enabled;
     }
 
     /// Leave contact shade out of the picture from now on, for a test that measures what lies under it.
@@ -3538,13 +3583,13 @@ impl Board {
             let own = |c: &&str| !matches!(*c, "march" | "hit") || loaded.clips.contains_key(*c);
             let clip = p.clip.filter(own);
             let idle = loaded.idle.filter(|_| self.drawn > 0. && clip.is_none());
-            let mut blend = [0; 4];
+            let mut base_blend = [0; 4];
             let gait = loaded.gait.as_ref();
             let gun = name == "unit-gun" && gait.is_none();
             // Keep the wheel angle through a strike or fall as well as at rest.
             if let Some(clip) = march.filter(|_| gun) {
                 let ([a, b], part) = clip.at(rolled / clip.stride);
-                blend = [0, part, a as u8, b as u8];
+                base_blend = [0, part, a as u8, b as u8];
             }
             // The belts and wheels of a pack that rests where its march left it stay there too, under a shot or a fall.
             let belts = !gun
@@ -3553,43 +3598,51 @@ impl Board {
                 && clip.is_some_and(|c| c != "march");
             if let Some(clip) = march.filter(|_| belts) {
                 let ([a, b], part) = clip.at(rolled / clip.stride);
-                blend = [0, part, a as u8, b as u8];
+                base_blend = [0, part, a as u8, b as u8];
             }
-            let (rows, part) = match (clip, march) {
-                (Some("march") | None, Some(clip))
-                    if loaded.idle.is_none() && !gun && gait.is_none() =>
-                {
-                    clip.at(rolled / clip.stride)
-                }
-                (Some("march"), Some(clip)) => {
-                    let steps = gait.map_or(p.steps, |g| 2. * g.cycles * p.steps);
-                    // A pack that says how it walks has said how many steps that is.
-                    let bones = if gait.is_some() { 0 } else { loaded.bones };
-                    let (phase, rest) = march::step(p.share, steps, bones);
-                    let rest = p.closing.map_or(rest, |ms| march::close(rest, ms));
-                    blend[0] = rest;
-                    if let Some(idle) = loaded.idle {
-                        blend = idle.under(unit.id, self.drawn, rest);
+            let sample_pose = |slot_id: u32, slot: usize| -> ([u16; 2], u8, [u8; 4]) {
+                let mut sb = base_blend;
+                let (sr, sp) = match (clip, march) {
+                    (Some("march") | None, Some(mc))
+                        if loaded.idle.is_none() && !gun && gait.is_none() =>
+                    {
+                        mc.at(rolled / mc.stride)
                     }
-                    clip.at(phase + march::apart(unit.id, gait))
-                }
-                (Some(key), _) => match key {
-                    "fall" => fell(&loaded.clips, p.steps),
-                    _ => loaded.clips.get(key),
-                }
-                .map_or(([0; 2], 0), |clip| {
-                    if let Some(idle) = loaded.idle {
-                        blend = idle.under(unit.id, self.drawn, idle::kept(key, p.share));
+                    (Some("march"), Some(mc)) => {
+                        let steps = gait.map_or(p.steps, |g| 2. * g.cycles * p.steps);
+                        // A pack that says how it walks has said how many steps that is.
+                        let bones = if gait.is_some() { 0 } else { loaded.bones };
+                        let (phase, rest) = march::step(p.share, steps, bones);
+                        let rest = p.closing.map_or(rest, |ms| march::close(rest, ms));
+                        sb[0] = rest;
+                        if let Some(idle_clip) = loaded.idle {
+                            sb = idle_clip.under(slot_id, self.drawn, rest);
+                        }
+                        mc.at(phase + march::apart(slot_id, gait))
                     }
-                    clip.at(p.share)
-                }),
-                (None, _) => idle.map_or(([0; 2], 0), |idle| idle.at(unit.id, self.drawn)),
+                    (Some(key), _) => match key {
+                        "fall" => fell(&loaded.clips, p.steps),
+                        _ => loaded.clips.get(key),
+                    }
+                    .map_or(([0; 2], 0), |c| {
+                        let s_share = stagger_share(key, p.share, unit.id, slot);
+                        if let Some(idle_clip) = loaded.idle {
+                            sb = idle_clip.under(slot_id, self.drawn, idle::kept(key, s_share));
+                        }
+                        c.at(s_share)
+                    }),
+                    (None, _) => {
+                        idle.map_or(([0; 2], 0), |idle_clip| idle_clip.at(slot_id, self.drawn))
+                    }
+                };
+                (sr, sp, sb)
             };
             let [r, g, b, _] = unit.color;
             if let Some(air) = p.air {
                 let Some(model) = loaded.aloft.as_ref().filter(|_| p.fade < 1.) else {
                     continue;
                 };
+                let (rows, part, blend) = sample_pose(unit.id, 0);
                 let mut body = Stand {
                     scale: scale * small,
                     rows,
@@ -3616,52 +3669,47 @@ impl Board {
             let boat = hull.is_some();
             if let Some(model) = loaded.pack.models.get(piece).filter(|_| p.fade < 1.) {
                 let base = loaded.base.map_or(model.radius, |b| b.radius);
+                let formation = if boat {
+                    SquadFormation::SINGLE
+                } else {
+                    squad_formation(piece, unit.kind, self.unit_squads)
+                };
+                let is_squad = formation.slots.len() > 1;
+                let active_count = if is_squad {
+                    squad_alive(formation.slots.len(), unit.hp)
+                } else {
+                    1
+                };
+                let ring_radius = if is_squad {
+                    base * formation.ring_scale * small
+                } else {
+                    base * (1. + scale) / 2. * small
+                };
                 // Keep the top of the stone at the same height on land, on a bridge or at sea.
                 let buried = loaded.base.map_or(0., |b| (scale - 1.) * b.high);
-                let high = model.high * scale - buried;
+                let high = model.high * scale * formation.figure_scale - buried;
                 let down = if boat {
                     p.sunk(high, base) + afloat::DRAFT * scale
                 } else {
                     0.
                 };
                 let at = [x, y, at[2] - down];
+                let stand_base = if is_squad {
+                    ring_radius.max(base)
+                } else {
+                    base
+                };
                 room.push(scatter::Stand {
                     at: [x, y],
-                    base,
+                    base: stand_base,
                     high: (high - down).max(0.),
                 });
                 shown.push(windows::Piece {
                     at: [x, y, at[2] + down],
-                    base,
+                    base: stand_base,
                     high: (high - down).max(0.),
                 });
-                let mut body = Stand {
-                    scale: scale * small,
-                    rows,
-                    blend,
-                    owner: [r, g, b, part],
-                    ..Stand::new(
-                        // It shrinks onto the ground under its feet, not into the stone it was made on.
-                        [x, y, at[2] - buried + stone * scale * units],
-                        p.turn(loaded.base.map_or(0., |b| b.rest)),
-                        true,
-                    )
-                };
-                body.tint[3] = p.shows(boat);
-                if gait.is_some() {
-                    [body.tint[0], body.tint[1]] = march::rolled(rolled);
-                } else if belts {
-                    body.tint[0] = 0;
-                }
-                // A boat asks for its frames with the swell below, and for none where that can't be seen.
-                if idle.is_some() && !boat {
-                    let middle = [x, y, at[2] + high / 2.];
-                    if sees(middle, (model.radius * scale).hypot(high / 2.)) {
-                        let flies = flight::flies(&name);
-                        let rate = if flies { flight::rate(near(middle)) } else { 4 };
-                        self.ambient = self.ambient.max(rate);
-                    }
-                }
+                let base_turn = p.turn(loaded.base.map_or(0., |b| b.rest));
                 let carriage = if loaded.flight.is_some() {
                     lean::FLIES
                 } else if lean::drives(unit.kind) {
@@ -3674,66 +3722,195 @@ impl Board {
                 } else {
                     lean::STANDS
                 };
-                let mut lap = None;
-                if let Some(hull) = hull {
-                    let middle = |tile: u32| {
-                        geom::center(tile as i32 % land.width(), tile as i32 / land.width())
-                    };
-                    let home = middle(p.home);
-                    let harbour = self.cities.iter().any(|c| {
-                        let [a, b] = middle(c.tile);
-                        (a - home[0]).hypot(b - home[1]) < 1.1 * geom::HEX_W
-                    });
-                    let shown =
-                        afloat::takes(afloat::rests(p.clip, p.share, p.steps), harbour, near(at));
-                    afloat::ride(&mut body, unit.id, home, self.drawn, shown);
-                    lean::heel(&mut body, p.lean);
-                    lap = (shown > 0.).then_some(afloat::Lap {
-                        at: [x, y],
-                        turn: body.turn,
-                        shown: shown * f32::from(p.shows(true) - 128) / 127.,
-                        tip: body.tip,
-                        hull,
-                    });
-                } else {
-                    lean::give(&mut body, p.lean, carriage);
-                    if p.clip == Some("fall") && lean::explodes(unit.kind) {
-                        lean::char(&mut body, p.share);
+                // A boat asks for its frames with the swell below, and for none where that can't be seen.
+                // Squads on High quality at play/near zoom use 20 Hz so soldiers breathe smoothly;
+                // keep 4 Hz when squads are off, on Low quality, or zoomed out to save battery.
+                if idle.is_some() && !boat {
+                    let middle = [x, y, at[2] + high / 2.];
+                    if sees(middle, (model.radius * scale).hypot(high / 2.)) {
+                        let flies = flight::flies(&name);
+                        let rate = if flies {
+                            flight::rate(near(middle))
+                        } else if is_squad && !self.light.low && view.zoom >= SQUAD_IDLE_ZOOM {
+                            20
+                        } else {
+                            4
+                        };
+                        self.ambient = self.ambient.max(rate);
                     }
                 }
                 let wide = models::unit_extent(piece, p.clip);
                 let close = (self.close_units.level(unit.id, &name))
                     .and_then(|(level, grown)| Some((models.close(&name, piece, level)?, grown)));
-                let visible = put(
-                    pack,
-                    model,
-                    body,
-                    PIECES_FINE.map(|k| k * model.high),
-                    wide,
-                    close,
-                );
+                // Pick one shared LOD level for the whole squad at the unit center so squad members
+                // never straddle an LOD boundary and split into two instanced draw calls.
+                let unit_fine = if is_squad {
+                    let unit_pixels = near([x, y, at[2] + high / 2.])
+                        * model.high
+                        * scale
+                        * formation.figure_scale
+                        * small;
+                    match copy(unit_pixels, PIECES_FINE.map(|k| k * model.high)) {
+                        0 => [0., 0.],
+                        1 => [f32::MAX, 0.],
+                        _ => [f32::MAX, f32::MAX],
+                    }
+                } else {
+                    PIECES_FINE.map(|k| k * model.high)
+                };
                 let much = rings::shown(p.clip, p.share, p.fade);
+                let mut visible = false;
+                let mut lap = None;
+                let mut first_body = None;
+                let (turn_sin, turn_cos) = base_turn.sin_cos();
+                let mut ao_spots: [(f32, f32, f32, f32); 4] = [(0., 0., 0., 0.); 4];
+                let mut ao_len = 0usize;
+
+                for slot in 0..active_count {
+                    let slot_id = if is_squad {
+                        unit.id.wrapping_mul(7).wrapping_add(slot as u32)
+                    } else {
+                        unit.id
+                    };
+                    let (sx, sy, member_scale, member_turn) = if is_squad {
+                        let [lx0, ly0] = formation.slots[slot];
+                        // Pull a lone battered survivor gently toward the ring centre.
+                        let spread = if active_count == 1 { 0.35 } else { 1.0 };
+                        let jx = (noise::hash3(unit.id as i32, slot as i32, 31) as f32 - 0.5)
+                            * 2.
+                            * formation.pos_jitter;
+                        let jy = (noise::hash3(unit.id as i32, slot as i32, 53) as f32 - 0.5)
+                            * 2.
+                            * formation.pos_jitter;
+                        let lx = lx0 * spread + jx;
+                        let ly = ly0 * spread + jy;
+                        // Matches `turned()` in models.wgsl: local +y is forward, +x is right.
+                        let wx = turn_cos * lx - turn_sin * ly;
+                        let wy = turn_sin * lx + turn_cos * ly;
+                        let yaw_amp = if clip == Some("strike") { 0.07 } else { 0.14 };
+                        let dyaw = (noise::hash3(unit.id as i32, slot as i32, 79) as f32 - 0.5)
+                            * 2.
+                            * yaw_amp;
+                        let dscale = 1.
+                            + (noise::hash3(unit.id as i32, slot as i32, 97) as f32 - 0.5) * 0.07;
+                        (
+                            x + wx,
+                            y + wy,
+                            scale * formation.figure_scale * dscale,
+                            base_turn + dyaw,
+                        )
+                    } else {
+                        (x, y, scale, base_turn)
+                    };
+                    let (slot_rows, slot_part, slot_blend) = sample_pose(slot_id, slot);
+                    let (member_ground, member_feet, member_z) = if is_squad {
+                        let mg = land.under(sx, sy, rings::FEET * base * formation.figure_scale);
+                        let mf = mg.max(over) + on;
+                        (mg, mf, mf - stone * member_scale * small)
+                    } else {
+                        // Single-figure units keep the exact legacy height calculation.
+                        (ground, feet, at[2] - buried + stone * scale * units)
+                    };
+                    let mut body = Stand {
+                        scale: member_scale * small,
+                        rows: slot_rows,
+                        blend: slot_blend,
+                        owner: [r, g, b, slot_part],
+                        // It shrinks onto the ground under its feet, not into the stone it was made on.
+                        ..Stand::new([sx, sy, member_z], member_turn, true)
+                    };
+                    body.tint[3] = p.shows(boat);
+                    if gait.is_some() {
+                        [body.tint[0], body.tint[1]] = march::rolled(rolled);
+                    } else if belts {
+                        body.tint[0] = 0;
+                    }
+                    if let Some(hull) = hull {
+                        let middle = |tile: u32| {
+                            geom::center(tile as i32 % land.width(), tile as i32 / land.width())
+                        };
+                        let home = middle(p.home);
+                        let harbour = self.cities.iter().any(|c| {
+                            let [a, b] = middle(c.tile);
+                            (a - home[0]).hypot(b - home[1]) < 1.1 * geom::HEX_W
+                        });
+                        let shown = afloat::takes(
+                            afloat::rests(p.clip, p.share, p.steps),
+                            harbour,
+                            near(at),
+                        );
+                        afloat::ride(&mut body, unit.id, home, self.drawn, shown);
+                        lean::heel(&mut body, p.lean);
+                        lap = (shown > 0.).then_some(afloat::Lap {
+                            at: [x, y],
+                            turn: body.turn,
+                            shown: shown * f32::from(p.shows(true) - 128) / 127.,
+                            tip: body.tip,
+                            hull,
+                        });
+                    } else {
+                        lean::give(&mut body, p.lean, carriage);
+                        if p.clip == Some("fall") && lean::explodes(unit.kind) {
+                            lean::char(&mut body, p.share);
+                        }
+                    }
+                    let slot_vis = put(pack, model, body, unit_fine, wide, close);
+                    visible |= slot_vis;
+                    if slot == 0 {
+                        first_body = Some(body);
+                    }
+                    if is_squad && slot_vis && ao_len < 4 {
+                        let ao_r =
+                            formation.ao_radius * (member_scale / (scale * formation.figure_scale));
+                        let ao_floor = if member_feet > member_ground {
+                            member_feet
+                        } else {
+                            f32::MIN
+                        };
+                        ao_spots[ao_len] = (sx, sy, ao_r * small, ao_floor);
+                        ao_len += 1;
+                    }
+                }
                 if visible && much * small > 0. {
                     if base > 15.624 {
                         // Wider than a Horseman.
                         wide_units.insert(p.home);
                     }
+                    // Squads use Variant D's subtle translucent outer ring + per-soldier ground contact AO;
+                    // single-figure units (and squads OFF) keep the legacy ring unchanged.
+                    let ring_r = if is_squad { -ring_radius } else { ring_radius };
                     self.rings.list.push(rings::Ring {
                         at: [x, y],
                         // Wider round a machine that outgrows its stone, so that its hull never hides the colour.
-                        radius: base * (1. + scale) / 2. * small,
+                        radius: ring_r,
                         floor: if feet > ground { feet } else { f32::MIN },
                         color: [r, g, b, (255. * much).round() as u8],
                     });
+                    for &(ax, ay, ar, afloor) in &ao_spots[..ao_len] {
+                        if ar > 0. {
+                            self.rings.list.push(rings::Ring {
+                                at: [ax, ay],
+                                // Encoded <= -AO_OFFSET so rings.wgsl shades a soft per-soldier contact AO shadow
+                                // in the exact same instanced draw call (zero extra draw calls).
+                                radius: -rings::AO_OFFSET - ar,
+                                floor: afloor,
+                                color: [0, 0, 0, (255. * much).round() as u8],
+                            });
+                        }
+                    }
                 }
                 if let Some(lap) = lap.filter(|_| visible) {
                     self.afloat.laps.push(lap);
-                    let (middle, radius) = afloat::bound(body.at, model.radius * scale, high);
-                    if self.drawn > 0. && sees(middle, radius) {
-                        self.ambient = self.ambient.max(afloat::RATE);
+                    if let Some(body) = first_body {
+                        let (middle, radius) = afloat::bound(body.at, model.radius * scale, high);
+                        if self.drawn > 0. && sees(middle, radius) {
+                            self.ambient = self.ambient.max(afloat::RATE);
+                        }
                     }
                 }
-                if let Some(flight) = loaded.flight.as_ref().filter(|_| visible) {
+                if let (Some(flight), Some(body)) =
+                    (loaded.flight.as_ref().filter(|_| visible), first_body)
+                {
                     let discs = flight.discs(unit.id, &body, self.drawn);
                     self.discs.list.extend(discs);
                 }
@@ -4539,8 +4716,12 @@ fn tree_over_ring(
     let reach = high * view.rise / view.lean.to_radians().tan();
     let (x, y) = (x + east * reach, y - north * reach);
     rings.iter().any(|ring| {
-        // REACH in rings.wgsl includes the stroke and the light outside it.
-        let limit = ring.radius * 1.22 + radius;
+        // Per-soldier contact AO discs are encoded <= -AO_OFFSET and don't expand ring clearing.
+        if ring.radius <= -rings::AO_OFFSET {
+            return false;
+        }
+        // Subtle squad rings negate their radius; REACH in rings.wgsl includes the stroke and the light outside it.
+        let limit = ring.radius.abs() * 1.22 + radius;
         let dx = x - ring.at[0];
         dx.abs() < limit && dx.hypot(y - ring.at[1]) < limit
     })
@@ -4641,6 +4822,124 @@ fn copy(pixels: f32, fine: [f32; 2]) -> usize {
 
 /// The most towns whose ground is worn: ground.wgsl has a byte to name one, and a graphics device 256 layers.
 const MOST_YARDS: usize = 256 - works::YARDS - 1;
+
+/// Minimum view zoom at which visible squads on High quality raise idle cadence to 20 Hz.
+const SQUAD_IDLE_ZOOM: f32 = 1.0;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct SquadFormation {
+    /// Local `(right, forward)` offsets in map units, ordered by survival priority as HP drops.
+    slots: &'static [[f32; 2]],
+    pub(super) figure_scale: f32,
+    pos_jitter: f32,
+    ring_scale: f32,
+    ao_radius: f32,
+}
+
+impl SquadFormation {
+    const SINGLE: Self = Self {
+        slots: &[[0., 0.]],
+        figure_scale: 1.,
+        pos_jitter: 0.,
+        ring_scale: 1.,
+        ao_radius: 5.5,
+    };
+}
+
+/// Foot combat staggered shield-wall / diamond (4 figures) — balanced for 4, 3, 2, or 1 survivors.
+const FOOT_QUAD: SquadFormation = SquadFormation {
+    slots: &[[-3.4, 5.4], [4.2, -5.4], [-6.1, -4.4], [6.2, 3.6]],
+    figure_scale: 0.65,
+    pos_jitter: 0.85,
+    ring_scale: 1.18,
+    ao_radius: 4.4,
+};
+
+/// Wide-cape Scout trio (3 figures) with wider spacing so cloaks never overlap at close zoom.
+const SCOUT_TRIO: SquadFormation = SquadFormation {
+    slots: &[[0.0, 6.8], [-7.2, -4.6], [7.2, -4.6]],
+    figure_scale: 0.67,
+    pos_jitter: 0.65,
+    ring_scale: 1.18,
+    ao_radius: 4.2,
+};
+
+/// Cavalry wedge (3 riders).
+const CAVALRY_TRIO: SquadFormation = SquadFormation {
+    slots: &[[0.0, 7.6], [-7.6, -4.8], [7.6, -4.8]],
+    figure_scale: 0.65,
+    pos_jitter: 0.85,
+    ring_scale: 1.08,
+    ao_radius: 6.4,
+};
+
+pub(super) fn squad_formation(piece: &str, kind: UnitKind, enabled: bool) -> SquadFormation {
+    if !enabled || kind == UnitKind::HeirToTheThrone {
+        return SquadFormation::SINGLE;
+    }
+    match piece {
+        "foot" | "barbarian-spearman" | "spartan-hoplite" | "eagle-warrior" | "phalangite"
+        | "legionary" | "gaesatae" | "pikeman" | "reislaufer" | "tagmatic-soldier" | "archer"
+        | "barbarian-archer" | "composite-archer" | "peltast" | "warakaq" | "crossbowman"
+        | "arquebusier" | "musketman" | "rifleman" | "trench-infantry" | "infantry" => FOOT_QUAD,
+        "scout" => SCOUT_TRIO,
+        "horseman" | "cataphract" | "rider" | "cuirassier" | "cavalry" | "keshig" => CAVALRY_TRIO,
+        _ => SquadFormation::SINGLE,
+    }
+}
+
+/// Diegetic HP-linked squad attrition: drop figures cleanly as unit HP falls.
+fn squad_alive(max_figures: usize, hp_pct: u8) -> usize {
+    match max_figures {
+        0 | 1 => 1,
+        3 => {
+            if hp_pct < 34 {
+                1
+            } else if hp_pct < 67 {
+                2
+            } else {
+                3
+            }
+        }
+        _ => {
+            if hp_pct < 25 {
+                1
+            } else if hp_pct < 50 {
+                2
+            } else if hp_pct < 75 {
+                3
+            } else {
+                max_figures
+            }
+        }
+    }
+}
+
+/// Deterministic per-soldier timing stagger for strike, hit, and fall clips so squad members never
+/// act in robotic lockstep while still starting and ending cleanly.
+fn stagger_share(clip: &str, share: f32, unit_id: u32, slot: usize) -> f32 {
+    if slot == 0 {
+        return share;
+    }
+    let r = noise::hash3(unit_id as i32, slot as i32, 131) as f32;
+    match clip {
+        "strike" => {
+            let off = (r - 0.35) * 0.14;
+            let env = (share * 6.).min(1.) * ((1. - share) * 6.).min(1.);
+            (share + off * env).clamp(0., 1.)
+        }
+        "hit" => {
+            let off = (r - 0.5) * 0.14;
+            let env = (share * 5.).min(1.) * ((1. - share) * 5.).min(1.);
+            (share + off * env).clamp(0., 1.)
+        }
+        "fall" => {
+            let delay = 0.04 + r * 0.14;
+            ((share - delay) / (1. - delay)).clamp(0., 1.)
+        }
+        _ => share,
+    }
+}
 
 /// The pack of the siege gear.
 const GEAR: &str = "siege-gear";
@@ -7488,5 +7787,304 @@ mod tests {
             ..stand
         };
         assert!(covered_by_stand(&[closer], tuft, 1.5));
+    }
+
+    #[test]
+    fn squad_formations_and_hp_attrition_rules() {
+        // Off: every unit stays single-figure.
+        for piece in cast::PIECES {
+            assert_eq!(
+                squad_formation(piece, UnitKind::Spearman, false),
+                SquadFormation::SINGLE,
+                "squads off must leave {piece} as single"
+            );
+        }
+        // On: foot combat = 4 figures (0.65x), Scout = 3 figures (0.67x, wide spacing), Cavalry = 3 riders (0.65x).
+        for foot in [
+            "foot",
+            "barbarian-spearman",
+            "spartan-hoplite",
+            "legionary",
+            "pikeman",
+            "archer",
+            "crossbowman",
+            "musketman",
+            "rifleman",
+            "infantry",
+        ] {
+            let f = squad_formation(foot, UnitKind::Spearman, true);
+            assert_eq!(f.slots.len(), 4, "{foot}");
+            assert_eq!(f.figure_scale, 0.65, "{foot}");
+        }
+        let scout = squad_formation("scout", UnitKind::Scout, true);
+        assert_eq!(scout.slots.len(), 3);
+        assert_eq!(scout.figure_scale, 0.67);
+        // Pairwise spacing between scouts after worst-case jitter keeps wide capes separated.
+        for i in 0..scout.slots.len() {
+            for j in (i + 1)..scout.slots.len() {
+                let d = (scout.slots[i][0] - scout.slots[j][0])
+                    .hypot(scout.slots[i][1] - scout.slots[j][1]);
+                assert!(d - 2. * scout.pos_jitter > 12., "scout spacing {d}");
+            }
+        }
+        // Heir to the Throne uses the scout piece but remains a single royal figure.
+        assert_eq!(
+            squad_formation("scout", UnitKind::HeirToTheThrone, true),
+            SquadFormation::SINGLE
+        );
+        for cav in [
+            "horseman",
+            "cataphract",
+            "rider",
+            "cuirassier",
+            "cavalry",
+            "keshig",
+        ] {
+            let f = squad_formation(cav, UnitKind::Horseman, true);
+            assert_eq!(f.slots.len(), 3, "{cav}");
+            assert_eq!(f.figure_scale, 0.65, "{cav}");
+        }
+        // Settler, Elephant, Chariot, Siege/Artillery, Tanks/Vehicles, Drones, Aircraft, Ships stay single.
+        for single in [
+            "settler",
+            "elephant",
+            "chariot",
+            "gun",
+            "howitzer",
+            "artillery",
+            "rockets",
+            "landship",
+            "tank",
+            "panzer",
+            "main-battle-tank",
+            "autonomous-armour",
+            "carrier",
+            "walker",
+            "drones",
+            "biplane",
+            "fighter",
+            "bomber",
+            "jet-fighter",
+            "jet-bomber",
+            "stealth-fighter",
+            "stealth-bomber",
+            "ship",
+            "hoy",
+            "landing-craft",
+        ] {
+            assert_eq!(
+                squad_formation(single, UnitKind::Tank, true),
+                SquadFormation::SINGLE,
+                "{single} must stay single-figure"
+            );
+        }
+        // 4-figure attrition: 4 -> 3 -> 2 -> 1 at 75 / 50 / 25% HP.
+        assert_eq!(squad_alive(4, 100), 4);
+        assert_eq!(squad_alive(4, 75), 4);
+        assert_eq!(squad_alive(4, 74), 3);
+        assert_eq!(squad_alive(4, 50), 3);
+        assert_eq!(squad_alive(4, 49), 2);
+        assert_eq!(squad_alive(4, 25), 2);
+        assert_eq!(squad_alive(4, 24), 1);
+        assert_eq!(squad_alive(4, 0), 1);
+        // 3-figure attrition (Scout & Cavalry): 3 -> 2 -> 1 at 67 / 34% HP.
+        assert_eq!(squad_alive(3, 100), 3);
+        assert_eq!(squad_alive(3, 67), 3);
+        assert_eq!(squad_alive(3, 66), 2);
+        assert_eq!(squad_alive(3, 34), 2);
+        assert_eq!(squad_alive(3, 33), 1);
+        assert_eq!(squad_alive(3, 0), 1);
+        // Single-figure stays 1 at all HP.
+        assert_eq!(squad_alive(1, 100), 1);
+        assert_eq!(squad_alive(1, 1), 1);
+        // Subtle squad ring clearing uses abs(radius), while AO discs do not trigger clearing.
+        let view = View::new([0., 0.], 1.25, 50., 0., [720., 300.]).unwrap();
+        let subtle = rings::Ring {
+            at: [0., 0.],
+            radius: -15.624,
+            floor: 0.,
+            color: [255; 4],
+        };
+        let ao = rings::Ring {
+            at: [0., 0.],
+            radius: -rings::AO_OFFSET - 4.4,
+            floor: 0.,
+            color: [0, 0, 0, 255],
+        };
+        assert!(tree_over_ring(&[subtle], [3.72, 21.37], &view, 4.73, 6.85));
+        assert!(!tree_over_ring(&[ao], [3.72, 21.37], &view, 4.73, 6.85));
+    }
+
+    #[test]
+    fn unit_squads_toggle_instances_rings_and_idle_cadence() {
+        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+        let Ok(adapter) = pollster::block_on(instance.request_adapter(&Default::default())) else {
+            return eprintln!("skipped: no graphics here");
+        };
+        let (d, q) = &pollster::block_on(adapter.request_device(&Default::default())).unwrap();
+        let mut board = Board::new(d, TextureFormat::Rgba8Unorm);
+        assert!(!board.unit_squads());
+        let screen = d
+            .create_texture(&wgpu::TextureDescriptor {
+                label: None,
+                size: wgpu::Extent3d {
+                    width: 128,
+                    height: 128,
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: TextureFormat::Rgba8Unorm,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+                view_formats: &[],
+                texture_binding_view_dimension: None,
+            })
+            .create_view(&Default::default());
+        for name in [
+            "unit-foot",
+            "unit-scout",
+            "unit-horseman",
+            "unit-settler",
+            "unit-tank",
+        ] {
+            board
+                .install_pack(d, q, name, &pack::files(name), &|_, _, _| Ok(()))
+                .unwrap();
+        }
+        let land = serde_json::json!({
+            "format": packets::FORMAT, "seat": 0, "size": [8, 8],
+            "tiles": vec![("Plains", true, 0); 64], "wonders": []
+        });
+        board.update(d, &land.to_string()).unwrap();
+        let [x, y] = geom::center(2, 4);
+        let instances = |b: &Board| -> usize {
+            let strokes = b.crowds[0].strokes();
+            assert_eq!(strokes.len(), 1, "squad must share one LOD draw call");
+            let tris_per_figure = strokes[0].1.len() / 3;
+            let [draws, total_tris] = b.crowds[0].work();
+            assert_eq!(draws, 1);
+            assert_eq!(total_tris % tris_per_figure, 0);
+            total_tris / tris_per_figure
+        };
+        let draw = |board: &mut Board, kind: &str, hp: Option<u8>, zoom: f32| {
+            let mut unit = serde_json::json!({"id": 1, "kind": kind, "color": [20, 80, 100, 255]});
+            if let Some(hp) = hp {
+                unit["hp"] = serde_json::json!(hp);
+            }
+            board
+                .update_units(&serde_json::json!([0, [unit]]).to_string())
+                .unwrap();
+            board.pose_units(&[
+                0., 34., x, y, 0., 0., 0., 0., 0., 0., 0., x, y, x, y, 0., 0.,
+            ]);
+            board.set_view([x, y], zoom, 90., 0., [128., 128.]).unwrap();
+            board.draw(d, q, &screen, [128, 128], 1.);
+            let count = instances(board);
+            let rings = board.rings.list.clone();
+            (count, board.ambient(), rings)
+        };
+
+        // Squads OFF (default): Spearman is 1 figure, 4 Hz idle, 1 positive legacy ring, 0 AO discs.
+        let (count, ambient, rings) = draw(&mut board, "Spearman", None, 1.25);
+        assert_eq!((count, ambient, rings.len()), (1, 4, 1));
+        assert!(rings[0].radius > 0.);
+
+        // Squads ON: Spearman with omitted hp defaults to 100% -> 4 figures, 20 Hz on High near zoom,
+        // 1 subtle outer ring (negative) + 4 per-soldier AO discs (<= -AO_OFFSET).
+        board.set_unit_squads(true);
+        assert!(board.unit_squads());
+        let (count, ambient, rings) = draw(&mut board, "Spearman", None, 1.25);
+        assert_eq!((count, ambient, rings.len()), (4, 20, 5));
+        assert!(rings[0].radius < 0. && rings[0].radius > -rings::AO_OFFSET);
+        assert!(rings[1..].iter().all(|r| r.radius <= -rings::AO_OFFSET));
+
+        // 4 -> 3 -> 2 -> 1 HP attrition.
+        assert_eq!(draw(&mut board, "Spearman", Some(60), 1.25).0, 3);
+        assert_eq!(draw(&mut board, "Spearman", Some(40), 1.25).0, 2);
+        assert_eq!(draw(&mut board, "Spearman", Some(15), 1.25).0, 1);
+
+        // Scout (3 figures) and Horseman (3 riders) with 3 -> 2 -> 1 HP attrition.
+        assert_eq!(draw(&mut board, "Scout", Some(100), 1.25).0, 3);
+        assert_eq!(draw(&mut board, "Scout", Some(50), 1.25).0, 2);
+        assert_eq!(draw(&mut board, "Horseman", Some(100), 1.25).0, 3);
+        assert_eq!(draw(&mut board, "Horseman", Some(20), 1.25).0, 1);
+
+        // Settler and Tank stay 1 figure with normal positive ring and 0 AO discs.
+        for single in ["Settler", "Tank"] {
+            let (count, _, rings) = draw(&mut board, single, Some(100), 1.25);
+            assert_eq!((count, rings.len()), (1, 1), "{single}");
+            assert!(rings[0].radius > 0., "{single} keeps normal ring");
+        }
+
+        // Far zoom (< 1.0) or Low quality drops squad idle cadence back to 4 Hz to save battery.
+        assert_eq!(draw(&mut board, "Spearman", Some(100), 0.75).1, 4);
+        board.set_low_quality(d, true);
+        assert_eq!(draw(&mut board, "Spearman", Some(100), 1.25).1, 4);
+        board.set_low_quality(d, false);
+        assert_eq!(draw(&mut board, "Spearman", Some(100), 1.25).1, 20);
+
+        // Toggling squads back OFF restores single-figure + 4 Hz + legacy ring immediately.
+        board.set_unit_squads(false);
+        let (count, ambient, rings) = draw(&mut board, "Spearman", Some(100), 1.25);
+        assert_eq!((count, ambient, rings.len()), (1, 4, 1));
+        assert!(rings[0].radius > 0.);
+
+        // Close-up pack requests scale with figure_scale so 0.65x squad Spearmen don't trigger
+        // close-up meshes prematurely at tactical zoom while single figures at the same zoom do.
+        let screen_hd = d
+            .create_texture(&wgpu::TextureDescriptor {
+                label: None,
+                size: wgpu::Extent3d {
+                    width: 1440,
+                    height: 900,
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: TextureFormat::Rgba8Unorm,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+                view_formats: &[],
+                texture_binding_view_dimension: None,
+            })
+            .create_view(&Default::default());
+        let draw_close = |board: &mut Board, kind: &str, zoom: f32| {
+            let unit = serde_json::json!({"id": 1, "kind": kind, "color": [20, 80, 100, 255]});
+            board
+                .update_units(&serde_json::json!([0, [unit]]).to_string())
+                .unwrap();
+            board.pose_units(&[
+                0., 34., x, y, 0., 0., 0., 0., 0., 0., 0., x, y, x, y, 0., 0.,
+            ]);
+            board
+                .set_view([x, y], zoom, 50., 0., [1440., 900.])
+                .unwrap();
+            board.draw(d, q, &screen_hd, [1440, 900], 1.);
+        };
+        draw_close(&mut board, "Spearman", 3.6);
+        assert!(
+            board.packs_close().iter().any(|p| p == "unit-foot-close"),
+            "single Spearman at zoom 3.6 asks for close-up"
+        );
+        board.set_unit_squads(true);
+        draw_close(&mut board, "Spearman", 3.6);
+        assert!(
+            !board.packs_close().iter().any(|p| p == "unit-foot-close"),
+            "0.65x squad Spearman at zoom 3.6 waits for closer zoom before asking for close-up"
+        );
+        draw_close(&mut board, "Spearman", 4.8);
+        assert!(
+            board.packs_close().iter().any(|p| p == "unit-foot-close"),
+            "0.65x squad Spearman asks for close-up once zoomed to 4.8"
+        );
+        draw_close(&mut board, "Settler", 3.6);
+        assert!(
+            board
+                .packs_close()
+                .iter()
+                .any(|p| p == "unit-settler-close"),
+            "single-figure Settler keeps its close-up threshold when squads are on"
+        );
     }
 }
