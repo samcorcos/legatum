@@ -4,7 +4,7 @@
  * tile to get iron"). The failure mode is repetitive advice, so every tip is rationed: one key per situation, a
  * cooldown per key, a gap between any two tips, and a tip shows only while its situation still holds.
  */
-import { canTrade, howToGet } from '../market';
+import { canTrade, handOrder, hasMarket, howToGet, MOST_A_TURN, sellable, tradeQuote } from '../market';
 import { distance, hexAt, hexEq, neighbors, tileIndex } from '../hex';
 import { siteBlocker } from '../settlement';
 import { attacksInMelee, availableToPlayer, BUILDING_KINDS, UNIT_KINDS, buildingStatsFor, builtInSiege, costYield, hasBuilding, isNoGoldPlayer, itemKey, itemName, sameItem, techName, UNIT_STATS, unitClass, wallLevelLabel } from '../data';
@@ -12,9 +12,10 @@ import { siegeTier } from '../combat';
 import { airState, airUpgrades, guardRange } from '../airWing';
 import { cityFireView, cityFireIsLethal, upgradeSaves } from '../cityFire';
 import { LOW_DEPOSIT_TURNS, STRATEGIC_RESOURCES, itemCosts, withArticle, withThe } from '../resources';
-import { SMALL_COST, amountOf, freeStock, materialShortage } from '../stockpile';
+import { SMALL_COST, amountOf, freeStock, materialShortage, shortKind } from '../stockpile';
 import { siegeBlocker, upgradeCheck, upgradePrice } from './UnitImprovements';
-import { mayAdviseBuying, pendingSpend, siegeCosts, viewAdvised } from './productionPurchases';
+import { cityNow, mayAdviseBuying, pendingSpend, siegeCosts, viewAdvised } from './productionPurchases';
+import { waitingBuilds } from './SupplyChips';
 import { effectiveProduction, isPurchase, pendingAirOrder, productionQueue, productionYields } from '../orders';
 import { refusedAmong, refusedBuild, refusedTechs, withoutRefusedBuilds } from './advisorHeld';
 import { isExploring } from '../automation';
@@ -24,7 +25,7 @@ import { pluralName, upperFirst, verbFor } from '../plural';
 import { isBarbarian, ownerName } from '../barbarians';
 import { atWar, isThreat, relationWith, unqueuedTeams } from '../diplomacy';
 import { captureForecast, citiesUnderAttack, forceText } from '../siege';
-import type { BuildingKind, CityView, Event, Hex, ManufacturedGood, Order, PlayerView, ProductionItem, ProductionOption, Resource, TeamId, TeamStanding, TechId, TreatyKind, UnitKind, UnitView } from '../types';
+import type { BuildingKind, CityView, Event, Hex, ManufacturedGood, Order, PlayerView, ProductionItem, ProductionOption, Resource, SupplyKind, TeamId, TeamStanding, TechId, TreatyKind, UnitKind, UnitView } from '../types';
 import type { AdvisorStep, Suggestion } from './advisorModel';
 import { goldForCity, queuedBuy } from '../buyCity';
 import { freeGold } from '../deals';
@@ -49,7 +50,7 @@ const canStart = (o: ProductionOption) => !o.resource_blocker && !o.no_room;
  * Turns before a tip of the same kind may show again (and only if its situation still holds). Each repeat of a kind
  * doubles its wait, so advice the player chose not to follow fades instead of nagging.
  */
-export const TIP_COOLDOWN = { mission: 25, missionWonder: 10, missionDeed: 10, missionRest: 25, army: 25, war: 30, airDefense: 25, heal: 15, food: 20, growth: 20, resource: 20, gold: 20, buy: 20, upgrade: 20, offer: 1, garrison: 25, defender: 20, siege: 25, peace: 25, ally: 25, aid: 20, support: 0 } as const;
+export const TIP_COOLDOWN = { mission: 25, missionWonder: 10, missionDeed: 10, missionRest: 25, army: 25, war: 30, airDefense: 25, heal: 15, food: 20, growth: 20, resource: 20, surplus: 20, gold: 20, buy: 20, upgrade: 20, offer: 1, garrison: 25, defender: 20, siege: 25, peace: 25, ally: 25, aid: 20, support: 0 } as const;
 /** Turns between any two different tips, so advice never piles up. (An enemy army at a city is This Turn's alarm, not a tip.) */
 export const TIP_GAP = 4;
 /** Turn last shown, per tip key; `#<kind>` counts how often that kind has shown this game. */
@@ -62,7 +63,7 @@ export type TipKind = keyof typeof TIP_COOLDOWN;
  * What “Only important tips” still says (#5279): a problem or an opening the player could miss. Advice on how to play
  * well stays out, and so does what This Turn or a unit's card already shows.
  */
-export const IMPORTANT_TIPS: ReadonlySet<TipKind> = new Set(['war', 'army', 'airDefense', 'siege', 'food', 'growth', 'resource', 'gold', 'mission', 'missionWonder', 'missionDeed']);
+export const IMPORTANT_TIPS: ReadonlySet<TipKind> = new Set(['war', 'army', 'airDefense', 'siege', 'food', 'growth', 'resource', 'surplus', 'gold', 'mission', 'missionWonder', 'missionDeed']);
 /** Explicit rationing decision for a tip on a given turn. */
 export type TipRationState =
   | { readonly status: 'active-this-turn' }
@@ -77,6 +78,8 @@ export function effectiveTipLog(saved: TipLog, turn: number): TipLog {
 
 /** What introduces the Empire view and the side panel's sections (`empireIntro.ts`). Logged as shown, but no advice: the next tip need not wait for it. */
 export const EMPIRE_INTRO = 'moment:empire', SECTIONS_INTRO = 'moment:sections';
+/** Logged once per game when the advisor auto-opens Trade for a spare stockpile (`surplus`, #5401). Does not block other tips. */
+export const SURPLUS_OPENED = 'opened:surplus';
 
 /** Whether he introduced one of them this turn. His everyday advice waits for the next turn then, so that no card covers what he has just shown. */
 export const introducedNow = (saved: TipLog, turn: number): boolean => { const log = effectiveTipLog(saved, turn); return log[EMPIRE_INTRO] === turn || log[SECTIONS_INTRO] === turn; };
@@ -88,7 +91,7 @@ export function tipRationState(log: TipLog, key: string, kind: TipKind, turn: nu
   const lastOfKind = Math.max(-Infinity, ...shown.filter(([k]) => tipKind(k) === kind).map(([, t]) => t));
   const wait = TIP_COOLDOWN[kind] * 2 ** Math.max(0, (log[`#${kind}`] ?? 0) - 1);
   if (turn - lastOfKind < wait) return { status: 'cooling-down', untilTurn: lastOfKind + wait };
-  const lastOther = Math.max(-Infinity, ...shown.filter(([k]) => k !== key && k !== EMPIRE_INTRO && k !== SECTIONS_INTRO).map(([, t]) => t));
+  const lastOther = Math.max(-Infinity, ...shown.filter(([k]) => k !== key && k !== EMPIRE_INTRO && k !== SECTIONS_INTRO && k !== SURPLUS_OPENED).map(([, t]) => t));
   if (turn - lastOther < TIP_GAP) return { status: 'gap-blocked', untilTurn: lastOther + TIP_GAP };
   return { status: 'ready' };
 }
@@ -788,6 +791,73 @@ function resourceTip(v: PlayerView, touch: boolean, selection: { kind: string; i
   return null;
 }
 
+/** Minimum immediate world-market sale value (Gold) for the surplus tip (#5401). */
+export const SURPLUS_MIN_GOLD = 200;
+/** Turns after selling a material during which the surplus tip stays quiet about that same material. */
+export const SURPLUS_RECENT_SALE_TURNS = 10;
+
+export interface SurplusOffer {
+  kind: SupplyKind;
+  spare: number;
+  amount: number;
+  gold: number;
+}
+
+/**
+ * Highest-value spare stockpile worth selling on the world market now (#5401).
+ * Excludes what builds need (or wait for), Recursive AI's chips, falling stocks, materials with a standing rule or
+ * queued market order, and materials this player sold in the last 10 turns. Never quotes more than `MOST_A_TURN` (50).
+ */
+export function surplusOffer(v: PlayerView, orders: readonly Order[] = [], held: readonly Order[] = orders): SurplusOffer | null {
+  if (v.finished || !hasMarket(v)) return null;
+  const cities = ownCities(v);
+  const spend = pendingSpend(v, [...orders], []);
+  const ahead = spend.forecast();
+  const waits = [...waitingBuilds(v, spend), ...cities.flatMap((c) => cityNow(v, c, spend).detail?.options ?? [])]
+    .flatMap((o) => (o.resource_blocker ? [shortKind(o.resource_blocker)] : []));
+  const chips = v.research.again?.gain ? v.research.again.microchips : 0;
+  const offered = cities.flatMap((c) => c.detail?.options ?? []).map((o) => itemCosts(v, o.item));
+  const candidates: SurplusOffer[] = [];
+  for (const m of v.market ?? []) {
+    if (!canTrade(v, m.kind)) continue;
+    if (m.standing || m.standing_buy || handOrder(held, m.kind)) continue;
+    if (held.some((o) => (o.type === 'SetSellAbove' || o.type === 'SetStandingBuy') && o.kind === m.kind)) continue;
+    if (waits.includes(m.kind)) continue;
+    const stock = ahead.find((row) => row.kind === m.kind);
+    if (stock && (stock.income.total < 0 || (stock.coming[0] ?? 0) < 0)) continue;
+    if (m.news?.some((n) => v.turn - n.turn <= SURPLUS_RECENT_SALE_TURNS && n.trades.some(([who, qty]) => who === v.me && qty < 0))) continue;
+    const reserve = Math.max(m.kind === 'Microchips' ? chips : 0, ...offered.map((costs) => amountOf(costs, m.kind)));
+    const spare = sellable(v, orders, [], m) - reserve;
+    if (spare <= 0) continue;
+    const amount = Math.min(MOST_A_TURN, spare);
+    const quote = tradeQuote(m, amount);
+    if (!quote || quote.receipt < SURPLUS_MIN_GOLD) continue;
+    candidates.push({ kind: m.kind, spare, amount, gold: quote.receipt });
+  }
+  candidates.sort((a, b) => b.gold - a.gold || b.spare - a.spare);
+  return candidates[0] ?? null;
+}
+
+function surplusTip(v: PlayerView, touch: boolean, selection: { kind: string; id: number } | null, orders: readonly Order[], held: readonly Order[], market?: { openChip?: string | null; openTradeGood?: string | null }): Tip | null {
+  if (selection) return null;
+  const offer = surplusOffer(v, orders, held);
+  if (!offer) return null;
+  const { kind, spare, amount, gold } = offer;
+  const inPanel = market?.openTradeGood === kind;
+  return {
+    key: `surplus:${kind}`,
+    kind: 'surplus',
+    title: `Sell spare ${kind}`,
+    why: `You have ${thousands(spare)} spare ${kind}. Selling ${amount} now pays ${thousands(gold)} Gold.`,
+    detail: `Or turn on Sell extra to sell spare ${kind} each turn.`,
+    current: inPanel ? 0 : market?.openChip === kind ? 1 : 0,
+    steps: inPanel
+      ? [{ instruction: `${click(touch)} Sell.`, target: { kind: 'control', name: 'marketOrder', value: kind } }]
+      : [{ instruction: `${click(touch)} ${kind}.`, target: { kind: 'control', name: 'stockpile', value: kind } },
+        { instruction: `${click(touch)} Sell ${kind}.`, target: { kind: 'control', name: 'marketSell', value: kind } }],
+  };
+}
+
 function goldTip(v: PlayerView, touch: boolean, selection: { kind: string; id: number } | null, orders: readonly Order[], held: readonly Order[], plan: readonly Order[] | null): Tip | null {
   // What this turn's upgrades, gifts and deals leave.
   const gold = freeGold(v, [...orders]), have = gold < v.economy.gold ? `You have ${thousands(gold)} Gold left after your queued orders.` : `You have ${thousands(gold)} Gold.`;
@@ -1071,7 +1141,7 @@ export function supportSuggestion(view: PlayerView, saved: TipLog, touch = false
 /** The tip to show now, or null. A tip already shown this turn keeps showing until the player dismisses it.
  *  `orders` are the accepted ones, for what you can afford; `held` adds the refused ones, which still take their places.
  *  `only`: the kinds to choose from. */
-export function strategyTip(view: PlayerView, saved: TipLog, touch = false, selection: { kind: string; id: number } | null = null, orders: readonly Order[] = [], placingTile: number | null = null, locks: LockLog = {}, events: readonly Event[] = [], plan: readonly Order[] | null = null, dealPrice: DealPrice = unknownPrice, held: readonly Order[] = orders, only?: ReadonlySet<TipKind>): Suggestion | null {
+export function strategyTip(view: PlayerView, saved: TipLog, touch = false, selection: { kind: string; id: number } | null = null, orders: readonly Order[] = [], placingTile: number | null = null, locks: LockLog = {}, events: readonly Event[] = [], plan: readonly Order[] | null = null, dealPrice: DealPrice = unknownPrice, held: readonly Order[] = orders, only?: ReadonlySet<TipKind>, market?: { openChip?: string | null; openTradeGood?: string | null }): Suggestion | null {
   if (view.turn < 3) return null;
   // A log from a later turn than now belongs to another game: start clean (noteTip clears it when the next tip shows).
   const log = effectiveTipLog(saved, view.turn);
@@ -1082,7 +1152,7 @@ export function strategyTip(view: PlayerView, saved: TipLog, touch = false, sele
   // `live`: what each city can still pay for. `open`: that, without the builds a refused order already holds.
   const refused = refusedAmong(held, orders), live = viewAdvised(view, orders), open = withoutRefusedBuilds(live, refused);
   const early = earlyWarTip(open, touch, selection, events, plan, orders);
-  const tips = [missionTip(view, touch, orders, held, selection), missionWonderTip(view, touch, selection, orders), missionDeedTip(view, touch, selection, orders, held), garrisonTip(view, locks, orders), armyTip(view), warTip(open, touch, selection, events, plan, orders), airDefenseTip(open, touch, selection, orders, held, events), defenderTip(live, touch, selection, orders, held, plan), healTip(view, touch, selection, orders, held), siegeTip(view, touch, selection, orders, held), foodTip(open, touch, selection, orders), only ? growthTip(open, touch, selection, orders) : null, resourceTip(view, touch, selection, orders, held, placingTile), missionRestTip(view, touch, orders, selection), upgradeTip(view, touch, selection, orders, held, plan), peaceTip(view, touch, held, plan, dealPrice), allyTip(view, touch, held, plan, dealPrice), aidTip(view, touch, orders, held, plan), buyTip(view, touch, selection, orders, held), goldTip(view, touch, selection, orders, held, plan)].filter((t): t is Tip => !!t && (!only || only.has(t.kind)));
+  const tips = [missionTip(view, touch, orders, held, selection), missionWonderTip(view, touch, selection, orders), missionDeedTip(view, touch, selection, orders, held), garrisonTip(view, locks, orders), armyTip(view), warTip(open, touch, selection, events, plan, orders), airDefenseTip(open, touch, selection, orders, held, events), defenderTip(live, touch, selection, orders, held, plan), healTip(view, touch, selection, orders, held), siegeTip(view, touch, selection, orders, held), foodTip(open, touch, selection, orders), only ? growthTip(open, touch, selection, orders) : null, resourceTip(view, touch, selection, orders, held, placingTile), surplusTip(view, touch, selection, orders, held, market), missionRestTip(view, touch, orders, selection), upgradeTip(view, touch, selection, orders, held, plan), peaceTip(view, touch, held, plan, dealPrice), allyTip(view, touch, held, plan, dealPrice), aidTip(view, touch, orders, held, plan), buyTip(view, touch, selection, orders, held), goldTip(view, touch, selection, orders, held, plan)].filter((t): t is Tip => !!t && (!only || only.has(t.kind)));
   const tip = early
     ?? tips.find((t) => tipRationState(log, t.key, t.kind, view.turn).status === 'active-this-turn')
     ?? tips.find((t) => tipRationState(log, t.key, t.kind, view.turn).status === 'ready');

@@ -4,10 +4,10 @@ import { useGame } from '../store';
 import type { TeamId } from '../types';
 import { openPanel, openSection, useEmpirePanel } from './empirePanelShown';
 
-/** A material, or Food, in the Trade section. */
-export function showGood(kind: TradeItem, side?: 'buy' | 'sell') {
-  openPanel('Trade');
-  useGame.getState().set({ marketDraft: { kind, ...(side ? { side } : {}) } });
+/** A material, or Food, in the Trade section. `opts.quiet`: open without moving keyboard focus (proactive advisor Trade tip). */
+export function showGood(kind: TradeItem, side?: 'buy' | 'sell', amount?: number, opts?: { quiet?: boolean }) {
+  openPanel('Trade', opts);
+  useGame.getState().set({ marketDraft: { kind, ...(side ? { side } : {}), ...(amount !== undefined ? { amount } : {}), ...(opts?.quiet ? { quiet: true } : {}) } });
 }
 /** The list of materials. `side`: the one a material opens on from there. */
 export function showTrade(side?: 'buy' | 'sell') {

@@ -18,9 +18,9 @@ const PLAYERS = 8;
 const LESSONS = ['welcome', 'report', 'howToWin', 'researchQueue', 'garrisonLock', 'warWeariness', 'barbarianGuns', 'autoExplore', 'tileImprovements',
   'productionQueue', 'heal', 'autoFire', 'modernize', 'airOperations', 'airHeal', 'teamPing', 'siege', 'projects', 'mapYields', 'cities', 'diplomacy',
   'deals', 'quickTrade', 'egyptGrow', 'pillage', 'promotion', 'renameVeteran', 'rivers', 'breachWalls', 'harrying', 'coalition', 'waypoints',
-  'provinceFocus', 'joinProvince', 'tableView', 'foodTrade', 'foodSharing', 'alpinePasses', 'stockpiles', 'works', 'market', 'recursiveAiAgain', 'commandBar'];
+  'provinceFocus', 'joinProvince', 'tableView', 'foodTrade', 'foodSharing', 'alpinePasses', 'stockpiles', 'works', 'recursiveAiAgain', 'commandBar'];
 /** The tips that could come before a treaty's, and the turns that must pass between two tips (ui/advisorTips.ts). */
-const OTHER_TIPS = ['mission', 'missionWonder', 'missionRest', 'army', 'war', 'airDefense', 'heal', 'food', 'resource', 'gold', 'buy', 'upgrade',
+const OTHER_TIPS = ['mission', 'missionWonder', 'missionRest', 'army', 'war', 'airDefense', 'heal', 'food', 'resource', 'surplus', 'gold', 'buy', 'upgrade',
   'garrison', 'defender', 'siege', 'peace', 'ally', 'aid'];
 const TIP_GAP = 4;
 interface SaveOptions { later?: number; deals?: boolean; /** The city whose mission asks for a world wonder. */ wonderIn?: number }

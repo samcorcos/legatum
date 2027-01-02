@@ -163,27 +163,31 @@ const ringSeen = (page: Page, within?: string) => page.evaluate((within) => {
   return top === ring ? 'seen' : `under ${top?.className}`;
 }, within);
 
-test('the lesson on selling rings the chip, then the button in its open tip', async ({ page }) => {
+test('the surplus tip rings the chip, then the button in its open tip', async ({ page }) => {
   await page.setViewportSize({ width: 1000, height: 600 });
   // Still: at the top of its swell the ring reaches past the tip, where nothing could cover it.
   await page.emulateMedia({ reducedMotion: 'reduce' });
   const seenHints = ['welcome', 'report', 'howToWin', 'researchQueue', ...LESSONS_BEFORE_MARKET];
-  await openGame(page, coreFixture(marketState()), { turn: 120, waitTurn: false, hints: true, seenHints });
+  // Remove Berlin's Forge, keep Gold low so tip:gold doesn't claim the turn while Berlin is selected on load,
+  // and stock 173 Niter (133 spare after offered builds, >= 200 Gold for 50).
+  const state = marketState({ change: (s) => { s.cities[0]!.buildings = ['Workshop']; s.players[0]!.gold = 50; s.players[0]!.stock = { Niter: 173 }; } });
+  // Pre-log mission:begin 5 turns ago (past TIP_GAP, within cooldown) so surplus is the active tip.
+  await openGame(page, coreFixture(state), { turn: 120, waitTurn: false, hints: { enabled: true, seen: seenHints, tips: { 'mission:begin': 115, '#mission': 1 } } });
   const card = page.getByTestId('advisor');
   await expect(async () => {
     await page.evaluate(() => (window as unknown as { legatum: { getState(): { select(s: null): void } } }).legatum.getState().select(null));
-    if (await card.getAttribute('data-advisor-id', { timeout: 1_000 }) !== 'market') await card.getByRole('button', { name: /^(Got it|Not now)/ }).first().click({ timeout: 1_000 });
-    await expect(card).toHaveAttribute('data-advisor-id', 'market', { timeout: 500 });
+    await expect(card).toHaveAttribute('data-advisor-id', 'tip:surplus:Niter', { timeout: 500 });
   }).toPass({ timeout: 30_000 });
   await expect(card).toContainText('Step 1 of 2');
   await expect.poll(() => ringSeen(page)).toBe('seen');
-  await page.locator('.supply-iron').click();
-  await expect(card).toContainText('Click Sell Iron.');
+  await page.locator('.supply-niter').click();
+  await expect(card).toContainText('Click Sell Niter.');
   await expect.poll(() => ringSeen(page, '.tip-pinned')).toBe('seen');
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/lesson-ring-1000x600.png` });
-  // The lesson's button opens the form that sells.
-  await page.getByTestId('stockpile-sell-Iron').click();
-  await expect(page.getByRole('spinbutton', { name: 'Iron to sell' })).toBeVisible();
+  // The tip's button opens the form that sells, and the card stays up pointing at Sell.
+  await page.getByTestId('stockpile-sell-Niter').click();
+  await expect(page.getByRole('spinbutton', { name: 'Niter to sell' })).toBeVisible();
+  await expect(card).toHaveAttribute('data-advisor-id', 'tip:surplus:Niter');
 });
 
 for (const [name, news, unpaid] of [['two alerts and no news', 0, true], ['two alerts and more news', 2, true], ['one alert and more news', 2, false], ['one alert and one piece of news', 1, false]] as const) test(`the console keeps its words apart with ${name}`, async ({ page }) => {

@@ -83,6 +83,13 @@ export const closePromotionCards = () => {
 export const empireIntroSeen = () => { (globalThis as { __legatumEmpireIntroSeen?: boolean }).__legatumEmpireIntroSeen = true; };
 
 /**
+ * Once per game on desktop, the advisor opens Trade beside the map for a high-value spare stockpile (`surplus`, #5401).
+ * Browser tests turn automatic opening off by default so unrelated specs stay unaffected; its own spec opts in with
+ * `test.use({ surplusTrade: 'auto' })`.
+ */
+export const surplusTradeOff = () => { (globalThis as { __legatumSurplusAutoOpenOff?: boolean }).__legatumSurplusAutoOpenOff = true; };
+
+/**
  * Fixture saves are built from two-human setups (the co-op target), but a save with more than one human player now
  * continues only as an online host: Continue takes it to "Host this save" (TitleScreen.tsx, needsOnlineHost). A spec
  * that injects such a save into the autosave slot means a local game, so the save is made single-player as it is
@@ -144,6 +151,7 @@ export async function soloContext(browser: Browser, options: BrowserContextOptio
   await context.addInitScript(closeMeetingPlates);
   await context.addInitScript(closePromotionCards);
   await context.addInitScript(empireIntroSeen);
+  await context.addInitScript(surplusTradeOff);
   return context;
 }
 
@@ -153,6 +161,7 @@ type Fixtures = {
   /** The tech tree's side panel: 'shown' for tests about what it says, 'default' as a new player finds it. */
   techPanel: 'shown' | 'default';
   empireIntro: 'seen' | 'show';
+  surplusTrade: 'off' | 'auto';
   saves: 'solo' | 'as-written';
   watchErrors: (context: BrowserContext) => void;
   guestPage: Page;
@@ -228,11 +237,12 @@ export const test = testWithFailingRequests.extend<Fixtures>({
   promotions: ['close', { option: true }],
   techPanel: ['shown', { option: true }],
   empireIntro: ['seen', { option: true }],
+  surplusTrade: ['off', { option: true }],
   saves: ['solo', { option: true }],
 
   // Installed before navigation, including on a second (guest) context. No error
   // allowlist: resource errors, console.error and uncaught exceptions all fail.
-  watchErrors: [async ({ context, meetings, promotions, techPanel, empireIntro, saves }, use) => {
+  watchErrors: [async ({ context, meetings, promotions, techPanel, empireIntro, surplusTrade, saves }, use) => {
     const errors: string[] = [];
     const watch = (ctx: BrowserContext) => {
       ctx.on('console', (message) => {
@@ -263,17 +273,19 @@ export const test = testWithFailingRequests.extend<Fixtures>({
     if (meetings === 'close') await context.addInitScript(closeMeetingPlates);
     if (promotions === 'close') await context.addInitScript(closePromotionCards);
     if (empireIntro === 'seen') await context.addInitScript(empireIntroSeen);
+    if (surplusTrade === 'off') await context.addInitScript(surplusTradeOff);
     await use(watch);
     expect(errors, 'No browser console errors or uncaught exceptions').toEqual([]);
   }, { auto: true }],
 
-  guestPage: async ({ browser, baseURL, viewport, empireIntro, watchErrors }, use) => {
+  guestPage: async ({ browser, baseURL, viewport, empireIntro, surplusTrade, watchErrors }, use) => {
     const context = await browser.newContext({ baseURL, viewport });
     watchErrors(context);
     await context.addInitScript(skipPeopleIntro);
     await context.addInitScript(flatMap);
     await context.addInitScript(techDetails);
     if (empireIntro === 'seen') await context.addInitScript(empireIntroSeen);
+    if (surplusTrade === 'off') await context.addInitScript(surplusTradeOff);
     try {
       await use(await context.newPage());
     } finally {

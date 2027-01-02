@@ -440,48 +440,10 @@ describe('feature discovery', () => {
     for (const quiet of [show(470, rival, 10), show(507, view.me, 50), show(507, null, 50), show(507, rival, 50, view.turn - 2)]) expect(quiet).toBeNull();
   });
 
-  it('teaches selling what lies unused, once, and never what a build waits for', async () => {
-    const { ctx, view, city } = await fixture();
-    const others = [...seen, ...DISCOVERY_IDS.filter((id) => id !== 'market')];
-    view.stockpiles = [stockRow('Iron', 50)];
-    view.market = [{ kind: 'Iron', q: 0, buy_price: 480, sell_price: 320, can_sell: 50 }];
-    expect(discoverySuggestion(ctx, others, [], {})).toMatchObject({ id: 'market', why: 'You have 50 Iron you may not need. You can sell it for Gold at the world market.', current: 0,
-      steps: [{ instruction: 'Click Iron.', target: { name: 'stockpile', value: 'Iron' } }, { instruction: 'Click Sell Iron.', target: { name: 'marketSell', value: 'Iron' } }] });
-    expect(discoverySuggestion({ ...ctx, openChip: 'Iron' }, others, [], {})?.current).toBe(1);
-    expect(discoverySuggestion({ ...ctx, selection: { kind: 'city', id: city.id } }, others, [], {})?.id).not.toBe('market');
-    expect(discoverySuggestion({ ...ctx, orders: [{ type: 'MarketSell', kind: 'Iron', amount: 15 }] }, others, [], {})).toBeNull();
-    expect(discoveriesUsed([{ type: 'MarketSell', kind: 'Iron', amount: 15 }])).toEqual(['market']);
-    expect(discoveriesUsed([{ type: 'SetSellAbove', kind: 'Iron', above: 50 }])).toEqual(['market']);
-    // Nor while a refused sale or purchase of it stands in the market's form (#5077).
-    for (const type of ['MarketSell', 'MarketBuy'] as const) {
-      expect(discoverySuggestion({ ...ctx, orders: [{ type, kind: 'Iron', amount: 15 }], errors: [{ index: 0, message: 'Refused' }] }, others, [], {})?.id).not.toBe('market');
-    }
-    // Nor what you are buying this turn.
-    expect(discoverySuggestion({ ...ctx, orders: [{ type: 'MarketBuy', kind: 'Iron', amount: 15 }] }, others, [], {})?.id).not.toBe('market');
-    // Never while a build is short of it: the stockpiles lesson says to keep less of it, not to sell it.
-    const options = city.detail!.options;
-    city.detail!.options = [{ ...options[0]!, resource_blocker: 'Needs 60 Iron: you have 50 free. How to earn Iron.' }];
-    expect(discoverySuggestion(ctx, others, [], {})?.id).not.toBe('market');
-    city.detail!.options = options;
-    view.market[0]!.can_sell = 29;
-    expect(discoverySuggestion(ctx, others, [], {})?.id).not.toBe('market');
-    // Free stock promised elsewhere has no Sell button to point at.
-    view.market[0]!.can_sell = 0;
-    expect(discoverySuggestion(ctx, others, [], {})?.id).not.toBe('market');
-    view.market[0]!.can_sell = 50;
-    expect(discoverySuggestion({ ...ctx, orders: [{ type: 'ProposeTreaty', to: 1, kind: 'Trade', resources: [{ resource: 'Iron', amount: 50 }] }] }, others, [], {})?.id).not.toBe('market');
-    // Recursive AI again takes 30 Microchips, so they are not spare.
-    const iron = { stockpiles: view.stockpiles, market: view.market };
-    view.stockpiles = [stockRow('Microchips', 60)];
-    view.market = [{ kind: 'Microchips', q: 0, buy_price: 4_800, sell_price: 3_200, can_sell: 60 }];
-    view.research.again = { percent: 10, cost: 1510, microchips: 30, under_way: true, gain: 12, turns: 5 };
-    expect(discoverySuggestion(ctx, others, [], {})?.why).toContain('You have 30 Microchips you may not need.');
-    view.market[0]!.can_sell = 59;
-    expect(discoverySuggestion(ctx, others, [], {})?.id).not.toBe('market');
-    delete view.research.again;
-    Object.assign(view, iron);
-    view.players.find((p) => p.id === view.me)!.faction = 'Inca';
-    expect(discoverySuggestion(ctx, others, [], {})?.id).not.toBe('market');
+  it('no longer marks a browser-wide market discovery on MarketSell or SetSellAbove (#5401)', () => {
+    expect(DISCOVERY_IDS).not.toContain('market');
+    expect(discoveriesUsed([{ type: 'MarketSell', kind: 'Coal', amount: 10 }])).toEqual([]);
+    expect(discoveriesUsed([{ type: 'SetSellAbove', kind: 'Niter', above: 50 }])).toEqual([]);
   });
 
   it('never makes a market order of the AI\'s plan a step', async () => {

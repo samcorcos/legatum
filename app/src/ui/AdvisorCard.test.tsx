@@ -1514,9 +1514,9 @@ it('changes the end-turn reason when a player pauses the online game', () => {
   expect(document.body.textContent).toContain('the turn can’t end until someone chooses Resume.');
 });
 
-it.each(['market', 'works', 'keepStock'] as const)('has taught %s once its material is open in the Empire view’s Trade section, and not for another one', (lesson) => {
-  const iron = { kind: 'Iron', q: 0, buy_price: 480, sell_price: 320, can_sell: 90 }, short = lesson !== 'market';
-  const turn = { ...view, turn: 12, stockpiles: short ? [stockRow('Iron', 0), stockRow('Steel', 0, { works: { standing: 1, running: 0, waits_for: 'Iron' } })] : [stockRow('Iron', 90)],
+it.each(['works', 'keepStock'] as const)('has taught %s once its material is open in the Empire view’s Trade section, and not for another one', (lesson) => {
+  const iron = { kind: 'Iron', q: 0, buy_price: 480, sell_price: 320, can_sell: 90 };
+  const turn = { ...view, turn: 12, stockpiles: [stockRow('Iron', 0), stockRow('Steel', 0, { works: { standing: 1, running: 0, waits_for: 'Iron' } })],
     market: [{ ...iron, news: lesson === 'keepStock' ? [{ turn: 6, from: 480, to: 490, trades: [[view.me, 10]] }] : [] }] } as PlayerView;
   act(() => {
     useAdvisor.setState({ seen: ['welcome', 'report', 'howToWin', ...DISCOVERY_IDS.filter((id) => id !== lesson)], tips: {}, discoveryTurn: -1 });
@@ -1533,6 +1533,144 @@ it.each(['market', 'works', 'keepStock'] as const)('has taught %s once its mater
   expect(learned()).toBe(true);
   shown.unmount();
   act(() => useEmpirePanel.setState({ shown: false, section: 'Overview' }));
+});
+
+it('auto-opens Trade quietly once per game for surplus Niter without stealing focus, keeps the card visible, and dismisses the card when Trade closes (#5401)', async () => {
+  vi.useFakeTimers();
+  const market = await import('../market');
+  const { noteTab, notePointerDown } = await import('../lastInput');
+  const { handleOverlayKey } = await import('../gameplayKeys');
+  const quoteSpy = vi.spyOn(market, 'tradeQuote').mockReturnValue({ cost: 340, receipt: 243, price: 486 });
+  const prevWidth = window.innerWidth;
+  Object.defineProperty(window, 'innerWidth', { value: 1200, configurable: true });
+  try {
+    const city = view.cities.find((c) => c.owner === view.me)!;
+    const producing = city.detail!.options.find((o) => o.item.kind === 'Building')!.item;
+    const tech = view.research.available[0]!.tech;
+    const turn: PlayerView = {
+      ...view,
+      turn: 120,
+      cities: view.cities.map((c) => (c.id === city.id ? { ...c, detail: { ...c.detail!, producing } } : c)),
+      research: { ...view.research, current: tech },
+      stockpiles: [stockRow('Niter', 133, { income: 5 })],
+      market: [{ kind: 'Niter', q: 0, buy_price: 720, sell_price: 486, can_sell: 133 }],
+    };
+    const mapBtn = document.body.appendChild(document.createElement('button'));
+    mapBtn.setAttribute('data-game-map', '');
+    mapBtn.focus();
+    noteTab();
+    act(() => {
+      useEmpirePanel.setState({ shown: false, beside: false, section: 'Overview', autoOpened: false });
+      useAdvisor.setState({ enabled: true, importantOnly: false, seen: ['welcome', 'report', 'howToWin', ...DISCOVERY_IDS], tips: {}, turnSkipped: { kind: 'empty' }, discoveryTurn: -1, lastObservedTurn: 120 });
+      useGame.setState({ views: [turn], orders: [[]], errors: [[]], selection: null, mode: 'normal', techOpen: false, place: null, marketDraft: null });
+    });
+    const mounted = render(<div className="game"><Advisor /></div>);
+    expect(document.querySelector('[data-advisor-id="tip:surplus:Niter"]')).not.toBeNull();
+    expect(useEmpirePanel.getState().beside).toBe(false);
+    // Advance past the 700 ms settle delay: Trade opens quietly to Niter Sell 50.
+    act(() => { vi.advanceTimersByTime(750); });
+    expect(useEmpirePanel.getState()).toMatchObject({ beside: true, section: 'Trade', autoOpened: true });
+    expect(useGame.getState().marketDraft).toEqual({ kind: 'Niter', side: 'sell', amount: 50, quiet: true });
+    // Focus was not stolen and the advisor card stays visible pointing at Sell.
+    expect(document.activeElement).toBe(mapBtn);
+    const card = document.querySelector('[data-advisor-id="tip:surplus:Niter"]');
+    expect(card).not.toBeNull();
+    expect(card?.textContent).toContain('You have 133 spare Niter. Selling 50 now pays 243 Gold.');
+    expect(card?.textContent).toContain('Click Sell.');
+    // Return still belongs to the turn button even if no decisions wait (autoOpened lets Enter pass).
+    const panelEl = document.body.appendChild(document.createElement('aside'));
+    panelEl.dataset.dismissible = 'panel';
+    const enter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+    Object.defineProperty(enter, 'target', { value: mapBtn });
+    handleOverlayKey(enter);
+    expect(enter.defaultPrevented).toBe(false);
+    expect(useEmpirePanel.getState().beside).toBe(true);
+    panelEl.remove();
+    // Closing the Trade panel also dismisses the surplus card immediately.
+    act(() => closePanel());
+    expect(useEmpirePanel.getState().beside).toBe(false);
+    expect(document.querySelector('[data-advisor-id="tip:surplus:Niter"]')).toBeNull();
+    // Later in the same game (after cooldown), the card returns but Trade does NOT auto-open a second time.
+    const later: PlayerView = { ...turn, turn: 145 };
+    act(() => {
+      useGame.setState({ views: [later], marketDraft: null });
+    });
+    expect(document.querySelector('[data-advisor-id="tip:surplus:Niter"]')).not.toBeNull();
+    act(() => { vi.advanceTimersByTime(1000); });
+    expect(useEmpirePanel.getState().beside).toBe(false);
+    mounted.unmount();
+    mapBtn.remove();
+  } finally {
+    notePointerDown();
+    Object.defineProperty(window, 'innerWidth', { value: prevWidth, configurable: true });
+    quoteSpy.mockRestore();
+    vi.useRealTimers();
+    act(() => useEmpirePanel.setState({ shown: false, beside: false, section: 'Overview', autoOpened: false }));
+  }
+});
+
+it('clears autoOpened when the surplus card goes away on a new turn, dismissal, or sale (#5401)', async () => {
+  vi.useFakeTimers();
+  const market = await import('../market');
+  const { handleOverlayKey } = await import('../gameplayKeys');
+  const quoteSpy = vi.spyOn(market, 'tradeQuote').mockReturnValue({ cost: 340, receipt: 243, price: 486 });
+  const prevWidth = window.innerWidth;
+  Object.defineProperty(window, 'innerWidth', { value: 1200, configurable: true });
+  try {
+    const city = view.cities.find((c) => c.owner === view.me)!;
+    const producing = city.detail!.options.find((o) => o.item.kind === 'Building')!.item;
+    const tech = view.research.available[0]!.tech;
+    const baseTurn = (turnNum: number): PlayerView => ({
+      ...view,
+      turn: turnNum,
+      cities: view.cities.map((c) => (c.id === city.id ? { ...c, detail: { ...c.detail!, producing } } : c)),
+      research: { ...view.research, current: tech },
+      stockpiles: [stockRow('Niter', 133, { income: 5 })],
+      market: [{ kind: 'Niter', q: 0, buy_price: 720, sell_price: 486, can_sell: 133 }],
+    });
+    const openOnce = () => {
+      act(() => {
+        useEmpirePanel.setState({ shown: false, beside: false, section: 'Overview', autoOpened: false });
+        useAdvisor.setState({ enabled: true, importantOnly: false, seen: ['welcome', 'report', 'howToWin', ...DISCOVERY_IDS], tips: {}, turnSkipped: { kind: 'empty' }, discoveryTurn: -1, lastObservedTurn: 120 });
+        useGame.setState({ views: [baseTurn(120)], orders: [[]], errors: [[]], selection: null, mode: 'normal', techOpen: false, place: null, marketDraft: null });
+      });
+      const mounted = render(<div className="game"><Advisor /></div>);
+      act(() => { vi.advanceTimersByTime(750); });
+      expect(useEmpirePanel.getState()).toMatchObject({ beside: true, section: 'Trade', autoOpened: true });
+      return mounted;
+    };
+
+    // 1. Advancing to a new turn clears autoOpened while Trade stays open, restoring Return's close-panel guard.
+    const m1 = openOnce();
+    const nextTurn = baseTurn(121);
+    const skipAll = nextTurn.units.filter((u) => u.owner === nextTurn.me).map((u) => ({ type: 'SkipUnit' as const, unit: u.id }));
+    act(() => useGame.setState({ views: [nextTurn], orders: [skipAll] }));
+    expect(useEmpirePanel.getState()).toMatchObject({ beside: true, autoOpened: false });
+    const panelEl = document.body.appendChild(document.createElement('aside'));
+    panelEl.dataset.dismissible = 'panel';
+    const enter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+    handleOverlayKey(enter);
+    expect(enter.defaultPrevented).toBe(true);
+    panelEl.remove();
+    m1.unmount();
+
+    // 2. Dismissing the surplus card with Not now clears autoOpened.
+    const m2 = openOnce();
+    fireEvent.click(screen.getByRole('button', { name: 'Not now' }));
+    expect(useEmpirePanel.getState()).toMatchObject({ beside: true, autoOpened: false });
+    m2.unmount();
+
+    // 3. Queueing a MarketSell order removes the surplus card and clears autoOpened.
+    const m3 = openOnce();
+    act(() => useGame.setState({ orders: [[{ type: 'MarketSell', kind: 'Niter', amount: 50 }]] }));
+    expect(useEmpirePanel.getState()).toMatchObject({ beside: true, autoOpened: false });
+    m3.unmount();
+  } finally {
+    Object.defineProperty(window, 'innerWidth', { value: prevWidth, configurable: true });
+    quoteSpy.mockRestore();
+    vi.useRealTimers();
+    act(() => useEmpirePanel.setState({ shown: false, beside: false, section: 'Overview', autoOpened: false }));
+  }
 });
 
 it('hides the resting figure whenever an ordinary card stands clear of him, keeps settling/talking exceptions, and keeps him beside a bubble (#5408)', () => {

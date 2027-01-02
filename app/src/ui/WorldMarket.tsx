@@ -145,7 +145,7 @@ export function Trade({ view, row, orders, errors, readOnly, side: side0, amount
   // Return in the amount gives the order of the filled button. With a better offer above, that is not the market's.
   return <form className="market-form" data-testid="market-form" onSubmit={(e) => { e.preventDefault(); if (!better) send(); }}>
     <div className="trade-subtabs" role="group" aria-label="Buy or sell">
-      {(['buy', 'sell'] as const).map((s) => <button type="button" key={s} className={`trade-subtab${side === s ? ' on' : ''}`} aria-pressed={side === s}
+      {(['buy', 'sell'] as const).map((s) => <button type="button" key={s} className={`trade-subtab${side === s ? ' on' : ''}`} data-side={s} aria-pressed={side === s}
         onClick={() => turnTo(s)}>{s === 'buy' ? 'Buy' : 'Sell'}</button>)}
     </div>
     <div className="market-field">
@@ -160,7 +160,7 @@ export function Trade({ view, row, orders, errors, readOnly, side: side0, amount
     {order && side !== placed && <p className="market-replaces" data-testid="market-replaces"><Amounts text={`This replaces your order to ${placed} ${order.amount} ${kind}.`} /></p>}
     {order && <Arrives side={side} />}
     <div className="market-actions">
-      <button type={better ? 'button' : 'submit'} className={`btn${better ? '' : ' primary'}`} onClick={better ? send : undefined} data-testid="market-order" disabled={!next || !!why}>
+      <button type={better ? 'button' : 'submit'} className={`btn${better ? '' : ' primary'}`} onClick={better ? send : undefined} data-testid="market-order" data-side={side} disabled={!next || !!why}>
         <Amounts text={`${side === 'sell' ? 'Sell' : 'Buy'} ${next ? `${amount} ` : ''}${kind}${next && total !== null ? ` for ${thousands(total)} Gold` : ''}`} />
       </button>
       {order && <button type="button" className="btn quiet" onClick={() => setEditing(false)}>Keep the old order</button>}
