@@ -345,7 +345,7 @@ export const HOPLITE_PHALANX_STRENGTH: number = RULES.hoplitePhalanxStrength;
 /** Era names in order. */
 export const ERA_NAMES = RULES.eraNames as readonly string[];
 /** An era in a sentence: "the Industrial era", but "the Machine Age" for an era whose name is already an Age. */
-export const eraWords = (name: string, word: 'era' | 'Era' = 'era'): string => (/\bAge$/.test(name) ? name : `${name} ${word}`);
+export function eraWords(name: string, word: 'era' | 'Era' = 'era'): string { return /\bAge$/.test(name) ? name : `${name} ${word}`; }
 export const ERA_COUNT = ERA_NAMES.length;
 export const eraName = (era: number): string => ERA_NAMES[Math.min(Math.max(0, era), ERA_COUNT - 1)];
 /** An Age's name from its era's name: "Medieval Age"; "Machine Age" stays as it is, because that era's name already ends in Age. */
