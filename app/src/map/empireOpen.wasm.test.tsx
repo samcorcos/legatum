@@ -157,7 +157,7 @@ describe('for someone who only watches, in any Age', () => {
     expect(where()).toEqual({ section: way.section, beside: false, zoomed: 0 });
   });
 });
-it('opens Relations at the foot of the list of empires', () => {
+it('opens the Relations tab in Diplomacy', () => {
   game(EMPIRE_AGE, 'Empire view');
   command('Wars and Alliances')();
   expect(where()).toEqual({ section: 'Diplomacy', beside: false, zoomed: 0 });

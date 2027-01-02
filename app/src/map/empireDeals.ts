@@ -27,10 +27,24 @@ export function metEmpires(view: PlayerView): { teams: TeamId[]; unmet: number }
 
 /** The Wars and Alliances of a team with everyone else alive, Wars first: what someone who sees the whole map is told of it. */
 export const tiesOf = (view: PlayerView, team: TeamId): { team: TeamId; state: 'War' | 'Alliance'; since: number }[] => view.diplomacy.relations
-  .flatMap(({ a, b, state, effective_turn }) => {
+  .flatMap(({ a, b, state, effective_turn, queued }) => {
     const other = a === team ? b : b === team ? a : null;
-    return other !== null && state !== 'Peace' && isTeamAlive(view, other) ? [{ team: other, state, since: effective_turn }] : [];
+    return other !== null && !queued && state !== 'Peace' && isTeamAlive(view, other) ? [{ team: other, state, since: effective_turn }] : [];
   }).sort((x, y) => Number(y.state === 'War') - Number(x.state === 'War') || x.since - y.since);
+
+/** Third-party Wars and Alliances of `team` that the viewer knows about (met empires only; excludes the viewer's own team). */
+export const knownTiesOf = (view: PlayerView, team: TeamId): { team: TeamId; state: 'War' | 'Alliance'; since: number }[] =>
+  tiesOf(view, team).filter((t) => t.team !== view.team && !hiddenEmpire(view, t.team));
+
+/** Every active War and Alliance between two living empires known to the viewer, Wars first. */
+export function knownPairs(view: PlayerView, watching = false): { a: TeamId; b: TeamId; state: 'War' | 'Alliance'; since: number }[] {
+  return view.diplomacy.relations.flatMap(({ a, b, state, effective_turn, queued }) => {
+    if (queued || state === 'Peace' || !isTeamAlive(view, a) || !isTeamAlive(view, b)) return [];
+    if (hiddenEmpire(view, a) || hiddenEmpire(view, b)) return [];
+    const flip = !watching && b === view.team;
+    return [{ a: flip ? b : a, b: flip ? a : b, state, since: effective_turn }];
+  }).sort((x, y) => Number(y.state === 'War') - Number(x.state === 'War') || x.since - y.since);
+}
 
 /** The materials of the Trade section: the market's, or for a people without Gold every one it knows, held or not: it can ask for them in a deal. */
 export const tradedKinds = (view: PlayerView): { kind: SupplyKind; blocked?: string }[] =>
