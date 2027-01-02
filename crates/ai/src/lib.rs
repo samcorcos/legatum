@@ -404,13 +404,7 @@ pub trait Brain: Send {
         let view = supply::affordable(view);
         let mut orders = self.plan(&view);
         let protected = self.protected_units(&view);
-        goal_actions::with_goal_actions_for_difficulty(
-            &view,
-            &mut orders,
-            &DecisionParams::default(),
-            false,
-            &protected,
-        );
+        goal_actions::with_goal_actions_for_difficulty(&view, &mut orders, false, &protected);
         self.add_air_orders(&view, &mut orders);
         let mut orders = supply::within_budget(&view, orders);
         route_around_own_locked_cities(&view, &mut orders);
@@ -1086,5 +1080,60 @@ mod automatic_garrison_tests {
         let mut walled = view;
         walled.cities[0].walls = true;
         assert_eq!(automatic_garrison_target(&walled, UnitId(10)), Some(enemy));
+    }
+
+    /// `plan_exits` drops an exit move whose landing tile holds a friend stopped by an explicit
+    /// non-move order, and cascades to any column member behind it on closed land.
+    #[test]
+    fn plan_exits_drops_exit_onto_friend_with_non_move_order() {
+        use crate::fixture::{ENEMY, ME, ViewBuilder, off};
+        // A 1-hex east-west corridor surrounded by ocean: (5,5) and (6,5) are closed enemy
+        // land, (7,5) is open exit ground, and (8,5) is where the outside friend's stored goto
+        // points (`continuing_outside` = true). Forest on (6,5) and (7,5) costs 2 moves so each
+        // Spearman stops on the next tile instead of marching two tiles past it.
+        let mut b = ViewBuilder::new(12, 10)
+            .faction(legatum_core::Faction::Athens)
+            .city(1, ME, off(1, 1), 2)
+            .city(2, ENEMY, off(6, 7), 2)
+            .unit(10, ME, UnitKind::Spearman, off(5, 5))
+            .unit(11, ME, UnitKind::Spearman, off(6, 5))
+            .unit(12, ME, UnitKind::Spearman, off(7, 5));
+        for col in 0..12 {
+            for row in 0..10 {
+                let h = off(col, row);
+                if !(row == 5 && (5..=8).contains(&col)) && h != off(1, 1) && h != off(6, 7) {
+                    b = b.terrain(h, legatum_core::Terrain::Ocean);
+                }
+            }
+        }
+        b = b
+            .terrain(off(6, 5), legatum_core::Terrain::Forest)
+            .terrain(off(7, 5), legatum_core::Terrain::Forest);
+        let mut view = b.build();
+        // Disable legacy all-war so ENEMY's tiles are closed borders (Peace).
+        view.diplomacy.legacy = false;
+        for r in &mut view.diplomacy.relations {
+            r.state = legatum_core::diplomacy::RelationState::Peace;
+        }
+        for col in [5, 6] {
+            let idx = view.index(off(col, 5)).unwrap();
+            view.tiles[idx].owner = Some(ENEMY);
+        }
+        // Unit 12 stands on the open landing tile (7,5) with a stored goto to (8,5), so
+        // `exit_plans` expects it to vacate (7,5) and plans exits for unit 11 -> (7,5) and
+        // unit 10 -> (6,5).
+        let outside = view.units.iter_mut().find(|u| u.id == UnitId(12)).unwrap();
+        outside.goto = Some(off(8, 5));
+        outside.path = vec![off(8, 5)];
+        // Sanity check: core's exit_plans really does plan exits for units 10 and 11.
+        let plans = legatum_core::rules::movement::exit_plans(&view);
+        assert_eq!(plans[&UnitId(11)].path.last(), Some(&off(7, 5)));
+        assert_eq!(plans[&UnitId(10)].path.last(), Some(&off(6, 5)));
+
+        // An explicit non-move order keeps unit 12 on (7,5): plan_exits must drop unit 11's exit
+        // onto (7,5) and cascade to drop unit 10's exit onto (6,5).
+        let mut orders = vec![Order::SkipUnit { unit: UnitId(12) }];
+        plan_exits(&view, &mut orders);
+        assert_eq!(orders, vec![Order::SkipUnit { unit: UnitId(12) }]);
     }
 }

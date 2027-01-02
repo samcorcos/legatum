@@ -2157,33 +2157,20 @@ function drawLandMarks(ctx: CanvasRenderingContext2D, inp: RenderInput, z: numbe
 
   if (inp.rangedTiles) drawTargets(ctx, view, inp.rangedTiles, S, px, table);
 
-  // A great deed's cities in a heavier red ring (legatum-ui: special actions show where they act).
-  if (inp.goalPreview) {
-    if (inp.goalPreview.cities.length) {
-      ctx.beginPath();
-      for (const hx of inp.goalPreview.cities) {
-        const p = hxCenter(hx);
-        hexPath(ctx, p.x, p.y, HEX_SIZE * 1.02);
-      }
-      ctx.strokeStyle = rgba(S.tone.bad, 0.95);
-      ctx.lineWidth = 3 * px;
-      ctx.stroke();
+  // A one-time unit action (retiring a veteran): the cities where it is valid, in a gold ring over a translucent wash.
+  if (inp.goalPreview?.places.length) {
+    ctx.beginPath();
+    for (const hx of inp.goalPreview.places) {
+      const p = hxCenter(hx);
+      hexPath(ctx, p.x, p.y, HEX_SIZE * 1.55);
     }
-    // A one-time unit action (retiring a veteran): the cities where it is valid, in a gold ring over a translucent wash.
-    if (inp.goalPreview.places.length) {
-      ctx.beginPath();
-      for (const hx of inp.goalPreview.places) {
-        const p = hxCenter(hx);
-        hexPath(ctx, p.x, p.y, HEX_SIZE * 1.55);
-      }
-      ctx.fillStyle = rgba(S.tone.gold, 0.2);
-      ctx.fill();
-      ctx.strokeStyle = rgba(S.tone.gold, 0.98);
-      ctx.lineWidth = 4 * px;
-      ctx.setLineDash([9 * px, 5 * px]);
-      ctx.stroke();
-      ctx.setLineDash([]);
-    }
+    ctx.fillStyle = rgba(S.tone.gold, 0.2);
+    ctx.fill();
+    ctx.strokeStyle = rgba(S.tone.gold, 0.98);
+    ctx.lineWidth = 4 * px;
+    ctx.setLineDash([9 * px, 5 * px]);
+    ctx.stroke();
+    ctx.setLineDash([]);
   }
 
   // Barbarian camp tiles: a faint ink wash inside a dashed accent-red hex, so the camp reads even

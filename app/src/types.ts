@@ -1858,7 +1858,7 @@ export type Order =
   | { type: 'GiveGold'; to: PlayerId; amount: number }
   /** Byzantium only: buy a bordering rival non-capital city at the end of the turn (core `buy_city`). The Gold goes to the seller. */
   | { type: 'BuyCity'; city: CityId }
-  /** Celts under the peoples test: hire a soldier at a barbarian camp, or at the capital while no camp can stand (core `hire`). */
+  /** Celts only: hire a soldier at a barbarian camp, or at the capital while no camp can stand (core `hire`). */
   | { type: 'HireUnit'; camp: Hex; kind: UnitKind }
   /** Join (`join`) or leave the coalition against `against`, the race panel's coalition target (core `diplomacy::pact`, rules 97). */
   | { type: 'Coalition'; against: TeamId; join: boolean };

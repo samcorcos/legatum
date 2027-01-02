@@ -244,30 +244,26 @@ pub(crate) fn pick_free_techs(
 pub fn with_goal_actions_for_difficulty(
     view: &PlayerView,
     orders: &mut Vec<Order>,
-    decisions: &crate::DecisionParams,
     normal: bool,
     protected_units: &BTreeSet<UnitId>,
 ) {
-    orders.extend(goal_actions_inner(view, decisions, normal, protected_units));
+    orders.extend(goal_actions_inner(view, normal, protected_units));
 }
 
 /// The goal actions this brain orders this turn, from the view alone (non-Normal defaults).
 #[cfg(test)]
 pub fn goal_actions(view: &PlayerView) -> Vec<Order> {
-    let d = crate::DecisionParams::default();
-    goal_actions_inner(view, &d, false, &BTreeSet::new())
+    goal_actions_inner(view, false, &BTreeSet::new())
 }
 
 /// The goal actions a Normal brain orders this turn, from the view alone.
 #[cfg(test)]
 pub fn goal_actions_normal(view: &PlayerView) -> Vec<Order> {
-    let d = crate::DecisionParams::default();
-    goal_actions_inner(view, &d, true, &BTreeSet::new())
+    goal_actions_inner(view, true, &BTreeSet::new())
 }
 
 fn goal_actions_inner(
     view: &PlayerView,
-    _decisions: &crate::DecisionParams,
     normal: bool,
     protected_units: &BTreeSet<UnitId>,
 ) -> Vec<Order> {

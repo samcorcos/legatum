@@ -54,7 +54,7 @@ describe('retiring veterans', () => {
   it('marks the Agoge cities only for a selected veteran or while the confirm is open', () => {
     const v = withActions({ retire: { retired: 0, target: 3, level: 4, shrines: [1, 2], veterans: [{ unit: 5, level: 4, blocker: null }] } });
     const unit = (id: number) => ({ id }) as never;
-    expect(retirePreview(v, unit(5), false)).toEqual({ cities: [], places: [{ q: 1, r: 1 }, { q: 5, r: 5 }] });
+    expect(retirePreview(v, unit(5), false)).toEqual({ places: [{ q: 1, r: 1 }, { q: 5, r: 5 }] });
     expect(retirePreview(v, unit(9), false)).toBeNull();
     expect(retirePreview(v, null, false)).toBeNull();
     expect(retirePreview(v, null, true)?.places).toHaveLength(2);

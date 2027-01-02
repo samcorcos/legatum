@@ -303,7 +303,7 @@ pub enum Order {
     BuyCity {
         city: CityId,
     },
-    /// Peoples test, Celts only (`hire`): pay for one soldier at `camp` (or at the capital's own
+    /// Celts only (`hire`): pay for one soldier at `camp` (or at the capital's own
     /// tile while no camp can stand). It appears beside the camp after combat.
     HireUnit {
         camp: Hex,

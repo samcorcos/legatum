@@ -305,7 +305,7 @@ fn forecast_city_strike_inner<const PARTS: bool>(
     }
     let terrain = view.tile(pos)?.terrain.unwrap_or(Terrain::Plains);
     let fortify = if pos == unit.pos { unit.fortify } else { 0 };
-    let mut struck = fighter(view, unit, pos);
+    let mut struck = fighter(view, unit);
     struck.phalanx &= pos == unit.pos;
     let attacker_defense =
         struck.defend::<PARTS>(terrain, stands_in_city(view, unit, pos), fortify, None);
@@ -341,8 +341,8 @@ fn forecast_city_strike_inner<const PARTS: bool>(
     })
 }
 
-/// `u` as the viewer knows it, fighting on `at`: its own tile, or the city it is about to hold.
-fn fighter<'a>(view: &PlayerView, u: &'a crate::view::UnitView, _at: Hex) -> combat::Fighter<'a> {
+/// `u` as the viewer knows it.
+fn fighter<'a>(view: &PlayerView, u: &'a crate::view::UnitView) -> combat::Fighter<'a> {
     let off = view.rule_experiments.faction_rules_off;
     let made_by = view.made_by(u);
     combat::Fighter {
@@ -636,7 +636,7 @@ fn air_defence_forecast(
         barbarian: false,
         handicap: crate::handicap::in_view(view, city.owner).strength,
     };
-    let plane_fighter = fighter(view, plane, plane.pos);
+    let plane_fighter = fighter(view, plane);
     let striker = plane_fighter.attack::<true>(combat::Attack {
         ranged: false,
         from: known_terrain(view, plane.pos),
@@ -909,10 +909,10 @@ fn forecast_attack_mode_inner<const PARTS: bool>(
         expected_damage: 0,
         break_chance: 0,
     });
-    let us = fighter(view, att, att.pos);
+    let us = fighter(view, att);
     let (foe, target_ground, defender_strength, defender_hp) = match defender {
         Defender::Unit(u) => {
-            let foe = fighter(view, u, target);
+            let foe = fighter(view, u);
             let terrain = known_terrain(view, target);
             let in_city = view.cities.iter().any(|c| c.pos == target);
             let strength = foe.defend::<PARTS>(

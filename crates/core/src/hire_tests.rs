@@ -545,3 +545,38 @@ fn one_hire_and_two_raids_break_the_tollgates() {
         crate::goals::GoalRule::None
     );
 }
+
+#[test]
+fn a_raised_camp_survives_borders() {
+    let mut s = world();
+    let c = at(14, 8);
+    camp(&mut s, c);
+    s.map.get_mut(c).unwrap().owner = Some(CELT);
+    let (mut next, events) = turn(&s, &[]);
+    assert!(
+        next.barbarians
+            .as_ref()
+            .unwrap()
+            .camps
+            .iter()
+            .any(|camp| camp.pos == c),
+        "raised camp should survive Celtic borders"
+    );
+    assert!(!events.iter().any(|e| matches!(
+        e,
+        Event::BarbarianCampCleared { by, unit: None, .. } if *by == CELT
+    )));
+
+    next.map.get_mut(c).unwrap().owner = Some(RIVAL);
+    let (after_rival, _) = turn(&next, &[]);
+    assert!(
+        after_rival
+            .barbarians
+            .as_ref()
+            .unwrap()
+            .camps
+            .iter()
+            .any(|camp| camp.pos == c),
+        "raised camp should survive rival borders"
+    );
+}

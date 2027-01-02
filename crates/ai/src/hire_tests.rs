@@ -197,12 +197,16 @@ fn conquest_city_with_hire_sites_and_walled_rival_does_not_recurse() {
     let mut v = ViewBuilder::new(20, 12)
         .faction(Faction::Celts)
         .city(1, ME, off(3, 5), 2)
+        .city(3, ME, off(3, 9), 2)
         .city(2, ENEMY, off(9, 5), 2)
-        .unit(1, ME, UnitKind::Spearman, off(5, 5))
-        .unit(2, ME, UnitKind::Spearman, off(6, 5))
-        .unit(3, ME, UnitKind::Archer, off(6, 6))
+        .unit(1, ME, UnitKind::Spearman, off(7, 5))
+        .unit(2, ME, UnitKind::Spearman, off(8, 5))
+        .unit(3, ME, UnitKind::Archer, off(8, 6))
         .build();
-    v.cities.iter_mut().find(|c| c.id.0 == 2).unwrap().walls = true;
+    v.research.known.push(legatum_core::TechId::Mathematics);
+    let enemy_city = v.cities.iter_mut().find(|c| c.id.0 == 2).unwrap();
+    enemy_city.walls = true;
+    enemy_city.walls_level = 1;
     v.hire = Some(Box::new(HireView {
         sites: vec![HireSite {
             at: off(2, 5),

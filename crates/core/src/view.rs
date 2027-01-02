@@ -1963,7 +1963,7 @@ pub struct PlayerView {
     /// How many rival cities this viewer (`me`) has bought via Buy a city; drives the progressive surcharge.
     #[serde(default, skip_serializing_if = "is_zero_u32")]
     pub cities_bought: u32,
-    /// Peoples test: where the viewer hires its soldiers, and whom (`hire::view`).
+    /// Celts only: where the viewer hires its soldiers, and whom (`hire::view`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hire: Option<Box<crate::hire::HireView>>,
     /// The fall of Constantinople, public: each living Byzantium's capital (`buy_city::capital_views`). Empty with the rule off.

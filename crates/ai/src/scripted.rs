@@ -1532,7 +1532,6 @@ impl ScriptedBrain {
         crate::goal_actions::with_goal_actions_for_difficulty(
             &affordable,
             &mut orders,
-            &self.decisions,
             self.difficulty == AiDifficulty::Normal,
             &turn_allocation.protected_units,
         );

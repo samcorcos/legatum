@@ -36,7 +36,11 @@ it('says what a build gives and takes, and nothing of the Cossack', () => {
   expect(itemSummary(musketman, 'Russia')).toBe('One build or purchase gives two');
   expect(itemSummary(cavalry, 'Russia')).toBe(itemSummary(cavalry, 'Rome'));
   expect(pieceComparison('Russia', cavalry)).toBeNull();
-  expect(pieceComparison('Russia', musketman)).toMatchObject({ name: 'Conscript', against: 'Musketman', diffs: [] });
+  expect(pieceComparison('Russia', musketman)).toMatchObject({
+    name: 'Conscript',
+    against: 'Musketman',
+    diffs: [{ id: 'cost', now: 52, was: 210, tone: 'good' }],
+  });
   expect(comparedItems('Russia')).toContainEqual(musketman);
   expect(specialUnitEdge('Russia')).toContain('gives two, for 2 population');
   expect(itemDescription({ kind: 'Building', building: 'Mill' }, 'Russia')).not.toContain('Cossack');
@@ -49,6 +53,7 @@ it('says what a build gives and takes, and nothing of the Cossack', () => {
 it('shows the Conscript on Russia’s faction sheet', () => {
   const sheet = renderToStaticMarkup(<FactionSheetView faction="Russia" sheetId="s" />);
   expect(sheet).toContain('Conscript<');
+  expect(sheet).toContain('52');
   expect(sheet).not.toContain('Cossack');
   // New games have Industry, where the Musketman comes with Pike and Shot.
   expect(sheet).toContain(`Needs ${TECH_NAME.PikeAndShot}.`);

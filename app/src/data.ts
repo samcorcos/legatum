@@ -1168,12 +1168,17 @@ export function terrainYieldsFor(faction: Faction, terrain: Terrain): Yields {
 export function unitStatsFor(faction: Faction, kind: UnitKind) {
   return { ...UNIT_STATS[kind], ...factionUnitStats[faction][kind] };
 }
-/** The Production cost `faction` pays to build `kind` before city/tech modifiers (core `economy::production_cost`: Mongols horse discount). */
+/** The Production cost `faction` pays to build `kind` before city/tech modifiers (core `economy::production_cost`: Mongols horse discount and Russia Mass Conscription). */
 export function effectiveUnitCost(faction: Faction, kind: UnitKind): number {
   const base = unitStatsFor(faction, kind).cost;
-  return faction === 'Mongols' && HORSE_MOUNTED.includes(kind)
-    ? Math.floor((base * RULES.mongolsHorseCostPercent) / 100)
-    : base;
+  if (faction === 'Mongols' && HORSE_MOUNTED.includes(kind)) {
+    return Math.floor((base * RULES.mongolsHorseCostPercent) / 100);
+  }
+  const cls = unitClass(kind);
+  if (faction === 'Russia' && (cls === 'Melee' || cls === 'Ranged' || cls === 'Mounted')) {
+    return Math.floor((base * RULES.russiaConscriptionCostPercent) / 100);
+  }
+  return base;
 }
 /** The standard unit as `faction` would field it with only its faction-wide rules: what a faction piece is compared against ("Archer: 15 ranged"). */
 export function standardUnitStatsFor(faction: Faction, kind: UnitKind) {

@@ -32,11 +32,9 @@ export const clearRetire = (orders: Order[], unit: UnitId): Order[] =>
 
 /** What the map marks while a great deed is weighed: the cities where a veteran may retire. */
 export interface GoalPreview {
-  cities: Hex[];
   /** Valid places for a one-time unit action (Agoge cities for a retiring veteran, or a hired soldier's tile). */
   places: Hex[];
 }
-const NO_PREVIEW: GoalPreview = { cities: [], places: [] };
 
 /** The viewer's veteran entry (at the retire level or higher), if `unit` is one. */
 export const retireEntry = (view: PlayerView, unit: UnitId): RetireVeteranView | undefined =>
@@ -53,7 +51,7 @@ export function retirePreview(view: PlayerView, unit: UnitView | null, weighing:
   const places = retirePlaces(view);
   if (!places.length) return null;
   if (!weighing && !(unit && retireEntry(view, unit.id))) return null;
-  return { ...NO_PREVIEW, places };
+  return { places };
 }
 
 /** Retirement progress before and after the unit now weighed (the confirm states it: "2 of 3"). */

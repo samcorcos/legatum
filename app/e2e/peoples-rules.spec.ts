@@ -112,6 +112,7 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     const sheet = page.locator('dialog[open]').getByTestId('faction-sheet');
     await expect(sheet).toHaveAttribute('data-faction', 'Russia');
     await expect(sheet).toContainText('Conscript');
+    await expect(sheet).toContainText('52');
     await expect(sheet).not.toContainText('Cossack');
     await sheet.locator('.fs-pieces-band').scrollIntoViewIfNeeded();
     await page.screenshot({ path: info.outputPath('conscript-sheet.png') });
