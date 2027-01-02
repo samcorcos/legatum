@@ -297,7 +297,9 @@ pub(super) fn rebase(
         let mut best = view
             .cities
             .iter()
-            .filter(|c| c.owner == view.me && c.id != current.id)
+            .filter(|c| {
+                c.owner == view.me && c.id != current.id && super::can_base_incoming(view, c)
+            })
             .filter(|c| {
                 occupancy.get(&c.id).copied().unwrap_or(0)
                     < if view
@@ -349,7 +351,11 @@ pub(super) fn rebase(
                 best = view
                     .cities
                     .iter()
-                    .filter(|c| c.owner == view.me && c.id != current.id)
+                    .filter(|c| {
+                        c.owner == view.me
+                            && c.id != current.id
+                            && super::can_base_incoming(view, c)
+                    })
                     .filter(|c| occupancy.get(&c.id).copied().unwrap_or(0) < cap)
                     .filter(|c| !endangered(view, c))
                     .filter_map(|c| {
@@ -374,7 +380,7 @@ pub(super) fn rebase(
 /// first. Each base takes what its hangar has free; a Fighter moves only forward, the one
 /// standing furthest back first, and one with an order this turn (an upgrade) stays. Returns
 /// the Fighters this rule places, moved or not.
-fn front_rebase(
+pub(super) fn front_rebase(
     view: &PlayerView,
     orders: &mut Vec<Order>,
     front: &super::front::Front,
@@ -412,6 +418,13 @@ fn front_rebase(
             })
     };
     for base in &front.bases {
+        if !view
+            .cities
+            .iter()
+            .any(|c| c.id == *base && super::can_base_incoming(view, c))
+        {
+            continue;
+        }
         loop {
             // Validation does not credit departures, so only a free slot is filled.
             if occupancy.get(base).copied().unwrap_or(0) >= cap {
