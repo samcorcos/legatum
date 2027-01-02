@@ -216,7 +216,7 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
         strengthDetail: 'Every other city sends half its Production and half its surplus Food to the capital each turn, with no road needed. Roads to the capital add the usual Food bonus. Occupied, resisting and razed cities send nothing, and without a capital each city keeps what it makes.',
         strengthIcon: 'yield-production',
         price: 'Your other cities keep only half of their Production and surplus Food.',
-        priceDetail: 'This stays on, and Byzantine cities don’t share Food with each other.',
+        priceDetail: 'You can’t turn this off, and Byzantine cities don’t share Food with each other.',
         priceIcon: 'ui-trend-down',
       },
       {
@@ -251,7 +251,7 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
     pairs: [
       {
         strength: 'Hire soldiers with Gold at barbarian camps in or near your land.',
-        strengthDetail: `Each known camp in your land or within ${RULES.celtsHireRange} tiles of your city hires one land soldier a turn for 1 Gold per Production plus materials. It appears beside the camp after combat and acts next turn; if the camp is cleared or no tile beside it is free, you get everything back. You start with one camp, and another appears in your land every ${RULES.campInterval} turns at least ${RULES.campDistance} tiles from other camps and rival cities. With none and no room, your capital hires instead.`,
+        strengthDetail: `Each known camp in your land or within ${RULES.celtsHireRange} tiles of your city hires out one land soldier a turn for 1 Gold per Production plus materials. It appears beside the camp after combat and acts next turn; if the camp is cleared or no tile beside it is free, you get everything back. You start with one camp, and another appears in your land every ${RULES.campInterval} turns at least ${RULES.campDistance} tiles from other camps and rival cities. If no camp is in reach and none can appear, your capital hires instead.`,
         strengthIcon: 'unit-spearman',
         price: 'Your cities can’t train or buy soldiers.',
         priceDetail: 'Your cities can’t train or buy soldiers. They still build Scouts, Settlers and aircraft. Rivals can clear your camps.',
