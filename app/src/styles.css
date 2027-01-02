@@ -2815,6 +2815,16 @@ dialog.settings-modal {
   grid-column: 1 / -1;
   margin: 0;
 }
+.order-item .order-warning {
+  grid-column: 1 / -1;
+  margin: 2px 0 0;
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--bad);
+}
+.order-item .order-warning svg {
+  vertical-align: -2px;
+}
 .order-item .x {
   width: 20px;
   height: 20px;
