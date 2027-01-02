@@ -1,6 +1,7 @@
 import { baselineUnitIntros, onlineUnitIntros, unitIntroMoments } from './celebrate/unitIntroModel';
 import { playTurnSounds } from './celebrate/feedback';
 import { namingMoments } from './celebrate/naming';
+import { missionBegunMoments } from './celebrate/missionFilmModel';
 import { DAMAGED_SAVE_MESSAGE, loadErrorMessage, olderRulesMessage, saveHasCurrentRules, saveRulesVersion } from './saveErrors';
 import { BUILD_ID, buildForSave, buildUrl, fetchVersions, handOffSave, navigate, pageLaunch } from './platform/versions';
 import { RULES, showPeoplesRules } from './data';
@@ -1739,7 +1740,7 @@ export const useGame = create<State>((put, get, api) => {
       }
     });
     const unitIntros = [...introsBefore];
-    const report: TurnReport = { turn: result.turn, lines, events, hash: result.hash, moments: next.map((v, i) => (obs.active || isSeatEliminated(v, specFor(i))) ? [] : [...momentsForTurn(events[i] ?? [], v.me, prev[i] ?? null, v), ...unitIntroMoments(events[i] ?? [], prev[i] ?? null, v, unitIntros), ...namingMoments(events[i] ?? [], v)]),
+    const report: TurnReport = { turn: result.turn, lines, events, hash: result.hash, moments: next.map((v, i) => (obs.active || isSeatEliminated(v, specFor(i))) ? [] : [...momentsForTurn(events[i] ?? [], v.me, prev[i] ?? null, v), ...unitIntroMoments(events[i] ?? [], prev[i] ?? null, v, unitIntros), ...namingMoments(events[i] ?? [], v), ...missionBegunMoments(events[i] ?? [], prev[i] ?? null, v)]),
       alarms,
       released: next.map((v, i) => releasedGarrison(prev[i] ?? null, v)),
       hits: next.map((v, i) => hitsForTurn(events[i] ?? [], prev[i] ?? null, v)) };

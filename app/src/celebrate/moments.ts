@@ -3,6 +3,7 @@ import type { Alarm } from './alarms';
 import type { UnitIntroCard } from './unitIntroModel';
 import { pluralName, upperFirst, verbFor } from '../plural';
 import type { NamingCard } from './naming';
+import type { MissionFilmCard } from './missionFilmModel';
 import type { BuildingKind, CityView, Event, Faction, Hex, PlayerId, PlayerView, ProductionItem, Resource, RuinReward, TeamId, TileContestRule, TreatyKind, UnitKind, Wonder } from '../types';
 import { ageName, BUILDING_NAME, BUILDING_STATS, buildingCardStats, RULES, techName, isGreatWork, itemName, wallLevelLabel, isNoGoldPlayer, eraWords } from '../data';
 import { isIndustryMode } from '../industry';
@@ -56,6 +57,8 @@ export interface Moment {
   unitIntro?: UnitIntroCard;
   /** Your unit earned its name this turn: the naming ceremony (`NamingCeremony`), held like the unit intro. */
   naming?: NamingCard;
+  /** A newly begun mission with its own film (`MissionFilm`): one held scene, returning straight to the map when done. */
+  missionFilm?: MissionFilmCard;
   /** Only the viewer completing a current world wonder opens its film and held reward card. */
   wonder?: BuildingKind;
   /** Only the viewer discovering a natural wonder opens its discovery film and held reward card. */
@@ -177,7 +180,7 @@ export interface MeetingCard {
 }
 
 /** Whether a moment waits for the player (its own controls, Return or Esc close it) instead of timing out. */
-export const heldMoment = (m: Moment | null | undefined): boolean => !!(m?.wonder || m?.naturalWonder || m?.eliminated || m?.unitIntro || m?.naming || m?.unlock || m?.eraUp || m?.chapter || m?.meeting || m?.raid || m?.vp);
+export const heldMoment = (m: Moment | null | undefined): boolean => !!(m?.wonder || m?.naturalWonder || m?.eliminated || m?.unitIntro || m?.naming || m?.missionFilm || m?.unlock || m?.eraUp || m?.chapter || m?.meeting || m?.raid || m?.vp);
 
 /**
  * A map reveal can precede discovery. Show a timed notice while the reward is open and save the film for the payout.
@@ -869,8 +872,8 @@ export function planMoments(all: readonly Moment[]): { shown: Moment[]; collapse
   // The Losses card stands beside the story (`LossesCard`), never in its queue or its "+N more".
   const moments = all.filter((m) => !m.losses);
   const gained = moments.filter((m) => m.vp).sort((a, b) => a.eventIndex - b.eventIndex);
-  const meets = moments.filter((m) => (m.meeting || m.unitIntro || m.naming || m.naturalWonder || m.eliminated) && !m.vp).sort((a, b) => a.eventIndex - b.eventIndex);
-  const rest = planOthers(moments.filter((m) => !m.meeting && !m.unitIntro && !m.naming && !m.naturalWonder && !m.eliminated && !m.vp));
+  const meets = moments.filter((m) => (m.meeting || m.unitIntro || m.naming || m.missionFilm || m.naturalWonder || m.eliminated) && !m.vp).sort((a, b) => a.eventIndex - b.eventIndex);
+  const rest = planOthers(moments.filter((m) => !m.meeting && !m.unitIntro && !m.naming && !m.missionFilm && !m.naturalWonder && !m.eliminated && !m.vp));
   const at = rest.shown.findIndex((m) => !m.eraUp && !m.chapter);
   const k = at < 0 ? rest.shown.length : at;
   return { shown: [...gained, ...rest.shown.slice(0, k), ...meets, ...rest.shown.slice(k)], collapsed: rest.collapsed };

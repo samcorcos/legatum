@@ -4,6 +4,7 @@ import { useGame } from '../src/store';
 import { FACTIONS, UNIT_KINDS } from '../src/data';
 import { isAircraft } from '../src/airText';
 import { unitIntroId, unitIntroMoments, baselineUnitIntros } from '../src/celebrate/unitIntroModel';
+import { missionBegunMoments } from '../src/celebrate/missionFilmModel';
 import { momentsForTurn } from '../src/celebrate/moments';
 import { useCombatFx } from '../src/feel';
 import { useSound } from '../src/feel/soundPreferences';
@@ -14,7 +15,7 @@ export const identities = [...new Map(FACTIONS.flatMap(faction => UNIT_KINDS.fla
   const id = unitIntroId(kind, faction); return id ? [[id, { id, kind, faction }] as const] : [];
 }))).values()];
 let serial = 0;
-export async function inject(options: { kind?: UnitKind; faction?: Faction; mode?: 'build'|'buy'|'upgrade'|'failed'|'repeat'|'load'; era?: number; opening?: boolean; outcome?: 'victory'|'rival-victory'; meeting?: Faction; eliminated?: Faction; /** Constantinople falls and its other cities become barbarian camps. */ cascade?: boolean; wonder?: BuildingKind; queue?: boolean; animations?: boolean; muted?: boolean } = {}) {
+export async function inject(options: { kind?: UnitKind; faction?: Faction; mode?: 'build'|'buy'|'upgrade'|'failed'|'repeat'|'load'; era?: number; opening?: boolean; outcome?: 'victory'|'rival-victory'; meeting?: Faction; eliminated?: Faction; /** Constantinople falls and its other cities become barbarian camps. */ cascade?: boolean; wonder?: BuildingKind; missionBegun?: { chapter: number; route: number }; queue?: boolean; animations?: boolean; muted?: boolean } = {}) {
   const client = new FixtureClient();
   const setup = await client.standardSetup('42', options.faction ?? 'India', 'Rome', 'Player', 'Rival');
   setup.players[1].is_human = false;
@@ -45,6 +46,12 @@ export async function inject(options: { kind?: UnitKind; faction?: Faction; mode
   }
   if (options.era) events.push({ type: 'EraEntered', player: after.me, era: options.era, first: false });
   if (options.wonder) events.push({ type: 'ProductionCompleted', owner: after.me, city: city.id, item: { kind: 'Wonder', building: options.wonder, tile: city.pos } });
+  if (options.missionBegun) {
+    const { chapter, route } = options.missionBegun;
+    before.missions = [{ player: after.me, chapter, route, status: 'available' }];
+    after.missions = [{ player: after.me, chapter, route, status: 'active', city: city.id, city_name: city.name }];
+    events.push({ type: 'MissionBegun', player: after.me, chapter, route, city: city.id, name: city.name });
+  }
   if (options.meeting) {
     const rival = after.players.find(p => p.team !== after.team)!;
     rival.faction = options.meeting;
@@ -69,7 +76,7 @@ export async function inject(options: { kind?: UnitKind; faction?: Faction; mode
       { type: 'PlayerEliminated', player: rival.id, rebels: 3 },
     );
   }
-  const moments = [...momentsForTurn(events, after.me, before, after), ...unitIntroMoments(events, before, after, history)];
+  const moments = [...momentsForTurn(events, after.me, before, after), ...unitIntroMoments(events, before, after, history), ...missionBegunMoments(events, before, after)];
   if (options.queue && moments.length) moments.push({ ...moments.at(-1)!, id: 'queued-second', unitIntro: { id: 'archer', kind: 'Archer', faction: 'India' } });
   useCombatFx.getState().update({ enabled: options.animations !== false });
   useSound.getState().update({ muted: options.muted ?? false });

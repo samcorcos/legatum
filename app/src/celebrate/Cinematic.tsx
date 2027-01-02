@@ -88,10 +88,15 @@ function Film({ src, title, kicker, note, scene, done, started, testId = 'cinema
   /** Skip, or a scene's Continue. Uses the same scene-ready condition (`live || held`) as the button label so the
    * displayed action and click/key dispatch never disagree: before the first frame shows, it falls back to the card;
    * once live or held, a stray key press inside the settle window is ignored while an explicit click always acts. */
-  const press = useCallback((fromKey = false) => {
+  const press = useCallback((fromKey: string | false = false) => {
     const s = callbacks.current.scene;
-    if (!s || (!liveRef.current && !held.current)) end(() => callbacks.current.done());
-    else if (!fromKey || performance.now() - mounted.current >= FILM_SETTLE_MS) end(s.onContinue);
+    const settling = !!fromKey && performance.now() - mounted.current < FILM_SETTLE_MS;
+    if (!s || (!liveRef.current && !held.current)) {
+      if (s && settling && fromKey === 'Enter') return;
+      end(() => callbacks.current.done());
+    } else if (!settling) {
+      end(s.onContinue);
+    }
   }, [end]);
   useEffect(() => { skip.current?.focus({ preventScroll: true }); }, []);
   const gain = useSound((s) => busGain(s, 'sfx'));
@@ -147,7 +152,7 @@ function Film({ src, title, kicker, note, scene, done, started, testId = 'cinema
       if (e.repeat) { e.preventDefault(); e.stopImmediatePropagation(); return; }
       e.preventDefault(); e.stopImmediatePropagation();
       // Any key skips a film. A scene is the card too, so only the card's keys close it.
-      if (!callbacks.current.scene || ['Enter', 'Escape', ' '].includes(e.key)) press(true);
+      if (!callbacks.current.scene || ['Enter', 'Escape', ' '].includes(e.key)) press(e.key);
     };
     window.addEventListener('keydown', key, true);
     return () => { active = false; v?.pause(); window.removeEventListener('keydown', key, true); };

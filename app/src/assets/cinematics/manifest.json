@@ -128,6 +128,12 @@
       "bytes": 9646595,
       "durationSeconds": 10.782
     },
+    "missions/mongols-2-2": {
+      "url": "https://cinematics.playlegatum.com/missions/mongols-2-2/2479cfb2cb8fa6d4c15b97d97daced0b52ecfab9a2e06d1137a8a99ae22d7648.mp4",
+      "sha256": "2479cfb2cb8fa6d4c15b97d97daced0b52ecfab9a2e06d1137a8a99ae22d7648",
+      "bytes": 2175246,
+      "durationSeconds": 8.0
+    },
     "modern": {
       "url": "https://cinematics.playlegatum.com/modern/789646f6c009b765599115e48a88c8bdb05f6ec2fd7ee63b2549f10d0a0bbe82.mp4",
       "sha256": "789646f6c009b765599115e48a88c8bdb05f6ec2fd7ee63b2549f10d0a0bbe82",

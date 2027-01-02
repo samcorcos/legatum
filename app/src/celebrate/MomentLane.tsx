@@ -28,6 +28,8 @@ import { ChapterTakeover } from './ChapterTakeover';
 import { VpTakeover } from './VpTakeover';
 import { MeetingTakeover, showMeetingPlace } from './MeetingTakeover';
 import { RaidFilm, raidFilmWanted } from './RaidFilm';
+import { MissionFilm } from './MissionFilm';
+import { missionFilmWanted } from './missionFilmModel';
 import { useFilmScope } from './filmScope';
 import { settleResearch } from './researchSettled';
 import { LossesCard } from './LossesCard';
@@ -97,6 +99,11 @@ export function CelebrationProvider({ children }: { children: ReactNode }) {
   const me = view?.me;
   const filmScope = useFilmScope();
   const raidFilmOk = useMemo(() => !reduced && me !== undefined && raidFilmWanted(filmScope, me), [filmScope, report, me, reduced]);
+  const missionFilmsOk = useMemo(() => {
+    if (reduced || me === undefined || !report || !view || view.finished) return new Set<string>();
+    const raw = report.moments?.[seat] ?? [];
+    return new Set(raw.flatMap((m) => m.missionFilm && missionFilmWanted(filmScope, me, m.missionFilm.key) ? [m.missionFilm.key] : []));
+  }, [filmScope, report, seat, view, me, reduced]);
   const batch = useMemo(() => {
     // An era-up takeover or unlock card reopened from its report line plays alone, apart from the turn's own story.
     if (reopenedEra && view && !view.finished) {
@@ -107,11 +114,11 @@ export function CelebrationProvider({ children }: { children: ReactNode }) {
       const [again] = momentsForTurn([{ type: 'TechResearched', player: view.me, tech: reopened }], view.me, null, view);
       return { ...planMoments(again ? [again] : []), greetings: 0 };
     }
-    // The raid film plays once per game, and never with motion or animations off (the city's card still follows).
-    const film = (m: Moment) => !m.raid || raidFilmOk;
+    // The raid film and mission films play once per game, and never with motion or animations off.
+    const film = (m: Moment) => (!m.raid || raidFilmOk) && (!m.missionFilm || missionFilmsOk.has(m.missionFilm.key));
     return planStory((report && view && !view.finished
       ? report.moments?.[seat] ?? momentsForTurn(report.events[seat] ?? [], view.me, null, view) : []).filter(film), report?.alarms?.[seat] ?? []);
-  }, [report, seat, view, reopened, reopenedEra, raidFilmOk]);
+  }, [report, seat, view, reopened, reopenedEra, raidFilmOk, missionFilmsOk]);
   const [play, setPlay] = useState<{ report: TurnReport | null; seat: number; client: typeof client; index: number; started: number; released: boolean } | null>(null);
   const ours = play?.report === report && play?.seat === seat && play?.client === client;
   const greeting = alarmUp && !fightsFirst && batch.greetings > 0 && !(ours && play.index >= batch.greetings);
@@ -324,6 +331,7 @@ export type MomentPresentation =
   | { kind: 'chapter'; card: Moment }
   | { kind: 'unitIntro'; card: Moment }
   | { kind: 'naming'; card: Moment }
+  | { kind: 'missionFilm'; card: Moment }
   | { kind: 'raid'; card: Moment }
   | { kind: 'meeting'; card: Moment }
   | { kind: 'wonder'; card: Moment }
@@ -338,6 +346,7 @@ export function momentPresentation(card: Moment | null, deferred: boolean): Mome
   if (card.chapter) return { kind: 'chapter', card };
   if (card.unitIntro) return { kind: 'unitIntro', card };
   if (card.naming) return { kind: 'naming', card };
+  if (card.missionFilm) return { kind: 'missionFilm', card };
   if (card.raid) return { kind: 'raid', card };
   if (card.meeting) return { kind: 'meeting', card };
   if (card.wonder || card.naturalWonder || card.eliminated) return { kind: 'wonder', card };
@@ -421,6 +430,7 @@ export function MomentLane() {
       {presentation.kind === 'chapter' && <ChapterTakeover key={presentation.card.id} moment={presentation.card} dismiss={dismiss} />}
       {presentation.kind === 'unitIntro' && <UnitIntro key={presentation.card.id} card={presentation.card.unitIntro!} dismiss={dismiss} />}
       {presentation.kind === 'naming' && <NamingCeremony key={presentation.card.id} card={presentation.card.naming!} dismiss={dismiss} />}
+      {presentation.kind === 'missionFilm' && <MissionFilm key={presentation.card.id} card={presentation.card.missionFilm!} owner={presentation.card.owner} campaign={filmScope} dismiss={dismiss} onFilmDone={markFilmDone} />}
       {presentation.kind === 'raid' && <RaidFilm key={presentation.card.id} moment={presentation.card} campaign={filmScope} dismiss={dismiss} onFilmDone={markFilmDone} />}
       {presentation.kind === 'meeting' && <MomentFilm key={presentation.card.id} moment={presentation.card}><MeetingTakeover moment={presentation.card} dismiss={dismiss} /></MomentFilm>}
       {(presentation.kind === 'wonder' || presentation.kind === 'card') && renderCard(presentation.card)}

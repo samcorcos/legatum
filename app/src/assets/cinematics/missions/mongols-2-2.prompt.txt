@@ -1,0 +1,24 @@
+# Mission film pilot: mongols-2-2 — Avenge the envoys (Otrar, 1218) (#5330)
+# Model: Google Flow (`Omni 1.2 Flash`, Text-to-Video, 16:9, 8s, 1080p Upscaled)
+# Date: 2027-01-02
+# Delivery: https://cinematics.playlegatum.com/missions/mongols-2-2/2479cfb2cb8fa6d4c15b97d97daced0b52ecfab9a2e06d1137a8a99ae22d7648.mp4
+# SHA-256: 2479cfb2cb8fa6d4c15b97d97daced0b52ecfab9a2e06d1137a8a99ae22d7648
+# Bytes: 2175246
+# Format: 1920x1080, 24 fps, 8.000 s, H.264 CRF 27 yuv420p + AAC 96k +faststart
+
+## Prompt
+Single continuous unbroken one-take wide cinematic historical shot, zero cuts, zero transitions, zero wipes, zero fades. Full-frame 16:9 edge-to-edge live-action historical cinema with refined painterly realism, natural 13th-century Central Asian atmosphere, warm dusk amber and storm-lit slate-blue twilight. From frame one, a slow steady elevated tracking shot glides outside the massive sun-baked ochre mud-brick city walls and arched gateway of Otrar in 1218, with low flat earthen rooftops and plain crenellated adobe towers glowing in the light of crackling iron fire-braziers flanking the gate. On the dusty road immediately before the gatehouse to the left, a halted Mongol merchant caravan of laden Bactrian camels and pack horses stands frozen beside overturned wooden trade chests and unfurled bolts of pale silk on the dirt, encircled in grim stillness by mounted Khwarazmian garrison guards in mail hauberks, round steel caps with wrapped turbans, upright wooden spears, and plain solid dark-crimson cloth pennants fluttering in the dusk wind. All guards and merchants remain distant, silent, and grave, with zero fighting and zero gore. Pulling away from the gate along the wide dry ochre steppe track stretching to the right, a lone Mongol messenger in a dark-indigo belted wool deel and fur-trimmed cap rides a stocky shaggy bay steppe pony at a steady gallop eastward into the open wind-swept grassland beneath brooding storm clouds, kicking up a ribbon of sunlit dust as twilight deepens. Stable human, horse, and camel anatomy throughout; completely untouched 13th-century mud-brick architecture and open dry steppe horizon, smooth blank masonry, plain unadorned textiles, no visible lettering or emblems. Native ambient sound only: steady dry steppe wind, rhythmic distant hoofbeats on packed earth fading across the plain, low crackling torch flames, and faint leather harness creaks; complete vocal silence with zero speech, zero shouting, zero voices, zero narration, and zero music.
+
+## QA
+- Visual: Full-duration 1 fps (4x2) and 2 fps (4x4) contact sheets plus 4 fps rider-entry/tail checks and full-resolution keyframes (0.5s, 2.6s, 4.5s, 6.94s, 7.2s) verified single continuous unbroken one-take, period-accurate sun-baked mud-brick walls/gate without later tiled domes, stable camel/horse/rider anatomy, plain unadorned dark-crimson pennants, zero cuts/wipes/gore/modern artifacts, and clean held frame at 6.90s (before the 7.25s fade-out).
+- Audio: Full 8.000s encoded audio track listened through end-to-end (crackling torch braziers, dry steppe wind, rhythmic fading hoofbeats; strictly zero speech, voices, shouting, or music). volumedetect: mean -34.2 dB, max -10.8 dB.
+- Delivery: Immutable R2 object verified by full HTTPS GET (exact SHA-256 + 2175246 bytes) and Range 206 (`bytes 0-1023/2175246`, `video/mp4`, `immutable`, CORS headers).
+
+## Final Cut Command
+# Source: Google Flow Omni 1.2 Flash 1080p Upscaled (1920x1080, 24 fps, 8.000s).
+ffmpeg -v error -y -i raw_take1_1080p.mp4 \
+  -vf "fps=24,format=yuv420p,fade=t=in:st=0:d=0.3,fade=t=out:st=7.25:d=0.75" \
+  -af "afade=t=in:st=0:d=0.3,afade=t=out:st=7.25:d=0.75" \
+  -c:v libx264 -preset slow -crf 27 -pix_fmt yuv420p \
+  -c:a aac -b:a 96k -ar 48000 -ac 2 \
+  -movflags +faststart mongols-2-2.mp4

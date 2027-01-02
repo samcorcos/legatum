@@ -210,5 +210,25 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 1000, height: 600
         await inject(page, { era }); await expect(page.locator('video')).toHaveCount(0);
       }
     });
+    test('mission film pilot plays on MissionBegun, holds on clear frame, closes to map, and never replays', async ({ page }) => {
+      test.setTimeout(60000);
+      await inject(page, { faction: 'Mongols', missionBegun: { chapter: 2, route: 2 }, muted: true });
+      await playing(page, 'missions/mongols-2-2');
+      const scene = page.getByTestId('mission-film');
+      await expect(scene.locator('.et-cine-kicker')).toHaveText('Otrar, 1218');
+      await expect(scene.locator('.et-cine-title')).toHaveText('The khan’s merchants were murdered');
+      // Let the remote clip reach its held clear frame naturally (no seek or synthetic events).
+      await expect(scene).toHaveAttribute('data-phase', 'held', { timeout: 20000 });
+      await page.screenshot({ path: test.info().outputPath('mission-film-otrar-held.png'), animations: 'disabled' });
+      const cont = scene.getByRole('button', { name: /^Continue\b/ });
+      await expect(cont).toBeFocused();
+      await cont.click();
+      await expect(page.locator('video')).toHaveCount(0);
+      await expect(scene).toHaveCount(0);
+      // Stopping and beginning the same mission again in the same game must never replay the film.
+      await inject(page, { faction: 'Mongols', missionBegun: { chapter: 2, route: 2 }, muted: true });
+      await expect(page.locator('video')).toHaveCount(0);
+      await expect(scene).toHaveCount(0);
+    });
   });
 }

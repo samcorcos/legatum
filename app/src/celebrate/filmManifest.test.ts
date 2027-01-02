@@ -63,4 +63,5 @@ it('covers every playable faction with first-contact and empire-fall cinematics'
     expect(filmUrl(`first-contact/${slug}`), `first-contact/${slug}`).toBeTruthy();
     expect(!!filmUrl(`fall/${slug}`), `fall/${slug}`).toBe(!held.includes(faction));
   }
+  expect(filmUrl('missions/mongols-2-2')).toBe(manifest.films['missions/mongols-2-2'].url);
 });

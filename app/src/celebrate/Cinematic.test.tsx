@@ -331,6 +331,12 @@ it('a scene that dispatches playing at currentTime=0 shows Continue and calls on
   act(() => button.click());
   expect(s.onContinue).toHaveBeenCalledTimes(1);
   expect(s.done).not.toHaveBeenCalled();
+  // Early Enter inside the settle window must neither dismiss nor fall back to the still card, even while loading.
+  const loading = scene();
+  loading.later(100);
+  loading.press('Enter');
+  expect(loading.onContinue).not.toHaveBeenCalled();
+  expect(loading.done).not.toHaveBeenCalled();
 });
 
 it('a scene that dispatches waiting at currentTime=0.1 before playing/timeupdate stays Skip and falls back to done (not onContinue)', () => {
