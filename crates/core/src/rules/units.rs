@@ -20,6 +20,8 @@ use std::collections::{BTreeMap, BTreeSet};
 pub const RUIN_GOLD: i32 = 40;
 /// Stored science ruins give.
 pub const RUIN_SCIENCE: i32 = 25;
+/// Extra stored science Athens receives on every ruin (`FactionRule::AthensRuins`).
+pub const ATHENS_RUIN_SCIENCE: i32 = 20;
 
 const NO_SUCH_UNIT: &str = "No such unit of yours";
 
@@ -1961,21 +1963,26 @@ pub fn explore_ruin(state: &mut GameState, unit: UnitId, events: &mut Vec<Event>
             }
         }
     };
-    if state.player(owner).faction == Faction::Athens
+    let bonus_science = if state.player(owner).faction == Faction::Athens
         && !state
             .setup
             .rule_experiments
             .rule_off(crate::experiments::FactionRule::AthensRuins)
     {
         state.player_mut(owner).science_stored =
-            crate::validation::add_stored(state.player(owner).science_stored, 20);
-    }
+            crate::validation::add_stored(state.player(owner).science_stored, ATHENS_RUIN_SCIENCE);
+        ATHENS_RUIN_SCIENCE
+    } else {
+        0
+    };
     state.player_mut(owner).ruins_explored += 1;
     events.push(Event::RuinExplored {
         unit,
         owner,
         at: pos,
         reward,
+        bonus_science,
+        bonus_research: None,
     });
 }
 
@@ -3636,7 +3643,7 @@ mod tests {
 
     #[test]
     fn athens_ruins_off_adds_no_extra_science() {
-        let science = |off: bool| {
+        let run = |off: bool| {
             let (mut s, _) = ruin_game(Faction::Athens);
             if off {
                 s.setup
@@ -3644,10 +3651,20 @@ mod tests {
                     .faction_rules_off
                     .insert(crate::experiments::FactionRule::AthensRuins);
             }
-            let (next, _) = resolve_units(&s, &no_orders());
-            next.player(PlayerId(0)).science_stored
+            let (next, events) = resolve_units(&s, &no_orders());
+            let bonus = events
+                .iter()
+                .find_map(|e| match e {
+                    Event::RuinExplored { bonus_science, .. } => Some(*bonus_science),
+                    _ => None,
+                })
+                .expect("RuinExplored");
+            (next.player(PlayerId(0)).science_stored, bonus)
         };
-        assert_eq!(science(false) - science(true), 20);
+        let (on_science, on_bonus) = run(false);
+        let (off_science, off_bonus) = run(true);
+        assert_eq!(on_science - off_science, ATHENS_RUIN_SCIENCE);
+        assert_eq!((on_bonus, off_bonus), (ATHENS_RUIN_SCIENCE, 0));
     }
 
     #[test]

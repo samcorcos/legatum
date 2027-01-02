@@ -1903,7 +1903,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         tone: toneFor(e.owner),
       });
     case 'RuinExplored': {
-      const reward = ruinText(e.reward, ctx.cityName, ctx.playerFaction?.(e.owner), ctx.industry);
+      const reward = ruinText(e.reward, ctx.cityName, ctx.playerFaction?.(e.owner), ctx.industry, e.bonus_science ?? 0, e.bonus_research ?? null);
       return line('discoveries', `${unitLabel(ctx, e.unit, e.owner)} explored an ancient ruin: ${reward.effect}`, {
         details: reward.details,
         at: e.at,

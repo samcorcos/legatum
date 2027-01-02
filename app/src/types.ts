@@ -1905,7 +1905,7 @@ type Defender =
   | { kind: 'Unit'; unit: UnitId; owner: PlayerId; unit_kind: UnitKind }
   | { kind: 'City'; city: CityId; owner: PlayerId };
 
-interface RuinResearch {
+export interface RuinResearch {
   tech: TechId; cost: number; progress_before: number; income: number;
   turns_saved: number | null; completes: boolean;
 }
@@ -2038,7 +2038,7 @@ export type Event =
   | { type: 'TilePillaged'; raider: PlayerId; unit: UnitId; unit_kind: UnitKind; owner: PlayerId; city: CityId | null; at: Hex; improvement: ImprovementKind; gold: number; healed: number; food?: FoodReward | null }
   | { type: 'TilesReassigned'; from: CityId; to: CityId; owner: PlayerId; tiles: Hex[] }
   | { type: 'AircraftRebased'; plane: UnitId; owner: PlayerId; kind: UnitKind; from: CityId; to: CityId }
-  | { type: 'RuinExplored'; unit: UnitId; owner: PlayerId; at: Hex; reward: RuinReward }
+  | { type: 'RuinExplored'; unit: UnitId; owner: PlayerId; at: Hex; reward: RuinReward; bonus_science?: number; bonus_research?: RuinResearch | null }
   | { type: 'GreatWorkCompleted'; player: PlayerId; of: PlayerId; building: BuildingKind; again: boolean }
   | { type: 'GreatWorkLost'; player: PlayerId; of: PlayerId; building: BuildingKind }
   /** World Ages: an Age began, so its missions are open to every empire. `era` is 1-based; `first` entered it first. Public. */

@@ -2625,9 +2625,16 @@ pub fn process_research(state: &mut GameState, start: &GameState, events: &mut V
                 .filter_map(|e| match e {
                     Event::RuinExplored {
                         owner,
-                        reward: crate::events::RuinReward::Science { amount, .. },
+                        reward,
+                        bonus_science,
                         ..
-                    } if *owner == id => Some(*amount),
+                    } if *owner == id => {
+                        let base = match reward {
+                            crate::events::RuinReward::Science { amount, .. } => *amount,
+                            _ => 0,
+                        };
+                        Some(base + *bonus_science)
+                    }
                     _ => None,
                 })
                 .sum();
@@ -2645,22 +2652,41 @@ pub fn process_research(state: &mut GameState, start: &GameState, events: &mut V
             for event in events.iter_mut() {
                 if let Event::RuinExplored {
                     owner,
-                    reward: crate::events::RuinReward::Science { amount, research },
+                    reward,
+                    bonus_science,
+                    bonus_research,
                     ..
                 } = event
                     && *owner == id
                 {
-                    *research = Some(crate::events::RuinResearch {
-                        tech,
-                        cost,
-                        progress_before: progress,
-                        income: science,
-                        turns_saved: turns(progress)
-                            .zip(turns(progress + *amount))
-                            .map(|(a, b)| a - b),
-                        completes: progress < cost && progress + *amount >= cost,
-                    });
-                    progress += *amount;
+                    let gained = match reward {
+                        crate::events::RuinReward::Science { amount, .. } => {
+                            *amount + *bonus_science
+                        }
+                        _ => *bonus_science,
+                    };
+                    if gained > 0 {
+                        let info = crate::events::RuinResearch {
+                            tech,
+                            cost,
+                            progress_before: progress,
+                            income: science,
+                            turns_saved: turns(progress)
+                                .zip(turns(progress + gained))
+                                .map(|(a, b)| a - b),
+                            completes: progress < cost && progress + gained >= cost,
+                        };
+                        match reward {
+                            crate::events::RuinReward::Science { research, .. } => {
+                                *research = Some(info);
+                                *bonus_research = None;
+                            }
+                            _ => {
+                                *bonus_research = Some(info);
+                            }
+                        }
+                        progress += gained;
+                    }
                 }
             }
         }
