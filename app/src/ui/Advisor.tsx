@@ -275,7 +275,9 @@ function controlRing(el: HTMLElement): { x: number; y: number; width: number; he
   if (!r.width || !r.height) return null;
   // Improve's rows (Upgrade, Siege) sit right under their heading in a small window: the ring lies on the button's edge.
   // A build row's Buy stands close beside its turns.
-  if (el.closest('.improve-row') || el.matches('.btn-buy')) return { x: r.left - 2, y: r.top - 2, width: r.width + 4, height: r.height + 4, inset: true };
+  // While the Empire panel is open, Turn report sits right beside the turn button, so the ring stays on its edge (#5456).
+  const turnBesidePanel = el.matches('.turn-action-dock .cta') && !!el.closest('.game')?.querySelector('.empire-panel:not([aria-hidden="true"])');
+  if (el.closest('.improve-row') || el.matches('.btn-buy') || turnBesidePanel) return { x: r.left - 2, y: r.top - 2, width: r.width + 4, height: r.height + 4, inset: true };
   // The ring stays on screen: a control at the window's edge gets a thinner gap on that side.
   const edge = 3, left = Math.max(edge, r.x - RING_GAP), top = Math.max(edge, r.y - RING_GAP);
   const right = Math.min(innerWidth - edge, r.right + RING_GAP), bottom = Math.min(innerHeight - edge, r.bottom + RING_GAP);
