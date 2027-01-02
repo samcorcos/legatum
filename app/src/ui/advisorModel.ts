@@ -496,7 +496,7 @@ function unitSuggestion(ctx: AdvisorContext, unit: UnitView, refused: readonly O
   const canFortify = canUnitFortify(ctx.view, unit);
   const idleAction = canFortify ? 'Fortify' : 'Sleep';
   if (!order && unit.kind === 'Settler') return { ...base, title: `Move your ${name} to a city site`, why: 'A Settler founds a new city, and more cities grow your empire.',
-    steps: [first, { instruction: 'Move it to a safe city site and found a city there. If the map marks a Best spot, try that first.', target: null }] };
+    steps: [first, { instruction: `Move your ${name} to a safe city site and found a city there. If the map marks a Best spot, try that first.`, target: null }] };
   if (!order) return { ...base, title: `Give your ${name} an order`, steps: [first, { instruction: ctx.touch ? `Tap ${idleAction}, or move it, or tap Skip this turn.` : `Click ${idleAction}, or move it, or press Space to skip.`, target: control('fortify') }] };
   if (order.type === 'MoveUnit' || order.type === 'MoveUnitPath' || order.type === 'RangedAttack') {
     const at = order.type === 'RangedAttack' ? order.target : order.to;
@@ -618,7 +618,7 @@ const SECTION_OF: Partial<Record<string, SectionName>> = { race: 'Overview', coa
 /** Advice that can't wait: a decision that comes before the units and the cities, a city to support, and a War declared on you. */
 const urgentAdvice = (s: Suggestion): boolean => /^(answer:|peacePayment$|tip:support:|tip:war:declared)/.test(s.id);
 
-/** What to suggest now. Before the Medieval Age the panel has two sections: what needs another one waits until the panel closes, and the next suggestion has its place. */
+/** What to suggest now. Before the Industrial Age the panel has two sections: what needs another one waits until the panel closes, and the next suggestion has its place. */
 export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], skipped: readonly string[], practice: Practice = {}, tips: TipLog = {}, locks: LockLog = {}): Suggestion | null {
   const waiting: string[] = [], quiet = introducedNow(tips, ctx.view.turn);
   for (;;) {
@@ -639,8 +639,9 @@ function suggest(ctx: AdvisorContext, seen: readonly string[], skipped: readonly
   // Touch skips the welcome card and drops straight into the first live step, carrying the pan/zoom line there.
   const welcomeSeen = ctx.touch || seen.includes('welcome');
   // How to look around comes first on desktop: a player who can't move the map takes it for broken.
+  // It is about the map, so it waits while Research covers it.
   const lessons = !ctx.importantOnly;
-  if (lessons && v.turn === 1 && !welcomeSeen) return { id: 'welcome', title: 'Your advisor will guide you', why: "I'll suggest what to do each turn. Click me to ask a question.",
+  if (lessons && v.turn === 1 && !welcomeSeen && !ctx.techOpen) return { id: 'welcome', title: 'Your advisor will guide you', why: "I'll suggest what to do each turn. Click me to ask a question.",
     detail: 'Drag the map, or use WASD or the arrow keys, to look around. Scroll to zoom.', steps: [], current: 0, acknowledge: true };
   // It names the map's controls, so it waits while Research covers them.
   // This Turn and the missions stand down while a city is open, so a card that points at them waits for it to close.
@@ -798,9 +799,10 @@ function suggest(ctx: AdvisorContext, seen: readonly string[], skipped: readonly
     ? { ...s, detail: 'Drag to move the map. Pinch to zoom.' } : s);
   // A camp's hire list is a decision of its own: nothing else speaks over it.
   if (ctx.selection?.kind === 'camp' && !ctx.techOpen) return hireSuggestion(ctx, plan, skipped);
-  // Follow the screen: the open Research panel or the selected city or unit is the decision in hand.
-  const inHand = (d: (typeof decisions)[number]) => (d.kind === 'research' && ctx.techOpen)
-    || ((d.kind === 'city' || d.kind === 'unit' || d.kind === 'promotion') && ctx.selection?.kind === (d.kind === 'promotion' ? 'unit' : d.kind) && ctx.selection.id === d.id);
+  // Follow the screen: the open Research panel covers any map selection behind it; otherwise the selected city or unit is in hand.
+  const inHand = (d: (typeof decisions)[number]) => ctx.techOpen
+    ? d.kind === 'research'
+    : (d.kind === 'city' || d.kind === 'unit' || d.kind === 'promotion') && ctx.selection?.kind === (d.kind === 'promotion' ? 'unit' : d.kind) && ctx.selection.id === d.id;
   for (const d of [...decisions.filter(inHand), ...decisions.filter((d) => !inHand(d))]) {
     // A governor's question is the player's to answer.
     if (d.kind === 'city' && d.asks) continue;

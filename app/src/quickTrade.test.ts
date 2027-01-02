@@ -231,21 +231,43 @@ describe('buildResourceTradeRows without a road', () => {
     expect(row).toMatchObject({ reason: why, canQuickOffer: false, canOpenDeal: false });
   });
 
-  it('never asks an online host about a seat it cannot price, but still lets you make the offer', () => {
+  it('asks an online host about a secondary AI teammate when it advertises deal_quote_teammates, and falls back safely for older hosts', () => {
     const view = roadless([2]);
     view.players[2].team = 1;
     view.diplomacy.spare_supply = { 0: { Iron: 40 }, 2: { Iron: 20 } };
     const asked: number[] = [];
-    const host = (to: number) => { asked.push(to); return { acceptable: false, gold: 0, affordable: false }; };
-    for (const side of ['sell', 'buy'] as const) for (const mode of ['lump', 'gpt'] as const) {
-      const row = buildResourceTradeRows(view, [], null, side, 'Iron', mode, host).find((r) => r.team === 1);
-      expect(row).toMatchObject({ status: 'no_quotes', reason: 'Live resource quotes unavailable here.', canQuickOffer: false, canOpenDeal: true });
+    const host = (to: number, gpt = 0) => {
+      asked.push(to);
+      return { acceptable: true, gold: -40 - gpt * 24, affordable: true };
+    };
+    // Older host (no `canQuoteDealTeammates` / false): never asks the secondary seat, keeps Change terms open.
+    for (const oldClient of [null, { canQuoteDealTeammates: () => false }] as const) {
+      for (const side of ['sell', 'buy'] as const) for (const mode of ['lump', 'gpt'] as const) {
+        const row = buildResourceTradeRows(view, [], oldClient, side, 'Iron', mode, host).find((r) => r.team === 1);
+        expect(row).toMatchObject({ status: 'no_quotes', reason: 'Live resource quotes unavailable here.', canQuickOffer: false, canOpenDeal: true });
+      }
     }
     expect(asked).toEqual([]);
-    // A local engine prices the connected seat.
-    const suggestTradeGold = (_from: number, to: number) => { asked.push(to); return { acceptable: true, gold: -40, affordable: true }; };
-    expect(buildResourceTradeRows(view, [], { suggestTradeGold }, 'sell', 'Iron', 'lump').find((r) => r.team === 1)?.status).toBe('willing');
-    expect(asked).toEqual([2]);
+    // Newer host advertising `deal_quote_teammates`: prices the secondary AI teammate just like a local engine.
+    const newClient = { canQuoteDealTeammates: () => true };
+    for (const side of ['sell', 'buy'] as const) for (const mode of ['lump', 'gpt'] as const) {
+      const onlineHost = (to: number, gpt = 0) => {
+        asked.push(to);
+        return { acceptable: true, gold: (side === 'sell' ? -40 : 40) - gpt * 24, affordable: true };
+      };
+      const localClient = {
+        suggestTradeGold: (_from: number, to: number, _kind: TreatyKind, gpt = 0) => {
+          expect(to).toBe(2);
+          return { acceptable: true, gold: (side === 'sell' ? -40 : 40) - gpt * 24, affordable: true };
+        },
+      };
+      const onlineRow = buildResourceTradeRows(view, [], newClient, side, 'Iron', mode, onlineHost).find((r) => r.team === 1);
+      const localRow = buildResourceTradeRows(view, [], localClient, side, 'Iron', mode).find((r) => r.team === 1);
+      expect(onlineRow).toEqual(localRow);
+      expect(onlineRow?.status).toBe('willing');
+    }
+    expect(asked.length).toBeGreaterThan(0);
+    expect(asked.every((id) => id === 2)).toBe(true);
   });
 });
 
@@ -276,9 +298,15 @@ describe('Quick deals quantities', () => {
     } }, 'sell', 'Food', 'gpt', undefined, 4);
     expect(rows[0]).toMatchObject({ team: 1, gpt: -3, canQuickOffer: true });
     expect(rows[1]).toMatchObject({ team: 2, reason: 'You can supply up to 2 Food a turn.', canQuickOffer: false });
-    const online = buildResourceTradeRows(view, [], null, 'sell', 'Food', 'lump',
-      () => { throw Error('Host cannot quote a secondary seat'); }, 4);
-    expect(online.find((r) => r.team === 1)).toMatchObject({ status: 'no_quotes', canOpenDeal: true });
+    const onlineOld = buildResourceTradeRows(view, [], null, 'sell', 'Food', 'lump',
+      () => { throw Error('Older host cannot quote a secondary seat'); }, 4);
+    expect(onlineOld.find((r) => r.team === 1)).toMatchObject({ status: 'no_quotes', canOpenDeal: true });
+    const onlineNew = buildResourceTradeRows(view, [], { canQuoteDealTeammates: () => true }, 'sell', 'Food', 'gpt',
+      (to, gpt = 0, terms, food) => {
+        expect([to, terms, food]).toEqual([3, [], 4]);
+        return { acceptable: true, gold: -80 - gpt * 24, affordable: true };
+      }, 4);
+    expect(onlineNew[0]).toEqual(rows[0]);
   });
 
   it('allows barter but never quotes Gold when either empire uses none', () => {

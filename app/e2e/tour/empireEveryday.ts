@@ -4,11 +4,11 @@ import { expect } from '../fixtures';
 import { changeView } from './empireMap';
 import type { GameWindow } from './helpers';
 
-/** From the `trade-t120` save, in the Classical or the Medieval Age: give Gold to a rival, buy Iron, compare cities and upgrade a unit. */
-export async function everyday(page: Page, age: 'Classical' | 'Medieval', picture: (name: string) => Promise<unknown>) {
+/** From the `trade-t120` save, in the Classical or the Industrial Age: give Gold to a rival, buy Iron, compare cities and upgrade a unit. */
+export async function everyday(page: Page, age: 'Classical' | 'Industrial', picture: (name: string) => Promise<unknown>) {
   const panel = page.locator('.empire-panel'), tab = (name: string) => page.locator(`.ep-nav > [data-section="${name}"]`).click();
   const orders = () => page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return s.orders[s.seat]!.map((o) => o.type); });
-  await changeView(page, age === 'Classical' ? (v) => { v.world_age = 2; } : (v) => { v.world_age = 3; });
+  await changeView(page, age === 'Classical' ? (v) => { v.world_age = 2; } : (v) => { v.world_age = 5; });
   await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select(null));
 
   await page.locator('.lr-medallion').nth(1).click();
@@ -23,7 +23,7 @@ export async function everyday(page: Page, age: 'Classical' | 'Medieval', pictur
   await page.getByTestId('market-order').click();
   await expect.poll(orders).toContain('MarketBuy');
 
-  // Before the Medieval Age only two sections stand together, so Cities is opened from the top bar.
+  // Before the Industrial Age only two sections stand together, so Cities is opened from the top bar.
   if (age === 'Classical') {
     await panel.getByRole('button', { name: 'Close', exact: true }).click();
     await expect(panel).toBeHidden();

@@ -1,7 +1,7 @@
-// The Empire view before and after the Medieval Age opens it (issue 4798): locked, just opened, and introduced with the advisor's tips off.
+// The Empire view before and after the Industrial Age opens it (issue 4798, #5368): locked, just opened, and introduced with the advisor's tips off.
 // `empireUnlock.test.tsx` runs everywhere; this needs a graphics card.
 import { test, expect } from '../fixtures';
-import { beginMedievalAge, changeView, MAP_ARGS, needsTheMap, openMap, share, zoom } from './empireMap';
+import { beginIndustrialAge, changeView, MAP_ARGS, needsTheMap, openMap, share, zoom } from './empireMap';
 import { parkMouse, shot, SIZES, type GameWindow } from './helpers';
 
 needsTheMap();
@@ -18,7 +18,7 @@ for (const size of SIZES) test.describe(`the Empire view opens ${size.name}`, ()
     await changeView(page, (v) => { v.world_age = 2; v.diplomacy.proposals = []; });
     const locked = page.locator('.empire-locked'), empire = page.getByRole('button', { name: 'Empire', exact: true }), talk = page.getByTestId('advisor-talk');
     await locked.hover();
-    await expect(page.getByText('Opens for everyone when the Medieval Age begins.')).toBeVisible();
+    await expect(page.getByText('Opens for everyone when the Industrial Age begins.')).toBeVisible();
     await shot(page, size, 'empire-locked');
     await parkMouse(page);
 
@@ -32,7 +32,7 @@ for (const size of SIZES) test.describe(`the Empire view opens ${size.name}`, ()
     const out = await zoom(page);
 
     // It opens under a player who is zoomed out, and the map stays as it is.
-    await beginMedievalAge(page);
+    await beginIndustrialAge(page);
     await expect(empire).toBeVisible();
     await shot(page, size, 'empire-just-opened');
     await expect(talk).toBeVisible();
@@ -67,7 +67,7 @@ for (const size of SIZES) test.describe(`the Empire view opens ${size.name}`, ()
     const panel = page.locator('.city-panel'), talk = page.getByTestId('advisor-talk');
     await expect(panel).toBeVisible();
     await parkMouse(page);
-    await beginMedievalAge(page);
+    await beginIndustrialAge(page);
     await expect(page.getByRole('button', { name: 'Empire', exact: true })).toBeVisible();
     await page.waitForTimeout(2500);
     await expect(talk).toHaveCount(0);

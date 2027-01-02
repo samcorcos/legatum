@@ -89,6 +89,28 @@ describe('welcome', () => {
     view.turn = 2;
     expect(advisorSuggestion({ ...ctx(), touch: true }, [], [])).toMatchObject({ id: 'report' });
   });
+
+  it('waits while Research is open on turn 1 so Research shows a current step (#5423)', async () => {
+    const { view, city, tech, ctx } = await opening();
+    view.turn = 1;
+    // Turn 1 starts with the capital selected; opening Research covers it, so Research still comes first.
+    for (const selection of [null, { kind: 'city', id: city.id }] as AdvisorContext['selection'][]) {
+      const open = advisorSuggestion({ ...ctx([], selection), techOpen: true }, [], []);
+      expect(open).toMatchObject({ id: 'research' });
+      expect(open?.steps[open.current]).toBeDefined();
+    }
+    // Research closed on turn 1 still gives welcome.
+    expect(advisorSuggestion(ctx([], { kind: 'city', id: city.id }), [], [])?.id).toBe('welcome');
+    // After choosing a technology with Research still open, the card still has a current step.
+    const afterPick = advisorSuggestion({ ...ctx([{ type: 'SetResearch', tech }], { kind: 'city', id: city.id }), techOpen: true }, [], []);
+    expect(afterPick?.id).toBe('researchQueue');
+    expect(afterPick?.steps[afterPick.current]).toBeDefined();
+    const afterQueueSeen = advisorSuggestion({ ...ctx([{ type: 'SetResearch', tech }], { kind: 'city', id: city.id }), techOpen: true }, ['researchQueue'], []);
+    expect(afterQueueSeen?.id).toBe('closeResearch');
+    expect(afterQueueSeen?.steps[afterQueueSeen.current]).toBeDefined();
+    // With "Only important tips" on, Research still shows no card.
+    expect(advisorSuggestion({ ...ctx([], { kind: 'city', id: city.id }), techOpen: true, importantOnly: true }, [], [])).toBeNull();
+  });
 });
 
 describe('advice about the turn button (#5116)', () => {
@@ -1752,7 +1774,7 @@ it('never tells the player to skip: a planned skip falls back to an order card, 
   view.units = [...view.units.filter((u) => u.owner !== view.me), settler];
   const card = advisorSuggestion(ctx([plan[0], plan[2]], null, [plan[0], { type: 'SkipUnit', unit: settler.id }, plan[2]]), ['welcome'], []);
   expect(card).toMatchObject({ id: `unit:${settler.id}`, title: 'Move your Settler to a city site', why: 'A Settler founds a new city, and more cities grow your empire.',
-    steps: [{ target: { kind: 'tile', hex: settler.pos } }, { instruction: 'Move it to a safe city site and found a city there. If the map marks a Best spot, try that first.', target: null }] });
+    steps: [{ target: { kind: 'tile', hex: settler.pos } }, { instruction: 'Move your Settler to a safe city site and found a city there. If the map marks a Best spot, try that first.', target: null }] });
 });
 
 it('the Settler card never promises a Best spot marker, since the map shows none when no safe site is reachable', async () => {
@@ -1762,7 +1784,7 @@ it('the Settler card never promises a Best spot marker, since the map shows none
   for (const p of [[plan[0], { type: 'SkipUnit', unit: settler.id } as Order, plan[2]], []]) {
     const step = advisorSuggestion(ctx([plan[0], plan[2]], null, p), ['welcome'], [])?.steps[1];
     expect(step?.target).toBeNull();
-    expect(step?.instruction).toMatch(/^Move it to a safe city site and found a city there\. If the map marks a Best spot/);
+    expect(step?.instruction).toMatch(/^Move your Settler to a safe city site and found a city there\. If the map marks a Best spot/);
   }
 });
 

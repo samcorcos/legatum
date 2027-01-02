@@ -6,6 +6,7 @@ use crate::governor;
 use crate::hex::Hex;
 use crate::orders::Order;
 use crate::provinces::*;
+use crate::resources::Resource;
 use crate::rules::battle;
 use crate::state::{GameSetup, GameState, Map};
 use crate::{economy, player_view, resolve_turn, validate_orders};
@@ -333,6 +334,7 @@ fn the_governor_never_picks_what_is_the_players_to_order() {
                         let need =
                             crate::resources::building_need_in(rules, s.player(ME), building);
                         assert_eq!(need, None, "{building:?}");
+                        // Safe interior city (no neighbour within 4 tiles) never picks Walls.
                         assert!(!crate::data::is_walls_line(building));
                         c.buildings.insert(building);
                     }
@@ -343,6 +345,28 @@ fn the_governor_never_picks_what_is_the_players_to_order() {
             }
         }
     }
+    // Even on a border city at War, the governor never picks UpgradeWalls or reinforces finished Walls.
+    let border_tile = Hex::from_offset(8, 9);
+    remember_owner(&mut s, ME, border_tile, FOE);
+    war(&mut s, true);
+    let mut c = s.cities[&rest[0]].clone();
+    let mut picked_walls = 0;
+    for _ in 0..60 {
+        let item = governor::choose(&s, &c, ProvinceFocus::Balanced, None).expect("never idle");
+        match item {
+            ProductionItem::Building { building } => {
+                assert_ne!(building, BuildingKind::UpgradeWalls);
+                if building == BuildingKind::Walls {
+                    assert!(!c.walls_complete(), "never reinforce finished Walls");
+                    picked_walls += 1;
+                }
+                c.buildings.insert(building);
+            }
+            ProductionItem::Improvement { .. } | ProductionItem::Project { .. } => break,
+            other => panic!("{other:?} is the player's to order"),
+        }
+    }
+    assert_eq!(picked_walls, 1);
 }
 
 #[test]
@@ -722,4 +746,546 @@ fn a_loss_is_offered_a_replacement_only_while_the_player_runs_all_five() {
         reconcile(&mut s, &mut vec![]);
         assert_eq!(s.player(ME).provinces.offer, !given);
     }
+}
+
+const WALLS: ProductionItem = ProductionItem::Building {
+    building: BuildingKind::Walls,
+};
+
+/// Record `owner` in `viewer`'s `tile_memory` at `h` (and on the map tile itself).
+fn remember_owner(s: &mut GameState, viewer: PlayerId, h: Hex, owner: PlayerId) {
+    if let Some(t) = s.map.get_mut(h) {
+        t.owner = Some(owner);
+    }
+    let idx = s.map.index(h).unwrap();
+    let len = s.map.len();
+    let p = s.player_mut(viewer);
+    if p.tile_memory.len() < len {
+        p.tile_memory.resize(len, None);
+    }
+    p.tile_memory[idx] = Some(crate::state::TileMemory {
+        owner: Some(owner),
+        ruin: false,
+        improved: false,
+        terrain_improvement: None,
+        pillaged: false,
+        city: None,
+    });
+}
+
+#[test]
+fn finished_walls_full_or_damaged_are_never_picked() {
+    let (mut s, _, rest) = empire(&[(5, 9)]);
+    s.player_mut(ME).techs.insert(TechId::Masonry);
+    s.player_mut(ME).techs.insert(TechId::Writing);
+    remember_owner(&mut s, ME, Hex::from_offset(8, 9), FOE);
+    war(&mut s, true);
+    let id = rest[0];
+    // Complete full Walls: never picked again.
+    {
+        let c = s.cities.get_mut(&id).unwrap();
+        economy::install_building(c, BuildingKind::Walls);
+        c.walls_level = 1;
+        c.walls_damage = 0;
+    }
+    assert_eq!(
+        governor::choose(&s, &s.cities[&id], ProvinceFocus::Balanced, None),
+        Some(LIBRARY)
+    );
+    // Damaged completed Walls: still never reinforced by the governor.
+    s.cities.get_mut(&id).unwrap().walls_damage = 25;
+    assert_eq!(
+        governor::choose(&s, &s.cities[&id], ProvinceFocus::Balanced, None),
+        Some(LIBRARY)
+    );
+}
+
+#[test]
+fn partly_built_walls_resume_with_remaining_cost() {
+    let (mut s, _, rest) = empire(&[(5, 9)]);
+    s.player_mut(ME).techs.insert(TechId::Masonry);
+    s.player_mut(ME).techs.insert(TechId::Writing);
+    let id = rest[0];
+    let pos = s.cities[&id].pos;
+    // Give 3 real land Production (City center 1 + 1 Hill 2 = 3, no floor slack; boosted 4) and a
+    // Stone tile for a Deep Quarry (which would beat full 100-Prod Walls via lookahead).
+    let ring = pos.neighbors();
+    s.map.get_mut(ring[0]).unwrap().terrain = Terrain::Hills;
+    let stone = ring[1];
+    s.map.get_mut(stone).unwrap().resource = Some(Resource::Stone);
+    remember_owner(&mut s, ME, Hex::from_offset(8, 9), FOE);
+    war(&mut s, true);
+    // Partly built Walls with only 20% left (~20 Production): Quarry (30) + Walls (20) is much
+    // slower than finishing Walls directly (20 / 4 = 5 turns), so governor resumes Walls at once.
+    {
+        let c = s.cities.get_mut(&id).unwrap();
+        c.walls_level = 1;
+        c.walls_damage = c.walls_max_hp() / 5;
+        assert!(!c.walls_complete());
+    }
+    let remaining = economy::city_production_cost(&s, &s.cities[&id], WALLS);
+    assert!(remaining > 0 && remaining <= 25, "remaining={remaining}");
+    assert_eq!(
+        governor::choose(&s, &s.cities[&id], ProvinceFocus::Balanced, None),
+        Some(WALLS)
+    );
+}
+
+#[test]
+fn war_walls_beat_repairs_and_peace_walls_follow_priority_order() {
+    let (mut s, _, rest) = empire(&[(5, 9)]);
+    s.setup.rule_experiments.industry = true;
+    for t in [
+        TechId::Masonry,
+        TechId::Writing,
+        TechId::Currency,
+        TechId::BronzeWorking,
+        TechId::Irrigation,
+        TechId::CropRotation,
+        TechId::Education,
+        TechId::Banking,
+    ] {
+        s.player_mut(ME).techs.insert(t);
+    }
+    let id = rest[0];
+    let pos = s.cities[&id].pos;
+    let farm_tile = pos.neighbors()[0];
+    {
+        let t = s.map.get_mut(farm_tile).unwrap();
+        t.improved = true;
+        t.terrain_improvement = Some(ImprovementKind::Farm);
+        t.pillaged = true;
+    }
+    remember_owner(&mut s, ME, Hex::from_offset(8, 9), FOE);
+    war(&mut s, true);
+    // At War: unfinished Walls beat a pillaged Farm repair under every focus.
+    for focus in [
+        ProvinceFocus::Balanced,
+        ProvinceFocus::Food,
+        ProvinceFocus::Industry,
+        ProvinceFocus::Gold,
+        ProvinceFocus::Science,
+    ] {
+        assert_eq!(
+            governor::choose(&s, &s.cities[&id], focus, None),
+            Some(WALLS),
+            "war Walls must beat repair under {focus:?}"
+        );
+    }
+
+    // At Peace, clear the pillaged tile and raise city Production to >= 8 while keeping Food
+    // surplus >= 3 at population 5 (so University is unlocked):
+    // City center (2F, 1P) + 2 mined Hills (6P) + 1 Lumber Mill Forest (1F, 2P) +
+    // 2 improved Wheat Farms (10F) + 1 unimproved Grassland (2F) = 15F, 9P (surplus 5, w = (3,4,4,4)).
+    war(&mut s, false);
+    s.map.get_mut(farm_tile).unwrap().pillaged = false;
+    s.map.get_mut(farm_tile).unwrap().improved = false;
+    s.map.get_mut(farm_tile).unwrap().terrain_improvement = None;
+    let ring = pos.neighbors();
+    for h in &ring[0..2] {
+        let t = s.map.get_mut(*h).unwrap();
+        t.terrain = Terrain::Hills;
+        t.improved = true;
+        t.terrain_improvement = Some(ImprovementKind::Mine);
+    }
+    {
+        let t = s.map.get_mut(ring[2]).unwrap();
+        t.terrain = Terrain::Forest;
+        t.improved = true;
+        t.terrain_improvement = Some(ImprovementKind::LumberMill);
+    }
+    for h in &ring[3..5] {
+        let t = s.map.get_mut(*h).unwrap();
+        t.resource = Some(Resource::Wheat);
+        t.improved = true;
+    }
+    // Keep ring[5] as unimproved Grassland so a plain-land Farm is also a candidate.
+    s.cities.get_mut(&id).unwrap().population = 5;
+    let y = economy::city_yield_totals(&s, &s.cities[&id], None, None);
+    assert!(
+        y.production >= 8 && y.food - crate::data::FOOD_PER_POP * 5 >= 3,
+        "{y:?}"
+    );
+
+    // Core tier-1 buildings (Market, Library, Workshop, Granary) beat Peace Walls under Balanced.
+    let mut city = s.cities[&id].clone();
+    let mut seen_before_walls = Vec::new();
+    for _ in 0..10 {
+        let pick = governor::choose(&s, &city, ProvinceFocus::Balanced, None).unwrap();
+        if pick == WALLS {
+            break;
+        }
+        if let ProductionItem::Building { building } = pick {
+            seen_before_walls.push(building);
+            economy::install_building(&mut city, building);
+        } else {
+            panic!("unexpected item before Peace Walls in >=8 Prod city: {pick:?}");
+        }
+    }
+    for b in [
+        BuildingKind::Market,
+        BuildingKind::Library,
+        BuildingKind::Workshop,
+        BuildingKind::Granary,
+    ] {
+        assert!(
+            seen_before_walls.contains(&b),
+            "{b:?} should come before Peace Walls, got {seen_before_walls:?}"
+        );
+    }
+    // Once those four stand, Peace Walls beat University, Bank, Mill and plain-land Farms.
+    assert_eq!(
+        governor::choose(&s, &city, ProvinceFocus::Balanced, None),
+        Some(WALLS)
+    );
+    // Peace Walls is not multiplied by focus: Science puts University first, Gold puts Bank first,
+    // Food puts plain-land Farm / Mill first, while Industry (no remaining Production buildings
+    // here) and Balanced build Walls before University, Bank, Mill and plain-land Farms.
+    assert_eq!(
+        governor::choose(&s, &city, ProvinceFocus::Science, None),
+        Some(ProductionItem::Building {
+            building: BuildingKind::University
+        })
+    );
+    assert_eq!(
+        governor::choose(&s, &city, ProvinceFocus::Gold, None),
+        Some(ProductionItem::Building {
+            building: BuildingKind::Bank
+        })
+    );
+    assert_eq!(
+        governor::choose(&s, &city, ProvinceFocus::Food, None),
+        Some(ProductionItem::Improvement {
+            improvement: ImprovementKind::Farm,
+            tile: ring[5]
+        })
+    );
+    assert_eq!(
+        governor::choose(&s, &city, ProvinceFocus::Industry, None),
+        Some(WALLS)
+    );
+}
+
+#[test]
+fn unexplored_allied_and_teammate_borders_trigger_no_walls() {
+    let (mut s, _, rest) = empire(&[(5, 9)]);
+    s.player_mut(ME).techs.insert(TechId::Masonry);
+    let id = rest[0];
+    let near = Hex::from_offset(8, 9);
+    // Rival owns `near` on the map, but ME has not explored it (`tile_memory` empty): no Walls!
+    s.map.get_mut(near).unwrap().owner = Some(FOE);
+    war(&mut s, true);
+    assert_eq!(governor::border_neighbour(&s, &s.cities[&id]), None);
+    assert_ne!(
+        governor::choose(&s, &s.cities[&id], ProvinceFocus::Balanced, None),
+        Some(WALLS)
+    );
+
+    // Once remembered in `tile_memory`, War Walls are picked.
+    remember_owner(&mut s, ME, near, FOE);
+    assert_eq!(
+        governor::border_neighbour(&s, &s.cities[&id]),
+        Some((FOE, true))
+    );
+    assert_eq!(
+        governor::choose(&s, &s.cities[&id], ProvinceFocus::Balanced, None),
+        Some(WALLS)
+    );
+
+    // Allied border: no Walls.
+    war(&mut s, false);
+    {
+        let teams = (s.team_of(ME), s.team_of(FOE));
+        let d = s.diplomacy.as_mut().unwrap();
+        let r = d
+            .relations
+            .iter_mut()
+            .find(|r| (r.a, r.b) == crate::diplomacy::pair(teams.0, teams.1))
+            .unwrap();
+        r.state = crate::diplomacy::RelationState::Alliance;
+    }
+    assert_eq!(governor::border_neighbour(&s, &s.cities[&id]), None);
+    assert_ne!(
+        governor::choose(&s, &s.cities[&id], ProvinceFocus::Balanced, None),
+        Some(WALLS)
+    );
+
+    // Teammate border: no Walls.
+    s.players[1].team = s.players[0].team;
+    assert_eq!(governor::border_neighbour(&s, &s.cities[&id]), None);
+
+    // Dead empire's remembered land: no Walls.
+    s.players[1].team = TeamId(1);
+    {
+        let teams = (s.team_of(ME), s.team_of(FOE));
+        let d = s.diplomacy.as_mut().unwrap();
+        let r = d
+            .relations
+            .iter_mut()
+            .find(|r| (r.a, r.b) == crate::diplomacy::pair(teams.0, teams.1))
+            .unwrap();
+        r.state = crate::diplomacy::RelationState::Peace;
+    }
+    s.players[1].alive = false;
+    assert_eq!(governor::border_neighbour(&s, &s.cities[&id]), None);
+}
+
+#[test]
+fn free_acceleration_lookahead_and_exceptions() {
+    let (mut s, _, rest) = empire(&[(5, 9)]);
+    s.player_mut(ME).techs.insert(TechId::Masonry);
+    let id = rest[0];
+    let pos = s.cities[&id].pos;
+    let stone = pos.neighbors()[0];
+    s.map.get_mut(stone).unwrap().resource = Some(Resource::Stone);
+    let quarry = ProductionItem::Improvement {
+        improvement: ImprovementKind::Quarry,
+        tile: stone,
+    };
+    remember_owner(&mut s, ME, Hex::from_offset(8, 9), FOE);
+    war(&mut s, true);
+
+    // 1. Land Production is 1 (raised to 3 by CITY_MIN_PRODUCTION): +2 Deep Quarry adds 0 real
+    //    Production, so it is NEVER called free and governor starts Walls directly.
+    assert_eq!(
+        economy::city_yield_totals(&s, &s.cities[&id], None, None).production,
+        crate::data::CITY_MIN_PRODUCTION
+    );
+    assert_eq!(
+        governor::choose(&s, &s.cities[&id], ProvinceFocus::Balanced, None),
+        Some(WALLS)
+    );
+
+    // 2. Give 3 real land Production (City center 1 + 1 Hill 2 = 3, no floor slack; boosted 4).
+    //    Deep Quarry (30 Prod, +2 -> base 5, boosted 6): 8 + 17 = 25 <= 25, so Quarry comes first!
+    s.map.get_mut(pos.neighbors()[1]).unwrap().terrain = Terrain::Hills;
+    assert_eq!(
+        economy::city_yield_totals(&s, &s.cities[&id], None, None).production,
+        3
+    );
+    assert_eq!(
+        governor::choose(&s, &s.cities[&id], ProvinceFocus::Balanced, None),
+        Some(quarry)
+    );
+
+    // 3. While building the Quarry, `governor_next` in PlayerView counts the Quarry as finished
+    //    and says Walls, and once the Quarry completes the next turn actually picks Walls.
+    let (s_quarry, _) = play(&s, vec![]);
+    assert_eq!(s_quarry.cities[&id].producing, Some(quarry));
+    let v = player_view(&s_quarry, ME);
+    let detail = v
+        .cities
+        .iter()
+        .find(|c| c.id == id)
+        .unwrap()
+        .detail
+        .as_ref()
+        .unwrap();
+    assert_eq!(detail.governor_next, Some(WALLS));
+    let mut after = s_quarry.clone();
+    for _ in 0..10 {
+        if after.cities[&id].producing == Some(WALLS) {
+            break;
+        }
+        after = play(&after, vec![]).0;
+    }
+    assert_eq!(after.cities[&id].producing, Some(WALLS));
+    assert_eq!(after.cities[&id].governor_pick, Some(WALLS));
+    // And PlayerView explains why the governor chose Walls, and `governor_next` won't re-pick Walls.
+    let v_walls = player_view(&after, ME);
+    let d_walls = v_walls
+        .cities
+        .iter()
+        .find(|c| c.id == id)
+        .unwrap()
+        .detail
+        .as_ref()
+        .unwrap();
+    assert_eq!(d_walls.governor_walls_neighbour, Some(FOE));
+    assert_ne!(d_walls.governor_next, Some(WALLS));
+
+    // 4. Under attack (`walls_work_blocked`): skip the Quarry lookahead and start Walls at once.
+    let mut attacked = s.clone();
+    attacked.cities.get_mut(&id).unwrap().last_attacked_turn = Some(attacked.turn);
+    assert!(crate::rules::cities::walls_work_blocked(
+        &attacked,
+        &attacked.cities[&id]
+    ));
+    assert_eq!(
+        governor::choose(
+            &attacked,
+            &attacked.cities[&id],
+            ProvinceFocus::Balanced,
+            None
+        ),
+        Some(WALLS)
+    );
+
+    // 5. General lookahead (non-Walls): at 5 Production (City center 1 + 1 Hill 2 + Workshop 2 = 5,
+    //    boosted 6) under Science focus, Research Lab (+6 Sci, 360 Prod, score 2000) beats a
+    //    bare-Hill Mine (+1 Prod, 40 Prod, score 1500) on regular score, yet Mine + Research Lab =
+    //    7 + 52 = 59 <= 60 turns, so the general lookahead picks the Mine first!
+    let mut lab_state = s.clone();
+    lab_state.setup.rule_experiments.industry = true;
+    war(&mut lab_state, false);
+    lab_state.player_mut(ME).tile_memory.clear();
+    for t in [
+        TechId::Writing,
+        TechId::Education,
+        TechId::BronzeWorking,
+        TechId::Electronics,
+    ] {
+        lab_state.player_mut(ME).techs.insert(t);
+    }
+    lab_state.map.get_mut(stone).unwrap().resource = None;
+    let hill = pos.neighbors()[1];
+    for h in &pos.neighbors()[2..6] {
+        let t = lab_state.map.get_mut(*h).unwrap();
+        t.resource = Some(Resource::Wheat);
+        t.improved = true;
+    }
+    {
+        let c = lab_state.cities.get_mut(&id).unwrap();
+        c.population = 8;
+        economy::install_building(c, BuildingKind::Granary);
+        economy::install_building(c, BuildingKind::Mill);
+        economy::install_building(c, BuildingKind::Workshop);
+        economy::install_building(c, BuildingKind::University);
+    }
+    assert_eq!(
+        economy::city_yield_totals(&lab_state, &lab_state.cities[&id], None, None).production,
+        5
+    );
+    let hill_mine = ProductionItem::Improvement {
+        improvement: ImprovementKind::Mine,
+        tile: hill,
+    };
+    assert_eq!(
+        governor::choose(
+            &lab_state,
+            &lab_state.cities[&id],
+            ProvinceFocus::Science,
+            None
+        ),
+        Some(hill_mine)
+    );
+}
+
+#[test]
+fn byzantium_governed_rate_matches_real_turn_progress() {
+    let mut s = world(Faction::Byzantium);
+    s.setup.rule_experiments.peoples_test = true;
+    s.player_mut(ME).techs.insert(TechId::Masonry);
+    let ids: Vec<CityId> = (0..6)
+        .map(|i| add_city(&mut s, ME, (3 + 3 * i, 3 + 3 * (i / 5)), 4))
+        .collect();
+    reconcile(&mut s, &mut vec![]);
+    let id = ids[5];
+    let pos = s.cities[&id].pos;
+    let stone = pos.neighbors()[0];
+    s.map.get_mut(stone).unwrap().resource = Some(Resource::Stone);
+    // 3 real land Production (City center 1 + 1 Hill 2 = 3) -> boosted 4, sends half (2) to
+    // Constantinople, keeps 2.
+    s.map.get_mut(pos.neighbors()[1]).unwrap().terrain = Terrain::Hills;
+    let squatted = economy::denied_near(&s, &s.cities[&id]);
+    let rate = governor::governed_rate(&s, &s.cities[&id], &squatted, &[]);
+    assert_eq!(rate, 2);
+
+    // Put FOE at War on the border: at rate 2 -> 3 after Deep Quarry (30 Prod, +2 -> base 5,
+    // boosted 6, sends 3, keeps 3), Quarry+Walls = 15 + 34 = 49 <= 50, so governor picks Quarry.
+    let quarry = ProductionItem::Improvement {
+        improvement: ImprovementKind::Quarry,
+        tile: stone,
+    };
+    remember_owner(
+        &mut s,
+        ME,
+        Hex::from_offset(pos.to_offset().0 + 3, pos.to_offset().1),
+        FOE,
+    );
+    war(&mut s, true);
+    assert_eq!(
+        governor::choose(&s, &s.cities[&id], ProvinceFocus::Balanced, None),
+        Some(quarry)
+    );
+    // Verify real turn progress matches `rate = 2` on each turn of building the Quarry!
+    let (s1, _) = play(&s, vec![]);
+    assert_eq!(s1.cities[&id].producing, Some(quarry));
+    assert_eq!(s1.cities[&id].production_stored, rate);
+    let (s2, _) = play(&s1, vec![]);
+    assert_eq!(s2.cities[&id].production_stored, 2 * rate);
+}
+
+#[test]
+fn mongols_constantinople_and_egypt_border_walls_rules() {
+    // Mongols never pick Walls even at War on a border.
+    let mut mongols = world(Faction::Mongols);
+    mongols.player_mut(ME).techs.insert(TechId::Masonry);
+    let ids: Vec<CityId> = (0..6)
+        .map(|i| add_city(&mut mongols, ME, (3 + 3 * i, 3 + 3 * (i / 5)), 4))
+        .collect();
+    reconcile(&mut mongols, &mut vec![]);
+    let pos = mongols.cities[&ids[5]].pos;
+    remember_owner(
+        &mut mongols,
+        ME,
+        Hex::from_offset(pos.to_offset().0 + 3, pos.to_offset().1),
+        FOE,
+    );
+    war(&mut mongols, true);
+    assert_ne!(
+        governor::choose(
+            &mongols,
+            &mongols.cities[&ids[5]],
+            ProvinceFocus::Balanced,
+            None
+        ),
+        Some(WALLS)
+    );
+
+    // Constantinople with the Walls of Constantinople never picks ordinary Walls.
+    let mut byz = world(Faction::Byzantium);
+    byz.player_mut(ME).techs.insert(TechId::Masonry);
+    let cap = add_city(&mut byz, ME, (5, 9), 4);
+    economy::install_building(
+        byz.cities.get_mut(&cap).unwrap(),
+        BuildingKind::WallsOfConstantinople,
+    );
+    let pos = byz.cities[&cap].pos;
+    remember_owner(
+        &mut byz,
+        ME,
+        Hex::from_offset(pos.to_offset().0 + 3, pos.to_offset().1),
+        FOE,
+    );
+    war(&mut byz, true);
+    assert_ne!(
+        governor::choose(&byz, &byz.cities[&cap], ProvinceFocus::Balanced, None),
+        Some(WALLS)
+    );
+
+    // Egypt builds border Walls on a War border (without Production lookahead).
+    let mut egypt = world(Faction::Egypt);
+    egypt.player_mut(ME).techs.insert(TechId::Masonry);
+    let ids: Vec<CityId> = (0..6)
+        .map(|i| add_city(&mut egypt, ME, (3 + 3 * i, 3 + 3 * (i / 5)), 4))
+        .collect();
+    reconcile(&mut egypt, &mut vec![]);
+    let pos = egypt.cities[&ids[5]].pos;
+    remember_owner(
+        &mut egypt,
+        ME,
+        Hex::from_offset(pos.to_offset().0 + 3, pos.to_offset().1),
+        FOE,
+    );
+    war(&mut egypt, true);
+    assert_eq!(
+        governor::choose(
+            &egypt,
+            &egypt.cities[&ids[5]],
+            ProvinceFocus::Balanced,
+            None
+        ),
+        Some(WALLS)
+    );
 }

@@ -277,6 +277,8 @@ struct WaitingTown {
 
 /// The yard layer carries a signed distance to the edge of Medieval paving.
 const COBBLES: u16 = 128;
+/// `SIGHT_EDGE` in ground_shared.wgsl: set on a known hex whose live-vision state differs from any known neighbour.
+const SIGHT_EDGE: u16 = 256;
 type OldYard = (usize, Vec<[u8; 4]>);
 
 /// One town as it is laid out: what that follows from, the plan, and the map of its ground (`works::yard`).
@@ -1151,7 +1153,7 @@ impl Board {
             let towns: Vec<_> = next_door.map(|c| (c.tile, reach(c))).collect();
             let colour = works::colour(tile, w as u32);
             let afloat = matches!(terrain, Terrain::Ocean | Terrain::Coast);
-            let edge = match works::swings(model, colour) {
+            let edge = match works::swings(model, colour) || works::dug(model) {
                 true => self.borders[tile as usize],
                 false => 0,
             };
@@ -1884,7 +1886,7 @@ impl Board {
             self.replant(tile as u32, 1);
             // A work may stand in the line's way.
             let colour = works::colour(tile as u32, wide);
-            let minds = |t: &Turned| works::swings(t.0.0, colour);
+            let minds = |t: &Turned| works::swings(t.0.0, colour) || works::dug(t.0.0);
             self.unsettled |= self.turns.get(&(tile as u32)).is_some_and(minds);
         }
         Ok(())
@@ -2742,7 +2744,21 @@ impl Board {
                                         == towns::MEDIEVAL
                                 }),
                         );
-                    let seen = 1 + u16::from(live) + burnt + edge + bare + early + range + paving;
+                    let sight_edge = SIGHT_EDGE
+                        * u16::from((0..6).any(|e| {
+                            noise::neighbor_index(i, e, sight.size[0], sight.size[1])
+                                .and_then(|j| sight.tiles[j])
+                                .is_some_and(|(_, other_live, _)| other_live != live)
+                        }));
+                    let seen = 1
+                        + u16::from(live)
+                        + burnt
+                        + edge
+                        + bare
+                        + early
+                        + range
+                        + paving
+                        + sight_edge;
                     let yard = work.map_or(0, |w| works::worn(w.model, w.turn));
                     let roads = u16::from(self.roads[i] & 63);
                     let square = match town {
@@ -3701,6 +3717,15 @@ impl Board {
                     match (p.clip, p.steps) {
                         (Some("fall"), 1.) => lean::RIDES_LEFT,
                         _ => lean::RIDES,
+                    }
+                } else if matches!(piece, "cataphract" | "keshig" | "cuirassier") {
+                    lean::RIDES_LEFT
+                } else if piece == "rider" {
+                    match (p.clip, p.steps) {
+                        // Facing NE (steps == 3), the Knight's cast shadow is short and contact shade
+                        // makes up a larger share, so it sinks evenly instead of capping on frame 1.
+                        (Some("fall"), 3.) => lean::RIDES,
+                        _ => lean::RIDES_LOW,
                     }
                 } else {
                     lean::STANDS

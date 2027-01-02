@@ -809,6 +809,8 @@ export interface CityDetail {
   normal_speed?: { yields: CityYields; turns: number | null };
   /** What the governor builds next if nobody orders anything. */
   governor_next?: ProductionItem;
+  /** The border neighbour within 4 tiles when the governor picked Walls. */
+  governor_walls_neighbour?: PlayerId;
   /** The governor asks whether to build a Forge here. */
   asks_forge?: boolean;
 }
@@ -1491,7 +1493,7 @@ export interface DeedProgress {
   now?: [number, number];
   /** A saving of Gold, once some was spent: the Gold saved now, below 0 with less than at the start. `have` keeps the best. */
   saved?: number;
-  /** What you can count yourself, now and to finish, where `have` and `need` are not it: a growing city's population, or the great deed's own count. */
+  /** What you can count yourself, now and to finish, where `have` and `need` are not it: a growing city's population, the great deed's own count, or the hold turns / steps of a Take or Concession deed. */
   total?: [number, number];
 }
 
@@ -2000,6 +2002,12 @@ export type Event =
       meeting: boolean;
       /** A melee hit on a unit moving away (G21): no fortification; if it survived, it went on. */
       defender_leaving?: boolean;
+      /** Supported defence (#5148): how many supporters took part of this hit. Omitted when 0. */
+      support_shared?: number;
+      /** Supported defence (#5148): how much of `damage_to_attacker` came from supporters. Omitted when 0. */
+      support_reply?: number;
+      /** City overflow (#5155): health this hit took from the garrison behind the city. Omitted when 0 or when the garrison was the direct target. */
+      garrison_loss?: number;
     }
   | { type: 'UnitDestroyed'; unit: UnitId; owner: PlayerId; unit_kind: UnitKind; at: Hex; unit_name?: string | null }
   | { type: 'UnitDisbanded'; unit: UnitId; owner: PlayerId; reason: string; }

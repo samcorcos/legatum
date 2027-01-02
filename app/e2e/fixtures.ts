@@ -76,7 +76,7 @@ export const closePromotionCards = () => {
 };
 
 /**
- * From the Medieval Age the advisor says once in each game what has opened (ui/empireIntro.ts), stands over the map until he
+ * From the Industrial Age the advisor says once in each game what has opened (ui/empireIntro.ts), stands over the map until he
  * is closed, and gives no everyday advice for the rest of that turn. A test about anything else plays as someone who was shown
  * it on an earlier turn; one about him uses `test.use({ empireIntro: 'show' })`.
  */

@@ -312,8 +312,9 @@ fn notable_events(state: &GameState, turn: u32, events: &[Event]) -> Vec<Notable
             Event::ProductionCompleted {
                 city: id,
                 owner,
-                item: ProductionItem::Building { building },
-            } if legatum_core::data::is_great_work(*building) => format!(
+                item:
+                    ProductionItem::Building { building } | ProductionItem::Wonder { building, .. },
+            } if data::is_great_work(*building) => format!(
                 "{} completed {} in {}",
                 player(*owner),
                 data::building_name(*building),
@@ -818,6 +819,9 @@ mod tests {
                 meeting: false,
                 air_strike: false,
                 defender_leaving: false,
+                support_shared: 0,
+                support_reply: 0,
+                garrison_loss: 0,
             };
         for (events, losses) in [
             // Two attacks report the same defender's death.
@@ -884,6 +888,9 @@ mod tests {
             meeting: false,
             air_strike: false,
             defender_leaving: false,
+            support_shared: 0,
+            support_reply: 0,
+            garrison_loss: 0,
         };
         assert!(notable_events(&state, 10, &[battle(70)]).is_empty());
         let events = vec![
@@ -953,6 +960,54 @@ mod tests {
         assert_eq!(
             notable_events(&state, 10, &[battle(70), battle(70), battle(70)]).len(),
             1
+        );
+    }
+
+    #[test]
+    fn tile_wonder_great_work_completions_appear_and_other_tile_projects_do_not() {
+        use legatum_core::BuildingKind;
+        let state = legatum_core::new_game(&GameSetup::all_ai(1));
+        let owner = PlayerId(1);
+        let city = state.cities_of(owner).next().unwrap();
+        let city_id = city.id;
+        let city_name = city.name.clone();
+        assert!(data::is_great_work(BuildingKind::GrandCanal));
+        assert!(!data::is_great_work(BuildingKind::YamRelayStation));
+        let events = [
+            Event::ProductionCompleted {
+                city: city_id,
+                owner,
+                item: ProductionItem::Wonder {
+                    building: BuildingKind::GrandCanal,
+                    tile: Hex::new(2, 3),
+                },
+            },
+            Event::ProductionCompleted {
+                city: city_id,
+                owner,
+                item: ProductionItem::Wonder {
+                    building: BuildingKind::YamRelayStation,
+                    tile: Hex::new(2, 4),
+                },
+            },
+            Event::ProductionCompleted {
+                city: city_id,
+                owner,
+                item: ProductionItem::Building {
+                    building: BuildingKind::Granary,
+                },
+            },
+        ];
+        let notable = notable_events(&state, 42, &events);
+        assert_eq!(notable.len(), 1);
+        assert_eq!(notable[0].turn, 42);
+        assert_eq!(
+            notable[0].text,
+            format!(
+                "{} completed {} in {city_name}",
+                state.player(owner).name,
+                data::building_name(BuildingKind::GrandCanal),
+            )
         );
     }
 

@@ -22,6 +22,22 @@ import type {
 
 import type { Concession, SettlementFill, SettlementFillRequest, SettlementScore, SettlementSite, SiteBlocker } from './types';
 
+/** Live query result shared by solo (`done` immediately) and online (cached host RPC with timeout and retry). */
+export type QueryResult<T> =
+  | { readonly status: 'done'; readonly value: T }
+  | { readonly status: 'asking' }
+  | { readonly status: 'no_reply' }
+  | { readonly status: 'unsupported' };
+
+/** Required host-authoritative gameplay queries shared by `WasmClient` and `RemoteClient` (`validate` differs online by design). */
+export type RequiredParityQuery =
+  | 'forecast'
+  | 'assault'
+  | 'combinedForecast'
+  | 'razeLostAircraft'
+  | 'settlementAnswer'
+  | 'settlementFill';
+
 export interface EndTurnAsyncOptions {
   /** Player seats to read PlayerViews for after resolution (ignored when `observerView` is true). */
   viewsFor?: number[];
@@ -79,14 +95,14 @@ export interface GameClient {
   /** `pendingWars`: teams this turn's queued War declarations put at War at once (`queuedWarTeams`, #2099); the forecast counts them as enemies. */
   forecast(player: number, unit: number, target: Hex, mode: AttackMode, pendingPromotions?: PendingPromotion[], pendingWars?: number[]): BattleForecast | null;
   /** The whole fight at an enemy city with your other queued attacks on it (core `forecast_city_assault`). */
-  assault?(player: number, unit: number, target: Hex, mode: AttackMode, alongside: AlongsideAttack[], pendingPromotions?: PendingPromotion[], pendingWars?: number[], movement?: AssaultMovement): CityAssaultForecast | null;
+  assault(player: number, unit: number, target: Hex, mode: AttackMode, alongside: AlongsideAttack[], pendingPromotions?: PendingPromotion[], pendingWars?: number[], movement?: AssaultMovement): CityAssaultForecast | null;
   /** Wave-based combined forecast against a visible hostile field unit (core `forecast_combined_attack`). */
-  combinedForecast?(player: number, target: Hex, attacks: CombinedAttackInput[], queueRevision?: number, departing?: number[], pendingPromotions?: PendingPromotion[], pendingWars?: number[]): CombinedUnitForecast | null;
+  combinedForecast(player: number, target: Hex, attacks: CombinedAttackInput[], queueRevision?: number, departing?: number[], pendingPromotions?: PendingPromotion[], pendingWars?: number[]): CombinedUnitForecast | null;
   /**
    * Which of `player`'s aircraft razing `city` would destroy this turn, given `orders`. Null while an online host has
    * not answered, or can't: the losses are then unknown, not none.
    */
-  razeLostAircraft?(player: number, city: number, orders: readonly Order[]): number[] | null;
+  razeLostAircraft(player: number, city: number, orders: readonly Order[]): number[] | null;
   /**
    * Ask an AI player the exact Gold threshold at which it accepts a treaty offer from `from` that
    * already carries `goldPerTurn` (30 turns; positive: `from` pays it; default none).
@@ -97,10 +113,10 @@ export interface GameClient {
    * offer from `from` carrying `goldPerTurn` and strategic `resources` (positive: `from` supplies).
    */
   suggestTradeGold?(from: number, to: number, kind: TreatyKind, goldPerTurn?: number, resources?: import('./types').ResourceTerm[], foodPerTurn?: number): DealSuggestion;
-  /** Whether AI empire `to` would sign Peace with `from` on these cities and this payment now; null when it can't say. Local games only. */
-  settlementAnswer?(from: number, to: number, cities: readonly number[], concession?: Concession | null): boolean | null;
-  /** "What else can I get in payment?": the best payment the AI would sign that keeps what is locked. Null when it can't say. */
-  settlementFill?(from: number, request: SettlementFillRequest): SettlementFill | null;
+  /** Whether AI empire `to` would sign Peace with `from` on these cities and this payment now. */
+  settlementAnswer(from: number, to: number, cities: readonly number[], concession?: Concession | null, retry?: boolean): QueryResult<boolean | null>;
+  /** "What else can I get in payment?": the best payment the AI would sign that keeps what is locked. */
+  settlementFill(from: number, request: SettlementFillRequest, retry?: boolean): QueryResult<SettlementFill | null>;
   /** The same quote asked of an online game's host (online games only; see `canQuoteDeals`). */
   requestDealGold?(from: number, to: number, kind: TreatyKind, goldPerTurn?: number, resources?: readonly import('./types').ResourceTerm[], foodPerTurn?: number): Promise<DealSuggestion>;
   /** Whether `requestDealGold` can be answered now (the host supports it and is connected). */
@@ -108,6 +124,8 @@ export interface GameClient {
   /** Whether the host's quote counts an offer's Gold a turn (older hosts quote Gold alone). */
   canQuoteDealGpt?(): boolean;
   canQuoteDealTrade?(): boolean;
+  /** Whether the host's `deal_quote` accepts any living AI seat on a met AI-only team (older hosts accept only the first living seat). */
+  canQuoteDealTeammates?(): boolean;
   /** Human orders keyed by seat; the client adds the AI orders and resolves the turn. */
   endTurn(humanOrders: Record<number, Order[]>): TurnResult;
   /** Resume a won single-player game after victory ("One more turn"). Local engine only; online, the host uses `RemoteClient.continueGame`. */
@@ -149,6 +167,27 @@ export interface GameClient {
 }
 
 export type ClientKind = 'wasm';
+
+type OptionalKeys<T> = { [K in keyof T]-?: undefined extends T[K] ? K : never }[keyof T];
+type AssertExact<A, B> = [A] extends [B] ? ([B] extends [A] ? true : never) : never;
+
+/**
+ * Every optional key on `GameClient` must be listed here on purpose (#5383).
+ * Host-authoritative gameplay queries belong as required methods implemented by both `WasmClient` and `RemoteClient`.
+ */
+type AllowedOptionalGameClientKeys =
+  | 'usesWorker' | 'workerSynced' | 'warm'
+  | 'observerView' | 'observerViewFor' | 'hash'
+  | 'settlementSites' | 'settlementSite' | 'siteBlocker'
+  // Named exception (#5383): deal-price unification is tracked separately.
+  | 'suggestDealGold' | 'suggestTradeGold' | 'requestDealGold' | 'canQuoteDeals' | 'canQuoteDealGpt' | 'canQuoteDealTrade' | 'canQuoteDealTeammates'
+  | 'continueAfterVictory' | 'endEarly'
+  | 'planAhead' | 'planAheadAsync' | 'endTurnAsync' | 'cancelPending'
+  | 'cachedSave' | 'saveAsync'
+  | 'archive' | 'publicArchive' | 'recordTurnTime' | 'recordFrameTime' | 'forkArchive' | 'dispose';
+
+const _optionalGameClientKeysExact: AssertExact<OptionalKeys<GameClient>, AllowedOptionalGameClientKeys> = true;
+void _optionalGameClientKeysExact;
 
 /** Create the local engine client. */
 export async function createClient(): Promise<GameClient> {

@@ -14,7 +14,34 @@ export const GAMES_URL: string = String(import.meta.env.VITE_LEGATUM_GAMES_URL ?
 /** README section that says what is saved and why; the title screen links to it. */
 export const PRIVACY_URL = 'https://github.com/samcorcos/legatum#privacy';
 
-export const uploadsGames = (): boolean => GAMES_URL !== '';
+const TEST_UPLOAD_KEY = '__legatumAllowTestUpload';
+
+/**
+ * Whether this page is running in an automated browser (WebDriver such as Playwright, Puppeteer or Selenium,
+ * or headless Chromium driven over CDP). Automated sessions never upload to the live game store (#5266).
+ */
+export function isAutomatedBrowser(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  if (navigator.webdriver === true) return true;
+  return /\bHeadlessChrome\b/i.test(navigator.userAgent ?? '');
+}
+
+/**
+ * Only the hosted smoke test (app/e2e-hosted/hosted.spec.ts), running on loopback with the upload origin
+ * intercepted, may opt back in to verify the upload path.
+ */
+function testUploadAllowed(): boolean {
+  if (GAMES_URL === '' || typeof window === 'undefined') return false;
+  const host = window.location?.hostname;
+  if (host !== '127.0.0.1' && host !== 'localhost') return false;
+  const allowed = (globalThis as Record<string, unknown>)[TEST_UPLOAD_KEY];
+  return typeof allowed === 'string' && allowed.replace(/\/+$/, '') === GAMES_URL;
+}
+
+const automatedSuppressed = (): boolean =>
+  import.meta.env.MODE !== 'test' && isAutomatedBrowser() && !testUploadAllowed();
+
+export const uploadsGames = (): boolean => GAMES_URL !== '' && !automatedSuppressed();
 
 export const ASTRA_PLAYTEST = 'astra';
 
@@ -45,6 +72,7 @@ export function historyToRecord(
   playtest?: typeof ASTRA_PLAYTEST,
 ): string {
   if (playtest === ASTRA_PLAYTEST) return JSON.stringify({ ...JSON.parse(client.archive()), playtest });
+  if (GAMES_URL !== '' && automatedSuppressed()) return JSON.stringify({ ...JSON.parse(client.archive()), automated: true });
   if (!uploadsGames()) return client.archive();
   const json = client.publicArchive ? client.publicArchive() : client.archive();
   if (!liveFeedback.length && !rewinds.length && !perf) return json;
@@ -89,9 +117,9 @@ export function uploadKey(id: string): string | null {
  * queue moves on; false to keep it queued and retry later (offline, server down).
  */
 export async function uploadGameHistory(json: string): Promise<boolean> {
-  const record = JSON.parse(json) as { metadata: { game_id: string }; playtest?: string };
+  const record = JSON.parse(json) as { metadata: { game_id: string }; playtest?: string; automated?: boolean };
   // The persisted record decides, even when retried from a different page.
-  if (record.playtest === ASTRA_PLAYTEST) return true;
+  if (record.playtest === ASTRA_PLAYTEST || record.automated === true) return true;
   if (!uploadsGames()) return false;
   const id = record.metadata.game_id;
   if (!id.startsWith('web-')) return true;

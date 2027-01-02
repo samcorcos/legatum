@@ -543,6 +543,39 @@ it.each([false, true])('moves guidance into research when the lazy dialog arrive
   cleanup(); dialog.remove();
 });
 
+it('shows research guidance in the Research dialog on turn 1 instead of a textless welcome bar, then returns welcome on close (#5423)', () => {
+  view.turn = 1;
+  const city = view.cities.find((c) => c.owner === view.me)!;
+  const dialog = document.createElement('dialog');
+  dialog.className = 'tech-modal research-takeover';
+  dialog.setAttribute('open', '');
+  document.body.appendChild(dialog);
+  try {
+    // Turn 1 starts with the capital selected behind Research.
+    act(() => useGame.setState({ selection: { kind: 'city', id: city.id }, techOpen: true }));
+    render(<div className="game"><Advisor /></div>);
+    const inDialog = screen.getByTestId('advisor');
+    expect(inDialog.closest('dialog')).toBe(dialog);
+    expect(inDialog.dataset.advisorId).toBe('research');
+    expect(inDialog.querySelector('.advisor-step')?.textContent?.trim()).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Continue/i })).toBeNull();
+    expect(useAdvisor.getState().seen).not.toContain('welcome');
+
+    // Closing Research brings the welcome card back on turn 1, and Continue dismisses it.
+    act(() => {
+      dialog.remove();
+      useGame.setState({ techOpen: false });
+    });
+    const welcome = screen.getByTestId('advisor');
+    expect(welcome.dataset.advisorId).toBe('welcome');
+    fireEvent.click(screen.getByRole('button', { name: /Continue/i }));
+    expect(useAdvisor.getState().seen).toContain('welcome');
+    expect(screen.queryByTestId('advisor')?.dataset.advisorId).not.toBe('welcome');
+  } finally {
+    dialog.remove();
+  }
+});
+
 it('shows reachable What would it take? deals guidance when mounted with a quote-capable client and AI rival', () => {
   const rival = view.players.find((p) => p.team !== view.team && p.alive && !p.is_human)!;
   const dealView: PlayerView = {
@@ -808,6 +841,50 @@ it('says which tile he asks for, and moves on to the next step once it is select
   expect(useAdvisor.getState().tileTarget).toEqual(scout.pos);
   act(() => useGame.setState({ selection: { kind: 'unit', id: scout.id } }));
   expect(useAdvisor.getState().tileTarget).not.toEqual(scout.pos);
+});
+
+it('on a touch screen, a second step over a panel is cut to the step and a way to the reason, afresh for each step and pointer', async () => {
+  let touch = true, room = false;
+  const listeners = new Set<() => void>();
+  vi.stubGlobal('matchMedia', () => ({ get matches() { return touch; }, addEventListener: (_: string, f: () => void) => listeners.add(f), removeEventListener: (_: string, f: () => void) => listeners.delete(f) }));
+  const scout = view.units.find((u) => u.owner === view.me && u.kind === 'Scout')!;
+  view.units = view.units.filter((u) => u.owner !== view.me || u === scout);
+  view.cities = [];
+  useAdvisor.setState({ seen: ['welcome', 'report', 'howToWin'] });
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+    return this.classList.contains('advisor-card') ? new DOMRect(innerWidth / 2 - 170, 76, 340, 280) : this.classList.contains('unit-panel') && !room ? new DOMRect(0, 60, innerWidth, 300) : new DOMRect();
+  });
+  const select = (on: boolean) => act(() => useGame.setState({ selection: on ? { kind: 'unit', id: scout.id } : null }));
+  const settle = () => act(() => new Promise((r) => setTimeout(r, 400))), brief = () => screen.getByTestId('advisor').classList.contains('brief');
+  const why = () => screen.queryByRole('button', { name: 'Why?', hidden: true });
+  // The lesson starts at its second step: the player never saw the first.
+  select(true);
+  render(<div className="game"><div className="unit-panel" /><Advisor /></div>);
+  await settle();
+  expect(screen.getByTestId('advisor').textContent).toContain('Step 2 of 2');
+  expect(brief()).toBe(true);
+  fireEvent.click(why()!);
+  await settle();
+  expect([brief(), why()!.getAttribute('aria-expanded')]).toEqual([false, 'true']);
+  fireEvent.click(why()!);
+  expect(brief()).toBe(true);
+  // The same step again, now with room for the whole card.
+  select(false); room = true;
+  await settle();
+  expect(brief()).toBe(false);
+  select(true);
+  await settle();
+  expect([brief(), why()]).toEqual([false, null]);
+  // Without room again, then with a mouse, and back.
+  room = false;
+  await settle();
+  expect(brief()).toBe(true);
+  for (const on of [false, true]) {
+    touch = on;
+    act(() => listeners.forEach((f) => f()));
+    await settle();
+    expect([brief(), !!why()]).toEqual([on, on]);
+  }
 });
 
 it.each([

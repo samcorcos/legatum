@@ -181,6 +181,11 @@ function makeFakeObserverClient(opts: {
     hash() { return `hash-t${turn}`; },
     validate() { return []; },
     forecast() { return null; },
+    assault() { return null; },
+    combinedForecast() { return null; },
+    razeLostAircraft() { return null; },
+    settlementAnswer() { return { status: 'done' as const, value: null }; },
+    settlementFill() { return { status: 'done' as const, value: null }; },
     endTurn(): TurnResult {
       endTurnCalls++;
       const resolved = turn;
