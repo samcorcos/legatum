@@ -352,6 +352,9 @@
   border: 1px solid var(--rule);
 }
 .ref-hero-art img { width: calc(100% - 6px); height: calc(100% - 6px); object-fit: contain; display: block; }
+.ref-hero-art-icon img { width: 48px; height: 48px; }
+.ref-effects-list { margin: 4px 0 0; padding-left: 18px; color: var(--ink-2); font-size: 13px; line-height: 1.45; }
+.ref-effects-list li { margin: 2px 0; }
 .ref-hero-copy { flex: 1; min-width: 0; }
 .ref-hero-eyebrow {
   display: flex;
@@ -437,6 +440,8 @@
   color: var(--ink-2);
 }
 .ref-conn-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.ref-recipe-flow { align-items: center; }
+.ref-recipe-arrow { color: var(--ink-2); font-weight: 600; font-size: 13px; padding: 0 2px; }
 .ref-link-chip {
   display: inline-flex;
   align-items: center;
@@ -452,6 +457,9 @@
   transition: border-color 0.12s ease, background 0.12s ease;
 }
 .ref-link-chip:hover { border-color: var(--accent); background: var(--panel); }
+.ref-link-chip.ref-link-static { cursor: default; background: var(--panel); }
+.ref-link-chip.ref-link-static:hover { border-color: var(--rule-2); background: var(--panel); }
+.ref-link-chip.ref-link-static .ref-link-chip-label { color: var(--ink); }
 .ref-link-chip img { width: 20px; height: 20px; object-fit: contain; display: block; flex: none; }
 .ref-link-chip-text { display: flex; align-items: baseline; gap: 5px; }
 .ref-link-chip-label { font-weight: 600; color: var(--accent); }
