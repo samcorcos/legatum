@@ -856,19 +856,8 @@ pub fn plan(lots: &[Lot], people: u8, site: &Site) -> Plan {
             && (0..6)
                 .all(|e| site.roads >> e & 1 == 0 || !town.ways[e].iter().any(|w| w.meets(p, 0.)))
     };
-    let walls = site.walls.map(|_| {
-        let all = town
-            .places
-            .iter()
-            .chain(options.iter().flatten())
-            .flat_map(reach)
-            .collect::<Vec<_>>();
-        boundary.clone().round(&all, &site.room)
-    });
-    // Replay the original gardens before clearing the new streets and gates.
-    let mut planting = if people == 8 {
-        plant(&town.places, site, walls.as_ref(), spare)
-    } else {
+    // Replay the original gardens (and pop-8 wall for nesting) before clearing the new streets and gates.
+    let pop8 = (people > 8).then(|| {
         let first = Site {
             roads: 0,
             room: Room {
@@ -877,7 +866,44 @@ pub fn plan(lots: &[Lot], people: u8, site: &Site) -> Plan {
             },
             ..*site
         };
-        let mut gardens = plan(lots, 8, &first).planting;
+        plan(lots, 8, &first)
+    });
+    let walls = site.walls.map(|_| {
+        let all = town
+            .places
+            .iter()
+            .chain(options.iter().flatten())
+            .flat_map(reach)
+            .collect::<Vec<_>>();
+        let inner = if people >= 20 {
+            let prev_site = Site {
+                roads: 0,
+                room: Room {
+                    reach: towns::reach(1, 13, true),
+                    ..site.room
+                },
+                ..*site
+            };
+            plan(lots, 13, &prev_site).walls
+        } else {
+            pop8.as_ref().and_then(|p| p.walls.clone())
+        };
+        let start = if people == 8 {
+            let room_8_shut = Room {
+                dry: &dry,
+                shut: site.room.shut,
+                ..room(towns::reach(1, 8, true))
+            };
+            rings[2].within(&rings[3], &room_8_shut)
+        } else {
+            boundary.clone()
+        };
+        start.round_fitted(&all, &site.room, inner.as_ref())
+    });
+    let mut planting = if people == 8 {
+        plant(&town.places, site, walls.as_ref(), spare)
+    } else {
+        let mut gardens = pop8.unwrap().planting;
         gardens.retain(|(_, p)| {
             !town.places.iter().any(|q| p.meets(q, 0.05))
                 && walls

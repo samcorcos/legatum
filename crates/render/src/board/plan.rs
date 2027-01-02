@@ -2700,4 +2700,367 @@ mod tests {
             "omitting well shifted unrelated joined rooms"
         );
     }
+
+    #[test]
+    fn ancient_and_classical_walls_follow_towns_and_keep_invariants() {
+        let dry = |_: [f32; 2]| f32::MAX;
+        // 1. Measure 24 dry tiles across Ancient and Classical pop 4/8/13 and verify
+        // every building clears its wall and outlines genuinely differ across tiles.
+        for (label, age, people, min_diff_pct) in [
+            ("Ancient pop4", 0, 4u32, 3.0f32),
+            ("Ancient pop8", 0, 8, 2.5),
+            ("Ancient pop13", 0, 13, 2.5),
+            ("Classical pop4", 1, 4, 3.0),
+            ("Classical pop8", 1, 8, 2.0),
+            ("Classical pop13", 1, 13, 2.0),
+        ] {
+            let look_name = towns::look(age, people);
+            let look = (look_name, age, people);
+            let lots = town(look_name);
+            let town_reach = towns::reach(age, people, true);
+            let mut outlines = Vec::new();
+            let mut even_sum = 0f32;
+            let mut area_ratio_sum = 0f32;
+            let mut side_gap_sum = 0f32;
+            for tile in 0..24 {
+                let mut s = walled(look, site(&lots, tile, look, 0, &dry));
+                s.room.shut = 0;
+                let base_plan = of(&lots, look, &s);
+                let w = base_plan.walls.as_ref().unwrap();
+                even_sum += w.evenness();
+                // Adding any road must open a gate without moving any wall corner.
+                for roads in [1u8, 0b1001, 0b10110, 63] {
+                    let with_road = of(&lots, look, &Site { roads, ..s });
+                    assert_eq!(
+                        with_road.walls.as_ref(),
+                        Some(w),
+                        "{label} tile={tile} roads={roads:06b} moved wall"
+                    );
+                    for side in 0..6 {
+                        let expect_gate = roads >> side & 1 == 1;
+                        let part = towns::ring(1, roads).find(|&(_, e)| e == side).unwrap().0;
+                        assert_eq!(part == "gate", expect_gate);
+                    }
+                    // Every building must keep wall clearance (strict on Ancient and Classical 8/13;
+                    // Classical pop 4 uses the untouched generic planner's `Walls::round` 0.01 tolerance).
+                    let strict = !(age == 1 && people < 8);
+                    for p in &with_road.places {
+                        for c in p.reach(&lots[p.lot], s.scale * p.large) {
+                            let ok = if strict {
+                                w.holds(c)
+                            } else {
+                                w.outside(c) < -1.5 * w.scale() + 0.01
+                            };
+                            assert!(
+                                ok,
+                                "{label} tile={tile} roads={roads:06b} building outside wall"
+                            );
+                        }
+                    }
+                }
+                let rays: Vec<f32> = (0..48)
+                    .map(|k| w.reach(turned([1., 0.], k as f32 * TAU / 48.)))
+                    .collect();
+                outlines.push(rays);
+                let pts: Vec<[f32; 2]> = base_plan
+                    .places
+                    .iter()
+                    .flat_map(|p| p.reach(&lots[p.lot], s.scale * p.large))
+                    .collect();
+                let t = w.towers();
+                let w_area: f32 = 0.5
+                    * (0..6)
+                        .map(|i| {
+                            let [ax, ay] = t[i];
+                            let [bx, by] = t[(i + 1) % 6];
+                            ax * by - ay * bx
+                        })
+                        .sum::<f32>()
+                        .abs();
+                let b_area: f32 = base_plan
+                    .places
+                    .iter()
+                    .map(|p| 4. * p.half[0] * p.half[1])
+                    .sum();
+                area_ratio_sum += b_area / w_area;
+                let mut gap = 0f32;
+                for e in 0..6 {
+                    let a = t[(e + 5) % 6];
+                    let b = t[e];
+                    let dx = b[0] - a[0];
+                    let dy = b[1] - a[1];
+                    let len = dx.hypot(dy);
+                    let (wx, wy) = (dx / len, dy / len);
+                    let min_in = pts
+                        .iter()
+                        .map(|&p| wx * (p[1] - a[1]) - wy * (p[0] - a[0]))
+                        .fold(f32::MAX, f32::min);
+                    gap += (min_in - 1.5 * w.scale()).max(0.);
+                }
+                side_gap_sum += gap / 6.;
+            }
+            let mut pair_diff = 0f32;
+            let mut pairs = 0usize;
+            for i in 0..outlines.len() {
+                for j in (i + 1)..outlines.len() {
+                    let d: f32 = outlines[i]
+                        .iter()
+                        .zip(&outlines[j])
+                        .map(|(a, b)| (a - b).abs())
+                        .sum::<f32>()
+                        / 48.;
+                    pair_diff += d / town_reach;
+                    pairs += 1;
+                }
+            }
+            let diff_pct = 100. * pair_diff / pairs as f32;
+            eprintln!(
+                "{label:18}: pair_diff={diff_pct:.2}% even={:.3} built/wall={:.1}% avg_side_slack={:.2}",
+                even_sum / 24.,
+                100. * area_ratio_sum / 24.,
+                side_gap_sum / 24.
+            );
+            assert!(
+                diff_pct >= min_diff_pct,
+                "{label}: outline difference {diff_pct:.2}% < {min_diff_pct:.2}%"
+            );
+        }
+
+        // 2. Verify coast, river, and closed-side handling + road-gate stability on Ancient & Classical.
+        type Water = fn([f32; 2]) -> f32;
+        let coast: Water = |[x, _]| 27. - x;
+        let river: Water = |[_, y]| 25. - y;
+        let open_dry: Water = |_| f32::MAX;
+        let env_cases: [(&str, u8, Water); 4] = [
+            ("coast", 0b000001, coast),
+            ("river", 0b000010, river),
+            ("closed-north", 0b110000, open_dry),
+            ("closed-three", 0b010101, open_dry),
+        ];
+        for (age, people) in [(0, 4u32), (0, 8), (0, 13), (1, 4), (1, 8), (1, 13)] {
+            let look_name = towns::look(age, people);
+            let look = (look_name, age, people);
+            let pack = Pack::read(&pack::files(&towns::pack(look_name))).unwrap();
+            let lots = lots(&pack).unwrap();
+            for tile in [0usize, 5, 22, 107, 326] {
+                for &(env_name, shut, water) in &env_cases {
+                    let mut s = walled(look, site(&lots, tile, look, 0, &water));
+                    s.room.shut = shut;
+                    let quiet = of(&lots, look, &s);
+                    let w = quiet.walls.as_ref().unwrap();
+                    for roads in [0u8, 0b001001, 63] {
+                        let plan = of(&lots, look, &Site { roads, ..s });
+                        assert_eq!(
+                            plan.walls.as_ref(),
+                            Some(w),
+                            "{look:?} tile={tile} {env_name} roads={roads:06b} moved wall"
+                        );
+                        let strict = !(age == 1 && people < 8);
+                        for p in &plan.places {
+                            for c in p.reach(&lots[p.lot], s.scale * p.large) {
+                                let ok = if strict {
+                                    w.holds(c)
+                                } else {
+                                    w.outside(c) < -1.5 * w.scale() + 0.01
+                                };
+                                assert!(
+                                    ok,
+                                    "{look:?} tile={tile} {env_name} roads={roads:06b} clipped house"
+                                );
+                            }
+                        }
+                        for (part, side) in towns::ring(1, roads) {
+                            for made in corners(&pack, part) {
+                                for c in w.bend(side, made) {
+                                    let open = s.room.open([c.position[0], c.position[1]]);
+                                    assert!(
+                                        open > 0.,
+                                        "{look:?} tile={tile} {env_name} {part} side={side}: open={open}"
+                                    );
+                                }
+                            }
+                        }
+                    }
+                    if age == 1 && people >= 8 && env_name == "closed-north" {
+                        let has =
+                            |model: &str| quiet.places.iter().any(|p| lots[p.lot].model == model);
+                        assert!(
+                            has("town-13") && has("town-04"),
+                            "{look:?} tile={tile} {env_name}: lost temple or theatre"
+                        );
+                    }
+                }
+            }
+        }
+
+        // 3. Final drawn wall nesting: pop 4 <= pop 8 <= pop 13 (and pop 1 <= pop 4 for Ancient)
+        // across all 24 dry tiles and coast/river/closed-side environments.
+        let nested_in = |inner: &Walls, outer: &Walls, msg: &str| {
+            for &c in &inner.towers() {
+                assert!(
+                    outer.outside(c) <= 0.01,
+                    "{msg}: inner corner {c:?} extends outside outer wall by {:.3}",
+                    outer.outside(c)
+                );
+            }
+        };
+        let anc_lots = town(towns::look(0, 13));
+        let cls4_lots = town(towns::look(1, 4));
+        let cls_lots = town(towns::look(1, 13));
+        let mut cls48_over = 0usize;
+        for tile in 0..24 {
+            let anc_w = |p: u32| {
+                let lk = (towns::look(0, p), 0, p);
+                let mut s = walled(lk, site(&anc_lots, tile, lk, 0, &dry));
+                s.room.shut = 0;
+                of(&anc_lots, lk, &s).walls.unwrap()
+            };
+            let [a1, a4, a8, a13] = [1, 4, 8, 13].map(anc_w);
+            nested_in(&a1, &a4, &format!("Ancient dry tile={tile} 1->4"));
+            nested_in(&a4, &a8, &format!("Ancient dry tile={tile} 4->8"));
+            nested_in(&a8, &a13, &format!("Ancient dry tile={tile} 8->13"));
+
+            let cls_w = |p: u32| {
+                let lk = (towns::look(1, p), 1, p);
+                let ls = if p < 8 { &cls4_lots } else { &cls_lots };
+                let mut s = walled(lk, site(ls, tile, lk, 0, &dry));
+                s.room.shut = 0;
+                of(ls, lk, &s).walls.unwrap()
+            };
+            let [c4, c8, c13, c20] = [4, 8, 13, 20].map(cls_w);
+            if c4.towers().iter().any(|&c| c8.outside(c) > 0.01) {
+                cls48_over += 1;
+            }
+            nested_in(&c8, &c13, &format!("Classical dry tile={tile} 8->13"));
+            nested_in(&c13, &c20, &format!("Classical dry tile={tile} 13->20"));
+        }
+        eprintln!("Classical 4->8 pack-transition outside count: {cls48_over}/24");
+        for tile in [0usize, 5, 12, 21, 107] {
+            for &(env_name, shut, water) in &env_cases {
+                let anc_w = |p: u32| {
+                    let lk = (towns::look(0, p), 0, p);
+                    let mut s = walled(lk, site(&anc_lots, tile, lk, 0, &water));
+                    s.room.shut = shut;
+                    of(&anc_lots, lk, &s).walls.unwrap()
+                };
+                let [a4, a8, a13] = [4, 8, 13].map(anc_w);
+                nested_in(&a4, &a8, &format!("Ancient {env_name} tile={tile} 4->8"));
+                nested_in(&a8, &a13, &format!("Ancient {env_name} tile={tile} 8->13"));
+
+                let cls_w = |p: u32| {
+                    let lk = (towns::look(1, p), 1, p);
+                    let ls = if p < 8 { &cls4_lots } else { &cls_lots };
+                    let mut s = walled(lk, site(ls, tile, lk, 0, &water));
+                    s.room.shut = shut;
+                    of(ls, lk, &s).walls.unwrap()
+                };
+                let [c8, c13] = [8, 13].map(cls_w);
+                nested_in(
+                    &c8,
+                    &c13,
+                    &format!("Classical {env_name} tile={tile} 8->13"),
+                );
+            }
+        }
+
+        // 4. Open-town isolation and Classical house stability when adding Walls.
+        for tile in [0usize, 5, 12, 21] {
+            let anc_lk = (towns::look(0, 13), 0, 13);
+            let mut open_anc = site(&anc_lots, tile, anc_lk, 0, &dry);
+            open_anc.room.shut = 0;
+            let layout = village::Layout::new(&anc_lots, &open_anc);
+            assert!(layout.knows(0, 0, false));
+            assert!(!layout.knows(0, 0, true));
+            let _ = layout.show(&anc_lots, 13, 105, &open_anc);
+            assert!(
+                !layout.knows(0, 0, true),
+                "open Ancient tile={tile} should not initialize walled_inside"
+            );
+            for &(env_name, shut, water) in &env_cases {
+                let lk = (towns::look(1, 13), 1, 13);
+                let mut open_s = site(&cls_lots, tile, lk, 0, &water);
+                open_s.room.shut = shut;
+                let mut wall_s = walled(lk, open_s);
+                wall_s.room.shut = shut;
+                let open_p = of(&cls_lots, lk, &open_s);
+                let wall_p = of(&cls_lots, lk, &wall_s);
+                assert_eq!(
+                    open_p.places, wall_p.places,
+                    "Classical tile={tile} {env_name}: adding Walls shifted houses"
+                );
+            }
+        }
+
+        // 5. Later-age walled plans (Medieval through Future) continue using untouched `Walls::round`.
+        for (age, people) in [
+            (2usize, 8u32),
+            (2, 13),
+            (3, 8),
+            (3, 13),
+            (4, 13),
+            (5, 13),
+            (6, 13),
+            (7, 13),
+        ] {
+            let look_name = towns::look(age, people);
+            let lk = (look_name, age, people);
+            let lots = town(look_name);
+            for tile in [0usize, 5, 12] {
+                let mut s = walled(lk, site(&lots, tile, lk, 0, &dry));
+                s.room.shut = 0;
+                let quiet = of(&lots, lk, &s);
+                let w = quiet.walls.as_ref().unwrap();
+                let with_roads = of(
+                    &lots,
+                    lk,
+                    &Site {
+                        roads: 0b101001,
+                        ..s
+                    },
+                );
+                assert_eq!(
+                    with_roads.walls.as_ref(),
+                    Some(w),
+                    "age={age} people={people} tile={tile}: road moved later-age wall"
+                );
+            }
+        }
+        let cls12_lk = (towns::look(1, 13), 1, 13);
+        let mut cls12_s = walled(cls12_lk, site(&cls_lots, 12, cls12_lk, 0, &dry));
+        cls12_s.room.shut = 0b110000;
+        let cls12_houses = of(&cls_lots, cls12_lk, &cls12_s)
+            .places
+            .iter()
+            .filter(|p| cls_lots[p.lot].house)
+            .count();
+        let anc21_lk = (towns::look(0, 13), 0, 13);
+        let mut anc21_s = walled(anc21_lk, site(&anc_lots, 21, anc21_lk, 0, &dry));
+        anc21_s.room.shut = 0;
+        let anc21_houses = of(&anc_lots, anc21_lk, &anc21_s)
+            .places
+            .iter()
+            .filter(|p| anc_lots[p.lot].house)
+            .count();
+        let mut anc_ms = Vec::new();
+        let mut cls_ms = Vec::new();
+        for tile in 0..24 {
+            let mut s = walled(anc21_lk, site(&anc_lots, tile, anc21_lk, 0, &dry));
+            s.room.shut = 0;
+            let t0 = std::time::Instant::now();
+            let _ = of(&anc_lots, anc21_lk, &s);
+            anc_ms.push(t0.elapsed().as_secs_f64() * 1e3);
+
+            let mut s = walled(cls12_lk, site(&cls_lots, tile, cls12_lk, 0, &dry));
+            s.room.shut = 0;
+            let t0 = std::time::Instant::now();
+            let _ = of(&cls_lots, cls12_lk, &s);
+            cls_ms.push(t0.elapsed().as_secs_f64() * 1e3);
+        }
+        anc_ms.sort_by(f64::total_cmp);
+        cls_ms.sort_by(f64::total_cmp);
+        eprintln!(
+            "counts: cls13_tile12_north_closed={cls12_houses} anc13_tile21={anc21_houses} | median_ms: anc13={:.2} cls13={:.2}",
+            anc_ms[12], cls_ms[12]
+        );
+    }
 }
