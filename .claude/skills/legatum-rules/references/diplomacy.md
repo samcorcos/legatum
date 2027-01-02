@@ -97,12 +97,11 @@ paths, which do not depend on `score`), and the AI's `plan.rs::new_war_terms` (`
 When both allies declare a breach in the same turn, each pays the protected-window cost and gets
 their own betrayal record; the shared Alliance ends once (`diplomacy::resolve_boundary`).
 
-**First contact (2026-10-03)**: an Alliance can be neither offered nor accepted until the two
+**First contact (2026-10-03; updated 2027-01-02 for Printing Press, #5341)**: an Alliance can be neither offered nor accepted until the two
 teams have **met**: one team's own units or cities have seen a unit, city or owned tile of the
-other. Contact is mutual and permanent; only native sight counts (an ally's borrowed sight
-introduces nobody) and barbarians never count. Peace and War don't
+other, **or** a team's Printing Press passive map expansion reach (`visibility::apply_printing_press_expansion`) covers an owned tile or city tile of a living rival team (ignoring units; checked across all tiles in reach including previously-explored land, collected from the same pre-update snapshot across all teams so seat order cannot matter). Contact is mutual and permanent; only native sight (never an ally's borrowed sight) or Printing Press owned/city reach counts, fog elsewhere and Recursive AI still create no contact, and barbarians never count. Peace and War don't
 need it. Recorded at game start and at the end of every resolution
-(`crates/core/src/visibility.rs::contact_pairs,update_explored`) into `DiplomacyState::contacts`;
+(`crates/core/src/visibility.rs::contact_pairs,update_explored,apply_printing_press_expansion`) into `DiplomacyState::contacts`;
 checked in `crates/core/src/diplomacy.rs::check_order` (ProposeTreaty and accepting
 RespondToProposal, error `diplomacy::NOT_MET`) via `DiplomacyState::met`; views list met teams in
 `DiplomacyView::met`. Saves from before the rule have no record (`contacts: None`) and treat every
@@ -228,9 +227,9 @@ Losing the garrison without replacing it returns the city to the legal owner bef
 
 ## Commercial roads (rules 176, #3377)
 
-The 3D map shows your own deliveries and passing caravans on road links your team sees now, including other empires sharing Food and trading with one another. Each foreign shipment comes from the sender’s forecast. The full player view carries only the visible stretches, direction, era and a rough traffic rate. It omits the parties, goods, exact amounts and any stretch in fog (`caravans::Traffic`, #3947). This changes no delivery.
+The 3D map shows your own deliveries and passing caravans on road links your team sees now, including Food sharing, Food deals, Production sent to Byzantium's capital or along active Factory corridors, and other empires' passing traffic (`caravans::caravans`, `caravans::Traffic`, #3947, #5353). Flows with the same path, direction and era merge into one stream; routes that share only part of a road stay separate. Each foreign shipment comes from the sender’s forecast. The full player view carries only the visible stretches, direction, era and a rough traffic rate. It omits the parties, goods, exact amounts and any stretch in fog. This changes no delivery.
 
-It also shows a scholar with a donkey cart on the road from each empire that makes your current research cheaper, only where your team sees the road now (`caravans::scholars`, #4757). The road is chosen only from the cities, roads and units you know, so an empire sends nobody while you know no city of it on an open road. The discount itself doesn't depend on that. An empire in the Machine Age or later sends none (`app/src/scholars.ts`), and someone who only watches sees none (`view::watched_view`). He is a picture: no unit, no order, and nothing in the rules reads him.
+It also shows standard caravans of the sender's era on the road from each empire that makes your current research cheaper, in every era, only where your team sees the road now (`caravans::scholars`, #4757, #5353). The road is chosen only from the cities, roads and units you know, so an empire sends nobody while you know no city of it on an open road. The discount itself doesn't depend on that. Pointing at a hex on that road names the empire and discount (`app/src/scholars.ts`). Someone who only watches sees none (`view::watched_view`). Caravans are a picture only: no unit, no order, and nothing in the rules reads them.
 
 A commercial path uses linked road tiles. Unowned land and territory at peace with both parties allow goods through without Open Borders. Every tile owned by an enemy of either party closes, even if empty. Hostile military units also block the road tile they occupy. An alternate open path keeps the connection. This grants no unit passage and does not change Industry’s Production corridors (`roads.rs::CommercialSight::components`, `connected_unblocked`).
 

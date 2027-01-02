@@ -45,7 +45,7 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 | Renaissance | Metallurgy | 224 | Cuirassier (Knights upgrade to it); Siege does full damage to Walls up to level III; Machinery reaches level II |
 | Renaissance | Military Engineering | 230 | **unit upgrades cost half** ; Venetian Arsenal (world wonder) |
 | Renaissance | Banking | 238 | Bank; **Gold purchases of units, buildings and Walls upgrades cost 10% less** (rules 120, `economy::buy_discount_percent`, `economy::buy_gold_price`: 200% becomes 180%, the Swiss 175% becomes 157.5% carried through to final Gold rounding; tiles and Buy a city are unchanged) |
-| Renaissance | Printing Press | 248 | **+1 Science per Library and +1 Gold per Market** |
+| Renaissance | Printing Press | 248 | **+1 Science per Library and +1 Gold per Market; reveals the map 5 hexes beyond your borders (+1 every 5 turns), meets empires whose land or cities it reaches, and keeps met empires' city populations and tile improvements current through fog (pillage stays last-seen)** |
 | Industrial | Rifling | 344 | Rifleman (Musketmen upgrade to it). Every Industrial or later land unit has **Siege built in** (covers Walls through the unit’s era tier; `data::built_in_siege`) |
 | Industrial | Military Science | 352 | Cavalry (Cuirassiers upgrade to it; Siege built in); land units cost 10% less Production |
 | Industrial | Ballistics (`Cannonry`) | 356 | Field Cannon (Arquebusiers upgrade to it; Siege built in); **a ranged land unit earns 1 more XP for each shot at a unit** (rules 120, `data::BALLISTICS_XP_BONUS`, `promotion::unit_fight_xp_with`; the per-fight cap still applies; not aircraft) |

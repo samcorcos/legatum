@@ -23,17 +23,16 @@ it('keeps one focus order a province, and none for the focus it already has', ()
   expect(withProvinceFocus(science, P, 'Food')).toEqual([]);
 });
 
-it('moves cities freely from the Industrial era, and only bordering ones into a free place before it', () => {
-  const own = { hand_run: [1, 2, 4, 5], provinces: [P], next_name: null, replacements: [] as number[], offer: false };
+it('moves cities freely once a province exists', () => {
+  const own = { hand_run: [1, 2, 4, 5], provinces: [] as Province[], next_name: null, replacements: [] as number[], offer: false };
   expect(mayJoinProvince({ provinces: own }, 1)).toBe(false);
   expect(mayRunByHand({ provinces: own }, [], 3)).toBe(false);
-  expect(mayRunByHand({ provinces: { ...own, replacements: [3] } }, [], 3)).toBe(true);
-  const later = { ...own, free_choice: true };
-  expect(mayJoinProvince({ provinces: later }, 1)).toBe(true);
-  expect(mayJoinProvince({ provinces: later }, 3)).toBe(false);
-  expect(mayRunByHand({ provinces: later }, [], 3)).toBe(true);
+  const open = { ...own, provinces: [P], free_choice: true };
+  expect(mayJoinProvince({ provinces: open }, 1)).toBe(true);
+  expect(mayJoinProvince({ provinces: open }, 3)).toBe(false);
+  expect(mayRunByHand({ provinces: open }, [], 3)).toBe(true);
   // One place was free and another city already takes it this turn.
-  expect(mayRunByHand({ provinces: later }, [{ type: 'RunByHand', city: 9 }], 3)).toBe(false);
+  expect(mayRunByHand({ provinces: open }, [{ type: 'RunByHand', city: 9 }], 3)).toBe(false);
 });
 
 it('swaps two cities in one turn, and keeps the swap whole when the first is taken back', () => {

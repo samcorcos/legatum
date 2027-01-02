@@ -1,4 +1,4 @@
-// The sections beside the map (issue 5068): two of them before the Medieval Age, all five on the 2D map after it, and the same for someone who watches.
+// The sections beside the map (issue 5068, #5368): two of them before the Industrial Age, all five on the 2D map after it, and the same for someone who watches.
 // On the 2D map, so it needs no graphics card. `empire-beside-3d.spec.ts` has the 3D map.
 import type { Page } from '@playwright/test';
 import { test, expect } from '../fixtures';
@@ -9,7 +9,7 @@ import { endPlanning } from '../turnActions';
 import { clearOverlays } from '../../e2e-hosted/clearOverlays';
 import type { PlayerView } from '../../src/types';
 import { everyday } from './empireEveryday';
-import { beginMedievalAge, changeView } from './empireMap';
+import { beginIndustrialAge, changeView } from './empireMap';
 import { parkMouse, shot, SIZES, type GameWindow } from './helpers';
 
 const url = '/?client=wasm';
@@ -60,7 +60,7 @@ for (const size of SIZES) test.describe(`the sections beside the map ${size.name
 
   test('the Overview shows a mission under way, and with nine materials too', async ({ page }) => {
     const file = JSON.parse(readSaveFile('trade-t120.current.legatum.gz')) as { game: string };
-    await openSave(page, JSON.stringify({ ...file, game: withMissions(file.game, 0, { [key(1, 1)]: active(0, 'Berlin', 4, [0, 0]) }, 3) }), { waitTurn: 120, timeout: 90_000, url });
+    await openSave(page, JSON.stringify({ ...file, game: withMissions(file.game, 0, { [key(1, 1)]: active(0, 'Berlin', 4, [0, 0]) }, 5) }), { waitTurn: 120, timeout: 90_000, url });
     await clearOverlays(page);
     await select(page, null);
     await page.keyboard.press('c');
@@ -84,7 +84,7 @@ for (const size of SIZES) test.describe(`the sections beside the map ${size.name
     await expect(page.getByRole('dialog')).toBeVisible();
   });
 
-  test('before the Medieval Age: two sections, opened and closed by the player', async ({ page }) => {
+  test('before the Industrial Age: two sections, opened and closed by the player', async ({ page }) => {
     await open(page, EARLY);
     await changeView(page, (v) => { v.world_age = 2; });
     await select(page, null);
@@ -122,9 +122,9 @@ for (const size of SIZES) test.describe(`the sections beside the map ${size.name
     await expect(page.locator('.leader-ribbon-dock')).toBeVisible();
   });
 
-  test('on the 2D map from the Medieval Age: all five', async ({ page }) => {
+  test('on the 2D map from the Industrial Age: all five', async ({ page }) => {
     await open(page, LATE);
-    await beginMedievalAge(page);
+    await beginIndustrialAge(page);
     await select(page, null);
     await page.keyboard.press('c');
     await expect(tabs(page)).toHaveText([/^Overview/, /^Cities/, /^Army/, /^Trade/, /^Diplomacy/]);
@@ -184,7 +184,7 @@ for (const size of SIZES) test.describe(`the sections beside the map ${size.name
 
   test('the advisor stands clear of every column of a table, with a unit open', async ({ page }) => {
     await open(page, LATE, '', { hints: true, seenHints: ['welcome', 'report'] });
-    await beginMedievalAge(page);
+    await beginIndustrialAge(page);
     const unit = await page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(), v = s.views![s.seat]!; return v.units.find((u) => u.owner === v.me && u.military && u.moves_left > 0)!.id; });
     await select(page, { kind: 'unit', id: unit });
     await page.keyboard.press('c');
@@ -233,7 +233,7 @@ for (const size of SIZES) test.describe(`the sections beside the map ${size.name
     test.use({ hasTouch: true });
     test('five sections with a large mark on each fit beside the close button', async ({ page }) => {
       await open(page, LATE);
-      await beginMedievalAge(page);
+      await beginIndustrialAge(page);
       await select(page, null);
       await page.getByTestId('cities-button').click();
       await expect(tabs(page)).toHaveCount(5);
@@ -253,7 +253,7 @@ for (const size of SIZES) test.describe(`the sections beside the map ${size.name
   test('the market’s news in Trade, a material’s latest trades, and every rule in its row', async ({ page }) => {
     await open(page, LATE, '', { hints: true, seenHints: ['welcome', 'report', 'howToWin'] });
     await changeView(page, (v) => {
-      v.world_age = 3;
+      v.world_age = 5;
       const turn = v.turn, [rival, other] = v.players.filter((p) => p.id !== v.me).map((p) => p.id);
       const say = (kind: string, news: unknown[]) => { v.market!.find((m) => m.kind === kind)!.news = news as never; };
       say('Iron', [{ turn: turn - 1, from: 460, to: 507, trades: [[rival, 50], [v.me, -5]] }, { turn: turn - 3, from: 455, to: 460, trades: [[null, 10]] }, { turn: turn - 4, from: 480, to: 455, trades: [[other, -40]] }, { turn: turn - 9, from: 470, to: 480, trades: [[rival, 10]] }]);
@@ -322,7 +322,7 @@ for (const size of SIZES) test.describe(`the sections beside the map ${size.name
 
   test('a price each turn has its total, beside the longest name and every relation', async ({ page }) => {
     await open(page, LATE);
-    await beginMedievalAge(page);
+    await beginIndustrialAge(page);
     // An income to promise from, and an empire that takes 5 Gold a turn: nobody in this save has Gold a turn to spare.
     await changeView(page, (v) => {
       for (const p of v.players) if (p.id !== v.me) p.faction = 'Switzerland';
@@ -392,7 +392,7 @@ for (const size of SIZES) test.describe(`the sections beside the map ${size.name
     await shot(page, size, 'beside-buying-over-sale');
   });
 
-  for (const age of ['Classical', 'Medieval'] as const) test(`an ordinary turn in the ${age} Age: Gold given, Iron bought, cities compared, a unit upgraded`, async ({ page }) => {
+  for (const age of ['Classical', 'Industrial'] as const) test(`an ordinary turn in the ${age} Age: Gold given, Iron bought, cities compared, a unit upgraded`, async ({ page }) => {
     await open(page, LATE);
     await everyday(page, age, (name) => shot(page, size, `${name}-${age.toLowerCase()}`));
   });
@@ -439,7 +439,7 @@ for (const size of SIZES) test.describe(`the sections beside the map ${size.name
         await page.touchscreen.tap(size.width * 0.4, size.height * 0.4);
         await expect(card).toBeVisible();
       }
-      await beginMedievalAge(page);
+      await beginIndustrialAge(page);
       await expect(talk).toContainText('The side panel now has five sections');
       await expect(talk).toContainText(hasTouch ? 'Tap Cities in the top bar' : 'or press C');
       if (hasTouch) await expect(card).toBeHidden();
@@ -459,9 +459,9 @@ for (const size of SIZES) test.describe(`the sections beside the map ${size.name
 
   test.describe('with his introduction on the screen', () => {
     test.use({ empireIntro: 'show' });
-    test('with his tips on, the advisor says one thing at a time in the first turns of the Medieval Age', async ({ page }) => {
+    test('with his tips on, the advisor says one thing at a time in the first turns of the Industrial Age', async ({ page }) => {
       await open(page, EARLY, '', { hints: true });
-      const medieval = async () => { await changeView(page, (v) => { v.world_age = 2; v.diplomacy.proposals = []; }); await select(page, null); await beginMedievalAge(page); };
+      const industrial = async () => { await changeView(page, (v) => { v.world_age = 2; v.diplomacy.proposals = []; }); await select(page, null); await beginIndustrialAge(page); };
       const talk = page.getByTestId('advisor-talk'), card = page.getByTestId('advisor');
       /** Watches for three seconds, and says what was on the screen. */
       const watch = async () => {
@@ -474,7 +474,7 @@ for (const size of SIZES) test.describe(`the sections beside the map ${size.name
         }
         return { talked, tipped };
       };
-      await medieval();
+      await industrial();
       await expect(talk).toContainText('The side panel now has five sections');
       expect(await watch()).toEqual({ talked: true, tipped: false });
       await shot(page, size, 'beside-introduced-tips-on');
@@ -487,7 +487,7 @@ for (const size of SIZES) test.describe(`the sections beside the map ${size.name
         await endPlanning(page);
         await expect.poll(() => page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return s.views![s.seat]!.turn; }), { timeout: 60_000 }).toBe(EARLY[1] + turn);
         await clearOverlays(page);
-        await medieval();
+        await industrial();
         const now = await watch();
         expect(now.talked).toBe(false);
         tipped ||= now.tipped;
@@ -501,7 +501,7 @@ for (const size of SIZES) test.describe(`the sections beside the map ${size.name
       await open(page, EARLY, '', { hints: true, seenHints: ['welcome', 'report'] });
       await changeView(page, (v) => { v.world_age = 2; v.diplomacy.proposals = []; });
       await select(page, null);
-      await beginMedievalAge(page);
+      await beginIndustrialAge(page);
       const talk = page.getByTestId('advisor-talk');
       await expect(talk).toContainText('The side panel now has five sections');
       await expect(talk).toBeVisible();

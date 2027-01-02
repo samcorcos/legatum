@@ -16,6 +16,7 @@ import { panelWidth, shareShown, useEmpire } from './empire';
 import { EmpireCities } from './EmpireCities';
 import { EmpirePanel } from './EmpirePanel';
 import { EmpireView } from './EmpireView';
+import { EMPIRE_AGE } from '../empireUnlock';
 import { inCities, openPanel, resetPanel, toggleCities, useEmpirePanel } from './empirePanelShown';
 
 let root: Root, host: HTMLDivElement, view: PlayerView;
@@ -313,17 +314,6 @@ it('groups a province’s cities, sets what it puts first, and marks a city on t
   expect(row(rest[0]!).textContent).toContain('Yours next turn');
 });
 
-it('gives a free place among your own cities to a province city, and takes it back', () => {
-  const [a, b] = mine();
-  for (const x of mine().slice(1)) x.detail!.province = 3;
-  view.provinces = { hand_run: [a!.id], provinces: [{ id: 3, name: 'Bihar', focus: 'Food', cities: mine().slice(1).map((x) => x.id) }], next_name: null, replacements: [b!.id], offer: false } as PlayerView['provinces'];
-  draw();
-  act(() => host.querySelector<HTMLButtonElement>('[data-testid="replacement"] button')!.click());
-  expect(useGame.getState().orders[0]).toEqual([{ type: 'RunByHand', city: b!.id }]);
-  act(() => host.querySelector<HTMLButtonElement>('[data-testid="run-by-hand-chosen"] button')!.click());
-  expect(useGame.getState().orders[0]).toEqual([]);
-});
-
 it('always shows the column the table is sorted by', () => {
   expect(sectionColumns(false, 'production', false)).toEqual(['name', 'population', 'production', 'gold', 'build']);
   expect(sectionColumns(false, 'food', false)).toEqual(['name', 'population', 'production', 'food', 'build']);
@@ -333,24 +323,11 @@ it('always shows the column the table is sorted by', () => {
 
 it('C opens the section, and closes it again', () => {
   useEmpire.setState({ ready: true, empire: true });
-  useGame.setState({ views: [{ ...view, world_age: 3 }] });
+  useGame.setState({ views: [{ ...view, world_age: EMPIRE_AGE }] });
   openPanel('Cities');
   expect(inCities()).toBe(true);
   toggleCities();
   expect(inCities()).toBe(false);
-});
-
-it('undoes one of two cities taken in a turn, not both', () => {
-  const [a, b, c] = mine(), take = (x: typeof a): Order => ({ type: 'RunByHand', city: x!.id });
-  for (const x of mine().slice(1)) x.detail!.province = 3;
-  view.provinces = { hand_run: [a!.id], provinces: [{ id: 3, name: 'Bihar', focus: 'Food', cities: mine().slice(1).map((x) => x.id) }], next_name: null, replacements: [b!.id, c!.id], offer: false } as PlayerView['provinces'];
-  draw();
-  act(() => useGame.setState({ orders: [[take(b), take(c)]] }));
-  const chosen = () => [...host.querySelectorAll('[data-testid="run-by-hand-chosen"]')];
-  expect(chosen().map((p) => p.querySelector('b')!.textContent)).toEqual([b!.name, c!.name]);
-  act(() => chosen()[1]!.querySelector('button')!.click());
-  expect(useGame.getState().orders[0]).toEqual([take(b)]);
-  expect(chosen()).toHaveLength(1);
 });
 
 it.each([['Inca', ['Balanced', 'Food', 'Industry', 'Science']], ['Egypt', ['Balanced', 'Food', 'Gold', 'Science']]] as const)('offers %s only what its governors can put first', (faction, offered) => {

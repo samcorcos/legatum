@@ -252,3 +252,18 @@ it('at least half of a name’s letters are on its country’s land, by area and
   const own = lands.reduce((sum, l) => sum + (under(view, l, far).get(1) ?? 0), 0);
   expect(own / lands.reduce((sum, l) => sum + widthOf(l.text, l.px) * l.px * TALL, 0)).toBeGreaterThanOrEqual(0.5);
 });
+
+it('draws population on a fogged city disc only when population_known is true', async () => {
+  const view = await arenaView('Rome');
+  const fogKnown = addCity(view, 1, 'Antioch', { q: 8, r: 10 });
+  fogKnown.visible = false;
+  fogKnown.population = 7;
+  fogKnown.population_known = true;
+  const fogUnknown = addCity(view, 2, 'Ephesus', { q: 12, r: 10 });
+  fogUnknown.visible = false;
+  fogUnknown.population = 9;
+  fogUnknown.population_known = false;
+  shown(view);
+  expect(written).toContain('7');
+  expect(written).not.toContain('9');
+});

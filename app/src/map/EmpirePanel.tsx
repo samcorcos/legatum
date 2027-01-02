@@ -93,6 +93,7 @@ function Overview({ view }: { view: PlayerView }) {
       {!isNoGoldPlayer(view) && <Gold view={view} orders={orders} errors={errors} />}
       <Materials view={view} orders={orders} errors={errors} />
     </>}
+    {!god && view.map_expansion && <p className="ep-parts ep-map-reach" data-testid="empire-map-expansion"><span>Map reach <b>{view.map_expansion.radius} tiles</b> beyond borders · +1 in {view.map_expansion.turns_to_next_ring} {view.map_expansion.turns_to_next_ring === 1 ? 'turn' : 'turns'}</span></p>}
     {!watching && <TurnMore view={view} open={lostSeat} showOrders={showOrders} setShowOrders={setShowOrders} />}
   </>;
 }

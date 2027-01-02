@@ -619,6 +619,17 @@ fn contestable_road_corridor_accelerates_factory_blocks_at_pass_and_reroutes() {
     assert_eq!(ind.active_corridors[0].to, c2);
     assert_eq!(ind.active_corridors[0].production, donor_local);
     assert_eq!(ind.active_corridors[0].blocked_at, None);
+    let corridor_tiles: Vec<u32> = ind.active_corridors[0]
+        .path
+        .iter()
+        .map(|&h| s.map.index(h).unwrap() as u32)
+        .collect();
+    let corridor_caravan = view
+        .caravans
+        .iter()
+        .find(|c| c.path == corridor_tiles)
+        .expect("active Factory corridor emits a caravan");
+    assert!(corridor_caravan.load >= donor_local);
 
     // Resolving a turn accelerates c2 by donor_local!
     let (after_unblocked, _) = resolve_turn(&s, &BTreeMap::new());

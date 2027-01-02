@@ -49,14 +49,14 @@ export const movesThisTurn = (orders: readonly Order[], type: 'JoinProvince' | '
 export const withoutMove = (orders: readonly Order[], type: 'JoinProvince' | 'RunByHand', city: CityId): Order[] =>
   orders.filter((o) => !(o.type === type && o.city === city));
 
-/** You may give this city to a province: from your Industrial era, one of those you run. */
+/** You may give this city to a province: once you have a province, any city you run. */
 export const mayJoinProvince = (view: Pick<PlayerView, 'provinces'>, city: CityId): boolean =>
   !!view.provinces?.free_choice && view.provinces.hand_run.includes(city);
 
-/** You may run this province city yourself: a place is free, or a city you give away this turn frees one, and before your Industrial era the city borders one you run. */
+/** You may run this province city yourself: once you have a province and a place is free (or a city you give away this turn frees one). */
 export function mayRunByHand(view: Pick<PlayerView, 'provinces'>, orders: readonly Order[], city: CityId): boolean {
   const own = view.provinces;
-  if (!own || !(own.free_choice || own.replacements.includes(city))) return false;
+  if (!own?.free_choice || !provinceOf(view, city)) return false;
   const taken = orders.filter((o) => o.type === 'RunByHand' && o.city !== null).length, given = orders.filter((o) => o.type === 'JoinProvince').length;
   return own.hand_run.length + taken - given < HAND_RUN_CITIES;
 }

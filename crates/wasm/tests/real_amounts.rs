@@ -210,8 +210,8 @@ fn a_site_quotes_what_india_really_gains_and_loses_there() {
             losses += i32::from(lost != Yields::ZERO);
         }
     }
-    tally.expect(43, &[(RAIDED, 3)]);
-    assert_eq!((networks, losses, unknown), (7, 41, 38));
+    tally.expect(46, &[(RAIDED, 2)]);
+    assert_eq!((networks, losses, unknown), (8, 44, 39));
 }
 
 /// Whether the player can't judge what a city at `pos` would own: a tile is unexplored or an enemy or a camp stands near.

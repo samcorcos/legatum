@@ -28,7 +28,7 @@ import type { Order, PlayerView, TeamId } from '../types';
 import type { AdvisorContext, AdvisorStep, Practice, Suggestion } from './advisorModel';
 import { cityFireView, cityFireIsLethal, upgradeSaves } from '../cityFire';
 
-export const DISCOVERY_IDS = ['provinceFocus', 'joinProvince', 'autoExplore', 'tileImprovements', 'productionQueue', 'heal', 'autoFire', 'modernize', 'airOperations', 'airHeal', 'teamPing', 'siege', 'projects', 'mapYields', 'tableView', 'cities', 'diplomacy', 'deals', 'quickTrade', 'foodTrade', 'foodSharing', 'egyptGrow', 'pillage', 'promotion', 'renameVeteran', 'rivers', 'alpinePasses', 'breachWalls', 'harrying', 'coalition', 'waypoints', 'stockpiles', 'works', 'recursiveAiAgain', 'market', 'keepStock', 'marketNews', 'peacePayment'] as const;
+export const DISCOVERY_IDS = ['provinceFocus', 'joinProvince', 'autoExplore', 'tileImprovements', 'productionQueue', 'heal', 'autoFire', 'modernize', 'airOperations', 'airHeal', 'teamPing', 'siege', 'projects', 'mapYields', 'tableView', 'printingPressMap', 'cities', 'diplomacy', 'deals', 'quickTrade', 'foodTrade', 'foodSharing', 'egyptGrow', 'pillage', 'promotion', 'renameVeteran', 'rivers', 'alpinePasses', 'breachWalls', 'harrying', 'coalition', 'waypoints', 'stockpiles', 'works', 'recursiveAiAgain', 'market', 'keepStock', 'marketNews', 'peacePayment'] as const;
 /** How much of a resource or good lies unused before the advisor says it can be sold. */
 const SPARE = 3 * SMALL_COST;
 /** The percent a price moves in a turn before the advisor explains why. */
@@ -123,6 +123,21 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
     'You can look at the 3D map from above or from the side.',
     [{ instruction: ctx.touch ? 'Tap the buttons under the minimap to turn and tilt the map.' : `Hold ${altKeyName()} and drag the map, or use the buttons under the minimap.`, target: control('tableView') },
       { instruction: `To see the normal view again, ${click.toLowerCase()} Reset view.`, target: control('tableView') }], ctx.tableView === 'moved' ? 1 : 0);
+  // Printing Press: once the first 5-tile reveal has landed, point the player to Empire (3D) or Whole map (2D) to read the wider map.
+  if (!ctx.selection && !ctx.placingBuild && available('printingPressMap') && v.map_expansion) {
+    const step: AdvisorStep = ctx.sections
+      ? { instruction: 'Zoom out to read the newly revealed borders, city populations and tile improvements.', target: null }
+      : ctx.empireAvailable
+        ? { instruction: ctx.touch ? 'Tap Empire (or zoom out) to see the wider map.' : 'Click Empire (or zoom out) to see the wider map.', key: ctx.touch ? undefined : 'M', target: control('empireView') }
+        : { instruction: ctx.touch ? 'Tap Whole map (or zoom out) to see the wider map.' : 'Click Whole map (or zoom out) to see the wider map.', key: ctx.touch ? undefined : 'M', target: control('wholeMap') };
+    return lesson(
+      'printingPressMap',
+      'Printing Press expands your map',
+      `Your map now reaches ${v.map_expansion.radius} tiles beyond your borders and grows by 1 tile every 5 turns. City populations and tile improvements of met empires stay current even in fog, while enemy units stay hidden.`,
+      [step],
+      0,
+    );
+  }
   // A runaway leader: the race panel's strip under its row offers to join the empires already fighting it.
   if (!ctx.selection && !ctx.placingBuild && available('coalition')) {
     const rival = coalitionTarget(v);
@@ -222,7 +237,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
       { instruction: `${click} what comes first.`, target: control('provinceFocus') },
     ],
     ctx.selection?.kind === 'city' && ctx.selection.id === governed.id ? 1 : 0);
-  // The Industrial era: the cities the player has run since the start may join provinces too.
+  // Once a province exists: the cities the player has run since the start may join provinces too.
   const giving = !ctx.placingBuild && available('joinProvince') && cities.find((c) => mayJoinProvince(v, c.id) && c.detail?.resistance === 0 && c.occupation_lock == null && !isOccupied(c)
     && !movesThisTurn(held, 'JoinProvince', c.id) && safe(c.pos) && (!ctx.selection || (ctx.selection.kind === 'city' && ctx.selection.id === c.id)));
   if (giving) return lesson('joinProvince', 'Your own cities can join provinces',

@@ -123,8 +123,6 @@
 .ec-group .pv-focus button { min-height: 24px; padding: 2px 7px; }
 .ec-table tfoot :is(td, th) { border-bottom: 0; font-weight: 700; }
 .ec-none { margin: 8px 0; }
-.ec-replace { margin-bottom: 8px; }
-.ec-replace summary { font-weight: 600; cursor: pointer; }
 .ec-more { max-width: 260px; }
 .ec-more p { margin: 0 0 6px; }
 /* Army: the Cities table's look, a type to a row, with what it can upgrade to under it. */
@@ -271,7 +269,7 @@
   .ep-needs .spare b { margin-right: 4px; }
   .ep-needs .spare small { display: contents; white-space: nowrap; }
   .ep-materials tbody:has(> :nth-child(7)) :is(td, th) { height: 18px; line-height: 17px; }
-  .ep-body:has(.ep-materials tbody > :nth-child(7)) .ep-parts { display: none; }
+  .ep-body:has(.ep-materials tbody > :nth-child(7)) .ep-parts:not(.ep-map-reach) { display: none; }
   @media (pointer: fine) { .ep-body:has(.ep-materials tbody > :nth-child(7)) .ep-needs li button { min-height: 24px; padding-block: 0; } }
   .empire-panel .ep-body:has(.ep-materials tbody > :nth-child(7)) .ms-side > .ms-side-row { padding-block: 2px; }
   .ep-race .leader-ribbon { top: -5px; margin-top: -5px; margin-bottom: 5px; padding-block: 2px; }

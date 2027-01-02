@@ -243,7 +243,7 @@ describe.each(['p892-race-panel-t203', 'sidebar-mid-t117', 'p892-fighter-t204-14
     map.dispose();
   });
 
-  // The rules keep only a remembered city's size and health as last seen: its owner, name and Walls are public through the fog (view.rs).
+  // Remembered city health always stays as last seen; population stays as last seen unless Printing Press reveals a met empire's live population (`population_known`).
   it('stay the same when a city out of sight grows and falls in health', async () => {
     const map = await recorder(), save = text(name);
     let hidden = 0;
@@ -251,15 +251,19 @@ describe.each(['p892-race-panel-t203', 'sidebar-mid-t117', 'p892-fighter-t204-14
       const far = view.cities.filter((c) => !c.visible), { uploads } = map.draw(view);
       if (!far.length) continue;
       // Edited as text: a save holds whole numbers too long for JavaScript.
-      const changed = far.reduce((s, { id }) => {
+      // Health never leaks through fog; population only updates when Printing Press makes it live (`population_known`).
+      const changed = far.reduce((s, { id, population_known }) => {
         const from = s.indexOf(`"${id}":{`, s.indexOf('"cities":{'));
-        return s.slice(0, from) + s.slice(from).replace(/"population":(\d+)/, (_, n: string) => `"population":${+n + 9}`).replace(/"hp":\d+/, '"hp":1');
+        const next = population_known
+          ? s.slice(from).replace(/"hp":\d+/, '"hp":1')
+          : s.slice(from).replace(/"population":(\d+)/, (_, n: string) => `"population":${+n + 9}`).replace(/"hp":\d+/, '"hp":1');
+        return s.slice(0, from) + next;
       }, save);
       const game = Game.load(changed), other = JSON.parse(game.view(view.me)) as PlayerView;
       game.free();
       expect(placed(map.draw(other).uploads, 'update_cities'), `player ${view.me}`).toEqual(placed(uploads, 'update_cities'));
-      const real = JSON.parse(changed) as { cities: Record<string, { population: number }> };
-      hidden += far.filter((c) => real.cities[c.id]!.population >= c.population + 9).length;
+      const real = JSON.parse(changed) as { cities: Record<string, { population: number; hp: number }> };
+      hidden += far.filter((c) => real.cities[c.id]!.hp === 1 && (c.population_known || real.cities[c.id]!.population >= c.population + 9)).length;
     }
     expect(hidden).toBeGreaterThan(0);
     map.dispose();

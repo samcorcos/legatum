@@ -146,7 +146,7 @@
     },
     {
      "k": "p",
-     "t": "Five sections help you run your whole empire, in a panel at the right of the map. Before the Medieval Age you see two at a time: Cities with Army, or Diplomacy with Trade. When that Age begins, every empire gets all five."
+     "t": "Five sections help you run your whole empire, in a panel at the right of the map. Before the Industrial Age you see two at a time: Cities with Army, or Diplomacy with Trade. When that Age begins, every empire gets all five."
     },
     {
      "k": "li",
@@ -246,7 +246,7 @@
     },
     {
      "k": "p",
-     "t": "You must have met an empire to offer it an Alliance, which means one of your units or cities has seen one of its units, cities or borders. Peace and War need no contact."
+     "t": "You must meet an empire to offer an Alliance, by sight or when Printing Press reaches its land or city. Peace and War need no contact."
     },
     {
      "k": "p",
@@ -720,11 +720,11 @@
     },
     {
      "k": "p",
-     "t": "You can start a mission in a province city. The governor then builds what the mission needs first, at normal speed. If you lose a city you run, you may choose a neighbouring province city to run in its place."
+     "t": "You can start a mission in a province city. The governor then builds what the mission needs first, at normal speed. If you run five cities and lose one, the game offers you a neighbouring province city in its place."
     },
     {
      "k": "p",
-     "t": "From your Industrial era, a city you run can join a province too. Select the city: the button names the province it would join, the nearest within six tiles with room, or the new one it would start. Any build in progress finishes first. A project stops, so the governor can choose. To run any province city yourself, select it and choose Run this city yourself. You can run up to five. If you already do, give one to a province first. You can do both in the same turn."
+     "t": "Once you have a province, a city you run can join a province too. Select the city: the button names the province it would join, the nearest within six tiles with room, or the new one it would start. Any build in progress finishes first. A project stops, so the governor can choose. To run any province city yourself, select it and choose Run this city yourself. You can run up to five. If you already do, give one to a province first. You can do both in the same turn."
     },
     {
      "k": "h",
@@ -804,7 +804,7 @@
     },
     {
      "k": "dd",
-     "t": "Gunpowder reveals Niter and unlocks Munitions Works. Pike and Shot unlocks Musketmen and Arquebusiers. Metallurgy unlocks the Venetian Arsenal and lets Siege do full damage to Walls up to level III. Banking unlocks Banks, halves the Gold cost of upgrading units and makes production Gold purchases 10% cheaper. Scientific Method adds 10% Science in cities with a University. Printing Press gives 1 Science per Library and 1 Gold per Market."
+     "t": "Gunpowder reveals Niter and unlocks Munitions Works. Pike and Shot unlocks Musketmen and Arquebusiers. Metallurgy unlocks the Venetian Arsenal and lets Siege do full damage to Walls up to level III. Banking unlocks Banks, halves the Gold cost of upgrading units and makes production Gold purchases 10% cheaper. Scientific Method adds 10% Science in cities with a University. Printing Press gives 1 Science per Library and 1 Gold per Market, and expands your map."
     },
     {
      "k": "dt",
@@ -1179,6 +1179,10 @@
     {
      "k": "p",
      "t": "Units see two tiles, cities three (four once you know Flight), and any aircraft 4 around its city. Standing on Hills adds one, and on a Mountain two. Forest and Hills hide the tiles beyond them from low ground, but a hilltop or a Mountain sees over both. Mountains block sight for everyone. You can see the blocking tile itself. Units and cities always see the tiles next to them. Archers and Crossbowmen need a clear line to shoot two tiles, though a shot at a unit next to them always works. Field Cannons need a clear line like other ranged units. A unit that needs a clear line can see over Forest and Hills from a Mountain, but can’t shoot over them. From Indirect Fire, Howitzers, Artillery, Rocket Artillery and Combat Drones fire over terrain at targets your team can see. They have Siege built in: full damage to Walls up to level IV in the Industrial era and one more level in each later era. Cities still fire and defend. Aircraft shoot over terrain, and so does a walled city: its City fire and the ranged units inside it. Their team must still see the target. A ranged unit in an unwalled city needs a clear line. When you pick a ranged target, red marks available targets and grey marks blocked ones. Inspect a grey target to see what blocks it, then move to a hill or a closer tile, or build Walls in your city."
+    },
+    {
+     "k": "p",
+     "t": "**Printing Press map expansion.** Reveals 5 tiles past your team’s borders, plus 1 every 5 turns (allies’ land excluded). You meet any empire whose land or city it reaches. Met empires’ city populations and tile improvements stay current in fog. Pillage stays as last seen; units, city health, Walls damage and buildings stay hidden."
     },
     {
      "k": "h",
@@ -2588,7 +2592,7 @@
     },
     {
      "k": "p",
-     "t": "**In the game.** +1 Science for each Library, University and Research Lab. +1 Gold for each Market and Bank."
+     "t": "**In the game.** +1 Science for each Library, University and Research Lab. +1 Gold for each Market and Bank. Reveals the map 5 tiles beyond your borders, then 1 more tile every 5 turns. Shows the population and improvements of empires you have met, even in fog."
     },
     {
      "k": "h",

@@ -206,6 +206,6 @@ export function cityGroups(view: PlayerView, rows: CityRow[]): CityGroup[] {
   ].filter((g) => g.rows.length);
 }
 
-/** The province cities that may take an empty hand-run place, in the core's order: largest first. */
+/** The bordering province cities offered by the post-loss card, in the core's order: largest first. */
 export const replacementRows = (view: PlayerView, rows: CityRow[]): CityRow[] =>
   (view.provinces?.replacements ?? []).flatMap((id) => rows.find((r) => r.id === id) ?? []);

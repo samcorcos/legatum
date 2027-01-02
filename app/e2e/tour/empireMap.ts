@@ -37,8 +37,8 @@ export async function openMap(page: Page, save: string, turn: number, text = rea
 export async function toEmpire(page: Page) {
   await expect(page.locator('canvas.map-canvas')).toHaveAttribute('data-map-mode', '3d', { timeout: 60_000 });
 }
-/** Before the Medieval Age the view is locked: this begins it. */
-export const beginMedievalAge = (page: Page) => changeView(page, (v) => { v.world_age = Math.max(v.world_age, 3); });
+/** Before the Industrial Age the view is locked: this begins it. */
+export const beginIndustrialAge = (page: Page) => changeView(page, (v) => { v.world_age = Math.max(v.world_age, 5); });
 
 export async function openEmpire(page: Page, save: string, turn: number) {
   await openMap(page, save, turn);
@@ -46,7 +46,7 @@ export async function openEmpire(page: Page, save: string, turn: number) {
 }
 /** From the close map to the Empire view, by its button. */
 export async function showEmpire(page: Page) {
-  await beginMedievalAge(page);
+  await beginIndustrialAge(page);
   await page.getByRole('button', { name: 'Empire', exact: true }).click();
   await expect.poll(() => share(page), { timeout: 20_000 }).toBe(1);
 }
