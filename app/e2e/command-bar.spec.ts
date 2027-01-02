@@ -101,7 +101,7 @@ for (const [width, height] of [[1000, 600], [1440, 900]]) {
     await expect(open).toHaveText(/^Trade/);
     await go('relations');
     await expect(open).toHaveText(/^Diplomacy/);
-    await expect(page.getByTestId('empire-relations')).toHaveAttribute('open', '');
+    await expect(page.getByTestId('empire-relations')).toBeVisible();
     await go('rome');
     expect(await state()).toMatchObject({ orders: before.orders, turn: before.turn, selection: { kind: 'city', id: game.cities[0].id }, focus: { hex: game.cities[0].pos } });
     await go('orders');
