@@ -371,6 +371,7 @@ pub fn validate_pack_picture_size(
 /// Validate every GPU texture dimension derived from a pack's `manifest.json` (and optional `poses.f32`)
 /// before uploading to WebGPU (`crates/render/src/board/models.rs`):
 /// - `paint.webp` sheet: `[w, h]` within `1..=cap` and `MAX_SURFACE_PIXELS`
+/// - optional `material.webp` sheet (`"material": {"size": [w, h]}`): `[w, h]` within `1..=cap` and `MAX_SURFACE_PIXELS`
 /// - `poses.f32` pose texture: `[bones * 3, poses]` (or `[3, 1]` when still) within `1..=cap` and
 ///   `MAX_SURFACE_PIXELS`, matching `poses.f32` byte length. The finer copy of a unit bends by its lighter pack's poses
 ///   and has none of its own: only `unit-*-close` may, and only if `poses_of` names that pack.
@@ -398,6 +399,22 @@ pub fn validate_pack_manifest(
         .and_then(|v| u32::try_from(v).ok())
         .ok_or("Invalid pack paint size")?;
     validate_pack_picture_size(pw, ph, cap)?;
+    if let Some(mat) = manifest.get("material").filter(|v| !v.is_null()) {
+        let mat_arr = mat
+            .get("size")
+            .and_then(|s| s.as_array())
+            .filter(|arr| arr.len() == 2)
+            .ok_or("Invalid pack material size")?;
+        let mw = mat_arr[0]
+            .as_u64()
+            .and_then(|v| u32::try_from(v).ok())
+            .ok_or("Invalid pack material size")?;
+        let mh = mat_arr[1]
+            .as_u64()
+            .and_then(|v| u32::try_from(v).ok())
+            .ok_or("Invalid pack material size")?;
+        validate_pack_picture_size(mw, mh, cap)?;
+    }
 
     let bones = match manifest.get("bones") {
         None => 0u32,

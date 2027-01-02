@@ -194,10 +194,12 @@ pub struct Loaded {
     corners: Buffer,
     order: Buffer,
     holds: Option<Buffer>,
-    /// Its poses, for a finer copy that bends by them, and the sheet of such a copy, to give back.
+    /// Its poses, for a finer copy that bends by them, and the sheets of a pack that may be let go of.
     poses: Option<wgpu::TextureView>,
     paint: Option<wgpu::Texture>,
+    material: Option<wgpu::Texture>,
     sheet: wgpu::TextureView,
+    material_view: wgpu::TextureView,
     group: BindGroup,
     /// Where its corners start from, if it grows, and how those places hang.
     from: Option<[Option<Buffer>; 2]>,
@@ -232,6 +234,7 @@ impl Loaded {
     fn free(&mut self) {
         // A browser would keep them until it next clears up.
         self.paint.take().inspect(wgpu::Texture::destroy);
+        self.material.take().inspect(wgpu::Texture::destroy);
         let from = self.from.take().into_iter().flatten().flatten();
         from.for_each(|b| b.destroy());
     }
@@ -351,12 +354,14 @@ const FOOT: f32 = 0.12;
 pub const TOWN: &str = "town";
 
 pub struct Models {
+    plain: wgpu::TextureView,
     light: BindGroupLayout,
     blind: BindGroupLayout,
     ground: [BindGroupLayout; 2],
     layout: BindGroupLayout,
     halver: Option<Halver>,
     halve: Option<RenderPipeline>,
+    halve_linear: Option<RenderPipeline>,
     module: Option<wgpu::ShaderModule>,
     /// Still, bending, then bending by its poses alone, and the same three growing, each for the eye and for the sun.
     pipes: [[Option<RenderPipeline>; 2]; 2 * WAYS],
@@ -512,7 +517,10 @@ pub fn weight(pack: &Pack) -> u64 {
     ]
     .map(|n| n.next_multiple_of(4).max(4) as u64);
     let [w, h] = pack.size.map(u64::from);
-    order + 2 * (corners + holds) + w * h * 16 / 3
+    let material = pack
+        .material
+        .map_or(0, |[mw, mh]| u64::from(mw) * u64::from(mh) * 16 / 3);
+    order + 2 * (corners + holds) + w * h * 16 / 3 + material
 }
 
 fn buffer(d: &Device, name: &str, contents: &[u8], usage: BufferUsages) -> Buffer {
@@ -561,15 +569,31 @@ impl Models {
                 gpu::float(TextureViewDimension::D2),
                 gpu::texture(numbers, TextureViewDimension::D2, false),
                 gpu::float(TextureViewDimension::D2),
+                gpu::float(TextureViewDimension::D2),
+                gpu::float(TextureViewDimension::D2),
             ],
         );
+        // 1x1 placeholder bound when a pack has no `material.webp`; width 1 keeps models.wgsl on
+        // the legacy `lit` branch so its texel is never sampled.
+        let plain = Picture {
+            label: "no material",
+            size: [1, 1, 1],
+            mips: 1,
+            samples: 1,
+            format: TextureFormat::Rgba8Unorm,
+            usage: TextureUsages::TEXTURE_BINDING,
+        }
+        .make(d)
+        .create_view(&Default::default());
         Self {
+            plain,
             light: light.clone(),
             blind: blind.clone(),
             ground: [ground[0].clone(), ground[1].clone()],
             layout,
             halver: None,
             halve: None,
+            halve_linear: None,
             module: None,
             pipes: Default::default(),
             town: None,
@@ -580,11 +604,14 @@ impl Models {
         }
     }
 
-    fn ensure_halve(&mut self, d: &Device) -> (&Halver, &RenderPipeline) {
+    fn ensure_halve(&mut self, d: &Device, format: TextureFormat) -> (&Halver, &RenderPipeline) {
         let halver = self.halver.get_or_insert_with(|| Halver::new(d));
-        let halve = self
-            .halve
-            .get_or_insert_with(|| halver.pipeline(d, TextureFormat::Rgba8UnormSrgb));
+        let slot = if format == TextureFormat::Rgba8Unorm {
+            &mut self.halve_linear
+        } else {
+            &mut self.halve
+        };
+        let halve = slot.get_or_insert_with(|| halver.pipeline(d, format));
         (halver, halve)
     }
 
@@ -760,6 +787,7 @@ impl Models {
         // The breath or the lean came after them.
         let rows = (pack.bend.as_ref()).map_or(1, |b| b.poses.len() as u32 / (b.bones * 12));
         let paint = self.sheet(d, q, name, pack.size, pictures)?;
+        let material = self.material_sheet(d, q, name, &pack, pictures)?;
         let bones = pack.bend.as_ref().map_or(0, |b| b.bones);
         let mut across = 3;
         if let Some(bend) = &mut pack.bend {
@@ -788,8 +816,17 @@ impl Models {
         let make = |contents: &[u8], usage| buffer(d, name, contents, usage);
         // A finer copy is let go of again.
         let goes = pack.grows_from.is_some().then(|| paint.clone());
+        let goes_material = pack
+            .grows_from
+            .is_some()
+            .then(|| material.clone())
+            .flatten();
+        let material_view = material.as_ref().map_or_else(
+            || self.plain.clone(),
+            |m| m.create_view(&Default::default()),
+        );
         let [paint, poses] = [paint, poses].map(|t| t.create_view(&Default::default()));
-        let (from, out) = self.start(d, name, &pack, &paint, &poses)?;
+        let (from, out) = self.start(d, name, &pack, &paint, &poses, &material_view)?;
         let loaded = Loaded {
             wings: base
                 .filter(|_| aloft.is_some())
@@ -816,11 +853,15 @@ impl Models {
                     BindingResource::TextureView(&paint),
                     BindingResource::TextureView(&poses),
                     BindingResource::TextureView(&paint),
+                    BindingResource::TextureView(&material_view),
+                    BindingResource::TextureView(&material_view),
                 ],
             ),
             poses: Some(poses),
             paint: goes,
+            material: goes_material,
             sheet: paint,
+            material_view,
             from,
             out,
             pack: Pack { bend: None, ..pack },
@@ -841,7 +882,53 @@ impl Models {
         d: &Device,
         q: &Queue,
         name: &str,
+        size: [u32; 2],
+        pictures: Pictures,
+    ) -> Result<wgpu::Texture, String> {
+        self.sheet_of(
+            d,
+            q,
+            name,
+            "paint.webp",
+            size,
+            TextureFormat::Rgba8UnormSrgb,
+            pictures,
+        )
+    }
+
+    /// Optional packed linear material sheet (`material.webp`: normal.xy, metallic, roughness).
+    fn material_sheet(
+        &mut self,
+        d: &Device,
+        q: &Queue,
+        name: &str,
+        pack: &Pack,
+        pictures: Pictures,
+    ) -> Result<Option<wgpu::Texture>, String> {
+        let Some(size) = pack.material else {
+            return Ok(None);
+        };
+        self.sheet_of(
+            d,
+            q,
+            name,
+            "material.webp",
+            size,
+            TextureFormat::Rgba8Unorm,
+            pictures,
+        )
+        .map(Some)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn sheet_of(
+        &mut self,
+        d: &Device,
+        q: &Queue,
+        name: &str,
+        file: &str,
         [w, h]: [u32; 2],
+        format: TextureFormat,
         pictures: Pictures,
     ) -> Result<wgpu::Texture, String> {
         let paint = Picture {
@@ -849,16 +936,15 @@ impl Models {
             size: [w, h, 1],
             mips: w.max(h).ilog2() + 1,
             samples: 1,
-            format: TextureFormat::Rgba8UnormSrgb,
+            format,
             usage: TextureUsages::TEXTURE_BINDING
                 | TextureUsages::COPY_DST
                 | TextureUsages::RENDER_ATTACHMENT,
         }
         .make(d);
-        pictures("paint.webp", [w, h], paint.as_image_copy())
-            .map_err(|e| format!("{name}: {e}"))?;
+        pictures(file, [w, h], paint.as_image_copy()).map_err(|e| format!("{name}: {e}"))?;
         let mut encoder = d.create_command_encoder(&Default::default());
-        let (halver, halve) = self.ensure_halve(d);
+        let (halver, halve) = self.ensure_halve(d, format);
         halver.run(d, &mut encoder, halve, &paint, 0, None);
         q.submit([encoder.finish()]);
         Ok(paint)
@@ -873,6 +959,7 @@ impl Models {
         pack: &Pack,
         paint: &wgpu::TextureView,
         poses: &wgpu::TextureView,
+        material: &wgpu::TextureView,
     ) -> Result<(Option<[Option<Buffer>; 2]>, Option<BindGroup>), String> {
         let Some(light) = &pack.grows_from else {
             return Ok((None, None));
@@ -886,6 +973,8 @@ impl Models {
                 BindingResource::TextureView(paint),
                 BindingResource::TextureView(poses),
                 BindingResource::TextureView(&light.sheet),
+                BindingResource::TextureView(material),
+                BindingResource::TextureView(&light.material_view),
             ],
         );
         let make = |contents: &[u8]| buffer(d, name, contents, BufferUsages::VERTEX);
@@ -953,8 +1042,13 @@ impl Models {
         let order = make(bytemuck::cast_slice(&pack.indices), BufferUsages::INDEX);
         let holds = make(bytemuck::cast_slice(&bend.holds), BufferUsages::VERTEX);
         let paint = self.sheet(d, q, name, pack.size, pictures)?;
+        let material = self.material_sheet(d, q, name, &pack, pictures)?;
         let sheet = paint.create_view(&Default::default());
-        let (from, out) = self.start(d, name, &pack, &sheet, &poses)?;
+        let material_view = material.as_ref().map_or_else(
+            || self.plain.clone(),
+            |m| m.create_view(&Default::default()),
+        );
+        let (from, out) = self.start(d, name, &pack, &sheet, &poses, &material_view)?;
         let group = gpu::bind(
             d,
             &self.layout,
@@ -962,6 +1056,8 @@ impl Models {
                 BindingResource::TextureView(&sheet),
                 BindingResource::TextureView(&poses),
                 BindingResource::TextureView(&sheet),
+                BindingResource::TextureView(&material_view),
+                BindingResource::TextureView(&material_view),
             ],
         );
         let loaded = Loaded {
@@ -979,7 +1075,9 @@ impl Models {
             holds: Some(holds),
             poses: None,
             paint: Some(paint),
+            material,
             sheet,
+            material_view,
             from,
             out,
             group,
@@ -1171,6 +1269,7 @@ impl Models {
                 grows_from: None,
                 round: None,
                 size: source.pack.size,
+                material: source.pack.material,
                 manifest: Default::default(),
             },
             clips: BTreeMap::new(),
@@ -1192,7 +1291,9 @@ impl Models {
             holds: None,
             poses: None,
             paint: None,
+            material: None,
             sheet: source.sheet.clone(),
+            material_view: source.material_view.clone(),
             from: (!joined.starting.is_empty()).then(|| [Some(vertices(&joined.starting)), None]),
             out: source.out.clone(),
             group: source.group.clone(),
@@ -1762,5 +1863,18 @@ mod tests {
                 "{name} has {count} @location(...) varyings; keep <= 6 for Intel Gen12 determinism"
             );
         }
+    }
+
+    #[test]
+    fn weight_counts_optional_material_sheet_memory() {
+        let mut pack = Pack::read(&crate::board::pack::files("unit-foot-close")).unwrap();
+        let without = weight(&pack);
+        pack.material = Some([1024, 512]);
+        let with_half = weight(&pack);
+        assert_eq!(with_half - without, 1024 * 512 * 16 / 3);
+        pack.material = Some(pack.size);
+        let with_full = weight(&pack);
+        let [w, h] = pack.size.map(u64::from);
+        assert_eq!(with_full - without, w * h * 16 / 3);
     }
 }

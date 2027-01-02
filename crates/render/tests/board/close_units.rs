@@ -1175,3 +1175,488 @@ fn close_unit_films() {
         }
     }
 }
+
+/// Install a single unit pack from an arbitrary folder (supporting optional `material.webp`).
+fn install_folder(gpu: &Gpu, board: &mut Board, name: &str, folder: &Path) -> Result<(), String> {
+    let files: Files = std::fs::read_dir(folder)
+        .map_err(|e| format!("{folder:?}: {e}"))?
+        .map(|e| e.unwrap().path())
+        .map(|p| {
+            (
+                p.file_name().unwrap().to_string_lossy().into_owned(),
+                std::fs::read(p).unwrap(),
+            )
+        })
+        .collect();
+    board.install_pack(&gpu.device, &gpu.queue, name, &files, &|file, size, to| {
+        let picture = image::open(folder.join(file))
+            .map_err(|e| format!("{file}: {e}"))?
+            .to_rgba8();
+        if [picture.width(), picture.height()] != size {
+            return Err(format!("{file} is not {size:?}"));
+        }
+        gpu.send(to, &picture);
+        Ok(())
+    })
+}
+
+/// PBR material.webp works on both ordinary and close-up packs within WebGPU's default
+/// 16-texture limit, leaves unmarked packs unchanged, produces real metallic specular contrast,
+/// and keeps matte cloth bright and clean.
+#[test]
+fn pbr_material_shades_metal_and_relief_without_changing_unmarked_packs() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let (light_folder, mut light_files) = light();
+    let paint_path = light_folder.join("paint.webp");
+    let paint_img = image::open(&paint_path).unwrap().to_rgba8();
+    let [pw, ph] = [paint_img.width(), paint_img.height()];
+    // Channel order: R=normal.x, G=normal.y, B=metallic, A=roughness (>= 10 so alpha is never 0).
+    let metal_glossy = image::RgbaImage::from_fn(pw, ph, |_, _| image::Rgba([128, 128, 242, 48]));
+    let metal_rough = image::RgbaImage::from_fn(pw, ph, |_, _| image::Rgba([128, 128, 242, 230]));
+    let bumpy_matte = image::RgbaImage::from_fn(pw, ph, |x, y| {
+        let nx = (128. + 65. * (x as f32 * 0.12).sin()).round() as u8;
+        let ny = (128. + 65. * (y as f32 * 0.12).cos()).round() as u8;
+        image::Rgba([nx, ny, 0, 230])
+    });
+    let matte_mat = image::RgbaImage::from_fn(pw, ph, |_, _| image::Rgba([128, 128, 0, 230]));
+
+    // 1. Unmarked legacy pack: deterministic & unchanged.
+    let mut legacy = country(&gpu, &[HOME], |_| true);
+    legacy.close_ups = false;
+    stand(&mut legacy, &[HOME], 0., 0., 0.9);
+    let legacy_a = look(&gpu, &mut legacy, 2.4, 5.);
+    let legacy_b = look(&gpu, &mut legacy, 2.4, 5.);
+    assert_eq!(
+        apart(&legacy_a, &legacy_b),
+        0,
+        "unmarked legacy render must be deterministic"
+    );
+
+    // 2. Ordinary pack WITH material.webp: verify metallic specular, roughness, normal relief, and clean matte.
+    let mut list: serde_json::Value =
+        serde_json::from_slice(&light_files["manifest.json"]).unwrap();
+    list["material"] = serde_json::json!({"size": [pw, ph]});
+    light_files.insert("manifest.json".into(), list.to_string().into_bytes());
+    let draw_ordinary = |paint: &image::RgbaImage, mat: &image::RgbaImage| {
+        let mut board = country(&gpu, &[HOME], |_| true);
+        board.close_ups = false;
+        board
+            .install_pack(
+                &gpu.device,
+                &gpu.queue,
+                "unit-foot",
+                &light_files,
+                &|file, size, to| {
+                    let img = match file {
+                        "paint.webp" => paint,
+                        "material.webp" => mat,
+                        other => return Err(format!("unexpected file {other}")),
+                    };
+                    if [img.width(), img.height()] != size {
+                        return Err(format!("{file} is not {size:?}"));
+                    }
+                    gpu.send(to, img);
+                    Ok(())
+                },
+            )
+            .unwrap();
+        stand(&mut board, &[HOME], 0., 0., 0.9);
+        look(&gpu, &mut board, 2.4, 5.)
+    };
+    let metal_pic = draw_ordinary(&paint_img, &metal_glossy);
+    let rough_metal_pic = draw_ordinary(&paint_img, &metal_rough);
+    let bumpy_pic = draw_ordinary(&paint_img, &bumpy_matte);
+    let matte_pic = draw_ordinary(&paint_img, &matte_mat);
+    let diff = apart(&legacy_a, &metal_pic);
+    assert!(
+        diff > 200,
+        "ordinary unit-foot with metallic material.webp must visibly shade differently ({diff} px)"
+    );
+    let rough_diff = apart(&metal_pic, &rough_metal_pic);
+    assert!(
+        rough_diff > 100,
+        "roughness channel must visibly separate glossy and rough metal ({rough_diff} px)"
+    );
+    let relief_diff = apart(&matte_pic, &bumpy_pic);
+    assert!(
+        relief_diff > 100,
+        "tangent normal map must visibly perturb dielectric shading ({relief_diff} px)"
+    );
+    // Flat matte PBR must stay close to legacy brightness with no dark corrupted patches
+    // (regression check against alpha-0 RGB-erasure corrupting flat normals).
+    let luma = |p: &image::Rgba<u8>| {
+        0.299 * f64::from(p[0]) + 0.587 * f64::from(p[1]) + 0.114 * f64::from(p[2])
+    };
+    let (mut leg_sum, mut mat_sum, mut count, mut dark_corrupt) = (0., 0., 0usize, 0usize);
+    for ((l, m), g) in legacy_a
+        .pixels()
+        .zip(matte_pic.pixels())
+        .zip(metal_pic.pixels())
+    {
+        if (0..3).any(|c| l[c].abs_diff(g[c]) > 6) {
+            let (ll, ml) = (luma(l), luma(m));
+            leg_sum += ll;
+            mat_sum += ml;
+            count += 1;
+            if ll - ml > 40. {
+                dark_corrupt += 1;
+            }
+        }
+    }
+    let (legacy_mean, matte_mean) = (leg_sum / count.max(1) as f64, mat_sum / count.max(1) as f64);
+    assert!(
+        (matte_mean - legacy_mean).abs() < 18. && dark_corrupt == 0,
+        "flat matte PBR ({matte_mean:.1}) must stay close to legacy ({legacy_mean:.1}) with 0 dark blotches (found {dark_corrupt})"
+    );
+    // With uniform bronze albedo (no tunic-vs-hair variance), glossy metal must produce a much
+    // brighter specular highlight peak (both absolute and above the body mean) than matte bronze.
+    let bronze_paint = image::RgbaImage::from_pixel(pw, ph, image::Rgba([196, 152, 74, 255]));
+    let bronze_metal = draw_ordinary(&bronze_paint, &metal_glossy);
+    let bronze_matte = draw_ordinary(&bronze_paint, &matte_mat);
+    let highlight = |img: &image::RgbaImage| {
+        let vals: Vec<f64> = img
+            .pixels()
+            .zip(bronze_metal.pixels().zip(bronze_matte.pixels()))
+            .filter(|(_, (a, b))| (0..3).any(|c| a[c].abs_diff(b[c]) > 6))
+            .map(|(p, _)| luma(p))
+            .collect();
+        let mean = vals.iter().sum::<f64>() / vals.len().max(1) as f64;
+        let peak = vals.iter().copied().fold(0., f64::max);
+        (mean, peak)
+    };
+    let (metal_mean, metal_peak) = highlight(&bronze_metal);
+    let (matte_mean_b, matte_peak) = highlight(&bronze_matte);
+    assert!(
+        metal_peak > matte_peak + 30.
+            && (metal_peak - metal_mean) > (matte_peak - matte_mean_b) + 30.,
+        "glossy bronze metal (peak={metal_peak:.1}, mean={metal_mean:.1}) must show a stronger specular glint than matte bronze (peak={matte_peak:.1}, mean={matte_mean_b:.1})"
+    );
+
+    // 3. Close-up pack WITH material.webp (installed via Models::install_close, default WebGPU limits).
+    let close_folder =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/tabletop/unit-foot-close");
+    let mut close_files: Files = std::fs::read_dir(&close_folder)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .map(|p| {
+            (
+                p.file_name().unwrap().to_string_lossy().into_owned(),
+                std::fs::read(p).unwrap(),
+            )
+        })
+        .collect();
+    let close_paint = image::open(close_folder.join("paint.webp"))
+        .unwrap()
+        .to_rgba8();
+    let [cw, ch] = [close_paint.width(), close_paint.height()];
+    let close_mat = image::RgbaImage::from_fn(cw, ch, |x, y| {
+        let nx = (128. + 55. * (x as f32 * 0.12).sin()).round() as u8;
+        let ny = (128. + 55. * (y as f32 * 0.12).cos()).round() as u8;
+        image::Rgba([nx, ny, 242, 56])
+    });
+    let mut close_legacy = country(&gpu, &[HOME], |_| true);
+    stand(&mut close_legacy, &[HOME], 0., 0., 0.9);
+    look(&gpu, &mut close_legacy, 4.8, 5.);
+    come_from(
+        &gpu,
+        &mut close_legacy,
+        Some(&close_folder),
+        &close_files,
+        true,
+    )
+    .unwrap();
+    settle(&gpu, &mut close_legacy);
+    let close_before = look(&gpu, &mut close_legacy, 4.8, 5.);
+
+    let mut close_list: serde_json::Value =
+        serde_json::from_slice(&close_files["manifest.json"]).unwrap();
+    close_list["material"] = serde_json::json!({"size": [cw, ch]});
+    close_files.insert("manifest.json".into(), close_list.to_string().into_bytes());
+    let mut close_pbr = country(&gpu, &[HOME], |_| true);
+    stand(&mut close_pbr, &[HOME], 0., 0., 0.9);
+    look(&gpu, &mut close_pbr, 4.8, 5.);
+    close_pbr
+        .install_pack(
+            &gpu.device,
+            &gpu.queue,
+            CLOSE,
+            &close_files,
+            &|file, size, to| {
+                let img = match file {
+                    "paint.webp" => &close_paint,
+                    "material.webp" => &close_mat,
+                    other => return Err(format!("unexpected file {other}")),
+                };
+                if [img.width(), img.height()] != size {
+                    return Err(format!("{file} is not {size:?}"));
+                }
+                gpu.send(to, img);
+                Ok(())
+            },
+        )
+        .unwrap();
+    settle(&gpu, &mut close_pbr);
+    let close_after = look(&gpu, &mut close_pbr, 4.8, 5.);
+    let close_diff = apart(&close_before, &close_after);
+    assert!(
+        close_diff > 500,
+        "close-up unit-foot-close with PBR material.webp must visibly shade differently ({close_diff} px)"
+    );
+}
+
+/// Growing from light to close-up must never pop at growth start across all 4 material combinations
+/// (`legacy`, `close-only`, `both`, `light-only`).
+#[test]
+fn pbr_material_grows_without_a_pop_in_all_four_combinations() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let (light_folder, light_files_orig) = light();
+    let light_paint = image::open(light_folder.join("paint.webp"))
+        .unwrap()
+        .to_rgba8();
+    let [lw, lh] = [light_paint.width(), light_paint.height()];
+    let light_mat = image::RgbaImage::from_fn(lw, lh, |x, y| {
+        let nx = (128. + 45. * (x as f32 * 0.1).sin()).round() as u8;
+        let ny = (128. + 45. * (y as f32 * 0.1).cos()).round() as u8;
+        image::Rgba([nx, ny, 235, 62])
+    });
+    let mut light_files_pbr = light_files_orig.clone();
+    let mut llist: serde_json::Value =
+        serde_json::from_slice(&light_files_pbr["manifest.json"]).unwrap();
+    llist["material"] = serde_json::json!({"size": [lw, lh]});
+    light_files_pbr.insert("manifest.json".into(), llist.to_string().into_bytes());
+
+    let close_folder =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/tabletop/unit-foot-close");
+    let close_files_orig: Files = std::fs::read_dir(&close_folder)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .map(|p| {
+            (
+                p.file_name().unwrap().to_string_lossy().into_owned(),
+                std::fs::read(p).unwrap(),
+            )
+        })
+        .collect();
+    let close_paint = image::open(close_folder.join("paint.webp"))
+        .unwrap()
+        .to_rgba8();
+    let [cw, ch] = [close_paint.width(), close_paint.height()];
+    let close_mat = image::RgbaImage::from_fn(cw, ch, |x, y| {
+        let nx = (128. + 45. * (x as f32 * 0.1).sin()).round() as u8;
+        let ny = (128. + 45. * (y as f32 * 0.1).cos()).round() as u8;
+        image::Rgba([nx, ny, 235, 62])
+    });
+    let mut close_files_pbr = close_files_orig.clone();
+    let mut clist: serde_json::Value =
+        serde_json::from_slice(&close_files_pbr["manifest.json"]).unwrap();
+    clist["material"] = serde_json::json!({"size": [cw, ch]});
+    close_files_pbr.insert("manifest.json".into(), clist.to_string().into_bytes());
+
+    let install_mem = |board: &mut Board,
+                       name: &str,
+                       files: &Files,
+                       paint: &image::RgbaImage,
+                       mat: Option<&image::RgbaImage>| {
+        board
+            .install_pack(&gpu.device, &gpu.queue, name, files, &|file, size, to| {
+                let img = match file {
+                    "paint.webp" => paint,
+                    "material.webp" => mat.ok_or("unexpected material.webp")?,
+                    other => return Err(format!("unexpected file {other}")),
+                };
+                if [img.width(), img.height()] != size {
+                    return Err(format!("{file} is not {size:?}"));
+                }
+                gpu.send(to, img);
+                Ok(())
+            })
+            .unwrap();
+    };
+
+    for (tag, light_has_pbr, close_has_pbr) in [
+        ("legacy", false, false),
+        ("close-only", false, true),
+        ("both", true, true),
+        ("light-only", true, false),
+    ] {
+        let make = || {
+            let mut board = country(&gpu, &[HOME], |_| true);
+            if light_has_pbr {
+                install_mem(
+                    &mut board,
+                    "unit-foot",
+                    &light_files_pbr,
+                    &light_paint,
+                    Some(&light_mat),
+                );
+            }
+            stand(&mut board, &[HOME], 0., 0., 0.9);
+            look(&gpu, &mut board, 4.8, 5.);
+            board
+        };
+        let plain = make();
+        let mut fine = make();
+        install_mem(
+            &mut fine,
+            CLOSE,
+            if close_has_pbr {
+                &close_files_pbr
+            } else {
+                &close_files_orig
+            },
+            &close_paint,
+            close_has_pbr.then_some(&close_mat),
+        );
+        settle(&gpu, &mut fine);
+        settle(&gpu, &mut fine);
+        // Binary-search the exact zoom where the finer mesh turns on (matching `a_finer_copy_starts_as_the_lighter_one_however_it_moves`).
+        let mut boards = [fine, plain];
+        let first = turning_point(&gpu, &mut boards, [1.7, 2.2], 0);
+        let [mut fine, mut plain] = boards;
+        let a = look(&gpu, &mut plain, first[1], 5.);
+        let b = look(&gpu, &mut fine, first[1], 5.);
+        let more = fine.work()[0][1] as i64 - plain.work()[0][1] as i64;
+        assert!(more > 3_000, "{tag}: finer mesh did not turn on ({more})");
+        let d = apart(&a, &b);
+        let c = crowded(&a, &b);
+        println!(
+            "{tag} growth start zoom={:.4}: more={more} apart={d} crowded={c}",
+            first[1]
+        );
+        assert!(
+            d <= 25 && c <= 24,
+            "{tag} at growth start zoom={:.4}: apart={d} (>25) or crowded={c} (>24)",
+            first[1]
+        );
+    }
+}
+
+/// Visual comparison helper: renders BEFORE (legacy clay) vs AFTER (with material.webp) at 1.25x, 2.4x, 4.8x
+/// and growth-start pairs across all 4 combinations into `LEGATUM_PBR_OUT`.
+#[test]
+#[ignore = "draws pictures"]
+fn pbr_material_comparison() {
+    let gpu = gpu().unwrap();
+    let out = PathBuf::from(std::env::var_os("LEGATUM_PBR_OUT").unwrap());
+    let light_pbr = PathBuf::from(std::env::var_os("LEGATUM_PBR_LIGHT").unwrap());
+    let close_pbr = PathBuf::from(std::env::var_os("LEGATUM_PBR_CLOSE").unwrap());
+    let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/tabletop");
+    std::fs::create_dir_all(&out).unwrap();
+
+    for (tag, use_pbr) in [("before", false), ("after", true)] {
+        let mut board = country(&gpu, &[HOME], |_| true);
+        if use_pbr {
+            install_folder(&gpu, &mut board, "unit-foot", &light_pbr).unwrap();
+        }
+        stand(&mut board, &[HOME], 0., 0., 0.9);
+        look(&gpu, &mut board, 4.8, 5.);
+        if use_pbr {
+            install_folder(&gpu, &mut board, CLOSE, &close_pbr).unwrap();
+        } else {
+            install_folder(&gpu, &mut board, CLOSE, &assets.join("unit-foot-close")).unwrap();
+        }
+        settle(&gpu, &mut board);
+        settle(&gpu, &mut board);
+
+        let [x, y] = middle(HOME);
+        for (side, turn) in [("front", 0.9), ("rear", 0.9 + std::f32::consts::PI)] {
+            stand(&mut board, &[HOME], 0., 0., turn);
+            for (zoom, label, close_ups) in [
+                (1.25_f32, "1.25x", false),
+                (2.4_f32, "2.4x", true),
+                (4.8_f32, "4.8x", true),
+            ] {
+                board.close_ups = close_ups;
+                let aim_y = if zoom > 3. { y - 22. } else { y - 14. };
+                if close_ups {
+                    board
+                        .set_view([x, aim_y], zoom, 50., 0., [400., 380.])
+                        .unwrap();
+                    // Re-install close pack if switching from false->true dropped it.
+                    drop(gpu.picture_at(&mut board, [800, 760], 5.));
+                    if !board.packs_close().is_empty() {
+                        if use_pbr {
+                            install_folder(&gpu, &mut board, CLOSE, &close_pbr).unwrap();
+                        } else {
+                            install_folder(
+                                &gpu,
+                                &mut board,
+                                CLOSE,
+                                &assets.join("unit-foot-close"),
+                            )
+                            .unwrap();
+                        }
+                    }
+                    for n in 0..40 {
+                        drop(gpu.picture_at(&mut board, [800, 760], 5. + n as f32 / 30.));
+                        if !board.rising() && n > 2 {
+                            break;
+                        }
+                    }
+                } else {
+                    board
+                        .set_view([x, aim_y], zoom, 50., 0., [400., 380.])
+                        .unwrap();
+                    for n in 0..3 {
+                        drop(gpu.picture_at(&mut board, [800, 760], 5. + n as f32 / 60.));
+                    }
+                }
+                let pic = gpu.picture_at(&mut board, [800, 760], 5.);
+                pic.save(out.join(format!("{tag}-{side}-{label}.png")))
+                    .unwrap();
+            }
+        }
+        // Also report draw work for cost measurement.
+        board.close_ups = true;
+        board
+            .set_view([x, y - 14.], 4.8, 50., 0., [400., 380.])
+            .unwrap();
+        drop(gpu.picture_at(&mut board, [800, 760], 5.));
+        println!("{tag} 4.8x work: {:?}", board.work());
+    }
+
+    // Save growth-start comparison frames across all 4 combinations (`legacy`, `close-only`, `both`, `light-only`).
+    for (tag, l, c) in [
+        ("legacy", None, assets.join("unit-foot-close")),
+        ("close-only", None, close_pbr.clone()),
+        ("both", Some(light_pbr.clone()), close_pbr.clone()),
+        (
+            "light-only",
+            Some(light_pbr),
+            assets.join("unit-foot-close"),
+        ),
+    ] {
+        let make = || {
+            let mut board = country(&gpu, &[HOME], |_| true);
+            if let Some(l) = &l {
+                install_folder(&gpu, &mut board, "unit-foot", l).unwrap();
+            }
+            stand(&mut board, &[HOME], 0., 0., 0.9);
+            look(&gpu, &mut board, 4.8, 5.);
+            board
+        };
+        let plain = make();
+        let mut fine = make();
+        install_folder(&gpu, &mut fine, CLOSE, &c).unwrap();
+        settle(&gpu, &mut fine);
+        settle(&gpu, &mut fine);
+        let mut boards = [fine, plain];
+        let first = turning_point(&gpu, &mut boards, [1.7, 2.2], 0);
+        let [mut fine, mut plain] = boards;
+        let a = look(&gpu, &mut plain, first[1], 5.);
+        let b = look(&gpu, &mut fine, first[1], 5.);
+        let more = fine.work()[0][1] as i64 - plain.work()[0][1] as i64;
+        println!(
+            "growth {tag} {:.4}: more={more} apart={} crowded={}",
+            first[1],
+            apart(&a, &b),
+            crowded(&a, &b)
+        );
+        a.save(out.join(format!("growth-{tag}-plain.png"))).unwrap();
+        b.save(out.join(format!("growth-{tag}-fine.png"))).unwrap();
+    }
+}

@@ -4,6 +4,10 @@
 @group(3) @binding(1) var poses: texture_2d<f32>;
 // The sheet of the coarser copy that this one grows out of. Without one, its own.
 @group(3) @binding(2) var coarser: texture_2d<f32>;
+// Optional linear material sheet: tangent normal xy in RG, metallic in B, roughness in A (never 0). 1x1 placeholder when absent.
+@group(3) @binding(3) var material: texture_2d<f32>;
+// The material sheet of the coarser copy that this one grows out of. Without one, its own or 1x1 placeholder.
+@group(3) @binding(4) var coarser_material: texture_2d<f32>;
 
 @group(1) @binding(0) var heights: texture_2d<f32>;
 // `land::MARGIN`.
@@ -572,19 +576,39 @@ fn stirred(own: vec3f, mark: f32, p: vec3f, pixel: f32) -> vec3f {
     // Pale water catches less of it, or it would flare.
     return own*(1.+wet*(.4*light+.75*(1.-own.g)*smoothstep(.16,.42,light)));
 }
-fn coloured(v: Solid) -> vec4f { return coloured_by(v,textureSample(paint,repeated,v.uv)); }
+// Perturb geometric normal `n` by tangent-space slope `lean` reconstructed from screen-space derivatives,
+// keeping Solid/Growing at <= 6 interpolators (Intel UHD 770 Gen12 determinism rule).
+fn leaning(n: vec3f, p: vec3f, uv: vec2f, lean: vec2f) -> vec3f {
+    let across = dpdx(p);
+    let down = dpdy(p);
+    let a = dpdx(uv);
+    let b = dpdy(uv);
+    let one = cross(down,n);
+    let two = cross(n,across);
+    let u = one*a.x+two*b.x;
+    let v = one*a.y+two*b.y;
+    let size = max(dot(u,u),dot(v,v));
+    if size <= 1e-12 { return n; }
+    return normalize(n+(u*lean.x+v*lean.y)*sign(dot(across,one))/sqrt(size));
+}
+fn mat_normal(n: vec3f, p: vec3f, uv: vec2f, rg: vec2f, amt: f32) -> vec3f {
+    let xy = rg*2.-1.;
+    let nz = max(sqrt(max(1.-dot(xy,xy),0.)),.25);
+    return leaning(n,p,uv,xy/nz*amt);
+}
+fn coloured(v: Solid) -> vec4f { return coloured_by(v,textureSample(paint,repeated,v.uv),v.uv,1.,false); }
 @fragment fn growing_color(v: Growing) -> @location(0) vec4f {
     let solid = Solid(v.clip,v.p.xyz,v.n,v.uv.xy,v.extra,v.foot,v.packed);
-    return coloured_by(solid,mix(textureSample(coarser,repeated,v.uv.zw),textureSample(paint,repeated,v.uv.xy),v.p.w));
+    return coloured_by(solid,mix(textureSample(coarser,repeated,v.uv.zw),textureSample(paint,repeated,v.uv.xy),v.p.w),v.uv.zw,v.p.w,true);
 }
-fn coloured_by(v: Solid, own: vec4f) -> vec4f {
-    let c = coloured_whole(v,own);
+fn coloured_by(v: Solid, own: vec4f, coarse_uv: vec2f, blend: f32, growing: bool) -> vec4f {
+    let c = coloured_whole(v,own,coarse_uv,blend,growing);
     if board.empire.z <= 0. { return c; }
     // It goes over to paper together with the land it stands on.
     let paint = stored(v.p.xy,level_step(0,v),level_step(1,v));
     return vec4(mix(c.rgb,paper_at(paint,marks_at(v.p.xy)),board.empire.z*c.a),c.a);
 }
-fn coloured_whole(v: Solid, own: vec4f) -> vec4f {
+fn coloured_whole(v: Solid, own: vec4f, coarse_uv: vec2f, blend: f32, growing: bool) -> vec4f {
     let whose = unpack4x8unorm(v.packed.x);
     let owner = whose.rgb;
     let raw_tint = unpack4x8unorm(v.packed.y);
@@ -625,7 +649,51 @@ fn coloured_whole(v: Solid, own: vec4f) -> vec4f {
         c = mix(c,land.rgb*land.rgb,through);
         n = normalize(mix(n,vec3(0.,0.,1.),through));
     }
-    let shade = lit(c,n,v.p+board.sun*(CLEAR*whose.w),v.clip.xy,mix(.86,.32,v.extra.y),mix(.03,.05,v.extra.y),max(v.n.w,0.));
+    let sun_p = v.p+board.sun*(CLEAR*whose.w);
+    let open = max(v.n.w,0.);
+    let base_rough = mix(.86,.32,v.extra.y);
+    let base_spec = mix(.03,.05,v.extra.y);
+    let has_fine = textureDimensions(material).x > 1u;
+    let has_coarse = growing && textureDimensions(coarser_material).x > 1u;
+    var shade = vec3(0.);
+    if !growing {
+        if has_fine {
+            let mat = textureSample(material,repeated,v.uv);
+            let amt = 1.-through;
+            let fine = mat_normal(n,v.p,v.uv,mat.xy,amt);
+            shade = lit_pbr(c,n,fine,sun_p,v.clip.xy,mix(base_rough,mat.a,amt),mat.b*amt,open);
+        } else {
+            shade = lit(c,n,sun_p,v.clip.xy,base_rough,base_spec,open);
+        }
+    } else if has_fine && has_coarse {
+        let fine_mat = textureSample(material,repeated,v.uv);
+        let coarse_mat = textureSample(coarser_material,repeated,coarse_uv);
+        let amt = 1.-through;
+        let fine_n = mat_normal(n,v.p,v.uv,fine_mat.xy,amt);
+        let coarse_n = mat_normal(n,v.p,coarse_uv,coarse_mat.xy,amt);
+        let both_n = normalize(mix(coarse_n,fine_n,blend));
+        let rough = mix(base_rough,mix(coarse_mat.a,fine_mat.a,blend),amt);
+        let metal = mix(coarse_mat.b,fine_mat.b,blend)*amt;
+        shade = lit_pbr(c,n,both_n,sun_p,v.clip.xy,rough,metal,open);
+    } else if has_fine {
+        let mat = textureSample(material,repeated,v.uv);
+        let amt = 1.-through;
+        let fine = mat_normal(n,v.p,v.uv,mat.xy,amt);
+        let shadow = sun_on(sun_p,n,v.clip.xy);
+        let old = lit_sun(c,n,sun_p,shadow,base_rough,base_spec,open);
+        let now = lit_pbr_sun(c,n,fine,sun_p,shadow,mix(base_rough,mat.a,amt),mat.b*amt,open);
+        shade = mix(old,now,blend);
+    } else if has_coarse {
+        let mat = textureSample(coarser_material,repeated,coarse_uv);
+        let amt = 1.-through;
+        let coarse = mat_normal(n,v.p,coarse_uv,mat.xy,amt);
+        let shadow = sun_on(sun_p,n,v.clip.xy);
+        let old = lit_pbr_sun(c,n,coarse,sun_p,shadow,mix(base_rough,mat.a,amt),mat.b*amt,open);
+        let now = lit_sun(c,n,sun_p,shadow,base_rough,base_spec,open);
+        shade = mix(old,now,blend);
+    } else {
+        shade = lit(c,n,sun_p,v.clip.xy,base_rough,base_spec,open);
+    }
     // A wood hides the marks on its ground, so its crowns take them, each where the eye would find it below.
     let mark = marks_at(mix(v.p.xy,board.eye.xy,(v.p.z-foot.z)/(v.p.z-board.eye.z)))*f32(fires == TREE);
     // The fog's edge takes trees and props too, or a wood seen from above would end in the outline of its hexes. Seen from the side
