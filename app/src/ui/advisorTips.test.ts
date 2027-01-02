@@ -706,6 +706,42 @@ describe('situational tips', () => {
       id: 'tip:resource:Niter',
       why: `A Munitions Works costs 40 Niter, and you don’t have enough; the world market sells it. ${city.name} can buy the tile for 150 Gold; then improve it.`,
     });
+
+    // 7. A Factory runs both Machines (1 Coal) and Steel (1 Coal) -> 2 Coal a turn at 0 and 1 Coal, none at 2 Coal.
+    setTile('Coal');
+    v.research.known = ['Mining', 'IronWorking', 'Industrialization'];
+    city.detail = { ...city.detail!, buildings: ['Factory'], options: baseOptions, producing: null };
+    for (const held of [0, 1]) {
+      v.stockpiles = [stockRow('Coal', held)];
+      expect(strategyTip(v, {})?.why).toBe(
+        `Your Factory uses 2 Coal a turn, and you don’t have enough; the world market sells it. ${city.name} can buy the tile for 150 Gold; then improve it.`,
+      );
+    }
+    v.stockpiles = [stockRow('Coal', 2)];
+    expect(strategyTip(v, {})).toBeNull();
+
+    // 8. A Factory building a Haber–Bosch Plant makes no Steel yet, so its total stays 1 Coal (0 -> tip, 1 -> none).
+    v.research.known = ['Mining', 'IronWorking', 'Industrialization', 'MassMobilisation'];
+    city.detail = { ...city.detail!, buildings: ['Factory'], producing: { kind: 'Building', building: 'HaberBoschPlant' } };
+    v.stockpiles = [stockRow('Coal', 0)];
+    expect(strategyTip(v, {})?.why).toBe(
+      `Your Factory uses 1 Coal a turn, and you don’t have enough; the world market sells it. ${city.name} can buy the tile for 150 Gold; then improve it.`,
+    );
+    v.stockpiles = [stockRow('Coal', 1)];
+    expect(strategyTip(v, {})).toBeNull();
+
+    // 9. A Factory with a finished Haber–Bosch Plant stays at 1 Coal (Machines only), while the plant itself uses 2 Coal (Niter).
+    city.detail = { ...city.detail!, buildings: ['Factory', 'HaberBoschPlant'], producing: null };
+    v.stockpiles = [stockRow('Coal', 0)];
+    expect(strategyTip(v, {})?.why).toBe(
+      `Your Factory uses 1 Coal a turn, and you don’t have enough; the world market sells it. ${city.name} can buy the tile for 150 Gold; then improve it.`,
+    );
+    v.stockpiles = [stockRow('Coal', 1)];
+    expect(strategyTip(v, {})?.why).toBe(
+      `Your Haber–Bosch Plant uses 2 Coal a turn, and you don’t have enough; the world market sells it. ${city.name} can buy the tile for 150 Gold; then improve it.`,
+    );
+    v.stockpiles = [stockRow('Coal', 2)];
+    expect(strategyTip(v, {})).toBeNull();
   });
 
   it('never repeats: cooldown per tip, a gap between tips, but holds for the rest of its own turn', async () => {

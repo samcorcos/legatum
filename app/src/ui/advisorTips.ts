@@ -35,7 +35,7 @@ import { razeStep } from '../razeOrders';
 import { missionDecision } from '../turnFlow';
 import { plannedGrowth } from '../citiesOverview';
 import { foodComing, foodHelp, foodHelpFull } from './foodHelp';
-import { RECIPES, WORKS_OF, ammoniaPlant, isIndustryMode } from '../industry';
+import { RECIPES, ammoniaPlant, isIndustryMode } from '../industry';
 import { thousands } from '../score';
 import { canImpose, imposeButtons, isOccupied, settlementFront } from '../limitedWars';
 import { foodEaten } from '../provinces';
@@ -658,12 +658,34 @@ type ResourceUser =
   | { kind: 'build'; name: string; amount: number; tech: TechId | null }
   | { kind: 'works'; name: string; amount: number };
 
-const WORKS_RECIPES: readonly (ManufacturedGood | 'Niter')[] = ['Steel', 'Munitions', 'Machines', 'Niter', 'Microchips'];
+const WORKS_BUILDINGS: readonly BuildingKind[] = ['Forge', 'MunitionsWorks', 'Factory', 'HaberBoschPlant', 'ChipFab'];
+
+/** Recipes a single building runs each turn in `city` (core `stockpile::WorksCity::makes`, `industry.ts::factoryNote`). */
+function buildingRecipes(city: CityView, building: BuildingKind, orders: readonly Order[]): readonly (ManufacturedGood | 'Niter')[] {
+  const buildings = city.detail?.buildings ?? [];
+  const producing = effectiveProduction(orders, city.id, city.detail?.producing ?? null);
+  switch (building) {
+    case 'Forge':
+      // Once upgraded to a Factory, the Factory runs Steel itself below unless diverted to a Haber–Bosch Plant.
+      return buildings.includes('Forge') && !ammoniaPlant(city, producing) ? ['Steel'] : [];
+    case 'MunitionsWorks':
+      return hasBuilding(buildings, 'MunitionsWorks') ? ['Munitions'] : [];
+    case 'Factory':
+      if (!hasBuilding(buildings, 'Factory')) return [];
+      return ammoniaPlant(city, producing) ? ['Machines'] : ['Machines', 'Steel'];
+    case 'HaberBoschPlant':
+      return hasBuilding(buildings, 'HaberBoschPlant') && hasBuilding(buildings, 'Factory') ? ['Niter'] : [];
+    case 'ChipFab':
+      return hasBuilding(buildings, 'ChipFab') ? ['Microchips'] : [];
+    default:
+      return [];
+  }
+}
 
 /**
  * Why this empire wants `r`: first the cheapest item a city can start now; else in Industry, an owned works that uses
- * `r` each turn (`RECIPES`); else the earliest-era unlockable item (then cheapest) not already built in every city.
- * Null when nothing this people builds or owns takes `r`.
+ * `r` each turn (`RECIPES`, summing every recipe that building runs in its city); else the earliest-era unlockable item
+ * (then cheapest) not already built in every city. Null when nothing this people builds or owns takes `r`.
  */
 function firstUser(v: PlayerView, cities: readonly CityView[], r: Resource, orders: readonly Order[], have: number): ResourceUser | null {
   const faction = v.players.find((p) => p.id === v.me)?.faction ?? 'India';
@@ -675,19 +697,10 @@ function firstUser(v: PlayerView, cities: readonly CityView[], r: Resource, orde
   if (startable) return startable;
   if (industry) {
     const active = cities.filter((c) => !c.detail?.resistance);
-    const works = WORKS_RECIPES.flatMap((made) => {
-      const amount = amountOf(RECIPES[made].uses, r);
-      const building = WORKS_OF[made];
-      if (amount <= 0 || !building) return [];
-      const owners = active.filter((c) => {
-        const buildings = c.detail?.buildings ?? [];
-        if (made === 'Niter') return hasBuilding(buildings, 'HaberBoschPlant') && hasBuilding(buildings, 'Factory');
-        if (made === 'Steel') return hasBuilding(buildings, 'Forge') && !ammoniaPlant(c, effectiveProduction(orders, c.id, c.detail?.producing ?? null));
-        return hasBuilding(buildings, building);
-      });
-      if (!owners.length) return [];
-      const shown: BuildingKind = made === 'Steel' && !owners.some((c) => c.detail?.buildings.includes('Forge')) ? 'Factory' : building;
-      return [{ kind: 'works' as const, name: itemName({ kind: 'Building', building: shown }, faction), amount }];
+    const works = WORKS_BUILDINGS.flatMap((building) => {
+      const amount = Math.max(0, ...active.map((c) =>
+        buildingRecipes(c, building, orders).reduce((sum, made) => sum + amountOf(RECIPES[made].uses, r), 0)));
+      return amount > 0 ? [{ kind: 'works' as const, name: itemName({ kind: 'Building', building }, faction), amount }] : [];
     });
     const pick = works.find((w) => have < w.amount) ?? works[0];
     if (pick) return pick;
