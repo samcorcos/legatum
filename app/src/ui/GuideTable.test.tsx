@@ -18,6 +18,7 @@ it('says where the 3D map is, how to move it and what happens if it stops', () =
   const text = controls(true);
   expect(text).toContain('choose 2D beside Map view in Settings');
   expect(text).toContain('choose Low under Graphics quality in Settings');
+  expect(text).toContain('turn on 3D unit squads (Beta) in Settings');
   expect(text).toMatch(/Hold (Option|Alt) and drag to turn or tilt the map/);
   expect(text).toContain('click Reset view');
   expect(text).toContain('the map goes back to 2D and says so');

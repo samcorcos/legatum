@@ -490,7 +490,8 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   filmUpRef.current = filmUp;
   // Ask the current surface for a fresh frame, even when animations are off.
   const quality = useMapDisplay(s => s.quality);
-  useLayoutEffect(() => { dirty.current = true; }, [quality]);
+  const unitSquads = useMapDisplay(s => s.unitSquads);
+  useLayoutEffect(() => { dirty.current = true; }, [quality, unitSquads]);
   const requested3d = useMapDisplay(s => s.enabled) && !filmUp;
   const failed = useMapDisplay(s => s.failed);
   // The Empire map is whole without the 3D land, so nothing there is waiting for it.
@@ -619,6 +620,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       if (disposed) return;
       renderer = await createMapSurface(layer, lost, activation.signal, {
         quality: useMapDisplay.getState().quality,
+        squads: useMapDisplay.getState().unitSquads,
         known: frame.current.view ?? undefined,
         redraw: () => { if (!disposed) { dirty.current = true; surfaceLoadDirty.current = true; } },
         slow: () => { if (!disposed) useMapDisplay.setState({ slow: true }); },
@@ -662,7 +664,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
         if (layer.height !== canvas.height) layer.height = canvas.height;
         let presented: boolean | 'defer';
         if (table) input.cam = { ...cam.current, table: table = tableAt(cam.current.zoom, board) };
-        try { presented = active.draw(input, useMapDisplay.getState().quality); }
+        try { presented = active.draw(input, useMapDisplay.getState().quality, useMapDisplay.getState().unitSquads); }
         catch (error) { lost(error); presented = false; }
         if (presented === 'defer' && layer.isConnected) return 'defer';
         // The flat map draws this very frame, and must not ask a renderer that may be gone where anything stands.

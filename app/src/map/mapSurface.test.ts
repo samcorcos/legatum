@@ -37,12 +37,12 @@ function activation(pack: Pack = async () => ({})) {
   const map = {
     ...tableStandIn(6, 1), update: vi.fn(), update_shores: vi.fn(), update_cities: vi.fn(), update_improvements: vi.fn(), update_roads: vi.fn(), update_borders: vi.fn(), update_units: vi.fn(),
     pose_units: vi.fn((_rows: Float32Array) => new Uint32Array()), install_ground: vi.fn(), packs_wanted: vi.fn((): string[] => []), packs_ahead: vi.fn((): string[] => []), packs_close: vi.fn((): string[] => []), towns: vi.fn(() => new Uint32Array()), works: vi.fn(() => new Uint32Array()), work_sides: vi.fn(() => new Float32Array()), wonders: vi.fn(() => new Uint32Array()), get_ready: vi.fn(() => true), update_sites: vi.fn(), update_landmarks: vi.fn(), update_fish: vi.fn(), update_caravans: vi.fn(), landmarks: vi.fn(() => new Uint32Array()), install_pack: vi.fn(), install_page: vi.fn(),
-    set_low_quality: vi.fn(), draw_view: vi.fn((_w: number, _h: number, _seconds: number) => true), painting: vi.fn(() => false), ambient: vi.fn(() => 0), rising: vi.fn(() => false), turn_range: vi.fn(() => false), look_away: vi.fn(), busy: vi.fn(() => false), has_pending_frame: vi.fn(() => true), free: vi.fn(),
+    set_low_quality: vi.fn(), set_unit_squads: vi.fn(), draw_view: vi.fn((_w: number, _h: number, _seconds: number) => true), painting: vi.fn(() => false), ambient: vi.fn(() => 0), rising: vi.fn(() => false), turn_range: vi.fn(() => false), look_away: vi.fn(), busy: vi.fn(() => false), has_pending_frame: vi.fn(() => true), free: vi.fn(),
   };
   const open = vi.fn(async (_canvas: HTMLCanvasElement, _lost: (reason: string) => void, _low: boolean) => map);
   const init = vi.fn(async (_options: {module_or_path: Request}) => {});
   const load = vi.fn(async () => ({ default: init, open_map: open }));
-  const start = (quality: 'high' | 'low' = 'high', known?: RenderInput['view']) => createMapSurface({ width: 1440, height: 900 } as HTMLCanvasElement, lost, owner.signal, { quality, known, pack, redraw, runtime: { load: load as never, wasm: './assets/legatum_map_bg-1.wasm' } });
+  const start = (quality: 'high' | 'low' = 'high', known?: RenderInput['view'], squads = false) => createMapSurface({ width: 1440, height: 900 } as HTMLCanvasElement, lost, owner.signal, { quality, squads, known, pack, redraw, runtime: { load: load as never, wasm: './assets/legatum_map_bg-1.wasm' } });
   return { start, owner, lost, map, open, init, load, redraw, window, document };
 }
 type Surface = Awaited<ReturnType<ReturnType<typeof activation>['start']>>;
@@ -1162,6 +1162,47 @@ it('asks for optional packs at the new quality without resizing or sending the s
   expect(boot.map.set_low_quality.mock.calls).toEqual([[false], [true]]);
   expect(boot.map.draw_view).toHaveBeenLastCalledWith(1440, 900, 4);
   expect(boot.map.update).toHaveBeenCalledOnce();
+  surface.dispose();
+});
+
+it('forwards the opt-in unit squads toggle live without re-sending the seat or rebuilding', async () => {
+  const boot = activation(), surface = await boot.start('high', undefined, true), view = land();
+  expect(boot.map.set_unit_squads.mock.calls).toEqual([[true]]);
+  surface.draw(frame(surface, view), 'high', true);
+  expect(boot.map.set_unit_squads).toHaveBeenCalledTimes(1);
+  surface.draw(frame(surface, view), 'high', false);
+  surface.draw(frame(surface, view), 'high', true);
+  expect(boot.map.set_unit_squads.mock.calls).toEqual([[true], [false], [true]]);
+  expect(boot.map.update).toHaveBeenCalledOnce();
+  surface.dispose();
+});
+
+it('resends unit health and re-poses in the same frame when replay health crosses a squad threshold', async () => {
+  const boot = activation(), surface = await boot.start('high', undefined, true);
+  const view = land(undefined, {
+    units: [{ id: 2, owner: 0, kind: 'Spearman', pos: hexAt(2, 6), hp: 40, military: true }],
+  });
+  const plan = {
+    seat: 0, turn: 1, volley: 0, stepMs: 200, solid: true, total: 1000,
+    shots: [], clashes: [], deaths: [], ghosts: new Map(), captures: [], loots: [], intercepts: [],
+    wallBars: new Map(), breaches: [], moves: new Map(), cueDelay: new Map(),
+    hp: new Map([['u2', [{ t: -Infinity, hp: 100 }, { t: 500, hp: 40 }]]]),
+  };
+  surface.draw(frame(surface, view, { fx: { plan, t: 0 } }), 'high', true);
+  expect(sent(boot.map.update_units)[1][0]).not.toHaveProperty('hp');
+  const unitsCallsBefore = boot.map.update_units.mock.calls.length;
+  const poseCallsBefore = boot.map.pose_units.mock.calls.length;
+  // Mid-replay before the blow: no redundant update_units.
+  surface.draw(frame(surface, view, { fx: { plan, t: 200 } }), 'high', true);
+  expect(boot.map.update_units).toHaveBeenCalledTimes(unitsCallsBefore);
+  // After the blow finishes draining (500 + 380 = 880): update_units fires and pose_units immediately follows in the same draw().
+  surface.draw(frame(surface, view, { fx: { plan, t: 900 } }), 'high', true);
+  expect(boot.map.update_units).toHaveBeenCalledTimes(unitsCallsBefore + 1);
+  expect(sent(boot.map.update_units)[1][0].hp).toBe(40);
+  expect(boot.map.pose_units.mock.calls.length).toBeGreaterThan(poseCallsBefore);
+  expect(boot.map.pose_units.mock.invocationCallOrder.at(-1)!).toBeGreaterThan(
+    boot.map.update_units.mock.invocationCallOrder.at(-1)!,
+  );
   surface.dispose();
 });
 
